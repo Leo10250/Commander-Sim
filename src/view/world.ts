@@ -298,7 +298,7 @@ export class World {
     }
     if (f.basin) {
       for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
-      for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
+      for (const v of f.basin.sites) house(v, v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
       // Draw the two short wings behind their armed structure. They share a
       // courtyard, so a wall does not get a podium over the tower's door.
       for (let layer = 0; layer < 2; layer++) {

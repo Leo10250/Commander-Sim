@@ -30,6 +30,7 @@ type Memory = {
   retire?: number
   engaged: [number, number]
   last?: Target
+  strike?: { target: Fighter | Infantry; life: number }
 }
 type Target = Infantry | Fighter | Structure
 const isTroop = (v: Target): v is Infantry => 'formation' in v
@@ -280,12 +281,14 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if (hero && amount > 0) b.expeditions.guardHit(state.site, s)
     state.engaged[s] += Math.min(amount, m.hp)
     if (state.site < 0) this.active.add(s)
     m.hp = Math.max(0, m.hp - Math.round(amount))
     m.hit = 0.16
     if (interrupt || !m.hp) {
       state.stun = 0.75
+      state.strike = undefined
       b.fight.stop(m, true)
       this.rescue(m.id, s, soldier,personal)
     }
@@ -581,6 +584,29 @@ export class Encounters {
         this.b.land.disable(p, m.kind === 'colossus' ? 9 : 21)
     }
   }
+  // Do not turn the sentry's warning into a splash attack. Only the body
+  // it threatened can be hit, and only while it remains inside the tell.
+  guardImpact(m: Mob, z: Zone) {
+    const mem = this.state.get(m)
+    if (!mem?.strike) return
+    const { target, life } = mem.strike
+    mem.strike = undefined
+    if (!m.hp || !target.hp || (isTroop(target) ? target.serial : target.life) !== life ||
+        dist2(target, {x: z.tx, y: z.ty}) > z.radius ** 2 ||
+        dist2(target, m) > 55 ** 2 || this.sheltered(m, target)) return
+    m.hit = .22
+    if (isTroop(target)) this.b.fight.hurt(target, 9, m)
+    else {
+      const parry = target.act === 'block' && target.time < .17
+      this.b.game.hitHero(target, m, 20, 3)
+      if (parry) mem.stun = .68
+    }
+  }
+
+  private wagonGuard(site: number) {
+    return this.b.sites[site]?.name === 'wagon'
+  }
+
   private act(m: Mob) {
     const b = this.b,
       mem = this.state.get(m)!
@@ -704,6 +730,13 @@ export class Encounters {
       )
         mem.cool = orc ? 2.8 : k === 'saucer' ? 6.75 : 5
       else mem.cool = 0.6
+      return
+    }
+    if (k === 'guard' && !('site' in mark) && this.wagonGuard(mem.site)) {
+      if (b.fight.warn('slam', -1, m, mark, 35, .63, 9, m)) {
+        mem.strike = {target: mark, life: isTroop(mark) ? mark.serial : mark.life}
+        mem.cool = 1.39
+      } else mem.cool = .2
       return
     }
     mem.cool = k === 'zombie' ? 1.95 : 1.39

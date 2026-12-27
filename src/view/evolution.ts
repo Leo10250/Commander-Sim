@@ -1,8 +1,20 @@
 import { Container, Sprite, Texture } from 'pixi.js'
 import { CAMPS, MID, SIDES, TILT, type Frame, type Side, type Vec } from '../game/model'
-import { keyVillage, techLevel, workingTech } from '../game/map'
-import { ECONOMY, type Structure, type TeamView, type Family, type Path } from '../game/content'
-import { district, pad, Homecoming, type Style, type Hearth, type Pad } from './homestead'
+import { town, techLevel, workingTech } from '../game/map'
+import { activity } from '../game/activity'
+import { ECONOMY, type Structure, type Family, type Path } from '../game/content'
+import {
+  district,
+  pad,
+  Homecoming,
+  householdDoor,
+  bridgeHands,
+  resident,
+  Shifts,
+  type Neighbour,
+  type Style,
+  type Pad,
+} from './homestead'
 import {
   activityAtlas,
   cottage,
@@ -17,6 +29,9 @@ import {
 } from './homesteadArt'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { roads } from './basinTerrain'
+import { sectors } from './territory'
+import { travel, wagonRoad } from './wagonRoads'
+import { tile } from './roadArt'
 
 const span = 344,
   homeHeight = 464,
@@ -166,7 +181,9 @@ function streets(g: Brush, at: Vec, id: number, style: Style, built: Structure[]
     road([201, 915], [174, 816], [122, 820])
     road([174, 816], [185, 785], [269, 770])
     road([188, 951], [110, 971], [140, 1026])
-    if (style.era || style.hearth) road([140, 1026], [202, 1062], [245, 1102], [209, 1166])
+    if (style.era || style.hearth) road([140, 1026], [202, 1062], [245, 1102])
+    if (style.era) road([245, 1102], [209, 1166])
+    if (style.hearth === 'wagon') road([245, 1102], [289, 1102])
     if (style.established || style.era) road([337, 864], [342, 778], [407, 626])
     if (style.era >= 2) {
       const [x, y] = pos([359, 951])
@@ -232,9 +249,16 @@ function streets(g: Brush, at: Vec, id: number, style: Style, built: Structure[]
   }
   if (style.hearth && row.household) {
     const [x, y] = row.household
-    place([x, y], () =>
-      style.hearth === 'wagon' ? cottage(g, style, 0, true) : market(g, style, false, true),
-    )
+    place([x, y], () => {
+      // The family's stained glass or first market should still read at
+      // ordinary follow zoom. Stamp by nearest neighbour so individual
+      // mullions stay crisp when the landmark is enlarged.
+      const door = canvas(40, 40)
+      door.translate(20, 30)
+      if (style.hearth === 'wagon') cottage(door, style, 0, true)
+      else market(door, style, false, true)
+      g.drawImage(door.canvas, -24, -36, 48, 48)
+    })
     if (style.hearth === 'wagon') place([x + 42, y + 6], () => hearthCart(g, style))
     else place([x + 30, y + 9], () => lamp(g, !style.closed))
   }
@@ -244,26 +268,21 @@ type Parcel = {
   texture: Texture
   stamp: string
   tick: number
-  people: { from: Vec; to: Vec; offset: number; basket: boolean }[]
+  people: Neighbour[]
   smoke: Vec[]
   closed: boolean
 }
 
-function refresh(frame: Frame, p: Vec, id: number, s: Side, prior?: Parcel): Parcel {
+function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, prior?: Parcel): Parcel {
   const view = frame.basin!,
     t = view.teams[s]
   const site = id < 0 ? -1 : id
   const built: Structure[] = []
   const home = site < 0
-  const signal = t.signals
-  let closed =
-    !!view.sites[site]?.contested ||
-    (signal.risk >= 0 && view.buildings[signal.risk]?.site === site && frame.tick - signal.attack < 360)
   let rebuilding = false
   let doors = ''
   for (const b of view.buildings) {
     if (b.site !== site || b.owner !== s || b.vacant) continue
-    if (b.scar && (b.clear ?? 0) > 0) closed = true
     if (b.span !== undefined && b.span > 0) continue
     if (!home && !b.hp) rebuilding = true
     if (b.progress < 1 || (!techLevel(b.kind) && !ECONOMY.some((k) => k === b.kind))) continue
@@ -273,7 +292,7 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, prior?: Parcel): Par
   const family = t.phase ? t.primary : null,
     path = t.phase >= 2 ? t.path : null
   const powered = !!family && workingTech(view, s) >= Math.min(2, t.phase)
-  const hearth = home ? household(t) : undefined
+  const hearth = home ? t.household : undefined
   // Encounter pairing is public and fixed for the round. It affects only
   // roof tones, crops, and clock offsets, never the surveyed coordinates.
   const seed =
@@ -307,6 +326,10 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, prior?: Parcel): Par
     basket: home ? i >= 2 : i < 2,
   }))
   const smoke = [pad(p, row.fire)]
+  if (hearth === 'wagon' && row.household) {
+    const [x, y] = row.household
+    smoke.push(pad(p, [x - 9, y - 52]))
+  }
   if (t.era) {
     const [x, y] = row.roofs[0]
     smoke.push(pad(p, [x - 8, y - 45]))
@@ -318,27 +341,36 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, prior?: Parcel): Par
   return { texture, stamp, tick: frame.tick, people, smoke, closed }
 }
 
-function household(team: TeamView & { household?: Hearth }) {
-  return team.household
-}
-
 // One ground texture per town, shared tiny activity atlas, pooled sprites.
 // No transform, worker path or resident count enters the simulation.
 export class Districts extends Container {
   private cache = new Map<number, Parcel>()
   private atlas?: ReturnType<typeof activityAtlas>
   private news = new Homecoming()
+  private shifts = new Shifts()
+  private step = { along: 0, inward: false, opacity: 1, step: 0 }
+  private trace = { x: 0, y: 0, left: false, angle: 0 }
   private used = 0
 
   reset() {
     this.news = new Homecoming()
+    this.shifts = new Shifts()
     for (const p of this.cache.values()) p.tick = -1
   }
   locate(p: Vec) {
     this.news.locate(p)
   }
 
-  private place(tex: Texture, x: number, y: number, z: number, alpha = 1, flip = false, ground = false) {
+  private place(
+    tex: Texture,
+    x: number,
+    y: number,
+    z: number,
+    alpha = 1,
+    flip = false,
+    ground = false,
+    angle = 0,
+  ) {
     let sprite = this.children[this.used++] as Sprite | undefined
     if (!sprite) {
       sprite = new Sprite()
@@ -348,8 +380,91 @@ export class Districts extends Container {
     sprite.anchor.set(0.5, ground ? 0.5 : 19 / 24)
     sprite.visible = true
     sprite.alpha = alpha
+    sprite.rotation = angle
     sprite.scale.set(flip ? -z : z, z)
     sprite.position.set(Math.round(x), Math.round(y))
+  }
+
+  private smoke(px: number, py: number, z: number, now: number, offset: number, direction = 1) {
+    const puff = this.atlas![tile.smoke]
+    for (let i = 0; i < 3; i++) {
+      const r = ((now + offset + i * 64) % 192) / 192
+      this.place(
+        puff,
+        px + direction * (r * r * 14 + Math.sin(r * 7) * 3) * z,
+        py - r * 42 * z,
+        z * (0.95 + r),
+        0.9 * (1 - r),
+      )
+    }
+  }
+
+  private roads(f: Frame, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
+    const sites = f.basin!.sites,
+      atlas = this.atlas!
+    const visible = (x: number, y: number) => x > -50 && x < w + 50 && y > -40 && y < h + 72
+    for (const { site, posts } of sectors(sites)) {
+      const p = sites[site]
+      if (!p) continue
+      for (const post of posts) {
+        const x = ox + post.x * z,
+          y = oy + post.y * TILT * z
+        if (!visible(x, y)) continue
+        const scale = Math.max(1, z * 1.55)
+        const reverse = post.x > MID.x
+        this.place(atlas[p.owner < 0 ? tile.neutral : tile.owned + p.owner], x, y, scale, 1, reverse)
+        if (p.contested) this.place(atlas[tile.disputed], x, y, scale, 1, reverse)
+      }
+      if (p.name !== 'wagon') continue
+      const road = wagonRoad(p)
+      if (!p.rescue) {
+        for (const a of road.ruts) {
+          const x = ox + a.x * z,
+            y = oy + a.y * TILT * z
+          if (visible(x, y)) this.place(atlas[tile.tracks], x, y, z * 1.25, a.opacity, false, true, a.angle)
+        }
+        for (const a of road.signs) {
+          const x = ox + a.x * z,
+            y = oy + a.y * TILT * z
+          if (!visible(x, y)) continue
+          const flip = a.x > MID.x,
+            scale = Math.max(1.1, z * 1.8)
+          this.place(atlas[tile.sign], x, y, scale, 1, flip)
+          if (!quiet && z > 0.64)
+            this.smoke(x + (flip ? 7 : -7) * scale, y - 3 * scale, z, f.tick, a.y, flip ? 1 : -1)
+        }
+        continue
+      }
+
+      // An illustrated trace, not a second escort. A spent flag may have
+      // changed hands already. Follow the recipient saved on the day.
+      const { at, side } = p.rescue
+      const route = road.home[side],
+        distance = (f.tick - at) * 2.7
+      if (distance < 0 || distance > route.distance + 150) continue
+      if (quiet) {
+        const x = ox + p.x * z,
+          y = oy + p.y * TILT * z
+        if (visible(x, y))
+          for (const dx of [-52, 52]) this.place(atlas[tile.glint], x + dx * z, y - 16 * z, z * 1.55)
+        continue
+      }
+      for (let i = 5; i >= 0; i--) {
+        const d = distance - i * 28,
+          t = this.trace
+        if (!travel(route, d, t)) continue
+        const x = ox + t.x * z,
+          y = oy + t.y * TILT * z
+        if (!visible(x, y)) continue
+        const fade = Math.min(1, d / 36, (route.distance - d) / 44)
+        if (i)
+          this.place(atlas[tile.trail + side], x, y, z * 1.25, fade * (6 - i) * 0.16, false, true, t.angle)
+        else {
+          this.place(atlas[tile.cart + side], x, y - 4 * z, z * 1.65, 0.93 * fade, t.left)
+          this.place(atlas[tile.glint], x + (t.left ? 11 : -11) * z, y - 32 * z, z * 1.05, fade)
+        }
+      }
+    }
   }
 
   update(f: Frame, me: Side, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
@@ -364,50 +479,89 @@ export class Districts extends Container {
         const wide = span * z,
           high = (id < 0 ? homeHeight : span) * z
         if (x < -wide || y < -high || x > w + wide || y > h + high) return
-        let city = this.cache.get(id)
-        if (city?.tick !== f.tick) {
-          city = refresh(f, p, id, s, city)
-          this.cache.set(id, city)
-        }
-        this.place(city.texture, x, y, z * resolution, 1, false, true)
-        if (city.closed || z < 0.65) return
-        for (let i = 0; i < city.people.length; i++) {
-          const { from, to, offset, basket } = city.people[i]
-          const age = (now + offset) % 480
-          const t = Math.min(1, Math.max(0, Math.min(age, 480 - age) / 204))
-          const px = ox + (from.x + (to.x - from.x) * t) * z
-          const py = oy + (from.y + (to.y - from.y) * t) * TILT * z
-          if (px < -20 || py < -10 || px > w + 20 || py > h + 26) continue
-          const stride = quiet || t === 1 ? 0 : Math.floor(age / 13) % 2
-          const facingLeft = age > 240 ? to.x > from.x : to.x < from.x
-          this.place(atlas[(basket ? 2 : 0) + stride], px, py, z * 1.4, 1, facingLeft)
-        }
-        if (!quiet)
-          for (const spot of city.smoke) {
-            const px = ox + spot.x * z,
-              py = oy + spot.y * TILT * z
-            if (px < -48 || py < -30 || px > w + 32 || py > h + 78) continue
-            for (let i = 0; i < 3; i++) {
-              const r = ((now + spot.y + i * 64) % 192) / 192
-              this.place(
-                atlas[4],
-                px + (r * r * 14 + Math.sin(r * 7) * 3) * z,
-                py - r * 42 * z,
-                z * (0.95 + r),
-                0.9 * (1 - r),
-              )
-            }
+        const schedule = id < 0 ? view.teams[s].evacuation : view.sites[id].evacuation
+        const phase = activity(schedule, f.tick),
+          closed = phase !== 'productive'
+        const turn = this.shifts.read(id, s, schedule)
+        let workers: Neighbour[]
+        if (id === 2) {
+          workers = bridgeHands
+          for (const { from, to } of workers) {
+            const x = ox + from.x * z
+            this.place(
+              atlas[tile.lane],
+              x,
+              oy + (from.y - 23) * TILT * z,
+              z * 1.85,
+              1,
+              false,
+              true,
+              Math.PI / 2,
+            )
+            this.place(
+              atlas[tile.lane],
+              ox + ((from.x + to.x) / 2) * z,
+              oy + from.y * TILT * z,
+              z * 1.95,
+              1,
+              false,
+              true,
+            )
+            this.place(atlas[closed ? tile.shut : tile.open], x, oy + (from.y - 10) * TILT * z, z * 1.6)
           }
+        } else {
+          let city = this.cache.get(id)
+          if (city?.tick !== f.tick) {
+            city = refresh(f, p, id, s, closed, city)
+            this.cache.set(id, city)
+          }
+          this.place(city.texture, x, y, z * resolution, 1, false, true)
+          workers = city.people
+          if (!closed && !quiet && z >= 0.65)
+            for (const spot of city.smoke) {
+              const px = ox + spot.x * z,
+                py = oy + spot.y * TILT * z
+              if (px < -48 || py < -30 || px > w + 32 || py > h + 78) continue
+              this.smoke(px, py, z, now, spot.y)
+            }
+        }
+        if (phase === 'disrupted' || z < 0.65) return
+        const step = this.step
+        for (let i = 0; i < workers.length; i++) {
+          const { from, to, offset, basket } = workers[i]
+          resident(step, schedule, f.tick, offset, quiet, turn)
+          if (!step.opacity) continue
+          const px = ox + (from.x + (to.x - from.x) * step.along) * z
+          const py = oy + (from.y + (to.y - from.y) * step.along) * TILT * z
+          if (px < -20 || py < -10 || px > w + 20 || py > h + 26) continue
+          const base =
+            phase === 'evacuating'
+              ? tile.retreat
+              : phase === 'returning'
+                ? tile.return
+                : basket
+                  ? tile.fruit
+                  : tile.log
+          this.place(
+            atlas[base + step.step],
+            px,
+            py,
+            z * 1.4,
+            step.opacity,
+            step.inward ? to.x > from.x : to.x < from.x,
+          )
+        }
       }
       for (const s of SIDES) parcel(CAMPS[s], s, -1 - s)
       for (let i = 0; i < view.sites.length; i++) {
         const site = view.sites[i]
-        if (site.owner !== -1 && (keyVillage(site) || site.name === 'outpost')) parcel(site, site.owner, i)
+        if (site.owner !== -1 && town(site)) parcel(site, site.owner, i)
       }
-      const hearth = household(view.teams[me])
-      const spot = this.news.update(f, me, hearth)
+      this.roads(f, ox, oy, z, w, h, quiet)
+      const hearth = view.teams[me].household
+      const spot = this.news.update(f, me)
       if (spot) {
-        const door = pad(CAMPS[me], district(-1).household!)
+        const door = householdDoor(me)
         const wagon = hearth === 'wagon' && door.x === spot.x && door.y === spot.y
         const hall = CAMPS.some((p) => p.x === spot.x && p.y === spot.y)
         const x = ox + (spot.x + (wagon ? (me ? -16 : 16) : 0)) * z,
@@ -417,8 +571,8 @@ export class Districts extends Container {
         if (x < -range || y < -range || x > w + range || y > h + range) return this.hideUnused()
         for (const sign of [-1, 1]) {
           const gleam = quiet ? 1 : 1 + 0.18 * Math.sin(now / 10 + sign)
-          this.place(atlas[5], x + sign * spread * z, y - 5 * z, Math.max(1, z * 1.6) * gleam)
-          this.place(atlas[5], x + sign * (spread - 7) * z, y - 24 * z, Math.max(0.8, z) * gleam)
+          this.place(atlas[tile.glint], x + sign * spread * z, y - 5 * z, Math.max(1, z * 1.6) * gleam)
+          this.place(atlas[tile.glint], x + sign * (spread - 7) * z, y - 24 * z, Math.max(0.8, z) * gleam)
         }
       }
     }

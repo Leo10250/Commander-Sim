@@ -132,8 +132,13 @@
 #office .work-site>div { flex:1 }
 #office .work-site b { color:var(--paper);font-size:1.07em }
 #office .work-site small { color:var(--sea);display:block }
+#office[data-mode=protect] .work-site small {display:none}
+#office .work-site .alarm {color:#ffba94}
+#office .work-site .hearth {color:#ffda88}
 #office .work-site button { padding-inline:.42em;max-width:40% }
 #office .work-tabs { display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px }
+#office .work-tabs:has(.explore) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#office .work-tabs button.explore { color:var(--sea);border-color:#66b6b2;background:#143839 }
 #office .work-tabs button { color:var(--muted);background:#102638 }
 #office .work-tabs button[aria-pressed=true] { color:var(--paper);background:#2c495f }
 #office .work-banner { display:flex;gap:.4em;justify-content:center;align-items:center;color:var(--muted);text-align:center }
@@ -181,7 +186,7 @@
 #office .work-rows [aria-pressed=true] :is(small,em) { color:#ffe5b2 }
 #office[data-section=service] .work-rows { grid-template-columns:repeat(2,minmax(0,1fr));min-height:68px }
 #office[data-section=all] .work-rows { grid-template-columns:minmax(0,1fr);min-height:64px;max-height:19em }
-#office:is([data-section=service],[data-section=all]) .work-rows button {
+#office:is([data-section=service],[data-section=all],[data-section=explore]) .work-rows button {
   display:grid;
   min-height:3.35em;
   grid-template-columns:2.4em minmax(0,1fr);
@@ -190,12 +195,21 @@
   text-align:left;
   gap:1px 5px;
 }
-#office:is([data-section=service],[data-section=all]) .work-rows [data-art] {
+#office:is([data-section=service],[data-section=all],[data-section=explore]) .work-rows [data-art] {
   grid-column:1;
   grid-row:1/3;
   width:100%;
   height:2.5em;
 }
+#office[data-section=explore] .work-rows {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  min-height:4.4em;
+  max-height:9.8em;
+}
+#office[data-section=explore] .work-rows button {min-height:4.3em}
+#office[data-section=explore] .work-rows button.lead:not([aria-pressed=true]) small {color:var(--sea)}
+#office .expedition-benefit {color:#ffdb99}
+#office .work-links button.recall {color:#ffe2a1;border-color:#d6af66}
 #office[data-section=all] .work-rows button { grid-template-columns:3.45em 1fr auto;padding:.26em .5em;min-height:3.3em }
 #office[data-section=all] .work-rows em { grid-area:1 / 2 }
 #office[data-section=all] .work-rows span { grid-area:2 / 2;font-size:1.08em }
@@ -277,6 +291,9 @@
   #office .work-sites button { line-height:1 }
   #office .work-sites [data-art] { height:1.7em }
   #office .work-site small { display:none }
+  #office[data-mode=normal] .work-site :is(.hearth,.alarm) {display:block}
+  #office .work-tabs:has(.explore) button {padding-inline:0}
+  #office[data-section=explore] .work-rows button {grid-template-columns:2em minmax(0,1fr);padding:.14em;gap:2px}
   #office .work-bottom { flex-shrink:1;min-height:128px }
   #office .work-rows [data-art] { height:1.7em }
   #office .work-insight { padding:.26em .42em }
@@ -286,7 +303,8 @@
   #office .work-sites [data-art],#office footer { display:none }
   #office .work-sites { gap:0; margin-inline:-4px }
   #office:not([data-section=all]) .work-sites { display:none }
-  #office:is([data-section=service],[data-section=all]) .work-rows { min-height:50px }
+  #office:is([data-section=service],[data-section=all],[data-section=explore]) .work-rows { min-height:50px }
+  #office[data-section=explore] .work-rows button,
   #office[data-section=service] .work-rows button { display:flex;flex-direction:column;min-height:46px;padding:1px }
   #office[data-section=all] .work-rows button { grid-template-columns:1fr auto;min-height:48px;padding:2px }
   #office[data-section=all] .work-rows em { grid-area:1/1 }
@@ -295,7 +313,7 @@
   #office .work-insight strong { display:none }
   #office .work-insight:has(+button.confirm) strong { display:block }
   #office .work-sites b { top:1px;right:0 }
-  #office .work-site { max-height:42px }
+  #office .work-site:not(:has(.alarm,.hearth)) { max-height:42px }
   #office .work-banner:not(:has(button)) { display:none }
   #office .work-rows [data-art] { display:none }
   #office .work-bottom { min-height:102px }

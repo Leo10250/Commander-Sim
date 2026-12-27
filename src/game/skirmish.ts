@@ -332,6 +332,8 @@ export class Skirmish {
       current && current.serial === launch!.serial && (current.hp || steering?.hp) ? current : undefined
     const caller = hit.caller
     const actor = launch ? credit : caller && caller.unit.serial === caller.serial ? caller.unit : hit.actor
+    if (k === 'slam' && z.owner === -1 && actor && 'id' in actor && actor.kind === 'guard')
+      return b.wild.guardImpact(actor, z)
     const origin = launch ?? actor ?? z
     let amount = 0
     let outcome: Release['outcome'] = 'miss'

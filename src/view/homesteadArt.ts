@@ -1,6 +1,7 @@
 import { Rectangle, Texture } from 'pixi.js'
 import type { Style } from './homestead'
 import { canvas, colors, lights, oval, rect, stamp, type Brush } from './art'
+import { tile as frame, wayfinding } from './roadArt'
 
 // Unflagged cottages use a softer outline than an interactive post. Little
 // details in the eaves inherit a completed family, never a pending choice.
@@ -247,9 +248,22 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
         oval(g, sky + '49', x, 2, 6, 2)
       } else r(b, x - 2, -8, 5, 6)
     }
-    r(k, -3, -16, 6, 7)
-    r(s.closed ? b : sky, -2, -15, 4, 5)
-    if (!s.closed) r(timber.w, -1, -14, 2, 2)
+    // A small stained-glass gable over the door. The carved rising sun
+    // repeats on the fixed cart, so the connection survives an era change.
+    for (let j = 0; j < 6; j++) {
+      r(k, -j - 1, -22 + j, 2 * j + 3, 3)
+      r('#ffd47c', -j, -22 + j, 2 * j + 1, 1)
+    }
+    r(k, -5, -16, 11, 7)
+    r(beam, -4, -16, 9, 6)
+    r(s.closed ? b : sky, -3, -16, 7, 5)
+    r('#f8be65', -5, -10, 11, 1)
+    if (!s.closed) {
+      r(timber.w, -1, -16, 3, 5)
+      r('#fff7a9', -2, -15, 5, 2)
+      oval(g, sky + '33', 0, -14, 7, 5)
+      stamp(g, ['.f..j.f.', 'jfjjpjfj', '.ppjjpp.', '.bbbbbk.', '..rllr..'], -16, -3, timber)
+    } else r(k, -3, -14, 7, 1)
   }
 }
 
@@ -344,7 +358,8 @@ export function hearthCart(g: Brush, s: Style) {
   rect(g, timber.b, -7, -20, 1, 16)
   rect(g, colors[s.s], -6, -20, 10, 7)
   rect(g, lights[s.s], -4, -20, 6, 5)
-  rect(g, timber.w, -2, -19, 2, 2)
+  rect(g, timber.w, -2, -19, 2, 3)
+  rect(g, timber.w, -3, -18, 4, 1)
 }
 export function market(g: Brush, s: Style, grain = false, household = false) {
   oval(g, shade, -1, 0, 18, 6)
@@ -446,14 +461,16 @@ export function lamp(g: Brush, lit: boolean) {
 // A single sheet also holds stove smoke and the quiet homecoming glint.
 export function activityAtlas() {
   const tile = 24,
-    g = canvas(tile * 6, tile)
-  for (let i = 0; i < 4; i++) {
+    g = canvas(tile * frame.count, tile)
+  for (const i of [0, 1, 2, 3, 6, 7, 8, 9]) {
     g.save()
     g.translate(tile * i + 12, 19)
     oval(g, shade, -1, 0, 5, 2)
     const walking = i % 2
-    rect(g, timber.k, walking ? -2 : -3, -2, 2, 3)
-    rect(g, timber.k, walking ? 1 : 2, -2, 2, 3)
+    const running = i >= frame.retreat && i < frame.return
+    const returning = i >= frame.return
+    rect(g, timber.k, walking ? -2 : running ? -5 : -3, -2, 2, 3)
+    rect(g, timber.k, walking ? 1 : running ? 3 : 2, -2, 2, 3)
     stamp(
       g,
       [
@@ -468,11 +485,24 @@ export function activityAtlas() {
         '.bbrrbb..',
         '..bbbb...',
       ],
-      -4,
+      running ? -3 : -4,
       -11 - walking,
-      { ...timber, r: i < 2 ? '#c48c54' : '#58827b' },
+      { ...timber, r: i < 2 ? '#c48c54' : '#58827b', y: running ? '#d17b46' : timber.y },
     )
-    if (i < 2) {
+    if (running) {
+      // Gathered bundle and a scarf trailing towards the worksite.
+      stamp(g, ['........kkk..', '......krrhrk.', 'rhhrrrkrhhrk.', '..rrb..kbbk..'], -8, -7 - walking, timber)
+      rect(g, timber.k, 3, -6, 2, 3)
+      rect(g, timber.h, 4, -6, 2, 2)
+    } else if (returning) {
+      // Returning workers carry a lamp until the street reopens.
+      rect(g, timber.k, 2, -7 - walking, 5, 2)
+      rect(g, timber.k, 5, -8 - walking, 1, 5)
+      rect(g, timber.k, 3, -5 - walking, 5, 6)
+      rect(g, '#ffaf22', 4, -4 - walking, 3, 4)
+      rect(g, timber.w, 4, -4 - walking, 2, 3)
+      oval(g, '#ffdf6f47', 5, -3 - walking, 6, 5)
+    } else if (i < 2) {
       stamp(
         g,
         ['kkkkkkkkkkkkkkk', 'khlrrrrrrrrllbk', 'khbrrbbrrbbrrbk', 'kkklkkkkkkklkkk'],
@@ -505,10 +535,11 @@ export function activityAtlas() {
     12,
     { b: '#745322', h: '#ffce53', w: '#fffced' },
   )
+  wayfinding(g, tile)
   const base = Texture.from(g.canvas)
   base.source.scaleMode = 'nearest'
   return Array.from(
-    { length: 6 },
+    { length: frame.count },
     (_, i) => new Texture({ source: base.source, frame: new Rectangle(i * tile, 0, tile, tile) }),
   )
 }

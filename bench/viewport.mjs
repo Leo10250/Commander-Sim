@@ -342,6 +342,17 @@ async function profile(locale) {
           }
           await p.locator(selectorToUse).first().waitFor({ state: 'hidden', timeout: 1200 })
           const elapsed = round(performance.now() - start)
+          if (name === 'mission') {
+            // Inspect the pinned clickable card as well as the transparent
+            // aim gesture. Cancel without sending either preview.
+            await key('t')
+            await p
+              .locator('#tactical:not(.aiming) [data-tactic="cancel"]:enabled')
+              .waitFor({ timeout: 1600 })
+            await snapshot('mission-pinned', close)
+            await p.locator('#tactical [data-tactic="cancel"]').click({ timeout: 1400 })
+            await p.locator(selector).waitFor({ state: 'hidden', timeout: 1300 })
+          }
           log.commands.push('closed ' + name + ' ' + elapsed + ' ms')
           if (elapsed > 1000 || (await shown(p, '#veil')) || (await shown(p, '#groups button')))
             errors.push([id, name, 'slow, paused or unintended dispatch'])

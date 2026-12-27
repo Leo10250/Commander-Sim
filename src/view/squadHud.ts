@@ -1,9 +1,12 @@
+import './expedition.css'
+import { thumbnail } from './scenery'
+import { fieldName, localActivity, reward, travel } from './expedition'
 import { landingPost } from '../game/ferry'
 import { tactics, type TacticalPreview } from '../tactics'
 import { CAMPS, dist2, foe, type Frame, type Side } from '../game/model'
-import { TYPES, type Dispatch, type Mission, type SquadNews } from '../game/content'
+import { SHARES, TYPES, type Dispatch, type Mission, type SquadNews } from '../game/content'
 import { t } from '../i18n'
-import { join, pct, rateChange, say, siteName, lossText } from './insight'
+import { join, pct, rateChange, say, lossText } from './insight'
 
 const names: Record<Mission, [string, string]> = {
   capture: ['Capture', '占领'],
@@ -40,17 +43,61 @@ export function squadMarkup() {
    <div id="groups">${[1, 2, 3].map((n) => `<button data-act="squadslot" data-squad="${n}" hidden><strong>${n}</strong><span></span><b></b></button>`).join('')}</div>
    <button data-act="dispatch" id="squad-button" title="${t('dispatchTip')}"><kbd>T</kbd><span></span></button>
   </div>
-  <section id="tactical" hidden class="plate">
-    <strong></strong><span></span><em></em><small></small>
+  <section id="tactical" hidden class="plate" aria-label="${t('dispatchTip')}">
+    <header><strong></strong><button data-tactic="Tab"><kbd>Tab</kbd>${say('More', '更多')}</button></header>
+    <div class="tactic-target">
+      <button data-tactic="ArrowLeft" aria-label="${say('Previous target', '上一个目标')}">←</button>
+      <strong><i></i><span></span></strong>
+      <button data-tactic="ArrowRight" aria-label="${say('Next target', '下一个目标')}">→</button>
+    </div>
+    <div class="tactic-size">
+      <button data-tactic="Minus" aria-label="${say('Fewer troops', '减少兵力')}">−</button>
+      <b></b>
+      <button data-tactic="Equal" aria-label="${say('More troops', '增加兵力')}">＋</button>
+    </div>
+    <div class="tactic-effect"><span></span><b></b><em></em><small></small></div>
+    <div class="tactic-options" hidden>
+      <span>${say('1–3 squad · ± or wheel for size', '1–3 选队 · ± 或滚轮调整人数')}</span>
+      <button data-tactic="KeyB"><kbd>B</kbd>${say('Reinforce', '增援')}</button>
+      <button data-tactic="KeyC"><kbd>C</kbd>${say('Recall', '召回')}</button>
+    </div>
+    <div class="tactic-alert" role="status" hidden></div>
+    <footer>
+      <button data-tactic="confirm"></button>
+      <button data-tactic="cancel"><kbd>Esc</kbd>${say('Cancel', '取消')}</button>
+    </footer>
   </section>`
 }
 function target(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
-  if (q.site >= 0) return siteName(f.basin!, q.site)
+  if (q.site >= 0) return fieldName(f.basin!, q.site)
   if (q.post >= 0) return t(f.basin!.buildings[q.post].kind)
   if (dist2(q, CAMPS[s]) < 70 ** 2) return say('Our camp', '己方主营')
   if (dist2(q, CAMPS[foe(s)]) < 70 ** 2) return say('Enemy camp', '敌方主营')
   return q.mission === 'attack' ? say('Enemy force', '敌军') : say('Ground', '区域')
+}
+function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
+  const { goal } = p,
+    v = f.basin!
+  const site = v.sites[goal.site],
+    post = v.buildings[goal.post]
+  const home = dist2(goal, CAMPS[s]) < 70 ** 2 ? s : dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
+  const art =
+    goal.mission === 'return'
+      ? undefined
+      : site?.rescue
+        ? 'releasedWagon'
+        : (site?.name ?? post?.kind ?? (home !== undefined ? 'capital' : undefined))
+  const side = site?.owner ?? post?.owner ?? home ?? -1,
+    era = side === -1 ? 0 : v.teams[side].era
+  const icon = el.children[0] as HTMLElement,
+    key = art + '/' + side + '/' + era
+  if (icon.dataset.sprite !== key) {
+    icon.dataset.sprite = key
+    icon.hidden = !art
+    icon.innerHTML = art ? thumbnail(art, side, era) : ''
+  }
+  write(el.children[1], goal.mission === 'return' ? say('To commander', '返回统帅身边') : target(f, s, goal))
 }
 function details(p: TacticalPreview) {
   const counts = new Map<string, number>()
@@ -60,9 +107,19 @@ function details(p: TacticalPreview) {
   return join(
     ...top.slice(0, 3).map(([k, n]) => t(k as keyof typeof TYPES) + ' ×' + n),
     total < p.units.length ? '+' + (p.units.length - total) : '',
-    p.eta ? '~' + p.eta + t('sec') : '',
   )
 }
+function outcome(p: TacticalPreview) {
+  if (p.goal.mission === 'return') return say('Rejoin your main force', '返回主力部队')
+  if (p.goal.mission === 'raid')
+    return say('Return on destruction or heavy losses', '摧毁目标或损失过重后归队')
+  if (p.goal.site >= 0 && p.goal.mission !== 'guard')
+    return say('Take the flag, then guard', '占领旗帜后驻守')
+  if (p.goal.mission === 'siege') return say('Break the wall, then guard', '攻破后驻守')
+  if (p.goal.mission === 'attack') return say('Attack, then hold ground', '进攻后驻守')
+  return say('Guard until recalled', '驻守至召回')
+}
+
 const write = (e: Element, text: string) => {
   if (e.textContent !== text) e.textContent = text
 }
@@ -76,6 +133,15 @@ export class SquadHud {
     this.preview = root.querySelector('#tactical')!
     this.note = root.querySelector('#squad-note')!
     this.button = root.querySelector('#squad-button span')!
+    this.preview.addEventListener('click', (e) => {
+      const el = (e.target as Element).closest<HTMLButtonElement>('button[data-tactic]')
+      if (!tactics.active || !el || el.disabled) return
+      el.blur()
+      const code = el.dataset.tactic!
+      if (code === 'cancel') tactics.cancel()
+      else if (code === 'confirm') this.button.parentElement!.click()
+      else tactics.key(code)
+    })
   }
   update(f: Frame, s: Side) {
     const v = f.basin!,
@@ -84,15 +150,19 @@ export class SquadHud {
     const p = tactics.preview
     this.root.classList.toggle('commanding', !!p)
     this.preview.hidden = !p
+    const aiming = !!p && !tactics.sticky
+    this.preview.classList.toggle('aiming', aiming)
+    ;(this.button.parentElement as HTMLButtonElement).disabled = !!p && !!tactics.blocked
     write(this.button, p ? say('Confirm', '确认命令') : say('Squads', '小队'))
     for (const [i, e] of this.status.entries()) {
       const q = t1.squads[i]
-      e.hidden = !q && !p
+      e.hidden = !q && (!p || !tactics.more)
       if (e.hidden) continue
       e.classList.toggle('chosen', p?.id === i + 1)
       e.classList.toggle('danger', q?.state === 'combat')
       const sailing = t1.sailing === i + 1
-      const job = q && (sailing ? landingPost(v, s, q) : q.mission === 'raid' ? v.buildings[q.post] : undefined)
+      const job =
+        q && (sailing ? landingPost(v, s, q) : q.mission === 'raid' ? v.buildings[q.post] : undefined)
       const goal = job
         ? t(job.kind)
         : q && q.mission === 'guard' && dist2(q, CAMPS[s]) < 65 ** 2
@@ -153,42 +223,72 @@ export class SquadHud {
       )
     }
     if (!p) return
-    const [main, composition, mode, keys] = this.preview.children
+    const [header, goal, size, effect, options, alert, footer] = this.preview.children
     const recall = p.goal.mission === 'return',
       increase = p.op === 'reinforce'
     const adding = !p.existing || increase
     const warn = p.ground < p.needed
     const title = increase ? say('Reinforce', '增援') : say(...names[p.goal.mission])
+    const selected = t1.squads[p.id - 1]
+    const site = p.goal.site
+    const block = tactics.blocked
     write(
-      main,
-      join(
-        t('squad') + ' ' + p.id,
-        title + ' ' + target(f, s, p.goal),
-        (increase ? '+' : '') +
-          p.units.length +
-          ' ' +
-          say('troops', '人') +
-          (adding ? ' (' + p.size + '%)' : ''),
-      ),
+      header.children[0],
+      join(t('squad') + ' ' + p.id, title, !!selected && selected.left + '/' + selected.start),
     )
+    header.children[1].setAttribute('aria-expanded', String(tactics.more))
+    // A held T is a field gesture. Its labels are key hints, never
+    // focusable click targets covering an aim point. Tap to pin the card.
+    for (const e of [header.children[1], goal.children[0], goal.children[2], footer.children[1]])
+      (e as HTMLButtonElement).disabled = aiming
+    showTarget(goal.children[1], f, s, p)
+    const [less, count, more] = size.children
+    ;(less as HTMLButtonElement).hidden = (more as HTMLButtonElement).hidden = !adding
+    ;(less as HTMLButtonElement).disabled = aiming || p.size === SHARES[0]
+    ;(more as HTMLButtonElement).disabled = aiming || p.size === SHARES.at(-1)
+    write(
+      count,
+      join((increase ? '+' : '') + p.units.length + ' ' + say('troops', '人'), adding && p.size + '%'),
+    )
+    const [composition, flight, job, hint] = effect.children
     write(composition, details(p) || t('noSquad'))
-    mode.classList.toggle('short', warn)
+    write(flight, join(travel(p), p.remaining + say(' stay with main force', ' 人留在主力')))
+    write(job, outcome(p))
+    const detail = site < 0 ? '' : localActivity(f, s, site) || reward(f, s, site).benefit
+    write(hint, detail)
+    ;(hint as HTMLElement).hidden = !detail
+    ;(options as HTMLElement).hidden = !tactics.more
+    const [instruction, reinforce, back] = options.children
     write(
-      mode,
-      join(
-        warn && say('Need ground troops ', '地面兵不足 ') + p.ground + '/' + p.needed,
-        adding && say('± or wheel changes size', '± 或滚轮调整人数'),
-        p.existing && !recall && say('B reinforce · C recall', 'B 增援 · C 召回'),
-      ),
+      instruction,
+      join(say('1–3 squad', '1–3 选队'), adding && say('± or wheel for size', '± 或滚轮调整人数')),
     )
-    write(
-      keys,
-      join(
-        say('1–3 squad · ← → target', '1–3 选队 · ← → 目标'),
-        tactics.sticky ? say('T confirm', 'T 确认') : say('Release T', '松开 T 确认'),
-        say('Esc cancel', 'Esc 取消'),
-      ),
-    )
+    ;(reinforce as HTMLButtonElement).hidden = (back as HTMLButtonElement).hidden =
+      !p.existing || block === 'slot'
+    ;(reinforce as HTMLButtonElement).disabled = aiming || selected?.mission === 'return'
+    ;(back as HTMLButtonElement).disabled = aiming
+    reinforce.setAttribute('aria-pressed', String(increase))
+    back.setAttribute('aria-pressed', String(recall))
+    const caution =
+      block === 'slot'
+        ? say('Pick a squad to retarget · 1–3', '请先选队再更改目标 · 1–3')
+        : block === 'changed'
+          ? say('Changed · Choose a target or squad again', '情况有变 · 请重选目标或小队')
+          : block === 'pending'
+            ? say('Waiting for squad', '等待小队确认')
+            : block === 'empty'
+              ? say('No free troops', '暂无闲兵')
+              : warn
+                ? say('Need ground troops ', '地面兵不足 ') + p.ground + '/' + p.needed
+                : p.existing && t1.sailing === p.id && !increase
+                  ? say('Replaces ferry mission', '将替换渡河任务')
+                  : ''
+    ;(alert as HTMLElement).hidden = !caution
+    write(alert, caution)
+    const submit = footer.children[0] as HTMLButtonElement
+    submit.disabled = aiming || !!block
+    const action = tactics.releaseReady ? say('Release T', '松开 T') : say('Tap T again', '再按 T')
+    write(submit, block ? say('Confirm', '确认命令') : join(title, action))
     this.preview.classList.toggle('recalling', recall)
   }
 }

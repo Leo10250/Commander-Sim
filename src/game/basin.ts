@@ -42,7 +42,9 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { RANKS, SKILLS } from './skillRules'
-import { expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
+import { activity } from './activity'
+import { Expeditions } from './expedition'
+import { keyVillage, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
@@ -132,6 +134,7 @@ export class Basin implements BasinView {
   bites: Bite[] = []
   freeze = false
   readonly supply=new RecruitmentOffice(this)
+  readonly expeditions = new Expeditions(this)
   readonly navigation=new Navigation(this)
   readonly land: Construction
   readonly wild: Encounters
@@ -157,7 +160,7 @@ export class Basin implements BasinView {
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
-    this.sites = makeSites(this.seed)
+    this.sites = makeSites(this.seed, config.intro)
     this.teams = [setup(config.plans[0], game.size), setup(config.plans[1], game.size)]
     this.land = new Construction(this)
     this.fight = new Skirmish(this)
@@ -172,6 +175,7 @@ export class Basin implements BasinView {
       this.strengths[s] = game.size
     }
     this.wild.start()
+    for (const s of SIDES) this.expeditions.preview(s)
     if (config.drill) this.wild.schedule(config.drill, 15, 1)
     else if (config.intro) this.wild.intro=true
   }
@@ -264,10 +268,15 @@ export class Basin implements BasinView {
   waveLimit(s: Side) {
     return waveMax(this.game.size,this.has(s,'yard'))
   }
-  waveDestination(s: Side) {
+  rallyPoint(s: Side) {
     const t = this.teams[s]
     const v = t.escort ? (this.returnPoint(s) ?? this.sites[t.rally]) : this.sites[t.rally]
-    return v && v.owner === s && !v.contested && this.supply.clear(s,v) ? v : undefined
+    return v && v.owner === s ? v : undefined
+  }
+  waveDestination(s: Side, v = this.rallyPoint(s)) {
+    if (!v || v.contested || !this.supply.clear(s, v)) return
+    if (keyVillage(v) && activity(v.evacuation, this.game.tick) !== 'productive') return
+    return v
   }
 
   arrive(u: Infantry, _index: number, point: Vec) {
@@ -500,6 +509,7 @@ export class Basin implements BasinView {
       this.strengths[s] = this.game.army.count(h)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
+      if (this.game.tick % 24 === s * 12) this.expeditions.preview(s)
       if (this.game.tick % 12 === 0) {
         this.supply.preview(s)
         const point = this.waveDestination(s)

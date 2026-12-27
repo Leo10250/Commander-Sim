@@ -371,7 +371,7 @@ const land: Record<SiteName | 'camp', Pair> = {
     '让最多六名符合条件的基础兵转训为盾兵。',
   ],
   shrine: ['Protects soldiers near the commander for 30s.', '统帅周围的士兵获得 30 秒结界保护。'],
-  wagon: ['Retrains up to six eligible early soldiers as cavalry.', '让最多六名符合条件的基础兵转训为骑兵。'],
+  wagon: ['The first rescue brings a family home. Up to six free early troops become cavalry, even away from the wagon.', '首占者营救一家人。最多六名空闲基础兵转训为骑兵，可以不在现场。'],
   ruins: [
     'F salvages a ward for your next rush. V can exchange that device for a repair drone.',
     'F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
@@ -416,7 +416,11 @@ function place(k: SiteName | 'camp'): Entry {
           'Needs a free squad or dock guards. Your commander stays behind.',
           '需要空闲小队或码头守军。统帅留在原地。',
         )
-      : undefined,
+      : k === 'wagon'
+        ? say('B shows eligible riders. No riders? The family still settles at camp.', '按 B 查看可转训人数。即使无人符合，家人也会在主营安家。')
+        : k === 'ashwick' || k === 'bramble'
+          ? say('After a raid, allow 12s clear and 3s to return. Z shows paid troops sent via home.', '遇袭后，安全 12 秒再用 3 秒返回。按 Z 查看改从主营出发的预备兵。')
+          : undefined,
   }
 }
 

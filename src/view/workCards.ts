@@ -5,6 +5,7 @@ import { join, say, siteName, perMinute } from './insight'
 import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksList'
 import { rate } from '../game/economy'
 import { t } from '../i18n'
+import { fieldName, homeMark, isLead, leads, localActivity, ownerText } from './expedition'
 
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 export const place = (label: string, act: string, attr = '', cls = '') =>
@@ -102,7 +103,9 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
         owner = i < 0 ? s : site.owner,
         ours = owner === s
       const buildings = structuresAt(v, s, i)
-      const hot = ours && (site?.contested || v.buildings[v.teams[s].signals.risk]?.site === i)
+      const hot =
+        ours &&
+        (site?.contested || !!localActivity(f, s, i) || v.buildings[v.teams[s].signals.risk]?.site === i)
       const up = upgrades.some((id) => v.buildings[id].site === i)
       const p = i < 0 ? CAMPS[s] : site
       const icon = i < 0 ? 'capital' : site.name
@@ -113,7 +116,14 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
           .filter(online)
           .map((x) => t(x.kind))
           .join(' · ')
-      const title = join(siteName(v, i), stateName(v, s, i), cap && say('Plots ', '地块 ') + cap, output)
+      const title = join(
+        siteName(v, i),
+        stateName(v, s, i),
+        cap && say('Plots ', '地块 ') + cap,
+        output,
+        localActivity(f, s, i),
+        i < 0 && homeMark(v, s),
+      )
       const plots = cap
         ? '<i class="mini-slots" aria-hidden="true">' +
           Array.from({ length: plotLimit(i, era) }, (_, j) =>
@@ -138,7 +148,9 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
           ? '↑'
           : v.buildings.some((q) => q.site === i && q.owner === s && !q.vacant && q.hp < q.max)
             ? '+'
-            : ''
+            : i < 0 && v.teams[s].household
+              ? '◆'
+              : ''
       return place(
         art(icon, ours ? era : 0, owner) +
           `<span>${label}</span><b>${compass(f.heroes[s], p)}</b>${change ? '<em>' + change + '</em>' : ''}` +
@@ -154,21 +166,24 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
 export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgrades: number[]) {
   const all = i === ALL_SITES
   const count = upgrades.filter((slot) => all || v.buildings[slot].site === i).length
-  return tabs
+  const basic = tabs
     .map((k) => {
       const text =
         k === 'build'
           ? all
-            ? say('Build at camp', '主营建造')
+            ? say('Build', '主营建造')
             : say('Build', '建造')
           : k === 'tech'
-            ? say('Civilization', '文明地标')
+            ? all
+              ? say('Paths', '文明地标')
+              : say('Civilization', '文明地标')
             : count
               ? say('Upgrades ↑', '升级 ↑') + count
               : say('Upkeep', '修复升级')
       return place(text, 'tab/' + k, pressed(k === selected))
     })
     .join('')
+  return all ? basic + place(say('Explore', '探索'), 'explore', pressed(false), 'explore') : basic
 }
 
 export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: boolean) {
@@ -182,7 +197,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
     ? stateName(v, s, i)
     : site?.contested
       ? say('Contested', '争夺中')
-      : site?.name === 'ferry'
+      : site?.name === 'ferry' || isLead(site)
         ? say('Secured', '已占领')
         : join(used.length + '/' + limit, used.length === limit && say('Full', '已满'))
   const forward = site && (keyVillage(site) || site.name === 'outpost')
@@ -199,11 +214,48 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
     ours && (i < 0 || used.some((p) => p.kind === 'barracks' && online(p)))
       ? join(say('Reserves', '预备兵'), '+' + rate(f.size, team.supply.active) + perMinute())
       : ''
+  const value =
+    ours && site
+      ? keyVillage(site)
+        ? say('Forward waves', '前线增援')
+        : site.name === 'outpost'
+          ? say('Safe return', '安全回归')
+          : site.name === 'keep'
+            ? say('Volley with guards', '留兵齐射')
+            : ''
+      : ''
+  const home = i < 0 && homeMark(v, s)
+  const status = localActivity(f, s, i)
+  const service = status || home || join(value, production)
   return (
-    `<div><b>${siteName(v, i)}</b> <span>${state}</span>${production ? '<small>' + production + '</small>' : ''}</div>` +
+    `<div><b>${fieldName(v, i)}</b> <span>${state}</span>${service ? '<small class="' + (status ? 'alarm' : home ? 'hearth' : '') + '">' + service + '</small>' : ''}</div>` +
     rally +
     guard
   )
+}
+export function leadCards(f: Frame, s: Side, selected: number) {
+  const v = f.basin!
+  return leads(v, s)
+    .map((i) => {
+      const p = v.sites[i],
+        owner = ownerText(p, s)
+      const image = p.rescue ? 'releasedWagon' : p.name
+      const label = p.rescue
+        ? say('Rescued', '已营救')
+        : p.spent
+          ? say('Claimed', '已领取')
+          : p.guarded
+            ? say('Guarded', '有守卫')
+            : owner
+      const name = fieldName(v, i)
+      return place(
+        art(image, 0, p.owner) + `<span>${name}</span><small>${label}</small>`,
+        'lead/' + i,
+        `${pressed(i === selected)} aria-label="${join(name, owner, label)}"`,
+        p.spent ? 'claimed' : p.owner === s ? 'live' : 'lead',
+      )
+    })
+    .join('')
 }
 export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean) {
   const v = f.basin!

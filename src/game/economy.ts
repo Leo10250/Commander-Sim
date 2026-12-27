@@ -1,8 +1,8 @@
-import { affected,flight } from './skirmish'
+import { affected, flight } from './skirmish'
 import type { Basin } from './basin'
 import type { BasinView } from './content'
-import { armedPost, buildingRadius, contain, online, shotRange } from './map'
-import { CAMPS, dist2, foe, reserveSize, sign, waveLimit, type Side, type Vec } from './model'
+import { keyVillage, waypoint, armedPost, buildingRadius, contain, online, shotRange } from './map'
+import { CAMPS, dist2, foe, guardRadius, reserveSize, sign, waveLimit, type Side, type Vec } from './model'
 
 // Hundredths of a recruit per minute per initial position. Keep fractional
 // production exact at every supported army size, even across rate changes.
@@ -14,6 +14,7 @@ export const rate = (size: number, active: number) => income(size, active) / 100
 export const waveMax = (n: number, yard: boolean) => (yard ? waveLimit(n) : Math.ceil(n / 10))
 export type Rear = 'camp' | 'rear' | 'blocked'
 export type Recruitment = {
+  detour?: { at: number; site: number; count: number; seconds: number; recovery: boolean }
   active: number
   progress: number
   produced: number
@@ -78,7 +79,7 @@ export class RecruitmentOffice {
           from: r.active,
           to: next,
         }
-      if(next<r.active && r.change)this.b.record[s].setback={...r.change}
+      if (next < r.active && r.change) this.b.record[s].setback = { ...r.change }
       this.mask[s] = mask
       r.active = next
     }
@@ -109,10 +110,22 @@ export class RecruitmentOffice {
     if (h.hp && dist2(h, p) < 200 ** 2) return false
     if (this.b.units(e).some((u) => u.hp && dist2(u, p) < 180 ** 2)) return false
     if (this.b.creatures.some((m) => m.hp && dist2(m, p) < 132 ** 2)) return false
-    if(this.b.zones.some(z=>z.owner!==s && z.left>0 && !flight(z.kind) && z.kind!=='ward' && affected(z,p,12)))return false
+    if (
+      this.b.zones.some(
+        (z) => z.owner !== s && z.left > 0 && !flight(z.kind) && z.kind !== 'ward' && affected(z, p, 12),
+      )
+    )
+      return false
     // Even non-blocking workshops can completely obscure a new arrival.
-    if(this.b.buildings.some(q=>q.hp && q.span===undefined &&
-      dist2(p,q)<(q.owner!==s&&armedPost(q)?shotRange(q.kind):buildingRadius(q.kind)+5)**2))return false
+    if (
+      this.b.buildings.some(
+        (q) =>
+          q.hp &&
+          q.span === undefined &&
+          dist2(p, q) < (q.owner !== s && armedPost(q) ? shotRange(q.kind) : buildingRadius(q.kind) + 5) ** 2,
+      )
+    )
+      return false
     const bounded = { ...p }
     contain(bounded, this.b, s)
     return dist2(bounded, p) < 0.01
@@ -138,14 +151,13 @@ export class RecruitmentOffice {
     return undefined
   }
 
-  plan(s: Side, due: number): Vec[] {
-    const t = this.b.teams[s],
-      r = t.supply,
-      home = CAMPS[s],
-      points: Vec[] = []
-    const rally = this.b.waveDestination(s)
+  // Pure placement. Matching a disrupted wave against the same safe pads
+  // must not reserve a second slot, advance the clock or debit the store.
+  private places(s: Side, due: number, lane: Rear, rally?: Vec) {
+    const home = CAMPS[s],
+      points: Vec[] = [],
+      front: number[] = []
     const max = rally ? Math.ceil(this.b.waveLimit(s) / 2) : 0
-    const lane = this.home(s)
     let forward = 0,
       back = 0,
       origin = lane
@@ -159,6 +171,7 @@ export class RecruitmentOffice {
           const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
           if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) {
             p = end
+            front.push(i)
             forward++
             break
           }
@@ -178,10 +191,48 @@ export class RecruitmentOffice {
       if (!p) break
       points.push(p)
     }
+    return { points, front, forward, back, origin }
+  }
+
+  plan(s: Side, due: number): Vec[] {
+    const t = this.b.teams[s],
+      r = t.supply,
+      requested = this.b.rallyPoint(s)
+    if (due && requested && keyVillage(requested)) this.b.land.safety.checkRally(requested, s)
+    const rally = this.b.waveDestination(s, requested),
+      lane = this.home(s)
+    const { points, forward, back, origin } = this.places(s, due, lane, rally)
     r.rear = lane
     if (due) {
       r.at = this.b.game.tick
       r.sent = points.length
+      if (!rally && requested && points.length) {
+        // Do not blame evacuation for a blocked spawn pad. Count just
+        // those admitted soldiers who could have used a safe forward spot
+        // if the flag itself offered staging. Compare the same front.
+        const base = this.places(s, points.length, lane, requested)
+        if (base.forward) {
+          // Compare first arrival in the flag's Hold ring. A wide line
+          // can defend a flag without every soldier reaching its center.
+          const reach = guardRadius(this.b.game.size)
+          let extra = 0
+          for (const i of base.front) {
+            const p = points[i],
+              pivot = waypoint(p, requested, this.b.freeze)
+            const walk = Math.sqrt(dist2(p, pivot)) + Math.sqrt(dist2(pivot, requested))
+            const offset = Math.max(reach, Math.sqrt(dist2(base.points[i], requested)))
+            extra += Math.max(0, walk - offset) / 74
+          }
+          r.detour = {
+            at: r.at,
+            site: this.b.sites.indexOf(requested),
+            count: base.forward,
+            seconds: Math.round(extra / base.forward),
+            recovery:
+              requested.evacuation?.clear !== undefined && !requested.contested && this.clear(s, requested),
+          }
+        }
+      }
       r.forward = forward
       r.destination = forward && rally ? this.b.sites.indexOf(rally) : -1
       r.origin = origin

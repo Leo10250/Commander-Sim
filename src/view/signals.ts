@@ -54,7 +54,7 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
   }
   block(0, 23, 32, 1, '#142137')
 }
-type Card = { kind: 'era' | 'world' | 'event'; stage: number; title: string; line: string; event?: WorldEvent }
+type Card = { kind: 'era' | 'world' | 'event' | 'home'; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
 const shifts = [
   () => say('Gather the army', '集结军队'),
   () => say('Watch both roads for raids', '留意南北两路的袭击'),
@@ -96,6 +96,25 @@ export class Signals {
       return
     }
     if (f.tick === prev.tick) return
+    for (const [i, site] of v.sites.entries()) {
+      const claim = site.rescue
+      if (!claim || claim.side !== this.s || last.sites[i]?.rescue) continue
+      const n = claim.riders.length
+      this.stack.push({
+        kind: 'home',
+        stage,
+        house: 'wagon',
+        title: n ? say('Family safe · ', '家人获救 · ') + n + say(' became riders', ' 人转训为骑兵')
+          : say('Family safe · No eligible riders', '家人获救 · 无合适骑兵人选'),
+        line: join(claim.fought && say('You fought the guards', '你参加了清剿'),
+          !!claim.veteran && say('Veteran №', '老兵 №') + claim.veteran,
+          say('New home at camp', '主营亮起新灯')),
+      })
+    }
+    if (team.marketAt !== undefined && last.teams[this.s].marketAt === undefined)
+      this.stack.push({ kind: 'home', stage, house: 'ashwick',
+        title: say('Village secured', '村庄已占领'),
+        line: say('Market open at camp · Safe flag stages troops', '主营开市 · 增援可在安全村庄集结') })
     if (team.era > last.teams[this.s].era) {
       this.stack.push({
         kind: 'era',
@@ -144,7 +163,9 @@ export class Signals {
       this.wrap.style.setProperty('--flare', a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5')
       this.wrap.querySelector('b')!.textContent = a.title
       this.wrap.querySelector('span')!.textContent = a.line
-      if (a.kind === 'era') {
+      if (a.house) {
+        this.illustrated.innerHTML = thumbnail(a.house, this.s, a.stage)
+      } else if (a.kind === 'era') {
         this.illustrated.innerHTML = thumbnail('capital', this.s, a.stage)
       } else {
         const c = document.createElement('canvas')

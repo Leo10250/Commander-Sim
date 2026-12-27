@@ -1,7 +1,18 @@
-import { CAMP_HP, type Frame, type Side, type Input, CAMPS, dist2, foe, type Vec } from '../game/model'
+import { CAMP_HP, type Frame, type Side, type Input, CAMPS, dist2, type Vec } from '../game/model'
 import { FERRY_TIME, type Building, type WorksOrder } from '../game/content'
 import { FERRY_SITE, crossingPlan, landingPost, leaving } from '../game/ferry'
-import { destination, picks } from '../game/squads'
+import { sameObjective, tactics } from '../tactics'
+import {
+  assignment,
+  assignmentLine,
+  comparison,
+  detourText,
+  isLead,
+  leads,
+  localActivity,
+  objective,
+  reward,
+} from './expedition'
 import {
   keyVillage,
   remotePlots,
@@ -17,7 +28,7 @@ import {
   SAFE_SECONDS,
   PRODUCER_SECONDS,
 } from '../game/map'
-import { say, siteName, join, thresholdText, pct } from './insight'
+import { say, siteName, join, pct } from './insight'
 import {
   ALL_SITES,
   catalog,
@@ -30,15 +41,27 @@ import {
   type Row,
   type Tab,
 } from './worksList'
-import { art, eraLabel, lineFor, off, place, queues, rowCard, siteLine, sites, tabsFor } from './workCards'
+import {
+  art,
+  eraLabel,
+  leadCards,
+  lineFor,
+  off,
+  place,
+  queues,
+  rowCard,
+  siteLine,
+  sites,
+  tabsFor,
+} from './workCards'
 import { forecast } from './workForecast'
 import { thumbnail } from './scenery'
-import { t, detail } from '../i18n'
+import { t } from '../i18n'
 
 export { buildingTools } from './workCards'
 export type FieldCommand = Pick<Input, 'works' | 'project' | 'dispatch' | 'discover'>
 type Task = FieldCommand | undefined
-type Mode = 'normal' | 'protect' | 'manage' | 'upgrade'
+type Mode = 'normal' | 'protect' | 'manage' | 'upgrade' | 'explore'
 const available = (n: number) => say('Upgrade', '升级') + ' ↑ ' + n
 const jobKey = (job: Task) => (job ? JSON.stringify(job) : '')
 const siteTag = (f: Frame, i: number) => siteName(f.basin!, i)
@@ -71,6 +94,7 @@ export class Office {
   private site = ALL_SITES
   private tab: Tab = 'build'
   private mode: Mode = 'normal'
+  private needsReview = false
   private shortcut = ''
   private swap = -1
   private swapSerial = 0
@@ -92,6 +116,7 @@ export class Office {
   private resume = false
   private closedAt = -1
   private last?: {
+    mode: Mode
     site: number
     tab: Tab
     key: string
@@ -167,6 +192,7 @@ export class Office {
   private reset() {
     this.follow()
     this.mode = 'normal'
+    this.needsReview = false
     this.confirm = this.shortcut = this.subject = ''
     this.swap = -1
     this.current = this.task = undefined
@@ -177,8 +203,9 @@ export class Office {
     const v = this.f!.basin!,
       site = v.sites[this.site]
     const slot = this.swap >= 0 ? this.swap : this.current?.existing
-    if (this.mode === 'normal') {
+    if (this.mode === 'normal' || this.mode === 'protect' || this.mode === 'explore') {
       this.last = {
+        mode: this.mode,
         site: this.site,
         tab: this.tab,
         key: this.swap >= 0 ? v.buildings[this.swap].kind : this.subject,
@@ -202,7 +229,12 @@ export class Office {
     this.siteRevision = this.f.basin!.sites[i]?.raisedAt ?? 0
     this.tab = tab
     this.subject = subject
-    this.mode = mode
+    this.mode = isLead(this.f.basin!.sites[i])
+      ? 'explore'
+      : i >= 0 && !own(this.f.basin!, this.s, i)
+        ? 'protect'
+        : mode
+    if (mode === 'protect') this.shortcut = 'squad'
     this.box.hidden = false
     this.resume = false
     this.hub.querySelector('button[data-office=open] span')!.textContent = say('Build', '建造')
@@ -226,7 +258,7 @@ export class Office {
         (site?.owner ?? this.s) === prev.owner &&
         (!building || (!building.vacant && building.serial === prev.serial && building.owner === this.s))
       ) {
-        this.go(prev.site, prev.tab, prev.key)
+        this.go(prev.site, prev.tab, prev.key, prev.mode)
         return
       }
     }
@@ -237,7 +269,7 @@ export class Office {
   map(p: Vec) {
     const f = this.f
     if (!f) return false
-    const i = locations(f.basin!, this.s).find(
+    const i = [...locations(f.basin!, this.s), ...leads(f.basin!, this.s)].find(
       (i) => dist2(i < 0 ? CAMPS[this.s] : f.basin!.sites[i], p) < 122 ** 2,
     )
     if (i === undefined) return false
@@ -288,7 +320,7 @@ export class Office {
       ? next[(from + horizontal + next.length) % next.length]
       : (next.find((el) => el.getAttribute('aria-pressed') === 'true') ?? next[0])
     const act = el.dataset.office!
-    if (act.startsWith('pick/')) this.press(act)
+    if (act.startsWith('pick/') || act.startsWith('lead/')) this.press(act)
     this.focus(act)
     return true
   }
@@ -344,6 +376,10 @@ export class Office {
       const description = this.node('work-details').firstElementChild
       if (description)
         description.scrollTop += (code === 'PageUp' ? -1 : 1) * Math.max(16, description.clientHeight - 18)
+    } else if (this.mode === 'explore') {
+      const options = leads(this.f.basin!, this.s)
+      const step = code === 'ArrowUp' ? -1 : 1
+      this.go(options[(options.indexOf(this.site) + step + options.length) % options.length])
     } else if (this.rows.length) {
       const n = this.rows.findIndex((a) => a.key === this.subject)
       this.press(
@@ -366,46 +402,6 @@ export class Office {
     this.draw()
     return !!this.ticket
   }
-  private duty(i: number) {
-    const f = this.f!,
-      v = f.basin!,
-      t1 = v.teams[this.s],
-      p = i < 0 ? CAMPS[this.s] : v.sites[i]
-    const assigned = t1.squads.findIndex(
-      (q) => q && q.mission !== 'return' && ((i >= 0 && q.site === i) || (i === -1 && dist2(q, p) < 65 ** 2)),
-    )
-    const slot = assigned >= 0 ? assigned : t1.squads.indexOf(null)
-    const count = assigned >= 0 ? t1.squads[assigned]!.left : 0
-    const fighters =
-      !count && slot >= 0
-        ? picks(f.armies[this.s], t1, destination(v, this.s, f.heroes[this.s], f.armies[foe(this.s)], p), 15)
-            .length
-        : 0
-    const job: Task =
-      slot < 0 || !(fighters || count)
-        ? undefined
-        : {
-            dispatch: {
-              x: p.x,
-              y: p.y,
-              slot: slot + 1,
-              share: 15,
-              op: count ? 'recall' : 'create',
-              ...(count ? { stamp: t1.squads[slot]!.ordered } : {}),
-            },
-          }
-    const caption =
-      slot < 0
-        ? say('No free squad', '无空闲小队')
-        : count
-          ? say('Recall ', '召回 ') + count
-          : !fighters
-            ? say('No free troops', '暂无闲兵')
-            : own(v, this.s, i)
-              ? say('Guard · ', '派队防守 · ') + fighters
-              : say('Capture · ', '派队占领 · ') + fighters
-    return { job, caption, count, state: assigned >= 0 ? t1.squads[assigned]?.state : undefined }
-  }
   press(act: string) {
     const f = this.f
     if (!f) return
@@ -415,7 +411,7 @@ export class Office {
       team = v.teams[s],
       i = this.site
     if (what === 'open') return this.show()
-    if (what === 'protect') return this.go(-1, 'service', '', 'protect')
+    if (what === 'protect') return this.go(key === undefined ? -1 : Number(key), 'service', '', 'protect')
     if (what === 'upgrade') {
       const spot = upgrades(v, s)[0]
       return spot === undefined ? this.go(ALL_SITES) : this.go(v.buildings[spot].site, 'service', 'u' + spot)
@@ -455,7 +451,16 @@ export class Office {
       this.draw()
       return
     }
-    if (what === 'site') return this.go(Number(key), i === ALL_SITES ? 'build' : this.tab)
+    if (what === 'site')
+      return this.go(Number(key), i === ALL_SITES || this.mode === 'explore' ? 'build' : this.tab)
+    if (what === 'explore') {
+      const options = leads(v, s)
+      const lead = options.find((j) => !v.sites[j].spent && v.sites[j].owner !== s) ?? options[0]
+      if (lead !== undefined) this.go(lead)
+      return
+    }
+    if (what === 'lead') return this.go(Number(key))
+    if (what === 'reviewSite') return this.go(i, this.tab, '', this.mode)
     if (what === 'tab') {
       const target = i === ALL_SITES && key !== 'service' ? -1 : i
       const tier =
@@ -510,7 +515,31 @@ export class Office {
       this.draw()
       return
     }
-    if (this.ticket || !f.heroes[s].hp) return
+    if (this.ticket) return
+    if (what === 'squad' || what === 'recall' || what === 'moreSquads') {
+      if (i === ALL_SITES || team.editing >= 0 || (this.mode !== 'protect' && this.mode !== 'explore')) return
+      const duty = assignment(f, s, i)
+      if (what === 'moreSquads') {
+        this.close()
+        tactics.inspect(duty.point, duty.id || undefined)
+        return
+      }
+      if (what === 'recall') {
+        if (duty.squad?.ordered === Number(section) && duty.id === Number(key) && duty.job?.op === 'recall')
+          this.launch({ dispatch: duty.job })
+        return
+      }
+      const reviewed = this.task?.dispatch
+      if (!duty.job || duty.count || !reviewed || reviewed === true || !sameObjective(reviewed, duty.job)) {
+        this.needsReview = true
+        this.shortcut = ''
+        this.draw()
+        return
+      }
+      this.launch({ dispatch: reviewed })
+      return
+    }
+    if (!f.heroes[s].hp) return
     if (policy.includes(what)) {
       this.launch({
         works:
@@ -523,13 +552,6 @@ export class Office {
     if (what === 'prioritize' || what === 'skipWork') {
       if (slot !== undefined && picked?.priority)
         this.launch({ works: worksOrder(v, picked.site, what, slot) })
-      return
-    }
-    if (what === 'squad') {
-      if (i === ALL_SITES) return
-      const duty = this.duty(i)
-      if (this.mode === 'protect' && duty.count) return
-      this.launch(duty.job)
       return
     }
     if (what === 'rally') {
@@ -609,6 +631,12 @@ export class Office {
     const ours = own(v, s, i),
       ferry = i === FERRY_SITE,
       busy = !!this.ticket
+    const expedition = this.mode === 'explore' || this.mode === 'protect'
+    if (expedition && (site?.raisedAt ?? 0) !== this.siteRevision) {
+      this.siteRevision = site?.raisedAt ?? 0
+      this.needsReview = true
+      this.shortcut = ''
+    }
     if (
       (site?.raisedAt ?? 0) !== this.siteRevision ||
       (this.swap >= 0 && (!editable(v, s, this.swap) || v.buildings[this.swap].serial !== this.swapSerial))
@@ -618,23 +646,25 @@ export class Office {
       return this.go(ALL_SITES)
     }
     if (f.tick >= this.confirmationUntil) this.confirm = ''
-    this.leftToRight = locations(v, s)
+    const towns = locations(v, s)
+    this.leftToRight = [...towns, ...leads(v, s)]
     const posts = upgrades(v, s),
       managing = this.mode === 'manage'
     const { count, policies, support } = queues(f, s, all && !managing, managing, busy)
     this.patch('office-era', eraLabel(era))
     this.patch('work-count', count)
     this.patch('work-policies', policies)
-    this.patch('work-sites', sites(f, s, i, this.leftToRight, posts))
-    const duty = all ? undefined : this.duty(i)
+    this.patch('work-sites', sites(f, s, i, towns, posts))
     const guard =
-      duty && ours && this.mode === 'normal'
-        ? place(duty.caption, 'squad', off(busy || !duty.job || !f.heroes[s].hp))
-        : ''
+      ours && this.mode === 'normal'
+        ? place(say('Defend', '防守'), 'protect/' + i)
+        : ours && this.mode === 'protect' && !ferry
+          ? place(say('Defenses', '查看城防'), 'tab/service')
+          : ''
     this.patch('work-site', all ? '' : siteLine(f, s, i, guard, busy))
     const canBuild = (all || (ours && !ferry)) && this.mode === 'normal'
     this.patch('work-tabs', canBuild ? tabsFor(v, i, all ? 'service' : this.tab, posts) : '')
-    this.box.dataset.section = all ? 'all' : this.tab
+    this.box.dataset.section = this.mode === 'explore' ? 'explore' : all ? 'all' : this.tab
     this.box.dataset.mode = this.mode
     const previousIndex = this.rows.findIndex((row) => row.key === this.subject)
     this.current = this.task = undefined
@@ -653,9 +683,17 @@ export class Office {
         ((team.commitAt - f.tick) / 60).toFixed(1) + t('sec')
     }
     if (this.mode !== 'normal') {
-      this.patch('work-rows', '')
-      this.patch('work-banner', choice)
-      if (this.mode === 'protect' && duty) return this.protect(duty)
+      this.patch('work-rows', this.mode === 'explore' ? leadCards(f, s, i) : '')
+      this.patch(
+        'work-banner',
+        choice ||
+          (this.mode === 'explore'
+            ? site.spent
+              ? say('Flag control · Reward already claimed', '仍可争夺旗帜 · 奖励已领取')
+              : say('First capture gets the reward', '首次占领可领取奖励')
+            : ''),
+      )
+      if (expedition) return this.expedition()
       return this.management(support)
     }
     const list = (this.rows = canBuild ? catalog(f, s, i, this.tab, this.swap) : [])
@@ -690,15 +728,7 @@ export class Office {
         : ''
     this.patch('work-banner', choice || hint)
     this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all)).join(''))
-    if (!ours && !all && duty) {
-      const goal =
-        site.name === 'ferry'
-          ? say('Cross in 4s and raid enemy production', '4 秒渡河，突袭敌方产兵点')
-          : detail(site.name)
-      const desc = `<b>${goal}</b><span>${join(site.guarded && say('Defeat guards', '清除守卫'), thresholdText(f, s, i), say('Hold 6s', '驻守 6 秒'))}</span>`
-      this.task = duty.job
-      this.detail(desc, duty.caption, !!this.task && !!f.heroes[s].hp, this.locator(), 'squad')
-    } else if (ferry) this.ferry()
+    if (ferry) this.ferry()
     else if (chosen) this.card(chosen)
     else {
       const text =
@@ -838,32 +868,51 @@ export class Office {
       pause,
     )
   }
-  private protect(duty: ReturnType<Office['duty']>) {
+  private expedition() {
     const f = this.f!,
       s = this.s,
-      team = f.basin!.teams[s]
-    const canSend = !!duty.job && !duty.count && !this.ticket && !!f.heroes[s].hp
-    this.shortcut = canSend ? 'squad' : ''
-    const hp = Math.ceil((f.camps[s] / CAMP_HP) * 100) + '%'
-    const guard = duty.state === 'march' ? say('Returning ', '回防中 ') : say('Guards ', '守军 ')
-    const order = t(f.heroes[s].order)
-    const message = duty.count
-      ? guard + duty.count
-      : !f.heroes[s].hp
-        ? t('waitingReturn')
-        : duty.job
-          ? say('Send a guard squad', '派小队回防')
-          : duty.caption
-    const detached = team.squads.some((q) => q && q.mission !== 'return')
-    const desc = `<strong>${join(say('Defend camp', '保卫主营'), hp)}</strong><b>${message}</b>
-      <span>${join(say('Main order stays ', '主力维持 ') + order, detached && say('Hold 1 to recall all', '长按 1 召回全部'))}</span>`
-    this.detail(
-      desc,
-      duty.count ? '' : duty.caption,
-      canSend,
-      place(say('Defenses', '查看城防'), 'tab/service'),
-      'squad',
-    )
+      i = this.site,
+      v = f.basin!,
+      team = v.teams[s]
+    const duty = assignment(f, s, i)
+    const { benefit, facts, record } = reward(f, s, i)
+    const state = objective(f, s, i)
+    const locked = !!this.ticket || team.editing >= 0
+    const camp = i < 0
+    const heading = camp
+      ? join(say('Defend camp', '保卫主营'), Math.ceil((f.camps[s] / CAMP_HP) * 100) + '%')
+      : state
+    const history = join(localActivity(f, s, i), detourText(team, i))
+    const main = camp
+      ? join(
+          join(say('Main force', '主力命令'), t(f.heroes[s].order)),
+          duty.count > 0 && say('Hold 1 to recall all', '长按 1 召回全部'),
+        )
+      : ''
+    const desc =
+      (heading ? '<b>' + heading + '</b>' : '') +
+      '<span class="expedition-benefit">' +
+      benefit +
+      '</span>' +
+      [history, facts, record, comparison(v, s, i), main]
+        .filter(Boolean)
+        .map((line) => '<span>' + line + '</span>')
+        .join('') +
+      '<b>' +
+      assignmentLine(duty) +
+      '</b>'
+    const recall = duty.squad
+      ? place(duty.caption, 'recall/' + duty.id + '/' + duty.squad.ordered, off(locked), 'recall')
+      : ''
+    const more = place(say('More', '更多'), 'moreSquads', off(locked))
+    const links = recall + more + this.locator()
+    if (this.needsReview && !duty.squad) {
+      this.detail(desc, say('Changed · Review', '情况有变 · 查看'), true, links, 'reviewSite')
+      return
+    }
+    const reason = team.editing >= 0 ? say('Cancel X first', '先按 X 取消改建') : ''
+    if (!duty.squad && duty.job && !locked) this.task = { dispatch: duty.job }
+    this.detail(desc, duty.squad ? '' : reason || duty.caption, !!this.task, links, 'squad')
   }
   private ferry() {
     const f = this.f!,

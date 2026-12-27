@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expand } from '../src/game/dense'
 import test from 'node:test'
 import { field } from './fixture'
 import { Button, CAMPS, MID, dist2, neutral, type Summary } from '../src/game/model'
@@ -213,8 +214,10 @@ test('unsupported actions, non-numeric flags and invalid UI references are rejec
   corrupt((s) => (s.basin!.teams[0].captain = 600))
   corrupt((s) => (s.basin!.teams[1].gain = 'invalid' as never))
   corrupt((s) => (s.basin!.teams[0].squads[0] = { x: 3, y: 4, mission: 'INVALID', site: -1, left: 2 } as never))
-  const state = summary.basin as BasinView
+  const state = expand(structuredClone(summary)).basin as BasinView
   assert(validBasin(state, 40))
+  corrupt((s) => { (s.basin!.sites[1] as unknown as unknown[]).push(null,null,null,null,null,'extra') })
+  corrupt((s) => { (s.basin!.sites[1] as unknown as unknown[])[6] = 'contested' })
   corrupt((s) => (s.basin!.teams[0].exploits = 'invalid' as never))
   corrupt((s) => (s.basin!.creatures[0].mark = 441))
   const unitType = length + 2 + 8

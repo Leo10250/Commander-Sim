@@ -4,7 +4,7 @@ import { Button, FIELD, neutral, type Input } from './model'
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 21
+export const PROTOCOL = 22
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
@@ -106,12 +106,16 @@ export function legalPayload(raw: Input, clean: Input | null, id: number): clean
     const accepted = clean[key as keyof Input]
     if (value && typeof value === 'object') {
       if (!accepted || typeof accepted !== 'object' || Array.isArray(value)) return false
-      for (const [part, field] of Object.entries(value))
-        if (
-          field !== undefined &&
-          (!Object.hasOwn(accepted, part) || accepted[part as keyof typeof accepted] !== field)
-        )
-          return false
+      for (const [part, field] of Object.entries(value)) {
+        if (field === undefined) continue
+        if (!Object.hasOwn(accepted, part)) return false
+        const chosen = accepted[part as keyof typeof accepted]
+        if (key === 'dispatch' && part === 'review') {
+          if (!field || typeof field !== 'object' || Array.isArray(field) || !chosen) return false
+          for (const [term, rawValue] of Object.entries(field))
+            if (!Object.hasOwn(chosen, term) || chosen[term as keyof typeof chosen] !== rawValue) return false
+        } else if (chosen !== field) return false
+      }
     } else if (accepted !== value) return false
   }
   if (raw.interact && (clean.expect?.raised === undefined || clean.expect.serial === undefined)) return false
@@ -124,6 +128,7 @@ export function legalPayload(raw: Input, clean: Input | null, id: number): clean
     (!(p.x >= 34 && p.x <= FIELD.width - 34 && p.y >= 34 && p.y <= FIELD.height - 34) ||
       !p.op ||
       !p.slot ||
+      (p.op !== 'recall' && !p.review) ||
       (p.op !== 'create' && p.stamp === undefined))
   )
     return false

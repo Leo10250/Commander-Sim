@@ -1,3 +1,6 @@
+import { householdDoor } from './homestead'
+import { sectors } from './territory'
+import { activity, resumeAt } from '../game/activity'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
@@ -16,6 +19,21 @@ import { careSite } from './aid'
 import { isSpecial,majorDetails,tell } from './majorFX'
 import { CARE } from '../game/care'
 import { lob } from './releaseAim'
+
+// Leads are public. The family changes a ruin's clue, never its reward.
+export function lead(v: BasinView, s: Side, i: number) {
+  const p = v.sites[i]
+  if (p.rescue) return p.rescue.side === s ? say('Family home', '家人已安家') : say('Family rescued', '家人已获救')
+  if (p.spent) return say('Already claimed', '已领取')
+  if (p.name === 'ruins') {
+    const k = v.teams[s].primary
+    return k === 'industry' ? say('Brass gears · Device or art', '黄铜齿轮 · 装置或秘技')
+      : k === 'savage' ? say('Carved tusk · Device or art', '雕牙 · 装置或秘技')
+      : k === 'arcane' ? say('Runes · Device or art', '符文 · 装置或秘技')
+      : say('F Device or V Lost art', 'F 装置或 V 秘技')
+  }
+  return detail(p.name)
+}
 
 const ink = '#11203a',
   gold = '#ffe176',
@@ -215,6 +233,23 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.strokeStyle = col
     g.stroke()
   }
+  if (v.teams[me].household && !fighting) {
+    const porch = householdDoor(me)
+    if (dist2(focus, porch) < 230 ** 2 && !nearAsset(porch)) {
+      const market = v.teams[me].household === 'market'
+      const compact = scale < .9
+      const riders = compact || market ? 0 :
+        v.sites.reduce((n, p) => n + (p.rescue?.side === me ? p.rescue.riders.length : 0), 0)
+      const label = market ? (compact ? say('Market', '集市') : say('Village market', '村庄集市')) :
+        join(say('Family home','新居'), riders > 0 && (riders + say(' trained riders',' 人转为骑兵')))
+      const below = (h.y - porch.y) * TILT
+      // The first production row's names sit 55 world units below the
+      // doorstep. Stay halfway between them, or above the commander.
+      const atDoor = below > 4 && below < 27 + 49/scale && Math.abs(h.x-porch.x)*scale < (compact ? 56 : 115)
+      const y = atDoor ? -42 - 20/scale : Math.min(27, 29/scale)
+      text(porch,y,label,'#ffe99d',13)
+    }
+  }
   if(v.event)weatherMarks(g,f,v.event,quiet,scale)
   if (v.freeze) {
     g.fillStyle = '#a7ecf7ca'
@@ -266,11 +301,19 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
     if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)
     if (!fighting && nearby && (!friendly || p.contested)) {
-      const reason=p.guarded ? say('Defeat the guards','击败守卫') : p.contested&&p.raising!==me ? t('contested') :
-        p.raising===me ? say('Hold the ring','守住占领圈') : detail(p.name)
-      text(p, dy-20/scale, join(thresholdText(f,me,i),reason),'#fff5d2',13)
-    } else if(nearby && friendly && !keyVillage(p) && !fighting && !p.spent)
-      text(p, 32, detail(p.name), '#fff5d2', 12)
+      const reason=p.guarded ? say('Defeat guards','清除守卫') : p.contested&&p.raising!==me ? t('contested') :
+        p.raising===me ? say('Hold the ring','守住占领圈') : ''
+      text(p, dy-20/scale, join(thresholdText(f,me,i),reason || lead(v,me,i)),'#fff5d2',13)
+      if (reason && !p.progress && !nearAsset(p)) text(p,dy-38/scale,lead(v,me,i),gold,13)
+    } else if(nearby && friendly && !fighting && !nearAsset(p)) {
+      const a = activity(p.evacuation, f.tick)
+      const ready = resumeAt(p.evacuation)
+      const label = a === 'productive' ? lead(v,me,i) :
+        join(a === 'returning' ? say('Returning', '返回中') : say('Sheltering', '避险中'),
+          ready !== undefined && Math.ceil((ready-f.tick)/60) + t('sec'),
+          keyVillage(p) && say('Waves via home','增援改道'))
+      text(p, dy-20/scale, label, '#fff5d2', 13)
+    }
   }
   for (const p of v.buildings) {
     if (p.vacant) continue
@@ -599,7 +642,30 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     g.fillStyle = cy === FROST ? '#dcf6ff' : '#d4b36b'
     g.fillRect((MID.x - BANK) * x, cy * y - 4, 2 * BANK * x, 8)
   }
-  for (const p of v.sites) dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
+  g.save()
+  for (const { site, outline } of sectors(v.sites)) {
+    const p = v.sites[site]
+    if (p.owner === -1 && !p.progress) continue
+    const contested = p.contested || p.progress > 0
+    g.beginPath()
+    for (const v of outline) g.lineTo(v.x * x, v.y * y)
+    g.closePath()
+    if (p.owner !== -1) {
+      g.fillStyle = team(p.owner) + '36'
+      g.fill()
+    }
+    g.lineWidth = contested ? 2 : 1.25
+    g.setLineDash(contested ? [4, 3] : [])
+    g.strokeStyle = contested ? gold : team(p.owner) + 'a6'
+    g.stroke()
+  }
+  g.restore()
+  for (const p of v.sites) {
+    if (p.name === 'wagon' && !p.spent) {
+      dot(p, gold, 8)
+      dot(p, ink, 4)
+    } else dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
+  }
   for (const b of v.buildings){
     if(!b.hp)continue
     const edge=edgeOf(b)

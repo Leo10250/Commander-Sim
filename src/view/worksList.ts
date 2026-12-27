@@ -19,6 +19,7 @@ import {
   choices,
   editable,
   keyVillage,
+  town,
   online,
   padId,
   plotLimit,
@@ -451,7 +452,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
     era = team.era,
     site = v.sites[i]
   const old = swap >= 0 ? v.buildings[swap] : undefined
-  if (!own(v, s, i) || site?.name === 'ferry') return []
+  if (!own(v, s, i) || (site && !town(site))) return []
   const here = structuresAt(v, s, i),
     full = here.length >= plotLimit(i, era)
   const plots = choices(v, s, false, swap)

@@ -6,6 +6,7 @@ import {
   type Assignment,
   type BasinView,
   type Destination,
+  type GoalReview,
   type Dispatch,
   type Kind,
   type Mission,
@@ -17,8 +18,22 @@ import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Uni
 import { captureNeeded, fortification, producer, snap, waypoint, isWater, BANK } from './map'
 import { contact, edgeOf, intersects, solid } from './rampart'
 
-/** The client previews an order with the same rules the host will use.
- * Only a point, slot, operation and proportion ever cross the input channel. */
+// A point can resolve to an entirely different order after a flag changes
+// hands. Preserve the player's reviewed objective, never the chosen units.
+export function reviewGoal(v: BasinView, goal: Destination): GoalReview {
+  const { mission, site, post } = goal
+  const target = v.buildings[post]
+  return {
+    mission, site, post,
+    raised: v.sites[site >= 0 ? site : target?.site ?? -1]?.raisedAt ?? 0,
+    serial: target?.serial ?? 0,
+  }
+}
+
+function sameGoal(expected: GoalReview, actual: GoalReview) {
+  return expected.site === actual.site && expected.post === actual.post &&
+    expected.serial === actual.serial && expected.mission === actual.mission && expected.raised === actual.raised
+}
 export function destination(
   v: BasinView,
   s: Side,
@@ -230,6 +245,16 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   if (op === 'reinforce' && q?.mission === 'return') {
     b.say(s, 'noSquad')
     return
+  }
+  if (order.review && op !== 'recall') {
+    const target = op === 'reinforce' ? q! : goal
+    const post = b.buildings[target.post]
+    if (!sameGoal(order.review, reviewGoal(b, target)) ||
+        (op === 'reinforce' && q && q.post >= 0 &&
+          (!post?.hp || post.vacant || post.serial !== q.postSerial))) {
+      b.say(s, 'changedSite')
+      return
+    }
   }
   const additions =
     !q || op === 'reinforce'

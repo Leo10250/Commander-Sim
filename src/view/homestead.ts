@@ -1,7 +1,8 @@
-import { CAMPS, MID, dist2, type Frame, type Side, type Vec } from '../game/model'
-import type { BasinView, Family, Path, TeamView } from '../game/content'
+import { CAMPS, MID, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import type { BasinView, Evacuation, Family, Path, TeamView } from '../game/content'
+import { activity, EVACUATE, RETURN, resumeAt } from '../game/activity'
 
-export type Hearth = 'wagon' | 'market'
+export type Hearth = NonNullable<TeamView['household']>
 export type Pad = [x: number, y: number]
 export type Row = {
   roofs: Pad[]
@@ -139,6 +140,92 @@ export const district = (site: number): Row => (site < 0 ? home : site < 2 ? vil
 export function pad(p: Vec, [x, y]: Pad) {
   return { x: p.x > MID.x ? 2 * MID.x - x : x, y }
 }
+export const householdDoor = (s: Side) => pad(CAMPS[s], home.household!)
+
+export type Neighbour = { from: Vec; to: Vec; offset: number; basket: boolean }
+// These two stalls serve the keep from dry land, outside both portals.
+export const bridgeHands: Neighbour[] = [false, true].map((east) => ({
+  from: { x: east ? 1935 : 1385, y: 378 },
+  to: { x: east ? 1980 : 1340, y: 381 },
+  offset: east ? 127 : 350,
+  basket: east,
+}))
+
+// Travel the short local lane from the doorstep (0) to the worksite
+// (1). Sample the instant of the alarm and of the eventual reopening,
+// so a missing network frame never leaves a worker at the wrong end.
+const stride = (age: number) => Math.min(1, Math.min(age, 480 - age) / 204)
+const position = (tick: number, offset: number) => stride((tick + offset) % 480)
+const leavingDoor = (tick: number, open: number, offset: number) =>
+  clamp(1 - (open - tick) / (RETURN - (offset % 25)), 0, 1)
+// A work loop can itself be at the door when the street reopens.
+// In that case take a lamp a short way out and double back to the door.
+function arriving(tick: number, open: number, offset: number) {
+  const p = leavingDoor(tick, open, offset)
+  const end = position(open, offset)
+  return p * (end + 4 * (1 - p) * Math.max(0, 0.35 - end))
+}
+
+// If another raid interrupts an observed return, reverse from the
+// visible point on the lane. This lasts only until the street clears.
+export class Shifts {
+  private alarms = new Map<number, Evacuation & { owner: Side; turn?: number }>()
+  read(id: number, owner: Side, next?: Evacuation) {
+    const prior = this.alarms.get(id)
+    if (!next) {
+      if (prior) this.alarms.delete(id)
+      return
+    }
+    if (prior && prior.owner === owner && prior.start === next.start) {
+      prior.clear = next.clear
+      return prior.turn
+    }
+    const turn =
+      prior && prior.owner === owner && activity(prior, next.start) === 'returning'
+        ? resumeAt(prior)
+        : undefined
+    this.alarms.set(id, { ...next, owner, turn })
+    return turn
+  }
+}
+
+export type Walk = { along: number; inward: boolean; step: number; opacity: number }
+export function resident(
+  out: Walk,
+  schedule: Evacuation | undefined,
+  tick: number,
+  offset: number,
+  quiet: boolean,
+  interrupted?: number,
+) {
+  const phase = activity(schedule, tick)
+  const age = ((quiet ? 0 : tick) + offset) % 480
+  out.step = 0
+  out.opacity = 1
+  if (phase === 'productive') {
+    out.along = stride(age)
+    out.inward = age > 240
+    if (!quiet && out.along < 1) out.step = Math.floor(age / 13) % 2
+  } else if (phase === 'evacuating') {
+    const start = schedule!.start
+    const at = interrupted === undefined ? position(start, offset) : arriving(start, interrupted, offset)
+    const remaining = quiet ? 0.5 : clamp(1 - (tick - start) / (EVACUATE - (offset % 19)), 0, 1)
+    out.along = quiet ? 0.32 : at * remaining
+    out.opacity = Math.min(1, remaining * 6)
+    out.inward = true
+    if (!quiet) out.step = Math.floor(age / 7) % 2
+  } else if (phase === 'returning') {
+    const open = resumeAt(schedule)!
+    const progress = quiet ? 0.5 : leavingDoor(tick, open, offset)
+    out.along = quiet ? 0.6 : arriving(tick, open, offset)
+    out.opacity = Math.min(1, progress * 7)
+    out.inward = !quiet && arriving(tick + 1, open, offset) < out.along
+    if (!quiet) out.step = Math.floor(age / 11) % 2
+  } else {
+    out.along = out.opacity = 0
+    out.inward = true
+  }
+}
 export type Style = {
   s: Side
   era: number
@@ -180,22 +267,23 @@ export class Homecoming {
     this.mark = { at: { x: at.x, y: at.y } }
   }
 
-  update(f: Frame, s: Side, hearth?: Hearth) {
+  update(f: Frame, s: Side) {
     const v = f.basin
     if (!v || this.last === f.tick) return this.mark?.at
     if (f.tick < this.last) this.away = undefined
     this.last = f.tick
     const t = v.teams[s],
       p = CAMPS[s]
+    const hearth = t.household
     const away = dist2(f.heroes[s], p) > 360 ** 2
     if (this.away === undefined || !this.before) {
       this.change = this.mark = undefined
       this.family = false
-    } else if (this.away) {
+    } else if (this.away || (hearth && hearth !== this.hearth)) {
       if (!remains(this.change, v)) this.change = undefined
       if (hearth && hearth !== this.hearth) {
         this.family = true
-        this.change = { at: pad(p, home.household!) }
+        this.change = { at: householdDoor(s) }
       }
       if (!this.family) {
         const prior = this.before.teams[s]

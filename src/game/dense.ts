@@ -1,4 +1,4 @@
-import type { BasinView, Structure, Mob, Zone, Bite, Loot } from './content'
+import type { BasinView, Structure, Mob, Zone, Bite, Loot, Site } from './content'
 import { RELEASE_LIMIT, type Summary, type Effect, type Release } from './model.ts'
 
 // Repeated records dominate busy siege frames. Use positional rows above
@@ -80,6 +80,23 @@ function unpackPosts(items: unknown): Structure[] {
     return p
   })
 }
+// The same ten flags occur in every army snapshot. Keep their complete
+// receipts and alarms even when the rest of the frame is small.
+const sites = [
+  'x',
+  'y',
+  'name',
+  'owner',
+  'raising',
+  'progress',
+  'contested',
+  'spent',
+  'guarded',
+  'inside',
+  'raisedAt',
+  'evacuation',
+  'rescue',
+] as const satisfies readonly (keyof Site)[]
 const mobs = [
   'x',
   'y',
@@ -140,11 +157,12 @@ const releases = [
   'through',
   'secondary',
 ] as const satisfies readonly (keyof Release)[]
-const dict = { buildings, mobs, zones, bites, loot, fx, releases }
+const dict = { sites, buildings, mobs, zones, bites, loot, fx, releases }
 type AssertComplete<T extends true> = T
 type AccountedFor<T, K extends keyof typeof dict> =
   Exclude<keyof T, (typeof dict)[K][number]> extends never ? true : false
 export type SchemaComplete = AssertComplete<
+  | AccountedFor<Site, 'sites'>
   | AccountedFor<PackedPost, 'buildings'>
   | AccountedFor<Mob, 'mobs'>
   | AccountedFor<Zone, 'zones'>
@@ -173,26 +191,28 @@ function read<T>(items: unknown, keys: readonly (keyof T)[], max: number, requir
 }
 export function compact(s: Summary) {
   const b = s.basin
+  if (!b) return s
+  const flags = rows(b.sites, sites)
   if (
-    !b ||
-    (b.buildings.length < 36 &&
-      b.creatures.length * 112 +
-        b.buildings.length * 158 +
-        b.zones.length * 141 +
-        b.bites.length * 44 +
-        b.loot.length * 102 +
-        s.releases.length * 246 +
-        s.fx.length * 83 <
-        22500)
+    b.buildings.length < 36 &&
+    b.creatures.length * 112 +
+      b.buildings.length * 158 +
+      b.zones.length * 141 +
+      b.bites.length * 44 +
+      b.loot.length * 102 +
+      s.releases.length * 246 +
+      s.fx.length * 83 <
+      22500
   )
-    return s
+    return { ...s, rows: 1, basin: { ...b, sites: flags } }
   return {
     ...s,
-    rows: 1,
+    rows: 2,
     fx: rows(s.fx, fx),
     releases: rows(s.releases, releases),
     basin: {
       ...b,
+      sites: flags,
       buildings: packPosts(b.buildings),
       creatures: rows(b.creatures, mobs),
       zones: rows(b.zones, zones),
@@ -204,7 +224,12 @@ export function compact(s: Summary) {
 export function expand<T extends Summary>(s: T & { rows?: number }): T {
   if (s?.rows === undefined) return s
   const b: BasinView | undefined = s.basin
-  if (s.rows !== 1 || !b) throw new Error('Bad frame')
+  if (!b || (s.rows !== 1 && s.rows !== 2)) throw new Error('Bad frame')
+  b.sites = read<Site>(b.sites, sites, 10, 8)
+  if (s.rows === 1) {
+    delete s.rows
+    return s
+  }
   s.releases = read<Release>(s.releases, releases, RELEASE_LIMIT, 14)
   s.fx = read<Effect>(s.fx, fx, 96)
   b.buildings = unpackPosts(b.buildings)

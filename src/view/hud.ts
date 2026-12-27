@@ -283,20 +283,26 @@ export class Hud {
         relief ? join(distress,relief.state==='march'?say('Returning ','回防中 ')+relief.left:say('Guards ','守军 ')+relief.left) :
         local && !local.squads.includes(null) ? join(distress,say('Hold 1 · Recall','长按 1 召回小队')) :
         f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Guard ›','B → 主营 → 派队防守 ›'))
+      const risk = view && local && !danger && !waiting && !attacking
+        ? view.sites.findIndex(p => p.owner === me && (p.contested || (p.evacuation &&
+            p.evacuation.clear === undefined && f.tick - p.evacuation.start < 480)))
+        : -1
       const notice =
         !size ? '' :
         danger ? call :
         waiting ? '' :
         attacking ? t('strike') :
+        risk >= 0 && view ? join(t(view.sites[risk].name), say('Under attack · Defend ›','遇袭 · 派队防守 ›')) :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
       alert.hidden = !notice
       text(alert, notice)
-      alert.classList.toggle('danger', danger)
-      if(danger) alert.dataset.office='protect'
+      alert.classList.toggle('danger', danger || risk >= 0)
+      if (danger) alert.dataset.office='protect'
+      else if (risk >= 0) alert.dataset.office='protect/' + risk
       else delete alert.dataset.office
-      ;(alert as HTMLButtonElement).disabled=!danger
+      ;(alert as HTMLButtonElement).disabled=!danger && risk < 0
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap, f, me, this.office?.marker)

@@ -8,7 +8,7 @@ import { Texture } from 'pixi.js'
 const ink = '#2a262d',
   light = '#f2d38c',
   stone = '#827c84'
-type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'scar' | 'closed'
+type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'scar' | 'closed' | 'releasedWagon'
 
 function house(g: Brush, k: House, c: string, d: string, hi: string, era: number, style: Family | Path | null) {
   const R = (v: string, x: number, y: number, w: number, h: number) => rect(g, v, x, y, w, h)
@@ -389,14 +389,70 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       for(const x of [-7,-2,4])R('#ffecbe',x,-13,3,7+Math.abs(x%4))
       R('#e08ffe',-6,-4,12,3)
     }
-  } else if (k === 'wagon') {
-    R(ink, -17, -18, 34, 17)
-    R('#c08245', -16, -17, 32, 15)
-    for (let i = -13; i <= 13; i += 5) R('#4c4554', i, -24, 3, 19)
-    R('#583c33', -16, -25, 33, 4)
-    for (const x of [-10, 10]) {
-      oval(g, ink, x, 0, 6, 6)
-      oval(g, '#d89858', x, 0, 4, 4)
+  } else if (k === 'wagon' || k === 'releasedWagon') {
+    // Keep the broken lock and open door after a transfer. Only the trim
+    // follows the flag. A second owner cannot rescue the family again.
+    const empty = k === 'releasedWagon'
+    R(ink, -19, -25, 39, 24)
+    R('#67483b', -17, -22, 34, 19)
+    for (let j = 0; j < 4; j++) R('#956042', -16, -20 + j * 4, 33, 3)
+    R(ink, -22, -7, 44, 7)
+    R('#964c33', -21, -6, 42, 5)
+    R('#f2b65c', -21, -6, 41, 2)
+    for (const x of [-13, 13]) {
+      oval(g, ink, x, 1, 7, 7)
+      oval(g, '#cf8446', x, 1, 5, 5)
+      oval(g, '#6b4335', x, 1, 4, 4)
+      R(light, x - 1, -4, 2, 10)
+      R(light, x - 5, 0, 10, 2)
+      R(ink, x - 1, 0, 3, 3)
+    }
+    if (!empty) {
+      for (const x of [-10, -1, 9]) {
+        R(ink, x - 3, -18, 7, 12)
+        R('#df9454', x - 2, -16, 5, 6)
+        R('#fde0a0', x - 1, -15, 4, 4)
+        R('#553532', x + 1, -14, 1, 1)
+        R(x === -1 ? '#d66f48' : '#568678', x - 2, -10, 5, 4)
+      }
+    } else {
+      R(ink, -7, -21, 15, 15)
+      R('#473a39', -5, -19, 11, 11)
+      // Hinged door, open on the right. The chain lies in two pieces.
+      for (let j = 0; j < 10; j++) {
+        const y = -22 + Math.floor(j / 2)
+        R(ink, 18 + j, y, 2, 18)
+        R('#b37f50', 18 + j, y + 1, 1, 15)
+        R(light, 18 + j, y + 3, 1, 2)
+      }
+      for (const x of [-5, -2, 7, 10, 13]) {
+        R(ink, x, 6 + (x % 2), 4, 3)
+        R('#cca875', x + 1, 6 + (x % 2), 2, 1)
+      }
+    }
+    for (const x of [-17, -13, -6, 3, 12, 16]) {
+      if (empty && x > -10 && x < 10) continue
+      R(ink, x, -23, 3, 17)
+      R('#7f7780', x, -22, 1, 15)
+    }
+    R(ink, -21, -28, 43, 7)
+    R('#a56743', -20, -27, 41, 5)
+    R('#e8b56f', -19, -27, 39, 2)
+    if (empty) {
+      R(c, -16, -24, 18, 3)
+      R(hi, -14, -24, 11, 1)
+    } else {
+      R(ink, -5, -14, 9, 10)
+      R('#f4a33c', -4, -13, 7, 8)
+      R('#ffefa1', -4, -13, 7, 2)
+      R(ink, -2, -11, 3, 3)
+      R(ink, -1, -9, 1, 3)
+      R(ink, -16, -42, 2, 17)
+      for (let j = 0; j < 6; j++) {
+        const w = 15 - Math.min(j, 5 - j) * 2
+        R('#803c30', -14, -41 + j, w + 1, 2)
+        R(j < 2 ? '#ffef9c' : '#ffa538', -14, -41 + j, w, 1)
+      }
     }
   } else if(k==='observatory'){
     for(const x of [-25,12]){

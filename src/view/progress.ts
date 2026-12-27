@@ -311,6 +311,13 @@ export class Progress {
       this.showResult=say('Reserves empty · Recruiting · Build barracks for faster recovery','预备兵耗尽 · 正在征募新兵，建造兵营可加速')
       this.resultUntil=f.tick+215
     }
+    const diverted = team.supply.detour
+    if (continuous && diverted && diverted.at > this.lastInitial && diverted.at !== last.supply.detour?.at) {
+      this.showResult = join(siteName(v, diverted.site),
+        diverted.count + say(' via home', ' 人从主营出发'),
+        say('~+','约多走 ') + diverted.seconds + t('sec'), say('Z Routes', 'Z 路线'))
+      this.resultUntil = f.tick + 230
+    }
     if (continuous && team.firstBow && !last.firstBow && this.resultUntil<=f.tick) {
       this.showResult=t('firstArchers')+' · '+say('Trained','已完成训练')
       this.resultUntil=f.tick+148

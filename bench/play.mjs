@@ -13,8 +13,14 @@ import { chromium } from '@playwright/test'
 
 const [label = 'play', count = '100', seedText = '127', swap = 'normal', strategy = 'field'] =
   process.argv.slice(2)
-assert(['field', 'counter', 'flank', 'keyboard', 'practice'].includes(strategy))
-const solo = strategy === 'practice'
+assert(
+  ['field', 'counter', 'flank', 'keyboard', 'practice', 'journey', 'rescue', 'market', 'contest'].includes(
+    strategy,
+  ),
+)
+const solo = strategy === 'practice' || strategy === 'rescue'
+const contested = strategy === 'contest'
+const returning = contested || strategy === 'journey' || strategy === 'rescue' || strategy === 'market'
 const manual = (i) => solo || (strategy === 'keyboard' && i === 1)
 const timeline = observeGame()
 assert(/^[a-z0-9-]+$/.test(label))
@@ -115,7 +121,18 @@ async function open(i, key, f) {
     s = f.basin.teams[i]
   await k.down('f')
   try {
-    await p.locator('#choices').waitFor({ state: 'visible', timeout: 2600 })
+    try {
+      await p.locator('#choices').waitFor({ state: 'visible', timeout: 1300 })
+    } catch (error) {
+      // Holding F can span a real death, a takeover or the end of the match.
+      // Only forgive a canceled hold when we actually observe that transition.
+      const now = await pages[0].evaluate(() => window.matchState)
+      const current = now.heroes[i]
+      if (current.hp && current.life === f.heroes[i].life && now.outcome === null) throw error
+      inputs.push([f.tick, i, 'F interrupted', now.tick, f.heroes[i].life, current.life, current.hp])
+      console.log('decision interrupted', inputs.at(-1))
+      return
+    }
     const choice = p.locator('#choices .options button').nth(key - 1)
     if ((await choice.count()) && (await choice.isEnabled())) {
       await p.screenshot({ path: resolve(out, 'decision-' + s.phase + '-' + languages[i] + '.png') })
@@ -260,6 +277,26 @@ async function play() {
     if (v.teams.every((team) => team.era === 3 && team.phase >= 2) && !together) together = tm
     if (!together && tm > 249) together = tm
     const elapsed = together ? tm - together : 0
+    if (returning) {
+      if (
+        contested &&
+        tm < 60 &&
+        v.sites.some((p) => p.name === 'wagon' && p.contested && !p.guarded && p.owner === -1)
+      )
+        await once('rivals', () => shot('rivals'))
+      if (tm < 44 && v.zones.some((z) => z.kind === 'slam' && z.owner === -1))
+        await once('sentry', () => shot('sentry'))
+      if (v.sites.some((p) => p.progress > 0 && p.name === 'wagon'))
+        await once('rescuing', () => shot('rescuing'))
+      if (v.teams.some((t) => t.household)) await once('new-home', () => shot('new-home'))
+      if (v.teams.some((t) => t.supply.detour)) await once('diversion', () => shot('diversion'))
+      if (v.sites.some((v) => v.evacuation)) await once('evacuating', () => shot('evacuating'))
+      for (const i of pages.keys()) {
+        const me = f.heroes[i]
+        if (v.teams[i].household && Math.hypot(me.x - (i ? 3073 : 247), me.y - 1095) < 100)
+          await once('return-' + i, () => shot('return-' + i))
+      }
+    }
     if (v.teams.some((t) => t.sailing)) await once('gathering', () => shot('gathering'))
     if (v.teams.some((t) => t.ferry > 0)) await once('boarding', () => shot('boarding'))
     if (v.teams.some((t) => t.squads.some((q) => q?.mission === 'raid')))
@@ -336,7 +373,35 @@ async function play() {
         if (d < 90 && hero.stamina > 50 && !hero.dash && hero.hp < 225) keys.push('Space')
         if (elapsed > 78 && f.exposed[1 - i] && (i ? hero.x < 402 : hero.x > 2918)) keys.push('j')
       }
-      if (strategy === 'counter' && tm < 126) {
+      if (returning && tm < (contested ? 89 : 53)) {
+        const wagon = v.sites.find(
+          (p) => p.name === 'wagon' && p.x > 1660 === (contested ? swap === 'swap' : !!i),
+        )
+        want = 'follow'
+        const local = i === Number(swap === 'swap')
+        if (contested && local && tm < 12) {
+          goal = [905, 780, false]
+          if (v.sites[i].owner === i && !built[i]) {
+            await work(i, i, 'barracks', f, 'village-' + i)
+            built[i] = issued.has('village-' + i)
+          }
+        } else if (contested && wagon?.spent && !team.household) goal = [905, 780, true]
+        else if (!team.household && wagon && tm < (contested ? (local ? 68 : 47) : 38)) {
+          goal = [i ? 3320 - wagon.x : wagon.x, wagon.y, !contested || local]
+          if (
+            v.zones.some(
+              (z) => z.kind === 'slam' && z.owner === -1 && Math.hypot(hero.x - z.tx, hero.y - z.ty) < 40,
+            ) &&
+            !hero.bash
+          )
+            keys.push('q')
+        } else if (team.household && (tm < 33 || !timestamps.has('return-' + i))) goal = [272, 1085, true]
+        else goal = [905, 780, true]
+        if (tm > 36 && v.sites[i].owner === i && !built[i]) {
+          await work(i, i, 'barracks', f, 'village-' + i)
+          built[i] = issued.has('village-' + i)
+        }
+      } else if (strategy === 'counter' && tm < 126) {
         if (i === 0) {
           want = 'charge'
           goal = tm < 10 ? [1545, 930, true] : tm < 16 ? [1895, 930, true] : [3030, 930, true, 64]
@@ -411,6 +476,7 @@ async function play() {
     camps: f.camps,
     perf,
     record: f.basin.record,
+    places: f.basin.sites,
     teams: f.basin.teams,
   }
   console.log('END', JSON.stringify(end))
@@ -428,6 +494,20 @@ async function play() {
   )
   await shot('rematch')
   assert.deepEqual(errors, [])
+  if (returning) {
+    if (contested) {
+      assert(timestamps.has('rivals'), 'no disputed wagon')
+      const w = f.basin.sites.find((p) => p.name === 'wagon' && p.x > 1660 === (swap === 'swap'))
+      assert(w.rescue && w.spent && f.basin.teams[w.rescue.side].household === 'wagon')
+    }
+    for (const i of pages.keys()) {
+      if (contested && !f.basin.teams[i].household) continue
+      assert.equal(f.basin.teams[i].household, strategy === 'market' ? 'market' : 'wagon')
+      assert(timestamps.has('return-' + i), 'did not return home ' + i)
+    }
+    const reset = expand(await h.evaluate(() => window.matchState)).basin
+    assert(reset.teams.every((t) => !t.household) && reset.sites.every((p) => !p.rescue))
+  }
   if (strategy === 'field')
     assert(
       f.basin.teams.every((t) => t.era === 3 && t.native),

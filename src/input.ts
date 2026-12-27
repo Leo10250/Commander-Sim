@@ -118,6 +118,11 @@ export class Controls {
         return
       }
       if(tactics.active){
+        if (key === 'Enter' || key === 'NumpadEnter') {
+          e.preventDefault()
+          if (!e.repeat) this.finish(tactics.commit())
+          return
+        }
         if(e.repeat&&/^(?:Arrow|Digit|Numpad|Minus|Equal)/.test(key)){e.preventDefault();return}
         if(['KeyF','KeyX','KeyI','KeyZ'].includes(key))tactics.cancel()
         else if(!e.repeat&&tactics.key(key)){e.preventDefault();return}

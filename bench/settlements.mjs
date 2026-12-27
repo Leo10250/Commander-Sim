@@ -15,7 +15,7 @@ const dir = resolve('.local/ce/art-city-' + label)
 await mkdir(resolve('.local/ce'), { recursive: true })
 await mkdir(dir)
 const host = '127.0.0.1',
-  port = Number(process.env.CITY_PORT ?? 4442)
+  port = Number(process.env.CITY_PORT ?? 4482)
 const vite = await createServer({
   configFile: false,
   cacheDir: resolve('.local/ce/art-city-dependencies'),
@@ -52,9 +52,11 @@ try {
       { World },
       { pack, unpack },
       content,
-      { economicPoint, landmarkPoint, structureHealth },
+      { economicPoint, landmarkPoint, structureHealth, makeSites },
       { CAMPS, neutral, FIELD },
       { language, combatText },
+      { tile },
+      { activity, QUIET },
     ] = await Promise.all([
       import('/tests/fixture.ts'),
       import('/src/view/world.ts'),
@@ -63,6 +65,8 @@ try {
       import('/src/game/map.ts'),
       import('/src/game/model.ts'),
       import('/src/i18n.ts'),
+      import('/src/view/roadArt.ts'),
+      import('/src/game/activity.ts'),
     ])
     const meter = { draw: 0, upload: 0, live: 0 }
     for (const k of [
@@ -87,8 +91,9 @@ try {
     const { LANDMARKS, FINALS, PATHS, FAMILIES, MILESTONES, ECONOMY } = content
     const cmd = neutral()
     const paint = (quiet) => world.paint(performance.now(), cmd, 0, quiet, combatText, false)
-    // Staged legal silhouettes. An optional home marker lets the relief be
-    // inspected independently from the M2 first-expedition gameplay gate.
+    // Purely staged illustrations below. Construct each household on the
+    // authority before taking a validated wire snapshot. Actual uninterrupted
+    // two-sided capture runs are recorded separately by window.expedition.
     window.renderer = world.app.renderer.constructor.name
     window.stage = ({
       era = 3,
@@ -106,21 +111,44 @@ try {
       size = 40,
       stage = 0,
       returning = false,
+      seed = recipient === 'market' ? 0 : 351,
+      crossing = false,
+      danger,
+      source = -1,
+      elapsed = 720,
+      holder = side,
+      seat = side,
+      look,
+      onPorch = false,
     }) => {
-      language(side === 1)
+      language(seat === 1)
       document.querySelector('canvas+canvas').style.display = labels ? 'block' : 'none'
-      const { game, b } = field(size, {}, undefined, 351)
+      const { game, b } = field(size, {}, undefined, seed)
+      if (crossing)
+        for (const [i, trial] of makeSites(seed, false, true).entries()) {
+          const prev = b.sites[i]
+          if (prev.name !== 'wagon') continue
+          for (const m of b.creatures)
+            if (Math.hypot(m.x - prev.x, m.y - prev.y) < 65) {
+              m.x += trial.x - prev.x
+              m.y += trial.y - prev.y
+            }
+          Object.assign(prev, { x: trial.x, y: trial.y })
+        }
       const p = site < 0 ? CAMPS[side] : b.sites[site]
       const hero = game.heroes[side],
         t = b.teams[side]
       game.tick = [48, 80, 300, 540][stage] * 60
       b.stage = stage
-      if (site >= 0) b.creatures = []
+      if (site >= 0 && site < 6)
+        b.creatures = crossing ? b.creatures.filter((m) => Math.hypot(m.x - p.x, m.y - p.y) > 65) : []
       const dir = side ? -1 : 1
       Object.assign(hero, { x: p.x + dir * (site >= 0 ? 43 : 76), y: p.y + (site >= 0 ? -48 : 52) })
+      if (onPorch) Object.assign(hero, { x: side ? FIELD.width - 247 : 247, y: 1115 })
       for (const s of [0, 1])
         for (const u of game.army.troops[s]) {
-          u.x = s ? FIELD.width - 1430 + (u.slot % 13) * 10 : 1430 - (u.slot % 13) * 10
+          const center = site === 2 || site >= 6 || look ? 180 : 1430
+          u.x = s ? FIELD.width - center + (u.slot % 13) * 10 : center - (u.slot % 13) * 10
         }
       t.points = MILESTONES[era]
       t.era = era
@@ -141,11 +169,11 @@ try {
           b.land.add(side, -1, FINALS[idx], landmarkPoint(CAMPS[side], side, true, 2), true)
         }
       }
-      if (site >= 0) Object.assign(p, { owner: side, raisedAt: 2400, guarded: false })
-      if (site >= 4)
+      if (site >= 0 && site < 6) Object.assign(p, { owner: side, raisedAt: 2400, guarded: false })
+      if (site === 4 || site === 5)
         b.land.add(side, site, 'bastion', { x: p.x + (p.x < 1660 ? 148 : -148), y: p.y - 12 }, true)
       const lot = (k) => b.land.add(side, site, k, economicPoint(p, ECONOMY.indexOf(k), site < 0, side), true)
-      if (era || damage) {
+      if ((era || damage) && site !== 2 && site < 6) {
         const post = lot('barracks')
         if (damage) {
           post.scar = true
@@ -169,21 +197,45 @@ try {
         post.hp = post.max = structureHealth(post.kind)
         for (const dy of [-63, 63]) b.land.add(side, site, 'wall', { x: post.x, y: post.y + dy }, true)
       }
-      const bytes = pack(game, side)
-      const f = unpack(bytes)
-      if (recipient) f.basin.teams[side].household = recipient
-      const before = JSON.stringify(f)
-      world.reset(side, false)
+      const authority = site < 0 ? t : p
+      if (danger === 'evacuating') authority.evacuation = { start: game.tick - 42 }
+      if (damage === 'raid' || danger === 'disrupted') authority.evacuation = { start: game.tick - 182 }
+      if (danger === 'returning')
+        authority.evacuation = { start: game.tick - 1150, clear: game.tick - QUIET - 76 }
+      world.reset(seat, false)
       if (returning) {
-        const away = structuredClone(f)
-        away.tick -= 150
-        away.heroes[side].x = p.x + dir * 460
-        delete away.basin.teams[side].household
-        world.accept(away)
+        const now = game.tick,
+          x = hero.x
+        game.tick -= elapsed + 1
+        hero.x = p.x + dir * 460
+        world.accept(unpack(pack(game, seat)))
         paint(quiet)
+        game.tick = now
+        hero.x = x
       }
+      if (recipient) {
+        game.tick -= elapsed
+        if (recipient === 'wagon') {
+          const i = source >= 0 ? source : b.sites.findIndex((v, i) => v.name === 'wagon' && i % 2 === side)
+          const wagon = b.sites[i]
+          Object.assign(wagon, { owner: side, spent: true, guarded: false, raisedAt: game.tick })
+          b.creatures = b.creatures.filter((m) => Math.hypot(m.x - wagon.x, m.y - wagon.y) > 65)
+          b.expeditions.convert(i, side)
+          wagon.owner = holder
+        } else {
+          const village = b.sites[side]
+          Object.assign(village, { owner: side, guarded: false, raisedAt: game.tick })
+          b.expeditions.village(village, side)
+        }
+        game.tick += elapsed
+      }
+      const bytes = pack(game, seat)
+      const f = unpack(bytes)
+      if (f.basin.teams[side].household !== recipient) throw Error('Incorrect recipient after packing')
+      const before = JSON.stringify(f)
       world.accept(f)
       if (returning) world.locate(f.heroes[side])
+      if (look) world.locate({ x: look[0], y: look[1] })
       if (gate === 'repaired') world.locate(f.basin.buildings.find((x) => x.kind === 'gate'))
       world.zoom = world.targetZoom = zoom
       meter.upload = 0
@@ -192,15 +244,123 @@ try {
       paint(quiet)
       const firstMs = performance.now() - start
       if (JSON.stringify(f) !== before) throw Error('Painting changed the decoded game')
-      const residents = world.districts.children.filter(
-        (c) => c.visible && world.districts.atlas.slice(0, 4).includes(c.texture),
-      ).length
+      const count = (first, n) =>
+        world.districts.children.filter(
+          (c) => c.visible && world.districts.atlas.slice(first, first + n).includes(c.texture),
+        ).length
+      const residents = count(0, 4)
       return {
         bytes: bytes.byteLength,
         buildings: b.buildings.length,
         firstMs,
         meter: { ...meter },
         residents,
+        activity: activity(authority.evacuation, f.tick),
+        retreat: count(tile.retreat, 2),
+        returning: count(tile.return, 2),
+        carts: count(tile.cart, 2),
+        clues: count(tile.sign, 1),
+        glints: count(tile.glint, 1),
+        posts: count(tile.neutral, 3),
+      }
+    }
+    // No alterations to fighters, production, claiming or ownership.
+    // Send the real 15% expedition from each bank at the opening. Keep
+    // the capture history independent from the staged art comparisons.
+    window.expedition = (seed) => {
+      const { game, b, input, tick } = field(100, {}, undefined, seed)
+      const pair = seed === 351 ? 6 : seed === 1 ? 8 : 0
+      for (const s of [0, 1]) input({ dispatch: b.sites[pair + s] }, s)
+      tick(260)
+      const before = [pack(game, 0), pack(game, 1)]
+      const received = [0, 0]
+      while (game.tick < 1800 && (!received[0] || !received[1])) {
+        tick()
+        for (const s of [0, 1]) if (!received[s] && b.teams[s].household) received[s] = game.tick
+      }
+      if (!received[0] || !received[1]) throw Error('Matched opening missed an expedition')
+      tick(48)
+      const captured = [pack(game, 0), pack(game, 1)]
+      const crossed = []
+      // Walk both commanders home with ordinary movement input. Sample
+      // the real crossing of the home threshold to time the two glints.
+      for (let i = 0; i < 215; i++) {
+        for (const s of [0, 1])
+          input({ dx: Math.abs(CAMPS[s].x - game.heroes[s].x) > 95 ? (s ? 1 : -1) : 0 }, s)
+        tick()
+        for (const s of [0, 1]) {
+          const h = game.heroes[s]
+          if (!crossed[s] && Math.hypot(h.x - CAMPS[s].x, h.y - CAMPS[s].y) <= 360) crossed[s] = pack(game, s)
+        }
+        if (game.heroes.every((h, s) => Math.abs(CAMPS[s].x - h.x) <= 95)) break
+      }
+      if (!crossed[0] || !crossed[1]) throw Error('A commander did not make it home')
+      window.observe = (s, location) => {
+        const home = location !== 'site' && location !== 'hero'
+        const authority = pack(game, s),
+          original = home ? authority : captured[s]
+        const f = unpack(original),
+          saved = JSON.stringify(f)
+        const v = f.basin,
+          source = v.sites[pair + s]
+        const type = v.teams[s].household
+        if (type !== (pair ? 'wagon' : 'market')) throw Error('Wrong seat receipt')
+        const district = world.districts
+        world.reset(s, false)
+        language(!!s)
+        document.querySelector('canvas+canvas').style.display = location === 'porch' ? 'block' : 'none'
+        world.accept(unpack(before[s]))
+        paint(false)
+        if (home) {
+          world.accept(unpack(captured[s]))
+          paint(false)
+          world.accept(unpack(crossed[s]))
+          paint(false)
+        }
+        world.accept(f)
+        world.locate(location === 'site' ? source : f.heroes[s])
+        world.zoom = world.targetZoom = location === 'far' ? 0.58 : location === 'site' ? 1.14 : 0.95
+        paint(false)
+        const glints = district.children.filter(
+          (c) => c.visible && c.texture === district.atlas[tile.glint],
+        ).length
+        if (home && !bare && glints < 4) throw Error('Earned change missed on homecoming')
+        const count = () =>
+          district.children.filter((c) => c.visible && district.atlas.slice(0, 4).includes(c.texture)).length
+        const originalCount = count()
+        if (location === 'hidden') {
+          const all = []
+          for (const p of district.cache.values()) {
+            all.push([p, p.people])
+            p.people = []
+          }
+          paint(false)
+          for (const [p, people] of all) p.people = people
+          if (!bare && (!originalCount || count())) throw Error('Resident visibility failed')
+        }
+        const again = new Uint8Array(pack(game, s))
+        if (
+          JSON.stringify(f) !== saved ||
+          authority.byteLength !== again.byteLength ||
+          new Uint8Array(authority).some((b, i) => again[i] !== b)
+        )
+          throw Error('Authority or decoded frame changed during illustration')
+        return {
+          s,
+          location,
+          tick: f.tick,
+          at: received[s],
+          type,
+          riders: source.rescue?.riders,
+          nearby: source.rescue?.nearby,
+          fought: source.rescue?.fought,
+          owner: source.owner,
+          primary: originalCount,
+          residents: count(),
+          bytes: original.byteLength,
+          glints,
+          identical: true,
+        }
       }
     }
     window.checkQuiet = () => {
@@ -237,23 +397,20 @@ try {
         f = world.current,
         tick = f.tick,
         before = JSON.stringify(f)
-      const signals = f.basin.teams[0].signals,
-        start = { ...signals }
+      const team = f.basin.teams[0]
       const time = [],
         live = []
-      const slot = f.basin.buildings.findIndex((x) => x.kind === 'barracks')
       for (let i = 0; i < 36; i++) {
         await new Promise(requestAnimationFrame)
         f.tick++
-        signals.attack = f.tick
-        signals.risk = i % 2 ? -1 : slot
+        if (i % 2) delete team.evacuation
+        else team.evacuation = { start: f.tick - 121 }
         const begin = performance.now()
         paint(false)
         time.push(performance.now() - begin)
         live.push(meter.live)
         if (d.cache.get(-1).closed !== !(i % 2)) throw Error('Settlement did not react to danger')
       }
-      Object.assign(signals, start)
       f.tick = tick
       if (JSON.stringify(f) !== before) throw Error('Refreshing changed the decoded game')
       return { frames: time.length, paint: stats(time), textures: live, parcels: d.cache.size }
@@ -297,7 +454,7 @@ try {
       ).length
       const rgba = Array.from(districts.cache.values(), (p) => p.texture.width * p.texture.height * 4).reduce(
         (a, b) => a + b,
-        24 * 24 * 6 * 4,
+        24 * 24 * tile.count * 4,
       )
       return {
         n,
@@ -344,6 +501,73 @@ try {
       market: { recipient: 'market' },
       quiet: { path: 'monster', quiet: true, zoom: 1.88 },
       far: { side: 1, zoom: 0.58, path: 'magic', gate: true },
+      firstWagon: { era: 0, recipient: 'wagon', returning: true },
+      firstMarket: { era: 0, recipient: 'market', returning: true, side: 1 },
+      porch: { recipient: 'wagon', labels: true },
+      porchFar: { recipient: 'wagon', labels: true, zoom: 0.58 },
+      porchFarRed: { recipient: 'wagon', labels: true, zoom: 0.58, side: 1 },
+      porchFarMarket: { recipient: 'market', labels: true, zoom: 0.58 },
+      porchFarMarketRed: { recipient: 'market', labels: true, zoom: 0.58, side: 1 },
+      porchFarStanding: { recipient: 'wagon', labels: true, zoom: 0.58, onPorch: true },
+      porchNear: { recipient: 'wagon', labels: true, zoom: 1.88 },
+      porchStanding: { recipient: 'wagon', labels: true, onPorch: true },
+      porchRed: { recipient: 'wagon', labels: true, side: 1, path: 'alien' },
+      firstFarm: { era: 0, site: 0 },
+      movingOut: { danger: 'evacuating', recipient: 'wagon' },
+      comingBack: { danger: 'returning', recipient: 'wagon' },
+      villageRetreat: { site: 0, danger: 'evacuating', side: 1 },
+      villageSilent: { site: 0, danger: 'disrupted', side: 1 },
+      villageReturn: { site: 0, danger: 'returning', side: 1 },
+      quietReturn: { site: 0, danger: 'returning', side: 1, quiet: true },
+      gateMarket: { site: 2, gate: true, zoom: 1.35 },
+      gateQuiet: { site: 2, gate: true, danger: 'disrupted', zoom: 1.35 },
+      southFork: { era: 0, site: 6, look: [495, 1175] },
+      northFork: { era: 0, site: 9, seed: 1, side: 1, look: [2412, 526] },
+      crossingNorth: { era: 0, site: 8, seed: 1, crossing: true, look: [1479, 900] },
+      crossingSouth: { era: 0, site: 7, side: 1, crossing: true, look: [1810, 950] },
+      fortifiedNorth: {
+        site: 5,
+        side: 1,
+        seed: 1,
+        crossing: true,
+        look: [1812, 896],
+        gate: true,
+        fort: true,
+        labels: true,
+      },
+      fortifiedSouth: {
+        site: 4,
+        crossing: true,
+        look: [1508, 1037],
+        gate: true,
+        fort: true,
+        labels: true,
+      },
+      opening: { era: 0, site: 6, recipient: 'wagon', elapsed: 42 },
+      afterLoss: { era: 0, site: 6, recipient: 'wagon', elapsed: 84, holder: 1, seat: 1, look: [820, 1460] },
+      crossingHome: { era: 0, site: 7, recipient: 'wagon', source: 7, elapsed: 317, look: [1660, 1548] },
+      passingNorth: {
+        era: 0,
+        site: 9,
+        recipient: 'wagon',
+        source: 9,
+        seed: 1,
+        elapsed: 433,
+        look: [1070, 340],
+      },
+      passingSouth: { era: 0, site: 7, recipient: 'wagon', source: 7, elapsed: 627, look: [820, 1430] },
+      passingGate: {
+        site: 4,
+        crossing: true,
+        gate: true,
+        fort: true,
+        recipient: 'wagon',
+        source: 7,
+        elapsed: 149,
+        look: [1508, 950],
+      },
+      homeAfterLoss: { era: 0, holder: 1, recipient: 'wagon', side: 0 },
+      publicLead: { era: 0, site: 6, labels: true },
       village: { site: 0, side: 0, path: 'mythic' },
       recapture: { site: 0, side: 1, path: 'horde', damage: 'ruins', gate: true },
       villageFixed: { site: 0, side: 1, path: 'horde', damage: 'repaired', gate: true },
@@ -354,9 +578,10 @@ try {
       const facts = await page.evaluate((cfg) => window.stage(cfg), cfg)
       await shot(name)
       result.art[name] = { cfg, ...facts }
-      if (name === 'quiet' && result.districts) {
-        result.quiet = await page.evaluate(() => window.checkQuiet())
-        assert(result.quiet.still && result.quiet.animated)
+      if (cfg.quiet && result.districts) {
+        const check = await page.evaluate(() => window.checkQuiet())
+        result.art[name].motion = check
+        assert(check.still && check.animated)
       }
     }
     const initial = Object.values(result.art).map((x) => x.firstMs)
@@ -365,12 +590,43 @@ try {
       assert.equal(result.art.raid.residents, 0)
       assert.equal(result.art.far.residents, 0)
       assert(result.art.repaired.residents > 0)
+      assert(result.art.firstWagon.glints >= 4 && result.art.firstMarket.glints >= 4)
+      assert(result.art.movingOut.retreat > 0 && result.art.comingBack.returning > 0)
+      assert(result.art.villageRetreat.retreat > 0 && result.art.villageReturn.returning > 0)
+      assert.equal(result.art.villageSilent.residents, 0)
+      assert.equal(result.art.gateQuiet.residents, 0)
+      assert(result.art.gateMarket.residents >= 2)
+      for (const name of ['southFork', 'northFork', 'crossingNorth', 'crossingSouth'])
+        assert(result.art[name].clues > 0, name)
+      for (const name of [
+        'opening',
+        'afterLoss',
+        'crossingHome',
+        'passingNorth',
+        'passingSouth',
+        'passingGate',
+      ])
+        assert.equal(result.art[name].carts, 1, name)
     }
     console.log(
       Object.keys(result.art).length,
       'scenes. First paint (ms)',
       initial.map((x) => x.toFixed(1)).join(' '),
     )
+    if (result.districts) {
+      result.natural = {}
+      for (const seed of [351, 1, 0]) {
+        await page.evaluate((seed) => window.expedition(seed), seed)
+        for (const side of [0, 1]) {
+          for (const location of ['site', 'hero', 'home', 'porch', 'hidden', 'far']) {
+            const name = ['claim', seed, side, location].join('-')
+            result.natural[name] = await page.evaluate(([s, k]) => window.observe(s, k), [side, location])
+            if (location !== 'far') await shot(name)
+          }
+        }
+      }
+      console.log(Object.keys(result.natural).length, 'unmodified opening views')
+    }
   }
   if (mode !== 'art') {
     await page.evaluate(() =>

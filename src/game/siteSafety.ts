@@ -1,6 +1,7 @@
+import { alarm } from './activity'
 import type { Basin } from './basin'
-import type { Structure } from './content'
-import { padId, buildingRadius, PRODUCER_SECONDS, producer, SAFE_SECONDS } from './map'
+import type { Site, Structure } from './content'
+import { town, padId, buildingRadius, PRODUCER_SECONDS, producer, SAFE_SECONDS } from './map'
 import { SIDES, CAMPS, dist2, foe, type Side, type Vec } from './model'
 import { edgeOf, flatDistance, layout, nearest, WALL_FACE, type Section } from './rampart'
 import { affected } from './skirmish'
@@ -76,9 +77,15 @@ export class SiteSafety {
   }
   attacked(s: Side, site: number) {
     this.deadlines[area(site, s)] = this.until
+    this.warn(s, site)
+  }
+  warn(s: Side, id: number) {
+    const site = this.b.sites[id]
+    if (id === -1 || (site?.owner === s && town(site))) alarm(site ?? this.b.teams[s], this.b.game.tick, true)
   }
   captured(site: number, s: Side) {
-    this.attacked(s, site)
+    // Occupation locks structural restoration. It is not a civilian raid.
+    this.deadlines[area(site, s)] = this.until
     // Vacant village footprints survive occupation. Sample again for
     // the new side. Previous jobs and claims never cross the boundary.
     const old = foe(s)
@@ -160,17 +167,33 @@ export class SiteSafety {
     return false
   }
 
+  // Waves run before the spatial grid is rebuilt. A qualifying contact
+  // on that exact beat must suspend staging before the first placement.
+  checkRally(site: Site, s: Side) {
+    if (
+      site.owner === s &&
+      (site.contested || site.raising === foe(s) || this.threat(s, site, 30, undefined, true))
+    )
+      alarm(site, this.b.game.tick, true)
+  }
+
   private center(p: Structure, exact = false) {
-    const at = area(p.site, p.owner)
+    this.centerAt(p.site, p.owner, exact)
+  }
+  private centerAt(i: number, s: Side, exact = false) {
+    const at = area(i, s)
     if (!exact && this.checked[at]) return
     this.checked[at] = 1
-    const site = this.b.sites[p.site]
-    if (
+    const site = this.b.sites[i]
+    const danger =
       site?.contested ||
-      site?.raising === foe(p.owner) ||
-      this.threat(p.owner, site ?? CAMPS[p.owner], site ? 30 : 65, undefined, exact)
-    )
-      this.deadlines[at] = this.until
+      site?.raising === foe(s) ||
+      this.threat(s, site ?? CAMPS[s], site ? 30 : 65, undefined, exact)
+    if (danger) this.deadlines[at] = this.until
+    // Update once on the host's ordinary simulation step. An inspection,
+    // replacement preview or rejected input must never advance a workday.
+    if (!exact && (i === -1 || (site?.owner === s && town(site))))
+      alarm(site ?? this.b.teams[s], this.b.game.tick, danger)
   }
   private check(p: Structure, exact = false) {
     const k = group(p)
@@ -201,6 +224,9 @@ export class SiteSafety {
   }
   update() {
     this.checked.fill(0)
+    for (const side of SIDES) this.centerAt(-1, side)
+    for (const [i, site] of this.b.sites.entries())
+      if (site.owner !== -1 && town(site)) this.centerAt(i, site.owner)
     for (const p of this.b.buildings) {
       if (p.vacant) continue
       this.center(p)

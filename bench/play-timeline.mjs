@@ -25,7 +25,12 @@ export function observeGame() {
     change('both', 'world', basin.stage)
     change('both', 'event', basin.event?.name ?? null)
     change('both', 'active', !!basin.event?.active)
-    basin.sites.forEach((p, i) => change('site' + i, 'owner', p.owner, p.name))
+    basin.sites.forEach((p, i) => {
+      change('site' + i, 'owner', p.owner, p.name)
+      if (p.rescue) first('site' + i,'family',p.rescue.at,p.rescue)
+      change('site' + i, 'evacuation', p.evacuation?.start, p.owner)
+      if(p.evacuation) change('site' + i,'quiet',p.evacuation.clear,p.owner)
+    })
     for (const i of [0, 1]) {
       const h = heroes[i],
         t = basin.teams[i]
@@ -38,6 +43,8 @@ export function observeGame() {
       change(i, 'trained major', t.native)
       change(i, 'deployed', t.majorState.deployed)
       change(i, 'rescues', t.rescues)
+      change(i, 'homecoming', t.household, t.marketAt)
+      if(t.supply.detour) change(i,'detour',t.supply.detour.at,t.supply.detour)
       change(i, 'parries', t.parries)
       change(i, 'losses', t.signals.losses)
       change(i, 'supply', t.supply.produced)

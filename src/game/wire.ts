@@ -21,7 +21,7 @@ import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
-import { DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { MISSIONS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
@@ -60,6 +60,14 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
     !Number.isInteger(work.serial)||work.serial<0||work.serial>1_000_000))return null
   const point = v.dispatch
+  const check = point && point !== true ? point.review : undefined
+  if (check !== undefined && (!check || !MISSIONS.includes(check.mission) ||
+    !Number.isInteger(check.site) || check.site < -1 || check.site > 9 ||
+    !Number.isInteger(check.post) || check.post < -1 || check.post >= MAX_BUILDINGS ||
+    (check.site >= 0 && check.post >= 0) ||
+    !Number.isInteger(check.raised) || !revision(check.raised) ||
+    !Number.isInteger(check.serial) || !revision(check.serial, 1_000_000))) return null
+  const review = check && { mission: check.mission, site: check.site, post: check.post, raised: check.raised, serial: check.serial }
   if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
   if([discovery,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
@@ -71,7 +79,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     point === true
       ? true
       : point && Number.isFinite(point.x) && Number.isFinite(point.y)
-        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
+        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
         : undefined
   return {
     ...(v.recallAll ? { recallAll:true } : {}),
@@ -163,7 +171,7 @@ function valid(s: Summary) {
     !Number.isSafeInteger(s.tick) ||
     s.tick < 0 ||
     s.tick > duration(s.size) * 60 ||
-    (s.basin !== undefined && !validBasin(s.basin, s.size)) ||
+    (s.basin !== undefined && !validBasin(s.basin, s.size, s.tick)) ||
     ![s.heroes, s.chops, s.camps, s.count, s.reserves, s.wave, s.exposed].every(
       (a) => Array.isArray(a) && a.length === 2,
     ) ||
@@ -252,7 +260,7 @@ function forSeat(info:Summary, seat:Side):Summary {
   const enemy=seat===0?1:0
   const teams:typeof b.teams=[...b.teams]
   const t=teams[enemy]
-  teams[enemy]={...t,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
+  teams[enemy]={...t,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
     maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
   let heroes=info.heroes

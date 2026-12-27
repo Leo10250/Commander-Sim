@@ -331,7 +331,8 @@ export const SHARES=[10,15,30,50] as const
 export type Share=typeof SHARES[number]
 export type Mission=typeof MISSIONS[number]
 export type Destination = Vec & {mission:Mission;site:number;post:number}
-export type Assignment = Vec & {slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
+export type GoalReview = Pick<Destination, 'mission' | 'site' | 'post'> & { raised: number; serial: number }
+export type Assignment = Vec & {review?:GoalReview; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
   landingTarget?:number
   landingSerial?:number
@@ -345,7 +346,22 @@ export const MAJOR_ACTIONS = [
   'windup', 'exposed', 'aid', 'control',
 ] as const
 export type MajorAction = typeof MAJOR_ACTIONS[number]
+// Times are host ticks. The renderer derives movement locally and cannot
+// add a resident to the combat roster or alter the result of an evacuation.
+export type Evacuation = { start: number; clear?: number }
+export type Rescue = {
+  side: Side
+  at: number
+  riders: number[]
+  nearby: number
+  veteran?: number
+  fought: boolean
+}
 export type TeamView = {
+  evacuation?: Evacuation
+  household?: 'wagon' | 'market'
+  marketAt?: number
+  candidates?: Partial<Record<number, { ready: number; nearby: number; veteran?: number }>>
   plan: Loadout
   era: number
   points: number
@@ -408,6 +424,8 @@ export type TeamView = {
   firstBow: number
 }
 export type Site = Vec & {
+  evacuation?: Evacuation
+  rescue?: Rescue
   name: SiteName
   owner: Owner
   raising: Owner

@@ -221,7 +221,7 @@ export function contain(pos: Vec, world: Battlefield, side: number) {
   }
 }
 
-export function makeSites(seed: number): Site[] {
+export function makeSites(seed: number, intro = false, crossing = false): Site[] {
   const sites: Site[] = []
   const put = (name: SiteName, x: number, y: number) =>
     sites.push({ x, y, name, owner: -1, raising: -1, progress: 0, contested: false, spent: false })
@@ -233,6 +233,15 @@ export function makeSites(seed: number): Site[] {
   for (const s of SIDES) put('outpost', opposite(1200, s), 1150)
   for (const s of SIDES) put(choices[seed % 6], opposite(820, s), 1460)
   for (const s of SIDES) put(choices[(seed + 2 + (Math.floor(seed / 6) % 3)) % 6], opposite(1070, s), 285)
+  if (intro && !sites.some(site => site.name === 'wagon')) {
+    sites[8].name = sites[9].name = 'wagon'
+  }
+  if (crossing) {
+    for (const [i, p] of sites.entries()) if (p.name === 'wagon') {
+      p.x = opposite(1508, i % 2 as Side)
+      p.y = i < 8 ? 1042 : 818
+    }
+  }
   return sites
 }
 

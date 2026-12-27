@@ -1,10 +1,12 @@
+import { keyVillage, town } from './map'
+import { riderLimit } from './expedition'
 import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, SIDES, type Vec } from './model'
 import {
   DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
-  type Plot,
+  type Plot, type Evacuation,
   KINDS,FAMILIES,TYPES,
   PATHS,
   family,
@@ -28,6 +30,56 @@ const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && nu
 const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
 const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
 
+function validEvacuation(a: Evacuation | undefined, tick: number) {
+  return a === undefined || (!!a && integer(a.start, 0, tick) &&
+    (a.clear === undefined || integer(a.clear, a.start, tick)))
+}
+
+function validExpeditions(v: BasinView, n: number, tick: number) {
+  const limit = riderLimit(n)
+  const riders = [0, 0]
+  let wagon = false, received = 0
+  for (const p of v.sites) {
+    if (!p || !validEvacuation(p.evacuation, tick) ||
+        (p.evacuation && (p.owner === -1 || !town(p)))) return false
+    if (p.name === 'wagon') wagon = true
+    const r = p.rescue
+    if (r === undefined) {
+      if (p.name === 'wagon' && p.spent) return false
+      continue
+    }
+    if (!r || !p.spent || p.name !== 'wagon' || !SIDES.includes(r.side) ||
+      p.owner === -1 || !integer(r.at, 0, tick) || !integer(p.raisedAt!, r.at, tick) ||
+      typeof r.fought !== 'boolean' || !list(r.riders, limit) ||
+      !integer(r.nearby, 0, r.riders.length) || !r.riders.every(no => integer(no, 1, 1_000_000)) ||
+      new Set(r.riders).size !== r.riders.length ||
+      (r.veteran !== undefined && !r.riders.includes(r.veteran))) return false
+    riders[r.side] += r.riders.length
+    received |= 1 << r.side
+  }
+  for (const s of SIDES) {
+    const t = v.teams[s]
+    if (!t || t.rescues < riders[s] || !validEvacuation(t.evacuation, tick) ||
+        t.household !== (received & (1 << s) ? 'wagon' : t.marketAt !== undefined ? 'market' : undefined) ||
+        (t.marketAt !== undefined && (wagon || !integer(t.marketAt, 0, tick)))) return false
+    const c = t.candidates
+    if (c !== undefined && (!c || Array.isArray(c) || typeof c !== 'object' ||
+        Object.entries(c).some(([i, a]) => {
+          const p = v.sites[+i]
+          return !p || String(+i) !== i || p.spent || (p.name !== 'wagon' && p.name !== 'smithy') ||
+            !a || !integer(a.ready, 0, limit) || !integer(a.nearby, 0, a.ready) ||
+            (a.veteran !== undefined && (!a.ready || !integer(a.veteran, 1, 1_000_000)))
+        }))) return false
+    const q = t.supply?.detour
+    if (q !== undefined && (!q || !integer(q.site, 0, 9) || !integer(q.at, 0, tick) ||
+        q.at > t.supply.at || !integer(q.count, 1, Math.ceil(waveMax(n, true) / 2)) ||
+        (q.at === t.supply.at && q.count > t.supply.sent - t.supply.forward) ||
+        typeof q.recovery !== 'boolean' || !integer(q.seconds, 0, 120) ||
+        (!keyVillage(v.sites[q.site]) && (q.recovery || v.sites[q.site].name !== 'outpost')))) return false
+  }
+  return true
+}
+
 function validSupply(r:Recruitment,n:number) {
   const lane=(v:unknown)=>v==='camp'||v==='rear'||v==='blocked'
   return !!r && integer(r.active,0,5) && integer(r.progress,0,FULL_RECRUIT-1) &&
@@ -49,7 +101,7 @@ function validTarget(p:Plot,view:BasinView) {
 
 // Reconnect and live play use the same bounded, complete snapshots. Check
 // enumerated values before any view uses a peer-provided index or name.
-export function validBasin(v: BasinView, n: number) {
+export function validBasin(v: BasinView, n: number, tick = 72000) {
   const cap = n + extraSlots(n)
   const worker = (index: number) => integer(index, -1, cap - 1)
   if (
@@ -65,7 +117,8 @@ export function validBasin(v: BasinView, n: number) {
     !list(v.zones, 64) ||
     !list(v.bites, 120) ||
     !integer(v.stage, 0, 3) ||
-    typeof v.freeze !== 'boolean'
+    typeof v.freeze !== 'boolean' ||
+    !validExpeditions(v, n, tick)
   )
     return false
   if(v.record!==undefined){

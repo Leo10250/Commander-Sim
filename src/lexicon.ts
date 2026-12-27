@@ -445,7 +445,7 @@ export const details = {
   mine: ['Accelerate a project', '加速一项工程'],
   smithy: ['Equip shields', '配发盾牌'],
   shrine: ['Temporary protection', '暂时获得保护'],
-  wagon: ['Rescue cavalry', '解救骑兵'],
+  wagon: ['Save a family · Train riders', '营救家人 · 转训骑兵'],
   ruins: ['Recover an ancient device', '回收古代装置'],
   den: ['Recover a dragon egg', '回收龙蛋'],
 } as const

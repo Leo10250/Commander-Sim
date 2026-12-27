@@ -1,3 +1,4 @@
+import { resumeAt } from '../game/activity'
 import { aidDetail } from './aid'
 import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
@@ -73,6 +74,9 @@ export class SupplyCard {
       q.rear === 'blocked' && team.waveSite >= 0 ? say('Home blocked', '主营受阻') : lane(q.rear),
     )
     const unsafe = team.rally >= 0 && team.waveSite < 0
+    const clear = unsafe ? resumeAt(v.sites[team.rally]?.evacuation) : undefined
+    const reset = clear && clear > f.tick && team.rally <= 1 ? Math.ceil((clear - f.tick) / 60) : 0
+    const rerouted = q.detour
     const last = join(
       q.forward > 0 && siteName(v, q.destination) + ' +' + q.forward,
       q.sent > q.forward + q.back && lane('camp') + ' +' + (q.sent - q.forward - q.back),
@@ -109,10 +113,11 @@ export class SupplyCard {
           : say('Camp recruits slowly · Each barracks adds less', '主营缓慢征兵 · 兵营收益逐座递减')
       }</p>
       ${row(say('Wave cap', '每波上限') + ' ' + cap, wave)}
-      ${unsafe ? row(say('Unsafe', '受阻'), siteName(v, team.rally)) : ''}
+      ${unsafe ? row(reset ? say('Return in ', '居民返回 ') + reset + t('sec') : say('Unsafe', '受阻'), siteName(v, team.rally)) : ''}
       ${row(unsafe ? say('Fallback', '改道至') : say('If safe', '安全时'), target)}
       ${unsafe && this.me === s ? '<p>' + say('B → Safe village or outpost → Rally here', 'B → 安全的村庄或哨所 → 设为集结地') + '</p>' : ''}
       ${q.at ? row(say('Last wave', '上波增援'), last || say('No safe route', '无安全路线')) : ''}
+      ${rerouted ? row(say('Last diversion', '上次改道') + ' · ' + siteName(v, rerouted.site), rerouted.count + say(' via home · ~+', ' 人从主营出发 · 约多走 ') + rerouted.seconds + t('sec')) : ''}
       <p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>
       <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
       ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}

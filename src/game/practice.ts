@@ -1,8 +1,21 @@
+import { destination, reviewGoal } from './squads'
 import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
 import { LANDMARKS, FINALS, TYPES, isProject, type Plot } from './content'
-import { serviceAction, expectPlot, projectOrder, choices, fortification, online, producer, remotePlots, techLevel } from './map'
+import {
+  SITE_RADIUS,
+  worksOrder,
+  serviceAction,
+  expectPlot,
+  projectOrder,
+  choices,
+  fortification,
+  online,
+  producer,
+  remotePlots,
+  techLevel,
+} from './map'
 
 export type Disposition =
   | 'expand'
@@ -16,7 +29,8 @@ export type Disposition =
 const home = CAMPS[1],
   enemy = CAMPS[0],
   sec = 60
-const majorEvent = (name: string) => ['blood', 'orcs', 'invasion', 'migration', 'nest', 'boss', 'giants'].includes(name)
+const majorEvent = (name: string) =>
+  ['blood', 'orcs', 'invasion', 'migration', 'nest', 'boss', 'giants'].includes(name)
 
 /** A practice opponent has no economy, body or commands of its own. All
  * decisions issue the same inputs as a human, including the 1.5s commitment.
@@ -69,8 +83,8 @@ export class Practice {
   private shelter() {
     const b = this.b,
       h = b.game.heroes[1]
-    const asset=b.units(1)[b.teams[1].major]
-    const repair=asset?.hp && asset.hp<TYPES[asset.kind].hp*.75
+    const asset = b.units(1)[b.teams[1].major]
+    const repair = asset?.hp && asset.hp < TYPES[asset.kind].hp * 0.75
     const candidates: Vec[] = [home]
     for (const v of b.sites)
       if (v.owner === 1 && !v.contested && v.x > h.x + 245 && v.x >= MID.x && b.safe(v, 1)) candidates.push(v)
@@ -82,7 +96,12 @@ export class Practice {
       const screen = b.buildings.some(
         (p) => p.owner === 1 && online(p) && fortification(p.kind) && dist2(p, v) < 265 ** 2,
       )
-      const aid = repair && b.buildings.some(p=>p.owner===1 && p.beds&&!p.beds.closed && treats(p.kind,asset.kind) && dist2(v,p)<96**2)
+      const aid =
+        repair &&
+        b.buildings.some(
+          (p) =>
+            p.owner === 1 && p.beds && !p.beds.closed && treats(p.kind, asset.kind) && dist2(v, p) < 96 ** 2,
+        )
       return Math.abs(d - 670) + (screen ? -155 : 0) - (aid ? 385 : 0)
     }
     return candidates.sort((a, c) => score(a) - score(c))[0]
@@ -114,7 +133,10 @@ export class Practice {
     const provoked = tick - this.lastDanger < 5 * sec
     const invader = player.hp && dist2(player, home) < 455 ** 2 ? player : g.army.closest(0, home, 390)
     const danger = b.buildings[t.signals.risk]
-    const threat = danger?.hp && danger.owner === 1 && danger.x > MID.x ? danger : null
+    // A contested billet can send a due wave all the way back to camp.
+    // Use the same public alarm as B, without reading a pending enemy order.
+    const billet = v.owner === 1 && (v.contested || (v.evacuation && v.evacuation.clear === undefined))
+    const threat = danger?.hp && danger.owner === 1 && danger.x > MID.x ? danger : billet ? v : null
     const warning = b.event && !b.event.active && majorEvent(b.event.name)
     const marching = b.creatures.find(
       (m) => m.hp && m.x > MID.x && m.mark >= 0 && b.buildings[m.mark]?.owner === 1,
@@ -180,15 +202,29 @@ export class Practice {
       return
     }
     const projects = choices(b, 1, false)
-    const work = (a: string, i: number) => projects.find((p) => p.action === a && p.target === i && !p.blocked)
+    const work = (a: string, i: number) =>
+      projects.find((p) => p.action === a && p.target === i && !p.blocked)
     const repair = projects.find(
       (p) =>
-        (p.action === 'mend' || p.action==='restart') && !p.blocked &&
+        (p.action === 'mend' || p.action === 'restart') &&
+        !p.blocked &&
         dist2(h, p) < 350 ** 2 &&
         (techLevel(b.buildings[p.target].kind) > 0 || b.buildings[p.target].kind === 'barracks'),
     )
     const build = work('barracks', 1)
     const time = tick / sec
+    const wagon =
+      !t.household && !provoked && !warning && ratio >= 0.52
+        ? b.sites.find(
+            (p, i) =>
+              p.name === 'wagon' &&
+              !p.spent &&
+              p.x > MID.x &&
+              t.candidates?.[i]?.ready &&
+              !t.squads.some((q) => q?.site === i) &&
+              dist2(h, p) < (this.route ? 1250 : 700) ** 2,
+          )
+        : undefined
     if (tick - this.builtAt < sec && this.state === 'prepare') return
     if (!provoked && t.available && repair && tick - this.builtAt > 4 * sec && time < 300) {
       this.move('prepare', repair)
@@ -196,6 +232,8 @@ export class Practice {
       this.move('expand', v)
     } else if (build && t.available && time < 49) {
       this.move('prepare', build)
+    } else if (wagon && time < 59 && t.supply.active) {
+      this.move('expand', wagon)
     } else if (out.owner !== 1 && time < 85) {
       this.move('expand', out)
     } else if (t.available && work('tower', 5) && time < 85) {
@@ -248,9 +286,23 @@ export class Practice {
             p.action === (this.line < 2 ? 'enchant' : 'plating'),
         ) ?? opts[0]
       if (chosen) {
-        cmd.project = projectOrder(b,chosen.target,chosen.action)
+        cmd.project = projectOrder(b, chosen.target, chosen.action)
         return
       }
+    }
+    // Defensive plans deliberately opt in once there is a crew to spare.
+    // Priority repairs, worker travel and the threatened-site locks still apply.
+    if (
+      !pressured &&
+      this.line % 2 === 0 &&
+      !t.maintenance.improve &&
+      t.era >= 1 &&
+      t.maintenance.available &&
+      b.strengths[1] > 0.6 * g.size &&
+      t.supply.active
+    ) {
+      cmd.works = worksOrder(b, -1, 'upgradeOn')
+      return
     }
     const p = t.focus
     const goal = this.objective as Partial<Plot>
@@ -265,14 +317,14 @@ export class Practice {
         (t.available && p.action === 'barracks'))
     ) {
       cmd.interact = true
-      cmd.expect = expectPlot(b,p)
+      cmd.expect = expectPlot(b, p)
       this.builtAt = tick
       return
     }
     if (!pressured && tick - this.lastSquad > 22 * sec && b.strengths[1] > g.size * 0.49) {
       const prior = t.squads[0]
       if (prior && (tick - prior.ordered > 43 * sec || this.state === 'siege')) {
-        cmd.dispatch = { slot: 1, op: 'recall', x: h.x, y: h.y }
+        cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }
         this.lastSquad = tick
         return
       }
@@ -281,11 +333,28 @@ export class Practice {
         tick - this.lastRaid > 70 * sec &&
         b.buildings.find((p) => p.owner === 0 && p.hp && p.kind === 'barracks')
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
-      const site = warning ? b.sites[1] : b.sites[this.route ? 3 : 2]
+      const wagon =
+        !t.household &&
+        this.route === 0 &&
+        tick < sec * 68 &&
+        b.sites.find(
+          (p, i) =>
+            p.x > MID.x &&
+            p.name === 'wagon' &&
+            !p.spent &&
+            p !== this.objective &&
+            t.candidates?.[i]?.ready &&
+            // Sentries also mark a neutral flag contested. A small
+            // expedition can fight them, but should avoid a rival force.
+            !p.inside?.[0] &&
+            (!g.heroes[0].hp || dist2(g.heroes[0], p) >= SITE_RADIUS ** 2),
+        )
+      const site = warning ? b.sites[1] : wagon || b.sites[this.route ? 3 : 2]
       if (!raid && !warning && site.owner === 1) return
       if (raid) this.lastRaid = tick
       const at = raid || site
-      cmd.dispatch = { x: at.x, y: at.y, slot: 1, share: 15, op: 'create' }
+      const goal = destination(b, 1, h, b.units(0), at)
+      cmd.dispatch = { x: at.x, y: at.y, slot: 1, share: 15, op: 'create', review: reviewGoal(b, goal) }
       this.lastSquad = tick
     }
   }
