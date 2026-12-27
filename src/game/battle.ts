@@ -1,9 +1,11 @@
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
+import { ReleaseFeed } from './releases'
 import { aggressor } from './discoveries'
 import { armoring, cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
-import { attackShape, inShape } from './weapons'
+import { bodyGuide } from './aim'
+import { attackShape, bodyAction, controlledSpeed, inShape, steerTank } from './weapons'
 import { contact, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, waypoint } from './map'
 import { Army, type Infantry } from './army'
@@ -22,7 +24,6 @@ import {
   PARRY,
   REPLACEMENT_DELAY,
   RETURN_TIME,
-  RUN_SPEED,
   SIDES,
   STAMINA,
   STEP,
@@ -100,10 +101,17 @@ function memory() {
     dashHeading: 0,
     attack: 0,
     attackBuffer: 0,
+    attackAim: undefined as Pick<Input,'aim'|'ground'>|undefined,
+    aimed: undefined as Vec|undefined,
+    automatic: false,
+    retry: 0,
+    errorUntil: 0,
+    turnTo: undefined as number|undefined,
   }
 }
 function change(h: Fighter, act: Action) {
   h.act = act
+  h.wind = undefined
   h.time = 0
 }
 function elapse(value: number) {
@@ -121,6 +129,8 @@ export class Battle {
   readonly camps: Pair<number> = [CAMP_HP, CAMP_HP]
   readonly exposed: Pair<boolean> = [false, false]
   readonly fx: Effect[] = []
+  readonly feed = new ReleaseFeed()
+  readonly releases = this.feed.items
   readonly size: ArmySize
   readonly round: number
   tick = 0
@@ -145,6 +155,7 @@ export class Battle {
     // Keep the newest analog state but deliver each discrete order once.
     const queue = this.seats[side].queue
     if (queue.length < WINDOW && mutation(cmd)) queue.push({ ...cmd })
+    if (cmd.press & Button.attack) this.seats[side].click = {aim:cmd.aim,ground:cmd.ground}
     this.inputs[side] = { ...cmd, press: previous.press | cmd.press }
   }
 
@@ -171,7 +182,11 @@ export class Battle {
     const m = this.mem[side]
     m.attack = m.attackBuffer = m.defense = m.buffer = 0
     const hero = this.heroes[side]
-    if (hero.act === 'windup') change(hero, 'idle')
+    m.automatic=false
+    m.turnTo=undefined
+    m.attackAim=m.aimed=undefined
+    hero.turning=hero.guide=undefined
+    if (hero.act === 'windup' || (hero.kind && hero.act==='light' && isWinding(hero))) change(hero, 'idle')
   }
   release(side: Side) {
     this.clearHeld(side)
@@ -193,21 +208,37 @@ export class Battle {
     return true
   }
 
+  disableBody(h: Fighter, duration: number, force = false) {
+    if (!h.hp || h.slot < 0 || !this.basin) return
+    this.basin.fight.stop(h,!force)
+    const unit=this.army.troops[h.side][h.slot]
+    h.stun=unit.stun=Math.max(unit.stun,duration)
+    const m=this.mem[h.side]
+    m.turnTo=m.attackAim=m.aimed=undefined
+    m.automatic=false
+    m.attack=m.defense=m.buffer=m.attackBuffer=0
+    h.guide=h.turning=undefined
+    change(h,'idle')
+  }
+
   private interrupt(h: Fighter) {
     if (h.act === 'dead') return
+    this.basin?.fight.stop(h,true)
+    this.mem[h.side].turnTo=undefined
+    h.turning=undefined
     change(h, 'stagger')
     h.parry = 0.25
   }
 
-  hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special') {
-    if (def.hp <= 0) return
+  hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special' | 'projectile') {
+    if (def.hp <= 0) return 'miss' as const
     const m = this.mem[def.side]
     const attackSide = foe(def.side)
     if (def.invuln > 0) {
       if (strike && def.act === 'dash') this.emit('perfect', def.side, def)
-      return
+      return 'evade' as const
     }
-    if (!strike && m.infantryGrace > 0) return
+    if (!strike && m.infantryGrace > 0) return 'evade' as const
     const direction = facing(from, def)
     const frontal = Math.cos(def.dir - direction) < -0.05
     if (def.act === 'block' && frontal) {
@@ -216,10 +247,10 @@ export class Battle {
         def.parry = SKILLS.parryLock
         def.invuln = SKILLS.counterGrace
         this.basin?.earn(def, 3, true)
-        if (strike && strike !== 'chop' && strike !== 'special') this.interrupt(this.heroes[attackSide])
-        else if ('formation' in from) (from as Infantry).stun = 0.65
+        if (strike && strike !== 'chop' && strike !== 'special' && strike!=='projectile') this.interrupt(this.heroes[attackSide])
+        else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
-        return
+        return 'parry' as const
       }
       const price = strike ? STAMINA.guard : Math.min(STAMINA.guard, SKILLS.guardLimit - m.blockSpent)
       if (def.stamina >= price) {
@@ -231,11 +262,14 @@ export class Battle {
         }
         if (!m.guardLock) this.emit('guard', def.side, def, def.dir)
         m.guardLock = 0.09
-        return
+        return 'block' as const
       }
       this.interrupt(def)
       this.emit('break', def.side, def)
     }
+    // A machine can block or evade a disabling beam. A connection only
+    // disables it, without a fictitious damage flash, hit or knockback.
+    if (!damage && strike==='special')return 'hit' as const
     if (!strike) m.infantryGrace = 0.23
     if (strike === 'bash' && def.act !== 'rush') {
       if (def.act === 'windup' || isWinding(def)) this.emit('interrupt', attackSide, def)
@@ -248,7 +282,11 @@ export class Battle {
         damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
     }
-    if(this.basin&&def.slot>=0&&damage>0)this.army.troops[def.side][def.slot].struckAt=this.tick
+    if(this.basin&&def.slot>=0&&damage>0){
+      const body=this.army.troops[def.side][def.slot]
+      body.struckAt=this.tick
+      damage=this.basin.fight.defend(body,damage,from,!!strike,def)
+    }
     def.hp = Math.max(0, def.hp - damage)
     if(!def.hp && def.slot>=0 && this.basin)
       this.army.troops[def.side][def.slot].defeatedBy = aggressor(from,def.side)
@@ -257,6 +295,7 @@ export class Battle {
     m.knockY += Math.sin(direction) * knock
     def.hurt = 0.16
     this.emit('hit', def.side, def, direction, damage)
+    return 'hit' as const
   }
 
   infantryHit(side: Side, u: Infantry) {
@@ -312,7 +351,21 @@ export class Battle {
     const other = foe(h.side)
     const blade = MOVES[move]
     const power = h.back ? (move === 'bash' ? 12 : 23) : blade.damage
-    this.emit(move, h.side, h, h.dir, h.chain)
+    if (h.hp<=0 && this.basin && h.kind) return
+    if (this.basin && h.kind && move==='light') {
+      const m=this.mem[h.side]
+      const failure=this.basin.fight.primary(h,m.automatic,m.aimed)
+      h.guide=undefined
+      h.failure=failure
+      if(failure){
+        m.retry=this.tick+15
+        m.errorUntil=this.tick+48
+        change(h,'idle')
+      }
+      return
+    }
+    if (!this.basin || move === 'rush' || (move === 'bash' && (!h.kind || TYPES[h.kind].attack==='melee')) || (!h.back && h.weapon !== 'bow'))
+      this.emit(move, h.side, h, h.dir, h.chain)
     if (this.basin) {
       this.basin.interactStrike(h, move, power)
       if (move === 'rush' && h.act === 'rush') this.dashRush(h)
@@ -403,6 +456,7 @@ export class Battle {
         best = d
         chosen = id
         result = facing(h, v)
+        if(this.basin)h.guide={x:v.x,y:v.y,target:true,radius:0}
       }
     }
     if (this.basin) {
@@ -414,12 +468,14 @@ export class Battle {
     for (const u of this.army.troops[other])
       if (u.hp && (!TYPES[u.kind].air || shape.lane || u.retiring > 0)) consider(u, u.slot)
     if (this.exposed[other]) consider(CAMPS[other], 1002, CAMP_RADIUS)
+    if(chosen===-1)h.guide=undefined
     m.target = chosen
     return result
   }
 
   private control(h: Fighter, cmd: Input) {
     const m = this.mem[h.side]
+    const click=this.seats[h.side].click
     cmd.press |= this.seats[h.side].buttons()
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
@@ -444,6 +500,28 @@ export class Battle {
     h.horn = elapse(h.horn)
     h.buff = elapse(h.buff)
     if (h.act === 'dead') return
+    const body = h.kind && this.basin ? this.army.troops[h.side][h.slot] : undefined
+    let committed=false
+    if(!body && (!cmd.auto || h.act!=='light' || !isWinding(h)))h.guide=undefined
+    if(body){
+      // Controlled slots have zero army HP and do not advance in maneuver().
+      // Advance the original readiness once, even while guarding or rolling.
+      body.wait = elapse(body.wait)
+      body.hurt = elapse(body.hurt)
+      body.swing = elapse(body.swing)
+      body.stun = elapse(body.stun)
+      body.retiring = elapse(body.retiring)
+      h.reload=body.wait
+      h.stun=body.stun||undefined
+      if(m.errorUntil<=this.tick)h.failure=undefined
+      committed = this.basin!.fight.locked(h) || body.stun>0
+      if(!committed && (h.act==='idle'||h.act==='block'||h.act==='light'&&isWinding(h))) {
+        const auto=h.act==='light'?m.automatic:cmd.auto&&!(held&Button.attack || press&Button.attack)
+        if(h.act==='light' && !auto && cmd.ground) m.aimed=cmd.ground
+        h.guide=bodyGuide(this.basin!,h,h.act==='light'?h.dir:angle,
+          h.act==='light'?m.aimed:click?.ground??cmd.ground,auto)
+      } else h.guide=undefined
+    }
     m.infantryGrace = elapse(m.infantryGrace)
     h.parry = elapse(h.parry)
     m.guardLock = elapse(m.guardLock)
@@ -459,6 +537,8 @@ export class Battle {
       m.defense = press & Button.dash ? Button.dash : Button.block
       m.buffer = 0.15
       m.dashHeading = move ? Math.atan2(dy, dx) : angle
+      m.turnTo=undefined
+      m.attackAim=undefined
       m.attack = 0
     } else if (!(m.buffer = elapse(m.buffer))) m.defense = 0
     // One deliberate action can bridge the end of recovery. Never queue auto
@@ -466,8 +546,12 @@ export class Battle {
     const action = press & (Button.attack | Button.bash | Button.rush)
     if (action && !m.defense) {
       m.attack = action
+      m.attackAim = click
       m.attackBuffer = 0.14
-    } else if (!(m.attackBuffer = elapse(m.attackBuffer))) m.attack = 0
+    } else if (!(m.attackBuffer = elapse(m.attackBuffer))) {
+      m.attack = 0
+      m.attackAim=undefined
+    }
 
     if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
       h.horn = cooldown('horn',h)
@@ -477,18 +561,26 @@ export class Battle {
 
     if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')
     const team = this.basin?.teams[h.side]
-    if (isStrike(h.act) && h.time>=MOVES[h.act].wind+recovery(h,h.act,team)) change(h,'idle')
+    if (isStrike(h.act) && h.time>=(h.wind??MOVES[h.act].wind)+recovery(h,h.act,team)) change(h,'idle')
     if (h.act === 'stagger' && h.time >= 0.4) change(h, 'idle')
     if (h.act === 'dash' && h.time >= dashTime) change(h, 'idle')
     const cancel =
       h.act === 'windup' ||
       (h.act === 'light' && (isWinding(h) || (h.time >= 0.21 && (m.defense || held & Button.block))))
-    if (h.act === 'idle' || h.act === 'block' || cancel) {
-      h.dir = angle
+    if (!committed && (h.act === 'idle' || h.act === 'block' || cancel)) {
+      if(h.kind==='tank') {
+        if(m.defense || held&Button.block || m.attack&Button.bash)m.turnTo=undefined
+        else if(h.act==='idle'&&!h.reload&&m.attack&Button.attack)m.turnTo=m.attackAim?.aim??angle
+        const liningUp=h.act==='light' && isWinding(h) && !m.defense
+        const target=liningUp ? h.dir : m.turnTo ?? (cmd.auto && h.guide?.target && !(held&Button.attack)?facing(h,h.guide):angle)
+        const pivot=steerTank(h.dir,target,STEP)
+        h.dir=pivot.dir
+        h.turning=pivot.turning||undefined
+      }else h.dir = angle
       if (m.defense === Button.dash && !h.dash) {
         m.defense = 0
         if (this.spend(h, STAMINA.dash)) {
-          h.dir = m.dashHeading
+          if(h.kind!=='tank')h.dir = m.dashHeading
           h.dash = cooldown('dash',h,team)
           h.invuln = SKILLS.evade
           change(h, 'dash')
@@ -505,14 +597,33 @@ export class Battle {
         m.attack = 0
         h.rush = cooldown('rush',h,team)
         change(h, 'rush')
-      } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack)) {
-        m.attack = 0
-        change(h, 'windup')
+      } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack || m.turnTo!==undefined)) {
+        if (!body || (!h.reload && !h.turning && m.retry<=this.tick)) {
+          m.attack = 0
+          if(body){
+            if(h.kind!=='tank')h.dir=m.attackAim?.aim??angle
+            m.turnTo=undefined
+            m.aimed=cmd.ground??m.attackAim?.ground
+            m.automatic=false
+            h.guide=bodyGuide(this.basin!,h,h.dir,m.aimed,false)
+          }
+          m.attackAim=undefined
+          change(h,'windup')
+        }
       } else if (h.act === 'idle' && cmd.auto && !(held & Button.attack)) {
-        const target = this.autoAim(h, angle)
-        if (target !== null) {
-          if (cmd.aim === null) h.dir = target
-          this.light(h)
+        if(body) {
+          if(!h.reload && !h.turning && m.retry<=this.tick && h.guide?.target){
+            h.dir=facing(h,h.guide)
+            m.automatic=true
+            m.aimed=undefined
+            this.light(h)
+          }
+        } else {
+          const target = this.autoAim(h, angle)
+          if (target !== null) {
+            if (cmd.aim === null) h.dir = target
+            this.light(h)
+          }
         }
       }
     }
@@ -523,17 +634,18 @@ export class Battle {
         else this.light(h)
       }
     }
-    h.moving = move && movementFactor(h) > 0
+    h.moving = !committed && move && movementFactor(h) > 0
     if (h.act === 'dash') {
+      const bearing=h.kind==='tank'?m.dashHeading:h.dir
       const travel = DASH * (dashProgress(h.time + STEP) - dashProgress(h.time))
       const steps=this.basin?Math.ceil(travel/10):1
       for(let i=0;i<steps;i++){
-        h.x+=Math.cos(h.dir)*travel/steps
-        h.y+=Math.sin(h.dir)*travel/steps
+        h.x+=Math.cos(bearing)*travel/steps
+        h.y+=Math.sin(bearing)*travel/steps
         this.basin?.constrain(h,h.side)
       }
-    } else {
-      const step = (RUN_SPEED * (h.back ? 0.84 : 1) * movementFactor(h) * STEP) / Math.max(1, Math.hypot(dx, dy))
+    } else if (!committed) {
+      const step = (controlledSpeed(h) * movementFactor(h) * STEP) / Math.max(1, Math.hypot(dx, dy))
       const mx=dx*step+m.knockX*.27,my=dy*step+m.knockY*.27
       const push=this.basin?Math.max(1,Math.ceil(Math.hypot(mx,my)/10)):1
       for(let i=0;i<push;i++){
@@ -563,11 +675,14 @@ export class Battle {
     h.chain = m.combo ? (h.chain + 1) % 3 : 0
     m.combo = 0.85
     change(h, 'light')
+    if(h.kind)h.wind=bodyAction(h.kind).wind
   }
 
   private takeover(h: Fighter) {
     const s = h.side
     const initial = !h.back
+    this.basin?.fight.stop(h)
+    h.stun=h.reload=h.guide=h.failure=undefined
     h.life++
     this.clearHeld(s)
     const enemy = this.heroes[foe(s)]
@@ -601,9 +716,11 @@ export class Battle {
     h.parry=0
     h.slot = unit.slot
     this.basin?.recovery.release(unit)
-    this.basin?.fight.stop(unit)
+    this.basin?.fight.inherit(unit,h)
     if (this.basin) {
       h.kind = unit.kind
+      h.reload=Math.max(0,unit.wait)
+      h.stun=unit.stun>0?unit.stun:undefined
       const t=this.basin.teams[s]
       if(t.major===unit.slot)t.majorState.mode='control'
       h.weapon = undefined
@@ -611,7 +728,7 @@ export class Battle {
     h.x = unit.x
     h.y = unit.y
     h.hp = unit.hp
-    h.dir = facing(h, enemy)
+    h.dir = this.basin ? unit.dir : facing(h, enemy)
     h.stamina = 100
     h.invuln = 0.5
     h.hurt = 0
@@ -622,6 +739,8 @@ export class Battle {
 
   private returnHero(h: Fighter) {
     const side = h.side
+    this.basin?.fight.stop(h)
+    h.stun=h.reload=h.guide=h.failure=undefined
     h.life++
     this.clearHeld(side)
     // Return the possessed body to its own squad without creating an extra soldier.
@@ -629,6 +748,10 @@ export class Battle {
     if (unit) {
       unit.x = h.x
       unit.y = h.y
+      unit.dir = h.dir
+      unit.returnedUntil=unit.wait>0?this.tick+Math.ceil(unit.wait*60):undefined
+      unit.moving=h.moving
+      unit.vx=unit.vy=0
       unit.hp = h.hp
       unit.rest = h.hp > 0 ? 0 : REPLACEMENT_DELAY
       if (!h.hp) this.basin?.lost(unit)
@@ -743,6 +866,7 @@ export class Battle {
   advance(solo = false) {
     if (this.outcome !== null) return
     this.tick++
+    this.feed.expire(this.tick)
     if (solo) this.bot()
     // A contested discovery can be claimed only once. Resolve equal-tick
     // attempts using a shared rotating initiative rather than host order.
@@ -774,7 +898,7 @@ export class Battle {
     for (const s of [first, foe(first)]) {
       const h = this.heroes[s]
       if (!isStrike(h.act)) continue
-      const wind = MOVES[h.act].wind
+      const wind = h.wind??MOVES[h.act].wind
       if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
     }
     if (this.tick % 2 === 0) this.army.update(this)
@@ -828,6 +952,7 @@ export class Battle {
       chops: this.army.chops,
       outcome: this.outcome,
       fx: this.fx.splice(0),
+      releases: this.releases,
       count: [count(0), count(1)],
       reserves: this.army.reserves,
       wave: this.army.wave,

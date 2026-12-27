@@ -145,7 +145,7 @@ export const phrases = {
   space: ['Space', '空格'],
   zoom: ['Zoom', '缩放视角'],
   attack: ['Attack', '攻击'],
-  attackInfo: ['Tap to slash, hold for a heavy sweep', '轻按挥砍，长按蓄力重斩'],
+  attackInfo: ['Attack. Hold as commander for heavy.', '普通攻击，统帅长按可蓄力。'],
   block: ['Guard', '格挡'],
   blockInfo: ['Guard forward or time a parry', '正面格挡，抓准时机可招架'],
   dash: ['Dodge', '闪避'],
@@ -155,7 +155,7 @@ export const phrases = {
   rush: ['Armored rush', '霸体突进'],
   rushInfo: ['Rush through a line of enemies', '突进并打击沿途敌人'],
   horn: ['Battle horn', '战斗号角'],
-  hornInfo: ['Charge in combat. Troops attack faster for 6s.', '参战充能，提高全军攻速 6 秒。'],
+  hornInfo: ['Fight to charge. Faster attacks for 6s.', '参战充能，提高全军攻速 6 秒。'],
   march: ['Walk at infantry pace', '与步兵同速行军'],
   follow: ['Follow', '跟随'],
   hold: ['Hold here', '就地驻守'],
@@ -187,16 +187,16 @@ export const phrases = {
   ],
   orders: ['Army orders', '军令'],
   moveTip: [
-    'Your fighter has a gold arrow. Move to face a target, or aim with the mouse. J and K switch back to keyboard aim.',
-    '金色箭头指向你。移动时自动转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。',
+    'Follow the gold arrow. Move to face a target or aim with the mouse. J or K restores keyboard aim. J fires ahead. Click to aim shells and spells.',
+    '金色箭头指向你。移动时转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。J 向前行动，点击可指定炮击或法术落点。',
   ],
   autoTip: [
-    'Press O for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.',
-    '按 O 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。',
+    'O aims your primary action at a target ahead. Healers look for wounded allies. You control movement, defense and skills.',
+    '按 O 切换自动攻击，朝前方目标施放主要技能。医护寻找受伤的友军。你仍可移动、防御或使用其他技能。',
   ],
   guardTip: [
-    'Block just before impact to stagger an attacker and restore 15 stamina. Holding guard drains stamina on hits. Hits from behind bypass guard.',
-    '命中前一刻格挡可使对手硬直并恢复 15 点体力。持续格挡会在受击时消耗体力。背后受击无法格挡。',
+    'Parry just before impact to restore 15 stamina and stagger a melee attacker. Holding guard costs stamina on hits. Guard only covers the front.',
+    '命中前一刻格挡可使近战对手硬直并恢复 15 点体力。持续格挡会在受击时消耗体力。背后受击无法格挡。',
   ],
   powerTip: [
     'Heavy swings cost 20 stamina. Bash a charging foe in the red fan. Dodge sideways out of a red lane for 25 stamina. A bash cannot stop an armored rush.',
@@ -211,8 +211,8 @@ export const phrases = {
     '敌方地面士兵进入主营虚线圈、己方地面部队全灭，或同时失去堡垒和集结场，都会使主营暴露。新兵先进入预备兵池，按 Z 查看征兵与增援。',
   ],
   respawnTip: [
-    'Your commander returns after 30 seconds. Fight as infantry in the meantime. If nobody is left, watch your camp until a wave or your commander arrives. Only camp health decides an army battle.',
-    '统帅阵亡后 30 秒回归，期间可操控步兵继续作战。无兵可用时，在我方主营等待援军或统帅回归。军团战只看主营生命值判定胜负。',
+    'When you fall, control the nearest ground soldier until your commander returns in 30 seconds. Press I to see your new role. If nobody is left, watch your camp until a wave arrives. Only camp health decides the battle.',
+    '统帅阵亡后，操控最近的地面士兵，30 秒后统帅回归。按 I 查看当前兵种技能。无兵可用时，在我方主营等待援军。军团战只看主营生命值判定胜负。',
   ],
   winTip: [
     'Compare camp health after 20 minutes or commander health after a 10-minute duel. Ties are draws.',

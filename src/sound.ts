@@ -1,6 +1,7 @@
 import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
-import { dist2, type Frame, type Side } from './game/model'
+import { dist2, type Frame, type Release, type Side } from './game/model'
+import { ReleaseCursor, shotStyle } from './view/releaseFeed'
 
 // Short, procedural combat cues. No external audio files or music are required.
 export class Sound {
@@ -20,6 +21,16 @@ export class Sound {
   private income = -1
   private stage?: { round:number; era:number; tick:number; world:number }
   private event = ''
+  private shots = new ReleaseCursor()
+
+  reset() {
+    this.shots.clear()
+    this.stage = undefined
+    this.warning = this.threat = this.event = ''
+    this.income = -1
+    this.nextFall = this.nextTroop = 0
+  }
+
   unlock() {
     if (!this.enabled || !window.AudioContext) return
     if (!this.ctx) {
@@ -141,10 +152,104 @@ export class Sound {
       default:sweep(240,80,.77,v*.73,'triangle')
     }
   }
+  // Short envelopes built from the same procedural sources as our guard
+  // and parry cues. A released attack keeps its timbre across a body change.
+  private release(e: Release, own: boolean) {
+    const v = own ? 1 : 0.61
+    const style = shotStyle(e)
+    switch (e.variant) {
+      case 'arrow':
+      case 'pierce':
+        if (style === 'javelin') {
+          this.sweep(860, 155, 0.23, v * 0.42, 'noise')
+          this.sweep(580, 134, 0.125, v * 0.18, 'triangle')
+        } else {
+          const hard = e.variant === 'pierce'
+          this.sweep(hard ? 420 : 650, hard ? 126 : 234, hard ? 0.25 : 0.165, v * 0.32, 'triangle')
+          this.sweep(2800, 800, 0.047, v * 0.32, 'noise')
+          this.sweep(6250, 1880, 0.145, v * 0.18, 'noise', 0.018)
+          if (style === 'flame') this.sweep(670, 2800, 0.235, v * 0.19, 'noise')
+        }
+        break
+      case 'shot':
+        switch (style) {
+          case 'laser':
+            this.sweep(1890, 194, 0.19, v * 0.27, 'triangle')
+            this.sweep(3120, 140, 0.12, v * 0.08)
+            break
+          case 'magic':
+            this.sweep(320, 1730, 0.19, v * 0.21, 'sine')
+            this.sweep(2540, 4100, 0.15, v * 0.13, 'noise')
+            break
+          case 'acid':
+            this.sweep(590, 74, 0.21, v * 0.26)
+            this.sweep(1160, 183, 0.13, v * 0.38, 'noise')
+            break
+          default:
+            this.sweep(4270, 230, 0.098, v * 0.64, 'noise')
+            this.sweep(244, 51, 0.137, v * 0.41)
+            if (e.kind === 'gunner') this.sweep(3100, 510, 0.06, v * 0.32, 'noise', 0.044)
+        }
+        break
+      case 'shell':
+        this.sweep(174, 53, 0.34, v * 0.42)
+        if (style === 'laser' || style === 'magic') this.sweep(305, 1780, 0.36, v * 0.21, 'triangle')
+        else if (e.kind === 'catapult') {
+          this.sweep(270, 59, 0.17, v * 0.42, 'triangle')
+          this.sweep(1120, 270, 0.16, v * 0.47, 'noise', 0.013)
+        } else this.sweep(2660, 95, 0.385, v * 0.65, 'noise')
+        break
+      case 'slam':
+      case 'charge':
+      case 'spell':
+        if (e.kind) this.major(e.kind, v * 0.21)
+        break
+      case 'impact':
+        this.sweep(132, 30, 0.37, v * 0.62)
+        this.sweep(1125, 63, 0.29, v * 0.56, 'noise')
+        this.sweep(840, 163, 0.16, v * 0.19, 'noise', 0.12)
+        break
+      case 'ram':
+      case 'shove':
+        this.sweep(420, 97, 0.135, v * 0.43, 'noise')
+        this.sweep(162, 64, 0.17, v * 0.31, 'triangle')
+        break
+      case 'heal':
+        this.sweep(560, 1270, 0.21, v * 0.24)
+        this.sweep(1130, 2260, 0.29, v * 0.09, 'triangle', 0.03)
+        break
+      case 'thrust':
+        this.sweep(1740, 270, 0.144, v * 0.37, 'noise')
+        this.sweep(510, 174, 0.125, v * 0.18, 'triangle')
+        break
+      case 'slash':
+        this.sweep(3300, 220, 0.2, v * 0.52, 'noise')
+        this.sweep(310, 62, 0.14, v * 0.28, 'triangle')
+        break
+    }
+    if (e.outcome === 'wall') {
+      this.sweep(225, 52, 0.24, v * 0.4, 'triangle')
+      this.sweep(830, 139, 0.159, v * 0.41, 'noise')
+    }
+  }
+
   frame(f: Frame, self: Side) {
     const teamNow=f.basin?.teams[self]
     const last=this.stage
     this.stage=teamNow ? {round:f.round, era:teamNow.era, tick:f.tick,world:f.basin!.stage} : undefined
+    const me = f.heroes[self]
+    const live = this.shots.accept(f, (e) => {
+      // Advance the cursor even if muted. Unmuting cannot replay history.
+      if (!this.enabled || !this.ctx || document.hidden) return
+      if (
+        e.side !== self &&
+        dist2(me, e) > 520 ** 2 &&
+        (me.x - e.endX) ** 2 + (me.y - e.endY) ** 2 > 220 ** 2
+      )
+        return
+      this.release(e, e.side === self)
+      this.nextTroop = this.ctx.currentTime + 0.18
+    })
     if (!this.enabled || !this.ctx) return
     if (last && last.round===f.round && teamNow && teamNow.era>last.era && f.tick-last.tick<90 && f.tick-teamNow.advanceAt<40) {
       // A rising metallic shimmer, distinct from the single reward bell.
@@ -160,7 +265,6 @@ export class Sound {
       this.sweep(1260,1190,.6,.073,'sine',delay)
       this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
-    const me = f.heroes[self]
     const enemy = f.heroes[1 - self]
     const signal = enemy.act === 'heavy' || enemy.act === 'rush' ? enemy.act : ''
     if (signal && signal !== this.warning && dist2(me, enemy) < 300 ** 2) {
@@ -190,7 +294,7 @@ export class Sound {
           }
         }
       }
-      if(key && key!==this.threat && warning?.trail && TYPES[warning.trail].major)this.major(warning.trail,.16)
+      if(key && key!==this.threat && !warning?.player && warning?.trail && TYPES[warning.trail].major)this.major(warning.trail,.16)
       else if (key && key !== this.threat) {
         this.sweep(128, 390, 0.29, 0.13, 'triangle')
         this.sweep(3800, 1900, 0.19, 0.1, 'noise')
@@ -199,7 +303,7 @@ export class Sound {
       // Sample one nearby attack. Leave cue space for a parry or major attack.
       const now=this.ctx.currentTime
       if(!warning&&now>this.nextTroop&&!document.hidden) {
-        const shot=b.zones.find(z=>z.trail&&z.total-z.left<=.09&&dist2(me,z)<295**2)
+        const shot=b.zones.find(z=>!z.player&&z.trail&&z.total-z.left<=.09&&dist2(me,z)<295**2)
         if(shot){
           this.nextTroop=now+.27
           const v=shot.owner===self?.13:.09
@@ -232,9 +336,10 @@ export class Sound {
       if(current && event!==this.event && (current.active?current.duration:current.warning)-current.left<1.1)
         this.atmosphere(current,.31)
       this.event=event
-      if (team.gain && this.income !== team.gainAt && f.tick - team.gainAt < 15) this.bell()
+      if (live && team.gain && this.income !== team.gainAt && f.tick - team.gainAt < 15) this.bell()
       this.income = team.gainAt
     }
+    if (!live) return
     for (const fx of f.fx) {
       if (dist2(fx, me) > 520 ** 2) continue
       const v = fx.side === self ? 1 : 0.58

@@ -45,6 +45,8 @@ export interface Infantry extends Unit {
   defeatedBy?: Side
   struckAt?:number
   actionAt?:number
+  /** Earliest group volley allowed after returning this live slot from player control. */
+  returnedUntil?:number
   tendedAt?:number
   coveredUntil?:number
   slowedUntil?:number
@@ -143,6 +145,7 @@ export class Army {
           defeatedBy: undefined,
           struckAt: undefined,
           actionAt: undefined,
+          returnedUntil: undefined,
           tendedAt: undefined,
           coveredUntil: undefined,
           slowedUntil: undefined,

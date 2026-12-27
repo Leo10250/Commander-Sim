@@ -16,11 +16,12 @@ import {
   type Summary,
   type Unit,
 } from './model'
+import { validReleases } from './releases'
 import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
-import { DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
@@ -31,6 +32,8 @@ const decode = new TextDecoder('utf-8', { fatal: true })
 // Never use a peer-provided position, hit result or timer as a guest command.
 export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (!v || !Number.isFinite(v.dx) || !Number.isFinite(v.dy)) return null
+  const pointAim = v.ground
+  if (pointAim !== undefined && (!pointAim || !Number.isFinite(pointAim.x) || !Number.isFinite(pointAim.y) || !Number.isFinite(v.aim))) return null
   const dx = clamp(v.dx!, -1, 1),
     dy = clamp(v.dy!, -1, 1)
   if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >= MAX_BUILDINGS || v.interact || v.project)) return null
@@ -77,6 +80,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     ...(dispatch ? { dispatch } : {}),
     dx,
     dy,
+    ...(pointAim ? {ground:{x:clamp(pointAim.x,0,FIELD.width),y:clamp(pointAim.y,0,FIELD.height)}}:{}),
     aim: Number.isFinite(v.aim) ? clamp(v.aim!, -Math.PI, Math.PI) : null,
     held: typeof v.held === 'number' ? v.held & 3 : 0,
     press: typeof v.press === 'number' ? v.press & 63 : 0,
@@ -126,7 +130,17 @@ function fighter(h: Fighter) {
     h.y >= 0 &&
     h.y <= FIELD.height &&
     (h.weapon === undefined || WEAPONS.includes(h.weapon)) &&
-    (h.kind === undefined || KINDS.includes(h.kind))
+    (h.kind === undefined || (KINDS.includes(h.kind) && !TYPES[h.kind].air && h.hp<=TYPES[h.kind].hp && h.back>0 && h.slot>=0 && !h.weapon)) &&
+    (h.kind!==undefined || (h.reload===undefined && h.stun===undefined && h.wind===undefined && h.failure===undefined)) &&
+    (h.turning===undefined || (h.kind==='tank' && h.turning===true)) &&
+    (h.wind === undefined || (Number.isFinite(h.wind) && h.wind>0 && h.wind<=2)) &&
+    (h.stun === undefined || (Number.isFinite(h.stun) && h.stun>=0 && h.stun<=60)) &&
+    (h.reload === undefined || (Number.isFinite(h.reload) && h.reload>=0 && h.reload<=60)) &&
+    (h.failure===undefined || ['patient','capacity','blocked'].includes(h.failure)) &&
+    (h.guide===undefined || (!!h.guide && typeof h.guide.target==='boolean' &&
+      Number.isFinite(h.guide.x) && h.guide.x>=0 && h.guide.x<=FIELD.width &&
+      Number.isFinite(h.guide.y) && h.guide.y>=0 && h.guide.y<=FIELD.height &&
+      Number.isFinite(h.guide.radius) && h.guide.radius>=0 && h.guide.radius<=420))
   )
 }
 
@@ -148,6 +162,7 @@ function valid(s: Summary) {
     ) ||
     !Array.isArray(s.fx) ||
     s.fx.length > 96 ||
+    !validReleases(s, slots(s)) ||
     ![null, 'draw', 0, 1].includes(s.outcome)
   )
     return false
@@ -232,7 +247,13 @@ function forSeat(info:Summary, seat:Side):Summary {
   const t=teams[enemy]
   teams[enemy]={...t,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
-  return {...info, basin:{...b,teams}}
+  let heroes=info.heroes
+  const hidden=heroes[enemy]
+  if(hidden.guide||hidden.failure){
+    heroes=[...heroes]
+    heroes[enemy]={...hidden,guide:undefined,failure:undefined}
+  }
+  return {...info, heroes, basin:{...b,teams}}
 }
 
 function json(value: unknown) {
@@ -241,19 +262,26 @@ function json(value: unknown) {
   )
 }
 
-// Publish complete independent JSON headers. Encode the public map, heroes
-// and event rows once. The command receipts and plans are seat-specific.
-// Object tails always include required values and a closing brace.
+// Encode public map and action rows once. Both seats see the committed
+// direction and footprint. An uncommitted pointer, a failed attack and a
+// pending order stay on their owner's seat. Match pack() key order.
 function pairedHeaders(info: Summary, guestAck: Summary['ack']) {
-  const { protocol, basin, ack, ...state } = compact(info)
-  const common = json(state).slice(1)
-  const prefix = '{"protocol":' + protocol + ',"ack":'
-  if (!basin) return [prefix + json(ack) + ',' + common, prefix + json(guestAck) + ',' + common]
-  const { teams: _teams, ...map } = basin
-  const suffix = ',' + json(map).slice(1) + ',' + common
-  const seat = (s: Side, receipts: Summary['ack']) =>
-    prefix + json(receipts) + ',"basin":{"teams":' + json(forSeat(info, s).basin!.teams) + suffix
-  return [seat(0, ack), seat(1, guestAck)]
+  const {protocol, basin, ack, round, tick, size, heroes, ...rest}=compact(info)
+  const prefix='{"protocol":'+protocol+',"ack":'
+  const header=',"round":'+round+',"tick":'+tick+',"size":'+size+',"heroes":'
+  const tail=','+json(rest).slice(1)
+  const shared=heroes.some(h=>h.guide||h.failure)?undefined:json(heroes)
+  if(!basin){
+    const common=header+(shared??json(heroes))+tail
+    return [prefix+json(ack)+common,prefix+json(guestAck)+common]
+  }
+  const {teams: _teams,...map}=basin
+  const fields=','+json(map).slice(1)+header
+  const seat=(s:Side, receipts:Summary['ack'])=>{
+    const view=forSeat(info,s)
+    return prefix+json(receipts)+',"basin":{"teams":'+json(view.basin!.teams)+fields+(shared??json(view.heroes))+tail
+  }
+  return [seat(0,ack),seat(1,guestAck)]
 }
 
 function header(info: Summary, encoded?: string) {

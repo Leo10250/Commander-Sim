@@ -7,7 +7,7 @@ import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
 import { activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
 import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
-import { detail, t, type Word } from '../i18n'
+import { detail, t } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
 import { rateChange, landmarkRule,commitLabel, counter, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
@@ -316,8 +316,8 @@ export class Progress {
       this.resultUntil=f.tick+148
     }
     let notice=''
-    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn'].includes(team.note)) {
-      const extra:Word|null=team.note==='rankUp' ? team.mastery===1?'newWeapon':team.mastery===2?'newArmor':'newSkill':team.action
+    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn','rankUp'].includes(team.note)) {
+      const extra=team.action
       const lost=BUILDINGS.find(k=>k===extra)
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }

@@ -5,7 +5,7 @@ import { FIELD, SIDES, type Vec } from './model'
 import {
   DISCOVERIES, ACTIONS, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
-  KINDS,FAMILIES,
+  KINDS,FAMILIES,TYPES,
   PATHS,
   family,
   REWARDS,
@@ -259,6 +259,8 @@ export function validBasin(v: BasinView, n: number) {
         point({ x: z.tx, y: z.ty }) &&
         integer(z.owner, -1, 1) &&
         (z.brake===undefined || (z.kind==='dive' && typeof z.brake==='boolean')) &&
+        (z.player===undefined || (z.player===true && z.owner!==-1 && z.source>=0 && !!z.trail && KINDS.includes(z.trail) &&
+          !TYPES[z.trail].air && TYPES[z.trail].attack===z.kind && ['charge','shell','spell','slam'].includes(z.kind))) &&
         WARNINGS.includes(z.kind) && (z.trail===undefined || KINDS.includes(z.trail)) &&
         number(z.radius, 0, 420) &&
         number(z.left) &&

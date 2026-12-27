@@ -4,7 +4,6 @@ import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
   CAMPS,
   MID,
-  RUN_SPEED,
   SIDES,
   TILT,
   bounds,
@@ -17,19 +16,22 @@ import {
   type Fighter,
   type Frame,
   type Input,
+  type Pair,
   type Side,
   type Vec,
 } from '../game/model'
 import { canvas, knightAtlas, type Pose } from './art'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
-import { BUILDINGS } from '../game/content'
+import { BUILDINGS, TYPES } from '../game/content'
 import { activeTechnique, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
 import { Effects } from './effects'
+import { controlledSpeed } from '../game/weapons'
+import { boundPose, type BodyLock } from './releaseAim'
 
 function pose(h: Fighter, now: number): Pose {
   switch (h.act) {
@@ -38,15 +40,17 @@ function pose(h: Fighter, now: number): Pose {
     case 'block':
       return 'guard'
     case 'bash':
-      return 'bash'
+      return h.back && h.kind && TYPES[h.kind].attack !== 'melee' ? 'guard' : 'bash'
     case 'windup':
       return 'lift'
     case 'dash':
       return 'sprint'
     case 'heavy':
-      return h.time < 0.47 ? 'lift' : 'follow'
+      return h.time < (h.wind ?? 0.47) ? 'lift' : 'follow'
     case 'light':
-      return h.time < 0.1 ? 'lift' : h.time < 0.23 ? 'cut' : 'follow'
+      if(h.time < (h.wind ?? .1))return 'lift'
+      if(h.weapon==='bow'||(h.kind&&TYPES[h.kind].attack==='shot'))return 'follow'
+      return h.time < (h.wind ?? .1) + .13 ? 'cut' : 'follow'
     case 'rush':
       return h.time < 0.68 ? 'guard' : 'cut'
     default:
@@ -71,6 +75,7 @@ export class World {
   private sprites: Sprite[] = []
   private lands = new Map<boolean, Texture>()
   private previous?: Frame
+  private locks: Pair<BodyLock> = [undefined,undefined]
   private current?: Frame
   private at = 0
   private last = 0
@@ -163,7 +168,7 @@ export class World {
   accept(f: Frame) {
     const now = performance.now()
     const h = f.heroes[this.side]
-    if (!this.current || this.current.heroes[this.side].slot !== h.slot) {
+    if (!this.current || this.current.heroes[this.side].life !== h.life) {
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
@@ -171,19 +176,20 @@ export class World {
     this.previous = this.current
     this.at = now
     this.current = f
-    this.effects.add(f.fx, this.side, now)
+    for (const s of SIDES) this.locks[s] = boundPose(f,s)
+    this.effects.add(f, this.side, now)
   }
 
   private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
-    const speed = RUN_SPEED * movementFactor(h) * (h.back ? 0.84 : 1)
+    const speed = controlledSpeed(h) * movementFactor(h)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
     const vx = (cmd.dx / mag) * speed,
       vy = (cmd.dy / mag) * speed
     const dx = h.x + vx * delay,
       dy = h.y + vy * delay
-    if (dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
+    if (this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
       p.x = h.x
       p.y = h.y
     } else {
@@ -325,7 +331,7 @@ export class World {
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
-      return { ...h, x: pos.x, y: pos.y, dir }
+      return { ...h, x: pos.x, y: pos.y, dir: this.locks[s as Side]?.dir ?? dir }
     }) as [Fighter, Fighter]
     for (const s of SIDES) {
       const t = this.tents[s]
@@ -341,7 +347,7 @@ export class World {
           before && before.hp && dist2(before, u) < 10000
             ? { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha }
             : u
-        const raised = i === f.chops[s]?.slot || f.basin?.zones.some((q) => q.owner === s && q.source === i)
+        const raised = i === f.chops[s]?.slot || f.basin?.zones.some((q) => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
         const state = raised
           ? 'lift'
           : u.swing > 0
@@ -403,12 +409,15 @@ export class World {
     for(const draw of majors)draw()
     for (const s of [foe(this.side), this.side]) {
       const h = heroes[s]
+      const lock = this.locks[s]
+      const state = lock ? lock.state === 'preparing' ? 'lift' : 'recoil' :
+        h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now)
       if (h.hp)
         show(
           h,
           s,
           !h.back,
-          h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now),
+          state,
           h.dir,
           h.hurt > 0.09,
           h.invuln > 0 && h.act !== 'dash',
@@ -419,6 +428,6 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text)
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar)
   }
 }

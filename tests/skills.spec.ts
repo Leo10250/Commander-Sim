@@ -15,6 +15,7 @@ async function inspect(p: Page, tag: string) {
   for (const [index, key] of ['J', 'K', 'Space', 'Q', 'E', 'R'].entries()) {
     if (index) await p.keyboard.press('ArrowRight')
     if (key !== 'Space') await expect(tip(p).locator('header kbd')).toHaveText(key)
+    if (key === 'J') await expect(tip(p).locator('header')).toContainText(/Left-click|鼠标左键/)
     await expect(tip(p).locator('p').first()).not.toBeEmpty()
     const box = await tip(p).boundingBox()
     // The former centered card overlapped the takeover zone. Details now

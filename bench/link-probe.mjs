@@ -36,6 +36,7 @@ export function installLink({ host, seed, obsolete }) {
   // as desyncs. The soldier tail is checked separately, byte for byte.
   const shared = (f) => {
     delete f.ack
+    for(const h of f.heroes){delete h.guide;delete h.failure}
     for (const team of f.basin?.teams || []) {
       for (const k of ['onlyHelper', 'focus', 'editing', 'note', 'action', 'noteAt', 'commitAt'])
         delete team[k]

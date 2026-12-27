@@ -1,5 +1,5 @@
 import type { BasinView, Structure, Mob, Zone, Bite, Loot } from './content'
-import type { Summary, Effect } from './model'
+import { RELEASE_LIMIT, type Summary, type Effect, type Release } from './model.ts'
 
 // Repeated records dominate busy siege frames. Use positional rows above
 // a density threshold. The schema stays local, never read field names or
@@ -49,6 +49,7 @@ const zones = [
   'total',
   'brake',
   'trail',
+  'player',
 ] as const satisfies readonly (keyof Zone)[]
 const bites = ['side', 'slot', 'by', 'left'] as const satisfies readonly (keyof Bite)[]
 const loot = [
@@ -63,7 +64,8 @@ const loot = [
   'offer',
 ] as const satisfies readonly (keyof Loot)[]
 const fx = ['x', 'y', 'dir', 'side', 'amount', 'kind'] as const satisfies readonly (keyof Effect)[]
-const dict = { buildings, mobs, zones, bites, loot, fx }
+const releases = ['x', 'y', 'dir', 'endX', 'endY', 'side', 'slot', 'serial', 'round', 'tick', 'seq', 'variant', 'outcome', 'amount', 'kind', 'radius', 'arc', 'through','secondary'] as const satisfies readonly (keyof Release)[]
+const dict = { buildings, mobs, zones, bites, loot, fx, releases }
 type AssertComplete<T extends true> = T
 type AccountedFor<T, K extends keyof typeof dict> =
   Exclude<keyof T, (typeof dict)[K][number]> extends never ? true : false
@@ -73,6 +75,7 @@ export type SchemaComplete = AssertComplete<
   | AccountedFor<Zone, 'zones'>
   | AccountedFor<Bite, 'bites'>
   | AccountedFor<Loot, 'loot'>
+  | AccountedFor<Release, 'releases'>
   | AccountedFor<Effect, 'fx'>
 >
 
@@ -102,6 +105,7 @@ export function compact(s: Summary) {
       b.zones.length * 141 +
       b.bites.length * 44 +
       b.loot.length * 102 +
+      s.releases.length * 246 +
       s.fx.length * 83 <
       22500
   )
@@ -110,6 +114,7 @@ export function compact(s: Summary) {
     ...s,
     rows: 1,
     fx: rows(s.fx, fx),
+    releases: rows(s.releases, releases),
     basin: {
       ...b,
       buildings: rows(b.buildings, buildings),
@@ -124,6 +129,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   if (s?.rows === undefined) return s
   const b: BasinView | undefined = s.basin
   if (s.rows !== 1 || !b) throw new Error('Bad frame')
+  s.releases = read<Release>(s.releases, releases, RELEASE_LIMIT, 14)
   s.fx = read<Effect>(s.fx, fx, 96)
   b.buildings = read<Structure>(b.buildings, buildings, 160, 11)
   b.creatures = read<Mob>(b.creatures, mobs, 300)

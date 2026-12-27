@@ -429,6 +429,7 @@ export type Loot = Vec & {
   expires: number
 }
 export type Zone = Vec & {
+  player?: boolean
   brake?: boolean
   trail?: Kind
   kind: HazardKind

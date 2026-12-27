@@ -1,17 +1,17 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { TYPES, machine, isSupport } from './content'
-import { dist2 } from './model'
+import { dist2, facing, type Vec } from './model'
 
 // A field healer triages a fresh hit, without the sustained rest, armor
 // workshops or major-unit repair supplied by a physical facility.
-export function attend(b: Basin, u: Infantry) {
+export function patient(b: Basin, u: Infantry, origin:Vec=u, dir?:number) {
   const g = b.game,
     spec = TYPES[u.kind],
     now = g.tick
   let best = 0,
     saved: Infantry | undefined
-  g.army.nearby(u, spec.reach, (v, d) => {
+  g.army.nearby(origin, spec.reach, (v, d) => {
     const body = TYPES[v.kind]
     if (
       v.side !== u.side ||
@@ -26,15 +26,15 @@ export function attend(b: Basin, u: Infantry) {
     if (machine(v.kind) && u.kind !== 'repairDrone') return
     const preference = (v.group === u.group ? 1 : 0.6) * (machine(v.kind) && u.kind === 'repairDrone' ? 1.9 : 1)
     const score = preference * (1 - v.hp / body.hp) - d / (spec.reach ** 2 * 7)
-    if (score <= best || b.fight.blocked(u, v, u.side)) return
+    if (score <= best || (dir!==undefined && Math.cos(facing(origin,v)-dir)<.25) || b.fight.blocked(origin, v, u.side)) return
     saved = v
     best = score
   })
-  if (!saved) {
-    u.wait = 0.25
-    return
-  }
-  const v = saved
+  return saved as Infantry|undefined
+}
+
+export function treat(b:Basin,u:Infantry,v:Infantry) {
+  const before=v.hp, now=b.game.tick, spec=TYPES[u.kind]
   v.hp = Math.min(TYPES[v.kind].hp, v.hp + spec.damage)
   v.tendedAt = now
   if (u.kind === 'shaman') v.inspiredUntil = now + 102
@@ -44,6 +44,16 @@ export function attend(b: Basin, u: Infantry) {
   u.swing = 0.18
   u.actionAt = now
   u.merit++
+  return v.hp-before
+}
+
+export function attend(b: Basin, u: Infantry) {
+  const v=patient(b,u)
+  if (!v) {
+    u.wait = .25
+    return
+  }
+  treat(b,u,v)
   b.fight.tracer('shot', u.side, u, v)
 }
 
@@ -101,10 +111,11 @@ export function contactPower(u: Infantry, v: Infantry) {
 
 // Ordinary attacks may arc to one more target in a cluster. Never propagate
 // a chain recursively, through a wall, to a building or onto a commander.
-export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number) {
+export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
+  control?:{hp:number; direct: readonly Vec[]}) {
   const k = u.kind
   if (k === 'spitter' && v.hp && !TYPES[v.kind].major) v.slowedUntil = b.game.tick + 56
-  if (k === 'mutant' && u.hp < TYPES[k].hp * 0.5) u.coveredUntil = b.game.tick + 29
+  if (k === 'mutant' && (control?.hp??u.hp) < TYPES[k].hp * 0.5) u.coveredUntil = b.game.tick + 29
   if (
     k !== 'demolisher' &&
     k !== 'spitter' &&
@@ -124,6 +135,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number) {
   b.game.army.nearby(v, 43, (a, d) => {
     if (
       a === v ||
+      control?.direct.includes(a) ||
       !a.hp ||
       a.side === u.side ||
       d > best ||
@@ -136,6 +148,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number) {
     best = d
   })
   if (extra) {
+    const before=extra.hp
     if (
       b.fight.hurt(
         extra,
@@ -145,6 +158,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number) {
       )
     )
       u.merit++
+    if(control)return {point:{x:extra.x,y:extra.y}, amount:before-extra.hp, killed:!extra.hp}
     if (k === 'spitter' || k === 'tempest' || k === 'spellblade' || k === 'fireBow')
       b.fight.tracer('shot', u.side, v, extra, k)
   }

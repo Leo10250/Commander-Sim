@@ -20,7 +20,10 @@ import {
 import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
 import { escapeCue } from './majorFX'
-import { fieldDetails } from './basinFX'
+import { fieldDetails, hostileWarnings } from './basinFX'
+import { ReleaseLayer } from './releaseArt'
+import { targeting, weaponCue, type BodyLock } from './releaseAim'
+import { say } from './insight'
 import { attackShape } from '../game/weapons'
 import { TYPES } from '../game/content'
 import { colors, lights, type Brush } from './art'
@@ -51,6 +54,7 @@ function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1)
 export class Effects {
   private g: Brush
   private items: Active[] = []
+  private releases = new ReleaseLayer()
   private shakeUntil = 0
   private feedback:Feedback
   constructor(g: Brush,feedback:Feedback) {
@@ -59,11 +63,13 @@ export class Effects {
   }
   clear() {
     this.items = []
+    this.releases.clear()
     this.shakeUntil = 0
   }
 
-  add(fx: Effect[], self: Side, now: number) {
-    for (const e of fx) {
+  add(f: Frame, self: Side, now: number) {
+    if (!this.releases.accept(f, now)) return
+    for (const e of f.fx) {
       if ((e.kind === 'hit' && e.side === self) || e.kind === 'parry' || e.kind === 'heavy')
         this.shakeUntil = now + 105
       this.items.push({ ...e, start: now })
@@ -131,19 +137,6 @@ export class Effects {
       g.beginPath()
       g.arc(0, 0, 23, -1.2, 1.2)
       g.stroke()
-    } else if (mine && h.act !== 'stagger') {
-      line(
-        g,
-        [
-          [21, -4],
-          [30, 0],
-          [21, 4],
-          [23, 0],
-        ],
-        '#fff6bf',
-        '#815423',
-        0.9,
-      )
     }
     g.restore()
   }
@@ -242,6 +235,8 @@ export class Effects {
     h: number,
     reduced: boolean,
     text: (key: string) => string,
+    locks: Pair<BodyLock>,
+    sidebar: boolean,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -313,7 +308,10 @@ export class Effects {
           g.restore()
         }
       }
-    if (f.basin) fieldDetails(g, f, me, scale, now, reduced)
+    if (f.basin) {
+      fieldDetails(g, f, me, scale, now, reduced)
+      targeting(g, heroes[me], f.basin.zones, scale)
+    }
     if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
@@ -350,12 +348,16 @@ export class Effects {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
       this.threat(hero, me === side, scale)
+      const released = f.releases.some(e=>e.side===side && e.slot===hero.slot && e.variant!=='impact')
+      if (side === me && !released && !locks[side] && !['block','dash','stagger','heavy','windup','rush'].includes(hero.act))
+        weaponCue(g,hero,scale)
     }
     this.items = this.items.filter((e) => now - e.start < 800)
     for (const e of this.items) {
       const ms = now - e.start
       if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry') this.effect(e, ms, reduced)
     }
+    if (f.basin) hostileWarnings(g, f, me, scale, reduced)
     const reaction=escapeCue(f,me)
     for (const side of [foe(me), me]) {
       const hero = heroes[side]
@@ -379,13 +381,18 @@ export class Effects {
       g.stroke()
       g.restore()
     }
+    this.releases.draw(g, me, scale, now, reduced)
     g.restore()
     for (const s of [foe(me), me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
+      const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
       const x = ox + hero.x * scale,
-        y = oy + (hero.y * TILT - 30) * scale
+        y = oy + hero.y * TILT * scale - Math.max(26, (tall ? 45 : 32) * scale)
+      if(locks[s]?.state==='exposed')
+        this.label(x,oy+hero.y*TILT*scale+31,say('Exposed','破绽'),'#ffc897',14)
       if (s === me) {
+        this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
         if(reaction){
           const yy=oy+hero.y*TILT*scale+68
           g.save()
@@ -478,9 +485,9 @@ export class Effects {
       const age = (now - e.start) / 800
       if (e.kind !== 'hit' && !notices.includes(e.kind)) continue
       const x = ox + e.x * scale
-      const y = oy + (e.y * TILT - 39) * scale - Math.sqrt(age) * 50
+      const y = oy + e.y*TILT*scale - Math.max(48,39*scale) - Math.sqrt(age) * 50
       g.globalAlpha = clamp(2.4 - 2.4 * age, 0, 1)
-      if (e.kind === 'hit') this.label(x + 19, y, '−' + e.amount, e.side === me ? '#ffb9a5' : '#fffcea', 18)
+      if (e.kind === 'hit') this.label(x + (Math.cos(e.dir)<0?-30:30), y, '−' + e.amount, e.side === me ? '#ffb9a5' : '#fffcea', 18)
       else this.label(x, y - 15, text(e.kind), gold, 17)
     }
     g.globalAlpha = 1

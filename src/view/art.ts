@@ -196,7 +196,10 @@ export function drawKnight(
   g.translate(lean, pose === 'walk' || pose === 'guard' ? 1 : lift ? -1 : 0)
   if (hero) stamp(g, cape, -14 - (pose === 'sprint' ? 2 : 0), -10, p)
   g.save()
-  g.translate(lift ? 0 : 6, lift ? -14 : -7)
+  // Bows and firearms stay level during wind-up. Use the same poses in the
+  // atlas for those weapons, but draw a taut string or a shouldered stock.
+  if (bow || gun) g.translate(lift ? 8 : pose === 'follow' ? 4 : 6, lift ? -9 : -7)
+  else g.translate(lift ? 0 : 6, lift ? -14 : -7)
   const rotation = lift
     ? -0.6
     : pose === 'cut'
@@ -214,18 +217,26 @@ export function drawKnight(
   if (bow) {
     g.rotate(-rotation)
     g.translate(4, 1)
-    rect(g, p['#'], -2, -10, 2, 20)
+    const loosed=pose==='follow'||pose==='cut'
     for (let n = -10; n <= 10; n++) {
       const x = 4 - Math.round((n * n) / 17)
+      const pull = lift ? 8-Math.round(Math.abs(n)*.8) : 0
+      rect(g,p['#'],-2-pull,n,2,1)
       rect(g, p['#'], x - 1, n, 4, 1)
       rect(g, p.g, x, n, 2, 1)
     }
-    rect(g, p['#'], -5, -1, 15, 2)
-    rect(g, p.w, 6, -1, 6, 1)
+    if(!loosed) {
+      const pull=lift?5:0
+      rect(g,p['#'],-5-pull,-2,19,3)
+      rect(g,p.w,-5-pull,-1,18,1)
+      stamp(g,['.#...','.#w#.','#www#','.#w#.','.#...'],12-pull,-3,p)
+    }
   } else if (magic || pole || hammer) {
-    rect(g, p['#'], -2, -17, 4, 22)
-    rect(g, '#c58049', -1, -16, 2, 20)
-    if (pole) stamp(g, ['..#..', '.#w#.', '.#wh#', '#whh#', '#mdm#', '.#g#.'], -2, -21, p)
+    if (gear!=='thrower'||(pose!=='cut'&&pose!=='follow')) {
+      rect(g, p['#'], -2, -17, 4, 22)
+      rect(g, '#c58049', -1, -16, 2, 20)
+      if (pole) stamp(g, ['..#..', '.#w#.', '.#wh#', '#whh#', '#mdm#', '.#g#.'], -2, -21, p)
+    }
     if (hammer) stamp(g, ['#########', '#mhhmmmd#', '#mgcccgd#', '#ddddddd#', '#########'], -5, -15, p)
     if (magic) {
       oval(g, p['#'], 0, -14, 4, 4)

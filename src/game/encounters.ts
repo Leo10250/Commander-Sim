@@ -262,20 +262,20 @@ export class Encounters {
             this.create('wolf', ground(b, { x: nest.x + 16 * j, y: nest.y }), s)
       }
   }
-  private rescue(id: number, s: Side, soldier?: Infantry) {
+  private rescue(id: number, s: Side, soldier?: Infantry, personal=true) {
     const b = this.b
     const saved = b.bites.filter((k) => k.by === id)
     if (!saved.length) return
     b.bites = b.bites.filter((k) => k.by !== id)
     b.teams[s].rescues += saved.length
-    b.earn(b.game.heroes[s], saved.length * 2)
+    if(personal)b.earn(b.game.heroes[s], saved.length * 2)
     b.say(s, 'saved')
     if (soldier) {
       soldier.merit += saved.length * 3
       soldier.rescues += saved.length
     }
   }
-  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry) {
+  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true) {
     if (!m.hp) return false
     const b = this.b,
       state = this.state.get(m)
@@ -287,7 +287,7 @@ export class Encounters {
     if (interrupt || !m.hp) {
       state.stun = 0.75
       b.fight.stop(m, true)
-      this.rescue(m.id, s, soldier)
+      this.rescue(m.id, s, soldier,personal)
     }
     if (m.hp) return false
     const kind = m.kind
@@ -307,7 +307,7 @@ export class Encounters {
         for (const side of SIDES)
           if (state.engaged[side] >= m.max * 0.12) {
             b.award(side, 'bossSlain', m.id)
-            b.earn(b.game.heroes[side], 5)
+            if(personal || side!==s)b.earn(b.game.heroes[side], 5)
           }
       const discovery=champions[kind]
       const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)

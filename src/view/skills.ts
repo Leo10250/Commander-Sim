@@ -23,11 +23,22 @@ import {
   hornInterval,
   type Skill,
 } from '../game/skillRules'
-import { attackShape } from '../game/weapons'
+import { attackShape, bodyAction } from '../game/weapons'
+import { activeTechnique } from '../game/map'
 import type { TeamView } from '../game/content'
 import { t } from '../i18n'
 import { join, pct, say } from './insight'
-import { sigil } from './icons'
+import {
+  bodyCard,
+  bodyLock,
+  failedAction,
+  primaryVerb,
+  rankDetails,
+  reloadText,
+  shove,
+  timeLeft,
+} from './combatCard'
+import { combatArt, combatIcon } from './combatIcons'
 
 const buttons: [Skill, string][] = [
   ['attack', 'J'],
@@ -38,130 +49,114 @@ const buttons: [Skill, string][] = [
   ['horn', 'R'],
 ]
 const secs = (n: number) => Number(n.toFixed(3)) + t('sec')
-const ct = (n: number) => String(n >= 1 ? Math.ceil(n) : Math.ceil(n * 10) / 10)
+const ct = (n: number) => String(n >= 10 ? Math.ceil(n) : Math.ceil(n * 10) / 10)
 const keyName = (k: string) => (k === 'Space' ? t('space') : k)
 const dm = (n: number) => n + say(' damage', ' 伤害')
 const free = () => say('No stamina cost', '不消耗体力')
 const reach = (n: number) => say('Reach ', '距离 ') + n
-const shot = (h: Fighter) => !!attackShape(h, 'light').lane
+const shot = (h: Fighter) => !h.back && h.weapon === 'bow'
 function label(id: Skill, h: Fighter) {
   switch (id) {
     case 'attack':
+      if (h.back && h.kind) return primaryVerb(h.kind)
       return shot(h) ? say('Shoot', '射击') : t(id)
     case 'horn':
       return say('Horn', '号角')
     case 'rush':
       return say('Rush', '突进')
     case 'bash':
-      return say('Bash', '盾击')
+      return shove(h) ? say('Shove', '推击') : say('Bash', '盾击')
     default:
       return t(id)
   }
 }
-export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView) {
-  const cd = id === 'attack' || id === 'block' ? 0 : h[id]
-  const locked = !h.hp || (!!h.back && (id === 'rush' || id === 'horn'))
-  const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
+export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView, lock = '') {
+  const primary = id === 'attack' && !!h.back
+  const cd = id === 'attack' ? (primary ? (h.reload ?? 0) : 0) : id === 'block' ? 0 : h[id]
+  const absent = !h.hp || (!!h.back && (id === 'rush' || id === 'horn'))
+  const interrupted = id !== 'horn' && h.act === 'stagger'
+  const loaded = id === 'rush' && !!team?.asset && team.assetSlot < 0 && !h.back
   const extra = id === 'attack' && !!team && !h.back && team.rageUntil > tick
-  const charge = id === 'horn' && team && team.horn < 100
+  const charging = id === 'horn' && team && team.horn < 100
   const tired = id === 'dash' && h.stamina < STAMINA.dash
   const inUse =
-    id === 'attack' ? ['light', 'windup', 'heavy'].includes(h.act) : id === 'horn' ? h.buff > 0 : h.act === id
-  const staggered = id !== 'horn' && h.act === 'stagger'
-  const winding = id === 'attack' && h.act === 'windup' && !h.back
-  const power = Math.min(1, h.time / CHARGE_TIME)
-  const light = winding && h.stamina < STAMINA.heavy
-  const state = staggered
-    ? 'locked'
-    : winding
-      ? 'charging'
-      : locked
-        ? 'locked'
-        : cd
-          ? 'cooling'
-          : tired
-            ? 'tired'
-            : charge
-              ? 'charging'
-              : loaded
-                ? 'loaded'
-                : extra
-                  ? 'boost'
-                  : inUse
-                    ? 'active'
-                    : 'ready'
-  const reason = staggered
-    ? say('Staggered', '硬直中')
-    : light
+    !absent &&
+    (id === 'attack'
+      ? ['light', 'windup', 'heavy'].includes(h.act)
+      : id === 'horn'
+        ? h.buff > 0
+        : h.act === id)
+  const locked = !!(absent || interrupted || lock || charging || tired)
+  let corner = ''
+  if (!absent) {
+    if ((id === 'horn' && h.buff) || extra) corner = '↑'
+    else if (loaded) corner = '×1'
+    else if (id === 'block' && h.parry > 0) corner = '↻'
+  }
+
+  // A body can keep reloading through guard, a committed impact or a
+  // stagger. Show the real remaining time even while execution is locked.
+  let fill = 0
+  if (cd > 0) {
+    const total = primary && h.kind ? bodyAction(h.kind, team).period : cooldown(id, h, team)
+    fill = total ? Math.min(1, cd / total) : 0
+  } else if (charging) fill = 1 - team.horn / 100
+
+  let state = 'ready'
+  let reason = say('Ready', '就绪')
+  let badge = ''
+  if (absent) {
+    state = 'locked'
+    reason = !h.hp ? t('waitingReturn') : say('Commander only', '限统帅使用')
+    badge = '×'
+  } else if (interrupted || lock) {
+    state = 'locked'
+    reason = lock || say('Staggered', '硬直中')
+    badge = primary && cd ? timeLeft(cd) : '×'
+  } else if (id === 'attack' && h.act === 'windup' && !h.back) {
+    state = 'charging'
+    const power = Math.min(1, h.time / CHARGE_TIME)
+    fill = 1 - power
+    const light = h.stamina < STAMINA.heavy
+    reason = light
       ? say('Light only · Need ', '只能轻击 · 重击需要 ') + STAMINA.heavy + ' ' + t('stamina')
-      : winding
-        ? say('Heavy ', '重击蓄力 ') + pct(power)
-        : locked
-          ? !h.hp
-            ? t('waitingReturn')
-            : say('Commander only', '限统帅使用')
-          : tired
-            ? say('Need ', '需要 ') + STAMINA.dash + say(' stamina', ' 点体力')
-            : cd
-              ? say('Cooldown ', '冷却中 ') + ct(cd) + t('sec')
-              : charge
-                ? say('Charge ', '蓄能 ') + pct(team.horn / 100)
-                : loaded
-                  ? say('One use', '可用一次')
-                  : extra
-                    ? say('Empowered', '已强化')
-                    : inUse
-                      ? say('Active', '生效中')
-                      : say('Ready', '就绪')
-  const badge = light
-    ? 'ϟ' + STAMINA.heavy
-    : winding
-      ? pct(power)
-      : staggered
-        ? '×'
-        : locked
-          ? '×'
-          : cd
-            ? ct(cd)
-            : tired
-              ? 'ϟ' + STAMINA.dash
-              : charge
-                ? Math.floor(team.horn) + '%'
-                : loaded
-                  ? '×1'
-                  : extra
-                    ? '↑'
-                    : ''
-  const corner = locked
-    ? ''
-    : id === 'horn' && h.buff
-      ? say('↑', '↑')
-      : loaded
-        ? '×1'
-        : extra
-          ? '↑'
-          : id === 'block' && h.parry > 0
-            ? '↻'
-            : ''
-  const fill = winding
-    ? 1 - power
-    : cd
-      ? Math.min(1, cd / cooldown(id, h, team))
-      : charge
-        ? 1 - team.horn / 100
-        : 0
-  return { state, reason, badge, corner, fill, inUse, locked: !!(locked || staggered || charge || tired) }
+      : say('Heavy ', '重击蓄力 ') + pct(power)
+    badge = light ? 'ϟ' + STAMINA.heavy : pct(power)
+  } else if (tired || cd) {
+    state = cd ? 'cooling' : 'tired'
+    if (tired) reason = say('Need ', '需要 ') + STAMINA.dash + say(' stamina', ' 点体力')
+    else reason = primary ? reloadText(h) : say('Cooldown ', '冷却中 ') + ct(cd) + t('sec')
+    badge = !cd ? 'ϟ' + STAMINA.dash : primary ? timeLeft(cd) : ct(cd)
+  } else if (primary && h.failure) {
+    reason = failedAction(h)
+  } else if (charging) {
+    state = 'charging'
+    reason = say('Charge ', '蓄能 ') + pct(team.horn / 100)
+    badge = Math.floor(team.horn) + '%'
+  } else if (loaded) {
+    state = 'loaded'
+    reason = say('One use', '可用一次')
+    badge = '×1'
+  } else if (extra) {
+    state = 'boost'
+    reason = say('Empowered', '已强化')
+    badge = '↑'
+  } else if (inUse) {
+    state = 'active'
+    reason = say('Active', '生效中')
+  }
+  return { state, reason, badge, corner, fill, inUse, locked }
 }
-function attackLine(h: Fighter, tick: number, move: Strike, team?: TeamView) {
+function attackLine(h: Fighter, tick: number, move: Strike, team?: TeamView, power?: number) {
   const shape = attackShape(h, move),
-    amount = strikePower(h, move, team, tick)
+    amount = power ?? strikePower(h, move, team, tick)
   const limit = hitLimit(h, move)
   const lane = shape.lane
   return join(
     dm(amount),
     reach(shape.reach),
     lane ? say('Width ', '宽度 ') + lane * 2 : Math.round((shape.arc * 180) / Math.PI) + '°',
-    !!team && (limit === 1 ? say('1 target', '1 个目标') : '≤' + limit + say(' targets', ' 个目标')),
+    !!team && limit > 1 && '≤' + limit + say(' targets', ' 个目标'),
   )
 }
 const burst = (n: number, building: boolean) =>
@@ -193,15 +188,25 @@ export function describe(id: Skill, f: Frame, s: Side) {
     ]
   switch (id) {
     case 'attack': {
+      const body =
+        h.back && h.kind
+          ? bodyAction(h.kind, team, !!f.basin && !!activeTechnique(f.basin, s), h.hp)
+          : undefined
+      if (body && h.kind && body.attack !== 'melee') return bodyCard(h.kind, body)
       const ranged = shot(h)
       const name = h.back && h.kind ? t(h.kind) : gear ? join(t(gear.weapon), rank) : say('Duel', '单挑')
       const first = join(
         name,
         free(),
-        team && (ranged ? say('First target', '命中首个目标') : say('Sweep', '横扫')),
+        team &&
+          (ranged
+            ? say('First target', '命中首个目标')
+            : h.kind === 'pike'
+              ? say('Thrust', '刺击')
+              : say('Sweep', '横扫')),
       )
       const heavy = h.back
-        ? say('Soldier · Light attacks only', '士兵只能普通攻击')
+        ? say('No heavy attack. Use Q to interrupt.', '士兵只能普通攻击，无法蓄力。按 Q 可打断。')
         : join(say('Hold ', '长按 ') + secs(CHARGE_TIME), STAMINA.heavy + ' ' + t('stamina'), info('heavy'))
       const bonus =
         specialty === 'berserker'
@@ -213,12 +218,15 @@ export function describe(id: Skill, f: Frame, s: Side) {
           : ''
       return [
         first,
-        join(say('Tap', '轻按'), info('light')),
+        join(say('Tap', '轻按'), attackLine(h, f.tick, 'light', team, body?.power)),
         wind(h, 'light', team),
         heavy,
         h.back
           ? ''
-          : join(wind(h, 'heavy', team), ranged ? say('Pierces', '穿透') : say('Interrupts casts', '打断施法')),
+          : join(
+              wind(h, 'heavy', team),
+              ranged ? say('Pierces', '穿透') : say('Interrupts casts', '打断施法'),
+            ),
         join(
           team && factor !== 1 && say('Structures ×', '建筑伤害 ×') + factor,
           !!team &&
@@ -248,8 +256,8 @@ export function describe(id: Skill, f: Frame, s: Side) {
           h.parry > 0 && say('Remaining ', '剩余 ') + secs(+h.parry.toFixed(1)),
         ),
         say(
-          'A parry staggers a melee attacker. Guard still works during parry cooldown.',
-          '招架可使近战攻击者陷入硬直。招架冷却时仍可格挡。',
+          'Parry staggers a melee attacker. Distant shooters stay mobile. Guard still works during parry cooldown.',
+          '招架能使近战敌人陷入硬直，远处的射手不受影响。招架冷却时仍可格挡。',
         ),
       ]
     case 'dash':
@@ -265,6 +273,9 @@ export function describe(id: Skill, f: Frame, s: Side) {
       ]
     case 'bash':
       return [
+        shove(h)
+          ? say('Push back nearby enemies even while J recharges.', '推开近敌，J 冷却时也可使用。')
+          : '',
         join(recharge, rank),
         info('bash'),
         wind(h, 'bash', team),
@@ -373,7 +384,7 @@ export function skillMarkup(army: boolean) {
     .slice(0, army ? 6 : 5)
     .map(
       ([id, key]) =>
-        `<button class="skill" data-skill="${id}" aria-describedby="skill-info"><span class="skill-art">${sigil(id)}</span><span class="shade"></span><b></b><i></i><span class="skill-name"></span><kbd>${keyName(key)}</kbd></button>`,
+        `<button class="skill" data-skill="${id}" aria-describedby="skill-info"><span class="skill-art"></span><span class="shade"></span><b></b><i></i><span class="skill-name"></span><kbd>${keyName(key)}</kbd></button>`,
     )
     .join('')
 }
@@ -441,6 +452,9 @@ export class SkillBar {
       else this.pinned = this.hover >= 0 ? this.hover : this.focus >= 0 ? this.focus : this.lastSelection
     } else if (this.pinned >= 0 && (code === 'ArrowLeft' || code === 'ArrowRight')) {
       this.pinned = (this.pinned + n + (code === 'ArrowRight' ? 1 : -1)) % n
+    } else if (this.pinned >= 0 && (code === 'PageUp' || code === 'PageDown')) {
+      this.box.scrollBy(0, this.box.clientHeight * (code === 'PageUp' ? -0.65 : 0.65))
+      return true
     } else return false
     this.show()
     return true
@@ -452,10 +466,14 @@ export class SkillBar {
     this.toggle.setAttribute('aria-pressed', String(this.pinned >= 0))
     for (let j = 0; j < this.items.length; j++) this.items[j].el.classList.toggle('inspect', i === j)
     if (!f || i < 0) return
+    if (this.lastSelection !== i || this.box.dataset.life !== String(f.heroes[this.me].life)) {
+      this.box.scrollTop = 0
+      this.box.dataset.life = String(f.heroes[this.me].life)
+    }
     this.lastSelection = i
     const [id, key] = buttons[i],
       h = f.heroes[this.me]
-    const status = skillState(id, h, f.tick, f.basin?.teams[this.me])
+    const status = skillState(id, h, f.tick, f.basin?.teams[this.me], bodyLock(f, this.me))
     const lines = describe(id, f, this.me).filter(Boolean)
     const plan = f.basin?.teams[this.me].plan
     const kit =
@@ -464,8 +482,24 @@ export class SkillBar {
         : ''
     const team = f.basin?.teams[this.me]
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
-    const heading = loaded ? t(team.research.loaded ?? team.asset!) : t(id)
-    const html = `<header><strong><kbd>${keyName(key)}</kbd> ${heading}</strong>${kit}<em>${status.reason}</em></header>${lines.map((line) => '<p>' + line + '</p>').join('')}<footer>${this.pinned >= 0 ? t('inspectSkills') : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')}</footer>`
+    const heading = loaded
+      ? t(team.research.loaded ?? team.asset!)
+      : id === 'attack' || (id === 'bash' && shove(h))
+        ? label(id, h)
+        : t(id)
+    const mastery =
+      this.pinned >= 0 && team
+        ? '<aside class="skill-rank">' +
+          (h.back ? say('On return · ', '回归后生效 · ') : '') +
+          rankDetails(team).join('<br>') +
+          '</aside>'
+        : ''
+    const help =
+      this.pinned >= 0
+        ? say('← → Browse · I or Esc to close', '← → 切换 · I 或 Esc 关闭')
+        : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')
+    const pointer = id === 'attack' ? say(' / Left-click', ' / 鼠标左键') : ''
+    const html = `<header><strong><kbd>${keyName(key)}</kbd>${pointer} ${heading}</strong><em>${status.reason}</em>${kit}</header>${lines.map((line) => '<p>' + line + '</p>').join('')}${mastery}<footer>${help}</footer>`
     if (html !== this.box.dataset.key) {
       this.box.dataset.key = html
       this.box.innerHTML = html
@@ -475,15 +509,16 @@ export class SkillBar {
     this.frame = f
     const h = f.heroes[this.me],
       team = f.basin?.teams[this.me]
+    const lock = bodyLock(f, this.me)
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
-      const state = skillState(id, h, f.tick, team)
+      const state = skillState(id, h, f.tick, team, lock)
       const title = label(id, h)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))
         el.setAttribute('aria-disabled', String(state.locked))
       if (name.textContent !== title) name.textContent = title
       const desc = join(
-        t(id),
+        title,
         id === 'rush' &&
           !!team?.asset &&
           team.assetSlot < 0 &&
@@ -492,10 +527,10 @@ export class SkillBar {
         state.reason,
       )
       if (el.getAttribute('aria-label') !== desc) el.setAttribute('aria-label', desc)
-      const symbol = id === 'attack' && shot(h) ? 'shot' : id
+      const symbol = combatIcon(id, h)
       if (art.dataset.icon !== symbol) {
         art.dataset.icon = symbol
-        art.innerHTML = sigil(symbol)
+        art.innerHTML = combatArt(symbol)
       }
       if (badge.textContent !== state.badge) badge.textContent = state.badge
       if (corner.textContent !== state.corner) corner.textContent = state.corner

@@ -1,3 +1,4 @@
+import { ramPower, roleRadius, steerTank } from './weapons'
 import { SMITH_INTERVAL } from './content'
 import { hornInterval } from './skillRules'
 import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
@@ -58,7 +59,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
     const to = lane
       ? { x: u.x + Math.cos(u.dir) * reach, y: u.y + Math.sin(u.dir) * reach }
       : mark
-    const radius = lane ? (kind==='charge'?32:26) : kind === 'shell' ? (glow ? 84 : 55) : u.kind === 'titan' ? 92 : 64
+    const radius = roleRadius(u.kind, glow)
     if (
       !b.fight.warn(
         kind,
@@ -77,7 +78,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
   } else {
     if (kind === 'arrow' || kind === 'shot') b.fight.tracer(kind, s, u, at)
     if (siege) {
-      b.land.hit(mark, kind === 'ram' ? (u.kind==='demolisher'?126:u.kind==='behemoth'?201:172) : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
+      b.land.hit(mark, kind === 'ram' ? ramPower(u.kind) : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
     } else if ('id' in mark) {
       if (b.wild.damage(mark, Math.round(damage), s, false, false, u)) u.merit += 2
     } else if ('formation' in mark) {
@@ -286,11 +287,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       }
     }
     if (close) {
-      const offset = facing(u, aim ?? camp) - u.dir
-      const delta = Math.atan2(Math.sin(offset), Math.cos(offset))
-      const turning = k === 'tank' && Math.abs(delta) > 0.115
-      if (turning)
-        u.dir = Math.atan2(Math.sin(u.dir + Math.sign(delta) * 0.073), Math.cos(u.dir + Math.sign(delta) * 0.073))
+      const pivot = k==='tank'?steerTank(u.dir,facing(u,aim??camp),dt):undefined
+      const turning=!!pivot?.turning
+      if(turning)u.dir=pivot!.dir
       if(turning && intent?.fire)team.majorState.mode='turn'
       if (u.wait <= 0 && !turning && intent?.fire!==false) {
         hurt(b, u, mark,intent?.short)

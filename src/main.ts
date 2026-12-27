@@ -11,6 +11,7 @@ import './office.css'
 import './field.css'
 import './library.css'
 import './rooms.css'
+import './legibility.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
@@ -396,6 +397,7 @@ function run(n: Army, id: number, ms: number) {
   stage = 'game'
   guidance.start()
   library.begin()
+  sound.reset()
   world.reset(side, !size)
   rebuildHud()
   draw()

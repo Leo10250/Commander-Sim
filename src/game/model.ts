@@ -51,7 +51,7 @@ export const PARRY = 0.17
 export type Strike = keyof typeof MOVES
 export type Action = Strike | 'idle' | 'dash' | 'block' | 'stagger' | 'windup' | 'dead'
 export const isStrike = (act: Action): act is Strike => Object.hasOwn(MOVES, act)
-export const isWinding = (a: Fighter) => isStrike(a.act) && a.time < MOVES[a.act].wind
+export const isWinding = (a: Fighter) => isStrike(a.act) && a.time < (a.wind ?? MOVES[a.act].wind)
 
 // Held controls are repeated over the wire. Edges are consumed once, even if the
 // key is pressed and released within the same simulation step.
@@ -60,6 +60,7 @@ export type Input = {
   dx: number
   dy: number
   aim: number | null
+  ground?: Vec
   held: number
   press: number
   auto: boolean
@@ -131,6 +132,13 @@ export type Fighter = Vec & {
   chain: number
   weapon?: Weapon
   kind?: Kind
+  /** Seconds before the inherited body can begin the next primary action. */
+  reload?: number
+  stun?: number
+  wind?: number
+  turning?: boolean
+  guide?: Vec & { target: boolean; radius: number }
+  failure?: 'capacity' | 'patient' | 'blocked'
 }
 
 export type Unit = Vec & {
@@ -167,6 +175,30 @@ export type FxKind =
   | 'tired'
   | 'perfect'
 export type Effect = Vec & { kind: FxKind; side: Side; dir: number; amount: number }
+// Player actions survive a skipped state packet without competing with ambient fire.
+export const RELEASE_TICKS = 14
+export const RELEASE_LIMIT = 8
+export const VARIANTS = ['arrow', 'pierce', 'shot', 'heal', 'shell', 'charge', 'spell', 'slam', 'ram', 'thrust', 'shove', 'impact', 'slash'] as const
+export const CONTACTS = ['hit', 'block', 'wall', 'miss', 'heal', 'launch', 'evade', 'parry'] as const
+export type Release = Vec & {
+  round: number
+  side: Side
+  seq: number
+  tick: number
+  slot: number
+  serial: number
+  variant: (typeof VARIANTS)[number]
+  kind?: Kind
+  dir: number
+  endX: number
+  endY: number
+  outcome: (typeof CONTACTS)[number]
+  amount: number
+  radius?: number
+  arc?: number
+  through?: Vec[]
+  secondary?: Vec
+}
 export type Outcome = Side | 'draw' | null
 export type Summary = {
   protocol: number
@@ -183,6 +215,7 @@ export type Summary = {
   camps: Pair<number>
   exposed: Pair<boolean>
   outcome: Outcome
+  releases: Release[]
   fx: Effect[]
 }
 export type Frame = Summary & { armies: Pair<Unit[]> }

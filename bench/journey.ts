@@ -64,8 +64,9 @@ export function journey(game: Battle) {
   const hero = game.hitHero.bind(game)
   game.hitHero = (victim, from, ...args) => {
     const hp = victim.hp
-    hero(victim, from, ...args)
+    const result=hero(victim, from, ...args)
     if (hp > victim.hp) contact(victim.side, from, victim)
+    return result
   }
   const input = game.input.bind(game)
   game.input = (side, cmd) => {

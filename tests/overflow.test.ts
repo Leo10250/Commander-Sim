@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { pack, unpack } from '../src/game/wire'
+import { pack, packSeats, unpack } from '../src/game/wire'
 import { MAX_BUILDINGS, MAX_PACKET } from '../src/game/validate'
 import { layout } from '../src/game/rampart'
-import { SIDES } from '../src/game/model'
+import { RELEASE_LIMIT, SIDES } from '../src/game/model'
 
 function full() {
   const { game, b, tick } = field(250)
@@ -72,5 +72,61 @@ test('250 vs 250 saturated frames are complete, bounded, and still validate ever
     assert.deepEqual(copy.at(-1), JSON.parse(JSON.stringify(before.at(-1))))
   }
   b.creatures[110].mark = 160
+  assert.throws(() => unpack(pack(game)), /Bad frame/)
+})
+
+test('a saturated siege also transports a full release history, timers and the terminal record', () => {
+  const { game, b } = full()
+  game.outcome = 1
+  // Deliberately exceed simultaneous legal penetration counts to protect
+  // the true maximum across multiple mutable seats and receipt headers.
+  for (let i = 0; i < RELEASE_LIMIT; i++) {
+    const side = SIDES[i % 2]
+    const h = game.heroes[side]
+    game.feed.add(
+      game.round,
+      game.tick,
+      { x: 2333.365, y: 1442.813, side, slot: -1, serial: 127, dir: -1.843 },
+      { x: 2334.371, y: 1279.312 },
+      {
+        variant: 'pierce',
+        outcome: 'miss',
+        amount: 1334,
+        through: Array.from({ length: 9 }, (_, j) => ({ x: 2245.313 + j, y: 1291.623 + j })),
+      },
+    )
+    h.guide = { x: 1111.123, y: 1134.121, target: true, radius: 0 }
+    for (let j = 0; j < 8; j++)
+      game.seats[side].confirm(game.seats[side].ack.last + 1, game.tick, 'expiredOrder')
+  }
+  b.zones[0] = {
+    kind: 'shell',
+    owner: 1,
+    source: 299,
+    trail: 'artillery',
+    x: 2534.214,
+    y: 1334.195,
+    tx: 2311.365,
+    ty: 1313.587,
+    radius: 55,
+    total: 1.37,
+    left: 1.351,
+    player: true,
+  }
+  const frames = packSeats(game)
+  console.log(
+    'terminal siege + 8 piercing releases',
+    frames.map((f) => f.byteLength),
+  )
+  const [host, guest] = frames.map(unpack)
+  assert.equal(host.outcome, 1)
+  assert.equal(host.fx.length, 60)
+  assert.equal(host.releases.length, RELEASE_LIMIT)
+  assert.deepEqual(guest.releases, host.releases)
+  assert.deepEqual(guest.basin!.zones[0], b.zones[0])
+  assert.equal(guest.heroes[1].guide!.x, 1111.123)
+  assert(host.basin!.record && guest.basin!.record)
+  for (const f of frames) assert(f.byteLength < MAX_PACKET)
+  game.releases[0].through!.push({ x: 123, y: 153 })
   assert.throws(() => unpack(pack(game)), /Bad frame/)
 })

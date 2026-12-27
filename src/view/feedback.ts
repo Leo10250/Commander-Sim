@@ -1,4 +1,4 @@
-import { CAMPS, TILT, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, TILT, dist2, isStrike, type Frame, type Side, type Vec } from '../game/model'
 import type { Kind } from '../game/content'
 import { online } from '../game/map'
 import { lights, colors, rect, type Brush } from './art'
@@ -9,6 +9,12 @@ const gold = '#ffdf78',
   ink = '#0b152c'
 const tau = Math.PI * 2
 
+export function weaponFocus(f:Frame,s:Side) {
+  const h=f.heroes[s]
+  return h.act==='windup'||isStrike(h.act)||!!h.guide?.target||f.releases.some(e=>
+    e.side===s || dist2(e,h)<290**2 || (e.endX-h.x)**2+(e.endY-h.y)**2<170**2)
+}
+
 /** Detect equipment hand-offs by comparing real, living slots. Never infer a
  * unit from an era or play celebrations for units already present on join. */
 export class Feedback {
@@ -16,6 +22,7 @@ export class Feedback {
   private trainees: { slot: number; kind: Kind; at: number }[] = []
   private ascended = -1
   private firstTick = 0
+  private aimingUntil = -1
   accept(f: Frame, prev: Frame | undefined, s: Side) {
     if (!f.basin) return
     const resumed = !prev?.basin || prev.round !== f.round || f.tick - prev.tick > 90 || f.tick < prev.tick
@@ -23,8 +30,12 @@ export class Feedback {
       this.seen.clear()
       this.trainees = []
       this.firstTick = f.tick
+      this.aimingUntil = -1
       this.ascended = -1
     }
+    // Avoid two yellow direction pointers in a single shot. A short hold
+    // prevents the route flickering between successive combat commands.
+    if (weaponFocus(f,s)) this.aimingUntil=f.tick+24
     if (!resumed && f.basin.teams[s].era > prev!.basin!.teams[s].era) this.ascended = f.tick
     f.armies[s].forEach((u, i) => {
       if (!u.hp || !u.kind || this.seen.has(u.kind)) return
@@ -59,7 +70,7 @@ export class Feedback {
       g.globalAlpha = 1
     }
     const marker = guidance.marker
-    if (marker && h.hp && !nearDanger) {
+    if (marker && h.hp && !nearDanger && f.tick>=this.aimingUntil) {
       const dx = marker.x - h.x,
         dy = (marker.y - h.y) * TILT,
         d = Math.hypot(dx, dy)

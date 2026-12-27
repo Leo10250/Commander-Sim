@@ -1,10 +1,10 @@
 import { NOTICES, type Notice } from './content'
-import { FIELD, neutral, type Input } from './model'
+import { Button, FIELD, neutral, type Input } from './model'
 
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 18
+export const PROTOCOL = 19
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
@@ -132,6 +132,9 @@ export class Inbox {
   readonly ack: Acknowledgement = { sample: 0, last: 0, recent: [] }
   readonly queue: Queued[] = []
   private presses: number[] = []
+  // Preserve the actual click across a quick mouse-up and the heartbeat
+  // that follows it, even when both arrive in the same worker step.
+  click?: Pick<Input, 'aim'|'ground'>
   private missingThrough = 0
 
   // Resolve buttons sampled during one worker tick as a chord. Combat gives
@@ -141,11 +144,13 @@ export class Inbox {
     let mask = 0
     for (const edge of this.presses) mask |= edge
     this.presses.length = 0
+    this.click = undefined
     return mask
   }
 
   release() {
     this.queue.length = 0
+    this.click = undefined
     this.presses.length = 0
     this.ack.request = undefined
     this.missingThrough = 0
@@ -180,7 +185,7 @@ export class Inbox {
     }
     if (!cmd || !valid || packet.life !== life || packet.retry || sample <= this.ack.sample) return
     this.ack.sample = sample
-    const { dx, dy, aim, auto, press, held } = cmd
+    const { dx, dy, aim, ground, auto, press, held } = cmd
     // A stalled downstream picture must not swallow the corresponding
     // key-up. Late controls may only release held input on this life.
     if (tick - packet.tick > 45) {
@@ -189,9 +194,12 @@ export class Inbox {
     }
     if (press) {
       if (this.presses.length === WINDOW) this.ack.rejectedPress = sample
-      else this.presses.push(press)
+      else {
+        this.presses.push(press)
+        if (press & Button.attack) this.click = { aim, ground }
+      }
     }
-    return { dx, dy, aim, auto, press: 0, held }
+    return { dx, dy, aim, ...(ground ? {ground}: {}), auto, press: 0, held }
   }
 
   confirm(id: number, tick: number, result: Decision) {
@@ -245,8 +253,8 @@ export class Outbox {
     const discrete = mutation(cmd)
     const busy = discrete && this.pending.length === WINDOW
     if (busy) {
-      const { dx, dy, aim, press, held, auto } = cmd
-      cmd = { dx, dy, aim, press, held, auto }
+      const { dx, dy, aim, ground, press, held, auto } = cmd
+      cmd = { dx, dy, aim, ...(ground ? {ground}: {}), press, held, auto }
     }
     const id = discrete && !busy ? ++this.issued : 0
     const p = {

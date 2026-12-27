@@ -169,10 +169,13 @@ test('possession changes major control in the same frame and does not duplicate 
   const { b, game, u, tick, hero, left, blue } = front('tank')
   for (const v of left) if (v !== u) v.hp = 0
   Object.assign(hero, { x: u.x, y: u.y, hp: 0 })
-  u.wait = 100
+  // The inherited timer is now part of the validated snapshot. Use the
+  // native full tank reload and assert it survives the transition.
+  u.wait = TYPES.tank.period
   b.creatures = []
   tick()
   assert.equal(hero.slot, u.slot)
+  assert.equal(unpack(pack(game)).heroes[hero.side].reload, TYPES.tank.period)
   assert.equal(unpack(pack(game)).basin!.teams[0].majorState.mode, 'control')
   hero.back = 0.001
   tick()

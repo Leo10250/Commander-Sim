@@ -29,6 +29,8 @@ import { reserveSize } from '../game/model'
 import { perMinute } from './insight'
 import { supplyMarkup,SupplyCard } from './supply'
 import { SkillBar,skillMarkup } from './skills'
+import { CombatPortrait, portraitMarkup } from './combatPortrait'
+import '../combat.css'
 import { icon } from './icons'
 import { tactics } from '../tactics'
 import { listenForOrderPreview } from './orderCue'
@@ -82,7 +84,7 @@ export class Hud {
       <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span>
         <span class="slow-link" role="status" title="${t('slowLink')}" aria-label="${t('slowLink')}" hidden>${t('lagShort')}</span></div>
       <div class="player ${team(me)}">
-        <div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>
+        ${size ? portraitMarkup : `<div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>`}
         <div class="resource health" title="${t('hp')}">${icon('heart')}<div class="meter"><i></i><b></b></div></div>
         <div class="resource energy" title="${t('stamina')}">${icon('bolt')}<div class="meter"><i></i><b></b></div></div>
       </div>
@@ -105,7 +107,7 @@ export class Hud {
           : ''
       }
       <section id="skill-info" role="tooltip" hidden></section>
-      <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><button type="button" id="warning" hidden></button>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
+      <div class="announcements"><div id="news" role="status" hidden></div><button type="button" id="warning" hidden></button>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
     if(size){
@@ -116,7 +118,6 @@ export class Hud {
       find('.development').append(find('#supply-info'),find('#skill-info'))
       find('.development').insertBefore(find('#build-launch'),find('#local-updates'))
       find('#build-launch').insertAdjacentHTML('beforeend',`<button id="book-key" type="button" data-act="library" aria-label="${libraryTitle()}" aria-controls="field-book" aria-expanded="false"><kbd>L</kbd>${icon('book')}<span>${say('Guidebook','图鉴')}</span></button>`)
-      find('.player').append(find('#return'))
       find('.mini').append(find('.squad-tools'))
       stack.append(find('.scoreboard'),find('.mission'), find('#advance'), find('.announcements'))
       center.append(find('.player'),find('.hotbar'))
@@ -159,14 +160,13 @@ export class Hud {
       pinName = find('.pin-name')
     const parties=size?new SquadHud(this.root):null
     this.root.classList.remove('commanding')
-    const who = find('#who'),
-      buff = find('.buff')
+    const portrait = size ? new CombatPortrait(this.root) : undefined
+    if (!size) text(find('#who'), t('commander'))
     const hp = find('.health i'),
       hpText = find('.health b')
     const stamina = find('.energy i'),
       staminaText = find('.energy b')
-    const alert = find('#warning'),
-      back = find('#return')
+    const alert = find('#warning')
     const indicator = find('.ping')
     this.slow = find('.slow-link')
     const autoButton = find('.auto'),
@@ -234,16 +234,11 @@ export class Hud {
         text(pinName, local.pin ? t('unpin') : t('pin'))
         parties?.update(f,me)
       }
-      text(
-        who,
-        t(waiting ? 'waitingReturn' : (h.kind ?? (h.back ? 'soldier' : 'commander'))) +
-          (local && !h.back ? ' · ' + t('rank') + ' ' + (local.mastery + 1) : ''),
-      )
-      text(buff, h.buff > 0 ? t('horn') + ' ' + Math.ceil(h.buff) + t('sec') : '')
+      portrait?.update(f, me, auto)
       width(hp, h.hp / max)
       width(stamina, h.stamina / 100)
-      text(hpText, Math.ceil(h.hp) + ' / ' + max)
-      text(staminaText, String(Math.floor(h.stamina)))
+      text(hpText, waiting ? '—' : Math.ceil(h.hp) + ' / ' + max)
+      text(staminaText, waiting ? '—' : String(Math.floor(h.stamina)))
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
@@ -272,9 +267,6 @@ export class Hud {
       }
       confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
       if (size) status.hidden=!confirmation.hidden
-      back.hidden = !h.back
-      if (h.back)
-        text(back, (waiting ? t('waitingReturn') : say('Playing as ', '已接管') + t(h.kind??'soldier')) + ' · ' + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
       const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
       // Warn off-camera commanders while an ordinary group still has time
       // to turn around. The warning never orders or recalls real troops.
@@ -284,7 +276,7 @@ export class Hud {
         homeDanger=f.armies[enemy].some(u=>!!u.hp && dist2(CAMPS[me],u)<535**2 &&
           (!!(u.kind && TYPES[u.kind].major)|| ++attackers>=threshold))
       }
-      const danger=!!size && !waiting && (homeDanger || f.exposed[me] || !f.count[me])
+      const danger=!!size && (homeDanger || f.exposed[me] || !f.count[me])
       const relief=local?.squads.find(q=>q?.mission==='guard'&&dist2(q,CAMPS[me])<65**2)
       const distress= f.exposed[me] ? say('Camp exposed','主营暴露') : say('Enemy approaching camp','敌军逼近主营')
       const call = !f.count[me] ? t('noGuard') :
@@ -292,8 +284,9 @@ export class Hud {
         local && !local.squads.includes(null) ? join(distress,say('Hold 1 · Recall','长按 1 召回小队')) :
         f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Guard ›','B → 主营 → 派队防守 ›'))
       const notice =
-        !size || waiting ? '' :
+        !size ? '' :
         danger ? call :
+        waiting ? '' :
         attacking ? t('strike') :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :

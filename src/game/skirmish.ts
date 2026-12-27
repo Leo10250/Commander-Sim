@@ -1,5 +1,20 @@
-import {aggressor,techniques} from './discoveries'
-import { splashBuilding,splashHero,splashTroop,duelPower,SKILLS, strikePower, hitLimit, structureFactor } from './skillRules'
+import { bodyGuide } from './aim'
+import { contactPower, followThrough, patient, treat } from './specialists'
+import { bodyAction } from './weapons'
+import { shooter, type Shooter } from './releases'
+import type { Release } from './model'
+import { aggressor, techniques } from './discoveries'
+import {
+  splashShellHero,
+  splashBuilding,
+  splashHero,
+  splashTroop,
+  duelPower,
+  SKILLS,
+  strikePower,
+  hitLimit,
+  structureFactor,
+} from './skillRules'
 import { rotateWounded } from './rotation'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -16,31 +31,59 @@ import {
   type Strike,
   type Vec,
 } from './model'
-import { TYPES, machine, type HazardKind, type Kind, type Mob, type Owner, type Structure, type Zone } from './content'
+import {
+  SMITH_INTERVAL,
+  TYPES,
+  machine,
+  type HazardKind,
+  type Kind,
+  type Mob,
+  type Owner,
+  type Structure,
+  type Zone,
+} from './content'
 import { activeTechnique, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
-import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, MAX_HALF_SPAN, WALL_BODY, WALL_FACE } from './rampart'
+import {
+  strikeContact,
+  contact,
+  edgeOf,
+  flatDistance,
+  intersects,
+  solid,
+  MAX_HALF_SPAN,
+  WALL_BODY,
+  WALL_FACE,
+} from './rampart'
 import { attackShape, inShape, segment } from './weapons'
 
 type Source = Infantry | Mob | Structure | Fighter
-type Impact = { power: number; actor?: Source; repeat: number }
+type Impact = {
+  power: number
+  actor?: Source
+  repeat: number
+  caller?: { unit: Infantry; serial: number }
+  player?: Shooter
+  released?: number
+}
 export const isLane = (k: HazardKind) => k === 'charge' || k === 'beam' || k === 'bolt'
 export const flight = (k: HazardKind) => k === 'shot' || k === 'arrow'
 export const affected = (z: Zone, p: Vec, r = 0) =>
   isLane(z.kind)
     ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r) ||
-      (z.kind==='charge' && (p.x-z.tx)**2+(p.y-z.ty)**2<=(z.radius+r)**2)
+      (z.kind === 'charge' && (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2)
     : (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2
-const obstacle = (b: Structure, s: Side) => solid(b) && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
+const obstacle = (b: Structure, s: Side) =>
+  solid(b) && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
 const normalShot = (k: HazardKind) => k === 'towerShot' || k === 'shell' || k === 'volley'
 const STEP = 1 / 30
 
 // Dragons swoop toward a marked patch of fire. They brake early enough
 // for escorts to keep up. Both clients see the fixed landing spot.
-export function diveLanding(z:Zone):Vec{
-  if(!z.brake)return {x:z.tx,y:z.ty}
-  const d=Math.hypot(z.tx-z.x,z.ty-z.y)
-  const ratio=d>0?Math.min(.78, Math.max(.26,1-60/d),79/d):0
-  return {x:z.x+(z.tx-z.x)*ratio,y:z.y+(z.ty-z.y)*ratio}
+export function diveLanding(z: Zone): Vec {
+  if (!z.brake) return { x: z.tx, y: z.ty }
+  const d = Math.hypot(z.tx - z.x, z.ty - z.y)
+  const ratio = d > 0 ? Math.min(0.78, Math.max(0.26, 1 - 60 / d), 79 / d) : 0
+  return { x: z.x + (z.tx - z.x) * ratio, y: z.y + (z.ty - z.y) * ratio }
 }
 
 export class Skirmish {
@@ -54,16 +97,18 @@ export class Skirmish {
   constructor(b: Basin) {
     this.b = b
   }
-  blocked(a: Vec, p: Vec, s: Side, ignore?:Structure) {
+  blocked(a: Vec, p: Vec, s: Side, ignore?: Structure) {
     const margin = MAX_HALF_SPAN + 5
-    const left = Math.min(a.x, p.x) - margin, right = Math.max(a.x, p.x) + margin
-    const top = Math.min(a.y, p.y) - margin, bottom = Math.max(a.y, p.y) + margin
-    const reach = Math.max(Math.abs(a.x-p.x),Math.abs(a.y-p.y)) + margin
-    for(const w of this.b.plots.at(a,reach,this.b.buildings)){
+    const left = Math.min(a.x, p.x) - margin,
+      right = Math.max(a.x, p.x) + margin
+    const top = Math.min(a.y, p.y) - margin,
+      bottom = Math.max(a.y, p.y) + margin
+    const reach = Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) + margin
+    for (const w of this.b.plots.at(a, reach, this.b.buildings)) {
       if (w.x < left || w.x > right || w.y < top || w.y > bottom) continue
-      if(w===ignore||w===p||w===a||!obstacle(w,s))continue
-      const edge=edgeOf(w)
-      if(edge?intersects(edge,a,p,3):segment(w,a,p,buildingRadius(w.kind)-3))return true
+      if (w === ignore || w === p || w === a || !obstacle(w, s)) continue
+      const edge = edgeOf(w)
+      if (edge ? intersects(edge, a, p, 3) : segment(w, a, p, buildingRadius(w.kind) - 3)) return true
     }
     return false
   }
@@ -72,7 +117,7 @@ export class Skirmish {
   }
   // A charge locks its landing point when it is announced. Water, masonry
   // and braced spears all stop the ground vehicle before it passes through.
-  private stopLine(from: Vec, to: Vec, s: Side) {
+  stopLine(from: Vec, to: Vec, s: Side) {
     const b = this.b
     const n = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 7)
     let previous = from
@@ -80,7 +125,13 @@ export class Skirmish {
       const pt = { x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }
       if (
         isWater(pt, b.freeze) ||
-        b.buildings.some((p) => obstacle(p, s) && (p.span===undefined?dist2(p, pt)<(buildingRadius(p.kind)+7)**2:flatDistance(edgeOf(p)!,pt)<(WALL_BODY+1)**2))
+        b.buildings.some(
+          (p) =>
+            obstacle(p, s) &&
+            (p.span === undefined
+              ? dist2(p, pt) < (buildingRadius(p.kind) + 7) ** 2
+              : flatDistance(edgeOf(p)!, pt) < (WALL_BODY + 1) ** 2),
+        )
       )
         break
       let braced = false
@@ -88,10 +139,39 @@ export class Skirmish {
         if (u.side !== s && u.kind === 'pike' && u.stun <= 0 && Math.cos(facing(u, from) - u.dir) > 0)
           braced = true
       })
+      const defender = b.game.heroes[foe(s)]
+      if (
+        defender.kind === 'pike' &&
+        !defender.stun &&
+        defender.hp &&
+        dist2(pt, defender) <= 21 ** 2 &&
+        Math.cos(facing(defender, from) - defender.dir) > 0
+      )
+        braced = true
       previous = pt
       if (braced) break
     }
     return previous
+  }
+  // A player may inherit an army role mid-action. Already airborne shells
+  // live independently. A tank, slam or keep volley keeps its original lock.
+  inherit(u: Infantry, h: Fighter) {
+    const z = this.locks.get(u)
+    if (!z) return
+    const hit = this.effects.get(z)!
+    this.locks.delete(u)
+    if (z.kind === 'shell') {
+      hit.actor = undefined
+    } else {
+      hit.actor = h
+      if (z.kind === 'volley') hit.caller = { unit: u, serial: u.serial }
+      this.locks.set(h, z)
+    }
+    if (['shell', 'charge', 'spell', 'slam'].includes(z.kind)) {
+      hit.player = { side: u.side, slot: u.slot, serial: u.serial, x: z.x, y: z.y, dir: u.dir, kind: u.kind }
+      z.player = true
+      z.trail = u.kind
+    }
   }
   locked(u: Source) {
     return this.locks.has(u)
@@ -101,9 +181,19 @@ export class Skirmish {
     if (!z || (interrupt && z.kind === 'charge')) return
     this.locks.delete(u)
     this.effects.delete(z)
+    // Return and reassignment can run after update() on a publication tick.
+    // An interrupted warning may not outlive the action in that snapshot.
+    const position = this.b.zones.indexOf(z)
+    if (position >= 0) this.b.zones.splice(position, 1)
     if (z.owner !== -1 && interrupt) this.b.say(z.owner, 'interrupted')
-    if ('stun' in u) u.stun = Math.max(u.stun, 0.6)
-    if('formation' in u && TYPES[u.kind].major)this.b.teams[u.side].majorState.openUntil=this.b.game.tick+36
+    if ('formation' in u) u.stun = Math.max(u.stun, 0.6)
+    if ('back' in u && u.kind && TYPES[u.kind].major) {
+      const body = this.b.units(u.side)[u.slot]
+      u.stun = body.stun = Math.max(body.stun, 0.6)
+      this.b.teams[u.side].majorState.openUntil = this.b.game.tick + 36
+    }
+    if ('formation' in u && TYPES[u.kind].major)
+      this.b.teams[u.side].majorState.openUntil = this.b.game.tick + 36
   }
   // A marker stores a fixed origin and landing point. Only the worker resolves
   // damage. Creating a second visual for the same attack cannot duplicate it.
@@ -116,6 +206,7 @@ export class Skirmish {
     seconds: number,
     power: number,
     actor?: Source,
+    player?: Shooter,
   ) {
     const b = this.b
     if (this.effects.size >= 48 || (actor && this.locked(actor))) return false
@@ -130,15 +221,24 @@ export class Skirmish {
     }
     // A mass of waiting bowmen calls for a short pass. Breaching a
     // walled objective still requires and permits the full flight.
-    let brake=false
-    if(kind==='dive'&&owner!==-1&&actor&&'formation' in actor&&!this.blocked(from,target,owner)){
-      let pressure=0
-      b.game.army.nearby(target,179,(v)=>{if(v.side!==owner)pressure+=TYPES[v.kind].reach>140?2:1})
-      brake=pressure>=5
+    let brake = false
+    if (
+      kind === 'dive' &&
+      owner !== -1 &&
+      actor &&
+      'formation' in actor &&
+      !this.blocked(from, target, owner)
+    ) {
+      let pressure = 0
+      b.game.army.nearby(target, 179, (v) => {
+        if (v.side !== owner) pressure += TYPES[v.kind].reach > 140 ? 2 : 1
+      })
+      brake = pressure >= 5
     }
     const zone: Zone = {
-      ...(brake?{brake}:{}),
-      ...('kind' in from && 'formation' in from ? {trail:(from as Infantry).kind}:{}),
+      ...(brake ? { brake } : {}),
+      ...(player ? { player: true, trail: player.kind } : {}),
+      ...('kind' in from && 'formation' in from ? { trail: (from as Infantry).kind } : {}),
       kind,
       owner,
       x: from.x,
@@ -148,8 +248,9 @@ export class Skirmish {
       radius,
       left: seconds,
       total: seconds,
-      source:
-        actor && 'slot' in actor && 'formation' in actor
+      source: player
+        ? player.slot
+        : actor && 'slot' in actor && 'formation' in actor
           ? actor.slot
           : actor && 'id' in actor
             ? -actor.id - 2
@@ -159,13 +260,14 @@ export class Skirmish {
       for (const s of SIDES) {
         if (s !== owner && affected(zone, b.game.heroes[s], 91)) this.guard[s] = b.game.tick + 38
       }
-    this.effects.set(zone, { power, actor, repeat: 0 })
+    this.effects.set(zone, { power, actor, repeat: 0, player, released: player ? b.game.tick : undefined })
     if (actor) this.locks.set(actor, zone)
     b.zones.push(zone)
     return true
   }
-  tracer(kind: 'arrow' | 'shot', s: Side, from: Vec, to: Vec, trail?:Kind) {
-    if (this.effects.size < 22 && this.warn(kind, s, from, to, 0, 0.2, 0)&&trail) this.b.zones.at(-1)!.trail=trail
+  tracer(kind: 'arrow' | 'shot', s: Side, from: Vec, to: Vec, trail?: Kind) {
+    if (this.effects.size < 22 && this.warn(kind, s, from, to, 0, 0.2, 0) && trail)
+      this.b.zones.at(-1)!.trail = trail
   }
   ward(s: Side, p: Vec) {
     return (
@@ -173,18 +275,24 @@ export class Skirmish {
       this.b.zones.some((z) => z.kind === 'ward' && z.owner === s && affected(z, p))
     )
   }
-  defend(u: Infantry, power: number, from: Vec, melee = false) {
+  defend(u: Infantry, power: number, from: Vec, melee = false, at: Vec & { dir: number } = u) {
     const side = u.side,
       t = this.b.teams[side]
-    if((u.coveredUntil??0)>this.b.game.tick)power*=.81
-    if ((u.kind==='armored'||u.kind==='drakeGuard')&& Math.cos(facing(u,from)-u.dir)>.1)power*=.88
-    if (u.kind === 'shield' && Math.cos(facing(u, from) - u.dir) > 0.05) power *= 0.64
-    if (u.kind === 'pike' && 'kind' in from && from.kind === 'tank' && Math.cos(facing(u, from) - u.dir) > 0)
+    if ((u.coveredUntil ?? 0) > this.b.game.tick) power *= 0.81
+    if ((u.kind === 'armored' || u.kind === 'drakeGuard') && Math.cos(facing(at, from) - at.dir) > 0.1)
+      power *= 0.88
+    if (u.kind === 'shield' && Math.cos(facing(at, from) - at.dir) > 0.05) power *= 0.64
+    if (
+      u.kind === 'pike' &&
+      'kind' in from &&
+      from.kind === 'tank' &&
+      Math.cos(facing(at, from) - at.dir) > 0
+    )
       power *= 0.3
-    if (u.kind === 'tank') power *= Math.cos(facing(u, from) - u.dir) < -0.45 ? 1.7 : 0.68
+    if (u.kind === 'tank') power *= Math.cos(facing(at, from) - at.dir) < -0.45 ? 1.7 : 0.68
     if (u.kind === 'dragon' && u.retiring > 0) power *= 1.65
-    if (t.secondary === 'industry' && activeTechnique(this.b,side)) power *= 0.85
-    if (this.ward(side, u)) power *= SKILLS.wardTroop
+    if (t.secondary === 'industry' && activeTechnique(this.b, side)) power *= 0.85
+    if (this.ward(side, at)) power *= SKILLS.wardTroop
     if (!melee && u.kind === 'pike' && u.wait < 0.5) power *= 0.92
     return Math.max(1, Math.round(power))
   }
@@ -193,19 +301,20 @@ export class Skirmish {
     const b = this.b
     const dmg = this.defend(u, power, from, player)
     const before = u.hp / TYPES[u.kind].hp
-    u.struckAt=b.game.tick
-    if(u.recovering)b.recovery.release(u)
-    if (TYPES[u.kind].major) u.defeatedBy=aggressor(from,u.side)
+    u.struckAt = b.game.tick
+    if (u.recovering) b.recovery.release(u)
+    if (TYPES[u.kind].major) u.defeatedBy = aggressor(from, u.side)
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
       u.hurt = 0.13
       if (!u.hp) b.game.fallen(u)
     }
-    if(u.hp && u.defeatedBy!==undefined)u.defeatedBy=undefined
+    if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
     const after = u.hp / TYPES[u.kind].hp
-    if (u.hp && ((before > .5 && after <= .5) || (before > .25 && after <= .25))) rotateWounded(b,u,from)
-    if (before>.2&&after<=.2)b.cohesion.critical(u)
+    if (u.hp && ((before > 0.5 && after <= 0.5) || (before > 0.25 && after <= 0.25)))
+      rotateWounded(b, u, from)
+    if (before > 0.2 && after <= 0.2) b.cohesion.critical(u)
     return !u.hp
   }
   private impact(z: Zone, hit: Impact) {
@@ -214,28 +323,54 @@ export class Skirmish {
       p = hit.power,
       k = z.kind
     if (!p || flight(k) || k === 'ward') return
-    const actor = hit.actor
-    const origin = actor ?? z
+    const launch = hit.player
+    const current = launch && b.units(launch.side)[launch.slot]
+    // Identity is the slot *and* the immutable life serial. An infantry row
+    // has zero HP while under control, even though its fighter is still alive.
+    const steering = launch && g.heroes[launch.side].slot === launch.slot ? g.heroes[launch.side] : undefined
+    const credit =
+      current && current.serial === launch!.serial && (current.hp || steering?.hp) ? current : undefined
+    const caller = hit.caller
+    const actor = launch ? credit : caller && caller.unit.serial === caller.serial ? caller.unit : hit.actor
+    const origin = launch ?? actor ?? z
+    let amount = 0
+    let outcome: Release['outcome'] = 'miss'
     // Recheck before both damage and movement. A worker can finish
     // rebuilding a gate while the vehicle is still winding up.
-    if(k==='charge' && z.owner!==-1){
-      const end=this.stopLine(origin,{x:z.tx,y:z.ty},z.owner)
-      z.tx=end.x
-      z.ty=end.y
+    if (k === 'charge' && z.owner !== -1) {
+      const end = this.stopLine(origin, { x: z.tx, y: z.ty }, z.owner)
+      z.tx = end.x
+      z.ty = end.y
     }
-    const cleave=k==='slam' && actor && 'formation' in actor && (actor.kind==='troll'||actor.kind==='titan') ? actor : undefined
-    const groundRaid=z.owner===-1&&actor&&'id' in actor&&(k==='slam'||k==='spell')
-    const hits=(target:Vec)=> affected(z,target) &&
-      (!groundRaid||!b.wild.sheltered(origin,target)) &&
-      (!cleave || !this.blocked(origin,target,cleave.side)) &&
-      (k!=='charge'||z.owner===-1||!this.blocked(origin,target,z.owner))
+    const cleave =
+      k === 'slam' && actor && 'formation' in actor && (actor.kind === 'troll' || actor.kind === 'titan')
+        ? actor
+        : undefined
+    const groundRaid = z.owner === -1 && actor && 'id' in actor && (k === 'slam' || k === 'spell')
+    const hits = (target: Vec) =>
+      affected(z, target) &&
+      (!groundRaid || !b.wild.sheltered(origin, target)) &&
+      (!cleave || !this.blocked(origin, target, cleave.side)) &&
+      (k !== 'charge' || z.owner === -1 || !this.blocked(origin, target, z.owner))
     for (const s of SIDES) {
       if (s === z.owner) continue
       const h = g.heroes[s]
-      if (h.hp && hits(h)) {
-        const damage = k === 'fire' ? 12 : normalShot(k)?Math.round(p*2.4):splashHero(p)
-        g.hitHero(h, origin, damage, k === 'fire' ? 0 : cleave ? 30 : 14, k === 'fire' ? undefined : 'special')
-        if (!h.hp && !h.back && z.owner !== -1) b.gain(z.owner, actor && 'formation' in actor ? actor : undefined)
+      if (h.hp && hits(h) && k === 'beam' && z.owner === -1 && h.kind && machine(h.kind)) {
+        if (g.hitHero(h, origin, 0, 0, 'special') === 'hit') g.disableBody(h, 6, true)
+      } else if (h.hp && hits(h)) {
+        const damage = k === 'fire' ? 12 : normalShot(k) ? splashShellHero(p) : splashHero(p)
+        const before = h.hp
+        outcome = g.hitHero(
+          h,
+          origin,
+          damage,
+          k === 'fire' ? 0 : cleave ? 30 : 14,
+          k === 'fire' ? undefined : 'special',
+        )
+        if (k === 'trap' && h.kind && outcome === 'hit') g.disableBody(h, SKILLS.trapStun)
+        amount += before - h.hp
+        if (!h.hp && !h.back && z.owner !== -1)
+          b.gain(z.owner, actor && 'formation' in actor ? actor : undefined, !launch)
       }
       for (const u of b.units(s)) {
         if (!u.hp || !hits(u)) continue
@@ -247,69 +382,139 @@ export class Skirmish {
         // A dozen overlapping siege rounds can wipe a compact melee line
         // before it swings. A shell is strongest at its marked center. It
         // retains full structural power, with a smaller fringe hit on troops.
-        const falloff=k==='shell'&&z.owner!==-1?Math.max(.19,1-.8*Math.hypot(u.x-z.tx,u.y-z.ty)/Math.max(1,z.radius)):1
-        const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : splashTroop(p)*falloff, origin)
+        const falloff =
+          k === 'shell' && z.owner !== -1
+            ? Math.max(0.19, 1 - (0.8 * Math.hypot(u.x - z.tx, u.y - z.ty)) / Math.max(1, z.radius))
+            : 1
+        const before = u.hp
+        const killed = this.hurt(
+          u,
+          z.owner === -1 || k === 'towerShot' ? p : splashTroop(p) * falloff,
+          origin,
+        )
+        amount += before - u.hp
         if (killed && actor && 'merit' in actor) actor.merit++
-        if (k === 'trap') u.stun = SKILLS.trapStun
-        const ram=k==='charge' && actor && 'formation' in actor && u.kind!=='pike'?actor:undefined
-        if((cleave||ram)&&!killed&&!TYPES[u.kind].air&&!this.locked(u)) {
-          const magnitude=(ram?51:cleave?.kind==='troll'?63:48)*(TYPES[u.kind].major?.22:1)
-          const angle=ram?facing(z,{x:z.tx,y:z.ty}):facing(origin,u),steps=Math.ceil(magnitude/8)
-          for(let i=0;i<steps;i++) {
-            u.x+=Math.cos(angle)*magnitude/steps
-            u.y+=Math.sin(angle)*magnitude/steps
-            b.constrain(u,u.side)
+        if (k === 'trap') u.stun = Math.max(u.stun, SKILLS.trapStun)
+        const ram = k === 'charge' && actor && 'formation' in actor && u.kind !== 'pike' ? actor : undefined
+        if ((cleave || ram) && !killed && !TYPES[u.kind].air && !this.locked(u)) {
+          const magnitude = (ram ? 51 : cleave?.kind === 'troll' ? 63 : 48) * (TYPES[u.kind].major ? 0.22 : 1)
+          const angle = ram ? facing(z, { x: z.tx, y: z.ty }) : facing(origin, u),
+            steps = Math.ceil(magnitude / 8)
+          for (let i = 0; i < steps; i++) {
+            u.x += (Math.cos(angle) * magnitude) / steps
+            u.y += (Math.sin(angle) * magnitude) / steps
+            b.constrain(u, u.side)
           }
         }
       }
-      if (k === 'dive' || k === 'shell' || k === 'slam' || k === 'spell' || k === 'charge' || k === 'bolt' || k === 'beam') {
+      if (
+        k === 'dive' ||
+        k === 'shell' ||
+        k === 'slam' ||
+        k === 'spell' ||
+        k === 'charge' ||
+        k === 'bolt' ||
+        k === 'beam'
+      ) {
         for (const post of b.buildings) {
-          const end={x:z.tx,y:z.ty}
-          const point=contact(post,end)
-          const radius=post.span===undefined?buildingRadius(post.kind):WALL_FACE
-          const gateImpact=k==='charge' && fortification(post.kind) && dist2(end,point)<(radius+18)**2
-          if(post.owner!==s || !post.hp || (!gateImpact && !affected(z,point,radius)))continue
-          if(cleave && this.blocked(cleave,point,cleave.side,post))continue
-          if((k==='slam'||k==='spell') && groundRaid && post.span===undefined && b.buildings.some(w=>{
-            const e=edgeOf(w)
-            return e && solid(w) && intersects(e,z,post)
-          }))continue
+          const end = { x: z.tx, y: z.ty }
+          const point = contact(post, end)
+          const radius = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
+          const gateImpact =
+            k === 'charge' && fortification(post.kind) && dist2(end, point) < (radius + 18) ** 2
+          if (post.owner !== s || !post.hp || (!gateImpact && !affected(z, point, radius))) continue
+          if (cleave && this.blocked(origin, point, cleave.side, post)) continue
+          if (
+            (k === 'slam' || k === 'spell') &&
+            groundRaid &&
+            post.span === undefined &&
+            b.buildings.some((w) => {
+              const e = edgeOf(w)
+              return e && solid(w) && intersects(e, z, post)
+            })
+          )
+            continue
           if (z.owner === -1 && k === 'beam') b.land.disable(post, 8)
-          else b.land.hit(post, k==='shell'?p*7:k==='charge'?p*5:splashBuilding(p), z.owner,origin)
+          else {
+            const before = post.hp
+            b.land.hit(
+              post,
+              k === 'shell' ? p * 7 : k === 'charge' ? p * 5 : splashBuilding(p),
+              z.owner,
+              origin,
+            )
+            amount += Math.max(0, before - post.hp)
+          }
         }
       }
     }
     if (z.owner !== -1) {
-      const soldier=actor && 'formation' in actor? actor:undefined
-      for (const m of b.creatures) if (m.hp && hits(m) && b.wild.damage(m,p,z.owner,false,false,soldier) && soldier) soldier.merit+=2
+      const soldier = actor && 'formation' in actor ? actor : undefined
+      for (const m of b.creatures)
+        if (m.hp && hits(m)) {
+          const before = m.hp
+          if (b.wild.damage(m, p, z.owner, false, false, soldier, !launch) && soldier) soldier.merit += 2
+          amount += before - m.hp
+        }
+      if (launch) {
+        const s = foe(z.owner)
+        // As with an army siege hit, the camp has its own budget and
+        // protection check. It is never a wall in the splash loop.
+        if (
+          affected(z, CAMPS[s], CAMP_RADIUS) &&
+          (!(cleave || k === 'charge') || !this.blocked(origin, CAMPS[s], z.owner))
+        ) {
+          const before = g.camps[s]
+          g.campHit(s, 15, origin)
+          amount += before - g.camps[s]
+          if (!amount) outcome = 'block'
+        }
+        g.feed.add(
+          g.round,
+          g.tick,
+          launch,
+          { x: z.tx, y: z.ty },
+          { variant: 'impact', outcome: amount ? 'hit' : outcome, amount, radius: z.radius },
+        )
+      }
     }
-    if (actor && 'formation' in actor) {
-      if(TYPES[actor.kind].major) {
-        const info=b.teams[actor.side].majorState
-        info.impact=g.tick
-        info.strike={from:{x:z.x,y:z.y},to:{x:z.tx,y:z.ty},radius:z.radius}
-        const settle=k==='dive'||k==='charge'?.84:k==='slam'?.58:.42
-        actor.stun=Math.max(actor.stun,settle)
-        info.openUntil=g.tick+Math.round(settle*60)
+    // Training keeps serial and merit. It must not turn an old airborne
+    // catapult round into a drake fire patch or a new tank's recovery.
+    if (actor && 'formation' in actor && (!launch || (k !== 'shell' && actor.kind === launch.kind))) {
+      if (TYPES[actor.kind].major) {
+        const info = b.teams[actor.side].majorState
+        info.impact = g.tick
+        info.strike = { from: { x: z.x, y: z.y }, to: { x: z.tx, y: z.ty }, radius: z.radius }
+        const settle = k === 'dive' || k === 'charge' ? 0.84 : k === 'slam' ? 0.58 : 0.42
+        actor.stun = Math.max(actor.stun, settle)
+        info.openUntil = g.tick + Math.round(settle * 60)
       }
       if (k === 'charge' || k === 'dive') {
-        const reach=Math.hypot(z.tx-z.x,z.ty-z.y)
-        const d=Math.max(0,1-19/Math.max(1,reach))
-        const stop = k === 'charge' ? this.stopLine(actor, {x:z.x+(z.tx-z.x)*d,y:z.y+(z.ty-z.y)*d}, actor.side) : diveLanding(z)
+        const reach = Math.hypot(z.tx - z.x, z.ty - z.y)
+        const d = Math.max(0, 1 - 19 / Math.max(1, reach))
+        const stop =
+          k === 'charge'
+            ? this.stopLine(origin, { x: z.x + (z.tx - z.x) * d, y: z.y + (z.ty - z.y) * d }, actor.side)
+            : diveLanding(z)
         actor.x = stop.x
         actor.y = stop.y
         actor.retiring = 1.25
-        actor.stun = 0.84
-        if(!TYPES[actor.kind].air)b.constrain(actor, actor.side)
+        actor.stun = Math.max(actor.stun, 0.84)
+        if (!TYPES[actor.kind].air) b.constrain(actor, actor.side)
+        if (steering) {
+          steering.x = actor.x
+          steering.y = actor.y
+        }
       }
-      if(k==='shell'&&actor.kind==='fireDrake'&&this.effects.size<23)
-        this.warn('fire',actor.side,actor,{x:z.tx,y:z.ty},36,1.48,4)
-      if (k === 'spell') this.warn('ward', actor.side, actor, actor, 102, 4, 0)
+      if (steering) steering.stun = actor.stun || undefined
+      if (k === 'shell' && actor.kind === 'fireDrake' && this.effects.size < 23)
+        this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 36, 1.48, 4)
+      if (k === 'spell') this.warn('ward', actor.side, origin, origin, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
     }
     if (actor && 'id' in actor) b.wild.impact(actor, z)
     if (k === 'dive') this.warn('fire', z.owner, origin, { x: z.tx, y: z.ty }, 63, 3.5, 7)
-    if (k !== 'fire') g.emit('siege', z.owner === -1 ? 0 : z.owner, { x: z.tx, y: z.ty })
+    if (k !== 'fire' && !launch) g.emit('siege', z.owner === -1 ? 0 : z.owner, { x: z.tx, y: z.ty })
   }
 
   private volleyAt(s: Side) {
@@ -321,15 +526,26 @@ export class Skirmish {
     let best = Infinity,
       caller: Infantry | undefined,
       victim: Vec | undefined
-    const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.recovering && !u.duty && !u.group && u.stun <= 0)
+    const archers = b
+      .units(s)
+      .filter(
+        (u) =>
+          u.hp &&
+          u.kind === 'archer' &&
+          (u.returnedUntil ?? 0) <= g.tick &&
+          !u.recovering &&
+          !u.duty &&
+          !u.group &&
+          u.stun <= 0,
+      )
     if (archers.length >= 2)
       for (const u of archers) {
         let target: Vec | undefined
-        if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u,hero,s)) target = hero
+        if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u, hero, s)) target = hero
         else {
           let nearest = 260 ** 2
           g.army.nearby(u, 260, (v, d) => {
-            if (v.side === e && d < nearest && (TYPES[v.kind].air||!this.blocked(u,v,s))) {
+            if (v.side === e && d < nearest && (TYPES[v.kind].air || !this.blocked(u, v, s))) {
               nearest = d
               target = v
             }
@@ -347,8 +563,8 @@ export class Skirmish {
       this.volley[s] = g.tick + 451
       for (const u of archers)
         if (dist2(u, caller) < 165 ** 2) {
-          u.wait = 1.4
-          u.actionAt=g.tick
+          u.wait = Math.max(u.wait, 1.4)
+          u.actionAt = g.tick
           u.dir = facing(u, victim)
           u.swing = 0.37
         }
@@ -405,12 +621,13 @@ export class Skirmish {
         actor &&
         (!actor.hp ||
           ('down' in actor && actor.down > 0) ||
-          ('stun' in actor && actor.stun > 0 && z.kind !== 'charge'))
+          ('formation' in actor && actor.stun > 0 && z.kind !== 'charge'))
       ) {
         this.stop(actor)
         continue
       }
-      z.left -= STEP
+      if (hit.released !== undefined) z.left = z.total - (b.game.tick - hit.released) / 60
+      else z.left -= STEP
       if (z.kind === 'fire') {
         hit.repeat -= STEP
         if (hit.repeat <= 0) {
@@ -435,6 +652,48 @@ export class Skirmish {
     for (const s of SIDES) this.volleyAt(s)
   }
 
+  primary(h: Fighter, auto: boolean, point?: Vec): Fighter['failure'] {
+    const b = this.b,
+      g = b.game,
+      s = h.side,
+      u = b.units(s)[h.slot]
+    if (!u || u.kind !== h.kind || u.wait > 0 || u.stun > 0 || this.locked(h)) return 'blocked'
+    const spec = bodyAction(u.kind, b.teams[s], !!activeTechnique(b, s), h.hp)
+    const { attack, power, radius, period, delay } = spec
+    const from = shooter(h, u.serial)
+    if (attack === 'heal') {
+      const to = patient(b, u, h, h.dir)
+      if (!to) return 'patient'
+      from.dir = h.dir = facing(h, to)
+      const amount = treat(b, u, to)
+      g.feed.add(g.round, g.tick, from, to, { variant: 'heal', outcome: 'heal', amount })
+    } else {
+      const guide = bodyGuide(b, h, h.dir, point, auto)
+      if ((auto && !guide?.target) || (attack === 'spell' && !guide)) return 'blocked'
+      if (guide && attack !== 'charge') from.dir = h.dir = facing(h, guide)
+      if (attack === 'shell' || attack === 'charge' || attack === 'slam' || attack === 'spell') {
+        if (
+          !guide ||
+          !this.warn(attack, s, h, guide, radius, delay, power, attack === 'shell' ? undefined : h, from)
+        )
+          return 'capacity'
+        const z = b.zones.at(-1)!
+        g.feed.add(
+          g.round,
+          g.tick,
+          from,
+          { x: z.tx, y: z.ty },
+          { variant: attack, outcome: 'launch', amount: 0, radius },
+        )
+      } else this.strike(h, 'light', power)
+      const fast = (u.inspiredUntil ?? 0) > g.tick ? 0.85 : 1
+      u.wait =
+        attack === 'melee' ? period - spec.wind : period * fast * (b.has(s, 'smith') ? SMITH_INTERVAL : 1)
+    }
+    u.actionAt = g.tick
+    h.reload = u.wait
+  }
+
   // Weapon selection changes the actual arc/line used for both rendering and
   // collision. A narrow arrow stops at its first victim. A heavy arrow pierces.
   strike(h: Fighter, move: Strike, power: number) {
@@ -447,104 +706,270 @@ export class Skirmish {
       shot = spec.lane && move !== 'rush'
     const whole = !h.back
     const skill = whole ? t.plan.specialty : undefined
+    const body = h.kind && h.slot >= 0 ? b.units(s)[h.slot] : undefined
+    const role =
+      body && move === 'light' ? bodyAction(body.kind, t, !!activeTechnique(b, s), h.hp) : undefined
+    const ram = role?.attack === 'ram'
+    const shove = move === 'bash' && !!body && TYPES[body.kind].attack !== 'melee'
     const inRange = (p: Vec, r = 0) => inShape(h, h.dir, p, spec, r) && !this.blocked(h, p, s)
-    power = strikePower(h,move,t,g.tick)
+    power = role ? role.power : strikePower(h, move, t, g.tick)
     if (whole && move === 'heavy') {
-      for (const l of b.loot) if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)
+      for (const l of b.loot)
+        if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)
       b.loot = b.loot.filter((l) => l.expires > 0)
     }
     const enemy = g.heroes[other]
     const hits: (Infantry | Mob | Structure | Fighter)[] = []
     for (const u of b.units(other))
-      if (u.hp && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush')) hits.push(u)
+      if (u.hp && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush'))
+        hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
     if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
-    const contactPoint=(post:Structure)=>{
-      const aim=strikeContact(post,h,h.dir,spec.reach)
-      return inShape(h,h.dir,aim,spec,WALL_FACE) ? aim : contact(post,h)
+    const dx = Math.cos(h.dir),
+      dy = Math.sin(h.dir)
+    const beyond = { x: h.x + dx * spec.reach, y: h.y + dy * spec.reach }
+    const depth = (v: Vec) => dx * (v.x - h.x) + dy * (v.y - h.y)
+    const front = (v: Vec, r: number) => {
+      const across = (v.x - h.x) * dy - (v.y - h.y) * dx
+      const along = depth(v)
+      if (Math.abs(across) > r + spec.lane || along < -r || along > spec.reach + r) return
+      // Prefer the centre ray. On a graze choose a point on the circle
+      // inside the finite lane, rather than the unreachable centre.
+      const ray = (shift: number) => {
+        const gap = r * r - (across - shift) ** 2
+        if (gap < 0) return
+        const near = Math.sqrt(gap)
+        if (along + near < 0) return
+        const d = Math.max(0, along - near)
+        if (d * d + shift * shift > spec.reach ** 2) return
+        return { x: h.x + d * dx + shift * dy, y: h.y + d * dy - shift * dx }
+      }
+      const middle = ray(0)
+      if (middle) return middle
+      const side = along <= 0 ? across : across * Math.max(0, 1 - r / Math.hypot(across, along))
+      return ray(Math.max(-spec.lane, Math.min(spec.lane, side)))
     }
+    const contactPoint = (post: Structure) => {
+      const aim = strikeContact(post, h, h.dir, spec.reach)
+      if (shot && !edgeOf(post)) {
+        // The front surface of a round building can be a great deal nearer
+        // than its centre. Sort the actual contact ahead of protected troops.
+        return front(post, buildingRadius(post.kind))
+      }
+      return inShape(h, h.dir, aim, spec, WALL_FACE) ? aim : contact(post, h)
+    }
+    let stop: Vec | undefined
     for (const post of b.buildings) {
-      if(!post.hp||post.owner!==other)continue
-      const at=contactPoint(post)
-      if(inShape(h,h.dir,at,spec,post.span===undefined?buildingRadius(post.kind):WALL_FACE) && !this.blocked(h,at,s,post)) hits.push(post)
+      if (!post.hp) continue
+      if (post.owner !== other) {
+        if (shot && obstacle(post, s)) {
+          const wall = edgeOf(post)
+          const at = wall
+            ? intersects(wall, h, beyond, 3)
+              ? contactPoint(post)
+              : undefined
+            : front(post, buildingRadius(post.kind))
+          if (at && depth(at) <= spec.reach && (!stop || depth(at) < depth(stop))) stop = at
+        }
+        continue
+      }
+      const at = contactPoint(post)
+      const radius = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
+      if (
+        at &&
+        ((shot && !edgeOf(post)) || inShape(h, h.dir, at, spec, radius)) &&
+        !this.blocked(h, at, s, post)
+      )
+        hits.push(post)
     }
-    const point=(t:typeof hits[number])=>'site' in t?contactPoint(t):t
-    hits.sort((a,c)=>dist2(h,point(a))-dist2(h,point(c)))
-    const camp = inRange(CAMPS[other], CAMP_RADIUS)
-    const target = hits.length? point(hits[0]) : { x: h.x + Math.cos(h.dir) * spec.reach, y: h.y + Math.sin(h.dir) * spec.reach }
-    if (shot) this.tracer('arrow', s, h, target)
+    const point = (t: (typeof hits)[number]) => ('site' in t ? contactPoint(t)! : t)
+    const order = (v: (typeof hits)[number]) => (shot ? depth(point(v)) : dist2(h, point(v)))
+    hits.sort((a, c) => (ram && 'site' in a !== 'site' in c ? ('site' in a ? -1 : 1) : order(a) - order(c)))
+    const target = hits.length ? point(hits[0]) : beyond
+    const campPoint = shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
+    const camp = shot
+      ? !!campPoint && (!stop || depth(campPoint) < depth(stop)) && !this.blocked(h, campPoint, s)
+      : inRange(CAMPS[other], CAMP_RADIUS)
+    const marked = shove || ((move === 'light' || move === 'heavy') && (shot || !whole))
+    const from = marked ? shooter(h, whole ? h.life : b.units(s)[h.slot].serial) : undefined
+    const pierces = shot && move === 'heavy'
+    let end = stop ?? beyond
+    let outcome: Release['outcome'] = stop ? 'wall' : 'miss',
+      amount = 0
+    const through: Vec[] = []
     let kills = 0,
       validHits = 0,
       earnedKills = 0
-    const limit = hitLimit(h,move)
+    const limit = hitLimit(h, move)
     // A targeted bash can reach a caller even if troops crowd around it.
     if (move === 'bash') hits.sort((a, b) => Number(this.locked(b)) - Number(this.locked(a)))
-    for (const victim of hits.slice(0, limit)) {
+    const direct = hits.slice(0, limit)
+    let secondary: Vec | undefined
+    let extraKill = 0
+    for (const victim of direct) {
+      if (shot && stop && depth(point(victim)) >= depth(stop)) break
       if (!('id' in victim) || victim.kind !== 'zombie') validHits++
       const before = kills
+      const health = victim.hp
+      const at = point(victim)
+      const contactX = at.x,
+        contactY = at.y
+      if (from) {
+        const x = contactX,
+          y = contactY
+        if (!pierces || 'site' in victim) end = { x, y }
+        outcome = 'site' in victim ? 'wall' : 'hit'
+      }
       if ('formation' in victim) {
-        if (this.hurt(victim, power, h, true)) kills++
+        const hurt = body && role ? power * contactPower(body, victim) : power
+        if (this.hurt(victim, hurt, h, true)) kills++
         else {
+          if (body && role && !ram && !secondary) {
+            body.x = h.x
+            body.y = h.y
+            const extra = followThrough(b, body, victim, hurt, { hp: h.hp, direct })
+            if (extra) {
+              secondary = extra.point
+              amount += extra.amount
+              extraKill = Number(extra.killed)
+            }
+          }
           const angle = facing(h, victim)
           const knock = spec.push * (TYPES[victim.kind].major ? 0.1 : 0.52)
-          const steps=Math.max(1,Math.ceil(knock/10))
-          for(let i=0;i<steps;i++){
-            victim.x+=Math.cos(angle)*knock/steps
-            victim.y+=Math.sin(angle)*knock/steps
-            if(!TYPES[victim.kind].air)b.constrain(victim,victim.side)
+          const steps = Math.max(1, Math.ceil(knock / 10))
+          for (let i = 0; i < steps; i++) {
+            victim.x += (Math.cos(angle) * knock) / steps
+            victim.y += (Math.sin(angle) * knock) / steps
+            if (!TYPES[victim.kind].air) b.constrain(victim, victim.side)
           }
           if (move === 'bash' || move === 'heavy') this.stop(victim, true)
-          if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
+          if (!this.locked(victim))
+            victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
         }
       } else if ('id' in victim) {
-        if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true,h.slot>=0?b.units(s)[h.slot]:undefined)) kills++
+        if (
+          b.wild.damage(
+            victim,
+            power,
+            s,
+            move === 'bash' || move === 'heavy',
+            true,
+            h.slot >= 0 ? b.units(s)[h.slot] : undefined,
+          )
+        )
+          kills++
       } else if ('site' in victim) {
-        const structural = structureFactor(h,!!shot)
-        b.land.hit(victim, power * structural, s,h)
+        const structural = structureFactor(h, !!shot)
+        b.land.hit(victim, role?.breach ?? power * structural, s, h)
         if (move === 'bash') this.stop(victim, true)
       } else {
         const impact = move === 'light' && whole && !enemy.back ? duelPower(power) : power
-        g.hitHero(enemy, h, impact, spec.push, move)
+        outcome = g.hitHero(enemy, h, impact, spec.push, shot ? 'projectile' : move)
+        if (outcome === 'hit' && move === 'heavy' && enemy.back) this.stop(enemy, true)
         if (!enemy.back && enemy.hp === 0) b.gain(s, h.slot >= 0 ? b.units(s)[h.slot] : undefined)
       }
+      amount += Math.max(0, health - victim.hp)
       if (kills > before && (!('id' in victim) || victim.kind !== 'zombie')) earnedKills++
-      if (shot && move === 'light') break
+      if (
+        shot &&
+        (move === 'light' ||
+          'site' in victim ||
+          outcome === 'parry' ||
+          outcome === 'block' ||
+          through.length + 1 >= limit)
+      ) {
+        end = { x: contactX, y: contactY }
+        break
+      }
+      if (pierces && health > victim.hp) through.push({ x: contactX, y: contactY })
     }
-    if (camp && (!shot || !hits.length)) g.campHit(other, Math.round(power * (shot ? 0.5 : 1)), h)
-    if(h.slot>=0 && validHits) b.units(s)[h.slot].actionAt=b.game.tick
-    h.kills += kills
+    if (camp && (!(shot || ram) || !hits.length)) {
+      const before = g.camps[other]
+      g.campHit(other, ram ? 25 : Math.round(power * (shot ? 0.5 : 1)), h)
+      if (!hits.length) {
+        end = campPoint!
+        outcome = before > g.camps[other] ? 'hit' : 'block'
+        amount += before - g.camps[other]
+      }
+    }
+    if (from) {
+      const variant = shove
+        ? 'shove'
+        : ram
+          ? 'ram'
+          : h.kind === 'pike'
+            ? 'thrust'
+            : shot
+              ? pierces
+                ? 'pierce'
+                : role?.attack === 'shot'
+                  ? 'shot'
+                  : 'arrow'
+              : 'slash'
+      if (pierces && end === stop) outcome = 'wall'
+      if (pierces && end === beyond && !(camp && !hits.length)) outcome = 'miss'
+      g.feed.add(g.round, g.tick, from, end, {
+        variant,
+        outcome,
+        amount,
+        ...(secondary ? { secondary } : {}),
+        ...(through.length ? { through } : {}),
+        ...(!shot ? { radius: spec.reach, arc: spec.arc } : {}),
+      })
+    }
+    if (h.slot >= 0 && validHits) b.units(s)[h.slot].actionAt = b.game.tick
+    // The secondary strike already granted its own soldier merit.
+    h.kills += kills + extraKill
     if (h.slot >= 0) b.units(s)[h.slot].merit += kills
     if (whole && (validHits || (camp && g.exposed[other]))) {
       b.earn(h, earnedKills + (move === 'heavy' || move === 'rush' ? 2 : 1))
       if (skill === 'berserker' && move === 'heavy') {
         h.hp = Math.min(600, h.hp + SKILLS.rageHeal)
-        t.rageUntil=g.tick+SKILLS.rageTime*60
+        t.rageUntil = g.tick + SKILLS.rageTime * 60
       }
     }
-    if (move === 'rush' && skill === 'ranger') this.warn('trap', s, h,h,SKILLS.trapRadius,SKILLS.trapTime,SKILLS.trapPower)
-    if (move === 'bash' && skill === 'guardian') this.warn('ward', s, h,h,SKILLS.wardRadius,SKILLS.wardTime,0)
-    if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(SKILLS.evade,h.invuln)
+    if (move === 'rush' && skill === 'ranger')
+      this.warn('trap', s, h, h, SKILLS.trapRadius, SKILLS.trapTime, SKILLS.trapPower)
+    if (move === 'bash' && skill === 'guardian')
+      this.warn('ward', s, h, h, SKILLS.wardRadius, SKILLS.wardTime, 0)
+    if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(SKILLS.evade, h.invuln)
     if (move === 'rush' && whole && t.asset && t.assetSlot === -1) {
       let used = false
-      if(t.research.loaded==='arsenal'){
-        const p=techniques.arsenal
-        used=this.warn('beam',s,h,{x:h.x+Math.cos(h.dir)*p.length,y:h.y+Math.sin(h.dir)*p.length},p.radius,p.wind,p.power)
-      }else if(t.research.loaded==='earthbreak'){
-        const p=techniques.earthbreak
-        used=this.warn('slam',s,h,target,p.radius,p.wind,p.power)
-      }else if (t.asset === 'device') used = this.warn('ward', s, h,h,SKILLS.deviceRadius,SKILLS.deviceTime,0)
+      if (t.research.loaded === 'arsenal') {
+        const p = techniques.arsenal
+        used = this.warn(
+          'beam',
+          s,
+          h,
+          { x: h.x + Math.cos(h.dir) * p.length, y: h.y + Math.sin(h.dir) * p.length },
+          p.radius,
+          p.wind,
+          p.power,
+        )
+      } else if (t.research.loaded === 'earthbreak') {
+        const p = techniques.earthbreak
+        used = this.warn('slam', s, h, target, p.radius, p.wind, p.power)
+      } else if (t.asset === 'device')
+        used = this.warn('ward', s, h, h, SKILLS.deviceRadius, SKILLS.deviceTime, 0)
       else {
-        const end = { x: h.x + Math.cos(h.dir)*SKILLS.emitterReach, y: h.y + Math.sin(h.dir)*SKILLS.emitterReach }
+        const end = {
+          x: h.x + Math.cos(h.dir) * SKILLS.emitterReach,
+          y: h.y + Math.sin(h.dir) * SKILLS.emitterReach,
+        }
         used = this.warn(
           t.asset === 'emitter' ? 'bolt' : 'spell',
           s,
           h,
           t.asset === 'emitter' ? end : target,
-          t.asset==='emitter'?SKILLS.emitterWidth:SKILLS.relicRadius,
-          SKILLS.stolenWind,SKILLS.stolenPower,
+          t.asset === 'emitter' ? SKILLS.emitterWidth : SKILLS.relicRadius,
+          SKILLS.stolenWind,
+          SKILLS.stolenPower,
         )
       }
-      if (used) { t.asset = null; t.research.loaded=null }
+      if (used) {
+        t.asset = null
+        t.research.loaded = null
+      }
     }
   }
 }

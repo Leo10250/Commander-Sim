@@ -148,8 +148,9 @@ export function observe(g: Battle) {
   const hero = g.hitHero.bind(g)
   g.hitHero = (victim,from,...args) => {
     const hp = victim.hp
-    hero(victim, from, ...args)
+    const result=hero(victim, from, ...args)
     impact(from, victim, hp - victim.hp, !victim.hp)
+    return result
   }
   const siege = b.land.hit.bind(b.land)
   b.land.hit = (p, power, attacker, from) => {

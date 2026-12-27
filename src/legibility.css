@@ -1,0 +1,83 @@
+/* Reachable controls in the menu, room and both editions of the guide. */
+#title .playtest-name { font-size: clamp(14px, 1.13vw, 20px) }
+#title .help,
+#veil :is(.head, .roomcode) .utility,
+#veil .lobby :is(.toggle, select),
+.library button,
+#veil .recap-book,
+#hud .hudtools .utility,
+#hud.basin-hud :is(.development, .team, .orders, .mini, .world-panel, .interactions, .announcements, #find-card) button {
+  min-width: 40px;
+  min-height: 40px;
+}
+#veil .toggle kbd, .reading .book-grid button, .library .book-nav small {
+  font-size: max(14px, .87em);
+}
+.library .book-access small, .library footer { font-size: max(14px, .96em) }
+#hud #find-card [data-find=study] { min-height: 44px }
+
+/* Leave room for localized labels and the pixel clock. The construction
+   office has its own layout and type scale. */
+@media (min-width: 1001px) {
+  #hud.basin-hud {
+    --base: clamp(14px, 1.05vw, 16px);
+    --bar: clamp(258px, 21vw, 325px);
+    --left: clamp(248px, 21.3vw, 325px);
+  }
+  #hud .world-panel { width: clamp(233px, 20vw, 310px) }
+  #hud .world-time .timer { font-size: 14px }
+  #hud .global :is(b, strong) { display: flow-root; text-wrap: balance }
+  #hud.basin-hud .hudtools :is(.ping, .slow-link) {
+    font-size: 14px;
+    line-height: 1.1;
+    max-width: 44px;
+    text-align: center;
+    padding-inline: 2px;
+  }
+  #hud .fighter #body-return { border-left: 1px solid #829db0; padding-left: 5px }
+  #hud #build-launch button { padding-inline: .42em; gap: .32em }
+  #hud #build-launch kbd { padding-inline: 4px }
+  /* Let long era titles or a second open detail shrink the scrollable rows
+     before either reaches the orders below. */
+  #hud .development:where(:has(:is(#supply-info, #skill-info):not([hidden]))) {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--gap) - 130px);
+  }
+  #hud .mini { min-width: 207px }
+  #hud.basin-hud .orders { grid-template-columns: 1fr 1.2fr 1fr .8fr }
+  #hud.basin-hud .orders button {
+    padding-block: .5em .34em;
+    font-size: clamp(14px, .93vw, 15px);
+  }
+  #hud.basin-hud .orders kbd,
+  #hud.basin-hud .fighter .hotbar button :is(kbd, i),
+  #hud.basin-hud .mini kbd,
+  #hud .development kbd,
+  #hud #survey kbd { font-size: 14px }
+  #hud .team .side-row .capacity { font-size: max(14px, .87em) }
+  #hud.basin-hud :is(#points, #era-next, #path, #local-updates > *, #ordered, .order-status,
+    .team .era-row, .team .supply, .score-stack .mission, .global b, .mini .auto, #squad-button,
+    .mini #groups button, #find-card small, #supply-info p, #supply-info .composition,
+    .interactions .context em, .interactions [data-act=edit], .interactions.choosing .options button) {
+    font-size: max(14px, .96em);
+  }
+  /* Use the lower edge of the score panel for the entire reserve button. */
+  #hud.basin-hud .scoreboard { padding-bottom: 0 }
+  #hud .team { gap: .24em }
+  #hud .team .supply { margin-top: -.13em }
+  #hud .team .supply:hover { background: #28425a }
+  #hud .team .supply[aria-expanded=true] { box-shadow: inset 0 -2px var(--gold) }
+}
+
+/* Keep the inks stable even between animation frames and with motion off. */
+#hud .team .supply .rate.flash {
+  background: #18513d;
+  color: #e7fff2;
+  box-shadow: 0 0 0 2px #84efb4;
+  animation: reserve-gain .76s ease-out 2;
+}
+@keyframes reserve-gain {
+  40% { box-shadow: 0 0 0 2px #84efb4 }
+  100% { box-shadow: 0 0 0 4px transparent }
+}

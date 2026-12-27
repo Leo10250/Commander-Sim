@@ -29,6 +29,8 @@ const cases = {
   rifle: { roles: ['outrider', 'rifle'], swap: true },
   volley: { roles: ['orcHunter', 'thrower'], auto: true, swap: true },
   melee: { roles: ['hunter', 'pike'] },
+  small: { size:40, roles:['warrior','pike'] },
+  large: { size:250, roles:['hunter','pike'], swap:true },
   rider: { roles: ['cavalry', 'warrior'], swap: true },
   ram: { roles: ['ram', 'demolisher'], gate: true },
   tank: { roles: ['tank', 'wizard'], swap: true },
@@ -51,9 +53,22 @@ const remaining = Object.keys(cases).slice(main.length)
 Object.assign(cases, {
   wall: { roles: ['catapult','archer'], wall: true },
   moon: { roles: ['laser','archer'], moon: true, swap: true },
-  skipped: { roles: ['archer','horseBow'], skip: true },
+  skipped: { roles: ['archer','horseBow'], skip: 'short' },
+  gap: { roles: ['archer','horseBow'], skip: 'long' },
+  disarm: { roles: ['artillery','catapult'], rejoin: true, disarm:true },
   rejoin: { roles: ['artillery','catapult'], rejoin: true, swap: true },
 })
+// For a first-look reader, lettered scenes take one browser action chosen
+// by the reviewer. Only the playfield is supplied for the first prediction.
+// Full HUD screenshots and the authoritative trace remain beside it for audit.
+const first = {
+  'trial-a': {roles:['medic','healer'], swap:true},
+  'trial-b': {roles:['artillery','catapult']},
+  'trial-c': {roles:['archer','horseBow'],swap:true},
+}
+const requested = process.env.P1_ACTION ?? 'none'
+assert(['none','click','j','k','q','e','r','o','Space'].includes(requested))
+for(const name of which) if(Object.hasOwn(first,name))cases[name]={...first[name],first:true}
 const selection = which.length
   ? which.flatMap(name => name==='all' ? Object.keys(cases) :
     name==='remaining' ? remaining : [name])
@@ -127,12 +142,13 @@ function observe(battle) {
   })
   const seats = battle.heroes.map(h => {
     const slot = battle.army.troops[h.side][0]
-    const {x,y,hp,act,dir,back,kind,ready} = h
-    return {x,y,hp,act,dir,back,kind,ready,slot:h.slot,
+    const {x,y,hp,act,dir,back,kind,reload,wind,guide,failure} = h
+    return {x,y,hp,act,dir,back,kind,reload,wind,guide,failure,slot:h.slot,
       first: {x:slot.x, y:slot.y, hp:slot.hp, wait:slot.wait, stun:slot.stun,
         merit:slot.merit, group:slot.group, kind:slot.kind}}
   })
-  samples.push({tick:battle.tick, seats, effects})
+  const releases = battle.releases?.filter(r=>r.tick===battle.tick)
+  samples.push({tick:battle.tick, seats, effects, releases})
 }
 
 // Observe both renderers after validation. Capture the game+overlay canvas
@@ -156,13 +172,22 @@ function instrument({ seat, seed, muted, capture, skip }) {
       if (skip && !seat && data instanceof ArrayBuffer) {
         const n = new DataView(data).getUint16(0)
         const {tick} = JSON.parse(new TextDecoder().decode(new Uint8Array(data,2,n)))
-        if (tick>=122 && tick<=132) { log.dropped.push(tick); return }
+        if (tick>=(skip==='long'?122:128) && tick<=132) { log.dropped.push(tick); return }
       }
     }
     return send.call(this,data)
   }
   const seen = new Set()
   const pending = []
+  const painted = new Set()
+  log.draws=[]
+  window.p1paint = e => {
+    const key=[e.round,e.side,e.seq].join('/')
+    if(painted.has(key))return
+    painted.add(key)
+    log.draws.push({key,tick:window.p1f.tick,event:e})
+    pending.push({key,event:e,at:window.p1f.tick})
+  }
   for (const type of ['keydown','keyup','pointerdown','pointerup']) {
     addEventListener(type, e => {
       if (window.p1f) log.input.push([window.p1f.tick, type, e.code ?? e.button, e.clientX, e.clientY])
@@ -196,7 +221,6 @@ function instrument({ seat, seed, muted, capture, skip }) {
         if (!seen.has(key)) {
           seen.add(key)
           releases.push(item)
-          pending.push({ key, event: item, at: f.tick })
         }
       }
       if (!f.releases) for (const fx of f.fx) {
@@ -222,6 +246,17 @@ function instrument({ seat, seed, muted, capture, skip }) {
     World.prototype.paint = function (...args) {
       const result = paint.apply(this,args)
       window.p1camera = { ...this.cam, scale: this.scale }
+      if (window.p1capture && window.p1capturedTick!==window.p1f.tick) {
+        window.p1capturedTick=window.p1f.tick
+        const field=this.app.canvas
+        const c=window.p1scratch??=document.createElement('canvas')
+        c.width=field.width
+        c.height=field.height
+        const ctx=c.getContext('2d')
+        ctx.drawImage(field,0,0)
+        ctx.drawImage(this.overlay.canvas,0,0,c.width,c.height)
+        window.p1last=c
+      }
       if (pending.length) {
         const tick = window.p1f.tick
         const events = pending.splice(0)
@@ -315,7 +350,7 @@ async function run(name, browsers) {
   const [h,g] = pages
   const shot = key => both((p,i) => p.screenshot({ path: resolve(folder, key+'-'+locales[i]+'.png') }))
   try {
-    console.log('Starting',name, cfg.roles ?? '',locales)
+    console.log('Starting',name,cfg.first ? requested : cfg.roles ?? '',locales)
     await act(h,'create').click()
     const code = await h.locator('#room-code').innerText()
     await h.locator('[data-n="' + cfg.size + '"]').click()
@@ -369,7 +404,7 @@ async function run(name, browsers) {
       await shot('return')
     } else {
       await both(async (p,i) => {
-        for (let n=0;n<7;n++) await p.keyboard.press(i ? '=' : '-')
+        for (let n=0;n<7;n++) await p.keyboard.press(i || cfg.first ? '=' : '-')
       })
       if (cfg.roles) {
         await shot('incoming')
@@ -386,7 +421,38 @@ async function run(name, browsers) {
         await shot('transfer')
         await both(p=>time(p,120))
       } else await both(p=>time(p,42))
-      if (cfg.crowd) {
+      if (cfg.first) {
+        const field = async id => {
+          const url=await h.evaluate(()=> {
+            const root = document.querySelector('#game') ?? document
+            const layers=[...root.querySelectorAll('canvas')].filter(c=>c.clientWidth>700)
+            const canvas=document.createElement('canvas')
+            canvas.width=layers[0].width
+            canvas.height=layers[0].height
+            const g=canvas.getContext('2d')
+            for(const l of layers) g.drawImage(l,0,0,canvas.width,canvas.height)
+            return canvas.toDataURL('image/png')
+          })
+          await writeFile(resolve(folder,'view-'+id+'.png'),Buffer.from(url.split(',')[1],'base64'))
+        }
+        // Capture from the paint call itself, before WebGL clears the buffer.
+        await h.evaluate(()=>{window.p1capture=true})
+        const see = async index=>{
+          const url=await h.evaluate(()=>window.p1last?.toDataURL('image/png'))
+          if(!url)return field(index)
+          await writeFile(resolve(folder,'view-'+index+'.png'),Buffer.from(url.split(',')[1],'base64'))
+        }
+        await time(h,123)
+        const before=await now(h)
+        await see(0)
+        if (requested==='click')await trigger(h,0)
+        else if(requested!=='none')await h.keyboard.press(requested)
+        for (const [i,dt] of [12,24,64,105].entries()){
+          await time(h,before+dt)
+          await see(i+1)
+        }
+        await shot('after-use')
+      } else if (cfg.crowd) {
         for (let i=0; i<20; i++) {
           const before = await now(h)
           await both((p,seat)=>trigger(p,seat,[0,-1.1,1.1,.7,-.7][i%5]))
@@ -402,6 +468,9 @@ async function run(name, browsers) {
         await time(h,before+10)
         await shot('fire')
         if (cfg.rejoin) {
+          if(!cfg.disarm) {
+            await both(p=>p.waitForFunction(()=>window.p1f.basin.zones.filter(z=>z.player && z.kind==='shell').length===2,null,{timeout:3000}))
+          }
           await g.evaluate(()=>window.p1Channel.close())
           await g.waitForFunction(()=>window.p1.channels>1)
           await both(p=>time(p,before+25))
@@ -454,7 +523,27 @@ async function run(name, browsers) {
     const results = await both(async (p,seat)=>{
       const {snaps, ...data} = await p.evaluate(()=>window.p1)
       const {states,shown} = data
-      if (cfg.skip && !seat) assert(data.dropped.length>=4)
+      if (cfg.skip && !seat) assert(data.dropped.length>=(cfg.skip==='long'?4:2))
+      const fired=trace.flatMap(f=>f.releases??[]).filter(r=>r.side===seat)
+      const drawn=data.draws.filter(d=>d.event.side===seat)
+      if(cfg.skip==='long' && seat){
+        assert(fired.length)
+        assert.equal(drawn.length,0,'expired shots must not play')
+      }
+      if(cfg.skip==='short' || cfg.crowd){
+        assert(fired.length)
+        assert.deepEqual(data.draws.map(d=>d.key).sort(),trace.flatMap(f=>f.releases??[]).map(e=>[e.round,e.side,e.seq].join('/')).sort())
+      }
+      if(cfg.disarm) {
+        assert(trace.some(f=>f.seats[seat].act==='light'))
+        assert.equal(fired.length,0,'disconnected before launch')
+        assert.equal(states.at(-1).heroes[seat].reload,0)
+      } else if(cfg.rejoin) {
+        assert.equal(fired.filter(r=>r.outcome==='launch').length,1)
+        assert.equal(fired.filter(r=>r.variant==='impact').length,1)
+        assert(states.at(-1).heroes[seat].reload>0)
+        assert(states.filter(f=>f.tick>150 && f.tick<210).every(f=>f.zones.filter(z=>z.player).length===2))
+      }
       if (cfg.rejoin) assert(data.channels>=2)
       if (cfg.moon) assert(states.some(f=>f.tick>=120 && f.event==='blood'))
       const releases = states.flatMap(f=>f.releases).filter(e=>e.side===seat)
@@ -463,14 +552,14 @@ async function run(name, browsers) {
         transfer: states.find(f=>f.heroes[seat].back)?.tick,
         body: states.find(f=>f.heroes[seat].back)?.heroes[seat].kind,
         returned: states.find(f=>f.fx.some(x=>x.kind==='return' && x.side===seat))?.tick,
-        releaseFeed:data.releaseFeed, releases, paints: shown.length, saved: snaps.length,
+        releaseFeed:data.releaseFeed, releases, drawn:drawn.length, fired:fired.length, paints: shown.length, saved: snaps.length,
         generic: states.filter(f=>f.fx.some(e=>e.side===seat && e.kind==='light')).map(f=>f.tick),
         arrowFrames: states.filter(f=>f.zones.some(z=>z.owner===seat && z.kind==='arrow' && z.source===-1)).length,
         shellFrames: states.filter(f=>f.zones.some(z=>z.owner===seat && z.kind==='shell')).length,
         peaks: Math.max(...states.map(f=>f.ambient)),
         hp: states.at(-1)?.heroes.map(p=>p.hp),
       }
-      console.log(name,JSON.stringify(summary))
+      if(!cfg.first)console.log(name,JSON.stringify(summary))
       await writeFile(resolve(folder,locales[seat]+'.json'),JSON.stringify({...data, summary, cfg, errors}))
       for (const [tick,png] of snaps) {
         const file = locales[seat]+'-field-'+tick+'.png'
@@ -485,7 +574,8 @@ async function run(name, browsers) {
       return summary
     })
     if (cfg.homecoming) for (const r of results) assert(Math.abs(r.returned-r.transfer-1800)<=3)
-    if (cfg.roles && !cfg.skip) for (const r of results) {
+    if(cfg.first)console.log('Field frames saved to',folder,'view-0.png to view-4.png')
+    if (cfg.roles && !cfg.skip && !cfg.disarm && !cfg.first) for (const r of results) {
       assert(r.releases.length || r.generic.length, 'No primary action observed for '+r.body)
     }
     if (cfg.crowd) for (const r of results) {
@@ -513,11 +603,16 @@ try {
   signal = await new Promise(ok => PeerServer({ host, port: port+1, path: '/' }, ok))
   web = await createServer({
     server: {host,port,strictPort:true,hmr:false,watch:null},
-    cacheDir: resolve('.local/ce/body-cache'),
+    cacheDir: resolve('.local/ce/body-cache-'+port),
     logLevel: 'error',
     plugins: [{
       name: 'p1-observation',
       transform(source,id) {
+        if (id.endsWith('/src/view/releaseArt.ts')) {
+          const updated=source.replace(/function paint\(g[^)]*\)\s*\{/, m=>m+'\nwindow.p1paint(e);')
+          assert.notEqual(updated,source,'release paint instrumentation missing')
+          return updated
+        }
         if (id.endsWith('/src/view/world.ts')) return source+'\nwindow.p1world(World);'
         if (id.endsWith('/src/sound.ts')) return source+'\nwindow.p1sound(Sound);'
       },

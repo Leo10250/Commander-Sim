@@ -41,7 +41,7 @@ import {
   type Zone,
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
-import { SKILLS } from './skillRules'
+import { RANKS, SKILLS } from './skillRules'
 import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
@@ -211,7 +211,7 @@ export class Basin implements BasinView {
     const t = this.teams[h.side]
     if (parry) t.parries++
     t.renown += amount
-    const m = Number(t.renown >= 6) + Number(t.renown >= 16) + Number(t.renown >= 32)
+    const m = RANKS.filter(min => t.renown >= min).length
     t.horn = Math.min(100, t.horn + amount * 7)
     if (m > t.mastery) {
       t.mastery = m
@@ -273,7 +273,7 @@ export class Basin implements BasinView {
     u.serial=++this.personnel[u.side]
     u.defeatedBy=undefined
     u.vacantUntil=undefined
-    u.struckAt=u.actionAt=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
+    u.struckAt=u.actionAt=u.returnedUntil=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
     u.kind = basic(u.slot)
     u.trained = false
     u.group=0
@@ -346,13 +346,13 @@ export class Basin implements BasinView {
     this.wild.loss(u)
     this.fight.stop(u)
   }
-  gain(s: Side, source?: Infantry) {
+  gain(s: Side, source?: Infantry, personal=true) {
     this.award(s, 'commanderDown')
     if (source) {
       source.merit += 5
       source.leaders++
     }
-    this.earn(this.game.heroes[s], 4)
+    if(personal)this.earn(this.game.heroes[s], 4)
   }
   fieldLimit(s: Side) {
     return this.game.size + (this.has(s, 'training') ? extraSlots(this.game.size) : 0)

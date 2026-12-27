@@ -1,5 +1,6 @@
 import { TYPES, type Kind, type Zone } from '../game/content'
-import { STAMINA, MOVES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { STAMINA, TILT, clamp, dist2, isWinding, type Frame, type Side, type Vec } from '../game/model'
+import { boundPose } from './releaseAim'
 import { activeTechnique } from '../game/map'
 import { affected, diveLanding } from '../game/skirmish'
 import { t } from '../i18n'
@@ -241,12 +242,15 @@ export function insideTell(f: Frame, me: Side) {
 }
 export function escapeCue(f: Frame, me: Side) {
   const h = f.heroes[me]
-  const z = insideTell(f, me) ?? f.basin?.zones.find(q=>q.owner===-1&&
-     (q.kind==='spell'||q.kind==='beam'||q.kind==='dive'||q.kind==='slam'||q.kind==='fire')&&affected(q,h))
+  const z = insideTell(f, me) ?? f.basin?.zones.find(q=>q.owner!==me&&
+       ((q.player&&q.kind==='shell') || (q.owner===-1&&
+         (q.kind==='spell'||q.kind==='beam'||q.kind==='dive'||q.kind==='slam'||q.kind==='fire')))
+       &&affected(q,h))
   if (!z || !h.hp) return ''
-  const canCancel = h.act === 'windup' || (h.act === 'light' && (h.time < MOVES.light.wind || h.time >= 0.21))
+  if (boundPose(f,me) || h.act==='stagger') return say('Incoming · Dodge locked','攻击将至 · 暂无法闪避')
+  const canCancel = h.act === 'windup' || (h.act === 'light' && (isWinding(h) || h.time >= 0.21))
   const dash = !h.dash && h.stamina >= STAMINA.dash && (canCancel || h.act === 'idle' || h.act === 'block')
-  const what=z.trail?response(z.trail):z.kind==='beam'?say('Sidestep beam','侧移避开光束'):
+  const what=z.kind==='shell'?say('Leave blast area','离开弹着区'):z.trail?response(z.trail):z.kind==='beam'?say('Sidestep beam','侧移避开光束'):
     z.kind==='fire'?say('Leave the fire','离开火焰'):say('Leave ring','离开红圈')
   return what + (dash ? say(' · Space', ' · 空格') : '')
 }

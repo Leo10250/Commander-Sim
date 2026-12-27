@@ -2,6 +2,7 @@ import { tactics } from './tactics'
 import {
   Button,
   MARCH_SPEED,
+  FIELD,
   ORDERS,
   RUN_SPEED,
   clamp,
@@ -122,7 +123,7 @@ export class Controls {
       }
       if(key==='KeyZ'&&!e.repeat){bindings.closeSkills();bindings.supply();return}
       if(key==='KeyI'||key==='KeyF')bindings.closeSupply()
-      if(bindings.active() && (key==='KeyI'||key==='ArrowLeft'||key==='ArrowRight') && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
+      if(bindings.active() && ['KeyI','ArrowLeft','ArrowRight','PageUp','PageDown'].includes(key) && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
         e.preventDefault()
         return
       }
@@ -326,11 +327,13 @@ export class Controls {
     const dy = this.stick ? this.dy : axis(this.keys, 'KeyS', 'ArrowDown') - axis(this.keys, 'KeyW', 'ArrowUp')
     let held = 0
     for (const bit of this.buttons.values()) held |= bit
+    const point=this.mouse && this.callbacks.point(this.mouse.x,this.mouse.y)
     const march = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
     const scale = march ? MARCH_SPEED / RUN_SPEED / Math.max(1, Math.hypot(dx, dy)) : 1
     return {
       dx: dx * scale,
       dy: dy * scale,
+      ...(point?{ground:{x:clamp(Math.round(point.x),0,FIELD.width),y:clamp(Math.round(point.y),0,FIELD.height)}}:{}),
       aim: this.mouse ? this.callbacks.aim(this.mouse.x, this.mouse.y) : null,
       held: held & 3,
       press: 0,

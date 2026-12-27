@@ -1,8 +1,9 @@
 import { CD, LIGHT_VS_ARMOR, type Fighter, type Strike } from './model'
-import type { TeamView, Armor } from './content'
+import { TYPES, type TeamView, type Armor } from './content'
 import { attackShape } from './weapons'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
+export const RANKS = [6, 16, 32] as const
 export const SKILLS = {
   dodgeTime: 0.18,
   evade: 0.22,
@@ -74,6 +75,7 @@ export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, t
 /** Raw damage against each target before armor, cover and guard. */
 export const duelPower = (power: number) => Math.round(power * 0.56)
 export const splashTroop = (power: number) => power * 0.74
+export const splashShellHero = (power: number) => Math.round(power * 2.4)
 export const splashHero = (power: number) => Math.round(power * 1.77)
 export const splashBuilding = (power: number) => power * 2
 export function structureFactor(h: Fighter, shot: boolean) {
@@ -81,7 +83,7 @@ export function structureFactor(h: Fighter, shot: boolean) {
 }
 export function hitLimit(h: Fighter, move: Strike) {
   return move === 'light'
-    ? attackShape(h, move).lane
+    ? attackShape(h, move).lane || (h.kind && TYPES[h.kind].attack==='ram')
       ? 1
       : h.weapon === 'greatsword'
         ? 4

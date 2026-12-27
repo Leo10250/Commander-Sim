@@ -15,6 +15,7 @@ import { flag } from './terrain'
 import { careSite } from './aid'
 import { isSpecial,majorDetails,tell } from './majorFX'
 import { CARE } from '../game/care'
+import { lob } from './releaseAim'
 
 const ink = '#11203a',
   gold = '#ffe176',
@@ -40,7 +41,7 @@ function path(g: Brush, z: Zone) {
   } else g.arc(z.tx, z.ty, z.radius, 0, tau)
 }
 
-function threat(g: Brush, z: Zone, side: Side, scale: number) {
+function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
   const a = clamp(1 - z.left / z.total, 0, 1),
     own = z.owner === side
   const safe = z.kind === 'ward'
@@ -119,12 +120,13 @@ function threat(g: Brush, z: Zone, side: Side, scale: number) {
     g.stroke()
   } else if (!ongoing) {
     g.beginPath()
-    g.arc(z.tx, z.ty, z.radius * a, 0, tau)
+    g.arc(z.tx, z.ty, z.radius * (z.player && z.kind === 'shell' ? 1 - a : a), 0, tau)
     g.fillStyle = color + '50'
     g.fill()
     g.strokeStyle = '#fff7e0'
     g.lineWidth = 1.8 / scale
     g.stroke()
+    if (z.kind === 'shell' && z.player) lob(g,z,scale,quiet)
     if (z.kind === 'volley') {
       for (let j = 0; j < 6; j++) {
         const x = z.tx + Math.cos(j * 1.047) * z.radius * 0.55,
@@ -155,17 +157,8 @@ function threat(g: Brush, z: Zone, side: Side, scale: number) {
   g.restore()
 }
 
-export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean) {
-  const v = f.basin
-  if (!v) return
-  const h = f.heroes[me]
-  const fighting=combatDanger(f,me)
-  const service=!fighting&&careSite(f,me)
-  const nearAsset=(p:Vec)=>SIDES.some(s=>{
-    const u=f.armies[s][v.teams[s].major]
-    return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
-  })
-  const text = (at: Vec, dy: number, what: string, color = gold, size = 14) => {
+function fieldText(g: Brush, scale: number) {
+  return (at: Vec, dy: number, what: string, color = gold, size = 14) => {
     g.save()
     translate(g, at)
     g.scale(1 / scale, 1 / scale)
@@ -180,6 +173,20 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.fillText(what, 0, yy)
     g.restore()
   }
+}
+
+export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean) {
+  const v = f.basin
+  if (!v) return
+  const h = f.heroes[me]
+  const opponent=f.heroes[foe(me)]
+  const fighting=combatDanger(f,me)||(opponent.hp>0 && dist2(h,opponent)<240**2)
+  const service=!fighting&&careSite(f,me)
+  const nearAsset=(p:Vec)=>SIDES.some(s=>{
+    const u=f.armies[s][v.teams[s].major]
+    return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
+  })
+  const text=fieldText(g,scale)
   const bar = (at: Vec, dy: number, amount: number, color: string, w = 52) => {
     g.fillStyle = ink
     g.fillRect(at.x - w / 2 - 2, at.y * TILT + dy - 2, w + 4, 7)
@@ -209,9 +216,15 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const color = paint(p.owner)
     const labelY = p.name === 'keep' ? -108 : -62
     // Keep both capture labels together above the live fighter and arrow.
-    const gap = ((p.y - h.y) * TILT + labelY) * scale
-    const avoid = Math.abs(p.x-h.x)*scale < 158 && gap > -51 && gap < 50
-    const dy = avoid ? labelY - (gap+56)/scale : labelY
+    let dy = labelY
+    // The marker is in CSS pixels above a zoomed body. Preserve both, even
+    // when one of the two leaders is a mounted archer or a tall major.
+    for (const actor of f.heroes) {
+      if (!actor.hp || Math.abs(p.x-actor.x)*scale >= 158) continue
+      const gap = ((p.y - actor.y) * TILT + dy) * scale
+      const above = 45*scale + 29
+      if (gap > -above && gap < 50) dy -= (gap + above) / scale
+    }
     g.save()
     g.setLineDash([9, 8])
     g.lineWidth = 2 / scale
@@ -225,6 +238,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (owned) {
       translate(g, p)
       g.translate(32, -16)
+      if (f.heroes.some(actor=>actor.hp&&Math.abs(p.x+32-actor.x)<38&&Math.abs((p.y-actor.y)*TILT-16)<47))
+        g.globalAlpha=.34
       const height=!quiet && p.raisedAt ? 17+19*clamp((f.tick-p.raisedAt)/46,0,1) : 36
       flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era)
     }
@@ -471,19 +486,34 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   let trails=0
   const limit=(f.size>=250||fighting)?6:16
-  // Keep hostile, actionable warnings on top of decorative trails.
+  // Ordinary tracers alone share this budget. Avoid painting even friendly
+  // warnings under a pile of later decorative shots.
   for (const z of v.zones) {
-    if(isSpecial(z))continue
-    if((z.kind==='arrow'||z.kind==='shot')&&trails++>=limit)continue
-    threat(g, z, me, scale)
-    if (z.kind === 'volley')
-      text(z, -37, (z.owner === me ? '' : 'Q · ') + t('volley'), z.owner === me ? gold : '#ffaea3')
+    if(z.kind!=='arrow'&&z.kind!=='shot')continue
+    if(trails++>=limit)break
+    threat(g,z,me,scale,quiet)
+  }
+  for(const z of v.zones) {
+    if(z.owner!==me||z.kind==='arrow'||z.kind==='shot'||isSpecial(z))continue
+    threat(g,z,me,scale,quiet)
+    if(z.kind==='volley')text(z,-37,t('volley'))
   }
   g.save()
   if(v.zones.some(z=>z.owner!==me&&isSpecial(z)))g.globalAlpha*=.38
-  for(const z of v.zones)if(z.owner===me&&isSpecial(z))threat(g,z,me,scale)
+  for(const z of v.zones)if(z.owner===me&&isSpecial(z))threat(g,z,me,scale,quiet)
   g.restore()
-  for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale)
+}
+
+// Always after friendly previews, ornament, blood and weapon flashes.
+export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, quiet: boolean) {
+  const v=f.basin!
+  const text=fieldText(g,scale)
+  for(const z of v.zones) {
+    if(z.owner===me||z.kind==='arrow'||z.kind==='shot'||isSpecial(z))continue
+    threat(g,z,me,scale,quiet)
+    if(z.kind==='volley')text(z,-37,'Q · '+t('volley'),'#ffaea3')
+  }
+  for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale,quiet)
   majorDetails(g,f,me,scale,quiet,text)
 }
 
