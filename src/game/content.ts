@@ -1,3 +1,4 @@
+import type { Recruitment } from './economy'
 import type { Order, Pair, Side, Vec } from './model'
 
 // Identity and balanced choices shared by the worker and both renderers. The
@@ -261,13 +262,13 @@ export type TeamView = {
   /** Completed landmarks. An announced choice can still be under construction. */
   phase: number
   commitAt: number
-  bonusUsed: boolean
+  supply: Recruitment
   editing: number
   crew: number
   native: boolean
   available: boolean
   advanceAt: number
-  completion: { at: number; kind: Building; repair: boolean; added: number; before: number } | null
+  completion: { at: number; kind: Building; repair: boolean } | null
   mastery: number
   rageUntil: number
   renown: number

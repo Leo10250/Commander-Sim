@@ -10,7 +10,6 @@ import {
   dist2,
   foe,
   sign,
-  waveLimit,
   type Fighter,
   type Input,
   type Pair,
@@ -43,6 +42,7 @@ import {
   type WorldEvent,
   type Zone,
 } from './content'
+import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { SKILLS } from './skillRules'
 import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
 import { Construction } from './construction'
@@ -61,7 +61,7 @@ function setup(plan: Loadout, size: number): TeamView {
     phase: 0,
     commitAt: 0,
     crew: -1,
-    bonusUsed: false,
+    supply: initialSupply(),
     editing: -1,
     native: false,
     available: true,
@@ -116,6 +116,7 @@ export class Basin implements BasinView {
   stage = 0
   bites: Bite[] = []
   freeze = false
+  readonly supply=new RecruitmentOffice(this)
   readonly land: Construction
   readonly wild: Encounters
   readonly fight: Skirmish
@@ -242,7 +243,7 @@ export class Basin implements BasinView {
     )
   }
   waveLimit(s: Side) {
-    return this.has(s, 'yard') ? waveLimit(this.game.size) : Math.ceil(this.game.size / 10)
+    return waveMax(this.game.size,this.has(s,'yard'))
   }
   waveDestination(s: Side) {
     const t = this.teams[s]
@@ -250,8 +251,7 @@ export class Basin implements BasinView {
     return v && v.owner === s && !v.contested && this.safe(v, s) ? v : undefined
   }
 
-  arrive(u: Infantry, index: number) {
-    const s = u.side
+  arrive(u: Infantry, _index: number, point: Vec) {
     u.kind = basic(u.slot)
     u.trained = u.detached = false
     u.speed = u.base * TYPES[u.kind].speed
@@ -259,11 +259,8 @@ export class Basin implements BasinView {
     u.duty = undefined
     u.rotation = undefined
     u.retiring = u.merit = u.leaders = u.rescues = u.stands = 0
-    const v = this.waveDestination(s)
-    if (v && index < Math.ceil(this.waveLimit(s) / 2)) {
-      u.x = v.x - sign(s) * (30 + this.random() * 50)
-      u.y = v.y + this.random() * 68 - 34
-    }
+    u.x=point.x
+    u.y=point.y
   }
   safe(pos: Vec, s: Side) {
     const e = foe(s),
@@ -541,9 +538,11 @@ export class Basin implements BasinView {
         t.squad.y = goal.y
       }
       this.strengths[s] = this.game.army.count(h)
+      this.supply.tick(s)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
       if (this.game.tick % 12 === 0) {
+        this.supply.preview(s)
         const point = this.waveDestination(s)
         t.waveSite = point ? this.sites.indexOf(point) : -1
       }

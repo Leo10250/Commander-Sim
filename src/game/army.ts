@@ -229,7 +229,7 @@ export class Army {
 
   private advanceWave(hero: Fighter, basin?: Basin) {
     const s = hero.side
-    if (!this.reserves[s]) return
+    if (!basin && !this.reserves[s]) return
     // A building may have fallen or been replaced on the same step as this wave.
     const cap = basin?.fieldLimit(s) ?? this.total
     const available = cap - this.count(hero)
@@ -259,12 +259,13 @@ export class Army {
       basin?.waveLimit(s) ?? waveLimit(this.total),
       waiting.length,
     )
-    for (let i = 0; i < limit; i++) {
+    const plan=basin?.supply.plan(s,limit)
+    const sent=plan?.length??limit
+    for (let i=0;i<sent;i++) {
       this.reinforce(waiting[i])
-      basin?.arrive(waiting[i], i)
+      if (plan && basin) basin.arrive(waiting[i],i,plan[i])
     }
-    if (basin && limit > 0) basin.teams[s].escort = false
-    this.wave[s] = this.reserves[s] && lost > limit ? WAVE_PERIOD : 0
+    this.wave[s]=(basin || this.reserves[s]) && Math.min(lost,available)>sent?WAVE_PERIOD:0
   }
 
   private linkGrid() {

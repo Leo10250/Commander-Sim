@@ -4,7 +4,7 @@ import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t, type Word } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
-import { slotLabel,landmarkRule,commitLabel, counter, effect, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
+import { rateChange, slotLabel,landmarkRule,commitLabel, counter, effect, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
 import { icon } from './icons'
 
 export const progressMarkup = () => `
@@ -193,7 +193,7 @@ export class Progress {
       (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))
     const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     this.put('#threatened',danger? join('! '+t(danger.kind),danger.down>0?t('disabled'):pct(danger.hp/danger.max),
-      danger.kind==='yard'&&lossText(f,s,'yard',danger)):rally?say('Unsafe rally → Camp','集结地有危险 → 主营增援'):'',true)
+      danger.kind==='yard'&&lossText(f,s,'yard',danger)):rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
     const nextPoint=team.focus
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {
@@ -219,14 +219,24 @@ export class Progress {
     this.put('#opponent',f.tick<this.until?this.opposition:'',true)
     const finish=team.completion
     if (continuous && finish && finish.at>this.lastInitial && finish.at!==last.completion?.at) {
-      const k=finish.kind, added=finish.added
-      const result = added ? t('reserves')+' '+finish.before+' → '+(finish.before+added)+' (+'+added+')' :
-        k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+(f.size+Math.floor(f.size/5)) :
-        k==='yard'?say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15) : k==='barracks'?say('Already granted','已领取奖励'):detail(k)
+      const k=finish.kind
+      const result=k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+team.cap :
+        k==='yard'?say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15) : detail(k)
       this.showResult=join(t(k),t(finish.repair?'repaired':'bonus'),result)
       this.resultUntil=f.tick+216
-      const count=this.element('.team.'+(s?'red':'blue')+' .remaining')
-      if(added) { count.classList.remove('flash'); requestAnimationFrame(()=>count.classList.add('flash')) }
+    }
+    const delta=team.supply.change
+    if(continuous && delta && delta.at>this.lastInitial && delta.at!==last.supply.change?.at) {
+      const place=delta.site===-2?say('Multiple sites','多处据点'):siteName(v,delta.site)
+      const effect=delta.to<delta.from ? say('Barracks offline','兵营停产') : say('Barracks active','兵营投产')
+      this.showResult=join(place,effect,rateChange(f.size,delta.from,delta.to))
+      this.resultUntil=f.tick+260
+      const count=this.element('.team.'+(s?'red':'blue')+' .rate')
+      count.classList.remove('flash')
+      requestAnimationFrame(()=>count.classList.add('flash'))
+    } else if(continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
+      this.showResult=say('Reserves empty · Recruiting · Build barracks for faster recovery','预备兵耗尽 · 正在征募新兵，建造兵营可加速')
+      this.resultUntil=f.tick+215
     }
     if (continuous && team.firstBow && !last.firstBow && this.resultUntil<=f.tick) {
       this.showResult=t('firstArchers')+' · '+say('Trained','已完成训练')
@@ -238,7 +248,7 @@ export class Progress {
       const lost=BUILDINGS.find(k=>k===extra)
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
-    const failed=team.note && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
     this.put('#news',(failed && notice) || (f.tick<this.resultUntil ? this.showResult : notice),true)
     this.previous=f
   }

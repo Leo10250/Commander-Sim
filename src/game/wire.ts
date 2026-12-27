@@ -139,7 +139,7 @@ function valid(s: Summary) {
       s.count[side] > slots(s) ||
       !Number.isInteger(s.reserves[side]) ||
       s.reserves[side] < 0 ||
-      s.reserves[side] > reserveSize(s.size) + (slots(s) - s.size) ||
+      s.reserves[side] > reserveSize(s.size) ||
       !Number.isFinite(s.wave[side]) ||
       s.wave[side] < 0 ||
       s.wave[side] > WAVE_PERIOD ||

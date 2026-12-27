@@ -33,7 +33,7 @@ function plotGame(size:40|100|250=40) {
 }
 
 for (const size of [40,100,250] as const) {
-  test('a full village can replace or remove a building without a second payout at '+size,()=>{
+  test('a full village can replace or remove a building without a windfall at '+size,()=>{
     const {b,blue,game,move,confirm,mark,tick}=plotGame(size)
     const before=game.army.reserves[0], slots=b.buildings.length
     const choose=(action:string)=>{
@@ -45,9 +45,9 @@ for (const size of [40,100,250] as const) {
       tick(60*17)
     }
     choose('barracks')
-    const paid=before+Math.floor(size/5)
+    const paid=before
     assert.equal(game.army.reserves[0],paid)
-    assert(blue.bonusUsed)
+    assert.equal(blue.supply.active,1)
     assert(!choices(b,0).some(p=>p.target===0&&p.action==='range'))
     assert.equal(structuresAt(b,0,0).length,1)
     mark()
@@ -63,11 +63,11 @@ for (const size of [40,100,250] as const) {
     assert.equal(structuresAt(b,0,0).length,0)
     assert.equal(b.has(0,'range'),false)
     choose('barracks')
-    assert.equal(blue.completion?.added,0)
+    assert.equal(blue.supply.produced,0)
     assert.equal(game.army.reserves[0],paid)
     assert.equal(b.buildings.length,slots+1)
     assert.equal(b.awards[0].size,1)
-    assert.equal(unpack(pack(game)).basin!.teams[0].bonusUsed,true)
+    assert.equal(unpack(pack(game)).basin!.teams[0].supply.active,1)
   })
 }
 test('a replacement requires two explicit inputs, a local matching plot, a free worker and ownership',()=>{

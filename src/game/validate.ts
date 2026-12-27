@@ -1,3 +1,4 @@
+import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, ORDERS, SIDES, type Vec } from './model'
 import {
   ACTIONS,
@@ -24,6 +25,16 @@ const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && nu
 const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
 const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
 
+function validSupply(r:Recruitment,n:number) {
+  const lane=(v:unknown)=>v==='camp'||v==='rear'||v==='blocked'
+  return !!r && integer(r.active,0,11) && integer(r.progress,0,FULL_RECRUIT-1) &&
+    integer(r.produced,0,4*n) && integer(r.sent,0,waveMax(n,true)) &&
+    integer(r.forward,0,Math.min(r.sent,Math.ceil(waveMax(n,true)/2))) &&
+    integer(r.destination,r.forward?0:-1,r.forward?9:-1) && integer(r.at,0,72000) &&
+    lane(r.rear) && lane(r.origin) && (r.change===null || (!!r.change &&
+      integer(r.change.site,-2,9) && integer(r.change.at,0,72000) &&
+      integer(r.change.from,0,11) && integer(r.change.to,0,11) && r.change.from!==r.change.to))
+}
 function validTarget(p:Plot,view:BasinView) {
   const key=p.action
   if(key==='mend' || key==='fort' || key==='castle') return integer(p.target,0,view.buildings.length-1)
@@ -70,14 +81,13 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.advanceAt,0,72000) ||
       typeof t.available !== 'boolean' ||
       typeof t.native !== 'boolean' ||
-      typeof t.bonusUsed !== 'boolean' ||
+      !validSupply(t.supply,n) ||
       (t.primary !== null && (!FAMILIES.includes(t.primary) || t.era < 1)) ||
       (t.path !== null && (!PATHS.includes(t.path) || family(t.path) !== t.primary || t.era < 2 || t.phase < 1)) ||
       (t.secondary !== null && (!FAMILIES.includes(t.secondary) || t.secondary === t.primary || t.era < 3 || t.phase < 2)) ||
       (t.phase > 0 && !t.primary) || (t.phase > 1 && !t.path) || (t.phase > 2 && !t.secondary) ||
       (t.completion !== null && (!t.completion || !BUILDINGS.includes(t.completion.kind) ||
-        typeof t.completion.repair !== 'boolean' || !integer(t.completion.added,0,extraSlots(n)) ||
-        !integer(t.completion.before,0,n) || !integer(t.completion.at,0,72000))) ||
+        typeof t.completion.repair !== 'boolean' || !integer(t.completion.at,0,72000))) ||
       typeof t.escort !== 'boolean' ||
       typeof t.regrouping !== 'boolean' ||
       (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||

@@ -342,3 +342,19 @@
   .interactions { bottom:206px }
   #hud.basin-hud .announcements,#advance { top:36%; max-width:88vw }
 }
+
+/* The scoreboard remains a compact summary. Z expands the live supply line. */
+.basin-hud .supply {pointer-events:auto;gap:.28em .45em;font-variant-numeric:tabular-nums}
+.supply .rate {color:#9debc6}
+.supply .rate.full {color:#afc8e4}
+.supply .eta:empty {display:none}
+.supply[aria-expanded=true] {box-shadow:0 2px var(--gold)}
+.basin-hud .supply kbd,#supply-info kbd {font:inherit;color:#ffdb89}
+#supply-info:not([hidden]) {position:absolute;right:calc((100% - 100vw) / 2 + var(--gap));top:calc(100% + 10px);z-index:6;width:min(26em,88vw);display:grid;gap:.32em;line-height:1.2;background:#0d1e36f7}
+#supply-info :is(header,div) {display:flex;justify-content:space-between;gap:10px;align-items:center}
+#supply-info header {font-size:1.09em;color:var(--gold);padding-bottom:.35em;border-bottom:1px solid #415c81}
+#supply-info strong {color:#fff0c6;text-align:right}
+#supply-info .stock {width:100%;height:5px;background:#070f21}
+#supply-info i {height:100%;display:block;background:#6ed9ad}
+#supply-info p {font-size:.94em;color:#acc4e5;margin:0;padding:.18em 0 .36em}
+#supply-info p:first-of-type {border-bottom:1px solid #415c81}

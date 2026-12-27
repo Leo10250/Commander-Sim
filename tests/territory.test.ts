@@ -51,7 +51,7 @@ test('a pinned line survives Hold and Charge without chasing a distant target', 
   assert.equal(blue.pin, null)
 })
 
-test('a squad alone can defeat guards, occupy Ashwick, construct and move a finite wave', () => {
+test('a squad alone can defeat guards, occupy Ashwick, construct and move a capped wave', () => {
   const { hero, b, blue, input, game, tick, left } = field(100)
   const town = b.sites[0]
   input({ dispatch: town })
@@ -74,10 +74,10 @@ test('a squad alone can defeat guards, occupy Ashwick, construct and move a fini
   assert.notEqual(barracks.worker, first.slot)
   tick(60 * 13)
   assert.equal(barracks.progress, 1)
-  assert.equal(game.army.reserves[0], 70)
+  assert.equal(game.army.reserves[0], 50)
   assert.equal(blue.points, 57)
   tick(60 * 8)
-  assert.equal(game.army.reserves[0], 69)
+  assert.equal(game.army.reserves[0], 49)
   assert.equal(game.army.count(hero), 100)
   assert(dist2(first, town) < 235 ** 2)
   b.land.hit(barracks, 5555, 1)
@@ -86,7 +86,8 @@ test('a squad alone can defeat guards, occupy Ashwick, construct and move a fini
   input({ interact: true })
   tick(60 * 12)
   assert.equal(barracks.hp, barracks.max)
-  assert.equal(game.army.reserves[0], 69)
+  assert.equal(blue.supply.produced,1)
+  assert.equal(game.army.reserves[0], 50)
 })
 
 test('working yard allows 15 per 100, losing it preserves the five unused reserves', () => {

@@ -164,10 +164,11 @@ export const labels = {
   removed: ['Plot freed', '已腾出建筑名额'],
   editEnded: ['Replacement cancelled', '已取消改建'],
   removePlot: ['Demolish', '拆除'],
+  supplyKey: ['Recruitment, reserves and wave destinations','征兵、预备兵与增援地点'],
   editKey: ['At an ordinary building, start or cancel replacement', '在普通建筑旁开始或取消改建'],
   editTip: [
-    'X marks an ordinary building. Tap G at its footprint to demolish it, or on a different plot to replace it. You lose the old service. Barracks never pay twice. Landmarks use separate slots and lock when work starts.',
-    '在普通建筑旁按 X。原地按 G 拆除，或走到新地块按 G 改建。原建筑效果将消失，兵营奖励不会重复发放。文明地标单独占位，开工后锁定。',
+    'X marks an ordinary building. Tap G at its footprint to demolish it, or on a different plot to replace it. You lose the old service. Losing barracks slows recruitment. Landmarks use separate slots and lock when work starts.',
+    '在普通建筑旁按 X。原地按 G 拆除，或走到新地块按 G 改建。原建筑效果将消失，失去兵营会降低征兵速度。文明地标单独占位，开工后锁定。',
   ],
   changedSite: ['Site changed · Check the new choices', '工地已变更，请重新选择'],
   choiceLocked: ['Work started · Choice locked', '已开工，选择已锁定'],
@@ -243,8 +244,8 @@ export const labels = {
     '击败守卫后，让地面部队在旗帜旁驻留 6 秒。村庄可接收增援。先派出小队，再到码头乘船。',
   ],
   buildTip: [
-    'Tap G by a foundation. A worker will leave your ranks to build. Defend them or keep moving. Barracks add finite reserves. Training grounds raise the field limit.',
-    '在地基旁按 G，士兵会离队施工。可留下掩护或继续前进。兵营提供有限预备兵，训练场提高场上兵力上限。',
+    'Tap G by a foundation. A worker will leave your ranks to build. Defend them or keep moving. Barracks gradually refill reserves. Use Z for recruitment and waves. Training grounds raise the field limit.',
+    '在地基旁按 G，士兵会离队施工。可留下掩护或继续前进。兵营持续充实预备兵，按 Z 可查看征兵与增援，训练场提高场上兵力上限。',
   ],
   pathTip: [
     'Time and victories advance your era. Choose a family in II, a branch in III and an optional outside technique in IV. Hold G and press 1–3, or release to cancel. You can wait.',
@@ -342,7 +343,7 @@ export const details = {
   plating: ['Armored troops take less damage', '军队获得护甲减伤'],
   enchant: ['Enchanted artillery and spells', '强化火炮和法术'],
   ferocity: ['Wounded troops hit harder', '受伤的士兵伤害更高'],
-  barracks: ['More reserves once per side', '一次性增加预备兵'],
+  barracks: ['Recruits reserves over time', '持续征募预备兵'],
   training: ['Increase the active limit', '提高场上兵力上限'],
   range: ['Train more archers', '训练更多弓箭手'],
   smith: ['Faster troop attacks', '提高士兵攻速'],

@@ -101,6 +101,8 @@ const controls = new Controls(field, {
   escape,
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
+  supply:()=>hud.supply?.toggle(),
+  closeSupply:()=>hud.supply?.close()??false,
   interact,
   edit,
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,

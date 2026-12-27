@@ -159,7 +159,7 @@ export const phrases = {
   explainOrders: ['Follow / Hold here / Charge', '跟随 / 就地驻守 / 冲锋'],
   following: ['Hold Shift to march', '按住 Shift 与步兵同行'],
   waveOrders: ['Orders for the next wave', '军令将对下波援军生效'],
-  outOfTroops: ['No troops or reserves', '士兵和预备兵均已耗尽'],
+  outOfTroops: ['Recruiting · Z for waves', '征兵中 · Z 查看增援'],
   defending: ['20% less damage from troops', '守旗中 · 受到的士兵伤害降低 20%'],
   advancing: ['Attacking the enemy camp', '向敌方军营进攻'],
   followInfo: [
@@ -203,8 +203,8 @@ export const phrases = {
     '感叹号提示斧兵即将重劈。可以击倒斧兵、用盾击打断、招架或走出扇形区域。',
   ],
   campTip: [
-    'Camps are exposed by enemy soldiers inside the ring, losing all ground troops or losing both the bastion and muster yard. Each wave spends finite reserves.',
-    '敌方地面士兵进入军营虚线圈、己方地面部队全灭，或同时失去堡垒和集结场，都会使军营暴露。每波增援消耗有限的预备兵。',
+    'Camps are exposed by enemy soldiers inside the ring, losing all ground troops or losing both the bastion and muster yard. Recruits join reserves first. Z shows production and waves.',
+    '敌方地面士兵进入军营虚线圈、己方地面部队全灭，或同时失去堡垒和集结场，都会使军营暴露。新兵先进入预备兵池，按 Z 查看征兵与增援。',
   ],
   respawnTip: [
     'Your commander returns after 30 seconds. Fight as infantry in the meantime. If nobody is left, watch your camp until a wave or your commander arrives. Only camp health decides an army battle.',
@@ -233,7 +233,7 @@ export const phrases = {
   reserves: ['Reserves', '预备兵'],
   nextWave: ['Wave in', '增援倒计时'],
   reinforcements: ['Arrived', '增援'],
-  exhausted: ['Depleted', '已耗尽'],
+  exhausted: ['Recruiting', '征兵中'],
   waitingReturn: ['No soldiers left', '暂无可用士兵'],
   openCamp: ['Enemy troops down · Strike their camp!', '敌方士兵已全灭，直取敌营！'],
   noGuard: ['Your camp is undefended', '我方军营无人守卫'],

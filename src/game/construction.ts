@@ -14,7 +14,6 @@ import {
   PATHS,
   TECHNIQUES,
   TYPES,
-  extraSlots,
   isProject,
   type ProjectOrder,
   type Building,
@@ -429,13 +428,7 @@ export class Construction {
     this.release(b)
     const level = techLevel(b.kind)
     if (level > t.phase) t.phase = level
-    const before = this.b.game.army.reserves[s]
-    const added = b.kind === 'barracks' && !t.bonusUsed ? extraSlots(this.b.game.size) : 0
-    if (added) {
-      t.bonusUsed = true
-      this.b.game.army.reserves[s] += added
-    }
-    t.completion = { at: this.b.game.tick, kind:b.kind, repair:isRepair, added, before }
+    t.completion = { at: this.b.game.tick, kind:b.kind, repair:isRepair }
     if (
       (b.kind === 'gate' || b.kind === 'fort') &&
       !this.b.buildings.some((w) => !w.vacant && w.kind === 'wall' && dist2(w, b) < 84 ** 2)

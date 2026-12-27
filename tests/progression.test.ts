@@ -233,11 +233,11 @@ test('invalid plans and out-of-bounds requests cannot set resources or positions
   for (const s of SIDES) {
     b.teams[s].era = 3
     b.teams[s].cap = 300
-    game.army.reserves[s] = 175
+    game.army.reserves[s] = 125
   }
   const valid = unpack(pack(game))
   assert.equal(valid.armies[1].length, 300)
-  assert.equal(valid.reserves[0], 175)
+  assert.equal(valid.reserves[0], 125)
   b.buildings[0].kind = '<text>' as Building
   assert.throws(() => unpack(pack(game)), /Bad frame/)
 })

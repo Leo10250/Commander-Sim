@@ -21,6 +21,10 @@ import { TYPES, duration } from '../game/content'
 import { miniDetails, progressText } from './basinFX'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, siteName, waveMax } from './insight'
+import { rate } from '../game/economy'
+import { reserveSize } from '../game/model'
+import { perMinute } from './insight'
+import { supplyMarkup,SupplyCard } from './supply'
 import { SkillBar,skillMarkup } from './skills'
 import { icon } from './icons'
 import { small } from '../menu'
@@ -36,6 +40,7 @@ function width(el: HTMLElement, pct: number) {
 export class Hud {
   private root: HTMLElement
   private progress?: Progress
+  supply?:SupplyCard
   skills?:SkillBar
   projects(open: boolean) { this.progress?.projects(open) }
   project(index: number) { return this.progress?.project(index) }
@@ -52,9 +57,10 @@ export class Hud {
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
-      ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
+      ${size?supplyMarkup(side,me):''}</div>`
     this.root.innerHTML = `<div class="scoreboard">
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
+        ${size?'<section id="supply-info" class="plate" hidden></section>':''}
       </div>
       <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span></div>
       <div class="player ${team(me)}">
@@ -95,11 +101,11 @@ export class Hud {
           remaining: find('.team.' + team(s) + ' .remaining'),
           capacity: find('.team.' + team(s) + ' .capacity'),
           eta: find('.team.' + team(s) + ' .eta'),
-          last: -1,
-          added: 0,
-          until: 0,
+          cap:find('.team.'+team(s)+' .store-cap'),
+          rate:find('.team.'+team(s)+' .rate'),
         }))
       : null
+    this.supply=size?new SupplyCard(this.root,me):undefined
     this.skills=new SkillBar(this.root,me)
     const era = size
       ? SIDES.map((s) => {
@@ -150,22 +156,21 @@ export class Hud {
           const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
           const limit = ' · ≤' + waveMax(size,!impaired)
           bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
-          if (bar.last > left) {
-            bar.added = bar.last - left
-            bar.until = f.tick + 120
-          }
-          bar.last = left
-          text(bar.remaining, String(left))
-          const arrived = f.tick < bar.until
+          const q=view?.teams[s].supply
+          text(bar.remaining,String(left))
+          text(bar.cap,'/'+reserveSize(size))
+          text(bar.rate,q?'+'+rate(size,q.active)+perMinute():'')
+          bar.rate.classList.toggle('full',left>=reserveSize(size))
+          const arrived=!!q?.at && f.tick-q.at<150
           bar.eta.classList.toggle('arrived', arrived)
           text(
             bar.eta,
             arrived
-              ? t('reinforcements') + ' +' + bar.added
+              ? q?.sent ? t('reinforcements') + ' +' + q.sent : say('Delayed','延迟增援')
               : !left
                 ? t('exhausted')
                 : f.wave[s]
-                  ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') + limit
+                  ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') + (impaired?limit:'')
                   : '',
           )
         }
@@ -212,6 +217,7 @@ export class Hud {
       text(staminaText, String(Math.floor(h.stamina)))
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
+      this.supply?.update(f)
       this.skills?.update(f)
       autoButton.setAttribute('aria-pressed', String(auto))
       text(autoText, t(auto ? 'on' : 'off'))

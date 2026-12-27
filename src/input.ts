@@ -18,6 +18,8 @@ type Bindings = {
   escape: () => void
   skillKey:(key:string)=>boolean
   closeSkills:()=>void
+  supply:()=>void
+  closeSupply:()=>boolean
   interact: () => void
   edit: () => void
   editing: () => boolean
@@ -67,7 +69,7 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (this.gKey !== 'up') this.endG()
-        else if(bindings.active()&&bindings.skillKey(e.code)) return
+        else if(bindings.active()&&(bindings.closeSupply()||bindings.skillKey(e.code))) return
         else if(bindings.active()&&bindings.editing()) bindings.edit()
         else bindings.escape()
         return
@@ -76,6 +78,8 @@ export class Controls {
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
+      if(key==='KeyZ'&&!e.repeat){bindings.closeSkills();bindings.supply();return}
+      if(key==='KeyI'||key==='KeyG'||key==='KeyT')bindings.closeSupply()
       if(bindings.active() && (key==='KeyI'||key==='ArrowLeft'||key==='ArrowRight') && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
         e.preventDefault()
         return

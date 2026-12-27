@@ -4,7 +4,8 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
-import { MID, dist2, waveLimit, type Frame, type Side } from '../game/model'
+import { MID, dist2, type Frame, type Side } from '../game/model'
+import {rate,waveMax} from '../game/economy'
 import { detail, t, zh } from '../i18n'
 
 // Numbers here describe current rules and actual buildings. Use these same short
@@ -16,7 +17,10 @@ export const siteName = (view: BasinView, i: number) => i < 0 ? t('camp') : view
   ? (view.sites[i].x<MID.x?say('West outpost','西岸哨所'):say('East outpost','东岸哨所')) : t(view.sites[i].name)
 const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
 const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
-export const waveMax = (n:number, active:boolean) => active ? waveLimit(n) : Math.ceil(n/10)
+export {waveMax}
+export const perMinute=()=>say('/min','/分')
+export const rateChange=(size:number,from:number,to:number,short=false)=>
+  (short?'':say('Recruitment ','征兵速度 '))+change(rate(size,from),rate(size,to))+(short?perMinute():say(' per min',' 人/分钟'))
 export const thresholdText = (f:Frame, s:Side, i:number) => {
   const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
   const here = flag.inside?.[s] ?? 0
@@ -45,10 +49,9 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
   const done=say('Already active','效果已生效')
   switch(k) {
     case 'barracks':
-      return team.bonusUsed ? say('Reserves already granted','预备兵奖励已领取') :
-        short ? '+'+bonus+' '+t('reserves') : join(t('reserves')+' '+change(f.reserves[s],f.reserves[s]+bonus),say('once per side','每方限一次'))
+      return rateChange(f.size,team.supply.active,team.supply.active+1,short)
     case 'training':
-      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,f.size+bonus),!short && say('Fills on waves','按波次补充'))
+      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,f.size+bonus),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
     case 'range':
       return twice ? done : join(say('Bows','弓手')+' '+change(pct(archerShare(false)),pct(archerShare(true))), !short && say('Train gradually from II','时代 II 起逐步训练'))
     case 'smith':
@@ -96,6 +99,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const travel = (k || salvage) && say('base + travel','基础工时，另计路程')
   const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
   let result=k ? effect(f,s,k) : detail(a)
+  if(a==='mend' && target?.kind==='barracks' && online(target)) result=say('Already recruiting · Rate unchanged','兵营运作中 · 征兵速度不变')
   let note = ''
   if (a==='sail') {
     result=join(say('Squad at pier → ','码头附近小队 → ')+(p.x<MID.x?say('east bank','东岸'):say('west bank','西岸')), say('Keep the ferry clear','守住渡口'))
@@ -148,7 +152,12 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
     case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,true),waveMax(f.size,false)))
     case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
     case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')
-    case 'barracks': return say('Reserves kept · No second grant','保留已有预备兵 · 不再重复发放')
+    case 'barracks': {
+      const q=f.basin!.teams[s].supply
+      return except && online(except) ? rateChange(f.size,q.active,Math.max(0,q.active-1)) :
+        q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
+          rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
+    }
     default: return techLevel(k) ? join(t('powerLost'), detail(k)) : say('Road opened','通道已开放')
   }
 }

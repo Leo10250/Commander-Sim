@@ -142,11 +142,11 @@ export function observe(g: Battle) {
     impact(from,{...CAMPS[s],owner:s},before-g.camps[s],false,true)
   }
   const arrive = b.arrive.bind(b)
-  b.arrive = (u,i) => {
+  b.arrive = (u,i,...args) => {
     const m = metrics[u.side]
     if (i === 0) m.waves.push({at: sec(g.tick), count:0})
     m.waves.at(-1)!.count++
-    arrive(u,i)
+    arrive(u,i,...args)
   }
   const train = b.train.bind(b)
   b.train = (u,k) => {
