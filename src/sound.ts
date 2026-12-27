@@ -1,0 +1,108 @@
+import { dist2, type Frame, type Side } from './game/model'
+
+// Short, procedural combat cues. No external audio files or music are required.
+export class Sound {
+  enabled = true
+  private ctx?: AudioContext
+  private master?: GainNode
+  private noise?: AudioBuffer
+  private nextFall = 0
+  private warning = ''
+  unlock() {
+    if (!this.enabled || !window.AudioContext) return
+    if (!this.ctx) {
+      const c = this.ctx = new AudioContext({ latencyHint: 'interactive' })
+      this.master = c.createGain()
+      this.master.gain.value = 0.42
+      this.master.connect(c.destination)
+      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
+      const channel = this.noise.getChannelData(0)
+      for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
+  }
+
+  private sweep(f: number, end: number, duration: number, volume: number, type: OscillatorType | 'noise' = 'sine', delay = 0) {
+    if (!this.enabled || !this.ctx || document.hidden) return
+    const ctx = this.ctx
+    const now = ctx.currentTime + delay
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.exponentialRampToValueAtTime(volume, now + Math.min(duration / 6, 0.014))
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    env.connect(this.master!)
+    let source: OscillatorNode | AudioBufferSourceNode, frequency: AudioParam
+    if (type === 'noise') {
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = 0.8
+      filter.connect(env)
+      source = ctx.createBufferSource()
+      source.buffer = this.noise!
+      source.connect(filter)
+      frequency = filter.frequency
+    } else {
+      source = ctx.createOscillator()
+      source.type = type
+      source.connect(env)
+      frequency = source.frequency
+    }
+    frequency.setValueAtTime(f, now)
+    frequency.exponentialRampToValueAtTime(end, now + duration * 0.86)
+    source.start(now)
+    source.stop(now + duration)
+  }
+
+  click() { this.sweep(680, 288, 0.08, 0.28, 'triangle'); this.sweep(5300, 700, 0.07, 0.12, 'noise') }
+  bell() { this.sweep(1080, 1030, 0.38, 0.18); this.sweep(1760, 1680, 0.18, 0.08) }
+
+  frame(f: Frame, self: Side) {
+    if (!this.enabled || !this.ctx) return
+    const me = f.heroes[self]
+    const enemy = f.heroes[1 - self]
+    const signal = enemy.act === 'heavy' || enemy.act === 'rush' ? enemy.act : ''
+    if (signal && signal !== this.warning && dist2(me, enemy) < 300 ** 2) {
+      this.sweep(170, 650, 0.33, 0.12, 'triangle')
+      this.sweep(1800, 5500, 0.38, 0.18, 'noise')
+    }
+    this.warning = signal
+    for (const fx of f.fx) {
+      if (dist2(fx, me) > 520 ** 2) continue
+      const v = fx.side === self ? 1 : 0.58
+      switch (fx.kind) {
+        case 'dash': this.sweep(1100, 135, 0.24, v * 0.57, 'noise'); break
+        case 'light': case 'heavy': case 'bash': case 'rush': case 'chop': {
+          const big = fx.kind === 'heavy' || fx.kind === 'rush'
+          this.sweep(big ? 1550 : 3300, 220, big ? 0.31 : 0.2, v * 0.52, 'noise')
+          this.sweep(big ? 175 : 310, 62, 0.14, v * 0.28, 'triangle')
+          break
+        }
+        case 'guard': case 'parry': case 'interrupt':
+          this.sweep(3870, 820, 0.09, v * 0.45, 'noise')
+          this.sweep(1080, 710, 0.16, v * 0.14, 'triangle')
+          if (fx.kind === 'parry') this.bell()
+          break
+        case 'hit': case 'break': case 'siege':
+          this.sweep(190, 39, 0.22, v * 0.72)
+          this.sweep(2200, 140, 0.19, v * 0.64, 'noise')
+          break
+        case 'fall':
+          if (this.ctx.currentTime > this.nextFall) {
+            this.nextFall = this.ctx.currentTime + 0.11
+            const close = dist2(me, fx) < 115 ** 2
+            this.sweep(1350, 115, 0.15, close ? 0.39 : 0.095, 'noise')
+            this.sweep(145, 46, 0.09, close ? 0.32 : 0.065)
+          }
+          break
+        case 'horn':
+          this.sweep(130, 194, 0.92, v * 0.19, 'sawtooth')
+          this.sweep(132, 196, 0.93, v * 0.19, 'triangle')
+          break
+        case 'return': case 'perfect': this.bell(); break
+        case 'defeat':
+          this.sweep(209, 28, 0.86, v * 0.65, 'triangle')
+          this.sweep(1020, 150, 0.66, v * 0.48, 'noise')
+      }
+    }
+  }
+}

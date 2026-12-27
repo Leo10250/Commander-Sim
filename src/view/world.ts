@@ -1,0 +1,219 @@
+import { Application, Sprite, Texture } from 'pixi.js'
+import {
+  CAMPS, MID, RUN_SPEED, SIDES, TILT, bounds, carriesAxe, clamp, dist2, isStrike, movementFactor,
+  type Fighter, type Frame, type Input, type Side, type Vec,
+} from '../game/model'
+import { canvas, knightAtlas, type Pose } from './art'
+import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
+import { Effects } from './effects'
+
+function pose(h: Fighter, now: number): Pose {
+  switch (h.act) {
+    case 'stagger': return 'recoil'
+    case 'block': return 'guard'
+    case 'bash': return 'bash'
+    case 'windup': return 'lift'
+    case 'dash': return 'sprint'
+    case 'heavy': return h.time < 0.47 ? 'lift' : 'follow'
+    case 'light': return h.time < 0.1 ? 'lift' : h.time < 0.23 ? 'cut' : 'follow'
+    case 'rush': return h.time < 0.68 ? 'guard' : 'cut'
+    default: return !h.moving ? 'idle' : (now % 260 < 130 ? 'walk' : 'stride')
+  }
+}
+
+export class World {
+  private app = new Application()
+  private floor = new Sprite()
+  private overlay = canvas(1, 1)
+  private effects = new Effects(this.overlay)
+  private atlas!: ReturnType<typeof knightAtlas>
+  private tents: Sprite[] = []
+  private sprites: Sprite[] = []
+  private lands = new Map<boolean, Texture>()
+  private previous?: Frame
+  private current?: Frame
+  private at = 0
+  private last = 0
+  private cam = { x: MID.x, y: MID.y }
+  private predicted = { x: 0, y: 0 }
+  private side: Side = 0
+  private scale = 1
+  private zoom = 1
+  private targetZoom = 1
+  private width = 0
+  private height = 0
+  private dpr = 1
+
+  async mount(host: HTMLElement) {
+    const canvasElement = document.createElement('canvas')
+    const gl = canvasElement.getContext('webgl2', { alpha: false, antialias: false, stencil: true })
+    await this.app.init({
+      width: 1, height: 1, preference: gl ? 'webgl' : 'canvas',
+      ...(gl ? { context: gl, canvas: canvasElement } : {}),
+      resolution: 1, antialias: false, autoStart: false, background: '#365c40',
+    })
+    this.app.stop()
+    const surface = this.app.canvas as HTMLCanvasElement
+    host.replaceChildren(surface, this.overlay.canvas)
+    this.atlas = knightAtlas()
+    this.app.stage.addChild(this.floor)
+    for (const side of SIDES) {
+      const g = canvas(114, 92)
+      g.translate(57, 63)
+      pavilion(g, side)
+      const t = Texture.from(g.canvas)
+      t.source.scaleMode = 'nearest'
+      const tent = new Sprite(t)
+      tent.anchor.set(0.5, 63 / 92)
+      this.app.stage.addChild(tent)
+      this.tents.push(tent)
+    }
+    this.resize()
+  }
+
+  private resize() {
+    this.width = window.innerWidth
+    this.height = window.innerHeight
+    this.dpr = Math.min(1.5, window.devicePixelRatio || 1)
+    this.overlay.canvas.width = Math.round(this.width * this.dpr)
+    this.overlay.canvas.height = Math.round(this.height * this.dpr)
+    this.app.renderer.resize(this.width, this.height)
+  }
+
+  prepare(duel: boolean) {
+    if (!this.lands.has(duel)) {
+      const tex = Texture.from(terrain(duel))
+      tex.source.scaleMode = 'nearest'
+      this.lands.set(duel, tex)
+    }
+  }
+
+  reset(side: Side, duel: boolean) {
+    this.prepare(duel)
+    this.floor.texture = this.lands.get(duel)!
+    this.current = this.previous = undefined
+    this.at = this.last = 0
+    this.effects.clear()
+    this.side = side
+    this.zoom = this.targetZoom = duel ? 1 : 1.1
+  }
+
+  zoomBy(amount: number) {
+    this.targetZoom = clamp(this.targetZoom * Math.exp(amount), 0.58, 1.88)
+  }
+
+  aim(x: number, y: number) {
+    const px = x - this.width / 2 - (this.predicted.x - this.cam.x) * this.scale
+    const py = y - this.height / 2 - (this.predicted.y - this.cam.y) * this.scale * TILT
+    return Math.atan2(py / TILT, px)
+  }
+
+  accept(f: Frame) {
+    const now = performance.now()
+    const h = f.heroes[this.side]
+    if (!this.current || this.current.heroes[this.side].slot !== h.slot) {
+      this.predicted = { x: h.x, y: h.y }
+      this.cam = { ...this.predicted }
+    }
+    this.previous = this.current
+    this.at = now
+    this.current = f
+    this.effects.add(f.fx, this.side, now)
+  }
+
+  private follow(f: Frame, cmd: Input, dt: number, delay: number) {
+    const h = f.heroes[this.side]
+    const p = this.predicted
+    const speed = RUN_SPEED * movementFactor(h) * (h.back ? 0.84 : 1)
+    const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
+    const vx = cmd.dx / mag * speed, vy = cmd.dy / mag * speed
+    const dx = h.x + vx * delay, dy = h.y + vy * delay
+    if (dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
+      p.x = h.x; p.y = h.y
+    } else {
+      const ease = 1 - Math.exp(-dt * 22)
+      p.x += vx * dt; p.y += vy * dt
+      p.x += (dx - p.x) * ease; p.y += (dy - p.y) * ease
+    }
+    const duel = f.size === 0
+    const box = bounds(duel)
+    p.x = clamp(p.x, box.x, box.right); p.y = clamp(p.y, box.y, box.bottom)
+    this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-dt * 20))
+    // Equal maximum view area on wide and tall screens.
+    const windowScale = Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
+    this.scale = Math.max(windowScale * this.zoom, this.width / (box.right - box.x + 240),
+      this.height / ((box.bottom - box.y) * TILT + 220))
+    const padX = this.width / 2 / this.scale - 96
+    const padY = this.height / 2 / this.scale / TILT - 112
+    const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
+    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + padX, box.right - padX)
+    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + padY, box.bottom - padY)
+  }
+
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string) {
+    const f = this.current
+    if (!f) return
+    if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
+    const prior = this.previous
+    const dt = clamp((now - this.last) / 1000, 0, 0.06)
+    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014)
+    this.last = now
+    const age = Math.max(0, now - this.at)
+    const alpha = prior ? clamp(age / Math.max(12, (f.tick - prior.tick) * 1000 / 60), 0, 1) : 1
+    const shake = reduced ? 0 : this.effects.shake(now)
+    const z = this.scale
+    const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
+    const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
+    this.floor.scale.set(LAND_SCALE * z)
+    this.floor.position.set(ox - PAD * z, oy - PAD * z)
+    let used = 0
+    const show = (at: Vec, s: Side, hero: boolean, state: Pose, dir: number, flash: boolean, faded = false, axe = false) => {
+      const x = ox + at.x * z, y = oy + at.y * z * TILT
+      if (x < -90 || y < -30 || x > this.width + 90 || y > this.height + 120) return
+      let sprite = this.sprites[used]
+      if (!sprite) {
+        sprite = new Sprite()
+        sprite.anchor.set(0.5, 0.75)
+        this.app.stage.addChild(sprite)
+        this.sprites.push(sprite)
+      }
+      used++
+      sprite.visible = true
+      sprite.texture = this.atlas(s, hero, state, flash, axe)
+      sprite.position.set(Math.round(x), Math.round(y))
+      const unitScale = z * (f.size ? 1 : 1.24)
+      sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
+      sprite.alpha = faded ? 0.68 : 1
+    }
+    const heroes = f.heroes.map((h, s) => {
+      const pos = s === this.side ? this.predicted : h
+      const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
+      return { ...h, x: pos.x, y: pos.y, dir }
+    }) as [Fighter, Fighter]
+    for (const s of SIDES) {
+      const t = this.tents[s]
+      t.visible = !!f.size
+      t.scale.set(z * LAND_SCALE)
+      t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
+      const prev = prior?.armies[s]
+      for (let i = 0; i < f.size; i++) {
+        const u = f.armies[s][i]
+        if (!u.hp) continue
+        const before = prev?.[i]
+        const p = before && before.hp && dist2(before, u) < 10000 ?
+          { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha } : u
+        const raised = i === f.chops[s]?.slot
+        const state = raised ? 'lift' : u.swing > 0 ? (u.swing > 0.11 ? 'cut' : 'follow') :
+          u.moving ? ((now + i * 83) % 340 < 170 ? 'walk' : 'stride') : 'idle'
+        show(p, s, false, state, u.dir, u.hurt > 0.07, !raised && dist2(p, this.predicted) < 36 ** 2,carriesAxe(i))
+      }
+    }
+    for (const s of SIDES) {
+      const h = heroes[s]
+      if (h.hp) show(h, s, !h.back, pose(h, now), h.dir, h.hurt > 0.09, h.invuln > 0 && h.act !== 'dash', carriesAxe(h.slot))
+    }
+    for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
+    this.app.render()
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text)
+  }
+}

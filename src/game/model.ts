@@ -1,0 +1,142 @@
+export type Side = 0 | 1
+export type Vec = { x: number; y: number }
+export type Pair<T> = [T, T]
+export const ARMIES = [0, 40, 100, 250] as const
+export type Army = (typeof ARMIES)[number]
+export const STEP = 1 / 60
+export const RETURN_TIME = 30
+export const HERO_HP = 600
+export const SOLDIER_HP = 48
+export const CAMP_HP = 2100
+export const RUN_SPEED = 205
+export const DASH = 128
+export const CAMP_RADIUS = 66
+export const SIEGE_RADIUS = 132
+export const FIELD = { width: 2120, height: 1160 }
+export const MID = { x: FIELD.width / 2, y: FIELD.height / 2 }
+export const CAMPS: Pair<Vec> = [{ x: 160, y: MID.y }, { x: FIELD.width - 160, y: MID.y }]
+export const TILT = 0.81
+export const ORDERS = ['follow', 'hold', 'charge'] as const
+export type Order = (typeof ORDERS)[number]
+export const SIDES = [0, 1] as const
+
+export const CD = { bash: 3, rush: 6, horn: 20, dash: 0.36 }
+export const STAMINA = { heavy: 20, dash: 25, guard: 10, parry: 15, regen: 25 }
+export const MOVES = {
+  light: { wind: 0.1, recovery: 0.22, reach: 69, arc: 2.12, damage: 54, push: 10 },
+  heavy: { wind: 0.47, recovery: 0.46, reach: 102, arc: 3.46, damage: 126, push: 68 },
+  bash: { wind: 0.05, recovery: 0.25, reach: 61, arc: 2.34, damage: 26, push: 45 },
+  rush: { wind: 0.68, recovery: 0.49, reach: 224, arc: 0, damage: 102, push: 40 },
+}
+export const CHARGE_TIME = 0.32
+export const LIGHT_VS_ARMOR = 30
+export const AXE = { wind: 0.8, reach: 86, arc: 1.95, damage: 64, push: 36 }
+export const carriesAxe = (slot: number) => slot % 7 === 3
+export type Chop = { slot: number; dir: number; time: number }
+export const RUSH_WIDTH = 30
+export const PARRY = 0.17
+export type Strike = keyof typeof MOVES
+export type Action = Strike | 'idle' | 'dash' | 'block' | 'stagger' | 'windup' | 'dead'
+export const isStrike = (act: Action): act is Strike => Object.hasOwn(MOVES, act)
+export const isWinding = (a: Fighter) => isStrike(a.act) && a.time < MOVES[a.act].wind
+
+// Held controls are repeated over the wire. Edges are consumed once, even if the
+// key is pressed and released within the same simulation step.
+export const Button = { attack: 1, block: 2, dash: 4, bash: 8, rush: 16, horn: 32 } as const
+export type Input = {
+  dx: number
+  dy: number
+  aim: number | null
+  held: number
+  press: number
+  auto: boolean
+  order?: Order
+}
+export const neutral = (): Input => ({ dx: 0, dy: 0, aim: null, held: 0, press: 0, auto: false })
+export const facing = (a: Vec, b: Vec) => Math.atan2(b.y - a.y, b.x - a.x)
+export const dist2 = (a: Vec, b: Vec) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
+export const foe = (s: Side): Side => s === 0 ? 1 : 0
+export const sign = (s: Side) => s === 0 ? 1 : -1
+export function bounds(duel: boolean) {
+  const x = duel ? MID.x - 448 : 34
+  const y = duel ? MID.y - 330 : 34
+  return { x, y, right: FIELD.width - x, bottom: FIELD.height - y }
+}
+
+export function hits(a: Vec, angle: number, b: Vec, move: Strike, radius = 0) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const along = dx * Math.cos(angle) + dy * Math.sin(angle)
+  if (move === 'rush') {
+    const cross = dy * Math.cos(angle) - dx * Math.sin(angle)
+    return along >= -radius && along <= MOVES.rush.reach + radius && Math.abs(cross) <= RUSH_WIDTH + radius
+  }
+  const spec = MOVES[move]
+  const d = Math.hypot(dx, dy)
+  return d <= spec.reach + radius && along >= d * Math.cos(spec.arc / 2) - radius
+}
+
+export function inChop(a: Vec, angle: number, b: Vec) {
+  return dist2(a,b) <= AXE.reach ** 2 && Math.cos(facing(a,b) - angle) >= Math.cos(AXE.arc / 2)
+}
+
+export type Fighter = Vec & {
+  side: Side
+  hp: number
+  stamina: number
+  act: Action
+  time: number
+  dir: number
+  moving: boolean
+  bash: number
+  rush: number
+  horn: number
+  dash: number
+  buff: number
+  invuln: number
+  back: number
+  // A possessed infantry slot is omitted from its army until released.
+  slot: number
+  order: Order
+  kills: number
+  downs: number
+  hurt: number
+  chain: number
+}
+
+export type Unit = Vec & {
+  hp: number
+  dir: number
+  swing: number
+  hurt: number
+  moving: boolean
+}
+
+export type FxKind = Strike | 'chop' | 'parry' | 'guard' | 'break' | 'evade' | 'hit' | 'dash' |
+  'horn' | 'defeat' | 'return' | 'fall' | 'interrupt' | 'siege' | 'tired' | 'perfect'
+export type Effect = Vec & { kind: FxKind; side: Side; dir: number; amount: number }
+export type Outcome = Side | 'draw' | null
+export type Summary = {
+  tick: number
+  round: number
+  size: Army
+  heroes: Pair<Fighter>
+  count: Pair<number>
+  chops: Pair<Chop | null>
+  camps: Pair<number>
+  exposed: Pair<boolean>
+  outcome: Outcome
+  fx: Effect[]
+}
+export type Frame = Summary & { armies: Pair<Unit[]> }
+export const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds) % 60).padStart(2, '0')
+
+export function movementFactor(hero: Fighter) {
+  switch (hero.act) {
+    case 'dash': case 'stagger': case 'dead': return 0
+    case 'heavy': case 'rush': return 0.17
+    case 'block': return 0.55
+    case 'windup': case 'light': case 'bash': return 0.79
+    default: return 1
+  }
+}
