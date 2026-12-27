@@ -29,6 +29,12 @@ export const recruits: Partial<Record<Unearthed, Kind>> = {
   warband: 'furyAxe',
   lostArts: 'repairDrone',
 }
+export function salvageRole(l: Loot, study: boolean = !!l.offer?.studying): Kind | undefined {
+  if (study && l.offer) return recruits[l.offer.kind]
+  if (l.kind === 'survivors') return 'orc'
+  if (l.kind === 'salvage') return 'tank'
+  if (l.kind === 'egg') return 'dragon'
+}
 export const champions: Partial<Record<Creature, Unearthed>> = {
   drake: 'taming',
   saucer: 'arsenal',

@@ -231,3 +231,35 @@ test('ferry stays idle when no eligible troop remains or the landing is conteste
   assert.equal(blue.sailing, 0)
   assert(!blue.squads.some(Boolean))
 })
+for (const s of [0, 1] as const)
+  test('a possessed pier guard counts once but never boards or invalidates a room frame · ' + s, () => {
+    const { game, b, tick, input } = field(40)
+    const u = b.units(s),
+      team = b.teams[s],
+      h = game.heroes[s]
+    b.creatures = []
+    b.sites[3].owner = s
+    input({ dispatch: { ...PIERS[s], share: 15, slot: 1 } }, s)
+    tick(2)
+    const guard = u.filter((p) => p.group === 1)
+    assert.equal(guard.length, 6)
+    guard.forEach((p, i) => Object.assign(p, { x: PIERS[s].x + 15 * i, y: PIERS[s].y }))
+    Object.assign(h, PIERS[s], { hp: 0 })
+    tick(2)
+    assert.equal(u[h.slot].group, 1)
+    input({ works: worksOrder(b, 3, 'sail') }, s)
+    tick(2)
+    const crossing = team.squads[0]!
+    assert.equal(crossing.start, 6)
+    assert.equal(crossing.left, 6)
+    assert(team.ferry > 0)
+    for (let n = 0; n < 600; n++) {
+      const f = unpack(pack(game))
+      assert.equal(f.heroes[s].slot, h.slot)
+      assert(f.heroes[s].x < MID.x === (s === 0))
+      tick(2)
+      if (n === 120) assert.equal(guard.filter((p) => p.hp && p.x < MID.x === (s === 1)).length, 5)
+    }
+    assert(!team.sailing)
+    assert(h.back)
+  })

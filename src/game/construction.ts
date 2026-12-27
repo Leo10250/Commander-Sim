@@ -1,4 +1,4 @@
-import { found, discoverable, recruits, riteOpen, markFound, reservedMajor, techniques } from './discoveries'
+import { found, discoverable, salvageRole, riteOpen, markFound, reservedMajor, techniques } from './discoveries'
 import {startCrossing,updateCrossing} from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
 import {generation} from './doctrine'
@@ -193,13 +193,14 @@ export class Construction {
       !(t.pin && TYPES[u.kind].job === 'support')
   }
   private work(p: Structure | Loot, s: Side) {
+    const reward='site' in p ? undefined : salvageRole(p)
     let worker = this.owners.get(p)
-    if (!worker?.hp || worker.duty !== p || worker.group) {
+    if (!worker?.hp || worker.duty !== p || worker.group || worker.kind===reward) {
       this.release(p)
       let best = Infinity
       worker = undefined
       for (const u of this.b.units(s)) {
-        if (!this.available(u)) continue
+        if (!this.available(u) || u.kind===reward) continue
         // Use expected completion time, so a distant specialist does not
         // displace a nearby helper who can finish the job sooner.
         const seconds = 'site' in p ? buildTime(p.upgrade ?? p.kind) : RECOVERY_TIME
@@ -258,12 +259,14 @@ export class Construction {
       this.b.say(s, 'full')
       return
     }
-    if (!this.b.units(s).some((u) => this.available(u))) {
+    const reward=salvageRole(l,study)
+    if (!this.b.units(s).some((u) => this.available(u) && u.kind!==reward)) {
       this.b.say(s, 'noCrew')
       return
     }
     l.owner = s
     if(study&&l.offer)l.offer.studying=true
+    this.work(l, s)
     this.b.say(s,study?'finding':'recovering', l.kind)
   }
   private recover(l: Loot, s: Side) {
@@ -279,16 +282,11 @@ export class Construction {
     const u = this.owners.get(l)
     if (!u?.hp) return
     t.asset = l.kind
-    if(l.offer?.studying){
-      markFound(t,l.offer.kind,this.b.game.tick)
-      const unit=recruits[l.offer.kind]
-      if(unit){
-        this.b.train(u,unit)
-        t.assetSlot=u.slot
-      }
-    } else if (l.kind === 'egg' || l.kind === 'salvage' || l.kind === 'survivors') {
-      this.b.train(u, l.kind === 'egg' ? 'dragon' : l.kind === 'salvage' ? 'tank' : 'orc')
-      t.assetSlot = u.slot
+    if(l.offer?.studying)markFound(t,l.offer.kind,this.b.game.tick)
+    const unit=salvageRole(l)
+    if(unit){
+      this.b.train(u,unit)
+      t.assetSlot=u.slot
     }
     this.b.say(s, l.offer?.studying?'uncovered':'recovered', l.kind)
     this.release(l)
@@ -421,6 +419,7 @@ export class Construction {
         target.progress = 0
       }
       target.work = target.progress < 1 ? undefined : 0
+      this.work(target, s)
       b.say(s, 'working', target.upgrade)
       return
     }
@@ -473,7 +472,7 @@ export class Construction {
     if (level === 1) t.primary = FAMILIES[LANDMARKS.findIndex((k) => k === key)]
     else if (level === 2) t.path = PATHS[FINALS.findIndex((k) => k === key)]
     else t.secondary = FAMILIES[TECHNIQUES.findIndex((k) => k === key)]
-    this.add(s, p.target, key, p)
+    this.work(this.add(s, p.target, key, p), s)
     b.say(s, 'choiceLocked', key)
   }
   private finish(b: Structure) {
@@ -550,6 +549,10 @@ export class Construction {
         } else {
           post.owner = s
           if(post.vacant) continue
+          // Repair restores only the defensive tier the new owner can maintain.
+          if(post.kind==='castle' && t.era<2)post.kind='fort'
+          if(post.kind==='fort' && !t.era)post.kind='bastion'
+          if(post.kind==='fort'||post.kind==='bastion')post.max=structureHealth(post.kind)
           post.hp = 0
           post.down = 6
           post.upgrade = null

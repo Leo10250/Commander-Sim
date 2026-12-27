@@ -318,6 +318,8 @@ export type Destination = Vec & {mission:Mission;site:number;post:number}
 export type Assignment = Vec & {slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
   landingTarget?:number
+  landingSerial?:number
+  postSerial?:number
   left:number; start:number; center:Vec; state:typeof SQUAD_STATES[number]; ordered:number; changed:number
 }
 export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number}
@@ -343,6 +345,7 @@ export type TeamView = {
   crew: number
   native: boolean
   available: boolean
+  onlyHelper?: Kind
   advanceAt: number
   completion: { at: number; kind: Building; repair: boolean } | null
   mastery: number

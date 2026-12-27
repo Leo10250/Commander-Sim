@@ -1,5 +1,6 @@
 import { TYPES, type Kind, type Zone } from '../game/content'
 import { STAMINA, MOVES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { activeTechnique } from '../game/map'
 import { affected, diveLanding } from '../game/skirmish'
 import { t } from '../i18n'
 import { lights, type Brush } from './art'
@@ -180,7 +181,7 @@ export function majorDetails(g: Brush, f: Frame, me: Side, scale: number, quiet:
       k === 'dragon' &&
         q.path === 'mythic' &&
         q.phase === 3 &&
-        q.secondary === 'industry' &&
+        activeTechnique(b, s) === 'industry' &&
         q.assetSlot !== q.major
         ? 'thunder'
         : k,

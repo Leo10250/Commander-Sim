@@ -282,7 +282,7 @@ function loadWorld() {
   return boot
 }
 
-function present(data: ArrayBuffer) {
+function present(data: ArrayBuffer, reconnect = data) {
   if (stage !== 'game' || !world) return
   let f: Frame
   try {
@@ -299,7 +299,7 @@ function present(data: ArrayBuffer) {
   hud.render(f, room?.ping ?? 0, settings.auto)
   sound.frame(f, side)
   if (f.outcome !== null && !ended) {
-    finalPacket = data
+    finalPacket = reconnect
     controls.reset()
     endTimer = window.setTimeout(() => {
       stage = 'end'
@@ -314,10 +314,12 @@ function present(data: ArrayBuffer) {
 function setupWorker() {
   if (engine) return
   engine = new Worker(new URL('./game/runner.ts', import.meta.url), { type: 'module' })
-  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer]>) => {
     if (stage !== 'game') return
-    present(data)
-    room?.send(data, data === finalPacket)
+    if (!Array.isArray(data)) return present(data)
+    const [local,remote]=data
+    present(local,remote)
+    room?.send(remote,remote === finalPacket)
   }
   engine.onerror = () => fail('graphics')
 }

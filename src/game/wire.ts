@@ -9,6 +9,7 @@ import {
   clamp,
   reserveSize,
   type Fighter,
+  type Side,
   type Frame,
   type Input,
   type Pair,
@@ -214,10 +215,20 @@ function valid(s: Summary) {
   )
 }
 
-// Two bytes encode the role and combat assignment including dispatch eligibility.
-// Expansion slots are reserved up front so possession IDs stay stable.
-export function pack(game: Battle): ArrayBuffer {
-  const info = game.summary()
+// Preview state is local to the issuing seat until the simulation commits.
+// Never mutate live teams and never consume the effect queue a second time.
+function forSeat(info:Summary, seat:Side):Summary {
+  const b=info.basin
+  if(!b)return info
+  const enemy=seat===0?1:0
+  const teams:typeof b.teams=[...b.teams]
+  const t=teams[enemy]
+  teams[enemy]={...t,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,
+    squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
+  return {...info, basin:{...b,teams}}
+}
+
+function header(info:Summary) {
   const meta = encode.encode(
     JSON.stringify(compact(info), (_k, v) =>
       typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
@@ -228,7 +239,15 @@ export function pack(game: Battle): ArrayBuffer {
   const view = new DataView(data)
   view.setUint16(0, meta.length)
   new Uint8Array(data, 2, meta.length).set(meta)
-  let i = meta.length + 2
+  return {data, start:meta.length + 2}
+}
+
+// Two bytes encode the role and combat assignment including dispatch eligibility.
+// Expansion slots are reserved up front so possession IDs stay stable.
+function units(game:Battle,info:Summary) {
+  const {data,start}=header(info)
+  const view=new DataView(data)
+  let i=start
   for (const side of SIDES)
     for (const u of game.army.troops[side]) {
       view.setUint16(i, Math.max(0, Math.round(u.x * 4)))
@@ -245,7 +264,20 @@ export function pack(game: Battle): ArrayBuffer {
       }
       i += bytes(info)
     }
-  return data
+  return {data,start}
+}
+
+export function pack(game: Battle, seat:Side=0): ArrayBuffer {
+  return units(game,forSeat(game.summary(),seat)).data
+}
+
+export function packSeats(game:Battle):Pair<ArrayBuffer>{
+  const info=game.summary()
+  const host=units(game,forSeat(info,0))
+  if(!info.basin)return [host.data,host.data.slice(0)]
+  const guest=header(forSeat(info,1))
+  new Uint8Array(guest.data,guest.start).set(new Uint8Array(host.data,host.start))
+  return [host.data,guest.data]
 }
 
 export function unpack(data: ArrayBuffer): Frame {

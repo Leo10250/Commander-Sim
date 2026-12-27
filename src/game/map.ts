@@ -171,15 +171,15 @@ export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?
   if (dist2(pos,end)<36) return end
   const path=detours.get(pos)
   if(path) {
-    if (path.obstacle.hp && path.obstacle.owner===s && path.remaining-- > 0 &&
+    if (solid(path.obstacle) && path.obstacle.owner===s && path.remaining-- > 0 &&
         dist2(path.to,end)<38**2 && dist2(path.corner,pos)>6**2) return path.corner
     detours.delete(pos)
   }
   for(const p of view.buildings) {
-    if(p.span!==undefined || !p.hp || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
+    if(p.span!==undefined || !solid(p) || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
        dist2(pos,p)>165**2 || !cuts(pos,end,p)) continue
     if (dist2(p,end)<(buildingRadius(p.kind)+8)**2) return end
-    const walls=view.buildings.filter(w=>w.span===undefined && w.hp && w.owner===s && w!==work && fortification(w.kind) &&
+    const walls=view.buildings.filter(w=>w.span===undefined && solid(w) && w.owner===s && w!==work && fortification(w.kind) &&
       w.kind!=='gate' && dist2(p,w)<165**2)
     const corner=detour(pos,end,walls,view.freeze)
     if(corner!==end) detours.set(pos,{obstacle:p,to:{x:end.x,y:end.y},corner,remaining:80})
@@ -270,6 +270,14 @@ export function nextProjects(t: TeamView): readonly Project[] {
   if (t.phase === 1 && !t.path) return FINALS.slice(2 * idx, 2 * idx + 2)
   if (t.phase === 2 && !t.secondary) return TECHNIQUES.filter((_, i) => i !== idx)
   return []
+}
+
+// Secondary effects come from their own operating landmark. They are
+// optional, so disabling one never stops ordinary branch training.
+export function activeTechnique(view:BasinView, s:Side) {
+  const team=view.teams[s]
+  return team.phase===3 && team.secondary &&
+    view.buildings.some(p=>p.owner===s && techLevel(p.kind)===3 && online(p)) ? team.secondary : null
 }
 
 export function workingTech(view: BasinView, s: Side) {

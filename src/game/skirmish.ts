@@ -17,7 +17,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, machine, type HazardKind, type Kind, type Mob, type Owner, type Structure, type Zone } from './content'
-import { armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
+import { activeTechnique, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
 import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, WALL_BODY, WALL_FACE } from './rampart'
 import { attackShape, inShape, segment } from './weapons'
 
@@ -178,7 +178,7 @@ export class Skirmish {
       power *= 0.3
     if (u.kind === 'tank') power *= Math.cos(facing(u, from) - u.dir) < -0.45 ? 1.7 : 0.68
     if (u.kind === 'dragon' && u.retiring > 0) power *= 1.65
-    if (t.phase === 3 && t.secondary === 'industry') power *= 0.85
+    if (t.secondary === 'industry' && activeTechnique(this.b,side)) power *= 0.85
     if (this.ward(side, u)) power *= SKILLS.wardTroop
     if (!melee && u.kind === 'pike' && u.wait < 0.5) power *= 0.92
     return Math.max(1, Math.round(power))

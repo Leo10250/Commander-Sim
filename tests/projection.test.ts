@@ -1,0 +1,211 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { field } from './fixture'
+import { pack, packSeats, unpack } from '../src/game/wire'
+import { foe } from '../src/game/model'
+import { choices, worksOrder, activeTechnique, economicPoint, online, PIERS } from '../src/game/map'
+import { crossingPlan } from '../src/game/ferry'
+import { solid } from '../src/game/rampart'
+import { offers, spent } from '../src/game/discoveries'
+
+for (const s of [0, 1] as const) {
+  const e = foe(s)
+  test('only the issuing player receives an uncommitted choice, edit or ferry target · ' + s, () => {
+    const { game, b, tick, input } = field(100)
+    const team = b.teams[s]
+    b.creatures = []
+    team.points = 100
+    tick(8)
+    const p = choices(b, s).find((o) => o.action === 'sanctuary' && o.target === -1)!
+    Object.assign(game.heroes[s], { x: p.x, y: p.y })
+    tick(12)
+    input({ interact: true, expect: { action: p.action, target: p.target } }, s)
+    tick(4)
+    const active = team.commitAt
+    assert(active > game.tick)
+    game.emit('siege', s, p)
+    const frames = packSeats(game).map(unpack)
+    const open = frames[s].basin!.teams[s],
+      enemy = frames[e].basin!.teams[s]
+    assert.equal(open.focus?.action, 'sanctuary')
+    assert.equal(open.commitAt, active)
+    assert.equal(open.note, 'queued')
+    assert.equal(enemy.focus, null)
+    assert.equal(enemy.note, null)
+    assert.equal(enemy.action, null)
+    assert.equal(enemy.commitAt, 0)
+    assert(!enemy.primary)
+    assert.equal(team.commitAt, active)
+    assert(frames[s].fx.length)
+    assert.deepEqual(frames[e].fx, frames[s].fx)
+    assert.deepEqual(frames[e].armies, frames[s].armies)
+    tick(active - game.tick + 8)
+    assert.equal(unpack(pack(game, e)).basin!.teams[s].primary, 'arcane')
+    b.sites[3].owner = s
+    input({ works: worksOrder(b, 3, 'sail') }, s)
+    tick(6)
+    const i = team.sailing - 1
+    assert(i >= 0)
+    team.editing = 0
+    const rejoin = packSeats(game).map((a) => unpack(a).basin!.teams[s])
+    assert.equal(rejoin[e].editing, -1)
+    assert.equal(rejoin[s].editing, 0)
+    assert.equal(rejoin[e].sailing, rejoin[s].sailing)
+    assert(rejoin[s].squads[i]!.landingTarget !== undefined)
+    assert.equal(rejoin[e].squads[i]?.landingTarget, undefined)
+    assert.equal(rejoin[e].squads[i]?.landingSerial, undefined)
+  })
+  test('a ferry guards its destination if the intended producer was replaced during assembly · ' + s, () => {
+    const { b, tick, input } = field(100)
+    b.creatures = []
+    b.sites[3].owner = s
+    const i = e + 4,
+      site = b.sites[i]
+    site.owner = e
+    const target = b.land.add(e, i, 'barracks', economicPoint(site, 0, false, e), true)
+    const index = b.buildings.indexOf(target)
+    assert.equal(crossingPlan(b, s, b.units(s)).post, index)
+    input({ works: worksOrder(b, 3, 'sail') }, s)
+    tick(6)
+    const t = b.teams[s],
+      q = t.squads[t.sailing - 1]!
+    assert.equal(q.landingSerial, target.serial)
+    input({ works: worksOrder(b, i, 'range', index) }, e)
+    tick(60 * 10)
+    assert.notEqual(b.buildings[index].serial, target.serial)
+    assert.equal(q.landingTarget, undefined)
+    for (let j = 0; j < 60 * 40 && t.sailing; j++) tick()
+    assert.equal(t.sailing, 0)
+    assert.equal(q.mission, 'guard')
+    assert.equal(q.post, -1)
+    assert.equal(q.x, PIERS[e].x)
+  })
+  test('a single helper cannot repair two ruins or instantly block enemies with scaffolding · ' + s, () => {
+    const { game, b, tick, input } = field(40)
+    b.creatures = []
+    b.teams[s].points = 100
+    tick(4)
+    const i = b.buildings.findIndex((q) => q.kind === 'bastion' && q.owner === s)
+    input({ works: worksOrder(b, -1, 'fort', i) }, s)
+    tick(60 * 20)
+    const p = b.buildings[i],
+      wing = b.buildings.findIndex((q) => q.kind === 'wall' && q.owner === s)
+    const q = b.buildings[wing],
+      from = { x: p.x + 75, y: p.y },
+      to = { x: p.x - 75, y: p.y }
+    assert(online(p) && online(q))
+    b.land.hit(p, 9999, e)
+    b.land.hit(q, 9999, e)
+    tick(60 * 10)
+    for (const u of b.units(s).slice(1)) u.hp = 0
+    for (const slot of [i, wing]) input({ works: worksOrder(b, -1, 'mend', slot) }, s)
+    tick()
+    assert.equal(p.worker, 0)
+    assert.equal(q.upgrade, null)
+    assert.equal(q.hp, 0)
+    assert(!solid(p) && !b.blocked(from, to, e))
+    assert.equal(b.teams[s].note, 'noCrew')
+    assert(unpack(pack(game, s)))
+    tick(60 * 18)
+    assert(solid(p) && b.blocked(from, to, e))
+    assert.equal(p.worker, -1)
+  })
+  test('a captured castle can be repaired only up to the new ruler’s era · ' + s, () => {
+    const { game, b, tick, input } = field(40)
+    b.creatures = []
+    const i = 4 + s,
+      site = b.sites[i]
+    site.owner = e
+    b.teams[e].era = 2
+    b.teams[e].points = 170
+    game.tick = 60 * 111
+    b.teams[s].era = 1
+    b.teams[s].points = 111
+    const old = b.land.add(e, i, 'castle', { x: site.x + (s ? -148 : 148), y: site.y - 12 }, true)
+    const slot = b.buildings.indexOf(old)
+    Object.assign(game.heroes[s], { x: site.x, y: site.y })
+    for (const [j, u] of b.units(s).entries())
+      if (u.hp) Object.assign(u, { x: site.x + (j % 6) * 4, y: site.y + Math.floor(j / 6) * 4 })
+    input({ order: 'hold' }, s)
+    tick(13 * 60)
+    assert.equal(site.owner, s)
+    assert.equal(old.kind, 'fort')
+    assert(!old.hp)
+    input({ works: worksOrder(b, i, 'mend', slot) }, s)
+    tick(21 * 60)
+    assert.equal(b.teams[s].era, 1)
+    assert(online(old))
+    assert.equal(old.kind, 'fort')
+    assert.equal(old.max, 2120)
+  })
+  test('disable a secondary effect without arresting branch training · ' + s, () => {
+    const { b } = field(40)
+    const t = b.teams[s],
+      u = b.units(s)[0]
+    Object.assign(t, { phase: 3, era: 3, primary: 'arcane', path: 'dragon', secondary: 'industry' })
+    const p = b.land.add(s, -1, 'plating', { x: 500, y: 700 }, true)
+    assert.equal(activeTechnique(b, s), 'industry')
+    assert.equal(b.fight.defend(u, 100, p), 85)
+    b.land.disable(p, 2)
+    assert.equal(b.fight.defend(u, 100, p), 100)
+    p.down = 0
+    assert.equal(b.fight.defend(u, 100, p), 85)
+    b.land.hit(p, 9999, e)
+    assert.equal(activeTechnique(b, s), null)
+    assert.equal(b.fight.defend(u, 100, p), 100)
+  })
+  for (const study of [true, false])
+    test('a same-role recruit cannot consume a reward · ' + s + ' / ' + study, () => {
+      const { game, b, tick, input } = field(40)
+      b.creatures = []
+      b.wild.schedule('orcs', 0)
+      tick(2)
+      const t = b.teams[s],
+        u = b.units(s),
+        fighter = u[0],
+        reward = study ? 'furyAxe' : 'orc'
+      b.train(fighter, reward)
+      const count = () => u.filter((p) => p.hp && p.kind === reward).length
+      const boss = b.creatures.find((p) => p.kind === 'chief')!
+      Object.assign(boss, { x: fighter.x, y: fighter.y })
+      b.wild.damage(boss, 9999, s)
+      b.creatures = []
+      const option = offers(b, s, game.tick)[0]
+      assert.equal(count(), 1)
+      if (study) input({ discover: { id: option.id, kind: option.kind } }, s)
+      else {
+        Object.assign(game.heroes[s], { x: fighter.x, y: fighter.y })
+        tick(6)
+        input({ interact: true, expect: { action: 'survivors', target: option.id } }, s)
+      }
+      tick(2)
+      assert(option.item!.worker >= 0)
+      assert.notEqual(u[option.item!.worker].kind, reward)
+      tick(480)
+      assert.equal(count(), 2)
+      assert.equal(spent(t, 'warband'), study)
+      assert.notEqual(t.assetSlot, 0)
+    })
+}
+
+test('the remaining helper can build but cannot recover an identical role', () => {
+  const { game, b, blue, left, tick, input } = field(40)
+  b.creatures = []
+  b.wild.schedule('orcs', 0)
+  tick(2)
+  const boss = b.creatures.find((p) => p.kind === 'chief')!
+  b.wild.damage(boss, 9999, 0)
+  b.creatures = []
+  for (const u of left) if (u.hp) b.train(u, 'furyAxe')
+  tick(6)
+  const offer = offers(b, 0, game.tick)[0]
+  assert.equal(blue.onlyHelper, 'furyAxe')
+  assert(blue.available)
+  assert.equal(unpack(pack(game, 0)).basin!.teams[0].onlyHelper, 'furyAxe')
+  assert.equal(unpack(pack(game, 1)).basin!.teams[0].onlyHelper, undefined)
+  input({ discover: { id: offer.id, kind: 'warband' } })
+  tick(2)
+  assert.equal(blue.note, 'noCrew')
+  assert.equal(offer.item!.owner, -1)
+  assert(!spent(blue, 'warband'))
+})

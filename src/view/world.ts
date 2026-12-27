@@ -24,7 +24,7 @@ import { canvas, knightAtlas, type Pose } from './art'
 import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { BUILDINGS } from '../game/content'
-import { choices, contain, wallOffsets } from '../game/map'
+import { activeTechnique, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
 import { Ramparts } from './ramparts'
@@ -349,7 +349,7 @@ export class World {
           u.kind === 'dragon' &&
           tech?.phase === 3 &&
           tech.path === 'mythic' &&
-          tech.secondary === 'industry' &&
+          activeTechnique(f.basin!,s) === 'industry' &&
           tech.assetSlot !== i
         if(tech?.major===i){
           // Keep both majors above common ranks, below the two players.

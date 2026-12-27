@@ -99,6 +99,7 @@ export async function observe(host: Page) {
     ) {
       if ((message as { type?: string })?.type === 'start') {
         this.addEventListener('message', ({ data }) => {
+          if (Array.isArray(data)) data=data[0]
           if (!(data instanceof ArrayBuffer)) return
           const n = new DataView(data).getUint16(0)
           const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, n)))

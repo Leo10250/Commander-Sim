@@ -1,7 +1,7 @@
 import { FERRY_TIME, TYPES, isSupport, type BasinView, type Dispatch } from './content'
 import { MID, dist2, foe, type Unit, type Side } from './model'
 import { PIERS, contain, producer, online } from './map'
-import { center, estimate, reserved } from './squads'
+import { center, estimate, membersOf, reserved } from './squads'
 import type { Basin } from './basin'
 
 export const FERRY_SITE = 3
@@ -89,13 +89,14 @@ export function startCrossing(b: Basin, s: Side, pier: Side) {
     u.group = id
     u.rotation = undefined
   }
-  const whole = b.units(s).filter((u) => u.hp && u.group === id)
+  const whole = membersOf(b, s, id)
   const q: Dispatch = {
     ...PIERS[pier],
     mission: 'guard',
     site: -1,
     post: -1,
     landingTarget: post,
+    landingSerial: b.buildings[post]?.serial,
     state: 'march',
     center: center(whole, PIERS[pier]),
     ordered: b.game.tick,
@@ -108,6 +109,19 @@ export function startCrossing(b: Basin, s: Side, pier: Side) {
   t.ferry = 0
   t.squadNews = { id, event: 'ordered', at: b.game.tick }
   b.say(s, 'ferryGo')
+}
+
+// A replacement reuses an array index. Pin the exact construction selected
+// at departure so an order never silently changes to a different building.
+export function landingPost(b: BasinView, s: Side, q: Dispatch) {
+  const p = b.buildings[q.landingTarget ?? -1]
+  return p && p.serial === q.landingSerial && p.owner !== s && !p.vacant && producer(p.kind) && online(p)
+    ? p
+    : undefined
+}
+function clearTarget(q: Dispatch) {
+  q.landingTarget = undefined
+  q.landingSerial = undefined
 }
 
 export function updateCrossing(b: Basin, s: Side) {
@@ -126,19 +140,21 @@ export function updateCrossing(b: Basin, s: Side) {
     t.ferry = t.sailing = 0
     if (q) {
       q.mission = 'return'
-      q.landingTarget = undefined
+      clearTarget(q)
     }
     b.say(s, 'ferryStopped')
     return
   }
+  const post = landingPost(b, s, q)
+  if (!post) clearTarget(q)
   const pier = leaving(q),
     landing = PIERS[foe(pier)]
-  const party = b
-    .units(s)
-    .filter((u) => u.group === id && isGround(u) && atPier(u, pier) && !reserved(b, u))
-    .slice(0, seats)
+  // Count the whole squad for the HUD, but only boat-eligible ground
+  // troops for boarding. A pilot or possessed soldier cannot sail.
+  const eligible = b.units(s).filter((u) => u.group === id && isGround(u) && !reserved(b, u))
+  const party = eligible.filter((u) => atPier(u, pier)).slice(0, seats)
   if (!t.ferry) {
-    if (party.length < Math.ceil(Math.min(seats, q.left) * 0.55)) return
+    if (!party.length || party.length < Math.ceil(Math.min(seats, eligible.length) * 0.55)) return
     t.ferry = FERRY_TIME
     b.say(s, 'sailingNow')
   }
@@ -154,16 +170,14 @@ export function updateCrossing(b: Basin, s: Side) {
     contain(u, b, s)
     u.rotation = undefined
   }
-  const index = q.landingTarget ?? -1,
-    post = b.buildings[index]
-  const attack = post && post.owner !== s && !post.vacant && online(post) && producer(post.kind)
-  q.mission = attack ? 'raid' : 'guard'
-  q.post = attack ? index : -1
-  q.landingTarget = undefined
+  q.mission = post ? 'raid' : 'guard'
+  q.post = post ? q.landingTarget! : -1
+  q.postSerial = post?.serial
+  clearTarget(q)
   q.changed = q.ordered = b.game.tick
   q.state = 'march'
-  q.x = attack ? post.x : landing.x
-  q.y = attack ? post.y : landing.y
+  q.x = post?.x ?? landing.x
+  q.y = post?.y ?? landing.y
   t.sailing = 0
   b.say(s, 'ferryLanded')
 }

@@ -491,7 +491,16 @@ export class Basin implements BasinView {
         t.waveSite = point ? this.sites.indexOf(point) : -1
       }
       if (this.game.tick % 4 === 0) {
-        t.available = this.units(s).some((u) => this.land.available(u))
+        // A recovery must actually change a recruit's role. Remember the
+        // common role only if every eligible helper has the same one.
+        t.onlyHelper=undefined
+        t.available=false
+        for (const u of this.units(s)) {
+          if (!this.land.available(u)) continue
+          if(t.available && t.onlyHelper!==u.kind){ t.onlyHelper=undefined; break }
+          t.available=true
+          t.onlyHelper=u.kind
+        }
         t.focus = h.hp ? this.focus(h) : null
       }
       this.cohesion.update(s)

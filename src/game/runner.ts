@@ -1,7 +1,7 @@
 import { Battle } from './battle'
 import type { Scenario } from './content'
 import { STEP, type Army, type Input, type Side } from './model'
-import { cleanInput, pack } from './wire'
+import { cleanInput, pack, packSeats } from './wire'
 
 export type Control =
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean }
@@ -16,8 +16,13 @@ let battle: Battle | undefined,
   lag = 0
 const last = [0, 0]
 function send() {
-  const data = pack(battle!)
-  self.postMessage(data, { transfer: [data] })
+  if(solo) {
+    const data=pack(battle!)
+    self.postMessage(data,{transfer:[data]})
+    return
+  }
+  const seats=packSeats(battle!)
+  self.postMessage(seats,{transfer:seats})
 }
 
 self.onmessage = ({ data: msg }: MessageEvent<Control>) => {

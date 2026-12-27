@@ -299,7 +299,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
           say('Range ', '射程 ') + shotRange(p.kind) + ' → ' + shotRange(upgrade),
         )
       : action === 'mend'
-        ? join('HP ' + Math.ceil(p.hp) + ' → ' + p.max, description(f, s, p.kind))
+        ? join('HP ' + Math.ceil(p.hp) + ' → ' + (p.span===undefined ? p.max : segmentHP(p.kind==='gate',era)), description(f, s, p.kind))
         : benefit(f, s, p.kind, p)
     const badge = busy(p) ? status(f, p) : can && upgrade ? say('Upgrade', '可升级') : unlock || status(f, p)
     const button = can

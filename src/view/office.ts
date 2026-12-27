@@ -1,6 +1,6 @@
 import { type Frame, type Side, type Input, CAMPS, dist2, foe, type Vec } from '../game/model'
 import { FERRY_TIME, type Building } from '../game/content'
-import { FERRY_SITE, crossingPlan, leaving, seats } from '../game/ferry'
+import { FERRY_SITE, crossingPlan, landingPost, leaving } from '../game/ferry'
 import { destination, picks } from '../game/squads'
 import {
   keyVillage,
@@ -491,16 +491,16 @@ export class Office {
       this.task = duty.job
       enabled = !!this.task
     } else if (ferry) {
-      const plan = crossingPlan(v, s, f.armies[s]),
-        q = team.squads[team.sailing - 1]
-      const target = v.buildings[q ? (q.landingTarget ?? -1) : plan.post]
+      const q = team.squads[team.sailing - 1]
+      const plan = crossingPlan(v, s, f.armies[s],q ? leaving(q):s)
+      const target = q ? landingPost(v,s,q) : v.buildings[plan.post]
       const pier = q ? leaving(q) : s
       const landing = pier === 0 ? say('East pier', '东岸码头') : say('West pier', '西岸码头')
       const goal =
         target && producer(target.kind) && online(target) && target.owner !== s && !target.vacant
           ? target
           : null
-      const n = q ? Math.min(seats, q.left) : plan.party.length
+      const n = plan.party.length
       const trip = team.ferry
         ? say('Boarding ', '登船 ') + Math.ceil(team.ferry) + t('sec')
         : q

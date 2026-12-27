@@ -4,7 +4,7 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
-import { reservedMajor } from '../game/discoveries'
+import { reservedMajor,salvageRole } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
@@ -104,7 +104,9 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
   const builder=old && f.armies[s][old.worker]
   const reuse=builder?.hp && !builder.group && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
+  const drop = salvage && v.loot.find(l=>l.id===p.target)
   const blocked = p.blocked ? t(p.blocked)
+    : drop && team.onlyHelper && team.onlyHelper===salvageRole(drop,false) ? t('noCrew')
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {
     const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
@@ -191,6 +193,6 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
         q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
           rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
     }
-    default: return techLevel(k) ? join(t('powerLost'), detail(k)) : say('Road opened','通道已开放')
+    default: return techLevel(k)===3 ? join(t('techniqueLost'),effect(f,s,k,true)) : techLevel(k) ? join(t('powerLost'), detail(k)) : say('Road opened','通道已开放')
   }
 }

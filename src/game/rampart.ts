@@ -135,7 +135,7 @@ export function entrance(p: Vec, home: boolean, s: Side) {
 export const attachment = (p: Structure) => p.span !== undefined && p.span > 0
 export const edgeOf = (p: Structure) =>
   p.span === undefined ? undefined : layout(p.site, p.owner)?.edges[p.span]
-export const solid = (p: Structure) => p.hp > 0 && (p.span === undefined || p.progress >= 1)
+export const solid = (p: Structure) => p.hp > 0 && p.progress >= 1
 
 export function nearest(edge: Section, from: Vec): Vec {
   const { a, dx, dy, len } = edge

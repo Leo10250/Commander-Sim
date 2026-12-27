@@ -68,7 +68,8 @@ export function destination(
 export function reserved(b: Basin, u: Infantry) {
   const t = b.teams[u.side]
   return !!(
-    u.duty || u.recovering ||
+    u.duty ||
+    u.recovering ||
     u.stun > 0 ||
     b.fight.locked(u) ||
     b.game.army.chops[u.side]?.slot === u.slot ||
@@ -164,7 +165,7 @@ export function estimate(from: Vec, to: Vec, units: Unit[], v: BasinView, s: Sid
   const speed = units.reduce((n, u) => n + TYPES[u.kind!].speed * 74, 0) / units.length
   return Math.max(1, Math.ceil((Math.sqrt(dist2(from, p)) + Math.sqrt(dist2(p, to))) / speed))
 }
-export function center(units: Unit[], fallback: Vec): Vec {
+export function center(units: readonly Vec[], fallback: Vec): Vec {
   let x = 0,
     y = 0
   for (const u of units) {
@@ -172,6 +173,21 @@ export function center(units: Unit[], fallback: Vec): Vec {
     y += u.y
   }
   return units.length ? { x: x / units.length, y: y / units.length } : { x: fallback.x, y: fallback.y }
+}
+
+// The host removes a possessed body's HP from the infantry array while
+// keeping its duty and identity. Count the player's live body exactly once.
+function living(u: Infantry, h: Fighter): Infantry | Fighter | undefined {
+  return u.hp ? u : h.slot === u.slot && h.hp ? h : undefined
+}
+export function membersOf(b: Basin, s: Side, id: number) {
+  const members: Vec[] = []
+  for (const u of b.units(s)) {
+    if (u.group !== id) continue
+    const member = living(u, b.game.heroes[s])
+    if (member) members.push(member)
+  }
+  return members
 }
 
 function report(b: Basin, s: Side, id: number, event: SquadNews['event']) {
@@ -226,15 +242,16 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
     u.group = id
     u.rotation = undefined
   }
-  const members = units.filter((u) => u.hp && u.group === id)
+  const members = membersOf(b, s, id)
   if (op === 'reinforce' && q) {
-    q.left += additions.length
-    q.start = q.left
+    q.left = q.start = members.length
+    q.center = center(members, h)
   } else {
     t.squads[id - 1] = {
       ...goal,
-      left: q?.left ?? members.length,
-      start: q?.left ?? members.length,
+      postSerial: b.buildings[goal.post]?.serial,
+      left: members.length,
+      start: members.length,
       ordered: b.game.tick,
       center: center(members, h),
       changed: b.game.tick,
@@ -267,7 +284,7 @@ export function updateSquads(b: Basin, s: Side) {
       fighting = false
     for (const u of b.units(s)) {
       if (u.group !== id) continue
-      const body = u.hp ? u : h.slot === u.slot && h.hp ? h : undefined
+      const body = living(u, h)
       if (!body) {
         u.group = 0
         continue
@@ -297,6 +314,7 @@ export function updateSquads(b: Basin, s: Side) {
       q.post >= 0 &&
       (!p?.hp ||
         p.vacant ||
+        (q.postSerial !== undefined && q.postSerial !== p.serial) ||
         dist2(q, contact(p, q)) > 4 ** 2 ||
         (p.owner === s && q.mission !== 'guard') ||
         (p.owner !== s && q.mission === 'guard'))
@@ -304,6 +322,7 @@ export function updateSquads(b: Basin, s: Side) {
       const raid = q.mission === 'raid'
       const done = !p?.hp && (raid || q.mission === 'siege')
       q.post = -1
+      q.postSerial = undefined
       q.mission = raid ? 'return' : 'guard'
       if (t.squadNews?.id !== id || t.squadNews.event !== 'raided' || tick - t.squadNews.at > 60)
         report(b, s, id, done ? 'cleared' : 'displaced')
@@ -318,6 +337,7 @@ export function updateSquads(b: Basin, s: Side) {
     if (q.mission === 'raid' && q.left <= q.start * 0.28 && tick - q.ordered > 180) {
       q.mission = 'return'
       q.post = -1
+      q.postSerial = undefined
       report(b, s, id, 'overrun')
     }
     if (q.mission === 'return') {

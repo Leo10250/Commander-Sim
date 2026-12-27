@@ -120,3 +120,50 @@ test('a moving guest orders a remote build, two clients upgrade and an owned fer
     .toBe(true)
   await Promise.all([h.close(), g.close()])
 })
+test('a guest can sail a pier squad while possessing one guard and reconnect in transit', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 40)
+  await observe(h)
+  await fixture(
+    h,
+    `
+    b.creatures=[]
+    b.sites[3].owner=1
+    const pier={x:2080,y:1550}
+    b.command(g,{dispatch:{...pier,share:15,slot:1}},0)
+    const guards=b.units(1).filter(v=>v.group===1)
+    guards.forEach((v,i)=>Object.assign(v,{x:pier.x+15*i,y:pier.y}))
+    Object.assign(g,pier,{hp:0})
+    battle.advance()
+    battle.advance()
+ `,
+  )
+  await fight(h, g)
+  await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(12)
+  const slot = (await state(h)).heroes[1].slot
+  expect(slot).toBeGreaterThanOrEqual(0)
+  await map(g, 1660, 1550)
+  await expect(g.locator('.work-details')).toContainText('小队 5')
+  await office(g, 'submit').click()
+  await expect(h.locator('#threatened')).toContainText('Enemy at the ferry')
+  await expect(g.locator('.work-details')).toContainText('小队 5')
+  await expect(office(g, 'submit')).toContainText('登船')
+  await shot(g, 'work-guard-zh')
+  await g.reload()
+  await stage(g, 'game')
+  await expect(g.locator('.timer')).toHaveText(/^19:/)
+  const snap = await state(h)
+  expect(snap.basin!.teams[1].squads[0]?.left).toBe(6)
+  await expect
+    .poll(async () => (await state(h)).basin!.teams[1].squads[0]?.mission, { timeout: 9500 })
+    .toBe('raid')
+  const frame = await state(h)
+  expect(frame.heroes[1].slot).toBe(slot)
+  expect(frame.heroes[1].x).toBeGreaterThan(1660)
+  await expect(g.locator('.timer')).not.toHaveText('19:59')
+  await g.keyboard.press('2')
+  await expect.poll(async () => (await state(h)).heroes[1].order).toBe('hold')
+  await shot(g, 'work-guard-return-zh')
+  await Promise.all([g.close(), h.close()])
+})

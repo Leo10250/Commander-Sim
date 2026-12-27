@@ -1,6 +1,6 @@
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
-import {leaving} from '../game/ferry'
+import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
 import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
 import { buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
@@ -551,7 +551,7 @@ export function ferryMarks(g: Brush,v:BasinView,x:number,y:number,me:Side){
     const t=v.teams[s],q=t.squads[t.sailing-1]
     if(!q)continue
     const a=PIERS[leaving(q)],d=PIERS[foe(leaving(q))],dir=Math.sign(d.x-a.x)
-    const target=v.buildings[q.landingTarget??-1]
+    const target=landingPost(v,s,q)
     g.save()
     const line=s===me?gold:'#ff8168'
     if(s===me&&target?.hp&&!target.vacant&&target.owner!==s){

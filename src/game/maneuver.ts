@@ -21,7 +21,7 @@ import {
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
 import { contact, inside, layout, WALL_FACE } from './rampart'
-import { aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
+import { activeTechnique, aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
@@ -34,8 +34,9 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
     g = b.game
   const h = g.heroes[s],
     at = mark && 'site' in mark ? contact(mark,u) : mark ?? CAMPS[e]
-  const damage = spec.damage * (t.phase === 3 && t.secondary === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
-  const glow = t.phase === 3 && t.secondary === 'arcane'
+  const technique=activeTechnique(b,s)
+  const damage = spec.damage * (technique === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
+  const glow = technique === 'arcane'
   const kind = spec.attack
   const big =
     kind === 'charge' ||

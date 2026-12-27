@@ -111,7 +111,7 @@ export class Progress {
     const valid=choices(v,s,false) // A physical replacement does not consume landmark space.
     const stale=opts.some(o=>!valid.some(p=>p.action===o.action&&p.target===o.target))
     const why = !f.heroes[s].hp?t('waitingReturn'):stale?t('changedSite'):
-      workingTech(v,s)<team.phase?t('powerLost'):
+      workingTech(v,s)<team.phase?t(workingTech(v,s)===2?'techniqueLost':'powerLost'):
       team.phase===3?say('All landmarks built','全部地标已建成'):
       !opts.length?(team.phase>=team.era?
         join(say('Opens in','解锁于'),numerals[team.phase+1],t(ERAS[team.phase+1])) :
@@ -179,7 +179,7 @@ export class Progress {
       v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade))
     const loot=v.loot.find(l=>l.owner===s)
     const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold F to change','长按 F 改选')) :
-      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Repair in B','按 B 修复'),t('powerLost')) :
+      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Repair in B','按 B 修复'),t(techLevel(offline.kind)===3?'techniqueLost':'powerLost')) :
       building ? workText(f,building) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
     this.element('#project').dataset.office=offline?'near/'+offline.site+'/service':building?'near/'+building.site+'/service':loot?'open':'tech'

@@ -45,10 +45,16 @@ function install({seed,hosting}) {
   Worker.prototype.postMessage=function(m,...args) {
     if(m.type==='start') {
       this.addEventListener('message',({data})=>{
+        const peer=Array.isArray(data)?data[1]:null
+        if(peer)data=data[0]
         if(!(data instanceof ArrayBuffer)) return
         const length=new DataView(data).getUint16(0)
         const f=JSON.parse(new TextDecoder().decode(new Uint8Array(data,2,length)))
-        f.bytes=data.byteLength
+        if(peer && f.basin){
+          const bytes=new DataView(peer).getUint16(0)
+          f.basin.teams[1]=JSON.parse(new TextDecoder().decode(new Uint8Array(peer,2,bytes))).basin.teams[1]
+        }
+        f.bytes=Math.max(data.byteLength,peer?.byteLength||0)
         window.matchState=f
       })
       m={...m,scenario:{...m.scenario,seed}}
