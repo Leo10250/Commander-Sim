@@ -177,6 +177,9 @@ export class Battle {
   }
 
   clearHeld(side: Side) {
+    this.basin?.cancelEdit(side)
+    for(const command of this.seats[side].queue)
+      if(command.edit!==undefined&&command.edit>=0)command.rejection??='expiredOrder'
     this.seats[side].buttons()
     this.inputs[side] = neutral()
     const m = this.mem[side]
@@ -315,6 +318,7 @@ export class Battle {
   campHit(side: Side, damage: number, from: Vec) {
     if (!this.exposed[side] || !this.camps[side]) return
     if (this.basin) {
+      if(damage>0)this.basin.land.safety.attacked(side,-1)
       // Outer posts still slow an assault when a scout gets inside the ring.
       // Reducing incoming damage leaves every point already lost permanent.
       const posts =
@@ -715,6 +719,7 @@ export class Battle {
     if (this.army.chops[s]?.slot === unit.slot) this.army.chops[s] = null
     h.parry=0
     h.slot = unit.slot
+    this.basin?.land.releaseSoldier(unit)
     this.basin?.recovery.release(unit)
     this.basin?.fight.inherit(unit,h)
     if (this.basin) {
@@ -877,7 +882,7 @@ export class Battle {
       this.control(h, this.inputs[s])
       this.inputs[s].press = 0
       this.inputs[s].order = undefined
-      this.inputs[s].edit = undefined
+      this.inputs[s].edit = this.inputs[s].editSerial = undefined
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
       this.inputs[s].discover=undefined

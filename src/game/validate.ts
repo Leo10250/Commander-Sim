@@ -3,7 +3,7 @@ import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, SIDES, type Vec } from './model'
 import {
-  DISCOVERIES, ACTIONS, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
+  DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
   KINDS,FAMILIES,TYPES,
   PATHS,
@@ -41,7 +41,7 @@ function validSupply(r:Recruitment,n:number) {
 function validTarget(p:Plot,view:BasinView) {
   const key=p.action
   if(key==='gate')return integer(p.target,-1,view.sites.length-1)&&!!layout(p.target,0)
-  if(key==='mend' || key==='fort' || key==='castle') return integer(p.target,0,view.buildings.length-1)
+  if(key==='mend' || key==='restart' || key==='fort' || key==='castle') return integer(p.target,0,view.buildings.length-1)
   if(key==='sail' || key==='rally') return integer(p.target,0,view.sites.length-1)
   if(key==='cancelClaim'||key==='claim'||PRIZES.some(k=>k===key)) return integer(p.target,1,10000)
   return integer(p.target,-1,view.sites.length-1)
@@ -91,6 +91,18 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.ground,0,cap) ||
       !worker(t.crew) ||
       !integer(t.commitAt,0,72500) ||
+      !t.maintenance || typeof t.maintenance.available!=='boolean' || typeof t.maintenance.auto!=='boolean' || typeof t.maintenance.improve!=='boolean' ||
+      typeof t.maintenance.paused!=='boolean' || !t.maintenance.queue ||
+      typeof t.maintenance.queue!=='object'||Array.isArray(t.maintenance.queue)||
+      Object.entries(t.maintenance.queue).some(([k,value])=>!integer(+k,0,v.buildings.length-1) ||
+        String(+k)!==k || !value || !QUEUES.includes(value) || v.buildings[+k]?.owner!==v.teams.indexOf(t) ||
+        !!v.buildings[+k].vacant) ||
+      (t.maintenance.blocked!==undefined&&(!t.maintenance.blocked ||
+        typeof t.maintenance.blocked!=='object' || Array.isArray(t.maintenance.blocked)||
+        Object.entries(t.maintenance.blocked).some(([k,val])=>!integer(+k,0,65)||String(+k)!==k||
+          val===undefined||!number(val,.1,12)))) ||
+      (t.pending!==undefined && (!t.pending||!t.commitAt||!isProject(t.pending.action)||
+        !integer(t.pending.target,-1,9)||t.pending.raised===undefined||!integer(t.pending.raised,0,72000))) ||
       !integer(t.advanceAt,0,72000) ||
       typeof t.available !== 'boolean' ||
       (t.onlyHelper !== undefined && !KINDS.includes(t.onlyHelper)) ||
@@ -165,7 +177,7 @@ export function validBasin(v: BasinView, n: number) {
           !ACTIONS.includes(t.focus.action) ||
           (t.focus.replaces!==undefined && (!integer(t.focus.replaces,0,v.buildings.length-1)|| t.focus.replaces!==t.editing)) ||
           !validTarget(t.focus,v) ||
-          (t.focus.blocked !== undefined && !['full', 'noCrew', 'occupied'].includes(t.focus.blocked))))
+          (t.focus.blocked !== undefined && !['full', 'noCrew', 'occupied', 'unsafe', 'repairFirst'].includes(t.focus.blocked))))
     )
       return false
   }
@@ -222,6 +234,9 @@ export function validBasin(v: BasinView, n: number) {
         number(p.hp) &&
         number(p.max, 1) &&
         p.hp <= p.max &&
+        (p.scar === undefined || p.scar===true) &&
+        (p.clear === undefined || number(p.clear, 0, 12)) &&
+        (p.outage === undefined || number(p.outage, 0, 20)) &&
         (p.work === undefined || number(p.work, 0, 1)) &&
         number(p.progress, 0, 1) &&
         number(p.down) &&

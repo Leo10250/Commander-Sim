@@ -42,7 +42,7 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { RANKS, SKILLS } from './skillRules'
-import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
+import { AUTOMATION, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
@@ -65,6 +65,7 @@ function setup(plan: Loadout, size: number): TeamView {
     secondary: null,
     phase: 0,
     commitAt: 0,
+    maintenance: { available:false, auto: AUTOMATION, improve:false, paused:false, queue:{} },
     crew: -1,
     supply: initialSupply(),
     aid:{post:-1,wait:0,interrupt:-1,restored:0},
@@ -199,12 +200,13 @@ export class Basin implements BasinView {
   }
   award(s: Side, what: keyof typeof REWARDS, id = 0) {
     const k = what + id
-    if (this.awards[s].has(k)) return
+    if (this.awards[s].has(k)) return false
     this.awards[s].add(k)
     const team = this.teams[s]
     team.points += REWARDS[what]
     team.gain = what
     team.gainAt = this.game.tick
+    return true
   }
   earn(h: Fighter, amount: number, parry = false) {
     if (h.back) return
@@ -327,6 +329,7 @@ export class Basin implements BasinView {
     }
   }
   lost(u: Infantry) {
+    this.land.releaseSoldier(u)
     this.recovery.release(u)
     this.cohesion.lost(u)
     u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
@@ -367,7 +370,6 @@ export class Basin implements BasinView {
       this.say(s, 'nextEra')
       this.nextTraining[s] = this.game.tick + 120
     }
-    t.cap = this.fieldLimit(s)
     const tech = this.tech[s] = workingTech(this,s)
     if (t.era < 1) return
     const needsCrew = !!t.path && tech >= 2 && !t.native && t.major < 0 &&
@@ -392,7 +394,7 @@ export class Basin implements BasinView {
     if (needsCrew && t.path) {
       // Track one real, on-duty-capable survivor without removing it from battle.
       // Do not delay the IV arrival behind the ordinary retraining cooldown.
-      const eligible=candidates.filter(u=>this.land.available(u))
+      const eligible=candidates.filter(u=>this.land.available(u,undefined,false,true))
       const crew = eligible.find((u) => u.slot === t.crew) ??
         eligible.find((u) => (u.kind === 'warrior' || u.kind === 'builder') && u.hp >= TYPES[u.kind].hp * .75) ??
         eligible[0]
@@ -438,7 +440,7 @@ export class Basin implements BasinView {
     if (h.hp > 0) {
       if (cmd.edit!==undefined) {
         if(cmd.edit===-1) this.cancelEdit(s)
-        else if (cmd.edit===nearEdit(this,s,h)) {
+        else if (cmd.edit===nearEdit(this,s,h) && (cmd.editSerial===undefined || cmd.editSerial===this.buildings[cmd.edit].serial)) {
           t.editing=cmd.edit
           this.say(s,'editing')
         } else this.say(s,'changedSite')
@@ -448,12 +450,16 @@ export class Basin implements BasinView {
       else if (cmd.project) this.land.order(s,cmd.project)
       else if (cmd.interact) {
         const p = this.focus(h)
-        if (p?.replaces!==cmd.expect?.replaces || (cmd.expect && (p?.target !== cmd.expect.target || p.action !== cmd.expect.action))) this.say(s,'changedSite')
+        const live=p && expectPlot(this,p)
+        const wanted=cmd.expect
+        if (p?.replaces!==wanted?.replaces || (wanted && (!live || live.target !== wanted.target ||
+          live.action !== wanted.action || (wanted.serial!==undefined && wanted.serial!==live.serial) ||
+          (wanted.raised!==undefined && wanted.raised!==live.raised)))) this.say(s,'changedSite')
         else this.land.act(s,p)
       }
     }
   }
-  private cancelEdit(s:Side) {
+  cancelEdit(s:Side) {
     const team=this.teams[s]
     if(team.editing<0) return
     team.editing=-1
@@ -472,7 +478,7 @@ export class Basin implements BasinView {
     const nearest = plots
       .filter((p) => {
         const target =
-          p.action === 'mend' || p.action === 'fort' || p.action === 'castle' ? this.buildings[p.target] : null
+          serviceAction(p.action) ? this.buildings[p.target] : null
         const radius = target ? Math.max(USE, buildingRadius(target.kind) + 33) : USE
         return dist2(h, p) < radius ** 2
       })
@@ -492,7 +498,6 @@ export class Basin implements BasinView {
         h = this.game.heroes[s]
       if(t.editing>=0 && (!h.hp || !mayEdit(this,s,h,t.editing))) this.cancelEdit(s)
       this.strengths[s] = this.game.army.count(h)
-      this.supply.refresh(s)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
       if (this.game.tick % 12 === 0) {
@@ -503,6 +508,7 @@ export class Basin implements BasinView {
       if (this.game.tick % 4 === 0) {
         // A recovery must actually change a recruit's role. Remember the
         // common role only if every eligible helper has the same one.
+        t.maintenance.available=this.land.batchAvailable(s)
         t.onlyHelper=undefined
         t.available=false
         for (const u of this.units(s)) {
@@ -520,6 +526,13 @@ export class Basin implements BasinView {
     maneuver(this, s, group)
   }
   after() {
+    this.land.after()
+    // Match the first visible repaired or lost frame, including the
+    // last hit after movement. Income was already earned before combat.
+    for(const s of SIDES){
+      this.teams[s].cap=this.fieldLimit(s)
+      this.supply.refresh(s)
+    }
     this.recovery.update()
     // Resolve visible status from actual locks and control after movement.
     for (const s of SIDES) {

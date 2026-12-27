@@ -82,7 +82,7 @@ test('a squad alone can defeat guards, occupy Ashwick, construct and move a capp
   assert.equal(game.army.count(hero), 100)
   assert(dist2(first, town) < 235 ** 2)
   b.land.hit(barracks, 5555, 1)
-  tick(60 * 10)
+  tick(60 * 12)
   Object.assign(hero, target)
   input({ interact: true })
   tick(60 * 12)

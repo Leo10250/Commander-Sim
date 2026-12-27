@@ -21,7 +21,7 @@ export type Path = (typeof PATHS)[number]
 export type Loadout = { weapon: Weapon; armor: Armor; specialty: Specialty }
 export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
-export type ProjectOrder = { action: Project; target: number }
+export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
 export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
@@ -257,6 +257,7 @@ export const NOTICES = [
   'contested',
   'queued',
   'changedSite',
+  'unsafe', 'repairFirst', 'sweepQueued', 'nothingToRepair', 'workFirst', 'workPaused', 'workResumed', 'workRemoved', 'policyChanged', 'projectCanceled',
   'editing',
   'removed',
   'editEnded',
@@ -295,9 +296,20 @@ export const NOTICES = [
   'noTarget',
 ] as const
 export type Notice = (typeof NOTICES)[number]
-export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'claim', 'cancelClaim'] as const
+export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'restart', 'claim', 'cancelClaim'] as const
 // The building center orders work by identity, never by client coordinates.
-export const WORKS=[...ECONOMY,'fort','castle','mend','rally','sail','removePlot'] as const
+export const POLICY = ['sweep','pauseWork','resumeWork','cancelWork','repairOn','repairOff','upgradeOn','upgradeOff','cancelProject'] as const
+export const WORKS=[...ECONOMY,...POLICY,'fort','castle','mend','restart','rally','sail','removePlot','prioritize','skipWork'] as const
+export const QUEUES = ['pass','first','auto','skip'] as const
+export type Maintenance = {
+  available:boolean
+  auto:boolean
+  improve:boolean
+  paused:boolean
+  queue:Partial<Record<number,typeof QUEUES[number]>>
+  /** Unsafe, recently dismantled economy pads, indexed by site and type. */
+  blocked?:Partial<Record<number,number>>
+}
 export type WorksOrder={
   action:typeof WORKS[number]
   site:number
@@ -307,7 +319,7 @@ export type WorksOrder={
 }
 export type ActionName = (typeof ACTIONS)[number]
 export type Owner = Side | -1
-export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
+export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' | 'unsafe' | 'repairFirst' }
 export const MISSIONS=['capture','guard','attack','raid','siege','return'] as const
 export const SQUAD_STATES=['march','combat','capturing','garrison','returning','regroup','short'] as const
 export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered'] as const
@@ -339,6 +351,8 @@ export type TeamView = {
   /** Completed landmarks. An announced choice can still be under construction. */
   phase: number
   commitAt: number
+  pending?: ProjectOrder
+  maintenance: Maintenance
   supply: Recruitment
   aid:{post:number; wait:number; interrupt:number; restored:number}
   editing: number
@@ -409,6 +423,10 @@ export type Structure = Vec & {
   owner: Side
   site: number
   work?: number
+  /** Remaining safety and automatic production locks in seconds. */
+  clear?: number
+  outage?: number
+  scar?: boolean
   hp: number
   max: number
   progress: number

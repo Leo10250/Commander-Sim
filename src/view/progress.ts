@@ -5,7 +5,7 @@ import { portrait,omen } from './weather'
 import { tide } from '../game/raids'
 import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
-import { activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
+import { projectOrder, activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
 import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
@@ -102,8 +102,8 @@ export class Progress {
       this.element('.interactions').classList.remove('choosing')
       return
     }
-    this.options=remotePlots(f.basin,this.me,f.heroes[this.me]).map(({target,action})=>({target,action}))
-    const home=choices(f.basin,this.me,false).flatMap(({action,target})=>target===-1 && isProject(action)?[{action,target}]:[])
+    this.options=remotePlots(f.basin,this.me,f.heroes[this.me]).map(({target,action})=>projectOrder(f.basin!,target,action))
+    const home=choices(f.basin,this.me,false).flatMap(({action,target})=>target===-1 && isProject(action)?[projectOrder(f.basin!,target,action)]:[])
     this.alternate=this.options[0] && this.options[0].target>=0 && home.length?home:undefined
     this.element('.interactions').classList.add('choosing')
     box.hidden=false
@@ -190,15 +190,15 @@ export class Progress {
     const cue=available ? join(instruction(team), say('Hold F','长按 F')) : ''
     this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
     this.put('#path',held(team,!!activeTechnique(v,s)))
-    const offline=v.buildings.find(b=>b.owner===s && techLevel(b.kind) && (!b.hp || b.down>0))
-    const building=v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade) && techLevel(b.kind))??
-      v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade))
+    const offline=v.buildings.find(b=>b.owner===s && !b.upgrade && techLevel(b.kind) && (!b.hp || b.down>0))
+    const building=v.buildings.find(b=>b.owner===s && !b.vacant && (b.upgrade || b.hp&&b.progress<1) && techLevel(b.kind))??
+      v.buildings.find(b=>b.owner===s && !b.vacant && (b.upgrade || b.hp&&b.progress<1))
     const loot=v.loot.find(l=>l.owner===s)
     const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold F to change','长按 F 改选')) :
-      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Repair in B','按 B 修复'),t(techLevel(offline.kind)===3?'techniqueLost':'powerLost')) :
+      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):offline.progress<1?say('Restart in B','按 B 重建'):say('Repair in B','按 B 修复'),t(techLevel(offline.kind)===3?'techniqueLost':'powerLost')) :
       building ? workText(f,building) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
-    this.element('#project').dataset.office=offline?'near/'+offline.site+'/service':building?'near/'+building.site+'/service':loot?'open':'tech'
+    this.element('#project').dataset.office=offline?'near/'+offline.site+'/service/'+v.buildings.indexOf(offline):building?'near/'+building.site+'/service/'+v.buildings.indexOf(building):loot?'open':'tech'
     this.element('#project').classList.toggle('choice',!!cue&&!work)
     const done=team.completion
     const show=team.phase>0&&(fresh(f.tick,team.advanceAt,720) || (done&&techLevel(done.kind)>0&&fresh(f.tick,done.at,720)))
@@ -255,7 +255,7 @@ export class Progress {
     const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     const crossing=enemy.squads[enemy.sailing-1]
     const raid=crossing&&join(say('Enemy at the ferry','敌军渡河'),enemy.ferry?Math.ceil(enemy.ferry)+t('sec'):say('Gathering','集结中'),say('Contest flag','争夺渡口'))
-    this.element('#threatened').dataset.office=threatened?'near/'+threatened.site+'/service':raid?'near/3':'supply'
+    this.element('#threatened').dataset.office=threatened?'near/'+threatened.site+'/service/'+v.buildings.indexOf(threatened):raid?'near/3':'supply'
     const lava=threatened&&ev?.name==='eruption'&&ev.active&&ev.points.some(p=>dist2(p,threatened)<210**2)
     this.put('#threatened',threatened?join('! '+siteName(v,threatened.site),t(threatened.kind),threatened.down>0?t('disabled'):pct(threatened.hp/threatened.max),
         lava?say('Avoid lava','避开熔岩'):say('Defend','速援')):raid?raid:rally?join(siteName(v,team.rally),say('Unsafe · Z routes','受阻 · Z 看改道')):'',true)

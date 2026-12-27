@@ -255,7 +255,18 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   b.land.hit(post, 500, 1)
   Object.assign(hero, { x: post.x - 68, y: post.y })
   input({ interact: true })
+  tick(60 * 12)
+  assert.equal(post.hp,post.max-500)
+  assert.equal(post.worker,-1)
+  Object.assign(hero, { x: post.x - 68, y: post.y })
+  input({ interact: true })
   tick(60 * 20)
+  // The formation moved away during the truce. Allow the helper to
+  // actually walk back to the post, then perform the 14 s repair.
+  if(post.work!==undefined) {
+    assert(post.worker>=0 && post.hp===post.max-500)
+    tick(60*8)
+  }
   assert.equal(post.hp, post.max)
   // Forward defenses cannot substitute for either outer post at home.
   b.land.hit(b.buildings[0], 9000, 1)

@@ -68,7 +68,8 @@ export type Input = {
   pin?: boolean
   interact?: boolean
   edit?: number
-  expect?: Pick<Plot, 'action' | 'target' | 'replaces'>
+  editSerial?: number
+  expect?: Pick<Plot, 'action' | 'target' | 'replaces'> & { raised?: number; serial?: number }
   discover?: import('./content').FindOrder
   project?: ProjectOrder
   works?: WorksOrder

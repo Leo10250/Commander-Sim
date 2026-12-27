@@ -38,7 +38,7 @@ export function installLink({ host, seed, obsolete }) {
     delete f.ack
     for(const h of f.heroes){delete h.guide;delete h.failure}
     for (const team of f.basin?.teams || []) {
-      for (const k of ['onlyHelper', 'focus', 'editing', 'note', 'action', 'noteAt', 'commitAt'])
+      for (const k of ['onlyHelper', 'focus', 'editing', 'note', 'action', 'noteAt', 'commitAt', 'maintenance', 'pending'])
         delete team[k]
       for (const q of team.squads)
         if (q) {

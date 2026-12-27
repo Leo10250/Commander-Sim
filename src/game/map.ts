@@ -332,6 +332,49 @@ export function mayEdit(view:BasinView,s:Side,h:Vec,i:number) {
   return dist2(b.site===-1 ? CAMPS[s] : view.sites[b.site],h) < (b.site===-1 ? 656 : 360)**2
 }
 
+// Centralized site and project identity. Coordinates never cross the command boundary.
+export const AUTOMATION = false
+export const SAFE_SECONDS = 12
+export const PRODUCER_SECONDS = 20
+export function padId(site:number,kind:Building){
+  const index=ECONOMY.findIndex(k=>k===kind)
+  return index<0?-1:(site+1)*ECONOMY.length+index
+}
+export function queueAt(v:BasinView,s:Side,slot:number){
+  return v.teams[s].maintenance.queue[slot]
+}
+export function serviceDelay(p:Structure, automatic=false){
+  return Math.max(p.clear ?? 0,p.down,automatic ? p.outage??0 : 0)
+}
+export function serviceAction(k:unknown): k is 'restart'|'mend'|'fort'|'castle' {
+  return k==='restart'||k==='mend'||k==='fort'||k==='castle'
+}
+export function projectOrder(v:BasinView,site:number,action:Project) {
+  return {action,target:site,raised:v.sites[site]?.raisedAt??0}
+}
+export function expectPlot(v:BasinView,p:Plot) {
+  const service=serviceAction(p.action)
+  const slot=service?p.target:p.replaces
+  const building=slot===undefined?undefined:v.buildings[slot]
+  const place=building?.site??(isProject(p.action)||ECONOMY.some(k=>k===p.action)||p.action==='sail'||p.action==='rally'?p.target:-1)
+  return {action:p.action,target:p.target,replaces:p.replaces,raised:v.sites[place]?.raisedAt??0,serial:building?.serial??0}
+}
+export function nextTier(p:Structure) {
+  return p.kind==='bastion'?'fort':p.kind==='fort'?'castle':undefined
+}
+export function canRestore(p:Structure){
+  return !p.vacant && p.progress===1 && p.hp<p.max
+}
+export function serviceBlock(v:BasinView,s:Side,b:Structure,action:'restart'|'mend'|'fort'|'castle',automatic=false):Plot['blocked'] {
+  const site=v.sites[b.site]
+  if(b.owner!==s||b.vacant||b.upgrade||(b.site>=0&&site?.owner!==s))return 'occupied'
+  if(action==='restart'?(b.hp>0||b.progress>=1||automatic):
+    action==='mend'?!canRestore(b):
+    (nextTier(b)!==action || b.progress<1 || v.teams[s].era<(action==='fort'?1:2)))return 'occupied'
+  if((action==='fort'||action==='castle')&&b.hp<b.max)return 'repairFirst'
+  if(site?.contested||serviceDelay(b,automatic)>0)return 'unsafe'
+}
+
 export function choices(view: BasinView, s: Side, editing=true, replace=editing?view.teams[s].editing:-1): Plot[] {
   const team = view.teams[s],
     result: Plot[] = []
@@ -339,15 +382,11 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     result.push({ action, x: p.x, y: p.y, target, blocked })
   const own = view.buildings.filter((b) => b.owner === s && !b.vacant)
   for (const [id, b] of view.buildings.entries()) {
-    if (b.owner !== s || b.vacant || (b.span!==undefined && b.site>=0 && view.sites[b.site]?.contested)) continue
-    if (!b.hp) {
-      if (b.down <= 0 && (b.site < 0 || view.sites[b.site].owner === s)) here('mend', b, id)
-      continue
-    }
-    if (!online(b) || b.upgrade) continue
-    if (b.kind === 'bastion' && team.era >= 1) here('fort', b, id)
-    else if (b.kind === 'fort' && team.era >= 2) here('castle', b, id)
-    else if (b.hp < b.max) here('mend', b, id)
+    if(b.owner!==s || b.vacant || b.upgrade || (b.site>=0&&view.sites[b.site]?.owner!==s))continue
+    if(canRestore(b)) here('mend',b,id,serviceBlock(view,s,b,'mend'))
+    if(!b.hp && b.progress<1) here('restart',b,id,serviceBlock(view,s,b,'restart'))
+    const tier=nextTier(b)
+    if(tier && b.progress===1 && team.era>=(tier==='fort'?1:2)) here(tier,b,id,serviceBlock(view,s,b,tier))
   }
   for (let i = -1; i < view.sites.length; i++) {
     const home = i < 0
@@ -371,7 +410,8 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
         if (used.some((b) => b.kind === action) || (k >= 3 && action!=='gate' && team.era < 1)) continue
         if (!home && site.name === 'keep' && action !== 'tower' && action !== 'gate') continue
         const p = economicPoint(center, k, home, s)
-        if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(changing?{replaces:replace}:{})})
+        const blocked=team.maintenance.blocked?.[padId(i,action)]?'unsafe':undefined
+        if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(blocked?{blocked}:{}),...(changing?{replaces:replace}:{})})
       }
     }
     if (!home && !keyVillage(site) && site.name !== 'outpost') continue

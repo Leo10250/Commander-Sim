@@ -134,7 +134,7 @@ test('retry only the missing decision on resume, reload continues ids, rematch d
 
 test('host rejects old life, forged position and invalid payload once, no opposing command involved', () => {
   const { wire, issue, receive, execute, worker } = channel()
-  issue({ interact: true, expect: { action: 'claim', target: 1 } })
+  issue({ interact: true, expect: { action: 'claim', target: 1, raised: 0, serial: 0 } })
   issue({ dispatch: { x: 99999, y: 200, slot: 1, op: 'create' } })
   issue({ order: 'hold', pin: true })
   issue({ pin: true })

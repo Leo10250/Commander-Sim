@@ -15,6 +15,7 @@ import {
   type Fighter,
   type Frame,
   type Pair,
+  type Vec,
   type Side,
 } from '../game/model'
 import type { Feedback } from './feedback'
@@ -237,6 +238,7 @@ export class Effects {
     text: (key: string) => string,
     locks: Pair<BodyLock>,
     sidebar: boolean,
+    locate?:Vec,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -309,7 +311,7 @@ export class Effects {
         }
       }
     if (f.basin) {
-      fieldDetails(g, f, me, scale, now, reduced)
+      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar})
       targeting(g, heroes[me], f.basin.zones, scale)
     }
     if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)

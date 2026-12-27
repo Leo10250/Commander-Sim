@@ -3,7 +3,7 @@ import {
   TYPES, archerShare, extraSlots, isProject, majorFor,
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
-import { buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
 import { discoverable,reservedMajor,salvageRole } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
@@ -95,7 +95,7 @@ export const landmarkRule=(phase:number)=>join(
 
 export const commitLabel = () => say('Change within ', '可改选 ')+COMMIT_TICKS/60+t('sec')
 export function buildingAt(v:BasinView,p:Plot) {
-  return p.action==='mend' ? v.buildings[p.target]?.kind : BUILDINGS.find(k=>p.action===k)
+  return p.action==='mend'||p.action==='restart' ? v.buildings[p.target]?.kind : BUILDINGS.find(k=>p.action===k)
 }
 export function reusesWorker(f:Frame,s:Side,old?:Structure) {
   const u=old && f.armies[s][old.worker]
@@ -103,7 +103,7 @@ export function reusesWorker(f:Frame,s:Side,old?:Structure) {
 }
 export function preview(f:Frame,s:Side,p:Plot) {
   const v=f.basin!, a=p.action, team=v.teams[s], k=buildingAt(v,p)
-  const title= a==='mend' && k ? t('mend')+' '+t(k) : t(a)
+  const title= (a==='mend'||a==='restart') && k ? t(a)+' '+t(k) : t(a)
   const salvage=PRIZES.some(x=>x===a)
   const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
   const reuse=reusesWorker(f,s,old)
@@ -117,7 +117,9 @@ export function preview(f:Frame,s:Side,p:Plot) {
     const available=!team.asset&&!v.loot.some(l=>l.owner===s)&&discoverable(v,s,f.tick,drop)
     return {main:title,result:reason,note:available?say('V · Study instead','按 V 可改为研究'):majorSlot?say('One major at a time','主力同时只能有一名'):say('One item at a time','同时仅能持有一件'),blocked:reason}
   }
-  const blocked = p.blocked ? t(p.blocked)
+  const target=k&&serviceAction(a) ? v.buildings[p.target] : null
+  const blocked = p.blocked==='unsafe'&&target ? join(say('Wait for safety','等待安全'),Math.ceil(serviceDelay(target))+t('sec'))
+    : p.blocked ? t(p.blocked)
     : drop && team.onlyHelper && team.onlyHelper===salvageRole(drop,false) ? t('noCrew')
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {
@@ -125,7 +127,6 @@ export function preview(f:Frame,s:Side,p:Plot) {
     return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('All walls and gates removed','同时拆除整圈城防')),
       note:say('F confirms · X cancels','按 F 确认拆除 · 按 X 取消'), blocked:''}
   }
-  const target=k && ['mend','castle','fort'].includes(a) ? v.buildings[p.target] : null
   const site=target?.site??p.target
   const duration=k?buildTime(k):salvage?RECOVERY_TIME:a==='sail'?FERRY_TIME:0
   const travel=(k || salvage) && say('+ travel','+ 路程')
@@ -158,7 +159,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
     note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
       (a==='gate'?join(siteName(v,site),slotLabel(site,team.era,current,false)):'')
   } else if (target) {
-    note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.span===undefined?target.max:segmentHP(target.kind==='gate',team.era)))
+    note=join(siteName(v,site), (a==='mend'||a==='restart') && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
   }
   if(k && careName(k) && a!=='mend') result=join(result,say('Care for ','休整 · ')+careName(k))
   return { main, result, note:blocked||note, blocked }
@@ -167,7 +168,7 @@ export function workText(f:Frame,b:Structure) {
   const u=f.armies[b.owner][b.worker], k=b.upgrade??b.kind
   const work=b.work??b.progress, rate=u?.kind==='builder'?BUILDER_RATE:1
   const secs=Math.ceil((1-work)*buildTime(k)/rate)
-  const wait=b.down>0 ? Math.ceil(b.down)+t('sec') : b.worker<0 ? t('noWorkers') :
+  const wait=b.clear&&(b.upgrade||(b.stalled&&b.scar)) ? say('Wait for safety ','等待安全 ')+Math.ceil(b.clear)+t('sec') : b.down>0 ? Math.ceil(b.down)+t('sec') : b.worker<0 ? t('noWorkers') :
     b.stalled ? (u&&dist2(u,b)>(buildingRadius(b.kind)+30)**2 ? say('En route','赶路中') : say('Under attack','遭袭暂停')) :
     (rate>1?t('builder'):say('Crew','施工'))+' ~'+secs+t('sec')
   return join(t(k),pct(work),wait)

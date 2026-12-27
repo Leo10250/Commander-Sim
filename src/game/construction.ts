@@ -1,16 +1,29 @@
-import { found, discoverable, salvageRole, riteOpen, markFound, reservedMajor, techniques } from './discoveries'
-import {startCrossing,updateCrossing} from './ferry'
+import { WorkQueue } from './maintenance'
+import { SiteSafety } from './siteSafety'
+import {
+  found,
+  discoverable,
+  salvageRole,
+  riteOpen,
+  markFound,
+  reservedMajor,
+  techniques,
+} from './discoveries'
+import { startCrossing, updateCrossing } from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
-import {generation} from './doctrine'
+import { generation } from './doctrine'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { CAMPS, MID, SIDES, dist2, foe, type Side, type Vec } from './model'
 import {
   BUILDINGS,
+  POLICY,
   ECONOMY,
   BUILDER_RATE,
   COMMIT_TICKS,
-  type WorksOrder, type FindOrder, type Opportunity,
+  type WorksOrder,
+  type FindOrder,
+  type Opportunity,
   RECOVERY_TIME,
   FAMILIES,
   FINALS,
@@ -28,6 +41,9 @@ import {
   type Structure,
 } from './content'
 import {
+  serviceAction,
+  serviceBlock,
+  projectOrder,
   structureHealth,
   buildTime,
   buildingRadius,
@@ -54,25 +70,29 @@ const STEP = 1 / 30
 export class Construction {
   private b: Basin
   private owners = new Map<Structure | Loot, Infantry>()
-  // Pending intentions remain worker-private until construction actually starts.
-  private pending: (ProjectOrder | undefined)[] = []
+  readonly safety: SiteSafety
+  private queue: WorkQueue
+  private finishing: Structure[] = []
+  private closing: Structure[] = []
   private nextId = 0
   private bonus = [0, 0]
   private disarmed = new Set<number>()
   private disputed = new Set<number>()
-  private projectNo=0
+  private projectNo = 0
   constructor(b: Basin) {
     this.b = b
+    this.safety = new SiteSafety(b)
+    this.queue = new WorkQueue(b)
   }
 
-  add(s: Side, site: number, kind: Building, p: Vec, built = false, replace?:number, section?:number) {
-    const plan=kind==='gate'&&layout(site,s)
-    const span=section??(plan && dist2(plan.edges[0],p)<1?0:undefined)
-    const tier=this.b.teams[s].era
-    const max = span===undefined?structureHealth(kind):segmentHP(kind==='gate',tier)
+  add(s: Side, site: number, kind: Building, p: Vec, built = false, replace?: number, section?: number) {
+    const plan = kind === 'gate' && layout(site, s)
+    const span = section ?? (plan && dist2(plan.edges[0], p) < 1 ? 0 : undefined)
+    const tier = this.b.teams[s].era
+    const max = span === undefined ? structureHealth(kind) : segmentHP(kind === 'gate', tier)
     const project: Structure = {
       serial: ++this.projectNo,
-      ...(span===undefined?{}:{span,tier}),
+      ...(span === undefined ? {} : { span, tier }),
       x: p.x,
       y: p.y,
       owner: s,
@@ -85,22 +105,43 @@ export class Construction {
       down: 0,
       upgrade: null,
     }
-    const plots=this.b.buildings
-    const ordinary=ECONOMY.some(k=>k===kind)
-    const index=replace??plots.findIndex(old=>old.vacant && old.owner===s && old.site===site &&
-      (section!==undefined ? old.span===section : !attachment(old) && (ordinary ? ECONOMY.some(k=>k===old.kind) : kind==='wall' && old.kind==='wall' && dist2(old,p)<1)))
+    this.safety.built(project)
+    const plots = this.b.buildings
+    const ordinary = ECONOMY.some((k) => k === kind)
+    const index =
+      replace ??
+      plots.findIndex(
+        (old) =>
+          old.vacant &&
+          old.owner === s &&
+          old.site === site &&
+          (section !== undefined
+            ? old.span === section
+            : !attachment(old) &&
+              (ordinary
+                ? ECONOMY.some((k) => k === old.kind)
+                : kind === 'wall' && old.kind === 'wall' && dist2(old, p) < 1)),
+      )
     // Preserve stable array addresses. The capture/production reward ledger
     // is keyed by slot, so rebuilding cannot farm era points or grow packets.
-    if(index<0) plots.push(project)
-    else plots[index]=project
+    if (index < 0) plots.push(project)
+    else {
+      this.queue.forget(plots[index])
+      plots[index] = project
+    }
     this.b.plots.invalidate()
-    if(built && span===0) this.enclose(project)
+    if (built && span === 0) this.enclose(project)
     return project
   }
-  private enclose(root:Structure){
-    if(this.b.buildings.some(a=>!a.vacant && attachment(a)&&a.site===root.site && a.owner===root.owner))return
-    for(const edge of layout(root.site,root.owner)!.edges.slice(1))
-      this.add(root.owner,root.site,edge.gate?'gate':'wall',edge,true,undefined,edge.index)
+  private enclose(root: Structure) {
+    if (
+      this.b.buildings.some(
+        (a) => !a.vacant && attachment(a) && a.site === root.site && a.owner === root.owner,
+      )
+    )
+      return
+    for (const edge of layout(root.site, root.owner)!.edges.slice(1))
+      this.add(root.owner, root.site, edge.gate ? 'gate' : 'wall', edge, true, undefined, edge.index)
   }
   dropMajor(u: Infantry) {
     const prizes: Partial<Record<typeof u.kind, Prize>> = {
@@ -112,10 +153,15 @@ export class Construction {
       titan: 'device',
     }
     const prize = prizes[u.kind]
-    const kind=u.kind==='dragon'?'taming':u.kind==='ufo'?'arsenal':undefined
-    if (prize) this.drop(prize,u,kind&&u.defeatedBy!==undefined?found(kind,1<<u.defeatedBy,this.b.game.tick):undefined)
+    const kind = u.kind === 'dragon' ? 'taming' : u.kind === 'ufo' ? 'arsenal' : undefined
+    if (prize)
+      this.drop(
+        prize,
+        u,
+        kind && u.defeatedBy !== undefined ? found(kind, 1 << u.defeatedBy, this.b.game.tick) : undefined,
+      )
   }
-  drop(kind: Prize, pos: Vec,offer?:Opportunity) {
+  drop(kind: Prize, pos: Vec, offer?: Opportunity) {
     this.b.loot.push({
       x: pos.x,
       y: pos.y,
@@ -125,10 +171,10 @@ export class Construction {
       id: ++this.nextId,
       worker: -1,
       expires: 100,
-      ...(offer?{offer}:{}),
+      ...(offer ? { offer } : {}),
     })
   }
-  hit(b: Structure, power: number, attacker: Owner, from?:Vec) {
+  hit(b: Structure, power: number, attacker: Owner, from?: Vec) {
     if (!b.hp || attacker === b.owner) return
     const side = b.owner
     if (
@@ -148,24 +194,36 @@ export class Construction {
       )
         power = Math.min(power, b.hp - 1)
     }
-    if(power>0)this.b.recovery.struck(b)
-    const producing=producer(b.kind)&&online(b)
+    if (power > 0) this.b.recovery.struck(b)
+    const producing = producer(b.kind) && online(b)
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
-    if (b.hp){if(power>0)this.b.cohesion.attacked(b);return}
-    if(producing && attacker!==-1 && from) {
-      const team=this.b.teams[attacker], hero=this.b.game.heroes[attacker]
-      const source=from===hero && hero.slot>=0 ? this.b.units(attacker)[hero.slot] : from
-      const id='group' in source && typeof source.group==='number' ? source.group : 0
-      const q=team.squads[id-1]
-      if(q && this.b.buildings[q.post]===b && (q.postSerial===undefined||q.postSerial===b.serial)){
-        const to=this.b.buildings.filter(p=>p.owner===side&&p.kind==='barracks'&&online(p)).length
-        team.squadNews=b.kind==='barracks' ?
-          {id,event:'raided',at:this.b.game.tick,from:to+1,to} :
-          {id,event:'sacked',at:this.b.game.tick,building:b.kind}
+    if (power > 0) {
+      this.safety.hit(b)
+      this.queue.damaged(b)
+      if (b.upgrade) this.suspend(b)
+    }
+    if (b.hp) {
+      if (power > 0) this.b.cohesion.attacked(b)
+      return
+    }
+    if (producing && attacker !== -1 && from) {
+      const team = this.b.teams[attacker],
+        hero = this.b.game.heroes[attacker]
+      const source = from === hero && hero.slot >= 0 ? this.b.units(attacker)[hero.slot] : from
+      const id = 'group' in source && typeof source.group === 'number' ? source.group : 0
+      const q = team.squads[id - 1]
+      if (q && this.b.buildings[q.post] === b && (q.postSerial === undefined || q.postSerial === b.serial)) {
+        const to = this.b.buildings.filter(
+          (p) => p.owner === side && p.kind === 'barracks' && online(p),
+        ).length
+        team.squadNews =
+          b.kind === 'barracks'
+            ? { id, event: 'raided', at: this.b.game.tick, from: to + 1, to }
+            : { id, event: 'sacked', at: this.b.game.tick, building: b.kind }
       }
     }
     const complete = b.progress === 1 && b.down <= 0
-    b.down = 9
+    b.down = Math.max(9, b.down)
     b.upgrade = null
     b.work = undefined
     this.release(b)
@@ -182,9 +240,17 @@ export class Construction {
     this.b.say(side, 'lost', b.kind)
   }
   disable(b: Structure, seconds: number) {
+    this.safety.hit(b)
+    if (b.upgrade) this.suspend(b)
     this.b.recovery.close(b)
     b.down = Math.max(b.down, seconds)
     this.b.say(b.owner, 'disabled', b.kind)
+  }
+  releaseSoldier(u: Infantry) {
+    const p = u.duty as Structure | Loot | undefined
+    if (!p || this.owners.get(p) !== u) return
+    if ('site' in p) this.suspend(p)
+    else this.release(p)
   }
   private release(p: Structure | Loot) {
     const u = this.owners.get(p)
@@ -192,31 +258,96 @@ export class Construction {
     this.owners.delete(p)
     p.worker = -1
   }
-  available(u: Infantry, releasing?:Structure) {
-    const t = this.b.teams[u.side]
-    return u.hp > 0 && !u.recovering && !u.group && (!u.duty || u.duty===releasing) && u.slot !== t.assetSlot &&
-      !TYPES[u.kind].major && !TYPES[u.kind].air && !this.b.fight.locked(u) &&
+  // Explicit commands can reclaim a borrowed hand. A native operator,
+  // party member or possessed body is never a spare worker.
+  available(u: Infantry, releasing?: Structure, automatic = false, operator = false) {
+    const b = this.b,
+      s = u.side,
+      t = b.teams[s]
+    return (
+      u.hp > 0 &&
+      !u.recovering &&
+      !u.group &&
+      u.slot !== t.assetSlot &&
+      u.slot !== b.game.heroes[s].slot &&
+      (operator || u.slot !== t.crew) &&
+      u.slot !== t.major &&
+      !TYPES[u.kind].major &&
+      !TYPES[u.kind].air &&
+      (!u.duty || u.duty === releasing || (!automatic && !operator && u.duty === this.queue.current(s))) &&
+      u.stun <= 0 &&
+      !b.fight.locked(u) &&
+      b.game.army.chops[s]?.slot !== u.slot &&
+      !b.bites.some((q) => q.side === s && q.slot === u.slot) &&
       !(t.pin && TYPES[u.kind].job === 'support')
+    )
+  }
+  batchAvailable(s: Side) {
+    return this.b
+      .units(s)
+      .some((u) => !u.hurt && !u.swing && this.available(u, undefined, true) && this.hasDefender(s, u))
+  }
+  private hasDefender(s: Side, worker?: Infantry) {
+    return this.b
+      .units(s)
+      .some(
+        (u) =>
+          u !== worker &&
+          u.hp > 0 &&
+          !u.duty &&
+          !u.recovering &&
+          u.stun <= 0 &&
+          !TYPES[u.kind].air &&
+          !TYPES[u.kind].major &&
+          !u.group &&
+          u.slot !== this.b.game.heroes[s].slot,
+      )
+  }
+  private suspend(p: Structure) {
+    this.release(p)
+    const interrupted = p.upgrade !== p.kind && p.hp < p.max
+    if (this.queue.owns(p) || interrupted) {
+      this.queue.release(p)
+      p.upgrade = null
+      p.stalled = undefined
+      if (interrupted) p.work = undefined
+    } else p.stalled = true
   }
   private work(p: Structure | Loot, s: Side) {
-    const reward='site' in p ? undefined : salvageRole(p)
+    const reward = 'site' in p ? undefined : salvageRole(p)
+    const automatic = 'site' in p && this.queue.owns(p)
     let worker = this.owners.get(p)
-    if (!worker?.hp || worker.duty !== p || worker.group || worker.kind===reward) {
+    if (
+      !worker?.hp ||
+      worker.duty !== p ||
+      worker.group ||
+      worker.kind === reward ||
+      ('site' in p && p.upgrade && !this.available(worker, p, automatic)) ||
+      (automatic && !this.hasDefender(s, worker))
+    ) {
       this.release(p)
       let best = Infinity
       worker = undefined
       for (const u of this.b.units(s)) {
-        if (!this.available(u) || u.kind===reward) continue
+        if (
+          !this.available(u, undefined, automatic) ||
+          u.kind === reward ||
+          (automatic && (u.hurt || u.swing || !this.hasDefender(s, u)))
+        )
+          continue
         // Use expected completion time, so a distant specialist does not
         // displace a nearby helper who can finish the job sooner.
         const seconds = 'site' in p ? buildTime(p.upgrade ?? p.kind) : RECOVERY_TIME
-        const cost = Math.sqrt(dist2(p, u)) / Math.max(1, u.speed) + seconds / (u.kind === 'builder' ? BUILDER_RATE : 1)
+        const cost =
+          Math.sqrt(dist2(p, u)) / Math.max(1, u.speed) + seconds / (u.kind === 'builder' ? BUILDER_RATE : 1)
         if (cost < best) {
           best = cost
           worker = u
         }
       }
       if (!worker) return 0
+      const borrowed = this.queue.current(s)
+      if (borrowed && !automatic && worker.duty === borrowed) this.suspend(borrowed)
       worker.duty = p
       p.worker = worker.slot
       this.owners.set(p, worker)
@@ -237,24 +368,27 @@ export class Construction {
     this.b.say(s, 'repelled')
     this.b.game.emit('siege', s, l)
   }
-  study(s:Side,o:FindOrder){
-    const b=this.b,t=b.teams[s],h=b.game.heroes[s],now=b.game.tick
-    if(!h.hp||t.editing>=0)return b.say(s,'missedFind')
-    if(o.kind==='bloodRite'){
-      if(h.back||o.id!== -t.research.blood||!riteOpen(t,now))return b.say(s,'missedFind')
-      const p=techniques.bloodRite
-      if(!b.fight.warn('spell',s,h,h,p.radius,p.wind,p.power))return b.say(s,'sealed')
-      t.ward=0
-      t.research.blood=t.research.until=0
-      markFound(t,'bloodRite',now)
-      b.say(s,'uncovered')
+  study(s: Side, o: FindOrder) {
+    const b = this.b,
+      t = b.teams[s],
+      h = b.game.heroes[s],
+      now = b.game.tick
+    if (!h.hp || t.editing >= 0) return b.say(s, 'missedFind')
+    if (o.kind === 'bloodRite') {
+      if (h.back || o.id !== -t.research.blood || !riteOpen(t, now)) return b.say(s, 'missedFind')
+      const p = techniques.bloodRite
+      if (!b.fight.warn('spell', s, h, h, p.radius, p.wind, p.power)) return b.say(s, 'sealed')
+      t.ward = 0
+      t.research.blood = t.research.until = 0
+      markFound(t, 'bloodRite', now)
+      b.say(s, 'uncovered')
       return
     }
-    const l=b.loot.find(x=>x.id===o.id)
-    if(!l||l.offer?.kind!==o.kind||!discoverable(b,s,now,l))return b.say(s,'missedFind')
-    this.claim(s,l,true)
+    const l = b.loot.find((x) => x.id === o.id)
+    if (!l || l.offer?.kind !== o.kind || !discoverable(b, s, now, l)) return b.say(s, 'missedFind')
+    this.claim(s, l, true)
   }
-  private claim(s: Side, l: Loot,study=false) {
+  private claim(s: Side, l: Loot, study = false) {
     const t = this.b.teams[s]
     if (
       l.owner !== -1 ||
@@ -265,15 +399,15 @@ export class Construction {
       this.b.say(s, 'full')
       return
     }
-    const reward=salvageRole(l,study)
-    if (!this.b.units(s).some((u) => this.available(u) && u.kind!==reward)) {
+    const reward = salvageRole(l, study)
+    if (!this.b.units(s).some((u) => this.available(u) && u.kind !== reward)) {
       this.b.say(s, 'noCrew')
       return
     }
     l.owner = s
-    if(study&&l.offer)l.offer.studying=true
+    if (study && l.offer) l.offer.studying = true
     this.work(l, s)
-    this.b.say(s,study?'finding':'recovering', l.kind)
+    this.b.say(s, study ? 'finding' : 'recovering', l.kind)
   }
   private recover(l: Loot, s: Side) {
     const t = this.b.teams[s]
@@ -281,91 +415,142 @@ export class Construction {
       this.b.say(s, 'full')
       this.release(l)
       l.owner = -1
-      if(l.offer)delete l.offer.studying
+      if (l.offer) delete l.offer.studying
       l.progress = 0
       return
     }
     const u = this.owners.get(l)
     if (!u?.hp) return
     t.asset = l.kind
-    if(l.offer?.studying)markFound(t,l.offer.kind,this.b.game.tick)
-    const unit=salvageRole(l)
-    if(unit){
-      this.b.train(u,unit)
-      t.assetSlot=u.slot
+    if (l.offer?.studying) markFound(t, l.offer.kind, this.b.game.tick)
+    const unit = salvageRole(l)
+    if (unit) {
+      this.b.train(u, unit)
+      t.assetSlot = u.slot
     }
-    this.b.say(s, l.offer?.studying?'uncovered':'recovered', l.kind)
+    this.b.say(s, l.offer?.studying ? 'uncovered' : 'recovered', l.kind)
     this.release(l)
     l.expires = 0
   }
-  private remove(b:Structure) {
+  private remove(b: Structure) {
+    this.safety.removed(b)
+    this.queue.forget(b)
     this.b.recovery.close(b)
-    const alerts=this.b.teams[b.owner].signals
-    if(this.b.buildings[alerts.risk]===b)alerts.risk=-1
+    const alerts = this.b.teams[b.owner].signals
+    if (this.b.buildings[alerts.risk] === b) alerts.risk = -1
     this.release(b)
     this.b.fight.stop(b)
-    b.hp=0
-    b.vacant=true
-    b.down=0
-    b.work=b.stalled=undefined
-    b.upgrade=null
-    for (const m of this.b.creatures) if(this.b.buildings[m.mark]===b) m.mark=-1
+    b.hp = 0
+    b.vacant = true
+    b.down = 0
+    b.work = b.stalled = undefined
+    b.upgrade = null
+    for (const m of this.b.creatures) if (this.b.buildings[m.mark] === b) m.mark = -1
   }
-  private clearPlot(old:Structure) {
+  private clearPlot(old: Structure) {
     this.remove(old)
-    if (old.kind==='gate') {
-      for(const wall of this.b.buildings)
-        if(wall.owner===old.owner && wall.site===old.site &&
-            (attachment(wall) || (old.span===undefined && wall.kind==='wall' && wall.x===old.x &&
-              wallOffsets.some(dy=>wall.y===old.y+dy)))) this.remove(wall)
+    if (old.kind === 'gate') {
+      for (const wall of this.b.buildings)
+        if (
+          wall.owner === old.owner &&
+          wall.site === old.site &&
+          (attachment(wall) ||
+            (old.span === undefined &&
+              wall.kind === 'wall' &&
+              wall.x === old.x &&
+              wallOffsets.some((dy) => wall.y === old.y + dy)))
+        )
+          this.remove(wall)
     }
   }
-  private swap(s:Side,p:Plot,remote=false) {
-    const b=this.b,t=b.teams[s],h=b.game.heroes[s],i=remote?p.replaces!:t.editing
-    const old=b.buildings[i]
-    const legal=choices(b,s,false,i).find(v=>v.replaces===i && v.target===p.target && v.action===p.action)
-    if (!h.hp || i<0 || i!==p.replaces || !editable(b,s,i) || !legal ||
-       (!remote&&(!mayEdit(b,s,h,i)||dist2(h,legal)>=USE**2)) || (p.action!=='removePlot'&&!ECONOMY.some(k=>k===p.action))) {
-      b.say(s,'changedSite')
+  private swap(s: Side, p: Plot, remote = false) {
+    const b = this.b,
+      t = b.teams[s],
+      h = b.game.heroes[s],
+      i = remote ? p.replaces! : t.editing
+    const old = b.buildings[i]
+    const legal = choices(b, s, false, i).find(
+      (v) => v.replaces === i && v.target === p.target && v.action === p.action,
+    )
+    if (
+      !h.hp ||
+      i < 0 ||
+      i !== p.replaces ||
+      !editable(b, s, i) ||
+      !legal ||
+      (!remote && (!mayEdit(b, s, h, i) || dist2(h, legal) >= USE ** 2)) ||
+      (p.action !== 'removePlot' && !ECONOMY.some((k) => k === p.action))
+    ) {
+      b.say(s, 'changedSite')
       return
     }
-    const next=ECONOMY.find(k=>k===p.action)
-    if (next && !b.units(s).some(u=>this.available(u,old))) {
-      b.say(s,'noCrew')
+    const next = ECONOMY.find((k) => k === p.action)
+    if (next && (legal.blocked || !this.safety.place(s, p.target, next)))
+      return b.say(s, legal.blocked ?? 'unsafe')
+    if (next && !b.units(s).some((u) => this.available(u, old))) {
+      b.say(s, 'noCrew')
       return
     }
     this.clearPlot(old)
-    t.editing=-1
-    t.focus=null
-    if(next) {
-      const foundation=this.add(s,legal.target,next,legal,false,i)
-      this.work(foundation,s)
-      b.say(s,'working',next)
-    } else b.say(s,'removed',old.kind)
+    t.editing = -1
+    t.focus = null
+    if (next) {
+      const foundation = this.add(s, legal.target, next, legal, false, i)
+      this.startOriginal(foundation)
+      b.say(s, 'working', next)
+    } else b.say(s, 'removed', old.kind)
+  }
+
+  private startOriginal(p: Structure) {
+    if (this.safety.reconstruction(p) && !this.safety.safe(p)) p.stalled = true
+    else this.work(p, p.owner)
   }
 
   // Validate a live B order against the same state as F. Neither a stale
   // site, a reused footprint, nor a forged coordinate can select a new job.
-  request(s:Side,o:WorksOrder){
-    const b=this.b,t=b.teams[s],site=b.sites[o.site]
-    const fail=()=>b.say(s,'changedSite')
-    if(!b.game.heroes[s].hp || t.editing>=0||o.site< -1||
-       (o.site>=0&&(!site||site.owner!==s||site.contested))||
-       (site?.raisedAt??0)!==o.raised)return fail()
-    const action=o.action
-    const service=action==='mend'||action==='fort'||action==='castle'
-    if(o.slot>=0){
-      const p=b.buildings[o.slot]
-      if(!p||p.owner!==s||p.vacant||p.site!==o.site||p.serial!==o.serial)return fail()
-    }else if(o.slot!==-1||o.serial!==0||service||action==='removePlot')return fail()
-    const replacing=!service&&o.slot>=0
-    if(replacing&&action!=='removePlot'&&!ECONOMY.some(k=>k===action))return fail()
-    const target=service?o.slot:o.site
-    const p=choices(b,s,false,replacing?o.slot:-1).find(p=>p.target===target&&p.action===action&&
-      (action!=='sail'||p.x===PIERS[s].x))
-    if(!p||p.replaces!==(replacing?o.slot:undefined))return fail()
-    if(replacing)this.swap(s,p,true)
-    else this.act(s,p)
+  request(s: Side, o: WorksOrder) {
+    const b = this.b,
+      t = b.teams[s],
+      site = b.sites[o.site]
+    const fail = () => b.say(s, 'changedSite')
+    const action = o.action
+    if (!b.game.heroes[s].hp || o.site < -1 || (site?.raisedAt ?? 0) !== o.raised) return fail()
+    if (
+      t.editing >= 0 &&
+      action !== 'cancelProject' &&
+      action !== 'pauseWork' &&
+      action !== 'cancelWork' &&
+      action !== 'repairOff' &&
+      action !== 'upgradeOff'
+    )
+      return fail()
+    if (POLICY.some((k) => k === action)) {
+      if (o.slot !== -1 || o.serial !== 0 || o.site !== -1 || o.raised !== 0) return fail()
+      if (action === 'cancelProject') {
+        if (!t.pending || !t.commitAt) return fail()
+        t.pending = undefined
+        t.commitAt = 0
+        return b.say(s, 'projectCanceled')
+      }
+      return this.queue.policy(s, action)
+    }
+    if (o.site >= 0 && (!site || site.owner !== s)) return fail()
+    const service = serviceAction(action)
+    if (o.slot >= 0) {
+      const p = b.buildings[o.slot]
+      if (!p || p.owner !== s || p.vacant || p.site !== o.site || p.serial !== o.serial) return fail()
+      if (action === 'skipWork' || action === 'prioritize') return this.queue.change(s, o.slot, action)
+    } else if (o.slot !== -1 || o.serial !== 0 || service || action === 'removePlot') return fail()
+    if (site?.contested && !service) return b.say(s, 'contested')
+    const replacing = !service && o.slot >= 0
+    if (replacing && action !== 'removePlot' && !ECONOMY.some((k) => k === action)) return fail()
+    const target = service ? o.slot : o.site
+    const p = choices(b, s, false, replacing ? o.slot : -1).find(
+      (p) => p.target === target && p.action === action && (action !== 'sail' || p.x === PIERS[s].x),
+    )
+    if (!p || p.replaces !== (replacing ? o.slot : undefined)) return fail()
+    if (replacing) this.swap(s, p, true)
+    else this.act(s, p)
   }
 
   act(s: Side, p: Plot | null) {
@@ -373,8 +558,8 @@ export class Construction {
       this.b.say(s, 'noTarget')
       return
     }
-    if (p.replaces!==undefined || p.action==='removePlot') {
-      this.swap(s,p)
+    if (p.replaces !== undefined || p.action === 'removePlot') {
+      this.swap(s, p)
       return
     }
     if (p.blocked) {
@@ -391,7 +576,7 @@ export class Construction {
       return
     }
     if (action === 'sail') {
-      startCrossing(b,s,p.x===MID.x?s:p.x<MID.x?0:1)
+      startCrossing(b, s, p.x === MID.x ? s : p.x < MID.x ? 0 : 1)
       return
     }
     if (action === 'cancelClaim') {
@@ -399,7 +584,7 @@ export class Construction {
       if (l && l.owner === foe(s)) {
         this.release(l)
         l.owner = -1
-        if(l.offer)delete l.offer.studying
+        if (l.offer) delete l.offer.studying
         l.progress = 0
         b.say(foe(s), 'interrupted')
         b.say(s, 'repelled')
@@ -407,24 +592,23 @@ export class Construction {
       return
     }
     if (isProject(action)) {
-      this.order(s, { action, target: i })
+      this.order(s, projectOrder(b, i, action))
       return
     }
-    if (BUILDINGS.some((k) => k === action) || action === 'mend') {
-      if (!this.b.units(s).some((u) => this.available(u))) {
-        b.say(s, 'noCrew')
-        return
-      }
-    }
-    if (action === 'mend' || action === 'fort' || action === 'castle') {
+    if (
+      (BUILDINGS.some((k) => k === action) || serviceAction(action)) &&
+      !b.units(s).some((u) => this.available(u))
+    )
+      return b.say(s, 'noCrew')
+    if (serviceAction(action)) {
       const target = b.buildings[i]
-      if (!target || target.owner !== s || target.down > 0) return
-      target.upgrade = action === 'mend' ? target.kind : action
-      if (target.hp <= 0) {
-        target.hp = Math.round(target.max * 0.22)
-        target.progress = 0
-      }
-      target.work = target.progress < 1 ? undefined : 0
+      if (!target) return b.say(s, 'changedSite')
+      const blocked = serviceBlock(b, s, target, action)
+      if (blocked) return b.say(s, blocked)
+      if (!this.safety.safe(target)) return b.say(s, 'unsafe')
+      this.queue.forget(target)
+      target.upgrade = action === 'mend' || action === 'restart' ? target.kind : action
+      target.work ??= 0
       this.work(target, s)
       b.say(s, 'working', target.upgrade)
       return
@@ -435,18 +619,23 @@ export class Construction {
       return
     }
     const key = action as Building
+    if (!this.safety.place(s, i, key)) return b.say(s, 'unsafe')
     const next = this.add(s, i, key, p)
-    this.work(next, s)
+    this.startOriginal(next)
     b.say(s, 'working', key)
   }
 
   private project(s: Side, order: ProjectOrder) {
-    return choices(this.b,s,false).find((p) => p.target === order.target && p.action === order.action && !p.blocked)
+    if (order.raised !== undefined && order.raised !== (this.b.sites[order.target]?.raisedAt ?? 0)) return
+    return choices(this.b, s, false).find(
+      (p) => p.target === order.target && p.action === order.action && !p.blocked,
+    )
   }
 
   order(s: Side, order: ProjectOrder) {
-    const b = this.b, t = b.teams[s]
-    if (!isProject(order.action) || !this.project(s, order)) {
+    const b = this.b,
+      t = b.teams[s]
+    if (!b.game.heroes[s].hp || t.editing >= 0 || !isProject(order.action) || !this.project(s, order)) {
       b.say(s, 'changedSite')
       return
     }
@@ -455,17 +644,19 @@ export class Construction {
       return
     }
     // A short grace window allows a different F order to supersede this one.
-    this.pending[s] = {action: order.action, target: order.target}
+    t.pending = projectOrder(b, order.target, order.action)
     t.commitAt = b.game.tick + COMMIT_TICKS
     b.say(s, 'queued')
   }
 
   private landmark(s: Side) {
-    const b = this.b, t = b.teams[s], order = this.pending[s]
+    const b = this.b,
+      t = b.teams[s],
+      order = t.pending
     if (!order || b.game.tick < t.commitAt) return
-    this.pending[s] = undefined
+    t.pending = undefined
     t.commitAt = 0
-    const p = this.project(s,order)
+    const p = this.project(s, order)
     if (!p) {
       b.say(s, 'changedSite')
       return
@@ -474,7 +665,8 @@ export class Construction {
       b.say(s, 'noCrew')
       return
     }
-    const key = order.action, level = techLevel(key)
+    const key = order.action,
+      level = techLevel(key)
     if (level === 1) t.primary = FAMILIES[LANDMARKS.findIndex((k) => k === key)]
     else if (level === 2) t.path = PATHS[FINALS.findIndex((k) => k === key)]
     else t.secondary = FAMILIES[TECHNIQUES.findIndex((k) => k === key)]
@@ -484,30 +676,45 @@ export class Construction {
   private finish(b: Structure) {
     const s = b.owner,
       t = this.b.teams[s]
-    const isRepair = b.upgrade === b.kind
+    const isRepair = b.upgrade === b.kind && b.progress === 1
+    const original = !b.upgrade || b.progress < 1
+    this.queue.forget(b)
     b.work = undefined
     b.stalled = undefined
     if (b.upgrade) b.kind = b.upgrade
     b.upgrade = null
     b.progress = 1
-    if(b.span!==undefined){
-      b.tier=t.era
-      b.hp=b.max=segmentHP(b.kind==='gate',t.era)
-      if(b.span===0)this.enclose(b)
-    }else b.hp = b.max = structureHealth(b.kind)
+    if (isRepair) b.hp = b.max
+    else if (b.span !== undefined) {
+      b.tier = t.era
+      b.hp = b.max = segmentHP(b.kind === 'gate', t.era)
+      if (b.span === 0) this.enclose(b)
+    } else b.hp = b.max = structureHealth(b.kind)
     const worker = this.owners.get(b)
-    if (worker) worker.merit++
     this.release(b)
     const level = techLevel(b.kind)
-    if (level > t.phase) t.phase = level
-    t.completion = { at: this.b.game.tick, kind:b.kind, repair:isRepair }
+    if (original && level > t.phase) t.phase = level
+    t.completion = { at: this.b.game.tick, kind: b.kind, repair: isRepair }
     if (
-      ((b.kind === 'gate' && b.span===undefined) || b.kind === 'fort') &&
-      !this.b.buildings.some((w) => !w.vacant && w.kind === 'wall' && dist2(w, b) < 84 ** 2)
+      !isRepair &&
+      ((b.kind === 'gate' && b.span === undefined) || b.kind === 'fort') &&
+      !this.b.buildings.some(
+        (w) =>
+          !w.vacant &&
+          w.kind === 'wall' &&
+          w.span === undefined &&
+          w.owner === s &&
+          w.site === b.site &&
+          w.x === b.x &&
+          wallOffsets.some((dy) => b.y + dy === w.y),
+      )
     ) {
       for (const dy of wallOffsets) this.add(s, b.site, 'wall', { x: b.x, y: b.y + dy }, true)
     }
-    if (!isRepair) this.b.award(s, 'build', this.b.buildings.indexOf(b))
+    // The era ledger is also the lifetime limit for worker credit.
+    // Rebuilding the same footprint cannot train an instant veteran.
+    if (!isRepair && this.b.award(s, 'build', this.b.buildings.indexOf(b)) && worker && original)
+      worker.merit++
     this.b.say(s, isRepair ? 'repaired' : level ? 'readyTech' : 'bonus', b.kind)
   }
   private occupy(i: number, s: Side) {
@@ -516,11 +723,12 @@ export class Construction {
       t = b.teams[s]
     site.owner = s
     site.raisedAt = b.game.tick
+    this.safety.captured(i, s)
     site.progress = 0
     site.raising = -1
     t.captures++
     if (town(site)) b.award(s, 'capture', i)
-    if (keyVillage(site) || (site.name==='outpost' && t.rally<0)) t.rally = i
+    if (keyVillage(site) || (site.name === 'outpost' && t.rally < 0)) t.rally = i
     const former = b.teams[foe(s)]
     if (former.rally === i) former.rally = -1
     // Occupying a forward outpost restores a light garrison on the river
@@ -533,6 +741,10 @@ export class Construction {
     }
     for (const post of b.buildings)
       if (post.site === i && post.owner !== s) {
+        this.queue.forget(post)
+        post.serial = ++this.projectNo
+        post.upgrade = null
+        post.stalled = post.work = post.clear = post.outage = undefined
         b.recovery.close(post)
         this.release(post)
         if (techLevel(post.kind)) {
@@ -545,44 +757,74 @@ export class Construction {
             if (!b.buildings.some((v) => v !== post && dist2(v, at) < 62 ** 2)) break
           }
           Object.assign(post, at)
+          b.plots.invalidate()
           if (post.progress >= 1) {
             post.hp = 0
-            post.down = 6
+            post.down = Math.max(6, post.down)
             post.upgrade = null
             post.work = undefined
-          } else post.down = 4
+          } else post.down = Math.max(4, post.down)
+          this.safety.hit(post)
+          this.queue.damaged(post)
           b.say(displaced, 'relocated', post.kind)
         } else {
           post.owner = s
-          if(post.vacant) continue
+          if (post.vacant) continue
           // Repair restores only the defensive tier the new owner can maintain.
-          if(post.kind==='castle' && t.era<2)post.kind='fort'
-          if(post.kind==='fort' && !t.era)post.kind='bastion'
-          if(post.kind==='fort'||post.kind==='bastion')post.max=structureHealth(post.kind)
+          if (post.kind === 'castle' && t.era < 2) post.kind = 'fort'
+          if (post.kind === 'fort' && !t.era) {
+            post.kind = 'bastion'
+            // A captured tier-I bastion cannot keep the previous owner's
+            // courtyard. Retire only its two short wings, never a circuit.
+            for (const wing of b.buildings)
+              if (
+                !wing.vacant &&
+                wing.site === i &&
+                wing.span === undefined &&
+                wing.kind === 'wall' &&
+                wing.x === post.x &&
+                wallOffsets.some((dy) => post.y + dy === wing.y)
+              )
+                this.remove(wing)
+          }
+          if (post.kind === 'fort' || post.kind === 'bastion') post.max = structureHealth(post.kind)
+          if (post.span !== undefined) {
+            post.tier = Math.min(post.tier ?? 0, t.era)
+            post.max = segmentHP(post.kind === 'gate', post.tier)
+          }
           post.hp = 0
-          post.down = 6
-          post.upgrade = null
-          post.work = undefined
+          post.down = Math.max(6, post.down)
+          this.safety.hit(post)
+          this.queue.damaged(post)
         }
       }
     // Capture leaves repairable ruins up to the conqueror's era and capacity.
     // Clear the rest, including any attached wings, to avoid a hidden second plot.
-    let open=plotLimit(i,t.era)
-    for(const old of structuresAt(b,s,i)) {
-      const locked=t.era===0 && old.kind!=='gate' && ECONOMY.slice(3).some(k=>old.kind===k)
-      if(locked || !open) this.clearPlot(old)
+    let open = plotLimit(i, t.era)
+    for (const old of structuresAt(b, s, i)) {
+      const locked = t.era === 0 && old.kind !== 'gate' && ECONOMY.slice(3).some((k) => old.kind === k)
+      if (locked || !open) this.clearPlot(old)
       else open--
     }
     if (!town(site) && site.name !== 'ferry' && !site.spent) {
       site.spent = true
       if (site.name === 'mine') this.bonus[s] = 1
-      if (site.name === 'ruins') this.drop('device', site,found('lostArts',1<<s,b.game.tick))
+      if (site.name === 'ruins') this.drop('device', site, found('lostArts', 1 << s, b.game.tick))
       if (site.name === 'den') this.drop('egg', site)
-      if (site.name === 'shrine') {t.ward = 30; t.research.blood=t.research.until=0}
+      if (site.name === 'shrine') {
+        t.ward = 30
+        t.research.blood = t.research.until = 0
+      }
       if (site.name === 'wagon' || site.name === 'smithy') {
         const group = b
           .units(s)
-          .filter((u) => this.available(u) && u.slot!==t.crew && generation(u.kind)===0 && !u.swing && u.kind!=='builder')
+          .filter(
+            (u) =>
+              this.available(u, undefined, true) &&
+              generation(u.kind) === 0 &&
+              !u.swing &&
+              u.kind !== 'builder',
+          )
           .sort((a, c) => dist2(a, site) - dist2(c, site))
           .slice(0, Math.min(6, Math.ceil(b.game.size * 0.05)))
         for (const u of group) b.train(u, site.name === 'wagon' ? 'cavalry' : 'shield')
@@ -600,14 +842,16 @@ export class Construction {
       const n = [0, 0]
       // The edge of a capture circle can extend beyond the keep. A unit
       // outside a sealed wall cannot raise or dispute a flag through it.
-      const reachesFlag=(p:Vec,s:Side)=>!b.navigation.cuts(p,v,s)
+      const reachesFlag = (p: Vec, s: Side) => !b.navigation.cuts(p, v, s)
       game.army.nearby(v, SITE_RADIUS, (u) => {
-        if (!TYPES[u.kind].air && reachesFlag(u,u.side)) n[u.side]++
+        if (!TYPES[u.kind].air && reachesFlag(u, u.side)) n[u.side]++
       })
-      const present = game.heroes.map((h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h,h.side)))
+      const present = game.heroes.map(
+        (h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, h.side)),
+      )
       for (const s of SIDES) {
         const h = game.heroes[s]
-        if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h,s)) n[s]++
+        if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, s)) n[s]++
       }
       v.inside = [n[0], n[1]]
       const threshold = SIDES.map((s) => captureNeeded(ground[s]))
@@ -636,31 +880,117 @@ export class Construction {
       }
     }
   }
+  private authorized(p: Structure) {
+    const b = this.b,
+      site = b.sites[p.site]
+    return (
+      !p.vacant &&
+      (!this.queue.owns(p) || this.queue.authority(p)) &&
+      (p.site < 0 || (site?.owner === p.owner && !site.contested)) &&
+      p.down <= 0 &&
+      !p.clear &&
+      (p.upgrade === p.kind || (p.hp === p.max && b.teams[p.owner].era >= (p.upgrade === 'fort' ? 1 : 2)))
+    )
+  }
+  private batch(s: Side) {
+    const p = this.queue.claim(s)
+    if (!p) return
+    if (!this.safety.safe(p)) {
+      this.queue.release(p)
+      return
+    }
+    p.upgrade = p.kind
+    this.work(p, s)
+    if (p.worker === -1) {
+      this.suspend(p)
+      return
+    }
+    p.work ??= 0
+  }
+  // Movement, a dying hand, and the last siege hit can all occur on the
+  // tick that would close a breach. Decide completion after those steps.
+  after() {
+    for (const p of this.finishing) {
+      if (!p.upgrade || (p.work ?? 0) < 1) continue
+      const worker = this.owners.get(p)
+      if (
+        !this.authorized(p) ||
+        !this.safety.safe(p) ||
+        !worker?.hp ||
+        worker.duty !== p ||
+        !this.available(worker, p, this.queue.owns(p)) ||
+        worker.hurt ||
+        dist2(worker, p) > (buildingRadius(p.kind) + 30) ** 2 ||
+        (this.queue.owns(p) && !this.hasDefender(p.owner, worker))
+      ) {
+        this.suspend(p)
+        continue
+      }
+      this.finish(p)
+    }
+    this.finishing.length = 0
+    for (const p of this.closing) {
+      if (!p.hp || p.vacant) continue
+      const u = this.owners.get(p)
+      if (!u?.hp || u.duty !== p || !this.safety.safe(p)) {
+        this.release(p)
+        p.stalled = true
+      } else this.finish(p)
+    }
+    this.closing.length = 0
+  }
   update() {
     const b = this.b
     if (b.game.tick % 6 === 0) this.flags()
     for (const s of SIDES) {
       if (b.game.tick % 6 === 0) this.landmark(s)
-      updateCrossing(b,s)
+      updateCrossing(b, s)
     }
+    this.safety.update()
     for (const p of b.buildings) {
+      if (p.vacant) continue
       if (p.down > 0) {
-        p.down = Math.max(0, p.down - STEP)
+        if (p.upgrade) this.suspend(p)
+        p.down = p.down <= STEP + 1e-8 ? 0 : p.down - STEP
         continue
       }
-      if (!p.hp || (p.progress === 1 && !p.upgrade)) continue
+      if (p.upgrade) {
+        if (!this.authorized(p)) {
+          this.suspend(p)
+          continue
+        }
+        const effort = this.work(p, p.owner)
+        if (p.worker < 0 && this.queue.owns(p)) {
+          this.suspend(p)
+          continue
+        }
+        p.stalled = !effort || undefined
+        if (!effort) continue
+        p.work = Math.min(1, (p.work ?? 0) + (STEP * effort) / buildTime(p.upgrade))
+        if (p.work >= 1 - 1e-8) {
+          p.work = 1
+          this.finishing.push(p)
+        }
+        continue
+      }
+      if (!p.hp || p.progress === 1) continue
+      const rebuild = this.safety.reconstruction(p)
+      if (rebuild && p.clear) {
+        this.release(p)
+        p.stalled = true
+        continue
+      }
       const effort = this.work(p, p.owner)
       p.stalled = !effort || undefined
       if (!effort) continue
-      const bonus = this.bonus[p.owner] && p.progress < 1 ? 0.5 : 0
-      this.bonus[p.owner] -= bonus ? 1 : 0
-      const next = (STEP * effort) / buildTime(p.upgrade ?? p.kind) + bonus
-      if (p.progress < 1) {
-        p.progress = Math.min(1, p.progress + next)
-        if (p.progress === 1) this.finish(p)
-      } else {
-        p.work = (p.work ?? 0) + next
-        if (p.work >= 1) this.finish(p)
+      const bonus = this.bonus[p.owner] ? 0.5 : 0
+      if (bonus) this.bonus[p.owner]--
+      p.progress = Math.min(1, p.progress + (STEP * effort) / buildTime(p.kind) + bonus)
+      if (p.progress === 1) {
+        if (rebuild) {
+          p.progress = 0.999
+          this.closing.push(p)
+        } else this.finish(p)
       }
     }
     for (const l of b.loot) {
@@ -674,5 +1004,7 @@ export class Construction {
       if (l.progress >= 1) this.recover(l, l.owner)
     }
     b.loot = b.loot.filter((l) => l.expires > 0)
+    // Give explicitly requested and in-progress original work first call.
+    if (b.game.tick % 6 === 0) for (const s of SIDES) this.batch(s)
   }
 }

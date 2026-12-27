@@ -41,7 +41,7 @@ for (const side of [0, 1] as const) {
     tick()
     assert(b.teams[side].pin)
     assert.equal(game.seats[side].ack.last, 1)
-    submit(message(2, { interact: true, expect: { action: 'claim', target: 6 } }))
+    submit(message(2, { interact: true, expect: { action: 'claim', target: 6, raised: 0, serial: 0 } }))
     submit(message(3, { order: 'charge' }))
     tick()
     assert.deepEqual(game.seats[side].ack.recent.slice(-2), [

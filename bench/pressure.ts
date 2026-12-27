@@ -35,7 +35,7 @@ function install(b: Basin, s: Side, site: number, kind: Building) {
   return b.land.add(s, site, kind, plot, true)
 }
 
-function prepare() {
+function prepare(allJobs: boolean) {
   const f = field(size, {}, undefined, seed),
     { b, game, tick } = f
   // Remove the original guards and use the real capture handler to create
@@ -63,6 +63,8 @@ function prepare() {
   }
   // Run the real build and wave clocks. No HP, slot, rest, supply or wave
   // edits. Move chosen builders within reach during this setup only.
+  // Acquired bastions need a continuous 12 s clear interval before Fort.
+  tick(60 * 12)
   const waves: number[][] = []
   for (const kind of ['fort', 'castle'] as const) {
     for (const [id, p] of b.buildings.entries()) {
@@ -93,10 +95,25 @@ function prepare() {
   assert(b.buildings.length <= MAX_BUILDINGS)
   assert.equal(b.buildings.filter((p) => p.span === 0).length, 7)
   assert.equal(b.buildings.filter((p) => !p.span && ECONOMY.some((k) => k === p.kind)).length, 16)
+  // Start the repair clocks before the measured siege. Active pressure
+  // now releases the crew, so apply it only AFTER staging all 123 jobs.
+  for (const s of SIDES) if (b.teams[s].maintenance?.auto) b.land.request(s, worksOrder(b, -1, 'repairOff'))
+  const jobs = b.buildings.filter(
+    (p) => allJobs || ['yard', 'castle', 'training', 'barracks'].includes(p.kind),
+  )
+  game.tick = 37500 - 60 * 12
+  b.wild.schedule('blood', 12 + 1 / 30)
+  for (const p of jobs) b.land.hit(p, 170, foe(p.owner))
+  tick(60 * 12)
+  for (const p of jobs) {
+    b.land.request(p.owner, worksOrder(b, p.site, 'mend', b.buildings.indexOf(p)))
+    assert(p.worker >= 0, JSON.stringify([p.kind, p.site, p.span, p.clear, b.teams[p.owner].note]))
+  }
   // Start a late-stage Moon with normal callers, lanes and target state.
-  game.tick = 37500
-  b.wild.schedule('blood', 0)
-  tick(2)
+  assert.equal(game.tick, 37500)
+  // Publish the attack immediately before the first maintenance update.
+  // A full tick now correctly suspends any endangered job.
+  b.wild.advance()
   assert.equal(b.event?.name, 'blood')
   assert(b.event.active && b.event.stage === 3)
   return { ...f, waves }
@@ -126,7 +143,7 @@ function adjustTide(b: Basin, n: number) {
   }
 }
 
-function stage(b: Basin, s: Side, allJobs: boolean) {
+function stage(b: Basin, s: Side) {
   const game = b.game,
     h = game.heroes[s],
     enemy = foe(s)
@@ -162,11 +179,6 @@ function stage(b: Basin, s: Side, allJobs: boolean) {
     }
     b.constrain(u, s)
   }
-  for (const [id, p] of b.buildings.entries()) {
-    if (p.owner !== s || (!allJobs && !['yard', 'castle', 'training', 'barracks'].includes(p.kind))) continue
-    b.land.hit(p, 170, enemy)
-    b.land.request(s, worksOrder(b, p.site, 'mend', id))
-  }
   game.army.command(h, 'charge', game.tick)
 }
 
@@ -187,13 +199,13 @@ function soldierState(u: Infantry) {
 }
 
 function measure(mode: string, pass: 'first' | 'warm') {
-  const { b, game, input, tick, waves } = prepare()
   const allJobs = mode === 'jobs' || mode === 'max'
+  const { b, game, input, tick, waves } = prepare(allJobs)
   const synthetic = mode !== 'legal' && mode !== 'jobs'
   const openingTide = synthetic ? (mode === 'max' ? 300 : Number(mode)) : 2 * tide(game.size) + 4
   if (synthetic) adjustTide(b, openingTide)
-  tick(2)
-  for (const s of SIDES) stage(b, s, allJobs)
+  b.wild.advance()
+  for (const s of SIDES) stage(b, s)
   // Explicit schema pressure only. Retired slots add no new combat targets.
   const installed = b.buildings.length
   if (mode === 'max') {

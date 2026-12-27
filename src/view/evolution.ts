@@ -1,141 +1,431 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import { CAMPS, MID, SIDES, TILT, type Side, type Vec } from '../game/model'
-import { keyVillage, workingTech } from '../game/map'
-import type { BasinView, Family, Path } from '../game/content'
+import { CAMPS, MID, SIDES, TILT, type Frame, type Side, type Vec } from '../game/model'
+import { keyVillage, techLevel, workingTech } from '../game/map'
+import { ECONOMY, type Structure, type TeamView, type Family, type Path } from '../game/content'
+import { district, pad, Homecoming, type Style, type Hearth, type Pad } from './homestead'
+import {
+  activityAtlas,
+  cottage,
+  well,
+  market,
+  lamp,
+  hearthCart,
+  workbench,
+  brazier,
+  garden,
+  laundry,
+} from './homesteadArt'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { roads } from './basinTerrain'
 
-const span = 325,
-  resolution = 1.7
-function farm(g: Brush, x: number, y: number, seed: number) {
+const span = 344,
+  homeHeight = 464,
+  resolution = 1.6
+function farm(g: Brush, seed: number) {
   const r = random(seed)
-  oval(g, '#66934a', x, y, 30, 18)
+  const pick = seed % 3,
+    crop = ['#dcb74f', '#a9bd51', '#eaa147'][pick],
+    sun = ['#ffec88', '#e3ed73', '#ffda65'][pick]
+  oval(g, '#54663377', -1, 1, 29, 17)
+  // The two outer fence lines lean with the furrows.
+  for (let y = -12; y <= 13; y++) {
+    const dx = Math.round(y * 0.4)
+    rect(g, '#865239', dx - 20, y, 41, 1)
+    if (y % 4) rect(g, '#ae6d43', dx - 19, y, 39, 1)
+    for (const u of [-22, 21]) rect(g, '#815637', dx + u, y - 4, 2, 1)
+  }
   for (let i = -3; i <= 3; i++) {
-    const w = 23 - Math.abs(i)
-    for (let j = -w; j < w; j += 3) {
-      const px = x + j + i * 2,
-        py = y + i * 4
-      rect(g, '#774c2e', px, py - 2, 4, 5)
-      rect(g, '#b87a3c', px, py - 2, 4, 3)
-      rect(g, i % 2 ? '#b9b948' : '#ddae48', px + 1, py - 3, 2, 4)
-      if (r() > 0.25) rect(g, i % 2 ? '#e9e86b' : '#ffe080', px + 1, py - 4, 2, 2)
+    for (let j = -6; j <= 6; j++) {
+      const x = Math.round(j * 3 + i * 1.6),
+        y = i * 4
+      const h = r() < 0.23 ? 3 : 5
+      rect(g, '#82542e', x, y - h + 1, 2, h + 1)
+      rect(g, crop, x, y - h, 2, h)
+      rect(g, sun, x + 1, y - h, 1, 2)
+      if (r() > 0.66) rect(g, crop, x + 2, y - 2, 1, 1)
     }
   }
-  for (const i of [-27, -15, -3, 9, 21]) {
-    rect(g, '#70432a', x + i, y + 13, 13, 2)
-    rect(g, '#865735', x + i, y + 9, 3, 9)
-    rect(g, '#f4d578', x + i, y + 9, 2, 2)
+  for (const dx of [-4, 6]) {
+    const y = dx > 0 ? 13 : -12
+    rect(g, '#6d412a', dx - 21, y - 3, 43, 3)
+    rect(g, '#c48b4f', dx - 21, y - 3, 43, 1)
+    for (let x = dx - 22; x <= dx + 22; x += 11) {
+      rect(g, '#684226', x - 1, y - 6, 3, 9)
+      rect(g, '#ad7437', x, y - 5, 2, 6)
+      rect(g, '#f4d578', x, y - 6, 2, 2)
+    }
   }
 }
 
-// Static decoration is baked once per occupied patch. Road segments come
-// directly from the terrain generator. No new collision or river crossing.
-function pave(at: Vec, era: number, home: boolean, family: Family | null, path: Path | null, online: boolean) {
+// Repeat one low-contrast stone bed under the road and side lanes. A
+// fixed tile origin keeps intersections seamless at every camera zoom.
+function paving(g: Brush, style: Style) {
+  const tile = canvas(80, 60),
+    r = random(style.seed)
+  const stone = style.era > 1
+  rect(tile, stone ? '#b69c75' : '#e1ba75', 0, 0, 80, 60)
+  if (stone) {
+    for (let j = 0; j < 12; j++)
+      for (let i = -1; i < 8; i++) {
+        const x = i * 10 + (j % 2) * 5,
+          y = j * 5
+        const high = style.era === 3
+        rect(tile, r() > 0.45 ? (high ? '#d5bd92' : '#dabc88') : high ? '#ddc799' : '#e2c796', x, y, 9, 4)
+        if (r() > 0.34) rect(tile, high ? '#ebd9b3' : '#e8cc9c', x + 1, y, 4, 1)
+      }
+    if (style.family === 'arcane') {
+      for (let j = -3; j <= 3; j++) {
+        rect(tile, '#a68d80', 38 - Math.abs(j), 32 + j, 2 + 2 * Math.abs(j), 1)
+        rect(tile, style.powered ? '#ab77ba' : '#a0968a', 36 + Math.abs(j), 32 + j, 7 - 2 * Math.abs(j), 1)
+      }
+      rect(tile, '#efe5db', 38, 31, 2, 3)
+    } else if (style.family === 'industry') {
+      for (const x of [8, 48]) {
+        rect(tile, '#817d74', x, 13, 8, 1)
+        for (const dx of [1, 5]) rect(tile, '#e8d7ae', x + dx, 12, 1, 1)
+      }
+    } else if (style.family === 'savage') {
+      for (let j = 0; j < 3; j++) rect(tile, '#b47646', 43 + 3 * j, 30 - (j % 2), 2, 4)
+    }
+  } else {
+    for (let i = 0; i < 110; i++)
+      rect(tile, r() > 0.55 ? '#d5a561' : '#edc982', r() * 80, r() * 60, 2 + r() * 3, 1)
+  }
+  return g.createPattern(tile.canvas, 'repeat')!
+}
+
+function pave(at: Vec, id: number, style: Style, built: Structure[]) {
   const n = Math.ceil((span * 2) / resolution),
-    g = canvas(n, n)
-  g.translate(n / 2, n / 2)
-  const seed = Math.round(at.x + at.y * 100),
-    r = random(seed)
-  const stone = era > 1
-  roads((points, radius) => {
-    const lines = stone ? Math.max(2, Math.floor(radius / 5)) : 2
-    for (let j = 1; j < points.length; j++) {
-      const [x, y] = points[j - 1],
-        dx = points[j][0] - x,
-        dy = points[j][1] - y
-      const steps = Math.ceil(Math.hypot(dx, dy) / 11)
-      for (let i = 0; i < steps; i++) {
-        const a = x + (i * dx) / steps - at.x,
-          b = y + (i * dy) / steps - at.y
-        const distance = Math.hypot(a, b)
-        if (distance > span || distance < 48) continue
-        const step = Math.atan2(dy * TILT, dx)
-        const nx = -Math.sin(step),
-          ny = Math.cos(step)
-        for (let k = 0; k < lines; k++) {
-          if (distance > span - 68 && (span - distance) / 68 < r()) continue
-          const across = (k - (lines - 1) / 2) * (stone ? 4 : 11)
-          const px = a / resolution + across * nx,
-            py = (b * TILT) / resolution + across * ny
-          const w = 4 + Math.floor(r() * 4),
-            shift = (k % 2) * 2
-          if (!stone) {
-            rect(g, '#bb9553', px, py, 4, 2)
-            rect(g, '#f1d58c', px, py - 2, 4, 2)
+    h = id < 0 ? Math.ceil((homeHeight * 2) / resolution) : n,
+    g = canvas(n, h)
+  g.translate(n / 2, h / 2)
+  const stone = style.era > 1,
+    bed = paving(g, style)
+  if (style.era || id >= 0)
+    roads((points, radius) => {
+      for (let j = 1; j < points.length; j++) {
+        const [x, y] = points[j - 1],
+          dx = points[j][0] - x,
+          dy = points[j][1] - y
+        const steps = Math.ceil(Math.hypot(dx, dy) / 3)
+        const angle = Math.atan2(dy * TILT, dx),
+          nx = -Math.sin(angle),
+          ny = Math.cos(angle)
+        g.fillStyle = stone ? bed : '#cda360'
+        for (let i = 0; i < steps; i++) {
+          const a = x + (i * dx) / steps - at.x,
+            b = y + (i * dy) / steps - at.y
+          const d2 = a * a + b * b
+          if (d2 > span * span) continue
+          const px = Math.round(a / resolution),
+            py = Math.round((b * TILT) / resolution)
+          if (stone) {
+            const fade = Math.min(1, (span - Math.sqrt(d2)) / 72)
+            const w = Math.round(radius * 0.53 * fade),
+              h = Math.round(w * TILT)
+            g.fillRect(px - w, py - h, w * 2 + 1, h * 2 + 1)
           } else {
-            rect(g, '#8a7868', px + shift, py, w, 4)
-            rect(g, era === 3 ? '#cad1d0' : r() > 0.5 ? '#c6b599' : '#d4c3a5', px + shift, py - 1, w - 1, 4)
-            rect(g, family === 'industry' ? '#dbe5ed' : '#fff0bf', px + shift, py - 1, w - 2, 1)
-            if (k === 0 && i % 7 === 1 && family) {
-              if (family === 'arcane') {
-                for (let u = -2; u <= 2; u++)
-                  rect(g, online ? '#9c67ca' : '#92838f', px + u, py - 2 + Math.abs(u), 1, 5 - 2 * Math.abs(u))
-                rect(g, online ? '#f5ebff' : '#d2ccd6', px, py - 1, 1, 3)
-              } else if (family === 'industry') {
-                rect(g, '#566276', px + shift, py, 5, 1)
-                rect(g, '#ebeee2', px + shift + 3, py - 1, 1, 2)
-              } else {
-                for (let u = 0; u < 3; u++) rect(g, '#a95635', px + 2 * u, py - (u % 2), 1, 3)
-              }
-            }
+            if (i % 17 === 0) continue
+            for (const sign of [-1, 1])
+              g.fillRect(px + Math.round(nx * sign * 6), py + Math.round(ny * sign * 6), 3, 2)
           }
         }
       }
-    }
-  })
-  g.save()
-  // Mirror the hinterland. Keep all decoration on grass behind its own
-  // settlement and away from the footprint row, river and capture circle.
+    })
   g.scale(at.x > MID.x ? -1 : 1, 1)
-  farm(g, -91, home ? 38 : 35, seed)
-  if (era > 1) farm(g, -102, home ? 66 : 63, seed + 1)
-  if (family) workyard(g, family, path, online)
-  g.restore()
+  streets(g, at, id, style, built, bed)
   const texture = Texture.from(g.canvas)
   texture.source.scaleMode = 'nearest'
   return texture
 }
+// Bake short spurs to real doors and a lane past the new households.
+// Coordinates below are survey points on the west bank. A captured site
+// keeps its orientation and spent foundations keep their old dirt track.
+function streets(g: Brush, at: Vec, id: number, style: Style, built: Structure[], bed: CanvasPattern) {
+  const row = district(id)
+  const center = at.x > MID.x ? 2 * MID.x - at.x : at.x
+  const pos = ([x, y]: Pad): Pad => [
+    Math.round((x - center) / resolution),
+    Math.round(((y - at.y) * TILT) / resolution),
+  ]
+  const road = (...points: Pad[]) => {
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = pos(points[i - 1]),
+        [X, Y] = pos(points[i])
+      const n = Math.ceil(Math.hypot(X - x, Y - y) / 2)
+      if (!n) continue
+      g.fillStyle = bed
+      for (let j = 0; j <= n; j++) {
+        const px = Math.round(x + ((X - x) * j) / n),
+          py = Math.round(y + ((Y - y) * j) / n)
+        g.fillRect(px - 5, py - 4, 11, 9)
+      }
+    }
+  }
+  if (id < 0) {
+    road([201, 915], [174, 816], [122, 820])
+    road([174, 816], [185, 785], [269, 770])
+    road([188, 951], [110, 971], [140, 1026])
+    if (style.era || style.hearth) road([140, 1026], [202, 1062], [245, 1102], [209, 1166])
+    if (style.established || style.era) road([337, 864], [342, 778], [407, 626])
+    if (style.era >= 2) {
+      const [x, y] = pos([359, 951])
+      g.fillStyle = bed
+      g.fillRect(x - 3, y, 37, 13)
+      g.fillRect(x + 14, y + 8, 49, 16)
+      road([333, 860], [388, 907], [369, 973], [464, 993])
+      road([104, 1167], [210, 1175], [291, 1178])
+      road([407, 626], [389, 528], [114, 516])
+      if (style.era === 3) road([389, 528], [472, 527])
+    }
+  } else if (id < 2) {
+    road([771, 715], [829, 764], [905, 780], [976, 754], [1048, 711])
+    road([690, 784], [654, 875], [699, 1024], [784, 1087])
+    if (style.era >= 2) road([1141, 547], [1154, 670], [1168, 732], [1186, 845])
+  } else {
+    road([1346, 1175], [1328, 1255], [1364, 1322])
+    road([972, 1180], [964, 1246], [980, 1329], [937, 1376])
+    if (style.era) road([928, 1110], [973, 1179])
+  }
+  for (const b of built) {
+    if (b.span !== undefined) continue
+    const x = at.x > MID.x ? 2 * MID.x - b.x : b.x,
+      y = b.y + 14
+    if (id < 0) {
+      if (y < 930) road([338, 843], [339, y + 21], [x, y + 21], [x, y])
+      else road([373, 1066], [386, y + 21], [x, y + 21], [x, y])
+    } else {
+      const join: Pad = [center, at.y]
+      road(join, [x, y < at.y ? Math.min(y + 36, at.y) : Math.max(y - 36, at.y)], [x, y])
+    }
+  }
 
+  const place = (p: Pad, draw: () => void) => {
+    g.save()
+    g.translate(...pos(p))
+    draw()
+    g.restore()
+  }
+  if (id >= 0 || style.era || style.established) {
+    place(row.farms[0], () => farm(g, style.seed))
+    if (row.farms[1] && style.era >= 2) place(row.farms[1], () => farm(g, style.seed + 10))
+  }
+  if (style.established || style.family)
+    place(row.workshop, () => {
+      if (style.family) workyard(g, style.family, style.path, style.powered)
+      else workbench(g)
+    })
+  const n = Math.min(
+    row.roofs.length,
+    id < 0 ? [2, 4, 6, 9][style.era] : 1 + style.era + (style.era >= 3 ? 1 : 0),
+  )
+  for (let i = 0; i < n; i++) place(row.roofs[i], () => cottage(g, style, i))
+  place(row.well, () => well(g))
+  if (style.era || id >= 0) for (const pot of row.pots) place(pot, () => garden(g))
+  if (style.era >= 2 && !style.closed) place(row.laundry, () => laundry(g))
+  if (!style.closed) place(row.fire, () => brazier(g))
+  if (style.era >= 2) {
+    for (const [i, [x, y]] of row.stalls.entries()) {
+      place([x, y], () => market(g, style, i > 0))
+      place([x + 28, y + 7], () => lamp(g, !style.closed))
+    }
+  }
+  if (style.hearth && row.household) {
+    const [x, y] = row.household
+    place([x, y], () =>
+      style.hearth === 'wagon' ? cottage(g, style, 0, true) : market(g, style, false, true),
+    )
+    if (style.hearth === 'wagon') place([x + 42, y + 6], () => hearthCart(g, style))
+    else place([x + 30, y + 9], () => lamp(g, !style.closed))
+  }
+}
+
+type Parcel = {
+  texture: Texture
+  stamp: string
+  tick: number
+  people: { from: Vec; to: Vec; offset: number; basket: boolean }[]
+  smoke: Vec[]
+  closed: boolean
+}
+
+function refresh(frame: Frame, p: Vec, id: number, s: Side, prior?: Parcel): Parcel {
+  const view = frame.basin!,
+    t = view.teams[s]
+  const site = id < 0 ? -1 : id
+  const built: Structure[] = []
+  const home = site < 0
+  const signal = t.signals
+  let closed =
+    !!view.sites[site]?.contested ||
+    (signal.risk >= 0 && view.buildings[signal.risk]?.site === site && frame.tick - signal.attack < 360)
+  let rebuilding = false
+  let doors = ''
+  for (const b of view.buildings) {
+    if (b.site !== site || b.owner !== s || b.vacant) continue
+    if (b.scar && (b.clear ?? 0) > 0) closed = true
+    if (b.span !== undefined && b.span > 0) continue
+    if (!home && !b.hp) rebuilding = true
+    if (b.progress < 1 || (!techLevel(b.kind) && !ECONOMY.some((k) => k === b.kind))) continue
+    built.push(b)
+    doors += b.x + ',' + b.y + '/'
+  }
+  const family = t.phase ? t.primary : null,
+    path = t.phase >= 2 ? t.path : null
+  const powered = !!family && workingTech(view, s) >= Math.min(2, t.phase)
+  const hearth = home ? household(t) : undefined
+  // Encounter pairing is public and fixed for the round. It affects only
+  // roof tones, crops, and clock offsets, never the surveyed coordinates.
+  const seed =
+    Math.round(p.x + p.y * 100) +
+    (view.sites[6]?.name.charCodeAt(1) ?? 0) * 37 +
+    (view.sites[8]?.name.charCodeAt(0) ?? 0)
+  const stamp = [s, t.era, family, path, powered, seed, hearth, closed, rebuilding, doors].join('/')
+  if (prior?.stamp === stamp) {
+    prior.tick = frame.tick
+    return prior
+  }
+  const style: Style = {
+    s,
+    era: t.era,
+    family,
+    path,
+    powered,
+    seed,
+    hearth,
+    closed,
+    rebuilding,
+    established: built.length > 0,
+  }
+  const row = district(id)
+  const texture = pave(p, id, style, built)
+  const count = Math.min(row.lanes.length, (home ? 2 : 1) + t.era)
+  const people = row.lanes.slice(0, count).map(([a, b], i) => ({
+    from: pad(p, a),
+    to: pad(p, b),
+    offset: Math.floor(seed / 31) + i * 153,
+    basket: home ? i >= 2 : i < 2,
+  }))
+  const smoke = [pad(p, row.fire)]
+  if (t.era) {
+    const [x, y] = row.roofs[0]
+    smoke.push(pad(p, [x - 8, y - 45]))
+  }
+  if (home && path === 'modern' && powered) {
+    smoke.push({ x: p.x - 41, y: p.y - 142 }, { x: p.x + 41, y: p.y - 129 })
+  }
+  prior?.texture.destroy(true)
+  return { texture, stamp, tick: frame.tick, people, smoke, closed }
+}
+
+function household(team: TeamView & { household?: Hearth }) {
+  return team.household
+}
+
+// One ground texture per town, shared tiny activity atlas, pooled sprites.
+// No transform, worker path or resident count enters the simulation.
 export class Districts extends Container {
-  private cache = new Map<number, { key: string; texture: Texture }>()
-  update(view: BasinView | undefined, ox: number, oy: number, z: number, w: number, h: number) {
-    let count = 0
+  private cache = new Map<number, Parcel>()
+  private atlas?: ReturnType<typeof activityAtlas>
+  private news = new Homecoming()
+  private used = 0
+
+  reset() {
+    this.news = new Homecoming()
+    for (const p of this.cache.values()) p.tick = -1
+  }
+  locate(p: Vec) {
+    this.news.locate(p)
+  }
+
+  private place(tex: Texture, x: number, y: number, z: number, alpha = 1, flip = false, ground = false) {
+    let sprite = this.children[this.used++] as Sprite | undefined
+    if (!sprite) {
+      sprite = new Sprite()
+      this.addChild(sprite)
+    }
+    sprite.texture = tex
+    sprite.anchor.set(0.5, ground ? 0.5 : 19 / 24)
+    sprite.visible = true
+    sprite.alpha = alpha
+    sprite.scale.set(flip ? -z : z, z)
+    sprite.position.set(Math.round(x), Math.round(y))
+  }
+
+  update(f: Frame, me: Side, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
+    this.used = 0
+    const view = f.basin
     if (view) {
+      const atlas = (this.atlas ??= activityAtlas())
+      const now = quiet ? 0 : f.tick
       const parcel = (p: Vec, s: Side, id: number) => {
-        const era = view.teams[s].era
-        if (!era) return
         const x = ox + p.x * z,
-          y = oy + p.y * z * TILT,
-          clip = span * z
-        if (x < -clip || y < -clip || x > w + clip || y > h + clip) return
-        const t = view.teams[s],
-          family = t.phase ? t.primary : null,
-          branch = t.phase >= 2 ? t.path : null
-        const online = workingTech(view, s) >= Math.min(2, t.phase)
-        const key = [s, era, family, branch, online].join('/')
-        const prior = this.cache.get(id)
-        const grounds = prior?.key === key ? prior.texture : pave(p, era, id < 0, family, branch, online)
-        if (prior?.texture !== grounds) {
-          prior?.texture.destroy(true)
-          this.cache.set(id, { key, texture: grounds })
+          y = oy + p.y * TILT * z
+        const wide = span * z,
+          high = (id < 0 ? homeHeight : span) * z
+        if (x < -wide || y < -high || x > w + wide || y > h + high) return
+        let city = this.cache.get(id)
+        if (city?.tick !== f.tick) {
+          city = refresh(f, p, id, s, city)
+          this.cache.set(id, city)
         }
-        let sprite = this.children[count++] as Sprite | undefined
-        if (!sprite) {
-          sprite = new Sprite()
-          sprite.anchor.set(0.5)
-          this.addChild(sprite)
+        this.place(city.texture, x, y, z * resolution, 1, false, true)
+        if (city.closed || z < 0.65) return
+        for (let i = 0; i < city.people.length; i++) {
+          const { from, to, offset, basket } = city.people[i]
+          const age = (now + offset) % 480
+          const t = Math.min(1, Math.max(0, Math.min(age, 480 - age) / 204))
+          const px = ox + (from.x + (to.x - from.x) * t) * z
+          const py = oy + (from.y + (to.y - from.y) * t) * TILT * z
+          if (px < -20 || py < -10 || px > w + 20 || py > h + 26) continue
+          const stride = quiet || t === 1 ? 0 : Math.floor(age / 13) % 2
+          const facingLeft = age > 240 ? to.x > from.x : to.x < from.x
+          this.place(atlas[(basket ? 2 : 0) + stride], px, py, z * 1.4, 1, facingLeft)
         }
-        sprite.texture = grounds
-        sprite.visible = true
-        sprite.scale.set(z * resolution)
-        sprite.position.set(Math.round(x), Math.round(y))
+        if (!quiet)
+          for (const spot of city.smoke) {
+            const px = ox + spot.x * z,
+              py = oy + spot.y * TILT * z
+            if (px < -48 || py < -30 || px > w + 32 || py > h + 78) continue
+            for (let i = 0; i < 3; i++) {
+              const r = ((now + spot.y + i * 64) % 192) / 192
+              this.place(
+                atlas[4],
+                px + (r * r * 14 + Math.sin(r * 7) * 3) * z,
+                py - r * 42 * z,
+                z * (0.95 + r),
+                0.9 * (1 - r),
+              )
+            }
+          }
       }
       for (const s of SIDES) parcel(CAMPS[s], s, -1 - s)
-      view.sites.forEach((v, i) => {
-        if (v.owner !== -1 && (keyVillage(v) || v.name === 'outpost')) parcel(v, v.owner, i)
-      })
+      for (let i = 0; i < view.sites.length; i++) {
+        const site = view.sites[i]
+        if (site.owner !== -1 && (keyVillage(site) || site.name === 'outpost')) parcel(site, site.owner, i)
+      }
+      const hearth = household(view.teams[me])
+      const spot = this.news.update(f, me, hearth)
+      if (spot) {
+        const door = pad(CAMPS[me], district(-1).household!)
+        const wagon = hearth === 'wagon' && door.x === spot.x && door.y === spot.y
+        const hall = CAMPS.some((p) => p.x === spot.x && p.y === spot.y)
+        const x = ox + (spot.x + (wagon ? (me ? -16 : 16) : 0)) * z,
+          y = oy + spot.y * TILT * z,
+          spread = hall ? 78 : wagon ? 58 : 49
+        const range = (spread + 22) * z
+        if (x < -range || y < -range || x > w + range || y > h + range) return this.hideUnused()
+        for (const sign of [-1, 1]) {
+          const gleam = quiet ? 1 : 1 + 0.18 * Math.sin(now / 10 + sign)
+          this.place(atlas[5], x + sign * spread * z, y - 5 * z, Math.max(1, z * 1.6) * gleam)
+          this.place(atlas[5], x + sign * (spread - 7) * z, y - 24 * z, Math.max(0.8, z) * gleam)
+        }
+      }
     }
-    for (let i = count; i < this.children.length; i++) this.children[i].visible = false
+    this.hideUnused()
+  }
+  private hideUnused() {
+    for (let i = this.used; i < this.children.length; i++) this.children[i].visible = false
   }
 }
 // Low relief scenery only. No flags, health bars or fake collision.
@@ -157,7 +447,7 @@ function workyard(g: Brush, family: Family, path: Path | null, online: boolean) 
     g: '#668a3f',
   }
   g.save()
-  g.translate(-88, -34)
+
   oval(g, '#6d874a', 0, 0, 32, 14)
   if (family === 'industry') {
     for (let i = -2; i < 3; i++) {
@@ -218,7 +508,8 @@ function workyard(g: Brush, family: Family, path: Path | null, online: boolean) 
     }
   } else if (family === 'arcane') {
     if (path === 'mythic') {
-      for (let i = 0; i < 5; i++) oval(g, i % 2 ? '#cb8641' : '#774027', 0, -i * 1.4, 24 - i * 2, 10 - i * 0.6)
+      for (let i = 0; i < 5; i++)
+        oval(g, i % 2 ? '#cb8641' : '#774027', 0, -i * 1.4, 24 - i * 2, 10 - i * 0.6)
       for (const x of [-9, 3, 10]) {
         oval(g, '#5c3550', x, -10, 6, 9)
         oval(g, '#ffdc8c', x, -11, 5, 8)

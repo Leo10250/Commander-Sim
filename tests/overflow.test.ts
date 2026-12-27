@@ -130,3 +130,24 @@ test('a saturated siege also transports a full release history, timers and the t
   game.releases[0].through!.push({ x: 123, y: 153 })
   assert.throws(() => unpack(pack(game)), /Bad frame/)
 })
+
+test('a dense seven-circuit repair queue stays inside the feature budget on both seats',()=>{
+  const {game,b}=full()
+  const bare=packSeats(game)
+  for(const [i,p] of b.buildings.entries()){
+    p.scar=true
+    p.clear=11.8
+    p.stalled=true
+    p.outage=i%3===0?19.8:undefined
+    b.teams[p.owner].maintenance.queue[i]=i%4===0?'first':'pass'
+  }
+  const packed=packSeats(game)
+  for(const s of SIDES){
+    const delta=packed[s].byteLength-bare[s].byteLength
+    assert(delta<=2048,'condition bytes '+delta)
+    const v=unpack(packed[s]).basin!
+    assert.deepEqual(v.teams[s].maintenance.queue,b.teams[s].maintenance.queue)
+    assert.deepEqual(v.teams[s?0:1].maintenance.queue,{})
+    assert.deepEqual(v.buildings,JSON.parse(JSON.stringify(b.buildings)))
+  }
+})

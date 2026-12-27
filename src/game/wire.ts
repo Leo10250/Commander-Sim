@@ -37,11 +37,13 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   const dx = clamp(v.dx!, -1, 1),
     dy = clamp(v.dy!, -1, 1)
   if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >= MAX_BUILDINGS || v.interact || v.project)) return null
+  const revision=(n:number|undefined,max=72000)=>n===undefined||(Number.isInteger(n)&&n>=0&&n<=max)
+  if(v.editSerial!==undefined && (v.edit===undefined||v.edit<0||!revision(v.editSerial,1_000_000)||!v.editSerial))return null
   const project = v.project
   const expect = v.expect
-  if (project !== undefined && (!project || !isProject(project.action) || !Number.isInteger(project.target) ||
+  if (project !== undefined && (!project || !revision(project.raised) || !isProject(project.action) || !Number.isInteger(project.target) ||
       project.target < -1 || project.target > 9 || v.interact)) return null
-  if (expect !== undefined && (!expect || !v.interact || !ACTIONS.includes(expect.action) ||
+  if (expect !== undefined && (!expect || !revision(expect.raised) || !revision(expect.serial,1_000_000) || !v.interact || !ACTIONS.includes(expect.action) ||
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
   const discovery=v.discover
@@ -72,9 +74,11 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     ...(v.recallAll ? { recallAll:true } : {}),
     ...(discovery?{discover:{kind:discovery.kind,id:discovery.id}}:{}),
     ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial}}:{}),
-    ...(project ? {project: {action:project.action,target:project.target}} : {}),
+    ...(project ? {project: {action:project.action,target:project.target,...(project.raised!==undefined?{raised:project.raised}:{})}} : {}),
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
-    ...(expect ? {expect: {action:expect.action,target:expect.target,...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),
+    ...(v.editSerial!==undefined ? {editSerial:v.editSerial} : {}),
+    ...(expect ? {expect: {action:expect.action,target:expect.target,
+      ...(expect.raised!==undefined?{raised:expect.raised}:{}),...(expect.serial!==undefined?{serial:expect.serial}:{}),...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),
     ...(v.pin === true ? { pin: true } : {}),
     ...(v.interact === true ? { interact: true } : {}),
     ...(dispatch ? { dispatch } : {}),
@@ -245,7 +249,8 @@ function forSeat(info:Summary, seat:Side):Summary {
   const enemy=seat===0?1:0
   const teams:typeof b.teams=[...b.teams]
   const t=teams[enemy]
-  teams[enemy]={...t,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,
+  teams[enemy]={...t,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
+    maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
   let heroes=info.heroes
   const hidden=heroes[enemy]

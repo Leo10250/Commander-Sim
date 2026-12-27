@@ -12,11 +12,12 @@ import './field.css'
 import './library.css'
 import './rooms.css'
 import './legibility.css'
+import './compact.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
-import { nearEdit } from './game/map'
+import { expectPlot, nearEdit } from './game/map'
 import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
@@ -27,7 +28,7 @@ import { Controls } from './input'
 import * as menu from './menu'
 import { Room, codeFrom, type LinkState, type Message, type Reason } from './room'
 import { Sound } from './sound'
-import { guidance } from './view/guidance'
+import { guidance, imminent } from './view/guidance'
 import { Hud } from './view/hud'
 import type { World } from './view/world'
 
@@ -122,7 +123,7 @@ const controls = new Controls(field, {
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
   closeSupply:()=>hud.supply?.close()??false,
-  interact,
+  review,
   edit,
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
   projects: (open) => hud.projects(open),
@@ -148,17 +149,19 @@ function edit() {
   if(!v||!frame) return
   const editing=v.teams[side].editing>=0
   const index=editing ? -1 : nearEdit(v,side,frame.heroes[side])
-  if(index>=0 || editing) controls.action({edit:index})
+  if(index>=0 || editing) controls.action({edit:index,editSerial:v.buildings[index]?.serial})
 }
-function interact() {
+function review() {
   const focus = frame?.basin?.teams[side].focus
-  if (frame && focus && !preview(frame,side,focus).blocked) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
+  if (frame && focus && !preview(frame,side,focus).blocked) return expectPlot(frame.basin!,focus)
 }
 
 function engineMessage(msg: Control) {
   engine?.postMessage(msg)
 }
 function transmit(packet: Packet) {
+  if (!packet.retry && packet.id && (packet.cmd.works || packet.cmd.project || packet.cmd.dispatch))
+    hud.office?.track(packet.id)
   if (host()) engineMessage({ type: 'input', side: 0, ...packet })
   else room!.send({ type: 'input', ...packet })
 }
@@ -267,6 +270,10 @@ function animate(now: number) {
       const stale = !countdownAt && frame.outcome === null && now - lastFrameAt > 280
       hud.connection(stale || room.slowUntil > now || room.ping > 180)
     }
+    const office=hud.office
+    const location=office?.takeLocation()
+    if(location)world.highlight(location)
+    world.locate(office?.locating && active() ? office.marker : undefined)
     world.paint(
       now,
       active() ? controls.snapshot() : neutral(),
@@ -329,6 +336,11 @@ function present(data: ArrayBuffer, reconnect = data) {
       if (result === 'expiredOrder' || result === 'badOrder') notice(result)
   }
   world.accept(f)
+  if (hud.office?.open && imminent(f,side)) {
+    hud.office.imminent()
+    controls.disarmNavigation()
+    if(f.basin && f.basin.teams[side].editing>=0)controls.action({edit:-1})
+  }
   hud.render(f, room?.ping ?? 0, settings.auto)
   sound.frame(f, side)
   if (f.outcome !== null) {
@@ -729,7 +741,9 @@ document.addEventListener('submit', (e) => {
   else find('#invalid').hidden = false
 })
 
+let reviewed: Input['expect']
 window.addEventListener('pointerdown',(e)=>{
+    reviewed=(e.target as HTMLElement).closest('[data-act=interact]')?review():undefined
     sound.unlock()
     const target=e.target as HTMLElement
     if(target.closest('#field,.team .supply,[data-act=inspect]')){
@@ -842,9 +856,12 @@ document.addEventListener('click', (e) => {
     case 'edit':
       edit()
       break
-    case 'interact':
-      interact()
+    case 'interact': {
+      const expect=e.detail ? reviewed : review()
+      reviewed=undefined
+      if(expect)controls.action({interact:true,expect})
       break
+    }
     case 'join':
       stage = 'join'
       draw()

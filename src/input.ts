@@ -24,7 +24,7 @@ type Bindings = {
   closeSkills:()=>void
   supply:()=>void
   closeSupply:()=>boolean
-  interact: () => void
+  review: () => Input['expect']
   edit: () => void
   editing: () => boolean
   projects: (open: boolean) => void
@@ -68,6 +68,7 @@ export class Controls {
   private queuedOrder?: Order
   private interactKey: 'up' | 'pending' | 'open' | 'used' = 'up'
   private interactTimer = 0
+  private reviewed?: Input['expect']
   private pointer?:Vec
   private recallTimer=0
   private wheelTime=0
@@ -143,6 +144,7 @@ export class Controls {
           this.cancelRecall()
           if (this.interactKey !== 'up') return
           bindings.closeSkills()
+          this.reviewed=bindings.review()
           this.interactKey = 'pending'
           this.interactTimer = window.setTimeout(() => {
             if (this.interactKey === 'pending' && bindings.active()) {
@@ -176,8 +178,9 @@ export class Controls {
     window.addEventListener('keyup', (e) => {
       if (e.code === 'KeyF') {
         const tap = this.interactKey === 'pending' && bindings.active()
+        const expect=this.reviewed
         this.endInteraction()
-        if (tap) bindings.interact()
+        if (tap&&expect) this.action({interact:true,expect})
       }
       if (e.code === 'KeyT')this.finish(tactics.release())
       if((e.code==='Digit1'||e.code==='Numpad1')&&this.recallTimer){
@@ -286,6 +289,7 @@ export class Controls {
   }
 
   private endInteraction() {
+    this.reviewed=undefined
     window.clearTimeout(this.interactTimer)
     if (this.interactKey === 'open') this.callbacks.projects(false)
     this.interactKey = 'up'
@@ -349,7 +353,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){
@@ -370,6 +374,13 @@ export class Controls {
     else if(tactics.active)this.finish(tactics.commit())
     else tactics.begin(undefined,true,slot)
   }
+  disarmNavigation() {
+    this.endInteraction()
+    this.cancelRecall()
+    tactics.cancel()
+    this.queuedOrder=undefined
+    for(const key of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(key)
+  }
   get choosing(){return this.interactKey!=='up'}
   keyboardAim() {
     this.mouse = undefined
@@ -378,6 +389,7 @@ export class Controls {
   // Direction can be held through a handover. Re-arm physical buttons and
   // cancel any preview that could act on a different body or nearby plot.
   transfer() {
+    this.pointer = undefined
     this.buttons.clear()
     this.mouse = undefined
     this.endInteraction()

@@ -29,6 +29,7 @@ import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
+import { theme } from './homestead'
 import { Effects } from './effects'
 import { controlledSpeed } from '../game/weapons'
 import { boundPose, type BodyLock } from './releaseAim'
@@ -79,6 +80,7 @@ export class World {
   private current?: Frame
   private at = 0
   private last = 0
+  private inspecting?:Vec
   private cam = { x: MID.x, y: MID.y }
   private predicted = { x: 0, y: 0 }
   private side: Side = 0
@@ -145,8 +147,23 @@ export class World {
     this.current = this.previous = undefined
     this.at = this.last = 0
     this.effects.clear()
+    this.districts.reset()
+    this.inspecting=undefined
     this.side = side
     this.zoom = this.targetZoom = duel ? 1 : 0.95
+  }
+
+  locate(p?:Vec) {
+    if(p===this.inspecting)return
+    if(!p || !this.inspecting || dist2(p,this.inspecting)>1) {
+      const to=p??this.predicted
+      this.cam={x:to.x,y:to.y}
+    }
+    this.inspecting=p
+  }
+
+  highlight(p: Vec) {
+    this.districts.locate(p)
   }
 
   zoomBy(amount: number) {
@@ -223,8 +240,9 @@ export class World {
     const top=vertical(Math.min(274,this.height*.36))
     const bottom=vertical(Math.min(287,this.height*.38))
     const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
-    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + left, box.right - right)
-    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
+    const target=this.inspecting??p
+    this.cam.x = clamp(this.cam.x + (target.x - this.cam.x) * ease, box.x + left, box.right - right)
+    this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
   paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false) {
@@ -246,20 +264,23 @@ export class World {
     this.floor.scale.set(LAND_SCALE * z)
     const pad=apron(!f.size)
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
-    this.districts.update(f.basin,ox,oy,z,this.width,this.height)
+    this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
     let props = 0
-    const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
+    const house = (
+      at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false, disabled = false,
+    ) => {
       const float = name==='observatory'&&!preview&&!reduced? Math.sin(f.tick/31)*2:0
       const x = ox + at.x * z,
         y = oy + (at.y * TILT+float) * z
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
       const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
-      const key = name + s + '/' + era
+      const style = name === 'capital' && f.basin ? theme(f.basin.teams[s as Side]) : null
+      const key = name + s + '/' + era + (style ?? '')
       let tex = this.propsArt.get(key)
       if (!tex) {
-        tex = artFor(name, s, era)
+        tex = artFor(name, s, era, style)
         this.propsArt.set(key, tex)
       }
       let sprite = this.props.children[props++] as Sprite | undefined
@@ -270,6 +291,7 @@ export class World {
       }
       sprite.visible = true
       sprite.texture = tex
+      sprite.tint = disabled ? 0xad928b : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set(scale * z)
       sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
@@ -277,7 +299,17 @@ export class World {
     if (f.basin) {
       for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
       for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
-      for (const b of f.basin.buildings) if(!b.vacant && b.span===undefined) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
+      // Draw the two short wings behind their armed structure. They share a
+      // courtyard, so a wall does not get a podium over the tower's door.
+      for (let layer = 0; layer < 2; layer++) {
+        for (const b of f.basin.buildings) {
+          if (b.vacant || b.span !== undefined || (b.kind === 'wall') !== (layer === 0)) continue
+          const disabled = !b.hp || b.down > 0
+          house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53, false, disabled)
+          if (disabled) house(b, 'closed', b.owner, 1.53)
+          else if (b.scar && b.progress === 1 && b.hp === b.max) house(b, 'scar', b.owner, 1.53)
+        }
+      }
       const plot = f.basin.teams[this.side].focus
       for(const p of choices(f.basin,this.side)) {
         if (dist2(p,this.predicted)>392**2) continue
@@ -428,6 +460,6 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar)
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting)
   }
 }

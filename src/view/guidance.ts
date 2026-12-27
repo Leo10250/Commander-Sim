@@ -5,6 +5,20 @@ import { CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/mo
 import { save, setting, t } from '../i18n'
 import { join, say, siteName } from './insight'
 
+// Closing a panel is disruptive. A contested flag, a far-off raid, or
+// crossing an ordinary warning at full health is not cause to steal focus.
+export function imminent(f:Frame,s:Side){
+  const h=f.heroes[s],enemy=f.heroes[foe(s)]
+  if(!h.hp)return true
+  if(h.invuln || h.act==='dash')return false
+  if(h.hp<=60 && (h.hurt || (enemy.hp && dist2(enemy,h)<104**2 && ['heavy','light','rush','windup'].includes(enemy.act))))return true
+  return !!f.basin?.zones.some(z=>{
+    if(z.owner===s || z.left>.44 || z.kind==='ward'||z.kind==='arrow'||z.kind==='shot')return false
+    if(h.hp>(z.kind==='shell'?66:z.kind==='volley'?26:38))return false
+    return (h.x-z.tx)**2+(h.y-z.ty)**2<(z.radius+12)**2
+  })
+}
+
 export function danger(f: Frame, s: Side) {
   const h=f.heroes[s], e=foe(s), chop=f.chops[e], enemy=f.heroes[e]
   const raid=f.basin?.event?.active && f.basin.creatures.some(m=>m.hp && m.kind!=='guard' && dist2(h,m)<238**2)

@@ -1,0 +1,244 @@
+import { CAMPS, type Frame, type Side, type Vec } from '../game/model'
+import { AUTOMATION, keyVillage, online, plotLimit, structuresAt } from '../game/map'
+import { type BasinView } from '../game/content'
+import { join, say, siteName, perMinute } from './insight'
+import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksList'
+import { rate } from '../game/economy'
+import { t } from '../i18n'
+
+const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
+export const place = (label: string, act: string, attr = '', cls = '') =>
+  `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`
+const tabs: Tab[] = ['build', 'service', 'tech']
+
+export const buildingTools = () => `<nav id="build-launch">
+ ${place(`<kbd>B</kbd>${mark}<span>${say('Build', '建造')}</span>`, 'open', 'aria-expanded="false" aria-controls="office"')}
+ ${place('', 'upgrade', 'hidden')}
+</nav>
+<aside id="office" hidden aria-label="${say('Settlement works', '领地建设')}">
+ <header>${mark}<strong>${say('Works', '建设')}</strong><span class="office-era"></span>
+ <div class="work-count"></div>${place('×', 'close', `aria-label="${say('Close', '关闭')}"`)}</header>
+ <div class="work-policies"></div>
+ <div class="work-sites" aria-label="${say('Sites', '据点')}"></div>
+ <div class="work-site"></div><div class="work-tabs"></div>
+ <div class="work-banner"></div>
+ <div class="work-rows"></div>
+ <div class="work-bottom">
+   <div class="work-details"></div><div class="work-links"></div>
+ </div>
+ <div class="work-feedback" role="status" hidden></div>
+ <footer>${say('← → Site　 ↑ ↓ Item　 Tab Group　 Enter Act', '← → 据点　 ↑ ↓ 项目　 Tab 切换　 Enter 确定')}</footer>
+</aside>`
+export const art = (id: string, era: number, s: number) =>
+  `<i data-art="${id}" data-side="${s}" data-era="${era}"></i>`
+export const pressed = (yes: boolean) => `aria-pressed="${yes}"`
+export const off = (disabled: boolean) => (disabled ? ' disabled' : '')
+const allLabel = () => say('All sites', '全部据点')
+export const queues = (f: Frame, s: Side, all: boolean, managing: boolean, busy: boolean) => {
+  const v = f.basin!,
+    team = v.teams[s],
+    { auto, improve, paused } = team.maintenance
+  const { active, waiting, damaged, support } = maintenance(v, s)
+  const disabled = !f.heroes[s].hp || busy
+  const locked = disabled || team.editing >= 0
+  const status = join(
+    active + say(' active', ' 施工'),
+    waiting + (paused ? say(' paused', ' 暂停') : say(' waiting', ' 等候')),
+  )
+  const count = place(
+    status + ' ▾',
+    'queue',
+    `aria-label="${say('Manage queue', '管理队列')} · ${status}" ${pressed(managing)}`,
+    support ? 'queued' : '',
+  )
+  const toggle = (name: string, title: string, enabled: boolean, action: string) =>
+    place(
+      `<span>${name}</span><b>${enabled ? say('Auto ✓', '自动开') : say('Auto off', '自动关')}</b>`,
+      action,
+      `title="${title}" aria-label="${title}" ${pressed(enabled)}${off(enabled ? disabled : locked)}`,
+      'toggle-work',
+    )
+  const sweep = say('Repair all', '一键修复')
+  const policies =
+    place(allLabel(), 'all', pressed(all)) +
+    place(
+      `<span>${sweep}</span><b>${damaged || '–'}</b>`,
+      'sweep',
+      `title="${say('Queue one pass at all owned sites, even with auto repairs off', '为所有己方据点安排一次修复，关闭自动修复时也可使用')}"${off(!damaged || locked)}`,
+      'sweep',
+    ) +
+    (AUTOMATION
+      ? toggle(
+          say('Repairs', '修复'),
+          say('Automatic safe repairs', '安全时自动修复'),
+          auto,
+          auto ? 'repairOff' : 'repairOn',
+        ) +
+        toggle(
+          say('Upgrades', '升级'),
+          say('Upgrade safe posts automatically', '安全时自动升级防御据点'),
+          improve,
+          improve ? 'upgradeOff' : 'upgradeOn',
+        )
+      : '')
+  return { count, policies, support }
+}
+
+const stateName = (v: BasinView, s: Side, i: number) =>
+  own(v, s, i) ? say('Ours', '我方') : v.sites[i].owner < 0 ? say('Neutral', '中立') : say('Enemy', '敌方')
+const compass = (a: Vec, b: Vec) =>
+  ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][
+    (Math.round((4 * Math.atan2(b.y - a.y, b.x - a.x)) / Math.PI) + 8) % 8
+  ]
+
+export function sites(f: Frame, s: Side, selected: number, locations: number[], upgrades: number[]) {
+  const v = f.basin!,
+    era = v.teams[s].era
+  return locations
+    .map((i) => {
+      const site = v.sites[i],
+        owner = i < 0 ? s : site.owner,
+        ours = owner === s
+      const buildings = structuresAt(v, s, i)
+      const hot = ours && (site?.contested || v.buildings[v.teams[s].signals.risk]?.site === i)
+      const up = upgrades.some((id) => v.buildings[id].site === i)
+      const p = i < 0 ? CAMPS[s] : site
+      const icon = i < 0 ? 'capital' : site.name
+      const cap = ours && site?.name !== 'ferry' ? buildings.length + '/' + plotLimit(i, era) : ''
+      const output =
+        ours &&
+        buildings
+          .filter(online)
+          .map((x) => t(x.kind))
+          .join(' · ')
+      const title = join(siteName(v, i), stateName(v, s, i), cap && say('Plots ', '地块 ') + cap, output)
+      const plots = cap
+        ? '<i class="mini-slots" aria-hidden="true">' +
+          Array.from({ length: plotLimit(i, era) }, (_, j) =>
+            j < buildings.length ? '<i class="filled"></i>' : '<i></i>',
+          ).join('') +
+          '</i>'
+        : ''
+      const label =
+        i < 0
+          ? say('Camp', '主营')
+          : [
+              say('Ash.', '灰木'),
+              say('Bram.', '荆棘'),
+              say('Keep', '王冠'),
+              say('Ferry', '渡口'),
+              say('West', '西哨'),
+              say('East', '东哨'),
+            ][i]
+      const change = hot
+        ? '!'
+        : up
+          ? '↑'
+          : v.buildings.some((q) => q.site === i && q.owner === s && !q.vacant && q.hp < q.max)
+            ? '+'
+            : ''
+      return place(
+        art(icon, ours ? era : 0, owner) +
+          `<span>${label}</span><b>${compass(f.heroes[s], p)}</b>${change ? '<em>' + change + '</em>' : ''}` +
+          plots,
+        'site/' + i,
+        `${pressed(selected === i)} title="${title}" aria-label="${title}"`,
+        (ours ? 'ally' : owner < 0 ? 'neutral' : 'rival') + (change ? ' changed' : ''),
+      )
+    })
+    .join('')
+}
+
+export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgrades: number[]) {
+  const all = i === ALL_SITES
+  const count = upgrades.filter((slot) => all || v.buildings[slot].site === i).length
+  return tabs
+    .map((k) => {
+      const text =
+        k === 'build'
+          ? all
+            ? say('Build at camp', '主营建造')
+            : say('Build', '建造')
+          : k === 'tech'
+            ? say('Civilization', '文明地标')
+            : count
+              ? say('Upgrades ↑', '升级 ↑') + count
+              : say('Upkeep', '修复升级')
+      return place(text, 'tab/' + k, pressed(k === selected))
+    })
+    .join('')
+}
+
+export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: boolean) {
+  const v = f.basin!,
+    team = v.teams[s],
+    site = v.sites[i],
+    ours = own(v, s, i)
+  const used = structuresAt(v, s, i),
+    limit = plotLimit(i, team.era)
+  const state = !ours
+    ? stateName(v, s, i)
+    : site?.contested
+      ? say('Contested', '争夺中')
+      : site?.name === 'ferry'
+        ? say('Secured', '已占领')
+        : join(used.length + '/' + limit, used.length === limit && say('Full', '已满'))
+  const forward = site && (keyVillage(site) || site.name === 'outpost')
+  const rally =
+    ours && forward
+      ? place(
+          team.rally === i ? say('Rally ✓', '集结 ✓') : say('Rally', '集结'),
+          'rally',
+          `title="${say('Send up to half a wave here while safe', '安全时至多半波增援在此集结')}"` +
+            off(busy || !f.heroes[s].hp || team.rally === i || site.contested),
+        )
+      : ''
+  const production =
+    ours && (i < 0 || used.some((p) => p.kind === 'barracks' && online(p)))
+      ? join(say('Reserves', '预备兵'), '+' + rate(f.size, team.supply.active) + perMinute())
+      : ''
+  return (
+    `<div><b>${siteName(v, i)}</b> <span>${state}</span>${production ? '<small>' + production + '</small>' : ''}</div>` +
+    rally +
+    guard
+  )
+}
+export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean) {
+  const v = f.basin!
+  const title = `<span>${row.title}</span>`,
+    icon = art(row.art, v.teams[s].era, s)
+  const site = all ? join(siteName(v, row.site), row.category) : ''
+  const badge =
+    row.badge === t('noCrew')
+      ? say('No crew', '无人可派')
+      : row.badge === t('repairFirst')
+        ? say('Repair first', '先修复')
+        : row.badge
+  return place(
+    icon + (all ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
+    'pick/' + row.key,
+    `${pressed(selected)} aria-label="${join(siteName(v, row.site), stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
+    row.state,
+  )
+}
+export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number) {
+  const v = f.basin!,
+    team = v.teams[s],
+    era = team.era
+  if (editing >= 0)
+    return join(say('Replace ', '改建 ') + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
+  if (tab === 'tech')
+    return join(
+      say('Separate slot', '独立地标位'),
+      say('II Family → III Branch → IV Technique', 'II 主系 → III 分支 → IV 辅修'),
+    )
+  if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
+  const full = structuresAt(v, s, i).length === plotLimit(i, era)
+  return join(
+    full
+      ? say('Full · Pick a building to replace', '已满 · 可选择旧建筑改建')
+      : say('One of each kind per site', '每个据点限建同类建筑一座'),
+    i >= 0 && era < 2 && say('+1 at III', 'III 加一位'),
+  )
+}
+export const eraLabel = (era: number) => say('Era ', '时代 ') + roman[era]

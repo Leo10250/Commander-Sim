@@ -97,6 +97,11 @@ for (const s of [0, 1] as const) {
     b.land.hit(p, 9999, e)
     b.land.hit(q, 9999, e)
     tick(60 * 10)
+    input({ works: worksOrder(b, -1, 'mend', i) }, s)
+    tick()
+    assert.equal(p.worker,-1)
+    assert.equal(p.hp,0)
+    tick(60 * 2)
     for (const u of b.units(s).slice(1)) u.hp = 0
     for (const slot of [i, wing]) input({ works: worksOrder(b, -1, 'mend', slot) }, s)
     tick()
@@ -111,7 +116,9 @@ for (const s of [0, 1] as const) {
     assert.equal(p.worker, -1)
   })
   test('a captured castle can be repaired only up to the new ruler’s era · ' + s, () => {
-    const { game, b, tick, input } = field(40)
+    // Isolate the ownership change from the first random wolf raid.
+    // A live raider now correctly holds the repair past the next era.
+    const { game, b, tick, input } = field(40, {}, 'merchant')
     b.creatures = []
     const i = 4 + s,
       site = b.sites[i]
@@ -131,8 +138,10 @@ for (const s of [0, 1] as const) {
     assert.equal(site.owner, s)
     assert.equal(old.kind, 'fort')
     assert(!old.hp)
+    assert((old.clear??0)>0)
+    tick(60*6)
     input({ works: worksOrder(b, i, 'mend', slot) }, s)
-    tick(21 * 60)
+    tick(15 * 60)
     assert.equal(b.teams[s].era, 1)
     assert(online(old))
     assert.equal(old.kind, 'fort')

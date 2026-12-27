@@ -2,7 +2,7 @@ import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
 import { LANDMARKS, FINALS, TYPES, isProject, type Plot } from './content'
-import { choices, fortification, online, producer, remotePlots, techLevel } from './map'
+import { serviceAction, expectPlot, projectOrder, choices, fortification, online, producer, remotePlots, techLevel } from './map'
 
 export type Disposition =
   | 'expand'
@@ -183,7 +183,7 @@ export class Practice {
     const work = (a: string, i: number) => projects.find((p) => p.action === a && p.target === i && !p.blocked)
     const repair = projects.find(
       (p) =>
-        p.action === 'mend' &&
+        (p.action === 'mend' || p.action==='restart') && !p.blocked &&
         dist2(h, p) < 350 ** 2 &&
         (techLevel(b.buildings[p.target].kind) > 0 || b.buildings[p.target].kind === 'barracks'),
     )
@@ -248,7 +248,7 @@ export class Practice {
             p.action === (this.line < 2 ? 'enchant' : 'plating'),
         ) ?? opts[0]
       if (chosen) {
-        cmd.project = { action: chosen.action, target: chosen.target }
+        cmd.project = projectOrder(b,chosen.target,chosen.action)
         return
       }
     }
@@ -261,13 +261,11 @@ export class Practice {
       !isProject(p.action) &&
       ((goal.action === p.action && goal.target === p.target) ||
         p.action === 'rally' ||
-        p.action === 'mend' ||
-        p.action === 'fort' ||
-        p.action === 'castle' ||
+        serviceAction(p.action) ||
         (t.available && p.action === 'barracks'))
     ) {
       cmd.interact = true
-      cmd.expect = { action: p.action, target: p.target }
+      cmd.expect = expectPlot(b,p)
       this.builtAt = tick
       return
     }

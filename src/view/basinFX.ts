@@ -3,7 +3,7 @@ import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
 import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
@@ -157,12 +157,27 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
   g.restore()
 }
 
-function fieldText(g: Brush, scale: number) {
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean }
+
+// Names sit in screen pixels even when zoomed. Cull whole words at the
+// field and Works boundaries. Keep targeting and danger marks uncropped.
+function fieldText(g: Brush, scale: number, view?:FieldBounds) {
+  const left=view?.sidebar ? clamp(view.w*.30,345,446)+20 : 3
   return (at: Vec, dy: number, what: string, color = gold, size = 14) => {
+    let space=Infinity
+    if(view){
+      const x=view.ox+at.x*scale,y=view.oy+(at.y*TILT+dy)*scale
+      space=Math.min(x-left,view.w-x-3)
+      if(y<size+2||y>view.h-6||space<size*.25)return
+    }
     g.save()
     translate(g, at)
     g.scale(1 / scale, 1 / scale)
     g.font = '800 ' + size + 'px Barlow,"Microsoft YaHei",sans-serif'
+    if(space*2<what.length*size*1.2+4 && g.measureText(what).width+4>2*space){
+      g.restore()
+      return
+    }
     g.textAlign = 'center'
     g.lineJoin = 'round'
     g.lineWidth = 3.5
@@ -175,18 +190,19 @@ function fieldText(g: Brush, scale: number) {
   }
 }
 
-export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean) {
+export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean, locate?:Vec, view?:FieldBounds) {
   const v = f.basin
   if (!v) return
   const h = f.heroes[me]
   const opponent=f.heroes[foe(me)]
   const fighting=combatDanger(f,me)||(opponent.hp>0 && dist2(h,opponent)<240**2)
-  const service=!fighting&&careSite(f,me)
+  const service=!locate&&!fighting&&careSite(f,me)
+  const focus=locate??h
   const nearAsset=(p:Vec)=>SIDES.some(s=>{
     const u=f.armies[s][v.teams[s].major]
     return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
   })
-  const text=fieldText(g,scale)
+  const text=fieldText(g,scale,view)
   const bar = (at: Vec, dy: number, amount: number, color: string, w = 52) => {
     g.fillStyle = ink
     g.fillRect(at.x - w / 2 - 2, at.y * TILT + dy - 2, w + 4, 7)
@@ -258,15 +274,37 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const p of v.buildings) {
     if (p.vacant) continue
+    const close=dist2(focus,p)<294**2
     if (!p.hp) {
-      if (p.down > 0) text(p, -16, t(p.kind) + ' · ' + Math.ceil(p.down) + t('sec'), '#ffbda2', 12)
+      if(p.upgrade || (close&&p.kind!=='wall'&&!fighting)) {
+        const waiting=Math.ceil(Math.max(p.down,p.clear??0))
+        const state=p.upgrade? (p.worker>=0 ? '⚒ '+Math.floor((p.work??0)*100)+'%' : 'Ⅱ') :
+          waiting ? waiting+t('sec') : p.progress<1?t('restart'):t('mend')
+        if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,-27,join(t(p.kind),state),'#ffe2c4',14)
+        if(p.upgrade)bar(p,-20,p.work??0,gold)
+      }
       continue
     }
     const dy = p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
     const busy = p.progress < 1 || p.upgrade
+    if(!fighting && close && producer(p.kind) && p.progress===1){
+      g.save()
+      translate(g,p)
+      g.scale(1/scale,1/scale)
+      const y=dy*scale+16
+      g.fillStyle=ink
+      g.fillRect(-9,y,18,12)
+      g.fillStyle=p.down>0?'#ffb096':'#9dffcd'
+      if(p.down>0){
+        g.fillRect(-5,y+2,3,8);g.fillRect(2,y+2,3,8)
+      }else{
+        g.fillRect(-5,y+5,10,3);g.fillRect(-1,y+2,3,8)
+      }
+      g.restore()
+    }
     const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
-    if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2))))
-      text(p, dy, label, paint(p.owner), 13)
+    if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || close))))
+      text(p, dy, label, paint(p.owner), 14)
     if (service===p&&p.beds) {
       const hue=p.beds.closed?'#ffb58f':'#95ffd4'
       g.save()
@@ -284,7 +322,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.restore()
     }
     if (busy || p.hp < p.max || p.down > 0) {
-      bar(p, dy + 7, p.work ?? (p.progress < 1 ? p.progress : p.hp / p.max), busy ? gold : colors[p.owner])
+      bar(p, dy + 7, busy ? p.work??p.progress : p.hp / p.max, busy ? gold : colors[p.owner])
     }
     if (busy && p.worker >= 0 && p.owner === me) {
       const u = f.armies[me][p.worker]
@@ -398,17 +436,15 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   const local = v.teams[me]
   for (const p of choices(v, me)) {
-    const distance = dist2(p, h)
+    const distance = dist2(p, focus)
     if (
       distance > 365 ** 2 ||
-      p.action === 'mend' ||
+      serviceAction(p.action) ||
       p.action === 'rally' ||
-      p.action === 'fort' ||
-      p.action === 'castle' ||
       p.action === 'cancelClaim'
     )
       continue
-    const active = p.action === local.focus?.action && p.target === local.focus.target
+    const active = !locate && p.action === local.focus?.action && p.target === local.focus.target
     const route = techLevel(p.action as BuildingName) > 0
     const c = p.blocked ? '#aebbc3' : active ? gold : route ? '#e2c0ff' : '#fff4d5'
     g.save()
@@ -430,13 +466,20 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.restore()
     if (!fighting && (active || distance < 322 ** 2)) {
       text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
-      if ((scale>1.04 || active) && distance>39**2) text(p, 26, t(p.action), c, 12)
+      if ((scale>.84 || active || (locate && distance<73**2)) && (distance>39**2 || locate)) text(p, 26, t(p.action), c, 14)
     }
   }
-  if(local.focus) {
+  if(locate){
+    g.save()
+    g.lineWidth=3/scale
+    g.setLineDash([12/scale,6/scale])
+    ring(locate,49,gold)
+    g.restore()
+  }
+  if(!locate&&local.focus) {
     const point=local.focus
     const k=buildingAt(v,point)
-    const project=k && (point.action==='mend'||point.action==='fort'||point.action==='castle')
+    const project=k && serviceAction(point.action)
     const highlight=project ? v.buildings[point.target] : undefined
     g.save()
     g.lineWidth=2.2/scale

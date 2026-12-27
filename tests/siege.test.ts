@@ -86,10 +86,10 @@ for (const s of SIDES) {
   )
 }
 
-test('F scaffolds do not seal a breach before the worker arrives and completes the repair', () => {
+test('F repairs do not seal a breach before the worker arrives and completes the repair', () => {
   const { game, hero, left, b, a, gate, tick, input } = defended()
   b.land.hit(gate, 9999, 1)
-  tick(570)
+  tick(720)
   Object.assign(hero, a)
   Object.assign(left[0], portal(a, 1, 35), { hp: 45 })
   tick(12)

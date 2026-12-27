@@ -121,24 +121,31 @@ function bake(edge: Section, age: number, family: Family | null, s: Side, open: 
   return tex
 }
 
+// One reusable patch on the nearer gatepost. Keeping it off the paving
+// leaves the walkable opening and the open/closed badges unobscured.
+function gatePatch() {
+  const g = canvas(12, 10)
+  for (let i = 0; i < 10; i++) rect(g, '#3d2930', i, 3 - Math.floor(i / 3), 3, 7)
+  for (let i = 0; i < 10; i++) {
+    const y = 4 - Math.floor(i / 3)
+    rect(g, '#e8a357', i + 1, y, 1, 2)
+    rect(g, '#ffda85', i + 1, y + 3, 1, 2)
+  }
+  for (const x of [2, 9]) {
+    const y = x === 2 ? 4 : 2
+    for (const row of [y, y + 3]) rect(g, '#6d4032', x, row, 1, 1)
+  }
+  const tex = Texture.from(g.canvas)
+  tex.source.scaleMode = 'nearest'
+  return tex
+}
+
 export class Ramparts extends Container {
   private art = new Map<string, Texture>()
+  private patch?: Texture
   update(v: BasinView | undefined, me: Side, ox: number, oy: number, z: number, w: number, h: number) {
     let count = 0
-    const draw = (p: Structure, e: Section, condition: Condition) => {
-      const x = ox + e.x * z,
-        y = oy + e.y * TILT * z,
-        range = (e.len * 0.5 + 62) * z
-      if (x < -range || x > w + range || y < -range || y > h + range) return
-      const t = v!.teams[p.owner],
-        open = p.owner === me && e.gate
-      const age = p.progress < 1 ? t.era : (p.tier ?? t.era)
-      const key = [p.site, p.owner, e.index, age, age === 3 ? t.primary : '', open, condition].join('/')
-      let tex = this.art.get(key)
-      if (!tex) {
-        tex = bake(e, age, t.primary, p.owner, open, condition)
-        this.art.set(key, tex)
-      }
+    const place = (tex: Texture, x: number, y: number, alpha = 1) => {
       let sprite = this.children[count++] as Sprite | undefined
       if (!sprite) {
         sprite = new Sprite()
@@ -147,23 +154,51 @@ export class Ramparts extends Container {
       }
       sprite.texture = tex
       sprite.visible = true
-      sprite.alpha = condition === 'scaffold' ? 0.83 : 1
+      sprite.alpha = alpha
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set(z * 2)
     }
-    if (v)
-      for (const p of v.buildings) {
-        if (p.vacant || p.span === undefined) continue
-        const e = edgeOf(p)!
-        const condition = state(p)
-        if (
-          !p.span &&
-          p.progress < 1 &&
-          !v.buildings.some((a) => !a.vacant && a.span && a.site === p.site && a.owner === p.owner)
-        ) {
-          for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition)
-        } else draw(p, e, condition)
+    const draw = (p: Structure, e: Section, condition: Condition) => {
+      const x = ox + e.x * z,
+        y = oy + e.y * TILT * z,
+        range = (e.len * 0.5 + 62) * z
+      if (x < -range || x > w + range || y < -range || y > h + range) return
+      const t = v!.teams[p.owner],
+        open = p.owner === me && e.gate
+      const age = p.progress < 1 ? t.era : (p.tier ?? t.era)
+      const family = age === 3 && t.phase ? t.primary : null
+      const key = [p.site, p.owner, e.index, age, family, open, condition].join('/')
+      let tex = this.art.get(key)
+      if (!tex) {
+        tex = bake(e, age, family, p.owner, open, condition)
+        this.art.set(key, tex)
       }
+      place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)
+      if (p.scar && e.gate && p.hp === p.max && condition === 'built') {
+        const d = e.len * (e.a.y >= e.b.y ? 0.055 : 0.945)
+        const px = e.a.x + d * e.dx,
+          py = e.a.y + d * e.dy
+        place((this.patch ??= gatePatch()), ox + px * z, oy + (py * TILT - 5) * z)
+      }
+    }
+    // Give gates the last pass. The next span starts on the same post
+    // and would otherwise hide its banner, badge and repair patch.
+    if (v) {
+      for (let pass = 0; pass < 2; pass++) {
+        for (const p of v.buildings) {
+          if (p.vacant || p.span === undefined || (p.kind === 'gate') !== (pass === 1)) continue
+          const e = edgeOf(p)!
+          const condition = state(p)
+          if (
+            !p.span &&
+            p.progress < 1 &&
+            !v.buildings.some((a) => !a.vacant && a.span && a.site === p.site && a.owner === p.owner)
+          ) {
+            for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition)
+          } else draw(p, e, condition)
+        }
+      }
+    }
     for (let i = count; i < this.children.length; i++) this.children[i].visible = false
   }
 }
