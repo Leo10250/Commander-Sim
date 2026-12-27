@@ -15,7 +15,7 @@ import {
   type Strike,
   type Vec,
 } from './model'
-import { TYPES, machine, type HazardKind, type Mob, type Owner, type Structure, type Zone } from './content'
+import { TYPES, machine, type HazardKind, type Kind, type Mob, type Owner, type Structure, type Zone } from './content'
 import { buildingRadius, fortification, online, isWater, shotRange } from './map'
 import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, WALL_BODY, WALL_FACE } from './rampart'
 import { attackShape, inShape, segment } from './weapons'
@@ -112,6 +112,7 @@ export class Skirmish {
       }
     }
     const zone: Zone = {
+      ...('kind' in from && 'formation' in from ? {trail:(from as Infantry).kind}:{}),
       kind,
       owner,
       x: from.x,
@@ -137,8 +138,8 @@ export class Skirmish {
     b.zones.push(zone)
     return true
   }
-  tracer(kind: 'arrow' | 'shot', s: Side, from: Vec, to: Vec) {
-    if (this.effects.size < 22) this.warn(kind, s, from, to, 0, 0.2, 0)
+  tracer(kind: 'arrow' | 'shot', s: Side, from: Vec, to: Vec, trail?:Kind) {
+    if (this.effects.size < 22 && this.warn(kind, s, from, to, 0, 0.2, 0)&&trail) this.b.zones.at(-1)!.trail=trail
   }
   ward(s: Side, p: Vec) {
     return (
@@ -149,6 +150,8 @@ export class Skirmish {
   defend(u: Infantry, power: number, from: Vec, melee = false) {
     const side = u.side,
       t = this.b.teams[side]
+    if((u.coveredUntil??0)>this.b.game.tick)power*=.81
+    if ((u.kind==='armored'||u.kind==='drakeGuard')&& Math.cos(facing(u,from)-u.dir)>.1)power*=.88
     if (u.kind === 'shield' && Math.cos(facing(u, from) - u.dir) > 0.05) power *= 0.64
     if (u.kind === 'pike' && 'kind' in from && from.kind === 'tank' && Math.cos(facing(u, from) - u.dir) > 0)
       power *= 0.3
@@ -164,6 +167,7 @@ export class Skirmish {
     const b = this.b
     const dmg = this.defend(u, power, from, player)
     const before = u.hp / TYPES[u.kind].hp
+    u.struckAt=b.game.tick
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
@@ -207,7 +211,11 @@ export class Skirmish {
           u.stun = 6
           continue
         }
-        const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : splashTroop(p), origin)
+        // A dozen overlapping siege rounds can wipe a compact melee line
+        // before it swings. A shell is strongest at its marked center. It
+        // retains full structural power, with a smaller fringe hit on troops.
+        const falloff=k==='shell'&&z.owner!==-1?Math.max(.19,1-.8*Math.hypot(u.x-z.tx,u.y-z.ty)/Math.max(1,z.radius)):1
+        const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : splashTroop(p)*falloff, origin)
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = SKILLS.trapStun
       }
@@ -228,7 +236,8 @@ export class Skirmish {
       }
     }
     if (z.owner !== -1) {
-      for (const m of b.creatures) if (m.hp && hits(m)) b.wild.damage(m, p, z.owner, false)
+      const soldier=actor && 'formation' in actor? actor:undefined
+      for (const m of b.creatures) if (m.hp && hits(m) && b.wild.damage(m,p,z.owner,false,false,soldier) && soldier) soldier.merit+=2
     }
     if (actor && 'formation' in actor) {
       if (k === 'charge' || k === 'dive') {
@@ -239,6 +248,8 @@ export class Skirmish {
         actor.stun = 0.84
         if(!TYPES[actor.kind].air)b.constrain(actor, actor.side)
       }
+      if(k==='shell'&&actor.kind==='fireDrake'&&this.effects.size<23)
+        this.warn('fire',actor.side,actor,{x:z.tx,y:z.ty},36,1.48,4)
       if (k === 'spell') this.warn('ward', actor.side, actor, actor, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
     }
@@ -283,6 +294,7 @@ export class Skirmish {
       for (const u of archers)
         if (dist2(u, caller) < 165 ** 2) {
           u.wait = 1.4
+          u.actionAt=g.tick
           u.dir = facing(u, victim)
           u.swing = 0.37
         }
@@ -431,7 +443,7 @@ export class Skirmish {
           if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
         }
       } else if ('id' in victim) {
-        if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true)) kills++
+        if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true,h.slot>=0?b.units(s)[h.slot]:undefined)) kills++
       } else if ('site' in victim) {
         const structural = structureFactor(h,!!shot)
         b.land.hit(victim, power * structural, s,h)
@@ -445,6 +457,7 @@ export class Skirmish {
       if (shot && move === 'light') break
     }
     if (camp && (!shot || !hits.length)) g.campHit(other, Math.round(power * (shot ? 0.5 : 1)), h)
+    if(h.slot>=0 && validHits) b.units(s)[h.slot].actionAt=b.game.tick
     h.kills += kills
     if (h.slot >= 0) b.units(s)[h.slot].merit += kills
     if (whole && (validHits || (camp && g.exposed[other]))) {

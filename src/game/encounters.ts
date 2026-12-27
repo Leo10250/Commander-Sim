@@ -285,9 +285,7 @@ export class Encounters {
       !b.event.active ||
       TYPES[u.kind].air ||
       TYPES[u.kind].major ||
-      u.kind === 'ram' ||
-      u.kind === 'artillery' ||
-      u.kind === 'catapult' ||
+      machine(u.kind) ||
       this.zCount() + b.bites.length >= this.turnLimit ||
       b.bites.some((q) => q.side === u.side && q.slot === u.slot) ||
       b.fight.ward(u.side, u)

@@ -33,6 +33,21 @@ Target roughly 0/35/65/85% specialized ordinary troops in I/II/III/IV. The opera
 
 Share role targeting and animation primitives across variants. Different weapons, stances, timing, priorities, projectiles, effects, attack sounds and silhouettes must convey the differences with the HUD hidden. Tie 39 and 41 to the same family and branch. Keep allegiance shapes, fixed combat geometry and consistent human size. Tie 44 and Chronicle 43 to actual careers and encountered kinds.
 
+### Reading the roster
+
+Press **Z** for reserves, wave destinations and the formation serving now. Click either team's reserves for its breakdown. The short equipment count also appears for 12 seconds after a completed landmark or advance. The denominator counts living ordinary soldiers, including the player during takeover. A captured asset and the army's major are outside this calculation. The branch count is a **subset** of the equipped count. Pin, squads, workers and other current duties can delay the target. Release Pin or recall a party when you want its members to retrain.
+
+| 100 ordinary soldiers available to train | Family only | Branch | Universal |
+| --- | ---: | ---: | ---: |
+| Tribal | 0 | 0 | 100 |
+| Family online in II | 35 | 0 | 65 |
+| Branch online in III | 23 | 42 | 35 |
+| Same chain in IV | 22 | 63 | 15 |
+
+On each half-second cycle up to 1, 2 or 4 eligible soldiers at 40, 100 or 250 change equipment. Training prefers their existing combat role and respects wound fraction. An archery range shifts about seven percentage points of training to ranged roles, including the branch's own gunners, lasers or storm callers. A broken branch stops new branch graduates. Those already trained keep their equipment. Conventional field healers handle recent ordinary wounds. Drones can also treat ordinary machines. A major needs the facilities described below.
+
+Individual service numbers survive retraining and possession. Death retires the number. At 4 and 10 merit a soldier wears one and two gold chevrons. Merit comes from actual kills, construction, aid, rescuing infected troops, commander kills and a last defense under 12% army strength. The recap names an outstanding survivor if someone earned merit. Ranks have no combat modifier.
+
 ## 53 and 56–58 · Surviving the first engagement
 
 Majors retain the personal tell, impact and punishable recovery in 42. Avoid exposure below ~60% HP, fight from protection below ~40%, seek nearby cover below ~20%. Follow and Hold still bind. Tanks face fire while reversing. Dragons dive, circle and avoid wounded repeat dives. UFOs move after beams and avoid bow concentrations. Wizards stay behind a screen and use barriers. Trolls knock pursuers back. Titans make room with a defensive slam and disengage slowly. Pursuit, arrows, interrupts, vulnerable support and salvage remain real counters.

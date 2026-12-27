@@ -22,9 +22,7 @@ import {
   MILESTONES,
   REWARDS,
   TYPES,
-  type Path,
   isSupport,
-  archerShare,
   majorFor,
   extraSlots,
   type ActionName,
@@ -49,6 +47,7 @@ import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
+import { graduate } from './doctrine'
 import { Practice } from './practice'
 import { Cohesion, signals } from './cohesion'
 import { maneuver } from './maneuver'
@@ -104,6 +103,7 @@ function setup(plan: Loadout, size: number): TeamView {
     rescues: 0,
     parries: 0,
     captain: -1,
+    captainSerial:0,
     exploits: 0,
     first: 0,
     firstBow: 0,
@@ -130,6 +130,8 @@ export class Basin implements BasinView {
   readonly awards = [new Set<string>(), new Set<string>()]
   readonly strengths: Pair<number> = [0, 0]
   readonly tech: Pair<number> = [0, 0]
+  // Formation slots are reused by waves. Service numbers are not.
+  private personnel:Pair<number>
   private nextTraining = [0, 0]
   private seed: number
   private calendarSeed: number
@@ -140,6 +142,7 @@ export class Basin implements BasinView {
 
   constructor(game: Battle, config: Scenario) {
     this.game = game
+    this.personnel=[this.units(0).length,this.units(1).length]
     this.seed = config.seed >>> 0
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
@@ -254,7 +257,10 @@ export class Basin implements BasinView {
   }
 
   arrive(u: Infantry, _index: number, point: Vec) {
+    u.fit=undefined
+    u.serial=++this.personnel[u.side]
     u.vacantUntil=undefined
+    u.struckAt=u.actionAt=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
     u.kind = basic(u.slot)
     u.trained = false
     u.group=0
@@ -290,7 +296,11 @@ export class Basin implements BasinView {
   // the soldier's history and its place in a detachment.
   train(u: Infantry, k: Kind) {
     if (!u.hp || u.kind === k) return
-    u.hp = Math.max(1, Math.floor((u.hp * TYPES[k].hp) / TYPES[u.kind].hp))
+    // Refit from the previous ratio until actual damage or healing changes
+    // HP. Repeated range outages must not grind a veteran down by rounding.
+    const ratio=u.fit?.hp===u.hp?u.fit.ratio:u.hp/TYPES[u.kind].hp
+    u.hp=Math.max(1,Math.floor(ratio*TYPES[k].hp+1e-9))
+    u.fit={ratio,hp:u.hp}
     u.kind = k
     u.speed = u.base * TYPES[k].speed
     u.wait = Math.max(0.4, u.wait)
@@ -302,6 +312,7 @@ export class Basin implements BasinView {
     this.cohesion.lost(u)
     u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
     const t = this.teams[u.side]
+    if (t.captain === u.slot) this.captain(u.side)
     if (t.crew === u.slot) t.crew = -1
     if (t.major === u.slot) {
       t.major = -1
@@ -353,7 +364,7 @@ export class Basin implements BasinView {
         u.slot !== t.major &&
         !(t.pin && isSupport(u.kind)) &&
         u.stun <= 0 &&
-        !u.hurt &&
+        !u.hurt && !u.swing &&
         !this.fight.locked(u) &&
         this.game.army.chops[s]?.slot !== u.slot &&
         !this.bites.some((q) => q.side === s && q.slot === u.slot),
@@ -378,48 +389,7 @@ export class Basin implements BasinView {
     }
     if (!training) return
     this.nextTraining[s] = this.game.tick + 30
-    const n = this.strengths[s]
-    const existing = new Map<Kind, number>()
-    for (const u of this.units(s)) if (u.hp) existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
-    const kind = t.primary
-    const roster: [Kind, number][] = []
-    if (tech >= 2 && t.path) {
-      const capstone: Record<Path, Kind> = {
-        modern: 'artillery',
-        alien: 'interceptor',
-        magic: 'mage',
-        mythic: 'scout',
-        horde: 'swarm',
-        monster: 'giant',
-      }
-      roster.push([capstone[t.path], 0.048])
-    }
-    if (tech >= 1) {
-      if (kind === 'industry') roster.push(['rifle', 0.08], ['knight', 0.09], ['builder', 0.04])
-      if (kind === 'arcane') roster.push(['mage', 0.075], ['healer', 0.065])
-      if (kind === 'savage') roster.push(['orc', 0.1], ['wolfRider', 0.05], ['beast', 0.04])
-    }
-    if (t.era >= 2) roster.push(['ram', 0.024], ['catapult', 0.016], ['cavalry', 0.055], ['horseBow', 0.038])
-    roster.push(['archer', archerShare(this.has(s, 'range'))], ['builder', 0.03], ['pike', 0.09], ['shield', 0.1])
-    const count = Math.max(1, Math.ceil(this.game.size / 65))
-    for (let i = 0; i < count; i++) {
-      const pick = roster.find(([k, ratio]) => (existing.get(k) ?? 0) < Math.max(1, Math.round(n * ratio)))
-      if (!pick) break
-      const k = pick[0]
-      // New training never interrupts a volley, construction or a stolen unit.
-      const u =
-        candidates.find((u) => !u.trained && u.wait < 0.6) ??
-        candidates.find((u) => {
-          if (u.wait >= 0.6 || u.kind === k || u.slot === t.major) return false
-          const preferred = roster.find(([role]) => u.kind === role)
-          // An offline landmark stops new training. Its surviving specialists keep their gear.
-          return !!preferred && (existing.get(u.kind) ?? 0) > Math.max(1, Math.round(preferred[1] * n))
-        })
-      if (!u) break
-      existing.set(u.kind, (existing.get(u.kind) ?? 1) - 1)
-      this.train(u, k)
-      existing.set(k, (existing.get(k) ?? 0) + 1)
-    }
+    graduate(this,s,candidates)
   }
 
   command(h: Fighter, cmd: Input, angle: number) {
@@ -519,10 +489,11 @@ export class Basin implements BasinView {
       const t = this.teams[s]
       t.pinned = 0
       updateSquads(this,s)
+      const h=this.game.heroes[s]
       for (const u of this.units(s))
-        if (u.hp) {
-          if (!u.group && t.pin && isSupport(u.kind)) t.pinned++
-          if (this.game.tick % 300 === 0 && this.strengths[s] < this.game.size * 0.12 && u.wait > 0 && !u.stands) {
+        if (u.hp || (h.slot===u.slot&&h.hp)) {
+          if (u.hp && !u.group && t.pin && isSupport(u.kind)) t.pinned++
+          if (this.game.tick % 300 === 0 && this.strengths[s] < this.game.size * 0.12 && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
             u.merit += 2
             u.stands++
           }
@@ -534,12 +505,14 @@ export class Basin implements BasinView {
     const t = this.teams[s]
     const h = this.game.heroes[s]
     t.captain = -1
-    t.exploits = -1
+    t.exploits = 0
+    t.captainSerial = 0
     t.captainKills = t.captainRescues = t.captainStands = 0
     for (const u of this.units(s)) {
       if ((u.hp || (h.slot === u.slot && h.hp)) && u.merit > t.exploits) {
         t.exploits = u.merit
         t.captain = u.slot
+        t.captainSerial = u.serial
         t.captainKills = u.leaders
         t.captainRescues = u.rescues
         t.captainStands = u.stands

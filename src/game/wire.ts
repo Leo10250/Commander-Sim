@@ -16,6 +16,7 @@ import {
   type Unit,
 } from './model'
 import type { Battle } from './battle'
+import { seniority } from './doctrine'
 import { reserved } from './squads'
 import { SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
@@ -227,7 +228,7 @@ export function pack(game: Battle): ArrayBuffer {
       view.setUint8(i + 7, (u.moving ? 128 : 0) | Math.round(u.hurt * 255))
       if (info.basin) {
         view.setUint8(i+8,kindIndex[u.kind]|(u.trained?128:0))
-        view.setUint8(i+9,u.group|(u.hp&&reserved(game.basin!,u)?4:0))
+        view.setUint8(i+9,u.group|(u.hp&&reserved(game.basin!,u)?4:0)|(seniority(u)<<3)|((u.coveredUntil??0)>game.tick?32:0))
       }
       i += bytes(info)
     }
@@ -252,10 +253,10 @@ export function unpack(data: ArrayBuffer): Frame {
       const kind = KINDS[job & 127]
       const duty = s.basin ? view.getUint8(i+9) : 0
       const group=duty&3
-      if(duty>7 || (group && !s.basin!.teams[side].squads[group-1]))throw new Error('Bad soldier assignment')
+      if(duty>55||(duty&24)===24 || (group && !s.basin!.teams[side].squads[group-1]))throw new Error('Bad soldier assignment')
       if (!kind) throw new Error('Bad soldier type')
       armies[side].push({
-        ...(s.basin ? { kind, group,busy:!!(duty&4), trained: !!(job & 128) } : {}),
+        ...(s.basin ? { kind, group,veteran:(duty>>3)&3,covered:!!(duty&32),busy:!!(duty&4), trained: !!(job & 128) } : {}),
         x: view.getUint16(i) / 4,
         y: view.getUint16(i + 2) / 4,
         dir: (view.getInt8(i + 4) / 127) * Math.PI,

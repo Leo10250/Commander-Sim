@@ -382,3 +382,9 @@
 #squad-note {background:#13273aeb;color:#ffe587;text-align:center;padding:5px 4px;line-height:1.18;margin-bottom:2px}
 #squad-button {text-wrap:balance;line-height:1.12}
 .basin-hud #news.urgent { color:#ffce9a; border-color:#ff9761; max-width:min(530px,44vw); font-size:clamp(14px,1.05vw,17px) }
+#supply-info:not([hidden]) {max-height:calc(100dvh - 145px);overflow-y:auto;overscroll-behavior:contain;pointer-events:auto}
+#supply-info .composition {display:flex;flex-wrap:wrap;gap:.14em .74em;color:#dbdef5;font-size:.97em}
+#supply-info .composition span {white-space:nowrap}
+#supply-info header + div {font-variant-numeric:tabular-nums}
+#modernizing {color:#9ceecd}
+.basin-hud:has(#supply-info:not([hidden])) #survey {display:none}

@@ -1,11 +1,12 @@
 import { Rectangle, Texture } from 'pixi.js'
 import type { Side } from '../game/model'
-import type { Creature, Kind, Weapon } from '../game/content'
+import type { Creature, Kind, Weapon,TeamView } from '../game/content'
+import {apparatus,livery} from './livery'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
 const ink = '#171835'
-function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number) {
+function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:TeamView) {
   const c = neutral ? '#b856d3' : colors[s],
     d = neutral ? '#593778' : darks[s],
     l = neutral ? '#f9bcff' : lights[s]
@@ -24,6 +25,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     b: '#8c4b37',
     a: '#c58341',
   }
+  if(apparatus(g,id,s,pose))return
   if (['ufo', 'saucer', 'interceptor'].includes(id)) {
     oval(g, '#15334266', 0, 1, 15, 4)
     g.translate(0, go ? -22 : -20)
@@ -86,10 +88,11 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     }
     return
   }
-  if (id === 'dragon' || id === 'drake' || id === 'scout' || id === 'mountedDragon') {
+  if (id === 'dragon' || id === 'drake' || id === 'scout' || id==='fireDrake' || id === 'mountedDragon') {
     oval(g, '#163b434f', 0, 0, 18, 4)
     g.translate(0, go ? -19 : -17)
-    if (id === 'scout') g.scale(0.65, 0.65)
+    if (id === 'scout'||id==='fireDrake') g.scale(id==='scout'?.64:.76, id==='scout'?.64:.76)
+    else if (id !== 'drake') g.scale(1.17,1.08)
     for (let j = 0; j < 16; j++) {
       const y = Math.sin(j * 0.35) * 4
       rect(g, ink, -j - 8, y - 2, 5, 5)
@@ -104,7 +107,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
         const y = -Math.round(j * 0.92),
           size = Math.ceil((20 - j) * 0.72) + 3
         rect(g, ink, j, y, 2, size)
-        rect(g, j % 6 < 2 ? l : d, j, y + 2, 1, size - 3)
+        rect(g, j % 6 < 2 ? id==='fireDrake'?'#ff9b43':l : d, j, y + 2, 1, size - 3)
       }
       g.restore()
     }
@@ -126,15 +129,24 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       -11,
       p,
     )
+    if(id==='dragon'||id==='mountedDragon'){
+      for(const i of [-1,1]){
+        g.save()
+        g.scale(i,1)
+        stamp(g,['......w.','.....wg.','....wg..','..ggg...','ggg.....'],10,rise?-22:go?-19:-14,p)
+        g.restore()
+      }
+    }
     rect(g, p.g, -3, -1, 8, 4)
-    if (id === 'mountedDragon') {
+    if(id==='fireDrake')stamp(g,['..g...','gawg.g','gwwgag','.ag...'],16,-11,p)
+    if (id === 'mountedDragon'||id==='scout') {
       g.translate(-3, -6)
       g.scale(0.72, 0.72)
       drawKnight(g, s, false, pose, false, false, 'knight')
     }
     return
   }
-  if (['wolf', 'swarm', 'beast', 'wolfRider', 'cavalry', 'horseBow'].includes(id)) {
+  if (['wolf', 'swarm', 'beast', 'wolfRider', 'cavalry', 'horseBow','drakeKnight'].includes(id)) {
     const horse = id === 'horseBow' || id === 'cavalry'
     const hide = horse ? '#b16b46' : id === 'beast' ? '#864c42' : '#6e7e92'
     oval(g, '#15334255', 0, 1, 16, 4)
@@ -159,14 +171,17 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       -17,
       { ...p, m: hide },
     )
-    if (['wolfRider', 'cavalry', 'horseBow'].includes(id)) {
+    if(id==='drakeKnight')for(const x of [-10,-6,-2,2,6])stamp(g,['.g.','agg','bba'],x,-18,p)
+    if (['wolfRider', 'cavalry', 'horseBow','drakeKnight'].includes(id)) {
       g.translate(-3, -11)
       drawKnight(g, s, hero, pose, false, false, id, neutral)
+      livery(g,id,s,pose)
     }
     return
   }
   if (['troll', 'giant', 'titan', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
   drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral,era)
+  if(!neutral)livery(g,id,s,pose,team)
 }
 
 // One shared sheet with lazily materialized poses. Allocate small pages so
@@ -177,8 +192,8 @@ export function basinAtlas() {
     columns = 16
   let sheet: Brush, base: Texture
   const body=canvas(tile,tile),rim=canvas(tile,tile)
-  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1) => {
-    const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/'+era
+  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1,team?:TeamView) => {
+    const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/'+era+(team?'/'+team.plan.armor+'/'+(team.phase?team.primary:'')+'/'+team.mastery:'')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -199,7 +214,7 @@ export function basinAtlas() {
       body.clearRect(0,0,tile,tile)
       body.save()
       body.translate(32,48)
-      sprite(body,id,side,pose,hero,neutral,era)
+      sprite(body,id,side,pose,hero,neutral,era,team)
       body.restore()
       rim.clearRect(0,0,tile,tile)
       rim.drawImage(body.canvas,0,0)
@@ -208,7 +223,7 @@ export function basinAtlas() {
       rim.globalCompositeOperation='source-over'
       for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) sheet.drawImage(rim.canvas,dx-32,dy-48)
       sheet.drawImage(body.canvas,-32,-48)
-    } else sprite(sheet, id, side, pose, hero, neutral,era)
+    } else sprite(sheet, id, side, pose, hero, neutral,era,team)
     sheet.restore()
     base.source.update()
     texture = new Texture({ source: base.source, frame: new Rectangle(x, y, tile, tile) })

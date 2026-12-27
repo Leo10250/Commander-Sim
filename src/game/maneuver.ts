@@ -1,5 +1,6 @@
 import { SMITH_INTERVAL } from './content'
 import { hornInterval } from './skillRules'
+import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
 import { rotationGoal } from './rotation'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
@@ -44,6 +45,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
     kind === 'slam'
   const siege = mark && 'site' in mark
   u.swing = 0.24
+  u.actionAt=g.tick
   u.dir = facing(u, at)
   if (!mark) {
     if (spec.air) return
@@ -72,12 +74,13 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
   } else {
     if (kind === 'arrow' || kind === 'shot') b.fight.tracer(kind, s, u, at)
     if (siege) {
-      b.land.hit(mark, kind === 'ram' ? 172 : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
+      b.land.hit(mark, kind === 'ram' ? (u.kind==='demolisher'?126:u.kind==='behemoth'?201:172) : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
     } else if ('id' in mark) {
       if (b.wild.damage(mark, Math.round(damage), s, false, false, u)) u.merit += 2
     } else if ('formation' in mark) {
-      const bonus = u.kind === 'pike' && TYPES[mark.kind].job === 'raid' ? 2 : 1
-      if (b.fight.hurt(mark, damage * bonus * 0.34, u)) u.merit++
+      const hit=damage * contactPower(u,mark) * .34
+      if (b.fight.hurt(mark,hit,u))u.merit++
+      followThrough(b,u,mark,hit)
     } else {
       const hp = mark.hp
       g.hitHero(mark, u, Math.round(damage * 1.42), 3)
@@ -86,7 +89,8 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
   }
   if (spec.job === 'raid' && u.kind !== 'hunter') u.retiring = 1.8
   u.wait =
-    spec.period * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
+    spec.period * ((u.inspiredUntil??0)>g.tick?.85:1) *
+    (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
 }
 
 function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean, back: boolean) {
@@ -117,7 +121,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
   g.army.nearby(u, distance, (v, d) => {
     if (v.side !== e || (TYPES[v.kind].air && !far && !spec.air && v.retiring <= 0)) return
     const priority = raider && (isSupport(v.kind) || v.duty) ? 0.22 : siege ? 1.45 : 1
-    pick(v, d, priority)
+    pick(v, d, priority*prey(u,v))
   })
   for (const m of b.creatures) {
     const d = dist2(u, m)
@@ -155,7 +159,6 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     push = hero.order === 'charge',
     follow = hero.order === 'follow'
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
-  const width = Math.sqrt(g.size)
   const smith = b.has(s, 'smith')
   const escorts:(Infantry|undefined)[]=[]
   if(team.squads.some(q=>q?.mission==='siege')){
@@ -201,8 +204,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         tx = group.center.x + u.formation.x
         ty = group.center.y + u.formation.y
         if (support || u.kind === 'builder') {
-          const behind = 58 + width * 5 + (u.slot % 3) * 22,
-            across = dir * Math.sin(u.slot * 2.63) * width * 13
+          // Stable, staggered rear arc instead of three compressed columns.
+          // A position belongs to a slot even when its neighbors are reassigned.
+          const angle=((u.slot*.61803398875+.5)%1-.5)*2.54
+          const radius=(group.radius-(follow?21:32))*Math.sqrt(.12+.88*((u.slot*.41421356237+.35)%1))
+          const behind=radius*Math.cos(angle),
+            across=dir*radius*Math.sin(angle)
           const heading = follow ? group.direction : { x: dir, y: 0 }
           tx = original.x - heading.x * behind - heading.y * across
           ty = original.y - heading.y * behind + heading.x * across
@@ -220,17 +227,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
     // pinned crew remains on its own anchor even as the main army charges.
-    if (!u.duty && spec.attack === 'heal' && u.wait <= 0) {
-      let saved: Infantry | undefined
-      g.army.nearby(u, spec.reach, (v) => {
-        if (v.side === s && v !== u && v.hp < TYPES[v.kind].hp && (!saved || v.hp < saved.hp)) saved = v
-      })
-      if (saved) {
-        saved.hp = Math.min(TYPES[saved.kind].hp, saved.hp + spec.damage)
-        u.wait = spec.period
-        u.merit++
-        b.fight.tracer('shot', s, u, saved)
-      }
+    if(!u.duty){
+      guardPulse(b,u)
+      if(spec.attack==='heal'&&u.wait<=0)attend(b,u)
     }
     if (spec.attack !== 'heal' && (!raid || u.retiring <= 0)) {
       // Stagger idle scans over three simulation steps. Recheck the target
@@ -322,12 +321,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const goal = spec.air || close ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
-    const pace = u.speed * (d < 3 ? 0 : 1 / Math.max(26, d))
+    const pace = u.speed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,
       vy = dy * pace
     g.army.nearby(u, 26, (v, q) => {
       if (v === u || q < 0.01 || TYPES[v.kind].air !== spec.air) return
-      const f = (26 / Math.sqrt(q) - 1) * 7
+      const f = (26 / Math.sqrt(q) - 1) * (u.side!==v.side?7:u.duty&&!v.duty?2:v.duty&&!u.duty?13:7)
       vx += (u.x - v.x) * f
       vy += (u.y - v.y) * f
     })

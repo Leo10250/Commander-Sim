@@ -214,7 +214,7 @@ export function results(f: Frame, side: Side, solo: boolean, again: boolean, oth
         ${stat('firstArchers', team.firstBow ? clock(team.firstBow / 60) : '—')}</div>
         ${
           team.captain >= 0
-            ? `<p class="captain">${t('captain')} №${team.captain + 1} · ${t(f.armies[side][team.captain].kind ?? 'warrior')} · ${t('merit')} ${team.exploits}
+            ? `<p class="captain">${t('captain')} №${team.captainSerial}${f.armies[side][team.captain].veteran?' · '+t(f.armies[side][team.captain].veteran===2?'elite':'veteran'):''} · ${t(f.armies[side][team.captain].kind ?? 'warrior')} · ${t('merit')} ${team.exploits}
         ${team.captainKills ? ' · ' + t('captainDowns') + ' ' + team.captainKills : ''}
         ${team.captainRescues ? ' · ' + t('rescued') + ' ' + team.captainRescues : ''}
         ${team.captainStands ? ' · ' + t('lastStand') : ''}</p>`

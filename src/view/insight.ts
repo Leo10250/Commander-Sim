@@ -7,6 +7,7 @@ import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, s
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
+import { doctrine, census } from '../game/doctrine'
 import { detail, t, zh } from '../i18n'
 
 // Numbers here describe current rules and actual buildings. Use these same short
@@ -47,6 +48,16 @@ export function counter(k: Project):string {
     case 'enchant': return say('Wider shells and empowered spells','炮击范围扩大，强化法术')
   }
 }
+function rangeShare(f:Frame,s:Side,reverse=false){
+  const team=f.basin!.teams[s]
+  if(team.era<2)return say('Bows','弓手')+' '+change(pct(archerShare(reverse)),pct(archerShare(!reverse)))
+  const {total}=census(f,s)
+  // Forecast the live target, including branch weapons and rounding in small armies.
+  if(total<3)return say('Ranged target +7 pts','远程兵目标占比 +7%')
+  const forecast=(range:boolean)=>[...doctrine(team,workingTech(f.basin!,s),total,range)]
+     .reduce((n,[k,c])=>n+Number(TYPES[k].job==='support')*c,0)
+  return say('Support target','远程支援目标')+' '+change(forecast(reverse),forecast(!reverse))
+}
 export function effect(f:Frame,s:Side,k:Building, short=false) {
   const v=f.basin!, team=v.teams[s], bonus=extraSlots(f.size)
   const active=has(v,s,k), twice=active && !['gate','tower','wall','fort','castle','bastion','barracks'].includes(k)
@@ -57,7 +68,7 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
     case 'training':
       return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,f.size+bonus),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
     case 'range':
-      return twice ? done : join(say('Bows','弓手')+' '+change(pct(archerShare(false)),pct(archerShare(true))), !short && say('Train gradually from II','时代 II 起逐步训练'))
+      return twice ? done : join(rangeShare(f,s), !short && (team.era<2?say('Train gradually from II','时代 II 起逐步训练'):say('Shifts melee training to ranged','逐步把近战训练名额转为远程')))
     case 'smith':
       return twice ? done : (short?say('Attack interval ','攻击间隔 '):say('Troop attack interval ','士兵攻击间隔 '))+change('100%',pct(SMITH_INTERVAL))
     case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,active),waveMax(f.size,true)))
@@ -158,7 +169,7 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
   if (['training','range','smith','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
   switch(k) {
     case 'training': return join(say('Field cap','在场上限'),change(f.size+extraSlots(f.size),f.size))
-    case 'range': return join(t('archer'),change(pct(archerShare(true)),pct(archerShare(false))))
+    case 'range': return rangeShare(f,s,true)
     case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,true),waveMax(f.size,false)))
     case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
     case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')

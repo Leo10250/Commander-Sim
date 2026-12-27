@@ -94,14 +94,45 @@ export const TYPES = {
   rifle: unit('support', 40, 243, 17, 2.24, 0.92, 'shot'),
   healer: unit('engineer', 38, 144, 11, 2.3, 0.98, 'heal'),
   mage: unit('support', 41, 193, 14, 2.35, 0.98, 'shot'),
+  thrower: unit('support',47,182,15,2.1,1.02,'arrow'),
   orc: unit('line', 69, 31, 19, 1.55),
   wolfRider: unit('raid', 61, 32, 16, 1.15, 1.3),
   beast: unit('line', 86, 39, 19, 1.5, 0.94),
-  artillery: unit('support', 83, 286, 23, 4.6, 0.68, 'shell'),
+  artillery: unit('support', 83, 286, 20, 4.8, 0.68, 'shell'),
   interceptor: unit('raid', 39, 133, 10, 1.85, 1.32, 'shot', true),
-  scout: unit('raid', 42, 47, 12, 1.42, 1.4, 'melee', true),
+  scout: unit('raid', 40, 43, 12, 1.47, 1.4, 'melee', true),
   swarm: unit('raid', 39, 30, 12, 0.88, 1.25),
   giant: unit('line', 109, 47, 22, 2, 0.81),
+  // Family and branch training share the same combat pipeline, footprint
+  // and assignment model. Reach, cadence and role drive targeting.
+  armored: unit('line', 68, 34, 16, 1.43, 0.96),
+  gunner: unit('support', 49, 206, 9, 1.36, 0.83, 'shot'),
+  outrider: unit('raid', 54, 115, 14, 1.64, 1.33, 'shot'),
+  medic: unit('engineer', 43, 116, 9, 2.65, 1.03, 'heal'),
+  alienGuard: unit('line', 58, 50, 14, 1.17, 1.06),
+  laser: unit('support', 35, 250, 16, 2.48, 1.05, 'shot'),
+  aegisDrone: unit('support', 31, 111, 7, 2.1, 1.08, 'shot', true),
+  repairDrone: unit('engineer', 30, 123, 10, 2.42, 1.16, 'heal', true),
+  plasma: unit('support', 59, 256, 17, 4.1, 0.86, 'shell'),
+  tempest: unit('support', 39, 192, 13, 2.16, .95, 'shot'),
+  spellblade: unit('line', 62, 43, 17, 1.38, 1.03),
+  warder: unit('line', 76, 28, 10, 1.32, 0.89),
+  veilKnife: unit('raid', 41, 32, 14, 0.93, 1.25),
+  siegeMage: unit('support', 49, 221, 18, 4.55, 0.94, 'shell'),
+  drakeGuard: unit('line', 62, 37, 15, 1.37, 0.97),
+  fireBow: unit('support', 38, 208, 12, 2.1, 0.98, 'arrow'),
+  drakeKnight: unit('line', 70, 42, 17, 1.76, 1.08),
+  priest: unit('engineer', 39, 145, 12, 3.15, 0.92, 'heal'),
+  fireDrake: unit('support', 44, 167, 15, 4.7, 1.02, 'shell', true),
+  orcHunter: unit('support', 48, 194, 16, 1.82, 1.03, 'arrow'),
+  furyAxe: unit('line', 69, 41, 18, 1.23, 1.04),
+  shaman: unit('engineer', 46, 133, 10, 2.42, 1.06, 'heal'),
+  demolisher: unit('engineer', 94, 49, 20, 1.67, 0.95, 'ram'),
+  mutant: unit('line', 79, 39, 18, 1.33, 0.97),
+  spitter: unit('support', 54, 187, 14, 1.79, 0.98, 'shot'),
+  ravager: unit('raid', 77, 32, 17, 1.46, 1.11),
+  regenerator: unit('engineer', 59, 134, 10, 2.36, 0.94, 'heal'),
+  behemoth: unit('engineer', 135, 52, 17, 2.42, 0.76, 'ram'),
   tank: unit('line', 238, 146, 40, 4.8, 0.78, 'charge', false, true),
   ufo: unit('support', 166, 266, 38, 4.8, 1.06, 'beam', true, true),
   wizard: unit('support', 107, 227, 32, 4.1, 0.96, 'spell', false, true),
@@ -114,7 +145,8 @@ export const KINDS = Object.keys(TYPES) as Kind[]
 export const kindIndex = Object.fromEntries(KINDS.map((k, i) => [k, i])) as Record<Kind, number>
 export const basic = (slot: number): Kind => (slot % 7 === 3 ? 'axe' : slot % 10 === 6 ? 'hunter' : 'warrior')
 export const isSupport = (kind: Kind) => TYPES[kind].job === 'support'
-export const machine = (k: Kind) => k === 'tank' || k === 'artillery' || k === 'ram' || k === 'catapult'
+export const machine = (k: Kind) => k === 'tank' || k === 'artillery' || k === 'ram' || k === 'catapult' ||
+  k === 'outrider' || k === 'interceptor' || k === 'plasma' || k === 'repairDrone' || k === 'aegisDrone' || k === 'ufo'
 export const ranged = (kind: Kind) => TYPES[kind].reach >= 120 && TYPES[kind].attack !== 'heal'
 export const majorFor = (path: Path): Kind =>
   (
@@ -315,6 +347,7 @@ export type TeamView = {
   rescues: number
   parries: number
   captain: number
+  captainSerial:number
   exploits: number
   first: number
   firstBow: number
@@ -356,6 +389,7 @@ export type Loot = Vec & {
   expires: number
 }
 export type Zone = Vec & {
+  trail?: Kind
   kind: HazardKind
   owner: Owner
   source: number

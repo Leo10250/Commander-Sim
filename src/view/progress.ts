@@ -8,6 +8,7 @@ import { rateChange, slotLabel,landmarkRule,commitLabel, counter, effect, join, 
 import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
+import { census } from '../game/doctrine'
 import { icon } from './icons'
 
 export const progressMarkup = () => `
@@ -15,7 +16,7 @@ export const progressMarkup = () => `
     <div class="era-title">${icon('create')}<b id="era-name"></b><span id="points"></span></div>
     <div class="progress-meter"><i></i></div>
     <span id="era-next"></span><b id="path"></b>
-    <span id="project"></span><span id="major"></span><span id="advantage"></span><span id="gain"></span>
+    <span id="project"></span><span id="modernizing"></span><span id="major"></span><span id="advantage"></span><span id="gain"></span>
     <div class="mission">${icon('hold')}<span>${winText()}</span></div>
     <div class="lesson" hidden><span></span><button data-act="skipTip" title="${t('skipTip')}" aria-label="${t('skipTip')}">${icon('charge')}</button></div>
   </section>
@@ -177,6 +178,11 @@ export class Progress {
       offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Tap G to repair','轻按 G 修复'),t('powerLost')) :
       building ? workText(f,building) : loot ? join(t(loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
+    const done=team.completion
+    const show=team.phase>0&&(fresh(f.tick,team.advanceAt,720) || (done&&techLevel(done.kind)>0&&fresh(f.tick,done.at,720)))
+    const roll=show&&!offline&&census(f,s)
+    this.put('#modernizing',roll&&roll.total?join(roll.armed<roll.goal?say('Equipping','换装中'):say('Equipped','已换装'),
+      roll.armed+'/'+roll.total,say('Z Army','Z 军队')):'')
     this.put('#major',majorText(f,s))
     this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.asset),team.assetSlot<0&&t('pressE'))||'',
       h.buff>0&&say('Attack interval −','全军攻击间隔 −')+pct(1-hornInterval(team)),team.ward>0 && t('ward')+' '+Math.ceil(team.ward)+t('sec'),team.escort && t('escorted'),!!team.pin && t('pinnedCount')+' '+team.pinned))

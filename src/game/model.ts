@@ -135,6 +135,8 @@ export type Unit = Vec & {
   group?: number
   busy?: boolean
   trained?: boolean
+  veteran?:number
+  covered?:boolean
   offline?: boolean
   hp: number
   dir: number

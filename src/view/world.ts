@@ -230,8 +230,9 @@ export class World {
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
     let props = 0
     const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
+      const float = name==='observatory'&&!preview&&!reduced? Math.sin(f.tick/31)*2:0
       const x = ox + at.x * z,
-        y = oy + at.y * z * TILT
+        y = oy + (at.y * TILT+float) * z
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
       const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
       const key = name + s + '/' + era
@@ -297,7 +298,7 @@ export class World {
       used++
       sprite.visible = true
       sprite.texture = gear
-        ? this.figures(gear, s, hero, state, wild,local,hero ? f.basin!.teams[s].era : -1)
+        ? this.figures(gear, s, hero, state, wild,local,hero ? f.basin!.teams[s].era : -1,hero?f.basin!.teams[s]:undefined)
         : this.atlas(s, hero, state, flash, axe, local)
       sprite.tint = flash && gear ? 0xff9891 : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
@@ -305,6 +306,7 @@ export class World {
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
     }
+    const majors:(()=>void)[]=[]
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
@@ -362,6 +364,12 @@ export class World {
           tech.path === 'mythic' &&
           tech.secondary === 'industry' &&
           tech.assetSlot !== i
+        if(tech?.major===i){
+          // Keep both majors above common ranks, below the two players.
+          majors.push(()=>show(p,s,false,state,u.dir,u.hurt>.07,
+             !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind))
+          continue
+        }
         show(
           p,
           s,
@@ -376,6 +384,7 @@ export class World {
         )
       }
     }
+    for(const draw of majors)draw()
     for (const s of [foe(this.side), this.side]) {
       const h = heroes[s]
       if (h.hp)

@@ -157,13 +157,14 @@ export function drawKnight(
     s = darks[side],
     l = lights[side]
   const p = { ...steel, c, s, l }
-  const magic = ['healer', 'mage', 'wizard', 'caller'].includes(gear)
-  const bow = ['archer', 'horseBow', 'bow'].includes(gear)
-  const pole = ['pike', 'spear', 'hunter'].includes(gear)
-  const hammer = ['hammer', 'builder'].includes(gear)
+  const magic = ['healer','tempest', 'mage', 'wizard', 'caller','shaman','siegeMage','priest','medic'].includes(gear)
+  const bow = ['archer', 'horseBow', 'bow','fireBow','orcHunter'].includes(gear)
+  const pole = ['pike', 'spear', 'hunter','thrower','drakeGuard','drakeKnight','alienGuard'].includes(gear)
+  const hammer = ['hammer', 'builder','demolisher'].includes(gear)
+  const gun=['gunner','laser','rifle'].includes(gear)
   const green = [
-    'orc',
-    'wolfRider',
+    'orc','thrower',
+    'wolfRider','orcHunter','shaman','demolisher','furyAxe',
     'zombie',
     'chief',
     'invader',
@@ -231,13 +232,17 @@ export function drawKnight(
       oval(g, p.g, 0, -14, 3, 3)
       rect(g, gear === 'healer' ? '#aaffca' : '#fdf1ff', -1, -17, 3, 6)
     }
-  } else if (gear === 'rifle') {
+  } else if (gun) {
     g.rotate(-rotation)
     rect(g, p['#'], -1, -3, 21, 5)
     rect(g, p.h, 2, -2, 17, 2)
     rect(g, p.b, 0, 0, 9, 3)
+    if(gear==='laser')rect(g,'#4affe9',3,-2,16,2)
+    if(gear==='gunner')rect(g,'#58657e',1,-3,17,3)
   } else {
     if (gear === 'greatsword') g.scale(1.31, 1.38)
+    if (gear === 'spellblade') rect(g,'#d16efa',-3,-15,6,12)
+    if(gear==='veilKnife')g.scale(1,.71)
     stamp(g, axeman || gear === 'axes' || green || gear==='warrior' ? axe : sword, -4, -13, p)
   }
   rect(g, p['#'], -2, -1, 5, 4)
@@ -261,7 +266,7 @@ export function drawKnight(
       '..########...',
     ],-6,-18,p)
   }
-  if (bow || magic || gear === 'rifle') {
+  if (bow || magic || gun) {
     const hood = magic ? (gear === 'healer' ? p.w : '#bd85f4') : p.c
     rect(g, p['#'], -7, -18, 14, 5)
     rect(g, hood, -6, -18, 12, 4)
@@ -291,7 +296,7 @@ export function drawKnight(
   }
   const up = pose === 'guard' || pose === 'bash'
   if (gear === 'axes') stamp(g, axe, -12, -13, p)
-  else if (bow || pole || magic || gear === 'rifle' || gear === 'builder') {
+  else if (bow || pole || magic || gun || gear === 'builder') {
     rect(g, p['#'], -6, -8, 7, 6)
     rect(g, p.c, -5, -7, 5, 4)
     rect(g, p.l, -5, -7, 4, 1)

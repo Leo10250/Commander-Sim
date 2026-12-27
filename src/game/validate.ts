@@ -4,7 +4,7 @@ import { FIELD, SIDES, type Vec } from './model'
 import {
   ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
-  FAMILIES,
+  KINDS,FAMILIES,
   PATHS,
   family,
   REWARDS,
@@ -100,6 +100,7 @@ export function validBasin(v: BasinView, n: number) {
       !worker(t.assetSlot) ||
       !worker(t.major) ||
       !worker(t.captain) ||
+      !integer(t.captainSerial,0,1e6) || (t.captain<0)!==(t.captainSerial===0) ||
       !integer(t.exploits, -1, 1e6) ||
       !integer(t.pinned, 0, cap) ||
       ![
@@ -220,7 +221,7 @@ export function validBasin(v: BasinView, n: number) {
         point(z) &&
         point({ x: z.tx, y: z.ty }) &&
         integer(z.owner, -1, 1) &&
-        WARNINGS.includes(z.kind) &&
+        WARNINGS.includes(z.kind) && (z.trail===undefined || KINDS.includes(z.trail)) &&
         number(z.radius, 0, 420) &&
         number(z.left) &&
         number(z.total, 0.001, 60) &&

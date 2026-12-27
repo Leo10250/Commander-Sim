@@ -249,7 +249,6 @@ export class Effects {
     g.translate(ox, oy)
     g.scale(scale, scale)
     if (f.basin) this.feedback.draw(g,f,me,scale,reduced)
-    if (f.basin) fieldDetails(g, f, me, scale, now, reduced)
     if (f.size)
       for (const s of SIDES) {
         const camp = CAMPS[s]
@@ -313,6 +312,7 @@ export class Effects {
           g.restore()
         }
       }
+    if (f.basin) fieldDetails(g, f, me, scale, now, reduced)
     if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]

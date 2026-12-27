@@ -255,7 +255,26 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     }
     oval(g, ink, 1, -4, 9, 11)
     if (k === 'mine') for (const x of [2, 7, 13]) rect(g, '#ffde50', x, 0, 6, 4)
-    if (k === 'roost' || k === 'lair') for (const x of [-6, 4]) oval(g, '#ffeeac', x, 0, 5, 7)
+    if(k==='roost'){
+      for(const x of [-12,4,15]){
+        oval(g,ink,x,-8,8,13)
+        oval(g,'#ffbd57',x,-9,7,12)
+        oval(g,'#fff0ad',x-1,-10,5,10)
+        R('#dea053',x-3,-16,3,3)
+        R('#e9af56',x,-12,4,6)
+      }
+      for(let i=0;i<4;i++)R(i%2?'#b16730':'#754633',-21+i*2,-2+i*2,44-4*i,2)
+    }
+    if(k==='lair'){
+      for(const x of [-19,10]){
+        for(let j=0;j<6;j++)R(light,x-(x<0?1:-1)*j,-23-j*2,9-j,3)
+        oval(g,ink,x+4,-15,6,5)
+        R('#cfef67',x+1,-17,6,3)
+        R(ink,x+3,-17,2,3)
+      }
+      for(const x of [-7,-2,4])R('#ffecbe',x,-13,3,7+Math.abs(x%4))
+      R('#e08ffe',-6,-4,12,3)
+    }
   } else if (k === 'wagon') {
     R(ink, -17, -18, 34, 17)
     R('#c08245', -16, -17, 32, 15)
@@ -265,12 +284,32 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       oval(g, ink, x, 0, 6, 6)
       oval(g, '#d89858', x, 0, 4, 4)
     }
-  } else if (['sanctuary', 'shrine', 'mageTower', 'observatory', 'ruins'].includes(k)) {
+  } else if(k==='observatory'){
+    for(const x of [-25,12]){
+      R(ink,x,-19,12,22)
+      R('#677794',x+1,-18,10,20)
+      R('#82eac9',x+3,-16,4,11)
+    }
+    oval(g,ink,0,-10,23,8)
+    oval(g,'#4d5079',0,-11,18,6)
+    oval(g,'#6ff4e6',0,-12,11,3)
+    // A floating receiver above the physical foundation.
+    oval(g,ink,0,-33,26,10)
+    oval(g,d,0,-34,25,8)
+    oval(g,'#84ffe3',0,-35,24,5)
+    oval(g,c,0,-38,23,7)
+    oval(g,ink,0,-42,13,12)
+    oval(g,'#2c708c',0,-43,12,10)
+    R('#91fff0',-6,-51,5,7)
+    R('#dfffea',-8,-48,3,3)
+    for(let i=0;i<5;i++)R(hi,-19+i*9,-33+i%2,5,3)
+  } else if (['sanctuary', 'shrine', 'mageTower', 'ruins'].includes(k)) {
     tower(0, -2, 12, k === 'mageTower' ? 32 : 19, true)
     const high = k === 'mageTower' ? -52 : -40
     for (let i = -7; i <= 7; i++)
       R(Math.abs(i) > 4 ? '#6d3ac4' : '#bdc8ff', -7 + Math.abs(i), high + i, 15 - 2 * Math.abs(i), 1)
     R('#fff', 0, high - 4, 3, 7)
+    if(k==='mageTower')for(const x of [-19,19])tower(x,1,6,14,true)
   } else {
     cottage(0, -2, 21, 19)
     if (k === 'warCamp' || k === 'lodge' || TECHNIQUES.some((v) => v === k)) {
@@ -279,6 +318,20 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
         R(light, x - 1, -33, 3, 7)
       }
       R(c, -10, -20, 20, 6)
+      if(k==='warCamp'||k==='lodge'){
+        oval(g,ink,-2,-20,10,9)
+        oval(g,'#ffe8a9',-2,-20,9,8)
+        R('#ffe8a9',-8,-15,12,6)
+        for(const x of [-8,0]){
+          R(ink,x,-22,5,5)
+          R(ink,x+2,-12,2,3)
+        }
+        if(k==='warCamp') {
+          stockade(-16,3,9)
+          for(const i of [-1,1])for(let j=0;j<7;j++)
+            R('#e7cb93',i*(10+j)-3,-22-2*j,8-j,3)
+        }
+      }
     } else {
       R(ink, -18, -44, 11, 28)
       R('#9c5947', -17, -43, 9, 24)
@@ -286,6 +339,17 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       R(ink, 10, -14, 13, 15)
       R('#fc9535', 12, -10, 9, 7)
       R('#fff67e', 14, -8, 5, 5)
+      if(k==='factory'){
+        for(const x of [-27,-4]){
+          R(ink,x,-49,9,50)
+          R('#64708a',x+1,-48,7,44)
+          for(let j=0;j<4;j++)R('#dfdecb',x+1,-47+j*6,7,2)
+        }
+        R(ink,-24,-18,33,19)
+        R('#52506b',-22,-16,30,16)
+        for(let i=0;i<6;i++)R(i%2?hi:'#ffb967',-21+i*5,-14,3,4)
+        R('#acc3cf',-21,-7,27,5)
+      }
     }
   }
 }

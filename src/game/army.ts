@@ -38,7 +38,16 @@ export interface Infantry extends Unit {
   slot: number
   kind: Kind
   base: number
+  // HP displayed at the last fitting and its original wound fraction.
+  fit?: { hp:number; ratio:number }
+  serial: number
   merit: number
+  struckAt?:number
+  actionAt?:number
+  tendedAt?:number
+  coveredUntil?:number
+  slowedUntil?:number
+  inspiredUntil?:number
   leaders: number
   rescues: number
   stands: number
@@ -116,6 +125,7 @@ export class Army {
           slot: i,
           base: 0,
           kind: basic(i),
+          serial: i+1,
           merit: 0,
           leaders: 0,
           rescues: 0,
@@ -527,6 +537,7 @@ export class Army {
       if (chop.time + 1e-8 >= AXE.wind) {
         this.chops[side] = null
         u.swing = 0.24
+        if (world.basin) u.actionAt=world.basin.game.tick
         u.wait = 0.95
         world.chop(foe(side), u, inChop(u, chop.dir, enemy) && !world.basin?.fight.blocked(u,enemy,side))
         for (const defender of this.troops[foe(side)]) {
@@ -589,10 +600,13 @@ export class Army {
             if (d >= 22 ** 2 || !d) continue
             const f = 0.5 * (22 / Math.sqrt(d) - 1)
             if (push) {
-              push[2 * i] += dx * f
-              push[2 * i + 1] += dy * f
-              push[2 * j] -= dx * f
-              push[2 * j + 1] -= dy * f
+              // Assigned builders have right of way through their own ranks.
+              // Keep the same total clearance and never displace enemies faster.
+              const yieldTo = u.side!==v.side||!!u.duty===!!v.duty ? 1 : u.duty?.3:1.7
+              push[2 * i] += dx * f * yieldTo
+              push[2 * i + 1] += dy * f * yieldTo
+              push[2 * j] -= dx * f * (2-yieldTo)
+              push[2 * j + 1] -= dy * f * (2-yieldTo)
             } else {
               u.x += dx * f
               u.y += dy * f

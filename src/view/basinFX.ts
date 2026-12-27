@@ -41,14 +41,33 @@ function threat(g: Brush, z: Zone, side: Side, scale: number) {
       d = Math.max(1, Math.hypot(dx, dy))
     const x = z.x + dx * a,
       y = z.y + dy * a - 13 - (z.kind === 'arrow' ? 35 * Math.sin(Math.PI * a) : 0)
-    g.strokeStyle = own ? '#ffe490' : '#ff7740'
-    g.lineWidth = 2.5
+    const k=z.trail
+    const laser=k==='laser'||k==='interceptor'||k==='aegisDrone'
+    const arc=k==='mage'||k==='tempest'||k==='spellblade'
+    const heal=k&&TYPES[k].attack==='heal'
+    const trail=heal?'#80ffbe':laser?'#39ffd7':arc?'#dfb6ff':k==='fireBow'?'#ff8433':
+      k==='spitter'?'#baf45a':k==='orcHunter'||k==='thrower'?'#f1cd75':k==='rifle'||k==='gunner'?'#ffeab3':
+      own ? '#ffe490' : '#ff7740'
+    const length=laser?49:k==='thrower'?28:heal?9:k==='gunner'?22:k==='spitter'?8:18
+    g.strokeStyle = trail
+    g.lineWidth = laser?3:k==='spitter'?5:2.5
     g.beginPath()
-    g.moveTo(x - (dx / d) * 18, y - (dy / d) * 18)
+    g.moveTo(x - (dx / d) * length, y - (dy / d) * length)
+    if(arc)g.lineTo(x - (dx / d)*9 + dy/d*4, y - (dy / d)*9 - dx/d*4)
     g.lineTo(x, y)
     g.stroke()
-    g.fillStyle = '#fff9c7'
-    g.fillRect(x - 2, y - 2, 4, 4)
+    if(heal){
+      g.fillStyle='#c4ffea'
+      g.fillRect(x-5,y-1.5,10,3)
+      g.fillRect(x-1.5,y-5,3,10)
+    }else{
+      g.fillStyle = '#fff9c7'
+      g.fillRect(x - 2, y - 2, 4, 4)
+      if(k==='gunner'||k==='spitter'||k==='fireBow') {
+        g.fillStyle=trail
+        g.fillRect(x-(dx/d)*29-2,y-(dy/d)*29-3,4,4)
+      }
+    }
     g.restore()
     return
   }
@@ -249,7 +268,29 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const s of SIDES) {
     const t1 = v.teams[s]
-    for (const unit of f.armies[s]) if (unit.hp && unit.offline) text(unit, 18, t('disable'), violet, 12)
+    const bearer=f.heroes[s]
+    for(let i=0;i<f.armies[s].length;i++){
+      const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
+      if(!at.hp)continue
+      if (unit.offline) text(at, 18, t('disable'), violet, 12)
+      if(unit.covered) {
+        g.beginPath()
+        g.arc(at.x,at.y*TILT-10,15,.14,Math.PI-.14)
+        g.strokeStyle='#74e9e7'
+        g.lineWidth=2
+        g.stroke()
+      }
+      if(unit.veteran&&unit.kind&&!TYPES[unit.kind].major&&scale>=.65) {
+        const x=at.x-9, y=at.y*TILT-(TYPES[unit.kind].air?27:15)
+        for(let n=0;n<unit.veteran;n++) {
+          g.fillStyle=ink
+          g.fillRect(x-4,y-3-3*n,8,5)
+          g.fillStyle=gold
+          g.fillRect(x-3,y-2-3*n,6,2)
+          g.fillRect(x-1,y-1-3*n,2,2)
+        }
+      }
+    }
     const pin=t1.pin
     const spots:([Vec|null,string])[]=[[pin,'4 · '+t1.pinned]]
     for(const [i,q] of t1.squads.entries())if(q){

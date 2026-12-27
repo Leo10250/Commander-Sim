@@ -1,4 +1,5 @@
 import { attachment, layout, segmentHP } from './rampart'
+import {generation} from './doctrine'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { CAMPS, MID, SIDES, dist2, foe, type Side, type Vec } from './model'
@@ -535,10 +536,10 @@ export class Construction {
       if (site.name === 'wagon' || site.name === 'smithy') {
         const group = b
           .units(s)
-          .filter((u) => u.hp && u.slot !== t.assetSlot && !TYPES[u.kind].major && !u.duty)
+          .filter((u) => this.available(u) && u.slot!==t.crew && generation(u.kind)===0 && !u.swing && u.kind!=='builder')
           .sort((a, c) => dist2(a, site) - dist2(c, site))
           .slice(0, Math.min(6, Math.ceil(b.game.size * 0.05)))
-        for (const u of group) b.train(u, site.name === 'wagon' ? 'cavalry' : 'knight')
+        for (const u of group) b.train(u, site.name === 'wagon' ? 'cavalry' : 'shield')
         if (site.name === 'wagon') t.rescues += group.length
       }
       b.earn(b.game.heroes[s], 3)

@@ -7,6 +7,7 @@ export class Sound {
   private master?: GainNode
   private noise?: AudioBuffer
   private nextFall = 0
+  private nextTroop = 0
   private warning = ''
   private threat = ''
   private income = -1
@@ -110,6 +111,37 @@ export class Sound {
         this.sweep(3800, 1900, 0.19, 0.1, 'noise')
       }
       this.threat = key
+      // Sample one nearby attack. Leave cue space for a parry or major attack.
+      const now=this.ctx.currentTime
+      if(!warning&&now>this.nextTroop&&!document.hidden) {
+        const shot=b.zones.find(z=>z.trail&&z.total-z.left<=.09&&dist2(me,z)<295**2)
+        if(shot){
+          this.nextTroop=now+.27
+          const v=shot.owner===self?.13:.09
+          switch(shot.trail){
+            case 'rifle': case 'gunner': case 'artillery':
+              this.sweep(2600,160,.115,v,'noise')
+              if(shot.trail==='gunner')this.sweep(1950,195,.09,v,'noise',.064)
+              break
+            case 'laser':case 'interceptor':case 'aegisDrone':case 'plasma':
+              this.sweep(1360,130,.17,v*.58,'triangle')
+              break
+            case 'tempest':case 'mage':case 'spellblade':case 'siegeMage':
+              this.sweep(280,1230,.16,v*.54,'sine')
+              break
+            case 'fireBow':case 'fireDrake':
+              this.sweep(535,2250,.245,v,'noise')
+              break
+            case 'orcHunter':case 'thrower':
+              this.sweep(760,200,.126,v*.7,'triangle')
+              break
+            case 'spitter':
+              this.sweep(430,88,.19,v,'sine')
+              this.sweep(800,185,.14,v*.64,'noise')
+              break
+          }
+        }
+      }
       const event = b.event?.name ?? ''
       if (event && event !== this.event) this.sweep(240, 80, 0.77, 0.17, 'sawtooth')
       this.event = event
