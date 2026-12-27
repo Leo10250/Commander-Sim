@@ -303,14 +303,21 @@ async function blindSet(folder,cards) {
   }
   await writeFile(resolve(folder,'key.json'),JSON.stringify(cards,null,2))
 }
-const trigger = async (p, seat, theta=0) => {
-  const [x,y] = await p.evaluate(({ seat, theta }) => {
+const trigger = async (p, seat, theta=0, directionOnly=false) => {
+  const [x,y] = await p.evaluate(({ seat, theta, directionOnly }) => {
     const cam = window.p1camera, me = window.p1f.heroes[seat], other = window.p1f.heroes[1-seat]
-    const d = Math.hypot(me.x-other.x,me.y-other.y)
+    // At full zoom knockback can put an extended bow bearing over the
+    // scoreboard or a button. Use the same ray at a clear distance, without
+    // changing a ground mark for artillery, or firing through the UI.
+    const distance = Math.hypot(me.x-other.x,me.y-other.y)
+    const d = directionOnly ? Math.min(distance,105) : distance
     const ang = Math.atan2(other.y-me.y,other.x-me.x) + theta
-    return [innerWidth/2+(me.x-cam.x+Math.cos(ang)*d)*cam.scale,
-      innerHeight/2+(me.y-cam.y+Math.sin(ang)*d)*cam.scale*.81]
-  }, { seat, theta })
+    const x=innerWidth/2+(me.x-cam.x+Math.cos(ang)*d)*cam.scale
+    const y=innerHeight/2+(me.y-cam.y+Math.sin(ang)*d)*cam.scale*.81
+    const target=document.elementFromPoint(x,y)
+    if(!target?.closest('#field'))throw Error('Pointer over '+target?.outerHTML.slice(0,118)+' at '+[x,y])
+    return [x,y]
+  }, { seat, theta, directionOnly })
   await p.mouse.click(x,y)
 }
 
@@ -455,7 +462,7 @@ async function run(name, browsers) {
       } else if (cfg.crowd) {
         for (let i=0; i<20; i++) {
           const before = await now(h)
-          await both((p,seat)=>trigger(p,seat,[0,-1.1,1.1,.7,-.7][i%5]))
+          await both((p,seat)=>trigger(p,seat,[0,-1.1,1.1,.7,-.7][i%5],true))
           if ([0,5,12,19].includes(i)) {
             await time(h,before+8)
             await shot('crowd-'+i)
