@@ -134,6 +134,7 @@ export function validBasin(v: BasinView, n: number) {
       !t.squads.every(q=>q===null||(point(q)&&point(q.center)&&
         MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
         integer(q.site,-1,9)&&integer(q.post,-1,v.buildings.length-1)&&
+        (q.landingTarget===undefined||integer(q.landingTarget,-1,v.buildings.length-1))&&
         integer(q.start,1,cap)&&integer(q.left,1,q.start)&&integer(q.ordered,0,72000)&&integer(q.changed,0,72000))) ||
       !integer(t.sailing,0,3) || (t.sailing>0&& !t.squads[t.sailing-1]) ||
       (t.squadNews!==null&&(!t.squadNews||!integer(t.squadNews.id,1,3)||!integer(t.squadNews.at,0,72000)||
@@ -193,6 +194,7 @@ export function validBasin(v: BasinView, n: number) {
         point(p) &&
         SIDES.includes(p.owner) &&
         BUILDINGS.includes(p.kind) &&
+        (p.serial===undefined||integer(p.serial,1,1_000_000)) &&
         (p.vacant===undefined || (p.vacant===true && p.hp===0 && p.worker===-1 && !p.upgrade)) &&
         (p.beds===undefined || (!!p.beds&&integer(p.beds.regular,0,5)&&typeof p.beds.major==='boolean'&&typeof p.beds.closed==='boolean'))&&
         (p.stalled === undefined || typeof p.stalled === 'boolean') &&

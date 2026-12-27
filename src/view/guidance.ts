@@ -86,7 +86,7 @@ class Guidance {
       return value
     }
     const prize=v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&!team.asset&&(!['salvage','egg'].includes(l.kind)||team.major<0))
-    if(prize&&allow('salvage')) return offer('salvage',join(t(prize.kind),say('Tap G and cover the crew','轻按 G 并掩护回收人员')),prize)
+    if(prize&&allow('salvage')) return offer('salvage',join(t(prize.kind),say('Tap F and cover the crew','轻按 F 并掩护回收人员')),prize)
     if (f.exposed[e] && allow('breach')) return offer('breach',say('Camp exposed · Press the attack','敌营门户已开 · 追击'))
     if (v.teams[e].major>=0 && allow('threat')) {
       if(this.lastId==='threat' && f.tick-this.lastTip>420) learned('threat')
@@ -98,12 +98,12 @@ class Guidance {
       const inside=first.inside?.[s]??0
       const text=near?(first.guarded?say('Defeat the guards','击败守卫'):first.contested?say('Clear enemy defenders','消灭守军'):
         team.ground && inside<captureNeeded(team.ground)?say('Bring troops inside the ring','带兵进入占领圈'):say('Stay inside the ring','守住占领圈')):
-        join(say('Lead your troops to ','带兵占领')+t(first.name), f.tick<900&&say('WASD move · F auto','WASD 移动 · F 自动攻击'))
+        join(say('Lead your troops to ','带兵占领')+t(first.name), f.tick<900&&say('WASD move · O auto','WASD 移动 · O 自动攻击'))
       return offer('village',text,first)
     }
     if (villages.length && allow('build') && team.available && !team.completion) {
       const town=closest(h,villages.filter(p=>!p.contested && p.name!=='keep'))
-      if (town && dist2(h,town)<385**2) return offer('build',say('Compare plots · Tap G to build','比较地块 · 轻按 G 施工'),town)
+      if (town && dist2(h,town)<385**2) return offer('build',say('B builds anywhere · F here','B 远程建造 · F 原地开工'),town)
     }
     const support=f.armies[s].some(u=>u.hp>0 && !u.group && u.kind && isSupport(u.kind))
     if (team.firstBow && support) this.seenTraining=true
@@ -114,7 +114,7 @@ class Guidance {
     const id=(['family','branch','outside'] as const)[team.phase]
     if (id && allow(id) && !team.commitAt && team.available && nextProjects(team).length && workingTech(v,s)===team.phase) {
       const opts=remotePlots(v,s,h)
-      if (opts.length) return offer(id,join(siteName(v,opts[0].target),say('Tap G here or hold G anywhere','到地基按 G 或随处长按 G')),opts[0])
+      if (opts.length) return offer(id,join(siteName(v,opts[0].target),say('Tap F here or hold F anywhere','到地基按 F 或随处长按 F')),opts[0])
     }
     if (team.era>=2 && allow('siege') && f.count[s]) return offer('siege',say('Protect rams to break gates','掩护冲车撞破城门'))
     if (team.path && team.era>=2 && team.phase>=2 && allow('major') && !team.native && team.crew<0 && team.major===-1) return offer('major',say('Keep a crew free for Era IV','留出一名士兵供时代 IV 出战'))

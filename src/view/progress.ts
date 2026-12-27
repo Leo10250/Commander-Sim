@@ -33,7 +33,7 @@ export const progressMarkup = () => `
     <div id="survey" class="plate" hidden></div>
     <div id="choices" class="plate" hidden></div>
     <button class="plate" data-act="edit" hidden><kbd>X</kbd><span></span></button>
-    <button class="context plate" data-act="interact" hidden><kbd>G</kbd><canvas id="defense-map" width="224" height="176" aria-label="${say('Wall plan and roads','城防布局与道路')}" hidden></canvas><span><b></b><small></small><em></em></span></button>
+    <button class="context plate" data-act="interact" hidden><kbd>F</kbd><canvas id="defense-map" width="224" height="176" aria-label="${say('Wall plan and roads','城防布局与道路')}" hidden></canvas><span><b></b><small></small><em></em></span></button>
   </div>
   <div id="advance" role="status" class="plate" hidden><b></b><span></span></div>
 `
@@ -109,7 +109,7 @@ export class Progress {
         say('Finish or repair the current landmark','请先完成或修复当前地标')):
       !team.available?t('noCrew'):''
     const head=opts.length&&!stale ? join(instruction(team),siteName(v,opts[0].target),t('crewCost'),buildTime(opts[0].action)+t('sec')+say(' + travel','另计路程')) : ''
-    const prompt=join(why || (opts.length>0 && join(landmarkRule(team.phase),commitLabel())), say('Release G to cancel','松开 G 取消'))
+    const prompt=join(why || (opts.length>0 && join(landmarkRule(team.phase),commitLabel())), say('Release F to cancel','松开 F 取消'))
     const html=`<b>${head}</b><div class="options">${opts.map((p,i)=>
       `<button data-act="landmark" data-index="${i}" ${why?'disabled':''}><span><kbd>${i+1}</kbd> ${t(p.action)}</span><strong>${detail(p.action)}</strong><small>${counter(p.action)}</small></button>`).join('')}</div><span>${prompt}</span>`
     const el=this.element('#choices')
@@ -123,7 +123,7 @@ export class Progress {
     edit.hidden=!!this.options || index<0 || !h.hp
     if(!edit.hidden) {
       const current=v.buildings[index]
-      this.put('[data-act=edit] span',editing>=0 ? join(t(current.kind),say('G here to remove or at a new plot to replace · X cancels','原地按 G 拆除，移至新地块按 G 改建 · X 取消')):
+      this.put('[data-act=edit] span',editing>=0 ? join(t(current.kind),say('F here to remove or at a new plot to replace · X cancels','原地按 F 拆除，移至新地块按 F 改建 · X 取消')):
         join(t(current.kind),say('Replace or demolish','改建或拆除')))
     }
     if (this.options || !h.hp || (danger(f,s)&&editing<0)) { box.hidden=true;return }
@@ -173,15 +173,15 @@ export class Progress {
     this.element('.progress-meter').hidden=!ceil
     if(ceil) this.element('.progress-meter i').style.transform='scaleX('+clamp((team.points-floor)/(ceil-floor),0,1).toFixed(3)+')'
     const available=nextProjects(team).length && workingTech(v,s)===team.phase
-    const cue=available ? join(instruction(team), say('Hold G','长按 G')) : ''
+    const cue=available ? join(instruction(team), say('Hold F','长按 F')) : ''
     this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
     this.put('#path',held(team))
     const offline=v.buildings.find(b=>b.owner===s && techLevel(b.kind) && (!b.hp || b.down>0))
     const building=v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade) && techLevel(b.kind))??
       v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade))
     const loot=v.loot.find(l=>l.owner===s)
-    const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold G to change','长按 G 改选')) :
-      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Tap G to repair','轻按 G 修复'),t('powerLost')) :
+    const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold F to change','长按 F 改选')) :
+      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Tap F to repair','轻按 F 修复'),t('powerLost')) :
       building ? workText(f,building) : loot ? join(t(loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
     const done=team.completion

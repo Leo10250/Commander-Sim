@@ -237,7 +237,7 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   blue.points = 175
   tick(6)
   assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
-  // Arrive at the river-facing wall. Use real G inputs and wait for work.
+  // Arrive at the river-facing wall. Use real F inputs and wait for work.
   Object.assign(hero, { x: post.x - 56, y: post.y })
   Object.assign(left[0], { x: post.x - 46, y: post.y })
   input({ interact: true })

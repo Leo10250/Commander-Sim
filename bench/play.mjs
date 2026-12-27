@@ -75,16 +75,16 @@ const walk=(i,h,x,y,march=false,range=18)=>{
 }
 async function open(i,key,f) {
   const p=pages[i], k=p.keyboard, s=f.basin.teams[i]
-  await k.down('g')
+  await k.down('f')
   try {
     await p.locator('#choices').waitFor({state:'visible',timeout:2600})
     const choice=p.locator('#choices button').nth(key-1)
     if(await choice.count() && await choice.isEnabled()) {
       await p.screenshot({path:resolve(out,'decision-'+s.phase+'-'+languages[i]+'.png')})
-      inputs.push([f.tick,i,'G',key])
+      inputs.push([f.tick,i,'F',key])
       await k.press(String(key))
     }
-  } finally {await k.up('g')}
+  } finally {await k.up('f')}
 }
 const previous=[-1,-1], lastDecision=[-1,-1]
 const order=[[1,1,1],[2,2,1]]
@@ -166,7 +166,7 @@ async function play() {
           goal=[811,892,false]
           if(team.focus?.action==='barracks' && team.focus.target===i) {
             await p.screenshot({path:resolve(out,'barracks-'+languages[i]+'.png')})
-            await p.keyboard.press('g')
+            await p.keyboard.press('f')
             built[i]=true
           }
         } else if(tm<27) goal=[810,892,false]

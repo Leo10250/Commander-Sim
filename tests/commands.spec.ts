@@ -67,7 +67,7 @@ test('practice commander returns from a real withdrawal, heals and hits the line
   const unit = await opponent()
   expect(unit.back).toBe(0)
   await p.keyboard.press('r')
-  await p.keyboard.press('f')
+  await p.keyboard.press('o')
   await expect.poll(async () => (await state(p)).count[0], { timeout: 7500 }).toBeLessThan(29)
   await shot(p, 'v1-counter-zh')
   await p.close()

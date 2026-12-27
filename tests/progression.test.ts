@@ -44,7 +44,7 @@ test('independent 65s and 90s advances, no farming and no simultaneous global up
   assert.equal(game.army.reserves[1], 20)
 })
 
-test('G queues the physical landmark from a village, retains the economic slot and falls back to camp', () => {
+test('F queues the physical landmark from a village, retains the economic slot and falls back to camp', () => {
   const { b, blue, hero, input, tick, right, left } = field(100)
   assert(!choices(b,0).some(p=>p.action==='lodge'))
   blue.points=100

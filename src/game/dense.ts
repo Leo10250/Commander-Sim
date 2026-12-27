@@ -17,6 +17,7 @@ const buildings = [
   'down',
   'worker',
   'upgrade',
+  'serial',
   'span',
   'tier',
   'work',

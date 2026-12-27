@@ -141,7 +141,7 @@ export class Battle {
     // Several guest command edges can arrive in the same worker tick.
     // Keep the newest analog state but deliver each discrete order once.
     const queue=this.commands[side]
-    if(queue.length<8&&(cmd.order || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
+    if(queue.length<8&&(cmd.order || cmd.works || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
       queue.push({...cmd})
     this.inputs[side] = {...cmd,press:previous.press|cmd.press}
   }
@@ -708,7 +708,7 @@ export class Battle {
       this.inputs[s].edit = undefined
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
-      this.inputs[s].dispatch = undefined
+      this.inputs[s].works = this.inputs[s].dispatch = undefined
       this.inputs[s].recallAll = undefined
     }
     // Resolve shield bashes ahead of a simultaneous windup finishing.

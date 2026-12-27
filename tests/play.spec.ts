@@ -51,7 +51,7 @@ test('practice captures a village, builds while moving and warns about a Blood M
   await p.keyboard.press('2')
   await expect(p.locator('#news')).toContainText('Site secured')
   await expect(act(p, 'interact')).toBeVisible()
-  await p.keyboard.press('g')
+  await p.keyboard.press('f')
   await expect(p.locator('#project')).not.toBeEmpty()
   await p.keyboard.press('4')
   await expect(act(p, 'pin')).toHaveAttribute('aria-pressed', 'true')

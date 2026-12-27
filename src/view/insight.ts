@@ -107,7 +107,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   if(a==='removePlot'&&old) {
     const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
     return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('All walls and gates removed','同时拆除整圈城防')),
-      note:say('G confirms · X cancels','按 G 确认拆除 · 按 X 取消'), blocked:''}
+      note:say('F confirms · X cancels','按 F 确认拆除 · 按 X 取消'), blocked:''}
   }
   const target=k && ['mend','castle','fort'].includes(a) ? v.buildings[p.target] : null
   const site=target?.site??p.target

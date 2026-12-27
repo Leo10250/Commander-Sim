@@ -354,14 +354,28 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   }
 }
 
-export function artFor(k: House, s: number, era = 0) {
+function illustration(k: House, s: number, era = 0) {
   const g = canvas(88, 98)
   g.translate(44, 77)
   const neutral = s < 0
   house(g, k, neutral ? '#bd6541' : colors[s], neutral ? '#763c34' : darks[s], neutral ? '#ffc573' : lights[s],era)
   if (!neutral && k !== 'wall' && k !== 'rubble' && k !== 'scaffold' && BUILDINGS.some((v) => v === k))
     flag(g, 18, -14, s === 0 ? 0 : 1, 1, 24,era)
-  const tex = Texture.from(g.canvas)
+  return g.canvas
+}
+const samples=new Map<string,string>()
+// Give each button the exact silhouette it has in the world.
+export function thumbnail(k:House,s:number,era:number){
+  const key=k+'/'+s+'/'+era
+  let src=samples.get(key)
+  if(!src){
+    src=illustration(k,s,era).toDataURL()
+    samples.set(key,src)
+  }
+  return `<img draggable="false" alt="" src="${src}">`
+}
+export function artFor(k: House, s: number, era=0){
+  const tex = Texture.from(illustration(k,s,era))
   tex.source.scaleMode = 'nearest'
   return tex
 }

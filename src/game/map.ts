@@ -12,6 +12,7 @@ import {
   type SiteName,
   type Structure,
   type Plot,
+  type WorksOrder,
   type EventName,
   type TeamView,
   type Project,
@@ -304,11 +305,11 @@ export function mayEdit(view:BasinView,s:Side,h:Vec,i:number) {
   if (!editable(view,s,i)) return false
   const b=view.buildings[i]
   // Keep review open across the whole settlement, including the outer
-  // gate and the opposite pad. G still checks the chosen plot at arm's reach.
+  // gate and the opposite pad. F still checks the chosen plot at arm's reach.
   return dist2(b.site===-1 ? CAMPS[s] : view.sites[b.site],h) < (b.site===-1 ? 656 : 360)**2
 }
 
-export function choices(view: BasinView, s: Side, editing=true): Plot[] {
+export function choices(view: BasinView, s: Side, editing=true, replace=editing?view.teams[s].editing:-1): Plot[] {
   const team = view.teams[s],
     result: Plot[] = []
   const here = (action: Plot['action'], p: Vec, target: number, blocked?: Plot['blocked']) =>
@@ -330,22 +331,22 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
     const site = view.sites[i]
     if (!home && (site.owner !== s || site.contested)) continue
     if (!home && site.name === 'ferry') {
-      for (const pier of PIERS) here('sail', pier, i, team.squads.some(q=>q&&q.mission!=='return') ? undefined : 'noCrew')
+      for (const pier of PIERS) here('sail', pier, i, team.sailing ? 'occupied' : undefined)
       continue
     }
     if (!home && !town(site)) continue
     const center = home ? CAMPS[s] : site
     if (!home && (keyVillage(site)||site.name==='outpost') && team.rally !== i) here('rally', center, i)
     const used = structuresAt(view,s,i)
-    const before = editing && team.editing>=0 && editable(view,s,team.editing) ? view.buildings[team.editing] : undefined
+    const before = replace>=0 && editable(view,s,replace) ? view.buildings[replace] : undefined
     const changing = before?.site===i
-    if (before && changing) result.push({action:'removePlot', x:before.x,y:before.y,target:i,replaces:team.editing})
+    if (before && changing) result.push({action:'removePlot', x:before.x,y:before.y,target:i,replaces:replace})
     if (changing || used.length < plotLimit(i,team.era)) {
       for (const [k, action] of ECONOMY.entries()) {
         if (used.some((b) => b.kind === action) || (k >= 3 && action!=='gate' && team.era < 1)) continue
         if (!home && site.name === 'keep' && action !== 'tower' && action !== 'gate') continue
         const p = economicPoint(center, k, home, s)
-        if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(changing?{replaces:team.editing}:{})})
+        if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(changing?{replaces:replace}:{})})
       }
     }
     if (!home && !keyVillage(site) && site.name !== 'outpost') continue
@@ -370,7 +371,7 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
       team.asset || view.loot.some((b) => b.owner === s) || (large && team.major >= 0) ? 'full' : undefined,
     )
   }
-  return editing && team.editing>=0 ? result.filter(p=>p.replaces===team.editing) : result
+  return replace>=0 ? result.filter(p=>p.replaces===replace) : result
 }
 // Three landmarks can end up at one settlement. The last two options
 // still need distinct, accessible pads before the player chooses one.
@@ -395,3 +396,25 @@ export function remotePlots(view: BasinView, s: Side, from: Vec) {
   }
   return plots.filter((p) => p.target === target)
 }
+
+// Freeze the reviewed footprint on click. Replacing the same kind at
+// the same array index still gets a different construction serial.
+export function worksOrder(v:BasinView, site:number,action:WorksOrder['action'],slot=-1):WorksOrder{
+ return {site,action,slot,raised:v.sites[site]?.raisedAt??0,serial:v.buildings[slot]?.serial??0}
+}
+export const structureHealth = (kind: Building) =>
+  (
+    ({
+      yard: 1480,
+      bastion: 1620,
+      fort: 2120,
+      castle: 2740,
+      gate: 1040,
+      wall: 835,
+      tower: 920,
+      training: 1120,
+      barracks: 1110,
+      range: 975,
+      smith: 1000,
+    }) as Partial<Record<Building, number>>
+  )[kind] ?? 1360

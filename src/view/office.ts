@@ -1,0 +1,546 @@
+import { type Frame, type Side, type Input, CAMPS, dist2, foe, type Vec } from '../game/model'
+import { FERRY_TIME, type Building } from '../game/content'
+import { FERRY_SITE, crossingPlan, leaving } from '../game/ferry'
+import { keyVillage, editable, structuresAt, plotLimit, worksOrder } from '../game/map'
+import { say, siteName, join, thresholdText, workText } from './insight'
+import { catalog, own, upgrades, locations, localSite, roman, type Row, type Tab } from './worksList'
+import { thumbnail } from './scenery'
+import { t, detail } from '../i18n'
+
+export type FieldCommand = Pick<Input, 'works' | 'project' | 'dispatch'>
+const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
+const place = (label: string, act: string, attr = '', cls = '') =>
+  `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`
+const tabs: Tab[] = ['build', 'service', 'tech']
+export const buildingTools = () => `<nav id="build-launch">
+ ${place(`<kbd>B</kbd>${mark}<span>${say('Build', '建造')}</span>`, 'open', 'aria-expanded="false" aria-controls="office"')}
+ ${place('', 'upgrade', 'hidden')}
+</nav>
+<aside id="office" hidden aria-label="${say('Construction', '领地建设')}">
+ <header>${mark}<strong>${say('Construction', '领地建设')}</strong><span class="office-era"></span>${place('×', 'close', `aria-label="${say('Close', '关闭')}"`)}</header>
+ <div class="work-sites"></div><div class="work-site"></div><div class="work-tabs"></div>
+ <div class="work-banner"></div><div class="work-rows"></div>
+ <div class="work-details"></div><div class="work-links"></div>
+ <div class="work-feedback" role="status" hidden></div>
+ <footer>${say('← → Site　 Tab Group　 ↑ ↓ Item　 Enter Select', '← → 据点　 Tab 分类　 ↑ ↓ 项目　 Enter 确认')}</footer>
+</aside>`
+const art = (id: string, era: number, s: number) =>
+  `<i data-art="${id}" data-side="${s}" data-era="${era}"></i>`
+type Task = FieldCommand | undefined
+const available = (n: number) => say('Upgrade', '升级') + ' ↑ ' + n
+const label = (k: Tab) =>
+  k === 'build'
+    ? say('Build', '建造')
+    : k === 'tech'
+      ? say('Civilization', '文明')
+      : say('Upgrades', '升级与修复')
+const siteTag = (f: Frame, i: number) => (i === -1 ? say('Camp', '主营') : siteName(f.basin!, i))
+const jobKey = (job: Task) => (job ? JSON.stringify(job) : '')
+
+export class Office {
+  private box: HTMLElement
+  private hub: HTMLElement
+  private nodes = new Map<string, HTMLElement>()
+  private f?: Frame
+  private site = -1
+  private tab: Tab = 'build'
+  private swap = -1
+  private swapSerial = 0
+  private subject = ''
+  private rows: Row[] = []
+  private current?: Row
+  private task: Task
+  private waiting = 0
+  private confirm = ''
+  private confirmationUntil = 0
+  private shownAt = 0
+  private seenTick = -100
+  private lastFeedback = ''
+  private delivery = 0
+  private feedbackUntil = 0
+  private leftToRight: number[] = []
+  constructor(
+    private root: HTMLElement,
+    private s: Side,
+    private send: (cmd: FieldCommand) => void,
+  ) {
+    this.box = root.querySelector('#office')!
+    this.hub = root.querySelector('#build-launch')!
+  }
+  get open() {
+    return !this.box.hidden
+  }
+  private node(name: string) {
+    let el = this.nodes.get(name)
+    if (!el) {
+      el = this.box.querySelector<HTMLElement>('.' + name)!
+      this.nodes.set(name, el)
+    }
+    return el
+  }
+  private patch(name: string, html: string) {
+    const el = this.node(name)
+    if (el.dataset.html === html) return
+    el.dataset.html = html
+    el.hidden = !html
+    const top = el.scrollTop
+    el.innerHTML = html
+    for (const p of el.querySelectorAll<HTMLElement>('[data-art]')) {
+      p.innerHTML = thumbnail(p.dataset.art as Building, Number(p.dataset.side), Number(p.dataset.era))
+    }
+    if (top) el.scrollTop = top
+  }
+  private reset() {
+    this.confirm = ''
+    this.swap = -1
+    this.subject = ''
+    this.node('work-rows').scrollTop = 0
+  }
+  close() {
+    if (!this.open) return false
+    this.box.hidden = true
+    this.hub.firstElementChild!.setAttribute('aria-expanded', 'false')
+    this.root.classList.remove('constructing')
+    this.reset()
+    return true
+  }
+  private go(i: number, tab: Tab = 'build') {
+    if (!this.f) return
+    this.reset()
+    this.site = i
+    this.tab = tab
+    this.box.hidden = false
+    this.root.classList.add('constructing')
+    this.hub.firstElementChild!.setAttribute('aria-expanded', 'true')
+    this.shownAt = this.f.tick
+    this.feedbackUntil = 0
+    this.draw()
+  }
+  show(i?: number, tab?: Tab) {
+    if (!this.f) return
+    this.go(i ?? localSite(this.f, this.s), tab)
+  }
+  // A map tap previews an action, so an idle click no longer silently
+  // spends 15 percent of the army. T continues to aim over the entire map.
+  map(p: Vec) {
+    const f = this.f
+    if (!f) return false
+    const i = locations(f.basin!, this.s).find(
+      (i) => dist2(i < 0 ? CAMPS[this.s] : f.basin!.sites[i], p) < 122 ** 2,
+    )
+    if (i === undefined) return false
+    this.go(i)
+    return true
+  }
+  key(code: string, repeat = false) {
+    if (code === 'KeyB') {
+      if (!repeat && !this.close()) this.show()
+      return true
+    }
+    if (!this.open || !this.f) return false
+    if (code === 'Escape') {
+      if (this.confirm) {
+        this.confirm = ''
+        this.draw()
+      } else if (this.swap >= 0) this.go(this.site)
+      else this.close()
+      return true
+    }
+    if (['KeyF', 'KeyI', 'KeyT', 'KeyX', 'KeyZ', 'KeyL'].includes(code)) {
+      this.close()
+      return false
+    }
+    if (code === 'Enter' || code === 'NumpadEnter') {
+      if (!repeat) this.press('submit')
+      return true
+    }
+    if (repeat && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Tab'].includes(code)) return true
+    if (code === 'Tab') {
+      this.go(this.site, tabs[(tabs.indexOf(this.tab) + 1) % 3])
+    } else if (code === 'ArrowLeft' || code === 'ArrowRight') {
+      const all = this.leftToRight
+      this.go(
+        all[(all.indexOf(this.site) + (code === 'ArrowLeft' ? -1 : 1) + all.length) % all.length],
+        this.tab,
+      )
+    } else if (code === 'ArrowUp' || code === 'ArrowDown') {
+      if (this.rows.length) {
+        const n = this.rows.findIndex((a) => a.key === this.subject),
+          j = (n + (code === 'ArrowUp' ? -1 : 1) + this.rows.length) % this.rows.length
+        this.press('pick/' + this.rows[j].key)
+      }
+    } else return false
+    return true
+  }
+  private launch(cmd: Task, message: string) {
+    const f = this.f!
+    if (!cmd || f.tick < this.waiting) return
+    this.send(cmd)
+    this.waiting = f.tick + 11
+    this.delivery = f.tick
+    this.feedbackUntil = f.tick + 140
+    this.lastFeedback = message
+    this.confirm = ''
+    this.draw()
+  }
+  private duty() {
+    const f = this.f!,
+      v = f.basin!,
+      t1 = v.teams[this.s],
+      i = this.site,
+      p = i < 0 ? CAMPS[this.s] : v.sites[i]
+    const assigned = t1.squads.findIndex(
+      (q) => q && q.mission !== 'return' && ((i >= 0 && q.site === i) || (i === -1 && dist2(q, p) < 65 ** 2)),
+    )
+    const slot = assigned >= 0 ? assigned : t1.squads.indexOf(null)
+    const count = assigned >= 0 ? t1.squads[assigned]!.left : 0
+    const job: Task =
+      slot < 0
+        ? undefined
+        : {
+            dispatch: {
+              x: p.x,
+              y: p.y,
+              slot: slot + 1,
+              share: 15,
+              op: count ? 'recall' : 'create',
+              ...(count ? { stamp: t1.squads[slot]!.ordered } : {}),
+            },
+          }
+    const caption =
+      slot < 0
+        ? say('No free squad', '无空闲小队')
+        : count
+          ? say('Recall ', '召回 ') + count
+          : own(v, this.s, i)
+            ? say('Send guards', '派队防守')
+            : say('Send to capture', '派队占领')
+    return { job, caption }
+  }
+  press(act: string) {
+    const f = this.f
+    if (!f) return
+    const [what, key] = act.split('/'),
+      s = this.s,
+      v = f.basin!,
+      i = this.site
+    if (what === 'open') {
+      this.show()
+      return
+    }
+    if (what === 'upgrade') {
+      const spot = upgrades(v, s)[0]
+      this.show(spot ? v.buildings[spot.target].site : -1, 'service')
+      return
+    }
+    if (what === 'tech') {
+      this.show(undefined, 'tech')
+      return
+    }
+    if (what === 'risk') {
+      const hit = v.buildings[v.teams[s].signals.risk]
+      this.show(hit?.site ?? -1, 'service')
+      return
+    }
+    if (!this.open) return
+    if (what === 'close') {
+      this.close()
+      return
+    }
+    if (what === 'site') {
+      this.go(Number(key), this.tab)
+      return
+    }
+    if (what === 'tab') {
+      this.go(i, key as Tab)
+      return
+    }
+    if (what === 'workers') {
+      this.go(i, 'service')
+      return
+    }
+    if (what === 'squad') {
+      const duty = this.duty()
+      this.launch(duty.job, duty.caption)
+      return
+    }
+    if (what === 'rally') {
+      this.launch({ works: worksOrder(v, i, 'rally') }, say('Rally requested', '已请求集结'))
+      return
+    }
+    if (what === 'pick') {
+      this.confirm = ''
+      this.subject = key
+      this.draw()
+      this.box.querySelector('.work-rows [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (what !== 'submit' || f.tick < this.waiting) return
+    if (!this.task && this.current?.existing !== undefined) {
+      const id = this.current.existing
+      if (this.tab === 'build' && this.current.swap) {
+        this.swap = id
+        this.swapSerial = v.buildings[id].serial ?? 0
+        this.subject = ''
+        this.confirm = ''
+        this.draw()
+      } else if (this.tab === 'build') {
+        this.go(i, 'service')
+        this.subject = 'p' + id
+        this.draw()
+      }
+      return
+    }
+    if (!this.task) return
+    const job = this.task
+    if (this.swap >= 0 && this.confirm !== jobKey(job)) {
+      this.confirm = jobKey(job)
+      this.confirmationUntil = f.tick + 240
+      this.draw()
+      return
+    }
+    const swapped = this.swap >= 0
+    this.launch(job, say('Order sent', '命令已发送'))
+    if (swapped) {
+      this.reset()
+      this.draw()
+    }
+  }
+  update(f: Frame) {
+    this.f = f
+    const v = f.basin!,
+      s = this.s
+    if (this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
+    this.seenTick = f.tick
+    const n = upgrades(v, s).length,
+      btn = this.hub.lastElementChild as HTMLButtonElement
+    btn.hidden = !n
+    if (n && btn.textContent !== available(n)) btn.textContent = available(n)
+    if (this.open) this.draw()
+  }
+  private draw() {
+    const f = this.f!,
+      s = this.s,
+      i = this.site,
+      v = f.basin!,
+      team = v.teams[s],
+      site = v.sites[i],
+      era = team.era
+    const ours = own(v, s, i),
+      ferry = i === FERRY_SITE
+    const used = structuresAt(v, s, i).length,
+      limit = plotLimit(i, era),
+      posts = upgrades(v, s)
+    if (this.swap >= 0 && (!editable(v, s, this.swap) || v.buildings[this.swap].serial !== this.swapSerial))
+      this.reset()
+    if (f.tick >= this.confirmationUntil) this.confirm = ''
+    this.leftToRight = locations(v, s)
+    this.patch('office-era', say('Era ', '时代 ') + roman[era])
+    this.patch(
+      'work-sites',
+      this.leftToRight
+        .map((j) => {
+          const here = j < 0 ? s : v.sites[j].owner
+          const hot = v.teams[s].signals.risk >= 0 && v.buildings[v.teams[s].signals.risk]?.site === j
+          const up = posts.some((p) => v.buildings[p.target].site === j)
+          const icon = j < 0 ? 'capital' : v.sites[j].name
+          const short =
+            j === 4
+              ? say('West post', '西哨所')
+              : j === 5
+                ? say('East post', '东哨所')
+                : j === 3
+                  ? say('Ferry', '渡口')
+                  : j === 2
+                    ? say('Keep', '王冠堡')
+                    : siteTag(f, j)
+          return place(
+            art(icon, here === s ? era : 0, here) +
+              `<span>${short}</span>${hot ? '<b>!</b>' : up ? '<b>↑</b>' : ''}`,
+            'site/' + j,
+            `aria-pressed="${j === i}" title="${siteTag(f, j)}"`,
+            here < 0 ? 'neutral' : here === s ? 'ally' : 'rival',
+          )
+        })
+        .join(''),
+    )
+    const state = !ours
+      ? site.owner === foe(s)
+        ? say('Enemy', '敌占')
+        : say('Neutral', '中立')
+      : site?.contested
+        ? say('Under attack', '争夺中')
+        : ferry
+          ? say('Secured', '已占领')
+          : join(say('Slots ', '建筑位 ') + used + '/' + limit, used === limit && say('Full', '已满'))
+    this.patch(
+      'work-site',
+      `<b>${siteTag(f, i)}</b><span>${state}</span>` +
+        place(this.duty().caption, 'squad', this.duty().job ? '' : 'disabled'),
+    )
+    const canBuild = ours && !ferry
+    const count = posts.filter((p) => v.buildings[p.target].site === i).length
+    this.patch(
+      'work-tabs',
+      canBuild
+        ? tabs
+            .map((k) =>
+              place(
+                label(k) + (k === 'service' && count ? ' ↑' + count : ''),
+                'tab/' + k,
+                `aria-pressed="${this.tab === k}"`,
+              ),
+            )
+            .join('')
+        : '',
+    )
+    const list = (this.rows = canBuild ? catalog(f, s, i, this.tab, this.swap) : [])
+    const chosen = (this.current =
+      list.find((r) => r.key === this.subject) ?? list.find((r) => !!r.task) ?? list[0])
+    this.task = chosen?.task
+    this.subject = chosen?.key ?? ''
+    const swap = v.buildings[this.swap]
+    const note = !canBuild
+      ? ''
+      : swap
+        ? join(say('Replace ', '改建 ') + t(swap.kind), say('Esc cancels', 'Esc 取消'))
+        : this.tab === 'tech'
+          ? join(
+              say('Separate slot', '不占普通建筑位'),
+              say('II Family → III Branch → IV Technique', 'II 主系 → III 分支 → IV 辅修'),
+            )
+          : this.tab === 'service'
+            ? say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
+            : used === limit
+              ? join(
+                  i >= 0 && era < 2 && say('+1 slot at III', '时代 III 增加 1 个名额'),
+                  say('Select a built site to replace', '选已建建筑可改建'),
+                )
+              : i >= 0 && era < 2
+                ? say('Choose one · Second slot at III', '选建一座 · 时代 III 开放第二个名额')
+                : say(
+                    'One worker per project · Work continues as you fight',
+                    '每项派出 1 人施工，统帅可继续作战',
+                  )
+    this.patch('work-banner', note)
+    this.patch(
+      'work-rows',
+      list
+        .map((row) =>
+          place(
+            art(row.art, era, s) + `<span>${row.title}</span><small>${row.badge}</small>`,
+            'pick/' + row.key,
+            `aria-pressed="${row === chosen}"`,
+            row.state,
+          ),
+        )
+        .join(''),
+    )
+    let desc = '',
+      submit = '',
+      enabled = false
+    if (!ours) {
+      const goal =
+        site.name === 'ferry'
+          ? say('Cross in 4s and raid enemy production', '4 秒渡河，突袭敌方产兵点')
+          : detail(site.name)
+      desc = `<b>${goal}</b><span>${join(site.guarded && say('Defeat guards', '清除守卫'), thresholdText(f, s, i), say('Hold 6s', '驻守 6 秒'))}</span>`
+      submit = this.duty().caption
+      this.task = this.duty().job
+      enabled = !!this.task
+    } else if (ferry) {
+      const plan = crossingPlan(v, s, f.armies[s]),
+        q = team.squads[team.sailing - 1]
+      const target = v.buildings[q ? (q.landingTarget ?? -1) : plan.post]
+      const landing = (q ? leaving(q) : s) === 0 ? say('East pier', '东岸码头') : say('West pier', '西岸码头')
+      const n = q ? q.left : plan.party.length
+      const trip = team.ferry
+        ? say('Boarding ', '登船 ') + Math.ceil(team.ferry) + t('sec')
+        : q
+          ? say('Gathering at pier', '正在码头集结')
+          : join(
+              plan.travel ? say('Gather ~', '集结约 ') + plan.travel + t('sec') : say('Gather', '集结'),
+              FERRY_TIME + t('sec') + say(' crossing', '渡河'),
+            )
+      const raid = say('Ferry raid', '渡河突袭')
+      desc = `<b>${join(raid, say('Squad ', '小队 ') + n)} → ${landing}</b><span>${join(target ? say('Raid ', '突袭') + t(target.kind) : say('Guard landing', '守住落点'), trip)}</span><span>${say('Keep the ferry clear until boarding ends', '登船结束前须守住渡口')}</span>`
+      submit =
+        plan.reason === 'contested'
+          ? say('Contested', '争夺中')
+          : plan.reason === 'busy'
+            ? trip
+            : plan.reason
+              ? t('noSquad')
+              : raid
+      enabled = !plan.reason && !!f.heroes[s].hp
+      if (enabled) this.task = { works: worksOrder(v, i, 'sail') }
+    } else if (chosen) {
+      desc = `<b>${chosen.benefit}</b><span>${chosen.hint}</span>`
+      submit = this.confirm ? say('Confirm · ', '确认 · ') + chosen.button : chosen.button
+      enabled =
+        !!chosen.task ||
+        (this.tab === 'build' &&
+          chosen.existing !== undefined &&
+          (!!chosen.swap || chosen.button === say('View repairs', '查看修复')))
+    } else {
+      this.task = undefined
+      desc =
+        this.tab === 'tech'
+          ? `<b>${say('Development complete', '文明发展已完成')}</b><span>${[team.primary, team.path, team.secondary].map((k) => (k ? t(k) : '')).join(' · ')}</span>`
+          : `<b>${say('No buildings here', '此处尚无建筑')}</b>`
+    }
+    if (this.confirm && this.confirm !== jobKey(this.task)) this.confirm = ''
+    this.patch(
+      'work-details',
+      desc +
+        (submit
+          ? place(
+              submit,
+              'submit',
+              enabled && f.tick >= this.waiting ? '' : 'disabled',
+              this.confirm ? 'confirm' : '',
+            )
+          : ''),
+    )
+    const rally = ours && site && (keyVillage(site) || site.name === 'outpost')
+    const underway = v.buildings.find(
+      (p) => p.owner === s && p.site === i && p.hp && !p.vacant && (p.progress < 1 || p.upgrade),
+    )
+    this.patch(
+      'work-links',
+      (underway ? place(workText(f, underway), 'workers') : '') +
+        (rally
+          ? place(
+              team.rally === i ? say('Forward rally', '当前集结地') : say('Rally here', '设为集结地'),
+              'rally',
+              team.rally === i || site.contested ? 'disabled' : '',
+            )
+          : ''),
+    )
+    if (
+      team.note &&
+      team.noteAt >= this.delivery &&
+      team.noteAt > this.shownAt &&
+      [
+        'changedSite',
+        'working',
+        'queued',
+        'removed',
+        'noCrew',
+        'noSquad',
+        'ferryGo',
+        'ferryStopped',
+        'sailingNow',
+        'ferryLanded',
+        'repaired',
+        'bonus',
+        'choiceLocked',
+        'raised',
+      ].includes(team.note)
+    ) {
+      this.lastFeedback = join(t(team.note), (team.action && t(team.action)) || '')
+      this.feedbackUntil = team.noteAt + 185
+    }
+    this.patch('work-feedback', f.tick < this.feedbackUntil ? this.lastFeedback : '')
+  }
+}

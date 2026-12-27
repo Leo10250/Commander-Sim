@@ -17,6 +17,8 @@ type Bindings = {
   auto: () => boolean
   toggleAuto: () => void
   escape: () => void
+  officeKey:(key:string,repeat?:boolean)=>boolean
+  closeOffice:()=>void
   skillKey:(key:string)=>boolean
   closeSkills:()=>void
   supply:()=>void
@@ -62,8 +64,8 @@ export class Controls {
   private dx = 0
   private dy = 0
   private queuedOrder?: Order
-  private gKey: 'up' | 'pending' | 'open' | 'used' = 'up'
-  private gTimer = 0
+  private interactKey: 'up' | 'pending' | 'open' | 'used' = 'up'
+  private interactTimer = 0
   private pointer?:Vec
   private recallTimer=0
   private wheelTime=0
@@ -72,8 +74,8 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (tactics.active) tactics.cancel()
-        else if (this.gKey !== 'up') this.endG()
-        else if(bindings.active()&&(bindings.closeSupply()||bindings.skillKey(e.code))) return
+        else if (this.interactKey !== 'up') this.endInteraction()
+        else if(bindings.active()&&(bindings.officeKey(e.code)||bindings.closeSupply()||bindings.skillKey(e.code))) return
         else if(bindings.active()&&bindings.editing()) bindings.edit()
         else bindings.escape()
         return
@@ -82,9 +84,18 @@ export class Controls {
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
+      if(!tactics.active&&bindings.active()&&this.interactKey==='up'){
+        if(key==='KeyB'){
+          bindings.closeSkills()
+          bindings.closeSupply()
+          this.cancelRecall()
+          for(const arrow of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(arrow)
+        }
+        if(bindings.officeKey(key,e.repeat)){e.preventDefault();return}
+      }
       if(key==='KeyT'){
         e.preventDefault()
-        if(e.repeat||this.gKey!=='up'||!bindings.active()||bindings.editing())return
+        if(e.repeat||this.interactKey!=='up'||!bindings.active()||bindings.editing())return
         bindings.closeSkills();bindings.closeSupply()
         this.cancelRecall()
         if(tactics.sticky)this.finish(tactics.commit())
@@ -96,11 +107,11 @@ export class Controls {
       }
       if(tactics.active){
         if(e.repeat&&/^(?:Arrow|Digit|Numpad|Minus|Equal)/.test(key)){e.preventDefault();return}
-        if(['KeyG','KeyX','KeyI','KeyZ'].includes(key))tactics.cancel()
+        if(['KeyF','KeyX','KeyI','KeyZ'].includes(key))tactics.cancel()
         else if(!e.repeat&&tactics.key(key)){e.preventDefault();return}
       }
       if(key==='KeyZ'&&!e.repeat){bindings.closeSkills();bindings.supply();return}
-      if(key==='KeyI'||key==='KeyG')bindings.closeSupply()
+      if(key==='KeyI'||key==='KeyF')bindings.closeSupply()
       if(bindings.active() && (key==='KeyI'||key==='ArrowLeft'||key==='ArrowRight') && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
         e.preventDefault()
         return
@@ -115,31 +126,31 @@ export class Controls {
         if (e.repeat) return
         if (key === 'KeyJ' || key === 'KeyK') this.mouse = undefined
         this.down(key, keys[key])
-      } else if (['KeyG', 'Digit4', 'Numpad4'].includes(key) && !e.repeat) {
+      } else if (['KeyF', 'Digit4', 'Numpad4'].includes(key) && !e.repeat) {
         e.preventDefault()
-        if (key === 'KeyG') {
+        if (key === 'KeyF') {
           this.cancelRecall()
-          if (this.gKey !== 'up') return
+          if (this.interactKey !== 'up') return
           bindings.closeSkills()
-          this.gKey = 'pending'
-          this.gTimer = window.setTimeout(() => {
-            if (this.gKey === 'pending' && bindings.active()) {
-              this.gKey = 'open'
+          this.interactKey = 'pending'
+          this.interactTimer = window.setTimeout(() => {
+            if (this.interactKey === 'pending' && bindings.active()) {
+              this.interactKey = 'open'
               bindings.projects(true)
             }
           }, 260)
-        } else if(this.gKey==='up')this.action({ pin: true })
+        } else if(this.interactKey==='up')this.action({ pin: true })
       } else if (key==='KeyX' && !e.repeat) {
         e.preventDefault()
         bindings.edit()
-      } else if (key === 'KeyF' && !e.repeat) {
+      } else if (key === 'KeyO' && !e.repeat) {
         bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
         const order = ORDERS[Number(key.at(-1)) - 1]
-        if (this.gKey==='open'||this.gKey==='pending'){
-          if(this.gKey==='pending'){this.gKey='open';bindings.projects(true)}
+        if (this.interactKey==='open'||this.interactKey==='pending'){
+          if(this.interactKey==='pending'){this.interactKey='open';bindings.projects(true)}
           this.choose(Number(key.at(-1))-1)
-        }else if(this.gKey==='up'){
+        }else if(this.interactKey==='up'){
           this.cancelRecall()
           this.send(0,order)
           if(order==='follow'&&tactics.hasSquads&&bindings.active()){
@@ -152,9 +163,9 @@ export class Controls {
       } else if (key === 'Equal' || key === 'Minus') bindings.zoom(key === 'Equal' ? 0.13 : -0.13)
     })
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'KeyG') {
-        const tap = this.gKey === 'pending' && bindings.active()
-        this.endG()
+      if (e.code === 'KeyF') {
+        const tap = this.interactKey === 'pending' && bindings.active()
+        this.endInteraction()
         if (tap) bindings.interact()
       }
       if (e.code === 'KeyT')this.finish(tactics.release())
@@ -263,17 +274,17 @@ export class Controls {
     }, 1000 / 30)
   }
 
-  private endG() {
-    window.clearTimeout(this.gTimer)
-    if (this.gKey === 'open') this.callbacks.projects(false)
-    this.gKey = 'up'
+  private endInteraction() {
+    window.clearTimeout(this.interactTimer)
+    if (this.interactKey === 'open') this.callbacks.projects(false)
+    this.interactKey = 'up'
   }
 
   choose(index: number) {
-    if (this.gKey !== 'open' || !this.callbacks.active()) return
+    if (this.interactKey !== 'open' || !this.callbacks.active()) return
     this.callbacks.choose(index)
     this.callbacks.projects(false)
-    this.gKey = 'used'
+    this.interactKey = 'used'
   }
 
   private down(id: string, flag: number) {
@@ -325,18 +336,19 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'interact' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){
-    if(dispatch && !document.hidden && this.gKey==='up' && this.callbacks.active())this.action({dispatch})
+    if(dispatch && !document.hidden && this.interactKey==='up' && this.callbacks.active())this.action({dispatch})
   }
   private cancelRecall(){
     window.clearTimeout(this.recallTimer)
     this.recallTimer=0
   }
   dispatch(target?:Vec,slot?:number){
-    if(this.gKey!=='up'||!this.callbacks.active()||this.callbacks.editing())return
+    if(this.interactKey!=='up'||!this.callbacks.active()||this.callbacks.editing())return
+    this.callbacks.closeOffice()
     this.callbacks.closeSupply()
     this.callbacks.closeSkills()
     this.cancelRecall()
@@ -345,13 +357,15 @@ export class Controls {
     else if(tactics.active)this.finish(tactics.commit())
     else tactics.begin(undefined,true,slot)
   }
+  get choosing(){return this.interactKey!=='up'}
   keyboardAim() {
     this.mouse = undefined
     this.send()
   }
   reset() {
+    this.callbacks.closeOffice()
     this.callbacks.closeSkills()
-    this.endG()
+    this.endInteraction()
     this.releaseStick()
     this.cancelRecall()
     tactics.cancel()

@@ -395,7 +395,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.stroke()
     g.restore()
     if (!fighting && (active || distance < 322 ** 2)) {
-      text(p, 5, active ? 'G' : route ? '◆' : '+', c, 15)
+      text(p, 5, active ? 'F' : route ? '◆' : '+', c, 15)
       if ((scale>1.04 || active) && distance>39**2) text(p, 26, t(p.action), c, 12)
     }
   }

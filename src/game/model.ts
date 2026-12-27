@@ -1,4 +1,4 @@
-import type { Assignment, BasinView, Kind, ProjectOrder, Plot, Weapon } from './content'
+import type { WorksOrder, Assignment, BasinView, Kind, ProjectOrder, Plot, Weapon } from './content'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -69,6 +69,7 @@ export type Input = {
   edit?: number
   expect?: Pick<Plot, 'action' | 'target' | 'replaces'>
   project?: ProjectOrder
+  works?: WorksOrder
   dispatch?: Assignment | true
   recallAll?: boolean
 }

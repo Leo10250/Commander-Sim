@@ -432,7 +432,8 @@ export class Basin implements BasinView {
           this.say(s,'editing')
         } else this.say(s,'changedSite')
         t.focus=this.focus(h)
-      } else if (cmd.project) this.land.order(s,cmd.project)
+      } else if(cmd.works) this.land.request(s,cmd.works)
+      else if (cmd.project) this.land.order(s,cmd.project)
       else if (cmd.interact) {
         const p = this.focus(h)
         if (p?.replaces!==cmd.expect?.replaces || (cmd.expect && (p?.target !== cmd.expect.target || p.action !== cmd.expect.action))) this.say(s,'changedSite')

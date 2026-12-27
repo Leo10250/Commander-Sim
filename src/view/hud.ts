@@ -19,6 +19,7 @@ import { t } from '../i18n'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { miniDetails, progressText } from './basinFX'
+import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, waveMax } from './insight'
 import { rate } from '../game/economy'
@@ -43,6 +44,8 @@ function width(el: HTMLElement, pct: number) {
 export class Hud {
   private root: HTMLElement
   private progress?: Progress
+  office?:Office
+  issue?:(cmd:FieldCommand)=>void
   supply?:SupplyCard
   skills?:SkillBar
   projects(open: boolean) { this.progress?.projects(open) }
@@ -55,7 +58,7 @@ export class Hud {
   build(me: Side, size: number, solo: boolean) {
     tactics.clear()
     const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
-      <kbd>F</kbd><span>${t('auto')}</span><strong></strong></button>`
+      <kbd>O</kbd><span>${t('auto')}</span><strong></strong></button>`
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
@@ -86,7 +89,7 @@ export class Hud {
             ).join('')}
         <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
         <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
-        ${progressMarkup()}
+        ${progressMarkup()}${buildingTools()}
         <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
         ${squadMarkup()}`
           : ''
@@ -102,6 +105,8 @@ export class Hud {
       this.root.append(stack)
     }
     this.root.classList.toggle('basin-hud', !!size)
+    this.root.classList.remove('constructing')
+    this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
@@ -197,6 +202,7 @@ export class Hud {
           era[s].points.classList.toggle('breach',!!cause)
         }
         this.progress?.update(f)
+        this.office?.update(f)
         pin.setAttribute('aria-pressed', String(!!local.pin))
         text(pinName, local.pin ? t('unpin') : t('pin'))
         parties?.update(f,me)

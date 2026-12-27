@@ -60,7 +60,7 @@ for (const [name, english, chinese] of [
         await expect(h.locator('#era-name')).toContainText('IV')
         await expect(g.locator('#era-name')).toContainText('III')
       }
-      await Promise.all([h.keyboard.press('f'), g.keyboard.press('1'), h.keyboard.press('1')])
+      await Promise.all([h.keyboard.press('o'), g.keyboard.press('1'), h.keyboard.press('1')])
       for (const p of [h, g]) {
         await p.keyboard.down('w')
         await p.keyboard.press('Space')

@@ -18,7 +18,7 @@ import {
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
-import { SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { WORKS, SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
@@ -39,9 +39,15 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (expect !== undefined && (!expect || !v.interact || !ACTIONS.includes(expect.action) ||
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
+  const work=v.works
+  if(work!==undefined&&(!work||!WORKS.includes(work.action)||
+    !Number.isInteger(work.site)||work.site< -1||work.site>9||
+    !Number.isInteger(work.slot)||work.slot< -1||work.slot>=MAX_BUILDINGS||
+    !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
+    !Number.isInteger(work.serial)||work.serial<0||work.serial>1_000_000))return null
   const point = v.dispatch
   if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
-  if([v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
+  if([work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
     (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
     (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
@@ -55,6 +61,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
         : undefined
   return {
     ...(v.recallAll ? { recallAll:true } : {}),
+    ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial}}:{}),
     ...(project ? {project: {action:project.action,target:project.target}} : {}),
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
     ...(expect ? {expect: {action:expect.action,target:expect.target,...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),

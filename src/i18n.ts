@@ -48,8 +48,8 @@ export const phrases = {
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
-    'March with Shift. G builds at flags. T sends a squad. Tap 1 for the main army, hold 1 for all.',
-    '按住 Shift 行军，G 建造，T 派遣小队，短按 1 集结主力，长按 1 全军归队。',
+    'March with Shift. F builds at flags. T sends a squad. Tap 1 for the main army, hold 1 for all.',
+    '按住 Shift 行军，F 建造，T 派遣小队，短按 1 集结主力，长按 1 全军归队。',
   ],
   start: ['Start battle', '开始战斗'],
   enter: ['Enter the six-character code from your host.', '输入房主分享的六位房间码。'],
@@ -178,7 +178,7 @@ export const phrases = {
   followSent: ['Guard my flank!', '跟我来，迎击附近的敌人！'],
   chargeSent: ['Charge the enemy camp!', '主力冲锋，直取敌营！'],
   ordersTip: [
-    '1 recalls everyone. Hold Shift to march. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
+    'Tap 1 to gather the main force. Hold 1 to recall everyone. Shift marches. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
     '短按 1 召回主力，长按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',
   ],
   orders: ['Army orders', '军令'],
@@ -187,8 +187,8 @@ export const phrases = {
     '金色箭头指向你。移动时自动转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。',
   ],
   autoTip: [
-    'Press F for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.',
-    '按 F 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。',
+    'Press O for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.',
+    '按 O 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。',
   ],
   guardTip: [
     'Block just before impact to stagger an attacker and restore 15 stamina. Holding guard drains stamina on hits. Hits from behind bypass guard.',

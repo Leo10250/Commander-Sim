@@ -7,6 +7,8 @@ import './style.css'
 import './hud.css'
 import './basin.css'
 import './skills.css'
+import './office.css'
+import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { nearEdit } from './game/map'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
@@ -99,6 +101,8 @@ const controls = new Controls(field, {
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
+  officeKey:(key,repeat)=>hud.office?.key(key,repeat)??false,
+  closeOffice:()=>hud.office?.close(),
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -120,6 +124,9 @@ const controls = new Controls(field, {
   },
 })
 
+hud.issue=cmd=>{
+ if(active()&&!tactics.active&&!controls.choosing)controls.action(cmd)
+}
 function edit() {
   const v=frame?.basin
   if(!v||!frame) return
@@ -626,10 +633,14 @@ document.addEventListener('change', (e) => {
 hudRoot.addEventListener('click', (e) => {
   if (!(e.target instanceof HTMLCanvasElement) || !e.target.closest('.mini')) return
   const r = e.target.getBoundingClientRect()
-  controls.dispatch({
-    x: ((e.clientX - r.left) / r.width) * FIELD.width,
-    y: ((e.clientY - r.top) / r.height) * FIELD.height,
-  })
+  if(!active()||controls.choosing)return
+  const position={x:((e.clientX-r.left)/r.width)*FIELD.width,y:((e.clientY-r.top)/r.height)*FIELD.height}
+  if(!tactics.active&&hud.office?.map(position)){
+    hud.supply?.close()
+    hud.skills?.close()
+    return
+  }
+  controls.dispatch(position)
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -640,13 +651,27 @@ document.addEventListener('submit', (e) => {
   else find('#invalid').hidden = false
 })
 
-window.addEventListener('pointerdown', () => sound.unlock(), { capture: true })
+window.addEventListener('pointerdown',(e)=>{
+    sound.unlock()
+    const target=e.target as HTMLElement
+    if(hud.office?.open&&target.closest('#field,.team .supply,[data-act=inspect]'))hud.office.close()
+},{capture:true})
 window.addEventListener('keydown', () => sound.unlock(), { capture: true })
 document.addEventListener('fullscreenchange', toolbar)
 document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if(el.dataset.office){
+    if(!active()||controls.choosing)return
+    if(e.detail)el.blur()
+    tactics.cancel()
+    hud.supply?.close()
+    hud.skills?.close()
+    sound.click()
+    hud.office?.press(el.dataset.office)
+    return
+  }
   if (el.dataset.order) {
     if (e.detail > 0) el.blur()
     controls.send(0, el.dataset.order as Order)

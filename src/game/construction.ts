@@ -1,3 +1,4 @@
+import {startCrossing,updateCrossing} from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
 import {generation} from './doctrine'
 import type { Basin } from './basin'
@@ -8,7 +9,7 @@ import {
   ECONOMY,
   BUILDER_RATE,
   COMMIT_TICKS,
-  FERRY_TIME,
+  type WorksOrder,
   RECOVERY_TIME,
   FAMILIES,
   FINALS,
@@ -26,12 +27,14 @@ import {
   type Structure,
 } from './content'
 import {
+  structureHealth,
   buildTime,
   buildingRadius,
   PIERS,
   SITE_RADIUS,
   USE,
   keyVillage,
+  editable,
   mayEdit,
   landmarkPoint,
   online,
@@ -46,22 +49,6 @@ import {
 } from './map'
 
 const STEP = 1 / 30
-const health = (kind: Building) =>
-  (
-    ({
-      yard: 1480,
-      bastion: 1620,
-      fort: 2120,
-      castle: 2740,
-      gate: 1040,
-      wall: 835,
-      tower: 920,
-      training: 1120,
-      barracks: 1110,
-      range: 975,
-      smith: 1000,
-    }) as Partial<Record<Building, number>>
-  )[kind] ?? 1360
 
 export class Construction {
   private b: Basin
@@ -72,7 +59,7 @@ export class Construction {
   private bonus = [0, 0]
   private disarmed = new Set<number>()
   private disputed = new Set<number>()
-  private shipping = [0, 0]
+  private projectNo=0
   constructor(b: Basin) {
     this.b = b
   }
@@ -81,8 +68,9 @@ export class Construction {
     const plan=kind==='gate'&&layout(site,s)
     const span=section??(plan && dist2(plan.edges[0],p)<1?0:undefined)
     const tier=this.b.teams[s].era
-    const max = span===undefined?health(kind):segmentHP(kind==='gate',tier)
+    const max = span===undefined?structureHealth(kind):segmentHP(kind==='gate',tier)
     const project: Structure = {
+      serial: ++this.projectNo,
       ...(span===undefined?{}:{span,tier}),
       x: p.x,
       y: p.y,
@@ -299,12 +287,12 @@ export class Construction {
               wallOffsets.some(dy=>wall.y===old.y+dy)))) this.remove(wall)
     }
   }
-  private swap(s:Side,p:Plot) {
-    const b=this.b,t=b.teams[s],h=b.game.heroes[s],i=t.editing
+  private swap(s:Side,p:Plot,remote=false) {
+    const b=this.b,t=b.teams[s],h=b.game.heroes[s],i=remote?p.replaces!:t.editing
     const old=b.buildings[i]
-    const legal=choices(b,s).find(v=>v.replaces===i && v.target===p.target && v.action===p.action)
-    if (!h.hp || i<0 || i!==p.replaces || !mayEdit(b,s,h,i) || !legal ||
-       dist2(h,legal)>=USE**2 || (p.action!=='removePlot'&&!ECONOMY.some(k=>k===p.action))) {
+    const legal=choices(b,s,false,i).find(v=>v.replaces===i && v.target===p.target && v.action===p.action)
+    if (!h.hp || i<0 || i!==p.replaces || !editable(b,s,i) || !legal ||
+       (!remote&&(!mayEdit(b,s,h,i)||dist2(h,legal)>=USE**2)) || (p.action!=='removePlot'&&!ECONOMY.some(k=>k===p.action))) {
       b.say(s,'changedSite')
       return
     }
@@ -321,6 +309,30 @@ export class Construction {
       this.work(foundation,s)
       b.say(s,'working',next)
     } else b.say(s,'removed',old.kind)
+  }
+
+  // Validate a live B order against the same state as F. Neither a stale
+  // site, a reused footprint, nor a forged coordinate can select a new job.
+  request(s:Side,o:WorksOrder){
+    const b=this.b,t=b.teams[s],site=b.sites[o.site]
+    const fail=()=>b.say(s,'changedSite')
+    if(!b.game.heroes[s].hp || t.editing>=0||o.site< -1||
+       (o.site>=0&&(!site||site.owner!==s||site.contested))||
+       (site?.raisedAt??0)!==o.raised)return fail()
+    const action=o.action
+    const service=action==='mend'||action==='fort'||action==='castle'
+    if(o.slot>=0){
+      const p=b.buildings[o.slot]
+      if(!p||p.owner!==s||p.vacant||p.site!==o.site||p.serial!==o.serial)return fail()
+    }else if(o.slot!==-1||o.serial!==0||service||action==='removePlot')return fail()
+    const replacing=!service&&o.slot>=0
+    if(replacing&&action!=='removePlot'&&!ECONOMY.some(k=>k===action))return fail()
+    const target=service?o.slot:o.site
+    const p=choices(b,s,false,replacing?o.slot:-1).find(p=>p.target===target&&p.action===action&&
+      (action!=='sail'||p.x===PIERS[s].x))
+    if(!p||p.replaces!==(replacing?o.slot:undefined))return fail()
+    if(replacing)this.swap(s,p,true)
+    else this.act(s,p)
   }
 
   act(s: Side, p: Plot | null) {
@@ -346,16 +358,7 @@ export class Construction {
       return
     }
     if (action === 'sail') {
-      if (t.ferry > 0) return
-      const pier = p.x < MID.x ? 0 : 1
-      const squad=t.squads.filter(q=>q&&q.mission!=='return')
-        .sort((a,c)=>dist2(a!.center,PIERS[pier])-dist2(c!.center,PIERS[pier]))[0]
-      if(!squad)return
-      this.shipping[s] = pier
-      t.sailing=t.squads.indexOf(squad)+1
-      Object.assign(squad, PIERS[pier], { site:-1,post:-1,mission:'guard' })
-      t.ferry = FERRY_TIME
-      b.say(s, 'ferryGo')
+      startCrossing(b,s,p.x<MID.x?0:1)
       return
     }
     if (action === 'cancelClaim') {
@@ -416,7 +419,7 @@ export class Construction {
       b.say(s, 'noCrew')
       return
     }
-    // A short grace window allows a different G order to supersede this one.
+    // A short grace window allows a different F order to supersede this one.
     this.pending[s] = {action: order.action, target: order.target}
     t.commitAt = b.game.tick + COMMIT_TICKS
     b.say(s, 'queued')
@@ -456,7 +459,7 @@ export class Construction {
       b.tier=t.era
       b.hp=b.max=segmentHP(b.kind==='gate',t.era)
       if(b.span===0)this.enclose(b)
-    }else b.hp = b.max = health(b.kind)
+    }else b.hp = b.max = structureHealth(b.kind)
     const worker = this.owners.get(b)
     if (worker) worker.merit++
     this.release(b)
@@ -598,24 +601,8 @@ export class Construction {
     const b = this.b
     if (b.game.tick % 6 === 0) this.flags()
     for (const s of SIDES) {
-      const t = b.teams[s]
       if (b.game.tick % 6 === 0) this.landmark(s)
-      if (t.ferry > 0) {
-        t.ferry = Math.max(0, t.ferry - STEP)
-        const sailing=t.squads[t.sailing-1]
-        if (b.sites[3].owner !== s || b.sites[3].contested || !sailing) t.sailing=t.ferry=0
-        else if (!t.ferry) {
-          const pier = this.shipping[s],
-            other = PIERS[foe(pier as Side)]
-          for (const u of b.units(s))
-            if (u.group===t.sailing && u.hp && dist2(u, PIERS[pier]) < 120 ** 2) {
-              u.x = other.x + (b.random() - 0.5) * 82
-              u.y = other.y + (b.random() - 0.5) * 82
-            }
-          Object.assign(sailing, other)
-          t.sailing=0
-        }
-      }
+      updateCrossing(b,s)
     }
     for (const p of b.buildings) {
       if (p.down > 0) {

@@ -48,7 +48,7 @@ export const archerShare = (range: boolean) => range ? 0.27 : 0.2
 export const SMITH_INTERVAL = 0.9
 export const BUILDER_RATE = 1.35
 export const RECOVERY_TIME = 6
-export const FERRY_TIME = 14
+export const FERRY_TIME = 4
 export const COMMIT_TICKS = 90
 export const extraSlots = (n: number) => Math.floor(n / 5)
 export const MAJOR = ['tank', 'ufo', 'dragon', 'titan', 'wizard', 'troll'] as const
@@ -266,7 +266,7 @@ export const NOTICES = [
   'sent',
   'withdrawn',
   'earnedHorn',
-  'ferryGo',
+  'ferryGo', 'sailingNow', 'ferryLanded', 'ferryStopped',
   'wounded',
   'repelled',
   'siteReward',
@@ -280,6 +280,15 @@ export const NOTICES = [
 ] as const
 export type Notice = (typeof NOTICES)[number]
 export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'claim', 'cancelClaim'] as const
+// The building center orders work by identity, never by client coordinates.
+export const WORKS=[...ECONOMY,'fort','castle','mend','rally','sail','removePlot'] as const
+export type WorksOrder={
+  action:typeof WORKS[number]
+  site:number
+  raised:number
+  slot:number
+  serial:number
+}
 export type ActionName = (typeof ACTIONS)[number]
 export type Owner = Side | -1
 export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
@@ -292,6 +301,7 @@ export type Mission=typeof MISSIONS[number]
 export type Destination = Vec & {mission:Mission;site:number;post:number}
 export type Assignment = Vec & {slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  landingTarget?:number
   left:number; start:number; center:Vec; state:typeof SQUAD_STATES[number]; ordered:number; changed:number
 }
 export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number}
@@ -371,6 +381,7 @@ export type Site = Vec & {
   raisedAt?: number
 }
 export type Structure = Vec & {
+  serial?:number
   /** Index into this site's surveyed perimeter, with 0 as the buildable gate. */
   span?: number
   tier?: number

@@ -61,6 +61,8 @@ test('trackpad and keyboard command all three squads independently, including re
   await click(811, 892)
   await expect.poll(async () => (await squads())[1]?.mission).toBe('raid')
   await click(1660, 1550)
+  await g.locator('#office [data-office=squad]').click()
+  await g.keyboard.press('Escape')
   await expect.poll(async () => (await squads())[2]?.site).toBe(3)
   await g.keyboard.press('2')
   await g.keyboard.press('1')
@@ -92,7 +94,7 @@ test('trackpad and keyboard command all three squads independently, including re
   await Promise.all([h.close(), g.close()])
 })
 
-test('a short-handed capture warns, G never sends it and long 1 cancels on blur', async ({ browser }) => {
+test('a short-handed capture warns, F never sends it and long 1 cancels on blur', async ({ browser }) => {
   const { h, g } = await pair(browser, 100)
   await observe(h)
   await fixture(
@@ -111,10 +113,10 @@ test('a short-handed capture warns, G never sends it and long 1 cancels on blur'
   const card = h.locator('#tactical')
   await expect(card).toContainText('Need ground troops 3/6')
   await shot(h, 'v1-short-party')
-  await h.keyboard.down('g')
+  await h.keyboard.down('f')
   await expect(card).toBeHidden()
   await h.keyboard.press('Escape')
-  await h.keyboard.up('g')
+  await h.keyboard.up('f')
   expect((await state(h)).basin!.teams[0].squads.every((x) => !x)).toBe(true)
   await h.keyboard.press('t')
   await h.keyboard.press('t')

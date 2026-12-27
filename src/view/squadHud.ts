@@ -102,7 +102,7 @@ export class SquadHud {
         e.children[1],
         q
           ? sailing
-            ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec')
+            ? t1.ferry>0 ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec') : say('To the pier','前往码头')
             : q.state === 'march'
               ? '→ ' + say(...names[q.mission])
               : q.state === 'combat'
