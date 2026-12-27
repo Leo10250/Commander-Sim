@@ -46,9 +46,9 @@ test('lost screen prompts a reposition, except for pinned support, squad members
   blue.pin={x:u.x,y:u.y}
   assert.equal(avoid(),undefined)
   blue.pin=null
-  u.detached=true
+  u.group=1
   assert.equal(avoid(),undefined)
-  u.detached=false
+  u.group=0
   u.duty={x:u.x,y:u.y}
   assert.equal(avoid(),undefined)
   u.duty=undefined

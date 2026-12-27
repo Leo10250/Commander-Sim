@@ -45,7 +45,8 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { SKILLS } from './skillRules'
-import { economicPoint, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
+import { economicPoint, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, remotePlots, workingTech, USE } from './map'
+import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
@@ -79,7 +80,9 @@ function setup(plan: Loadout, size: number): TeamView {
     major: -1,
     pin: null,
     pinned: 0,
-    squad: null,
+    squads:[null,null,null],
+    squadNews:null,
+    sailing:0,
     ferry: 0,
     rally: -1,
     waveSite: -1,
@@ -257,7 +260,8 @@ export class Basin implements BasinView {
   arrive(u: Infantry, _index: number, point: Vec) {
     u.vacantUntil=undefined
     u.kind = basic(u.slot)
-    u.trained = u.detached = false
+    u.trained = false
+    u.group=0
     u.speed = u.base * TYPES[u.kind].speed
     u.hp = TYPES[u.kind].hp
     u.duty = undefined
@@ -310,7 +314,7 @@ export class Basin implements BasinView {
       t.asset = null
       t.assetSlot = -1
     }
-    if (u.detached) u.detached = false
+    u.group=0
     this.wild.loss(u)
     this.fight.stop(u)
   }
@@ -347,7 +351,7 @@ export class Basin implements BasinView {
       (u) =>
         u.hp &&
         !u.duty &&
-        !u.detached &&
+        !u.group &&
         u.slot !== t.assetSlot &&
         u.slot !== t.major &&
         !(t.pin && isSupport(u.kind)) &&
@@ -426,10 +430,10 @@ export class Basin implements BasinView {
       t = this.teams[s]
     if (cmd.order === 'follow') {
       t.pin = null
-      this.recall(s)
+      if(cmd.recallAll)this.recall(s)
     }
     if (cmd.pin) {
-      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.detached)
+      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group)
       if (t.pin) {
         t.pin = null
         this.say(s, 'released')
@@ -439,51 +443,9 @@ export class Basin implements BasinView {
         this.say(s, 'pinned')
       }
     }
-    if (cmd.squadOrder) {
-      const q = t.squad
-      if (!q) {
-        this.say(s, 'noSquad')
-        return
-      }
-      q.order = cmd.squadOrder
-      q.site = -1
-      t.ferry = 0
-      if (q.order === 'hold') {
-        const crew = this.units(s).filter((u) => u.hp && u.detached)
-        if (crew.length) {
-          q.x = crew.reduce((sum, u) => sum + u.x, 0) / crew.length
-          q.y = crew.reduce((sum, u) => sum + u.y, 0) / crew.length
-        }
-      }
-      this.say(s, 'sent')
-    }
     if (cmd.dispatch) {
-      const goal = snap(h, angle, this.sites, cmd.dispatch)
-      const squad = t.squad
-      if (squad && dist2(squad, goal) < 78 ** 2) {
-        this.recall(s)
-        this.say(s, 'withdrawn')
-      } else {
-        const limit = Math.min(20, Math.floor(this.game.size / 5))
-        const picks = squad
-          ? this.units(s).filter((u) => u.hp && u.detached)
-          : this.units(s)
-              .filter(
-                (u) =>
-                  u.hp &&
-                  !u.duty &&
-                  !TYPES[u.kind].air &&
-                  !TYPES[u.kind].major &&
-                  !(t.pin && isSupport(u.kind)) &&
-                  !this.fight.locked(u),
-              )
-              .sort((a, b) => dist2(a, goal) - dist2(b, goal))
-              .slice(0, limit)
-        for (const u of picks) u.detached = true
-        t.squad = picks.length ? { ...goal, left: picks.length } : null
-        t.ferry = 0
-        this.say(s, t.squad ? 'sent' : 'noSquad')
-      }
+      sendSquad(this,h,cmd.dispatch,angle)
+      return
     }
     if (h.hp > 0) {
       if (cmd.edit!==undefined) {
@@ -509,9 +471,7 @@ export class Basin implements BasinView {
     this.say(s,'editEnded')
   }
   recall(s: Side) {
-    this.teams[s].squad = null
-    this.teams[s].ferry = 0
-    for (const u of this.units(s)) u.detached = false
+    for(let i=1;i<=3;i++)disband(this,s,i)
   }
   private focus(h: Fighter) {
     const plots = choices(this, h.side)
@@ -538,11 +498,6 @@ export class Basin implements BasinView {
       const t = this.teams[s],
         h = this.game.heroes[s]
       if(t.editing>=0 && (!h.hp || !mayEdit(this,s,h,t.editing))) this.cancelEdit(s)
-      if (t.squad?.order === 'follow' || t.squad?.order === 'charge') {
-        const goal = t.squad.order === 'follow' ? h : CAMPS[foe(s)]
-        t.squad.x = goal.x
-        t.squad.y = goal.y
-      }
       this.strengths[s] = this.game.army.count(h)
       this.supply.refresh(s)
       this.develop(s)
@@ -578,20 +533,15 @@ export class Basin implements BasinView {
     for (const s of SIDES) {
       const t = this.teams[s]
       t.pinned = 0
-      let left = 0
+      updateSquads(this,s)
       for (const u of this.units(s))
         if (u.hp) {
-          if (u.detached) left++
-          else if (t.pin && isSupport(u.kind)) t.pinned++
+          if (!u.group && t.pin && isSupport(u.kind)) t.pinned++
           if (this.game.tick % 300 === 0 && this.strengths[s] < this.game.size * 0.12 && u.wait > 0 && !u.stands) {
             u.merit += 2
             u.stands++
           }
         }
-      if (t.squad) {
-        t.squad.left = left
-        if (!left) this.recall(s)
-      }
       if (this.game.tick % 30 === 0) this.captain(s)
     }
   }
@@ -671,11 +621,14 @@ export class Basin implements BasinView {
         const p = opts.find((o) => ['sanctuary','roost','plating'].includes(o.action)) ?? opts[0]
         cmd.project = { action:p.action, target:p.target }
       } else if (t.focus && !t.focus.blocked && !isProject(t.focus.action)) cmd.interact = true
-      if (stage > 13 && stage < 100 && !threat && !t.squad && this.strengths[1] > 14)
+      if (stage > 13 && stage < 100 && !threat && !t.squads.some(Boolean) && this.strengths[1] > 14)
         cmd.dispatch = { x: MID.x, y: stage < 100 ? 1550 : 285 }
       const order = threat || this.botReturning || stage < 175 ? 'follow' : 'charge'
       // A squad left at a ferry must not become the last idle army.
-      if (t.squad && (stage>=112 || this.strengths[1]<=t.squad.left*2 || threat)) cmd.order='follow'
+      if (t.squads[0] && (stage>=112 || this.strengths[1]<=t.squads[0].left*2 || threat)) {
+        cmd.order='follow'
+        cmd.recallAll=true
+      }
       else if (h.order !== order) cmd.order = order
     }
     return destination

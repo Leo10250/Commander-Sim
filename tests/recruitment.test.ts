@@ -116,7 +116,7 @@ for (const n of [40, 100, 250] as const) {
       const u = left[0]
       b.train(u, 'tank')
       blue.native = true
-      Object.assign(u, { merit: 25, rescues: 2, leaders: 1, stands: 2, hp: 0, detached: true })
+      Object.assign(u, { merit: 25, rescues: 2, leaders: 1, stands: 2, hp: 0, group: 1 })
       game.fallen(u)
       tick(1198)
       assert.equal(u.hp, 0)
@@ -127,7 +127,7 @@ for (const n of [40, 100, 250] as const) {
       assert.equal(u.kind, basic(0))
       assert.equal(u.hp, TYPES[u.kind].hp)
       assert.equal(u.rescues + u.leaders + u.merit + u.stands, 0)
-      assert(!u.detached && !u.duty && !u.trained)
+      assert(!u.group && !u.duty && !u.trained)
       assert.equal(game.army.count(hero), n)
       b.land.add(0, -1, 'training', { x: 420, y: 666 }, true)
       tick(12)

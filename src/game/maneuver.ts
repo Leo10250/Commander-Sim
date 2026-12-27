@@ -123,6 +123,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
     const d = dist2(u, m)
     if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
   }
+  const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:null
   let passage:boolean|undefined
   for (const p of b.buildings)
     if (p.owner === e && p.hp) {
@@ -132,13 +133,13 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
         if(dist2(u,at)>(distance+WALL_FACE)**2) continue
         // Use a clear breach into the objective before considering intact
         // sections. A deliberate siege order can still name a specific gate.
-        if(inside(layout(p.site,p.owner)!,home) && (passage??=!b.navigation.cuts(u,home,s))) continue
+        if(p!==priority&&inside(layout(p.site,p.owner)!,home) && (passage??=!b.navigation.cuts(u,home,s))) continue
       }
       const bias = siege ? p.kind==='gate'?.016:.06 : spec.air?.21:fortification(p.kind) ? 0.86 : 1.46
       // A column approaching a breach follows the shared route. Only stop
       // to batter another section when it actually bars the way.
       if (p.span!==undefined && !siege && p.kind==='wall' && !far && dist2(u,at)>(range+WALL_FACE)**2 && p.hp>p.max*.32)continue
-      pick(p, dist2(u,at), bias*(p.hp<p.max*.32?.22:1), p.span===undefined?buildingRadius(p.kind):WALL_FACE)
+      pick(p, dist2(u,at), (p===priority?.0001:bias)*(p.hp<p.max*.32?.22:1), p.span===undefined?buildingRadius(p.kind):WALL_FACE)
     }
   return mark
 }
@@ -159,7 +160,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const attackCamp = (push && !retreat) || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const width = Math.sqrt(g.size)
   const smith = b.has(s, 'smith')
-  const front = b.units(s).find((v) => v.hp && TYPES[v.kind].job === 'line' && !v.duty && !v.detached)
+  const front = b.units(s).find((v) => v.hp && TYPES[v.kind].job === 'line' && !v.duty && !v.group)
   for (const u of b.units(s)) {
     if (!u.hp) continue
     u.hurt = Math.max(0, u.hurt - dt)
@@ -174,12 +175,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       spec = TYPES[k]
     const raid = spec.job === 'raid' && k !== 'hunter'
     const support = spec.job === 'support' || k === 'healer'
-    const segment = u.detached ? team.squad : null
+    const segment = u.group ? team.squads[u.group-1] : null
     const pin = !segment && isSupport(k) ? team.pin : null
     const focus = u.duty ?? segment ?? pin
     const advance =
       (!focus && attackCamp) ||
-      !!(segment && (segment.order === 'charge' || (!segment.order && dist2(segment, camp) < SIEGE_RADIUS ** 2)))
+      !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
     const active = focus ?? (retreat ? safe : advance ? camp : original)
     let tx = active.x,
@@ -208,7 +209,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       ty += Math.sin(a) * r
     }
     const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
-    const recall = (!advance && !closeToLine) || (!segment && retreat) || !!u.duty
+    const recall = segment?.mission==='return' || (!advance && !closeToLine) || (!segment && retreat) || !!u.duty
     const defend = !!focus || hero.order === 'hold'
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
@@ -249,10 +250,10 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         (spec.attack === 'shell' || !b.blocked(u, camp, s))
     if (mark && !close && !pin && !u.duty) {
       const may =
-        advance ||
+        advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
         (!segment && !retreat && group.canPursue(mark, follow))
-      if (may) {
+      if (may && segment?.mission!=='return') {
         tx = aim!.x
         ty = aim!.y
       }
@@ -268,7 +269,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         if (smith) u.wait *= SMITH_INTERVAL
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
-      if ((!recall || (blocked && !retreat)) && !pin && !u.duty) {
+      if (segment?.mission!=='return' && (!recall || (blocked && !retreat)) && !pin && !u.duty) {
         tx = u.x
         ty = u.y
       }

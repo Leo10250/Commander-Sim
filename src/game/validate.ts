@@ -1,8 +1,8 @@
 import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
-import { FIELD, ORDERS, SIDES, type Vec } from './model'
+import { FIELD, SIDES, type Vec } from './model'
 import {
-  ACTIONS,
+  ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
   FAMILIES,
   PATHS,
@@ -120,11 +120,15 @@ export function validBasin(v: BasinView, n: number) {
       (t.note !== null && !NOTICES.includes(t.note)) ||
       (t.action !== null && !ACTIONS.includes(t.action)) ||
       (t.pin !== null && !point(t.pin)) ||
-      (t.squad !== null &&
-        (!point(t.squad) ||
-          (t.squad.order !== undefined && !ORDERS.includes(t.squad.order)) ||
-          !integer(t.squad.site, -1, 9) ||
-          !integer(t.squad.left, 0, 20))) ||
+      !list(t.squads,3) || t.squads.length!==3 ||
+      !t.squads.every(q=>q===null||(point(q)&&point(q.center)&&
+        MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
+        integer(q.site,-1,9)&&integer(q.post,-1,v.buildings.length-1)&&
+        integer(q.start,1,cap)&&integer(q.left,1,q.start)&&integer(q.ordered,0,72000)&&integer(q.changed,0,72000))) ||
+      !integer(t.sailing,0,3) || (t.sailing>0&& !t.squads[t.sailing-1]) ||
+      (t.squadNews!==null&&(!t.squadNews||!integer(t.squadNews.id,1,3)||!integer(t.squadNews.at,0,72000)||
+        !SQUAD_NEWS.includes(t.squadNews.event)||(t.squadNews.event==='raided'&&
+          (!integer(t.squadNews.from!,1,5)||!integer(t.squadNews.to!,0,4))))) ||
       (t.focus !== null &&
         (!point(t.focus) ||
           !ACTIONS.includes(t.focus.action) ||

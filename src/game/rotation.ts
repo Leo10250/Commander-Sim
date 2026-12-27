@@ -26,7 +26,7 @@ function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: num
 
 function reserved(b: Basin, u: Infantry) {
   const team = b.teams[u.side]
-  return u.duty || u.detached || (TYPES[u.kind].air && !TYPES[u.kind].major) ||
+  return u.duty || u.group || (TYPES[u.kind].air && !TYPES[u.kind].major) ||
     (team.pin && TYPES[u.kind].job === 'support') || b.retreat(u.side)
 }
 
@@ -49,7 +49,7 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
   let score = Infinity
   let relief: Infantry | undefined
   army.nearby(u, 100, (ally, sq) => {
-    if (ally === u || ally.side !== u.side || ally.duty || ally.detached || ally.stun > 0 ||
+    if (ally === u || ally.side !== u.side || ally.duty || ally.group || ally.stun > 0 ||
         TYPES[ally.kind].job !== 'line' || TYPES[ally.kind].major || ally.hp < TYPES[ally.kind].hp * .65 ||
         (ally.rotation && ally.rotation.until > tick) || b.fight.locked(ally)) return
     const depth = (ally.x-u.x)*backX + (ally.y-u.y)*backY

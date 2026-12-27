@@ -6,7 +6,7 @@ import { choices, economicPoint, isWater, PIERS, waypoint, FROST } from '../src/
 import { TYPES, isSupport } from '../src/game/content'
 import { pack, unpack } from '../src/game/wire'
 
-test('T takes a real fifth, leaves support in place, redirects survivors and 1 reunites everyone', () => {
+test('T sends 15% of eligible troops, excludes pinned support, redirects survivors and long 1 reunites everyone', () => {
   const { left, blue, b, input, tick, game } = field(100)
   for (const unit of left.slice(0, 20)) b.train(unit, 'archer')
   input({ pin: true })
@@ -14,23 +14,24 @@ test('T takes a real fifth, leaves support in place, redirects survivors and 1 r
   assert.equal(blue.pinned, 20)
   input({ dispatch: b.sites[0] })
   tick(2)
-  assert.equal(blue.squad?.left, 20)
-  assert.equal(left.filter((u) => u.detached && isSupport(u.kind)).length, 0)
-  const first = left.find((u) => u.detached)!
+  assert.equal(blue.squads[0]?.left, 12)
+  assert.equal(left.filter((u) => u.group && isSupport(u.kind)).length, 0)
+  const first = left.find((u) => u.group)!
   first.hp = 0
   game.fallen(first)
   tick(2)
-  input({ dispatch: b.sites[4], order: 'charge' })
+  input({ dispatch: b.sites[4] });tick(2)
+  input({order:'charge'})
   tick(2)
-  assert.equal(blue.squad?.site, 4)
-  assert.equal(blue.squad?.left, 19)
+  assert.equal(blue.squads[0]?.site, 4)
+  assert.equal(blue.squads[0]?.left, 11)
   assert(blue.pin)
   assert.equal(game.army.count(game.heroes[0]), 99)
-  input({ order: 'follow' })
+  input({order:'follow',recallAll:true})
   tick(2)
-  assert.equal(blue.squad, null)
+  assert.equal(blue.squads[0], null)
   assert.equal(blue.pin, null)
-  assert(!left.some((u) => u.detached))
+  assert(!left.some((u) => u.group))
 })
 
 test('a pinned line survives Hold and Charge without chasing a distant target', () => {
@@ -154,8 +155,8 @@ test('ferry only transports a real squad that has time to reach the departure pi
   Object.assign(hero, PIERS[0])
   input({ dispatch: PIERS[0] })
   tick(2)
-  const members = left.filter((u) => u.detached)
-  assert.equal(members.length, 20)
+  const members = left.filter((u) => u.group)
+  assert.equal(members.length, 15)
   for (const u of members) Object.assign(u, PIERS[0])
   input({ interact: true })
   tick(4)

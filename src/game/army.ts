@@ -42,7 +42,7 @@ export interface Infantry extends Unit {
   leaders: number
   rescues: number
   stands: number
-  detached: boolean
+  group:number
   trained: boolean
   duty?: Vec
   rotation?: Rotation
@@ -120,7 +120,7 @@ export class Army {
           leaders: 0,
           rescues: 0,
           stands: 0,
-          detached: false,
+          group:0,
           trained: false,
           retiring: 0,
           formation: { x: 0, y: 0 },
@@ -172,9 +172,9 @@ export class Army {
 
   hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
     const post = world.heroes[victim.side].post
-    const party = victim.detached ? world.basin?.teams[victim.side].squad : null
+    const party = victim.group ? world.basin?.teams[victim.side].squads[victim.group-1] : null
     const braced = party
-      ? party.order === 'hold' && dist2(victim, party) <= 95 ** 2
+      ? party.mission === 'guard' && dist2(victim, party) <= 95 ** 2
       : post && dist2(victim, post) <= this.formations[victim.side].radius ** 2
     const hit = braced ? damage * BRACE : damage
     victim.hp = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)

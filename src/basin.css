@@ -361,3 +361,23 @@
 
 #defense-map:not([hidden]) { flex:none; width:clamp(100px,8vw,132px); height:auto; border:1px solid #7bac8d; }
 #survey.drawing .plots,#survey.drawing .landmark-rule { display:none }
+
+/* The order preview occupies the existing action space. */
+.commanding .interactions { display:none }
+#tactical {
+  position:absolute; left:50%; translate:-50% 0; bottom:calc(var(--gap) + clamp(80px,4.22vw + 30px,104px));
+  width:var(--mid); text-align:center; display:grid; gap:4px; padding:8px 10px; line-height:1.14;
+  background:#0d2139ef; --rim:#c69547; font-size:max(13px,1em)
+}
+#tactical strong {color:#ffe085;font-size:1.08em}
+#tactical em {font-style:normal;color:#c0dbfe}
+#tactical small {font-size:1em;color:#f0f6ff}
+#tactical .short {color:#ffa466}
+#groups {display:grid;gap:2px;margin-bottom:3px}
+#groups button {padding:4px 6px; gap:6px; color:#e0ecff; background:#0e223be6; font-size:max(12px,.93em)}
+#groups strong {background:#ffde83;color:#172e45;padding:2px 4px}
+#groups span {margin-right:auto}
+#groups .chosen {background:#5e421b;box-shadow:inset 0 0 0 2px #ffe29a}
+#groups .danger b {color:#ff996f}
+#squad-note {background:#13273aeb;color:#ffe587;text-align:center;padding:5px 4px;line-height:1.18;margin-bottom:2px}
+#squad-button {text-wrap:balance;line-height:1.12}

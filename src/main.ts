@@ -687,8 +687,9 @@ document.addEventListener('click', (e) => {
     case 'pin':
       controls.action({ pin: true })
       break
+    case 'squadslot':
     case 'dispatch':
-      controls.dispatch()
+      controls.dispatch(undefined,Number(el.dataset.squad)||undefined)
       break
     case 'edit':
       edit()

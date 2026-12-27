@@ -155,8 +155,16 @@ export class Construction {
       )
         power = Math.min(power, b.hp - 1)
     }
+    const producing=b.kind==='barracks'&&online(b)
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
     if (b.hp) return
+    if(producing&&attacker!==-1&&_from&&'group' in _from&&typeof _from.group==='number'&&_from.group){
+      const team=this.b.teams[attacker]
+      if(this.b.buildings[team.squads[_from.group-1]?.post??-1]===b){
+        const to=this.b.buildings.filter(p=>p.owner===side&&p.kind==='barracks'&&online(p)).length
+        team.squadNews={id:_from.group,event:'raided',at:this.b.game.tick,from:to+1,to}
+      }
+    }
     const complete = b.progress === 1 && b.down <= 0
     b.down = 9
     b.upgrade = null
@@ -186,13 +194,13 @@ export class Construction {
   }
   available(u: Infantry, releasing?:Structure) {
     const t = this.b.teams[u.side]
-    return u.hp > 0 && !u.detached && (!u.duty || u.duty===releasing) && u.slot !== t.assetSlot &&
+    return u.hp > 0 && !u.group && (!u.duty || u.duty===releasing) && u.slot !== t.assetSlot &&
       !TYPES[u.kind].major && !TYPES[u.kind].air && !this.b.fight.locked(u) &&
       !(t.pin && TYPES[u.kind].job === 'support')
   }
   private work(p: Structure | Loot, s: Side) {
     let worker = this.owners.get(p)
-    if (!worker?.hp || worker.duty !== p || worker.detached) {
+    if (!worker?.hp || worker.duty !== p || worker.group) {
       this.release(p)
       let best = Infinity
       worker = undefined
@@ -332,10 +340,14 @@ export class Construction {
       return
     }
     if (action === 'sail') {
-      if (!t.squad || t.ferry > 0) return
+      if (t.ferry > 0) return
       const pier = p.x < MID.x ? 0 : 1
+      const squad=t.squads.filter(q=>q&&q.mission!=='return')
+        .sort((a,c)=>dist2(a!.center,PIERS[pier])-dist2(c!.center,PIERS[pier]))[0]
+      if(!squad)return
       this.shipping[s] = pier
-      Object.assign(t.squad, PIERS[pier], { site: -1, order: undefined })
+      t.sailing=t.squads.indexOf(squad)+1
+      Object.assign(squad, PIERS[pier], { site:-1,post:-1,mission:'guard' })
       t.ferry = FERRY_TIME
       b.say(s, 'ferryGo')
       return
@@ -583,16 +595,18 @@ export class Construction {
       if (b.game.tick % 6 === 0) this.landmark(s)
       if (t.ferry > 0) {
         t.ferry = Math.max(0, t.ferry - STEP)
-        if (b.sites[3].owner !== s || b.sites[3].contested || !t.squad) t.ferry = 0
+        const sailing=t.squads[t.sailing-1]
+        if (b.sites[3].owner !== s || b.sites[3].contested || !sailing) t.sailing=t.ferry=0
         else if (!t.ferry) {
           const pier = this.shipping[s],
             other = PIERS[foe(pier as Side)]
           for (const u of b.units(s))
-            if (u.detached && u.hp && dist2(u, PIERS[pier]) < 120 ** 2) {
+            if (u.group===t.sailing && u.hp && dist2(u, PIERS[pier]) < 120 ** 2) {
               u.x = other.x + (b.random() - 0.5) * 82
               u.y = other.y + (b.random() - 0.5) * 82
             }
-          Object.assign(t.squad, other)
+          Object.assign(sailing, other)
+          t.sailing=0
         }
       }
     }

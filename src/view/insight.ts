@@ -89,7 +89,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const salvage=PRIZES.some(x=>x===a)
   const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
   const builder=old && f.armies[s][old.worker]
-  const reuse=builder?.hp && !builder.detached && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
+  const reuse=builder?.hp && !builder.group && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
   const blocked = p.blocked ? (a==='sail' && p.blocked==='noCrew' ? say('Send a squad with T first','先按 T 派遣小队') : t(p.blocked))
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {

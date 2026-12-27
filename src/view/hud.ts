@@ -20,13 +20,15 @@ import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { miniDetails, progressText } from './basinFX'
 import { Progress, progressMarkup } from './progress'
-import { join, pct, say, siteName, waveMax } from './insight'
+import { join, pct, say, waveMax } from './insight'
 import { rate } from '../game/economy'
 import { reserveSize } from '../game/model'
 import { perMinute } from './insight'
 import { supplyMarkup,SupplyCard } from './supply'
 import { SkillBar,skillMarkup } from './skills'
 import { icon } from './icons'
+import { tactics } from '../tactics'
+import { SquadHud,squadMarkup } from './squadHud'
 import { small } from '../menu'
 
 const team = (side: Side) => (side === 0 ? 'blue' : 'red')
@@ -50,6 +52,7 @@ export class Hud {
   }
 
   build(me: Side, size: number, solo: boolean) {
+    tactics.clear()
     const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
       <kbd>F</kbd><span>${t('auto')}</span><strong></strong></button>`
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
@@ -84,7 +87,7 @@ export class Hud {
         <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
         ${progressMarkup()}
         <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
-        <div class="squad-tools"><button data-act="dispatch" title="${t('dispatchTip')}"><kbd>T</kbd><span></span></button></div>`
+        ${squadMarkup()}`
           : ''
       }
       <section id="skill-info" role="tooltip" hidden></section>
@@ -117,8 +120,9 @@ export class Hud {
         })
       : []
     const pin = find('.pin'),
-      pinName = find('.pin-name'),
-      dispatch = find('.squad-tools span')
+      pinName = find('.pin-name')
+    const parties=size?new SquadHud(this.root):null
+    this.root.classList.remove('commanding')
     const who = find('#who'),
       buff = find('.buff')
     const hp = find('.health i'),
@@ -187,23 +191,7 @@ export class Hud {
         this.progress?.update(f)
         pin.setAttribute('aria-pressed', String(!!local.pin))
         text(pinName, local.pin ? t('unpin') : t('pin'))
-        const q = local.squad
-        text(
-          dispatch,
-          q
-            ? t('squad') +
-                ' ' +
-                q.left +
-                ' · ' +
-                (local.ferry
-                  ? Math.ceil(local.ferry) + t('sec')
-                  : q.order
-                    ? t(q.order)
-                    : q.site >= 0
-                      ? t(view.sites[q.site].name)
-                      : t('marching'))
-            : local.waveSite>=0 && f.wave[me]>0 ? siteName(view,local.waveSite)+' · '+Math.ceil(f.wave[me])+t('sec') : t('dispatch'),
-        )
+        parties?.update(f,me)
       }
       text(
         who,

@@ -104,12 +104,12 @@ class Guidance {
       const town=closest(h,villages.filter(p=>!p.contested && p.name!=='keep'))
       if (town && dist2(h,town)<385**2) return offer('build',say('Compare plots · Tap G to build','比较地块 · 轻按 G 施工'),town)
     }
-    const support=f.armies[s].some(u=>u.hp>0 && !u.detached && u.kind && isSupport(u.kind))
+    const support=f.armies[s].some(u=>u.hp>0 && !u.group && u.kind && isSupport(u.kind))
     if (team.firstBow && support) this.seenTraining=true
     if (this.seenTraining&&support&&allow('pin') && !team.pin && !this.pinSeen)
       return offer('pin',say('4 pins support · 3 advances infantry','4 远程留守 · 3 步兵冲锋'))
     if (support&&team.pin&&allow('charge') && !this.chargedAfterPin)
-      return offer('charge',say('3 advances infantry · 1 recalls all','3 步兵冲锋 · 1 全军归队'))
+      return offer('charge',say('3 advances infantry · Hold 1 to recall all','3 步兵冲锋 · 长按 1 全军归队'))
     const id=(['family','branch','outside'] as const)[team.phase]
     if (id && allow(id) && !team.commitAt && team.available && nextProjects(team).length && workingTech(v,s)===team.phase) {
       const opts=remotePlots(v,s,h)

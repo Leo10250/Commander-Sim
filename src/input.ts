@@ -1,3 +1,4 @@
+import { tactics } from './tactics'
 import {
   Button,
   MARCH_SPEED,
@@ -63,12 +64,15 @@ export class Controls {
   private queuedOrder?: Order
   private gKey: 'up' | 'pending' | 'open' | 'used' = 'up'
   private gTimer = 0
-  private partyKey: 'up' | 'held' | 'commanded' = 'up'
+  private pointer?:Vec
+  private recallTimer=0
+  private wheelTime=0
   constructor(field: HTMLElement, bindings: Bindings) {
     this.callbacks = bindings
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
-        if (this.gKey !== 'up') this.endG()
+        if (tactics.active) tactics.cancel()
+        else if (this.gKey !== 'up') this.endG()
         else if(bindings.active()&&(bindings.closeSupply()||bindings.skillKey(e.code))) return
         else if(bindings.active()&&bindings.editing()) bindings.edit()
         else bindings.escape()
@@ -78,8 +82,25 @@ export class Controls {
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
+      if(key==='KeyT'){
+        e.preventDefault()
+        if(e.repeat||this.gKey!=='up'||!bindings.active()||bindings.editing())return
+        bindings.closeSkills();bindings.closeSupply()
+        this.cancelRecall()
+        if(tactics.sticky)this.finish(tactics.commit())
+        else {
+          for(const key of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(key)
+          tactics.begin(this.pointer&&bindings.point(this.pointer.x,this.pointer.y))
+        }
+        return
+      }
+      if(tactics.active){
+        if(e.repeat&&/^(?:Arrow|Digit|Numpad|Minus|Equal)/.test(key)){e.preventDefault();return}
+        if(['KeyG','KeyX','KeyI','KeyZ'].includes(key))tactics.cancel()
+        else if(!e.repeat&&tactics.key(key)){e.preventDefault();return}
+      }
       if(key==='KeyZ'&&!e.repeat){bindings.closeSkills();bindings.supply();return}
-      if(key==='KeyI'||key==='KeyG'||key==='KeyT')bindings.closeSupply()
+      if(key==='KeyI'||key==='KeyG')bindings.closeSupply()
       if(bindings.active() && (key==='KeyI'||key==='ArrowLeft'||key==='ArrowRight') && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
         e.preventDefault()
         return
@@ -94,10 +115,10 @@ export class Controls {
         if (e.repeat) return
         if (key === 'KeyJ' || key === 'KeyK') this.mouse = undefined
         this.down(key, keys[key])
-      } else if (['KeyG', 'KeyT', 'Digit4', 'Numpad4'].includes(key) && !e.repeat) {
+      } else if (['KeyG', 'Digit4', 'Numpad4'].includes(key) && !e.repeat) {
         e.preventDefault()
-        if (key === 'KeyT') this.partyKey = 'held'
-        else if (key === 'KeyG') {
+        if (key === 'KeyG') {
+          this.cancelRecall()
           if (this.gKey !== 'up') return
           bindings.closeSkills()
           this.gKey = 'pending'
@@ -107,7 +128,7 @@ export class Controls {
               bindings.projects(true)
             }
           }, 260)
-        } else this.action({ pin: true })
+        } else if(this.gKey==='up')this.action({ pin: true })
       } else if (key==='KeyX' && !e.repeat) {
         e.preventDefault()
         bindings.edit()
@@ -115,11 +136,19 @@ export class Controls {
         bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
         const order = ORDERS[Number(key.at(-1)) - 1]
-        if (this.partyKey !== 'up') {
-          this.partyKey = 'commanded'
-          this.action({ squadOrder: order })
-        } else if (this.gKey === 'open') this.choose(Number(key.at(-1)) - 1)
-        else this.send(0, order)
+        if (this.gKey==='open'||this.gKey==='pending'){
+          if(this.gKey==='pending'){this.gKey='open';bindings.projects(true)}
+          this.choose(Number(key.at(-1))-1)
+        }else if(this.gKey==='up'){
+          this.cancelRecall()
+          this.send(0,order)
+          if(order==='follow'&&tactics.hasSquads&&bindings.active()){
+            this.recallTimer=window.setTimeout(()=>{
+              this.recallTimer=0
+              if(bindings.active()&&!document.hidden) bindings.send({...this.snapshot(),order:'follow',recallAll:true})
+            },480)
+          }
+        }
       } else if (key === 'Equal' || key === 'Minus') bindings.zoom(key === 'Equal' ? 0.13 : -0.13)
     })
     window.addEventListener('keyup', (e) => {
@@ -128,9 +157,9 @@ export class Controls {
         this.endG()
         if (tap) bindings.interact()
       }
-      if (e.code === 'KeyT') {
-        if (this.partyKey === 'held') this.dispatch()
-        this.partyKey = 'up'
+      if (e.code === 'KeyT')this.finish(tactics.release())
+      if((e.code==='Digit1'||e.code==='Numpad1')&&this.recallTimer){
+        this.cancelRecall()
       }
       if (this.keys.delete(e.code) || this.buttons.delete(e.code)) this.send()
     })
@@ -140,6 +169,13 @@ export class Controls {
       (e) => {
         if (!bindings.active()) return
         e.preventDefault()
+        if(tactics.active){
+          if(e.deltaY&&performance.now()-this.wheelTime>115){
+            this.wheelTime=performance.now()
+            tactics.adjust(-e.deltaY)
+          }
+          return
+        }
         bindings.zoom(clamp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0016), -0.22, 0.22))
       },
       { passive: false },
@@ -184,8 +220,13 @@ export class Controls {
         return
       }
       if (e.pointerType !== 'mouse' || !field.contains(e.target as Node)) return
+      this.pointer={x:e.clientX,y:e.clientY}
+      if(tactics.active){
+        const point=bindings.point(e.clientX,e.clientY)
+        if(point)tactics.change(point)
+      }
       // A trackpad brushing the pointer must not override keyboard-only auto aim.
-      if (!bindings.auto() || this.buttons.has('mouse0') || this.buttons.has('mouse2')) {
+      if ((!tactics.active && !bindings.auto()) || this.buttons.has('mouse0') || this.buttons.has('mouse2')) {
         this.mouse = { x: e.clientX, y: e.clientY }
       }
       if (this.buttons.has('mouse0') && !(e.buttons & 1)) this.buttons.delete('mouse0')
@@ -284,12 +325,25 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'interact' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch' | 'squadOrder'>) {
+  action(action: Pick<Input, 'interact' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
-  dispatch(target?: Vec) {
-    const cursor = this.mouse && this.callbacks.point(this.mouse.x, this.mouse.y)
-    this.action({ dispatch: target ?? cursor ?? true })
+  private finish(dispatch?:Input['dispatch']){
+    if(dispatch && !document.hidden && this.gKey==='up' && this.callbacks.active())this.action({dispatch})
+  }
+  private cancelRecall(){
+    window.clearTimeout(this.recallTimer)
+    this.recallTimer=0
+  }
+  dispatch(target?:Vec,slot?:number){
+    if(this.gKey!=='up'||!this.callbacks.active()||this.callbacks.editing())return
+    this.callbacks.closeSupply()
+    this.callbacks.closeSkills()
+    this.cancelRecall()
+    if(target)this.finish(tactics.click(target))
+    else if(slot&&tactics.active)tactics.slot(slot)
+    else if(tactics.active)this.finish(tactics.commit())
+    else tactics.begin(undefined,true,slot)
   }
   keyboardAim() {
     this.mouse = undefined
@@ -299,7 +353,9 @@ export class Controls {
     this.callbacks.closeSkills()
     this.endG()
     this.releaseStick()
-    this.partyKey = 'up'
+    this.cancelRecall()
+    tactics.cancel()
+    this.pointer=undefined
     this.keys.clear()
     this.buttons.clear()
     this.mouse = undefined

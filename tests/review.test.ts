@@ -7,35 +7,27 @@ import { choices, economicPoint, eventPoints, FROST, isWater } from '../src/game
 import { validBasin } from '../src/game/validate'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
-test('T modifiers only change the detached squad and one ordinary Follow cancels all assignments', () => {
-  const { game, hero, blue, b, left, input, tick } = field(100)
-  input({ order: 'hold', dispatch: b.sites[3] })
-  tick(5)
-  const members = left.filter((u) => u.detached)
-  const flag = { ...hero.post }
-  assert.equal(members.length, 20)
-  for (const order of ['follow', 'hold', 'charge'] as const) {
-    input({ squadOrder: order })
-    input({}) // A heartbeat received before the next simulation tick.
-    tick(6)
-    assert.equal(blue.squad?.order, order)
-    assert.equal(blue.squad?.left, 20)
-    assert.equal(hero.order, 'hold')
-    assert.deepEqual(hero.post, flag)
-    assert.deepEqual(
-      left.filter((u) => u.detached),
-      members,
-    )
-    const q = unpack(pack(game)).basin!.teams[0].squad!
-    if (order === 'follow') assert(dist2(q, hero) < 10)
-    if (order === 'charge') assert(dist2(q, CAMPS[1]) < 10)
+test('three assignments and the main order stay independent through a round trip and short 1', () => {
+  const { game,b,blue,hero,input,tick,left }=field(100)
+  input({order:'hold'});tick(2)
+  for(const [i,v] of [b.sites[3],b.sites[0],b.sites[2]].entries()){
+    input({dispatch:{x:v.x,y:v.y,slot:i+1}})
+    tick(2)
+    assert.equal(hero.order,'hold')
+    assert.equal(blue.squads[i]?.state,'march')
   }
-  input({ order: 'follow' })
-  tick(3)
-  assert.equal(blue.squad, null)
-  assert(!left.some((u) => u.detached))
-  const cmd = cleanInput({ ...neutral(), squadOrder: 'attack' as never })
-  assert(!cmd?.squadOrder)
+  const before=left.map(u=>u.group)
+  assert.deepEqual(blue.squads.map(q=>q?.left),[15,13,11])
+  input({order:'follow'});tick(2)
+  assert.deepEqual(left.map(u=>u.group),before)
+  const frame=unpack(pack(game))
+  assert.deepEqual(frame.armies[0].map(u=>u.group),before)
+  assert.deepEqual(frame.basin!.teams[0].squads.map(q=>q?.site),[3,0,2])
+  input({order:'follow',recallAll:true});tick(2)
+  assert(blue.squads.every(q=>q===null))
+  assert(!left.some(u=>u.group))
+  assert.equal(cleanInput({...neutral(),dispatch:{slot:4,x:20,y:30}}),null)
+  assert.equal(cleanInput({...neutral(),dispatch:true,order:'charge'}),null)
 })
 
 test('the same starting world has the same event rolls even after many extra combat rolls', () => {
@@ -220,7 +212,7 @@ test('unsupported actions, non-numeric flags and invalid UI references are rejec
   corrupt((s) => (s.exposed[0] = 4 as never))
   corrupt((s) => (s.basin!.teams[0].captain = 600))
   corrupt((s) => (s.basin!.teams[1].gain = 'invalid' as never))
-  corrupt((s) => (s.basin!.teams[0].squad = { x: 3, y: 4, order: 'INVALID' as never, site: -1, left: 2 }))
+  corrupt((s) => (s.basin!.teams[0].squads[0] = { x: 3, y: 4, mission: 'INVALID', site: -1, left: 2 } as never))
   const state = summary.basin as BasinView
   assert(validBasin(state, 40))
   corrupt((s) => (s.basin!.teams[0].exploits = 'invalid' as never))
@@ -240,7 +232,7 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
   assert(post)
   assert(!choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
-  input({ order: 'follow' })
+  input({ order: 'follow', recallAll:true })
   tick(2)
   blue.points = 175
   tick(6)
@@ -377,7 +369,7 @@ test('a ranged ground unit closes to unlock a guarded camp, including a direct s
     input(squad ? { dispatch: camp } : { order: 'charge' })
     tick(2)
     if (squad) {
-      assert.equal(bow.detached, true)
+      assert.equal(bow.group, 1)
       assert.equal(hero.order, 'follow')
     }
     assert.equal(game.exposed[1], false)

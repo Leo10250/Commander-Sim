@@ -254,7 +254,7 @@ export class Skirmish {
     let best = Infinity,
       caller: Infantry | undefined,
       victim: Vec | undefined
-    const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.duty && !u.detached && u.stun <= 0)
+    const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.duty && !u.group && u.stun <= 0)
     if (archers.length >= 2)
       for (const u of archers) {
         let target: Vec | undefined

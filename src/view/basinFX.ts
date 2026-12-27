@@ -7,6 +7,7 @@ import { buildingAt, join, say, thresholdText } from './insight'
 import { danger as combatDanger } from './guidance'
 import { edgeOf, layout, solid } from '../game/rampart'
 import { previewCircuit } from './ramparts'
+import { tactics } from '../tactics'
 import { flag } from './terrain'
 
 const ink = '#11203a',
@@ -239,12 +240,13 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   for (const s of SIDES) {
     const t1 = v.teams[s]
     for (const unit of f.armies[s]) if (unit.hp && unit.offline) text(unit, 18, t('disable'), violet, 12)
-    const squad = t1.squad,
-      pin = t1.pin
-    for (const [spot, label] of [
-      [pin, '4 · ' + t1.pinned],
-      [squad, 'T · ' + squad?.left],
-    ] as const) {
+    const pin=t1.pin
+    const spots:([Vec|null,string])[]=[[pin,'4 · '+t1.pinned]]
+    for(const [i,q] of t1.squads.entries())if(q){
+      if(s===me)spots.push([q, (i+1)+' · '+q.left])
+      if(dist2(q.center,q)>145**2 || s!==me)text(q.center,-30,'⚑ '+(i+1),s===me?gold:lights[s],13)
+    }
+    for (const [spot, label] of spots) {
       if (!spot) continue
       g.save()
       translate(g, spot)
@@ -268,6 +270,31 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
         text(u, -46, t(ridden ? 'thunder' : u.kind), paint(s), 13)
         bar(u, -40, u.hp / TYPES[u.kind].hp, lights[s])
       }
+  }
+  const aim=tactics.preview
+  if(aim){
+    const a=aim.goal
+    g.save()
+    g.lineWidth=2.5/scale
+    g.strokeStyle=gold
+    g.setLineDash([7/scale,5/scale])
+    g.beginPath()
+    g.moveTo(aim.origin.x,aim.origin.y*TILT)
+    g.lineTo(aim.corner.x,aim.corner.y*TILT)
+    g.lineTo(a.x,a.y*TILT)
+    g.stroke()
+    g.beginPath()
+    g.ellipse(a.x,a.y*TILT,a.site>=0?116:62,(a.site>=0?116:62)*TILT,0,0,tau)
+    g.stroke()
+    g.setLineDash([])
+    translate(g,a)
+    g.scale(1/scale,1/scale)
+    if(a.site>=0||a.post>=0)g.translate(50,10)
+    g.fillStyle=ink;g.fillRect(-3,-62,6,63);g.fillRect(0,-62,34,27)
+    g.fillStyle=gold;g.fillRect(-1,-60,2,60);g.fillRect(0,-60,32,23)
+    g.font='900 16px Barlow,sans-serif';g.textAlign='center'
+    g.fillStyle=ink;g.fillText(String(aim.id),16,-43)
+    g.restore()
   }
   const local = v.teams[me]
   for (const p of choices(v, me)) {
@@ -393,7 +420,25 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
   for (const id of new Set(v.creatures.map((m) => m.mark)))
     if (v.buildings[id]?.owner === me) dot(v.buildings[id], danger, 4)
   const s = v.teams[me]
-  for (const p of [s.pin, s.squad])
+  const route=(start:Vec,target:Vec,id:number,preview=false,corner?:Vec)=>{
+    g.save()
+    const x1=target.x*x,y1=target.y*y
+    g.strokeStyle=preview?'#fff9a8':gold
+    g.lineWidth=preview?4:2.5
+    g.setLineDash([6,5])
+    g.beginPath();g.moveTo(start.x*x,start.y*y)
+    if(corner)g.lineTo(corner.x*x,corner.y*y)
+    g.lineTo(x1,y1);g.stroke()
+    g.setLineDash([])
+    g.fillStyle=ink;g.beginPath();g.arc(x1,y1,preview?17:14,0,tau);g.fill();g.stroke()
+    g.fillStyle=gold;g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
+    g.fillText(String(id),x1,y1+7)
+    g.restore()
+  }
+  for (const [i,q] of s.squads.entries())if(q)route(q.center,q,i+1)
+  const aim=tactics.preview
+  if(aim)route(aim.origin,aim.goal,aim.id,true,aim.corner)
+  for (const p of [s.pin])
     if (p) {
       g.beginPath()
       g.arc(p.x * x, p.y * y, 11, 0, tau)

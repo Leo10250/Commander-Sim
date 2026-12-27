@@ -1,4 +1,4 @@
-import type { BasinView, Kind, ProjectOrder, Plot, Weapon } from './content'
+import type { Assignment, BasinView, Kind, ProjectOrder, Plot, Weapon } from './content'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -69,8 +69,8 @@ export type Input = {
   edit?: number
   expect?: Pick<Plot, 'action' | 'target' | 'replaces'>
   project?: ProjectOrder
-  dispatch?: Vec | true
-  squadOrder?: Order
+  dispatch?: Assignment | true
+  recallAll?: boolean
 }
 export const neutral = (): Input => ({ dx: 0, dy: 0, aim: null, held: 0, press: 0, auto: false })
 export const facing = (a: Vec, b: Vec) => Math.atan2(b.y - a.y, b.x - a.x)
@@ -132,7 +132,8 @@ export type Fighter = Vec & {
 
 export type Unit = Vec & {
   kind?: Kind
-  detached?: boolean
+  group?: number
+  busy?: boolean
   trained?: boolean
   offline?: boolean
   hp: number

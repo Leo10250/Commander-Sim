@@ -226,17 +226,17 @@ export const labels = {
   pin: ['Pin', '留守'],
   unpin: ['Release', '归队'],
   pinTip: [
-    'Anchor fire support here. Press 4 to release. Follow recalls everyone.',
-    '让远程支援部队原地留守。再按 4 解除，按 1 全军归队。',
+    'Anchor fire support here. Press 4 to release. Follow releases support. Hold 1 to recall all.',
+    '让远程支援部队原地留守。再按 4 或 1 解除，长按 1 全军归队。',
   ],
   dispatch: ['Send squad', '派遣小队'],
   dispatchTip: [
-    'Tap T or click the map to send or redirect one squad. Hold T and press 1, 2 or 3 to make just that squad follow, hold or charge. Press 1 alone to recall everyone.',
-    '轻按 T 或点击小地图派遣一支小队或改道。按住 T 再按 1、2、3，只让小队跟随、驻守或冲锋。单按 1 召回全军。',
+    'Hold T, aim and release, or tap twice. Use 1–3 to pick a squad, arrows for targets and ± for size. B adds troops, C recalls. Click the map for quick orders. Hold 1 to recall all.',
+    '按住 T 瞄准，松开确认，也可轻按两次。瞄准时用 1–3 选队、方向键选目标、± 调人数。B 增援，C 召回。点击小地图快速派兵。长按 1 全军归队。',
   ],
   use: ['Tap to interact · Hold + 1–3 to build a landmark', '轻按交互 · 长按并按 1–3 远程建造地标'],
   pinKey: ['Pin or release fire support', '远程部队留守或归队'],
-  tKey: ['Send a squad toward your aim', '向瞄准方向派遣小队'],
+  tKey: ['Aim and dispatch a squad', '瞄准并派遣小队'],
   objective: ['Capture with ground troops', '派地面部队占领'],
   goals: ['Sites & construction', '据点与建造'],
   goalsTip: [

@@ -312,7 +312,7 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
     const site = view.sites[i]
     if (!home && (site.owner !== s || site.contested)) continue
     if (!home && site.name === 'ferry') {
-      for (const pier of PIERS) here('sail', pier, i, team.squad ? undefined : 'noCrew')
+      for (const pier of PIERS) here('sail', pier, i, team.squads.some(q=>q&&q.mission!=='return') ? undefined : 'noCrew')
       continue
     }
     if (!home && !town(site)) continue

@@ -1,5 +1,5 @@
 import type { Recruitment } from './economy'
-import type { Order, Pair, Side, Vec } from './model'
+import type { Pair, Side, Vec } from './model'
 
 // Identity and balanced choices shared by the worker and both renderers. The
 // short numeric index of a troop in this table is part of the wire protocol.
@@ -251,7 +251,19 @@ export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 
 export type ActionName = (typeof ACTIONS)[number]
 export type Owner = Side | -1
 export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
-export type Dispatch = Vec & { left: number; site: number; order?: Order }
+export const MISSIONS=['capture','guard','attack','raid','siege','return'] as const
+export const SQUAD_STATES=['march','combat','capturing','garrison','returning','regroup','short'] as const
+export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','cleared','displaced','returned','overrun','ordered'] as const
+export const SHARES=[10,15,30,50] as const
+export type Share=typeof SHARES[number]
+export type Mission=typeof MISSIONS[number]
+export type Destination = Vec & {mission:Mission;site:number;post:number}
+export type Assignment = Vec & {slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
+export type Dispatch = Destination & {
+  left:number; start:number; center:Vec; state:typeof SQUAD_STATES[number]; ordered:number; changed:number
+}
+export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number}
+
 export type TeamView = {
   plan: Loadout
   era: number
@@ -279,7 +291,9 @@ export type TeamView = {
   major: number
   pin: Vec | null
   pinned: number
-  squad: Dispatch | null
+  squads: (Dispatch | null)[]
+  squadNews:SquadNews|null
+  sailing:number
   ferry: number
   rally: number
   waveSite: number

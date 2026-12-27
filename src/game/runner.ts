@@ -1,6 +1,6 @@
 import { Battle } from './battle'
 import type { Scenario } from './content'
-import { STEP, neutral, type Army, type Input, type Side } from './model'
+import { STEP, type Army, type Input, type Side } from './model'
 import { cleanInput, pack } from './wire'
 
 export type Control =
@@ -40,7 +40,8 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     }
     case 'pause':
       paused = msg.paused
-      if (battle) battle.inputs.splice(0, 2, neutral(), neutral())
+      battle?.release(0)
+      battle?.release(1)
       prev = performance.now()
       lag = 0
       break
@@ -57,7 +58,7 @@ setInterval(() => {
   lag += Math.min(100, now - prev) / 1000
   prev = now
   for (const side of [0, 1] as const) {
-    if (now - last[side] > 600) battle.inputs[side] = neutral()
+    if (now - last[side] > 600) battle.release(side)
   }
   let due = false
   while (lag >= STEP && battle.outcome === null) {

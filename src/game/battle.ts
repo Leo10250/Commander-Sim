@@ -114,6 +114,7 @@ export class Battle {
   readonly heroes: Pair<Fighter>
   readonly army: Army
   readonly inputs: Pair<Input> = [neutral(), neutral()]
+  private commands:Pair<Input[]>=[[],[]]
   readonly camps: Pair<number> = [CAMP_HP, CAMP_HP]
   readonly exposed: Pair<boolean> = [false, false]
   readonly fx: Effect[] = []
@@ -137,18 +138,16 @@ export class Battle {
 
   input(side: Side, cmd: Input) {
     const previous = this.inputs[side]
-    this.inputs[side] = {
-      ...cmd,
-      press: previous.press | cmd.press,
-      order: cmd.order ?? previous.order,
-      pin: cmd.pin || previous.pin,
-      edit: cmd.edit ?? previous.edit,
-      interact: cmd.interact || previous.interact,
-      expect: cmd.interact ? cmd.expect : previous.expect,
-      project: cmd.project ?? previous.project,
-      dispatch: cmd.dispatch ?? previous.dispatch,
-      squadOrder: cmd.squadOrder ?? previous.squadOrder,
-    }
+    // Several guest command edges can arrive in the same worker tick.
+    // Keep the newest analog state but deliver each discrete order once.
+    const queue=this.commands[side]
+    if(queue.length<8&&(cmd.order || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
+      queue.push({...cmd})
+    this.inputs[side] = {...cmd,press:previous.press|cmd.press}
+  }
+  release(side:Side){
+    this.inputs[side]=neutral()
+    this.commands[side].length=0
   }
 
   emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
@@ -392,9 +391,11 @@ export class Battle {
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
-    if (this.basin && (cmd.order || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch || cmd.squadOrder))
-      this.basin.command(h, cmd, angle)
-    if (cmd.order && this.size) this.army.command(h, cmd.order, this.tick)
+    for(const action of this.commands[h.side]){
+      this.basin?.command(h,action,action.aim??angle)
+      if(action.order && this.size)this.army.command(h,action.order,this.tick)
+    }
+    this.commands[h.side].length=0
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)
     h.dash = elapse(h.dash)
@@ -700,7 +701,7 @@ export class Battle {
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
       this.inputs[s].dispatch = undefined
-      this.inputs[s].squadOrder = undefined
+      this.inputs[s].recallAll = undefined
     }
     // Resolve shield bashes ahead of a simultaneous windup finishing.
     const bash0 = this.heroes[0].act === 'bash',

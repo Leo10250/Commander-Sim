@@ -16,7 +16,8 @@ import {
   type Unit,
 } from './model'
 import type { Battle } from './battle'
-import { ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { reserved } from './squads'
+import { SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
@@ -37,14 +38,21 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
   const point = v.dispatch
+  if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
+  if([v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
+  if(point&&point!==true&&(
+    (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
+    (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
+    (point.share!==undefined&&!SHARES.includes(point.share))||
+    (point.op!==undefined&&point.op!=='reinforce'&&point.op!=='recall'&&point.op!=='create'&&point.op!=='retarget'&&point.op!=='send')))return null
   const dispatch =
     point === true
       ? true
       : point && Number.isFinite(point.x) && Number.isFinite(point.y)
-        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34) }
+        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
         : undefined
   return {
-    ...(v.squadOrder && ORDERS.includes(v.squadOrder) ? { squadOrder: v.squadOrder } : {}),
+    ...(v.recallAll ? { recallAll:true } : {}),
     ...(project ? {project: {action:project.action,target:project.target}} : {}),
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
     ...(expect ? {expect: {action:expect.action,target:expect.target,...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),
@@ -106,7 +114,7 @@ function fighter(h: Fighter) {
 }
 
 const slots = (s: Summary) => s.size + (s.basin ? extraSlots(s.size) : 0)
-const bytes = (s: Summary) => (s.basin ? 9 : 8)
+const bytes = (s: Summary) => (s.basin ? 10 : 8)
 function valid(s: Summary) {
   if (
     !s ||
@@ -192,7 +200,7 @@ function valid(s: Summary) {
   )
 }
 
-// The extra byte in a Basin match identifies a soldier's role and squad.
+// Two bytes encode the role and combat assignment including dispatch eligibility.
 // Expansion slots are reserved up front so possession IDs stay stable.
 export function pack(game: Battle): ArrayBuffer {
   const info = game.summary()
@@ -217,7 +225,10 @@ export function pack(game: Battle): ArrayBuffer {
       const offline = info.basin && machine(u.kind) && u.stun > 0.85
       view.setUint8(i + 6, Math.min(127, Math.round(u.swing * 255)) | (offline ? 128 : 0))
       view.setUint8(i + 7, (u.moving ? 128 : 0) | Math.round(u.hurt * 255))
-      if (info.basin) view.setUint8(i + 8, kindIndex[u.kind] | (u.detached ? 64 : 0) | (u.trained ? 128 : 0))
+      if (info.basin) {
+        view.setUint8(i+8,kindIndex[u.kind]|(u.trained?128:0))
+        view.setUint8(i+9,u.group|(u.hp&&reserved(game.basin!,u)?4:0))
+      }
       i += bytes(info)
     }
   return data
@@ -238,10 +249,13 @@ export function unpack(data: ArrayBuffer): Frame {
     for (let j = 0; j < slots(s); j++) {
       const flags = view.getUint8(i + 7)
       const job = s.basin ? view.getUint8(i + 8) : 0
-      const kind = KINDS[job & 63]
+      const kind = KINDS[job & 127]
+      const duty = s.basin ? view.getUint8(i+9) : 0
+      const group=duty&3
+      if(duty>7 || (group && !s.basin!.teams[side].squads[group-1]))throw new Error('Bad soldier assignment')
       if (!kind) throw new Error('Bad soldier type')
       armies[side].push({
-        ...(s.basin ? { kind, detached: !!(job & 64), trained: !!(job & 128) } : {}),
+        ...(s.basin ? { kind, group,busy:!!(duty&4), trained: !!(job & 128) } : {}),
         x: view.getUint16(i) / 4,
         y: view.getUint16(i + 2) / 4,
         dir: (view.getInt8(i + 4) / 127) * Math.PI,

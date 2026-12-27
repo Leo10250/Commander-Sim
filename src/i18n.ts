@@ -48,7 +48,7 @@ export const phrases = {
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
-    'March with Shift. G builds at flags. T sends a squad. 1 recalls everyone.',
+    'March with Shift. G builds at flags. T sends a squad. Tap 1 for the main army, hold 1 for all.',
     '按住 Shift 行军，G 建造，T 派遣小队，1 全军归队。',
   ],
   start: ['Start battle', '开始战斗'],
@@ -163,8 +163,8 @@ export const phrases = {
   defending: ['20% less damage from troops', '守旗中 · 受到的士兵伤害降低 20%'],
   advancing: ['Attacking the enemy camp', '向敌方军营进攻'],
   followInfo: [
-    'Soldiers regroup and fight beside you at normal speed. Hold Shift while moving to stay with them. Running or dashing leaves them behind.',
-    '士兵会以正常速度向你集结并主动迎敌。移动时按住 Shift 与步兵同行，奔跑或闪避会拉开距离。',
+    'The main force regroups and fights at normal speed. Hold 1 to recall squads. Hold Shift while moving to stay with them. Running or dashing leaves them behind.',
+    '主力以正常速度跟随迎敌。长按 1 召回小队。移动时按住 Shift 与步兵同行，奔跑或闪避会拉开距离。',
   ],
   holdInfo: [
     'Plant a flag here. Soldiers defend the ring and take 20% less damage from enemy troops inside it. Press again to move the flag.',
@@ -172,14 +172,14 @@ export const phrases = {
   ],
   chargeInfo: [
     'Advance on the enemy camp and attack enemies along the way.',
-    '全军向敌营推进，主动攻击沿途的敌人。',
+    '主力向敌营推进，主动攻击沿途的敌人。',
   ],
   flagPlaced: ['Flag planted · Press 2 at a new spot to move it', '已插旗 · 在新位置再次按 2 即可移旗'],
   followSent: ['Regroup and fight beside me!', '跟我来，迎击附近的敌人！'],
-  chargeSent: ['Charge the enemy camp!', '全军冲锋，直取敌营！'],
+  chargeSent: ['Charge the enemy camp!', '主力冲锋，直取敌营！'],
   ordersTip: [
     '1 recalls everyone. Hold Shift to march. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
-    '按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',
+    '短按 1 召回主力，长按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',
   ],
   orders: ['Army orders', '军令'],
   moveTip: [
