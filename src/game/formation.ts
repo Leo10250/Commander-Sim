@@ -26,9 +26,11 @@ export class Formation {
   private slots: Vec[]
   private side: Side
   private count = 0
+  private across: number
   private untilReview = 0
 
-  constructor(n: number, side: Side, initial = n) {
+  constructor(n: number, side: Side, initial = n, river = false) {
+    this.across = river ? 1 : sign(side)
     this.side = side
     this.direction = { x: sign(side), y: 0 }
     this.slots = ranks(n)
@@ -44,7 +46,7 @@ export class Formation {
     const ordered = [...live, ...units.filter((u) => !u.hp)]
     const forward = sign(this.side)
     for (let i = 0; i < ordered.length; i++) {
-      ordered[i].formation = { x: this.slots[i].x * forward, y: this.slots[i].y * forward }
+      ordered[i].formation = { x: this.slots[i].x * forward, y: this.slots[i].y * this.across }
     }
     // Match large armies by row instead of comparing every pair of soldiers.
     if (live.length > 300) {

@@ -27,7 +27,7 @@ Destroy the enemy home camp to win. An attacking ground soldier inside its dashe
 | 100 | 50 | 15 | 10 |
 | 250 | 125 | 38 | 25 |
 
-The first loss starts a 20-second wave timer. Each wave spends finite reserves on the oldest vacancies. A safe village can receive part of the wave. A damaged or captured route redirects reinforcements home. Each gap must be at least 18 seconds old. The timer stops when the ranks are full or reserves run out. The scoreboard shows living soldiers, reserves and the next wave for both sides.
+The first loss starts a 20-second wave timer. Each wave spends finite reserves on the oldest vacancies. A safe village can receive part of the wave. A damaged or captured route redirects reinforcements home. Each gap must be at least 18 seconds old. The timer stops when the ranks are full or reserves run out. The scoreboard shows living soldiers, reserves and the next wave for both sides. A higher active cap appears beside the count as `/120` for a 100-soldier army. If the muster yard goes offline, `≤10` beside the timer warns of the reduced wave.
 
 Your commander returns 30 seconds after falling. Until then you can take over a surviving soldier, dodge, guard, bash, attack and issue orders. Each new loss leaves the original timer running. If nobody is left, the camera follows your camp until a wave gives you another soldier or your commander returns.
 
@@ -38,8 +38,8 @@ Your commander returns 30 seconds after falling. Until then you can take over a 
 | Ashwick or Bramble | Secure a rally point. Barracks add reserves once per side. A training ground opens active slots. Each bonus is 20% of starting strength. With 100 starters the lifetime budget is 170 and the active cap can reach 120. |
 | Crown Keep or Reed Ferry | Hold the keep to call volleys. With the ferry secured, send a squad to a pier, approach it and tap G. Cover the 14-second crossing. |
 | Outposts and guarded side sites | Get a safe return point or a one-time prize such as rescued cavalry, a ward or a relic. Side sites rotate each match. |
-| Yard and bastion | Raid the yard before a wave. Upgrade your bastion to a fort or castle. Rams and artillery can break the walls. |
-| Landmark or wreck | Interrupt training by destroying a landmark. Press G by a marked prize to assign a living crew. Defend the recovery or use G to challenge an opponent's claim. |
+| Yard and bastion | Raid the yard before a wave. Raise a fort or castle at your bastion or at a captured outpost. Rams and artillery can break the walls. |
+| Landmark or wreck | Interrupt training by destroying a landmark. Press G by a marked prize to assign a living crew. Defend the recovery or use G to challenge an opponent's claim. A commander can use a heavy attack to destroy a hull the enemy is recovering. |
 
 **Three separate tracks.** Combat and parries improve the commander's weapon, armor and skills. A civilization earns one point per second plus objectives, even while its commander is down. Each side advances at **100, 162 and 228**. The shared world clock schedules up to two different events with a 15-second warning. A Blood Moon threatens both sides. Bash or kill the tethered zombie, or bring the victim into a ward before the six-second bite expires. Orc raiders hunt builders and production.
 
@@ -101,6 +101,7 @@ npm run dev
 | `npm run bench` | Measure the shipped simulation and snapshot costs without rendering |
 | `npm run bench -- --stress` | Add a synthetic 1,000-per-side workload outside the lobby limits |
 | `npm run pace -- 100 127` | Compare scripted matches by army size and world seed |
+| `npm run pace -- 100 audit charge-charge equal` | Repeat the same orders and loadouts on 32 maps to check side bias |
 | `npm run build` | Type-check and build the static site into `dist/client` |
 | `npm start` | Preview the production build locally |
 | `npm run deploy` | Build and publish this preview under `alder-basin/` on `gh-pages` |

@@ -92,6 +92,7 @@ export class Army {
   private all: Infantry[] = []
   private head = new Int16Array(COLS * ROWS)
   private link: Int16Array
+  private pushes?: Float32Array
   private formations: Pair<Formation>
   private seed = 27183
 
@@ -99,8 +100,9 @@ export class Army {
     const capacity = basin ? size + extraSlots(size) : size
     this.total = size
     this.reserves = [reserveSize(size), reserveSize(size)]
-    this.formations = [new Formation(capacity, 0, size), new Formation(capacity, 1, size)]
+    this.formations = [new Formation(capacity, 0, size, basin), new Formation(capacity, 1, size, basin)]
     this.link = new Int16Array(capacity * 2)
+    if (basin) this.pushes = new Float32Array(capacity * 4)
     const span = Math.ceil(Math.sqrt(size * 2.4))
     for (const side of SIDES) {
       this.seed = 27183
@@ -140,7 +142,9 @@ export class Army {
         if (basin) {
           soldier.x = 672 - column * 24 - this.rand() * 6
           if (side) soldier.x = FIELD.width - soldier.x
-          soldier.y = MID.y + sign(side) * (row * 26 + 12 * (column % 2))
+          // The roads and villages reflect across the river. Keep paired
+          // slots on the same road, including the last incomplete rank.
+          soldier.y = MID.y + row * 26 + 12 * (column % 2)
           soldier.hp = i < size ? TYPES[soldier.kind].hp : 0
           soldier.speed = soldier.base * TYPES[soldier.kind].speed
           if (i >= size) soldier.rest = 18
@@ -282,7 +286,10 @@ export class Army {
     if (world.basin) {
       const basin = world.basin
       basin.before()
-      for (const side of SIDES) {
+      // Alternate first contact rather than resolving every simultaneous
+      // exchange in favor of the host.
+      const first: Side = basin.game.tick % 4 ? basin.first : foe(basin.first)
+      for (const side of [first, foe(first)]) {
         const h = world.heroes[side]
         const group = this.formations[side]
         if (h.order !== 'charge') group.update(h, this.troops[side])
@@ -549,6 +556,10 @@ export class Army {
 
   private separate() {
     this.linkGrid()
+    // Every contact in the basin must see the same positions. In-place
+    // correction gave the army stored first a different path through crowds.
+    const push = this.pushes
+    push?.fill(0)
     for (let i = 0; i < this.all.length; i++) {
       const u = this.all[i]
       if (!u.hp) continue
@@ -564,12 +575,30 @@ export class Army {
             const d = dx * dx + dy * dy
             if (d >= 22 ** 2 || !d) continue
             const f = 0.5 * (22 / Math.sqrt(d) - 1)
-            u.x += dx * f
-            u.y += dy * f
-            v.x -= dx * f
-            v.y -= dy * f
+            if (push) {
+              push[2 * i] += dx * f
+              push[2 * i + 1] += dy * f
+              push[2 * j] -= dx * f
+              push[2 * j + 1] -= dy * f
+            } else {
+              u.x += dx * f
+              u.y += dy * f
+              v.x -= dx * f
+              v.y -= dy * f
+            }
           }
         }
+      }
+    }
+    if (push) {
+      for (let i = 0; i < this.all.length; i++) {
+        const x = push[2 * i],
+          y = push[2 * i + 1]
+        if (!x && !y) continue
+        const d = x * x + y * y
+        const limit = d > 100 ? 10 / Math.sqrt(d) : 1
+        this.all[i].x += x * limit
+        this.all[i].y += y * limit
       }
     }
   }

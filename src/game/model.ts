@@ -130,6 +130,7 @@ export type Unit = Vec & {
   kind?: Kind
   detached?: boolean
   trained?: boolean
+  offline?: boolean
   hp: number
   dir: number
   swing: number

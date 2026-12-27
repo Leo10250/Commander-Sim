@@ -1,8 +1,9 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { FIELD, MID, SIDES, dist2, facing, sign, type Fighter, type Side, type Vec } from './model'
-import { TYPES, type Creature, type EventName, type Mob, type Structure, type Zone } from './content'
-import { contain, online, opposite, producer, waypoint } from './map'
+import { TYPES, machine, type Creature, type EventName, type Mob, type Structure, type Zone } from './content'
+import { buildingRadius, contain, eventPoints, fortification, online, producer, waypoint } from './map'
+import { segment } from './weapons'
 
 const STEP = 1 / 30
 const HEALTH: Record<Creature, number> = {
@@ -32,6 +33,7 @@ type Memory = {
   stun: number
   returning: boolean
   engaged: [number, number]
+  last?: Target
 }
 type Target = Infantry | Fighter | Structure
 const isTroop = (v: Target): v is Infantry => 'formation' in v
@@ -84,7 +86,7 @@ export class Encounters {
       for (let j = 0; j < n; j++) {
         this.create(
           v.name === 'den' ? 'wolf' : 'guard',
-          { x: v.x + (j % 2 ? 33 : -33), y: v.y + (j >= 2 ? 34 : -4) },
+          { x: v.x + (v.x > MID.x ? -1 : 1) * (j % 2 ? 33 : -33), y: v.y + (j >= 2 ? 34 : -4) },
           v.x < MID.x ? 0 : 1,
           i,
         )
@@ -105,13 +107,18 @@ export class Encounters {
     this.active.clear()
     this.hazardAt = b.game.tick + 32
     const n = Math.max(3, Math.min(12, Math.ceil(b.game.size * 0.06)))
-    if (name === 'freeze') b.freeze = true
+    const points = eventPoints(name, route)
+    if (name === 'freeze') {
+      b.freeze = true
+      return
+    }
+    if (!points.length) return
     if (name === 'boss') {
-      this.create('overlord', { x: MID.x, y: MID.y }, 0)
+      this.create('overlord', points[0], 0)
       return
     }
     for (const s of SIDES) {
-      const pos = { x: opposite(974, s), y: route ? 1660 : 174 }
+      const pos = points[s]
       const army = (kind: Creature, count: number) => {
         for (let i = 0; i < count; i++)
           this.create(
@@ -122,7 +129,7 @@ export class Encounters {
       }
       if (name === 'wolves') army('wolf', n)
       if (name === 'bandits') army('raider', n)
-      if (name === 'merchant') b.land.drop('relic', { x: opposite(697, s), y: MID.y - 95 })
+      if (name === 'merchant') b.land.drop('relic', pos)
       if (name === 'blood') {
         army('zombie', n)
         this.create('caller', { x: pos.x - sign(s) * 55, y: pos.y }, s)
@@ -322,24 +329,35 @@ export class Encounters {
     for (const s of SIDES) {
       const h = b.game.heroes[s]
       const consider = (obj: Target, weight = 1) => {
-        if (!obj.hp) return
+        if (!obj.hp || (m.kind === 'saucer' && mem.last === obj)) return
         if (mem.site >= 0 && dist2(mem.home, obj) > 149 ** 2) return
+        // A raiding party follows its own road. Both armies remain valid
+        // targets on that bank, even if the flag changes hands.
+        if (chief && (obj.x - MID.x) * sign(mem.approach) > 120 && dist2(m, obj) > 195 ** 2) return
         const d = dist2(m, obj) * weight
         if (d < best) {
           best = d
           target = obj
         }
       }
-      if ((chief || m.kind === 'saucer') && mem.site < 0) {
+      if (mem.site >= 0) {
+        consider(h)
+        b.game.army.nearby(mem.home, 149, (u) => {
+          if (u.side === s && !TYPES[u.kind].air) consider(u)
+        })
+        continue
+      }
+      if (chief || m.kind === 'saucer') {
         for (const post of b.buildings)
-          if (post.owner === s && online(post) && (producer(post.kind) || m.kind === 'saucer')) {
-            consider(post, m.kind === 'saucer' ? 0.02 : 0.14)
+          if (post.owner === s && online(post)) {
+            if (m.kind === 'saucer' && ['tower', 'bastion', 'fort', 'castle'].includes(post.kind))
+              consider(post, 0.007)
+            if (chief && producer(post.kind)) consider(post, 0.09)
           }
       }
-      consider(h, mem.site >= 0 ? 1 : 1.35)
+      consider(h, 1.35)
       for (const u of b.units(s)) {
         if (!u.hp || TYPES[u.kind].air) continue
-        if (mem.site >= 0 && dist2(mem.home, u) > 149 ** 2) continue
         if (
           !chief &&
           m.kind !== 'saucer' &&
@@ -348,7 +366,10 @@ export class Encounters {
           continue
         let w = 1
         if (chief && (u.duty || u.kind === 'builder')) w = 0.025
-        if (m.kind === 'saucer' && ['tank', 'ram', 'catapult', 'artillery'].includes(u.kind)) w = 0.008
+        if (m.kind === 'saucer' && machine(u.kind)) {
+          if (u.stun > 0.85) continue
+          w = 0.006
+        }
         if (m.kind === 'zombie' && u.hp < TYPES[u.kind].hp * 0.75) w = 0.42
         if (wolf && u.kind === 'shield') w = 3
         if (m.kind === 'drake' || wolf) {
@@ -383,10 +404,16 @@ export class Encounters {
       m.y = z.ty
       mem.stun = 1.6
     }
-    if (z.kind === 'beam') mem.stun = 1.3
+    if (z.kind === 'beam') {
+      mem.stun = 1.3
+      mem.last = this.targets.get(m)
+      this.targets.delete(m)
+      m.mark = -1
+    }
     if (m.kind === 'invader' || m.kind === 'chief') {
       const p = this.targets.get(m)
-      if (p && 'site' in p && p.hp && dist2(p, { x: z.tx, y: z.ty }) < 55 ** 2) this.b.land.disable(p, 21)
+      if (p && 'site' in p && p.hp && producer(p.kind) && dist2(p, { x: z.tx, y: z.ty }) < 55 ** 2)
+        this.b.land.disable(p, 21)
     }
   }
   private act(m: Mob) {
@@ -397,6 +424,7 @@ export class Encounters {
     mem.stun -= STEP
     if (!m.hp || mem.stun > 0 || b.fight.locked(m)) return
     if (mem.returning) {
+      m.mark = -1
       this.move(m, { x: m.x, y: m.y > MID.y ? FIELD.height : 0 }, 98)
       if (m.y < 50 || m.y > FIELD.height - 50) m.hp = 0
       return
@@ -412,6 +440,19 @@ export class Encounters {
       this.move(m, mem.home, 49)
       return
     }
+    if (m.kind === 'chief' || m.kind === 'invader') {
+      // Strike a blocking wall before the crew it protects. The impact
+      // cannot disable a workshop through masonry.
+      for (const wall of b.buildings) {
+        if (!wall.hp || wall === mark || !fortification(wall.kind)) continue
+        const r = buildingRadius(wall.kind)
+        if (dist2(m, wall) < (r + 42) ** 2 && segment(wall, m, mark, r + 4)) {
+          mark = wall
+          this.targets.set(m, wall)
+          break
+        }
+      }
+    }
     m.mark = 'site' in mark ? b.buildings.indexOf(mark) : -1
     const side = 'site' in mark ? mark.owner : mark.side
     if (mem.site < 0 && dist2(m, mark) < 235 ** 2) this.active.add(side)
@@ -423,7 +464,7 @@ export class Encounters {
         : k === 'saucer'
           ? 256
           : orc
-            ? 62
+            ? 62 + ('site' in mark ? buildingRadius(mark.kind) : 0)
             : k === 'overlord' || k === 'colossus'
               ? 79
               : k === 'caller'

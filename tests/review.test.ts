@@ -3,7 +3,7 @@ import test from 'node:test'
 import { field } from './fixture'
 import { Button, CAMPS, MID, dist2, neutral, type Summary } from '../src/game/model'
 import { TYPES, type BasinView } from '../src/game/content'
-import { choices } from '../src/game/map'
+import { choices, economicPoint, eventPoints, FROST, isWater } from '../src/game/map'
 import { validBasin } from '../src/game/validate'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
@@ -230,4 +230,264 @@ test('unsupported actions, non-numeric flags and invalid UI references are rejec
   const unitType = length + 2 + 8
   new Uint8Array(source)[unitType] = 63
   assert.throws(() => unpack(source), /Bad soldier type/)
+})
+
+test('a detached party restores a forward outpost, then a nearby worker can upgrade it twice', () => {
+  const { b, game, input, tick, left, hero, blue } = field(100)
+  b.creatures = []
+  const point = b.sites[4]
+  input({ dispatch: point })
+  tick(60 * 25)
+  assert.equal(point.owner, 0)
+  const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
+  assert(post)
+  assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  input({ order: 'follow' })
+  tick(2)
+  blue.points = 175
+  tick(6)
+  // Arrive at the river-facing wall. Use real G inputs and wait for work.
+  Object.assign(hero, { x: post.x - 56, y: post.y })
+  Object.assign(left[0], { x: post.x - 46, y: post.y })
+  input({ interact: true })
+  tick(4)
+  assert.equal(post.upgrade, 'fort')
+  tick(60 * 12)
+  assert.equal(post.kind, 'fort')
+  assert.equal(b.buildings.filter((p) => p.site === 4 && p.kind === 'wall').length, 2)
+  Object.assign(hero, { x: post.x - 57, y: post.y })
+  input({ interact: true })
+  tick(4)
+  assert.equal(post.upgrade, 'castle')
+  tick(60 * 20)
+  assert.equal(post.kind, 'castle')
+  b.land.hit(post, 500, 1)
+  Object.assign(hero, { x: post.x - 68, y: post.y })
+  input({ interact: true })
+  tick(60 * 20)
+  assert.equal(post.hp, post.max)
+  // Forward defenses cannot substitute for either outer post at home.
+  b.land.hit(b.buildings[0], 9000, 1)
+  b.land.hit(b.buildings[1], 9000, 1)
+  game.army.updateCamps(game)
+  assert(game.exposed[0])
+  assert.equal(game.outcome, null)
+})
+
+test('the next landmark preview and scaffold agree even when the previous phase used the same column', () => {
+  const { b, blue, tick, hero, input } = field()
+  b.creatures = []
+  blue.points = 229
+  b.sites[0].owner = 0
+  const first = choices(b, 0).find((p) => p.action === 'foundry' && p.target === 0)!
+  Object.assign(hero, { x: first.x, y: first.y })
+  input({ interact: true })
+  tick(60 * 19)
+  assert.equal(blue.phase, 1)
+  const next = choices(b, 0).find((p) => p.action === 'factory' && p.target === 0)!
+  assert(next)
+  assert(dist2(first, next) > 67 ** 2)
+  Object.assign(hero, { x: next.x, y: next.y })
+  input({ interact: true })
+  tick(12)
+  const factory = b.buildings.find((v) => v.owner === 0 && v.kind === 'factory')
+  assert(factory)
+  assert(dist2(factory, next) < 1)
+})
+
+test('neutral beams disable siege equipment and defenses for a short window without destroying them', () => {
+  const { b, left, game, tick } = field()
+  b.creatures = []
+  const post = b.buildings[1]
+  const ram = left[0]
+  b.train(ram, 'ram')
+  Object.assign(ram, { x: post.x + 81, y: post.y })
+  const original = ram.hp
+  assert(b.fight.warn('beam', -1, { x: post.x - 38, y: post.y }, { x: post.x + 184, y: post.y }, 30, 0.1, 80))
+  tick(10)
+  assert(post.down > 7)
+  assert.equal(post.hp, post.max)
+  assert.equal(ram.hp, original)
+  assert(ram.stun > 5)
+  assert(unpack(pack(game)).armies[0][0].offline)
+  tick(60 * 9)
+  assert.equal(post.down, 0)
+  assert(ram.stun <= 0)
+  assert(!unpack(pack(game)).armies[0][0].offline)
+})
+
+test('a pending recovery reserves the major slot so automatic training cannot steal it', () => {
+  const { b, blue, hero, input, left, tick } = field(100)
+  b.creatures = []
+  blue.era = 3
+  blue.phase = 2
+  blue.points = 230
+  b.land.add(0, -1, 'foundry', { x: 200, y: 245 }, true)
+  b.land.add(0, -1, 'factory', { x: 340, y: 245 }, true)
+  b.land.drop('egg', hero)
+  input({ interact: true })
+  tick(90)
+  assert.equal(blue.major, -1)
+  assert.equal(b.loot[0].owner, 0)
+  tick(60 * 9)
+  assert.equal(blue.asset, 'egg')
+  assert.equal(blue.major, blue.assetSlot)
+  assert.equal(left[blue.major].kind, 'dragon')
+  assert.equal(left.filter((u) => u.hp && TYPES[u.kind].major).length, 1)
+})
+
+test('an aerial escort cannot make a single remaining ground soldier ineligible to capture', () => {
+  const { b, left, game, hero, tick } = field()
+  const town = b.sites[0]
+  b.creatures = []
+  for (const u of left.slice(1)) b.train(u, 'scout')
+  Object.assign(left[0], { x: town.x, y: town.y })
+  Object.assign(hero, { x: town.x - 5, y: town.y })
+  game.army.command(hero, 'hold', 1)
+  tick(385)
+  assert.equal(town.owner, 0)
+})
+
+test('a 250-per-side outbreak bounds simultaneous zombies and pending conversions', () => {
+  const { b, tick, game } = field(250)
+  b.creatures = []
+  b.wild.schedule('blood', 0)
+  tick(2)
+  const zombies = b.creatures.filter((m) => m.kind === 'zombie')
+  for (const side of [0, 1] as const) for (const u of b.units(side)) b.wild.bite(u, zombies[0])
+  assert.equal(b.bites.length + zombies.length, 100)
+  const frame = pack(game)
+  assert(frame.byteLength < 60 * 1024)
+  assert.equal(unpack(frame).basin!.bites.length, b.bites.length)
+})
+
+test('a ranged ground unit closes to unlock a guarded camp, including a direct squad order from the map', () => {
+  for (const squad of [false, true]) {
+    const { b, game, hero, rival, left, right, input, tick } = field()
+    b.creatures = []
+    const camp = CAMPS[1]
+    const bow = left[0]
+    for (const u of [rival, ...right]) u.x -= 900
+    for (const p of b.buildings) if (p.owner === 1 && p.kind === 'bastion') b.land.hit(p, 1e5, 0)
+    for (const u of left.slice(1)) u.hp = 0
+    b.train(bow, 'archer')
+    Object.assign(bow, { x: camp.x - 213, y: camp.y - 96 })
+    input(squad ? { dispatch: camp } : { order: 'charge' })
+    tick(2)
+    if (squad) {
+      assert.equal(bow.detached, true)
+      assert.equal(hero.order, 'follow')
+    }
+    assert.equal(game.exposed[1], false)
+    const hp = game.camps[1]
+    tick(60 * 3)
+    assert.equal(game.exposed[1], true)
+    assert(game.camps[1] < hp)
+    // At the first regroup check only the main army withdraws.
+    tick(60 * 3)
+    assert.equal(game.exposed[1], squad)
+  }
+})
+
+test('a defender can contest a tank wreck at a repairable factory or destroy the claimed hull', () => {
+  const { b, hero, rival, blue, left, input, tick } = field()
+  const pos = { x: 1250, y: 870 }
+  const p = b.land.add(1, -1, 'factory', pos, true)
+  b.land.hit(p, 1e5, 0)
+  p.down = 0
+  Object.assign(hero, { x: pos.x - 40, y: pos.y })
+  Object.assign(rival, { x: pos.x + 40, y: pos.y, dir: Math.PI })
+  Object.assign(left[0], pos)
+  input({ interact: true })
+  tick(6)
+  assert.equal(b.loot[0].owner, 0)
+  input({ interact: true }, 1)
+  tick(4)
+  assert.equal(p.upgrade, null)
+  assert.equal(b.loot[0].owner, -1)
+  input({ interact: true })
+  tick(4)
+  assert.equal(b.loot[0].owner, 0)
+  const crew = b.loot[0].worker
+  assert(crew >= 0)
+  Object.assign(rival, { dir: Math.PI })
+  b.fight.strike(rival, 'light', 42)
+  assert.equal(b.loot.length, 1)
+  b.fight.strike(rival, 'heavy', 99)
+  tick(2)
+  assert.equal(b.loot.length, 0)
+  assert.equal(left[crew].duty, undefined)
+  assert.equal(blue.asset, null)
+  assert(choices(b, 1).some((x) => x.action === 'mend'))
+})
+
+test('each paired slot takes the same road and a crowded formation keeps its mirror symmetry', () => {
+  const { b, input, left, right, tick } = field(100)
+  b.creatures = []
+  for (let n = 0; n < left.length; n++) {
+    assert.equal(left[n].y, right[n].y)
+    assert.equal(left[n].kind, right[n].kind)
+    assert.equal(left[n].speed, right[n].speed)
+    assert.equal(left[n].formation.y, right[n].formation.y)
+    // Compress ranks to force several simultaneous contacts.
+    left[n].x = 600 + (left[n].x - 600) * 0.63
+    right[n].x = 2 * MID.x - left[n].x
+  }
+  for (const s of [0, 1] as const) input({ order: 'charge' }, s)
+  tick(140)
+  for (let n = 0; n < left.length; n++) {
+    assert(Math.abs(left[n].x + right[n].x - 2 * MID.x) < 0.01)
+    assert(Math.abs(left[n].y - right[n].y) < 0.01)
+  }
+})
+
+test('there is space to repair a tower after both wings of an adjacent gate go up', () => {
+  const { b } = field()
+  for (const side of [0, 1] as const)
+    for (const site of [CAMPS[side], ...b.sites.slice(0, 3), ...b.sites.slice(4, 6)]) {
+      const home = site === CAMPS[side]
+      const tower = economicPoint(site, 2, home, side)
+      const gate = economicPoint(site, 5, home, side)
+      for (const offset of [-63, 0, 63]) {
+        const p = { x: gate.x, y: gate.y + offset }
+        assert(dist2(p, tower) > 80 ** 2)
+        assert(!isWater(p, false))
+      }
+    }
+})
+
+test('a gate physically intercepts an orc raid on a working factory', () => {
+  const { b, tick } = field()
+  b.creatures = []
+  b.wild.schedule('orcs', 0)
+  tick(2)
+  const chief = b.creatures.find((m) => m.kind === 'chief' && m.x < MID.x)!
+  assert(chief)
+  b.creatures = [chief]
+  const gate = b.land.add(0, -1, 'gate', { x: chief.x + 48, y: chief.y }, true)
+  const factory = b.land.add(0, -1, 'factory', { x: chief.x + 158, y: chief.y }, true)
+  tick(60 * 4)
+  assert(gate.hp < gate.max)
+  assert.equal(factory.down, 0)
+  assert.equal(factory.hp, factory.max)
+  b.land.hit(gate, 1e5, 1)
+  tick(60 * 6)
+  assert(factory.down > 0)
+})
+
+test('fixed event warnings identify the actual road, merchant, ice crossing or boss location', () => {
+  for (const name of ['orcs', 'merchant', 'boss', 'freeze', 'storm', 'eruption'] as const) {
+    const { b, tick } = field()
+    b.creatures = []
+    b.wild.schedule(name, 0.25, 1)
+    const points = eventPoints(name, b.event!.route)
+    tick(18)
+    if (name === 'merchant') for (const p of points) assert(b.loot.some((item) => dist2(item, p) < 1))
+    else if (name === 'boss' || name === 'orcs')
+      for (const p of points) assert(b.creatures.some((m) => dist2(m, p) < 15 ** 2))
+    else if (name === 'freeze') {
+      assert(b.freeze)
+      assert.deepEqual(points, [{ x: MID.x, y: FROST }])
+    } else assert.equal(points.length, 0)
+  }
 })

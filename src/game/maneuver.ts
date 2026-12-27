@@ -160,7 +160,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const segment = u.detached ? team.squad : null
     const pin = !segment && isSupport(k) ? team.pin : null
     const focus = u.duty ?? segment ?? pin
-    const advance = (!focus && attackCamp) || segment?.order === 'charge'
+    const advance =
+      (!focus && attackCamp) ||
+      !!(segment && (segment.order === 'charge' || (!segment.order && dist2(segment, camp) < SIEGE_RADIUS ** 2)))
     const original = hero.post ?? hero
     const active = focus ?? (retreat ? safe : advance ? camp : original)
     let tx = active.x,
@@ -169,14 +171,14 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       if (advance) {
         const d = Math.abs(u.x - camp.x)
         const widening = clamp((d - 140) / 560, 0, 1)
-        ty += u.row * dir * 22 * widening
+        ty += u.row * 22 * widening
         if (raid && d > 390) ty += (u.row > 0 ? 1 : -1) * 85
       } else if (!retreat) {
         tx = group.center.x + u.formation.x
         ty = group.center.y + u.formation.y
         if (support || u.kind === 'builder') {
           const behind = 58 + width * 5 + (u.slot % 3) * 22,
-            across = Math.sin(u.slot * 2.63) * width * 13
+            across = dir * Math.sin(u.slot * 2.63) * width * 13
           const heading = follow ? group.direction : { x: dir, y: 0 }
           tx = original.x - heading.x * behind - heading.y * across
           ty = original.y - heading.y * behind + heading.x * across
@@ -185,7 +187,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     } else if (!u.duty) {
       const a = u.slot * 2.4,
         r = pin ? Math.sqrt(u.slot % 38) * 14 : 18 + (u.slot % 4) * 14
-      tx += Math.cos(a) * r
+      tx += dir * Math.cos(a) * r
       ty += Math.sin(a) * r
     }
     const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
@@ -207,19 +209,26 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       }
     }
     if (k !== 'healer' && (!raid || u.retiring <= 0)) {
-      // While recovering, reuse a recent opponent for at most a tenth of a
-      // second. Search again before a strike to check reach and line of sight.
+      // Stagger idle scans over three simulation steps. Recheck the target
+      // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
-      if (u.wait <= 0 || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
+      if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
         mark = select(b, u, active, advance, defend, recall)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
     }
     const radius = mark && 'site' in mark ? buildingRadius(mark.kind) : 0
+    // An unsupported archer must enter the siege ring before shooting.
+    // Otherwise the last ground unit can stand at maximum range forever.
+    const siegeReach = Math.min(CAMP_RADIUS + spec.reach - 5, g.exposed[e] ? Infinity : SIEGE_RADIUS - 5)
     const close = mark
       ? dist2(u, mark) <= (spec.reach + radius) ** 2
-      : advance && !spec.air && dist2(u, camp) < (CAMP_RADIUS + spec.reach - 5) ** 2
+      : advance &&
+        !spec.air &&
+        k !== 'healer' &&
+        dist2(u, camp) < siegeReach ** 2 &&
+        (spec.attack === 'shell' || !b.blocked(u, camp, s))
     if (mark && !close && !pin && !u.duty) {
       const may =
         advance ||
@@ -270,7 +279,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       dy = goal.y - u.y
     if (!close && !spec.air)
       for (const p of b.buildings) {
-        if (!p.hp || !fortification(p.kind) || p.owner !== s || dist2(u, p) > 112 ** 2) continue
+        if (!p.hp || !fortification(p.kind) || p.owner !== s || dist2(u, p) > 112 ** 2 || u.duty === p) continue
         if ((p.x - u.x) * dx + (p.y - u.y) * dy <= 0 || p.kind === 'gate') continue
         // Go around friendly walls, including the two wings of a fort.
         if (Math.abs(p.x - u.x) < 73 && Math.abs(p.y - u.y) < buildingRadius(p.kind) + 25) {

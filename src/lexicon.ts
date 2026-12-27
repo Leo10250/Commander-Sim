@@ -332,6 +332,7 @@ export const details = {
   gate: ['Block attackers with a wall', '建造城墙阻挡敌军'],
   fort: ['Guard the road with walls', '筑墙守卫通道'],
   castle: ['Long-range courtyard fire', '远程炮火覆盖庭院'],
+  cancelClaim: ['G to interrupt · Heavy to scrap a claimed tank', 'G 中断回收 · 重击摧毁敌方正在回收的坦克'],
   mend: ['Restore service', '恢复运作'],
   sail: ['Move your squad between piers', '让小队在码头间渡河'],
   rally: ['Move part of the next wave here', '下波部分增援在此集结'],

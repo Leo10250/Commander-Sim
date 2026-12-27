@@ -17,7 +17,7 @@ import {
   type Side,
 } from '../game/model'
 import { t, detail, type Word } from '../i18n'
-import { buildTime, techLevel, online } from '../game/map'
+import { buildTime, techLevel, online, plannedBuilding } from '../game/map'
 import { MILESTONES, ERAS, TYPES, BUILDINGS, PRIZES, duration, family } from '../game/content'
 import { miniDetails, progressText, worldNames } from './basinFX'
 import { icon, sigil, type Sigil } from './icons'
@@ -50,7 +50,7 @@ export class Hud {
   build(me: Side, size: number, solo: boolean) {
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
-        <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong></span></div>
+        <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small><i></i></div>' : ''}
       ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
@@ -102,6 +102,7 @@ export class Hud {
     const supply = size
       ? SIDES.map((s) => ({
           remaining: find('.team.' + team(s) + ' .remaining'),
+          capacity: find('.team.' + team(s) + ' .capacity'),
           eta: find('.team.' + team(s) + ' .eta'),
           last: -1,
           added: 0,
@@ -169,6 +170,11 @@ export class Hud {
         if (supply) {
           const bar = supply[s]
           const left = f.reserves[s]
+          const cap = view?.teams[s].cap ?? size
+          text(bar.capacity, cap !== size || f.count[s] > cap ? '/' + cap : '')
+          const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
+          const limit = impaired ? ' · ≤' + Math.ceil(size / 10) : ''
+          bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
           if (bar.last > left) {
             bar.added = bar.last - left
             bar.until = f.tick + 120
@@ -184,7 +190,7 @@ export class Hud {
               : !left
                 ? t('exhausted')
                 : f.wave[s]
-                  ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec')
+                  ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') + limit
                   : '',
           )
         }
@@ -238,7 +244,7 @@ export class Hud {
             project &&
             local.queued === p.target &&
             local.location === techLevel(project) &&
-            local.action === project
+            project === plannedBuilding(local)
           text(
             action,
             t(p.action) +

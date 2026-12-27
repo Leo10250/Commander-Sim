@@ -16,7 +16,7 @@ import {
   type Unit,
 } from './model'
 import type { Battle } from './battle'
-import { KINDS, WEAPONS, duration, extraSlots, kindIndex } from './content'
+import { KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
@@ -197,7 +197,9 @@ export function pack(game: Battle): ArrayBuffer {
       view.setUint16(i + 2, Math.max(0, Math.round(u.y * 4)))
       view.setInt8(i + 4, Math.round((u.dir / Math.PI) * 127))
       view.setUint8(i + 5, Math.ceil(u.hp))
-      view.setUint8(i + 6, Math.round(u.swing * 255))
+      // Swings last at most 0.37s, leaving the high bit for a disabled vehicle.
+      const offline = info.basin && machine(u.kind) && u.stun > 0.85
+      view.setUint8(i + 6, Math.min(127, Math.round(u.swing * 255)) | (offline ? 128 : 0))
       view.setUint8(i + 7, (u.moving ? 128 : 0) | Math.round(u.hurt * 255))
       if (info.basin) view.setUint8(i + 8, kindIndex[u.kind] | (u.detached ? 64 : 0) | (u.trained ? 128 : 0))
       i += bytes(info)
@@ -228,7 +230,8 @@ export function unpack(data: ArrayBuffer): Frame {
         y: view.getUint16(i + 2) / 4,
         dir: (view.getInt8(i + 4) / 127) * Math.PI,
         hp: view.getUint8(i + 5),
-        swing: view.getUint8(i + 6) / 255,
+        swing: (view.getUint8(i + 6) & 127) / 255,
+        ...(view.getUint8(i + 6) & 128 ? { offline: true } : {}),
         hurt: (flags & 127) / 255,
         moving: !!(flags & 128),
       })

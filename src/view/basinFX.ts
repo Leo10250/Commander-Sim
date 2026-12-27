@@ -1,6 +1,6 @@
 import { ERAS, FAMILIES, TECHNIQUES, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { CAMPS, FIELD, MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { FIELD, MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { BANK, CROSSINGS, FROST, SITE_RADIUS, eventPoints, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
@@ -226,6 +226,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const s of SIDES) {
     const t1 = v.teams[s]
+    for (const unit of f.armies[s]) if (unit.hp && unit.offline) text(unit, 18, t('disable'), violet, 12)
     const squad = t1.squad,
       pin = t1.pin
     for (const [spot, label] of [
@@ -360,11 +361,7 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
       g.stroke()
     }
   if (v.event && !v.event.active)
-    for (const side of SIDES) {
-      const yy = (v.event.route ? 1660 : 174) * y
-      g.fillStyle = violet
-      g.fillRect((CAMPS[side].x + (side ? -1 : 1) * 764) * x - 4, yy - 5, 8, 10)
-    }
+    for (const point of eventPoints(v.event.name, v.event.route)) dot(point, violet, 5)
 }
 export function progressText(v: BasinView, s: Side) {
   const t1 = v.teams[s]

@@ -21,6 +21,7 @@ import {
 import { canvas, knightAtlas, type Pose } from './art'
 import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
+import { BUILDINGS } from '../game/content'
 import { artFor, buildingArt } from './scenery'
 import { Effects } from './effects'
 
@@ -217,7 +218,7 @@ export class World {
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)
     let props = 0
-    const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number) => {
+    const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
@@ -237,11 +238,14 @@ export class World {
       sprite.texture = tex
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set(scale * z)
-      sprite.alpha = dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
+      sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
     }
     if (f.basin) {
       for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
       for (const b of f.basin.buildings) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
+      const plot = f.basin.teams[this.side].focus
+      const preview = plot && !plot.blocked && BUILDINGS.find((k) => k === plot.action)
+      if (plot && preview) house(plot, preview, this.side, 1.53, true)
     }
     for (let i = props; i < this.props.children.length; i++) this.props.children[i].visible = false
     let used = 0

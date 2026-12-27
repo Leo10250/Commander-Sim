@@ -474,3 +474,34 @@
     top: 186px;
   }
 }
+
+.basin-hud .capacity {
+  color: #d3e6fa;
+  margin-left: -3px;
+  font-size: 0.8em;
+}
+.basin-hud .capacity:empty {
+  display: none;
+}
+.basin-hud .supply .impaired:not(.arrived) {
+  color: #ffab92;
+}
+@media (max-width: 1150px) {
+  .basin-hud .supply:has(.impaired) {
+    font-size: 11px;
+  }
+  .basin-hud .team .side-row span {
+    gap: 2px;
+  }
+  .basin-hud .capacity {
+    margin-left: -1px;
+  }
+}
+@media (max-width: 720px) {
+  .basin-hud .supply:has(.impaired) {
+    font-size: 10px;
+  }
+  .basin-hud .side-row:has(.capacity:not(:empty)) .ico {
+    display: none;
+  }
+}

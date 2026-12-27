@@ -41,7 +41,7 @@ import {
   type WorldEvent,
   type Zone,
 } from './content'
-import { choices, contain, makeSites, online, snap, stronghold, techLevel, USE } from './map'
+import { buildingRadius, choices, contain, makeSites, online, snap, stronghold, techLevel, USE } from './map'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
@@ -112,6 +112,7 @@ export class Basin implements BasinView {
   private seenMajor = [false, false]
   private seed: number
   private calendarSeed: number
+  readonly first: Side
   private aiNext = 0
   private regroup = [0, 0]
   private previous = [0, 0]
@@ -119,6 +120,7 @@ export class Basin implements BasinView {
   constructor(game: Battle, config: Scenario) {
     this.game = game
     this.seed = config.seed >>> 0
+    this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
     this.sites = makeSites(this.seed)
     this.teams = [setup(config.plans[0], game.size), setup(config.plans[1], game.size)]
@@ -331,7 +333,8 @@ export class Basin implements BasinView {
     const kind = family(t.plan.path),
       tech = this.tech[s]
     const roster: [Kind, number][] = []
-    if (tech >= 2 && !this.seenMajor[s] && t.major < 0) {
+    const majorClaim = this.loot.some((l) => l.owner === s && (l.kind === 'egg' || l.kind === 'salvage'))
+    if (tech >= 2 && !this.seenMajor[s] && t.major < 0 && !majorClaim) {
       const crew = candidates.find((u) => u.kind === 'warrior' || u.kind === 'builder') ?? candidates[0]
       if (crew) {
         this.train(crew, majorFor(t.plan.path))
@@ -451,7 +454,18 @@ export class Basin implements BasinView {
   }
   private focus(h: Fighter) {
     const plots = choices(this, h.side)
-    const nearest = plots.filter((p) => dist2(h, p) < USE ** 2).sort((a, b) => dist2(a, h) - dist2(b, h))[0]
+    // A destroyed factory and its tank can share a point. Recovery is
+    // time-sensitive. Prefer it over rebuilding when both are available.
+    const priority = (p: (typeof plots)[number]) =>
+      p.blocked ? 3 : p.action === 'cancelClaim' ? 0 : p.action === 'salvage' ? 1 : 2
+    const nearest = plots
+      .filter((p) => {
+        const target =
+          p.action === 'mend' || p.action === 'fort' || p.action === 'castle' ? this.buildings[p.target] : null
+        const radius = target ? Math.max(USE, buildingRadius(target.kind) + 33) : USE
+        return dist2(h, p) < radius ** 2
+      })
+      .sort((a, b) => dist2(a, h) - dist2(b, h) || priority(a) - priority(b))[0]
     return nearest ?? null
   }
   before() {

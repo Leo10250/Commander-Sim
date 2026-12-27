@@ -20,6 +20,7 @@ import {
 } from './content'
 import {
   buildTime,
+  buildingRadius,
   PIERS,
   SITE_RADIUS,
   keyVillage,
@@ -27,6 +28,8 @@ import {
   online,
   producer,
   stepChoice,
+  plannedBuilding,
+  openFoundation,
   techLevel,
   town,
 } from './map'
@@ -172,7 +175,10 @@ export class Construction {
           (t.pin && TYPES[u.kind].job === 'support')
         )
           continue
-        const cost = dist2(p, u) + (u.kind === 'builder' ? 0 : 160 ** 2)
+        // Use expected completion time, so a distant specialist does not
+        // displace a nearby helper who can finish the job sooner.
+        const seconds = 'site' in p ? buildTime(p.upgrade ?? p.kind) : 6
+        const cost = Math.sqrt(dist2(p, u)) / Math.max(1, u.speed) + seconds / (u.kind === 'builder' ? 1.35 : 1)
         if (cost < best) {
           best = cost
           worker = u
@@ -183,10 +189,21 @@ export class Construction {
       p.worker = worker.slot
       this.owners.set(p, worker)
     }
-    if (worker.stun > 0 || worker.hurt > 0 || dist2(worker, p) > 57 ** 2) return 0
+    // Measure access from the edge of the structure. A castle footprint is
+    // larger than the interaction range at an ordinary foundation.
+    const reach = 'site' in p ? buildingRadius(p.kind) + 30 : 57
+    if (worker.stun > 0 || worker.hurt > 0 || dist2(worker, p) > reach ** 2) return 0
     const enemy = this.b.game.heroes[foe(s)]
     if ((enemy.hp && dist2(enemy, p) < 48 ** 2) || this.b.game.army.closest(foe(s), p, 35)) return 0
     return worker.kind === 'builder' ? 1.35 : 1
+  }
+  wreck(s: Side, l: Loot) {
+    if (l.kind !== 'salvage' || l.owner !== foe(s) || l.expires <= 0) return
+    this.release(l)
+    l.expires = 0
+    this.b.say(l.owner, 'interrupted')
+    this.b.say(s, 'repelled')
+    this.b.game.emit('siege', s, l)
   }
   private claim(s: Side, l: Loot) {
     const t = this.b.teams[s]
@@ -284,7 +301,7 @@ export class Construction {
         target.hp = Math.round(target.max * 0.22)
         target.progress = 0
       }
-      target.work = 0
+      target.work = target.progress < 1 ? undefined : 0
       b.say(s, 'working', target.upgrade)
       return
     }
@@ -327,20 +344,11 @@ export class Construction {
       return
     // Allow time to select a secondary technique after the branch opens.
     if (t.phase > 0 && b.game.tick < t.stage && t.location !== t.phase + 1) return
-    const key =
-      t.phase === 0
-        ? LANDMARKS[FAMILIES.indexOf(family(plan.path))]
-        : t.phase === 1
-          ? FINALS[PATHS.indexOf(plan.path)]
-          : TECHNIQUES[FAMILIES.indexOf(plan.secondary)]
+    const key = plannedBuilding(t)
     const index = t.queued >= 0 && b.sites[t.queued].owner === s ? t.queued : -1
     const center = index < 0 ? CAMPS[s] : b.sites[index]
     const k = stepChoice(key, plan.path)
-    let pos = landmarkPoint(center, s, index < 0, k)
-    for (const choice of [k, (k + 1) % 3, (k + 2) % 3]) {
-      pos = landmarkPoint(center, s, index < 0, choice)
-      if (!b.buildings.some((v) => dist2(v, pos) < 62 ** 2)) break
-    }
+    const pos = openFoundation(b, center, s, index < 0, k)
     this.add(s, index, key, pos)
     t.queued = -1
     t.location = -1
@@ -386,6 +394,17 @@ export class Construction {
     t.captures++
     if (town(site)) b.award(s, 'capture', i)
     if (keyVillage(site)) t.rally = i
+    const former = b.teams[foe(s)]
+    if (former.rally === i) former.rally = -1
+    if (former.queued === i) former.queued = -1
+    // Occupying a forward outpost restores a light garrison on the river
+    // approach. Its upgrades are independent of the camp's two outer posts.
+    if (
+      site.name === 'outpost' &&
+      !b.buildings.some((p) => p.site === i && ['bastion', 'fort', 'castle'].includes(p.kind))
+    ) {
+      this.add(s, i, 'bastion', { x: site.x + (site.x < MID.x ? 148 : -148), y: site.y - 12 }, true)
+    }
     for (const post of b.buildings)
       if (post.site === i && post.owner !== s) {
         this.release(post)
@@ -403,6 +422,7 @@ export class Construction {
             post.hp = 0
             post.down = 6
             post.upgrade = null
+            post.work = undefined
           } else post.down = 4
         } else {
           post.owner = s
@@ -445,7 +465,7 @@ export class Construction {
         const h = game.heroes[s]
         if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2) n[s]++
       }
-      const threshold = SIDES.map((s) => Math.max(1, Math.min(6, Math.ceil(b.strengths[s] * 0.075))))
+      const threshold = SIDES.map((s) => Math.max(1, Math.min(6, Math.ceil(ground[s] * 0.075))))
       const press = SIDES.map((s) => n[s] >= threshold[s] || (!ground[s] && present[s]))
       const resist = SIDES.map((s) => present[s] || n[s] >= Math.ceil(threshold[s] * 0.65))
       const guard = b.wild.guarded(id)

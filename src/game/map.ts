@@ -13,6 +13,8 @@ import {
   type SiteName,
   type Structure,
   type Plot,
+  type EventName,
+  type TeamView,
 } from './content'
 
 export const BANK = 57
@@ -28,6 +30,16 @@ export const USE = 69
 export const SITE_X = 905
 export const AT_HOME = -1
 export const opposite = (x: number, s: Side) => (s ? FIELD.width - x : x)
+// The warning and the actual encounter must always point to the same
+// place. Storms and eruptions track players and have no fixed entry road.
+export function eventPoints(name: EventName, route: number): Vec[] {
+  if (name === 'freeze') return [{ x: MID.x, y: FROST }]
+  if (name === 'boss') return [{ ...MID }]
+  if (name === 'storm' || name === 'eruption') return []
+  return SIDES.map((s) =>
+    name === 'merchant' ? { x: opposite(697, s), y: MID.y - 95 } : { x: opposite(974, s), y: route ? 1660 : 174 },
+  )
+}
 export const stronghold = (s: Side, k: 'yard' | 'bastion') =>
   k === 'yard' ? { x: opposite(458, s), y: 1160 } : { x: opposite(458, s), y: 760 }
 export const keyVillage = (s: Site) => s.name === 'ashwick' || s.name === 'bramble'
@@ -130,14 +142,18 @@ export function snap(
 }
 
 export function landmarkPoint(anchor: Vec, s: Side, home: boolean, index: number) {
-  return home
-    ? { x: anchor.x + sign(s) * (index - 1) * 97, y: anchor.y - 328 }
-    : { x: anchor.x + sign(s) * (index - 1) * 92, y: anchor.y - 146 }
+  const col = (index % 3) - 1,
+    row = Math.floor(index / 3)
+  return { x: anchor.x + sign(s) * col * (home ? 97 : 92), y: anchor.y - (home ? 328 : 146) - row * 98 }
 }
 
 export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side) {
   const row = Math.floor(index / 3),
     col = index % 3
+  // Leave room for the flanking walls. With tower and gate sharing
+  // a column a wing could otherwise hide a repair point under the tower.
+  if (ECONOMY[index] === 'gate')
+    return home ? { x: opposite(460, s), y: 1356 } : { x: anchor.x + sign(s) * 196, y: anchor.y + 206 }
   return home
     ? { x: opposite(150 + col * 100, s), y: 1250 + row * 106 }
     : { x: anchor.x + sign(s) * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
@@ -180,7 +196,7 @@ export function choices(view: BasinView, s: Side): Plot[] {
         if (!isWater(p, view.freeze)) here(action, p, i)
       }
     }
-    if (!home && !keyVillage(site)) continue
+    if (!home && !keyVillage(site) && site.name !== 'outpost') continue
     if (own.some((b) => techLevel(b.kind) > team.phase)) continue
     if (team.phase >= 3) continue
     const idx = FAMILIES.indexOf(family(team.plan.path))
@@ -192,7 +208,7 @@ export function choices(view: BasinView, s: Side): Plot[] {
           : TECHNIQUES.filter((_, n) => n !== idx)
     for (const [k, action] of opts.entries()) {
       const opt = team.phase === 0 ? k : k * 2
-      const p = landmarkPoint(center, s, home, opt)
+      const p = openFoundation(view, center, s, home, opt)
       here(action, p, i)
     }
   }
@@ -210,6 +226,27 @@ export function choices(view: BasinView, s: Side): Plot[] {
     )
   }
   return result
+}
+// Later branch choices use the two outside pads. Keep the work close to
+// the camp by reusing the middle pad for the first occupied column.
+export function openFoundation(view: BasinView, center: Vec, s: Side, home: boolean, column: number) {
+  const at = (n: number) => landmarkPoint(center, s, home, n)
+  const open = (p: Vec) => !view.buildings.some((b) => dist2(b, p) < 62 ** 2)
+  if (open(at(column))) return at(column)
+  if (view.teams[s].phase > 0 && open(at(1)) && (column === 0 || open(at(0)))) return at(1)
+  for (let row = 1; row <= 2; row++) {
+    const p = at(column + row * 3)
+    if (open(p)) return p
+  }
+  return at(column + 9)
+}
+export function plannedBuilding(t: TeamView) {
+  const path = t.plan.path
+  return t.phase === 0
+    ? LANDMARKS[FAMILIES.indexOf(family(path))]
+    : t.phase === 1
+      ? FINALS[PATHS.indexOf(path)]
+      : TECHNIQUES[FAMILIES.indexOf(t.plan.secondary)]
 }
 export function stepChoice(action: Building, path: (typeof PATHS)[number]) {
   if (LANDMARKS.some((k) => k === action)) return LANDMARKS.findIndex((k) => k === action)

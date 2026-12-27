@@ -248,7 +248,12 @@ export class Battle {
         Number(this.basin.has(side, 'yard')) +
         Number(
           this.basin.buildings.some(
-            (p) => p.owner === side && p.hp && p.progress >= 1 && ['bastion', 'fort', 'castle'].includes(p.kind),
+            (p) =>
+              p.owner === side &&
+              p.site < 0 &&
+              p.hp &&
+              p.progress >= 1 &&
+              ['bastion', 'fort', 'castle'].includes(p.kind),
           ),
         )
       damage = Math.max(1, Math.round(damage * [0.73, 0.42, 0.21][posts]))
@@ -666,7 +671,16 @@ export class Battle {
       this.inputs[s].squadOrder = undefined
     }
     // Resolve shield bashes ahead of a simultaneous windup finishing.
-    const first: Side = this.heroes[1].act === 'bash' ? 1 : 0
+    const bash0 = this.heroes[0].act === 'bash',
+      bash1 = this.heroes[1].act === 'bash'
+    const first: Side =
+      this.basin && bash0 === bash1
+        ? (this.tick + this.round) % 2
+          ? this.basin.first
+          : foe(this.basin.first)
+        : bash1
+          ? 1
+          : 0
     for (const s of [first, foe(first)]) {
       const h = this.heroes[s]
       if (!isStrike(h.act)) continue

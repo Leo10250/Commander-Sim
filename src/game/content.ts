@@ -111,6 +111,7 @@ export const KINDS = Object.keys(TYPES) as Kind[]
 export const kindIndex = Object.fromEntries(KINDS.map((k, i) => [k, i])) as Record<Kind, number>
 export const basic = (slot: number): Kind => (slot % 7 === 3 ? 'axe' : slot % 10 === 6 ? 'hunter' : 'warrior')
 export const isSupport = (kind: Kind) => TYPES[kind].job === 'support'
+export const machine = (k: Kind) => k === 'tank' || k === 'artillery' || k === 'ram' || k === 'catapult'
 export const ranged = (kind: Kind) => TYPES[kind].reach >= 120 && TYPES[kind].attack !== 'heal'
 export const majorFor = (path: Path): Kind =>
   (

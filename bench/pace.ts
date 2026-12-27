@@ -22,7 +22,10 @@ type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
   const g = new Battle(size, 1, {
-    plans: [defaultPlan(), { ...defaultPlan(), path: 'mythic', secondary: 'industry' }],
+    plans: [
+      defaultPlan(),
+      loadouts === 'equal' ? defaultPlan() : { ...defaultPlan(), path: 'mythic', secondary: 'industry' },
+    ],
     seed,
   })
   const b = g.basin!
@@ -119,7 +122,16 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     ].join('  '),
   )
 }
-const [arg = '100', rng = '127', only = 'all'] = process.argv.slice(2)
+const [arg = '100', rng = '127', only = 'all', loadouts = 'mixed'] = process.argv.slice(2)
+// Keep the same 32 maps across balance passes. The first eight were
+// used for the opening experiments, followed by 24 widely spaced seeds.
+const seeds =
+  rng === 'audit'
+    ? [127, 377, 512, 937, 73, 137, 193, 227, ...Array.from({ length: 24 }, (_, i) => 1 + 15485863 * (i + 1))]
+    : rng.split(',').map(Number)
+if (seeds.some((n) => !Number.isSafeInteger(n) || n < 0 || n > 0xffffffff))
+  throw Error('Expected integer map seeds or audit')
+if (loadouts !== 'mixed' && loadouts !== 'equal') throw Error('Expected mixed or equal')
 const size = Number(arg)
 if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100 or 250')
 const cases: [Policy, Against][] = [
@@ -132,4 +144,6 @@ const cases: [Policy, Against][] = [
 console.log(
   'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs] per side · Events · Peak sample bytes',
 )
-for (const [a, b] of cases) if (only === 'all' || only === a + '-' + b) play(size, a, b, Number(rng))
+const chosen = cases.filter(([a, b]) => only === 'all' || only === a + '-' + b)
+if (!chosen.length) throw Error('Unknown play policy pair')
+for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

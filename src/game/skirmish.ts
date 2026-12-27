@@ -13,7 +13,7 @@ import {
   type Strike,
   type Vec,
 } from './model'
-import { TYPES, type HazardKind, type Mob, type Owner, type Structure, type Zone } from './content'
+import { TYPES, machine, type HazardKind, type Mob, type Owner, type Structure, type Zone } from './content'
 import { buildingRadius, fortification, online, isWater } from './map'
 import { attackShape, inShape, segment } from './weapons'
 
@@ -79,7 +79,7 @@ export class Skirmish {
     this.locks.delete(u)
     this.effects.delete(z)
     if (z.owner !== -1 && interrupt) this.b.say(z.owner, 'interrupted')
-    if ('stun' in u) u.stun = 0.6
+    if ('stun' in u) u.stun = Math.max(u.stun, 0.6)
   }
   // A marker stores a fixed origin and landing point. Only the worker resolves
   // damage. Creating a second visual for the same attack cannot duplicate it.
@@ -192,6 +192,11 @@ export class Skirmish {
       }
       for (const u of b.units(s)) {
         if (!u.hp || !affected(z, u)) continue
+        if (k === 'beam' && z.owner === -1 && machine(u.kind)) {
+          this.stop(u)
+          u.stun = 6
+          continue
+        }
         const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : p * 0.74, origin)
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = 1.6
@@ -236,7 +241,17 @@ export class Skirmish {
     const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.duty && !u.detached && u.stun <= 0)
     if (archers.length >= 2)
       for (const u of archers) {
-        const target = hero.hp && dist2(hero, u) < 279 ** 2 ? hero : g.army.closest(e, u, 260)
+        let target: Vec | undefined
+        if (hero.hp && dist2(hero, u) < 279 ** 2) target = hero
+        else {
+          let nearest = 260 ** 2
+          g.army.nearby(u, 260, (v, d) => {
+            if (v.side === e && d < nearest) {
+              nearest = d
+              target = v
+            }
+          })
+        }
         if (!target) continue
         const d = dist2(target, u) + (target === hero ? 0 : 220 ** 2)
         if (d < best) {
@@ -353,6 +368,10 @@ export class Skirmish {
       if (move === 'heavy' && this.chant[s] > g.tick) power *= 1.2
     } else power = spec.damage
     power = Math.round(power)
+    if (whole && move === 'heavy') {
+      for (const l of b.loot) if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)
+      b.loot = b.loot.filter((l) => l.expires > 0)
+    }
     const enemy = g.heroes[other]
     const hits: (Infantry | Mob | Structure | Fighter)[] = []
     for (const u of b.units(other))
@@ -382,7 +401,7 @@ export class Skirmish {
           victim.x += Math.cos(angle) * knock
           victim.y += Math.sin(angle) * knock
           if (move === 'bash' || move === 'heavy') this.stop(victim, true)
-          if (!this.locked(victim)) victim.stun = move === 'bash' ? 0.65 : 0.14
+          if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? 0.65 : 0.14)
         }
       } else if ('id' in victim) {
         if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true)) kills++
