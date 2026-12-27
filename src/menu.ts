@@ -1,5 +1,5 @@
 import { ARMIES, clock, type Army, type Frame, type Side } from './game/model'
-import { t, zh, type Word } from './i18n'
+import { supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
 import { icon, crown, type Glyph } from './view/icons'
 
@@ -74,6 +74,7 @@ export function lobby(s: Setup, auto: boolean) {
       <div class="brief"><span class="badge">${icon(s.size ? 'create' : 'solo')}</span>
         <div><b>${t(s.size ? 'armyName' : 'duelName')} · ${t('arena')}</b>
         <p>${t(s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
+        ${s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}
         <p>${t(s.size ? 'tipArmy' : 'tipDuel')}</p></div>
       </div>
       ${toggle('auto',auto)}
@@ -86,12 +87,12 @@ export function guide() {
   const row = (label:Word, words: Word[]) => `<article><h3>${t(label)}</h3>${words.map(w => `<p>${t(w)}</p>`).join('')}</article>`
   return panel('controls', `<div class="guide-layout">
     <div><h3>${t('keys')}</h3><dl>
-      ${item('W A S D', 'walk')}${item(t('mouse'),'target')}
+      ${item('W A S D', 'walk')}${item('Shift + W A S D','march')}${item(t('mouse'),'target')}
       ${item(t('leftClick') + ' / J', 'attackInfo')}${item(t('rightClick') + ' / K','blockInfo')}
       ${item(t('space'),'dashInfo')}${item('Q','bashInfo')}${item('E','rushInfo')}${item('R','hornInfo')}
       ${item('F','auto')}${item('1 / 2 / 3','explainOrders')}${item(t('scroll') + ' / ±','zoom')}${item('Esc','menu')}
     </dl><article class="order-guide"><h3>${t('orders')}</h3><p>${t('ordersTip')}</p></article></div>
-    <div class="tips">${row('trackpad',['moveTip','autoTip'])}${row('combat',['guardTip','powerTip','axeTip'])}${row('army',['campTip','winTip'])}</div>
+    <div class="tips">${row('trackpad',['moveTip','autoTip'])}${row('combat',['guardTip','powerTip','axeTip'])}${row('army',['campTip','respawnTip','winTip'])}</div>
   </div>`,'closeHelp','guide')
 }
 

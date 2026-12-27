@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
-import { Button, CAMPS, CAMP_HP, HERO_HP, MID, SIDES, SOLDIER_HP, dist2, foe, guardRadius,
+import { Button, CAMPS, CAMP_HP, HERO_HP, MARCH_SPEED, MID, ORDERS, RUN_SPEED, SIDES, SOLDIER_HP, dist2, foe, guardRadius,
   neutral, sign, type Army, type Input, type Side, type Vec } from '../src/game/model'
 import { pack, unpack } from '../src/game/wire'
 
@@ -19,27 +19,44 @@ function ranges(g:Battle,s:Side,a:Vec) {
 }
 
 for (const n of [40,100,250] as const) {
-  test(n+' escorts keep up with continuous running, a dash and a reversal on either team',()=>{
+  test(n+' escorts follow a marching commander, fall behind a dash, then regroup on either team',()=>{
     for(const s of SIDES) {
       const g=quiet(n,s)
-      const h=g.heroes[s], dir=sign(s)
-      command(g,{order:'follow',dx:dir},s)
-      step(g,110)
-      command(g,{dx:dir,dy:-dir,press:Button.dash},s)
-      step(g,72)
-      command(g,{dx:-dir,dy:dir},s)
-      step(g,115)
+      const h=g.heroes[s], dir=sign(s), march=MARCH_SPEED/RUN_SPEED*dir
+      command(g,{order:'follow'},s)
+      step(g,180)
+      command(g,{dx:march},s)
+      step(g,300)
+      command(g,{dy:-march},s)
+      step(g,190)
       const moving=ranges(g,s,h)
       assert(moving[2] < 80,'close escorts must be in reach of a threat')
-      assert(moving[Math.floor(n*.9)] < guardRadius(n)*1.23,'the rear should not fall behind')
+      assert(moving[Math.floor(n*.9)] < guardRadius(n)*1.23,'the rear can keep up at a walk')
+      command(g,{dx:dir,press:Button.dash | Button.horn},s)
+      step(g,100)
+      assert(ranges(g,s,h)[2] > 100,'a dash and a run must open a gap even with the horn')
       command(g,{},s)
-      step(g,120)
+      step(g,360)
       const still=ranges(g,s,h)
       assert(still[n-1] < guardRadius(n)*1.27)
       assert(g.army.troops[s].filter(u=>u.moving).length < n*.17,'formation should settle when we stop')
     }
   })
 }
+test('orders, distance to the commander and horn never increase infantry speed',()=>{
+  for(const order of ORDERS) {
+    const g=quiet(40), u=g.army.troops[0][0]
+    for (const other of g.army.troops[0].slice(1)) { other.hp=0;other.rest=200 }
+    Object.assign(u,{x:340,y:MID.y})
+    command(g,{order,dx:1,press:Button.horn})
+    const start={x:u.x,y:u.y}
+    for(let i=0;i<60;i++) {
+      g.advance()
+      assert(Math.hypot(u.vx,u.vy)<=u.speed+1e-6)
+    }
+    assert(Math.abs(Math.sqrt(dist2(u,start))-u.speed)<.1,order+' should cover a normal second of travel')
+  }
+})
 test('Follow intercepts an enemy beside the commander and then disengages on a retreat',()=>{
   for (const s of SIDES) {
     const g=quiet(100,s)
@@ -52,11 +69,11 @@ test('Follow intercepts an enemy beside the commander and then disengages on a r
     command(g,{dx:-sign(s),dy:0.5,press:Button.dash},s)
     step(g,116)
     command(g,{},s)
-    step(g,120)
+    step(g,600)
     assert(ranges(g,s,h)[99] < 250,'no stragglers should keep dueling our old target')
   }
 })
-test('a follower swings at a unit in reach while sprinting out of an old battle',()=>{
+test('a follower swings at a unit in reach while walking out of an old battle',()=>{
   const g=quiet(40)
   const u=g.army.troops[0][0], v=g.army.troops[1][0]
   Object.assign(u,{x:1300,y:600,wait:0})
@@ -65,6 +82,34 @@ test('a follower swings at a unit in reach while sprinting out of an old battle'
   step(g,2)
   assert(v.hp < SOLDIER_HP)
   assert(u.x < 1300)
+})
+test('a commander dashing ahead cannot pull a follower through a defender',()=>{
+  const g=quiet(40)
+  const [u]=g.army.troops[0], [v]=g.army.troops[1]
+  Object.assign(u,{x:1250,y:MID.y,wait:0})
+  Object.assign(v,{x:1300,y:MID.y,hp:SOLDIER_HP,wait:5,stun:2})
+  Object.assign(g.heroes[0],{x:CAMPS[1].x-95,y:MID.y})
+  command(g,{order:'follow'})
+  step(g,60)
+  assert(v.hp<SOLDIER_HP)
+  assert(u.x<v.x-20)
+  assert.equal(g.exposed[1],false)
+})
+test('a full speed Follow rush against the AI gives defenders time to intercept',()=>{
+  const g=new Battle(100), camp=CAMPS[1], h=g.heroes[0]
+  let arrived=false
+  for(let i=0;i<60*15;i++) {
+    const dx=camp.x-94-h.x, dy=camp.y-h.y
+    const d=Math.hypot(dx,dy)
+    if (d<12) arrived=true
+    const press = (!i ? Button.horn : 0) | (!h.dash && h.stamina>=25 && d>175 ? Button.dash : 0)
+    command(g,{dx:d>6?dx/d:0,dy:d>6?dy/d:0,auto:true,order:!i?'follow':undefined,press})
+    g.advance(true)
+    g.fx.length=0
+    assert.equal(g.camps[1],CAMP_HP)
+  }
+  assert(arrived,'the commander remains free to outrun the infantry')
+  assert(g.summary().count[0] < 100,'the army has to fight on the way')
 })
 test('Hold guards the point where it was issued and a second press moves that point',()=>{
   const g=quiet(100), h=g.heroes[0]
@@ -77,7 +122,7 @@ test('Hold guards the point where it was issued and a second press moves that po
   assert(ranges(g,0,original)[99] < guardRadius(100))
   const second = {x:h.x,y:h.y}
   command(g,{order:'hold'})
-  step(g,210)
+  step(g,600)
   const remote=unpack(pack(g))
   assert(dist2(remote.heroes[0].post!,second)<.001**2)
   assert.equal(remote.heroes[0].orderTick,291)
@@ -121,7 +166,7 @@ test('Follow helps siege a camp when you lead the army into its perimeter',()=>{
   const g=quiet(40)
   g.heroes[0].x=CAMPS[1].x-100
   command(g,{order:'follow'})
-  step(g,60*12)
+  step(g,60*22)
   assert(g.camps[1]<CAMP_HP)
 })
 test('Charge advances and attacks independently when the commander stays at home',()=>{

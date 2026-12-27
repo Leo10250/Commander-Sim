@@ -1,7 +1,8 @@
 import { Army, type Infantry } from './army'
 import {
   AXE, Button, CAMPS, CAMP_HP, CAMP_RADIUS, CD, CHARGE_TIME, DASH, HERO_HP, MID, MOVES,
-  LIGHT_VS_ARMOR, PARRY, RETURN_TIME, RUN_SPEED, SIDES, STAMINA, STEP, bounds, clamp, dist2,
+  LIGHT_VS_ARMOR, PARRY, REPLACEMENT_DELAY, RETURN_TIME, RUN_SPEED, SIDES, STAMINA, STEP,
+  TROOP_SIEGE_DAMAGE, bounds, clamp, dist2,
   facing, foe, hits, isStrike, isWinding, movementFactor, neutral, sign,
   type Action, type Army as ArmySize, type Effect, type Fighter, type FxKind, type Input,
   type Outcome, type Pair, type Side, type Strike, type Summary, type Vec,
@@ -136,11 +137,11 @@ export class Battle {
   campHit(side: Side, damage: number, from: Vec) {
     if (!this.exposed[side] || !this.camps[side]) return
     this.camps[side] = Math.max(0, this.camps[side] - damage)
-    if (damage > 7 || this.tick % 10 === 0) this.emit('siege', side, CAMPS[side], facing(from, CAMPS[side]), damage)
+    if (damage > TROOP_SIEGE_DAMAGE || this.tick % 10 === 0) this.emit('siege', side, CAMPS[side], facing(from, CAMPS[side]), damage)
   }
 
   fallen(u: Infantry) {
-    u.rest = 12 + (u.slot % 9) * 0.45
+    u.rest = REPLACEMENT_DELAY
     if (this.army.chops[u.side]?.slot === u.slot) {
       this.army.chops[u.side] = null
       this.emit('interrupt', foe(u.side), u)
@@ -219,11 +220,11 @@ export class Battle {
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
     if (cmd.order && this.size) this.army.command(h,cmd.order,this.tick)
-    if (h.act === 'dead') return
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)
     h.dash = elapse(h.dash); h.rush = elapse(h.rush); h.bash = elapse(h.bash)
     h.horn = elapse(h.horn); h.buff = elapse(h.buff)
+    if (h.act === 'dead') return
     m.infantryGrace = elapse(m.infantryGrace)
     m.parryLock = elapse(m.parryLock); m.guardLock = elapse(m.guardLock)
     m.combo = elapse(m.combo)
@@ -340,12 +341,21 @@ export class Battle {
       h.downs++
       h.back = RETURN_TIME
       this.emit('defeat', s, h)
-    } else {
-      this.army.troops[s][h.slot].rest = 12
+    } else if (h.slot >= 0) {
+      this.army.troops[s][h.slot].rest = REPLACEMENT_DELAY
       this.emit('fall', s, h)
     }
-    const unit = this.army.closest(s, h) ?? this.army.troops[s].reduce((a, b) => a.rest < b.rest ? a : b)
-    if (!unit.hp) this.army.reinforce(unit, true)
+    const unit = this.army.closest(s, h)
+    if (!unit) {
+      // No free bodies. Watch the home camp and keep the original clock.
+      // A normal wave may provide another soldier before the timer expires.
+      h.slot = -1
+      h.x = CAMPS[s].x; h.y = CAMPS[s].y
+      h.moving = false; h.stamina = 0; h.hurt = 0
+      change(h,'dead')
+      return
+    }
+    if (this.army.chops[s]?.slot === unit.slot) this.army.chops[s] = null
     h.slot = unit.slot
     h.x = unit.x; h.y = unit.y; h.hp = unit.hp
     h.dir = facing(h, enemy); h.stamina = 100
@@ -359,18 +369,20 @@ export class Battle {
     const side = h.side
     // Return the possessed body to its own squad without creating an extra soldier.
     const unit = this.army.troops[side][h.slot]
-    unit.x = h.x; unit.y = h.y; unit.hp = h.hp; unit.rest = h.hp > 0 ? 0 : 12
+    if (unit) {
+      unit.x = h.x; unit.y = h.y; unit.hp = h.hp; unit.rest = h.hp > 0 ? 0 : REPLACEMENT_DELAY
+    }
     h.slot = -1
     const enemies = this.army.troops[foe(side)]
     const opp = this.heroes[foe(side)]
     const safe = (p: Vec) => dist2(p, opp) > 220 ** 2 && !enemies.some(u => u.hp && dist2(p, u) < 115 ** 2)
     const home = CAMPS[side]
     const candidates: Vec[] = [
-      { x: h.x - sign(side) * 180, y: h.y },
+      ...(unit ? [{ x: h.x - sign(side) * 180, y: h.y }] : []),
       { x: home.x + sign(side) * 150, y: home.y },
       { x: home.x, y: home.y - 175 }, { x: home.x, y: home.y + 175 },
     ]
-    const where = candidates.find(p => sign(side) * (p.x - MID.x) < 120 && safe(p)) ?? candidates[2]
+    const where = candidates.find(p => sign(side) * (p.x - MID.x) < 120 && safe(p)) ?? candidates.at(-1)!
     h.x = where.x; h.y = where.y; h.invuln = 1.2
     h.hp = HERO_HP; h.stamina = 100; h.hurt = 0
     this.mem[side] = memory()
@@ -382,9 +394,10 @@ export class Battle {
   private bot() {
     const h = this.heroes[1], player = this.heroes[0]
     const cmd = neutral()
+    if (!h.hp) { this.input(1,cmd); return }
     const camp = CAMPS[0]
     const victim = this.army.closest(0, h, 145)
-    const target = dist2(h, player) < 265 ** 2 || !this.size ? player : victim ?? camp
+    const target = (player.hp && dist2(h, player) < 265 ** 2) || !this.size ? player : victim ?? camp
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
     const move = d > (target === camp ? 95 : 51) ? 1 : d < 36 ? -0.5 : 0
@@ -439,26 +452,31 @@ export class Battle {
       if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
     }
     if (this.tick % 2 === 0) this.army.update(this)
+    let switched = false
     for (const s of SIDES) {
       const h = this.heroes[s]
       if (this.size) {
-        if (h.back && !(h.back = elapse(h.back))) this.returnHero(h)
-        else if (h.hp <= 0) this.takeover(h)
+        if (h.back && !(h.back = elapse(h.back))) { this.returnHero(h); switched = true }
+        else if (h.hp <= 0 && (h.act !== 'dead' || this.army.count(h) > 0)) {
+          this.takeover(h); switched = true
+        }
       } else if (!h.hp) {
         change(h, 'dead')
         this.emit('defeat', s, h)
       }
     }
+    if (switched) this.army.updateCamps(this)
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
     if (!a || !b || this.tick >= 60 * 600) this.outcome = a === b ? 'draw' : a > b ? 0 : 1
   }
 
   summary(): Summary {
-    const count = (s: Side) => this.army.troops[s].reduce((n, u) => n + Number(u.hp > 0), this.heroes[s].back ? 1 : 0)
+    const count = (s: Side) => this.army.count(this.heroes[s])
     return {
       round: this.round, tick: this.tick, size: this.size, heroes: this.heroes, camps: this.camps,
       exposed: this.exposed, chops: this.army.chops, outcome: this.outcome, fx: this.fx.splice(0), count: [count(0), count(1)],
+      reserves: this.army.reserves, wave: this.army.wave,
     }
   }
 }

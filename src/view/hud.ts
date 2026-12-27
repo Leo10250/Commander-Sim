@@ -26,7 +26,8 @@ export class Hud {
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong></span></div>
-      <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div></div>`
+      <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
+      ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
     const hotkey = ([id, word, key]: typeof commands[number]) => `<button class="skill" data-skill="${id}" aria-label="${t(id)}" title="${t(word)}">
       ${sigil(id)}<span class="shade"></span><b></b><kbd>${key === 'space' ? t('space') : key}</kbd></button>`
     this.root.innerHTML = `<div class="scoreboard">
@@ -53,6 +54,10 @@ export class Hud {
     const timer = find('.timer')
     const bars = SIDES.map(s => find('.team.' + team(s) + ' .meter i'))
     const counts = SIDES.map(s => find('.team.' + team(s) + ' .count'))
+    const supply = size ? SIDES.map(s => ({
+      remaining:find('.team.' + team(s) + ' .remaining'), eta:find('.team.' + team(s) + ' .eta'),
+      last:-1, added:0, until:0,
+    })) : null
     const skills = commands.slice(0,size ? 6 : 5).map(([id]) => {
       const el = find('[data-skill="' + id + '"]')
       return {id,el, shade:el.querySelector('span')!, number:el.querySelector('b')!}
@@ -70,14 +75,29 @@ export class Hud {
     let lastTick = -10
     this.update = (f, ping, auto) => {
       const h = f.heroes[me], enemy = foe(me)
-      const max = h.back ? SOLDIER_HP : HERO_HP
+      const waiting = h.act === 'dead' && h.back > 0
+      const max = h.slot >= 0 ? SOLDIER_HP : HERO_HP
       text(timer,clock(Math.ceil(600 - f.tick / 60)))
       for (const s of SIDES) {
         width(bars[s], size ? f.camps[s] / CAMP_HP : f.heroes[s].hp / HERO_HP)
         text(counts[s], String(size ? f.count[s] : Math.ceil(f.heroes[s].hp)))
         bars[s].classList.toggle('exposed', f.exposed[s])
+        if (supply) {
+          const bar = supply[s]
+          const left = f.reserves[s]
+          if (bar.last > left) {
+            bar.added = bar.last-left
+            bar.until = f.tick+120
+          }
+          bar.last = left
+          text(bar.remaining,String(left))
+          const arrived = f.tick < bar.until
+          bar.eta.classList.toggle('arrived',arrived)
+          text(bar.eta, arrived ? t('reinforcements') + ' +' + bar.added :
+            !left ? t('exhausted') : f.wave[s] ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') : '')
+        }
       }
-      text(who,t(h.back ? 'soldier' : 'commander'))
+      text(who,t(waiting ? 'waitingReturn' : h.back ? 'soldier' : 'commander'))
       text(buff,h.buff > 0 ? t('horn') + ' ' + Math.ceil(h.buff) + t('sec') : '')
       width(hp,h.hp / max); width(stamina, h.stamina / 100)
       text(hpText, Math.ceil(h.hp) + ' / ' + max)
@@ -85,7 +105,7 @@ export class Hud {
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
       for (const {id,el,number,shade} of skills) {
-        const locked = !!h.back && (id === 'rush' || id === 'horn')
+        const locked = waiting || (!!h.back && (id === 'rush' || id === 'horn'))
         const cd = id === 'attack' || id === 'block' ? 0 : h[id]
         const pct = id === 'attack' || id === 'block' ? 0 : cd / CD[id]
         el.toggleAttribute('disabled', locked)
@@ -98,17 +118,23 @@ export class Hud {
       if (size && orderTick !== h.orderTick) {
         orderTick = h.orderTick
         for (const el of orders) el.setAttribute('aria-pressed',String(h.order === el.dataset.order))
-        text(status,t(h.order === 'hold' ? 'defending' : h.order === 'follow' ? 'following' : 'advancing'))
         text(confirmation,t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'))
       }
-      confirmation.hidden = !size || orderTick <= 0 || f.tick-orderTick >= 132
+      if (size) {
+        const active = h.order === 'hold' ? 'defending' : h.order === 'follow' ? 'following' : 'advancing'
+        text(status,t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+      }
+      confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick-orderTick >= 132
       back.hidden = !h.back
-      if (h.back) text(back, t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
-      const notice = !size ? '' : f.exposed[me] ? t('warn') :
-        f.exposed[enemy] ? t('strike') : dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60)**2 ? t('bring') : ''
+      if (h.back) text(back, (waiting ? t('waitingReturn') + ' · ' : '') + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
+      const attacking = f.exposed[enemy] && dist2(CAMPS[enemy],h) < (SIEGE_RADIUS + 60)**2
+      const notice = !size || waiting ? '' : attacking ? t('strike') :
+        f.exposed[me] && f.count[me] ? t('warn') : !f.count[enemy] ? t('openCamp') :
+        !f.count[me] ? t('noGuard') : f.exposed[enemy] ? t('strike') :
+        dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60)**2 ? t('bring') : ''
       alert.hidden = !notice
       text(alert,notice)
-      alert.classList.toggle('danger',f.exposed[me])
+      alert.classList.toggle('danger',notice === t('warn') || notice === t('noGuard'))
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap,f,me)
@@ -145,6 +171,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
   }
   for (const s of [foe(me),me]) {
     const h = f.heroes[s]
+    if (!h.hp) continue
     const x = h.x*X, y = h.y*Y
     g.beginPath();g.moveTo(x,y-12);g.lineTo(x+10,y);g.lineTo(x,y+12);g.lineTo(x-10,y);g.closePath()
     g.fillStyle = me === s ? '#ffe852' : s ? '#ff6043' : '#52afff'

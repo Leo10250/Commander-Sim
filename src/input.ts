@@ -1,4 +1,4 @@
-import { Button, ORDERS, clamp, neutral, type Input, type Order } from './game/model'
+import { Button, MARCH_SPEED, ORDERS, RUN_SPEED, clamp, neutral, type Input, type Order } from './game/model'
 
 type Bindings = {
   active: () => boolean
@@ -15,7 +15,7 @@ const keys: Record<string, number> = {
   KeyJ: Button.attack, KeyK: Button.block, Space: Button.dash, KeyQ: Button.bash,
   KeyE: Button.rush, KeyR: Button.horn,
 }
-const directions = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']
+const directions = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight']
 const axis = (held: Set<string>, a: string,b: string) => held.has(a) || held.has(b) ? 1 : 0
 export class Controls {
   private keys = new Set<string>()
@@ -148,7 +148,9 @@ export class Controls {
     const dy = this.stick ? this.dy : axis(this.keys, 'KeyS','ArrowDown') - axis(this.keys, 'KeyW','ArrowUp')
     let held = 0
     for (const bit of this.buttons.values()) held |= bit
-    return { dx, dy, aim: this.mouse ? this.callbacks.aim(this.mouse.x,this.mouse.y) : null,
+    const march = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
+    const scale = march ? MARCH_SPEED / RUN_SPEED / Math.max(1,Math.hypot(dx,dy)) : 1
+    return { dx: dx*scale, dy: dy*scale, aim: this.mouse ? this.callbacks.aim(this.mouse.x,this.mouse.y) : null,
       held: held & 3, press: 0, auto: this.callbacks.auto() }
   }
 

@@ -1,4 +1,4 @@
-import { ARMIES, CAMP_HP, HERO_HP, ORDERS, SIDES, clamp,
+import { ARMIES, CAMP_HP, HERO_HP, ORDERS, SIDES, WAVE_PERIOD, clamp, reserveSize,
   type Fighter, type Frame, type Input, type Pair, type Summary, type Unit } from './model'
 import type { Battle } from './battle'
 
@@ -29,11 +29,14 @@ function fighter(h: Fighter) {
 function valid(s: Summary) {
   if (!s || !ARMIES.includes(s.size) || !Number.isSafeInteger(s.round) ||
       !Number.isSafeInteger(s.tick) || s.tick < 0 || s.tick > 36000 ||
-      ![s.heroes,s.chops,s.camps,s.count,s.exposed].every(a => Array.isArray(a) && a.length === 2) ||
+      ![s.heroes,s.chops,s.camps,s.count,s.reserves,s.wave,s.exposed].every(a => Array.isArray(a) && a.length === 2) ||
       !Array.isArray(s.fx) || s.fx.length > 96 || ![null,'draw',0,1].includes(s.outcome)) return false
   for (const side of SIDES) {
     const h = s.heroes[side], c = s.chops[side]
-    if (!fighter(h) || h.side !== side || !Number.isFinite(s.count[side]) ||
+    if (!fighter(h) || h.side !== side ||
+        !Number.isInteger(s.count[side]) || s.count[side]<0 || s.count[side]>s.size ||
+        !Number.isInteger(s.reserves[side]) || s.reserves[side]<0 || s.reserves[side]>reserveSize(s.size) ||
+        !Number.isFinite(s.wave[side]) || s.wave[side]<0 || s.wave[side]>WAVE_PERIOD ||
         !Number.isFinite(s.camps[side]) || s.camps[side] < 0 || s.camps[side] > CAMP_HP) return false
     if (c !== null && (!c || !Number.isInteger(c.slot) || c.slot < 0 || c.slot >= s.size ||
         !Number.isFinite(c.dir) || !Number.isFinite(c.time))) return false

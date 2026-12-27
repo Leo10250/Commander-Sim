@@ -1,3 +1,5 @@
+import { WAVE_PERIOD, reserveSize, waveLimit } from './game/model'
+
 // The language and control preferences belong to this browser, never the room.
 export const phrases = {
   title: ['Commander Sim', '军团统帅'],
@@ -35,9 +37,9 @@ export const phrases = {
   duelName: ['Commander duel', '统帅对决'],
   armyName: ['Camp assault', '突袭军营'],
   objectiveDuel: ['Defeat the rival commander in a single life.', '一命定胜负，击败敌方统帅。'],
-  objectiveArmy: ['Escort your troops into the enemy camp’s ring, then destroy the camp.', '带领士兵进入敌营周围的虚线圈，摧毁敌营。'],
+  objectiveArmy: ['Destroy the enemy camp. Bring troops inside its ring or clear the defending army to expose it.', '带兵进入敌营虚线圈，或清空场上的敌方士兵，即可攻击敌营。摧毁敌营获胜。'],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
-  tipArmy: ['If you fall, fight as infantry until you return in 30 seconds.', '统帅倒下后可操控步兵继续作战，30 秒后统帅回归。'],
+  tipArmy: ['If you fall, control a surviving soldier until you return in 30 seconds.', '统帅倒下后可操控幸存的士兵，30 秒后统帅回归。'],
   start: ['Start battle', '开始战斗'],
   enter: ['Enter the six-character code from your host.', '输入房主分享的六位房间码。'],
   invalid: ['Check the code. It uses A–Z and 2–9, excluding I and O.', '请检查房间码。仅包含字母和数字 2–9，不含 I 和 O。'],
@@ -105,28 +107,32 @@ export const phrases = {
   rush: ['Armored rush', '霸体突进'],
   rushInfo: ['Rush through a line of enemies', '突进并打击沿途敌人'],
   horn: ['Battle horn', '战斗号角'],
-  hornInfo: ['Boost troop speed and attacks for 6s', '提升全军移速和攻速，持续 6 秒'],
+  hornInfo: ['Troops attack faster for 6s', '提升全军攻速，持续 6 秒'],
+  march: ['Walk at infantry pace', '与步兵同速行军'],
   follow: ['Follow', '跟随'],
   hold: ['Hold here', '就地驻守'],
   charge: ['Charge', '冲锋'],
   explainOrders: ['Follow / Hold here / Charge', '跟随 / 就地驻守 / 冲锋'],
-  following: ['Fighting by your side', '紧跟你，主动迎敌'],
+  following: ['Hold Shift to march', '按住 Shift 与步兵同行'],
+  waveOrders: ['Orders for the next wave', '军令将对下波援军生效'],
+  outOfTroops: ['No troops or reserves', '士兵和预备兵均已耗尽'],
   defending: ['20% less damage from troops', '守旗中 · 受到的士兵伤害降低 20%'],
   advancing: ['Attacking the enemy camp', '向敌方军营进攻'],
-  followInfo: ['Regroup on you, attack nearby enemies and break off when you pull back.', '紧跟你，主动攻击附近的敌人。你撤退时，士兵会脱离战斗并归队。'],
+  followInfo: ['Soldiers regroup and fight beside you at normal speed. Hold Shift while moving to stay with them. Running or dashing leaves them behind.', '士兵会以正常速度向你集结并主动迎敌。移动时按住 Shift 与步兵同行，奔跑或闪避会拉开距离。'],
   holdInfo: ['Plant a flag here. Soldiers defend the ring and take 20% less damage from enemy troops inside it. Press again to move the flag.', '在脚下插旗。士兵会守卫圈内区域，在圈内受到的敌军士兵伤害降低 20%。再次下令可将旗帜移到你脚下。'],
   chargeInfo: ['Advance on the enemy camp and attack enemies along the way.', '全军向敌营推进，主动攻击沿途的敌人。'],
   flagPlaced: ['Flag planted · Press 2 at a new spot to move it', '已插旗 · 在新位置再次按 2 即可移旗'],
   followSent: ['Regroup and fight beside me!', '跟我来，迎击附近的敌人！'],
   chargeSent: ['Charge the enemy camp!', '全军冲锋，直取敌营！'],
-  ordersTip: ['1 brings the army to fight beside you. 2 plants a flag at your feet. Inside the ring, soldiers take 20% less damage from troops. Press 2 again to move it. 3 sends everyone to attack the enemy camp.', '按 1 让士兵跟随你并主动迎敌。按 2 在脚下插旗驻守，圈内士兵受到的敌军士兵伤害降低 20%，再按 2 可移旗。按 3 让全军进攻敌营。'],
+  ordersTip: ['1 calls soldiers to fight beside you. Hold Shift while moving to keep pace. 2 plants a flag. Inside the ring, soldiers take 20% less damage from troops. Press 2 again to move it. 3 sends everyone to attack the enemy camp.', '按 1 让士兵跟随你并主动迎敌。移动时按住 Shift 与步兵同行。按 2 在脚下插旗驻守，圈内士兵受到的敌军士兵伤害降低 20%，再按 2 可移旗。按 3 让全军进攻敌营。'],
   orders: ['Army orders', '军令'],
   moveTip: ['Your fighter has a gold arrow. Move to face a target, or aim with the mouse. J and K switch back to keyboard aim.', '金色箭头指向你。移动时自动转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。'],
   autoTip: ['Press F for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.', '按 F 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。'],
   guardTip: ['Block just before impact to stagger an attacker and restore 15 stamina. Holding guard drains stamina on hits. Hits from behind bypass guard.', '命中前一刻格挡可使对手硬直并恢复 15 点体力。持续格挡会在受击时消耗体力。背后受击无法格挡。'],
   powerTip: ['Heavy swings cost 20 stamina. Bash a charging foe in the red fan. Dodge sideways out of a red lane for 25 stamina. A bash cannot stop an armored rush.', '重斩消耗 20 点体力。看到红色扇形时，可用盾击打断蓄力。红色长条代表霸体突进，无法用盾击打断，消耗 25 点体力向侧面闪避。'],
   axeTip: ['An exclamation mark warns of a heavy axe swing. Cut the soldier down, bash, parry or step out of the fan.', '感叹号提示斧兵即将重劈。可以击倒斧兵、用盾击打断、招架或走出扇形区域。'],
-  campTip: ['Only attack a camp when your soldiers are inside its ring. Fallen troops return in waves. You can still give orders as infantry, but lose heavy attacks, rush and horn.', '友军进入敌营虚线圈后才能攻打敌营。阵亡的士兵会陆续归队。操控步兵时仍可下达军令，但不能使用重斩、突进和号角。'],
+  campTip: ['Your camp is exposed if enemy soldiers enter its ring or your field army is wiped out. Reserves are limited. Each wave spends reserves to fill gaps.', '敌军士兵进入军营虚线圈，或我方场上士兵全部阵亡时，我方军营就会暴露。预备兵有限，每波增援都会消耗预备兵。'],
+  respawnTip: ['Your commander returns after 30 seconds. Fight as infantry in the meantime. If nobody is left, watch your camp until a wave or your commander arrives. Only camp health decides an army battle.', '统帅阵亡后 30 秒回归，期间可操控步兵继续作战。无兵可用时，在我方军营等待援军或统帅回归。军团战只看军营生命值判定胜负。'],
   winTip: ['After 10 minutes, the side with more camp health wins. In a duel, the commander with more health wins. Ties are draws.', '限时 10 分钟。结束时军营剩余生命值较高的一方获胜，单挑则比较统帅生命值。相同则为平局。'],
   combat: ['Combat', '战斗'],
   trackpad: ['Keyboard & trackpad', '键盘和触控板'],
@@ -144,6 +150,13 @@ export const phrases = {
   stamina: ['Stamina', '体力'],
   camp: ['Camp', '军营'],
   soldiers: ['Soldiers', '士兵'],
+  reserves: ['Reserves', '预备兵'],
+  nextWave: ['Wave in', '增援倒计时'],
+  reinforcements: ['Arrived', '增援'],
+  exhausted: ['Depleted', '已耗尽'],
+  waitingReturn: ['No soldiers left', '暂无可用士兵'],
+  openCamp: ['Enemy troops down · Strike their camp!', '敌方士兵已全灭，直取敌营！'],
+  noGuard: ['Your camp is undefended', '我方军营无人守卫'],
   exposed: ['Exposed', '可攻击'],
   warn: ['Defend your camp!', '保卫我方军营！'],
   strike: ['Strike the enemy camp!', '进攻敌方军营！'],
@@ -187,6 +200,10 @@ const initial = setting('language', navigator.language.toLowerCase().startsWith(
 export let zh = initial === 'zh-CN'
 export const t = (word: Word): string => phrases[word][zh ? 1 : 0]
 export const combatText = (word: string) => t(word as Word)
+export function supplyText(n:number) {
+  return zh ? `每方 ${reserveSize(n)} 名预备兵，每 ${WAVE_PERIOD} 秒最多增援 ${waveLimit(n)} 人。` :
+    `${reserveSize(n)} reserves per side · Up to ${waveLimit(n)} every ${WAVE_PERIOD}s`
+}
 export function language(chinese: boolean) {
   zh = chinese
   document.documentElement.lang = chinese ? 'zh-CN' : 'en'

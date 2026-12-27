@@ -5,10 +5,16 @@ export const ARMIES = [0, 40, 100, 250] as const
 export type Army = (typeof ARMIES)[number]
 export const STEP = 1 / 60
 export const RETURN_TIME = 30
+export const WAVE_PERIOD = 20
+export const REPLACEMENT_DELAY = 18
+export const reserveSize = (n:number) => Math.floor(n / 2)
+export const waveLimit = (n:number) => Math.ceil(n * .15)
+export const TROOP_SIEGE_DAMAGE = 9
 export const HERO_HP = 600
 export const SOLDIER_HP = 48
-export const CAMP_HP = 2100
+export const CAMP_HP = 3000
 export const RUN_SPEED = 205
+export const MARCH_SPEED = 60
 export const DASH = 128
 export const CAMP_RADIUS = 66
 export const SIEGE_RADIUS = 132
@@ -126,6 +132,8 @@ export type Summary = {
   size: Army
   heroes: Pair<Fighter>
   count: Pair<number>
+  reserves: Pair<number>
+  wave: Pair<number>
   chops: Pair<Chop | null>
   camps: Pair<number>
   exposed: Pair<boolean>

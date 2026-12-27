@@ -1,4 +1,4 @@
-import { FIELD, RUN_SPEED, clamp, dist2, guardRadius, sign, type Fighter, type Side, type Vec } from './model'
+import { FIELD, clamp, dist2, guardRadius, sign, type Fighter, type Side, type Vec } from './model'
 import type { Infantry } from './army'
 
 // A compact staggered formation leaves room for friendly units to pass the
@@ -99,14 +99,5 @@ export class Formation {
     if (!this.moving || d < 72 ** 2) return true
     const behind = (target.x-this.anchor.x)*this.direction.x + (target.y-this.anchor.y)*this.direction.y
     return behind >= -54
-  }
-
-  speed(u: Infantry, follow: boolean, pursuing: boolean, surge:boolean, distance:number) {
-    // Follow must keep up with a 205 unit/s run and recover the gap after a
-    // dash. A unit committing to a target loses its catch-up sprint.
-    const speed = pursuing ? 102 + (u.speed - 66) : follow ?
-      RUN_SPEED + 35 + clamp((distance-38)*.55,0,96) :
-      distance > 95 ? 177 : 112
-    return speed * (surge ? pursuing ? 1.46 : 1.15 : 1)
   }
 }

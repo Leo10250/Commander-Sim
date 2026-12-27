@@ -209,6 +209,7 @@ legend { font-weight:700; font-size:17px; padding:0; margin-bottom:6px; text-ali
 .brief { padding:14px; background:#0c203e; align-items:flex-start; gap:12px }
 .brief b { color:#ffe092 }
 .brief p { font-size:15px; margin-top:4px }
+.brief .supply-rule { color:#ffdf92; font-weight:700 }
 .brief .badge { margin-top:2px }
 .toggle { width:100%; justify-content:space-between }
 .toggle b { font-size:17px; display:block }

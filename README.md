@@ -15,13 +15,25 @@ Lead a pixel-art army or challenge another commander to a duel. Two players can 
 
 Start with a duel to learn the timing. A gold arrow marks your fighter. A red fan warns of a heavy swing. Press Q to interrupt it, dodge, or guard at the moment of impact. An exclamation mark identifies an axe soldier about to swing. A red lane signals an armored rush. Dodge sideways or parry it. A bash cannot stop a rush.
 
-In a camp assault, lead troops into the enemy camp’s dashed circle. The camp is vulnerable while your soldiers are inside. Troops return after falling. If your commander falls, fight as a regular soldier for 30 seconds. You can still dodge, guard, bash, attack and give orders. Losing a soldier does not reset the clock. If the 10-minute timer expires, the side with more camp health wins. Duels compare commander health. Equal scores give a draw.
+## Camp assault
+
+Destroy the enemy camp to win. You can damage it while a friendly soldier is inside its dashed circle or while the enemy has no soldiers on the field. The camp can regain protection when reinforcements arrive. Losing every soldier leaves the battle in progress. After 10 minutes the side with more camp health wins. Duels compare commander health. Equal scores give a draw.
+
+| Starting soldiers per side | Total reserves per side | Maximum per wave |
+| ---: | ---: | ---: |
+| 40 | 20 | 6 |
+| 100 | 50 | 15 |
+| 250 | 125 | 38 |
+
+The first loss starts a 20-second wave timer. Every 20 seconds, reserves fill the oldest gaps at the home camp. Each gap must be at least 18 seconds old. The timer stops when the ranks are full or reserves run out. The scoreboard shows living soldiers, reserves and the next wave for both sides.
+
+Your commander returns 30 seconds after falling. Until then you can take over a surviving soldier, dodge, guard, bash, attack and issue orders. Each new loss leaves the original timer running. If nobody is left, the camera follows your camp until a wave gives you another soldier or your commander returns.
 
 ## Controls
 
 ### Army orders
 
-- **1 · Follow** brings your troops into a close escort. They attack nearby threats, break off when you retreat and help strike the camp if you enter its perimeter.
+- **1 · Follow** calls soldiers to protect you at their normal speed. Hold **Shift** while moving to march with them. Sprinting ahead or dashing opens a gap. Soldiers fight through enemies in their path, disengage when you retreat and help attack the camp when you enter its perimeter.
 - **2 · Hold here** plants a flag at your feet. Soldiers intercept intruders and return to guard the flag. Inside the ring they take 20% less damage from enemy soldiers. Commander strikes still deal full damage. Move and press 2 again to reposition the flag.
 - **3 · Charge** sends the army toward the enemy camp, attacking along the way. You can go elsewhere while it advances.
 
@@ -30,6 +42,7 @@ In a camp assault, lead troops into the enemy camp’s dashed circle. The camp i
 | Action | Keyboard | Mouse option |
 | --- | --- | --- |
 | Move and face | W A S D or arrow keys | Move the pointer to aim independently |
+| March with your troops | Hold Shift while moving | |
 | Slash / heavy swing | Tap / hold J | Left click / hold |
 | Guard / parry | Hold K / tap just before impact | Right click |
 | Dodge through units | Space | |
@@ -39,7 +52,7 @@ In a camp assault, lead troops into the enemy camp’s dashed circle. The camp i
 | Zoom | + / − | Scroll |
 | Menu and help | Esc | Top-right menu |
 
-**On a trackpad** turn on auto-attack and move to face nearby targets. Tap J or K to return to keyboard aim. Auto-attack only performs free basic swings in front of you. Your movement, defense and abilities stay manual. A heavy swing costs 20 stamina and a dodge costs 25. A timed parry restores 15. The six-second battle horn boosts allied movement and attack speed in army battles.
+**On a trackpad** turn on auto-attack and move to face nearby targets. Tap J or K to return to keyboard aim. Auto-attack only performs free basic swings in front of you. Your movement, defense and abilities stay manual. A heavy swing costs 20 stamina and a dodge costs 25. A timed parry restores 15. The battle horn makes your soldiers attack faster for six seconds. Their movement speed stays the same.
 
 ## Connections
 
