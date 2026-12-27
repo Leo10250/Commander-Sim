@@ -1,6 +1,10 @@
 # Commander Sim · Battle for Alder Basin
 
-**[Open the Alder Basin playtest](https://leo10250.github.io/Commender-Sim/alder-basin/)** · [Original demo](https://leo10250.github.io/Commender-Sim/) · [简体中文](README.zh-CN.md)
+**Latest v1 requirements** · [51–74, integration order and design decisions](docs/ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+
+**[Open the Alder Basin playtest](https://leo10250.github.io/Commander-Sim/alder-basin/)** · [Original demo](https://leo10250.github.io/Commander-Sim/) · [简体中文](README.zh-CN.md)
+
+**Build guide** · This page describes playtest 3161b4b, including its lobby presets. The [next-phase design](docs/PROGRESSION.md) and [verification plan](docs/PROGRESSION-TESTS.md) move civilization choices into battle.
 
 Use the **playtest link on both computers**. Look for “Alder Basin · Playtest” on the title screen. A room from the original demo uses a different protocol.
 

@@ -1,6 +1,10 @@
 # 军团统帅 · 桤木谷地之战
 
-**[进入桤木谷地测试版](https://leo10250.github.io/Commender-Sim/alder-basin/)** · [原版演示](https://leo10250.github.io/Commender-Sim/) · [English](README.md)
+**最新 v1 要求** · [51–74、实施顺序和设计取舍](docs/ARMIES.zh-CN.md)优先于此前的军令、队形、编制、恢复与事件规则。
+
+**[进入桤木谷地测试版](https://leo10250.github.io/Commander-Sim/alder-basin/)** · [原版演示](https://leo10250.github.io/Commander-Sim/) · [English](README.md)
+
+**版本说明**　下文介绍测试版 3161b4b。下一阶段的[文明发展与探索设计](docs/PROGRESSION.zh-CN.md)及[验证计划](docs/PROGRESSION-TESTS.zh-CN.md)将文明选择移至战场。当前版本仍有大厅预设。
 
 **两台电脑都要打开测试版链接**。请确认标题下方写着“桤木谷地 · 测试版”。原版演示的房间与本版不兼容。
 
