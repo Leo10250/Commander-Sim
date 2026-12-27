@@ -309,9 +309,13 @@ export type Maintenance = {
   queue:Partial<Record<number,typeof QUEUES[number]>>
   /** Unsafe, recently dismantled economy pads, indexed by site and type. */
   blocked?:Partial<Record<number,number>>
+  /** Finds inside sealed hostile walls may have their own crew. Bits for pickup and study. */
+  recovery?:Partial<Record<number,number>>
 }
 export type WorksOrder={
   action:typeof WORKS[number]
+  /** A queue choice cannot follow a different job on the same structure. */
+  purpose?:'mend'|'fort'|'castle'
   site:number
   raised:number
   slot:number

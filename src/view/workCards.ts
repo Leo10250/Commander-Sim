@@ -1,5 +1,5 @@
 import { CAMPS, type Frame, type Side, type Vec } from '../game/model'
-import { AUTOMATION, keyVillage, online, plotLimit, structuresAt } from '../game/map'
+import { keyVillage, online, plotLimit, structuresAt } from '../game/map'
 import { type BasinView } from '../game/content'
 import { join, say, siteName, perMinute } from './insight'
 import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksList'
@@ -43,13 +43,13 @@ export const queues = (f: Frame, s: Side, all: boolean, managing: boolean, busy:
   const locked = disabled || team.editing >= 0
   const status = join(
     active + say(' active', ' 施工'),
-    waiting + (paused ? say(' paused', ' 暂停') : say(' waiting', ' 等候')),
+    waiting + (paused && waiting === support ? say(' paused', ' 暂停') : say(' waiting', ' 等候')),
   )
   const count = place(
     status + ' ▾',
     'queue',
     `aria-label="${say('Manage queue', '管理队列')} · ${status}" ${pressed(managing)}`,
-    support ? 'queued' : '',
+    paused ? 'paused' : support ? 'queued' : '',
   )
   const toggle = (name: string, title: string, enabled: boolean, action: string) =>
     place(
@@ -59,28 +59,30 @@ export const queues = (f: Frame, s: Side, all: boolean, managing: boolean, busy:
       'toggle-work',
     )
   const sweep = say('Repair all', '一键修复')
+  const targets =
+    paused && damaged
+      ? say('Resume · ', '恢复 · ') + damaged
+      : say(damaged + (damaged === 1 ? ' job' : ' jobs'), damaged + ' 项')
   const policies =
     place(allLabel(), 'all', pressed(all)) +
     place(
-      `<span>${sweep}</span><b>${damaged || '–'}</b>`,
+      `<span>${sweep}</span><b>${targets}</b>`,
       'sweep',
       `title="${say('Queue one pass at all owned sites, even with auto repairs off', '为所有己方据点安排一次修复，关闭自动修复时也可使用')}"${off(!damaged || locked)}`,
       'sweep',
     ) +
-    (AUTOMATION
-      ? toggle(
-          say('Repairs', '修复'),
-          say('Automatic safe repairs', '安全时自动修复'),
-          auto,
-          auto ? 'repairOff' : 'repairOn',
-        ) +
-        toggle(
-          say('Upgrades', '升级'),
-          say('Upgrade safe posts automatically', '安全时自动升级防御据点'),
-          improve,
-          improve ? 'upgradeOff' : 'upgradeOn',
-        )
-      : '')
+    toggle(
+      say('Repairs', '修复'),
+      say('Automatic safe repairs', '安全时自动修复'),
+      auto,
+      auto ? 'repairOff' : 'repairOn',
+    ) +
+    toggle(
+      say('Upgrades', '升级'),
+      say('Upgrade safe posts automatically', '安全时自动升级防御据点'),
+      improve,
+      improve ? 'upgradeOff' : 'upgradeOn',
+    )
   return { count, policies, support }
 }
 

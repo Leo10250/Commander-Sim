@@ -9,7 +9,11 @@ import {
   producer,
   editable,
   worksOrder,
+  cancelProjectOrder,
   buildTime,
+  structureHealth,
+  shotRange,
+  wallOffsets,
   SAFE_SECONDS,
   PRODUCER_SECONDS,
 } from '../game/map'
@@ -508,7 +512,12 @@ export class Office {
     }
     if (this.ticket || !f.heroes[s].hp) return
     if (policy.includes(what)) {
-      this.launch({ works: worksOrder(v, -1, what as WorksOrder['action']) })
+      this.launch({
+        works:
+          what === 'cancelProject'
+            ? cancelProjectOrder(v, s)
+            : worksOrder(v, -1, what as WorksOrder['action']),
+      })
       return
     }
     if (what === 'prioritize' || what === 'skipWork') {
@@ -665,13 +674,17 @@ export class Office {
     this.subject = chosen?.key ?? ''
     if (this.confirm && this.confirm !== jobKey(this.task)) this.confirm = ''
     const hint = all
-      ? list.some((r) => r.manual)
-        ? say('Restart unfinished work separately', '未完工的项目需单独重启')
-        : list.some((r) => r.state === 'alert')
-          ? say('Repair all · One shared soldier', '一键修复 · 共用一名士兵')
-          : list.some((r) => r.active)
-            ? say('Work continues as you fight', '施工中 · 可继续作战')
-            : say('No damage · Pick a site to build', '设施完好 · 选择据点建造')
+      ? team.maintenance.paused
+        ? say('Queue paused · Use the count to resume', '队列已暂停 · 点击上方计数恢复')
+        : list.some((r) => r.manual)
+          ? say('Restart unfinished work separately', '未完工的项目需单独重启')
+          : list.some((r) => r.state === 'alert')
+            ? say('Repair all · One shared soldier', '一键修复 · 共用一名士兵')
+            : list.some((r) => r.active)
+              ? say('Work continues as you fight', '施工中 · 可继续作战')
+              : posts.length
+                ? say('Upgrade here or switch on safe upgrades', '可单独升级或开启自动升级')
+                : say('No damage · Pick a site to build', '设施完好 · 选择据点建造')
       : canBuild
         ? lineFor(f, s, i, this.tab, this.swap)
         : ''
@@ -724,19 +737,21 @@ export class Office {
     if (priority && priority !== 'first')
       actions.push(
         place(
-          say('Queue first', '优先排队'),
+          team.maintenance.paused ? say('First + resume', '优先并恢复') : say('Queue first', '优先排队'),
           'prioritize',
           off(busy) + ' title="' + say('Queue first, even if paused', '优先排队，同时恢复队列') + '"',
         ),
       )
-    if (priority && priority !== 'eligible')
+    // On an editable site retain the destructive preview alongside the
+    // repair and priority actions. All sites always offers per-job Skip.
+    if (priority && priority !== 'eligible' && (!canReplace || priority === 'first'))
       actions.push(
         place(
           say('Skip', '跳过'),
           'skipWork',
           off(busy) +
             ' title="' +
-            say('Skip until the next sweep or manual repair', '跳过至下次一键修复或手动修复') +
+            say('Skip this job. Queue first restores it.', '跳过此项，优先排队可恢复') +
             '"',
         ),
       )
@@ -793,19 +808,28 @@ export class Office {
     const cancel = place(say('Back', '返回'), 'reviewBack')
     if (this.mode === 'upgrade') {
       this.task = { works: worksOrder(v, -1, 'upgradeOn') }
-      const desc = `<b>${say('Automatically upgrade safe posts?', '自动升级安全的防御据点？')}</b>
-        <span>${say('One shared soldier, after repairs · No charge', '修复完成后由共用的一名士兵施工 · 免费')}</span>
-        <span>${say('II Fort adds two wall wings · III Castle extends fire', 'II 要塞增加两翼城墙 · III 城堡提高射程')}</span>
-        <span>${say('Turning this off stops new upgrades only', '关闭后停止安排新升级，已开始的工程继续')}</span>`
+      const tier = (k: 'fort' | 'castle') =>
+        join(
+          (k === 'fort' ? 'II ' : 'III ') + t(k),
+          say('HP ', '耐久 ') + structureHealth(k),
+          say('Range ', '射程 ') + shotRange(k),
+          k === 'fort' && say(`+${wallOffsets.length} wall wings`, `增加 ${wallOffsets.length} 段城墙`),
+        )
+      const desc = `<b>${say('Upgrade safe posts this round?', '本局自动升级安全的防御据点？')}</b>
+        <span>${say('1 shared soldier · Repairs first · No charge', '共用一名士兵 · 优先修复 · 免费')}</span>
+        <span>${tier('fort')}</span><span>${tier('castle')}</span>
+        <span>${paused ? say('Queue paused. Resume to start.', '队列已暂停，恢复后才会开工。') : say('Off stops new jobs. Current work continues.', '关闭后不再安排新升级，已开工的继续。')}</span>`
       this.detail(desc, say('Turn upgrades on', '开启自动升级'), allow && !editing, cancel)
       return
     }
     const disabled = !allow || !!this.ticket
     const pause = paused ? 'resumeWork' : 'pauseWork'
-    const desc = `<b>${join(say('Work queue', '施工队列'), support + say(' pending', ' 等候中'))}</b>
-      <span>${say('Repair all queues one pass. A single soldier travels between jobs. Your last guard stays.', '一键修复只排队一次，由一名士兵往返各处施工。最后一人留守。')}</span>
-      <span>${say(`Keep foes away for ${SAFE_SECONDS}s. A shared crew waits ${PRODUCER_SECONDS}s at ruined producers.`, `安全保持 ${SAFE_SECONDS} 秒。生产设施被摧毁后，共用施工队需等 ${PRODUCER_SECONDS} 秒。`)}</span>
-      <span>${say('Pause or cancel waiting jobs. Current work continues.', '仅暂停或取消等候中的工程，已开工的继续施工。')}</span>`
+    const skipped = Object.values(team.maintenance.queue).filter((q) => q === 'skip').length
+    const desc = `<b>${join(say('Work queue', '施工队列'), support + (paused ? say(' paused', ' 暂停') : say(' waiting', ' 等候')), skipped + say(' skipped', ' 跳过'))}</b>
+      <span>${say('Repair all runs once. One soldier travels. The last guard stays.', '一键修复只排队一次，一名士兵往返施工。最后一人留守。')}</span>
+      <span>${say(`Wait ${SAFE_SECONDS}s clear and ${PRODUCER_SECONDS}s after a producer falls.`, `安全保持 ${SAFE_SECONDS} 秒。生产设施被毁后等 ${PRODUCER_SECONDS} 秒。`)}</span>
+      <span>${say('Pause keeps the queue. Cancel skips it. Current work continues.', '暂停会保留队列，取消会跳过等候项。已开工的继续。')}</span>
+      ${skipped ? '<span>' + say('Use Queue first to restore a skipped job.', '选择优先排队可恢复跳过的项目。') + '</span>' : ''}`
     this.detail(
       desc,
       paused ? say('Resume queue', '恢复队列') : say('Pause queue', '暂停队列'),

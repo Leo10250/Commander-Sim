@@ -126,3 +126,16 @@ Fixed 40, seed 127, Blue bow, English, keyboard, first-game hints. One scripted 
 In a separate [stationary target comparison](../../bench/body-notes.md), 51 kinds × 2 seats × J, Auto and movement gave **306 identical cases** between control and M0. Each role moved 86.1 units in 30 steering ticks. No allied HP was restored by any of the five healer types, with manual or Auto controls.
 
 固定每方 40 人，种子 127，英文本机练习，蓝方持弓。9 秒占领灰木村，16 秒建成兵营。蓝方在 60、112、164 秒进入后三个时代，红方为 43、87、143 秒。红方第 55 秒统帅已满级。血月期间，蓝方兵营在第 202 秒停产，209 秒统帅阵亡，接管一名只剩 14 点生命的重装步兵。八秒内先后接管八名士兵，第 233 秒失守。结算显示的六次营救包括解除感染。另测 51 种地面兵，两方各三种操作，基线和 M0 的 306 组记录完全一致，五类治疗兵均无法给友军回血。均为自动化实测，未做人类玩家评测。
+
+## One-hour rematch check · 连续重赛
+
+Each build played three 20-minute, seed 127 matches in the same pair of local Chrome processes. Each army started and finished with 250. Both clients reached tick 72,000 in every round and agreed on three draws. Idle control, concurrent local work, no claim about active battles or other devices. Use `SOAK_SECONDS=3600` and `node bench/link.mjs label 250 --soak` with a fresh label per build.
+
+| After each round, decimal MB after GC | Host | Guest | Listeners, host / guest | Live textures |
+| --- | --- | --- | --- | --- |
+| Control, v17 | 8.397 → 8.545 → 8.535 | 8.248 → 8.393 → 8.368 | 118 / 116 | 57 / 56 |
+| M0, v18 | 8.409 → 8.538 → 8.614 | 8.287 → 8.418 → 8.486 | 118 / 116 | 57 / 56 |
+
+Each retained one document per page. M0 ended about 0.20 MB above its first-round heap. No guest frame above 50 ms. Over 216,000 ticks each, mean worker advance was 1.954 vs 1.049 ms. Typical minute p95 was 4.5 vs 2.4 ms. The 71 vs 16 steps over 16 ms include isolated peaks of 48.9 vs 50.0 ms. Use the short isolated tests above for comparative timings.
+
+每版在本机各连打三场，每场 20 分钟，双方各 250 人，均在第 72,000 帧平局。两端都只保留一份页面，监听器、纹理数量稳定。M0 第三场回收后的内存比第一场多约 0.20 MB。此项主要检查重赛和内存，未模拟持续激战。

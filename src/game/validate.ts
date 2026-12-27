@@ -101,6 +101,11 @@ export function validBasin(v: BasinView, n: number) {
         typeof t.maintenance.blocked!=='object' || Array.isArray(t.maintenance.blocked)||
         Object.entries(t.maintenance.blocked).some(([k,val])=>!integer(+k,0,65)||String(+k)!==k||
           val===undefined||!number(val,.1,12)))) ||
+      (t.maintenance.recovery!==undefined&&(!t.maintenance.recovery ||
+        typeof t.maintenance.recovery!=='object'||Array.isArray(t.maintenance.recovery)||
+        Object.keys(t.maintenance.recovery).length>50||
+        Object.entries(t.maintenance.recovery).some(([k,m])=>!integer(+k,1,10000)||String(+k)!==k||
+          m===undefined||!integer(m,0,3)))) ||
       (t.pending!==undefined && (!t.pending||!t.commitAt||!isProject(t.pending.action)||
         !integer(t.pending.target,-1,9)||t.pending.raised===undefined||!integer(t.pending.raised,0,72000))) ||
       !integer(t.advanceAt,0,72000) ||

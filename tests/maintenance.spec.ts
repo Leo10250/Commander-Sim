@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { fixture, fight, observe, state, pair, shot } from './players'
 import type { Battle } from '../src/game/battle'
-import { AUTOMATION } from '../src/game/map'
 
 const button = (p: Page, key: string) => p.locator('#office [data-office="' + key + '"]').first()
 
@@ -38,7 +37,7 @@ function damaged(game: Battle, automatic: boolean) {
   }
 }
 
-for (const auto of AUTOMATION ? [false, true] : [false]) {
+for (const auto of [false, true]) {
   test(
     'H · three damaged sites per side, local F, a single remote pass and ' +
       (auto ? 'hands-off repair' : 'manual service'),
@@ -134,3 +133,137 @@ for (const auto of AUTOMATION ? [false, true] : [false]) {
     },
   )
 }
+
+// A raiding party and a hostile commander are already in position.
+// The defender's first menu action happens only after automatic relief.
+function raid(game: Battle, red: boolean) {
+  const b = game.basin!
+  b.creatures = []
+  const s = red ? 1 : 0,
+    e = red ? 0 : 1,
+    d = red ? -1 : 1,
+    h = game.heroes[s],
+    intruder = game.heroes[e]
+  const fort = b.buildings.find((p) => p.owner === s && p.kind === 'bastion')!
+  Object.assign(h, { x: fort.x - 106 * d, y: fort.y + 48 })
+  game.army.command(h, 'hold', 0)
+  game.army.command(intruder, 'hold', 0)
+  for (const [i, u] of b.units(e).slice(0, 5).entries()) {
+    Object.assign(u, { x: h.x + d * (29 + i * 7), y: h.y + (i - 2) * 14 })
+  }
+  const site = b.sites[s]
+  site.owner = s
+  const tower = b.land.add(s, s, 'tower', { x: site.x + 94 * d, y: site.y + 112 }, true)
+  b.land.hit(tower, 240, e)
+  b.land.hit(fort, 170, e)
+  Object.assign(intruder, { x: tower.x + 151 * d, y: tower.y })
+}
+
+for (const s of [0, 1] as const)
+  test(
+    'H · repel raiders hands-free, then confirm a remote tower replacement under fire · ' + s,
+    async ({ browser }) => {
+      const { h, g } = await pair(browser, 40)
+      const e = s ? 0 : 1,
+        player = s ? g : h,
+        enemy = s ? h : g
+      try {
+        await observe(h)
+        await fixture(h, '(' + raid.toString() + ')(battle,' + !!s + ')')
+        await fight(h, g)
+        const read = async () => {
+          const f = await state(h),
+            v = f.basin!
+          return {
+            tick: f.tick,
+            me: f.heroes[s],
+            rival: f.heroes[e],
+            foes: f.count[e],
+            fort: v.buildings.find((p) => p.kind === 'bastion' && p.owner === s)!,
+            tower: v.buildings.find((p) => p.site === s && !p.vacant)!,
+          }
+        }
+        const initial = await read()
+        expect(initial.fort.hp).toBeLessThan(initial.fort.max)
+        expect(initial.tower.kind).toBe('tower')
+        await player.keyboard.down('j')
+        await enemy.keyboard.down('k')
+        await shot(player, 'relief-battle-' + s)
+        await expect.poll(async () => (await read()).tick).toBeGreaterThan(90)
+        await player.keyboard.up('j')
+        await enemy.keyboard.up('k')
+        await player.keyboard.press('q')
+        await expect.poll(async () => (await read()).foes, { timeout: 10000 }).toBeLessThan(40)
+        // A tower round pushes the intruder 14 units. Keep pressing the
+        // attack via real movement, or the structure becomes safe again.
+        const closeDistance = async () => {
+          const { rival, tower } = await read()
+          return Math.abs(rival.x - tower.x)
+        }
+        const advance = async () => {
+          if ((await closeDistance()) < 148) return
+          const direction = s ? 'd' : 'a'
+          await enemy.keyboard.down(direction)
+          try {
+            await expect.poll(closeDistance, { timeout: 3000, intervals: [35] }).toBeLessThan(124)
+          } finally {
+            await enemy.keyboard.up(direction)
+          }
+        }
+        await advance()
+        await expect.poll(async () => (await read()).tick).toBeGreaterThan(540)
+        await advance()
+        await expect
+          .poll(async () => (await read()).fort.worker, { timeout: 30000 })
+          .toBeGreaterThanOrEqual(0)
+        await expect(player.locator('#office')).toBeHidden()
+        await shot(player, 'relief-crew-' + s)
+        await advance()
+        await expect.poll(async () => (await read()).fort.hp, { timeout: 18000 }).toBe(initial.fort.max)
+        await advance()
+        const held = await read()
+        expect(held.tower.worker).toBe(-1)
+        expect(held.tower.hp).toBe(initial.tower.hp)
+        expect(held.tower.clear).toBeGreaterThan(11)
+        expect(held.rival.hp).toBeLessThan(initial.rival.hp)
+        expect(Math.abs(held.me.x - held.tower.x)).toBeGreaterThan(360)
+        await shot(enemy, 'relief-raider-' + e)
+        await player.keyboard.press('b')
+        await button(player, 'site/' + s).click()
+        await button(player, 'pick/tower').click()
+        await button(player, 'submit').click()
+        await button(player, 'replace').click()
+        await button(player, 'pick/range').click()
+        await button(player, 'submit').click()
+        await expect(button(player, 'submit')).toContainText(s ? '确认' : 'Confirm')
+        expect((await read()).tower.serial).toBe(held.tower.serial)
+        await shot(player, 'relief-confirm-' + s)
+        await button(player, 'submit').click()
+        await expect.poll(async () => (await read()).tower.kind).toBe('range')
+        const start = await read()
+        expect(start.tower.serial).not.toBe(held.tower.serial)
+        expect(start.tower.worker).toBeGreaterThanOrEqual(0)
+        expect(start.tower.progress).toBeLessThan(1)
+        await player.keyboard.press('Escape')
+        await expect.poll(async () => (await read()).tower.progress, { timeout: 24000 }).toBe(1)
+        const end = await read()
+        expect(end.tower.hp).toBeGreaterThan(0)
+        expect(end.tower.worker).toBe(-1)
+        expect(Math.abs(end.me.x - end.tower.x)).toBeGreaterThan(360)
+        await shot(enemy, 'relief-end-' + e)
+        console.log(
+          'defense',
+          s,
+          held.foes,
+          held.tick,
+          held.tower.hp,
+          held.rival.hp,
+          start.tick,
+          end.tick,
+          end.me.hp,
+        )
+      } finally {
+        await Promise.all([h.close(), g.close()])
+      }
+    },
+  )

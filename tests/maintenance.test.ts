@@ -4,8 +4,8 @@ import { field } from './fixture'
 import { CAMPS, dist2, foe, neutral, SIDES, type Side } from '../src/game/model'
 import { TYPES, type Structure, type WorksOrder } from '../src/game/content'
 import {
-  AUTOMATION,
   choices,
+  cancelProjectOrder,
   economicPoint,
   expectPlot,
   landmarkPoint,
@@ -20,7 +20,7 @@ import { validBasin } from '../src/game/validate'
 
 function prepared(s: Side = 0) {
   const env = field(40, {}, 'merchant')
-  const { b, tick, input, game } = env
+  const { b, input, game } = env
   const m = b.creatures[0]
   b.creatures = []
   game.army.reserves = [0, 0]
@@ -28,11 +28,8 @@ function prepared(s: Side = 0) {
     units = b.units(s)
   const order = (action: WorksOrder['action'], p?: Structure) =>
     input({ works: worksOrder(b, p?.site ?? -1, action, p ? b.buildings.indexOf(p) : -1) }, s)
-  if (AUTOMATION) {
-    order('repairOff')
-    input({ works: worksOrder(b, -1, 'repairOff') }, foe(s))
-    tick(2)
-  }
+  b.land.request(s, worksOrder(b, -1, 'repairOff'))
+  b.land.request(foe(s), worksOrder(b, -1, 'repairOff'))
   assert(!seat.maintenance.auto && !seat.maintenance.improve)
   const yard = b.buildings.find((p) => p.owner === s && p.kind === 'yard')!
   const fort = b.buildings.find((p) => p.owner === s && p.kind === 'bastion')!
@@ -104,7 +101,7 @@ for (const s of SIDES) {
   test(
     'remote and local authority reject changed owners, changed slots and lost landmark pads · ' + s,
     () => {
-      const { b, game, tick, input, seat, units, place, injure, order } = prepared(s)
+      const { b, game, tick, input, seat, units, place, injure } = prepared(s)
       const p = place(s),
         i = b.buildings.indexOf(p),
         site = b.sites[s]
@@ -133,7 +130,7 @@ for (const s of SIDES) {
       const pair = packSeats(game).map(unpack)
       assert.deepEqual(pair[s].basin!.teams[s].pending, project)
       assert(!pair[foe(s)].basin!.teams[s].pending)
-      order('cancelProject')
+      input({ works: cancelProjectOrder(b, s) }, s)
       tick(94)
       assert(!seat.primary && !seat.pending && !seat.commitAt)
       input({ project }, s)

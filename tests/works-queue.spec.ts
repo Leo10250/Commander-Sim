@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { SAFE_SECONDS, structureHealth, wallOffsets } from '../src/game/map'
 import type { Battle } from '../src/game/battle'
 import { pair, observe, fixture, fight, shot, state, stage } from './players'
 
@@ -29,18 +30,18 @@ function damagedStart(battle: Battle) {
 
 declare global {
   interface Window {
-    queuedSweep: { ids: number[]; release: () => void }
+    heldWorks: { ids: number[]; release: () => void }
   }
 }
 
-// Hold the first guest sweep and its network retry before delivery. Resume
+// Hold the first guest order and its network retry before delivery. Resume
 // unmodified inputs to the actual host worker in their arrival order.
-async function holdSweep(p: Page) {
-  await p.evaluate(() => {
+async function holdOrder(p: Page, action: 'sweep' | 'upgradeOn') {
+  await p.evaluate((heldAction) => {
     const post = Worker.prototype.postMessage
     const pending: (() => void)[] = []
     let hold = true
-    window.queuedSweep = {
+    window.heldWorks = {
       ids: [],
       release: () => {
         hold = false
@@ -54,8 +55,8 @@ async function holdSweep(p: Page) {
     ) {
       const request = msg as { type: string; side: number; id: number; cmd?: { works?: { action: string } } }
       const send = () => post.call(this, msg, options as StructuredSerializeOptions)
-      if (request.type === 'input' && request.side === 1 && request.cmd?.works?.action === 'sweep') {
-        window.queuedSweep.ids.push(request.id)
+      if (request.type === 'input' && request.side === 1 && request.cmd?.works?.action === heldAction) {
+        window.heldWorks.ids.push(request.id)
         if (hold) {
           pending.push(send)
           return
@@ -63,7 +64,13 @@ async function holdSweep(p: Page) {
       }
       send()
     }
-  })
+  }, action)
+}
+
+async function releaseRetry(h: Page) {
+  await h.waitForFunction(() => window.heldWorks.ids.length >= 2, undefined, { timeout: 3500 })
+  await h.evaluate(() => window.heldWorks.release())
+  expect(new Set(await h.evaluate(() => window.heldWorks.ids)).size).toBe(1)
 }
 
 test('a repair pass is acknowledged once, survives rejoin and cancels only the waiting jobs', async ({
@@ -71,7 +78,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
 }) => {
   const { h, g } = await pair(browser, 100)
   await observe(h)
-  await holdSweep(h)
+  await holdOrder(h, 'sweep')
   await fixture(h, `(${damagedStart.toString()})(battle)`)
   await fight(h, g)
   const both = (fn: (p: Page) => Promise<unknown>) => Promise.all([fn(h), fn(g)])
@@ -90,10 +97,8 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   await button(g, 'sweep').click()
   await expect(button(g, 'sweep')).toBeDisabled()
   await g.keyboard.press('Enter')
-  await h.waitForFunction(() => window.queuedSweep.ids.length >= 2, undefined, { timeout: 3000 })
-  await h.evaluate(() => window.queuedSweep.release())
+  await releaseRetry(h)
   await both((p) => expect(count(p)).toContainText('3'))
-  expect(new Set(await h.evaluate(() => window.queuedSweep.ids)).size).toBe(1)
   await all('queue')
   await all('pauseWork')
   await both((p) => expect(button(p, 'resumeWork')).toBeEnabled())
@@ -139,4 +144,106 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
     expect(posts.some((p) => p.kind === 'range' && p.hp === p.max - 180 && p.worker < 0)).toBe(true)
   }
   await both((p) => p.close())
+})
+
+function afterAttack(battle: Battle) {
+  const b = battle.basin!
+  b.creatures = []
+  for (const s of [0, 1] as const) {
+    Object.assign(b.teams[s], { era: 2, points: 170 })
+    battle.army.command(battle.heroes[s], 'hold', battle.tick)
+    b.land.safety.attacked(s, -1)
+  }
+}
+
+test('safe upgrades need consent, honor pause and cancellation, and finish only the current tier after switch-off', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100, true)
+  const both = (fn: (p: Page) => Promise<unknown>) => Promise.all([fn(h), fn(g)])
+  const all = (key: string) => both((p) => button(p, key).click())
+  const switchIs = (key: string, on: boolean) =>
+    both((p) => expect(button(p, key)).toHaveAttribute('aria-pressed', String(on)))
+  try {
+    await observe(h)
+    await holdOrder(h, 'upgradeOn')
+    await fixture(h, `(${afterAttack.toString()})(battle)`)
+    await fight(h, g)
+    await both(async (p) => {
+      await p.setViewportSize({ width: 1152, height: 720 })
+      await p.keyboard.press('b')
+    })
+    await switchIs('repairOff', true)
+    await switchIs('upgradeOn', false)
+    await all('queue')
+    await all('pauseWork')
+    await both((p) => expect(button(p, 'resumeWork')).toBeEnabled())
+    await all('upgradeOn')
+    await both((p) => expect(p.locator('.work-insight')).toContainText(/wings|城墙/))
+    await shot(g, 'ce-upgrade-consent-zh')
+    await both((p) => p.keyboard.press('Escape'))
+    await switchIs('upgradeOn', false)
+    await all('upgradeOn')
+    await all('submit')
+    await expect(button(g, 'upgradeOn')).toBeDisabled()
+    await expect(count(g)).toContainText(/0 暂停/)
+    await releaseRetry(h)
+    await switchIs('upgradeOff', true)
+    await both((p) => expect(count(p)).toContainText(/1 (paused|暂停)/))
+    await all('queue')
+    await all('cancelWork')
+    await both((p) => expect(count(p)).toContainText(/0 (paused|暂停)/))
+    await all('all')
+    await both((p) => expect(p.locator('.work-insight')).toContainText(/Skipped|跳过/))
+    await all('prioritize')
+    await both((p) => expect(count(p)).toContainText(/1 (waiting|等候)/))
+    const delayed = await state(h)
+    const waiting = delayed.basin!.buildings.filter((p) => p.kind === 'bastion')
+    expect(waiting).toHaveLength(2)
+    expect(waiting.every((p) => p.clear && p.worker < 0 && !p.upgrade)).toBe(true)
+    await expect
+      .poll(
+        async () =>
+          (await state(h)).basin!.buildings.filter((p) => p.upgrade === 'fort' && p.worker >= 0).length,
+        { timeout: 18000 },
+      )
+      .toBe(2)
+    const start = await state(h)
+    expect(start.tick).toBeGreaterThanOrEqual(SAFE_SECONDS * 60)
+    expect(start.basin!.buildings.some((p) => p.kind === 'wall')).toBe(false)
+    expect(
+      start
+        .basin!.buildings.filter((p) => p.upgrade === 'fort')
+        .every((p) => p.hp === structureHealth('bastion')),
+    ).toBe(true)
+    await all('upgradeOff')
+    await switchIs('upgradeOn', false)
+    await both((p) => expect(p.locator('.work-insight')).toContainText(/Auto off|自动已关/))
+    await shot(h, 'ce-upgrade-finishing-en')
+    await g.reload()
+    await stage(g, 'game')
+    await expect(g.locator('.timer')).toHaveText(/^19:/)
+    await both(async (p) => {
+      if (!(await p.locator('#office').isVisible())) await p.keyboard.press('b')
+    })
+    await switchIs('upgradeOn', false)
+    await expect
+      .poll(async () => (await state(h)).basin!.buildings.filter((p) => p.kind === 'fort').length, {
+        timeout: 22000,
+      })
+      .toBe(2)
+    const done = (await state(h)).tick
+    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(done + 75)
+    const end = (await state(h)).basin!
+    for (const side of [0, 1]) {
+      const posts = end.buildings.filter((p) => p.owner === side)
+      const fort = posts.find((p) => p.kind === 'fort')!
+      expect(fort.upgrade).toBeFalsy()
+      expect(fort.hp).toBe(structureHealth('fort'))
+      expect(posts.filter((p) => p.kind === 'wall').map((p) => p.y - fort.y)).toEqual(wallOffsets)
+    }
+    await shot(g, 'ce-upgrade-fort-zh')
+  } finally {
+    await both((p) => p.close())
+  }
 })

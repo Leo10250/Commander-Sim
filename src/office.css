@@ -90,11 +90,12 @@
 #office .work-count { margin-left:auto }
 #office .work-count button { color:var(--muted);background:#102639;padding:3px 7px }
 #office .work-count .queued { color:var(--sea);border-color:#7bdcc6 }
+#office .work-count .paused { color:#ffda93;border-color:#d6a761 }
 #office .work-policies { display:flex;align-items:stretch;gap:4px }
 #office .work-policies button { flex:1;flex-direction:column;min-height:44px;gap:2px;padding:2px }
 #office .work-policies b { color:#b0d1e4 }
 #office .work-policies button[aria-pressed=true] b { color:#ffe19c }
-#office .work-policies .sweep { flex-direction:row;flex:1.26 }
+#office .work-policies .sweep { flex:1.16 }
 #office .work-policies .sweep:enabled { background:#174d4a;border-color:#83e6c6;color:#dfffee }
 #office .work-policies .sweep:enabled b { color:#b5ffdc }
 #office .work-policies .toggle-work[aria-pressed=true] { background:#16403f;border-color:#62bfb2;box-shadow:inset 0 -2px #62bfb2 }
@@ -271,6 +272,7 @@
   #office header { gap:3px }
   #office header strong { font-size:1.05em }
   #office header svg { display:none }
+  #office .work-policies button { padding-inline:0 }
   #office .work-sites { grid-template-columns:repeat(7,minmax(40px,1fr));overflow-x:auto;scrollbar-width:none }
   #office .work-sites button { line-height:1 }
   #office .work-sites [data-art] { height:1.7em }
@@ -300,6 +302,8 @@
   #office .work-insight { padding:0 4px;line-height:1.1;gap:1px }
   #office .work-rows button { min-height:44px }
   #office .work-links button { padding-inline:4px }
+  #office .work-links [data-office=prioritize] { max-width:5.1em }
+  #office .work-details button { padding-inline:2px }
 }
 @media (max-height:540px) {
   #hud.basin-hud #office { --office-gap:1px;padding-block:3px }

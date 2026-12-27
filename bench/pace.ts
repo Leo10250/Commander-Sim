@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
+import { observeWork } from './works'
 import { journey } from './journey'
 import { Battle } from '../src/game/battle'
 import { aroundAllies,remotePlots,waypoint } from '../src/game/map'
@@ -30,6 +31,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     seed,
   })
   const b = g.basin!
+  const work = process.env.PACE_WORKS ? observeWork(g,process.env.PACE_WORKS) : undefined
   const observer = observe(g)
   const record = journey(g)
   const events = new Set<string>()
@@ -125,6 +127,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     if (against !== 'ai') steer(1, against)
     g.advance(against === 'ai')
     record.update()
+    work?.sample()
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
       observer.sample()
@@ -160,7 +163,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
-  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s)}))
+  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s)}))
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
     size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
     events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})

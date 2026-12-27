@@ -196,10 +196,14 @@ export class Construction {
     }
     if (power > 0) this.b.recovery.struck(b)
     const producing = producer(b.kind) && online(b)
+    const wasWhole = b.hp === b.max
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
     if (power > 0) {
+      // A suspended improvement is invalid from the first point of damage.
+      // This applies even after the upgrade switch was turned off.
+      if (wasWhole && b.hp < b.max) b.work = undefined
       this.safety.hit(b)
-      this.queue.damaged(b)
+      this.queue.damaged(b, wasWhole)
       if (b.upgrade) this.suspend(b)
     }
     if (b.hp) {
@@ -274,6 +278,7 @@ export class Construction {
       u.slot !== t.major &&
       !TYPES[u.kind].major &&
       !TYPES[u.kind].air &&
+      (!automatic || !b.navigation.separated(u, CAMPS[s], s)) &&
       (!u.duty || u.duty === releasing || (!automatic && !operator && u.duty === this.queue.current(s))) &&
       u.stun <= 0 &&
       !b.fight.locked(u) &&
@@ -282,12 +287,54 @@ export class Construction {
       !(t.pin && TYPES[u.kind].job === 'support')
     )
   }
+  // Use the same side of a closed perimeter as the actual target.
+  // Check before removing a plot, claiming a relic or committing a path.
+  private canStart(s: Side, at: Vec, old?: Structure, reward?: Infantry['kind']) {
+    this.b.navigation.refresh()
+    return this.b
+      .units(s)
+      .some((u) => u.kind !== reward && this.available(u, old) && !this.b.navigation.separated(u, at, s))
+  }
+  // Owned foundations share the camp's open ground. Finds can be on
+  // either side of a sealed enemy gate, with different eligible helpers.
+  workforce(s: Side) {
+    const b = this.b,
+      t = b.teams[s],
+      m = t.maintenance
+    m.available = this.batchAvailable(s)
+    t.onlyHelper = undefined
+    t.available = false
+    for (const u of b.units(s)) {
+      if (!this.available(u) || b.navigation.separated(u, CAMPS[s], s)) continue
+      if (t.available && t.onlyHelper !== u.kind) {
+        t.onlyHelper = undefined
+        break
+      }
+      t.available = true
+      t.onlyHelper = u.kind
+    }
+    m.recovery = undefined
+    for (const l of b.loot) {
+      if (l.owner !== -1 || !b.navigation.separated(l, CAMPS[s], s)) continue
+      const role = salvageRole(l, false),
+        study = salvageRole(l, true)
+      let mask = 0
+      for (const u of b.units(s)) {
+        if (!this.available(u) || b.navigation.separated(u, l, s)) continue
+        if (u.kind !== role) mask |= 1
+        if (u.kind !== study) mask |= 2
+        if (mask === 3) break
+      }
+      ;(m.recovery ??= {})[l.id] = mask
+    }
+  }
   batchAvailable(s: Side) {
     return this.b
       .units(s)
       .some((u) => !u.hurt && !u.swing && this.available(u, undefined, true) && this.hasDefender(s, u))
   }
   private hasDefender(s: Side, worker?: Infantry) {
+    const t = this.b.teams[s]
     return this.b
       .units(s)
       .some(
@@ -299,8 +346,14 @@ export class Construction {
           u.stun <= 0 &&
           !TYPES[u.kind].air &&
           !TYPES[u.kind].major &&
+          TYPES[u.kind].attack !== 'heal' &&
           !u.group &&
-          u.slot !== this.b.game.heroes[s].slot,
+          u.slot !== t.crew &&
+          u.slot !== t.assetSlot &&
+          u.slot !== t.major &&
+          !(t.pin && TYPES[u.kind].job === 'support') &&
+          u.slot !== this.b.game.heroes[s].slot &&
+          !this.b.navigation.separated(u, CAMPS[s], s),
       )
   }
   private suspend(p: Structure) {
@@ -322,16 +375,19 @@ export class Construction {
       worker.duty !== p ||
       worker.group ||
       worker.kind === reward ||
+      (!automatic && this.b.navigation.separated(worker, p, s)) ||
       ('site' in p && p.upgrade && !this.available(worker, p, automatic)) ||
       (automatic && !this.hasDefender(s, worker))
     ) {
       this.release(p)
+      if (automatic && worker) return 0 // revalidate the job before borrowing again
       let best = Infinity
       worker = undefined
       for (const u of this.b.units(s)) {
         if (
           !this.available(u, undefined, automatic) ||
           u.kind === reward ||
+          (!automatic && this.b.navigation.separated(u, p, s)) ||
           (automatic && (u.hurt || u.swing || !this.hasDefender(s, u)))
         )
           continue
@@ -400,7 +456,7 @@ export class Construction {
       return
     }
     const reward = salvageRole(l, study)
-    if (!this.b.units(s).some((u) => this.available(u) && u.kind !== reward)) {
+    if (!this.canStart(s, l, undefined, reward)) {
       this.b.say(s, 'noCrew')
       return
     }
@@ -487,7 +543,7 @@ export class Construction {
     const next = ECONOMY.find((k) => k === p.action)
     if (next && (legal.blocked || !this.safety.place(s, p.target, next)))
       return b.say(s, legal.blocked ?? 'unsafe')
-    if (next && !b.units(s).some((u) => this.available(u, old))) {
+    if (next && !this.canStart(s, legal, old)) {
       b.say(s, 'noCrew')
       return
     }
@@ -525,7 +581,13 @@ export class Construction {
     )
       return fail()
     if (POLICY.some((k) => k === action)) {
-      if (o.slot !== -1 || o.serial !== 0 || o.site !== -1 || o.raised !== 0) return fail()
+      if (
+        o.slot !== -1 ||
+        o.serial !== (action === 'cancelProject' ? t.commitAt : 0) ||
+        o.site !== -1 ||
+        o.raised !== 0
+      )
+        return fail()
       if (action === 'cancelProject') {
         if (!t.pending || !t.commitAt) return fail()
         t.pending = undefined
@@ -539,7 +601,8 @@ export class Construction {
     if (o.slot >= 0) {
       const p = b.buildings[o.slot]
       if (!p || p.owner !== s || p.vacant || p.site !== o.site || p.serial !== o.serial) return fail()
-      if (action === 'skipWork' || action === 'prioritize') return this.queue.change(s, o.slot, action)
+      if (action === 'skipWork' || action === 'prioritize')
+        return this.queue.change(s, o.slot, action, o.purpose)
     } else if (o.slot !== -1 || o.serial !== 0 || service || action === 'removePlot') return fail()
     if (site?.contested && !service) return b.say(s, 'contested')
     const replacing = !service && o.slot >= 0
@@ -595,10 +658,7 @@ export class Construction {
       this.order(s, projectOrder(b, i, action))
       return
     }
-    if (
-      (BUILDINGS.some((k) => k === action) || serviceAction(action)) &&
-      !b.units(s).some((u) => this.available(u))
-    )
+    if ((BUILDINGS.some((k) => k === action) || serviceAction(action)) && !this.canStart(s, p))
       return b.say(s, 'noCrew')
     if (serviceAction(action)) {
       const target = b.buildings[i]
@@ -635,11 +695,12 @@ export class Construction {
   order(s: Side, order: ProjectOrder) {
     const b = this.b,
       t = b.teams[s]
-    if (!b.game.heroes[s].hp || t.editing >= 0 || !isProject(order.action) || !this.project(s, order)) {
+    const p = isProject(order.action) ? this.project(s, order) : undefined
+    if (!b.game.heroes[s].hp || t.editing >= 0 || !p) {
       b.say(s, 'changedSite')
       return
     }
-    if (!b.units(s).some((u) => this.available(u))) {
+    if (!this.canStart(s, p)) {
       b.say(s, 'noCrew')
       return
     }
@@ -661,7 +722,7 @@ export class Construction {
       b.say(s, 'changedSite')
       return
     }
-    if (!b.units(s).some((u) => this.available(u))) {
+    if (!this.canStart(s, p)) {
       b.say(s, 'noCrew')
       return
     }
@@ -893,13 +954,14 @@ export class Construction {
     )
   }
   private batch(s: Side) {
-    const p = this.queue.claim(s)
-    if (!p) return
+    const job = this.queue.claim(s)
+    if (!job) return
+    const { post: p, action } = job
     if (!this.safety.safe(p)) {
       this.queue.release(p)
       return
     }
-    p.upgrade = p.kind
+    p.upgrade = action === 'mend' ? p.kind : action
     this.work(p, s)
     if (p.worker === -1) {
       this.suspend(p)

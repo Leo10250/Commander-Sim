@@ -107,6 +107,23 @@ export class SiteSafety {
     p.clear = SAFE_SECONDS
   }
 
+  // Heroes move twice for each construction step. Retain the intervening
+  // pose so an about-face at 60 Hz cannot skip the danger zone.
+  private between = [
+    { x: 0, y: 0, tick: -2 },
+    { x: 0, y: 0, tick: -2 },
+  ]
+  sampleHeroes() {
+    const game = this.b.game
+    for (const s of SIDES) {
+      const h = game.heroes[s],
+        p = this.between[s]
+      p.x = h.x
+      p.y = h.y
+      p.tick = h.hp ? game.tick : -2
+    }
+  }
+
   // The spatial grid is current on the 30 Hz construction step. On a
   // command or completion sample actual positions, including newly moved
   // troops, rather than relying on the previous grid insertion cell.
@@ -116,6 +133,8 @@ export class SiteSafety {
       hero = b.game.heroes[e]
     const close = (v: Vec) => (edge ? flatDistance(edge, v) : dist2(at, v)) <= KEEP_CLEAR ** 2
     if (hero.hp && close(hero)) return true
+    const previous = this.between[e]
+    if (previous.tick === b.game.tick - 1 && close(previous)) return true
     if (exact) {
       for (const u of b.units(e)) if (u.hp && close(u)) return true
     } else {

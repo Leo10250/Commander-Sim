@@ -1,7 +1,16 @@
 import type { BasinView, Structure } from './content'
-import { CAMPS, FIELD, clamp, dist2, type Side, type Vec } from './model'
+import { CAMPS, FIELD, clamp, dist2, foe, type Side, type Vec } from './model'
 import { buildingRadius, fortification, isWater } from './map'
-import { edgeOf, flatDistance, intersects, solid, type Section } from './rampart'
+import {
+  edgeOf,
+  flatDistance,
+  inside,
+  intersects,
+  layout,
+  solid,
+  type Circuit,
+  type Section,
+} from './rampart'
 
 // Locomotion uses the physical collision tests at every step. Only when a
 // perimeter cuts the route do we also need a shared, low-resolution cost field.
@@ -179,6 +188,7 @@ class Routes {
 
 export class Navigation {
   private walls: Face[] = []
+  private sealed: Circuit[][] = [[], []]
   private old = ''
   private routes: (Routes | undefined)[] = []
   constructor(private v: BasinView) {}
@@ -208,6 +218,7 @@ export class Navigation {
     if (sig === this.old) return
     this.old = sig
     this.walls = []
+    this.sealed = [[], []]
     this.routes = active
       ? this.routes.map((r, i) => {
           if (!r) return
@@ -216,10 +227,15 @@ export class Navigation {
           return next
         })
       : []
-    if (active)
+    if (active) {
+      const installed = new Map<Circuit, number>()
       for (const p of this.v.buildings) {
         const e = edgeOf(p)
         if (!e || !solid(p)) continue
+        const circuit = layout(p.site, p.owner)!
+        const count = (installed.get(circuit) ?? 0) + 1
+        installed.set(circuit, count)
+        if (count === circuit.edges.length) this.sealed[p.owner].push(circuit)
         // intersects pads both perpendicular and parallel to a face.
         const pad = Math.ceil(Math.SQRT2 * 13)
         this.walls.push({
@@ -231,6 +247,13 @@ export class Navigation {
           bottom: Math.max(e.a.y, e.b.y) + pad,
         })
       }
+    }
+  }
+  // An intact hostile perimeter has no friendly portal. Do not borrow
+  // a trapped soldier for work outside, or depend on them to defend it.
+  separated(from: Vec, to: Vec, s: Side) {
+    for (const ring of this.sealed[foe(s)]) if (inside(ring, from) !== inside(ring, to)) return true
+    return false
   }
   cuts(from: Vec, to: Vec, s: Side, near = Infinity) {
     const left = Math.min(from.x, to.x),

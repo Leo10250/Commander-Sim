@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { field } from './fixture'
 import { pack, unpack } from '../src/game/wire'
-import { choices, serviceAction, serviceDelay, worksOrder } from '../src/game/map'
+import { choices, serviceAction, serviceDelay, worksOrder, padId, structureHealth } from '../src/game/map'
 import { ALL_SITES, catalog, maintenance, upgrades } from '../src/view/worksList'
 import { forecast } from '../src/view/workForecast'
 import { t } from '../src/i18n'
@@ -130,6 +130,70 @@ test('A shared crew must leave a defender and can wait even when a manual reques
   team.available = false
   assert.equal(row().task, undefined)
   assert.equal(row().button, t('noCrew'))
+})
+
+test('A dismantled tower advertises the remaining safety wait on its original plot until it is legal', () => {
+  const { b, tick, tower, frame } = scene()
+  b.land.hit(tower, 90, 1)
+  b.land.request(0, worksOrder(b, 0, 'removePlot', b.buildings.indexOf(tower)))
+  assert.equal(tower.vacant, true)
+  const wait = () => {
+    const f = frame()
+    const remaining = f.basin!.teams[0].maintenance.blocked?.[padId(0, 'tower')]
+    const row = catalog(f, 0, 0, 'build').find((r) => r.art === 'tower')!
+    if (remaining) {
+      assert.equal(row.task, undefined)
+      assert.equal(row.button, row.badge)
+      assert.ok(row.badge.includes(Math.ceil(remaining) + t('sec')))
+    } else {
+      assert.deepEqual(row.task, { works: worksOrder(f.basin!, 0, 'tower') })
+    }
+    return remaining
+  }
+  tick(54)
+  const early = wait()
+  tick(312)
+  const later = wait()
+  assert.ok(early && later && early > later)
+  tick(394)
+  assert.equal(wait(), undefined)
+})
+
+test('Tier locks, queued upgrades, canceled upgrades and finished castles have distinct actions', () => {
+  const { b, frame, post } = scene()
+  const slot = b.buildings.indexOf(post)
+  const f = frame()
+  const v = f.basin!,
+    team = v.teams[0],
+    p = v.buildings[slot]
+  const row = () => catalog(f, 0, -1, 'service').find((r) => r.existing === slot)!
+  team.era = 0
+  assert.match(row().button, /II$/)
+  assert.equal(row().task, undefined)
+  team.era = 1
+  assert.equal(row().priority, undefined)
+  assert.deepEqual(row().task, { works: worksOrder(v, -1, 'fort', slot) })
+  team.maintenance.improve = true
+  team.maintenance.queue[slot] = 'first'
+  assert.equal(row().priority, 'first')
+  team.maintenance.paused = true
+  assert.equal(row().priority, 'waiting')
+  const paused = row().badge
+  team.maintenance.queue[slot] = 'skip'
+  assert.notEqual(row().badge, paused)
+  assert.equal(row().priority, 'eligible')
+  delete team.maintenance.queue[slot]
+  Object.assign(p, { kind: 'fort', hp: structureHealth('fort'), max: structureHealth('fort') })
+  assert.match(row().button, /III$/)
+  team.era = 2
+  assert.deepEqual(row().task, { works: worksOrder(v, -1, 'castle', slot) })
+  Object.assign(p, { kind: 'castle', hp: structureHealth('castle'), max: structureHealth('castle') })
+  assert.equal(row().task, undefined)
+  assert.equal(row().priority, undefined)
+  assert.equal(
+    catalog(f, 0, ALL_SITES, 'service').some((r) => r.existing === slot),
+    false,
+  )
 })
 
 test('The worker estimate follows the assigned soldier, builder rate, interrupted progress and actual travel', () => {

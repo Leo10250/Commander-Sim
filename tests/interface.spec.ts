@@ -457,7 +457,7 @@ test('damaged buildings offer both repair and safe replacement at a distance', a
     b.sites[s].owner=s
     const point=b.sites[s]
     const p=b.land.add(s,s,'barracks',{x:point.x+115,y:point.y-104},true)
-    p.hp-=240
+    b.land.hit(p,240,s?0:1)
     b.teams[s].rally=s
  }
  `,

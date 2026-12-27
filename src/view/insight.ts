@@ -4,7 +4,7 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
-import { discoverable,reservedMajor,salvageRole } from '../game/discoveries'
+import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
@@ -120,8 +120,8 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const target=k&&serviceAction(a) ? v.buildings[p.target] : null
   const blocked = p.blocked==='unsafe'&&target ? join(say('Wait for safety','等待安全'),Math.ceil(serviceDelay(target))+t('sec'))
     : p.blocked ? t(p.blocked)
-    : drop && team.onlyHelper && team.onlyHelper===salvageRole(drop,false) ? t('noCrew')
-    : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
+    : drop && !recoveryCrew(team,drop) ? t('noCrew')
+    : (k || (salvage&&!drop)) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {
     const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
     return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('All walls and gates removed','同时拆除整圈城防')),

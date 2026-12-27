@@ -52,6 +52,9 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     (discovery.id<0)!==(discovery.kind==='bloodRite')))return null
   const work=v.works
   if(work!==undefined&&(!work||!WORKS.includes(work.action)||
+    (work.action==='prioritize'||work.action==='skipWork'
+      ? work.slot<0 || (work.purpose!=='mend' && work.purpose!=='fort' && work.purpose!=='castle')
+      : work.purpose!==undefined)||
     !Number.isInteger(work.site)||work.site< -1||work.site>9||
     !Number.isInteger(work.slot)||work.slot< -1||work.slot>=MAX_BUILDINGS||
     !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
@@ -73,7 +76,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   return {
     ...(v.recallAll ? { recallAll:true } : {}),
     ...(discovery?{discover:{kind:discovery.kind,id:discovery.id}}:{}),
-    ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial}}:{}),
+    ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial,...(work.purpose?{purpose:work.purpose}:{})}}:{}),
     ...(project ? {project: {action:project.action,target:project.target,...(project.raised!==undefined?{raised:project.raised}:{})}} : {}),
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
     ...(v.editSerial!==undefined ? {editSerial:v.editSerial} : {}),

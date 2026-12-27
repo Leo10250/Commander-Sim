@@ -20,6 +20,7 @@ import {
   editable,
   keyVillage,
   online,
+  padId,
   plotLimit,
   producer,
   structuresAt,
@@ -242,13 +243,16 @@ function blocker(f: Frame, s: Side, site: number) {
         ? say('Cancel X first', '先按 X 取消改建')
         : ''
 }
+const safeIn = (wait: number) =>
+  wait >= SAFE_SECONDS
+    ? say('Under threat', '附近有威胁')
+    : say('Clear in ', '需安全 ') + Math.ceil(wait) + t('sec')
 function waitText(v: BasinView, p: Structure, automatic: boolean) {
   const wait = serviceDelay(p, automatic)
   if (v.sites[p.site]?.contested) return say('Contested', '据点争夺中')
   if (!wait) return ''
   const seconds = Math.ceil(wait) + t('sec')
-  if ((p.clear ?? 0) >= wait)
-    return wait >= SAFE_SECONDS ? say('Under threat', '附近有威胁') : say('Clear in ', '需安全 ') + seconds
+  if ((p.clear ?? 0) >= wait) return safeIn(wait)
   if (p.down >= wait) return say('Disabled ', '停用 ') + seconds
   return say('Crew waits ', '施工队等 ') + seconds
 }
@@ -284,20 +288,29 @@ function services(f: Frame, s: Side, i: number) {
     const q = queueAt(v, s, slot),
       queued = !!q && q !== 'skip'
     const check = blocker(f, s, site) || (!team.available ? t('noCrew') : '')
-    const priority = q === 'first' ? 'first' : queued ? 'waiting' : 'eligible'
+    const paused = queued && team.maintenance.paused
+    const priority = q === 'first' && !paused ? 'first' : queued ? 'waiting' : 'eligible'
+    const standby = paused ? say('Paused', '已暂停') : q === 'skip' ? say('Skipped', '已跳过') : ''
     const queueName =
-      q === 'first'
+      standby ||
+      (q === 'first'
         ? say('First', '优先')
-        : queued
-          ? team.maintenance.paused
-            ? say('Paused', '已暂停')
-            : say('Queued', '已排队')
-          : q === 'skip'
-            ? say('Skipped', '已跳过')
-            : ''
+        : q === 'pass'
+          ? say('Repair pass', '一键修复')
+          : q === 'auto'
+            ? say('Auto queue', '自动排队')
+            : '')
+    const unavailable = queued && !paused && !team.maintenance.available
+    const saved = !!p.work && say('Saved ', '已施工 ') + pct(p.work)
     if (occupied(p)) {
       const kind = p.upgrade ?? p.kind
       const locked = waitText(v, p, queued)
+      const off = kind === p.kind ? q === 'auto' && !team.maintenance.auto : !team.maintenance.improve
+      const crew = off
+        ? say('Auto off · Finishing', '自动已关 · 本项继续')
+        : paused
+          ? say('Finishing before pause', '完成后暂停')
+          : say('Shared crew', '共用施工队')
       const target =
         kind !== p.kind
           ? upgraded(p, kind)
@@ -313,7 +326,7 @@ function services(f: Frame, s: Side, i: number) {
         category: activeLabel(p),
         badge: locked || status(p),
         benefit: target,
-        hint: join(status(p), locked || stalled(p), queued && say('Shared crew', '共用施工队')),
+        hint: join(status(p), locked || stalled(p), queued && crew),
         active: p,
         duration: kind,
         button: locate(),
@@ -331,8 +344,7 @@ function services(f: Frame, s: Side, i: number) {
         block === 'unsafe' && p.clear && p.clear >= p.down
           ? say(`Keep foes away for ${SAFE_SECONDS}s`, `清除威胁并保持 ${SAFE_SECONDS} 秒`)
           : ''
-      const unavailable = queued && !team.maintenance.available && !team.maintenance.paused
-      const badge = delay || (unavailable ? t('noCrew') : reason || queueName || t(action))
+      const badge = standby || delay || (unavailable ? t('noCrew') : reason || queueName || t(action))
       const target = !online(p)
         ? benefit(f, s, p.kind, p)
         : p.kind === 'barracks'
@@ -349,9 +361,12 @@ function services(f: Frame, s: Side, i: number) {
         hint: join(
           restart ? say('Unfinished · Manual only', '工程未完 · 需手动重启') : queueName,
           delay || safety || (unavailable && noSharedCrew()) || reason,
-          !!p.work && say('Saved ', '已施工 ') + pct(p.work),
+          saved,
         ),
-        button: block === 'unsafe' ? join(t(action), reason) : reason || t(action),
+        button:
+          block === 'unsafe'
+            ? join(t(action), reason)
+            : reason || (queued ? say('Repair now', '立即修复') : t(action)),
         task: reason ? undefined : { works: worksOrder(v, site, action, slot) },
         manual: restart,
         priority: repair ? priority : undefined,
@@ -370,7 +385,7 @@ function services(f: Frame, s: Side, i: number) {
             ? waitText(v, p, false)
             : p.kind === 'castle'
               ? say('Max tier', '已满级')
-              : say('No upgrade', '无升级路线'),
+              : say('No tier upgrades', '无升级路线'),
       })
     }
     if (!next || p.progress < 1) continue
@@ -385,7 +400,17 @@ function services(f: Frame, s: Side, i: number) {
     const reason = lock || check
     const eligible = !repair && team.era >= required && team.maintenance.improve
     const wings =
-      next === 'fort' && !v.buildings.some((w) => !w.vacant && w.kind === 'wall' && dist2(w, p) < 84 ** 2)
+      next === 'fort' &&
+      !v.buildings.some(
+        (w) =>
+          !w.vacant &&
+          w.kind === 'wall' &&
+          w.span === undefined &&
+          w.owner === s &&
+          w.site === site &&
+          w.x === p.x &&
+          wallOffsets.some((dy) => p.y + dy === w.y),
+      )
     rows.push({
       ...base,
       key: 'u' + slot,
@@ -393,8 +418,12 @@ function services(f: Frame, s: Side, i: number) {
       title: t(p.kind) + ' → ' + t(next),
       state: reason ? 'locked' : 'ready',
       category: say('Upgrade', '升级'),
-      order: reason ? 8 : 5,
-      badge: reason || (eligible && queueName) || say('Upgrade', '可升级'),
+      order: eligible && q === 'first' ? 0 : reason ? 8 : 5,
+      badge:
+        (eligible && standby) ||
+        reason ||
+        (eligible && (unavailable ? t('noCrew') : queueName)) ||
+        say('Upgrade', '可升级'),
       benefit: upgraded(p, next),
       hint: join(
         wings
@@ -403,7 +432,8 @@ function services(f: Frame, s: Side, i: number) {
             ? say('Faster fire', '射击更快')
             : say('Heavy courtyard fire', '庭院重炮'),
         eligible && queueName,
-        eligible && queued && !team.maintenance.available && noSharedCrew(),
+        eligible && unavailable && noSharedCrew(),
+        !repair && saved,
       ),
       duration: next,
       button: reason || say('Upgrade to ', '升级为') + t(next),
@@ -493,11 +523,13 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
     const canEdit = built && editable(v, s, slot) && !common
     const need = j >= 3 && k !== 'gate' && !era
     const at = plots.find((p) => p.target === i && p.action === k)
+    const remaining = at?.blocked === 'unsafe' && team.maintenance.blocked?.[padId(i, k)]
+    const lock = remaining ? safeIn(remaining) : ''
     const reason = need
       ? say('Requires era II', '需要时代 II')
       : full && !old
         ? fullText(i, era)
-        : possible(at)
+        : lock || possible(at)
     const service = built && (!built.hp || occupied(built) || built.hp < built.max || built.down > 0)
     const hint = old
       ? join(
@@ -513,7 +545,9 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
           ? say('Requires era II', '需要时代 II')
           : full
             ? fullText(i, era)
-            : description(f, s, k)
+            : lock
+              ? say(`Rebuild after ${SAFE_SECONDS}s clear`, `安全保持 ${SAFE_SECONDS} 秒后可重建`)
+              : description(f, s, k)
     rows.push({
       site: i,
       key: k,
@@ -534,7 +568,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
           ? 'II'
           : full && !old
             ? say('Full', '已满')
-            : buildTime(k) + t('sec'),
+            : lock || buildTime(k) + t('sec'),
       state: built ? state(built) : reason ? 'locked' : 'ready',
       button: built
         ? service

@@ -927,6 +927,7 @@ export class Battle {
       }
     }
     if (switched) this.army.updateCamps(this)
+    if(this.tick%2)this.basin?.land.safety.sampleHeroes()
     if(this.basin) for (const s of SIDES) {
       if(!this.army.reserves[s])this.basin.record[s].empty??=this.tick
     }

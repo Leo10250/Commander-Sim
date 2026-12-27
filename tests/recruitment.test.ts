@@ -58,7 +58,8 @@ for (const n of [40, 100, 250] as const) {
       Object.assign(hero, p)
       tick(6)
       assert.equal(blue.supply.active, 1)
-      a.hp -= 50
+      // Damage must pass through the host so both queues see the same safety clock.
+      b.land.hit(a, 50, 1)
       tick(6)
       assert.match(preview(unpack(pack(game)), 0, blue.focus!).result, /unchanged/)
       b.land.disable(a, 0.5)

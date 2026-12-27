@@ -1,4 +1,4 @@
-import { salvageRole, reservedMajor } from '../game/discoveries'
+import { recoveryCrew, reservedMajor } from '../game/discoveries'
 import { isSupport, type Site } from '../game/content'
 import { captureNeeded, keyVillage, nextProjects, remotePlots, SITE_RADIUS, town, workingTech } from '../game/map'
 import { CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
@@ -100,8 +100,8 @@ class Guidance {
       this.marker=point
       return value
     }
-    const prize=team.available && !team.asset && !v.loot.some(l=>l.owner===s) &&
-      v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&(!team.onlyHelper||team.onlyHelper!==salvageRole(l,false))&&
+    const prize=!team.asset && !v.loot.some(l=>l.owner===s) &&
+      v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&recoveryCrew(team,l)&&
         (!reservedMajor(l)||team.major<0))
     if(prize&&allow('salvage')) {
       const competes=reservedMajor(prize)&&team.crew>=0&&!team.native

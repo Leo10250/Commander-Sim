@@ -333,7 +333,6 @@ export function mayEdit(view:BasinView,s:Side,h:Vec,i:number) {
 }
 
 // Centralized site and project identity. Coordinates never cross the command boundary.
-export const AUTOMATION = false
 export const SAFE_SECONDS = 12
 export const PRODUCER_SECONDS = 20
 export function padId(site:number,kind:Building){
@@ -465,7 +464,13 @@ export function remotePlots(view: BasinView, s: Side, from: Vec) {
 // Freeze the reviewed footprint on click. Replacing the same kind at
 // the same array index still gets a different construction serial.
 export function worksOrder(v:BasinView, site:number,action:WorksOrder['action'],slot=-1):WorksOrder{
- return {site,action,slot,raised:v.sites[site]?.raisedAt??0,serial:v.buildings[slot]?.serial??0}
+  const p=v.buildings[slot]
+  const purpose:WorksOrder['purpose']=p && (action==='prioritize'||action==='skipWork')
+    ? canRestore(p)?'mend':nextTier(p) : undefined
+  return {site,action,slot,raised:v.sites[site]?.raisedAt??0,serial:p?.serial??0,...(purpose?{purpose}:{})}
+}
+export function cancelProjectOrder(v:BasinView,s:Side):WorksOrder{
+  return {...worksOrder(v,-1,'cancelProject'),serial:v.teams[s].commitAt}
 }
 export const structureHealth = (kind: Building) =>
   (

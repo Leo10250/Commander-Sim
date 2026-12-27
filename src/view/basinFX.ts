@@ -435,6 +435,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.restore()
   }
   const local = v.teams[me]
+  const plotLabels:{p:Vec; title:string;color:string;rank:number}[]=[]
   for (const p of choices(v, me)) {
     const distance = dist2(p, focus)
     if (
@@ -466,8 +467,29 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.restore()
     if (!fighting && (active || distance < 322 ** 2)) {
       text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
-      if ((scale>.84 || active || (locate && distance<73**2)) && (distance>39**2 || locate)) text(p, 26, t(p.action), c, 14)
+      if ((scale>.84 || active || (locate && distance<73**2)) && (distance>39**2 || locate))
+        plotLabels.push({p,title:t(p.action),color:c,rank:active?-1:distance})
     }
+  }
+  // At normal zoom two long building names may be wider than the
+  // distance between their pads. Give the focused one its first choice.
+  if(plotLabels.length){
+    g.save()
+    g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
+    const placed=plotLabels.map(({p})=>({x:p.x*scale,y:p.y*TILT*scale+5,half:Math.max(13,21*scale)}))
+    plotLabels.sort((a,b)=>a.rank-b.rank)
+    const gap=Math.max(21,14*scale+9)
+    for(const {p,title,color} of plotLabels){
+      const half=g.measureText(title).width/2+5,x=p.x*scale
+      for(const offset of [5+gap,5-gap]){
+        const y=p.y*TILT*scale+offset
+        if(placed.some(r=>Math.abs(x-r.x)<half+r.half&&Math.abs(y-r.y)<19))continue
+        text(p,offset/scale,title,color)
+        placed.push({x,y,half})
+        break
+      }
+    }
+    g.restore()
   }
   if(locate){
     g.save()

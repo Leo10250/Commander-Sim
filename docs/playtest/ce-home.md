@@ -45,3 +45,52 @@ The isolated civilian draw test puts the 250-slot army offscreen. It samples 360
 First paint including renderer startup took 54.8 ms with settlements and 54.9 ms with the settlement layer disabled. Canvas took 24.0 ms in a separate process. These are individual cold samples. Later staged transitions took at most 8.9 ms in WebGL and 9.6 ms in Canvas. For end-to-end timing use the integrated combat and network measurements, where both armies are active.
 
 隔离绘制测试将军队移出画面，每档预热 60 帧再测量 360 帧。额外放入 0、100、200、300 名装饰居民，世界绘制的第 95 百分位依次为 0.7、0.7、0.6、0.6 毫秒。解码后的对战状态完全一致。这项测试只反映居民层的开销，完整对战还要看军队、特效和传输。
+
+## Staying in the fight · 专心作战
+
+In M1b a safe repair pass runs by default. **B → All sites** lists the damaged, blocked, queued and eligible next tiers. Use **Queue first** to restore a skipped job or change priority. Pause keeps the list. Turning assistance off lets the current assignment finish. An optional, round-only switch lets the crew upgrade healthy defensive posts. Confirm it once, knowing a soldier will be away from combat. A raid can still interrupt the upgrade. Technology, demolition, landmarks, family choices and replacing a plot remain yours.
+
+M1b 默认在安全时自动修复。按 **B → 全部据点** 查看损坏、受阻、排队和可升级的建筑。选择「优先排队」可改顺序或恢复已跳过的工作。暂停会保留队列。关闭自动功能时，已经开工的项目仍会继续。本局可单独确认自动升级完好的防御据点。士兵施工时无法作战，敌袭也能打断升级。科技路线、拆除、地标、文明分支和改建都由你决定。
+
+| Safety clocks at home · 修复倒计时 | Opting in for this round · 本局选择 |
+| --- | --- |
+| ![Yard and occupied plots at 1152 pixels](ce-home-plots-en.png) | ![Chinese consent card for improvements](ce-home-consent-zh.png) |
+| ![Reviewing a remote replacement and its cost](ce-home-replace-en.png) | ![Fighting at home with the office closed](ce-home-fight-zh.png) |
+
+In the same three-job setup as M1a, both a manual sweep and an untouched default queue completed at tick 2,402. The first run with three individual assignments in this build finished at tick 1,466. In separate defensive tests on each bank the player fought without opening B. A safe home post finished at 24.40 and 23.23 s respectively. An exposed tower still had 680 HP. The attacking commander still had 324 or 278 HP. The player then confirmed a separate remote replacement at 24.83 and 23.67 s. The new ranges finished at 36.83 and 35.73 s.
+
+按一次修复和完全不打开菜单，两端的三个项目都在第 2,402 帧完工。两次守家时，安全的建筑先恢复。正在受袭的箭塔仍只有 680 点生命。玩家另行确认异地改建后，两座靶场分别于 36.83 和 35.73 秒完工。
+
+### Whole matches · 完整对局
+
+Production Chrome, regular controls after picking the seed, no staged buildings or damage. Both room matches used two clients. Each row includes a successful rematch. Panel time samples the office, choice, overview and squad controls every ~100 ms. These short automated visits are useful for checking required interruptions. People will spend longer reading.
+
+| Seats, seed and opening | End | Losses Blue / Red | Panel seconds Blue / Red | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| 40, 127, English practice | 554.07 s | 65 / 43 | 0.63 / AI | Red took the village at 243.6 s. Blue repaired its home yard at 261.67 s and bastion at 272.30 s. Red retained 2,990 camp HP. |
+| 100, 127, EN/中文, village | 339.73 s | 153 / 120 | 0.52 / 0.31 | Red repaired four structures between 267.57 and 288.83 s, took Ashwick at 312.2 s and destroyed Blue camp. |
+| 100, 377, 中文/EN, ferry | 310.73 s | 155 / 136 | 1.35 / 0.73 | Blue held the ferry at 21 s, sacked the yard at 51.3 s and returned at 65 s. Red restored it at 82.83 s and won with 2,141 camp HP. |
+
+三场正式构建的本机浏览器对局均由红方摧毁蓝方营地并成功重赛。练习中，蓝方失去村庄，后来修好的是家里的集结场。渡口一局，蓝方在 51.3 秒破坏红方集结场，红方在 82.83 秒恢复。表中菜单停留时间来自脚本，不能推断真人阅读速度。
+
+### Opting in has consequences · 自动升级的代价和收益
+
+Each tactical script uses equal loadouts and a fixed route. One policy develops and defends the village. The other pushes at IV and withdraws once after serious losses. Both use local interactions and choose technology. Repeat with `PACE_WORKS=manual`, `auto` and `improve`, using `node --import tsx bench/pace.ts 40 127,377 defend-counter equal`, its reversed order, 100/127 defend-counter and 250/127 counter-defend. The manual policy switches both assists off. A local interaction can still request work in any mode.
+
+| Assisted work, six games per setting | Median match | At time | Median worker seconds / side | Completed repairs / tiers across both seats | Interrupted assignments |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 482.9 | 0 | 0 | 0 / 0 | 0 |
+| Repairs | 557.7 | 1 | 110.1 | 141 / 0 | 38 |
+| Repairs and safe posts | 515.7 | 0 | 128.6 | 131 / 48 | 72 |
+
+The queue never fielded two workers simultaneously. Counts come from observing assigned crews at 30 Hz. A job disrupted on the completion sample can count as an interruption. The 250/127 repair case reached 1,200 seconds with 454 and 451 losses and nine and eight later exchanges. Keep this as a pacing risk, especially in development-heavy games.
+
+In 32 further 40-a-side games the crew with permission to improve posts won **25**. Swap both play order and `PACE_WORKS=auto/improve` vs `improve/auto` on 127, 377, 1, 17, 63, 101, 811 and 2027. Wins split 11/16 on Blue, 14/16 on Red and 11/16 pushing vs 14/16 defending. Median time upgrading was 73 s per opted-in seat. Median time with camp exposed was 7.1 s with upgrades vs 97.5 s without. This compares permission with scripts that seldom visit their bastions. It does not measure the advantage against a player ordering the same upgrades manually. Keep the decision visible every round. No evidence here that upgrades crowd out defense. No new price or change to tower power based on two scripts.
+
+每种设置各测六场。默认修复的一场 250 人对局打满 20 分钟。另以八个种子，双方互换战术和升级权限共 32 场。允许自动升级的一方赢了 25 场，每方用于升级的时间中位数为 73 秒。两种脚本很少回到防御据点，不能由此推算相对手动升级的优势。保留每局主动选择，持续观察强度。
+
+### Rejoin · 重新加入
+
+With 250 per side, Chinese host and English guest, 3,049 publications had no shared-state mismatch or HUD skew. Age p95 in ms was 33.3 direct, 92.4 at 50/8, 145.1 at 100/8, 149.3 at 100/4, 257.9 at 200/2 and 418.3 / 889.7 with injected 1% / 3% loss. These are local impairments, in ms RTT / Mbit/s. Loss is visibly late. Peak observed queue 44,893 B. The live reload took 1,111 ms, final-state reload 841 ms. Both seats retained the same result.
+
+同机双浏览器各 250 人，中文房主、英文客人。3,049 次发布未发现共享状态或界面帧错位。100 毫秒往返、8 Mbit/s 下，显示状态年龄的第 95 百分位为 145.1 毫秒。丢包会明显变慢。对战中和结算时重连分别耗时 1,111 和 841 毫秒。

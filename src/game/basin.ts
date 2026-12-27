@@ -42,7 +42,7 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { RANKS, SKILLS } from './skillRules'
-import { AUTOMATION, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
+import { expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
@@ -65,7 +65,7 @@ function setup(plan: Loadout, size: number): TeamView {
     secondary: null,
     phase: 0,
     commitAt: 0,
-    maintenance: { available:false, auto: AUTOMATION, improve:false, paused:false, queue:{} },
+    maintenance: { available:false, auto: true, improve:false, paused:false, queue:{} },
     crew: -1,
     supply: initialSupply(),
     aid:{post:-1,wait:0,interrupt:-1,restored:0},
@@ -506,17 +506,7 @@ export class Basin implements BasinView {
         t.waveSite = point ? this.sites.indexOf(point) : -1
       }
       if (this.game.tick % 4 === 0) {
-        // A recovery must actually change a recruit's role. Remember the
-        // common role only if every eligible helper has the same one.
-        t.maintenance.available=this.land.batchAvailable(s)
-        t.onlyHelper=undefined
-        t.available=false
-        for (const u of this.units(s)) {
-          if (!this.land.available(u)) continue
-          if(t.available && t.onlyHelper!==u.kind){ t.onlyHelper=undefined; break }
-          t.available=true
-          t.onlyHelper=u.kind
-        }
+        this.land.workforce(s)
         t.focus = h.hp ? this.focus(h) : null
       }
       this.cohesion.update(s)
