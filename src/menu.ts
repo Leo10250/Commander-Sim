@@ -2,7 +2,7 @@ import { attackShape } from './game/weapons'
 import { armoring, recoverRate } from './game/skillRules'
 import { thumbnail } from './view/scenery'
 import { miniFigure } from './view/basinArt'
-import { join, say, pct } from './view/insight'
+import { join, say, pct, rateChange, siteName } from './view/insight'
 import { seniority } from './game/doctrine'
 import { eraName } from './view/reference'
 import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game/model'
@@ -320,6 +320,51 @@ function honor(f: Frame, s: Side) {
     <small>${say('4 Veteran · 10 Elite · Honors last one battle', '4 点老兵 · 10 点精锐 · 荣誉仅限本局')}</small>
   </div>`
 }
+function turningPoints(f: Frame, s: Side) {
+  const v = f.basin
+  if (!v?.record) return ''
+  const e = s ? 0 : 1,
+    team = v.record[s],
+    rival = v.record[e]
+  const home = !!team.breach
+  const hit = team.breach ?? rival.breach,
+    loss = team.setback
+  const lines: { at: number; what: string; detail: string }[] = []
+  if (hit)
+    lines.push({
+      at: hit.at,
+      what: home ? say('Home first hit', '我方主营首次受创') : say('Enemy camp first hit', '敌方主营首次受创'),
+      detail: join(
+        say('Ground', '地面兵力') +
+          ' ' +
+          (home ? hit.ground : hit.attackers) +
+          ' / ' +
+          (home ? hit.attackers : hit.ground),
+        !hit.posts && say('Posts lost', '外防全失'),
+      ),
+    })
+  if (team.empty !== undefined)
+    lines.push({
+      at: team.empty,
+      what: say('First empty reserve', '预备兵首次耗尽'),
+      detail: say('Recruited', '累计征募') + ' +' + v.teams[s].supply.produced + say(' total', ''),
+    })
+  if (loss)
+    lines.push({
+      at: loss.at,
+      what: join(
+        loss.site === -2 ? say('Several sites', '多处据点') : siteName(v, loss.site),
+        say('Barracks offline', '兵营停产'),
+      ),
+      detail: rateChange(f.size, loss.from, loss.to, true),
+    })
+  return `<div class="turning"><header><b>${say('Army losses', '军队阵亡')}</b><strong>${say('You', '我方')} ${team.losses} / ${say('Enemy', '敌方')} ${rival.losses}</strong></header>${lines
+    .sort((a, b) => a.at - b.at)
+    .map(
+      (line) => `<div><time>${clock(line.at / 60)}</time><span>${line.what}</span><b>${line.detail}</b></div>`,
+    )
+    .join('')}</div>`
+}
 export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host: boolean) {
   const result = f.outcome === 'draw' ? 'draw' : f.outcome === side ? 'victory' : 'defeat'
   const detail: Word =
@@ -350,6 +395,7 @@ export function results(f: Frame, side: Side, solo: boolean, again: boolean, oth
       team
         ? `<div class="stats recap">${stat('sitesTaken', team.captures)}${stat('rescued', team.rescues)}${stat('parries', team.parries)}
         ${stat('firstArchers', team.firstBow ? clock(team.firstBow / 60) : '—')}</div>
+        ${turningPoints(f, side)}
         ${honor(f, side)}
         <button type="button" class="recap-book" data-act="library">${icon('book')} ${libraryTitle()}${library.acquired ? ' +' + library.acquired : ''} ${icon('arrow')}</button>`
         : ''

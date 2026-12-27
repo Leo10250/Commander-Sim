@@ -3,7 +3,7 @@ import {
   TYPES, archerShare, extraSlots, isProject, majorFor,
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
-import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
 import { discoverable,reservedMajor,salvageRole } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
@@ -29,7 +29,7 @@ export const rateChange=(size:number,from:number,to:number,short=false)=>
 export const thresholdText = (f:Frame, s:Side, i:number) => {
   const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
   const here = flag.inside?.[s] ?? 0
-  return n ? join(say('Ground troops','地面部队'),here+'/'+captureNeeded(n)) :
+  return n ? join(say('Ground here ','地面兵已到 ')+here,say('Need ','至少 ')+captureNeeded(n)) :
     join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<SITE_RADIUS**2 && !v.buildings.some(w=>{
       const e=edgeOf(w)
       return e && solid(w) && !(e.gate&&w.owner===s) && intersects(e,h,flag,13)
@@ -97,13 +97,16 @@ export const commitLabel = () => say('Change within ', '可改选 ')+COMMIT_TICK
 export function buildingAt(v:BasinView,p:Plot) {
   return p.action==='mend' ? v.buildings[p.target]?.kind : BUILDINGS.find(k=>p.action===k)
 }
+export function reusesWorker(f:Frame,s:Side,old?:Structure) {
+  const u=old && f.armies[s][old.worker]
+  return !!(u?.hp && !u.group && u.kind && !(f.basin!.teams[s].pin && TYPES[u.kind].job==='support'))
+}
 export function preview(f:Frame,s:Side,p:Plot) {
   const v=f.basin!, a=p.action, team=v.teams[s], k=buildingAt(v,p)
   const title= a==='mend' && k ? t('mend')+' '+t(k) : t(a)
   const salvage=PRIZES.some(x=>x===a)
   const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
-  const builder=old && f.armies[s][old.worker]
-  const reuse=builder?.hp && !builder.group && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
+  const reuse=reusesWorker(f,s,old)
   const drop = salvage && v.loot.find(l=>l.id===p.target)
   const occupied = drop && p.blocked==='full'
   if(occupied) {
@@ -165,7 +168,7 @@ export function workText(f:Frame,b:Structure) {
   const work=b.work??b.progress, rate=u?.kind==='builder'?BUILDER_RATE:1
   const secs=Math.ceil((1-work)*buildTime(k)/rate)
   const wait=b.down>0 ? Math.ceil(b.down)+t('sec') : b.worker<0 ? t('noWorkers') :
-    b.stalled ? (u&&dist2(u,b)>96**2 ? say('En route','赶路中') : t('interrupted')) :
+    b.stalled ? (u&&dist2(u,b)>(buildingRadius(b.kind)+30)**2 ? say('En route','赶路中') : say('Under attack','遭袭暂停')) :
     (rate>1?t('builder'):say('Crew','施工'))+' ~'+secs+t('sec')
   return join(t(k),pct(work),wait)
 }

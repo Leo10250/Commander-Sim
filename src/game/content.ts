@@ -310,7 +310,7 @@ export type Owner = Side | -1
 export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
 export const MISSIONS=['capture','guard','attack','raid','siege','return'] as const
 export const SQUAD_STATES=['march','combat','capturing','garrison','returning','regroup','short'] as const
-export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','cleared','displaced','returned','overrun','ordered'] as const
+export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered'] as const
 export const SHARES=[10,15,30,50] as const
 export type Share=typeof SHARES[number]
 export type Mission=typeof MISSIONS[number]
@@ -322,7 +322,7 @@ export type Dispatch = Destination & {
   postSerial?:number
   left:number; start:number; center:Vec; state:typeof SQUAD_STATES[number]; ordered:number; changed:number
 }
-export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number}
+export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number; building?:Building}
 
 export const MAJOR_ACTIONS = [
   'advance', 'screen', 'reverse', 'circle', 'strafe', 'barrier', 'fallBack', 'brace', 'turn',
@@ -461,7 +461,14 @@ export type WorldEvent = {
   duration: number
   points: Vec[]
 }
+export type BattleRecord = {
+  losses: number
+  empty?: number
+  breach?: {at:number; posts:number; ground:number; attackers:number}
+  setback?: {at:number; site:number; from:number; to:number}
+}
 export type BasinView = {
+  record?:Pair<BattleRecord>
   teams: Pair<TeamView>
   sites: Site[]
   buildings: Structure[]

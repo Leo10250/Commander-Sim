@@ -46,11 +46,14 @@ function width(el: HTMLElement, pct: number) {
 export class Hud {
   private root: HTMLElement
   private progress?: Progress
+  private panels:HTMLElement[]=[]
+  get sidebar(){return this.panels.some(p=>!p.hidden)}
   office?:Office
   finds?: Finds
   issue?:(cmd:FieldCommand)=>void
   supply?:SupplyCard
   skills?:SkillBar
+  switchSite() { this.progress?.switchSite() }
   projects(open: boolean) { this.progress?.projects(open) }
   project(index: number) { return this.progress?.project(index) }
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
@@ -146,6 +149,7 @@ export class Hud {
           }
         })
       : []
+    this.panels=size ? ['#field-book','#office','#choices','#skill-info','#supply-info','#find-card'].map(find) : []
     const pin = find('.pin'),
       pinName = find('.pin-name')
     const parties=size?new SquadHud(this.root):null
@@ -168,6 +172,7 @@ export class Hud {
     let orderTick = -1
     const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
+    let homeDanger = false
     this.update = (f, ping, auto) => {
       const h = f.heroes[me],
         enemy = foe(me)
@@ -265,27 +270,32 @@ export class Hud {
       if (h.back)
         text(back, (waiting ? t('waitingReturn') : say('Playing as ', '已接管') + t(h.kind??'soldier')) + ' · ' + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
       const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
+      // Warn off-camera commanders while an ordinary group still has time
+      // to turn around. The warning never orders or recalls real troops.
+      if(size && view && f.tick-lastTick>=5) {
+        let attackers=0
+        const threshold=Math.max(3,Math.ceil(size*.06))
+        homeDanger=f.armies[enemy].some(u=>!!u.hp && dist2(CAMPS[me],u)<535**2 &&
+          (!!(u.kind && TYPES[u.kind].major)|| ++attackers>=threshold))
+      }
+      const danger=!!size && !waiting && (homeDanger || f.exposed[me] || !f.count[me])
+      const relief=local?.squads.find(q=>q?.mission==='guard'&&dist2(q,CAMPS[me])<65**2)
+      const distress= f.exposed[me] ? say('Camp exposed','主营暴露') : say('Enemy approaching camp','敌军逼近主营')
+      const call = !f.count[me] ? t('noGuard') :
+        relief ? join(distress,relief.state==='march'?say('Returning ','回防中 ')+relief.left:say('Guards ','守军 ')+relief.left) :
+        local && !local.squads.includes(null) ? join(distress,say('Hold 1 · Recall','长按 1 召回小队')) :
+        f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Guard ›','B → 主营 → 派队防守 ›'))
       const notice =
-        !size || waiting
-          ? ''
-          : attacking
-            ? t('strike')
-            : f.exposed[me] && f.count[me]
-              ? t('warn')
-              : !f.count[enemy]
-                ? t('openCamp')
-                : !f.count[me]
-                  ? t('noGuard')
-                  : f.exposed[enemy]
-                    ? t('strike')
-                    : dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
-                      ? t('bring')
-                      : ''
+        !size || waiting ? '' :
+        danger ? call :
+        attacking ? t('strike') :
+        !f.count[enemy] ? t('openCamp') :
+        f.exposed[enemy] ? t('strike') :
+        dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
       alert.hidden = !notice
       text(alert, notice)
-      const danger = notice === t('warn') || notice === t('noGuard')
       alert.classList.toggle('danger', danger)
-      if(danger) alert.dataset.office='near/-1'
+      if(danger) alert.dataset.office='protect'
       else delete alert.dataset.office
       ;(alert as HTMLButtonElement).disabled=!danger
       if (minimap && f.tick - lastTick >= 5) {

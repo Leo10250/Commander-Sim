@@ -19,6 +19,7 @@ export class Cohesion {
   constructor(private b: Basin) {}
   lost(u: Infantry) {
     const at = this.b.game.tick
+    this.b.record[u.side].losses++
     this.dead[u.side].push({ at, x: u.x, y: u.y, group: u.group })
   }
   attacked(p: Structure) {

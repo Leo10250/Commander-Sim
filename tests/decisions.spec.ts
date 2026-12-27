@@ -116,11 +116,16 @@ test.describe('controlled Vite starting positions',()=>{
     await expect(h.locator('#advance')).toContainText('Settlement')
     const open=async()=>{
       await g.keyboard.down('f')
-      await expect(g.locator('#choices button')).toHaveCount(3)
+      await expect(g.locator('#choices .options button')).toHaveCount(3)
       await expect(g.locator('#choices')).toBeVisible()
     }
     await open()
     await expect(g.locator('#choices')).toContainText('不占普通建筑名额')
+    await expect(g.locator('#choices')).toContainText('失守会暂停训练')
+    await g.keyboard.press('Tab')
+    await expect(g.locator('#choices>b')).toContainText('主营')
+    await g.locator('[data-act=project-site]').click()
+    await expect(g.locator('#choices>b')).not.toContainText('主营')
     await g.keyboard.up('f')
     await expect(g.locator('#choices')).toBeHidden()
     await open()

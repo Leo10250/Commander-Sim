@@ -263,6 +263,7 @@ export class Battle {
               ['bastion', 'fort', 'castle'].includes(p.kind),
           ),
         )
+      this.basin.record[side].breach ??= {at:this.tick, posts, ground:this.basin.onGround(side), attackers:this.basin.onGround(foe(side))}
       damage = Math.max(1, Math.round(damage * [0.73, 0.42, 0.21][posts]))
     }
     this.camps[side] = Math.max(0, this.camps[side] - damage)
@@ -757,11 +758,18 @@ export class Battle {
       }
     }
     if (switched) this.army.updateCamps(this)
+    if(this.basin) for (const s of SIDES) {
+      if(!this.army.reserves[s])this.basin.record[s].empty??=this.tick
+    }
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
     if (!a || !b || this.tick >= 60 * duration(this.size)) {
       this.outcome = a === b ? 'draw' : a > b ? 0 : 1
-      if (this.basin) for (const s of SIDES) this.basin.captain(s)
+      if (this.basin) for (const s of SIDES) {
+        // Maneuvers on the final tick can destroy production after income.
+        this.basin.supply.refresh(s)
+        this.basin.captain(s)
+      }
     }
   }
 

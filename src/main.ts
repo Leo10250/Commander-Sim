@@ -16,6 +16,7 @@ import { library } from './view/library'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { nearEdit } from './game/map'
+import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import type { Control } from './game/runner'
 import { unpack } from './game/wire'
@@ -121,6 +122,7 @@ const controls = new Controls(field, {
   edit,
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
   projects: (open) => hud.projects(open),
+  projectSite: () => hud.switchSite(),
   choose: (i) => {
     const project = hud.project(i)
     if (project) controls.action({ project })
@@ -146,7 +148,7 @@ function edit() {
 }
 function interact() {
   const focus = frame?.basin?.teams[side].focus
-  if (focus && !focus.blocked && !hudRoot.querySelector('.context:disabled')) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
+  if (frame && focus && !preview(frame,side,focus).blocked) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
 }
 
 function engineMessage(msg: Control) {
@@ -195,7 +197,7 @@ function draw() {
       `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
       '',
     )
-  } else if (overlay === 'library') body=library.menu()
+  } else if (overlay === 'library') body=library.menu(stage==='end'?frame?.basin?.teams[side]:undefined)
   else if (overlay === 'help') body = menu.guide()
   else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset')
   else if (overlay === 'menu') body = menu.pause(!room, settings, host())
@@ -260,6 +262,7 @@ function animate(now: number) {
       settings.reduced,
       combatText,
       !overlay && !preparing && linked!=='retrying',
+      hud.sidebar,
     )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
@@ -770,6 +773,9 @@ document.addEventListener('click', (e) => {
       if (act==='guidance') guidance.toggle()
       else guidance.reset()
       draw()
+      break
+    case 'project-site':
+      hud.switchSite()
       break
     case 'landmark':
       controls.choose(Number(el.dataset.index))

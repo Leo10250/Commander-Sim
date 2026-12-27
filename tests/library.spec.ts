@@ -34,6 +34,7 @@ test('discovery follows each real camera, permits combat, survives results, rema
     `
     battle.tick=60*1176
     battle.camps[1]=1760
+    for(const i of [0,1])Object.assign(b.record[i],{losses:i?211:167,breach:{at:61112,posts:0,ground:20,attackers:100},empty:58444,setback:{at:65215,from:2,to:1,site:i}})
     const point=b.sites[3]
     h.x=point.x;h.y=point.y
     battle.army.command(h,'hold',battle.tick)
@@ -93,12 +94,20 @@ test('discovery follows each real camera, permits combat, survives results, rema
   await expect(book(g)).toBeHidden()
   for (const p of [h, g])
     await expect(p.locator('#app')).toHaveAttribute('data-stage', 'end', { timeout: 29000 })
+  await expect(h.locator('.turning')).toContainText('You 167 / Enemy 211')
+  await expect(g.locator('.turning')).toContainText('预备兵首次耗尽')
+  await expect(g.locator('.turning')).toContainText('兵营停产')
+  for(const p of [h,g]){
+    expect(await p.locator('.results').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThan(3)
+    await expect(act(p,'again')).toBeInViewport()
+  }
   await expect(h.locator('.captain')).toContainText('Elite')
   await expect(g.locator('.captain')).toContainText('老兵')
   await Promise.all([shot(h, 'notebook-result-en'), shot(g, 'notebook-result-zh')])
   await h.locator('#veil [data-act=library]').click()
   await g.locator('#veil [data-act=library]').click()
   await expect(h.locator('#build-launch')).toBeHidden()
+  await expect(h.locator('.book-heading')).toContainText('Main camp')
   await tab(h, 2)
   await tab(g, 0)
   await h.locator('[aria-label="Reed Ferry"]').click()
@@ -114,6 +123,7 @@ test('discovery follows each real camera, permits combat, survives results, rema
   await act(h, 'again').click()
   for (const p of [h, g]) await stage(p, 'game')
   await expect.poll(async () => (await state(h)).round).toBe(2)
+  expect((await state(h)).basin!.record).toBeUndefined()
   for (const team of (await state(h)).basin!.teams) {
     expect(team.primary).toBeNull()
     expect(team.research.used).toBe(0)

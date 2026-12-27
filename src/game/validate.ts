@@ -68,6 +68,15 @@ export function validBasin(v: BasinView, n: number) {
     typeof v.freeze !== 'boolean'
   )
     return false
+  if(v.record!==undefined){
+    if(!list(v.record,2)||v.record.length!==2)return false
+    for(const r of v.record){
+      if(!r || !integer(r.losses,0,72000) || (r.empty!==undefined && !integer(r.empty,0,72000)))return false
+      const p=r.breach, q=r.setback
+      if(p!==undefined && (!p || !integer(p.at,0,72000) || !integer(p.ground,0,cap) || !integer(p.attackers,0,cap) || !integer(p.posts,0,2)))return false
+      if(q!==undefined && (!q || !integer(q.at,0,72000) || !integer(q.site,-2,9) || !integer(q.from,1,5) || !integer(q.to,0,q.from-1)))return false
+    }
+  }
   for (const t of v.teams) {
     if (
       !t ||
@@ -148,7 +157,8 @@ export function validBasin(v: BasinView, n: number) {
         integer(q.start,1,cap)&&integer(q.left,1,q.start)&&integer(q.ordered,0,72000)&&integer(q.changed,0,72000))) ||
       !integer(t.sailing,0,3) || (t.sailing>0&& !t.squads[t.sailing-1]) ||
       (t.squadNews!==null&&(!t.squadNews||!integer(t.squadNews.id,1,3)||!integer(t.squadNews.at,0,72000)||
-        !SQUAD_NEWS.includes(t.squadNews.event)||(t.squadNews.event==='raided'&&
+        !SQUAD_NEWS.includes(t.squadNews.event)||
+        (t.squadNews.event==='sacked' && !BUILDINGS.includes(t.squadNews.building!))||(t.squadNews.event==='raided'&&
           (!integer(t.squadNews.from!,1,5)||!integer(t.squadNews.to!,0,4))))) ||
       (t.focus !== null &&
         (!point(t.focus) ||

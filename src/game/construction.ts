@@ -127,7 +127,7 @@ export class Construction {
       ...(offer?{offer}:{}),
     })
   }
-  hit(b: Structure, power: number, attacker: Owner, _from?:Vec) {
+  hit(b: Structure, power: number, attacker: Owner, from?:Vec) {
     if (!b.hp || attacker === b.owner) return
     const side = b.owner
     if (
@@ -148,14 +148,19 @@ export class Construction {
         power = Math.min(power, b.hp - 1)
     }
     if(power>0)this.b.recovery.struck(b)
-    const producing=b.kind==='barracks'&&online(b)
+    const producing=producer(b.kind)&&online(b)
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
     if (b.hp){if(power>0)this.b.cohesion.attacked(b);return}
-    if(producing&&attacker!==-1&&_from&&'group' in _from&&typeof _from.group==='number'&&_from.group){
-      const team=this.b.teams[attacker]
-      if(this.b.buildings[team.squads[_from.group-1]?.post??-1]===b){
+    if(producing && attacker!==-1 && from) {
+      const team=this.b.teams[attacker], hero=this.b.game.heroes[attacker]
+      const source=from===hero && hero.slot>=0 ? this.b.units(attacker)[hero.slot] : from
+      const id='group' in source && typeof source.group==='number' ? source.group : 0
+      const q=team.squads[id-1]
+      if(q && this.b.buildings[q.post]===b && (q.postSerial===undefined||q.postSerial===b.serial)){
         const to=this.b.buildings.filter(p=>p.owner===side&&p.kind==='barracks'&&online(p)).length
-        team.squadNews={id:_from.group,event:'raided',at:this.b.game.tick,from:to+1,to}
+        team.squadNews=b.kind==='barracks' ?
+          {id,event:'raided',at:this.b.game.tick,from:to+1,to} :
+          {id,event:'sacked',at:this.b.game.tick,building:b.kind}
       }
     }
     const complete = b.progress === 1 && b.down <= 0

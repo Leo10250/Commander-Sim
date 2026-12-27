@@ -1,4 +1,6 @@
 import {
+  majorFor,
+  type TeamView,
   FAMILIES,
   PATHS,
   LANDMARKS,
@@ -131,9 +133,17 @@ export class Library {
   get acquired() {
     return this.record.acquired
   }
-  menu() {
+  menu(team?: TeamView) {
     this.load()
-    if (!this.committed) this.select(this.record.recent ?? [...this.record.known].at(-1) ?? 'warrior')
+    const highlight = team?.native && team.path ? majorFor(team.path) : null
+    if (!this.committed)
+      this.select(
+        team
+          ? highlight && this.record.known.has(highlight)
+            ? highlight
+            : 'camp'
+          : (this.record.recent ?? [...this.record.known].at(-1) ?? 'warrior'),
+      )
     this.committed = true
     return `<section class="library reading" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
   }

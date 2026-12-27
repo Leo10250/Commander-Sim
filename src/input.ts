@@ -27,6 +27,7 @@ type Bindings = {
   edit: () => void
   editing: () => boolean
   projects: (open: boolean) => void
+  projectSite: () => void
   choose: (index: number) => void
   zoom: (by: number) => void
   aim: (x: number, y: number) => number
@@ -92,6 +93,14 @@ export class Controls {
           for(const arrow of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(arrow)
         }
         if(bindings.panelKey(key,e.repeat)){e.preventDefault();return}
+      }
+      if(key==='Tab' && (this.interactKey==='pending'||this.interactKey==='open')) {
+        e.preventDefault()
+        if(!e.repeat){
+          if(this.interactKey==='pending'){this.interactKey='open';bindings.projects(true)}
+          bindings.projectSite()
+        }
+        return
       }
       if(key==='KeyT'){
         e.preventDefault()

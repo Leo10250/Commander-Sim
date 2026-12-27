@@ -292,30 +292,45 @@ export function describe(id: Skill, f: Frame, s: Side) {
       ]
     case 'rush': {
       const asset = team?.assetSlot === -1 ? team.asset : null
-      const discovery=team?.research.loaded
-      const enhancement=discovery==='arsenal'||discovery==='earthbreak'?techniques[discovery]:undefined
+      const discovery = team?.research.loaded
+      const enhancement =
+        discovery === 'arsenal' || discovery === 'earthbreak' ? techniques[discovery] : undefined
       const loot =
-        asset && enhancement && discovery ? join(t(discovery),say('Next E only','仅下次 E'),secs(enhancement.wind),
-        'length' in enhancement ? reach(enhancement.length)+' × '+enhancement.radius*2:say('Radius ','半径 ')+enhancement.radius,
-        burst(enhancement.power,true)):
-        asset && (asset === 'emitter' || asset === 'relic' || asset === 'device')
+        asset && enhancement && discovery
           ? join(
-              t(asset),
+              t(discovery),
               say('Next E only', '仅下次 E'),
-              asset === 'device'
-                ? join(say('Ward radius ', '屏障半径 ') + rule.deviceRadius, secs(rule.deviceTime))
-                : join(
-                    secs(rule.stolenWind),
-                    asset === 'emitter'
-                      ? reach(rule.emitterReach) + ' × ' + rule.emitterWidth * 2
-                      : say('Radius ', '半径 ') + rule.relicRadius,
-                    burst(rule.stolenPower, true),
-                  ),
+              secs(enhancement.wind),
+              'length' in enhancement
+                ? reach(enhancement.length) + ' × ' + enhancement.radius * 2
+                : say('Radius ', '半径 ') + enhancement.radius,
+              burst(enhancement.power, true),
             )
-          : ''
+          : asset && (asset === 'emitter' || asset === 'relic' || asset === 'device')
+            ? join(
+                t(asset),
+                say('Next E only', '仅下次 E'),
+                asset === 'device'
+                  ? join(say('Ward radius ', '屏障半径 ') + rule.deviceRadius, secs(rule.deviceTime))
+                  : join(
+                      secs(rule.stolenWind),
+                      asset === 'emitter'
+                        ? reach(rule.emitterReach) + ' × ' + rule.emitterWidth * 2
+                        : say('Radius ', '半径 ') + rule.relicRadius,
+                      burst(rule.stolenPower, true),
+                    ),
+              )
+            : ''
+      const aim =
+        asset === 'emitter'
+          ? say('Beam follows aim', '沿瞄准方向发射')
+          : asset === 'device' && discovery !== 'earthbreak'
+            ? say('Ward at your feet', '在脚下生成护盾')
+            : say('First target or end of reach', '落在首个命中目标或攻击最远点')
       return [
+        loot && join(loot, aim),
         join(recharge, rank),
-        info('rush'),
+        loot ? join(say('Plus', '同时施放'), t('rush'), info('rush')) : info('rush'),
         wind(h, 'rush', team),
         join(
           say('Advance up to ', '最多前进 ') + rule.rushSteps * rule.rushStep,
@@ -330,7 +345,6 @@ export function describe(id: Skill, f: Frame, s: Side) {
               say('Troop stun ', '士兵眩晕 ') + secs(rule.trapStun),
             )
           : '',
-        loot,
       ]
     }
     case 'horn':
@@ -443,9 +457,15 @@ export class SkillBar {
       h = f.heroes[this.me]
     const status = skillState(id, h, f.tick, f.basin?.teams[this.me])
     const lines = describe(id, f, this.me).filter(Boolean)
-    const plan=f.basin?.teams[this.me].plan
-    const kit=this.pinned>=0 && !h.back && plan ? `<div class="skill-gear">${join(t(plan.weapon),t(plan.armor),t(plan.specialty))}</div>`:''
-    const html = `<header><strong><kbd>${keyName(key)}</kbd> ${t(id)}</strong>${kit}<em>${status.reason}</em></header>${lines.map((line) => '<p>' + line + '</p>').join('')}<footer>${this.pinned >= 0 ? t('inspectSkills') : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')}</footer>`
+    const plan = f.basin?.teams[this.me].plan
+    const kit =
+      this.pinned >= 0 && !h.back && plan
+        ? `<div class="skill-gear">${join(t(plan.weapon), t(plan.armor), t(plan.specialty))}</div>`
+        : ''
+    const team = f.basin?.teams[this.me]
+    const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
+    const heading = loaded ? t(team.research.loaded ?? team.asset!) : t(id)
+    const html = `<header><strong><kbd>${keyName(key)}</kbd> ${heading}</strong>${kit}<em>${status.reason}</em></header>${lines.map((line) => '<p>' + line + '</p>').join('')}<footer>${this.pinned >= 0 ? t('inspectSkills') : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')}</footer>`
     if (html !== this.box.dataset.key) {
       this.box.dataset.key = html
       this.box.innerHTML = html
@@ -462,7 +482,15 @@ export class SkillBar {
       if (el.getAttribute('aria-disabled') !== String(state.locked))
         el.setAttribute('aria-disabled', String(state.locked))
       if (name.textContent !== title) name.textContent = title
-      const desc = join(t(id), state.reason)
+      const desc = join(
+        t(id),
+        id === 'rush' &&
+          !!team?.asset &&
+          team.assetSlot < 0 &&
+          !h.back &&
+          t(team.research.loaded ?? team.asset),
+        state.reason,
+      )
       if (el.getAttribute('aria-label') !== desc) el.setAttribute('aria-label', desc)
       const symbol = id === 'attack' && shot(h) ? 'shot' : id
       if (art.dataset.icon !== symbol) {

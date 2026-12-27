@@ -1,8 +1,9 @@
+import { landingPost } from '../game/ferry'
 import { tactics, type TacticalPreview } from '../tactics'
 import { CAMPS, dist2, foe, type Frame, type Side } from '../game/model'
 import { TYPES, type Dispatch, type Mission, type SquadNews } from '../game/content'
 import { t } from '../i18n'
-import { join, pct, rateChange, say, siteName } from './insight'
+import { join, pct, rateChange, say, siteName, lossText } from './insight'
 
 const names: Record<Mission, [string, string]> = {
   capture: ['Capture', '占领'],
@@ -26,6 +27,7 @@ const reports: Record<SquadNews['event'], [string, string]> = {
   secured: ['Secured', '已占领'],
   lostSquad: ['Squad lost', '小队全灭'],
   raided: ['Barracks down', '已摧毁兵营'],
+  sacked: ['Destroyed', '已摧毁'],
   cleared: ['Target gone', '目标已消失'],
   displaced: ['Orders updated', '任务已调整'],
   returned: ['Back in formation', '已归队'],
@@ -90,6 +92,12 @@ export class SquadHud {
       e.classList.toggle('chosen', p?.id === i + 1)
       e.classList.toggle('danger', q?.state === 'combat')
       const sailing = t1.sailing === i + 1
+      const job = q && (sailing ? landingPost(v, s, q) : q.mission === 'raid' ? v.buildings[q.post] : undefined)
+      const goal = job
+        ? t(job.kind)
+        : q && q.mission === 'guard' && dist2(q, CAMPS[s]) < 65 ** 2
+          ? t('camp')
+          : ''
       write(
         e.children[1],
         q
@@ -97,41 +105,50 @@ export class SquadHud {
             ? t1.ferry > 0
               ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec')
               : say('To the pier', '前往码头')
-            : q.state === 'march'
-              ? '→ ' + say(...names[q.mission])
-              : q.state === 'combat'
-                ? '⚔ ' + say(...names[q.mission])
-                : say(...states[q.state]) +
-                  (q.state === 'capturing' ? ' ' + pct(v.sites[q.site]?.progress ?? 0) : '')
+            : goal
+              ? (q.state === 'combat' ? '⚔ ' : q.state === 'march' ? '→ ' : '◆ ') + goal
+              : q.state === 'march'
+                ? '→ ' + say(...names[q.mission])
+                : q.state === 'combat'
+                  ? '⚔ ' + say(...names[q.mission])
+                  : say(...states[q.state]) +
+                    (q.state === 'capturing' ? ' ' + pct(v.sites[q.site]?.progress ?? 0) : '')
           : say('New squad', '新小队'),
       )
       write(e.children[2], q ? q.left + '/' + q.start : '＋')
+      e.title = q ? join(say(...names[q.mission]), goal || target(f, s, q), say(...states[q.state])) : ''
       e.setAttribute(
         'aria-label',
         t('squad') +
           ' ' +
           (i + 1) +
-          (sailing ? ' ' + t('sail') : q ? ' ' + say(...names[q.mission]) + ' ' + target(f, s, q) : ''),
+          (sailing
+            ? ' ' + t('sail') + ' · ' + goal
+            : q
+              ? ' ' + say(...names[q.mission]) + ' ' + target(f, s, q)
+              : ''),
       )
     }
     const news = t1.squadNews
-    this.note.hidden = !!p || !news || f.tick - news.at > 195
+    const raidReport = news && (news.event === 'sacked' || news.event === 'raided')
+    this.note.hidden = !!p || !news || f.tick - news.at > (raidReport ? 290 : 195)
     if (!this.note.hidden && news) {
       const squad = t1.squads[news.id - 1]
       const event =
         news.event === 'ordered' && squad
           ? t1.sailing === news.id
             ? t1.ferry > 0
-              ? say('Boarding · Hold ferry','登船中 · 守住渡口')
-              : say('Gathering at pier','码头集结')
+              ? say('Boarding · Hold ferry', '登船中 · 守住渡口')
+              : join(say('To pier', '前往码头'), say('Party ', '小队 ') + squad.left)
             : join(say(...names[squad.mission]), target(f, s, squad))
           : say(...reports[news.event])
       write(
         this.note,
         join(
           t('squad') + ' ' + news.id,
-          event,
+          event + (news.event === 'sacked' && news.building ? ' ' + t(news.building) : ''),
           news.event === 'raided' && rateChange(f.size, news.from!, news.to!, true),
+          news.event === 'sacked' && news.building && lossText(f, foe(s), news.building),
         ),
       )
     }

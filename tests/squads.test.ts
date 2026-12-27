@@ -181,3 +181,90 @@ test('a raid favors mounted soldiers and drops its target if it turns into a new
   assert.equal(blue.squads[0]?.mission, 'return')
   assert.equal(blue.squads[0]?.post, -1)
 })
+
+test('a production raid names the exact non-barracks target in both seats', () => {
+  const { b, game, input, tick, left, blue } = field(100)
+  b.creatures = []
+  const mark = b.land.add(1, -1, 'observatory', { x: 2880, y: 780 }, true)
+  input({ dispatch: { x: mark.x, y: mark.y, slot: 1 } })
+  tick(2)
+  assert.equal(blue.squads[0]?.mission, 'raid')
+  b.land.hit(mark, 1e5, 0, left.find((u) => u.hp && u.group === 1)!)
+  tick(2)
+  for (const i of [0, 1] as const) {
+    const t = unpack(pack(game, i)).basin!.teams[0]
+    assert.equal(t.squadNews?.event, 'sacked')
+    assert.equal(t.squadNews?.building, 'observatory')
+    assert.equal(t.squads[0]!.mission, 'return')
+  }
+})
+test('the host records casualties, setbacks, empty stores and first damage only for the debrief', () => {
+  const { b, game, left, tick } = field(100)
+  const post = b.land.add(0, -1, 'barracks', { x: 350, y: 1000 }, true)
+  tick(6)
+  game.army.reserves[0] = 0
+  left[3].hp = 0
+  b.lost(left[3])
+  game.exposed[0] = true
+  game.campHit(0, 100, CAMPS[0])
+  b.land.hit(post, 1e5, 1)
+  tick(3)
+  game.exposed[0] = true
+  game.campHit(0, 100, CAMPS[0])
+  assert.equal(unpack(pack(game)).basin!.record, undefined)
+  game.outcome = 1
+  const rec = unpack(pack(game, 1)).basin!.record!
+  assert.deepEqual(rec[0].breach, { at: 6, posts: 2, ground: 99, attackers: 100 })
+  assert.equal(rec[0].losses, 1)
+  assert.equal(rec[0].empty, 7)
+  assert.equal(rec[0].setback?.to, 0)
+  assert.equal(rec[1].losses, 0)
+  b.record[0].empty = game.tick + 100
+  assert.throws(() => unpack(pack(game)))
+  b.record[0].empty = 7
+  b.record[0].losses = -3
+  assert.throws(() => unpack(pack(game)))
+})
+
+for (const side of [0, 1] as const)
+  for (const possessed of [true, false])
+    test('raid result survives immediate recall and possession ' + side + ' / ' + possessed, () => {
+      const { b, game, tick, input } = field(40)
+      b.creatures = []
+      const hero = game.heroes[side]
+      const mark = b.land.add(side ? 0 : 1, -1, 'barracks', { x: 1200, y: 450 }, true)
+      input({ dispatch: { x: mark.x, y: mark.y, slot: 1 } }, side)
+      tick(2)
+      const group = b.units(side).filter((u) => u.group === 1)
+      for (const u of [...group, hero]) Object.assign(u, { x: mark.x - 30, y: mark.y })
+      mark.hp = 1
+      if (possessed) {
+        hero.hp = 0
+        tick()
+        hero.dir = 0
+        b.fight.strike(hero, 'light', 10)
+      } else b.land.hit(mark, 32, side, group[0])
+      tick(10)
+      const team = unpack(pack(game, side)).basin!.teams[side]
+      assert.equal(team.squadNews?.event, 'raided')
+      assert.equal(team.squadNews?.to, 0)
+    })
+
+for (const side of [0, 1] as const)
+  test('barracks falls on last tick ' + side, () => {
+    const { game, b, input, tick } = field(40)
+    b.creatures = []
+    const e = side === 1 ? 0 : 1
+    const mark = b.land.add(e, -1, 'barracks', economicPoint(CAMPS[e], 0, true, e), true)
+    input({ dispatch: { x: mark.x, y: mark.y, slot: 1 } }, side)
+    tick(4)
+    for (const u of b.units(side).filter((u) => u.group === 1))
+      Object.assign(u, { x: mark.x - 30, y: mark.y, wait: 0 })
+    game.tick = 71999
+    mark.hp = 1
+    tick()
+    const v = unpack(pack(game, side)).basin!
+    assert.equal(mark.hp, 0)
+    assert.equal(v.teams[e].supply.active, 0)
+    assert.deepEqual(v.record![e].setback, { at: 72000, site: -1, from: 1, to: 0 })
+  })

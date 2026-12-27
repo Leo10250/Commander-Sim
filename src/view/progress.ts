@@ -73,6 +73,7 @@ export class Progress {
   private me:Side
   private frame?:Frame
   private options?:ProjectOrder[]
+  private alternate?:ProjectOrder[]
   private opposition:string=''
   private until=0
   private signals:Signals
@@ -80,6 +81,7 @@ export class Progress {
   private showResult=''
   private resultUntil=0
   private lastInitial=-1
+  private hornUntil=0
   constructor(root:HTMLElement,me:Side) { this.root=root; this.me=me; this.signals=new Signals(root,me) }
   private element(key:string) {
     let el=this.nodes.get(key)
@@ -95,14 +97,24 @@ export class Progress {
     const f=this.frame, box=this.element('#choices')
     if(!open || !f?.basin || !f.heroes[this.me].hp) {
       this.options=undefined
+      this.alternate=undefined
       box.hidden=true
       this.element('.interactions').classList.remove('choosing')
       return
     }
     this.options=remotePlots(f.basin,this.me,f.heroes[this.me]).map(({target,action})=>({target,action}))
+    const home=choices(f.basin,this.me,false).flatMap(({action,target})=>target===-1 && isProject(action)?[{action,target}]:[])
+    this.alternate=this.options[0] && this.options[0].target>=0 && home.length?home:undefined
     this.element('.interactions').classList.add('choosing')
     box.hidden=false
     this.drawOptions(f)
+  }
+  switchSite() {
+    if(!this.frame || !this.options || !this.alternate)return
+    const previous=this.options
+    this.options=this.alternate
+    this.alternate=previous
+    this.drawOptions(this.frame)
   }
   project(index:number) { return this.options?.[index] }
   private drawOptions(f:Frame) {
@@ -120,8 +132,11 @@ export class Progress {
       !team.available?t('noCrew'):''
     const head=opts.length&&!stale ? join(instruction(team),siteName(v,opts[0].target),t('crewCost'),buildTime(opts[0].action)+t('sec')+say(' + travel','另计路程')) : ''
     const prompt=join(why || (opts.length>0 && join(landmarkRule(team.phase),commitLabel())), say('Release F to cancel','松开 F 取消'))
+    const other=this.alternate?.[0]
+    const switcher=other ? `<button data-act="project-site" class="project-site"><kbd>Tab</kbd> → ${siteName(v,other.target)}</button>`:''
+    const risk=opts[0]?.target>=0 && (team.phase===2?say('If lost, bonus pauses','失守会暂停加成'):say('If lost, training pauses','失守会暂停训练'))
     const html=`<b>${head}</b><div class="options">${opts.map((p,i)=>
-      `<button data-act="landmark" data-index="${i}" ${why?'disabled':''}><span><kbd>${i+1}</kbd> ${t(p.action)}</span>${thumbnail(p.action,s,team.era)}<strong>${detail(p.action)}</strong><small>${counter(p.action)}</small></button>`).join('')}</div><span>${prompt}</span>`
+      `<button data-act="landmark" data-index="${i}" ${why?'disabled':''}><span><kbd>${i+1}</kbd> ${t(p.action)}</span>${thumbnail(p.action,s,team.era)}<strong>${detail(p.action)}</strong><small>${counter(p.action)}</small></button>`).join('')}</div><span>${prompt}</span>${switcher?`<div class="plot-switch">${risk?`<i>${risk}</i>`:''}${switcher}</div>`:''}`
     const el=this.element('#choices')
     if (el.dataset.content!==html) { el.innerHTML=html; el.dataset.content=html }
   }
@@ -223,7 +238,7 @@ export class Progress {
       this.put('.global b',join(ev.active?location:say('Incoming','预警'),!ev.active&&location,Math.ceil(ev.left)+t('sec')))
       this.put('.global strong',join(name, ev.name==='blood' && (say('Horde ','尸群 ')+zombies)))
       this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):
-        ev.name==='blood'?(!ev.active?say('Cover front and rear','前后夹击，保护军营'):
+        ev.name==='blood'?(!ev.active?say('Cover front and rear','前后夹击，保护主营'):
         v.bites.some(q=>q.side===s)?say('Bash the source to save the bitten','盾击感染源，救下伤兵'):
         callers?say(`Slay callers (${callers}) to scatter packs`,`击杀召尸者（余 ${callers}）驱散尸群`):say('Hordes retreating','尸群正在溃退')):
         ev.active&&((ev.name==='orcs'&&!remaining('chief'))||(ev.name==='boss'&&!remaining('overlord')))?say('Threat repelled','威胁已解除'):detail(ev.name))
@@ -243,7 +258,7 @@ export class Progress {
     this.element('#threatened').dataset.office=threatened?'near/'+threatened.site+'/service':raid?'near/3':'supply'
     const lava=threatened&&ev?.name==='eruption'&&ev.active&&ev.points.some(p=>dist2(p,threatened)<210**2)
     this.put('#threatened',threatened?join('! '+siteName(v,threatened.site),t(threatened.kind),threatened.down>0?t('disabled'):pct(threatened.hp/threatened.max),
-        lava?say('Avoid lava','避开熔岩'):say('Defend','速援')):raid?raid:rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
+        lava?say('Avoid lava','避开熔岩'):say('Defend','速援')):raid?raid:rally?join(siteName(v,team.rally),say('Unsafe · Z routes','受阻 · Z 看改道')):'',true)
     const nextPoint=team.focus
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {
@@ -301,11 +316,18 @@ export class Progress {
       this.resultUntil=f.tick+148
     }
     let notice=''
-    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech'].includes(team.note)) {
+    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn'].includes(team.note)) {
       const extra:Word|null=team.note==='rankUp' ? team.mastery===1?'newWeapon':team.mastery===2?'newArmor':'newSkill':team.action
       const lost=BUILDINGS.find(k=>k===extra)
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
+    // Readiness is a client-visible transition. Recharging while the horn
+    // cools or a soldier is controlled must never consume another message.
+    const canBlow=!!h.hp && !h.back && !h.horn && team.horn>=100
+    const prior=this.previous?.heroes[s]
+    if(!continuous || !canBlow) this.hornUntil=0
+    else if(prior && (!prior.hp || prior.back || prior.horn || last.horn<100)) this.hornUntil=f.tick+125
+    if(!notice && canBlow && f.tick<this.hornUntil)notice=t('earnedHorn')
     const find=team.research.last && fresh(f.tick,team.research.when,178) &&
       join(t('uncovered'),t(team.research.last))
     const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)

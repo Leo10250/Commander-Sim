@@ -78,6 +78,7 @@ export class RecruitmentOffice {
           from: r.active,
           to: next,
         }
+      if(next<r.active && r.change)this.b.record[s].setback={...r.change}
       this.mask[s] = mask
       r.active = next
     }

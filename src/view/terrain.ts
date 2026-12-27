@@ -2,7 +2,11 @@ import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
 import { canvas, colors, darks, lights, oval, random, rect, type Brush } from './art'
 
-export const PAD = 288
+// Include scenery underneath the HUD at the furthest zoom. Play bounds
+// and navigation remain the same. The smaller duel keeps its original pad.
+export const apron = (duel:boolean) => duel ? duelEdge : fieldEdge
+const duelEdge={x:288,y:288}
+const fieldEdge={x:800,y:552}
 export const LAND_SCALE = 1.6
 const green = ['#7abd51', '#80c356', '#88c858', '#86c456', '#90cd5e']
 const ink = '#302e32'
@@ -109,12 +113,13 @@ export function pavilion(g: Brush, s: Side) {
 export function terrain(duel: boolean) {
   const r = random(duel ? 837 : 701)
   const k = LAND_SCALE
-  const width = (FIELD.width + 2 * PAD) / k,
-    height = (FIELD.height * TILT + 2 * PAD) / k
+  const pad=apron(duel)
+  const width = (FIELD.width + 2 * pad.x) / k,
+    height = (FIELD.height * TILT + 2 * pad.y) / k
   const g = canvas(width, height)
   rect(g, '#4d8c4e', 0, 0, width + 2, height + 2)
-  const left = (x: number) => Math.round((x + PAD) / k)
-  const top = (y: number) => Math.round((y * TILT + PAD) / k)
+  const left = (x: number) => Math.round((x + pad.x) / k)
+  const top = (y: number) => Math.round((y * TILT + pad.y) / k)
   const b = bounds(duel)
   const x0 = left(b.x),
     x1 = left(b.right),
@@ -193,6 +198,20 @@ export function terrain(duel: boolean) {
       if (x > x0 - 29 && x < x1 + 29 && y > y0 - 17 && y < y1 + 57) continue
       tree(g, x + r() * 12, y + r() * 10, r)
     }
+  }
+  if(!duel){
+    // Let the fighting ground stand out against the denser outer woodland.
+    const shade=(x:number,y:number,u:number,v:number)=>{
+      const edge=g.createLinearGradient(x,y,u,v)
+      edge.addColorStop(0,'#091a23aa')
+      edge.addColorStop(1,'#13232a00')
+      g.fillStyle=edge
+      g.fillRect(0,0,width,height)
+    }
+    shade(0,0,x0,0)
+    shade(width,0,x1,0)
+    shade(0,0,0,y0)
+    shade(0,height,0,y1)
   }
   for (const y of [y0 - 5, y1 + 13]) {
     rect(g, '#71432a', x0, y - 6, w, 3)

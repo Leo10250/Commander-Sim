@@ -352,3 +352,140 @@ test('automatic deployment explains a blocked pickup with an actionable alternat
   expect((await state(h)).basin!.loot.every((l) => l.owner === -1)).toBe(true)
   await Promise.all([h.close(), g.close()])
 })
+
+test('early home alert lets either seat send a guard without turning or recalling the main force', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100)
+  await observe(h)
+  await swap(h, g)
+  await fixture(
+    h,
+    `
+  b.creatures=[]
+  for(const s of [0,1]){
+    const p=battle.heroes[s]
+    p.y=1280
+    p.x=s?2310:1010
+    battle.army.command(p,'charge',battle.tick)
+    const invaders=b.units(s).slice(0,12)
+    invaders.forEach((u,i)=>Object.assign(u,{x:(s?650:2670)+i%4*12,y:880+Math.floor(i/4)*14,stun:18}))
+    for(const u of b.units(s).slice(12))if(u.hp)Object.assign(u,{x:p.x+u.slot%12*9,y:p.y+u.slot%7*15})
+  }
+ `,
+  )
+  await fight(h, g)
+  await Promise.all(
+    [h, g].map(async (p, s) => {
+      const alert = p.locator('#warning')
+      await expect(alert).toContainText(s ? 'Enemy approaching' : '敌军逼近')
+      await alert.click()
+      await expect(p.locator('#office .selected-aux')).toHaveAttribute('data-office', 'squad')
+    }),
+  )
+  await frames(h, g, 'relief')
+  await Promise.all([h, g].map(async (p) => p.keyboard.press('Enter')))
+  await expect
+    .poll(async () => (await state(h)).basin!.teams.map((t) => t.squads[0]?.mission))
+    .toEqual(['guard', 'guard'])
+  for (const p of [h, g]) {
+    await p.keyboard.press('Escape')
+    await expect(p.locator('#warning')).toContainText(/Guards|Returning|守军|回防/)
+    await p.locator('#warning').click()
+    await expect(p.locator('#office .selected-aux')).toHaveCount(0)
+    await p.keyboard.press('Enter')
+    await p.keyboard.press('Enter')
+    await p.keyboard.press('Escape')
+  }
+  const f = await state(h)
+  for (const s of [0, 1]) {
+    expect(f.heroes[s].order).toBe('charge')
+    expect(f.basin!.teams[s].squads[0]?.mission).toBe('guard')
+    expect(f.camps[s]).toBe(3000)
+    expect(f.basin!.buildings.some((p) => p.kind === 'barracks')).toBe(false)
+  }
+  await frames(h, g, 'returning')
+  await Promise.all([h.close(), g.close()])
+})
+test('readiness follows horn cooldown and possession, and a blocked rally names the fallback', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100)
+  await observe(h)
+  await swap(h, g)
+  await fixture(
+    h,
+    `
+  b.creatures=[]
+  blue.horn=red.horn=100
+  h.horn=g.horn=2
+  g.hp=0
+  battle.advance()
+  red.rally=1
+  b.sites[1].owner=1
+  const enemy=b.units(0)[9]
+  Object.assign(enemy,{x:b.sites[1].x+120,y:b.sites[1].y,stun:12})
+  b.units(1)[9].hp=0
+  b.lost(b.units(1)[9])
+ `,
+  )
+  await fight(h, g)
+  await expect(h.locator('[data-skill=horn]')).toHaveAttribute('data-state', 'cooling')
+  await expect(h.locator('#news')).not.toContainText('号角就绪')
+  await expect(h.locator('#news')).toContainText('号角就绪', { timeout: 4200 })
+  await expect(h.locator('[data-skill=horn]')).toHaveAttribute('data-state', 'ready')
+  await expect(g.locator('#news')).not.toContainText('Horn ready')
+  await expect(g.locator('[data-skill=horn]')).toBeDisabled()
+  await h.keyboard.press('r')
+  await expect(h.locator('#news')).not.toContainText('号角就绪')
+  await g.keyboard.press('z')
+  await expect(g.locator('#supply-info')).toContainText('Fallback')
+  await expect(g.locator('#supply-info')).toContainText('Rally here')
+  await layout(g, 'fallback-en')
+  await Promise.all([h.close(), g.close()])
+})
+
+test('damaged buildings offer both repair and safe replacement at a distance', async ({ browser }) => {
+  const { h, g } = await pair(browser, 100)
+  await observe(h)
+  await swap(h, g)
+  await fixture(
+    h,
+    `
+ b.creatures=[]
+ for(const s of [0,1]){
+    b.sites[s].owner=s
+    const point=b.sites[s]
+    const p=b.land.add(s,s,'barracks',{x:point.x+115,y:point.y-104},true)
+    p.hp-=240
+    b.teams[s].rally=s
+ }
+ `,
+  )
+  await fight(h, g)
+  await Promise.all(
+    [h, g].map(async (p, s) => {
+      await p.keyboard.press('b')
+      await office(p, 'site/' + s).click()
+      await office(p, 'pick/barracks').click()
+      await expect(office(p, 'submit')).toContainText(s ? 'View repairs' : '查看修复')
+      await office(p, 'submit').click()
+      await expect(office(p, 'submit')).toContainText(s ? 'Repair' : '修复')
+      await expect(office(p, 'replace')).toBeEnabled()
+    }),
+  )
+  await frames(h, g, 'remodel')
+  await Promise.all(
+    [h, g].map(async (p, s) => {
+      await office(p, 'replace').click()
+      await office(p, 'pick/range').click()
+      await p.keyboard.press('Enter')
+      await expect(office(p, 'submit')).toContainText(s ? 'Confirm' : '确认')
+      await p.keyboard.press('Escape')
+      await p.keyboard.press('Escape')
+      await p.keyboard.press('Escape')
+    }),
+  )
+  expect((await state(h)).basin!.buildings.filter((p) => p.kind === 'barracks' && p.hp)).toHaveLength(2)
+  await Promise.all([h.close(), g.close()])
+})

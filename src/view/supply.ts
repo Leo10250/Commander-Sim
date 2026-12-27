@@ -70,21 +70,33 @@ export class SupplyCard {
       : say('No vacancies', '现役已满')
     const target = join(
       team.waveSite >= 0 && siteName(v, team.waveSite) + ' ≤' + Math.ceil(cap / 2),
-      q.rear==='blocked'&&team.waveSite>=0?say('Home blocked','主营受阻'):lane(q.rear),
+      q.rear === 'blocked' && team.waveSite >= 0 ? say('Home blocked', '主营受阻') : lane(q.rear),
     )
+    const unsafe = team.rally >= 0 && team.waveSite < 0
     const last = join(
       q.forward > 0 && siteName(v, q.destination) + ' +' + q.forward,
-      q.sent > q.forward+q.back && lane('camp') + ' +' + (q.sent - q.forward-q.back),
-      q.back>0 && lane('rear')+' +'+q.back,
+      q.sent > q.forward + q.back && lane('camp') + ' +' + (q.sent - q.forward - q.back),
+      q.back > 0 && lane('rear') + ' +' + q.back,
     )
     const row = (a: string, b: string | number) => `<div><span>${a}</span><strong>${b}</strong></div>`
-    const roll=census(f,s)
-    const roster=[...roll.counts].filter(([k])=>generation(k)>0)
-      .sort(([a,n],[b,m])=>generation(b)-generation(a)||m-n)
-      .map(([k,n])=>`<span>${t(k)} <strong>${n}</strong></span>`).join('')
-    const title=team.path&&team.phase>=2?t(team.path):team.primary&&team.phase?t(team.primary):say('Army','军队')
-    const progress = roll.stage<Math.min(2,team.phase) ? say('Training disrupted','训练受阻') :
-      roll.goal>roll.armed?say('Training toward ','换装目标 ')+roll.goal : say('Equipped','已换装')
+    const roll = census(f, s)
+    const roster = [...roll.counts]
+      .filter(([k]) => generation(k) > 0)
+      .sort(([a, n], [b, m]) => generation(b) - generation(a) || m - n)
+      .map(([k, n]) => `<span>${t(k)} <strong>${n}</strong></span>`)
+      .join('')
+    const title =
+      team.path && team.phase >= 2
+        ? t(team.path)
+        : team.primary && team.phase
+          ? t(team.primary)
+          : say('Army', '军队')
+    const progress =
+      roll.stage < Math.min(2, team.phase)
+        ? say('Training disrupted', '训练受阻')
+        : roll.goal > roll.armed
+          ? say('Training toward ', '换装目标 ') + roll.goal
+          : say('Equipped', '已换装')
     const html = `<header>${t(s ? 'red' : 'blue')} · ${say('Recruitment & waves', '征兵与增援')}<kbd>Z / Esc</kbd></header>
       ${row(say('In the field', '现役兵力'), f.count[s] + ' / ' + team.cap)}
       ${row(t('reserves'), pool + ' / ' + max)}
@@ -97,15 +109,17 @@ export class SupplyCard {
           : say('Camp recruits slowly · Each barracks adds less', '主营缓慢征兵 · 兵营收益逐座递减')
       }</p>
       ${row(say('Wave cap', '每波上限') + ' ' + cap, wave)}
-      ${row(say('If safe', '安全时'), target)}
+      ${unsafe ? row(say('Unsafe', '受阻'), siteName(v, team.rally)) : ''}
+      ${row(unsafe ? say('Fallback', '改道至') : say('If safe', '安全时'), target)}
+      ${unsafe && this.me === s ? '<p>' + say('B → Safe village or outpost → Rally here', 'B → 安全的村庄或哨所 → 设为集结地') + '</p>' : ''}
       ${q.at ? row(say('Last wave', '上波增援'), last || say('No safe route', '无安全路线')) : ''}
       <p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>
-      <header>${title}<span>${say('Ordinary troops','普通部队')}</span></header>
-      ${row(progress,roll.armed+' / '+roll.total+join(roll.branch>0&&say(' · Branch ',' · 分支 ')+roll.branch))}
-      ${roster?' <section class="composition">'+roster+'</section>':''}
-      ${row(say('On assignment','执行任务中')+' '+roll.unavailable, say('Veterans','老兵')+' '+roll.veterans)}
-      <p>${say('Merit · 4 veteran / 10 elite · No combat bonus','战功 · 4 点晋升老兵 / 10 点晋升精锐 · 无战力加成')}</p>
-      ${s===this.me?'<p>'+aidDetail(f,s)+'</p>':''}`
+      <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
+      ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}
+      ${roster ? ' <section class="composition">' + roster + '</section>' : ''}
+      ${row(say('On assignment', '执行任务中') + ' ' + roll.unavailable, say('Veterans', '老兵') + ' ' + roll.veterans)}
+      <p>${say('Merit · 4 veteran / 10 elite · No combat bonus', '战功 · 4 点晋升老兵 / 10 点晋升精锐 · 无战力加成')}</p>
+      ${s === this.me ? '<p>' + aidDetail(f, s) + '</p>' : ''}`
     if (html !== this.cache) {
       this.el.innerHTML = html
       this.cache = html

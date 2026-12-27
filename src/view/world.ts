@@ -21,7 +21,7 @@ import {
   type Vec,
 } from '../game/model'
 import { canvas, knightAtlas, type Pose } from './art'
-import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
+import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { BUILDINGS } from '../game/content'
 import { activeTechnique, choices, contain, wallOffsets } from '../game/map'
@@ -174,7 +174,7 @@ export class World {
     this.effects.add(f.fx, this.side, now)
   }
 
-  private follow(f: Frame, cmd: Input, dt: number, delay: number) {
+  private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
     const speed = RUN_SPEED * movementFactor(h) * (h.back ? 0.84 : 1)
@@ -206,20 +206,28 @@ export class World {
       this.width / (box.right - box.x + 240),
       this.height / ((box.bottom - box.y) * TILT + 220),
     )
-    const padX = this.width / 2 / this.scale - 96
-    const padY = this.height / 2 / this.scale / TILT - 112
+    // Use the same world-to-screen transform for film, aim and clicks. A
+    // camera pinned to the fence must still clear a side inspector and the
+    // bottom hotbar. The tree line fills the extra space behind the panels.
+    const apronSize=apron(duel)
+    const horizontal=(px:number)=>this.width/2/this.scale-(duel?96:Math.min(apronSize.x-14,px/this.scale))
+    const vertical=(px:number)=>(this.height/2/this.scale-(duel?112*TILT:Math.min(apronSize.y-14,px/this.scale)))/TILT
+    const left=horizontal(sidebar ? clamp(this.width*.295,335,446)+76 : clamp(this.width*.22,238,325)+64)
+    const right=horizontal(clamp(this.width*.194,210,310)+115)
+    const top=vertical(Math.min(274,this.height*.36))
+    const bottom=vertical(Math.min(287,this.height*.38))
     const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
-    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + padX, box.right - padX)
-    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + padY, box.bottom - padY)
+    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + left, box.right - right)
+    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
     const dt = clamp((now - this.last) / 1000, 0, 0.06)
-    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014)
+    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014,sidebar)
     this.last = now
     const age = Math.max(0, now - this.at)
     const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
@@ -230,7 +238,8 @@ export class World {
     if (visible && f.basin) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
-    this.floor.position.set(ox - PAD * z, oy - PAD * z)
+    const pad=apron(!f.size)
+    this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f.basin,ox,oy,z,this.width,this.height)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)

@@ -30,7 +30,18 @@ import {
 import { layout, segmentHP } from '../game/rampart'
 import { rate } from '../game/economy'
 import { t, detail } from '../i18n'
-import { effect, counter, join, pct, lossText, say, workText, siteName, perMinute } from './insight'
+import {
+  effect,
+  reusesWorker,
+  counter,
+  join,
+  pct,
+  lossText,
+  say,
+  workText,
+  siteName,
+  perMinute,
+} from './insight'
 
 export type Tab = 'build' | 'service' | 'tech'
 export type Job = { works: WorksOrder } | { project: ProjectOrder }
@@ -46,6 +57,7 @@ export type Row = {
   state?: 'live' | 'locked' | 'progress' | 'alert' | 'ready'
   existing?: number
   swap?: boolean
+  service?: boolean
 }
 export const roman = ['I', 'II', 'III', 'IV']
 export const manage = (p: Structure) => (p.kind === 'bastion' ? 'fort' : p.kind === 'fort' ? 'castle' : null)
@@ -131,6 +143,11 @@ function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
       say('Wall ', '围墙 ') + segmentHP(false, era),
     )
   }
+  if (old && !online(old) && ['smith', 'range', 'training'].includes(k)) {
+    const elsewhere = f.basin!.buildings.some((p) => p.owner === s && p.kind === k && p !== old && online(p))
+    if (elsewhere)
+      return join(description(f, s, k), say('Backup only · Active elsewhere', '仅作备用 · 他处已生效'))
+  }
   if (old && online(old) && ['smith', 'range', 'training'].includes(k))
     return join(description(f, s, k), say('Active · Does not stack', '生效中 · 不叠加'))
   return effect(f, s, k, true)
@@ -161,7 +178,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
       : team.editing >= 0
         ? say('Cancel X first', '先按 X 取消改建')
         : ''
-  const check = common || (!team.available ? t('noCrew') : '')
+  const check = common || (!team.available && !reusesWorker(f, s, old) ? t('noCrew') : '')
   const make = (action: WorksOrder['action'], slot = -1) => ({ works: worksOrder(v, i, action, slot) })
   const slotTitle = (k: Building) => t(k)
   const locked = (text: string) => text || say('Unavailable', '暂不可用')
@@ -179,7 +196,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
         : era < level
           ? say('Unlocks in ', '解锁时代 ') + need
           : pending
-            ? join(siteName(v, pending.site), t(pending.kind), t('underway'))
+            ? join(siteName(v, pending.site), workText(f, pending))
             : waiting
               ? say('Restore your landmark', '先修复文明地标')
               : check
@@ -216,7 +233,10 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
       const ok = !built && available && !reason
       const service = built && (!built.hp || busy(built) || built.hp < built.max || built.down > 0)
       const hint = old
-        ? join(say('Lose ', '失去') + t(old.kind), lossText(f, s, old.kind, old))
+        ? join(
+            say('Lose ', '失去') + t(old.kind),
+            online(old) ? lossText(f, s, old.kind, old) : say('Clear this plot', '清理该地块'),
+          )
         : built
           ? busy(built)
             ? workText(f, built)
@@ -234,6 +254,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
         hint,
         existing: slot >= 0 ? slot : undefined,
         swap: !!canEdit && !service,
+        service: !!service,
         badge: built
           ? status(f, built)
           : need
@@ -244,7 +265,9 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
         state: built ? state(built) : ok ? 'ready' : 'locked',
         button: built
           ? service
-            ? say('View repairs', '查看修复')
+            ? busy(built)
+              ? say('Track worker', '查看工人进度')
+              : say('View repairs', '查看修复')
             : canEdit
               ? say('Replace or remove', '改建或拆除')
               : locked(common)

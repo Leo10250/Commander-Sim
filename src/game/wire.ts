@@ -148,6 +148,9 @@ function valid(s: Summary) {
   )
     return false
   for (const side of SIDES) {
+    const record=s.basin?.record?.[side]
+    if(record && (s.outcome===null || record.losses>4*s.size || (record.empty??0)>s.tick ||
+      (record.breach?.at??0)>s.tick || (record.setback?.at??0)>s.tick))return false
     const q=s.basin?.teams[side].supply
     if(q && (q.at>s.tick || (q.change && q.change.at>s.tick) ||
       q.produced>Math.floor(s.tick*s.size*11/360000) ||

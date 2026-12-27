@@ -180,9 +180,11 @@ export class Basin implements BasinView {
     this.calendarSeed = (Math.imul(this.calendarSeed, 1664525) + 1013904223) >>> 0
     return this.calendarSeed / 4294967296
   }
+  // Debrief counters stay on the host until a result, including reconnects.
+  readonly record: NonNullable<BasinView['record']> = [{losses:0},{losses:0}]
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze }
+    return { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   say(s: Side, note: Notice, action: ActionName | null = null) {
     const t = this.teams[s]
@@ -205,12 +207,11 @@ export class Basin implements BasinView {
     if (parry) t.parries++
     t.renown += amount
     const m = Number(t.renown >= 6) + Number(t.renown >= 16) + Number(t.renown >= 32)
-    const old = t.horn
     t.horn = Math.min(100, t.horn + amount * 7)
     if (m > t.mastery) {
       t.mastery = m
       this.say(h.side, 'rankUp')
-    } else if (old < 100 && t.horn === 100) this.say(h.side, 'earnedHorn')
+    }
   }
   horn(h: Fighter) {
     const t = this.teams[h.side]

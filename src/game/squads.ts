@@ -193,6 +193,8 @@ export function membersOf(b: Basin, s: Side, id: number) {
 function report(b: Basin, s: Side, id: number, event: SquadNews['event']) {
   const team = b.teams[s],
     tick = b.game.tick
+  const last=team.squadNews
+  if(event==='returned' && last?.id===id && (last.event==='raided'||last.event==='sacked') && tick-last.at<=290)return
   if (event === 'engaged' && team.squadNews && tick - team.squadNews.at < 300) return
   team.squadNews = { id, event, at: tick }
 }
@@ -324,7 +326,7 @@ export function updateSquads(b: Basin, s: Side) {
       q.post = -1
       q.postSerial = undefined
       q.mission = raid ? 'return' : 'guard'
-      if (t.squadNews?.id !== id || t.squadNews.event !== 'raided' || tick - t.squadNews.at > 60)
+      if (t.squadNews?.id !== id || !['raided','sacked'].includes(t.squadNews.event) || tick - t.squadNews.at > 60)
         report(b, s, id, done ? 'cleared' : 'displaced')
     }
     if (site && site.owner === s && q.mission !== 'guard') {
