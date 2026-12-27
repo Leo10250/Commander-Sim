@@ -1,11 +1,12 @@
+import type { Packet } from './delivery'
 import { Battle } from './battle'
 import type { Scenario } from './content'
-import { STEP, type Army, type Input, type Side } from './model'
+import { STEP, type Army, type Side } from './model'
 import { cleanInput, pack, packSeats } from './wire'
 
 export type Control =
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean }
-  | { type: 'input'; side: Side; cmd: Input }
+  | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
   | { type: 'sync' }
 
@@ -30,15 +31,14 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'start':
       battle = new Battle(msg.size, msg.round, msg.scenario)
       solo = msg.solo
+      last.fill(0)
       paused = msg.paused ?? false
       prev = performance.now()
       lag = 0
       send()
       break
     case 'input': {
-      const cmd = cleanInput(msg.cmd)
-      if (cmd && battle && !paused) {
-        battle.input(msg.side, cmd)
+      if (battle && !paused && battle.receive(msg.side, msg, cleanInput(msg.cmd))) {
         last[msg.side] = performance.now()
       }
       break
@@ -63,7 +63,10 @@ setInterval(() => {
   lag += Math.min(100, now - prev) / 1000
   prev = now
   for (const side of [0, 1] as const) {
-    if (now - last[side] > 600) battle.release(side)
+    if (last[side] && now - last[side] > 600) {
+      battle.clearHeld(side)
+      last[side] = 0
+    }
   }
   let due = false
   while (lag >= STEP && battle.outcome === null) {

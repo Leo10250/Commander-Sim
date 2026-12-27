@@ -16,6 +16,7 @@ import {
   type Summary,
   type Unit,
 } from './model'
+import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
@@ -24,7 +25,7 @@ import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
-const decode = new TextDecoder()
+const decode = new TextDecoder('utf-8', { fatal: true })
 
 // Numeric input bounds and edge masking are applied even in a private room.
 // Never use a peer-provided position, hit result or timer as a guest command.
@@ -87,6 +88,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
 function fighter(h: Fighter) {
   return (
     !!h &&
+    Number.isInteger(h.life) && h.life >= 0 && h.life <= 72000 &&
     ['light', 'heavy', 'bash', 'rush', 'idle', 'dash', 'block', 'stagger', 'windup', 'dead'].includes(h.act) &&
     typeof h.moving === 'boolean' &&
     ORDERS.includes(h.order) &&
@@ -133,6 +135,8 @@ const bytes = (s: Summary) => (s.basin ? 10 : 8)
 function valid(s: Summary) {
   if (
     !s ||
+    s.protocol !== PROTOCOL ||
+    !validAck(s.ack, s.tick) ||
     !ARMIES.includes(s.size) ||
     !Number.isSafeInteger(s.round) ||
     !Number.isSafeInteger(s.tick) ||
@@ -231,14 +235,31 @@ function forSeat(info:Summary, seat:Side):Summary {
   return {...info, basin:{...b,teams}}
 }
 
-function header(info:Summary) {
-  const meta = encode.encode(
-    JSON.stringify(compact(info), (_k, v) =>
-      typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
-    ),
+function json(value: unknown) {
+  return JSON.stringify(value, (_k, v) =>
+    typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
   )
+}
+
+// Publish complete independent JSON headers. Encode the public map, heroes
+// and event rows once. The command receipts and plans are seat-specific.
+// Object tails always include required values and a closing brace.
+function pairedHeaders(info: Summary, guestAck: Summary['ack']) {
+  const { protocol, basin, ack, ...state } = compact(info)
+  const common = json(state).slice(1)
+  const prefix = '{"protocol":' + protocol + ',"ack":'
+  if (!basin) return [prefix + json(ack) + ',' + common, prefix + json(guestAck) + ',' + common]
+  const { teams: _teams, ...map } = basin
+  const suffix = ',' + json(map).slice(1) + ',' + common
+  const seat = (s: Side, receipts: Summary['ack']) =>
+    prefix + json(receipts) + ',"basin":{"teams":' + json(forSeat(info, s).basin!.teams) + suffix
+  return [seat(0, ack), seat(1, guestAck)]
+}
+
+function header(info: Summary, encoded?: string) {
+  const meta = encode.encode(encoded ?? json(compact(info)))
   const data = new ArrayBuffer(2 + meta.length + bytes(info) * 2 * slots(info))
-  if (data.byteLength > MAX_PACKET) throw new Error('Frame exceeds transport limit')
+  if (data.byteLength >= MAX_PACKET) throw new Error('Frame exceeds transport limit')
   const view = new DataView(data)
   view.setUint16(0, meta.length)
   new Uint8Array(data, 2, meta.length).set(meta)
@@ -247,8 +268,8 @@ function header(info:Summary) {
 
 // Two bytes encode the role and combat assignment including dispatch eligibility.
 // Expansion slots are reserved up front so possession IDs stay stable.
-function units(game:Battle,info:Summary) {
-  const {data,start}=header(info)
+function units(game:Battle,info:Summary,encoded?: string) {
+  const {data,start}=header(info,encoded)
   const view=new DataView(data)
   let i=start
   for (const side of SIDES)
@@ -271,20 +292,22 @@ function units(game:Battle,info:Summary) {
 }
 
 export function pack(game: Battle, seat:Side=0): ArrayBuffer {
-  return units(game,forSeat(game.summary(),seat)).data
+  const info = game.summary()
+  info.ack = game.seats[seat].ack
+  return units(game,forSeat(info,seat)).data
 }
 
 export function packSeats(game:Battle):Pair<ArrayBuffer>{
   const info=game.summary()
-  const host=units(game,forSeat(info,0))
-  if(!info.basin)return [host.data,host.data.slice(0)]
-  const guest=header(forSeat(info,1))
+  const [blue, red] = pairedHeaders(info, game.seats[1].ack)
+  const host = units(game, info, blue)
+  const guest = header(info, red)
   new Uint8Array(guest.data,guest.start).set(new Uint8Array(host.data,host.start))
   return [host.data,guest.data]
 }
 
 export function unpack(data: ArrayBuffer): Frame {
-  if (data.byteLength < 3 || data.byteLength > MAX_PACKET) throw new Error('Bad frame size')
+  if (data.byteLength < 3 || data.byteLength >= MAX_PACKET) throw new Error('Bad frame size')
   const view = new DataView(data)
   const length = view.getUint16(0)
   if (!length || length + 2 > data.byteLength) throw new Error('Bad frame size')

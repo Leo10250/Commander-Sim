@@ -1,6 +1,7 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
+import { FrameWindow } from './game/frame-window'
 import { ARMIES, type Army, type Input } from './game/model'
-import { cleanInput } from './game/wire'
+import { PROTOCOL, envelope, replaceable, type Packet } from './game/delivery'
 import { readPlan, type Loadout } from './game/content'
 import { MAX_PACKET } from './game/validate'
 
@@ -9,16 +10,17 @@ export type Reason = 'network' | 'busy' | 'missing' | 'expired' | 'left' | 'vers
 export type Message =
   | { type: 'lobby'; size: Army }
   | { type: 'ready'; value: boolean; size: Army; plan: Loadout }
-  | { type: 'again' }
+  | { type: 'again'; round: number }
   | { type: 'start'; size: Army; round: number; countdown: number }
-  | { type: 'input'; cmd: Input }
+  | ({ type: 'input' } & Packet)
 
 type Hooks = {
   link: (state: LinkState, reason?: Reason) => void
   receive: (msg: Message | ArrayBuffer) => void
 }
 
-const VERSION = 17
+const VERSION = PROTOCOL
+const encoder = new TextEncoder()
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function generate(n = 6) {
   return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => ALPHABET[b % 32]).join('')
@@ -66,6 +68,15 @@ export class Room {
   readonly host: boolean
   state: LinkState = 'opening'
   ping = 0
+  slowUntil = 0
+  private frames = new FrameWindow()
+  private previous?: Input
+  private round = 0
+  private terminal?: { tick: number; data: ArrayBuffer; at: number }
+  // Each settings page, start and full resume supersedes older lobby votes.
+  private version = 0
+  private vote = 0
+  get revision() { return this.version }
   private hooks: Hooks
   private peer?: Peer
   private channel?: DataConnection
@@ -167,13 +178,13 @@ export class Room {
     c.on('data', (data) => {
       if (this.ended) return
       if (data instanceof ArrayBuffer) {
-        if (!this.host && this.channel === c && this.state === 'connected' && data.byteLength <= MAX_PACKET) {
+        if (!this.host && this.channel === c && this.state === 'connected' && data.byteLength < MAX_PACKET) {
           this.lastSeen = performance.now()
           this.hooks.receive(data)
         }
         return
       }
-      if (typeof data !== 'string' || data.length > 1536) return
+      if (typeof data !== 'string' || data.length > 1536 || encoder.encode(data).length > 1536) return
       let msg
       try {
         msg = JSON.parse(data)
@@ -182,7 +193,7 @@ export class Room {
       }
       if (!msg || typeof msg.type !== 'string') return
       if (this.host && msg.type === 'hello') {
-        if (msg.v !== VERSION) {
+        if (msg.v !== VERSION || c.metadata?.v !== VERSION) {
           reject('version')
           return
         }
@@ -198,7 +209,7 @@ export class Room {
           this.set('retrying')
         }
         this.token = msg.token
-        c.send(JSON.stringify({ type: 'welcome' }))
+        c.send(JSON.stringify({ type: 'welcome', v: VERSION }))
         this.accept()
         return
       }
@@ -208,12 +219,19 @@ export class Room {
         return
       }
       if (!this.host && msg.type === 'welcome') {
+        if (msg.v !== VERSION) return this.fail('version')
         this.accept()
         return
       }
       if (this.state !== 'connected') return
       this.lastSeen = performance.now()
       switch (msg.type) {
+        case 'seen':
+          if (this.host && msg.round === this.round && Number.isInteger(msg.tick)) {
+            this.frames.seen(msg.round, msg.tick)
+            if (this.terminal?.tick === msg.tick) this.terminal = undefined
+          }
+          break
         case 'bye':
           this.fail('left')
           break
@@ -224,12 +242,16 @@ export class Room {
           if (msg.at === this.lastPing) this.ping = Math.max(1, Math.round(performance.now() - msg.at))
           break
         case 'lobby':
-          if (!this.host && ARMIES.includes(msg.size)) this.hooks.receive({ type: 'lobby', size: msg.size })
+          if (!this.host && ARMIES.includes(msg.size) && this.nextPage(msg.revision))
+            this.hooks.receive({ type: 'lobby', size: msg.size })
           break
         case 'ready': {
           const plan = readPlan(msg.plan)
-          if (this.host && typeof msg.value === 'boolean' && ARMIES.includes(msg.size) && plan)
+          if (this.host && typeof msg.value === 'boolean' && ARMIES.includes(msg.size) && plan &&
+              msg.revision === this.version && Number.isSafeInteger(msg.vote) && msg.vote > this.vote) {
+            this.vote = msg.vote
             this.hooks.receive({ type: 'ready', value: msg.value, size: msg.size, plan })
+          }
           break
         }
         case 'start':
@@ -240,24 +262,37 @@ export class Room {
             msg.round > 0 &&
             typeof msg.countdown === 'number' &&
             msg.countdown >= 0 &&
-            msg.countdown <= 4000
+            msg.countdown <= 4000 &&
+            this.nextPage(msg.revision)
           )
             this.hooks.receive({ type: 'start', round: msg.round, size: msg.size, countdown: msg.countdown })
           break
         case 'again':
-          this.hooks.receive({ type: 'again' })
+          if (Number.isSafeInteger(msg.round) && msg.round > 0)
+            this.hooks.receive({ type: 'again', round: msg.round })
           break
         case 'input': {
           if (!this.host) break
-          const cmd = cleanInput(msg.cmd)
-          if (cmd) this.hooks.receive({ type: 'input', cmd })
+          if (envelope(msg)) {
+            // Never forward an untrusted seat, message type or transport option.
+            const { round, tick, life, sample, id, retry, clear, cmd } = msg
+            this.hooks.receive({ type: 'input', round, tick, life, sample, id, retry, clear, cmd })
+          }
           break
         }
       }
     })
   }
 
+  private nextPage(n: number) {
+    if (!Number.isSafeInteger(n) || n <= this.version) return false
+    this.version = n
+    this.vote = 0
+    return true
+  }
+
   private accept() {
+    this.previous = undefined
     this.lastSeen = performance.now()
     this.paired = true
     this.set('connected')
@@ -297,6 +332,12 @@ export class Room {
         this.lastPing = now
         this.channel.send(JSON.stringify({ type: 'ping', at: now }))
       }
+      // The worker stops on the last tick. Unlike ordinary frames a missed
+      // result cannot heal itself on the following publication.
+      if (this.terminal && now - this.terminal.at >= 450 && this.channel.dataChannel.bufferedAmount < 4096) {
+        this.terminal.at = now
+        this.channel.send(this.terminal.data)
+      }
     } else if (this.state === 'opening' && now - this.started > 16000) {
       this.fail(this.peer?.open ? 'timeout' : 'network')
     } else if (this.state === 'retrying') {
@@ -311,13 +352,42 @@ export class Room {
     }
   }
 
-  send(msg: Message | ArrayBuffer, essential = false) {
+  seen(round: number, tick: number) {
+    const conn = this.channel
+    if (conn?.open && !this.host && this.state === 'connected')
+      conn.send(JSON.stringify({ type: 'seen', round, tick }))
+  }
+
+  send(msg: Message | ArrayBuffer, essential = false, tick = 0) {
     const conn = this.channel
     if (!conn?.open || this.state !== 'connected') return
     if (msg instanceof ArrayBuffer) {
+      if (msg.byteLength >= MAX_PACKET) return
       // Drop superseded frames under backpressure, never a round's last one.
-      if (essential || conn.dataChannel.bufferedAmount <= Math.max(4096, msg.byteLength * 2)) conn.send(msg)
-    } else conn.send(JSON.stringify(msg))
+      const now = performance.now()
+      if (essential) this.terminal = { tick, data: msg, at: now }
+      if (essential || this.frames.admit(tick, msg.byteLength, conn.dataChannel.bufferedAmount, now)) conn.send(msg)
+      else this.slowUntil = now + 1500
+    } else {
+      if (msg.type === 'start' || msg.type === 'lobby') {
+        this.terminal = undefined
+        this.round = msg.type === 'start' ? msg.round : 0
+        this.frames.reset(this.round)
+        this.slowUntil = 0
+        this.nextPage(this.version + 1)
+        conn.send(JSON.stringify({ ...msg, revision: this.version }))
+        return
+      }
+      if (msg.type === 'ready') {
+        conn.send(JSON.stringify({ ...msg, revision: this.version, vote: ++this.vote }))
+        return
+      }
+      if (msg.type === 'input' && !msg.retry) {
+        if (conn.dataChannel.bufferedAmount > 4096 && replaceable(msg, this.previous)) return
+        this.previous = msg.cmd
+      }
+      conn.send(JSON.stringify(msg))
+    }
   }
 
   private fail(reason: Reason) {

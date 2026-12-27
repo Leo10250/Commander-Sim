@@ -32,7 +32,7 @@ type Bindings = {
   zoom: (by: number) => void
   aim: (x: number, y: number) => number
   point: (x: number, y: number) => Vec | undefined
-  send: (cmd: Input) => void
+  send: (cmd: Input, clear?: boolean) => void
   blur: () => void
 }
 const keys: Record<string, number> = {
@@ -81,6 +81,7 @@ export class Controls {
         else bindings.escape()
         return
       }
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,select,textarea'))) return
       if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
@@ -371,6 +372,18 @@ export class Controls {
     this.mouse = undefined
     this.send()
   }
+  // Direction can be held through a handover. Re-arm physical buttons and
+  // cancel any preview that could act on a different body or nearby plot.
+  transfer() {
+    this.buttons.clear()
+    this.mouse = undefined
+    this.endInteraction()
+    this.cancelRecall()
+    // Inspection is read-only. Its card follows the new body, including
+    // when the pointer stays over the same slot through the switch.
+    this.callbacks.closePanels()
+    tactics.cancel()
+  }
   reset() {
     this.callbacks.closePanels()
     this.callbacks.closeSkills()
@@ -383,6 +396,6 @@ export class Controls {
     this.buttons.clear()
     this.mouse = undefined
     this.queuedOrder = undefined
-    this.callbacks.send(neutral())
+    this.callbacks.send(neutral(), true)
   }
 }

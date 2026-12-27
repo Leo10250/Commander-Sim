@@ -18,32 +18,48 @@ const yOf = (i: number) => (Math.floor(i / COLS) + 0.5) * CELL
 const tile = (p: Vec) =>
   clamp(Math.floor(p.y / CELL), 1, ROWS - 2) * COLS + clamp(Math.floor(p.x / CELL), 1, COLS - 2)
 const shifts = [-1, 1, -COLS, COLS, -COLS - 1, -COLS + 1, COLS - 1, COLS + 1]
-type Flow = { cost: Uint16Array; next: Int16Array }
-type Face = { p: Structure; e: Section }
+// The largest travel increment is 92 + 7. Keep one ring of FIFO buckets
+// and expand lazily only up to the requested origin, preserving tie order.
+const BUCKETS = 100
+type Flow = { cost: Uint16Array; next: Int16Array; buckets: number[][]; low: number; high: number }
+type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
+const terrain: Uint8Array[] = []
 class Routes {
   fees = new Uint8Array(N)
   fields = new Map<number, Flow>()
+  private limit: number
   constructor(v: BasinView, s: Side) {
+    // Keep enough fields for every fixed work destination plus moving
+    // objectives. A single large maintenance pass otherwise evicts itself.
+    this.limit = 40 + v.buildings.length
     const at = { x: 0, y: 0 }
-    for (let i = 0; i < N; i++) {
-      at.x = xOf(i)
-      at.y = yOf(i)
-      if (
-        at.x < 34 ||
-        at.y < 34 ||
-        at.x > FIELD.width - 34 ||
-        at.y > FIELD.height - 34 ||
-        isWater(at, v.freeze) ||
-        CAMPS.some((c) => dist2(c, at) < 79 ** 2)
-      )
-        this.fees[i] = WALL
-    }
+    const season = Number(v.freeze)
+    if (!terrain[season]) {
+      for (let i = 0; i < N; i++) {
+        at.x = xOf(i)
+        at.y = yOf(i)
+        if (
+          at.x < 34 ||
+          at.y < 34 ||
+          at.x > FIELD.width - 34 ||
+          at.y > FIELD.height - 34 ||
+          isWater(at, v.freeze) ||
+          CAMPS.some((c) => dist2(c, at) < 79 ** 2)
+        )
+          this.fees[i] = WALL
+      }
+      terrain[season] = this.fees.slice()
+    } else this.fees.set(terrain[season])
     for (const p of v.buildings) {
       if (!solid(p) || !fortification(p.kind) || (p.kind === 'gate' && p.owner === s)) continue
       const edge = edgeOf(p)
       const r = edge ? edge.len / 2 + 24 : buildingRadius(p.kind) + 10
       const fee = p.owner === s ? WALL : p.hp < p.max * 0.32 ? 12 : p.kind === 'gate' ? 39 : 92
-      for (let y = Math.max(0, Math.floor((p.y - r) / CELL)); y <= Math.min(ROWS - 1, (p.y + r) / CELL); y++) {
+      for (
+        let y = Math.max(0, Math.floor((p.y - r) / CELL));
+        y <= Math.min(ROWS - 1, (p.y + r) / CELL);
+        y++
+      ) {
         for (
           let x = Math.max(0, Math.floor((p.x - r) / CELL));
           x <= Math.min(COLS - 1, (p.x + r) / CELL);
@@ -56,6 +72,29 @@ class Routes {
             this.fees[i] = Math.max(this.fees[i], fee)
         }
       }
+    }
+  }
+  // A remote breach need not discard work on the other bank. Preserve a
+  // search only if no changed tile was in its goal ring or reached frontier,
+  // including previously impassable walls bordering an expanded tile.
+  reuse(old: Routes) {
+    const changed: number[] = []
+    for (let i = 0; i < N; i++) if (this.fees[i] !== old.fees[i]) changed.push(i)
+    if (!changed.length) {
+      this.fields = old.fields
+      return
+    }
+    for (const [goal, field] of old.fields) {
+      if (
+        changed.some((i) => {
+          const d = goal - i
+          if (Math.abs(d) <= 6 * COLS + 6 && Math.abs(d - Math.round(d / COLS) * COLS) <= 6) return true
+          if (field.cost[i] !== UNREACHED) return true
+          return old.fees[i] === WALL && shifts.some((j) => field.cost[i + j] < field.low)
+        })
+      )
+        continue
+      this.fields.set(goal, field)
     }
   }
   // Expand in integer travel costs. Crossing an enemy section represents time
@@ -79,10 +118,19 @@ class Routes {
           }
         }
     }
-    for (let d = 0; d < buckets.length; d++) {
-      const bucket = buckets[d]
-      if (!bucket) continue
-      for (const u of bucket) {
+    found = { cost, next, buckets, low: 0, high: 0 }
+    if (this.fields.size >= this.limit) this.fields.delete(this.fields.keys().next().value!)
+    this.fields.set(goal, found)
+    return found
+  }
+  private settle(f: Flow, at: number) {
+    const { cost, next, buckets } = f
+    while (f.low <= f.high && f.low <= cost[at]) {
+      const d = f.low++,
+        bucket = buckets[d % BUCKETS]
+      if (!bucket || !bucket.length) continue
+      for (let i = 0; i < bucket.length; i++) {
+        const u = bucket[i]
         if (cost[u] !== d) continue
         for (let k = 0; k < 8; k++) {
           const v = u + shifts[k],
@@ -92,14 +140,12 @@ class Routes {
           if (alt >= cost[v]) continue
           cost[v] = alt
           next[v] = u
-          ;(buckets[alt] ??= []).push(v)
+          if (alt > f.high) f.high = alt
+          ;(buckets[alt % BUCKETS] ??= []).push(v)
         }
       }
+      bucket.length = 0
     }
-    found = { cost, next }
-    if (this.fields.size >= 40) this.fields.delete(this.fields.keys().next().value!)
-    this.fields.set(goal, found)
-    return found
   }
   step(from: Vec, to: Vec, barriers: Face[], s: Side): Vec {
     const f = this.flow(to)
@@ -112,14 +158,16 @@ class Routes {
         const next = here + delta
         if (this.fees[next] === WALL) continue
         const candidate = { x: xOf(next), y: yOf(next) }
-        if (barriers.some(({ p, e }) => p.owner === s && !e.gate && intersects(e, from, candidate, 5))) continue
+        if (barriers.some(({ p, e }) => p.owner === s && !e.gate && intersects(e, from, candidate, 5)))
+          continue
+        this.settle(f, next)
         const d = f.cost[next] * 1.4 + Math.hypot(xOf(next) - from.x, yOf(next) - from.y)
         if (d < best) {
           best = d
           at = next
         }
       }
-    }
+    } else this.settle(f, here)
     if (!f.next[at]) return to
     const ahead = f.next[at]
     if (here !== at) return { x: xOf(at), y: yOf(at) }
@@ -141,22 +189,59 @@ export class Navigation {
       const p = this.v.buildings[i]
       if (!solid(p) || !fortification(p.kind)) continue
       if (p.span !== undefined) active = true
-      sig += ':' + i + ',' + p.kind + ',' + p.owner + ',' + (p.span ?? -1) + ',' + Number(p.hp < p.max * 0.32)
+      sig +=
+        ':' +
+        i +
+        ',' +
+        p.serial +
+        ',' +
+        p.site +
+        ',' +
+        p.kind +
+        ',' +
+        p.owner +
+        ',' +
+        (p.span ?? -1) +
+        ',' +
+        Number(p.hp < p.max * 0.32)
     }
     if (sig === this.old) return
     this.old = sig
     this.walls = []
-    this.routes = []
+    this.routes = active
+      ? this.routes.map((r, i) => {
+          if (!r) return
+          const next = new Routes(this.v, i as Side)
+          next.reuse(r)
+          return next
+        })
+      : []
     if (active)
       for (const p of this.v.buildings) {
         const e = edgeOf(p)
-        if (e && solid(p)) this.walls.push({ e, p })
+        if (!e || !solid(p)) continue
+        // intersects pads both perpendicular and parallel to a face.
+        const pad = Math.ceil(Math.SQRT2 * 13)
+        this.walls.push({
+          e,
+          p,
+          left: Math.min(e.a.x, e.b.x) - pad,
+          right: Math.max(e.a.x, e.b.x) + pad,
+          top: Math.min(e.a.y, e.b.y) - pad,
+          bottom: Math.max(e.a.y, e.b.y) + pad,
+        })
       }
   }
   cuts(from: Vec, to: Vec, s: Side, near = Infinity) {
-    for (const { p, e } of this.walls) {
+    const left = Math.min(from.x, to.x),
+      right = Math.max(from.x, to.x)
+    const top = Math.min(from.y, to.y),
+      bottom = Math.max(from.y, to.y)
+    for (const face of this.walls) {
+      if (face.left > right || face.right < left || face.top > bottom || face.bottom < top) continue
+      const { p, e } = face
       if (!p.hp || (p.owner === s && e.gate)) continue
-      if (flatDistance(e, from) > near * near) continue
+      if (near !== Infinity && flatDistance(e, from) > near * near) continue
       if (intersects(e, from, to, 13)) return true
     }
     return false

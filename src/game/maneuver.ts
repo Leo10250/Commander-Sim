@@ -20,7 +20,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
-import { contact, inside, layout, WALL_FACE } from './rampart'
+import { contact, inside, layout, MAX_HALF_SPAN, WALL_FACE } from './rampart'
 import { activeTechnique, aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
@@ -126,14 +126,19 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
     const priority = raider && (isSupport(v.kind) || v.duty) ? 0.22 : siege ? 1.45 : 1
     pick(v, d, priority*prey(u,v))
   })
-  for (const m of b.creatures) {
-    const d = dist2(u, m)
+  for (const m of b.targets.at(u,distance,b.creatures)) {
+    const dx = u.x - m.x
+    if (Math.abs(dx) > distance) continue
+    const dy = u.y - m.y
+    const d = dx * dx + dy * dy
     if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
   }
   const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:null
   let passage:boolean|undefined
-  for (const p of b.buildings)
+  const limit = distance + MAX_HALF_SPAN + WALL_FACE
+  for (const p of b.plots.at(u,limit,b.buildings))
     if (p.owner === e && p.hp) {
+      if (Math.abs(u.x - p.x) > limit || Math.abs(u.y - p.y) > limit) continue
       if(spec.air && (p.kind==='gate'||p.kind==='wall'))continue
       const at=contact(p,u)
       if(p.span!==undefined){

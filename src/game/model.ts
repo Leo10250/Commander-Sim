@@ -104,6 +104,7 @@ export function inChop(a: Vec, angle: number, b: Vec) {
 }
 
 export type Fighter = Vec & {
+  life: number
   side: Side
   hp: number
   stamina: number
@@ -168,6 +169,8 @@ export type FxKind =
 export type Effect = Vec & { kind: FxKind; side: Side; dir: number; amount: number }
 export type Outcome = Side | 'draw' | null
 export type Summary = {
+  protocol: number
+  ack: import('./delivery').Acknowledgement
   tick: number
   round: number
   basin?: BasinView

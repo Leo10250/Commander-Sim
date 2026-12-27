@@ -29,6 +29,7 @@
 .ping { font-size:13px; padding:4px 8px; color:#b8edc6 }
 .ping.lag { color:#ffae75 }
 .ping:empty { display:none }
+.slow-link { font-size:12px; font-weight:800; text-align:center; padding:3px 4px; color:#ffe4b5; background:#62281d; border:1px solid #ffb972 }
 .player { left:var(--gap); bottom:var(--gap); width:clamp(196px,18vw,292px); padding:11px 14px 13px; display:grid; gap:6px }
 .myname { font-weight:800; line-height:1; font-size:16px; margin-bottom:4px }
 .myname .ico { color:var(--light) }

@@ -46,6 +46,7 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
   }
   const ms: number[] = [],
     net: number[] = []
+  let trace = 0
   let peak = 0,
     parties = 0
   for (let i = 0; i < 720; i++) {
@@ -56,6 +57,20 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
       const [, frame] = packSeats(game)
       net.push(performance.now() - start)
       const snapshot = unpack(frame)
+      if (process.env.BENCH_TRACE) {
+        // Compare each unit's packed pose, remaining HP, role and duty plus
+        // all site/structure, order, damage, hazard and game-clock state.
+        const meta = JSON.stringify({
+          ...snapshot,
+          ack: undefined,
+          protocol: undefined,
+          armies: undefined,
+          heroes: snapshot.heroes.map((h) => ({ ...h, life: undefined })),
+        })
+        for (let j = 0; j < meta.length; j++) trace = (Math.imul(trace, 31) + meta.charCodeAt(j)) | 0
+        for (const byte of new Uint8Array(frame, 2 + new DataView(frame).getUint16(0)))
+          trace = (Math.imul(trace, 31) + byte) | 0
+      }
       parties = Math.max(
         parties,
         snapshot.basin!.teams.reduce((n, t) => n + t.squads.filter(Boolean).length, 0),
@@ -66,7 +81,7 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
   }
   const report = (v: number[]) => {
     v.sort((a, b) => a - b)
-    return [0.5, 0.95, 0.99, 1].map((p) => +v[Math.min(v.length-1,Math.floor(v.length * p))].toFixed(3))
+    return [0.5, 0.95, 0.99, 1].map((p) => +v[Math.min(v.length - 1, Math.floor(v.length * p))].toFixed(3))
   }
   if (squads && parties !== 6) throw new Error('did not observe all six detachments')
   console.log(
@@ -76,9 +91,11 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
       parties,
       simulation: report(ms),
       withEncoding: report(net),
-      overruns: net.filter(t=>t>1000/60).length, samples: net.length,
+      overruns: net.filter((t) => t > 1000 / 60).length,
+      samples: net.length,
       peak,
       cap: MAX_PACKET,
+      ...(process.env.BENCH_TRACE ? { trace } : {}),
     }),
   )
 }

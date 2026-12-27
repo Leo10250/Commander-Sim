@@ -1,4 +1,5 @@
-import { GATE_BUILD, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
+import type { Nearby } from './nearby'
+import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
 import { CAMPS, FIELD, MID, SIDES, clamp, dist2, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
@@ -167,7 +168,8 @@ function detour(start:Vec,end:Vec,walls:Structure[],freeze:boolean) {
   return end
 }
 
-export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?: Vec) {
+type Battlefield = BasinView & { plots?: Nearby<Structure> }
+export function aroundAllies(pos: Vec, end: Vec, view: Battlefield, s: Side, work?: Vec) {
   if (dist2(pos,end)<36) return end
   const path=detours.get(pos)
   if(path) {
@@ -175,7 +177,7 @@ export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?
         dist2(path.to,end)<38**2 && dist2(path.corner,pos)>6**2) return path.corner
     detours.delete(pos)
   }
-  for(const p of view.buildings) {
+  for(const p of view.plots?.at(pos,165,view.buildings) ?? view.buildings) {
     if(p.span!==undefined || !solid(p) || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
        dist2(pos,p)>165**2 || !cuts(pos,end,p)) continue
     if (dist2(p,end)<(buildingRadius(p.kind)+8)**2) return end
@@ -188,20 +190,33 @@ export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?
   return end
 }
 
-export function contain(pos: Vec, world: BasinView, side: number) {
+const obstacleExtent = Math.max(MAX_HALF_SPAN + WALL_BODY, buildingRadius('castle') + 6)
+export function contain(pos: Vec, world: Battlefield, side: number) {
   if (isWater(pos, world.freeze)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
-  for (const b of world.buildings) {
+  const x0 = pos.x, y0 = pos.y
+  let candidates = world.plots?.at(pos,obstacleExtent,world.buildings) ?? world.buildings
+  for (let i = 0; i < candidates.length; i++) {
+    const b = candidates[i]
+    if (Math.abs(pos.x - b.x) > obstacleExtent || Math.abs(pos.y - b.y) > obstacleExtent) continue
     if (!solid(b) || !fortification(b.kind) || (side === b.owner && b.kind === 'gate')) continue
     const edge=edgeOf(b)
-    if(edge){pushFrom(edge,pos);continue}
-    const radius = buildingRadius(b.kind) + 6
-    const x = pos.x - b.x,
-      y = pos.y - b.y
-    if (Math.abs(x) > radius || Math.abs(y) > radius) continue
-    const d = Math.hypot(x, y)
-    if (d < radius) {
-      pos.x = b.x + (d ? x / d : 1) * radius
-      pos.y = b.y + (d ? y / d : 0) * radius
+    if (edge) pushFrom(edge,pos)
+    else {
+      const radius = buildingRadius(b.kind) + 6
+      const x = pos.x - b.x,
+        y = pos.y - b.y
+      if (Math.abs(x) > radius || Math.abs(y) > radius) continue
+      const d = Math.hypot(x, y)
+      if (d < radius) {
+        pos.x = b.x + (d ? x / d : 1) * radius
+        pos.y = b.y + (d ? y / d : 0) * radius
+      }
+    }
+    // A push can move us into a neighboring tile. Check the whole suffix
+    // from this point to preserve the ordered corner response.
+    if (candidates !== world.buildings && (x0 !== pos.x || y0 !== pos.y)) {
+      candidates = world.buildings
+      i = candidates.indexOf(b)
     }
   }
 }

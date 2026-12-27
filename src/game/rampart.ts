@@ -122,6 +122,10 @@ const towns = [
   circuit(4, { x: 1200, y: 1150 }, outpost),
   circuit(5, { x: FIELD.width - 1200, y: 1150 }, outpost, true),
 ]
+// Conservative broad phase for the fixed layouts. A plot sits at the
+// section midpoint (within one world unit for a snapped primary gate).
+export const MAX_HALF_SPAN =
+  1 + Math.ceil(Math.max(...[...homelands, ...towns].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
 export function layout(site: number, s: Side) {
   return site === -1 ? homelands[s] : (towns[site] ?? null)
 }

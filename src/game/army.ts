@@ -133,6 +133,20 @@ export class Army {
           stands: 0,
           group:0,
           trained: false,
+          // Stable structure for every hot-path slot, including reserves.
+          // Wounds, training and job changes must not add properties mid-fight.
+          fit: undefined,
+          duty: undefined,
+          rotation: undefined,
+          recovering: undefined,
+          vacantUntil: undefined,
+          defeatedBy: undefined,
+          struckAt: undefined,
+          actionAt: undefined,
+          tendedAt: undefined,
+          coveredUntil: undefined,
+          slowedUntil: undefined,
+          inspiredUntil: undefined,
           retiring: 0,
           formation: { x: 0, y: 0 },
           row,
@@ -203,7 +217,8 @@ export class Army {
         for (let i = this.head[k]; i !== -1; i = this.link[i]) {
           const u = this.all[i]
           if (!u.hp) continue
-          const d = dist2(u, at)
+          const dx = u.x - at.x, dy = u.y - at.y
+          const d = dx * dx + dy * dy
           if (d <= radius * radius) visit(u, d)
         }
       }
@@ -588,17 +603,21 @@ export class Army {
     for (let i = 0; i < this.all.length; i++) {
       const u = this.all[i]
       if (!u.hp) continue
-      const col = Math.floor(u.x / CELL),
-        row = Math.floor(u.y / CELL)
-      for (let y = Math.max(0, row - 1); y <= Math.min(ROWS - 1, row + 1); y++) {
-        for (let x = Math.max(0, col - 1); x <= Math.min(COLS - 1, col + 1); x++) {
+      // The basin pass applies displacements only after all pairs. Its
+      // contact query can omit cells fully outside the 22-unit radius.
+      const pad = push ? 22 : CELL
+      const x0 = Math.max(0, Math.floor((u.x - pad) / CELL))
+      const x1 = Math.min(COLS - 1, Math.floor((u.x + pad) / CELL))
+      const y0 = Math.max(0, Math.floor((u.y - pad) / CELL))
+      const y1 = Math.min(ROWS - 1, Math.floor((u.y + pad) / CELL))
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
           for (let j = this.head[x + y * COLS]; j > i; j = this.link[j]) {
             const v = this.all[j]
-            if (TYPES[u.kind].air !== TYPES[v.kind].air) continue
             const dx = u.x - v.x,
               dy = u.y - v.y
             const d = dx * dx + dy * dy
-            if (d >= 22 ** 2 || !d) continue
+            if (d >= 22 ** 2 || !d || TYPES[u.kind].air !== TYPES[v.kind].air) continue
             const f = 0.5 * (22 / Math.sqrt(d) - 1)
             if (push) {
               // Assigned builders have right of way through their own ranks.

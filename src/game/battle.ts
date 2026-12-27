@@ -1,3 +1,4 @@
+import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { aggressor } from './discoveries'
 import { armoring, cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
@@ -56,6 +57,7 @@ function spawn(s: Side, duel: boolean): Fighter {
     x: MID.x - sign(s) * (duel ? 160 : 310),
     y: MID.y,
     side: s,
+    life: 0,
     hp: HERO_HP,
     stamina: 100,
     act: 'idle',
@@ -115,7 +117,7 @@ export class Battle {
   readonly heroes: Pair<Fighter>
   readonly army: Army
   readonly inputs: Pair<Input> = [neutral(), neutral()]
-  private commands:Pair<Input[]>=[[],[]]
+  readonly seats: Pair<Inbox> = [new Inbox(), new Inbox()]
   readonly camps: Pair<number> = [CAMP_HP, CAMP_HP]
   readonly exposed: Pair<boolean> = [false, false]
   readonly fx: Effect[] = []
@@ -141,14 +143,39 @@ export class Battle {
     const previous = this.inputs[side]
     // Several guest command edges can arrive in the same worker tick.
     // Keep the newest analog state but deliver each discrete order once.
-    const queue=this.commands[side]
-    if(queue.length<8&&(cmd.order || cmd.discover || cmd.works || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
-      queue.push({...cmd})
-    this.inputs[side] = {...cmd,press:previous.press|cmd.press}
+    const queue = this.seats[side].queue
+    if (queue.length < WINDOW && mutation(cmd)) queue.push({ ...cmd })
+    this.inputs[side] = { ...cmd, press: previous.press | cmd.press }
   }
-  release(side:Side){
-    this.inputs[side]=neutral()
-    this.commands[side].length=0
+
+  receive(side: Side, packet: Packet, cmd: Input | null) {
+    if (this.outcome !== null) return false
+    const controls = this.seats[side].receive(packet, cmd, this.round, this.tick, this.heroes[side].life)
+    if (!controls) return false
+    if (packet.clear) this.clearHeld(side)
+    else if (controls.late) {
+      const held = this.inputs[side]
+      held.held &= controls.held
+      held.auto &&= controls.auto
+      for (const axis of ['dx','dy'] as const) {
+        if (Math.sign(held[axis]) !== Math.sign(controls[axis])) held[axis] = 0
+      }
+    } else this.input(side, controls)
+    // No stale keep-alives. Expiry still runs from the last fresh controls.
+    return !controls.late
+  }
+
+  clearHeld(side: Side) {
+    this.seats[side].buttons()
+    this.inputs[side] = neutral()
+    const m = this.mem[side]
+    m.attack = m.attackBuffer = m.defense = m.buffer = 0
+    const hero = this.heroes[side]
+    if (hero.act === 'windup') change(hero, 'idle')
+  }
+  release(side: Side) {
+    this.clearHeld(side)
+    this.seats[side].release()
   }
 
   emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
@@ -393,14 +420,22 @@ export class Battle {
 
   private control(h: Fighter, cmd: Input) {
     const m = this.mem[h.side]
+    cmd.press |= this.seats[h.side].buttons()
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
-    for(const action of this.commands[h.side]){
-      this.basin?.command(h,action,action.aim??angle)
-      if(action.order && this.size)this.army.command(h,action.order,this.tick)
+    const seat = this.seats[h.side]
+    for (const action of seat.queue) {
+      const dead = !h.hp && !(action.order || action.pin || action.dispatch)
+      const failure = action.rejection ?? (dead ? 'expiredOrder' : undefined)
+      if (!failure) {
+        this.basin?.command(h,action,action.aim??angle)
+        if (action.order && this.size) this.army.command(h,action.order,this.tick)
+      }
+      if (action.ticket) seat.confirm(action.ticket, this.tick,
+        failure ?? this.basin?.reply[h.side] ?? 'ok')
     }
-    this.commands[h.side].length=0
+    seat.queue.length = 0
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)
     h.dash = elapse(h.dash)
@@ -533,6 +568,8 @@ export class Battle {
   private takeover(h: Fighter) {
     const s = h.side
     const initial = !h.back
+    h.life++
+    this.clearHeld(s)
     const enemy = this.heroes[foe(s)]
     if (initial) {
       h.downs++
@@ -551,6 +588,7 @@ export class Battle {
       // No free bodies. Watch the home camp and keep the original clock.
       // A normal wave may provide another soldier before the timer expires.
       h.slot = -1
+      h.kind = h.weapon = undefined
       h.x = CAMPS[s].x
       h.y = CAMPS[s].y
       h.moving = false
@@ -584,6 +622,8 @@ export class Battle {
 
   private returnHero(h: Fighter) {
     const side = h.side
+    h.life++
+    this.clearHeld(side)
     // Return the possessed body to its own squad without creating an extra soldier.
     const unit = this.army.troops[side][h.slot]
     if (unit) {
@@ -706,7 +746,7 @@ export class Battle {
     if (solo) this.bot()
     // A contested discovery can be claimed only once. Resolve equal-tick
     // attempts using a shared rotating initiative rather than host order.
-    const contested = this.basin && this.commands[0].some(x=>x.discover || x.interact) && this.commands[1].some(x=>x.discover || x.interact)
+    const contested = this.basin && this.seats[0].queue.some(x=>x.discover || x.interact) && this.seats[1].queue.some(x=>x.discover || x.interact)
     const redFirst=contested && (this.tick + this.round + this.basin!.first)%2
     for (const s of redFirst ? [1,0] as const : SIDES) {
       const h = this.heroes[s]
@@ -776,6 +816,8 @@ export class Battle {
   summary(): Summary {
     const count = (s: Side) => this.army.count(this.heroes[s])
     return {
+      protocol: PROTOCOL,
+      ack: this.seats[0].ack,
       basin: this.basin?.snapshot(),
       round: this.round,
       tick: this.tick,

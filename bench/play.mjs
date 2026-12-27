@@ -1,6 +1,7 @@
 // Production bundle, two independent browser processes and loopback PeerJS.
 // No cheats. The probe fixes the map seed and reads the worker's published
 // snapshots. Only DOM buttons and real keyboard events drive the match.
+import { observeGame, fightKeys } from './play-timeline.mjs'
 import assert from 'node:assert/strict'
 import { expand } from '../src/game/dense.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -12,7 +13,10 @@ import { chromium } from '@playwright/test'
 
 const [label = 'play', count = '100', seedText = '127', swap = 'normal', strategy = 'field'] =
   process.argv.slice(2)
-assert(['field', 'counter', 'flank'].includes(strategy))
+assert(['field', 'counter', 'flank', 'keyboard', 'practice'].includes(strategy))
+const solo = strategy === 'practice'
+const manual = (i) => solo || (strategy === 'keyboard' && i === 1)
+const timeline = observeGame()
 assert(/^[a-z0-9-]+$/.test(label))
 const n = Number(count),
   seed = Number(seedText)
@@ -23,6 +27,7 @@ const port = Number(process.env.PLAY_PORT || 4380)
 const origin = 'http://' + host + ':' + port + '/'
 process.env.VITE_SIGNAL_URL = 'http://' + host + ':' + (port + 1) + '/'
 const languages = swap === 'swap' ? ['zh-CN', 'en-US'] : ['en-US', 'zh-CN']
+if (solo) languages.length = 1
 const browsers = [],
   pages = [],
   errors = [],
@@ -133,7 +138,11 @@ const built = [false, false],
 const recap = () =>
   writeFile(
     resolve(out, 'play.json'),
-    JSON.stringify({ label, n, seed, languages, strategy, errors, report, inputs }, null, 2),
+    JSON.stringify(
+      { label, n, seed, languages, strategy, errors, report, inputs, events: timeline.events },
+      null,
+      2,
+    ),
   )
 let together = 0,
   highest = 0,
@@ -164,20 +173,26 @@ async function work(i, site, item, f, id) {
 }
 async function play() {
   const [h, g] = pages
-  await act(h, 'create').click()
-  const code = await h.locator('#room-code').innerText()
-  assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/)
-  await h.locator('[data-n="' + n + '"]').click()
-  await act(g, 'join').click()
-  await g.locator('#code').fill(code)
-  await g.locator('#codeform button').click()
-  await g.locator('#room-code').waitFor()
+  if (solo) {
+    await act(h, 'solo').click()
+    await h.locator('[data-n="' + n + '"]').click()
+  } else {
+    await act(h, 'create').click()
+    const code = await h.locator('#room-code').innerText()
+    assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/)
+    await h.locator('[data-n="' + n + '"]').click()
+    await act(g, 'join').click()
+    await g.locator('#code').fill(code)
+    await g.locator('#codeform button').click()
+    await g.locator('#room-code').waitFor()
+  }
   await both(async (p, i) => {
     assert.equal(await p.locator('[data-path]').count(), 0)
-    if ((await act(p, 'auto').getAttribute('aria-checked')) !== 'true') await act(p, 'auto').click()
-    await p.selectOption('[data-pick=weapon]', i ? 'greatsword' : 'sword')
+    if (((await act(p, 'auto').getAttribute('aria-checked')) === 'true') === manual(i))
+      await act(p, 'auto').click()
+    await p.selectOption('[data-pick=weapon]', solo ? 'bow' : i ? 'greatsword' : 'sword')
   })
-  await act(g, 'ready').click()
+  if (!solo) await act(g, 'ready').click()
   await h.locator('[data-act=start]:enabled').waitFor()
   await shot('lobby')
   await act(h, 'start').click()
@@ -188,6 +203,7 @@ async function play() {
     at = 0
   while (Date.now() < deadline) {
     f = expand(await h.evaluate(() => window.matchState))
+    timeline.observe(f)
     const tm = f.tick / 60,
       v = f.basin
     if (f.outcome !== null) break
@@ -366,7 +382,7 @@ async function play() {
         }
       }
       if (want !== hero.order) keys.push(want === 'hold' ? '2' : want === 'charge' ? '3' : '1')
-      await drive(i, walk(i, hero, ...goal), keys, f.tick)
+      await drive(i, [...walk(i, hero, ...goal), ...(manual(i) ? fightKeys(f, i) : [])], keys, f.tick)
     })
     await wait(55)
   }
@@ -402,7 +418,7 @@ async function play() {
   await recap()
   assert.deepEqual(errors, [])
   assert(f.basin.record, 'missing debrief')
-  await act(g, 'again').click()
+  if (!solo) await act(g, 'again').click()
   await h.waitForTimeout(200)
   await act(h, 'again').click()
   await both((p) => p.locator('#app[data-stage=game]').waitFor())
@@ -433,7 +449,7 @@ try {
     preview: { host, port, strictPort: true },
   }
   await build(options)
-  signaling = await new Promise((ok) => PeerServer({ host, port: port + 1, path: '/' }, ok))
+  if (!solo) signaling = await new Promise((ok) => PeerServer({ host, port: port + 1, path: '/' }, ok))
   website = await preview(options)
   for (const [i, locale] of languages.entries()) {
     const browser = await chromium.launch({

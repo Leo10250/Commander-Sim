@@ -76,10 +76,9 @@ export function guardPulse(b: Basin, u: Infantry) {
 
 export function prey(u: Infantry, v: Infantry) {
   const k = u.kind
-  const hp = v.hp / TYPES[v.kind].hp
   if (k === 'laser' && TYPES[v.kind].air) return 0.35
   if (k === 'veilKnife' && (isSupport(v.kind) || TYPES[v.kind].attack === 'heal')) return 0.16
-  if (k === 'orcHunter' || k === 'swarm' || k === 'ravager') return hp < 0.5 ? 0.45 : 1
+  if (k === 'orcHunter' || k === 'swarm' || k === 'ravager') return v.hp / TYPES[v.kind].hp < 0.5 ? 0.45 : 1
   if (k === 'thrower' && TYPES[v.kind].job === 'raid') return 0.41
   if (k === 'interceptor') return TYPES[v.kind].air ? 0.28 : 1
   if (k === 'gunner' && TYPES[v.kind].job === 'raid') return 0.59

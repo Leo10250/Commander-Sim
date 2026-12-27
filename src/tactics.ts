@@ -1,5 +1,5 @@
 import { SHARES, TYPES, type Assignment, type Destination, type Share } from './game/content'
-import { CAMPS, dist2, foe, type Frame, type Side, type Vec, type Unit } from './game/model'
+import { CAMPS, FIELD, clamp, dist2, foe, type Frame, type Side, type Vec, type Unit } from './game/model'
 import { center, destination, estimate, picks } from './game/squads'
 import { waypoint, captureNeeded } from './game/map'
 
@@ -186,8 +186,7 @@ class Tactics {
       stamp,
       op:
         goal.mission === 'return' ? 'recall' : op === 'send' ? (preview.existing ? 'retarget' : 'create') : op,
-      x: at.x,
-      y: at.y,
+      ...onField(at),
       share: size,
     }
   }
@@ -196,7 +195,7 @@ class Tactics {
     if (!squads) return
     if (!this.active) {
       const same = squads.findIndex((q) => q && dist2(q, at) < 87 ** 2)
-      if (same >= 0) return { ...at, slot: same + 1, stamp: squads[same]!.ordered, op: 'recall' }
+      if (same >= 0) return { ...onField(at), slot: same + 1, stamp: squads[same]!.ordered, op: 'recall' }
       // With all three occupied a map click previews retargeting. It never
       // reassigns an existing group silently.
       this.begin(at, true)
@@ -205,4 +204,8 @@ class Tactics {
     return this.commit()
   }
 }
+const onField = (at: Vec) => ({
+  x: clamp(at.x, 34, FIELD.width - 34),
+  y: clamp(at.y, 34, FIELD.height - 34),
+})
 export const tactics = new Tactics()

@@ -4,7 +4,7 @@ export const act = (p: Page, name: string) => p.locator('[data-act="' + name + '
 export const setSize = (p: Page, n: number) => p.locator('[data-n="' + n + '"]').click()
 export const stage = (p: Page, phase: string) => expect(p.locator('#app')).toHaveAttribute('data-stage', phase)
 export const shot = async (p: Page, id: string) => {
-  if (process.env.PLAY_SHOTS) await p.screenshot({ path: '.local/' + id + '.png' })
+  if (process.env.PLAY_SHOTS) await p.screenshot({ path: (process.env.PLAY_SHOT_DIR ?? '.local') + '/' + id + '.png' })
 }
 
 export async function newPlayer(browser: Browser, cn = false) {

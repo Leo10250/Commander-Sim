@@ -93,6 +93,7 @@ export class Construction {
     // is keyed by slot, so rebuilding cannot farm era points or grow packets.
     if(index<0) plots.push(project)
     else plots[index]=project
+    this.b.plots.invalidate()
     if(built && span===0) this.enclose(project)
     return project
   }

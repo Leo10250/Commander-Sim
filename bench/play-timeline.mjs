@@ -1,0 +1,80 @@
+// First observed changes in the live browser. These are sampled snapshots,
+// unlike exact simulation ticks in pace.ts. Use them for case review.
+export function observeGame() {
+  const events = []
+  const previous = new Map()
+  const seen = new Set()
+  function observe(f) {
+    const { heroes, basin, tick } = f
+    if (!basin) return
+    function note(who, name, value = true, extra) {
+      events.push({ tick, who, name, value, extra })
+    }
+    function change(who, name, value, extra) {
+      const k = who + '/' + name
+      if (previous.get(k) === value) return
+      previous.set(k, value)
+      note(who, name, value, extra)
+    }
+    function first(who, name, value, extra) {
+      const k = who + '/' + name
+      if (seen.has(k)) return
+      seen.add(k)
+      note(who, name, value, extra)
+    }
+    change('both', 'world', basin.stage)
+    change('both', 'event', basin.event?.name ?? null)
+    change('both', 'active', !!basin.event?.active)
+    basin.sites.forEach((p, i) => change('site' + i, 'owner', p.owner, p.name))
+    for (const i of [0, 1]) {
+      const h = heroes[i],
+        t = basin.teams[i]
+      const body = h.slot < 0 ? (h.back ? 'waiting' : 'commander') : h.kind
+      change(i, 'body', h.life, [h.slot, body, h.hp])
+      change(i, 'era', t.era)
+      change(i, 'rank', t.mastery, t.renown)
+      change(i, 'phase', t.phase, [t.primary, t.path, t.secondary])
+      change(i, 'active producers', t.supply.active)
+      change(i, 'trained major', t.native)
+      change(i, 'deployed', t.majorState.deployed)
+      change(i, 'rescues', t.rescues)
+      change(i, 'parries', t.parries)
+      change(i, 'losses', t.signals.losses)
+      change(i, 'supply', t.supply.produced)
+      if (h.moving) first(i, 'move')
+      if (h.hurt || h.act === 'stagger') first(i, 'hurt', h.hp, body)
+      if (h.act !== 'idle' && h.act !== 'dead') first(i, 'action/' + h.act, body)
+      if (f.camps[1 - i] < 3000) first(i, 'enemy camp damage')
+      if (t.firstBow) first(i, 'first bow', t.firstBow)
+      if (t.completion) change(i, 'completion', t.completion.at, [t.completion.kind, t.completion.repair])
+      if (t.commitAt) change(i, 'commit', t.commitAt)
+      const site = basin.sites.findIndex((p) => p.owner === i)
+      if (site !== -1) first(i, 'first flag', site)
+      const job = basin.buildings.find((p) => p.owner === i && p.progress < 1 && p.hp > 0 && !p.vacant)
+      if (job) first(i, 'work started', job.kind, job.site)
+      if (t.captures) first(i, 'capture', t.captures)
+      if (t.squadNews) change(i, 'squad', t.squadNews.at, t.squadNews.event)
+      if (t.ferry) first(i, 'crossing')
+      if (t.majorState.impact) change(i, 'major impact', t.majorState.impact)
+    }
+  }
+  return { events, observe }
+}
+
+// A keyboard fighter alternates short and held J and deliberately guards
+// during combat. The game's own keyboard aim chooses the legal target.
+export function fightKeys(f, i) {
+  const h = f.heroes[i],
+    v = f.basin
+  const distance = (p) => Math.hypot(p.x - h.x, p.y - h.y)
+  const engaged =
+    distance(f.heroes[1 - i]) < 340 ||
+    h.hurt ||
+    v.creatures.some((m) => m.hp && distance(m) < 250) ||
+    v.buildings.some((b) => b.owner === 1 - i && b.hp && distance(b) < 180) ||
+    (i ? h.x < 700 : h.x > 2620)
+  if (!engaged) return []
+  const beat = f.tick % 188
+  if (beat < 12 || (beat >= 46 && beat < 58) || (beat >= 84 && beat < 136)) return ['j']
+  return beat >= 150 && beat < 175 ? ['k'] : []
+}

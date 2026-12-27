@@ -47,6 +47,10 @@ export class Hud {
   private root: HTMLElement
   private progress?: Progress
   private panels:HTMLElement[]=[]
+  private slow?: HTMLElement
+  connection(delayed: boolean) {
+    if (this.slow && this.slow.hidden === delayed) this.slow.hidden = !delayed
+  }
   get sidebar(){return this.panels.some(p=>!p.hidden)}
   office?:Office
   finds?: Finds
@@ -75,7 +79,8 @@ export class Hud {
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
         ${size?'<section id="supply-info" class="plate" hidden></section>':''}
       </div>
-      <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span></div>
+      <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span>
+        <span class="slow-link" role="status" title="${t('slowLink')}" aria-label="${t('slowLink')}" hidden>${t('lagShort')}</span></div>
       <div class="player ${team(me)}">
         <div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>
         <div class="resource health" title="${t('hp')}">${icon('heart')}<div class="meter"><i></i><b></b></div></div>
@@ -163,6 +168,7 @@ export class Hud {
     const alert = find('#warning'),
       back = find('#return')
     const indicator = find('.ping')
+    this.slow = find('.slow-link')
     const autoButton = find('.auto'),
       autoText = find('.auto strong')
     listenForOrderPreview(this.root)

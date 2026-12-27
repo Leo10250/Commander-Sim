@@ -18,6 +18,7 @@ import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './ga
 import { nearEdit } from './game/map'
 import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
+import { Outbox, type Packet } from './game/delivery'
 import type { Control } from './game/runner'
 import { unpack } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
@@ -47,6 +48,7 @@ const tools = find('#tools'),
   count = find('#count'),
   toast = find('#toast')
 const sound = new Sound()
+const outbox = new Outbox()
 const hud = new Hud(hudRoot)
 let world: World | undefined
 let boot: Promise<void> | undefined
@@ -79,7 +81,8 @@ let round = 0,
   endTimer = 0,
   fightUntil = 0
 let finalPacket: ArrayBuffer | undefined
-let pendingStart: { size: Army; round: number; at: number; latest?: ArrayBuffer } | undefined
+let lastFrameAt = 0
+let pendingStart: { size: Army; round: number; at: number; latest?: ArrayBuffer; again?: boolean } | undefined
 let countdownTimer = 0,
   toastTimer = 0,
   preparing = false,
@@ -154,10 +157,14 @@ function interact() {
 function engineMessage(msg: Control) {
   engine?.postMessage(msg)
 }
-function input(cmd: Input) {
-  if (stage !== 'game') return
-  if (host()) engineMessage({ type: 'input', side: 0, cmd })
-  else room!.send({ type: 'input', cmd })
+function transmit(packet: Packet) {
+  if (host()) engineMessage({ type: 'input', side: 0, ...packet })
+  else room!.send({ type: 'input', ...packet })
+}
+function input(cmd: Input, clear = false) {
+  if (stage !== 'game' || !frame || frame.outcome !== null || (room && linked !== 'connected')) return
+  if (!outbox.issue(cmd, frame.tick, frame.heroes[side].life, performance.now(), transmit, clear) && !clear)
+    notice('orderQueueFull')
 }
 
 function notice(msg: Word) {
@@ -255,6 +262,10 @@ function rebuildHud() {
 function animate(now: number) {
   if (!inMatch()) return
   if (stage === 'game' && frame && world) {
+    if (room) {
+      const stale = !countdownAt && frame.outcome === null && now - lastFrameAt > 280
+      hud.connection(stale || room.slowUntil > now || room.ping > 180)
+    }
     world.paint(
       now,
       active() ? controls.snapshot() : neutral(),
@@ -288,7 +299,7 @@ function loadWorld() {
 }
 
 function present(data: ArrayBuffer, reconnect = data) {
-  if (stage !== 'game' || !world) return
+  if ((stage !== 'game' && stage !== 'end') || !world) return
   let f: Frame
   try {
     f = unpack(data)
@@ -296,14 +307,30 @@ function present(data: ArrayBuffer, reconnect = data) {
     return
   }
   if (f.round !== round || f.size !== size || (frame && f.tick < frame.tick)) return
-  const ended = frame && frame.outcome !== null
+  if (frame && frame.outcome !== null) {
+    // Re-ack a retried terminal frame even after the debrief is open.
+    if (side && f.tick === frame.tick && f.outcome === frame.outcome) room?.seen(f.round, f.tick)
+    return
+  }
+  if (stage !== 'game') return
+  if (side) room?.seen(f.round, f.tick)
+  lastFrameAt = performance.now()
   const issued = f.heroes[side].orderTick
   if (issued && f.tick - issued < 5 && issued !== frame?.heroes[side].orderTick) sound.click()
+  if (frame && frame.heroes[side].life !== f.heroes[side].life) controls.transfer()
+  if (frame && f.ack.rejectedPress && f.ack.rejectedPress !== frame.ack.rejectedPress)
+    notice('combatQueueFull')
+  if (frame && f.ack.expiredPress && f.ack.expiredPress !== frame.ack.expiredPress)
+    notice('expiredOrder')
   frame = f
+  if (f.outcome === null && (!room || linked === 'connected')) {
+    for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
+      if (result === 'expiredOrder' || result === 'badOrder') notice(result)
+  }
   world.accept(f)
   hud.render(f, room?.ping ?? 0, settings.auto)
   sound.frame(f, side)
-  if (f.outcome !== null && !ended) {
+  if (f.outcome !== null) {
     finalPacket = reconnect
     controls.reset()
     endTimer = window.setTimeout(() => {
@@ -324,7 +351,7 @@ function setupWorker() {
     if (!Array.isArray(data)) return present(data)
     const [local,remote]=data
     present(local,remote)
-    room?.send(remote,remote === finalPacket)
+    room?.send(remote,remote === finalPacket,frame?.tick)
   }
   engine.onerror = () => fail('graphics')
 }
@@ -360,6 +387,7 @@ function run(n: Army, id: number, ms: number) {
   controls.reset()
   side = host() ? 0 : 1
   round = id
+  outbox.reset(id)
   size = n
   frame = undefined
   finalPacket = undefined
@@ -400,13 +428,14 @@ function run(n: Army, id: number, ms: number) {
 async function begin() {
   if (!host() || preparing || (room && linked !== 'connected')) return
   const session = room
+  const revision = room?.revision
   const which = stage
   preparing = true
   if (!world) draw()
   try {
     await loadWorld()
     if (room !== session || stage !== which || !preparing) return
-    if (room && linked !== 'connected') {
+    if (room && (linked !== 'connected' || revision !== room.revision || (which === 'lobby' && !ready))) {
       preparing = false
       draw()
       return
@@ -429,6 +458,7 @@ function message(msg: Message | ArrayBuffer) {
   }
   switch (msg.type) {
     case 'lobby':
+      pendingStart = undefined
       if (inMatch()) toLobby()
       if (stage === 'lobby') {
         size = msg.size
@@ -445,12 +475,14 @@ function message(msg: Message | ArrayBuffer) {
       }
       break
     case 'start':
+      if (msg.round < round || (msg.round === round && (!inMatch() || msg.countdown > 0))) break
       if (!world) {
-        const pending = (pendingStart = {
+        pendingStart = {
           size: msg.size,
           round: msg.round,
           at: performance.now() + msg.countdown,
-        })
+        }
+        const pending = pendingStart
         void loadWorld()
           .then(() => {
             if (pendingStart !== pending) return
@@ -458,14 +490,24 @@ function message(msg: Message | ArrayBuffer) {
             pendingStart = undefined
             run(size, round, Math.max(0, at - performance.now()))
             if (latest) present(latest)
+            if (pending.again) message({ type: 'again', round })
           })
           .catch(() => fail('graphics'))
       } else run(msg.size, msg.round, msg.countdown)
       break
     case 'input':
-      if (stage === 'game') engineMessage({ type: 'input', side: 1, cmd: msg.cmd })
+      if (stage === 'game' && msg.round === round) engineMessage({ ...msg, side: 1 })
       break
     case 'again':
+      if (pendingStart && pendingStart.round === msg.round) {
+        pendingStart.again = true
+        break
+      }
+      if (msg.round !== round || !inMatch()) break
+      // A vote from the authoritative host can precede a retried result.
+      // It takes effect only in that round's result screen. Never bank a
+      // premature vote from the guest on the host.
+      if (host() && (!frame || frame.outcome === null)) break
       otherAgain = true
       if (stage === 'end') {
         draw()
@@ -482,6 +524,7 @@ function onLink(status: LinkState, reason?: Reason) {
     return
   }
   if (status === 'retrying') {
+    outbox.reset(round)
     controls.reset()
     clearCountdown()
     if (host()) engineMessage({ type: 'pause', paused: true })
@@ -495,8 +538,8 @@ function onLink(status: LinkState, reason?: Reason) {
         room!.send({ type: 'start', size, round, countdown: 0 })
         if (frame && frame.outcome !== null) {
           // The final frame is cached because the worker stops after a win.
-          if (finalPacket) room!.send(finalPacket, true)
-          if (again) room!.send({ type: 'again' })
+          if (finalPacket) room!.send(finalPacket, true, frame.tick)
+          if (again) room!.send({ type: 'again', round })
         } else {
           engineMessage({ type: 'sync' })
           engineMessage({ type: 'pause', paused: false })
@@ -514,6 +557,7 @@ function closeRound() {
   controls.reset()
   engine?.terminate()
   engine = undefined
+  outbox.reset()
   side = 0
   finalPacket = frame = undefined
   pendingStart = undefined
@@ -532,6 +576,7 @@ function stop() {
   closeRound()
   room?.close()
   room = undefined
+  round = 0
   linked = 'opening'
   if (location.hash) history.replaceState({}, '', location.pathname + location.search)
 }
@@ -568,6 +613,7 @@ function setup(mode: 'solo' | 'create' | 'join', invite = '') {
 async function readyUp() {
   const session = room
   if (!session || host() || linked !== 'connected' || preparing) return
+  const revision = session.revision
   if (!ready) {
     preparing = true
     if (!world) draw()
@@ -579,6 +625,10 @@ async function readyUp() {
     }
     preparing = false
     if (room !== session || linked !== 'connected' || stage !== 'lobby') return
+    if (revision !== session.revision) {
+      draw()
+      return
+    }
     world!.prepare(!size)
   }
   ready = !ready
@@ -866,7 +916,7 @@ document.addEventListener('click', (e) => {
       if (!room) void begin()
       else {
         again = true
-        room.send({ type: 'again' })
+        room.send({ type: 'again', round })
         draw()
         rematchIfReady()
       }

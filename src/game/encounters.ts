@@ -1,7 +1,7 @@
 import { champions,found, RITE_WINDOW } from './discoveries'
 import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
 import { Calendar, worldStage } from './calendar'
-import { contact, edgeOf, flatDistance, intersects, solid } from './rampart'
+import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { FIELD, MID, SIDES, dist2, facing, sign, type Fighter, type Side, type Vec } from './model'
@@ -526,8 +526,11 @@ export class Encounters {
     if (!airborne) contain(m, this.b, -1)
   }
   sheltered(m: Vec, spot: Vec) {
+    const margin = MAX_HALF_SPAN + 3
+    const left = Math.min(m.x, spot.x) - margin, right = Math.max(m.x, spot.x) + margin
+    const top = Math.min(m.y, spot.y) - margin, bottom = Math.max(m.y, spot.y) + margin
     for (const w of this.b.buildings)
-      if (solid(w) && fortification(w.kind)) {
+      if (w.x >= left && w.x <= right && w.y >= top && w.y <= bottom && solid(w) && fortification(w.kind)) {
         const edge = edgeOf(w)
         if (edge ? intersects(edge, m, spot, 2) : segment(w, m, spot, buildingRadius(w.kind) - 2)) return true
       }
@@ -611,7 +614,9 @@ export class Encounters {
       // Strike a blocking wall before the crew it protects. The impact
       // cannot disable a workshop through masonry.
       const reach = m.kind === 'caller' ? 265 : 110
-      for (const wall of b.buildings) {
+      const margin = reach + MAX_HALF_SPAN
+      for (const wall of b.plots.at(m,margin,b.buildings)) {
+        if (Math.abs(m.x - wall.x) > margin || Math.abs(m.y - wall.y) > margin) continue
         if (!solid(wall) || wall === mark || !fortification(wall.kind)) continue
         const r = buildingRadius(wall.kind)
         const e = edgeOf(wall)

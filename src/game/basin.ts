@@ -1,3 +1,4 @@
+import { Nearby } from './nearby'
 import type { Battle } from './battle'
 import type { Infantry } from './army'
 import type { Formation } from './formation'
@@ -120,6 +121,8 @@ export class Basin implements BasinView {
   readonly teams: Pair<TeamView>
   readonly sites: ReturnType<typeof makeSites>
   readonly buildings: Structure[] = []
+  readonly plots = new Nearby<Structure>(430)
+  readonly targets = new Nearby<Mob>(320)
   loot: Loot[] = []
   creatures: Mob[] = []
   zones: Zone[] = []
@@ -186,8 +189,10 @@ export class Basin implements BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
     return { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
+  readonly reply: [Notice?, Notice?] = []
   say(s: Side, note: Notice, action: ActionName | null = null) {
     const t = this.teams[s]
+    this.reply[s] = note
     t.note = note
     t.noteAt = this.game.tick
     t.action = action
@@ -408,6 +413,7 @@ export class Basin implements BasinView {
   }
 
   command(h: Fighter, cmd: Input, angle: number) {
+    this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
     if (cmd.order === 'follow') {
@@ -474,10 +480,13 @@ export class Basin implements BasinView {
     return nearest ?? null
   }
   before() {
+    this.plots.refresh(this.buildings)
     this.wild.advance()
     this.fight.update()
     this.land.update()
     this.navigation.refresh()
+    this.plots.refresh(this.buildings)
+    this.targets.refresh(this.creatures)
     for (const s of SIDES) {
       const t = this.teams[s],
         h = this.game.heroes[s]

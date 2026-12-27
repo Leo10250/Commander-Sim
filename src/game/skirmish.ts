@@ -18,7 +18,7 @@ import {
 } from './model'
 import { TYPES, machine, type HazardKind, type Kind, type Mob, type Owner, type Structure, type Zone } from './content'
 import { activeTechnique, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
-import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, WALL_BODY, WALL_FACE } from './rampart'
+import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, MAX_HALF_SPAN, WALL_BODY, WALL_FACE } from './rampart'
 import { attackShape, inShape, segment } from './weapons'
 
 type Source = Infantry | Mob | Structure | Fighter
@@ -55,7 +55,12 @@ export class Skirmish {
     this.b = b
   }
   blocked(a: Vec, p: Vec, s: Side, ignore?:Structure) {
-    for(const w of this.b.buildings){
+    const margin = MAX_HALF_SPAN + 5
+    const left = Math.min(a.x, p.x) - margin, right = Math.max(a.x, p.x) + margin
+    const top = Math.min(a.y, p.y) - margin, bottom = Math.max(a.y, p.y) + margin
+    const reach = Math.max(Math.abs(a.x-p.x),Math.abs(a.y-p.y)) + margin
+    for(const w of this.b.plots.at(a,reach,this.b.buildings)){
+      if (w.x < left || w.x > right || w.y < top || w.y > bottom) continue
       if(w===ignore||w===p||w===a||!obstacle(w,s))continue
       const edge=edgeOf(w)
       if(edge?intersects(edge,a,p,3):segment(w,a,p,buildingRadius(w.kind)-3))return true

@@ -4,6 +4,10 @@ import { WAVE_PERIOD, reserveSize, waveLimit } from './game/model'
 // The language and control preferences belong to this browser, never the room.
 export const phrases = {
   ...labels,
+  orderQueueFull: ['Orders pending · try again shortly', '命令正在处理，请稍后再试'],
+  combatQueueFull: ['Too many inputs · press again', '操作过快，请重新按键'],
+  badOrder: ['Order rejected · check the target', '命令无效，请重新选择目标'],
+  expiredOrder: ['Order expired · select again', '命令已过期，请重新选择'],
   title: ['Commander Sim', '军团统帅'],
   create: ['Create room', '创建房间'],
   join: ['Join room', '加入房间'],
@@ -263,6 +267,8 @@ export const phrases = {
   ms: ['ms', '毫秒'],
   sec: ['s', '秒'],
   lag: ['Connection delay', '网络延迟'],
+  lagShort: ['Lag', '延迟'],
+  slowLink: ['Slow link · waiting for current positions', '网络延迟，正在同步最新位置'],
   touchMove: ['Drag to move', '拖动摇杆移动'],
 } as const
 
