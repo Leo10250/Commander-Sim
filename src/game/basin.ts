@@ -4,7 +4,6 @@ import type { Formation } from './formation'
 import {
   CAMPS,
   FIELD,
-  MID,
   SIEGE_RADIUS,
   REPLACEMENT_DELAY,
   SIDES,
@@ -23,7 +22,6 @@ import {
   MILESTONES,
   REWARDS,
   TYPES,
-  isProject,
   type Path,
   isSupport,
   archerShare,
@@ -45,12 +43,14 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { SKILLS } from './skillRules'
-import { economicPoint, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, remotePlots, workingTech, USE } from './map'
+import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
+import { Practice } from './practice'
+import { Cohesion, signals } from './cohesion'
 import { maneuver } from './maneuver'
 
 function setup(plan: Loadout, size: number): TeamView {
@@ -91,6 +91,7 @@ function setup(plan: Loadout, size: number): TeamView {
     gain: null,
     gainAt: 0,
     regrouping: false,
+    signals:signals(),
     escort: false,
     captainKills: 0,
     captainRescues: 0,
@@ -133,18 +134,14 @@ export class Basin implements BasinView {
   private seed: number
   private calendarSeed: number
   readonly first: Side
-  private aiNext = 0
-  private countered = false
-  private firstClash = 0
-  private fallbackUntil = 0
-  private lineStrength = 0
-  get botReturning() { return this.game.tick < this.fallbackUntil }
-  private regroup = [0, 0]
-  private previous = [0, 0]
+  readonly practice:Practice
+  get botReturning(){return this.practice.withdrawing}
+  readonly cohesion=new Cohesion(this)
 
   constructor(game: Battle, config: Scenario) {
     this.game = game
     this.seed = config.seed >>> 0
+    this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
     this.sites = makeSites(this.seed)
@@ -159,7 +156,6 @@ export class Basin implements BasinView {
       game.army.command(h, 'follow', 0)
       this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
       this.land.add(s, -1, 'bastion', stronghold(s, 'bastion'), true)
-      this.previous[s] = game.size
       this.strengths[s] = game.size
     }
     this.wild.start()
@@ -303,6 +299,7 @@ export class Basin implements BasinView {
     if (TYPES[k].major) this.teams[u.side].major = u.slot
   }
   lost(u: Infantry) {
+    this.cohesion.lost(u)
     u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
     const t = this.teams[u.side]
     if (t.crew === u.slot) t.crew = -1
@@ -511,20 +508,8 @@ export class Basin implements BasinView {
         t.available = this.units(s).some((u) => this.land.available(u))
         t.focus = h.hp ? this.focus(h) : null
       }
-      if (this.game.tick % 300 === 0) {
-        // Heavy losses in the last five seconds warrant a single fallback.
-        // This uses only the side's own losses. Either player can override it.
-        if (this.strengths[s] < this.previous[s] * 0.86 && h.order === 'charge' && !this.retreat(s)) {
-          this.regroup[s] = this.game.tick + 690
-        }
-        this.previous[s] = this.strengths[s]
-      }
-      if (h.order !== 'charge' || this.game.tick - h.orderTick < 30) this.regroup[s] = 0
-      t.regrouping = this.retreat(s)
+      this.cohesion.update(s)
     }
-  }
-  retreat(s: Side) {
-    return this.regroup[s] > this.game.tick
   }
   maneuver(s: Side, group: Formation) {
     maneuver(this, s, group)
@@ -567,70 +552,7 @@ export class Basin implements BasinView {
   interactStrike(h: Fighter, move: Strike, power: number) {
     this.fight.strike(h, move, power)
   }
-  // The practice commander follows the same construction, orders, combat and
-  // income rules. It opens at its village and periodically raids another road.
-  botOrder(cmd: Input) {
-    const h = this.game.heroes[1],
-      t = this.teams[1],
-      time = this.game.tick
-    const home = this.sites[1],
-      stage = time / 60
-    const invader = this.game.heroes[0]
-    const threat =
-      invader.hp && dist2(invader, CAMPS[1]) < 540 ** 2 ? invader : this.game.army.closest(0, CAMPS[1], 425)
-    // A practice commander can also recall its detachment and counterattack.
-    // Only fall back after actual hostile contact and losses. Urgent home
-    // defense, reaching our ranks or the pursuit deadline ends the maneuver.
-    if (!this.countered && t.era===3 && t.major>=0 && !threat && h.x<MID.x+270 && !h.back) {
-      if (!this.firstClash && (this.game.army.closest(0,h,245) || (invader.hp && dist2(h,invader)<205**2))) {
-        this.firstClash=time
-        this.lineStrength=this.strengths[1]
-      }
-      if(this.firstClash && time-this.firstClash>480 &&
-         (h.hp<405 || this.strengths[1] < this.lineStrength*.86)) {
-        this.countered=true
-        this.fallbackUntil=time+1560
-        this.aiNext=time
-      }
-    }
-    if (this.botReturning && (threat || h.back || !this.strengths[1] ||
-        (h.x>home.x && this.units(1).filter(u=>u.hp&&u.x>home.x-180).length>=this.strengths[1]*.65))) this.fallbackUntil=0
-    const openHome=home.owner===1 && !home.contested && !this.buildings.some(a=>!a.vacant&&a.owner===1&&a.site===1&&a.kind==='barracks')
-    const firstBarracks=openHome&&stage<33?economicPoint(home,0,false,1):null
-    const endangered=this.buildings.find(a=>a.owner===1&&a.kind==='barracks'&&a.hp>0&&
-      a.hp<a.max && this.game.army.closest(0,a,205))
-    const destination =
-      this.botReturning ? CAMPS[1] : threat ?? endangered ?? firstBarracks ??
-      (home.owner !== 1 && stage < 100
-        ? home
-        : stage < 50
-          ? this.sites[5]
-          : stage < 92
-            ? this.sites[2]
-            : stage < 125
-              ? this.sites[3]
-              : stage < 160
-                ? this.sites[0]
-                : (this.buildings.find((b) => b.owner === 0 && b.kind === 'yard' && b.hp > 0) ?? CAMPS[0]))
-    if (time >= this.aiNext) {
-      this.aiNext = time + 60
-      const opts = !t.commitAt && t.available && t.era > t.phase ? remotePlots(this,1,h) : []
-      if (opts.length) {
-        // Practice has to issue a legal order too. Preserve the old Mythic
-        // opponent's strategy, without assigning that path on the title screen.
-        const p = opts.find((o) => ['sanctuary','roost','plating'].includes(o.action)) ?? opts[0]
-        cmd.project = { action:p.action, target:p.target }
-      } else if (t.focus && !t.focus.blocked && !isProject(t.focus.action)) cmd.interact = true
-      if (stage > 13 && stage < 100 && !threat && !t.squads.some(Boolean) && this.strengths[1] > 14)
-        cmd.dispatch = { x: MID.x, y: stage < 100 ? 1550 : 285 }
-      const order = threat || this.botReturning || stage < 175 ? 'follow' : 'charge'
-      // A squad left at a ferry must not become the last idle army.
-      if (t.squads[0] && (stage>=112 || this.strengths[1]<=t.squads[0].left*2 || threat)) {
-        cmd.order='follow'
-        cmd.recallAll=true
-      }
-      else if (h.order !== order) cmd.order = order
-    }
-    return destination
+  botOrder(cmd:Input) {
+    return this.practice.order(cmd)
   }
 }

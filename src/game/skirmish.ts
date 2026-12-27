@@ -163,14 +163,16 @@ export class Skirmish {
     if (!u.hp) return false
     const b = this.b
     const dmg = this.defend(u, power, from, player)
-    const wasStable = u.hp > TYPES[u.kind].hp * 0.5
+    const before = u.hp / TYPES[u.kind].hp
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
       u.hurt = 0.13
       if (!u.hp) b.game.fallen(u)
     }
-    if (wasStable && u.hp && u.hp <= TYPES[u.kind].hp * 0.5) rotateWounded(b,u,from)
+    const after = u.hp / TYPES[u.kind].hp
+    if (u.hp && ((before > .5 && after <= .5) || (before > .25 && after <= .25))) rotateWounded(b,u,from)
+    if (before>.2&&after<=.2)b.cohesion.critical(u)
     return !u.hp
   }
   private impact(z: Zone, hit: Impact) {

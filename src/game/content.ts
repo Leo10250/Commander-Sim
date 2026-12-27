@@ -302,6 +302,7 @@ export type TeamView = {
   gain: keyof typeof REWARDS | null
   gainAt: number
   regrouping: boolean
+  signals: {recent:number;losses:number;warned:number;critical:number;risk:number;attack:number}
   escort: boolean
   note: Notice | null
   noteAt: number

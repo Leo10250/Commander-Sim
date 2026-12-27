@@ -19,7 +19,7 @@ import {
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
 import { contact, inside, layout, WALL_FACE } from './rampart'
-import { aroundAllies, buildingRadius, fortification, waypoint } from './map'
+import { aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
@@ -154,13 +154,19 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const dir = sign(s),
     push = hero.order === 'charge',
     follow = hero.order === 'follow'
-  const retreat = b.retreat(s)
-  const post = team.rally >= 0 ? b.sites[team.rally] : null
-  const safe = post && post.owner === s && !post.contested ? post : CAMPS[s]
-  const attackCamp = (push && !retreat) || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
+  const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const width = Math.sqrt(g.size)
   const smith = b.has(s, 'smith')
-  const front = b.units(s).find((v) => v.hp && TYPES[v.kind].job === 'line' && !v.duty && !v.group)
+  const escorts:(Infantry|undefined)[]=[]
+  if(team.squads.some(q=>q?.mission==='siege')){
+    for(const v of b.units(s))if(v.hp&&v.group&&(TYPES[v.kind].attack==='ram'||TYPES[v.kind].attack==='shell'))escorts[v.group]??=v
+  }
+  const fronts:(Infantry|undefined)[]=[]
+  for(const v of b.units(s)){
+    if(!v.hp || v.duty || TYPES[v.kind].job!=='line')continue
+    const prev=fronts[v.group]
+    if(!prev||dist2(v,camp)<dist2(prev,camp))fronts[v.group]=v
+  }
   for (const u of b.units(s)) {
     if (!u.hp) continue
     u.hurt = Math.max(0, u.hurt - dt)
@@ -174,7 +180,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const k = u.kind,
       spec = TYPES[k]
     const raid = spec.job === 'raid' && k !== 'hunter'
-    const support = spec.job === 'support' || k === 'healer'
+    const support = spec.job === 'support' || spec.attack === 'heal'
     const segment = u.group ? team.squads[u.group-1] : null
     const pin = !segment && isSupport(k) ? team.pin : null
     const focus = u.duty ?? segment ?? pin
@@ -182,7 +188,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       (!focus && attackCamp) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
-    const active = focus ?? (retreat ? safe : advance ? camp : original)
+    const active = focus ?? (advance ? camp : original)
     let tx = active.x,
       ty = active.y
     if (!focus) {
@@ -191,7 +197,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         const widening = clamp((d - 140) / 560, 0, 1)
         ty += u.row * 22 * widening
         if (raid && d > 390) ty += (u.row > 0 ? 1 : -1) * 85
-      } else if (!retreat) {
+      } else {
         tx = group.center.x + u.formation.x
         ty = group.center.y + u.formation.y
         if (support || u.kind === 'builder') {
@@ -209,12 +215,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       ty += Math.sin(a) * r
     }
     const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
-    const recall = segment?.mission==='return' || (!advance && !closeToLine) || (!segment && retreat) || !!u.duty
+    const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
     const defend = !!focus || hero.order === 'hold'
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
     // pinned crew remains on its own anchor even as the main army charges.
-    if (!u.duty && k === 'healer' && u.wait <= 0) {
+    if (!u.duty && spec.attack === 'heal' && u.wait <= 0) {
       let saved: Infantry | undefined
       g.army.nearby(u, spec.reach, (v) => {
         if (v.side === s && v !== u && v.hp < TYPES[v.kind].hp && (!saved || v.hp < saved.hp)) saved = v
@@ -226,7 +232,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         b.fight.tracer('shot', s, u, saved)
       }
     }
-    if (k !== 'healer' && (!raid || u.retiring <= 0)) {
+    if (spec.attack !== 'heal' && (!raid || u.retiring <= 0)) {
       // Stagger idle scans over three simulation steps. Recheck the target
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
@@ -245,14 +251,14 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       ? dist2(u, aim!) <= (spec.reach + radius) ** 2
       : advance &&
         !spec.air &&
-        k !== 'healer' &&
+        spec.attack !== 'heal' &&
         dist2(u, camp) < siegeReach ** 2 &&
         (spec.attack === 'shell' || !b.blocked(u, camp, s))
     if (mark && !close && !pin && !u.duty) {
       const may =
         advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
-        (!segment && !retreat && group.canPursue(mark, follow))
+        (!segment && !recall && group.canPursue(mark, follow))
       if (may && segment?.mission!=='return') {
         tx = aim!.x
         ty = aim!.y
@@ -269,20 +275,29 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         if (smith) u.wait *= SMITH_INTERVAL
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
-      if (segment?.mission!=='return' && (!recall || (blocked && !retreat)) && !pin && !u.duty) {
+      if (segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
         tx = u.x
         ty = u.y
       }
     }
-    if (raid && u.retiring > 0) {
+    if (raid && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
       tx = u.x - dir * 115
       ty = u.y + Math.sign(u.row) * 65
     }
-    if (k === 'healer' && advance) {
+    if (spec.attack === 'heal' && advance) {
+      const front=fronts[u.group]
       if (front) {
         tx = front.x - dir * 84
         ty = front.y + u.row * 3
       }
+    }
+    if(segment?.mission==='siege' && spec.job==='line' && !close&&!u.duty){
+       const train=escorts[u.group]
+       if(train && dist2(u,train)>92**2 && dist2(train,segment)>95**2){
+         const angle=facing(train,segment)
+         tx=train.x+Math.cos(angle)*56-Math.sin(angle)*((u.slot%5-2)*17)
+         ty=train.y+Math.sin(angle)*56+Math.cos(angle)*((u.slot%5-2)*17)
+       }
     }
     const rotation = rotationGoal(b, u, advance, recall)
     if (rotation) {
@@ -293,7 +308,16 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       tx = u.x
       ty = u.y
     }
-    const path = spec.air ? { x: tx, y: ty } : waypoint(u, { x: tx, y: ty }, b.freeze)
+    if(!focus&&!advance&&(hero.post||follow)){
+      const ax=tx-original.x,ay=ty-original.y
+      const keep=Math.max(16,group.radius-(follow?(group.moving?-10:11):mark?12:27))
+      const factor=keep/Math.max(keep,Math.hypot(ax,ay))
+      tx=original.x+ax*factor
+      ty=original.y+ay*factor
+    }
+    const destination={x:tx,y:ty}
+    const stationGoal=spec.air||u.duty||advance?destination:station(active,destination,b.freeze)
+    const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze)
     const steer=spec.air||close?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
     const goal = spec.air || close ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y

@@ -377,9 +377,9 @@ test('a ranged ground unit closes to unlock a guarded camp, including a direct s
     tick(60 * 3)
     assert.equal(game.exposed[1], true)
     assert(game.camps[1] < hp)
-    // At the first regroup check only the main army withdraws.
+    // Missing slots are not casualties. Both orders retain their siege.
     tick(60 * 3)
-    assert.equal(game.exposed[1], squad)
+    assert.equal(game.exposed[1], true)
   }
 })
 

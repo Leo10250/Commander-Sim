@@ -64,6 +64,22 @@ export const isWater = (v: Vec, freeze: boolean) => {
   return !CROSSINGS.some((y) => Math.abs(y - v.y) < crossingWidth(y))
 }
 
+// Formation offsets are *not* new travel orders. Fold the dry land slots
+// back onto the anchor's bank. On an actual bridge fit the ranks to the deck.
+export function station(anchor:Vec,goal:Vec,freeze:boolean):Vec {
+  const ax=anchor.x-MID.x, gx=goal.x-MID.x
+  const face=ax<0?-1:1, inner=BANK+7
+  if(Math.abs(ax)>=BANK&&gx*face>=inner)return goal
+  const crossing=freeze&&Math.abs(anchor.y-FROST)<65?FROST:
+    CROSSINGS.find(y=>Math.abs(anchor.y-y)<crossingWidth(y))
+  if(crossing!==undefined){
+    if(Math.abs(gx)>=BANK)return goal
+    const edge=(crossing===FROST?65:crossingWidth(crossing))-12
+    return {x:goal.x,y:clamp(goal.y,crossing-edge,crossing+edge)}
+  }
+  return {x:MID.x+face*(inner+Math.abs(gx*face-inner)*.8),y:goal.y}
+}
+
 // Crossing selection considers both legs of the trip. A soldier on the bank
 // keeps heading for the bridge until it actually reaches the far bank.
 export function waypoint(pos: Vec, target: Vec, freeze: boolean): Vec {

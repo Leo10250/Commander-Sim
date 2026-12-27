@@ -381,3 +381,4 @@
 #groups .danger b {color:#ff996f}
 #squad-note {background:#13273aeb;color:#ffe587;text-align:center;padding:5px 4px;line-height:1.18;margin-bottom:2px}
 #squad-button {text-wrap:balance;line-height:1.12}
+.basin-hud #news.urgent { color:#ffce9a; border-color:#ff9761; max-width:min(530px,44vw); font-size:clamp(14px,1.05vw,17px) }

@@ -28,6 +28,7 @@ import { supplyMarkup,SupplyCard } from './supply'
 import { SkillBar,skillMarkup } from './skills'
 import { icon } from './icons'
 import { tactics } from '../tactics'
+import { listenForOrderPreview } from './orderCue'
 import { SquadHud,squadMarkup } from './squadHud'
 import { small } from '../menu'
 
@@ -91,7 +92,7 @@ export class Hud {
           : ''
       }
       <section id="skill-info" role="tooltip" hidden></section>
-      <div class="announcements"><div id="news" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
+      <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
     this.root.classList.toggle('basin-hud', !!size)
@@ -134,6 +135,7 @@ export class Hud {
     const indicator = find('.ping')
     const autoButton = find('.auto'),
       autoText = find('.auto strong')
+    listenForOrderPreview(this.root)
     const orders = [...this.root.querySelectorAll<HTMLElement>('[data-order]')]
     const status = find('.order-status'),
       confirmation = find('#ordered')

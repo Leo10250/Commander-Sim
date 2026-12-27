@@ -81,7 +81,8 @@ test('an isolated group chooses a local safe point behind the line and does not 
   const u=left[0], v=b.sites[0]
   Object.assign(v,{x:1084,y:536,owner:0,contested:false})
   tick(2)
-  game.tick=24
+  game.army.command(game.heroes[0],'charge',game.tick)
+  game.tick=96
   const goal=rotationGoal(b,u,true,false)
   assert(goal && goal.x<u.x && dist2(goal,v)<70**2)
   assert.equal(u.rotation?.task,'regroup')

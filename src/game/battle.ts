@@ -638,8 +638,8 @@ export class Battle {
         : (victim ?? neutralEnemy ?? (obstacle?contact(obstacle,h):route))
     if(this.basin?.botReturning) {
       cmd.aim = facing(h,route)
-      cmd.dx=Math.cos(cmd.aim)
-      cmd.dy=Math.sin(cmd.aim)
+      cmd.dx=Math.cos(cmd.aim)*this.basin.practice.pace
+      cmd.dy=Math.sin(cmd.aim)*this.basin.practice.pace
       if (victim && !h.dash && h.stamina>=30) cmd.press |= Button.dash
       this.input(1,cmd)
       return
@@ -647,8 +647,10 @@ export class Battle {
     if (this.basin) cmd.auto = true
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
-    const move = d > (target === camp ? 95 : target===route && route!==destination ? 4:51) ? 1 : d < 36 && target!==route ? -0.5 : 0
-    const strafe = d < 125 ? Math.sin(this.tick / 35) * 0.41 : 0
+    const walking=this.basin && target===route
+    const speed=walking?this.basin!.practice.pace:1
+    const move = d > (target === camp ? 95 : walking?(route!==destination?4:28):51) ? speed : d < 36 && !walking ? -0.5 : 0
+    const strafe = d < 125 && !walking ? Math.sin(this.tick / 35) * 0.41 : 0
     cmd.dx = Math.cos(angle) * move - Math.sin(angle) * strafe
     cmd.dy = Math.sin(angle) * move + Math.cos(angle) * strafe
     cmd.aim = angle
@@ -662,10 +664,10 @@ export class Battle {
     }
     if (!h.horn && this.size && d < 240) cmd.press |= Button.horn
     if (h.act === 'idle' && !this.botGuard && this.tick >= this.botNext) {
-      if (d > 95 && d < 204 && !h.rush && !h.back) {
+      if (!walking && d > 95 && d < 204 && !h.rush && !h.back) {
         cmd.press |= Button.rush
         this.botNext = this.tick + 82
-      } else if (d < (target === camp ? 120 : 78)) {
+      } else if ((!walking||destination===camp) && d < (target === camp ? 120 : 78)) {
         const turn = this.botStep++ % 7
         if (turn === 3 && !h.bash && target === player && d < MOVES.bash.reach) {
           cmd.press |= Button.bash

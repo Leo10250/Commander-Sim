@@ -1,0 +1,114 @@
+import type { Infantry } from './army'
+import type { Basin } from './basin'
+import { TYPES, type Structure } from './content'
+import { producer } from './map'
+import { dist2, type Pair, type Side, type Vec } from './model'
+
+type Casualty = Vec & { at: number; group: number }
+type Rally = Vec & { until: number; available: number }
+const seconds = 60
+const empty = (): Rally => ({ x: 0, y: 0, until: 0, available: 0 })
+export const signals = () => ({ recent: 0, losses: 0, warned: -1, critical: -1, risk: -1, attack: -1 })
+
+/** Warnings measure actual deaths, including a possessed soldier. Neither a
+ * delayed wave nor a change to the cap or current formation affects them.
+ * Only a few timestamps and the endangered building go over the wire. */
+export class Cohesion {
+  private readonly dead: Pair<Casualty[]> = [[], []]
+  private readonly local: Pair<Rally[]> = [Array.from({ length: 4 }, empty), Array.from({ length: 4 }, empty)]
+  constructor(private b: Basin) {}
+  lost(u: Infantry) {
+    const at = this.b.game.tick
+    this.dead[u.side].push({ at, x: u.x, y: u.y, group: u.group })
+  }
+  attacked(p: Structure) {
+    if (!p.hp || !producer(p.kind)) return
+    const a = this.b.teams[p.owner].signals
+    const tick = this.b.game.tick
+    const prior = this.b.buildings[a.risk]
+    if (
+      prior === p ||
+      !prior?.hp ||
+      prior.owner !== p.owner ||
+      tick - a.attack > 4 * seconds ||
+      p.hp / p.max < prior.hp / prior.max - 0.14
+    ) {
+      a.risk = this.b.buildings.indexOf(p)
+      a.attack = tick
+    }
+  }
+  critical(u: Infantry) {
+    if (!u.hp || !TYPES[u.kind].major || u.hp > TYPES[u.kind].hp * 0.2) return
+    const a = this.b.teams[u.side].signals,
+      tick = this.b.game.tick
+    if (a.critical < 0 || tick - a.critical > 25 * seconds) a.critical = tick
+  }
+  private unitOrder(s: Side, i: number) {
+    const q = this.b.teams[s].squads[i - 1]
+    return i
+      ? q && ['capture', 'attack', 'siege'].includes(q.mission)
+        ? q.ordered
+        : -1
+      : this.b.game.heroes[s].order === 'charge'
+        ? this.b.game.heroes[s].orderTick
+        : -1
+  }
+  update(s: Side) {
+    const { tick, size } = this.b.game,
+      t = this.b.teams[s],
+      a = t.signals
+    const recent = this.dead[s]
+    while (recent.length && recent[0].at <= tick - 15 * seconds) recent.shift()
+    a.recent = recent.length
+    if (
+      recent.length >= Math.max(6, Math.ceil(size * 0.2)) &&
+      (a.warned < 0 || tick - a.warned >= 23 * seconds)
+    ) {
+      a.warned = tick
+      a.losses = a.recent
+    }
+    if (a.warned >= 0 && tick - a.warned <= 4 * seconds) a.losses = Math.max(a.losses, a.recent)
+    if (a.risk >= 0) {
+      const building = this.b.buildings[a.risk]
+      if (!building?.hp || building.owner !== s || building.vacant || tick - a.attack > 6 * seconds) a.risk = -1
+    }
+    for (let i = 0; i <= 3; i++) {
+      const r = this.local[s][i]
+      const ordered = this.unitOrder(s, i)
+      if (ordered < 0 || tick - ordered < 90 || (!i && this.b.game.heroes[s].buff > 0)) {
+        r.until = 0
+        continue
+      }
+      if (tick < r.available || tick % 12 || !recent.length) continue
+      // A hot spot in the last 5 seconds. Orders issued since those casualties
+      // take precedence, including a renewed Charge during the same engagement.
+      const required = i
+        ? Math.max(2, Math.ceil(t.squads[i - 1]!.start * 0.29))
+        : Math.max(4, Math.ceil(size * 0.115))
+      if (a.recent < required) continue
+      let n = 0,
+        x = 0,
+        y = 0
+      for (let j = recent.length - 1; j >= 0; j--) {
+        const loss = recent[j]
+        if (loss.at <= ordered || loss.at < tick - 5 * seconds) break
+        if (loss.group !== i) continue
+        if (n && (loss.x - x / n) ** 2 + (loss.y - y / n) ** 2 > 250 ** 2) continue
+        n++
+        x += loss.x
+        y += loss.y
+      }
+      if (n < required) continue
+      r.x = x / n
+      r.y = y / n
+      r.until = tick + 144
+      r.available = tick + 20 * seconds
+    }
+    t.regrouping =
+      this.local[s][0].until > tick && this.b.units(s).some((u) => u.hp && !u.group && !u.duty && this.shock(u))
+  }
+  shock(u: Infantry) {
+    const r = this.local[u.side][u.group]
+    return r && r.until > this.b.game.tick && dist2(r, u) <= 211 ** 2 ? r : undefined
+  }
+}

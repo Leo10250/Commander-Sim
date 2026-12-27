@@ -236,6 +236,16 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.fillRect(p.x - 2, p.y * TILT - 12, 4, 11)
     text(p, -22, t(p.kind), col, 13)
     if (p.progress) bar(p, 9, p.progress, col)
+    if(p.owner===me&&p.worker>=0){
+      const worker=f.armies[me][p.worker]
+      if(worker?.hp){
+        if(dist2(p,worker)>56**2){
+          g.save();g.strokeStyle='#ffe9ad99';g.lineWidth=1.6/scale;g.setLineDash([4,7])
+          g.beginPath();g.moveTo(worker.x,worker.y*TILT);g.lineTo(p.x,p.y*TILT);g.stroke();g.restore()
+        }
+        text(worker,-33,'⚒',gold)
+      }
+    }
   }
   for (const s of SIDES) {
     const t1 = v.teams[s]

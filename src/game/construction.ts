@@ -157,7 +157,7 @@ export class Construction {
     }
     const producing=b.kind==='barracks'&&online(b)
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
-    if (b.hp) return
+    if (b.hp){if(power>0)this.b.cohesion.attacked(b);return}
     if(producing&&attacker!==-1&&_from&&'group' in _from&&typeof _from.group==='number'&&_from.group){
       const team=this.b.teams[attacker]
       if(this.b.buildings[team.squads[_from.group-1]?.post??-1]===b){
@@ -275,6 +275,8 @@ export class Construction {
     l.expires = 0
   }
   private remove(b:Structure) {
+    const alerts=this.b.teams[b.owner].signals
+    if(this.b.buildings[alerts.risk]===b)alerts.risk=-1
     this.release(b)
     this.b.fight.stop(b)
     b.hp=0

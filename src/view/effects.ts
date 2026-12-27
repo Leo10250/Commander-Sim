@@ -18,6 +18,7 @@ import {
   type Side,
 } from '../game/model'
 import type { Feedback } from './feedback'
+import { orderCue } from './orderCue'
 import { fieldDetails } from './basinFX'
 import { attackShape } from '../game/weapons'
 import { TYPES } from '../game/content'
@@ -312,6 +313,7 @@ export class Effects {
           g.restore()
         }
       }
+    if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
     if (axe && unit?.hp) {

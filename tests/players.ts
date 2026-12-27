@@ -71,7 +71,7 @@ export async function fixture(p: Page, setup: string) {
         start,
         `$&;
       if (battle.basin && battle.round===1) {
-        const b=battle.basin, [blue,red]=b.teams, [h,g]=battle.heroes
+        const b=battle.basin, [blue,red]=b.teams, [h,g]=battle.heroes;
         ${setup}
       }
     `,

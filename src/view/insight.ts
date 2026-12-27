@@ -116,7 +116,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   } else if (a==='rally') {
     result=join(siteName(v,team.waveSite)+' → '+siteName(v,p.target),say('Up to half a wave if safe','安全时最多半波增援'))
   } else if (salvage) {
-    note=join(say('Protect the crew','保护回收人员'),['egg','salvage'].includes(a)?say('Uses both slots','占用战利品和主力名额'):say('Uses the loot slot','占用战利品名额'))
+    note=join(a==='egg'?t('dragon'):a==='salvage'?t('tank'):a==='survivors'?t('orc'):t('pressE'),say('Protect crew or lose time','保护回收人员，避免中断'),['egg','salvage'].includes(a)?say('Uses both slots','占用战利品和主力名额'):say('Uses the loot slot','占用战利品名额'))
   } else if (isProject(a)) {
     note=join(siteName(v,p.target),landmarkRule(team.phase),commitLabel())
   } else if (k && ECONOMY.some(x=>x===a)) {

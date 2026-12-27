@@ -342,18 +342,23 @@ export function updateSquads(b: Basin, s: Side) {
       q.mission = 'guard'
       report(b, s, id, 'secured')
     }
+    const regrouping =
+      (q.mission === 'capture' || q.mission === 'siege' || q.mission === 'attack') &&
+      b.units(s).some((u) => u.hp && u.group === id && b.cohesion.shock(u))
     const short = site && site.owner !== s && near && ground < captureNeeded(t.ground)
     phase(
       q,
       site?.raising === s && near
         ? 'capturing'
-        : active
-          ? 'combat'
-          : short
-            ? 'short'
-            : near >= n * 0.45 && q.mission === 'guard'
-              ? 'garrison'
-              : 'march',
+        : regrouping
+          ? 'regroup'
+          : active
+            ? 'combat'
+            : short
+              ? 'short'
+              : near >= n * 0.45 && q.mission === 'guard'
+                ? 'garrison'
+                : 'march',
       tick,
     )
   }

@@ -5,6 +5,7 @@ import { detail, t, type Word } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
 import { rateChange, slotLabel,landmarkRule,commitLabel, counter, effect, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
+import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
 import { icon } from './icons'
@@ -178,10 +179,18 @@ export class Progress {
     this.put('#project',work || cue)
     this.put('#major',majorText(f,s))
     this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.asset),team.assetSlot<0&&t('pressE'))||'',
-      team.ward>0 && t('ward')+' '+Math.ceil(team.ward)+t('sec'),team.escort && t('escorted'),!!team.pin && t('pinnedCount')+' '+team.pinned))
+      h.buff>0&&say('Attack interval −','全军攻击间隔 −')+pct(1-hornInterval(team)),team.ward>0 && t('ward')+' '+Math.ceil(team.ward)+t('sec'),team.escort && t('escorted'),!!team.pin && t('pinnedCount')+' '+team.pinned))
     this.put('#gain',team.gain && fresh(f.tick,team.gainAt) ? t(team.gain) : '')
     this.put('#gear',h.back?'':join(t(team.plan.weapon),t(team.plan.armor),t(team.plan.specialty)))
-    const message=guidance.suggest(f,s)
+    const a=team.signals
+    const lost=a.warned>=0 && f.tick-a.warned<260
+    const endangered=a.risk>=0?v.buildings[a.risk]:undefined
+    const major=f.armies[s][team.major]
+    const critical=a.critical>=0&&f.tick-a.critical<320&&major?.hp&&major.kind&&major.hp<=TYPES[major.kind].hp*.22
+    const alert=critical&&major.kind ? join(t(major.kind)+' '+pct(major.hp/TYPES[major.kind].hp),
+      say('Critical · Screen with infantry','濒危 · 步兵掩护')) :
+      lost?say(`Heavy losses · ${a.losses} in 15s · 1 regroups the main force`,`战损严重 · 15 秒损失 ${a.losses} 人 · 按 1 集结主力`):''
+    const message=alert||endangered?'':guidance.suggest(f,s)
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
     this.put('#stage',join(say('World ','世界阶段 ')+(v.stage+1),t(worldNames[v.stage])))
@@ -192,11 +201,11 @@ export class Progress {
       this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):detail(ev.name))
       this.element('.global').classList.toggle('incoming',!ev.active)
     }
-    const danger=v.buildings.find((b,i)=>b.owner===s && b.hp && (b.down>0||v.creatures.some(m=>m.mark===i&&m.hp)||
+    const danger=endangered??v.buildings.find((b,i)=>b.owner===s && b.hp && (b.down>0||v.creatures.some(m=>m.mark===i&&m.hp)||
       (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))
     const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     this.put('#threatened',danger? join('! '+t(danger.kind),danger.down>0?t('disabled'):pct(danger.hp/danger.max),
-      danger.kind==='yard'&&lossText(f,s,'yard',danger)):rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
+      endangered && join(siteName(v,endangered.site),say('Defend','速援')),danger.kind==='yard'&&!endangered&&lossText(f,s,'yard',danger)):rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
     const nextPoint=team.focus
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {
@@ -259,7 +268,8 @@ export class Progress {
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
     const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
-    this.put('#news',(failed && notice) || (f.tick<this.resultUntil ? this.showResult : notice),true)
+    this.element('#news').classList.toggle('urgent',!!alert)
+    this.put('#news',alert || (failed && notice) || (f.tick<this.resultUntil ? this.showResult : notice),true)
     this.previous=f
   }
 }

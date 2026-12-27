@@ -531,7 +531,10 @@ export class Army {
         world.chop(foe(side), u, inChop(u, chop.dir, enemy) && !world.basin?.fight.blocked(u,enemy,side))
         for (const defender of this.troops[foe(side)]) {
           if (!defender.hp || !inChop(u, chop.dir, defender) || world.basin?.fight.blocked(u,defender,side)) continue
-          this.hitTroop(world, defender, 28)
+          if (world.basin) {
+            if (TYPES[defender.kind].air && defender.retiring<=0)continue
+            if (world.basin.fight.hurt(defender,28,u))u.merit++
+          } else this.hitTroop(world, defender, 28)
         }
       }
       return

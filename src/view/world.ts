@@ -383,7 +383,7 @@ export class World {
           h,
           s,
           !h.back,
-          pose(h, now),
+          h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now),
           h.dir,
           h.hurt > 0.09,
           h.invuln > 0 && h.act !== 'dash',

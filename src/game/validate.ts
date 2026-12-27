@@ -93,6 +93,9 @@ export function validBasin(v: BasinView, n: number) {
         typeof t.completion.repair !== 'boolean' || !integer(t.completion.at,0,72000))) ||
       typeof t.escort !== 'boolean' ||
       typeof t.regrouping !== 'boolean' ||
+      !t.signals || !integer(t.signals.recent,0,cap*2) || !integer(t.signals.losses,0,cap*2) ||
+      !integer(t.signals.warned,-1,72000) || !integer(t.signals.critical,-1,72000) ||
+      !integer(t.signals.risk,-1,v.buildings.length-1) || !integer(t.signals.attack,-1,72000) ||
       (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||
       !worker(t.assetSlot) ||
       !worker(t.major) ||

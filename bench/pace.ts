@@ -31,6 +31,11 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const b = g.basin!
   const observer = observe(g)
   const events = new Set<string>()
+  const decisions: {
+    sec:number; state:string; startX:number; endX:number; y:number; hp:number; n:number; era:number; contact:number
+    reserve:number;recruits:number; buildings:string; hurt:number; lead:number
+  }[]=[]
+  let raids=0,priorRaid=-1
   const reports = SIDES.map(() => ({ eras: [] as string[], firstBow: 0, firstBreach: 0, firstMajor: 0, peak: 0 }))
   const start = g.camps[0]
   const tactics=SIDES.map(()=>({clash:-1,peak:0,fallback:0}))
@@ -120,6 +125,22 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
       observer.sample()
+      if(against==='ai'){
+        const h=g.heroes[1],t=b.teams[1],q=t.squads[0]
+        let last=decisions.at(-1)
+        if(q?.mission==='raid'&&q.ordered!==priorRaid){raids++;priorRaid=q.ordered}
+        if(!last||last.state!==b.practice.state){
+          last={sec:g.tick/60,state:b.practice.state,startX:Math.round(h.x),endX:0,y:Math.round(h.y),
+             hp:Math.round(h.hp),n:b.strengths[1],era:t.era+1,contact:0,reserve:g.army.reserves[1],
+             recruits:t.supply.produced,buildings:b.buildings.filter(p=>p.hp&&p.owner===1&&p.progress>=1).map(p=>p.kind).filter(k=>k!=='wall').join('+'),
+             hurt:0,lead:0}
+          decisions.push(last)
+        }
+        last.endX=Math.round(h.x)
+        if(h.hp&&g.army.closest(0,h,230))last.contact+=.5
+        if(h.hp&&!h.back&&h.hurt>0)last.hurt+=.5
+        if(h.hp&&!h.back&&['light','heavy','rush','bash'].includes(h.act))last.lead+=.5
+      }
       const data = pack(g)
       peak = Math.max(peak, data.byteLength)
       const f = unpack(data)
@@ -139,7 +160,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const sides = SIDES.map(observer.result)
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
     size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
-    events:[...events],peak,sides
+    events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})
   })+'\n')
   const describe = (s: Side) => {
     const r = reports[s]

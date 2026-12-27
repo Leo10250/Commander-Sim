@@ -306,7 +306,7 @@ export const labels = {
   slot: ['plot', '地块'],
   unitCrew: ['crew', '乘员'],
   ranks: ['Active limit', '场上上限'],
-  ordersHot: ['1 recalls all · T sends a squad', '1 全军归队 · T 派遣小队'],
+  ordersHot: ['Hold 1 to recall all · T sends a squad', '长按 1 全军归队 · T 派遣小队'],
   specialist: ['Specialist', '专精'],
   earn: ['Fight to charge', '战斗充能'],
   site: ['Site', '据点'],

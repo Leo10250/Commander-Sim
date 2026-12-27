@@ -49,7 +49,7 @@ export const phrases = {
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
     'March with Shift. G builds at flags. T sends a squad. Tap 1 for the main army, hold 1 for all.',
-    '按住 Shift 行军，G 建造，T 派遣小队，1 全军归队。',
+    '按住 Shift 行军，G 建造，T 派遣小队，短按 1 集结主力，长按 1 全军归队。',
   ],
   start: ['Start battle', '开始战斗'],
   enter: ['Enter the six-character code from your host.', '输入房主分享的六位房间码。'],
@@ -171,11 +171,11 @@ export const phrases = {
     '在脚下插旗。士兵会守卫圈内区域，在圈内受到的敌军士兵伤害降低 20%。再次下令可将旗帜移到你脚下。',
   ],
   chargeInfo: [
-    'Advance on the enemy camp and attack enemies along the way.',
-    '主力向敌营推进，主动攻击沿途的敌人。',
+    'Push to their camp. Press 3 again to override local regrouping. Pinned support stays put.',
+    '主力向敌营推进。再次按 3 可中止局部整队。定点支援部队留在原地。',
   ],
-  flagPlaced: ['Flag planted · Press 2 at a new spot to move it', '已插旗 · 在新位置再次按 2 即可移旗'],
-  followSent: ['Regroup and fight beside me!', '跟我来，迎击附近的敌人！'],
+  flagPlaced: ['Flag planted · 2 moves it', '已插旗 · 再按 2 移旗'],
+  followSent: ['Guard my flank!', '跟我来，迎击附近的敌人！'],
   chargeSent: ['Charge the enemy camp!', '主力冲锋，直取敌营！'],
   ordersTip: [
     '1 recalls everyone. Hold Shift to march. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
