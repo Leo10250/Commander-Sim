@@ -1,7 +1,9 @@
+import { labels, details } from './lexicon'
 import { WAVE_PERIOD, reserveSize, waveLimit } from './game/model'
 
 // The language and control preferences belong to this browser, never the room.
 export const phrases = {
+  ...labels,
   title: ['Commander Sim', '军团统帅'],
   create: ['Create room', '创建房间'],
   join: ['Join room', '加入房间'],
@@ -22,7 +24,10 @@ export const phrases = {
   confirmLeave: ['Leave this battle?', '确定退出战斗？'],
   endRoom: ['Leaving will close the room for both players.', '退出后，双方的房间都会关闭。'],
   endSolo: ['Your current practice battle will end.', '本次练习将会结束。'],
-  endRound: ['Both players will return to this room. Your room code will stay the same.', '双方将回到当前房间，房间码保持不变。'],
+  endRound: [
+    'Both players will return to this room. Your room code will stay the same.',
+    '双方将回到当前房间，房间码保持不变。',
+  ],
   backToLobby: ['Back to room', '返回房间'],
   cancel: ['Cancel', '取消'],
   retry: ['Try again', '重试'],
@@ -37,12 +42,21 @@ export const phrases = {
   duelName: ['Commander duel', '统帅对决'],
   armyName: ['Camp assault', '突袭军营'],
   objectiveDuel: ['Defeat the rival commander in a single life.', '一命定胜负，击败敌方统帅。'],
-  objectiveArmy: ['Destroy the enemy camp. Bring troops inside its ring or clear the defending army to expose it.', '带兵进入敌营虚线圈，或清空场上的敌方士兵，即可攻击敌营。摧毁敌营获胜。'],
+  objectiveArmy: [
+    'Destroy their camp. Lead troops into the ring, clear their ground army or break both outer posts.',
+    '带兵进圈、消灭敌方地面部队或攻破两处外围据点，进而摧毁敌方主军营。',
+  ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
-  tipArmy: ['If you fall, control a surviving soldier until you return in 30 seconds.', '统帅倒下后可操控幸存的士兵，30 秒后统帅回归。'],
+  tipArmy: [
+    'March with Shift. G builds at flags. T sends a squad. 1 recalls everyone.',
+    '按住 Shift 行军，G 建造，T 派遣小队，1 全军归队。',
+  ],
   start: ['Start battle', '开始战斗'],
   enter: ['Enter the six-character code from your host.', '输入房主分享的六位房间码。'],
-  invalid: ['Check the code. It uses A–Z and 2–9, excluding I and O.', '请检查房间码。仅包含字母和数字 2–9，不含 I 和 O。'],
+  invalid: [
+    'Check the code. It uses A–Z and 2–9, excluding I and O.',
+    '请检查房间码。仅包含字母和数字 2–9，不含 I 和 O。',
+  ],
   roomCode: ['Room code', '房间码'],
   copyCode: ['Copy code', '复制房间码'],
   copyLink: ['Copy invite link', '复制邀请链接'],
@@ -57,7 +71,10 @@ export const phrases = {
   waiting: ['Waiting for player…', '等待玩家加入…'],
   waitReady: ['Waiting for opponent to ready up', '等待对手准备'],
   waitHost: ['Waiting for the host to start', '等待房主开始'],
-  share: ['Share the code or link with a friend. Keep this tab open.', '把房间码或邀请链接发给好友。请保持此标签页开启。'],
+  share: [
+    'Share the code or link with a friend. Keep this tab open.',
+    '把房间码或邀请链接发给好友。请保持此标签页开启。',
+  ],
   host: ['Host', '房主'],
   guest: ['Guest', '访客'],
   you: ['You', '你'],
@@ -67,21 +84,48 @@ export const phrases = {
   red: ['Red', '红方'],
   hostSize: ['The host sets the army size.', '房主可调整兵力。'],
   reconnect: ['Reconnecting…', '正在重连…'],
-  holdRoom: ['Battle paused. The seat stays reserved for 45 seconds.', '战斗已暂停。房间将为断线的玩家保留 45 秒。'],
+  holdRoom: [
+    'Battle paused. The seat stays reserved for 45 seconds.',
+    '战斗已暂停。房间将为断线的玩家保留 45 秒。',
+  ],
   connection: ['Room unavailable', '无法连接房间'],
-  network: ['Could not reach the connection service. Check your internet connection and try again.', '无法连接联机服务。请检查网络连接并重试。'],
+  network: [
+    'Could not reach the connection service. Check your internet connection and try again.',
+    '无法连接联机服务。请检查网络连接并重试。',
+  ],
   busy: ['This room is full. Ask the host for a new room code.', '房间已满。请让房主创建新房间。'],
-  missing: ['No room found. Check the code and make sure the host is still online.', '找不到房间。请核对房间码，并确认房主仍在线。'],
-  expired: ['The other player did not reconnect in time. Create a new room to play again.', '对方未能及时重连。请创建新房间再次对战。'],
+  missing: [
+    'No room found. Check the code and make sure the host is still online.',
+    '找不到房间。请核对房间码，并确认房主仍在线。',
+  ],
+  expired: [
+    'The other player did not reconnect in time. Create a new room to play again.',
+    '对方未能及时重连。请创建新房间再次对战。',
+  ],
   left: ['The other player left the room.', '对方已离开房间。'],
-  version: ['Your game versions differ. Both players should refresh the page.', '双方游戏版本不同。请两位玩家都刷新页面。'],
-  unsupported: ['This browser cannot open a peer connection. Try a recent version of Chrome or Safari.', '当前浏览器无法建立点对点连接。请使用新版 Chrome 或 Safari。'],
-  timeout: ['The players could not connect. Try another network or turn off a VPN, then retry.', '双方未能建立连接。请尝试切换网络或关闭 VPN 后重试。'],
-  graphics: ['Could not load the battlefield. Reload the page or try another browser.', '无法加载战场。请刷新页面或更换浏览器。'],
+  version: [
+    'Your game versions differ. Both players should refresh the page.',
+    '双方游戏版本不同。请两位玩家都刷新页面。',
+  ],
+  unsupported: [
+    'This browser cannot open a peer connection. Try a recent version of Chrome or Safari.',
+    '当前浏览器无法建立点对点连接。请使用新版 Chrome 或 Safari。',
+  ],
+  timeout: [
+    'The players could not connect. Try another network or turn off a VPN, then retry.',
+    '双方未能建立连接。请尝试切换网络或关闭 VPN 后重试。',
+  ],
+  graphics: [
+    'Could not load the battlefield. Reload the page or try another browser.',
+    '无法加载战场。请刷新页面或更换浏览器。',
+  ],
   load: ['Preparing battlefield…', '正在准备战场…'],
   alert: ['Something went wrong', '发生错误'],
   auto: ['Auto-attack', '自动攻击'],
-  autoHelp: ['Swing at enemies in front of you. Ideal for a trackpad.', '自动普攻前方近处的敌人，适合触控板操作。'],
+  autoHelp: [
+    'Swing at enemies in front of you. Ideal for a trackpad.',
+    '自动普攻前方近处的敌人，适合触控板操作。',
+  ],
   reduced: ['Reduce motion', '减少动态效果'],
   reducedHelp: ['Disable screen shake and reduce particles.', '关闭画面震动并减少粒子效果。'],
   on: ['On', '开'],
@@ -107,7 +151,7 @@ export const phrases = {
   rush: ['Armored rush', '霸体突进'],
   rushInfo: ['Rush through a line of enemies', '突进并打击沿途敌人'],
   horn: ['Battle horn', '战斗号角'],
-  hornInfo: ['Troops attack faster for 6s', '提升全军攻速，持续 6 秒'],
+  hornInfo: ['Charge in combat. Troops attack faster for 6s.', '参战充能，提高全军攻速 6 秒。'],
   march: ['Walk at infantry pace', '与步兵同速行军'],
   follow: ['Follow', '跟随'],
   hold: ['Hold here', '就地驻守'],
@@ -118,22 +162,58 @@ export const phrases = {
   outOfTroops: ['No troops or reserves', '士兵和预备兵均已耗尽'],
   defending: ['20% less damage from troops', '守旗中 · 受到的士兵伤害降低 20%'],
   advancing: ['Attacking the enemy camp', '向敌方军营进攻'],
-  followInfo: ['Soldiers regroup and fight beside you at normal speed. Hold Shift while moving to stay with them. Running or dashing leaves them behind.', '士兵会以正常速度向你集结并主动迎敌。移动时按住 Shift 与步兵同行，奔跑或闪避会拉开距离。'],
-  holdInfo: ['Plant a flag here. Soldiers defend the ring and take 20% less damage from enemy troops inside it. Press again to move the flag.', '在脚下插旗。士兵会守卫圈内区域，在圈内受到的敌军士兵伤害降低 20%。再次下令可将旗帜移到你脚下。'],
-  chargeInfo: ['Advance on the enemy camp and attack enemies along the way.', '全军向敌营推进，主动攻击沿途的敌人。'],
+  followInfo: [
+    'Soldiers regroup and fight beside you at normal speed. Hold Shift while moving to stay with them. Running or dashing leaves them behind.',
+    '士兵会以正常速度向你集结并主动迎敌。移动时按住 Shift 与步兵同行，奔跑或闪避会拉开距离。',
+  ],
+  holdInfo: [
+    'Plant a flag here. Soldiers defend the ring and take 20% less damage from enemy troops inside it. Press again to move the flag.',
+    '在脚下插旗。士兵会守卫圈内区域，在圈内受到的敌军士兵伤害降低 20%。再次下令可将旗帜移到你脚下。',
+  ],
+  chargeInfo: [
+    'Advance on the enemy camp and attack enemies along the way.',
+    '全军向敌营推进，主动攻击沿途的敌人。',
+  ],
   flagPlaced: ['Flag planted · Press 2 at a new spot to move it', '已插旗 · 在新位置再次按 2 即可移旗'],
   followSent: ['Regroup and fight beside me!', '跟我来，迎击附近的敌人！'],
   chargeSent: ['Charge the enemy camp!', '全军冲锋，直取敌营！'],
-  ordersTip: ['1 calls soldiers to fight beside you. Hold Shift while moving to keep pace. 2 plants a flag. Inside the ring, soldiers take 20% less damage from troops. Press 2 again to move it. 3 sends everyone to attack the enemy camp.', '按 1 让士兵跟随你并主动迎敌。移动时按住 Shift 与步兵同行。按 2 在脚下插旗驻守，圈内士兵受到的敌军士兵伤害降低 20%，再按 2 可移旗。按 3 让全军进攻敌营。'],
+  ordersTip: [
+    '1 recalls everyone. Hold Shift to march. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
+    '按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',
+  ],
   orders: ['Army orders', '军令'],
-  moveTip: ['Your fighter has a gold arrow. Move to face a target, or aim with the mouse. J and K switch back to keyboard aim.', '金色箭头指向你。移动时自动转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。'],
-  autoTip: ['Press F for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.', '按 F 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。'],
-  guardTip: ['Block just before impact to stagger an attacker and restore 15 stamina. Holding guard drains stamina on hits. Hits from behind bypass guard.', '命中前一刻格挡可使对手硬直并恢复 15 点体力。持续格挡会在受击时消耗体力。背后受击无法格挡。'],
-  powerTip: ['Heavy swings cost 20 stamina. Bash a charging foe in the red fan. Dodge sideways out of a red lane for 25 stamina. A bash cannot stop an armored rush.', '重斩消耗 20 点体力。看到红色扇形时，可用盾击打断蓄力。红色长条代表霸体突进，无法用盾击打断，消耗 25 点体力向侧面闪避。'],
-  axeTip: ['An exclamation mark warns of a heavy axe swing. Cut the soldier down, bash, parry or step out of the fan.', '感叹号提示斧兵即将重劈。可以击倒斧兵、用盾击打断、招架或走出扇形区域。'],
-  campTip: ['Your camp is exposed if enemy soldiers enter its ring or your field army is wiped out. Reserves are limited. Each wave spends reserves to fill gaps.', '敌军士兵进入军营虚线圈，或我方场上士兵全部阵亡时，我方军营就会暴露。预备兵有限，每波增援都会消耗预备兵。'],
-  respawnTip: ['Your commander returns after 30 seconds. Fight as infantry in the meantime. If nobody is left, watch your camp until a wave or your commander arrives. Only camp health decides an army battle.', '统帅阵亡后 30 秒回归，期间可操控步兵继续作战。无兵可用时，在我方军营等待援军或统帅回归。军团战只看军营生命值判定胜负。'],
-  winTip: ['After 10 minutes, the side with more camp health wins. In a duel, the commander with more health wins. Ties are draws.', '限时 10 分钟。结束时军营剩余生命值较高的一方获胜，单挑则比较统帅生命值。相同则为平局。'],
+  moveTip: [
+    'Your fighter has a gold arrow. Move to face a target, or aim with the mouse. J and K switch back to keyboard aim.',
+    '金色箭头指向你。移动时自动转向，也可用鼠标瞄准。按 J 或 K 切回键盘瞄准。',
+  ],
+  autoTip: [
+    'Press F for auto-attack. Face nearby enemies to slash for free. You still control movement, defense and abilities.',
+    '按 F 切换自动攻击。面向近处的敌人即可自动挥砍，不消耗体力。移动、防御与技能仍由你掌控。',
+  ],
+  guardTip: [
+    'Block just before impact to stagger an attacker and restore 15 stamina. Holding guard drains stamina on hits. Hits from behind bypass guard.',
+    '命中前一刻格挡可使对手硬直并恢复 15 点体力。持续格挡会在受击时消耗体力。背后受击无法格挡。',
+  ],
+  powerTip: [
+    'Heavy swings cost 20 stamina. Bash a charging foe in the red fan. Dodge sideways out of a red lane for 25 stamina. A bash cannot stop an armored rush.',
+    '重斩消耗 20 点体力。看到红色扇形时，可用盾击打断蓄力。红色长条代表霸体突进，无法用盾击打断，消耗 25 点体力向侧面闪避。',
+  ],
+  axeTip: [
+    'An exclamation mark warns of a heavy axe swing. Cut the soldier down, bash, parry or step out of the fan.',
+    '感叹号提示斧兵即将重劈。可以击倒斧兵、用盾击打断、招架或走出扇形区域。',
+  ],
+  campTip: [
+    'Camps are exposed by enemy soldiers inside the ring, losing all ground troops or losing both the bastion and muster yard. Each wave spends finite reserves.',
+    '敌方地面士兵进入军营虚线圈、己方地面部队全灭，或同时失去堡垒和集结场，都会使军营暴露。每波增援消耗有限的预备兵。',
+  ],
+  respawnTip: [
+    'Your commander returns after 30 seconds. Fight as infantry in the meantime. If nobody is left, watch your camp until a wave or your commander arrives. Only camp health decides an army battle.',
+    '统帅阵亡后 30 秒回归，期间可操控步兵继续作战。无兵可用时，在我方军营等待援军或统帅回归。军团战只看军营生命值判定胜负。',
+  ],
+  winTip: [
+    'Compare camp health after 20 minutes or commander health after a 10-minute duel. Ties are draws.',
+    '军团战限时 20 分钟，比较军营生命值。单挑限时 10 分钟，比较统帅生命值。相同则为平局。',
+  ],
   combat: ['Combat', '战斗'],
   trackpad: ['Keyboard & trackpad', '键盘和触控板'],
   army: ['Armies', '军团'],
@@ -190,19 +270,30 @@ export type Word = keyof typeof phrases
 export type Language = 'en' | 'zh-CN'
 
 export function setting(key: string, fallback: string) {
-  try { return localStorage.getItem('commander-' + key) ?? fallback } catch { return fallback }
+  try {
+    return localStorage.getItem('commander-' + key) ?? fallback
+  } catch {
+    return fallback
+  }
 }
 export function save(key: string, value: string) {
-  try { localStorage.setItem('commander-' + key, value) } catch { /* Private browsing */ }
+  try {
+    localStorage.setItem('commander-' + key, value)
+  } catch {
+    /* Private browsing */
+  }
 }
 
 const initial = setting('language', navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en')
 export let zh = initial === 'zh-CN'
 export const t = (word: Word): string => phrases[word][zh ? 1 : 0]
+export const detail = (word: Word): string =>
+  Object.hasOwn(details, word) ? details[word as keyof typeof details][zh ? 1 : 0] : ''
 export const combatText = (word: string) => t(word as Word)
-export function supplyText(n:number) {
-  return zh ? `每方 ${reserveSize(n)} 名预备兵，每 ${WAVE_PERIOD} 秒最多增援 ${waveLimit(n)} 人。` :
-    `${reserveSize(n)} reserves per side · Up to ${waveLimit(n)} every ${WAVE_PERIOD}s`
+export function supplyText(n: number) {
+  return zh
+    ? `每方 ${reserveSize(n)} 名预备兵，每 ${WAVE_PERIOD} 秒最多增援 ${waveLimit(n)} 人。`
+    : `${reserveSize(n)} reserves per side · Up to ${waveLimit(n)} every ${WAVE_PERIOD}s`
 }
 export function language(chinese: boolean) {
   zh = chinese

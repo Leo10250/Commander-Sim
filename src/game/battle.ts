@@ -1,35 +1,115 @@
+import { Basin } from './basin'
+import { TYPES, duration, type Scenario } from './content'
+import { attackShape, inShape } from './weapons'
+import { buildingRadius, waypoint } from './map'
 import { Army, type Infantry } from './army'
 import {
-  AXE, Button, CAMPS, CAMP_HP, CAMP_RADIUS, CD, CHARGE_TIME, DASH, HERO_HP, MID, MOVES,
-  LIGHT_VS_ARMOR, PARRY, REPLACEMENT_DELAY, RETURN_TIME, RUN_SPEED, SIDES, STAMINA, STEP,
-  TROOP_SIEGE_DAMAGE, bounds, clamp, dist2,
-  facing, foe, hits, isStrike, isWinding, movementFactor, neutral, sign,
-  type Action, type Army as ArmySize, type Effect, type Fighter, type FxKind, type Input,
-  type Outcome, type Pair, type Side, type Strike, type Summary, type Vec,
+  AXE,
+  Button,
+  CAMPS,
+  CAMP_HP,
+  CAMP_RADIUS,
+  CD,
+  CHARGE_TIME,
+  DASH,
+  HERO_HP,
+  MID,
+  MOVES,
+  LIGHT_VS_ARMOR,
+  PARRY,
+  REPLACEMENT_DELAY,
+  RETURN_TIME,
+  RUN_SPEED,
+  SIDES,
+  STAMINA,
+  STEP,
+  TROOP_SIEGE_DAMAGE,
+  bounds,
+  clamp,
+  dist2,
+  facing,
+  foe,
+  hits,
+  isStrike,
+  isWinding,
+  movementFactor,
+  neutral,
+  sign,
+  type Action,
+  type Army as ArmySize,
+  type Effect,
+  type Fighter,
+  type FxKind,
+  type Input,
+  type Outcome,
+  type Pair,
+  type Side,
+  type Strike,
+  type Summary,
+  type Vec,
 } from './model'
 
 function spawn(s: Side, duel: boolean): Fighter {
   return {
-    x: MID.x - sign(s) * (duel ? 160 : 310), y: MID.y, side: s, hp: HERO_HP, stamina: 100,
-    act: 'idle', time: 0, dir: Math.PI * s, moving: false, dash: 0, bash: 0, rush: 0,
-    horn: 0, buff: 0, invuln: 0, back: 0, slot: -1, order: 'charge', kills: 0, downs: 0,
-    hurt: 0, chain: 0, post: null, orderTick: 0,
+    x: MID.x - sign(s) * (duel ? 160 : 310),
+    y: MID.y,
+    side: s,
+    hp: HERO_HP,
+    stamina: 100,
+    act: 'idle',
+    time: 0,
+    dir: Math.PI * s,
+    moving: false,
+    dash: 0,
+    bash: 0,
+    rush: 0,
+    horn: 0,
+    buff: 0,
+    invuln: 0,
+    back: 0,
+    slot: -1,
+    order: 'charge',
+    kills: 0,
+    downs: 0,
+    hurt: 0,
+    chain: 0,
+    post: null,
+    orderTick: 0,
   }
 }
 
 function memory() {
   return {
-    regen: 0, infantryGrace: 0, parryLock: 0, buffer: 0, defense: 0, guardLock: 0,
-    blockSpent: 0, blockWindow: 0, combo: 0, target: -1, knockX: 0, knockY: 0,
-    sinceHit: 0, dashHeading: 0, attack: 0, attackBuffer: 0,
+    regen: 0,
+    infantryGrace: 0,
+    parryLock: 0,
+    buffer: 0,
+    defense: 0,
+    guardLock: 0,
+    blockSpent: 0,
+    blockWindow: 0,
+    combo: 0,
+    target: -1,
+    knockX: 0,
+    knockY: 0,
+    sinceHit: 0,
+    dashHeading: 0,
+    attack: 0,
+    attackBuffer: 0,
   }
 }
-function change(h: Fighter, act: Action) { h.act = act; h.time = 0 }
-function elapse(value: number) { return value <= STEP + 1e-8 ? 0 : value - STEP }
+function change(h: Fighter, act: Action) {
+  h.act = act
+  h.time = 0
+}
+function elapse(value: number) {
+  return value <= STEP + 1e-8 ? 0 : value - STEP
+}
 const dashTime = 0.18
 const dashProgress = (t: number) => 1 - (1 - Math.min(1, Math.max(t / dashTime, 0))) ** 2
 
 export class Battle {
+  readonly basin?: Basin
   readonly heroes: Pair<Fighter>
   readonly army: Army
   readonly inputs: Pair<Input> = [neutral(), neutral()]
@@ -46,25 +126,37 @@ export class Battle {
   private botHold = 0
   private botGuard = 0
 
-  constructor(size: ArmySize, round = 1) {
+  constructor(size: ArmySize, round = 1, scenario?: Scenario) {
     this.size = size
     this.round = round
-    this.army = new Army(size)
+    this.army = new Army(size, !!scenario && !!size)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
+    if (scenario && size) this.basin = new Basin(this, scenario)
   }
 
   input(side: Side, cmd: Input) {
     const previous = this.inputs[side]
-    this.inputs[side] = { ...cmd, press: previous.press | cmd.press, order: cmd.order ?? previous.order }
+    this.inputs[side] = {
+      ...cmd,
+      press: previous.press | cmd.press,
+      order: cmd.order ?? previous.order,
+      pin: cmd.pin || previous.pin,
+      interact: cmd.interact || previous.interact,
+      dispatch: cmd.dispatch ?? previous.dispatch,
+      squadOrder: cmd.squadOrder ?? previous.squadOrder,
+    }
   }
 
-  private emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
-    if (kind === 'fall' && this.fx.length >= 12) return
+  emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
+    if ((kind === 'fall' && this.fx.length >= 12) || this.fx.length >= 60) return
     this.fx.push({ kind, side, x: Math.round(at.x), y: Math.round(at.y), dir, amount })
   }
 
   private spend(h: Fighter, amount: number) {
-    if (h.stamina < amount) { this.emit('tired', h.side, h); return false }
+    if (h.stamina < amount) {
+      this.emit('tired', h.side, h)
+      return false
+    }
     h.stamina -= amount
     this.mem[h.side].regen = 0.5
     return true
@@ -76,7 +168,7 @@ export class Battle {
     this.mem[h.side].parryLock = 0.25
   }
 
-  private hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop') {
+  hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special') {
     if (def.hp <= 0) return
     const m = this.mem[def.side]
     const attackSide = foe(def.side)
@@ -92,8 +184,9 @@ export class Battle {
         def.stamina = Math.min(100, def.stamina + STAMINA.parry)
         m.parryLock = 0.45
         def.invuln = 0.15
-        if (strike && strike !== 'chop') this.interrupt(this.heroes[attackSide])
-        else (from as Infantry).stun = 0.65
+        this.basin?.earn(def, 3, true)
+        if (strike && strike !== 'chop' && strike !== 'special') this.interrupt(this.heroes[attackSide])
+        else if ('formation' in from) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
         return
       }
@@ -117,6 +210,13 @@ export class Battle {
       if (def.act === 'windup' || isWinding(def)) this.emit('interrupt', attackSide, def)
       this.interrupt(def)
     }
+    if (this.basin && !def.back) {
+      const t = this.basin.teams[def.side]
+      const armor = t.plan.armor === 'plate' ? 0.8 : t.plan.armor === 'lightArmor' ? 1.13 : 1
+      damage = Math.round(
+        damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? 0.62 : 1),
+      )
+    }
     def.hp = Math.max(0, def.hp - damage)
     m.sinceHit = 0
     m.knockX += Math.cos(direction) * knock
@@ -131,16 +231,35 @@ export class Battle {
 
   chop(side: Side, u: Infantry, hit: boolean) {
     this.emit('chop', u.side, u, u.dir)
-    if (hit) this.hitHero(this.heroes[side], u, AXE.damage, AXE.push, 'chop')
+    if (hit) {
+      const h = this.heroes[side],
+        alive = h.hp > 0
+      this.hitHero(h, u, AXE.damage, AXE.push, 'chop')
+      if (alive && !h.hp && !h.back) this.basin?.gain(u.side, u)
+    }
   }
 
   campHit(side: Side, damage: number, from: Vec) {
     if (!this.exposed[side] || !this.camps[side]) return
+    if (this.basin) {
+      // Outer posts still slow an assault when a scout gets inside the ring.
+      // Reducing incoming damage leaves every point already lost permanent.
+      const posts =
+        Number(this.basin.has(side, 'yard')) +
+        Number(
+          this.basin.buildings.some(
+            (p) => p.owner === side && p.hp && p.progress >= 1 && ['bastion', 'fort', 'castle'].includes(p.kind),
+          ),
+        )
+      damage = Math.max(1, Math.round(damage * [0.73, 0.42, 0.21][posts]))
+    }
     this.camps[side] = Math.max(0, this.camps[side] - damage)
-    if (damage > TROOP_SIEGE_DAMAGE || this.tick % 10 === 0) this.emit('siege', side, CAMPS[side], facing(from, CAMPS[side]), damage)
+    if (damage > TROOP_SIEGE_DAMAGE || this.tick % 10 === 0)
+      this.emit('siege', side, CAMPS[side], facing(from, CAMPS[side]), damage)
   }
 
   fallen(u: Infantry) {
+    this.basin?.lost(u)
     u.rest = REPLACEMENT_DELAY
     if (this.army.chops[u.side]?.slot === u.slot) {
       this.army.chops[u.side] = null
@@ -154,12 +273,19 @@ export class Battle {
     const blade = MOVES[move]
     const power = h.back ? (move === 'bash' ? 12 : 23) : blade.damage
     this.emit(move, h.side, h, h.dir, h.chain)
+    if (this.basin) {
+      this.basin.interactStrike(h, move, power)
+      if (move === 'rush' && h.act === 'rush') this.dashRush(h)
+      return
+    }
     for (const u of this.army.troops[other]) {
       if (!u.hp || !hits(h, h.dir, u, move)) continue
       u.hp = Math.max(0, u.hp - power)
       u.hurt = 0.13
-      if (!u.hp) { this.fallen(u); h.kills++ }
-      else {
+      if (!u.hp) {
+        this.fallen(u)
+        h.kills++
+      } else {
         const angle = facing(h, u)
         u.x += Math.cos(angle) * blade.push * 0.55
         u.y += Math.sin(angle) * blade.push * 0.55
@@ -174,12 +300,14 @@ export class Battle {
     if (this.size && hits(h, h.dir, CAMPS[other], move, CAMP_RADIUS)) {
       this.campHit(other, power, h)
     }
-    if (move === 'rush' && h.act === 'rush') {
-      // Sweep along the lane in small increments so a charge stops at a camp wall.
-      for (let i = 0; i < 15; i++) {
-        h.x += Math.cos(h.dir) * 12; h.y += Math.sin(h.dir) * 12
-        this.constrain(h)
-      }
+    if (move === 'rush' && h.act === 'rush') this.dashRush(h)
+  }
+
+  private dashRush(h: Fighter) {
+    for (let i = 0; i < 15; i++) {
+      h.x += Math.cos(h.dir) * 12
+      h.y += Math.sin(h.dir) * 12
+      this.constrain(h)
     }
   }
 
@@ -187,13 +315,24 @@ export class Battle {
     const edge = bounds(!this.size)
     h.x = clamp(h.x, edge.x, edge.right)
     h.y = clamp(h.y, edge.y, edge.bottom)
-    if (this.size) for (const c of CAMPS) {
-      if (dist2(h, c) < (CAMP_RADIUS + 7) ** 2) {
-        const angle = facing(c, h)
-        h.x = c.x + Math.cos(angle) * (CAMP_RADIUS + 7)
-        h.y = c.y + Math.sin(angle) * (CAMP_RADIUS + 7)
+    if (this.basin) {
+      this.basin.constrain(h, h.side)
+      for (const side of SIDES) {
+        const major = this.army.troops[side][this.basin.teams[side].major]
+        if (!major?.hp || TYPES[major.kind].air || dist2(h, major) >= 34 ** 2) continue
+        const a = facing(major, h)
+        h.x = major.x + Math.cos(a) * 34
+        h.y = major.y + Math.sin(a) * 34
       }
     }
+    if (this.size)
+      for (const c of CAMPS) {
+        if (dist2(h, c) < (CAMP_RADIUS + 7) ** 2) {
+          const angle = facing(c, h)
+          h.x = c.x + Math.cos(angle) * (CAMP_RADIUS + 7)
+          h.y = c.y + Math.sin(angle) * (CAMP_RADIUS + 7)
+        }
+      }
   }
 
   // Aim assistance selects only an in-range target in the forward arc. A valid
@@ -201,15 +340,30 @@ export class Battle {
   private autoAim(h: Fighter, angle: number): number | null {
     const other = foe(h.side)
     const m = this.mem[h.side]
-    let best = Infinity, chosen = -1, result: number | null = null
+    let best = Infinity,
+      chosen = -1,
+      result: number | null = null
+    const shape = attackShape(h, 'light')
     const consider = (v: Vec, id: number, radius = 0) => {
-      if (!hits(h, angle, v, 'light', radius)) return
+      const line = shape.lane > 0
+      if (line && Math.cos(angle - facing(h, v)) < 0.55) return
+      if (!inShape(h, line ? facing(h, v) : angle, v, shape, radius) || this.basin?.blocked(h, v, h.side)) return
       const d = id === m.target ? -1 : dist2(h, v)
-      if (d < best) { best = d; chosen = id; result = facing(h, v) }
+      if (d < best) {
+        best = d
+        chosen = id
+        result = facing(h, v)
+      }
     }
-    if (this.heroes[other].hp > 0) consider(this.heroes[other], this.size)
-    for (const u of this.army.troops[other]) if (u.hp) consider(u, u.slot)
-    if (this.exposed[other]) consider(CAMPS[other], this.size + 1, CAMP_RADIUS)
+    if (this.basin) {
+      for (const m of this.basin.creatures) if (m.hp) consider(m, 10000 + m.id, 6)
+      for (const [i, b] of this.basin.buildings.entries())
+        if (b.owner === other && b.hp) consider(b, 2000 + i, buildingRadius(b.kind))
+    }
+    if (this.heroes[other].hp > 0) consider(this.heroes[other], 1001)
+    for (const u of this.army.troops[other])
+      if (u.hp && (!TYPES[u.kind].air || shape.lane || u.retiring > 0)) consider(u, u.slot)
+    if (this.exposed[other]) consider(CAMPS[other], 1002, CAMP_RADIUS)
     m.target = chosen
     return result
   }
@@ -219,14 +373,20 @@ export class Battle {
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
-    if (cmd.order && this.size) this.army.command(h,cmd.order,this.tick)
+    if (this.basin && (cmd.order || cmd.interact || cmd.pin || cmd.dispatch || cmd.squadOrder))
+      this.basin.command(h, cmd, angle)
+    if (cmd.order && this.size) this.army.command(h, cmd.order, this.tick)
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)
-    h.dash = elapse(h.dash); h.rush = elapse(h.rush); h.bash = elapse(h.bash)
-    h.horn = elapse(h.horn); h.buff = elapse(h.buff)
+    h.dash = elapse(h.dash)
+    h.rush = elapse(h.rush)
+    h.bash = elapse(h.bash)
+    h.horn = elapse(h.horn)
+    h.buff = elapse(h.buff)
     if (h.act === 'dead') return
     m.infantryGrace = elapse(m.infantryGrace)
-    m.parryLock = elapse(m.parryLock); m.guardLock = elapse(m.guardLock)
+    m.parryLock = elapse(m.parryLock)
+    m.guardLock = elapse(m.guardLock)
     m.combo = elapse(m.combo)
     m.blockWindow = elapse(m.blockWindow)
     if (!m.blockWindow) m.blockSpent = 0
@@ -249,41 +409,48 @@ export class Battle {
       m.attackBuffer = 0.14
     } else if (!(m.attackBuffer = elapse(m.attackBuffer))) m.attack = 0
 
-    if (press & Button.horn && !h.horn && !h.back && this.size) {
+    if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
       h.horn = CD.horn
       h.buff = 6
       this.emit('horn', h.side, h)
     }
 
     if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')
-    if (isStrike(h.act) && h.time >= MOVES[h.act].wind + MOVES[h.act].recovery) change(h, 'idle')
+    const team = this.basin?.teams[h.side]
+    const gear = h.back ? undefined : team?.plan
+    if (isStrike(h.act)) {
+      const recovery =
+        attackShape(h, h.act).recovery * (gear?.armor === 'plate' ? 1.22 : gear?.armor === 'lightArmor' ? 0.82 : 1)
+      if (h.time >= MOVES[h.act].wind + recovery) change(h, 'idle')
+    }
     if (h.act === 'stagger' && h.time >= 0.4) change(h, 'idle')
     if (h.act === 'dash' && h.time >= dashTime) change(h, 'idle')
-    const cancel = h.act === 'windup' || (h.act === 'light' &&
-      (isWinding(h) || (h.time >= 0.21 && (m.defense || (held & Button.block)))))
+    const cancel =
+      h.act === 'windup' ||
+      (h.act === 'light' && (isWinding(h) || (h.time >= 0.21 && (m.defense || held & Button.block))))
     if (h.act === 'idle' || h.act === 'block' || cancel) {
       h.dir = angle
       if (m.defense === Button.dash && !h.dash) {
         m.defense = 0
         if (this.spend(h, STAMINA.dash)) {
           h.dir = m.dashHeading
-          h.dash = CD.dash
+          h.dash = gear?.specialty === 'assassin' ? 0.24 : CD.dash
           h.invuln = 0.22
           change(h, 'dash')
           this.emit('dash', h.side, h, h.dir)
         }
       } else if (m.attack & Button.bash && !h.bash) {
         m.attack = 0
-        h.bash = CD.bash
+        h.bash = (team?.mastery === 3 ? 2.3 : CD.bash) * (gear?.specialty === 'assassin' ? 0.76 : 1)
         change(h, 'bash')
-      } else if (m.defense === Button.block || (held & Button.block)) {
+      } else if (m.defense === Button.block || held & Button.block) {
         if (h.act !== 'block') change(h, 'block')
         m.defense = 0
       } else if (m.attack & Button.rush && !h.rush && !h.back) {
         m.attack = 0
-        h.rush = CD.rush
+        h.rush = team?.mastery === 3 ? 4.8 : CD.rush
         change(h, 'rush')
-      } else if (h.act === 'idle' && ((m.attack & Button.attack) || (held & Button.attack))) {
+      } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack)) {
         m.attack = 0
         change(h, 'windup')
       } else if (h.act === 'idle' && cmd.auto && !(held & Button.attack)) {
@@ -307,7 +474,7 @@ export class Battle {
       h.x += Math.cos(h.dir) * travel
       h.y += Math.sin(h.dir) * travel
     } else {
-      const step = RUN_SPEED * (h.back ? 0.84 : 1) * movementFactor(h) * STEP / Math.max(1, Math.hypot(dx, dy))
+      const step = (RUN_SPEED * (h.back ? 0.84 : 1) * movementFactor(h) * STEP) / Math.max(1, Math.hypot(dx, dy))
       h.x += dx * step + m.knockX * 0.27
       h.y += dy * step + m.knockY * 0.27
       const avoid = (u: Vec, distance: number) => {
@@ -321,7 +488,8 @@ export class Battle {
       for (const u of this.army.troops[enemy]) if (u.hp) avoid(u, 15)
       if (this.heroes[enemy].hp > 0 && this.heroes[enemy].act !== 'dash') avoid(this.heroes[enemy], 20)
     }
-    m.knockX *= 0.73; m.knockY *= 0.73
+    m.knockX *= 0.73
+    m.knockY *= 0.73
     this.constrain(h)
     h.time += STEP
   }
@@ -342,24 +510,40 @@ export class Battle {
       h.back = RETURN_TIME
       this.emit('defeat', s, h)
     } else if (h.slot >= 0) {
-      this.army.troops[s][h.slot].rest = REPLACEMENT_DELAY
+      const dead = this.army.troops[s][h.slot]
+      dead.x = h.x
+      dead.y = h.y
+      dead.rest = REPLACEMENT_DELAY
+      this.basin?.lost(dead)
       this.emit('fall', s, h)
     }
-    const unit = this.army.closest(s, h)
+    const unit = this.army.closest(s, h, Infinity, true)
     if (!unit) {
       // No free bodies. Watch the home camp and keep the original clock.
       // A normal wave may provide another soldier before the timer expires.
       h.slot = -1
-      h.x = CAMPS[s].x; h.y = CAMPS[s].y
-      h.moving = false; h.stamina = 0; h.hurt = 0
-      change(h,'dead')
+      h.x = CAMPS[s].x
+      h.y = CAMPS[s].y
+      h.moving = false
+      h.stamina = 0
+      h.hurt = 0
+      change(h, 'dead')
       return
     }
     if (this.army.chops[s]?.slot === unit.slot) this.army.chops[s] = null
     h.slot = unit.slot
-    h.x = unit.x; h.y = unit.y; h.hp = unit.hp
-    h.dir = facing(h, enemy); h.stamina = 100
-    h.invuln = 0.5; h.hurt = 0
+    this.basin?.fight.stop(unit)
+    if (this.basin) {
+      h.kind = unit.kind
+      h.weapon = undefined
+    }
+    h.x = unit.x
+    h.y = unit.y
+    h.hp = unit.hp
+    h.dir = facing(h, enemy)
+    h.stamina = 100
+    h.invuln = 0.5
+    h.hurt = 0
     change(h, 'idle')
     unit.hp = 0
     this.mem[s] = memory()
@@ -370,21 +554,37 @@ export class Battle {
     // Return the possessed body to its own squad without creating an extra soldier.
     const unit = this.army.troops[side][h.slot]
     if (unit) {
-      unit.x = h.x; unit.y = h.y; unit.hp = h.hp; unit.rest = h.hp > 0 ? 0 : REPLACEMENT_DELAY
+      unit.x = h.x
+      unit.y = h.y
+      unit.hp = h.hp
+      unit.rest = h.hp > 0 ? 0 : REPLACEMENT_DELAY
+      if (!h.hp) this.basin?.lost(unit)
     }
     h.slot = -1
+    if (this.basin) {
+      h.kind = undefined
+      h.weapon = this.basin.teams[side].plan.weapon
+    }
     const enemies = this.army.troops[foe(side)]
     const opp = this.heroes[foe(side)]
-    const safe = (p: Vec) => dist2(p, opp) > 220 ** 2 && !enemies.some(u => u.hp && dist2(p, u) < 115 ** 2)
+    const safe = (p: Vec) => dist2(p, opp) > 220 ** 2 && !enemies.some((u) => u.hp && dist2(p, u) < 115 ** 2)
     const home = CAMPS[side]
     const candidates: Vec[] = [
       ...(unit ? [{ x: h.x - sign(side) * 180, y: h.y }] : []),
       { x: home.x + sign(side) * 150, y: home.y },
-      { x: home.x, y: home.y - 175 }, { x: home.x, y: home.y + 175 },
+      { x: home.x, y: home.y - 175 },
+      { x: home.x, y: home.y + 175 },
     ]
-    const where = candidates.find(p => sign(side) * (p.x - MID.x) < 120 && safe(p)) ?? candidates.at(-1)!
-    h.x = where.x; h.y = where.y; h.invuln = 1.2
-    h.hp = HERO_HP; h.stamina = 100; h.hurt = 0
+    const where =
+      this.basin?.returnPoint(side) ??
+      candidates.find((p) => sign(side) * (p.x - MID.x) < 120 && safe(p)) ??
+      candidates.at(-1)!
+    h.x = where.x
+    h.y = where.y
+    h.invuln = 1.2
+    h.hp = HERO_HP
+    h.stamina = 100
+    h.hurt = 0
     this.mem[side] = memory()
     change(h, 'idle')
     this.constrain(h)
@@ -392,12 +592,23 @@ export class Battle {
   }
 
   private bot() {
-    const h = this.heroes[1], player = this.heroes[0]
+    const h = this.heroes[1],
+      player = this.heroes[0]
     const cmd = neutral()
-    if (!h.hp) { this.input(1,cmd); return }
+    if (!h.hp) {
+      this.input(1, cmd)
+      return
+    }
     const camp = CAMPS[0]
     const victim = this.army.closest(0, h, 145)
-    const target = (player.hp && dist2(h, player) < 265 ** 2) || !this.size ? player : victim ?? camp
+    const destination = this.basin?.botOrder(cmd) ?? camp
+    const obstacle = this.basin?.buildings.find((b) => b.hp && b.owner === 0 && dist2(b, h) < 124 ** 2)
+    const neutralEnemy = this.basin?.creatures.find((m) => m.hp && dist2(m, h) < 132 ** 2)
+    const target =
+      (player.hp && dist2(h, player) < 265 ** 2) || !this.size
+        ? player
+        : (victim ?? neutralEnemy ?? obstacle ?? (this.basin ? waypoint(h, destination, this.basin.freeze) : camp))
+    if (this.basin) cmd.auto = true
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
     const move = d > (target === camp ? 95 : 51) ? 1 : d < 36 ? -0.5 : 0
@@ -405,8 +616,14 @@ export class Battle {
     cmd.dx = Math.cos(angle) * move - Math.sin(angle) * strafe
     cmd.dy = Math.sin(angle) * move + Math.cos(angle) * strafe
     cmd.aim = angle
-    if (this.botHold > 0) { this.botHold--; cmd.held |= Button.attack }
-    if (this.botGuard > 0) { this.botGuard--; cmd.held |= Button.block }
+    if (this.botHold > 0) {
+      this.botHold--
+      cmd.held |= Button.attack
+    }
+    if (this.botGuard > 0) {
+      this.botGuard--
+      cmd.held |= Button.block
+    }
     if (!h.horn && this.size && d < 240) cmd.press |= Button.horn
     if (h.act === 'idle' && !this.botGuard && this.tick >= this.botNext) {
       if (d > 95 && d < 204 && !h.rush && !h.back) {
@@ -419,12 +636,14 @@ export class Battle {
           this.botNext = this.tick + 29
         } else if ((turn === 2 || turn === 6) && target === player) {
           this.botGuard = turn === 2 ? 24 : 36
-          cmd.press |= Button.block; cmd.held |= Button.block
+          cmd.press |= Button.block
+          cmd.held |= Button.block
           this.botNext = this.tick + this.botGuard + 9
         } else {
           cmd.press |= Button.attack
           if (turn === 0 || turn === 4) {
-            cmd.held |= Button.attack; this.botHold = 23
+            cmd.held |= Button.attack
+            this.botHold = 23
             this.botNext = this.tick + 95
           } else this.botNext = this.tick + 33
         }
@@ -442,6 +661,9 @@ export class Battle {
       this.control(h, this.inputs[s])
       this.inputs[s].press = 0
       this.inputs[s].order = undefined
+      this.inputs[s].pin = this.inputs[s].interact = undefined
+      this.inputs[s].dispatch = undefined
+      this.inputs[s].squadOrder = undefined
     }
     // Resolve shield bashes ahead of a simultaneous windup finishing.
     const first: Side = this.heroes[1].act === 'bash' ? 1 : 0
@@ -456,9 +678,15 @@ export class Battle {
     for (const s of SIDES) {
       const h = this.heroes[s]
       if (this.size) {
-        if (h.back && !(h.back = elapse(h.back))) { this.returnHero(h); switched = true }
-        else if (h.hp <= 0 && (h.act !== 'dead' || this.army.count(h) > 0)) {
-          this.takeover(h); switched = true
+        if (h.back && !(h.back = elapse(h.back))) {
+          this.returnHero(h)
+          switched = true
+        } else if (
+          h.hp <= 0 &&
+          (h.act !== 'dead' || (this.basin ? this.basin.onGround(s) : this.army.count(h)) > 0)
+        ) {
+          this.takeover(h)
+          switched = true
         }
       } else if (!h.hp) {
         change(h, 'dead')
@@ -468,15 +696,28 @@ export class Battle {
     if (switched) this.army.updateCamps(this)
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
-    if (!a || !b || this.tick >= 60 * 600) this.outcome = a === b ? 'draw' : a > b ? 0 : 1
+    if (!a || !b || this.tick >= 60 * duration(this.size)) {
+      this.outcome = a === b ? 'draw' : a > b ? 0 : 1
+      if (this.basin) for (const s of SIDES) this.basin.captain(s)
+    }
   }
 
   summary(): Summary {
     const count = (s: Side) => this.army.count(this.heroes[s])
     return {
-      round: this.round, tick: this.tick, size: this.size, heroes: this.heroes, camps: this.camps,
-      exposed: this.exposed, chops: this.army.chops, outcome: this.outcome, fx: this.fx.splice(0), count: [count(0), count(1)],
-      reserves: this.army.reserves, wave: this.army.wave,
+      basin: this.basin?.snapshot(),
+      round: this.round,
+      tick: this.tick,
+      size: this.size,
+      heroes: this.heroes,
+      camps: this.camps,
+      exposed: this.exposed,
+      chops: this.army.chops,
+      outcome: this.outcome,
+      fx: this.fx.splice(0),
+      count: [count(0), count(1)],
+      reserves: this.army.reserves,
+      wave: this.army.wave,
     }
   }
 }

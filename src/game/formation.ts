@@ -4,20 +4,22 @@ import type { Infantry } from './army'
 // A compact staggered formation leaves room for friendly units to pass the
 // player. The offsets stay in world space when the player changes direction,
 // so entire wings don't trade places every time the commander turns.
-function ranks(n:number) {
+function ranks(n: number) {
   const points: Vec[] = []
   const span = Math.ceil(Math.sqrt(n)) + 1
-  for (let i=-span; i<=span; i++) for (let j=-span; j<=span; j++) {
-    const x = (j + (i & 1) * 0.5) * 25.5, y = i * 22.5
-    if (x*x+y*y > 31**2) points.push({x,y})
-  }
-  return points.sort((a,b)=>a.x*a.x+a.y*a.y-b.x*b.x-b.y*b.y).slice(0,n)
+  for (let i = -span; i <= span; i++)
+    for (let j = -span; j <= span; j++) {
+      const x = (j + (i & 1) * 0.5) * 25.5,
+        y = i * 22.5
+      if (x * x + y * y > 31 ** 2) points.push({ x, y })
+    }
+  return points.sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y).slice(0, n)
 }
 
 export class Formation {
   readonly radius: number
-  readonly anchor: Vec = {x:0,y:0}
-  readonly center: Vec = {x:0,y:0}
+  readonly anchor: Vec = { x: 0, y: 0 }
+  readonly center: Vec = { x: 0, y: 0 }
   readonly direction: Vec
   moving = false
   private previous: Vec | undefined
@@ -26,48 +28,63 @@ export class Formation {
   private count = 0
   private untilReview = 0
 
-  constructor(n: number, side: Side) {
+  constructor(n: number, side: Side, initial = n) {
     this.side = side
-    this.direction = {x:sign(side),y:0}
+    this.direction = { x: sign(side), y: 0 }
     this.slots = ranks(n)
-    this.radius = guardRadius(n)
+    this.radius = guardRadius(initial)
   }
 
   assign(units: Infantry[]) {
     // Fill the inner ranks first as casualties thin out the escort. Swap
     // crossed paths on an order change, never re-roll slots on every step.
-    const live = units.filter(u=>u.hp > 0)
+    const live = units.filter((u) => u.hp > 0)
     this.count = live.length
     this.untilReview = 24
-    const ordered = [...live,...units.filter(u=>!u.hp)]
+    const ordered = [...live, ...units.filter((u) => !u.hp)]
     const forward = sign(this.side)
-    for (let i=0;i<ordered.length;i++) {
-      ordered[i].formation = {x:this.slots[i].x * forward, y:this.slots[i].y * forward}
+    for (let i = 0; i < ordered.length; i++) {
+      ordered[i].formation = { x: this.slots[i].x * forward, y: this.slots[i].y * forward }
     }
-    for (let pass=0;pass<2;pass++) for (let i=0;i<live.length;i++) {
-      const a = live[i]
-      for (let j=i+1;j<live.length;j++) {
-        const b = live[j]
-        if ((a.x-b.x)*(a.formation.x-b.formation.x) + (a.y-b.y)*(a.formation.y-b.formation.y) < 0) {
-          const tmp = b.formation
-          b.formation = a.formation
-          a.formation = tmp
+    // Match large armies by row instead of comparing every pair of soldiers.
+    if (live.length > 300) {
+      const pts = live.map((u) => u.formation).sort((a, b) => a.y - b.y)
+      live.sort((a, b) => a.y - b.y)
+      const width = Math.ceil(Math.sqrt(live.length))
+      for (let i = 0; i < live.length; i += width) {
+        const rows = pts.slice(i, i + width).sort((a, b) => a.x - b.x)
+        live
+          .slice(i, i + width)
+          .sort((a, b) => a.x - b.x)
+          .forEach((u, k) => (u.formation = rows[k]))
+      }
+      return
+    }
+    for (let pass = 0; pass < 2; pass++)
+      for (let i = 0; i < live.length; i++) {
+        const a = live[i]
+        for (let j = i + 1; j < live.length; j++) {
+          const b = live[j]
+          if ((a.x - b.x) * (a.formation.x - b.formation.x) + (a.y - b.y) * (a.formation.y - b.formation.y) < 0) {
+            const tmp = b.formation
+            b.formation = a.formation
+            a.formation = tmp
+          }
         }
       }
-    }
   }
 
   start(hero: Fighter, units: Infantry[]) {
     this.direction.x = sign(this.side)
     this.direction.y = 0
-    this.previous = {x:hero.x,y:hero.y}
+    this.previous = { x: hero.x, y: hero.y }
     this.assign(units)
   }
 
-  update(hero: Fighter,units: Infantry[]) {
+  update(hero: Fighter, units: Infantry[]) {
     if (--this.untilReview <= 0) {
-      const count = units.reduce((n,u)=>n+Number(u.hp>0),0)
-      if (Math.abs(this.count-count) >= Math.max(3,this.count * .24)) this.assign(units)
+      const count = units.reduce((n, u) => n + Number(u.hp > 0), 0)
+      if (Math.abs(this.count - count) >= Math.max(3, this.count * 0.24)) this.assign(units)
       this.untilReview = 24
     }
     const follow = hero.order === 'follow'
@@ -75,29 +92,30 @@ export class Formation {
     this.anchor.x = goal.x
     this.anchor.y = goal.y
     const last = this.previous ?? goal
-    const dx = goal.x-last.x, dy = goal.y-last.y
-    const d = Math.hypot(dx,dy)
+    const dx = goal.x - last.x,
+      dy = goal.y - last.y
+    const d = Math.hypot(dx, dy)
     this.moving = follow && hero.moving && d > 1
     if (this.moving) {
-      this.direction.x += (dx/d-this.direction.x)*0.24
-      this.direction.y += (dy/d-this.direction.y)*0.24
+      this.direction.x += (dx / d - this.direction.x) * 0.24
+      this.direction.y += (dy / d - this.direction.y) * 0.24
     }
-    this.previous = {x:goal.x,y:goal.y}
+    this.previous = { x: goal.x, y: goal.y }
     const radius = guardRadius(this.count) - 54
-    const trail = follow ? radius * .43 : 0
-    const padding = 34 + radius * .7
-    this.center.x = clamp(goal.x - this.direction.x*trail, padding, FIELD.width-padding)
-    this.center.y = clamp(goal.y - this.direction.y*trail, padding, FIELD.height-padding)
+    const trail = follow ? radius * 0.43 : 0
+    const padding = 34 + radius * 0.7
+    this.center.x = clamp(goal.x - this.direction.x * trail, padding, FIELD.width - padding)
+    this.center.y = clamp(goal.y - this.direction.y * trail, padding, FIELD.height - padding)
   }
 
   // Pursuit is bounded by the live commander or the fixed flag. A unit that
   // loses contact has permission to swing while retreating, never to chase.
-  canPursue(target: Vec, follow:boolean) {
-    const d = dist2(target,this.anchor)
+  canPursue(target: Vec, follow: boolean) {
+    const d = dist2(target, this.anchor)
     if (!follow) return d <= this.radius ** 2
     if (d > (this.radius + 10) ** 2) return false
     if (!this.moving || d < 72 ** 2) return true
-    const behind = (target.x-this.anchor.x)*this.direction.x + (target.y-this.anchor.y)*this.direction.y
+    const behind = (target.x - this.anchor.x) * this.direction.x + (target.y - this.anchor.y) * this.direction.y
     return behind >= -54
   }
 }

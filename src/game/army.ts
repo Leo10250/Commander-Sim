@@ -1,13 +1,51 @@
 import {
-  AXE, BRACE, CAMPS, CAMP_RADIUS, FIELD, MID, SIDES, SIEGE_RADIUS, SOLDIER_HP, TROOP_SIEGE_DAMAGE,
-  WAVE_PERIOD, carriesAxe, clamp, dist2, facing, foe, inChop, isWinding, reserveSize, sign, waveLimit,
-  type Chop, type Fighter, type Order, type Pair, type Side, type Unit, type Vec,
+  AXE,
+  BRACE,
+  CAMPS,
+  CAMP_RADIUS,
+  FIELD,
+  MID,
+  SIDES,
+  SIEGE_RADIUS,
+  SOLDIER_HP,
+  TROOP_SIEGE_DAMAGE,
+  WAVE_PERIOD,
+  carriesAxe,
+  clamp,
+  dist2,
+  facing,
+  foe,
+  inChop,
+  isWinding,
+  reserveSize,
+  sign,
+  waveLimit,
+  type Chop,
+  type Fighter,
+  type Order,
+  type Pair,
+  type Side,
+  type Unit,
+  type Vec,
 } from './model'
 import { Formation } from './formation'
+import type { Basin } from './basin'
+import { basic, extraSlots, TYPES, type Kind } from './content'
 
 export interface Infantry extends Unit {
   side: Side
   slot: number
+  kind: Kind
+  base: number
+  merit: number
+  leaders: number
+  rescues: number
+  stands: number
+  detached: boolean
+  trained: boolean
+  duty?: Vec
+  pass: number
+  retiring: number
   vx: number
   vy: number
   wait: number
@@ -19,6 +57,7 @@ export interface Infantry extends Unit {
 }
 
 type ArmyWorld = {
+  basin?: Basin
   heroes: Pair<Fighter>
   exposed: Pair<boolean>
   campHit: (team: Side, damage: number, from: Vec) => void
@@ -37,18 +76,18 @@ const INTERCEPT = 85
 
 // A soldier returning to formation must fight through a defended lane. A
 // threat off to the side or behind should not drag a retreat back into battle.
-function blocksRoute(dx:number, dy:number, x:number, y:number, q:number) {
+function blocksRoute(dx: number, dy: number, x: number, y: number, q: number) {
   if (q > INTERCEPT ** 2) return false
-  const along = dx*x + dy*y
-  return along > 0 && along*along >= .64 * q * (dx*dx + dy*dy)
+  const along = dx * x + dy * y
+  return along > 0 && along * along >= 0.64 * q * (dx * dx + dy * dy)
 }
 
 export class Army {
   troops: Pair<Infantry[]> = [[], []]
   reserves: Pair<number>
-  wave: Pair<number> = [0,0]
-  chops: Pair<Chop | null> = [null,null]
-  private nextChop = [0,0]
+  wave: Pair<number> = [0, 0]
+  chops: Pair<Chop | null> = [null, null]
+  private nextChop = [0, 0]
   total: number
   private all: Infantry[] = []
   private head = new Int16Array(COLS * ROWS)
@@ -56,23 +95,55 @@ export class Army {
   private formations: Pair<Formation>
   private seed = 27183
 
-  constructor(size: number) {
+  constructor(size: number, basin = false) {
+    const capacity = basin ? size + extraSlots(size) : size
     this.total = size
-    this.reserves = [reserveSize(size),reserveSize(size)]
-    this.formations = [new Formation(size,0),new Formation(size,1)]
-    this.link = new Int16Array(size * 2)
+    this.reserves = [reserveSize(size), reserveSize(size)]
+    this.formations = [new Formation(capacity, 0, size), new Formation(capacity, 1, size)]
+    this.link = new Int16Array(capacity * 2)
     const span = Math.ceil(Math.sqrt(size * 2.4))
     for (const side of SIDES) {
       this.seed = 27183
-      for (let i = 0; i < size; i++) {
+      for (let i = 0; i < capacity; i++) {
         const column = Math.floor(i / span)
-        const row = i % span - (span - 1) / 2
+        const row = (i % span) - (span - 1) / 2
         const soldier: Infantry = {
-          side, slot: i, formation:{x:0,y:0}, row, dir: Math.PI * side,
+          side,
+          slot: i,
+          base: 0,
+          kind: basic(i),
+          merit: 0,
+          leaders: 0,
+          rescues: 0,
+          stands: 0,
+          detached: false,
+          trained: false,
+          pass: 0,
+          retiring: 0,
+          formation: { x: 0, y: 0 },
+          row,
+          dir: Math.PI * side,
           x: MID.x - sign(side) * (362 + 27 * column + Math.abs(row) * 3 + this.rand() * 9),
           y: MID.y + sign(side) * (row * 32 + this.rand() * 6 + 14 * (column % 2)),
-          hp: SOLDIER_HP, wait: this.rand() * 0.5, speed: 66 + this.rand() * 16,
-          rest: 0, swing: 0, hurt: 0, moving: false, vx: 0, vy: 0, stun: 0,
+          hp: SOLDIER_HP,
+          wait: this.rand() * 0.5,
+          speed: 66 + this.rand() * 16,
+          rest: 0,
+          swing: 0,
+          hurt: 0,
+          moving: false,
+          vx: 0,
+          vy: 0,
+          stun: 0,
+        }
+        soldier.base = soldier.speed
+        if (basin) {
+          soldier.x = 672 - column * 24 - this.rand() * 6
+          if (side) soldier.x = FIELD.width - soldier.x
+          soldier.y = MID.y + sign(side) * (row * 26 + 12 * (column % 2))
+          soldier.hp = i < size ? TYPES[soldier.kind].hp : 0
+          soldier.speed = soldier.base * TYPES[soldier.kind].speed
+          if (i >= size) soldier.rest = 18
         }
         this.troops[side].push(soldier)
         this.all.push(soldier)
@@ -90,64 +161,105 @@ export class Army {
     const changed = hero.order !== order
     hero.order = order
     hero.orderTick = tick
-    hero.post = order === 'hold' ? {x:hero.x,y:hero.y} : null
-    if (changed && order !== 'charge') this.formations[hero.side].start(hero,this.troops[hero.side])
+    hero.post = order === 'hold' ? { x: hero.x, y: hero.y } : null
+    if (changed && order !== 'charge') this.formations[hero.side].start(hero, this.troops[hero.side])
   }
 
-  private hitTroop(world: ArmyWorld, victim: Infantry, damage:number) {
+  hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
     const post = world.heroes[victim.side].post
-    const braced = post && dist2(victim,post) <= this.formations[victim.side].radius ** 2
+    const party = victim.detached ? world.basin?.teams[victim.side].squad : null
+    const braced = party
+      ? party.order === 'hold' && dist2(victim, party) <= 95 ** 2
+      : post && dist2(victim, post) <= this.formations[victim.side].radius ** 2
     const hit = braced ? damage * BRACE : damage
     victim.hp = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
     victim.hurt = 0.12
     if (!victim.hp) world.fallen(victim)
   }
 
-  closest(side: Side, at: Vec, max = Infinity): Infantry | undefined {
+  nearby(at: Vec, radius: number, visit: (u: Infantry, d: number) => void) {
+    const lo = Math.max(0, Math.floor((at.x - radius) / CELL)),
+      hi = Math.min(COLS - 1, Math.floor((at.x + radius) / CELL))
+    const top = Math.max(0, Math.floor((at.y - radius) / CELL)),
+      bottom = Math.min(ROWS - 1, Math.floor((at.y + radius) / CELL))
+    for (let row = top; row <= bottom; row++)
+      for (let k = row * COLS + lo; k <= row * COLS + hi; k++) {
+        for (let i = this.head[k]; i !== -1; i = this.link[i]) {
+          const u = this.all[i]
+          if (!u.hp) continue
+          const d = dist2(u, at)
+          if (d <= radius * radius) visit(u, d)
+        }
+      }
+  }
+
+  closest(side: Side, at: Vec, max = Infinity, groundOnly = false): Infantry | undefined {
     let nearest: Infantry | undefined
     let d2 = max * max
     for (const u of this.troops[side]) {
-      if (!u.hp) continue
+      if (!u.hp || (groundOnly && TYPES[u.kind].air)) continue
       const d = dist2(at, u)
-      if (d < d2) { nearest = u; d2 = d }
+      if (d < d2) {
+        nearest = u
+        d2 = d
+      }
     }
     return nearest
   }
 
   count(hero: Fighter) {
-    return this.troops[hero.side].reduce((n,u)=>n+Number(u.hp>0),Number(hero.slot>=0 && hero.hp>0))
+    return this.troops[hero.side].reduce((n, u) => n + Number(u.hp > 0), Number(hero.slot >= 0 && hero.hp > 0))
   }
 
   private reinforce(u: Infantry) {
     if (u.hp || !this.reserves[u.side]) return
     this.reserves[u.side]--
     if (!this.reserves[u.side]) this.wave[u.side] = 0
-    u.x = CAMPS[u.side].x + sign(u.side) * (this.rand()*100 - 32)
-    u.y = MID.y + (this.reserves[u.side]%2 ? 1 : -1) * (95 + this.rand()*105)
+    u.x = CAMPS[u.side].x + sign(u.side) * (this.rand() * 100 - 32)
+    u.y = MID.y + (this.reserves[u.side] % 2 ? 1 : -1) * (95 + this.rand() * 105)
     u.dir = Math.PI * u.side
     u.hp = SOLDIER_HP
     u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0
     u.wait = 0.4
   }
 
-  private advanceWave(hero: Fighter) {
+  private advanceWave(hero: Fighter, basin?: Basin) {
     const s = hero.side
     if (!this.reserves[s]) return
+    const cap = basin?.teams[s].cap ?? this.total
+    const available = cap - this.count(hero)
+    if (available <= 0) {
+      this.wave[s] = 0
+      return
+    }
     let lost = 0
     for (const u of this.troops[s]) {
-      if (u.hp || u.slot===hero.slot) continue
+      if (u.hp || u.slot === hero.slot || u.slot >= cap) continue
       lost++
       u.rest -= STRIDE
     }
-    if (!lost) { this.wave[s]=0; return }
-    if (!this.wave[s]) this.wave[s]=WAVE_PERIOD
+    if (!lost) {
+      this.wave[s] = 0
+      return
+    }
+    if (!this.wave[s]) this.wave[s] = WAVE_PERIOD
     this.wave[s] -= STRIDE
     if (this.wave[s] > 1e-6) return
-    const waiting = this.troops[s].filter(u=>!u.hp && u.slot!==hero.slot && u.rest<=1e-6)
-      .sort((a,b)=>a.rest-b.rest)
-    const limit = Math.min(this.reserves[s],waveLimit(this.total),waiting.length)
-    for (let i=0;i<limit;i++) this.reinforce(waiting[i])
-    this.wave[s] = this.reserves[s] && lost>limit ? WAVE_PERIOD : 0
+    const waiting = this.troops[s]
+      .filter((u) => !u.hp && u.slot !== hero.slot && u.slot < cap && u.rest <= 1e-6)
+      .sort((a, b) => a.rest - b.rest)
+    const limit = Math.min(
+      available,
+      this.reserves[s],
+      basin?.waveLimit(s) ?? waveLimit(this.total),
+      waiting.length,
+    )
+    for (let i = 0; i < limit; i++) {
+      this.reinforce(waiting[i])
+      basin?.arrive(waiting[i], i)
+    }
+    if (basin && limit > 0) basin.teams[s].escort = false
+    this.wave[s] = this.reserves[s] && lost > limit ? WAVE_PERIOD : 0
   }
 
   private linkGrid() {
@@ -165,24 +277,48 @@ export class Army {
   // decisions so an army cannot march through the grid during the search.
   update(world: ArmyWorld) {
     if (!this.total) return
-    for (const hero of world.heroes) this.advanceWave(hero)
+    for (const hero of world.heroes) this.advanceWave(hero, world.basin)
     this.linkGrid()
+    if (world.basin) {
+      const basin = world.basin
+      basin.before()
+      for (const side of SIDES) {
+        const h = world.heroes[side]
+        const group = this.formations[side]
+        if (h.order !== 'charge') group.update(h, this.troops[side])
+        this.advanceAxe(side, h, world.heroes[foe(side)], world)
+        basin.maneuver(side, group)
+      }
+      this.move(world)
+      basin.after()
+      this.updateCamps(world)
+      return
+    }
     for (const side of SIDES) {
-      const hero = world.heroes[side], enemy = world.heroes[foe(side)]
-      const forward = sign(side), camp = CAMPS[foe(side)]
-      const push = hero.order === 'charge', follow = hero.order === 'follow'
+      const hero = world.heroes[side],
+        enemy = world.heroes[foe(side)]
+      const forward = sign(side),
+        camp = CAMPS[foe(side)]
+      const push = hero.order === 'charge',
+        follow = hero.order === 'follow'
       const group = this.formations[side]
-      if (!push) group.update(hero,this.troops[side])
-      const attackCamp = push || (follow && dist2(hero,camp) <= SIEGE_RADIUS ** 2)
+      if (!push) group.update(hero, this.troops[side])
+      const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
       // Even if their old slots are far away, a few nearby soldiers respond
       // immediately to a threat at the flag or next to the commander.
       const protect = follow ? 105 : group.radius
-      const danger = push ? undefined :
-        enemy.hp && dist2(enemy,group.anchor) <= protect ** 2 && group.canPursue(enemy,follow) ?
-          enemy : this.closest(foe(side),group.anchor,protect)
-      const guards = danger && group.canPursue(danger,follow) ?
-        this.troops[side].filter(u=>u.hp && u.stun <= 0)
-          .sort((a,b)=>dist2(a,danger)-dist2(b,danger)).slice(0,6) : undefined
+      const danger = push
+        ? undefined
+        : enemy.hp && dist2(enemy, group.anchor) <= protect ** 2 && group.canPursue(enemy, follow)
+          ? enemy
+          : this.closest(foe(side), group.anchor, protect)
+      const guards =
+        danger && group.canPursue(danger, follow)
+          ? this.troops[side]
+              .filter((u) => u.hp && u.stun <= 0)
+              .sort((a, b) => dist2(a, danger) - dist2(b, danger))
+              .slice(0, 6)
+          : undefined
       const surge = hero.buff > 0
       this.advanceAxe(side, hero, enemy, world)
       for (const u of this.troops[side]) {
@@ -196,37 +332,54 @@ export class Army {
           u.vx = u.vy = 0
           continue
         }
-        if (u.stun > 0) { u.vx = u.vy = 0; continue }
+        if (u.stun > 0) {
+          u.vx = u.vy = 0
+          continue
+        }
         const drift = push ? clamp((Math.abs(camp.x - u.x) - 130) / 570, 0, 1) : 0
         const tx = attackCamp ? camp.x : group.center.x + u.formation.x
         const ty = attackCamp ? camp.y + forward * u.row * 31 * drift : group.center.y + u.formation.y
-        let dx = tx - u.x, dy = ty - u.y
+        let dx = tx - u.x,
+          dy = ty - u.y
         if (!attackCamp) {
           // Reserve a small opening around the player's feet. A moving
           // formation may otherwise put a stationary slot on top of them.
-          const q = (tx-hero.x)**2 + (ty-hero.y)**2
-          if (q < 35**2) {
-            const angle = Math.atan2(ty-hero.y,tx-hero.x)
-            dx = hero.x + Math.cos(angle)*35 - u.x
-            dy = hero.y + Math.sin(angle)*35 - u.y
+          const q = (tx - hero.x) ** 2 + (ty - hero.y) ** 2
+          if (q < 35 ** 2) {
+            const angle = Math.atan2(ty - hero.y, tx - hero.x)
+            dx = hero.x + Math.cos(angle) * 35 - u.x
+            dy = hero.y + Math.sin(angle) * 35 - u.y
           }
         }
         const responding = !!guards?.includes(u)
-        const recall = !push && !responding && dist2(u,group.anchor) > (group.radius + 22) ** 2
+        const recall = !push && !responding && dist2(u, group.anchor) > (group.radius + 22) ** 2
         let best = (recall ? INTERCEPT : CATCH) ** 2
         let target: Infantry | undefined
-        let px = 0, py = 0, blocked = 0
-        const col = Math.floor(u.x / CELL), row = Math.floor(u.y / CELL)
-        const lo = Math.max(0, col - 2), hi = Math.min(COLS - 1, col + 2)
+        let px = 0,
+          py = 0,
+          blocked = 0
+        const col = Math.floor(u.x / CELL),
+          row = Math.floor(u.y / CELL)
+        const lo = Math.max(0, col - 2),
+          hi = Math.min(COLS - 1, col + 2)
         for (let r = Math.max(0, row - 2); r <= Math.min(ROWS - 1, row + 2); r++) {
           for (let k = r * COLS + lo; k <= r * COLS + hi; k++) {
             for (let i = this.head[k]; i !== -1; i = this.link[i]) {
               const other = this.all[i]
               if (other === u || !other.hp) continue
-              const ax = u.x - other.x, ay = u.y - other.y, q = ax * ax + ay * ay
-              if (q < best && other.side !== side && (push || q < IN_REACH**2 ||
-                  (!recall && group.canPursue(other,follow)) || blocksRoute(dx,dy,-ax,-ay,q))) {
-                best = q; target = other
+              const ax = u.x - other.x,
+                ay = u.y - other.y,
+                q = ax * ax + ay * ay
+              if (
+                q < best &&
+                other.side !== side &&
+                (push ||
+                  q < IN_REACH ** 2 ||
+                  (!recall && group.canPursue(other, follow)) ||
+                  blocksRoute(dx, dy, -ax, -ay, q))
+              ) {
+                best = q
+                target = other
               }
               if (q < 35 ** 2 && other.side === side && -ax * forward > 4 && Math.abs(ay) < 15) blocked++
               if (q < 25 * 25 && q > 0) {
@@ -237,52 +390,73 @@ export class Army {
             }
           }
         }
-        const de = dist2(u, enemy), dh = dist2(u, hero), dc = dist2(u, camp)
-        const attackHero = enemy.hp > 0 && de < best && de < 106 ** 2 &&
-          (push || de < IN_REACH**2 || (!recall && group.canPursue(enemy,follow)) ||
-            blocksRoute(dx,dy,enemy.x-u.x,enemy.y-u.y,de))
+        const de = dist2(u, enemy),
+          dh = dist2(u, hero),
+          dc = dist2(u, camp)
+        const attackHero =
+          enemy.hp > 0 &&
+          de < best &&
+          de < 106 ** 2 &&
+          (push ||
+            de < IN_REACH ** 2 ||
+            (!recall && group.canPursue(enemy, follow)) ||
+            blocksRoute(dx, dy, enemy.x - u.x, enemy.y - u.y, de))
         let mark: Infantry | Fighter | undefined = attackHero ? enemy : target
-        if (responding && danger?.hp && (!mark || dist2(u,mark) >= IN_REACH ** 2)) mark = danger
-        const close = mark ? dist2(u,mark) < IN_REACH ** 2 : attackCamp && dc < (CAMP_RADIUS + 17) ** 2
-        const pursuing = !!mark && (push || (!recall && group.canPursue(mark,follow)) ||
-          blocksRoute(dx,dy,mark.x-u.x,mark.y-u.y,dist2(u,mark)))
-        if (mark && pursuing) { dx = mark.x - u.x; dy = mark.y - u.y }
+        if (responding && danger?.hp && (!mark || dist2(u, mark) >= IN_REACH ** 2)) mark = danger
+        const close = mark ? dist2(u, mark) < IN_REACH ** 2 : attackCamp && dc < (CAMP_RADIUS + 17) ** 2
+        const pursuing =
+          !!mark &&
+          (push ||
+            (!recall && group.canPursue(mark, follow)) ||
+            blocksRoute(dx, dy, mark.x - u.x, mark.y - u.y, dist2(u, mark)))
+        if (mark && pursuing) {
+          dx = mark.x - u.x
+          dy = mark.y - u.y
+        }
         if (close) {
-          u.dir = facing(u,mark ?? camp)
+          u.dir = facing(u, mark ?? camp)
           if (!mark || pursuing) dx = dy = 0
           if (u.wait <= 0) {
             u.swing = 0.24
             u.wait = (0.76 + this.rand() * 0.32) * (surge ? 0.65 : 1)
             if (!mark) world.campHit(foe(side), TROOP_SIEGE_DAMAGE, u)
-            else if ('formation' in mark) this.hitTroop(world,mark,17)
+            else if ('formation' in mark) this.hitTroop(world, mark, 17)
             else world.infantryHit(foe(side), u)
           }
         }
         if (dh < 25 * 25 && dh > 0 && hero.hp) {
           const p = (25 / Math.sqrt(dh) - 1) * 12
-          px += (u.x - hero.x) * p; py += (u.y - hero.y) * p
+          px += (u.x - hero.x) * p
+          py += (u.y - hero.y) * p
         }
         if (de < 17 * 17 && de > 0 && enemy.hp) {
           const p = (17 / Math.sqrt(de) - 1) * 6
-          px += (u.x - enemy.x) * p; py += (u.y - enemy.y) * p
+          px += (u.x - enemy.x) * p
+          py += (u.y - enemy.y) * p
         }
         // A packed rear rank slows behind the front. Outer soldiers flow
         // towards the flanks instead of all converging on a single target.
         if (blocked && push && !close && Math.abs(u.x - camp.x) > 170) {
           py += Math.sign(u.y - MID.y) * 17
         }
-        const distance = Math.hypot(dx,dy)
+        const distance = Math.hypot(dx, dy)
         // All orders share one infantry pace. A horn speeds up attacks only.
         const speed = u.speed * (push && blocked ? 0.48 : 1)
-        const s = distance < 2 ? 0 : speed / Math.max(30,distance)
-        const vx = dx * s + px, vy = dy * s + py
-        const scale = u.speed / Math.max(u.speed, Math.hypot(vx,vy))
+        const s = distance < 2 ? 0 : speed / Math.max(30, distance)
+        const vx = dx * s + px,
+          vy = dy * s + py
+        const scale = u.speed / Math.max(u.speed, Math.hypot(vx, vy))
         u.vx = vx * scale
         u.vy = vy * scale
         u.moving = u.vx * u.vx + u.vy * u.vy > 190
         if (!close && u.moving) u.dir = Math.atan2(dy, dx)
       }
     }
+    this.move(world)
+    this.updateCamps(world)
+  }
+
+  private move(world: ArmyWorld) {
     for (const u of this.all) {
       if (!u.hp) continue
       u.x = clamp(u.x + u.vx * STRIDE, 34, FIELD.width - 34)
@@ -301,18 +475,23 @@ export class Army {
           u.y = camp.y + Math.sin(angle) * (CAMP_RADIUS + 4)
         }
       }
+      if (world.basin && !TYPES[u.kind].air) world.basin.constrain(u, u.side)
     }
-    this.updateCamps(world)
   }
 
   updateCamps(world: ArmyWorld) {
     for (const side of SIDES) {
+      if (world.basin) {
+        world.exposed[side] = world.basin.exposed(side)
+        continue
+      }
       const attacker = world.heroes[foe(side)]
       const camp = CAMPS[side]
       // An undefended camp can be finished even after both armies run dry.
-      world.exposed[side] = !this.count(world.heroes[side]) ||
-        (attacker.slot >= 0 && attacker.hp > 0 && dist2(attacker,camp) < SIEGE_RADIUS ** 2) ||
-        this.troops[foe(side)].some(u=>u.hp && dist2(u,camp)<SIEGE_RADIUS**2)
+      world.exposed[side] =
+        !this.count(world.heroes[side]) ||
+        (attacker.slot >= 0 && attacker.hp > 0 && dist2(attacker, camp) < SIEGE_RADIUS ** 2) ||
+        this.troops[foe(side)].some((u) => u.hp && dist2(u, camp) < SIEGE_RADIUS ** 2)
     }
   }
 
@@ -332,28 +511,38 @@ export class Army {
         this.chops[side] = null
         u.swing = 0.24
         u.wait = 0.95
-        world.chop(foe(side), u, inChop(u,chop.dir,enemy))
+        world.chop(foe(side), u, inChop(u, chop.dir, enemy))
         for (const defender of this.troops[foe(side)]) {
-          if (!defender.hp || !inChop(u,chop.dir,defender)) continue
-          this.hitTroop(world,defender,28)
+          if (!defender.hp || !inChop(u, chop.dir, defender)) continue
+          this.hitTroop(world, defender, 28)
         }
       }
       return
     }
     this.nextChop[side] -= STRIDE
     if (this.nextChop[side] > 0 || enemy.back || !enemy.hp) return
-    if (hero.order !== 'charge' && !this.formations[side].canPursue(enemy,hero.order === 'follow')) return
-    if ((isWinding(hero) || hero.act === 'windup') && dist2(hero,enemy) < 180 ** 2) return
+    if (world.basin?.fight.busy(foe(side))) return
+    if (hero.order !== 'charge' && !this.formations[side].canPursue(enemy, hero.order === 'follow')) return
+    if ((isWinding(hero) || hero.act === 'windup') && dist2(hero, enemy) < 180 ** 2) return
     let closest = (AXE.reach - 5) ** 2
     let chosen: Infantry | undefined
     for (const u of units) {
-      if (!u.hp || !carriesAxe(u.slot) || u.stun > 0 || u.wait > 0) continue
-      const d = dist2(u,enemy)
-      if (d < closest) { closest = d; chosen = u }
+      if (
+        !u.hp ||
+        (world.basin ? u.kind !== 'axe' || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||
+        u.stun > 0 ||
+        u.wait > 0
+      )
+        continue
+      const d = dist2(u, enemy)
+      if (d < closest) {
+        closest = d
+        chosen = u
+      }
     }
     if (chosen) {
-      chosen.dir = facing(chosen,enemy)
-      this.chops[side] = {slot:chosen.slot,dir:chosen.dir,time:0}
+      chosen.dir = facing(chosen, enemy)
+      this.chops[side] = { slot: chosen.slot, dir: chosen.dir, time: 0 }
       this.nextChop[side] = 2.3
     }
   }
@@ -363,17 +552,22 @@ export class Army {
     for (let i = 0; i < this.all.length; i++) {
       const u = this.all[i]
       if (!u.hp) continue
-      const col = Math.floor(u.x / CELL), row = Math.floor(u.y / CELL)
+      const col = Math.floor(u.x / CELL),
+        row = Math.floor(u.y / CELL)
       for (let y = Math.max(0, row - 1); y <= Math.min(ROWS - 1, row + 1); y++) {
         for (let x = Math.max(0, col - 1); x <= Math.min(COLS - 1, col + 1); x++) {
           for (let j = this.head[x + y * COLS]; j > i; j = this.link[j]) {
             const v = this.all[j]
-            const dx = u.x - v.x, dy = u.y - v.y
+            if (TYPES[u.kind].air !== TYPES[v.kind].air) continue
+            const dx = u.x - v.x,
+              dy = u.y - v.y
             const d = dx * dx + dy * dy
             if (d >= 22 ** 2 || !d) continue
             const f = 0.5 * (22 / Math.sqrt(d) - 1)
-            u.x += dx * f; u.y += dy * f
-            v.x -= dx * f; v.y -= dy * f
+            u.x += dx * f
+            u.y += dy * f
+            v.x -= dx * f
+            v.y -= dy * f
           }
         }
       }

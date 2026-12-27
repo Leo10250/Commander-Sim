@@ -1,3 +1,5 @@
+import type { BasinView, Kind, Weapon } from './content'
+
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
 export type Pair<T> = [T, T]
@@ -7,8 +9,8 @@ export const STEP = 1 / 60
 export const RETURN_TIME = 30
 export const WAVE_PERIOD = 20
 export const REPLACEMENT_DELAY = 18
-export const reserveSize = (n:number) => Math.floor(n / 2)
-export const waveLimit = (n:number) => Math.ceil(n * .15)
+export const reserveSize = (n: number) => Math.floor(n / 2)
+export const waveLimit = (n: number) => Math.ceil(n * 0.15)
 export const TROOP_SIEGE_DAMAGE = 9
 export const HERO_HP = 600
 export const SOLDIER_HP = 48
@@ -18,9 +20,12 @@ export const MARCH_SPEED = 60
 export const DASH = 128
 export const CAMP_RADIUS = 66
 export const SIEGE_RADIUS = 132
-export const FIELD = { width: 2120, height: 1160 }
+export const FIELD = { width: 3320, height: 1860 }
 export const MID = { x: FIELD.width / 2, y: FIELD.height / 2 }
-export const CAMPS: Pair<Vec> = [{ x: 160, y: MID.y }, { x: FIELD.width - 160, y: MID.y }]
+export const CAMPS: Pair<Vec> = [
+  { x: 210, y: MID.y },
+  { x: FIELD.width - 210, y: MID.y },
+]
 export const TILT = 0.81
 export const ORDERS = ['follow', 'hold', 'charge'] as const
 export type Order = (typeof ORDERS)[number]
@@ -59,13 +64,17 @@ export type Input = {
   press: number
   auto: boolean
   order?: Order
+  pin?: boolean
+  interact?: boolean
+  dispatch?: Vec | true
+  squadOrder?: Order
 }
 export const neutral = (): Input => ({ dx: 0, dy: 0, aim: null, held: 0, press: 0, auto: false })
 export const facing = (a: Vec, b: Vec) => Math.atan2(b.y - a.y, b.x - a.x)
 export const dist2 = (a: Vec, b: Vec) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
-export const foe = (s: Side): Side => s === 0 ? 1 : 0
-export const sign = (s: Side) => s === 0 ? 1 : -1
+export const foe = (s: Side): Side => (s === 0 ? 1 : 0)
+export const sign = (s: Side) => (s === 0 ? 1 : -1)
 export function bounds(duel: boolean) {
   const x = duel ? MID.x - 448 : 34
   const y = duel ? MID.y - 330 : 34
@@ -73,7 +82,8 @@ export function bounds(duel: boolean) {
 }
 
 export function hits(a: Vec, angle: number, b: Vec, move: Strike, radius = 0) {
-  const dx = b.x - a.x, dy = b.y - a.y
+  const dx = b.x - a.x,
+    dy = b.y - a.y
   const along = dx * Math.cos(angle) + dy * Math.sin(angle)
   if (move === 'rush') {
     const cross = dy * Math.cos(angle) - dx * Math.sin(angle)
@@ -85,7 +95,7 @@ export function hits(a: Vec, angle: number, b: Vec, move: Strike, radius = 0) {
 }
 
 export function inChop(a: Vec, angle: number, b: Vec) {
-  return dist2(a,b) <= AXE.reach ** 2 && Math.cos(facing(a,b) - angle) >= Math.cos(AXE.arc / 2)
+  return dist2(a, b) <= AXE.reach ** 2 && Math.cos(facing(a, b) - angle) >= Math.cos(AXE.arc / 2)
 }
 
 export type Fighter = Vec & {
@@ -112,9 +122,14 @@ export type Fighter = Vec & {
   downs: number
   hurt: number
   chain: number
+  weapon?: Weapon
+  kind?: Kind
 }
 
 export type Unit = Vec & {
+  kind?: Kind
+  detached?: boolean
+  trained?: boolean
   hp: number
   dir: number
   swing: number
@@ -122,13 +137,29 @@ export type Unit = Vec & {
   moving: boolean
 }
 
-export type FxKind = Strike | 'chop' | 'parry' | 'guard' | 'break' | 'evade' | 'hit' | 'dash' |
-  'horn' | 'defeat' | 'return' | 'fall' | 'interrupt' | 'siege' | 'tired' | 'perfect'
+export type FxKind =
+  | Strike
+  | 'chop'
+  | 'parry'
+  | 'guard'
+  | 'break'
+  | 'evade'
+  | 'hit'
+  | 'dash'
+  | 'horn'
+  | 'defeat'
+  | 'return'
+  | 'fall'
+  | 'interrupt'
+  | 'siege'
+  | 'tired'
+  | 'perfect'
 export type Effect = Vec & { kind: FxKind; side: Side; dir: number; amount: number }
 export type Outcome = Side | 'draw' | null
 export type Summary = {
   tick: number
   round: number
+  basin?: BasinView
   size: Army
   heroes: Pair<Fighter>
   count: Pair<number>
@@ -141,14 +172,25 @@ export type Summary = {
   fx: Effect[]
 }
 export type Frame = Summary & { armies: Pair<Unit[]> }
-export const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds) % 60).padStart(2, '0')
+export const clock = (seconds: number) =>
+  Math.floor(seconds / 60) + ':' + String(Math.floor(seconds) % 60).padStart(2, '0')
 
 export function movementFactor(hero: Fighter) {
   switch (hero.act) {
-    case 'dash': case 'stagger': case 'dead': return 0
-    case 'heavy': case 'rush': return 0.17
-    case 'block': return 0.55
-    case 'windup': case 'light': case 'bash': return 0.79
-    default: return 1
+    case 'dash':
+    case 'stagger':
+    case 'dead':
+      return 0
+    case 'heavy':
+    case 'rush':
+      return 0.17
+    case 'block':
+      return 0.55
+    case 'windup':
+    case 'light':
+    case 'bash':
+      return 0.79
+    default:
+      return 1
   }
 }

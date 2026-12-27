@@ -86,8 +86,8 @@ test('a follower swings at a unit in reach while walking out of an old battle',(
 test('a commander dashing ahead cannot pull a follower through a defender',()=>{
   const g=quiet(40)
   const [u]=g.army.troops[0], [v]=g.army.troops[1]
-  Object.assign(u,{x:1250,y:MID.y,wait:0})
-  Object.assign(v,{x:1300,y:MID.y,hp:SOLDIER_HP,wait:5,stun:2})
+  Object.assign(u,{x:MID.x+190,y:MID.y,wait:0})
+  Object.assign(v,{x:MID.x+240,y:MID.y,hp:SOLDIER_HP,wait:5,stun:2})
   Object.assign(g.heroes[0],{x:CAMPS[1].x-95,y:MID.y})
   command(g,{order:'follow'})
   step(g,60)

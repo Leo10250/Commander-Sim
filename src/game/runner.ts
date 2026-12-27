@@ -1,14 +1,19 @@
 import { Battle } from './battle'
+import type { Scenario } from './content'
 import { STEP, neutral, type Army, type Input, type Side } from './model'
 import { cleanInput, pack } from './wire'
 
 export type Control =
-  | { type: 'start'; size: Army; solo: boolean; round: number; paused?: boolean }
+  | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean }
   | { type: 'input'; side: Side; cmd: Input }
   | { type: 'pause'; paused: boolean }
   | { type: 'sync' }
 
-let battle: Battle | undefined, solo = false, paused = false, prev = 0, lag = 0
+let battle: Battle | undefined,
+  solo = false,
+  paused = false,
+  prev = 0,
+  lag = 0
 const last = [0, 0]
 function send() {
   const data = pack(battle!)
@@ -18,9 +23,11 @@ function send() {
 self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
   switch (msg.type) {
     case 'start':
-      battle = new Battle(msg.size, msg.round)
-      solo = msg.solo; paused = msg.paused ?? false
-      prev = performance.now(); lag = 0
+      battle = new Battle(msg.size, msg.round, msg.scenario)
+      solo = msg.solo
+      paused = msg.paused ?? false
+      prev = performance.now()
+      lag = 0
       send()
       break
     case 'input': {
@@ -34,7 +41,8 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'pause':
       paused = msg.paused
       if (battle) battle.inputs.splice(0, 2, neutral(), neutral())
-      prev = performance.now(); lag = 0
+      prev = performance.now()
+      lag = 0
       break
     case 'sync':
       if (battle) send()

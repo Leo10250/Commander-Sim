@@ -1,0 +1,171 @@
+import { FIELD, ORDERS, SIDES, type Vec } from './model'
+import {
+  ACTIONS,
+  REWARDS,
+  BEASTS,
+  BUILDINGS,
+  EVENTS,
+  NOTICES,
+  PRIZES,
+  SITE_NAMES,
+  WARNINGS,
+  extraSlots,
+  readPlan,
+  type BasinView,
+} from './content'
+
+export const MAX_PACKET = 60 * 1024
+const number = (n: number, low = 0, high = 1e7) => Number.isFinite(n) && n >= low && n <= high
+const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && number(n, lo, hi)
+const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
+const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
+
+// Reconnect and live play use the same bounded, complete snapshots. Check
+// enumerated values before any view uses a peer-provided index or name.
+export function validBasin(v: BasinView, n: number) {
+  const cap = n + extraSlots(n)
+  const worker = (index: number) => integer(index, -1, cap - 1)
+  if (
+    !v ||
+    !n ||
+    !list(v.teams, 2) ||
+    v.teams.length !== 2 ||
+    !list(v.sites, 12) ||
+    v.sites.length !== 10 ||
+    !list(v.buildings, 100) ||
+    !list(v.loot, 50) ||
+    !list(v.creatures, 180) ||
+    !list(v.zones, 64) ||
+    !list(v.bites, 120) ||
+    !integer(v.stage, 0, 3) ||
+    typeof v.freeze !== 'boolean'
+  )
+    return false
+  for (const t of v.teams) {
+    if (
+      !t ||
+      !readPlan(t.plan) ||
+      !integer(t.era, 0, 3) ||
+      !integer(t.phase, 0, 3) ||
+      !integer(t.mastery, 0, 3) ||
+      !integer(t.cap, n, cap) ||
+      !integer(t.rally, -1, 9) ||
+      !integer(t.queued, -1, 9) ||
+      !integer(t.location, -1, 3) ||
+      typeof t.escort !== 'boolean' ||
+      typeof t.regrouping !== 'boolean' ||
+      (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||
+      !worker(t.assetSlot) ||
+      !worker(t.major) ||
+      !worker(t.captain) ||
+      !integer(t.exploits, -1, 1e6) ||
+      !integer(t.pinned, 0, cap) ||
+      ![
+        t.gainAt,
+        t.stage,
+        t.captainKills,
+        t.captainRescues,
+        t.captainStands,
+        t.points,
+        t.renown,
+        t.horn,
+        t.ward,
+        t.ferry,
+        t.noteAt,
+        t.captures,
+        t.parries,
+        t.rescues,
+        t.first,
+        t.firstBow,
+      ].every((x) => number(x)) ||
+      (t.asset !== null && !PRIZES.includes(t.asset)) ||
+      (t.note !== null && !NOTICES.includes(t.note)) ||
+      (t.action !== null && !ACTIONS.includes(t.action)) ||
+      (t.pin !== null && !point(t.pin)) ||
+      (t.squad !== null &&
+        (!point(t.squad) ||
+          (t.squad.order !== undefined && !ORDERS.includes(t.squad.order)) ||
+          !integer(t.squad.site, -1, 9) ||
+          !integer(t.squad.left, 0, 20))) ||
+      (t.focus !== null &&
+        (!point(t.focus) ||
+          !ACTIONS.includes(t.focus.action) ||
+          !integer(t.focus.target, -1, 10000) ||
+          (t.focus.blocked !== undefined && !['full', 'noCrew', 'occupied'].includes(t.focus.blocked))))
+    )
+      return false
+  }
+  if (
+    v.event !== null &&
+    (!v.event ||
+      !EVENTS.includes(v.event.name) ||
+      !number(v.event.left) ||
+      typeof v.event.active !== 'boolean' ||
+      !integer(v.event.route, 0, 1))
+  )
+    return false
+  return (
+    v.sites.every(
+      (p) =>
+        point(p) &&
+        typeof p.contested === 'boolean' &&
+        typeof p.spent === 'boolean' &&
+        SITE_NAMES.includes(p.name) &&
+        integer(p.owner, -1, 1) &&
+        integer(p.raising, -1, 1) &&
+        number(p.progress, 0, 1),
+    ) &&
+    v.buildings.every(
+      (p) =>
+        point(p) &&
+        SIDES.includes(p.owner) &&
+        BUILDINGS.includes(p.kind) &&
+        integer(p.site, -1, 9) &&
+        number(p.hp) &&
+        number(p.max, 1) &&
+        p.hp <= p.max &&
+        (p.work === undefined || number(p.work, 0, 1)) &&
+        number(p.progress, 0, 1) &&
+        number(p.down) &&
+        worker(p.worker) &&
+        (p.upgrade === null || BUILDINGS.includes(p.upgrade)),
+    ) &&
+    v.loot.every(
+      (p) =>
+        point(p) &&
+        integer(p.owner, -1, 1) &&
+        number(p.expires) &&
+        PRIZES.includes(p.kind) &&
+        worker(p.worker) &&
+        number(p.progress, 0, 1) &&
+        integer(p.id, 1, 10000),
+    ) &&
+    v.creatures.every(
+      (m) =>
+        point(m) &&
+        number(m.hp) &&
+        number(m.max, 1) &&
+        m.hp <= m.max &&
+        BEASTS.includes(m.kind) &&
+        number(m.hit) &&
+        number(m.dir, -4, 4) &&
+        integer(m.mark, -1, v.buildings.length - 1) &&
+        integer(m.id, 1, 100000),
+    ) &&
+    v.zones.every(
+      (z) =>
+        point(z) &&
+        point({ x: z.tx, y: z.ty }) &&
+        integer(z.owner, -1, 1) &&
+        WARNINGS.includes(z.kind) &&
+        number(z.radius, 0, 420) &&
+        number(z.left) &&
+        number(z.total, 0.001, 60) &&
+        integer(z.source, -100002, cap - 1),
+    ) &&
+    v.bites.every(
+      (q) =>
+        q && SIDES.includes(q.side) && integer(q.slot, 0, cap - 1) && number(q.left) && integer(q.by, 1, 100000),
+    )
+  )
+}

@@ -1,39 +1,72 @@
 import {
-  AXE, CAMPS, CAMP_HP, HERO_HP, MOVES, RUSH_WIDTH, SIDES, SIEGE_RADIUS, SOLDIER_HP, TILT, clamp,
-  foe, guardRadius, type Effect, type Fighter, type Frame, type Pair, type Side,
+  AXE,
+  CAMPS,
+  CAMP_HP,
+  HERO_HP,
+  MOVES,
+  SIDES,
+  SIEGE_RADIUS,
+  SOLDIER_HP,
+  TILT,
+  clamp,
+  foe,
+  guardRadius,
+  type Effect,
+  type Fighter,
+  type Frame,
+  type Pair,
+  type Side,
 } from '../game/model'
+import { fieldDetails } from './basinFX'
+import { attackShape } from '../game/weapons'
+import { TYPES } from '../game/content'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
 
-const ink = '#101b32', gold = '#ffe570', red = '#ff4529'
+const ink = '#101b32',
+  gold = '#ffe570',
+  red = '#ff4529'
 const tau = Math.PI * 2
 type Active = Effect & { start: number }
 const notices = ['parry', 'break', 'interrupt', 'perfect', 'tired', 'return', 'horn']
 function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1) {
   g.beginPath()
   for (const [i, point] of pts.entries()) {
-    if (!i) g.moveTo(point[0], point[1]); else g.lineTo(point[0], point[1])
+    if (!i) g.moveTo(point[0], point[1])
+    else g.lineTo(point[0], point[1])
   }
   g.closePath()
   g.fillStyle = fill
   g.fill()
-  if (edge) { g.strokeStyle = edge; g.lineWidth = width; g.stroke() }
+  if (edge) {
+    g.strokeStyle = edge
+    g.lineWidth = width
+    g.stroke()
+  }
 }
 
 export class Effects {
   private g: Brush
   private items: Active[] = []
   private shakeUntil = 0
-  constructor(g: Brush) { this.g = g }
-  clear() { this.items = []; this.shakeUntil = 0 }
+  constructor(g: Brush) {
+    this.g = g
+  }
+  clear() {
+    this.items = []
+    this.shakeUntil = 0
+  }
 
   add(fx: Effect[], self: Side, now: number) {
     for (const e of fx) {
-      if ((e.kind === 'hit' && e.side === self) || e.kind === 'parry' || e.kind === 'heavy') this.shakeUntil = now + 105
+      if ((e.kind === 'hit' && e.side === self) || e.kind === 'parry' || e.kind === 'heavy')
+        this.shakeUntil = now + 105
       this.items.push({ ...e, start: now })
     }
   }
-  shake(now: number) { return Math.max(0, this.shakeUntil - now) * 0.05 * Math.sin(now * 0.37) }
+  shake(now: number) {
+    return Math.max(0, this.shakeUntil - now) * 0.05 * Math.sin(now * 0.37)
+  }
 
   private threat(h: Fighter, mine: boolean, z: number) {
     const g = this.g
@@ -44,12 +77,12 @@ export class Effects {
     const danger = mine ? '#fff1a0' : red
     if (h.act === 'heavy' || h.act === 'rush' || h.act === 'windup') {
       const rush = h.act === 'rush'
-      const spec = rush ? MOVES.rush : MOVES.heavy
-      const t = h.act === 'windup' ? h.time * 0.9 : rush ? h.time / spec.wind : 0.29 + 0.71 * h.time / spec.wind
+      const spec = attackShape(h, rush ? 'rush' : 'heavy')
+      const t = h.act === 'windup' ? h.time * 0.9 : rush ? h.time / spec.wind : 0.29 + (0.71 * h.time) / spec.wind
       const shape = (extent: number) => {
         g.beginPath()
-        if (rush) {
-          const w = RUSH_WIDTH + Math.max(0, 0.35 - t) * 23
+        if (spec.lane) {
+          const w = spec.lane + Math.max(0, 0.35 - t) * 23
           g.rect(0, -w, extent, 2 * w)
         } else {
           g.moveTo(0, 0)
@@ -72,24 +105,48 @@ export class Effects {
         g.lineWidth = 1.5 / z
         g.strokeStyle = '#fff1bb'
         g.stroke()
-        if (rush) for (let i = 0; i < 3; i++) {
-          const x = 136 + i * 22
-          line(g, [[x,-11],[x+11,0],[x,11],[x+5,0]], '#fff3c7')
-        }
+        if (rush)
+          for (let i = 0; i < 3; i++) {
+            const x = 136 + i * 22
+            line(
+              g,
+              [
+                [x, -11],
+                [x + 11, 0],
+                [x, 11],
+                [x + 5, 0],
+              ],
+              '#fff3c7',
+            )
+          }
       }
     } else if (h.act === 'block') {
       g.strokeStyle = h.time < 0.17 ? '#fff8ce' : '#91f3ff'
       g.lineWidth = h.time < 0.17 ? 4.5 : 2.8
-      g.beginPath(); g.arc(0, 0, 23, -1.2, 1.2); g.stroke()
+      g.beginPath()
+      g.arc(0, 0, 23, -1.2, 1.2)
+      g.stroke()
     } else if (mine && h.act !== 'stagger') {
-      line(g, [[21,-4],[30,0],[21,4],[23,0]], '#fff6bf', '#815423', 0.9)
+      line(
+        g,
+        [
+          [21, -4],
+          [30, 0],
+          [21, 4],
+          [23, 0],
+        ],
+        '#fff6bf',
+        '#815423',
+        0.9,
+      )
     }
     g.restore()
   }
 
   private effect(e: Active, ms: number, reduced: boolean) {
     const g = this.g
-    const c = colors[e.side], l = lights[e.side]
+    const c = colors[e.side],
+      l = lights[e.side]
     g.save()
     g.translate(e.x, e.y * TILT - 7)
     const u = clamp(ms / 265, 0, 1)
@@ -100,7 +157,8 @@ export class Effects {
       g.scale(1, TILT)
       g.rotate(e.dir)
       if (e.amount === 1) g.scale(1, -1)
-      const a = -move.arc * 0.5 + u * 0.74, b = move.arc * 0.5
+      const a = -move.arc * 0.5 + u * 0.74,
+        b = move.arc * 0.5
       g.beginPath()
       g.arc(0, 0, size, a, b)
       g.arc(0, 0, size * (0.8 + u * 0.18), b, a, true)
@@ -109,22 +167,35 @@ export class Effects {
       g.fill()
       g.beginPath()
       g.arc(0, 0, size + 1, a, b)
-      g.strokeStyle = '#fffcea'; g.lineWidth = 3
+      g.strokeStyle = '#fffcea'
+      g.lineWidth = 3
       g.stroke()
     } else if (e.kind === 'rush' || e.kind === 'dash') {
-      g.scale(1, TILT); g.rotate(e.dir)
+      g.scale(1, TILT)
+      g.rotate(e.dir)
       const len = e.kind === 'rush' ? 224 : 128
       for (let k = -2; k <= 2; k++) {
         const y = k * (e.kind === 'rush' ? 10 : 5)
         const tip = len * (0.75 + 0.25 * u) - Math.abs(y)
-        line(g, [[len * u * 0.66, y],[tip, y - 2],[tip + 7, y],[tip, y + 2]], k % 2 ? '#fffad8' : l)
+        line(
+          g,
+          [
+            [len * u * 0.66, y],
+            [tip, y - 2],
+            [tip + 7, y],
+            [tip, y + 2],
+          ],
+          k % 2 ? '#fffad8' : l,
+        )
       }
     } else if (e.kind === 'horn' || e.kind === 'parry' || e.kind === 'return') {
       const progress = clamp(ms / (e.kind === 'horn' ? 710 : 360), 0, 1)
       g.globalAlpha = 1 - progress
       g.beginPath()
-      g.scale(1, TILT);g.arc(0, 0, (e.kind === 'horn' ? 210 : 60) * Math.sqrt(progress), 0, tau)
-      g.strokeStyle = gold; g.lineWidth = 4
+      g.scale(1, TILT)
+      g.arc(0, 0, (e.kind === 'horn' ? 210 : 60) * Math.sqrt(progress), 0, tau)
+      g.strokeStyle = gold
+      g.lineWidth = 4
       g.stroke()
     }
     if (['guard', 'hit', 'fall', 'parry', 'siege', 'defeat', 'interrupt'].includes(e.kind)) {
@@ -134,7 +205,7 @@ export class Effects {
       for (let i = 0; i < n; i++) {
         const a = i * 2.4
         const d = (big ? 70 : reduced ? 8 : 32) * (0.52 + Math.abs(Math.sin(i)) * 0.5) * Math.sqrt(u)
-        g.fillStyle = i % 3 === 0 ? c : (e.kind === 'parry' || i % 2 === 0) ? gold : '#fffde4'
+        g.fillStyle = i % 3 === 0 ? c : e.kind === 'parry' || i % 2 === 0 ? gold : '#fffde4'
         g.fillRect(Math.floor(Math.cos(a) * d), Math.floor(Math.sin(a) * d - u * (1 - u) * 28), big ? 5 : 3, 3)
       }
     }
@@ -147,142 +218,242 @@ export class Effects {
     g.font = '800 ' + size + 'px Barlow, "Microsoft YaHei", sans-serif'
     g.lineJoin = 'round'
     g.lineWidth = 3.6
-    g.strokeStyle = ink; g.strokeText(txt, x, y)
-    g.fillStyle = color; g.fillText(txt, x, y)
+    g.strokeStyle = ink
+    g.strokeText(txt, x, y)
+    g.fillStyle = color
+    g.fillText(txt, x, y)
   }
 
-  draw(now: number, f: Frame, me: Side, heroes: Pair<Fighter>, scale: number,
-       ox: number, oy: number, dpr: number, w: number, h: number, reduced: boolean,
-       text: (key: string) => string) {
+  draw(
+    now: number,
+    f: Frame,
+    me: Side,
+    heroes: Pair<Fighter>,
+    scale: number,
+    ox: number,
+    oy: number,
+    dpr: number,
+    w: number,
+    h: number,
+    reduced: boolean,
+    text: (key: string) => string,
+  ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
     g.save()
-    g.translate(ox, oy); g.scale(scale, scale)
-    if (f.size) for (const s of SIDES) {
-      const camp = CAMPS[s]
-      g.save()
-      g.translate(camp.x, camp.y * TILT)
-      g.strokeStyle = f.exposed[s] ? '#ffb23f' : lights[s]
-      g.lineWidth = 2 / scale
-      g.setLineDash([9, 8])
-      g.beginPath()
-      g.ellipse(0, 0, SIEGE_RADIUS, SIEGE_RADIUS * TILT, 0, 0, tau)
-      g.stroke()
-      g.scale(1.6, 1.6)
-      flag(g, 0, -52, s, reduced ? 0 : now / 1000, 20)
-      g.restore()
-    }
-    if (f.size) for (const s of SIDES) {
-      const leader = heroes[s], post = leader.post
-      const elapsed = (f.tick - leader.orderTick)/60
-      if (post) {
+    g.translate(ox, oy)
+    g.scale(scale, scale)
+    if (f.basin) fieldDetails(g, f, me, scale, now, reduced)
+    if (f.size)
+      for (const s of SIDES) {
+        const camp = CAMPS[s]
         g.save()
-        g.translate(post.x,post.y*TILT)
-        const radius = guardRadius(f.size)
-        const mine = s === me
+        g.translate(camp.x, camp.y * TILT)
+        g.strokeStyle = f.exposed[s] ? '#ffb23f' : lights[s]
+        g.lineWidth = 2 / scale
+        g.setLineDash([9, 8])
         g.beginPath()
-        g.ellipse(0,0,radius,radius*TILT,0,0,tau)
-        g.fillStyle = mine ? '#ffe5700e' : '#fd553008'
-        g.fill()
-        g.setLineDash([16,9])
-        g.strokeStyle = '#1e281d96';g.lineWidth = 5 / scale;g.stroke()
-        g.lineWidth = 2.6 / scale;g.strokeStyle = mine ? '#fff097' : lights[s];g.stroke()
-        g.setLineDash([])
-        // The flag stays planted in world space until the next order.
-        g.beginPath(); g.ellipse(0,0,12,6,0,0,tau)
-        g.fillStyle = '#152238bd';g.fill()
-        g.strokeStyle = mine ? gold : lights[s];g.lineWidth=2;g.stroke()
-        g.scale(1.2,1.2)
-        flag(g,0,0,s,reduced ? 0 : now/1000,44)
+        g.ellipse(0, 0, SIEGE_RADIUS, SIEGE_RADIUS * TILT, 0, 0, tau)
+        g.stroke()
+        g.scale(1.6, 1.6)
+        flag(g, 0, -52, s, reduced ? 0 : now / 1000, 20)
         g.restore()
       }
-      if (s === me && leader.orderTick && elapsed < .65 && !reduced) {
-        const center = post ?? leader
-        const radius = 24 + (post ? guardRadius(f.size)-24 : 90) * Math.sqrt(elapsed/.65)
-        g.save()
-        g.globalAlpha = 1-elapsed/.65
-        g.strokeStyle = '#fff190'
-        g.lineWidth = 4/scale
-        g.beginPath();g.ellipse(center.x,center.y*TILT,radius,radius*TILT,0,0,tau);g.stroke()
-        g.restore()
+    if (f.size)
+      for (const s of SIDES) {
+        const leader = heroes[s],
+          post = leader.post
+        const elapsed = (f.tick - leader.orderTick) / 60
+        if (post) {
+          g.save()
+          g.translate(post.x, post.y * TILT)
+          const radius = guardRadius(f.size)
+          const mine = s === me
+          g.beginPath()
+          g.ellipse(0, 0, radius, radius * TILT, 0, 0, tau)
+          g.fillStyle = mine ? '#ffe5700e' : '#fd553008'
+          g.fill()
+          g.setLineDash([16, 9])
+          g.strokeStyle = '#1e281d96'
+          g.lineWidth = 5 / scale
+          g.stroke()
+          g.lineWidth = 2.6 / scale
+          g.strokeStyle = mine ? '#fff097' : lights[s]
+          g.stroke()
+          g.setLineDash([])
+          // The flag stays planted in world space until the next order.
+          g.beginPath()
+          g.ellipse(0, 0, 12, 6, 0, 0, tau)
+          g.fillStyle = '#152238bd'
+          g.fill()
+          g.strokeStyle = mine ? gold : lights[s]
+          g.lineWidth = 2
+          g.stroke()
+          g.scale(1.2, 1.2)
+          flag(g, 0, 0, s, reduced ? 0 : now / 1000, 44)
+          g.restore()
+        }
+        if (s === me && leader.orderTick && elapsed < 0.65 && !reduced) {
+          const center = post ?? leader
+          const radius = 24 + (post ? guardRadius(f.size) - 24 : 90) * Math.sqrt(elapsed / 0.65)
+          g.save()
+          g.globalAlpha = 1 - elapsed / 0.65
+          g.strokeStyle = '#fff190'
+          g.lineWidth = 4 / scale
+          g.beginPath()
+          g.ellipse(center.x, center.y * TILT, radius, radius * TILT, 0, 0, tau)
+          g.stroke()
+          g.restore()
+        }
       }
-    }
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
     if (axe && unit?.hp) {
       const t = clamp(axe.time / AXE.wind, 0, 1)
       g.save()
-      g.translate(unit.x,unit.y*TILT)
-      g.scale(1,TILT)
+      g.translate(unit.x, unit.y * TILT)
+      g.scale(1, TILT)
       g.rotate(axe.dir)
       const sector = (r: number) => {
-        g.beginPath();g.moveTo(0,0);g.arc(0,0,r,-AXE.arc/2,AXE.arc/2);g.closePath()
+        g.beginPath()
+        g.moveTo(0, 0)
+        g.arc(0, 0, r, -AXE.arc / 2, AXE.arc / 2)
+        g.closePath()
       }
       sector(AXE.reach)
-      g.fillStyle = '#bd142343'; g.fill()
-      g.lineWidth = 2.7 / scale;g.strokeStyle = '#ee3321'
-      g.setLineDash([7,5]);g.stroke();g.setLineDash([])
+      g.fillStyle = '#bd142343'
+      g.fill()
+      g.lineWidth = 2.7 / scale
+      g.strokeStyle = '#ee3321'
+      g.setLineDash([7, 5])
+      g.stroke()
+      g.setLineDash([])
       sector(AXE.reach * t)
-      g.fillStyle = '#fd382357';g.fill()
-      g.strokeStyle = '#fff1b4';g.lineWidth = 1.5/scale;g.stroke()
+      g.fillStyle = '#fd382357'
+      g.fill()
+      g.strokeStyle = '#fff1b4'
+      g.lineWidth = 1.5 / scale
+      g.stroke()
       g.restore()
-      this.label(unit.x,unit.y*TILT-24,'!',gold,19)
+      this.label(unit.x, unit.y * TILT - 24, '!', gold, 19)
     }
     for (const side of SIDES) {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
       this.threat(hero, me === side, scale)
     }
-    this.items = this.items.filter(e => now - e.start < 800)
+    this.items = this.items.filter((e) => now - e.start < 800)
     for (const e of this.items) {
       const ms = now - e.start
       if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry') this.effect(e, ms, reduced)
     }
-    for (const side of [foe(me),me]) {
+    for (const side of [foe(me), me]) {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
-      g.save(); g.translate(hero.x, hero.y * TILT)
+      g.save()
+      g.translate(hero.x, hero.y * TILT)
       // Leave the sprite readable even when it stands in two danger areas.
       g.globalCompositeOperation = 'destination-out'
-      g.beginPath(); g.ellipse(0,-10,10,13,0,0,tau)
-      g.fillStyle = '#000c'; g.fill()
+      g.beginPath()
+      g.ellipse(0, -10, 10, 13, 0, 0, tau)
+      g.fillStyle = '#000c'
+      g.fill()
       g.globalCompositeOperation = 'source-over'
-      g.beginPath(); g.ellipse(0, 1, 14, 5, 0, 0, tau)
-      g.lineWidth = Math.max(2, 4 / scale); g.strokeStyle = '#13192eb3';g.stroke()
+      g.beginPath()
+      g.ellipse(0, 1, 14, 5, 0, 0, tau)
+      g.lineWidth = Math.max(2, 4 / scale)
+      g.strokeStyle = '#13192eb3'
+      g.stroke()
       g.lineWidth = Math.max(1, 2.2 / scale)
       g.strokeStyle = me === side ? '#ffe958' : '#ff5945'
-      g.stroke(); g.restore()
+      g.stroke()
+      g.restore()
     }
     g.restore()
-    for (const s of [foe(me),me]) {
+    for (const s of [foe(me), me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
-      const x = ox + hero.x * scale, y = oy + (hero.y * TILT - 30) * scale
+      const x = ox + hero.x * scale,
+        y = oy + (hero.y * TILT - 30) * scale
       if (s === me) {
-        const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * .005))
-        line(g, [[x-10, yy-14],[x+10, yy-14],[x+10,yy-10],[x, yy],[x-10, yy-10]], '#ffbf29', ink, 2.5)
-        line(g, [[x-9, yy-13],[x+9, yy-13],[x+9, yy-10],[x,yy-4],[x-9,yy-10]], gold)
-        line(g, [[x-9, yy-13],[x+9, yy-13],[x+9, yy-11],[x-9, yy-11]], '#fffceb')
+        const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * 0.005))
+        line(
+          g,
+          [
+            [x - 10, yy - 14],
+            [x + 10, yy - 14],
+            [x + 10, yy - 10],
+            [x, yy],
+            [x - 10, yy - 10],
+          ],
+          '#ffbf29',
+          ink,
+          2.5,
+        )
+        line(
+          g,
+          [
+            [x - 9, yy - 13],
+            [x + 9, yy - 13],
+            [x + 9, yy - 10],
+            [x, yy - 4],
+            [x - 9, yy - 10],
+          ],
+          gold,
+        )
+        line(
+          g,
+          [
+            [x - 9, yy - 13],
+            [x + 9, yy - 13],
+            [x + 9, yy - 11],
+            [x - 9, yy - 11],
+          ],
+          '#fffceb',
+        )
       } else {
-        g.fillStyle = ink; g.fillRect(x - 23, y - 11, 46, 7)
-        g.fillStyle = colors[s]; g.fillRect(x - 22, y - 10, 44 * hero.hp / (hero.back ? SOLDIER_HP : HERO_HP), 5)
+        g.fillStyle = ink
+        g.fillRect(x - 23, y - 11, 46, 7)
+        g.fillStyle = colors[s]
+        g.fillRect(
+          x - 22,
+          y - 10,
+          (44 * hero.hp) / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : HERO_HP),
+          5,
+        )
         if (x < 16 || x > w - 16 || y < 36 || y > h - 12) {
-          const dx = x - w / 2, dy = y - h / 2
+          const dx = x - w / 2,
+            dy = y - h / 2
           const m = Math.min((w / 2 - 27) / Math.abs(dx), (h / 2 - 94) / Math.abs(dy))
           g.save()
           g.translate(w / 2 + m * dx, h / 2 + m * dy)
           g.rotate(Math.atan2(dy, dx))
-          line(g, [[11,0],[-6,-9],[-3,0],[-6,9]], colors[foe(me)], ink, 2)
+          line(
+            g,
+            [
+              [11, 0],
+              [-6, -9],
+              [-3, 0],
+              [-6, 9],
+            ],
+            colors[foe(me)],
+            ink,
+            2,
+          )
           g.restore()
         }
       }
     }
-    if (f.size) for (const s of SIDES) {
-      const x = ox + CAMPS[s].x * scale, y = oy + (MID_CAMPS - 125) * scale
-      g.fillStyle = ink; g.fillRect(x - 43, y, 86, 9)
-      g.fillStyle = colors[s]; g.fillRect(x - 41, y + 2, f.camps[s] / CAMP_HP * 82, 5)
-    }
+    if (f.size)
+      for (const s of SIDES) {
+        const x = ox + CAMPS[s].x * scale,
+          y = oy + (MID_CAMPS - 125) * scale
+        g.fillStyle = ink
+        g.fillRect(x - 43, y, 86, 9)
+        g.fillStyle = colors[s]
+        g.fillRect(x - 41, y + 2, (f.camps[s] / CAMP_HP) * 82, 5)
+      }
     for (const e of this.items) {
       const age = (now - e.start) / 800
       if (e.kind !== 'hit' && !notices.includes(e.kind)) continue

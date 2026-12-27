@@ -1,0 +1,203 @@
+import { Rectangle, Texture } from 'pixi.js'
+import type { Side } from '../game/model'
+import type { Creature, Kind, Weapon } from '../game/content'
+import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
+
+type Figure = Kind | Creature | Weapon | 'mountedDragon'
+const ink = '#171835'
+function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean) {
+  const c = neutral ? '#b856d3' : colors[s],
+    d = neutral ? '#593778' : darks[s],
+    l = neutral ? '#f9bcff' : lights[s]
+  const go = pose === 'walk' || pose === 'cut',
+    rise = pose === 'lift'
+  const p = {
+    '#': ink,
+    c,
+    d,
+    l,
+    w: '#fffac7',
+    g: '#fac173',
+    s: '#628198',
+    h: '#b2ccd5',
+    m: '#809fb1',
+    b: '#8c4b37',
+    a: '#c58341',
+  }
+  if (['ufo', 'saucer', 'interceptor'].includes(id)) {
+    oval(g, '#15334266', 0, 1, 15, 4)
+    g.translate(0, go ? -22 : -20)
+    if (id === 'interceptor') g.scale(0.75, 0.75)
+    oval(g, ink, 0, 0, 20, 7)
+    oval(g, d, 0, 1, 18, 5)
+    oval(g, p.h, 0, -2, 17, 5)
+    oval(g, ink, 0, -6, 11, 8)
+    oval(g, c, 0, -6, 9, 6)
+    oval(g, l, 2, -8, 5, 3)
+    rect(g, p.w, 3, -10, 5, 2)
+    for (let i = -2; i <= 2; i++) rect(g, go ? l : p.g, i * 6 - 2, 0, 3, 2)
+    for (let i = -1; i <= 1; i++) rect(g, l, i * 6 - 2, 6, 3, go ? 5 : 3)
+    return
+  }
+  if (['tank', 'artillery', 'ram', 'catapult'].includes(id)) {
+    oval(g, '#15334255', 0, 1, 19, 4)
+    if (id === 'tank' || id === 'artillery') {
+      rect(g, ink, -17, -11, 34, 12)
+      rect(g, '#34435b', -15, -9, 30, 8)
+      for (let i = -12; i <= 12; i += 6) {
+        oval(g, p.s, i, -5, 3, 3)
+        rect(g, p.h, i + (go ? 1 : -1), -6, 2, 2)
+      }
+      rect(g, ink, -19, -16, 36, 9)
+      rect(g, c, -17, -14, 32, 5)
+      rect(g, l, -16, -14, 28, 2)
+      rect(g, ink, -11, -24, 22, 11)
+      rect(g, d, -9, -22, 18, 8)
+      rect(g, c, -8, -22, 16, 5)
+      rect(g, p.w, -6, -21, 4, 4)
+      g.translate(7, -17)
+      if (id === 'artillery') g.rotate(rise ? -0.8 : -0.49)
+      rect(g, ink, 0, -3, 21, 6)
+      rect(g, p.m, 0, -2, 20, 3)
+      rect(g, p.h, 1, -2, 18, 1)
+      rect(g, ink, 18, -4, 4, 8)
+    } else {
+      for (const x of [-9, 9]) {
+        oval(g, ink, x, -4, 6, 6)
+        oval(g, p.a, x, -4, 4, 4)
+        rect(g, p.w, x - 1, -5, 2, 2)
+      }
+      rect(g, ink, -15, -12, 31, 7)
+      rect(g, p.b, -14, -11, 29, 4)
+      rect(g, p.a, -12, -11, 22, 1)
+      if (id === 'ram') {
+        for (const x of [-11, 7]) rect(g, p.b, x, -18, 3, 11)
+        rect(g, ink, -15, -23, 33, 6)
+        rect(g, c, -14, -22, 31, 4)
+        rect(g, p.m, 14, -14, 6, 8)
+      } else {
+        g.translate(2, -10)
+        g.rotate(go ? 0.7 : -0.59)
+        rect(g, ink, -3, -19, 6, 21)
+        rect(g, p.a, -2, -18, 3, 19)
+        oval(g, ink, 0, -18, 6, 5)
+        oval(g, p.m, 1, -20, 4, 3)
+      }
+    }
+    return
+  }
+  if (id === 'dragon' || id === 'drake' || id === 'scout' || id === 'mountedDragon') {
+    oval(g, '#163b434f', 0, 0, 18, 4)
+    g.translate(0, go ? -19 : -17)
+    if (id === 'scout') g.scale(0.65, 0.65)
+    for (let j = 0; j < 16; j++) {
+      const y = Math.sin(j * 0.35) * 4
+      rect(g, ink, -j - 8, y - 2, 5, 5)
+      rect(g, c, -j - 7, y - 1, 3, 3)
+    }
+    for (const dir of [-1, 1]) {
+      g.save()
+      g.scale(dir, 1)
+      g.translate(1, -1)
+      g.rotate(rise ? -0.3 : go ? -0.12 : 0.29)
+      for (let j = 1; j < 20; j++) {
+        const y = -Math.round(j * 0.92),
+          size = Math.ceil((20 - j) * 0.72) + 3
+        rect(g, ink, j, y, 2, size)
+        rect(g, j % 6 < 2 ? l : d, j, y + 2, 1, size - 3)
+      }
+      g.restore()
+    }
+    oval(g, ink, 0, -2, 11, 8)
+    oval(g, c, 0, -3, 10, 6)
+    stamp(
+      g,
+      [
+        '..g...g.....',
+        '..gg..gg....',
+        '..#cccc#....',
+        '.##cllcc##..',
+        '#ccccc#w###.',
+        '#ccccccccc##',
+        '.##ggggggg#.',
+        '...#w####w..',
+      ],
+      5,
+      -11,
+      p,
+    )
+    rect(g, p.g, -3, -1, 8, 4)
+    if (id === 'mountedDragon') {
+      g.translate(-3, -6)
+      g.scale(0.72, 0.72)
+      drawKnight(g, s, false, pose, false, false, 'knight')
+    }
+    return
+  }
+  if (['wolf', 'swarm', 'beast', 'wolfRider', 'cavalry', 'horseBow'].includes(id)) {
+    const horse = id === 'horseBow' || id === 'cavalry'
+    const hide = horse ? '#b16b46' : id === 'beast' ? '#864c42' : '#6e7e92'
+    oval(g, '#15334255', 0, 1, 16, 4)
+    for (const x of [-9, 7]) rect(g, ink, x + (go ? 1 : -1), -7, 4, 9)
+    oval(g, ink, 0, -8, 14, 7)
+    oval(g, hide, 0, -8, 12, 5)
+    rect(g, ink, -15, -12, 6, 4)
+    rect(g, c, -6, -12, 10, 9)
+    stamp(
+      g,
+      [
+        '#....#.....',
+        '#m..#m#....',
+        '#mmmmmm##..',
+        '#mmmm#w###.',
+        '#mmmmmmmm##',
+        '#mmmmmmmmm#',
+        '.##cccc###.',
+        '..#ccc#....',
+      ],
+      6,
+      -17,
+      { ...p, m: hide },
+    )
+    if (['wolfRider', 'cavalry', 'horseBow'].includes(id)) {
+      g.translate(-3, -11)
+      drawKnight(g, s, hero, pose, false, false, id, neutral)
+    }
+    return
+  }
+  if (['troll', 'giant', 'titan', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
+  drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral)
+}
+
+// One shared sheet with lazily materialized poses. Allocate small pages so
+// first load and rematches don't paint a complete atlas for every possible era.
+export function basinAtlas() {
+  const cells = new Map<string, Texture>()
+  const tile = 64,
+    columns = 16
+  let sheet: Brush, base: Texture
+  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false) => {
+    const key = id + side + Number(hero) + pose + Number(neutral)
+    let texture = cells.get(key)
+    if (texture) return texture
+    const i = cells.size % (columns * columns)
+    if (!i) {
+      sheet = canvas(tile * columns, tile * columns)
+      base = Texture.from(sheet.canvas)
+      base.source.scaleMode = 'nearest'
+    }
+    const x = (i % columns) * tile,
+      y = Math.floor(i / columns) * tile
+    sheet.save()
+    sheet.beginPath()
+    sheet.rect(x, y, tile, tile)
+    sheet.clip()
+    sheet.translate(x + 32, y + 48)
+    sprite(sheet, id, side, pose, hero, neutral)
+    sheet.restore()
+    base.source.update()
+    texture = new Texture({ source: base.source, frame: new Rectangle(x, y, tile, tile) })
+    cells.set(key, texture)
+    return texture
+  }
+}
