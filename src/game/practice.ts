@@ -1,3 +1,4 @@
+import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
 import { LANDMARKS, FINALS, TYPES, isProject, type Plot } from './content'
@@ -68,6 +69,8 @@ export class Practice {
   private shelter() {
     const b = this.b,
       h = b.game.heroes[1]
+    const asset=b.units(1)[b.teams[1].major]
+    const repair=asset?.hp && asset.hp<TYPES[asset.kind].hp*.75
     const candidates: Vec[] = [home]
     for (const v of b.sites)
       if (v.owner === 1 && !v.contested && v.x > h.x + 245 && v.x >= MID.x && b.safe(v, 1)) candidates.push(v)
@@ -79,7 +82,8 @@ export class Practice {
       const screen = b.buildings.some(
         (p) => p.owner === 1 && online(p) && fortification(p.kind) && dist2(p, v) < 265 ** 2,
       )
-      return Math.abs(d - 670) + (screen ? -155 : 0)
+      const aid = repair && b.buildings.some(p=>p.owner===1 && p.beds&&!p.beds.closed && treats(p.kind,asset.kind) && dist2(v,p)<96**2)
+      return Math.abs(d - 670) + (screen ? -155 : 0) - (aid ? 385 : 0)
     }
     return candidates.sort((a, c) => score(a) - score(c))[0]
   }

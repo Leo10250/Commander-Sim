@@ -9,6 +9,9 @@ import { edgeOf, layout, solid } from '../game/rampart'
 import { previewCircuit } from './ramparts'
 import { tactics } from '../tactics'
 import { flag } from './terrain'
+import { careSite } from './aid'
+import { isSpecial,majorDetails,tell } from './majorFX'
+import { CARE } from '../game/care'
 
 const ink = '#11203a',
   gold = '#ffe176',
@@ -24,7 +27,13 @@ function path(g: Brush, z: Zone) {
     const a = Math.atan2(z.ty - z.y, z.tx - z.x)
     g.translate(z.x, z.y)
     g.rotate(a)
-    g.rect(0, -z.radius, Math.hypot(z.ty - z.y, z.tx - z.x), z.radius * 2)
+    const reach=Math.hypot(z.ty-z.y,z.tx-z.x)
+    if(z.kind==='charge'){
+      g.moveTo(0,-z.radius)
+      g.arc(reach,0,z.radius,-Math.PI/2,Math.PI/2)
+      g.lineTo(0,z.radius)
+      g.closePath()
+    }else g.rect(0,-z.radius,reach,z.radius*2)
   } else g.arc(z.tx, z.ty, z.radius, 0, tau)
 }
 
@@ -138,6 +147,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number) {
       g.fillRect(x, y, 4, Math.sin(i + a * 22) * 9 - 9)
     }
   }
+  tell(g,z,scale,own)
   g.restore()
   g.restore()
 }
@@ -147,6 +157,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   if (!v) return
   const h = f.heroes[me]
   const fighting=combatDanger(f,me)
+  const service=!fighting&&careSite(f,me)
+  const nearAsset=(p:Vec)=>SIDES.some(s=>{
+    const u=f.armies[s][v.teams[s].major]
+    return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
+  })
   const text = (at: Vec, dy: number, what: string, color = gold, size = 14) => {
     g.save()
     translate(g, at)
@@ -217,7 +232,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
       t(p.name) +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
-    if(!fighting || dist2(h,p)>150**2) text(p,dy,title,color,15)
+    if(!nearAsset(p)&&(!fighting || dist2(h,p)>150**2)) text(p,dy,title,color,15)
     if (nearby && (!friendly || p.contested)) {
       const reason=p.guarded ? say('Defeat the guards','击败守卫') : p.contested&&p.raising!==me ? t('contested') :
         p.raising===me ? say('Hold the ring','守住占领圈') : detail(p.name)
@@ -234,8 +249,24 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const dy = p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
     const busy = p.progress < 1 || p.upgrade
     const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
-    if (!fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2))))
+    if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2))))
       text(p, dy, label, paint(p.owner), 13)
+    if (service===p&&p.beds) {
+      const hue=p.beds.closed?'#ffb58f':'#95ffd4'
+      g.save()
+      g.setLineDash([8/scale,6/scale])
+      g.lineWidth=1.65/scale
+      ring(p,CARE.range,hue)
+      g.restore()
+      // Anchor treatment to the actual facility. Capacity and rates live
+      // in the comparison strip, clear of overlapping construction plots.
+      g.save()
+      translate(g,p)
+      g.scale(1/scale,1/scale)
+      g.fillStyle=ink;g.fillRect(-10,-27,20,20)
+      g.fillStyle=hue;g.fillRect(-7,-19,14,4);g.fillRect(-2,-24,4,14)
+      g.restore()
+    }
     if (busy || p.hp < p.max || p.down > 0) {
       bar(p, dy + 7, p.work ?? (p.progress < 1 ? p.progress : p.hp / p.max), busy ? gold : colors[p.owner])
     }
@@ -310,17 +341,6 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.restore()
       text(spot, v.sites.some((p) => dist2(spot, p) < 66 ** 2) ? 57 : -47, label, s === me ? gold : lights[s])
     }
-    for (const u of f.armies[s])
-      if (u.hp && u.kind && TYPES[u.kind].major) {
-        const ridden =
-          u.kind === 'dragon' &&
-          t1.path === 'mythic' &&
-          t1.phase === 3 &&
-          t1.secondary === 'industry' &&
-          t1.assetSlot !== t1.major
-        text(u, -46, t(ridden ? 'thunder' : u.kind), paint(s), 13)
-        bar(u, -40, u.hp / TYPES[u.kind].hp, lights[s])
-      }
   }
   const aim=tactics.preview
   if(aim){
@@ -431,11 +451,22 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.stroke()
     text(u, -32, '! ' + Math.ceil(q.left), '#ddff67')
   }
+  let trails=0
+  const limit=(f.size>=250||fighting)?6:16
+  // Keep hostile, actionable warnings on top of decorative trails.
   for (const z of v.zones) {
+    if(isSpecial(z))continue
+    if((z.kind==='arrow'||z.kind==='shot')&&trails++>=limit)continue
     threat(g, z, me, scale)
     if (z.kind === 'volley')
       text(z, -37, (z.owner === me ? '' : 'Q · ') + t('volley'), z.owner === me ? gold : '#ffaea3')
   }
+  g.save()
+  if(v.zones.some(z=>z.owner!==me&&isSpecial(z)))g.globalAlpha*=.38
+  for(const z of v.zones)if(z.owner===me&&isSpecial(z))threat(g,z,me,scale)
+  g.restore()
+  for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale)
+  majorDetails(g,f,me,scale,quiet,text)
 }
 
 type BuildingName = Parameters<typeof techLevel>[0]

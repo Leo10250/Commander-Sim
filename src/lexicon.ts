@@ -384,7 +384,7 @@ export const details = {
   cancelClaim: ['G to interrupt · Heavy to scrap a claimed tank', 'G 中断回收 · 重击摧毁敌方正在回收的坦克'],
   mend: ['Restore service', '恢复运作'],
   sail: ['Move your squad between piers', '让小队在码头间渡河'],
-  rally: ['Move part of the next wave here', '下波部分增援在此集结'],
+  rally: ['Stage up to half a wave here while safe', '安全时至多半波增援在此集结'],
   salvage: ['One captured tank', '一辆缴获的坦克'],
   egg: ['Raise one dragon', '孵化一条巨龙'],
   emitter: ['Add a beam to the next rush', '下次突进释放光束'],

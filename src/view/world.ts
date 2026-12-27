@@ -366,7 +366,8 @@ export class World {
           tech.assetSlot !== i
         if(tech?.major===i){
           // Keep both majors above common ranks, below the two players.
-          majors.push(()=>show(p,s,false,state,u.dir,u.hurt>.07,
+          const pose=tech.majorState.mode==='exposed'?'recoil':state
+          majors.push(()=>show(p,s,false,pose,u.dir,u.hurt>.07,
              !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind))
           continue
         }

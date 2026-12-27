@@ -124,6 +124,75 @@ export function apparatus(g: Brush, id: string, s: Side, pose: Pose) {
   const p = projection(s),
     move = pose === 'walk' || pose === 'cut',
     raise = pose === 'lift'
+  if (id==='troll' || id==='titan') {
+    const titan=id==='titan'
+    oval(g,'#142e426c',0,1,titan?23:17,5)
+    g.save()
+    g.scale(2,2)
+    // Stone shoulders and a cleft crest distinguish a titan from the
+    // tusked, club-wielding troll, even when neither is moving.
+    const skin=titan?{u:'#667694',v:'#40496c',h:'#b5cbd3',a:'#ffba68'}:
+      {u:'#73a249',v:'#40634a',h:'#b2d857',a:'#ce7752'}
+    const kit={...p,...skin}
+    const stride=pose==='walk'?1:pose==='stride'?-1:0
+    for(const d of [-1,1])stamp(g,['.####.','#uuvv#','#vuuu#','######'],d*(3+stride)-3,-3,kit)
+    g.translate(0,pose==='recoil'?2:move?1:0)
+    stamp(g,[
+      '....########....',
+      '..##lllllccc##..',
+      '.#lccccccccccd#.',
+      '#suuhhhuuuuuvvs#',
+      '#cvvhccclcuvvdc#',
+      '.#dvucccclddvd#.',
+      '..#uucdccduuv#..',
+      '...#vccgddvv#...',
+      '...#ddwggwdd#...',
+      '...#ccddcdcc#...',
+      '....########....',
+    ],-8,-13,{...kit,g:ember})
+    if(titan) {
+      stamp(g,[
+        '.##.....##..',
+        '.#h##.##h#..',
+        '.#hua#auh#..',
+        '.#huuauuh#..',
+        '##hhuauuh##.',
+        '#vhhuauuuuv#',
+        '#vv#####vvv#',
+        '.#v#eee#vv#.',
+        '.#vuuuuuuv#.',
+        '..#vvavvv#..',
+        '...######...',
+      ],-6,-20,kit)
+      for(const d of [-1,1]){
+        stamp(g,['..##.....','.#hu##...','.#hhuu###','##hlccuu#','#hcccllv#','#uccddcv#','.#######.'],d<0?-11:3,-16-(raise?4:0),kit)
+        stamp(g,['.#####.','#hhuuu#','#auuuv#','#vaauv#','#vvaav#','.#####.'],d<0?-12:6,raise?-21:-10,kit)
+      }
+    } else {
+      stamp(g,[
+        '....######....',
+        '...#acclla#...',
+        '...#lllllc#...',
+        '##.#huuhuu#.#.',
+        '#u#hhuuvvu##u#',
+        '.#uuv#wuvuuv#.',
+        '..#wuuuuuuw#..',
+        '..#wwvvvvww#..',
+        '...#vuuuvv#...',
+        '....######....',
+      ],-6,-18,kit)
+      stamp(g,['.####.','#cllc#','#cccd#','#dccd#','#uhhu#','#vuvv#','.####.'],-9,-11,kit)
+      g.save()
+      g.translate(6,-8)
+      g.rotate(raise?-.26:pose==='recoil'?1.4:.47)
+      rect(g,ink,-1,-8,3,12)
+      rect(g,'#cc8448',0,-8,1,11)
+      stamp(g,['.#####.','#swwws#','#avava#','#sssss#','#vaava#','.#####.'],-3,-12,kit)
+      g.restore()
+    }
+    g.restore()
+    return true
+  }
   if (id === 'aegisDrone' || id === 'repairDrone' || id === 'plasma') {
     const heavy = id === 'plasma',
       guard = id === 'aegisDrone'

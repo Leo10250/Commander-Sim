@@ -1,6 +1,7 @@
+import { affected,flight } from './skirmish'
 import type { Basin } from './basin'
 import type { BasinView } from './content'
-import { contain, online } from './map'
+import { armedPost, buildingRadius, contain, online, shotRange } from './map'
 import { CAMPS, dist2, foe, reserveSize, sign, waveLimit, type Side, type Vec } from './model'
 
 // Hundredths of a recruit per minute per initial position. Keep fractional
@@ -101,12 +102,16 @@ export class RecruitmentOffice {
 
   // At wave time the spatial grid can still describe the previous step.
   // Test actual bodies at the exact arrival point before spending anything.
-  private clear(s: Side, p: Vec) {
+  clear(s: Side, p: Vec) {
     const e = foe(s),
       h = this.b.game.heroes[e]
     if (h.hp && dist2(h, p) < 200 ** 2) return false
     if (this.b.units(e).some((u) => u.hp && dist2(u, p) < 180 ** 2)) return false
     if (this.b.creatures.some((m) => m.hp && dist2(m, p) < 132 ** 2)) return false
+    if(this.b.zones.some(z=>z.owner!==s && z.left>0 && !flight(z.kind) && z.kind!=='ward' && affected(z,p,12)))return false
+    // Even non-blocking workshops can completely obscure a new arrival.
+    if(this.b.buildings.some(q=>q.hp && q.span===undefined &&
+      dist2(p,q)<(q.owner!==s&&armedPost(q)?shotRange(q.kind):buildingRadius(q.kind)+5)**2))return false
     const bounded = { ...p }
     contain(bounded, this.b, s)
     return dist2(bounded, p) < 0.01

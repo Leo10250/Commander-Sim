@@ -8,6 +8,7 @@ import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
 import { doctrine, census } from '../game/doctrine'
+import { careName, majorMode } from './aid'
 import { detail, t, zh } from '../i18n'
 
 // Numbers here describe current rules and actual buildings. Use these same short
@@ -137,6 +138,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   } else if (target) {
     note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.span===undefined?target.max:segmentHP(target.kind==='gate',team.era)))
   }
+  if(k && careName(k) && a!=='mend') result=join(result,say('Care for ','休整 · ')+careName(k))
   return { main, result, note:blocked||note, blocked }
 }
 export function workText(f:Frame,b:Structure) {
@@ -153,8 +155,10 @@ export function majorText(f:Frame,s:Side) {
   const v=f.basin!, team=v.teams[s], slot=team.major
   if(slot>=0) {
     const u=f.armies[s][slot]
-    if (u?.kind && TYPES[u.kind].major)
-      return join(t(u.kind),slot===team.assetSlot?say('Captured','缴获'):say('Deployed','已出战'),pct((f.heroes[s].slot===slot ? f.heroes[s].hp : u.hp)/TYPES[u.kind].hp))
+    if (u?.kind && TYPES[u.kind].major) {
+      const hp=f.heroes[s].slot===slot?f.heroes[s].hp:u.hp
+      return join(say('Your ','我方')+t(u.kind)+' '+pct(hp/TYPES[u.kind].hp),slot===team.assetSlot&&say('Captured','缴获'),majorMode(f,s,u.kind,hp))
+    }
   }
   if (!team.path) return ''
   const name=t(majorFor(team.path))

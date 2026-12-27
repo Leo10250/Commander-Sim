@@ -30,6 +30,10 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     oval(g, '#15334266', 0, 1, 15, 4)
     g.translate(0, go ? -22 : -20)
     if (id === 'interceptor') g.scale(0.75, 0.75)
+    if(id==='ufo'){
+       for(const x of [-22,17])stamp(g,['.##..','#ss#.','#ll##','#cccc','#llll','.###.'],x,-6,p)
+       if(rise)oval(g,'#58ffceaa',0,8,9,7)
+    }
     oval(g, ink, 0, 0, 20, 7)
     oval(g, d, 0, 1, 18, 5)
     oval(g, p.h, 0, -2, 17, 5)
@@ -58,6 +62,10 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       rect(g, c, -8, -22, 16, 5)
       rect(g, p.w, -6, -21, 4, 4)
       g.translate(7, -17)
+      if (id==='tank'){
+        rect(g,ink,-22,-12,3,15);rect(g,c,-22,-11,10,6);rect(g,l,-22,-10,9,2)
+        if(rise)rect(g,'#ffd768',-7,-10,11,3)
+      }
       if (id === 'artillery') g.rotate(rise ? -0.8 : -0.49)
       rect(g, ink, 0, -3, 21, 6)
       rect(g, p.m, 0, -2, 20, 3)
@@ -179,9 +187,19 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     }
     return
   }
-  if (['troll', 'giant', 'titan', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
+  if(id==='wizard'){
+    oval(g,'#c477ffa0',0,-2,14,4)
+    for(const x of [-13,-10,10,13]){
+      const y=rise?-25:-14+(Math.abs(x)===13?4:0)
+      stamp(g,['.l.','lwl','.l.'],x,y,p)
+    }
+  }
+  if (['giant', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
   drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral,era)
   if(!neutral)livery(g,id,s,pose,team)
+  if(id==='wizard'){
+    stamp(g,['.........##....','.......##m#....','......#mm#.....','.....#mlm#.....','....#mlmlm#....','...#mlwwwlm#...','..##lcccccc##..','.#############.'],-7,rise?-28:-26,{...p,m:'#904acb'})
+  }
 }
 
 // One shared sheet with lazily materialized poses. Allocate small pages so

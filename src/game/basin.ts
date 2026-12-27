@@ -47,6 +47,7 @@ import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
+import { Recovery } from './care'
 import { graduate } from './doctrine'
 import { Practice } from './practice'
 import { Cohesion, signals } from './cohesion'
@@ -64,6 +65,7 @@ function setup(plan: Loadout, size: number): TeamView {
     commitAt: 0,
     crew: -1,
     supply: initialSupply(),
+    aid:{post:-1,wait:0,interrupt:-1,restored:0},
     editing: -1,
     native: false,
     available: true,
@@ -77,6 +79,7 @@ function setup(plan: Loadout, size: number): TeamView {
     asset: null,
     assetSlot: -1,
     major: -1,
+    majorState:{mode:'advance',deployed:-1,impact:-1,openUntil:-1},
     pin: null,
     pinned: 0,
     squads:[null,null,null],
@@ -138,6 +141,7 @@ export class Basin implements BasinView {
   readonly first: Side
   readonly practice:Practice
   get botReturning(){return this.practice.withdrawing}
+  readonly recovery=new Recovery(this)
   readonly cohesion=new Cohesion(this)
 
   constructor(game: Battle, config: Scenario) {
@@ -212,7 +216,7 @@ export class Basin implements BasinView {
     t.horn = 0
     if (t.plan.specialty === 'warlord') {
       for (const u of this.units(h.side))
-        if (u.hp && dist2(h,u)<SKILLS.hornRadius**2) u.hp=Math.min(TYPES[u.kind].hp,u.hp+SKILLS.hornHeal)
+        if (u.hp && !TYPES[u.kind].major && !u.recovering && dist2(h,u)<SKILLS.hornRadius**2) u.hp=Math.min(TYPES[u.kind].hp,u.hp+SKILLS.hornHeal)
     }
     return true
   }
@@ -253,7 +257,7 @@ export class Basin implements BasinView {
   waveDestination(s: Side) {
     const t = this.teams[s]
     const v = t.escort ? (this.returnPoint(s) ?? this.sites[t.rally]) : this.sites[t.rally]
-    return v && v.owner === s && !v.contested && this.safe(v, s) ? v : undefined
+    return v && v.owner === s && !v.contested && this.supply.clear(s,v) ? v : undefined
   }
 
   arrive(u: Infantry, _index: number, point: Vec) {
@@ -285,7 +289,7 @@ export class Basin implements BasinView {
     return this.sites
       .filter(
         (v) =>
-          v.owner === s && !v.contested && ['ashwick', 'bramble', 'outpost'].includes(v.name) && this.safe(v, s),
+          v.owner === s && !v.contested && ['ashwick', 'bramble', 'outpost'].includes(v.name) && this.supply.clear(s,v),
       )
       .sort((a, b) => dist2(a, this.game.heroes[s]) - dist2(b, this.game.heroes[s]))[0]
   }
@@ -306,9 +310,15 @@ export class Basin implements BasinView {
     u.wait = Math.max(0.4, u.wait)
     u.trained = true
     if (k === 'archer' && !this.teams[u.side].firstBow) this.teams[u.side].firstBow = this.game.tick
-    if (TYPES[k].major) this.teams[u.side].major = u.slot
+    if (TYPES[k].major) {
+      const t=this.teams[u.side]
+      t.major = u.slot
+      t.majorState={mode:'advance',deployed:this.game.tick,impact:-1,openUntil:-1}
+      u.rotation=undefined
+    }
   }
   lost(u: Infantry) {
+    this.recovery.release(u)
     this.cohesion.lost(u)
     u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
     const t = this.teams[u.side]
@@ -358,7 +368,7 @@ export class Basin implements BasinView {
     const candidates = this.units(s).filter(
       (u) =>
         u.hp &&
-        !u.duty &&
+        !u.duty && !u.recovering &&
         !u.group &&
         u.slot !== t.assetSlot &&
         u.slot !== t.major &&
@@ -485,8 +495,18 @@ export class Basin implements BasinView {
     maneuver(this, s, group)
   }
   after() {
+    this.recovery.update()
+    // Resolve visible status from actual locks and control after movement.
     for (const s of SIDES) {
       const t = this.teams[s]
+      const major = this.units(s)[t.major]
+      if(major) {
+        const state=t.majorState
+        if(this.game.heroes[s].slot===major.slot)state.mode='control'
+        else if(major.recovering)state.mode='aid'
+        else if(this.fight.locked(major))state.mode='windup'
+        else if(major.stun>0||state.openUntil>this.game.tick)state.mode='exposed'
+      }
       t.pinned = 0
       updateSquads(this,s)
       const h=this.game.heroes[s]

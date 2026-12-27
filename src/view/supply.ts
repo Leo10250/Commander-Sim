@@ -1,3 +1,4 @@
+import { aidDetail } from './aid'
 import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
@@ -103,7 +104,8 @@ export class SupplyCard {
       ${row(progress,roll.armed+' / '+roll.total+join(roll.branch>0&&say(' · Branch ',' · 分支 ')+roll.branch))}
       ${roster?' <section class="composition">'+roster+'</section>':''}
       ${row(say('On assignment','执行任务中')+' '+roll.unavailable, say('Veterans','老兵')+' '+roll.veterans)}
-      <p>${say('Merit · 4 veteran / 10 elite · No combat bonus','战功 · 4 点晋升老兵 / 10 点晋升精锐 · 无战力加成')}</p>`
+      <p>${say('Merit · 4 veteran / 10 elite · No combat bonus','战功 · 4 点晋升老兵 / 10 点晋升精锐 · 无战力加成')}</p>
+      ${s===this.me?'<p>'+aidDetail(f,s)+'</p>':''}`
     if (html !== this.cache) {
       this.el.innerHTML = html
       this.cache = html

@@ -2,7 +2,7 @@ import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, SIDES, type Vec } from './model'
 import {
-  ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
+  ACTIONS, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
   KINDS,FAMILIES,
   PATHS,
@@ -98,7 +98,13 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.signals.risk,-1,v.buildings.length-1) || !integer(t.signals.attack,-1,72000) ||
       (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||
       !worker(t.assetSlot) ||
-      !worker(t.major) ||
+      !worker(t.major) || !t.majorState || !MAJOR_ACTIONS.includes(t.majorState.mode) ||
+      (t.majorState.strike!==undefined && (!t.majorState.strike || !point(t.majorState.strike.from) ||
+        !point(t.majorState.strike.to) || !number(t.majorState.strike.radius,1,200)))||
+      !integer(t.majorState.deployed,-1,72000) || !integer(t.majorState.impact,-1,72000) ||
+      !integer(t.majorState.openUntil,-1,72900) ||
+      !t.aid|| !integer(t.aid.post,-1,v.buildings.length-1)||!integer(t.aid.wait,0,8)||
+      !integer(t.aid.interrupt,-1,72000)||!number(t.aid.restored)||
       !worker(t.captain) ||
       !integer(t.captainSerial,0,1e6) || (t.captain<0)!==(t.captainSerial===0) ||
       !integer(t.exploits, -1, 1e6) ||
@@ -183,6 +189,7 @@ export function validBasin(v: BasinView, n: number) {
         SIDES.includes(p.owner) &&
         BUILDINGS.includes(p.kind) &&
         (p.vacant===undefined || (p.vacant===true && p.hp===0 && p.worker===-1 && !p.upgrade)) &&
+        (p.beds===undefined || (!!p.beds&&integer(p.beds.regular,0,5)&&typeof p.beds.major==='boolean'&&typeof p.beds.closed==='boolean'))&&
         (p.stalled === undefined || typeof p.stalled === 'boolean') &&
         integer(p.site, -1, 9) &&
         number(p.hp) &&
@@ -221,6 +228,7 @@ export function validBasin(v: BasinView, n: number) {
         point(z) &&
         point({ x: z.tx, y: z.ty }) &&
         integer(z.owner, -1, 1) &&
+        (z.brake===undefined || (z.kind==='dive' && typeof z.brake==='boolean')) &&
         WARNINGS.includes(z.kind) && (z.trail===undefined || KINDS.includes(z.trail)) &&
         number(z.radius, 0, 420) &&
         number(z.left) &&

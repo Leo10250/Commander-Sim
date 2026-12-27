@@ -1,5 +1,5 @@
 import { CAMPS, TILT, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { TYPES, type Kind } from '../game/content'
+import type { Kind } from '../game/content'
 import { online } from '../game/map'
 import { lights, colors, rect, type Brush } from './art'
 import { guidance, danger } from './guidance'
@@ -103,7 +103,7 @@ export class Feedback {
         if (age >= 127 || !unit?.hp || unit.kind !== q.kind) continue
         ring(unit, 14, lights[s])
         dust(unit, -12, '#edfff8')
-        if (dist2(unit, h) > 58 ** 2 && (q.kind === 'archer' || TYPES[q.kind].major)) {
+        if (dist2(unit, h) > 58 ** 2 && q.kind === 'archer') {
           g.save()
           g.translate(unit.x, unit.y * TILT)
           g.scale(1 / scale, 1 / scale)

@@ -1,3 +1,5 @@
+import {TYPES, type Kind} from './game/content'
+import {affected} from './game/skirmish'
 import { dist2, type Frame, type Side } from './game/model'
 
 // Short, procedural combat cues. No external audio files or music are required.
@@ -74,6 +76,28 @@ export class Sound {
     this.sweep(1760, 1680, 0.18, 0.08)
   }
 
+  private major(k:Kind, volume:number){
+    switch(k){
+      case 'tank':
+        for(let j=0;j<3;j++)this.sweep(420,73,.16,volume,'noise',j*.073)
+        this.sweep(88,195,.39,.69*volume,'sawtooth')
+        break
+      case 'dragon':
+        this.sweep(125,62,.66,volume,'sawtooth')
+        this.sweep(1270,218,.58,volume,'noise')
+        break
+      case 'wizard':
+        this.sweep(414,1960,.53,volume,'sine')
+        this.sweep(472,1948,.57,volume*.52,'triangle')
+        break
+      case 'ufo':
+        this.sweep(1460,180,.41,volume,'triangle')
+        this.sweep(985,420,.18,volume,'triangle',.21)
+        break
+      case 'troll': this.sweep(380,122,.42,volume,'noise');this.sweep(120,57,.3,volume,'triangle',.16);break
+      case 'titan': this.sweep(86,47,.57,volume,'sawtooth');this.sweep(760,83,.44,volume,'noise');break
+    }
+  }
   frame(f: Frame, self: Side) {
     const teamNow=f.basin?.teams[self]
     const last=this.stage
@@ -96,7 +120,7 @@ export class Sound {
     if (f.basin) {
       const b = f.basin,
         team = b.teams[self]
-      const warning = b.zones.find(
+      const warning = b.zones.find(z=>z.owner!==self && z.trail&&TYPES[z.trail].major && z.kind===TYPES[z.trail].attack&&affected(z,me,110)) ?? b.zones.find(
         (z) =>
           z.owner !== self &&
           z.total > 0.5 &&
@@ -106,7 +130,17 @@ export class Sound {
           (z.tx - me.x) ** 2 + (z.ty - me.y) ** 2 < (z.radius + 110) ** 2,
       )
       const key = warning ? warning.kind + warning.owner + '/' + warning.source : ''
-      if (key && key !== this.threat) {
+      if(last&&last.round===f.round&&f.tick-last.tick<65 && !warning) {
+        for(const s of [self,(1-self) as Side]){
+          const q=b.teams[s],unit=f.armies[s][q.major]
+          if(unit?.kind&&q.majorState.deployed>last.tick&&q.majorState.deployed<=f.tick){
+            this.major(unit.kind,.072)
+            break
+          }
+        }
+      }
+      if(key && key!==this.threat && warning?.trail && TYPES[warning.trail].major)this.major(warning.trail,.16)
+      else if (key && key !== this.threat) {
         this.sweep(128, 390, 0.29, 0.13, 'triangle')
         this.sweep(3800, 1900, 0.19, 0.1, 'noise')
       }

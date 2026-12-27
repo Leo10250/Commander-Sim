@@ -1,6 +1,7 @@
 import { SMITH_INTERVAL } from './content'
 import { hornInterval } from './skillRules'
 import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
+import { majorIntent } from './majors'
 import { rotationGoal } from './rotation'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
@@ -25,7 +26,7 @@ import { aroundAllies, buildingRadius, fortification, station, waypoint } from '
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
 const marks = new WeakMap<Infantry, Target>()
-function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
+function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
   const s = u.side,
     e = foe(s),
     t = b.teams[s],
@@ -52,10 +53,11 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
     g.campHit(e, kind === 'ram' ? 25 : big ? 15 : spec.reach > 100 ? 4 : 7, u)
   } else if (big) {
     const lane = kind === 'charge' || kind === 'beam'
+    const reach = short && kind==='charge' ? Math.min(114,Math.sqrt(dist2(u,at))+17) : spec.reach+20
     const to = lane
-      ? { x: u.x + Math.cos(u.dir) * (spec.reach + 20), y: u.y + Math.sin(u.dir) * (spec.reach + 20) }
+      ? { x: u.x + Math.cos(u.dir) * reach, y: u.y + Math.sin(u.dir) * reach }
       : mark
-    const radius = lane ? 26 : kind === 'shell' ? (glow ? 84 : 55) : u.kind === 'titan' ? 92 : 64
+    const radius = lane ? (kind==='charge'?32:26) : kind === 'shell' ? (glow ? 84 : 55) : u.kind === 'titan' ? 92 : 64
     if (
       !b.fight.warn(
         kind,
@@ -179,6 +181,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     u.retiring -= dt
     u.vx = u.vy = 0
     u.moving = false
+    if (u.recovering&&b.recovery.waiting(u))continue
     if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u)) continue
     const k = u.kind,
       spec = TYPES[k]
@@ -246,14 +249,27 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     // An unsupported archer must enter the siege ring before shooting.
     // Otherwise the last ground unit can stand at maximum range forever.
     const siegeReach = Math.min(CAMP_RADIUS + spec.reach - 5, g.exposed[e] ? Infinity : SIEGE_RADIUS - 5)
+    const intent = spec.major ? majorIntent(b,u,aim,recall,!!pin,advance) : undefined
+    if(intent) {
+      team.majorState.mode=intent.mode
+      // A tank and a diving dragon must never lunge out of Hold to pursue
+      // a unit that has stepped outside the defensive station.
+      if(aim && (k==='tank'||k==='dragon') && (hero.post||follow)) {
+        const input=g.inputs[s]
+        const leaving=follow&&hero.moving&&((aim.x-u.x)*input.dx+(aim.y-u.y)*input.dy)<-1
+        if(leaving||!group.canPursue(aim,follow))intent.fire=false
+        if(k==='tank')intent.short=true
+      }
+    }
+    const range=intent?.short&&k==='tank'?114:spec.reach
     const close = mark
-      ? dist2(u, aim!) <= (spec.reach + radius) ** 2
+      ? dist2(u, aim!) <= (range + radius) ** 2
       : advance &&
         !spec.air &&
         spec.attack !== 'heal' &&
         dist2(u, camp) < siegeReach ** 2 &&
         (spec.attack === 'shell' || !b.blocked(u, camp, s))
-    if (mark && !close && !pin && !u.duty) {
+    if (mark && !close && !pin && !u.duty && intent?.fire!==false) {
       const may =
         advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
@@ -269,17 +285,18 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       const turning = k === 'tank' && Math.abs(delta) > 0.115
       if (turning)
         u.dir = Math.atan2(Math.sin(u.dir + Math.sign(delta) * 0.073), Math.cos(u.dir + Math.sign(delta) * 0.073))
-      if (u.wait <= 0 && !turning) {
-        hurt(b, u, mark)
+      if(turning && intent?.fire)team.majorState.mode='turn'
+      if (u.wait <= 0 && !turning && intent?.fire!==false) {
+        hurt(b, u, mark,intent?.short)
         if (smith) u.wait *= SMITH_INTERVAL
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
-      if (segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
+      if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
         tx = u.x
         ty = u.y
       }
     }
-    if (raid && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
+    if (raid && !spec.major && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
       tx = u.x - dir * 115
       ty = u.y + Math.sign(u.row) * 65
     }
@@ -298,7 +315,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
          ty=train.y+Math.sin(angle)*56+Math.cos(angle)*((u.slot%5-2)*17)
        }
     }
-    const rotation = rotationGoal(b, u, advance, recall)
+    const rotation = intent?.move ?? rotationGoal(b, u, advance, recall)
     if (rotation) {
       tx = rotation.x
       ty = rotation.y
@@ -317,8 +334,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const destination={x:tx,y:ty}
     const stationGoal=spec.air||u.duty||advance?destination:station(active,destination,b.freeze)
     const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze)
-    const steer=spec.air||close?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
-    const goal = spec.air || close ? path : aroundAllies(u,steer,b,s,u.duty)
+    const onStation=close&&!rotation
+    const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
+    const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
     const pace = u.speed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
@@ -344,6 +362,10 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     u.vx = vx * scale
     u.vy = vy * scale
     u.moving = u.vx * u.vx + u.vy * u.vy > 145
-    if (!close && u.moving) u.dir = Math.atan2(dy, dx)
+    if (!close && intent?.face!==undefined) {
+      const offset=intent.face-u.dir,delta=Math.atan2(Math.sin(offset),Math.cos(offset))
+      const dir=u.dir+clamp(delta,-.073,.073)
+      u.dir=Math.atan2(Math.sin(dir),Math.cos(dir))
+    } else if (!close && u.moving)u.dir=Math.atan2(dy,dx)
   }
 }

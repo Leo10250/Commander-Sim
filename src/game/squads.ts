@@ -68,7 +68,7 @@ export function destination(
 export function reserved(b: Basin, u: Infantry) {
   const t = b.teams[u.side]
   return !!(
-    u.duty ||
+    u.duty || u.recovering ||
     u.stun > 0 ||
     b.fight.locked(u) ||
     b.game.army.chops[u.side]?.slot === u.slot ||

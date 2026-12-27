@@ -560,7 +560,7 @@ export class Army {
     for (const u of units) {
       if (
         !u.hp ||
-        (world.basin ? u.kind !== 'axe' || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||
+        (world.basin ? u.kind !== 'axe' || u.recovering || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||
         u.stun > 0 ||
         u.wait > 0
       )

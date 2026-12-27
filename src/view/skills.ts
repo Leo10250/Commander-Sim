@@ -339,7 +339,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
             specialty === 'warlord'
               ? join(
                   t(specialty),
-                  say('Heal allies +', '友军恢复 +') + rule.hornHeal,
+                  say('Active regulars +', '未休整普通兵恢复 +') + rule.hornHeal,
                   say('Radius ', '半径 ') + rule.hornRadius,
                 )
               : '',

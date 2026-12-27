@@ -19,6 +19,7 @@ import {
 } from '../game/model'
 import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
+import { escapeCue } from './majorFX'
 import { fieldDetails } from './basinFX'
 import { attackShape } from '../game/weapons'
 import { TYPES } from '../game/content'
@@ -355,6 +356,7 @@ export class Effects {
       const ms = now - e.start
       if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry') this.effect(e, ms, reduced)
     }
+    const reaction=escapeCue(f,me)
     for (const side of [foe(me), me]) {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
@@ -373,7 +375,7 @@ export class Effects {
       g.strokeStyle = '#13192eb3'
       g.stroke()
       g.lineWidth = Math.max(1, 2.2 / scale)
-      g.strokeStyle = me === side ? '#ffe958' : '#ff5945'
+      g.strokeStyle = me === side ? (reaction?'#ff795b':'#ffe958') : '#ff5945'
       g.stroke()
       g.restore()
     }
@@ -384,6 +386,17 @@ export class Effects {
       const x = ox + hero.x * scale,
         y = oy + (hero.y * TILT - 30) * scale
       if (s === me) {
+        if(reaction){
+          const yy=oy+hero.y*TILT*scale+68
+          g.save()
+          g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
+          g.textAlign='center'
+          const width=Math.ceil(g.measureText(reaction).width)+16
+          g.fillStyle='#2f162bf7';g.fillRect(x-width/2,yy-15,width,23)
+          g.fillStyle='#ff7250';g.fillRect(x-width/2,yy-16,width,2)
+          g.fillStyle='#fff3cf';g.fillText(reaction,x,yy+1)
+          g.restore()
+        }
         const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * 0.005))
         line(
           g,

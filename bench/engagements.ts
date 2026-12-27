@@ -1,3 +1,4 @@
+import {formations} from '../src/game/doctrine'
 import type { Battle } from '../src/game/battle'
 import { TYPES, type Kind, type Owner, type Path, type Structure } from '../src/game/content'
 import { CAMPS,CAMP_HP, SIDES, type Side, type Vec } from '../src/game/model'
@@ -12,6 +13,7 @@ export type Contact = Vec & {
   killed: boolean
   late: string[]
   camp?: boolean
+  current?: string
 }
 
 export function windows(hits: Contact[]) {
@@ -74,14 +76,14 @@ const capstones: Record<Path, Kind> = {
   modern:'artillery', alien:'interceptor', magic:'mage', mythic:'scout', horde:'swarm', monster:'giant',
 }
 type Participant = Vec & { side?: Side; owner?: Owner; kind?: string; slot?: number }
-type Deployment = { slot: number; kind: Kind; source: string; at: number; contact?: number; death?: number }
+type Deployment = { slot: number; kind: Kind; source: string; at: number; contact?: number; combat?:number; death?: number; attacks:number; damage:number; lastStrike?:number; healedFor:number }
 
 // Only the benchmark installs observers. No counters or callbacks on the
 // shipped combat hot path. These work with the archived baseline as well.
 export function observe(g: Battle) {
   const b = g.basin!
   const metrics = SIDES.map((s) => ({
-    startPool:g.army.reserves[s],deaths:0,firstEmpty:0,emptySeconds:0,firstCounter:0,refilled:0,
+    recoveredFor:0,startPool:g.army.reserves[s],deaths:0,firstEmpty:0,emptySeconds:0,firstCounter:0,refilled:0,
     byMinute:[] as {second:number; produced:number; deaths:number; field:number; reserves:number}[],
     hits: [] as Contact[], deployments: [] as Deployment[],
     eras: [] as { at: number; live: number; reserves: number; eligible: number }[],
@@ -108,12 +110,32 @@ export function observe(g: Battle) {
     const attacker = from.side ?? from.owner, defender = to.side ?? to.owner
     if (damage <= 0 || attacker == null || attacker === -1 || defender == null || defender === -1 || attacker === defender) return
     for (const s of SIDES) {
-      const label = late(s, s === attacker ? from : to)
+      const actor=s===attacker?from:to
+      const label=late(s,actor)
+      const t=b.teams[s]
+      // The old one-kind proxy remains available for matched comparisons.
+      // v1 counts all live final-branch graduates, ignoring family-only mages.
+      const k=actor.kind as Kind
+      const body=k && actor.slot!=null && actor.slot>=0 && Object.hasOwn(TYPES,k)
+      const current=body&&TYPES[k].major ? label :
+        body&&t.phase>=2&&t.path&&formations[t.path].some(([role])=>role===k)?
+        (actor.slot===t.assetSlot?'captured-':'native-')+k:''
+      const asset=metrics[s].deployments.at(-1)
+      if(!camp&&asset&&body&&asset.slot===actor.slot&&asset.kind===k&&asset.combat==null)
+        asset.combat=sec(g.tick)
+      if(s===attacker && label){
+        const major=metrics[s].deployments.at(-1)
+        if(major && from.kind===major.kind && from.slot===major.slot){
+          if(major.lastStrike!==sec(g.tick))major.attacks++
+          major.lastStrike=sec(g.tick)
+          major.damage+=damage
+        }
+      }
       if (b.teams[s].era < 3) {
         if (label.startsWith('captured-')) metrics[s].preIV++
         continue
       }
-      metrics[s].hits.push({ tick:g.tick, attacker, damage, killed, x:to.x, y:to.y, camp, late: label ? [label] : [] })
+      metrics[s].hits.push({ tick:g.tick, attacker, damage, killed, x:to.x, y:to.y, camp, current, late: label ? [label] : [] })
     }
   }
   const hurt = b.fight.hurt.bind(b.fight)
@@ -155,7 +177,7 @@ export function observe(g: Battle) {
     if (before !== k && u.kind === k && TYPES[k].major) {
       const t = b.teams[u.side]
       const stolen = t.assetSlot === u.slot || b.loot.some((p) => p.owner === u.side && (p.kind === 'egg' || p.kind === 'salvage'))
-      metrics[u.side].deployments.push({at:sec(g.tick),slot:u.slot,kind:k,source:stolen?'captured':'native'})
+      metrics[u.side].deployments.push({at:sec(g.tick),slot:u.slot,kind:k,attacks:0,damage:0,healedFor:0,source:stolen?'captured':'native'})
     }
   }
   const loss = b.lost.bind(b)
@@ -175,6 +197,9 @@ export function observe(g: Battle) {
     sample() {
       for (const s of SIDES) {
         const m = metrics[s], t = b.teams[s], h = g.heroes[s]
+        m.recoveredFor=Math.round(t.aid?.restored??0)
+        const major=m.deployments.at(-1)
+        if(major && t.aid && t.aid.post>=0 && major.slot===t.major)major.healedFor+=.5
         if (!g.army.reserves[s]) {
           if(!m.firstEmpty)m.firstEmpty=sec(g.tick)
           m.emptySeconds+=.5
@@ -208,14 +233,16 @@ export function observe(g: Battle) {
     },
     result(s: Side) {
       const {hits, pending, ...report} = metrics[s]
-      const engagements = windows(hits)
+      const reference=windows(hits).filter(w=>w.substantial)
+      const legacy={fights:reference.length,active:reference.reduce((n,w)=>n+w.active,0),engagements:reference}
+      const engagements = windows(hits.map(h=>({...h,late:h.current?[h.current]:[]})))
       const substantial = engagements.filter((w) => w.substantial)
       const d = report.deployments[0]
       const reason = substantial.length >= 2 ? 'repeat' : !report.eras[2] ? 'early end'
         : !report.eras[2].live && !report.eras[2].reserves ? 'empty at IV'
         : !d ? (report.blocked ? 'slot' : report.uncrewed ? 'crew' : report.stopped ? 'offline' : 'no finished branch')
-        : !d.contact ? 'no contact' : d.death ? 'major lost' : 'single or short fight'
-      return { ...report,...economy(s), branch:b.teams[s].phase >= 2 ? b.teams[s].path : null,
+        : !d.combat ? 'no contact' : d.death ? 'major lost' : 'single or short fight'
+      return { ...report,...economy(s), legacy, branch:b.teams[s].phase >= 2 ? b.teams[s].path : null,
         downs:g.heroes[s].downs, firstBow:sec(b.teams[s].firstBow), left:d ? +(sec(g.tick)-d.at).toFixed(1) : null,
         fights:substantial.length, active:substantial.reduce((sum,f) => sum+f.active,0), reason, engagements }
     },

@@ -56,6 +56,23 @@ Majors retain the personal tell, impact and punishable recovery in 42. Avoid exp
 
 A safe forward settlement may stage reinforcements, recovery and commander returns. Check moving danger and solid buildings at departure. A contested or unsafe site cannot provide protected staging. Keep home fallback and safe wave rules. Distance and access create logistical cost.
 
+### How to withdraw and recover
+
+1. Face back toward an owned, safe village or forward outpost and press **1**. Use a working building appropriate to the troop. Landmarks can serve the local formation. Press **G** at the flag of a different secure village or outpost to change the rally.
+2. Stop next to it and press **2**. The dotted mint circle shows the radius of 146 world units. Five eligible ordinary troops and one compatible major can recover at once. A ready crew, construction worker or infected soldier must resolve that duty or danger first. The last hit delays treatment by eight seconds. An attack delays it by three. Patients cannot attack, retrain or work.
+3. Read the major's HP, current action and time to full at upper left. Press **Z** to find its nearest working service and occupancy. Press **3** to break off and fight. A hit, losing the facility, damage to it or a contest can also end treatment. Warlord horn restores active ordinary soldiers only. Kills are permanent.
+4. A returning commander seeks the nearest safe owned village or outpost. A wave may deploy up to half its wave limit at the rally. An enemy battery covering the exact arrival point, an incoming harmful attack, bodies, water or masonry can close a forward approach. Supplies still travel from home when forward staging is unsafe.
+
+| Warning | Response and counter |
+| --- | --- |
+| Tank treads | Sidestep the fixed lane and nose. Brace pikes and hit the rear when it reverses. |
+| Beam with chevrons | Leave the marked lane. Cover the strafe with ranged troops. |
+| Spell rune | Bash the caster or leave the circle. A successful cast shields its position. |
+| Dragon wings | Leave the fire circle. The small ring marks the landing. Concentrated troops can force a shorter swoop. Walls invite a full dive. Shoot or strike during the landing. |
+| Four or eight notches | Leave the troll or titan's circle. Respect the knockback, then rush back in as the attacker recovers. |
+
+The amber bar below a major marks a brief opening. A tank can be stopped by masonry, water or braced pikes. Once underway, a ram resists an interrupt. Other major windups can be interrupted. A new Follow respects the commander’s current movement, even in the siege ring.
+
 **60 remains conditional.** Keep a single native deployment, shared major slot, real crew, support chain and salvage. Reconsider only if premature losses persist across multiple sizes, seeds and policies after survival and recovery. Compare one extra new life with a 120–180 s preparation and a working final landmark separately before any adoption. Short lifetimes in an unsupported rush alone are insufficient. Keep X1 off. No artificial camp HP increases.
 
 ## 59 and 69–71 · A shared living world

@@ -16,7 +16,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, machine, type HazardKind, type Kind, type Mob, type Owner, type Structure, type Zone } from './content'
-import { buildingRadius, fortification, online, isWater, shotRange } from './map'
+import { armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
 import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, WALL_BODY, WALL_FACE } from './rampart'
 import { attackShape, inShape, segment } from './weapons'
 
@@ -26,11 +26,21 @@ export const isLane = (k: HazardKind) => k === 'charge' || k === 'beam' || k ===
 export const flight = (k: HazardKind) => k === 'shot' || k === 'arrow'
 export const affected = (z: Zone, p: Vec, r = 0) =>
   isLane(z.kind)
-    ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r)
+    ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r) ||
+      (z.kind==='charge' && (p.x-z.tx)**2+(p.y-z.ty)**2<=(z.radius+r)**2)
     : (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2
 const obstacle = (b: Structure, s: Side) => solid(b) && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
 const normalShot = (k: HazardKind) => k === 'towerShot' || k === 'shell' || k === 'volley'
 const STEP = 1 / 30
+
+// Dragons swoop toward a marked patch of fire. They brake early enough
+// for escorts to keep up. Both clients see the fixed landing spot.
+export function diveLanding(z:Zone):Vec{
+  if(!z.brake)return {x:z.tx,y:z.ty}
+  const d=Math.hypot(z.tx-z.x,z.ty-z.y)
+  const ratio=d>0?Math.min(.78, Math.max(.26,1-60/d),79/d):0
+  return {x:z.x+(z.tx-z.x)*ratio,y:z.y+(z.ty-z.y)*ratio}
+}
 
 export class Skirmish {
   private b: Basin
@@ -87,6 +97,7 @@ export class Skirmish {
     this.effects.delete(z)
     if (z.owner !== -1 && interrupt) this.b.say(z.owner, 'interrupted')
     if ('stun' in u) u.stun = Math.max(u.stun, 0.6)
+    if('formation' in u && TYPES[u.kind].major)this.b.teams[u.side].majorState.openUntil=this.b.game.tick+36
   }
   // A marker stores a fixed origin and landing point. Only the worker resolves
   // damage. Creating a second visual for the same attack cannot duplicate it.
@@ -111,7 +122,16 @@ export class Skirmish {
         if (dist2(h, target) < (radius + 97) ** 2 && this.busy(s)) return false
       }
     }
+    // A mass of waiting bowmen calls for a short pass. Breaching a
+    // walled objective still requires and permits the full flight.
+    let brake=false
+    if(kind==='dive'&&owner!==-1&&actor&&'formation' in actor&&!this.blocked(from,target,owner)){
+      let pressure=0
+      b.game.army.nearby(target,179,(v)=>{if(v.side!==owner)pressure+=TYPES[v.kind].reach>140?2:1})
+      brake=pressure>=5
+    }
     const zone: Zone = {
+      ...(brake?{brake}:{}),
       ...('kind' in from && 'formation' in from ? {trail:(from as Infantry).kind}:{}),
       kind,
       owner,
@@ -168,6 +188,7 @@ export class Skirmish {
     const dmg = this.defend(u, power, from, player)
     const before = u.hp / TYPES[u.kind].hp
     u.struckAt=b.game.tick
+    if(u.recovering)b.recovery.release(u)
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
@@ -194,14 +215,16 @@ export class Skirmish {
       z.tx=end.x
       z.ty=end.y
     }
+    const cleave=k==='slam' && actor && 'formation' in actor && (actor.kind==='troll'||actor.kind==='titan') ? actor : undefined
     const hits=(target:Vec)=> affected(z,target) &&
+      (!cleave || !this.blocked(origin,target,cleave.side)) &&
       (k!=='charge'||z.owner===-1||!this.blocked(origin,target,z.owner))
     for (const s of SIDES) {
       if (s === z.owner) continue
       const h = g.heroes[s]
       if (h.hp && hits(h)) {
         const damage = k === 'fire' ? 12 : normalShot(k)?Math.round(p*2.4):splashHero(p)
-        g.hitHero(h, origin, damage, k === 'fire' ? 0 : 14, k === 'fire' ? undefined : 'special')
+        g.hitHero(h, origin, damage, k === 'fire' ? 0 : cleave ? 30 : 14, k === 'fire' ? undefined : 'special')
         if (!h.hp && !h.back && z.owner !== -1) b.gain(z.owner, actor && 'formation' in actor ? actor : undefined)
       }
       for (const u of b.units(s)) {
@@ -218,6 +241,16 @@ export class Skirmish {
         const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : splashTroop(p)*falloff, origin)
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = SKILLS.trapStun
+        const ram=k==='charge' && actor && 'formation' in actor && u.kind!=='pike'?actor:undefined
+        if((cleave||ram)&&!killed&&!TYPES[u.kind].air&&!this.locked(u)) {
+          const magnitude=(ram?51:cleave?.kind==='troll'?63:48)*(TYPES[u.kind].major?.22:1)
+          const angle=ram?facing(z,{x:z.tx,y:z.ty}):facing(origin,u),steps=Math.ceil(magnitude/8)
+          for(let i=0;i<steps;i++) {
+            u.x+=Math.cos(angle)*magnitude/steps
+            u.y+=Math.sin(angle)*magnitude/steps
+            b.constrain(u,u.side)
+          }
+        }
       }
       if (k === 'dive' || k === 'shell' || k === 'slam' || k === 'spell' || k === 'charge' || k === 'bolt' || k === 'beam') {
         for (const post of b.buildings) {
@@ -226,6 +259,7 @@ export class Skirmish {
           const radius=post.span===undefined?buildingRadius(post.kind):WALL_FACE
           const gateImpact=k==='charge' && fortification(post.kind) && dist2(end,point)<(radius+18)**2
           if(post.owner!==s || !post.hp || (!gateImpact && !affected(z,point,radius)))continue
+          if(cleave && this.blocked(cleave,point,cleave.side,post))continue
           if(k==='slam' && z.owner===-1 && post.span===undefined && b.buildings.some(w=>{
             const e=edgeOf(w)
             return e && solid(w) && intersects(e,z,post)
@@ -240,8 +274,18 @@ export class Skirmish {
       for (const m of b.creatures) if (m.hp && hits(m) && b.wild.damage(m,p,z.owner,false,false,soldier) && soldier) soldier.merit+=2
     }
     if (actor && 'formation' in actor) {
+      if(TYPES[actor.kind].major) {
+        const info=b.teams[actor.side].majorState
+        info.impact=g.tick
+        info.strike={from:{x:z.x,y:z.y},to:{x:z.tx,y:z.ty},radius:z.radius}
+        const settle=k==='dive'||k==='charge'?.84:k==='slam'?.58:.42
+        actor.stun=Math.max(actor.stun,settle)
+        info.openUntil=g.tick+Math.round(settle*60)
+      }
       if (k === 'charge' || k === 'dive') {
-        const stop = k === 'charge' ? this.stopLine(actor, { x: z.tx, y: z.ty }, actor.side) : { x: z.tx, y: z.ty }
+        const reach=Math.hypot(z.tx-z.x,z.ty-z.y)
+        const d=Math.max(0,1-19/Math.max(1,reach))
+        const stop = k === 'charge' ? this.stopLine(actor, {x:z.x+(z.tx-z.x)*d,y:z.y+(z.ty-z.y)*d}, actor.side) : diveLanding(z)
         actor.x = stop.x
         actor.y = stop.y
         actor.retiring = 1.25
@@ -267,7 +311,7 @@ export class Skirmish {
     let best = Infinity,
       caller: Infantry | undefined,
       victim: Vec | undefined
-    const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.duty && !u.group && u.stun <= 0)
+    const archers = b.units(s).filter((u) => u.hp && u.kind === 'archer' && !u.recovering && !u.duty && !u.group && u.stun <= 0)
     if (archers.length >= 2)
       for (const u of archers) {
         let target: Vec | undefined
@@ -306,7 +350,7 @@ export class Skirmish {
     const b = this.b,
       g = b.game
     for (const post of b.buildings) {
-      if (!online(post) || !['bastion', 'tower', 'fort', 'castle'].includes(post.kind)) continue
+      if (!armedPost(post)) continue
       if ((this.nextGun.get(post) ?? 0) > g.tick) continue
       const s = post.owner,
         e = foe(s)

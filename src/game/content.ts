@@ -296,6 +296,11 @@ export type Dispatch = Destination & {
 }
 export type SquadNews={id:number;at:number;event:typeof SQUAD_NEWS[number]; from?:number; to?:number}
 
+export const MAJOR_ACTIONS = [
+  'advance', 'screen', 'reverse', 'circle', 'strafe', 'barrier', 'fallBack', 'brace', 'turn',
+  'windup', 'exposed', 'aid', 'control',
+] as const
+export type MajorAction = typeof MAJOR_ACTIONS[number]
 export type TeamView = {
   plan: Loadout
   era: number
@@ -307,6 +312,7 @@ export type TeamView = {
   phase: number
   commitAt: number
   supply: Recruitment
+  aid:{post:number; wait:number; interrupt:number; restored:number}
   editing: number
   crew: number
   native: boolean
@@ -321,6 +327,7 @@ export type TeamView = {
   asset: Prize | null
   assetSlot: number
   major: number
+  majorState:{mode:MajorAction;deployed:number;impact:number;openUntil:number;strike?:{from:Vec;to:Vec;radius:number}}
   pin: Vec | null
   pinned: number
   squads: (Dispatch | null)[]
@@ -377,6 +384,7 @@ export type Structure = Vec & {
   down: number
   worker: number
   upgrade: Building | null
+  beds?:{regular:number;major:boolean;closed:boolean}
   stalled?: boolean
   vacant?: boolean
 }
@@ -389,6 +397,7 @@ export type Loot = Vec & {
   expires: number
 }
 export type Zone = Vec & {
+  brake?: boolean
   trail?: Kind
   kind: HazardKind
   owner: Owner

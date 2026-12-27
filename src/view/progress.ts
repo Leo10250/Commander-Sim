@@ -9,6 +9,7 @@ import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
 import { census } from '../game/doctrine'
+import {careSite,careName,occupants,majorService} from './aid'
 import { icon } from './icons'
 
 export const progressMarkup = () => `
@@ -136,9 +137,12 @@ export class Progress {
     const closing=site>=0&&v.sites[site].contested
     const limit=slotLabel(site,team.era,occupied.length,editing<0)
     const header=join(siteName(v,site),limit,closing&&t('contested'))
+    const aid=careSite(f,s)
+    const service=aid&&aid.site===site&&join(t(aid.kind),occupants(aid),careName(aid.kind),
+      !aid.beds?.closed&&say('Hold · Avoid hits for 8s','驻守 · 8 秒内不受击'))
     const used=occupied.length && (say('Built here · ','已有建筑 · ')+occupied.map(p=>t(p.kind)+(p.hp?'':say(' (ruin)','（废墟）'))).join(' / ')) || ''
     const separate=!!selected.some(p=>isProject(p.action))
-    const line=join(used, !separate&&team.era===0&&
+    const line=service||join(used, !separate&&team.era===0&&
       (site<0||['ashwick','bramble','outpost'].includes(v.sites[site].name))&&say('Separate landmark slot at II','时代 II 开放独立地标名额'))
     // Match the screen's left-to-right order on either bank. The handout
     // has no buttons. The commander still walks onto the desired footprint.
@@ -192,11 +196,13 @@ export class Progress {
     const lost=a.warned>=0 && f.tick-a.warned<260
     const endangered=a.risk>=0?v.buildings[a.risk]:undefined
     const major=f.armies[s][team.major]
-    const critical=a.critical>=0&&f.tick-a.critical<320&&major?.hp&&major.kind&&major.hp<=TYPES[major.kind].hp*.22
+    const critical=!major?.recovering&&a.critical>=0&&f.tick-a.critical<320&&major?.hp&&major.kind&&major.hp<=TYPES[major.kind].hp*.22
+    const help=critical?majorService(f,s):undefined
     const alert=critical&&major.kind ? join(t(major.kind)+' '+pct(major.hp/TYPES[major.kind].hp),
-      say('Critical · Screen with infantry','濒危 · 步兵掩护')) :
+      help?say('Critical · Lead to ','濒危 · 带回')+t(help.kind)+say(' · 2 Hold',' · 按 2 驻守'):say('Critical · 1 Regroup behind infantry','濒危 · 按 1 集结，步兵掩护')) :
       lost?say(`Heavy losses · ${a.losses} in 15s · 1 regroups the main force`,`战损严重 · 15 秒损失 ${a.losses} 人 · 按 1 集结主力`):''
-    const message=alert||endangered?'':guidance.suggest(f,s)
+    const interrupted=team.aid.interrupt>=0&&f.tick-team.aid.interrupt<180 && team.aid.interrupt>this.lastInitial
+    const message=alert||endangered||interrupted?'':guidance.suggest(f,s)
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
     this.put('#stage',join(say('World ','世界阶段 ')+(v.stage+1),t(worldNames[v.stage])))
@@ -239,7 +245,7 @@ export class Progress {
     }
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && join(enemy.era>other.era&&progressText(v,e),
-      unit&&enemy.major!==other.major&&TYPES[unit].major&&join(t(unit),say('Deployed','已出战')))
+      unit&&enemy.majorState.deployed!==other.majorState.deployed&&TYPES[unit].major&&join(t(unit),say('Deployed','已出战')))
     if(report) { this.opposition=join(local(e),report); this.until=f.tick+225 }
     this.put('#opponent',f.tick<this.until?this.opposition:'',true)
     const finish=team.completion
@@ -274,8 +280,9 @@ export class Progress {
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
     const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    const stopped=interrupted && say('Care interrupted · Hold near a safe facility','休整中断 · 在安全的医疗设施旁驻守')
     this.element('#news').classList.toggle('urgent',!!alert)
-    this.put('#news',alert || (failed && notice) || (f.tick<this.resultUntil ? this.showResult : notice),true)
+    this.put('#news',alert || (failed && notice) || stopped || (f.tick<this.resultUntil ? this.showResult : notice),true)
     this.previous=f
   }
 }

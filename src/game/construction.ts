@@ -156,6 +156,7 @@ export class Construction {
       )
         power = Math.min(power, b.hp - 1)
     }
+    if(power>0)this.b.recovery.struck(b)
     const producing=b.kind==='barracks'&&online(b)
     b.hp = Math.max(0, b.hp - Math.max(0, Math.round(power)))
     if (b.hp){if(power>0)this.b.cohesion.attacked(b);return}
@@ -184,6 +185,7 @@ export class Construction {
     this.b.say(side, 'lost', b.kind)
   }
   disable(b: Structure, seconds: number) {
+    this.b.recovery.close(b)
     b.down = Math.max(b.down, seconds)
     this.b.say(b.owner, 'disabled', b.kind)
   }
@@ -195,7 +197,7 @@ export class Construction {
   }
   available(u: Infantry, releasing?:Structure) {
     const t = this.b.teams[u.side]
-    return u.hp > 0 && !u.group && (!u.duty || u.duty===releasing) && u.slot !== t.assetSlot &&
+    return u.hp > 0 && !u.recovering && !u.group && (!u.duty || u.duty===releasing) && u.slot !== t.assetSlot &&
       !TYPES[u.kind].major && !TYPES[u.kind].air && !this.b.fight.locked(u) &&
       !(t.pin && TYPES[u.kind].job === 'support')
   }
@@ -276,6 +278,7 @@ export class Construction {
     l.expires = 0
   }
   private remove(b:Structure) {
+    this.b.recovery.close(b)
     const alerts=this.b.teams[b.owner].signals
     if(this.b.buildings[alerts.risk]===b)alerts.risk=-1
     this.release(b)
@@ -479,7 +482,7 @@ export class Construction {
     site.raising = -1
     t.captures++
     if (town(site)) b.award(s, 'capture', i)
-    if (keyVillage(site)) t.rally = i
+    if (keyVillage(site) || (site.name==='outpost' && t.rally<0)) t.rally = i
     const former = b.teams[foe(s)]
     if (former.rally === i) former.rally = -1
     // Occupying a forward outpost restores a light garrison on the river
@@ -492,6 +495,7 @@ export class Construction {
     }
     for (const post of b.buildings)
       if (post.site === i && post.owner !== s) {
+        b.recovery.close(post)
         this.release(post)
         if (techLevel(post.kind)) {
           const displaced = post.owner

@@ -220,6 +220,7 @@ export class Battle {
         damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
     }
+    if(this.basin&&def.slot>=0&&damage>0)this.army.troops[def.side][def.slot].struckAt=this.tick
     def.hp = Math.max(0, def.hp - damage)
     m.sinceHit = 0
     m.knockX += Math.cos(direction) * knock
@@ -557,9 +558,12 @@ export class Battle {
     if (this.army.chops[s]?.slot === unit.slot) this.army.chops[s] = null
     h.parry=0
     h.slot = unit.slot
+    this.basin?.recovery.release(unit)
     this.basin?.fight.stop(unit)
     if (this.basin) {
       h.kind = unit.kind
+      const t=this.basin.teams[s]
+      if(t.major===unit.slot)t.majorState.mode='control'
       h.weapon = undefined
     }
     h.x = unit.x
@@ -587,12 +591,14 @@ export class Battle {
     }
     h.slot = -1
     if (this.basin) {
+      const t=this.basin.teams[side]
+      if(unit&&t.major===unit.slot)t.majorState.mode='advance'
       h.kind = undefined
       h.weapon = this.basin.teams[side].plan.weapon
     }
     const enemies = this.army.troops[foe(side)]
     const opp = this.heroes[foe(side)]
-    const safe = (p: Vec) => dist2(p, opp) > 220 ** 2 && !enemies.some((u) => u.hp && dist2(p, u) < 115 ** 2)
+    const safe = (p: Vec) => this.basin ? this.basin.supply.clear(side,p) : dist2(p, opp) > 220 ** 2 && !enemies.some((u) => u.hp && dist2(p, u) < 115 ** 2)
     const home = CAMPS[side]
     const candidates: Vec[] = [
       ...(unit ? [{ x: h.x - sign(side) * 180, y: h.y }] : []),

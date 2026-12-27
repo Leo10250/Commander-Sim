@@ -55,6 +55,7 @@ export const standing = (b: Structure) => b.hp > 0 && b.progress >= 1
 export const techLevel = (k: Building) =>
   LANDMARKS.some((l) => k === l) ? 1 : FINALS.some((l) => k === l) ? 2 : TECHNIQUES.some((l) => k === l) ? 3 : 0
 export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ceil(ground * .075)))
+export const armedPost=(p:Structure)=>online(p)&&['bastion','tower','fort','castle'].includes(p.kind)
 export const shotRange = (kind: Building) => kind === 'castle' ? 300 : kind === 'bastion' ? 193 : 245
 export const wallOffsets = [-63, 63] as const
 export const buildTime = (k: Building) => (k === 'gate' ? GATE_BUILD : k === 'castle' ? 14 : techLevel(k) ? 9 : k === 'wall' ? 3 : 6)
@@ -333,7 +334,7 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
     }
     if (!home && !town(site)) continue
     const center = home ? CAMPS[s] : site
-    if (!home && keyVillage(site) && team.rally !== i) here('rally', center, i)
+    if (!home && (keyVillage(site)||site.name==='outpost') && team.rally !== i) here('rally', center, i)
     const used = structuresAt(view,s,i)
     const before = editing && team.editing>=0 && editable(view,s,team.editing) ? view.buildings[team.editing] : undefined
     const changing = before?.site===i
