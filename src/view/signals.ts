@@ -1,0 +1,161 @@
+import { type Frame, type Side } from '../game/model'
+import { type WorldEvent } from '../game/content'
+import { localEncounter } from '../game/calendar'
+import { t, detail } from '../i18n'
+import { say, join } from './insight'
+import { progressText, worldNames } from './basinFX'
+import { portrait, omen } from './weather'
+import { thumbnail } from './scenery'
+
+export const sky = (stage: number) => t(worldNames[stage])
+export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
+  if (canvas.dataset.sky === String(stage)) return
+  canvas.dataset.sky = String(stage)
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, 32, 24)
+  const block = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c
+    ctx.fillRect(x, y, w, h)
+  }
+  const sun = ['#ffd173', '#ffeb91', '#ff9646', '#e5fdff'][stage],
+    night = stage === 3,
+    a = ['#86c6dd', '#66afd6', '#995580', '#283658'][stage],
+    b = ['#f6c381', '#cfe6df', '#e78963', '#485886'][stage]
+  block(0, 0, 32, 16, a)
+  block(0, 14, 32, 10, b)
+  block(0, 11, 32, 3, b + '8c')
+  const sy = [13, 9, 14, 8][stage]
+  for (let i = -6; i <= 6; i++) {
+    const l = Math.round(Math.sqrt(36 - i * i))
+    block(16 - l, sy + i, 2 * l + 1, 1, sun)
+  }
+  if (night) {
+    for (let i = -5; i <= 5; i++) {
+      const l = Math.round(Math.sqrt(25 - i * i))
+      block(19 - l, 6 + i, 2 * l + 1, 1, a)
+    }
+    for (const [x, y] of [
+      [3, 4],
+      [8, 12],
+      [26, 6],
+      [24, 2],
+      [27, 13],
+    ])
+      block(x, y, 1, 1, '#ffe798')
+  } else {
+    block(1, 7, 7, 2, '#fff4d7')
+    block(4, 6, 3, 1, '#fff4d7')
+    block(23, 11, 7, 1, '#fff4d7')
+  }
+  for (let i = 0; i < 32; i += 2) {
+    const y = 12 + Math.min(i, 32 - i) * 0.58
+    block(i, Math.floor(y), 2, 14, ['#568795', '#449489', '#684963', '#334266'][stage])
+    block(i, Math.floor(17 + Math.min(i, 32 - i) * 0.32), 2, 7, '#192c41')
+  }
+  block(0, 23, 32, 1, '#142137')
+}
+type Card = { kind: 'era' | 'world' | 'event'; stage: number; title: string; line: string; event?: WorldEvent }
+const shifts = [
+  () => say('Gather the army', '集结军队'),
+  () => say('Watch both roads for raids', '留意南北两路的袭击'),
+  () => say('Heavier raids · Fortify production', '来袭敌军更强，保护产兵点'),
+  () => say('Stronger hordes · Watch for disasters', '尸群增强，警惕灾变'),
+]
+export class Signals {
+  private stack: Card[] = []
+  private end = 0
+  private active?: Card
+  private wrap: HTMLElement
+  private illustrated: HTMLElement
+  private sky: HTMLCanvasElement
+  private info: HTMLElement
+  constructor(
+    private root: HTMLElement,
+    private s: Side,
+  ) {
+    this.wrap = root.querySelector('#advance')!
+    this.illustrated = this.wrap.querySelector('i')!
+    this.sky = root.querySelector('.sky')!
+    this.info = root.querySelector('.world-time')!
+  }
+  update(f: Frame, prev: Frame | undefined, next: string) {
+    const v = f.basin!,
+      stage = v.stage,
+      team = v.teams[this.s],
+      e = v.event
+    if (this.info.dataset.phase !== String(stage)) {
+      this.info.dataset.phase = String(stage)
+      phaseIcon(this.sky, stage)
+    }
+    const last = prev?.basin
+    if (!last || !prev || prev.round !== f.round || f.tick < prev.tick || f.tick - prev.tick > 90) {
+      this.stack = []
+      this.end = 0
+      this.active = undefined
+      this.wrap.hidden = true
+      return
+    }
+    if (f.tick === prev.tick) return
+    if (team.era > last.teams[this.s].era) {
+      this.stack.push({
+        kind: 'era',
+        stage: team.era,
+        title: join(t('nextEra'), progressText(v, this.s)),
+        line: next,
+      })
+    }
+    if (stage > last.stage) {
+      this.stack.push({
+        kind: 'world',
+        stage,
+        title: join(say('World ', '世界阶段 ') + (stage + 1), sky(stage)),
+        line: shifts[stage](),
+      })
+    }
+    if (e && (last.event?.serial !== e.serial || last.event.active !== e.active)) {
+      const local = localEncounter(e.name)
+      if (!local || (!e.active && !this.stack.length && !this.active)) {
+        this.stack = this.stack.filter((k) => k.kind !== 'event')
+        const warning = {
+          kind: 'event' as const,
+          stage,
+          event: e,
+          title: join(e.active ? say('Underway', '事件爆发') : say('Incoming', '预警'), t(e.name)),
+          line:
+            e.name === 'blood' ? say('Two fronts · Hunt the callers', '南北夹击 · 斩杀召尸者') : detail(e.name),
+        }
+        if (e.active) this.stack.unshift(warning)
+        else this.stack.push(warning)
+      }
+    }
+    const valid = (card: Card) =>
+      !card.event || (card.event.serial === e?.serial && card.event.active === e.active)
+    if (this.active && (this.end <= f.tick || !valid(this.active))) {
+      this.active = undefined
+      this.wrap.hidden = true
+    }
+    if (!this.active) {
+      this.stack = this.stack.filter(valid)
+      const a = this.stack.shift()
+      if (!a) return
+      this.active = a
+      this.end = f.tick + (a.kind === 'era' ? 235 : a.kind === 'world' ? 200 : 158)
+      this.wrap.dataset.kind = a.kind
+      this.wrap.style.setProperty('--flare', a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5')
+      this.wrap.querySelector('b')!.textContent = a.title
+      this.wrap.querySelector('span')!.textContent = a.line
+      if (a.kind === 'era') {
+        this.illustrated.innerHTML = thumbnail('capital', this.s, a.stage)
+      } else {
+        const c = document.createElement('canvas')
+        c.width = a.event ? 28 : 32
+        c.height = a.event ? 28 : 24
+        if (a.event) portrait(c, a.event)
+        else phaseIcon(c, a.stage)
+        this.illustrated.replaceChildren(c)
+      }
+      this.wrap.hidden = false
+      this.root.dataset.cue = a.kind
+    }
+  }
+}

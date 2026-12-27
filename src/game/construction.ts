@@ -358,7 +358,7 @@ export class Construction {
       return
     }
     if (action === 'sail') {
-      startCrossing(b,s,p.x<MID.x?0:1)
+      startCrossing(b,s,p.x===MID.x?s:p.x<MID.x?0:1)
       return
     }
     if (action === 'cancelClaim') {

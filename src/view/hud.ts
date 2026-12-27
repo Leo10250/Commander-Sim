@@ -18,7 +18,7 @@ import {
 import { t } from '../i18n'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
-import { miniDetails, progressText } from './basinFX'
+import { ferryMarks, miniDetails, progressText } from './basinFX'
 import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, waveMax } from './insight'
@@ -72,7 +72,6 @@ export class Hud {
       <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span></div>
       <div class="player ${team(me)}">
         <div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>
-        ${size ? '<span id="gear"></span>' : ''}
         <div class="resource health" title="${t('hp')}">${icon('heart')}<div class="meter"><i></i><b></b></div></div>
         <div class="resource energy" title="${t('stamina')}">${icon('bolt')}<div class="meter"><i></i><b></b></div></div>
       </div>
@@ -101,7 +100,14 @@ export class Hud {
     if(size){
       const stack=document.createElement('div')
       stack.className='score-stack'
-      stack.append(find('.scoreboard'), find('#advance'), find('.announcements'))
+      const center=document.createElement('div')
+      center.className='fighter'
+      find('.development').insertBefore(find('#build-launch'),find('#local-updates'))
+      find('.player').append(find('#return'))
+      find('.mini').append(find('.squad-tools'))
+      stack.append(find('.scoreboard'),find('.mission'), find('#advance'), find('.announcements'))
+      center.append(find('.player'),find('.hotbar'))
+      this.root.append(center)
       this.root.append(stack)
     }
     this.root.classList.toggle('basin-hud', !!size)
@@ -222,7 +228,9 @@ export class Hud {
       this.supply?.update(f)
       this.skills?.update(f)
       autoButton.setAttribute('aria-pressed', String(auto))
-      text(autoText, t(auto ? 'on' : 'off'))
+      text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
+      autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))
+      if(size)autoButton.title=t('autoHelp')
       if (size && orderTick !== h.orderTick) {
         orderTick = h.orderTick
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
@@ -297,6 +305,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
     g.fillRect(c.x * X - 10, c.y * Y - 10, 20, 20)
     g.strokeRect(c.x * X - 10, c.y * Y - 10, 20, 20)
   }
+  if(f.basin) ferryMarks(g,f.basin,X,Y,me)
   const post = f.heroes[me].post
   if (post) {
     const x = post.x * X,

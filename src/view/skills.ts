@@ -437,7 +437,9 @@ export class SkillBar {
       h = f.heroes[this.me]
     const status = skillState(id, h, f.tick, f.basin?.teams[this.me])
     const lines = describe(id, f, this.me).filter(Boolean)
-    const html = `<header><strong><kbd>${keyName(key)}</kbd> ${t(id)}</strong><em>${status.reason}</em></header>${lines.map((line) => '<p>' + line + '</p>').join('')}<footer>${this.pinned >= 0 ? t('inspectSkills') : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')}</footer>`
+    const plan=f.basin?.teams[this.me].plan
+    const kit=this.pinned>=0 && !h.back && plan ? `<div class="skill-gear">${join(t(plan.weapon),t(plan.armor),t(plan.specialty))}</div>`:''
+    const html = `<header><strong><kbd>${keyName(key)}</kbd> ${t(id)}</strong>${kit}<em>${status.reason}</em></header>${lines.map((line) => '<p>' + line + '</p>').join('')}<footer>${this.pinned >= 0 ? t('inspectSkills') : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')}</footer>`
     if (html !== this.box.dataset.key) {
       this.box.dataset.key = html
       this.box.innerHTML = html

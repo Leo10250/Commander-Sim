@@ -85,19 +85,38 @@ function wings() {
 // Draw this layer below every combatant and all warning geometry. Only
 // the scenery is graded, so the two team palettes never change.
 export class Weather extends Container {
+  private daylight = new Sprite(Texture.WHITE)
   private shade = new Sprite(Texture.WHITE)
   private lit?: Texture
   private shadeBird?: Texture
   private pool: Sprite[] = []
   constructor() {
     super()
-    this.addChild(this.shade)
+    this.addChild(this.daylight,this.shade)
   }
   paint(f: Frame, x: number, y: number, z: number, w: number, h: number, quiet: boolean) {
     const b = f.basin,
       e = b?.event
-    this.visible = !!e && !localEncounter(e.name)
-    if (!this.visible || !e || !b) return
+    this.visible = !!b
+    if(!b)return
+    // The day cycle is shared. Keep these grades below both armies and
+    // let an active regional event take over the scene lighting.
+    const stage=b.stage
+    const eventLight=e&&!localEncounter(e.name)?depth(e):0
+    const previous=Math.max(0,stage-1)
+    const day=[0xffa34f,0x85eaff,0xec611e,0x182a6b]
+    const alpha=[.114,.025,.185,.32]
+    const fade=quiet||!stage?1:clamp((f.tick/60-[0,60,240,480][stage])/2.8,0,1)
+    const tint=(shift:number)=>Math.round(((day[previous]>>shift)&255)*(1-fade)+((day[stage]>>shift)&255)*fade)
+    this.daylight.tint=tint(16)<<16|tint(8)<<8|tint(0)
+    this.daylight.width=w
+    this.daylight.height=h
+    this.daylight.alpha=(alpha[previous]*(1-fade)+alpha[stage]*fade)*(1-eventLight)
+    this.shade.visible=eventLight>0
+    if(!e || localEncounter(e.name)){
+       for(const sprite of this.pool)sprite.visible=false
+       return
+    }
     const [color, amount] = light[e.name],
       level = depth(e)
     this.shade.tint = color

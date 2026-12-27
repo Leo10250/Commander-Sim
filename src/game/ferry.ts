@@ -156,7 +156,7 @@ export function updateCrossing(b: Basin, s: Side) {
   }
   const index = q.landingTarget ?? -1,
     post = b.buildings[index]
-  const attack = post && post.owner !== s && !post.vacant && post.hp && producer(post.kind)
+  const attack = post && post.owner !== s && !post.vacant && online(post) && producer(post.kind)
   q.mission = attack ? 'raid' : 'guard'
   q.post = attack ? index : -1
   q.landingTarget = undefined

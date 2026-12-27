@@ -80,17 +80,9 @@ export class SquadHud {
       t1 = v.teams[s]
     tactics.refresh(f, s)
     const p = tactics.preview
-    const active = t1.squads.some(Boolean)
     this.root.classList.toggle('commanding', !!p)
     this.preview.hidden = !p
-    write(
-      this.button,
-      p
-        ? say('Confirm', '确认命令')
-        : active
-          ? say('Orders · Hold 1 to recall all', '指挥 · 长按 1 全军归队')
-          : t('dispatch'),
-    )
+    write(this.button, p ? say('Confirm', '确认命令') : say('Squads', '小队'))
     for (const [i, e] of this.status.entries()) {
       const q = t1.squads[i]
       e.hidden = !q && !p
@@ -102,7 +94,9 @@ export class SquadHud {
         e.children[1],
         q
           ? sailing
-            ? t1.ferry>0 ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec') : say('To the pier','前往码头')
+            ? t1.ferry > 0
+              ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec')
+              : say('To the pier', '前往码头')
             : q.state === 'march'
               ? '→ ' + say(...names[q.mission])
               : q.state === 'combat'
@@ -114,7 +108,10 @@ export class SquadHud {
       write(e.children[2], q ? q.left + '/' + q.start : '＋')
       e.setAttribute(
         'aria-label',
-        t('squad') + ' ' + (i + 1) + (q ? ' ' + say(...names[q.mission]) + ' ' + target(f, s, q) : ''),
+        t('squad') +
+          ' ' +
+          (i + 1) +
+          (sailing ? ' ' + t('sail') : q ? ' ' + say(...names[q.mission]) + ' ' + target(f, s, q) : ''),
       )
     }
     const news = t1.squadNews
@@ -123,7 +120,11 @@ export class SquadHud {
       const squad = t1.squads[news.id - 1]
       const event =
         news.event === 'ordered' && squad
-          ? join(say(...names[squad.mission]), target(f, s, squad))
+          ? t1.sailing === news.id
+            ? t1.ferry > 0
+              ? say('Boarding · Hold ferry','登船中 · 守住渡口')
+              : say('Gathering at pier','码头集结')
+            : join(say(...names[squad.mission]), target(f, s, squad))
           : say(...reports[news.event])
       write(
         this.note,

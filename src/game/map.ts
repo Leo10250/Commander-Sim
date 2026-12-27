@@ -331,7 +331,9 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     const site = view.sites[i]
     if (!home && (site.owner !== s || site.contested)) continue
     if (!home && site.name === 'ferry') {
-      for (const pier of PIERS) here('sail', pier, i, team.sailing ? 'occupied' : undefined)
+      // The captured flag also launches a raid from our home bank. Players
+      // can still walk to either pier to choose a specific direction.
+      for (const pier of [...PIERS, site]) here('sail', pier, i, team.sailing ? 'occupied' : undefined)
       continue
     }
     if (!home && !town(site)) continue

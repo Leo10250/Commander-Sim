@@ -1,0 +1,199 @@
+/* Three upper anchors leave the center open. Only the fighter and
+   their skills occupy the middle of the lower edge. */
+#hud.basin-hud {
+  --gap:clamp(12px,1vw,20px);
+  --base:clamp(13px,1.05vw,16px);
+  --left:clamp(228px,21.3vw,325px);
+  --mid:clamp(430px,41vw,645px);
+  --map:clamp(175px,16.2vw,258px);
+  --bar:clamp(238px,21vw,325px);
+  --shell:linear-gradient(160deg,#162c40f5,#0e2033f2);
+  --edge:#081421;
+  --rim:#647587;
+  --strip:calc(var(--gap) + var(--skill-height) + 68px);
+  --panel-shadow:inset 0 1px #9bb9c54f,0 0 0 1px var(--edge),0 3px #0a172a66;
+  font-weight:600;
+}
+#hud.basin-hud :is(.era-panel,.world-time,.scoreboard,.orders,.mini,.fighter,.interactions>.plate,#advance,#tactical){
+  border:1px solid #334c61;background:var(--shell);box-shadow:var(--panel-shadow)
+}
+#hud.basin-hud kbd {font-family:Barlow,'PingFang SC','Microsoft YaHei',sans-serif; font-weight:800}
+#hud .development {position:absolute;top:var(--gap);left:var(--gap);display:grid;gap:.5em;width:var(--left)}
+#hud .era-panel {position:relative;inset:auto;display:grid;grid-template-columns:3.25em minmax(0,1fr);padding:.56em .74em;gap:.36em .6em}
+#hud .era-medal {grid-row:1/4;display:grid;align-items:center;overflow:hidden}
+#hud .era-medal img {width:100%;image-rendering:pixelated;transform:scale(1.35);filter:drop-shadow(0 2px #0b1324)}
+#hud .era-title{font-size:1.14em;justify-content:space-between;line-height:1.2;align-items:baseline}
+#hud #era-name{color:#ffdc8e}
+#hud #points {font-size:.88em;color:#dbeafa;white-space:nowrap}
+#hud .progress-meter {height:5px;margin:0}
+#hud #era-next {grid-column:2;line-height:1.22;color:#d3dfee;font-size:.95em}
+#hud #path {grid-column:1/-1;text-align:center;color:#afe7d7;font-size:.99em}
+#hud #path:empty{display:none}
+#hud #build-launch {display:flex;position:static;gap:8px;justify-content:flex-start;margin:1px 2px}
+#hud #build-launch button{font-size:1em;padding:.4em .66em}
+#hud #build-launch svg{width:1.42em;height:1.42em}
+#hud.constructing .development{display:none}
+#hud #local-updates{display:grid;gap:4px;justify-items:start}
+#hud #local-updates:empty,#hud #local-updates>:empty {display:none}
+#hud #local-updates>*{padding:.35em .6em;background:#0c1e33e8;border-left:3px solid #70b7b2;text-align:left;line-height:1.22;font-size:.98em}
+#hud #local-updates #project.choice{color:#ffda84;border-color:#f3b95a;background:#2e2734f5}
+#hud #project.choice:after{content:' ›';font-size:1.15em}
+#hud #local-updates #gain {color:#b4ebce;border:none}
+#hud #local-updates:has(#project:not(:empty),#major:not(:empty),#modernizing:not(:empty)) #gain,
+#hud.in-combat .lesson,#hud.in-combat #modernizing,#hud.in-combat #gain,.in-combat #local-updates:has(#major:not(:empty)) #advantage{display:none}
+#hud .lesson{background:#192b3bdb;padding:.46em .58em;color:#fff5da;line-height:1.27;border-left:3px solid #ccab7a}
+#hud .lesson button{align-self:center;background:none}
+#hud .score-stack{top:var(--gap);gap:.42em}
+#hud.basin-hud .scoreboard{padding:.49em .73em .52em;gap:.72em}
+#hud .team {gap:.31em}
+#hud .team .side-row {font-size:1.04em}
+#hud .team .side-row .count{font-size:1.17em}
+#hud .team .side-row .capacity {color:#aac0d3}
+#hud .team .era-row {font-size:.96em;line-height:1.1}
+#hud .team .era-row strong{font-weight:700}
+#hud .team .meter {height:8px}
+#hud .team .supply{font-size:.96em;color:#c1d3df;justify-content:space-between;flex-wrap:nowrap}
+#hud .team .eta:not(:empty)~* {display:none}
+#hud .team .supply:has(.eta:not(:empty)) .rate:not(.flash){display:none}
+#hud .team .supply:has(.eta:not(:empty)) .store-cap{display:none}
+#hud .team .supply .eta{white-space:normal;text-align:right}
+#hud .team.red .supply .eta{text-align:left}
+#hud .team .supply .rate {color:#86e5b7}
+#hud .team .supply:has(.rate.flash) .eta{display:none}
+#hud.constructing .score-stack {left:52.4%}
+#hud.constructing {--mid:clamp(408px,39vw,630px)}
+#hud .score-stack .mission{background:#111f30dd;color:#ffda86;gap:7px;padding:.28em .85em;border:0;margin:0;font-size:.99em;align-items:center;line-height:1.22}
+#hud .mission:has(+ #advance:not([hidden])), #hud .score-stack:has(.announcements>:not([hidden])) .mission{display:none}
+#hud.basin-hud #advance{background:linear-gradient(105deg,#0e2035f9,#172b3cf7 80%,#0c1d2ff7);border:1px solid var(--flare);padding:.55em 1.1em .6em .66em;display:grid;grid-template-columns:3.9em auto;align-items:center;text-align:left;gap:.1em .8em;animation:signal .32s ease-out;position:relative}
+#hud #advance b{font-size:1.35em;color:var(--flare);line-height:1.14}
+#hud #advance span{font-size:1em;color:#fff8e8;line-height:1.2}
+#hud #advance i {grid-row:1/3;position:relative;display:grid;justify-content:center;align-items:center;overflow:hidden;height:3.62em}
+#hud #advance :is(img,canvas){image-rendering:pixelated;width:3.6em}
+#hud #advance img {transform:scale(1.4)}
+#hud #advance[data-kind=event]{background:linear-gradient(110deg,#331f36f9,#101829f7);box-shadow:0 0 0 2px #131424,0 4px #30163555}
+@keyframes signal{from{opacity:.6;transform:translateY(-5px) scale(.97)}}
+#hud .announcements {max-width:100%}
+#hud .announcements>div {background:#0d2035ed;border:0;box-shadow:none;line-height:1.18;padding:.39em .8em;font-size:1em}
+#hud.basin-hud #news.urgent{color:#ffc08b;background:#351e2cec}
+#hud #advance:not([hidden])~.announcements #news:not(.urgent),
+#hud .announcements:has(#warning:not([hidden])) #news:not(.urgent){display:none}
+#hud .world-panel{right:calc(var(--gap) + 49px);width:clamp(210px,19.4vw,310px);gap:6px}
+#hud .world-time{display:flex;gap:.6em;padding:.53em .61em;align-items:center}
+#hud .world-time .sky{width:2em;height:1.5em;image-rendering:pixelated}
+#hud #stage{font-size:1em;line-height:1.15}
+#hud .world-time .timer{font-size:.78em}
+#hud .world-panel>:is(span,button){font-size:1em;line-height:1.2;background:#112336ef;border:0;padding:.47em .63em;margin:0;text-align:left}
+#hud #threatened{color:#ffd090;background:#382437f5;border-left:3px solid #fd9363;justify-content:start}
+#hud .world-panel:has(.global:not([hidden])) #opponent{display:none}
+#hud .global{margin:0;padding:.62em .78em;background:linear-gradient(107deg,color-mix(in srgb,var(--omen) 17%,#141e31),#0e1b2cf5);border:0;border-left:.25em solid var(--omen);box-shadow:var(--panel-shadow)}
+#hud .global canvas{display:block;float:left;width:3.2em;height:3.2em;margin-right:.66em}
+#hud .global.minor canvas{width:2.1em;height:2.1em}
+#hud .global b{font-size:.94em;line-height:1.16}
+#hud .global strong{margin:.14em 0;font-size:1.15em}
+#hud .global span{padding-top:.22em;line-height:1.18}
+#hud .world-panel:has(#threatened:not([hidden])) .global.minor span{display:none}
+#hud .hudtools .utility{height:39px;width:39px}
+#hud.basin-hud .ping:not(.lag){border:0;box-shadow:none;background:#122538ba;font-size:11px;padding:3px 4px}
+
+/* Combat reads as one instrument, with a narrow separate order strip. */
+#hud .fighter{display:grid;position:absolute;bottom:var(--gap);left:50%;translate:-50% 0;width:max-content;gap:6px;padding:8px}
+#hud.basin-hud .fighter :is(.hotbar,.player){position:relative;inset:auto;translate:none;width:auto;margin:0;border:none;padding:0;box-shadow:none;background:none}
+#hud .fighter .player{display:grid;grid-template-columns:minmax(8em,auto) 1fr .68fr;align-items:center;gap:.6em}
+#hud .fighter .myname{font-size:1em;margin:0;gap:3px;line-height:1.15}
+#hud .fighter .myname .ico {width:1em;height:1em}
+#hud .skill-gear{color:#b7dbee;font-size:.95em;text-align:center;flex:1}
+#hud.basin-hud #skill-info{width:min(51vw,635px);background:var(--inset-panel);border-color:#688598}
+#hud #skill-info header{gap:.5em;flex-wrap:wrap}
+#hud .resource{gap:4px}
+#hud .resource .meter{height:1.2em;min-height:16px}
+#hud .resource b{font-size:.91em;line-height:1.1}
+#hud #return {position:absolute;left:50%;bottom:calc(100% + 18px);translate:-50% 0;background:#142434f7;color:#ffd8a1;padding:.35em .7em;width:max-content;max-width:100%;text-align:center}
+#hud .fighter:has(#return:not([hidden]))+.interactions {margin-bottom:34px}
+#hud:has(.fighter #return:not([hidden])) :is(.interactions,#tactical,#skill-info){bottom:calc(var(--strip) + 34px)}
+#hud .fighter .hotbar {gap:5px;display:flex}
+#hud .fighter .skill[data-skill] {background:#192f46;border:1px solid #48617a;box-shadow:inset 0 -2px #0a1826}
+#hud .fighter .skill[data-state=ready]{border-color:#667e8b}
+#hud .fighter .skill[data-state=loaded],#hud .fighter .skill[data-state=boost]{border-color:#e8b3ff}
+#hud .fighter .skill:hover{background:#294963}
+#hud .fighter .hotbar [data-act=inspect] {display:flex;flex-direction:column-reverse;gap:5px;position:relative;inset:auto;align-self:stretch;min-width:2.1em;border:0;background:#243c50;box-shadow:none;padding:.26em}
+#hud.basin-hud .orders{bottom:var(--gap);left:var(--gap);width:var(--bar);padding:.44em .48em;gap:3px}
+#hud.basin-hud .orders button{font-size:clamp(12px,.93vw,15px);padding:.72em 0 .52em;gap:.43em;color:#d8e4eb}
+#hud.basin-hud .orders button[aria-pressed=true]{box-shadow:inset 0 -2px #ffcc78;color:#ffdb99;background:#304759}
+#hud.basin-hud .orders kbd {top:0;left:0;font-size:.96em}
+#hud .orders :is(.ico,.bowmark){width:1.55em;height:1.5em}
+#hud .orders .bowmark{height:1em;font-size:1.5em;line-height:1}
+#hud.basin-hud :is(.order-status,#ordered){font-size:.96em;line-height:1.15;padding:.28em 0 .13em;white-space:normal;text-align:center;grid-column:1/-1;color:#fee1a3}
+#hud.basin-hud .order-hint{font-size:14px;z-index:2}
+#hud .mini{position:absolute;bottom:var(--gap);right:var(--gap);display:grid;gap:4px;grid-template-columns:1fr 1fr;align-items:stretch;padding:5px;min-width:197px;width:max(var(--map),197px)}
+#hud .mini canvas {width:100%;height:auto;display:block;grid-column:1/-1;outline:none}
+#hud .mini .auto,#hud .mini #squad-button{position:relative;inset:auto;padding:5px 1px;height:auto;gap:4px;border:none;font-size:.94em;color:#cfdee7;background:#20384d;box-shadow:none;line-height:1.14}
+#hud .mini .auto[aria-pressed=true]{color:#91f5d4;background:#1c514b}
+#hud .mini .auto span {display:none}
+#hud .mini .auto kbd,#hud .mini #squad-button kbd{padding:1px 3px;position:static;translate:none;display:inline-flex}
+#hud .mini .auto strong{font-size:1em}
+#hud .mini .squad-tools{display:contents}
+#hud .mini #groups,#hud .mini #squad-note{position:absolute;bottom:calc(100% + 6px);left:0;width:100%;margin:0}
+#hud .mini #squad-note {bottom:auto;top:0;translate:0 -100%;width:100%;border-bottom:3px solid transparent}
+#hud .mini:has(#groups button:not([hidden])) #squad-note{bottom:auto;top:auto;position:relative;grid-column:1/-1;translate:none;margin:0;border:0;grid-row:2}
+#hud .mini #squad-button{color:#ffe3a4}
+#hud .mini #groups button{min-height:2.14em;font-size:.94em}
+#hud .mini #groups strong{flex:none}
+#hud .mini #groups span{text-align:left}
+#hud .mini #groups b{white-space:nowrap}
+#hud .interactions,#hud #tactical,#hud #skill-info {bottom:var(--strip)}
+#hud .interactions {gap:.32em}
+#hud #survey{display:flex;width:max-content;max-width:100%;font-size:1em;line-height:1.2;gap:.5em;padding:.35em .65em}
+#hud .interactions.choosing :is(#survey,.context,[data-act=edit]){display:none}
+#hud .interactions.choosing{width:clamp(510px,44vw,700px)}
+#hud .interactions.choosing .options button{display:grid;grid-template-columns:auto 1fr;gap:.25em .35em;text-align:left;align-items:center;align-content:start;font-size:.98em}
+#hud .options img{width:2.25em;height:2.5em;image-rendering:pixelated;grid-row:1;grid-column:1;transform:scale(1.27)}
+#hud .options span{grid-row:1;grid-column:2}
+#hud .options :is(strong,small){grid-column:1/-1}
+#hud .interactions .context.plate{padding:.57em .81em;gap:.67em;border-color:#f5c46e}
+#hud .interactions .context b{font-size:1.04em}
+#hud .interactions .context em:empty{display:none}
+#hud .interactions .context #defense-map{max-height:9em}
+#hud.commanding .interactions,#hud.constructing .interactions{display:none}
+#hud .fighter:has(.skill.inspect)~.announcements{visibility:hidden}
+#hud.basin-hud .score-stack:has(#supply-info:not([hidden])) :is(.mission,#advance,.announcements){visibility:hidden}
+#hud:has(#supply-info:not([hidden])) .interactions{display:none}
+#hud .interactions:has(.context:not([hidden])) #survey{display:flex}
+#hud .interactions.choosing:has(.context:not([hidden])) #survey{display:none}
+@media (max-width:1200px){
+ #hud.basin-hud{--base:13px;--left:232px;--bar:235px;--skill-size:51px}
+ #hud.basin-hud .team .supply,#hud.basin-hud .era-row{font-size:12px}
+ #hud .world-panel{width:212px}
+ #hud .world-time{gap:.38em}
+}
+@media (min-width:1001px) and (max-height:800px){
+ #hud.basin-hud .fighter{padding:6px;gap:5px}
+ #hud.basin-hud {--strip:calc(var(--gap) + var(--skill-height) + 55px)}
+ #hud .work-details {padding:.4em}
+ #hud #office {max-height:calc(100% - 134px)}
+}
+@media(max-width:1000px){
+ #hud.basin-hud{--base:12px;--mid:40vw;--left:22vw;--bar:23vw;--map:20vw;--skill-size:4.7vw}
+ #hud .world-panel{width:21vw;right:calc(var(--gap) + 42px)}
+ #hud .mini{width:21vw;min-width:0}
+ #hud .team .supply{flex-wrap:wrap}
+ #hud .era-medal,.team .capacity{display:none}
+ #hud .era-panel{display:flex;flex-direction:column}
+ #hud.constructing .score-stack{left:56%;width:33vw}
+ #hud.constructing .score-stack .scoreboard{width:100%}
+}
+@media(max-width:760px),(max-height:510px){
+ #hud .development,#hud .squad-tools #groups,#hud .world-time .sky,#hud .team .supply,#hud .mission{display:none}
+ #hud .score-stack{left:32%;width:56vw;translate:-50% 0}
+ #hud .score-stack .scoreboard{width:100%}
+ #hud .world-panel{width:25vw;right:44px}
+ #hud .world-time{padding:4px}
+ #hud .world-time .timer{font-size:10px}
+ #hud .orders .order-status,#hud .orders #ordered{display:none}
+ #hud .mini{display:none}
+ #hud .orders{left:auto;right:var(--gap)}
+ #hud .fighter{bottom:var(--gap);left:46%}
+ #hud .fighter .player{min-width:245px}
+ #hud.basin-hud .fighter .skill[data-skill]{min-width:33px;font-size:10px}
+ #hud .interactions {width:52vw}
+}
+#hud.constructing #squad-note{display:none}

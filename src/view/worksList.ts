@@ -4,7 +4,6 @@ import {
   FINALS,
   LANDMARKS,
   TECHNIQUES,
-  TYPES,
   COMMIT_TICKS,
   type Building,
   type Structure,
@@ -93,20 +92,6 @@ const fullText = (i: number, era: number) =>
   i >= 0 && era < 2
     ? say('Full · +1 slot in III', '已满 · III 增加 1 个名额')
     : say('Full · Replace a building', '已满 · 可选旧建筑改建')
-const crew = (f: Frame, s: Side) =>
-  f.armies[s].some((u, i) => {
-    const team = f.basin!.teams[s]
-    return (
-      u.hp &&
-      u.kind &&
-      !u.busy &&
-      !u.group &&
-      !TYPES[u.kind].air &&
-      !TYPES[u.kind].major &&
-      i !== team.assetSlot &&
-      !(team.pin && TYPES[u.kind].job === 'support')
-    )
-  })
 export function description(f: Frame, s: Side, k: Building) {
   if (k === 'barracks') return say('Train reserves', '补充预备兵')
   if (k === 'tower') return say('Automatic fire', '自动射击')
@@ -161,7 +146,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
       : team.editing >= 0
         ? say('Cancel X first', '先按 X 取消改建')
         : ''
-  const check = common || (!crew(f, s) ? t('noCrew') : '')
+  const check = common || (!team.available ? t('noCrew') : '')
   const make = (action: WorksOrder['action'], slot = -1) => ({ works: worksOrder(v, i, action, slot) })
   const slotTitle = (k: Building) => t(k)
   const locked = (text: string) => text || say('Unavailable', '暂不可用')
@@ -175,7 +160,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
     return techOptions(v, s).map((k) => {
       const at = plots.find((p) => p.action === k && p.target === i)
       const reason = !allowed
-        ? say('Build at camp or village', '请在主营或村庄建设')
+        ? say('Camp, village or outpost only', '请在主营、村庄或哨所建造')
         : era < level
           ? say('Unlocks in ', '解锁时代 ') + need
           : pending

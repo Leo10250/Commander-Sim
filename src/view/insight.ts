@@ -4,6 +4,7 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
@@ -102,7 +103,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
   const builder=old && f.armies[s][old.worker]
   const reuse=builder?.hp && !builder.group && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
-  const blocked = p.blocked ? (a==='sail' && p.blocked==='noCrew' ? say('Send a squad with T first','先按 T 派遣小队') : t(p.blocked))
+  const blocked = p.blocked ? t(p.blocked)
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {
     const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
@@ -112,9 +113,9 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const target=k && ['mend','castle','fort'].includes(a) ? v.buildings[p.target] : null
   const site=target?.site??p.target
   const duration=k?buildTime(k):salvage?RECOVERY_TIME:a==='sail'?FERRY_TIME:0
-  const travel = (k || salvage) && say('base + travel','基础工时，另计路程')
+  const travel=(k || salvage) && say('+ travel','+ 路程')
   const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
-  let result=k ? effect(f,s,k) : detail(a)
+  let result=k ? effect(f,s,k,true) : detail(a)
   if(a==='mend' && target?.kind==='barracks' && online(target)) result=say('Already recruiting · Rate unchanged','兵营运作中 · 征兵速度不变')
   let note = ''
   if(a==='gate'){
@@ -124,7 +125,13 @@ export function preview(f:Frame,s:Side,p:Plot) {
        say('Green gates pass allies · Roads cut in gold','绿门友军可过 · 黄墙截断道路'))
   }
   if (a==='sail') {
-    result=join(say('Squad at pier → ','码头附近小队 → ')+(p.x<MID.x?say('east bank','东岸'):say('west bank','西岸')), say('Keep the ferry clear','守住渡口'))
+    const origin=p.x===MID.x?s:p.x<MID.x?0:1
+    const plan=crossingPlan(v,s,f.armies[s],origin)
+    const post=v.buildings[plan.post]
+    result=team.sailing ? (team.ferry>0?t('sailingNow'):t('ferryGo')):plan.reason?t('noSquad'):
+      join(say('Squad of ','小队 ')+plan.party.length+' → '+(origin===0?say('East bank','东岸'):say('West bank','西岸')),
+       post?say('Raid ','突袭')+t(post.kind):say('Guard landing','守住落点'))
+    note=team.sailing?'':say('Gather at pier · Hold ferry to board','先到码头集结 · 登船前守住渡口')
   } else if (a==='rally') {
     result=join(siteName(v,team.waveSite)+' → '+siteName(v,p.target),say('Up to half a wave if safe','安全时最多半波增援'))
   } else if (salvage) {
@@ -134,7 +141,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   } else if (k && ECONOMY.some(x=>x===a)) {
     const current=structuresAt(v,s,site).length
     note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
-      join(siteName(v,site),slotLabel(site,team.era,current,false))
+      (a==='gate'?join(siteName(v,site),slotLabel(site,team.era,current,false)):'')
   } else if (target) {
     note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.span===undefined?target.max:segmentHP(target.kind==='gate',team.era)))
   }

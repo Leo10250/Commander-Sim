@@ -167,7 +167,7 @@ test('crossing waits for a real party, is interruptible and never carries a comm
   const { b, hero, tick, input, blue, left } = field(40)
   b.creatures = []
   b.sites[3].owner = 0
-  const start={x:hero.x,y:hero.y}
+  const start = { x: hero.x, y: hero.y }
   const plan = worksOrder(b, 3, 'sail')
   input({ works: plan })
   tick(6 * 60)
@@ -185,5 +185,49 @@ test('crossing waits for a real party, is interruptible and never carries a comm
   assert.equal(blue.sailing, 0)
   assert.equal(blue.squads[0]?.mission, 'return')
   assert(left.every((u) => u.x < MID.x))
-  assert(dist2(hero,start)<100**2)
+  assert(dist2(hero, start) < 100 ** 2)
+})
+
+for (const s of [0, 1] as const)
+  test('F at the captured flag uses our bank and a destroyed target leaves landing guards · ' + s, () => {
+    const { b, game, tick, input } = field(100)
+    b.creatures = []
+    const ferry = b.sites[3],
+      t = b.teams[s],
+      troops = b.units(s)
+    ferry.owner = s
+    Object.assign(game.heroes[s], { x: ferry.x, y: ferry.y })
+    for (const u of troops) Object.assign(u, PIERS[s])
+    input({ interact: true }, s)
+    tick(8)
+    assert.equal(t.sailing, 1)
+    assert(t.ferry > 0)
+    const order = t.squads[0]!
+    assert.equal(order.x, PIERS[s].x)
+    assert.equal(order.start, 15)
+    const target = b.buildings[order.landingTarget!]
+    assert(producer(target.kind))
+    target.hp = 0
+    tick(60 * FERRY_TIME + 5)
+    assert.equal(t.sailing, 0)
+    assert.equal(order.mission, 'guard')
+    assert.equal(order.x, PIERS[foe(s)].x)
+    assert.equal(order.post, -1)
+    assert(dist2(game.heroes[s], ferry) < 30 ** 2)
+    assert.equal(troops.filter((u) => u.group && u.x < MID.x === !!s).length, 15)
+  })
+
+test('ferry stays idle when no eligible troop remains or the landing is contested', () => {
+  const { b, blue, input, tick, left } = field(40)
+  b.creatures = []
+  b.sites[3].owner = 0
+  b.sites[3].contested = true
+  assert.equal(crossingPlan(b, 0, left).reason, 'contested')
+  b.sites[3].contested = false
+  for (const u of left) b.train(u, 'dragon')
+  assert.equal(crossingPlan(b, 0, left).reason, 'empty')
+  input({ works: worksOrder(b, 3, 'sail') })
+  tick(4)
+  assert.equal(blue.sailing, 0)
+  assert(!blue.squads.some(Boolean))
 })

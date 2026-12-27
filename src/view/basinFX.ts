@@ -1,7 +1,8 @@
 import { weatherMarks, watch } from './weather'
+import {leaving} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { buildingRadius, shotRange, wallOffsets, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
@@ -294,6 +295,18 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const s of SIDES) {
     const t1 = v.teams[s]
+    const crossing=t1.squads[t1.sailing-1]
+    if(crossing) {
+      const landing=PIERS[foe(leaving(crossing))]
+      const hue=s===me?gold:'#ff8667'
+      g.save()
+      g.setLineDash([9/scale,7/scale])
+      g.lineWidth=2.3/scale
+      ring(landing,72,hue)
+      g.restore()
+      const watch=t1.ferry>0?Math.ceil(t1.ferry)+t('sec'):say('Gathering','集结中')
+      text(landing, 58,join(s===me?say('Landing','登陆点'):say('Incoming raid','敌军渡河'),watch),hue,14)
+    }
     const bearer=f.heroes[s]
     for(let i=0;i<f.armies[s].length;i++){
       const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
@@ -528,6 +541,31 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
       g.stroke()
     }
   if(v.event)watch(g,v,v.event,x,y)
+}
+// Draw after army pips so the landing direction stays legible in a crowd.
+// Only the raiding side can see its intended target past the landing.
+export function ferryMarks(g: Brush,v:BasinView,x:number,y:number,me:Side){
+  for(const s of SIDES){
+    const t=v.teams[s],q=t.squads[t.sailing-1]
+    if(!q)continue
+    const a=PIERS[leaving(q)],d=PIERS[foe(leaving(q))],dir=Math.sign(d.x-a.x)
+    const target=v.buildings[q.landingTarget??-1]
+    g.save()
+    const line=s===me?gold:'#ff8168'
+    if(s===me&&target?.hp&&!target.vacant&&target.owner!==s){
+      g.strokeStyle=line;g.lineWidth=2.5;g.setLineDash([5,5])
+      g.beginPath();g.moveTo(d.x*x,d.y*y);g.lineTo(target.x*x,target.y*y);g.stroke()
+      g.setLineDash([]);g.beginPath();g.arc(target.x*x,target.y*y,8,0,tau);g.stroke()
+    }
+    g.translate(d.x*x,d.y*y)
+    g.scale(dir,1)
+    g.lineCap='round';g.lineJoin='round'
+    g.beginPath();g.moveTo(-Math.abs(a.x-d.x)*x+13,0);g.lineTo(0,0)
+    g.moveTo(-12,-10);g.lineTo(0,0);g.lineTo(-12,10)
+    g.strokeStyle=ink;g.lineWidth=10;g.stroke()
+    g.strokeStyle=line;g.lineWidth=5;g.stroke()
+    g.restore()
+  }
 }
 export const numerals = ['I', 'II', 'III', 'IV']
 export function progressText(v: BasinView, s: Side) {

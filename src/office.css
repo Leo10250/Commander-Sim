@@ -100,3 +100,8 @@
 }
 @media(max-width:900px){#office{width:min(335px,47vw);font-size:12px}#office footer{display:none}}
 @media(max-height:595px){#office{max-height:94%;top:3%}.work-sites [data-art]{display:none!important}}
+#office .selected-aux {outline:2px solid var(--brass);outline-offset:2px;background:#4c3c30;color:#ffe2a2}
+#office .sail-route {display:flex;align-items:center;justify-content:space-evenly;text-align:center;gap:.8em;background:#152c43;padding:.6em .72em .75em}
+#office .sail-route div{display:grid;justify-items:center;line-height:1.2;gap:.3em;flex:1}
+#office .sail-route b{color:var(--sea);font-size:1.85em}
+#office .sail-route i{width:5em;height:3.2em}

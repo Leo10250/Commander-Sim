@@ -81,7 +81,12 @@ test('a moving guest orders a remote build, two clients upgrade and an owned fer
   await shot(g, 'work-ferry-zh')
   await office(g, 'submit').click()
   await expect.poll(async () => (await state(h)).basin!.teams[1].sailing).toBe(1)
-  await shot(g, 'work-cross-zh')
+  await expect(g.locator('#squad-note')).not.toContainText('防守')
+  await expect(h.locator('#threatened')).toContainText('Enemy at the ferry')
+  await expect(g.locator('.sail-route')).toContainText('集结场')
+  await expect(office(g, 'submit')).toContainText('登船')
+  await expect(h.locator('#threatened')).toContainText(/[1-4]s/)
+  await Promise.all([shot(g, 'work-cross-zh'), shot(h, 'work-intercept-en')])
   await expect
     .poll(async () => (await state(h)).basin!.teams[1].squads[0]?.mission, { timeout: 25000 })
     .toBe('raid')

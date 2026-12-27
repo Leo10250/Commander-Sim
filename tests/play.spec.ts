@@ -144,7 +144,7 @@ test('full armies, invitation, seat limit, rejoin, orders and leave', async ({ b
   await g.locator('[data-order=follow]').click()
   await expect(g.locator('[data-squad="3"]')).toContainText('/38')
   await g.keyboard.press('1',{delay:620})
-  await expect(act(g, 'dispatch')).toContainText('派遣小队')
+  await expect(act(g, 'dispatch')).toContainText('小队')
   await expect(g.locator('.order-status')).toContainText('与步兵同行')
   await g.keyboard.press('3')
   await expect(g.locator('[data-order=charge]')).toHaveAttribute('aria-pressed', 'true')

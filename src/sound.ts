@@ -18,7 +18,7 @@ export class Sound {
   private warning = ''
   private threat = ''
   private income = -1
-  private stage?: { round:number; era:number; tick:number }
+  private stage?: { round:number; era:number; tick:number; world:number }
   private event = ''
   unlock() {
     if (!this.enabled || !window.AudioContext) return
@@ -144,13 +144,21 @@ export class Sound {
   frame(f: Frame, self: Side) {
     const teamNow=f.basin?.teams[self]
     const last=this.stage
-    this.stage=teamNow ? {round:f.round, era:teamNow.era, tick:f.tick} : undefined
+    this.stage=teamNow ? {round:f.round, era:teamNow.era, tick:f.tick,world:f.basin!.stage} : undefined
     if (!this.enabled || !this.ctx) return
     if (last && last.round===f.round && teamNow && teamNow.era>last.era && f.tick-last.tick<90 && f.tick-teamNow.advanceAt<40) {
       // A rising metallic shimmer, distinct from the single reward bell.
       this.sweep(260,1810,0.48,0.16,'triangle')
       this.sweep(620,3600,0.44,0.12,'noise')
       this.sweep(1270,1240,0.67,0.11,'sine',0.22)
+    }
+    if(last&&teamNow&&last.round===f.round&&f.tick>last.tick&&f.tick-last.tick<90&&f.basin!.stage>last.world){
+      // A bronze bell with a short rush of wind. Leave space for the
+      // personal era sound on simultaneous transitions.
+      const delay=teamNow.era>last.era?1.15:0
+      this.sweep(598,558,.93,.16,'sine',delay)
+      this.sweep(1260,1190,.6,.073,'sine',delay)
+      this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
     const me = f.heroes[self]
     const enemy = f.heroes[1 - self]

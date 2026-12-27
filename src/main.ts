@@ -8,6 +8,7 @@ import './hud.css'
 import './basin.css'
 import './skills.css'
 import './office.css'
+import './field.css'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { nearEdit } from './game/map'
@@ -669,7 +670,8 @@ document.addEventListener('click', (e) => {
     hud.supply?.close()
     hud.skills?.close()
     sound.click()
-    hud.office?.press(el.dataset.office)
+    if(el.dataset.office==='supply')hud.supply?.toggle()
+    else hud.office?.press(el.dataset.office)
     return
   }
   if (el.dataset.order) {
