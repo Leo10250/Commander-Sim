@@ -1,7 +1,6 @@
 import {
   CAMPS,
   CAMP_HP,
-  CD,
   FIELD,
   HERO_HP,
   ORDERS,
@@ -16,24 +15,16 @@ import {
   type Frame,
   type Side,
 } from '../game/model'
-import { t, type Word } from '../i18n'
+import { t } from '../i18n'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { miniDetails, progressText } from './basinFX'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, siteName, waveMax } from './insight'
-import { icon, sigil, type Sigil } from './icons'
+import { SkillBar,skillMarkup } from './skills'
+import { icon } from './icons'
 import { small } from '../menu'
 
-const commands: [Sigil, Word, string][] = [
-  ['attack', 'attackInfo', 'J'],
-  ['block', 'blockInfo', 'K'],
-  ['dash', 'dashInfo', 'space'],
-  ['bash', 'bashInfo', 'Q'],
-  ['rush', 'rushInfo', 'E'],
-  ['horn', 'hornInfo', 'R'],
-]
-const digits = (n: number) => (n >= 1 ? String(Math.ceil(n)) : n.toFixed(1))
 const team = (side: Side) => (side === 0 ? 'blue' : 'red')
 const text = (el: HTMLElement, value: string) => {
   if (value !== el.textContent) el.textContent = value
@@ -45,6 +36,7 @@ function width(el: HTMLElement, pct: number) {
 export class Hud {
   private root: HTMLElement
   private progress?: Progress
+  skills?:SkillBar
   projects(open: boolean) { this.progress?.projects(open) }
   project(index: number) { return this.progress?.project(index) }
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
@@ -61,12 +53,6 @@ export class Hud {
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
       ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
-    const hotkey = ([
-      id,
-      word,
-      key,
-    ]: (typeof commands)[number]) => `<button class="skill" data-skill="${id}" aria-label="${t(id)}" title="${t(word)}">
-      ${sigil(id)}<span class="shade"></span><b></b><kbd>${key === 'space' ? t('space') : key}</kbd></button>`
     this.root.innerHTML = `<div class="scoreboard">
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
       </div>
@@ -78,10 +64,8 @@ export class Hud {
         <div class="resource energy" title="${t('stamina')}">${icon('bolt')}<div class="meter"><i></i><b></b></div></div>
       </div>
       <div class="hotbar">
-        ${commands
-          .slice(0, size ? 6 : 5)
-          .map(hotkey)
-          .join('')}
+        ${skillMarkup(!!size)}
+        <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}</button>
         ${size ? '' : automatic}
       </div>
       ${
@@ -97,6 +81,7 @@ export class Hud {
         <div class="squad-tools"><button data-act="dispatch" title="${t('dispatchTip')}"><kbd>T</kbd><span></span></button></div>`
           : ''
       }
+      <section id="skill-info" role="tooltip" hidden></section>
       <div class="announcements"><div id="news" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
@@ -115,10 +100,7 @@ export class Hud {
           until: 0,
         }))
       : null
-    const skills = commands.slice(0, size ? 6 : 5).map(([id]) => {
-      const el = find('[data-skill="' + id + '"]')
-      return { id, el, shade: el.querySelector('span')!, number: el.querySelector('b')! }
-    })
+    this.skills=new SkillBar(this.root,me)
     const era = size
       ? SIDES.map((s) => {
           const el = find('.team.' + team(s) + ' .era-row')
@@ -230,19 +212,7 @@ export class Hud {
       text(staminaText, String(Math.floor(h.stamina)))
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
-      for (const { id, el, number, shade } of skills) {
-        const charging = id === 'horn' && local && local.horn < 100
-        const locked = !!charging || waiting || (!!h.back && (id === 'rush' || id === 'horn'))
-        const cd = id === 'attack' || id === 'block' ? 0 : h[id]
-        const pct = id === 'attack' || id === 'block' ? 0 : cd / CD[id]
-        el.toggleAttribute('disabled', locked)
-        el.classList.toggle(
-          'active',
-          id === 'attack' ? ['light', 'windup', 'heavy'].includes(h.act) : h.act === id,
-        )
-        shade.style.transform = 'scaleY(' + pct.toFixed(2) + ')'
-        text(number, charging && !h.back ? Math.floor(local.horn) + '%' : !locked && cd ? digits(cd) : '')
-      }
+      this.skills?.update(f)
       autoButton.setAttribute('aria-pressed', String(auto))
       text(autoText, t(auto ? 'on' : 'off'))
       if (size && orderTick !== h.orderTick) {

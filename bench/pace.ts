@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
 import { Battle } from '../src/game/battle'
-import { remotePlots } from '../src/game/map'
+import { aroundAllies,remotePlots,waypoint } from '../src/game/map'
 import { defaultPlan, isProject } from '../src/game/content'
 import {
   Button,
@@ -20,7 +20,7 @@ import { pack, unpack } from '../src/game/wire'
 
 // Play through full matches with the same inputs on every run. These are
 // deliberately simple policies, useful for spotting changes in attrition.
-type Policy = 'escort' | 'charge' | 'rush' | 'village'
+type Policy = 'escort' | 'charge' | 'rush' | 'village' | 'counter' | 'defend'
 type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
@@ -33,6 +33,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const events = new Set<string>()
   const reports = SIDES.map(() => ({ eras: [] as string[], firstBow: 0, firstBreach: 0, firstMajor: 0, peak: 0 }))
   const start = g.camps[0]
+  const tactics=SIDES.map(()=>({clash:-1,peak:0,fallback:0}))
   function steer(s: Side, strategy: Policy) {
     const h = g.heroes[s],
       cmd = neutral(),
@@ -51,6 +52,35 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       return
     }
     const camp = CAMPS[foe(s)]
+    if(strategy==='defend'||strategy==='counter'){
+      // This is an additional scenario, never included in the historical five.
+      // Both captains clear their home village. One can defend until challenged,
+      // while the other expands then withdraws once after a costly engagement.
+      const state=tactics[s],v=b.sites[s],supply=b.sites[s+4]
+      const approaching=g.army.closest(foe(s),h,255)
+      const push=team.era===3 && (strategy==='counter' || sec>260 || !!approaching || state.clash>=0)
+      const live=g.army.count(h)
+      if(push && state.clash<0 && approaching){state.clash=sec;state.peak=live}
+      if(!state.fallback && state.clash>=0 && sec-state.clash>=9 &&
+         (h.hp<340 || live<state.peak*.82)) state.fallback=sec+27
+      const returning=state.fallback>sec
+      const obstacle=b.buildings.find(p=>p.owner===foe(s) && p.hp && dist2(h,p)<180**2)
+      const at=push&&!returning?obstacle??camp:sec>26 && sec<75?supply:v
+      const goal=aroundAllies(h,waypoint(h,at,b.freeze),b,s)
+      cmd.aim=facing(h,goal)
+      cmd.auto=true
+      if(dist2(h,goal)>(at===camp?65:at===obstacle?46:18)**2) {
+        cmd.dx=Math.cos(cmd.aim)*(returning?.63:.32)
+        cmd.dy=Math.sin(cmd.aim)*(returning?.63:.32)
+      }
+      const order=push&&!returning?'charge':!push && (sec>=80 || (sec>6&&sec<21))?'hold':'follow'
+      if(h.order!==order)cmd.order=order
+      if(g.tick%60===0 && !cmd.project && team.focus&&!isProject(team.focus.action)&&team.focus.action!=='sail')cmd.interact=true
+      if(g.tick%160===0 && h.hp && approaching)cmd.press|=h.horn===0 && team.horn===100 ? Button.horn : Button.bash
+      if(at===obstacle&&g.tick%120<28)cmd.held|=Button.attack
+      g.input(s,cmd)
+      return
+    }
     const target: Vec =
       strategy === 'rush'
         ? camp
@@ -162,6 +192,7 @@ const cases: [Policy, Against][] = [
 console.log(
   'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs | late fights | exchange seconds] per side · Events · Peak sample bytes',
 )
-const chosen = cases.filter(([a, b]) => only === 'all' || only === a + '-' + b)
+const additional:[Policy,Against][]=[['counter','counter'],['defend','counter'],['counter','defend'],['counter','ai']]
+const chosen = only==='all'?cases:only==='tactical'?additional:[...cases,...additional].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

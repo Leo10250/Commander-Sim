@@ -59,7 +59,7 @@ export function validBasin(v: BasinView, n: number) {
       !readPlan(t.plan) ||
       !integer(t.era, 0, 3) ||
       !integer(t.phase, 0, 3) ||
-      !integer(t.mastery, 0, 3) ||
+      !integer(t.mastery, 0, 3) || !integer(t.rageUntil,0,72500) ||
       !integer(t.cap, n, cap) ||
       !integer(t.rally, -1, 9) ||
       !integer(t.editing,-1,v.buildings.length-1) ||

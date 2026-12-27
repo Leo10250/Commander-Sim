@@ -1,4 +1,5 @@
 import { SMITH_INTERVAL } from './content'
+import { hornInterval } from './skillRules'
 import { rotationGoal } from './rotation'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
@@ -84,7 +85,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
   }
   if (spec.job === 'raid' && u.kind !== 'hunter') u.retiring = 1.8
   u.wait =
-    spec.period * (0.91 + b.random() * 0.2) * (h.buff > 0 ? (t.plan.specialty === 'warlord' ? 0.56 : 0.68) : 1)
+    spec.period * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
 }
 
 function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean, back: boolean) {

@@ -269,6 +269,7 @@ export type TeamView = {
   advanceAt: number
   completion: { at: number; kind: Building; repair: boolean; added: number; before: number } | null
   mastery: number
+  rageUntil: number
   renown: number
   horn: number
   ward: number

@@ -16,6 +16,8 @@ type Bindings = {
   auto: () => boolean
   toggleAuto: () => void
   escape: () => void
+  skillKey:(key:string)=>boolean
+  closeSkills:()=>void
   interact: () => void
   edit: () => void
   editing: () => boolean
@@ -65,6 +67,7 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (this.gKey !== 'up') this.endG()
+        else if(bindings.active()&&bindings.skillKey(e.code)) return
         else if(bindings.active()&&bindings.editing()) bindings.edit()
         else bindings.escape()
         return
@@ -73,6 +76,10 @@ export class Controls {
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
+      if(bindings.active() && (key==='KeyI'||key==='ArrowLeft'||key==='ArrowRight') && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
+        e.preventDefault()
+        return
+      }
       if (directions.includes(key)) {
         e.preventDefault()
         if (e.repeat) return
@@ -88,6 +95,7 @@ export class Controls {
         if (key === 'KeyT') this.partyKey = 'held'
         else if (key === 'KeyG') {
           if (this.gKey !== 'up') return
+          bindings.closeSkills()
           this.gKey = 'pending'
           this.gTimer = window.setTimeout(() => {
             if (this.gKey === 'pending' && bindings.active()) {
@@ -136,7 +144,7 @@ export class Controls {
       if (!bindings.active()) return
       const target = e.target as HTMLElement
       const action = target.closest<HTMLElement>('[data-skill]')
-      if (action && !action.hasAttribute('disabled')) {
+      if (action && action.getAttribute('aria-disabled')!=='true') {
         e.preventDefault()
         if (e.pointerType === 'touch') this.mouse = undefined
         this.down('skill' + e.pointerId, Button[action.dataset.skill as keyof typeof Button])
@@ -284,6 +292,7 @@ export class Controls {
     this.send()
   }
   reset() {
+    this.callbacks.closeSkills()
     this.endG()
     this.releaseStick()
     this.partyKey = 'up'

@@ -6,6 +6,7 @@ import '@fontsource/barlow/latin-900.css'
 import './style.css'
 import './hud.css'
 import './basin.css'
+import './skills.css'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { nearEdit } from './game/map'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
@@ -98,6 +99,8 @@ const controls = new Controls(field, {
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
+  skillKey:key=>hud.skills?.key(key)??false,
+  closeSkills:()=>hud.skills?.close(),
   interact,
   edit,
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,

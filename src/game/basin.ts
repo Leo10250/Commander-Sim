@@ -43,6 +43,7 @@ import {
   type WorldEvent,
   type Zone,
 } from './content'
+import { SKILLS } from './skillRules'
 import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
@@ -67,6 +68,7 @@ function setup(plan: Loadout, size: number): TeamView {
     advanceAt: 0,
     completion: null,
     mastery: 0,
+    rageUntil: 0,
     renown: 0,
     horn: 0,
     ward: 0,
@@ -204,7 +206,7 @@ export class Basin implements BasinView {
     t.horn = 0
     if (t.plan.specialty === 'warlord') {
       for (const u of this.units(h.side))
-        if (u.hp && dist2(h, u) < 250 ** 2) u.hp = Math.min(TYPES[u.kind].hp, u.hp + 11)
+        if (u.hp && dist2(h,u)<SKILLS.hornRadius**2) u.hp=Math.min(TYPES[u.kind].hp,u.hp+SKILLS.hornHeal)
     }
     return true
   }

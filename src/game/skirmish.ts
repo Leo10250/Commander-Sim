@@ -1,3 +1,4 @@
+import { SKILLS, strikePower, hitLimit, structureFactor } from './skillRules'
 import { rotateWounded } from './rotation'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -38,7 +39,6 @@ export class Skirmish {
   private nextGun = new Map<Structure, number>()
   private nextKeep = 0
   private guard: Pair<number> = [0, 0]
-  private chant: Pair<number> = [0, 0]
   constructor(b: Basin) {
     this.b = b
   }
@@ -149,7 +149,7 @@ export class Skirmish {
     if (u.kind === 'tank') power *= Math.cos(facing(u, from) - u.dir) < -0.45 ? 1.7 : 0.68
     if (u.kind === 'dragon' && u.retiring > 0) power *= 1.65
     if (t.phase === 3 && t.secondary === 'industry') power *= 0.85
-    if (this.ward(side, u)) power *= 0.67
+    if (this.ward(side, u)) power *= SKILLS.wardTroop
     if (!melee && u.kind === 'pike' && u.wait < 0.5) power *= 0.92
     return Math.max(1, Math.round(power))
   }
@@ -355,12 +355,7 @@ export class Skirmish {
     const whole = !h.back
     const skill = whole ? t.plan.specialty : undefined
     const inRange = (p: Vec, r = 0) => inShape(h, h.dir, p, spec, r) && !this.blocked(h, p, s)
-    if (whole) {
-      power = spec.damage * (t.mastery >= 1 ? 1.1 : 1)
-      if (move === 'bash' && skill === 'guardian') power *= t.mastery === 3 ? 2.25 : 1.6
-      if (move === 'heavy' && this.chant[s] > g.tick) power *= 1.2
-    } else power = spec.damage
-    power = Math.round(power)
+    power = strikePower(h,move,t,g.tick)
     if (whole && move === 'heavy') {
       for (const l of b.loot) if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)
       b.loot = b.loot.filter((l) => l.expires > 0)
@@ -380,7 +375,7 @@ export class Skirmish {
     let kills = 0,
       validHits = 0,
       earnedKills = 0
-    const limit = move === 'light' ? (shot ? 1 : h.weapon === 'greatsword' ? 4 : 2) : move === 'heavy' ? 9 : 6
+    const limit = hitLimit(h,move)
     // A targeted bash can reach a caller even if troops crowd around it.
     if (move === 'bash') hits.sort((a, b) => Number(this.locked(b)) - Number(this.locked(a)))
     for (const victim of hits.slice(0, limit)) {
@@ -394,12 +389,12 @@ export class Skirmish {
           victim.x += Math.cos(angle) * knock
           victim.y += Math.sin(angle) * knock
           if (move === 'bash' || move === 'heavy') this.stop(victim, true)
-          if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? 0.65 : 0.14)
+          if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
         }
       } else if ('id' in victim) {
         if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true)) kills++
       } else if ('site' in victim) {
-        const structural = whole && h.weapon === 'hammer' ? 1.65 : shot ? 0.46 : 1
+        const structural = structureFactor(h,!!shot)
         b.land.hit(victim, power * structural, s,h)
         if (move === 'bash') this.stop(victim, true)
       } else {
@@ -416,26 +411,25 @@ export class Skirmish {
     if (whole && (validHits || (camp && g.exposed[other]))) {
       b.earn(h, earnedKills + (move === 'heavy' || move === 'rush' ? 2 : 1))
       if (skill === 'berserker' && move === 'heavy') {
-        h.hp = Math.min(600, h.hp + 38)
-        this.chant[s] = g.tick + 180
+        h.hp = Math.min(600, h.hp + SKILLS.rageHeal)
+        t.rageUntil=g.tick+SKILLS.rageTime*60
       }
     }
-    if (move === 'rush' && skill === 'ranger') this.warn('trap', s, h, h, 58, 12, 35)
-    if (move === 'bash' && skill === 'guardian') this.warn('ward', s, h, h, 85, 1.9, 0)
-    if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(0.22, h.invuln)
+    if (move === 'rush' && skill === 'ranger') this.warn('trap', s, h,h,SKILLS.trapRadius,SKILLS.trapTime,SKILLS.trapPower)
+    if (move === 'bash' && skill === 'guardian') this.warn('ward', s, h,h,SKILLS.wardRadius,SKILLS.wardTime,0)
+    if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(SKILLS.evade,h.invuln)
     if (move === 'rush' && whole && t.asset && t.assetSlot === -1) {
       let used = false
-      if (t.asset === 'device') used = this.warn('ward', s, h, h, 143, 8, 0)
+      if (t.asset === 'device') used = this.warn('ward', s, h,h,SKILLS.deviceRadius,SKILLS.deviceTime,0)
       else {
-        const end = { x: h.x + Math.cos(h.dir) * 270, y: h.y + Math.sin(h.dir) * 270 }
+        const end = { x: h.x + Math.cos(h.dir)*SKILLS.emitterReach, y: h.y + Math.sin(h.dir)*SKILLS.emitterReach }
         used = this.warn(
           t.asset === 'emitter' ? 'bolt' : 'spell',
           s,
           h,
           t.asset === 'emitter' ? end : target,
-          t.asset === 'emitter' ? 32 : 114,
-          0.78,
-          78,
+          t.asset==='emitter'?SKILLS.emitterWidth:SKILLS.relicRadius,
+          SKILLS.stolenWind,SKILLS.stolenPower,
         )
       }
       if (used) t.asset = null

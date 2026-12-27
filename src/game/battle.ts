@@ -1,3 +1,4 @@
+import { cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
 import { attackShape, inShape } from './weapons'
@@ -9,7 +10,6 @@ import {
   CAMPS,
   CAMP_HP,
   CAMP_RADIUS,
-  CD,
   CHARGE_TIME,
   DASH,
   HERO_HP,
@@ -65,6 +65,7 @@ function spawn(s: Side, duel: boolean): Fighter {
     rush: 0,
     horn: 0,
     buff: 0,
+    parry:0,
     invuln: 0,
     back: 0,
     slot: -1,
@@ -82,7 +83,6 @@ function memory() {
   return {
     regen: 0,
     infantryGrace: 0,
-    parryLock: 0,
     buffer: 0,
     defense: 0,
     guardLock: 0,
@@ -105,7 +105,7 @@ function change(h: Fighter, act: Action) {
 function elapse(value: number) {
   return value <= STEP + 1e-8 ? 0 : value - STEP
 }
-const dashTime = 0.18
+const dashTime = SKILLS.dodgeTime
 const dashProgress = (t: number) => 1 - (1 - Math.min(1, Math.max(t / dashTime, 0))) ** 2
 
 export class Battle {
@@ -168,7 +168,7 @@ export class Battle {
   private interrupt(h: Fighter) {
     if (h.act === 'dead') return
     change(h, 'stagger')
-    this.mem[h.side].parryLock = 0.25
+    h.parry = 0.25
   }
 
   hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special') {
@@ -183,21 +183,21 @@ export class Battle {
     const direction = facing(from, def)
     const frontal = Math.cos(def.dir - direction) < -0.05
     if (def.act === 'block' && frontal) {
-      if (def.time < PARRY && m.parryLock === 0) {
+      if (def.time < PARRY && def.parry === 0) {
         def.stamina = Math.min(100, def.stamina + STAMINA.parry)
-        m.parryLock = 0.45
-        def.invuln = 0.15
+        def.parry = SKILLS.parryLock
+        def.invuln = SKILLS.counterGrace
         this.basin?.earn(def, 3, true)
         if (strike && strike !== 'chop' && strike !== 'special') this.interrupt(this.heroes[attackSide])
         else if ('formation' in from) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
         return
       }
-      const price = strike ? STAMINA.guard : Math.min(STAMINA.guard, 20 - m.blockSpent)
+      const price = strike ? STAMINA.guard : Math.min(STAMINA.guard, SKILLS.guardLimit - m.blockSpent)
       if (def.stamina >= price) {
         if (price > 0) this.spend(def, price)
         if (!strike) {
-          if (!m.blockWindow) m.blockWindow = 0.25
+          if (!m.blockWindow) m.blockWindow = SKILLS.guardWindow
           m.blockSpent += price
           m.infantryGrace = 0.09
         }
@@ -217,7 +217,7 @@ export class Battle {
       const t = this.basin.teams[def.side]
       const armor = t.plan.armor === 'plate' ? 0.8 : t.plan.armor === 'lightArmor' ? 1.13 : 1
       damage = Math.round(
-        damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? 0.62 : 1),
+        damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
     }
     def.hp = Math.max(0, def.hp - damage)
@@ -312,9 +312,9 @@ export class Battle {
   }
 
   private dashRush(h: Fighter) {
-    for (let i = 0; i < 15; i++) {
-      h.x += Math.cos(h.dir) * 12
-      h.y += Math.sin(h.dir) * 12
+    for (let i = 0; i < SKILLS.rushSteps; i++) {
+      h.x += Math.cos(h.dir) * SKILLS.rushStep
+      h.y += Math.sin(h.dir) * SKILLS.rushStep
       this.constrain(h)
     }
   }
@@ -393,7 +393,7 @@ export class Battle {
     h.buff = elapse(h.buff)
     if (h.act === 'dead') return
     m.infantryGrace = elapse(m.infantryGrace)
-    m.parryLock = elapse(m.parryLock)
+    h.parry = elapse(h.parry)
     m.guardLock = elapse(m.guardLock)
     m.combo = elapse(m.combo)
     m.blockWindow = elapse(m.blockWindow)
@@ -401,7 +401,7 @@ export class Battle {
     m.regen = elapse(m.regen)
     m.sinceHit += STEP
     if (!m.regen && h.act !== 'block') h.stamina = Math.min(100, h.stamina + STAMINA.regen * STEP)
-    if (this.size && !h.back && m.sinceHit > 5) h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
+    if (this.size && h.hp>0 && !h.back && m.sinceHit > 5) h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
 
     if (press & (Button.dash | Button.block)) {
       m.defense = press & Button.dash ? Button.dash : Button.block
@@ -418,19 +418,14 @@ export class Battle {
     } else if (!(m.attackBuffer = elapse(m.attackBuffer))) m.attack = 0
 
     if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
-      h.horn = CD.horn
-      h.buff = 6
+      h.horn = cooldown('horn',h)
+      h.buff = SKILLS.hornDuration
       this.emit('horn', h.side, h)
     }
 
     if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')
     const team = this.basin?.teams[h.side]
-    const gear = h.back ? undefined : team?.plan
-    if (isStrike(h.act)) {
-      const recovery =
-        attackShape(h, h.act).recovery * (gear?.armor === 'plate' ? 1.22 : gear?.armor === 'lightArmor' ? 0.82 : 1)
-      if (h.time >= MOVES[h.act].wind + recovery) change(h, 'idle')
-    }
+    if (isStrike(h.act) && h.time>=MOVES[h.act].wind+recovery(h,h.act,team)) change(h,'idle')
     if (h.act === 'stagger' && h.time >= 0.4) change(h, 'idle')
     if (h.act === 'dash' && h.time >= dashTime) change(h, 'idle')
     const cancel =
@@ -442,21 +437,21 @@ export class Battle {
         m.defense = 0
         if (this.spend(h, STAMINA.dash)) {
           h.dir = m.dashHeading
-          h.dash = gear?.specialty === 'assassin' ? 0.24 : CD.dash
-          h.invuln = 0.22
+          h.dash = cooldown('dash',h,team)
+          h.invuln = SKILLS.evade
           change(h, 'dash')
           this.emit('dash', h.side, h, h.dir)
         }
       } else if (m.attack & Button.bash && !h.bash) {
         m.attack = 0
-        h.bash = (team?.mastery === 3 ? 2.3 : CD.bash) * (gear?.specialty === 'assassin' ? 0.76 : 1)
+        h.bash = cooldown('bash',h,team)
         change(h, 'bash')
       } else if (m.defense === Button.block || held & Button.block) {
         if (h.act !== 'block') change(h, 'block')
         m.defense = 0
       } else if (m.attack & Button.rush && !h.rush && !h.back) {
         m.attack = 0
-        h.rush = team?.mastery === 3 ? 4.8 : CD.rush
+        h.rush = cooldown('rush',h,team)
         change(h, 'rush')
       } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack)) {
         m.attack = 0
@@ -539,6 +534,7 @@ export class Battle {
       return
     }
     if (this.army.chops[s]?.slot === unit.slot) this.army.chops[s] = null
+    h.parry=0
     h.slot = unit.slot
     this.basin?.fight.stop(unit)
     if (this.basin) {

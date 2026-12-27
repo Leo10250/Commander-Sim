@@ -80,7 +80,9 @@ type Deployment = { slot: number; kind: Kind; source: string; at: number; contac
 // shipped combat hot path. These work with the archived baseline as well.
 export function observe(g: Battle) {
   const b = g.basin!
-  const metrics = SIDES.map(() => ({
+  const metrics = SIDES.map((s) => ({
+    startPool:g.army.reserves[s],deaths:0,firstEmpty:0,emptySeconds:0,firstCounter:0,refilled:0,
+    byMinute:[] as {second:number; produced:number; deaths:number; field:number; reserves:number}[],
     hits: [] as Contact[], deployments: [] as Deployment[],
     eras: [] as { at: number; live: number; reserves: number; eligible: number }[],
     projects: [] as { at: number; kind: string; site: number }[],
@@ -158,14 +160,30 @@ export function observe(g: Battle) {
   }
   const loss = b.lost.bind(b)
   b.lost = (u) => {
+    metrics[u.side].deaths++
     const d = metrics[u.side].deployments.at(-1)
     if (d && d.slot === u.slot && d.death == null) d.death = sec(g.tick)
     loss(u)
+  }
+  function economy(s:Side) {
+    const m=metrics[s], t=b.teams[s], waves=m.waves.reduce((sum,w)=>sum+w.count,0)
+    const grant='bonusUsed' in t && t.bonusUsed?Math.floor(g.size/5):0
+    const produced=g.army.reserves[s]+waves-m.startPool-grant
+    return {produced,wavesSent:waves,grant}
   }
   return {
     sample() {
       for (const s of SIDES) {
         const m = metrics[s], t = b.teams[s], h = g.heroes[s]
+        if (!g.army.reserves[s]) {
+          if(!m.firstEmpty)m.firstEmpty=sec(g.tick)
+          m.emptySeconds+=.5
+        } else if(m.firstEmpty&&!m.refilled) m.refilled=sec(g.tick)
+        if(m.behind && g.camps[s]>g.camps[1-s]&&!m.firstCounter)m.firstCounter=sec(g.tick)
+        if(g.tick%3600===0||g.outcome!==null) m.byMinute.push({
+          second:sec(g.tick),produced:economy(s).produced,deaths:m.deaths,
+          field:g.army.count(h),reserves:g.army.reserves[s]
+        })
         if (m.eras.length < t.era) m.eras.push({
           at: sec(g.tick), live:g.army.count(h), reserves:g.army.reserves[s],
           eligible:b.units(s).filter(u => !u.hp && u.slot !== h.slot && u.slot < t.cap && u.rest <= 0).length,
@@ -197,7 +215,7 @@ export function observe(g: Battle) {
         : !report.eras[2].live && !report.eras[2].reserves ? 'empty at IV'
         : !d ? (report.blocked ? 'slot' : report.uncrewed ? 'crew' : report.stopped ? 'offline' : 'no finished branch')
         : !d.contact ? 'no contact' : d.death ? 'major lost' : 'single or short fight'
-      return { ...report, branch:b.teams[s].phase >= 2 ? b.teams[s].path : null,
+      return { ...report,...economy(s), branch:b.teams[s].phase >= 2 ? b.teams[s].path : null,
         downs:g.heroes[s].downs, firstBow:sec(b.teams[s].firstBow), left:d ? +(sec(g.tick)-d.at).toFixed(1) : null,
         fights:substantial.length, active:substantial.reduce((sum,f) => sum+f.active,0), reason, engagements }
     },

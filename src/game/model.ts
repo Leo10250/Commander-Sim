@@ -114,6 +114,7 @@ export type Fighter = Vec & {
   horn: number
   dash: number
   buff: number
+  parry:number
   invuln: number
   back: number
   // A possessed infantry slot is omitted from its army until released.

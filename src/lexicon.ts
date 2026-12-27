@@ -172,6 +172,7 @@ export const labels = {
   changedSite: ['Site changed · Check the new choices', '工地已变更，请重新选择'],
   choiceLocked: ['Work started · Choice locked', '已开工，选择已锁定'],
   relocated: ['Site lost · Project moved home', '据点失守，地标已迁回主营'],
+  inspectSkills: ['Inspect skills · Left/right to browse · I or Esc closes', '查看技能 · 左右键切换 · I 或 Esc 关闭'],
   guidance: ['Battle tips', '战场提示'],
   resetTips: ['Reset tips', '重置提示'],
   skipTip: ['Skip tip', '跳过提示'],

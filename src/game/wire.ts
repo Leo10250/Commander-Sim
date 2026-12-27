@@ -84,13 +84,14 @@ function fighter(h: Fighter) {
       h.slot,
       h.hurt,
       h.buff,
+      h.parry,
       h.kills,
       h.downs,
       h.invuln,
       h.chain,
     ].every(Number.isFinite) &&
     h.hp >= 0 &&
-    h.hp <= HERO_HP &&
+    h.hp <= HERO_HP && h.parry>=0 && h.parry<=1 &&
     Math.abs(h.dir) <= Math.PI + 0.001 &&
     h.stamina >= 0 &&
     h.stamina <= 100 &&
