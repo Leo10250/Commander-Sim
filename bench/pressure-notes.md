@@ -18,6 +18,8 @@ An empty list runs all six cases in that order. The first case in a new process 
 
 Set `BENCH_TRACE=1` in a **separate** parity run. Hashes use the heroes (excluding life), camps, raw soldier state, reserve stocks, basin snapshot, tick and outcome on every publication. Soldier keys are sorted and undefined fields omitted to tolerate property layout changes. The repeat checks this trace when enabled. This check does not cover renderer output, private internals or particle equivalence. Trace runs allocate temporary JSON and distort timing. Unset the variable before benchmarking.
 
+Set `BENCH_TAIL=1` to print the sixteen most expensive step indices and the advance and paired totals. `BENCH_PHASES=1` adds an instrumented diagnostic in [load-phases.ts](load-phases.ts). It wraps only this fixture's instances after staging. For each published step it records nested timings of before, maneuver, move and after, the navigation and world passes, full flow fields alive or newly observed, and the number of candidates returned by the unit grid. A reversal is a velocity turn beyond 90°. This can be legitimate, e.g. a charge direction changes. The maximum link count measures cell crowding after separation prepares its index. Probe times include probe cost. Confirm trace parity with `BENCH_TRACE=1` before interpreting these counters, then run uninstrumented for timing.
+
 ## What is staged
 
 - Fixed 250, seed 127. Remove guards, invoke the normal occupation handler for the ten flags, then set Era IV and place physical structures at eligible plots. Industry and Arcane branch choices include a working secondary technique each. Construction plots and surveyed perimeters use the live map definitions.

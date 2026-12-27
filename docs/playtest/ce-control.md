@@ -80,3 +80,49 @@ Version 18 uses a window of four unacknowledged full snapshots. This costs some 
 The second first-use 12-repair run had a p99 of **14.092 ms**, above 14. The other two were 13.165 and 12.547. The deliberately simultaneous siege starts above 7.7 Mbit/s of nominal application data and the synthetic maximum reaches 9.61. This is a peak-density check, separate from the normal 250 average or actual congestion-controlled transfer. In the 123-repair warm test, M0 paired encode and guest decode p95 were 1.15 ms and 0.59 ms. All six settings matched start, ending and number of soldier actions. The traces for the two authored legal settings also matched.
 
 每行比较三个进程的中位数、p95、p99 和三次实测的最大值，单位毫秒。统计含双端编码的所有步。第二次首次接触 12 个维修点时 p99 达 14.092 毫秒，超出 14 的目标。123 个维修点重复测试中，双端编码与客端解码 p95 分别为 1.15 与 0.59 毫秒。同步攻城场景的理论应用流量超过 7.7 Mbit/s，合成极限达到 9.61 Mbit/s。普通 250 人对局平均值及实际网络拥塞控制另测。合成压力数据仅供回归检验。
+
+## Ordinary games and walls / 常规对战与城防
+
+Three matched runs each via `npm run bench -- --stress`, `node --import tsx bench/fortifications.ts`, `node bench/ce-performance.mjs ce-before ce-m0`. Summary as above. The first six rows measure all steps. The last four sample the heavier **publication steps** at 250 only. Columns at right give M0 paired encode p95 ms, single-seat decode p95 ms, guest application kbit/s, peak B. A dash means this probe does not supply that counter. The first fixture includes a duel (0), fixed supported size, or isolated unsupported stress. Neither 400 nor 1,000 is a legal room.
+
+| Test / 测试 | Control ms / 原版 | M0 ms | Overruns / 超时步数 | Encode / decode / kbit/s / B |
+| --- | --- | --- | --- | --- |
+| worker/0 | 0.016 / 0.036 / 0.057 / 0.562 | 0.016 / 0.044 / 0.078 / 1.91 | 0 → 0 | 0.038 / 0.021 / 199 / 1087 |
+| worker/40 | 0.382 / 1.31 / 1.61 / 3.77 | 0.293 / 1.04 / 1.30 / 4.24 | 0 → 0 | 0.332 / 0.243 / 2800 / 14983 |
+| worker/100 | 0.596 / 2.39 / 3.25 / 4.87 | 0.401 / 1.63 / 2.07 / 3.79 | 0 → 0 | 0.383 / 0.332 / 4024 / 22954 |
+| worker/250 | 1.52 / 6.86 / 9.62 / 14.06 | 0.875 / 3.72 / 4.95 / 10.59 | 0 → 0 | 0.655 / 0.611 / 5325 / 31661 |
+| worker/400 | 4.77 / 8.77 / 11.24 / 18.77 | 2.48 / 5.05 / 6.67 / 18.94 | 3 → 1 | 0.527 / – / 5605 / 35309 |
+| worker/1000 | 12.90 / 34.55 / 43.60 / 69.46 | 6.53 / 16.92 / 22.63 / 32.22 | 1936 → 274 | 0.772 / – / 8954 / 49667 |
+| defense/open | 2.82 / 6.02 / 7.58 / 32.18 | 1.57 / 3.46 / 5.66 / 24.82 | 3 → 3 | – / – / – / 11374 |
+| defense/follow | 7.37 / 11.83 / 17.00 / 41.42 | 2.44 / 4.24 / 7.51 / 26.83 | 12 → 3 | – / – / – / 27557 |
+| defense/charge | 6.28 / 10.04 / 11.66 / 29.92 | 2.66 / 4.86 / 7.24 / 17.28 | 3 → 1 | – / – / – / 27864 |
+| defense/six | 6.47 / 10.50 / 12.55 / 27.19 | 2.45 / 4.32 / 7.65 / 17.55 | 6 → 3 | – / – / – / 28948 |
+
+The 250 worker p95 across individual runs was 6.796, 6.864, 7.670 ms in the control and 4.028, 3.718, 3.569 ms in M0. The two seat buffers allocated over that minute totaled 75.92 → 76.17 MiB. Median of sampled heap p95s was 41.05 → 42.71 MiB. Live samples include data awaiting GC. For a duel, total p95 increased 22.2% (+0.008 ms). Paired encode p95 increased by 0.009 ms, step alone by 0.001 ms. Protocol 17 copied one identical buffer, now private input acknowledgments can differ every frame. Retain per-seat serialization and validate matching outputs against the single-seat encoder. 1,000 still misses the supported limits before rendering.
+
+前三次对照与三次 M0 均使用相同负载，前六行计入所有步，后四行仅计较重的双端状态发送步。最右列依次为双端编码 p95 毫秒、单端解码 p95 毫秒、客端应用层千比特每秒及峰值字节数。400 与 1,000 仅作压力探索，不提供联机选项。250 人场景的一分钟双端缓冲区总分配量从 75.92 增至 76.17 MiB。单挑 p95 增加 0.008 毫秒，主要来自两端各自的输入回执编码。保留回执以免误发或重复执行。
+
+## Local two-player responsiveness / 双端响应
+
+Three clean runs via `node bench/browser-bench.mjs LABEL 40 100 250` per build. English host, 简体中文 guest. Measured clicks of Pin using the 4 key as both players advance and fight. The first two columns give time from key-down to the first frame callback following the changed HUD. Four numbers are the median p50, p95, p99 and worst maximum in ms across three sessions. The pair gives M0 p95 for key-down to worker receipt, then key-up to the frame after the HUD change. These timings are separate. Exclude long-running and gameplay sessions from this comparison.
+
+| Size / Seat | Control ms | M0 ms | M0 rAF ms | Worker / release ms | Missed / trials |
+| --- | --- | --- | --- | --- | --- |
+| 40/host | 16.8 / 37.5 / 42.6 / 45.6 | 20.4 / 36.3 / 39.5 / 42.2 | 6.9 / 7 / 7.1 / 7.2 | 0.7 / 35.6 | 0 / 72 |
+| 40/guest | 26.6 / 42.2 / 42.9 / 49.5 | 26 / 41.5 / 46.1 / 49.4 | 6.9 / 7 / 7.1 / 7.2 | 7.5 / 40.6 | 0 / 72 |
+| 100/host | 23.8 / 41.4 / 41.8 / 43.8 | 22.7 / 38.2 / 43.4 / 46.5 | 6.9 / 7 / 7.1 / 7.2 | 0.4 / 37.5 | 0 / 72 |
+| 100/guest | 29.7 / 44.3 / 46.1 / 48.9 | 26.9 / 41 / 43.7 / 46.7 | 6.9 / 7 / 7.1 / 7.2 | 7.6 / 40.5 | 0 / 72 |
+| 250/host | 24.8 / 42.5 / 45.3 / 47 | 22.5 / 40.8 / 42.7 / 48.5 | 6.9 / 7 / 7.1 / 14 | 0.6 / 40.4 | 0 / 72 |
+| 250/guest | 31.7 / 43.4 / 50.2 / 50.8 | 26.7 / 47.9 / 49.4 / 54.4 | 6.9 / 7 / 7.1 / 7.2 | 8 / 47.4 | 0 / 72 |
+
+两方同时向桥头推进并战斗，用 4 键切换留守。前两列为按下到界面变化后下一个帧回调的延迟，单位毫秒。每行依次给出三次测试中位的 p50、p95、p99 与最差最大值。倒数第二列分别为按下到工作线程收到指令、松开到界面更新后帧回调的 p95。两端共 432 次切换无遗漏，所有测量均在本机完成。
+
+## Last stand in Practice / 练习战最后的防守
+
+Fixed 40, seed 127, Blue bow, English, keyboard, first-game hints. One scripted local Chrome session. Blue got Ashwick at 9 s, finished its barracks at 16 s and reached eras II/III/IV at 60/112/164. The practice opponent got there at 43/87/143. Blue earned ranks II and III at 162 and 193. Red earned II/III/IV at 3/36/55. Red had a titan in play at 143. Blue deployed a tank at 164. The barracks went offline at 202 during Blood Moon, the camp took damage at 206 and fell at 233. Blue lost 35 soldiers to Red's 23. The six rescue credits on the result screen include infection saves. They cannot serve as proof of six civilian groups rescued.
+
+[First transfer at 209 s](ce-control-possession-en.png) · 14/68 HP armored infantry, then another armored soldier, shield, rifle, three gunners and armored infantry in the next eight seconds. Tiny text and generic sword imagery are particularly costly during that sequence. A rematch started successfully. These are sampled frames, with no claim about a human's reaction time or preference.
+
+In a separate [stationary target comparison](../../bench/body-notes.md), 51 kinds × 2 seats × J, Auto and movement gave **306 identical cases** between control and M0. Each role moved 86.1 units in 30 steering ticks. No allied HP was restored by any of the five healer types, with manual or Auto controls.
+
+固定每方 40 人，种子 127，英文本机练习，蓝方持弓。9 秒占领灰木村，16 秒建成兵营。蓝方在 60、112、164 秒进入后三个时代，红方为 43、87、143 秒。红方第 55 秒统帅已满级。血月期间，蓝方兵营在第 202 秒停产，209 秒统帅阵亡，接管一名只剩 14 点生命的重装步兵。八秒内先后接管八名士兵，第 233 秒失守。结算显示的六次营救包括解除感染。另测 51 种地面兵，两方各三种操作，基线和 M0 的 306 组记录完全一致，五类治疗兵均无法给友军回血。均为自动化实测，未做人类玩家评测。

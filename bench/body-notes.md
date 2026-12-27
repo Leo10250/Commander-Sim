@@ -63,3 +63,9 @@ direction and hit, block or miss for ten images before opening the adjacent
 Old generic effects lack an authoritative outcome key. Score outcomes on
 the new release feed. Report automated checks separately from first-time
 human play and performance measurements.
+
+## Paired headless comparison
+
+Run `node --import tsx bench/possession.ts` once for each ruleset and redirect its JSON lines to a fresh local file. Supply optional kind names for a subset. Each kind uses two sides at fixed 40, seed 377, against a stationary commander. A ram gets a hostile gate and a healer gets a wounded ally. The setup ends after a lethal blow. Each nominal six-second case uses repeated J taps or Auto. A separate half-second steering case measures displacement. This isolates readiness and targeting. It is not an estimate of player skill or typical DPS.
+
+`node bench/possession-report.mjs candidate.jsonl control.jsonl --same` asserts unchanged HP transitions, merit, residual reload and travel on the firing cases when isolating a cue change. Use without `--same` to compare deliberate mechanics changes. First and gap values use simulation ticks. A J attempt arrives every 15 ticks, so manual cadence includes that sampling granularity. Compare the actual render with the browser cases above.

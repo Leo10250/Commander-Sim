@@ -2,6 +2,7 @@
 // arrangements, never balance/pacing evidence. See pressure-notes.md.
 // node --import tsx bench/pressure.ts [legal] [jobs] [100] [200] [300] [max] [--warm]
 import assert from 'node:assert/strict'
+import { loadPhases } from './load-phases'
 import { field } from '../tests/fixture'
 import type { Infantry } from '../src/game/army'
 import type { Basin } from '../src/game/basin'
@@ -244,7 +245,9 @@ function measure(mode: string, pass: 'first' | 'warm') {
     actions = 0,
     over = 0,
     trace = 0
+  const phases = process.env.BENCH_PHASES ? loadPhases(b) : undefined
   for (let i = 0; i < seconds * 60; i++) {
+    phases?.begin()
     const start = performance.now()
     if (i % 2 === 0)
       for (const s of SIDES) {
@@ -255,6 +258,7 @@ function measure(mode: string, pass: 'first' | 'warm') {
     const after = performance.now()
     const packets = game.tick % 2 === 0 ? packSeats(game) : undefined
     const end = performance.now()
+    phases?.finish()
     sim.push(after - start)
     total.push(end - start)
     if (end - start > 1000 / 60) over++
@@ -310,6 +314,7 @@ function measure(mode: string, pass: 'first' | 'warm') {
   console.log(
     JSON.stringify({
       mode,
+      phases: phases?.result(),
       slowest,
       pass,
       synthetic,
