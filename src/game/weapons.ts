@@ -1,7 +1,7 @@
 import { MOVES, RUSH_WIDTH, dist2, type Fighter, type Strike, type Vec } from './model'
 import { TYPES, ranged } from './content'
 
-export function attackShape(h: Fighter, move: Strike) {
+export function attackShape(h: Pick<Fighter,'back'|'kind'|'weapon'>, move: Strike) {
   const spec = { ...MOVES[move], lane: move === 'rush' ? RUSH_WIDTH : 0 }
   if (move === 'rush' || move === 'bash') return spec
   const light = move === 'light'

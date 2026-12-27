@@ -20,9 +20,11 @@ const projection = (s: Side) => ({
   m: violet,
 })
 
+export type Attire = Pick<TeamView, 'plan'|'phase'|'primary'|'era'|'mastery'>
+
 /** Pixel fittings drawn in the same atlas cell as the base pose. Crests,
  * weapons and shoulders vary independently of the human footprint. */
-export function livery(g: Brush, k: string, s: Side, pose: Pose, team?: TeamView) {
+export function livery(g: Brush, k: string, s: Side, pose: Pose, team?: Attire) {
   const p = projection(s),
     attack = pose === 'cut' || pose === 'bash'
   g.save()

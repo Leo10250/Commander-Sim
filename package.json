@@ -10,7 +10,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/notices.mjs",
-    "deploy": "npm run build && gh-pages -d dist/client --dest alder-basin --nojekyll",
+    "deploy": "npm run build && gh-pages -d dist/client --dest progression-v1 --add --nojekyll",
     "start": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",

@@ -43,8 +43,8 @@ export const phrases = {
   armyName: ['Camp assault', '突袭军营'],
   objectiveDuel: ['Defeat the rival commander in a single life.', '一命定胜负，击败敌方统帅。'],
   objectiveArmy: [
-    'Destroy their camp. Lead troops into the ring, clear their ground army or break both outer posts.',
-    '带兵进圈、消灭敌方地面部队或攻破两处外围据点，进而摧毁敌方主军营。',
+    'Lead ground troops into the ring and destroy their camp.',
+    '带地面兵进入敌营圈内，摧毁主营。',
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
@@ -72,8 +72,8 @@ export const phrases = {
   waitReady: ['Waiting for opponent to ready up', '等待对手准备'],
   waitHost: ['Waiting for the host to start', '等待房主开始'],
   share: [
-    'Share the code or link with a friend. Keep this tab open.',
-    '把房间码或邀请链接发给好友。请保持此标签页开启。',
+    'Share the code or invite link. Keep this tab open.',
+    '分享房间码或邀请链接，保持此页开启。',
   ],
   host: ['Host', '房主'],
   guest: ['Guest', '访客'],
@@ -292,8 +292,8 @@ export const detail = (word: Word): string =>
 export const combatText = (word: string) => t(word as Word)
 export function supplyText(n: number) {
   return zh
-    ? `每方 ${reserveSize(n)} 名预备兵，每 ${WAVE_PERIOD} 秒最多增援 ${waveLimit(n)} 人。`
-    : `${reserveSize(n)} reserves per side · Up to ${waveLimit(n)} every ${WAVE_PERIOD}s`
+    ? `每方初始 ${reserveSize(n)} 名预备兵，每 ${WAVE_PERIOD} 秒最多增援 ${waveLimit(n)} 人。`
+    : `${reserveSize(n)} reserves to start · Up to ${waveLimit(n)} every ${WAVE_PERIOD}s`
 }
 export function language(chinese: boolean) {
   zh = chinese

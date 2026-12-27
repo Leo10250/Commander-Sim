@@ -1,5 +1,5 @@
 import { aggressor } from './discoveries'
-import { cooldown, recovery, SKILLS } from './skillRules'
+import { armoring, cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
 import { attackShape, inShape } from './weapons'
@@ -216,7 +216,7 @@ export class Battle {
     }
     if (this.basin && !def.back) {
       const t = this.basin.teams[def.side]
-      const armor = t.plan.armor === 'plate' ? 0.8 : t.plan.armor === 'lightArmor' ? 1.13 : 1
+      const armor = armoring(t.plan.armor)
       damage = Math.round(
         damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )

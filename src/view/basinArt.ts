@@ -1,12 +1,12 @@
 import { Rectangle, Texture } from 'pixi.js'
 import type { Side } from '../game/model'
-import type { Creature, Kind, Weapon,TeamView } from '../game/content'
-import {apparatus,livery} from './livery'
+import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
+import {apparatus,livery,type Attire} from './livery'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
 const ink = '#171835'
-function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:TeamView) {
+function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:Attire) {
   const c = neutral ? '#b856d3' : colors[s],
     d = neutral ? '#593778' : darks[s],
     l = neutral ? '#f9bcff' : lights[s]
@@ -269,14 +269,14 @@ export function basinAtlas() {
 // Portraits use the same pixels and poses as the in-world atlas. Trim
 // transparent margins for a readable silhouette in a small book cell.
 const portraits=new Map<string,string>()
-export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false){
-  const key=[id,side,neutral,era,hero].join('/')
+export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout){
+  const key=[id,side,neutral,era,hero,plan?.armor].join('/')
   let src=portraits.get(key)
   if(!src){
     const g=canvas(64,64)
     g.save()
     g.translate(32,48)
-    sprite(g,id,side,'idle',hero,neutral,era)
+    sprite(g,id,side,'idle',hero,neutral,era,plan?{plan,phase:0,primary:null,era,mastery:0}:undefined)
     g.restore()
     const pixels=g.getImageData(0,0,64,64).data
     let left=64,top=64,right=-1,bottom=-1

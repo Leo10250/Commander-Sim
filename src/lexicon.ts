@@ -197,8 +197,8 @@ export const labels = {
   supplyKey: ['Recruitment, reserves and wave destinations','征兵、预备兵与增援地点'],
   editKey: ['At an ordinary building, start or cancel replacement', '在普通建筑旁开始或取消改建'],
   editTip: [
-    'X marks an ordinary building. Tap F at its footprint to demolish it, or on a different plot to replace it. You lose the old service. Losing barracks slows recruitment. Landmarks use separate slots and lock when work starts.',
-    '在普通建筑旁按 X。原地按 F 拆除，或走到新地块按 F 改建。原建筑效果将消失，失去兵营会降低征兵速度。文明地标单独占位，开工后锁定。',
+    'Use B to replace or remove. In person, mark with X and tap F here to demolish or at another pad to replace. The old effect ends.',
+    '按 B 选中普通建筑可改建或拆除。也可在现场按 X 标记，再按 F 原地拆除或在其他地块改建。原建筑效果会消失。',
   ],
   changedSite: ['Site changed · Check the new choices', '工地已变更，请重新选择'],
   choiceLocked: ['Work started · Choice locked', '已开工，选择已锁定'],
@@ -263,9 +263,16 @@ export const labels = {
   intro: ['First battle · Wolves', '初战 · 狼群'],
   randomEvent: ['Random', '随机'],
   choiceTip: [
-    'Choose your civilization in battle. At Era II, tap F at a landmark or hold F anywhere to send a builder.',
-    '在战场上选择文明。达到时代 II 后，在地标地基旁轻按 F，或在任意地点长按 F 派人施工。',
+    'Era II · Pick your civilization in battle with B.',
+    '时代 II · 在战场按 B 选择文明。',
   ],
+  bookAction: ['Open the Chronicle', '查看战地图鉴'],
+  buildingAction: ['Manage any site and check upgrades', '管理各据点，查看升级'],
+  salvageAction: ['Review a discovery · Enter to confirm', '预览发现 · 回车确认'],
+  buildingGuide: ['Your camp has three slots. Villages and outposts start with one and get a second in III. Landmarks are separate.', '按 B 查看全部据点。主营有三个普通建筑名额，村庄和前哨起初只有一个，III 增至两个。文明地标独立计数。'],
+  upgradeGuide: ['B → Upgrades. A bastion becomes a fort in II, then a castle in III. Towers do not upgrade. You can replace an ordinary building on the same site.', 'B → 升级与修复。堡垒在 II 升要塞，III 升城堡。瞭望塔不能升级，可在原据点改建普通建筑。'],
+  discoveryGuide: ['V previews an alternative to F for one eligible drop. Choose only one. After a Blood Moon you can trade the ward for a single blast. L records what you saw in this browser.', '获得研究机会时按 V 预览，与现场 F 回收二选一。血月后可消耗结界换一次范围攻击。L 图鉴只在本浏览器记录见闻。'],
+  moonGuide: ['Blood Moon brings four hordes. Kill a caller to break its group. Keep the other fronts guarded.', '血月出现四路尸群，集火召尸者可瓦解对应尸群，别忘了防守其他方向。'],
   pin: ['Pin', '留守'],
   unpin: ['Release', '归队'],
   pinTip: [
@@ -274,8 +281,8 @@ export const labels = {
   ],
   dispatch: ['Send squad', '派遣小队'],
   dispatchTip: [
-    'Hold T, aim and release, or tap twice. Use 1–3 to pick a squad, arrows for targets and ± for size. B adds troops, C recalls. Click the map for quick orders. Hold 1 to recall all.',
-    '按住 T 瞄准，松开确认，也可轻按两次。瞄准时用 1–3 选队、方向键选目标、± 调人数。B 增援，C 召回。点击小地图快速派兵。长按 1 全军归队。',
+    'Hold T, aim and release, or tap twice. Use 1–3 to pick a squad, arrows for targets and ± for size. B adds troops, C recalls. Select a place on the map to manage it or send help. Hold 1 to recall all.',
+    '按住 T 瞄准，松开确认，也可轻按两次。瞄准时用 1–3 选队、方向键选目标、± 调人数。B 增援，C 召回。小地图点击据点可管理或派兵。长按 1 全军归队。',
   ],
   use: ['Tap to interact · Hold + 1–3 to build a landmark', '轻按交互 · 长按并按 1–3 远程建造地标'],
   pinKey: ['Pin or release fire support', '远程部队留守或归队'],
@@ -283,16 +290,16 @@ export const labels = {
   objective: ['Capture with ground troops', '派地面部队占领'],
   goals: ['Sites & construction', '据点与建造'],
   goalsTip: [
-    'Beat the guards, then keep troops near a flag for 6s. Villages can host reinforcements. Secure Reed Ferry to launch a raid from B.',
+    'Defeat guards and hold a flag with troops for 6s. Villages can receive reinforcements. Ferry raids target enemy production.',
     '击败守卫后，让地面部队在旗帜旁驻留 6 秒。村庄可接收增援。占领芦苇渡口后，按 B 发起渡河突袭。',
   ],
   buildTip: [
-    'Tap F by a foundation. A worker will leave your ranks to build. Defend them or keep moving. Barracks gradually refill reserves. Use Z for recruitment and waves. Training grounds raise the field limit.',
+    'Use B anywhere or F on a pad. A real soldier must reach the site and can be killed. Build training grounds for a larger army.',
     '在地基旁按 F，士兵会离队施工。可留下掩护或继续前进。兵营持续充实预备兵，按 Z 可查看征兵与增援，训练场提高场上兵力上限。',
   ],
   pathTip: [
-    'Time and victories advance your era. Choose a family in II, a branch in III and an optional outside technique in IV. Hold F and press 1–3, or release to cancel. You can wait.',
-    '时间与战果推进时代。II 选主系，III 选分支，IV 可辅修外系科技。长按 F 后按 1–3，直接松开即可取消。随时都能推迟选择。',
+    'Time and victories advance your era. B opens the family choice in II, a branch in III and an optional technique in IV. Hold F and press 1–3 for a shortcut. Work locks your choice.',
+    '时间与战果推进时代。按 B 在 II 选主系、III 选分支、IV 可辅修外系科技。也可长按 F 再按 1–3，直接松开取消。开工后锁定。',
   ],
   worldTip: [
     'Both sides get the same event warning. Interrupt a marked bow or zombie with Q. Dodge out of landing circles and beam lanes.',

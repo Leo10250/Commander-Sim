@@ -10,6 +10,8 @@ import './skills.css'
 import './office.css'
 import './field.css'
 import './library.css'
+import './rooms.css'
+import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
@@ -696,6 +698,7 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if(el.dataset.manual){readGuide(el);sound.click();return}
   if(act==='library'||el.dataset.book){
     if(e.detail)el.blur()
     if(stage==='game'){

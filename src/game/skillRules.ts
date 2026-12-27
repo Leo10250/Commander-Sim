@@ -1,5 +1,5 @@
 import { CD, LIGHT_VS_ARMOR, type Fighter, type Strike } from './model'
-import type { TeamView } from './content'
+import type { TeamView, Armor } from './content'
 import { attackShape } from './weapons'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
@@ -55,9 +55,10 @@ export function cooldown(id: Skill, h: Fighter, t?: TeamView) {
   }
 }
 export const hornInterval = (t: TeamView) => (t.plan.specialty === 'warlord' ? 0.56 : 0.68)
+export const armoring = (armor?: Armor) => (armor === 'plate' ? 0.8 : armor === 'lightArmor' ? 1.13 : 1)
+export const recoverRate = (armor?: Armor) => (armor === 'plate' ? 1.22 : armor === 'lightArmor' ? 0.82 : 1)
 export function recovery(h: Fighter, move: Strike, t?: TeamView) {
-  const armor = h.back ? undefined : t?.plan.armor
-  return attackShape(h, move).recovery * (armor === 'plate' ? 1.22 : armor === 'lightArmor' ? 0.82 : 1)
+  return attackShape(h, move).recovery * recoverRate(h.back ? undefined : t?.plan.armor)
 }
 export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, tick: number) {
   const spec = attackShape(h, move)
