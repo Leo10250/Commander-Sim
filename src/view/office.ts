@@ -17,7 +17,7 @@ import { catalog, own, upgrades, locations, localSite, roman, type Row, type Tab
 import { thumbnail } from './scenery'
 import { t, detail } from '../i18n'
 
-export type FieldCommand = Pick<Input, 'works' | 'project' | 'dispatch'>
+export type FieldCommand = Pick<Input, 'works' | 'project' | 'dispatch' | 'discover'>
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 const place = (label: string, act: string, attr = '', cls = '') =>
   `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`

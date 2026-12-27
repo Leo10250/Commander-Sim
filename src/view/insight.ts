@@ -4,6 +4,7 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { reservedMajor } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
@@ -170,7 +171,7 @@ export function majorText(f:Frame,s:Side) {
   if (!team.path) return ''
   const name=t(majorFor(team.path))
   if (team.native) return join(name,say('Fallen · No replacement','已阵亡 · 不可补充'))
-  if(v.loot.some(l=>l.owner===s && ['egg','salvage'].includes(l.kind))) return join(name,say('Recovery pending','正在回收主力'))
+  if(v.loot.some(l=>l.owner===s && reservedMajor(l))) return join(name,say('Recovery pending','正在回收主力'))
   if (team.phase<2) return join(name,say('Finish the landmark','建成地标后筹备'))
   if(workingTech(v,s)<2) return join(name,t('powerLost'))
   return join(name,team.crew>=0?say('Crew ready for IV','乘员就绪 · IV 出战'):say('Waiting for eligible crew','等待可用乘员'))

@@ -60,6 +60,7 @@ const loot = [
   'worker',
   'id',
   'expires',
+  'offer',
 ] as const satisfies readonly (keyof Loot)[]
 const fx = ['x', 'y', 'dir', 'side', 'amount', 'kind'] as const satisfies readonly (keyof Effect)[]
 const dict = { buildings, mobs, zones, bites, loot, fx }
@@ -128,7 +129,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   b.creatures = read<Mob>(b.creatures, mobs, 300)
   b.zones = read<Zone>(b.zones, zones, 64, 10)
   b.bites = read<Bite>(b.bites, bites, 120)
-  b.loot = read<Loot>(b.loot, loot, 50)
+  b.loot = read<Loot>(b.loot, loot, 50, 8)
   delete s.rows
   return s
 }

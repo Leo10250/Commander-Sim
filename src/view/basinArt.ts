@@ -265,3 +265,32 @@ export function basinAtlas() {
     return texture
   }
 }
+
+// Portraits use the same pixels and poses as the in-world atlas. Trim
+// transparent margins for a readable silhouette in a small book cell.
+const portraits=new Map<string,string>()
+export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false){
+  const key=[id,side,neutral,era,hero].join('/')
+  let src=portraits.get(key)
+  if(!src){
+    const g=canvas(64,64)
+    g.save()
+    g.translate(32,48)
+    sprite(g,id,side,'idle',hero,neutral,era)
+    g.restore()
+    const pixels=g.getImageData(0,0,64,64).data
+    let left=64,top=64,right=-1,bottom=-1
+    for(let i=0;i<4096;i++)if(pixels[i*4+3]){
+      const x=i%64,y=Math.floor(i/64)
+      left=Math.min(left,x);right=Math.max(right,x)
+      top=Math.min(top,y);bottom=Math.max(bottom,y)
+    }
+    const w=right-left+1,h=bottom-top+1
+    if(w<1||h<1)return ''
+    const cut=canvas(w,h)
+    cut.drawImage(g.canvas,left,top,w,h,0,0,w,h)
+    src=cut.canvas.toDataURL()
+    portraits.set(key,src)
+  }
+  return `<img alt="" draggable="false" src="${src}">`
+}

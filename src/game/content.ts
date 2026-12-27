@@ -180,6 +180,21 @@ export const BUILDINGS = [...DEFENSES, ...ECONOMY, ...LANDMARKS, ...FINALS, ...T
 export type Building = (typeof BUILDINGS)[number]
 export const PRIZES = ['salvage', 'egg', 'emitter', 'relic', 'survivors', 'device'] as const
 export type Prize = (typeof PRIZES)[number]
+export const DISCOVERIES = ['taming','arsenal','warband','lostArts','earthbreak','bloodRite'] as const
+export type Find = typeof DISCOVERIES[number]
+export type Unearthed = Exclude<Find,'bloodRite'>
+// Positive requests point at a unique live salvage item. Negative ones
+// trade the temporary aura of one specific Blood Moon.
+export type FindOrder={id:number;kind:Find}
+export type Research = {
+  used:number
+  blood:number
+  until:number
+  loaded:Unearthed|null
+  last:Find|null
+  when:number
+}
+export type Opportunity = {kind:Unearthed;eligible:number;until:number;studying?:true}
 export const EVENTS = [
   'wolves',
   'bandits',
@@ -266,6 +281,7 @@ export const NOTICES = [
   'sent',
   'withdrawn',
   'earnedHorn',
+  'finding','uncovered','missedFind','sealed',
   'ferryGo', 'sailingNow', 'ferryLanded', 'ferryStopped',
   'wounded',
   'repelled',
@@ -333,6 +349,7 @@ export type TeamView = {
   rageUntil: number
   renown: number
   horn: number
+  research: Research
   ward: number
   asset: Prize | null
   assetSlot: number
@@ -400,6 +417,7 @@ export type Structure = Vec & {
   vacant?: boolean
 }
 export type Loot = Vec & {
+  offer?:Opportunity
   kind: Prize
   owner: Owner
   progress: number

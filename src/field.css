@@ -84,7 +84,7 @@
 #hud .world-time .timer{font-size:.78em}
 #hud .world-panel>:is(span,button){font-size:1em;line-height:1.2;background:#112336ef;border:0;padding:.47em .63em;margin:0;text-align:left}
 #hud #threatened{color:#ffd090;background:#382437f5;border-left:3px solid #fd9363;justify-content:start}
-#hud .world-panel:has(.global:not([hidden])) #opponent{display:none}
+#hud .world-panel:has(.global:not([hidden])):has(#threatened:not([hidden])) #opponent{display:none}
 #hud .global{margin:0;padding:.62em .78em;background:linear-gradient(107deg,color-mix(in srgb,var(--omen) 17%,#141e31),#0e1b2cf5);border:0;border-left:.25em solid var(--omen);box-shadow:var(--panel-shadow)}
 #hud .global canvas{display:block;float:left;width:3.2em;height:3.2em;margin-right:.66em}
 #hud .global.minor canvas{width:2.1em;height:2.1em}
@@ -197,3 +197,27 @@
  #hud .interactions {width:52vw}
 }
 #hud.constructing #squad-note{display:none}
+
+#hud #local-updates #find-button{pointer-events:auto;display:flex;align-items:center;gap:.55em;font-weight:800;background:#211a38fa;color:#ffe0ac;border-left:3px solid #c19efa}
+#hud #find-button b{color:#d0c5f8}
+#hud #find-button.waiting{color:#cebed5}
+#hud #local-updates:has(#find-button:not([hidden])) :is(#gain,#modernizing),#hud .development:has(#find-button:not([hidden])) .lesson {display:none}
+#hud.studying :is(.development,.interactions){display:none}
+#hud #find-card{position:absolute;top:var(--gap);left:var(--gap);color:#ecf6fb;background:var(--inset-panel);box-shadow:var(--panel-shadow);border:2px solid #a48bba;width:clamp(292px,27vw,410px);max-height:calc(100% - 150px);overflow:auto;padding:1em;display:grid;gap:.8em;pointer-events:auto;z-index:12}
+#find-card :is(header,nav){display:flex;align-items:center;gap:.7em;justify-content:space-between}
+#find-card header b{color:#e9dbff;font-size:1.2em}
+#find-card header span{margin-left:auto;color:#ffce82}
+#find-card button{background:#2b455e;color:#eef5ff;padding:.3em .55em;border:1px solid #4d6981;font-size:1.03em;font-weight:800}
+#find-card nav div{display:flex;gap:.8em;align-items:center;justify-content:center;flex:1;background:#0b192e;padding:.5em .7em}
+#find-card nav strong{font-size:1.15em;color:#fddf9b}
+#find-card nav span{color:#b3c4dc;font-weight:bold}
+#find-card i{display:grid;place-items:center;height:3.2em;width:3.6em}
+#find-card img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;min-height:0}
+#find-card .find-body{display:grid;gap:.62em;line-height:1.3}
+#find-card .find-body b{color:#aff5df;font-size:1.12em}
+#find-card .find-body div{border-top:1px solid #4b6074;padding-top:.55em;color:#f8d6a8}
+#find-card .find-body p{margin:.24em 0 0;color:#b8cadd}
+#find-card small{color:#bccde0;font-size:.98em}
+#find-card button[data-find=study]{padding:.62em;background:linear-gradient(#ffdb95,#eeb467);color:#332217;border-color:#ffca73}
+#find-card button[data-find]:disabled{filter:none;opacity:1;color:#c6d4df;background:#23384a;border-color:#47647c}
+#find-card button:hover:enabled{filter:brightness(1.18)}

@@ -102,8 +102,11 @@ const controls = new Controls(field, {
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
-  officeKey:(key,repeat)=>hud.office?.key(key,repeat)??false,
-  closeOffice:()=>hud.office?.close(),
+  panelKey:(key,repeat)=>{
+    if(key==='KeyV')hud.office?.close()
+    return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
+  },
+  closePanels:()=>{hud.office?.close();hud.finds?.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -639,6 +642,7 @@ hudRoot.addEventListener('click', (e) => {
   if(!tactics.active&&hud.office?.map(position)){
     hud.supply?.close()
     hud.skills?.close()
+    hud.finds?.close()
     return
   }
   controls.dispatch(position)
@@ -655,7 +659,10 @@ document.addEventListener('submit', (e) => {
 window.addEventListener('pointerdown',(e)=>{
     sound.unlock()
     const target=e.target as HTMLElement
-    if(hud.office?.open&&target.closest('#field,.team .supply,[data-act=inspect]'))hud.office.close()
+    if(target.closest('#field,.team .supply,[data-act=inspect]')){
+       hud.office?.close()
+       hud.finds?.close()
+    }
 },{capture:true})
 window.addEventListener('keydown', () => sound.unlock(), { capture: true })
 document.addEventListener('fullscreenchange', toolbar)
@@ -663,15 +670,21 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
-  if(el.dataset.office){
+  if(el.dataset.office||el.dataset.find){
     if(!active()||controls.choosing)return
     if(e.detail)el.blur()
     tactics.cancel()
     hud.supply?.close()
     hud.skills?.close()
     sound.click()
+    if(el.dataset.find){
+      hud.office?.close()
+      hud.finds?.press(el.dataset.find)
+      return
+    }
+    hud.finds?.close()
     if(el.dataset.office==='supply')hud.supply?.toggle()
-    else hud.office?.press(el.dataset.office)
+    else if(el.dataset.office) hud.office?.press(el.dataset.office)
     return
   }
   if (el.dataset.order) {

@@ -1,4 +1,5 @@
 import { weatherMarks, watch } from './weather'
+import { discoverable } from '../game/discoveries'
 import {leaving} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
 import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
@@ -280,7 +281,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.fillStyle = gold
     g.fillRect(p.x - 10, p.y * TILT - 9, 20, 3)
     g.fillRect(p.x - 2, p.y * TILT - 12, 4, 11)
-    text(p, -22, t(p.kind), col, 13)
+    const eligible=discoverable(v,me,f.tick,p)
+    text(p, -22, eligible?'V · '+t(p.offer!.kind):t(p.offer?.studying?p.offer.kind:p.kind), eligible?'#cfb1ff':col,13)
     if (p.progress) bar(p, 9, p.progress, col)
     if(p.owner===me&&p.worker>=0){
       const worker=f.armies[me][p.worker]
@@ -510,7 +512,7 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     }
   }
   for (const m of v.creatures) if (m.kind !== 'guard') dot(m, violet, 2.3)
-  for (const p of v.loot) dot(p, gold, 4)
+  for (const p of v.loot) dot(p, p.offer && p.owner===-1 ? violet: gold, 4)
   for (const id of new Set(v.creatures.map((m) => m.mark)))
     if (v.buildings[id]?.owner === me) dot(v.buildings[id], danger, 4)
   const s = v.teams[me]

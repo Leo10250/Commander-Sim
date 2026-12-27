@@ -42,6 +42,7 @@ export interface Infantry extends Unit {
   fit?: { hp:number; ratio:number }
   serial: number
   merit: number
+  defeatedBy?: Side
   struckAt?:number
   actionAt?:number
   tendedAt?:number

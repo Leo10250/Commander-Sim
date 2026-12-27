@@ -1,3 +1,4 @@
+import { champions,found, RITE_WINDOW } from './discoveries'
 import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
 import { Calendar, worldStage } from './calendar'
 import { contact, edgeOf, flatDistance, intersects, solid } from './rampart'
@@ -187,7 +188,14 @@ export class Encounters {
     if (b.event?.name === 'blood') {
       for (const s of this.active) {
         b.award(s, 'survived', b.event.serial)
-        b.teams[s].ward = 15
+        // During the opening ten seconds the survivor may voluntarily
+        // trade the unspent lunar ward for a single marked burst.
+        const team=b.teams[s]
+        if(team.ward<=15){
+          team.ward=15
+          team.research.blood=b.event.serial
+          team.research.until=b.game.tick+60*RITE_WINDOW
+        }
         b.teams[s].escort = b.has(s, 'barracks')
       }
     }
@@ -301,6 +309,8 @@ export class Encounters {
             b.award(side, 'bossSlain', m.id)
             b.earn(b.game.heroes[side], 5)
           }
+      const discovery=champions[kind]
+      const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
       if (spoils)
         b.land.drop(
           kind === 'overlord'
@@ -312,7 +322,7 @@ export class Encounters {
                 : kind === 'saucer'
                   ? 'emitter'
                   : 'relic',
-          m,
+          m,discovery?found(discovery,access,b.game.tick):undefined,
         )
       if (kind === 'chief' || kind === 'caller')
         for (const [other, mem] of this.state) {

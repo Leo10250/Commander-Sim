@@ -42,6 +42,7 @@ import {
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { SKILLS } from './skillRules'
 import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
+import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
 import { Navigation } from './navigation'
 import { Construction } from './construction'
@@ -75,6 +76,7 @@ function setup(plan: Loadout, size: number): TeamView {
     rageUntil: 0,
     renown: 0,
     horn: 0,
+    research: {used:0, blood:0,until:0,loaded:null,last:null,when:0},
     ward: 0,
     asset: null,
     assetSlot: -1,
@@ -263,6 +265,7 @@ export class Basin implements BasinView {
   arrive(u: Infantry, _index: number, point: Vec) {
     u.fit=undefined
     u.serial=++this.personnel[u.side]
+    u.defeatedBy=undefined
     u.vacantUntil=undefined
     u.struckAt=u.actionAt=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
     u.kind = basic(u.slot)
@@ -329,6 +332,7 @@ export class Basin implements BasinView {
       if (t.assetSlot !== u.slot) this.land.dropMajor(u)
     }
     if (t.assetSlot === u.slot) {
+      t.research.loaded = null
       t.asset = null
       t.assetSlot = -1
     }
@@ -361,7 +365,7 @@ export class Basin implements BasinView {
     const tech = this.tech[s] = workingTech(this,s)
     if (t.era < 1) return
     const needsCrew = !!t.path && tech >= 2 && !t.native && t.major < 0 &&
-      !this.loot.some((l) => l.owner === s && (l.kind === 'egg' || l.kind === 'salvage'))
+      !this.loot.some((l) => l.owner === s && reservedMajor(l))
     if (!needsCrew) t.crew = -1
     const training = this.nextTraining[s] <= this.game.tick
     if (!training && !(needsCrew && (t.era === 3 || this.game.tick % 12 === 0))) return
@@ -432,7 +436,8 @@ export class Basin implements BasinView {
           this.say(s,'editing')
         } else this.say(s,'changedSite')
         t.focus=this.focus(h)
-      } else if(cmd.works) this.land.request(s,cmd.works)
+      } else if(cmd.discover) this.land.study(s,cmd.discover)
+      else if(cmd.works) this.land.request(s,cmd.works)
       else if (cmd.project) this.land.order(s,cmd.project)
       else if (cmd.interact) {
         const p = this.focus(h)

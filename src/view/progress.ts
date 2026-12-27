@@ -1,3 +1,4 @@
+import { findButton } from './finds'
 import {Signals} from './signals'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
@@ -27,7 +28,7 @@ export const progressMarkup = () => `
     </section>
     <div id="local-updates">
       <button id="project" data-office="tech"></button>
-      <span id="major"></span><span id="advantage"></span><span id="modernizing"></span><span id="gain"></span>
+      <span id="major"></span>${findButton()}<span id="advantage"></span><span id="modernizing"></span><span id="gain"></span>
     </div>
     <div class="lesson" hidden><span></span><button data-act="skipTip" title="${t('skipTip')}" aria-label="${t('skipTip')}">${icon('charge')}</button></div>
   </div>
@@ -179,7 +180,7 @@ export class Progress {
     const loot=v.loot.find(l=>l.owner===s)
     const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold F to change','长按 F 改选')) :
       offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Repair in B','按 B 修复'),t('powerLost')) :
-      building ? workText(f,building) : loot ? join(t(loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
+      building ? workText(f,building) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
     this.element('#project').dataset.office=offline?'near/'+offline.site+'/service':building?'near/'+building.site+'/service':loot?'open':'tech'
     this.element('#project').classList.toggle('choice',!!cue&&!work)
@@ -189,7 +190,7 @@ export class Progress {
     this.put('#modernizing',roll&&roll.total?join(roll.armed<roll.goal?say('Equipping','换装中'):say('Equipped','已换装'),
       roll.armed+'/'+roll.total,say('Z Army','Z 军队')):'')
     this.put('#major',majorText(f,s))
-    this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.asset),team.assetSlot<0&&t('pressE'))||'',
+    this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.research.loaded??team.asset),team.assetSlot<0&&t('pressE'))||'',
       h.buff>0&&say('Attack interval −','全军攻击间隔 −')+pct(1-hornInterval(team)),team.ward>0 && t('ward')+' '+Math.ceil(team.ward)+t('sec'),team.escort && t('escorted'),!!team.pin && t('pinnedCount')+' '+team.pinned))
     this.put('#gain',team.gain && fresh(f.tick,team.gainAt) ? t(team.gain) : '')
     const a=team.signals
@@ -264,6 +265,7 @@ export class Progress {
     this.signals.update(f,this.previous,join(unlocks(era),!!available&&say('Hold F','长按 F 选择')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && join(enemy.era>other.era&&progressText(v,e),
+      enemy.research.when>other.research.when&&!!enemy.research.last&&t(enemy.research.last),
       unit&&enemy.majorState.deployed!==other.majorState.deployed&&TYPES[unit].major&&join(t(unit),say('Deployed','已出战')))
     if(report) { this.opposition=join(local(e),report); this.until=f.tick+225 }
     this.put('#opponent',f.tick<this.until?this.opposition:'',true)
@@ -299,10 +301,12 @@ export class Progress {
       const lost=BUILDINGS.find(k=>k===extra)
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
-    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    const find=team.research.last && fresh(f.tick,team.research.when,178) &&
+      join(t('uncovered'),t(team.research.last))
+    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
     const stopped=interrupted && say('Care interrupted · Hold near a safe facility','休整中断 · 在安全的医疗设施旁驻守')
     this.element('#news').classList.toggle('urgent',!!alert)
-    this.put('#news',alert || (failed && notice) || stopped || (f.tick<this.resultUntil ? this.showResult : notice),true)
+    this.put('#news',alert || (failed && notice) || find || stopped || (f.tick<this.resultUntil ? this.showResult : notice),true)
     this.previous=f
   }
 }

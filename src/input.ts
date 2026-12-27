@@ -17,8 +17,8 @@ type Bindings = {
   auto: () => boolean
   toggleAuto: () => void
   escape: () => void
-  officeKey:(key:string,repeat?:boolean)=>boolean
-  closeOffice:()=>void
+  panelKey:(key:string,repeat?:boolean)=>boolean
+  closePanels:()=>void
   skillKey:(key:string)=>boolean
   closeSkills:()=>void
   supply:()=>void
@@ -75,7 +75,7 @@ export class Controls {
       if (e.code === 'Escape' && !e.repeat) {
         if (tactics.active) tactics.cancel()
         else if (this.interactKey !== 'up') this.endInteraction()
-        else if(bindings.active()&&(bindings.officeKey(e.code)||bindings.closeSupply()||bindings.skillKey(e.code))) return
+        else if(bindings.active()&&(bindings.panelKey(e.code)||bindings.closeSupply()||bindings.skillKey(e.code))) return
         else if(bindings.active()&&bindings.editing()) bindings.edit()
         else bindings.escape()
         return
@@ -85,13 +85,13 @@ export class Controls {
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
       if(!tactics.active&&bindings.active()&&this.interactKey==='up'){
-        if(key==='KeyB'){
+        if(key==='KeyB'||key==='KeyV'||key==='KeyL'){
           bindings.closeSkills()
           bindings.closeSupply()
           this.cancelRecall()
           for(const arrow of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(arrow)
         }
-        if(bindings.officeKey(key,e.repeat)){e.preventDefault();return}
+        if(bindings.panelKey(key,e.repeat)){e.preventDefault();return}
       }
       if(key==='KeyT'){
         e.preventDefault()
@@ -336,7 +336,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){
@@ -348,7 +348,7 @@ export class Controls {
   }
   dispatch(target?:Vec,slot?:number){
     if(this.interactKey!=='up'||!this.callbacks.active()||this.callbacks.editing())return
-    this.callbacks.closeOffice()
+    this.callbacks.closePanels()
     this.callbacks.closeSupply()
     this.callbacks.closeSkills()
     this.cancelRecall()
@@ -363,7 +363,7 @@ export class Controls {
     this.send()
   }
   reset() {
-    this.callbacks.closeOffice()
+    this.callbacks.closePanels()
     this.callbacks.closeSkills()
     this.endInteraction()
     this.releaseStick()

@@ -1,3 +1,4 @@
+import { techniques } from '../game/discoveries'
 import {
   CHARGE_TIME,
   DASH,
@@ -291,7 +292,12 @@ export function describe(id: Skill, f: Frame, s: Side) {
       ]
     case 'rush': {
       const asset = team?.assetSlot === -1 ? team.asset : null
+      const discovery=team?.research.loaded
+      const enhancement=discovery==='arsenal'||discovery==='earthbreak'?techniques[discovery]:undefined
       const loot =
+        asset && enhancement && discovery ? join(t(discovery),say('Next E only','仅下次 E'),secs(enhancement.wind),
+        'length' in enhancement ? reach(enhancement.length)+' × '+enhancement.radius*2:say('Radius ','半径 ')+enhancement.radius,
+        burst(enhancement.power,true)):
         asset && (asset === 'emitter' || asset === 'relic' || asset === 'device')
           ? join(
               t(asset),

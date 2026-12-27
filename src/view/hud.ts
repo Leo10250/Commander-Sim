@@ -19,6 +19,7 @@ import { t } from '../i18n'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
+import { Finds, findMarkup } from './finds'
 import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, waveMax } from './insight'
@@ -45,6 +46,7 @@ export class Hud {
   private root: HTMLElement
   private progress?: Progress
   office?:Office
+  finds?: Finds
   issue?:(cmd:FieldCommand)=>void
   supply?:SupplyCard
   skills?:SkillBar
@@ -88,7 +90,7 @@ export class Hud {
             ).join('')}
         <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
         <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
-        ${progressMarkup()}${buildingTools()}
+        ${progressMarkup()}${buildingTools()}${findMarkup()}
         <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
         ${squadMarkup()}`
           : ''
@@ -112,6 +114,8 @@ export class Hud {
     }
     this.root.classList.toggle('basin-hud', !!size)
     this.root.classList.remove('constructing')
+    this.root.classList.remove('studying')
+    this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
     this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
@@ -209,6 +213,7 @@ export class Hud {
         }
         this.progress?.update(f)
         this.office?.update(f)
+        this.finds?.update(f)
         pin.setAttribute('aria-pressed', String(!!local.pin))
         text(pinName, local.pin ? t('unpin') : t('pin'))
         parties?.update(f,me)

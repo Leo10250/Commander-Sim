@@ -1,3 +1,4 @@
+import { found, discoverable, recruits, riteOpen, markFound, reservedMajor, techniques } from './discoveries'
 import {startCrossing,updateCrossing} from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
 import {generation} from './doctrine'
@@ -9,7 +10,7 @@ import {
   ECONOMY,
   BUILDER_RATE,
   COMMIT_TICKS,
-  type WorksOrder,
+  type WorksOrder, type FindOrder, type Opportunity,
   RECOVERY_TIME,
   FAMILIES,
   FINALS,
@@ -110,9 +111,10 @@ export class Construction {
       titan: 'device',
     }
     const prize = prizes[u.kind]
-    if (prize) this.drop(prize, u)
+    const kind=u.kind==='dragon'?'taming':u.kind==='ufo'?'arsenal':undefined
+    if (prize) this.drop(prize,u,kind&&u.defeatedBy!==undefined?found(kind,1<<u.defeatedBy,this.b.game.tick):undefined)
   }
-  drop(kind: Prize, pos: Vec) {
+  drop(kind: Prize, pos: Vec,offer?:Opportunity) {
     this.b.loot.push({
       x: pos.x,
       y: pos.y,
@@ -122,6 +124,7 @@ export class Construction {
       id: ++this.nextId,
       worker: -1,
       expires: 100,
+      ...(offer?{offer}:{}),
     })
   }
   hit(b: Structure, power: number, attacker: Owner, _from?:Vec) {
@@ -227,13 +230,30 @@ export class Construction {
     this.b.say(s, 'repelled')
     this.b.game.emit('siege', s, l)
   }
-  private claim(s: Side, l: Loot) {
+  study(s:Side,o:FindOrder){
+    const b=this.b,t=b.teams[s],h=b.game.heroes[s],now=b.game.tick
+    if(!h.hp||t.editing>=0)return b.say(s,'missedFind')
+    if(o.kind==='bloodRite'){
+      if(h.back||o.id!== -t.research.blood||!riteOpen(t,now))return b.say(s,'missedFind')
+      const p=techniques.bloodRite
+      if(!b.fight.warn('spell',s,h,h,p.radius,p.wind,p.power))return b.say(s,'sealed')
+      t.ward=0
+      t.research.blood=t.research.until=0
+      markFound(t,'bloodRite',now)
+      b.say(s,'uncovered')
+      return
+    }
+    const l=b.loot.find(x=>x.id===o.id)
+    if(!l||l.offer?.kind!==o.kind||!discoverable(b,s,now,l))return b.say(s,'missedFind')
+    this.claim(s,l,true)
+  }
+  private claim(s: Side, l: Loot,study=false) {
     const t = this.b.teams[s]
     if (
       l.owner !== -1 ||
       t.asset !== null ||
       this.b.loot.some((a) => a.owner === s) ||
-      (t.major >= 0 && (l.kind === 'egg' || l.kind === 'salvage'))
+      (!study && t.major >= 0 && reservedMajor(l))
     ) {
       this.b.say(s, 'full')
       return
@@ -243,25 +263,34 @@ export class Construction {
       return
     }
     l.owner = s
-    this.b.say(s, 'recovering', l.kind)
+    if(study&&l.offer)l.offer.studying=true
+    this.b.say(s,study?'finding':'recovering', l.kind)
   }
   private recover(l: Loot, s: Side) {
     const t = this.b.teams[s]
-    if (((l.kind === 'egg' || l.kind === 'salvage') && t.major >= 0) || t.asset) {
+    if ((reservedMajor(l) && t.major >= 0) || t.asset) {
       this.b.say(s, 'full')
       this.release(l)
       l.owner = -1
+      if(l.offer)delete l.offer.studying
       l.progress = 0
       return
     }
     const u = this.owners.get(l)
     if (!u?.hp) return
     t.asset = l.kind
-    if (l.kind === 'egg' || l.kind === 'salvage' || l.kind === 'survivors') {
+    if(l.offer?.studying){
+      markFound(t,l.offer.kind,this.b.game.tick)
+      const unit=recruits[l.offer.kind]
+      if(unit){
+        this.b.train(u,unit)
+        t.assetSlot=u.slot
+      }
+    } else if (l.kind === 'egg' || l.kind === 'salvage' || l.kind === 'survivors') {
       this.b.train(u, l.kind === 'egg' ? 'dragon' : l.kind === 'salvage' ? 'tank' : 'orc')
       t.assetSlot = u.slot
     }
-    this.b.say(s, 'recovered', l.kind)
+    this.b.say(s, l.offer?.studying?'uncovered':'recovered', l.kind)
     this.release(l)
     l.expires = 0
   }
@@ -366,6 +395,7 @@ export class Construction {
       if (l && l.owner === foe(s)) {
         this.release(l)
         l.owner = -1
+        if(l.offer)delete l.offer.studying
         l.progress = 0
         b.say(foe(s), 'interrupted')
         b.say(s, 'repelled')
@@ -537,9 +567,9 @@ export class Construction {
     if (!town(site) && site.name !== 'ferry' && !site.spent) {
       site.spent = true
       if (site.name === 'mine') this.bonus[s] = 1
-      if (site.name === 'ruins') this.drop('device', site)
+      if (site.name === 'ruins') this.drop('device', site,found('lostArts',1<<s,b.game.tick))
       if (site.name === 'den') this.drop('egg', site)
-      if (site.name === 'shrine') t.ward = 30
+      if (site.name === 'shrine') {t.ward = 30; t.research.blood=t.research.until=0}
       if (site.name === 'wagon' || site.name === 'smithy') {
         const group = b
           .units(s)

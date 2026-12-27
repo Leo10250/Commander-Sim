@@ -1,8 +1,9 @@
+import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, SIDES, type Vec } from './model'
 import {
-  ACTIONS, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
+  DISCOVERIES, ACTIONS, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot,
   KINDS,FAMILIES,
   PATHS,
@@ -98,6 +99,12 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.signals.risk,-1,v.buildings.length-1) || !integer(t.signals.attack,-1,72000) ||
       (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||
       !worker(t.assetSlot) ||
+      !t.research||!integer(t.research.used,0,(1<<DISCOVERIES.length)-1)||
+      !integer(t.research.blood,0,80)||!integer(t.research.until,0,72600)||!integer(t.research.when,0,72000)||
+      (t.research.last!==null&&(!DISCOVERIES.includes(t.research.last)||!spent(t,t.research.last)))||
+      (t.research.loaded!==null&&(!DISCOVERIES.includes(t.research.loaded)||
+        !spent(t,t.research.loaded)||tokens[t.research.loaded]!==t.asset||
+        !!recruits[t.research.loaded] !== (t.assetSlot>=0)))||
       !worker(t.major) || !t.majorState || !MAJOR_ACTIONS.includes(t.majorState.mode) ||
       (t.majorState.strike!==undefined && (!t.majorState.strike || !point(t.majorState.strike.from) ||
         !point(t.majorState.strike.to) || !number(t.majorState.strike.radius,1,200)))||
@@ -214,6 +221,9 @@ export function validBasin(v: BasinView, n: number) {
         integer(p.owner, -1, 1) &&
         number(p.expires) &&
         PRIZES.includes(p.kind) &&
+        (p.offer===undefined|| (!!p.offer && DISCOVERIES.includes(p.offer.kind)&&tokens[p.offer.kind]===p.kind &&
+          integer(p.offer.until,1,75000)&&integer(p.offer.eligible,1,3)&&
+          (p.offer.studying===undefined||(p.offer.studying===true&&p.owner>=0&&entitled(p.offer,p.owner as 0|1))))) &&
         worker(p.worker) &&
         number(p.progress, 0, 1) &&
         integer(p.id, 1, 10000),

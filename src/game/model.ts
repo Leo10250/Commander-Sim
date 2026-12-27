@@ -68,6 +68,7 @@ export type Input = {
   interact?: boolean
   edit?: number
   expect?: Pick<Plot, 'action' | 'target' | 'replaces'>
+  discover?: import('./content').FindOrder
   project?: ProjectOrder
   works?: WorksOrder
   dispatch?: Assignment | true

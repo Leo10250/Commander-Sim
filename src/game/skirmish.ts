@@ -1,3 +1,4 @@
+import {aggressor,techniques} from './discoveries'
 import { splashBuilding,splashHero,splashTroop,duelPower,SKILLS, strikePower, hitLimit, structureFactor } from './skillRules'
 import { rotateWounded } from './rotation'
 import type { Basin } from './basin'
@@ -189,12 +190,14 @@ export class Skirmish {
     const before = u.hp / TYPES[u.kind].hp
     u.struckAt=b.game.tick
     if(u.recovering)b.recovery.release(u)
+    if (TYPES[u.kind].major) u.defeatedBy=aggressor(from,u.side)
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
       u.hurt = 0.13
       if (!u.hp) b.game.fallen(u)
     }
+    if(u.hp && u.defeatedBy!==undefined)u.defeatedBy=undefined
     const after = u.hp / TYPES[u.kind].hp
     if (u.hp && ((before > .5 && after <= .5) || (before > .25 && after <= .25))) rotateWounded(b,u,from)
     if (before>.2&&after<=.2)b.cohesion.critical(u)
@@ -518,7 +521,13 @@ export class Skirmish {
     if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(SKILLS.evade,h.invuln)
     if (move === 'rush' && whole && t.asset && t.assetSlot === -1) {
       let used = false
-      if (t.asset === 'device') used = this.warn('ward', s, h,h,SKILLS.deviceRadius,SKILLS.deviceTime,0)
+      if(t.research.loaded==='arsenal'){
+        const p=techniques.arsenal
+        used=this.warn('beam',s,h,{x:h.x+Math.cos(h.dir)*p.length,y:h.y+Math.sin(h.dir)*p.length},p.radius,p.wind,p.power)
+      }else if(t.research.loaded==='earthbreak'){
+        const p=techniques.earthbreak
+        used=this.warn('slam',s,h,target,p.radius,p.wind,p.power)
+      }else if (t.asset === 'device') used = this.warn('ward', s, h,h,SKILLS.deviceRadius,SKILLS.deviceTime,0)
       else {
         const end = { x: h.x + Math.cos(h.dir)*SKILLS.emitterReach, y: h.y + Math.sin(h.dir)*SKILLS.emitterReach }
         used = this.warn(
@@ -530,7 +539,7 @@ export class Skirmish {
           SKILLS.stolenWind,SKILLS.stolenPower,
         )
       }
-      if (used) t.asset = null
+      if (used) { t.asset = null; t.research.loaded=null }
     }
   }
 }

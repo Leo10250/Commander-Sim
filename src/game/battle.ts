@@ -1,3 +1,4 @@
+import { aggressor } from './discoveries'
 import { cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
@@ -141,7 +142,7 @@ export class Battle {
     // Several guest command edges can arrive in the same worker tick.
     // Keep the newest analog state but deliver each discrete order once.
     const queue=this.commands[side]
-    if(queue.length<8&&(cmd.order || cmd.works || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
+    if(queue.length<8&&(cmd.order || cmd.discover || cmd.works || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch))
       queue.push({...cmd})
     this.inputs[side] = {...cmd,press:previous.press|cmd.press}
   }
@@ -222,6 +223,8 @@ export class Battle {
     }
     if(this.basin&&def.slot>=0&&damage>0)this.army.troops[def.side][def.slot].struckAt=this.tick
     def.hp = Math.max(0, def.hp - damage)
+    if(!def.hp && def.slot>=0 && this.basin)
+      this.army.troops[def.side][def.slot].defeatedBy = aggressor(from,def.side)
     m.sinceHit = 0
     m.knockX += Math.cos(direction) * knock
     m.knockY += Math.sin(direction) * knock
@@ -700,7 +703,11 @@ export class Battle {
     if (this.outcome !== null) return
     this.tick++
     if (solo) this.bot()
-    for (const s of SIDES) {
+    // A contested discovery can be claimed only once. Resolve equal-tick
+    // attempts using a shared rotating initiative rather than host order.
+    const contested = this.basin && this.commands[0].some(x=>x.discover || x.interact) && this.commands[1].some(x=>x.discover || x.interact)
+    const redFirst=contested && (this.tick + this.round + this.basin!.first)%2
+    for (const s of redFirst ? [1,0] as const : SIDES) {
       const h = this.heroes[s]
       this.control(h, this.inputs[s])
       this.inputs[s].press = 0
@@ -708,6 +715,7 @@ export class Battle {
       this.inputs[s].edit = undefined
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
+      this.inputs[s].discover=undefined
       this.inputs[s].works = this.inputs[s].dispatch = undefined
       this.inputs[s].recallAll = undefined
     }
