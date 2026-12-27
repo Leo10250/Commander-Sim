@@ -1,0 +1,53 @@
+/* Keep the action, its name and key in separate rows. */
+#hud { --skill-size:clamp(54px,4.6vw,72px); --skill-height:clamp(64px,5vw,78px); --strip:calc(var(--skill-height) + 32px + var(--gap)) }
+#hud .hotbar { padding:6px; gap:5px; overflow:visible }
+#hud .skill[data-skill] {
+  width:var(--skill-size); height:var(--skill-height); display:grid; grid-template-rows:1fr 1.13em 15px;
+  padding:2px 2px 1px; align-items:center; justify-items:center; grid-template-columns:1fr; gap:1px;
+  font-size:clamp(12px,.94vw,15px); font-weight:800; line-height:1; color:#f2f6ff; isolation:isolate
+}
+.skill-art { height:100%; width:100%; min-height:0; position:relative; display:grid; place-items:center }
+.skill-art .sigil { position:absolute; width:100%; height:100% }
+.skill .skill-name { white-space:nowrap; text-shadow:0 1px #030d24; z-index:1 }
+#hud .skill[data-skill] kbd { position:static; translate:none; padding:0 4px; height:14px; font-size:11px; line-height:1 }
+#hud .skill[data-skill] b { top:9%; font-size:clamp(15px,1.22vw,18px); color:#fff; font-style:normal }
+#hud .skill[data-skill] i { position:absolute; top:-6px; right:-3px; font-style:normal; color:#ffe276; font-size:12px; padding:1px 3px; background:#181433; border:1px solid #f2bf53 }
+.skill[data-skill] i:empty {display:none}
+#hud .skill[data-state=loaded],#hud .skill[data-state=boost] { border-color:#caa7ff; box-shadow:inset 0 0 8px #974fc1; animation:empower .42s ease-out }
+@keyframes empower { from { box-shadow:inset 0 0 20px #fff0b8 } }
+#hud .skill:is([data-state=tired],[data-state=locked]) .skill-art {filter:grayscale(1);opacity:.45}
+#hud .skill:is([data-state=tired],[data-state=locked]) b { color:#ffd5a3 }
+#hud .skill:is([data-state=locked],[data-state=charging]) { cursor:help }
+#hud .skill:is(.inspect,:focus-visible) { border-color:#fbd35e; outline:1px solid #fff3ac; outline-offset:0 }
+#hud .hotbar [data-act=inspect] { position:absolute; left:calc(100% + 8px); bottom:-1px; background:#122641f2; border:2px solid #718bab; display:grid; gap:4px; justify-items:center; padding:5px; color:#deedff }
+#hud .hotbar [data-act=inspect] .ico { width:16px; height:16px }
+#hud .hotbar [data-act=inspect][aria-pressed=true] {color:#ffdc73; border-color:#ffdc73}
+#hud .interactions,#skill-info { bottom:var(--strip) }
+#hud:has(#skill-info:not([hidden])) .interactions {visibility:hidden}
+#skill-info {
+  position:absolute; left:50%; translate:-50% 0; width:min(46vw,500px); background:#0a1a35f7; color:#e5eefb;
+  border:2px solid #94bbe3; outline:2px solid #08132a; box-shadow:0 5px 0 #050c2180;
+  padding:.68em 1em; font-weight:600; font-size:clamp(13px,1.08vw,16px); line-height:1.24; z-index:3
+}
+#skill-info header {display:flex; align-items:center; justify-content:space-between; margin-bottom:.5em; padding-bottom:.38em; border-bottom:1px solid #405e88; color:#ffe198}
+#skill-info header strong {font-size:1.15em}
+#skill-info em {font-style:normal; color:#95f5ca; font-weight:700}
+#skill-info p {margin:.15em 0; font-size:1em; line-height:1.23}
+#skill-info p:nth-of-type(2),#skill-info p:nth-of-type(4) {font-weight:700;color:#ffedbf}
+#skill-info footer {font-size:.9em;color:#adbfdf; border-top:1px solid #3c5375;padding-top:.4em; margin-top:.52em}
+@media (max-width:1100px),(max-height:745px) {
+  #hud { --skill-size:clamp(40px,4.8vw,51px); --skill-height:60px; --strip:calc(var(--skill-height) + 24px + var(--gap)) }
+  #hud .hotbar { padding:4px;gap:3px }
+  #hud .skill[data-skill] {font-size:11.5px}
+  #hud .skill[data-skill] kbd { font-size:10px; height:13px }
+  #skill-info { padding:6px 9px; font-size:13px }
+}
+@media (max-width:860px),(max-height:530px) {
+  #hud .hotbar {left:50%;translate:-50% 0;right:auto; display:flex; width:auto }
+  #hud { --skill-size:39px; --skill-height:51px; --strip:calc(var(--skill-height) + 18px + var(--gap)) }
+  #hud .skill[data-skill] {font-size:10px; grid-template-rows:1fr 11px 12px; padding:0 }
+  #hud .skill[data-skill] kbd {display:block; height:12px; padding:0 1px}
+  #skill-info { width:min(470px,65vw); line-height:1.1; font-size:11px }
+  #skill-info p {margin:1px 0}
+}
+@media(max-width:620px){ #hud .hotbar [data-act=inspect] {left:auto;right:0;bottom:calc(100% + 4px);display:flex} }

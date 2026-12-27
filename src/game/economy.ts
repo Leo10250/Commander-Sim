@@ -1,0 +1,193 @@
+import { affected,flight } from './skirmish'
+import type { Basin } from './basin'
+import type { BasinView } from './content'
+import { armedPost, buildingRadius, contain, online, shotRange } from './map'
+import { CAMPS, dist2, foe, reserveSize, sign, waveLimit, type Side, type Vec } from './model'
+
+// Hundredths of a recruit per minute per initial position. Keep fractional
+// production exact at every supported army size, even across rate changes.
+export const RATES = [2, 6, 8, 9, 10, 11] as const
+export const FULL_RECRUIT = 100 * 60 * 30
+const income = (size: number, active: number) =>
+  size * (RATES[active] ?? RATES.at(-1)! + active - (RATES.length - 1))
+export const rate = (size: number, active: number) => income(size, active) / 100
+export const waveMax = (n: number, yard: boolean) => (yard ? waveLimit(n) : Math.ceil(n / 10))
+export type Rear = 'camp' | 'rear' | 'blocked'
+export type Recruitment = {
+  active: number
+  progress: number
+  produced: number
+  change: null | { at: number; site: number; from: number; to: number }
+  rear: Rear
+  sent: number
+  at: number
+  forward: number
+  destination: number
+  back: number
+  origin: Rear
+}
+export const initialSupply = (): Recruitment => ({
+  active: 0,
+  progress: 0,
+  produced: 0,
+  change: null,
+  rear: 'camp',
+  sent: 0,
+  at: 0,
+  forward: 0,
+  destination: -1,
+  origin: 'camp',
+  back: 0,
+})
+
+// One productive barracks per site, including the home camp. A captured
+// ruin has to be repaired by its new owner before it provides any service.
+export function productionMask(view: BasinView, s: Side) {
+  let mask = 0
+  for (const a of view.buildings)
+    if (
+      a.kind === 'barracks' &&
+      a.owner === s &&
+      !a.vacant &&
+      online(a) &&
+      (a.site < 0 || view.sites[a.site]?.owner === s)
+    )
+      mask |= 1 << (a.site + 1)
+  return mask
+}
+export const countBits = (n: number) => {
+  let k = 0
+  for (; n; n &= n - 1) k++
+  return k
+}
+
+export class RecruitmentOffice {
+  private mask = [0, 0]
+  constructor(private b: Basin) {}
+  refresh(s: Side) {
+    const { game, teams } = this.b,
+      r = teams[s].supply
+    const mask = productionMask(this.b, s)
+    if (mask !== this.mask[s]) {
+      const diff = this.mask[s] ^ mask
+      const next = countBits(mask)
+      if (next !== r.active)
+        r.change = {
+          at: game.tick,
+          site: diff & (diff - 1) ? -2 : Math.log2(diff) - 1,
+          from: r.active,
+          to: next,
+        }
+      if(next<r.active && r.change)this.b.record[s].setback={...r.change}
+      this.mask[s] = mask
+      r.active = next
+    }
+  }
+  tick(s: Side) {
+    this.refresh(s)
+    const { game, teams } = this.b,
+      stored = game.army.reserves,
+      r = teams[s].supply
+    const cap = reserveSize(game.size)
+    if (stored[s] >= cap) {
+      r.progress = 0
+      return
+    }
+    r.progress += income(game.size, r.active)
+    if (r.progress >= FULL_RECRUIT) {
+      r.produced++
+      stored[s]++
+      r.progress = stored[s] >= cap ? 0 : r.progress - FULL_RECRUIT
+    }
+  }
+
+  // At wave time the spatial grid can still describe the previous step.
+  // Test actual bodies at the exact arrival point before spending anything.
+  clear(s: Side, p: Vec) {
+    const e = foe(s),
+      h = this.b.game.heroes[e]
+    if (h.hp && dist2(h, p) < 200 ** 2) return false
+    if (this.b.units(e).some((u) => u.hp && dist2(u, p) < 180 ** 2)) return false
+    if (this.b.creatures.some((m) => m.hp && dist2(m, p) < 132 ** 2)) return false
+    if(this.b.zones.some(z=>z.owner!==s && z.left>0 && !flight(z.kind) && z.kind!=='ward' && affected(z,p,12)))return false
+    // Even non-blocking workshops can completely obscure a new arrival.
+    if(this.b.buildings.some(q=>q.hp && q.span===undefined &&
+      dist2(p,q)<(q.owner!==s&&armedPost(q)?shotRange(q.kind):buildingRadius(q.kind)+5)**2))return false
+    const bounded = { ...p }
+    contain(bounded, this.b, s)
+    return dist2(bounded, p) < 0.01
+  }
+  private home(s: Side): Rear {
+    return this.clear(s, CAMPS[s]) ? 'camp' : this.rear(s, 0) ? 'rear' : 'blocked'
+  }
+  preview(s: Side) {
+    this.b.teams[s].supply.rear = this.home(s)
+  }
+  // Reach the assembly grounds via one of the two home lanes. During a
+  // siege search back towards the edge, never jump to the far side of a line.
+  private rear(s: Side, i: number, used: Vec[] = []): Vec | undefined {
+    const home = CAMPS[s]
+    for (let j = 0; j < 100; j++) {
+      const n = (i + j) % 100
+      const p = {
+        x: home.x - sign(s) * (59 + ((n >> 1) % 5) * 21),
+        y: home.y + (n % 2 ? 1 : -1) * (282 + Math.floor(n / 10) * 20),
+      }
+      if (!used.some((q) => dist2(q, p) < 16 ** 2) && this.clear(s, p)) return p
+    }
+    return undefined
+  }
+
+  plan(s: Side, due: number): Vec[] {
+    const t = this.b.teams[s],
+      r = t.supply,
+      home = CAMPS[s],
+      points: Vec[] = []
+    const rally = this.b.waveDestination(s)
+    const max = rally ? Math.ceil(this.b.waveLimit(s) / 2) : 0
+    const lane = this.home(s)
+    let forward = 0,
+      back = 0,
+      origin = lane
+    for (let i = 0; i < due; i++) {
+      let p: Vec | undefined
+      for (let j = 0; j < 8 && !p; j++) {
+        const n = (i + j) % 40
+        const x = (n % 5) * 19,
+          y = Math.floor(n / 5) * 17
+        if (rally && forward < max) {
+          const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
+          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) {
+            p = end
+            forward++
+            break
+          }
+        }
+        if (lane === 'camp') {
+          const end = { x: home.x + sign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
+          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) p = end
+        }
+      }
+      if (!p) {
+        p = this.rear(s, i, points)
+        if (p) {
+          origin = 'rear'
+          back++
+        }
+      }
+      if (!p) break
+      points.push(p)
+    }
+    r.rear = lane
+    if (due) {
+      r.at = this.b.game.tick
+      r.sent = points.length
+      r.forward = forward
+      r.destination = forward && rally ? this.b.sites.indexOf(rally) : -1
+      r.origin = origin
+      r.back = back
+      if (forward) t.escort = false
+    }
+    return points
+  }
+}

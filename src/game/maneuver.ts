@@ -1,0 +1,372 @@
+import { SMITH_INTERVAL } from './content'
+import { hornInterval } from './skillRules'
+import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
+import { majorIntent } from './majors'
+import { rotationGoal } from './rotation'
+import type { Infantry } from './army'
+import type { Basin } from './basin'
+import type { Formation } from './formation'
+import {
+  CAMPS,
+  CAMP_RADIUS,
+  SIEGE_RADIUS,
+  clamp,
+  dist2,
+  facing,
+  foe,
+  sign,
+  type Fighter,
+  type Side,
+  type Vec,
+} from './model'
+import { TYPES, isSupport, type Mob, type Structure } from './content'
+import { contact, inside, layout, WALL_FACE } from './rampart'
+import { activeTechnique, aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
+
+type Target = Infantry | Fighter | Mob | Structure
+const dt = 1 / 30
+const marks = new WeakMap<Infantry, Target>()
+function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
+  const s = u.side,
+    e = foe(s),
+    t = b.teams[s],
+    spec = TYPES[u.kind],
+    g = b.game
+  const h = g.heroes[s],
+    at = mark && 'site' in mark ? contact(mark,u) : mark ?? CAMPS[e]
+  const technique=activeTechnique(b,s)
+  const damage = spec.damage * (technique === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
+  const glow = technique === 'arcane'
+  const kind = spec.attack
+  const big =
+    kind === 'charge' ||
+    kind === 'beam' ||
+    kind === 'dive' ||
+    kind === 'shell' ||
+    kind === 'spell' ||
+    kind === 'slam'
+  const siege = mark && 'site' in mark
+  u.swing = 0.24
+  u.actionAt=g.tick
+  u.dir = facing(u, at)
+  if (!mark) {
+    if (spec.air) return
+    g.campHit(e, kind === 'ram' ? 25 : big ? 15 : spec.reach > 100 ? 4 : 7, u)
+  } else if (big) {
+    const lane = kind === 'charge' || kind === 'beam'
+    const reach = short && kind==='charge' ? Math.min(114,Math.sqrt(dist2(u,at))+17) : spec.reach+20
+    const to = lane
+      ? { x: u.x + Math.cos(u.dir) * reach, y: u.y + Math.sin(u.dir) * reach }
+      : mark
+    const radius = lane ? (kind==='charge'?32:26) : kind === 'shell' ? (glow ? 84 : 55) : u.kind === 'titan' ? 92 : 64
+    if (
+      !b.fight.warn(
+        kind,
+        s,
+        u,
+        to,
+        radius,
+        kind === 'shell' ? 1.37 : 1.11,
+        Math.round(damage * (glow ? 1.15 : 1)),
+        u,
+      )
+    ) {
+      u.wait = 0.28
+      return
+    }
+  } else {
+    if (kind === 'arrow' || kind === 'shot') b.fight.tracer(kind, s, u, at)
+    if (siege) {
+      b.land.hit(mark, kind === 'ram' ? (u.kind==='demolisher'?126:u.kind==='behemoth'?201:172) : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
+    } else if ('id' in mark) {
+      if (b.wild.damage(mark, Math.round(damage), s, false, false, u)) u.merit += 2
+    } else if ('formation' in mark) {
+      const hit=damage * contactPower(u,mark) * .34
+      if (b.fight.hurt(mark,hit,u))u.merit++
+      followThrough(b,u,mark,hit)
+    } else {
+      const hp = mark.hp
+      g.hitHero(mark, u, Math.round(damage * 1.42), 3)
+      if (hp > 0 && !mark.hp && !mark.back) b.gain(s, u)
+    }
+  }
+  if (spec.job === 'raid' && u.kind !== 'hunter') u.retiring = 1.8
+  u.wait =
+    spec.period * ((u.inspiredUntil??0)>g.tick?.85:1) *
+    (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
+}
+
+function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean, back: boolean) {
+  const s = u.side,
+    e = foe(s),
+    g = b.game,
+    spec = TYPES[u.kind]
+  const raider = spec.job === 'raid' && u.kind !== 'hunter'
+  const siege = spec.attack === 'ram' || spec.attack === 'shell'
+  const range = spec.reach
+  const far = range >= 100
+  const distance = u.duty ? 32 : far ? range + 19 : raider ? 172 : siege ? 231 : 111
+  let mark: Target | undefined,
+    best = Infinity
+  const pick = (v: Target, d: number, bias = 1, radius = 0) => {
+    if (!v.hp || d * bias >= best || d > (distance + radius) ** 2) return
+    const onPath = (v.x - u.x) * (home.x - u.x) + (v.y - u.y) * (home.y - u.y) > 0
+    const near = d < (range + radius) ** 2
+    if (!near && !direct && ((back && !onPath) || (hold && dist2(home, v) > 125 ** 2))) return
+    if (!near && back && d > 81 ** 2) return
+    if (!spec.air && spec.attack!=='shell' && !('formation' in v && TYPES[v.kind].air) &&
+       (far||b.navigation.active) && b.fight.blocked(u,'site' in v?contact(v,u):v,s,'site' in v?v:undefined))return
+    best = d * bias
+    mark = v
+  }
+  const enemy = g.heroes[e]
+  pick(enemy, dist2(u, enemy), 0.86)
+  g.army.nearby(u, distance, (v, d) => {
+    if (v.side !== e || (TYPES[v.kind].air && !far && !spec.air && v.retiring <= 0)) return
+    const priority = raider && (isSupport(v.kind) || v.duty) ? 0.22 : siege ? 1.45 : 1
+    pick(v, d, priority*prey(u,v))
+  })
+  for (const m of b.creatures) {
+    const d = dist2(u, m)
+    if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
+  }
+  const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:null
+  let passage:boolean|undefined
+  for (const p of b.buildings)
+    if (p.owner === e && p.hp) {
+      if(spec.air && (p.kind==='gate'||p.kind==='wall'))continue
+      const at=contact(p,u)
+      if(p.span!==undefined){
+        if(dist2(u,at)>(distance+WALL_FACE)**2) continue
+        // Use a clear breach into the objective before considering intact
+        // sections. A deliberate siege order can still name a specific gate.
+        if(p!==priority&&inside(layout(p.site,p.owner)!,home) && (passage??=!b.navigation.cuts(u,home,s))) continue
+      }
+      const bias = siege ? p.kind==='gate'?.016:.06 : spec.air?.21:fortification(p.kind) ? 0.86 : 1.46
+      // A column approaching a breach follows the shared route. Only stop
+      // to batter another section when it actually bars the way.
+      if (p.span!==undefined && !siege && p.kind==='wall' && !far && dist2(u,at)>(range+WALL_FACE)**2 && p.hp>p.max*.32)continue
+      pick(p, dist2(u,at), (p===priority?.0001:bias)*(p.hp<p.max*.32?.22:1), p.span===undefined?buildingRadius(p.kind):WALL_FACE)
+    }
+  return mark
+}
+
+export function maneuver(b: Basin, s: Side, group: Formation) {
+  const g = b.game,
+    hero = g.heroes[s],
+    e = foe(s),
+    enemy = g.heroes[e],
+    camp = CAMPS[e],
+    team = b.teams[s]
+  const dir = sign(s),
+    push = hero.order === 'charge',
+    follow = hero.order === 'follow'
+  const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
+  const smith = b.has(s, 'smith')
+  const escorts:(Infantry|undefined)[]=[]
+  if(team.squads.some(q=>q?.mission==='siege')){
+    for(const v of b.units(s))if(v.hp&&v.group&&(TYPES[v.kind].attack==='ram'||TYPES[v.kind].attack==='shell'))escorts[v.group]??=v
+  }
+  const fronts:(Infantry|undefined)[]=[]
+  for(const v of b.units(s)){
+    if(!v.hp || v.duty || TYPES[v.kind].job!=='line')continue
+    const prev=fronts[v.group]
+    if(!prev||dist2(v,camp)<dist2(prev,camp))fronts[v.group]=v
+  }
+  for (const u of b.units(s)) {
+    if (!u.hp) continue
+    u.hurt = Math.max(0, u.hurt - dt)
+    u.swing = Math.max(0, u.swing - dt)
+    u.wait -= dt
+    u.stun -= dt
+    u.retiring -= dt
+    u.vx = u.vy = 0
+    u.moving = false
+    if (u.recovering&&b.recovery.waiting(u))continue
+    if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u)) continue
+    const k = u.kind,
+      spec = TYPES[k]
+    const raid = spec.job === 'raid' && k !== 'hunter'
+    const support = spec.job === 'support' || spec.attack === 'heal'
+    const segment = u.group ? team.squads[u.group-1] : null
+    const pin = !segment && isSupport(k) ? team.pin : null
+    const focus = u.duty ?? segment ?? pin
+    const advance =
+      (!focus && attackCamp) ||
+      !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
+    const original = hero.post ?? hero
+    const active = focus ?? (advance ? camp : original)
+    let tx = active.x,
+      ty = active.y
+    if (!focus) {
+      if (advance) {
+        const d = Math.abs(u.x - camp.x)
+        const widening = clamp((d - 140) / 560, 0, 1)
+        ty += u.row * 22 * widening
+        if (raid && d > 390) ty += (u.row > 0 ? 1 : -1) * 85
+      } else {
+        tx = group.center.x + u.formation.x
+        ty = group.center.y + u.formation.y
+        if (support || u.kind === 'builder') {
+          // Stable, staggered rear arc instead of three compressed columns.
+          // A position belongs to a slot even when its neighbors are reassigned.
+          const angle=((u.slot*.61803398875+.5)%1-.5)*2.54
+          const radius=(group.radius-(follow?21:32))*Math.sqrt(.12+.88*((u.slot*.41421356237+.35)%1))
+          const behind=radius*Math.cos(angle),
+            across=dir*radius*Math.sin(angle)
+          const heading = follow ? group.direction : { x: dir, y: 0 }
+          tx = original.x - heading.x * behind - heading.y * across
+          ty = original.y - heading.y * behind + heading.x * across
+        }
+      }
+    } else if (!u.duty) {
+      const a = u.slot * 2.4,
+        r = pin ? Math.sqrt(u.slot % 38) * 14 : 18 + (u.slot % 4) * 14
+      tx += dir * Math.cos(a) * r
+      ty += Math.sin(a) * r
+    }
+    const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
+    const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
+    const defend = !!focus || hero.order === 'hold'
+    let mark: Target | undefined
+    // Spend the wide search only when a ranged unit is about to shoot. A
+    // pinned crew remains on its own anchor even as the main army charges.
+    if(!u.duty){
+      guardPulse(b,u)
+      if(spec.attack==='heal'&&u.wait<=0)attend(b,u)
+    }
+    if (spec.attack !== 'heal' && (!raid || u.retiring <= 0)) {
+      // Stagger idle scans over three simulation steps. Recheck the target
+      // just before attacking, and react immediately to a changed order.
+      const cached = marks.get(u)
+      if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
+        mark = select(b, u, active, advance, defend, recall)
+        if (mark) marks.set(u, mark)
+        else marks.delete(u)
+      } else if (cached?.hp) mark = cached
+    }
+    const aim=mark && 'site' in mark ? contact(mark,u) : mark
+    const radius = mark && 'site' in mark ? (mark.span===undefined?buildingRadius(mark.kind):WALL_FACE) : 0
+    // An unsupported archer must enter the siege ring before shooting.
+    // Otherwise the last ground unit can stand at maximum range forever.
+    const siegeReach = Math.min(CAMP_RADIUS + spec.reach - 5, g.exposed[e] ? Infinity : SIEGE_RADIUS - 5)
+    const intent = spec.major ? majorIntent(b,u,aim,recall,!!pin,advance) : undefined
+    if(intent) {
+      team.majorState.mode=intent.mode
+      // A tank and a diving dragon must never lunge out of Hold to pursue
+      // a unit that has stepped outside the defensive station.
+      if(aim && (k==='tank'||k==='dragon') && (hero.post||follow)) {
+        const input=g.inputs[s]
+        const leaving=follow&&hero.moving&&((aim.x-u.x)*input.dx+(aim.y-u.y)*input.dy)<-1
+        if(leaving||!group.canPursue(aim,follow))intent.fire=false
+        if(k==='tank')intent.short=true
+      }
+    }
+    const range=intent?.short&&k==='tank'?114:spec.reach
+    const close = mark
+      ? dist2(u, aim!) <= (range + radius) ** 2
+      : advance &&
+        !spec.air &&
+        spec.attack !== 'heal' &&
+        dist2(u, camp) < siegeReach ** 2 &&
+        (spec.attack === 'shell' || !b.blocked(u, camp, s))
+    if (mark && !close && !pin && !u.duty && intent?.fire!==false) {
+      const may =
+        advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
+        (segment && dist2(mark, segment) < 132 ** 2) ||
+        (!segment && !recall && group.canPursue(mark, follow))
+      if (may && segment?.mission!=='return') {
+        tx = aim!.x
+        ty = aim!.y
+      }
+    }
+    if (close) {
+      const offset = facing(u, aim ?? camp) - u.dir
+      const delta = Math.atan2(Math.sin(offset), Math.cos(offset))
+      const turning = k === 'tank' && Math.abs(delta) > 0.115
+      if (turning)
+        u.dir = Math.atan2(Math.sin(u.dir + Math.sign(delta) * 0.073), Math.cos(u.dir + Math.sign(delta) * 0.073))
+      if(turning && intent?.fire)team.majorState.mode='turn'
+      if (u.wait <= 0 && !turning && intent?.fire!==false) {
+        hurt(b, u, mark,intent?.short)
+        if (smith) u.wait *= SMITH_INTERVAL
+      }
+      const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
+      if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
+        tx = u.x
+        ty = u.y
+      }
+    }
+    if (raid && !spec.major && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
+      tx = u.x - dir * 115
+      ty = u.y + Math.sign(u.row) * 65
+    }
+    if (spec.attack === 'heal' && advance) {
+      const front=fronts[u.group]
+      if (front) {
+        tx = front.x - dir * 84
+        ty = front.y + u.row * 3
+      }
+    }
+    if(segment?.mission==='siege' && spec.job==='line' && !close&&!u.duty){
+       const train=escorts[u.group]
+       if(train && dist2(u,train)>92**2 && dist2(train,segment)>95**2){
+         const angle=facing(train,segment)
+         tx=train.x+Math.cos(angle)*56-Math.sin(angle)*((u.slot%5-2)*17)
+         ty=train.y+Math.sin(angle)*56+Math.cos(angle)*((u.slot%5-2)*17)
+       }
+    }
+    const rotation = intent?.move ?? rotationGoal(b, u, advance, recall)
+    if (rotation) {
+      tx = rotation.x
+      ty = rotation.y
+    }
+    if (pin && closeToLine && dist2(u, { x: tx, y: ty }) < 12 ** 2) {
+      tx = u.x
+      ty = u.y
+    }
+    if(!focus&&!advance&&(hero.post||follow)){
+      const ax=tx-original.x,ay=ty-original.y
+      const keep=Math.max(16,group.radius-(follow?(group.moving?-10:11):mark?12:27))
+      const factor=keep/Math.max(keep,Math.hypot(ax,ay))
+      tx=original.x+ax*factor
+      ty=original.y+ay*factor
+    }
+    const destination={x:tx,y:ty}
+    const stationGoal=spec.air||u.duty||advance?destination:station(active,destination,b.freeze)
+    const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze)
+    const onStation=close&&!rotation
+    const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
+    const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
+    const dx = goal.x - u.x, dy = goal.y - u.y
+    const d = Math.hypot(dx, dy)
+    const pace = u.speed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
+    let vx = dx * pace,
+      vy = dy * pace
+    g.army.nearby(u, 26, (v, q) => {
+      if (v === u || q < 0.01 || TYPES[v.kind].air !== spec.air) return
+      const f = (26 / Math.sqrt(q) - 1) * (u.side!==v.side?7:u.duty&&!v.duty?2:v.duty&&!u.duty?13:7)
+      vx += (u.x - v.x) * f
+      vy += (u.y - v.y) * f
+    })
+    for (const h of [hero, enemy])
+      if (h.hp && !spec.air) {
+        const q = dist2(h, u),
+          r = h === hero ? 28 : 17
+        if (q < r * r && q > 0) {
+          const f = (r / Math.sqrt(q) - 1) * 10
+          vx += (u.x - h.x) * f
+          vy += (u.y - h.y) * f
+        }
+      }
+    const scale = u.speed / Math.max(u.speed, Math.hypot(vx, vy))
+    u.vx = vx * scale
+    u.vy = vy * scale
+    u.moving = u.vx * u.vx + u.vy * u.vy > 145
+    if (!close && intent?.face!==undefined) {
+      const offset=intent.face-u.dir,delta=Math.atan2(Math.sin(offset),Math.cos(offset))
+      const dir=u.dir+clamp(delta,-.073,.073)
+      u.dir=Math.atan2(Math.sin(dir),Math.cos(dir))
+    } else if (!close && u.moving)u.dir=Math.atan2(dy,dx)
+  }
+}

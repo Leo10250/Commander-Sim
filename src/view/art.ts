@@ -24,11 +24,12 @@ export function oval(g: Brush, c: string, x: number, y: number, rx: number, ry: 
   }
 }
 
-export function stamp(g: Brush, rows: string[], x: number, y: number, colors: Record<string,string>) {
+export function stamp(g: Brush, rows: string[], x: number, y: number, colors: Record<string, string>) {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
-    for (let j = 0; j < row.length;) {
-      const key = row[j], first = j++
+    for (let j = 0; j < row.length; ) {
+      const key = row[j],
+        first = j++
       while (row[j] === key) j++
       if (colors[key]) rect(g, colors[key], x + first, y + i, j - first, 1)
     }
@@ -36,13 +37,21 @@ export function stamp(g: Brush, rows: string[], x: number, y: number, colors: Re
 }
 
 export function random(seed: number) {
-  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
 }
 
 export const colors = ['#3679ff', '#f5483d']
 export const lights = ['#89e5ff', '#ffae63']
 export const darks = ['#193899', '#a2263b']
-const steel = { '#': '#15172c', d: '#596688', m: '#9aacc8', h: '#dce6ed', w: '#ffffec', g: '#ffcd49', b: '#813d23' }
+const steel = {
+  '#': '#15172c',
+  d: '#596688',
+  m: '#9aacc8',
+  h: '#dce6ed',
+  w: '#ffffec',
+  g: '#ffcd49',
+  b: '#813d23',
+}
 const helm = [
   '..#########..',
   '.#wwwhhhmmm#.',
@@ -73,7 +82,7 @@ const cape = [
   '.#gggss#....',
   '...####.....',
 ]
-const crest = ['..########..','.#llcccccc#.','#ccc##ssssc#','#sc#..####g#','#s#.........']
+const crest = ['..########..', '.#llcccccc#.', '#ccc##ssssc#', '#sc#..####g#', '#s#.........']
 const shield = [
   '.#######.',
   '#ggggggg#',
@@ -119,13 +128,61 @@ const axe = [
   '...#g#......',
   '....#.......',
 ]
-export const POSES = ['idle', 'walk', 'stride', 'cut', 'follow', 'lift', 'guard', 'recoil', 'sprint', 'bash'] as const
-export type Pose = typeof POSES[number]
+export const POSES = [
+  'idle',
+  'walk',
+  'stride',
+  'cut',
+  'follow',
+  'lift',
+  'guard',
+  'recoil',
+  'sprint',
+  'bash',
+] as const
+export type Pose = (typeof POSES)[number]
 const CELL = 48
-export function drawKnight(g: Brush, side: Side, hero: boolean, pose: Pose, glint = false, axeman = false) {
-  const c = colors[side], s = darks[side], l = lights[side]
+export function drawKnight(
+  g: Brush,
+  side: Side,
+  hero: boolean,
+  pose: Pose,
+  glint = false,
+  axeman = false,
+  gear = '',
+  wild = false,
+  era= -1,
+) {
+  const c = colors[side],
+    s = darks[side],
+    l = lights[side]
   const p = { ...steel, c, s, l }
-  if (glint) Object.assign(p, { c:'#fff5b4',s:'#ffd47d',m:'#fff',d:'#ffcb68',h:'#fff',l:'#fff' })
+  const magic = ['healer','tempest', 'mage', 'wizard', 'caller','shaman','siegeMage','priest','medic'].includes(gear)
+  const bow = ['archer', 'horseBow', 'bow','fireBow','orcHunter'].includes(gear)
+  const pole = ['pike', 'spear', 'hunter','thrower','drakeGuard','drakeKnight','alienGuard'].includes(gear)
+  const hammer = ['hammer', 'builder','demolisher'].includes(gear)
+  const gun=['gunner','laser','rifle'].includes(gear)
+  const green = [
+    'orc','thrower',
+    'wolfRider','orcHunter','shaman','demolisher','furyAxe',
+    'zombie',
+    'chief',
+    'invader',
+    'troll',
+    'titan',
+    'giant',
+    'overlord',
+    'colossus',
+  ].includes(gear)
+  const barbarian = ['warrior', 'hunter', 'axe', 'raider', 'guard'].includes(gear)
+  if (wild) Object.assign(p, { c: '#c576e7', s: '#683f88', l: '#f5baff' })
+  if (magic) Object.assign(p, { m: gear === 'healer' ? '#fffad4' : '#945cce', h: '#f7d3ff', d: '#713894' })
+  if (barbarian) Object.assign(p, { m: '#986043', h: '#d8a165', w: '#fee2a4', d: '#6c453f' })
+  if (era>=0 && era<2 && !green && !magic && !barbarian) {
+    Object.assign(p,{m:era?'#985839':'#85523a',d:'#724332',h:era?'#da9550':'#d7ad7e',w:'#ffebc3'})
+  }
+  if (green) Object.assign(p, { m: '#81aa45', h: '#a0ce55', d: '#4d753c', w: '#fcffa3' })
+  if (glint) Object.assign(p, { c: '#fff5b4', s: '#ffd47d', m: '#fff', d: '#ffcb68', h: '#fff', l: '#fff' })
   const leg = pose === 'stride' || pose === 'sprint' ? 2 : pose === 'walk' ? -1 : 0
   const lift = pose === 'lift'
   oval(g, '#17212858', 0, 0, 9, 2.6)
@@ -140,49 +197,199 @@ export function drawKnight(g: Brush, side: Side, hero: boolean, pose: Pose, glin
   if (hero) stamp(g, cape, -14 - (pose === 'sprint' ? 2 : 0), -10, p)
   g.save()
   g.translate(lift ? 0 : 6, lift ? -14 : -7)
-  const rotation = lift ? -0.6 : pose === 'cut' ? 1.48 : pose === 'follow' ? 1.94 :
-    pose === 'guard' ? 0.2 : pose === 'sprint' ? 1.17 : pose === 'walk' ? 0.4 : 0.64
+  const rotation = lift
+    ? -0.6
+    : pose === 'cut'
+      ? 1.48
+      : pose === 'follow'
+        ? 1.94
+        : pose === 'guard'
+          ? 0.2
+          : pose === 'sprint'
+            ? 1.17
+            : pose === 'walk'
+              ? 0.4
+              : 0.64
   g.rotate(rotation)
-  stamp(g, axeman ? axe : sword, -4, -13, p)
+  if (bow) {
+    g.rotate(-rotation)
+    g.translate(4, 1)
+    rect(g, p['#'], -2, -10, 2, 20)
+    for (let n = -10; n <= 10; n++) {
+      const x = 4 - Math.round((n * n) / 17)
+      rect(g, p['#'], x - 1, n, 4, 1)
+      rect(g, p.g, x, n, 2, 1)
+    }
+    rect(g, p['#'], -5, -1, 15, 2)
+    rect(g, p.w, 6, -1, 6, 1)
+  } else if (magic || pole || hammer) {
+    rect(g, p['#'], -2, -17, 4, 22)
+    rect(g, '#c58049', -1, -16, 2, 20)
+    if (pole) stamp(g, ['..#..', '.#w#.', '.#wh#', '#whh#', '#mdm#', '.#g#.'], -2, -21, p)
+    if (hammer) stamp(g, ['#########', '#mhhmmmd#', '#mgcccgd#', '#ddddddd#', '#########'], -5, -15, p)
+    if (magic) {
+      oval(g, p['#'], 0, -14, 4, 4)
+      oval(g, p.g, 0, -14, 3, 3)
+      rect(g, gear === 'healer' ? '#aaffca' : '#fdf1ff', -1, -17, 3, 6)
+    }
+  } else if (gun) {
+    g.rotate(-rotation)
+    rect(g, p['#'], -1, -3, 21, 5)
+    rect(g, p.h, 2, -2, 17, 2)
+    rect(g, p.b, 0, 0, 9, 3)
+    if(gear==='laser')rect(g,'#4affe9',3,-2,16,2)
+    if(gear==='gunner')rect(g,'#58657e',1,-3,17,3)
+  } else {
+    if (gear === 'greatsword') g.scale(1.31, 1.38)
+    if (gear === 'spellblade') rect(g,'#d16efa',-3,-15,6,12)
+    if(gear==='veilKnife')g.scale(1,.71)
+    stamp(g, axeman || gear === 'axes' || green || gear==='warrior' ? axe : sword, -4, -13, p)
+  }
   rect(g, p['#'], -2, -1, 5, 4)
   rect(g, p.m, -1, -1, 3, 3)
   g.restore()
   stamp(g, body, -8, -9, p)
-  stamp(g, helm, -6, -18, axeman ? {...p, w:p.g, m:p.c, d:p.s, h:p.l} : p)
+  stamp(g, helm, -6, -18, axeman ? { ...p, w: p.g, m: p.c, d: p.s, h: p.l } : p)
+  if (barbarian || (era===0 && !green && !wild)) {
+    // A bare brow and cloth headband make an untrained recruit recognizable
+    // beside a newly issued leather cap or steel helm in the same file.
+    stamp(g,[
+      '..#########..',
+      '.#bggbbbbbb#.',
+      '#bgbbbbbbdd#.',
+      '#bbbbdddddbb#',
+      '#lcccccccccc#',
+      '#csccccccccc#',
+      '#bbwhhhhhhhd#',
+      '.#bhh#hhh#h#.',
+      '.#dhhhhhhh#..',
+      '..########...',
+    ],-6,-18,p)
+  }
+  if (bow || magic || gun) {
+    const hood = magic ? (gear === 'healer' ? p.w : '#bd85f4') : p.c
+    rect(g, p['#'], -7, -18, 14, 5)
+    rect(g, hood, -6, -18, 12, 4)
+    rect(g, hood, -4, -20, 8, 3)
+    if (magic) {
+      rect(g, hood, -2, -23, 5, 4)
+      rect(g, p.g, -6, -15, 13, 2)
+    } else {
+      rect(g, p.l, -6, -19, 5, 2)
+      rect(g, p.s, -7, -14, 3, 6)
+    }
+  }
+  if (green) {
+    rect(g, p.m, -5, -14, 11, 6)
+    rect(g, p['#'], 0, -13, 6, 3)
+    rect(g, p.g, 2, -13, 2, 2)
+    if (gear !== 'zombie') for (const x of [-7, 5]) rect(g, p.w, x, -20, 2, 5)
+    rect(g, p.w, 4, -11, 2, 3)
+  }
+  if (gear === 'builder') {
+    rect(g, p.g, -7, -16, 16, 3)
+    rect(g, '#cd7932', -5, -19, 10, 4)
+  }
   if (hero) {
     stamp(g, crest, -10, -21, p)
     rect(g, p.g, -5, -13, 11, 1)
   }
   const up = pose === 'guard' || pose === 'bash'
-  stamp(g, shield, up ? (pose === 'bash' ? 7 : 4) : -7, up ? -12 : -9, p)
+  if (gear === 'axes') stamp(g, axe, -12, -13, p)
+  else if (bow || pole || magic || gun || gear === 'builder') {
+    rect(g, p['#'], -6, -8, 7, 6)
+    rect(g, p.c, -5, -7, 5, 4)
+    rect(g, p.l, -5, -7, 4, 1)
+    if (gear === 'healer') {
+      rect(g, p.w, -4, -7, 2, 5)
+      rect(g, p.w, -5, -6, 4, 2)
+    }
+  } else if(barbarian && !green) {
+    rect(g,p['#'],-6,-7,5,5)
+    rect(g,p.c,-5,-6,3,3)
+  } else stamp(g, shield, up ? (pose === 'bash' ? 7 : 4) : -7, up ? -12 : -9, p)
+  if (gear === 'shield' || gear === 'knight')
+    stamp(
+      g,
+      [
+        '#########',
+        '#hhgghhh#',
+        '#hcccscm#',
+        '#hcgccsm#',
+        '#hcggcsm#',
+        '#hcgccsm#',
+        '#hcggcsm#',
+        '#hcccscm#',
+        '#mmggmmm#',
+        '#########',
+      ],
+      -6,
+      -10,
+      p,
+    )
+  if (!wild && gear) {
+    // A forked Red tabard and a square Blue pennant remain different without hue.
+    rect(g,p['#'],-9,-11,6,7)
+    rect(g,p.c,-8,-10,4,5)
+    rect(g,p.l,-8,-10,4,1)
+    if (side) {
+      rect(g,p.l,-8,-6,1,2)
+      rect(g,p.l,-5,-6,1,2)
+      rect(g,p.s,-7,-7,2,2)
+    } else rect(g,p.w,-7,-9,2,2)
+  }
   g.restore()
 }
 
 // The same cell dimensions and body are used for every rank. A single atlas
 // keeps moving between walk, swing and hit poses cheap even for both armies.
 export function knightAtlas() {
-  const w = CELL * POSES.length, h = CELL * 12
+  const w = CELL * POSES.length,
+    h = CELL * 12
   const g = canvas(w, h * 2)
-  for (let row = 0; row < 12; row++) for (const [j, pose] of POSES.entries()) {
-    g.save()
-    g.translate(j * CELL + 24, row * CELL + 36)
-    drawKnight(g, (row & 1) as Side, row < 8 && !!(row & 2), pose, row >= 8 ? !!(row & 2) : !!(row & 4),row >= 8)
-    g.restore()
-  }
+  for (let row = 0; row < 12; row++)
+    for (const [j, pose] of POSES.entries()) {
+      g.save()
+      g.translate(j * CELL + 24, row * CELL + 36)
+      drawKnight(
+        g,
+        (row & 1) as Side,
+        row < 8 && !!(row & 2),
+        pose,
+        row >= 8 ? !!(row & 2) : !!(row & 4),
+        row >= 8,
+      )
+      g.restore()
+    }
   // Bake a one-pixel rim around the controlled body in the same atlas. It
   // follows every pose and works when the player is controlling infantry.
-  const rim = canvas(w,h)
-  rim.drawImage(g.canvas,0,0)
+  const rim = canvas(w, h)
+  rim.drawImage(g.canvas, 0, 0)
   rim.globalCompositeOperation = 'source-in'
-  rect(rim, '#fff093',0,0,w,h)
-  for (const [x,y] of [[1,0],[-1,0],[0,-1],[0,1]]) g.drawImage(rim.canvas,x,y + h)
-  g.drawImage(g.canvas,0,0,w,h,0,h,w,h)
+  rect(rim, '#fff093', 0, 0, w, h)
+  for (const [x, y] of [
+    [1, 0],
+    [-1, 0],
+    [0, -1],
+    [0, 1],
+  ])
+    g.drawImage(rim.canvas, x, y + h)
+  g.drawImage(g.canvas, 0, 0, w, h, 0, h, w, h)
   const base = Texture.from(g.canvas)
   base.source.scaleMode = 'nearest'
-  const cells = Array.from({ length: 24 }, (_, row) =>
-    Object.fromEntries(POSES.map((p, j) => [p, new Texture({
-      source: base.source, frame: new Rectangle(j * CELL, row * CELL, CELL, CELL),
-    })])) as Record<Pose, Texture>)
+  const cells = Array.from(
+    { length: 24 },
+    (_, row) =>
+      Object.fromEntries(
+        POSES.map((p, j) => [
+          p,
+          new Texture({
+            source: base.source,
+            frame: new Rectangle(j * CELL, row * CELL, CELL, CELL),
+          }),
+        ]),
+      ) as Record<Pose, Texture>,
+  )
   return (s: Side, commander: boolean, pose: Pose, flash: boolean, axe = false, local = false) =>
     cells[(local ? 12 : 0) + s + (axe ? 8 + (flash ? 2 : 0) : (commander ? 2 : 0) + (flash ? 4 : 0))][pose]
 }

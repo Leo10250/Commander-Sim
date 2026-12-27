@@ -5,7 +5,19 @@ import '@fontsource/barlow/latin-800.css'
 import '@fontsource/barlow/latin-900.css'
 import './style.css'
 import './hud.css'
-import { ARMIES, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
+import './basin.css'
+import './skills.css'
+import './office.css'
+import './field.css'
+import './library.css'
+import './rooms.css'
+import { readGuide } from './menu'
+import { library } from './view/library'
+import {tactics} from './tactics'
+import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
+import { nearEdit } from './game/map'
+import { preview } from './view/insight'
+import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import type { Control } from './game/runner'
 import { unpack } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
@@ -13,19 +25,27 @@ import { Controls } from './input'
 import * as menu from './menu'
 import { Room, codeFrom, type LinkState, type Message, type Reason } from './room'
 import { Sound } from './sound'
+import { guidance } from './view/guidance'
 import { Hud } from './view/hud'
 import type { World } from './view/world'
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const app = find('#app')
-app.innerHTML = `<div id="landscape" aria-hidden="true"><div class="motes">${
-  Array.from({length:22},(_,i) => `<i style="left:${(i*43+3)%93}%;bottom:${(i*23+3)%54}%;animation-delay:-${(i*17)%13}s;animation-duration:${9+i%6}s"></i>`).join('')
-}</div></div><div id="title"></div><div id="field" hidden></div><div id="hud" hidden></div>
+app.innerHTML = `<div id="landscape" aria-hidden="true"><div class="motes">${Array.from(
+  { length: 22 },
+  (_, i) =>
+    `<i style="left:${(i * 43 + 3) % 93}%;bottom:${(i * 23 + 3) % 54}%;animation-delay:-${(i * 17) % 13}s;animation-duration:${9 + (i % 6)}s"></i>`,
+).join('')}</div></div><div id="title"></div><div id="field" hidden></div><div id="hud" hidden></div>
   <div id="count" hidden aria-live="polite"></div><div id="veil" hidden></div>
   <div id="tools"></div><output id="toast" aria-live="polite" hidden></output>`
 
-const field = find('#field'), hudRoot = find('#hud'), titleRoot = find('#title'), veil = find('#veil')
-const tools = find('#tools'), count = find('#count'), toast = find('#toast')
+const field = find('#field'),
+  hudRoot = find('#hud'),
+  titleRoot = find('#title'),
+  veil = find('#veil')
+const tools = find('#tools'),
+  count = find('#count'),
+  toast = find('#toast')
 const sound = new Sound()
 const hud = new Hud(hudRoot)
 let world: World | undefined
@@ -34,48 +54,123 @@ let engine: Worker | undefined
 let room: Room | undefined
 let side: Side = 0
 let stage: 'home' | 'join' | 'lobby' | 'game' | 'end' | 'error' = 'home'
-let overlay: 'menu' | 'help' | 'leave' | 'reset' | null = null
+let overlay: 'menu' | 'help' | 'library' | 'leave' | 'reset' | null = null
 let error: Reason | 'graphics' | null = null
-let code = '', linked: LinkState = 'opening'
-let size: Army = 100, ready = false, again = false, otherAgain = false
-let round = 0, frame: Frame | undefined, countdownAt = 0, endTimer = 0, fightUntil = 0
+let code = '',
+  linked: LinkState = 'opening'
+function savedPlan() {
+  try {
+    return migratePlan(JSON.parse(setting('plan', 'null')))
+  } catch {
+    return defaultPlan()
+  }
+}
+let plan = savedPlan(),
+  opponentPlan = defaultPlan()
+save('plan', JSON.stringify(plan))
+let drill: EventName | 'intro' | undefined = setting('intro','') ? undefined : 'intro'
+let size: Army = 100,
+  ready = false,
+  again = false,
+  otherAgain = false
+let round = 0,
+  frame: Frame | undefined,
+  countdownAt = 0,
+  endTimer = 0,
+  fightUntil = 0
 let finalPacket: ArrayBuffer | undefined
-let pendingStart: {size: Army; round: number; at: number; latest?: ArrayBuffer} | undefined
-let countdownTimer = 0, toastTimer = 0, preparing = false, loop = 0
+let pendingStart: { size: Army; round: number; at: number; latest?: ArrayBuffer } | undefined
+let countdownTimer = 0,
+  toastTimer = 0,
+  preparing = false,
+  loop = 0
 const settings: menu.Settings = {
   auto: setting('auto', matchMedia('(pointer: coarse)').matches ? '1' : '0') === '1',
-  audio: setting('audio','1') === '1',
-  reduced: setting('reduced',matchMedia('(prefers-reduced-motion: reduce)').matches ? '1' : '0') === '1',
+  audio: setting('audio', '1') === '1',
+  reduced: setting('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches ? '1' : '0') === '1',
 }
 sound.enabled = settings.audio
 language(zh)
 const host = () => !room || room.host
 const inMatch = () => stage === 'game' || stage === 'end'
-const active = () => stage === 'game' && !overlay && !preparing && !countdownAt &&
-  !!frame && frame.outcome === null && (!room || linked === 'connected')
-const controls = new Controls(field,{
-  active, counting: () => stage === 'game' && !!countdownAt, auto: () => settings.auto,
-  toggleAuto: () => toggle('auto'), escape,
-  zoom: by => world?.zoomBy(by), aim: (x,y) => world?.aim(x,y) ?? 0, send: input,
-  blur: () => { if (!room && active()) openMenu() },
+const active = () =>
+  stage === 'game' &&
+  !overlay &&
+  !preparing &&
+  !countdownAt &&
+  !!frame &&
+  frame.outcome === null &&
+  (!room || linked === 'connected')
+const controls = new Controls(field, {
+  active,
+  counting: () => stage === 'game' && !!countdownAt,
+  auto: () => settings.auto,
+  toggleAuto: () => toggle('auto'),
+  escape,
+  panelKey:(key,repeat)=>{
+    if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
+    if(size&&library.key(key,repeat))return true
+    if(key==='KeyV')hud.office?.close()
+    return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
+  },
+  closePanels:()=>{hud.office?.close();hud.finds?.close();library.close()},
+  skillKey:key=>hud.skills?.key(key)??false,
+  closeSkills:()=>hud.skills?.close(),
+  supply:()=>hud.supply?.toggle(),
+  closeSupply:()=>hud.supply?.close()??false,
+  interact,
+  edit,
+  editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
+  projects: (open) => hud.projects(open),
+  projectSite: () => hud.switchSite(),
+  choose: (i) => {
+    const project = hud.project(i)
+    if (project) controls.action({ project })
+  },
+  zoom: (by) => world?.zoomBy(by),
+  point: (x, y) => world?.point(x, y),
+  aim: (x, y) => world?.aim(x, y) ?? 0,
+  send: input,
+  blur: () => {
+    if (!room && active()) openMenu()
+  },
 })
 
-function engineMessage(msg: Control) { engine?.postMessage(msg) }
+hud.issue=cmd=>{
+ if(active()&&!tactics.active&&!controls.choosing)controls.action(cmd)
+}
+function edit() {
+  const v=frame?.basin
+  if(!v||!frame) return
+  const editing=v.teams[side].editing>=0
+  const index=editing ? -1 : nearEdit(v,side,frame.heroes[side])
+  if(index>=0 || editing) controls.action({edit:index})
+}
+function interact() {
+  const focus = frame?.basin?.teams[side].focus
+  if (frame && focus && !preview(frame,side,focus).blocked) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
+}
+
+function engineMessage(msg: Control) {
+  engine?.postMessage(msg)
+}
 function input(cmd: Input) {
   if (stage !== 'game') return
-  if (host()) engineMessage({ type:'input',side:0,cmd })
-  else room!.send({ type:'input',cmd })
+  if (host()) engineMessage({ type: 'input', side: 0, cmd })
+  else room!.send({ type: 'input', cmd })
 }
 
 function notice(msg: Word) {
   clearTimeout(toastTimer)
   toast.textContent = t(msg)
   toast.hidden = false
-  toastTimer = window.setTimeout(() => { toast.hidden = true }, 1900)
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true
+  }, 1900)
 }
 
 function toolbar() {
-  const help = stage === 'lobby' && !overlay ? menu.small('help','book','controls') : ''
+  const help = stage === 'lobby' && !overlay ? menu.small('help', 'book', 'controls') : ''
   tools.innerHTML = help + menu.toolbar(settings.audio)
 }
 function draw() {
@@ -91,24 +186,37 @@ function draw() {
   toolbar()
   let body = ''
   if (stage === 'error' && error) {
-    const retry = !['left','graphics','unsupported','version','expired'].includes(error)
-    body = menu.panel(error === 'graphics' ? 'alert' : 'connection',
-      `<p>${t(error)}</p>${retry ? menu.btn('retry','retry',true) : ''}${menu.btn('home','home',!retry)}`)
+    const retry = !['left', 'graphics', 'unsupported', 'version', 'expired'].includes(error)
+    body = menu.panel(
+      error === 'graphics' ? 'alert' : 'connection',
+      `<p>${t(error)}</p>${retry ? menu.btn('retry', 'retry', true) : ''}${menu.btn('home', 'home', !retry)}`,
+    )
   } else if (linked === 'retrying' && room) {
-    body = menu.panel('reconnect', `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home','leave')}`,'')
-  } else if (overlay === 'help') body = menu.guide()
-  else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room,overlay === 'reset')
-  else if (overlay === 'menu') body = menu.pause(!room,settings,host())
+    body = menu.panel(
+      'reconnect',
+      `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
+      '',
+    )
+  } else if (overlay === 'library') body=library.menu(stage==='end'?frame?.basin?.teams[side]:undefined)
+  else if (overlay === 'help') body = menu.guide()
+  else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset')
+  else if (overlay === 'menu') body = menu.pause(!room, settings, host())
   else if (stage === 'join') body = menu.joiner(code)
   else if (stage === 'lobby') {
     if (room && linked === 'opening') {
-      body = menu.panel(host() ? 'creating' : 'connecting',`<div class="loader"></div>${menu.btn('home','cancel')}`)
+      body = menu.panel(
+        host() ? 'creating' : 'connecting',
+        `<div class="loader"></div>${menu.btn('home', 'cancel')}`,
+      )
     } else if (preparing) {
-      body = menu.panel('load','<div class="loader"></div>')
+      body = menu.panel('load', '<div class="loader"></div>')
     } else {
-      body = menu.lobby({host:host(),solo:!room, code:room?.code || '',size,ready,linked}, settings.auto)
+      body = menu.lobby(
+        { plan, drill, host: host(), solo: !room, code: room?.code || '', size, ready, linked },
+        settings.auto,
+      )
     }
-  } else if (stage === 'end' && frame) body = menu.results(frame,side,!room,again,otherAgain,host())
+  } else if (stage === 'end' && frame) body = menu.results(frame, side, !room, again, otherAgain, host())
   veil.innerHTML = body
   veil.hidden = !body
   hudRoot.inert = !!body
@@ -122,25 +230,40 @@ function draw() {
 
 function toggle(id: keyof menu.Settings) {
   settings[id] = !settings[id]
-  save(id,settings[id] ? '1' : '0')
+  save(id, settings[id] ? '1' : '0')
   sound.enabled = settings.audio
-  if (id === 'audio') { sound.unlock(); toolbar(); return }
+  if (id === 'audio') {
+    sound.unlock()
+    toolbar()
+    return
+  }
   if (id === 'auto') {
     controls.keyboardAim()
-    if (stage === 'game' && !overlay) { if (frame) hud.render(frame, room?.ping ?? 0, settings.auto); return }
+    if (stage === 'game' && !overlay) {
+      if (frame) hud.render(frame, room?.ping ?? 0, settings.auto)
+      return
+    }
   }
   draw()
 }
 
 function rebuildHud() {
-  hud.build(side,size,!room)
-  if (frame) hud.render(frame,room?.ping ?? 0,settings.auto)
+  hud.build(side, size, !room)
+  if (frame) hud.render(frame, room?.ping ?? 0, settings.auto)
 }
 
-function animate(now:number) {
+function animate(now: number) {
   if (!inMatch()) return
   if (stage === 'game' && frame && world) {
-    world.paint(now,active() ? controls.snapshot() : neutral(),side ? room?.ping ?? 0 : 0,settings.reduced,combatText)
+    world.paint(
+      now,
+      active() ? controls.snapshot() : neutral(),
+      side ? (room?.ping ?? 0) : 0,
+      settings.reduced,
+      combatText,
+      !overlay && !preparing && linked!=='retrying',
+      hud.sidebar,
+    )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
     if (label !== count.textContent) count.textContent = label
@@ -150,18 +273,28 @@ function animate(now:number) {
 }
 
 function loadWorld() {
-  if (!boot) boot = import('./view/world').then(async ({World}) => {
-    const scene = new World()
-    await scene.mount(field)
-    world = scene
-  }).catch(err => { boot = undefined; throw err })
+  if (!boot)
+    boot = import('./view/world')
+      .then(async ({ World }) => {
+        const scene = new World()
+        await scene.mount(field)
+        world = scene
+      })
+      .catch((err) => {
+        boot = undefined
+        throw err
+      })
   return boot
 }
 
-function present(data: ArrayBuffer) {
+function present(data: ArrayBuffer, reconnect = data) {
   if (stage !== 'game' || !world) return
   let f: Frame
-  try { f = unpack(data) } catch { return }
+  try {
+    f = unpack(data)
+  } catch {
+    return
+  }
   if (f.round !== round || f.size !== size || (frame && f.tick < frame.tick)) return
   const ended = frame && frame.outcome !== null
   const issued = f.heroes[side].orderTick
@@ -169,26 +302,29 @@ function present(data: ArrayBuffer) {
   frame = f
   world.accept(f)
   hud.render(f, room?.ping ?? 0, settings.auto)
-  sound.frame(f,side)
+  sound.frame(f, side)
   if (f.outcome !== null && !ended) {
-    finalPacket = data
+    finalPacket = reconnect
     controls.reset()
     endTimer = window.setTimeout(() => {
-      stage = 'end'; overlay = null
+      stage = 'end'
+      overlay = null
       cancelAnimationFrame(loop)
       draw()
       rematchIfReady()
-    },650)
+    }, 650)
   }
 }
 
 function setupWorker() {
   if (engine) return
-  engine = new Worker(new URL('./game/runner.ts',import.meta.url),{type:'module'})
-  engine.onmessage = ({data}:MessageEvent<ArrayBuffer>) => {
+  engine = new Worker(new URL('./game/runner.ts', import.meta.url), { type: 'module' })
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer]>) => {
     if (stage !== 'game') return
-    present(data)
-    room?.send(data,data === finalPacket)
+    if (!Array.isArray(data)) return present(data)
+    const [local,remote]=data
+    present(local,remote)
+    room?.send(remote,remote === finalPacket)
   }
   engine.onerror = () => fail('graphics')
 }
@@ -200,18 +336,21 @@ function clearCountdown() {
   count.hidden = true
 }
 
-function countdown(ms:number) {
+function countdown(ms: number) {
   clearCountdown()
   const go = () => {
     countdownAt = 0
-    if (host()) engineMessage({ type:'pause', paused: !!room && linked !== 'connected' })
+    if (host()) engineMessage({ type: 'pause', paused: !!room && linked !== 'connected' })
     controls.send()
     fightUntil = performance.now() + 480
     sound.bell()
   }
-  if (!ms) { go(); return }
+  if (!ms) {
+    go()
+    return
+  }
   countdownAt = performance.now() + ms
-  countdownTimer = window.setTimeout(go,ms)
+  countdownTimer = window.setTimeout(go, ms)
 }
 
 function run(n: Army, id: number, ms: number) {
@@ -220,16 +359,39 @@ function run(n: Army, id: number, ms: number) {
   cancelAnimationFrame(loop)
   controls.reset()
   side = host() ? 0 : 1
-  round = id; size = n; frame = undefined; finalPacket = undefined
-  overlay = null; ready = again = otherAgain = preparing = false
+  round = id
+  size = n
+  frame = undefined
+  finalPacket = undefined
+  overlay = null
+  ready = again = otherAgain = preparing = false
   stage = 'game'
-  world.reset(side,!size)
+  guidance.start()
+  library.begin()
+  world.reset(side, !size)
   rebuildHud()
   draw()
   if (host()) {
     setupWorker()
-    room?.send({type:'start',size,round,countdown:ms})
-    engineMessage({type:'start',solo:!room,round,size,paused:true})
+    room?.send({ type: 'start', size, round, countdown: ms })
+    const bot = defaultPlan()
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+    engineMessage({
+      type: 'start',
+      solo: !room,
+      round,
+      size,
+      paused: true,
+      scenario: {
+        plans: [plan, room ? opponentPlan : bot],
+        seed, drill: room || drill==='intro' ? undefined : drill,
+        intro: !room && drill==='intro',
+      },
+    })
+    if (!room && size && drill==='intro') {
+      save('intro','1')
+      drill=undefined
+    }
   }
   countdown(ms)
   loop = requestAnimationFrame(animate)
@@ -244,9 +406,15 @@ async function begin() {
   try {
     await loadWorld()
     if (room !== session || stage !== which || !preparing) return
-    if (room && linked !== 'connected') { preparing = false; draw(); return }
-    run(size,round + 1,room ? 3000 : 1300)
-  } catch { fail('graphics') }
+    if (room && linked !== 'connected') {
+      preparing = false
+      draw()
+      return
+    }
+    run(size, round + 1, room ? 3000 : 1300)
+  } catch {
+    fail('graphics')
+  }
 }
 
 function rematchIfReady() {
@@ -262,55 +430,76 @@ function message(msg: Message | ArrayBuffer) {
   switch (msg.type) {
     case 'lobby':
       if (inMatch()) toLobby()
-      if (stage === 'lobby') { size = msg.size; ready = false; draw() }
+      if (stage === 'lobby') {
+        size = msg.size
+        ready = false
+        draw()
+      }
       break
     case 'ready':
-      if (stage === 'lobby' && size === msg.size) { ready = msg.value; if (ready) sound.bell(); draw() }
+      if (stage === 'lobby' && size === msg.size) {
+        opponentPlan = msg.plan
+        ready = msg.value
+        if (ready) sound.bell()
+        draw()
+      }
       break
     case 'start':
       if (!world) {
-        const pending = pendingStart = { size: msg.size, round: msg.round, at: performance.now() + msg.countdown }
-        void loadWorld().then(() => {
-          if (pendingStart !== pending) return
-          const {size,round,at,latest} = pendingStart
-          pendingStart = undefined
-          run(size,round,Math.max(0,at - performance.now()))
-          if (latest) present(latest)
-        }).catch(() => fail('graphics'))
-      } else run(msg.size,msg.round,msg.countdown)
+        const pending = (pendingStart = {
+          size: msg.size,
+          round: msg.round,
+          at: performance.now() + msg.countdown,
+        })
+        void loadWorld()
+          .then(() => {
+            if (pendingStart !== pending) return
+            const { size, round, at, latest } = pendingStart
+            pendingStart = undefined
+            run(size, round, Math.max(0, at - performance.now()))
+            if (latest) present(latest)
+          })
+          .catch(() => fail('graphics'))
+      } else run(msg.size, msg.round, msg.countdown)
       break
     case 'input':
-      if (stage === 'game') engineMessage({type:'input',side:1,cmd:msg.cmd})
+      if (stage === 'game') engineMessage({ type: 'input', side: 1, cmd: msg.cmd })
       break
     case 'again':
       otherAgain = true
-      if (stage === 'end') { draw(); rematchIfReady() }
+      if (stage === 'end') {
+        draw()
+        rematchIfReady()
+      }
       break
   }
 }
 
 function onLink(status: LinkState, reason?: Reason) {
   linked = status
-  if (status === 'error') { fail(reason || 'network'); return }
+  if (status === 'error') {
+    fail(reason || 'network')
+    return
+  }
   if (status === 'retrying') {
     controls.reset()
     clearCountdown()
-    if (host()) engineMessage({type:'pause',paused:true})
+    if (host()) engineMessage({ type: 'pause', paused: true })
     ready = false
     overlay = null
   } else if (status === 'connected') {
     sound.bell()
     if (host()) {
-      if (stage === 'lobby') room!.send({type:'lobby', size})
+      if (stage === 'lobby') room!.send({ type: 'lobby', size })
       if (inMatch()) {
-        room!.send({type:'start',size,round,countdown:0})
+        room!.send({ type: 'start', size, round, countdown: 0 })
         if (frame && frame.outcome !== null) {
           // The final frame is cached because the worker stops after a win.
-          if (finalPacket) room!.send(finalPacket,true)
-          if (again) room!.send({type:'again'})
+          if (finalPacket) room!.send(finalPacket, true)
+          if (again) room!.send({ type: 'again' })
         } else {
-          engineMessage({type:'sync'})
-          engineMessage({type:'pause',paused:false})
+          engineMessage({ type: 'sync' })
+          engineMessage({ type: 'pause', paused: false })
         }
       }
     }
@@ -335,7 +524,7 @@ function closeRound() {
 function toLobby() {
   closeRound()
   stage = 'lobby'
-  if (host()) room?.send({type:'lobby',size})
+  if (host()) room?.send({ type: 'lobby', size })
   draw()
 }
 
@@ -344,7 +533,7 @@ function stop() {
   room?.close()
   room = undefined
   linked = 'opening'
-  if (location.hash) history.replaceState({},'',location.pathname + location.search)
+  if (location.hash) history.replaceState({}, '', location.pathname + location.search)
 }
 
 function fail(reason: Reason | 'graphics') {
@@ -361,17 +550,19 @@ function home() {
   draw()
 }
 
-function setup(mode: 'solo'|'create'|'join', invite = '') {
+function setup(mode: 'solo' | 'create' | 'join', invite = '') {
   stop()
   code = invite
   stage = 'lobby'
-  size = mode === 'solo' ? 0 : 100
+  size = 100
   if (mode !== 'solo') {
-    if (invite) history.replaceState({},'','#join=' + invite)
-    room = new Room(invite || null,{link:onLink,receive:message})
+    if (invite) history.replaceState({}, '', '#join=' + invite)
+    room = new Room(invite || null, { link: onLink, receive: message })
   }
   draw()
-  void loadWorld().catch(() => { if (stage === 'lobby') fail('graphics') })
+  void loadWorld().catch(() => {
+    if (stage === 'lobby') fail('graphics')
+  })
 }
 
 async function readyUp() {
@@ -380,13 +571,18 @@ async function readyUp() {
   if (!ready) {
     preparing = true
     if (!world) draw()
-    try { await loadWorld() } catch { fail('graphics'); return }
+    try {
+      await loadWorld()
+    } catch {
+      fail('graphics')
+      return
+    }
     preparing = false
     if (room !== session || linked !== 'connected' || stage !== 'lobby') return
     world!.prepare(!size)
   }
   ready = !ready
-  room!.send({type:'ready',size,value:ready})
+  room!.send({ type: 'ready', size, value: ready, plan })
   draw()
 }
 
@@ -394,18 +590,28 @@ function openMenu() {
   if (!active()) return
   overlay = 'menu'
   controls.reset()
-  if (!room) engineMessage({type:'pause',paused:true})
+  if (!room) engineMessage({ type: 'pause', paused: true })
   draw()
 }
 function resume() {
   overlay = null
-  if (!room) engineMessage({type:'pause',paused:false})
+  if (!room) engineMessage({ type: 'pause', paused: false })
   draw()
 }
 function escape() {
-  if (overlay === 'leave' || overlay === 'reset') { overlay='menu'; draw() }
-  else if (overlay === 'help') { overlay=stage==='game' ? 'menu' : null; draw() }
-  else if (overlay === 'menu') resume()
+  if(overlay==='library'){
+    library.exitMenu()
+    overlay=null
+    draw()
+    return
+  }
+  if (overlay === 'leave' || overlay === 'reset') {
+    overlay = 'menu'
+    draw()
+  } else if (overlay === 'help') {
+    overlay = stage === 'game' ? 'menu' : null
+    draw()
+  } else if (overlay === 'menu') resume()
   else if (stage === 'game') openMenu()
   else if (stage !== 'home' && stage !== 'end') home()
 }
@@ -420,37 +626,131 @@ async function copy(link: boolean) {
     const box = document.createElement('input')
     box.value = value
     box.readOnly = true
-    box.setAttribute('aria-label',t('manualCopy'))
+    box.setAttribute('aria-label', t('manualCopy'))
     veil.querySelector('.roomcode')?.after(box)
     box.select()
     notice('manualCopy')
   }
 }
 
-document.addEventListener('submit',e => {
+function choose(key: string, value: string) {
+  if (stage !== 'lobby' || (!host() && ready) || preparing) return
+  if (key === 'matchEvent') {
+    drill = value==='intro' ? 'intro' : EVENTS.find((k) => k === value)
+  } else {
+    const next = { ...plan, [key]: value }
+    if (!['weapon', 'armor', 'specialty'].includes(key)) return
+    const valid = readPlan(next)
+    if (!valid) return
+    plan = valid
+    save('plan', JSON.stringify(plan))
+  }
+  draw()
+  veil
+    .querySelector<HTMLElement>('[data-pick="' + key + '"]')
+    ?.focus({ preventScroll: true })
+}
+document.addEventListener('change', (e) => {
+  const input = e.target
+  if (input instanceof HTMLSelectElement && input.dataset.pick) choose(input.dataset.pick, input.value)
+})
+hudRoot.addEventListener('click', (e) => {
+  if (!(e.target instanceof HTMLCanvasElement) || !e.target.closest('.mini')) return
+  const r = e.target.getBoundingClientRect()
+  if(!active()||controls.choosing)return
+  const position={x:((e.clientX-r.left)/r.width)*FIELD.width,y:((e.clientY-r.top)/r.height)*FIELD.height}
+  library.close()
+  if(!tactics.active&&hud.office?.map(position)){
+    hud.supply?.close()
+    hud.skills?.close()
+    hud.finds?.close()
+    return
+  }
+  controls.dispatch(position)
+})
+document.addEventListener('submit', (e) => {
   e.preventDefault()
   if (stage !== 'join') return
   const raw = document.querySelector<HTMLInputElement>('#code')!.value
   const value = codeFrom(raw)
-  if (value) setup('join',value)
+  if (value) setup('join', value)
   else find('#invalid').hidden = false
 })
 
-window.addEventListener('pointerdown', () => sound.unlock(), {capture:true})
-window.addEventListener('keydown', () => sound.unlock(), {capture:true})
-document.addEventListener('fullscreenchange',toolbar)
-document.addEventListener('click',e => {
+window.addEventListener('pointerdown',(e)=>{
+    sound.unlock()
+    const target=e.target as HTMLElement
+    if(target.closest('#field,.team .supply,[data-act=inspect]')){
+       library.close()
+       hud.office?.close()
+       hud.finds?.close()
+    }
+},{capture:true})
+document.addEventListener('keydown',(e)=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing)return
+  if(overlay==='library'){
+    if(e.code==='KeyL'&&!e.repeat){escape();e.preventDefault()}
+    else if(library.key(e.code,e.repeat,true))e.preventDefault()
+  }else if(!overlay&&(stage==='home'||stage==='end')&&e.code==='KeyL'&&!e.repeat){
+    overlay='library';draw();e.preventDefault()
+  }
+})
+window.addEventListener('keydown', () => sound.unlock(), { capture: true })
+document.addEventListener('fullscreenchange', toolbar)
+document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if(el.dataset.manual){readGuide(el);sound.click();return}
+  if(act==='library'||el.dataset.book){
+    if(e.detail)el.blur()
+    if(stage==='game'){
+      if(!active()||controls.choosing)return
+      if(el.dataset.book)library.press(el.dataset.book)
+      else{
+        tactics.cancel()
+        hud.supply?.close()
+        hud.skills?.close()
+        hud.finds?.close()
+        hud.office?.close()
+        library.launch()
+      }
+    }else if(overlay==='library'){
+      if(el.dataset.book==='close')escape()
+      else if(el.dataset.book)library.press(el.dataset.book,true)
+    }else if(!overlay&&(stage==='home'||stage==='end')){overlay='library';draw()}
+    sound.click()
+    return
+  }
+  if(el.dataset.office||el.dataset.find){
+    library.close()
+    if(!active()||controls.choosing)return
+    if(e.detail)el.blur()
+    tactics.cancel()
+    hud.supply?.close()
+    hud.skills?.close()
+    sound.click()
+    if(el.dataset.find){
+      hud.office?.close()
+      hud.finds?.press(el.dataset.find)
+      return
+    }
+    hud.finds?.close()
+    if(el.dataset.office==='supply')hud.supply?.toggle()
+    else if(el.dataset.office) hud.office?.press(el.dataset.office)
+    return
+  }
   if (el.dataset.order) {
     if (e.detail > 0) el.blur()
-    controls.send(0,el.dataset.order as Order)
+    controls.send(0, el.dataset.order as Order)
     return
   }
   if (!act) return
   sound.click()
-  if (act === 'sound') { toggle('audio'); return }
+  if (act === 'sound') {
+    toggle('audio')
+    return
+  }
   if (act === 'screen') {
     const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
     void p.catch(() => {})
@@ -464,33 +764,100 @@ document.addEventListener('click',e => {
     return
   }
   switch (act) {
-    case 'join': stage = 'join'; draw(); break
-    case 'solo': case 'create': setup(act); break
+    case 'skipTip':
+      guidance.skip()
+      if (frame) hud.render(frame,room?.ping??0, settings.auto)
+      break
+    case 'resetTips':
+    case 'guidance':
+      if (act==='guidance') guidance.toggle()
+      else guidance.reset()
+      draw()
+      break
+    case 'project-site':
+      hud.switchSite()
+      break
+    case 'landmark':
+      controls.choose(Number(el.dataset.index))
+      break
+    case 'pin':
+      controls.action({ pin: true })
+      break
+    case 'squadslot':
+    case 'dispatch':
+      controls.dispatch(undefined,Number(el.dataset.squad)||undefined)
+      break
+    case 'edit':
+      edit()
+      break
+    case 'interact':
+      interact()
+      break
+    case 'join':
+      stage = 'join'
+      draw()
+      break
+    case 'solo':
+    case 'create':
+      setup(act)
+      break
     case 'change':
       if (host() && stage === 'end') toLobby()
-      else if (host() && stage === 'game') { overlay = 'reset'; draw() }
+      else if (host() && stage === 'game') {
+        overlay = 'reset'
+        draw()
+      }
       break
-    case 'endRound': if (host()) toLobby(); break
+    case 'endRound':
+      if (host()) toLobby()
+      break
     case 'retry':
-      if (code) { stage = 'join'; draw() } else setup('create')
+      if (code) {
+        stage = 'join'
+        draw()
+      } else setup('create')
       break
-    case 'home': home(); break
-    case 'help': overlay = 'help'; draw(); break
-    case 'closeHelp': case 'cancel': escape(); break
-    case 'leave': overlay = 'leave'; draw(); break
-    case 'pause': openMenu(); break
-    case 'resume': resume(); break
-    case 'copyLink': case 'copyCode': void copy(act === 'copyLink'); break
-    case 'auto': case 'reduced': toggle(act); break
+    case 'home':
+      home()
+      break
+    case 'help':
+      overlay = 'help'
+      draw()
+      break
+    case 'closeHelp':
+    case 'cancel':
+      escape()
+      break
+    case 'leave':
+      overlay = 'leave'
+      draw()
+      break
+    case 'pause':
+      openMenu()
+      break
+    case 'resume':
+      resume()
+      break
+    case 'copyLink':
+    case 'copyCode':
+      void copy(act === 'copyLink')
+      break
+    case 'auto':
+    case 'reduced':
+      toggle(act)
+      break
     case 'size': {
       const n = Number(el.dataset.n) as Army
       if (n === size || !host() || !ARMIES.includes(n)) break
-      size = n; ready = false
-      room?.send({ type:'lobby',size })
+      size = n
+      ready = false
+      room?.send({ type: 'lobby', size })
       draw()
       break
     }
-    case 'ready': void readyUp(); break
+    case 'ready':
+      void readyUp()
+      break
     case 'start':
       if (stage === 'lobby' && (!room || ready)) void begin()
       break
@@ -498,7 +865,10 @@ document.addEventListener('click',e => {
       if (stage !== 'end') break
       if (!room) void begin()
       else {
-        again = true; room.send({type:'again'}); draw(); rematchIfReady()
+        again = true
+        room.send({ type: 'again' })
+        draw()
+        rematchIfReady()
       }
       break
   }
@@ -508,10 +878,18 @@ function openInvite() {
   const value = codeFrom(new URLSearchParams(location.hash.slice(1)).get('join') || '')
   if (!value || inMatch()) return
   let returning = false
-  try { returning = !!sessionStorage.getItem('alder-seat-' + value) } catch { /* private window */ }
-  if (returning) setup('join',value)
-  else { code = value; stage = 'join'; draw() }
+  try {
+    returning = !!sessionStorage.getItem('alder-seat-' + value)
+  } catch {
+    /* private window */
+  }
+  if (returning) setup('join', value)
+  else {
+    code = value
+    stage = 'join'
+    draw()
+  }
 }
-window.addEventListener('hashchange',openInvite)
+window.addEventListener('hashchange', openInvite)
 draw()
 openInvite()

@@ -1,0 +1,581 @@
+import { weatherMarks, watch } from './weather'
+import { discoverable } from '../game/discoveries'
+import {leaving,landingPost} from '../game/ferry'
+import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
+import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { detail, t, type Word } from '../i18n'
+import { colors, lights, type Brush } from './art'
+import { buildingAt, join, say, thresholdText } from './insight'
+import { danger as combatDanger } from './guidance'
+import { edgeOf, layout, solid } from '../game/rampart'
+import { previewCircuit } from './ramparts'
+import { tactics } from '../tactics'
+import { flag } from './terrain'
+import { careSite } from './aid'
+import { isSpecial,majorDetails,tell } from './majorFX'
+import { CARE } from '../game/care'
+
+const ink = '#11203a',
+  gold = '#ffe176',
+  violet = '#eda3ff',
+  danger = '#ff3929'
+const tau = Math.PI * 2
+const paint = (o: Owner) => (o === -1 ? '#ffe8aa' : lights[o])
+const team = (o: Owner) => (o === -1 ? '#fff2c3' : colors[o])
+const translate = (g: Brush, p: Vec) => g.translate(p.x, p.y * TILT)
+const lane = (z: Zone) => z.kind === 'charge' || z.kind === 'beam' || z.kind === 'bolt'
+function path(g: Brush, z: Zone) {
+  if (lane(z)) {
+    const a = Math.atan2(z.ty - z.y, z.tx - z.x)
+    g.translate(z.x, z.y)
+    g.rotate(a)
+    const reach=Math.hypot(z.ty-z.y,z.tx-z.x)
+    if(z.kind==='charge'){
+      g.moveTo(0,-z.radius)
+      g.arc(reach,0,z.radius,-Math.PI/2,Math.PI/2)
+      g.lineTo(0,z.radius)
+      g.closePath()
+    }else g.rect(0,-z.radius,reach,z.radius*2)
+  } else g.arc(z.tx, z.ty, z.radius, 0, tau)
+}
+
+function threat(g: Brush, z: Zone, side: Side, scale: number) {
+  const a = clamp(1 - z.left / z.total, 0, 1),
+    own = z.owner === side
+  const safe = z.kind === 'ward'
+  const color = safe ? '#8affde' : own ? '#fff09b' : danger
+  g.save()
+  g.scale(1, TILT)
+  if (z.kind === 'shot' || z.kind === 'arrow') {
+    const dx = z.tx - z.x,
+      dy = z.ty - z.y,
+      d = Math.max(1, Math.hypot(dx, dy))
+    const x = z.x + dx * a,
+      y = z.y + dy * a - 13 - (z.kind === 'arrow' ? 35 * Math.sin(Math.PI * a) : 0)
+    const k=z.trail
+    const laser=k==='laser'||k==='interceptor'||k==='aegisDrone'
+    const arc=k==='mage'||k==='tempest'||k==='spellblade'
+    const heal=k&&TYPES[k].attack==='heal'
+    const trail=heal?'#80ffbe':laser?'#39ffd7':arc?'#dfb6ff':k==='fireBow'?'#ff8433':
+      k==='spitter'?'#baf45a':k==='orcHunter'||k==='thrower'?'#f1cd75':k==='rifle'||k==='gunner'?'#ffeab3':
+      own ? '#ffe490' : '#ff7740'
+    const length=laser?49:k==='thrower'?28:heal?9:k==='gunner'?22:k==='spitter'?8:18
+    g.strokeStyle = trail
+    g.lineWidth = laser?3:k==='spitter'?5:2.5
+    g.beginPath()
+    g.moveTo(x - (dx / d) * length, y - (dy / d) * length)
+    if(arc)g.lineTo(x - (dx / d)*9 + dy/d*4, y - (dy / d)*9 - dx/d*4)
+    g.lineTo(x, y)
+    g.stroke()
+    if(heal){
+      g.fillStyle='#c4ffea'
+      g.fillRect(x-5,y-1.5,10,3)
+      g.fillRect(x-1.5,y-5,3,10)
+    }else{
+      g.fillStyle = '#fff9c7'
+      g.fillRect(x - 2, y - 2, 4, 4)
+      if(k==='gunner'||k==='spitter'||k==='fireBow') {
+        g.fillStyle=trail
+        g.fillRect(x-(dx/d)*29-2,y-(dy/d)*29-3,4,4)
+      }
+    }
+    g.restore()
+    return
+  }
+  const ongoing = safe || z.kind === 'fire' || z.kind === 'trap'
+  if (!ongoing && !lane(z)) {
+    g.strokeStyle = color + 'c4'
+    g.lineWidth = 1.4 / scale
+    g.setLineDash([6, 7])
+    g.beginPath()
+    g.moveTo(z.x, z.y)
+    g.lineTo(z.tx, z.ty)
+    g.stroke()
+    g.setLineDash([])
+  }
+  g.save()
+  g.beginPath()
+  path(g, z)
+  g.fillStyle = own || safe ? color + '20' : color + '3c'
+  g.fill()
+  g.strokeStyle = ink + 'bf'
+  g.lineWidth = 4 / scale
+  g.stroke()
+  g.strokeStyle = color
+  g.lineWidth = 2.5 / scale
+  g.setLineDash(own ? [7, 6] : [])
+  g.stroke()
+  g.setLineDash([])
+  if (lane(z)) {
+    const len = Math.hypot(z.tx - z.x, z.ty - z.y)
+    g.fillStyle = color + '77'
+    g.fillRect(0, -z.radius, a * len, 2 * z.radius)
+    g.strokeStyle = color
+    g.beginPath()
+    g.moveTo(len - 27, -13)
+    g.lineTo(len - 10, 0)
+    g.lineTo(len - 27, 13)
+    g.stroke()
+  } else if (!ongoing) {
+    g.beginPath()
+    g.arc(z.tx, z.ty, z.radius * a, 0, tau)
+    g.fillStyle = color + '50'
+    g.fill()
+    g.strokeStyle = '#fff7e0'
+    g.lineWidth = 1.8 / scale
+    g.stroke()
+    if (z.kind === 'volley') {
+      for (let j = 0; j < 6; j++) {
+        const x = z.tx + Math.cos(j * 1.047) * z.radius * 0.55,
+          y = z.ty + Math.sin(j * 1.047) * z.radius * 0.55
+        g.beginPath()
+        g.moveTo(x - 6, y - 8)
+        g.lineTo(x, y)
+        g.lineTo(x + 6, y - 8)
+        g.stroke()
+      }
+    }
+    if (z.kind === 'dive') {
+      g.fillStyle = '#31132366'
+      g.beginPath()
+      g.ellipse(z.tx, z.ty, z.radius * 0.92, 16, 0, 0, tau)
+      g.fill()
+    }
+  } else if (z.kind === 'fire') {
+    for (let i = 0; i < 18; i++) {
+      const x = z.tx + Math.sin(i * 15) * z.radius * 0.72,
+        y = z.ty + Math.cos(i * 17) * z.radius * 0.63
+      g.fillStyle = i % 2 ? '#ffe980' : '#ff791f'
+      g.fillRect(x, y, 4, Math.sin(i + a * 22) * 9 - 9)
+    }
+  }
+  tell(g,z,scale,own)
+  g.restore()
+  g.restore()
+}
+
+export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean) {
+  const v = f.basin
+  if (!v) return
+  const h = f.heroes[me]
+  const fighting=combatDanger(f,me)
+  const service=!fighting&&careSite(f,me)
+  const nearAsset=(p:Vec)=>SIDES.some(s=>{
+    const u=f.armies[s][v.teams[s].major]
+    return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
+  })
+  const text = (at: Vec, dy: number, what: string, color = gold, size = 14) => {
+    g.save()
+    translate(g, at)
+    g.scale(1 / scale, 1 / scale)
+    g.font = '800 ' + size + 'px Barlow,"Microsoft YaHei",sans-serif'
+    g.textAlign = 'center'
+    g.lineJoin = 'round'
+    g.lineWidth = 3.5
+    const yy = dy * scale
+    g.strokeStyle = ink
+    g.fillStyle = color
+    g.strokeText(what, 0, yy)
+    g.fillText(what, 0, yy)
+    g.restore()
+  }
+  const bar = (at: Vec, dy: number, amount: number, color: string, w = 52) => {
+    g.fillStyle = ink
+    g.fillRect(at.x - w / 2 - 2, at.y * TILT + dy - 2, w + 4, 7)
+    g.fillStyle = color
+    g.fillRect(at.x - w / 2, at.y * TILT + dy, w * clamp(amount, 0, 1), 3)
+  }
+  const ring = (p: Vec, r: number, col: string, progress = 1) => {
+    g.beginPath()
+    g.ellipse(p.x, p.y * TILT, r, r * TILT, 0, -Math.PI / 2, tau * progress - Math.PI / 2)
+    g.strokeStyle = col
+    g.stroke()
+  }
+  if(v.event)weatherMarks(g,f,v.event,quiet,scale)
+  if (v.freeze) {
+    g.fillStyle = '#a7ecf7ca'
+    g.fillRect(MID.x - BANK, FROST * TILT - 52, 2 * BANK, 104)
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = '#ecfcff'
+      g.fillRect(MID.x + Math.sin(i * 4) * 39, FROST * TILT - 45 + 8 * i, 16, 2)
+    }
+    text({ x: MID.x, y: FROST }, -60, t('freeze'))
+  }
+  for (const [i, p] of v.sites.entries()) {
+    const owned = p.owner !== -1
+    const friendly=p.owner===me
+    const nearby = dist2(p, h) < 268 ** 2
+    const color = paint(p.owner)
+    const labelY = p.name === 'keep' ? -108 : -62
+    // Keep both capture labels together above the live fighter and arrow.
+    const gap = ((p.y - h.y) * TILT + labelY) * scale
+    const avoid = Math.abs(p.x-h.x)*scale < 158 && gap > -51 && gap < 50
+    const dy = avoid ? labelY - (gap+56)/scale : labelY
+    g.save()
+    g.setLineDash([9, 8])
+    g.lineWidth = 2 / scale
+    ring(p, SITE_RADIUS, nearby ? color : color + 'a8')
+    if (p.progress) {
+      g.lineWidth = 4 / scale
+      g.setLineDash([])
+      ring(p, SITE_RADIUS, team(p.raising), p.progress)
+      bar(p, dy + 10, p.progress, paint(p.raising), 81)
+    }
+    if (owned) {
+      translate(g, p)
+      g.translate(32, -16)
+      const height=!quiet && p.raisedAt ? 17+19*clamp((f.tick-p.raisedAt)/46,0,1) : 36
+      flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era)
+    }
+    g.restore()
+    const title =
+      (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
+      t(p.name) +
+      (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
+    if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)
+    if (!fighting && nearby && (!friendly || p.contested)) {
+      const reason=p.guarded ? say('Defeat the guards','击败守卫') : p.contested&&p.raising!==me ? t('contested') :
+        p.raising===me ? say('Hold the ring','守住占领圈') : detail(p.name)
+      text(p, dy-20/scale, join(thresholdText(f,me,i),reason),'#fff5d2',13)
+    } else if(nearby && friendly && !keyVillage(p) && !fighting && !p.spent)
+      text(p, 32, detail(p.name), '#fff5d2', 12)
+  }
+  for (const p of v.buildings) {
+    if (p.vacant) continue
+    if (!p.hp) {
+      if (p.down > 0) text(p, -16, t(p.kind) + ' · ' + Math.ceil(p.down) + t('sec'), '#ffbda2', 12)
+      continue
+    }
+    const dy = p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
+    const busy = p.progress < 1 || p.upgrade
+    const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
+    if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2))))
+      text(p, dy, label, paint(p.owner), 13)
+    if (service===p&&p.beds) {
+      const hue=p.beds.closed?'#ffb58f':'#95ffd4'
+      g.save()
+      g.setLineDash([8/scale,6/scale])
+      g.lineWidth=1.65/scale
+      ring(p,CARE.range,hue)
+      g.restore()
+      // Anchor treatment to the actual facility. Capacity and rates live
+      // in the comparison strip, clear of overlapping construction plots.
+      g.save()
+      translate(g,p)
+      g.scale(1/scale,1/scale)
+      g.fillStyle=ink;g.fillRect(-10,-27,20,20)
+      g.fillStyle=hue;g.fillRect(-7,-19,14,4);g.fillRect(-2,-24,4,14)
+      g.restore()
+    }
+    if (busy || p.hp < p.max || p.down > 0) {
+      bar(p, dy + 7, p.work ?? (p.progress < 1 ? p.progress : p.hp / p.max), busy ? gold : colors[p.owner])
+    }
+    if (busy && p.worker >= 0 && p.owner === me) {
+      const u = f.armies[me][p.worker]
+      if (u && u.hp && dist2(p, u) < 100 ** 2) text(u, -22, '⚒', gold)
+    }
+  }
+  for (const p of v.loot) {
+    const col = p.owner === -1 ? gold : paint(p.owner)
+    g.fillStyle = ink
+    g.fillRect(p.x - 13, p.y * TILT - 14, 26, 17)
+    g.fillStyle = '#a65f30'
+    g.fillRect(p.x - 11, p.y * TILT - 12, 22, 13)
+    g.fillStyle = gold
+    g.fillRect(p.x - 10, p.y * TILT - 9, 20, 3)
+    g.fillRect(p.x - 2, p.y * TILT - 12, 4, 11)
+    const eligible=discoverable(v,me,f.tick,p)
+    text(p, -22, eligible?'V · '+t(p.offer!.kind):t(p.offer?.studying?p.offer.kind:p.kind), eligible?'#cfb1ff':col,13)
+    if (p.progress) bar(p, 9, p.progress, col)
+    if(p.owner===me&&p.worker>=0){
+      const worker=f.armies[me][p.worker]
+      if(worker?.hp){
+        if(dist2(p,worker)>56**2){
+          g.save();g.strokeStyle='#ffe9ad99';g.lineWidth=1.6/scale;g.setLineDash([4,7])
+          g.beginPath();g.moveTo(worker.x,worker.y*TILT);g.lineTo(p.x,p.y*TILT);g.stroke();g.restore()
+        }
+        text(worker,-33,'⚒',gold)
+      }
+    }
+  }
+  for (const s of SIDES) {
+    const t1 = v.teams[s]
+    const crossing=t1.squads[t1.sailing-1]
+    if(crossing) {
+      const landing=PIERS[foe(leaving(crossing))]
+      const hue=s===me?gold:'#ff8667'
+      g.save()
+      g.setLineDash([9/scale,7/scale])
+      g.lineWidth=2.3/scale
+      ring(landing,72,hue)
+      g.restore()
+      const watch=t1.ferry>0?Math.ceil(t1.ferry)+t('sec'):say('Gathering','集结中')
+      text(landing, 58,join(s===me?say('Landing','登陆点'):say('Incoming raid','敌军渡河'),watch),hue,14)
+    }
+    const bearer=f.heroes[s]
+    for(let i=0;i<f.armies[s].length;i++){
+      const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
+      if(!at.hp)continue
+      if (unit.offline) text(at, 18, t('disable'), violet, 12)
+      if(unit.covered) {
+        g.beginPath()
+        g.arc(at.x,at.y*TILT-10,15,.14,Math.PI-.14)
+        g.strokeStyle='#74e9e7'
+        g.lineWidth=2
+        g.stroke()
+      }
+      if(unit.veteran&&unit.kind&&!TYPES[unit.kind].major&&scale>=.65) {
+        const x=at.x-9, y=at.y*TILT-(TYPES[unit.kind].air?27:15)
+        for(let n=0;n<unit.veteran;n++) {
+          g.fillStyle=ink
+          g.fillRect(x-4,y-3-3*n,8,5)
+          g.fillStyle=gold
+          g.fillRect(x-3,y-2-3*n,6,2)
+          g.fillRect(x-1,y-1-3*n,2,2)
+        }
+      }
+    }
+    const pin=t1.pin
+    const spots:([Vec|null,string])[]=[[pin,'4 · '+t1.pinned]]
+    for(const [i,q] of t1.squads.entries())if(q){
+      if(s===me)spots.push([q, (i+1)+' · '+q.left])
+      if(dist2(q.center,q)>145**2 || s!==me)text(q.center,-30,'⚑ '+(i+1),s===me?gold:lights[s],13)
+    }
+    for (const [spot, label] of spots) {
+      if (!spot) continue
+      g.save()
+      translate(g, spot)
+      g.lineWidth = 2 / scale
+      g.strokeStyle = s === me ? gold : lights[s]
+      g.beginPath()
+      g.ellipse(0, 0, 22, 9, 0, 0, tau)
+      g.stroke()
+      flag(g, 0, 0, s, quiet ? 0 : now / 1000, 41)
+      g.restore()
+      text(spot, v.sites.some((p) => dist2(spot, p) < 66 ** 2) ? 57 : -47, label, s === me ? gold : lights[s])
+    }
+  }
+  const aim=tactics.preview
+  if(aim){
+    const a=aim.goal
+    g.save()
+    g.lineWidth=2.5/scale
+    g.strokeStyle=gold
+    g.setLineDash([7/scale,5/scale])
+    g.beginPath()
+    g.moveTo(aim.origin.x,aim.origin.y*TILT)
+    g.lineTo(aim.corner.x,aim.corner.y*TILT)
+    g.lineTo(a.x,a.y*TILT)
+    g.stroke()
+    g.beginPath()
+    g.ellipse(a.x,a.y*TILT,a.site>=0?116:62,(a.site>=0?116:62)*TILT,0,0,tau)
+    g.stroke()
+    g.setLineDash([])
+    translate(g,a)
+    g.scale(1/scale,1/scale)
+    if(a.site>=0||a.post>=0)g.translate(50,10)
+    g.fillStyle=ink;g.fillRect(-3,-62,6,63);g.fillRect(0,-62,34,27)
+    g.fillStyle=gold;g.fillRect(-1,-60,2,60);g.fillRect(0,-60,32,23)
+    g.font='900 16px Barlow,sans-serif';g.textAlign='center'
+    g.fillStyle=ink;g.fillText(String(aim.id),16,-43)
+    g.restore()
+  }
+  const local = v.teams[me]
+  for (const p of choices(v, me)) {
+    const distance = dist2(p, h)
+    if (
+      distance > 365 ** 2 ||
+      p.action === 'mend' ||
+      p.action === 'rally' ||
+      p.action === 'fort' ||
+      p.action === 'castle' ||
+      p.action === 'cancelClaim'
+    )
+      continue
+    const active = p.action === local.focus?.action && p.target === local.focus.target
+    const route = techLevel(p.action as BuildingName) > 0
+    const c = p.blocked ? '#aebbc3' : active ? gold : route ? '#e2c0ff' : '#fff4d5'
+    g.save()
+    translate(g, p)
+    g.strokeStyle = ink
+    g.lineWidth = 3 / scale
+    g.fillStyle = active ? '#d59c32a3' : '#10213a6b'
+    g.beginPath()
+    g.moveTo(-23, 0)
+    g.lineTo(0, -14)
+    g.lineTo(23, 0)
+    g.lineTo(0, 14)
+    g.closePath()
+    g.fill()
+    g.stroke()
+    g.strokeStyle = c
+    g.lineWidth = 1.7 / scale
+    g.stroke()
+    g.restore()
+    if (!fighting && (active || distance < 322 ** 2)) {
+      text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
+      if ((scale>1.04 || active) && distance>39**2) text(p, 26, t(p.action), c, 12)
+    }
+  }
+  if(local.focus) {
+    const point=local.focus
+    const k=buildingAt(v,point)
+    const project=k && (point.action==='mend'||point.action==='fort'||point.action==='castle')
+    const highlight=project ? v.buildings[point.target] : undefined
+    g.save()
+    g.lineWidth=2.2/scale
+    ring(point,k?buildingRadius(k):29,gold)
+    if(k && ['tower','bastion','fort','castle'].includes(k)) {
+      g.setLineDash([10,6])
+      ring(point,shotRange(k),'#fff2aa')
+      g.fillStyle='#ffea7314'
+      g.fill()
+      g.setLineDash([])
+    }
+    if(point.action==='gate'){
+      const plan=layout(point.target,me)
+      if(plan){g.save();g.scale(1,TILT);previewCircuit(g,plan,scale);g.restore()}
+    }
+    if (k==='fort' && !v.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,point)<84**2))
+      for (const dy of wallOffsets) ring({x:point.x,y:point.y+dy},buildingRadius('wall'),gold)
+    if (highlight && highlight.upgrade) ring(point,buildingRadius(highlight.kind),lights[me])
+    g.restore()
+  }
+  for (const p of v.creatures) {
+    if (!p.hp) continue
+    const elite=p.kind==='chief'||p.kind==='caller'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'||p.kind==='colossus'
+    if (elite&&!v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
+    if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
+    if (p.kind !== 'guard' || p.hp < p.max)
+      bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)
+    else text(p, -24, '◆', violet, 12)
+  }
+  for (const id of new Set(v.creatures.map((m) => m.mark))) {
+    const target = v.buildings[id]
+    if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
+  }
+  let labels=0
+  for (const q of v.bites) {
+    const u = f.heroes[q.side].slot === q.slot ? f.heroes[q.side] : f.armies[q.side][q.slot]
+    const m = v.creatures.find((x) => x.id === q.by)
+    if (!u || !m) continue
+    g.beginPath()
+    g.moveTo(m.x, m.y * TILT)
+    g.lineTo(u.x, u.y * TILT)
+    g.lineWidth = 2
+    g.strokeStyle = '#e2ff65'
+    g.stroke()
+    if(q.side===me&&labels++<4) text(u, -32, '! ' + Math.ceil(q.left), '#ddff67')
+    else {g.fillStyle='#e2ff65';g.fillRect(u.x-2,u.y*TILT-26,5,5)}
+  }
+  let trails=0
+  const limit=(f.size>=250||fighting)?6:16
+  // Keep hostile, actionable warnings on top of decorative trails.
+  for (const z of v.zones) {
+    if(isSpecial(z))continue
+    if((z.kind==='arrow'||z.kind==='shot')&&trails++>=limit)continue
+    threat(g, z, me, scale)
+    if (z.kind === 'volley')
+      text(z, -37, (z.owner === me ? '' : 'Q · ') + t('volley'), z.owner === me ? gold : '#ffaea3')
+  }
+  g.save()
+  if(v.zones.some(z=>z.owner!==me&&isSpecial(z)))g.globalAlpha*=.38
+  for(const z of v.zones)if(z.owner===me&&isSpecial(z))threat(g,z,me,scale)
+  g.restore()
+  for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale)
+  majorDetails(g,f,me,scale,quiet,text)
+}
+
+type BuildingName = Parameters<typeof techLevel>[0]
+
+export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Side) {
+  const dot = (p: Vec, color: string, r: number) => {
+    const a = p.x * x,
+      b = p.y * y
+    g.fillStyle = ink
+    g.fillRect(a - r - 1, b - r - 1, r * 2 + 2, r * 2 + 2)
+    g.fillStyle = color
+    g.fillRect(a - r, b - r, r * 2, r * 2)
+  }
+  g.fillStyle = '#3e92af'
+  g.fillRect((MID.x - BANK) * x, 0, 2 * BANK * x, 184)
+  for (const cy of v.freeze ? [...CROSSINGS, FROST] : CROSSINGS) {
+    g.fillStyle = cy === FROST ? '#dcf6ff' : '#d4b36b'
+    g.fillRect((MID.x - BANK) * x, cy * y - 4, 2 * BANK * x, 8)
+  }
+  for (const p of v.sites) dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
+  for (const b of v.buildings){
+    if(!b.hp)continue
+    const edge=edgeOf(b)
+    if(!edge)dot(b,paint(b.owner),3)
+    else if(solid(b)){
+      g.beginPath();g.moveTo(edge.a.x*x,edge.a.y*y);g.lineTo(edge.b.x*x,edge.b.y*y)
+      g.strokeStyle=edge.gate&&b.owner===me?'#9affcd':paint(b.owner)
+      g.lineWidth=edge.gate?3:2;g.stroke()
+    }
+  }
+  for (const m of v.creatures) if (m.kind !== 'guard') dot(m, violet, 2.3)
+  for (const p of v.loot) dot(p, p.offer && p.owner===-1 ? violet: gold, 4)
+  for (const id of new Set(v.creatures.map((m) => m.mark)))
+    if (v.buildings[id]?.owner === me) dot(v.buildings[id], danger, 4)
+  const s = v.teams[me]
+  const route=(start:Vec,target:Vec,id:number,preview=false,corner?:Vec)=>{
+    g.save()
+    const x1=target.x*x,y1=target.y*y
+    g.strokeStyle=preview?'#fff9a8':gold
+    g.lineWidth=preview?4:2.5
+    g.setLineDash([6,5])
+    g.beginPath();g.moveTo(start.x*x,start.y*y)
+    if(corner)g.lineTo(corner.x*x,corner.y*y)
+    g.lineTo(x1,y1);g.stroke()
+    g.setLineDash([])
+    g.fillStyle=ink;g.beginPath();g.arc(x1,y1,preview?17:14,0,tau);g.fill();g.stroke()
+    g.fillStyle=gold;g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
+    g.fillText(String(id),x1,y1+7)
+    g.restore()
+  }
+  for (const [i,q] of s.squads.entries())if(q)route(q.center,q,i+1)
+  const aim=tactics.preview
+  if(aim)route(aim.origin,aim.goal,aim.id,true,aim.corner)
+  for (const p of [s.pin])
+    if (p) {
+      g.beginPath()
+      g.arc(p.x * x, p.y * y, 11, 0, tau)
+      g.lineWidth = 2.6
+      g.strokeStyle = gold
+      g.stroke()
+    }
+  if(v.event)watch(g,v,v.event,x,y)
+}
+// Draw after army pips so the landing direction stays legible in a crowd.
+// Only the raiding side can see its intended target past the landing.
+export function ferryMarks(g: Brush,v:BasinView,x:number,y:number,me:Side){
+  for(const s of SIDES){
+    const t=v.teams[s],q=t.squads[t.sailing-1]
+    if(!q)continue
+    const a=PIERS[leaving(q)],d=PIERS[foe(leaving(q))],dir=Math.sign(d.x-a.x)
+    const target=landingPost(v,s,q)
+    g.save()
+    const line=s===me?gold:'#ff8168'
+    if(s===me&&target?.hp&&!target.vacant&&target.owner!==s){
+      g.strokeStyle=line;g.lineWidth=2.5;g.setLineDash([5,5])
+      g.beginPath();g.moveTo(d.x*x,d.y*y);g.lineTo(target.x*x,target.y*y);g.stroke()
+      g.setLineDash([]);g.beginPath();g.arc(target.x*x,target.y*y,8,0,tau);g.stroke()
+    }
+    g.translate(d.x*x,d.y*y)
+    g.scale(dir,1)
+    g.lineCap='round';g.lineJoin='round'
+    g.beginPath();g.moveTo(-Math.abs(a.x-d.x)*x+13,0);g.lineTo(0,0)
+    g.moveTo(-12,-10);g.lineTo(0,0);g.lineTo(-12,10)
+    g.strokeStyle=ink;g.lineWidth=10;g.stroke()
+    g.strokeStyle=line;g.lineWidth=5;g.stroke()
+    g.restore()
+  }
+}
+export const numerals = ['I', 'II', 'III', 'IV']
+export function progressText(v: BasinView, s: Side) {
+  const era = v.teams[s].era
+  return numerals[era] + ' · ' + t(ERAS[era])
+}
+export const worldNames: Word[] = ['firstLight', 'highSun', 'dusk', 'night']

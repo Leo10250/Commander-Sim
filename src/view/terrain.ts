@@ -1,22 +1,30 @@
+import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
 import { canvas, colors, darks, lights, oval, random, rect, type Brush } from './art'
 
-export const PAD = 288
+// Include scenery underneath the HUD at the furthest zoom. Play bounds
+// and navigation remain the same. The smaller duel keeps its original pad.
+export const apron = (duel:boolean) => duel ? duelEdge : fieldEdge
+const duelEdge={x:288,y:288}
+const fieldEdge={x:800,y:552}
 export const LAND_SCALE = 1.6
 const green = ['#7abd51', '#80c356', '#88c858', '#86c456', '#90cd5e']
 const ink = '#302e32'
 function tree(g: Brush, x: number, y: number, r: () => number) {
   const n = r() < 0.5
-  const shade = n ? '#275f49' : '#28674b', mid = n ? '#458e42' : '#35834d'
-  const hi = n ? '#8ac84a' : '#69af45', sun = n ? '#b3dc55' : '#91d553'
+  const shade = n ? '#275f49' : '#28674b',
+    mid = n ? '#458e42' : '#35834d'
+  const hi = n ? '#8ac84a' : '#69af45',
+    sun = n ? '#b3dc55' : '#91d553'
   const h = 10 + r() * 6
   oval(g, '#284a3947', x - 6, y + 1, h * 1.1, h * 0.48)
   rect(g, '#554032', x - 3, y - 17, 6, 18)
   rect(g, '#98623b', x + 1, y - 17, 2, 17)
   oval(g, '#1f4936', x, y - 19, h + 2, h + 2)
   for (let i = 0; i < 9; i++) {
-    const a = Math.PI * 2 * i / 9
-    const xx = x + Math.cos(a) * h * 0.74, yy = y - 21 + Math.sin(a) * h * 0.72
+    const a = (Math.PI * 2 * i) / 9
+    const xx = x + Math.cos(a) * h * 0.74,
+      yy = y - 21 + Math.sin(a) * h * 0.72
     oval(g, shade, xx, yy, 7, 6)
     oval(g, mid, xx, yy - 2, 6, 5)
     if (yy < y - 16) oval(g, hi, xx + 1, yy - 4, 5, 3)
@@ -24,7 +32,8 @@ function tree(g: Brush, x: number, y: number, r: () => number) {
   oval(g, mid, x, y - 25, h - 1, 10)
   oval(g, hi, x + 1, y - 29, h - 2, 7)
   for (let i = 0; i < 23; i++) {
-    const xx = x + (r() - 0.5) * h * 1.6, yy = y - 34 + r() * 19
+    const xx = x + (r() - 0.5) * h * 1.6,
+      yy = y - 34 + r() * 19
     rect(g, yy < y - 26 ? sun : r() > 0.5 ? hi : shade, xx, yy, 2 + r() * 3, 2)
   }
 }
@@ -37,7 +46,7 @@ function rock(g: Brush, x: number, y: number, r: () => number) {
   rect(g, '#c5cba3', x, y - d + 1, d - 1, 2)
 }
 
-export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36) {
+export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36, era = 2) {
   const dir = side ? -1 : 1
   rect(g, '#332b25', x - 1, y - height, 3, height)
   rect(g, '#d6a856', x, y - height, 1, height)
@@ -49,17 +58,27 @@ export function flag(g: Brush, x: number, y: number, side: Side, t: number, heig
     rect(g, colors[side], x + i * dir, yy - tail, 1, 10 + 2 * tail)
     rect(g, lights[side], x + i * dir, yy - tail, 1, 1)
     const k = 4 - Math.abs(i - 8)
-    if (k >= 0) rect(g, '#ffe369', x + i * dir, yy + 6 - k, 1, 2 * k + 1)
+    if (era===1 && i<14) rect(g, lights[side], x + i * dir, yy + 6, 1, 3)
+    if (era>=2 && k>=0) rect(g, '#ffe369', x + i * dir, yy + 6 - k, 1, 2 * k + 1)
+    if (era===3) {
+      rect(g,'#ffd95b',x+i*dir,yy-tail,1,1)
+      rect(g,'#e8a643',x+i*dir,yy+10+tail,1,2)
+      if(k===4) rect(g,'#fff9c9',x+i*dir,yy+2,1,9)
+    }
   }
 }
 
 export function pavilion(g: Brush, s: Side) {
-  const c = colors[s], d = darks[s], h = lights[s]
+  const c = colors[s],
+    d = darks[s],
+    h = lights[s]
   oval(g, '#37513456', -5, 0, 51, 23)
   oval(g, '#886b3d', 0, 1, 43, 19)
   oval(g, '#dbaa64', 0, 0, 42, 18)
   for (let i = 0; i < 32; i++) {
-    const a = 2 * Math.PI * i / 32, x = 40 * Math.cos(a), y = 17 * Math.sin(a)
+    const a = (2 * Math.PI * i) / 32,
+      x = 40 * Math.cos(a),
+      y = 17 * Math.sin(a)
     if (y > 1 && Math.abs(x) < 15) continue
     rect(g, '#53372a', x - 3, y - 10, 7, 14)
     rect(g, '#9b592f', x - 2, y - 10, 5, 13)
@@ -94,19 +113,28 @@ export function pavilion(g: Brush, s: Side) {
 export function terrain(duel: boolean) {
   const r = random(duel ? 837 : 701)
   const k = LAND_SCALE
-  const width = (FIELD.width + 2 * PAD) / k, height = (FIELD.height * TILT + 2 * PAD) / k
+  const pad=apron(duel)
+  const width = (FIELD.width + 2 * pad.x) / k,
+    height = (FIELD.height * TILT + 2 * pad.y) / k
   const g = canvas(width, height)
   rect(g, '#4d8c4e', 0, 0, width + 2, height + 2)
-  const left = (x: number) => Math.round((x + PAD) / k)
-  const top = (y: number) => Math.round((y * TILT + PAD) / k)
+  const left = (x: number) => Math.round((x + pad.x) / k)
+  const top = (y: number) => Math.round((y * TILT + pad.y) / k)
   const b = bounds(duel)
-  const x0 = left(b.x), x1 = left(b.right), y0 = top(b.y), y1 = top(b.bottom)
-  const mx = left(MID.x), my = top(MID.y)
-  const w = x1 - x0, h = y1 - y0
+  const x0 = left(b.x),
+    x1 = left(b.right),
+    y0 = top(b.y),
+    y1 = top(b.bottom)
+  const mx = left(MID.x),
+    my = top(MID.y)
+  const w = x1 - x0,
+    h = y1 - y0
   const edge = 32
   rect(g, green[2], x0 - edge, y0 - edge, w + 2 * edge, h + 2 * edge)
-  for (let i = 0; i < w * h / 990; i++) {
-    const x = x0 + r() * w, y = y0 + r() * h, radius = r() * 22 + 8
+  for (let i = 0; i < (w * h) / 990; i++) {
+    const x = x0 + r() * w,
+      y = y0 + r() * h,
+      radius = r() * 22 + 8
     const c = green[Math.floor(r() * green.length)]
     oval(g, c, x, y, radius, radius * 0.54)
     oval(g, c, x + radius * 0.7, y + 3, radius * 0.7, radius * 0.3)
@@ -120,8 +148,9 @@ export function terrain(duel: boolean) {
       oval(g, '#b3ce64', x, yy, 10, 4)
     }
   }
-  for (let i = 0; i < w * h / 43; i++) {
-    const x = x0 - 18 + r() * (w + 36), y = y0 - 18 + r() * (h + 36)
+  for (let i = 0; i < (w * h) / 43; i++) {
+    const x = x0 - 18 + r() * (w + 36),
+      y = y0 - 18 + r() * (h + 36)
     const c = r() < 0.42 ? '#72b34b' : '#a8d75a'
     rect(g, c, x, y, 2 + r() * 4, 1)
     if (r() < 0.36) {
@@ -136,12 +165,17 @@ export function terrain(duel: boolean) {
     oval(g, r() < 0.5 ? '#ddc271' : '#e6cc82', x, y, 2 + r() * 9, 1 + r() * 3)
     if (i % 4 === 0) rect(g, '#c6a963', x, y, 3, 1)
   }
-  for (let i = 0; i < w * h / 2100; i++) {
-    const x = x0 + r() * w, y = y0 + r() * h
+  for (let i = 0; i < (w * h) / 2100; i++) {
+    const x = x0 + r() * w,
+      y = y0 + r() * h
     if (Math.abs(y - path(x)) < 47) continue
-    if (r() < 0.18) { rock(g, x, y, r); continue }
+    if (r() < 0.18) {
+      rock(g, x, y, r)
+      continue
+    }
     for (let j = 0; j < 5; j++) {
-      const xx = x + r() * 15, yy = y + r() * 10
+      const xx = x + r() * 15,
+        yy = y + r() * 10
       rect(g, '#4a903c', xx, yy, 2, 3)
       rect(g, j % 2 ? '#ffe167' : '#fff6c8', xx - 1, yy - 1, 3, 2)
     }
@@ -149,10 +183,12 @@ export function terrain(duel: boolean) {
   if (duel) {
     // Scuffed chalk in the dueling ring is a distance cue, not collision.
     for (let i = 0; i < 2200; i++) {
-      const a = r() * Math.PI * 2, rad = (i % 2 === 0 ? 127 : 136) + (r() - 0.5) * 3
+      const a = r() * Math.PI * 2,
+        rad = (i % 2 === 0 ? 127 : 136) + (r() - 0.5) * 3
       rect(g, '#fff5c496', mx + Math.cos(a) * rad, my + Math.sin(a) * rad * TILT, 2, 1)
     }
   } else {
+    landscape(g, left, top, r)
     for (const c of CAMPS) oval(g, '#d5b46b', left(c.x), top(c.y), 62, 47)
   }
   // The treeline and fence sit outside the playable area. Nothing can hide a
@@ -162,6 +198,20 @@ export function terrain(duel: boolean) {
       if (x > x0 - 29 && x < x1 + 29 && y > y0 - 17 && y < y1 + 57) continue
       tree(g, x + r() * 12, y + r() * 10, r)
     }
+  }
+  if(!duel){
+    // Let the fighting ground stand out against the denser outer woodland.
+    const shade=(x:number,y:number,u:number,v:number)=>{
+      const edge=g.createLinearGradient(x,y,u,v)
+      edge.addColorStop(0,'#091a23aa')
+      edge.addColorStop(1,'#13232a00')
+      g.fillStyle=edge
+      g.fillRect(0,0,width,height)
+    }
+    shade(0,0,x0,0)
+    shade(width,0,x1,0)
+    shade(0,0,0,y0)
+    shade(0,height,0,y1)
   }
   for (const y of [y0 - 5, y1 + 13]) {
     rect(g, '#71432a', x0, y - 6, w, 3)

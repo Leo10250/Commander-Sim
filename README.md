@@ -1,58 +1,69 @@
-# Commander Sim
+# Commander Sim · Battle for Alder Basin
 
-**[Play in your browser](https://leo10250.github.io/Commender-Sim/)** · [简体中文](README.zh-CN.md)
+**[Play Progression & Discovery v1](https://leo10250.github.io/Commander-Sim/progression-v1/)** · [简体中文](README.zh-CN.md) · [Playtest results](docs/RESULTS.md) · [Previous build](https://leo10250.github.io/Commander-Sim/alder-basin/) · [Original demo](https://leo10250.github.io/Commander-Sim/)
 
-Lead a pixel-art army or challenge another commander to a duel. Two players can join the same room from separate computers. You can also practice against the AI.
+A browser game for two commanders or one player against AI. Fight as the soldier under the gold marker. Grow your civilization in battle, defend your recruits and lead ground troops into the enemy's camp.
+
+**Try 100 per side first.** Turn on auto-attack with the button or **O**. Follow the gold pointer, clear the village guards and keep enough ground troops in the ring for six seconds. Press **B**, pick the village and order a barracks. Leave while a soldier builds. In Era II, **hold F** to inspect three families. Check the destination, use **Tab** to switch to home if offered, then choose **1–3** or release F to cancel.
 
 ![The two armies face each other in Alder Basin](public/alder.png)
 
 ## Play together
 
-1. Open the game in a recent desktop browser on each computer. Try Chrome on both for the first match. Use the language button in the upper right to switch between English and Simplified Chinese.
-2. The host chooses **Create room**. Choose **Duel** or **40**, **100** or **250** soldiers per side. Copy the six-character room code or the invite link.
-3. The other player chooses **Join room**, enters the code and selects **Ready up**. An invite link fills in the code. Each player chooses auto-attack separately.
-4. The host selects **Start battle** and keeps the tab open. Both players can request a rematch. The host can choose **Back to room** to change the army size with the same code.
+1. On a PC and a Mac, open the **same** v1 link in current desktop browsers. Use the language switch at the top right. Both players need the same room protocol (17). The two older demos remain separate.
+2. The host selects **Create room**, then Duel or **40**, **100** or **250** soldiers per side. Share the six-character code or the invitation link privately.
+3. On the other computer, use **Join room**, enter the code, choose your gear and select **Ready up**. The link fills the code in for you. Each player controls auto-attack independently.
+4. The host starts the battle and keeps the tab open. Request a rematch on both sides, or return to the room to change size. Both armies start equal. Technology, captures, research and veterans reset between battles. Seen Chronicle entries stay on this browser.
 
-Start with a duel to learn the timing. A gold arrow marks your fighter. A red fan warns of a heavy swing. Press Q to interrupt it, dodge, or guard at the moment of impact. An exclamation mark identifies an axe soldier about to swing. A red lane signals an armored rush. Dodge sideways or parry it. A bash cannot stop a rush.
+In practice you can pick the first event, including a Blood Moon. Online the first event is random. Duel is a separate timing exercise with fixed equipment.
 
 ## Camp assault
 
-Destroy the enemy camp to win. You can damage it while a friendly soldier is inside its dashed circle or while the enemy has no soldiers on the field. The camp can regain protection when reinforcements arrive. Losing every soldier leaves the battle in progress. After 10 minutes the side with more camp health wins. Duels compare commander health. Equal scores give a draw.
+Destroy the enemy home camp to win. An attacking ground soldier inside its dashed ring opens the camp to damage. You can also attack once the defenders have no ground troops or both outer strongholds are destroyed. Ruined strongholds can be repaired. Damage already done to the camp sticks. An army running out of soldiers never ends a match. At **20 minutes** the healthier camp wins. Duels compare commander health after 10 minutes. Ties are draws.
 
-| Starting soldiers per side | Total reserves per side | Maximum per wave |
-| ---: | ---: | ---: |
-| 40 | 20 | 6 |
-| 100 | 50 | 15 |
-| 250 | 125 | 38 |
+| Starting soldiers per side | Starting reserves | Full wave | Without yard |
+| ---: | ---: | ---: | ---: |
+| 40 | 20 | 6 | 4 |
+| 100 | 50 | 15 | 10 |
+| 250 | 125 | 38 | 25 |
 
-The first loss starts a 20-second wave timer. Every 20 seconds, reserves fill the oldest gaps at the home camp. Each gap must be at least 18 seconds old. The timer stops when the ranks are full or reserves run out. The scoreboard shows living soldiers, reserves and the next wave for both sides.
+Every 20 seconds when ranks have openings, a wave can spend the available reserves. A vacancy must have existed for at least 18 seconds. The store has a hard ceiling equal to the starting reserve. At 100 per side, **0 / 1 / 2** working barracks train **2 / 6 / 8** soldiers per minute. Closing a barracks removes its income. Expanding the field cap creates open positions. Neither action instantly adds soldiers. **Z** shows the next recruit, departure, safe route, previous arrivals, current roster and veterans.
 
-Your commander returns 30 seconds after falling. Until then you can take over a surviving soldier, dodge, guard, bash, attack and issue orders. Each new loss leaves the original timer running. If nobody is left, the camera follows your camp until a wave gives you another soldier or your commander returns.
+A safe friendly village or outpost can stage up to half the wave. If an approach becomes unsafe, inspect the fallback with Z and pick another rally point in B. If every route is blocked the wave waits. A commander returns after 30 seconds. Play on as a surviving soldier, including army orders, without restarting the timer on further deaths. If nobody is alive, wait for a wave or the commander.
+
+## What to fight over
+
+| Objective | How to use it |
+| --- | --- |
+| Village or outpost | Recruit faster with barracks, change training with a range, or protect the site with a tower. All three decisions have visible tradeoffs. |
+| Home bastion and muster yard | Each reduces camp damage. Upgrade the bastion to Fort (II) then Castle (III). Repair a broken yard to restore the wave ceiling. |
+| Crown Keep | Take the central stronghold for volleys. Bring siege units or break a gate to enter fortifications. |
+| **Reed Ferry** | For a flank, open **B → Ferry → Capture**. After taking the flag, **B → Ferry → Ferry raid** or tap **F** at the flag or a pier. Check the destination and protect the flag through boarding. |
+| Discoveries | Tap **F** for the local reward, or inspect an eligible alternative with **V** and confirm with Enter. Some rewards improve the next E. A stolen major and a native major share one slot. |
+
+**Why use the ferry?** It sends a separate party around a defended crossing. It leaves the commander on foot. A compatible guard group at the departure pier can be used. Otherwise about 15% of eligible ground troops on that bank gather, up to 20. Allow time to reach the dock, then four seconds to board. Contesting the ferry interrupts boarding. The party raids the marked active enemy producer on the opposite bank. If the chosen building disappears before landing, it guards the landing instead. Watch the squad strip and minimap. In a two-client 100-a-side playtest, 12 raiders destroyed the undefended yard and reduced enemy wave capacity **15 → 10**. The enemy still had a functioning barracks.
+
+**B is the construction desk.** Open it anywhere. Arrows left/right change site, Tab moves between groups and available actions, up/down selects a card, Enter places the order. The minimap also locates sites. Keep fighting while a worker travels and builds. Home has three ordinary slots. Other buildable sites start with one and gain a second in III. Open upgrades for the next tier, repair or downtime. To change a full site, select an existing building, choose replacement or removal, review the loss and confirm again. Esc backs out. Technology landmarks have separate space.
+
+**Three kinds of progress.** The world changes for everyone at 1, 4 and 8 minutes. Your army earns its own eras at 100, 162 and 228 points. The commander earns personal ranks in combat. Choose Industry, Arcane or Savage in II. In III take Modern or Alien, Magic or Mythic, Horde or Monster respectively. In IV a prepared major needs its landmarks, an eligible crew and an open slot. Optionally choose a technique from a different family. Loss of technology can suspend training. A Blood Moon threatens both fronts and rear production. Hunt the four marked callers to scatter their packs.
 
 ## Controls
 
-### Army orders
-
-- **1 · Follow** calls soldiers to protect you at their normal speed. Hold **Shift** while moving to march with them. Sprinting ahead or dashing opens a gap. Soldiers fight through enemies in their path, disengage when you retreat and help attack the camp when you enter its perimeter.
-- **2 · Hold here** plants a flag at your feet. Soldiers intercept intruders and return to guard the flag. Inside the ring they take 20% less damage from enemy soldiers. Commander strikes still deal full damage. Move and press 2 again to reposition the flag.
-- **3 · Charge** sends the army toward the enemy camp, attacking along the way. You can go elsewhere while it advances.
-
-### Keys and mouse
-
-| Action | Keyboard | Mouse option |
-| --- | --- | --- |
-| Move and face | W A S D or arrow keys | Move the pointer to aim independently |
-| March with your troops | Hold Shift while moving | |
-| Slash / heavy swing | Tap / hold J | Left click / hold |
-| Guard / parry | Hold K / tap just before impact | Right click |
-| Dodge through units | Space | |
-| Shield bash / armored rush / battle horn | Q / E / R | |
-| Follow / hold here / charge | 1 / 2 / 3 | Select the order |
-| Toggle auto-attack | F | Select the auto-attack button |
-| Zoom | + / − | Scroll |
-| Menu and help | Esc | Top-right menu |
-
-**On a trackpad** turn on auto-attack and move to face nearby targets. Tap J or K to return to keyboard aim. Auto-attack only performs free basic swings in front of you. Your movement, defense and abilities stay manual. A heavy swing costs 20 stamina and a dodge costs 25. A timed parry restores 15. The battle horn makes your soldiers attack faster for six seconds. Their movement speed stays the same.
+| Input | Action |
+| --- | --- |
+| WASD or arrows, mouse aim | Move and face. Hold Shift to march with troops. Arrows navigate a focused panel. |
+| J or left mouse | Tap to attack, hold for a heavy attack (20 stamina). |
+| K or right mouse | Guard, or time a parry to recover 15 stamina. |
+| Space, Q, E, R | Dodge (25), interrupt, rush, horn. Sidestep or parry an armored rush. The horn speeds attacks for six seconds. |
+| **O** or Auto | Toggle free frontal basic attacks. Aim with movement on a trackpad. J or K restores keyboard aim. |
+| I, left/right | Inspect ability, cooldown, range, current equipment and any one-use effect. |
+| 1 / 2 / 3 | Follow, defend this flag, charge. The main body obeys even with separate squads deployed. **Hold 1** recalls all. |
+| 4 | Pin or release ranged support. Tap 1 to release and follow. |
+| T | Hold to aim and release to commit, or tap twice. Use arrows or pointer for target, 1–3 for group, ± or wheel for 10/15/30/50%. In aim, B reinforces and C recalls one group. Esc cancels. |
+| **B**, tap **F**, X | Manage any site, act nearby, begin or cancel a local replacement. With X active, F at the original plot demolishes it. |
+| Hold **F**, Tab, 1–3 | Inspect eligible landmarks, switch sites if offered, choose. Change the plan during the 1.5-second commitment window before construction starts. |
+| Z, V, L | Supply and roster, discoveries, Chronicle. |
+| ± or wheel, Esc | Zoom outside squad aim. Esc closes the active panel or opens the menu. |
 
 ## Connections
 
@@ -78,10 +89,17 @@ npm run dev
 | `npx playwright install chromium` | Install the browser for automated playtests |
 | `npm run test:e2e` | Launch a local signaling server and play through two-client matches |
 | `npm run bench` | Measure the shipped simulation and snapshot costs without rendering |
+| `npm run bench -- --stress` | Add a synthetic 1,000-per-side workload outside the lobby limits |
+| `npm run pace -- 100 127` | Compare scripted matches by army size and world seed |
+| `npm run pace -- 100 audit charge-charge equal` | Repeat the same orders and loadouts on 32 maps to check side bias |
+| `node --import tsx bench/fortifications.ts` | Compare walls, melee and six squads |
+| `node bench/play.mjs local 100 377 swap flank` | Two Chrome processes play a full ferry raid on loopback |
 | `npm run build` | Type-check and build the static site into `dist/client` |
 | `npm start` | Preview the production build locally |
-| `npm run deploy` | Build and publish the static files to the configured Git remote’s `gh-pages` branch |
+| `npm run deploy` | Build and publish this preview under `progression-v1/` on `gh-pages` |
 
-The Pages source is the root of `gh-pages`. Vite uses relative URLs so deployment works in a repository subdirectory. To use an installed Chrome for Playwright, set `PLAY_CHANNEL=chrome`. Set `PLAY_URL` to the published URL including the trailing slash to test the live service. Local tests use a loopback-only PeerServer. For a custom PeerServer, set `VITE_SIGNAL_URL` to its public base URL when building. Keep secrets out of all Vite client variables.
+This branch publishes into `progression-v1/` under the Pages root. Keep the trailing slash in links. Vite uses relative URLs so deployment works in a repository subdirectory. To use an installed Chrome for Playwright, set `PLAY_CHANNEL=chrome`. Set `PLAY_URL` to the published URL including the trailing slash to test the live service. Local tests use a loopback-only PeerServer. For a custom PeerServer, set `VITE_SIGNAL_URL` to its public base URL when building. Keep secrets out of all Vite client variables.
 
-A host web worker advances combat at 60 Hz and infantry at 30 Hz. It sends up to 30 snapshots per second. Each infantry slot uses eight bytes. The renderer batches sprites from an original pixel atlas and draws attack indicators in a separate layer. The title illustration was made for this game with OpenAI image generation. Sprites, terrain and sound cues are generated in the client. Font and library licenses ship in `THIRD-PARTY-NOTICES.txt`.
+A host web worker advances combat at 60 Hz and infantry at 30 Hz. It sends up to 30 snapshots per second. Each Basin soldier slot uses ten bytes plus shared match metadata. The renderer batches sprites from an original pixel atlas and draws attack indicators in a separate layer. The title illustration was made for this game with OpenAI image generation. Sprites, terrain and sound cues are generated in the client. Font and library licenses ship in `THIRD-PARTY-NOTICES.txt`.
+
+[Match design](MULTIPLAYER.md) · [Balance and verification](docs/RESULTS.md) · [Implementation log](docs/IMPLEMENTATION.md) · [Backlog](BACKLOG.md)

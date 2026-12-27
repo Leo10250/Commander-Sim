@@ -1,0 +1,192 @@
+import type { Structure } from './content'
+import { FIELD, MID, dist2, clamp, type Side, type Vec } from './model'
+
+export const WALL_BODY = 15
+export const WALL_FACE = 9
+export const GATE_BUILD = 12
+export const RAMPART_STRENGTH = [0.68, 1, 1.25, 1.42] as const
+export const segmentHP = (gate: boolean, tier: number) =>
+  Math.round((gate ? 850 : 1120) * RAMPART_STRENGTH[tier])
+
+// The first edge is the construction gate. Additional green crossings charge
+// no extra slot. The order follows the visible boundary, including its corners.
+type Corner = [number, number, 'gate'?]
+export type Section = Vec & {
+  a: Vec
+  b: Vec
+  len: number
+  dx: number
+  dy: number
+  nx: number
+  ny: number
+  gate: boolean
+  index: number
+}
+export type Circuit = { edges: Section[]; center: Vec; site: number; gates: Section[] }
+
+function circuit(site: number, center: Vec, vertices: Corner[], mirror = false): Circuit {
+  const verts = vertices.map(([x, y]) => ({ x: mirror ? FIELD.width - x : x, y }))
+  const edges = verts.map((a, i) => {
+    const b = verts[(i + 1) % verts.length],
+      len = Math.hypot(a.x - b.x, a.y - b.y)
+    const dx = (b.x - a.x) / len,
+      dy = (b.y - a.y) / len
+    const x = (a.x + b.x) / 2,
+      y = (a.y + b.y) / 2
+    const inward = (center.x - x) * -dy + (center.y - y) * dx > 0 ? 1 : -1
+    return {
+      a,
+      b,
+      x,
+      y,
+      len,
+      dx,
+      dy,
+      nx: -dy * inward,
+      ny: dx * inward,
+      index: i,
+      gate: vertices[i][2] === 'gate',
+    }
+  })
+  return { site, center, edges, gates: edges.filter((e) => e.gate) }
+}
+const camp: Corner[] = [
+  [596, 766, 'gate'],
+  [596, 898],
+  [596, 1062],
+  [596, 1214],
+  [558, 1380],
+  [443, 1494],
+  [346, 1494, 'gate'],
+  [232, 1494],
+  [113, 1494],
+  [40, 1388],
+  [40, 1185],
+  [40, 989],
+  [40, 871],
+  [40, 669],
+  [40, 467],
+  [120, 365],
+  [215, 365, 'gate'],
+  [331, 365],
+  [459, 365],
+  [571, 493],
+  [596, 663],
+]
+// The southeast corner of the west village leaves the road to the outpost
+// clear. The forward post protects both the forge row and its existing tower.
+const village: Corner[] = [
+  [1095, 744, 'gate'],
+  [1095, 874],
+  [1000, 1043],
+  [814, 1043],
+  [715, 982],
+  [692, 841, 'gate'],
+  [692, 719],
+  [716, 598],
+  [825, 542],
+  [1006, 542],
+  [1095, 619],
+]
+const outpost: Corner[] = [
+  [1476, 1092, 'gate'],
+  [1476, 1208],
+  [1445, 1334],
+  [1345, 1422],
+  [1140, 1422],
+  [1009, 1332],
+  [1009, 1205, 'gate'],
+  [1009, 1095],
+  [1091, 951],
+  [1275, 925],
+  [1404, 952],
+]
+// The keep sits on a bridge. Its two banks must be reachable from the road.
+// Do not put a work point in the river or obstruct the flanking fords.
+const keep: Corner[] = [
+  [1450, 230, 'gate'],
+  [1450, 340],
+  [1567, 368],
+  [1753, 368],
+  [1870, 340, 'gate'],
+  [1870, 230],
+  [1753, 202],
+  [1567, 202],
+]
+const homelands = [false, true].map((m) => circuit(-1, { x: m ? FIELD.width - 300 : 300, y: MID.y }, camp, m))
+const towns = [
+  circuit(0, { x: 905, y: 780 }, village),
+  circuit(1, { x: FIELD.width - 905, y: 780 }, village, true),
+  circuit(2, { x: MID.x, y: 285 }, keep),
+  null,
+  circuit(4, { x: 1200, y: 1150 }, outpost),
+  circuit(5, { x: FIELD.width - 1200, y: 1150 }, outpost, true),
+]
+export function layout(site: number, s: Side) {
+  return site === -1 ? homelands[s] : (towns[site] ?? null)
+}
+export function entrance(p: Vec, home: boolean, s: Side) {
+  const ring = layout(
+    home ? -1 : p.x === MID.x ? 2 : p.y === 780 ? (p.x < MID.x ? 0 : 1) : p.x < MID.x ? 4 : 5,
+    s,
+  )!
+  return { x: ring.edges[0].x, y: ring.edges[0].y }
+}
+export const attachment = (p: Structure) => p.span !== undefined && p.span > 0
+export const edgeOf = (p: Structure) =>
+  p.span === undefined ? undefined : layout(p.site, p.owner)?.edges[p.span]
+export const solid = (p: Structure) => p.hp > 0 && p.progress >= 1
+
+export function nearest(edge: Section, from: Vec): Vec {
+  const { a, dx, dy, len } = edge
+  const along = clamp((from.x - a.x) * dx + (from.y - a.y) * dy, 0, len)
+  return { x: a.x + dx * along, y: a.y + dy * along }
+}
+export function sideOf(edge: Section, p: Vec) {
+  return (p.x - edge.x) * edge.nx + (p.y - edge.y) * edge.ny
+}
+export const contact = (p: Structure, from: Vec) => {
+  const edge = edgeOf(p)
+  return edge ? nearest(edge, from) : p
+}
+// Project a directed strike onto the actual part of a long wall it meets.
+// The nearest point alone misses oblique arrows and narrow spear thrusts.
+export function strikeContact(p: Structure, from: Vec, dir: number, reach: number) {
+  const e = edgeOf(p)
+  if (!e) return p
+  const x = Math.cos(dir),
+    y = Math.sin(dir),
+    speed = x * e.nx + y * e.ny
+  const depth = Math.abs(speed) > 0.0001 ? clamp(-sideOf(e, from) / speed, 0, reach) : 0
+  return nearest(e, { x: from.x + x * depth, y: from.y + y * depth })
+}
+export function flatDistance(edge: Section, from: Vec) {
+  const dx = from.x - edge.x,
+    dy = from.y - edge.y
+  const across = dx * edge.nx + dy * edge.ny
+  const along = Math.max(0, Math.abs(dx * edge.dx + dy * edge.dy) - edge.len * 0.5)
+  return across * across + along * along
+}
+export function intersects(edge: Section, from: Vec, to: Vec, pad = 0) {
+  const A = sideOf(edge, from),
+    B = sideOf(edge, to)
+  if ((A > pad && B > pad) || (A < -pad && B < -pad)) return false
+  const frac = A === B ? 0 : clamp(A / (A - B), 0, 1)
+  const along =
+    (from.x + (to.x - from.x) * frac - edge.a.x) * edge.dx +
+    (from.y + (to.y - from.y) * frac - edge.a.y) * edge.dy
+  return along >= -pad && along <= edge.len + pad
+}
+export function pushFrom(edge: Section, p: Vec) {
+  if (flatDistance(edge, p) >= WALL_BODY ** 2) return
+  const q = nearest(edge, p)
+  const d = Math.sqrt(dist2(q, p))
+  p.x = q.x + (d ? (p.x - q.x) / d : edge.nx) * WALL_BODY
+  p.y = q.y + (d ? (p.y - q.y) / d : edge.ny) * WALL_BODY
+}
+export function inside(c: Circuit, p: Vec) {
+  return c.edges.every((e) => sideOf(e, p) >= -0.2)
+}
+export function portal(e: Section, inward: number, depth = 36) {
+  return { x: e.x + e.nx * inward * depth, y: e.y + e.ny * inward * depth }
+}

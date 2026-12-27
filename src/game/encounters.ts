@@ -1,0 +1,763 @@
+import { champions,found, RITE_WINDOW } from './discoveries'
+import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
+import { Calendar, worldStage } from './calendar'
+import { contact, edgeOf, flatDistance, intersects, solid } from './rampart'
+import type { Basin } from './basin'
+import type { Infantry } from './army'
+import { FIELD, MID, SIDES, dist2, facing, sign, type Fighter, type Side, type Vec } from './model'
+import {
+  TYPES,
+  machine,
+  type Creature,
+  type EventName,
+  type Mob,
+  type WorldEvent,
+  type Structure,
+  type Zone,
+} from './content'
+import { buildingRadius, contain, fortification, online, producer, waypoint } from './map'
+import { segment } from './weapons'
+
+const STEP = 1 / 30
+type Memory = {
+  home: Vec
+  approach: Side
+  lane: number
+  site: number
+  cool: number
+  stun: number
+  returning: boolean
+  retire?: number
+  engaged: [number, number]
+  last?: Target
+}
+type Target = Infantry | Fighter | Structure
+const isTroop = (v: Target): v is Infantry => 'formation' in v
+
+export class Encounters {
+  private b: Basin
+  private serial = 0
+  private state = new Map<Mob, Memory>()
+  private clock: Calendar
+  private graves = new Graveyards()
+  intro = false
+  private active = new Set<Side>()
+  private hazardAt = 0
+  private cadence = 0
+  private turnLimit: number
+  private outbreak = new Map<number, Memory>()
+  private summoned = false
+  private callerSpoils = new Set<Side>()
+  private raised = [0, 0]
+  constructor(b: Basin) {
+    this.b = b
+    this.clock = new Calendar(() => b.calendarRoll())
+    this.turnLimit = tide(b.game.size) + curseCap(b.game.size)
+  }
+  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0) {
+    const hp = vitality(kind, this.b.game.size, this.b.event?.stage ?? 0, site >= 0)
+    const m: Mob = {
+      x: p.x,
+      y: p.y,
+      id: ++this.serial,
+      kind,
+      hp,
+      max: hp,
+      dir: approach ? 0 : Math.PI,
+      hit: 0,
+      mark: -1,
+    }
+    this.b.creatures.push(m)
+    const memory: Memory = {
+      home: { x: p.x, y: p.y },
+      approach,
+      lane,
+      site,
+      cool: this.b.random() * 0.8,
+      stun: 0,
+      returning: false,
+      engaged: [0, 0],
+    }
+    this.state.set(m, memory)
+    if (kind === 'caller' || kind === 'zombie') this.outbreak.set(m.id, memory)
+    return m
+  }
+  start() {
+    for (const [i, v] of this.b.sites.entries()) {
+      const n = v.name === 'keep' ? 4 : v.name === 'outpost' ? 1 : 2
+      for (let j = 0; j < n; j++) {
+        this.create(
+          v.name === 'den' ? 'wolf' : 'guard',
+          { x: v.x + (v.x > MID.x ? -1 : 1) * (j % 2 ? 33 : -33), y: v.y + (j >= 2 ? 34 : -4) },
+          v.x < MID.x ? 0 : 1,
+          i,
+        )
+      }
+    }
+  }
+  guarded(site: number) {
+    return this.b.creatures.some((m) => m.hp && this.state.get(m)?.site === site)
+  }
+  schedule(name: EventName, delay = 15, route = 0) {
+    if (!this.b.event) this.announce(this.clock.open(this.b.game.tick / 60, name, delay, route))
+  }
+  private announce(event: WorldEvent) {
+    event.points = this.graves.entries(this.b, event)
+    this.b.event = event
+  }
+  private tide(s: Side, lane: number, count: number, extra = false) {
+    const b = this.b,
+      center = b.event!.points[s + 2 * lane]
+    const dy = center.y < MID.y ? 1 : -1
+    const cols = count > 40 ? 11 : count > 20 ? 9 : 5
+    for (let i = 0; i < count; i++) {
+      const col = i % cols,
+        row = Math.floor(i / cols)
+      const loc = {
+        x: center.x + sign(s) * (Math.ceil(col / 2) * (col % 2 ? -1 : 1) * 23 + (row % 2) * 9),
+        y: center.y + dy * (row * 21 + (col % 3) * 3),
+      }
+      this.create('zombie', ground(b, loc), s, -1, lane)
+    }
+    if (!extra)
+      this.create('caller', ground(b, { x: center.x - sign(s) * 55, y: center.y - dy * 28 }), s, -1, lane)
+  }
+  private begin(name: EventName, route: number) {
+    const b = this.b
+    this.active.clear()
+    this.raised.fill(0)
+    this.summoned = false
+    this.callerSpoils.clear()
+    this.cadence = 0
+    this.hazardAt = b.game.tick + 32
+    const level = tier(b.game.size)
+    const advanced = Math.max(0, b.event!.stage - 1)
+    const n = [3, 5, 9][level]
+    const points = b.event!.points
+    if (name === 'freeze') {
+      b.freeze = true
+      // Crossing is available to everybody, including roaming packs.
+      for (const s of SIDES)
+        for (let i = 0; i < n; i++)
+          this.create('raider', { x: MID.x - sign(s) * (22 + i * 10), y: points[0].y - 27 + (i % 3) * 25 }, s)
+      return
+    }
+    if (!points.length) return
+    if (name === 'boss') {
+      this.create('overlord', points[0], 0)
+      return
+    }
+    for (const s of SIDES) {
+      const pos = points[s]
+      const army = (kind: Creature, count: number) => {
+        for (let i = 0; i < count; i++) {
+          const flies = kind === 'drake' || kind === 'saucer'
+          const spacing = flies ? 124 : 29
+          const dx = flies ? i % 2 : Math.ceil((i % 7) / 2) * (i % 2 ? -1 : 1)
+          const loc = {
+            x: pos.x + sign(s) * dx * spacing,
+            y: pos.y + (route ? -1 : 1) * (flies ? i * 93 : Math.floor(i / 7) * 29),
+          }
+          this.create(kind, flies ? loc : ground(b, loc), s)
+        }
+      }
+      if (name === 'wolves') army('wolf', n)
+      if (name === 'bandits') army('raider', n)
+      if (name === 'merchant') b.land.drop('relic', pos)
+      if (name === 'blood') {
+        const total = tide(b.game.size),
+          first = Math.round(total * 0.62)
+        this.tide(s, 0, first)
+        this.tide(s, 1, total - first)
+      }
+      if (name === 'orcs') {
+        army('invader', [4, 6, 10][level] + advanced)
+        this.create('chief', { x: pos.x - sign(s) * 55, y: pos.y }, s)
+      }
+      if (name === 'nest') {
+        army('wolf', n)
+        army('colossus', 1)
+      }
+      if (name === 'migration') army('drake', 1 + level)
+      if (name === 'giants') army('colossus', 2 + level)
+      if (name === 'invasion') army('saucer', 2 + level)
+    }
+  }
+  private finish() {
+    const b = this.b
+    if (b.event?.name === 'blood') {
+      for (const s of this.active) {
+        b.award(s, 'survived', b.event.serial)
+        // During the opening ten seconds the survivor may voluntarily
+        // trade the unspent lunar ward for a single marked burst.
+        const team=b.teams[s]
+        if(team.ward<=15){
+          team.ward=15
+          team.research.blood=b.event.serial
+          team.research.until=b.game.tick+60*RITE_WINDOW
+        }
+        b.teams[s].escort = b.has(s, 'barracks')
+      }
+    }
+    b.bites = []
+    b.freeze = false
+    for (const m of b.creatures)
+      if (this.state.get(m)?.site === -1) {
+        this.state.get(m)!.returning = true
+        b.fight.stop(m)
+      }
+    b.event = null
+  }
+  private calendar() {
+    const b = this.b,
+      sec = b.game.tick / 60
+    b.stage = worldStage(sec)
+    if (!b.event) {
+      const pending = this.clock.due(sec, this.intro)
+      if (pending) this.announce(pending)
+    }
+    const event = b.event
+    if (!event) return
+    event.left -= STEP
+    if (event.left <= 1e-6) {
+      if (!event.active) {
+        event.active = true
+        event.left = event.duration
+        this.begin(event.name, event.route)
+      } else this.finish()
+      return
+    }
+    if (!event.active) return
+    if (
+      event.duration - event.left > 4 &&
+      event.left > 2 &&
+      !b.zones.some((z) => z.owner === -1 && z.left > 1.8) &&
+      !['merchant', 'freeze', 'storm', 'eruption'].includes(event.name) &&
+      !b.creatures.some((m) => m.hp && this.state.get(m)?.site === -1 && !this.state.get(m)?.returning)
+    )
+      event.left = 2
+    // Surviving callers can raise one smaller tide from their own marked
+    // graves. Neither reinforcements nor bites can overflow the bank.
+    if (!this.summoned && event.name === 'blood' && event.duration - event.left >= 17 && event.left > 9) {
+      this.summoned = true
+      for (const m of b.creatures)
+        if (m.hp && m.kind === 'caller') {
+          const { approach, lane, returning } = this.state.get(m)!
+          if (returning) continue
+          const available = tide(b.game.size) - this.atRisk(approach)
+          const count = Math.min(available, Math.ceil(tide(b.game.size) * (lane ? 0.12 : 0.19)))
+          if (count > 0) this.tide(approach, lane, count, true)
+        }
+    }
+    if (this.hazardAt > b.game.tick) return
+    this.hazardAt =
+      b.game.tick + (event.name === 'eruption' || event.name === 'boss' || event.name === 'storm' ? 421 : 296)
+    this.cadence++
+    hazard(b, event, this.cadence)
+    if (event.name === 'nest' && this.cadence % 2 === 0)
+      for (const s of SIDES) {
+        const nest = b.creatures.find((m) => m.hp && m.kind === 'colossus' && this.state.get(m)?.approach === s)
+        if (nest)
+          for (let j = 0; j < 2 + tier(b.game.size); j++)
+            this.create('wolf', ground(b, { x: nest.x + 16 * j, y: nest.y }), s)
+      }
+  }
+  private rescue(id: number, s: Side, soldier?: Infantry) {
+    const b = this.b
+    const saved = b.bites.filter((k) => k.by === id)
+    if (!saved.length) return
+    b.bites = b.bites.filter((k) => k.by !== id)
+    b.teams[s].rescues += saved.length
+    b.earn(b.game.heroes[s], saved.length * 2)
+    b.say(s, 'saved')
+    if (soldier) {
+      soldier.merit += saved.length * 3
+      soldier.rescues += saved.length
+    }
+  }
+  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry) {
+    if (!m.hp) return false
+    const b = this.b,
+      state = this.state.get(m)
+    if (!state) return false
+    state.engaged[s] += Math.min(amount, m.hp)
+    if (state.site < 0) this.active.add(s)
+    m.hp = Math.max(0, m.hp - Math.round(amount))
+    m.hit = 0.16
+    if (interrupt || !m.hp) {
+      state.stun = 0.75
+      b.fight.stop(m, true)
+      this.rescue(m.id, s, soldier)
+    }
+    if (m.hp) return false
+    const kind = m.kind
+    if (
+      kind === 'overlord' ||
+      kind === 'chief' ||
+      kind === 'colossus' ||
+      kind === 'drake' ||
+      kind === 'caller' ||
+      kind === 'saucer'
+    ) {
+      // Two independent local rally points, one progression and loot
+      // budget per bank. Taking down either one is enough for credit.
+      const spoils = kind !== 'caller' || !this.callerSpoils.has(state.approach)
+      if (kind === 'caller') this.callerSpoils.add(state.approach)
+      if (spoils)
+        for (const side of SIDES)
+          if (state.engaged[side] >= m.max * 0.12) {
+            b.award(side, 'bossSlain', m.id)
+            b.earn(b.game.heroes[side], 5)
+          }
+      const discovery=champions[kind]
+      const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
+      if (spoils)
+        b.land.drop(
+          kind === 'overlord'
+            ? 'device'
+            : kind === 'chief'
+              ? 'survivors'
+              : kind === 'drake'
+                ? 'egg'
+                : kind === 'saucer'
+                  ? 'emitter'
+                  : 'relic',
+          m,discovery?found(discovery,access,b.game.tick):undefined,
+        )
+      if (kind === 'chief' || kind === 'caller')
+        for (const [other, mem] of this.state) {
+          if (
+            mem.site < 0 &&
+            mem.approach === state.approach &&
+            mem.lane === state.lane &&
+            (kind === 'chief' ? other.kind === 'invader' : other.kind === 'zombie')
+          ) {
+            mem.returning = true
+            this.b.fight.stop(other)
+            this.rescue(other.id, s, soldier)
+          }
+        }
+    }
+    if (hero && kind !== 'zombie') b.earn(b.game.heroes[s], 1)
+    return true
+  }
+  // Each incursion reserves half of the shared total. In an otherwise
+  // symmetric fight one bank must never spend both banks' last bites.
+  // Converted victims belong to their infection source, wherever they die.
+  private pending(road: Side) {
+    let count = 0
+    for (const q of this.b.bites) if (this.outbreak.get(q.by)?.approach === road) count++
+    return count
+  }
+  private atRisk(road: Side) {
+    let count = this.pending(road)
+    for (const m of this.b.creatures)
+      if (m.hp && m.kind === 'zombie' && this.outbreak.get(m.id)?.approach === road) count++
+    return count
+  }
+  private full(road: Side) {
+    // Reserve pending victims until they are saved, consumed or expire.
+    return (
+      this.raised[road] + this.pending(road) >= curseCap(this.b.game.size) ||
+      this.atRisk(road) >= this.turnLimit
+    )
+  }
+  bite(u: Infantry, source: Mob) {
+    const b = this.b,
+      road = this.outbreak.get(source.id)?.approach
+    if (
+      road === undefined ||
+      !source.hp ||
+      this.state.get(source)?.returning ||
+      !u.hp ||
+      b.event?.name !== 'blood' ||
+      !b.event.active ||
+      TYPES[u.kind].air ||
+      TYPES[u.kind].major ||
+      machine(u.kind) ||
+      this.full(road) ||
+      b.bites.some((q) => q.side === u.side && q.slot === u.slot) ||
+      b.fight.ward(u.side, u)
+    )
+      return
+    b.bites.push({ side: u.side, slot: u.slot, by: source.id, left: 6 })
+    b.say(u.side, 'wounded')
+  }
+  loss(u: Infantry) {
+    const b = this.b
+    if (!TYPES[u.kind].air && !machine(u.kind)) this.graves.remember(u, b.game.tick)
+    const mark = b.bites.find((q) => q.side === u.side && q.slot === u.slot)
+    if (!mark) return
+    b.bites = b.bites.filter((q) => q !== mark)
+    const source = this.outbreak.get(mark.by)
+    if (
+      source &&
+      !source.returning &&
+      !this.full(source.approach) &&
+      b.event?.name === 'blood' &&
+      b.event.active
+    ) {
+      this.raised[source.approach]++
+      this.create('zombie', u, source.approach, -1, source.lane)
+    }
+  }
+  private infections() {
+    const b = this.b
+    for (const q of [...b.bites]) {
+      const u = b.units(q.side)[q.slot]
+      const h = b.game.heroes[q.side]
+      const victim = h.slot === q.slot ? h : u
+      q.left -= STEP
+      if (b.fight.ward(q.side, victim) || !this.outbreak.has(q.by)) {
+        b.bites = b.bites.filter((other) => other !== q)
+        continue
+      }
+      if (q.left > 1e-6) continue
+      victim.hp = 0
+      if (victim === u) b.game.fallen(u)
+      // A controlled victim follows the normal takeover path on this tick.
+      // It consumes the mark and the original commander timer stays intact.
+    }
+  }
+  private choose(m: Mob, mem: Memory): Target | undefined {
+    const b = this.b,
+      chief = m.kind === 'chief' || m.kind === 'invader',
+      wolf = m.kind === 'wolf'
+    let best = Infinity,
+      target: Target | undefined
+    for (const s of SIDES) {
+      const h = b.game.heroes[s]
+      const consider = (obj: Target, weight = 1) => {
+        if (!obj.hp || (m.kind === 'saucer' && mem.last === obj)) return
+        if (m.kind === 'overlord' && dist2(obj, mem.home) > 380 ** 2) return
+        if (mem.site >= 0 && dist2(mem.home, obj) > 149 ** 2) return
+        // A raiding party follows its own road. Both armies remain valid
+        // targets on that bank, even if the flag changes hands.
+        if (
+          mem.site < 0 &&
+          m.kind !== 'overlord' &&
+          (obj.x - MID.x) * sign(mem.approach) > 136 &&
+          dist2(m, obj) > 196 ** 2
+        )
+          return
+        const d = dist2(m, obj) * weight
+        if (d < best) {
+          best = d
+          target = obj
+        }
+      }
+      if (mem.site >= 0) {
+        consider(h)
+        b.game.army.nearby(mem.home, 149, (u) => {
+          if (u.side === s && !TYPES[u.kind].air) consider(u)
+        })
+        continue
+      }
+      if (
+        chief ||
+        m.kind === 'saucer' ||
+        m.kind === 'colossus' ||
+        m.kind === 'zombie' ||
+        m.kind === 'caller' ||
+        m.kind === 'drake'
+      ) {
+        for (const post of b.buildings)
+          if (post.owner === s && online(post)) {
+            if (m.kind === 'saucer' && ['tower', 'bastion', 'fort', 'castle'].includes(post.kind))
+              consider(post, 0.055)
+            if (m.kind === 'saucer' && producer(post.kind)) consider(post, 0.15)
+            if (m.kind === 'colossus' && producer(post.kind)) consider(post, 0.28)
+            if ((m.kind === 'zombie' || m.kind === 'caller' || m.kind === 'drake') && producer(post.kind))
+              consider(post, mem.lane === 1 ? 0.34 : 2.6)
+            if (chief && producer(post.kind))
+              consider(post, post.beds?.regular || post.beds?.major ? 0.045 : 0.09)
+          }
+      }
+      consider(h, 1.35)
+      for (const u of b.units(s)) {
+        if (!u.hp || TYPES[u.kind].air) continue
+        if (
+          !chief &&
+          m.kind !== 'saucer' &&
+          dist2(m, u) > best * (m.kind === 'drake' ? 48 : m.kind === 'zombie' ? 2.4 : 1)
+        )
+          continue
+        let w = 1
+        if (chief && (u.duty || u.kind === 'builder')) w = 0.025
+        if (m.kind === 'saucer' && machine(u.kind)) {
+          if (u.stun > 0.85) continue
+          w = 0.006
+        }
+        if (m.kind === 'caller' && u.hp < TYPES[u.kind].hp * 0.88) w = 0.45
+        if (m.kind === 'zombie' && u.hp < TYPES[u.kind].hp * 0.75) w = 0.42
+        if (wolf && u.kind === 'shield') w = 3
+        if (m.kind === 'drake' || wolf) {
+          let density = 0
+          b.game.army.nearby(u, 67, (v) => {
+            if (v.side === s) density++
+          })
+          w *= wolf ? Math.min(7, density) : 1 / Math.max(1, density)
+          if (
+            !wolf &&
+            b.zones.some(
+              (z) =>
+                z.owner === -1 &&
+                (z.kind === 'dive' || z.kind === 'fire') &&
+                dist2(u, { x: z.tx, y: z.ty }) < 114 ** 2,
+            )
+          )
+            w *= 12
+        }
+        consider(u, w)
+      }
+    }
+    return target
+  }
+  private targets = new Map<Mob, Target>()
+  private move(m: Mob, v: Vec, speed: number) {
+    const airborne = m.kind === 'drake' || m.kind === 'saucer'
+    const p = airborne ? v : waypoint(m, v, this.b.freeze)
+    const d = Math.sqrt(dist2(m, p))
+    if (d > 2) {
+      m.dir = facing(m, p)
+      m.x += Math.cos(m.dir) * Math.min(d, speed * STEP)
+      m.y += Math.sin(m.dir) * Math.min(d, speed * STEP)
+    }
+    if (!airborne) contain(m, this.b, -1)
+  }
+  sheltered(m: Vec, spot: Vec) {
+    for (const w of this.b.buildings)
+      if (solid(w) && fortification(w.kind)) {
+        const edge = edgeOf(w)
+        if (edge ? intersects(edge, m, spot, 2) : segment(w, m, spot, buildingRadius(w.kind) - 2)) return true
+      }
+    return false
+  }
+  impact(m: Mob, z: Zone) {
+    const mem = this.state.get(m)
+    if (!mem || !m.hp) return
+    if (m.kind === 'caller' && z.kind === 'spell' && this.b.event?.name === 'blood') {
+      if (this.sheltered(m, { x: z.tx, y: z.ty })) return
+      const b = this.b
+      const patch = { x: z.tx, y: z.ty }
+      // The pulse can mark only a few victims. Kill or stagger its source
+      // during the six second bite window to release the entire group.
+      let budget = 1 + tier(b.game.size) + Number(b.event!.stage === 3)
+      b.game.army.nearby(patch, z.radius, (u) => {
+        if (budget > 0 && u.hp && !this.sheltered(m, u)) {
+          const before = b.bites.length
+          this.bite(u, m)
+          if (before < b.bites.length) budget--
+        }
+      })
+      if (b.event!.stage >= 2) {
+        for (let i = 0; i < (b.event!.stage === 3 ? 2 : 1) && !this.full(mem.approach); i++) {
+          const spot = ground(b, { x: patch.x + 24 * (i - 1), y: patch.y })
+          if (!this.sheltered(m, spot)) this.create('zombie', spot, mem.approach, -1, mem.lane)
+        }
+      }
+    }
+    if (z.kind === 'dive') {
+      m.x = z.tx
+      m.y = z.ty
+      mem.stun = 1.6
+    }
+    if (z.kind === 'beam') {
+      mem.stun = 1.3
+      mem.last = this.targets.get(m)
+      this.targets.delete(m)
+      m.mark = -1
+    }
+    if (
+      m.kind === 'invader' ||
+      m.kind === 'chief' ||
+      (m.kind === 'colossus' && this.b.event?.name === 'nest')
+    ) {
+      const p = this.targets.get(m)
+      if (p && 'site' in p && p.hp && producer(p.kind) && dist2(p, { x: z.tx, y: z.ty }) < 55 ** 2)
+        this.b.land.disable(p, m.kind === 'colossus' ? 9 : 21)
+    }
+  }
+  private act(m: Mob) {
+    const b = this.b,
+      mem = this.state.get(m)!
+    m.hit = Math.max(0, m.hit - STEP)
+    mem.cool -= STEP
+    mem.stun -= STEP
+    if (!m.hp || mem.stun > 0 || b.fight.locked(m)) return
+    if (mem.returning) {
+      mem.retire ??= b.game.tick + 210
+      if (b.game.tick >= mem.retire) {
+        m.hp = 0
+        return
+      }
+      m.mark = -1
+      this.move(m, { x: m.x, y: m.y > MID.y ? FIELD.height : 0 }, 98)
+      if (m.y < 50 || m.y > FIELD.height - 50) m.hp = 0
+      return
+    }
+    let mark = this.targets.get(m)
+    if (!mark?.hp || (b.game.tick / 2 + m.id) % 12 === 0) {
+      mark = this.choose(m, mem)
+      if (mark) this.targets.set(m, mark)
+      else this.targets.delete(m)
+    }
+    if (!mark) {
+      m.mark = -1
+      this.move(m, mem.home, 49)
+      return
+    }
+    if (m.kind !== 'drake' && m.kind !== 'saucer') {
+      // Strike a blocking wall before the crew it protects. The impact
+      // cannot disable a workshop through masonry.
+      const reach = m.kind === 'caller' ? 265 : 110
+      for (const wall of b.buildings) {
+        if (!solid(wall) || wall === mark || !fortification(wall.kind)) continue
+        const r = buildingRadius(wall.kind)
+        const e = edgeOf(wall)
+        if (
+          e
+            ? flatDistance(e, m) < reach ** 2 && intersects(e, m, mark, 4)
+            : dist2(m, wall) < (r + reach) ** 2 && segment(wall, m, mark, r + 4)
+        ) {
+          mark = wall
+          this.targets.set(m, wall)
+          break
+        }
+      }
+    }
+    m.mark = 'site' in mark ? b.buildings.indexOf(mark) : -1
+    const side = 'site' in mark ? mark.owner : mark.side
+    if (mem.site < 0 && dist2(m, mark) < 235 ** 2) this.active.add(side)
+    const k = m.kind,
+      orc = k === 'chief' || k === 'invader'
+    const stage = b.event?.stage ?? 0
+    const reach =
+      k === 'drake'
+        ? 248
+        : k === 'saucer'
+          ? mem.last
+            ? 172
+            : 221
+          : orc
+            ? 62 + ('site' in mark ? buildingRadius(mark.kind) : 0)
+            : k === 'overlord' || k === 'colossus'
+              ? 79
+              : k === 'caller'
+                ? mem.cool > 0
+                  ? 159
+                  : 258
+                : 'site' in mark
+                  ? 32 + buildingRadius(mark.kind)
+                  : k === 'zombie'
+                    ? 37
+                    : 32
+    const point = 'site' in mark ? contact(mark, m) : mark
+    if (dist2(m, point) > reach ** 2) {
+      this.move(
+        m,
+        point,
+        k === 'wolf'
+          ? 107
+          : k === 'caller'
+            ? 69
+            : k === 'zombie'
+              ? 69 + stage * 3 + (m.id % 7) * 1.65
+              : k === 'drake' || k === 'saucer'
+                ? 123
+                : 76,
+      )
+      return
+    }
+    if (mem.cool > 0 || (k === 'drake' && b.event && b.event.left < 5)) return
+    m.dir = facing(m, point)
+    if (k === 'caller' && 'site' in mark && fortification(mark.kind)) {
+      if (b.fight.warn('slam', -1, m, point, 30, 1, 19, m)) mem.cool = 4
+      else mem.cool = 0.6
+      return
+    }
+    if (k === 'caller') {
+      if (b.fight.warn('spell', -1, m, point, 58 + 6 * stage, 1.28, 14 + stage * 3, m)) mem.cool = 8.4
+      else mem.cool = 0.5
+      return
+    }
+    if (k === 'drake' || k === 'saucer' || k === 'colossus' || k === 'overlord' || orc) {
+      const which = k === 'drake' ? 'dive' : k === 'saucer' ? 'beam' : 'slam'
+      const end = k === 'saucer' ? { x: m.x + Math.cos(m.dir) * 282, y: m.y + Math.sin(m.dir) * 282 } : point
+      const radius = k === 'saucer' ? 24 : orc ? (k === 'chief' ? 52 : 38) : k === 'drake' ? 61 : 74
+      if (
+        b.fight.warn(
+          which,
+          -1,
+          m,
+          end,
+          radius,
+          orc ? 0.88 : 1.3,
+          orc ? (k === 'chief' ? 31 : 24) : k === 'drake' ? 27 : k === 'saucer' ? 25 : 34,
+          m,
+        )
+      )
+        mem.cool = orc ? 2.8 : k === 'saucer' ? 6.75 : 5
+      else mem.cool = 0.6
+      return
+    }
+    mem.cool = k === 'zombie' ? 1.95 : 1.39
+    m.hit = 0.22
+    if ('site' in mark) {
+      b.land.hit(mark, k === 'zombie' ? 5 : 8, -1, m)
+      return
+    }
+    if (isTroop(mark)) {
+      if (k === 'zombie') this.bite(mark, m)
+      b.fight.hurt(mark, k === 'zombie' ? 5 + stage : k === 'guard' ? 9 : 14, m)
+    } else {
+      const parry = mark.act === 'block' && mark.time < 0.17
+      b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 10 : 20, 3)
+      if (parry) {
+        mem.stun = 0.68
+        this.rescue(m.id, side)
+      }
+    }
+  }
+  // Separate nearby bodies. Fighting a crowd should have a front line,
+  // including at a wall, rather than every corpse occupying one pixel.
+  private spaceTide() {
+    const b = this.b
+    const line = b.creatures.filter((m) => m.kind === 'zombie' && m.hp).sort((a, c) => a.x - c.x)
+    for (let i = 0; i < line.length; i++) {
+      const a = line[i]
+      for (let j = i + 1; j < line.length; j++) {
+        const c = line[j],
+          dx = c.x - a.x,
+          dy = c.y - a.y
+        if (dx > 19) break
+        if (Math.abs(dy) > 19) continue
+        const d = Math.hypot(dx, dy)
+        if (d >= 19) continue
+        const shift = (19 - d) * 0.26,
+          x = d ? (dx * shift) / d : shift,
+          y = d ? (dy * shift) / d : 0
+        a.x -= x
+        c.x += x
+        a.y -= y
+        c.y += y
+      }
+      contain(a, b, -1)
+    }
+  }
+  advance() {
+    const b = this.b
+    this.calendar()
+    this.infections()
+    for (const m of b.creatures) if (m.hp) this.act(m)
+    if (this.outbreak.size) this.spaceTide()
+    for (const m of b.creatures)
+      if (!m.hp) {
+        this.targets.delete(m)
+        this.outbreak.delete(m.id)
+        this.state.delete(m)
+        b.fight.stop(m)
+      }
+    b.creatures = b.creatures.filter((m) => m.hp > 0)
+  }
+}

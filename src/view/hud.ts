@@ -1,83 +1,186 @@
-import { CAMPS, CAMP_HP, CD, FIELD, HERO_HP, ORDERS, SIDES, SOLDIER_HP, SIEGE_RADIUS,
-  clamp, clock, dist2, foe, guardRadius, type Frame, type Side } from '../game/model'
-import { t, type Word } from '../i18n'
-import { icon, sigil, type Sigil } from './icons'
+import {
+  CAMPS,
+  CAMP_HP,
+  FIELD,
+  HERO_HP,
+  ORDERS,
+  SIDES,
+  SOLDIER_HP,
+  SIEGE_RADIUS,
+  clamp,
+  clock,
+  dist2,
+  foe,
+  guardRadius,
+  type Frame,
+  type Side,
+} from '../game/model'
+import { t } from '../i18n'
+import { online } from '../game/map'
+import { TYPES, duration } from '../game/content'
+import { ferryMarks, miniDetails, progressText } from './basinFX'
+import {library,libraryTitle} from './library'
+import { Finds, findMarkup } from './finds'
+import {Office,buildingTools,type FieldCommand} from './office'
+import { Progress, progressMarkup } from './progress'
+import { join, pct, say, waveMax } from './insight'
+import { rate } from '../game/economy'
+import { reserveSize } from '../game/model'
+import { perMinute } from './insight'
+import { supplyMarkup,SupplyCard } from './supply'
+import { SkillBar,skillMarkup } from './skills'
+import { icon } from './icons'
+import { tactics } from '../tactics'
+import { listenForOrderPreview } from './orderCue'
+import { SquadHud,squadMarkup } from './squadHud'
 import { small } from '../menu'
 
-const commands: [Sigil,Word,string][] = [
-  ['attack','attackInfo','J'],['block','blockInfo','K'],['dash','dashInfo','space'],
-  ['bash','bashInfo','Q'],['rush','rushInfo','E'],['horn','hornInfo','R'],
-]
-const digits = (n:number) => n >= 1 ? String(Math.ceil(n)) : n.toFixed(1)
-const team = (side: Side) => side === 0 ? 'blue' : 'red'
+const team = (side: Side) => (side === 0 ? 'blue' : 'red')
 const text = (el: HTMLElement, value: string) => {
   if (value !== el.textContent) el.textContent = value
 }
 function width(el: HTMLElement, pct: number) {
-  el.style.transform = 'scaleX(' + clamp(pct,0,1).toFixed(3) + ')'
+  el.style.transform = 'scaleX(' + clamp(pct, 0, 1).toFixed(3) + ')'
 }
 
 export class Hud {
   private root: HTMLElement
+  private progress?: Progress
+  private panels:HTMLElement[]=[]
+  get sidebar(){return this.panels.some(p=>!p.hidden)}
+  office?:Office
+  finds?: Finds
+  issue?:(cmd:FieldCommand)=>void
+  supply?:SupplyCard
+  skills?:SkillBar
+  switchSite() { this.progress?.switchSite() }
+  projects(open: boolean) { this.progress?.projects(open) }
+  project(index: number) { return this.progress?.project(index) }
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
-  constructor(root: HTMLElement) { this.root = root }
+  constructor(root: HTMLElement) {
+    this.root = root
+  }
 
   build(me: Side, size: number, solo: boolean) {
+    tactics.clear()
+    const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
+      <kbd>O</kbd><span>${t('auto')}</span><strong></strong></button>`
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
-        <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong></span></div>
+        <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
-      ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
-    const hotkey = ([id, word, key]: typeof commands[number]) => `<button class="skill" data-skill="${id}" aria-label="${t(id)}" title="${t(word)}">
-      ${sigil(id)}<span class="shade"></span><b></b><kbd>${key === 'space' ? t('space') : key}</kbd></button>`
+      ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
+      ${size?supplyMarkup(side,me):''}</div>`
     this.root.innerHTML = `<div class="scoreboard">
-        ${teamBar(0)}<div class="timer" aria-label="${t('time')}">10:00</div>${teamBar(1)}
+        ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
+        ${size?'<section id="supply-info" class="plate" hidden></section>':''}
       </div>
-      <div class="hudtools">${small('pause','menu','menu')}<span class="ping" title="${t('lag')}"></span></div>
+      <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span></div>
       <div class="player ${team(me)}">
         <div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>
         <div class="resource health" title="${t('hp')}">${icon('heart')}<div class="meter"><i></i><b></b></div></div>
         <div class="resource energy" title="${t('stamina')}">${icon('bolt')}<div class="meter"><i></i><b></b></div></div>
       </div>
       <div class="hotbar">
-        ${commands.slice(0, size ? 6 : 5).map(hotkey).join('')}
-        <button class="skill auto" data-act="auto" title="${t('autoHelp')}">
-          <span>${t('auto')}</span><strong></strong><kbd>F</kbd></button>
+        ${skillMarkup(!!size)}
+        <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}</button>
+        ${size ? '' : automatic}
       </div>
-      ${size ? `<div class="orders" role="group" aria-label="${t('orders')}">${ORDERS.map((o,i)=>`<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
-        ${icon(o)}<span>${t(o)}</span><kbd>${i+1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`).join('')}
-        <div class="order-status"></div></div>
-        <div class="mini"><canvas width="352" height="184" aria-label="${t('map')}"></canvas></div>` : ''}
-      <div class="announcements"><div id="return" hidden></div><div id="warning" hidden></div><div id="ordered" role="status" hidden></div></div>
+      ${
+        size
+          ? `<div class="orders" role="group" aria-label="${t('orders')}">${ORDERS.map(
+              (o, i) => `<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
+        ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`,
+            ).join('')}
+        <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
+        <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
+        ${progressMarkup()}${buildingTools()}${findMarkup()}<aside id="field-book" class="library" aria-label="${libraryTitle()}" hidden></aside>
+        <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
+        ${squadMarkup()}`
+          : ''
+      }
+      <section id="skill-info" role="tooltip" hidden></section>
+      <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><button type="button" id="warning" hidden></button>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
+    if(size){
+      const stack=document.createElement('div')
+      stack.className='score-stack'
+      const center=document.createElement('div')
+      center.className='fighter'
+      find('.development').append(find('#supply-info'),find('#skill-info'))
+      find('.development').insertBefore(find('#build-launch'),find('#local-updates'))
+      find('#build-launch').insertAdjacentHTML('beforeend',`<button id="book-key" type="button" data-act="library" aria-label="${libraryTitle()}" aria-controls="field-book" aria-expanded="false"><kbd>L</kbd>${icon('book')}<span>${say('Guidebook','图鉴')}</span></button>`)
+      find('.player').append(find('#return'))
+      find('.mini').append(find('.squad-tools'))
+      stack.append(find('.scoreboard'),find('.mission'), find('#advance'), find('.announcements'))
+      center.append(find('.player'),find('.hotbar'))
+      this.root.append(center)
+      this.root.append(stack)
+    }
+    this.root.classList.toggle('basin-hud', !!size)
+    this.root.classList.remove('reading-now')
+    library.mount(this.root)
+    this.root.classList.remove('constructing')
+    this.root.classList.remove('studying')
+    this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
+    this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
+    this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
-    const bars = SIDES.map(s => find('.team.' + team(s) + ' .meter i'))
-    const counts = SIDES.map(s => find('.team.' + team(s) + ' .count'))
-    const supply = size ? SIDES.map(s => ({
-      remaining:find('.team.' + team(s) + ' .remaining'), eta:find('.team.' + team(s) + ' .eta'),
-      last:-1, added:0, until:0,
-    })) : null
-    const skills = commands.slice(0,size ? 6 : 5).map(([id]) => {
-      const el = find('[data-skill="' + id + '"]')
-      return {id,el, shade:el.querySelector('span')!, number:el.querySelector('b')!}
-    })
-    const who = find('#who'), buff = find('.buff')
-    const hp = find('.health i'), hpText = find('.health b')
-    const stamina = find('.energy i'), staminaText = find('.energy b')
-    const alert = find('#warning'), back = find('#return')
+    const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
+    const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
+    const supply = size
+      ? SIDES.map((s) => ({
+          remaining: find('.team.' + team(s) + ' .remaining'),
+          capacity: find('.team.' + team(s) + ' .capacity'),
+          eta: find('.team.' + team(s) + ' .eta'),
+          cap:find('.team.'+team(s)+' .store-cap'),
+          rate:find('.team.'+team(s)+' .rate'),
+        }))
+      : null
+    this.supply=size?new SupplyCard(this.root,me):undefined
+    this.skills=new SkillBar(this.root,me)
+    const era = size
+      ? SIDES.map((s) => {
+          const el = find('.team.' + team(s) + ' .era-row')
+          return {
+            label: el.querySelector('strong')!,
+            points: el.querySelector('small')!,
+          }
+        })
+      : []
+    this.panels=size ? ['#field-book','#office','#choices','#skill-info','#supply-info','#find-card'].map(find) : []
+    const pin = find('.pin'),
+      pinName = find('.pin-name')
+    const parties=size?new SquadHud(this.root):null
+    this.root.classList.remove('commanding')
+    const who = find('#who'),
+      buff = find('.buff')
+    const hp = find('.health i'),
+      hpText = find('.health b')
+    const stamina = find('.energy i'),
+      staminaText = find('.energy b')
+    const alert = find('#warning'),
+      back = find('#return')
     const indicator = find('.ping')
-    const autoButton = find('.auto'), autoText = find('.auto strong')
+    const autoButton = find('.auto'),
+      autoText = find('.auto strong')
+    listenForOrderPreview(this.root)
     const orders = [...this.root.querySelectorAll<HTMLElement>('[data-order]')]
-    const status = find('.order-status'), confirmation = find('#ordered')
+    const status = find('.order-status'),
+      confirmation = find('#ordered')
     let orderTick = -1
-    const minimap = this.root.querySelector('canvas')?.getContext('2d')
+    const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
+    let homeDanger = false
     this.update = (f, ping, auto) => {
-      const h = f.heroes[me], enemy = foe(me)
+      const h = f.heroes[me],
+        enemy = foe(me)
       const waiting = h.act === 'dead' && h.back > 0
-      const max = h.slot >= 0 ? SOLDIER_HP : HERO_HP
-      text(timer,clock(Math.ceil(600 - f.tick / 60)))
+      const max = h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : HERO_HP
+      const view = f.basin,
+        local = view?.teams[me]
+      text(timer, clock(Math.ceil(duration(f.size) - f.tick / 60)))
       for (const s of SIDES) {
         width(bars[s], size ? f.camps[s] / CAMP_HP : f.heroes[s].hp / HERO_HP)
         text(counts[s], String(size ? f.count[s] : Math.ceil(f.heroes[s].hp)))
@@ -85,97 +188,195 @@ export class Hud {
         if (supply) {
           const bar = supply[s]
           const left = f.reserves[s]
-          if (bar.last > left) {
-            bar.added = bar.last-left
-            bar.until = f.tick+120
-          }
-          bar.last = left
+          const cap = view?.teams[s].cap ?? size
+          text(bar.capacity, '/' + cap)
+          const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
+          const limit = ' · ≤' + waveMax(size,!impaired)
+          bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
+          const q=view?.teams[s].supply
           text(bar.remaining,String(left))
-          const arrived = f.tick < bar.until
-          bar.eta.classList.toggle('arrived',arrived)
-          text(bar.eta, arrived ? t('reinforcements') + ' +' + bar.added :
-            !left ? t('exhausted') : f.wave[s] ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') : '')
+          text(bar.cap,'/'+reserveSize(size))
+          text(bar.rate,q?'+'+rate(size,q.active)+perMinute():'')
+          bar.rate.classList.toggle('full',left>=reserveSize(size))
+          const arrived=!!q?.at && f.tick-q.at<150
+          bar.eta.classList.toggle('arrived', arrived)
+          text(
+            bar.eta,
+            arrived
+              ? q?.sent ? t('reinforcements') + ' +' + q.sent : say('Delayed','延迟增援')
+              : !left
+                ? t('exhausted')
+                : f.wave[s]
+                  ? t('nextWave') + ' ' + Math.ceil(f.wave[s]) + t('sec') + (impaired?limit:'')
+                  : '',
+          )
         }
       }
-      text(who,t(waiting ? 'waitingReturn' : h.back ? 'soldier' : 'commander'))
-      text(buff,h.buff > 0 ? t('horn') + ' ' + Math.ceil(h.buff) + t('sec') : '')
-      width(hp,h.hp / max); width(stamina, h.stamina / 100)
+      if (view && local) {
+        for (const s of SIDES) {
+          text(era[s].label, progressText(view, s))
+          const cause=!f.exposed[s] ? '' : !view.teams[s].ground ? say('No troops','无地面兵') :
+            !view.buildings.some(b=>b.owner===s && b.site<0 && b.hp>0 && b.progress===1 && ['yard','bastion','fort','castle'].includes(b.kind)) ?
+              say('Posts lost','外防失守') : say('Breach','已突入')
+          text(era[s].points,join(t('camp')+' '+pct(f.camps[s]/CAMP_HP),cause))
+          era[s].points.classList.toggle('breach',!!cause)
+        }
+        this.progress?.update(f)
+        this.office?.update(f)
+        this.finds?.update(f)
+        pin.setAttribute('aria-pressed', String(!!local.pin))
+        text(pinName, local.pin ? t('unpin') : t('pin'))
+        parties?.update(f,me)
+      }
+      text(
+        who,
+        t(waiting ? 'waitingReturn' : (h.kind ?? (h.back ? 'soldier' : 'commander'))) +
+          (local && !h.back ? ' · ' + t('rank') + ' ' + (local.mastery + 1) : ''),
+      )
+      text(buff, h.buff > 0 ? t('horn') + ' ' + Math.ceil(h.buff) + t('sec') : '')
+      width(hp, h.hp / max)
+      width(stamina, h.stamina / 100)
       text(hpText, Math.ceil(h.hp) + ' / ' + max)
-      text(staminaText,String(Math.floor(h.stamina)))
+      text(staminaText, String(Math.floor(h.stamina)))
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
-      for (const {id,el,number,shade} of skills) {
-        const locked = waiting || (!!h.back && (id === 'rush' || id === 'horn'))
-        const cd = id === 'attack' || id === 'block' ? 0 : h[id]
-        const pct = id === 'attack' || id === 'block' ? 0 : cd / CD[id]
-        el.toggleAttribute('disabled', locked)
-        el.classList.toggle('active', id === 'attack' ? ['light','windup','heavy'].includes(h.act) : h.act === id)
-        shade.style.transform = 'scaleY(' + pct.toFixed(2) + ')'
-        text(number, !locked && cd ? digits(cd) : '')
-      }
+      this.supply?.update(f)
+      this.skills?.update(f)
       autoButton.setAttribute('aria-pressed', String(auto))
-      text(autoText, t(auto ? 'on' : 'off'))
+      text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
+      autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))
+      if(size)autoButton.title=t('autoHelp')
       if (size && orderTick !== h.orderTick) {
         orderTick = h.orderTick
-        for (const el of orders) el.setAttribute('aria-pressed',String(h.order === el.dataset.order))
-        text(confirmation,t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'))
+        for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
+        text(
+          confirmation,
+          t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'),
+        )
       }
       if (size) {
-        const active = h.order === 'hold' ? 'defending' : h.order === 'follow' ? 'following' : 'advancing'
-        text(status,t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+        const active = local?.regrouping
+          ? 'regroup'
+          : h.order === 'hold'
+            ? 'defending'
+            : h.order === 'follow'
+              ? 'following'
+              : 'advancing'
+        text(status, t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
-      confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick-orderTick >= 132
+      confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
+      if (size) status.hidden=!confirmation.hidden
       back.hidden = !h.back
-      if (h.back) text(back, (waiting ? t('waitingReturn') + ' · ' : '') + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
-      const attacking = f.exposed[enemy] && dist2(CAMPS[enemy],h) < (SIEGE_RADIUS + 60)**2
-      const notice = !size || waiting ? '' : attacking ? t('strike') :
-        f.exposed[me] && f.count[me] ? t('warn') : !f.count[enemy] ? t('openCamp') :
-        !f.count[me] ? t('noGuard') : f.exposed[enemy] ? t('strike') :
-        dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60)**2 ? t('bring') : ''
+      if (h.back)
+        text(back, (waiting ? t('waitingReturn') : say('Playing as ', '已接管') + t(h.kind??'soldier')) + ' · ' + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
+      const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
+      // Warn off-camera commanders while an ordinary group still has time
+      // to turn around. The warning never orders or recalls real troops.
+      if(size && view && f.tick-lastTick>=5) {
+        let attackers=0
+        const threshold=Math.max(3,Math.ceil(size*.06))
+        homeDanger=f.armies[enemy].some(u=>!!u.hp && dist2(CAMPS[me],u)<535**2 &&
+          (!!(u.kind && TYPES[u.kind].major)|| ++attackers>=threshold))
+      }
+      const danger=!!size && !waiting && (homeDanger || f.exposed[me] || !f.count[me])
+      const relief=local?.squads.find(q=>q?.mission==='guard'&&dist2(q,CAMPS[me])<65**2)
+      const distress= f.exposed[me] ? say('Camp exposed','主营暴露') : say('Enemy approaching camp','敌军逼近主营')
+      const call = !f.count[me] ? t('noGuard') :
+        relief ? join(distress,relief.state==='march'?say('Returning ','回防中 ')+relief.left:say('Guards ','守军 ')+relief.left) :
+        local && !local.squads.includes(null) ? join(distress,say('Hold 1 · Recall','长按 1 召回小队')) :
+        f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Guard ›','B → 主营 → 派队防守 ›'))
+      const notice =
+        !size || waiting ? '' :
+        danger ? call :
+        attacking ? t('strike') :
+        !f.count[enemy] ? t('openCamp') :
+        f.exposed[enemy] ? t('strike') :
+        dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
       alert.hidden = !notice
-      text(alert,notice)
-      alert.classList.toggle('danger',notice === t('warn') || notice === t('noGuard'))
+      text(alert, notice)
+      alert.classList.toggle('danger', danger)
+      if(danger) alert.dataset.office='protect'
+      else delete alert.dataset.office
+      ;(alert as HTMLButtonElement).disabled=!danger
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
-        drawMap(minimap,f,me)
+        drawMap(minimap, f, me, this.office?.marker)
       }
     }
   }
-  render(f: Frame, ping: number, auto: boolean) { this.update(f,ping,auto) }
+  render(f: Frame, ping: number, auto: boolean) {
+    this.update(f, ping, auto)
+  }
 }
 
-function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
-  const X = g.canvas.width / FIELD.width, Y = g.canvas.height / FIELD.height
-  g.clearRect(0,0,352,184)
+function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:number;y:number}) {
+  const X = g.canvas.width / FIELD.width,
+    Y = g.canvas.height / FIELD.height
+  g.clearRect(0, 0, 352, 184)
   g.fillStyle = '#a7cc8755'
-  g.fillRect(0,0,352,184)
+  g.fillRect(0, 0, 352, 184)
   g.fillStyle = '#f7d69055'
-  g.fillRect(0,82,352,20)
+  g.fillRect(0, 82, 352, 20)
+  if (f.basin) miniDetails(g, f.basin, X, Y, me)
   for (const s of SIDES) {
     g.fillStyle = s ? '#ff735d' : '#69bdff'
     for (const u of f.armies[s]) {
-      if (u.hp) g.fillRect(Math.round(u.x*X)-2, Math.round(u.y*Y)-2,4,4)
+      if (u.hp) g.fillRect(Math.round(u.x * X) - 2, Math.round(u.y * Y) - 2, 4, 4)
     }
     const c = CAMPS[s]
     g.strokeStyle = f.exposed[s] ? '#ffe337' : '#101729'
     g.lineWidth = 3
-    g.fillRect(c.x*X-10, c.y*Y-10,20,20);g.strokeRect(c.x*X-10, c.y*Y-10,20,20)
+    g.fillRect(c.x * X - 10, c.y * Y - 10, 20, 20)
+    g.strokeRect(c.x * X - 10, c.y * Y - 10, 20, 20)
   }
+  if(f.basin) ferryMarks(g,f.basin,X,Y,me)
   const post = f.heroes[me].post
   if (post) {
-    const x = post.x * X, y = post.y * Y
-    g.strokeStyle = '#ffe785';g.lineWidth = 3
-    g.beginPath();g.arc(x,y,guardRadius(f.size)*X,0,Math.PI*2);g.stroke()
-    g.fillStyle = '#131e30';g.fillRect(x-3,y-32,7,33);g.fillRect(x,y-32,23,17)
-    g.fillStyle = '#ffe36e';g.fillRect(x-1,y-30,3,30);g.fillRect(x+1,y-30,20,13)
+    const x = post.x * X,
+      y = post.y * Y
+    g.strokeStyle = '#ffe785'
+    g.lineWidth = 3
+    g.beginPath()
+    g.arc(x, y, guardRadius(f.size) * X, 0, Math.PI * 2)
+    g.stroke()
+    g.fillStyle = '#131e30'
+    g.fillRect(x - 3, y - 32, 7, 33)
+    g.fillRect(x, y - 32, 23, 17)
+    g.fillStyle = '#ffe36e'
+    g.fillRect(x - 1, y - 30, 3, 30)
+    g.fillRect(x + 1, y - 30, 20, 13)
   }
-  for (const s of [foe(me),me]) {
+  for (const s of [foe(me), me]) {
     const h = f.heroes[s]
     if (!h.hp) continue
-    const x = h.x*X, y = h.y*Y
-    g.beginPath();g.moveTo(x,y-12);g.lineTo(x+10,y);g.lineTo(x,y+12);g.lineTo(x-10,y);g.closePath()
+    const x = h.x * X,
+      y = h.y * Y
+    g.beginPath()
+    g.moveTo(x, y - 12)
+    g.lineTo(x + 10, y)
+    g.lineTo(x, y + 12)
+    g.lineTo(x - 10, y)
+    g.closePath()
     g.fillStyle = me === s ? '#ffe852' : s ? '#ff6043' : '#52afff'
-    g.strokeStyle = '#11182a';g.lineWidth = 3
-    g.fill();g.stroke()
+    g.strokeStyle = '#11182a'
+    g.lineWidth = 3
+    g.fill()
+    g.stroke()
+  }
+  if(selected){
+    const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
+    g.save()
+    g.translate(x,y)
+    for(let i=0;i<4;i++){
+      g.rotate(Math.PI/2)
+      for(const [w,c] of [[7,'#121b31'],[3,'#ffea89']] as const){
+        g.strokeStyle=c
+        g.lineWidth=w
+        g.beginPath()
+        g.moveTo(5,14);g.lineTo(14,14);g.lineTo(14,5)
+        g.stroke()
+      }
+    }
+    g.restore()
   }
 }

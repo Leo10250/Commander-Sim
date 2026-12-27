@@ -1,33 +1,73 @@
-import { Application, Sprite, Texture } from 'pixi.js'
+import {library} from './library'
+import { dusk, Weather } from './weather'
+import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
-  CAMPS, MID, RUN_SPEED, SIDES, TILT, bounds, carriesAxe, clamp, dist2, foe, isStrike, movementFactor,
-  type Fighter, type Frame, type Input, type Side, type Vec,
+  CAMPS,
+  MID,
+  RUN_SPEED,
+  SIDES,
+  TILT,
+  bounds,
+  carriesAxe,
+  clamp,
+  dist2,
+  foe,
+  isStrike,
+  movementFactor,
+  type Fighter,
+  type Frame,
+  type Input,
+  type Side,
+  type Vec,
 } from '../game/model'
 import { canvas, knightAtlas, type Pose } from './art'
-import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
+import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
+import { basinAtlas } from './basinArt'
+import { BUILDINGS } from '../game/content'
+import { activeTechnique, choices, contain, wallOffsets } from '../game/map'
+import { artFor, buildingArt } from './scenery'
+import { Feedback } from './feedback'
+import { Ramparts } from './ramparts'
+import { Districts } from './evolution'
 import { Effects } from './effects'
 
 function pose(h: Fighter, now: number): Pose {
   switch (h.act) {
-    case 'stagger': return 'recoil'
-    case 'block': return 'guard'
-    case 'bash': return 'bash'
-    case 'windup': return 'lift'
-    case 'dash': return 'sprint'
-    case 'heavy': return h.time < 0.47 ? 'lift' : 'follow'
-    case 'light': return h.time < 0.1 ? 'lift' : h.time < 0.23 ? 'cut' : 'follow'
-    case 'rush': return h.time < 0.68 ? 'guard' : 'cut'
-    default: return !h.moving ? 'idle' : (now % 260 < 130 ? 'walk' : 'stride')
+    case 'stagger':
+      return 'recoil'
+    case 'block':
+      return 'guard'
+    case 'bash':
+      return 'bash'
+    case 'windup':
+      return 'lift'
+    case 'dash':
+      return 'sprint'
+    case 'heavy':
+      return h.time < 0.47 ? 'lift' : 'follow'
+    case 'light':
+      return h.time < 0.1 ? 'lift' : h.time < 0.23 ? 'cut' : 'follow'
+    case 'rush':
+      return h.time < 0.68 ? 'guard' : 'cut'
+    default:
+      return !h.moving ? 'idle' : now % 260 < 130 ? 'walk' : 'stride'
   }
 }
 
 export class World {
   private app = new Application()
   private floor = new Sprite()
+  private weather=new Weather()
+  private districts = new Districts()
+  private ramparts=new Ramparts()
   private overlay = canvas(1, 1)
-  private effects = new Effects(this.overlay)
+  private feedback = new Feedback()
+  private effects = new Effects(this.overlay,this.feedback)
   private atlas!: ReturnType<typeof knightAtlas>
   private tents: Sprite[] = []
+  private figures = basinAtlas()
+  private props = new Container()
+  private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
   private lands = new Map<boolean, Texture>()
   private previous?: Frame
@@ -48,15 +88,20 @@ export class World {
     const canvasElement = document.createElement('canvas')
     const gl = canvasElement.getContext('webgl2', { alpha: false, antialias: false, stencil: true })
     await this.app.init({
-      width: 1, height: 1, preference: gl ? 'webgl' : 'canvas',
+      width: 1,
+      height: 1,
+      preference: gl ? 'webgl' : 'canvas',
       ...(gl ? { context: gl, canvas: canvasElement } : {}),
-      resolution: 1, antialias: false, autoStart: false, background: '#365c40',
+      resolution: 1,
+      antialias: false,
+      autoStart: false,
+      background: '#365c40',
     })
     this.app.stop()
     const surface = this.app.canvas as HTMLCanvasElement
     host.replaceChildren(surface, this.overlay.canvas)
     this.atlas = knightAtlas()
-    this.app.stage.addChild(this.floor)
+    this.app.stage.addChild(this.floor,this.districts,this.weather)
     for (const side of SIDES) {
       const g = canvas(114, 92)
       g.translate(57, 63)
@@ -68,6 +113,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
+    this.app.stage.addChild(this.ramparts,this.props)
     this.resize()
   }
 
@@ -95,13 +141,19 @@ export class World {
     this.at = this.last = 0
     this.effects.clear()
     this.side = side
-    this.zoom = this.targetZoom = duel ? 1 : 1.1
+    this.zoom = this.targetZoom = duel ? 1 : 0.95
   }
 
   zoomBy(amount: number) {
     this.targetZoom = clamp(this.targetZoom * Math.exp(amount), 0.58, 1.88)
   }
 
+  point(x: number, y: number) {
+    return {
+      x: this.cam.x + (x - this.width / 2) / this.scale,
+      y: this.cam.y + (y - this.height / 2) / this.scale / TILT,
+    }
+  }
   aim(x: number, y: number) {
     const px = x - this.width / 2 - (this.predicted.x - this.cam.x) * this.scale
     const py = y - this.height / 2 - (this.predicted.y - this.cam.y) * this.scale * TILT
@@ -115,60 +167,141 @@ export class World {
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
+    this.feedback.accept(f,this.current,this.side)
     this.previous = this.current
     this.at = now
     this.current = f
     this.effects.add(f.fx, this.side, now)
   }
 
-  private follow(f: Frame, cmd: Input, dt: number, delay: number) {
+  private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
     const speed = RUN_SPEED * movementFactor(h) * (h.back ? 0.84 : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
-    const vx = cmd.dx / mag * speed, vy = cmd.dy / mag * speed
-    const dx = h.x + vx * delay, dy = h.y + vy * delay
+    const vx = (cmd.dx / mag) * speed,
+      vy = (cmd.dy / mag) * speed
+    const dx = h.x + vx * delay,
+      dy = h.y + vy * delay
     if (dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
-      p.x = h.x; p.y = h.y
+      p.x = h.x
+      p.y = h.y
     } else {
       const ease = 1 - Math.exp(-dt * 22)
-      p.x += vx * dt; p.y += vy * dt
-      p.x += (dx - p.x) * ease; p.y += (dy - p.y) * ease
+      p.x += vx * dt
+      p.y += vy * dt
+      p.x += (dx - p.x) * ease
+      p.y += (dy - p.y) * ease
     }
+    if(f.basin)contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
-    p.x = clamp(p.x, box.x, box.right); p.y = clamp(p.y, box.y, box.bottom)
+    p.x = clamp(p.x, box.x, box.right)
+    p.y = clamp(p.y, box.y, box.bottom)
     this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-dt * 20))
     // Equal maximum view area on wide and tall screens.
     const windowScale = Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
-    this.scale = Math.max(windowScale * this.zoom, this.width / (box.right - box.x + 240),
-      this.height / ((box.bottom - box.y) * TILT + 220))
-    const padX = this.width / 2 / this.scale - 96
-    const padY = this.height / 2 / this.scale / TILT - 112
+    this.scale = Math.max(
+      windowScale * this.zoom,
+      this.width / (box.right - box.x + 240),
+      this.height / ((box.bottom - box.y) * TILT + 220),
+    )
+    // Use the same world-to-screen transform for film, aim and clicks. A
+    // camera pinned to the fence must still clear a side inspector and the
+    // bottom hotbar. The tree line fills the extra space behind the panels.
+    const apronSize=apron(duel)
+    const horizontal=(px:number)=>this.width/2/this.scale-(duel?96:Math.min(apronSize.x-14,px/this.scale))
+    const vertical=(px:number)=>(this.height/2/this.scale-(duel?112*TILT:Math.min(apronSize.y-14,px/this.scale)))/TILT
+    const left=horizontal(sidebar ? clamp(this.width*.295,335,446)+76 : clamp(this.width*.22,238,325)+64)
+    const right=horizontal(clamp(this.width*.194,210,310)+115)
+    const top=vertical(Math.min(274,this.height*.36))
+    const bottom=vertical(Math.min(287,this.height*.38))
     const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
-    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + padX, box.right - padX)
-    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + padY, box.bottom - padY)
+    this.cam.x = clamp(this.cam.x + (p.x - this.cam.x) * ease, box.x + left, box.right - right)
+    this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
     const dt = clamp((now - this.last) / 1000, 0, 0.06)
-    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014)
+    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014,sidebar)
     this.last = now
     const age = Math.max(0, now - this.at)
-    const alpha = prior ? clamp(age / Math.max(12, (f.tick - prior.tick) * 1000 / 60), 0, 1) : 1
+    const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
     const shake = reduced ? 0 : this.effects.shake(now)
     const z = this.scale
     const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
     const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
+    if (visible && f.basin) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
+    this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
-    this.floor.position.set(ox - PAD * z, oy - PAD * z)
+    const pad=apron(!f.size)
+    this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
+    this.districts.update(f.basin,ox,oy,z,this.width,this.height)
+    this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
+    this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
+    let props = 0
+    const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
+      const float = name==='observatory'&&!preview&&!reduced? Math.sin(f.tick/31)*2:0
+      const x = ox + at.x * z,
+        y = oy + (at.y * TILT+float) * z
+      if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
+      const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
+      const key = name + s + '/' + era
+      let tex = this.propsArt.get(key)
+      if (!tex) {
+        tex = artFor(name, s, era)
+        this.propsArt.set(key, tex)
+      }
+      let sprite = this.props.children[props++] as Sprite | undefined
+      if (!sprite) {
+        sprite = new Sprite()
+        sprite.anchor.set(0.5, 77 / 98)
+        this.props.addChild(sprite)
+      }
+      sprite.visible = true
+      sprite.texture = tex
+      sprite.position.set(Math.round(x), Math.round(y))
+      sprite.scale.set(scale * z)
+      sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
+    }
+    if (f.basin) {
+      for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
+      for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
+      for (const b of f.basin.buildings) if(!b.vacant && b.span===undefined) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
+      const plot = f.basin.teams[this.side].focus
+      for(const p of choices(f.basin,this.side)) {
+        if (dist2(p,this.predicted)>392**2) continue
+        const active=plot && p.target===plot.target && p.action===plot.action && dist2(p,plot)<1
+        const k=p.action==='mend' ? f.basin.buildings[p.target]?.kind : BUILDINGS.find(k=>k===p.action)
+        if (!k || (!active && ['mend','fort','castle'].includes(p.action))) continue
+        if(active && (k==='gate'||(p.action==='mend'&&f.basin.buildings[p.target]?.span!==undefined)))continue
+        house(p,k,this.side,active?1.53:.88,true)
+        if (active && k==='fort' &&
+            !f.basin.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,p)<84**2))
+          for(const dy of wallOffsets) house({x:p.x,y:p.y+dy},'wall',this.side,1.99,true)
+      }
+    }
+    for (let i = props; i < this.props.children.length; i++) this.props.children[i].visible = false
     let used = 0
-    const show = (at: Vec, s: Side, hero: boolean, state: Pose, dir: number, flash: boolean, faded = false, axe = false, local = false) => {
-      const x = ox + at.x * z, y = oy + at.y * z * TILT
+    const show = (
+      at: Vec,
+      s: Side,
+      hero: boolean,
+      state: Pose,
+      dir: number,
+      flash: boolean,
+      faded = false,
+      axe = false,
+      local = false,
+      gear?: Parameters<typeof this.figures>[0],
+      wild = false,
+    ) => {
+      const x = ox + at.x * z,
+        y = oy + at.y * z * TILT
       if (x < -90 || y < -30 || x > this.width + 90 || y > this.height + 120) return
       let sprite = this.sprites[used]
       if (!sprite) {
@@ -179,12 +312,16 @@ export class World {
       }
       used++
       sprite.visible = true
-      sprite.texture = this.atlas(s, hero, state, flash, axe, local)
+      sprite.texture = gear
+        ? this.figures(gear, s, hero, state, wild,local,hero ? f.basin!.teams[s].era : -1,hero?f.basin!.teams[s]:undefined)
+        : this.atlas(s, hero, state, flash, axe, local)
+      sprite.tint = flash && gear ? 0xff9891 : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
       const unitScale = z * (f.size ? 1 : 1.24)
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
     }
+    const majors:(()=>void)[]=[]
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
@@ -192,25 +329,93 @@ export class World {
     }) as [Fighter, Fighter]
     for (const s of SIDES) {
       const t = this.tents[s]
-      t.visible = !!f.size
+      t.visible = !!f.size && !f.basin?.teams[s].era
       t.scale.set(z * LAND_SCALE)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       const prev = prior?.armies[s]
-      for (let i = 0; i < f.size; i++) {
+      for (let i = 0; i < f.armies[s].length; i++) {
         const u = f.armies[s][i]
         if (!u.hp) continue
         const before = prev?.[i]
-        const p = before && before.hp && dist2(before, u) < 10000 ?
-          { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha } : u
-        const raised = i === f.chops[s]?.slot
-        const state = raised ? 'lift' : u.swing > 0 ? (u.swing > 0.11 ? 'cut' : 'follow') :
-          u.moving ? ((now + i * 83) % 340 < 170 ? 'walk' : 'stride') : 'idle'
-        show(p, s, false, state, u.dir, u.hurt > 0.07, !raised && dist2(p, this.predicted) < 36 ** 2,carriesAxe(i))
+        const p =
+          before && before.hp && dist2(before, u) < 10000
+            ? { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha }
+            : u
+        const raised = i === f.chops[s]?.slot || f.basin?.zones.some((q) => q.owner === s && q.source === i)
+        const state = raised
+          ? 'lift'
+          : u.swing > 0
+            ? u.swing > 0.11
+              ? 'cut'
+              : 'follow'
+            : u.moving
+              ? (now + i * 83) % 340 < 170
+                ? 'walk'
+                : 'stride'
+              : 'idle'
+        const tech = f.basin?.teams[s]
+        const mounted =
+          u.kind === 'dragon' &&
+          tech?.phase === 3 &&
+          tech.path === 'mythic' &&
+          activeTechnique(f.basin!,s) === 'industry' &&
+          tech.assetSlot !== i
+        if(tech?.major===i){
+          // Keep both majors above common ranks, below the two players.
+          const pose=tech.majorState.mode==='exposed'?'recoil':state
+          majors.push(()=>show(p,s,false,pose,u.dir,u.hurt>.07,
+             !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind))
+          continue
+        }
+        show(
+          p,
+          s,
+          false,
+          state,
+          u.dir,
+          u.hurt > 0.07,
+          !raised && dist2(p, this.predicted) < 36 ** 2,
+          carriesAxe(i),
+          false,
+          mounted ? 'mountedDragon' : u.kind,
+        )
       }
     }
-    for (const s of [foe(this.side),this.side]) {
+    if (f.basin) {
+      for (const m of f.basin.creatures) {
+        if (!m.hp) continue
+        const casting = f.basin.zones.some((q) => q.source === -m.id - 2)
+        show(
+          m,
+          0,
+          false,
+          casting ? 'lift' : m.hit > 0.09 ? 'cut' : (now + m.id * 42) % 420 < 210 ? 'walk' : 'stride',
+          m.dir,
+          m.hit > 0.12,
+          dist2(m,this.predicted)<36**2,
+          false,
+          false,
+          m.kind,
+          true,
+        )
+      }
+    }
+    for(const draw of majors)draw()
+    for (const s of [foe(this.side), this.side]) {
       const h = heroes[s]
-      if (h.hp) show(h, s, !h.back, pose(h, now), h.dir, h.hurt > 0.09, h.invuln > 0 && h.act !== 'dash', carriesAxe(h.slot),s === this.side)
+      if (h.hp)
+        show(
+          h,
+          s,
+          !h.back,
+          h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now),
+          h.dir,
+          h.hurt > 0.09,
+          h.invuln > 0 && h.act !== 'dash',
+          carriesAxe(h.slot),
+          s === this.side,
+          h.kind ?? h.weapon,
+        )
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()

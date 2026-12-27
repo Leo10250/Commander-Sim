@@ -10,11 +10,12 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/notices.mjs",
-    "deploy": "npm run build && gh-pages -d dist/client --nojekyll",
+    "deploy": "npm run build && gh-pages -d dist/client --dest progression-v1 --add --nojekyll",
     "start": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
-    "bench": "tsx bench/match.ts"
+    "bench": "tsx bench/match.ts",
+    "pace": "tsx bench/pace.ts"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.0",

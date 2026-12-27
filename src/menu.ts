@@ -1,31 +1,55 @@
-import { ARMIES, clock, type Army, type Frame, type Side } from './game/model'
-import { supplyText, t, zh, type Word } from './i18n'
+import { attackShape } from './game/weapons'
+import { armoring, recoverRate } from './game/skillRules'
+import { thumbnail } from './view/scenery'
+import { miniFigure } from './view/basinArt'
+import { join, say, pct, rateChange, siteName } from './view/insight'
+import { seniority } from './game/doctrine'
+import { eraName } from './view/reference'
+import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game/model'
+import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
+import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
-import { icon, crown, type Glyph } from './view/icons'
+import { library, libraryTitle } from './view/library'
+import { guidance } from './view/guidance'
+import { icon, crown, sigil, type Glyph } from './view/icons'
 
 export type Settings = { auto: boolean; reduced: boolean; audio: boolean }
-export type Setup = { solo: boolean; host: boolean; size: Army; code: string; ready: boolean; linked: LinkState }
+export type Setup = {
+  plan: Loadout
+  drill?: EventName | 'intro'
+  solo: boolean
+  host: boolean
+  size: Army
+  code: string
+  ready: boolean
+  linked: LinkState
+}
 
 export const btn = (action: string, word: Word, primary = false, disabled = false) =>
   `<button type="button" data-act="${action}" class="btn ${primary ? 'gold' : ''}" ${disabled ? 'disabled' : ''}><span>${t(word)}</span></button>`
-export const small = (act: string, glyph: Glyph, word: Word) => `<button type="button" data-act="${act}" class="utility" aria-label="${t(word)}" title="${t(word)}">${icon(glyph)}</button>`
+export const small = (act: string, glyph: Glyph, word: Word) =>
+  `<button type="button" data-act="${act}" class="utility" aria-label="${t(word)}" title="${t(word)}">${icon(glyph)}</button>`
 
 export function toolbar(audio: boolean) {
   const full = !!document.fullscreenElement
   return `<button class="language utility" data-act="language" aria-label="${t('toggleLanguage')}">${icon('globe')}<span>${zh ? 'English' : '简体中文'}</span></button>
-  ${small('sound',audio ? 'sound' : 'mute',audio ? 'soundOff' : 'soundOn')}
-  ${document.fullscreenEnabled ? small('screen', full ? 'windowed' : 'fullscreen',full ? 'windowed' : 'fullscreen') : ''}`
+  ${small('sound', audio ? 'sound' : 'mute', audio ? 'soundOff' : 'soundOn')}
+  ${document.fullscreenEnabled ? small('screen', full ? 'windowed' : 'fullscreen', full ? 'windowed' : 'fullscreen') : ''}`
 }
 
 export function title() {
-  const entry = (id: 'create'|'join'|'solo') => `<button type="button" class="btn entry ${id === 'create' ? 'gold' : ''}" data-act="${id}">
+  const entry = (
+    id: 'create' | 'join' | 'solo',
+  ) => `<button type="button" class="btn entry ${id === 'create' ? 'gold' : ''}" data-act="${id}">
     ${icon(id)}<span>${t(id)}</span>${icon('arrow')}</button>`
   return `<div class="title-wrap">
     <h1 class="logo" aria-label="${t('title')}">${crown}
       ${zh ? '<strong class="cn">军团统帅</strong>' : '<strong>COMMANDER</strong><em><i></i>SIM<i></i></em>'}
     </h1>
+    <div class="playtest-name"><i></i> ${t('playtest')} <i></i></div>
     <nav class="entries">${entry('create')}${entry('join')}${entry('solo')}</nav>
-    <button type="button" data-act="help" class="help">${icon('book')}${t('controls')}</button>
+    <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
+    <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
   </div>`
 }
 
@@ -35,18 +59,60 @@ export function panel(heading: Word, contents: string, exit = 'home', style = ''
    <div class="content">${contents}</div></section>`
 }
 
-export function toggle(id: 'auto'|'reduced', checked: boolean) {
+export function toggle(id: 'auto' | 'reduced', checked: boolean) {
   return `<button type="button" class="toggle" data-act="${id}" role="switch" aria-checked="${checked}">
-    <span><b>${t(id)}${id === 'auto' ? ' <kbd>F</kbd>' : ''}</b>
+    <span><b>${t(id)}${id === 'auto' ? ' <kbd>O</kbd>' : ''}</b>
     <small>${t(id === 'auto' ? 'autoHelp' : 'reducedHelp')}</small></span>
     <i aria-hidden="true"></i></button>`
 }
 
 export function joiner(code: string) {
-  return panel('join', `<p>${t('enter')}</p><form id="codeform" autocomplete="off">
+  return panel(
+    'join',
+    `<p>${t('enter')}</p><form id="codeform" autocomplete="off">
     <input name="code" id="code" maxlength="12" placeholder="– – – – – –" value="${code}" aria-label="${t('roomCode')}" spellcheck="false" autocapitalize="characters" inputmode="text">
     <p id="invalid" role="alert" hidden>${t('invalid')}</p>
-    <button type="submit" class="btn gold"><span>${t('join')}</span></button></form>`)
+    <button type="submit" class="btn gold"><span>${t('join')}</span></button></form>`,
+  )
+}
+
+function pick(label: Word, values: readonly Word[], key: Word, locked = false) {
+  return `<label class="pick"><span>${t(label)}</span><select data-pick="${label}" ${locked ? 'disabled' : ''}>${values
+    .map((v) => `<option value="${v}" ${key === v ? 'selected' : ''}>${t(v)}</option>`)
+    .join('')}</select></label>`
+}
+function fieldPlan(s: Setup) {
+  const { plan } = s
+  const locked = s.ready && !s.host
+  const side = s.host ? 0 : 1
+  const { weapon, armor, specialty } = plan
+  const base = attackShape({ weapon, back: 0 }, 'light')
+  const metric = (label: string, value: number | string) =>
+    `<div><strong>${value}</strong><small>${label}</small></div>`
+  const take = Math.round((armoring(armor) - 1) * 100)
+  const rate = Number((base.recovery * recoverRate(armor)).toFixed(2))
+  const skill = {
+    berserker: 'attack',
+    warlord: 'horn',
+    guardian: 'bash',
+    assassin: 'dash',
+    ranger: 'rush',
+  } as const
+  return `<section class="loadout ${s.host ? 'blue' : 'red'}">
+    <div class="armory">
+      <div class="mannequin" aria-hidden="true"><div></div>${miniFigure(weapon, side, false, 0, true, plan)}</div>
+      <div class="profile">
+        <h3>${t('outfit')}</h3>
+        <div class="kit-stats">${metric(say('Light hit', '轻击伤害'), Math.round(base.damage))}${metric(say('Reach', '攻击距离'), base.reach)}${metric(say('Recovery', '收招'), rate + t('sec'))}</div>
+      </div>
+    </div>
+    <div class="armory-options">
+     <div>${sigil(weapon === 'bow' ? 'shot' : 'attack')}<div>${pick('weapon', WEAPONS, weapon, locked)}<small>${detail(weapon)}</small></div></div>
+     <div>${sigil('block')}<div>${pick('armor', ARMORS, armor, locked)}<small>${join(detail(armor), take !== 0 && say('Damage taken ', '受到伤害 ') + (take > 0 ? '+' : '') + take + '%')}</small></div></div>
+     <div>${sigil(skill[specialty])}<div>${pick('specialty', CLASSES, specialty, locked)}<small>${detail(specialty)}</small></div></div>
+    </div>
+    <div class="plan-note"><div aria-hidden="true">${thumbnail('foundry', side, 1)}${thumbnail('sanctuary', side, 1)}${thumbnail('lodge', side, 1)}</div><span>${t('choiceTip')}</span></div>
+   </section>`
 }
 
 export function lobby(s: Setup, auto: boolean) {
@@ -54,69 +120,291 @@ export function lobby(s: Setup, auto: boolean) {
   const seat = (h: boolean) => {
     const me = h === s.host
     const label = h ? 'host' : 'guest'
-    const status = h || joined ? me ? 'you' : 'opponent' : 'waiting'
-    return `<div class="seat ${h ? 'blue' : 'red'}"><span class="badge">${icon('people')}</span>
+    const status = h || joined ? (me ? 'you' : 'opponent') : 'waiting'
+    return `<div class="seat ${h ? 'blue' : 'red'}"><span class="seat-portrait">${miniFigure('warrior', h ? 0 : 1)}</span>
       <div><b>${t(status)}</b><small>${t(h ? 'blue' : 'red')} · ${t(label)}</small></div>
-      ${h || s.ready ? icon('check') : ''}</div>`
+      ${h || s.ready ? '<span class="seat-ready" title="' + t('ready') + '">' + icon('check') + '</span>' : '<i></i>'}</div>`
   }
-  const seatInfo = s.solo ? '' : `<div class="roomcode">
+  const seatInfo = s.solo
+    ? ''
+    : `<div class="roomcode">
     <div><small>${t('roomCode')}</small><strong id="room-code">${s.code}</strong></div>
-    ${small('copyCode','copy','copyCode')}
+    ${small('copyCode', 'copy', 'copyCode')}
     <button class="link" data-act="copyLink">${t('copyLink')}</button></div>
-    <div class="seats">${seat(true)}${seat(false)}</div>`
-  const controls = s.host ? `<fieldset><legend>${t('size')}</legend><div class="segments">${
-    ARMIES.map(n=>`<button type="button" data-act="size" data-n="${n}" aria-pressed="${n===s.size}">${n || t('duel')}</button>`).join('')
-  }</div></fieldset>` : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.size || t('duel')}</strong></div>`
-  const go = s.host ? btn('start','start',true, !s.solo && (!joined || !s.ready)) : btn('ready', s.ready ? 'unready' : 'readyUp',!s.ready)
-  const hint = s.solo ? '' : s.host ? !joined ? t('share') : !s.ready ? t('waitReady') : '' : s.ready ? t('waitHost') : t('hostSize')
-  return panel(s.solo ? 'solo' : 'private', `${seatInfo}
-      ${controls}
-      <div class="brief"><span class="badge">${icon(s.size ? 'create' : 'solo')}</span>
+    <div class="seats two-seats">${seat(true)}${seat(false)}</div>`
+  const controls = s.host
+    ? `<fieldset><legend>${t('size')}</legend><div class="segments">${ARMIES.map(
+        (n) =>
+          `<button type="button" data-act="size" data-n="${n}" aria-pressed="${n === s.size}">${n || t('duel')}</button>`,
+      ).join('')}</div></fieldset>`
+    : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.size || t('duel')}</strong></div>`
+  const go = s.host
+    ? btn('start', 'start', true, !s.solo && (!joined || !s.ready))
+    : btn('ready', s.ready ? 'unready' : 'readyUp', !s.ready)
+  const hint = s.solo
+    ? ''
+    : s.host
+      ? !joined
+        ? t('share')
+        : !s.ready
+          ? t('waitReady')
+          : ''
+      : s.ready
+        ? t('waitHost')
+        : t('hostSize')
+  return panel(
+    s.solo ? 'solo' : 'private',
+    `<div class="room-side">${seatInfo}
+      <div class="brief"><span class="arena-art">${s.size ? thumbnail('capital', 1, 2) : miniFigure('sword', 1, false, 0, true)}</span>
         <div><b>${t(s.size ? 'armyName' : 'duelName')} · ${t('arena')}</b>
         <p>${t(s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
-        ${s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}
-        <p>${t(s.size ? 'tipArmy' : 'tipDuel')}</p></div>
+        ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
-      ${toggle('auto',auto)}
-      ${hint ? `<p class="status" role="status">${hint}</p>` : ''}
-      ${go}`,'home','lobby')
+      <div class="setup-size">${controls}${s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
+      ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['intro', 'randomEvent', ...EVENTS], s.drill ?? 'randomEvent')}</div>` : ''}
+      ${toggle('auto', auto)}
+      <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
+      ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,
+    'home',
+    s.size ? 'lobby basin-lobby' : 'lobby',
+  )
 }
 
 export function guide() {
-  const item = (label:string, key:Word) => `<div><dt>${label}</dt><dd>${t(key)}</dd></div>`
-  const row = (label:Word, words: Word[]) => `<article><h3>${t(label)}</h3>${words.map(w => `<p>${t(w)}</p>`).join('')}</article>`
-  return panel('controls', `<div class="guide-layout">
-    <div><h3>${t('keys')}</h3><dl>
-      ${item('W A S D', 'walk')}${item('Shift + W A S D','march')}${item(t('mouse'),'target')}
-      ${item(t('leftClick') + ' / J', 'attackInfo')}${item(t('rightClick') + ' / K','blockInfo')}
-      ${item(t('space'),'dashInfo')}${item('Q','bashInfo')}${item('E','rushInfo')}${item('R','hornInfo')}
-      ${item('F','auto')}${item('1 / 2 / 3','explainOrders')}${item(t('scroll') + ' / ±','zoom')}${item('Esc','menu')}
-    </dl><article class="order-guide"><h3>${t('orders')}</h3><p>${t('ordersTip')}</p></article></div>
-    <div class="tips">${row('trackpad',['moveTip','autoTip'])}${row('combat',['guardTip','powerTip','axeTip'])}${row('army',['campTip','respawnTip','winTip'])}</div>
-  </div>`,'closeHelp','guide')
+  const item = (label: string, key: Word) => `<div><dt><kbd>${label}</kbd></dt><dd>${t(key)}</dd></div>`
+  const row = (label: string, words: Word[]) =>
+    `<article><h3>${label}</h3>${words.map((w) => `<p>${t(w)}</p>`).join('')}</article>`
+  const entry = (image: string, label: string, short: string) =>
+    `<li>${image}<div><b>${label}</b><span>${short}</span></div></li>`
+  const samples = (...examples: string[]) => `<ul class="manual-examples">${examples.join('')}</ul>`
+  const pages = [
+    {
+      label: t('combat'),
+      art: miniFigure('sword', 0, false, 0, true),
+      keys: [
+        item('W A S D', 'walk'),
+        item(t('mouse'), 'target'),
+        item(t('leftClick') + ' / J', 'attackInfo'),
+        item(t('rightClick') + ' / K', 'blockInfo'),
+        item(t('space'), 'dashInfo'),
+        item('Q', 'bashInfo'),
+        item('E', 'rushInfo'),
+        item('R', 'hornInfo'),
+        item('I', 'inspectSkills'),
+        item('O', 'auto'),
+        item(t('scroll') + ' / ±', 'zoom'),
+        item('Esc', 'menu'),
+      ],
+      advice:
+        row(t('trackpad'), ['moveTip', 'autoTip']) +
+        row(say('Read the attack', '看准出手时机'), ['guardTip', 'powerTip', 'axeTip']),
+    },
+    {
+      label: t('army'),
+      aside: row(t('dispatch'), ['dispatchTip']),
+      art: miniFigure('archer'),
+      keys: [
+        item('Shift + W A S D', 'march'),
+        item('1 / 2 / 3', 'explainOrders'),
+        item('4', 'pinKey'),
+        item('T', 'tKey'),
+        item('Z', 'supplyKey'),
+      ],
+      advice:
+        row(t('orders'), ['ordersTip']) +
+        row(say('Hold your camp', '守住主营'), ['campTip', 'respawnTip', 'winTip']),
+    },
+    {
+      label: say('Building', '建造'),
+      aside: samples(
+        entry(thumbnail('barracks', 0, 0), t('barracks'), say('Recruit reserves over time', '持续补充预备兵')),
+        entry(thumbnail('range', 0, 0), t('range'), say('More archers from II', '时代 II 起提高弓手比例')),
+        entry(thumbnail('tower', 0, 0), t('tower'), say('Automatic fire near the site', '自动攻击附近敌人')),
+        entry(
+          thumbnail('ferry', 0, 0),
+          t('ferry'),
+          say('B → Ferry raid · Cross in 4s after gathering', '按 B 选渡河突袭，集结后 4 秒渡河'),
+        ),
+      ),
+      art: thumbnail('castle', 0, 2),
+      keys: [item('B', 'buildingAction'), item('F', 'use'), item('X', 'editKey'), item('Z', 'supplyKey')],
+      advice:
+        row(t('goals'), ['goalsTip', 'buildingGuide', 'buildTip']) +
+        row(say('From bastion to castle', '从堡垒到城堡'), ['upgradeGuide', 'editTip']),
+    },
+    {
+      label: say('Eras & events', '时代与事件'),
+      aside: samples(
+        entry(thumbnail('foundry', 0, 1), t('foundry'), say('Industry · Tank or UFO', '工业 · 坦克或飞碟')),
+        entry(
+          thumbnail('sanctuary', 0, 1),
+          t('sanctuary'),
+          say('Arcane · Wizard or dragon', '奥术 · 巫师或巨龙'),
+        ),
+        entry(thumbnail('lodge', 0, 1), t('lodge'), say('Savage · Troll or titan', '蛮荒 · 巨魔或泰坦')),
+      ),
+      art: miniFigure('dragon'),
+      keys: [
+        item('B', 'buildingAction'),
+        item('F', 'use'),
+        item('V', 'salvageAction'),
+        item('L', 'bookAction'),
+      ],
+      advice:
+        row(t('primary'), ['pathTip', 'rankTip']) +
+        row(say('Watch the sky', '留意天色'), ['worldTip', 'moonGuide', 'discoveryGuide']),
+    },
+  ]
+  return panel(
+    'controls',
+    `<nav class="manual-choices" aria-label="${t('controls')}">
+    ${pages.map(({ label, art }, i) => `<button type="button" data-manual="${i}" aria-controls="manual-${i}" aria-pressed="${i === 0}">${art}${label}</button>`).join('')}
+  </nav><div class="manual-body">${pages.map(({ keys, advice, aside }, i) => `<section class="guide-layout" id="manual-${i}" ${i ? 'hidden' : ''}><div><h3>${t('keys')}</h3><dl>${keys.join('')}</dl>${aside ?? ''}</div><div class="tips">${advice}</div></section>`).join('')}</div>`,
+    'closeHelp',
+    'guide',
+  )
+}
+export function readGuide(button: HTMLButtonElement) {
+  const root = button.closest('.guide')
+  if (!root) return
+  for (const key of root.querySelectorAll('[data-manual]'))
+    key.setAttribute('aria-pressed', String(key === button))
+  for (const sheet of root.querySelectorAll<HTMLElement>('.guide-layout'))
+    sheet.hidden = sheet.id !== button.getAttribute('aria-controls')
+  root.querySelector('.manual-body')?.scrollTo(0, 0)
 }
 
 export function pause(solo: boolean, settings: Settings, host: boolean) {
-  return panel(solo ? 'paused' : 'menu', `${solo ? '' : `<p class="status">${t('unpaused')}</p>`}
+  return panel(
+    solo ? 'paused' : 'menu',
+    `${solo ? '' : `<p class="status">${t('unpaused')}</p>`}
    ${toggle('auto', settings.auto)}${toggle('reduced', settings.reduced)}
-   ${btn('resume','resume',true)}${btn('help','controls')}
-   ${host ? btn('change',solo ? 'changeSize' : 'backToLobby') : ''}
-   <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`, 'resume')
+   <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
+   <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
+   ${btn('resume', 'resume', true)}${btn('help', 'controls')}
+   ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
+   <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,
+    'resume',
+  )
 }
 
 export function confirmLeave(solo: boolean, reset: boolean) {
-  return panel('confirmLeave',`<p>${t(solo ? 'endSolo' : reset ? 'endRound' : 'endRoom')}</p>
-    ${btn('cancel','cancel',true)}${reset ? btn('endRound',solo ? 'changeSize' : 'backToLobby') : btn('home','leaveGame')}`,'cancel')
+  return panel(
+    'confirmLeave',
+    `<p>${t(solo ? 'endSolo' : reset ? 'endRound' : 'endRoom')}</p>
+    ${btn('cancel', 'cancel', true)}${reset ? btn('endRound', solo ? 'changeSize' : 'backToLobby') : btn('home', 'leaveGame')}`,
+    'cancel',
+  )
 }
 
-export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host:boolean) {
+function honor(f: Frame, s: Side) {
+  const team = f.basin!.teams[s]
+  const slot = team.captain
+  const unit = f.armies[s][slot]
+  if (slot < 0 || !unit || !team.exploits) return ''
+  const kind = unit.kind ?? 'warrior'
+  const level = seniority({ merit: team.exploits })
+  const rank = level ? t(level === 2 ? 'elite' : 'veteran') : say('Soldier', '士兵')
+  const achievements = join(
+    team.captainKills > 0 && t('captainDowns') + ' ' + team.captainKills,
+    team.captainRescues > 0 && t('rescued') + ' ' + team.captainRescues,
+    team.captainStands > 0 && t('lastStand'),
+  )
+  return `<div class="captain">
+    <i>${miniFigure(kind, s)}</i>
+    <div><small>${t('captain')} · №${team.captainSerial}</small>
+     <strong>${t(kind)} · ${rank}</strong>
+     ${achievements ? '<span>' + achievements + '</span>' : ''}
+    </div>
+    <div class="service"><strong>${team.exploits}</strong><span>${t('merit')}</span></div>
+    <small>${say('4 Veteran · 10 Elite · Honors last one battle', '4 点老兵 · 10 点精锐 · 荣誉仅限本局')}</small>
+  </div>`
+}
+function turningPoints(f: Frame, s: Side) {
+  const v = f.basin
+  if (!v?.record) return ''
+  const e = s ? 0 : 1,
+    team = v.record[s],
+    rival = v.record[e]
+  const home = !!team.breach
+  const hit = team.breach ?? rival.breach,
+    loss = team.setback
+  const lines: { at: number; what: string; detail: string }[] = []
+  if (hit)
+    lines.push({
+      at: hit.at,
+      what: home ? say('Home first hit', '我方主营首次受创') : say('Enemy camp first hit', '敌方主营首次受创'),
+      detail: join(
+        say('Ground', '地面兵力') +
+          ' ' +
+          (home ? hit.ground : hit.attackers) +
+          ' / ' +
+          (home ? hit.attackers : hit.ground),
+        !hit.posts && say('Posts lost', '外防全失'),
+      ),
+    })
+  if (team.empty !== undefined)
+    lines.push({
+      at: team.empty,
+      what: say('First empty reserve', '预备兵首次耗尽'),
+      detail: say('Recruited', '累计征募') + ' +' + v.teams[s].supply.produced + say(' total', ''),
+    })
+  if (loss)
+    lines.push({
+      at: loss.at,
+      what: join(
+        loss.site === -2 ? say('Several sites', '多处据点') : siteName(v, loss.site),
+        say('Barracks offline', '兵营停产'),
+      ),
+      detail: rateChange(f.size, loss.from, loss.to, true),
+    })
+  return `<div class="turning"><header><b>${say('Army losses', '军队阵亡')}</b><strong>${say('You', '我方')} ${team.losses} / ${say('Enemy', '敌方')} ${rival.losses}</strong></header>${lines
+    .sort((a, b) => a.at - b.at)
+    .map(
+      (line) => `<div><time>${clock(line.at / 60)}</time><span>${line.what}</span><b>${line.detail}</b></div>`,
+    )
+    .join('')}</div>`
+}
+export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host: boolean) {
   const result = f.outcome === 'draw' ? 'draw' : f.outcome === side ? 'victory' : 'defeat'
-  const detail: Word = f.tick >= 36000 ? 'timeUp' : result === 'draw' ? 'tied' :
-    result === 'victory' ? f.size ? 'victoryArmy' : 'victoryDuel' : f.size ? 'defeatArmy' : 'defeatDuel'
-  const stat = (text:Word, n:number|string) => `<div><b>${n}</b><small>${t(text)}</small></div>`
-  return panel(result,`<p>${t(detail)}</p>
-    <div class="stats">${f.size ? stat('kills',f.heroes[side].kills) : ''}${stat('time',clock(f.tick / 60))}${f.size ? stat('downs',f.heroes[side].downs) : ''}</div>
-    ${btn('again',solo ? 'againSolo' : again ? 'awaitAgain' : other ? 'accept' : 'again', true,again)}
-    ${host ? btn('change',solo ? 'changeSize' : 'backToLobby') : ''}
-    <button class="link" data-act="home">${t(solo ? 'home' : 'leave')}</button>`,'','results ' + result)
+  const detail: Word =
+    f.tick >= duration(f.size) * 60
+      ? 'timeUp'
+      : result === 'draw'
+        ? 'tied'
+        : result === 'victory'
+          ? f.size
+            ? 'victoryArmy'
+            : 'victoryDuel'
+          : f.size
+            ? 'defeatArmy'
+            : 'defeatDuel'
+  const stat = (text: Word, n: number | string) => `<div><b>${n}</b><small>${t(text)}</small></div>`
+  const team = f.basin?.teams[side]
+  return panel(
+    result,
+    `<p>${t(detail)}</p>
+    ${
+      team
+        ? `<div class="verdict"><span>${join(eraName(team.era), team.phase >= 2 && team.path ? t(team.path) : team.phase >= 1 && team.primary ? t(team.primary) : '')}</span>
+       <span>${say('Camp', '主营')} ${pct(f.camps[side] / CAMP_HP)} · ${say('Enemy', '敌方')} ${pct(f.camps[side ? 0 : 1] / CAMP_HP)}</span></div>`
+        : ''
+    }
+    <div class="stats">${f.size ? stat('kills', f.heroes[side].kills) : ''}${stat('time', clock(f.tick / 60))}${f.size ? stat('downs', f.heroes[side].downs) : ''}</div>
+    ${
+      team
+        ? `<div class="stats recap">${stat('sitesTaken', team.captures)}${stat('rescued', team.rescues)}${stat('parries', team.parries)}
+        ${stat('firstArchers', team.firstBow ? clock(team.firstBow / 60) : '—')}</div>
+        ${turningPoints(f, side)}
+        ${honor(f, side)}
+        <button type="button" class="recap-book" data-act="library">${icon('book')} ${libraryTitle()}${library.acquired ? ' +' + library.acquired : ''} ${icon('arrow')}</button>`
+        : ''
+    }
+    <div class="result-actions">
+    ${btn('again', solo ? 'againSolo' : again ? 'awaitAgain' : other ? 'accept' : 'again', true, again)}
+    ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
+    </div><button class="link" data-act="home">${t(solo ? 'home' : 'leave')}</button>`,
+    '',
+    'results ' + result,
+  )
 }
