@@ -22,6 +22,7 @@ export type Recruitment = {
   at: number
   forward: number
   destination: number
+  back: number
   origin: Rear
 }
 export const initialSupply = (): Recruitment => ({
@@ -35,6 +36,7 @@ export const initialSupply = (): Recruitment => ({
   forward: 0,
   destination: -1,
   origin: 'camp',
+  back: 0,
 })
 
 // One productive barracks per site, including the home camp. A captured
@@ -61,9 +63,8 @@ export const countBits = (n: number) => {
 export class RecruitmentOffice {
   private mask = [0, 0]
   constructor(private b: Basin) {}
-  tick(s: Side) {
+  refresh(s: Side) {
     const { game, teams } = this.b,
-      stored = game.army.reserves,
       r = teams[s].supply
     const mask = productionMask(this.b, s)
     if (mask !== this.mask[s]) {
@@ -79,6 +80,12 @@ export class RecruitmentOffice {
       this.mask[s] = mask
       r.active = next
     }
+  }
+  tick(s: Side) {
+    this.refresh(s)
+    const { game, teams } = this.b,
+      stored = game.army.reserves,
+      r = teams[s].supply
     const cap = reserveSize(game.size)
     if (stored[s] >= cap) {
       r.progress = 0
@@ -112,15 +119,15 @@ export class RecruitmentOffice {
   }
   // Reach the assembly grounds via one of the two home lanes. During a
   // siege search back towards the edge, never jump to the far side of a line.
-  private rear(s: Side, i: number): Vec | undefined {
+  private rear(s: Side, i: number, used: Vec[] = []): Vec | undefined {
     const home = CAMPS[s]
-    for (let j = 0; j < 24; j++) {
-      const n = (i + j) % 24
+    for (let j = 0; j < 100; j++) {
+      const n = (i + j) % 100
       const p = {
-        x: home.x - sign(s) * (92 + ((n >> 1) % 3) * 32),
-        y: home.y + (n % 2 ? 1 : -1) * (282 + Math.floor(n / 6) * 61),
+        x: home.x - sign(s) * (59 + ((n >> 1) % 5) * 21),
+        y: home.y + (n % 2 ? 1 : -1) * (282 + Math.floor(n / 10) * 20),
       }
-      if (this.clear(s, p)) return p
+      if (!used.some((q) => dist2(q, p) < 16 ** 2) && this.clear(s, p)) return p
     }
     return undefined
   }
@@ -134,6 +141,7 @@ export class RecruitmentOffice {
     const max = rally ? Math.ceil(this.b.waveLimit(s) / 2) : 0
     const lane = this.home(s)
     let forward = 0,
+      back = 0,
       origin = lane
     for (let i = 0; i < due; i++) {
       let p: Vec | undefined
@@ -143,7 +151,7 @@ export class RecruitmentOffice {
           y = Math.floor(n / 5) * 17
         if (rally && forward < max) {
           const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
-          if (this.clear(s, end)) {
+          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) {
             p = end
             forward++
             break
@@ -151,12 +159,15 @@ export class RecruitmentOffice {
         }
         if (lane === 'camp') {
           const end = { x: home.x + sign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
-          if (this.clear(s, end)) p = end
+          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) p = end
         }
       }
       if (!p) {
-        p = this.rear(s, i)
-        if (p) origin = 'rear'
+        p = this.rear(s, i, points)
+        if (p) {
+          origin = 'rear'
+          back++
+        }
       }
       if (!p) break
       points.push(p)
@@ -168,6 +179,7 @@ export class RecruitmentOffice {
       r.forward = forward
       r.destination = forward && rally ? this.b.sites.indexOf(rally) : -1
       r.origin = origin
+      r.back = back
       if (forward) t.escort = false
     }
     return points

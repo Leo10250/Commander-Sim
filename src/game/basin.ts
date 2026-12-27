@@ -6,6 +6,7 @@ import {
   FIELD,
   MID,
   SIEGE_RADIUS,
+  REPLACEMENT_DELAY,
   SIDES,
   dist2,
   foe,
@@ -252,6 +253,7 @@ export class Basin implements BasinView {
   }
 
   arrive(u: Infantry, _index: number, point: Vec) {
+    u.vacantUntil=undefined
     u.kind = basic(u.slot)
     u.trained = u.detached = false
     u.speed = u.base * TYPES[u.kind].speed
@@ -295,6 +297,7 @@ export class Basin implements BasinView {
     if (TYPES[k].major) this.teams[u.side].major = u.slot
   }
   lost(u: Infantry) {
+    u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
     const t = this.teams[u.side]
     if (t.crew === u.slot) t.crew = -1
     if (t.major === u.slot) {
@@ -538,7 +541,7 @@ export class Basin implements BasinView {
         t.squad.y = goal.y
       }
       this.strengths[s] = this.game.army.count(h)
-      this.supply.tick(s)
+      this.supply.refresh(s)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
       if (this.game.tick % 12 === 0) {

@@ -1,4 +1,4 @@
-import { SKILLS, strikePower, hitLimit, structureFactor } from './skillRules'
+import { splashBuilding,splashHero,splashTroop,duelPower,SKILLS, strikePower, hitLimit, structureFactor } from './skillRules'
 import { rotateWounded } from './rotation'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -179,7 +179,7 @@ export class Skirmish {
       if (s === z.owner) continue
       const h = g.heroes[s]
       if (h.hp && affected(z, h)) {
-        const damage = k === 'fire' ? 12 : Math.round(p * (normalShot(k) ? 2.4 : 1.77))
+        const damage = k === 'fire' ? 12 : normalShot(k)?Math.round(p*2.4):splashHero(p)
         g.hitHero(h, origin, damage, k === 'fire' ? 0 : 14, k === 'fire' ? undefined : 'special')
         if (!h.hp && !h.back && z.owner !== -1) b.gain(z.owner, actor && 'formation' in actor ? actor : undefined)
       }
@@ -190,15 +190,15 @@ export class Skirmish {
           u.stun = 6
           continue
         }
-        const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : p * 0.74, origin)
+        const killed = this.hurt(u, z.owner === -1 || k === 'towerShot' ? p : splashTroop(p), origin)
         if (killed && actor && 'merit' in actor) actor.merit++
-        if (k === 'trap') u.stun = 1.6
+        if (k === 'trap') u.stun = SKILLS.trapStun
       }
       if (k === 'shell' || k === 'slam' || k === 'spell' || k === 'charge' || k === 'bolt' || k === 'beam') {
         for (const post of b.buildings) {
           if (post.owner !== s || !post.hp || !affected(z, post, buildingRadius(post.kind))) continue
           if (z.owner === -1 && k === 'beam') b.land.disable(post, 8)
-          else b.land.hit(post, p * (k === 'shell' ? 7 : 2), z.owner,origin)
+          else b.land.hit(post, k==='shell'?p*7:splashBuilding(p), z.owner,origin)
         }
       }
     }
@@ -398,7 +398,7 @@ export class Skirmish {
         b.land.hit(victim, power * structural, s,h)
         if (move === 'bash') this.stop(victim, true)
       } else {
-        const impact = move === 'light' && whole && !enemy.back ? Math.round(power * 0.56) : power
+        const impact = move === 'light' && whole && !enemy.back ? duelPower(power) : power
         g.hitHero(enemy, h, impact, spec.push, move)
         if (!enemy.back && enemy.hp === 0) b.gain(s, h.slot >= 0 ? b.units(s)[h.slot] : undefined)
       }

@@ -42,6 +42,7 @@ for (const n of [40, 100, 250] as const) {
       step(1)
       assert.equal(game.army.reserves[0], reserveSize(n) - 1)
       assert.equal(blue.supply.progress, n * 11)
+      game.tick = 36000 // synthetic balance fixture advances the recruitment ledger directly
       assert.deepEqual(unpack(pack(game)).basin!.teams[0].supply, blue.supply)
     },
   )
@@ -151,6 +152,7 @@ for (const n of [40, 100, 250] as const) {
     const u = left[0]
     u.hp = 0
     game.fallen(u)
+    u.vacantUntil = 0
     u.rest = 0
     game.army.wave[0] = 0.001
     tick(2)
@@ -187,4 +189,53 @@ test('invalid economic summaries and over-cap storage are rejected', () => {
   }
   game.army.reserves[0] = 21
   assert.throws(() => unpack(pack(game)), /Bad frame/)
+})
+
+for (const size of [100, 250] as const)
+  test('a recruit ready at exactly 20 s catches the due wave at ' + size, () => {
+    const { b, blue, game, left, tick } = field(size, {}, 'merchant')
+    b.creatures = []
+    game.army.reserves[0] = 0
+    b.land.add(0, -1, 'barracks', CAMPS[0], true)
+    for (const u of left.slice(0, 10)) {
+      u.hp = 0
+      game.fallen(u)
+    }
+    tick(1200)
+    assert.equal(blue.supply.sent, size / 50)
+    assert.equal(game.army.reserves[0], 0)
+  })
+test('one safe rear lane disperses an entire 250-player wave and a blocked home can still send a forward half', () => {
+  const { b, blue, rival, right } = field(250)
+  b.creatures = []
+  Object.assign(rival, CAMPS[0])
+  Object.assign(right[0], { x: 88, y: 562 })
+  const full = b.supply.plan(0, 38)
+  assert.equal(full.length, 38)
+  for (const p of full) assert(!full.some((q) => q !== p && dist2(p, q) < 16 ** 2))
+  Object.assign(right[1], { x: 88, y: 1290 })
+  b.sites[0].owner = 0
+  blue.rally = 0
+  assert.equal(b.supply.plan(0, 38).length, 19)
+  assert.equal(blue.supply.forward, 19)
+  assert.equal(blue.supply.back, 0)
+})
+
+test('survivors over a reduced cap cannot convert a fresh death into a mature vacant slot', () => {
+  const { b, blue, game, hero, left, tick } = field(40, {}, 'merchant')
+  b.creatures = []
+  const yard = b.land.add(0, -1, 'training', { x: 360, y: 1356 }, true)
+  tick(2400)
+  assert.equal(game.army.count(hero), 48)
+  b.land.disable(yard, 28)
+  for (const u of left.slice(0, 9)) {
+    u.hp = 0
+    game.fallen(u)
+  }
+  tick(1194)
+  left[9].hp = 0
+  game.fallen(left[9])
+  tick(6)
+  assert.equal(blue.supply.sent, 1)
+  assert.equal(game.army.count(hero), 39)
 })

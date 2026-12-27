@@ -176,9 +176,7 @@ test('after a Blood Moon, an escort moves an existing wave to an outpost and spe
   assert.equal(game.army.reserves[0], 20)
   left[0].hp = 0
   game.fallen(left[0])
-  left[0].rest = 0
-  game.army.wave[0] = 0.01
-  tick(2)
+  tick(1200)
   assert.equal(game.army.count(hero), 40)
   assert.equal(game.army.reserves[0], 19)
   assert(!blue.escort)

@@ -68,11 +68,12 @@ export class SupplyCard {
       : say('No vacancies', '现役已满')
     const target = join(
       team.waveSite >= 0 && siteName(v, team.waveSite) + ' ≤' + Math.ceil(cap / 2),
-      lane(q.rear),
+      q.rear==='blocked'&&team.waveSite>=0?say('Home blocked','主营受阻'):lane(q.rear),
     )
     const last = join(
       q.forward > 0 && siteName(v, q.destination) + ' +' + q.forward,
-      q.sent > q.forward && lane(q.origin) + ' +' + (q.sent - q.forward),
+      q.sent > q.forward+q.back && lane('camp') + ' +' + (q.sent - q.forward-q.back),
+      q.back>0 && lane('rear')+' +'+q.back,
     )
     const row = (a: string, b: string | number) => `<div><span>${a}</span><strong>${b}</strong></div>`
     const html = `<header>${t(s ? 'red' : 'blue')} · ${say('Recruitment & waves', '征兵与增援')}<kbd>Z / Esc</kbd></header>

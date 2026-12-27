@@ -125,6 +125,10 @@ function valid(s: Summary) {
   )
     return false
   for (const side of SIDES) {
+    const q=s.basin?.teams[side].supply
+    if(q && (q.at>s.tick || (q.change && q.change.at>s.tick) ||
+      q.produced>Math.floor(s.tick*s.size*11/360000) ||
+      (q.progress && s.reserves[side]===reserveSize(s.size)))) return false
     const h = s.heroes[side],
       c = s.chops[side]
     if (

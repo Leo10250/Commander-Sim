@@ -51,6 +51,7 @@ export interface Infantry extends Unit {
   vy: number
   wait: number
   rest: number
+  vacantUntil?: number
   speed: number
   row: number
   formation: Vec
@@ -253,8 +254,11 @@ export class Army {
     const waiting = this.troops[s]
       .filter((u) => !u.hp && u.slot !== hero.slot && u.slot < cap && u.rest <= 1e-6)
       .sort((a, b) => a.rest - b.rest)
+    // A training ground loss can leave high-numbered soldiers still on
+    // the field. Spare low slots cannot bypass a fresh casualty's timer.
+    const recent=basin?this.troops[s].reduce((n,u)=>n+Number(!u.hp && (u.vacantUntil??0)>basin.game.tick),0):0
     const limit = Math.min(
-      available,
+      Math.max(0,available-recent),
       this.reserves[s],
       basin?.waveLimit(s) ?? waveLimit(this.total),
       waiting.length,
@@ -283,7 +287,11 @@ export class Army {
   // decisions so an army cannot march through the grid during the search.
   update(world: ArmyWorld) {
     if (!this.total) return
-    for (const hero of world.heroes) this.advanceWave(hero, world.basin)
+    // A new recruit who finishes at the wave boundary can leave immediately.
+    for (const hero of world.heroes) {
+      world.basin?.supply.tick(hero.side)
+      this.advanceWave(hero, world.basin)
+    }
     this.linkGrid()
     if (world.basin) {
       const basin = world.basin

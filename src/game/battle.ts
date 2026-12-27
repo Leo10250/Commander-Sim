@@ -587,6 +587,7 @@ export class Battle {
     h.y = where.y
     h.invuln = 1.2
     h.hp = HERO_HP
+    h.parry = 0
     h.stamina = 100
     h.hurt = 0
     this.mem[side] = memory()

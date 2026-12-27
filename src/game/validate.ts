@@ -27,13 +27,13 @@ const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
 
 function validSupply(r:Recruitment,n:number) {
   const lane=(v:unknown)=>v==='camp'||v==='rear'||v==='blocked'
-  return !!r && integer(r.active,0,11) && integer(r.progress,0,FULL_RECRUIT-1) &&
+  return !!r && integer(r.active,0,5) && integer(r.progress,0,FULL_RECRUIT-1) &&
     integer(r.produced,0,4*n) && integer(r.sent,0,waveMax(n,true)) &&
-    integer(r.forward,0,Math.min(r.sent,Math.ceil(waveMax(n,true)/2))) &&
+    integer(r.back,0,r.sent-r.forward) && integer(r.forward,0,Math.min(r.sent,Math.ceil(waveMax(n,true)/2))) &&
     integer(r.destination,r.forward?0:-1,r.forward?9:-1) && integer(r.at,0,72000) &&
     lane(r.rear) && lane(r.origin) && (r.change===null || (!!r.change &&
       integer(r.change.site,-2,9) && integer(r.change.at,0,72000) &&
-      integer(r.change.from,0,11) && integer(r.change.to,0,11) && r.change.from!==r.change.to))
+      integer(r.change.from,0,5) && integer(r.change.to,0,5) && r.change.from!==r.change.to))
 }
 function validTarget(p:Plot,view:BasinView) {
   const key=p.action
