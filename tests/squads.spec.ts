@@ -46,8 +46,11 @@ test('trackpad and keyboard command all three squads independently, including re
   await expect.poll(async () => (await state(h)).heroes[1].x).toBeLessThan(start - 75)
   await g.keyboard.up('a')
   await expect(g.locator('[data-act=auto]')).toHaveAttribute('aria-pressed', 'true')
+  // Exercise a hold (>230 ms), even when the optional screenshot is disabled.
+  await g.waitForTimeout(270)
   await shot(g, 'v1-party-aim-zh')
   await g.keyboard.up('t')
+  await expect(plan).toBeHidden()
   await expect.poll(async () => (await squads())[0]?.start).toBe(30)
   await h.keyboard.press('t')
   await h.keyboard.press('ArrowRight')
