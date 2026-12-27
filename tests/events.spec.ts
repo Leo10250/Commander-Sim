@@ -44,6 +44,10 @@ for (const [name, english, chinese] of [
       await expect(g.locator('.global')).toContainText(chinese)
       await expect(h.locator('.global')).toContainText('Incoming')
       await expect(g.locator('.global')).toContainText('预警')
+      if(name==='blood'){
+        await expect(g.locator('.global')).toContainText('100')
+        await expect(h.locator('.global')).toContainText('Both flanks')
+      }
       await expect.poll(async () => (await state(h)).basin!.event?.left ?? 0).toBeLessThan(2.5)
       const both = async (id: string) =>
         Promise.all([shot(h, 'v1-' + name + '-' + id + '-en'), shot(g, 'v1-' + name + '-' + id + '-zh')])

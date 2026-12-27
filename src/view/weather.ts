@@ -5,7 +5,7 @@ import { localEncounter } from '../game/calendar'
 import { canvas, type Brush } from './art'
 
 const light: Record<EventName, [number, number, string]> = {
-  blood: [0x510432, 0.44, '#ff866a'],
+  blood: [0x69031d, 0.48, '#ff866a'],
   orcs: [0x4b1a14, 0.29, '#ffbc6a'],
   migration: [0x723008, 0.28, '#ffb765'],
   invasion: [0x171350, 0.52, '#79ffff'],
@@ -268,7 +268,7 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
       g.lineWidth = 3 / z
       g.setLineDash([12, 6])
       g.beginPath()
-      const radius = e.name === 'eruption' ? 140 : 82
+      const radius = e.name === 'eruption' ? 140 : e.name==='blood'?142:82
       g.ellipse(x, y, radius, radius * TILT, 0, 0, Math.PI * 2)
       g.stroke()
       g.setLineDash([])

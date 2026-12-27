@@ -316,25 +316,6 @@ export class World {
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
       return { ...h, x: pos.x, y: pos.y, dir }
     }) as [Fighter, Fighter]
-    if (f.basin) {
-      for (const m of f.basin.creatures) {
-        if (!m.hp) continue
-        const casting = f.basin.zones.some((q) => q.source === -m.id - 2)
-        show(
-          m,
-          0,
-          false,
-          casting ? 'lift' : m.hit > 0.09 ? 'cut' : (now + m.id * 42) % 420 < 210 ? 'walk' : 'stride',
-          m.dir,
-          m.hit > 0.12,
-          false,
-          false,
-          false,
-          m.kind,
-          true,
-        )
-      }
-    }
     for (const s of SIDES) {
       const t = this.tents[s]
       t.visible = !!f.size && !f.basin?.teams[s].era
@@ -386,6 +367,25 @@ export class World {
           carriesAxe(i),
           false,
           mounted ? 'mountedDragon' : u.kind,
+        )
+      }
+    }
+    if (f.basin) {
+      for (const m of f.basin.creatures) {
+        if (!m.hp) continue
+        const casting = f.basin.zones.some((q) => q.source === -m.id - 2)
+        show(
+          m,
+          0,
+          false,
+          casting ? 'lift' : m.hit > 0.09 ? 'cut' : (now + m.id * 42) % 420 < 210 ? 'walk' : 'stride',
+          m.dir,
+          m.hit > 0.12,
+          dist2(m,this.predicted)<36**2,
+          false,
+          false,
+          m.kind,
+          true,
         )
       }
     }

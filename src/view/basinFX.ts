@@ -427,6 +427,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (!p.hp) continue
     const elite=p.kind==='chief'||p.kind==='caller'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'||p.kind==='colossus'
     if (elite&&!v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
+    if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
     if (p.kind !== 'guard' || p.hp < p.max)
       bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)
     else text(p, -24, '◆', violet, 12)

@@ -7,8 +7,8 @@ const health: Record<Creature, number> = {
   guard: 71,
   wolf: 49,
   raider: 68,
-  zombie: 86,
-  caller: 382,
+  zombie: 39,
+  caller: 342,
   chief: 410,
   invader: 114,
   drake: 423,
@@ -20,6 +20,9 @@ const health: Record<Creature, number> = {
 // Both banks get the same total cost. Extra troops can concentrate
 // substantially more ranged fire, but not in proportion to army size.
 export const tier = (size: number) => (size < 100 ? 0 : size < 250 ? 1 : 2)
+// Per bank. The initial tide and the lifetime infection allowance are separate.
+export const tide = (size: number) => [24, 50, 100][tier(size)]
+export const curseCap = (size: number) => Math.ceil(size * 0.12)
 export function vitality(kind: Creature, size: number, stage: number, local: boolean) {
   const hp = health[kind]
   if (local) return hp
@@ -65,6 +68,10 @@ export class Graveyards {
         points[s] = at
         best = count
       }
+      // The opposite flank stays visible throughout the warning. A fight
+      // near the south road can pull the main outbreak south even when
+      // the calendar had originally selected the north.
+      points.push({ x: s ? FIELD.width - 604 : 604, y: points[s].y < MID.y ? FIELD.height - 158 : 158 })
     }
     return points
   }

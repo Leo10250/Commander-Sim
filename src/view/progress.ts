@@ -1,4 +1,5 @@
 import { portrait,omen } from './weather'
+import { tide } from '../game/raids'
 import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
 import { nearEdit,structuresAt,town,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
@@ -214,14 +215,18 @@ export class Progress {
       const minor=localEncounter(ev.name)
       const point=ev.points[s]??ev.points[0]
       const location=ev.name==='boss'||ev.name==='freeze'?say('River','河道'):
-        ev.name==='merchant'?say('Trade road','商道'):point? t(point.y<930?'north':'south'):say('Both banks','两岸')
+        ev.name==='merchant'?say('Trade road','商道'):ev.name==='eruption'?say('Marked vents','喷发区'):ev.name==='blood'?say('Both flanks','南北两路'):point?t(point.y<930?'north':'south'):say('Both banks','两岸')
       const name=ev.name==='blood'&&ev.active&&ev.left>ev.duration-5?say('Blood Moon rises','血月降临'):t(ev.name)
+      const remaining=(unit:string)=>v.creatures.reduce((sum,u)=>sum+Number(u.hp>0&&u.kind===unit),0)
+      const callers=ev.name==='blood'?remaining('caller'):0
+      const zombies=ev.name==='blood'?(ev.active?remaining('zombie'):tide(f.size)*2):0
       this.put('.global b',join(ev.active?location:say('Incoming','预警'),!ev.active&&location,Math.ceil(ev.left)+t('sec')))
-      this.put('.global strong',name)
+      this.put('.global strong',join(name, ev.name==='blood' && (say('Horde ','尸群 ')+zombies)))
       this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):
-        ev.name==='blood'?(!ev.active?say('The fallen will rise. Protect troops from bites.','阵亡者将复苏。保护军队，防止感染。'):
-        v.bites.some(q=>q.side===s)?say('Bash the source to stop infection','盾击感染源可救下士兵'):
-        ev.stage>=2?say('Kill the caller to stop new outbreaks','击杀召尸者，阻止新一波复苏'):say('Break the curse · Kill the caller','击杀召尸者，解除诅咒')):detail(ev.name))
+        ev.name==='blood'?(!ev.active?say('Cover front and rear','前后夹击，保护军营'):
+        v.bites.some(q=>q.side===s)?say('Bash the source to save the bitten','盾击感染源，救下伤兵'):
+        callers?say(`Slay callers (${callers}) to scatter packs`,`击杀召尸者（余 ${callers}）驱散尸群`):say('Hordes retreating','尸群正在溃退')):
+        ev.active&&((ev.name==='orcs'&&!remaining('chief'))||(ev.name==='boss'&&!remaining('overlord')))?say('Threat repelled','威胁已解除'):detail(ev.name))
       panel.classList.toggle('incoming',!ev.active)
       panel.classList.toggle('minor',minor)
       if(panel.dataset.event!==ev.name){
@@ -234,7 +239,7 @@ export class Progress {
       (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))
     const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     this.put('#threatened',danger? join('! '+t(danger.kind),danger.down>0?t('disabled'):pct(danger.hp/danger.max),
-      endangered && join(siteName(v,endangered.site),say('Defend','速援')),danger.kind==='yard'&&!endangered&&lossText(f,s,'yard',danger)):rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
+      endangered && join(siteName(v,endangered.site),ev?.name==='eruption'&&ev.active&&ev.points.some(p=>dist2(p,endangered)<210**2)?say('Avoid lava','避开熔岩'):say('Defend','速援')),danger.kind==='yard'&&!endangered&&lossText(f,s,'yard',danger)):rally?say('Rally unsafe · Check Z','集结地有危险 · 按 Z 查看'):'',true)
     const nextPoint=team.focus
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {

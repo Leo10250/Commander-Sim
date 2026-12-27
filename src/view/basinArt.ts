@@ -25,6 +25,22 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     b: '#8c4b37',
     a: '#c58341',
   }
+  if(id==='zombie'){
+    // A forward lean, dragging feet and glowing hands read even when the
+    // blood-moon grade turns the ground the same hue as the Red army.
+    const z={...p,a:'#76f9bc',h:'#ceffdb',s:'#369475',b:'#37505c',r:'#ff455d',c:'#91538d',d:'#522857',l:'#dec5a0'}
+    oval(g,'#2e122e91',0,0,10,3)
+    const lean=pose==='cut'?4:go?2:0
+    rect(g,ink,-6-Number(go),-5,5,6)
+    rect(g,ink,go?1:0,-6,5,7)
+    rect(g,z.s,-5-Number(go),-5,2,4)
+    rect(g,z.b,go?2:1,-5,3,3)
+    stamp(g,['..#######..','.#sccdddc#.','#ccdlcldd##','#cdlllddcd#','#ddclddddd#','#c#dd#d##c#','##.##.#..#.'],-6+lean,-10,z)
+    stamp(g,['...######....','..#hhaaaa##..','.#hhaaaaaas#.','#sahaassaaa#.','#saaa###aa###','#saas#rrsa#r#','.##aasaaaas#.','..#sasa####..','..#ssa#lhl#..','...#######...'],-5+lean,go?-18:-19,z)
+    stamp(g,['.#####......##..','#hhha########h##','#aaaahaaaaaaha##','#sssaassssssaa#.','.##############.'],-6+lean,go?-9:-10,z)
+    if(pose==='cut')stamp(g,['..##','##a#','#sa#','#as#','###.'],12,-12,z)
+    return
+  }
   if(apparatus(g,id,s,pose))return
   if (['ufo', 'saucer', 'interceptor'].includes(id)) {
     oval(g, '#15334266', 0, 1, 15, 4)

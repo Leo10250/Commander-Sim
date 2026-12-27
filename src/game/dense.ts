@@ -124,7 +124,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   if (s.rows !== 1 || !b) throw new Error('Bad frame')
   s.fx = read<Effect>(s.fx, fx, 96)
   b.buildings = read<Structure>(b.buildings, buildings, 160, 11)
-  b.creatures = read<Mob>(b.creatures, mobs, 180)
+  b.creatures = read<Mob>(b.creatures, mobs, 300)
   b.zones = read<Zone>(b.zones, zones, 64, 10)
   b.bites = read<Bite>(b.bites, bites, 120)
   b.loot = read<Loot>(b.loot, loot, 50)

@@ -26,7 +26,7 @@ function full() {
     p.beds = { major: true, regular: 3, closed: false }
   }
   for (let i = 0; i < 50; i++) b.land.drop('survivors', { x: 1149.25, y: 1409.375 })
-  for (let i = b.creatures.length; i < 180; i++)
+  for (let i = b.creatures.length; i < 300; i++)
     b.creatures.push({
       id: 501 + i,
       x: 2289.565,

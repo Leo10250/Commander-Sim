@@ -60,7 +60,7 @@ export function validBasin(v: BasinView, n: number) {
     v.sites.length !== 10 ||
     !list(v.buildings, MAX_BUILDINGS) ||
     !list(v.loot, 50) ||
-    !list(v.creatures, 180) ||
+    !list(v.creatures, 300) ||
     !list(v.zones, 64) ||
     !list(v.bites, 120) ||
     !integer(v.stage, 0, 3) ||
@@ -156,7 +156,7 @@ export function validBasin(v: BasinView, n: number) {
       !integer(v.event.stage,0,3) ||
       !number(v.event.warning,0,180) ||
       !integer(v.event.duration,1,90) ||
-      !list(v.event.points,2) || !v.event.points.every(point) ||
+      !list(v.event.points,v.event.name==='blood'?4:2) || !v.event.points.every(point) ||
       !number(v.event.left,0,v.event.active?v.event.duration:v.event.warning) ||
       typeof v.event.active !== 'boolean' ||
       !integer(v.event.route, 0, 1))

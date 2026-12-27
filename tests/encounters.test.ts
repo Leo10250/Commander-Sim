@@ -63,7 +63,7 @@ test('infection has a hard cap, and dawn clears pending marks without refunding 
     u.hp = 0
     game.fallen(u)
   }
-  assert.equal(b.creatures.filter((m) => m.kind === 'zombie').length, 16)
+  assert.equal(b.creatures.filter((m) => m.kind === 'zombie').length, 58)
   b.wild.bite(left[30], zombie)
   assert.equal(b.bites.length, 0)
   b.wild.damage(zombie, 1000, 0, true)
@@ -213,9 +213,13 @@ test('the two mirrored late callers retain a separate infection budget even at s
         }
       }
     }
-    tick(135)
-    assert.deepEqual(b.bites.map((q) => q.side).sort(), [0, 1])
-    assert.equal(b.bites.length + b.creatures.filter((m) => m.kind === 'zombie').length, 16)
+    // The caller now starts one rank behind its horde. Wait for its
+    // telegraphed first impact, before the melee line arrives.
+    tick(160)
+    const sides = [0, 1].map((side) => b.bites.filter((q) => q.side === side).length)
+    assert(sides[0] > 0)
+    assert.equal(sides[0], sides[1])
+    assert(b.bites.length + b.creatures.filter((m) => m.kind === 'zombie').length <= 58)
   }
 })
 
@@ -290,7 +294,7 @@ test('outbreak warnings lock onto the busiest graveyard and remain fixed while t
   b.wild.schedule('blood', 1)
   const points = b.event!.points
   assert.deepEqual(points[0], { x: 1220, y: 746 })
-  assert.equal(points.length, 2)
+  assert.equal(points.length, 4)
   tick(60)
   assert(b.event!.active)
   assert(b.creatures.some((m) => m.kind === 'zombie' && dist2(m, points[0]) < 10 ** 2))
@@ -312,18 +316,53 @@ test('a retreat during an eruption takes soldiers out of danger for the rest of 
   assert(dist2(at, original) < 80 ** 2)
   assert(unpack(pack(game)).basin!.event?.active)
 })
-test('an outbreak cannot replace an endless chain of killed conversions',()=>{
- const {b,left,game,zombie}=outbreak(100)
- for(const u of left.slice(0,20)){
-   b.wild.bite(u,zombie)
-   if(!b.bites.length)break
-   u.hp=0
-   game.fallen(u)
-   b.wild.damage(b.creatures.at(-1)!,9999,1)
- }
- assert.equal(game.army.count(game.heroes[0]),88)
- b.wild.bite(left[21],zombie)
- assert.equal(b.bites.length,0)
- b.wild.bite(left[22],b.creatures.find(m=>m.kind==='zombie'&&m.hp&&m.x>MID.x)!)
- assert.equal(b.bites.length,1)
+test('an outbreak cannot replace an endless chain of killed conversions', () => {
+  const { b, left, game, zombie } = outbreak(100)
+  for (const u of left.slice(0, 20)) {
+    b.wild.bite(u, zombie)
+    if (!b.bites.length) break
+    u.hp = 0
+    game.fallen(u)
+    b.wild.damage(b.creatures.at(-1)!, 9999, 1)
+  }
+  assert.equal(game.army.count(game.heroes[0]), 88)
+  b.wild.bite(left[21], zombie)
+  assert.equal(b.bites.length, 0)
+  b.wild.bite(left[22], b.creatures.find((m) => m.kind === 'zombie' && m.hp && m.x > MID.x)!)
+  assert.equal(b.bites.length, 1)
+})
+
+test('four outbreaks land at their warned points with independent callers and bounded loot', () => {
+  for (const n of [40, 100, 250] as const) {
+    const { b, tick, left, blue, game } = field(n)
+    b.creatures = []
+    b.wild.schedule('blood', 1, 1)
+    const points = b.event!.points
+    assert.equal(points.length, 4)
+    for (const s of [0, 1]) assert((points[s].y - MID.y) * (points[s + 2].y - MID.y) < 0)
+    tick(60)
+    const mobs = b.creatures.filter((m) => m.kind === 'zombie')
+    assert.equal(mobs.length, n === 40 ? 48 : n === 100 ? 100 : 200)
+    const callers = b.creatures.filter((m) => m.kind === 'caller')
+    assert.equal(callers.length, 4)
+    assert(new Set(mobs.map((m) => [Math.round(m.x), Math.round(m.y)].join(','))).size === mobs.length)
+    const local = points.map((p) => mobs.find((m) => dist2(m, p) < 12 ** 2)!)
+    assert(local.every(Boolean))
+    for (const i of [0, 2]) b.wild.bite(left[i], local[i])
+    assert.equal(b.bites.length, 2)
+    b.wild.damage(callers.find((m) => dist2(m, points[0]) < 90 ** 2)!, 10000, 0)
+    assert.deepEqual(
+      b.bites.map((q) => q.slot),
+      [2],
+    )
+    const loot = b.loot.length
+    tick(245)
+    assert(!b.creatures.includes(local[0]))
+    assert(b.creatures.includes(local[2]))
+    const reward = blue.points
+    b.wild.damage(callers.find((m) => m.x < MID.x && m.hp)!, 10000, 0)
+    assert.equal(b.loot.length, loot)
+    assert.equal(blue.points, reward)
+    assert(unpack(pack(game)).basin!.event?.active)
+  }
 })

@@ -1,4 +1,4 @@
-import { Graveyards, ground, hazard, tier, vitality } from './raids'
+import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
 import { Calendar, worldStage } from './calendar'
 import { contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
@@ -21,6 +21,7 @@ const STEP = 1 / 30
 type Memory = {
   home: Vec
   approach: Side
+  lane: number
   site: number
   cool: number
   stun: number
@@ -43,14 +44,16 @@ export class Encounters {
   private hazardAt = 0
   private cadence = 0
   private turnLimit: number
-  private outbreak = new Map<number, Side>()
-  private raised = [0,0]
+  private outbreak = new Map<number, Memory>()
+  private summoned = false
+  private callerSpoils = new Set<Side>()
+  private raised = [0, 0]
   constructor(b: Basin) {
     this.b = b
     this.clock = new Calendar(() => b.calendarRoll())
-    this.turnLimit = Math.floor(b.game.size / 5)
+    this.turnLimit = tide(b.game.size) + curseCap(b.game.size)
   }
-  private create(kind: Creature, p: Vec, approach: Side, site = -1) {
+  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0) {
     const hp = vitality(kind, this.b.game.size, this.b.event?.stage ?? 0, site >= 0)
     const m: Mob = {
       x: p.x,
@@ -63,17 +66,19 @@ export class Encounters {
       hit: 0,
       mark: -1,
     }
-    if (kind === 'caller' || kind === 'zombie') this.outbreak.set(m.id, approach)
     this.b.creatures.push(m)
-    this.state.set(m, {
+    const memory: Memory = {
       home: { x: p.x, y: p.y },
       approach,
+      lane,
       site,
       cool: this.b.random() * 0.8,
       stun: 0,
       returning: false,
       engaged: [0, 0],
-    })
+    }
+    this.state.set(m, memory)
+    if (kind === 'caller' || kind === 'zombie') this.outbreak.set(m.id, memory)
     return m
   }
   start() {
@@ -99,10 +104,29 @@ export class Encounters {
     event.points = this.graves.entries(this.b, event)
     this.b.event = event
   }
+  private tide(s: Side, lane: number, count: number, extra = false) {
+    const b = this.b,
+      center = b.event!.points[s + 2 * lane]
+    const dy = center.y < MID.y ? 1 : -1
+    const cols = count > 40 ? 11 : count > 20 ? 9 : 5
+    for (let i = 0; i < count; i++) {
+      const col = i % cols,
+        row = Math.floor(i / cols)
+      const loc = {
+        x: center.x + sign(s) * (Math.ceil(col / 2) * (col % 2 ? -1 : 1) * 23 + (row % 2) * 9),
+        y: center.y + dy * (row * 21 + (col % 3) * 3),
+      }
+      this.create('zombie', ground(b, loc), s, -1, lane)
+    }
+    if (!extra)
+      this.create('caller', ground(b, { x: center.x - sign(s) * 55, y: center.y - dy * 28 }), s, -1, lane)
+  }
   private begin(name: EventName, route: number) {
     const b = this.b
     this.active.clear()
     this.raised.fill(0)
+    this.summoned = false
+    this.callerSpoils.clear()
     this.cadence = 0
     this.hazardAt = b.game.tick + 32
     const level = tier(b.game.size)
@@ -140,8 +164,10 @@ export class Encounters {
       if (name === 'bandits') army('raider', n)
       if (name === 'merchant') b.land.drop('relic', pos)
       if (name === 'blood') {
-        army('zombie', [5, 11, 24][level] + advanced)
-        this.create('caller', { x: pos.x - sign(s) * 55, y: pos.y }, s)
+        const total = tide(b.game.size),
+          first = Math.round(total * 0.62)
+        this.tide(s, 0, first)
+        this.tide(s, 1, total - first)
       }
       if (name === 'orcs') {
         army('invader', [4, 6, 10][level] + advanced)
@@ -202,6 +228,19 @@ export class Encounters {
       !b.creatures.some((m) => m.hp && this.state.get(m)?.site === -1 && !this.state.get(m)?.returning)
     )
       event.left = 2
+    // Surviving callers can raise one smaller tide from their own marked
+    // graves. Neither reinforcements nor bites can overflow the bank.
+    if (!this.summoned && event.name === 'blood' && event.duration - event.left >= 17 && event.left > 9) {
+      this.summoned = true
+      for (const m of b.creatures)
+        if (m.hp && m.kind === 'caller') {
+          const { approach, lane, returning } = this.state.get(m)!
+          if (returning) continue
+          const available = tide(b.game.size) - this.atRisk(approach)
+          const count = Math.min(available, Math.ceil(tide(b.game.size) * (lane ? 0.12 : 0.19)))
+          if (count > 0) this.tide(approach, lane, count, true)
+        }
+    }
     if (this.hazardAt > b.game.tick) return
     this.hazardAt =
       b.game.tick + (event.name === 'eruption' || event.name === 'boss' || event.name === 'storm' ? 421 : 296)
@@ -252,29 +291,36 @@ export class Encounters {
       kind === 'caller' ||
       kind === 'saucer'
     ) {
-      for (const side of SIDES)
-        if (state.engaged[side] >= m.max * 0.12) {
-          b.award(side, 'bossSlain', m.id)
-          b.earn(b.game.heroes[side], 5)
-        }
-      b.land.drop(
-        kind === 'overlord'
-          ? 'device'
-          : kind === 'chief'
-            ? 'survivors'
-            : kind === 'drake'
-              ? 'egg'
-              : kind === 'saucer'
-                ? 'emitter'
-                : 'relic',
-        m,
-      )
+      // Two independent local rally points, one progression and loot
+      // budget per bank. Taking down either one is enough for credit.
+      const spoils = kind !== 'caller' || !this.callerSpoils.has(state.approach)
+      if (kind === 'caller') this.callerSpoils.add(state.approach)
+      if (spoils)
+        for (const side of SIDES)
+          if (state.engaged[side] >= m.max * 0.12) {
+            b.award(side, 'bossSlain', m.id)
+            b.earn(b.game.heroes[side], 5)
+          }
+      if (spoils)
+        b.land.drop(
+          kind === 'overlord'
+            ? 'device'
+            : kind === 'chief'
+              ? 'survivors'
+              : kind === 'drake'
+                ? 'egg'
+                : kind === 'saucer'
+                  ? 'emitter'
+                  : 'relic',
+          m,
+        )
       if (kind === 'chief' || kind === 'caller')
         for (const [other, mem] of this.state) {
           if (
             mem.site < 0 &&
             mem.approach === state.approach &&
-            (other.kind === 'invader' || other.kind === 'zombie')
+            mem.lane === state.lane &&
+            (kind === 'chief' ? other.kind === 'invader' : other.kind === 'zombie')
           ) {
             mem.returning = true
             this.b.fight.stop(other)
@@ -288,19 +334,27 @@ export class Encounters {
   // Each incursion reserves half of the shared total. In an otherwise
   // symmetric fight one bank must never spend both banks' last bites.
   // Converted victims belong to their infection source, wherever they die.
-  private full(road: Side) {
+  private pending(road: Side) {
     let count = 0
+    for (const q of this.b.bites) if (this.outbreak.get(q.by)?.approach === road) count++
+    return count
+  }
+  private atRisk(road: Side) {
+    let count = this.pending(road)
     for (const m of this.b.creatures)
-      if (m.hp && m.kind === 'zombie' && this.outbreak.get(m.id) === road) count++
-    let pending=0
-    for (const q of this.b.bites) if (this.outbreak.get(q.by) === road) pending++
-    // Reserve each mark against both limits while the victim can still
-    // be saved. Killing the resulting zombie does not buy another curse.
-    return count+pending>=this.turnLimit || this.raised[road]+pending>=Math.ceil(this.b.game.size*.12)
+      if (m.hp && m.kind === 'zombie' && this.outbreak.get(m.id)?.approach === road) count++
+    return count
+  }
+  private full(road: Side) {
+    // Reserve pending victims until they are saved, consumed or expire.
+    return (
+      this.raised[road] + this.pending(road) >= curseCap(this.b.game.size) ||
+      this.atRisk(road) >= this.turnLimit
+    )
   }
   bite(u: Infantry, source: Mob) {
     const b = this.b,
-      road = this.outbreak.get(source.id)
+      road = this.outbreak.get(source.id)?.approach
     if (
       road === undefined ||
       !source.hp ||
@@ -325,10 +379,16 @@ export class Encounters {
     const mark = b.bites.find((q) => q.side === u.side && q.slot === u.slot)
     if (!mark) return
     b.bites = b.bites.filter((q) => q !== mark)
-    const road = this.outbreak.get(mark.by)
-    if (road !== undefined && !this.full(road) && b.event?.name === 'blood' && b.event.active){
-      this.raised[road]++
-      this.create('zombie', u, road)
+    const source = this.outbreak.get(mark.by)
+    if (
+      source &&
+      !source.returning &&
+      !this.full(source.approach) &&
+      b.event?.name === 'blood' &&
+      b.event.active
+    ) {
+      this.raised[source.approach]++
+      this.create('zombie', u, source.approach, -1, source.lane)
     }
   }
   private infections() {
@@ -398,7 +458,7 @@ export class Encounters {
             if (m.kind === 'saucer' && producer(post.kind)) consider(post, 0.15)
             if (m.kind === 'colossus' && producer(post.kind)) consider(post, 0.28)
             if ((m.kind === 'zombie' || m.kind === 'caller' || m.kind === 'drake') && producer(post.kind))
-              consider(post, 2.6)
+              consider(post, mem.lane === 1 ? 0.34 : 2.6)
             if (chief && producer(post.kind))
               consider(post, post.beds?.regular || post.beds?.major ? 0.045 : 0.09)
           }
@@ -483,7 +543,7 @@ export class Encounters {
       if (b.event!.stage >= 2) {
         for (let i = 0; i < (b.event!.stage === 3 ? 2 : 1) && !this.full(mem.approach); i++) {
           const spot = ground(b, { x: patch.x + 24 * (i - 1), y: patch.y })
-          if (!this.sheltered(m, spot)) this.create('zombie', spot, mem.approach)
+          if (!this.sheltered(m, spot)) this.create('zombie', spot, mem.approach, -1, mem.lane)
         }
       }
     }
@@ -498,10 +558,14 @@ export class Encounters {
       this.targets.delete(m)
       m.mark = -1
     }
-    if (m.kind === 'invader' || m.kind === 'chief') {
+    if (
+      m.kind === 'invader' ||
+      m.kind === 'chief' ||
+      (m.kind === 'colossus' && this.b.event?.name === 'nest')
+    ) {
       const p = this.targets.get(m)
       if (p && 'site' in p && p.hp && producer(p.kind) && dist2(p, { x: z.tx, y: z.ty }) < 55 ** 2)
-        this.b.land.disable(p, 21)
+        this.b.land.disable(p, m.kind === 'colossus' ? 9 : 21)
     }
   }
   private act(m: Mob) {
@@ -588,7 +652,7 @@ export class Encounters {
           : k === 'caller'
             ? 69
             : k === 'zombie'
-              ? 74 + stage * 4
+              ? 69 + stage * 3 + (m.id % 7) * 1.65
               : k === 'drake' || k === 'saucer'
                 ? 123
                 : 76,
@@ -630,19 +694,45 @@ export class Encounters {
     mem.cool = k === 'zombie' ? 1.95 : 1.39
     m.hit = 0.22
     if ('site' in mark) {
-      b.land.hit(mark, 8, -1, m)
+      b.land.hit(mark, k === 'zombie' ? 5 : 8, -1, m)
       return
     }
     if (isTroop(mark)) {
       if (k === 'zombie') this.bite(mark, m)
-      b.fight.hurt(mark, k === 'zombie' ? 12 + stage * 2 : k === 'guard' ? 9 : 14, m)
+      b.fight.hurt(mark, k === 'zombie' ? 5 + stage : k === 'guard' ? 9 : 14, m)
     } else {
       const parry = mark.act === 'block' && mark.time < 0.17
-      b.game.hitHero(mark, m, k === 'wolf' ? 25 : 20, 3)
+      b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 10 : 20, 3)
       if (parry) {
         mem.stun = 0.68
         this.rescue(m.id, side)
       }
+    }
+  }
+  // Separate nearby bodies. Fighting a crowd should have a front line,
+  // including at a wall, rather than every corpse occupying one pixel.
+  private spaceTide() {
+    const b = this.b
+    const line = b.creatures.filter((m) => m.kind === 'zombie' && m.hp).sort((a, c) => a.x - c.x)
+    for (let i = 0; i < line.length; i++) {
+      const a = line[i]
+      for (let j = i + 1; j < line.length; j++) {
+        const c = line[j],
+          dx = c.x - a.x,
+          dy = c.y - a.y
+        if (dx > 19) break
+        if (Math.abs(dy) > 19) continue
+        const d = Math.hypot(dx, dy)
+        if (d >= 19) continue
+        const shift = (19 - d) * 0.26,
+          x = d ? (dx * shift) / d : shift,
+          y = d ? (dy * shift) / d : 0
+        a.x -= x
+        c.x += x
+        a.y -= y
+        c.y += y
+      }
+      contain(a, b, -1)
     }
   }
   advance() {
@@ -650,6 +740,7 @@ export class Encounters {
     this.calendar()
     this.infections()
     for (const m of b.creatures) if (m.hp) this.act(m)
+    if (this.outbreak.size) this.spaceTide()
     for (const m of b.creatures)
       if (!m.hp) {
         this.targets.delete(m)
