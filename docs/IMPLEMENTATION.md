@@ -1,6 +1,6 @@
 # Progression and Discovery v1 · Implementation log / 实施记录
 
-**Branch** `feature/progression-discovery-v1` · **baseline** `feature/alder-basin` at `3161b4b` · **Release** local only / 仅在本地开发
+**Branch** `feature/alder-basin-armies-siege-and-world-events` · **baseline** `feature/alder-basin` at `3161b4b` · [Results](RESULTS.md) · [逐项结果](RESULTS.zh-CN.md)
 
 [Design](PROGRESSION.md) · [设计规范](PROGRESSION.zh-CN.md) · [Verification](PROGRESSION-TESTS.md) · [验证计划](PROGRESSION-TESTS.zh-CN.md)
 
@@ -159,3 +159,9 @@ Follow the dated checkpoints below. Preserve existing working files, validate ea
 - 两名初玩评审未读开发说明，各玩两场练习。代码复核覆盖 90 套装备、60 组选址和高负载结算包。修复连续回车误建兵营、突袭归队覆盖战报、未来时间戳、改建误报缺人和最后一帧漏报减产。Chrome 双语复核回防、建设、增援改道、号角、F 选址、战报、重连及再战。补回要塞进度入口后 14 项针对性测试通过。40 个边角镜头中遮挡人物由 20 个降至 0 个，最小间隔 67 CSS 像素。6 项镜头与交互回归、类型检查及 290 项规则测试通过。
 - Full loopback production games, two Chrome processes, human controls driven by scripts. 100 per side. Seed 377, Chinese host, English guest. Two working barracks, 15 guards at the ferry, 12 raiders, enemy yard destroyed, both majors and a naturally scheduled Blood Moon. Red won in 294.87s. Seed 127, English host, Chinese guest. Charge against a perimeter, Hold and counterattack. Red won 331.27s, with 2996 HP. Neither completed a native deployment. These are playthroughs, not balance estimates. Timing tests run separately.
 - 两场各 100 人的本机正式构建对战，两个独立 Chrome 进程，用脚本操作真实键鼠。种子 377 中文房主，双方建兵营，15 人守渡口，12 人渡河摧毁对方集结场。双方主力出战，遇到自然血月，红方用时 294.87 秒获胜。种子 127 英文房主，对方建围墙、驻守、反攻，331.27 秒红方剩 2996 耐久获胜，双方本土主力均未部署。这是流程验证，不能用来估算平衡性。性能另测。
+
+## Handoff · 2026-12-27 UTC / 交付
+
+Gameplay `d822831`. Local branch renamed from `feature/progression-discovery-v1`. Production build and 290 tests passed. Extra full browser rerun stopped on request after 19 passing cases including 500 troops plus siege, 6 squads and Blood Moon. Timings and verification scope are in [Results](RESULTS.md). The earlier public branch remains at `232dfd8`.
+
+本地分支已改名，旧远端保留。构建与 290 项测试通过，额外一轮浏览器回归在前 19 项通过后按要求提前结束。当前按键以试玩手册为准，F 互动、O 自动攻击、B 远程建造。见[实测](RESULTS.zh-CN.md)。

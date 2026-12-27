@@ -1,23 +1,22 @@
 # Commander Sim
 
-**Latest v1 requirements** · [51–74, integration order and design decisions](docs/ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+**Progression and Discovery v1** · [Play](README.md) · [试玩手册](README.zh-CN.md) · [Evidence by feature](docs/RESULTS.md) · [逐项实测](docs/RESULTS.zh-CN.md)
 
-**最新 v1 要求** · [51–74、实施顺序和设计取舍](docs/ARMIES.zh-CN.md)优先于此前的军令、队形、编制、恢复与事件规则。
+[Armies and the world](docs/ARMIES.md) and [军队与世界](docs/ARMIES.zh-CN.md) govern decisions 51–74. For 46–50, use [Frontlines](docs/FRONTLINES.md) and [前线扩展](docs/FRONTLINES.zh-CN.md). See [Progression](docs/PROGRESSION.md) and [文明发展与探索](docs/PROGRESSION.zh-CN.md) for decisions 32–45.
 
-**Next implementation** · [Progression and discovery v1](docs/PROGRESSION.md) · [文明发展与探索](docs/PROGRESSION.zh-CN.md) · [Acceptance tests](docs/PROGRESSION-TESTS.md) · [Astra handoff](docs/ASTRA-HANDOFF.md)
-Use v1 for decisions 32–50. The [approved extension](docs/FRONTLINES.md) and [补充规范](docs/FRONTLINES.zh-CN.md) govern continuous recruitment, fortifications, tactical squads and skill cards. [Battle for Alder Basin](MULTIPLAYER.md) and [桤木谷地争夺战](MULTIPLAYER.zh-CN.md) cover the rest of the main match. The [bilingual field guide](docs/Commander-Sim-Guide.html) and the experiments below record earlier ideas. Shared world events belong to the standard match. Two-flag victory stays in Conquest.
+[Battle for Alder Basin](MULTIPLAYER.md) and [桤木谷地争夺战](MULTIPLAYER.zh-CN.md) describe one standard match. Both players can attack along different routes. Territory, recruitment and shared threats shape the fight. Breaking the enemy camp decides it. Two-flag victory belongs to a later mode. The reference build is `feature/alder-basin@3161b4b`. Entries from “First playtest” onward preserve earlier experiments and possible extensions.
 
-The [playable build](README.md) at 3161b4b is a browser-hosted room-code game. The sections from “First playtest” onward record earlier experiments and longer-term alternatives, including the original mirrored melee demo.
+**操作原则。** 先看自己、敌人的招式和眼前的目标。随时按 B 查看据点、建筑作用、名额与解锁条件。轻按 F 就地互动，长按 F 选文明，O 切换自动攻击。玩家可从前线派兵抢渡口、渡河突袭敌方产兵点，或点遇袭警报派人回防。进攻与防守仍有真实兵力和行军时间代价。统帅成长、个人文明和双方共有的世界时钟分别提示。
 
 ## Progression in standard multiplayer
 
 Keep these three progress tracks distinct in play and on screen. See [eras and technology](MULTIPLAYER.md#eras-and-technology) and the [implementation backlog](BACKLOG.md).
 
-- **Commander.** Earn personal equipment and skills through combat. Keep them through a commander death. A soldier under direct control keeps their own gear. Everyone starts fresh on rematch.
+- **Commander.** Enter with gear and a specialization. Grow stronger through combat. Keep improvements through death. A soldier under direct control uses their own equipment. Everyone starts fresh on rematch.
 - **Civilization.** Both sides start equal and advance independently. Steady progress rewards survival. Captures, defense, construction, raids and major battles can open an early training window. Technology unlocks options while manpower stays finite.
 - **World.** A shared timeline and local conditions determine possible encounters. A Blood Moon can strike two armies in different eras. Each gets the same warning and a chance to respond.
 
-In the next version, enter battle with commander gear and specialization. Choose a family at Settlement, a compatible final branch at Strongholds and one outside technique at Great Powers. Tap **G** at a landmark or hold it for a remote order. Unmade choices remain open. The published build’s automatic lobby route is superseded.
+In battle, choose a family at Settlement, a compatible final branch at Strongholds and one outside technique at Great Powers. Tap **F** at a landmark or hold it for a remote order. **B** offers the same decisions and lets players compare and commission buildings, send a guard, secure a site or raid via the ferry. Unmade civilization choices remain open.
 
 **Stolen technology** rewards a raid with a specific asset. Workers might restore one captured tank while the commander holds off the enemy. The tank needs a crew, can be lost and grants no production rights. The raid leaves both chosen paths intact.
 
@@ -33,7 +32,7 @@ Give each player a sword, a shield bash, a dodge and the same heavy attacks. Sta
 
 The larger map has multiple settlements and strongholds that either side can conquer in any order. Control can change hands. Each place should alter a local fight, a route or where soldiers arrive. Players can bypass any single castle and still threaten the enemy camp.
 
-The [Alder Basin research and playtest plan](docs/territory-research.md) proposes two villages, a keep and a ferry. Test one optional detachment and a rule that any two holdings allow an army to damage the enemy camp. Keep the original camp fight as a comparison. The number of sites, rewards and victory rule are open for testing.
+The original proposal tested two villages, a keep and a ferry. All four remain optional. The current rules permit three squads and a remote ferry raid. A camp opens when an attacking ground soldier enters its ring, the defending ground army falls or both outer structures fall.
 
 ## Controls and combat feel
 
@@ -47,7 +46,7 @@ The [Alder Basin research and playtest plan](docs/territory-research.md) propose
 | Bash / special / horn | Q / E / R | Q / E / R |
 | Follow / hold / charge | 1 / 2 / 3 | 1 / 2 / 3 |
 | Zoom | Wheel | Two-finger scroll or minus / plus |
-| Toggle auto-attack | F | F |
+| Toggle auto-attack | O or on-screen switch | O or on-screen switch |
 
 Each player can enable auto-attack independently. Show its status and save the preference locally. In keyboard mode, aim toward the closest enemy within reach in the forward arc. Keep the current target while it remains valid to avoid jitter. A deliberate pointer movement takes over aim. Ignore small trackpad drift. Never chase, swing behind the player or automatically spend stamina.
 
@@ -107,7 +106,7 @@ The GitHub Pages build uses PeerJS for signaling and a WebRTC data channel betwe
 
 ### Performance checks
 
-Run `node bench/siege.mjs` with Node.js 22 or newer. It measures a simplified server workload with two melee profiles, towers, a narrow opening and a scripted breach that changes the destinations. Each army size gets a warm-up and three 30-second simulated runs. The full-state estimate assumes 12 bytes per soldier at 15 updates per second per client. The test excludes network transport, rendering, commander skills and real capture logic.
+Use `npm run bench` to measure the actual game worker workloads and `node --import tsx bench/fortifications.ts` for gate, wall and squad stress. See [performance](docs/RESULTS.md#performance) for the browser comparison. A direct room has no dedicated match server.
 
 For the first hosted test, compare a duel, 250 vs. 250 and a 1,000 vs. 1,000 stress run. Record frame time on both machines, server update time, bytes per player and whether each player can still dodge a committed strike. Repeat with 100 ms round-trip delay. Aim for 95% of server updates under 16 ms to leave headroom in the 33 ms budget. Investigate slow frames, slow server steps and network delays separately.
 

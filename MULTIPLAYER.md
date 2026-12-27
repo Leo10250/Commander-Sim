@@ -1,17 +1,15 @@
 # Battle for Alder Basin
 
-**Latest v1 requirements** · [51–74, integration order and design decisions](docs/ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+Use [Army survival and world events](docs/ARMIES.md) and [Frontlines](docs/FRONTLINES.md) for the approved revisions. [Progression and Discovery](docs/PROGRESSION.md) covers the original update. The play guide and test results reflect subsequent playtest changes, including F, the construction desk, Blood Moon and the ferry.
 
-**Current rules.** [Approved items 46–50](docs/FRONTLINES.md) take precedence for skills, recruitment, siege, T and 1. References below to a finite lifetime budget, one-time barracks, two short wings, or a single detachment describe control A only. Preserve the original measurements. Keep X1 disabled.
-
-[简体中文](MULTIPLAYER.zh-CN.md) · [Playable rules](README.md) · [Backlog and demo findings](BACKLOG.md) · [Route study](docs/territory-research.md)
+[简体中文](MULTIPLAYER.zh-CN.md) · [Play together](README.md) · [Test results](docs/RESULTS.md) · [Backlog and demo findings](BACKLOG.md)
 
 **Commander Sim · Standard multiplayer design · 1v1**
 Lead your army in person. Break an enemy line, choose what your soldiers build on the ground you take, and exploit the next change in the world before your opponent does.
 
 **One match, one map, one goal.** Destroy the opposing home camp. Both sides start with the same barbarians and hunters. By the final assault, your armored orcs might guard a castle as an enemy dragon circles overhead. The tank crossing the frozen river could be the one you stole.
 
-**Read this with [Progression and discovery v1](docs/PROGRESSION.md).** It governs decisions 32–45 and replaces earlier guidance about presets, era gates and match length. This document retains the broader mode design and experiments. The [playable baseline](README.md) at 3161b4b still uses lobby routes. The [next playtest](docs/PROGRESSION-TESTS.md) checks the changes. Numbers in parentheses refer to the backlog.
+Use the [play guide](README.md) for current v1 inputs and [ARMIES](docs/ARMIES.md) for exact unit, recovery and event rules. The previous lobby-route build is preserved at `3161b4b`. Numbers in parentheses are backlog references. The studies at the end of this document are design history.
 
 ## How a match plays
 
@@ -19,9 +17,9 @@ Lead your army in person. Break an enemy line, choose what your soldiers build o
 
 **First decision.** Your opponent reaches Settlement first. You duck behind cover, then dash in to interrupt a volley. Your own archers arrive. Pin them on the bank with **4** and send the warriors ahead with **3**. When your commander falls, you take over an archer you just saved.
 
-**Investment.** Tap **G** at the watchtower plot in a captured village. Once you reach Settlement, compare the three landmarks nearby and choose the Foundry for Industry. Your opponent builds a barracks. Raid it before the next wave or defend your builders.
+**Investment.** Press **B**, select a captured village and build a tower, or tap **F** at its plot. Fight while one soldier travels and works. An occupied settlement can also redirect some reserve arrivals.
 
-**World event.** The sky turns red. Zombies attack both armies. A wounded spearman is about to turn. You can save him with a timely interrupt, draw the horde into an enemy formation, or cross the river while your opponent is occupied.
+**World event.** The sky turns red. Look for two callers on your bank. A wounded soldier has six seconds before conversion. Break the infection and stop the second wave by killing its caller. An exposed producer on the other bank is now a tempting target for a ferry raid.
 
 **Finish.** Your first assault wrecks their outer defenses. The enemy commander returns and pushes you back. The damage and casualties stand. Send a small party around the side, draw the dragon into a dive and lead your survivors through the breach.
 
@@ -30,7 +28,7 @@ Lead your army in person. Break an enemy line, choose what your soldiers build o
 | Target | What it does | Why attack it |
 | --- | --- | --- |
 | Home camp | Houses the commander and a protected share of recruitment. | Destroy it for victory. Higher remaining camp health wins at the time limit. Equal health or simultaneous destruction gives a draw. |
-| Muster yard | Handles part of each reinforcement wave. A barracks here or at a village can expand the army. | Disrupt the next wave and deny expansion while it is disabled. |
+| Muster yard | Adds wave capacity, separate from how fast the barracks train reserves. | A raid cuts the cap from 15 to 10 in a 100-soldier battle and removes one layer of camp protection. |
 | Bastion | Guards one approach. Builders can turn it into a castle. | Silence its fire and open the direct route. A side road remains available. |
 
 The yard and bastion start as light structures on separate approaches. Their destruction leaves rebuildable ruins. **A camp can take damage when any one of three conditions holds.** An attacking ground soldier is in the camp ring, no defending ground troops remain, or both outer strongholds are down. Restoring a stronghold removes only that last opening. Camp damage persists. Foot soldiers under player control count. Air units, summoned decoys and event monsters cannot unlock or finish a camp.
@@ -50,7 +48,7 @@ A player can win through a direct assault, raids or attrition. Capturing flags i
 
 Keep the commander the same body size as ordinary infantry. Use the cape, gold arrow and ground ring to locate the player in the angled pixel-art view. Fade tall buildings that hide fighters. Use pose, shape and sound together. Stagger large AI attacks near the player, leave an escape and always display deliberate human attacks.
 
-**Existing controls.** WASD moves, the mouse aims, J or left click attacks, holding charges a heavy swing, K or right click guards and can parry. Space dodges, Q interrupts, E uses a special, R sounds the horn, F toggles basic auto-attack and Shift walks with troops. Keyboard aim and trackpad play remain available. Use the wheel or plus and minus to zoom.
+**Controls.** WASD moves, mouse or movement aims. Tap/hold J or left click for ordinary/heavy attacks. K or right click guards and parries. Space dodges. Q interrupts, E rushes, R rallies. Inspect abilities with I and left/right. O switches auto-attack. F interacts where you stand. B manages sites remotely. V inspects discoveries, Z supply and L the Chronicle.
 
 Keep 100 stamina, free light attacks, 20 for a heavy swing and 25 for a dodge. Guarding spends stamina on hits. A perfect parry restores 15. Let defense cancel a light windup. A committed heavy attack has a punishable recovery. Infantry yield to allies and obstruct enemies. Dodge through infantry, stop at walls and large bodies, and prevent repeated infantry stuns.
 
@@ -66,11 +64,11 @@ Keep 100 stamina, free light attacks, 20 for a heavy swing and 25 for a dodge. G
 
 ### Personal progression (30)
 
-Kills, well-timed parries, rescues and boss fights earn weapons, armor and skills for your commander during this match. A Guardian can improve a shield bash while the army is still Tribal. Your specialization stays independent of civilization choices. Keep earned gear and skills on your commander through death. A soldier you take over uses their own kit.
+Equipped gear and specialization stay fixed for a match. At 6, 16 and 32 renown the commander gains damage, protection and an elite skill upgrade. Check I for the current result. A soldier you take over uses their own kit.
 
-Earn a horn charge by fighting, parrying or saving allies. Test a six-second attack boost with a cooldown. The horn and Follow give no movement bonus. A shrine can grant one temporary skill use. No permanent multiplayer power carries into a rematch.
+Earn a horn charge through combat. The six-second attack boost and Follow give no movement bonus. A shrine can grant one temporary skill use. Multiplayer power resets in a rematch.
 
-**Death and soldier stories.** Keep the original 30-second return timer across all takeovers. Inherit a living ground soldier’s health, weapon and role. An archer can shoot with J or F and use Q to create space. If nobody remains, watch the home camp and queue orders for the next wave. The first arriving ground soldier restores control until the commander returns at a safe point. Never generate a free soldier. Record rescues, last stands and commander kills. Name one standout survivor as a captain in the match recap.
+**Death and soldier stories.** The 30-second return timer runs through every takeover. A possessed ground soldier keeps their health, role and weapon. Fire with J or use O for auto-attack. With no troops, watch home and keep issuing orders until an eligible soldier arrives or the commander returns. Service marks at 4 and 10 merit and one survivor's story in the recap confer no combat advantage.
 
 ## Army orders that scale
 
@@ -80,7 +78,7 @@ Assign every unit a **job**, a way to move and a preferred target. Only the job 
 
 | Input | Result |
 | --- | --- |
-| **1 · Follow** | Clear the rear pin and recall the detachment. Form a screen, protect the commander and withdraw together. Running ahead opens a gap. |
+| **1 · Follow** | Clear Pin and gather the main force. A short press preserves separate missions. Hold 1 to recall all. Follow adds no movement speed. |
 | **2 · Hold here** | Plant a visible flag. Unpinned soldiers defend the ring, intercept intruders and return. Retain 20% protection against soldier hits inside it. Press again to replant. |
 | **3 · Charge** | Unpinned troops advance and fight through blockers. Ranged troops stop at effective range. With no other target, advance on the enemy camp. |
 | **4 · Pin support** | Anchor the main army’s ranged support at its current firing line. It stays through Hold and Charge. New support joins the pin at normal speed. Press 4 again to rejoin the current order. Show a bow flag and count. |
@@ -92,15 +90,13 @@ Assign every unit a **job**, a way to move and a preferred target. Only the job 
 | Raiders | Cavalry, mounted archers, wolf riders, diving dragons, interceptor UFOs | Flank exposed shooters or crews, finish one pass, then return. Flyers show their approach and need ground troops to take sites. |
 | Engineers | Builders, medics, ram crews, siege engines | Work on a marked foundation, help a wounded ally or breach the nearest blocking defense. Shelter behind the line between jobs. |
 
-**One optional detachment.** Aim at a visible site or ground marker and tap **T** to send up to 20 real troops, capped at one fifth of the starting army. Keyboard aim snaps to the nearest marker in the facing direction. The minimap offers the same action. A second tap on another target redirects survivors. Tap their current flag to withdraw them. Show destination and surviving headcount. They finish the capture and guard it while the main army keeps fighting.
+**Up to three squads.** For most raids and captures use B, pick a site and its action. A home alert opens a guard card. Enter can send defenders without changing the main order. To redirect an individual group, hold T and choose 1–3. Release T to commit or tap to aim and tap again to confirm. Pick with arrows or pointer. B reinforces while aiming, C recalls, Esc cancels.
 
-If a player wants finer control, test holding **T** and tapping **1–3** for the detachment only. A quick tap remains Move here. One press of **1** alone is always the panic recall. Keep left, center and right wing presets as an alternative to test if one party proves too restrictive. Avoid permanent hotkeys for individual species.
+The wheel and ± set 10/15/30/50% of eligible troops. A crew, a recovering or possessed soldier, major assets and troops already on a different mission stay assigned. Preview composition, number, arrival estimate and the capture threshold. The squad strip tracks its target and strength. A destroyed producer, invalidated order and lost squad have different outcomes.
 
 ## The battlefield
 
-![Alder Basin with two home camps, two villages, Crown Keep, Reed Ferry and multiple bypasses](docs/alder-basin.svg)
-
-*The existing road study shows the four permanent neutral sites. Home defenses, construction plots and rotating points of interest would sit beside these routes.*
+The two villages, Crown Keep and Reed Ferry sit on different approaches. See [a map and live controls](docs/RESULTS.md#screens).
 
 ### What to fight over (04, 25)
 
@@ -108,50 +104,33 @@ If a player wants finer control, test holding **T** and tapping **1–3** for th
 | --- | --- | --- |
 | Ashwick and Bramble | Move part of the next scheduled wave to one safe village. | Contest its exits to redirect those soldiers home. Owning both gives a choice of location. |
 | Crown Keep | A captain calls a marked volley over one road. | Bash the caller, dodge, or bypass the keep through the woods. |
-| Reed Ferry | Move the existing detachment between the southern piers. | Watch the departure signal and ambush the landing. No extra units appear. |
-| Outpost or forward camp | Provide a safe rally point and a specialist training plot. | Seize the flag while the opposing commander is away. |
-| Mine, workshop or smithy | Complete one pending construction stage faster, prepare a siege crew or equip one squad for its next engagement. | Interrupt the crew or intercept the delivery. |
-| Ancient shrine or beast den | Win a short personal fight for one ward, a weapon effect or a charged special. | Challenge the claimant before the reward is secured. |
-| Prison wagon | Rescue a captured cavalry party for a flank. | Attack the guards or the escort. The riders come from a finite allotment. |
+| Reed Ferry | B → Ferry → Capture. After capture, B → Ferry raid or tap F by the flag or a pier. A pier guard or up to 20 eligible fighters gather, board for four seconds and raid the marked producer across the river. | Contest the flag before launch or defend the visible landing. If the marked target disappears before arrival, the party guards the landing. |
+| Ruins and encounter rewards | Inspect a find with V, or take the ordinary reward locally. | Contest the worker or interrupt a channel before it resolves. |
 
-Use the four permanent sites with a small rotating selection of side encounters. Mirror starting distances and available rewards. Keep every site bypassable, with paths between the north and south roads. Show ownership with flags, working buildings and troop movement.
-
-**Capture through combat.** Defeat the local guard. Try six friendly ground soldiers raising the flag over six seconds. The commander can leave. The enemy commander or a comparable squad contests it. Recapture suspends the benefit. Scale the threshold down for small or depleted armies. If no ground troops remain, a commander can personally raise a flag at the same speed. Flipping a site never refreshes a spent reward.
+**Capture through combat.** Clear the guards. Hold the flag for six seconds with enough ground troops. The threshold is 7.5% of current ground strength rounded up, at least one and at most six. A lone commander can finish the job if no ground troops remain. Active opposition interrupts capture. Flags can change hands in any order.
 
 ## Building while fighting
 
 ### From a single ruin to a real choice (08, 22, 24)
 
-The three steps below record the design sequence. Keep physical choices in the next build. [Building feedback](docs/PROGRESSION.md#b34) defines plot comparisons, live costs, effects and completion signals.
+**Build remotely or in person.** B works from anywhere, with sites, worker travel, tier, effect and slot count in one place. Tap F at a highlighted footprint. Three ordinary home plots and one per captured settlement (two from III) make the first decision matter. Occupation is automatic. A worker still has to reach a site and can be interrupted. The Crown Keep accepts a tower or a gate. A ferry is a route, never an ordinary build plot.
 
-1. **First test · One ruin.** Clear a watchtower site. As you pass the foundation, tap **G** once. A nearby worker takes the job. Keep running, blocking and fighting. A scaffold shows progress. No menu opens.
-2. **Automatic occupation.** The squad that takes a village raises the flag and restores a basic outpost. Continued control unlocks a new foundation. The commander can leave before construction finishes.
-3. **Target design · Physical choices.** Place three distinct foundations around one village square. Run to the barracks, archery range or watchtower and tap **G**. The first project spends the village’s available build slot. A later era can open a second slot. Use the same interaction for repairs and upgrades.
-
-Only one nearby footprint highlights. Show its name, effect, cost and a silhouette before commitment. Let G target the highlighted plot even during an attack. A neutral raid or an enemy can interrupt workers. A surviving infantryman can take up a dropped hammer. A destroyed project leaves visible ruins and a repair delay. Neither team needs to manage workers individually.
+Choose an existing building in B to compare repairs, replacement and demolition. Confirm removal or the new footprint a second time. X at the site arms a local change, F commits and Esc cancels. Removing the main gate removes that wall circuit. Landmarks are independent. Only a bastion has the full Bastion → Fort → Castle upgrade chain.
 
 | Build | Tactical use | How to break it |
 | --- | --- | --- |
-| Barracks or training ground | Unlock a finite recruit pool or raise the active army cap. | Raid workers or interrupt the next muster. |
+| Barracks or training ground | Train reserves faster or raise the active cap. | Disable production or block an arrival route. |
 | Archery range or blacksmith | Convert recruits into archers or equip a specialist squad. | Take the site to block future training. Existing soldiers keep their gear. |
 | Watchtower, wall or gate | Cover a worksite, redirect a charge or protect a road. | Dodge the marked shot, ram the gate or use a side route. |
 | Fort or castle | Upgrade a defended post with a garrison and marked courtyard fire. | Breach the wall with artillery, attack the crew or exploit a service entrance. |
 
 A ram excels against a gate. Siege engines open walls. Fast infantry can cut down exposed operators. Every fort has an alternate route or a breakable weak point a commander can attack. Replan routes when gates and walls change. Neither side can seal a spawn.
 
-### Finite recruitment (23)
+### Limited reserves and ongoing production (23)
 
-Keep **active slots**, **remaining recruits** and **wave size** separate. A larger army cap does not create soldiers. A forward spawn moves a wave. The enemy can interrupt recruitment by attacking the right place.
+At 100 per side, start with 100 active slots and a full store of 50. Active barracks increase total recruitment from 2 to 6, 8, 9, 10 and 11 per minute. Production pauses at full storage. A training ground raises active capacity to 120, creating vacancies. No bonus instantly fills them. The camp still trains at the base rate after all barracks fall.
 
-| Sample ledger for a 100-soldier start | Consequence |
-| --- | --- |
-| 100 active slots and 50 reserves | The first vacancy starts the 20-second timer. A slot must be empty for at least 18 seconds. The oldest losses have priority. |
-| Up to 15 per wave | Up to 10 can muster at the protected camp. The yard enables the last five. If the yard falls, unused reserves stay in the pool. |
-| First barracks completed | Unlock 20 additional recruits once per side. Rebuilding, raiding or recapturing cannot pay this bonus twice. |
-| First training ground completed | Raise the cap to 120. New slots fill through normal waves. Losing the building suspends further expansion. Surviving troops stay alive. |
-| All bonuses spent | At most 170 regular troops can enter play for this side, including the original 100. Rescued cavalry, new classes, trained crews and recruits from raids all use this budget. Civilization points never refill it. |
-
-For a concrete raid, assume 24 eligible vacancies, 35 reserves and a disabled yard. The next wave brings ten, leaving 25. If the yard had survived it would bring fifteen, leaving 20. That five-soldier difference is the opening the attacker earned. The commander timer is always independent.
+Vacancies mature after 18 seconds. Each 20-second wave spends stored soldiers, at most 15 with the yard or 10 without. A safe forward site can stage up to half. Blocked arrivals redirect or wait, without spending a recruit. Z shows the last wave and future fallback. See [the size table](docs/FRONTLINES.md#b47).
 
 ## Eras and technology
 
@@ -173,11 +152,11 @@ Both sides start with the same troops, technology choices and costs. Each side f
 | Defeat a neutral boss | +20 | Credit meaningful participation in the kill. |
 | Survive a Blood Moon | +10 | Each side that faced the outbreak and held out until dawn qualifies. |
 
-For the first test, pay each side once per site and reward type, once for the first commander defeat and once per boss or outbreak. Flipping a flag back and forth or rebuilding the same target cannot generate more points. Regular troop kills give no civilization points.
+Each award is recorded once per side and key (settlement, structure slot, first commander defeat, boss or outbreak). Rebuilding the same structure cannot generate repeated points. Rank-and-file kills earn no civilization points.
 
 **A 25-second opening.** Blue takes a settlement, finishes a watchtower and defeats Red’s commander. At 65 seconds Blue has 65 + 15 + 10 + 10 = 100. Red defended another village for +10 and reaches 100 at 90 seconds. Blue can start training archers first. Red can rush the range, shelter behind cover or trade space for time. Training consumes part of the lead.
 
-Test without a hard limit on the era gap or hidden catch-up bonuses. The steady income keeps both sides moving. Earlier access opens tactical options. Existing troops keep their stats until trained or equipped, and every new threat needs a counter available to an earlier army.
+No hard cap on era difference or hidden catch-up bonus. Earlier access opens tactical options. Field units change as replacements and retraining reach them.
 
 ### From a tribe to a civilization (06)
 
@@ -190,54 +169,48 @@ Test without a hard limit on the era gap or hidden catch-up bonuses. The steady 
 
 | Primary family and landmark | Choose one final branch | How to fight it |
 | --- | --- | --- |
-| **Industry · Foundry** trains knights, engineers and riflemen | **Modern** brings tanks and artillery. **Alien** develops energy weapons, beam UFOs and interceptors. | Flank slow armor, ambush the gun crew or hide from a targeting beam and strike during recharge. |
-| **Arcane · Sanctuary** trains mages and healers | **Magic** adds wizards, area spells and barriers. **Mythic** raises winged scouts and fire-breathing dragons. | Interrupt a caster, leave the marked area or fire bows at a dragon as it lands. |
-| **Savage · War Lodge** recruits orcs, beasts and wolf riders | **Horde** fields orc warbands, trolls and swarms. **Monster** trains giants, armored beasts and titans. | Brace spears, force a crowd through a gap or bait a heavy swing and punish its recovery. |
+| **Industry · Foundry** trains knights and riflemen | **Modern** adds armored infantry, gunners, medics, artillery and a tank. **Alien** adds energy weapons, drones, interceptors and a UFO. | Flank armor, ambush the gun crew or leave the marked beam. |
+| **Arcane · Sanctuary** trains mages and healers | **Magic** adds spellblades, shields, siege mages and a wizard. **Mythic** raises drake guards, fire archers and a dragon. | Interrupt a caster, leave the marked area or fire bows into a dive. |
+| **Savage · War Lodge** recruits orcs, throwers and beasts | **Horde** fields axe bands, wolf riders and a troll. **Monster** fields mutants, beasts and a titan. | Defend producers, screen the back line and leave the impact circle. |
 
 ### One primary path and a limited secondary (28)
 
 Your primary family gives you its early roster and one full final branch. Your secondary comes from a different family. For the first test, allow **one early technique** from that family when you reach Great powers. Only the primary can produce its advanced units. A secondary never opens another final branch or a third family.
 
-| Primary | Secondary technique | Result and limit |
-| --- | --- | --- |
-| Savage → Horde | Industry armor | Armored orcs hold a gate. The army cannot build tanks. |
-| Industry → Modern | Arcane enchantment | Artillery fires an enchanted shell. The crew cannot raise a magical barrier. |
-| Arcane → Mythic | Industry riding gear | A knight rides a dragon from your own roost. The gear grants no firearms. |
+Choose exactly one of the two other techniques. Plating reduces troop damage taken by 15%. Ferocity increases troop damage by 28% below 70% health. Enchantment improves shells and spells. A disabled secondary stops its own effect. Separate hybrid rosters remain proposal 73.
 
 **Choose while moving.** Keep commander gear and specialization in the lobby. Start without a civilization route. [Decision 35](docs/PROGRESSION.md#b35) defines the full sequence, order handling and edge cases.
 
-1. **Choose on the battlefield.** Tap **G** on a landmark foundation at home or in a controlled settlement. The choice applies to the whole side and leaves the economic slot available. Hold **G** for the same choices remotely while fighting.
+1. **Pick a site.** Tap F locally, use the Civilization tab in B, or hold F and check the location. Tab switches to home when a forward site is suggested. Press 1–3 to submit. Releasing without choosing cancels. Change the order during the 1.5-second commitment window.
 2. **Keep choices open.** A player may defer any step even through IV. Shared training and independent era points continue. Only an explicit selection may start a project. A lost construction site can relocate the selected work home. No timer makes a choice.
 3. **Specialize in order.** After the Sanctuary, choose Mage Tower or Dragon Roost from III onward. At IV show only compatible outside techniques. A raid can suspend dependent training until repair. Existing troops and earned technology survive.
 
 ### Stolen technology (29)
 
-**A medieval army can steal a tank.** Raid an enemy factory, disable a tank and tap **G** beside its marked hull. Keep fighting while workers repair it. The other player sees the recovery in progress and can drive off the workers, reclaim the hull or destroy it. Finish the repair and commit a crew to use that particular tank. When it is gone, so is the opportunity.
+Recover a marked hull or egg with **F** near it. Enemy action can prevent completion. A captured tank or dragon uses both the side's single major slot and its captured unit slot. It grants no replacement, blueprint or change of path. Check the shared limit before paying for a crew.
 
-Other opportunities include hatching a recovered dragon egg, salvaging a beam weapon from a UFO, spending a wizard’s relic for one spell, recruiting surviving orcs after a raid or recovering a lost device from ancient ruins. Only marked encounters offer a claim. Each source pays out once. A captured item or unit lasts for its charges or its life in this match. It grants no research, blueprint, replacement or change to either chosen path.
-
-**Limits to test.** Allow one captured asset and one major unit per side at a time. A stolen tank or dragon occupies **both** slots. Show a full slot before the player commits workers. Trained or captured units follow the same role orders and counters. Crews, riders and recruited survivors draw on living troops or finite reserves. An asset lost with its crew costs the crew and its limited use. A wreck cannot be harvested twice. The usual camp rules still apply.
+For the five eligible finds, compare the immediate local reward with an alternate use (**V**, then Enter). A marked ward after Blood Moon has a separate short window. The preview alone spends nothing. Each source pays once. See [the discovery tests](docs/RESULTS.md).
 
 ### Why pacing needs a test
 
 Aim for at least **two substantial late-game engagements** with the player involved. Keep the current 20-minute cap and earlier victories. The timing windows in [decision 38](docs/PROGRESSION.md#b38) are hypotheses. Inspect [15 reference matches](docs/PROGRESSION-TESTS.md) before tuning.
 
-Test individual withdrawal, fresh front ranks, safer regrouping and earlier preparation before changing thresholds. Keep finite waves, camp health and permanent losses. [X1](docs/PROGRESSION.md#x1) is a conditional comparison using the same manpower budget.
+Use [the measured distribution](docs/RESULTS.md) to separate a missed choice, a lost landmark, a killed major and an uninterrupted fight. Keep the 20-minute cap, actual soldier costs and rebuilding constraints. [X1](docs/PROGRESSION.md#x1) and a second native major remain off.
 
 ## World events and independent creatures
 
 ### Shared world, independent armies (14, 15, 27, 31)
 
-World time and conditions such as season and terrain determine which encounters can occur. The match uses one shared random seed. **Blood Moon is one possible draw.** A late invasion can reach a village still defended by spearmen. Each encounter must offer a response available with basic troops. World stages never grant civilization unlocks, and neither player’s era sets the event schedule.
+Both players get the same calendar, warnings and lighting. The shared stage advances at 60, 240 and 480 seconds. Civilization advances independently. The following are examples, with stronger variants as the match progresses.
 
-| World stage | Examples available to both sides |
-| --- | --- |
-| Early | Wolves hunt stragglers, bandits ambush a road or a traveling merchant appears. |
-| Developing | Orc raids, a Blood Moon or an active monster nest. |
-| Advanced | Dragon migration, magical storms or roaming giants. |
-| Late | Alien invasion, UFO patrols, volcanic eruptions or a world boss. |
+| Clock | Shared signal | Available events |
+| --- | --- | --- |
+| 0:00 | First stage | First local warning at 54–66 seconds. Wolves, bandits or a merchant. |
+| 1:00 | Second stage | First large warning at 154–176 seconds. Orc raid, migration or Blood Moon. |
+| 4:00 | Third stage | Later draws also include nest, giants, storm and frost. |
+| 8:00 | Last stage | Invasion, eruption or a boss may appear once. Rare draws become eligible from 7:30 independently of the fourth-stage banner. |
 
-For the first test, schedule up to two major draws without replacement as the world develops. Show both players the threatened roads and a countdown 15 seconds ahead. Test 45–75 seconds of activity with at least 90 seconds of quiet between events. Skip an overdue event if the match is ending. A deep freeze requires a river crossing. Only the dedicated playable zombie scenarios sit in the separate backlog.
+Over 2,048 seeded 15-minute calendars the scheduler produced four major events per run, with at most one catastrophe. Threats can recur. Local opportunities fill quiet periods. Both players can retain their chosen campaign against each other or divert forces to protect their own production.
 
 **A third army has its own goals.** Neutral creatures use a distinct outline and map symbol, even when a player fields the same species. They can attack either player and fight soldiers, workers or structures. They never join a player's army by default. Give each side a comparable threat near a reachable route. An enemy can exploit the distraction. No neutral spawn can claim an objective, destroy the home camp or appear on a respawn point. A neutral raid cannot remove the last outer stronghold on its own.
 
@@ -250,13 +223,13 @@ For the first test, schedule up to two major draws without replacement as the wo
 | **Falling stars · UFO patrol** | Mark an active tower or siege machine and suspend it with a visible beam. Switch to the next reachable machine after one pass. | Hide the machine, attack the exposed emitter or use the temporary siege opening. No permanent technology loss. |
 | **Deep freeze · Winter crossing** | A short stretch of river freezes, opening an extra ground route across the map. | Ambush the new crossing or escort a ram over it. A thaw signal precedes closure. Units still on ice move to the nearest bank. |
 
-**Blood Moon in detail.** Try six seconds from bite to conversion. A visible tether points to the source. Bash or kill it before the mark fills, or escort the victim into a ward. A marked victim that dies or times out becomes one neutral zombie and counts as one loss. An infected soldier under player control transfers the player to another living body on conversion. A commander can be wounded but never converted.
+The old population limit is retired. Blood Moon opens with 48, 100 or 200 zombies depending on army size, plus four callers split across both banks. Each surviving caller can summon one wave. Killing one scatters that pack. Pending infections count against a separate cap on each bank. At dawn pending marks clear and surviving foes retreat. Converted soldiers remain lost. Participants may keep their ward or trade the remaining time for a marked pulse via V.
 
-Limit simultaneous zombies to one fifth of combined starting strength. At the limit, new bites deal ordinary damage and excess pending marks expire safely. Never reward farming converted allies. At dawn, pending marks clear and surviving zombies retreat. Converted troops stay lost. A surviving barracks can escort part of the next **existing** wave to a safe post. A player who fought the outbreak can earn a single-use ward.
+A bite has a six-second rescue window. Kill or interrupt the source, or shelter under protection. A marked soldier dying or running out of time converts once. Commanders cannot turn. See [the field tests](docs/RESULTS.md) for losses and production impact.
 
-**Keep it fair.** Test equal raid budgets on mirrored roads. When no production target exists, orcs challenge combat units on their own approach. A crew can escape an axe windup. A single raider should never circle an empty site or erase every future wave. Creature targeting follows visible battlefield conditions. Avoid hidden bonuses based on who is winning.
+The initial budget is mirrored. Actual paths diverge with army positions and producer activity. No hidden adjustments based on the leader.
 
-**One warning, two different fights.** At the start of a creature event, send a group of equal strength toward each side. Put an icon over each group's first target. Once they arrive, let local conditions determine whom they chase. Against orcs, Blue can park spearmen at a gate to defend workers. Red can leave a smithy exposed and rush the enemy camp. The event threatens both sides equally at the start. Their decisions determine the damage.
+**One warning, two different fights.** Blue can park spearmen by a gate while Red leaves a smithy exposed and pushes toward the enemy camp. A player can use the home alert to send a guard squad without changing the main attack order.
 
 ## Lessons from other games
 
@@ -270,23 +243,23 @@ The middle column describes the reference. The last column gives a design decisi
 | [WorldBox · Living kingdoms](https://store.steampowered.com/app/1206560/WorldBox__God_Simulator/) | Individuals have traits, civilizations expand and other creatures can disrupt them. | Let settlements develop visibly. Track individual soldiers who saved a commander and show how the battlefield changed in the recap. |
 | [Minecraft Legends · Banner View](https://www.minecraft.net/en-us/article/minecraft-legends-campaign-tips) | Players can group troops by function and choose between fighting en route and focusing a target. | Use the four job groups. A ram focuses on the gate while its escort fights nearby defenders. |
 | [Tooth and Tail · Ars Technica review](https://arstechnica.com/gaming/2017/09/tooth-and-tail-review-delightful-rodent-riddled-starcraft-for-the-rest-of-us/) | A commander can rally everyone or just a subset with a small set of inputs. | Keep a universal recall and one independent party. The commander remains a fully playable fighter. |
-| [Kingdom · Destructoid review](https://www.destructoid.com/reviews/review-kingdom/) | The monarch pays for a project on location and workers complete it independently. | Tap G at a foundation. Place alternative projects in different physical positions. Let an enemy interrupt the work. |
+| [Kingdom · Destructoid review](https://www.destructoid.com/reviews/review-kingdom/) | The monarch pays for a project on location and workers complete it independently. | Tap F at a foundation. Place alternative projects in different physical positions. Let an enemy interrupt the work. |
 | [Thronefall · Developer overview](https://store.steampowered.com/app/2239150/Thronefall/) | Income comes from buildings that survive the night. | A surviving barracks improves the next deployment after Blood Moon. It spends the existing pool. |
 | [Age of Empires IV · English landmarks](https://www.ageofempires.com/games/age-of-empires-iv/civilizations/english/) | An age landmark can function as an archery producer or a defensive keep. | Show a civilization’s choice on the battlefield. Raiding the landmark denies its local service. |
 | [Heroes of the Storm · Alterac Pass](https://news.blizzard.com/en-us/article/21849060/heroes-of-the-storm-patch-notes-june-12-2018) | Rescuing prisoners brings cavalry. Surviving keeps strengthen the general. | A prison wagon releases a finite flanking party. Two destroyed outer defenses leave one clear camp target. |
 
 ## Playtests and delivery
 
-**Target feel.** Spend about nine actions in combat for every one spent issuing orders or building. A player who ignores advanced commands must still be able to contribute. A player who learns them should be able to create a clever opening.
+**Design history.** These trials informed the single mode. For current results and exact controls, see [the release tests](docs/RESULTS.md) and [the play guide](README.md).
 
 | Test in this order | Introduce into the same match | Question for both players |
 | --- | --- | --- |
 | 1 · Read the fight | Give each side 80 warriors and 20 archers straight away for this test. Try 4, then 3, then 1. | Could you hold the rear, dodge a volley and recall everyone without looking away? |
 | 2 · Choose a route | Add two villages, the keep, ferry and one detachment. | Did a flank change the fight? Did either player feel forced to split every time? |
-| 3 · Make a raid pay | Test one G-built ruin, then three foundations. Add the yard, bastion and finite recruits. | Could you tell which five reinforcements the raid delayed? Could the losing side recover? |
+| 3 · Make a raid pay | Build a producer and test the crossing. | Can you deny a wave without having to turn the entire army around? |
 | 4 · Survive a third force | Force one Blood Moon and one orc raid in separate test rounds, then restore the random draw. | Did players choose different tactics? Did they see which building or soldier was in danger? |
 | 5 · Earn a lead | Recreate the 65 vs. 90 second example. Swap sides and record the first trained archers and surviving troops each era. | Could the leader act on the advantage? Could the defender win a fight before catching up? |
-| 6 · Mix two families | Compare a local G choice, a remote order and a delayed choice through IV. Lose a site during construction. Trigger a shared event while eras differ. | Was every decision explicit? Did only the chosen work resume? Could both players keep fighting and read the warning and permitted upgrades? |
+| 6 · Mix two families | Compare a local F choice, a remote order and a late choice. | Can the player commit in combat and tell what the secondary changes? |
 | 7 · Steal a tank | Intercept a repair crew in one round. In another, finish the repair, field the tank and lose it. | Did the crew count against available troops? Could either side reuse the wreck, bypass the limit or produce copies? |
 
 **Scale and access (09).** Preserve private room codes, reconnects, rematches, English and Simplified Chinese, separate auto-attack settings and equal zoom limits. Start with 40, 100 and 250 per side. On a Windows PC and an M1 Max MacBook, swap host, sides and control styles. Test at real network delay and again at 100 ms round trip. Track frame time, warning visibility, first camp damage, recovery after death, surviving troops per era, the gap between advances, comeback rate and time outside combat.
@@ -307,4 +280,4 @@ All standard features above share one ruleset. Keep these projects available for
 | 20 | Co-op Survival | Multiple commanders protect a shared camp against escalating waves. |
 | 21 | Zombie multiplayer | Two humans survive an outbreak together, or one player controls the horde against another. |
 
-**Next implementation.** Follow [decisions 32–45](docs/PROGRESSION.md) and the [verification plan](docs/PROGRESSION-TESTS.md). Use the seven playtests above as regression scenarios.
+**Current release.** [Progression and Discovery](docs/PROGRESSION.md) · [Implementation log](docs/IMPLEMENTATION.md) · [Results and remaining questions](docs/RESULTS.md).
