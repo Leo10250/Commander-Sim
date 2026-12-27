@@ -22,9 +22,10 @@ import { canvas, knightAtlas, type Pose } from './art'
 import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { BUILDINGS } from '../game/content'
-import { choices, wallOffsets } from '../game/map'
+import { choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
+import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
 import { Effects } from './effects'
 
@@ -55,6 +56,7 @@ export class World {
   private app = new Application()
   private floor = new Sprite()
   private districts = new Districts()
+  private ramparts=new Ramparts()
   private overlay = canvas(1, 1)
   private feedback = new Feedback()
   private effects = new Effects(this.overlay,this.feedback)
@@ -108,7 +110,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.props)
+    this.app.stage.addChild(this.ramparts,this.props)
     this.resize()
   }
 
@@ -188,6 +190,7 @@ export class World {
       p.x += (dx - p.x) * ease
       p.y += (dy - p.y) * ease
     }
+    if(f.basin)contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
@@ -224,6 +227,7 @@ export class World {
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)
     this.districts.update(f.basin,ox,oy,z,this.width,this.height)
+    this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
     let props = 0
     const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
       const x = ox + at.x * z,
@@ -251,15 +255,16 @@ export class World {
     if (f.basin) {
       for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
       for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
-      for (const b of f.basin.buildings) if(!b.vacant) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
+      for (const b of f.basin.buildings) if(!b.vacant && b.span===undefined) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
       const plot = f.basin.teams[this.side].focus
       for(const p of choices(f.basin,this.side)) {
         if (dist2(p,this.predicted)>392**2) continue
         const active=plot && p.target===plot.target && p.action===plot.action && dist2(p,plot)<1
         const k=p.action==='mend' ? f.basin.buildings[p.target]?.kind : BUILDINGS.find(k=>k===p.action)
         if (!k || (!active && ['mend','fort','castle'].includes(p.action))) continue
+        if(active && (k==='gate'||(p.action==='mend'&&f.basin.buildings[p.target]?.span!==undefined)))continue
         house(p,k,this.side,active?1.53:.88,true)
-        if (active && (k==='gate' || k==='fort') &&
+        if (active && k==='fort' &&
             !f.basin.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,p)<84**2))
           for(const dy of wallOffsets) house({x:p.x,y:p.y+dy},'wall',this.side,1.99,true)
       }

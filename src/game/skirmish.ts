@@ -17,6 +17,7 @@ import {
 } from './model'
 import { TYPES, machine, type HazardKind, type Mob, type Owner, type Structure, type Zone } from './content'
 import { buildingRadius, fortification, online, isWater, shotRange } from './map'
+import { strikeContact, contact, edgeOf, flatDistance, intersects, solid, WALL_BODY, WALL_FACE } from './rampart'
 import { attackShape, inShape, segment } from './weapons'
 
 type Source = Infantry | Mob | Structure | Fighter
@@ -27,7 +28,7 @@ export const affected = (z: Zone, p: Vec, r = 0) =>
   isLane(z.kind)
     ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r)
     : (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2
-const obstacle = (b: Structure, s: Side) => b.hp && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
+const obstacle = (b: Structure, s: Side) => solid(b) && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
 const normalShot = (k: HazardKind) => k === 'towerShot' || k === 'shell' || k === 'volley'
 const STEP = 1 / 30
 
@@ -42,8 +43,13 @@ export class Skirmish {
   constructor(b: Basin) {
     this.b = b
   }
-  blocked(a: Vec, p: Vec, s: Side) {
-    return this.b.buildings.some((b) => obstacle(b, s) && b !== p && segment(b, a, p, buildingRadius(b.kind) - 3))
+  blocked(a: Vec, p: Vec, s: Side, ignore?:Structure) {
+    for(const w of this.b.buildings){
+      if(w===ignore||w===p||w===a||!obstacle(w,s))continue
+      const edge=edgeOf(w)
+      if(edge?intersects(edge,a,p,3):segment(w,a,p,buildingRadius(w.kind)-3))return true
+    }
+    return false
   }
   busy(s: Side) {
     return this.guard[s] > this.b.game.tick || !!this.b.game.army.chops[foe(s)]
@@ -58,7 +64,7 @@ export class Skirmish {
       const pt = { x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }
       if (
         isWater(pt, b.freeze) ||
-        b.buildings.some((p) => obstacle(p, s) && dist2(p, pt) < (buildingRadius(p.kind) + 7) ** 2)
+        b.buildings.some((p) => obstacle(p, s) && (p.span===undefined?dist2(p, pt)<(buildingRadius(p.kind)+7)**2:flatDistance(edgeOf(p)!,pt)<(WALL_BODY+1)**2))
       )
         break
       let braced = false
@@ -175,16 +181,25 @@ export class Skirmish {
     if (!p || flight(k) || k === 'ward') return
     const actor = hit.actor
     const origin = actor ?? z
+    // Recheck before both damage and movement. A worker can finish
+    // rebuilding a gate while the vehicle is still winding up.
+    if(k==='charge' && z.owner!==-1){
+      const end=this.stopLine(origin,{x:z.tx,y:z.ty},z.owner)
+      z.tx=end.x
+      z.ty=end.y
+    }
+    const hits=(target:Vec)=> affected(z,target) &&
+      (k!=='charge'||z.owner===-1||!this.blocked(origin,target,z.owner))
     for (const s of SIDES) {
       if (s === z.owner) continue
       const h = g.heroes[s]
-      if (h.hp && affected(z, h)) {
+      if (h.hp && hits(h)) {
         const damage = k === 'fire' ? 12 : normalShot(k)?Math.round(p*2.4):splashHero(p)
         g.hitHero(h, origin, damage, k === 'fire' ? 0 : 14, k === 'fire' ? undefined : 'special')
         if (!h.hp && !h.back && z.owner !== -1) b.gain(z.owner, actor && 'formation' in actor ? actor : undefined)
       }
       for (const u of b.units(s)) {
-        if (!u.hp || !affected(z, u)) continue
+        if (!u.hp || !hits(u)) continue
         if (k === 'beam' && z.owner === -1 && machine(u.kind)) {
           this.stop(u)
           u.stun = 6
@@ -194,16 +209,24 @@ export class Skirmish {
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = SKILLS.trapStun
       }
-      if (k === 'shell' || k === 'slam' || k === 'spell' || k === 'charge' || k === 'bolt' || k === 'beam') {
+      if (k === 'dive' || k === 'shell' || k === 'slam' || k === 'spell' || k === 'charge' || k === 'bolt' || k === 'beam') {
         for (const post of b.buildings) {
-          if (post.owner !== s || !post.hp || !affected(z, post, buildingRadius(post.kind))) continue
+          const end={x:z.tx,y:z.ty}
+          const point=contact(post,end)
+          const radius=post.span===undefined?buildingRadius(post.kind):WALL_FACE
+          const gateImpact=k==='charge' && fortification(post.kind) && dist2(end,point)<(radius+18)**2
+          if(post.owner!==s || !post.hp || (!gateImpact && !affected(z,point,radius)))continue
+          if(k==='slam' && z.owner===-1 && post.span===undefined && b.buildings.some(w=>{
+            const e=edgeOf(w)
+            return e && solid(w) && intersects(e,z,post)
+          }))continue
           if (z.owner === -1 && k === 'beam') b.land.disable(post, 8)
-          else b.land.hit(post, k==='shell'?p*7:splashBuilding(p), z.owner,origin)
+          else b.land.hit(post, k==='shell'?p*7:k==='charge'?p*5:splashBuilding(p), z.owner,origin)
         }
       }
     }
     if (z.owner !== -1) {
-      for (const m of b.creatures) if (m.hp && affected(z, m)) b.wild.damage(m, p, z.owner, false)
+      for (const m of b.creatures) if (m.hp && hits(m)) b.wild.damage(m, p, z.owner, false)
     }
     if (actor && 'formation' in actor) {
       if (k === 'charge' || k === 'dive') {
@@ -212,7 +235,7 @@ export class Skirmish {
         actor.y = stop.y
         actor.retiring = 1.25
         actor.stun = 0.84
-        b.constrain(actor, actor.side)
+        if(!TYPES[actor.kind].air)b.constrain(actor, actor.side)
       }
       if (k === 'spell') this.warn('ward', actor.side, actor, actor, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
@@ -235,11 +258,11 @@ export class Skirmish {
     if (archers.length >= 2)
       for (const u of archers) {
         let target: Vec | undefined
-        if (hero.hp && dist2(hero, u) < 279 ** 2) target = hero
+        if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u,hero,s)) target = hero
         else {
           let nearest = 260 ** 2
           g.army.nearby(u, 260, (v, d) => {
-            if (v.side === e && d < nearest) {
+            if (v.side === e && d < nearest && (TYPES[v.kind].air||!this.blocked(u,v,s))) {
               nearest = d
               target = v
             }
@@ -263,6 +286,8 @@ export class Skirmish {
         }
     } else this.volley[s] = g.tick + 20
   }
+  // Elevated batteries and the keep fire a warned arc above the parapet,
+  // like catapults. Ordinary arrows and firearms need direct line of sight.
   private guns() {
     const b = this.b,
       g = b.game
@@ -366,11 +391,19 @@ export class Skirmish {
       if (u.hp && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush')) hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
     if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
-    for (const post of b.buildings)
-      if (post.hp && post.owner === other && inRange(post, buildingRadius(post.kind))) hits.push(post)
-    hits.sort((a, c) => dist2(h, a) - dist2(h, c))
+    const contactPoint=(post:Structure)=>{
+      const aim=strikeContact(post,h,h.dir,spec.reach)
+      return inShape(h,h.dir,aim,spec,WALL_FACE) ? aim : contact(post,h)
+    }
+    for (const post of b.buildings) {
+      if(!post.hp||post.owner!==other)continue
+      const at=contactPoint(post)
+      if(inShape(h,h.dir,at,spec,post.span===undefined?buildingRadius(post.kind):WALL_FACE) && !this.blocked(h,at,s,post)) hits.push(post)
+    }
+    const point=(t:typeof hits[number])=>'site' in t?contactPoint(t):t
+    hits.sort((a,c)=>dist2(h,point(a))-dist2(h,point(c)))
     const camp = inRange(CAMPS[other], CAMP_RADIUS)
-    const target = hits[0] ?? { x: h.x + Math.cos(h.dir) * spec.reach, y: h.y + Math.sin(h.dir) * spec.reach }
+    const target = hits.length? point(hits[0]) : { x: h.x + Math.cos(h.dir) * spec.reach, y: h.y + Math.sin(h.dir) * spec.reach }
     if (shot) this.tracer('arrow', s, h, target)
     let kills = 0,
       validHits = 0,
@@ -386,8 +419,12 @@ export class Skirmish {
         else {
           const angle = facing(h, victim)
           const knock = spec.push * (TYPES[victim.kind].major ? 0.1 : 0.52)
-          victim.x += Math.cos(angle) * knock
-          victim.y += Math.sin(angle) * knock
+          const steps=Math.max(1,Math.ceil(knock/10))
+          for(let i=0;i<steps;i++){
+            victim.x+=Math.cos(angle)*knock/steps
+            victim.y+=Math.sin(angle)*knock/steps
+            if(!TYPES[victim.kind].air)b.constrain(victim,victim.side)
+          }
           if (move === 'bash' || move === 'heavy') this.stop(victim, true)
           if (!this.locked(victim)) victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
         }

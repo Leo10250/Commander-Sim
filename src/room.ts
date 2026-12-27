@@ -18,7 +18,7 @@ type Hooks = {
   receive: (msg: Message | ArrayBuffer) => void
 }
 
-const VERSION = 8
+const VERSION = 9
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function generate(n = 6) {
   return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => ALPHABET[b % 32]).join('')

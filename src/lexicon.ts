@@ -348,7 +348,7 @@ export const details = {
   range: ['Train more archers', '训练更多弓箭手'],
   smith: ['Faster troop attacks', '提高士兵攻速'],
   tower: ['Defend this road', '守卫道路'],
-  gate: ['Block attackers with a wall', '建造城墙阻挡敌军'],
+  gate: ['Defensive perimeter · Allies use the gates', '建造环形城防 · 友军可过门'],
   fort: ['Guard the road with walls', '筑墙守卫通道'],
   castle: ['Long-range courtyard fire', '远程炮火覆盖庭院'],
   cancelClaim: ['G to interrupt · Heavy to scrap a claimed tank', 'G 中断回收 · 重击摧毁敌方正在回收的坦克'],

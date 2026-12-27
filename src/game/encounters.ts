@@ -1,3 +1,4 @@
+import { contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { FIELD, MID, SIDES, dist2, facing, sign, type Fighter, type Side, type Vec } from './model'
@@ -441,13 +442,14 @@ export class Encounters {
       this.move(m, mem.home, 49)
       return
     }
-    if (m.kind === 'chief' || m.kind === 'invader') {
+    if (m.kind!=='drake'&&m.kind!=='saucer') {
       // Strike a blocking wall before the crew it protects. The impact
       // cannot disable a workshop through masonry.
       for (const wall of b.buildings) {
-        if (!wall.hp || wall === mark || !fortification(wall.kind)) continue
+        if (!solid(wall) || wall === mark || !fortification(wall.kind)) continue
         const r = buildingRadius(wall.kind)
-        if (dist2(m, wall) < (r + 42) ** 2 && segment(wall, m, mark, r + 4)) {
+        const e=edgeOf(wall)
+        if(e?flatDistance(e,m)<92**2&&intersects(e,m,mark,4):dist2(m, wall) < (r + 42) ** 2 && segment(wall, m, mark, r + 4)) {
           mark = wall
           this.targets.set(m, wall)
           break
@@ -471,15 +473,16 @@ export class Encounters {
               : k === 'caller'
                 ? 51
                 : 32
-    if (dist2(m, mark) > reach ** 2) {
-      this.move(m, mark, k === 'wolf' ? 107 : k === 'caller' ? 48 : k === 'zombie' ? 67 : 76)
+    const point='site' in mark?contact(mark,m):mark
+    if (dist2(m,point) > reach ** 2) {
+      this.move(m,point, k === 'wolf' ? 107 : k === 'caller' ? 48 : k === 'zombie' ? 67 : 76)
       return
     }
     if (mem.cool > 0) return
-    m.dir = facing(m, mark)
+    m.dir = facing(m,point)
     if (k === 'drake' || k === 'saucer' || k === 'colossus' || k === 'overlord' || orc) {
       const which = k === 'drake' ? 'dive' : k === 'saucer' ? 'beam' : 'slam'
-      const end = k === 'saucer' ? { x: m.x + Math.cos(m.dir) * 282, y: m.y + Math.sin(m.dir) * 282 } : mark
+      const end = k === 'saucer' ? { x: m.x + Math.cos(m.dir) * 282, y: m.y + Math.sin(m.dir) * 282 } : point
       const radius = k === 'saucer' ? 29 : orc ? 38 : 74
       if (b.fight.warn(which, -1, m, end, radius, orc ? 0.88 : 1.3, orc ? 24 : 34, m)) mem.cool = orc ? 2.8 : 5
       else mem.cool = 0.6
@@ -487,7 +490,7 @@ export class Encounters {
     }
     mem.cool = k === 'zombie' ? 2.6 : 1.39
     m.hit = 0.22
-    if ('site' in mark) return
+    if ('site' in mark) {b.land.hit(mark,8,-1,m);return}
     if (isTroop(mark)) {
       if (k === 'zombie') this.bite(mark, m)
       b.fight.hurt(mark, k === 'zombie' ? 5 : k === 'guard' ? 9 : 14, m)

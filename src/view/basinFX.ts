@@ -5,6 +5,8 @@ import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
 import { danger as combatDanger } from './guidance'
+import { edgeOf, layout, solid } from '../game/rampart'
+import { previewCircuit } from './ramparts'
 import { flag } from './terrain'
 
 const ink = '#11203a',
@@ -319,7 +321,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.fill()
       g.setLineDash([])
     }
-    if ((k==='gate'||k==='fort') && !v.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,point)<84**2))
+    if(point.action==='gate'){
+      const plan=layout(point.target,me)
+      if(plan){g.save();g.scale(1,TILT);previewCircuit(g,plan,scale);g.restore()}
+    }
+    if (k==='fort' && !v.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,point)<84**2))
       for (const dy of wallOffsets) ring({x:point.x,y:point.y+dy},buildingRadius('wall'),gold)
     if (highlight && highlight.upgrade) ring(point,buildingRadius(highlight.kind),lights[me])
     g.restore()
@@ -372,7 +378,16 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     g.fillRect((MID.x - BANK) * x, cy * y - 4, 2 * BANK * x, 8)
   }
   for (const p of v.sites) dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
-  for (const b of v.buildings) if (b.hp) dot(b, paint(b.owner), 3)
+  for (const b of v.buildings){
+    if(!b.hp)continue
+    const edge=edgeOf(b)
+    if(!edge)dot(b,paint(b.owner),3)
+    else if(solid(b)){
+      g.beginPath();g.moveTo(edge.a.x*x,edge.a.y*y);g.lineTo(edge.b.x*x,edge.b.y*y)
+      g.strokeStyle=edge.gate&&b.owner===me?'#9affcd':paint(b.owner)
+      g.lineWidth=edge.gate?3:2;g.stroke()
+    }
+  }
   for (const m of v.creatures) if (m.kind !== 'guard') dot(m, violet, 2.3)
   for (const p of v.loot) dot(p, gold, 4)
   for (const id of new Set(v.creatures.map((m) => m.mark)))

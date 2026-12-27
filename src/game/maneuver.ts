@@ -18,6 +18,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
+import { contact, inside, layout, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, fortification, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
@@ -30,7 +31,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
     spec = TYPES[u.kind],
     g = b.game
   const h = g.heroes[s],
-    at = mark ?? CAMPS[e]
+    at = mark && 'site' in mark ? contact(mark,u) : mark ?? CAMPS[e]
   const damage = spec.damage * (t.phase === 3 && t.secondary === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
   const glow = t.phase === 3 && t.secondary === 'arcane'
   const kind = spec.attack
@@ -106,7 +107,8 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
     const near = d < (range + radius) ** 2
     if (!near && !direct && ((back && !onPath) || (hold && dist2(home, v) > 125 ** 2))) return
     if (!near && back && d > 81 ** 2) return
-    if (far && spec.attack !== 'shell' && !spec.air && b.blocked(u, v, s)) return
+    if (!spec.air && spec.attack!=='shell' && !('formation' in v && TYPES[v.kind].air) &&
+       (far||b.navigation.active) && b.fight.blocked(u,'site' in v?contact(v,u):v,s,'site' in v?v:undefined))return
     best = d * bias
     mark = v
   }
@@ -121,10 +123,22 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
     const d = dist2(u, m)
     if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
   }
+  let passage:boolean|undefined
   for (const p of b.buildings)
     if (p.owner === e && p.hp) {
-      const bias = siege ? 0.06 : fortification(p.kind) ? 0.86 : 1.46
-      pick(p, dist2(u, p), bias, buildingRadius(p.kind))
+      if(spec.air && (p.kind==='gate'||p.kind==='wall'))continue
+      const at=contact(p,u)
+      if(p.span!==undefined){
+        if(dist2(u,at)>(distance+WALL_FACE)**2) continue
+        // Use a clear breach into the objective before considering intact
+        // sections. A deliberate siege order can still name a specific gate.
+        if(inside(layout(p.site,p.owner)!,home) && (passage??=!b.navigation.cuts(u,home,s))) continue
+      }
+      const bias = siege ? p.kind==='gate'?.016:.06 : spec.air?.21:fortification(p.kind) ? 0.86 : 1.46
+      // A column approaching a breach follows the shared route. Only stop
+      // to batter another section when it actually bars the way.
+      if (p.span!==undefined && !siege && p.kind==='wall' && !far && dist2(u,at)>(range+WALL_FACE)**2 && p.hp>p.max*.32)continue
+      pick(p, dist2(u,at), bias*(p.hp<p.max*.32?.22:1), p.span===undefined?buildingRadius(p.kind):WALL_FACE)
     }
   return mark
 }
@@ -221,12 +235,13 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
     }
-    const radius = mark && 'site' in mark ? buildingRadius(mark.kind) : 0
+    const aim=mark && 'site' in mark ? contact(mark,u) : mark
+    const radius = mark && 'site' in mark ? (mark.span===undefined?buildingRadius(mark.kind):WALL_FACE) : 0
     // An unsupported archer must enter the siege ring before shooting.
     // Otherwise the last ground unit can stand at maximum range forever.
     const siegeReach = Math.min(CAMP_RADIUS + spec.reach - 5, g.exposed[e] ? Infinity : SIEGE_RADIUS - 5)
     const close = mark
-      ? dist2(u, mark) <= (spec.reach + radius) ** 2
+      ? dist2(u, aim!) <= (spec.reach + radius) ** 2
       : advance &&
         !spec.air &&
         k !== 'healer' &&
@@ -238,12 +253,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         (segment && dist2(mark, segment) < 132 ** 2) ||
         (!segment && !retreat && group.canPursue(mark, follow))
       if (may) {
-        tx = mark.x
-        ty = mark.y
+        tx = aim!.x
+        ty = aim!.y
       }
     }
     if (close) {
-      const offset = facing(u, mark ?? camp) - u.dir
+      const offset = facing(u, aim ?? camp) - u.dir
       const delta = Math.atan2(Math.sin(offset), Math.cos(offset))
       const turning = k === 'tank' && Math.abs(delta) > 0.115
       if (turning)
@@ -278,7 +293,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       ty = u.y
     }
     const path = spec.air ? { x: tx, y: ty } : waypoint(u, { x: tx, y: ty }, b.freeze)
-    const goal = spec.air || close ? path : aroundAllies(u,path,b,s,u.duty)
+    const steer=spec.air||close?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
+    const goal = spec.air || close ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
     const pace = u.speed * (d < 3 ? 0 : 1 / Math.max(26, d))

@@ -1,3 +1,4 @@
+import { attachment, layout, segmentHP } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { CAMPS, MID, SIDES, dist2, foe, type Side, type Vec } from './model'
@@ -75,9 +76,13 @@ export class Construction {
     this.b = b
   }
 
-  add(s: Side, site: number, kind: Building, p: Vec, built = false, replace?:number) {
-    const max = health(kind)
+  add(s: Side, site: number, kind: Building, p: Vec, built = false, replace?:number, section?:number) {
+    const plan=kind==='gate'&&layout(site,s)
+    const span=section??(plan && dist2(plan.edges[0],p)<1?0:undefined)
+    const tier=this.b.teams[s].era
+    const max = span===undefined?health(kind):segmentHP(kind==='gate',tier)
     const project: Structure = {
+      ...(span===undefined?{}:{span,tier}),
       x: p.x,
       y: p.y,
       owner: s,
@@ -93,12 +98,18 @@ export class Construction {
     const plots=this.b.buildings
     const ordinary=ECONOMY.some(k=>k===kind)
     const index=replace??plots.findIndex(old=>old.vacant && old.owner===s && old.site===site &&
-      (ordinary ? ECONOMY.some(k=>k===old.kind) : kind==='wall' && old.kind==='wall' && dist2(old,p)<1))
+      (section!==undefined ? old.span===section : !attachment(old) && (ordinary ? ECONOMY.some(k=>k===old.kind) : kind==='wall' && old.kind==='wall' && dist2(old,p)<1)))
     // Preserve stable array addresses. The capture/production reward ledger
     // is keyed by slot, so rebuilding cannot farm era points or grow packets.
     if(index<0) plots.push(project)
     else plots[index]=project
+    if(built && span===0) this.enclose(project)
     return project
+  }
+  private enclose(root:Structure){
+    if(this.b.buildings.some(a=>!a.vacant && attachment(a)&&a.site===root.site && a.owner===root.owner))return
+    for(const edge of layout(root.site,root.owner)!.edges.slice(1))
+      this.add(root.owner,root.site,edge.gate?'gate':'wall',edge,true,undefined,edge.index)
   }
   dropMajor(u: Infantry) {
     const prizes: Partial<Record<typeof u.kind, Prize>> = {
@@ -269,8 +280,9 @@ export class Construction {
     this.remove(old)
     if (old.kind==='gate') {
       for(const wall of this.b.buildings)
-        if(wall.owner===old.owner && wall.kind==='wall' && wall.site===old.site && wall.x===old.x &&
-          wallOffsets.some(dy=>wall.y===old.y+dy)) this.remove(wall)
+        if(wall.owner===old.owner && wall.site===old.site &&
+            (attachment(wall) || (old.span===undefined && wall.kind==='wall' && wall.x===old.x &&
+              wallOffsets.some(dy=>wall.y===old.y+dy)))) this.remove(wall)
     }
   }
   private swap(s:Side,p:Plot) {
@@ -422,7 +434,11 @@ export class Construction {
     if (b.upgrade) b.kind = b.upgrade
     b.upgrade = null
     b.progress = 1
-    b.hp = b.max = health(b.kind)
+    if(b.span!==undefined){
+      b.tier=t.era
+      b.hp=b.max=segmentHP(b.kind==='gate',t.era)
+      if(b.span===0)this.enclose(b)
+    }else b.hp = b.max = health(b.kind)
     const worker = this.owners.get(b)
     if (worker) worker.merit++
     this.release(b)
@@ -430,7 +446,7 @@ export class Construction {
     if (level > t.phase) t.phase = level
     t.completion = { at: this.b.game.tick, kind:b.kind, repair:isRepair }
     if (
-      (b.kind === 'gate' || b.kind === 'fort') &&
+      ((b.kind === 'gate' && b.span===undefined) || b.kind === 'fort') &&
       !this.b.buildings.some((w) => !w.vacant && w.kind === 'wall' && dist2(w, b) < 84 ** 2)
     ) {
       for (const dy of wallOffsets) this.add(s, b.site, 'wall', { x: b.x, y: b.y + dy }, true)
@@ -492,7 +508,7 @@ export class Construction {
     // Clear the rest, including any attached wings, to avoid a hidden second plot.
     let open=plotLimit(i,t.era)
     for(const old of structuresAt(b,s,i)) {
-      const locked=t.era===0 && ECONOMY.slice(3).some(k=>old.kind===k)
+      const locked=t.era===0 && old.kind!=='gate' && ECONOMY.slice(3).some(k=>old.kind===k)
       if(locked || !open) this.clearPlot(old)
       else open--
     }
@@ -521,13 +537,16 @@ export class Construction {
     const ground = SIDES.map((s) => (b.teams[s].ground = b.onGround(s)))
     for (const [id, v] of b.sites.entries()) {
       const n = [0, 0]
+      // The edge of a capture circle can extend beyond the keep. A unit
+      // outside a sealed wall cannot raise or dispute a flag through it.
+      const reachesFlag=(p:Vec,s:Side)=>!b.navigation.cuts(p,v,s)
       game.army.nearby(v, SITE_RADIUS, (u) => {
-        if (!TYPES[u.kind].air) n[u.side]++
+        if (!TYPES[u.kind].air && reachesFlag(u,u.side)) n[u.side]++
       })
-      const present = game.heroes.map((h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2))
+      const present = game.heroes.map((h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h,h.side)))
       for (const s of SIDES) {
         const h = game.heroes[s]
-        if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2) n[s]++
+        if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h,s)) n[s]++
       }
       v.inside = [n[0], n[1]]
       const threshold = SIDES.map((s) => captureNeeded(ground[s]))

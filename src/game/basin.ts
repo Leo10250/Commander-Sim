@@ -45,7 +45,8 @@ import {
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { SKILLS } from './skillRules'
-import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
+import { economicPoint, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
+import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
@@ -118,6 +119,7 @@ export class Basin implements BasinView {
   bites: Bite[] = []
   freeze = false
   readonly supply=new RecruitmentOffice(this)
+  readonly navigation=new Navigation(this)
   readonly land: Construction
   readonly wild: Encounters
   readonly fight: Skirmish
@@ -531,6 +533,7 @@ export class Basin implements BasinView {
     this.wild.advance()
     this.fight.update()
     this.land.update()
+    this.navigation.refresh()
     for (const s of SIDES) {
       const t = this.teams[s],
         h = this.game.heroes[s]
@@ -642,8 +645,12 @@ export class Basin implements BasinView {
     }
     if (this.botReturning && (threat || h.back || !this.strengths[1] ||
         (h.x>home.x && this.units(1).filter(u=>u.hp&&u.x>home.x-180).length>=this.strengths[1]*.65))) this.fallbackUntil=0
+    const openHome=home.owner===1 && !home.contested && !this.buildings.some(a=>!a.vacant&&a.owner===1&&a.site===1&&a.kind==='barracks')
+    const firstBarracks=openHome&&stage<33?economicPoint(home,0,false,1):null
+    const endangered=this.buildings.find(a=>a.owner===1&&a.kind==='barracks'&&a.hp>0&&
+      a.hp<a.max && this.game.army.closest(0,a,205))
     const destination =
-      this.botReturning ? CAMPS[1] : threat ??
+      this.botReturning ? CAMPS[1] : threat ?? endangered ?? firstBarracks ??
       (home.owner !== 1 && stage < 100
         ? home
         : stage < 50

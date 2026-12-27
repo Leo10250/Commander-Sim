@@ -1,3 +1,4 @@
+import { GATE_BUILD, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
 import { CAMPS, FIELD, MID, SIDES, clamp, dist2, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
@@ -56,7 +57,7 @@ export const techLevel = (k: Building) =>
 export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ceil(ground * .075)))
 export const shotRange = (kind: Building) => kind === 'castle' ? 300 : kind === 'bastion' ? 193 : 245
 export const wallOffsets = [-63, 63] as const
-export const buildTime = (k: Building) => (k === 'castle' ? 14 : techLevel(k) ? 9 : k === 'wall' ? 3 : 6)
+export const buildTime = (k: Building) => (k === 'gate' ? GATE_BUILD : k === 'castle' ? 14 : techLevel(k) ? 9 : k === 'wall' ? 3 : 6)
 export const isWater = (v: Vec, freeze: boolean) => {
   if (Math.abs(v.x - MID.x) >= BANK) return false
   if (freeze && Math.abs(v.y - FROST) < 65) return false
@@ -69,7 +70,16 @@ export function waypoint(pos: Vec, target: Vec, freeze: boolean): Vec {
   const x1 = pos.x - MID.x,
     x2 = target.x - MID.x
   if (x1 * x2 > 0 && Math.abs(x1) >= BANK && Math.abs(x2) >= BANK) return target
-  if (Math.abs(x1) < BANK && Math.abs(x2) < BANK && Math.abs(pos.y - target.y) < 90) return target
+  // A destination on a crossing must be approached from that crossing.
+  // Between islands first exit onto dry land, even on the river's centerline.
+  const crossing=(y:number)=>freeze&&Math.abs(y-FROST)<65?FROST:
+    CROSSINGS.find(a=>Math.abs(a-y)<crossingWidth(a))
+  const current=Math.abs(x1)<BANK?crossing(pos.y):undefined
+  const destination=Math.abs(x2)<BANK?crossing(target.y):undefined
+  if(current!==undefined&&destination!==undefined){
+    if(current===destination)return target
+    return {x:MID.x+(Math.sign(x1)||Math.sign(x2)||-1)*(BANK+36), y:current}
+  }
   let bridge = 0,
     best = Infinity
   for (let i = 0; i < CROSSINGS.length + Number(freeze); i++) {
@@ -80,10 +90,11 @@ export function waypoint(pos: Vec, target: Vec, freeze: boolean): Vec {
       bridge = y
     }
   }
+  bridge=current??destination??bridge
   const dir = x1 > 0 ? -1 : 1
   const edge = bridge === FROST ? 50 : crossingWidth(bridge) - 16
   if (Math.abs(pos.y - bridge) < edge || Math.abs(x1) < BANK) {
-    if (Math.abs(target.y - bridge) < edge) return target
+    if (destination===bridge || Math.abs(target.y - bridge) < edge) return target
     return { x: MID.x + Math.sign(x2) * (BANK + 32), y: bridge + clamp(pos.y - bridge, -edge, edge) }
   }
   return { x: MID.x - dir * (BANK + 19), y: bridge + clamp(pos.y - bridge, -edge + 14, edge - 14) }
@@ -146,10 +157,10 @@ export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?
     detours.delete(pos)
   }
   for(const p of view.buildings) {
-    if(!p.hp || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
+    if(p.span!==undefined || !p.hp || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
        dist2(pos,p)>165**2 || !cuts(pos,end,p)) continue
     if (dist2(p,end)<(buildingRadius(p.kind)+8)**2) return end
-    const walls=view.buildings.filter(w=>w.hp && w.owner===s && w!==work && fortification(w.kind) &&
+    const walls=view.buildings.filter(w=>w.span===undefined && w.hp && w.owner===s && w!==work && fortification(w.kind) &&
       w.kind!=='gate' && dist2(p,w)<165**2)
     const corner=detour(pos,end,walls,view.freeze)
     if(corner!==end) detours.set(pos,{obstacle:p,to:{x:end.x,y:end.y},corner,remaining:80})
@@ -161,7 +172,9 @@ export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?
 export function contain(pos: Vec, world: BasinView, side: number) {
   if (isWater(pos, world.freeze)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
   for (const b of world.buildings) {
-    if (!b.hp || !fortification(b.kind) || (side === b.owner && b.kind === 'gate')) continue
+    if (!solid(b) || !fortification(b.kind) || (side === b.owner && b.kind === 'gate')) continue
+    const edge=edgeOf(b)
+    if(edge){pushFrom(edge,pos);continue}
     const radius = buildingRadius(b.kind) + 6
     const x = pos.x - b.x,
       y = pos.y - b.y
@@ -224,10 +237,8 @@ export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side
   const direction = anchor.x <= MID.x ? 1 : -1
   const row = Math.floor(index / 3),
     col = index % 3
-  // Leave room for the flanking walls. With tower and gate sharing
-  // a column a wing could otherwise hide a repair point under the tower.
-  if (ECONOMY[index] === 'gate')
-    return home ? { x: opposite(460, s), y: 1356 } : { x: anchor.x + direction * 196, y: anchor.y + (anchor.y===780?64:206) }
+  if (ECONOMY[index] === 'gate') return entrance(anchor,home,s)
+  if (!home && anchor.y===285 && index===2) return {x:anchor.x+94,y:anchor.y+36}
   return home
     ? { x: opposite(150 + col * 100, s), y: 1250 + row * 106 }
     : { x: anchor.x + direction * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
@@ -256,11 +267,11 @@ export function workingTech(view: BasinView, s: Side) {
  * A landmark never consumes a construction slot, nor do attached walls. */
 export const plotLimit=(site:number,era:number)=> site<0?3:era>=2?2:1
 export function structuresAt(view:BasinView,s:Side,site:number) {
-  return view.buildings.filter(b=>!b.vacant && b.owner===s && b.site===site && ECONOMY.some(k=>k===b.kind))
+  return view.buildings.filter(b=>!attachment(b) && !b.vacant && b.owner===s && b.site===site && ECONOMY.some(k=>k===b.kind))
 }
 export function editable(view:BasinView,s:Side,i:number) {
   const b=view.buildings[i]
-  return !!b && b.owner===s && !b.vacant && b.down<=0 &&
+  return !!b && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
     ECONOMY.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
 }
 export function nearEdit(view:BasinView,s:Side,p:Vec) {
@@ -272,7 +283,11 @@ export function nearEdit(view:BasinView,s:Side,p:Vec) {
   return nearest
 }
 export function mayEdit(view:BasinView,s:Side,h:Vec,i:number) {
-  return editable(view,s,i) && dist2(view.buildings[i],h)<385**2
+  if (!editable(view,s,i)) return false
+  const b=view.buildings[i]
+  // Keep review open across the whole settlement, including the outer
+  // gate and the opposite pad. G still checks the chosen plot at arm's reach.
+  return dist2(b.site===-1 ? CAMPS[s] : view.sites[b.site],h) < (b.site===-1 ? 656 : 360)**2
 }
 
 export function choices(view: BasinView, s: Side, editing=true): Plot[] {
@@ -282,7 +297,7 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
     result.push({ action, x: p.x, y: p.y, target, blocked })
   const own = view.buildings.filter((b) => b.owner === s && !b.vacant)
   for (const [id, b] of view.buildings.entries()) {
-    if (b.owner !== s || b.vacant) continue
+    if (b.owner !== s || b.vacant || (b.span!==undefined && b.site>=0 && view.sites[b.site]?.contested)) continue
     if (!b.hp) {
       if (b.down <= 0 && (b.site < 0 || view.sites[b.site].owner === s)) here('mend', b, id)
       continue
@@ -309,7 +324,7 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
     if (before && changing) result.push({action:'removePlot', x:before.x,y:before.y,target:i,replaces:team.editing})
     if (changing || used.length < plotLimit(i,team.era)) {
       for (const [k, action] of ECONOMY.entries()) {
-        if (used.some((b) => b.kind === action) || (k >= 3 && team.era < 1)) continue
+        if (used.some((b) => b.kind === action) || (k >= 3 && action!=='gate' && team.era < 1)) continue
         if (!home && site.name === 'keep' && action !== 'tower' && action !== 'gate') continue
         const p = economicPoint(center, k, home, s)
         if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(changing?{replaces:team.editing}:{})})
@@ -339,22 +354,17 @@ export function choices(view: BasinView, s: Side, editing=true): Plot[] {
   }
   return editing && team.editing>=0 ? result.filter(p=>p.replaces===team.editing) : result
 }
-// Later branch choices use the two outside pads. Keep the work close to
-// the camp by reusing the middle pad for the first occupied column.
+// Three landmarks can end up at one settlement. The last two options
+// still need distinct, accessible pads before the player chooses one.
+// Surveyed perimeter segments aren't round buildings at their midpoints.
 export function openFoundation(view: BasinView, center: Vec, s: Side, home: boolean, column: number) {
   const at = (n: number) => landmarkPoint(center, s, home, n)
-  // Reserve a neighbouring village gate and both potential wings even if
-  // the outpost landmark is built first. Test both possible construction orders.
-  const gate = !home && center.y===1150 ? economicPoint(view.sites[center.x<MID.x?0:1],5,false,s) : undefined
-  const open = (p: Vec) => (!gate || [0,...wallOffsets].every(dy=>dist2(p,{x:gate.x,y:gate.y+dy})>=66**2)) &&
-    !view.buildings.some((b) => !b.vacant && dist2(b, p) < 66 ** 2)
-  if (open(at(column))) return at(column)
-  if (view.teams[s].phase > 0 && open(at(1)) && (column === 0 || open(at(0)))) return at(1)
-  for (let row = 1; row <= 2; row++) {
-    const p = at(column + row * 3)
-    if (open(p)) return p
-  }
-  return at(column + 9)
+  const pads=[at(0),at(1),at(2),{...at(1),y:at(1).y+76}]
+  const open=(p:Vec)=>!view.buildings.some(b=>!b.vacant&&b.span===undefined&&dist2(b,p)<66**2)
+  if(view.teams[s].phase===0)return pads[column]
+  const first=[0,1,2,3].find(i=>open(pads[i]))!
+  const second=[2,1,0,3].find(i=>i!==first&&open(pads[i]))!
+  return pads[column===0?first:second]
 }
 // Freeze this list when the shortcut opens. Send the actual site and
 // project, never the index, so movement/recapture cannot change the order.

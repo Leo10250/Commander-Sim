@@ -316,6 +316,9 @@ export type Site = Vec & {
   raisedAt?: number
 }
 export type Structure = Vec & {
+  /** Index into this site's surveyed perimeter, with 0 as the buildable gate. */
+  span?: number
+  tier?: number
   kind: Building
   owner: Side
   site: number

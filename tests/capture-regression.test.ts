@@ -107,7 +107,7 @@ for (const [start,target] of [[{x:720,y:930},-1],[{x:720,y:530},4],[{x:1542,y:16
     wing(b.land.add(0,4,'fort',{x:1348,y:1138},true),4)
     for(const site of [-1,0,4]){
       const at=site<0?CAMPS[0]:b.sites[site]
-      wing(b.land.add(0,site,'gate',economicPoint(at,5,site<0,0),true),site)
+      b.land.add(0,site,'gate',economicPoint(at,5,site<0,0),true)
     }
     Object.assign(left[0],start)
     Object.assign(hero,{x:720,y:1660})

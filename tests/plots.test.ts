@@ -3,6 +3,7 @@ import test from 'node:test'
 import { choices, economicPoint, nearEdit, online, plotLimit, structuresAt } from '../src/game/map'
 import { CAMPS, neutral, type Vec } from '../src/game/model'
 import { cleanInput, pack, unpack } from '../src/game/wire'
+import { layout } from '../src/game/rampart'
 import { field } from './fixture'
 
 function plotGame(size:40|100|250=40) {
@@ -136,23 +137,23 @@ test('construction slots open independently of landmark decisions and a conteste
   assert.equal(blue.editing,-1)
   assert(online(post))
 })
-test('a gate and its exact two attached wings leave no invisible walls or extra plots after removal',()=>{
+test('a gate and its entire attached circuit leave no invisible walls or extra plots after removal',()=>{
   const {b,blue,tick,game,mark,confirm,move}=plotGame()
   blue.points=100
   tick(6)
   const gate=economicPoint(b.sites[0],5,false,0)
-  const count=b.buildings.length
+  const count=b.buildings.length, plan=layout(0,0)!
   for(let i=0;i<2;i++){
     move(gate)
     assert.equal(blue.focus?.action,'gate')
     confirm()
     tick(1000)
-    assert.equal(b.buildings.length,count+3)
-    assert.equal(b.buildings.filter(w=>w.kind==='wall'&&online(w)).length,2)
+    assert.equal(b.buildings.length,count+plan.edges.length)
+    assert.equal(b.buildings.filter(w=>w.kind==='wall'&&online(w)).length,plan.edges.length-plan.gates.length)
     assert.equal(structuresAt(b,0,0).length,1)
     mark();confirm()
     const v=unpack(pack(game)).basin!
-    assert.equal(v.buildings.filter(w=>w.vacant).length,3)
+    assert.equal(v.buildings.filter(w=>w.vacant).length,plan.edges.length)
     assert.equal(choices(v,0).filter(p=>p.action==='mend'&&p.x===gate.x).length,0)
     for(const delta of [0,63,-63]){
       const p={x:gate.x,y:gate.y+delta}

@@ -57,20 +57,56 @@ export async function fight(h: Page, g: Page) {
   await expect(act(h, 'auto')).toHaveAttribute('aria-pressed', 'false')
 }
 
-
 // Controlled starting conditions only for Vite development tests. No hooks,
 // debug commands or forced states are included in the shipped game.
-export async function fixture(p:Page,setup:string) {
-  await p.route('**/src/game/runner.ts*',async route=>{
-    const response=await route.fetch()
-    const source=await response.text()
-    const start=/solo\s*=\s*msg\.solo;?/
+export async function fixture(p: Page, setup: string) {
+  await p.route('**/src/game/runner.ts*', async (route) => {
+    const response = await route.fetch()
+    const source = await response.text()
+    const start = /solo\s*=\s*msg\.solo;?/
     expect(source).toMatch(start)
-    await route.fulfill({response,body:source.replace(start,`$&;
+    await route.fulfill({
+      response,
+      body: source.replace(
+        start,
+        `$&;
       if (battle.basin && battle.round===1) {
         const b=battle.basin, [blue,red]=b.teams, [h,g]=battle.heroes
         ${setup}
       }
-    `)})
+    `,
+      ),
+    })
   })
+}
+
+// Read real outgoing snapshots without a runtime debug interface. Do not
+// change inputs, transport, timing or randomness.
+type Observation = import('../src/game/model').Summary & { bytes: number }
+declare global {
+  interface Window {
+    observedBattle: Observation
+  }
+}
+export async function observe(host: Page) {
+  await host.evaluate(() => {
+    const original = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (
+      message: unknown,
+      options?: StructuredSerializeOptions | Transferable[],
+    ) {
+      if ((message as { type?: string })?.type === 'start') {
+        this.addEventListener('message', ({ data }) => {
+          if (!(data instanceof ArrayBuffer)) return
+          const n = new DataView(data).getUint16(0)
+          const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, n)))
+          window.observedBattle = { ...summary, bytes: data.byteLength }
+        })
+      }
+      return original.call(this, message, options as StructuredSerializeOptions)
+    }
+  })
+}
+export async function state(host: Page) {
+  return host.evaluate(() => window.observedBattle)
 }

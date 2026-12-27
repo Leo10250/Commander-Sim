@@ -2,6 +2,7 @@ import { cooldown, recovery, SKILLS } from './skillRules'
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
 import { attackShape, inShape } from './weapons'
+import { contact, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, waypoint } from './map'
 import { Army, type Infantry } from './army'
 import {
@@ -329,8 +330,16 @@ export class Battle {
         const major = this.army.troops[side][this.basin.teams[side].major]
         if (!major?.hp || TYPES[major.kind].air || dist2(h, major) >= 34 ** 2) continue
         const a = facing(major, h)
-        h.x = major.x + Math.cos(a) * 34
-        h.y = major.y + Math.sin(a) * 34
+        // A large ally can squeeze a commander against the wall. Resolve
+        // the displacement in short steps so the nearest face never flips.
+        const dx = major.x + Math.cos(a) * 34 - h.x
+        const dy = major.y + Math.sin(a) * 34 - h.y
+        const steps = Math.ceil(Math.hypot(dx, dy) / 7)
+        for (let i=0;i<steps;i++){
+          h.x = clamp(h.x+dx/steps,edge.x,edge.right)
+          h.y = clamp(h.y+dy/steps,edge.y,edge.bottom)
+          this.basin.constrain(h,h.side)
+        }
       }
     }
     if (this.size)
@@ -353,9 +362,11 @@ export class Battle {
       result: number | null = null
     const shape = attackShape(h, 'light')
     const consider = (v: Vec, id: number, radius = 0) => {
+      const obstacle='site' in v?v as import('./content').Structure:undefined
+      if(obstacle)v=contact(obstacle,h)
       const line = shape.lane > 0
       if (line && Math.cos(angle - facing(h, v)) < 0.55) return
-      if (!inShape(h, line ? facing(h, v) : angle, v, shape, radius) || this.basin?.blocked(h, v, h.side)) return
+      if (!inShape(h, line ? facing(h, v) : angle, v, shape, radius) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
       const d = id === m.target ? -1 : dist2(h, v)
       if (d < best) {
         best = d
@@ -366,7 +377,7 @@ export class Battle {
     if (this.basin) {
       for (const m of this.basin.creatures) if (m.hp) consider(m, 10000 + m.id, 6)
       for (const [i, b] of this.basin.buildings.entries())
-        if (b.owner === other && b.hp) consider(b, 2000 + i, buildingRadius(b.kind))
+        if (b.owner === other && b.hp) consider(b, 2000 + i, b.span===undefined?buildingRadius(b.kind):WALL_FACE)
     }
     if (this.heroes[other].hp > 0) consider(this.heroes[other], 1001)
     for (const u of this.army.troops[other])
@@ -474,18 +485,27 @@ export class Battle {
     h.moving = move && movementFactor(h) > 0
     if (h.act === 'dash') {
       const travel = DASH * (dashProgress(h.time + STEP) - dashProgress(h.time))
-      h.x += Math.cos(h.dir) * travel
-      h.y += Math.sin(h.dir) * travel
+      const steps=this.basin?Math.ceil(travel/10):1
+      for(let i=0;i<steps;i++){
+        h.x+=Math.cos(h.dir)*travel/steps
+        h.y+=Math.sin(h.dir)*travel/steps
+        this.basin?.constrain(h,h.side)
+      }
     } else {
       const step = (RUN_SPEED * (h.back ? 0.84 : 1) * movementFactor(h) * STEP) / Math.max(1, Math.hypot(dx, dy))
-      h.x += dx * step + m.knockX * 0.27
-      h.y += dy * step + m.knockY * 0.27
+      const mx=dx*step+m.knockX*.27,my=dy*step+m.knockY*.27
+      const push=this.basin?Math.max(1,Math.ceil(Math.hypot(mx,my)/10)):1
+      for(let i=0;i<push;i++){
+        h.x+=mx/push; h.y+=my/push
+        if(i+1<push)this.basin?.constrain(h,h.side)
+      }
       const avoid = (u: Vec, distance: number) => {
         const q = dist2(u, h)
         if (q >= distance * distance || !q) return
         const pressure = (distance / Math.sqrt(q) - 1) * 0.48
         h.x += (h.x - u.x) * pressure
         h.y += (h.y - u.y) * pressure
+        if(this.basin?.navigation.active)this.basin.constrain(h,h.side)
       }
       const enemy = foe(h.side)
       for (const u of this.army.troops[enemy]) if (u.hp) avoid(u, 15)
@@ -607,13 +627,14 @@ export class Battle {
     const camp = CAMPS[0]
     const victim = this.army.closest(0, h, 145)
     const destination = this.basin?.botOrder(cmd) ?? camp
-    const obstacle = this.basin?.buildings.find((b) => b.hp && b.owner === 0 && dist2(b, h) < 124 ** 2)
+    const obstacle = this.basin?.buildings.find((b) => b.hp && b.owner === 0 && dist2(contact(b,h),h) < 124 ** 2)
     const neutralEnemy = this.basin?.creatures.find((m) => m.hp && dist2(m, h) < 132 ** 2)
-    const route = this.basin ? aroundAllies(h,waypoint(h, destination, this.basin.freeze),this.basin,1) : camp
+    const path=this.basin && waypoint(h,destination,this.basin.freeze)
+    const route = this.basin && path ? aroundAllies(h,this.basin.navigation.walk(h,path,1),this.basin,1) : camp
     const target = this.basin?.botReturning ? route :
       (player.hp && dist2(h, player) < 265 ** 2) || !this.size
         ? player
-        : (victim ?? neutralEnemy ?? obstacle ?? route)
+        : (victim ?? neutralEnemy ?? (obstacle?contact(obstacle,h):route))
     if(this.basin?.botReturning) {
       cmd.aim = facing(h,route)
       cmd.dx=Math.cos(cmd.aim)
@@ -625,7 +646,7 @@ export class Battle {
     if (this.basin) cmd.auto = true
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
-    const move = d > (target === camp ? 95 : 51) ? 1 : d < 36 ? -0.5 : 0
+    const move = d > (target === camp ? 95 : target===route && route!==destination ? 4:51) ? 1 : d < 36 && target!==route ? -0.5 : 0
     const strafe = d < 125 ? Math.sin(this.tick / 35) * 0.41 : 0
     cmd.dx = Math.cos(angle) * move - Math.sin(angle) * strafe
     cmd.dy = Math.sin(angle) * move + Math.cos(angle) * strafe

@@ -1,3 +1,4 @@
+import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
 import { FIELD, ORDERS, SIDES, type Vec } from './model'
 import {
@@ -19,6 +20,7 @@ import {
   type BasinView,
 } from './content'
 
+export const MAX_BUILDINGS = 160
 export const MAX_PACKET = 60 * 1024
 const number = (n: number, low = 0, high = 1e7) => Number.isFinite(n) && n >= low && n <= high
 const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && number(n, lo, hi)
@@ -37,6 +39,7 @@ function validSupply(r:Recruitment,n:number) {
 }
 function validTarget(p:Plot,view:BasinView) {
   const key=p.action
+  if(key==='gate')return integer(p.target,-1,view.sites.length-1)&&!!layout(p.target,0)
   if(key==='mend' || key==='fort' || key==='castle') return integer(p.target,0,view.buildings.length-1)
   if(key==='sail' || key==='rally') return integer(p.target,0,view.sites.length-1)
   if(key==='cancelClaim'||key==='claim'||PRIZES.some(k=>k===key)) return integer(p.target,1,10000)
@@ -55,7 +58,7 @@ export function validBasin(v: BasinView, n: number) {
     v.teams.length !== 2 ||
     !list(v.sites, 12) ||
     v.sites.length !== 10 ||
-    !list(v.buildings, 100) ||
+    !list(v.buildings, MAX_BUILDINGS) ||
     !list(v.loot, 50) ||
     !list(v.creatures, 180) ||
     !list(v.zones, 64) ||
@@ -140,6 +143,18 @@ export function validBasin(v: BasinView, n: number) {
       !integer(v.event.route, 0, 1))
   )
     return false
+  const perimeter=new Set<number>()
+  const owners=new Map<number,number>()
+  for(const p of v.buildings) if(p?.span!==undefined && !p.vacant){
+    const e=edgeOf(p)
+    if(!e || !integer(p.span,0,24) || p.x!==e.x || p.y!==e.y || p.kind!==(e.gate?'gate':'wall') ||
+      !integer(p.tier!,0,3) || p.max!==segmentHP(e.gate,p.tier!))return false
+    const key=((p.site+1)*2+(p.site<0?p.owner:0))*32+p.span
+    if(perimeter.has(key))return false
+    perimeter.add(key)
+    owners.set(key,p.owner)
+  }
+  for(const [key,owner] of owners)if(owners.get(key-key%32)!==owner)return false
   return (
     v.sites.every(
       (p) =>

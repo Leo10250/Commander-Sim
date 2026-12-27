@@ -17,7 +17,7 @@ import {
 } from './model'
 import type { Battle } from './battle'
 import { ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
-import { MAX_PACKET, validBasin } from './validate'
+import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
 const decode = new TextDecoder()
@@ -28,13 +28,13 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (!v || !Number.isFinite(v.dx) || !Number.isFinite(v.dy)) return null
   const dx = clamp(v.dx!, -1, 1),
     dy = clamp(v.dy!, -1, 1)
-  if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >=100 || v.interact || v.project)) return null
+  if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >= MAX_BUILDINGS || v.interact || v.project)) return null
   const project = v.project
   const expect = v.expect
   if (project !== undefined && (!project || !isProject(project.action) || !Number.isInteger(project.target) ||
       project.target < -1 || project.target > 9 || v.interact)) return null
   if (expect !== undefined && (!expect || !v.interact || !ACTIONS.includes(expect.action) ||
-      (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=100)) ||
+      (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
   const point = v.dispatch
   const dispatch =

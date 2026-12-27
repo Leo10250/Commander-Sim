@@ -5,6 +5,8 @@ import { detail, t, type Word } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
 import { rateChange, slotLabel,landmarkRule,commitLabel, counter, effect, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
+import { layout } from '../game/rampart'
+import { planInset } from './ramparts'
 import { icon } from './icons'
 
 export const progressMarkup = () => `
@@ -25,7 +27,7 @@ export const progressMarkup = () => `
     <div id="survey" class="plate" hidden></div>
     <div id="choices" class="plate" hidden></div>
     <button class="plate" data-act="edit" hidden><kbd>X</kbd><span></span></button>
-    <button class="context plate" data-act="interact" hidden><kbd>G</kbd><span><b></b><small></small><em></em></span></button>
+    <button class="context plate" data-act="interact" hidden><kbd>G</kbd><canvas id="defense-map" width="224" height="176" aria-label="${say('Wall plan and roads','城防布局与道路')}" hidden></canvas><span><b></b><small></small><em></em></span></button>
   </div>
   <div id="advance" role="status" class="plate" hidden><b></b><span></span></div>
 `
@@ -127,6 +129,7 @@ export class Progress {
     const site=index>=0 ? v.buildings[index].site : nearby>=0?nearby:closest?.target??building?.site??(dist2(h,CAMPS[s])<225**2?-1:undefined)
     if (site===undefined) { box.hidden=true;return }
     const selected=plots.filter(p=>p.target===site)
+    box.classList.toggle('drawing',focus?.action==='gate')
     const occupied=structuresAt(v,s,site)
     const closing=site>=0&&v.sites[site].contested
     const limit=slotLabel(site,team.era,occupied.length,editing<0)
@@ -198,6 +201,13 @@ export class Progress {
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {
       const hint=preview(f,s,nextPoint)
+      const plan=nextPoint.action==='gate'?layout(nextPoint.target,s):null
+      const map=this.element('#defense-map') as HTMLCanvasElement
+      map.hidden=!plan
+      if(plan){
+        const key=plan.site+'/'+v.buildings.map(p=>p.hp>0?p.x:0).join()
+        if(map.dataset.site!==key){map.dataset.site=key;planInset(map,plan,v)}
+      }
       this.put('.context b',hint.main)
       this.put('.context small',hint.result)
       this.put('.context em',hint.note)

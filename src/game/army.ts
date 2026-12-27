@@ -528,9 +528,9 @@ export class Army {
         this.chops[side] = null
         u.swing = 0.24
         u.wait = 0.95
-        world.chop(foe(side), u, inChop(u, chop.dir, enemy))
+        world.chop(foe(side), u, inChop(u, chop.dir, enemy) && !world.basin?.fight.blocked(u,enemy,side))
         for (const defender of this.troops[foe(side)]) {
-          if (!defender.hp || !inChop(u, chop.dir, defender)) continue
+          if (!defender.hp || !inChop(u, chop.dir, defender) || world.basin?.fight.blocked(u,defender,side)) continue
           this.hitTroop(world, defender, 28)
         }
       }
@@ -552,7 +552,7 @@ export class Army {
       )
         continue
       const d = dist2(u, enemy)
-      if (d < closest) {
+      if (d < closest && !world.basin?.fight.blocked(u,enemy,side)) {
         closest = d
         chosen = u
       }

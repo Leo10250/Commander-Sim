@@ -134,7 +134,7 @@ export class Hud {
     const status = find('.order-status'),
       confirmation = find('#ordered')
     let orderTick = -1
-    const minimap = this.root.querySelector('canvas')?.getContext('2d')
+    const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
     this.update = (f, ping, auto) => {
       const h = f.heroes[me],

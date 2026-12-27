@@ -5,6 +5,7 @@ import {
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
 import { MID, dist2, type Frame, type Side } from '../game/model'
+import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
 import { detail, t, zh } from '../i18n'
 
@@ -25,7 +26,10 @@ export const thresholdText = (f:Frame, s:Side, i:number) => {
   const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
   const here = flag.inside?.[s] ?? 0
   return n ? join(say('Ground troops','地面部队'),here+'/'+captureNeeded(n)) :
-    join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<SITE_RADIUS**2 ? '1' : '0') + '/1')
+    join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<SITE_RADIUS**2 && !v.buildings.some(w=>{
+      const e=edgeOf(w)
+      return e && solid(w) && !(e.gate&&w.owner===s) && intersects(e,h,flag,13)
+    }) ? '1' : '0') + '/1')
 }
 export function counter(k: Project):string {
   switch(k) {
@@ -58,7 +62,7 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
       return twice ? done : (short?say('Attack interval ','攻击间隔 '):say('Troop attack interval ','士兵攻击间隔 '))+change('100%',pct(SMITH_INTERVAL))
     case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,active),waveMax(f.size,true)))
     case 'wall': return say('Blocks ground troops','阻挡地面部队')
-    case 'gate': return say('Wall wings · Allies pass through','附带两翼城墙 · 友军可通行')
+    case 'gate': return say('Enclose this site','环绕据点筑墙')
     case 'tower': case 'bastion': case 'fort': case 'castle':
       return join(k==='fort' && say('Wall wings','附带两翼城墙'),say('Fire radius ','射程 ')+shotRange(k))
     default: return join(detail(k), !short && isProject(k) && counter(k))
@@ -90,7 +94,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
   if(a==='removePlot'&&old) {
     const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
-    return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('Both wings removed','两翼城墙同时拆除')),
+    return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('All walls and gates removed','同时拆除整圈城防')),
       note:say('G confirms · X cancels','按 G 确认拆除 · 按 X 取消'), blocked:''}
   }
   const target=k && ['mend','castle','fort'].includes(a) ? v.buildings[p.target] : null
@@ -101,6 +105,12 @@ export function preview(f:Frame,s:Side,p:Plot) {
   let result=k ? effect(f,s,k) : detail(a)
   if(a==='mend' && target?.kind==='barracks' && online(target)) result=say('Already recruiting · Rate unchanged','兵营运作中 · 征兵速度不变')
   let note = ''
+  if(a==='gate'){
+    const circle=layout(site,s)!
+    result=join(say('Gates ','城门 ')+circle.gates.length+' × '+segmentHP(true,team.era)+' '+t('hp'),
+       say('Walls ','墙段 ')+(circle.edges.length-circle.gates.length)+' × '+segmentHP(false,team.era)+' '+t('hp'),
+       say('Green gates pass allies · Roads cut in gold','绿门友军可过 · 黄墙截断道路'))
+  }
   if (a==='sail') {
     result=join(say('Squad at pier → ','码头附近小队 → ')+(p.x<MID.x?say('east bank','东岸'):say('west bank','西岸')), say('Keep the ferry clear','守住渡口'))
   } else if (a==='rally') {
@@ -111,10 +121,10 @@ export function preview(f:Frame,s:Side,p:Plot) {
     note=join(siteName(v,p.target),landmarkRule(team.phase),commitLabel())
   } else if (k && ECONOMY.some(x=>x===a)) {
     const current=structuresAt(v,s,site).length
-    note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Wings removed','两翼城墙同时拆除'),say('X cancels','X 取消')):
+    note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
       join(siteName(v,site),slotLabel(site,team.era,current,false))
   } else if (target) {
-    note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
+    note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.span===undefined?target.max:segmentHP(target.kind==='gate',team.era)))
   }
   return { main, result, note:blocked||note, blocked }
 }

@@ -358,3 +358,6 @@
 #supply-info i {height:100%;display:block;background:#6ed9ad}
 #supply-info p {font-size:.94em;color:#acc4e5;margin:0;padding:.18em 0 .36em}
 #supply-info p:first-of-type {border-bottom:1px solid #415c81}
+
+#defense-map:not([hidden]) { flex:none; width:clamp(100px,8vw,132px); height:auto; border:1px solid #7bac8d; }
+#survey.drawing .plots,#survey.drawing .landmark-rule { display:none }
