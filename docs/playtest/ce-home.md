@@ -94,3 +94,54 @@ In 32 further 40-a-side games the crew with permission to improve posts won **25
 With 250 per side, Chinese host and English guest, 3,049 publications had no shared-state mismatch or HUD skew. Age p95 in ms was 33.3 direct, 92.4 at 50/8, 145.1 at 100/8, 149.3 at 100/4, 257.9 at 200/2 and 418.3 / 889.7 with injected 1% / 3% loss. These are local impairments, in ms RTT / Mbit/s. Loss is visibly late. Peak observed queue 44,893 B. The live reload took 1,111 ms, final-state reload 841 ms. Both seats retained the same result.
 
 同机双浏览器各 250 人，中文房主、英文客人。3,049 次发布未发现共享状态或界面帧错位。100 毫秒往返、8 Mbit/s 下，显示状态年龄的第 95 百分位为 145.1 毫秒。丢包会明显变慢。对战中和结算时重连分别耗时 1,111 和 841 毫秒。
+
+## Integrated cost · 综合开销
+
+Three repeats per case on the same Windows system as [M0a](ce-combat.md). Medians of the three reported percentiles in ms, worst individual sample, overrun counts for each repetition. Includes both seat encodes when due. Normal fixed sizes, defense formations and two out-of-lobby scale probes. For 250, simulation p95 was 3.181 ms, paired encode 0.630 ms and guest decode 0.636 ms. The peak 32,088 B frame and mean 5,434 kbit/s refer to that 250 fixture.
+
+| Match | M0a p95 | p50 | p95 | p99 | Worst | Δ p95 % | Peak B | Steps over 16.67 ms | kbit/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| worker/0 | 0.048 | 0.019 | 0.049 | 0.092 | 0.399 | 2.08 | 1101 | 0/0/0 | 202 |
+| worker/40 | 1.051 | 0.362 | 1.146 | 1.4 | 3.539 | 9.04 | 15392 | 0/0/0 | 2881 |
+| worker/100 | 1.688 | 0.543 | 1.835 | 2.178 | 4.354 | 8.71 | 22967 | 0/0/0 | 4092 |
+| worker/250 | 3.418 | 1.13 | 3.59 | 5.117 | 10.613 | 5.03 | 32088 | 0/0/0 | 5434 |
+| worker/400 | 5.784 | 2.617 | 6.955 | 9.159 | 18.519 | 20.25 | 27808 | 0/0/1 | 5297 |
+| worker/1000 | 12.195 | 6.775 | 16.42 | 19.8 | 47.629 | 34.65 | 49966 | 82/87/63 | 8954 |
+| defense/open | 3.594 | 1.942 | 4.113 | 6.102 | 22.559 | 14.44 | 11564 | 1/1/1 | — |
+| defense/follow | 4.168 | 2.858 | 4.888 | 7.555 | 29.071 | 17.27 | 17235 | 1/1/1 | — |
+| defense/charge | 4.863 | 2.799 | 5.464 | 7.768 | 15.917 | 12.36 | 17404 | 0/0/0 | — |
+| defense/six | 4.348 | 2.921 | 5.043 | 8.002 | 16.85 | 15.98 | 18462 | 0/1/0 | — |
+
+### Late battles · 后期战场
+
+Reran the previous source and M1b against the same revised `bench/pressure.ts` fixture. The first two layouts are possible combinations, at 250 base with both armies at 300 including training, six detachments, 10 sites, 94 wall segments, and 12 or 123 jobs. Assistance is off in this comparison to isolate the system's behavior from queue choices. The remaining rows add synthetic creature and structure pressure. Expect distinct outcomes as workers, survivors and orders change.
+
+| Dense opening | p50 | p95 | p99 | Worst | Δ p95 % | Encode pair p95 | Decode p95 | Peak B | Overruns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| legal/first | 3.216 | 9.718 | 12.977 | 43.658 | 7.1 | 1.536 | 0.867 | 34364 | 4/4/4 |
+| legal/warm | 2.824 | 7.04 | 8.21 | 15.789 | 9.2 | 1.107 | 0.693 | 34364 | 0/0/0 |
+| jobs/first | 3.227 | 9.553 | 13.096 | 47.382 | 4.3 | 1.505 | 0.859 | 35181 | 2/3/3 |
+| jobs/warm | 3.065 | 5.894 | 7.794 | 20.73 | -1.4 | 1.138 | 0.713 | 35181 | 1/1/1 |
+| 100/first | 2.438 | 8.51 | 11.834 | 43.124 | 5 | 1.299 | 0.836 | 28246 | 2/1/2 |
+| 200/first | 3.104 | 7.439 | 8.495 | 17.517 | 23.4 | 1.152 | 0.72 | 34089 | 0/0/1 |
+| 300/first | 3.024 | 6.212 | 7.689 | 11.101 | 4.4 | 1.193 | 0.684 | 37365 | 0/0/0 |
+| max/first | 3.43 | 7.521 | 10.753 | 27.273 | -11 | 1.314 | 0.838 | 40330 | 1/1/1 |
+
+For 200 creatures the initial +23.4% p95 compares 2,531 vs 2,576 actions and five vs six remaining detachments. Repeated in alternating order with the same 100-creature warm-up. The median p95 was then 6.154 vs 7.144 ms (+16.1%) with no overruns in any of those six runs. Isolated cold steps can exceed the budget even though all M1b pressure p95 and p99 medians passed. Test additional warm-up in the integrated build.
+
+At unsupported 400 and 1,000 the larger relative increases warrant investigation. Reran those cases with `BENCH_PHASES=1` and `BENCH_SIZE` in `bench/match.ts --stress` to attribute work. The observer changes timings. At 1,000, 900 measured army updates made 2.53 million spatial queries with 92.62 million candidate visits. Maneuver took 9,354 ms cumulative vs 9,285 ms on the comparison build. Site safety accounted for 80 of 170 ms in construction. At 400 those numbers were 4,156 vs 4,124 ms, 64 of 116 ms. These samples do not attribute the tail difference to a specific cause. Keep 250 as the largest base. Do not offer the CPU probes as modes.
+
+### Chrome · 浏览器
+
+Four numbers are p50 / p95 / p99 / worst in ms. Pin measures key input to the next frame showing the changed state. Worker measures input arrival. Release starts the same frame measurement from keyup. No Pin misses out of 432 attempts. No frame interval over 50 ms in these runs.
+
+| Client | M0a Pin | Pin | rAF | Worker / release p95 | Missed / attempts |
+| --- | --- | --- | --- | --- | --- |
+| 40/host | 21.9 / 37 / 39.1 / 42.2 | 19.4 / 36.2 / 37.4 / 43.4 | 6.9 / 7 / 7.1 / 13.9 | 0.4 / 35.6 | 0 / 72 |
+| 40/guest | 29.3 / 41 / 42.6 / 48.4 | 26.4 / 42.2 / 42.3 / 43.8 | 6.9 / 7 / 7.1 / 14 | 7.1 / 41.3 | 0 / 72 |
+| 100/host | 20.7 / 35.7 / 39.4 / 43.7 | 27 / 37.2 / 41.2 / 42.3 | 6.9 / 7 / 7.1 / 20.9 | 0.8 / 36.2 | 0 / 72 |
+| 100/guest | 29.3 / 41.4 / 48.7 / 50.5 | 29.8 / 42.1 / 44.2 / 49.4 | 6.9 / 7 / 7.1 / 20.7 | 7.9 / 41.6 | 0 / 72 |
+| 250/host | 22.9 / 36.5 / 42.4 / 46.1 | 20 / 37.6 / 41.1 / 42.4 | 6.9 / 7 / 7.1 / 7.6 | 1 / 37.1 | 0 / 72 |
+| 250/guest | 29.9 / 45.8 / 48.5 / 49.1 | 28 / 46 / 48.2 / 50.7 | 6.9 / 7 / 7.1 / 13.9 | 8.1 / 45.5 | 0 / 72 |
+
+同一台 Windows 电脑，每档测三遍。250 人常规对局含双方编码的每步第 95 百分位为 3.59 毫秒，客人流量均值 5.434 Mbit/s。集结 300 人和大量城墙、工地、怪物的后期测试中，第 95 和第 99 百分位通过，首次运行偶有较慢单帧。200 个生物一档交替复测后开销比前一版高约 16%。400 和 1,000 仅测处理器极限，不能在大厅选择。

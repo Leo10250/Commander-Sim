@@ -34,6 +34,8 @@ export function loadPhases(b: Basin) {
   time(b.wild, 'advance', 'wild')
   time(b.fight, 'update', 'weapons')
   time(b.land, 'update', 'construction')
+  const safety = Reflect.get(b.land, 'safety')
+  if (safety) time(safety, 'update', 'safety')
   time(nav, 'refresh', 'barriers')
   time(b, 'maneuver')
   time(army, 'separate')

@@ -1,3 +1,4 @@
+import { loadPhases } from './load-phases'
 import { remotePlots } from '../src/game/map'
 import { Battle } from '../src/game/battle'
 import { ARMIES, Button, facing, neutral, type Army } from '../src/game/model'
@@ -28,6 +29,7 @@ function measure(size: Fixture, seconds: number) {
     return match
   }
   let battle = start(1)
+  const phases = process.env.BENCH_PHASES && battle.basin ? loadPhases(battle.basin) : undefined
   const total: number[] = [],
     simulation: number[] = [],
     packing: number[] = []
@@ -59,10 +61,12 @@ function measure(size: Fixture, seconds: number) {
       )
       if (p && !battle.basin.teams[0].commitAt) cmd.project = { action: p.action, target: p.target }
     }
+    phases?.begin()
     const before = performance.now()
     battle.input(0, cmd)
     battle.advance(true)
     const advanced = performance.now()
+    phases?.finish()
     const seats = battle.tick % 2 === 0 || battle.outcome !== null ? packSeats(battle) : null
     const end = performance.now()
     simulation.push(advanced - before)
@@ -98,6 +102,7 @@ function measure(size: Fixture, seconds: number) {
     stress,
     seconds,
     ticks: total.length,
+    phases: phases?.result(),
     frames: packing.length,
     step: distribution(simulation),
     pair: distribution(packing),

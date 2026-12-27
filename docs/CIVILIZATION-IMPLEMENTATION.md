@@ -51,8 +51,8 @@ Local implementation on `feature/civilization-expansion-playable` from `ce-plan-
 | --- | --- | --- |
 | M0 | verified | 316 rule tests, 60 Chrome, matched comparisons, repeated one-hour soak |
 | M0a | verified | Role identity, readable shots, unchanged-balance promotion cues · cba1af9 |
-| M1 | checking performance | Safe sweep · baca535, automatic queue, actual repairs |
-| M2 | pending | Family, front and visible return |
+| M1 | verified | Safe sweep · baca535, automatic queue and living settlements · c2e14b2 |
+| M2 | in progress | Family, front, visible return and contextual defense |
 | M2b | pending | Earned personal moves and separate pacing trial |
 | M3 | pending | Finite growth and independent loss ledger |
 | M4 | pending | Contextual route, raid, threat and recorded admission decisions |
@@ -213,3 +213,7 @@ m1b-camp-a tsc and Vite (chunk warning, 594.37 kB), 449/449 tests. m1b-H-current
 **14:18 UTC · source ready.** Completed m1b-cross. Both banks, two tactics, eight seeds, switching only the round permission for healthy posts. 25/32 wins with permission, 11 as Blue, 14 Red. These heroes seldom ordered their own upgrades. The benefit of developing defensive posts is substantial. No basis here to raise prices or assume the toggle beats skilled manual construction. Keep the free upgrade option exposed in B and highlight opportunities on threatened or vulnerable routes. Add a check of the choice in blind testing. ce-home-swap v21, 3,049 publications, no HUD skew or state mismatch, local p95 age 33.3 ms, 100/8 145.1 ms, live and final rejoin 1.11/0.84 s. Impaired 3% loss visibly late (889.7 ms). Recheck in M5. [Works results and screenshots](playtest/ce-home.md). Frozen source matches .local/ce/m1-cities. Next compare matched pressure fixtures with and without settlements, browser and worker. No external changes.
 
 两端均可在战斗中自动修理。按一次修复和默认开启自动修复的三项工程在同一帧完工。每局可确认自动升级防御据点。互换战术和权限的 32 场脚本对局中，开启的一方赢了 25 场。未与熟练手动升级玩家比较。三次正式构建对局均成功结算和重赛，重连时未发现状态错位。
+
+### M1 exit · 27 Dec 2026 14:35 UTC · source c2e14b2, CE-01/02/03/06/16/21/22/23, TECH-02/07/08/10
+
+Frozen pair comparisons .local/ce/pre-home-*, ce-home-*, matched-home-report, alt-home-*, report-ce-home, hot-{p1,m1}-cities-{400,1000}. Three sets of dense openings on each game build with the revised fixture, three normal and CPU-stress worker sets, three fortifications sets, three Chrome pairs at each of 40/100/250. [Timing tables, repeat methods and caveats](playtest/ce-home.md). 250 worker median p95 3.59 ms including encoding, mean 5,434 kbit/s, worst required pressure p95 9.718 p99 13.096. One-off slow first steps up to 47.382 ms. 432/432 Pins, 250 guest p95 46 ms. Initial synthetic-200 +23.4% narrowed to +16.1% in alternating repeats with no overruns. Unsupported 1,000 still beyond budget. Timed individual phases for those CPU-only diagnostics (observer included). 92.6 M spatial candidates, maneuver dominates, under 0.1 ms average safety checks per 30 Hz step. Further profile after integrating growth. No enlarged lobby or paid layer. First M2 work on disk is separate from this source and frozen test. Original seven untracked paths untouched.
