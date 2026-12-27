@@ -1,6 +1,8 @@
 # Battle for Alder Basin
 
-Use [Army survival and world events](docs/ARMIES.md) and [Frontlines](docs/FRONTLINES.md) for the approved revisions. [Progression and Discovery](docs/PROGRESSION.md) covers the original update. The play guide and test results reflect subsequent playtest changes, including F, the construction desk, Blood Moon and the ferry.
+**Current 1v1 and practice.** Use the [live controls](README.md), build and [evidence](docs/RESULTS.md) over historical specifications 32–74. O toggles Auto, F interacts, B manages sites and T controls up to three squads. The old single barracks grant has been superseded.
+
+**Next, unpublished.** [Civilization & Expansion](docs/CIVILIZATION.md) keeps private codes, mirrored starts and fixed counts. Global safe maintenance, rescues, territory and optional growth need matched rule versions, authoritative ownership, idempotent orders and verified resume. See [the plan](docs/CIVILIZATION-PLAN.md) and [two-seat gates](docs/CIVILIZATION-TESTS.md).
 
 [简体中文](MULTIPLAYER.zh-CN.md) · [Play together](README.md) · [Test results](docs/RESULTS.md) · [Backlog and demo findings](BACKLOG.md)
 
@@ -120,7 +122,7 @@ Choose an existing building in B to compare repairs, replacement and demolition.
 | Build | Tactical use | How to break it |
 | --- | --- | --- |
 | Barracks or training ground | Train reserves faster or raise the active cap. | Disable production or block an arrival route. |
-| Archery range or blacksmith | Convert recruits into archers or equip a specialist squad. | Take the site to block future training. Existing soldiers keep their gear. |
+| Archery range or blacksmith | Change the archer share of new training or shorten troop attack intervals to 90% of normal. | Occupation or destruction interrupts the effect. Existing troops keep their type. |
 | Watchtower, wall or gate | Cover a worksite, redirect a charge or protect a road. | Dodge the marked shot, ram the gate or use a side route. |
 | Fort or castle | Upgrade a defended post with a garrison and marked courtyard fire. | Breach the wall with artillery, attack the crew or exploit a service entrance. |
 

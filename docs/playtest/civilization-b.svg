@@ -1,0 +1,465 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1152 720" width="1152" height="720" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif">
+<title>方案 B · 全图调度</title>
+<defs>
+<pattern id="grass" width="88" height="76" patternUnits="userSpaceOnUse">
+<rect width="88" height="76" fill="#689354"/>
+<path fill="#76a65c" d="M6 24h18v4H6zM70 10h7v3h-7zM44 55h16v4H44zM13 61h6v3h-6z"/>
+<path fill="#537f4c" d="M37 12h4v5h3v-8h4v10H37zM76 41h5v-5h3v8h-8z"/>
+</pattern>
+<pattern id="water" width="42" height="30" patternUnits="userSpaceOnUse">
+<rect width="42" height="30" fill="#337d91"/>
+<path fill="#60b1b1" d="M4 6h15v2H4zM23 23h12v2H23z"/>
+</pattern>
+<symbol id="fir" viewBox="0 0 24 33">
+<path fill="#376b49" d="M2 23h20v7H2z"/>
+<path fill="#6f512d" d="M9 17h5v16H9z"/>
+<path fill="#20493e" d="M11 0h3v5h3v5h3v4h-2v3h4v4h-2v2h4v4H0v-4h4v-3H2v-4h4v-3H4v-3h3V6h4z"/>
+<path fill="#3c774c" d="M11 0h3v5h3v4H7V6h4zM8 12h8v3h3v3H5v-4h3zM6 20h10v3h4v2H3v-2h3z"/>
+<path fill="#73a84b" d="M10 4h3v5H8V7h2zM7 12h6v3H7zM5 20h6v3H5z"/>
+</symbol>
+<symbol id="home" viewBox="0 0 40 40">
+<path fill="#355242" d="M1 30h38v9H1z"/>
+<path fill="#4b382f" d="M4 13h32v23H4z"/>
+<path fill="#ffe5a5" d="M7 17h26v16H7z"/>
+<path fill="#8a633f" d="M12 20h8v16h-8zM24 21h6v6h-6z"/>
+<path fill="currentColor" stroke="#443833" stroke-width="2" d="M2 17h4v-6h6V6h16v5h6v6h4v3H2z"/>
+<path fill="#ffe8aa" d="M6 12h6v3H6zM12 7h16v3H12z"/>
+</symbol>
+<symbol id="tower" viewBox="0 0 34 48">
+<path fill="#373946" d="M3 11h29v12h-3v22h4v3H1v-3h4V23H2V11z"/>
+<path fill="#c7bbbb" d="M8 20h18v24H8zM5 13h24v7H5z"/>
+<path fill="#727486" d="M21 21h5v23h-5zM11 28h6v9h-6zM6 15h5v4H6zM16 15h5v4h-5z"/>
+<path fill="currentColor" d="M3 10h5V5h6V1h6v4h6v5h5v4H3z"/>
+</symbol>
+<symbol id="fighter" viewBox="0 0 18 22">
+<path fill="#1c2e36" d="M2 3h2V0h8v3h2v12h-1v6h-4v-3H6v3H2zM15 1h2v15h-2z"/>
+<path fill="#efd19d" d="M4 5h8v5H4z"/>
+<path fill="#d2dde1" d="M4 2h8v3H4zM6 0h4v2H6zM15 0h2v10h-2z"/>
+<path fill="currentColor" d="M3 11h10v6H3zM3 5h10v2H3z"/>
+</symbol>
+</defs>
+<rect x="0" y="0" width="1152" height="720" fill="url(#grass)" stroke="none" stroke-width="1"/>
+<path d="M0 372L1142 372" fill="none" stroke="#447658" stroke-width="290" stroke-dasharray=""/>
+<path d="M0 0H380L519 195L472 440L382 650H0Z" fill="#40809d" opacity=".46"/>
+<path d="M1152 0H802L674 195L701 434L832 650H1152Z" fill="#b96554" opacity=".4"/>
+<path d="M380 0L519 195 472 440 382 650" fill="none" stroke="#76c8ff" stroke-width="3" stroke-dasharray="13 7"/>
+<path d="M802 0L674 195 701 434 832 650" fill="none" stroke="#ff9a80" stroke-width="3" stroke-dasharray="13 7"/>
+<use xlink:href="#fir" x="100" y="110" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="139" y="112" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="84" y="113" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="164" y="125" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="108" y="129" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="178" y="129" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="171" y="130" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="164" y="132" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="149" y="132" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="184" y="132" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="167" y="133" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="110" y="134" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="99" y="135" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="177" y="135" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="153" y="138" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="195" y="139" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="144" y="143" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="189" y="144" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="129" y="146" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="82" y="149" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="86" y="151" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="163" y="151" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="135" y="153" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="177" y="154" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="115" y="155" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="160" y="158" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="157" y="160" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="107" y="161" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="172" y="163" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="101" y="167" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="131" y="170" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="154" y="171" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="101" y="172" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="132" y="172" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="153" y="172" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="141" y="177" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="99" y="182" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="91" y="183" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="128" y="183" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="168" y="187" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="144" y="188" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="114" y="189" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="126" y="193" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="167" y="194" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="378" y="100" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="393" y="107" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="411" y="107" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="391" y="111" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="401" y="111" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="393" y="111" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="420" y="111" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="377" y="113" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="382" y="120" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="445" y="121" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="401" y="122" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="487" y="122" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="379" y="122" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="403" y="125" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="482" y="125" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="377" y="127" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="414" y="128" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="398" y="130" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="447" y="133" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="478" y="133" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="483" y="133" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="426" y="135" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="423" y="135" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="469" y="136" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="441" y="136" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="429" y="142" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="370" y="143" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="427" y="143" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="426" y="145" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="433" y="148" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="470" y="153" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="464" y="157" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="395" y="158" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="443" y="159" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="443" y="161" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="473" y="161" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="420" y="166" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="441" y="166" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="426" y="168" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="484" y="168" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="423" y="169" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="478" y="180" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="393" y="181" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="459" y="181" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="894" y="98" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="896" y="101" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="919" y="102" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="980" y="102" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="928" y="103" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="951" y="103" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="888" y="103" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="948" y="104" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="906" y="105" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="911" y="107" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="960" y="108" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="959" y="109" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="949" y="113" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="906" y="121" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="944" y="125" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="969" y="127" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="938" y="132" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="952" y="133" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="918" y="135" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="942" y="138" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="911" y="141" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="981" y="141" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="995" y="141" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="963" y="142" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="953" y="142" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="880" y="143" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="970" y="144" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="947" y="146" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="892" y="148" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="891" y="151" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="965" y="152" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="888" y="156" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="934" y="157" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="954" y="158" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="967" y="159" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="954" y="159" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="881" y="160" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="897" y="161" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="919" y="162" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="967" y="163" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="976" y="164" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="916" y="168" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="907" y="168" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="987" y="168" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="74" y="431" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="56" y="432" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="62" y="436" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="46" y="438" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="146" y="439" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="144" y="441" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="44" y="442" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="83" y="443" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="111" y="443" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="98" y="446" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="143" y="449" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="138" y="450" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="103" y="452" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="77" y="453" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="78" y="455" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="70" y="458" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="107" y="458" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="99" y="461" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="65" y="462" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="123" y="463" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="54" y="465" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="115" y="465" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="126" y="471" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="85" y="472" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="89" y="476" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="152" y="486" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="48" y="489" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="49" y="490" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="36" y="490" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="48" y="491" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="153" y="498" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="133" y="499" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="53" y="500" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="55" y="501" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="133" y="501" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="43" y="502" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="139" y="502" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="154" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="127" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="37" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="72" y="504" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="136" y="505" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="60" y="508" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="112" y="511" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="745" y="403" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="705" y="404" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="788" y="404" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="714" y="409" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="760" y="409" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="733" y="410" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="764" y="413" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="760" y="413" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="779" y="416" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="796" y="416" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="794" y="419" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="738" y="425" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="734" y="427" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="710" y="428" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="762" y="431" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="780" y="433" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="752" y="435" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="790" y="436" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="772" y="436" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="747" y="439" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="703" y="440" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="724" y="444" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="780" y="445" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="702" y="445" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="776" y="447" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="747" y="448" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="742" y="448" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="789" y="452" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="751" y="452" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="790" y="452" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="762" y="453" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="765" y="457" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="735" y="457" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="758" y="457" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="706" y="457" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="787" y="464" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="806" y="466" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="709" y="467" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="717" y="477" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="696" y="480" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="792" y="482" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="688" y="484" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="695" y="484" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="778" y="486" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="983" y="442" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="976" y="445" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1041" y="446" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="979" y="447" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="962" y="448" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1020" y="450" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1002" y="453" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="988" y="453" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1035" y="455" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1027" y="456" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="959" y="458" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="981" y="463" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1002" y="463" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="954" y="466" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="955" y="467" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="934" y="469" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1030" y="469" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="981" y="470" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="984" y="471" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="961" y="477" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="974" y="480" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="976" y="481" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1039" y="481" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="943" y="481" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1028" y="484" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1043" y="484" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="940" y="487" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="934" y="488" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="958" y="489" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1039" y="492" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1029" y="497" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="939" y="500" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1044" y="501" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1043" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="950" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1039" y="503" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="971" y="508" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1039" y="509" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="984" y="509" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1043" y="515" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="997" y="518" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="937" y="519" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="1009" y="520" width="18" height="25" color="#316eaf"/>
+<use xlink:href="#fir" x="968" y="523" width="18" height="25" color="#316eaf"/>
+<path d="M0 306L152 297 375 262 590 319 780 260 984 295 1159 310" fill="none" stroke="#956e42" stroke-width="23" stroke-dasharray=""/>
+<path d="M0 306L152 297 375 262 590 319 780 260 984 295 1159 310" fill="none" stroke="#c8a05e" stroke-width="18" stroke-dasharray=""/>
+<path d="M0 306L152 297 375 262 590 319 780 260 984 295 1159 310" fill="none" stroke="#dec17d" stroke-width="10" stroke-dasharray="18 8 4 5"/>
+<path d="M340 270L562 152 819 272" fill="none" stroke="#956e42" stroke-width="18" stroke-dasharray=""/>
+<path d="M340 270L562 152 819 272" fill="none" stroke="#c8a05e" stroke-width="13" stroke-dasharray=""/>
+<path d="M340 270L562 152 819 272" fill="none" stroke="#dec17d" stroke-width="5" stroke-dasharray="18 8 4 5"/>
+<path d="M147 315L393 407 587 444 787 413 979 317" fill="none" stroke="#956e42" stroke-width="18" stroke-dasharray=""/>
+<path d="M147 315L393 407 587 444 787 413 979 317" fill="none" stroke="#c8a05e" stroke-width="13" stroke-dasharray=""/>
+<path d="M147 315L393 407 587 444 787 413 979 317" fill="none" stroke="#dec17d" stroke-width="5" stroke-dasharray="18 8 4 5"/>
+<path d="M577 0L563 125 586 298 564 450 580 624" fill="none" stroke="#c1be8c" stroke-width="62" stroke-dasharray=""/>
+<path d="M577 0L563 125 586 298 564 450 580 624" fill="none" stroke="url(#water)" stroke-width="53" stroke-dasharray=""/>
+<rect x="544" y="301" width="84" height="24" fill="#78472a" stroke="none" stroke-width="1"/>
+<rect x="544" y="303" width="84" height="18" fill="#d7aa66" stroke="none" stroke-width="1"/>
+<g transform="translate(570 153) scale(0.85)">
+<rect x="-53" y="-32" width="106" height="64" fill="#ac995c" stroke="none" stroke-width="1"/>
+<rect x="-44" y="-36" width="88" height="71" fill="#b9a76c" stroke="none" stroke-width="1"/>
+<rect x="-55" y="-5" width="111" height="9" fill="#d6c282" stroke="none" stroke-width="1"/>
+<use xlink:href="#home" x="-50" y="-39" width="38" height="38" color="#8d7951"/>
+<use xlink:href="#home" x="19" y="-20" width="37" height="37" color="#8d7951"/>
+<use xlink:href="#home" x="-27" y="1" width="38" height="38" color="#8d7951"/>
+<use xlink:href="#tower" x="-10" y="-51" width="28" height="40" color="#8d7951"/>
+<path d="M3 -49v-20" fill="none" stroke="#3c2f33" stroke-width="3" stroke-dasharray=""/>
+<rect x="4" y="-69" width="22" height="12" fill="#8d7951" stroke="none" stroke-width="1"/>
+<rect x="4" y="-69" width="3" height="12" fill="#f9f4db" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(162 300) scale(1.35)">
+<rect x="-53" y="-32" width="106" height="64" fill="#ac995c" stroke="none" stroke-width="1"/>
+<rect x="-44" y="-36" width="88" height="71" fill="#b9a76c" stroke="none" stroke-width="1"/>
+<rect x="-55" y="-5" width="111" height="9" fill="#d6c282" stroke="none" stroke-width="1"/>
+<use xlink:href="#home" x="-50" y="-39" width="38" height="38" color="#3577b6"/>
+<use xlink:href="#home" x="19" y="-20" width="37" height="37" color="#3577b6"/>
+<use xlink:href="#home" x="-27" y="1" width="38" height="38" color="#3577b6"/>
+<use xlink:href="#tower" x="-10" y="-51" width="28" height="40" color="#3577b6"/>
+<path d="M3 -49v-20" fill="none" stroke="#3c2f33" stroke-width="3" stroke-dasharray=""/>
+<rect x="4" y="-69" width="22" height="12" fill="#3577b6" stroke="none" stroke-width="1"/>
+<rect x="4" y="-69" width="3" height="12" fill="#f9f4db" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(352 254) scale(0.96)">
+<rect x="-53" y="-32" width="106" height="64" fill="#ac995c" stroke="none" stroke-width="1"/>
+<rect x="-44" y="-36" width="88" height="71" fill="#b9a76c" stroke="none" stroke-width="1"/>
+<rect x="-55" y="-5" width="111" height="9" fill="#d6c282" stroke="none" stroke-width="1"/>
+<use xlink:href="#home" x="-50" y="-39" width="38" height="38" color="#3577b6"/>
+<use xlink:href="#home" x="19" y="-20" width="37" height="37" color="#3577b6"/>
+<use xlink:href="#home" x="-27" y="1" width="38" height="38" color="#3577b6"/>
+<use xlink:href="#tower" x="-10" y="-51" width="28" height="40" color="#3577b6"/>
+<path d="M3 -49v-20" fill="none" stroke="#3c2f33" stroke-width="3" stroke-dasharray=""/>
+<rect x="4" y="-69" width="22" height="12" fill="#3577b6" stroke="none" stroke-width="1"/>
+<rect x="4" y="-69" width="3" height="12" fill="#f9f4db" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(798 254) scale(0.96)">
+<rect x="-53" y="-32" width="106" height="64" fill="#ac995c" stroke="none" stroke-width="1"/>
+<rect x="-44" y="-36" width="88" height="71" fill="#b9a76c" stroke="none" stroke-width="1"/>
+<rect x="-55" y="-5" width="111" height="9" fill="#d6c282" stroke="none" stroke-width="1"/>
+<use xlink:href="#home" x="-50" y="-39" width="38" height="38" color="#b64147"/>
+<use xlink:href="#home" x="19" y="-20" width="37" height="37" color="#b64147"/>
+<use xlink:href="#home" x="-27" y="1" width="38" height="38" color="#b64147"/>
+<use xlink:href="#tower" x="-10" y="-51" width="28" height="40" color="#b64147"/>
+<path d="M3 -49v-20" fill="none" stroke="#3c2f33" stroke-width="3" stroke-dasharray=""/>
+<rect x="4" y="-69" width="22" height="12" fill="#b64147" stroke="none" stroke-width="1"/>
+<rect x="4" y="-69" width="3" height="12" fill="#f9f4db" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(997 300) scale(1.35)">
+<rect x="-53" y="-32" width="106" height="64" fill="#ac995c" stroke="none" stroke-width="1"/>
+<rect x="-44" y="-36" width="88" height="71" fill="#b9a76c" stroke="none" stroke-width="1"/>
+<rect x="-55" y="-5" width="111" height="9" fill="#d6c282" stroke="none" stroke-width="1"/>
+<use xlink:href="#home" x="-50" y="-39" width="38" height="38" color="#b64147"/>
+<use xlink:href="#home" x="19" y="-20" width="37" height="37" color="#b64147"/>
+<use xlink:href="#home" x="-27" y="1" width="38" height="38" color="#b64147"/>
+<use xlink:href="#tower" x="-10" y="-51" width="28" height="40" color="#b64147"/>
+<path d="M3 -49v-20" fill="none" stroke="#3c2f33" stroke-width="3" stroke-dasharray=""/>
+<rect x="4" y="-69" width="22" height="12" fill="#b64147" stroke="none" stroke-width="1"/>
+<rect x="4" y="-69" width="3" height="12" fill="#f9f4db" stroke="none" stroke-width="1"/>
+</g>
+<rect x="100" y="346" width="115" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="157.5" y="366" fill="#76c8ff" font-size="14" font-weight="700" text-anchor="middle">蓝方主营</text>
+<rect x="307" y="287" width="90" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="352" y="307" fill="#76c8ff" font-size="14" font-weight="700" text-anchor="middle">灰木村</text>
+<rect x="753" y="291" width="90" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="798" y="311" fill="#ff9a80" font-size="14" font-weight="700" text-anchor="middle">荆棘村</text>
+<rect x="918" y="347" width="154" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="995" y="367" fill="#ff9a80" font-size="14" font-weight="700" text-anchor="middle">红方主营</text>
+<rect x="517" y="189" width="100" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="567" y="209" fill="#f9f4db" font-size="14" font-weight="700" text-anchor="middle">王冠堡</text>
+<path d="M438 345L448 397 543 440 602 439 768 408 887 330" fill="none" stroke="#ffcf75" stroke-width="5" stroke-dasharray="10 7"/>
+<path d="M873 331L889 328 884 346" fill="none" stroke="#ffcf75" stroke-width="6" stroke-dasharray=""/>
+<use xlink:href="#fighter" x="426" y="353" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="448" y="345" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="422" y="323" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="416" y="342" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="437" y="319" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="453" y="355" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="410" y="338" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="436" y="329" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="427" y="336" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="414" y="325" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="427" y="317" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="455" y="323" width="13" height="16" color="#316eaf"/>
+<use xlink:href="#fighter" x="639" y="256" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="656" y="273" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="672" y="273" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="676" y="269" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="664" y="262" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="638" y="292" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="639" y="285" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="679" y="272" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="660" y="275" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="633" y="279" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="632" y="265" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="653" y="278" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="666" y="265" width="13" height="16" color="#d05938"/>
+<use xlink:href="#fighter" x="632" y="275" width="13" height="16" color="#d05938"/>
+<rect x="881" y="276" width="45" height="36" fill="#6e493b" stroke="none" stroke-width="1"/>
+<rect x="881" y="268" width="45" height="13" fill="#bd5651" stroke="none" stroke-width="1"/>
+<text x="885" y="302" fill="#f9f4db" font-size="25" font-weight="600" text-anchor="start">⚔</text>
+<path d="M910 305V281M918 305V281" fill="none" stroke="#ffcf75" stroke-width="3" stroke-dasharray=""/>
+<rect x="875" y="251" width="58" height="68" fill="none" stroke="#ffcf75" stroke-width="3"/>
+<rect x="824" y="214" width="154" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="901" y="234" fill="#ffcf75" font-size="14" font-weight="700" text-anchor="middle">目标  •  集结场</text>
+<rect x="528" y="427" width="35" height="19" fill="#744630" stroke="none" stroke-width="1"/>
+<rect x="569" y="427" width="34" height="19" fill="#744630" stroke="none" stroke-width="1"/>
+<rect x="544" y="422" width="39" height="18" fill="#c29251" stroke="none" stroke-width="1"/>
+<rect x="473" y="457" width="180" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="563" y="477" fill="#ffcf75" font-size="14" font-weight="700" text-anchor="middle">芦苇渡口  •  已占领</text>
+<rect x="24" y="22" width="270" height="57" fill="#193038" stroke="none" stroke-width="1"/>
+<rect x="21" y="18" width="270" height="57" fill="#13283a" stroke="#506277" stroke-width="2"/>
+<text x="39" y="53" fill="#f9f4db" font-size="20" font-weight="600" text-anchor="start">M    领土与任务</text>
+<rect x="371" y="22" width="410" height="57" fill="#193038" stroke="none" stroke-width="1"/>
+<rect x="368" y="18" width="410" height="57" fill="#13283a" stroke="#506277" stroke-width="2"/>
+<text x="572" y="53" fill="#f9f4db" font-size="16" font-weight="700" text-anchor="middle">时代 III    ·    84 / 100 人     •    世界 II    17:06</text>
+<rect x="844" y="22" width="290" height="57" fill="#193038" stroke="none" stroke-width="1"/>
+<rect x="841" y="18" width="290" height="57" fill="#372532" stroke="#ff9a80" stroke-width="2"/>
+<text x="986" y="53" fill="#ff9a80" font-size="18" font-weight="700" text-anchor="middle">!   血月将至    14 秒   ›</text>
+<rect x="26" y="526" width="1104" height="173" fill="#193038" stroke="none" stroke-width="1"/>
+<rect x="23" y="522" width="1104" height="173" fill="#13283a" stroke="#506277" stroke-width="2"/>
+<text x="50" y="561" fill="#ffcf75" font-size="24" font-weight="600" text-anchor="start">渡河突袭</text>
+<text x="51" y="594" fill="#f9f4db" font-size="17" font-weight="600" text-anchor="start">12 人出发  ·  主力剩 72 人</text>
+<text x="51" y="628" fill="#bbcfda" font-size="16" font-weight="600" text-anchor="start">西岸码头  →  东岸码头</text>
+<text x="51" y="663" fill="#bbcfda" font-size="15" font-weight="600" text-anchor="start">Esc   返回战斗</text>
+<rect x="339" y="545" width="1" height="119" fill="#506277" stroke="none" stroke-width="1"/>
+<text x="366" y="561" fill="#f9f4db" font-size="19" font-weight="600" text-anchor="start">目标    集结场</text>
+<text x="366" y="596" fill="#91e1c6" font-size="16" font-weight="600" text-anchor="start">渡河 19 秒  /  步行 26 秒  ·  血月先至</text>
+<text x="366" y="628" fill="#f9f4db" font-size="15" font-weight="600" text-anchor="start">集结 6 秒  +  登船 4 秒  +  行军 9 秒</text>
+<text x="366" y="662" fill="#ffcf75" font-size="16" font-weight="600" text-anchor="start">每波上限 15 → 10  ·  下波仅 4 人，不受影响</text>
+<rect x="752" y="548" width="348" height="50" fill="#ffcf75" stroke="none" stroke-width="1"/>
+<text x="926" y="580" fill="#132333" font-size="20" font-weight="700" text-anchor="middle">回车    派出 12 人</text>
+<rect x="752" y="610" width="348" height="49" fill="#253950" stroke="#506277" stroke-width="1"/>
+<text x="926" y="640" fill="#f9f4db" font-size="16" font-weight="700" text-anchor="middle">切换目标     ›</text>
+<use xlink:href="#fighter" x="388" y="308" width="13" height="16" color="#316eaf"/>
+<path d="M384 300L394 306 404 300" fill="none" stroke="#ffcf75" stroke-width="5" stroke-dasharray=""/>
+<rect x="229" y="374" width="175" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="316.5" y="394" fill="#ffcf75" font-size="14" font-weight="700" text-anchor="middle">你  •  附近暂无威胁</text>
+<path d="M385 374L395 328" fill="none" stroke="#ffcf75" stroke-width="2" stroke-dasharray=""/>
+<rect x="28" y="464" width="304" height="29" fill="#132333" stroke="none" stroke-width="1"/>
+<text x="180" y="484" fill="#f9f4db" font-size="14" font-weight="700" text-anchor="middle">方案 B    /    全图调度    •    示例数据</text>
+</svg>

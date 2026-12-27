@@ -2,6 +2,8 @@
 
 **[Play Progression & Discovery v1](https://leo10250.github.io/Commander-Sim/progression-v1/)** · [简体中文](README.zh-CN.md) · [Playtest results](docs/RESULTS.md) · [Previous build](https://leo10250.github.io/Commander-Sim/alder-basin/) · [Original demo](https://leo10250.github.io/Commander-Sim/)
 
+> **Playable now** is Progression & Discovery v1. This guide covers the existing game. [Civilization & Expansion](docs/CIVILIZATION.md) is [planned](docs/CIVILIZATION-PLAN.md), unpublished work. Repairs are still individual in B. O toggles Auto and F interacts.
+
 A browser game for two commanders or one player against AI. Fight as the soldier under the gold marker. Grow your civilization in battle, defend your recruits and lead ground troops into the enemy's camp.
 
 **Try 100 per side first.** Turn on auto-attack with the button or **O**. Follow the gold pointer, clear the village guards and keep enough ground troops in the ring for six seconds. Press **B**, pick the village and order a barracks. Leave while a soldier builds. In Era II, **hold F** to inspect three families. Check the destination, use **Tab** to switch to home if offered, then choose **1–3** or release F to cancel.

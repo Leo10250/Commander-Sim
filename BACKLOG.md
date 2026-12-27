@@ -2,7 +2,39 @@
 
 [简体中文](BACKLOG.zh-CN.md) · [Play](README.md) · [Design](DESIGN.md) · [Results by ID](docs/RESULTS.md)
 
-Use [51–74](docs/ARMIES.md), [46–50](docs/FRONTLINES.md) and the player amendments in that order when revisiting a feature. X1 and 60 remain off. We measured limited late access in some matches and good repeated engagement when players protected training. Next, compare warning and defense decisions in unscripted games on two networks before changing supply or adding another major.
+## Civilization & Expansion · 75–97 proposed
+
+[Decision ledger and dependencies](docs/CIVILIZATION-PLAN.md) · [Gameplay](docs/CIVILIZATION.md) · [UI](docs/CIVILIZATION-UI.md) · [TECH-01–13](docs/CIVILIZATION-TECH.md) · [Gates](docs/CIVILIZATION-TESTS.md). M is a planned milestone, ? requires evidence, D defers the larger proposal. No CE change is live. Keep v1 01–74 history below. X1 and 60 stay off. Engineering IDs are separate. Ship no paid economy or longer match by assumption.
+
+| ID | Proposal | Stage | Related | Disposition |
+| --- | --- | --- | --- | --- |
+| 75 | CE-01 | M1–2 | 34/40 | Add evolving home and scars |
+| 76 | CE-02 | M1 | 22/24 | Group structures by real output |
+| 77 | CE-03 | M1 | 76 | Keep capacity, expose plots. Extra land conditional |
+| 78 | CE-04 | M4? | 77/80 | Land first. One wallet only on evidence |
+| 79 | CE-05 | M4? | 78/83 | Optional single cache, no harvesting loop |
+| 80 | CE-06 | M1–2 | 75 | Local households and shared site activity |
+| 81 | CE-07 | M2 | 04/80 | Show sector and staging effect |
+| 82 | CE-08 | D | 81 | Keep ten sites, defer larger procedural map |
+| 83 | CE-09 | M2 | 25/29/75 | Rescue with visible return |
+| 84 | CE-10 | D | 83 | Public clues now, true fog deferred |
+| 85 | CE-11 | M2–4 | 03/95 | One obvious mission, retain three parties |
+| 86 | CE-12 | M2–4 | 85 | Show outcomes and retarget |
+| 87 | CE-13 | M4 | 04/86 | Ferry and same-target route comparison |
+| 88 | CE-14 | M3 | 89 | Trial independent growth from forty |
+| 89 | CE-15 | M3 | 23 | Separate first entry from paid replacement |
+| 90 | CE-16 | M1–3 | 05/06/35 | Preserve earned paths, show training |
+| 91 | CE-17 | M4 | 81/87/89 | Actual production raids, no convoys |
+| 92 | CE-18 | M2–4 | 59/69–71 | Events interrupt real work and routes |
+| 93 | CE-19 | M4? | 91 | Keep only, no new capital. Conditional ram |
+| 94 | CE-20 | M4 | 81/85 | Live map plus existing zoom |
+| 95 | CE-21 | M0–1 | 32/33/74 | Unify global works and local actions |
+| 96 | CE-22 | M1 | 95 | Safe repairs and opt-in upgrades |
+| 97 | CE-23 | M0–5 | 55 | Practice parity every step |
+
+**Later opportunities.** Keep 62–64 and 73 deferred. City plans, player roads, trade, storage, housing, livestock, hospitals, occupations, persistent ruins, management profiles, ports and naval transport need a second investment decision worth managing. Revisit maps, biomes, caves, portals, lost technologies, hidden or recruitable civilizations, seasonal ecology, corruption, multi-stage bosses, more siege, moats, traps, hybrid creatures and vehicles, captains, veteran histories, role controls and thousand-unit trials separately. Keep campaign 13, undead 16, Last Army Standing 17, Conquest 18, Siege 19, Co-op Survival 20, zombie multiplayer 21, alliances, 3–8 seat free-for-all and sandbox outside standard play.
+
+**Declined.** Repeated harvesting, individual labor assignments, mandatory food upkeep, deep prerequisites, tiny percentage ladders, real-time construction, training collection, permanent competitive power, forced commuting, multi-army chores, unstoppable collapse, compulsory flag chains and a second capital.
 
 ## Progression and Discovery v1 · implemented scope and exceptions
 
@@ -61,7 +93,7 @@ Entries 32–59, 61, 65–72 and 74 have implementation and test records. The ta
 | 12 | Soldier stories | Inherit a soldier’s gear during the 30-second return. Honor merit and an outstanding survivor in the recap. |
 | 14 | Random world events | Draw encounters from the current world stage. Show both players the same warning, affected routes and countdown. |
 | 15 | Blood Moon | Protect bitten troops on either side. Turned soldiers spread the outbreak until dawn. |
-| 22 | Construction without menus | Compare physical foundations and tap G to build while fighting. Keep economic and landmark sites separate. |
+| 22 | Construction without menus | Compare physical foundations and tap F to build while fighting. Keep economic and landmark sites separate. |
 | 23 | Recruitment and production | Distinguish limited reserves, active slots, wave throughput and forward deployment. Make raids affect the next wave. |
 | 24 | Fortification | Defend sites with towers, gates and walls. Upgrade the home bastion to a fort and castle. |
 | 25 | Optional objectives inside a match | Secure a mine, improve a weapon, rescue cavalry or earn a temporary shrine power. Defeat a neutral boss to earn civilization progress. |
@@ -86,7 +118,7 @@ Deferred additions include moats, advanced traps, freehand walls, box selection,
 | 20 | Co-op Survival | Multiple commanders defend a shared camp against escalating waves. |
 | 21 | Zombie multiplayer | Cooperative outbreak survival or a player-controlled horde against another commander. |
 
-The existing [Alder Basin study](docs/territory-research.md) supplies the routes and site ideas. Its mandatory two-flag rule belongs to Conquest. The standard match keeps direct assaults possible.
+The original local Alder Basin study supplied route ideas. See [territory and site decisions](docs/CIVILIZATION.md). Its mandatory two-flag rule belongs to Conquest. The standard match keeps direct assaults possible.
 
 ## Rules to protect in the current demo
 

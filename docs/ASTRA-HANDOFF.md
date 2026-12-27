@@ -1,5 +1,7 @@
 # Astra 6.3 Persistent · Commander Sim
 
+> **Superseded. Do not execute this v1 prompt.** See [the new handoff](ASTRA-CIVILIZATION-HANDOFF.md) and [current checkpoints](CIVILIZATION-IMPLEMENTATION.md). 旧版交接仅作历史记录，切勿用它重建分支或覆盖新版。
+
 **Latest v1 requirements** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
 
 **最新 v1 要求** · [51–74、实施顺序和设计取舍](ARMIES.zh-CN.md)优先于此前的军令、队形、编制、恢复与事件规则。

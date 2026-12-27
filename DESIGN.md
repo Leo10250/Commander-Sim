@@ -2,9 +2,18 @@
 
 **Progression and Discovery v1** · [Play](README.md) · [试玩手册](README.zh-CN.md) · [Evidence by feature](docs/RESULTS.md) · [逐项实测](docs/RESULTS.zh-CN.md)
 
-[Armies and the world](docs/ARMIES.md) and [军队与世界](docs/ARMIES.zh-CN.md) govern decisions 51–74. For 46–50, use [Frontlines](docs/FRONTLINES.md) and [前线扩展](docs/FRONTLINES.zh-CN.md). See [Progression](docs/PROGRESSION.md) and [文明发展与探索](docs/PROGRESSION.zh-CN.md) for decisions 32–45.
+## Build an empire from the front line · 在前线见证文明成长
 
-[Battle for Alder Basin](MULTIPLAYER.md) and [桤木谷地争夺战](MULTIPLAYER.zh-CN.md) describe one standard match. Both players can attack along different routes. Territory, recruitment and shared threats shape the fight. Breaking the enemy camp decides it. Two-flag victory belongs to a later mode. The reference build is `feature/alder-basin@3161b4b`. Entries from “First playtest” onward preserve earlier experiments and possible extensions.
+Protect the pleasure of fighting as one person in an army. Expansion should make you want to defend a road you crossed, come home to a changed village and fight another round. Every routine task should work without abandoning the front. Preserve equal-size humans, the gold marker, trackpad Auto, keyboard and mouse play, both languages and equal competitive starts.
+
+下一阶段只做规划，现有试玩版未改。建设和探索应带来值得亲自参加的战斗。经营据点不应迫使玩家频繁离开前线。
+
+- **Playable v1** · [Controls](README.md) · [现版规则](MULTIPLAYER.zh-CN.md) · [results](docs/RESULTS.md). Stable game tree on `main@19b96e7`. The published version identifies its equivalent branch build `5a9a71f`.
+- **Civilization & Expansion · planning** · [Scope and precedence](docs/CIVILIZATION-PLAN.md) · [rules](docs/CIVILIZATION.md) · [玩法](docs/CIVILIZATION.zh-CN.md) · [UI](docs/CIVILIZATION-UI.md) · [界面](docs/CIVILIZATION-UI.zh-CN.md) · [visual research](docs/CIVILIZATION-REFERENCES.md).
+- **Execution** · [engineering / 技术](docs/CIVILIZATION-TECH.md) · [tests](docs/CIVILIZATION-TESTS.md) · [验证](docs/CIVILIZATION-TESTS.zh-CN.md) · [checkpoint log](docs/CIVILIZATION-IMPLEMENTATION.md) · [next handoff](docs/ASTRA-CIVILIZATION-HANDOFF.md).
+- **Historical v1 intent** · [51–74](docs/ARMIES.md) · [46–50](docs/FRONTLINES.md) · [32–45](docs/PROGRESSION.md). For current behavior use the playable guide and source, including subsequent changes.
+
+[Battle for Alder Basin](MULTIPLAYER.md) and [桤木谷地争夺战](MULTIPLAYER.zh-CN.md) describe one standard match. Both players can attack along different routes. Territory, recruitment and shared threats shape the fight. Breaking the enemy camp decides it. Two-flag victory belongs to a later mode. The original pre-v1 reference was `feature/alder-basin@3161b4b`. Entries from “First playtest” onward preserve earlier experiments and possible extensions.
 
 **操作原则。** 先看自己、敌人的招式和眼前的目标。随时按 B 查看据点、建筑作用、名额与解锁条件。轻按 F 就地互动，长按 F 选文明，O 切换自动攻击。玩家可从前线派兵抢渡口、渡河突袭敌方产兵点，或点遇袭警报派人回防。进攻与防守仍有真实兵力和行军时间代价。统帅成长、个人文明和双方共有的世界时钟分别提示。
 
@@ -23,6 +32,8 @@ In battle, choose a family at Settlement, a compatible final branch at Stronghol
 **Visible progress.** Let the territory evolve while living soldiers change gear through real training. Keep the commander the same size as human troops. Teach actions through previews and results. Measure whether players fight twice with their late army before changing reserves. See the [verification plan](docs/PROGRESSION-TESTS.md).
 
 ## First playtest
+
+> Historical notes begin here. These ideas, bindings and trial values are preserved for comparison. For current play see [the guide](README.md). 历史试玩记录，非下一阶段实施要求。
 
 Two friends on separate internet connections should be able to open a private invite link on a Windows PC and an M1 Max MacBook, play a 1v1 in their browsers and immediately rematch. The first test is whether they want another round with the same map, weapons and soldiers. All tuning numbers below are starting points for testing.
 

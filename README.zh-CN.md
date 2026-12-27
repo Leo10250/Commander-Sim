@@ -2,6 +2,8 @@
 
 **[试玩「成长与探索」v1](https://leo10250.github.io/Commander-Sim/progression-v1/)** · [English](README.md) · [试玩报告](docs/RESULTS.zh-CN.md) · [旧版谷地](https://leo10250.github.io/Commander-Sim/alder-basin/) · [最初演示版](https://leo10250.github.io/Commander-Sim/)
 
+> **当前版本**为「成长与探索」v1。下文只介绍现有玩法。[文明与扩张](docs/CIVILIZATION.zh-CN.md)与[实施计划](docs/CIVILIZATION-PLAN.md)属于下一阶段，尚未发布。现版按 B 分别维修，O 切换自动攻击，F 互动。
+
 你操控的是金色标记下的战士。带兵夺村、发展文明、保住兵源，再率地面部队杀进敌方主营。可与朋友在线对战或单人挑战电脑。
 
 **第一局建议各带 100 人。** 用屏幕按钮或 **O** 开启自动攻击。跟着指引到村庄，清掉守卫，保持足够地面兵在圈内 6 秒。按 **B** 选中村庄建兵营，派出工人就能离开。进入时代 II 后**长按 F** 比较三条主系，先看施工地点。若有两个选址，按 **Tab** 可切到主营。按 **1–3** 选定，也可直接松开 F 取消。

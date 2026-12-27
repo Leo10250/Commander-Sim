@@ -1,8 +1,10 @@
 # Progression and discovery · Verification plan
 
-**Latest v1 requirements** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off. See [next scope](CIVILIZATION-PLAN.md).
 
-**Current rules.** [Approved items 46–50](FRONTLINES.md) take precedence for skills, recruitment, siege, T and 1. References below to a finite lifetime budget, one-time barracks, two short wings, or a single detachment describe control A only. Preserve the original measurements. Keep X1 disabled.
+**Historical v1 precedence** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+
+**At this milestone.** [Approved items 46–50](FRONTLINES.md) take precedence for skills, recruitment, siege, T and 1. References below to a finite lifetime budget, one-time barracks, two short wings, or a single detachment describe control A only. Preserve the original measurements. Keep X1 disabled.
 
 **v1 · Companion to [design 32–45](PROGRESSION.md)** · [简体中文](PROGRESSION-TESTS.zh-CN.md) · [Implementation handoff](ASTRA-HANDOFF.md)
 
@@ -10,7 +12,7 @@ Use this as a test plan. Only the historical table below reports previous measur
 
 ## Baseline evidence
 
-The starting point is [feature/alder-basin at 3161b4b](https://github.com/Leo10250/Commander-Sim/commit/3161b4b705d754e0ad5f81ceda69bb68265e7c42). Preserve its [playable rules](../README.md) and [prior playtest report](alder-basin-playtest-review.html) for comparison. Use Node from `.nvmrc` (22.23.3 at baseline) and the repository lockfile. Install with `npm ci` in a clean checkout if needed.
+The starting point is [feature/alder-basin at 3161b4b](https://github.com/Leo10250/Commander-Sim/commit/3161b4b705d754e0ad5f81ceda69bb68265e7c42). Preserve its [playable rules](../README.md) and prior local playtest notes (current [results](RESULTS.md) are separate) for comparison. Use Node from `.nvmrc` (22.23.3 at baseline) and the repository lockfile. Install with `npm ci` in a clean checkout if needed.
 
 ### What the old measurements actually say
 

@@ -1,5 +1,7 @@
 # Armies, recovery and a changing world
 
+> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off. See [next scope](CIVILIZATION-PLAN.md).
+
 [简体中文](ARMIES.zh-CN.md) · [32–45](PROGRESSION.md) · [46–50](FRONTLINES.md) · [Acceptance](PROGRESSION-TESTS.md) · [Log](IMPLEMENTATION.md)
 
 **Approved v1 design, 27 December 2026.** Apply this addendum first, then Frontlines, then Progression. Keep the single 1v1 / practice battlefield. The point of gaining ground is to fight from it. Lead a real retreat, patch up at a forward workshop, fend off a raid and take a different route into the next fight. Combat stays live during decisions. All controls work with keyboard and trackpad. Preserve F, equal human footprints, possession and 30 s return, independent choices and permanent individual deaths. The only winning objective is camp destruction with the existing comparison at 20 minutes.

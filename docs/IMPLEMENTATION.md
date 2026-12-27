@@ -1,5 +1,7 @@
 # Progression and Discovery v1 · Implementation log / 实施记录
 
+> **Archived v1 work log · 历史实施记录。** Keep this evidence intact. Current stable and planning refs, test clarification and future progress live in [the next log](CIVILIZATION-IMPLEMENTATION.md).
+
 **Branch** `feature/alder-basin-armies-siege-and-world-events` · **baseline** `feature/alder-basin` at `3161b4b` · [Results](RESULTS.md) · [逐项结果](RESULTS.zh-CN.md)
 
 [Design](PROGRESSION.md) · [设计规范](PROGRESSION.zh-CN.md) · [Verification](PROGRESSION-TESTS.md) · [验证计划](PROGRESSION-TESTS.zh-CN.md)

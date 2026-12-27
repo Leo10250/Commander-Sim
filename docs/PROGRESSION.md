@@ -1,8 +1,10 @@
 # Alder Basin · Progression and discovery
 
-**Latest v1 requirements** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off. See [next scope](CIVILIZATION-PLAN.md).
 
-**Current rules.** [Approved items 46–50](FRONTLINES.md) take precedence for skills, recruitment, siege, T and 1. References below to a finite lifetime budget, one-time barracks, two short wings, or a single detachment describe control A only. Preserve the original measurements. Keep X1 disabled.
+**Historical v1 precedence** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+
+**At this milestone.** [Approved items 46–50](FRONTLINES.md) take precedence for skills, recruitment, siege, T and 1. References below to a finite lifetime budget, one-time barracks, two short wings, or a single detachment describe control A only. Preserve the original measurements. Keep X1 disabled.
 
 **Design v1 · Next implementation phase · 1v1 and AI practice**
 
@@ -13,7 +15,7 @@
 ## How to use this document
 
 - **Scope.** This is the decision record for the two design discussions on pacing, discovery, visual evolution and teaching through play. The numbered sections extend backlog 01–31. They describe intended behavior. [README](../README.md) describes playable baseline [3161b4b](https://github.com/Leo10250/Commander-Sim/commit/3161b4b705d754e0ad5f81ceda69bb68265e7c42) on `feature/alder-basin`.
-- **Precedence.** For this phase use this English specification, its paired verification plan and the equivalent Chinese editions. Then use [multiplayer rules](../MULTIPLAYER.md) for unchanged systems. The [early experiments](../DESIGN.md), [illustrated guide](Commander-Sim-Guide.html), [route study](territory-research.md) and [playtest report](alder-basin-playtest-review.html) are historical context. In a translation conflict, reconcile against this edition and update both in the same change.
+- **Precedence.** For this phase use this English specification, its paired verification plan and the equivalent Chinese editions. Then use [multiplayer rules](../MULTIPLAYER.md) for unchanged systems. The [early experiments](../DESIGN.md), local illustrated guide, route study and playtest report are historical context. In a translation conflict, reconcile against this edition and update both in the same change.
 - **Priorities.** P0 is the first complete playable pass. Validate it before P1 polish and P2 progression. All three are in the full handoff. X1 is conditional. Examples illustrate possibilities. Suggested defaults and measurement thresholds are adjustable after tests. Log decisions against the same IDs in both languages. Keep launch instructions accurate for the actual build.
 - **Boundaries.** Preserve private online rooms, fair starts, AI practice, Duel as a separate exercise, English and Simplified Chinese, the angled pixel battlefield, keyboard and trackpad play, mouse aim and independent F auto-attack. Use original art. Keep all seven separate modes in the [backlog](../BACKLOG.md). Blood Moon and hostile third parties stay in the shared match. Prioritize the existing roster, buildings and six branches before adding content.
 

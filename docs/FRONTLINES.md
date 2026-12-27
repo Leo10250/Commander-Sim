@@ -1,6 +1,8 @@
 # Frontline combat, recruitment and siege
 
-**Latest v1 requirements** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
+> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off. See [next scope](CIVILIZATION-PLAN.md).
+
+**Historical v1 precedence** · [51–74, integration order and design decisions](ARMIES.md) take precedence over earlier command, formation, roster, recovery and event rules.
 
 [简体中文](FRONTLINES.zh-CN.md) · [Core design](PROGRESSION.md) · [Acceptance](PROGRESSION-TESTS.md) · [Implementation log](IMPLEMENTATION.md)
 

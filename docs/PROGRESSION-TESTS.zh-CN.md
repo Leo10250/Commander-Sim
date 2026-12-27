@@ -1,8 +1,10 @@
 # 文明发展与探索 · 验证计划
 
-**最新 v1 要求** · [51–74、实施顺序和设计取舍](ARMIES.zh-CN.md)优先于此前的军令、队形、编制、恢复与事件规则。
+> **v1 历史方案。** 下文保留当时的优先级、对照组和按键。现版 [试玩手册](../README.zh-CN.md)使用 O 自动攻击、F 互动、B 建造与 T 最多三队。兵营持续征兵，X1 和 60 未启用。[下一阶段范围](CIVILIZATION-PLAN.md)另行规定。
 
-**当前规则。** 技能、征兵、攻城、T 与 1 键以[已批准的 46–50 项](FRONTLINES.zh-CN.md)为准。下文中的整局有限兵力、一次性兵营、两段短翼墙及单支分队仅描述对照组 A。原测量结果保留，X1 关闭。
+**当时的 v1 优先级** · [51–74、实施顺序和设计取舍](ARMIES.zh-CN.md)优先于此前的军令、队形、编制、恢复与事件规则。
+
+**本阶段规则。** 技能、征兵、攻城、T 与 1 键以[已批准的 46–50 项](FRONTLINES.zh-CN.md)为准。下文中的整局有限兵力、一次性兵营、两段短翼墙及单支分队仅描述对照组 A。原测量结果保留，X1 关闭。
 
 **v1 · 配套[设计条目 32–45](PROGRESSION.zh-CN.md)** · [English](PROGRESSION-TESTS.md) · [Astra 交接说明](ASTRA-HANDOFF.md)
 
@@ -10,7 +12,7 @@
 
 ## 基线依据
 
-以 [feature/alder-basin 的 3161b4b 版本](https://github.com/Leo10250/Commander-Sim/commit/3161b4b705d754e0ad5f81ceda69bb68265e7c42) 为起点。保留该版本的[玩法说明](../README.zh-CN.md)和[此前的试玩报告](alder-basin-playtest-review.html)，便于对照。使用 `.nvmrc` 指定的 Node 版本（基线为 22.23.3）和仓库中的依赖锁定文件。如需安装依赖，在干净的工作副本中运行 `npm ci`。
+以 [feature/alder-basin 的 3161b4b 版本](https://github.com/Leo10250/Commander-Sim/commit/3161b4b705d754e0ad5f81ceda69bb68265e7c42) 为起点。保留该版本的[玩法说明](../README.zh-CN.md)和此前仅供本地参考的试玩报告（现版[实测](RESULTS.zh-CN.md)另存），便于对照。使用 `.nvmrc` 指定的 Node 版本（基线为 22.23.3）和仓库中的依赖锁定文件。如需安装依赖，在干净的工作副本中运行 `npm ci`。
 
 ### 如何解读已有数据
 
