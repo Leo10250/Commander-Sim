@@ -354,7 +354,7 @@ export class Office {
     if (this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
     const n = upgrades(v, s).length,
-      btn = this.hub.lastElementChild as HTMLButtonElement
+      btn = this.hub.querySelector('[data-office=upgrade]') as HTMLButtonElement
     btn.hidden = !n
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)
     if (this.open) this.draw()

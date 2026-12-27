@@ -1,3 +1,4 @@
+import {library} from './library'
 import { dusk, Weather } from './weather'
 import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
@@ -212,7 +213,7 @@ export class World {
     this.cam.y = clamp(this.cam.y + (p.y - this.cam.y) * ease, box.y + padY, box.bottom - padY)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
@@ -226,6 +227,7 @@ export class World {
     const z = this.scale
     const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
     const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
+    if (visible && f.basin) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)

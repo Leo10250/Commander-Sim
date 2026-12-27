@@ -9,6 +9,8 @@ import './basin.css'
 import './skills.css'
 import './office.css'
 import './field.css'
+import './library.css'
+import { library } from './view/library'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { nearEdit } from './game/map'
@@ -49,7 +51,7 @@ let engine: Worker | undefined
 let room: Room | undefined
 let side: Side = 0
 let stage: 'home' | 'join' | 'lobby' | 'game' | 'end' | 'error' = 'home'
-let overlay: 'menu' | 'help' | 'leave' | 'reset' | null = null
+let overlay: 'menu' | 'help' | 'library' | 'leave' | 'reset' | null = null
 let error: Reason | 'graphics' | null = null
 let code = '',
   linked: LinkState = 'opening'
@@ -103,10 +105,12 @@ const controls = new Controls(field, {
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat)=>{
+    if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
+    if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
     return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
   },
-  closePanels:()=>{hud.office?.close();hud.finds?.close()},
+  closePanels:()=>{hud.office?.close();hud.finds?.close();library.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -189,7 +193,8 @@ function draw() {
       `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
       '',
     )
-  } else if (overlay === 'help') body = menu.guide()
+  } else if (overlay === 'library') body=library.menu()
+  else if (overlay === 'help') body = menu.guide()
   else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset')
   else if (overlay === 'menu') body = menu.pause(!room, settings, host())
   else if (stage === 'join') body = menu.joiner(code)
@@ -252,6 +257,7 @@ function animate(now: number) {
       side ? (room?.ping ?? 0) : 0,
       settings.reduced,
       combatText,
+      !overlay && !preparing && linked!=='retrying',
     )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
@@ -354,6 +360,7 @@ function run(n: Army, id: number, ms: number) {
   ready = again = otherAgain = preparing = false
   stage = 'game'
   guidance.start()
+  library.begin()
   world.reset(side, !size)
   rebuildHud()
   draw()
@@ -585,6 +592,12 @@ function resume() {
   draw()
 }
 function escape() {
+  if(overlay==='library'){
+    library.exitMenu()
+    overlay=null
+    draw()
+    return
+  }
   if (overlay === 'leave' || overlay === 'reset') {
     overlay = 'menu'
     draw()
@@ -639,6 +652,7 @@ hudRoot.addEventListener('click', (e) => {
   const r = e.target.getBoundingClientRect()
   if(!active()||controls.choosing)return
   const position={x:((e.clientX-r.left)/r.width)*FIELD.width,y:((e.clientY-r.top)/r.height)*FIELD.height}
+  library.close()
   if(!tactics.active&&hud.office?.map(position)){
     hud.supply?.close()
     hud.skills?.close()
@@ -660,17 +674,48 @@ window.addEventListener('pointerdown',(e)=>{
     sound.unlock()
     const target=e.target as HTMLElement
     if(target.closest('#field,.team .supply,[data-act=inspect]')){
+       library.close()
        hud.office?.close()
        hud.finds?.close()
     }
 },{capture:true})
+document.addEventListener('keydown',(e)=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing)return
+  if(overlay==='library'){
+    if(e.code==='KeyL'&&!e.repeat){escape();e.preventDefault()}
+    else if(library.key(e.code,e.repeat,true))e.preventDefault()
+  }else if(!overlay&&(stage==='home'||stage==='end')&&e.code==='KeyL'&&!e.repeat){
+    overlay='library';draw();e.preventDefault()
+  }
+})
 window.addEventListener('keydown', () => sound.unlock(), { capture: true })
 document.addEventListener('fullscreenchange', toolbar)
 document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if(act==='library'||el.dataset.book){
+    if(e.detail)el.blur()
+    if(stage==='game'){
+      if(!active()||controls.choosing)return
+      if(el.dataset.book)library.press(el.dataset.book)
+      else{
+        tactics.cancel()
+        hud.supply?.close()
+        hud.skills?.close()
+        hud.finds?.close()
+        hud.office?.close()
+        library.launch()
+      }
+    }else if(overlay==='library'){
+      if(el.dataset.book==='close')escape()
+      else if(el.dataset.book)library.press(el.dataset.book,true)
+    }else if(!overlay&&(stage==='home'||stage==='end')){overlay='library';draw()}
+    sound.click()
+    return
+  }
   if(el.dataset.office||el.dataset.find){
+    library.close()
     if(!active()||controls.choosing)return
     if(e.detail)el.blur()
     tactics.cancel()

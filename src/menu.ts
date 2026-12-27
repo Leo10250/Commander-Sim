@@ -1,4 +1,8 @@
-import { ARMIES, clock, type Army, type Frame, type Side } from './game/model'
+import { miniFigure } from './view/basinArt'
+import { join,say,pct } from './view/insight'
+import { seniority } from './game/doctrine'
+import { eraName } from './view/reference'
+import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game/model'
 import {
   ARMORS,
   CLASSES,
@@ -10,6 +14,7 @@ import {
 } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
+import {library, libraryTitle} from './view/library'
 import { guidance } from './view/guidance'
 import { icon, crown, type Glyph } from './view/icons'
 
@@ -48,7 +53,8 @@ export function title() {
     </h1>
     <div class="playtest-name">${t('playtest')}</div>
     <nav class="entries">${entry('create')}${entry('join')}${entry('solo')}</nav>
-    <button type="button" data-act="help" class="help">${icon('book')}${t('controls')}</button>
+    <div class="help-links"><button type="button" data-act="help" class="help">${t('controls')}</button>
+    <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
   </div>`
 }
 
@@ -188,6 +194,29 @@ export function confirmLeave(solo: boolean, reset: boolean) {
   )
 }
 
+function honor(f:Frame,s:Side){
+  const team=f.basin!.teams[s]
+  const slot=team.captain
+  const unit=f.armies[s][slot]
+  if(slot<0||!unit||!team.exploits)return ''
+  const kind=unit.kind??'warrior'
+  const level=seniority({merit:team.exploits})
+  const rank=level?t(level===2?'elite':'veteran'):say('Soldier','士兵')
+  const achievements=join(
+    team.captainKills>0&&t('captainDowns')+' '+team.captainKills,
+    team.captainRescues>0&&t('rescued')+' '+team.captainRescues,
+    team.captainStands>0&&t('lastStand')
+  )
+  return `<div class="captain">
+    <i>${miniFigure(kind,s)}</i>
+    <div><small>${t('captain')} · №${team.captainSerial}</small>
+     <strong>${t(kind)} · ${rank}</strong>
+     ${achievements?'<span>'+achievements+'</span>':''}
+    </div>
+    <div class="service"><strong>${team.exploits}</strong><span>${t('merit')}</span></div>
+    <small>${say('4 Veteran · 10 Elite · Honors last one battle','4 点老兵 · 10 点精锐 · 荣誉仅限本局')}</small>
+  </div>`
+}
 export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host: boolean) {
   const result = f.outcome === 'draw' ? 'draw' : f.outcome === side ? 'victory' : 'defeat'
   const detail: Word =
@@ -207,24 +236,17 @@ export function results(f: Frame, side: Side, solo: boolean, again: boolean, oth
   return panel(
     result,
     `<p>${t(detail)}</p>
+    ${team?`<div class="verdict"><span>${join(eraName(team.era), team.phase>=2&&team.path?t(team.path):team.phase>=1&&team.primary?t(team.primary):'')}</span>
+       <span>${say('Camp','主营')} ${pct(f.camps[side]/CAMP_HP)} · ${say('Enemy','敌方')} ${pct(f.camps[side?0:1]/CAMP_HP)}</span></div>`:''}
     <div class="stats">${f.size ? stat('kills', f.heroes[side].kills) : ''}${stat('time', clock(f.tick / 60))}${f.size ? stat('downs', f.heroes[side].downs) : ''}</div>
-    ${
-      team
-        ? `<div class="stats recap">${stat('sitesTaken', team.captures)}${stat('rescued', team.rescues)}${stat('parries', team.parries)}
+    ${team?`<div class="stats recap">${stat('sitesTaken', team.captures)}${stat('rescued', team.rescues)}${stat('parries', team.parries)}
         ${stat('firstArchers', team.firstBow ? clock(team.firstBow / 60) : '—')}</div>
-        ${
-          team.captain >= 0
-            ? `<p class="captain">${t('captain')} №${team.captainSerial}${f.armies[side][team.captain].veteran?' · '+t(f.armies[side][team.captain].veteran===2?'elite':'veteran'):''} · ${t(f.armies[side][team.captain].kind ?? 'warrior')} · ${t('merit')} ${team.exploits}
-        ${team.captainKills ? ' · ' + t('captainDowns') + ' ' + team.captainKills : ''}
-        ${team.captainRescues ? ' · ' + t('rescued') + ' ' + team.captainRescues : ''}
-        ${team.captainStands ? ' · ' + t('lastStand') : ''}</p>`
-            : ''
-        }`
-        : ''
-    }
+        ${honor(f,side)}
+        <button type="button" class="recap-book" data-act="library">${icon('book')} ${libraryTitle()}${library.acquired?' +'+library.acquired:''} ${icon('arrow')}</button>`:''}
+    <div class="result-actions">
     ${btn('again', solo ? 'againSolo' : again ? 'awaitAgain' : other ? 'accept' : 'again', true, again)}
     ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
-    <button class="link" data-act="home">${t(solo ? 'home' : 'leave')}</button>`,
+    </div><button class="link" data-act="home">${t(solo ? 'home' : 'leave')}</button>`,
     '',
     'results ' + result,
   )

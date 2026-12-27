@@ -19,6 +19,7 @@ import { t } from '../i18n'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
+import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
 import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
@@ -90,7 +91,7 @@ export class Hud {
             ).join('')}
         <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
         <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
-        ${progressMarkup()}${buildingTools()}${findMarkup()}
+        ${progressMarkup()}${buildingTools()}${findMarkup()}<aside id="field-book" class="library" aria-label="${libraryTitle()}" hidden></aside>
         <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
         ${squadMarkup()}`
           : ''
@@ -105,6 +106,7 @@ export class Hud {
       const center=document.createElement('div')
       center.className='fighter'
       find('.development').insertBefore(find('#build-launch'),find('#local-updates'))
+      find('#build-launch').insertAdjacentHTML('beforeend',`<button id="book-key" type="button" data-act="library" aria-label="${libraryTitle()}" aria-controls="field-book" aria-expanded="false"><kbd>L</kbd>${icon('book')}<span>${say('Guidebook','图鉴')}</span></button>`)
       find('.player').append(find('#return'))
       find('.mini').append(find('.squad-tools'))
       stack.append(find('.scoreboard'),find('.mission'), find('#advance'), find('.announcements'))
@@ -113,6 +115,8 @@ export class Hud {
       this.root.append(stack)
     }
     this.root.classList.toggle('basin-hud', !!size)
+    this.root.classList.remove('reading-now')
+    library.mount(this.root)
     this.root.classList.remove('constructing')
     this.root.classList.remove('studying')
     this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined

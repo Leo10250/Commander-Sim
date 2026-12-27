@@ -1,0 +1,289 @@
+import {
+  FAMILIES,
+  PATHS,
+  LANDMARKS,
+  FINALS,
+  TYPES,
+  type Building,
+  type Kind,
+  type Family,
+  type Path,
+  type Creature,
+  type SiteName,
+  type Find,
+} from '../game/content'
+import { CAMPS, dist2, type Frame, type Side } from '../game/model'
+import { PIERS, SITE_RADIUS } from '../game/map'
+import { Memory, shelves, topics, volumes, section, type Topic, type Lens, type Shelf } from '../game/memory'
+import { setting, save } from '../i18n'
+import { miniFigure } from './basinArt'
+import { thumbnail } from './scenery'
+import { findPortrait } from './finds'
+import { join, say } from './insight'
+import { entry, eraName, topicTitle } from './reference'
+
+const storage = 'chronicle'
+const title = () => say('Chronicle', '战地图鉴')
+const heading = (k: Shelf) =>
+  ({
+    troops: say('Troops', '兵种'),
+    buildings: say('Buildings', '建筑'),
+    places: say('Territory', '据点'),
+    cultures: say('Civilizations', '文明'),
+    creatures: say('Creatures', '生物'),
+    discoveries: say('Discoveries', '战场发现'),
+  })[k]
+const unknown = () => say('Unknown', '尚未遇见')
+const instruction = (k: Shelf) => {
+  if (k === 'cultures')
+    return say(
+      'Finish a landmark or meet the rival civilization on the field.',
+      '建成文明地标，或在战场上遇见对手的文明。',
+    )
+  if (k === 'discoveries')
+    return say('Complete a discovery with V during a battle.', '在战斗中按 V 完成一次研究。')
+  if (k === 'buildings')
+    return say('Complete a structure or find one on the battlefield.', '建成一座建筑，或在战场上看见它。')
+  if (k === 'troops')
+    return say('Field this troop or encounter it in battle.', '派出这种士兵，或在战场上遇见它。')
+  return say('Explore the battlefield to uncover this entry.', '探索战场，亲眼见到后即可解锁。')
+}
+function picture(k: Topic) {
+  switch (section(k)) {
+    case 'troops':
+      return miniFigure(k as Kind)
+    case 'buildings':
+      return thumbnail(k as Building, 0, 2)
+    case 'places':
+      return thumbnail(k === 'camp' ? 'capital' : (k as SiteName), k === 'camp' ? 0 : -1, 1)
+    case 'cultures': {
+      const i = FAMILIES.indexOf(k as Family)
+      return thumbnail(i < 0 ? FINALS[PATHS.indexOf(k as Path)] : LANDMARKS[i], 0, 3)
+    }
+    case 'creatures':
+      return miniFigure(k as Creature, 0, true)
+    case 'discoveries':
+      return findPortrait(k as Find, 0)
+  }
+}
+const command = (cmd: string, text: string, name = '', attr = '') =>
+  `<button type="button" data-book="${cmd}" ${name ? 'aria-label="' + name + '"' : ''} ${attr}>${text}</button>`
+const wrap = (n: number, total: number) => (n + total) % total
+export class Library {
+  readonly record = new Memory(setting(storage, ''))
+  private current: Topic = 'warrior'
+  private viewed = -100
+  private panel?: HTMLElement
+  private trigger?: HTMLElement
+  private page: Topic[] = []
+  private shelf: Shelf = 'troops'
+  private nearby?: Topic
+  private sticky = false
+  private committed = false
+  private load() {
+    this.record.merge(setting(storage, ''))
+  }
+  begin() {
+    this.close()
+    this.load()
+    this.record.begin()
+    this.viewed = -100
+    this.nearby = undefined
+    this.sticky = false
+    this.committed = false
+  }
+  // Read only a painted frame. There is no simulation-side unlock state.
+  observe(f: Frame, s: Side, lens: Lens) {
+    if (!f.basin || f.tick < this.viewed + 4 || document.hidden) return
+    this.viewed = f.tick
+    const h = f.heroes[s]
+    let topic: Topic | undefined
+    if (h.hp) {
+      const site = f.basin.sites.find((q) => dist2(h, q) < SITE_RADIUS ** 2)
+      const works = f.basin.buildings.find(
+        (q) => !q.vacant && q.hp && q.progress === 1 && dist2(h, q) < 74 ** 2,
+      )
+      topic =
+        site?.name ??
+        works?.kind ??
+        (PIERS.some((p) => dist2(h, p) < 105 ** 2)
+          ? 'ferry'
+          : CAMPS.some((p) => dist2(h, p) < 110 ** 2)
+            ? 'camp'
+            : undefined)
+    }
+    if (this.nearby !== topic) this.sticky = false
+    this.nearby = topic
+    if (this.record.known.size === topics.length) return
+    if (!this.record.record(f, s, lens)) return
+    this.load()
+    save(storage, this.record.pack())
+    if (this.open) this.draw()
+  }
+  get open() {
+    return !!this.panel && !this.panel.hidden
+  }
+  mount(root: HTMLElement) {
+    this.close()
+    this.panel = root.querySelector<HTMLElement>('#field-book') ?? undefined
+    this.trigger = root.querySelector<HTMLElement>('#book-key') ?? undefined
+  }
+  get acquired() {
+    return this.record.acquired
+  }
+  menu() {
+    this.load()
+    if (!this.committed) this.select(this.record.recent ?? [...this.record.known].at(-1) ?? 'warrior')
+    this.committed = true
+    return `<section class="library reading" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
+  }
+  exitMenu() {
+    this.committed = false
+  }
+  private select(k: Topic) {
+    this.current = k
+    this.shelf = section(k)
+    this.setPage()
+  }
+  private setPage() {
+    const ids = [...shelves[this.shelf]]
+    const seen = (k: Topic) => Number(this.record.known.has(k))
+    this.page = ids.sort((a, b) => seen(b) - seen(a))
+  }
+  launch() {
+    if (!this.panel || this.open) return
+    this.load()
+    if (!this.sticky)
+      this.select(
+        this.nearby && this.record.known.has(this.nearby) ? this.nearby : (this.record.recent ?? 'warrior'),
+      )
+    else this.setPage()
+    this.panel.hidden = false
+    this.panel.parentElement!.classList.add('reading-now')
+    this.trigger?.setAttribute('aria-expanded', 'true')
+    this.draw()
+  }
+  close() {
+    if (!this.open) return false
+    this.panel!.hidden = true
+    this.panel!.parentElement?.classList.remove('reading-now')
+    this.trigger?.setAttribute('aria-expanded', 'false')
+    this.panel!.replaceChildren()
+    return true
+  }
+  private movement(code: string) {
+    if (code === 'ArrowLeft') return 'prev'
+    if (code === 'ArrowRight') return 'next'
+    if (code === 'ArrowDown') return 'below'
+    if (code === 'ArrowUp') return 'above'
+    if (code === 'PageDown') return 'more'
+    if (code === 'PageUp') return 'less'
+    return ''
+  }
+  key(code: string, repeat = false, menu = false) {
+    if (!menu) {
+      if (code === 'KeyL') {
+        if (!repeat && !this.close()) this.launch()
+        return true
+      }
+      if (!this.open) return false
+      if (code === 'Escape') return this.close()
+      if (['KeyB', 'KeyV', 'KeyF', 'KeyX', 'KeyT', 'KeyZ', 'KeyI'].includes(code)) {
+        this.close()
+        return false
+      }
+    }
+    const action = this.movement(code)
+    if (!action) return false
+    this.press(action, menu)
+    return true
+  }
+  press(cmd: string, menu = false) {
+    if (!menu && !this.open) return
+    if (cmd === 'close') {
+      this.close()
+      return
+    }
+    const [prop, num] = cmd.split('-')
+    const index = volumes.indexOf(this.shelf)
+    if (cmd === 'above' || cmd === 'below' || prop === 'group') {
+      this.shelf =
+        volumes[prop === 'group' ? Number(num) : wrap(index + (cmd === 'above' ? -1 : 1), volumes.length)]
+      this.setPage()
+      this.current = this.page[0]
+    } else {
+      const i = this.page.indexOf(this.current)
+      const d = cmd === 'prev' ? -1 : cmd === 'more' ? 5 : cmd === 'less' ? -5 : 1
+      this.current = this.page[prop === 'topic' ? Number(num) : wrap(i + d, this.page.length)]
+    }
+    if (!menu) this.sticky = true
+    this.draw(menu)
+  }
+  private draw(menu = false) {
+    const el = menu ? document.querySelector<HTMLElement>('#veil .library') : this.panel
+    if (!el) return
+    const old = el.querySelector('.book-grid')?.scrollTop ?? 0
+    const focused = el.contains(document.activeElement)
+    el.innerHTML = this.html(!menu)
+    const selected = el.querySelector<HTMLElement>('.book-grid button[aria-pressed=true]')!
+    if (menu) {
+      const grid = el.querySelector<HTMLElement>('.book-grid')!
+      grid.scrollTop = old
+      if (selected.offsetTop < grid.scrollTop) grid.scrollTop = selected.offsetTop
+      if (selected.offsetTop + selected.offsetHeight > grid.scrollTop + grid.clientHeight)
+        grid.scrollTop = selected.offsetTop + selected.offsetHeight - grid.clientHeight
+    }
+    if (focused) selected.focus({ preventScroll: true })
+  }
+  private html(live: boolean) {
+    const known = this.record.known
+    const k = this.current,
+      tab = this.shelf,
+      selected = this.page.indexOf(k)
+    const count = (cat: Shelf) => shelves[cat].filter((i) => known.has(i)).length + ' / ' + shelves[cat].length
+    const label = heading(tab)
+    const compact = `<div class="book-cat">${command('above', '↑', say('Previous category', '上一类'))}<strong>${label}</strong> <span>${count(tab)}</span>${command('below', '↓', say('Next category', '下一类'))}</div>`
+    const groups = live
+      ? compact
+      : `<nav class="book-nav">${volumes.map((v, i) => command('group-' + i, `<span>${heading(v)}</span><small>${count(v)}</small>`, '', `aria-pressed="${v === tab}"`)).join('')}</nav>`
+    const start = live ? Math.floor(selected / 5) * 5 : 0
+    const cards = this.page
+      .slice(start, live ? start + 5 : undefined)
+      .map((id, i) => {
+        const seen = known.has(id)
+        const name = seen ? topicTitle(id) : unknown()
+        return command(
+          'topic-' + (i + start),
+          `<i>${picture(id)}</i>${live ? '' : '<span>' + (seen ? name : '?') + '</span>'}`,
+          name,
+          `class="${seen ? 'known' : 'mystery'}" aria-pressed="${id === k}"`,
+        )
+      })
+      .join('')
+    const controls = live
+      ? `<div class="book-step">${command('prev', '←', say('Previous', '上一个'))}<span>${selected + 1} / ${this.page.length}</span>${command('next', '→', say('Next', '下一个'))}</div>`
+      : ''
+    const grid = `<div class="book-list"><div class="book-grid ${tab}">${cards}</div>${controls}</div>`
+    const opened = known.has(k)
+    const top = `<div class="book-heading ${tab} ${opened ? 'known' : 'mystery'}"><i>${picture(k)}</i><div><strong>${opened ? topicTitle(k) : unknown()}</strong>`
+    let leaf = ''
+    if (opened) {
+      const a = entry(k)
+      const stats = tab === 'troops' ? TYPES[k as Kind] : null
+      const base = stats ? join(say('HP ', '生命 ') + stats.hp, say('Reach ', '距离 ') + stats.reach) : ''
+      leaf = `${top}<span>${join(eraName(a.era), a.source)}</span></div></div>
+       ${base ? '<div class="book-numbers">' + base + '</div>' : ''}
+       <p>${a.effect}</p>
+       <div class="book-answer"><b>${say('Counter', '反制')}</b>${a.response}</div>
+       <div class="book-access"><b>${tab === 'creatures' ? say('Encounter', '遇见') : tab === 'places' ? say('Action', '行动') : say('Obtain', '获取')}</b>${a.obtain}${a.extra ? '<small>' + a.extra + '</small>' : ''}</div>`
+    } else leaf = top + `<span>${label}</span></div></div><p>${instruction(tab)}</p>`
+    const tips = live
+      ? say('Live battle · L or Esc to close', '战斗继续 · L 或 Esc 关闭')
+      : say('↑ ↓ Category　 ← → Entry　 Esc Close', '↑ ↓ 分类　 ← → 条目　 Esc 关闭')
+    return `<header><h2>${title()}</h2><span>${known.size} / ${topics.length}</span>${command('close', '×', say('Close', '关闭'))}</header>
+    <div class="book-content">${groups}${grid}<article class="page-copy" aria-live="polite">${leaf}</article></div>
+    <footer><span>${tips}</span>${live ? '' : '<span>' + say('Knowledge only · Saved in this browser', '只记录见闻 · 保存在此浏览器') + '</span>'}</footer>`
+  }
+}
+export const library = new Library()
+export const libraryTitle = title
