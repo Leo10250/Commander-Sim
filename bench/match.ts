@@ -1,8 +1,8 @@
-import {remotePlots} from '../src/game/map'
+import { remotePlots } from '../src/game/map'
 import { Battle } from '../src/game/battle'
 import { ARMIES, Button, facing, neutral, type Army } from '../src/game/model'
 import { defaultPlan } from '../src/game/content'
-import { pack, unpack } from '../src/game/wire'
+import { packSeats, unpack } from '../src/game/wire'
 
 // Run the worker at 60 simulation steps / 30 snapshots per second of game
 // time. Measure decoding separately. None of these timings are browser FPS.
@@ -12,7 +12,7 @@ function measure(size: Army | 1000, seconds: number) {
     // The stress fixture is deliberately outside the set of legal lobby sizes.
     // Keep the product's packet validator strict. Only measure encoding here.
     const match = new Battle(size as Army, round, {
-      plans: [defaultPlan(),defaultPlan()],
+      plans: [defaultPlan(), defaultPlan()],
       seed: 317 + round,
       drill: 'blood',
     })
@@ -27,7 +27,9 @@ function measure(size: Army | 1000, seconds: number) {
     return match
   }
   let battle = start(1)
-  const total: number[] = []
+  const total: number[] = [],
+    simulation: number[] = [],
+    packing: number[] = []
   const decode: number[] = []
   let bytes = 0,
     peak = 0,
@@ -49,15 +51,23 @@ function measure(size: Army | 1000, seconds: number) {
     if (step % 900 === 730) cmd.order = 'follow'
     if (step % 900 === 850) cmd.dispatch = { x: 1660, y: 1540 }
     if (battle.basin && step % 60 === 0) {
-      const p = remotePlots(battle.basin,0,me).find((p) => ['foundry','factory','enchant'].includes(p.action))
-      if (p && !battle.basin.teams[0].commitAt) cmd.project = { action:p.action, target:p.target }
+      const p = remotePlots(battle.basin, 0, me).find((p) =>
+        ['foundry', 'factory', 'enchant'].includes(p.action),
+      )
+      if (p && !battle.basin.teams[0].commitAt) cmd.project = { action: p.action, target: p.target }
     }
     const before = performance.now()
     battle.input(0, cmd)
     battle.advance(true)
-    const msg = battle.tick % 2 === 0 || battle.outcome !== null ? pack(battle) : null
-    total.push(performance.now() - before)
+    const advanced = performance.now()
+    const seats = battle.tick % 2 === 0 || battle.outcome !== null ? packSeats(battle) : null
+    const end = performance.now()
+    simulation.push(advanced - before)
+    total.push(end - before)
+    // Both seats are projected by the worker, only the guest crosses the wire.
+    const msg = seats?.[1]
     if (msg) {
+      packing.push(end - advanced)
       bytes += msg.byteLength
       peak = Math.max(peak, msg.byteLength)
       if (battle.basin) {
@@ -78,6 +88,8 @@ function measure(size: Army | 1000, seconds: number) {
   }
   return {
     soldiers: size * 2,
+    'step p95 ms': p95(simulation),
+    'seats p95 ms': p95(packing),
     'step + encode p95 ms': p95(total),
     'decode p95 ms': p95(decode),
     'largest packet B': peak,

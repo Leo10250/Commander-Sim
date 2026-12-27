@@ -97,7 +97,7 @@ export class Hud {
           : ''
       }
       <section id="skill-info" role="tooltip" hidden></section>
-      <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
+      <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><button type="button" id="warning" hidden></button>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
     if(size){
@@ -105,6 +105,7 @@ export class Hud {
       stack.className='score-stack'
       const center=document.createElement('div')
       center.className='fighter'
+      find('.development').append(find('#supply-info'),find('#skill-info'))
       find('.development').insertBefore(find('#build-launch'),find('#local-updates'))
       find('#build-launch').insertAdjacentHTML('beforeend',`<button id="book-key" type="button" data-act="library" aria-label="${libraryTitle()}" aria-controls="field-book" aria-expanded="false"><kbd>L</kbd>${icon('book')}<span>${say('Guidebook','图鉴')}</span></button>`)
       find('.player').append(find('#return'))
@@ -262,7 +263,7 @@ export class Hud {
       if (size) status.hidden=!confirmation.hidden
       back.hidden = !h.back
       if (h.back)
-        text(back, (waiting ? t('waitingReturn') + ' · ' : '') + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
+        text(back, (waiting ? t('waitingReturn') : say('Playing as ', '已接管') + t(h.kind??'soldier')) + ' · ' + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
       const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
       const notice =
         !size || waiting
@@ -282,10 +283,14 @@ export class Hud {
                       : ''
       alert.hidden = !notice
       text(alert, notice)
-      alert.classList.toggle('danger', notice === t('warn') || notice === t('noGuard'))
+      const danger = notice === t('warn') || notice === t('noGuard')
+      alert.classList.toggle('danger', danger)
+      if(danger) alert.dataset.office='near/-1'
+      else delete alert.dataset.office
+      ;(alert as HTMLButtonElement).disabled=!danger
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
-        drawMap(minimap, f, me)
+        drawMap(minimap, f, me, this.office?.marker)
       }
     }
   }
@@ -294,7 +299,7 @@ export class Hud {
   }
 }
 
-function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
+function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:number;y:number}) {
   const X = g.canvas.width / FIELD.width,
     Y = g.canvas.height / FIELD.height
   g.clearRect(0, 0, 352, 184)
@@ -347,5 +352,21 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
     g.lineWidth = 3
     g.fill()
     g.stroke()
+  }
+  if(selected){
+    const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
+    g.save()
+    g.translate(x,y)
+    for(let i=0;i<4;i++){
+      g.rotate(Math.PI/2)
+      for(const [w,c] of [[7,'#121b31'],[3,'#ffea89']] as const){
+        g.strokeStyle=c
+        g.lineWidth=w
+        g.beginPath()
+        g.moveTo(5,14);g.lineTo(14,14);g.lineTo(14,5)
+        g.stroke()
+      }
+    }
+    g.restore()
   }
 }

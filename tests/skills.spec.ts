@@ -17,7 +17,15 @@ async function inspect(p: Page, tag: string) {
     if (key !== 'Space') await expect(tip(p).locator('header kbd')).toHaveText(key)
     await expect(tip(p).locator('p').first()).not.toBeEmpty()
     const box = await tip(p).boundingBox()
-    expect(box!.y).toBeGreaterThan((p.viewportSize()?.height ?? 0) * 0.53)
+    // The former centered card overlapped the takeover zone. Details now
+    // share the left rail, clear of both the fighter and command buttons.
+    const v = p.viewportSize()!
+    expect(box!.x).toBeGreaterThan(0)
+    expect(box!.x + box!.width).toBeLessThan(v.width * 0.32)
+    expect(box!.y).toBeGreaterThan(0)
+    const orders = await p.locator('.orders').boundingBox()
+    expect(box!.y + box!.height).toBeLessThan(orders!.y)
+    expect(await tip(p).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
     if (index === 0 || index === 3 || index === 4 || index === 5) await shot(p, 'v1-skills-' + tag + '-' + key)
   }
   await p.keyboard.press('Escape')

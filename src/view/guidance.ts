@@ -1,3 +1,4 @@
+import { salvageRole, reservedMajor } from '../game/discoveries'
 import { isSupport, type Site } from '../game/content'
 import { captureNeeded, keyVillage, nextProjects, remotePlots, SITE_RADIUS, town, workingTech } from '../game/map'
 import { CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
@@ -85,8 +86,13 @@ class Guidance {
       this.marker=point
       return value
     }
-    const prize=v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&!team.asset&&(!['salvage','egg'].includes(l.kind)||team.major<0))
-    if(prize&&allow('salvage')) return offer('salvage',join(t(prize.kind),say('Tap F and cover the crew','轻按 F 并掩护回收人员')),prize)
+    const prize=team.available && !team.asset && !v.loot.some(l=>l.owner===s) &&
+      v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&(!team.onlyHelper||team.onlyHelper!==salvageRole(l,false))&&
+        (!reservedMajor(l)||team.major<0))
+    if(prize&&allow('salvage')) {
+      const competes=reservedMajor(prize)&&team.crew>=0&&!team.native
+      return offer('salvage',join(t(prize.kind),competes?say('F delays your own major','按 F 将推迟己方主力出战'):say('Tap F and cover the crew','轻按 F 并掩护回收人员')),prize)
+    }
     if (f.exposed[e] && allow('breach')) return offer('breach',say('Camp exposed · Press the attack','敌营门户已开 · 追击'))
     if (v.teams[e].major>=0 && allow('threat')) {
       if(this.lastId==='threat' && f.tick-this.lastTip>420) learned('threat')

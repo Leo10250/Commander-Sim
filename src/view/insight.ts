@@ -4,7 +4,7 @@ import {
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
 import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
-import { reservedMajor,salvageRole } from '../game/discoveries'
+import { discoverable,reservedMajor,salvageRole } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
@@ -105,6 +105,15 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const builder=old && f.armies[s][old.worker]
   const reuse=builder?.hp && !builder.group && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
   const drop = salvage && v.loot.find(l=>l.id===p.target)
+  const occupied = drop && p.blocked==='full'
+  if(occupied) {
+    const majorSlot=reservedMajor(drop) && team.major>=0
+    const asset=f.armies[s][team.major]?.kind
+    const reason=majorSlot ? join(say('Major slot taken','主力名额已用'),asset && t(asset)) :
+      team.asset ? join(say('Loot slot taken','战利品名额已用'),t(team.asset)) : say('Crew already recovering loot','正回收另一件战利品')
+    const available=!team.asset&&!v.loot.some(l=>l.owner===s)&&discoverable(v,s,f.tick,drop)
+    return {main:title,result:reason,note:available?say('V · Study instead','按 V 可改为研究'):majorSlot?say('One major at a time','主力同时只能有一名'):say('One item at a time','同时仅能持有一件'),blocked:reason}
+  }
   const blocked = p.blocked ? t(p.blocked)
     : drop && team.onlyHelper && team.onlyHelper===salvageRole(drop,false) ? t('noCrew')
     : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
@@ -132,7 +141,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
     const plan=crossingPlan(v,s,f.armies[s],origin)
     const post=v.buildings[plan.post]
     result=team.sailing ? (team.ferry>0?t('sailingNow'):t('ferryGo')):plan.reason?t('noSquad'):
-      join(say('Squad of ','小队 ')+plan.party.length+' → '+(origin===0?say('East bank','东岸'):say('West bank','西岸')),
+      join(say('Est. party ','预计小队 ')+plan.party.length+' → '+(origin===0?say('East bank','东岸'):say('West bank','西岸')),
        post?say('Raid ','突袭')+t(post.kind):say('Guard landing','守住落点'))
     note=team.sailing?'':say('Gather at pier · Hold ferry to board','先到码头集结 · 登船前守住渡口')
   } else if (a==='rally') {
@@ -176,7 +185,7 @@ export function majorText(f:Frame,s:Side) {
   if(v.loot.some(l=>l.owner===s && reservedMajor(l))) return join(name,say('Recovery pending','正在回收主力'))
   if (team.phase<2) return join(name,say('Finish the landmark','建成地标后筹备'))
   if(workingTech(v,s)<2) return join(name,t('powerLost'))
-  return join(name,team.crew>=0?say('Crew ready for IV','乘员就绪 · IV 出战'):say('Waiting for eligible crew','等待可用乘员'))
+  return join(name,team.crew>=0?say('Auto-deploy in IV','时代 IV 自动出战'):say('Waiting for eligible crew','等待可用乘员'))
 }
 
 export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
@@ -193,6 +202,9 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
         q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
           rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
     }
-    default: return techLevel(k)===3 ? join(t('techniqueLost'),effect(f,s,k,true)) : techLevel(k) ? join(t('powerLost'), detail(k)) : say('Road opened','通道已开放')
+    case 'plating': return say('15% armor bonus lost','已失去 15% 减伤')
+    case 'ferocity': return say('Wounded troops lose +28% damage','受伤士兵失去 28% 增伤')
+    case 'enchant': return say('Shell and spell bonuses lost','炮击与法术强化暂停')
+    default: return techLevel(k) ? t('powerLost') : say('Road opened','通道已开放')
   }
 }

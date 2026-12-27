@@ -146,7 +146,7 @@ function edit() {
 }
 function interact() {
   const focus = frame?.basin?.teams[side].focus
-  if (focus) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
+  if (focus && !focus.blocked && !hudRoot.querySelector('.context:disabled')) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
 }
 
 function engineMessage(msg: Control) {

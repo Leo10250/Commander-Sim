@@ -90,6 +90,19 @@
 .work-feedback{color:#99ebcc}
 #office footer{color:#a1b8ca;font-size:.9em;text-align:center}
 #office>*{flex-shrink:0}
+#office .work-rows{flex:0 1 auto;min-height:3.9em;grid-auto-rows:max-content;scrollbar-color:#acbfcc #091729;scroll-padding-block:3px}
+#office[data-section=service] .work-rows{grid-template-columns:repeat(2,minmax(0,1fr));max-height:17em}
+#hud #office[data-section=service] .work-rows button{display:grid;grid-template-columns:2.6em 1fr;align-items:center;min-height:3.4em;text-align:left;line-height:1.15;padding:.25em .4em;gap:1px .4em}
+#hud #office[data-section=service] .work-rows [data-art]{grid-row:1/3;width:2.6em;height:2.7em}
+#hud #office[data-section=service] .work-rows button small{grid-column:2}
+#hud #office[data-section=service] .work-rows button span{padding-right:5px}
+#hud #office[data-section=service] .work-rows [aria-pressed=true]::after{width:5px;height:5px;top:5px;right:4px}
+#office footer{white-space:nowrap}
+@media (min-height:680px) and (min-width:1000px) {
+  #office{overflow:hidden}
+  #office .work-rows{overflow-y:auto}
+}
+
 @media(max-height:780px){
   #office{gap:6px;padding:9px;max-height:calc(100% - 122px)}
   #office .work-sites button{padding:3px 1px 5px}

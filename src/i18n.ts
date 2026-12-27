@@ -238,7 +238,7 @@ export const phrases = {
   openCamp: ['Enemy troops down · Strike their camp!', '敌方士兵已全灭，直取敌营！'],
   noGuard: ['Your camp is undefended', '我方军营无人守卫'],
   exposed: ['Exposed', '可攻击'],
-  warn: ['Defend your camp!', '保卫我方军营！'],
+  warn: ['Camp exposed · B → Camp → Guard ›', '主营暴露 · B → 主营 → 派队防守 ›'],
   strike: ['Strike the enemy camp!', '进攻敌方军营！'],
   bring: ['Bring your soldiers inside the ring', '带领士兵进入虚线圈'],
   fight: ['Fight!', '开战！'],

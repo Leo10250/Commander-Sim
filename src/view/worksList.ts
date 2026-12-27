@@ -27,7 +27,7 @@ import {
   worksOrder,
   techLevel,
 } from '../game/map'
-import { segmentHP } from '../game/rampart'
+import { layout, segmentHP } from '../game/rampart'
 import { rate } from '../game/economy'
 import { t, detail } from '../i18n'
 import { effect, counter, join, pct, lossText, say, workText, siteName, perMinute } from './insight'
@@ -73,6 +73,21 @@ export function upgrades(v: BasinView, s: Side) {
 }
 export function jobTime(k: Building) {
   return say('1 worker', '1 人') + ' · ' + buildTime(k) + t('sec') + say(' + travel', ' + 路程')
+}
+function partName(p: Structure) {
+  const ring = p.span !== undefined && layout(p.site, p.owner)
+  if (!ring || (p.kind !== 'wall' && p.kind !== 'gate')) return t(p.kind)
+  const dx = p.x - ring.center.x,
+    dy = p.y - ring.center.y
+  const direction =
+    Math.abs(dx) > Math.abs(dy)
+      ? dx > 0
+        ? say('East ', '东')
+        : say('West ', '西')
+      : dy > 0
+        ? say('South ', '南')
+        : say('North ', '北')
+  return direction + (p.kind === 'gate' ? say('gate', '门') : say('wall', '墙'))
 }
 const hp = (p: Structure) => Math.ceil(p.hp) + ' / ' + p.max
 const status = (_f: Frame, p: Structure) =>
@@ -295,11 +310,17 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
                 : say('No upgrade', '无升级路线')
     const change = upgrade
       ? join(
-          'HP ' + p.max + ' → ' + structureHealth(upgrade),
+          say('HP ', '耐久 ') + p.max + ' → ' + structureHealth(upgrade),
           say('Range ', '射程 ') + shotRange(p.kind) + ' → ' + shotRange(upgrade),
         )
       : action === 'mend'
-        ? join('HP ' + Math.ceil(p.hp) + ' → ' + (p.span===undefined ? p.max : segmentHP(p.kind==='gate',era)), description(f, s, p.kind))
+        ? join(
+            say('HP ', '耐久 ') +
+              Math.ceil(p.hp) +
+              ' → ' +
+              (p.span === undefined ? p.max : segmentHP(p.kind === 'gate', era)),
+            description(f, s, p.kind),
+          )
         : benefit(f, s, p.kind, p)
     const badge = busy(p) ? status(f, p) : can && upgrade ? say('Upgrade', '可升级') : unlock || status(f, p)
     const button = can
@@ -309,11 +330,11 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
       ? join(t(p.kind) + ' → ' + t(upgrade), upgrade === 'fort' && say('Adds wings', '增加侧墙'))
       : busy(p)
         ? workText(f, p)
-        : join(hp(p), p.kind === 'wall' ? say('One section', '单段修复') : t(p.kind))
+        : join(hp(p), p.kind === 'wall' ? join(partName(p), say('One section', '单段修复')) : partName(p))
     rows.push({
       key: 'p' + slot,
       art,
-      title: t(p.kind),
+      title: partName(p),
       existing: slot,
       benefit: change,
       hint: summary,

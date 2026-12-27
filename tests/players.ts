@@ -46,12 +46,12 @@ export async function pair(browser: Browser, size: number, byLink = false) {
   return { h, g, code }
 }
 
-export async function fight(h: Page, g: Page) {
+export async function fight(h: Page, g: Page, timer: RegExp = /^(9|19):/) {
   await act(h, 'start').click()
   for (const p of [h, g]) {
     await stage(p, 'game')
     await expect(p.locator('#field canvas')).toHaveCount(2)
-    await expect(p.locator('.timer')).toHaveText(/^(9|19):/)
+    await expect(p.locator('.timer')).toHaveText(timer)
   }
   await expect(act(g, 'auto')).toHaveAttribute('aria-pressed', 'true')
   await expect(act(h, 'auto')).toHaveAttribute('aria-pressed', 'false')

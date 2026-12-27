@@ -116,3 +116,7 @@
  .results .btn{min-height:48px}
  .results .verdict{flex-wrap:wrap;gap:.36em}
 }
+@media(max-width:1220px){
+ #hud #build-launch:has([data-office=upgrade]:not([hidden])) button[data-office=open] svg{display:none}
+ #hud #build-launch:has([data-office=upgrade]:not([hidden])){gap:5px}
+}

@@ -4,10 +4,10 @@ import { field } from '../tests/fixture'
 import { CAMPS, SIDES, dist2, sign, type Vec } from '../src/game/model'
 import { economicPoint, aroundAllies, waypoint } from '../src/game/map'
 import { layout } from '../src/game/rampart'
-import { pack, unpack } from '../src/game/wire'
+import { packSeats, unpack } from '../src/game/wire'
 import { MAX_PACKET } from '../src/game/validate'
 
-function crowd(walls: boolean, charge: boolean) {
+function crowd(walls: boolean, charge: boolean, squads = false) {
   const { b, game, input } = field(250, {}, 'blood', 127)
   b.creatures = []
   for (const s of SIDES) {
@@ -27,6 +27,12 @@ function crowd(walls: boolean, charge: boolean) {
         )
         if (site === -1) b.land.add(s, site, 'training', economicPoint(center, 3, true, s), true)
       }
+    if (squads) {
+      for (const [j, k] of [1 - s, 2, 5 - s].entries()) {
+        const p = b.sites[k]
+        input({ dispatch: { x: p.x, y: p.y, slot: j + 1, share: 15, op: 'create' } }, s)
+      }
+    }
     if (charge) input({ order: 'charge' }, s)
     else {
       Object.assign(h, { x: s ? 2660 : 660, y: 1140 })
@@ -40,15 +46,20 @@ function crowd(walls: boolean, charge: boolean) {
   }
   const ms: number[] = [],
     net: number[] = []
-  let peak = 0
+  let peak = 0,
+    parties = 0
   for (let i = 0; i < 720; i++) {
     const start = performance.now()
     game.advance(false)
     if (game.tick % 2 === 0) {
       ms.push(performance.now() - start)
-      const frame = pack(game)
+      const [, frame] = packSeats(game)
       net.push(performance.now() - start)
-      unpack(frame)
+      const snapshot = unpack(frame)
+      parties = Math.max(
+        parties,
+        snapshot.basin!.teams.reduce((n, t) => n + t.squads.filter(Boolean).length, 0),
+      )
       peak = Math.max(peak, frame.byteLength)
     }
     game.fx.length = 0
@@ -57,8 +68,17 @@ function crowd(walls: boolean, charge: boolean) {
     v.sort((a, b) => a - b)
     return [0.5, 0.95, 0.99].map((p) => +v[Math.floor(v.length * p)].toFixed(3))
   }
+  if (squads && parties !== 6) throw new Error('did not observe all six detachments')
   console.log(
-    JSON.stringify({ walls, charge, simulation: report(ms), withEncoding: report(net), peak, cap: MAX_PACKET }),
+    JSON.stringify({
+      walls,
+      charge,
+      parties,
+      simulation: report(ms),
+      withEncoding: report(net),
+      peak,
+      cap: MAX_PACKET,
+    }),
   )
 }
 // Measure traversing the same ground at a fixed 70 world units per second.
@@ -111,3 +131,4 @@ for (const [walls, charge] of [
   [true, true],
 ])
   crowd(walls, charge)
+crowd(true, true, true)

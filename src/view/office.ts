@@ -81,6 +81,14 @@ export class Office {
   get open() {
     return !this.box.hidden
   }
+  get marker(): Vec | undefined {
+    const f = this.f,
+      v = f?.basin
+    if (!this.open || !v) return
+    const slot = this.current?.existing
+    if (slot !== undefined && this.site === v.buildings[slot]?.site) return v.buildings[slot]
+    return this.site < 0 ? CAMPS[this.s] : v.sites[this.site]
+  }
   private node(name: string) {
     let el = this.nodes.get(name)
     if (!el) {
@@ -121,6 +129,7 @@ export class Office {
     this.reset()
     this.site = i
     this.tab = tab
+    this.box.dataset.section = tab
     this.box.hidden = false
     this.root.classList.add('constructing')
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'true')
@@ -452,7 +461,13 @@ export class Office {
               say('II Family → III Branch → IV Technique', 'II 主系 → III 分支 → IV 辅修'),
             )
           : this.tab === 'service'
-            ? say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
+            ? list.some(
+                (row) =>
+                  row.existing !== undefined &&
+                  ['bastion', 'fort', 'castle'].includes(v.buildings[row.existing].kind),
+              )
+              ? say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
+              : say('Select a structure to check repairs', '选择建筑查看耐久与修复')
             : used === limit
               ? join(
                   i >= 0 && era < 2 && say('+1 slot at III', '时代 III 增加 1 个名额'),
@@ -464,7 +479,10 @@ export class Office {
                     'One worker per project · Work continues as you fight',
                     '每项派出 1 人施工，统帅可继续作战',
                   )
-    this.patch('work-banner', note)
+    this.patch(
+      'work-banner',
+      join(note, this.tab === 'service' && list.length > 5 && list.indexOf(chosen) + 1 + ' / ' + list.length),
+    )
     this.patch(
       'work-rows',
       list
@@ -492,8 +510,8 @@ export class Office {
       enabled = !!this.task
     } else if (ferry) {
       const q = team.squads[team.sailing - 1]
-      const plan = crossingPlan(v, s, f.armies[s],q ? leaving(q):s)
-      const target = q ? landingPost(v,s,q) : v.buildings[plan.post]
+      const plan = crossingPlan(v, s, f.armies[s], q ? leaving(q) : s)
+      const target = q ? landingPost(v, s, q) : v.buildings[plan.post]
       const pier = q ? leaving(q) : s
       const landing = pier === 0 ? say('East pier', '东岸码头') : say('West pier', '西岸码头')
       const goal =
@@ -515,7 +533,7 @@ export class Office {
       const action = goal
         ? say('Raid ', '突袭') + siteTag(f, goal.site) + ' · ' + targetName
         : say('Defend the far bank', '登陆后守住对岸')
-      desc = `<b>${join(raid, n > 0 && say('Party of ', '小队 ') + n)}</b>${route}<span>${join(action, !q&&trip)}</span><span>${say('Hold the ferry until boarding ends', '登船结束前须守住渡口')}</span>`
+      desc = `<b>${join(raid, n > 0 && (q ? say('Aboard / gathering ', '小队 ') : say('Est. party ', '预计小队 ')) + n)}</b>${route}<span>${join(action, !q && trip)}</span><span>${say('Hold the ferry until boarding ends', '登船结束前须守住渡口')}</span>`
       submit = !f.heroes[s].hp
         ? t('waitingReturn')
         : team.editing >= 0
@@ -602,6 +620,9 @@ export class Office {
       this.lastFeedback = join(t(team.note), (team.action && t(team.action)) || '')
       this.feedbackUntil = team.noteAt + 185
     }
-    this.patch('work-feedback', f.tick < this.feedbackUntil && !(ferry && team.sailing) ? this.lastFeedback : '')
+    this.patch(
+      'work-feedback',
+      f.tick < this.feedbackUntil && !(ferry && team.sailing) ? this.lastFeedback : '',
+    )
   }
 }

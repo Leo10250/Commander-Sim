@@ -207,7 +207,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const friendly=p.owner===me
     const nearby = dist2(p, h) < 268 ** 2
     const color = paint(p.owner)
-    const dy = p.name === 'keep' ? -108 : -62
+    const labelY = p.name === 'keep' ? -108 : -62
+    // Keep both capture labels together above the live fighter and arrow.
+    const gap = ((p.y - h.y) * TILT + labelY) * scale
+    const avoid = Math.abs(p.x-h.x)*scale < 158 && gap > -51 && gap < 50
+    const dy = avoid ? labelY - (gap+56)/scale : labelY
     g.save()
     g.setLineDash([9, 8])
     g.lineWidth = 2 / scale
@@ -391,7 +395,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       continue
     const active = p.action === local.focus?.action && p.target === local.focus.target
     const route = techLevel(p.action as BuildingName) > 0
-    const c = active ? gold : route ? '#e2c0ff' : '#fff4d5'
+    const c = p.blocked ? '#aebbc3' : active ? gold : route ? '#e2c0ff' : '#fff4d5'
     g.save()
     translate(g, p)
     g.strokeStyle = ink
@@ -410,7 +414,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.stroke()
     g.restore()
     if (!fighting && (active || distance < 322 ** 2)) {
-      text(p, 5, active ? 'F' : route ? '◆' : '+', c, 15)
+      text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
       if ((scale>1.04 || active) && distance>39**2) text(p, 26, t(p.action), c, 12)
     }
   }

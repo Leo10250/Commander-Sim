@@ -5,7 +5,7 @@ import { portrait,omen } from './weather'
 import { tide } from '../game/raids'
 import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
-import { nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
+import { activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
 import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t, type Word } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
@@ -57,10 +57,11 @@ const instruction = (state: TeamView) => [
   say('Choose a branch','选择分支'),
   say('Optional technique','可辅修科技'),
 ][state.phase]
-const held = (state: TeamView) => [
+const held = (state: TeamView, technique:boolean) => [
   state.primary && t(state.primary),
   state.path && t(state.path),
-  state.secondary && '+ '+ t(TECHNIQUES[FAMILIES.indexOf(state.secondary)]),
+  state.secondary && (technique?'+ ':'')+t(TECHNIQUES[FAMILIES.indexOf(state.secondary)])+
+    (technique?'':state.phase===3?say(' (offline)','（停用）'):say(' (building)','（在建）')),
 ].filter(Boolean).join(' · ')
 const fresh = (now:number,at:number,within=185) => at>0 && now>=at && now-at<within
 
@@ -173,7 +174,7 @@ export class Progress {
     const available=nextProjects(team).length && workingTech(v,s)===team.phase
     const cue=available ? join(instruction(team), say('Hold F','长按 F')) : ''
     this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
-    this.put('#path',held(team))
+    this.put('#path',held(team,!!activeTechnique(v,s)))
     const offline=v.buildings.find(b=>b.owner===s && techLevel(b.kind) && (!b.hp || b.down>0))
     const building=v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade) && techLevel(b.kind))??
       v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade))
@@ -257,7 +258,11 @@ export class Progress {
       this.put('.context b',hint.main)
       this.put('.context small',hint.result)
       this.put('.context em',hint.note)
-      this.element('.context').classList.toggle('occupied',!!hint.blocked)
+      const action=this.element('.context') as HTMLButtonElement
+      action.classList.toggle('occupied',!!hint.blocked)
+      action.disabled=!!hint.blocked
+      const key=action.querySelector('kbd')!
+      if(key.textContent!==(hint.blocked?'×':'F'))key.textContent=hint.blocked?'×':'F'
     }
     this.drawOptions(f)
     this.compare(f)

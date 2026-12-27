@@ -155,7 +155,7 @@
 #hud .interactions .context #defense-map{max-height:9em}
 #hud.commanding .interactions,#hud.constructing .interactions{display:none}
 #hud .fighter:has(.skill.inspect)~.announcements{visibility:hidden}
-#hud.basin-hud .score-stack:has(#supply-info:not([hidden])) :is(.mission,#advance,.announcements){visibility:hidden}
+/* The upper-left column also hosts details. Danger messages stay on screen. */
 #hud:has(#supply-info:not([hidden])) .interactions{display:none}
 #hud .interactions:has(.context:not([hidden])) #survey{display:flex}
 #hud .interactions.choosing:has(.context:not([hidden])) #survey{display:none}
@@ -221,3 +221,21 @@
 #find-card button[data-find=study]{padding:.62em;background:linear-gradient(#ffdb95,#eeb467);color:#332217;border-color:#ffca73}
 #find-card button[data-find]:disabled{filter:none;opacity:1;color:#c6d4df;background:#23384a;border-color:#47647c}
 #find-card button:hover:enabled{filter:brightness(1.18)}
+
+@media (min-width: 801px) {
+  #hud .development { grid-template-columns:100% }
+  #hud .development:has(:is(#skill-info,#supply-info):not([hidden])) :is(.lesson,#local-updates){display:none}
+  #hud.basin-hud .development :is(#supply-info,#skill-info):not([hidden]){
+    position:static;translate:none;width:min(27.2vw,420px);max-height:calc(100dvh - 310px);
+    overflow-y:auto;overscroll-behavior:contain;box-shadow:var(--panel-shadow);
+    pointer-events:auto;scrollbar-color:#628390 #0d2032; font-size:var(--base);padding:.76em;
+    background:var(--inset-panel);border:1px solid #57788e
+  }
+  #hud .development #skill-info p{line-height:1.26; margin:.36em 0}
+  #hud .development #supply-info strong { text-wrap:balance }
+}
+#hud.basin-hud .announcements #warning {font:inherit;font-weight:750;font-size:1em;line-height:1.2;background:#102233ed;padding:.4em .8em;color:#ffdf8c}
+#hud.basin-hud .announcements #warning:disabled{opacity:1;pointer-events:none}
+#hud.basin-hud .announcements #warning.danger{pointer-events:auto;background:#502637fa;color:#ffe0c4}
+#hud.basin-hud .announcements #warning.danger:hover{background:#6e2d2b;box-shadow:inset 0 0 0 1px #ffb88b}
+#hud .era-panel #era-next{text-wrap:balance}

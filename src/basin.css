@@ -286,7 +286,7 @@
 #advance span { display:block; margin-top:.2em; color:#fff3d0 }
 @keyframes arrive { from {opacity:.3; transform:translateY(-5px)} }
 #hud.basin-hud .announcements { top:calc(var(--gap) + 7.35em); font-size:var(--base); max-width:var(--mid); gap:4px; width:max-content }
-#hud.basin-hud:has(#advance:not([hidden])) .announcements { top:calc(var(--gap) + 12.6em) }
+@media(max-width:565px){#hud.basin-hud:has(#advance:not([hidden])) .announcements { top:calc(var(--gap) + 12.6em) }}
 .basin-hud .announcements>div { font-size:.98em; padding:.34em .8em; line-height:1.17 }
 .basin-hud #news { color:#a4f3dc }
 .basin-hud #ordered { grid-column:1/-1; white-space:normal; font-size:.9em; line-height:1.2; padding:4px 1px 3px; text-align:center; color:#a5f7d2 }
