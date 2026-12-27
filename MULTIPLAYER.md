@@ -66,11 +66,11 @@ Keep 100 stamina, free light attacks, 20 for a heavy swing and 25 for a dodge. G
 
 ### Personal progression (30)
 
-Equipped gear and specialization stay fixed for a match. At 6, 16 and 32 renown the commander gains damage, protection and an elite skill upgrade. Check I for the current result. A soldier you take over uses their own kit.
+Equipped gear and specialization stay fixed for a match. At 6, 16 and 32 renown the commander gains damage, protection and an elite skill upgrade. Check I for the current result. A takeover changes the body and removes commander-only abilities.
 
 Earn a horn charge through combat. The six-second attack boost and Follow give no movement bonus. A shrine can grant one temporary skill use. Multiplayer power resets in a rematch.
 
-**Death and soldier stories.** The 30-second return timer runs through every takeover. A possessed ground soldier keeps their health, role and weapon. Fire with J or use O for auto-attack. With no troops, watch home and keep issuing orders until an eligible soldier arrives or the commander returns. Service marks at 4 and 10 merit and one survivor's story in the recap confer no combat advantage.
+**Death and soldier stories.** The 30-second return timer runs through every takeover. A possessed ground soldier keeps its HP and unit identity. Current direct control shares the light-attack loop across roles. A ranged attack can show a melee swing, and a controlled catapult currently attacks along a line. [CE-24–26](docs/CIVILIZATION.md) address these limitations and personal progression in the next plan. Fire with J or use O for auto-attack. With no troops, watch home and keep issuing orders until an eligible soldier arrives or the commander returns. Service marks at 4 and 10 merit and one survivor's story in the recap confer no combat advantage.
 
 ## Army orders that scale
 

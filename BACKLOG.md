@@ -2,7 +2,7 @@
 
 [简体中文](BACKLOG.zh-CN.md) · [Play](README.md) · [Design](DESIGN.md) · [Results by ID](docs/RESULTS.md)
 
-## Civilization & Expansion · 75–97 proposed
+## Civilization & Expansion · 75–100 proposed
 
 [Decision ledger and dependencies](docs/CIVILIZATION-PLAN.md) · [Gameplay](docs/CIVILIZATION.md) · [UI](docs/CIVILIZATION-UI.md) · [TECH-01–13](docs/CIVILIZATION-TECH.md) · [Gates](docs/CIVILIZATION-TESTS.md). M is a planned milestone, ? requires evidence, D defers the larger proposal. No CE change is live. Keep v1 01–74 history below. X1 and 60 stay off. Engineering IDs are separate. Ship no paid economy or longer match by assumption.
 
@@ -31,6 +31,9 @@
 | 95 | CE-21 | M0–1 | 32/33/74 | Unify global works and local actions |
 | 96 | CE-22 | M1 | 95 | Safe repairs and opt-in upgrades |
 | 97 | CE-23 | M0–5 | 55 | Practice parity every step |
+| 98 | CE-24 | M0a | 12/41/46 | Ground takeover uses the actual soldier's attack, target and reload. |
+| 99 | CE-25 | M0a | 01/32/98 | Make controlled shots, landing zones, impact and sound readable on both seats. |
+| 100 | CE-26 | M2b | 10/11/30/98 | Earn visible personal techniques. Compare timing independently of army expansion. |
 
 **Later opportunities.** Keep 62–64 and 73 deferred. City plans, player roads, trade, storage, housing, livestock, hospitals, occupations, persistent ruins, management profiles, ports and naval transport need a second investment decision worth managing. Revisit maps, biomes, caves, portals, lost technologies, hidden or recruitable civilizations, seasonal ecology, corruption, multi-stage bosses, more siege, moats, traps, hybrid creatures and vehicles, captains, veteran histories, role controls and thousand-unit trials separately. Keep campaign 13, undead 16, Last Army Standing 17, Conquest 18, Siege 19, Co-op Survival 20, zombie multiplayer 21, alliances, 3–8 seat free-for-all and sandbox outside standard play.
 

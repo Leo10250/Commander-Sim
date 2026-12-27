@@ -1,6 +1,6 @@
 # Civilization & Expansion · checkpoint log / 交接记录
 
-**27 December 2026 UTC · planning only.** Read [the decision ledger](CIVILIZATION-PLAN.md) first. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) are historical evidence, not CE results. Current planning branch `feature/civilization-expansion`. Resolve the planning snapshot locally with `git rev-parse "refs/tags/ce-plan-v1^{commit}"` and compare with the exact SHA in the handoff. A tag names the content without embedding a commit's own hash in it. Do not move that tag.
+**27 December 2026 UTC · planning only.** Read [the decision ledger](CIVILIZATION-PLAN.md) first. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) are historical evidence, not CE results. Current planning branch `feature/civilization-expansion`. Resolve the planning snapshot locally with `git rev-parse "refs/tags/ce-plan-v2^{commit}"` and compare with the exact SHA in the handoff. A tag names the content without embedding a commit's own hash in it. Do not move that tag.
 
 ## Verified starting points
 
@@ -35,6 +35,14 @@ Preserve unrelated files observed before planning. `bench/routes.mjs`, `bench/si
 
 **中文摘要。** 现版与已发布分支的游戏树一致。首轮浏览器测试中按键释放过快，独立核查后只改测试，单项连过三次，全套 56/56，通过 290 项规则测试。性能、截图和双端联机来自本机，未验证实体 Mac 或跨网公平性。四项独立规划复核已纳入。先验证统一安全维修、营救回家与据点价值，再试有限扩军。默认不开建材、额外主力或延时。游戏代码、线上版本和原有本地资料均保留。
 
+## Combat amendment · 战斗补充
+
+Original planning checkpoint `ce-plan-v1` at `552640d8dd366aadd7bdf43ec78766c83e46afe9` remains recoverable. Use the new `ce-plan-v2` documentation checkpoint for implementation. It adds 98–100 (CE-24–26) and replaces the old handoff's starting point. No production changes. The baseline checks above remain historical, not a rerun of the browser suite for this amendment.
+
+Two independent source audits traced the extra sword cue, dropped arrows, shared takeover attack and existing passive progression. Clarified soldier reload, ground-only control, release vs impact ownership, Hunter versus Orc hunter, and an accessible counter after an actual dash evasion as well as a parry. Eight scripted 100-per-side matches and an unchanged-rule renown threshold replay are summarized in [P2](CIVILIZATION-TESTS.md). These provide timing evidence only. There is no visual or balance validation of the proposed changes yet.
+
+保留旧版规划标签。新实施从 `ce-plan-v2` 开始。先处理接管兵种与射击表现，再单独测试个人招式。8 局脚本只测现行晋级节奏，未实现新玩法。
+
 ## Resume here · 从这里继续
 
 Implementation **not started**. M0 next. No CE gameplay, blind usability result or balance approval exists. For each increment append date, owner, branch, parent/checkpoint SHA, milestone and CE/TECH IDs, exact rule/experiment and comparator, files, commands, result counts, device/peer matrix, seeds, screenshots, p50/p95/worst, findings with severity, fix and independent retest, remaining uncertainty, default/rollback decision and next command. Keep a checkpoint reference in the following entry. Never overwrite evidence or report skipped hardware as tested.
@@ -42,8 +50,10 @@ Implementation **not started**. M0 next. No CE gameplay, blind usability result 
 | Step | State | Next proof |
 | --- | --- | --- |
 | M0 | pending | Reproduce control and instrumentation parity |
+| M0a | pending | Role identity, readable shots, unchanged-balance promotion cues |
 | M1 | pending | Safe sweep, automatic queue, actual repairs |
 | M2 | pending | Family, front and visible return |
+| M2b | pending | Earned personal moves and separate pacing trial |
 | M3 | pending | Finite growth and independent loss ledger |
 | M4 | pending | Contextual route, raid, threat and recorded admission decisions |
 | M5 | pending | Full matrix, independent code/play/blind UI and closure |

@@ -17,6 +17,8 @@ Protect the pleasure of fighting as one person in an army. Expansion should make
 
 **操作原则。** 先看自己、敌人的招式和眼前的目标。随时按 B 查看据点、建筑作用、名额与解锁条件。轻按 F 就地互动，长按 F 选文明，O 切换自动攻击。玩家可从前线派兵抢渡口、渡河突袭敌方产兵点，或点遇袭警报派人回防。进攻与防守仍有真实兵力和行军时间代价。统帅成长、个人文明和双方共有的世界时钟分别提示。
 
+**Combat additions · next phase only.** [CE-24–26](docs/CIVILIZATION.md) add role-specific takeover, readable ranged and siege actions, and commander techniques earned within a match. Verify personal combat before expanding armies. [中文设计](docs/CIVILIZATION.zh-CN.md)先验证接管兵种的真实手感、射击反馈与统帅局内招式，再扩大军队。
+
 ## Progression in standard multiplayer
 
 Keep these three progress tracks distinct in play and on screen. See [eras and technology](MULTIPLAYER.md#eras-and-technology) and the [implementation backlog](BACKLOG.md).
