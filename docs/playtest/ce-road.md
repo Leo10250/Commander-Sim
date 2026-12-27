@@ -125,3 +125,56 @@ node bench/play.mjs trial-race 100 127 normal contest
 node bench/viewport.mjs trial-road --inputs --menus --strict
 node bench/link.mjs trial-road 250 --swap
 ```
+
+## Matched M1 to M2 timings · 性能复测
+
+Three independent processes per measurement, including the same pressure fixture, worker, fortification and two-browser controls on the same machine as [M1](ce-home.md). Frozen sources c2e14b2 and 8f2ea16. The pressure cases matched starting population and jobs, measured actions and closing counts. Medians of three percentiles and worst sample in milliseconds. Overruns listed by repeat. At 250 the median p95 for simulation alone was 3.192 ms, paired encoding 0.653 ms and decode 0.654 ms. Average guest traffic dropped from 5,434 to 5,250 kbit/s. 400 and 1,000 are CPU probes only. The latter still fails.
+
+| Match | M1 p95 | p50 | p95 | p99 | Worst | Δ p95 % | Peak B | Steps over 16.67 ms | kbit/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| worker/0 | 0.049 | 0.019 | 0.05 | 0.086 | 1.06 | 2.04 | 1101 | 0/0/0 | 202 |
+| worker/40 | 1.146 | 0.394 | 1.18 | 1.47 | 12.75 | 2.97 | 14651 | 0/0/0 | 2703 |
+| worker/100 | 1.835 | 0.543 | 1.843 | 2.223 | 4.23 | 0.44 | 22200 | 0/0/0 | 3919 |
+| worker/250 | 3.59 | 1.113 | 3.65 | 4.9 | 25.483 | 1.67 | 31409 | 1/0/0 | 5250 |
+| worker/400 | 6.955 | 2.69 | 7.585 | 9.136 | 17.06 | 9.06 | 27103 | 1/0/0 | 5110 |
+| worker/1000 | 16.42 | 7.02 | 14.78 | 19.233 | 48.949 | -9.99 | 49241 | 37/82/54 | 8766 |
+| defense/open | 4.113 | 2.304 | 4.184 | 7.426 | 22.868 | 1.73 | 10866 | 1/1/2 | — |
+| defense/follow | 4.888 | 2.942 | 5.096 | 8.185 | 28.015 | 4.26 | 16528 | 1/1/1 | — |
+| defense/charge | 5.464 | 2.985 | 5.545 | 8.453 | 19.702 | 1.48 | 16697 | 1/0/0 | — |
+| defense/six | 5.043 | 2.951 | 5.041 | 8.784 | 17.944 | -0.04 | 17755 | 1/1/1 | — |
+
+The pressure fixture starts with 300 soldiers per side in play, a Blood Moon and up to six squads. Legal uses 12 jobs, jobs starts every possible repair on the prepared 123 structures. The other four cases deliberately push independent limits together. See [pressure code](../../bench/pressure.ts). Pressure traffic up to 8.103 Mbit/s in the repair opening is higher than the normal-play average.
+
+| Pressure | p50 | p95 | p99 | Worst | Δ p95 % | Pair p95 | Decode p95 | Peak B | Overruns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| legal/first | 3.072 | 9.565 | 13.634 | 44.518 | -1.6 | 1.482 | 0.844 | 33838 | 5/4/4 |
+| legal/warm | 2.819 | 5.96 | 7.627 | 17.168 | -15.3 | 1.113 | 0.682 | 33838 | 0/1/0 |
+| jobs/first | 3.288 | 9.656 | 13.845 | 48.421 | 1.1 | 1.51 | 0.919 | 34579 | 3/4/3 |
+| jobs/warm | 3.053 | 6.124 | 7.496 | 19.716 | 3.9 | 1.144 | 0.705 | 34579 | 1/1/1 |
+| 100/first | 2.491 | 8.494 | 12.019 | 41.229 | -0.2 | 1.344 | 0.767 | 27703 | 2/2/3 |
+| 200/first | 3.172 | 6.67 | 8.28 | 17.299 | -10.3 | 1.147 | 0.72 | 33532 | 1/0/1 |
+| 300/first | 3.146 | 6.202 | 7.616 | 24.658 | -0.2 | 1.173 | 0.696 | 36808 | 0/1/0 |
+| max/first | 3.403 | 7.809 | 10.316 | 26.045 | 3.8 | 1.332 | 0.837 | 39776 | 1/1/1 |
+
+### Browser · 浏览器
+
+Pin measures a key press to the next frame showing the result. Four-value distributions give p50, p95, p99 and worst in ms. Worker measures input arrival, release measures keyup to the following changed frame. All 432 Pin changes arrived.
+
+| Client | M1 Pin | Pin | rAF | Worker / release p95 | Missed / attempts |
+| --- | --- | --- | --- | --- | --- |
+| 40/host | 19.4 / 36.2 / 37.4 / 43.4 | 21.8 / 37 / 39.6 / 44.1 | 6.9 / 7 / 7.1 / 14 | 0.6 / 36.2 | 0 / 72 |
+| 40/guest | 26.4 / 42.2 / 42.3 / 43.8 | 26.3 / 41.9 / 42.6 / 44.7 | 6.9 / 7 / 7.1 / 14 | 8.1 / 41 | 0 / 72 |
+| 100/host | 27 / 37.2 / 41.2 / 42.3 | 21.6 / 37.2 / 41.8 / 44.2 | 6.9 / 7 / 7.1 / 20.8 | 0.7 / 36 | 0 / 72 |
+| 100/guest | 29.8 / 42.1 / 44.2 / 49.4 | 25.9 / 42.8 / 44.5 / 56.2 | 6.9 / 7 / 7.1 / 20.8 | 7.5 / 42 | 0 / 72 |
+| 250/host | 20 / 37.6 / 41.1 / 42.4 | 19.6 / 40.3 / 41.3 / 42.7 | 6.9 / 7 / 7.1 / 7.3 | 0.9 / 39.7 | 0 / 72 |
+| 250/guest | 28 / 46 / 48.2 / 50.7 | 29.8 / 46.5 / 48.4 / 49.7 | 6.9 / 7 / 7.1 / 7.3 | 8.5 / 45.8 | 0 / 72 |
+
+在同一台 Windows 电脑上做三次独立复测。每方 250 人时，模拟加双端编码的第 95 百分位为 3.65 毫秒，客端平均流量 5.25 Mbit/s。高压测试中，百余工地同时维修会出现较慢的帧。客端按键到下一帧显示结果的第 95 百分位为 46.5 毫秒。400 和 1,000 人只用于压力诊断。
+
+### Outlier follow-up · 慢帧复查
+
+On first load with 123 jobs, run two exceeded the 14 ms p99 gate at 14.822 ms. All three p95 values passed. Repeated the same fixed opening in alternating order. M1 total p95 9.238 / 9.475 / 9.545 ms, M2 9.488 / 9.815 / 9.459. M2 p99 12.922 / 13.465 / 12.352. Worst individual steps 48.984 ms M1 and 50.019 ms M2. All 12 trials across builds and repeat sets retained the same actions and ending population for this case.
+
+Separately reran the M2 fixture with `BENCH_PHASES=1`. The slowest step was the very first 30 Hz army update, tick 37502 with 21 new routing fields. Instrumented maneuver 33.53 ms cold, 20.97 warm. The earlier phases including construction took 12.50 and 2.97 ms respectively. Phase counters add overhead and nest inside the step. Neither these numbers nor the first update of an artificial siege are estimates of normal play. Recheck fresh route creation, especially simultaneous new targets, at integration. The threshold concerns a distribution and these isolated hitches still matter.
+
+首次启动的第二轮有一个第 99 百分位超标值 14.822 毫秒。交替重测三轮均通过。最慢一步同时建立 21 个寻路场，主要耗时在部队移动决策。后续还要复查实战中的大规模改令。
