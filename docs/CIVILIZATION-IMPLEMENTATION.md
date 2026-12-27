@@ -1,6 +1,6 @@
 # Civilization & Expansion · checkpoint log / 交接记录
 
-**27 December 2026 UTC · planning only.** Read [the decision ledger](CIVILIZATION-PLAN.md) first. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) are historical evidence, not CE results. Current planning branch `feature/civilization-expansion`. Resolve the planning snapshot locally with `git rev-parse "refs/tags/ce-plan-v2^{commit}"` and compare with the exact SHA in the handoff. A tag names the content without embedding a commit's own hash in it. Do not move that tag.
+**27 December 2026 UTC · planning history.** Read [the decision ledger](CIVILIZATION-PLAN.md) first. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) are historical evidence, not CE results. Current planning branch `feature/civilization-expansion`. Resolve the planning snapshot locally with `git rev-parse "refs/tags/ce-plan-v2^{commit}"` and compare with the exact SHA in the handoff. A tag names the content without embedding a commit's own hash in it. Do not move that tag.
 
 ## Verified starting points
 
@@ -45,11 +45,11 @@ Two independent source audits traced the extra sword cue, dropped arrows, shared
 
 ## Resume here · 从这里继续
 
-Implementation **not started**. M0 next. No CE gameplay, blind usability result or balance approval exists. For each increment append date, owner, branch, parent/checkpoint SHA, milestone and CE/TECH IDs, exact rule/experiment and comparator, files, commands, result counts, device/peer matrix, seeds, screenshots, p50/p95/worst, findings with severity, fix and independent retest, remaining uncertainty, default/rollback decision and next command. Keep a checkpoint reference in the following entry. Never overwrite evidence or report skipped hardware as tested.
+Local implementation on `feature/civilization-expansion-playable` from `ce-plan-v2` (`952fa1127b9618014ae12139a346d49622bb9833`). Entries below the table record new evidence. For each increment append date, owner, branch, parent/checkpoint SHA, milestone and CE/TECH IDs, exact rule/experiment and comparator, files, commands, result counts, device/peer matrix, seeds, screenshots, p50/p95/worst, findings with severity, fix and independent retest, remaining uncertainty, default/rollback decision and next command. Keep a checkpoint reference in the following entry. Never overwrite evidence or report skipped hardware as tested.
 
 | Step | State | Next proof |
 | --- | --- | --- |
-| M0 | pending | Reproduce control and instrumentation parity |
+| M0 | in progress | Reproduce control and instrumentation parity |
 | M0a | pending | Role identity, readable shots, unchanged-balance promotion cues |
 | M1 | pending | Safe sweep, automatic queue, actual repairs |
 | M2 | pending | Family, front and visible return |
@@ -57,3 +57,19 @@ Implementation **not started**. M0 next. No CE gameplay, blind usability result 
 | M3 | pending | Finite growth and independent loss ledger |
 | M4 | pending | Contextual route, raid, threat and recorded admission decisions |
 | M5 | pending | Full matrix, independent code/play/blind UI and closure |
+
+### M0 · Control, 27 Dec 2026 10:46 UTC · TECH-01/03/10
+
+Verified origin, main/release tree equality, test ancestor, both local tags, worktrees and seven untracked files listed above. Created the implementation branch from the exact v2 tag. Read the assignment, handoff and complete ordered design set in both languages. Rendered both original SVGs in installed Chrome at 1152 × 720 under `.local/ce/concept-{a,b}.png`. Keep the off-centre live works panel and an optional full map with explicit commitment.
+
+On the unmodified game, Windows, Node 22.23.3 from the local NVM install, npm 10.9.9, existing dependencies. `npm run build` including tsc passed (entry chunk warning). `npm test` passed 290/290, dense frame 49,314 B. Raw output under `.local/ce/before-{build,unit}.log`. Sandbox allowed HTTP but blocked WebRTC, so stopped the first browser attempt on a guest join failure. Reran both clients and local signaling together outside sandbox with `PLAY_CHANNEL=chrome npm run test:e2e -- --output .local/ce/m0-e2e`. That same join and live orders test passed. Full run pending. No public signaling or deployment. Next collect control pacing, transferable attack identity, saturation and paired Chrome evidence.
+
+### M0 · Gameplay control & measurement · 27 Dec 2026 11:00 UTC · parent 952fa11
+
+Full installed Chrome 159 suite **56/56 in 13.6 min**. One Windows 10.0.26300 host, Ryzen 7 7800X3D, 16 logical threads, 33.4 GB RAM. No human, second machine, Mac, real trackpad or WAN involved. Two separate headless Chrome processes per scripted play (1440 × 900 host, 1280 × 800 guest, 1×, loopback signaling 4390/91 and 4394/95). Inputs only through normal controls, fixed map seed and observed worker state. Production `node bench/play.mjs local 100 377 swap flank` (zh host) and `node bench/play.mjs ce-before-field 100 127 normal field` (EN host) completed, camp kills by Red at 308.60 and 317.85 s, rematched on each. First 12-body ferry raid cost Red its yard but Blue later lost both production and most of its field. Second opening built two village barracks, both majors deployed, Blood Moon, Blue lost its settlement under pressure. Sampled B/F management ~0.6–1.3 s each in these particular scripted routines. Inspected .local/v1/{local,ce-before-field}/{boarding,finished,takeover,majors,result}-<locale>.png as applicable, especially the rank line without progress and allied overlap with the player marker. Performance from these concurrent gameplay passes is excluded from gates.
+
+TECH-01, 03, 10 probes in bench/{browser-bench,browser-summary,match,fortifications,play,pace,journey,ce-report}. Percentiles, separate paired encode, decode, allocations and actual guest bytes, retained role/era/capture trajectory, browser key receipt/release & rAF, rematch. Existing engagement definition unchanged. First 27 rows of .local/ce/before-pace.jsonl from `npm run pace -- <40/100/250> 127 [tactical]`, ordinary and tactical. Among 8 actively steered games per size, both sides had 2+ qualifying exchanges in 5/8 each. Per-side repeat 12/16, 12/16, 11/16, median duration 394.55, 413.4, 458.8 s. Rank IV before midpoint for 11/16, 14/16, 14/16 respectively. Single seed, scripted sides correlated. Idle charge at 250 reached IV with 1 vs 0 live, exposing the attrition issue. 'First combat' is a team HP event, can be wildlife. Separate confirmed PvP and personal participation. 32-map audit and rank replay pending.
+
+Agent baseline body probe (.local/ce/body-baseline-scenes, body-baseline-extra2). Inspected catapult/fire-en-US.png, both siege engines show a sword arc. Controlled artillery/catapult dealt 27/24 immediately vs actual AI 1.37 s shells. Of 40 controlled bow lights in a crowded fixture 40 generic arcs and zero attributable trails. Natural 100v100 knockout 736 → Hunter 42 HP, shot tick 750, K 771, return 2536. Agent network baseline `node bench/link.mjs before 250` (.local/ce/link-before/summary.json), protocol 17. Two Chrome processes on this PC. Across 3,018 publications, zero shared-state mismatches. Worker publication to guest frame p95 in ms 32.7 direct, 91.6 at 50/8, 115.8 at 100/8, 125.4 at 100/4, **2,641.6 at 200/2**, 650.1 / 1,018.4 with 1/3% transport loss at 100/8 (RTT ms / Mbit/s). Actual CDP freeze on both seats, 45.4 s grace, complete loss pulse recovered in 244 ms. High severity findings on v17, duplicate Pin toggles back, late Hold overrides Charge, old Pin crosses rounds and limited network misses feedback. Reproduce against versioned receipts and bounded flow. No balance change. Next isolate performance on a frozen control, then validate transport.
+
+Pre-commit checks `npm run build`, `npm test` passed (294/294 including the four isolated delivery tests in progress, unchanged 533.70 kB browser entry). Additional strict tsc on new TS benchmark files passed. This first commit only adds measurement and the log. The unconnected protocol module remains for the following commit.

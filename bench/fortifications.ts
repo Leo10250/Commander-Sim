@@ -66,7 +66,7 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
   }
   const report = (v: number[]) => {
     v.sort((a, b) => a - b)
-    return [0.5, 0.95, 0.99].map((p) => +v[Math.floor(v.length * p)].toFixed(3))
+    return [0.5, 0.95, 0.99, 1].map((p) => +v[Math.min(v.length-1,Math.floor(v.length * p))].toFixed(3))
   }
   if (squads && parties !== 6) throw new Error('did not observe all six detachments')
   console.log(
@@ -76,6 +76,7 @@ function crowd(walls: boolean, charge: boolean, squads = false) {
       parties,
       simulation: report(ms),
       withEncoding: report(net),
+      overruns: net.filter(t=>t>1000/60).length, samples: net.length,
       peak,
       cap: MAX_PACKET,
     }),

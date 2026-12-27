@@ -43,8 +43,21 @@ const once = async (key, fn) => {
 }
 function install({ seed, hosting }) {
   const frames = (window.framesSeen = [])
+  const management = (window.management = { ms: 0, changes: 0, open: false })
+  let last = 0
   const timer = (t) => {
-    if (document.querySelector('#app')?.dataset.stage === 'game') frames.push(t)
+    if (document.querySelector('#app')?.dataset.stage === 'game') {
+      frames.push(t)
+      if (t - last >= 100) {
+        const open = !!document.querySelector(
+          '#office:not([hidden]) button, #choices:not([hidden]) button, #overview:not([hidden]) button, .squad-panel button',
+        )
+        if (management.open) management.ms += t - last
+        if (!management.open && open) management.changes++
+        management.open = open
+        last = t
+      }
+    }
     requestAnimationFrame(timer)
   }
   requestAnimationFrame(timer)
@@ -60,7 +73,9 @@ function install({ seed, hosting }) {
         const f = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, length)))
         if (peer && f.basin) {
           const bytes = new DataView(peer).getUint16(0)
-          f.basin.teams[1] = JSON.parse(new TextDecoder().decode(new Uint8Array(peer, 2, bytes))).basin.teams[1]
+          f.basin.teams[1] = JSON.parse(
+            new TextDecoder().decode(new Uint8Array(peer, 2, bytes)),
+          ).basin.teams[1]
         }
         f.bytes = Math.max(data.byteLength, peer?.byteLength || 0)
         window.matchState = f
@@ -73,7 +88,8 @@ function install({ seed, hosting }) {
 const keys = [new Set(), new Set()]
 async function drive(i, held, presses = [], tick = 0) {
   const input = pages[i].keyboard
-  if (held.join() !== [...keys[i]].join() || presses.length) inputs.push([tick, i, held.join(), presses.join()])
+  if (held.join() !== [...keys[i]].join() || presses.length)
+    inputs.push([tick, i, held.join(), presses.join()])
   for (const k of keys[i]) if (!held.includes(k)) await input.up(k)
   for (const k of held) if (!keys[i].has(k)) await input.down(k)
   keys[i] = new Set(held)
@@ -214,6 +230,10 @@ async function play() {
             team.major,
             team.note,
             team.captures,
+            team.renown,
+            team.mastery,
+            hero.kind,
+            team.supply.active,
           ]
         }),
       }
@@ -362,6 +382,7 @@ async function play() {
           .map((t, i) => t - a[i])
           .sort((a, b) => a - b)
       return {
+        management: window.management,
         fps: Math.round((1000 * d.length) / (a.at(-1) - a[0])),
         p95: d[Math.floor(d.length * 0.95)],
         over25: d.filter((n) => n > 25).length,
@@ -381,6 +402,16 @@ async function play() {
   await recap()
   assert.deepEqual(errors, [])
   assert(f.basin.record, 'missing debrief')
+  await act(g, 'again').click()
+  await h.waitForTimeout(200)
+  await act(h, 'again').click()
+  await both((p) => p.locator('#app[data-stage=game]').waitFor())
+  await h.waitForFunction(
+    (round) => window.matchState.round > round && window.matchState.outcome === null,
+    f.round,
+  )
+  await shot('rematch')
+  assert.deepEqual(errors, [])
   if (strategy === 'field')
     assert(
       f.basin.teams.every((t) => t.era === 3 && t.native),
@@ -392,7 +423,7 @@ async function play() {
 }
 
 try {
-  await mkdir(out, { recursive: true })
+  await mkdir(out)
   const options = {
     configFile: false,
     base: './',

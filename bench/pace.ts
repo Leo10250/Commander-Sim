@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
+import { journey } from './journey'
 import { Battle } from '../src/game/battle'
 import { aroundAllies,remotePlots,waypoint } from '../src/game/map'
 import { defaultPlan, isProject } from '../src/game/content'
@@ -30,6 +31,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   })
   const b = g.basin!
   const observer = observe(g)
+  const record = journey(g)
   const events = new Set<string>()
   const decisions: {
     sec:number; state:string; startX:number; endX:number; y:number; hp:number; n:number; era:number; contact:number
@@ -122,6 +124,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     steer(0, policy)
     if (against !== 'ai') steer(1, against)
     g.advance(against === 'ai')
+    record.update()
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
       observer.sample()
@@ -157,7 +160,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
-  const sides = SIDES.map(observer.result)
+  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s)}))
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
     size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
     events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})
@@ -214,6 +217,9 @@ console.log(
   'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs | late fights | exchange seconds] per side · Events · Peak sample bytes',
 )
 const additional:[Policy,Against][]=[['counter','counter'],['defend','counter'],['counter','defend'],['counter','ai']]
-const chosen = only==='all'?cases:only==='tactical'?additional:[...cases,...additional].filter(([a,b])=>only===a+'-'+b)
+const pairs: [Policy, Against][] = [['rush','counter'],['counter','rush'],['village','rush'],['rush','village'],
+  ['escort','defend'],['defend','escort'],['charge','charge'],['counter','defend'],['defend','counter']]
+const chosen = only==='all'?cases:only==='tactical'?additional:only==='pairs'?pairs:
+  only==='ranks'?[...cases.slice(1,4),additional[3]]:[...cases,...additional,...pairs.slice(0,6)].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)
