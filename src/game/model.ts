@@ -1,4 +1,4 @@
-import type { BasinView, Kind, Weapon } from './content'
+import type { BasinView, Kind, ProjectOrder, Plot, Weapon } from './content'
 
 export type Side = 0 | 1
 export type Vec = { x: number; y: number }
@@ -66,6 +66,9 @@ export type Input = {
   order?: Order
   pin?: boolean
   interact?: boolean
+  edit?: number
+  expect?: Pick<Plot, 'action' | 'target' | 'replaces'>
+  project?: ProjectOrder
   dispatch?: Vec | true
   squadOrder?: Order
 }

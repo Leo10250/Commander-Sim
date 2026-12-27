@@ -1,8 +1,10 @@
-import { ERAS, FAMILIES, TECHNIQUES, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
+import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
 import { FIELD, MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { BANK, CROSSINGS, FROST, SITE_RADIUS, eventPoints, choices, keyVillage, techLevel } from '../game/map'
+import { buildingRadius, shotRange, wallOffsets, BANK, CROSSINGS, FROST, SITE_RADIUS, eventPoints, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
+import { buildingAt, join, say, thresholdText } from './insight'
+import { danger as combatDanger } from './guidance'
 import { flag } from './terrain'
 
 const ink = '#11203a',
@@ -122,6 +124,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   const v = f.basin
   if (!v) return
   const h = f.heroes[me]
+  const fighting=combatDanger(f,me)
   const text = (at: Vec, dy: number, what: string, color = gold, size = 14) => {
     g.save()
     translate(g, at)
@@ -167,6 +170,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const [i, p] of v.sites.entries()) {
     const owned = p.owner !== -1
+    const friendly=p.owner===me
     const nearby = dist2(p, h) < 268 ** 2
     const color = paint(p.owner)
     const dy = p.name === 'keep' ? -108 : -62
@@ -183,18 +187,24 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (owned) {
       translate(g, p)
       g.translate(32, -16)
-      flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, 36)
+      const height=!quiet && p.raisedAt ? 17+19*clamp((f.tick-p.raisedAt)/46,0,1) : 36
+      flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era)
     }
     g.restore()
     const title =
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
       t(p.name) +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
-    text(p, dy, title, color, 15)
-    if (nearby && !(p.owner === me && keyVillage(p)))
-      text(p, 32, p.contested && owned ? t('contested') : detail(p.name), '#fff5d2', 12)
+    if(!fighting || dist2(h,p)>150**2) text(p,dy,title,color,15)
+    if (nearby && (!friendly || p.contested)) {
+      const reason=p.guarded ? say('Defeat the guards','击败守卫') : p.contested&&p.raising!==me ? t('contested') :
+        p.raising===me ? say('Hold the ring','守住占领圈') : detail(p.name)
+      text(p, dy-20/scale, join(thresholdText(f,me,i),reason),'#fff5d2',13)
+    } else if(nearby && friendly && !keyVillage(p) && !fighting && !p.spent)
+      text(p, 32, detail(p.name), '#fff5d2', 12)
   }
   for (const p of v.buildings) {
+    if (p.vacant) continue
     if (!p.hp) {
       if (p.down > 0) text(p, -16, t(p.kind) + ' · ' + Math.ceil(p.down) + t('sec'), '#ffbda2', 12)
       continue
@@ -202,7 +212,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const dy = p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
     const busy = p.progress < 1 || p.upgrade
     const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
-    if (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2)))
+    if (!fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || dist2(h, p) < 245 ** 2))))
       text(p, dy, label, paint(p.owner), 13)
     if (busy || p.hp < p.max || p.down > 0) {
       bar(p, dy + 7, p.work ?? (p.progress < 1 ? p.progress : p.hp / p.max), busy ? gold : colors[p.owner])
@@ -249,9 +259,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       if (u.hp && u.kind && TYPES[u.kind].major) {
         const ridden =
           u.kind === 'dragon' &&
-          t1.plan.path === 'mythic' &&
+          t1.path === 'mythic' &&
           t1.phase === 3 &&
-          t1.plan.secondary === 'industry' &&
+          t1.secondary === 'industry' &&
           t1.assetSlot !== t1.major
         text(u, -46, t(ridden ? 'thunder' : u.kind), paint(s), 13)
         bar(u, -40, u.hp / TYPES[u.kind].hp, lights[s])
@@ -289,10 +299,30 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.lineWidth = 1.7 / scale
     g.stroke()
     g.restore()
-    if (active || distance < 217 ** 2) {
+    if (!fighting && (active || distance < 322 ** 2)) {
       text(p, 5, active ? 'G' : route ? '◆' : '+', c, 15)
-      if (active || scale > 0.76) text(p, 32, t(p.action), c, 12)
+      if ((scale>1.04 || active) && distance>39**2) text(p, 26, t(p.action), c, 12)
     }
+  }
+  if(local.focus) {
+    const point=local.focus
+    const k=buildingAt(v,point)
+    const project=k && (point.action==='mend'||point.action==='fort'||point.action==='castle')
+    const highlight=project ? v.buildings[point.target] : undefined
+    g.save()
+    g.lineWidth=2.2/scale
+    ring(point,k?buildingRadius(k):29,gold)
+    if(k && ['tower','bastion','fort','castle'].includes(k)) {
+      g.setLineDash([10,6])
+      ring(point,shotRange(k),'#fff2aa')
+      g.fillStyle='#ffea7314'
+      g.fill()
+      g.setLineDash([])
+    }
+    if ((k==='gate'||k==='fort') && !v.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,point)<84**2))
+      for (const dy of wallOffsets) ring({x:point.x,y:point.y+dy},buildingRadius('wall'),gold)
+    if (highlight && highlight.upgrade) ring(point,buildingRadius(highlight.kind),lights[me])
+    g.restore()
   }
   for (const p of v.creatures) {
     if (!p.hp) continue
@@ -321,10 +351,6 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     threat(g, z, me, scale)
     if (z.kind === 'volley')
       text(z, -37, (z.owner === me ? '' : 'Q · ') + t('volley'), z.owner === me ? gold : '#ffaea3')
-  }
-  if (local.focus) {
-    g.lineWidth = 3 / scale
-    ring(local.focus, 32, gold)
   }
 }
 
@@ -363,10 +389,9 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
   if (v.event && !v.event.active)
     for (const point of eventPoints(v.event.name, v.event.route)) dot(point, violet, 5)
 }
+export const numerals = ['I', 'II', 'III', 'IV']
 export function progressText(v: BasinView, s: Side) {
-  const t1 = v.teams[s]
-  const name = t1.phase > 1 ? t1.plan.path : ERAS[t1.era]
-  const second = t1.phase === 3 ? ' + ' + t(TECHNIQUES[FAMILIES.indexOf(t1.plan.secondary)]) : ''
-  return t(name) + second
+  const era = v.teams[s].era
+  return numerals[era] + ' · ' + t(ERAS[era])
 }
 export const worldNames: Word[] = ['firstLight', 'highSun', 'dusk', 'night']

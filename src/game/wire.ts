@@ -16,7 +16,7 @@ import {
   type Unit,
 } from './model'
 import type { Battle } from './battle'
-import { KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
@@ -28,6 +28,14 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (!v || !Number.isFinite(v.dx) || !Number.isFinite(v.dy)) return null
   const dx = clamp(v.dx!, -1, 1),
     dy = clamp(v.dy!, -1, 1)
+  if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >=100 || v.interact || v.project)) return null
+  const project = v.project
+  const expect = v.expect
+  if (project !== undefined && (!project || !isProject(project.action) || !Number.isInteger(project.target) ||
+      project.target < -1 || project.target > 9 || v.interact)) return null
+  if (expect !== undefined && (!expect || !v.interact || !ACTIONS.includes(expect.action) ||
+      (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=100)) ||
+      !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
   const point = v.dispatch
   const dispatch =
     point === true
@@ -37,6 +45,9 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
         : undefined
   return {
     ...(v.squadOrder && ORDERS.includes(v.squadOrder) ? { squadOrder: v.squadOrder } : {}),
+    ...(project ? {project: {action:project.action,target:project.target}} : {}),
+    ...(v.edit!==undefined ? {edit:v.edit} : {}),
+    ...(expect ? {expect: {action:expect.action,target:expect.target,...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),
     ...(v.pin === true ? { pin: true } : {}),
     ...(v.interact === true ? { interact: true } : {}),
     ...(dispatch ? { dispatch } : {}),

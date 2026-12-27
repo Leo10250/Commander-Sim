@@ -17,36 +17,38 @@ export type Armor = (typeof ARMORS)[number]
 export type Specialty = (typeof CLASSES)[number]
 export type Family = (typeof FAMILIES)[number]
 export type Path = (typeof PATHS)[number]
-export type Loadout = { weapon: Weapon; armor: Armor; specialty: Specialty; path: Path; secondary: Family }
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName }
+export type Loadout = { weapon: Weapon; armor: Armor; specialty: Specialty }
+export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
+export type Project = (typeof PROJECTS)[number]
+export type ProjectOrder = { action: Project; target: number }
+export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
+export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
   armor: 'mail',
   specialty: 'guardian',
-  path: 'modern',
-  secondary: 'arcane',
 })
 export function readPlan(raw: Partial<Loadout> | null | undefined): Loadout | undefined {
   if (!raw) return
-  const { weapon, armor, specialty, path, secondary } = raw
-  if (
-    weapon &&
-    WEAPONS.includes(weapon) &&
-    armor &&
-    ARMORS.includes(armor) &&
-    specialty &&
-    CLASSES.includes(specialty) &&
-    path &&
-    PATHS.includes(path) &&
-    secondary &&
-    FAMILIES.includes(secondary) &&
-    family(path) !== secondary
-  )
-    return { weapon, armor, specialty, path, secondary }
+  const { weapon, armor, specialty } = raw
+  if (typeof raw !== 'object' || 'path' in raw || 'secondary' in raw || 'primary' in raw) return
+  if (weapon && WEAPONS.includes(weapon) && armor && ARMORS.includes(armor) && specialty && CLASSES.includes(specialty))
+    return { weapon, armor, specialty }
+}
+
+// A saved pre-v1 loadout may have a route. Only migrate its valid gear.
+export function migratePlan(raw: Partial<Loadout> | null | undefined) {
+  return readPlan({ weapon: raw?.weapon, armor: raw?.armor, specialty: raw?.specialty }) ?? defaultPlan()
 }
 
 export const duration = (army: number) => (army ? 1200 : 600)
+export const archerShare = (range: boolean) => range ? 0.27 : 0.2
+export const SMITH_INTERVAL = 0.9
+export const BUILDER_RATE = 1.35
+export const RECOVERY_TIME = 6
+export const FERRY_TIME = 14
+export const COMMIT_TICKS = 90
 export const extraSlots = (n: number) => Math.floor(n / 5)
 export const MAJOR = ['tank', 'ufo', 'dragon', 'titan', 'wizard', 'troll'] as const
 export type Job = 'line' | 'support' | 'raid' | 'engineer'
@@ -206,6 +208,12 @@ export const NOTICES = [
   'raised',
   'contested',
   'queued',
+  'changedSite',
+  'editing',
+  'removed',
+  'editEnded',
+  'choiceLocked',
+  'relocated',
   'working',
   'readyTech',
   'lost',
@@ -238,19 +246,28 @@ export const NOTICES = [
   'noTarget',
 ] as const
 export type Notice = (typeof NOTICES)[number]
-export const ACTIONS = [...BUILDINGS, ...PRIZES, 'sail', 'rally', 'mend', 'claim', 'cancelClaim'] as const
+export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'claim', 'cancelClaim'] as const
 export type ActionName = (typeof ACTIONS)[number]
 export type Owner = Side | -1
-export type Plot = Vec & { action: ActionName; target: number; blocked?: 'full' | 'noCrew' | 'occupied' }
+export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
 export type Dispatch = Vec & { left: number; site: number; order?: Order }
 export type TeamView = {
   plan: Loadout
   era: number
   points: number
-  stage: number
+  primary: Family | null
+  path: Path | null
+  secondary: Family | null
+  /** Completed landmarks. An announced choice can still be under construction. */
   phase: number
-  queued: number
-  location: number
+  commitAt: number
+  bonusUsed: boolean
+  editing: number
+  crew: number
+  native: boolean
+  available: boolean
+  advanceAt: number
+  completion: { at: number; kind: Building; repair: boolean; added: number; before: number } | null
   mastery: number
   renown: number
   horn: number
@@ -263,6 +280,8 @@ export type TeamView = {
   squad: Dispatch | null
   ferry: number
   rally: number
+  waveSite: number
+  ground: number
   cap: number
   gain: keyof typeof REWARDS | null
   gainAt: number
@@ -290,6 +309,9 @@ export type Site = Vec & {
   progress: number
   contested: boolean
   spent: boolean
+  guarded?: boolean
+  inside?: Pair<number>
+  raisedAt?: number
 }
 export type Structure = Vec & {
   kind: Building
@@ -302,6 +324,8 @@ export type Structure = Vec & {
   down: number
   worker: number
   upgrade: Building | null
+  stalled?: boolean
+  vacant?: boolean
 }
 export type Loot = Vec & {
   kind: Prize

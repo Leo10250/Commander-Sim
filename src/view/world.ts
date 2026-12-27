@@ -22,7 +22,10 @@ import { canvas, knightAtlas, type Pose } from './art'
 import { PAD, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { BUILDINGS } from '../game/content'
+import { choices, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
+import { Feedback } from './feedback'
+import { Districts } from './evolution'
 import { Effects } from './effects'
 
 function pose(h: Fighter, now: number): Pose {
@@ -51,8 +54,10 @@ function pose(h: Fighter, now: number): Pose {
 export class World {
   private app = new Application()
   private floor = new Sprite()
+  private districts = new Districts()
   private overlay = canvas(1, 1)
-  private effects = new Effects(this.overlay)
+  private feedback = new Feedback()
+  private effects = new Effects(this.overlay,this.feedback)
   private atlas!: ReturnType<typeof knightAtlas>
   private tents: Sprite[] = []
   private figures = basinAtlas()
@@ -91,7 +96,7 @@ export class World {
     const surface = this.app.canvas as HTMLCanvasElement
     host.replaceChildren(surface, this.overlay.canvas)
     this.atlas = knightAtlas()
-    this.app.stage.addChild(this.floor)
+    this.app.stage.addChild(this.floor,this.districts)
     for (const side of SIDES) {
       const g = canvas(114, 92)
       g.translate(57, 63)
@@ -157,6 +162,7 @@ export class World {
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
+    this.feedback.accept(f,this.current,this.side)
     this.previous = this.current
     this.at = now
     this.current = f
@@ -217,15 +223,17 @@ export class World {
     const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)
+    this.districts.update(f.basin,ox,oy,z,this.width,this.height)
     let props = 0
     const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
-      const key = name + s
+      const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
+      const key = name + s + '/' + era
       let tex = this.propsArt.get(key)
       if (!tex) {
-        tex = artFor(name, s)
+        tex = artFor(name, s, era)
         this.propsArt.set(key, tex)
       }
       let sprite = this.props.children[props++] as Sprite | undefined
@@ -241,11 +249,20 @@ export class World {
       sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
     }
     if (f.basin) {
+      for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
       for (const v of f.basin.sites) house(v, v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
-      for (const b of f.basin.buildings) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
+      for (const b of f.basin.buildings) if(!b.vacant) house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53)
       const plot = f.basin.teams[this.side].focus
-      const preview = plot && !plot.blocked && BUILDINGS.find((k) => k === plot.action)
-      if (plot && preview) house(plot, preview, this.side, 1.53, true)
+      for(const p of choices(f.basin,this.side)) {
+        if (dist2(p,this.predicted)>392**2) continue
+        const active=plot && p.target===plot.target && p.action===plot.action && dist2(p,plot)<1
+        const k=p.action==='mend' ? f.basin.buildings[p.target]?.kind : BUILDINGS.find(k=>k===p.action)
+        if (!k || (!active && ['mend','fort','castle'].includes(p.action))) continue
+        house(p,k,this.side,active?1.53:.88,true)
+        if (active && (k==='gate' || k==='fort') &&
+            !f.basin.buildings.some(b=>!b.vacant&&b.kind==='wall'&&dist2(b,p)<84**2))
+          for(const dy of wallOffsets) house({x:p.x,y:p.y+dy},'wall',this.side,1.99,true)
+      }
     }
     for (let i = props; i < this.props.children.length; i++) this.props.children[i].visible = false
     let used = 0
@@ -275,7 +292,7 @@ export class World {
       used++
       sprite.visible = true
       sprite.texture = gear
-        ? this.figures(gear, s, hero, state, wild)
+        ? this.figures(gear, s, hero, state, wild,local,hero ? f.basin!.teams[s].era : -1)
         : this.atlas(s, hero, state, flash, axe, local)
       sprite.tint = flash && gear ? 0xff9891 : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
@@ -309,7 +326,7 @@ export class World {
     }
     for (const s of SIDES) {
       const t = this.tents[s]
-      t.visible = !!f.size
+      t.visible = !!f.size && !f.basin?.teams[s].era
       t.scale.set(z * LAND_SCALE)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       const prev = prior?.armies[s]
@@ -337,8 +354,8 @@ export class World {
         const mounted =
           u.kind === 'dragon' &&
           tech?.phase === 3 &&
-          tech.plan.path === 'mythic' &&
-          tech.plan.secondary === 'industry' &&
+          tech.path === 'mythic' &&
+          tech.secondary === 'industry' &&
           tech.assetSlot !== i
         show(
           p,
@@ -367,7 +384,7 @@ export class World {
           h.invuln > 0 && h.act !== 'dash',
           carriesAxe(h.slot),
           s === this.side,
-          h.kind ?? (h.weapon === 'sword' ? undefined : h.weapon),
+          h.kind ?? h.weapon,
         )
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false

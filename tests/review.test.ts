@@ -241,11 +241,12 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   assert.equal(point.owner, 0)
   const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
   assert(post)
-  assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  assert(!choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
   input({ order: 'follow' })
   tick(2)
   blue.points = 175
   tick(6)
+  assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
   // Arrive at the river-facing wall. Use real G inputs and wait for work.
   Object.assign(hero, { x: post.x - 56, y: post.y })
   Object.assign(left[0], { x: post.x - 46, y: post.y })
@@ -278,6 +279,7 @@ test('the next landmark preview and scaffold agree even when the previous phase 
   const { b, blue, tick, hero, input } = field()
   b.creatures = []
   blue.points = 229
+  tick(6)
   b.sites[0].owner = 0
   const first = choices(b, 0).find((p) => p.action === 'foundry' && p.target === 0)!
   Object.assign(hero, { x: first.x, y: first.y })
@@ -289,7 +291,7 @@ test('the next landmark preview and scaffold agree even when the previous phase 
   assert(dist2(first, next) > 67 ** 2)
   Object.assign(hero, { x: next.x, y: next.y })
   input({ interact: true })
-  tick(12)
+  tick(102)
   const factory = b.buildings.find((v) => v.owner === 0 && v.kind === 'factory')
   assert(factory)
   assert(dist2(factory, next) < 1)
@@ -321,6 +323,8 @@ test('a pending recovery reserves the major slot so automatic training cannot st
   b.creatures = []
   blue.era = 3
   blue.phase = 2
+  blue.primary='industry'
+  blue.path='modern'
   blue.points = 230
   b.land.add(0, -1, 'foundry', { x: 200, y: 245 }, true)
   b.land.add(0, -1, 'factory', { x: 340, y: 245 }, true)

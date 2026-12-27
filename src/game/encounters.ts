@@ -43,6 +43,7 @@ export class Encounters {
   private serial = 0
   private state = new Map<Mob, Memory>()
   private used = new Set<EventName>()
+  intro=false
   private next = 42
   private quietUntil = 0
   private count = 0
@@ -175,7 +176,7 @@ export class Encounters {
     b.stage = sec < 41 ? 0 : sec < 200 ? 1 : sec < 305 ? 2 : 3
     if (!b.event && this.count < 2 && sec >= this.next && sec < 1110) {
       const options = POOLS[b.stage].filter((k) => !this.used.has(k))
-      const which = options[Math.floor(b.calendarRoll() * options.length)]
+      const which = this.intro && !this.count ? 'wolves' : options[Math.floor(b.calendarRoll() * options.length)]
       if (which) this.schedule(which, 15, Number(b.calendarRoll() > 0.5))
     }
     const event = b.event

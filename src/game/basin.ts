@@ -23,8 +23,10 @@ import {
   MILESTONES,
   REWARDS,
   TYPES,
-  family,
+  isProject,
+  type Path,
   isSupport,
+  archerShare,
   majorFor,
   extraSlots,
   type ActionName,
@@ -41,7 +43,7 @@ import {
   type WorldEvent,
   type Zone,
 } from './content'
-import { buildingRadius, choices, contain, makeSites, online, snap, stronghold, techLevel, USE } from './map'
+import { mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, snap, stronghold, remotePlots, workingTech, USE } from './map'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
 import { Skirmish } from './skirmish'
@@ -52,10 +54,18 @@ function setup(plan: Loadout, size: number): TeamView {
     plan: { ...plan },
     era: 0,
     points: 0,
-    stage: 0,
+    primary: null,
+    path: null,
+    secondary: null,
     phase: 0,
-    queued: -1,
-    location: -1,
+    commitAt: 0,
+    crew: -1,
+    bonusUsed: false,
+    editing: -1,
+    native: false,
+    available: true,
+    advanceAt: 0,
+    completion: null,
     mastery: 0,
     renown: 0,
     horn: 0,
@@ -68,6 +78,8 @@ function setup(plan: Loadout, size: number): TeamView {
     squad: null,
     ferry: 0,
     rally: -1,
+    waveSite: -1,
+    ground: size,
     cap: size,
     gain: null,
     gainAt: 0,
@@ -109,11 +121,15 @@ export class Basin implements BasinView {
   readonly strengths: Pair<number> = [0, 0]
   readonly tech: Pair<number> = [0, 0]
   private nextTraining = [0, 0]
-  private seenMajor = [false, false]
   private seed: number
   private calendarSeed: number
   readonly first: Side
   private aiNext = 0
+  private countered = false
+  private firstClash = 0
+  private fallbackUntil = 0
+  private lineStrength = 0
+  get botReturning() { return this.game.tick < this.fallbackUntil }
   private regroup = [0, 0]
   private previous = [0, 0]
 
@@ -139,6 +155,7 @@ export class Basin implements BasinView {
     }
     this.wild.start()
     if (config.drill) this.wild.schedule(config.drill, 15, 1)
+    else if (config.intro) this.wild.intro=true
   }
   random() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
@@ -225,17 +242,23 @@ export class Basin implements BasinView {
   waveLimit(s: Side) {
     return this.has(s, 'yard') ? waveLimit(this.game.size) : Math.ceil(this.game.size / 10)
   }
+  waveDestination(s: Side) {
+    const t = this.teams[s]
+    const v = t.escort ? (this.returnPoint(s) ?? this.sites[t.rally]) : this.sites[t.rally]
+    return v && v.owner === s && !v.contested && this.safe(v, s) ? v : undefined
+  }
+
   arrive(u: Infantry, index: number) {
-    const s = u.side,
-      t = this.teams[s]
+    const s = u.side
     u.kind = basic(u.slot)
     u.trained = u.detached = false
     u.speed = u.base * TYPES[u.kind].speed
     u.hp = TYPES[u.kind].hp
     u.duty = undefined
-    u.pass = u.retiring = u.merit = u.leaders = u.rescues = u.stands = 0
-    const v = t.escort ? (this.returnPoint(s) ?? this.sites[t.rally]) : this.sites[t.rally]
-    if (v && v.owner === s && !v.contested && index < Math.ceil(this.waveLimit(s) / 2) && this.safe(v, s)) {
+    u.rotation = undefined
+    u.retiring = u.merit = u.leaders = u.rescues = u.stands = 0
+    const v = this.waveDestination(s)
+    if (v && index < Math.ceil(this.waveLimit(s) / 2)) {
       u.x = v.x - sign(s) * (30 + this.random() * 50)
       u.y = v.y + this.random() * 68 - 34
     }
@@ -274,6 +297,7 @@ export class Basin implements BasinView {
   }
   lost(u: Infantry) {
     const t = this.teams[u.side]
+    if (t.crew === u.slot) t.crew = -1
     if (t.major === u.slot) {
       t.major = -1
       if (t.assetSlot !== u.slot) this.land.dropMajor(u)
@@ -294,26 +318,27 @@ export class Basin implements BasinView {
     }
     this.earn(this.game.heroes[s], 4)
   }
+  fieldLimit(s: Side) {
+    return this.game.size + (this.has(s, 'training') ? extraSlots(this.game.size) : 0)
+  }
   private develop(s: Side) {
     const t = this.teams[s]
     if (this.game.tick % 60 === 0) t.points++
     if (t.era < 3 && t.points >= MILESTONES[t.era + 1]) {
       t.era++
+      t.advanceAt = this.game.tick
       if (t.era === 1) t.first = this.game.tick
       this.say(s, 'nextEra')
       this.nextTraining[s] = this.game.tick + 120
     }
-    if (this.game.tick % 12 === 0) {
-      t.cap = this.game.size + (this.has(s, 'training') ? extraSlots(this.game.size) : 0)
-      let available = 0
-      for (let level = 1; level <= t.phase; level++) {
-        if (!this.buildings.some((b) => b.owner === s && techLevel(b.kind) === level && online(b))) break
-        available = level
-      }
-      this.tech[s] = available
-    }
-    if (t.era < 1 || this.nextTraining[s] > this.game.tick) return
-    this.nextTraining[s] = this.game.tick + 30
+    t.cap = this.fieldLimit(s)
+    const tech = this.tech[s] = workingTech(this,s)
+    if (t.era < 1) return
+    const needsCrew = !!t.path && tech >= 2 && !t.native && t.major < 0 &&
+      !this.loot.some((l) => l.owner === s && (l.kind === 'egg' || l.kind === 'salvage'))
+    if (!needsCrew) t.crew = -1
+    const training = this.nextTraining[s] <= this.game.tick
+    if (!training && !(needsCrew && (t.era === 3 || this.game.tick % 12 === 0))) return
     const candidates = this.units(s).filter(
       (u) =>
         u.hp &&
@@ -321,30 +346,40 @@ export class Basin implements BasinView {
         !u.detached &&
         u.slot !== t.assetSlot &&
         u.slot !== t.major &&
+        !(t.pin && isSupport(u.kind)) &&
         u.stun <= 0 &&
         !u.hurt &&
         !this.fight.locked(u) &&
         this.game.army.chops[s]?.slot !== u.slot &&
         !this.bites.some((q) => q.side === s && q.slot === u.slot),
     )
-    const n = this.strengths[s]
-    const existing = new Map<Kind, number>()
-    for (const u of this.units(s)) if (u.hp) existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
-    const kind = family(t.plan.path),
-      tech = this.tech[s]
-    const roster: [Kind, number][] = []
-    const majorClaim = this.loot.some((l) => l.owner === s && (l.kind === 'egg' || l.kind === 'salvage'))
-    if (tech >= 2 && !this.seenMajor[s] && t.major < 0 && !majorClaim) {
-      const crew = candidates.find((u) => u.kind === 'warrior' || u.kind === 'builder') ?? candidates[0]
+    if (needsCrew && t.path) {
+      // Track one real, on-duty-capable survivor without removing it from battle.
+      // Do not delay the IV arrival behind the ordinary retraining cooldown.
+      const eligible=candidates.filter(u=>this.land.available(u))
+      const crew = eligible.find((u) => u.slot === t.crew) ??
+        eligible.find((u) => (u.kind === 'warrior' || u.kind === 'builder') && u.hp >= TYPES[u.kind].hp * .75) ??
+        eligible[0]
+      t.crew = crew?.slot ?? -1
       if (crew) {
-        this.train(crew, majorFor(t.plan.path))
-        this.seenMajor[s] = true
-        this.say(s, 'retrained')
+        if (t.era >= 3) {
+          this.train(crew, majorFor(t.path))
+          t.native = true
+          t.crew = -1
+          this.say(s, 'retrained')
+        }
         candidates.splice(candidates.indexOf(crew), 1)
       }
     }
-    if (tech >= 2) {
-      const capstone: Record<typeof t.plan.path, Kind> = {
+    if (!training) return
+    this.nextTraining[s] = this.game.tick + 30
+    const n = this.strengths[s]
+    const existing = new Map<Kind, number>()
+    for (const u of this.units(s)) if (u.hp) existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
+    const kind = t.primary
+    const roster: [Kind, number][] = []
+    if (tech >= 2 && t.path) {
+      const capstone: Record<Path, Kind> = {
         modern: 'artillery',
         alien: 'interceptor',
         magic: 'mage',
@@ -352,7 +387,7 @@ export class Basin implements BasinView {
         horde: 'swarm',
         monster: 'giant',
       }
-      roster.push([capstone[t.plan.path], 0.048])
+      roster.push([capstone[t.path], 0.048])
     }
     if (tech >= 1) {
       if (kind === 'industry') roster.push(['rifle', 0.08], ['knight', 0.09], ['builder', 0.04])
@@ -360,7 +395,7 @@ export class Basin implements BasinView {
       if (kind === 'savage') roster.push(['orc', 0.1], ['wolfRider', 0.05], ['beast', 0.04])
     }
     if (t.era >= 2) roster.push(['ram', 0.024], ['catapult', 0.016], ['cavalry', 0.055], ['horseBow', 0.038])
-    roster.push(['archer', this.has(s, 'range') ? 0.27 : 0.2], ['builder', 0.03], ['pike', 0.09], ['shield', 0.1])
+    roster.push(['archer', archerShare(this.has(s, 'range'))], ['builder', 0.03], ['pike', 0.09], ['shield', 0.1])
     const count = Math.max(1, Math.ceil(this.game.size / 65))
     for (let i = 0; i < count; i++) {
       const pick = roster.find(([k, ratio]) => (existing.get(k) ?? 0) < Math.max(1, Math.round(n * ratio)))
@@ -372,7 +407,8 @@ export class Basin implements BasinView {
         candidates.find((u) => {
           if (u.wait >= 0.6 || u.kind === k || u.slot === t.major) return false
           const preferred = roster.find(([role]) => u.kind === role)
-          return !preferred || (existing.get(u.kind) ?? 0) > Math.max(1, Math.round(preferred[1] * n))
+          // An offline landmark stops new training. Its surviving specialists keep their gear.
+          return !!preferred && (existing.get(u.kind) ?? 0) > Math.max(1, Math.round(preferred[1] * n))
         })
       if (!u) break
       existing.set(u.kind, (existing.get(u.kind) ?? 1) - 1)
@@ -445,7 +481,28 @@ export class Basin implements BasinView {
         this.say(s, t.squad ? 'sent' : 'noSquad')
       }
     }
-    if (cmd.interact && h.hp > 0) this.land.act(s, this.focus(h))
+    if (h.hp > 0) {
+      if (cmd.edit!==undefined) {
+        if(cmd.edit===-1) this.cancelEdit(s)
+        else if (cmd.edit===nearEdit(this,s,h)) {
+          t.editing=cmd.edit
+          this.say(s,'editing')
+        } else this.say(s,'changedSite')
+        t.focus=this.focus(h)
+      } else if (cmd.project) this.land.order(s,cmd.project)
+      else if (cmd.interact) {
+        const p = this.focus(h)
+        if (p?.replaces!==cmd.expect?.replaces || (cmd.expect && (p?.target !== cmd.expect.target || p.action !== cmd.expect.action))) this.say(s,'changedSite')
+        else this.land.act(s,p)
+      }
+    }
+  }
+  private cancelEdit(s:Side) {
+    const team=this.teams[s]
+    if(team.editing<0) return
+    team.editing=-1
+    team.focus=null
+    this.say(s,'editEnded')
   }
   recall(s: Side) {
     this.teams[s].squad = null
@@ -475,6 +532,7 @@ export class Basin implements BasinView {
     for (const s of SIDES) {
       const t = this.teams[s],
         h = this.game.heroes[s]
+      if(t.editing>=0 && (!h.hp || !mayEdit(this,s,h,t.editing))) this.cancelEdit(s)
       if (t.squad?.order === 'follow' || t.squad?.order === 'charge') {
         const goal = t.squad.order === 'follow' ? h : CAMPS[foe(s)]
         t.squad.x = goal.x
@@ -483,7 +541,14 @@ export class Basin implements BasinView {
       this.strengths[s] = this.game.army.count(h)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
-      if (this.game.tick % 4 === 0) t.focus = h.hp ? this.focus(h) : null
+      if (this.game.tick % 12 === 0) {
+        const point = this.waveDestination(s)
+        t.waveSite = point ? this.sites.indexOf(point) : -1
+      }
+      if (this.game.tick % 4 === 0) {
+        t.available = this.units(s).some((u) => this.land.available(u))
+        t.focus = h.hp ? this.focus(h) : null
+      }
       if (this.game.tick % 300 === 0) {
         // Heavy losses in the last five seconds warrant a single fallback.
         // This uses only the side's own losses. Either player can override it.
@@ -556,8 +621,25 @@ export class Basin implements BasinView {
     const invader = this.game.heroes[0]
     const threat =
       invader.hp && dist2(invader, CAMPS[1]) < 540 ** 2 ? invader : this.game.army.closest(0, CAMPS[1], 425)
+    // A practice commander can also recall its detachment and counterattack.
+    // Only fall back after actual hostile contact and losses. Urgent home
+    // defense, reaching our ranks or the pursuit deadline ends the maneuver.
+    if (!this.countered && t.era===3 && t.major>=0 && !threat && h.x<MID.x+270 && !h.back) {
+      if (!this.firstClash && (this.game.army.closest(0,h,245) || (invader.hp && dist2(h,invader)<205**2))) {
+        this.firstClash=time
+        this.lineStrength=this.strengths[1]
+      }
+      if(this.firstClash && time-this.firstClash>480 &&
+         (h.hp<405 || this.strengths[1] < this.lineStrength*.86)) {
+        this.countered=true
+        this.fallbackUntil=time+1560
+        this.aiNext=time
+      }
+    }
+    if (this.botReturning && (threat || h.back || !this.strengths[1] ||
+        (h.x>home.x && this.units(1).filter(u=>u.hp&&u.x>home.x-180).length>=this.strengths[1]*.65))) this.fallbackUntil=0
     const destination =
-      threat ??
+      this.botReturning ? CAMPS[1] : threat ??
       (home.owner !== 1 && stage < 100
         ? home
         : stage < 50
@@ -571,29 +653,20 @@ export class Basin implements BasinView {
                 : (this.buildings.find((b) => b.owner === 0 && b.kind === 'yard' && b.hp > 0) ?? CAMPS[0]))
     if (time >= this.aiNext) {
       this.aiNext = time + 60
-      if (t.focus && !t.focus.blocked && !LANDMARK(t.focus.action)) cmd.interact = true
-      if (stage > 13 && !t.squad && this.strengths[1] > 14)
+      const opts = !t.commitAt && t.available && t.era > t.phase ? remotePlots(this,1,h) : []
+      if (opts.length) {
+        // Practice has to issue a legal order too. Preserve the old Mythic
+        // opponent's strategy, without assigning that path on the title screen.
+        const p = opts.find((o) => ['sanctuary','roost','plating'].includes(o.action)) ?? opts[0]
+        cmd.project = { action:p.action, target:p.target }
+      } else if (t.focus && !t.focus.blocked && !isProject(t.focus.action)) cmd.interact = true
+      if (stage > 13 && stage < 100 && !threat && !t.squad && this.strengths[1] > 14)
         cmd.dispatch = { x: MID.x, y: stage < 100 ? 1550 : 285 }
-      const order = threat || stage < 175 ? 'follow' : 'charge'
-      if (h.order !== order) cmd.order = order
+      const order = threat || this.botReturning || stage < 175 ? 'follow' : 'charge'
+      // A squad left at a ferry must not become the last idle army.
+      if (t.squad && (stage>=112 || this.strengths[1]<=t.squad.left*2 || threat)) cmd.order='follow'
+      else if (h.order !== order) cmd.order = order
     }
     return destination
   }
-}
-
-function LANDMARK(name: ActionName) {
-  return [
-    'foundry',
-    'sanctuary',
-    'lodge',
-    'factory',
-    'observatory',
-    'mageTower',
-    'roost',
-    'warCamp',
-    'lair',
-    'plating',
-    'enchant',
-    'ferocity',
-  ].includes(name)
 }

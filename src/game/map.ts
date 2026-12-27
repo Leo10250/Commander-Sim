@@ -4,9 +4,7 @@ import {
   FAMILIES,
   FINALS,
   LANDMARKS,
-  PATHS,
   TECHNIQUES,
-  family,
   type BasinView,
   type Building,
   type Site,
@@ -15,6 +13,8 @@ import {
   type Plot,
   type EventName,
   type TeamView,
+  type Project,
+  isProject,
 } from './content'
 
 export const BANK = 57
@@ -53,6 +53,9 @@ export const online = (b: Structure) => b.hp > 0 && b.progress >= 1 && b.down <=
 export const standing = (b: Structure) => b.hp > 0 && b.progress >= 1
 export const techLevel = (k: Building) =>
   LANDMARKS.some((l) => k === l) ? 1 : FINALS.some((l) => k === l) ? 2 : TECHNIQUES.some((l) => k === l) ? 3 : 0
+export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ceil(ground * .075)))
+export const shotRange = (kind: Building) => kind === 'castle' ? 300 : kind === 'bastion' ? 193 : 245
+export const wallOffsets = [-63, 63] as const
 export const buildTime = (k: Building) => (k === 'castle' ? 14 : techLevel(k) ? 9 : k === 'wall' ? 3 : 6)
 export const isWater = (v: Vec, freeze: boolean) => {
   if (Math.abs(v.x - MID.x) >= BANK) return false
@@ -84,6 +87,75 @@ export function waypoint(pos: Vec, target: Vec, freeze: boolean): Vec {
     return { x: MID.x + Math.sign(x2) * (BANK + 32), y: bridge + clamp(pos.y - bridge, -edge, edge) }
   }
   return { x: MID.x - dir * (BANK + 19), y: bridge + clamp(pos.y - bridge, -edge + 14, edge - 14) }
+}
+
+// Only autonomous movement consults these detours. Compute a short route
+// around adjoining friendly collision circles when the direct path is blocked.
+// Follow it until a corner is reached instead of changing sides at each tick.
+const detours = new WeakMap<Vec, { to: Vec; corner: Vec; remaining: number; obstacle: Structure }>()
+function cuts(a: Vec, b: Vec, wall: Structure) {
+  const x=b.x-a.x, y=b.y-a.y, u=wall.x-a.x, v=wall.y-a.y
+  const d=u*x+v*y
+  if (d<=0) return false // Even if squeezed against a wall, allow movement away.
+  const t=Math.min(1,d/(x*x+y*y))
+  return (u-t*x)**2+(v-t*y)**2 < (buildingRadius(wall.kind)+7)**2
+}
+
+function detour(start:Vec,end:Vec,walls:Structure[],freeze:boolean) {
+  const points:Vec[]=[start,end]
+  for (const wall of walls) {
+    const r=buildingRadius(wall.kind)+17
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4
+      const p={x:wall.x+Math.cos(a)*r,y:wall.y+Math.sin(a)*r}
+      if(dist2(p,start)>7**2 && !isWater(p,freeze) && !walls.some(w=>dist2(p,w)<(buildingRadius(w.kind)+8)**2)) points.push(p)
+    }
+  }
+  // Dijkstra over a local visibility graph. Passing through the middle of a
+  // friendly gate is legal. Its actual two wings remain solid.
+  const n=points.length
+  const cost=new Array<number>(n).fill(Infinity)
+  const first=new Uint16Array(n)
+  const done=new Uint8Array(n)
+  cost[0]=0
+  for(let i=0;i<n;i++) {
+    let k=-1, best=Infinity
+    for (let j=0;j<n;j++) if(!done[j] && cost[j]<best) {k=j;best=cost[j]}
+    if(k<0) break
+    if(k===1) return points[first[k]]
+    done[k]=1
+    for(let j=1;j<n;j++) {
+      if(done[j]) continue
+      const p=points[k],q=points[j]
+      const c=cost[k]+Math.sqrt(dist2(p,q))
+      if(c>=cost[j] || walls.some(w=>cuts(p,q,w))) continue
+      cost[j]=c
+      first[j]=k===0?j:first[k]
+    }
+  }
+  // A formation target can be inside a wall. Let containment clip it.
+  return end
+}
+
+export function aroundAllies(pos: Vec, end: Vec, view: BasinView, s: Side, work?: Vec) {
+  if (dist2(pos,end)<36) return end
+  const path=detours.get(pos)
+  if(path) {
+    if (path.obstacle.hp && path.obstacle.owner===s && path.remaining-- > 0 &&
+        dist2(path.to,end)<38**2 && dist2(path.corner,pos)>6**2) return path.corner
+    detours.delete(pos)
+  }
+  for(const p of view.buildings) {
+    if(!p.hp || p.owner!==s || p===work || !fortification(p.kind) || p.kind==='gate' ||
+       dist2(pos,p)>165**2 || !cuts(pos,end,p)) continue
+    if (dist2(p,end)<(buildingRadius(p.kind)+8)**2) return end
+    const walls=view.buildings.filter(w=>w.hp && w.owner===s && w!==work && fortification(w.kind) &&
+      w.kind!=='gate' && dist2(p,w)<165**2)
+    const corner=detour(pos,end,walls,view.freeze)
+    if(corner!==end) detours.set(pos,{obstacle:p,to:{x:end.x,y:end.y},corner,remaining:80})
+    return corner
+  }
+  return end
 }
 
 export function contain(pos: Vec, world: BasinView, side: number) {
@@ -148,25 +220,69 @@ export function landmarkPoint(anchor: Vec, s: Side, home: boolean, index: number
 }
 
 export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side) {
+  // Keep physical footprints on the same bank when a settlement changes hands.
+  const direction = anchor.x <= MID.x ? 1 : -1
   const row = Math.floor(index / 3),
     col = index % 3
   // Leave room for the flanking walls. With tower and gate sharing
   // a column a wing could otherwise hide a repair point under the tower.
   if (ECONOMY[index] === 'gate')
-    return home ? { x: opposite(460, s), y: 1356 } : { x: anchor.x + sign(s) * 196, y: anchor.y + 206 }
+    return home ? { x: opposite(460, s), y: 1356 } : { x: anchor.x + direction * 196, y: anchor.y + (anchor.y===780?64:206) }
   return home
     ? { x: opposite(150 + col * 100, s), y: 1250 + row * 106 }
-    : { x: anchor.x + sign(s) * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
+    : { x: anchor.x + direction * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
 }
 
-export function choices(view: BasinView, s: Side): Plot[] {
+export function nextProjects(t: TeamView): readonly Project[] {
+  if (t.phase >= t.era || t.phase >= 3) return []
+  if (!t.primary) return t.phase === 0 ? LANDMARKS : []
+  const idx = FAMILIES.indexOf(t.primary)
+  if (t.phase === 1 && !t.path) return FINALS.slice(2 * idx, 2 * idx + 2)
+  if (t.phase === 2 && !t.secondary) return TECHNIQUES.filter((_, i) => i !== idx)
+  return []
+}
+
+export function workingTech(view: BasinView, s: Side) {
+  const team = view.teams[s]
+  let active = 0
+  for (let level = 1; level <= team.phase; level++) {
+    if (!view.buildings.some((b) => b.owner === s && techLevel(b.kind) === level && online(b))) break
+    active = level
+  }
+  return active
+}
+
+/** A ruin still occupies its ordinary plot until it is repaired or removed.
+ * A landmark never consumes a construction slot, nor do attached walls. */
+export const plotLimit=(site:number,era:number)=> site<0?3:era>=2?2:1
+export function structuresAt(view:BasinView,s:Side,site:number) {
+  return view.buildings.filter(b=>!b.vacant && b.owner===s && b.site===site && ECONOMY.some(k=>k===b.kind))
+}
+export function editable(view:BasinView,s:Side,i:number) {
+  const b=view.buildings[i]
+  return !!b && b.owner===s && !b.vacant && b.down<=0 &&
+    ECONOMY.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
+}
+export function nearEdit(view:BasinView,s:Side,p:Vec) {
+  let nearest=-1,range=(USE+9)**2
+  view.buildings.forEach((b,i)=>{
+    const d=dist2(p,b)
+    if(d<range && editable(view,s,i)) { nearest=i;range=d }
+  })
+  return nearest
+}
+export function mayEdit(view:BasinView,s:Side,h:Vec,i:number) {
+  return editable(view,s,i) && dist2(view.buildings[i],h)<385**2
+}
+
+export function choices(view: BasinView, s: Side, editing=true): Plot[] {
   const team = view.teams[s],
     result: Plot[] = []
   const here = (action: Plot['action'], p: Vec, target: number, blocked?: Plot['blocked']) =>
     result.push({ action, x: p.x, y: p.y, target, blocked })
-  const own = view.buildings.filter((b) => b.owner === s)
+  const own = view.buildings.filter((b) => b.owner === s && !b.vacant)
   for (const [id, b] of view.buildings.entries()) {
-    if (b.owner !== s) continue
+    if (b.owner !== s || b.vacant) continue
     if (!b.hp) {
       if (b.down <= 0 && (b.site < 0 || view.sites[b.site].owner === s)) here('mend', b, id)
       continue
@@ -187,25 +303,21 @@ export function choices(view: BasinView, s: Side): Plot[] {
     if (!home && !town(site)) continue
     const center = home ? CAMPS[s] : site
     if (!home && keyVillage(site) && team.rally !== i) here('rally', center, i)
-    const used = own.filter((b) => b.site === i && ECONOMY.some((k) => k === b.kind))
-    if (used.length < (home ? 3 : team.era >= 2 ? 2 : 1)) {
+    const used = structuresAt(view,s,i)
+    const before = editing && team.editing>=0 && editable(view,s,team.editing) ? view.buildings[team.editing] : undefined
+    const changing = before?.site===i
+    if (before && changing) result.push({action:'removePlot', x:before.x,y:before.y,target:i,replaces:team.editing})
+    if (changing || used.length < plotLimit(i,team.era)) {
       for (const [k, action] of ECONOMY.entries()) {
         if (used.some((b) => b.kind === action) || (k >= 3 && team.era < 1)) continue
         if (!home && site.name === 'keep' && action !== 'tower' && action !== 'gate') continue
         const p = economicPoint(center, k, home, s)
-        if (!isWater(p, view.freeze)) here(action, p, i)
+        if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(changing?{replaces:team.editing}:{})})
       }
     }
     if (!home && !keyVillage(site) && site.name !== 'outpost') continue
-    if (own.some((b) => techLevel(b.kind) > team.phase)) continue
-    if (team.phase >= 3) continue
-    const idx = FAMILIES.indexOf(family(team.plan.path))
-    const opts =
-      team.phase === 0
-        ? LANDMARKS
-        : team.phase === 1
-          ? FINALS.slice(2 * idx, 2 * idx + 2)
-          : TECHNIQUES.filter((_, n) => n !== idx)
+    const opts = nextProjects(team)
+    if (!opts.length || own.some((b) => techLevel(b.kind) > team.phase) || workingTech(view,s) < team.phase) continue
     for (const [k, action] of opts.entries()) {
       const opt = team.phase === 0 ? k : k * 2
       const p = openFoundation(view, center, s, home, opt)
@@ -225,13 +337,17 @@ export function choices(view: BasinView, s: Side): Plot[] {
       team.asset || view.loot.some((b) => b.owner === s) || (large && team.major >= 0) ? 'full' : undefined,
     )
   }
-  return result
+  return editing && team.editing>=0 ? result.filter(p=>p.replaces===team.editing) : result
 }
 // Later branch choices use the two outside pads. Keep the work close to
 // the camp by reusing the middle pad for the first occupied column.
 export function openFoundation(view: BasinView, center: Vec, s: Side, home: boolean, column: number) {
   const at = (n: number) => landmarkPoint(center, s, home, n)
-  const open = (p: Vec) => !view.buildings.some((b) => dist2(b, p) < 62 ** 2)
+  // Reserve a neighbouring village gate and both potential wings even if
+  // the outpost landmark is built first. Test both possible construction orders.
+  const gate = !home && center.y===1150 ? economicPoint(view.sites[center.x<MID.x?0:1],5,false,s) : undefined
+  const open = (p: Vec) => (!gate || [0,...wallOffsets].every(dy=>dist2(p,{x:gate.x,y:gate.y+dy})>=66**2)) &&
+    !view.buildings.some((b) => !b.vacant && dist2(b, p) < 66 ** 2)
   if (open(at(column))) return at(column)
   if (view.teams[s].phase > 0 && open(at(1)) && (column === 0 || open(at(0)))) return at(1)
   for (let row = 1; row <= 2; row++) {
@@ -240,16 +356,14 @@ export function openFoundation(view: BasinView, center: Vec, s: Side, home: bool
   }
   return at(column + 9)
 }
-export function plannedBuilding(t: TeamView) {
-  const path = t.plan.path
-  return t.phase === 0
-    ? LANDMARKS[FAMILIES.indexOf(family(path))]
-    : t.phase === 1
-      ? FINALS[PATHS.indexOf(path)]
-      : TECHNIQUES[FAMILIES.indexOf(t.plan.secondary)]
-}
-export function stepChoice(action: Building, path: (typeof PATHS)[number]) {
-  if (LANDMARKS.some((k) => k === action)) return LANDMARKS.findIndex((k) => k === action)
-  if (FINALS.some((k) => k === action)) return (FINALS.findIndex((k) => k === action) % 2) * 2
-  return TECHNIQUES.filter((_, i) => i !== FAMILIES.indexOf(family(path))).findIndex((k) => k === action) * 2
+// Freeze this list when the shortcut opens. Send the actual site and
+// project, never the index, so movement/recapture cannot change the order.
+export function remotePlots(view: BasinView, s: Side, from: Vec) {
+  const plots = choices(view, s,false).filter((p): p is Plot & {action:Project} => isProject(p.action))
+  let target = -1
+  for (const p of plots) {
+    if (p.target < 0) continue
+    if (target === -1 || dist2(view.sites[p.target],from) < dist2(view.sites[target],from)) target = p.target
+  }
+  return plots.filter((p) => p.target === target)
 }

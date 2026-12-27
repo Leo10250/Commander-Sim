@@ -1,61 +1,5 @@
-import { test, expect, type Page, type Browser } from '@playwright/test'
-
-const act = (p: Page, name: string) => p.locator('[data-act="' + name + '"]').first()
-const setSize = (p: Page, n: number) => p.locator('[data-n="' + n + '"]').click()
-const stage = (p: Page, phase: string) => expect(p.locator('#app')).toHaveAttribute('data-stage', phase)
-const shot = async (p: Page, id: string) => {
-  if (process.env.PLAY_SHOTS) await p.screenshot({ path: '.local/' + id + '.png' })
-}
-
-async function newPlayer(browser: Browser, cn = false) {
-  const p = await browser.newPage({
-    locale: cn ? 'zh-CN' : 'en-US',
-    viewport: { width: cn ? 1280 : 1152, height: cn ? 800 : 720 },
-  })
-  p.on('pageerror', (e) => {
-    throw e
-  })
-  await p.goto('./')
-  await stage(p, 'home')
-  return p
-}
-
-async function pair(browser: Browser, size: number, byLink = false) {
-  const h = await newPlayer(browser)
-  await act(h, 'create').click()
-  const code = await h.locator('#room-code').innerText()
-  expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/)
-  await setSize(h, size)
-  await shot(h, 'hosting')
-  const g = await newPlayer(browser, true)
-  if (byLink) {
-    await g.goto('./#join=' + code)
-    await expect(g.locator('#code')).toHaveValue(code)
-  } else {
-    await act(g, 'join').click()
-    await g.locator('#code').fill(code.toLowerCase())
-  }
-  await g.locator('#codeform button').click()
-  await expect(g.locator('#room-code')).toHaveText(code)
-  await expect(g.locator('.fixed-size strong')).toHaveText(size ? String(size) : '单挑')
-  await expect(act(h, 'start')).toBeDisabled()
-  await act(g, 'auto').click()
-  await act(g, 'ready').click()
-  await expect(act(h, 'start')).toBeEnabled()
-  await shot(g, 'guest')
-  return { h, g, code }
-}
-
-async function fight(h: Page, g: Page) {
-  await act(h, 'start').click()
-  for (const p of [h, g]) {
-    await stage(p, 'game')
-    await expect(p.locator('#field canvas')).toHaveCount(2)
-    await expect(p.locator('.timer')).toHaveText(/^(9|19):/)
-  }
-  await expect(act(g, 'auto')).toHaveAttribute('aria-pressed', 'true')
-  await expect(act(h, 'auto')).toHaveAttribute('aria-pressed', 'false')
-}
+import {test,expect} from '@playwright/test'
+import {act,newPlayer,pair,fight,setSize,stage,shot} from './players'
 
 test('language, saved options, practice, stamina, pause and exit', async ({ page: p }) => {
   await p.goto('./')
@@ -93,13 +37,14 @@ test('practice captures a village, builds while moving and warns about a Blood M
   await act(p, 'solo').click()
   await setSize(p, 100)
   await p.selectOption('[data-pick=weapon]', 'bow')
-  await p.locator('[data-path=alien]').click()
+  await expect(p.locator('[data-path], [data-pick=secondary]')).toHaveCount(0)
   await p.selectOption('[data-pick=matchEvent]', 'blood')
   await act(p, 'auto').click()
   await act(p, 'start').click()
   await expect(p.locator('.timer')).toHaveText(/^19:/)
   await expect(p.locator('.global')).toContainText('Blood Moon')
-  await expect(p.locator('#path')).toContainText('Alien')
+  await expect(p.locator('#path')).toBeEmpty()
+  await expect(p.locator('#era-name')).toHaveText('I · Tribal')
   await p.keyboard.down('d')
   await p.waitForTimeout(850)
   await p.keyboard.up('d')

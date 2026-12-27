@@ -10,6 +10,7 @@ export class Sound {
   private warning = ''
   private threat = ''
   private income = -1
+  private stage?: { round:number; era:number; tick:number }
   private event = ''
   unlock() {
     if (!this.enabled || !window.AudioContext) return
@@ -73,7 +74,16 @@ export class Sound {
   }
 
   frame(f: Frame, self: Side) {
+    const teamNow=f.basin?.teams[self]
+    const last=this.stage
+    this.stage=teamNow ? {round:f.round, era:teamNow.era, tick:f.tick} : undefined
     if (!this.enabled || !this.ctx) return
+    if (last && last.round===f.round && teamNow && teamNow.era>last.era && f.tick-last.tick<90 && f.tick-teamNow.advanceAt<40) {
+      // A rising metallic shimmer, distinct from the single reward bell.
+      this.sweep(260,1810,0.48,0.16,'triangle')
+      this.sweep(620,3600,0.44,0.12,'noise')
+      this.sweep(1270,1240,0.67,0.11,'sine',0.22)
+    }
     const me = f.heroes[self]
     const enemy = f.heroes[1 - self]
     const signal = enemy.act === 'heavy' || enemy.act === 'rush' ? enemy.act : ''

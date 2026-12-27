@@ -5,7 +5,7 @@ import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brus
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
 const ink = '#171835'
-function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean) {
+function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number) {
   const c = neutral ? '#b856d3' : colors[s],
     d = neutral ? '#593778' : darks[s],
     l = neutral ? '#f9bcff' : lights[s]
@@ -166,7 +166,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     return
   }
   if (['troll', 'giant', 'titan', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
-  drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral)
+  drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral,era)
 }
 
 // One shared sheet with lazily materialized poses. Allocate small pages so
@@ -176,8 +176,9 @@ export function basinAtlas() {
   const tile = 64,
     columns = 16
   let sheet: Brush, base: Texture
-  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false) => {
-    const key = id + side + Number(hero) + pose + Number(neutral)
+  const body=canvas(tile,tile),rim=canvas(tile,tile)
+  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1) => {
+    const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/'+era
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -193,7 +194,21 @@ export function basinAtlas() {
     sheet.rect(x, y, tile, tile)
     sheet.clip()
     sheet.translate(x + 32, y + 48)
-    sprite(sheet, id, side, pose, hero, neutral)
+    if (local) {
+      // Cache the rim with each actual weapon/body pose, including takeover.
+      body.clearRect(0,0,tile,tile)
+      body.save()
+      body.translate(32,48)
+      sprite(body,id,side,pose,hero,neutral,era)
+      body.restore()
+      rim.clearRect(0,0,tile,tile)
+      rim.drawImage(body.canvas,0,0)
+      rim.globalCompositeOperation='source-in'
+      rect(rim,'#ffeb83',0,0,tile,tile)
+      rim.globalCompositeOperation='source-over'
+      for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) sheet.drawImage(rim.canvas,dx-32,dy-48)
+      sheet.drawImage(body.canvas,-32,-48)
+    } else sprite(sheet, id, side, pose, hero, neutral,era)
     sheet.restore()
     base.source.update()
     texture = new Texture({ source: base.source, frame: new Rectangle(x, y, tile, tile) })

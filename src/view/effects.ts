@@ -17,6 +17,7 @@ import {
   type Pair,
   type Side,
 } from '../game/model'
+import type { Feedback } from './feedback'
 import { fieldDetails } from './basinFX'
 import { attackShape } from '../game/weapons'
 import { TYPES } from '../game/content'
@@ -49,7 +50,9 @@ export class Effects {
   private g: Brush
   private items: Active[] = []
   private shakeUntil = 0
-  constructor(g: Brush) {
+  private feedback:Feedback
+  constructor(g: Brush,feedback:Feedback) {
+    this.feedback=feedback
     this.g = g
   }
   clear() {
@@ -244,6 +247,7 @@ export class Effects {
     g.save()
     g.translate(ox, oy)
     g.scale(scale, scale)
+    if (f.basin) this.feedback.draw(g,f,me,scale,reduced)
     if (f.basin) fieldDetails(g, f, me, scale, now, reduced)
     if (f.size)
       for (const s of SIDES) {
@@ -257,7 +261,8 @@ export class Effects {
         g.ellipse(0, 0, SIEGE_RADIUS, SIEGE_RADIUS * TILT, 0, 0, tau)
         g.stroke()
         g.scale(1.6, 1.6)
-        flag(g, 0, -52, s, reduced ? 0 : now / 1000, 20)
+        const era=f.basin?.teams[s].era??0
+        flag(g, 0, -[52,63,61,78][era], s, reduced ? 0 : now / 1000, 20,era)
         g.restore()
       }
     if (f.size)
@@ -448,7 +453,7 @@ export class Effects {
     if (f.size)
       for (const s of SIDES) {
         const x = ox + CAMPS[s].x * scale,
-          y = oy + (MID_CAMPS - 125) * scale
+          y = oy + (MID_CAMPS - [125,143,139,169][f.basin?.teams[s].era??0]) * scale
         g.fillStyle = ink
         g.fillRect(x - 43, y, 86, 9)
         g.fillStyle = colors[s]

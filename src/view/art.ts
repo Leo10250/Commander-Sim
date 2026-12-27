@@ -151,6 +151,7 @@ export function drawKnight(
   axeman = false,
   gear = '',
   wild = false,
+  era= -1,
 ) {
   const c = colors[side],
     s = darks[side],
@@ -176,6 +177,9 @@ export function drawKnight(
   if (wild) Object.assign(p, { c: '#c576e7', s: '#683f88', l: '#f5baff' })
   if (magic) Object.assign(p, { m: gear === 'healer' ? '#fffad4' : '#945cce', h: '#f7d3ff', d: '#713894' })
   if (barbarian) Object.assign(p, { m: '#986043', h: '#d8a165', w: '#fee2a4', d: '#6c453f' })
+  if (era>=0 && era<2 && !green && !magic && !barbarian) {
+    Object.assign(p,{m:era?'#985839':'#85523a',d:'#724332',h:era?'#da9550':'#d7ad7e',w:'#ffebc3'})
+  }
   if (green) Object.assign(p, { m: '#81aa45', h: '#a0ce55', d: '#4d753c', w: '#fcffa3' })
   if (glint) Object.assign(p, { c: '#fff5b4', s: '#ffd47d', m: '#fff', d: '#ffcb68', h: '#fff', l: '#fff' })
   const leg = pose === 'stride' || pose === 'sprint' ? 2 : pose === 'walk' ? -1 : 0
@@ -234,13 +238,29 @@ export function drawKnight(
     rect(g, p.b, 0, 0, 9, 3)
   } else {
     if (gear === 'greatsword') g.scale(1.31, 1.38)
-    stamp(g, axeman || gear === 'axes' || green ? axe : sword, -4, -13, p)
+    stamp(g, axeman || gear === 'axes' || green || gear==='warrior' ? axe : sword, -4, -13, p)
   }
   rect(g, p['#'], -2, -1, 5, 4)
   rect(g, p.m, -1, -1, 3, 3)
   g.restore()
   stamp(g, body, -8, -9, p)
   stamp(g, helm, -6, -18, axeman ? { ...p, w: p.g, m: p.c, d: p.s, h: p.l } : p)
+  if (barbarian || (era===0 && !green && !wild)) {
+    // A bare brow and cloth headband make an untrained recruit recognizable
+    // beside a newly issued leather cap or steel helm in the same file.
+    stamp(g,[
+      '..#########..',
+      '.#bggbbbbbb#.',
+      '#bgbbbbbbdd#.',
+      '#bbbbdddddbb#',
+      '#lcccccccccc#',
+      '#csccccccccc#',
+      '#bbwhhhhhhhd#',
+      '.#bhh#hhh#h#.',
+      '.#dhhhhhhh#..',
+      '..########...',
+    ],-6,-18,p)
+  }
   if (bow || magic || gear === 'rifle') {
     const hood = magic ? (gear === 'healer' ? p.w : '#bd85f4') : p.c
     rect(g, p['#'], -7, -18, 14, 5)
@@ -279,6 +299,9 @@ export function drawKnight(
       rect(g, p.w, -4, -7, 2, 5)
       rect(g, p.w, -5, -6, 4, 2)
     }
+  } else if(barbarian && !green) {
+    rect(g,p['#'],-6,-7,5,5)
+    rect(g,p.c,-5,-6,3,3)
   } else stamp(g, shield, up ? (pose === 'bash' ? 7 : 4) : -7, up ? -12 : -9, p)
   if (gear === 'shield' || gear === 'knight')
     stamp(
@@ -299,6 +322,17 @@ export function drawKnight(
       -10,
       p,
     )
+  if (!wild && gear) {
+    // A forked Red tabard and a square Blue pennant remain different without hue.
+    rect(g,p['#'],-9,-11,6,7)
+    rect(g,p.c,-8,-10,4,5)
+    rect(g,p.l,-8,-10,4,1)
+    if (side) {
+      rect(g,p.l,-8,-6,1,2)
+      rect(g,p.l,-5,-6,1,2)
+      rect(g,p.s,-7,-7,2,2)
+    } else rect(g,p.w,-7,-9,2,2)
+  }
   g.restore()
 }
 

@@ -1,3 +1,4 @@
+import {remotePlots} from '../src/game/map'
 import { Battle } from '../src/game/battle'
 import { ARMIES, Button, facing, neutral, type Army } from '../src/game/model'
 import { defaultPlan } from '../src/game/content'
@@ -11,7 +12,7 @@ function measure(size: Army | 1000, seconds: number) {
     // The stress fixture is deliberately outside the set of legal lobby sizes.
     // Keep the product's packet validator strict. Only measure encoding here.
     const match = new Battle(size as Army, round, {
-      plans: [defaultPlan(), { ...defaultPlan(), path: 'mythic', secondary: 'industry' }],
+      plans: [defaultPlan(),defaultPlan()],
       seed: 317 + round,
       drill: 'blood',
     })
@@ -47,6 +48,10 @@ function measure(size: Army | 1000, seconds: number) {
     if (step % 900 === 0) cmd.order = 'charge'
     if (step % 900 === 730) cmd.order = 'follow'
     if (step % 900 === 850) cmd.dispatch = { x: 1660, y: 1540 }
+    if (battle.basin && step % 60 === 0) {
+      const p = remotePlots(battle.basin,0,me).find((p) => ['foundry','factory','enchant'].includes(p.action))
+      if (p && !battle.basin.teams[0].commitAt) cmd.project = { action:p.action, target:p.target }
+    }
     const before = performance.now()
     battle.input(0, cmd)
     battle.advance(true)

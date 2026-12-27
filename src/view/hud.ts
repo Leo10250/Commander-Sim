@@ -16,10 +16,12 @@ import {
   type Frame,
   type Side,
 } from '../game/model'
-import { t, detail, type Word } from '../i18n'
-import { buildTime, techLevel, online, plannedBuilding } from '../game/map'
-import { MILESTONES, ERAS, TYPES, BUILDINGS, PRIZES, duration, family } from '../game/content'
-import { miniDetails, progressText, worldNames } from './basinFX'
+import { t, type Word } from '../i18n'
+import { online } from '../game/map'
+import { TYPES, duration } from '../game/content'
+import { miniDetails, progressText } from './basinFX'
+import { Progress, progressMarkup } from './progress'
+import { join, pct, say, siteName, waveMax } from './insight'
 import { icon, sigil, type Sigil } from './icons'
 import { small } from '../menu'
 
@@ -42,17 +44,22 @@ function width(el: HTMLElement, pct: number) {
 
 export class Hud {
   private root: HTMLElement
+  private progress?: Progress
+  projects(open: boolean) { this.progress?.projects(open) }
+  project(index: number) { return this.progress?.project(index) }
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
   constructor(root: HTMLElement) {
     this.root = root
   }
 
   build(me: Side, size: number, solo: boolean) {
+    const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
+      <kbd>F</kbd><span>${t('auto')}</span><strong></strong></button>`
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
-      ${size ? '<div class="era-row"><strong></strong><small></small><i></i></div>' : ''}
+      ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
       ${size ? `<div class="supply"><span>${t('reserves')} <b class="remaining"></b></span><span class="eta"></span></div>` : ''}</div>`
     const hotkey = ([
       id,
@@ -61,11 +68,12 @@ export class Hud {
     ]: (typeof commands)[number]) => `<button class="skill" data-skill="${id}" aria-label="${t(id)}" title="${t(word)}">
       ${sigil(id)}<span class="shade"></span><b></b><kbd>${key === 'space' ? t('space') : key}</kbd></button>`
     this.root.innerHTML = `<div class="scoreboard">
-        ${teamBar(0)}<div class="timer" aria-label="${t('time')}">${size ? '20' : '10'}:00</div>${teamBar(1)}
+        ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
       </div>
       <div class="hudtools">${small('pause', 'menu', 'menu')}<span class="ping" title="${t('lag')}"></span></div>
       <div class="player ${team(me)}">
         <div class="myname"><span>${icon('people')}<b id="who"></b></span><strong class="buff"></strong></div>
+        ${size ? '<span id="gear"></span>' : ''}
         <div class="resource health" title="${t('hp')}">${icon('heart')}<div class="meter"><i></i><b></b></div></div>
         <div class="resource energy" title="${t('stamina')}">${icon('bolt')}<div class="meter"><i></i><b></b></div></div>
       </div>
@@ -74,8 +82,7 @@ export class Hud {
           .slice(0, size ? 6 : 5)
           .map(hotkey)
           .join('')}
-        <button class="skill auto" data-act="auto" title="${t('autoHelp')}">
-          <span>${t('auto')}</span><strong></strong><kbd>F</kbd></button>
+        ${size ? '' : automatic}
       </div>
       ${
         size
@@ -84,18 +91,17 @@ export class Hud {
         ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`,
             ).join('')}
         <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
-        <div class="order-status"></div></div>
-        <div class="era-panel"><b id="era-next"></b><span id="path"></span><span id="advantage"></span><span id="project"></span><span id="gain"></span></div>
-        <div class="global" hidden><strong></strong><span></span></div>
-        <div class="squad-tools"><button data-act="dispatch" title="${t('dispatchTip')}"><kbd>T</kbd><span></span></button></div>
-        <button class="context" data-act="interact" hidden><kbd>G</kbd><span><b></b><small></small></span></button>
-        <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas></div>`
+        <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
+        ${progressMarkup()}
+        <div class="mini" title="${t('mapHint')}"><canvas width="352" height="184" aria-label="${t('map')}"></canvas>${automatic}</div>
+        <div class="squad-tools"><button data-act="dispatch" title="${t('dispatchTip')}"><kbd>T</kbd><span></span></button></div>`
           : ''
       }
-      <div class="announcements"><div id="news" hidden></div><div id="return" hidden></div><div id="warning" hidden></div><div id="ordered" role="status" hidden></div></div>
+      <div class="announcements"><div id="news" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
     this.root.classList.toggle('basin-hud', !!size)
+    this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
     const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
@@ -119,25 +125,12 @@ export class Hud {
           return {
             label: el.querySelector('strong')!,
             points: el.querySelector('small')!,
-            bar: el.querySelector('i')!,
           }
         })
       : []
     const pin = find('.pin'),
       pinName = find('.pin-name'),
       dispatch = find('.squad-tools span')
-    const news = find('#news'),
-      next = find('#era-next'),
-      route = find('#path'),
-      advantage = find('#advantage'),
-      project = find('#project')
-    const gain = find('#gain')
-    const event = find('.global'),
-      title = find('.global strong'),
-      desc = find('.global span')
-    const context = find('.context'),
-      action = find('.context b'),
-      hint = find('.context small')
     const who = find('#who'),
       buff = find('.buff')
     const hp = find('.health i'),
@@ -171,9 +164,9 @@ export class Hud {
           const bar = supply[s]
           const left = f.reserves[s]
           const cap = view?.teams[s].cap ?? size
-          text(bar.capacity, cap !== size || f.count[s] > cap ? '/' + cap : '')
+          text(bar.capacity, '/' + cap)
           const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
-          const limit = impaired ? ' · ≤' + Math.ceil(size / 10) : ''
+          const limit = ' · ≤' + waveMax(size,!impaired)
           bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
           if (bar.last > left) {
             bar.added = bar.last - left
@@ -197,66 +190,14 @@ export class Hud {
       }
       if (view && local) {
         for (const s of SIDES) {
-          const state = view.teams[s],
-            floor = MILESTONES[state.era],
-            ceil = MILESTONES[state.era + 1]
           text(era[s].label, progressText(view, s))
-          text(era[s].points, ceil ? state.points + ' / ' + ceil : '')
-          width(era[s].bar, ceil ? (state.points - floor) / (ceil - floor) : 1)
+          const cause=!f.exposed[s] ? '' : !view.teams[s].ground ? say('No troops','无地面兵') :
+            !view.buildings.some(b=>b.owner===s && b.site<0 && b.hp>0 && b.progress===1 && ['yard','bastion','fort','castle'].includes(b.kind)) ?
+              say('Posts lost','外防失守') : say('Breach','已突入')
+          text(era[s].points,join(t('camp')+' '+pct(f.camps[s]/CAMP_HP),cause))
+          era[s].points.classList.toggle('breach',!!cause)
         }
-        const nextEra = ERAS[local.era + 1]
-        text(next, t(worldNames[view.stage]) + '  ·  ' + (nextEra ? t('next') + '  ' + t(nextEra) : t('powers')))
-        text(route, t(family(local.plan.path)) + ' → ' + t(local.plan.path) + '  +  ' + t(local.plan.secondary))
-        const bonus = local.asset
-          ? t(local.asset) + (local.assetSlot < 0 ? ' · ' + t('pressE') : '')
-          : local.ward
-            ? t('ward') + ' ' + Math.ceil(local.ward) + t('sec')
-            : local.escort
-              ? t('escorted')
-              : ''
-        text(
-          advantage,
-          [bonus, local.pin ? t('pinnedCount') + ' ' + local.pinned : ''].filter(Boolean).join(' · '),
-        )
-        text(gain, local.gain && f.tick - local.gainAt < 220 ? t(local.gain) : '')
-        const building = view.buildings.find((b) => b.owner === me && b.hp && (b.progress < 1 || b.upgrade))
-        const offline = view.buildings.find((b) => b.owner === me && techLevel(b.kind) && !online(b))
-        text(
-          project,
-          building
-            ? t(building.upgrade ?? building.kind) +
-                ' · ' +
-                (building.worker === -1
-                  ? t('noWorkers')
-                  : Math.floor((building.work ?? building.progress) * 100) + '%')
-            : offline
-              ? t(offline.kind) + ' · ' + t('powerLost')
-              : '',
-        )
-        const p = local.focus
-        context.hidden = !p || waiting
-        if (p) {
-          const project =
-            BUILDINGS.find((k) => k === p.action) ??
-            (p.action === 'mend' ? view.buildings[p.target]?.kind : undefined)
-          const duration = project ? buildTime(project) : PRIZES.some((k) => k === p.action) ? 6 : 0
-          const pending =
-            project &&
-            local.queued === p.target &&
-            local.location === techLevel(project) &&
-            project === plannedBuilding(local)
-          text(
-            action,
-            t(p.action) +
-              (pending
-                ? ' · ' + t('underway')
-                : duration && !p.blocked
-                  ? ' · ' + t('crewCost') + ' · ' + duration + t('sec')
-                  : ''),
-          )
-          text(hint, p.blocked ? t(p.blocked) : detail(p.action))
-          context.classList.toggle('occupied', !!p.blocked)
-        }
+        this.progress?.update(f)
         pin.setAttribute('aria-pressed', String(!!local.pin))
         text(pinName, local.pin ? t('unpin') : t('pin'))
         const q = local.squad
@@ -274,39 +215,8 @@ export class Hud {
                     : q.site >= 0
                       ? t(view.sites[q.site].name)
                       : t('marching'))
-            : t('dispatch'),
+            : local.waveSite>=0 && f.wave[me]>0 ? siteName(view,local.waveSite)+' · '+Math.ceil(f.wave[me])+t('sec') : t('dispatch'),
         )
-        const ev = view.event
-        event.hidden = !ev
-        if (ev) {
-          const location = [
-            'blood',
-            'orcs',
-            'migration',
-            'bandits',
-            'wolves',
-            'nest',
-            'invasion',
-            'giants',
-          ].includes(ev.name)
-            ? ' · ' + t(ev.route ? 'south' : 'north')
-            : ''
-          text(title, t(ev.name) + location + ' · ' + Math.ceil(ev.left) + t('sec'))
-          text(desc, ev.name === 'freeze' && ev.active && ev.left <= 9 ? t('thaw') : detail(ev.name))
-          event.classList.toggle('incoming', !ev.active)
-        }
-        news.hidden = !local.note || f.tick - local.noteAt > 170
-        if (!news.hidden && local.note) {
-          const extra =
-            local.note === 'rankUp'
-              ? t(local.mastery === 1 ? 'newWeapon' : local.mastery === 2 ? 'newArmor' : 'newSkill')
-              : local.note === 'nextEra'
-                ? t(ERAS[local.era])
-                : local.action
-                  ? t(local.action)
-                  : ''
-          text(news, t(local.note) + (extra ? ' · ' + extra : ''))
-        }
       }
       text(
         who,
@@ -354,6 +264,7 @@ export class Hud {
         text(status, t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
       confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
+      if (size) status.hidden=!confirmation.hidden
       back.hidden = !h.back
       if (h.back)
         text(back, (waiting ? t('waitingReturn') + ' · ' : '') + t('returns') + ' ' + Math.ceil(h.back) + t('sec'))

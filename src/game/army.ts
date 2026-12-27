@@ -28,6 +28,7 @@ import {
   type Unit,
   type Vec,
 } from './model'
+import type { Rotation } from './rotation'
 import { Formation } from './formation'
 import type { Basin } from './basin'
 import { basic, extraSlots, TYPES, type Kind } from './content'
@@ -44,7 +45,7 @@ export interface Infantry extends Unit {
   detached: boolean
   trained: boolean
   duty?: Vec
-  pass: number
+  rotation?: Rotation
   retiring: number
   vx: number
   vy: number
@@ -120,7 +121,6 @@ export class Army {
           stands: 0,
           detached: false,
           trained: false,
-          pass: 0,
           retiring: 0,
           formation: { x: 0, y: 0 },
           row,
@@ -230,7 +230,8 @@ export class Army {
   private advanceWave(hero: Fighter, basin?: Basin) {
     const s = hero.side
     if (!this.reserves[s]) return
-    const cap = basin?.teams[s].cap ?? this.total
+    // A building may have fallen or been replaced on the same step as this wave.
+    const cap = basin?.fieldLimit(s) ?? this.total
     const available = cap - this.count(hero)
     if (available <= 0) {
       this.wave[s] = 0

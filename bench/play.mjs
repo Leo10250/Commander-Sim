@@ -1,0 +1,248 @@
+// Production bundle, two independent browser processes and loopback PeerJS.
+// No cheats. The probe fixes the map seed and reads the worker's published
+// snapshots. Only DOM buttons and real keyboard events drive the match.
+import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { PeerServer } from 'peer'
+import { build, preview } from 'vite'
+import { chromium } from '@playwright/test'
+
+const [label='play', count='100', seedText='127', swap='normal']=process.argv.slice(2)
+assert(/^[a-z0-9-]+$/.test(label))
+const n=Number(count), seed=Number(seedText)
+assert([40,100,250].includes(n) && Number.isInteger(seed))
+const out=resolve('.local/v1',label), host='127.0.0.1'
+const port=Number(process.env.PLAY_PORT||4380)
+const origin='http://'+host+':'+port+'/'
+process.env.VITE_SIGNAL_URL='http://'+host+':'+(port+1)+'/'
+const languages=swap==='swap'?['zh-CN','en-US']:['en-US','zh-CN']
+const browsers=[],pages=[],errors=[],inputs=[],report=[]
+let website,signaling
+const both=callback=>Promise.all(pages.map(callback))
+const act=(p,what)=>p.locator('[data-act="'+what+'"]').first()
+const shot=async name=>{
+  await both((p,i)=>p.screenshot({path:resolve(out,name+'-'+languages[i]+'.png')}))
+  console.log('screenshot',name)
+}
+const timestamps=new Set()
+const once=async (key,fn)=>{
+  if(timestamps.has(key)) return
+  timestamps.add(key)
+  await fn()
+}
+function install({seed,hosting}) {
+  const frames=window.framesSeen=[]
+  const timer=t=>{
+    if(document.querySelector('#app')?.dataset.stage==='game') frames.push(t)
+    requestAnimationFrame(timer)
+  }
+  requestAnimationFrame(timer)
+  if (!hosting) return
+  const post=Worker.prototype.postMessage
+  Worker.prototype.postMessage=function(m,...args) {
+    if(m.type==='start') {
+      this.addEventListener('message',({data})=>{
+        if(!(data instanceof ArrayBuffer)) return
+        const length=new DataView(data).getUint16(0)
+        const f=JSON.parse(new TextDecoder().decode(new Uint8Array(data,2,length)))
+        f.bytes=data.byteLength
+        window.matchState=f
+      })
+      m={...m,scenario:{...m.scenario,seed}}
+    }
+    return post.call(this,m,...args)
+  }
+}
+const keys=[new Set(),new Set()]
+async function drive(i,held,presses=[],tick=0) {
+  const input=pages[i].keyboard
+  if(held.join()!==[...keys[i]].join()||presses.length) inputs.push([tick,i,held.join(),presses.join()])
+  for(const k of keys[i]) if(!held.includes(k)) await input.up(k)
+  for(const k of held) if(!keys[i].has(k)) await input.down(k)
+  keys[i]=new Set(held)
+  for(const k of presses) await input.press(k)
+}
+const walk=(i,h,x,y,march=false,range=18)=>{
+  const dx=(i?3320-x:x)-h.x,dy=y-h.y
+  const arr=[]
+  if(Math.abs(dx)>range) arr.push(dx>0?'d':'a')
+  if(Math.abs(dy)>range) arr.push(dy>0?'s':'w')
+  if(march&&arr.length) arr.unshift('Shift')
+  return arr
+}
+async function open(i,key,f) {
+  const p=pages[i], k=p.keyboard, s=f.basin.teams[i]
+  await k.down('g')
+  try {
+    await p.locator('#choices').waitFor({state:'visible',timeout:2600})
+    const choice=p.locator('#choices button').nth(key-1)
+    if(await choice.count() && await choice.isEnabled()) {
+      await p.screenshot({path:resolve(out,'decision-'+s.phase+'-'+languages[i]+'.png')})
+      inputs.push([f.tick,i,'G',key])
+      await k.press(String(key))
+    }
+  } finally {await k.up('g')}
+}
+const previous=[-1,-1], lastDecision=[-1,-1]
+const order=[[1,1,1],[2,2,1]]
+const built=[false,false], pins=[false,false], lastDash=[0,0]
+const recap=()=>writeFile(resolve(out,'play.json'),JSON.stringify({label,n,seed,languages,errors,report,inputs},null,2))
+let together=0, highest=0, checkpoint=-1
+async function play() {
+  const [h,g]=pages
+  await act(h,'create').click()
+  const code=await h.locator('#room-code').innerText()
+  assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/)
+  await h.locator('[data-n="'+n+'"]').click()
+  await act(g,'join').click()
+  await g.locator('#code').fill(code)
+  await g.locator('#codeform button').click()
+  await g.locator('#room-code').waitFor()
+  await both(async (p,i)=>{
+    assert.equal(await p.locator('[data-path]').count(),0)
+    if(await act(p,'auto').getAttribute('aria-checked')!=='true') await act(p,'auto').click()
+    await p.selectOption('[data-pick=weapon]',i?'greatsword':'sword')
+  })
+  await act(g,'ready').click()
+  await h.locator('[data-act=start]:enabled').waitFor()
+  await shot('lobby')
+  await act(h,'start').click()
+  await both(p=>p.waitForFunction(()=>/^19:/.test(document.querySelector('.timer')?.textContent)))
+  await shot('opening')
+  const deadline=Date.now()+1250000
+  let f,at=0
+  while(Date.now()<deadline) {
+    f=await h.evaluate(()=>window.matchState)
+    const tm=f.tick/60, v=f.basin
+    if(f.outcome!==null) break
+    if (f.tick<=at) {await wait(25);continue}
+    at=f.tick
+    if(errors.length) throw Error(JSON.stringify(errors))
+    if(checkpoint<Math.floor(tm/5)) {
+      checkpoint=Math.floor(tm/5)
+      const sample={sec:Math.round(tm),count:f.count,camps:f.camps,reserves:f.reserves,bytes:f.bytes,
+        world:v.stage,event:v.event?.name,players:f.heroes.map((hero,i)=>{
+          const team=v.teams[i]
+          return [Math.round(hero.x),Math.round(hero.y),Math.round(hero.hp),hero.slot,hero.order,
+            team.era,team.phase,team.primary,team.path,team.secondary,team.major,team.note,team.captures]
+        })}
+      report.push(sample)
+      console.log(JSON.stringify(sample))
+      if(checkpoint%3===0) await recap()
+    }
+    if(v.teams.every(team=>team.era===3 && team.phase>=2)&&!together) together=tm
+    if (!together && tm>249) together=tm
+    const elapsed=together ? tm-together : 0
+    if(v.event) await once('event-'+v.event.name,()=>shot('event-'+v.event.name))
+    if(tm>8 && tm<14) await once('investment',()=>shot('investment'))
+    if(tm>16 && tm<21) await once('finished',()=>shot('finished'))
+    if (v.teams[0].era>highest) {
+      highest=v.teams[0].era
+      await shot('era-'+(highest+1))
+    }
+    if(together && elapsed>6) await once('majors',()=>shot('majors'))
+    if(together && [18,31,47,72,108].some(t=>Math.abs(t-elapsed)<.6))
+      await once('front-'+Math.round(elapsed/5),()=>shot('front-'+Math.round(elapsed/5)))
+    if(f.camps.some(c=>c<2850)) await once('siege',()=>shot('siege'))
+    if(f.heroes.some(p=>p.back)) await once('takeover',()=>shot('takeover'))
+    await both(async(p,i)=>{
+      const hero=f.heroes[i], team=v.teams[i]
+      if(!hero.hp) return drive(i,[],[],f.tick)
+      const keys=[]
+      if(team.era>previous[i]) {
+        previous[i]=team.era
+        lastDecision[i]=tm+1.5
+      }
+      if(team.era>team.phase && team.available && !team.commitAt && ![team.primary,team.path,team.secondary][team.phase] && tm>=lastDecision[i]) {
+        lastDecision[i]=tm+3
+        await open(i,order[i][team.phase],f)
+      }
+      let goal=[905,780,false], want='follow'
+      if(v.sites[i].owner===i) {
+        if(!built[i] && tm<32) {
+          goal=[811,892,false]
+          if(team.focus?.action==='barracks' && team.focus.target===i) {
+            await p.screenshot({path:resolve(out,'barracks-'+languages[i]+'.png')})
+            await p.keyboard.press('g')
+            built[i]=true
+          }
+        } else if(tm<27) goal=[810,892,false]
+        else if(tm<57) goal=[1200,1150,true]
+        else if(!together) goal=[905,780,true]
+      }
+      if(!together && tm>33 && tm<43) want='hold'
+      if(!together && team.firstBow && !pins[i]) {
+        await p.keyboard.press('4')
+        pins[i]=true
+      }
+      if(!together && tm>110 && team.pin) keys.push('4')
+      if(together) {
+        if(elapsed<5) goal=[905,780,false]
+        else if(elapsed<29) {goal=[1650,930,true];want='charge'}
+        else if(elapsed<54) goal=[840,780,false]
+        else {
+          goal=elapsed<64?[1470,930,true]:elapsed<70?[1800,930,true]:[3110,930,false,76]
+          want='charge'
+        }
+        const rival=f.heroes[1-i]
+        const d=Math.hypot(hero.x-rival.x,hero.y-rival.y)
+        if (d<195&&tm-lastDash[i]>5) {
+          keys.push(d<80?'q':'e')
+          lastDash[i]=tm
+        }
+        if (team.horn>=100 && hero.back===0 && !hero.horn && d<450) keys.push('r')
+        if(d<90 && hero.stamina>50 && !hero.dash && hero.hp<225) keys.push('Space')
+        if (elapsed>78 && f.exposed[1-i] && (i?hero.x<402:hero.x>2918)) keys.push('j')
+      }
+      if (want!==hero.order) keys.push(want==='hold'?'2':want==='charge'?'3':'1')
+      await drive(i,walk(i,hero,...goal),keys,f.tick)
+    })
+    await wait(55)
+  }
+  assert.notEqual(f.outcome,null,'match did not finish')
+  await both((p,i)=>drive(i,[]))
+  await both(p=>p.locator('#app[data-stage=end]').waitFor())
+  await shot('result')
+  const perf=await both(p=>p.evaluate(()=>{
+    const a=window.framesSeen,d=a.slice(1).map((t,i)=>t-a[i]).sort((a,b)=>a-b)
+    return {fps:Math.round(1000*d.length/(a.at(-1)-a[0])),p95:d[Math.floor(d.length*.95)],over25:d.filter(n=>n>25).length}
+  }))
+  const end={seconds:f.tick/60, result:f.outcome,camps:f.camps,perf,teams:f.basin.teams}
+  console.log('END',JSON.stringify(end))
+  report.push(end)
+  await recap()
+  assert.deepEqual(errors,[])
+  assert(f.basin.teams.every(t=>t.era===3 && t.native),'one side missed deployment')
+}
+
+try {
+  await mkdir(out,{recursive:true})
+  const options={configFile:false,base:'./',worker:{format:'es'},logLevel:'error',
+    build:{target:'es2022',outDir:resolve(out,'bundle'),emptyOutDir:false},preview:{host,port,strictPort:true}}
+  await build(options)
+  signaling=await new Promise(ok=>PeerServer({host,port:port+1,path:'/'},ok))
+  website=await preview(options)
+  for(const [i,locale] of languages.entries()){
+    const browser=await chromium.launch({channel:process.env.PLAY_CHANNEL||'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+    browsers.push(browser)
+    const viewport=i?{width:1280,height:800}:{width:1440,height:900}
+    const p=await browser.newPage({locale,viewport})
+    p.on('pageerror',err=>errors.push([locale,err.message]))
+    await p.addInitScript(install,{seed,hosting:i===0})
+    await p.goto(origin)
+    pages.push(p)
+  }
+  await play()
+} catch(e) {
+  console.error(e)
+  await shot('failure').catch(()=>{})
+  await recap().catch(()=>{})
+  process.exitCode=1
+} finally {
+  await Promise.all(browsers.map(b=>b.close()))
+  await website?.close()
+  signaling?.close()
+  process.exit(process.exitCode||0)
+}

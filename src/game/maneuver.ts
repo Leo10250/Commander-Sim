@@ -1,3 +1,5 @@
+import { SMITH_INTERVAL } from './content'
+import { rotationGoal } from './rotation'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Formation } from './formation'
@@ -15,7 +17,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
-import { buildingRadius, fortification, waypoint } from './map'
+import { aroundAllies, buildingRadius, fortification, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
@@ -28,8 +30,8 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
     g = b.game
   const h = g.heroes[s],
     at = mark ?? CAMPS[e]
-  const damage = spec.damage * (t.phase === 3 && t.plan.secondary === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
-  const glow = t.phase === 3 && t.plan.secondary === 'arcane'
+  const damage = spec.damage * (t.phase === 3 && t.secondary === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
+  const glow = t.phase === 3 && t.secondary === 'arcane'
   const kind = spec.attack
   const big =
     kind === 'charge' ||
@@ -68,7 +70,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined) {
   } else {
     if (kind === 'arrow' || kind === 'shot') b.fight.tracer(kind, s, u, at)
     if (siege) {
-      b.land.hit(mark, kind === 'ram' ? 172 : damage * (spec.reach >= 100 ? 0.33 : 0.8), s)
+      b.land.hit(mark, kind === 'ram' ? 172 : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
     } else if ('id' in mark) {
       if (b.wild.damage(mark, Math.round(damage), s, false, false, u)) u.merit += 2
     } else if ('formation' in mark) {
@@ -247,18 +249,13 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         u.dir = Math.atan2(Math.sin(u.dir + Math.sign(delta) * 0.073), Math.cos(u.dir + Math.sign(delta) * 0.073))
       if (u.wait <= 0 && !turning) {
         hurt(b, u, mark)
-        if (smith) u.wait *= 0.9
+        if (smith) u.wait *= SMITH_INTERVAL
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
       if ((!recall || (blocked && !retreat)) && !pin && !u.duty) {
         tx = u.x
         ty = u.y
       }
-    }
-    if (u.pass > 0 && !pin && !u.duty && !segment && !retreat) {
-      u.pass -= dt
-      tx = u.x - dir * 86
-      ty = u.y + Math.sign(u.row) * 25
     }
     if (raid && u.retiring > 0) {
       tx = u.x - dir * 115
@@ -270,22 +267,18 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         ty = front.y + u.row * 3
       }
     }
+    const rotation = rotationGoal(b, u, advance, recall)
+    if (rotation) {
+      tx = rotation.x
+      ty = rotation.y
+    }
     if (pin && closeToLine && dist2(u, { x: tx, y: ty }) < 12 ** 2) {
       tx = u.x
       ty = u.y
     }
-    const goal = spec.air ? { x: tx, y: ty } : waypoint(u, { x: tx, y: ty }, b.freeze)
-    let dx = goal.x - u.x,
-      dy = goal.y - u.y
-    if (!close && !spec.air)
-      for (const p of b.buildings) {
-        if (!p.hp || !fortification(p.kind) || p.owner !== s || dist2(u, p) > 112 ** 2 || u.duty === p) continue
-        if ((p.x - u.x) * dx + (p.y - u.y) * dy <= 0 || p.kind === 'gate') continue
-        // Go around friendly walls, including the two wings of a fort.
-        if (Math.abs(p.x - u.x) < 73 && Math.abs(p.y - u.y) < buildingRadius(p.kind) + 25) {
-          dy += (u.y >= p.y ? 1 : -1) * Math.max(Math.abs(dx) * 1.45, 65)
-        }
-      }
+    const path = spec.air ? { x: tx, y: ty } : waypoint(u, { x: tx, y: ty }, b.freeze)
+    const goal = spec.air || close ? path : aroundAllies(u,path,b,s,u.duty)
+    const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
     const pace = u.speed * (d < 3 ? 0 : 1 / Math.max(26, d))
     let vx = dx * pace,

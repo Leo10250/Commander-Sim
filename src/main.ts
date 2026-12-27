@@ -6,7 +6,8 @@ import '@fontsource/barlow/latin-900.css'
 import './style.css'
 import './hud.css'
 import './basin.css'
-import { defaultPlan, EVENTS, family, readPlan, type EventName, type Path } from './game/content'
+import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
+import { nearEdit } from './game/map'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import type { Control } from './game/runner'
 import { unpack } from './game/wire'
@@ -15,6 +16,7 @@ import { Controls } from './input'
 import * as menu from './menu'
 import { Room, codeFrom, type LinkState, type Message, type Reason } from './room'
 import { Sound } from './sound'
+import { guidance } from './view/guidance'
 import { Hud } from './view/hud'
 import type { World } from './view/world'
 
@@ -49,14 +51,15 @@ let code = '',
   linked: LinkState = 'opening'
 function savedPlan() {
   try {
-    return readPlan(JSON.parse(setting('plan', 'null'))) ?? defaultPlan()
+    return migratePlan(JSON.parse(setting('plan', 'null')))
   } catch {
     return defaultPlan()
   }
 }
 let plan = savedPlan(),
   opponentPlan = defaultPlan()
-let drill: EventName | undefined
+save('plan', JSON.stringify(plan))
+let drill: EventName | 'intro' | undefined = setting('intro','') ? undefined : 'intro'
 let size: Army = 100,
   ready = false,
   again = false,
@@ -95,6 +98,14 @@ const controls = new Controls(field, {
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
+  interact,
+  edit,
+  editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
+  projects: (open) => hud.projects(open),
+  choose: (i) => {
+    const project = hud.project(i)
+    if (project) controls.action({ project })
+  },
   zoom: (by) => world?.zoomBy(by),
   point: (x, y) => world?.point(x, y),
   aim: (x, y) => world?.aim(x, y) ?? 0,
@@ -103,6 +114,18 @@ const controls = new Controls(field, {
     if (!room && active()) openMenu()
   },
 })
+
+function edit() {
+  const v=frame?.basin
+  if(!v||!frame) return
+  const editing=v.teams[side].editing>=0
+  const index=editing ? -1 : nearEdit(v,side,frame.heroes[side])
+  if(index>=0 || editing) controls.action({edit:index})
+}
+function interact() {
+  const focus = frame?.basin?.teams[side].focus
+  if (focus) controls.action({ interact: true, expect: { action: focus.action, target: focus.target, replaces:focus.replaces } })
+}
 
 function engineMessage(msg: Control) {
   engine?.postMessage(msg)
@@ -314,13 +337,14 @@ function run(n: Army, id: number, ms: number) {
   overlay = null
   ready = again = otherAgain = preparing = false
   stage = 'game'
+  guidance.start()
   world.reset(side, !size)
   rebuildHud()
   draw()
   if (host()) {
     setupWorker()
     room?.send({ type: 'start', size, round, countdown: ms })
-    const bot = { ...defaultPlan(), path: 'mythic' as const, secondary: 'industry' as const }
+    const bot = defaultPlan()
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]
     engineMessage({
       type: 'start',
@@ -328,8 +352,16 @@ function run(n: Army, id: number, ms: number) {
       round,
       size,
       paused: true,
-      scenario: { plans: [plan, room ? opponentPlan : bot], seed, drill: room ? undefined : drill },
+      scenario: {
+        plans: [plan, room ? opponentPlan : bot],
+        seed, drill: room || drill==='intro' ? undefined : drill,
+        intro: !room && drill==='intro',
+      },
     })
+    if (!room && size && drill==='intro') {
+      save('intro','1')
+      drill=undefined
+    }
   }
   countdown(ms)
   loop = requestAnimationFrame(animate)
@@ -568,10 +600,10 @@ async function copy(link: boolean) {
 function choose(key: string, value: string) {
   if (stage !== 'lobby' || (!host() && ready) || preparing) return
   if (key === 'matchEvent') {
-    drill = EVENTS.find((k) => k === value)
+    drill = value==='intro' ? 'intro' : EVENTS.find((k) => k === value)
   } else {
     const next = { ...plan, [key]: value }
-    if (key === 'path' && next.secondary === family(value as Path)) next.secondary = family(plan.path)
+    if (!['weapon', 'armor', 'specialty'].includes(key)) return
     const valid = readPlan(next)
     if (!valid) return
     plan = valid
@@ -579,7 +611,7 @@ function choose(key: string, value: string) {
   }
   draw()
   veil
-    .querySelector<HTMLElement>(key === 'path' ? '[data-path="' + plan.path + '"]' : '[data-pick="' + key + '"]')
+    .querySelector<HTMLElement>('[data-pick="' + key + '"]')
     ?.focus({ preventScroll: true })
 }
 document.addEventListener('change', (e) => {
@@ -634,8 +666,18 @@ document.addEventListener('click', (e) => {
     return
   }
   switch (act) {
-    case 'path':
-      if (el.dataset.path) choose('path', el.dataset.path)
+    case 'skipTip':
+      guidance.skip()
+      if (frame) hud.render(frame,room?.ping??0, settings.auto)
+      break
+    case 'resetTips':
+    case 'guidance':
+      if (act==='guidance') guidance.toggle()
+      else guidance.reset()
+      draw()
+      break
+    case 'landmark':
+      controls.choose(Number(el.dataset.index))
       break
     case 'pin':
       controls.action({ pin: true })
@@ -643,8 +685,11 @@ document.addEventListener('click', (e) => {
     case 'dispatch':
       controls.dispatch()
       break
+    case 'edit':
+      edit()
+      break
     case 'interact':
-      controls.action({ interact: true })
+      interact()
       break
     case 'join':
       stage = 'join'

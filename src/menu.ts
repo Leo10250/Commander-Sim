@@ -3,25 +3,20 @@ import {
   ARMORS,
   CLASSES,
   EVENTS,
-  FAMILIES,
-  FINALS,
-  PATHS,
-  TECHNIQUES,
   WEAPONS,
   duration,
-  family,
-  majorFor,
   type Loadout,
   type EventName,
 } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
+import { guidance } from './view/guidance'
 import { icon, crown, type Glyph } from './view/icons'
 
 export type Settings = { auto: boolean; reduced: boolean; audio: boolean }
 export type Setup = {
   plan: Loadout
-  drill?: EventName
+  drill?: EventName | 'intro'
   solo: boolean
   host: boolean
   size: Army
@@ -87,29 +82,11 @@ function fieldPlan(s: Setup) {
     `<label class="pick"><span>${t(label)}</span><select data-pick="${label}" ${locked ? 'disabled' : ''}>${values
       .map((v) => `<option value="${v}" ${key === v ? 'selected' : ''}>${t(v)}</option>`)
       .join('')}</select>${small ? '' : '<small>' + detail(key) + '</small>'}</label>`
-  const options = FAMILIES.filter((k) => k !== family(plan.path))
-  const index = PATHS.indexOf(plan.path)
   return `<section class="loadout"><h3>${t('outfit')}</h3>
       <div class="load-grid">${select('weapon', WEAPONS, plan.weapon)}${select('armor', ARMORS, plan.armor)}</div>
       ${select('specialty', CLASSES, plan.specialty)}
-      <div class="choose-path"><b>${t('primary')}</b>
-        <div class="paths">${FAMILIES.map(
-          (k, i) =>
-            `<div><small>${t(k)}</small>${PATHS.slice(i * 2, i * 2 + 2)
-              .map(
-                (
-                  p,
-                ) => `<button type="button" data-act="path" data-path="${p}" aria-pressed="${plan.path === p}" ${locked ? 'disabled' : ''}
-          title="${detail(FINALS[PATHS.indexOf(p)])}"><i class="mark m-${p}"></i>${t(p)}</button>`,
-              )
-              .join('')}</div>`,
-        ).join('')}</div>
-        <p class="plan-preview">${t(FINALS[index])} → ${t(majorFor(plan.path))}</p>
-      </div>
-      ${select('secondary', options, plan.secondary, true)}
-      <p class="tech-hint">${detail(TECHNIQUES[FAMILIES.indexOf(plan.secondary)])}</p>
-      ${s.solo ? select('matchEvent', ['randomEvent', ...EVENTS], s.drill ?? 'randomEvent', true) : ''}
-      <p class="plan-note">${t('presetTip')}</p>
+      ${s.solo ? select('matchEvent', ['intro','randomEvent', ...EVENTS], s.drill ?? 'randomEvent', true) : ''}
+      <p class="plan-note">${t('choiceTip')}</p>
     </section>`
 }
 
@@ -179,9 +156,9 @@ export function guide() {
       ${item('W A S D', 'walk')}${item('Shift + W A S D', 'march')}${item(t('mouse'), 'target')}
       ${item(t('leftClick') + ' / J', 'attackInfo')}${item(t('rightClick') + ' / K', 'blockInfo')}
       ${item(t('space'), 'dashInfo')}${item('Q', 'bashInfo')}${item('E', 'rushInfo')}${item('R', 'hornInfo')}
-      ${item('F', 'auto')}${item('1 / 2 / 3', 'explainOrders')}${item('4', 'pinKey')}${item('T', 'tKey')}${item('G', 'use')}${item(t('scroll') + ' / ±', 'zoom')}${item('Esc', 'menu')}
+      ${item('F', 'auto')}${item('1 / 2 / 3', 'explainOrders')}${item('4', 'pinKey')}${item('T', 'tKey')}${item('G', 'use')}${item('X','editKey')}${item(t('scroll') + ' / ±', 'zoom')}${item('Esc', 'menu')}
     </dl><article class="order-guide"><h3>${t('orders')}</h3><p>${t('ordersTip')}</p></article></div>
-    <div class="tips">${row('trackpad', ['moveTip', 'autoTip'])}${row('combat', ['guardTip', 'powerTip', 'axeTip'])}${row('army', ['campTip', 'respawnTip', 'winTip'])}${row('goals', ['dispatchTip', 'goalsTip', 'buildTip'])}${row('primary', ['pathTip', 'rankTip', 'worldTip'])}</div>
+    <div class="tips">${row('trackpad', ['moveTip', 'autoTip'])}${row('combat', ['guardTip', 'powerTip', 'axeTip'])}${row('army', ['campTip', 'respawnTip', 'winTip'])}${row('goals', ['dispatchTip', 'goalsTip', 'buildTip', 'editTip'])}${row('primary', ['pathTip', 'rankTip', 'worldTip'])}</div>
   </div>`,
     'closeHelp',
     'guide',
@@ -193,6 +170,8 @@ export function pause(solo: boolean, settings: Settings, host: boolean) {
     solo ? 'paused' : 'menu',
     `${solo ? '' : `<p class="status">${t('unpaused')}</p>`}
    ${toggle('auto', settings.auto)}${toggle('reduced', settings.reduced)}
+   <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
+   <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
    ${btn('resume', 'resume', true)}${btn('help', 'controls')}
    ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
    <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,

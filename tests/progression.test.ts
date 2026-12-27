@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { field } from './fixture'
 import { Button, CAMPS, HERO_HP, RETURN_TIME, SIDES, dist2, neutral } from '../src/game/model'
 import {
+  FAMILIES,
   FINALS,
+  migratePlan,
   LANDMARKS,
   MILESTONES,
   PATHS,
@@ -15,7 +17,6 @@ import {
   majorFor,
   readPlan,
   type Building,
-  type Path,
 } from '../src/game/content'
 import { choices, online } from '../src/game/map'
 import { attackShape } from '../src/game/weapons'
@@ -44,7 +45,11 @@ test('independent 65s and 90s advances, no farming and no simultaneous global up
 })
 
 test('G queues the physical landmark from a village, retains the economic slot and falls back to camp', () => {
-  const { b, blue, hero, input, tick } = field(100)
+  const { b, blue, hero, input, tick, right, left } = field(100)
+  assert(!choices(b,0).some(p=>p.action==='lodge'))
+  blue.points=100
+  tick(4)
+  b.creatures=[]
   const village = b.sites[0]
   village.owner = 0
   const p = choices(b, 0).find((c) => c.target === 0 && c.action === 'lodge')!
@@ -52,11 +57,16 @@ test('G queues the physical landmark from a village, retains the economic slot a
   Object.assign(hero, { x: p.x, y: p.y })
   input({ interact: true, press: Button.attack, dx: 1 })
   tick(2)
-  assert.equal(blue.queued, 0)
-  assert.equal(family(blue.plan.path), 'savage')
+  assert(blue.commitAt>0)
+  assert.equal(blue.primary, null)
   assert.equal(hero.act, 'light')
   assert(choices(b, 0).some((c) => c.action === 'barracks' && c.target === 0))
-  village.owner = 1
+  tick(96)
+  assert.equal(blue.primary,'savage')
+  for(const u of left) Object.assign(u,CAMPS[0])
+  Object.assign(hero,CAMPS[0])
+  for(const u of right.slice(0,10)) Object.assign(u,{x:village.x,y:village.y})
+  Object.assign(village,{raising:1,progress:0.995})
   blue.points = MILESTONES[2]
   tick(12)
   const lodge = b.buildings.find((q) => q.kind === 'lodge')
@@ -66,12 +76,18 @@ test('G queues the physical landmark from a village, retains the economic slot a
   assert(!choices(b, 0).some((c) => c.action === 'foundry'))
 })
 
-for (const path of PATHS) {
-  test(path + ' trains one major, one limited secondary, and retains technology through a raid', () => {
-    const secondary = family(path) === 'industry' ? 'arcane' : 'industry'
-    const { game, b, blue, left, tick } = field(40, { path, secondary }, 'merchant')
+for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(path))) {
+  test(path + ' with ' + secondary + ' trains one major, one limited secondary, and retains technology through a raid', () => {
+    const { game, b, blue, left, tick, input } = field(40, {}, 'merchant')
     blue.points = 280
-    tick(60 * 74)
+    tick(8)
+    assert.equal(blue.primary,null)
+    for(const [index,action] of [LANDMARKS[FAMILIES.indexOf(family(path))],FINALS[PATHS.indexOf(path)],TECHNIQUES[FAMILIES.indexOf(secondary)]].entries()) {
+      input({project:{action,target:-1}})
+      for(let i=0;i<40 && blue.phase===index;i++) tick(60)
+      assert.equal(blue.phase,index+1)
+      if(index===1) assert(blue.major>=0)
+    }
     const structures = b.buildings.filter((v) => v.owner === 0 && online(v))
     const count = (keys: readonly string[]) => structures.filter((v) => keys.includes(v.kind)).length
     assert.equal(blue.era, 3)
@@ -94,12 +110,12 @@ for (const path of PATHS) {
     assert.equal(game.army.reserves[0], 20)
     const received = unpack(pack(game))
     assert.equal(received.armies[0][major.slot].kind, major.kind)
-    assert.equal(received.basin!.teams[0].plan.secondary, secondary)
+    assert.equal(received.basin!.teams[0].secondary, secondary)
   })
 }
 
 test('a captured tank needs a real crew and uses both slots without granting a blueprint or a new wreck', () => {
-  const { b, hero, blue, game, input, tick, left } = field(100, { path: 'horde', secondary: 'arcane' })
+  const { b, hero, blue, game, input, tick, left } = field(100)
   const path = { ...blue.plan }
   const factory = b.land.add(1, -1, 'factory', hero, true)
   b.land.hit(factory, 4000, 0)
@@ -115,6 +131,7 @@ test('a captured tank needs a real crew and uses both slots without granting a b
   assert.equal(crew.kind, 'tank')
   assert.equal(game.army.count(hero), 100)
   assert.deepEqual(blue.plan, path)
+  assert.equal(blue.primary,null)
   assert(!b.buildings.some((p) => p.owner === 0 && p.kind === 'factory'))
   b.land.drop('egg', hero)
   assert.equal(choices(b, 0).find((c) => c.action === 'egg')?.blocked, 'full')
@@ -205,8 +222,10 @@ test('loadout options affect reach, tempo, armor, and specialized abilities', ()
 })
 
 test('invalid plans and out-of-bounds requests cannot set resources or positions', () => {
-  assert(!readPlan({ ...defaultPlan(), path: 'stellar' as Path }))
-  assert(!readPlan({ ...defaultPlan(), secondary: 'industry' }))
+  const old = { ...defaultPlan(),path:'alien',secondary:'savage',weapon:'bow' as const }
+  assert(!readPlan(old))
+  assert(!readPlan({...old, path:'stellar'} as typeof old))
+  assert.deepEqual(migratePlan(old),{...defaultPlan(),weapon:'bow'})
   assert.deepEqual(readPlan({ ...defaultPlan(), era: 3 } as ReturnType<typeof defaultPlan>), defaultPlan())
   assert.equal(cleanInput({ ...neutral(), dispatch: { x: Infinity, y: 90 } })?.dispatch, undefined)
   assert.deepEqual(cleanInput({ ...neutral(), dispatch: { x: -80, y: -200 } })?.dispatch, { x: 34, y: 34 })

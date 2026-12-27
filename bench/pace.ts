@@ -1,5 +1,8 @@
+import { appendFileSync } from 'node:fs'
+import { observe } from './engagements'
 import { Battle } from '../src/game/battle'
-import { defaultPlan } from '../src/game/content'
+import { remotePlots } from '../src/game/map'
+import { defaultPlan, isProject } from '../src/game/content'
 import {
   Button,
   CAMPS,
@@ -22,13 +25,11 @@ type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
   const g = new Battle(size, 1, {
-    plans: [
-      defaultPlan(),
-      loadouts === 'equal' ? defaultPlan() : { ...defaultPlan(), path: 'mythic', secondary: 'industry' },
-    ],
+    plans: [defaultPlan(),defaultPlan()],
     seed,
   })
   const b = g.basin!
+  const observer = observe(g)
   const events = new Set<string>()
   const reports = SIDES.map(() => ({ eras: [] as string[], firstBow: 0, firstBreach: 0, firstMajor: 0, peak: 0 }))
   const start = g.camps[0]
@@ -36,6 +37,14 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     const h = g.heroes[s],
       cmd = neutral(),
       sec = g.tick / 60
+    const team = b.teams[s]
+    if (g.tick % 60 === 0 && h.hp && !team.commitAt && team.era > team.phase &&
+        choice !== 'none' && (choice !== 'late' || team.era === 3)) {
+      const mythic = (loadouts === 'mixed' && s === 1) || (loadouts === 'swap' && s === 0)
+      const intent = mythic ? ['sanctuary','roost','plating'] : ['foundry','factory','enchant']
+      const plot = remotePlots(b,s,h).find((p) => intent.includes(p.action))
+      if (plot) cmd.project = {target:plot.target,action:plot.action}
+    }
     if (strategy === 'charge') {
       if (!g.tick) cmd.order = 'charge'
       g.input(s, cmd)
@@ -68,7 +77,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       if (sec === 166) cmd.order = 'follow'
       if (sec === 48) cmd.dispatch = { x: MID.x, y: 285 }
     }
-    if (g.tick % 60 === 0 && b.teams[s].focus) cmd.interact = true
+    if (g.tick % 60 === 0 && !cmd.project && team.focus && !isProject(team.focus.action)) cmd.interact = true
     if (g.tick % 360 === 35 && g.army.closest(foe(s), h, 240)) cmd.press = Button.rush
     if (g.tick % 540 === 134) cmd.press = Button.horn
     g.input(s, cmd)
@@ -80,6 +89,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     g.advance(against === 'ai')
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
+      observer.sample()
       const data = pack(g)
       peak = Math.max(peak, data.byteLength)
       const f = unpack(data)
@@ -96,6 +106,11 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
+  const sides = SIDES.map(observer.result)
+  if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
+    size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
+    events:[...events],peak,sides
+  })+'\n')
   const describe = (s: Side) => {
     const r = reports[s]
     return [
@@ -105,6 +120,8 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       r.firstBreach,
       g.army.count(g.heroes[s]),
       g.heroes[s].downs,
+      sides[s].fights,
+      sides[s].active,
     ].join(' | ')
   }
   console.log(
@@ -122,7 +139,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     ].join('  '),
   )
 }
-const [arg = '100', rng = '127', only = 'all', loadouts = 'mixed'] = process.argv.slice(2)
+const [arg = '100', rng = '127', only = 'all', loadouts = 'mixed', choice = 'now'] = process.argv.slice(2)
 // Keep the same 32 maps across balance passes. The first eight were
 // used for the opening experiments, followed by 24 widely spaced seeds.
 const seeds =
@@ -131,7 +148,8 @@ const seeds =
     : rng.split(',').map(Number)
 if (seeds.some((n) => !Number.isSafeInteger(n) || n < 0 || n > 0xffffffff))
   throw Error('Expected integer map seeds or audit')
-if (loadouts !== 'mixed' && loadouts !== 'equal') throw Error('Expected mixed or equal')
+if (!['mixed','equal','swap'].includes(loadouts)) throw Error('Expected mixed, equal or swap')
+if (!['now','none','late'].includes(choice)) throw Error('Expected now, none or late')
 const size = Number(arg)
 if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100 or 250')
 const cases: [Policy, Against][] = [
@@ -142,7 +160,7 @@ const cases: [Policy, Against][] = [
   ['escort', 'escort'],
 ]
 console.log(
-  'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs] per side · Events · Peak sample bytes',
+  'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs | late fights | exchange seconds] per side · Events · Peak sample bytes',
 )
 const chosen = cases.filter(([a, b]) => only === 'all' || only === a + '-' + b)
 if (!chosen.length) throw Error('Unknown play policy pair')

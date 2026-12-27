@@ -1,0 +1,46 @@
+# Progression and Discovery v1 · Implementation log / 实施记录
+
+**Branch** `feature/progression-discovery-v1` · **baseline** `feature/alder-basin` at `3161b4b` · **Release** local only / 仅在本地开发
+
+[Design](PROGRESSION.md) · [设计规范](PROGRESSION.zh-CN.md) · [Verification](PROGRESSION-TESTS.md) · [验证计划](PROGRESSION-TESTS.zh-CN.md)
+
+Follow the dated checkpoints below. Preserve existing working files, validate each priority through play before the next, and keep the published demo unchanged. / 保留工作区资料，每阶段先完成试玩验证再推进下一阶段，不变更已发布版本。
+
+| Stage | Scope / 范围 |
+| --- | --- |
+| P0 | 32 HUD / 战斗界面 · 33 contextual teaching / 引导 · 34 building feedback / 建筑反馈 · 35 choices / 文明选择 · 36 milestones / 晋升 · 37 visual evolution / 视觉演进 · 38 survival / 生存节奏 |
+| P1 | 39 territory / 领地 · 40 orders / 军令 · 41 commander / 统帅 · 42 crowds and majors / 混战与主力 |
+| P2 | 43 Chronicle / 编年史 · 44 veterans / 老兵 · 45 opportunities / 遭遇科技 |
+| X1 | No reserve split without depletion evidence / 仅在有兵力耗尽证据时对照测试 |
+
+## Baseline · 2026-12-27 UTC
+
+- Read the handoff and six design references. Switched from the exact baseline with both existing README changes and all untracked planning files preserved. Archived an isolated comparison under `.local/v1/baseline`. / 已核对设计及基线，保留原有资料，建立独立对照副本。
+- Node 22.23.3. Baseline unit tests 93/93. Initial step + encode p95 at 40/100/250 per side was 0.777/1.075/2.441 ms. Peak packets were 9,404/11,360/17,631 bytes. Re-run in the same environment for comparison. / 基线单测全部通过，保留同环境复测数据。
+- Start with 38. Instrument actual exchanges against the historical build, then isolate rotation and local withdrawal before changing progression. No change to manpower, wave cadence, thresholds or camp HP. / 从第 38 项开始，先测实际交锋，再单独测试伤兵轮换和局部撤退。保留总兵力、增援频率、时代门槛和主营生命值。
+
+## P0 · Isolate 38 and 35 / 分项实验
+
+- Updated the local origin and project references to Leo10250/Commander-Sim after the rename. No push or publish. / 已更新仓库地址，未推送或发布。
+- Added a benchmark-only exchange observer. Ran 40, 100 and 250 per side, five matched policies each, seed 127. Initial 0/1/2+ opportunities per side were 7/22/1 on the archived baseline, 6/21/3 with rotation alone and 5/23/2 with the new preparation rules. Sides with 90+ seconds left on first deployment rose from 16 to 22 of 30. Major loss or one continuous battle still dominates. Keep the original thresholds and finite budget while testing genuine disengagement and counterattacks. / 同种子分组比较，主力有 90 秒以上可用时间的阵营由 16 增至 22，但仍多为一次连续交锋或主力战损，继续检验脱战和反击。暂不引入 X1。
+- Independent baseline two-client play measured 144 Hz presentation at 250 per side and spotted a clipped F key. See .local/v1/browser-findings.md. / 独立双端基线试玩发现 F 键提示重叠。
+- 35 under way. Protocol 6, gear-only loadouts, host-validated sequential choices and a 1.5 s replacement window before actual work. No automatic human path. / 第 35 项开发中，协议版本 6，开工前 1.5 秒可改选。
+
+## P0 · HUD, order input and first browser check / 界面、选路和初步试玩
+
+- 32–36 integrated with an initial responsive layout. The first Chromium practice round captured Ashwick, built on G, pinned and charged during a Blood Moon. Screenshot inspected at 1280 × 760. F now sits with auto-attack under the map. Corrected a hidden pixel icon and restored order acknowledgements. / 英文练习局实际占领村庄、施工、留守、冲锋并触发血月，已检查截图并修正图标和提示。
+- 35 removed route defaults and migrated old gear. The 12 legal final/secondary combinations now send explicit orders in tests. The capture-loss test originally had a live guard at its synthetic friendly site. Removed guards only in that fixture and confirmed a hostile occupation relocates the work. / 全部 12 种组合使用真实指令，修正了测试据点守卫条件。
+- 37 first silhouettes, army roles and capture visuals in progress. 38 four-seed 100-side preparation audit gave 7/30/3 opportunities, swap gave 8/26/6. A 1,200 s escort timeout had a scripted player wedged against its own castle wing. Improving AI navigation and local withdrawal, retaining unassisted player input and legacy controls as a comparison. / 时代外观制作中。100 人四种子对局与互换路线仍以单次交战居多。发现直线脚本在己方城墙卡住，调整自主寻路。
+
+## P0 · 37–38 and 34 follow-up / 视觉、生存及建筑补充
+
+- Captured a seeded 100 v 100 local room in two production Chromium processes at 1440 × 900 and 1280 × 800. English host and Simplified Chinese guest both built barracks. Verified the 50 → 70 reserve change and different explicit routes. Compared common era art and the HUD through Strongholds. / 生产构建双端试玩，实际建造兵营并验证双方预备兵从 50 到 70，检查了时代区分及自主选路。
+- Hardened AI and autonomous steering around friendly fortifications. With a counterattack after retreat, the original 15 scenarios showed 5/19/6 sides with 0/1/2+ opportunities, and two tiebreaks. Only one side reached IV empty. The reserve split stays off. / 调整友军工事绕行及电脑撤退反击后，原 15 局中分别有 5/19/6 方经历 0/1/2 次以上交锋，仅一方到达 IV 时无兵。保留原预备兵制度。
+- Additional user request for 34. Explain ordinary building capacity, future slots and independent landmark lock on the field. Walk next to an owned ordinary structure, press X to review, G to remove on that plot or replace at another, X/Esc to cancel. Host validates site, occupancy, workers and exact intent. Reuse vacant records, retire attached wings and preserve spent barracks bonus. Six focused rule tests passed. Browser checks pending. / 用户补充第 34 项。显示建筑名额、时代 III 增额和地标独立锁定。X 进入改建，在原址按 G 拆除或到新地块按 G 改建，X 或 Esc 取消。房主核对意图、据点与工人，回收空位及附属墙体，不重复发兵。已通过六项规则测试，待双端复测。
+
+## P0 verified · 2026-12-27 05:15 UTC / P0 验证与新需求
+
+- Controls-only production game in two Chrome processes, seed 127, 100 per side. Entered by room code. English Blue chose Modern and enchantment, Chinese Red chose Mythic and plating. Both deployed majors at 168 s, engaged, withdrew, attacked again and used up reserves. Blue took the camp at 538.6 s. Both averaged 144 FPS with 7 ms p95 rAF. This is automated play on a single Windows machine. / 双端正式构建用房间码连接，现代与神话均自主出战。双方交锋、撤回并再次进攻，预备兵耗尽后蓝方于 538.6 秒摧毁主营。单台 Windows 电脑实际运行两个浏览器，由脚本操作。
+- 118 tests and typecheck passed. Six pre-existing and four new Playwright checks passed, including the guest cancelling, changing and demolishing a plot, storage denial, keyboard shortcuts and reconnect during construction. Independent code review reproduced errors in cap timing, displaced plots, sole workers, training, career transfer, takeover HP, previews, tip memory, protocol bounds and exchange measurement. Corrected the failing cases. Replayed all 216 builder routes with zero stalls after initially observing 29. 2,850 mirrored steering checks passed in independent review. / 118 项单测、类型检查、10 项浏览器测试通过。独立代码审查发现并复测名额、换主、工人、兵种、接管、提示、协议与统计问题。修正友军导航后，216 条工人路径由 29 条卡死降至 0。
+- Measurement revision. Restrict exchanges to nearby contacts before splitting at ten seconds. Attribute the last hit on a stolen major to the actual deployment. Count contested siege damage and reject unopposed camp hits. Rerun the original archive with the same observer. / 交锋先按位置筛选再分段，正确识别缴获单位阵亡和有守军还击的攻城，按同一口径复跑旧版。
+- At 05:14 UTC the user approved a scope extension. Keep the finite P0 checkpoint as control A. Add 46 skills, 47 continuous recruitment, 48 fortifications, 49 tactical squads and 50 balanced integration. The new economy replaces the one-off award and strict finite supply. X1 remains off. Keep P1 and P2 in scope. Source request preserved privately under .local/v1/approved-extension.txt. / 05:14 收到扩展需求，保留有限预备兵对照组，增加 46 技能、47 持续征募、48 城防、49 分兵、50 综合验证。持续征募取代一次性兵营和有限预备兵，X1 关闭，保留原 P1 和 P2。

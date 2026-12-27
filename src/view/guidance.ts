@@ -1,0 +1,123 @@
+import { isSupport, type Site } from '../game/content'
+import { captureNeeded, keyVillage, nextProjects, remotePlots, SITE_RADIUS, town, workingTech } from '../game/map'
+import { CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { save, setting, t } from '../i18n'
+import { join, say, siteName } from './insight'
+
+export function danger(f: Frame, s: Side) {
+  const h=f.heroes[s], e=foe(s), chop=f.chops[e], enemy=f.heroes[e]
+  return !h.hp || h.hurt>0 || (enemy.hp>0 && dist2(enemy,h)<142**2) ||
+    !!(chop && f.armies[e][chop.slot] && dist2(h,f.armies[e][chop.slot])<151**2) ||
+    !!f.basin?.zones.some(z=> z.owner!==s && z.kind!=='ward' &&
+      ((h.x-z.tx)**2+(h.y-z.ty)**2<(z.radius+86)**2 || dist2(h,z)<(z.radius+74)**2))
+}
+export type Lesson = 'village' | 'build' | 'pin' | 'charge' | 'family' | 'branch' | 'outside' | 'siege' | 'salvage' | 'major' | 'threat' | 'breach'
+const known = new Set<Lesson>(setting('learned-v1','').split(',').filter(Boolean) as Lesson[])
+function learned(id: Lesson) {
+  if(known.has(id)) return
+  known.add(id)
+  save('learned-v1',[...known].join(','))
+}
+export const winText = () => say('Destroy the enemy camp','摧毁敌方主营')
+const next = (p:Vec,q:Vec) => dist2(p,q)
+function closest(h:Vec,sites:Site[]) {
+  return sites.sort((a,b)=>next(h,a)-next(h,b))[0]
+}
+// UI state belongs to the person playing, never to the host's match.
+class Guidance {
+  enabled=setting('guidance','1')==='1'
+  current?:Lesson
+  marker?:Vec
+  private skipped = new Set<Lesson>()
+  private pinSeen=false
+  private chargedAfterPin=false
+  private seenTraining=false
+  private lastTip=0
+  private lastId?:Lesson
+  start() {
+    this.skipped.clear()
+    this.current=this.lastId=this.marker=undefined
+    this.pinSeen=this.chargedAfterPin=this.seenTraining=false
+    this.lastTip=0
+  }
+  toggle() {
+    this.enabled=!this.enabled
+    save('guidance',this.enabled?'1':'0')
+    this.current=this.marker=undefined
+  }
+  reset() {
+    this.start()
+    known.clear()
+    save('learned-v1','')
+    if(!this.enabled) this.toggle()
+  }
+  skip() {
+    if(this.current) this.skipped.add(this.current)
+    this.current=this.marker=undefined
+  }
+  suggest(f:Frame,s:Side) {
+    this.marker=this.current=undefined
+    const v=f.basin!, team=v.teams[s], h=f.heroes[s], e=foe(s)
+    const villages=v.sites.filter(p=>town(p)&&p.owner===s)
+    if (villages.length) learned('village')
+    if (team.completion || v.buildings.some(b=>b.owner===s && b.site>=0 && !['bastion','wall'].includes(b.kind))) learned('build')
+    if(team.pin) {
+      this.pinSeen=true
+      if (team.pinned) learned('pin')
+    }
+    if (h.order==='charge'&&this.pinSeen) this.chargedAfterPin=true
+    if (this.chargedAfterPin) learned('charge')
+    if (team.primary) learned('family')
+    if (team.path) learned('branch')
+    if (team.secondary) learned('outside')
+    if (team.major>=0) learned('major')
+    if (team.asset || v.loot.some(l=>l.owner===s)) learned('salvage')
+    if (f.exposed[e] && f.camps[e]<CAMP_HP) learned('breach')
+    if (f.armies[s].some(u=>u.hp && u.kind && ['ram','catapult'].includes(u.kind))) learned('siege')
+    if (!this.enabled || danger(f,s) || f.exposed[s] || (v.event && !v.event.active)) return ''
+    const allow=(id: Lesson)=>!known.has(id)&&!this.skipped.has(id)
+    const offer=(id:Lesson,value:string,point?:Vec)=>{
+      if(id!==this.lastId) { this.lastId=id;this.lastTip=f.tick }
+      // Sustained suggestions yield to the objective periodically.
+      if((f.tick-this.lastTip)%840>635) return ''
+      this.current=id
+      this.marker=point
+      return value
+    }
+    const prize=v.loot.find(l=>l.owner===-1&&dist2(l,h)<270**2&&!team.asset&&(!['salvage','egg'].includes(l.kind)||team.major<0))
+    if(prize&&allow('salvage')) return offer('salvage',join(t(prize.kind),say('Tap G and cover the crew','轻按 G 并掩护回收人员')),prize)
+    if (f.exposed[e] && allow('breach')) return offer('breach',say('Camp exposed · Press the attack','敌营门户已开 · 追击'))
+    if (v.teams[e].major>=0 && allow('threat')) {
+      if(this.lastId==='threat' && f.tick-this.lastTip>420) learned('threat')
+      else return offer('threat', say('Enemy major · Dodge marked hits','敌方主力已出战 · 闪避攻击标记'))
+    }
+    const near = closest(h, v.sites.filter(p=>town(p) && p.owner!==s && dist2(h,p)<(SITE_RADIUS+41)**2))
+    const first=near??closest(h,v.sites.filter(p=>p.owner!==s && keyVillage(p)))
+    if(first && allow('village')) {
+      const inside=first.inside?.[s]??0
+      const text=near?(first.guarded?say('Defeat the guards','击败守卫'):first.contested?say('Clear enemy defenders','消灭守军'):
+        team.ground && inside<captureNeeded(team.ground)?say('Bring troops inside the ring','带兵进入占领圈'):say('Stay inside the ring','守住占领圈')):
+        join(say('Lead your troops to ','带兵占领')+t(first.name), f.tick<900&&say('WASD move · F auto','WASD 移动 · F 自动攻击'))
+      return offer('village',text,first)
+    }
+    if (villages.length && allow('build') && team.available && !team.completion) {
+      const town=closest(h,villages.filter(p=>!p.contested && p.name!=='keep'))
+      if (town && dist2(h,town)<385**2) return offer('build',say('Compare plots · Tap G to build','比较地块 · 轻按 G 施工'),town)
+    }
+    const support=f.armies[s].some(u=>u.hp>0 && !u.detached && u.kind && isSupport(u.kind))
+    if (team.firstBow && support) this.seenTraining=true
+    if (this.seenTraining&&support&&allow('pin') && !team.pin && !this.pinSeen)
+      return offer('pin',say('4 pins support · 3 advances infantry','4 远程留守 · 3 步兵冲锋'))
+    if (support&&team.pin&&allow('charge') && !this.chargedAfterPin)
+      return offer('charge',say('3 advances infantry · 1 recalls all','3 步兵冲锋 · 1 全军归队'))
+    const id=(['family','branch','outside'] as const)[team.phase]
+    if (id && allow(id) && !team.commitAt && team.available && nextProjects(team).length && workingTech(v,s)===team.phase) {
+      const opts=remotePlots(v,s,h)
+      if (opts.length) return offer(id,join(siteName(v,opts[0].target),say('Tap G here or hold G anywhere','到地基按 G 或随处长按 G')),opts[0])
+    }
+    if (team.era>=2 && allow('siege') && f.count[s]) return offer('siege',say('Protect rams to break gates','掩护冲车撞破城门'))
+    if (team.path && team.era>=2 && team.phase>=2 && allow('major') && !team.native && team.crew<0 && team.major===-1) return offer('major',say('Keep a crew free for Era IV','留出一名士兵供时代 IV 出战'))
+    return ''
+  }
+}
+export const guidance = new Guidance()

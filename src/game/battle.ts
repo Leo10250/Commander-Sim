@@ -1,7 +1,7 @@
 import { Basin } from './basin'
 import { TYPES, duration, type Scenario } from './content'
 import { attackShape, inShape } from './weapons'
-import { buildingRadius, waypoint } from './map'
+import { aroundAllies, buildingRadius, waypoint } from './map'
 import { Army, type Infantry } from './army'
 import {
   AXE,
@@ -141,7 +141,10 @@ export class Battle {
       press: previous.press | cmd.press,
       order: cmd.order ?? previous.order,
       pin: cmd.pin || previous.pin,
+      edit: cmd.edit ?? previous.edit,
       interact: cmd.interact || previous.interact,
+      expect: cmd.interact ? cmd.expect : previous.expect,
+      project: cmd.project ?? previous.project,
       dispatch: cmd.dispatch ?? previous.dispatch,
       squadOrder: cmd.squadOrder ?? previous.squadOrder,
     }
@@ -378,7 +381,7 @@ export class Battle {
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
-    if (this.basin && (cmd.order || cmd.interact || cmd.pin || cmd.dispatch || cmd.squadOrder))
+    if (this.basin && (cmd.order || cmd.project || cmd.edit!==undefined || cmd.interact || cmd.pin || cmd.dispatch || cmd.squadOrder))
       this.basin.command(h, cmd, angle)
     if (cmd.order && this.size) this.army.command(h, cmd.order, this.tick)
     h.hurt = elapse(h.hurt)
@@ -609,10 +612,19 @@ export class Battle {
     const destination = this.basin?.botOrder(cmd) ?? camp
     const obstacle = this.basin?.buildings.find((b) => b.hp && b.owner === 0 && dist2(b, h) < 124 ** 2)
     const neutralEnemy = this.basin?.creatures.find((m) => m.hp && dist2(m, h) < 132 ** 2)
-    const target =
+    const route = this.basin ? aroundAllies(h,waypoint(h, destination, this.basin.freeze),this.basin,1) : camp
+    const target = this.basin?.botReturning ? route :
       (player.hp && dist2(h, player) < 265 ** 2) || !this.size
         ? player
-        : (victim ?? neutralEnemy ?? obstacle ?? (this.basin ? waypoint(h, destination, this.basin.freeze) : camp))
+        : (victim ?? neutralEnemy ?? obstacle ?? route)
+    if(this.basin?.botReturning) {
+      cmd.aim = facing(h,route)
+      cmd.dx=Math.cos(cmd.aim)
+      cmd.dy=Math.sin(cmd.aim)
+      if (victim && !h.dash && h.stamina>=30) cmd.press |= Button.dash
+      this.input(1,cmd)
+      return
+    }
     if (this.basin) cmd.auto = true
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
@@ -666,7 +678,9 @@ export class Battle {
       this.control(h, this.inputs[s])
       this.inputs[s].press = 0
       this.inputs[s].order = undefined
+      this.inputs[s].edit = undefined
       this.inputs[s].pin = this.inputs[s].interact = undefined
+      this.inputs[s].expect = this.inputs[s].project = undefined
       this.inputs[s].dispatch = undefined
       this.inputs[s].squadOrder = undefined
     }

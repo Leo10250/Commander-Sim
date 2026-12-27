@@ -1,3 +1,4 @@
+import { rotateWounded } from './rotation'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import {
@@ -14,7 +15,7 @@ import {
   type Vec,
 } from './model'
 import { TYPES, machine, type HazardKind, type Mob, type Owner, type Structure, type Zone } from './content'
-import { buildingRadius, fortification, online, isWater } from './map'
+import { buildingRadius, fortification, online, isWater, shotRange } from './map'
 import { attackShape, inShape, segment } from './weapons'
 
 type Source = Infantry | Mob | Structure | Fighter
@@ -147,7 +148,7 @@ export class Skirmish {
       power *= 0.3
     if (u.kind === 'tank') power *= Math.cos(facing(u, from) - u.dir) < -0.45 ? 1.7 : 0.68
     if (u.kind === 'dragon' && u.retiring > 0) power *= 1.65
-    if (t.phase === 3 && t.plan.secondary === 'industry') power *= 0.85
+    if (t.phase === 3 && t.secondary === 'industry') power *= 0.85
     if (this.ward(side, u)) power *= 0.67
     if (!melee && u.kind === 'pike' && u.wait < 0.5) power *= 0.92
     return Math.max(1, Math.round(power))
@@ -156,22 +157,14 @@ export class Skirmish {
     if (!u.hp) return false
     const b = this.b
     const dmg = this.defend(u, power, from, player)
-    const wasStable = u.hp > TYPES[u.kind].hp * 0.4
+    const wasStable = u.hp > TYPES[u.kind].hp * 0.5
     if (!player) b.game.army.hitTroop(b.game, u, dmg)
     else {
       u.hp = Math.max(0, u.hp - dmg)
       u.hurt = 0.13
       if (!u.hp) b.game.fallen(u)
     }
-    if (
-      wasStable &&
-      u.hp &&
-      u.hp <= TYPES[u.kind].hp * 0.4 &&
-      TYPES[u.kind].job === 'line' &&
-      !TYPES[u.kind].major &&
-      b.game.heroes[u.side].order !== 'hold'
-    )
-      u.pass = 1.25
+    if (wasStable && u.hp && u.hp <= TYPES[u.kind].hp * 0.5) rotateWounded(b,u,from)
     return !u.hp
   }
   private impact(z: Zone, hit: Impact) {
@@ -205,7 +198,7 @@ export class Skirmish {
         for (const post of b.buildings) {
           if (post.owner !== s || !post.hp || !affected(z, post, buildingRadius(post.kind))) continue
           if (z.owner === -1 && k === 'beam') b.land.disable(post, 8)
-          else b.land.hit(post, p * (k === 'shell' ? 7 : 2), z.owner)
+          else b.land.hit(post, p * (k === 'shell' ? 7 : 2), z.owner,origin)
         }
       }
     }
@@ -278,7 +271,7 @@ export class Skirmish {
       if ((this.nextGun.get(post) ?? 0) > g.tick) continue
       const s = post.owner,
         e = foe(s)
-      const radius = post.kind === 'castle' ? 300 : post.kind === 'bastion' ? 193 : 245
+      const radius = shotRange(post.kind)
       const h = g.heroes[e]
       const p =
         h.hp && dist2(h, post) < radius ** 2
@@ -407,7 +400,7 @@ export class Skirmish {
         if (b.wild.damage(victim, power, s, move === 'bash' || move === 'heavy', true)) kills++
       } else if ('site' in victim) {
         const structural = whole && h.weapon === 'hammer' ? 1.65 : shot ? 0.46 : 1
-        b.land.hit(victim, power * structural, s)
+        b.land.hit(victim, power * structural, s,h)
         if (move === 'bash') this.stop(victim, true)
       } else {
         const impact = move === 'light' && whole && !enemy.back ? Math.round(power * 0.56) : power

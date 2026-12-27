@@ -1,0 +1,154 @@
+import {
+  BUILDER_RATE, BUILDINGS, COMMIT_TICKS, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME, SMITH_INTERVAL,
+  TYPES, archerShare, extraSlots, isProject, majorFor,
+  type BasinView, type Building, type Plot, type Project, type Structure,
+} from '../game/content'
+import { plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { MID, dist2, waveLimit, type Frame, type Side } from '../game/model'
+import { detail, t, zh } from '../i18n'
+
+// Numbers here describe current rules and actual buildings. Use these same short
+// forecasts on the ground, on the interaction strip and in the remote choices.
+export const say = (en: string, cn: string) => zh ? cn : en
+export const pct = (value: number) => Math.round(100 * value) + '%'
+export const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ')
+export const siteName = (view: BasinView, i: number) => i < 0 ? t('camp') : view.sites[i].name==='outpost'
+  ? (view.sites[i].x<MID.x?say('West outpost','西岸哨所'):say('East outpost','东岸哨所')) : t(view.sites[i].name)
+const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
+const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
+export const waveMax = (n:number, active:boolean) => active ? waveLimit(n) : Math.ceil(n/10)
+export const thresholdText = (f:Frame, s:Side, i:number) => {
+  const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
+  const here = flag.inside?.[s] ?? 0
+  return n ? join(say('Ground troops','地面部队'),here+'/'+captureNeeded(n)) :
+    join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<SITE_RADIUS**2 ? '1' : '0') + '/1')
+}
+export function counter(k: Project):string {
+  switch(k) {
+    case 'foundry': return say('Counter flyers · Tank or UFO','迎击飞兵 · 坦克或飞碟')
+    case 'sanctuary': return say('Sustain your line · Wizard or dragon','治疗前排 · 巫师或巨龙')
+    case 'lodge': return say('Hunt archers · Troll or titan','追杀弓手 · 巨魔或泰坦')
+    case 'factory': return say('Shell forts · Screen the tank','炮击要塞 · 掩护坦克')
+    case 'observatory': return say('Beam through lines · Avoid rifle fire','光束贯穿队列 · 避开火枪')
+    case 'mageTower': return say('Wizard wards blunt enemy fire','巫师屏障减轻远程伤害')
+    case 'roost': return say('Burn packed melee · Beware bows','焚烧密集步兵 · 提防弓手')
+    case 'warCamp': return say('Break screens and overrun archers','击破前排，压制弓手')
+    case 'lair': return say('Crush clusters · Vulnerable to kiting','粉碎密集部队 · 怕敌人游击')
+    case 'plating': return say('Troops take 15% less damage','士兵受到的伤害降低 15%')
+    case 'ferocity': return say('Below 70% HP · +28% troop damage','士兵生命低于 70% 时伤害提高 28%')
+    case 'enchant': return say('Wider shells and empowered spells','炮击范围扩大，强化法术')
+  }
+}
+export function effect(f:Frame,s:Side,k:Building, short=false) {
+  const v=f.basin!, team=v.teams[s], bonus=extraSlots(f.size)
+  const active=has(v,s,k), twice=active && !['gate','tower','wall','fort','castle','bastion','barracks'].includes(k)
+  const done=say('Already active','效果已生效')
+  switch(k) {
+    case 'barracks':
+      return team.bonusUsed ? say('Reserves already granted','预备兵奖励已领取') :
+        short ? '+'+bonus+' '+t('reserves') : join(t('reserves')+' '+change(f.reserves[s],f.reserves[s]+bonus),say('once per side','每方限一次'))
+    case 'training':
+      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,f.size+bonus),!short && say('Fills on waves','按波次补充'))
+    case 'range':
+      return twice ? done : join(say('Bows','弓手')+' '+change(pct(archerShare(false)),pct(archerShare(true))), !short && say('Train gradually from II','时代 II 起逐步训练'))
+    case 'smith':
+      return twice ? done : (short?say('Attack interval ','攻击间隔 '):say('Troop attack interval ','士兵攻击间隔 '))+change('100%',pct(SMITH_INTERVAL))
+    case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,active),waveMax(f.size,true)))
+    case 'wall': return say('Blocks ground troops','阻挡地面部队')
+    case 'gate': return say('Wall wings · Allies pass through','附带两翼城墙 · 友军可通行')
+    case 'tower': case 'bastion': case 'fort': case 'castle':
+      return join(k==='fort' && say('Wall wings','附带两翼城墙'),say('Fire radius ','射程 ')+shotRange(k))
+    default: return join(detail(k), !short && isProject(k) && counter(k))
+  }
+}
+export const slotLabel=(site:number,era:number,n:number,fullHint=true)=>{
+  const limit=plotLimit(site,era), full=n>=limit
+  const count=say('Building slots ','普通建筑名额 ')+n+'/'+limit
+  return join(count,full&&say('Full','已满'),fullHint && (site>=0&&era<2 ?
+    full?say('Era III opens a second slot','时代 III 增至 2 个名额'):say('Choose one · Second slot in III','本次限选一座，时代 III 再开放一个名额') :
+    full?say('X beside a building to replace','在普通建筑旁按 X 改建'):limit-n===1?say('Last slot','仅剩 1 个名额'):''))
+}
+export const landmarkRule=(phase:number)=>join(
+  [say('Family locks at start','开工锁定文明主系'),say('Branch locks at start','开工锁定终极分支'),say('Technique locks at start','开工锁定辅修科技')][phase],
+  say('Separate slot','不占普通建筑名额'))
+
+export const commitLabel = () => say('Change within ', '可改选 ')+COMMIT_TICKS/60+t('sec')
+export function buildingAt(v:BasinView,p:Plot) {
+  return p.action==='mend' ? v.buildings[p.target]?.kind : BUILDINGS.find(k=>p.action===k)
+}
+export function preview(f:Frame,s:Side,p:Plot) {
+  const v=f.basin!, a=p.action, team=v.teams[s], k=buildingAt(v,p)
+  const title= a==='mend' && k ? t('mend')+' '+t(k) : t(a)
+  const salvage=PRIZES.some(x=>x===a)
+  const old=p.replaces!==undefined?v.buildings[p.replaces]:undefined
+  const builder=old && f.armies[s][old.worker]
+  const reuse=builder?.hp && !builder.detached && builder.kind && !(team.pin && TYPES[builder.kind].job==='support')
+  const blocked = p.blocked ? (a==='sail' && p.blocked==='noCrew' ? say('Send a squad with T first','先按 T 派遣小队') : t(p.blocked))
+    : (k || salvage) && !team.available && !reuse ? t('noCrew') : ''
+  if(a==='removePlot'&&old) {
+    const loss=old.hp&&online(old)?lossText(f,s,old.kind,old):say('Abandon this plot','放弃当前地块')
+    return {main:join(t('removePlot'),t(old.kind),say('Free 1 slot','腾出 1 个名额')),result:join(loss,old.kind==='gate'&&say('Both wings removed','两翼城墙同时拆除')),
+      note:say('G confirms · X cancels','按 G 确认拆除 · 按 X 取消'), blocked:''}
+  }
+  const target=k && ['mend','castle','fort'].includes(a) ? v.buildings[p.target] : null
+  const site=target?.site??p.target
+  const duration=k?buildTime(k):salvage?RECOVERY_TIME:a==='sail'?FERRY_TIME:0
+  const travel = (k || salvage) && say('base + travel','基础工时，另计路程')
+  const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
+  let result=k ? effect(f,s,k) : detail(a)
+  let note = ''
+  if (a==='sail') {
+    result=join(say('Squad at pier → ','码头附近小队 → ')+(p.x<MID.x?say('east bank','东岸'):say('west bank','西岸')), say('Keep the ferry clear','守住渡口'))
+  } else if (a==='rally') {
+    result=join(siteName(v,team.waveSite)+' → '+siteName(v,p.target),say('Up to half a wave if safe','安全时最多半波增援'))
+  } else if (salvage) {
+    note=join(say('Protect the crew','保护回收人员'),['egg','salvage'].includes(a)?say('Uses both slots','占用战利品和主力名额'):say('Uses the loot slot','占用战利品名额'))
+  } else if (isProject(a)) {
+    note=join(siteName(v,p.target),landmarkRule(team.phase),commitLabel())
+  } else if (k && ECONOMY.some(x=>x===a)) {
+    const current=structuresAt(v,s,site).length
+    note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Wings removed','两翼城墙同时拆除'),say('X cancels','X 取消')):
+      join(siteName(v,site),slotLabel(site,team.era,current,false))
+  } else if (target) {
+    note=join(siteName(v,site), a==='mend' && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
+  }
+  return { main, result, note:blocked||note, blocked }
+}
+export function workText(f:Frame,b:Structure) {
+  const u=f.armies[b.owner][b.worker], k=b.upgrade??b.kind
+  const work=b.work??b.progress, rate=u?.kind==='builder'?BUILDER_RATE:1
+  const secs=Math.ceil((1-work)*buildTime(k)/rate)
+  const wait=b.down>0 ? Math.ceil(b.down)+t('sec') : b.worker<0 ? t('noWorkers') :
+    b.stalled ? (u&&dist2(u,b)>96**2 ? say('En route','赶路中') : t('interrupted')) :
+    (rate>1?t('builder'):say('Crew','施工'))+' ~'+secs+t('sec')
+  return join(t(k),pct(work),wait)
+}
+
+export function majorText(f:Frame,s:Side) {
+  const v=f.basin!, team=v.teams[s], slot=team.major
+  if(slot>=0) {
+    const u=f.armies[s][slot]
+    if (u?.kind && TYPES[u.kind].major)
+      return join(t(u.kind),slot===team.assetSlot?say('Captured','缴获'):say('Deployed','已出战'),pct((f.heroes[s].slot===slot ? f.heroes[s].hp : u.hp)/TYPES[u.kind].hp))
+  }
+  if (!team.path) return ''
+  const name=t(majorFor(team.path))
+  if (team.native) return join(name,say('Fallen · No replacement','已阵亡 · 不可补充'))
+  if(v.loot.some(l=>l.owner===s && ['egg','salvage'].includes(l.kind))) return join(name,say('Recovery pending','正在回收主力'))
+  if (team.phase<2) return join(name,say('Finish the landmark','建成地标后筹备'))
+  if(workingTech(v,s)<2) return join(name,t('powerLost'))
+  return join(name,team.crew>=0?say('Crew ready for IV','乘员就绪 · IV 出战'):say('Waiting for eligible crew','等待可用乘员'))
+}
+
+export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
+  if (['training','range','smith','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
+  switch(k) {
+    case 'training': return join(say('Field cap','在场上限'),change(f.size+extraSlots(f.size),f.size))
+    case 'range': return join(t('archer'),change(pct(archerShare(true)),pct(archerShare(false))))
+    case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,true),waveMax(f.size,false)))
+    case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
+    case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')
+    case 'barracks': return say('Reserves kept · No second grant','保留已有预备兵 · 不再重复发放')
+    default: return techLevel(k) ? join(t('powerLost'), detail(k)) : say('Road opened','通道已开放')
+  }
+}

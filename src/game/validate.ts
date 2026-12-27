@@ -1,6 +1,10 @@
 import { FIELD, ORDERS, SIDES, type Vec } from './model'
 import {
   ACTIONS,
+  type Plot,
+  FAMILIES,
+  PATHS,
+  family,
   REWARDS,
   BEASTS,
   BUILDINGS,
@@ -19,6 +23,14 @@ const number = (n: number, low = 0, high = 1e7) => Number.isFinite(n) && n >= lo
 const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && number(n, lo, hi)
 const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
 const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
+
+function validTarget(p:Plot,view:BasinView) {
+  const key=p.action
+  if(key==='mend' || key==='fort' || key==='castle') return integer(p.target,0,view.buildings.length-1)
+  if(key==='sail' || key==='rally') return integer(p.target,0,view.sites.length-1)
+  if(key==='cancelClaim'||key==='claim'||PRIZES.some(k=>k===key)) return integer(p.target,1,10000)
+  return integer(p.target,-1,view.sites.length-1)
+}
 
 // Reconnect and live play use the same bounded, complete snapshots. Check
 // enumerated values before any view uses a peer-provided index or name.
@@ -50,8 +62,22 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.mastery, 0, 3) ||
       !integer(t.cap, n, cap) ||
       !integer(t.rally, -1, 9) ||
-      !integer(t.queued, -1, 9) ||
-      !integer(t.location, -1, 3) ||
+      !integer(t.editing,-1,v.buildings.length-1) ||
+      !integer(t.waveSite,-1,9) ||
+      !integer(t.ground,0,cap) ||
+      !worker(t.crew) ||
+      !integer(t.commitAt,0,72500) ||
+      !integer(t.advanceAt,0,72000) ||
+      typeof t.available !== 'boolean' ||
+      typeof t.native !== 'boolean' ||
+      typeof t.bonusUsed !== 'boolean' ||
+      (t.primary !== null && (!FAMILIES.includes(t.primary) || t.era < 1)) ||
+      (t.path !== null && (!PATHS.includes(t.path) || family(t.path) !== t.primary || t.era < 2 || t.phase < 1)) ||
+      (t.secondary !== null && (!FAMILIES.includes(t.secondary) || t.secondary === t.primary || t.era < 3 || t.phase < 2)) ||
+      (t.phase > 0 && !t.primary) || (t.phase > 1 && !t.path) || (t.phase > 2 && !t.secondary) ||
+      (t.completion !== null && (!t.completion || !BUILDINGS.includes(t.completion.kind) ||
+        typeof t.completion.repair !== 'boolean' || !integer(t.completion.added,0,extraSlots(n)) ||
+        !integer(t.completion.before,0,n) || !integer(t.completion.at,0,72000))) ||
       typeof t.escort !== 'boolean' ||
       typeof t.regrouping !== 'boolean' ||
       (t.gain !== null && (typeof t.gain !== 'string' || !Object.hasOwn(REWARDS, t.gain))) ||
@@ -62,7 +88,6 @@ export function validBasin(v: BasinView, n: number) {
       !integer(t.pinned, 0, cap) ||
       ![
         t.gainAt,
-        t.stage,
         t.captainKills,
         t.captainRescues,
         t.captainStands,
@@ -90,7 +115,8 @@ export function validBasin(v: BasinView, n: number) {
       (t.focus !== null &&
         (!point(t.focus) ||
           !ACTIONS.includes(t.focus.action) ||
-          !integer(t.focus.target, -1, 10000) ||
+          (t.focus.replaces!==undefined && (!integer(t.focus.replaces,0,v.buildings.length-1)|| t.focus.replaces!==t.editing)) ||
+          !validTarget(t.focus,v) ||
           (t.focus.blocked !== undefined && !['full', 'noCrew', 'occupied'].includes(t.focus.blocked))))
     )
       return false
@@ -110,6 +136,9 @@ export function validBasin(v: BasinView, n: number) {
         point(p) &&
         typeof p.contested === 'boolean' &&
         typeof p.spent === 'boolean' &&
+        (p.guarded === undefined || typeof p.guarded === 'boolean') &&
+        (p.inside === undefined || (list(p.inside,2) && p.inside.length === 2 && p.inside.every((n)=>integer(n,0,cap)))) &&
+        (p.raisedAt === undefined || integer(p.raisedAt,0,72000)) &&
         SITE_NAMES.includes(p.name) &&
         integer(p.owner, -1, 1) &&
         integer(p.raising, -1, 1) &&
@@ -120,6 +149,8 @@ export function validBasin(v: BasinView, n: number) {
         point(p) &&
         SIDES.includes(p.owner) &&
         BUILDINGS.includes(p.kind) &&
+        (p.vacant===undefined || (p.vacant===true && p.hp===0 && p.worker===-1 && !p.upgrade)) &&
+        (p.stalled === undefined || typeof p.stalled === 'boolean') &&
         integer(p.site, -1, 9) &&
         number(p.hp) &&
         number(p.max, 1) &&

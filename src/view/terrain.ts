@@ -42,7 +42,7 @@ function rock(g: Brush, x: number, y: number, r: () => number) {
   rect(g, '#c5cba3', x, y - d + 1, d - 1, 2)
 }
 
-export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36) {
+export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36, era = 2) {
   const dir = side ? -1 : 1
   rect(g, '#332b25', x - 1, y - height, 3, height)
   rect(g, '#d6a856', x, y - height, 1, height)
@@ -54,7 +54,13 @@ export function flag(g: Brush, x: number, y: number, side: Side, t: number, heig
     rect(g, colors[side], x + i * dir, yy - tail, 1, 10 + 2 * tail)
     rect(g, lights[side], x + i * dir, yy - tail, 1, 1)
     const k = 4 - Math.abs(i - 8)
-    if (k >= 0) rect(g, '#ffe369', x + i * dir, yy + 6 - k, 1, 2 * k + 1)
+    if (era===1 && i<14) rect(g, lights[side], x + i * dir, yy + 6, 1, 3)
+    if (era>=2 && k>=0) rect(g, '#ffe369', x + i * dir, yy + 6 - k, 1, 2 * k + 1)
+    if (era===3) {
+      rect(g,'#ffd95b',x+i*dir,yy-tail,1,1)
+      rect(g,'#e8a643',x+i*dir,yy+10+tail,1,2)
+      if(k===4) rect(g,'#fff9c9',x+i*dir,yy+2,1,9)
+    }
   }
 }
 

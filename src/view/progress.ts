@@ -1,0 +1,245 @@
+import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
+import { nearEdit,structuresAt,town,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
+import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
+import { detail, t, type Word } from '../i18n'
+import { numerals, progressText, worldNames } from './basinFX'
+import { danger, guidance, winText } from './guidance'
+import { slotLabel,landmarkRule,commitLabel, counter, effect, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
+import { icon } from './icons'
+
+export const progressMarkup = () => `
+  <section class="era-panel plate">
+    <div class="era-title">${icon('create')}<b id="era-name"></b><span id="points"></span></div>
+    <div class="progress-meter"><i></i></div>
+    <span id="era-next"></span><b id="path"></b>
+    <span id="project"></span><span id="major"></span><span id="advantage"></span><span id="gain"></span>
+    <div class="mission">${icon('hold')}<span>${winText()}</span></div>
+    <div class="lesson" hidden><span></span><button data-act="skipTip" title="${t('skipTip')}" aria-label="${t('skipTip')}">${icon('charge')}</button></div>
+  </section>
+  <section class="world-panel plate">
+    <div class="world-time">${icon('globe')}<span id="stage"></span><div class="timer"></div></div>
+    <div class="global" hidden><strong></strong><span></span></div>
+    <span id="opponent" hidden></span><span id="threatened" hidden></span>
+  </section>
+  <div class="interactions">
+    <div id="survey" class="plate" hidden></div>
+    <div id="choices" class="plate" hidden></div>
+    <button class="plate" data-act="edit" hidden><kbd>X</kbd><span></span></button>
+    <button class="context plate" data-act="interact" hidden><kbd>G</kbd><span><b></b><small></small><em></em></span></button>
+  </div>
+  <div id="advance" role="status" class="plate" hidden><b></b><span></span></div>
+`
+const local = (s:Side) => t(s?'red':'blue')
+const unlocks = (era:number) => [
+  '', say('Archers, builders & shields','弓手、工兵与盾兵'),
+  say('Cavalry, siege & branches','骑兵、攻城与终极分支'),
+  say('Major deployment & outside techniques','主力出战与外系科技')
+][era]
+const instruction = (state: TeamView) => [
+  say('Choose a family','选择主系'),
+  say('Choose a branch','选择分支'),
+  say('Optional technique','可辅修科技'),
+][state.phase]
+const activeSites = (k: string) => ['blood','orcs','migration','bandits','wolves','nest','invasion','giants'].includes(k)
+const held = (state: TeamView) => [
+  state.primary && t(state.primary),
+  state.path && t(state.path),
+  state.secondary && '+ '+ t(TECHNIQUES[FAMILIES.indexOf(state.secondary)]),
+].filter(Boolean).join(' · ')
+const fresh = (now:number,at:number,within=185) => at>0 && now>=at && now-at<within
+
+/** Tracks only presentation edges. The persistent HUD is re-derived from the
+ * current snapshot, also on rejoin, language change and after tab suspension. */
+export class Progress {
+  private nodes = new Map<string,HTMLElement>()
+  private root: HTMLElement
+  private me:Side
+  private frame?:Frame
+  private options?:ProjectOrder[]
+  private opposition:string=''
+  private until=0
+  private advanceUntil=0
+  private previous:Frame|undefined
+  private showResult=''
+  private resultUntil=0
+  private lastInitial=-1
+  constructor(root:HTMLElement,me:Side) { this.root=root; this.me=me }
+  private element(key:string) {
+    let el=this.nodes.get(key)
+    if (!el) { el=this.root.querySelector<HTMLElement>(key)!;this.nodes.set(key,el) }
+    return el
+  }
+  private put(key:string,value:string,hide=false) {
+    const el=this.element(key)
+    if(el.textContent!==value) el.textContent=value
+    if(hide && el.hidden===!!value) el.hidden=!value
+  }
+  projects(open:boolean) {
+    const f=this.frame, box=this.element('#choices')
+    if(!open || !f?.basin || !f.heroes[this.me].hp) {
+      this.options=undefined
+      box.hidden=true
+      this.element('.interactions').classList.remove('choosing')
+      return
+    }
+    this.options=remotePlots(f.basin,this.me,f.heroes[this.me]).map(({target,action})=>({target,action}))
+    this.element('.interactions').classList.add('choosing')
+    box.hidden=false
+    this.drawOptions(f)
+  }
+  project(index:number) { return this.options?.[index] }
+  private drawOptions(f:Frame) {
+    const opts=this.options
+    if (!opts) return
+    const s=this.me, v=f.basin!, team=v.teams[s]
+    const valid=choices(v,s,false) // A physical replacement does not consume landmark space.
+    const stale=opts.some(o=>!valid.some(p=>p.action===o.action&&p.target===o.target))
+    const why = !f.heroes[s].hp?t('waitingReturn'):stale?t('changedSite'):
+      workingTech(v,s)<team.phase?t('powerLost'):
+      team.phase===3?say('All landmarks built','全部地标已建成'):
+      !opts.length?(team.phase>=team.era?
+        join(say('Opens in','解锁于'),numerals[team.phase+1],t(ERAS[team.phase+1])) :
+        say('Finish or repair the current landmark','请先完成或修复当前地标')):
+      !team.available?t('noCrew'):''
+    const head=opts.length&&!stale ? join(instruction(team),siteName(v,opts[0].target),t('crewCost'),buildTime(opts[0].action)+t('sec')+say(' + travel','另计路程')) : ''
+    const prompt=join(why || (opts.length>0 && join(landmarkRule(team.phase),commitLabel())), say('Release G to cancel','松开 G 取消'))
+    const html=`<b>${head}</b><div class="options">${opts.map((p,i)=>
+      `<button data-act="landmark" data-index="${i}" ${why?'disabled':''}><span><kbd>${i+1}</kbd> ${t(p.action)}</span><strong>${detail(p.action)}</strong><small>${counter(p.action)}</small></button>`).join('')}</div><span>${prompt}</span>`
+    const el=this.element('#choices')
+    if (el.dataset.content!==html) { el.innerHTML=html; el.dataset.content=html }
+  }
+  private compare(f:Frame) {
+    const box=this.element('#survey'), v=f.basin!, s=this.me, h=f.heroes[s]
+    const team=v.teams[s], focus=team.focus, editing=team.editing
+    const index=editing>=0 ? editing : nearEdit(v,s,h)
+    const edit=this.element('[data-act=edit]')
+    edit.hidden=!!this.options || index<0 || !h.hp
+    if(!edit.hidden) {
+      const current=v.buildings[index]
+      this.put('[data-act=edit] span',editing>=0 ? join(t(current.kind),say('G here to remove or at a new plot to replace · X cancels','原地按 G 拆除，移至新地块按 G 改建 · X 取消')):
+        join(t(current.kind),say('Replace or demolish','改建或拆除')))
+    }
+    if (this.options || !h.hp || (danger(f,s)&&editing<0)) { box.hidden=true;return }
+    const plots=choices(v,s).filter(p=>ECONOMY.some(k=>k===p.action)||isProject(p.action))
+    const closest=plots.filter(p=>dist2(p,h)<245**2).sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
+    const building=v.buildings.filter(p=>!p.vacant&&p.owner===s&&dist2(p,h)<154**2&&ECONOMY.some(k=>k===p.kind)).sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
+    const nearby=v.sites.findIndex(p=>town(p)&&p.owner===s&&dist2(p,h)<200**2)
+    const site=index>=0 ? v.buildings[index].site : nearby>=0?nearby:closest?.target??building?.site??(dist2(h,CAMPS[s])<225**2?-1:undefined)
+    if (site===undefined) { box.hidden=true;return }
+    const selected=plots.filter(p=>p.target===site)
+    const occupied=structuresAt(v,s,site)
+    const closing=site>=0&&v.sites[site].contested
+    const limit=slotLabel(site,team.era,occupied.length,editing<0)
+    const header=join(siteName(v,site),limit,closing&&t('contested'))
+    const used=occupied.length && (say('Built here · ','已有建筑 · ')+occupied.map(p=>t(p.kind)+(p.hp?'':say(' (ruin)','（废墟）'))).join(' / ')) || ''
+    const separate=!!selected.some(p=>isProject(p.action))
+    const line=join(used, !separate&&team.era===0&&
+      (site<0||['ashwick','bramble','outpost'].includes(v.sites[site].name))&&say('Separate landmark slot at II','时代 II 开放独立地标名额'))
+    // Match the screen's left-to-right order on either bank. The handout
+    // has no buttons. The commander still walks onto the desired footprint.
+    const row=(i:number)=>selected.filter(p=>isProject(p.action)?i===0:
+      i===1+Math.floor(ECONOMY.findIndex(k=>k===p.action)/3)).sort((a,b)=>a.x-b.x)
+    const html=`<b>${header}</b>${line?'<small>'+line+'</small>':''}`+[0,1,2].map(i=> {
+      const items=row(i)
+      if(!items.length) return ''
+      return `${i===0?'<small class="landmark-rule">'+landmarkRule(team.phase)+'</small>':''}<div class="plots">${items.map(p=>{
+        const building=BUILDINGS.find(k=>k===p.action)!
+        const current=focus&&p.target===focus.target&&p.action===focus.action
+        return `<span class="${i===0?'landmark ':''}${current?'near':''}"><b>${t(building)}</b>${effect(f,s,building,true)}</span>`
+      }).join('')}</div>`
+    }).join('')
+    if(box.dataset.content!==html) {box.innerHTML=html;box.dataset.content=html}
+    box.hidden=false
+  }
+  update(f:Frame) {
+    const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
+    const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
+    this.frame=f
+    if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
+    const era=team.era, ceil=MILESTONES[era+1], floor=MILESTONES[era]
+    this.put('#era-name',progressText(v,s))
+    this.put('#points',ceil ? team.points+' / '+ceil : say('Final era','最终时代'))
+    this.element('.progress-meter').hidden=!ceil
+    if(ceil) this.element('.progress-meter i').style.transform='scaleX('+clamp((team.points-floor)/(ceil-floor),0,1).toFixed(3)+')'
+    const available=nextProjects(team).length && workingTech(v,s)===team.phase
+    const cue=available ? join(instruction(team), say('Hold G','长按 G')) : ''
+    this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
+    this.put('#path',held(team))
+    const offline=v.buildings.find(b=>b.owner===s && techLevel(b.kind) && (!b.hp || b.down>0))
+    const building=v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade) && techLevel(b.kind))??
+      v.buildings.find(b=>b.owner===s && b.hp && (b.progress<1||b.upgrade))
+    const loot=v.loot.find(l=>l.owner===s)
+    const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold G to change','长按 G 改选')) :
+      offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):say('Tap G to repair','轻按 G 修复'),t('powerLost')) :
+      building ? workText(f,building) : loot ? join(t(loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
+    this.put('#project',work || cue)
+    this.put('#major',majorText(f,s))
+    this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.asset),team.assetSlot<0&&t('pressE'))||'',
+      team.ward>0 && t('ward')+' '+Math.ceil(team.ward)+t('sec'),team.escort && t('escorted'),!!team.pin && t('pinnedCount')+' '+team.pinned))
+    this.put('#gain',team.gain && fresh(f.tick,team.gainAt) ? t(team.gain) : '')
+    this.put('#gear',h.back?'':join(t(team.plan.weapon),t(team.plan.armor),t(team.plan.specialty)))
+    const message=guidance.suggest(f,s)
+    this.element('.lesson').hidden=!message
+    this.put('.lesson span',message)
+    this.put('#stage',join(say('World ','世界阶段 ')+(v.stage+1),t(worldNames[v.stage])))
+    const ev=v.event
+    this.element('.global').hidden=!ev
+    if(ev) {
+      this.put('.global strong',join(!ev.active && say('Incoming','预警'),t(ev.name),activeSites(ev.name)&&t(ev.route?'south':'north'),Math.ceil(ev.left)+t('sec')))
+      this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):detail(ev.name))
+      this.element('.global').classList.toggle('incoming',!ev.active)
+    }
+    const danger=v.buildings.find((b,i)=>b.owner===s && b.hp && (b.down>0||v.creatures.some(m=>m.mark===i&&m.hp)||
+      (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))
+    const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
+    this.put('#threatened',danger? join('! '+t(danger.kind),danger.down>0?t('disabled'):pct(danger.hp/danger.max),
+      danger.kind==='yard'&&lossText(f,s,'yard',danger)):rally?say('Unsafe rally → Camp','集结地有危险 → 主营增援'):'',true)
+    const nextPoint=team.focus
+    this.element('.context').hidden=!nextPoint || !h.hp
+    if(nextPoint) {
+      const hint=preview(f,s,nextPoint)
+      this.put('.context b',hint.main)
+      this.put('.context small',hint.result)
+      this.put('.context em',hint.note)
+      this.element('.context').classList.toggle('occupied',!!hint.blocked)
+    }
+    this.drawOptions(f)
+    this.compare(f)
+    const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
+    if (continuous && team.era>last.era && fresh(f.tick,team.advanceAt,45)) this.advanceUntil=f.tick+246
+    this.element('#advance').hidden=f.tick>=this.advanceUntil
+    if (this.advanceUntil>f.tick) {
+      this.put('#advance b',join(t('nextEra'),progressText(v,s)))
+      this.put('#advance span',join(unlocks(era),cue||(!work&&say('View new foundations','查看新地基'))))
+    }
+    const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
+    const report = continuous && join(enemy.era>other.era&&progressText(v,e),
+      unit&&enemy.major!==other.major&&TYPES[unit].major&&join(t(unit),say('Deployed','已出战')))
+    if(report) { this.opposition=join(local(e),report); this.until=f.tick+225 }
+    this.put('#opponent',f.tick<this.until?this.opposition:'',true)
+    const finish=team.completion
+    if (continuous && finish && finish.at>this.lastInitial && finish.at!==last.completion?.at) {
+      const k=finish.kind, added=finish.added
+      const result = added ? t('reserves')+' '+finish.before+' → '+(finish.before+added)+' (+'+added+')' :
+        k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+(f.size+Math.floor(f.size/5)) :
+        k==='yard'?say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15) : k==='barracks'?say('Already granted','已领取奖励'):detail(k)
+      this.showResult=join(t(k),t(finish.repair?'repaired':'bonus'),result)
+      this.resultUntil=f.tick+216
+      const count=this.element('.team.'+(s?'red':'blue')+' .remaining')
+      if(added) { count.classList.remove('flash'); requestAnimationFrame(()=>count.classList.add('flash')) }
+    }
+    if (continuous && team.firstBow && !last.firstBow && this.resultUntil<=f.tick) {
+      this.showResult=t('firstArchers')+' · '+say('Trained','已完成训练')
+      this.resultUntil=f.tick+148
+    }
+    let notice=''
+    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech'].includes(team.note)) {
+      const extra:Word|null=team.note==='rankUp' ? team.mastery===1?'newWeapon':team.mastery===2?'newArmor':'newSkill':team.action
+      const lost=BUILDINGS.find(k=>k===extra)
+      notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
+    }
+    const failed=team.note && ['changedSite','removed','noCrew','full','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    this.put('#news',(failed && notice) || (f.tick<this.resultUntil ? this.showResult : notice),true)
+    this.previous=f
+  }
+}

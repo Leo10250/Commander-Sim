@@ -16,6 +16,11 @@ type Bindings = {
   auto: () => boolean
   toggleAuto: () => void
   escape: () => void
+  interact: () => void
+  edit: () => void
+  editing: () => boolean
+  projects: (open: boolean) => void
+  choose: (index: number) => void
   zoom: (by: number) => void
   aim: (x: number, y: number) => number
   point: (x: number, y: number) => Vec | undefined
@@ -52,12 +57,16 @@ export class Controls {
   private dx = 0
   private dy = 0
   private queuedOrder?: Order
+  private gKey: 'up' | 'pending' | 'open' | 'used' = 'up'
+  private gTimer = 0
   private partyKey: 'up' | 'held' | 'commanded' = 'up'
   constructor(field: HTMLElement, bindings: Bindings) {
     this.callbacks = bindings
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
-        bindings.escape()
+        if (this.gKey !== 'up') this.endG()
+        else if(bindings.active()&&bindings.editing()) bindings.edit()
+        else bindings.escape()
         return
       }
       if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
@@ -77,7 +86,19 @@ export class Controls {
       } else if (['KeyG', 'KeyT', 'Digit4', 'Numpad4'].includes(key) && !e.repeat) {
         e.preventDefault()
         if (key === 'KeyT') this.partyKey = 'held'
-        else this.action(key === 'KeyG' ? { interact: true } : { pin: true })
+        else if (key === 'KeyG') {
+          if (this.gKey !== 'up') return
+          this.gKey = 'pending'
+          this.gTimer = window.setTimeout(() => {
+            if (this.gKey === 'pending' && bindings.active()) {
+              this.gKey = 'open'
+              bindings.projects(true)
+            }
+          }, 260)
+        } else this.action({ pin: true })
+      } else if (key==='KeyX' && !e.repeat) {
+        e.preventDefault()
+        bindings.edit()
       } else if (key === 'KeyF' && !e.repeat) {
         bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
@@ -85,10 +106,16 @@ export class Controls {
         if (this.partyKey !== 'up') {
           this.partyKey = 'commanded'
           this.action({ squadOrder: order })
-        } else this.send(0, order)
+        } else if (this.gKey === 'open') this.choose(Number(key.at(-1)) - 1)
+        else this.send(0, order)
       } else if (key === 'Equal' || key === 'Minus') bindings.zoom(key === 'Equal' ? 0.13 : -0.13)
     })
     window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyG') {
+        const tap = this.gKey === 'pending' && bindings.active()
+        this.endG()
+        if (tap) bindings.interact()
+      }
       if (e.code === 'KeyT') {
         if (this.partyKey === 'held') this.dispatch()
         this.partyKey = 'up'
@@ -183,6 +210,19 @@ export class Controls {
     }, 1000 / 30)
   }
 
+  private endG() {
+    window.clearTimeout(this.gTimer)
+    if (this.gKey === 'open') this.callbacks.projects(false)
+    this.gKey = 'up'
+  }
+
+  choose(index: number) {
+    if (this.gKey !== 'open' || !this.callbacks.active()) return
+    this.callbacks.choose(index)
+    this.callbacks.projects(false)
+    this.gKey = 'used'
+  }
+
   private down(id: string, flag: number) {
     this.buttons.set(id, flag)
     this.send(flag)
@@ -232,7 +272,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'interact' | 'pin' | 'dispatch' | 'squadOrder'>) {
+  action(action: Pick<Input, 'interact' | 'project' | 'expect' | 'edit' | 'pin' | 'dispatch' | 'squadOrder'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   dispatch(target?: Vec) {
@@ -244,6 +284,7 @@ export class Controls {
     this.send()
   }
   reset() {
+    this.endG()
     this.releaseStick()
     this.partyKey = 'up'
     this.keys.clear()
