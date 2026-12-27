@@ -1,6 +1,7 @@
+import { weatherMarks, watch } from './weather'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { FIELD, MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import { buildingRadius, shotRange, wallOffsets, BANK, CROSSINGS, FROST, SITE_RADIUS, eventPoints, choices, keyVillage, techLevel } from '../game/map'
+import { MID, SIDES, TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { buildingRadius, shotRange, wallOffsets, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
@@ -189,13 +190,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.strokeStyle = col
     g.stroke()
   }
-  if (v.event?.active) {
-    const name = v.event.name
-    if (name === 'blood' || name === 'storm' || name === 'eruption' || name === 'invasion') {
-      g.fillStyle = name === 'blood' ? '#8c002948' : name === 'eruption' ? '#ff62332d' : '#392e733b'
-      g.fillRect(-400, -400, FIELD.width + 800, FIELD.height * TILT + 800)
-    }
-  }
+  if(v.event)weatherMarks(g,f,v.event,quiet,scale)
   if (v.freeze) {
     g.fillStyle = '#a7ecf7ca'
     g.fillRect(MID.x - BANK, FROST * TILT - 52, 2 * BANK, 104)
@@ -232,8 +227,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
       t(p.name) +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
-    if(!nearAsset(p)&&(!fighting || dist2(h,p)>150**2)) text(p,dy,title,color,15)
-    if (nearby && (!friendly || p.contested)) {
+    if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)
+    if (!fighting && nearby && (!friendly || p.contested)) {
       const reason=p.guarded ? say('Defeat the guards','击败守卫') : p.contested&&p.raising!==me ? t('contested') :
         p.raising===me ? say('Hold the ring','守住占领圈') : detail(p.name)
       text(p, dy-20/scale, join(thresholdText(f,me,i),reason),'#fff5d2',13)
@@ -430,15 +425,17 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const p of v.creatures) {
     if (!p.hp) continue
-    if (p.max > 150) text(p, -44, t(p.kind), violet)
+    const elite=p.kind==='chief'||p.kind==='caller'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'||p.kind==='colossus'
+    if (elite&&!v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
     if (p.kind !== 'guard' || p.hp < p.max)
-      bar(p, p.max > 150 ? -35 : -25, p.hp / p.max, violet, p.max > 150 ? 52 : 21)
+      bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)
     else text(p, -24, '◆', violet, 12)
   }
   for (const id of new Set(v.creatures.map((m) => m.mark))) {
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
   }
+  let labels=0
   for (const q of v.bites) {
     const u = f.heroes[q.side].slot === q.slot ? f.heroes[q.side] : f.armies[q.side][q.slot]
     const m = v.creatures.find((x) => x.id === q.by)
@@ -449,7 +446,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.lineWidth = 2
     g.strokeStyle = '#e2ff65'
     g.stroke()
-    text(u, -32, '! ' + Math.ceil(q.left), '#ddff67')
+    if(q.side===me&&labels++<4) text(u, -32, '! ' + Math.ceil(q.left), '#ddff67')
+    else {g.fillStyle='#e2ff65';g.fillRect(u.x-2,u.y*TILT-26,5,5)}
   }
   let trails=0
   const limit=(f.size>=250||fighting)?6:16
@@ -528,8 +526,7 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
       g.strokeStyle = gold
       g.stroke()
     }
-  if (v.event && !v.event.active)
-    for (const point of eventPoints(v.event.name, v.event.route)) dot(point, violet, 5)
+  if(v.event)watch(g,v,v.event,x,y)
 }
 export const numerals = ['I', 'II', 'III', 'IV']
 export function progressText(v: BasinView, s: Side) {

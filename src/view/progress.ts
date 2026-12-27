@@ -1,3 +1,5 @@
+import { portrait,omen } from './weather'
+import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
 import { nearEdit,structuresAt,town,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
 import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
@@ -23,7 +25,7 @@ export const progressMarkup = () => `
   </section>
   <section class="world-panel plate">
     <div class="world-time">${icon('globe')}<span id="stage"></span><div class="timer"></div></div>
-    <div class="global" hidden><strong></strong><span></span></div>
+    <div class="global" hidden role="status"><canvas width="28" height="28" aria-hidden="true"></canvas><b></b><strong></strong><span></span></div>
     <span id="opponent" hidden></span><span id="threatened" hidden></span>
   </section>
   <div class="interactions">
@@ -45,7 +47,6 @@ const instruction = (state: TeamView) => [
   say('Choose a branch','选择分支'),
   say('Optional technique','可辅修科技'),
 ][state.phase]
-const activeSites = (k: string) => ['blood','orcs','migration','bandits','wolves','nest','invasion','giants'].includes(k)
 const held = (state: TeamView) => [
   state.primary && t(state.primary),
   state.path && t(state.path),
@@ -209,9 +210,25 @@ export class Progress {
     const ev=v.event
     this.element('.global').hidden=!ev
     if(ev) {
-      this.put('.global strong',join(!ev.active && say('Incoming','预警'),t(ev.name),activeSites(ev.name)&&t(ev.route?'south':'north'),Math.ceil(ev.left)+t('sec')))
-      this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):detail(ev.name))
-      this.element('.global').classList.toggle('incoming',!ev.active)
+      const panel=this.element('.global')
+      const minor=localEncounter(ev.name)
+      const point=ev.points[s]??ev.points[0]
+      const location=ev.name==='boss'||ev.name==='freeze'?say('River','河道'):
+        ev.name==='merchant'?say('Trade road','商道'):point? t(point.y<930?'north':'south'):say('Both banks','两岸')
+      const name=ev.name==='blood'&&ev.active&&ev.left>ev.duration-5?say('Blood Moon rises','血月降临'):t(ev.name)
+      this.put('.global b',join(ev.active?location:say('Incoming','预警'),!ev.active&&location,Math.ceil(ev.left)+t('sec')))
+      this.put('.global strong',name)
+      this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):
+        ev.name==='blood'?(!ev.active?say('The fallen will rise. Protect troops from bites.','阵亡者将复苏。保护军队，防止感染。'):
+        v.bites.some(q=>q.side===s)?say('Bash the source to stop infection','盾击感染源可救下士兵'):
+        ev.stage>=2?say('Kill the caller to stop new outbreaks','击杀召尸者，阻止新一波复苏'):say('Break the curse · Kill the caller','击杀召尸者，解除诅咒')):detail(ev.name))
+      panel.classList.toggle('incoming',!ev.active)
+      panel.classList.toggle('minor',minor)
+      if(panel.dataset.event!==ev.name){
+        panel.dataset.event=ev.name
+        panel.style.setProperty('--omen',omen(ev))
+        portrait(this.element('.global canvas') as HTMLCanvasElement,ev)
+      }
     }
     const danger=endangered??v.buildings.find((b,i)=>b.owner===s && b.hp && (b.down>0||v.creatures.some(m=>m.mark===i&&m.hp)||
       (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))

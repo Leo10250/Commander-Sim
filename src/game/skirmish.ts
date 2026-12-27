@@ -216,7 +216,9 @@ export class Skirmish {
       z.ty=end.y
     }
     const cleave=k==='slam' && actor && 'formation' in actor && (actor.kind==='troll'||actor.kind==='titan') ? actor : undefined
+    const groundRaid=z.owner===-1&&actor&&'id' in actor&&(k==='slam'||k==='spell')
     const hits=(target:Vec)=> affected(z,target) &&
+      (!groundRaid||!b.wild.sheltered(origin,target)) &&
       (!cleave || !this.blocked(origin,target,cleave.side)) &&
       (k!=='charge'||z.owner===-1||!this.blocked(origin,target,z.owner))
     for (const s of SIDES) {
@@ -260,7 +262,7 @@ export class Skirmish {
           const gateImpact=k==='charge' && fortification(post.kind) && dist2(end,point)<(radius+18)**2
           if(post.owner!==s || !post.hp || (!gateImpact && !affected(z,point,radius)))continue
           if(cleave && this.blocked(cleave,point,cleave.side,post))continue
-          if(k==='slam' && z.owner===-1 && post.span===undefined && b.buildings.some(w=>{
+          if((k==='slam'||k==='spell') && groundRaid && post.span===undefined && b.buildings.some(w=>{
             const e=edgeOf(w)
             return e && solid(w) && intersects(e,z,post)
           }))continue

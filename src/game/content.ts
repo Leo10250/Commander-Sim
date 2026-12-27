@@ -418,7 +418,17 @@ export type Mob = Vec & {
   mark: number
 }
 export type Bite = { side: Side; slot: number; by: number; left: number }
-export type WorldEvent = { name: EventName; left: number; active: boolean; route: number }
+export type WorldEvent = {
+  name: EventName
+  serial: number
+  stage: number
+  left: number
+  active: boolean
+  route: number
+  warning: number
+  duration: number
+  points: Vec[]
+}
 export type BasinView = {
   teams: Pair<TeamView>
   sites: Site[]

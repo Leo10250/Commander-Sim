@@ -19,6 +19,7 @@ import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
 import { SHARES, ACTIONS, isProject, KINDS, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
 const encode = new TextEncoder()
@@ -206,7 +207,7 @@ function valid(s: Summary) {
 export function pack(game: Battle): ArrayBuffer {
   const info = game.summary()
   const meta = encode.encode(
-    JSON.stringify(info, (_k, v) =>
+    JSON.stringify(compact(info), (_k, v) =>
       typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v,
     ),
   )
@@ -240,7 +241,7 @@ export function unpack(data: ArrayBuffer): Frame {
   const view = new DataView(data)
   const length = view.getUint16(0)
   if (!length || length + 2 > data.byteLength) throw new Error('Bad frame size')
-  const s: Summary = JSON.parse(decode.decode(new Uint8Array(data, 2, length)))
+  const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, 2, length))))
   if (!valid(s) || data.byteLength !== length + 2 + bytes(s) * 2 * slots(s)) {
     throw new Error('Bad frame')
   }

@@ -152,7 +152,12 @@ export function validBasin(v: BasinView, n: number) {
     v.event !== null &&
     (!v.event ||
       !EVENTS.includes(v.event.name) ||
-      !number(v.event.left) ||
+      !integer(v.event.serial,1,80) ||
+      !integer(v.event.stage,0,3) ||
+      !number(v.event.warning,0,180) ||
+      !integer(v.event.duration,1,90) ||
+      !list(v.event.points,2) || !v.event.points.every(point) ||
+      !number(v.event.left,0,v.event.active?v.event.duration:v.event.warning) ||
       typeof v.event.active !== 'boolean' ||
       !integer(v.event.route, 0, 1))
   )

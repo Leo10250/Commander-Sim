@@ -1,10 +1,15 @@
-import {TYPES, type Kind} from './game/content'
+import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
 import { dist2, type Frame, type Side } from './game/model'
 
 // Short, procedural combat cues. No external audio files or music are required.
 export class Sound {
-  enabled = true
+  private on=true
+  get enabled(){return this.on}
+  set enabled(value:boolean){
+    this.on=value
+    if(this.master&&this.ctx)this.master.gain.setTargetAtTime(value?.42:0,this.ctx.currentTime,.008)
+  }
   private ctx?: AudioContext
   private master?: GainNode
   private noise?: AudioBuffer
@@ -98,6 +103,44 @@ export class Sound {
       case 'titan': this.sweep(86,47,.57,volume,'sawtooth');this.sweep(760,83,.44,volume,'noise');break
     }
   }
+  private atmosphere(world:WorldEvent,volume:number){
+    // Short independently synthesized environmental cues. Delayed taps
+    // pass through the same mute control as every other sound.
+    const sweep=this.sweep.bind(this)
+    const v=volume*(world.active?1:.78)
+    switch(world.name){
+      case 'blood':
+        sweep(415,72,1.95,v*.84,'noise')
+        sweep(91,45,1.23,v*.64,'triangle')
+        sweep(519,187,1.35,v*.28,'noise',.3)
+        break
+      case 'orcs':
+        for(const wait of [0,.21,.68]){
+          sweep(180,43,.31,v,'triangle',wait)
+          sweep(1040,99,.24,v*.9,'noise',wait)
+        }
+        break
+      case 'migration':
+        sweep(125,43,1.14,v*.44,'sawtooth')
+        sweep(1250,173,1.37,v,'noise')
+        sweep(870,109,.93,v*.65,'noise',.16)
+        break
+      case 'invasion':
+        sweep(402,73,1.49,v*.68,'triangle')
+        sweep(411,81,1.32,v*.58,'sine')
+        sweep(2598,174,.43,v*.37,'noise',.48)
+        break
+      case 'storm':case 'eruption':case 'boss':
+        sweep(612,45,1.18,v,'noise')
+        sweep(97,35,.85,v*.73,'triangle',.14)
+        break
+      case 'freeze':
+        sweep(3621,658,.7,v*.74,'noise')
+        sweep(1720,98,.31,v*.48,'noise',.23)
+        break
+      default:sweep(240,80,.77,v*.73,'triangle')
+    }
+  }
   frame(f: Frame, self: Side) {
     const teamNow=f.basin?.teams[self]
     const last=this.stage
@@ -176,9 +219,11 @@ export class Sound {
           }
         }
       }
-      const event = b.event?.name ?? ''
-      if (event && event !== this.event) this.sweep(240, 80, 0.77, 0.17, 'sawtooth')
-      this.event = event
+      const current=b.event
+      const event=current?[f.round,current.serial,current.name,current.active].join('/'):''
+      if(current && event!==this.event && (current.active?current.duration:current.warning)-current.left<1.1)
+        this.atmosphere(current,.31)
+      this.event=event
       if (team.gain && this.income !== team.gainAt && f.tick - team.gainAt < 15) this.bell()
       this.income = team.gainAt
     }

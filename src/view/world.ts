@@ -1,3 +1,4 @@
+import { dusk, Weather } from './weather'
 import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
   CAMPS,
@@ -55,6 +56,7 @@ function pose(h: Fighter, now: number): Pose {
 export class World {
   private app = new Application()
   private floor = new Sprite()
+  private weather=new Weather()
   private districts = new Districts()
   private ramparts=new Ramparts()
   private overlay = canvas(1, 1)
@@ -98,7 +100,7 @@ export class World {
     const surface = this.app.canvas as HTMLCanvasElement
     host.replaceChildren(surface, this.overlay.canvas)
     this.atlas = knightAtlas()
-    this.app.stage.addChild(this.floor,this.districts)
+    this.app.stage.addChild(this.floor,this.districts,this.weather)
     for (const side of SIDES) {
       const g = canvas(114, 92)
       g.translate(57, 63)
@@ -224,9 +226,11 @@ export class World {
     const z = this.scale
     const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
     const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
+    this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)
     this.districts.update(f.basin,ox,oy,z,this.width,this.height)
+    this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
     let props = 0
     const house = (at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false) => {

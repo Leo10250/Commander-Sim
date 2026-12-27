@@ -16,7 +16,7 @@ export type Disposition =
 const home = CAMPS[1],
   enemy = CAMPS[0],
   sec = 60
-const majorEvent = (name: string) => ['blood', 'orcs', 'invasion', 'nest', 'boss', 'giants'].includes(name)
+const majorEvent = (name: string) => ['blood', 'orcs', 'invasion', 'migration', 'nest', 'boss', 'giants'].includes(name)
 
 /** A practice opponent has no economy, body or commands of its own. All
  * decisions issue the same inputs as a human, including the 1.5s commitment.

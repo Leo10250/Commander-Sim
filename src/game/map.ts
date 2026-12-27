@@ -36,6 +36,7 @@ export const opposite = (x: number, s: Side) => (s ? FIELD.width - x : x)
 export function eventPoints(name: EventName, route: number): Vec[] {
   if (name === 'freeze') return [{ x: MID.x, y: FROST }]
   if (name === 'boss') return [{ ...MID }]
+  if (name === 'invasion') return SIDES.map(s=>({x:opposite(58,s),y:route?1444:416}))
   if (name === 'storm' || name === 'eruption') return []
   return SIDES.map((s) =>
     name === 'merchant' ? { x: opposite(697, s), y: MID.y - 95 } : { x: opposite(974, s), y: route ? 1660 : 174 },

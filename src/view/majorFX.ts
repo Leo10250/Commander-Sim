@@ -239,10 +239,13 @@ export function insideTell(f: Frame, me: Side) {
   return f.basin?.zones.find((z) => z.owner !== me && isSpecial(z) && affected(z, f.heroes[me]))
 }
 export function escapeCue(f: Frame, me: Side) {
-  const z = insideTell(f, me)
-  if (!z?.trail) return ''
   const h = f.heroes[me]
+  const z = insideTell(f, me) ?? f.basin?.zones.find(q=>q.owner===-1&&
+     (q.kind==='spell'||q.kind==='beam'||q.kind==='dive'||q.kind==='slam'||q.kind==='fire')&&affected(q,h))
+  if (!z || !h.hp) return ''
   const canCancel = h.act === 'windup' || (h.act === 'light' && (h.time < MOVES.light.wind || h.time >= 0.21))
   const dash = !h.dash && h.stamina >= STAMINA.dash && (canCancel || h.act === 'idle' || h.act === 'block')
-  return response(z.trail) + (dash ? say(' · Space', ' · 空格') : '')
+  const what=z.trail?response(z.trail):z.kind==='beam'?say('Sidestep beam','侧移避开光束'):
+    z.kind==='fire'?say('Leave the fire','离开火焰'):say('Leave ring','离开红圈')
+  return what + (dash ? say(' · Space', ' · 空格') : '')
 }

@@ -89,7 +89,9 @@ declare global {
   }
 }
 export async function observe(host: Page) {
-  await host.evaluate(() => {
+  await host.evaluate(async () => {
+    const moduleURL='/src/game/dense.ts'
+    const {expand}=await import(/* @vite-ignore */ moduleURL)
     const original = Worker.prototype.postMessage
     Worker.prototype.postMessage = function (
       message: unknown,
@@ -100,7 +102,7 @@ export async function observe(host: Page) {
           if (!(data instanceof ArrayBuffer)) return
           const n = new DataView(data).getUint16(0)
           const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, n)))
-          window.observedBattle = { ...summary, bytes: data.byteLength }
+          window.observedBattle = { ...expand(summary), bytes: data.byteLength }
         })
       }
       return original.call(this, message, options as StructuredSerializeOptions)

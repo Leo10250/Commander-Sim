@@ -95,6 +95,12 @@ export class Hud {
       <div class="announcements"><div id="news" role="status" hidden></div><div id="return" hidden></div><div id="warning" hidden></div>${size?'':'<div id="ordered" role="status" hidden></div>'}</div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
+    if(size){
+      const stack=document.createElement('div')
+      stack.className='score-stack'
+      stack.append(find('.scoreboard'), find('#advance'), find('.announcements'))
+      this.root.append(stack)
+    }
     this.root.classList.toggle('basin-hud', !!size)
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')

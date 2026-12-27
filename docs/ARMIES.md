@@ -102,3 +102,10 @@ Validate each group with real browser play before proceeding. Retain matched che
 **74.** Preserve the center for attacks and the controlled fighter. Next prioritize resources and abilities, danger to the army, objective and era, contextual building or squad choices, optional teaching, decoration. Consolidate competing alerts and quiet tutorials in combat. Keep actions accessible without hovering or pausing. Inspect both languages from menu to recap and both zoom extremes. See the [full scenario matrix](PROGRESSION-TESTS.md#integrated-review).
 
 **Later.** 62 commander personalities, 63 separate hospitals, 64 expanded battle history, 73 hybrid army variants. Keep the already-approved standout veteran, encounter journal and limited discoveries in v1.
+
+## 74 revision · First-time building and controls
+
+The latest player feedback overrides earlier keys in 32–36 and 46–50. Keep one interaction key, **F**. Tap at a valid site or hold anywhere for landmark choices. Use **O** or the visible auto button to toggle automatic attacks. F must never toggle attacks. No remap of core combat or T.
+- Collapse the automatic plot table into spatial icons and one selected effect. Keep a compact slot count and reason. Show the consequence before committing and a result when it happens.
+- Offer an optional, non-pausing **B** building guide. Show live state, location, timing, upgrade chain and unlock reason. Give a direct way to find the relevant physical plot. Keep G-era physical and remote rules, slot limits and worker validation. Keep troop orders and movement usable.
+- Explicitly distinguish your era from the shared world clock. Preserve real unlocks and give both transitions a visible and audible cue even on the same tick. Keep normal HUD text short. Check the interaction again after Chronicle and discovery integration under 74.

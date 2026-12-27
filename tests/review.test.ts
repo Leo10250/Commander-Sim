@@ -348,7 +348,7 @@ test('a 250-per-side outbreak bounds simultaneous zombies and pending conversion
   b.wild.schedule('blood', 0)
   tick(2)
   const zombies = b.creatures.filter((m) => m.kind === 'zombie')
-  for (const side of [0, 1] as const) for (const u of b.units(side)) b.wild.bite(u, zombies[0])
+  for (const side of [0, 1] as const) for (const u of b.units(side)) b.wild.bite(u, zombies.find(z=>(z.x<MID.x)===(side===0))!)
   assert.equal(b.bites.length + zombies.length, 100)
   const frame = pack(game)
   assert(frame.byteLength < 60 * 1024)

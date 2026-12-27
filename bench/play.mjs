@@ -2,6 +2,7 @@
 // No cheats. The probe fixes the map seed and reads the worker's published
 // snapshots. Only DOM buttons and real keyboard events drive the match.
 import assert from 'node:assert/strict'
+import { expand } from '../src/game/dense.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -114,7 +115,7 @@ async function play() {
   const deadline=Date.now()+1250000
   let f,at=0
   while(Date.now()<deadline) {
-    f=await h.evaluate(()=>window.matchState)
+    f=expand(await h.evaluate(()=>window.matchState))
     const tm=f.tick/60, v=f.basin
     if(f.outcome!==null) break
     if (f.tick<=at) {await wait(25);continue}

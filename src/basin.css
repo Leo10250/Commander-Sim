@@ -201,9 +201,20 @@
 .world-time { font-size:1.04em; color:#d4e5ff }
 .world-time .timer { color:#ffda82; width:auto; font-size:.76em }
 .global,.world-panel>span { border-top:1px solid #435776; margin-top:.3em; padding-top:.42em; color:#dec6ff }
-.global strong { color:#f0c2ff; display:block }
-.global.incoming strong,#threatened { color:#ffae93 }
-.global span { color:#f0ebfc; display:block; margin-top:.22em; font-weight:600 }
+.global {
+  background:linear-gradient(105deg, color-mix(in srgb,var(--omen) 16%,transparent),transparent);
+  border-top:2px solid var(--omen);
+  padding:.48em .24em .16em .4em;
+  line-height:1.17
+}
+.global canvas { float:left; width:2.95em; height:2.95em; image-rendering:pixelated; margin-right:.52em; margin-bottom:.12em }
+.global b { display:block; color:#e3edff; font-size:.96em }
+.global strong { color:var(--omen); display:block; font-size:1.18em; margin:.1em 0 .32em }
+.global.minor { background:none; padding-left:0; border-width:1px }
+.global.minor canvas { display:none }
+.global.minor strong { font-size:1em }
+.global.incoming b,#threatened { color:#ffbba0 }
+.global span { clear:both; color:#f0ebfc; display:block; margin-top:.22em; font-weight:600; line-height:1.22 }
 #opponent { color:#e0ddf6 }
 .basin-hud .hudtools { z-index:1 }
 .basin-hud .hudtools .utility { width:42px; height:42px }
@@ -388,3 +399,17 @@
 #supply-info header + div {font-variant-numeric:tabular-nums}
 #modernizing {color:#9ceecd}
 .basin-hud:has(#supply-info:not([hidden])) #survey {display:none}
+
+/* When the local wave counter wraps, keep the era announcement and
+   urgent notices immediately below the live score. No per-frame layout reads. */
+.score-stack {display:contents}
+@media (min-width:566px) {
+  .score-stack {
+    position:absolute; left:50%; top:var(--gap); translate:-50% 0; width:var(--mid);
+    display:flex; flex-direction:column; align-items:center; gap:.42em;
+  }
+  #hud.basin-hud .score-stack :is(.scoreboard,#advance,.announcements) {
+    position:relative; inset:auto; translate:none; margin:0;
+  }
+  .score-stack .scoreboard { z-index:2 }
+}

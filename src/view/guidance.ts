@@ -6,7 +6,8 @@ import { join, say, siteName } from './insight'
 
 export function danger(f: Frame, s: Side) {
   const h=f.heroes[s], e=foe(s), chop=f.chops[e], enemy=f.heroes[e]
-  return !h.hp || h.hurt>0 || (enemy.hp>0 && dist2(enemy,h)<142**2) ||
+  const raid=f.basin?.event?.active && f.basin.creatures.some(m=>m.hp && m.kind!=='guard' && dist2(h,m)<238**2)
+  return !!raid || !h.hp || h.hurt>0 || (enemy.hp>0 && dist2(enemy,h)<142**2) ||
     !!(chop && f.armies[e][chop.slot] && dist2(h,f.armies[e][chop.slot])<151**2) ||
     !!f.basin?.zones.some(z=> z.owner!==s && z.kind!=='ward' &&
       ((h.x-z.tx)**2+(h.y-z.ty)**2<(z.radius+86)**2 || dist2(h,z)<(z.radius+74)**2))
