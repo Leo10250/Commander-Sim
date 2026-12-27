@@ -25,13 +25,15 @@ export class Controls {
   private stick?: { id: number; x: number; y: number; root: HTMLElement }
   private dx = 0
   private dy = 0
+  private queuedOrder?: Order
   constructor(field: HTMLElement, bindings: Bindings) {
     this.callbacks = bindings
     window.addEventListener('keydown', e => {
       if (e.code === 'Escape' && !e.repeat) { bindings.escape(); return }
       if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
       const key = e.code
-      if (!bindings.active() && !(bindings.counting() && directions.includes(key))) return
+      const orderKey = /^(Digit|Numpad)[123]$/.test(key)
+      if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
       if (directions.includes(key)) {
         e.preventDefault()
         if (e.repeat) return
@@ -44,7 +46,7 @@ export class Controls {
         this.down(key, keys[key])
       } else if (key === 'KeyF' && !e.repeat) {
         bindings.toggleAuto()
-      } else if (/^(Digit|Numpad)[123]$/.test(key) && !e.repeat) {
+      } else if (orderKey && !e.repeat) {
         this.send(0, ORDERS[Number(key.at(-1)) - 1])
       } else if (key === 'Equal' || key === 'Minus') bindings.zoom(key === 'Equal' ? 0.13 : -0.13)
     })
@@ -151,13 +153,17 @@ export class Controls {
   }
 
   send(press = 0, order?: Order) {
-    if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), press, order })
+    if (this.callbacks.counting() && order) this.queuedOrder = order
+    if (this.callbacks.active()) {
+      this.callbacks.send({ ...this.snapshot(), press, order:order ?? this.queuedOrder })
+      this.queuedOrder = undefined
+    }
   }
 
   keyboardAim() { this.mouse = undefined; this.send() }
   reset() {
     this.releaseStick()
-    this.keys.clear(); this.buttons.clear(); this.mouse = undefined
+    this.keys.clear(); this.buttons.clear(); this.mouse = undefined; this.queuedOrder = undefined
     this.callbacks.send(neutral())
   }
 }

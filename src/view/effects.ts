@@ -1,6 +1,6 @@
 import {
   AXE, CAMPS, CAMP_HP, HERO_HP, MOVES, RUSH_WIDTH, SIDES, SIEGE_RADIUS, SOLDIER_HP, TILT, clamp,
-  foe, type Effect, type Fighter, type Frame, type Pair, type Side,
+  foe, guardRadius, type Effect, type Fighter, type Frame, type Pair, type Side,
 } from '../game/model'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
@@ -173,6 +173,41 @@ export class Effects {
       flag(g, 0, -52, s, reduced ? 0 : now / 1000, 20)
       g.restore()
     }
+    if (f.size) for (const s of SIDES) {
+      const leader = heroes[s], post = leader.post
+      const elapsed = (f.tick - leader.orderTick)/60
+      if (post) {
+        g.save()
+        g.translate(post.x,post.y*TILT)
+        const radius = guardRadius(f.size)
+        const mine = s === me
+        g.beginPath()
+        g.ellipse(0,0,radius,radius*TILT,0,0,tau)
+        g.fillStyle = mine ? '#ffe5700e' : '#fd553008'
+        g.fill()
+        g.setLineDash([16,9])
+        g.strokeStyle = '#1e281d96';g.lineWidth = 5 / scale;g.stroke()
+        g.lineWidth = 2.6 / scale;g.strokeStyle = mine ? '#fff097' : lights[s];g.stroke()
+        g.setLineDash([])
+        // The flag stays planted in world space until the next order.
+        g.beginPath(); g.ellipse(0,0,12,6,0,0,tau)
+        g.fillStyle = '#152238bd';g.fill()
+        g.strokeStyle = mine ? gold : lights[s];g.lineWidth=2;g.stroke()
+        g.scale(1.2,1.2)
+        flag(g,0,0,s,reduced ? 0 : now/1000,44)
+        g.restore()
+      }
+      if (s === me && leader.orderTick && elapsed < .65 && !reduced) {
+        const center = post ?? leader
+        const radius = 24 + (post ? guardRadius(f.size)-24 : 90) * Math.sqrt(elapsed/.65)
+        g.save()
+        g.globalAlpha = 1-elapsed/.65
+        g.strokeStyle = '#fff190'
+        g.lineWidth = 4/scale
+        g.beginPath();g.ellipse(center.x,center.y*TILT,radius,radius*TILT,0,0,tau);g.stroke()
+        g.restore()
+      }
+    }
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
     if (axe && unit?.hp) {
@@ -198,26 +233,37 @@ export class Effects {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
       this.threat(hero, me === side, scale)
-      g.save(); g.translate(hero.x, hero.y * TILT)
-      g.lineWidth = Math.max(1, 2 / scale)
-      g.beginPath(); g.ellipse(0, 1, 14, 5, 0, 0, tau)
-      g.strokeStyle = me === side ? '#fff6c1' : '#f83b32'
-      g.stroke(); g.restore()
     }
     this.items = this.items.filter(e => now - e.start < 800)
     for (const e of this.items) {
       const ms = now - e.start
       if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry') this.effect(e, ms, reduced)
     }
+    for (const side of [foe(me),me]) {
+      const hero = heroes[side]
+      if (hero.hp <= 0) continue
+      g.save(); g.translate(hero.x, hero.y * TILT)
+      // Leave the sprite readable even when it stands in two danger areas.
+      g.globalCompositeOperation = 'destination-out'
+      g.beginPath(); g.ellipse(0,-10,10,13,0,0,tau)
+      g.fillStyle = '#000c'; g.fill()
+      g.globalCompositeOperation = 'source-over'
+      g.beginPath(); g.ellipse(0, 1, 14, 5, 0, 0, tau)
+      g.lineWidth = Math.max(2, 4 / scale); g.strokeStyle = '#13192eb3';g.stroke()
+      g.lineWidth = Math.max(1, 2.2 / scale)
+      g.strokeStyle = me === side ? '#ffe958' : '#ff5945'
+      g.stroke(); g.restore()
+    }
     g.restore()
-    for (const s of SIDES) {
+    for (const s of [foe(me),me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
       const x = ox + hero.x * scale, y = oy + (hero.y * TILT - 30) * scale
       if (s === me) {
-        const yy = y - 6
-        line(g, [[x - 9, yy - 11], [x + 9, yy - 11], [x, yy]], gold, ink, 2.4)
-        line(g, [[x-5, yy-10],[x+5, yy-10],[x+3, yy-8],[x-3, yy-8]], '#fffceb')
+        const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * .005))
+        line(g, [[x-10, yy-14],[x+10, yy-14],[x+10,yy-10],[x, yy],[x-10, yy-10]], '#ffbf29', ink, 2.5)
+        line(g, [[x-9, yy-13],[x+9, yy-13],[x+9, yy-10],[x,yy-4],[x-9,yy-10]], gold)
+        line(g, [[x-9, yy-13],[x+9, yy-13],[x+9, yy-11],[x-9, yy-11]], '#fffceb')
       } else {
         g.fillStyle = ink; g.fillRect(x - 23, y - 11, 46, 7)
         g.fillStyle = colors[s]; g.fillRect(x - 22, y - 10, 44 * hero.hp / (hero.back ? SOLDIER_HP : HERO_HP), 5)

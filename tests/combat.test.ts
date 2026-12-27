@@ -139,6 +139,41 @@ test('full army snapshots round-trip in a single small data channel message', ()
   assert.equal(cleanInput({ dx: NaN, dy: 0 }), null)
   assert.equal(cleanInput({ dx: 100, dy: -50 })?.dy, -1)
 })
+test('reject incomplete round state before it reaches the renderer', () => {
+  const g = new Battle(0)
+  const invalid = { ...g.summary(), heroes: [{}, null] }
+  const bytes = new TextEncoder().encode(JSON.stringify(invalid))
+  const frame = new ArrayBuffer(2 + bytes.length)
+  new DataView(frame).setUint16(0,bytes.length)
+  new Uint8Array(frame,2).set(bytes)
+  assert.throws(() => unpack(frame), /Bad frame/)
+  assert.throws(() => unpack(new ArrayBuffer(33000)), /Bad frame size/)
+})
+
+test('steering plus timed parries wins the same duel that unattended auto-attack loses', () => {
+  const g = new Battle(0)
+  let parries = 0
+  for (let i = 0; i < 60 * 45 && g.outcome === null; i++) {
+    const [h,bot] = g.heroes
+    const dx = bot.x-h.x, dy = bot.y-h.y
+    const d = Math.hypot(dx,dy)
+    const angle = Math.atan2(dy,dx)
+    const danger = (bot.act === 'heavy' && bot.time > .36 && bot.time < .47) ||
+      (bot.act === 'rush' && bot.time > .55 && bot.time < .68)
+    const cmd = neutral()
+    if (d > 48) { cmd.dx = Math.cos(angle); cmd.dy = Math.sin(angle) }
+    cmd.aim = angle
+    cmd.auto = true
+    if (danger) cmd.held = cmd.press = Button.block
+    g.input(0,cmd)
+    g.advance(true)
+    parries += g.fx.filter(f=>f.kind === 'parry' && f.side === 0).length
+    g.fx.length = 0
+  }
+  assert(parries > 0)
+  assert.equal(g.outcome,0)
+  assert(g.heroes[0].hp > HERO_HP * 0.4)
+})
 test('AI closes on an idle duelist and can win', () => {
   const g = new Battle(0)
   for (let i = 0; i < 60 * 45 && g.outcome === null; i++) g.advance(true)

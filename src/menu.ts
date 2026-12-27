@@ -90,7 +90,7 @@ export function guide() {
       ${item(t('leftClick') + ' / J', 'attackInfo')}${item(t('rightClick') + ' / K','blockInfo')}
       ${item(t('space'),'dashInfo')}${item('Q','bashInfo')}${item('E','rushInfo')}${item('R','hornInfo')}
       ${item('F','auto')}${item('1 / 2 / 3','explainOrders')}${item(t('scroll') + ' / ±','zoom')}${item('Esc','menu')}
-    </dl></div>
+    </dl><article class="order-guide"><h3>${t('orders')}</h3><p>${t('ordersTip')}</p></article></div>
     <div class="tips">${row('trackpad',['moveTip','autoTip'])}${row('combat',['guardTip','powerTip','axeTip'])}${row('army',['campTip','winTip'])}</div>
   </div>`,'closeHelp','guide')
 }

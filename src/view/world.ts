@@ -1,6 +1,6 @@
 import { Application, Sprite, Texture } from 'pixi.js'
 import {
-  CAMPS, MID, RUN_SPEED, SIDES, TILT, bounds, carriesAxe, clamp, dist2, isStrike, movementFactor,
+  CAMPS, MID, RUN_SPEED, SIDES, TILT, bounds, carriesAxe, clamp, dist2, foe, isStrike, movementFactor,
   type Fighter, type Frame, type Input, type Side, type Vec,
 } from '../game/model'
 import { canvas, knightAtlas, type Pose } from './art'
@@ -167,7 +167,7 @@ export class World {
     this.floor.scale.set(LAND_SCALE * z)
     this.floor.position.set(ox - PAD * z, oy - PAD * z)
     let used = 0
-    const show = (at: Vec, s: Side, hero: boolean, state: Pose, dir: number, flash: boolean, faded = false, axe = false) => {
+    const show = (at: Vec, s: Side, hero: boolean, state: Pose, dir: number, flash: boolean, faded = false, axe = false, local = false) => {
       const x = ox + at.x * z, y = oy + at.y * z * TILT
       if (x < -90 || y < -30 || x > this.width + 90 || y > this.height + 120) return
       let sprite = this.sprites[used]
@@ -179,11 +179,11 @@ export class World {
       }
       used++
       sprite.visible = true
-      sprite.texture = this.atlas(s, hero, state, flash, axe)
+      sprite.texture = this.atlas(s, hero, state, flash, axe, local)
       sprite.position.set(Math.round(x), Math.round(y))
       const unitScale = z * (f.size ? 1 : 1.24)
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
-      sprite.alpha = faded ? 0.68 : 1
+      sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
     }
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
@@ -208,9 +208,9 @@ export class World {
         show(p, s, false, state, u.dir, u.hurt > 0.07, !raised && dist2(p, this.predicted) < 36 ** 2,carriesAxe(i))
       }
     }
-    for (const s of SIDES) {
+    for (const s of [foe(this.side),this.side]) {
       const h = heroes[s]
-      if (h.hp) show(h, s, !h.back, pose(h, now), h.dir, h.hurt > 0.09, h.invuln > 0 && h.act !== 'dash', carriesAxe(h.slot))
+      if (h.hp) show(h, s, !h.back, pose(h, now), h.dir, h.hurt > 0.09, h.invuln > 0 && h.act !== 'dash', carriesAxe(h.slot),s === this.side)
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()

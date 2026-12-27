@@ -19,6 +19,14 @@ In a camp assault, lead troops into the enemy camp’s dashed circle. The camp i
 
 ## Controls
 
+### Army orders
+
+- **1 · Follow** brings your troops into a close escort. They attack nearby threats, break off when you retreat and help strike the camp if you enter its perimeter.
+- **2 · Hold here** plants a flag at your feet. Soldiers intercept intruders and return to guard the flag. Inside the ring they take 20% less damage from enemy soldiers. Commander strikes still deal full damage. Move and press 2 again to reposition the flag.
+- **3 · Charge** sends the army toward the enemy camp, attacking along the way. You can go elsewhere while it advances.
+
+### Keys and mouse
+
 | Action | Keyboard | Mouse option |
 | --- | --- | --- |
 | Move and face | W A S D or arrow keys | Move the pointer to aim independently |

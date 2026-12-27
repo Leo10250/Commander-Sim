@@ -17,7 +17,7 @@ const glyphs = {
   heart: 'M2 3h4v1h1v1h2V4h1V3h4v1h1v6h-2v1h-1v1h-2v1H9v1H7v-1H6v-1H4v-1H3v-1H1V4h1z',
   bolt: 'M8 1h5v1h-1v1h-1v1h-1v1H9v2h4v2h-1v1h-1v1h-1v1H9v1H8v1H7v1H5v-2h1v-2h1V9H3V7h1V6h1V5h1V4h1V3h1z',
   follow: 'M6 1h4v1h1v4h-1v1H6V6H5V2h1zM5 9h6v1h2v2H3v-2h2zM1 4h2v4H1zM0 9h3v1H2v2H0zM13 4h2v4h-2zm0 5h3v3h-2v-2h-1z',
-  hold: 'M2 2h12v8h-1v1h-1v1h-2v2H6v-2H4v-1H3v-1H2zm3 3v4h1v1h1v1h2v-1h1V9h1V5z',
+  hold: 'M2 1h2v1h11v1h-1v1h-1v2h1v1h1v1H4v7H2zm5 3v2h3V4z',
   charge: 'M1 3h3v1h1v1h1v1h1v1h1v2H7v1H6v1H5v1H4v1H1v-2h1v-1h1V9h1V7H3V6H2V5H1zm7 0h3v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1H8v-2h1v-1h1V9h1V7h-1V6H9V5H8z',
   globe: 'M5 1h6v1h2v2h2v8h-2v2h-2v1H5v-1H3v-2H1V4h2V2h2zm2 2v4h2V3zm0 6v4h2V9zM3 7h2V4H4v1H3zm8-3v3h2V5h-1V4zM3 9v2h1v1h1V9zm8 0v3h1v-1h1V9z',
 } as const

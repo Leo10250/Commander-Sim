@@ -46,7 +46,7 @@ b,strong { font-weight:800 }
   position:absolute; background:#ffe687; width:4px; height:4px;
   box-shadow:0 0 8px 2px #ffc64688;
   opacity:0;
-  animation:float 11s linear infinite;
+  animation:float 11s linear 2;
 }
 @keyframes float {
   0%,100% {opacity:0;transform:translate(0,0)}
@@ -227,6 +227,7 @@ h3 { margin:0 0 8px; font-size:18px; color:var(--gold) }
 .guide dt { color:#9ed3ff; font-weight:800 }
 .guide dd { color:#e1ecff }
 .guide article+article { margin-top:16px }
+.guide .order-guide { margin-top:16px }
 .guide p { font-size:15px; margin-bottom:6px }
 .stats { text-align:center; justify-content:space-evenly; background:#0a1932; padding:14px }
 .stats b { font-size:24px; color:#fff0be; display:block }

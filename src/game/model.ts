@@ -18,6 +18,8 @@ export const CAMPS: Pair<Vec> = [{ x: 160, y: MID.y }, { x: FIELD.width - 160, y
 export const TILT = 0.81
 export const ORDERS = ['follow', 'hold', 'charge'] as const
 export type Order = (typeof ORDERS)[number]
+export const guardRadius = (size: number) => Math.ceil(Math.sqrt(size) * 13.6 + 54)
+export const BRACE = 0.8
 export const SIDES = [0, 1] as const
 
 export const CD = { bash: 3, rush: 6, horn: 20, dash: 0.36 }
@@ -98,6 +100,8 @@ export type Fighter = Vec & {
   // A possessed infantry slot is omitted from its army until released.
   slot: number
   order: Order
+  orderTick: number
+  post: Vec | null
   kills: number
   downs: number
   hurt: number

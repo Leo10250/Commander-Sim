@@ -12,7 +12,7 @@ function spawn(s: Side, duel: boolean): Fighter {
     x: MID.x - sign(s) * (duel ? 160 : 310), y: MID.y, side: s, hp: HERO_HP, stamina: 100,
     act: 'idle', time: 0, dir: Math.PI * s, moving: false, dash: 0, bash: 0, rush: 0,
     horn: 0, buff: 0, invuln: 0, back: 0, slot: -1, order: 'charge', kills: 0, downs: 0,
-    hurt: 0, chain: 0,
+    hurt: 0, chain: 0, post: null, orderTick: 0,
   }
 }
 
@@ -218,10 +218,7 @@ export class Battle {
     const { dx, dy, press, held } = cmd
     const move = dx !== 0 || dy !== 0
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
-    if (cmd.order && cmd.order !== h.order) {
-      h.order = cmd.order
-      if (h.order === 'hold') this.army.hold(h)
-    }
+    if (cmd.order && this.size) this.army.command(h,cmd.order,this.tick)
     if (h.act === 'dead') return
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)

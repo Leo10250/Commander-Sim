@@ -74,7 +74,10 @@ function notice(msg: Word) {
   toastTimer = window.setTimeout(() => { toast.hidden = true }, 1900)
 }
 
-function toolbar() { tools.innerHTML = menu.toolbar(settings.audio) }
+function toolbar() {
+  const help = stage === 'lobby' && !overlay ? menu.small('help','book','controls') : ''
+  tools.innerHTML = help + menu.toolbar(settings.audio)
+}
 function draw() {
   const battle = inMatch()
   const main = stage === 'home' && !overlay
@@ -161,6 +164,8 @@ function present(data: ArrayBuffer) {
   try { f = unpack(data) } catch { return }
   if (f.round !== round || f.size !== size || (frame && f.tick < frame.tick)) return
   const ended = frame && frame.outcome !== null
+  const issued = f.heroes[side].orderTick
+  if (issued && f.tick - issued < 5 && issued !== frame?.heroes[side].orderTick) sound.click()
   frame = f
   world.accept(f)
   hud.render(f, room?.ping ?? 0, settings.auto)
@@ -438,7 +443,11 @@ document.addEventListener('click',e => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
-  if (el.dataset.order) { controls.send(0,el.dataset.order as Order); return }
+  if (el.dataset.order) {
+    if (e.detail > 0) el.blur()
+    controls.send(0,el.dataset.order as Order)
+    return
+  }
   if (!act) return
   sound.click()
   if (act === 'sound') { toggle('audio'); return }

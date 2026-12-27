@@ -1,5 +1,5 @@
 import { CAMPS, CAMP_HP, CD, FIELD, HERO_HP, ORDERS, SIDES, SOLDIER_HP, SIEGE_RADIUS,
-  clamp, clock, dist2, foe, type Frame, type Side } from '../game/model'
+  clamp, clock, dist2, foe, guardRadius, type Frame, type Side } from '../game/model'
 import { t, type Word } from '../i18n'
 import { icon, sigil, type Sigil } from './icons'
 import { small } from '../menu'
@@ -43,10 +43,11 @@ export class Hud {
         <button class="skill auto" data-act="auto" title="${t('autoHelp')}">
           <span>${t('auto')}</span><strong></strong><kbd>F</kbd></button>
       </div>
-      ${size ? `<div class="orders" aria-label="${t('orders')}">${ORDERS.map((o,i)=>`<button data-order="${o}" title="${t(o)}">
-        ${icon(o)}<span>${t(o)}</span><kbd>${i+1}</kbd></button>`).join('')}</div>
+      ${size ? `<div class="orders" role="group" aria-label="${t('orders')}">${ORDERS.map((o,i)=>`<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
+        ${icon(o)}<span>${t(o)}</span><kbd>${i+1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`).join('')}
+        <div class="order-status"></div></div>
         <div class="mini"><canvas width="352" height="184" aria-label="${t('map')}"></canvas></div>` : ''}
-      <div class="announcements"><div id="return" hidden></div><div id="warning" hidden></div></div>
+      <div class="announcements"><div id="return" hidden></div><div id="warning" hidden></div><div id="ordered" role="status" hidden></div></div>
       <div class="stick" aria-label="${t('touchMove')}"><span></span></div>`
     const find = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
     const timer = find('.timer')
@@ -63,6 +64,8 @@ export class Hud {
     const indicator = find('.ping')
     const autoButton = find('.auto'), autoText = find('.auto strong')
     const orders = [...this.root.querySelectorAll<HTMLElement>('[data-order]')]
+    const status = find('.order-status'), confirmation = find('#ordered')
+    let orderTick = -1
     const minimap = this.root.querySelector('canvas')?.getContext('2d')
     let lastTick = -10
     this.update = (f, ping, auto) => {
@@ -92,7 +95,13 @@ export class Hud {
       }
       autoButton.setAttribute('aria-pressed', String(auto))
       text(autoText, t(auto ? 'on' : 'off'))
-      for (const el of orders) el.setAttribute('aria-pressed',String(h.order === el.dataset.order))
+      if (size && orderTick !== h.orderTick) {
+        orderTick = h.orderTick
+        for (const el of orders) el.setAttribute('aria-pressed',String(h.order === el.dataset.order))
+        text(status,t(h.order === 'hold' ? 'defending' : h.order === 'follow' ? 'following' : 'advancing'))
+        text(confirmation,t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'))
+      }
+      confirmation.hidden = !size || orderTick <= 0 || f.tick-orderTick >= 132
       back.hidden = !h.back
       if (h.back) text(back, t('returns') + ' ' + Math.ceil(h.back) + t('sec'))
       const notice = !size ? '' : f.exposed[me] ? t('warn') :
@@ -125,6 +134,14 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side) {
     g.strokeStyle = f.exposed[s] ? '#ffe337' : '#101729'
     g.lineWidth = 3
     g.fillRect(c.x*X-10, c.y*Y-10,20,20);g.strokeRect(c.x*X-10, c.y*Y-10,20,20)
+  }
+  const post = f.heroes[me].post
+  if (post) {
+    const x = post.x * X, y = post.y * Y
+    g.strokeStyle = '#ffe785';g.lineWidth = 3
+    g.beginPath();g.arc(x,y,guardRadius(f.size)*X,0,Math.PI*2);g.stroke()
+    g.fillStyle = '#131e30';g.fillRect(x-3,y-32,7,33);g.fillRect(x,y-32,23,17)
+    g.fillStyle = '#ffe36e';g.fillRect(x-1,y-30,3,30);g.fillRect(x+1,y-30,20,13)
   }
   for (const s of [foe(me),me]) {
     const h = f.heroes[s]

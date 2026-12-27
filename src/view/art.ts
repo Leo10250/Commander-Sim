@@ -161,19 +161,28 @@ export function drawKnight(g: Brush, side: Side, hero: boolean, pose: Pose, glin
 // The same cell dimensions and body are used for every rank. A single atlas
 // keeps moving between walk, swing and hit poses cheap even for both armies.
 export function knightAtlas() {
-  const g = canvas(CELL * POSES.length, CELL * 12)
+  const w = CELL * POSES.length, h = CELL * 12
+  const g = canvas(w, h * 2)
   for (let row = 0; row < 12; row++) for (const [j, pose] of POSES.entries()) {
     g.save()
     g.translate(j * CELL + 24, row * CELL + 36)
     drawKnight(g, (row & 1) as Side, row < 8 && !!(row & 2), pose, row >= 8 ? !!(row & 2) : !!(row & 4),row >= 8)
     g.restore()
   }
+  // Bake a one-pixel rim around the controlled body in the same atlas. It
+  // follows every pose and works when the player is controlling infantry.
+  const rim = canvas(w,h)
+  rim.drawImage(g.canvas,0,0)
+  rim.globalCompositeOperation = 'source-in'
+  rect(rim, '#fff093',0,0,w,h)
+  for (const [x,y] of [[1,0],[-1,0],[0,-1],[0,1]]) g.drawImage(rim.canvas,x,y + h)
+  g.drawImage(g.canvas,0,0,w,h,0,h,w,h)
   const base = Texture.from(g.canvas)
   base.source.scaleMode = 'nearest'
-  const cells = Array.from({ length: 12 }, (_, row) =>
+  const cells = Array.from({ length: 24 }, (_, row) =>
     Object.fromEntries(POSES.map((p, j) => [p, new Texture({
       source: base.source, frame: new Rectangle(j * CELL, row * CELL, CELL, CELL),
     })])) as Record<Pose, Texture>)
-  return (s: Side, commander: boolean, pose: Pose, flash: boolean, axe = false) =>
-    cells[s + (axe ? 8 + (flash ? 2 : 0) : (commander ? 2 : 0) + (flash ? 4 : 0))][pose]
+  return (s: Side, commander: boolean, pose: Pose, flash: boolean, axe = false, local = false) =>
+    cells[(local ? 12 : 0) + s + (axe ? 8 + (flash ? 2 : 0) : (commander ? 2 : 0) + (flash ? 4 : 0))][pose]
 }
