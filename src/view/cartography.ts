@@ -1,5 +1,7 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
 import { visibility } from '../game/vision'
+import { wildPlaces } from '../game/wilderness'
+import { wildAt, wildMarks, wildName } from './wildGuide'
 import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
@@ -54,7 +56,8 @@ export function mapPoints(f: Frame, me: Side): MapPoint[] {
   posts.sort((a, b) => priority(a) - priority(b) || a.post - b.post)
   const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
   const fires = watchfires().map(p => ({ ...p, site: -1, post: -1 }))
-  return [...flags, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))
+  const finds = wildPlaces().flatMap((p,i)=>v.wilderness?.[i] ? [{x:p.x,y:p.y,site:-1,post:-1}] : [])
+  return [...flags, ...finds, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))
 }
 
 export function nearestPoint(points: MapPoint[], point: Vec) {
@@ -97,10 +100,11 @@ export class CampaignMap {
       x: clamp((e.clientX - r.x) / r.width, 0, 1) * FIELD.width,
       y: clamp((e.clientY - r.y) / r.height, 0, 1) * FIELD.height,
     }
-    if (!visibility(f,this.me,at)) return at
     const points = mapPoints(f, this.me)
     const hit = points[nearestPoint(points, at)]
-    if (hit && dist2(hit, at) < clamp((18 * FIELD.width) / r.width, 32, 125) ** 2) return { x: hit.x, y: hit.y }
+    // A discovered icon can straddle the edge of fog. Only snap to visible points.
+    if(hit && Math.hypot((hit.x-at.x)*r.width/FIELD.width,(hit.y-at.y)*r.height/FIELD.height)<=13)
+      return {x:hit.x,y:hit.y}
     return at
   }
   private icon(kind: Stamp, s: number, era: number) {
@@ -408,6 +412,7 @@ export class CampaignMap {
     }
     for (const l of v.loot) if (visibility(f,s,l) === 2) this.marker(l, '#ffc564', 3, true)
     fireMarks(g, f, s, w, h)
+    wildMarks(g,f,s,w,h)
     this.dangers(f)
     const q = p.goal,
       boat = p.route === 'ferry',
@@ -455,7 +460,17 @@ export class CampaignMap {
       g.fillText('?', a.x, a.y + 1)
     }
     const fire = chartFire(f, s, q)
-    const label = p.order.scout ? say('Scout here', '在此侦察') :
+    const wild=wildAt(f,s,q)
+    for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
+      if(!visibility(f,s,p))continue
+      const spot=this.xy(p)
+      this.labels.push({x:spot.x-13,y:spot.y-13,w:26,h:26})
+    }
+    for(const q of team.squads) if(q){
+      const spot=this.xy(q.center)
+      this.labels.push({x:spot.x-10,y:spot.y-10,w:20,h:20})
+    }
+    const label = wild>=0 ? wildName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
     this.label(q, label, g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
@@ -482,11 +497,17 @@ export class CampaignMap {
         Math.round(k * 0.36),
       )
     }
+    for(const [i,point] of wildPlaces().entries()){
+      const state=v.wilderness?.[i]
+      if(!state||state.owner>=0||i===wild||!visibility(f,s,point))continue
+      const safe=point.kind==='cache'||point.kind==='spring'
+      this.label(point,wildName(point.kind),safe?gold:'#ffac87',15)
+    }
     if (w >= 640) for (const [i, beacon] of watchfires().entries())
       if (i !== fire && visibility(f,s,beacon))
         this.label(beacon, say('Watchfire', '烽火台'), lit(f,s,i) ? cyan : gold, 11)
     for (const b of v.buildings)
-      if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b) && visibility(f,s,b) === 2)
+      if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b) && visibility(f,s,b) === 2 && !visibility(f,s,CAMPS[b.owner]))
         this.label(b, t(b.kind), paint(b.owner), 12)
     return explored
   }

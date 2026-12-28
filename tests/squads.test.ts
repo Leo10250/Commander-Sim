@@ -123,8 +123,10 @@ test('reject malformed, mixed and contradictory commands from a guest', () => {
 })
 
 test('a burst of orders survives a single tick, and stale commands do not reassign a new group', () => {
-  const { b, game, blue, input, tick } = field()
+  const { b, game, blue, left, input, tick } = field()
   b.creatures = []
+  // These are flag orders. A blind click would instead request reconnaissance.
+  for (const i of [0, 3, 4]) Object.assign(left[i], { x: b.sites[i].x + 200, y: b.sites[i].y })
   tactics.clear()
   tactics.refresh(unpack(pack(game)), 0)
   for (const i of [0, 3, 4]) input({ dispatch: tactics.click(b.sites[i]) })
@@ -146,13 +148,14 @@ test('a burst of orders survives a single tick, and stale commands do not reassi
 })
 test('the host does not snap a target twice, even near a flag or the commander', () => {
   for (const flag of [true, false]) {
-    const { b, game, right, hero, blue, input, tick } = field()
+    const { b, game, left, right, hero, blue, input, tick } = field()
     b.creatures = []
     if (!flag) {
       input({ dispatch: b.sites[3] })
       tick(2)
     }
     const at = flag ? b.sites[0] : hero
+    if (flag) Object.assign(left[0], { x: at.x + 180, y: at.y })
     Object.assign(right[0], { x: at.x + (flag ? 75 : 0), y: at.y + (flag ? 0 : 25) })
     tactics.clear()
     tactics.refresh(unpack(pack(game)), 0)

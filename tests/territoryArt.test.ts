@@ -61,7 +61,9 @@ test('ten banner sectors meet on dry land, including both alternative crossing l
 })
 
 test('every public trail starts at its wagon, crosses on decking and ends at the recipient door', () => {
-  for (const seed of [0, 9])
+  // The first two campaigns have wagons on each bank, the final two
+  // have both on the same side of the river and both homes across it.
+  for (const seed of [11, 53, 71, 133])
     for (const comparison of [false, true]) {
       const sites = makeSites(seed, false, comparison)
       const wagons = sites.filter((p) => p.name === 'wagon')

@@ -221,7 +221,10 @@ export class Progress {
   }
   update(f:Frame) {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
-    this.put('.mission span',team.sightedAt===undefined ? say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营') : winText())
+    const opening=f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !team.supply.active
+    this.put('.mission span',team.sightedAt!==undefined ? winText() : opening ?
+      say('B · Barracks give +65% damage vs wild guards','B · 建造兵营，对荒野守卫伤害 +65%') :
+      say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营'))
     const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
     if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
     const era=team.era, ceil=MILESTONES[era+1], floor=MILESTONES[era]

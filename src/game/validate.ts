@@ -1,3 +1,4 @@
+import { COLS, ROWS } from './vision'
 import { keyVillage, town } from './map'
 import { earnedRank, SKILLS } from './skillRules'
 import { riderLimit } from './expedition'
@@ -200,7 +201,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
     v.sites.length !== 10 ||
     !list(v.buildings, MAX_BUILDINGS) ||
     !list(v.loot, 50) ||
-    !list(v.creatures, 300) ||
+    !list(v.creatures, 400) ||
     !list(v.zones, 64) ||
     !list(v.bites, 120) ||
     !integer(v.stage, 0, 3) ||
@@ -209,6 +210,9 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
     !validExpeditions(v, n, tick)
   )
     return false
+  if(v.wilderness!==undefined && (!list(v.wilderness,50)||v.wilderness.some(p=>
+    !p || !integer(p.trained,0,4) || !integer(p.guards,0,16) || !integer(p.owner,-1,1) || !integer(p.claim,-1,1) ||
+    !number(p.progress,0,1) || !integer(p.at,0,tick))))return false
   if(v.record!==undefined){
     if(!list(v.record,2)||v.record.length!==2)return false
     for(const r of v.record){
@@ -232,7 +236,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.rallyStrike !== undefined && (t.mastery < 3 || !integer(t.rallyStrike, tick + 1, tick + SKILLS.hornDuration * 60))) ||
       (t.riposte !== undefined && (t.mastery < 1 || !integer(t.riposte, tick + 1, tick + SKILLS.riposteTime * 60))) ||
       (t.promotions !== undefined && !validPromotions(t.promotions, t.mastery, tick)) ||
-      (t.explored !== undefined && (typeof t.explored !== 'string' || t.explored.length > 1500 || !/^[A-Za-z0-9_-]+$/.test(t.explored))) ||
+      (t.explored !== undefined && (typeof t.explored !== 'string' || t.explored.length > Math.ceil(COLS*ROWS/6) || !/^[A-Za-z0-9_-]+$/.test(t.explored))) ||
       (t.fires !== undefined && !integer(t.fires,0,32767)) ||
       (t.surveyed !== undefined && !integer(t.surveyed, 0, 1023)) ||
       (t.sightedAt !== undefined && !integer(t.sightedAt, 0, tick)) ||

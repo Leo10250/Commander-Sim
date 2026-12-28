@@ -27,7 +27,7 @@ import {
   PIERS,
   waypoint,
 } from './map'
-import { clamp, dist2, FIELD, foe, MID, type Side, type Unit, type Vec } from './model'
+import { clamp, dist2, FIELD, foe, homeBank, MID, type Side, type Unit, type Vec } from './model'
 import { Navigation } from './navigation'
 import { edgeOf, inside, intersects, layout, solid } from './rampart'
 
@@ -70,7 +70,7 @@ export function passage<U extends Unit>(
   distance?: (u: U, to: Vec) => number,
 ): Passage<U> {
   const target = v.buildings[goal.post]
-  const pier = target ? (target.x < MID.x ? 1 : 0) : s
+  const pier = target ? (target.x < MID.x ? 1 : 0) : homeBank(s)
   const plan = crossingPlan(v, s, units, pier, busy, false, distance)
   const { party, post, landing } = plan
   const group = plan.slot + 1
@@ -227,7 +227,9 @@ function trace(
     : v.buildings.filter((p, i) => i !== post && p.owner !== s && solid(p) && fortification(p.kind))
   // Copy the walker. aroundAllies retains a per-walker detour and a
   // preview must never consume a live soldier's steering history.
-  for (let n = 0; n < 280 && dist2(cursor, to) > 1; n++) {
+  // Allow a corner-to-corner march plus a river or wall detour.
+  const maxSteps = Math.ceil((FIELD.width + FIELD.height) / 24)
+  for (let n = 0; n < maxSteps && dist2(cursor, to) > 1; n++) {
     const via = air ? to : waypoint(cursor, to, v.freeze)
     const path = air ? via : nav.walk(cursor, via, s, to)
     const steer = air ? path : aroundAllies(cursor, path, v, s)

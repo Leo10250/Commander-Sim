@@ -77,7 +77,8 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
   const done=say('Already active','效果已生效')
   switch(k) {
     case 'barracks':
-      return rateChange(f.size,team.supply.active,team.supply.active+1,short)
+      return join(rateChange(f.size,team.supply.active,team.supply.active+1,short),
+        !short && !active && say('+65% damage vs wild guards','对荒野守卫伤害 +65%'))
     case 'training':
       return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,base+extraSlots(base)),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
     case 'range':
@@ -235,7 +236,8 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
     case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')
     case 'barracks': {
       const q=f.basin!.teams[s].supply
-      return except && online(except) ? rateChange(f.size,q.active,Math.max(0,q.active-1)) :
+      return except && online(except) ? join(rateChange(f.size,q.active,Math.max(0,q.active-1)),
+        q.active===1 && say('Lose wild guard bonus','失去荒野伤害加成')) :
         q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
           rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
     }

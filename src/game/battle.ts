@@ -42,6 +42,7 @@ import {
   movementFactor,
   neutral,
   sign,
+  homeSign,
   type Action,
   type Army as ArmySize,
   type Effect,
@@ -826,15 +827,16 @@ export class Battle {
     const opp = this.heroes[foe(side)]
     const safe = (p: Vec) => this.basin ? this.basin.supply.clear(side,p) : dist2(p, opp) > 220 ** 2 && !enemies.some((u) => u.hp && dist2(p, u) < 115 ** 2)
     const home = CAMPS[side]
+    const forward = this.basin ? homeSign(side) : sign(side)
     const candidates: Vec[] = [
-      ...(unit ? [{ x: h.x - sign(side) * 180, y: h.y }] : []),
-      { x: home.x + sign(side) * 150, y: home.y },
+      ...(unit ? [{ x: h.x - forward * 180, y: h.y }] : []),
+      { x: home.x + forward * 150, y: home.y },
       { x: home.x, y: home.y - 175 },
       { x: home.x, y: home.y + 175 },
     ]
     const where =
       this.basin?.returnPoint(side) ??
-      candidates.find((p) => sign(side) * (p.x - MID.x) < 120 && safe(p)) ??
+      candidates.find((p) => forward * (p.x - MID.x) < 120 && safe(p)) ??
       candidates.at(-1)!
     h.x = where.x
     h.y = where.y

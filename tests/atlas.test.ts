@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { atlas, configureWorld, inWoods, travelFactor } from '../src/game/atlas'
-import { CAMPS, FIELD, MID, SIDES, dist2, sign } from '../src/game/model'
-import { CROSSINGS, PIERS, economicPoint, isWater, makeSites, stronghold, waypoint } from '../src/game/map'
-import { inside, layout } from '../src/game/rampart'
+import { CAMPS, FIELD, MID, SIDES, dist2, homeBank, homeSign } from '../src/game/model'
+import { CROSSINGS, PIERS, FROST, departurePier, economicPoint, isWater, makeSites, stronghold, waypoint } from '../src/game/map'
+import { inside, layout, portal } from '../src/game/rampart'
+import { Navigation } from '../src/game/navigation'
 import { ECONOMY } from '../src/game/content'
 import { householdDoor } from '../src/view/homestead'
 import { wagonRoad } from '../src/view/wagonRoads'
@@ -23,17 +24,31 @@ test('recreating the same seed preserves the full landscape and produces fresh n
 
 test('procedural homelands have dry build sites, reachable crossings and unclaimed relics',()=>{
   const types = new Set<string>()
+  const banks = new Set<string>()
+  const axes = new Set<string>()
   for(let seed=0;seed<90;seed++){
     configureWorld(seed)
     types.add(atlas.biome)
-    assert(dist2(CAMPS[0],CAMPS[1])>4850**2)
+    banks.add(SIDES.map(homeBank).join())
+    const dx = Math.abs(CAMPS[0].x-CAMPS[1].x), dy = Math.abs(CAMPS[0].y-CAMPS[1].y)
+    axes.add(dx < 1200 ? 'vertical' : dy < 1200 ? 'horizontal' : 'diagonal')
+    assert(dist2(CAMPS[0],CAMPS[1])>5200**2)
     assert(CROSSINGS.includes(MID.y))
+    assert(CROSSINGS.length>=6)
+    assert(isWater({x:MID.x, y:FROST},false))
+    assert(!isWater({x:MID.x, y:FROST},true))
+    for(const trail of atlas.trails)for(const p of trail.points)assert(!isWater(p,false))
     const towns = [-1,0,1,2,4,5]
     for(const s of SIDES){
-      assert(atlas.sites.some(p=>(p.x<MID.x)===(s===0) && ['shrine','ruins'].includes(p.name)))
       const c=CAMPS[s]
+      const finds=[atlas.sites[6+s],atlas.sites[8+s]]
+      const relic=finds.find(p=>['shrine','ruins'].includes(p.name))
+      assert(relic && !relic.spent)
+      assert.equal(relic.x < MID.x, c.x < MID.x)
+      assert(dist2(relic,c)>=1030**2 && dist2(relic,c)<2642**2)
+      assert.equal(departurePier(atlas.sites[3],s),homeBank(s))
       assert.equal(travelFactor(c),1.16)
-      assert(!inWoods({x:c.x+sign(s)*170,y:c.y}))
+      assert(!inWoods({x:c.x+homeSign(s)*170,y:c.y}))
       for(const name of ['yard','bastion'] as const) assert(inside(layout(-1,s)!,stronghold(s,name)))
       for(const id of towns){
         const center = id===-1 ? c : atlas.sites[id]
@@ -70,4 +85,25 @@ test('procedural homelands have dry build sites, reachable crossings and unclaim
     assert(dist2(at,target)<=49)
   }
   assert.equal(types.size,3)
+  assert.equal(banks.size,4)
+  assert.equal(axes.size,3)
+})
+
+test('pathfinding detours around a wall in the southern rows without wrapping to another part of the map',()=>{
+  for (const seed of [0, 2, 133]) {
+    configureWorld(seed)
+    const s = CAMPS[0].y > CAMPS[1].y ? 0 : 1
+    const ring = layout(-1,s)!
+    const edge = ring.edges[11]
+    const from = portal(edge, 1, 95), to = portal(edge, -1, 95)
+    const nav = new Navigation({freeze:false,buildings:[{
+      ...edge, span:edge.index, site:-1, owner:s, kind:'wall', progress:1, hp:100, max:100,
+      down:0, worker:-1, upgrade:null,
+    }]})
+    nav.refresh()
+    assert(nav.cuts(from,to,s))
+    const step = nav.walk(from,to,s)
+    assert(dist2(step,from)>0 && dist2(step,from)<90**2)
+    assert(!nav.cuts(from,step,s))
+  }
 })

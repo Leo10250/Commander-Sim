@@ -429,7 +429,7 @@ export const details = {
   plating: ['Armored troops take less damage', '军队获得护甲减伤'],
   enchant: ['Enchanted artillery and spells', '强化火炮和法术'],
   ferocity: ['Wounded troops hit harder', '受伤的士兵伤害更高'],
-  barracks: ['Recruits reserves over time', '持续征募预备兵'],
+  barracks: ['Recruits reserves · +65% damage vs wilderness guards', '持续征募预备兵 · 对荒野守卫伤害 +65%'],
   training: ['Raise the army cap and heal specialists and majors', '提高兵力上限，治疗进阶兵与主力'],
   range: ['Train more ranged troops', '训练更多远程兵'],
   smith: ['Faster troop attacks', '提高士兵攻速'],

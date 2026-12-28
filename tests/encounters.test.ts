@@ -199,11 +199,14 @@ test('all events start, update and round-trip with finite state', () => {
     for (const u of b.units(0)) assert(u.hp <= TYPES[u.kind].hp)
   }
 })
-test('the two mirrored late callers retain a separate infection budget even at size 40', () => {
+test('the two mirrored late callers retain a separate infection budget even at size 40', (t) => {
   for (const seed of [1, 2, 99, 321]) {
     const { game, b, tick } = field(40, {}, undefined, seed)
     game.tick = 480 * 60
     b.creatures = []
+    // A pass ambush can kill both stationary targets before the first
+    // spell lands. Isolate the callers from freshly awakened patrols too.
+    t.mock.method(b.wild.frontier, 'advance', () => {})
     b.wild.schedule('blood', 0)
     for (const side of [0, 1] as const) {
       for (const [i, u] of b.units(side).entries()) {

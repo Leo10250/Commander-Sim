@@ -168,7 +168,7 @@ function project<U extends Unit>(
         terrain: routeKey(v),
         posture: posture(v, goal, old),
         party: partyKey(army, additions, h, id),
-        endpoint: Math.round(goal.x * 4) * 16384 + Math.round(goal.y * 4),
+        endpoint: Math.round(goal.x * 4) * 65536 + Math.round(goal.y * 4),
         landing: paired ? (v.sites[FERRY_SITE]?.raisedAt ?? 0) : 0,
       }
     }

@@ -1,4 +1,4 @@
-import { FIELD, clamp, dist2, guardRadius, sign, type Fighter, type Side, type Vec } from './model'
+import { FIELD, clamp, dist2, guardRadius, sign, homeSign, type Fighter, type Side, type Vec } from './model'
 import type { Infantry } from './army'
 
 // A compact staggered formation leaves room for friendly units to pass the
@@ -24,16 +24,16 @@ export class Formation {
   moving = false
   private previous: Vec | undefined
   private slots: Vec[]
-  private side: Side
   private count = 0
   private across: number
+  private forward: number
   private untilReview = 0
   private ranked?: Infantry[]
 
   constructor(n: number, side: Side, initial = n, river = false) {
     this.across = river ? 1 : sign(side)
-    this.side = side
-    this.direction = { x: sign(side), y: 0 }
+    this.forward = river ? homeSign(side) : sign(side)
+    this.direction = { x: this.forward, y: 0 }
     this.slots = ranks(n)
     this.radius = guardRadius(initial)
   }
@@ -46,7 +46,7 @@ export class Formation {
     this.count = live.length
     this.untilReview = 24
     const ordered = [...live, ...units.filter((u) => !u.hp)]
-    const forward = sign(this.side)
+    const forward = this.forward
     for (let i = 0; i < ordered.length; i++) {
       ordered[i].formation = { x: this.slots[i].x * forward, y: this.slots[i].y * this.across }
     }
@@ -79,7 +79,7 @@ export class Formation {
   }
 
   start(hero: Fighter, units: Infantry[]) {
-    this.direction.x = sign(this.side)
+    this.direction.x = this.forward
     this.direction.y = 0
     this.previous = { x: hero.x, y: hero.y }
     this.assign(units)

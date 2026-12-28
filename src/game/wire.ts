@@ -87,7 +87,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !plan || !Number.isInteger(plan.at) || !revision(plan.at) ||
     !Number.isInteger(plan.terrain) || !revision(plan.terrain, 0xffffffff) ||
     !Number.isInteger(plan.posture) || !revision(plan.posture, 16383) ||
-    !Number.isInteger(plan.endpoint) || !revision(plan.endpoint, FIELD.width * 4 * 16384 + FIELD.height * 4) ||
+    !Number.isInteger(plan.endpoint) || !revision(plan.endpoint, FIELD.width * 4 * 65536 + FIELD.height * 4) ||
     !Number.isInteger(plan.landing) || !revision(plan.landing) ||
     typeof plan.party !== 'string' || plan.party.length > 900 || plan.party.length % 3 ||
     !/^[A-Za-z0-9_-]+$/.test(plan.party) ||

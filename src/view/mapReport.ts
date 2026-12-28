@@ -72,7 +72,7 @@ function nearby(f: Frame, p: Vec, s: Side) {
     const d = dist2(p, a)
     if (d < best) {
       best = d
-      label = i === 0 ? say('West camp', '西岸主营') : say('East camp', '东岸主营')
+      label = i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营')
     }
   }
   return label && best < 650 ** 2 ? say('Near ' + label, '靠近' + label) : ''
@@ -158,8 +158,8 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
         ),
         benefit:
           s === i
-            ? say('Hold your camp and recruitment line', '守住主营和征募线')
-            : say('Destroy this camp to win', '摧毁这座主营获胜'),
+            ? say('The bastion lets your camp fire volleys in every direction.', '堡垒可让主营向四周齐射。')
+            : say('Breach the camp or destroy its bastion to silence volleys. Destroy the camp to win.', '突入主营或摧毁堡垒可阻止齐射，摧毁主营获胜。'),
         note: '',
       }
   if (q.mission === 'return')

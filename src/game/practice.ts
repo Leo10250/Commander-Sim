@@ -1,9 +1,11 @@
+import { atlas } from './atlas'
+import { wildPlaces } from './wilderness'
 import { destination, reviewGoal } from './squads'
 import { RouteAtlas } from './routes'
 import { futileRaid, planRaid, threatenedProducer } from './strategy'
 import { treats } from './care'
 import type { Basin } from './basin'
-import { CAMPS, CAMP_HP, HERO_HP, MID, FIELD, clamp, dist2, type Input, type Vec, type Order } from './model'
+import { CAMPS, CAMP_HP, HERO_HP, MID, FIELD, homeBank, homeSign, clamp, dist2, type Input, type Vec, type Order } from './model'
 import { lineageOptions } from './lineage'
 import { FAMILIES, PATHS, TYPES, type Plot } from './content'
 import {
@@ -29,6 +31,7 @@ export type Disposition =
 const home = CAMPS[1],
   enemy = CAMPS[0],
   sec = 60
+const nearHome = (p:Vec) => dist2(p,home) < 2600**2
 const majorEvent = (name: string) =>
   ['blood', 'orcs', 'invasion', 'migration', 'nest', 'boss', 'giants'].includes(name)
 
@@ -87,10 +90,11 @@ export class Practice {
     const asset = b.units(1)[b.teams[1].major]
     const repair = asset?.hp && asset.hp < TYPES[asset.kind].hp * 0.75
     const candidates: Vec[] = [home]
+    const closer = (p: Vec) => Math.sqrt(dist2(p,home))+245 < Math.sqrt(dist2(h,home))
     for (const v of b.sites)
-      if (v.owner === 1 && !v.contested && v.x > h.x + 245 && v.x >= MID.x && b.safe(v, 1)) candidates.push(v)
+      if (v.owner === 1 && !v.contested && closer(v) && b.safe(v, 1)) candidates.push(v)
     for (const p of b.buildings)
-      if (p.owner === 1 && online(p) && producer(p.kind) && p.x > h.x + 245 && p.x >= MID.x && b.safe(p, 1))
+      if (p.owner === 1 && online(p) && producer(p.kind) && closer(p) && b.safe(p, 1))
         candidates.push(p)
     const score = (v: Vec) => {
       const d = Math.sqrt(dist2(v, h))
@@ -107,32 +111,51 @@ export class Practice {
     }
     return candidates.sort((a, c) => score(a) - score(c))[0]
   }
-  // Sweep the two frontiers without knowing which trails end at a relic
-  // or where the rival camp is. Recon parties cover a flank independently.
-  private sweep=0
+  // Look at the ends of the roads we can see. Project their last visible
+  // heading into fog, without consulting the destination at the far end.
   private waypoint?:Vec
   private changed=0
-  private explore() {
-    const b=this.b,h=b.game.heroes[1], map=b.survey[1]
-    if(this.waypoint && !map.known(this.waypoint) && b.game.tick-this.changed<38*sec)return this.waypoint
-    const west=[650,1460,2210,3000]
-    if(this.route)west.reverse()
-    const trail=[
-      {x:home.x-950,y:clamp(home.y,945,FIELD.height-945)},
-      {x: MID.x+720,y:home.y},
-      {x: MID.x+240,y:MID.y},
-      {x: MID.x-440,y:MID.y},
-      {x:1590,y:MID.y},
-      ...west.map(y=>({x:600,y})),
-    ]
-    for(let i=0;i<trail.length;i++){
-      const at=trail[this.sweep++%trail.length]
-      if(!map.known(at)){
-        this.changed=b.game.tick
-        return this.waypoint=at
+  private nextRecon=0
+  private roadEnd(scout:boolean){
+    const b=this.b, seen=b.survey[1], h=b.game.heroes[1]
+    let target:Vec|undefined, best=Infinity
+    const booked=b.teams[1].squads
+    for(const trail of atlas.trails) {
+      const path=trail.points
+      for(let i=1;i<path.length;i++){
+        const a=path[i-1], c=path[i]
+        if(!seen.known(a)||!seen.known(c))continue
+        const len=Math.sqrt(dist2(a,c))
+        if(len<40)continue
+        for(const [start,tip] of [[a,c],[c,a]]){
+          const d=(scout?1180:779)/len
+          const p={x:clamp(tip.x+(tip.x-start.x)*d,96,FIELD.width-96),
+            y:clamp(tip.y+(tip.y-start.y)*d,96,FIELD.height-96)}
+          if(seen.known(p) || booked.some(q=>q?.scout && dist2(q,p)<615**2))continue
+          const step={x:tip.x+(p.x-tip.x)*.46,y:tip.y+(p.y-tip.y)*.46}
+          if(seen.known(step))continue
+          const score=Math.sqrt(dist2(h,tip))-(scout ? .6 : .38)*Math.sqrt(dist2(home,p))-
+            trail.radius*(scout?44:103)+(scout&&this.waypoint&&dist2(p,this.waypoint)<900**2?1200:0)
+          if(score<best){best=score;target=p}
+        }
       }
     }
-    return {x:600,y:h.y>MID.y?730:FIELD.height-730}
+    return target
+  }
+  private explore() {
+    const b=this.b,h=b.game.heroes[1], map=b.survey[1]
+    if(this.waypoint && !map.known(this.waypoint) && b.game.tick-this.changed<34*sec)return this.waypoint
+    this.changed=b.game.tick
+    const path=this.roadEnd(false)
+    if(path)return this.waypoint=path
+    let best=Infinity, target:Vec=MID
+    for(let x=376;x<FIELD.width;x+=780)for(let y=390;y<FIELD.height;y+=745){
+      const p={x,y}
+      if(map.known(p))continue
+      const score=Math.sqrt(dist2(h,p))-.57*Math.sqrt(dist2(home,p))
+      if(score<best){best=score;target=p}
+    }
+    return this.waypoint=target
   }
   private decide() {
     const b = this.b,
@@ -142,7 +165,7 @@ export class Practice {
       t = b.teams[1],
       tick = g.tick
     const v = b.sites[1],
-      out = b.sites[5],
+      out = b.sites[4+homeBank(1)],
       n = b.strengths[1],
       cohort = b.cohort(1)
     let support = 0,
@@ -166,14 +189,14 @@ export class Practice {
     // A contested billet can send a due wave all the way back to camp.
     // Use the same public alarm as B, without reading a pending enemy order.
     const billet = v.owner === 1 && (v.contested || (v.evacuation && v.evacuation.clear === undefined))
-    const threat = danger?.hp && danger.owner === 1 && danger.x > MID.x ? danger : billet ? v : null
+    const threat = danger?.hp && danger.owner === 1 && nearHome(danger) ? danger : billet ? v : null
     const warning = b.event && !b.event.active && majorEvent(b.event.name)
     const seen=b.survey[1]
     const marching = b.creatures.find(
-      (m) => m.hp && seen.live(m) && m.x > MID.x && m.mark >= 0 && b.buildings[m.mark]?.owner === 1,
+      (m) => m.hp && seen.live(m) && nearHome(m) && m.mark >= 0 && b.buildings[m.mark]?.owner === 1,
     )
     const emergency =
-      !!invader && (g.exposed[1] || g.camps[1] < CAMP_HP * 0.68 || h.x > MID.x - 140 || enemies < 2)
+      !!invader && (g.exposed[1] || g.camps[1] < CAMP_HP * 0.68 || nearHome(h) || enemies < 2)
     const found=seen.known(enemy)
     const finishing = found && g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
     const major = b.units(1)[t.major]
@@ -185,7 +208,7 @@ export class Practice {
     const weak = h.hp < HERO_HP * 0.43 || hurt || strain || enemies > support * 1.55 + 3
     const canRetreat =
       tick - this.fellBack > 67 * sec &&
-      h.x < home.x - 470 &&
+      dist2(h,home)>470**2 &&
       !h.back &&
       h.hp &&
       this.contact >= 0 &&
@@ -202,7 +225,7 @@ export class Practice {
       const giants=b.creatures.filter(m=>m.hp && m.kind==='colossus')
       const closest=giants.sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
       if(!b.event.active || (closest && (n<5 || h.hp<155))){
-        this.move('defend',{x:MID.x+405,y:MID.y})
+        this.move('defend',{x:MID.x-homeSign(1)*405,y:MID.y})
         return
       }
       if(closest){
@@ -238,13 +261,13 @@ export class Practice {
       return
     }
     if (tick < this.defendUntil && this.state === 'defend') return
-    if (!finishing && tick >= this.pushUntil && h.x > MID.x - 300 && (threat || marching || invader)) {
+    if (!finishing && tick >= this.pushUntil && nearHome(h) && (threat || marching || invader)) {
       this.defendUntil = tick + 5 * sec
       this.move('defend', invader ?? threat ?? marching!)
       return
     }
     if (found && tick < this.pushUntil) {
-      this.move('counter', seen.live(b.sites[0]) && h.x > b.sites[0].x + 135 && b.sites[0].owner !== 1 ? b.sites[0] : enemy)
+      this.move('counter', seen.live(b.sites[0]) && dist2(h,enemy)>dist2(b.sites[0],enemy) && b.sites[0].owner !== 1 ? b.sites[0] : enemy)
       return
     }
     const projects = choices(b, 1, false)
@@ -257,7 +280,10 @@ export class Practice {
         dist2(h, p) < 350 ** 2 &&
         ['barracks', 'training', 'tower'].includes(b.buildings[p.target].kind),
     )
-    const build = work('barracks', 1)
+    const build = work('barracks', -1)
+    const places=wildPlaces()
+    const prize=places.find((p,i)=>seen.live(p) && b.wilderness[i]?.owner===-1 &&
+      dist2(p,h)<(p.kind==='cache'?740:435)**2 && (!b.wilderness[i].guards || n>20))
     const time = tick / sec
     const wagon =
       !t.household && !provoked && !warning && ratio >= 0.52
@@ -265,23 +291,25 @@ export class Practice {
             (p, i) =>
               seen.live(p) && p.name === 'wagon' &&
               !p.spent &&
-              p.x > MID.x &&
+              nearHome(p) &&
               t.candidates?.[i]?.ready &&
               !t.squads.some((q) => q?.site === i) &&
               dist2(h, p) < (this.route ? 1250 : 700) ** 2,
           )
         : undefined
-    const relic = !t.relic && !t.legend && b.sites.find(p=>seen.known(p) && (p.name==='ruins'||p.name==='shrine') && !p.spent && p.x>MID.x)
+    const relic = !t.relic && !t.legend && b.sites.find(p=>seen.known(p) && (p.name==='ruins'||p.name==='shrine') && !p.spent && dist2(p,h)<2400**2)
     const event=b.event
     const targets=event?.active && event.remaining ? event.points.filter((_,i)=>(event.hold?.[i]??0)<1) : []
     const target=targets.sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
     if (tick - this.builtAt < sec && this.state === 'prepare') return
     if (!provoked && t.available && repair && tick - this.builtAt > 4 * sec && time < 300) {
       this.move('prepare', repair)
+    } else if (build && t.available && time < 33 && nearHome(h)) {
+      this.move('prepare', build)
+    } else if (prize && time < 106 && !provoked) {
+      this.move('expand',prize)
     } else if (seen.live(v) && v.owner !== 1 && time < 57) {
       this.move('expand', v)
-    } else if (build && t.available && time < 49) {
-      this.move('prepare', build)
     } else if (wagon && time < 59 && t.supply.active) {
       this.move('expand', wagon)
     } else if (relic && !provoked && time < 147){
@@ -291,19 +319,19 @@ export class Practice {
       this.move('defend',target)
     } else if (seen.live(out) && out.owner !== 1 && time < 85) {
       this.move('expand', out)
-    } else if (t.available && work('tower', 5) && time < 85) {
-      this.move('prepare', work('tower', 5)!)
+    } else if (t.available && work('tower', 4+homeBank(1)) && time < 85) {
+      this.move('prepare', work('tower', 4+homeBank(1))!)
     } else if (!found || time<113) {
       const settlement=b.sites.find(p=>seen.live(p) && p.owner!==1 && ['ashwick','bramble','outpost','keep'].includes(p.name))
       this.move('expand',settlement??this.explore())
-    } else if (warning && !this.delayed && ratio < 0.66 && t.supply.active && h.x > MID.x) {
+    } else if (warning && !this.delayed && ratio < 0.66 && t.supply.active && nearHome(h)) {
       this.delayed = true
       this.defendUntil = tick + 12 * sec
       this.move('defend', threat ?? v)
-    } else if (h.x < enemy.x + 458 || g.exposed[0] || time > 310 || (b.sites[0].owner === 1 && time > 148)) {
+    } else if (dist2(h,enemy)<458**2 || g.exposed[0] || time > 310 || (b.sites[0].owner === 1 && time > 148)) {
       this.move('siege', enemy)
     } else {
-      const supply = b.buildings.find((p) => p.owner === 0 && seen.live(p) && p.kind === 'barracks' && p.hp && p.x < MID.x)
+      const supply = b.buildings.find((p) => p.owner === 0 && seen.live(p) && p.kind === 'barracks' && p.hp && dist2(p,enemy)<1950**2)
       this.move('assault', time < 208 && supply ? supply : enemy)
     }
   }
@@ -370,9 +398,9 @@ export class Practice {
       this.builtAt = tick
       return
     }
-    if(!pressured && !t.squads[1] && tick>3*sec && b.strengths[1]>12 && !t.legend && !t.relic) {
-      const north={x:FIELD.width-1480,y:295}, south={x:FIELD.width-1480,y:FIELD.height-295}
-      const aim=(this.route?[north,south]:[south,north]).find(p=>!seen.known(p))
+    if(!pressured && !t.squads[1] && tick>Math.max(3*sec,this.nextRecon) && b.strengths[1]>12 && !seen.known(enemy)) {
+      const aim=this.roadEnd(true)
+      this.nextRecon=tick+(aim?16:3)*sec
       if(aim){cmd.dispatch={...aim,slot:2,scout:true,share:10,op:'create'}; return}
     }
     const prior = t.squads[0]
@@ -403,7 +431,7 @@ export class Practice {
         tick < sec * 68 &&
         b.sites.find(
           (p, i) =>
-            p.x > MID.x &&
+            nearHome(p) &&
             seen.live(p) && p.name === 'wagon' &&
             !p.spent &&
             p !== this.objective &&
@@ -416,7 +444,9 @@ export class Practice {
       const site = warning ? b.sites[1] : wagon || b.sites[this.route ? 3 : 2]
       if(!seen.live(site)){
         if(!warning && !seen.known(enemy)){
-          cmd.dispatch={x:MID.x+108,y:MID.y,slot:1,share:10,scout:true,op:'create'}
+          const target=this.roadEnd(true)
+          if(!target)return
+          cmd.dispatch={...target,slot:1,share:10,scout:true,op:'create'}
           this.lastSquad=tick
         }
         return

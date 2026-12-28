@@ -24,7 +24,7 @@ export const MARCH_SPEED = 60
 export const DASH = 128
 export const CAMP_RADIUS = 66
 export const SIEGE_RADIUS = 132
-export const FIELD = { width: 6600, height: 3700 }
+export const FIELD = { width: 8600, height: 7600 }
 export const MID = { x: FIELD.width / 2, y: FIELD.height / 2 }
 export const CAMPS: Pair<Vec> = [
   { x: 210, y: MID.y },
@@ -90,6 +90,10 @@ export const dist2 = (a: Vec, b: Vec) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 export const foe = (s: Side): Side => (s === 0 ? 1 : 0)
 export const sign = (s: Side) => (s === 0 ? 1 : -1)
+// River banks keep their west/east indexing even when the red army starts
+// in the west or both homelands share a bank.
+export const homeBank = (s: Side): Side => CAMPS[s].x < MID.x ? 0 : 1
+export const homeSign = (s: Side) => sign(homeBank(s))
 export function bounds(duel: boolean) {
   const x = duel ? MID.x - 448 : 34
   const y = duel ? MID.y - 330 : 34

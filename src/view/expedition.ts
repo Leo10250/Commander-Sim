@@ -1,6 +1,6 @@
 import type { BasinView, Dispatch, Site, TeamView } from '../game/content'
 import { activity, resumeAt } from '../game/activity'
-import { CAMPS, MID, dist2, type Frame, type Side } from '../game/model'
+import { CAMPS, MID, dist2, homeBank, type Frame, type Side } from '../game/model'
 import { keyVillage, town } from '../game/map'
 import { riderLimit } from '../game/expedition'
 import { previewOrder, type TacticalPreview } from '../tactics'
@@ -9,7 +9,7 @@ import { detail, t } from '../i18n'
 
 export const isLead = (p?: Site) => !!p && !town(p) && p.name !== 'ferry'
 export function leads(v: BasinView, s: Side) {
-  const rank = (site: Site) => Number(site.name !== 'wagon') * 2 + Number(site.x < MID.x !== (s === 0))
+  const rank = (site: Site) => Number(site.name !== 'wagon') * 2 + Number(site.x < MID.x !== (homeBank(s) === 0))
   // The two public pairs stay in the same order after a capture.
   return v.sites
     .flatMap((site, i) => (isLead(site) && ((v.teams[s].surveyed??0)&(1<<i)) ? [i] : []))

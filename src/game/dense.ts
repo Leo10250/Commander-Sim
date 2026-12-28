@@ -162,11 +162,14 @@ const releases = [
   'technique',
   'riposte',
 ] as const satisfies readonly (keyof Release)[]
-const dict = { sites, buildings, mobs, zones, bites, loot, fx, releases }
+type WildState = NonNullable<BasinView['wilderness']>[number]
+const wilderness = ['guards','owner','progress','claim','at','trained'] as const satisfies readonly (keyof WildState)[]
+const dict = { sites, buildings, mobs, zones, bites, loot, fx, releases, wilderness }
 type AssertComplete<T extends true> = T
 type AccountedFor<T, K extends keyof typeof dict> =
   Exclude<keyof T, (typeof dict)[K][number]> extends never ? true : false
 export type SchemaComplete = AssertComplete<
+  | AccountedFor<WildState, 'wilderness'>
   | AccountedFor<Site, 'sites'>
   | AccountedFor<PackedPost, 'buildings'>
   | AccountedFor<Mob, 'mobs'>
@@ -205,7 +208,7 @@ function packCreatures(items: Mob[]) {
 }
 
 function unpackCreatures(items: unknown) {
-  const list = read<Mob>(items, mobs, 300, 9)
+  const list = read<Mob>(items, mobs, 400, 9)
   for (const m of list) {
     const id: unknown = m.kind
     if (typeof id !== 'number' || !Number.isInteger(id) || !BEASTS[id]) throw new Error('Bad frame')
@@ -218,6 +221,7 @@ export function compact(s: Summary) {
   const b = s.basin
   if (!b) return s
   const flags = rows(b.sites, sites)
+  const wild = b.wilderness && rows(b.wilderness, wilderness)
   if (
     b.buildings.length < 36 &&
     b.creatures.length * 112 +
@@ -229,7 +233,7 @@ export function compact(s: Summary) {
       s.fx.length * 83 <
       22500
   )
-    return { ...s, rows: 1, basin: { ...b, sites: flags } }
+    return { ...s, rows: 1, basin: { ...b, sites: flags, wilderness:wild } }
   return {
     ...s,
     rows: 2,
@@ -238,6 +242,7 @@ export function compact(s: Summary) {
     basin: {
       ...b,
       sites: flags,
+      wilderness:wild,
       buildings: packPosts(b.buildings),
       creatures: packCreatures(b.creatures),
       zones: rows(b.zones, zones),
@@ -251,6 +256,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   const b: BasinView | undefined = s.basin
   if (!b || (s.rows !== 1 && s.rows !== 2)) throw new Error('Bad frame')
   b.sites = read<Site>(b.sites, sites, 10, 8)
+  if (b.wilderness !== undefined) b.wilderness = read<WildState>(b.wilderness, wilderness, 50)
   if (s.rows === 1) {
     delete s.rows
     return s

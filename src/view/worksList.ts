@@ -6,7 +6,7 @@ import {
   type WorksOrder,
   type Plot,
 } from '../game/content'
-import { CAMPS, dist2, reserveSize, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, dist2, type Frame, type Side, type Vec } from '../game/model'
 import {
   buildTime,
   choices,
@@ -176,10 +176,8 @@ function gateCost(p: Structure) {
     : ''
 }
 export function description(f: Frame, s: Side, k: Building) {
-  if (k === 'barracks')
-    return f.reserves[s] >= reserveSize(f.size)
-      ? say('Store full · Restarts after a wave', '预备兵已满 · 出兵后恢复招募')
-      : say('Replenish reserves', '补充预备兵')
+  if (k === 'barracks')return f.basin!.teams[s].supply.active ?
+    say('Wild guard bonus already active','荒野伤害加成已生效') : say('+65% damage vs wild guards', '对荒野守卫伤害 +65%')
   if (k === 'tower') return say('Automatic fire', '自动射击')
   if (k === 'training') return say('Raise the cap · Treat specialists', '扩充兵力 · 治疗进阶兵种')
   if (k === 'range')

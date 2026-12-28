@@ -1,4 +1,8 @@
 import { type Frame, type Side } from '../game/model'
+import { wildPlaces } from '../game/wilderness'
+import { wildName, spoils } from './wildGuide'
+import { wildArt } from './wildArt'
+import { online } from '../game/map'
 import { synergyLabel } from '../game/combinations'
 import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
 import { localEncounter } from '../game/calendar'
@@ -156,6 +160,20 @@ export class Signals {
       }
     }
     const before=last.teams[this.s]
+    for(const [i,d] of (v.wilderness??[]).entries()){
+      const p=wildPlaces()[i]
+      if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
+      this.stack.unshift({
+        kind:'home',stage,color:'#ffe078',
+        image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
+        title:join(wildName(p.kind),say('Secured','已获得')),
+        line:spoils(p.kind,d.trained,team.relic?.since===d.at || team.legend?.since===d.at),
+      })
+    }
+    const ready=(b:typeof v)=>b.buildings.some(p=>p.owner===this.s && p.kind==='barracks' && online(p))
+    if(ready(v)&&!ready(last))
+      this.stack.push({kind:'home',stage,image:thumbnail('barracks',this.s,team.era),color:'#ffce7c',
+        title:say('Barracks online','兵营已启用'),line:say('+65% damage vs wilderness guards','对荒野守卫伤害 +65%')})
     if(team.fires!==before.fires)
       this.stack.push({kind:'home',stage,image:thumbnail('tower',this.s,1),color:'#ffc365',
         title:say('Watchfire lit','烽火台已点燃'),line:say('Permanent vision · +6 progress','永久提供视野 · 文明进度 +6')})
@@ -170,7 +188,7 @@ export class Signals {
     }
     if(team.sightedAt!==undefined && before.sightedAt===undefined)
       this.stack.unshift({kind:'home',stage,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',
-        title:say('Enemy camp located','发现敌方主营'),line:say('M · View target   3 · Charge','M 查看位置 · 3 全军冲锋')})
+        title:say('Enemy camp located','发现敌方主营'),line:say('Breach the camp or destroy its bastion to halt volleys','突入主营或摧毁堡垒，阻止齐射')})
     const report=team.aftermath
     if(report?.name==='giants' && before.aftermath?.at!==report.at) {
       const reward=report.cleared && !!report.giants

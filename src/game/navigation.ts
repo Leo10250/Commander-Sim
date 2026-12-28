@@ -1,4 +1,5 @@
 import type { BasinView, Structure } from './content'
+import { atlas } from './atlas'
 import { CAMPS, FIELD, clamp, dist2, foe, type Side, type Vec } from './model'
 import { buildingRadius, fortification, isWater } from './map'
 import {
@@ -30,10 +31,13 @@ const shifts = [-1, 1, -COLS, COLS, -COLS - 1, -COLS + 1, COLS - 1, COLS + 1]
 // The largest travel increment is 92 + 7. Keep one ring of FIFO buckets
 // and expand lazily only up to the requested origin, preserving tie order.
 const BUCKETS = 100
-type Flow = { cost: Uint16Array; next: Int16Array; buckets: number[][]; low: number; high: number }
+// Store one of eight directions per tile. Absolute tile indices exceed
+// 16 bits on the large map, and each army can cache many such fields.
+type Flow = { cost: Uint16Array; next: Uint8Array; buckets: number[][]; low: number; high: number }
 type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
 type Terrain = Pick<BasinView, 'buildings' | 'freeze'>
 const terrain: Uint8Array[] = []
+let terrainSeed = -1
 class Routes {
   fees = new Uint8Array(N)
   fields = new Map<number, Flow>()
@@ -44,6 +48,10 @@ class Routes {
     this.limit = 40 + v.buildings.length
     const at = { x: 0, y: 0 }
     const season = Number(v.freeze)
+    if (terrainSeed !== atlas.seed) {
+      terrainSeed = atlas.seed
+      terrain.length = 0
+    }
     if (!terrain[season]) {
       for (let i = 0; i < N; i++) {
         at.x = xOf(i)
@@ -114,7 +122,7 @@ class Routes {
     let found = this.fields.get(goal)
     if (found) return found
     const cost = new Uint16Array(N).fill(UNREACHED),
-      next = new Int16Array(N)
+      next = new Uint8Array(N)
     const buckets: number[][] = []
     const first = (buckets[0] = [] as number[])
     for (let radius = 0; !first.length && radius <= 6; radius++) {
@@ -149,7 +157,7 @@ class Routes {
           const alt = d + (k < 4 ? 5 : 7) + fee
           if (alt >= cost[v]) continue
           cost[v] = alt
-          next[v] = u
+          next[v] = k + 1
           if (alt > f.high) f.high = alt
           ;(buckets[alt % BUCKETS] ??= []).push(v)
         }
@@ -179,10 +187,10 @@ class Routes {
       }
     } else this.settle(f, here)
     if (!f.next[at]) return to
-    const ahead = f.next[at]
     if (here !== at) return { x: xOf(at), y: yOf(at) }
-    at = ahead
-    if (f.next[at] && this.fees[at] === 0 && f.next[at] - at === at - here) at = f.next[at]
+    const direction = f.next[at], step = -shifts[direction - 1]
+    at += step
+    if (f.next[at] === direction && this.fees[at] === 0) at += step
     return { x: xOf(at), y: yOf(at) }
   }
 }

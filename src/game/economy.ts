@@ -2,7 +2,7 @@ import { affected, flight } from './skirmish'
 import type { Basin } from './basin'
 import type { BasinView } from './content'
 import { keyVillage, waypoint, armedPost, buildingRadius, contain, online, shotRange } from './map'
-import { CAMPS, dist2, foe, guardRadius, reserveSize, sign, waveLimit, type Side, type Vec } from './model'
+import { CAMPS, dist2, foe, guardRadius, reserveSize, homeSign, waveLimit, type Side, type Vec } from './model'
 
 // Hundredths of a recruit per minute per initial position. Keep fractional
 // production exact at every supported army size, even across rate changes.
@@ -158,7 +158,7 @@ export class RecruitmentOffice {
     for (let j = 0; j < 100; j++) {
       const n = (i + j) % 100
       const p = {
-        x: home.x - sign(s) * (59 + ((n >> 1) % 5) * 21),
+        x: home.x - homeSign(s) * (59 + ((n >> 1) % 5) * 21),
         y: home.y + (n % 2 ? 1 : -1) * (282 + Math.floor(n / 10) * 20),
       }
       if (this.available(s, p, used)) return p
@@ -182,7 +182,7 @@ export class RecruitmentOffice {
         while (post && n < 15) {
           const i = n++
           const end = {
-            x: post.x + sign(s) * [0, 18, -18, 36, -36][i % 5],
+            x: post.x + homeSign(s) * [0, 18, -18, 36, -36][i % 5],
             y: post.y + 41 + Math.floor(i / 5) * 18,
           }
           if (this.available(s, end, points)) return end
@@ -203,7 +203,7 @@ export class RecruitmentOffice {
         const x = (n % 5) * 19,
           y = Math.floor(n / 5) * 17
         if (rally && forward < max) {
-          const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
+          const end = { x: rally.x - homeSign(s) * (28 + x), y: rally.y + y - 56 }
           if (this.available(s, end, points)) {
             p = remote!(end)
             front.push(i)
@@ -212,7 +212,7 @@ export class RecruitmentOffice {
           }
         }
         if (lane === 'camp') {
-          const end = { x: home.x + sign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
+          const end = { x: home.x + homeSign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
           if (this.available(s, end, points)) p = local(end)
         }
       }

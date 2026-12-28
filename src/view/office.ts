@@ -1,4 +1,4 @@
-import { CAMP_HP, type Frame, type Side, type Input, CAMPS, dist2, type Vec } from '../game/model'
+import { CAMP_HP, homeBank, type Frame, type Side, type Input, CAMPS, dist2, type Vec } from '../game/model'
 import { FERRY_TIME, type Building, type WorksOrder } from '../game/content'
 import { FERRY_SITE, crossingPlan, landingPost, leaving } from '../game/ferry'
 import { sameObjective, tactics } from '../tactics'
@@ -889,9 +889,9 @@ export class Office {
       desc = '',
       enabled = false
     const q = team.squads[team.sailing - 1]
-    const plan = crossingPlan(v, s, f.armies[s], q ? leaving(q) : s)
+    const plan = crossingPlan(v, s, f.armies[s], q ? leaving(q) : homeBank(s))
     const target = q ? landingPost(v, s, q) : v.buildings[plan.post]
-    const pier = q ? leaving(q) : s
+    const pier = q ? leaving(q) : homeBank(s)
     const landing =
       pier === 0 ? say('West → East pier', '西岸 → 东岸码头') : say('East → West pier', '东岸 → 西岸码头')
     const goal =

@@ -17,7 +17,7 @@ const encounters = [
 ] as const
 function trigger(k: Unearthed, s: Side, shared = false) {
   const [event, unit] = encounters.find((a) => a[2] === k)!
-  // Seed 2 puts ruins at both southern exploration slots.
+  // Seed 2 puts ruins at both homelands' first exploration slots.
   const f = field(40, {}, undefined, 2),
     { b, game, tick } = f
   b.creatures = []
@@ -27,11 +27,12 @@ function trigger(k: Unearthed, s: Side, shared = false) {
     assert.equal(point.name, 'ruins')
     hero.x = point.x
     hero.y = point.y
-    for (const [i, u] of b.units(s).entries())
-      if (i < 12) {
-        u.x = hero.x + i * 2
-        u.y = hero.y
-      }
+    // Keep the full column at the test site. Troops marching in from
+    // home could earn unrelated points on a cache along the route.
+    for (const [i, u] of b.units(s).entries()) {
+      u.x = hero.x + (i % 8 - 4) * 16
+      u.y = hero.y + (Math.floor(i / 8) - 2) * 16
+    }
     game.army.command(hero, 'hold', 0)
     tick(370)
     assert.equal(point.owner, s)

@@ -5,10 +5,12 @@ import { previewMission, sameMission, type MissionPreview, type MissionRoute } f
 import { frontier, hiddenGoal, revisit, scoutPreview } from '../exploration'
 import { visibility } from '../game/vision'
 import { worldName } from '../game/atlas'
-import { CAMPS, CAMP_HP, FIELD, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, CAMP_HP, FIELD, homeBank, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { RouteAtlas } from '../game/routes'
 import { t, zh } from '../i18n'
 import { suggestedTarget } from '../tactics'
+import { wildPlaces } from '../game/wilderness'
+import { wildAt, wildName, wildReport } from './wildGuide'
 import { chartFire, lit } from './mapFog'
 import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
 import { raidText } from './disruption'
@@ -300,7 +302,8 @@ export class Overview {
       s = this.side
     if (!visibility(f, s, v.sites[FERRY_SITE])) return
     this.scout = false
-    const pier = dist2(this.selection!.at, PIERS[foe(s)]) < 100 ** 2 ? foe(s) : s
+    const bank = homeBank(s)
+    const pier = dist2(this.selection!.at, PIERS[foe(bank)]) < 100 ** 2 ? foe(bank) : bank
     const plan = crossingPlan(v, s, f.armies[s], pier, undefined, false)
     const b = v.buildings[plan.post]
     if (v.sites[FERRY_SITE].owner !== s || !b || visibility(f,s,b) !== 2) {
@@ -542,14 +545,15 @@ export class Overview {
     const charted = !scout && !!p.order.plan && !distant
     const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)])
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
-    const report = fire >= 0 ? {
+    const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
+    const report = find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
       label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
       benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
       note: say('Both armies can light this beacon independently.', '双方均可独立点燃。')
     } : scout ? {
       label: say('Click anywhere to scout', '点击地图选择侦察地点'),
-      benefit: say('Fast scouts reveal settlements, relics and enemies along the way.', '侦察队快速前进，沿途探明城镇、奇珍和敌情。'),
-      note: say('The terrain stays mapped. Enemies disappear when your scouts leave.', '探索过的地形会保留，视野外的敌人将再次隐藏。')
+      benefit: say('Red rings mark danger. Scouts turn back under attack.', '红圈标记危险区。侦察队遇袭会撤退。'),
+      note: say('Barracks grant +65% damage against wilderness guards. Enemy camps fire volleys.', '兵营可提升 65% 对荒野守卫的伤害。敌方主营会齐射。')
     } : distant ? {
       label: seen ? say('Outside your vision', '当前视野外') : say('Uncharted', '尚未探索'),
       benefit: say('Send troops to secure this area, or scout first to check for enemies.', '派兵前往此地，或先侦察敌情。'),
@@ -560,7 +564,7 @@ export class Overview {
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+    const target = find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
       !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
     const failed = !!p.blocked || (charted && travel && !!route.risk)
@@ -655,7 +659,7 @@ export class Overview {
     this.write('way', scout ? say('10% of free troops · Wide vision', '空闲士兵的 10% · 广阔视野') :
       distant ? say('Last known location','上次发现的位置') :
       travel ? route.way : inspecting ? say('Inspecting orders', '查看命令') : '')
-    this.write('stages', scout ? say('Aim for the dark areas. Click a revealed flag to dispatch a capture squad.', '探索黑暗区域。点击已探明的旗帜可派队占领。') :
+    this.write('stages', scout ? say('Try a flank. Send a larger squad to clear a guarded site.', '尝试绕行。派大队人马清剿守卫。') :
       charted && travel ? route.stages : '')
     this.btn('walk').hidden = !charted || !travel
     this.btn('ferry').hidden = !charted || !travel || !r.ferry

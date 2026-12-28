@@ -1,5 +1,5 @@
 import type { Site, SiteName } from './content'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, sign, type Vec } from './model'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, homeBank, homeSign, sign, type Side, type Vec } from './model'
 
 type Biome = 'vale' | 'taiga' | 'badlands'
 export type Trail = { points: Vec[]; radius: number }
@@ -86,21 +86,30 @@ function paths() {
       }
     }
   }
+  // Connect homes to actual gates, then let the nearest settlements on
+  // each bank feed its crossings. A camp can open onto any of three roads.
   for (const s of SIDES) {
-    const dir = sign(s), c = CAMPS[s], v = sites[s], post = sites[4+s]
-    const north = sites[8+s], south = sites[6+s]
-    const bank = (y: number, d = 250) => ({ x: MID.x - dir * d, y })
-    const front = { x: c.x + dir * 386, y: c.y - 98 }
-    trail(19, c, front, v)
-    trail(16, v, post, bank(MID.y), MID)
-    trail(11, v, north)
-    trail(11, v, south)
-    trail(12, north, bank(sites[2].y), sites[2])
-    trail(13, south, PIERS[s], sites[3])
-    trail(9, post, bank(sites[2].y, 355))
-    trail(9, post, PIERS[s])
-    for (const y of CROSSINGS) if (y !== MID.y && y !== sites[2].y && y !== sites[3].y)
-      trail(7, y < MID.y ? north : south, bank(y), { x: MID.x, y })
+    const c = CAMPS[s], dir = homeSign(s), v = sites[s]
+    const dy = v.y-c.y
+    const gate = Math.abs(dy) < 740 ? { x: c.x + dir * 386, y: c.y - 98 } :
+      dy > 0 ? { x: c.x + dir * 79, y: c.y + 564 } : { x: c.x + dir * 63, y: c.y - 565 }
+    trail(19, c, gate, v)
+    trail(16, v, sites[4+homeBank(s)])
+    for (const p of [sites[6+s],sites[8+s]]) {
+      const bank = p.x < MID.x ? 0 : 1
+      trail(10, p, bank === homeBank(s) ? v : sites[4+bank])
+    }
+  }
+  for (const bank of SIDES) {
+    const dir = sign(bank), post = sites[4+bank]
+    const local = sites.filter(p => (MID.x - p.x)*dir > 0)
+    for (const y of CROSSINGS) {
+      const keep = y === sites[2].y, port = y === sites[3].y
+      const shore = port ? PIERS[bank] : { x: MID.x - dir * 295, y }
+      const end = keep ? sites[2] : port ? sites[3] : { x: MID.x, y }
+      const start = y === MID.y ? post : local.reduce((p,q) => dist2(q,shore) < dist2(p,shore) ? q : p)
+      trail(y === MID.y ? 16 : keep || port ? 13 : 7, start, shore, end)
+    }
   }
 }
 
@@ -108,7 +117,7 @@ function woodland() {
   const r = stream(atlas.seed ^ 0x71c93608)
   const { groves, sites, biome } = atlas
   groves.length = 0
-  const count = biome === 'taiga' ? 98 : biome === 'vale' ? 75 : 52
+  const count = biome === 'taiga' ? 265 : biome === 'vale' ? 208 : 148
   for (let i = 0; i < count; i++) {
     const x = 110 + r() * (FIELD.width - 220), y = 60 + r() * (FIELD.height - 120)
     const rx = 120 + r() * 230, ry = 100 + r() * 210
@@ -135,56 +144,89 @@ export function configureWorld(seed: number) {
   const r = stream(seed ^ 0xf3726b14)
   const between = (lo: number, hi: number) => Math.round(lo + (hi - lo) * r())
   const biome = atlas.biome = (['vale', 'taiga', 'badlands'] as const)[Math.floor(r() * 3)]
-  MID.x = between(3000, 3600)
+  MID.x = between(3480, 5120)
   BANK = biome === 'taiga' ? 77 : biome === 'badlands' ? 49 : 62
-  const upper = between(724, 1210), lower = between(2510, 2980)
+  const upper = between(1350, 2400), lower = between(5200, 6250)
   CROSSINGS.length = 0
-  if (biome !== 'badlands') CROSSINGS.push(between(155, 360))
-  CROSSINGS.push(upper, MID.y, lower)
-  if (biome !== 'taiga') CROSSINGS.push(between(3350, 3545))
-  FROST = r() < .5 ? Math.round((MID.y + upper) / 2) : Math.round((MID.y + lower) / 2)
+  const north = r() < .5
+  CROSSINGS.push(between(240, 680), upper)
+  if (north || biome === 'vale') CROSSINGS.push(between(upper + 550, MID.y - 550))
+  CROSSINGS.push(MID.y)
+  if (!north || biome === 'vale') CROSSINGS.push(between(MID.y + 550, lower - 550))
+  CROSSINGS.push(lower, between(FIELD.height - 680, FIELD.height - 240))
+  // The temporary ice road should always open a new crossing.
+  const gap = between(1, CROSSINGS.length - 3)
+  FROST = Math.round((CROSSINGS[gap] + CROSSINGS[gap+1])/2)
   const sites = atlas.sites = [] as Site[]
   const put = (i: number, name: SiteName, x: number, y: number) =>
     sites[i] = { x, y, name, owner: -1, raising: -1, progress: 0, contested: false, spent: false }
   put(2, 'keep', MID.x, upper)
   put(3, 'ferry', MID.x, lower)
+  for (const bank of SIDES) Object.assign(PIERS[bank], { x: MID.x - sign(bank) * 452, y: lower })
+
+  // Draw a campaign axis independently of colour and biome. The armies
+  // always start a long march apart, including when sharing a riverbank.
+  const layout = stream(seed ^ 0x146626d7)
+  const style = layout(), east = layout() < .5, top = layout() < .5
+  const shared = style < .25, vertical = style < .51, corners = style < .74
+  for (const s of SIDES) {
+    const right = shared || !s ? east : !east
+    const width = right ? FIELD.width - MID.x : MID.x
+    const x = shared ? between(470, width - 1330) :
+      vertical ? width - between(1140, 2200) : between(470, 1670)
+    const y = vertical ? between(778, 1180) : corners ? between(778, 2140) : between(778, FIELD.height - 778)
+    CAMPS[s].x = right ? FIELD.width - x : x
+    CAMPS[s].y = top !== !!s ? y : FIELD.height - y
+  }
+
+  // Respect the room needed by a future town wall, even while the first
+  // visitor sees only a flag. Bounded sampling keeps generation deterministic.
+  const pick = (candidate: () => Vec, separation: number) => {
+    let best = -1, point!: Vec
+    for (let j=0; j<96; j++) {
+      const p = candidate()
+      let score = Math.min(...CAMPS.map(c => dist2(c,p)/1030**2),
+        ...PIERS.map(c => dist2(c,p)/565**2))
+      for (const q of sites) if (q) score = Math.min(score, dist2(q,p)/separation**2)
+      if (score > best) { point = p; best = score }
+      if (score >= 1) break
+    }
+    return point
+  }
+  const around = (s: Side, angle: number, d: number, margin: number) => {
+    const c = CAMPS[s], dir = homeSign(s)
+    const x = c.x + Math.round(Math.cos(angle)*d*dir)
+    return {
+      x: clamp(x, dir === 1 ? margin : MID.x+margin, dir === 1 ? MID.x-margin : FIELD.width-margin),
+      y: clamp(c.y + Math.round(Math.sin(angle)*d), margin, FIELD.height-margin),
+    }
+  }
+  for (const s of SIDES) {
+    const p = pick(() => around(s, (r()-.5)*3.7, between(1030,1310), 580), 930)
+    put(s, s ? 'bramble' : 'ashwick', p.x, p.y)
+  }
+  for (const bank of SIDES) {
+    const p = pick(() => ({
+      x: MID.x - sign(bank)*between(690, 2010),
+      y: shared ? between(MID.y-945, MID.y+945) : between(1260, FIELD.height-1260),
+    }), 929)
+    put(4+bank, 'outpost', p.x, p.y)
+  }
   const odds: SiteName[] = ['mine', 'smithy', 'wagon', 'den']
-  for (const side of SIDES) {
-    const dir = sign(side)
-    const inward = (d: number) => side ? FIELD.width - d : d
-    const c = CAMPS[side]
-    c.x = inward(between(403, 808))
-    c.y = between(738, FIELD.height - 738)
-    Object.assign(PIERS[side], { x: MID.x - dir * 452, y: lower })
-    const vy = clamp(c.y + between(-560, 560), 934, FIELD.height - 934)
-    put(side, side ? 'bramble' : 'ashwick', c.x + dir * between(856, 1086), vy)
-    // An independent side approach. The outpost cannot obstruct the three
-    // principal crossings or their approaches even with a completed ring.
-    let px = 0, py = 0, best = -1
-    for (let j=0; j<16; j++) {
-      const p = { x: MID.x - dir * between(602, 846), y: between(941, FIELD.height - 941) }
-      const score = Math.min(dist2(p,sites[side])/775**2, dist2(p,PIERS[side])/412**2)
-      if (score>best) {
-        px=p.x
-        py=p.y
-        best=score
-      }
-      if (best>=1) break
-    }
-    put(4+side, 'outpost', px, py)
-    const shrine = r() < .5 ? 'ruins' : 'shrine'
-    const resource = odds[Math.floor(r() * odds.length)]
-    const north = r() < .5
-    // One unspent relic opportunity per homeland, on a different trail
-    // from the first village. The ground may conceal either site type.
-    for (const top of [true,false]) {
-      const edge=between(206,380)
-      const y=top?edge:FIELD.height-edge
-      // Neither camp walls nor their initial vision should eclipse a find.
-      const min=Math.abs(c.y-y)<735 ? Math.max(975, inward(c.x)+753) : 758
-      const x=inward(between(min, Math.min(2420, inward(MID.x)-602)))
-      put((top ? 8:6)+side, top===north ? shrine : resource, x, y)
-    }
+  // Keep the fixture worlds for wagon rescues and paired ruins stable as
+  // the number of placement attempts and trail branches changes.
+  const deck = stream(seed ^ 0x641ab6e1)
+  for (const s of SIDES) {
+    const first = deck() < .5
+    const relic = pick(() => around(s, r()*2*Math.PI, between(1480, 2640), 430), 810)
+    put((first ? 6 : 8)+s, deck() < .5 ? 'ruins' : 'shrine', relic.x, relic.y)
+    // A shared bank makes the far shore a resource frontier. North and
+    // south each have a separate reason to take a crossing.
+    const p = pick(() => shared ? {
+      x: MID.x + homeSign(s)*between(800, 3100),
+      y: CAMPS[s].y < MID.y ? between(495, MID.y-770) : between(MID.y+770, FIELD.height-495),
+    } : around(s, r()*2*Math.PI, between(2040, 4380), 435), 805)
+    put((first ? 8 : 6)+s, odds[Math.floor(deck()*odds.length)], p.x, p.y)
   }
   land.fill(0)
   woodland()

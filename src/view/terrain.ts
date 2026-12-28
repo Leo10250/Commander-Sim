@@ -1,4 +1,5 @@
 import { atlas } from '../game/atlas'
+import { palette } from './regions'
 import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
 import { canvas, colors, darks, lights, oval, random, rect, type Brush } from './art'
@@ -8,8 +9,8 @@ import { canvas, colors, darks, lights, oval, random, rect, type Brush } from '.
 export const apron = (duel:boolean) => duel ? duelEdge : fieldEdge
 const duelEdge={x:288,y:288}
 const fieldEdge={x:800,y:552}
-// Including the apron, the shared surface is 4000 pixels wide.
-export const LAND_SCALE = 2.05
+// Keep the shared ground inside a 4096px WebGL texture, including the apron.
+export const LAND_SCALE = Math.max(2.05,(FIELD.width+2*fieldEdge.x)/4000,(FIELD.height*TILT+2*fieldEdge.y)/4000)
 const green = ['#7abd51', '#80c356', '#88c858', '#86c456', '#90cd5e']
 const ground = {
   vale: green,
@@ -144,11 +145,20 @@ export function terrain(duel: boolean) {
     h = y1 - y0
   const edge = 32
   rect(g, colors[2], x0 - edge, y0 - edge, w + 2 * edge, h + 2 * edge)
-  for (let i = 0; i < (w * h) / 990; i++) {
+  const local=(x:number,y:number)=>palette(x*k-pad.x,(y*k-pad.y)/TILT)
+  if(!duel){
+    // Lay broad, irregular color fields underneath the smaller turf marks.
+    for(let y=y0-12;y<y1+18;y+=12)for(let x=x0-12;x<x1+18;x+=14){
+      const patch=local(x,y).colors
+      rect(g,patch[2],x-7,y-6,14,12)
+    }
+  }
+  for (let i = 0; i < (w * h) / 675; i++) {
     const x = x0 + r() * w,
       y = y0 + r() * h,
       radius = r() * 22 + 8
-    const c = colors[Math.floor(r() * colors.length)]
+    const table = duel ? colors : local(x,y).colors
+    const c = table[Math.floor(r() * table.length)]
     oval(g, c, x, y, radius, radius * 0.54)
     oval(g, c, x + radius * 0.7, y + 3, radius * 0.7, radius * 0.3)
   }
@@ -164,12 +174,13 @@ export function terrain(duel: boolean) {
   for (let i = 0; i < (w * h) / 43; i++) {
     const x = x0 - 18 + r() * (w + 36),
       y = y0 - 18 + r() * (h + 36)
-    const c = r() < 0.42 ? colors[0] : colors[4]
+    const area = duel ? undefined : local(x,y)
+    const c = (area?.colors??colors)[r()<.42 ? 0 : 4]
     rect(g, c, x, y, 2 + r() * 4, 1)
     if (r() < 0.25) {
-      rect(g, colors[0], x + 1, y - 1, 1, 2)
-      rect(g, colors[1], x + 3, y - 2, 1, 3)
-      rect(g, '#fffbc0', x + 3, y - 3, 1, 2)
+      rect(g, area?.shade??colors[0], x + 1, y - 1, 1, 2)
+      rect(g, area?.colors[1]??colors[1], x + 3, y - 2, 1, 3)
+      rect(g, area?.flower??'#fffbc0', x + 3, y - 3, 1, 2)
     }
   }
   if (duel) for (let i = 0; i < w * 3; i++) {
@@ -186,11 +197,12 @@ export function terrain(duel: boolean) {
       rock(g, x, y, r)
       continue
     }
+    const area=duel?undefined:local(x,y)
     for (let j = 0; j < 5; j++) {
       const xx = x + r() * 15,
         yy = y + r() * 10
-      rect(g, '#4a903c', xx, yy, 2, 3)
-      rect(g, j % 2 ? '#ffe167' : '#fff6c8', xx - 1, yy - 1, 3, 2)
+      rect(g, area?.shade??'#4a903c', xx, yy, 2, 3)
+      rect(g, j % 2 ? area?.flower??'#ffe167' : '#fff6c8', xx - 1, yy - 1, 3, 2)
     }
   }
   if (duel) {

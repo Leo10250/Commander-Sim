@@ -1,3 +1,4 @@
+import { wildPlaces, type WildState } from './wilderness'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
@@ -93,6 +94,7 @@ export const onChart=(t:TeamView,i:number)=>!!((t.surveyed??0)&(1<<i))
 // combat effects, overlays and targeting. Slot IDs must survive occlusion.
 export class FieldIntel {
   private sites: (Site|undefined)[]=[]
+  private wild: (WildState|undefined)[]=[]
   private posts: (Structure|undefined)[]=[]
   private lastSeed?:number
   private round=-1
@@ -102,6 +104,7 @@ export class FieldIntel {
     if(b.worldSeed!==this.lastSeed || f.round!==this.round) {
       this.lastSeed=b.worldSeed
       this.round=f.round
+      this.wild=[]
       this.posts=[]
       this.sites=[]
     }
@@ -118,6 +121,14 @@ export class FieldIntel {
       const previous=this.posts[i]
       if(previous && previous.owner!==s && previous.serial===p.serial)return previous
       return {...p, x:-9999, y:-9999, hp:0, vacant:true}
+    })
+    const places=wildPlaces()
+    b.wilderness=b.wilderness?.map((state,i)=>{
+      if(state.owner===s || (places[i] && live(places[i])))return this.wild[i]=state
+      // Never disclose a distant fight through a missing marker or countdown.
+      const last=this.wild[i]
+      return last ? {...last, claim:-1, progress:0} :
+        {guards:0,claim:-1,owner:-1,progress:0,at:0,trained:0}
     })
     b.creatures=b.creatures.filter(live)
     b.loot=b.loot.filter(p=>p.owner===s||live(p))

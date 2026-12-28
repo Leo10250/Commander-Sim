@@ -17,7 +17,7 @@ import {
   dist2,
   facing,
   foe,
-  sign,
+  homeSign,
   type Fighter,
   type Side,
   type Vec,
@@ -172,12 +172,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     enemy = g.heroes[e],
     camp = CAMPS[e],
     team = b.teams[s]
-  const dir = sign(s),
+  const dir = homeSign(s),
     push = hero.order === 'charge',
     follow = hero.order === 'follow'
   // Before contact, Charge advances along the current latitude. No
   // hidden camp coordinates are used to steer a search party.
-  const objective = team.sightedAt!==undefined ? camp : { x: s ? 535 : FIELD.width-535, y: hero.y }
+  const objective = team.sightedAt!==undefined ? camp : { x: dir < 0 ? 535 : FIELD.width-535, y: hero.y }
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
   const smith = b.has(s, 'smith')
@@ -356,7 +356,10 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
-    const topSpeed = u.speed * (segment?.scout ? 2.55 : 1) * (spec.air ? 1 : travelFactor(u))
+    // Recon travels fast on clear ground. Incoming hits break the sprint
+    // long enough for pursuers and a second volley to matter.
+    const sprint = segment?.scout && (u.struckAt === undefined || g.tick - u.struckAt > 120)
+    const topSpeed = u.speed * (sprint ? 2.55 : 1) * (spec.air ? 1 : travelFactor(u))
     const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,
       vy = dy * pace

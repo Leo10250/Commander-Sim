@@ -116,7 +116,7 @@ export function squadComposition(p: TacticalPreview) {
   )
 }
 export function missionOutcome(p: TacticalPreview) {
-  if (p.order.scout) return say('Scout for 4s, then return', '侦察 4 秒后归队')
+  if (p.order.scout) return say('Scout for 4s · Flee on contact', '侦察 4 秒 · 遇敌撤回')
   if (p.goal.mission === 'return') return say('Rejoin your main force', '返回主力部队')
   if (p.goal.mission === 'raid') {
     const limit = RAID_RETURN.percent + '%', delay = RAID_RETURN.after / 60
@@ -141,7 +141,9 @@ export function squadNews(f: Frame, s: Side, news: SquadNews) {
           ? say('Boarding · Hold ferry', '登船中 · 守住渡口')
           : join(say('To pier', '前往码头'), say('Party ', '小队 ') + squad.left)
         : join(missionName(squad.mission), squadTarget(f, s, squad))
-      : say(...reports[news.event])
+      : news.event === 'overrun' && squad?.scout
+        ? say('Scouts intercepted · Retreating', '侦察队遇袭 · 正在撤退')
+        : say(...reports[news.event])
   return join(
     t('squad') + ' ' + news.id,
     event + (news.event === 'sacked' && news.building ? ' ' + t(news.building) : ''),

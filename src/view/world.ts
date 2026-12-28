@@ -1,4 +1,7 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
+import { wildPlaces } from '../game/wilderness'
+import { visibility } from '../game/vision'
+import { wildArt } from './wildArt'
 import { Shroud } from './shroud'
 import {library} from './library'
 import { dusk, Weather } from './weather'
@@ -75,6 +78,7 @@ export class World {
   private tents: Sprite[] = []
   private figures = basinAtlas()
   private props = new Container()
+  private landmarks = new Container()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
   private shroud = new Shroud()
@@ -125,7 +129,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.ramparts,this.props)
+    this.app.stage.addChild(this.landmarks,this.ramparts,this.props)
     this.resize()
   }
 
@@ -290,6 +294,27 @@ export class World {
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
+    let count=0
+    if (f.basin?.wilderness) for(const [i,p] of wildPlaces().entries()){
+      const state=f.basin.wilderness[i]
+      const x=ox+p.x*z, y=oy+p.y*TILT*z
+      if(!state || x < -110 || x>this.width+110 || y < -90 || y>this.height+180 || !visibility(f,this.side,p))continue
+      let sprite=this.landmarks.children[count++] as Sprite | undefined
+      if(!sprite){
+        sprite=new Sprite()
+        sprite.anchor.set(.5,.75)
+        this.landmarks.addChild(sprite)
+      }
+      const spent=state.owner!==-1
+      const image=Texture.from(wildArt(p.kind,spent))
+      image.source.scaleMode='nearest'
+      sprite.texture=image
+      sprite.visible=true
+      sprite.position.set(Math.round(x),Math.round(y))
+      sprite.scale.set(z*1.92)
+      sprite.tint=spent && p.kind!=='spring' ? 0x958b91 : 0xffffff
+    }
+    for(let i=count;i<this.landmarks.children.length;i++)this.landmarks.children[i].visible=false
     let props = 0
     const house = (
       at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false, disabled = false,

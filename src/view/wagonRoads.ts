@@ -1,6 +1,6 @@
 import type { Site } from '../game/content'
 import { atlas } from '../game/atlas'
-import { CAMPS, MID, TILT, dist2, type Pair, type Vec } from '../game/model'
+import { CAMPS, FIELD, MID, TILT, dist2, homeBank, type Pair, type Side, type Vec } from '../game/model'
 import { householdDoor } from './homestead'
 
 // Only the date and recipient are synchronized. The little memory of
@@ -27,7 +27,7 @@ export function wagonRoad(site: Pick<Site, 'x' | 'y'>) {
     generation=atlas.seed
     journeys.clear()
   }
-  const key = site.x + site.y*8192
+  const key = site.x + site.y*FIELD.width
   const prior = journeys.get(key)
   if (prior) return prior
   const bank = site.x<MID.x ? 0:1
@@ -39,13 +39,20 @@ export function wagonRoad(site: Pick<Site, 'x' | 'y'>) {
     }
     return [q]
   }
-  const v = atlas.sites[bank], other = atlas.sites[1-bank]
+  // Each find links to its own village or, on an unsettled bank, to
+  // the local post. A rescue can be completed by either army.
+  const index = atlas.sites.findIndex(p => dist2(p,site) === 0)
+  const village = (index & 1) as Side
+  const post = atlas.sites[4+bank]
+  const v = index >= 6 && homeBank(village) === bank ? atlas.sites[village] : post
   const outward = [site,...link(site,v)]
-  const home = (i:0|1) => {
+  const home = (i:Side) => {
     const leg = [...outward]
-    if (bank!==i) {
-      const post = atlas.sites[4+bank], far = atlas.sites[4+i]
-      leg.push(...link(v,post),...link(post,MID),...link(MID,far),...link(far,other))
+    if (v !== atlas.sites[i]) {
+      const far = atlas.sites[4+homeBank(i)]
+      if (v !== post) leg.push(...link(v,post))
+      if (post !== far) leg.push(...link(post,MID), ...link(MID,far))
+      leg.push(...link(far,atlas.sites[i]))
     }
     leg.push(...link(atlas.sites[i], CAMPS[i]), householdDoor(i))
     return journey(leg)
@@ -61,7 +68,8 @@ export function wagonRoad(site: Pick<Site, 'x' | 'y'>) {
     }
   }
   const signs = outward.slice(1,-1).filter((_,i)=>i%2===0).map(p=>({x:p.x+36,y:p.y-18}))
-  if(!signs.length) signs.push({x:(site.x+v.x)/2, y:(site.y+v.y)/2-36})
+    .filter(p=>!CAMPS.some(c=>dist2(c,p)<725**2) && !atlas.sites.slice(0,6).some(c=>dist2(c,p)<402**2))
+  if (!signs.length) signs.push({ x: site.x + (bank ? 86 : -86), y: site.y - 36 })
   const road: Road = { home: [home(0),home(1)], ruts, signs }
   journeys.set(key,road)
   return road

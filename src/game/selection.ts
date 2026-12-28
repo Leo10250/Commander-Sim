@@ -176,6 +176,13 @@ export function picks<U extends Unit>(
   return selected
 }
 
+// Recon borrows the mobile roster preference, but never resolves the
+// hidden destination or attacks it as a raid. Preview and host use the
+// same quarter-unit tie breaks when picking the lead riders.
+export function scoutParty<U extends Unit>(units: U[], team: TeamView, point: Vec, busy?: (u: U) => boolean) {
+  return picks(units, team, { x: point.x, y: point.y, mission: 'raid', site: -1, post: -1 }, 10, busy, rosterDistance)
+}
+
 export function estimate(from: Vec, to: Vec, units: Unit[], v: BasinView, s: Side) {
   if (!units.length) return
   const p = waypoint(from, to, v.freeze)

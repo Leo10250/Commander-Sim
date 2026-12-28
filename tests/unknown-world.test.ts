@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { field } from './fixture'
+import { wildPlaces } from '../src/game/wilderness'
 import { watchfires } from '../src/game/beacons'
 import { FieldIntel, visibility } from '../src/game/vision'
 import { CAMPS, SIDES } from '../src/game/model'
@@ -34,6 +35,34 @@ test('Distant seats, patrols and map memory survive reconnect without sharing ex
   assert.equal(visibility(after,0,CAMPS[1]),1)
   assert.equal(after.heroes[1].hp,0)
   assert.notEqual(after.heroes[1].x,rival.x)
+})
+
+test('A raider camp stays charted after a scout leaves, without leaking a later rival claim',()=>{
+  const {game,b,hero}=field()
+  const intel=new FieldIntel(), places=wildPlaces(), id=places.findIndex(p=>p.kind==='camp')
+  const snapshot=()=>{
+    const f=unpack(packSeats(game)[0])
+    intel.project(f,0)
+    return f
+  }
+  const p=places[id]
+  assert.equal(visibility(snapshot(),0,p),0)
+  hero.x=p.x
+  hero.y=p.y
+  b.survey[0].refresh(b,0)
+  const contact=snapshot()
+  assert.equal(visibility(contact,0,p),2)
+  assert.equal(contact.basin!.wilderness![id].guards,4)
+  Object.assign(hero,CAMPS[0])
+  b.survey[0].refresh(b,0)
+  Object.assign(b.wilderness[id],{guards:0,owner:1,progress:1,trained:4})
+  const stale=snapshot()
+  assert.equal(visibility(stale,0,p),1)
+  assert.equal(stale.basin!.wilderness![id].owner,-1)
+  hero.x=p.x
+  hero.y=p.y
+  b.survey[0].refresh(b,0)
+  assert.equal(snapshot().basin!.wilderness![id].owner,1)
 })
 
 test('Watchfires grant persistent vision independently to each visitor, with one credit per fire',()=>{

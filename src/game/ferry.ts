@@ -1,6 +1,6 @@
 import type { Infantry } from './army'
 import { FERRY_TIME, TYPES, isSupport, type BasinView, type Dispatch } from './content'
-import { MID, dist2, foe, type Unit, type Side, type Vec } from './model'
+import { MID, dist2, foe, homeBank, type Unit, type Side, type Vec } from './model'
 import { PIERS, contain, producer, online, landingTarget } from './map'
 import { center, estimate, membersOf, reserved, rosterDistance } from './selection'
 import type { Basin } from './basin'
@@ -22,7 +22,7 @@ export function crossingPlan<U extends Unit>(
   b: BasinView,
   s: Side,
   units: U[],
-  pier: Side = s,
+  pier: Side = homeBank(s),
   busy: (u: U) => boolean = (u) => !!u.busy,
   timing = true,
   distance: (u: U, to: Vec) => number = rosterDistance,

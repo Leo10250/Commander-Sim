@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { TYPES, type Mob, type Zone } from './content'
-import { MID, SIDES, dist2, facing, sign, type Side, type Vec } from './model'
+import { MID, SIDES, dist2, facing, homeSign, sign, type Side, type Vec } from './model'
 import { contain } from './map'
 
 export const GIANT_OPEN_TICKS = 105
@@ -121,7 +121,7 @@ export class Gatekeeper {
 export function scatter(b: Basin, u: Infantry, source: Vec) {
   if (!u.hp || TYPES[u.kind].air) return
   const heavy = TYPES[u.kind].major
-  const dir = -sign(u.side)
+  const dir = -homeSign(u.side)
   const dx = dir * Math.max(92, Math.abs(u.x - source.x))
   const dy = (u.y - source.y) * 0.68
   const scale = (heavy ? 39 : 128) / Math.hypot(dx, dy)

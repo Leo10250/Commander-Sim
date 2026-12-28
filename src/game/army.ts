@@ -16,6 +16,7 @@ import {
   facing,
   foe,
   guardRadius,
+  homeSign,
   inChop,
   isWinding,
   reserveSize,
@@ -175,7 +176,8 @@ export class Army {
         }
         soldier.base = soldier.speed
         if (basin) {
-          soldier.x = CAMPS[side].x + sign(side) * (136 - column * 24 - this.rand() * 6)
+          soldier.dir = homeSign(side) > 0 ? 0 : Math.PI
+          soldier.x = CAMPS[side].x + homeSign(side) * (136 - column * 24 - this.rand() * 6)
           soldier.y = CAMPS[side].y + row * 26 + 12 * (column % 2)
           soldier.hp = i < size ? TYPES[soldier.kind].hp : 0
           soldier.speed = soldier.base * TYPES[soldier.kind].speed
@@ -252,13 +254,13 @@ export class Army {
     return this.troops[hero.side].reduce((n, u) => n + Number(u.hp > 0), Number(hero.slot >= 0 && hero.hp > 0))
   }
 
-  private reinforce(u: Infantry) {
+  private reinforce(u: Infantry, direction: number) {
     if (u.hp || !this.reserves[u.side]) return
     this.reserves[u.side]--
     if (!this.reserves[u.side]) this.wave[u.side] = 0
-    u.x = CAMPS[u.side].x + sign(u.side) * (this.rand() * 100 - 32)
+    u.x = CAMPS[u.side].x + direction * (this.rand() * 100 - 32)
     u.y = CAMPS[u.side].y + (this.reserves[u.side] % 2 ? 1 : -1) * (95 + this.rand() * 105)
-    u.dir = Math.PI * u.side
+    u.dir = direction > 0 ? 0 : Math.PI
     u.hp = SOLDIER_HP
     u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0
     u.wait = 0.4
@@ -306,7 +308,7 @@ export class Army {
     const plan=basin?.supply.plan(s,limit,ready)
     const sent=plan?.length??limit
     for (let i=0;i<sent;i++) {
-      this.reinforce(waiting[i])
+      this.reinforce(waiting[i], basin ? homeSign(s) : sign(s))
       if (plan && basin) basin.arrive(waiting[i],i,plan[i])
     }
     this.wave[s]=(basin || this.reserves[s]) && Math.min(lost,available)>sent?WAVE_PERIOD:0

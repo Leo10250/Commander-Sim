@@ -20,10 +20,12 @@ import {
 } from './content'
 import { buildingRadius, contain, fortification, online, producer, waypoint } from './map'
 import { segment } from './weapons'
+import { Wilderness, type WildGuard } from './wilderness'
 
 const STEP = 1 / 30
 type Memory = {
   giant?: Gatekeeper
+  guard?: WildGuard
   home: Vec
   approach: Side
   lane: number
@@ -40,6 +42,7 @@ type Target = Infantry | Fighter | Structure
 const isTroop = (v: Target): v is Infantry => 'formation' in v
 
 export class Encounters {
+  readonly frontier = new Wilderness()
   private b: Basin
   private serial = 0
   private state = new Map<Mob, Memory>()
@@ -77,12 +80,13 @@ export class Encounters {
   private get threat() {
     return threatSize(this.b.game, this.b.event)
   }
-  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0) {
+  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0, guard?: WildGuard) {
     const hp = vitality(kind, this.threat, this.b.event?.stage ?? 0, site >= 0)
     const m: Mob = {
       x: p.x,
       y: p.y,
-      id: ++this.serial,
+      // Waking a pack must not reroll a champion's loot or timing.
+      id: guard ? 80000 + guard.place * 5 + guard.slot : ++this.serial,
       kind,
       hp,
       max: hp,
@@ -94,9 +98,10 @@ export class Encounters {
     const memory: Memory = {
       home: { x: p.x, y: p.y },
       approach,
+      guard,
       lane,
       site,
-      cool: this.b.random() * 0.8,
+      cool: guard ? 0 : this.b.random() * 0.8,
       stun: 0,
       returning: false,
       engaged: [0, 0],
@@ -416,6 +421,7 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if (state.guard && (hero || soldier) && b.has(s, 'barracks')) amount *= 1.65
     if (state.giant) {
       amount=state.giant.damage(m,b.game.tick,amount,hero,s)
       // A routine bash must not cancel the neutral shockwave for everyone.
@@ -439,6 +445,13 @@ export class Encounters {
     }
     if (m.hp) return false
     const kind = m.kind
+    if (state.guard) {
+      this.frontier.state[state.guard.place].guards--
+      if (hero) b.earn(b.game.heroes[s], 1, 'beast')
+      // A roost guards a claimable site. Its drake is not a migration
+      // objective and a killing blow alone must never award a relic.
+      return true
+    }
     if (
       kind === 'overlord' ||
       kind === 'chief' ||
@@ -804,6 +817,10 @@ export class Encounters {
       mem.giant.act(b,m)
       return
     }
+    if (mem.guard) {
+      this.frontier.engage(b, m, mem.guard, (to, speed) => this.move(m, to, speed))
+      return
+    }
     let mark = this.targets.get(m)
     if (!mark?.hp || (b.game.tick / 2 + m.id) % 12 === 0) {
       mark = this.choose(m, mem)
@@ -967,6 +984,10 @@ export class Encounters {
     const b = this.b
     this.calendar()
     this.infections()
+    // Keep these under the same persistent guard rules as the ten town
+    // sites. Event cleanup and boss counters operate only on roaming mobs.
+    this.frontier.advance(b, (kind, p, guard) =>
+      this.create(kind, p, p.x < MID.x ? 0 : 1, b.sites.length + guard.place, 0, guard))
     for (const m of b.creatures) if (m.hp) this.act(m)
     if (this.outbreak.size) this.spaceTide()
     for (const m of b.creatures)

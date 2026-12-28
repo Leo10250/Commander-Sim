@@ -590,6 +590,7 @@ export type BattleRecord = {
 }
 export type BasinView = {
   worldSeed?: number
+  wilderness?: import('./wilderness').WildState[]
   record?:Pair<BattleRecord>
   teams: Pair<TeamView>
   sites: Site[]

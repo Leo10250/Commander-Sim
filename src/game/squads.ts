@@ -4,8 +4,9 @@ import { startCrossing } from './ferry'
 import { captureNeeded, snap, isWater, BANK } from './map'
 import { retreatAt, verifyMission } from './mission'
 import { MID, CAMPS, dist2, foe, type Fighter, type Side } from './model'
+import { intercepted } from './perimeter'
 import { contact } from './rampart'
-import { center, destination, living, membersOf, picks, reserved, reviewGoal, sameGoal } from './selection'
+import { center, destination, living, membersOf, picks, reserved, reviewGoal, sameGoal, scoutParty } from './selection'
 
 export { center, destination, estimate, membersOf, picks, reserved, reviewGoal } from './selection'
 
@@ -78,7 +79,7 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
     startCrossing(b, s, checked.pier, checked.distance)
     return
   }
-  const additions = checked?.additions ?? (
+  const additions = order.scout ? scoutParty(units, t, order, u => reserved(b, u)) : checked?.additions ?? (
     !q || op === 'reinforce'
       ? picks(units, t, op === 'reinforce' ? q! : goal, order.share ?? 15, (u) => reserved(b, u))
       : [])
@@ -93,6 +94,9 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   }
   const members = membersOf(b, s, id)
   if (op === 'reinforce' && q) {
+    // Turning a patrol into a garrison costs its recon speed and sight.
+    // A large reinforcement cannot inherit the sprint by joining a scout.
+    delete q.scout
     q.left = q.start = members.length
     q.center = center(members, h)
   } else {
@@ -118,6 +122,10 @@ function phase(q: Dispatch, state: Dispatch['state'], tick: number) {
   }
 }
 
+// A wounded party can still be wiped out during the retreat. Report a
+// successful return only after a survivor reaches the commander.
+const rejoined = new WeakSet<Dispatch>()
+
 export function updateSquads(b: Basin, s: Side) {
   const t = b.teams[s],
     h = b.game.heroes[s],
@@ -131,6 +139,7 @@ export function updateSquads(b: Basin, s: Side) {
       y = 0,
       near = 0,
       ground = 0,
+      repelled = false,
       fighting = false
     for (const u of b.units(s)) {
       if (u.group !== id) continue
@@ -140,9 +149,12 @@ export function updateSquads(b: Basin, s: Side) {
         continue
       }
       if (q.mission === 'return' && dist2(body, h) < 95 ** 2) {
+        if (q.scout) rejoined.add(q)
         u.group = 0
         continue
       }
+      if (q.scout && q.mission !== 'return' && !repelled)
+        repelled = body.hurt > 0 || intercepted(b, s, body)
       if (!TYPES[u.kind].air) ground++
       if (dist2(body, q) < 112 ** 2) near++
       if (body.hurt > 0 || u.swing > 0) fighting = true
@@ -151,7 +163,8 @@ export function updateSquads(b: Basin, s: Side) {
       n++
     }
     if (!n) {
-      report(b, s, id, q.mission === 'return' ? 'returned' : 'lostSquad')
+      const returned = q.mission === 'return' && (!q.scout || rejoined.has(q))
+      report(b, s, id, returned ? 'returned' : 'lostSquad')
       disband(b, s, id)
       continue
     }
@@ -190,8 +203,13 @@ export function updateSquads(b: Basin, s: Side) {
       q.postSerial = undefined
       report(b, s, id, 'overrun')
     }
-    if (q.scout && (tick - q.ordered > 65 * 60 ||
-        (q.state === 'garrison' && tick - q.changed > 4 * 60) || (fighting && near))) q.mission = 'return'
+    if (q.scout && q.mission !== 'return') {
+      if (repelled || n < q.start) {
+        q.mission = 'return'
+        report(b, s, id, 'overrun')
+      } else if (tick - q.ordered > 65 * 60 ||
+        (q.state === 'garrison' && tick - q.changed > 4 * 60) || (fighting && near)) q.mission = 'return'
+    }
     if (q.mission === 'return') {
       q.x = h.x
       q.y = h.y

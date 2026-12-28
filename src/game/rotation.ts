@@ -1,7 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, isSupport } from './content'
-import { CAMPS, dist2, foe, guardRadius, sign, type Vec } from './model'
+import { CAMPS, dist2, foe, guardRadius, homeSign, type Vec } from './model'
 
 export type Rotation = Vec & {
   /** Game ticks, including a cooldown after the move to prevent constant retreat. */
@@ -64,7 +64,7 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
   const dx = u.x - from.x,
     dy = u.y - from.y
   const d = Math.hypot(dx, dy)
-  const backX = d ? dx / d : -sign(u.side),
+  const backX = d ? dx / d : -homeSign(u.side),
     backY = d ? dy / d : 0
   let score = Infinity
   let relief: Infantry | undefined
@@ -93,7 +93,7 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
   const major = TYPES[u.kind].major
   const critical = u.hp <= TYPES[u.kind].hp * 0.25
   const gap = major ? 205 : critical ? 126 : relief ? 92 : 61
-  const lane = (u.slot % 2 ? 1 : -1) * 23 * sign(u.side)
+  const lane = (u.slot % 2 ? 1 : -1) * 23 * homeSign(u.side)
   assign(
     b,
     u,
@@ -186,9 +186,9 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
   // screen, a wounded soldier or one separated from the formation adjusts.
   if (!collapsed && !isolated && !wounded && !rally) return
   if (!collapsed && !isolated && !wounded && dist2(u, CAMPS[u.side]) < 224 ** 2) return
-  let dx = enemies ? u.x - x / enemies : -sign(u.side),
+  let dx = enemies ? u.x - x / enemies : -homeSign(u.side),
     dy = enemies ? u.y - y / enemies : 0
-  if (advance) dx -= sign(u.side) * 42
+  if (advance) dx -= homeSign(u.side) * 42
   const d = Math.max(1, Math.hypot(dx, dy))
   const step = collapsed ? 95 : shock ? 64 : safe ? 98 : 122
   let tx = u.x + (dx / d) * step,

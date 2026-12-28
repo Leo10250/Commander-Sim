@@ -1,3 +1,4 @@
+import { type Region, region, palette } from './regions'
 import { FIELD, MID, TILT } from '../game/model'
 import { BANK, CROSSINGS, PIERS, crossingWidth, atlas, inWoods } from '../game/atlas'
 import { oval, rect, type Brush } from './art'
@@ -126,10 +127,7 @@ export function roads(road:(points:number[][],width:number)=>void) {
 }
 
 function forests(g: Brush, X: (n: number) => number, Y: (n: number) => number, r: () => number) {
-  const snow = atlas.biome === 'taiga', sand = atlas.biome === 'badlands'
-  const floor = snow ? '#8ab8b7' : sand ? '#be6a3f' : '#629943'
-  const canopy = snow ? '#528785' : sand ? '#973f38' : '#275a39'
-  const plants: { x: number; y: number }[] = []
+  const plants: { x: number; y: number; kind: Region }[] = []
   for (const grove of atlas.groves) {
     const n = Math.ceil((grove.rx*grove.ry) / 1070)
     for (let i=0;i<n;i++) {
@@ -137,17 +135,49 @@ function forests(g: Brush, X: (n: number) => number, Y: (n: number) => number, r
       const p = { x: grove.x + grove.rx * Math.cos(a)*d, y: grove.y + grove.ry * Math.sin(a)*d }
       if (p.x<30 || p.x>FIELD.width-30 || p.y<60 || p.y>FIELD.height-30 || !inWoods(p)) continue
       const x = X(p.x), y = Y(p.y)
+      const kind=region(p.x,p.y)
+      const floor=palette(p.x,p.y).shade
       oval(g, floor, x, y, 17 + r()*6, 11 + r()*6)
-      oval(g, snow ? '#6b9fa2' : sand ? '#aa523d' : '#457e42', x,y,15,7)
-      plants.push({x,y})
+      oval(g,'#16213631',x,y,15,7)
+      plants.push({x,y,kind})
     }
   }
   // Paint back to front only once per seed. All brush is traversable.
   plants.sort((a,b)=>a.y-b.y)
-  for (const {x,y} of plants) {
-    const gold = !snow && !sand && r() < .22
+  for (const {x,y,kind} of plants) {
+    const snow=kind==='taiga', sand=kind==='badlands', gold=kind==='copper'
+    const canopy = snow ? '#528785' : '#275a39'
     const height = 20 + Math.floor(r()*16)
     oval(g,'#15303765',x-6,y,14,5)
+    if (kind==='orchard' || gold) {
+      const dark=gold?'#832e2b':'#7b3159', mid=gold?'#c25222':'#c65b82'
+      const hi=gold?'#f49431':'#ff9baf', sun=gold?'#ffdc64':'#ffd6d6'
+      rect(g,'#4f2d33',x-2,y-17,5,17)
+      rect(g,'#a96d47',x+1,y-16,2,14)
+      for(const [dx,dy,w] of [[0,0,13],[-8,-3,8],[7,-4,9],[1,-8,11]]){
+        const yy=y-height*.64+dy
+        oval(g,dark,x+dx,yy,w,8)
+        oval(g,mid,x+dx,yy-2,w,7)
+        oval(g,hi,x+dx+1,yy-4,w-2,6)
+        for(let j=0;j<5;j++)rect(g,sun,x+dx+r()*9-4,yy-5-r()*4,1+r()*3,2)
+      }
+      rect(g,hi,x+5,y-1,3,1)
+      rect(g,sun,x-6,y+2,3,1)
+      continue
+    }
+    if(kind==='fen'){
+      // Bioluminescent caps with teal gills and curling stalks.
+      const w=Math.round(height*.43)
+      rect(g,'#273452',x-3,y-height+6,7,height-6)
+      rect(g,'#66cabb',x,y-height+8,3,height-9)
+      oval(g,'#25234c',x,y-height+7,w+1,8)
+      oval(g,'#62f7d5',x,y-height+8,w,5)
+      oval(g,'#5b438f',x,y-height+4,w,7)
+      oval(g,'#907ad6',x+1,y-height+1,w-4,5)
+      for(const j of [-1,0,1])rect(g,'#baf8ef',x+j*6-1,y-height+2+Math.abs(j)*2,3,2)
+      rect(g,'#b6ffe8',x+6,y-4,2,2)
+      continue
+    }
     if (sand && r() < .52) {
       // Wind-carved rock stacks, with a dark undercut and sunlit top.
       const w = 7 + Math.floor(r()*6)
@@ -174,10 +204,10 @@ function forests(g: Brush, X: (n: number) => number, Y: (n: number) => number, r
     }
     rect(g,'#53352b',x-2,y-15,5,16)
     rect(g,'#a06339',x+1,y-14,2,13)
-    const base = gold ? '#8e522e' : canopy
-    const crown = snow ? '#2e656f' : gold ? '#c77b26' : '#3b844e'
-    const light = snow ? '#b0d8d7' : gold ? '#e7a130' : '#7eb240'
-    const top = snow ? '#e2faf2' : gold ? '#ffdb57' : '#aed357'
+    const base = canopy
+    const crown = snow ? '#2e656f' : '#3b844e'
+    const light = snow ? '#b0d8d7' : '#7eb240'
+    const top = snow ? '#e2faf2' : '#aed357'
     for (let l=0;l<3;l++) {
       const width = Math.floor(height*.42) - 2*l
       const py = y - Math.round(height * (.72 + .24*l))

@@ -16,7 +16,7 @@ import {
   type Side,
 } from '../game/model'
 import { t, zh } from '../i18n'
-import { worldName } from '../game/atlas'
+import { locality } from './regions'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { visibility, sight } from '../game/vision'
@@ -282,7 +282,7 @@ export class Hud {
             let seen=0
             for(const n of grid)if(n)seen++
             const percent=Math.round(100*seen/grid.length)
-            text(intel.querySelector('strong')!,worldName(zh)+' · '+percent+say('% explored','% 已探索'))
+            text(intel.querySelector('strong')!,locality(f.heroes[me],zh)+' · '+percent+say('% explored','% 已探索'))
             const bar=intel.querySelector('b')!
             bar.style.width=percent+'%'
             text(intel.querySelector('span')!,known?say('Enemy camp marked on M','敌营已在地图标记'):

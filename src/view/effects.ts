@@ -1,3 +1,4 @@
+import { wildEffects } from './wildGuide'
 import { drawFires } from './watchfires'
 import {
   AXE,
@@ -332,7 +333,10 @@ export class Effects {
     g.save()
     g.translate(ox, oy)
     g.scale(scale, scale)
-    if (f.basin) drawFires(g,f,me,scale,reduced)
+    if (f.basin) {
+      drawFires(g,f,me,scale,reduced)
+      wildEffects(g,f,me,scale,reduced,ox,oy,w,h)
+    }
     if (f.basin && !inset) this.feedback.draw(g,f,me,scale,reduced)
     if (f.size)
       for (const s of SIDES) {

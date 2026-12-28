@@ -1,6 +1,6 @@
 import type { Nearby } from './nearby'
 import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, sign, type Side, type Vec } from './model'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, homeBank, homeSign, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
   FINALS,
@@ -40,7 +40,7 @@ export function eventPoints(name: EventName, route: number): Vec[] {
   )
 }
 export const stronghold = (s: Side, k: 'yard' | 'bastion') =>
-  ({ x: CAMPS[s].x + sign(s)*248, y: CAMPS[s].y + (k === 'yard' ? 230 : -170) })
+  ({ x: CAMPS[s].x + homeSign(s)*248, y: CAMPS[s].y + (k === 'yard' ? 230 : -170) })
 export const keyVillage = (s: Site) => s.name === 'ashwick' || s.name === 'bramble'
 export const town = (s: Site) => keyVillage(s) || s.name === 'outpost' || s.name === 'keep'
 export const fortification = (k: Building) =>
@@ -53,7 +53,7 @@ export const standing = (b: Structure) => b.hp > 0 && b.progress >= 1
 export const techLevel = (k: Building) =>
   LANDMARKS.some((l) => k === l) ? 1 : FINALS.some((l) => k === l) ? 2 : TECHNIQUES.some((l) => k === l) ? 3 : 0
 export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ceil(ground * .075)))
-export const departurePier = (p: Vec, s: Side): Side => p.x === MID.x ? s : p.x < MID.x ? 0 : 1
+export const departurePier = (p: Vec, s: Side): Side => p.x === MID.x ? homeBank(s) : p.x < MID.x ? 0 : 1
 export function landingTarget(b: BasinView, s: Side, pier: Side) {
   const landing = PIERS[foe(pier)]
   return b.buildings.reduce(
@@ -278,7 +278,7 @@ export function snap(
 export function landmarkPoint(anchor: Vec, s: Side, home: boolean, index: number) {
   const col = (index % 3) - 1,
     row = Math.floor(index / 3)
-  return { x: anchor.x + sign(s) * col * (home ? 97 : 92), y: anchor.y - (home ? 328 : 146) - row * 98 }
+  return { x: anchor.x + (home ? homeSign(s) : sign(s)) * col * (home ? 97 : 92), y: anchor.y - (home ? 328 : 146) - row * 98 }
 }
 
 export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side) {
@@ -289,7 +289,7 @@ export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side
   if (ECONOMY[index] === 'gate') return entrance(anchor,home,s)
   if (!home && anchor.x===MID.x && index===2) return {x:anchor.x+94,y:anchor.y+36}
   return home
-    ? { x: anchor.x + sign(s) * (col * 100 - 60), y: anchor.y + 320 + row * 106 }
+    ? { x: anchor.x + homeSign(s) * (col * 100 - 60), y: anchor.y + 320 + row * 106 }
     : { x: anchor.x + direction * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
 }
 
@@ -446,7 +446,7 @@ export function worksOrder(v:BasinView, site:number,action:WorksOrder['action'],
   // -1 explicitly means guard the landing, even if a producer opens later.
   if (action === 'sail') {
     const s = v.sites[site]?.owner
-    if (s === 0 || s === 1) slot = landingTarget(v, s, s)
+    if (s === 0 || s === 1) slot = landingTarget(v, s, homeBank(s))
   }
   const p=v.buildings[slot]
   const purpose:WorksOrder['purpose']=p && (action==='prioritize'||action==='skipWork')

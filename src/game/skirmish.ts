@@ -1,4 +1,5 @@
 import { giantSlam, isBlockade, scatter } from './giants'
+import { campVolley } from './perimeter'
 import { dawnShield } from './legendCombat'
 import { TOWER_STUN } from './combinations'
 import { bodyGuide } from './aim'
@@ -97,6 +98,7 @@ export class Skirmish {
   private locks = new Map<Source, Zone>()
   private volley = [340, 340]
   private nextGun = new Map<Structure, number>()
+  private nextCamp = [0, 0]
   private nextKeep = 0
   private guard: Pair<number> = [0, 0]
   constructor(b: Basin) {
@@ -598,6 +600,8 @@ export class Skirmish {
   private guns() {
     const b = this.b,
       g = b.game
+    for (const s of SIDES)
+      if (g.tick >= this.nextCamp[s] && campVolley(b, s)) this.nextCamp[s] = g.tick + 96
     for (const post of b.buildings) {
       if (!armedPost(post)) continue
       if ((this.nextGun.get(post) ?? 0) > g.tick) continue

@@ -165,7 +165,7 @@ export function lobby(s: Setup, auto: boolean) {
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Uncharted lands', '未知大陆')}</b> ${say('M opens the map. Send scouts into the fog. Claim a shrine or ruins for a relic. Events last until resolved.', '按 M 打开地图，派斥候探路。占领圣坛或遗迹获得奇珍。世界事件需亲自化解。')}</p>` : ''}
+      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Wild frontiers', '荒野边境')}</b> ${say('B builds barracks. M sends scouts. Avoid red rings or bring your army. Search ruins, shrines and drake roosts for relics. Events last until resolved.', '按 B 建兵营，按 M 派斥候。绕开红圈或率军清剿。遗迹、圣坛和火龙巢可获得奇珍。事件持续到解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,
@@ -222,7 +222,7 @@ export function guide() {
     {
       label: say('Building', '建造'),
       aside: samples(
-        entry(thumbnail('barracks', 0, 0), t('barracks'), say('Recruit reserves over time', '持续补充预备兵')),
+        entry(thumbnail('barracks', 0, 0), t('barracks'), say('Recruit reserves · +65% damage vs wilderness guards', '补充预备兵 · 对荒野守卫伤害 +65%')),
         entry(thumbnail('range', 0, 0), t('range'), say('More archers from II', '时代 II 起提高弓手比例')),
         entry(thumbnail('tower', 0, 0), t('tower'), say('Automatic fire near the site', '自动攻击附近敌人')),
         entry(

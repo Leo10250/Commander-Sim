@@ -13,7 +13,7 @@ import { startCrossing, updateCrossing } from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
-import { CAMPS, MID, SIDES, dist2, foe, type Side, type Vec } from './model'
+import { CAMPS, MID, SIDES, dist2, foe, homeBank, type Side, type Vec } from './model'
 import {
   BUILDINGS,
   POLICY,
@@ -595,7 +595,7 @@ export class Construction {
     if (o.site >= 0 && (!site || site.owner !== s)) return fail()
     const service = serviceAction(action)
     if (action === 'sail') {
-      const post = landingTarget(b, s, s)
+      const post = landingTarget(b, s, homeBank(s))
       if (o.slot !== post || o.serial !== (b.buildings[post]?.serial ?? 0)) return fail()
     } else if (o.slot >= 0) {
       const p = b.buildings[o.slot]
@@ -608,7 +608,7 @@ export class Construction {
     if (replacing && action !== 'removePlot' && !ECONOMY.some((k) => k === action)) return fail()
     const target = service ? o.slot : o.site
     const p = choices(b, s, false, replacing ? o.slot : -1).find(
-      (p) => p.target === target && p.action === action && (action !== 'sail' || p.x === PIERS[s].x),
+      (p) => p.target === target && p.action === action && (action !== 'sail' || p.x === PIERS[homeBank(s)].x),
     )
     if (!p || p.replaces !== (replacing ? o.slot : undefined)) return fail()
     if (replacing) this.swap(s, p, true)

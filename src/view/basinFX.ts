@@ -6,12 +6,13 @@ import { householdDoor } from './homestead'
 import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
 import { visibility } from '../game/vision'
+import { wildMarks } from './wildGuide'
 import { mapFog, fireMarks } from './mapFog'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { CAMPS, MID, SIDES, TILT, foe, sign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
 import { armedPost, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
@@ -71,7 +72,9 @@ function path(g: Brush, z: Zone) {
   } else g.arc(z.tx, z.ty, z.radius, 0, tau)
 }
 
-function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
+const roofVolley = (z: Zone) => z.kind === 'volley' && z.source === -1 && z.owner !== -1
+
+function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, originVisible = true) {
   const a = clamp(1 - z.left / z.total, 0, 1),
     own = z.owner === side
   const safe = z.kind === 'ward'
@@ -138,7 +141,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
     return
   }
   const ongoing = safe || z.kind === 'fire' || z.kind === 'trap'
-  if (!ongoing && !lane(z)) {
+  if (originVisible && !ongoing && !lane(z)) {
     g.strokeStyle = color + 'c4'
     g.lineWidth = 1.4 / scale
     g.setLineDash([6, 7])
@@ -194,6 +197,27 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
     }
     if (z.kind === 'shell' && z.player) lob(g,z,scale,quiet)
     if (z.kind === 'volley') {
+      if (originVisible && roofVolley(z) && !quiet) {
+        // A camp salvo arcs from its roof into the marked landing zone.
+        // Every arrow arrives with the single authoritative area hit.
+        for (let i = 0; i < 7; i++) {
+          const t = clamp((a - i * .027) / (1 - i * .027), 0, 1)
+          const dx = z.tx - z.x + Math.cos(2.4 * i) * i * 7
+          const dy = z.ty - z.y + Math.sin(2.4 * i) * i * 7 + 82
+          const x = z.x + dx * t, y = z.y - 82 + dy * t - 92 * Math.sin(Math.PI * t)
+          const d = Math.atan2(dy - 92 * Math.PI * Math.cos(Math.PI * t), dx)
+          g.save()
+          g.translate(x, y)
+          g.rotate(d)
+          g.fillStyle = ink
+          g.fillRect(-22, -2.5, 23, 5)
+          g.fillStyle = color
+          g.fillRect(-21, -1, 20, 2)
+          g.fillStyle = '#fff8cf'
+          g.fillRect(-3, -2, 5, 4)
+          g.restore()
+        }
+      }
       for (let j = 0; j < 6; j++) {
         const x = z.tx + Math.cos(j * 1.047) * z.radius * 0.55,
           y = z.ty + Math.sin(j * 1.047) * z.radius * 0.55
@@ -319,7 +343,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   if (receipt && !nearAsset(CAMPS[me])) {
     // Keep the labels on the rear side of the gate, away from the march.
     // Stack in screen pixels so both survive a shared beat at minimum zoom.
-    const home = { x: CAMPS[me].x - sign(me) * 32, y: CAMPS[me].y }
+    const home = { x: CAMPS[me].x - homeSign(me) * 32, y: CAMPS[me].y }
     const dy = 18 + 14 / scale
     const gap = ((h.y - home.y) * TILT - dy) * scale
     if (!h.hp || Math.abs(home.x - h.x) * scale > 84 || gap < -24 || gap > 46 * scale + 52) {
@@ -755,8 +779,15 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
       quakeTell(g,z,scale,quiet)
       continue
     }
-    threat(g,z,me,scale,quiet)
-    if(z.kind==='volley')text(z,-37,'Q · '+t('volley'),'#ffaea3')
+    if (roofVolley(z)) {
+      // A short-sighted column can see where arrows will land before
+      // it sees the camp itself. Keep the uncharted origin hidden.
+      threat(g,z,me,scale,quiet,visibility(f,me,z)===2)
+      text({x:z.tx,y:z.ty},-64,say('Arrow rain · Dodge','箭雨 · 闪避'),'#ffaea3')
+    } else {
+      threat(g,z,me,scale,quiet)
+      if(z.kind==='volley')text(z,-37,'Q · '+t('volley'),'#ffaea3')
+    }
   }
   for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale,quiet)
   majorDetails(g,f,me,scale,quiet,text)
@@ -800,6 +831,7 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
   g.restore()
   mapFog(g, f, me, g.canvas.width, g.canvas.height, true)
   fireMarks(g, f, me, g.canvas.width, g.canvas.height, true)
+  wildMarks(g,f,me,g.canvas.width,g.canvas.height,true)
   for (const p of v.sites) {
     const state = visibility(f, me, p)
     if (!state) continue

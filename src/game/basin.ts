@@ -13,7 +13,7 @@ import {
   SIDES,
   dist2,
   foe,
-  sign,
+  homeSign,
   type Fighter,
   type Input,
   type Pair,
@@ -185,8 +185,9 @@ export class Basin implements BasinView {
     this.wild = new Encounters(this)
     for (const s of SIDES) {
       const h = game.heroes[s]
-      h.x = CAMPS[s].x + sign(s) * 170
+      h.x = CAMPS[s].x + homeSign(s) * 170
       h.y = CAMPS[s].y
+      h.dir = homeSign(s) > 0 ? 0 : Math.PI
       h.weapon = this.teams[s].plan.weapon
       game.army.command(h, 'follow', 0)
       this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
@@ -211,9 +212,10 @@ export class Basin implements BasinView {
   }
   // Debrief counters stay on the host until a result, including reconnects.
   readonly record: NonNullable<BasinView['record']> = [{losses:0},{losses:0}]
+  get wilderness(){return this.wild.frontier.state}
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, worldSeed:this.worldSeed, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
+    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
   say(s: Side, note: Notice, action: ActionName | null = null) {
@@ -320,7 +322,7 @@ export class Basin implements BasinView {
     u.fit=undefined
     u.serial=serial
     if (this.game.growth) {
-      u.dir = Math.PI * u.side
+      u.dir = homeSign(u.side) > 0 ? 0 : Math.PI
       u.moving = false
       u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0
       u.wait = 0.4
@@ -515,7 +517,7 @@ export class Basin implements BasinView {
         this.say(s, 'released')
       } else {
         const mean = (key: 'x' | 'y') => archers.reduce((sum, u) => sum + u[key], 0) / archers.length
-        t.pin = archers.length ? { x: mean('x'), y: mean('y') } : { x: h.x - sign(s) * 72, y: h.y }
+        t.pin = archers.length ? { x: mean('x'), y: mean('y') } : { x: h.x - homeSign(s) * 72, y: h.y }
         this.say(s, 'pinned')
       }
     }
