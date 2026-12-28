@@ -1,7 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Rear } from './economy'
-import { REPLACEMENT_DELAY, WAVE_PERIOD, type Side } from './model'
+import { REPLACEMENT_DELAY, WAVE_PERIOD, type Side, type Vec } from './model'
 
 /** Growth retains the economy and the exact opening of the fixed-40 game.
  * The unfilled base positions and paid training positions never overlap. */
@@ -72,10 +72,16 @@ export class MusterOffice {
   private waveAt = [0, 0]
   constructor(private b: Basin) {}
 
-  private first(s: Side, m: MusterView, vacancies: number) {
+  private first(s: Side, m: MusterView, vacancies: number, reserved?: Vec[]) {
     const limit = this.b.has(s, 'yard') ? FIRST_BATCH : FIRST_REDUCED
     const due = Math.min(vacancies, m.staged, limit)
     const { points, origin } = this.b.supply.firstBatch(s, due)
+    const normal = Math.min(vacancies, m.staged, FIRST_BATCH)
+    if (normal > due && points.length === due) {
+      const base = this.b.supply.firstBatch(s, normal)
+      reserved?.push(...base.points.slice(points.length))
+      this.b.disruption.held(s, 'first', base.points.length - points.length)
+    }
     m.at = this.b.game.tick
     m.origin = origin
     m.sent = points.length
@@ -100,7 +106,7 @@ export class MusterOffice {
   /** Only sort on a paid wave. Include every still-aging death in the
    * cap check, even when the individual who died was over the new cap.
    * A spare mature slot cannot stand in for that recent casualty. */
-  private vacancies(s: Side, m: MusterView, space: number, waiting?: Infantry[]) {
+  private vacancies(s: Side, m: MusterView, space: number, wave?: { waiting: Infantry[]; reserved: Vec[]; ready: number }) {
     const { tick, heroes } = this.b.game
     const t = this.b.teams[s]
     const bonus = t.cap - baseLimit(t.era)
@@ -123,10 +129,11 @@ export class MusterOffice {
         recent++
       } else {
         ready++
-        waiting?.push(u)
+        wave?.waiting.push(u)
       }
     }
     m.eligible = Math.min(ready, Math.max(0, space - recent))
+    if (wave) wave.ready = Math.min(ready, Math.max(0, space - recent - wave.reserved.length), this.b.game.army.reserves[s])
     return Math.min(open, space)
   }
 
@@ -137,17 +144,18 @@ export class MusterOffice {
       m = t.muster!
     t.cap = this.b.fieldLimit(s)
     let space = Math.max(0, t.cap - army.count(game.heroes[s]))
-    const enrolled = outcome === null && prepareBatch(m, t.era, tick) ? this.first(s, m, space) : 0
-    space -= enrolled
     const due = this.waveAt[s] && tick >= this.waveAt[s] && outcome === null
-    const waiting: Infantry[] | undefined = due ? [] : undefined
-    let open = this.vacancies(s, m, space, waiting)
+    const wave = due ? { waiting: [] as Infantry[], reserved: [] as Vec[], ready: 0 } : undefined
+    const enrolled = outcome === null && prepareBatch(m, t.era, tick) ? this.first(s, m, space, wave?.reserved) : 0
+    space -= enrolled
+    let open = this.vacancies(s, m, space, wave)
     let sent = 0
-    if (open && waiting) {
+    if (open && wave) {
+      const { waiting } = wave
       waiting.sort((a, b) => a.vacantUntil! - b.vacantUntil! || a.slot - b.slot)
       const limit = Math.min(m.eligible, army.reserves[s], this.b.waveLimit(s))
       // Newly enlisted soldiers are already visible to the placement test.
-      const pads = this.b.supply.plan(s, limit)
+      const pads = this.b.supply.plan(s, limit, wave)
       for (const [index, point] of pads.entries()) {
         const u = waiting[index]
         army.reserves[s]--

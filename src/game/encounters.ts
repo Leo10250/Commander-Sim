@@ -11,6 +11,7 @@ import {
   machine,
   type Creature,
   type EventName,
+  type EventReport,
   type Mob,
   type WorldEvent,
   type Structure,
@@ -50,6 +51,22 @@ export class Encounters {
   private summoned = false
   private callerSpoils = new Set<Side>()
   private raised = [0, 0]
+  private report?: EventReport[]
+  private since=0
+  interruption(s:Side) {
+    if (this.report && this.b.event?.active) this.report[s].outages++
+  }
+  private shelters() {
+    if (!this.report) return
+    const b=this.b
+    for (const s of SIDES) if ((b.teams[s].evacuation?.start??-1) >= this.since)
+      this.report[s].shelters |= 1
+    for (let i=0;i<b.sites.length;i++) {
+      const p=b.sites[i]
+      if (p.owner!==-1 && (p.evacuation?.start??-1)>=this.since)
+        this.report[p.owner].shelters |= 2 << i
+    }
+  }
   constructor(b: Basin) {
     this.b = b
     this.clock = new Calendar(() => b.calendarRoll())
@@ -127,6 +144,8 @@ export class Encounters {
   }
   private begin(name: EventName, route: number) {
     const b = this.b
+    this.since = b.game.tick
+    this.report = SIDES.map(() => ({ name, at:0, shelters:0, outages:0, saved:0, turned:0 }))
     this.active.clear()
     this.raised.fill(0)
     this.summoned = false
@@ -188,6 +207,10 @@ export class Encounters {
   }
   private finish() {
     const b = this.b
+    if (this.report) {
+      for (const s of SIDES) b.teams[s].aftermath={ ...this.report[s], at:b.game.tick }
+      this.report=undefined
+    }
     if (b.event?.name === 'blood') {
       for (const s of this.active) {
         b.award(s, 'survived', b.event.serial)
@@ -221,6 +244,7 @@ export class Encounters {
     }
     const event = b.event
     if (!event) return
+    if (event.active) this.shelters()
     event.left -= STEP
     if (event.left <= 1e-6) {
       if (!event.active) {
@@ -270,6 +294,7 @@ export class Encounters {
     const b = this.b
     const saved = b.bites.filter((k) => k.by === id)
     if (!saved.length) return
+    if (this.report) for (const bite of saved) this.report[bite.side].saved++
     b.bites = b.bites.filter((k) => k.by !== id)
     b.teams[s].rescues += saved.length
     if(personal)b.earn(b.game.heroes[s], saved.length * 2, 'rescue')
@@ -402,6 +427,7 @@ export class Encounters {
       b.event.active
     ) {
       this.raised[source.approach]++
+      if (this.report) this.report[u.side].turned++
       this.create('zombie', u, source.approach, -1, source.lane)
     }
   }
@@ -583,7 +609,7 @@ export class Encounters {
     ) {
       const p = this.targets.get(m)
       if (p && 'site' in p && p.hp && producer(p.kind) && dist2(p, { x: z.tx, y: z.ty }) < 55 ** 2)
-        this.b.land.disable(p, m.kind === 'colossus' ? 9 : 21)
+        this.b.land.disable(p, m.kind === 'colossus' ? 9 : 21, m)
     }
   }
   // Do not turn the sentry's warning into a splash attack. Only the body

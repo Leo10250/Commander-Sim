@@ -11,7 +11,7 @@ export const FULL_RECRUIT = 100 * 60 * 30
 /** Five working barracks at every production step, no wasted income. */
 export const productionCeiling = (size: number, tick: number) =>
   Math.floor(tick / 2) * size * RATES[RATES.length - 1]
-const income = (size: number, active: number) =>
+export const income = (size: number, active: number) =>
   size * (RATES[active] ?? RATES.at(-1)! + active - (RATES.length - 1))
 export const rate = (size: number, active: number) => income(size, active) / 100
 export const waveMax = (n: number, yard: boolean) => (yard ? waveLimit(n) : Math.ceil(n / 10))
@@ -89,6 +89,7 @@ export class RecruitmentOffice {
   }
   tick(s: Side) {
     this.refresh(s)
+    this.b.disruption.recruit(s, this.mask[s])
     const { game, teams } = this.b,
       stored = game.army.reserves,
       r = teams[s].supply
@@ -167,11 +168,11 @@ export class RecruitmentOffice {
 
   // Pure placement. Matching a disrupted wave against the same safe pads
   // must not reserve a second slot, advance the clock or debit the store.
-  private places(s: Side, due: number, lane: Rear, rally?: Vec) {
+  private places(s: Side, due: number, lane: Rear, rally?: Vec, capacity?: number, reserved?: Vec[]) {
     const home = CAMPS[s],
-      points: Vec[] = [],
+      points: Vec[] = reserved?.slice() ?? [],
       front: number[] = []
-    const max = rally ? Math.ceil(this.b.waveLimit(s) / 2) : 0
+    const max = rally ? Math.ceil((capacity ?? this.b.waveLimit(s)) / 2) : 0
     let forward = 0,
       back = 0,
       origin = lane
@@ -205,6 +206,7 @@ export class RecruitmentOffice {
       if (!p) break
       points.push(p)
     }
+    if (reserved?.length) points.splice(0, reserved.length)
     return { points, front, forward, back, origin }
   }
 
@@ -212,7 +214,7 @@ export class RecruitmentOffice {
     return this.places(s, due, this.home(s))
   }
 
-  plan(s: Side, due: number): Vec[] {
+  plan(s: Side, due: number, normal: number | { ready: number; reserved: Vec[] } = due): Vec[] {
     const t = this.b.teams[s],
       r = t.supply,
       requested = this.b.rallyPoint(s)
@@ -220,6 +222,16 @@ export class RecruitmentOffice {
     const rally = this.b.waveDestination(s, requested),
       lane = this.home(s)
     const { points, forward, back, origin } = this.places(s, due, lane, rally)
+    // Isolate just the yard. Do not charge it for unfilled vacancies,
+    // exhausted stock or an obstructed landing pad. Include any extra
+    // first arrivals on the same beat before comparing paid placements.
+    const full = waveMax(this.b.game.size, true)
+    const possible = Math.min(typeof normal === 'number' ? normal : normal.ready, full)
+    if (points.length < possible && this.b.waveLimit(s) < full) {
+      const reserved = typeof normal === 'number' ? undefined : normal.reserved
+      const base = this.places(s, possible, lane, rally, full, reserved)
+      this.b.disruption.held(s, 'paid', base.points.length - points.length)
+    }
     r.rear = lane
     if (due) {
       r.at = this.b.game.tick

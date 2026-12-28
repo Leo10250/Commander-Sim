@@ -197,7 +197,7 @@ export class World {
     this.effects.add(f, this.side, now)
   }
 
-  private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean) {
+  private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
     const speed = controlledSpeed(h) * movementFactor(h)
@@ -222,6 +222,14 @@ export class World {
     p.x = clamp(p.x, box.x, box.right)
     p.y = clamp(p.y, box.y, box.bottom)
     this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-dt * 20))
+    // The live overview exposes a clipped window on these same canvases.
+    // Keep the controlled body in its centre, without touching saved zoom.
+    if (inset) {
+      this.scale = clamp(this.width / 1510, .65, 1)
+      this.cam.x = p.x
+      this.cam.y = p.y
+      return
+    }
     // Equal maximum view area on wide and tall screens.
     const windowScale = Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
     this.scale = Math.max(
@@ -245,13 +253,13 @@ export class World {
     this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
     const dt = clamp((now - this.last) / 1000, 0, 0.06)
-    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014,sidebar)
+    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014,sidebar,inset)
     this.last = now
     const age = Math.max(0, now - this.at)
     const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
@@ -259,7 +267,7 @@ export class World {
     const z = this.scale
     const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
     const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
-    if (visible && f.basin) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
+    if (visible && f.basin && !inset) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
     const pad=apron(!f.size)
@@ -460,6 +468,6 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting)
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset)
   }
 }

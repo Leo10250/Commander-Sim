@@ -437,7 +437,7 @@ export class Skirmish {
             })
           )
             continue
-          if (z.owner === -1 && k === 'beam') b.land.disable(post, 8)
+          if (z.owner === -1 && k === 'beam') b.land.disable(post, 8, actor)
           else {
             const before = post.hp
             b.land.hit(

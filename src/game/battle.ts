@@ -1028,6 +1028,7 @@ export class Battle {
       // Keep squad previews consistent with losses, transfers and waves on
       // this very step, including a terminal step between flag samples.
       this.basin.teams[s].ground = this.basin.onGround(s)
+      this.basin.disruption.settle(s)
       if (!this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
     }
   }

@@ -257,6 +257,7 @@ export const NOTICES = [
   'contested',
   'queued',
   'changedSite',
+  'changedMission',
   'unsafe', 'repairFirst', 'sweepQueued', 'nothingToRepair', 'workFirst', 'workPaused', 'workResumed', 'workRemoved', 'policyChanged', 'projectCanceled',
   'editing',
   'removed',
@@ -333,7 +334,18 @@ export type Share=typeof SHARES[number]
 export type Mission=typeof MISSIONS[number]
 export type Destination = Vec & {mission:Mission;site:number;post:number}
 export type GoalReview = Pick<Destination, 'mission' | 'site' | 'post'> & { raised: number; serial: number }
-export type Assignment = Vec & {review?:GoalReview; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
+export const PLAN_TICKS = 120
+export const RAID_RETURN = { after: 180, percent: 28 }
+export type MissionPlan = {
+  at: number
+  route: 'land' | 'walk' | 'ferry'
+  terrain: number
+  party: string
+  endpoint: number
+  posture: number
+  landing: number
+}
+export type Assignment = Vec & {review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
   landingTarget?:number
   landingSerial?:number
@@ -365,6 +377,8 @@ export type RenownSource = (typeof RENOWN_SOURCES)[number]
 export type Promotion = [at: number, gain: number, source: RenownSource]
 
 export type TeamView = {
+  outlook?: import('./disruption').Outlook
+  raids?: import('./disruption').RaidReceipt[]
   muster?: import('./muster').MusterView
   evacuation?: Evacuation
   household?: 'wagon' | 'market'
@@ -389,7 +403,8 @@ export type TeamView = {
   available: boolean
   onlyHelper?: Kind
   advanceAt: number
-  completion: { at: number; kind: Building; repair: boolean } | null
+  completion: { at: number; kind: Building; repair: boolean; site?:number; span?:number } | null
+  aftermath?: EventReport
   mastery: number
   promotions?: Promotion[]
   riposte?: number
@@ -504,6 +519,16 @@ export type Mob = Vec & {
   mark: number
 }
 export type Bite = { side: Side; slot: number; by: number; left: number }
+// The recorded interval is the active phase, excluding the warning. A
+// settlement can shelter from either army or a natural hazard in that time.
+export type EventReport = {
+  name: EventName
+  at: number
+  shelters: number
+  outages: number
+  saved: number
+  turned: number
+}
 export type WorldEvent = {
   name: EventName
   serial: number

@@ -1,0 +1,449 @@
+/* Map, Auto and the quick T gesture stay on a single row beside the field. */
+#app #hud.basin-hud .mini {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.95fr);
+  column-gap: 3px;
+}
+#app #hud.basin-hud .mini #open-map {
+  min-width: 45px;
+  min-height: 40px;
+  background: #26575e;
+  color: #f0fff8;
+  gap: 3px;
+  padding: 0 4px;
+  font-weight: 800;
+  font-size: max(14px, 0.94em);
+}
+#app #hud .mini #open-map kbd {
+  padding: 1px 3px;
+  min-width: 16px;
+}
+#app #hud.basin-hud .mini :is(#squad-button, .auto) {
+  gap: 3px;
+  overflow-wrap: normal;
+}
+#app #hud.basin-hud .mini :is(#squad-button, .auto) kbd {
+  min-width: 15px;
+  padding: 1px 2px;
+}
+@media (max-width: 1360px) {
+  #app #hud.basin-hud .mini #open-map {
+    flex-direction: column;
+    min-width: 40px;
+    gap: 0;
+    padding: 1px;
+  }
+  #app #hud.basin-hud .mini :is(#squad-button, .auto) {
+    flex-direction: column;
+    gap: 1px;
+    padding: 2px;
+  }
+}
+
+/* A window in the right column shows a clip of the actual followed
+   battlefield. The rest of the page is opaque, including areas between
+   panels. No browser readback or secondary simulation is required. */
+#app #hud.mapping > :not(#overview) {
+  display: none !important;
+}
+#app #hud #overview {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 25vw, 406px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--map-gap);
+  padding: var(--map-gap);
+  pointer-events: auto;
+  overflow: hidden;
+  color: #ebf5f8;
+  font-size: clamp(14px, 1.12vw, 18px);
+  line-height: 1.22;
+  --map-gap: clamp(8px, 1vw, 16px);
+  --map-blue: #1b354e;
+  --map-gold: #ffe19b;
+  --map-aqua: #89f1da;
+  --map-edge: #66889f;
+}
+#overview :is(h2, h3, p, strong, b, span) {
+  min-width: 0;
+}
+#overview h2 {
+  font-size: 1.42em;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  color: var(--map-gold);
+}
+#overview h3 {
+  font-size: 1.28em;
+  font-weight: 800;
+  color: var(--map-gold);
+}
+#overview p:empty {
+  display: none;
+}
+#overview button {
+  background: #203c54;
+  border: 1px solid #7592a9;
+  box-shadow: inset 0 -3px #101f32;
+  line-height: 1.12;
+  font-size: 1em;
+  font-weight: 700;
+  min-height: 42px;
+  min-width: 40px;
+  padding: 0.38em 0.68em;
+  gap: 0.42em;
+  color: #f1f6fb;
+}
+#overview button kbd,
+#overview h2 kbd {
+  height: 1.55em;
+  min-width: 1.42em;
+  font-size: max(14px, 0.9em);
+  color: #eff5fb;
+  padding: 2px 4px;
+}
+#overview button:disabled {
+  opacity: 0.69;
+}
+#overview button:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: #165255;
+  color: #adffec;
+  box-shadow: inset 0 -3px #84e3cf;
+  border-color: #82dec9;
+}
+#overview button:focus-visible,
+#overview .chart-detail:focus-visible {
+  outline: 3px solid #ffecaa;
+  outline-offset: -3px;
+}
+#overview :is(.chart-head, .chart-detail, .chart-order, .chart-field) {
+  border: 1px solid #41617c;
+  background: linear-gradient(165deg, #1b364c, #112438);
+  box-shadow:
+    inset 0 1px #7094a8aa,
+    0 2px #07131e;
+}
+#overview .chart-head {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.4vw, 38px);
+  padding: 0.46em 0.75em;
+}
+.chart-head > div {
+  display: grid;
+  gap: 0.12em;
+}
+.chart-camps {
+  color: #c1d4e3;
+}
+#overview .chart-head [data-atlas='hazard'] {
+  color: #ffd4b0;
+  background: #452531;
+  border-color: #f7ae87;
+}
+#overview [data-atlas='close'] {
+  margin-left: auto;
+}
+.chart-board {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  min-width: 0;
+}
+#overview .chart-field {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.chart-field canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  touch-action: none;
+  cursor: crosshair;
+  display: block;
+  outline: none;
+}
+.chart-field canvas:focus-visible {
+  outline: 3px solid #ffe598;
+  outline-offset: -3px;
+}
+.chart-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48em;
+  padding: 6px 3px;
+  color: #daebf6;
+}
+.chart-key b {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 1em;
+  flex-shrink: 0;
+}
+.chart-key b:first-child {
+  margin-left: 0;
+}
+.chart-key [data-side='0'] {
+  background: #70caff;
+}
+.chart-key [data-side='1'] {
+  background: #ff897a;
+}
+.chart-key .contested {
+  background: repeating-linear-gradient(135deg, #80826a, #80826a 3px, #ffea8d 3px, #ffea8d 5px);
+}
+.chart-key .marked,
+.chart-key .waterway {
+  transform: rotate(45deg);
+  background: #ffe591;
+  width: 10px;
+  height: 10px;
+}
+.chart-key .waterway {
+  background: #75fff0;
+}
+.chart-nav,
+.chart-squads {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+.chart-nav button,
+.chart-squads button {
+  flex: 1 0 auto;
+}
+#overview .chart-squads button {
+  flex-basis: 0;
+  min-width: 0;
+}
+.chart-side {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: clamp(113px, 19dvh, 270px) auto minmax(0, 1fr);
+}
+.chart-peek {
+  z-index: -1;
+  border: 2px solid #86e2ca;
+  position: relative;
+  box-shadow: 0 0 0 200vmax #0a1929;
+  pointer-events: none;
+}
+.chart-fighter {
+  background: #133c43;
+  padding: 0.48em 0.65em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: var(--map-gap);
+}
+.chart-fighter b {
+  color: var(--map-aqua);
+}
+#overview[data-alert='danger'] .chart-peek {
+  border-color: #ff906c;
+}
+#overview[data-alert='danger'] .chart-fighter {
+  background: #592539;
+}
+#overview[data-alert='danger'] .chart-fighter b {
+  color: #ffd1a7;
+}
+#overview .chart-detail {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.8em 0.9em;
+  line-height: 1.28;
+  scrollbar-width: thin;
+  scrollbar-color: var(--map-edge) transparent;
+  overscroll-behavior: contain;
+}
+.chart-detail > :not(:first-child) {
+  margin-top: 0.55em;
+}
+.chart-control,
+.chart-manpower {
+  color: var(--map-aqua);
+}
+.chart-warning {
+  color: #ffbf9a;
+}
+.chart-detail :is(.chart-recent, .chart-raids) {
+  border-top: 1px solid #486781;
+  padding-top: 0.6em;
+  color: #c5e6ff;
+}
+.chart-order {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.27fr) minmax(224px, 22%);
+  align-items: stretch;
+  padding: 0.8em 0.96em;
+  gap: var(--map-gap);
+}
+.chart-plan,
+.chart-route,
+.chart-commit {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+.chart-plan {
+  padding-right: var(--map-gap);
+  border-right: 1px solid #486781;
+}
+.chart-composition,
+.chart-stages,
+.chart-note {
+  color: #c4d5e4;
+}
+.chart-route > div,
+.chart-share {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.chart-route button,
+.chart-share button {
+  flex: 1 1 0;
+}
+#overview .chart-route button[aria-pressed='true']:disabled {
+  opacity: 1;
+  filter: none;
+  border-color: #7592a9;
+  color: var(--map-gold);
+  box-shadow: none;
+  background: #183146;
+}
+#overview .chart-route button[data-atlas='walk'][aria-pressed='true']:enabled {
+  color: var(--map-gold);
+  border-color: var(--map-gold);
+  background: #534130;
+  box-shadow: inset 0 -3px #c89456;
+}
+.chart-share strong {
+  display: grid;
+  align-items: center;
+  font-size: 1.16em;
+  min-width: 3em;
+  text-align: center;
+}
+#overview [data-atlas='send'] {
+  min-height: 48px;
+  background: #f6c565;
+  color: #152335;
+  border-color: #ffe2a6;
+  font-weight: 800;
+  font-size: 1.08em;
+  box-shadow: inset 0 -4px #b97833;
+}
+.chart-status {
+  text-align: center;
+  color: #cce2f0;
+}
+#overview[data-issue='true'] :is(.chart-status, .chart-manpower) {
+  color: #ffc49b;
+}
+@media (max-width: 1120px), (max-height: 665px) {
+  #app #hud #overview {
+    --map-gap: 7px;
+    grid-template-columns: minmax(0, 1fr) clamp(244px, 27vw, 310px);
+  }
+  #overview button {
+    padding: 4px 6px;
+    gap: 0.25em;
+    min-height: 40px;
+  }
+  #overview .chart-head {
+    gap: 12px;
+  }
+  #overview h2 {
+    font-size: 1.2em;
+  }
+  #overview h3 {
+    font-size: 1.16em;
+  }
+  #overview .chart-order {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(194px, 23%);
+    padding: 8px;
+  }
+  #overview [data-atlas='send'] {
+    min-height: 44px;
+  }
+  #overview .chart-nav button {
+    flex: 1 1 auto;
+  }
+  .chart-key {
+    gap: 0.38em;
+  }
+  .chart-key b {
+    margin-left: 0.5em;
+  }
+  .chart-side {
+    grid-template-rows: clamp(82px, 19dvh, 158px) auto minmax(0, 1fr);
+  }
+}
+@media (max-width: 940px), (max-height: 565px) {
+  #app #hud #overview {
+    --map-gap: 5px;
+    grid-template-columns: minmax(0, 1fr) clamp(216px, 28vw, 265px);
+    font-size: 14px;
+  }
+  #overview .chart-head {
+    gap: 7px;
+    padding: 3px 5px;
+  }
+  #overview .chart-head h2 kbd,
+  #overview .chart-nav kbd,
+  #overview .chart-nav [data-atlas='lead'],
+  #overview .chart-head [data-atlas='close'] kbd {
+    display: none;
+  }
+  #overview .chart-order {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr) 176px;
+    padding: 5px 7px;
+  }
+  .chart-plan,
+  .chart-route,
+  .chart-commit {
+    gap: 3px;
+  }
+  #overview button {
+    padding: 3px 4px;
+  }
+  .chart-board {
+    gap: 4px;
+  }
+  .chart-key {
+    gap: 5px;
+    padding: 4px 0;
+  }
+  .chart-key b {
+    margin-left: 5px;
+  }
+  #overview .chart-detail {
+    padding: 0.52em;
+  }
+  .chart-fighter {
+    padding: 4px;
+  }
+  .chart-detail > :not(:first-child) {
+    margin-top: 0.36em;
+  }
+  .chart-side {
+    grid-template-rows: clamp(65px, 17dvh, 124px) auto minmax(0, 1fr);
+  }
+}

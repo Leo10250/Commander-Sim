@@ -176,13 +176,15 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
   g.restore()
 }
 
-type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean }
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean }
 
 // Names sit in screen pixels even when zoomed. Cull whole words at the
 // field and Works boundaries. Keep targeting and danger marks uncropped.
 function fieldText(g: Brush, scale: number, view?:FieldBounds) {
   const left=view?.sidebar ? clamp(view.w*.30,345,446)+20 : 3
+  const names: { x:number; y:number; half:number }[] = []
   return (at: Vec, dy: number, what: string, color = gold, size = 14) => {
+    if (view?.inset) return
     let space=Infinity
     if(view){
       const x=view.ox+at.x*scale,y=view.oy+(at.y*TILT+dy)*scale
@@ -200,7 +202,17 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
     g.textAlign = 'center'
     g.lineJoin = 'round'
     g.lineWidth = 3.5
-    const yy = dy * scale
+    let yy = dy * scale
+    if (view && what.length > 1) {
+      // Already placed flag directions win over loot and work captions.
+      // Move secondary labels by whole lines, or leave just the icon.
+      const x=view.ox+at.x*scale, base=view.oy+at.y*TILT*scale
+      const half=Math.min(what.length*size*.53+7,space)
+      const overlaps=()=>names.some(n=>Math.abs(n.x-x)<n.half+half && Math.abs(n.y-base-yy)<18)
+      for(let i=0;i<3&&overlaps();i++)yy-=19
+      if(base+yy<size+2 || overlaps()){g.restore();return}
+      names.push({x,y:base+yy,half})
+    }
     g.strokeStyle = ink
     g.fillStyle = color
     g.strokeText(what, 0, yy)

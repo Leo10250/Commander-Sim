@@ -20,7 +20,8 @@ import { validReleases } from './releases'
 import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
-import { reserved } from './squads'
+import { reserved } from './selection'
+import { recordPositions } from './reviewPositions'
 import { MISSIONS, BASH_STYLES, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
@@ -49,6 +50,11 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (expect !== undefined && (!expect || !revision(expect.raised) || !revision(expect.serial,1_000_000) || !v.interact || !ACTIONS.includes(expect.action) ||
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
+  if (expect && (expect.action === 'sail'
+    ? expect.replaces !== undefined || (expect.pier !== 0 && expect.pier !== 1) ||
+      !Number.isInteger(expect.landing) || expect.landing! < -1 || expect.landing! >= MAX_BUILDINGS ||
+      expect.serial === undefined || (expect.landing === -1) !== (expect.serial === 0)
+    : expect.pier !== undefined || expect.landing !== undefined)) return null
   const style = v.style
   if (style !== undefined && (!style || !Number.isInteger(style.life) || !revision(style.life) ||
     !BASH_STYLES.includes(style.style))) return null
@@ -66,6 +72,26 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
     !Number.isInteger(work.serial)||work.serial<0||work.serial>1_000_000))return null
   const point = v.dispatch
+  const plan = point && point !== true ? point.plan : undefined
+  if (plan !== undefined && (
+    !point || point === true || !point.review || !point.slot || !point.share ||
+    !point.op || point.op === 'send' || point.op === 'recall' ||
+    (point.op === 'create') !== (point.stamp === undefined) ||
+    !plan || !Number.isInteger(plan.at) || !revision(plan.at) ||
+    !Number.isInteger(plan.terrain) || !revision(plan.terrain, 0xffffffff) ||
+    !Number.isInteger(plan.posture) || !revision(plan.posture, 16383) ||
+    !Number.isInteger(plan.endpoint) || !revision(plan.endpoint, FIELD.width * 4 * 8192 + FIELD.height * 4) ||
+    !Number.isInteger(plan.landing) || !revision(plan.landing) ||
+    typeof plan.party !== 'string' || plan.party.length > 900 || plan.party.length % 3 ||
+    !/^[A-Za-z0-9_-]+$/.test(plan.party) ||
+    (plan.route === 'land' ? plan.landing !== 0 :
+      (plan.route !== 'walk' && plan.route !== 'ferry') || point.op === 'reinforce' ||
+      point.share !== 15 || point.review.mission !== 'raid' || point.review.post < 0)
+  )) return null
+  const reviewed = plan && {
+    at: plan.at, route: plan.route, terrain: plan.terrain, party: plan.party,
+    endpoint: plan.endpoint, posture: plan.posture, landing: plan.landing,
+  }
   const check = point && point !== true ? point.review : undefined
   if (check !== undefined && (!check || !MISSIONS.includes(check.mission) ||
     !Number.isInteger(check.site) || check.site < -1 || check.site > 9 ||
@@ -85,7 +111,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     point === true
       ? true
       : point && Number.isFinite(point.x) && Number.isFinite(point.y)
-        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
+        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(reviewed?{plan:reviewed}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
         : undefined
   return {
     ...(style ? {style:{life:style.life, style:style.style}} : {}),
@@ -96,6 +122,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
     ...(v.editSerial!==undefined ? {editSerial:v.editSerial} : {}),
     ...(expect ? {expect: {action:expect.action,target:expect.target,
+      ...(expect.pier !== undefined ? { pier: expect.pier, landing: expect.landing } : {}),
       ...(expect.raised!==undefined?{raised:expect.raised}:{}),...(expect.serial!==undefined?{serial:expect.serial}:{}),...(expect.replaces!==undefined?{replaces:expect.replaces}:{})}} : {}),
     ...(v.pin === true ? { pin: true } : {}),
     ...(v.interact === true ? { interact: true } : {}),
@@ -366,13 +393,21 @@ function header(info: Summary, encoded?: string) {
 function units(game: Battle, info: Summary, encoded?: string) {
   const { data, start } = header(info, encoded)
   const view = new DataView(data)
+  const positions = recordPositions(game)
   let i = start
   for (const side of SIDES) {
+    const base = side * game.army.troops[side].length * 2
     const m = info.basin?.teams[side].muster
     for (const u of game.army.troops[side]) {
       if (m && !issued(m, u.slot)) continue
-      view.setUint16(i, Math.max(0, Math.round(u.x * 4)))
-      view.setUint16(i + 2, Math.max(0, Math.round(u.y * 4)))
+      const x = Math.max(0, Math.round(u.x * 4)), y = Math.max(0, Math.round(u.y * 4))
+      view.setUint16(i, x)
+      view.setUint16(i + 2, y)
+      if (positions) {
+        const index = base + u.slot * 2
+        positions[index] = u.hp ? x : 0
+        positions[index + 1] = y
+      }
       view.setInt8(i + 4, Math.round((u.dir / Math.PI) * 127))
       view.setUint8(i + 5, Math.ceil(u.hp))
       // Swings last at most 0.37s, leaving the high bit for a disabled vehicle.

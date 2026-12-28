@@ -106,8 +106,8 @@ export function observeMuster(g: Battle, key: string, file?: string) {
     lost = b.lost.bind(b),
     plan = b.supply.plan.bind(b.supply),
     train = b.train.bind(b)
-  b.supply.plan = (s, n) => {
-    const points = plan(s, n)
+  b.supply.plan = (s, n, ready) => {
+    const points = plan(s, n, ready)
     if (!n) {
       const broke = !g.army.reserves[s]
       if (broke) state[s].missedStock++

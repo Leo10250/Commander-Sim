@@ -113,13 +113,18 @@ const controls = new Controls(field, {
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
-  panelKey:(key,repeat)=>{
+  panelKey:(key,repeat,backwards)=>{
+    if (key === 'KeyM' && size) {
+      if (!repeat) openMap()
+      return true
+    }
+    if (hud.overview?.key(key,repeat,backwards)) return true
     if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
     if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
     return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
   },
-  closePanels:()=>{hud.office?.close();hud.finds?.close();library.close()},
+  closePanels:()=>{hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -145,6 +150,22 @@ const controls = new Controls(field, {
 hud.issue=cmd=>{
  if(active()&&!tactics.active&&!controls.choosing)controls.action(cmd)
 }
+function openMap() {
+  if (!active() || !hud.overview) return
+  controls.disarmNavigation()
+  controls.keyboardAim()
+  if (hud.overview.open) {
+    hud.overview.close()
+    return
+  }
+  library.close()
+  hud.skills?.close()
+  hud.office?.close()
+  hud.finds?.close()
+  hud.supply?.close()
+  if ((frame?.basin?.teams[side].editing ?? -1) >= 0) edit()
+  hud.overview.launch()
+}
 function edit() {
   const v=frame?.basin
   if(!v||!frame) return
@@ -161,6 +182,7 @@ function engineMessage(msg: Control) {
   engine?.postMessage(msg)
 }
 function transmit(packet: Packet) {
+  if (!packet.retry && packet.id && packet.cmd.dispatch) hud.overview?.track(packet.id)
   if (!packet.retry && packet.id && (packet.cmd.works || packet.cmd.project || packet.cmd.dispatch))
     hud.office?.track(packet.id)
   if (host()) engineMessage({ type: 'input', side: 0, ...packet })
@@ -283,6 +305,7 @@ function animate(now: number) {
       combatText,
       !overlay && !preparing && linked!=='retrying',
       hud.sidebar,
+      !!hud.overview?.open,
     )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
@@ -337,6 +360,10 @@ function present(data: ArrayBuffer, reconnect = data) {
       if (result === 'expiredOrder' || result === 'badOrder') notice(result)
   }
   world.accept(f)
+  if (hud.overview?.open && f.heroes[side].hp > 0 && imminent(f,side)) {
+    hud.overview.close(true)
+    controls.disarmNavigation()
+  }
   if (hud.office?.open && imminent(f,side)) {
     hud.office.imminent()
     controls.disarmNavigation()
@@ -775,6 +802,10 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if (el.dataset.atlas) {
+    if (el.dataset.atlas === 'open') openMap()
+    return
+  }
   if(el.dataset.manual){readGuide(el);sound.click();return}
   if(act==='library'||el.dataset.book){
     if(e.detail)el.blur()

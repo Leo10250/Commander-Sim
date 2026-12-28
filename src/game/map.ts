@@ -1,6 +1,6 @@
 import type { Nearby } from './nearby'
 import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, sign, type Side, type Vec } from './model'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
   FAMILIES,
@@ -58,6 +58,23 @@ export const standing = (b: Structure) => b.hp > 0 && b.progress >= 1
 export const techLevel = (k: Building) =>
   LANDMARKS.some((l) => k === l) ? 1 : FINALS.some((l) => k === l) ? 2 : TECHNIQUES.some((l) => k === l) ? 3 : 0
 export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ceil(ground * .075)))
+export const departurePier = (p: Vec, s: Side): Side => p.x === MID.x ? s : p.x < MID.x ? 0 : 1
+export function landingTarget(b: BasinView, s: Side, pier: Side) {
+  const landing = PIERS[foe(pier)]
+  return b.buildings.reduce(
+    (best, p, i) =>
+      p.owner === foe(s) &&
+      !p.vacant &&
+      online(p) &&
+      producer(p.kind) &&
+      p.x < MID.x === (pier === 1) &&
+      (best < 0 || dist2(p, landing) < dist2(b.buildings[best], landing))
+        ? i
+        : best,
+    -1,
+  )
+}
+
 export const armedPost=(p:Structure)=>online(p)&&['bastion','tower','fort','castle'].includes(p.kind)
 export const shotRange = (kind: Building) => kind === 'castle' ? 300 : kind === 'bastion' ? 193 : 245
 export const wallOffsets = [-63, 63] as const
@@ -365,7 +382,14 @@ export function expectPlot(v:BasinView,p:Plot) {
   const slot=service?p.target:p.replaces
   const building=slot===undefined?undefined:v.buildings[slot]
   const place=building?.site??(isProject(p.action)||ECONOMY.some(k=>k===p.action)||p.action==='sail'||p.action==='rally'?p.target:-1)
-  return {action:p.action,target:p.target,replaces:p.replaces,raised:v.sites[place]?.raisedAt??0,serial:building?.serial??0}
+  const owner = v.sites[place]?.owner
+  const pier = p.action === 'sail' && (owner === 0 || owner === 1) ? departurePier(p, owner) : undefined
+  const landing = pier !== undefined && (owner === 0 || owner === 1) ? landingTarget(v, owner, pier) : undefined
+  const target = landing === undefined ? building : v.buildings[landing]
+  return {
+    action: p.action, target: p.target, replaces: p.replaces, raised: v.sites[place]?.raisedAt ?? 0,
+    serial: target?.serial ?? 0, ...(pier === undefined ? {} : { pier, landing }),
+  }
 }
 export function nextTier(p:Structure) {
   return p.kind==='bastion'?'fort':p.kind==='fort'?'castle':undefined
@@ -473,6 +497,12 @@ export function remotePlots(view: BasinView, s: Side, from: Vec) {
 // Freeze the reviewed footprint on click. Replacing the same kind at
 // the same array index still gets a different construction serial.
 export function worksOrder(v:BasinView, site:number,action:WorksOrder['action'],slot=-1):WorksOrder{
+  // For the remote ferry the slot identifies the reviewed enemy producer.
+  // -1 explicitly means guard the landing, even if a producer opens later.
+  if (action === 'sail') {
+    const s = v.sites[site]?.owner
+    if (s === 0 || s === 1) slot = landingTarget(v, s, s)
+  }
   const p=v.buildings[slot]
   const purpose:WorksOrder['purpose']=p && (action==='prioritize'||action==='skipWork')
     ? canRestore(p)?'mend':nextTier(p) : undefined

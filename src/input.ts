@@ -18,7 +18,7 @@ type Bindings = {
   auto: () => boolean
   toggleAuto: () => void
   escape: () => void
-  panelKey:(key:string,repeat?:boolean)=>boolean
+  panelKey:(key:string,repeat?:boolean,backwards?:boolean)=>boolean
   closePanels:()=>void
   skillKey:(key:string)=>boolean
   closeSkills:()=>void
@@ -88,6 +88,11 @@ export class Controls {
       const key = e.code
       const orderKey = /^(Digit|Numpad)[123]$/.test(key)
       if (!bindings.active() && !(bindings.counting() && (directions.includes(key) || orderKey))) return
+      if (key === 'KeyM' && bindings.active()) {
+        if (!e.repeat) bindings.panelKey(key)
+        e.preventDefault()
+        return
+      }
       if(!tactics.active&&bindings.active()&&this.interactKey==='up'){
         if(key==='KeyB'||key==='KeyV'||key==='KeyL'){
           bindings.closeSkills()
@@ -95,7 +100,7 @@ export class Controls {
           this.cancelRecall()
           for(const arrow of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(arrow)
         }
-        if(bindings.panelKey(key,e.repeat)){e.preventDefault();return}
+        if(bindings.panelKey(key,e.repeat,e.shiftKey)){e.preventDefault();return}
       }
       if(key==='Tab' && (this.interactKey==='pending'||this.interactKey==='open')) {
         e.preventDefault()

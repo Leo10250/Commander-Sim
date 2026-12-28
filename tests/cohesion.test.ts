@@ -159,6 +159,10 @@ test('a practice opponent can target a production building through the same T or
   b.sites[0].owner = 0
   const enemy = b.land.add(0, 0, 'barracks', { x: 887, y: 840 }, true)
   const own = b.land.add(1, -1, 'barracks', { x: 2885, y: 1028 }, true)
+  // At full stock there is nothing to interrupt. Give the barracks
+  // work and allow the production survey to report it before AI dispatch.
+  game.army.reserves[0] = 35
+  tick(60)
   game.tick = 73 * 60
   tick(61, true)
   const group = red.squads.find((q) => q?.mission === 'raid')

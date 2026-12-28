@@ -1,215 +1,25 @@
 import type { Basin } from './basin'
-import type { Infantry } from './army'
-import {
-  TYPES,
-  isSupport,
-  type Assignment,
-  type BasinView,
-  type Destination,
-  type GoalReview,
-  type Dispatch,
-  type Kind,
-  type Mission,
-  type Share,
-  type TeamView,
-  type SquadNews,
-} from './content'
-import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Unit, type Vec } from './model'
-import { captureNeeded, fortification, producer, snap, waypoint, isWater, BANK } from './map'
-import { contact, edgeOf, intersects, solid } from './rampart'
+import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } from './content'
+import { startCrossing } from './ferry'
+import { captureNeeded, snap } from './map'
+import { retreatAt, verifyMission } from './mission'
+import { CAMPS, dist2, foe, type Fighter, type Side } from './model'
+import { contact } from './rampart'
+import { center, destination, living, membersOf, picks, reserved, reviewGoal, sameGoal } from './selection'
 
-// A point can resolve to an entirely different order after a flag changes
-// hands. Preserve the player's reviewed objective, never the chosen units.
-export function reviewGoal(v: BasinView, goal: Destination): GoalReview {
-  const { mission, site, post } = goal
-  const target = v.buildings[post]
-  return {
-    mission, site, post,
-    raised: v.sites[site >= 0 ? site : target?.site ?? -1]?.raisedAt ?? 0,
-    serial: target?.serial ?? 0,
-  }
-}
-
-function sameGoal(expected: GoalReview, actual: GoalReview) {
-  return expected.site === actual.site && expected.post === actual.post &&
-    expected.serial === actual.serial && expected.mission === actual.mission && expected.raised === actual.raised
-}
-export function destination(
-  v: BasinView,
-  s: Side,
-  h: Fighter,
-  enemies: Unit[],
-  pointer: Vec,
-  canReturn = false,
-): Destination {
-  pointer = { x: clamp(pointer.x, 34, FIELD.width - 34), y: clamp(pointer.y, 34, FIELD.height - 34) }
-  let best = Infinity
-  let target: Destination | undefined
-  const consider = (p: Vec, mission: Mission, radius: number, site = -1, post = -1) => {
-    const d = dist2(p, pointer)
-    if (d >= best || d > radius ** 2) return
-    best = d
-    target = { mission, site, post, x: p.x, y: p.y }
-  }
-  for (const [i, p] of v.sites.entries())
-    consider(p, p.owner === s ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
-  for (const [i, p] of v.buildings.entries()) {
-    if (!p.hp || p.vacant) continue
-    const defend = p.owner === s
-    consider(
-      contact(p, pointer),
-      defend ? 'guard' : fortification(p.kind) ? 'siege' : producer(p.kind) ? 'raid' : 'attack',
-      55,
-      -1,
-      i,
-    )
-  }
-  consider(CAMPS[foe(s)], 'attack', 133)
-  consider(CAMPS[s], 'guard', 103)
-  if (canReturn && h.hp && dist2(h, pointer) < 33 ** 2 && best > 14 ** 2) consider(h, 'return', 33)
-  if (target) return target
-  let nearest: Unit | undefined
-  for (const u of enemies)
-    if (u.hp && dist2(pointer, u) < 56 ** 2 && dist2(pointer, u) < best) {
-      best = dist2(pointer, u)
-      nearest = u
-    }
-  if (nearest) return { mission: 'attack', site: -1, post: -1, x: nearest.x, y: nearest.y }
-  const p = snap(h, null, [], pointer)
-  if (isWater(p, v.freeze)) p.x = MID.x + (pointer.x < MID.x ? -1 : 1) * (BANK + 20)
-  return { ...p, mission: 'guard', post: -1 }
-}
-
-export function reserved(b: Basin, u: Infantry) {
-  const t = b.teams[u.side]
-  return !!(
-    u.duty ||
-    u.recovering ||
-    u.stun > 0 ||
-    b.fight.locked(u) ||
-    b.game.army.chops[u.side]?.slot === u.slot ||
-    u.slot === t.crew ||
-    u.slot === t.assetSlot ||
-    u.slot === t.major ||
-    b.bites.some((q) => q.side === u.side && q.slot === u.slot)
-  )
-}
-function preference(k: Kind, m: Mission) {
-  const spec = TYPES[k],
-    siege = spec.attack === 'ram' || spec.attack === 'shell'
-  switch (m) {
-    case 'siege':
-      return siege ? 0 : spec.job === 'line' ? 1 : isSupport(k) ? 2 : 3
-    case 'raid':
-      return spec.job === 'raid' && spec.speed >= 1.2
-        ? 0
-        : spec.job === 'raid'
-          ? 1
-          : spec.speed >= 1.1
-            ? 2
-            : spec.job === 'line'
-              ? 3
-              : siege
-                ? 5
-                : 4
-    case 'guard':
-      return k === 'shield' || spec.attack === 'heal' ? 0 : isSupport(k) ? 1 : spec.job === 'line' ? 2 : 3
-    case 'capture':
-    case 'attack':
-      return spec.air ? 5 : spec.job === 'line' ? 0 : isSupport(k) ? 1 : spec.job === 'raid' ? 2 : 3
-    case 'return':
-      return 0
-  }
-}
-
-export function picks<U extends Unit>(
-  units: U[],
-  team: TeamView,
-  goal: Destination,
-  share: Share,
-  busy: (u: U) => boolean = (u) => !!u.busy,
-) {
-  const roster = units.filter(
-    (u, i) =>
-      u.hp &&
-      u.kind &&
-      !u.group &&
-      !busy(u) &&
-      !TYPES[u.kind].major &&
-      !(team.pin && isSupport(u.kind)) &&
-      i !== team.crew &&
-      i !== team.major &&
-      i !== team.assetSlot,
-  )
-  const n = roster.length ? Math.max(1, Math.round((roster.length * share) / 100)) : 0
-  // Stagger each column of a large force by role. Keep shields and ranged
-  // support together where possible, and prefer nearby soldiers within a role.
-  const score = (u: U) => preference(u.kind!, goal.mission)
-  const order = (a: U, b: U) => score(a) - score(b) || dist2(a, goal) - dist2(b, goal)
-  roster.sort(order)
-  const selected = roster.slice(0, n)
-  if (n >= 4 && (goal.mission === 'guard' || goal.mission === 'capture' || goal.mission === 'siege')) {
-    const wanted = Math.min(
-      Math.floor(n / 4),
-      goal.mission === 'capture' ? Math.max(0, n - captureNeeded(team.ground)) : n,
-    )
-    const ranged = (u: U) => isSupport(u.kind!) && !TYPES[u.kind!].air
-    const back = roster.slice(n).filter(ranged)
-    let extra = wanted - selected.filter(ranged).length
-    for (let i = n - 1; i >= 0 && extra > 0 && back.length; i--) {
-      if (ranged(selected[i]) || TYPES[selected[i].kind!].attack === 'ram') continue
-      selected[i] = back.shift()!
-      extra--
-    }
-  }
-  return selected
-}
-
-export function estimate(from: Vec, to: Vec, units: Unit[], v: BasinView, s: Side) {
-  if (!units.length) return
-  const p = waypoint(from, to, v.freeze)
-  if (
-    v.buildings.some((w) => {
-      const e = edgeOf(w)
-      return (
-        e && solid(w) && !(e.gate && w.owner === s) && (intersects(e, from, p, 10) || intersects(e, p, to, 10))
-      )
-    })
-  )
-    return
-  const speed = units.reduce((n, u) => n + TYPES[u.kind!].speed * 74, 0) / units.length
-  return Math.max(1, Math.ceil((Math.sqrt(dist2(from, p)) + Math.sqrt(dist2(p, to))) / speed))
-}
-export function center(units: readonly Vec[], fallback: Vec): Vec {
-  let x = 0,
-    y = 0
-  for (const u of units) {
-    x += u.x
-    y += u.y
-  }
-  return units.length ? { x: x / units.length, y: y / units.length } : { x: fallback.x, y: fallback.y }
-}
-
-// The host removes a possessed body's HP from the infantry array while
-// keeping its duty and identity. Count the player's live body exactly once.
-function living(u: Infantry, h: Fighter): Infantry | Fighter | undefined {
-  return u.hp ? u : h.slot === u.slot && h.hp ? h : undefined
-}
-export function membersOf(b: Basin, s: Side, id: number) {
-  const members: Vec[] = []
-  for (const u of b.units(s)) {
-    if (u.group !== id) continue
-    const member = living(u, b.game.heroes[s])
-    if (member) members.push(member)
-  }
-  return members
-}
+export { center, destination, estimate, membersOf, picks, reserved, reviewGoal } from './selection'
 
 function report(b: Basin, s: Side, id: number, event: SquadNews['event']) {
   const team = b.teams[s],
     tick = b.game.tick
-  const last=team.squadNews
-  if(event==='returned' && last?.id===id && (last.event==='raided'||last.event==='sacked') && tick-last.at<=290)return
+  const last = team.squadNews
+  // A group already beside the commander may rejoin on the next step.
+  // Keep the reason for its automatic return long enough to read.
+  if (event === 'returned' && last?.id === id) {
+    const age = tick - last.at
+    if ((last.event === 'raided' || last.event === 'sacked') && age <= 290) return
+    if (['cleared', 'overrun', 'displaced'].includes(last.event) && age <= 195) return
+  }
   if (event === 'engaged' && team.squadNews && tick - team.squadNews.at < 300) return
   team.squadNews = { id, event, at: tick }
 }
@@ -234,10 +44,15 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
     b.say(s, 'noSquad')
     return
   }
-  const goal =
+  const checked = order.plan && verifyMission(b, s, order)
+  if (order.plan && !checked) {
+    b.say(s, 'changedMission')
+    return
+  }
+  const goal = checked?.goal ?? (
     op === 'recall'
       ? { x: h.x, y: h.y, site: -1, post: -1, mission: 'return' as const }
-      : destination(b, s, h, b.units(foe(s)), order, !!q && op === 'send')
+      : destination(b, s, h, b.units(foe(s)), order, !!q && op === 'send'))
   if ((q && op === 'create') || (!q && ((op !== 'send' && op !== 'create') || goal.mission === 'return'))) {
     b.say(s, 'noSquad')
     return
@@ -256,10 +71,14 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
       return
     }
   }
-  const additions =
+  if (checked?.pier !== undefined) {
+    startCrossing(b, s, checked.pier, checked.distance)
+    return
+  }
+  const additions = checked?.additions ?? (
     !q || op === 'reinforce'
       ? picks(units, t, op === 'reinforce' ? q! : goal, order.share ?? 15, (u) => reserved(b, u))
-      : []
+      : [])
   if (!additions.length && (!q || op === 'reinforce')) {
     b.say(s, 'noSquad')
     return
@@ -361,7 +180,7 @@ export function updateSquads(b: Basin, s: Side) {
       q.mission = site.owner === -1 ? 'capture' : 'attack'
       report(b, s, id, 'displaced')
     }
-    if (q.mission === 'raid' && q.left <= q.start * 0.28 && tick - q.ordered > 180) {
+    if (q.mission === 'raid' && q.left <= retreatAt(q) && tick - q.ordered > RAID_RETURN.after) {
       q.mission = 'return'
       q.post = -1
       q.postSerial = undefined

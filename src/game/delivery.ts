@@ -1,10 +1,10 @@
-import { NOTICES, type Notice } from './content'
+import { NOTICES, PLAN_TICKS, type Notice } from './content'
 import { Button, FIELD, neutral, type Input } from './model'
 
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 24
+export const PROTOCOL = 25
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
@@ -111,7 +111,7 @@ export function legalPayload(raw: Input, clean: Input | null, id: number): clean
         if (field === undefined) continue
         if (!Object.hasOwn(accepted, part)) return false
         const chosen = accepted[part as keyof typeof accepted]
-        if (key === 'dispatch' && part === 'review') {
+        if (key === 'dispatch' && (part === 'review' || part === 'plan')) {
           if (!field || typeof field !== 'object' || Array.isArray(field) || !chosen) return false
           for (const [term, rawValue] of Object.entries(field))
             if (!Object.hasOwn(chosen, term) || chosen[term as keyof typeof chosen] !== rawValue) return false
@@ -174,7 +174,9 @@ export class Inbox {
     if (!envelope(packet) || packet.round !== round || packet.tick > tick) return
     const { sample, id } = packet
     const valid = legalPayload(packet.cmd, cmd, id)
-    const fresh = packet.life === life && tick - packet.tick <= 300
+    const plan = cmd?.dispatch && cmd.dispatch !== true ? cmd.dispatch.plan : undefined
+    const fresh = packet.life === life && tick - packet.tick <= 300 &&
+      (!plan || (plan.at <= packet.tick && tick - plan.at <= PLAN_TICKS))
     if (id) {
       const next = this.ack.last + this.queue.length + 1
       // Duplicate retries are answered by the receipt retained in each following snapshot.

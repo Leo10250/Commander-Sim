@@ -1,16 +1,20 @@
+import type { Infantry } from './army'
 import { FERRY_TIME, TYPES, isSupport, type BasinView, type Dispatch } from './content'
-import { MID, dist2, foe, type Unit, type Side } from './model'
-import { PIERS, contain, producer, online } from './map'
-import { center, estimate, membersOf, reserved } from './squads'
+import { MID, dist2, foe, type Unit, type Side, type Vec } from './model'
+import { PIERS, contain, producer, online, landingTarget } from './map'
+import { center, estimate, membersOf, reserved, rosterDistance } from './selection'
 import type { Basin } from './basin'
 
 export const FERRY_SITE = 3
 export const seats = 20
 export const boardingRange = 120
-const holdLimit = 45 * 60
+export const holdLimit = 45 * 60
+export const boardingQuorum = (n: number) => Math.ceil(Math.min(seats, n) * 0.55)
 const isGround = (u: Unit) => u.hp > 0 && u.kind && !TYPES[u.kind].major && !TYPES[u.kind].air
 const atPier = (u: Unit, pier: Side) => dist2(u, PIERS[pier]) < boardingRange ** 2
 export const leaving = (q: Dispatch): Side => (q.x < MID.x ? 0 : 1)
+
+export { landingTarget }
 
 // Only a party already assigned to the dock is reused. A distant guard
 // or a player-controlled unit is never taken away from another mission.
@@ -20,6 +24,8 @@ export function crossingPlan<U extends Unit>(
   units: U[],
   pier: Side = s,
   busy: (u: U) => boolean = (u) => !!u.busy,
+  timing = true,
+  distance: (u: U, to: Vec) => number = rosterDistance,
 ) {
   const team = b.teams[s],
     origin = PIERS[pier],
@@ -40,22 +46,13 @@ export function crossingPlan<U extends Unit>(
         : !u.group && !(team.pin && isSupport(u.kind!)) && u.x < MID.x === (pier === 0)),
   )
   const party = eligible
-    .sort((a, c) => dist2(a, origin) - dist2(c, origin))
+    .sort((a, c) => distance(a, origin) - distance(c, origin))
     .slice(0, existing >= 0 ? seats : Math.min(seats, Math.max(1, Math.round(0.15 * eligible.length))))
-  const post = b.buildings.reduce(
-    (best, p, i) =>
-      p.owner === foe(s) &&
-      !p.vacant &&
-      online(p) &&
-      producer(p.kind) &&
-      p.x < MID.x === (pier === 1) &&
-      (best < 0 || dist2(p, landing) < dist2(b.buildings[best], landing))
-        ? i
-        : best,
-    -1,
-  )
-  const travel =
-    party.length && party.every((u) => atPier(u, pier))
+  const post = landingTarget(b, s, pier)
+  // Only the compact B panel needs this quick estimate. M caches its own
+  // comparison, and committing a crossing never needs to time the walk.
+  const travel = !timing ? undefined
+    : party.length && party.every((u) => atPier(u, pier))
       ? 0
       : estimate(center(party, origin), origin, party, b, s)
   const site = b.sites[FERRY_SITE]
@@ -74,9 +71,11 @@ export function crossingPlan<U extends Unit>(
   return { pier, slot, party, post, landing, travel, reason }
 }
 
-export function startCrossing(b: Basin, s: Side, pier: Side) {
+export function startCrossing(
+  b: Basin, s: Side, pier: Side, distance?: (u: Infantry, to: Vec) => number,
+) {
   const t = b.teams[s]
-  const { slot, reason, party, post } = crossingPlan(b, s, b.units(s), pier, (u) => reserved(b, u))
+  const { slot, reason, party, post } = crossingPlan(b, s, b.units(s), pier, (u) => reserved(b, u), false, distance)
   if (reason) {
     b.say(
       s,
@@ -154,7 +153,7 @@ export function updateCrossing(b: Basin, s: Side) {
   const eligible = b.units(s).filter((u) => u.group === id && isGround(u) && !reserved(b, u))
   const party = eligible.filter((u) => atPier(u, pier)).slice(0, seats)
   if (!t.ferry) {
-    if (!party.length || party.length < Math.ceil(Math.min(seats, eligible.length) * 0.55)) return
+    if (!party.length || party.length < boardingQuorum(eligible.length)) return
     t.ferry = FERRY_TIME
     b.say(s, 'sailingNow')
   }

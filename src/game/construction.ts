@@ -47,6 +47,8 @@ import {
   buildTime,
   buildingRadius,
   PIERS,
+  departurePier,
+  landingTarget,
   SITE_RADIUS,
   USE,
   keyVillage,
@@ -210,6 +212,7 @@ export class Construction {
       if (power > 0) this.b.cohesion.attacked(b)
       return
     }
+    let squad: number | undefined
     if (producing && attacker !== -1 && from) {
       const team = this.b.teams[attacker],
         hero = this.b.game.heroes[attacker]
@@ -217,6 +220,7 @@ export class Construction {
       const id = 'group' in source && typeof source.group === 'number' ? source.group : 0
       const q = team.squads[id - 1]
       if (q && this.b.buildings[q.post] === b && (q.postSerial === undefined || q.postSerial === b.serial)) {
+        squad = id
         const to = this.b.buildings.filter(
           (p) => p.owner === side && p.kind === 'barracks' && online(p),
         ).length
@@ -226,6 +230,8 @@ export class Construction {
             : { id, event: 'sacked', at: this.b.game.tick, building: b.kind }
       }
     }
+    if (producing) this.b.disruption.open(b, attacker, from, squad)
+    else if (attacker !== -1 && b.down > 0 && b.progress === 1 && producer(b.kind)) this.b.disruption.razed(b)
     const complete = b.progress === 1 && b.down <= 0
     b.down = Math.max(9, b.down)
     b.upgrade = null
@@ -243,7 +249,8 @@ export class Construction {
     }
     this.b.say(side, 'lost', b.kind)
   }
-  disable(b: Structure, seconds: number) {
+  disable(b: Structure, seconds: number, from?: Vec) {
+    if (seconds > 0 && online(b)) this.b.disruption.open(b, -1, from)
     this.safety.hit(b)
     this.safety.warn(b.owner, b.site)
     if (b.upgrade) this.suspend(b)
@@ -599,14 +606,17 @@ export class Construction {
     }
     if (o.site >= 0 && (!site || site.owner !== s)) return fail()
     const service = serviceAction(action)
-    if (o.slot >= 0) {
+    if (action === 'sail') {
+      const post = landingTarget(b, s, s)
+      if (o.slot !== post || o.serial !== (b.buildings[post]?.serial ?? 0)) return fail()
+    } else if (o.slot >= 0) {
       const p = b.buildings[o.slot]
       if (!p || p.owner !== s || p.vacant || p.site !== o.site || p.serial !== o.serial) return fail()
       if (action === 'skipWork' || action === 'prioritize')
         return this.queue.change(s, o.slot, action, o.purpose)
     } else if (o.slot !== -1 || o.serial !== 0 || service || action === 'removePlot') return fail()
     if (site?.contested && !service) return b.say(s, 'contested')
-    const replacing = !service && o.slot >= 0
+    const replacing = !service && action !== 'sail' && o.slot >= 0
     if (replacing && action !== 'removePlot' && !ECONOMY.some((k) => k === action)) return fail()
     const target = service ? o.slot : o.site
     const p = choices(b, s, false, replacing ? o.slot : -1).find(
@@ -640,7 +650,7 @@ export class Construction {
       return
     }
     if (action === 'sail') {
-      startCrossing(b, s, p.x === MID.x ? s : p.x < MID.x ? 0 : 1)
+      startCrossing(b, s, departurePier(p, s))
       return
     }
     if (action === 'cancelClaim') {
@@ -756,7 +766,7 @@ export class Construction {
     this.release(b)
     const level = techLevel(b.kind)
     if (original && level > t.phase) t.phase = level
-    t.completion = { at: this.b.game.tick, kind: b.kind, repair: isRepair }
+    t.completion = { at: this.b.game.tick, kind: b.kind, repair: isRepair, site:b.site, span:b.span }
     if (
       !isRepair &&
       ((b.kind === 'gate' && b.span === undefined) || b.kind === 'fort') &&

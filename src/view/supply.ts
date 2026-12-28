@@ -1,5 +1,7 @@
 import { resumeAt } from '../game/activity'
 import { aidDetail } from './aid'
+import { raidText } from './disruption'
+import { aftermathText } from './aftermath'
 import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
@@ -156,6 +158,8 @@ export class SupplyCard {
     const heading = growth ? growthHeader(f, s, yard)
       : `<header>${t(s ? 'red' : 'blue')} · ${say('Recruitment & waves', '征兵与增援')}<kbd>Z / Esc</kbd></header>
       ${row(say('In the field', '现役兵力'), f.count[s] + ' / ' + team.cap)}`
+    const reports = team.raids?.map(r => '<p>' + raidText(f, s, r) + '</p>').join('') ?? ''
+    const history = aftermathText(f, s)
     const html = `${heading}
       ${row(t('reserves'), pool + ' / ' + max)}
       <div class="stock"><i style="width:${pct(pool / max)}"></i></div>
@@ -171,6 +175,7 @@ export class SupplyCard {
       ${row(unsafe ? say('Fallback', '改道至') : route, target)}
       ${unsafe && this.me === s ? '<p>' + say('B → Safe village or outpost → Rally here', 'B → 安全的村庄或哨所 → 设为集结地') + '</p>' : ''}
       ${waveReceipt}
+      ${reports || history ? '<header>'+say('Production & events','生产与事件')+'</header>'+reports+(history?'<p>'+history+'</p>':'') : ''}
       ${rerouted ? row(say('Last diversion', '上次改道') + ' · ' + siteName(v, rerouted.site), rerouted.count + say(' via home · ~+', ' 人从主营出发 · 约多走 ') + rerouted.seconds + t('sec')) : ''}
       ${growth ? '<p>' + say(
         `From Era II, camp stages a recruit every ${PREPARE_TICKS / 60}s. Reserves cover losses and training slots.`,
@@ -187,10 +192,11 @@ export class SupplyCard {
       this.cache = html
     }
     this.el.hidden = false
-    if (this.opening && growth) {
+    if (this.opening) {
       this.el.scrollTop = 0
       this.el.tabIndex = -1
-      this.el.setAttribute('aria-labelledby', 'growth-title')
+      if(growth)this.el.setAttribute('aria-labelledby', 'growth-title')
+      else this.el.setAttribute('aria-label',say('Recruitment & waves','征兵与增援'))
       this.el.focus({ preventScroll: true })
     }
     this.opening = false

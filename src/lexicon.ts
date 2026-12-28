@@ -216,6 +216,7 @@ export const labels = {
   workRemoved: ['Removed from the queue', '已移出队列'],
   policyChanged: ['Maintenance updated', '维护设置已更新'],
   projectCanceled: ['Landmark order canceled', '已取消地标建造指令'],
+  changedMission: ['Squad or route changed · Review', '小队或路线有变，请重新确认'],
   changedSite: ['Site changed · Check the new choices', '工地已变更，请重新选择'],
   choiceLocked: ['Work started · Choice locked', '已开工，选择已锁定'],
   relocated: ['Site lost · Project moved home', '据点失守，地标已迁回主营'],

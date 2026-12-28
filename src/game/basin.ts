@@ -42,6 +42,7 @@ import {
   type Zone,
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
+import { DisruptionOffice } from './disruption'
 import { baseLimit, initialMuster, MusterOffice } from './muster'
 import { earnedRank, SKILLS, styleBlock } from './skillRules'
 import { activity } from './activity'
@@ -136,6 +137,7 @@ export class Basin implements BasinView {
   bites: Bite[] = []
   freeze = false
   readonly supply=new RecruitmentOffice(this)
+  readonly disruption = new DisruptionOffice(this)
   readonly muster?: MusterOffice
   readonly expeditions = new Expeditions(this)
   readonly navigation=new Navigation(this)
@@ -508,7 +510,8 @@ export class Basin implements BasinView {
         const live=p && expectPlot(this,p)
         const wanted=cmd.expect
         if (p?.replaces!==wanted?.replaces || (wanted && (!live || live.target !== wanted.target ||
-          live.action !== wanted.action || (wanted.serial!==undefined && wanted.serial!==live.serial) ||
+          live.action !== wanted.action || live.pier !== wanted.pier || live.landing !== wanted.landing ||
+          (wanted.serial!==undefined && wanted.serial!==live.serial) ||
           (wanted.raised!==undefined && wanted.raised!==live.raised)))) this.say(s,'changedSite')
         else this.land.act(s,p)
       }

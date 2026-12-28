@@ -294,13 +294,13 @@ export class Army {
     const recent = basin ? this.troops[s].reduce((n, u) => n + Number(
       !u.hp && ((u.vacantUntil ?? 0) > basin.game.tick || (u.slot === hero.slot && !hero.hp))
     ), 0) : 0
-    const limit = Math.min(
+    const ready = Math.min(
       Math.max(0,available-recent),
       this.reserves[s],
-      basin?.waveLimit(s) ?? waveLimit(this.total),
       waiting.length,
     )
-    const plan=basin?.supply.plan(s,limit)
+    const limit = Math.min(ready, basin?.waveLimit(s) ?? waveLimit(this.total))
+    const plan=basin?.supply.plan(s,limit,ready)
     const sent=plan?.length??limit
     for (let i=0;i<sent;i++) {
       this.reinforce(waiting[i])

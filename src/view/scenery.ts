@@ -524,7 +524,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   }
 }
 
-function illustration(k: House, s: number, era = 0, style: Family | Path | null = null) {
+export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null) {
   const g = canvas(88, 98)
   g.translate(44, 77)
   const neutral = s < 0

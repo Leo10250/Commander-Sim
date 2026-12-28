@@ -110,7 +110,11 @@ export function pavilion(g: Brush, s: Side) {
   }
 }
 
+// The overview samples the same painted ground that backs the battlefield.
+// Sharing the texture source avoids a second large terrain at map open.
+let basinSurface: HTMLCanvasElement | undefined
 export function terrain(duel: boolean) {
+  if (!duel && basinSurface) return basinSurface
   const r = random(duel ? 837 : 701)
   const k = LAND_SCALE
   const pad=apron(duel)
@@ -235,5 +239,6 @@ export function terrain(duel: boolean) {
       flag(g, xx, side ? y1 + 26 : y0 - 6, xx < mx ? 0 : 1, j, 26)
     }
   }
+  if (!duel) basinSurface = g.canvas
   return g.canvas
 }

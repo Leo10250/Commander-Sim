@@ -1,4 +1,5 @@
 import { findButton } from './finds'
+import { aftermathText } from './aftermath'
 import {Signals} from './signals'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
@@ -234,7 +235,7 @@ export class Progress {
     const loot=v.loot.find(l=>l.owner===s)
     const work=team.commitAt ? join(t('underway'),Math.max(0,(team.commitAt-f.tick)/60).toFixed(1)+t('sec'),say('Hold F to change','长按 F 改选')) :
       offline ? join(t(offline.kind),offline.down>0 ? Math.ceil(offline.down)+t('sec'):offline.progress<1?say('Restart in B','按 B 重建'):say('Repair in B','按 B 修复'),t(techLevel(offline.kind)===3?'techniqueLost':'powerLost')) :
-      building ? workText(f,building) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
+      building ? join(building.span !== undefined && '№' + (building.span + 1), workText(f,building)) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',work || cue)
     this.element('#project').dataset.office=offline?'near/'+offline.site+'/service/'+v.buildings.indexOf(offline):building?'near/'+building.site+'/service/'+v.buildings.indexOf(building):loot?'open':'tech'
     this.element('#project').classList.toggle('choice',!!cue&&!work)
@@ -323,7 +324,8 @@ export class Progress {
       const k=finish.kind
       const result=k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+team.cap :
         k==='yard' ? (f.growth ? yardLimits(f,true) : say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15)) : detail(k)
-      this.showResult=join(t(k),t(finish.repair?'repaired':'bonus'),result)
+      this.showResult=join(finish.site!==undefined && siteName(v,finish.site), t(k),
+        finish.span!==undefined && '№'+(finish.span+1), t(finish.repair?'repaired':'bonus'),result)
       this.resultUntil=f.tick+216
     }
     const delta=team.supply.change
@@ -351,6 +353,10 @@ export class Progress {
       this.showResult=t('firstArchers')+' · '+say('Trained','已完成训练')
       this.resultUntil=f.tick+148
     }
+    if (continuous && team.aftermath && team.aftermath.at !== last.aftermath?.at && this.resultUntil<=f.tick) {
+      this.showResult=aftermathText(f,s,true)
+      this.resultUntil=f.tick+245
+    }
     let notice=''
     if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn','rankUp'].includes(team.note)) {
       const extra=team.action
@@ -366,7 +372,7 @@ export class Progress {
     if(!notice && canBlow && f.tick<this.hornUntil)notice=t('earnedHorn')
     const find=team.research.last && fresh(f.tick,team.research.when,178) &&
       join(t('uncovered'),t(team.research.last))
-    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','changedMission','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
     const stopped=interrupted && say('Care interrupted · Hold near a safe facility','休整中断 · 在安全的医疗设施旁驻守')
     this.element('#news').classList.toggle('urgent',!!alert)
     this.put('#news',alert || (failed && notice) || find || stopped || (f.tick<this.resultUntil ? this.showResult : notice),true)

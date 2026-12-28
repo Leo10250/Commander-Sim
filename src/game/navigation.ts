@@ -32,12 +32,13 @@ const shifts = [-1, 1, -COLS, COLS, -COLS - 1, -COLS + 1, COLS - 1, COLS + 1]
 const BUCKETS = 100
 type Flow = { cost: Uint16Array; next: Int16Array; buckets: number[][]; low: number; high: number }
 type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
+type Terrain = Pick<BasinView, 'buildings' | 'freeze'>
 const terrain: Uint8Array[] = []
 class Routes {
   fees = new Uint8Array(N)
   fields = new Map<number, Flow>()
   private limit: number
-  constructor(v: BasinView, s: Side) {
+  constructor(v: Terrain, s: Side) {
     // Keep enough fields for every fixed work destination plus moving
     // objectives. A single large maintenance pass otherwise evicts itself.
     this.limit = 40 + v.buildings.length
@@ -191,7 +192,7 @@ export class Navigation {
   private sealed: Circuit[][] = [[], []]
   private old = ''
   private routes: (Routes | undefined)[] = []
-  constructor(private v: BasinView) {}
+  constructor(private v: Terrain) {}
   refresh() {
     let sig = this.v.freeze ? 'i' : 'r',
       active = false

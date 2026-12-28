@@ -95,6 +95,7 @@ export class Office {
   private tab: Tab = 'build'
   private mode: Mode = 'normal'
   private needsReview = false
+  private ferryTarget?: string
   private shortcut = ''
   private swap = -1
   private swapSerial = 0
@@ -193,6 +194,7 @@ export class Office {
     this.follow()
     this.mode = 'normal'
     this.needsReview = false
+    this.ferryTarget = undefined
     this.confirm = this.shortcut = this.subject = ''
     this.swap = -1
     this.current = this.task = undefined
@@ -963,6 +965,15 @@ export class Office {
               : plan.reason
                 ? say('No free ground troops on this bank', '本岸没有可用的地面士兵')
                 : raid
+    const reviewed = q ? undefined : plan.post + '/' + (goal?.serial ?? 0)
+    if (reviewed !== undefined && this.ferryTarget !== undefined && reviewed !== this.ferryTarget)
+      this.needsReview = true
+    this.ferryTarget = reviewed
+    if (!q && this.needsReview) {
+      this.shortcut = ''
+      this.detail(desc, say('Target changed · Review', '目标有变 · 查看'), true, this.locator(), 'reviewSite')
+      return
+    }
     enabled = !plan.reason && !!f.heroes[s].hp && team.editing < 0
     if (enabled) this.task = { works: worksOrder(v, i, 'sail') }
     this.detail(desc, submit, enabled, this.locator())

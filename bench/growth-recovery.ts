@@ -211,8 +211,8 @@ function trial(seed: number, s: Side, before: boolean, down: boolean, mode: Mode
     stock?: number; forward?: number; detour?: number; rally?: number; activity?: string; clear?: boolean;
     rear?: string; yard: boolean }[] = []
   const plan = b.supply.plan.bind(b.supply)
-  b.supply.plan = (side, due) => {
-    const points = plan(side, due)
+  b.supply.plan = (side, due, ready) => {
+    const points = plan(side, due, ready)
     if (side === s) {
       const rally = b.rallyPoint(s), q = t.supply
       routes.push({ source: 'paid', now: elapsed(), due, sent: points.length, stock: game.army.reserves[s],

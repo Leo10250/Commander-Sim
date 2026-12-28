@@ -1,4 +1,6 @@
 import { destination, reviewGoal } from './squads'
+import { RouteAtlas } from './routes'
+import { futileRaid, planRaid, threatenedProducer } from './strategy'
 import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
@@ -45,6 +47,7 @@ export class Practice {
   private fellBack = -Infinity
   private launched = -Infinity
   private lastRaid = 0
+  private atlas = new RouteAtlas()
   private lastSquad = 0
   private repairUntil = 0
   private contact = -1
@@ -133,7 +136,8 @@ export class Practice {
     } else if (tick - this.lastDanger > 14 * sec) this.contact = -1
     const provoked = tick - this.lastDanger < 5 * sec
     const invader = player.hp && dist2(player, home) < 455 ** 2 ? player : g.army.closest(0, home, 390)
-    const danger = b.buildings[t.signals.risk]
+    const threatened = threatenedProducer(b, 1, g.size, g.army.reserves[1])
+    const danger = b.buildings[threatened >= 0 ? threatened : t.signals.risk]
     // A contested billet can send a due wave all the way back to camp.
     // Use the same public alarm as B, without reading a pending enemy order.
     const billet = v.owner === 1 && (v.contested || (v.evacuation && v.evacuation.clear === undefined))
@@ -323,18 +327,28 @@ export class Practice {
       this.builtAt = tick
       return
     }
+    const prior = t.squads[0]
+    if (prior && futileRaid(b, 1, prior)) {
+      cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }
+      this.lastSquad = tick
+      return
+    }
     if (!pressured && tick - this.lastSquad > 22 * sec && b.strengths[1] > cohort * 0.49) {
-      const prior = t.squads[0]
       if (prior && (tick - prior.ordered > 43 * sec || this.state === 'siege')) {
         cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }
         this.lastSquad = tick
         return
       }
       if (prior || this.resting || this.state === 'siege') return
-      const raid =
-        tick - this.lastRaid > 70 * sec &&
-        b.buildings.find((p) => p.owner === 0 && p.hp && p.kind === 'barracks')
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
+      if (!warning && tick - this.lastRaid > 70 * sec) {
+        const raid = planRaid(b, 1, this.atlas)
+        if (raid) {
+          this.lastRaid = this.lastSquad = tick
+          cmd.dispatch = raid
+          return
+        }
+      }
       const wagon =
         !t.household &&
         this.route === 0 &&
@@ -352,9 +366,8 @@ export class Practice {
             (!g.heroes[0].hp || dist2(g.heroes[0], p) >= SITE_RADIUS ** 2),
         )
       const site = warning ? b.sites[1] : wagon || b.sites[this.route ? 3 : 2]
-      if (!raid && !warning && site.owner === 1) return
-      if (raid) this.lastRaid = tick
-      const at = raid || site
+      if (!warning && site.owner === 1) return
+      const at = site
       const goal = destination(b, 1, h, b.units(0), at)
       cmd.dispatch = { x: at.x, y: at.y, slot: 1, share: 15, op: 'create', review: reviewGoal(b, goal) }
       this.lastSquad = tick

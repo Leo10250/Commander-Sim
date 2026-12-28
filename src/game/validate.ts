@@ -6,6 +6,7 @@ import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, productionCeiling, waveMax, type Recruitment } from './economy'
 import { FIELD, REPLACEMENT_DELAY, reserveSize, SIDES, WAVE_PERIOD, type Vec } from './model'
 import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, GROWTH_SLOTS, OPENING, PREPARE_TICKS } from './muster'
+import { validDisruption } from './disruption'
 import { worldStage } from './calendar'
 import { curseCap } from './raids'
 import { threatSize } from './threat'
@@ -215,6 +216,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.promotions !== undefined && !validPromotions(t.promotions, t.mastery, tick)) ||
       !integer(t.cap, n, cap) ||
       (growth ? !validMuster(t,tick) : t.muster !== undefined) ||
+      !validDisruption(v, v.teams.indexOf(t), n, tick) ||
       !integer(t.rally, -1, 9) ||
       !integer(t.editing,-1,v.buildings.length-1) ||
       !integer(t.waveSite,-1,9) ||
@@ -248,7 +250,16 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.secondary !== null && (!FAMILIES.includes(t.secondary) || t.secondary === t.primary || t.era < 3 || t.phase < 2)) ||
       (t.phase > 0 && !t.primary) || (t.phase > 1 && !t.path) || (t.phase > 2 && !t.secondary) ||
       (t.completion !== null && (!t.completion || !BUILDINGS.includes(t.completion.kind) ||
+        (t.completion.site!==undefined&&!integer(t.completion.site,-1,9)) ||
+        (t.completion.span!==undefined&&(!integer(t.completion.span,0,24)||
+          !['gate','wall'].includes(t.completion.kind))) ||
         typeof t.completion.repair !== 'boolean' || !integer(t.completion.at,0,72000))) ||
+      (t.aftermath!==undefined && (!t.aftermath || !EVENTS.includes(t.aftermath.name) ||
+        !integer(t.aftermath.at,0,tick) || !integer(t.aftermath.shelters,0,2047) ||
+        !integer(t.aftermath.outages,0,72000) || !integer(t.aftermath.saved,0,72000) ||
+        !integer(t.aftermath.turned,0,2*curseCap(growth ? 250 : n)) ||
+        v.sites.some((p,i)=>!!(t.aftermath!.shelters & (2 << i)) && !town(p)) ||
+        (t.aftermath.name!=='blood' && !!(t.aftermath.saved||t.aftermath.turned)))) ||
       typeof t.escort !== 'boolean' ||
       typeof t.regrouping !== 'boolean' ||
       !t.signals || !integer(t.signals.recent,0,cap*2) || !integer(t.signals.losses,0,cap*2) ||

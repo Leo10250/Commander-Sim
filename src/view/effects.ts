@@ -266,6 +266,7 @@ export class Effects {
     locks: Pair<BodyLock>,
     sidebar: boolean,
     locate?:Vec,
+    inset=false,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -273,7 +274,7 @@ export class Effects {
     g.save()
     g.translate(ox, oy)
     g.scale(scale, scale)
-    if (f.basin) this.feedback.draw(g,f,me,scale,reduced)
+    if (f.basin && !inset) this.feedback.draw(g,f,me,scale,reduced)
     if (f.size)
       for (const s of SIDES) {
         const camp = CAMPS[s]
@@ -338,7 +339,7 @@ export class Effects {
         }
       }
     if (f.basin) {
-      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar})
+      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset})
       const actor = heroes[me]
       // Auto can retain an aim point at the victim's pre-push position.
       const spent = actor.guide && actor.slot === -1 && f.releases.some(
@@ -346,7 +347,7 @@ export class Effects {
       )
       if (!spent) targeting(g, actor, f.basin.zones, scale)
     }
-    if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)
+    if(f.basin&&!inset)orderCue(g,f,me,heroes[me],scale,reduced)
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
     if (axe && unit?.hp) {
@@ -434,8 +435,8 @@ export class Effects {
       if(locks[s]?.state==='exposed')
         this.label(x,oy+hero.y*TILT*scale+31,say('Exposed','破绽'),'#ffc897',14)
       if (s === me) {
-        this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
-        if(reaction){
+        if(!inset)this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
+        if(reaction&&!inset){
           const yy=oy+hero.y*TILT*scale+68
           g.save()
           g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
