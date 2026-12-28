@@ -5,7 +5,7 @@ import { aggressor } from './discoveries'
 import { armoring, cooldown, recovery, SKILLS, styleBlock } from './skillRules'
 import { Basin } from './basin'
 import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
-import { bodyGuide } from './aim'
+import { bodyGuide, screenedByCamp } from './aim'
 import { attackShape, bodyAction, controlledSpeed, inShape, steerTank } from './weapons'
 import { contact, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, waypoint } from './map'
@@ -205,8 +205,8 @@ export class Battle {
   emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
     if (kind === 'fall' && this.fx.length >= 12) return
     if (this.fx.length >= 60) {
-      if (kind !== 'bash' && kind !== 'horn') return
-      const index = this.fx.findIndex(f => f.kind !== 'bash' && f.kind !== 'horn')
+      if (kind !== 'bash' && kind !== 'horn' && kind !== 'cleave') return
+      const index = this.fx.findIndex(f => f.kind !== 'bash' && f.kind !== 'horn' && f.kind !== 'cleave')
       if (index < 0) return
       this.fx.splice(index, 1)
     }
@@ -466,7 +466,7 @@ export class Battle {
 
   // Aim assistance selects only an in-range target in the forward arc. A valid
   // target stays selected until the player turns away or the target leaves.
-  private autoAim(h: Fighter, angle: number): number | null {
+  private autoAim(h: Fighter, angle: number, keyboard: boolean): number | null {
     const other = foe(h.side)
     const m = this.mem[h.side]
     let best = Infinity,
@@ -478,7 +478,9 @@ export class Battle {
       if(obstacle)v=contact(obstacle,h)
       const line = shape.lane > 0
       if (line && Math.cos(angle - facing(h, v)) < 0.55) return
-      if (!inShape(h, line ? facing(h, v) : angle, v, shape, radius) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
+      const heading = keyboard && line ? facing(h, v) : angle
+      if (!inShape(h, heading, v, shape, radius) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
+      if (line && screenedByCamp(h, v, heading, shape)) return
       const d = id === m.target ? -1 : dist2(h, v)
       if (d < best) {
         best = d
@@ -524,6 +526,7 @@ export class Battle {
     h.hurt = elapse(h.hurt)
     h.invuln = elapse(h.invuln)
     h.dash = elapse(h.dash)
+    if (h.echoUntil !== undefined && h.echoUntil < this.tick) h.echoUntil = undefined
     h.rush = elapse(h.rush)
     h.bash = elapse(h.bash)
     h.horn = elapse(h.horn)
@@ -605,16 +608,29 @@ export class Battle {
         const pivot=steerTank(h.dir,target,STEP)
         h.dir=pivot.dir
         h.turning=pivot.turning||undefined
-      }else h.dir = angle
-      if (m.defense === Button.dash && !h.dash) {
+      } else {
+        h.dir = angle
+        // Keep the keyboard's marked point through the draw, while still
+        // allowing a deliberate turn, pointer aim or a defensive cancel.
+        if (!body && h.guide && h.act === 'light' && isWinding(h)) {
+          const bearing = facing(h, h.guide)
+          if (cmd.aim !== null || m.defense || held & Button.block || Math.cos(angle - bearing) < 0.55)
+            h.guide = undefined
+          else h.dir = bearing
+        }
+      }
+      if (m.defense === Button.dash && (!h.dash || h.echoUntil !== undefined)) {
         m.defense = 0
-        if (this.spend(h, STAMINA.dash)) {
+        const echo = h.echoUntil !== undefined
+        if (echo || this.spend(h, STAMINA.dash)) {
+          const rank = h.back ? 0 : team?.mastery ?? 0
+          h.echoUntil = !echo && rank >= 2 ? this.tick + SKILLS.echoTicks : undefined
           if(h.kind!=='tank')h.dir = m.dashHeading
           h.dash = cooldown('dash',h,team)
           m.freshDash = !h.invuln
           h.invuln = Math.max(h.invuln, SKILLS.evade)
           change(h, 'dash')
-          this.emit('dash', h.side, h, h.dir)
+          this.emit('dash', h.side, h, h.dir, rank)
         }
       } else if (m.attack & Button.bash && !h.bash) {
         m.attack = 0
@@ -649,7 +665,7 @@ export class Battle {
             this.light(h)
           }
         } else {
-          const target = this.autoAim(h, angle)
+          const target = this.autoAim(h, angle, cmd.aim === null)
           if (target !== null) {
             if (cmd.aim === null) h.dir = target
             this.light(h)
@@ -715,7 +731,7 @@ export class Battle {
     const s = h.side
     const initial = !h.back
     this.basin?.fight.stop(h)
-    h.stun=h.reload=h.guide=h.failure=undefined
+    h.stun=h.reload=h.guide=h.failure=h.echoUntil=undefined
     h.life++
     this.clearHeld(s)
     if (initial) {
@@ -780,7 +796,7 @@ export class Battle {
   private returnHero(h: Fighter) {
     const side = h.side
     this.basin?.fight.stop(h)
-    h.stun=h.reload=h.guide=h.failure=undefined
+    h.stun=h.reload=h.guide=h.failure=h.echoUntil=undefined
     h.life++
     this.clearHeld(side)
     // Return the possessed body to its own squad without creating an extra soldier.
@@ -971,6 +987,8 @@ export class Battle {
           : 0
     for (const s of [first, foe(first)]) {
       const h = this.heroes[s]
+      if (h.act === 'dash' && h.time >= dashTime && h.time - STEP < dashTime)
+        this.basin?.fight.dashSlash(h)
       if (!isStrike(h.act)) continue
       const wind = h.wind??MOVES[h.act].wind
       if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)

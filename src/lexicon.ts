@@ -195,7 +195,7 @@ export const labels = {
   removed: ['Plot freed', '已腾出建筑名额'],
   editEnded: ['Replacement cancelled', '已取消改建'],
   removePlot: ['Demolish', '拆除'],
-  growthTrial: ['Growth trial', '扩军试验'],
+  growthTrial: ['Awakening', '文明觉醒'],
   firstArrivals: ['First arrivals', '扩军新兵'],
   replacements: ['Replacements', '预备兵补员'],
   soldiersLost: ['Lost', '阵亡'],

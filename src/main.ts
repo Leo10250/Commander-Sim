@@ -652,8 +652,9 @@ function setup(mode: 'solo' | 'create' | 'join', invite = '') {
   stop()
   code = invite
   stage = 'lobby'
-  size = 100
-  growth = undefined
+  // This playtest opens on the growing tribe. Fixed sizes remain selectable.
+  size = 40
+  growth = true
   if (mode !== 'solo') {
     if (invite) history.replaceState({}, '', '#join=' + invite)
     room = new Room(invite || null, { link: onLink, receive: message })

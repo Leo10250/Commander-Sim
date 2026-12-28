@@ -31,8 +31,8 @@ const tile = [
   ['#665243', '#a96d3d', '#c58c47', '#ffd06f'],
   ['#664445', '#994a3d', '#c76042', '#f78d50'],
 ]
-const industrial = ['#424957', '#666e78', '#929594', '#ded6bc']
-const arcane = ['#4c426c', '#695389', '#8463a6', '#b59dde']
+const industrial = ['#452a35', '#902e1d', '#c6501d', '#ffc057']
+const arcane = ['#362e69', '#6747a0', '#8962d9', '#76fdfe']
 const savage = ['#704536', '#995236', '#c08452', '#f8c670']
 const moss = ['#3e5146', '#4c7253', '#65916a', '#b5c879']
 
@@ -73,10 +73,10 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
   const { k, b, l, h } = timber
   // Some neighbours keep local materials. A baker, a tall clothier's
   // loft and the old green roof break up each new run of family workshops.
-  const local = variation === 2 || variation === 3 || variation === 5
+  const local = !s.family && (variation === 2 || variation === 3 || variation === 5)
   const loft = s.era >= 2 && (variation === 1 || variation === 4 || variation === 6)
   const tones =
-    variation === 3
+    !s.family && variation === 3
       ? moss
       : local
         ? tile[variation % 3]
@@ -90,7 +90,7 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
   const r = (c: string, x: number, y: number, w: number, d: number) => rect(g, c, x, y, w, d)
   const wide = variation % 2 === 0 || familyHome
   const eaves = wide ? 11 : 9
-  const chimney = wide
+  const chimney = wide && s.family !== 'arcane'
   oval(g, shade, -2, 0, eaves + 5, 5)
   r(k, -eaves, -12, eaves * 2, 14)
   r(b, -eaves + 1, -11, eaves * 2 - 2, 12)
@@ -151,7 +151,7 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
     r('#714638', -7, -20, 5, 1)
     r('#e9b884', -6, -22, 4, 1)
   }
-  const rise = loft ? 12 : local ? 9 : s.family === 'industry' ? 6 : s.family === 'arcane' ? 11 : 8
+  const rise = s.family === 'arcane' ? 16 : s.family === 'industry' ? 5 : loft ? 12 : local ? 9 : 8
   const overhang = eaves + 2
   for (let i = 0; i < rise; i++) {
     const edge = overhang - Math.floor((rise - i) * 0.55)
@@ -185,6 +185,11 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
   }
   if (local) return
   if (s.family === 'industry') {
+    r(k, -10, -25, 7, 14)
+    r('#616071', -9, -24, 5, 12)
+    r('#ff9634', -10, -24, 7, 2)
+    r(h, -9, -23, 3, 1)
+
     for (const x of [-8, -3, 4, 9]) {
       r('#5f4a3b', x, -13, 2, 3)
       r('#e3ac63', x, -13, 2, 2)
@@ -204,6 +209,8 @@ export function cottage(g: Brush, s: Style, variation: number, familyHome = fals
   } else if (s.family === 'arcane') {
     for (let x = -8; x <= 8; x += 4) r('#f6c869', x, -12, 2, 2)
     const glow = s.powered ? '#84ffed' : '#938aa2'
+    for (let i = -5; i <= 5; i++)
+      r(glow, -3 + Math.floor(Math.abs(i) * 0.6), i - 23, 7 - Math.floor(Math.abs(i) * 0.6) * 2, 1)
     if (s.path === 'mythic') {
       for (const x of [-7, 7]) {
         r('#f1be72', x, -23, 2, 5)

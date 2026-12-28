@@ -1,5 +1,6 @@
 import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
+import {SKILLS} from './game/skillRules'
 import { dist2, type Frame, type Release, type Side } from './game/model'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
 
@@ -347,6 +348,13 @@ export class Sound {
         case 'dash':
           this.sweep(1100, 135, 0.24, v * 0.57, 'noise')
           break
+        case 'cleave': {
+          const spin = fx.amount === SKILLS.whirlwindReach
+          this.sweep(4300, 300, spin ? .34 : .19, v * .56, 'noise')
+          this.sweep(1800, 480, .18, v * .17, 'triangle', .025)
+          if (spin) this.sweep(2400, 98, .28, v * .42, 'noise', .105)
+          break
+        }
         case 'light':
         case 'heavy':
         case 'bash':

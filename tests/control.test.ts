@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildingRadius } from '../src/game/map'
 import { field } from './fixture'
-import { KINDS, TYPES, type Kind } from '../src/game/content'
+import { patient } from '../src/game/specialists'
+import { FIELD_HEAL_WINDOW, KINDS, TYPES, type Kind } from '../src/game/content'
 import {
   Button,
   CAMPS,
@@ -172,6 +173,16 @@ test('a warrior, Hunter, archer, orc hunter and short-range outrider cannot be i
     ['melee', 'melee', 'arrow', 'arrow', 'shot'],
   )
   assert.equal(bodyAction('outrider').reach, 115)
+})
+
+test('the field healer can still treat on the final tick of the advertised injury window', () => {
+  const { game, b, u, hero, ally } = takeover('medic')
+  Object.assign(ally, place(50), { hp: 15, stun: 8, struckAt: game.tick })
+  game.army.refreshRoster(b)
+  game.tick += FIELD_HEAL_WINDOW * 60
+  assert.equal(patient(b, u, hero, 0), ally)
+  game.tick++
+  assert.equal(patient(b, u, hero, 0), undefined)
 })
 
 test('care rejects self, majors, full health, stale wounds and covered or distant patients without charging', () => {

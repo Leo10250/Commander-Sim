@@ -32,6 +32,8 @@ import { join, pct, say } from './insight'
 import {
   bodyCard,
   bodyLock,
+  dashEcho,
+  dashPerk,
   failedAction,
   primaryVerb,
   rankDetails,
@@ -62,6 +64,10 @@ function label(id: Skill, h: Fighter, team?: TeamView) {
     case 'attack':
       if (h.back && h.kind) return primaryVerb(h.kind)
       return shot(h) ? say('Shoot', '射击') : t(id)
+    case 'dash':
+      if (h.back || !team?.mastery) return t(id)
+      return team.mastery >= 3 ? say('Spin', '旋风斩')
+        : team.mastery === 2 ? say('Double', '二段冲刺') : say('Slash', '冲刺斩')
     case 'horn':
       return say('Horn', '号角')
     case 'rush':
@@ -90,14 +96,15 @@ function primed(id: Skill, h: Fighter, tick: number, team?: TeamView) {
 }
 export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView, lock = '') {
   const primary = id === 'attack' && !!h.back
-  const cd = id === 'attack' ? (primary ? (h.reload ?? 0) : 0) : id === 'block' ? 0 : h[id]
+  const echo = id === 'dash' ? dashEcho(h, tick) : 0
+  const cd = id === 'attack' ? (primary ? (h.reload ?? 0) : 0) : id === 'block' || echo ? 0 : h[id]
   const absent = !h.hp || (!!h.back && (id === 'rush' || id === 'horn'))
   const interrupted = id !== 'horn' && h.act === 'stagger'
   const loaded = id === 'rush' && !!team?.asset && team.assetSlot < 0 && !h.back
   const extra = id === 'attack' && !!team && !h.back && team.rageUntil > tick
   const strike = primed(id, h, tick, team)
   const charging = id === 'horn' && team && team.horn < 100
-  const tired = id === 'dash' && h.stamina < STAMINA.dash
+  const tired = id === 'dash' && !echo && h.stamina < STAMINA.dash
   const inUse =
     !absent &&
     (id === 'attack'
@@ -142,6 +149,11 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
       ? say('Light only · Need ', '只能轻击 · 重击需要 ') + STAMINA.heavy + ' ' + t('stamina')
       : say('Heavy ', '重击蓄力 ') + pct(power)
     badge = light ? 'ϟ' + STAMINA.heavy : pct(power)
+  } else if (echo) {
+    state = 'boost'
+    reason = join(dashPerk(2), timeLeft(echo))
+    badge = ct(echo)
+    corner = '×2'
   } else if (tired || cd) {
     state = cd ? 'cooling' : 'tired'
     if (tired) reason = say('Need ', '需要 ') + STAMINA.dash + say(' stamina', ' 点体力')
@@ -319,18 +331,28 @@ export function describe(id: Skill, f: Frame, s: Side) {
         ),
         !h.back ? riposteHint(team) : '',
       ]
-    case 'dash':
+    case 'dash': {
+      const level = h.back ? 0 : team?.mastery ?? 0
+      const spin = level >= 3
       return [
         say(
           'Dodge in your movement direction or toward your aim while still.',
           '沿移动方向闪避，静止时朝瞄准方向闪避。',
         ),
         join(reach(DASH), secs(rule.dodgeTime), say('Invulnerable ', '无敌 ') + secs(rule.evade)),
+        level ? join(
+          say('On landing', '落地时') + ' ' + dashPerk(spin ? 3 : 1),
+          say('Radius ', '半径 ') + bashRange(spin ? rule.whirlwindReach : rule.slashReach),
+          dm(spin ? rule.whirlwindPower : rule.slashPower),
+          say('65% vs heroes', '对统帅造成 65% 伤害'),
+        ) : '',
+        level >= 2 ? say('Press Space again within 1s for a free dash.', '1 秒内再按空格，免费二段冲刺。') : '',
         join(STAMINA.dash + ' ' + t('stamina'), say('Cooldown ', '冷却 ') + secs(cd)),
         specialty === 'assassin' ? join(t(specialty), say('Shorter cooldown', '冷却缩短')) : '',
         !!team ? say('Pass infantry. Solid walls stop the dodge.', '可穿过步兵，无法穿过实体城墙。') : '',
         !h.back ? riposteHint(team) : '',
       ]
+    }
     case 'bash':
       return [
         shove(h)
@@ -590,6 +612,8 @@ export class SkillBar {
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
     const heading = loaded
       ? t(team.research.loaded ?? team.asset!)
+      : id === 'dash' && team?.mastery && !h.back
+        ? dashPerk(team.mastery)
       : id === 'attack' || (id === 'bash' && shove(h))
         ? label(id, h)
         : t(id)

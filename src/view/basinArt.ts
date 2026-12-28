@@ -2,6 +2,7 @@ import { Rectangle, Texture } from 'pixi.js'
 import type { Side } from '../game/model'
 import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
 import {apparatus,livery,type Attire} from './livery'
+import { fittings, standard, uniform } from './regalia'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
@@ -12,6 +13,14 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     l = neutral ? '#f9bcff' : lights[s]
   const go = pose === 'walk' || pose === 'cut',
     rise = pose === 'lift'
+  const kit = uniform(team)
+  const rank = hero ? team?.mastery ?? 0 : -1
+  const dress = () => {
+    drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral, era, rank)
+    if (neutral) return
+    livery(g, id, s, pose, hero ? team : undefined)
+    fittings(g, id, s, pose, era, kit, rank)
+  }
   const p = {
     '#': ink,
     c,
@@ -41,7 +50,13 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     if(pose==='cut')stamp(g,['..##','##a#','#sa#','#as#','###.'],12,-12,z)
     return
   }
-  if(apparatus(g,id,s,pose))return
+  if (apparatus(g,id,s,pose)) {
+    if (!neutral) {
+      const large = id === 'troll' || id === 'titan' || id === 'behemoth'
+      standard(g, s, era, kit, large ? -24 : -17, large ? -39 : -22)
+    }
+    return
+  }
   if (['ufo', 'saucer', 'interceptor'].includes(id)) {
     oval(g, '#15334266', 0, 1, 15, 4)
     g.translate(0, go ? -22 : -20)
@@ -59,6 +74,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     rect(g, p.w, 3, -10, 5, 2)
     for (let i = -2; i <= 2; i++) rect(g, go ? l : p.g, i * 6 - 2, 0, 3, 2)
     for (let i = -1; i <= 1; i++) rect(g, l, i * 6 - 2, 6, 3, go ? 5 : 3)
+    if (!neutral) standard(g, s, era, kit, -18, -17)
     return
   }
   if (['tank', 'artillery', 'ram', 'catapult'].includes(id)) {
@@ -77,9 +93,10 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       rect(g, d, -9, -22, 18, 8)
       rect(g, c, -8, -22, 16, 5)
       rect(g, p.w, -6, -21, 4, 4)
+      standard(g, s, era, kit, -21, -29)
       g.translate(7, -17)
       if (id==='tank'){
-        rect(g,ink,-22,-12,3,15);rect(g,c,-22,-11,10,6);rect(g,l,-22,-10,9,2)
+        if (era < 1) { rect(g,ink,-22,-12,3,15);rect(g,c,-22,-11,10,6);rect(g,l,-22,-10,9,2) }
         if(rise)rect(g,'#ffd768',-7,-10,11,3)
       }
       if (id === 'artillery') g.rotate(rise ? -0.8 : -0.49)
@@ -96,6 +113,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       rect(g, ink, -15, -12, 31, 7)
       rect(g, p.b, -14, -11, 29, 4)
       rect(g, p.a, -12, -11, 22, 1)
+      standard(g, s, era, kit, -19, -27)
       if (id === 'ram') {
         for (const x of [-11, 7]) rect(g, p.b, x, -18, 3, 11)
         rect(g, ink, -15, -23, 33, 6)
@@ -162,11 +180,23 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       }
     }
     rect(g, p.g, -3, -1, 8, 4)
+    if (!neutral && era > 0) {
+      // Harness the wing roots, never obscure a rider or a flame attack.
+      for (const sign of [-1,1]) {
+        g.save()
+        g.scale(sign, 1)
+        stamp(g, ['..##.', '.#gl#', '#glg#', '#lg#.', '###..'], 4, -8, p)
+        g.restore()
+      }
+      if (era >= 2) stamp(g, ['..#..', '.#l#.', '#lwl#', '.#l#.', '..#..'], -2, -6, p)
+      if (era >= 3) stamp(g, ['...w....', '..ww..g.', '.gww.gg.', '#gggggg#', '#dgggdd#'], 7, -16, p)
+    }
     if(id==='fireDrake')stamp(g,['..g...','gawg.g','gwwgag','.ag...'],16,-11,p)
     if (id === 'mountedDragon'||id==='scout') {
       g.translate(-3, -6)
       g.scale(0.72, 0.72)
-      drawKnight(g, s, false, pose, false, false, 'knight')
+      drawKnight(g, s, false, pose, false, false, 'knight', false, era)
+      fittings(g, 'knight', s, pose, era, kit, -1)
     }
     return
   }
@@ -198,9 +228,8 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     if(id==='drakeKnight')for(const x of [-10,-6,-2,2,6])stamp(g,['.g.','agg','bba'],x,-18,p)
     if (['wolfRider', 'cavalry', 'horseBow','drakeKnight'].includes(id)) {
       g.translate(-3, -11)
-      drawKnight(g, s, hero, pose, false, false, id, neutral)
-      livery(g,id,s,pose)
-    }
+      dress()
+    } else if (!neutral) standard(g, s, era, kit, -16, -18)
     return
   }
   if(id==='wizard'){
@@ -211,8 +240,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     }
   }
   if (['giant', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
-  drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral,era)
-  if(!neutral)livery(g,id,s,pose,team)
+  dress()
   if(id==='wizard'){
     stamp(g,['.........##....','.......##m#....','......#mm#.....','.....#mlm#.....','....#mlmlm#....','...#mlwwwlm#...','..##lcccccc##..','.#############.'],-7,rise?-28:-26,{...p,m:'#904acb'})
   }
@@ -227,7 +255,8 @@ export function basinAtlas() {
   let sheet: Brush, base: Texture
   const body=canvas(tile,tile),rim=canvas(tile,tile)
   return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1,team?:TeamView) => {
-    const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/'+era+(team?'/'+team.plan.armor+'/'+(team.phase?team.primary:'')+'/'+team.mastery:'')
+    const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
+      + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -269,14 +298,14 @@ export function basinAtlas() {
 // Portraits use the same pixels and poses as the in-world atlas. Trim
 // transparent margins for a readable silhouette in a small book cell.
 const portraits=new Map<string,string>()
-export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0){
-  const key=[id,side,neutral,era,hero,plan?.armor,mastery].join('/')
+export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0,team?:Attire){
+  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team)].join('/')
   let src=portraits.get(key)
   if(!src){
     const g=canvas(64,64)
     g.save()
     g.translate(32,48)
-    sprite(g,id,side,'idle',hero,neutral,era,plan?{plan,phase:0,primary:null,era,mastery}:undefined)
+    sprite(g,id,side,'idle',hero,neutral,era,team ?? (plan?{plan,phase:0,primary:null,path:null,era,mastery}:undefined))
     g.restore()
     const pixels=g.getImageData(0,0,64,64).data
     let left=64,top=64,right=-1,bottom=-1

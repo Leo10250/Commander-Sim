@@ -1,3 +1,4 @@
+import { deck, siegeArt } from './siegeArt'
 import { householdDoor } from './homestead'
 import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
@@ -6,7 +7,7 @@ import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
 import { CAMPS, MID, SIDES, TILT, foe, sign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
-import { producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { armedPost, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
@@ -262,6 +263,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const u=f.armies[s][v.teams[s].major]
     return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
   })
+  siegeArt(g,f,quiet,(p,margin)=>{
+    if(!view)return true
+    const x=view.ox+p.x*scale,y=view.oy+p.y*TILT*scale,extent=margin*scale
+    return x>=-extent&&y>=-extent&&x<=view.w+extent&&y<=view.h+extent
+  })
   const text=fieldText(g,scale,view)
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
@@ -382,7 +388,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       }
       continue
     }
-    const dy = p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
+    const dy = armedPost(p) ? -deck(p,v.teams[p.owner].era)-39-13/scale : p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
     const busy = p.progress < 1 || p.upgrade
     if(!fighting && close && producer(p.kind) && p.progress===1){
       g.save()

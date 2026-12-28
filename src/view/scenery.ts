@@ -2,7 +2,7 @@ import type { Building, Family, Path, SiteName, Structure } from '../game/conten
 import { BUILDINGS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
-import { hallCrest } from './homesteadHall'
+import { districtKind, facade, masonry } from './cityKit'
 import { Texture } from 'pixi.js'
 
 const ink = '#2a262d',
@@ -116,8 +116,10 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   if (k === 'wall') oval(g, '#264d3e55', -2, 0, 8, 13)
   else {
     oval(g, '#264d3e55', -3, 1, 30, 11)
-    oval(g, '#a57847', 0, -2, 27, 11)
-    oval(g, '#d8b565', 1, -3, 26, 10)
+    const palette=masonry[districtKind(era,style)]
+    oval(g, era ? palette.edge : '#a57847', 0, -2, 27, 11)
+    oval(g, era ? palette.middle : '#d8b565', 1, -3, 26, 10)
+    if(era)oval(g,palette.front,1,-4,23,8)
   }
   if (k === 'rubble') {
     oval(g, '#6c5344', 0, -3, 25, 9)
@@ -153,90 +155,16 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     return
   }
 
-  if (k === 'capital') {
-    // The camp is always a hall. Stone towers, arrow slits and a portcullis
-    // belong to bought fortifications, even after reaching a new era.
-    if (era === 1) {
-      cottage(0, -8, 25, 25)
-      cottage(-19, 2, 12, 17)
-      cottage(21, 3, 11, 15)
-      R(ink, -8, -18, 16, 21)
-      R(c, -6, -17, 12, 5)
-      R('#805038', -5, -11, 10, 14)
-    } else {
-      const fourth = era === 3
-      const industrial = style === 'industry' || style === 'modern' || style === 'alien'
-      const arcane = style === 'arcane' || style === 'magic' || style === 'mythic'
-      const savage = style === 'savage' || style === 'monster' || style === 'horde'
-      const wall = industrial ? '#a8aab0' : savage ? '#ce8950' : '#f5cc87'
-      const beams = industrial ? '#4b556a' : savage ? '#79402f' : '#715047'
-      // Timbered nave, shadowed cloister and broad stairs.
-      oval(g, '#8e6840', 0, 1, 37, 9)
-      R(ink, -33, -28, 66, 32)
-      R(wall, -31, -26, 62, 28)
-      for (const x of [-31, -23, -14, 12, 21, 29]) {
-        R(beams, x, -25, 3, 27)
-        R(light, x, -13, 1, 14)
-        R(beams, x - 1, -2, 5, 5)
-      }
-      for (const x of [-26, -18, 17, 26]) window(x, -14)
-      R(beams, -32, -22, 64, 4)
-      R(ink, -11, -19, 22, 23)
-      R('#7e4731', -9, -16, 18, 20)
-      for (let x = -8; x < 9; x += 4) R('#4a3036', x, -15, 1, 19)
-      R('#f3b856', -10, -11, 20, 2)
-      R('#d48235', -10, -2, 20, 2)
-      for (let i = 0; i < 3; i++) {
-        R('#6c534a', -11 - i * 3, 2 + i * 2, 22 + i * 6, 3)
-        R('#f1d18a', -10 - i * 3, 2 + i * 2, 20 + i * 6, 1)
-      }
-      // Half-hipped tiled roof. The serrated trim carries the team colour.
-      for (let j = 0; j < 18; j++) {
-        const half = 19 + j
-        R(ink, -half - 2, j - 38, half * 2 + 4, 3)
-        R(d, -half, j - 38, half * 2, 1)
-        R(c, -half + 10, j - 38, half * 2 - 14, 1)
-        if (j % 4 === 0) R(hi, -half + 8, j - 38, half * 2 - 9, 1)
-        for (let x = -half + 6; x < half - 2; x += 9) R(d, x, j - 38, 1, 1)
-      }
-      R(ink, -38, -20, 76, 3)
-      R(industrial ? '#e5914b' : arcane ? '#dfa4fc' : light, -36, -20, 72, 2)
-      for (let x = -34; x < 35; x += 8) {
-        R(d, x, -18, 5, 4)
-        R(c, x + 1, -18, 4, 3)
-        R(hi, x + 2, -18, 2, 2)
-      }
-      if (!style) {
-        R(ink, -13, -43, 26, 16)
-        R(wall, -12, -42, 24, 13)
-        for (const x of [-7, 0, 7]) window(x, -39)
-        cone(0, -42, 17, 11)
-        R(ink, -11, -26, 22, 8)
-        R(beams, -10, -25, 20, 6)
-        R(light, -8, -24, 16, 2)
-        if (fourth) {
-          for (const dx of [-1, 1]) {
-            R(ink, dx * 6 - 1, -63, 3, 14)
-            R('#f7bd4c', dx * 6, -62, 1, 13)
-          }
-          R(ink, -9, -65, 18, 5)
-          R(light, -8, -64, 16, 2)
-          R('#ad6934', -6, -67, 12, 2)
-          R(light, -4, -68, 8, 1)
-          oval(g, '#ffcf5850', 0, -57, 12, 11)
-          oval(g, '#ffcf58', 0, -57, 5, 5)
-          R('#fffecc', -2, -60, 3, 8)
-        }
-      }
-    }
-    if (style) hallCrest(g, style, era, c, d)
-    return
-  }
+  const city = facade(g, era, style, c, d, hi)
+  if (k === 'capital') return city.palace()
+  if (k === 'tower' || k === 'bastion' || k === 'castle' || k === 'fort') return city.blockhouse(k)
+  if (k === 'foundry' || k === 'factory' || k === 'smith' || k === 'yard' || k === 'barracks' || k === 'training' || k === 'range')
+    return city.post(k)
+  if (era && (k === 'ashwick' || k === 'bramble' || k === 'outpost')) return city.post(k)
   if (k === 'outpost') {
     // A signal shelter marks the objective. The adjacent armed post only
     // appears when the actual bastion is present in the snapshot.
-    if (!era) hide(0, -4, 11)
-    else cottage(-3, -3, 13, 14)
+    hide(0, -4, 11)
     stockade(-7, 3, 8)
     R(ink, 14, -32, 3, 35)
     R('#ddae60', 15, -31, 1, 32)
@@ -245,33 +173,9 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     R(hi, 12, -27, 6, 2)
     return
   }
-  if (k === 'bastion' || ((k === 'tower' || k === 'fort') && era < 2)) {
-    if(k==='bastion'||k==='fort') stockade(-9,-4,era?22:13)
-    const high=k==='tower'?35:era?29:20
-    for(const x of [-9,6]) {
-      R(ink,x-1,-high,6,high+2)
-      R('#ac6a3c',x,-high+1,4,high)
-      R('#ecc174',x,-high+2,1,high-3)
-    }
-    for(let i=0;i<16;i++) R('#723e32',-9+i,-i-5,4,4)
-    R(ink,-14,-high-4,28,10)
-    R('#bf7241',-13,-high-3,26,8)
-    R(c,-6,-high-2,12,9)
-    R(hi,-4,-high,7,2)
-    if(era || k==='tower') cone(0,-high-7,14,13)
-    if(k==='tower') {
-      R(ink,-3,-high-11,7,8)
-      R('#ffda9a',-1,-high-9,5,4)
-      R(c,-3,-high-12,7,4)
-      R('#f5c770',6,-high-9,9,1)
-    }
-    if(k==='fort') stockade(12,2,14)
-    return
-  }
-  if (k === 'keep' || k === 'castle' || k === 'fort') {
-    const tall = k === 'castle' || k === 'keep'
-    tower(0, -4, 16, tall ? 42 : 29, tall)
-    for (const dir of [-1, 1]) tower(dir * (tall ? 21 : 15), 0, 8, tall ? 27 : 20, k === 'castle')
+  if (k === 'keep') {
+    tower(0, -4, 16, 42, true)
+    for (const dir of [-1, 1]) tower(dir * 21, 0, 8, 27)
     R(ink, -6, -14, 13, 16)
     R('#684632', -5, -13, 11, 15)
     for (let i = 0; i < 4; i++) R(ink, -5 + i * 3, -13, 1, 15)
@@ -289,8 +193,6 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       R('#f4b865', -7, -22, 14, 4)
       R(c, -6, -17, 12, 5)
     }
-  } else if (k === 'tower') {
-    tower(0, -2, 10, 34, true)
   } else if (k === 'ferry') {
     for (let i = -5; i <= 5; i++) {
       R(ink, -23, i * 2 - 1, 46, 4)
@@ -306,56 +208,6 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       hide(8, -6, 13)
       hide(17, 2, 8)
       return
-    }
-    if (era >= 2) {
-      cottage(-14, -7, 12, 18)
-      cottage(14, -5, 11, 15)
-      cottage(0, 1, 9, 15)
-      if (era === 3) {
-        R(ink, -4, -39, 8, 10)
-        R('#ffd466', -3, -38, 6, 8)
-        R('#fff0b1', -1, -37, 2, 5)
-      }
-    } else {
-      cottage(-16, -4, 10, 13)
-      cottage(4, -7, 14, 18)
-      cottage(16, 1, 9, 11)
-    }
-    for (const x of [-14, -10, -6]) R('#e9c178', x, 0, 3, 7)
-  } else if (k === 'yard' || k === 'barracks' || k === 'training' || k === 'range') {
-    if (k==='barracks'|| !era) {
-      hide(-13,-6,13)
-      hide(4,-7,14)
-      if(k==='barracks') hide(-1,2,10)
-    } else cottage(-5, -3, 18, k === 'yard' ? 17 : 21)
-    if(k==='training') {
-      for(const x of [7,21]) {
-        R(ink,x-1,-20,3,25)
-        R('#cb9155',x,-19,1,22)
-        R(ink,x-7,-13,15,4)
-        R('#f2c876',x-6,-12,13,2)
-        R(ink,x-4,-19,9,8)
-        R('#f8ce74',x-3,-18,7,6)
-        R(c,x-3,-9,7,6)
-      }
-    } else if (k === 'range') {
-      for (const i of [1, -1]) R(ink, 16 + 4 * i, -10, 3, 15)
-      for (const [r, color] of [
-        [10, ink],
-        [9, '#fff4ca'],
-        [6, c],
-        [4, '#fff4ca'],
-        [2, '#b73736'],
-      ] as const)
-        oval(g, color, 17, -12, r, r)
-    } else {
-      for (let i = -1; i < 2; i++) {
-        R(ink, 17 + i * 4, -21, 2, 23)
-        R('#c2d3d5', 17 + i * 4, -22, 1, 4)
-      }
-      R(ink, 12, -9, 16, 9)
-      R('#aa743e', 13, -8, 14, 7)
-      R(light, 13, -6, 14, 2)
     }
   } else if (k === 'mine' || k === 'den' || k === 'lair' || k === 'roost') {
     for (const [x, y, r] of [
@@ -509,17 +361,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       R(ink, 10, -14, 13, 15)
       R('#fc9535', 12, -10, 9, 7)
       R('#fff67e', 14, -8, 5, 5)
-      if(k==='factory'){
-        for(const x of [-27,-4]){
-          R(ink,x,-49,9,50)
-          R('#64708a',x+1,-48,7,44)
-          for(let j=0;j<4;j++)R('#dfdecb',x+1,-47+j*6,7,2)
-        }
-        R(ink,-24,-18,33,19)
-        R('#52506b',-22,-16,30,16)
-        for(let i=0;i<6;i++)R(i%2?hi:'#ffb967',-21+i*5,-14,3,4)
-        R('#acc3cf',-21,-7,27,5)
-      }
+
     }
   }
 }
@@ -536,7 +378,7 @@ export function illustration(k: House, s: number, era = 0, style: Family | Path 
     era, style,
   )
   if (!neutral && k !== 'wall' && k !== 'rubble' && k !== 'scaffold' && BUILDINGS.some((v) => v === k))
-    flag(g, 18, -14, s === 0 ? 0 : 1, 1, 24,era)
+    flag(g, s===0 ? 20 : -20, -14, s === 0 ? 0 : 1, 1, 24,era)
   return g.canvas
 }
 const samples=new Map<string,string>()

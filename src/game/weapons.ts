@@ -83,7 +83,11 @@ export function bodyAction(kind: Kind, team?: TeamView, powered = false, hp = TY
   }
 }
 
-export function attackShape(h: Pick<Fighter, 'back' | 'kind' | 'weapon'>, move: Strike, style: BashStyle = 'standard') {
+export function attackShape(
+  h: Pick<Fighter, 'back' | 'kind' | 'weapon'>,
+  move: Strike,
+  style: BashStyle = 'standard',
+) {
   const spec = { ...MOVES[move], lane: move === 'rush' ? RUSH_WIDTH : 0 }
   if (move === 'bash' && !h.back) {
     if (style === 'sweep') {
@@ -156,4 +160,32 @@ export function segment(pos: Vec, a: Vec, b: Vec, r: number) {
   const along = ((pos.x - a.x) * x + (pos.y - a.y) * y) / d
   if (along < 0 || along > 1) return false
   return (pos.x - a.x - along * x) ** 2 + (pos.y - a.y - along * y) ** 2 <= r * r
+}
+
+export function shotFace(
+  h: Vec,
+  dx: number,
+  dy: number,
+  spec: { lane: number; reach: number },
+  v: Vec,
+  r: number,
+) {
+  const across = (v.x - h.x) * dy - (v.y - h.y) * dx
+  const along = dx * (v.x - h.x) + dy * (v.y - h.y)
+  if (Math.abs(across) > r + spec.lane || along < -r || along > spec.reach + r) return
+  // Prefer the centre ray. On a graze choose a point on the circle
+  // inside the finite lane, rather than the unreachable centre.
+  const ray = (shift: number) => {
+    const gap = r * r - (across - shift) ** 2
+    if (gap < 0) return
+    const near = Math.sqrt(gap)
+    if (along + near < 0) return
+    const d = Math.max(0, along - near)
+    if (d * d + shift * shift > spec.reach ** 2) return
+    return { x: h.x + d * dx + shift * dy, y: h.y + d * dy - shift * dx }
+  }
+  const middle = ray(0)
+  if (middle) return middle
+  const side = along <= 0 ? across : across * Math.max(0, 1 - r / Math.hypot(across, along))
+  return ray(Math.max(-spec.lane, Math.min(spec.lane, side)))
 }

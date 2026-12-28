@@ -1,7 +1,8 @@
 import { CAMPS, TILT, dist2, isStrike, type Frame, type Side, type Vec } from '../game/model'
 import type { Kind } from '../game/content'
 import { online } from '../game/map'
-import { lights, colors, rect, type Brush } from './art'
+import { lights, rect, type Brush } from './art'
+import { Ascension } from './ascension'
 import { guidance, danger } from './guidance'
 import { t } from '../i18n'
 
@@ -18,12 +19,15 @@ export function weaponFocus(f:Frame,s:Side) {
 /** Detect equipment hand-offs by comparing real, living slots. Never infer a
  * unit from an era or play celebrations for units already present on join. */
 export class Feedback {
+  private ascension = new Ascension()
+  private bursts: (Vec & { at: number; title: string; troops?: number[] })[] = []
   private seen = new Set<Kind>()
   private trainees: { slot: number; kind: Kind; at: number }[] = []
   private ascended = -1
   private firstTick = 0
   private aimingUntil = -1
   accept(f: Frame, prev: Frame | undefined, s: Side) {
+    this.ascension.accept(f, prev)
     if (!f.basin) return
     const resumed = !prev?.basin || prev.round !== f.round || f.tick - prev.tick > 90 || f.tick < prev.tick
     if (resumed) {
@@ -32,6 +36,36 @@ export class Feedback {
       this.firstTick = f.tick
       this.aimingUntil = -1
       this.ascended = -1
+      this.bursts = []
+    } else {
+      this.bursts = this.bursts.filter(b => f.tick - b.at < 112)
+      const { buildings, teams } = f.basin
+      const { completion, supply, muster } = teams[s]
+      if (completion && completion.at > prev!.tick) {
+        const post = buildings.find(p => p.owner === s && p.kind === completion.kind &&
+          p.site === completion.site && p.span === completion.span && !p.vacant && p.hp)
+        if (post) this.bursts.push({ x: post.x, y: post.y, title: '✦ ' + t(post.kind), at: f.tick })
+      }
+      // Confirm a delivery before lighting the actual new bodies. A transferred
+      // commander can return a live slot to the ranks without adding a recruit.
+      let sent = (supply.at > prev!.tick ? supply.sent : 0) +
+        (muster && muster.at > prev!.tick ? muster.sent : 0)
+      if (sent) {
+        const posts = buildings.filter(p => p.owner === s && !p.vacant && online(p))
+        const yard = posts.find(p => p.kind === 'yard')
+        const waves = new Map<Vec, number[]>()
+        f.armies[s].forEach((u, i) => {
+          if (!sent || !u.hp || prev!.armies[s][i]?.hp || prev!.heroes[s].slot === i) return
+          const door = posts.find(p => p.kind === 'barracks' && dist2(u, p) < 104 ** 2)
+          const source = door ?? (dist2(u, CAMPS[s]) < 210 ** 2 ? yard ?? CAMPS[s] :
+            [...waves.keys()].find(p => dist2(u, p) < 155 ** 2) ?? { x: u.x, y: u.y })
+          if (!waves.has(source)) waves.set(source, [])
+          waves.get(source)!.push(i)
+          sent--
+        })
+        for (const [p, troops] of waves)
+          this.bursts.push({ x: p.x, y: p.y, at: f.tick, title: '+' + troops.length, troops })
+      }
     }
     // Avoid two yellow direction pointers in a single shot. A short hold
     // prevents the route flickering between successive combat commands.
@@ -47,6 +81,7 @@ export class Feedback {
     })
   }
   draw(g: Brush, f: Frame, s: Side, scale: number, quiet: boolean) {
+    this.ascension.draw(g, f, scale, quiet)
     const view = f.basin
     if (!view) return
     const h = f.heroes[s],
@@ -68,6 +103,38 @@ export class Feedback {
         rect(g, c, x, p.y * TILT + y - t * 22, 4, 4)
       }
       g.globalAlpha = 1
+    }
+    for (const b of this.bursts) {
+      const age = (f.tick - b.at) / 112
+      if (age >= 1 || age < 0) continue
+      const color = b.troops ? '#84ffcd' : gold
+      const lift = quiet ? 0 : Math.min(1, age * 2.6)
+      g.save()
+      g.globalAlpha = Math.min(1, (1 - age) * 4)
+      ring(b, 35 + 26 * lift, color)
+      if (!quiet && !nearDanger && lift < 1) {
+        for (let i = 0; i < 12; i++) {
+          const angle = i * tau / 12
+          const dx = (28 + lift * 26) * Math.cos(angle)
+          const dy = (13 + lift * 15) * Math.sin(angle) - (i % 3 + 1) * 27 * lift
+          rect(g, color, b.x + dx, b.y * TILT + dy, 4, 10 * (1 - lift))
+        }
+      }
+      if (b.troops && age < 0.66)
+        for (const slot of b.troops) {
+          const u = f.armies[s][slot]
+          if (u?.hp) ring(u, 11, color)
+        }
+      g.translate(b.x, b.y * TILT - 79 - lift * 27)
+      g.scale(1 / scale, 1 / scale)
+      g.font = '900 17px Barlow,"Microsoft YaHei",sans-serif'
+      g.textAlign = 'center'
+      g.strokeStyle = ink
+      g.fillStyle = color
+      g.lineWidth = 5
+      g.strokeText(b.title, 0, 0)
+      g.fillText(b.title, 0, 0)
+      g.restore()
     }
     const marker = guidance.marker
     if (marker && h.hp && !nearDanger && f.tick>=this.aimingUntil) {
@@ -184,15 +251,6 @@ export class Feedback {
           rect(g, '#ffec69', x, y, 2, -7 - 3 * Math.sin(i + time * 9))
         }
         dust({ x: p.x + 15, y: p.y }, -8, '#ffcf69', 2)
-      }
-      if (p.kind === 'barracks') {
-        for (let i = 0; i < 3; i++) {
-          const x = p.x - 24 + i * 12,
-            y = p.y * TILT + 10 + Math.round(2 * Math.sin(time * 5 + i))
-          rect(g, ink, x, y - 10, 8, 11)
-          rect(g, colors[p.owner], x + 1, y - 6, 6, 5)
-          rect(g, '#f0c27d', x + 2, y - 9, 5, 3)
-        }
       }
       if (p.kind === 'range') {
         const x = p.x + ((time * 40) % 38) - 14

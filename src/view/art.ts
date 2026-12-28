@@ -128,6 +128,45 @@ const axe = [
   '...#g#......',
   '....#.......',
 ]
+const cudgel = [
+  '..####...',
+  '.#wwmm#..',
+  '#whhhmd#.',
+  '#hhmmdd#.',
+  '.#mmdd#..',
+  '..#bb#...',
+  '...#g#...',
+  '...#b#...',
+  '...#b#...',
+  '...#g#...',
+  '...#b#...',
+  '...#b#...',
+  '...###...',
+]
+
+// Bake cloth motion into the same poses as the feet. The top edge stays
+// pinned to the shoulder, even when a charge carries the train horizontal.
+function mantle(g: Brush, side: Side, rank: number, pose: Pose) {
+  const fast = pose === 'sprint' || pose === 'cut'
+  const width = (rank === 1 ? 17 : rank === 2 ? 20 : 23) + (fast ? 2 : 0)
+  const wave = pose === 'walk' ? 1.7 : pose === 'stride' ? 3.5 : fast ? 5 : 0
+  const base = rank === 1 ? colors[side] : '#de2947'
+  const fold = rank === 1 ? darks[side] : '#841c44'
+  const lip = rank === 1 ? lights[side] : '#ff774a'
+  for (let i = 0; i < width; i++) {
+    const f = i / width, x = -4 - i
+    const ripple = Math.sin(f * 7 - wave)
+    const y = Math.round(-12 + f * (fast ? -1 : 5) + ripple * f * 3)
+    const h = Math.round(12 - f * 4 + (rank === 3 ? 2 : 0))
+    rect(g, steel['#'], x, y, 1, h)
+    if (i === width - 1) continue
+    rect(g, fold, x, y + 1, 1, h - 2)
+    rect(g, base, x, y + 1, 1, h - 5 + Math.round(ripple))
+    rect(g, lip, x, y + 1, 1, 1)
+    if (rank > 1) rect(g, colors[side], x, y + h - 5, 1, 2)
+    rect(g, rank > 1 ? steel.g : lights[side], x, y + h - 3, 1, rank === 3 ? 2 : 1)
+  }
+}
 export const POSES = [
   'idle',
   'walk',
@@ -152,6 +191,7 @@ export function drawKnight(
   gear = '',
   wild = false,
   era= -1,
+  rank = -1,
 ) {
   const c = colors[side],
     s = darks[side],
@@ -182,6 +222,8 @@ export function drawKnight(
     Object.assign(p,{m:era?'#985839':'#85523a',d:'#724332',h:era?'#da9550':'#d7ad7e',w:'#ffebc3'})
   }
   if (green) Object.assign(p, { m: '#81aa45', h: '#a0ce55', d: '#4d753c', w: '#fcffa3' })
+  if (hero && rank >= 2)
+    Object.assign(p, { h: '#ffdb60', w: '#ffffcf', d: '#97432b', m: '#f39724' })
   if (glint) Object.assign(p, { c: '#fff5b4', s: '#ffd47d', m: '#fff', d: '#ffcb68', h: '#fff', l: '#fff' })
   const leg = pose === 'stride' || pose === 'sprint' ? 2 : pose === 'walk' ? -1 : 0
   const lift = pose === 'lift'
@@ -194,7 +236,8 @@ export function drawKnight(
   const attack = pose === 'cut' || pose === 'bash'
   const lean = attack || pose === 'sprint' ? 2 : pose === 'recoil' ? -2 : 0
   g.translate(lean, pose === 'walk' || pose === 'guard' ? 1 : lift ? -1 : 0)
-  if (hero) stamp(g, cape, -14 - (pose === 'sprint' ? 2 : 0), -10, p)
+  if (hero && rank > 0) mantle(g, side, rank, pose)
+  else if (hero && rank < 0) stamp(g, cape, -14 - (pose === 'sprint' ? 2 : 0), -10, p)
   g.save()
   // Bows and firearms stay level during wind-up. Use the same poses in the
   // atlas for those weapons, but draw a taut string or a shouldered stock.
@@ -254,7 +297,9 @@ export function drawKnight(
     if (gear === 'greatsword') g.scale(1.31, 1.38)
     if (gear === 'spellblade') rect(g,'#d16efa',-3,-15,6,12)
     if(gear==='veilKnife')g.scale(1,.71)
-    stamp(g, axeman || gear === 'axes' || green || gear==='warrior' ? axe : sword, -4, -13, p)
+    const weapon = gear === 'warrior' && era === 0 ? cudgel :
+      axeman || gear === 'axes' || green || (gear === 'warrior' && era < 0) ? axe : sword
+    stamp(g, weapon, -4, -13, p)
   }
   rect(g, p['#'], -2, -1, 5, 4)
   rect(g, p.m, -1, -1, 3, 3)
@@ -301,7 +346,7 @@ export function drawKnight(
     rect(g, p.g, -7, -16, 16, 3)
     rect(g, '#cd7932', -5, -19, 10, 4)
   }
-  if (hero) {
+  if (hero && rank !== 0) {
     stamp(g, crest, -10, -21, p)
     rect(g, p.g, -5, -13, 11, 1)
   }

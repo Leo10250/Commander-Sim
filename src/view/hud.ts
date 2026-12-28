@@ -157,7 +157,7 @@ export class Hud {
     this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
     this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.overview=size?new Overview(this.root,me,dispatch=>this.issue?.({dispatch})):undefined
-    this.progress=size?new Progress(this.root,me):undefined
+    this.progress=size?new Progress(this.root,me,project=>this.issue?.({project})):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
     const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
@@ -323,7 +323,7 @@ export class Hud {
       const call = !f.count[me] ? t('noGuard') :
         relief ? join(distress,relief.state==='march'?say('Returning ','回防中 ')+relief.left:say('Guards ','守军 ')+relief.left) :
         local && !local.squads.includes(null) ? join(distress,say('Hold 1 · Recall','长按 1 召回小队')) :
-        f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Guard ›','B → 主营 → 派队防守 ›'))
+        f.exposed[me] ? t('warn') : join(distress,say('B → Camp → Defend ›','B → 主营 → 防守 ›'))
       const risk = view && local && !danger && !waiting && !attacking
         ? view.sites.findIndex(p => p.owner === me && (p.contested || (p.evacuation &&
             p.evacuation.clear === undefined && f.tick - p.evacuation.start < 480)))

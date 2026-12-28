@@ -406,9 +406,9 @@ test('a terminal step cannot spend either queue even when the timers and era agr
 // selection and 30 production samples per second. Remove travel and live
 // attacks only. Unlock before the beat, then settle listed losses and arrivals.
 for (const [name, early, battles, outage, expected, end] of [
-  ['quiet', false, false, false, [80, 140, 230, 250], 520],
-  ['three battles', false, true, false, [62, 85, 102, 127], 520],
-  ['yard and travel outages', false, true, true, [50, 68, 60, 125], 610],
+  ['quiet', false, false, false, [100, 160, 250, 250], 480],
+  ['three battles', false, true, false, [82, 105, 122, 127], 480],
+  ['yard and travel outages', false, true, true, [70, 88, 80, 127], 570],
   ['earlier eras', true, true, false, [77, 100, 117, 127], 485],
 ] as const)
   test('documented isolated model / ' + name, () => {

@@ -6,6 +6,7 @@ import { join, say } from './insight'
 import {
   bodyHint,
   bodyLock,
+  dashEcho,
   promotionLine,
   Promotions,
   rankLabel,
@@ -63,7 +64,7 @@ export class CombatPortrait {
     if (!team) return
     const waiting = h.back > 0 && !h.hp
     const body = h.back ? h.kind : team.plan.weapon
-    const key = [body, team.era, team.plan.armor, !!h.back, h.back ? 0 : team.mastery].join('/')
+    const key = [body, team.era, team.primary, team.path, team.phase, team.plan.armor, !!h.back, h.back ? 0 : team.mastery].join('/')
     if (key !== this.body) {
       this.body = key
       this.picture.innerHTML = miniFigure(
@@ -74,6 +75,7 @@ export class CombatPortrait {
         !h.kind,
         h.kind ? undefined : team.plan,
         h.back ? 0 : team.mastery,
+        team,
       )
       this.badge.classList.toggle('waiting', waiting)
     }
@@ -109,7 +111,8 @@ export class CombatPortrait {
     if (this.strip.hasAttribute('data-rally-aim') !== hint) this.strip.toggleAttribute('data-rally-aim', hint)
     // A parry can earn II and prime J on the very same tick. Show the
     // deadline, then the actual contact, then explain the promotion.
-    const canAnnounce = !h.back && h.hp > 0 && !ready && f.tick >= this.until
+    const echo = dashEcho(h, f.tick)
+    const canAnnounce = !h.back && h.hp > 0 && !ready && !echo && f.tick >= this.until
     const promotion = this.changes.sample(f.round, f.tick, team.mastery, canAnnounce)
     if (this.strip.dataset.readyJ !== String(ready)) this.strip.dataset.readyJ = String(ready)
     if (this.strip.dataset.promotion !== String(promotion)) this.strip.dataset.promotion = String(promotion)
@@ -141,11 +144,12 @@ export class CombatPortrait {
       : ''
     const opportunity = hint ? say('R → J · Group in reach', 'R 后轻击 · 前方有多名敌兵') : ''
     const outcome = this.until > f.tick ? this.result : ''
+    const again = echo && h.act !== 'stagger' ? say('Space again · Free ', '再按空格 · 免费 ') + timeLeft(echo) : ''
     write(
       this.hint,
       h.back
         ? bodyHint(h, auto, bodyLock(f, me), exposed)
-        : prompt || outcome || opportunity || rankProgress(team),
+        : again || prompt || outcome || opportunity || rankProgress(team),
     )
     write(this.promotion, promotion ? promotionLine(promotion, team) : '')
   }

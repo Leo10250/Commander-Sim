@@ -363,7 +363,7 @@ test('forged or inconsistent receipts and deadlines fail frame validation', () =
 })
 
 for (const s of SIDES)
-  for (const mode of ['hold', 'evade', 'interrupt', 'kill', 'changed body', 'replacement']) {
+  for (const mode of ['hold', 'evade', 'interrupt', 'kill', 'changed body', 'replacement', 'parry', 'locked']) {
     test('wagon guard warns one body, then ' + mode + ' · ' + s, () => {
       const { game, b, tick } = field(40, {}, undefined, 127)
       const i = 8 + s,
@@ -396,12 +396,17 @@ for (const s of SIDES)
       if (mode === 'evade') victim.x += 80
       if (mode === 'changed body') h.life++
       if (mode === 'replacement') u.serial++
+      const guarding = mode === 'parry' || mode === 'locked'
+      if (guarding) Object.assign(h, {
+        act: 'block', dir: Math.PI, time: 0.05, parry: mode === 'locked' ? 0.3 : 0,
+      })
       if (mode === 'interrupt' || mode === 'kill') assert(!b.zones.includes(z))
       // Resolve just the primed attack to exclude other combat and movement.
       for (let k = 0; k < 24; k++) {
         game.tick += 2
         b.fight.update()
       }
+      if (guarding) assert.equal(mem.stun > 0, mode === 'parry')
       assert.equal(other.hp, untouched)
       if (mode === 'hold') assert(victim.hp < hp)
       else assert.equal(victim.hp, hp)

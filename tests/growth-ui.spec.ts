@@ -38,23 +38,23 @@ async function compact(h: Page, g: Page, view: 'room' | 'pending') {
   )
 }
 
-test('growth is a separate opt-in, including when switching from fixed 40 in practice', async ({
+test('Awakening is selected by default and remains distinct from fixed 40 in practice', async ({
   browser,
 }) => {
   const p = await newPlayer(browser)
   await act(p, 'solo').click()
-  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('100')
+  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('Awakening')
   await setSize(p, 40)
   await trial(p).focus()
   await p.keyboard.press('Enter')
   await expect(trial(p)).toBeFocused()
   await p.keyboard.press('Tab')
   await expect(p.locator('[data-pick=matchEvent]')).toBeFocused()
-  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('Growth trial')
+  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('Awakening')
   await expect(p.locator('.supply-rule')).toContainText('40 at start → 250 base, up to 300 with training')
   await expect(p.locator('.supply-rule')).toContainText('20 reserves')
   await act(p, 'language').click()
-  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('扩军试验')
+  await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('文明觉醒')
   await expect(p.locator('.supply-rule')).toContainText('20 名预备兵')
   await setSize(p, 40)
   await expect(p.locator('.segments [aria-pressed=true]')).toHaveText('40')
@@ -77,7 +77,7 @@ test('both seats see two separate arrivals, losses, a round recap and a clean gr
 }) => {
   const { h, g } = await pair(browser, 40)
   await trial(h).click()
-  await expect(g.locator('.fixed-size strong')).toHaveText('扩军试验')
+  await expect(g.locator('.fixed-size strong')).toHaveText('文明觉醒')
   await expect(g.locator('.growth-rule')).toContainText('开局 40 人')
   await expect(act(h, 'start')).toBeDisabled()
   await expect(g.locator('[data-pick=weapon]')).toBeEnabled()

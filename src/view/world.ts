@@ -274,7 +274,7 @@ export class World {
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
-    this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height)
+    this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let props = 0
     const house = (
       at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false, disabled = false,
@@ -284,7 +284,7 @@ export class World {
         y = oy + (at.y * TILT+float) * z
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
       const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
-      const style = name === 'capital' && f.basin ? theme(f.basin.teams[s as Side]) : null
+      const style = s >= 0 && f.basin ? theme(f.basin.teams[s as Side]) : null
       const key = name + s + '/' + era + (style ?? '')
       let tex = this.propsArt.get(key)
       if (!tex) {
@@ -359,7 +359,7 @@ export class World {
       used++
       sprite.visible = true
       sprite.texture = gear
-        ? this.figures(gear, s, hero, state, wild,local,hero ? f.basin!.teams[s].era : -1,hero?f.basin!.teams[s]:undefined)
+        ? this.figures(gear, s, hero, state, wild, local, wild ? -1 : f.basin!.teams[s].era, wild ? undefined : f.basin!.teams[s])
         : this.atlas(s, hero, state, flash, axe, local)
       sprite.tint = flash && gear ? 0xff9891 : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))

@@ -1,10 +1,11 @@
 import { type Frame, type Side } from '../game/model'
-import { type WorldEvent } from '../game/content'
+import { FINALS, LANDMARKS, PATHS, FAMILIES, TECHNIQUES, majorFor, type WorldEvent } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { t, detail } from '../i18n'
 import { say, join } from './insight'
 import { progressText, worldNames } from './basinFX'
 import { portrait, omen } from './weather'
+import { miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
 
 export const sky = (stage: number) => t(worldNames[stage])
@@ -54,7 +55,7 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
   }
   block(0, 23, 32, 1, '#142137')
 }
-type Card = { kind: 'era' | 'world' | 'event' | 'home'; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
+type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
 const shifts = [
   () => say('Gather the army', '集结军队'),
   () => say('Watch both roads for raids', '留意南北两路的袭击'),
@@ -116,7 +117,7 @@ export class Signals {
         title: say('Village secured', '村庄已占领'),
         line: say('Market open at camp · Safe flag stages troops', '主营开市 · 增援可在安全村庄集结') })
     if (team.era > last.teams[this.s].era) {
-      this.stack.push({
+      this.stack.unshift({
         kind: 'era',
         stage: team.era,
         title: join(t('nextEra'), progressText(v, this.s)),
@@ -147,6 +148,42 @@ export class Signals {
         else this.stack.push(warning)
       }
     }
+    const before=last.teams[this.s]
+    if(team.mastery>before.mastery) {
+      const rank=team.mastery
+      const ability=[
+        '',say('Dash slash','冲刺斩'),say('Double dash','二段冲刺'),say('Whirlwind','旋风斩')
+      ][rank]
+      const hint=[
+        '',say('Space · Slash nearby foes as you land','空格冲刺，落地斩击身边敌人'),
+        say('Tap Space again within 1s for a free dash','1 秒内再按空格，免费冲刺一次'),
+        say('Space · Finish each dash with a wider, stronger slash','空格冲刺，落地释放大范围强力旋风斩')
+      ][rank]
+      this.stack.unshift({
+        kind:'rank',stage,title:join(say('Commander ','统帅晋升 ')+['I','II','III','IV'][rank],ability),
+        image:miniFigure(team.plan.weapon,this.s,false,team.era,true,team.plan,rank,team),
+        line:hint,color:'#ffda70'
+      })
+    }
+    if(team.phase>before.phase && team.primary){
+      const i=FAMILIES.indexOf(team.primary)
+      const k=team.phase===3 && team.secondary?TECHNIQUES[FAMILIES.indexOf(team.secondary)]
+        :team.phase===2 && team.path?FINALS[PATHS.indexOf(team.path)]:LANDMARKS[i]
+      const name=team.phase===3?t(k):team.phase===2&&team.path?t(team.path):t(team.primary)
+      const branch=team.phase===2 && team.path?join(say('New army colors','全军换装'),'IV · '+t(majorFor(team.path))):''
+      this.stack.unshift({
+        kind:'civilization',stage,title:join(say('Unlocked','已解锁'),name),
+        image:thumbnail(k,this.s,team.era),
+        line:team.phase===3?detail(k):branch||[
+          say('New army colors · Training knights & rifles','全军换装 · 开始训练骑士与火枪手'),
+          say('New army colors · Training mages & healers','全军换装 · 开始训练法师与治疗师'),
+          say('New army colors · Training orcs & beasts','全军换装 · 开始训练兽人与战兽')
+        ][i],
+        color:['#ffc071','#7dfcf4','#ff9c76'][i]
+      })
+    }
+    if(this.active && ['home','world'].includes(this.active.kind) &&
+      (team.phase>before.phase || team.era>before.era || team.mastery>before.mastery)) this.end=f.tick
     const valid = (card: Card) =>
       !card.event || (card.event.serial === e?.serial && card.event.active === e.active)
     if (this.active && (this.end <= f.tick || !valid(this.active))) {
@@ -158,12 +195,14 @@ export class Signals {
       const a = this.stack.shift()
       if (!a) return
       this.active = a
-      this.end = f.tick + (a.kind === 'era' ? 235 : a.kind === 'world' ? 200 : 158)
+      this.end = f.tick + (a.kind === 'era' ? 215 : a.kind === 'world' ? 180 : a.image ? 204 : 158)
       this.wrap.dataset.kind = a.kind
-      this.wrap.style.setProperty('--flare', a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5')
+      this.wrap.style.setProperty('--flare', a.color ?? (a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5'))
       this.wrap.querySelector('b')!.textContent = a.title
       this.wrap.querySelector('span')!.textContent = a.line
-      if (a.house) {
+      if(a.image) {
+        this.illustrated.innerHTML = a.image
+      } else if (a.house) {
         this.illustrated.innerHTML = thumbnail(a.house, this.s, a.stage)
       } else if (a.kind === 'era') {
         this.illustrated.innerHTML = thumbnail('capital', this.s, a.stage)

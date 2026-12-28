@@ -153,8 +153,8 @@ export class SupplyCard {
       roll.stage < Math.min(2, team.phase)
         ? say('Training disrupted', '训练受阻')
         : roll.goal > roll.armed
-          ? say('Training toward ', '换装目标 ') + roll.goal
-          : say('Equipped', '已换装')
+          ? say('Training toward ', '转训目标 ') + roll.goal
+          : say('Training target met', '已达转训目标')
     const heading = growth ? growthHeader(f, s, yard)
       : `<header>${t(s ? 'red' : 'blue')} · ${say('Recruitment & waves', '征兵与增援')}<kbd>Z / Esc</kbd></header>
       ${row(say('In the field', '现役兵力'), f.count[s] + ' / ' + team.cap)}`

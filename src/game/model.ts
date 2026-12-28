@@ -123,6 +123,8 @@ export type Fighter = Vec & {
   rush: number
   horn: number
   dash: number
+  // Final simulation tick on which a second, free dash may begin.
+  echoUntil?: number
   buff: number
   parry:number
   invuln: number
@@ -172,6 +174,7 @@ export type FxKind =
   | 'evade'
   | 'hit'
   | 'dash'
+  | 'cleave'
   | 'horn'
   | 'defeat'
   | 'return'

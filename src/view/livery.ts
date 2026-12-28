@@ -20,7 +20,7 @@ const projection = (s: Side) => ({
   m: violet,
 })
 
-export type Attire = Pick<TeamView, 'plan'|'phase'|'primary'|'era'|'mastery'>
+export type Attire = Pick<TeamView, 'plan'|'phase'|'primary'|'path'|'era'|'mastery'>
 
 /** Pixel fittings drawn in the same atlas cell as the base pose. Crests,
  * weapons and shoulders vary independently of the human footprint. */
@@ -36,28 +36,9 @@ export function livery(g: Brush, k: string, s: Side, pose: Pose, team?: Attire) 
         stamp(g, ['.#######', '##sssss#', '#sswwdc#', '#cccccd#', '.######.'], x, -11, p)
     if (armor === 'lightArmor') stamp(g, ['..#######.', '##cccccll#', '#ccd####..', '..##......'], -14, -12, p)
     if (armor === 'mail') stamp(g, ['#s#s#s#s#', '#csdcdsc#', '#dsdsdsd#'], -4, -9, p)
-    const family = team.phase ? team.primary : null
-    const color =
-      family === 'industry' ? steel : family === 'arcane' ? violet : family === 'savage' ? ember : ivory
-    if (family === 'savage') {
-      for (const x of [-7, 4]) stamp(g, ['w..', 'ww.', '.ww', '.##'], x, -24, p)
-    } else if (family === 'arcane') {
-      stamp(g, ['..m..', '.mwm.', 'mwlwm', '.mmm.', '..m..'], -3, -25, p)
-    } else if (family === 'industry') {
-      stamp(g, ['..######', '#sswss#s', '#cddccd#'], -7, -21, p)
-    }
     if (team.era >= 1) rect(g, p.l, -6, -7, 8, 2)
     if (team.era >= 2) rect(g, steel, -8, -11, 3, 4)
     if (team.era >= 3) stamp(g, ['#w#', 'wcw', '#w#'], -7, -12, p)
-    // Rank follows the commander through peaceful and damaged eras.
-    // A clasp, trailing plume and gilt wing sit behind the faction crest.
-    if (team.mastery >= 3)
-      stamp(g, ['####......', '#www####..', '.#wwwwwe##', '..#eeeeee#', '...##eeww#', '.....#####'], -18, -24, p)
-    if (team.mastery >= 2)
-      stamp(g, ['....####', '...#llw#', '..#llcc#', '.#lccd#.', '.#ccd#..', '#cd##...', '###.....'], -16, -20, p)
-    if (team.mastery)
-      stamp(g, ['.###.', '#www#', '#wle#', '#wee#', '.###.'], -11, -21, p)
-    rect(g, color, -5, -14, 10, 1)
   } else if (['armored', 'gunner', 'rifle', 'medic'].includes(k)) {
     stamp(
       g,

@@ -6,7 +6,7 @@ export const WALL_FACE = 9
 export const GATE_BUILD = 12
 export const RAMPART_STRENGTH = [0.68, 1, 1.25, 1.42] as const
 export const segmentHP = (gate: boolean, tier: number) =>
-  Math.round((gate ? 850 : 1120) * RAMPART_STRENGTH[tier])
+  Math.round((gate ? 2550 : 3360) * RAMPART_STRENGTH[tier])
 
 // The first edge is the construction gate. Additional green crossings charge
 // no extra slot. The order follows the visible boundary, including its corners.

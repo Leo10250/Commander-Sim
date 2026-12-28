@@ -28,6 +28,7 @@ import { bashFootprint, readyMarks } from './masteryArt'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
 import { say } from './insight'
 import { attackShape } from '../game/weapons'
+import { SKILLS } from '../game/skillRules'
 import { BASH_STYLES, TYPES, type BashStyle } from '../game/content'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
@@ -174,6 +175,55 @@ export class Effects {
       g.restore()
       return
     }
+    if (e.kind === 'cleave') {
+      const spin = e.amount === SKILLS.whirlwindReach
+      const r = spin ? SKILLS.whirlwindReach : SKILLS.slashReach
+      const progress = clamp(ms / (spin ? 410 : 310), 0, 1)
+      const turn = reduced ? .5 : 1 - (1 - progress) ** 2
+      const fade = clamp((1 - progress) * 1.7, 0, 1)
+      const accent = seat !== e.side ? '#ff603c' : spin ? gold : '#74f9ff'
+      g.translate(e.x, e.y * TILT)
+      g.scale(1, TILT)
+      g.rotate(e.dir + (turn - .5) * (spin ? tau : 2.5))
+      // Only the radius is certain. Landing in empty space still swings the blade.
+      g.beginPath()
+      g.arc(0, 0, r, 0, tau)
+      g.fillStyle = accent
+      g.globalAlpha = .25 * (1 - progress)
+      g.fill()
+      g.lineWidth = 2 / scale
+      g.strokeStyle = accent
+      g.globalAlpha = fade * .76
+      g.stroke()
+      g.globalAlpha = fade
+      const end = spin ? .94 : 1.76
+      const dx = Math.cos(end) + .28, dy = Math.sin(end)
+      const inner = Math.atan2(dy, dx)
+      for (let i = 0; i < (spin ? 3 : 1); i++) {
+        if (i) g.rotate(tau / 3)
+        g.beginPath()
+        g.arc(0, 0, r, -end, end)
+        g.arc(r * -.28, 0, r * Math.hypot(dx, dy), inner, -inner, true)
+        g.closePath()
+        g.fillStyle = accent
+        g.fill()
+        g.beginPath()
+        g.arc(0, 0, r - 2, -end, end)
+        g.lineWidth = 4 / scale
+        g.strokeStyle = '#fffdeb'
+        g.stroke()
+      }
+      if (!reduced) {
+        const n = spin ? 16 : 9
+        for (let i = 0; i < n; i++) {
+          g.rotate(tau / n)
+          const x = r * (.29 + turn * (.7 + i % 3 * .09))
+          line(g, [[x-18, 0],[x, -2],[x+8, 0],[x, 2]], i % 2 ? accent : '#fffceb')
+        }
+      }
+      g.restore()
+      return
+    }
     g.translate(e.x, e.y * TILT - 7)
     const u = clamp(ms / 265, 0, 1)
     g.globalAlpha = 1 - u
@@ -200,8 +250,10 @@ export class Effects {
       g.scale(1, TILT)
       g.rotate(e.dir)
       const len = e.kind === 'rush' ? 224 : 128
+      const level = e.kind === 'dash' ? clamp(e.amount, 0, 3) : 0
+      const trail = level >= 3 ? gold : level >= 2 && e.side === seat ? '#75ffe4' : l
       for (let k = -2; k <= 2; k++) {
-        const y = k * (e.kind === 'rush' ? 10 : 5)
+        const y = k * (e.kind === 'rush' ? 10 : 5 + level)
         const tip = len * (0.75 + 0.25 * u) - Math.abs(y)
         line(
           g,
@@ -211,8 +263,12 @@ export class Effects {
             [tip + 7, y],
             [tip, y + 2],
           ],
-          k % 2 ? '#fffad8' : l,
+          k % 2 ? '#fffad8' : trail,
         )
+      }
+      for (let i = 0; i < level; i++) {
+        const x = 62 + u * 54 - i * 20
+        line(g, [[x,-18],[x+14,0],[x,18],[x+7,0]], '#fffdeb', trail, 2)
       }
     } else if (e.kind === 'horn' || e.kind === 'parry' || e.kind === 'return') {
       const progress = clamp(ms / (e.kind === 'horn' ? 710 : 360), 0, 1)
@@ -396,7 +452,7 @@ export class Effects {
     this.items = this.items.filter((e) => now - e.start < 800)
     for (const e of this.items) {
       const ms = now - e.start
-      if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry')
+      if (ms < 275 || (e.kind === 'cleave' && ms < 410) || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry')
         this.effect(e, ms, reduced, scale, f.basin ? me : undefined)
     }
     if (f.basin) hostileWarnings(g, f, me, scale, reduced)
@@ -421,6 +477,19 @@ export class Effects {
       g.lineWidth = Math.max(1, 2.2 / scale)
       g.strokeStyle = me === side ? (reaction?'#ff795b':'#ffe958') : '#ff5945'
       g.stroke()
+      if (me === side && hero.echoUntil && hero.echoUntil > f.tick && hero.act !== 'stagger') {
+        const remaining = (hero.echoUntil - f.tick) / SKILLS.echoTicks
+        g.beginPath()
+        g.ellipse(0, 1, 22, 10, 0, -Math.PI / 2, tau * (remaining - .25))
+        g.lineWidth = 4 / scale
+        g.strokeStyle = ink
+        g.stroke()
+        g.lineWidth = 2 / scale
+        g.strokeStyle = '#75ffe4'
+        g.stroke()
+        for (const x of [18, 25])
+          line(g, [[x,-6],[x+8,1],[x,8],[x+2,1]], '#75ffe4', ink, 1.5)
+      }
       g.restore()
     }
     this.releases.draw(g, me, scale, now, reduced)

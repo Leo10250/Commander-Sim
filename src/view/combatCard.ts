@@ -1,4 +1,5 @@
 import {
+  FIELD_HEAL_WINDOW,
   TYPES,
   type Ability,
   type Kind,
@@ -15,6 +16,8 @@ import { commitment } from './releaseAim'
 
 const seconds = (n: number) => Number(n.toFixed(3)) + t('sec')
 export const timeLeft = (n: number) => Math.ceil(n * 10) / 10 + t('sec')
+export const dashEcho = (h: Fighter, tick: number) =>
+  !h.back && h.hp > 0 && h.echoUntil !== undefined ? Math.max(0, h.echoUntil - tick) / 60 : 0
 
 export function primaryVerb(kind: Kind) {
   switch (TYPES[kind].attack) {
@@ -56,7 +59,7 @@ export function shove(h: Fighter) {
 export function failedAction(h: Fighter) {
   switch (h.failure) {
     case 'patient':
-      return say('No wounded ally', '附近没有可救治的友军')
+      return say('No patient ahead', '前方无可救治的友军')
     case 'capacity':
       return say('Field busy · Retry', '战场拥挤，请重试')
     case 'blocked':
@@ -75,7 +78,7 @@ function reminder(action: Ability) {
     case 'shell':
       return say('Aim at ground', '瞄准地面')
     case 'heal':
-      return say('Face a casualty', '面向受伤友军')
+      return say('Within ' + seconds(FIELD_HEAL_WINDOW) + ' of hit', '受伤后' + seconds(FIELD_HEAL_WINDOW) + '内')
     case 'ram':
       return say('Close on gates', '贴近城门')
     case 'charge':
@@ -115,7 +118,8 @@ export function bodyHint(h: Fighter, auto: boolean, lock = '', exposed = 0) {
       verb,
       action === 'heal' ? say('Ally in reach', '有伤员可救治') : say('Target in reach', '目标已进入范围'),
     )
-  if (auto && action === 'heal') return join(verb, say('No wounded ally', '附近没有可救治的友军'))
+  if (auto && action === 'heal')
+    return join(verb, say('Wounds ≤' + seconds(FIELD_HEAL_WINDOW) + ' old', '仅限' + seconds(FIELD_HEAL_WINDOW) + '内的新伤'))
   return join(verb, reminder(action))
 }
 
@@ -192,8 +196,8 @@ export function bodyCard(k: Kind, a: ReturnType<typeof bodyAction>) {
     return [
       join(t(k), say('Up to +', '最多恢复 ') + a.power + say(' HP', ' 生命'), reach),
       say(
-        'Face a recently wounded ally. Auto picks a patient. The cooldown starts only on a heal.',
-        '面向刚受伤的友军，自动模式会选择伤员。治疗成功才进入冷却。',
+        'Face an ally hit in the last ' + seconds(FIELD_HEAL_WINDOW) + '. Auto picks a patient. Only a heal starts cooldown.',
+        '面向' + seconds(FIELD_HEAL_WINDOW) + '内受伤的友军。自动模式会选择伤员，治疗成功才进入冷却。',
       ),
       wind,
       careEffect(k),
@@ -246,6 +250,10 @@ function perk(level: number) {
 }
 
 export const rankLabel = (mastery: number) => t('rank') + ' ' + (mastery + 1)
+export const dashPerk = (mastery: number) =>
+  mastery >= 3 ? say('Whirlwind', '旋风斩')
+    : mastery === 2 ? say('Free 2nd dash', '免费二段冲刺')
+      : say('Dash slash', '冲刺斩')
 
 export function rankProgress(team: TeamView) {
   const next = RANKS[team.mastery]
@@ -255,7 +263,7 @@ export function rankProgress(team: TeamView) {
         '/' +
         next +
         ' → ' +
-        (team.mastery === 0 ? say('Riposte', '反击') : perk(team.mastery + 1))
+        dashPerk(team.mastery + 1)
     : join(say('Max rank', '已满级'), say('Renown ', '声望 ') + team.renown)
 }
 
@@ -291,14 +299,14 @@ export function rankDetails(team: TeamView) {
   return [
     join(rankLabel(team.mastery), rankProgress(team)),
     earned.length
-      ? join(...earned, cause(team.promotions?.[team.mastery - 1]))
+      ? join(dashPerk(team.mastery), ...earned, cause(team.promotions?.[team.mastery - 1]))
       : say('Fight, parry or rescue to earn renown.', '战斗、招架或营救都能赢得声望。'),
   ]
 }
 
 export function promotionLine(level: number, team: TeamView) {
   const trigger = cause(team.promotions?.[level - 1])
-  return (trigger || rankLabel(level)) + ' ↑ ' + perk(level)
+  return (trigger || rankLabel(level)) + ' ↑ ' + dashPerk(level)
 }
 
 /** Follow persistent mastery instead of the last notice. A single action may

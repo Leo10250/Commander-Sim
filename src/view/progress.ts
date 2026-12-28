@@ -6,7 +6,7 @@ import { portrait,omen } from './weather'
 import { tide, tier } from '../game/raids'
 import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
-import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
+import { PATHS, LANDMARKS, FINALS, ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
 import { projectOrder, activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
 import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
@@ -29,6 +29,7 @@ export const progressMarkup = () => `
       <div class="progress-meter"><i></i></div>
       <span id="era-next"></span><b id="path"></b>
     </section>
+    <section id="lineage" hidden></section>
     <div id="local-updates">
       <button id="project" data-office="tech"></button>
       <span id="major"></span>${findButton()}<span id="advantage"></span><span id="modernizing"></span><span id="gain"></span>
@@ -121,7 +122,39 @@ export class Progress {
   private resultUntil=0
   private lastInitial=-1
   private hornUntil=0
-  constructor(root:HTMLElement,me:Side) { this.root=root; this.me=me; this.signals=new Signals(root,me) }
+  constructor(root:HTMLElement,me:Side,order:(project:ProjectOrder)=>void) {
+    this.root=root
+    this.me=me
+    this.signals=new Signals(root,me)
+    this.element('#lineage').onclick=event=>{
+      const v=this.frame?.basin
+      const id=(event.target as Element).closest<HTMLElement>('[data-lineage]')?.dataset.lineage
+      if(!v || !isProject(id) || !nextProjects(v.teams[me]).includes(id)) return
+      order(projectOrder(v,-1,id))
+    }
+  }
+  private lineage(team:TeamView, show:boolean) {
+    const el=this.element('#lineage')
+    el.hidden=!show
+    if(!show) return
+    const options=nextProjects(team)
+    const key=options.join('/')+'/'+team.era
+    if(el.dataset.options===key) return
+    el.dataset.options=key
+    const title=[say('Choose a civilization','选择文明'),say('Choose a branch','选择进化分支'),say('Add a technique','选择辅修科技')][team.phase]
+    const buttons=options.map(k=>{
+      const house=LANDMARKS.findIndex(x=>x===k)
+      const path=PATHS[FINALS.findIndex(x=>x===k)]
+      const accent=house>=0?FAMILIES[house]:path?team.primary:FAMILIES[TECHNIQUES.findIndex(x=>x===k)]
+      const name=house>=0?t(FAMILIES[house]):path?t(path):t(k)
+      const perk=house>=0?[
+        say('Knights & rifles','骑士与火枪手'),say('Mages & healers','法师与治疗师'),say('Orcs & beasts','兽人与战兽')
+      ][house]:path?'IV · '+t(majorFor(path)):t(accent!)
+      return `<button data-lineage="${k}" data-house="${accent}" title="${t(k)} · ${detail(k)}">
+        ${thumbnail(k,this.me,team.era)}<b>${name}</b><span>${perk}</span><i>›</i></button>`
+    }).join('')
+    el.innerHTML=`<header><b>${title}</b><small>${say('Build at camp','主营建造')}</small></header>${buttons}`
+  }
   private element(key:string) {
     let el=this.nodes.get(key)
     if (!el) { el=this.root.querySelector<HTMLElement>(key)!;this.nodes.set(key,el) }
@@ -226,7 +259,9 @@ export class Progress {
     this.element('.progress-meter').hidden=!ceil
     if(ceil) this.element('.progress-meter i').style.transform='scaleX('+clamp((team.points-floor)/(ceil-floor),0,1).toFixed(3)+')'
     const available=nextProjects(team).length && workingTech(v,s)===team.phase
-    const cue=available ? join(instruction(team), say('Hold F','长按 F')) : ''
+    const direct=!!(available && !team.commitAt && h.hp && team.editing < 0)
+    this.lineage(team,direct)
+    const cue=available && !direct ? join(instruction(team), say('Hold F','长按 F')) : ''
     this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
     this.put('#path',held(team,!!activeTechnique(v,s)))
     const offline=v.buildings.find(b=>b.owner===s && !b.upgrade && techLevel(b.kind) && (!b.hp || b.down>0))
@@ -242,7 +277,7 @@ export class Progress {
     const done=team.completion
     const show=team.phase>0&&(fresh(f.tick,team.advanceAt,720) || (done&&techLevel(done.kind)>0&&fresh(f.tick,done.at,720)))
     const roll=show&&!offline&&census(f,s)
-    this.put('#modernizing',roll&&roll.total?join(roll.armed<roll.goal?say('Equipping','换装中'):say('Equipped','已换装'),
+    this.put('#modernizing',roll&&roll.total?join(say('Specialists','已转训的专属兵种'),
       roll.armed+'/'+roll.total,say('Z Army','Z 军队')):'')
     this.put('#major',majorText(f,s))
     this.put('#advantage',join(team.asset&&(team.assetSlot<0 || team.assetSlot!==team.major)&&join(t(team.research.loaded??team.asset),team.assetSlot<0&&t('pressE'))||'',
@@ -312,7 +347,7 @@ export class Progress {
     const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
     const muster = f.growth && era > 0 && (era === 1 ? say('New arrivals at camp','主营开始扩军') :
       say('Base cap ','基础上限 ') + baseLimit(era))
-    this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('Hold F','长按 F 选择')))
+    this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('Pick a path on the left','在左侧选择路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && join(enemy.era>other.era&&progressText(v,e),
       enemy.research.when>other.research.when&&!!enemy.research.last&&t(enemy.research.last),

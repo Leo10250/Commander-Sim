@@ -4,7 +4,7 @@ import { CAMPS, CAMP_RADIUS, FIELD, clamp, dist2, facing, foe, type Fighter, typ
 import { activeTechnique, buildingRadius } from './map'
 import { contact, WALL_FACE } from './rampart'
 import { patient } from './specialists'
-import { attackShape, bodyAction, inShape, isLob } from './weapons'
+import { attackShape, bodyAction, inShape, isLob, shotFace } from './weapons'
 
 type Guide = NonNullable<Fighter['guide']>
 
@@ -17,6 +17,17 @@ export function landing(from: Vec, dir: number, reach: number, point?: Vec): Vec
     dy *= reach / distance
   }
   return { x: clamp(from.x + dx, 0, FIELD.width), y: clamp(from.y + dy, 0, FIELD.height) }
+}
+
+// Use the same near face as the release. Siege arcs, spells and melee
+// attacks keep their own coverage rules. The exposed camp is itself legal.
+export function screenedByCamp(h: Fighter, v: Vec, angle: number, shape: ReturnType<typeof attackShape>) {
+  const camp = CAMPS[foe(h.side)]
+  if (!shape.lane || v === camp || dist2(h, camp) > (shape.reach + CAMP_RADIUS) ** 2) return false
+  const dx = Math.cos(angle),
+    dy = Math.sin(angle)
+  const face = shotFace(h, dx, dy, shape, camp, CAMP_RADIUS)
+  return !!face && (v.x - face.x) * dx + (v.y - face.y) * dy >= 0
 }
 
 // This is the same worker-side test for keyboard suggestion and Auto.
@@ -65,6 +76,7 @@ export function bodyGuide(
     if (Math.cos(angle - dir) < alignment) return
     if (!area && !inShape(h, shape.lane ? angle : dir, v, shape, r)) return
     if (attack !== 'shell' && b.fight.blocked(h, v, side, post)) return
+    if (screenedByCamp(h, v, angle, shape)) return
     best = d * priority
     chosen = v
   }

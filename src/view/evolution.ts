@@ -32,6 +32,7 @@ import { roads } from './basinTerrain'
 import { sectors } from './territory'
 import { travel, wagonRoad } from './wagonRoads'
 import { tile } from './roadArt'
+import { districtKind, masonry } from './cityKit'
 
 const span = 344,
   homeHeight = 464,
@@ -72,41 +73,98 @@ function farm(g: Brush, seed: number) {
   }
 }
 
-// Repeat one low-contrast stone bed under the road and side lanes. A
-// fixed tile origin keeps intersections seamless at every camera zoom.
+// A tapered edge returns to the original terrain before the river or forest.
+function districtFloor(g: Brush, style: Style, home: boolean) {
+  if (!style.era) return
+  const type = districtKind(style.era, style.path ?? style.family)
+  const r = random(style.seed)
+  const [base, shadow, spark] = {
+    stone: ['#718f66', '#446447', '#bae592'],
+    wood: ['#b09149', '#79532c', '#ffcb6d'],
+    industry: ['#826956', '#503b38', '#c19a6c'],
+    alien: ['#344b60', '#223352', '#55c7cd'],
+    arcane: ['#305972', '#213752', '#81dbdd'],
+    savage: ['#9b5f39', '#623b32', '#eab452'],
+  }[type]
+  const wide = home ? 164 : 149,
+    high = home ? 220 : 134,
+    cx = home ? (style.s ? -53 : 53) : 0
+  g.save()
+  for (let i = -high; i < high; i++) {
+    const dx = Math.sqrt(1 - (i / high) ** 2) * wide
+    for (let j = 0; j < 6; j++) {
+      const radius = dx * (0.99 - 0.047 * j)
+      g.globalAlpha = Math.min(1, (high - Math.abs(i)) / 32) * (j === 0 ? 0.15 : 0.31)
+      rect(g, base, cx - radius, i, 2 * radius, 1)
+    }
+  }
+  g.globalAlpha = 0.46
+  for (let j = 0; j < 1500; j++) {
+    const x = (r() * 2 - 1) * wide,
+      y = (r() * 2 - 1) * high
+    if ((x * x) / (wide * wide) + (y * y) / (high * high) > 0.86) continue
+    const mark = r() > 0.68
+    rect(g, mark ? spark : shadow, cx + x, y, r() * 3 + 1, 1)
+    if (j % 7 === 0) rect(g, mark ? spark : shadow, cx + x + 2, y - 2, 1, 2)
+  }
+  g.restore()
+}
+
 function paving(g: Brush, style: Style) {
   const tile = canvas(80, 60),
     r = random(style.seed)
-  const stone = style.era > 1
-  rect(tile, stone ? '#b69c75' : '#e1ba75', 0, 0, 80, 60)
-  if (stone) {
-    for (let j = 0; j < 12; j++)
+  const t = districtKind(style.era, style.path ?? style.family)
+  const [bed, slab, top] = {
+    wood: ['#c9905d', '#e1ba75', '#efcf85'],
+    stone: ['#968471', '#cebd98', '#f3e3bd'],
+    industry: ['#443c40', '#786964', '#ac9981'],
+    alien: ['#27394c', '#527392', '#83abbd'],
+    arcane: ['#424769', '#71779f', '#abb8d7'],
+    savage: ['#68352e', '#b17c58', '#edb87b'],
+  }[t]
+  rect(tile, bed, 0, 0, 80, 60)
+  if (!style.era) {
+    rect(tile, slab, 0, 0, 80, 60)
+    for (let j = 0; j < 110; j++) rect(tile, r() > 0.55 ? bed : top, r() * 80, r() * 60, 2 + r() * 3, 1)
+  } else
+    for (let j = 0; j < 10; j++)
       for (let i = -1; i < 8; i++) {
         const x = i * 10 + (j % 2) * 5,
-          y = j * 5
-        const high = style.era === 3
-        rect(tile, r() > 0.45 ? (high ? '#d5bd92' : '#dabc88') : high ? '#ddc799' : '#e2c796', x, y, 9, 4)
-        if (r() > 0.34) rect(tile, high ? '#ebd9b3' : '#e8cc9c', x + 1, y, 4, 1)
+          y = 6 * j
+        rect(tile, slab, x, y, 9, 5)
+        rect(tile, top, x, y, r() > 0.4 ? 7 : 3, 1)
+        if (t === 'industry' || t === 'alien') rect(tile, top, x + 7, y + 3, 1, 1)
       }
-    if (style.family === 'arcane') {
-      for (let j = -3; j <= 3; j++) {
-        rect(tile, '#a68d80', 38 - Math.abs(j), 32 + j, 2 + 2 * Math.abs(j), 1)
-        rect(tile, style.powered ? '#ab77ba' : '#a0968a', 36 + Math.abs(j), 32 + j, 7 - 2 * Math.abs(j), 1)
-      }
-      rect(tile, '#efe5db', 38, 31, 2, 3)
-    } else if (style.family === 'industry') {
-      for (const x of [8, 48]) {
-        rect(tile, '#817d74', x, 13, 8, 1)
-        for (const dx of [1, 5]) rect(tile, '#e8d7ae', x + dx, 12, 1, 1)
-      }
-    } else if (style.family === 'savage') {
-      for (let j = 0; j < 3; j++) rect(tile, '#b47646', 43 + 3 * j, 30 - (j % 2), 2, 4)
-    }
-  } else {
-    for (let i = 0; i < 110; i++)
-      rect(tile, r() > 0.55 ? '#d5a561' : '#edc982', r() * 80, r() * 60, 2 + r() * 3, 1)
-  }
   return g.createPattern(tile.canvas, 'repeat')!
+}
+
+function inlay(g: Brush, px: number, py: number, nx: number, ny: number, t: number, style: Style) {
+  const civil = districtKind(style.era, style.path ?? style.family)
+  const p = masonry[civil]
+  if (civil === 'industry') {
+    for (const sign of [-1, 1]) {
+      const x = px + sign * nx * 6,
+        y = py + sign * ny * 6
+      if (t % 6 === 0) rect(g, p.edge, x - 4, y - 2, 9, 5)
+      rect(g, p.edge, x - 1, y - 1, 4, 4)
+      rect(g, t % 6 === 0 ? p.light : p.shine, x, y, 2, 2)
+    }
+  } else if (civil === 'alien' || civil === 'arcane') {
+    if (t % 22 === 0) {
+      for (let j = -6; j <= 6; j++) {
+        const w = 6 - Math.abs(j)
+        rect(g, p.edge, px - w - 2, py + j, w * 2 + 5, 1)
+        rect(g, p.light, px - w, py + j, w * 2 + 1, 1)
+        if (w > 1) rect(g, p.middle, px - w + 2, py + j, w * 2 - 3, 1)
+      }
+      rect(g, '#fffada', px - 1, py - 1, 3, 3)
+    }
+    for (const sign of [-1, 1]) rect(g, p.light + 'a0', px + nx * sign * 9, py + ny * sign * 9, 2, 2)
+  } else if (civil === 'savage' && t % 17 === 0)
+    for (let i = -1; i <= 1; i++) {
+      for (let y = -3; y <= 3; y++)
+        rect(g, i ? p.shine : p.edge, px + i * 4 + Math.floor(y * 0.4), py + y, 2, 1)
+    }
 }
 
 function pave(at: Vec, id: number, style: Style, built: Structure[]) {
@@ -114,7 +172,8 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
     h = id < 0 ? Math.ceil((homeHeight * 2) / resolution) : n,
     g = canvas(n, h)
   g.translate(n / 2, h / 2)
-  const stone = style.era > 1,
+  districtFloor(g, style, id < 0)
+  const stone = style.era > 0,
     bed = paving(g, style)
   if (style.era || id >= 0)
     roads((points, radius) => {
@@ -136,7 +195,7 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
             py = Math.round((b * TILT) / resolution)
           if (stone) {
             const fade = Math.min(1, (span - Math.sqrt(d2)) / 72)
-            const w = Math.round(radius * 0.53 * fade),
+            const w = Math.round(radius * 0.66 * fade),
               h = Math.round(w * TILT)
             g.fillRect(px - w, py - h, w * 2 + 1, h * 2 + 1)
           } else {
@@ -145,6 +204,13 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
               g.fillRect(px + Math.round(nx * sign * 6), py + Math.round(ny * sign * 6), 3, 2)
           }
         }
+        if (stone && style.family && radius >= 18)
+          for (let i = 0; i < steps; i++) {
+            const a = x + (i * dx) / steps - at.x,
+              b = y + (i * dy) / steps - at.y
+            if (a * a + b * b > (span - 49) ** 2) continue
+            inlay(g, Math.round(a / resolution), Math.round((b * TILT) / resolution), nx, ny, i, style)
+          }
       }
     })
   g.scale(at.x > MID.x ? -1 : 1, 1)
@@ -334,8 +400,10 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
     const [x, y] = row.roofs[0]
     smoke.push(pad(p, [x - 8, y - 45]))
   }
-  if (home && path === 'modern' && powered) {
-    smoke.push({ x: p.x - 41, y: p.y - 142 }, { x: p.x + 41, y: p.y - 129 })
+  if (home && family === 'industry' && path !== 'alien' && powered) {
+    const height = path ? 142 : 114,
+      dx = t.era === 1 ? 28 : 41
+    smoke.push({ x: p.x - dx, y: p.y - height }, { x: p.x + dx, y: p.y - height + (path ? 13 : 0) })
   }
   prior?.texture.destroy(true)
   return { texture, stamp, tick: frame.tick, people, smoke, closed }
@@ -556,6 +624,35 @@ export class Districts extends Container {
       for (let i = 0; i < view.sites.length; i++) {
         const site = view.sites[i]
         if (site.owner !== -1 && town(site)) parcel(site, site.owner, i)
+      }
+      if (!quiet && z > 0.52) {
+        for (const b of view.buildings) {
+          if (!b.hp || b.vacant || b.down || b.progress < 1) continue
+          const k = b.kind,
+            production = k === 'foundry' || k === 'factory' || k === 'smith'
+          if (!production && k !== 'barracks' && k !== 'yard' && k !== 'training' && k !== 'range') continue
+          const t = view.teams[b.owner]
+          const x = ox + b.x * z,
+            y = oy + b.y * TILT * z
+          if (x < -60 || x > w + 60 || y < -40 || y > h + 165) continue
+          const style = districtKind(t.era, t.phase >= 2 ? t.path : t.phase ? t.primary : null)
+          const top = y - 1.53 * z * ((t.era === 0 ? 16 : k === 'barracks' ? 28 : 22) + (t.era === 3 ? 5 : 0))
+          if (production || style === 'industry') {
+            this.smoke(x - 18 * z, top - 32 * z, z * 1.2, now, b.x)
+            if (k === 'factory' || k === 'foundry' || k === 'barracks')
+              this.smoke(x + 15 * z, top - 23 * z, z, now, b.y)
+          } else if (style === 'arcane' || style === 'alien') {
+            const period = ((now + Math.floor(b.x)) % 127) / 127
+            const spread = period * 8 + 12
+            this.place(
+              atlas[tile.glint],
+              x + Math.cos(6.28 * period) * spread * z,
+              top - 30 * z - period * 35 * z,
+              z,
+              0.75 * Math.sin(period * Math.PI),
+            )
+          }
+        }
       }
       this.roads(f, ox, oy, z, w, h, quiet)
       const hearth = view.teams[me].household

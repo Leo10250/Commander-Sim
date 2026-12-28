@@ -1,3 +1,4 @@
+import { SKILLS } from './skillRules'
 import {
   FIELD,
   validArmy,
@@ -269,6 +270,9 @@ function valid(s: Summary) {
       c = s.chops[side]
     if (
       !fighter(h) ||
+      (h.echoUntil !== undefined && (!Number.isInteger(h.echoUntil) || h.echoUntil < s.tick ||
+        h.echoUntil > s.tick + SKILLS.echoTicks || h.back || !h.hp || h.slot !== -1 ||
+        (s.basin?.teams[side].mastery ?? 0) < 2)) ||
       ((h.back || !h.hp || h.slot !== -1) && (s.basin?.teams[side].riposte !== undefined || s.basin?.teams[side].rallyStrike !== undefined)) ||
       h.side !== side ||
       typeof s.exposed[side] !== 'boolean' ||
@@ -316,6 +320,7 @@ function valid(s: Summary) {
         'evade',
         'hit',
         'dash',
+        'cleave',
         'horn',
         'defeat',
         'return',

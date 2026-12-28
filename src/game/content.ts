@@ -9,7 +9,7 @@ export const CLASSES = ['berserker', 'warlord', 'guardian', 'assassin', 'ranger'
 export const FAMILIES = ['industry', 'arcane', 'savage'] as const
 export const PATHS = ['modern', 'alien', 'magic', 'mythic', 'horde', 'monster'] as const
 export const ERAS = ['tribal', 'settlement', 'strongholds', 'powers'] as const
-export const MILESTONES = [0, 100, 162, 228]
+export const MILESTONES = [0, 60, 130, 205]
 export const LANDMARKS = ['foundry', 'sanctuary', 'lodge'] as const
 export const FINALS = ['factory', 'observatory', 'mageTower', 'roost', 'warCamp', 'lair'] as const
 export const TECHNIQUES = ['plating', 'enchant', 'ferocity'] as const
@@ -49,6 +49,7 @@ export const SMITH_INTERVAL = 0.9
 export const BUILDER_RATE = 1.35
 export const RECOVERY_TIME = 6
 export const FERRY_TIME = 4
+export const FIELD_HEAL_WINDOW = 4
 export const COMMIT_TICKS = 90
 export const extraSlots = (n: number) => Math.floor(n / 5)
 export const MAJOR = ['tank', 'ufo', 'dragon', 'titan', 'wizard', 'troll'] as const

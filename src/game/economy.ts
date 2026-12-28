@@ -172,6 +172,26 @@ export class RecruitmentOffice {
     const home = CAMPS[s],
       points: Vec[] = reserved?.slice() ?? [],
       front: number[] = []
+    // A door substitutes for a legal pad on the same route. Keep the rear
+    // lanes, paid-wave limit and forward split intact under siege.
+    const door = (site: number) => {
+      const post = this.b.buildings.find(a => a.site === site && a.kind === 'barracks' &&
+        a.owner === s && !a.vacant && online(a))
+      let n = 0
+      return (fallback: Vec) => {
+        while (post && n < 15) {
+          const i = n++
+          const end = {
+            x: post.x + sign(s) * [0, 18, -18, 36, -36][i % 5],
+            y: post.y + 41 + Math.floor(i / 5) * 18,
+          }
+          if (this.available(s, end, points)) return end
+        }
+        return fallback
+      }
+    }
+    const local = door(-1)
+    const remote = rally && door(this.b.sites.findIndex(q => q === rally))
     const max = rally ? Math.ceil((capacity ?? this.b.waveLimit(s)) / 2) : 0
     let forward = 0,
       back = 0,
@@ -185,7 +205,7 @@ export class RecruitmentOffice {
         if (rally && forward < max) {
           const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
           if (this.available(s, end, points)) {
-            p = end
+            p = remote!(end)
             front.push(i)
             forward++
             break
@@ -193,7 +213,7 @@ export class RecruitmentOffice {
         }
         if (lane === 'camp') {
           const end = { x: home.x + sign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
-          if (this.available(s, end, points)) p = end
+          if (this.available(s, end, points)) p = local(end)
         }
       }
       if (!p) {

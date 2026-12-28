@@ -365,7 +365,7 @@ export class Encounters {
           ) {
             mem.returning = true
             this.b.fight.stop(other)
-            this.rescue(other.id, s, soldier)
+            this.rescue(other.id, s, soldier, personal)
           }
         }
     }
@@ -631,11 +631,7 @@ export class Encounters {
         dist2(target, m) > 55 ** 2 || this.sheltered(m, target)) return
     m.hit = .22
     if (isTroop(target)) this.b.fight.hurt(target, 9, m)
-    else {
-      const parry = target.act === 'block' && target.time < .17
-      this.b.game.hitHero(target, m, 20, 3)
-      if (parry) mem.stun = .68
-    }
+    else if (this.b.game.hitHero(target, m, 20, 3) === 'parry') mem.stun = .68
   }
 
   private wagonGuard(site: number) {
@@ -784,9 +780,8 @@ export class Encounters {
       if (k === 'zombie') this.bite(mark, m)
       b.fight.hurt(mark, k === 'zombie' ? 5 + stage : k === 'guard' ? 9 : 14, m)
     } else {
-      const parry = mark.act === 'block' && mark.time < 0.17
-      b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 10 : 20, 3)
-      if (parry) {
+      const result = b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 10 : 20, 3)
+      if (result === 'parry') {
         mem.stun = 0.68
         this.rescue(m.id, side)
       }

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { field } from './fixture'
 import { EVENTS, TYPES, type EventName } from '../src/game/content'
 import { Button, MID, RETURN_TIME, dist2 } from '../src/game/model'
-import { unpack, pack } from '../src/game/wire'
+import { unpack, pack, packSeats } from '../src/game/wire'
 import { layout } from '../src/game/rampart'
 import { FROST, isWater } from '../src/game/map'
 
@@ -364,5 +364,63 @@ test('four outbreaks land at their warned points with independent callers and bo
     assert.equal(b.loot.length, loot)
     assert.equal(blue.points, reward)
     assert(unpack(pack(game)).basin!.event?.active)
+  }
+})
+
+test('only a resolved parry breaks a bite when a zombie strikes a guarding commander', () => {
+  for (const mode of ['front', 'rear', 'locked', 'invulnerable']) {
+    const { b, zombie, hero, left, input, tick, blue } = outbreak()
+    b.creatures = [zombie]
+    b.wild.bite(left[1], zombie)
+    Object.assign(hero, {
+      x: 1200, y: 930, parry: mode === 'locked' ? 0.35 : 0, invuln: mode === 'invulnerable' ? 0.18 : 0,
+    })
+    Object.assign(zombie, { x: 1225, y: 930 })
+    const mem = b.wild['state'].get(zombie)!
+    mem.cool = 0.02
+    b.wild['targets'].set(zombie, hero)
+    input({ press: Button.block, held: Button.block, aim: mode === 'rear' ? Math.PI : 0 })
+    tick(2)
+    const parry = mode === 'front'
+    assert.equal(blue.parries, Number(parry), mode)
+    assert.equal(mem.stun > 0, parry, mode)
+    assert.equal(blue.rescues, Number(parry), mode)
+    assert.equal(b.bites.length, Number(!parry), mode)
+    assert.equal(blue.renown, parry ? 5 : 0, mode)
+    assert.equal(blue.horn, parry ? 35 : 0, mode)
+    assert.equal(hero.hp, mode === 'rear' ? 590 : 600)
+  }
+})
+
+test('a delayed caller kill credits direct and dispersed rescues to the catapult, even after return', () => {
+  for (const returns of [true, false]) for (const dispersed of [false, true]) {
+    const { game, b, hero, rival, left, input, tick, blue, zombie } = outbreak()
+    const caller = b.creatures.find((m) => m.kind === 'caller')!
+    b.creatures = [caller, zombie]
+    const unit = left[0], start = { x: 1200, y: 930 }, target = { x: 1340, y: 930 }
+    b.train(unit, 'catapult')
+    Object.assign(unit, start, { wait: 0 })
+    Object.assign(hero, start)
+    Object.assign(caller, target, { hp: 1 })
+    Object.assign(zombie, { x: 1240, y: 1420 })
+    b.wild.bite(left[1], dispersed ? zombie : caller)
+    b.earn(hero, 4)
+    game.hitHero(hero, rival, 9000, 0, 'heavy')
+    tick()
+    input({ press: Button.attack, aim: 0, ground: target })
+    tick(17)
+    assert.equal(game.releases[0].variant, 'shell')
+    if (returns) hero.back = 0.001
+    tick(80)
+    assert.equal(hero.slot, returns ? -1 : 0)
+    assert.equal(b.bites.length, 1)
+    tick(5)
+    assert.equal(game.releases.at(-1)?.variant, 'impact')
+    assert.equal(caller.hp, 0)
+    assert.equal(b.bites.length, 0)
+    assert.deepEqual([blue.rescues, unit.rescues, unit.merit], [1, 1, 5])
+    assert.deepEqual([blue.renown, blue.horn, blue.mastery], [4, 28, 0])
+    for (const frame of packSeats(game).map(unpack))
+      assert.equal(frame.basin!.teams[0].promotions?.[0], undefined)
   }
 })

@@ -55,7 +55,7 @@ import {
   WALL_BODY,
   WALL_FACE,
 } from './rampart'
-import { attackShape, inShape, segment } from './weapons'
+import { attackShape, inShape, segment, shotFace } from './weapons'
 
 type Source = Infantry | Mob | Structure | Fighter
 type Impact = {
@@ -596,13 +596,13 @@ export class Skirmish {
           s,
           post,
           p,
-          post.kind === 'castle' ? 84 : 53,
-          1.05,
-          post.kind === 'castle' ? 30 : 19,
+          post.kind === 'castle' ? 84 : 61,
+          0.85,
+          post.kind === 'castle' ? 38 : post.kind === 'bastion' ? 20 : 27,
           post,
         )
       ) {
-        this.nextGun.set(post, g.tick + (post.kind === 'bastion' ? 275 : 193))
+        this.nextGun.set(post, g.tick + (post.kind === 'bastion' ? 120 : 84))
       }
     }
     const keep = b.sites[2],
@@ -699,6 +699,40 @@ export class Skirmish {
 
   // Weapon selection changes the actual arc/line used for both rendering and
   // collision. A narrow arrow stops at its first victim. A heavy arrow pierces.
+  // Resolve once at the actual landing point, after both players have moved.
+  dashSlash(h: Fighter) {
+    const b = this.b, g = b.game, s = h.side, other = foe(s)
+    const rank = b.teams[s].mastery
+    if (!rank || !h.hp || h.back || h.slot !== -1) return
+    const reach = rank >= 3 ? SKILLS.whirlwindReach : SKILLS.slashReach
+    const power = rank >= 3 ? SKILLS.whirlwindPower : SKILLS.slashPower
+    g.emit('cleave', s, h, h.dir, reach)
+    const inside = (v: Vec) => dist2(h, v) <= reach ** 2 && !this.blocked(h, v, s)
+    let contact = false, earned = 0
+    for (const u of b.units(other)) {
+      if (!u.hp || (TYPES[u.kind].air && !u.retiring) || !inside(u)) continue
+      contact = true
+      if (this.hurt(u, power, h, true)) {
+        h.kills++
+        earned++
+      }
+    }
+    for (const m of b.creatures) {
+      if (!m.hp || m.kind === 'drake' || m.kind === 'saucer' || !inside(m)) continue
+      contact = true
+      if (b.wild.damage(m, power, s, false, true)) {
+        h.kills++
+        if (m.kind !== 'zombie') earned++
+      }
+    }
+    const enemy = g.heroes[other]
+    if (enemy.hp && inside(enemy)) {
+      contact = g.hitHero(enemy, h, Math.round(power * 0.65), 5, 'special') === 'hit' || contact
+      if (!enemy.back && !enemy.hp) b.gain(s)
+    }
+    if (contact) b.earn(h, 1 + earned)
+  }
+
   strike(h: Fighter, move: Strike, power: number) {
     const b = this.b,
       g = b.game,
@@ -717,7 +751,17 @@ export class Skirmish {
       body && move === 'light' ? bodyAction(body.kind, t, !!activeTechnique(b, s), h.hp) : undefined
     const ram = role?.attack === 'ram'
     const shove = move === 'bash' && !!body && TYPES[body.kind].attack !== 'melee'
-    const inRange = (p: Vec, r = 0) => inShape(h, h.dir, p, spec, r) && !this.blocked(h, p, s)
+    const dx = Math.cos(h.dir),
+      dy = Math.sin(h.dir)
+    const beyond = { x: h.x + dx * spec.reach, y: h.y + dy * spec.reach }
+    const depth = (v: Vec) => dx * (v.x - h.x) + dy * (v.y - h.y)
+    const front = (v: Vec, r: number) => shotFace(h, dx, dy, spec, v, r)
+    const campPoint = shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
+    // A closed camp still stops a shaft. An exposed one accepts damage
+    // only as the first contact, never as a free piercing siege hit.
+    const barrier = shot && campPoint ? depth(campPoint) : Infinity
+    const inRange = (p: Vec, r = 0) =>
+      inShape(h, h.dir, p, spec, r) && (!shot || depth(p) < barrier) && !this.blocked(h, p, s)
     power = role ? role.power : strikePower(h, move, t, g.tick)
     if (whole && move === 'heavy') {
       for (const l of b.loot)
@@ -731,30 +775,6 @@ export class Skirmish {
         hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
     if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
-    const dx = Math.cos(h.dir),
-      dy = Math.sin(h.dir)
-    const beyond = { x: h.x + dx * spec.reach, y: h.y + dy * spec.reach }
-    const depth = (v: Vec) => dx * (v.x - h.x) + dy * (v.y - h.y)
-    const front = (v: Vec, r: number) => {
-      const across = (v.x - h.x) * dy - (v.y - h.y) * dx
-      const along = depth(v)
-      if (Math.abs(across) > r + spec.lane || along < -r || along > spec.reach + r) return
-      // Prefer the centre ray. On a graze choose a point on the circle
-      // inside the finite lane, rather than the unreachable centre.
-      const ray = (shift: number) => {
-        const gap = r * r - (across - shift) ** 2
-        if (gap < 0) return
-        const near = Math.sqrt(gap)
-        if (along + near < 0) return
-        const d = Math.max(0, along - near)
-        if (d * d + shift * shift > spec.reach ** 2) return
-        return { x: h.x + d * dx + shift * dy, y: h.y + d * dy - shift * dx }
-      }
-      const middle = ray(0)
-      if (middle) return middle
-      const side = along <= 0 ? across : across * Math.max(0, 1 - r / Math.hypot(across, along))
-      return ray(Math.max(-spec.lane, Math.min(spec.lane, side)))
-    }
     const contactPoint = (post: Structure) => {
       const aim = strikeContact(post, h, h.dir, structureSpec.reach)
       if (shot && !edgeOf(post)) {
@@ -783,6 +803,7 @@ export class Skirmish {
       const radius = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
       if (
         at &&
+        (!shot || depth(at) < barrier) &&
         ((shot && !edgeOf(post)) || inShape(h, h.dir, at, structureSpec, radius)) &&
         !this.blocked(h, at, s, post)
       )
@@ -792,10 +813,10 @@ export class Skirmish {
     const order = (v: (typeof hits)[number]) => (shot ? depth(point(v)) : dist2(h, point(v)))
     hits.sort((a, c) => (ram && 'site' in a !== 'site' in c ? ('site' in a ? -1 : 1) : order(a) - order(c)))
     const target = hits.length ? point(hits[0]) : beyond
-    const campPoint = shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
     const camp = shot
       ? !!campPoint && (!stop || depth(campPoint) < depth(stop)) && !this.blocked(h, campPoint, s)
       : inShape(h, h.dir, CAMPS[other], structureSpec, CAMP_RADIUS) && !this.blocked(h, CAMPS[other], s)
+    if (shot && camp && hits.length) stop = campPoint
     const technique = move === 'light' ? readyJ(h, t, g.tick) : 0
     if (technique & 1) t.riposte = undefined
     if (technique & 2) t.rallyStrike = undefined
@@ -943,7 +964,7 @@ export class Skirmish {
                   ? 'shot'
                   : 'arrow'
               : 'slash'
-      if (pierces && end === stop) outcome = 'wall'
+      if (pierces && end === stop) outcome = stop === campPoint ? 'block' : 'wall'
       if (pierces && end === beyond && !(camp && !hits.length)) outcome = 'miss'
       g.feed.add(g.round, g.tick, from, end, {
         variant,

@@ -1,6 +1,6 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
-import { TYPES, machine, isSupport } from './content'
+import { FIELD_HEAL_WINDOW, TYPES, machine, isSupport } from './content'
 import { dist2, facing, type Vec } from './model'
 
 // A field healer triages a fresh hit, without the sustained rest, armor
@@ -19,7 +19,7 @@ export function patient(b: Basin, u: Infantry, origin:Vec=u, dir?:number) {
       body.major ||
       v.hp >= body.hp ||
       !v.hp ||
-      now - (v.struckAt ?? -1000) > 240 ||
+      now - (v.struckAt ?? -1000) > FIELD_HEAL_WINDOW * 60 ||
       now - (v.tendedAt ?? -1000) < 62
     )
       return

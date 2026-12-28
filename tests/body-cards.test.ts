@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { KINDS, TYPES } from '../src/game/content'
+import { FIELD_HEAL_WINDOW, KINDS, TYPES } from '../src/game/content'
 import { bodyAction } from '../src/game/weapons'
 import { RANKS } from '../src/game/skillRules'
 import {
@@ -28,6 +28,11 @@ test('the action row and inspection rebind to every eligible soldier and back to
     assert.ok(combatArt(icon).includes('<path'), kind)
     assert.ok(card.length > 0 && !/undefined|NaN/.test(card), kind)
     assert.ok(bodyHint(hero, false).includes(primaryVerb(kind)), kind)
+    if (TYPES[kind].attack === 'heal') {
+      const limit = FIELD_HEAL_WINDOW + 's'
+      assert.ok(card.includes(limit), kind)
+      for (const auto of [true, false]) assert.ok(bodyHint(hero, auto).includes(limit), kind)
+    }
     if (TYPES[kind].attack !== 'melee') {
       assert.notEqual(icon, 'attack', kind)
       assert.equal(combatIcon('bash', hero), 'shove', kind)
