@@ -350,8 +350,8 @@ function building(k: Exclude<Building, Project>): Entry {
 }
 const land: Record<SiteName | 'camp', Pair> = {
   camp: [
-    'Your army’s home. Destroy the other camp to win. Higher camp health wins at 20 min.',
-    '军队的家园。摧毁对方主营获胜。20 分钟时比较主营生命。',
+    'Your army’s home. Destroy the rival camp to win. Solo Expanding army has no time limit.',
+    '军队的家园。摧毁敌方主营获胜。单人扩军模式不限时。',
   ],
   ashwick: [
     'Forward rally, construction and safe return. Gains a second ordinary slot in III.',

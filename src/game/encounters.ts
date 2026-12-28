@@ -342,7 +342,7 @@ export class Encounters {
       this.schedule('giants',12)
     }
     if (!b.event) {
-      const pending = this.clock.due(sec, this.intro)
+      const pending = this.clock.due(sec, this.intro, b.game.soloGrowth)
       if (pending) this.announce(pending)
     }
     const event = b.event

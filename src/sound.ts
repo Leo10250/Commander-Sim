@@ -93,6 +93,13 @@ export class Sound {
     this.sweep(1760, 1680, 0.18, 0.08)
   }
 
+  thunder() {
+    this.sweep(5800, 480, .16, .55, 'noise')
+    this.sweep(195, 29, .72, .88, 'triangle', .04)
+    this.sweep(680, 68, .96, .72, 'noise', .08)
+    this.sweep(170, 39, .86, .44, 'noise', .24)
+  }
+
   private major(k:Kind, volume:number){
     switch(k){
       case 'tank':
@@ -267,7 +274,22 @@ export class Sound {
       this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
-      const { relic, legend } = teamNow
+      const { relic, legend, crown } = teamNow
+      if (crown && crown.at > last.tick) {
+        // The chest snaps open and the blades draw out one by one.
+        this.sweep(247, 54, .28, .38, 'triangle')
+        this.sweep(390, 3790, .47, .26, 'noise', .06)
+        for (let i = 0; i < 3; i++) {
+          this.sweep(790, 2370, .32, .18, 'triangle', .12 + i * .113)
+          this.sweep(1810 + i * 11, 1805, .86, .10, 'sine', .21 + i * .113)
+        }
+      }
+      if (crown?.volley && crown.volley.at > last.tick) {
+        const heavy = crown.volley.heavy
+        this.sweep(520, 4400, .16, .23, 'noise')
+        this.sweep(2610, 470, heavy ? .42 : .25, .13, 'triangle', .06)
+        if (heavy) this.sweep(190, 40, .44, .46, 'triangle', .07)
+      }
       if (teamNow.chosenAt && teamNow.chosenAt > last.tick) {
         const tone = teamNow.primary === 'arcane' ? 1120 : teamNow.primary === 'industry' ? 490 : 185
         this.sweep(160, 43, .45, .17, 'triangle')

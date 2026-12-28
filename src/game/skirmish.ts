@@ -1,5 +1,6 @@
 import { giantSlam, isBlockade, scatter } from './giants'
 import { campVolley } from './perimeter'
+import { releaseBlades } from './crown'
 import { dawnShield } from './legendCombat'
 import { TOWER_STUN } from './combinations'
 import { bodyGuide } from './aim'
@@ -1021,6 +1022,7 @@ export class Skirmish {
         t.rageUntil = g.tick + SKILLS.rageTime * 60
       }
     }
+    if (move === 'light' || move === 'heavy') releaseBlades(b, h, move === 'heavy')
     if (move === 'rush' && skill === 'ranger')
       this.warn('trap', s, h, h, SKILLS.trapRadius, SKILLS.trapTime, SKILLS.trapPower)
     if (move === 'bash' && skill === 'guardian')

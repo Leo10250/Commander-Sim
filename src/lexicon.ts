@@ -281,7 +281,7 @@ export const labels = {
   retrained: ['Special unit ready', '主力单位已就绪'],
   nextEra: ['New era', '进入新时代'],
   noTarget: ['Move closer to a marked site', '请靠近有标记的地块'],
-  playtest: ['Enemy Empire', '敌国崛起'],
+  playtest: ['The Art of Command', '统兵之道'],
   outfit: ['Commander equipment', '统帅装备'],
   equipment: ['Equipment', '装备'],
   weapon: ['Weapon', '武器'],

@@ -51,6 +51,15 @@ export const phrases = {
     'Scout the fog. Find and destroy the enemy camp.',
     '派遣斥候，探索迷雾，找到并攻破敌营。',
   ],
+  objectiveSoloGrowth: [
+    'Build a kingdom. Destroy the rival camp. No time limit.',
+    '建立王国，攻破敌方主营。没有时间限制。',
+  ],
+  fieldCommandKey: ['Pause to command in solo Expanding army', '单人扩军模式下暂停指挥'],
+  fieldCommandTip: [
+    'Drag over soldiers, then click a village to take and hold it. Press Tab again to fight elsewhere.',
+    '框选士兵，再点击村庄，让他们夺取并驻守。再按 Tab，亲自率领主力去别处征战。',
+  ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
     'March with Shift. F builds at flags. T sends a squad. Tap 1 for the main army, hold 1 for all.',
@@ -216,8 +225,8 @@ export const phrases = {
     '统帅阵亡后，操控最近的地面士兵，30 秒后统帅回归。按 I 查看当前兵种技能。无兵可用时，在我方主营等待援军。军团战只看主营生命值判定胜负。',
   ],
   winTip: [
-    'Compare camp health after 20 minutes or commander health after a 10-minute duel. Ties are draws.',
-    '军团战限时 20 分钟，比较主营生命值。单挑限时 10 分钟，比较统帅生命值。相同则为平局。',
+    'Solo Expanding army ends when a camp falls. Other army battles compare camp health at 20 minutes. Duels compare commander health at 10 minutes.',
+    '单人扩军模式打到一方主营被摧毁为止。其他军团战在 20 分钟时比较主营生命值，单挑在 10 分钟时比较统帅生命值。',
   ],
   combat: ['Combat', '战斗'],
   trackpad: ['Keyboard & trackpad', '键盘和触控板'],

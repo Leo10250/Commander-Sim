@@ -613,6 +613,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const pin=t1.pin
     const spots:([Vec|null,string])[]=[[pin,'4 · '+t1.pinned]]
     for(const [i,q] of t1.squads.entries())if(q){
+      if(f.soloGrowth && q.banner) continue
       if(s===me)spots.push([q, (i+1)+' · '+q.left])
       if(dist2(q.center,q)>145**2 || s!==me)text(q.center,-30,'⚑ '+(i+1),s===me?gold:lights[s],13)
     }

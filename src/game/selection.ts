@@ -42,9 +42,10 @@ export function destination(
   v: BasinView,
   s: Side,
   h: Fighter,
-  enemies: Unit[],
+  enemies: (Vec & { hp: number })[],
   pointer: Vec,
   canReturn = false,
+  known?: (p: Vec) => boolean,
 ): Destination {
   pointer = { x: clamp(pointer.x, 34, FIELD.width - 34), y: clamp(pointer.y, 34, FIELD.height - 34) }
   let best = Infinity
@@ -56,7 +57,7 @@ export function destination(
     target = { mission, site, post, x: p.x, y: p.y }
   }
   for (const [i, p] of v.sites.entries())
-    consider(p, p.owner === s ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
+    if (!known || known(p)) consider(p, p.owner === s ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
   for (const [i, p] of v.buildings.entries()) {
     if (!p.hp || p.vacant) continue
     const defend = p.owner === s
@@ -68,11 +69,11 @@ export function destination(
       i,
     )
   }
-  consider(CAMPS[foe(s)], 'attack', 133)
+  if (!known || known(CAMPS[foe(s)])) consider(CAMPS[foe(s)], 'attack', 133)
   consider(CAMPS[s], 'guard', 103)
   if (canReturn && h.hp && dist2(h, pointer) < 33 ** 2 && best > 14 ** 2) consider(h, 'return', 33)
   if (target) return target
-  let nearest: Unit | undefined
+  let nearest: Vec | undefined
   for (const u of enemies)
     if (u.hp && dist2(pointer, u) < 56 ** 2 && dist2(pointer, u) < best) {
       best = dist2(pointer, u)

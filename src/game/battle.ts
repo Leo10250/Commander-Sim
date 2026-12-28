@@ -8,6 +8,7 @@ import { armoring, cooldown, recovery, SKILLS, styleBlock } from './skillRules'
 import { Basin } from './basin'
 import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
 import { bodyGuide, screenedByCamp } from './aim'
+import { BLADE_REACH } from './crown'
 import { attackShape, bodyAction, controlledSpeed, inShape, steerTank } from './weapons'
 import { contact, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, waypoint } from './map'
@@ -138,6 +139,7 @@ export class Battle {
   readonly releases = this.feed.items
   readonly size: ArmySize
   readonly growth: boolean
+  get soloGrowth() { return this.solo && this.growth }
   readonly round: number
   tick = 0
   outcome: Outcome = null
@@ -147,7 +149,7 @@ export class Battle {
   private botHold = 0
   private botGuard = 0
 
-  constructor(size: ArmySize, round = 1, scenario?: Scenario) {
+  constructor(size: ArmySize, round = 1, scenario?: Scenario, private solo = false) {
     if (scenario?.growth !== undefined && (scenario.growth !== true || size !== 40))
       throw new RangeError('Invalid growth opening')
     this.growth = scenario?.growth === true
@@ -477,13 +479,16 @@ export class Battle {
       chosen = -1,
       result: number | null = null
     const shape = attackShape(h, 'light')
+    const crown = !h.back && this.basin?.teams[h.side].crown
     const consider = (v: Vec, id: number, radius = 0) => {
       const obstacle='site' in v?v as import('./content').Structure:undefined
       if(obstacle)v=contact(obstacle,h)
       const line = shape.lane > 0
       if (line && Math.cos(angle - facing(h, v)) < 0.55) return
       const heading = keyboard && line ? facing(h, v) : angle
-      if (!inShape(h, heading, v, shape, radius) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
+      const blade = crown && !obstacle && id !== 1002 && dist2(h, v) < BLADE_REACH ** 2 &&
+        Math.cos(angle - facing(h, v)) > (keyboard ? .5 : .995)
+      if ((!blade && !inShape(h, heading, v, shape, radius)) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
       if (line && screenedByCamp(h, v, heading, shape)) return
       const d = id === m.target ? -1 : dist2(h, v)
       if (d < best) {
@@ -500,7 +505,7 @@ export class Battle {
     }
     if (this.heroes[other].hp > 0) consider(this.heroes[other], 1001)
     for (const u of this.army.troops[other])
-      if (u.hp && (!TYPES[u.kind].air || shape.lane || u.retiring > 0)) consider(u, u.slot)
+      if (u.hp && (crown || !TYPES[u.kind].air || shape.lane || u.retiring > 0)) consider(u, u.slot)
     if (this.exposed[other]) consider(CAMPS[other], 1002, CAMP_RADIUS)
     if(chosen===-1)h.guide=undefined
     m.target = chosen
@@ -978,8 +983,9 @@ export class Battle {
     this.input(1, cmd)
   }
 
-  advance(solo = false) {
+  advance(solo = this.solo) {
     if (this.outcome !== null) return
+    this.solo = solo
     this.tick++
     this.feed.expire(this.tick)
     if (this.basin) for (const t of this.basin.teams) expireJ(t, this.tick)
@@ -1045,7 +1051,7 @@ export class Battle {
     if(this.tick%2)this.basin?.land.safety.sampleHeroes()
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
-    if (!a || !b || this.tick >= 60 * duration(this.size)) {
+    if (!a || !b || (!this.soloGrowth && this.tick >= 60 * duration(this.size))) {
       this.outcome = a === b ? 'draw' : a > b ? 0 : 1
       if (this.basin) for (const s of SIDES) {
         // Maneuvers on the final tick can destroy production after income.

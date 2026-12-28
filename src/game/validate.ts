@@ -233,6 +233,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
   for (const t of v.teams) {
     if (
       !t ||
+      t.crown !== undefined ||
       !readPlan(t.plan) ||
       (t.policy !== undefined && !integer(t.policy,0,2)) ||
       (t.gear !== undefined && !integer(t.gear,0,2)) ||
@@ -346,7 +347,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.action !== null && !ACTIONS.includes(t.action)) ||
       (t.pin !== null && !point(t.pin)) ||
       !list(t.squads,3) || t.squads.length!==3 ||
-      !t.squads.every(q=>q===null||(point(q)&&point(q.center)&&
+      !t.squads.every(q=>q===null||(point(q)&&q.banner===undefined&&point(q.center)&&
         (q.scout===undefined||q.scout===true)&&MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
         integer(q.site,-1,9)&&integer(q.post,-1,v.buildings.length-1)&&
         (q.landingTarget===undefined||integer(q.landingTarget,-1,v.buildings.length-1))&&

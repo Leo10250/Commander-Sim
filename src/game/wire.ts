@@ -25,7 +25,7 @@ import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './selection'
 import { recordPositions } from './reviewPositions'
-import { MISSIONS, BASH_STYLES, LEGENDS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
+import { ARMY_DURATION, MISSIONS, BASH_STYLES, LEGENDS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, OPENING, type MusterView } from './muster'
@@ -37,14 +37,15 @@ const decode = new TextDecoder('utf-8', { fatal: true })
 
 // Numeric input bounds and edge masking are applied even in a private room.
 // Never use a peer-provided position, hit result or timer as a guest command.
-export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
+export function cleanInput(v: Partial<Input> | null | undefined, soloGrowth = false): Input | null {
   if (!v || !Number.isFinite(v.dx) || !Number.isFinite(v.dy)) return null
   const pointAim = v.ground
   if (pointAim !== undefined && (!pointAim || !Number.isFinite(pointAim.x) || !Number.isFinite(pointAim.y) || !Number.isFinite(v.aim))) return null
   const dx = clamp(v.dx!, -1, 1),
     dy = clamp(v.dy!, -1, 1)
   if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >= MAX_BUILDINGS || v.interact || v.project)) return null
-  const revision=(n:number|undefined,max=72000)=>n===undefined||(Number.isInteger(n)&&n>=0&&n<=max)
+  const lastTick = soloGrowth ? Number.MAX_SAFE_INTEGER : ARMY_DURATION * 60
+  const revision=(n:number|undefined,max=lastTick)=>n===undefined||(Number.isInteger(n)&&n>=0&&n<=max)
   if(v.editSerial!==undefined && (v.edit===undefined||v.edit<0||!revision(v.editSerial,1_000_000)||!v.editSerial))return null
   // Site-based technology orders belonged to the old protocol. The only
   // valid civilization command is a content key with no map coordinates.
@@ -65,7 +66,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (v.invoke !== undefined && v.invoke !== true) return null
   const discovery=v.discover
   if(discovery!==undefined&&(!discovery||!DISCOVERIES.includes(discovery.kind)||
-    !Number.isInteger(discovery.id)||discovery.id===0||discovery.id< -80||discovery.id>10000||
+    !Number.isSafeInteger(discovery.id)||discovery.id===0||(!soloGrowth&&(discovery.id< -80||discovery.id>10000))||
     (discovery.id<0)!==(discovery.kind==='bloodRite')))return null
   const work=v.works
   if(work!==undefined&&(!work||!WORKS.includes(work.action)||work.action==='cancelProject'||
@@ -74,7 +75,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
       : work.purpose!==undefined)||
     !Number.isInteger(work.site)||work.site< -1||work.site>9||
     !Number.isInteger(work.slot)||work.slot< -1||work.slot>=MAX_BUILDINGS||
-    !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
+    !Number.isInteger(work.raised)||work.raised<0||work.raised>lastTick||
     !Number.isInteger(work.serial)||work.serial<0||work.serial>1_000_000))return null
   const point = v.dispatch
   if (point && point !== true && point.scout !== undefined &&
@@ -111,7 +112,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if([style,discovery,v.awaken,v.invoke,work,v.lineage,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
     (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
-    (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
+    !revision(point.stamp)||
     (point.share!==undefined&&!SHARES.includes(point.share))||
     (point.op!==undefined&&point.op!=='reinforce'&&point.op!=='recall'&&point.op!=='create'&&point.op!=='retarget'&&point.op!=='send')))return null
   const dispatch =
@@ -150,7 +151,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
 function fighter(h: Fighter) {
   return (
     !!h &&
-    Number.isInteger(h.life) && h.life >= 0 && h.life <= 72000 &&
+    Number.isInteger(h.life) && h.life >= 0 && h.life <= ARMY_DURATION * 60 &&
     ['light', 'heavy', 'bash', 'rush', 'idle', 'dash', 'block', 'stagger', 'windup', 'dead'].includes(h.act) &&
     typeof h.moving === 'boolean' &&
     ORDERS.includes(h.order) &&
@@ -514,6 +515,16 @@ function growthRoster(s: Summary, armies: Pair<Unit[]>) {
 }
 
 export function unpack(data: ArrayBuffer): Frame {
+  return decodeFrame(data, false)
+}
+
+// The caller selects this path only for the local expanding-army worker.
+// A room packet cannot opt into it by supplying fields in its header.
+export function unpackSolo(data: ArrayBuffer): Frame {
+  return decodeFrame(data, true)
+}
+
+function decodeFrame(data: ArrayBuffer, soloGrowth: boolean): Frame {
   if (data.byteLength < 3 || data.byteLength >= MAX_PACKET) throw new Error('Bad frame size')
   const view = new DataView(data)
   const length = view.getUint16(0)
@@ -522,7 +533,10 @@ export function unpack(data: ArrayBuffer): Frame {
   // Rampart validation must use the same seeded geometry on both seats.
   const seed=s?.basin?.worldSeed, previous=atlas.seed
   if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff) configureWorld(seed)
-  if (!valid(s) || data.byteLength !== length + 2 + rosterBytes(s)) {
+  // Local orders can change a roster between ticks. The peer schema assumes
+  // a settled tick and bounds all timestamps and event IDs to one round.
+  const accepted = soloGrowth ? s?.growth === true && !!s.basin : valid(s)
+  if (!accepted || data.byteLength !== length + 2 + rosterBytes(s)) {
     if (atlas.seed !== previous) configureWorld(previous)
     throw new Error('Bad frame')
   }
@@ -568,6 +582,6 @@ export function unpack(data: ArrayBuffer): Frame {
       i += bytes(s)
     }
   }
-  if (s.growth && !growthRoster(s, armies)) throw new Error('Bad growth roster')
-  return { ...s, armies }
+  if (s.growth && !soloGrowth && !growthRoster(s, armies)) throw new Error('Bad growth roster')
+  return { ...s, armies, soloGrowth: soloGrowth || undefined }
 }

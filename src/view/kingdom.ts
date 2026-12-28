@@ -58,7 +58,10 @@ export class KingdomPanel {
     }
     const away = posted - here
     label(this.row.children[1], say('Home ','驻守 ') + here + (away ? ' +'+away+'↗' : ''))
-    label(this.row.children[2], say('Field ','在外 ') + (f.count[s] - posted))
+    const field = f.count[s] - posted
+    const detached = t.squads.reduce((n,q) => n + (q?.left ?? 0), 0)
+    label(this.row.children[2], f.soloGrowth ? say('Column ','主力 ') + Math.max(0, field - detached) :
+      say('Field ','在外 ') + field)
     label(this.row.children[3], t.gear === 2 ? say('Masterwork','精良') : t.gear ? say('Steel','钢铁') : '')
     const disabled = !h.hp || t.editing >= 0
     for (const [i, button] of this.modes.entries()) {

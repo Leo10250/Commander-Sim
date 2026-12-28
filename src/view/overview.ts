@@ -1,11 +1,11 @@
-import { duration, SHARES, type Assignment, type Share } from '../game/content'
+import { SHARES, type Assignment, type Share } from '../game/content'
 import { FERRY_SITE, crossingPlan } from '../game/ferry'
 import { PIERS } from '../game/map'
 import { previewMission, sameMission, type MissionPreview, type MissionRoute } from '../game/mission'
 import { frontier, hiddenGoal, revisit, scoutPreview } from '../exploration'
 import { visibility } from '../game/vision'
 import { worldName } from '../game/atlas'
-import { CAMPS, CAMP_HP, FIELD, homeBank, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, CAMP_HP, FIELD, homeBank, clamp, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { RouteAtlas } from '../game/routes'
 import { t, zh } from '../i18n'
 import { suggestedTarget } from '../tactics'
@@ -15,7 +15,7 @@ import { chartFire, lit } from './mapFog'
 import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
 import { raidText } from './disruption'
 import { danger } from './guidance'
-import { join, pct, say, siteName } from './insight'
+import { battleClock, join, pct, say, siteName } from './insight'
 import { raidLocations } from './raidMap'
 import {
   assignmentStatus,
@@ -576,7 +576,7 @@ export class Overview {
       'clock',
       join(
         say('World · ', '世界 · ') + sky(v.stage),
-        clock(Math.ceil(duration(f.size) - f.tick / 60)),
+        battleClock(f),
         say('Era ', '时代 ') + ['I', 'II', 'III', 'IV'][team.era],
       ),
     )

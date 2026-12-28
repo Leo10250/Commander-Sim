@@ -4,6 +4,8 @@ import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
 import { wildArt, wildGround } from './wildArt'
 import { Shroud } from './shroud'
+import type { Command } from './command'
+import { drawStorm } from './stormBanner'
 import {library} from './library'
 import { dusk, Weather } from './weather'
 import { giantScale, callerScale } from './dreadArt'
@@ -193,6 +195,11 @@ export class World {
     this.districts.locate(p)
   }
 
+  centerHero() {
+    const h=this.current?.heroes[this.side]
+    if(h) this.cam={x:h.x,y:h.y}
+  }
+
   zoomBy(amount: number) {
     this.targetZoom = clamp(this.targetZoom * Math.exp(amount), 0.58, 1.88)
   }
@@ -284,7 +291,7 @@ export class World {
     this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false, masks?: readonly DOMRectReadOnly[]) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false, masks?: readonly DOMRectReadOnly[], command?:Command) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
@@ -294,10 +301,12 @@ export class World {
     this.last = now
     const age = Math.max(0, now - this.at)
     const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
-    const shake = reduced ? 0 : this.effects.shake(now)
-    const z = this.scale
-    const ox = Math.round(this.width / 2 - this.cam.x * z + shake)
-    const oy = Math.round(this.height / 2 - this.cam.y * TILT * z + shake * 0.42)
+    const free = command?.open ? command.view(dt) : undefined
+    const shake = reduced || free ? 0 : this.effects.shake(now)
+    const z = free?.z ?? this.scale
+    const eye = free ?? this.cam
+    const ox = Math.round(this.width / 2 - eye.x * z + shake)
+    const oy = Math.round(this.height / 2 - eye.y * TILT * z + shake * 0.42)
     if (visible && f.basin && !inset) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
@@ -552,7 +561,20 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset, masks)
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks)
+    if (command) {
+      this.overlay.save()
+      this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
+      drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
+      this.overlay.restore()
+    }
     this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
+    if(command && !inset) {
+      this.overlay.save()
+      this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
+      command.draw(this.overlay,f,ox,oy,z,now,reduced)
+      this.overlay.restore()
+      command.front?.draw(f,this.floor.texture.source.resource,this.figures,this.shroud,reduced)
+    }
   }
 }

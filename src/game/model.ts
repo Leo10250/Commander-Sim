@@ -239,7 +239,7 @@ export type Summary = {
   releases: Release[]
   fx: Effect[]
 }
-export type Frame = Summary & { armies: Pair<Unit[]> }
+export type Frame = Summary & { armies: Pair<Unit[]>; soloGrowth?: true }
 export const clock = (seconds: number) =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds) % 60).padStart(2, '0')
 

@@ -120,6 +120,7 @@ function fieldPlan(s: Setup) {
 
 export function lobby(s: Setup, auto: boolean) {
   const joined = s.linked === 'connected'
+  const soloGrowth = s.solo && s.growth
   const seat = (h: boolean) => {
     const me = h === s.host
     const label = h ? 'host' : 'guest'
@@ -159,13 +160,13 @@ export function lobby(s: Setup, auto: boolean) {
     s.solo ? 'solo' : 'private',
     `<div class="room-side">${seatInfo}
       <div class="brief"><span class="arena-art">${s.size ? thumbnail('capital', 1, 2) : miniFigure('sword', 1, false, 0, true)}</span>
-        <div><b>${t(s.size ? 'armyName' : 'duelName')} · ${t('arena')}</b>
-        <p>${t(s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
+        <div><b>${soloGrowth ? t('playtest') : join(t(s.size ? 'armyName' : 'duelName'), t('arena'))}</b>
+        <p>${t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.solo && s.growth ? `<p class="relic-hint"><b>◆ ${say('Enemy Empire', '敌国崛起')}</b> ${say('B pauses to build. Develop a village for a second ram. Both sides see walled towns on M. Stop raids at their source. Press 3 near a gate to breach.', 'B 暂停建造。发展村庄可增训冲车。M 查看双方城镇，夺取敌方据点阻止突袭。在城门附近按 3 破城。')}</p>` :
+      ${soloGrowth ? `<p class="relic-hint"><b>◆ ${say('Tab freezes time.', '按 Tab 暂停指挥。')}</b> ${t('fieldCommandTip')}</p>` :
         s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
@@ -206,10 +207,11 @@ export function guide() {
     },
     {
       label: t('army'),
-      aside: row(t('dispatch'), ['mapGuide', 'dispatchTip']),
+      aside: row(t('dispatch'), ['fieldCommandTip', 'mapGuide', 'dispatchTip']),
       art: miniFigure('archer'),
       keys: [
         item('Shift + W A S D', 'march'),
+        item('Tab', 'fieldCommandKey'),
         item('1 / 2 / 3', 'explainOrders'),
         item('4', 'pinKey'),
         item('M', 'mKey'),
@@ -386,7 +388,7 @@ function turningPoints(f: Frame, s: Side) {
 export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host: boolean) {
   const result = f.outcome === 'draw' ? 'draw' : f.outcome === side ? 'victory' : 'defeat'
   const detail: Word =
-    f.tick >= duration(f.size) * 60
+    !(solo && f.growth) && f.tick >= duration(f.size) * 60
       ? 'timeUp'
       : result === 'draw'
         ? 'tied'

@@ -10,11 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Can I send part of my army to hold a village, then enjoy fighting somewhere else without babysitting them?**
+**The Art of Command** · Solo expanding army. The rival keeps building and raiding until a camp falls. There's no match deadline.
 
-- **Playable now** — Enemy Empire (`2e03eaa`). Random worlds, fog, dangerous encounters, settlements, rival expansion, raids and sieges. The solo battle still has a 20-minute limit.
-- **Leo's playtest** — Keep the rival. The army feels tethered to the commander. The busy HUD and paused panels compete with the battlefield. Chests barely register.
-- **Try next** — *The Art of Command*. Give solo play room to breathe without a match deadline. Try a cleaner battlefield and direct squad orders. A paused free camera, drag selection and one contextual click are possibilities. Surprise us with a better way if you find one.
+- **Leo's last playtest** — Keep the rival. The army felt tethered to the commander, the HUD and paused panels crowded the battlefield, and chests barely registered.
+- **Try it** — Press **Tab**, drag over soldiers or keep the half already selected, click Ashwick, then press **Tab** to resume. Hunt down the Crown of Blades while Osprey takes the village. Hover over their name to watch the fight. Once their banner is planted, click their name and press **Space** to Thunderstep into battle.
+- **Open question** — When you see Osprey fighting across the map, do you trust them enough to keep adventuring?
 
 ## Play locally
 

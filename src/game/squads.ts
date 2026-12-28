@@ -1,5 +1,7 @@
 import type { Basin } from './basin'
+import type { Infantry } from './army'
 import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } from './content'
+import { followContact, stormBanner } from './fieldCommand'
 import { startCrossing } from './ferry'
 import { captureNeeded, snap, isWater, BANK } from './map'
 import { retreatAt, verifyMission } from './mission'
@@ -134,6 +136,8 @@ export function updateSquads(b: Basin, s: Side) {
     const q = t.squads[i]
     if (!q) continue
     const id = i + 1
+    if (q.banner) followContact(b, s, q)
+    let bearer: Infantry | undefined
     let n = 0,
       x = 0,
       y = 0,
@@ -156,7 +160,10 @@ export function updateSquads(b: Basin, s: Side) {
       if (q.scout && q.mission !== 'return' && !repelled)
         repelled = body.hurt > 0 || intercepted(b, s, body)
       if (!TYPES[u.kind].air) ground++
-      if (dist2(body, q) < 112 ** 2) near++
+      if (dist2(body, q) < 112 ** 2) {
+        near++
+        if (q.banner && !bearer && u.hp && !b.navigation.cuts(u, q, s)) bearer = u
+      }
       if (body.hurt > 0 || u.swing > 0) fighting = true
       x += body.x
       y += body.y
@@ -216,6 +223,10 @@ export function updateSquads(b: Basin, s: Side) {
       phase(q, 'returning', tick)
       continue
     }
+    if (q.banner) {
+      stormBanner(b, s, q, bearer)
+      if (q.banner.strike?.at === tick) fighting = true
+    }
     if (fighting && q.state !== 'combat') report(b, s, id, 'engaged')
     if (fighting) q.changed = tick
     const active = fighting || (q.state === 'combat' && tick - q.changed < 96)
@@ -235,7 +246,7 @@ export function updateSquads(b: Basin, s: Side) {
     const regrouping =
       (q.mission === 'capture' || q.mission === 'siege' || q.mission === 'attack') &&
       b.units(s).some((u) => u.hp && u.group === id && b.cohesion.shock(u))
-    const short = site && site.owner !== s && near && ground < captureNeeded(t.ground)
+    const short = site && site.owner !== s && near && ground < (q.banner ? 1 : captureNeeded(t.ground))
     phase(
       q,
       site?.raising === s && near

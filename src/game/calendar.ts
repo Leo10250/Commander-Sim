@@ -1,4 +1,4 @@
-import type { EventName, WorldEvent } from './content'
+import { ARMY_DURATION, type EventName, type WorldEvent } from './content'
 
 export const localEncounter = (name: EventName) =>
   name === 'wolves' || name === 'bandits' || name === 'merchant'
@@ -19,7 +19,8 @@ export class Calendar {
   private calm = 0
   private previous: EventName[] = []
   private previousSmall?: EventName
-  private catastrophe = false
+  private catastropheAt = 450
+  private end = ARMY_DURATION
   private index = 0
   private large = 0
   constructor(private roll: () => number) {
@@ -38,16 +39,17 @@ export class Calendar {
     return list[this.range(0, list.length - 1)]
   }
   private choose(sec: number, intro: boolean): EventName | undefined {
-    if (sec < this.calm || sec >= 1160) return
-    if (sec >= this.nextLarge && sec <= 1130) {
-      if (!this.catastrophe && sec >= 450 && this.roll() < 0.32) return this.draw(rare)
+    if (sec < this.calm || sec >= this.end - 40) return
+    if (sec >= this.nextLarge && sec <= this.end - 70) {
+      if (sec >= this.catastropheAt && this.roll() < 0.32) return this.draw(rare)
       const pool = this.large ? regional : first
       return this.draw(pool.filter((k) => !this.previous.includes(k)))
     }
-    if (sec < this.nextSmall || (this.nextLarge <= 1130 && this.nextLarge - sec < 40)) return
+    if (sec < this.nextSmall || (this.nextLarge <= this.end - 70 && this.nextLarge - sec < 40)) return
     return intro && !this.index ? 'wolves' : this.draw(small.filter((k) => k !== this.previousSmall))
   }
-  due(sec: number, intro: boolean) {
+  due(sec: number, intro: boolean, untimed = false) {
+    this.end = untimed ? Infinity : ARMY_DURATION
     const name = this.choose(sec, intro)
     if (name)
       return this.open(
@@ -65,12 +67,12 @@ export class Calendar {
       // Leave room for another minor encounter before the next major.
       const gap = this.nextLarge - sec
       this.nextSmall =
-        gap >= 100 && this.nextLarge <= 1130
+        gap >= 100 && this.nextLarge <= this.end - 70
           ? this.nextLarge - Math.min(gap - 60, this.range(40, 42))
           : sec + this.range(70, 94)
     } else {
       this.large++
-      if (catastrophe(name)) this.catastrophe = true
+      if (catastrophe(name)) this.catastropheAt = sec + ARMY_DURATION
       this.previous = [name, ...this.previous.slice(0, 1)]
       this.nextLarge = sec + this.range(180, 214)
       this.nextSmall = sec + Math.max(this.range(68, 77), warning + duration + quiet)

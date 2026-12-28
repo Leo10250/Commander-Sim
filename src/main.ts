@@ -27,8 +27,8 @@ import { expectPlot, nearEdit } from './game/map'
 import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
-import type { Control } from './game/runner'
-import { unpack } from './game/wire'
+import type { Control, FieldReply } from './game/runner'
+import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
 import * as menu from './menu'
@@ -36,6 +36,7 @@ import { Room, codeFrom, type LinkState, type Message, type Reason } from './roo
 import { Sound } from './sound'
 import { guidance, imminent } from './view/guidance'
 import { Hud } from './view/hud'
+import { Command } from './view/command'
 import type { World } from './view/world'
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
@@ -116,14 +117,38 @@ const active = () =>
   !!frame &&
   frame.outcome === null &&
   (!room || linked === 'connected')
+const command = new Command(hudRoot, open => {
+  if(open) {
+    if (!active() || decision || room || !growth) return false
+    hud.overview?.close()
+    hud.finds?.close()
+    hud.skills?.close()
+    hud.supply?.close()
+    library.close()
+    controls.releaseField()
+    engineMessage({type:'pause',paused:true})
+    engineMessage({type:'sync'})
+  } else if (active()) engineMessage({type:'pause',paused:false})
+  sound.click()
+  return true
+}, order => engineMessage({type:'field',round,order}), leap => {
+  if (leap) {
+    world?.centerHero()
+    sound.thunder()
+  } else sound.click()
+})
 const controls = new Controls(field, {
-  active: () => active() && !decision,
-  planning: () => !!decision && active(),
+  active: () => active() && !decision && !command.open,
+  planning: () => (!!decision || command.open) && active(),
   counting: () => stage === 'game' && !!countdownAt,
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
+    if(command.open) {
+      command.key(key,repeat)
+      return true
+    }
     if (decision && key !== 'KeyM') {
       if (key === 'Escape' && repeat) return true
       // Switch directly. Closing the old panel first would briefly unpause
@@ -169,9 +194,14 @@ const controls = new Controls(field, {
     if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
     if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
-    return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
+    if(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat)) return true
+    if (key==='Tab' && !room && growth) {
+      if(!repeat) command.launch()
+      return true
+    }
+    return false
   },
-  closePanels:()=>{closeDecision();hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
+  closePanels:()=>{command.close();closeDecision();hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -359,14 +389,19 @@ function toggle(id: keyof menu.Settings) {
 
 function rebuildHud() {
   closeDecision()
+  command.close()
   hud.build(side, size, !room)
+  command.mount(!room && !!growth)
   if (!room && growth) {
     for (const panel of ['office', 'lineage', 'legends'] as const) {
       const picker = hud[panel]
       if (picker) picker.planning = open => planning(panel, open)
     }
   }
-  if (frame) hud.render(frame, room?.ping ?? 0, settings.auto)
+  if (frame) {
+    hud.render(frame, room?.ping ?? 0, settings.auto)
+    command.update(frame)
+  }
 }
 
 function animate(now: number) {
@@ -390,6 +425,7 @@ function animate(now: number) {
       hud.sidebar,
       !!hud.overview?.open,
       hud.masks,
+      frame.soloGrowth ? command : undefined,
     )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
@@ -418,7 +454,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   if ((stage !== 'game' && stage !== 'end') || !world) return
   let f: Frame
   try {
-    f = unpack(data)
+    f = !room && growth ? unpackSolo(data) : unpack(data)
   } catch {
     return
   }
@@ -455,6 +491,7 @@ function present(data: ArrayBuffer, reconnect = data) {
     if(f.basin && f.basin.teams[side].editing>=0)controls.action({edit:-1})
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
+  command.update(f)
   sound.frame(f, side)
   if (f.outcome !== null) {
     finalPacket = reconnect
@@ -472,8 +509,12 @@ function present(data: ArrayBuffer, reconnect = data) {
 function setupWorker() {
   if (engine) return
   engine = new Worker(new URL('./game/runner.ts', import.meta.url), { type: 'module' })
-  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer]>) => {
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply>) => {
     if (stage !== 'game') return
+    if ('type' in data) {
+      if (data.round===round && !room && growth) command.receive(data.result)
+      return
+    }
     if (!Array.isArray(data)) return present(data)
     const [local,remote]=data
     present(local,remote)

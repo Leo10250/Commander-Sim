@@ -62,7 +62,7 @@ test('Awakening is selected by default and remains distinct from fixed 40 in pra
   await trial(p).click()
   await act(p, 'start').click()
   await stage(p, 'game')
-  await expect(p.locator('.timer')).toHaveText(/^19:/)
+  await expect(p.locator('.timer')).toHaveText(/^0:0[1-9]$/)
   await expect(p.locator('.team.blue .eta')).toContainText('II')
   await p.keyboard.press('z')
   await expect(card(p)).toContainText('尚未入伍 210')

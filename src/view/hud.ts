@@ -8,7 +8,6 @@ import {
   SOLDIER_HP,
   SIEGE_RADIUS,
   clamp,
-  clock,
   dist2,
   foe,
   guardRadius,
@@ -22,7 +21,7 @@ import { activeRaid, campaignIntel, raidWarning } from './empire'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
 import { online } from '../game/map'
-import { TYPES, duration } from '../game/content'
+import { TYPES } from '../game/content'
 import { visibility, sight } from '../game/vision'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import { raidMarks } from './raidMap'
@@ -33,7 +32,7 @@ import { LegendHud } from './legendHud'
 import { Overview, mapLauncher, overviewMarkup } from './overview'
 import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
-import { join, pct, say, waveMax } from './insight'
+import { battleClock, join, pct, say, waveMax } from './insight'
 import { rate } from '../game/economy'
 import { reserveSize, type Input } from '../game/model'
 import { perMinute } from './insight'
@@ -227,7 +226,7 @@ export class Hud {
       const max = h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : HERO_HP
       const view = f.basin,
         local = view?.teams[me]
-      text(timer, clock(Math.ceil(duration(f.size) - f.tick / 60)))
+      text(timer, battleClock(f))
       for (const s of SIDES) {
         width(bars[s], size ? f.camps[s] / CAMP_HP : f.heroes[s].hp / HERO_HP)
         text(counts[s], String(size ? f.count[s] : Math.ceil(f.heroes[s].hp)))

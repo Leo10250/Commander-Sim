@@ -853,11 +853,17 @@ export class Construction {
     const ground = SIDES.map((s) => (b.teams[s].ground = b.onGround(s)))
     for (const [id, v] of b.sites.entries()) {
       const n = [0, 0]
+      const threshold = SIDES.map((s) => captureNeeded(ground[s]))
       // The edge of a capture circle can extend beyond the keep. A unit
       // outside a sealed wall cannot raise or dispute a flag through it.
       const reachesFlag = (p: Vec, s: Side) => !b.navigation.cuts(p, v, s)
       game.army.nearby(v, SITE_RADIUS, (u) => {
-        if (!TYPES[u.kind].air && reachesFlag(u, u.side)) n[u.side]++
+        if (TYPES[u.kind].air || !reachesFlag(u, u.side)) return
+        n[u.side]++
+        // A field company carries authority to claim its own flag, even if
+        // the home army has grown while these soldiers were on the road.
+        const q = b.teams[u.side].squads[u.group - 1]
+        if (q?.banner && q.site === id) threshold[u.side] = 1
       })
       const present = game.heroes.map(
         (h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, h.side)),
@@ -867,7 +873,6 @@ export class Construction {
         if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, s)) n[s]++
       }
       v.inside = [n[0], n[1]]
-      const threshold = SIDES.map((s) => captureNeeded(ground[s]))
       const press = SIDES.map((s) => n[s] >= threshold[s] || (!ground[s] && present[s]))
       const resist = SIDES.map((s) => present[s] || n[s] >= Math.ceil(threshold[s] * 0.65))
       const guard = b.wild.guarded(id)

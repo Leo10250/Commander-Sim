@@ -13,6 +13,8 @@ import { progressText, worldNames } from './basinFX'
 import { portrait, omen } from './weather'
 import { miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
+import { canLeap } from '../game/thunderstep'
+import { company } from './standards'
 
 export const sky = (stage: number) => t(worldNames[stage])
 export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
@@ -149,10 +151,16 @@ export class Signals {
           say('New home at camp', '主营亮起新灯')),
       })
     }
-    if (team.marketAt !== undefined && last.teams[this.s].marketAt === undefined)
+    if (team.marketAt !== undefined && last.teams[this.s].marketAt === undefined) {
+      const i = team.squads.findIndex(q => q?.banner && q.site >= 0 &&
+        v.sites[q.site].owner === this.s && last.sites[q.site].owner !== this.s)
+      const q = team.squads[i]
       this.stack.push({ kind: 'home', stage, house: 'ashwick',
-        title: say('Village secured', '村庄已占领'),
-        line: say('Market open at camp · Safe flag stages troops', '主营开市 · 增援可在安全村庄集结') })
+        title: q ? company(i+1) + say(' took ', '占领了') + t(v.sites[q.site].name) : say('Village secured', '村庄已占领'),
+        line: q && canLeap(f.heroes[this.s], q) ?
+          say('Click ', '点击') + company(i+1) + say(' then Space to join them', '，再按空格降临军旗处') :
+          say('Market open at camp · Safe flag stages troops', '主营开市 · 增援可在安全村庄集结') })
+    }
     if (team.era > last.teams[this.s].era) {
       this.stack.unshift({
         kind: 'era',
@@ -195,6 +203,7 @@ export class Signals {
     for(const [i,d] of (v.wilderness??[]).entries()){
       const p=wildPlaces()[i]
       if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
+      if (p.kind === 'cache' && team.crown) continue // Celebrated over the commander.
       this.stack.unshift({
         kind:'home',stage,color:riskColor(p.kind),
         image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
@@ -205,14 +214,16 @@ export class Signals {
     if(team.fires!==before.fires)
       this.stack.push({kind:'home',stage,image:thumbnail('tower',this.s,1),color:'#ffc365',
         title:say('Watchfire lit','烽火台已点燃'),line:say('Permanent vision · +6 progress','永久提供视野 · 文明进度 +6')})
-    const found=(team.surveyed??0)&~(before.surveyed??0)
+    let found=(team.surveyed??0)&~(before.surveyed??0)
+    if(found) for(const q of team.squads) if(q?.banner && q.site>=0) found &= ~(1<<q.site)
     if(found){
       const site=v.sites[Math.floor(Math.log2(found))]
       const relic=(site.name==='ruins'||site.name==='shrine')&&!site.spent&&!team.relic&&!team.legend
       this.stack.push({kind:'home',stage,image:thumbnail(site.name,this.s,0), color:relic?'#ffe182':'#94fce0',
         title:join(say('Discovered','新发现'),t(site.name)),
         line:relic?say('Capture this site to claim a relic','占领此地获得奇珍'):
-          say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})
+          f.soloGrowth ? say('+8 progress · Tab to send troops','文明进度 +8 · 按 Tab 派兵') :
+            say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})
     }
     if(team.sightedAt!==undefined && before.sightedAt===undefined)
       this.stack.unshift({kind:'home',stage,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',

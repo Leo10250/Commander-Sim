@@ -1,4 +1,5 @@
 import { wildPlaces, type WildState } from './wilderness'
+import { atlas } from './atlas'
 import { SETTLEMENTS } from './kingdom'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
@@ -56,6 +57,13 @@ export class Survey {
   live(p:Vec){return this.chart[index(p)]===2}
   refresh(b:Basin,s:Side){
     const a=this.chart,t=b.teams[s]
+    // The founders know the road to Ashwick. Mark the terrain as memory
+    // only, leaving today's owners and defenders for the expedition to find.
+    if (!this.encoded && s === 0 && b.game.soloGrowth) {
+      const road = atlas.trails.find(trail => trail.points.at(-1) === atlas.sites[0])
+      if (road) for (const p of road.points) illuminate(a,p,236)
+      illuminate(a,b.sites[0],340)
+    }
     for(let i=0;i<N;i++) if(a[i])a[i]=1
     lightWatchfires(b,s)
     light(a,b,s,b.game.heroes[s],b.units(s))

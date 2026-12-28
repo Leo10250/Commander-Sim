@@ -325,7 +325,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         hurt(b, u, mark,intent?.short,!!assault && mark === assault)
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
-      if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
+      if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow && !segment?.banner)) && !pin && !u.duty) {
         tx = u.x
         ty = u.y
       }
@@ -375,8 +375,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const d = Math.hypot(dx, dy)
     // Recon travels fast on clear ground. Incoming hits break the sprint
     // long enough for pursuers and a second volley to matter.
-    const sprint = segment?.scout && (u.struckAt === undefined || g.tick - u.struckAt > 120)
-    const topSpeed = u.speed * (sprint ? 2.55 : 1) * (spec.air ? 1 : travelFactor(u))
+    const clear = u.struckAt === undefined || g.tick - u.struckAt > 120
+    const march = segment?.scout ? 2.55 : segment?.banner && !closeToLine ? 2.1 : 1
+    const topSpeed = u.speed * (clear ? march : 1) * (spec.air ? 1 : travelFactor(u))
     const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,
       vy = dy * pace

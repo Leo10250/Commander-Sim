@@ -1,13 +1,13 @@
 import {
   BUILDER_RATE, BUILDINGS, LEGEND_TROOP, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME,
-  TYPES, archerShare, extraSlots, majorFor,
+  TYPES, archerShare, duration, extraSlots, majorFor,
   type BasinView, type Building, type Plot, type Lineage, type Structure,
 } from '../game/content'
 import { departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
 import { towerText } from '../game/combinations'
 import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
-import { MID, dist2, type Frame, type Side } from '../game/model'
+import { MID, clock, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
 import { baseLimit, FIRST_BATCH, FIRST_REDUCED } from '../game/muster'
@@ -18,6 +18,8 @@ import { detail, t, zh } from '../i18n'
 // Numbers here describe current rules and actual buildings. Use these same short
 // forecasts on the ground, on the interaction strip and in the remote choices.
 export const say = (en: string, cn: string) => zh ? cn : en
+export const battleClock = (f: Frame) =>
+  clock(f.soloGrowth ? f.tick / 60 : Math.ceil(duration(f.size) - f.tick / 60))
 export const pct = (value: number) => Math.round(100 * value) + '%'
 export const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ')
 export const siteName = (view: BasinView, i: number) => i < 0 ? t('camp') : view.sites[i].name==='outpost'

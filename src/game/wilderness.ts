@@ -272,6 +272,9 @@ export class Wilderness {
   private reward(b: Basin, p: WildPlace, s: Side) {
     if (p.kind === 'cache') {
       const t = b.teams[s]
+      if (b.game.soloGrowth && s === 0) {
+        t.crown = { x: p.x, y: p.y, at: b.game.tick, blades: (t.crown?.blades ?? 2) + 1 }
+      }
       t.points += 10
       t.horn = Math.min(100, t.horn + 50)
       return 0
@@ -325,7 +328,9 @@ export class Wilderness {
         state.progress = 0
       }
       if (side === -1) continue
-      state.progress += p.kind === 'cache' ? .1 : .05
+      // Run through a chest or send a company to bring the blades home.
+      if (p.kind === 'cache' && b.game.soloGrowth && side === 0) state.progress = 1
+      else state.progress += p.kind === 'cache' ? .1 : .05
       if (state.progress < 1 - 1e-6) continue
       state.owner = side
       state.progress = 1

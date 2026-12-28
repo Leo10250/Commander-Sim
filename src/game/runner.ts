@@ -1,6 +1,8 @@
 import type { Packet } from './delivery'
 import { Battle } from './battle'
-import type { Scenario } from './content'
+import type { Destination, Scenario } from './content'
+import { sendFieldOrder } from './fieldCommand'
+import { thunderstep } from './thunderstep'
 import { STEP, type Army, type Side } from './model'
 import { cleanInput, pack, packSeats } from './wire'
 
@@ -8,7 +10,14 @@ export type Control =
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean }
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
+  | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
   | { type: 'sync' }
+
+export type FieldReply = {
+  type: 'field'
+  round: number
+  result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked'
+}
 
 let battle: Battle | undefined,
   solo = false,
@@ -29,7 +38,7 @@ function send() {
 self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
   switch (msg.type) {
     case 'start':
-      battle = new Battle(msg.size, msg.round, msg.scenario)
+      battle = new Battle(msg.size, msg.round, msg.scenario, msg.solo)
       solo = msg.solo
       last.fill(0)
       paused = msg.paused ?? false
@@ -38,7 +47,7 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       send()
       break
     case 'input': {
-      if (battle && !paused && battle.receive(msg.side, msg, cleanInput(msg.cmd))) {
+      if (battle && !paused && battle.receive(msg.side, msg, cleanInput(msg.cmd, solo && battle.growth))) {
         last[msg.side] = performance.now()
       }
       break
@@ -50,6 +59,19 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       prev = performance.now()
       lag = 0
       break
+    case 'field': {
+      if (!solo || !paused || !battle?.basin || !battle.growth || battle.outcome !== null || battle.round !== msg.round) return
+      const action = msg.order
+      const result = 'leap' in action
+        ? thunderstep(battle.basin, action.leap) ? 'leap' : 'blocked'
+        : sendFieldOrder(battle.basin, 0, action.slots, action.goal)
+      // Thunderstep resumes combat. Settle impact casualties before sending
+      // the landing frame. Ordinary orders stay on the paused tick.
+      if (result === 'leap') battle.advance(true)
+      send()
+      self.postMessage({type: 'field', round: msg.round, result} satisfies FieldReply)
+      break
+    }
     case 'sync':
       if (battle) send()
   }

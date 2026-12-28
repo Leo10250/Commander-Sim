@@ -44,7 +44,8 @@ export function migratePlan(raw: Partial<Loadout> | null | undefined) {
   return readPlan({ weapon: raw?.weapon, armor: raw?.armor, specialty: raw?.specialty }) ?? defaultPlan()
 }
 
-export const duration = (army: number) => (army ? 1200 : 600)
+export const ARMY_DURATION = 20 * 60
+export const duration = (army: number) => (army ? ARMY_DURATION : 600)
 export const archerShare = (range: boolean) => range ? 0.27 : 0.2
 export const SMITH_INTERVAL = 0.9
 export const BUILDER_RATE = 1.35
@@ -375,6 +376,7 @@ export type MissionPlan = {
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
   scout?: true
+  banner?: { planted?: number; strike?: { at: number; chain: Vec[] } }
   landingTarget?:number
   landingSerial?:number
   postSerial?:number
@@ -453,6 +455,7 @@ export type TeamView = {
   renown: number
   horn: number
   research: Research
+  crown?: import('./crown').Crown
   relic?: RelicOffer
   legend?: Legacy
   ward: number

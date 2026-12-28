@@ -5,6 +5,7 @@ import { visibility } from '../game/vision'
 import { online } from '../game/map'
 import { say, join } from './insight'
 import { wildArt } from './wildArt'
+import { bladeBeacon, crownEffects, crownName, crownReward } from './crown'
 
 type Kind=WildPlace['kind']
 const danger='#ff8464', amber='#ffdc74', jade='#88ffda', ink='#101b2b'
@@ -53,6 +54,12 @@ export function wildReport(f:Frame,s:Side,i:number){
   const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
+  if (p.kind === 'cache' && f.soloGrowth && s === 0 && d.owner !== 1) return {
+    label: d.owner === s ? say('Claimed by you', '我方已领取') : crownName(),
+    benefit: d.owner === s ? crownName() + ' × ' + t.crown?.blades : crownReward(!!t.crown),
+    note: d.owner === s ? say('Hold attack for a fan of blades.', '长按攻击扇形齐射。') :
+      say('Walk in or send ground troops to bring the swords to you.', '亲自走近或派地面部队为你取回飞剑。'),
+  }
   if(d.owner!==-1)return {
     label:d.owner===s ? say('Claimed by you','我方已领取') : say('Claimed by rival','敌方已领取'),
     benefit:d.owner!==s ? say('The reward is gone.','奖励已被夺走。') : spoils(p.kind,d.trained,false),
@@ -182,6 +189,11 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     if(!live)continue
     g.save()
     g.translate(p.x,p.y*TILT)
+    if (p.kind === 'cache' && f.soloGrowth && s === 0 && (!spent || d.owner === s)) {
+      if (!spent) bladeBeacon(g, !!v.teams[s].crown, clock, z)
+      g.restore()
+      continue
+    }
     if(armed && wildTier[p.kind]>=2){
       const stars=p.kind==='caldera'
       for(let a=0;a<(stars?32:16);a++){
@@ -247,5 +259,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     }
     g.restore()
   }
+  const crown = v.teams[s].crown
+  if (crown && f.soloGrowth) crownEffects(g, f.heroes[s], crown, f.tick, z, reduced)
   g.restore()
 }

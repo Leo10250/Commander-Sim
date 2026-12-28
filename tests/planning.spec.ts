@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { act, fixture, newPlayer, observe, pair, setSize, shot, state } from './players'
 
-async function start(p: Page) {
+async function start(p: Page, timer = /^0:0[1-9]$/) {
   await act(p, 'start').click()
-  await expect(p.locator('.timer')).toHaveText(/^19:/)
+  await expect(p.locator('.timer')).toHaveText(timer)
 }
 
 async function frozen(p: Page) {
@@ -148,7 +148,7 @@ test('fixed-size solo keeps the live building panel', async ({ browser }) => {
   await act(p, 'solo').click()
   await setSize(p, 40)
   await observe(p)
-  await start(p)
+  await start(p, /^19:/)
   await p.keyboard.press('b')
   const tick = (await state(p)).tick
   await expect.poll(async () => (await state(p)).tick).toBeGreaterThan(tick + 10)
@@ -162,7 +162,7 @@ test('both seats can build without pausing an expanding-army room', async ({ bro
   await expect(g.locator('.fixed-size strong')).toHaveText('扩军模式')
   await act(g, 'ready').click()
   await observe(h)
-  await start(h)
+  await start(h, /^19:/)
   await expect(g.locator('.timer')).toHaveText(/^19:/)
   for (const p of [h, g]) {
     await p.keyboard.press('b')

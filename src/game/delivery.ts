@@ -1,4 +1,4 @@
-import { NOTICES, PLAN_TICKS, type Notice } from './content'
+import { ARMY_DURATION, NOTICES, PLAN_TICKS, type Notice } from './content'
 import { Button, FIELD, neutral, type Input } from './model'
 
 // A data channel owns exactly one seat. No field in a packet selects a player.
@@ -80,13 +80,13 @@ export function validAck(a: Acknowledgement, tick: number) {
   )
 }
 
-export function envelope(p: Packet) {
+export function envelope(p: Packet, maxTick = ARMY_DURATION * 60) {
   return (
     !!p &&
     integer(p.round) &&
     p.round > 0 &&
-    integer(p.life, 72000) &&
-    integer(p.tick, 72000) &&
+    integer(p.life, maxTick) &&
+    integer(p.tick, maxTick) &&
     integer(p.sample) &&
     p.sample > 0 &&
     integer(p.id) &&
@@ -173,7 +173,7 @@ export class Inbox {
     tick: number,
     life: number,
   ): (Input & { late?: true }) | undefined {
-    if (!envelope(packet) || packet.round !== round || packet.tick > tick) return
+    if (!envelope(packet, Math.max(ARMY_DURATION * 60, tick)) || packet.round !== round || packet.tick > tick) return
     const { sample, id } = packet
     const valid = legalPayload(packet.cmd, cmd, id)
     const plan = cmd?.dispatch && cmd.dispatch !== true ? cmd.dispatch.plan : undefined
