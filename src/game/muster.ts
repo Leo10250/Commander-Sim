@@ -3,15 +3,16 @@ import type { Basin } from './basin'
 import type { Rear } from './economy'
 import { REPLACEMENT_DELAY, WAVE_PERIOD, type Side, type Vec } from './model'
 
-/** Growth retains the economy and the exact opening of the fixed-40 game.
- * The unfilled base positions and paid training positions never overlap. */
+// The room setting determines the initial cap, supply and casualty budget.
+// Only the founders are deployed. Other identities stay unissued until enlisted.
 export const OPENING = 40
+export const FOUNDERS = 16
 export const FIRST_LIMIT = 250
 export const GROWTH_SLOTS = 300
-export const FIRST_BATCH = 5
-export const FIRST_REDUCED = 3
-export const FIRST_PERIOD = 600
-export const PREPARE_TICKS = 120
+export const FIRST_BATCH = 3
+export const FIRST_REDUCED = 2
+export const FIRST_PERIOD = 900
+export const PREPARE_TICKS = 300
 const LIMITS = [OPENING, 80, 150, FIRST_LIMIT] as const
 export const baseLimit = (era: number): number => LIMITS[era]
 
@@ -24,7 +25,7 @@ export type MusterView = {
   eligible: number
   /** Earliest unlocked casualty still recovering, or zero. */
   recoverAt: number
-  /** Start of the ten-second clock. Zero until era II. */
+  /** Start of the recruitment clock. Zero before the first simulation step. */
   opened: number
   staged: number
   /** Last nonempty home attempt, independent of the paid wave receipt. */
@@ -35,7 +36,7 @@ export type MusterView = {
 }
 
 export const initialMuster = (): MusterView => ({
-  entered: OPENING,
+  entered: FOUNDERS,
   paid: 0,
   losses: 0,
   eligible: 0,
@@ -55,7 +56,7 @@ export function musterDue(m: MusterView, tick: number) {
 /** Called once per host tick, after current ownership and combat have settled.
  * A missed beat keeps its queue, never a debt of additional arrivals. */
 export function prepareBatch(m: MusterView, era: number, tick: number) {
-  if (!era || m.entered === FIRST_LIMIT) return false
+  if (m.entered === FIRST_LIMIT) return false
   if (!m.opened) m.opened = tick
   const elapsed = tick - m.opened
   if (!elapsed || elapsed % PREPARE_TICKS) return false

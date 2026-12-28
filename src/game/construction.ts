@@ -1,3 +1,5 @@
+import { staffHomeGuard } from './homeGuard'
+import { hasAlarm } from './kingdom'
 import { WorkQueue } from './maintenance'
 import { SiteSafety } from './siteSafety'
 import {
@@ -17,6 +19,7 @@ import { CAMPS, MID, SIDES, dist2, foe, homeBank, type Side, type Vec } from './
 import {
   BUILDINGS,
   POLICY,
+  GUARD_ORDERS,
   ECONOMY,
   BUILDER_RATE,
   type WorksOrder,
@@ -215,10 +218,10 @@ export class Construction {
       if (q && this.b.buildings[q.post] === b && (q.postSerial === undefined || q.postSerial === b.serial)) {
         squad = id
         const to = this.b.buildings.filter(
-          (p) => p.owner === side && p.kind === 'barracks' && online(p),
+          (p) => p.owner === side && p.kind === 'training' && online(p),
         ).length
         team.squadNews =
-          b.kind === 'barracks'
+          b.kind === 'training'
             ? { id, event: 'raided', at: this.b.game.tick, from: to + 1, to }
             : { id, event: 'sacked', at: this.b.game.tick, building: b.kind }
       }
@@ -265,10 +268,15 @@ export class Construction {
   }
   // Explicit commands can reclaim a borrowed hand. A native operator,
   // party member or possessed body is never a spare worker.
-  available(u: Infantry, releasing?: Structure, automatic = false, operator = false) {
+  available(u: Infantry, releasing?: Structure, automatic = false, operator = false, home = releasing?.site === -1) {
     const b = this.b,
       s = u.side,
       t = b.teams[s]
+    // A sentry can lend a hand at home. During an alarm it must be free
+    // to intercept, and a stalled job mustn't recall a distant expedition.
+    if (u.guard && !home) return false
+    if (home && hasAlarm(t, b.game.tick) &&
+        (u.guard || automatic || dist2(u, CAMPS[s]) > 630 ** 2)) return false
     return (
       u.hp > 0 &&
       !u.recovering &&
@@ -286,16 +294,17 @@ export class Construction {
       !b.fight.locked(u) &&
       b.game.army.chops[s]?.slot !== u.slot &&
       !b.bites.some((q) => q.side === s && q.slot === u.slot) &&
-      !(t.pin && TYPES[u.kind].job === 'support')
+      !(t.pin && !u.guard && TYPES[u.kind].job === 'support')
     )
   }
   // Use the same side of a closed perimeter as the actual target.
   // Check before removing a plot, claiming a relic or committing a path.
-  private canStart(s: Side, at: Vec, old?: Structure, reward?: Infantry['kind']) {
+  private canStart(s: Side, at: Plot | Loot, old?: Structure, reward?: Infantry['kind']) {
     this.b.navigation.refresh()
+    const home = 'target' in at && (serviceAction(at.action) ? this.b.buildings[at.target]?.site === -1 : at.target === -1)
     return this.b
       .units(s)
-      .some((u) => u.kind !== reward && this.available(u, old) && !this.b.navigation.separated(u, at, s))
+      .some((u) => u.kind !== reward && this.available(u, old, false, false, home) && !this.b.navigation.separated(u, at, s))
   }
   // Owned foundations share the camp's open ground. Finds can be on
   // either side of a sealed enemy gate, with different eligible helpers.
@@ -371,6 +380,7 @@ export class Construction {
   private work(p: Structure | Loot, s: Side) {
     const reward = 'site' in p ? undefined : salvageRole(p)
     const automatic = 'site' in p && this.queue.owns(p)
+    const home = 'site' in p && p.site === -1
     let worker = this.owners.get(p)
     if (
       !worker?.hp ||
@@ -378,7 +388,7 @@ export class Construction {
       worker.group ||
       worker.kind === reward ||
       (!automatic && this.b.navigation.separated(worker, p, s)) ||
-      ('site' in p && p.upgrade && !this.available(worker, p, automatic)) ||
+      ('site' in p && (p.upgrade || worker.guard) && !this.available(worker, p, automatic)) ||
       (automatic && !this.hasDefender(s, worker))
     ) {
       this.release(p)
@@ -387,7 +397,7 @@ export class Construction {
       worker = undefined
       for (const u of this.b.units(s)) {
         if (
-          !this.available(u, undefined, automatic) ||
+          !this.available(u, undefined, automatic, false, home) ||
           u.kind === reward ||
           (!automatic && this.b.navigation.separated(u, p, s)) ||
           (automatic && (u.hurt || u.swing || !this.hasDefender(s, u)))
@@ -590,6 +600,13 @@ export class Construction {
       )
         return fail()
       if (action === 'cancelProject') return fail()
+      if (action === 'returnHome') return b.arms.recall(s)
+      const policy = GUARD_ORDERS.findIndex(k => k === action)
+      if (policy !== -1) {
+        t.policy = policy
+        staffHomeGuard(b, s, true)
+        return b.say(s,'guardChanged')
+      }
       return this.queue.policy(s, action)
     }
     if (o.site >= 0 && (!site || site.owner !== s)) return fail()
@@ -730,6 +747,7 @@ export class Construction {
       t = b.teams[s]
     site.owner = s
     site.raisedAt = b.game.tick
+    if (town(site) && site.name !== 'keep') site.prosperity = 0
     delete site.evacuation
     b.expeditions.village(site, s)
     this.safety.captured(i, s)
@@ -811,8 +829,7 @@ export class Construction {
     // Clear the rest, including any attached wings, to avoid a hidden second plot.
     let open = plotLimit(i, t.era)
     for (const old of structuresAt(b, s, i)) {
-      const locked = t.era === 0 && old.kind !== 'gate' && ECONOMY.slice(3).some((k) => old.kind === k)
-      if (locked || !open) this.clearPlot(old)
+      if (!open) this.clearPlot(old)
       else open--
     }
     if (!town(site) && site.name !== 'ferry' && !site.spent) {

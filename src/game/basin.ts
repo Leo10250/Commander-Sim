@@ -1,3 +1,5 @@
+import { Kingdom } from './kingdom'
+import { staffHomeGuard } from './homeGuard'
 import { Survey } from './vision'
 import { adopt } from './lineage'
 import { Legacies } from './legacies'
@@ -74,7 +76,9 @@ function setup(plan: Loadout, size: number): TeamView {
     secondary: null,
     phase: 0,
     commitAt: 0,
-    maintenance: { available:false, auto: true, improve:false, paused:false, queue:{} },
+    gear: 0,
+    policy: 1,
+    maintenance: { available:false, auto: true, improve:true, paused:false, queue:{} },
     crew: -1,
     supply: initialSupply(),
     aid:{post:-1,wait:0,interrupt:-1,restored:0},
@@ -140,6 +144,7 @@ export class Basin implements BasinView {
   stage = 0
   bites: Bite[] = []
   freeze = false
+  readonly arms = new Kingdom(this)
   readonly supply=new RecruitmentOffice(this)
   readonly disruption = new DisruptionOffice(this)
   readonly muster?: MusterOffice
@@ -189,10 +194,11 @@ export class Basin implements BasinView {
       h.y = CAMPS[s].y
       h.dir = homeSign(s) > 0 ? 0 : Math.PI
       h.weapon = this.teams[s].plan.weapon
+      staffHomeGuard(this, s)
       game.army.command(h, 'follow', 0)
       this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
       this.land.add(s, -1, 'bastion', stronghold(s, 'bastion'), true)
-      this.strengths[s] = game.size
+      this.strengths[s] = this.teams[s].ground = game.army.count(h)
     }
     this.wild.start()
     for(const s of SIDES)this.survey[s].refresh(this,s)
@@ -254,6 +260,7 @@ export class Basin implements BasinView {
     const t = this.teams[h.side]
     if (t.horn < 100 || h.hp <= 0 || h.back || h.slot !== -1 || h.horn > 0) return false
     t.horn = 0
+    this.wild.frontier.starfall(this, h)
     if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
     if (t.plan.specialty === 'warlord') {
       for (const u of this.units(h.side))
@@ -332,6 +339,7 @@ export class Basin implements BasinView {
     u.struckAt=u.actionAt=u.returnedUntil=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
     u.kind = basic(u.slot)
     u.trained = false
+    u.guard=false
     u.group=0
     u.speed = u.base * TYPES[u.kind].speed
     u.hp = TYPES[u.kind].hp
@@ -403,6 +411,7 @@ export class Basin implements BasinView {
       t.asset = null
       t.assetSlot = -1
     }
+    u.guard=false
     u.group=0
     this.wild.loss(u)
     this.fight.stop(u)
@@ -423,7 +432,7 @@ export class Basin implements BasinView {
     const t = this.teams[s]
     // Passive learning gets a quiet camp through the opening. Beyond that,
     // charting new territory, holding ground and prevailing in fights matter.
-    if (this.game.tick % (t.era ? 240 : 120) === 0 && t.points < MILESTONES[3]-15) t.points++
+    if (this.game.tick % (t.era ? 300 : 180) === 0 && t.points < MILESTONES[3]-15) t.points++
     if (t.era < 3 && t.points >= MILESTONES[t.era + 1]) {
       t.era++
       t.advanceAt = this.game.tick
@@ -511,7 +520,7 @@ export class Basin implements BasinView {
       if(cmd.recallAll)this.recall(s)
     }
     if (cmd.pin) {
-      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group)
+      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group && !u.guard)
       if (t.pin) {
         t.pin = null
         this.say(s, 'released')
@@ -579,6 +588,8 @@ export class Basin implements BasinView {
     tickLegend(this)
     this.fight.update()
     this.land.update()
+    this.arms.refresh()
+    this.arms.step()
     this.navigation.refresh()
     this.plots.refresh(this.buildings)
     this.targets.refresh(this.creatures)
@@ -609,6 +620,7 @@ export class Basin implements BasinView {
   }
   after() {
     this.land.after()
+    this.arms.refresh()
     // Match the first visible repaired or lost frame, including the
     // last hit after movement. Income was already earned before combat.
     for(const s of SIDES){
@@ -632,7 +644,7 @@ export class Basin implements BasinView {
       const h=this.game.heroes[s]
       for (const u of this.units(s))
         if (u.hp || (h.slot===u.slot&&h.hp)) {
-          if (u.hp && !u.group && t.pin && isSupport(u.kind)) t.pinned++
+          if (u.hp && !u.group && !u.guard && t.pin && isSupport(u.kind)) t.pinned++
           if (this.game.tick % 300 === 0 && this.strengths[s] < this.cohort(s) * 0.12 && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
             u.merit += 2
             u.stands++

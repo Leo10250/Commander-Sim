@@ -2,16 +2,23 @@ import { atlas, BANK, CROSSINGS, PIERS, stream } from './atlas'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { watchfires } from './beacons'
-import { TYPES, type Creature, type Mob, type Owner } from './content'
-import { CAMPS, FIELD, HERO_HP, MID, SIDES, clamp, dist2, facing, homeSign, type Fighter, type Side, type Vec } from './model'
+import { TYPES, type Creature, type Mob, type Owner, type Zone } from './content'
+import { CAMPS, FIELD, HERO_HP, MID, SIDES, clamp, dist2, facing, foe, homeSign, type Fighter, type Side, type Vec } from './model'
 
 export const CLAIM_RADIUS = 118
 export const WILD_AGGRO = 390
 export const SPRING_RADIUS = 200
-const guards = { cache: 0, spring: 0, camp: 4, lair: 5, roost: 1 } as const
+export const STARFALL_RADIUS = 67
+export const STARFALL_REACH = 340
+// At most five per site (the persistent guard ID stride in Encounters).
+// All 91 guards can coexist with a full late Blood Moon on the same wire.
+const guards = { cache: 0, spring: 0, camp: 4, lair: 5, stockade: 5, roost: 2, caldera: 3 } as const
 type Kind = keyof typeof guards
 export type WildPlace = Vec & { kind: Kind }
 export type WildState = { guards: number; owner: Owner; claim: Owner; progress: number; at: number; trained: number }
+export const wildTier = { cache: 0, spring: 0, camp: 1, lair: 1, stockade: 2, roost: 3, caldera: 4 } as const
+const wildReward = { camp: 'outrider', lair: 'wolfRider', stockade: 'giant', roost: 'fireDrake', caldera: 'fireDrake' } as const
+export const wildRecruits = (kind: Kind) => kind === 'roost' ? 2 : 4
 
 let seed = -1
 let places: WildPlace[] = []
@@ -24,7 +31,7 @@ export function wildPlaces(): readonly WildPlace[] {
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]
   const signs = [-1, 1]
   places = []
-  const counts = { cache: 12, spring: 8, camp: 10, lair: 8, roost: 4 }
+  const counts = { cache: 12, spring: 8, camp: 6, lair: 6, stockade: 5, roost: 3, caldera: 2 }
   const add = (kind: Kind, p: Vec) => {
     places.push({ kind, x: Math.round(p.x), y: Math.round(p.y) })
     counts[kind]--
@@ -56,7 +63,9 @@ export function wildPlaces(): readonly WildPlace[] {
     for (let i = 0; i < 48; i++) {
       const p = { x: MID.x + pick(signs) * (307 + rand() * 633), y: y + (rand() - .5) * 424 }
       if (!clear(p, true)) continue
-      add(y === MID.y ? 'camp' : pick(['lair', 'camp'] as const), p)
+      // Reserve a patrol of each kind for the roads out of each home.
+      add(counts.lair <= 2 ? 'camp' : counts.camp <= 2 ? 'lair' :
+        y === MID.y ? 'camp' : pick(['lair', 'camp'] as const), p)
       break
     }
   }
@@ -75,16 +84,23 @@ export function wildPlaces(): readonly WildPlace[] {
     const candidates = roads.filter(p => clear(p, true)).sort((p, q) => dist2(p, a) - dist2(q, a))
     if (candidates.length) add('camp', pick(candidates.slice(0, 5)))
   }
-  // Distribute the remaining finds across open country, including away
-  // from roads. Pick separated candidates instead of packing the center.
-  for (const kind of ['roost', 'camp', 'lair', 'spring', 'cache'] as const) {
+  // Roll deep country independently each match. Space out the two
+  // calderas, then place lesser threats on the approaches. Neither a
+  // first village nor the direct march to it can overlap a hazard ring.
+  for (const kind of ['caldera', 'roost', 'stockade', 'camp', 'lair', 'spring', 'cache'] as const) {
+    const tier = wildTier[kind]
+    const setback = [0, 1300, 1860, 2420, 3100][tier]
     while (counts[kind] > 0) {
       let best: Vec | undefined, score = -1
-      for (let j = 0; j < 100; j++) {
-        const p = { x: 190 + rand() * (FIELD.width - 380), y: 190 + rand() * (FIELD.height - 380) }
+      for (let j = 0; j < 160; j++) {
+        const p = { x: Math.round(190 + rand() * (FIELD.width - 380)), y: Math.round(190 + rand() * (FIELD.height - 380)) }
+        if (CAMPS.some(c => dist2(c, p) < setback ** 2)) continue
         if (!clear(p, !!guards[kind], 605)) continue
         const nearest = Math.min(...places.map(q => dist2(q, p)))
-        if (nearest > score) { best = p; score = nearest }
+        const value = tier === 4
+          ? Math.min(nearest, 1550 ** 2) + Math.min(4000 ** 2, ...places.filter(q => q.kind === 'caldera').map(q => dist2(q,p)))
+          : nearest
+        if (value > score) { best = p; score = value }
       }
       if (!best) break
       add(kind, best)
@@ -93,12 +109,31 @@ export function wildPlaces(): readonly WildPlace[] {
   return places
 }
 
+// Permanent claims already travel with each snapshot, including reconnects.
+export function starfallCount(state: readonly WildState[] | undefined, s: Side, sites?: readonly WildPlace[]) {
+  if (!state) return 0
+  sites ??= wildPlaces()
+  let count = 0
+  for (let i = 0; i < state.length; i++) {
+    if (state[i].owner === s && sites[i]?.kind === 'caldera') count = count ? 5 : 3
+  }
+  return count
+}
+
 type Target = Fighter | Infantry
 export type WildGuard = { place: number; slot: number; target?: Target; next: number }
+// Derive the matriarch's crest from the same stable ID on both screens,
+// including a rejoin in the middle of combat. The encounter stream is separate.
+export const WILD_ID = 80000
+export const wildId = (guard: WildGuard) => WILD_ID + guard.place * 5 + guard.slot
+export const matriarch = (id: number) => id >= WILD_ID && id % 5 === 0 &&
+  wildPlaces()[(id - WILD_ID) / 5]?.kind === 'caldera'
 type Spawn = (kind: Creature, p: Vec, guard: WildGuard) => Mob
-const sizeTier = (b: Basin) => b.game.size < 100 ? 0 : b.game.size < 250 ? 1 : 2
-const guardKind = { camp: 'raider', lair: 'wolf', roost: 'drake' } as const
-const recruits = { camp: 'outrider', lair: 'wolfRider', roost: 'fireDrake' } as const
+// Growth has a complete range of fixed threats from the very first frame.
+// Larger fixed-army lobbies keep their own difficulty setting.
+const sizeTier = (b: Basin) => b.game.growth || b.game.size < 100 ? 0 : b.game.size < 250 ? 1 : 2
+const guardKind = { camp: 'raider', lair: 'wolf', stockade: 'invader', roost: 'drake', caldera: 'drake' } as const
+const health = { camp: 262, lair: 186, stockade: 340, roost: 1370, caldera: 1580 }
 
 export class Wilderness {
   private readonly places = wildPlaces()
@@ -112,12 +147,13 @@ export class Wilderness {
     if (p.kind === 'spring' || p.kind === 'cache') return
     this.awake.add(i)
     const n = guards[p.kind], tier = sizeTier(b)
-    const health = p.kind === 'roost' ? 1220 : p.kind === 'camp' ? 262 : 186
     for (let slot = 0; slot < n; slot++) {
       const a = i + slot * Math.PI * 2 / n
       const start = { x: p.x + Math.cos(a) * 64, y: p.y + Math.sin(a) * 64 }
-      const m = spawn(guardKind[p.kind], start, { place: i, slot, next: b.game.tick + 6 * slot })
-      m.hp = m.max = Math.round(health * [1, 1.65, 2.6][tier])
+      const chief = p.kind === 'stockade' && slot === 0
+      const m = spawn(chief ? 'chief' : guardKind[p.kind], start, { place: i, slot, next: b.game.tick + 6 * slot })
+      const hp = chief ? 850 : matriarch(m.id) ? 2980 : health[p.kind]
+      m.hp = m.max = Math.round(hp * [1, 1.65, 2.6][tier])
     }
   }
 
@@ -131,7 +167,11 @@ export class Wilderness {
       guard.target = undefined
       const consider = (unit: Target) => {
         if (!unit.hp || (!ranged && unit.kind && TYPES[unit.kind].air)) return
-        const d = dist2(m, unit)
+        // Two flankers go around the front line after a vulnerable
+        // healer or gunner. They only hunt inside their own territory.
+        const flank = m.kind === 'wolf' && guard.slot >= 3 && unit.kind &&
+          (TYPES[unit.kind].reach >= 110 || unit.hp < TYPES[unit.kind].hp * .5)
+        const d = dist2(m, unit) * (flank ? .13 : 1)
         if (d < nearest) { nearest = d; guard.target = unit }
       }
       for (const h of b.game.heroes) if (dist2(p, h) <= WILD_AGGRO ** 2) consider(h)
@@ -149,7 +189,8 @@ export class Wilderness {
       move(p, 153)
       return
     }
-    if (dist2(m, target) > (ranged ? 272 : 45) ** 2) {
+    const chief = m.kind === 'chief'
+    if (dist2(m, target) > (ranged ? 272 : chief ? 83 : 45) ** 2) {
       move(target, m.kind === 'wolf' ? 252 : ranged ? 123 : 182)
       return
     }
@@ -157,17 +198,29 @@ export class Wilderness {
     if (now < guard.next || b.wild.sheltered(m, target)) return
     const tier = sizeTier(b)
     const troop = 'formation' in target
+    if (chief) {
+      const fired = b.fight.warn('slam', -1, m, target, 93 + 8 * tier, .97, 44 + 5 * tier, m)
+      guard.next = now + (fired ? 143 : 12)
+      return
+    }
     if (m.kind === 'drake' || (ranged && guard.slot === 0)) {
       // Aim just ahead of a marching column. Breaking off or changing
       // direction in response to the marked landing zone dodges the hit.
       const dive = m.kind === 'drake'
+      const elder = matriarch(m.id)
+      const radius = elder ? 157 : dive ? 105 : 70
+      const power = elder ? 57 : dive ? 39 : 34
       const aim = {
         x: clamp(target.x + (troop ? target.vx * .44 : 0), 35, FIELD.width - 35),
         y: clamp(target.y + (troop ? target.vy * .44 : 0), 35, FIELD.height - 35),
       }
-      const fired = b.fight.warn(dive ? 'dive' : 'volley', -1, m, aim, (dive ? 97 : 70) + 12 * tier,
-        dive ? .88 : .68, (dive ? 37 : 34) + 5 * tier, m)
-      guard.next = now + (fired ? dive ? 235 : 131 : 12)
+      // A brood fans out over a column instead of stacking its warnings.
+      // It can be baited out one pass at a time by splitting the formation.
+      if (dive && b.zones.some(z => z.kind === 'dive' && z.owner === -1 &&
+          (z.tx - aim.x) ** 2 + (z.ty - aim.y) ** 2 < 100 ** 2)) return
+      const fired = b.fight.warn(dive ? 'dive' : 'volley', -1, m, aim, radius + 12 * tier,
+        elder ? 1.25 : dive ? .94 : .68, power + 5 * tier, m)
+      guard.next = now + (fired ? dive ? 254 : 131 : 12)
       return
     }
     const wolf = m.kind === 'wolf'
@@ -182,6 +235,40 @@ export class Wilderness {
     }
   }
 
+  // A purple caldera is a two-step fight. Dodge the initial dive, then
+  // escape through the gaps in the delayed ring of falling starfire.
+  // The chief's maul sends a pair of aftershocks behind the front line.
+  impact(b: Basin, m: Mob, z: Zone) {
+    const eruption = z.kind === 'dive' && matriarch(m.id)
+    if (!eruption && !(m.kind === 'chief' && z.kind === 'slam')) return
+    const bearing = Math.atan2(z.ty - z.y, z.tx - z.x)
+    const count = eruption ? 5 : 2
+    for (let i = 0; i < count; i++) {
+      const angle = bearing + (eruption ? i * 2 * Math.PI / count : (i - .5) * .98)
+      const radius = eruption ? 196 : 164
+      const where = { x: z.tx + Math.cos(angle) * radius, y: z.ty + Math.sin(angle) * radius }
+      if (where.x < 30 || where.x > FIELD.width - 30 || where.y < 30 || where.y > FIELD.height - 30) continue
+      b.fight.warn(eruption ? 'spell' : 'slam', -1, m, where, eruption ? STARFALL_RADIUS : 46, eruption ? 1.35 : .75, eruption ? 39 : 25)
+    }
+  }
+
+  starfall(b: Basin, h: Fighter) {
+    const limit = starfallCount(this.state, h.side, this.places)
+    if (!limit) return
+    const enemy = foe(h.side)
+    const targets = [b.game.heroes[enemy], ...b.creatures, ...b.units(enemy)]
+      .filter(u => u.hp > 0 && dist2(h, u) <= STARFALL_REACH ** 2)
+      .sort((a, c) => dist2(h, a) - dist2(h, c))
+    // Commit to the ground under separate groups. Moving out of the
+    // warning dodges the meteor, even if the horn bearer follows.
+    const marked: Vec[] = []
+    for (const target of targets) {
+      if (marked.some(p => dist2(p, target) < 105 ** 2)) continue
+      if (b.fight.warn('spell', h.side, h, target, STARFALL_RADIUS, .8, 60)) marked.push(target)
+      if (marked.length === limit) break
+    }
+  }
+
   private reward(b: Basin, p: WildPlace, s: Side) {
     if (p.kind === 'cache') {
       const t = b.teams[s]
@@ -190,9 +277,10 @@ export class Wilderness {
       return 0
     }
     if (p.kind === 'spring') return 0
-    if (p.kind === 'roost') b.legacies.offer(s, 'battle')
-    const role = recruits[p.kind]
-    const count = role === 'fireDrake' ? clamp(b.onGround(s) - 1, 0, 2) : 4
+    if (wildTier[p.kind] >= 3) b.legacies.offer(s, 'battle')
+    const role = wildReward[p.kind]
+    const max = wildRecruits(p.kind)
+    const count = TYPES[role].air ? clamp(b.onGround(s) - 1, 0, max) : max
     // Refit survivors at the scene first, then available soldiers at home.
     // Existing equipment, body possession and detachment orders survive.
     const pool = b.units(s).filter(u =>

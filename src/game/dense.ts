@@ -97,6 +97,7 @@ const sites = [
   'raisedAt',
   'evacuation',
   'rescue',
+  'prosperity',
 ] as const satisfies readonly (keyof Site)[]
 const mobs = [
   'x',

@@ -1,5 +1,5 @@
 import {
-  BUILDER_RATE, BUILDINGS, LEGEND_TROOP, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME, SMITH_INTERVAL,
+  BUILDER_RATE, BUILDINGS, LEGEND_TROOP, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME,
   TYPES, archerShare, extraSlots, majorFor,
   type BasinView, type Building, type Plot, type Lineage, type Structure,
 } from '../game/content'
@@ -77,14 +77,15 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
   const done=say('Already active','效果已生效')
   switch(k) {
     case 'barracks':
-      return join(rateChange(f.size,team.supply.active,team.supply.active+1,short),
-        !short && !active && say('+65% damage vs wild guards','对荒野守卫伤害 +65%'))
+      return say('Nearby soldiers hit harder and take less damage','附近士兵攻防提升')
     case 'training':
-      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,base+extraSlots(base)),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
+      return join(rateChange(f.size,team.supply.active,team.supply.active+1,short),
+        !twice && say('Army cap ','兵力上限 ')+change(team.cap,base+extraSlots(base)))
     case 'range':
       return twice ? done : join(rangeShare(f,s), !short && (team.era<2?say('Train gradually from II','时代 II 起逐步训练'):say('Shifts melee training to ranged','逐步把近战训练名额转为远程')))
     case 'smith':
-      return twice ? done : (short?say('Attack interval ','攻击间隔 '):say('Troop attack interval ','士兵攻击间隔 '))+change('100%',pct(SMITH_INTERVAL))
+      return team.gear === 2 ? say('Masterwork equipped','已装备精良武具') : team.gear === 1 ?
+        say('Masterwork weapons and armor','全军换装精良武具') : say('Equip weapons and armor','全军换装铠甲与武器')
     case 'yard': return yardLimits(f, active, true)
     case 'wall': return say('Blocks ground troops','阻挡地面部队')
     case 'gate': return say('Enclose this site','环绕据点筑墙')
@@ -175,7 +176,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const travel=(k || salvage) && say('+ travel','+ 路程')
   const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
   let result=k ? effect(f,s,k,true) : detail(a)
-  if(a==='mend' && target?.kind==='barracks' && online(target)) result=say('Already recruiting · Rate unchanged','兵营运作中 · 征兵速度不变')
+  if(a==='mend' && target?.kind==='training' && online(target)) result=say('Already recruiting · Rate unchanged','训练营运作中 · 征兵速度不变')
   let note = ''
   if(a==='gate'){
     const circle=layout(site,s)!
@@ -224,23 +225,17 @@ export function majorText(f:Frame,s:Side) {
 }
 
 export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
-  if (['training','range','smith','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
+  if (['range','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
   switch(k) {
     case 'training': {
-      const base=f.growth ? baseLimit(f.basin!.teams[s].era) : f.size
-      return join(say('Field cap','在场上限'),change(base+extraSlots(base),base))
+      const team=f.basin!.teams[s], n=team.supply.active
+      return join(rateChange(f.size,n,Math.max(0,n-1)),n===1&&say('Smaller army cap','兵力上限降低'))
     }
     case 'range': return rangeShare(f,s,true)
     case 'yard': return yardLimits(f, true, false)
     case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
-    case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')
-    case 'barracks': {
-      const q=f.basin!.teams[s].supply
-      return except && online(except) ? join(rateChange(f.size,q.active,Math.max(0,q.active-1)),
-        q.active===1 && say('Lose wild guard bonus','失去荒野伤害加成')) :
-        q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
-          rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
-    }
+    case 'smith': return has(f.basin!,s,k,except) ? say('Lose masterwork gear','失去精良武具') : say('Lose forged gear','失去锻造武具')
+    case 'barracks': return say('Lose local protection','失去当地防护')
     default: return say('Road opened','通道已开放')
   }
 }

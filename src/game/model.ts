@@ -157,6 +157,7 @@ export type Fighter = Vec & {
 }
 
 export type Unit = Vec & {
+  guard?: boolean
   kind?: Kind
   group?: number
   busy?: boolean

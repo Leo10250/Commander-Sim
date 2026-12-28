@@ -86,7 +86,7 @@ export function raidText(f: Frame, defender: Side, raid?: RaidReceipt) {
   const duration = seconds((r.ended ?? f.tick) - r.at)
   const shortfall = (r.missed ?? 0) / FULL_RECRUIT
   const effect =
-    r.kind === 'barracks'
+    r.kind === 'training'
       ? shortfall > 0
         ? say('Recruitment shortfall ', '少征募 ') + (shortfall < 0.01 ? '<0.01' : +shortfall.toFixed(2))
         : say('No missed income', '暂无征募损失')
@@ -106,7 +106,7 @@ export function raidText(f: Frame, defender: Side, raid?: RaidReceipt) {
     say('Offline ', '停用 ') + duration,
     effect,
     recovery(f, r),
-    (r.kind === 'barracks' || r.kind === 'yard' || r.kind === 'training') &&
+    (r.kind === 'training' || r.kind === 'yard') &&
       Number.isFinite(beat) &&
       say('Next wave ', '下波 ') + seconds(beat - f.tick),
   )

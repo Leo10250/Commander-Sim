@@ -351,7 +351,7 @@ function forSeat(info:Summary, seat:Side):Summary {
   const enemy=seat===0?1:0
   const teams:typeof b.teams=[...b.teams]
   const t=teams[enemy]
-  teams[enemy]={...t,explored:undefined,fires:undefined,surveyed:undefined,sightedAt:undefined,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
+  teams[enemy]={...t,policy:undefined,alarmUntil:undefined,returningAt:undefined,returnReady:undefined,explored:undefined,fires:undefined,surveyed:undefined,sightedAt:undefined,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
     maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
   let heroes=info.heroes
@@ -435,7 +435,8 @@ function units(game: Battle, info: Summary, encoded?: string) {
             (u.hp && reserved(game.basin!, u) ? 4 : 0) |
             (seniority(u) << 3) |
             ((u.coveredUntil ?? 0) > game.tick ? 32 : 0) |
-            (u.recovering ? 64 : 0),
+            (u.recovering ? 64 : 0) |
+            (u.guard && u.hp ? 128 : 0),
         )
       }
       i += bytes(info)
@@ -539,7 +540,7 @@ export function unpack(data: ArrayBuffer): Frame {
       const kind = KINDS[job & 127]
       const duty = s.basin ? view.getUint8(i + 9) : 0
       const group = duty & 3
-      if (duty > 119 || (duty & 24) === 24 || (group && !s.basin!.teams[side].squads[group - 1]))
+      if ((group && (duty & 128)) || (duty & 24) === 24 || (group && !s.basin!.teams[side].squads[group - 1]))
         throw new Error('Bad soldier assignment')
       if (!kind) throw new Error('Bad soldier type')
       armies[side].push({
@@ -550,6 +551,7 @@ export function unpack(data: ArrayBuffer): Frame {
               veteran: (duty >> 3) & 3,
               covered: !!(duty & 32),
               recovering: !!(duty & 64),
+              guard: !!(duty & 128),
               busy: !!(duty & 4),
               trained: !!(job & 128),
             }

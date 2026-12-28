@@ -1,6 +1,6 @@
 import type { Building, Family, Legend, Path } from '../game/content'
 import { materials } from './legendArt'
-import { oval, rect, type Brush } from './art'
+import { guardEmblem, oval, rect, stamp, type Brush } from './art'
 import { hallCrest } from './homesteadHall'
 
 type Style = Family | Path | null
@@ -369,6 +369,17 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
   function blockhouse(k: 'tower' | 'fort' | 'castle' | 'bastion') {
     const h = k === 'tower' ? 35 : k === 'fort' ? 33 : k === 'castle' ? 46 : era ? 29 : 20
     const w = k === 'castle' ? 17 : k === 'fort' ? 14 : k === 'tower' ? 11 : 10
+    if (k === 'tower' && style) for (const s of [-1, 1]) {
+      if (magic || alien) {
+        line(s * 7, -3, s * 18, -19, ink, 5)
+        line(s * 7 + 1, -3, s * 18 + 1, -19, p.light, 2)
+        gem(s * 19, -22, 4, 9)
+      } else if (savage) horn(s, 12, -2, 9, 26)
+      else {
+        stack(s * 15, 1, 21)
+        box(s * 15 - 5, -14, 11, 6, p.light)
+      }
+    }
     // Keep the central deck clear for the animated weapon. Widen the base
     // with flying buttresses in III and separate outriggers in IV.
     if (stronghold)
@@ -432,12 +443,221 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
     R(c, -4, -h + 2, 9, 3)
     R(hi, -2, -h + 2, 4, 2)
   }
+
+  // The three workshops keep their devices through every era. Only the
+  // supporting architecture, machinery and materials follow the capital.
+  function guardHouse(h: number) {
+    for (const sign of [-1, 1]) {
+      const x = sign * (stronghold ? 26 : 19)
+      const top = -h - 8 - 4 * era
+      if (savage) horn(sign, Math.abs(x) - 3, -h + 4, 11, 20 + era * 5)
+      else if (magic || alien) gem(x, top - 5, 5, 11)
+      else if (forge) stack(x, -h + 5, 19 + era * 5)
+      else roof(x, top + 4, 7, wood ? 8 : 13)
+      slab(x - 8, top + 4, 17, -top)
+      box(x - 9, top + 2, 19, 6, p.front)
+      for (const j of [-7, 0, 7]) box(x + j - 2, top - 1, 5, 6, p.shine)
+      crest(x, top + 8, 5, -top - 10)
+    }
+    slab(-17, -h, 35, h + 3)
+    box(-18, -h - 1, 37, 6, p.front)
+    for (let i = -2; i <= 2; i++) box(i * 7 - 2, -h - 5, 5, 7, high ? gold : p.shine)
+    arch(0, 2, 11, h - 4)
+    if (stronghold) for (const s of [-1,1]) {
+      const top = -h - (high ? 32 : 17)
+      line(-2, -h - 2, 15 * s - 2, top, ink, 5)
+      line(-1, -h - 1, 15 * s - 1, top, gold, 3)
+      diamond(15 * s, top, 4, 7, ink)
+      diamond(15 * s, top, 3, 6, p.light)
+      if (high) for (let i = 1; i < 4; i++) {
+        const y = top + 3 + i * 5
+        R(ink, 15 * s - 4, y, 9, 5)
+        R(i === 1 ? p.shine : c, 15 * s - 3, y + 1, 7, 3)
+      }
+    }
+    for (const i of [-6, -3, 0, 3, 6]) {
+      box(i - 1, -h + 7, 3, 11, p.middle)
+      diamond(i, -h + 17, 1, 2, ink)
+    }
+    // The shield is the same as the one worn by home guards.
+    g.save()
+    const size = wood ? 1 : 2
+    g.translate(-6 * size, -h - (wood ? 7 : 18))
+    g.scale(size, size)
+    guardEmblem(g, c, d)
+    g.restore()
+    for (const sign of [-1, 1]) {
+      const x = (stronghold ? 24 : 20) * sign
+      if (savage) {
+        stamp(g, [
+          '##...........##', '#w##.......##w#', '#wmm#######mmw#', '.#wmmwmmmwmmw#.',
+          '.#mwwmwwwmwwm#.', '.#wmddwmwddmw#.', '.#wd##dmd##dw#.', '..##aa###aa##..',
+          '...#wwm#mww#...', '...#wmmmmmw#...', '...#w#www#w#...', '...#w#dmd#w#...',
+          '...#w#...#w#...', '....#.....#....',
+        ], x - 7, -18, { '#': ink, w: cream, m: '#dfa059', d: p.middle, a: '#ff2b18' })
+      } else if (magic || alien) {
+        diamond(x, -12, 8, 14, ink)
+        gem(x, -12, 5, 12)
+        R(ink, x - 5, -14, 11, 4)
+        R(p.light, x - 3, -13, 3, 1)
+        R(p.light, x + 1, -13, 3, 1)
+      } else {
+        box(x - 7, -17, 15, 18, p.middle)
+        box(x - 8, -20, 17, 6, p.shine)
+        box(x - 6, -13, 13, 5, p.light)
+        for (const dx of [-3, 0, 3]) R(ink, x + dx, -6, 2, 6)
+      }
+    }
+  }
+
+  function armory(h: number) {
+    const fire = magic || alien ? p.light : savage ? '#ff422e' : '#ff9317'
+    for (const sign of [-1, 1]) {
+      const x = sign * 22
+      if (savage) horn(sign, 18, 0, 12, h + 11)
+      else if (magic || alien) {
+        slab(x - 5, -h, 11, h + 1)
+        gem(x, -h - 6, 6, 13)
+      } else {
+        stack(x, 0, h + (sign < 0 ? 18 : 8))
+        if (forge && stronghold) stack(x + sign * 10, -2, h - 1)
+      }
+      if (high) {
+        line(0, -h - 8, 22 * sign, -h - 25, ink, 5)
+        line(0, -h - 6, 22 * sign, -h - 23, gold, 2)
+      }
+    }
+    // A sword sunk point-first in the furnace. The blade stays legible
+    // even in the tiny building picker and becomes a giant greatsword in IV.
+    const top = -h - 17 - era * 5
+    const width = stronghold ? 7 : 5
+    glow(0, -h - 8, 22, fire)
+    box(-width, top, width * 2 + 1, -top, fire)
+    R(cream, -width + 1, top + 1, 3, -top - 2)
+    R(p.middle, 0, top + 2, 2, -top - 2)
+    box(-2, top - 11, 5, 12, d)
+    for (let i = 0; i < 3; i++) R(gold, -1, top - 3 - 3 * i, 3, 1)
+    diamond(0, top - 12, 4, 4, ink)
+    diamond(0, top - 12, 3, 3, gold)
+    for (const sign of [-1, 1]) {
+      line(-3, top - 2, sign * 13 - 3, top - 5, ink, 7)
+      line(-2, top - 1, sign * 13 - 2, top - 4, gold, 5)
+      diamond(sign * 13, top - 4, 2, 3, cream)
+    }
+    diamond(0, top + 1, 6, 6, ink)
+    diamond(0, top + 1, 5, 5, c)
+    diamond(0, top + 1, 2, 3, hi)
+    slab(-18, -h + 5, 37, h - 3)
+    for (let i = 0; i < 4; i++) box(-11 - i * 3, -h - 3 + i * 3, 23 + i * 6, 5, i%2 ? p.front : p.middle)
+    arch(0, 2, 11, h - 7, true)
+    for (const x of [-6, -3, 0, 3, 6]) R(ink, x, -h + 14, 1, h - 11)
+    for (const x of [-15, 13]) box(x, -12, 4, 13, fire)
+    for (let i = 0; i < 3; i++) box(13 + i * 2, 3 - i * 4, 14, 5, i === 2 ? gold : p.shine)
+    // The swing in Feedback lands at (-20, -6) on this anvil.
+    box(-26, 0, 13, 7, p.middle)
+    box(-23, -7, 8, 10, p.edge)
+    box(-30, -6, 21, 6, p.middle)
+    R(cream, -29, -5, 19, 1)
+    R(fire, -25, -7, 13, 2)
+  }
+
+  function trainingHall(h: number) {
+    const portal = magic || alien
+    const top = -h - 7 - 3 * era
+    if (forge) {
+      stack(-18, 0, h + 21)
+      stack(18, 0, h + 13)
+    }
+    if (savage) for (const sign of [-1, 1]) horn(sign, 16, -h + 1, 15, 12 + era * 6)
+    if (stronghold) {
+      // Late training halls grow their own skyline, separate from the
+      // master's sword on a forge and the warden pikes on a guardhouse.
+      if (forge) {
+        const r = high ? 15 : 10
+        for (let j = 0; j < 12; j++) {
+          const a = j * Math.PI / 6
+          box(Math.round(Math.cos(a) * r) - 3, top - 5 + Math.round(Math.sin(a) * r) - 3, 7, 7, '#e08a34')
+        }
+        oval(g, ink, 0, top - 5, r, r)
+        oval(g, gold, 0, top - 5, r - 2, r - 2)
+        oval(g, p.edge, 0, top - 5, r - 5, r - 5)
+      } else if (portal) {
+        const radius = high ? 24 : 16
+        for (let j = 0; j <= radius; j++) {
+          const a = j * Math.PI / radius
+          diamond(Math.round(radius * Math.cos(a)), top - Math.round(radius * Math.sin(a)), 2, 2, j % 3 ? p.light : p.shine)
+        }
+        gem(0, top - radius + 2, 4, 8)
+      } else if (savage) {
+        oval(g, ink, 0, top - 6, high ? 17 : 12, high ? 12 : 9)
+        oval(g, beast ? '#c5ff52' : '#ff7734', 0, top - 7, high ? 14 : 9, high ? 8 : 6)
+        diamond(0, top - 8, 4, high ? 9 : 6, ink)
+        R(cream, -7, top - 10, 4, 3)
+      }
+    }
+    if (portal) for (const sign of [-1, 1]) {
+      const x = sign * 23
+      slab(x - 4, -h, 9, h)
+      gem(x, -h - 11, 5, 12)
+      R(p.light, x - 1, -h, 3, h)
+    }
+    if (portal || savage || forge) {
+      const rim = portal ? p.light : savage ? cream : '#fa9135'
+      for (const [i, color] of [ink, p.middle, rim, p.edge, ink, portal ? '#167acc' : '#4c2632'].entries()) {
+        const w = 21 - i * 2
+        oval(g, color, 0, top + 15, w, 15 - i * 2)
+        R(color, -w, top + 15, w * 2 + 1, -top - 14)
+      }
+      if (savage) {
+        for (const s of [-1, 1]) {
+          line(s * 5 - 2, top + 5, s * 13 - 2, top - 1, ink, 6)
+          line(s * 5 - 1, top + 6, s * 13 - 1, top, '#ff5728', 3)
+          diamond(s * 12, top + 17, 3, 9, cream)
+        }
+        for (let i = -2; i <= 2; i++) diamond(i * 4, top + 11, 2, 4, cream)
+      } else if (portal) {
+        glow(0, -13, 20)
+        for (const s of [-1, 1]) for (let i = 0; i < 3; i++)
+          diamond(s * 18, -5 - 9 * i, 2, 3, cream)
+      } else {
+        for (let i = 0; i < 5; i++) box(-9 + i * 4, top + 9, 4, 9, p.front)
+        for (const x of [-27, 15]) {
+          box(x, -18, 13, 21, p.edge)
+          for (let i = 0; i < 4; i++) R(p.light, x + 2, -16 + i * 4, 9, 2)
+        }
+      }
+    } else {
+      slab(-19, -h, 39, h + 2)
+      roof(0, -h, 22, 14)
+      arch(0, 2, 12, h - 3)
+    }
+    // Double chevrons mark the recruit lane and face the advancing ranks.
+    const y = wood ? -h - 11 : top - 7
+    box(-8, y, 17, 14, d)
+    for (const i of [0, 5]) for (const s of [-1, 1]) line(-1, y + 2 + i, 5 * s - 1, y + 5 + i, cream, 2)
+    for (let i = 0; i < 5; i++) {
+      const width = 9 + i * 2
+      R(ink, -width, -3 + i * 2, 2 * width + 1, 3)
+      R(i % 2 ? p.middle : p.front, -width + 1, -3 + i * 2, 2 * width - 1, 2)
+      R(portal ? p.light : c, -4, -3 + i * 2, 9, 2)
+    }
+    for (const sign of [-1, 1]) {
+      const x = sign * (portal || forge || savage ? 30 : 22)
+      for (const i of [-1, 1]) {
+        box(x + i * 3 - 1, -13, 3, 17, p.front)
+        diamond(x + i * 3, -15, 2, 5, cream)
+      }
+      crest(x, -11, 5, 14)
+    }
+  }
+
   function post(k: Building | 'ashwick' | 'bramble' | 'outpost') {
-    const barracks = k === 'barracks',
-      training = k === 'training' || k === 'range',
-      village = k === 'ashwick' || k === 'bramble'
-    const w = village ? 17 : barracks ? 23 : k === 'outpost' ? 12 : 18
-    const h = wood ? 16 : (barracks ? 28 : 22) + (high ? 5 : 0)
+    if (k === 'barracks') return guardHouse(wood ? 20 : high ? 33 : 28)
+    const h = wood ? 16 : high ? 27 : 22
+    if (k === 'smith') return armory(h)
+    if (k === 'training') return trainingHall(h)
+    const village = k === 'ashwick' || k === 'bramble'
+    const w = village ? 17 : k === 'outpost' ? 12 : 18
     if (stronghold) {
       const x = w + (village ? 7 : 3)
       if (high || village) {
@@ -470,48 +690,36 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
         roof(s * 20, -16, 10, 13)
         litWindow(s * 22, -2)
       }
-    if (forge || k === 'smith' || k === 'foundry' || k === 'factory') {
+    if (forge || k === 'foundry' || k === 'factory') {
       stack(-12, -h + 8, 28)
-      if (barracks || k === 'factory' || k === 'foundry') stack(10, -h + 5, 19)
+      if (k === 'factory' || k === 'foundry') stack(10, -h + 5, 19)
     }
     slab(-w, -h, w * 2 + 1, h + 3)
     roof(0, -h, w + 2, wood ? 14 : stronghold ? 12 : 17)
     if (stronghold) R(high ? gold : p.shine, -w - 2, -h + 2, 2 * w + 5, 2)
-    const active = k === 'foundry' || k === 'factory' || k === 'smith'
-    arch(0, 2, barracks || k === 'factory' ? 10 : 8, h - 6, active)
+    const active = k === 'foundry' || k === 'factory'
+    arch(0, 2, k === 'factory' ? 10 : 8, h - 6, active)
     for (let s of [-1, 1]) {
       if (w > 14) litWindow(s * (w - 5), -2)
     }
-    if (barracks || k === 'yard') {
+    if (k === 'yard') {
       box(-8, -h - 6, 17, 14, d)
       R(c, -6, -h - 5, 13, 11)
-      if (barracks) {
-        for (let s of [-1, 1]) {
-          line(-5 * s, -h - 4, 4 * s, 5 - h, cream, 2)
-          line(s * 2, 6 - h, s * 6, 2 - h, gold, 2)
-        }
-      } else
-        for (let i = -1; i <= 1; i++) {
-          line(-4, i * 3 + 2 - h, 0, i * 3 - h, cream)
-          line(0, i * 3 - h, 4, i * 3 + 2 - h, cream)
-        }
-    }
-    if (training) {
-      for (let i of [-4, 4]) box(16 + i, -19, 4, 25, '#bd7f40')
-      if (k === 'range') {
-        for (const [r, col] of [
-          [11, ink],
-          [10, cream],
-          [8, c],
-          [5, cream],
-          [3, '#c02e35'],
-        ] as const)
-          oval(g, col, 18, -11, r, r)
-      } else {
-        box(6, -17, 26, 4, '#deaa68')
-        box(13, -21, 11, 10, cream)
-        crest(18, -12, 4, 11)
+      for (let i = -1; i <= 1; i++) {
+        line(-4, i * 3 + 2 - h, 0, i * 3 - h, cream)
+        line(0, i * 3 - h, 4, i * 3 + 2 - h, cream)
       }
+    }
+    if (k === 'range') {
+      for (let i of [-4, 4]) box(16 + i, -19, 4, 25, '#bd7f40')
+      for (const [r, col] of [
+        [11, ink],
+        [10, cream],
+        [8, c],
+        [5, cream],
+        [3, '#c02e35'],
+      ] as const)
+        oval(g, col, 18, -11, r, r)
     } else if (active) {
       box(-7, -h - 7, 15, 13, ink)
       R(gold, -5, -h - 5, 11, 3)
@@ -534,5 +742,32 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
       else if (alien) gem(0, -61, 5, 10)
     }
   }
-  return { palace, blockhouse, post, wings }
+  // The last town rank heals nearby troops. Its winged green beacon sits
+  // below the separate bastion, preserving the weapon silhouette above it.
+  function citadel() {
+    for (const sign of [-1, 1]) {
+      turret(sign * 27, 0, 34, 9)
+      box(sign * 28 - 9, -6, 19, 10, p.front)
+      crest(sign * 28, -11, 5, 13)
+    }
+    slab(-19, -41, 39, 45)
+    box(-22, -39, 45, 6, gold)
+    for (let i = -3; i <= 3; i++) box(i * 6 - 2, -44, 5, 8, p.shine)
+    for (const sign of [-1, 1]) {
+      litWindow(sign * 15, -10)
+      for (let i = 0; i < 3; i++) {
+        line(sign * 10 - 3, -43 + i * 6, sign * (28 - 4 * i) - 3, -57 + i * 9, ink, 7)
+        line(sign * 10 - 2, -42 + i * 6, sign * (28 - 4 * i) - 2, -56 + i * 9, i ? gold : cream, 5)
+      }
+    }
+    arch(0, 2, 11, 24)
+    glow(0, -38, 23, '#58ffad')
+    for (const [r, col] of [[15, ink], [14, gold], [12, d], [10, '#158478']] as const)
+      oval(g, col, 0, -38, r, r)
+    R('#b3ffbf', -2, -46, 5, 17)
+    R('#e1ffda', -8, -40, 17, 5)
+    diamond(0, -57, 4, 6, gold)
+    diamond(0, -57, 2, 3, cream)
+  }
+  return { palace, blockhouse, post, wings, citadel }
 }

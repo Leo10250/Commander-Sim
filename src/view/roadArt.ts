@@ -19,7 +19,10 @@ export const tile = {
   open: 20,
   shut: 21,
   lane: 22,
-  count: 23,
+  rail: 23,
+  rune: 24,
+  bone: 25,
+  count: 26,
 } as const
 const ink = '#533b33',
   brown = '#945333',
@@ -150,6 +153,43 @@ function booth(g: Brush, open: boolean) {
   }
 }
 
+// Ground tiles run left to right, centred on the wheel axle at y = -7.
+function tradeTile(g: Brush, i: number) {
+  if (i === tile.rail) {
+    for (let x = -10; x < 12; x += 6) {
+      rect(g, ink, x, -16, 3, 18)
+      rect(g, beam, x, -16, 2, 17)
+    }
+    for (const y of [-14, -3]) {
+      rect(g, '#343144', -12, y, 24, 3)
+      rect(g, '#bcc9df', -12, y, 24, 1)
+      rect(g, white, -8, y, 6, 1)
+    }
+  } else if (i === tile.rune) {
+    rect(g, '#6328b188', -12, -14, 24, 14)
+    for (const y of [-14, -1]) rect(g, '#83faff', -12, y, 24, 1)
+    rect(g, '#b7ffff', -12, -8, 24, 2)
+    for (let x = -7; x <= 7; x++) {
+      const r = 7 - Math.abs(x)
+      rect(g, '#692aa7', x, -8 - r, 1, 2 + 2 * r)
+      rect(g, '#74ffff', x, -8 - r, 1, 2)
+      rect(g, '#74ffff', x, -7 + r, 1, 2)
+    }
+    rect(g, white, -1, -10, 3, 5)
+  } else {
+    for (const y of [-15, -2]) {
+      rect(g, '#8d3124', -12, y, 24, 3)
+      rect(g, '#ef602a', -12, y, 24, 1)
+      for (const x of [-10, 2]) {
+        rect(g, ink, x, y - 1, 9, 5)
+        rect(g, straw, x + 1, y, 7, 2)
+        for (const dx of [1, 6]) rect(g, white, x + dx, y - 1, 2, 4)
+      }
+    }
+    for (let j = 0; j < 3; j++) rect(g, '#982d24', j * 4 - 6, -9 + j, 3, 3)
+  }
+}
+
 export function wayfinding(g: Brush, side: number) {
   for (let i: number = tile.neutral; i < tile.count; i++) {
     g.save()
@@ -187,7 +227,8 @@ export function wayfinding(g: Brush, side: number) {
         rect(g, '#deb974', x, y + 1, 2, 8)
         if (j % 3) rect(g, '#eecb84', x, y + (j % 5) + 2, 2, 2)
       }
-    } else booth(g, i === tile.open)
+    } else if (i === tile.open || i === tile.shut) booth(g, i === tile.open)
+    else tradeTile(g, i)
     g.restore()
   }
 }

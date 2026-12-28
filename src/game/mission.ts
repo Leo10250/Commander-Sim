@@ -19,7 +19,7 @@ import { captureNeeded, online, waypoint } from './map'
 import { FIELD, clamp, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
 import { reviewedDistance } from './reviewPositions'
 import { passage, routeKey, type Passage } from './routes'
-import { center, destination, estimate, picks, reserved, reviewGoal, rosterDistance } from './selection'
+import { center, destination, estimate, picks, remainingColumn, reserved, reviewGoal, rosterDistance } from './selection'
 
 export type MissionRoute = MissionPlan['route']
 export type TacticalPreview = {
@@ -136,10 +136,7 @@ function project<U extends Unit>(
   const ground = (op === 'reinforce' ? [...units, ...assigned] : units).filter(
     (u) => u.kind && !TYPES[u.kind].air,
   ).length
-  const remaining = Math.max(
-    0,
-    count - team.squads.reduce((n, q) => n + (q?.left ?? 0), 0) - additions.length,
-  )
+  const remaining = remainingColumn(army, team, count, additions.length)
   const order: Assignment = {
     slot: id,
     ...(old ? { stamp: old.ordered } : {}),

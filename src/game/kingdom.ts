@@ -1,0 +1,161 @@
+import type { Basin } from './basin'
+import { activity } from './activity'
+import { atlas, type Trail } from './atlas'
+import { type BasinView, type Site, type Structure, type TeamView, TYPES, WORKSHOPS } from './content'
+import type { Infantry } from './army'
+import { online, town } from './map'
+import { CAMPS, SIDES, dist2, foe, homeSign, type Side, type Vec } from './model'
+import { layout, segmentHP } from './rampart'
+
+export const BANNER_RADIUS = 460
+export const SETTLEMENTS = [0, 50, 135, 270, 460] as const
+export const settlementRank = (p: Site) =>
+  SETTLEMENTS.reduce<number>((n, at, i) => (p.prosperity ?? 0) >= at ? i : n, 0)
+export const hasAlarm = (t: TeamView, tick: number) => (t.alarmUntil ?? 0) > tick
+export const RECALL_CHANNEL = 3
+export const RECALL_REST = 90
+
+// Atlas endpoints are shared between trails. Use them to join the replicated
+// settlement state to the roads without relying on rounded world coordinates.
+export function tradeLinks(v: BasinView, s: Side, tick: number): Trail[] {
+  const open = new Set<Vec>(), t = v.teams[s]
+  if (!hasAlarm(t, tick) && activity(t.evacuation, tick) === 'productive') open.add(CAMPS[s])
+  for (const [i, site] of v.sites.entries()) {
+    if (site.owner === s && town(site) && !site.contested && activity(site.evacuation, tick) === 'productive')
+      open.add(atlas.sites[i])
+  }
+  return atlas.trails.filter(({ points }) => open.has(points[0]) && open.has(points[points.length - 1]))
+}
+
+export const trading = (v: BasinView, s: Side, tick: number, i: number) =>
+  tradeLinks(v, s, tick).some(({ points }) => points[0] === atlas.sites[i] || points[points.length - 1] === atlas.sites[i])
+
+// A barracks protects a place. Overlapping banners never stack. Forges
+// instead equip the whole army, including soldiers already on expedition.
+export class Kingdom {
+  private posts: [Structure[], Structure[]] = [[], []]
+  constructor(private b: Basin) {}
+
+  refresh() {
+    const teams = this.b.teams
+    for (const s of SIDES) {
+      teams[s].gear = 0
+      this.posts[s].length = 0
+    }
+    for (const p of this.b.buildings) {
+      if (p.vacant || !online(p)) continue
+      if (p.kind === 'barracks') this.posts[p.owner].push(p)
+      if (p.kind === 'smith') {
+        const t = teams[p.owner]
+        t.gear = Math.min(2, t.gear! + 1)
+      }
+    }
+  }
+  sheltered(side: Side, at: Vec) {
+    for (const p of this.posts[side]) if (online(p) && dist2(at, p) <= BANNER_RADIUS ** 2) return true
+    return false
+  }
+  attack(u: Infantry, at: Vec = u) {
+    const t = this.b.teams[u.side]
+    const weapons = [1, 1.22, 1.48][t.gear ?? 0]
+    return weapons * (this.sheltered(u.side, at) ? (t.primary === 'savage' ? 1.8 : 1.45) : 1)
+  }
+  armor(s: Side, at: Vec) {
+    const t = this.b.teams[s]
+    const armor = [1, .85, .73][t.gear ?? 0]
+    return armor * (this.sheltered(s, at) ? (t.primary === 'industry' ? .48 : .66) : 1)
+  }
+
+  private danger(s: Side, p: Vec, radius: number) {
+    const enemy = foe(s), h = this.b.game.heroes[enemy], r = radius ** 2
+    return (h.hp && dist2(h, p) < r) ||
+      this.b.units(enemy).some(u => u.hp && dist2(u, p) < r) ||
+      this.b.creatures.some(m => m.hp && dist2(m, p) < r)
+  }
+
+  recall(s: Side) {
+    const b = this.b, t = b.teams[s], { tick, heroes } = b.game, h = heroes[s]
+    if (!hasAlarm(t, tick) || (t.returnReady ?? 0) > tick || t.returningAt ||
+        !h.hp || h.back || h.slot !== -1 || dist2(h, CAMPS[s]) < 550 ** 2) return
+    t.returningAt = tick + RECALL_CHANNEL * 60
+  }
+  private defend(s: Side) {
+    const b = this.b, t = b.teams[s], { tick, heroes } = b.game, h = heroes[s]
+    const home = CAMPS[s]
+    if (tick % 12 === 0 && (this.danger(s, home, 630) || activity(t.evacuation, tick) === 'evacuating'))
+      t.alarmUntil = tick + 480
+    if (!t.returningAt) return
+    if (h.moving || h.hurt || !h.hp || h.back || h.slot !== -1 || h.act !== 'idle') {
+      t.returningAt = undefined
+      b.say(s, 'interrupted')
+      return
+    }
+    if (tick < t.returningAt) return
+    t.returningAt = undefined
+    t.returnReady = tick + RECALL_REST * 60
+    b.game.emit('return', s, h)
+    h.x = home.x - homeSign(s) * 82
+    h.y = home.y
+    b.constrain(h, s)
+    b.game.emit('return', s, h)
+  }
+
+  // Towns mature independently. An improved circuit retains its damage
+  // fraction. A breach stays open until a real repair crew closes it.
+  private enclose(s: Side, site: number, tier: number) {
+    const b = this.b, ring = layout(site, s)
+    if (!ring) return
+    const walls = b.buildings.filter(p => p.owner === s && p.site === site && !p.vacant && p.span !== undefined)
+    if (!walls.length) {
+      b.land.add(s, site, 'gate', ring.edges[0], true)
+      b.teams[s].completion = { kind:'gate', site, span:0, at:b.game.tick, repair:false }
+      return
+    }
+    const m = b.teams[s].maintenance
+    if (m.paused || !m.improve) return
+    for (const p of walls) if ((p.tier ?? 0) < tier && !p.clear && !p.down && !p.upgrade && p.hp) {
+      const max = segmentHP(p.kind === 'gate', tier)
+      p.hp = Math.ceil(p.hp * max / p.max)
+      p.max = max
+      p.tier = tier
+    }
+  }
+  private grow(s: Side, p: Site, i: number) {
+    const b = this.b, t = b.teams[s]
+    if (p.contested || activity(p.evacuation, b.game.tick) !== 'productive' || this.danger(s, p, 345)) return
+    const works = b.buildings.some(q => q.site === i && q.owner === s && online(q) && WORKSHOPS.some(k => q.kind === k))
+    const escorted = b.units(s).some(u => u.hp && !u.duty && dist2(u,p) < 240 ** 2)
+    const before = settlementRank(p)
+    // A settlement needs investment to grow beyond a village.
+    const cap = works ? SETTLEMENTS[4] : SETTLEMENTS[2] - 1
+    const gain = 1 + Number(works) + Number(escorted) + Number(!!t.household) + Number(trading(b, s, b.game.tick, i))
+    p.prosperity = Math.max(p.prosperity ?? 0, Math.min(cap, (p.prosperity ?? 0) + gain))
+    const rank = settlementRank(p)
+    if (rank > before) b.award(s, 'develop', i * 5 + rank)
+    if (rank >= 2) this.enclose(s, i, Math.max(t.era, rank-1))
+    if (rank >= 3 && !b.buildings.some(q => q.site === i && ['bastion','fort','castle'].includes(q.kind))) {
+      b.land.add(s, i, 'bastion', { x:p.x, y:p.y - 118 }, true)
+    }
+    if (rank >= 4 && b.game.tick % 180 === 0) {
+      for (const u of b.units(s)) if (u.hp && dist2(p,u) <= 320 ** 2)
+        u.hp = Math.min(TYPES[u.kind].hp, u.hp + 5)
+    }
+  }
+  step() {
+    const b = this.b, { tick } = b.game
+    for (const s of SIDES) {
+      this.defend(s)
+      if (tick % 60) continue
+      const t = b.teams[s]
+      if (t.era >= 1 && !hasAlarm(t,tick) && activity(t.evacuation,tick) === 'productive' &&
+        b.buildings.some(p => p.owner === s && p.site < 0 && online(p) && WORKSHOPS.some(k => p.kind === k)))
+        this.enclose(s, -1, t.era)
+      if (t.primary === 'arcane' && tick % 120 === 0)
+        for (const u of b.units(s)) if (u.hp && this.sheltered(s, u))
+          u.hp = Math.min(TYPES[u.kind].hp, u.hp + 4)
+    }
+    if (tick % 60) return
+    for (const [i, p] of b.sites.entries())
+      if (p.owner !== -1 && town(p) && p.name !== 'keep') this.grow(p.owner, p, i)
+  }
+}

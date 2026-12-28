@@ -1,5 +1,7 @@
 import { atlas } from './atlas'
-import { wildPlaces } from './wilderness'
+import { rival, rivalBranch } from './rivals'
+import { hasAlarm } from './kingdom'
+import { wildPlaces, wildTier } from './wilderness'
 import { destination, reviewGoal } from './squads'
 import { RouteAtlas } from './routes'
 import { futileRaid, planRaid, threatenedProducer } from './strategy'
@@ -7,7 +9,7 @@ import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, FIELD, homeBank, homeSign, clamp, dist2, type Input, type Vec, type Order } from './model'
 import { lineageOptions } from './lineage'
-import { FAMILIES, PATHS, TYPES, type Plot } from './content'
+import { FAMILIES, PATHS, TYPES, GUARD_ORDERS, type Plot } from './content'
 import {
   SITE_RADIUS,
   worksOrder,
@@ -56,6 +58,8 @@ export class Practice {
   private route = 0
   private readonly line: number
   private builtAt = 0
+  private investment = 0
+  private readonly dynasty: ReturnType<typeof rival>
   private retreatStrength = 0
   private defendUntil = 0
   private pushUntil = 0
@@ -64,7 +68,8 @@ export class Practice {
     private b: Basin,
     seed: number,
   ) {
-    this.line = (Math.imul(seed, 1397) >>> 0) % 6
+    this.line = rivalBranch(seed)
+    this.dynasty = rival(seed)
     this.route = (seed >>> 2) % 2
   }
   get withdrawing() {
@@ -280,10 +285,10 @@ export class Practice {
         dist2(h, p) < 350 ** 2 &&
         ['barracks', 'training', 'tower'].includes(b.buildings[p.target].kind),
     )
-    const build = work('barracks', -1)
+    const build = work(this.dynasty.home[0], -1)
     const places=wildPlaces()
     const prize=places.find((p,i)=>seen.live(p) && b.wilderness[i]?.owner===-1 &&
-      dist2(p,h)<(p.kind==='cache'?740:435)**2 && (!b.wilderness[i].guards || n>20))
+      dist2(p,h)<(p.kind==='cache'?740:435)**2 && (!b.wilderness[i].guards || support>[0,16,36,58,102][wildTier[p.kind]]))
     const time = tick / sec
     const wagon =
       !t.household && !provoked && !warning && ratio >= 0.52
@@ -297,7 +302,7 @@ export class Practice {
               dist2(h, p) < (this.route ? 1250 : 700) ** 2,
           )
         : undefined
-    const relic = !t.relic && !t.legend && b.sites.find(p=>seen.known(p) && (p.name==='ruins'||p.name==='shrine') && !p.spent && dist2(p,h)<2400**2)
+    const relic = !t.relic && !t.legend && b.sites.find(p=>seen.known(p) && (p.name==='ruins'||p.name==='shrine') && !p.spent && dist2(p,h)<(this.line>>1 === 1 ? 3500 : 1900)**2)
     const event=b.event
     const targets=event?.active && event.remaining ? event.points.filter((_,i)=>(event.hold?.[i]??0)<1) : []
     const target=targets.sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
@@ -312,7 +317,7 @@ export class Practice {
       this.move('expand', v)
     } else if (wagon && time < 59 && t.supply.active) {
       this.move('expand', wagon)
-    } else if (relic && !provoked && time < 147){
+    } else if (relic && !provoked && time < this.dynasty.attack){
       this.move('expand',relic)
     } else if (target && time>55 && !provoked && !finishing && n>5 &&
         (time<145 || dist2(h,target)<1600**2 || Math.floor(time/35)%3===0)){
@@ -321,7 +326,7 @@ export class Practice {
       this.move('expand', out)
     } else if (t.available && work('tower', 4+homeBank(1)) && time < 85) {
       this.move('prepare', work('tower', 4+homeBank(1))!)
-    } else if (!found || time<113) {
+    } else if (!found || time<this.dynasty.attack) {
       const settlement=b.sites.find(p=>seen.live(p) && p.owner!==1 && ['ashwick','bramble','outpost','keep'].includes(p.name))
       this.move('expand',settlement??this.explore())
     } else if (warning && !this.delayed && ratio < 0.66 && t.supply.active && nearHome(h)) {
@@ -331,7 +336,7 @@ export class Practice {
     } else if (dist2(h,enemy)<458**2 || g.exposed[0] || time > 310 || (b.sites[0].owner === 1 && time > 148)) {
       this.move('siege', enemy)
     } else {
-      const supply = b.buildings.find((p) => p.owner === 0 && seen.live(p) && p.kind === 'barracks' && p.hp && dist2(p,enemy)<1950**2)
+      const supply = b.buildings.find((p) => p.owner === 0 && seen.live(p) && p.kind === 'training' && p.hp && dist2(p,enemy)<1950**2)
       this.move('assault', time < 208 && supply ? supply : enemy)
     }
   }
@@ -368,19 +373,28 @@ export class Practice {
       cmd.lineage = options.includes(intended) ? intended : options[0]
       return
     }
-    // Defensive plans deliberately opt in once there is a crew to spare.
-    // Priority repairs, worker travel and the threatened-site locks still apply.
-    if (
-      !pressured &&
-      this.line % 2 === 0 &&
-      !t.maintenance.improve &&
-      t.era >= 1 &&
-      t.maintenance.available &&
-      b.strengths[1] > 0.6 * cohort &&
-      t.supply.active
-    ) {
-      cmd.works = worksOrder(b, -1, 'upgradeOn')
+    // Use the same visible guard orders and remote building slots as a
+    // player. The Iron Court keeps its reserve until it can mount a siege.
+    const house = this.line >> 1
+    const posture = hasAlarm(t, tick) || (house === 0 && !t.primary) ? 2 :
+      house === 2 && !this.withdrawing && b.strengths[1] >= 24 ? 0 : 1
+    if (t.policy !== posture) {
+      cmd.works = worksOrder(b, -1, GUARD_ORDERS[posture])
       return
+    }
+    if (tick >= this.investment && !pressured && t.available && !h.back) {
+      this.investment = tick + 2 * sec
+      const plots = choices(b, 1, false)
+      const sites = [-1, ...b.sites.flatMap((v,i) => v.owner === 1 && !v.contested ? [i] : [])]
+      for (const i of sites) {
+        const sequence = i < 0 ? this.dynasty.home : this.dynasty.frontier
+        const next = sequence.find(k => plots.some(p => p.action === k && p.target === i && !p.blocked))
+        if (!next) continue
+        cmd.works = worksOrder(b, i, next)
+        this.investment = tick + (house === 0 ? 16 : 21) * sec
+        this.builtAt = tick
+        return
+      }
     }
     const p = t.focus
     const goal = this.objective as Partial<Plot>
@@ -391,7 +405,7 @@ export class Practice {
       ((goal.action === p.action && goal.target === p.target) ||
         p.action === 'rally' ||
         serviceAction(p.action) ||
-        (t.available && p.action === 'barracks'))
+        (t.available && p.action === this.dynasty.home[0]))
     ) {
       cmd.interact = true
       cmd.expect = expectPlot(b, p)
@@ -400,7 +414,7 @@ export class Practice {
     }
     if(!pressured && !t.squads[1] && tick>Math.max(3*sec,this.nextRecon) && b.strengths[1]>12 && !seen.known(enemy)) {
       const aim=this.roadEnd(true)
-      this.nextRecon=tick+(aim?16:3)*sec
+      this.nextRecon=tick+(aim?this.dynasty.scout:3)*sec
       if(aim){cmd.dispatch={...aim,slot:2,scout:true,share:10,op:'create'}; return}
     }
     const prior = t.squads[0]
@@ -417,7 +431,7 @@ export class Practice {
       }
       if (prior || this.resting || this.state === 'siege') return
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
-      if (!warning && seen.known(enemy) && tick - this.lastRaid > 70 * sec) {
+      if (!warning && seen.known(enemy) && tick - this.lastRaid > this.dynasty.raid * sec) {
         const raid = planRaid(b, 1, this.atlas)
         if (raid && seen.live(raid)) {
           this.lastRaid = this.lastSquad = tick

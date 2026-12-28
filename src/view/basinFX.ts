@@ -1,3 +1,5 @@
+import { BANNER_RADIUS } from '../game/kingdom'
+import { settlementText } from './kingdom'
 import { deck, siegeArt, towerMark } from './siegeArt'
 import { dreadFX, quakeTell } from './dreadFX'
 import { callerScale, giantScale } from './dreadArt'
@@ -7,6 +9,7 @@ import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
 import { visibility } from '../game/vision'
 import { wildMarks } from './wildGuide'
+import { matriarch, STARFALL_RADIUS, WILD_ID } from '../game/wilderness'
 import { mapFog, fireMarks } from './mapFog'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
@@ -182,6 +185,20 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
     g.strokeStyle = '#fff7e0'
     g.lineWidth = 1.8 / scale
     g.stroke()
+    if (z.kind==='spell' && z.source===-1 && z.radius===STARFALL_RADIUS) {
+      const fall=quiet?0:1-a*a
+      for(let i=quiet?0:6;i>=0;i--){
+        const x=z.tx+fall*86+i*5,y=z.ty-fall*229-i*13,r=10-i
+        g.fillStyle=i>3?'#985afa80':'#eb90ff'
+        g.fillRect(x-r,y-r,r*2,r*2)
+        if(i===0){
+          g.fillStyle='#fff8d0'
+          g.fillRect(x-3,y-15,6,30)
+          g.fillRect(x-13,y-3,26,6)
+          g.fillRect(x-6,y-6,12,12)
+        }
+      }
+    }
     if (z.kind === 'shell' && z.trail === 'sunwing') {
       for (let i = quiet ? 0 : 5; i >= 0; i--) {
         const f = Math.max(0, a - i * .034)
@@ -443,7 +460,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.restore()
     const title =
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
-      t(p.name) +
+      t(p.name) + (town && owned ? ' · ' + settlementText(p) : '') +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
     if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)
     if (!fighting && nearby && (!friendly || p.contested)) {
@@ -480,6 +497,17 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 :
       p.progress<1 || p.kind==='gate' ? -71 : -skyline
     const busy = p.progress < 1 || p.upgrade
+    if (p.kind === 'barracks' && p.owner === me && !busy && !p.down && dist2(p,focus)<(BANNER_RADIUS+180)**2) {
+      g.save()
+      g.setLineDash([12/scale,6/scale])
+      g.lineDashOffset = quiet ? 0 : -now/95
+      g.lineWidth = 2/scale
+      const color = v.teams[me].primary === 'savage' ? '#ff986a' : v.teams[me].primary === 'arcane' ? '#78faff' : '#84edc5'
+      ring(p, BANNER_RADIUS, color+'cf')
+      g.fillStyle = color+'0d'
+      g.fill()
+      g.restore()
+    }
     if(!fighting && close && producer(p.kind) && p.progress===1){
       g.save()
       translate(g,p)
@@ -702,9 +730,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.save()
     g.lineWidth=2.2/scale
     ring(point,k?buildingRadius(k):29,gold)
-    if(k && ['tower','bastion','fort','castle'].includes(k)) {
+    if(k && ['tower','bastion','fort','castle','barracks'].includes(k)) {
       g.setLineDash([10,6])
-      ring(point,shotRange(k),'#fff2aa')
+      ring(point,k === 'barracks' ? BANNER_RADIUS : shotRange(k),'#fff2aa')
       g.fillStyle='#ffea7314'
       g.fill()
       g.setLineDash([])
@@ -720,6 +748,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const p of v.creatures) {
     if (!p.hp) continue
+    if (p.kind==='drake' && matriarch(p.id)) {
+      bar(p,-78,p.hp/p.max,'#ffd674',98)
+      text(p,-78-7/scale,say('Starfall Matriarch','陨星龙母'),'#ffdd83',16)
+      continue
+    }
     if(p.kind==='colossus'||p.kind==='caller'){
       const giant=p.kind==='colossus', open=giant && (p.openUntil??0)>f.tick
       const joint=giant && (p.jointUntil??0)>f.tick
@@ -738,7 +771,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       continue
     }
     const elite=p.kind==='chief'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'
-    if (elite&&!v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
+    if (elite && !(p.kind==='drake' && p.id>=WILD_ID) && !v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
     if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
     if (p.kind !== 'guard' || p.hp < p.max)
       bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)

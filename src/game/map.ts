@@ -3,6 +3,7 @@ import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pus
 import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, homeBank, homeSign, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
+  WORKSHOPS,
   FINALS,
   LANDMARKS,
   TECHNIQUES,
@@ -307,12 +308,12 @@ export function workingTech(view: BasinView, s: Side) {
  * Attached walls never consume an extra slot. */
 export const plotLimit=(site:number,era:number)=> site<0?3:era>=2?2:1
 export function structuresAt(view:BasinView,s:Side,site:number) {
-  return view.buildings.filter(b=>!attachment(b) && !b.vacant && b.owner===s && b.site===site && ECONOMY.some(k=>k===b.kind))
+  return view.buildings.filter(b=>!attachment(b) && !b.vacant && b.owner===s && b.site===site && WORKSHOPS.some(k=>k===b.kind))
 }
 export function editable(view:BasinView,s:Side,i:number) {
   const b=view.buildings[i]
   return !!b && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
-    ECONOMY.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
+    WORKSHOPS.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
 }
 export function nearEdit(view:BasinView,s:Side,p:Vec) {
   let nearest=-1,range=(USE+9)**2
@@ -409,9 +410,10 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     const changing = before?.site===i
     if (before && changing) result.push({action:'removePlot', x:before.x,y:before.y,target:i,replaces:replace})
     if (changing || used.length < plotLimit(i,team.era)) {
-      for (const [k, action] of ECONOMY.entries()) {
-        if (used.some((b) => b.kind === action) || (k >= 3 && action!=='gate' && team.era < 1)) continue
-        if (!home && site.name === 'keep' && action !== 'tower' && action !== 'gate') continue
+      for (const action of WORKSHOPS) {
+        const k = ECONOMY.indexOf(action)
+        if (used.some((b) => b.kind === action)) continue
+        if (!home && site.name === 'keep' && action !== 'tower') continue
         const p = economicPoint(center, k, home, s)
         const blocked=team.maintenance.blocked?.[padId(i,action)]?'unsafe':undefined
         if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(blocked?{blocked}:{}),...(changing?{replaces:replace}:{})})

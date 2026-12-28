@@ -1,6 +1,7 @@
 import { BUILDER_RATE, TYPES, type Building, type Structure } from '../game/content'
+import { hasAlarm } from '../game/kingdom'
 import { buildingRadius, buildTime, waypoint } from '../game/map'
-import { dist2, type Frame, type Side, type Unit, type Vec } from '../game/model'
+import { CAMPS, dist2, type Frame, type Side, type Unit, type Vec } from '../game/model'
 import { t } from '../i18n'
 import { join, say } from './insight'
 
@@ -27,6 +28,8 @@ export function forecast(
     team = v.teams[s],
     units = f.armies[s]
   const post = 'kind' in point && 'worker' in point ? (point as Structure) : undefined
+  const home = post ? post.site === -1 : 'target' in point && point.target === -1
+  const alarm = home && hasAlarm(team, f.tick)
   const reach = buildingRadius(project?.kind ?? post?.kind ?? kind) + 30
   const base = buildTime(kind)
   const progress = project ? (project.work ?? project.progress) : (post?.work ?? 0)
@@ -35,19 +38,21 @@ export function forecast(
     let best = Infinity
     for (let i = 0; i < units.length; i++) {
       const u = units[i]
+      const lend = u.guard && home && !alarm && !v.buildings.some(p => p.owner === s && p.worker === i && p !== replacing)
       if (
         !u.hp ||
         !u.kind ||
         u.recovering ||
         u.group ||
-        (u.busy && replacing?.worker !== i) ||
+        (u.busy && !lend && replacing?.worker !== i) ||
+        (alarm && (u.guard || dist2(u, CAMPS[s]) > 630 ** 2)) ||
         f.heroes[s].slot === i ||
         i === team.assetSlot ||
         i === team.crew
       )
         continue
       const spec = TYPES[u.kind]
-      if (spec.air || spec.major || (team.pin && spec.job === 'support')) continue
+      if (spec.air || spec.major || (!lend && team.pin && spec.job === 'support')) continue
       const estimate =
         Math.sqrt(dist2(u, point)) / (74 * spec.speed) + base / (u.kind === 'builder' ? BUILDER_RATE : 1)
       if (estimate < best) {

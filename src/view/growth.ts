@@ -1,26 +1,26 @@
 import { foe, reserveSize, type Frame, type Side } from '../game/model'
-import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, OPENING } from '../game/muster'
+import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, FOUNDERS, OPENING } from '../game/muster'
 import { t } from '../i18n'
 import { join, say } from './insight'
 
 export function growthRule() {
   const reserves = reserveSize(OPENING)
   return `<p class="supply-rule growth-rule" role="status"><b>${say(
-    `${OPENING} at start → ${FIRST_LIMIT} base, up to ${GROWTH_SLOTS} with training`,
-    `开局 ${OPENING} 人 → 基础上限 ${FIRST_LIMIT}，有训练场可达 ${GROWTH_SLOTS} 人`,
+    `${FOUNDERS} at start → ${FIRST_LIMIT} base, up to ${GROWTH_SLOTS} with training`,
+    `开局 ${FOUNDERS} 人 → 基础上限 ${FIRST_LIMIT}，有训练营可达 ${GROWTH_SLOTS} 人`,
   )}</b>${say(
-    `Grow from Era II · ${reserves} reserves replace losses`,
-    `时代 II 起扩军 · 另有 ${reserves} 名预备兵用于补员`,
+    `12 march out · 4 guard home · ${reserves} in reserve`,
+    `12 人出征 · 4 人留守 · ${reserves} 名预备兵`,
   )}</p>`
 }
 
-// The starting forty are included in the host's first-use counter. Show
+// The founders are included in the host's first-use counter. Show
 // them separately so that each row reads as start + new + waves − lost.
 export function growthRecap(f: Frame, me: Side) {
   const row = (s: Side) => {
     const m = f.basin!.teams[s].muster!
     return `<tr><th scope="row">${s === me ? say('You', '我方') : say('Enemy', '敌方')}</th>
-      <td>${OPENING}</td><td>+${m.entered - OPENING}</td><td>+${m.paid}</td>
+      <td>${FOUNDERS}</td><td>+${m.entered - FOUNDERS}</td><td>+${m.paid}</td>
       <td>−${m.losses}</td><td>${f.count[s]}</td></tr>`
   }
   return `<table class="growth-recap"><thead><tr>

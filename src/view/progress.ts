@@ -17,7 +17,6 @@ import { detail, t } from '../i18n'
 import { progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
 import { rateChange, join, lossText, majorText, pct, preview, say, siteName, workText, yardLimits } from './insight'
-import { baseLimit } from '../game/muster'
 import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
@@ -221,9 +220,9 @@ export class Progress {
   }
   update(f:Frame) {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
-    const opening=f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !team.supply.active
+    const opening=f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
     this.put('.mission span',team.sightedAt!==undefined ? winText() : opening ?
-      say('B · Barracks give +65% damage vs wild guards','B · 建造兵营，对荒野守卫伤害 +65%') :
+      say('B · Build / G · Home guard','B · 建造 / G · 调整驻军') :
       say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营'))
     const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
     if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
@@ -321,8 +320,7 @@ export class Progress {
     }
     this.compare(f)
     const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
-    const muster = f.growth && era > 0 && (era === 1 ? say('New arrivals at camp','主营开始扩军') :
-      say('Base cap ','基础上限 ') + baseLimit(era))
+    const muster = f.growth && era > 0 && say('Army cap ','兵力上限 ') + team.cap
     this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('C · Choose your path','C · 选择文明路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && team.sightedAt!==undefined && join(enemy.era>other.era&&progressText(v,e),
@@ -345,14 +343,14 @@ export class Progress {
     if (!delta || !fresh(f.tick,delta.at,148)) this.element('.team.'+(s?'red':'blue')+' .rate').classList.remove('flash')
     if(continuous && delta && delta.at>this.lastInitial && delta.at!==last.supply.change?.at) {
       const place=delta.site===-2?say('Multiple sites','多处据点'):siteName(v,delta.site)
-      const effect=delta.to<delta.from ? say('Barracks offline','兵营停产') : say('Barracks active','兵营投产')
+      const effect=delta.to<delta.from ? say('Training camp offline','训练营停产') : say('Training camp active','训练营投产')
       this.showResult=join(place,effect,rateChange(f.size,delta.from,delta.to))
       this.resultUntil=f.tick+260
       const count=this.element('.team.'+(s?'red':'blue')+' .rate')
       count.classList.remove('flash')
       requestAnimationFrame(()=>count.classList.add('flash'))
     } else if(continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
-      this.showResult=say('Reserves empty · Recruiting · Build barracks for faster recovery','预备兵耗尽 · 正在征募新兵，建造兵营可加速')
+      this.showResult=say('Reserves empty · Recruiting · Build training camps for faster recovery','预备兵耗尽 · 正在征募新兵，建造训练营可加速')
       this.resultUntil=f.tick+215
     }
     const diverted = team.supply.detour
@@ -385,7 +383,7 @@ export class Progress {
     if(!notice && canBlow && f.tick<this.hornUntil)notice=t('earnedHorn')
     const find=team.research.last && fresh(f.tick,team.research.when,178) &&
       join(t('uncovered'),t(team.research.last))
-    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='barracks'||team.note==='removed')) && ['changedSite','changedMission','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
+    const failed=team.note && !(delta && fresh(f.tick,delta.at,260) && (team.action==='training'||team.note==='removed')) && ['changedSite','changedMission','removed','noCrew','full','missedFind','sealed','lost','disabled','wounded','relocated','interrupted'].includes(team.note)
     const stopped=interrupted && say('Care interrupted · Hold near a safe facility','休整中断 · 在安全的医疗设施旁驻守')
     this.element('#news').classList.toggle('urgent',!!alert)
     this.put('#news',alert || (failed && notice) || find || stopped || (f.tick<this.resultUntil ? this.showResult : notice),true)

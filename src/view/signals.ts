@@ -1,8 +1,8 @@
 import { type Frame, type Side } from '../game/model'
 import { wildPlaces } from '../game/wilderness'
-import { wildName, spoils } from './wildGuide'
+import { settlementRank } from '../game/kingdom'
+import { rankedName, riskColor, spoils } from './wildGuide'
 import { wildArt } from './wildArt'
-import { online } from '../game/map'
 import { synergyLabel } from '../game/combinations'
 import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
 import { localEncounter } from '../game/calendar'
@@ -103,6 +103,18 @@ export class Signals {
     }
     if (f.tick === prev.tick) return
     for (const [i, site] of v.sites.entries()) {
+      const rank = settlementRank(site)
+      if (site.owner === this.s && (rank === 2 || rank === 4) && last.sites[i]?.owner === this.s &&
+          settlementRank(last.sites[i]) < rank) {
+        const city = rank === 4
+        this.stack.push({
+          kind: 'home', stage, color: '#9cf1b4',
+          image: thumbnail(city ? 'citadel' : site.name, this.s, city ? 3 : rank, team.primary),
+          title: join(t(site.name), city ? say('Citadel', '要塞城') : say('Town', '城镇')),
+          line: city ? say('Wounded troops recover here', '附近受伤士兵会自动恢复') :
+            say('Walls raised · Keep building for a bastion', '城墙竣工 · 继续发展以解锁堡垒'),
+        })
+      }
       const claim = site.rescue
       if (!claim || claim.side !== this.s || last.sites[i]?.rescue) continue
       const n = claim.riders.length
@@ -164,16 +176,12 @@ export class Signals {
       const p=wildPlaces()[i]
       if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
       this.stack.unshift({
-        kind:'home',stage,color:'#ffe078',
+        kind:'home',stage,color:riskColor(p.kind),
         image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
-        title:join(wildName(p.kind),say('Secured','已获得')),
+        title:join(rankedName(p.kind),say('Secured','已获得')),
         line:spoils(p.kind,d.trained,team.relic?.since===d.at || team.legend?.since===d.at),
       })
     }
-    const ready=(b:typeof v)=>b.buildings.some(p=>p.owner===this.s && p.kind==='barracks' && online(p))
-    if(ready(v)&&!ready(last))
-      this.stack.push({kind:'home',stage,image:thumbnail('barracks',this.s,team.era),color:'#ffce7c',
-        title:say('Barracks online','兵营已启用'),line:say('+65% damage vs wilderness guards','对荒野守卫伤害 +65%')})
     if(team.fires!==before.fires)
       this.stack.push({kind:'home',stage,image:thumbnail('tower',this.s,1),color:'#ffc365',
         title:say('Watchfire lit','烽火台已点燃'),line:say('Permanent vision · +6 progress','永久提供视野 · 文明进度 +6')})

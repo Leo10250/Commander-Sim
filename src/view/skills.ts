@@ -26,6 +26,7 @@ import {
 } from '../game/skillRules'
 import { attackShape, bodyAction } from '../game/weapons'
 import { activeTechnique } from '../game/map'
+import { starfallCount, STARFALL_REACH } from '../game/wilderness'
 import type { TeamView } from '../game/content'
 import { t } from '../i18n'
 import { join, pct, say } from './insight'
@@ -440,10 +441,15 @@ export function describe(id: Skill, f: Frame, s: Side) {
           : '',
       ]
     }
-    case 'horn':
+    case 'horn': {
+      const count = starfallCount(f.basin?.wilderness, s)
       return team
         ? [
             join(recharge, secs(rule.hornDuration), say('Charge ', '蓄能 ') + pct(team.horn / 100)),
+            count ? join(
+              say('Each horn calls up to ', '每次吹响号角最多召唤 ') + count + say(' meteors on enemy groups', ' 颗陨星轰击敌群'),
+              reach(STARFALL_REACH),
+            ) : '',
             say('Fight and parry to charge. Requires 100%.', '战斗与招架可充能，达到 100% 后可用。'),
             join(
               say('Army attack interval −', '全军攻击间隔缩短 ') + pct(1 - hornInterval(team)),
@@ -466,6 +472,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
               : '',
           ]
         : []
+    }
   }
 }
 export function skillMarkup(army: boolean) {
@@ -610,7 +617,9 @@ export class SkillBar {
         ? `<div class="skill-gear">${join(t(plan.weapon), t(plan.armor), t(plan.specialty))}</div>`
         : ''
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
-    const heading = loaded
+    const heading = id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      ? say('Starfall Horn', '陨星号角')
+      : loaded
       ? t(team.research.loaded ?? team.asset!)
       : id === 'dash' && team?.mastery && !h.back
         ? dashPerk(team.mastery)
@@ -654,7 +663,8 @@ export class SkillBar {
     const lock = bodyLock(f, this.me)
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
       const state = skillState(id, h, f.tick, team, lock)
-      const title = label(id, h, team)
+      const title = id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+        ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))
         el.setAttribute('aria-disabled', String(state.locked))

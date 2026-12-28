@@ -15,6 +15,8 @@ import {
   type Frame,
   type Side,
 } from '../game/model'
+import { guardMarkup, KingdomPanel } from './kingdom'
+import { rival } from '../game/rivals'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
 import { online } from '../game/map'
@@ -123,7 +125,7 @@ export class Hud {
       </div>
       ${
         size
-          ? `<div class="orders" role="group" aria-label="${t('orders')}">${ORDERS.map(
+          ? `<div class="orders" role="group" aria-label="${t('orders')}">${guardMarkup()}${ORDERS.map(
               (o, i) => `<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
         ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`,
             ).join('')}
@@ -210,6 +212,7 @@ export class Hud {
     const orders = [...this.root.querySelectorAll<HTMLElement>('[data-order]')]
     const status = find('.order-status'),
       confirmation = find('#ordered')
+    const kingdom = size ? new KingdomPanel(this.root) : undefined
     let orderTick = -1
     const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
@@ -265,6 +268,7 @@ export class Hud {
         }
       }
       if (view && local) {
+        kingdom?.update(f, me)
         for (const s of SIDES) {
           text(era[s].label, progressText(view, s))
           const cause=!f.exposed[s] ? '' : !view.teams[s].ground ? say('No troops','无地面兵') :
@@ -275,6 +279,8 @@ export class Hud {
         }
         if(intel) {
           const known=local.sightedAt!==undefined
+          const dynasty = solo ? rival(view.worldSeed ?? 0) : null
+          if (dynasty) text(intel.parentElement!.querySelector('.side-row b')!, dynasty.name[zh ? 1 : 0])
           const visible=visibility(f,me,CAMPS[enemy])===2
           intel.parentElement!.classList.toggle('under-fog',!visible)
           if(!visible){
@@ -286,10 +292,10 @@ export class Hud {
             const bar=intel.querySelector('b')!
             bar.style.width=percent+'%'
             text(intel.querySelector('span')!,known?say('Enemy camp marked on M','敌营已在地图标记'):
-              say('Enemy camp hidden','敌营位置未知'))
+              dynasty ? dynasty.name[zh ? 1 : 0] + say(' · Hidden',' · 位置未知') : say('Enemy camp hidden','敌营位置未知'))
             const scouts=local.squads.filter(q=>q?.scout).length
             text(intel.querySelector('small')!,scouts?say('Scouting parties · ','侦察队 · ')+scouts:
-              say('M · Send scouts into the fog','M · 派斥候探索迷雾'))
+              dynasty && f.tick > 600 ? dynasty.style[zh ? 1 : 0] : say('M · Send scouts into the fog','M · 派斥候探索迷雾'))
           }
         }
         this.progress?.update(f)

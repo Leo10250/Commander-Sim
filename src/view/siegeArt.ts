@@ -98,7 +98,7 @@ function missile(g: Brush, bone: boolean) {
 }
 
 // Weapon coordinates are in the same texture pixels as the parapet.
-function crown(
+export function crown(
   g: Brush,
   side: Side,
   family: Family | null,

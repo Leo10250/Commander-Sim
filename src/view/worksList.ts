@@ -1,5 +1,5 @@
 import {
-  ECONOMY,
+  WORKSHOPS,
   type Building,
   type Structure,
   type BasinView,
@@ -29,9 +29,8 @@ import {
   nextTier,
 } from '../game/map'
 import { layout, segmentHP } from '../game/rampart'
-import { rate } from '../game/economy'
 import { t, detail } from '../i18n'
-import { effect, reusesWorker, join, pct, lossText, say, perMinute } from './insight'
+import { effect, reusesWorker, join, pct, lossText, say } from './insight'
 
 // The All sites list and each site's service list expose the same row
 // identities, facts and orders. No second dispatch path for the overview.
@@ -161,11 +160,8 @@ const fullText = (i: number, era: number) =>
     : say('Full · Replace a building', '已满 · 可选旧建筑改建')
 
 const category = (k: Building) =>
-  k === 'barracks' || k === 'yard' || k === 'training'
-    ? say('Army', '兵力')
-    : k === 'smith' || k === 'range'
-      ? say('Training', '训练')
-      : say('Defense', '城防')
+  k === 'barracks' ? say('Garrison', '驻防') : k === 'training' ? say('Recruit', '征兵') :
+    k === 'smith' ? say('Equipment', '军备') : k === 'tower' ? say('Defense', '城防') : say('Works','建设')
 const stalled = (p: Structure) =>
   p.worker < 0 ? t('noCrew') : p.stalled ? say('En route or held', '赶路或受阻') : say('At work', '施工中')
 function gateCost(p: Structure) {
@@ -176,26 +172,28 @@ function gateCost(p: Structure) {
     : ''
 }
 export function description(f: Frame, s: Side, k: Building) {
-  if (k === 'barracks')return f.basin!.teams[s].supply.active ?
-    say('Wild guard bonus already active','荒野伤害加成已生效') : say('+65% damage vs wild guards', '对荒野守卫伤害 +65%')
-  if (k === 'tower') return say('Automatic fire', '自动射击')
-  if (k === 'training') return say('Raise the cap · Treat specialists', '扩充兵力 · 治疗进阶兵种')
-  if (k === 'range')
-    return f.basin!.teams[s].era === 0
-      ? say('More bows from II', 'II 起增加弓手')
-      : say('Future troops', '后续训练')
-  if (k === 'smith') return say('Faster troop attacks', '提高部队攻速')
+  const team = f.basin!.teams[s]
+  if (k === 'barracks') return team.primary === 'industry' ? say('Extra armor inside the banner','战旗下获得额外护甲')
+    : team.primary === 'arcane' ? say('The banner also heals allies','战旗额外治疗友军')
+    : team.primary === 'savage' ? say('The banner grants blood fury','战旗下获得狂怒')
+    : say('Fight inside its banner ring','在战旗光环内战斗')
+  if (k === 'tower') return say('Fires on enemies in range','自动射击范围内的敌人')
+  if (k === 'training') return say('More archers from Era II','时代 II 起增训弓手')
+  if (k === 'smith') return say('Two forges unlock masterwork gear','两座锻造坊可解锁精良武具')
   if (k === 'gate') return say('Allies pass · Blocks enemies', '友军可过 · 阻挡敌人')
   if (k === 'yard') return say('Wave limit', '每波上限')
   if (k === 'wall') return say('One section · Blocks both sides', '单段城墙 · 双方都无法通过')
   return detail(k)
 }
 function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
-  if (k === 'barracks') {
-    const n = f.basin!.teams[s].supply.active
-    return onlineOrFalse(old)
-      ? join(say('Recruiting', '征募中'), '+' + rate(f.size, n) + perMinute())
-      : join(say('Reserves', '预备兵'), effect(f, s, k, true))
+  if (k === 'barracks') return say('Nearby troops hit harder and take less damage','强化附近士兵的攻击与防御')
+  if (k === 'tower') return say('Defend this settlement with volleys','齐射守护当地领地')
+  if (k === 'training') return say('Recruit soldiers and raise the army limit','持续招募，扩大军队')
+  if (k === 'smith') {
+    const gear = f.basin!.teams[s].gear ?? 0
+    return gear >= 2 ? say('Masterwork gear equipped','已装备精良武具') : gear && !onlineOrFalse(old)
+      ? say('Upgrade the army to masterwork gear','全军换装精良武具')
+      : say('Equip the entire army with weapons and armor','强化全军武器与护甲')
   }
   if (k === 'gate') {
     const era = old?.tier ?? f.basin!.teams[s].era
@@ -204,7 +202,7 @@ function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
       say('Wall ', '围墙 ') + segmentHP(false, era),
     )
   }
-  if (['smith', 'range', 'training'].includes(k)) {
+  if (k === 'range') {
     const elsewhere = f.basin!.buildings.some((p) => p.owner === s && p.kind === k && p !== old && online(p))
     if (elsewhere) return join(description(f, s, k), say('Backup · Active elsewhere', '备用 · 他处已生效'))
     if (onlineOrFalse(old)) return join(description(f, s, k), say('Active · One bonus', '生效中 · 不叠加'))
@@ -325,7 +323,7 @@ function services(f: Frame, s: Side, i: number) {
       const badge = standby || delay || (unavailable ? t('noCrew') : reason || queueName || t(action))
       const target = !online(p)
         ? benefit(f, s, p.kind, p)
-        : p.kind === 'barracks'
+        : p.kind === 'training'
           ? say('Still recruiting', '仍在招募')
           : description(f, s, p.kind)
       rows.push({
@@ -439,19 +437,16 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
   const possible = (p?: Plot) =>
     check || (p?.blocked && t(p.blocked)) || (!p ? say('Plot blocked', '地块受阻') : '')
   const rows: Row[] = []
-  for (const [j, k] of ECONOMY.entries()) {
-    if (site?.name === 'keep' && k !== 'gate' && k !== 'tower') continue
+  for (const k of WORKSHOPS) {
+    if (site?.name === 'keep' && k !== 'tower') continue
     const built = here.find((p) => p.kind === k)
     if (built && old) continue
     const slot = built ? v.buildings.indexOf(built) : -1
     const canEdit = built && editable(v, s, slot) && !common
-    const need = j >= 3 && k !== 'gate' && !era
     const at = plots.find((p) => p.target === i && p.action === k)
     const remaining = at?.blocked === 'unsafe' && team.maintenance.blocked?.[padId(i, k)]
     const lock = remaining ? safeIn(remaining) : ''
-    const reason = need
-      ? say('Requires era II', '需要时代 II')
-      : full && !old
+    const reason = full && !old
         ? fullText(i, era)
         : lock || possible(at)
     const service = built && (!built.hp || occupied(built) || built.hp < built.max || built.down > 0)
@@ -465,9 +460,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
         ? occupied(built)
           ? join(status(built), stalled(built))
           : join(hp(built), say('1 per site', '每处限一座'))
-        : need
-          ? say('Requires era II', '需要时代 II')
-          : full
+        : full
             ? fullText(i, era)
             : lock
               ? say(`Rebuild after ${SAFE_SECONDS}s clear`, `安全保持 ${SAFE_SECONDS} 秒后可重建`)
@@ -488,9 +481,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
       duration: !built || occupied(built) ? k : undefined,
       badge: built
         ? status(built)
-        : need
-          ? 'II'
-          : full && !old
+        : full && !old
             ? say('Full', '已满')
             : lock || buildTime(k) + t('sec'),
       state: built ? state(built) : reason ? 'locked' : 'ready',

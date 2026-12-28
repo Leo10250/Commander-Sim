@@ -1,5 +1,5 @@
 import type { WildPlace } from '../game/wilderness'
-import { canvas, oval, rect, type Brush } from './art'
+import { canvas, oval, random, rect, type Brush } from './art'
 
 type Kind=WildPlace['kind']
 const ink='#201c32', umber='#553038', bronze='#a45331', gold='#ffb735', gleam='#fff59d'
@@ -19,10 +19,148 @@ export function wildArt(kind:Kind,spent=false){
     case 'camp': camp(g);break
     case 'spring': spring(g);break
     case 'lair': den(g);break
+    case 'stockade': stockade(g,spent);break
     case 'roost': nest(g,spent);break
+    case 'caldera': caldera(g,spent);break
   }
   sheets.set(key,g.canvas)
   return g.canvas
+}
+
+// Separate ground art stays underneath the fighting. The highland scar
+// cools to ash once claimed, retaining the shape of the place on return.
+export function wildGround(kind: Kind, spent: boolean) {
+  const key = 'ground/' + kind + spent
+  const prior = sheets.get(key)
+  if (prior) return prior
+  const g = canvas(166, 122)
+  g.translate(83, 61)
+  const r = random(750 + kind.charCodeAt(0) * 727 + kind.length)
+  const stars = kind === 'caldera', fire = kind === 'roost', orcs = kind === 'stockade'
+  const shade = stars ? '#381948' : fire ? '#552537' : '#723326'
+  const stone = stars ? '#65417c' : fire ? '#784447' : '#a65335'
+  const light = stars ? '#ca6bff' : fire ? '#ff712b' : '#f9ad4e'
+  const core = stars ? '#ffe0fe' : '#ffef8a'
+  for (let i = 0; i < 170; i++) {
+    const a = i * 2.4, radius = Math.sqrt(r()) * 66
+    const x = Math.cos(a) * radius, y = Math.sin(a) * radius * .64
+    oval(g, (i % 4 ? shade : stone) + (radius > 54 ? '57' : '85'), x,y,6 + 10*r(),4 + 6*r())
+  }
+  for (let i = 0; i < 125; i++) {
+    const x = (r()-.5)*148, y = (r()-.5)*98
+    if (x*x + 2.37*y*y > 76**2) continue
+    rect(g, shade, x,y,4,2)
+    rect(g, stone, x+.5,y-.5,2,1)
+  }
+  if (!orcs) {
+    // Branching seams of magma. Violet seams end at fallen star shards.
+    for (let j = 0; j < 9; j++) {
+      const a = j * Math.PI * 2 / 9 + r() * .29
+      let x = Math.cos(a) * 10, y = Math.sin(a) * 6
+      for (let i = 0; i < 44; i++) {
+        const turn = a + (r()-.5)*1.94
+        x += Math.cos(turn)*1.46
+        y += Math.sin(turn)*.92
+        rect(g, ink,x-3,y-2,7,5)
+        if (!spent) {
+          rect(g,light,x-2,y-1,5,3)
+          rect(g,core,x,y,2,1)
+        }
+      }
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8
+    if (i%4 === 0) continue
+    const x = Math.round(Math.cos(a)*(54 + r()*12)), y = Math.round(Math.sin(a)*37)
+    const n = Math.round(9 + 8*r())
+    oval(g, '#19132880', x, y+1, 8,3)
+    if (orcs) {
+      // Skull stakes and the broken shields of previous attackers.
+      rect(g,ink,x-2,y-n,4,n)
+      rect(g,bronze,x,y-n,1,n)
+      rect(g,ink,x-4,y-n,9,8)
+      rect(g,'#f1cb8e',x-3,y-n+1,7,4)
+      rect(g,'#e9b06b',x-2,y-n+5,5,2)
+      for (const j of [-2,1]) rect(g,ink,x+j,y-n+3,2,2)
+    } else {
+      for (let j=0;j<n;j++) {
+        const w=Math.max(1,Math.round(5 - j*5/n)), dx=Math.round(Math.cos(a)*j*.38)
+        rect(g,ink,x+dx-w-1,y-j,w*2+3,2)
+        rect(g,spent?stone:light,x+dx-w,y-j,w*2+1,1)
+        rect(g,shade,x+dx,y-j,w+1,1)
+        if (!spent && j>n*.48) rect(g,core,x+dx-w,y-j,1,1)
+      }
+    }
+  }
+  sheets.set(key, g.canvas)
+  return g.canvas
+}
+
+function stockade(g:Brush, spent:boolean) {
+  for (const s of [-1,1]) {
+    for (let j=0;j<6;j++) {
+      const x=s*(10+j*4), y=3-j, h=17+(j%2)*5
+      rect(g,ink,x-3,y-h-6,7,h+7)
+      rect(g,bronze,x-2,y-h,5,h)
+      rect(g,'#f89244',x-2,y-h,2,h)
+      rect(g,'#ffe4a6',x-2,y-h-4,5,4)
+      rect(g,'#fff6d7',x-1,y-h-7,3,3)
+      rect(g,ink,x-3,y-8,7,4)
+      rect(g,gold,x-1,y-7,2,2)
+    }
+  }
+  rect(g,ink,-17,-27,35,32)
+  for(const s of [-1,1]) {
+    rect(g,'#8f2e27',s*13-2,-24,5,27)
+    rect(g,'#e95530',s*13-2,-24,2,27)
+    for(let j=0;j<19;j++) {
+      const x=s*(15+Math.floor(10*Math.sin(j/13)))
+      rect(g,ink,x-4,-23-j,9,4)
+      rect(g,'#eebc7b',x-3,-23-j,6,3)
+      rect(g,'#fff5c5',x-2,-23-j,3,2)
+    }
+  }
+  oval(g,ink,0,-28,18,12)
+  oval(g,'#e3af70',0,-29,15,10)
+  oval(g,'#fff5c5',0,-31,13,8)
+  rect(g,'#edce8e',-10,-26,21,11)
+  for(const s of [-1,1]) {
+    rect(g,ink,s*7-4,-31,9,7)
+    if(!spent)rect(g,'#ec391d',s*7-2,-29,5,3)
+    rect(g,ink,s*6,-20,2,6)
+  }
+  rect(g,ink,-2,-25,5,4)
+  if(!spent)for(let j=-2;j<=2;j++)rect(g,'#ffbf5b',j*4,-13,2,5-Math.abs(j))
+}
+
+function caldera(g:Brush, spent:boolean) {
+  // A black, winged crater with an eclipsed star suspended above it.
+  for (const s of [-1,1]) for(let j=0;j<4;j++) {
+    const height=23+6*j
+    for(let i=0;i<height;i++) {
+      const w=Math.round(9*(1-i/height)), x=s*(4+4*j+Math.round(i*.37))
+      rect(g,ink,x-w-1,3-i,2*w+3,2)
+      rect(g,'#512e69',x-w,3-i,2*w+1,1)
+      if(!spent)rect(g,'#c96dff',x-w,3-i,Math.min(3,w+1),1)
+    }
+  }
+  oval(g,ink,0,0,28,10)
+  oval(g,'#704b97',0,0,26,8)
+  if(spent)return
+  oval(g,'#f17bff',0,0,23,5)
+  oval(g,'#fff8db',0,0,17,2)
+  rect(g,'#fff5bf',-1,-23,3,25)
+  oval(g,ink,0,-26,17,17)
+  oval(g,'#d076f6',0,-26,15,15)
+  oval(g,'#ffdafc',0,-26,13,13)
+  oval(g,'#301243',0,-26,11,11)
+  for(let j=-21;j<=21;j++){
+    const w=Math.max(1,Math.round(12/(.9+Math.abs(j))))
+    rect(g,'#ffe8fc',-w,j-26,2*w+1,1)
+  }
+  oval(g,'#ffbd43',0,-26,4,4)
+  rect(g,'#fffbe8',-2,-28,5,5)
 }
 
 function chest(g:Brush,spent:boolean){

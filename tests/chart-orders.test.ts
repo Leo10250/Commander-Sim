@@ -16,7 +16,9 @@ for (const s of [0,1] as const) {
     assert.equal(visibility(f, s, target), 0)
     assert.equal(visibility(f, s, frontier(f,s)), 0)
     const p = scoutPreview(f, s, target)
-    assert.equal(p.units.length, 4)
+    assert.equal(p.units.length, 3) // 10% of the 30 soldiers in the field
+    assert(p.units.every(u => !u.guard))
+    assert.equal(p.remaining, 27)
     assert.equal(p.order.review, undefined)
     tactics.clear()
     tactics.refresh(f, s)

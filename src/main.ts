@@ -10,6 +10,8 @@ import './basin.css'
 import './skills.css'
 import './office.css'
 import './field.css'
+import { worksOrder } from './game/map'
+import { GUARD_ORDERS } from './game/content'
 import './library.css'
 import './rooms.css'
 import './legibility.css'
@@ -122,6 +124,13 @@ const controls = new Controls(field, {
       return true
     }
     if (hud.overview?.key(key,repeat,backwards)) return true
+    if (key === 'KeyG' && frame?.basin) {
+      if (!repeat) {
+        const mode = frame.basin.teams[side].policy ?? 1
+        controls.action({works:worksOrder(frame.basin, -1, GUARD_ORDERS[(mode+1)%3])})
+      }
+      return true
+    }
     if (key==='KeyC' && hud.lineage?.available) {
       if (!repeat) {
         library.close()
@@ -819,6 +828,16 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if (el.dataset.guard && frame?.basin) {
+    if (!active() || controls.choosing || tactics.active) return
+    const order = el.dataset.guard === 'returnHome' ? 'returnHome' : GUARD_ORDERS.find(k => k === el.dataset.guard)
+    if (order) {
+      el.blur()
+      sound.click()
+      controls.action({works:worksOrder(frame.basin, -1, order)})
+    }
+    return
+  }
   if (el.dataset.lineage || el.dataset.civ) {
     if (!active() || controls.choosing || tactics.active) return
     if(e.detail) el.blur()

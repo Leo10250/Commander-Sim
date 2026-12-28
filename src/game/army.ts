@@ -32,7 +32,8 @@ import {
 } from './model'
 import type { Rotation } from './rotation'
 import { Formation } from './formation'
-import { GROWTH_SLOTS } from './muster'
+import { FOUNDERS, GROWTH_SLOTS } from './muster'
+import { HOME_RADIUS, staffHomeGuard } from './homeGuard'
 import type { Basin } from './basin'
 import { basic, extraSlots, TYPES, type Kind } from './content'
 
@@ -119,12 +120,13 @@ export class Army {
 
   constructor(size: number, basin = false, growth = false) {
     const capacity = growth ? GROWTH_SLOTS : basin ? size + extraSlots(size) : size
+    const opening = growth ? FOUNDERS : size
     this.total = size
     this.reserves = [reserveSize(size), reserveSize(size)]
-    this.formations = [new Formation(capacity, 0, size, basin), new Formation(capacity, 1, size, basin)]
+    this.formations = [new Formation(capacity, 0, opening, basin), new Formation(capacity, 1, opening, basin)]
     this.link = new Int16Array(capacity * 2)
     if (basin) this.pushes = new Float32Array(capacity * 4)
-    const span = Math.ceil(Math.sqrt(size * 2.4))
+    const span = Math.ceil(Math.sqrt(opening * 2.4))
     for (const side of SIDES) {
       this.seed = 27183
       for (let i = 0; i < capacity; i++) {
@@ -135,12 +137,13 @@ export class Army {
           slot: i,
           base: 0,
           kind: basic(i),
-          serial: growth && i >= size ? 0 : i + 1,
+          serial: growth && i >= opening ? 0 : i + 1,
           merit: 0,
           leaders: 0,
           rescues: 0,
           stands: 0,
           group:0,
+          guard:false,
           trained: false,
           // Stable structure for every hot-path slot, including reserves.
           // Wounds, training and job changes must not add properties mid-fight.
@@ -179,9 +182,9 @@ export class Army {
           soldier.dir = homeSign(side) > 0 ? 0 : Math.PI
           soldier.x = CAMPS[side].x + homeSign(side) * (136 - column * 24 - this.rand() * 6)
           soldier.y = CAMPS[side].y + row * 26 + 12 * (column % 2)
-          soldier.hp = i < size ? TYPES[soldier.kind].hp : 0
+          soldier.hp = i < opening ? TYPES[soldier.kind].hp : 0
           soldier.speed = soldier.base * TYPES[soldier.kind].speed
-          if (i >= size) soldier.rest = 18
+          if (i >= opening) soldier.rest = 18
         }
         this.troops[side].push(soldier)
         this.all.push(soldier)
@@ -206,11 +209,13 @@ export class Army {
   hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
     const post = world.heroes[victim.side].post
     const party = victim.group ? world.basin?.teams[victim.side].squads[victim.group-1] : null
-    const braced = party
-      ? party.mission === 'guard' && dist2(victim, party) <= 95 ** 2
-      : post && dist2(victim, post) <= (world.basin?.game.growth
-          ? guardRadius(world.basin.formationSize(victim.side))
-          : this.formations[victim.side].radius) ** 2
+    const braced = victim.guard
+      ? dist2(victim, CAMPS[victim.side]) <= HOME_RADIUS ** 2
+      : party
+        ? party.mission === 'guard' && dist2(victim, party) <= 95 ** 2
+        : post && dist2(victim, post) <= (world.basin?.game.growth
+            ? guardRadius(world.basin.formationSize(victim.side))
+            : this.formations[victim.side].radius) ** 2
     const hit = braced ? damage * BRACE : damage
     victim.hp = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
     victim.hurt = 0.12
@@ -317,8 +322,10 @@ export class Army {
   /** Growth admissions happen after movement, outside the old wave pass. */
   refreshRoster(basin: Basin) {
     this.linkGrid()
-    for (const s of SIDES)
+    for (const s of SIDES) {
+      staffHomeGuard(basin, s)
       this.formations[s].refresh(basin.game.heroes[s], this.troops[s], basin.formationSize(s))
+    }
   }
 
   private linkGrid() {
@@ -347,6 +354,7 @@ export class Army {
     this.linkGrid()
     if (world.basin) {
       const basin = world.basin
+      for (const s of SIDES) staffHomeGuard(basin, s)
       basin.before()
       // Alternate first contact rather than resolving every simultaneous
       // exchange in favor of the host.
@@ -596,13 +604,16 @@ export class Army {
     this.nextChop[side] -= STRIDE
     if (this.nextChop[side] > 0 || enemy.back || !enemy.hp) return
     if (world.basin?.fight.busy(foe(side))) return
-    if (hero.order !== 'charge' && !this.formations[side].canPursue(enemy, hero.order === 'follow')) return
+    const field = hero.order === 'charge' || this.formations[side].canPursue(enemy, hero.order === 'follow')
+    const home = !!world.basin && dist2(enemy, CAMPS[side]) <= HOME_RADIUS ** 2
+    if (!field && !home) return
     if ((isWinding(hero) || hero.act === 'windup') && dist2(hero, enemy) < 180 ** 2) return
     let closest = (AXE.reach - 5) ** 2
     let chosen: Infantry | undefined
     for (const u of units) {
       if (
         !u.hp ||
+        !(u.guard ? home : field) ||
         (world.basin ? u.kind !== 'axe' || u.recovering || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||
         u.stun > 0 ||
         u.wait > 0

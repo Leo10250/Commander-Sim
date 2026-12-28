@@ -114,7 +114,7 @@ export class FieldIntel {
       if(live(site))return this.sites[i]=site
       const memory=this.sites[i]
       return {...(memory??site), owner:memory?.owner??-1, contested:false, progress:0, raising:-1,
-        guarded:false, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
+        guarded:false, prosperity:memory?.prosperity, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
     })
     b.buildings=b.buildings.map((p,i)=>{
       if(live(p)||p.owner===s)return this.posts[i]=p

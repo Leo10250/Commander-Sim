@@ -8,7 +8,7 @@ import { CAMPS, dist2, foe, guardRadius, reserveSize, homeSign, waveLimit, type 
 // production exact at every supported army size, even across rate changes.
 export const RATES = [2, 6, 8, 9, 10, 11] as const
 export const FULL_RECRUIT = 100 * 60 * 30
-/** Five working barracks at every production step, no wasted income. */
+/** Five working training camps at every production step, no wasted income. */
 export const productionCeiling = (size: number, tick: number) =>
   Math.floor(tick / 2) * size * RATES[RATES.length - 1]
 export const income = (size: number, active: number) =>
@@ -44,13 +44,13 @@ export const initialSupply = (): Recruitment => ({
   back: 0,
 })
 
-// One productive barracks per site, including the home camp. A captured
+// One productive training camp per site, including the home camp. A captured
 // ruin has to be repaired by its new owner before it provides any service.
 export function productionMask(view: BasinView, s: Side) {
   let mask = 0
   for (const a of view.buildings)
     if (
-      a.kind === 'barracks' &&
+      a.kind === 'training' &&
       a.owner === s &&
       !a.vacant &&
       online(a) &&
@@ -175,7 +175,7 @@ export class RecruitmentOffice {
     // A door substitutes for a legal pad on the same route. Keep the rear
     // lanes, paid-wave limit and forward split intact under siege.
     const door = (site: number) => {
-      const post = this.b.buildings.find(a => a.site === site && a.kind === 'barracks' &&
+      const post = this.b.buildings.find(a => a.site === site && a.kind === 'training' &&
         a.owner === s && !a.vacant && online(a))
       let n = 0
       return (fallback: Vec) => {

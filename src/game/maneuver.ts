@@ -1,6 +1,6 @@
 import { travelFactor } from './atlas'
 import { ramPower, roleRadius, steerTank } from './weapons'
-import { SMITH_INTERVAL } from './content'
+import { HOME_RADIUS, guardPost, homeAlarm } from './homeGuard'
 import { hornInterval } from './skillRules'
 import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
 import { majorIntent } from './majors'
@@ -38,7 +38,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
   const h = g.heroes[s],
     at = mark && 'site' in mark ? contact(mark,u) : mark ?? CAMPS[e]
   const technique=activeTechnique(b,s)
-  const damage = spec.damage * (technique === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
+  const damage = spec.damage * b.arms.attack(u) * (technique === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
   const glow = technique === 'arcane'
   const kind = spec.attack
   const big =
@@ -124,7 +124,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
   }
   // Both main forces can converge on a giant. Recall and defensive
   // stations keep their normal leash, so retreat is still an order.
-  if(!u.duty && !u.group && b.event?.name==='giants' && b.event.active) {
+  if(!u.duty && !u.group && !u.guard && b.event?.name==='giants' && b.event.active) {
     for(const m of b.creatures) if(m.kind==='colossus' && m.hp) pick(m,dist2(u,m),1,20)
     if(mark)return mark
   }
@@ -180,14 +180,14 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const objective = team.sightedAt!==undefined ? camp : { x: dir < 0 ? 535 : FIELD.width-535, y: hero.y }
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
-  const smith = b.has(s, 'smith')
+  const alarm = homeAlarm(b, s)
   const escorts:(Infantry|undefined)[]=[]
   if(team.squads.some(q=>q?.mission==='siege')){
     for(const v of b.units(s))if(v.hp&&v.group&&(TYPES[v.kind].attack==='ram'||TYPES[v.kind].attack==='shell'))escorts[v.group]??=v
   }
   const fronts:(Infantry|undefined)[]=[]
   for(const v of b.units(s)){
-    if(!v.hp || v.duty || TYPES[v.kind].job!=='line')continue
+    if(!v.hp || v.duty || v.guard || TYPES[v.kind].job!=='line')continue
     const prev=fronts[v.group]
     if(!prev||dist2(v,objective)<dist2(prev,objective))fronts[v.group]=v
   }
@@ -207,8 +207,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const raid = spec.job === 'raid' && k !== 'hunter'
     const support = spec.job === 'support' || spec.attack === 'heal'
     const segment = u.group ? team.squads[u.group-1] : null
-    const pin = !segment && isSupport(k) ? team.pin : null
-    const focus = u.duty ?? segment ?? pin
+    const home = u.guard && !u.duty ? CAMPS[s] : null
+    const pin = !u.guard && !segment && isSupport(k) ? team.pin : null
+    const focus = u.duty ?? segment ?? home ?? pin
     const advance =
       (!focus && attackCamp) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
@@ -237,13 +238,17 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
           ty = original.y - heading.y * behind + heading.x * across
         }
       }
+    } else if (home) {
+      const post = guardPost(u, alarm)
+      tx = post.x
+      ty = post.y
     } else if (!u.duty) {
       const a = u.slot * 2.4,
         r = pin ? Math.sqrt(u.slot % 38) * 14 : 18 + (u.slot % 4) * 14
       tx += dir * Math.cos(a) * r
       ty += Math.sin(a) * r
     }
-    const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
+    const closeToLine = dist2(u, active) < (home ? HOME_RADIUS : focus ? 112 : group.radius + 24) ** 2
     const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
@@ -257,7 +262,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
       if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
-        mark = select(b, u, active, advance, focus ? 125 : hold, recall)
+        mark = select(b, u, active, advance, home ? HOME_RADIUS : focus ? 125 : hold, recall)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
@@ -292,7 +297,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       const may =
         advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
-        (!segment && !recall && group.canPursue(mark, follow))
+        (!segment && !recall && (home ? dist2(mark, home) <= HOME_RADIUS ** 2 : group.canPursue(mark, follow)))
       if (may && segment?.mission!=='return') {
         tx = aim!.x
         ty = aim!.y
@@ -305,7 +310,6 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       if(turning && intent?.fire)team.majorState.mode='turn'
       if (u.wait <= 0 && !turning && intent?.fire!==false) {
         hurt(b, u, mark,intent?.short)
-        if (smith) u.wait *= SMITH_INTERVAL
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
       if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {
@@ -313,7 +317,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         ty = u.y
       }
     }
-    if (raid && !spec.major && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
+    if (raid && !home && !spec.major && u.retiring > 0 && !recall && !pin && !u.duty && (advance||!hero.post&&!segment&&dist2(u,hero)<group.radius**2*.4)) {
       tx = u.x - dir * 115
       ty = u.y + Math.sign(u.row) * 65
     }

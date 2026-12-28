@@ -2,7 +2,8 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, machine, type BasinView, type Structure, type Building, type Kind } from './content'
 import { online } from './map'
-import { dist2, foe, guardRadius } from './model'
+import { CAMPS, dist2, foe, guardRadius } from './model'
+import { HOME_RADIUS } from './homeGuard'
 
 export const CARE = {
   delay: 8,
@@ -82,6 +83,7 @@ export function licensed(view: BasinView, p: Structure) {
   return !!site && site.owner === p.owner && !site.contested
 }
 function stationed(b: Basin, u: Infantry) {
+  if (u.guard) return dist2(u, CAMPS[u.side]) <= HOME_RADIUS ** 2
   const h = b.game.heroes[u.side],
     team = b.teams[u.side]
   const order = u.group ? team.squads[u.group - 1] : undefined

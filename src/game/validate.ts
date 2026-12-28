@@ -6,7 +6,7 @@ import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, productionCeiling, waveMax, type Recruitment } from './economy'
 import { FIELD, REPLACEMENT_DELAY, reserveSize, SIDES, WAVE_PERIOD, type Vec } from './model'
-import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, GROWTH_SLOTS, OPENING, PREPARE_TICKS } from './muster'
+import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, GROWTH_SLOTS, FOUNDERS, OPENING, PREPARE_TICKS } from './muster'
 import { validDisruption } from './disruption'
 import { worldStage } from './calendar'
 import { curseCap, outbreakLimit } from './raids'
@@ -137,7 +137,7 @@ function validMuster(t: TeamView, tick: number) {
   const seats = Math.floor(tick / (WAVE_PERIOD * 60)) * waveMax(OPENING, true)
   if (
     !m ||
-    !integer(m.entered, OPENING, base) ||
+    !integer(m.entered, FOUNDERS, base) ||
     !integer(m.opened, 0, tick) ||
     !integer(m.paid, 0, Math.min(stock, seats)) ||
     !integer(m.losses, 0, m.entered + m.paid) ||
@@ -147,21 +147,21 @@ function validMuster(t: TeamView, tick: number) {
     (t.cap !== base && t.cap !== base + extraSlots(base)) ||
     !integer(m.staged, 0, Math.min(FIRST_BATCH, base - m.entered)) ||
     !integer(m.at, 0, tick) ||
-    !integer(m.sent, 0, Math.min(FIRST_BATCH, m.entered - OPENING)) ||
+    !integer(m.sent, 0, Math.min(FIRST_BATCH, m.entered - FOUNDERS)) ||
     !['camp', 'rear', 'blocked'].includes(m.origin) ||
     (m.blocked !== undefined && !['limit', 'danger', 'yard'].includes(m.blocked))
   )
     return false
-  if (!m.at && (m.entered !== OPENING || m.sent || m.blocked || m.origin !== 'camp')) return false
+  if (!m.at && (m.entered !== FOUNDERS || m.sent || m.blocked || m.origin !== 'camp')) return false
   if (!m.opened) return !m.staged && !m.at
   const elapsed = tick - m.opened
-  if (!t.era || m.entered - OPENING + m.staged > Math.floor(elapsed / PREPARE_TICKS)) return false
+  if (m.entered - FOUNDERS + m.staged > Math.floor(elapsed / PREPARE_TICKS)) return false
   if (!m.at) return true
   const beats = (m.at - m.opened) / FIRST_PERIOD
   return (
     Number.isInteger(beats) &&
     beats > 0 &&
-    m.entered - OPENING - m.sent <= FIRST_BATCH * (beats - 1) &&
+    m.entered - FOUNDERS - m.sent <= FIRST_BATCH * (beats - 1) &&
     (m.sent ? m.origin !== 'blocked' : !!m.blocked) &&
     (!m.blocked || (m.staged > 0 && m.sent < FIRST_BATCH)) &&
     (m.blocked !== 'yard' || m.sent === FIRST_REDUCED)
@@ -226,6 +226,11 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
     if (
       !t ||
       !readPlan(t.plan) ||
+      (t.policy !== undefined && !integer(t.policy,0,2)) ||
+      (t.gear !== undefined && !integer(t.gear,0,2)) ||
+      (t.alarmUntil !== undefined && !integer(t.alarmUntil,0,tick+480)) ||
+      (t.returningAt !== undefined && !integer(t.returningAt,0,tick+240)) ||
+      (t.returnReady !== undefined && !integer(t.returnReady,0,tick+5400)) ||
       !validLegacy(t, tick) ||
       !integer(t.era, 0, 3) ||
       !integer(t.phase, 0, 3) ||
@@ -394,6 +399,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
         (p.guarded === undefined || typeof p.guarded === 'boolean') &&
         (p.inside === undefined || (list(p.inside,2) && p.inside.length === 2 && p.inside.every((n)=>integer(n,0,cap)))) &&
         (p.raisedAt === undefined || integer(p.raisedAt,0,72000)) &&
+        (p.prosperity === undefined || integer(p.prosperity,0,1000)) &&
         SITE_NAMES.includes(p.name) &&
         integer(p.owner, -1, 1) &&
         integer(p.raising, -1, 1) &&

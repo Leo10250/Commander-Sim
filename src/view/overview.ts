@@ -553,7 +553,7 @@ export class Overview {
     } : scout ? {
       label: say('Click anywhere to scout', '点击地图选择侦察地点'),
       benefit: say('Red rings mark danger. Scouts turn back under attack.', '红圈标记危险区。侦察队遇袭会撤退。'),
-      note: say('Barracks grant +65% damage against wilderness guards. Enemy camps fire volleys.', '兵营可提升 65% 对荒野守卫的伤害。敌方主营会齐射。')
+      note: say('Scout the edges. Purple lairs can wipe out an expedition.', '先侦察边缘。紫色巢穴足以覆灭一支远征军。')
     } : distant ? {
       label: seen ? say('Outside your vision', '当前视野外') : say('Uncharted', '尚未探索'),
       benefit: say('Send troops to secure this area, or scout first to check for enemies.', '派兵前往此地，或先侦察敌情。'),

@@ -311,15 +311,15 @@ const defensive: Record<Exclude<Building, Project>, Pair> = {
     '自动射击。工业增强炮击范围，奥术眩晕敌军，蛮荒快速连射。',
   ],
   barracks: [
-    'Steadily increases reserve production. Stops at capacity.',
-    '持续提高征兵速度，预备兵满额后停产。',
+    'Nearby troops hit harder and take less damage. Industry adds armor, Arcane heals and Savage increases attack.',
+    '附近士兵攻防提升。工业强化防御，奥术持续治疗，蛮荒强化攻击。',
   ],
-  training: ['Raises field capacity by 20%. Vacancies fill on waves.', '在场上限提高 20%，空位随波次补充。'],
-  range: ['Shifts about 7% of training towards shooters from era II.', 'II 起将约 7% 的训练名额转向远程兵。'],
-  smith: ['Shortens troop attack intervals by 10%.', '士兵攻击间隔缩短 10%。'],
+  training: ['Recruits reserves, raises army capacity and trains more archers from Era II.', '持续征兵，扩大军队，时代 II 起增训弓手。'],
+  range: ['Archery training is now part of the Training Camp from Era II.', '从时代 II 起，弓手训练已并入训练营。'],
+  smith: ['Equips the whole army. A second active forge grants masterwork weapons and armor.', '全军换装。两座锻造坊同时运作可锻造精良武器和护甲。'],
 }
 function building(k: Exclude<Building, Project>): Entry {
-  const era = k === 'castle' ? 2 : ['training', 'smith', 'fort'].includes(k) ? 1 : 0
+  const era = k === 'castle' ? 2 : k === 'fort' ? 1 : 0
   const post = ['tower', 'bastion', 'castle', 'fort'].includes(k)
   const path = k === 'fort' || k === 'castle'
   const obtain =
@@ -327,8 +327,8 @@ function building(k: Exclude<Building, Project>): Entry {
       ? say('Starts beside your camp.', '开局位于主营附近。')
       : k === 'bastion'
         ? say('At the camp or by taking an outpost.', '开局位于主营附近，或占领哨所。')
-        : k === 'wall'
-          ? say('Complete a gate or a fort.', '建成城门或要塞。')
+        : k === 'wall' || k === 'gate'
+          ? say('Automatic at a developed camp in Era II or a settlement that reaches Town.', '主营有建筑时，时代 II 自动筑墙。领地发展到城镇后也会筑墙。')
           : path
             ? join(
                 say('B · Upgrades', 'B · 升级与修复'),
@@ -344,7 +344,7 @@ function building(k: Exclude<Building, Project>): Entry {
       post || k === 'gate' || k === 'wall'
         ? say('Escort a ram, bombard it or go around.', '掩护冲车，远程炮击或绕行。')
         : say('Raid with a squad or capture its flag.', '派小队突袭，或夺下所在的旗点。'),
-    obtain,
+    obtain: k === 'range' ? say('Build a Training Camp.', '建造训练营。') : obtain,
     extra: care ? join(say('Recovery', '休整'), care) : undefined,
   }
 }
@@ -366,8 +366,8 @@ const land: Record<SiteName | 'camp', Pair> = {
     '获得堡垒、前线集结点与统帅安全回归点。',
   ],
   keep: [
-    'Leave troops by the flag to call volleys. Build towers or gates.',
-    '留兵守旗可指挥齐射。可建瞭望塔或城门。',
+    'Leave troops by the flag to call volleys. Build a tower.',
+    '留兵守旗可指挥齐射。可建瞭望塔。',
   ],
   ferry: [
     'Raid enemy production across the river. Up to ' +

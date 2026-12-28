@@ -1,7 +1,8 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
-import { wildPlaces } from '../game/wilderness'
+import { matriarch, wildPlaces, wildTier } from '../game/wilderness'
 import { visibility } from '../game/vision'
-import { wildArt } from './wildArt'
+import { settlementRank } from '../game/kingdom'
+import { wildArt, wildGround } from './wildArt'
 import { Shroud } from './shroud'
 import {library} from './library'
 import { dusk, Weather } from './weather'
@@ -26,7 +27,7 @@ import {
   type Side,
   type Vec,
 } from '../game/model'
-import { canvas, knightAtlas, type Pose } from './art'
+import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './art'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { BUILDINGS, TYPES } from '../game/content'
@@ -39,6 +40,16 @@ import { theme } from './homestead'
 import { Effects } from './effects'
 import { controlledSpeed } from '../game/weapons'
 import { boundPose, type BodyLock } from './releaseAim'
+
+// Two reusable pennants keep a policy change from duplicating every pose
+// on the figure atlas. The same battlement hangs over the barracks door.
+function guardBadge(side: Side) {
+  const g = canvas(13, 13)
+  guardEmblem(g, colors[side], darks[side])
+  const badge = Texture.from(g.canvas)
+  badge.source.scaleMode = 'nearest'
+  return badge
+}
 
 function pose(h: Fighter, now: number): Pose {
   switch (h.act) {
@@ -77,6 +88,7 @@ export class World {
   private atlas!: ReturnType<typeof knightAtlas>
   private tents: Sprite[] = []
   private figures = basinAtlas()
+  private badges = SIDES.map(guardBadge)
   private props = new Container()
   private landmarks = new Container()
   private propsArt = new Map<string, Texture>()
@@ -295,35 +307,40 @@ export class World {
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
-    if (f.basin?.wilderness) for(const [i,p] of wildPlaces().entries()){
-      const state=f.basin.wilderness[i]
-      const x=ox+p.x*z, y=oy+p.y*TILT*z
-      if(!state || x < -110 || x>this.width+110 || y < -90 || y>this.height+180 || !visibility(f,this.side,p))continue
+    const landmark=(image:HTMLCanvasElement,x:number,y:number,size:number,anchor:number,tint=0xffffff)=>{
       let sprite=this.landmarks.children[count++] as Sprite | undefined
       if(!sprite){
         sprite=new Sprite()
-        sprite.anchor.set(.5,.75)
         this.landmarks.addChild(sprite)
       }
-      const spent=state.owner!==-1
-      const image=Texture.from(wildArt(p.kind,spent))
-      image.source.scaleMode='nearest'
-      sprite.texture=image
+      sprite.anchor.set(.5,anchor)
+      sprite.texture=Texture.from(image)
+      sprite.texture.source.scaleMode='nearest'
       sprite.visible=true
       sprite.position.set(Math.round(x),Math.round(y))
-      sprite.scale.set(z*1.92)
-      sprite.tint=spent && p.kind!=='spring' ? 0x958b91 : 0xffffff
+      sprite.scale.set(z*size)
+      sprite.tint=tint
+    }
+    if (f.basin?.wilderness) for(const [i,p] of wildPlaces().entries()){
+      const state=f.basin.wilderness[i]
+      const x=ox+p.x*z, y=oy+p.y*TILT*z
+      const tier=wildTier[p.kind], extent=z*(tier>=2?241:115)
+      if(!state || x < -extent || x>this.width+extent || y < -extent || y>this.height+extent || !visibility(f,this.side,p))continue
+      const spent=state.owner!==-1
+      if(tier>=2)landmark(wildGround(p.kind,spent),x,y,tier===4?2.9:2.35,.5)
+      landmark(wildArt(p.kind,spent),x,y,tier===4?2.8:1.92,.75,spent && p.kind!=='spring' ? 0x958b91 : 0xffffff)
     }
     for(let i=count;i<this.landmarks.children.length;i++)this.landmarks.children[i].visible=false
     let props = 0
     const house = (
       at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false, disabled = false,
+      localEra?: number,
     ) => {
       const float = name==='observatory'&&!preview&&!reduced? Math.sin(f.tick/31)*2:0
       const x = ox + at.x * z,
         y = oy + (at.y * TILT+float) * z
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
-      const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
+      const era = localEra ?? (f.basin && s>=0 ? f.basin.teams[s as Side].era : 0)
       const style = s >= 0 && f.basin ? theme(f.basin.teams[s as Side]) : null
       const legend = s >= 0 ? f.basin?.teams[s as Side].legend?.id : undefined
       const key = name + s + '/' + era + (style ?? '') + (legend ?? '')
@@ -347,7 +364,13 @@ export class World {
     }
     if (f.basin) {
       for (const s of SIDES) if (f.basin.teams[s].era || f.basin.teams[s].legend) house(CAMPS[s],'capital',s,1.77)
-      for (const v of f.basin.sites) house(v, v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
+      for (const v of f.basin.sites) {
+        const name = v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name
+        if (v.owner !== -1 && (name === 'ashwick' || name === 'bramble' || name === 'outpost')) {
+          const rank = settlementRank(v)
+          house(v, rank === 4 ? 'citadel' : name, v.owner, 1.29, false, false, Math.min(3, rank))
+        } else house(v, name, v.owner, name === 'keep' ? 1.62 : 1.29)
+      }
       // Draw the two short wings behind their armed structure. They share a
       // courtyard, so a wall does not get a podium over the tower's door.
       for (let layer = 0; layer < 2; layer++) {
@@ -374,6 +397,17 @@ export class World {
     }
     for (let i = props; i < this.props.children.length; i++) this.props.children[i].visible = false
     let used = 0
+    const nextSprite = () => {
+      let sprite = this.sprites[used++]
+      if (!sprite) {
+        sprite = new Sprite()
+        sprite.anchor.set(0.5, 0.75)
+        this.app.stage.addChild(sprite)
+        this.sprites.push(sprite)
+      }
+      sprite.visible = true
+      return sprite
+    }
     const show = (
       at: Vec,
       s: Side,
@@ -386,28 +420,30 @@ export class World {
       local = false,
       gear?: Parameters<typeof this.figures>[0],
       wild = false,
+      guard = false,
     ) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
       const extent = gear==='colossus' ? Math.max(90,80*z) : 90
       if (x < -extent || y < -30 || x > this.width + extent || y > this.height + (gear==='colossus'?120*z:120)) return
-      let sprite = this.sprites[used]
-      if (!sprite) {
-        sprite = new Sprite()
-        sprite.anchor.set(0.5, 0.75)
-        this.app.stage.addChild(sprite)
-        this.sprites.push(sprite)
-      }
-      used++
-      sprite.visible = true
+      const sprite = nextSprite()
       sprite.texture = gear
         ? this.figures(gear, s, hero, state, wild, local, wild ? -1 : f.basin!.teams[s].era, wild ? undefined : f.basin!.teams[s])
         : this.atlas(s, hero, state, flash, axe, local)
-      sprite.tint = flash && gear ? 0xff9891 : 0xffffff
+      const queen = wild && gear==='drake' && 'id' in at && typeof at.id==='number' && matriarch(at.id)
+      sprite.tint = flash && gear ? 0xff9891 : queen ? 0xe593ff : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
-      const unitScale = z * (gear==='colossus'?giantScale:gear==='caller'?callerScale:gear==='zombie'?1.16:f.size?1:1.24)
+      const unitScale = z * (queen?1.94:gear==='colossus'?giantScale:gear==='caller'?callerScale:gear==='zombie'?1.16:f.size?1:1.24)
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
+      if (guard) {
+        const badge = nextSprite()
+        badge.texture = this.badges[s]
+        badge.tint = 0xffffff
+        badge.alpha = sprite.alpha
+        badge.position.set(Math.round(x - 12 * sprite.scale.x), Math.round(y - 13 * unitScale))
+        badge.scale.set(unitScale)
+      }
     }
     const majors:(()=>void)[]=[]
     const heroes = f.heroes.map((h, s) => {
@@ -452,7 +488,7 @@ export class World {
           // Keep both majors above common ranks, below the two players.
           const pose=tech.majorState.mode==='exposed'?'recoil':state
           majors.push(()=>show(p,s,false,pose,u.dir,u.hurt>.07,
-             !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind))
+             !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind,false,u.guard))
           continue
         }
         show(
@@ -466,6 +502,8 @@ export class World {
           carriesAxe(i),
           false,
           mounted ? 'mountedDragon' : u.kind,
+          false,
+          u.guard,
         )
       }
     }

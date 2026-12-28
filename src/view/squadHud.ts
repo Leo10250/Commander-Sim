@@ -31,7 +31,7 @@ const reports: Record<SquadNews['event'], [string, string]> = {
   engaged: ['Under fire', '遭遇敌军'],
   secured: ['Secured', '已占领'],
   lostSquad: ['Squad lost', '小队全灭'],
-  raided: ['Barracks down', '已摧毁兵营'],
+  raided: ['Training camp down', '已摧毁训练营'],
   sacked: ['Destroyed', '已摧毁'],
   cleared: ['Target gone', '目标已消失'],
   displaced: ['Orders updated', '任务已调整'],

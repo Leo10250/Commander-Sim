@@ -52,6 +52,7 @@ import {
   tabsFor,
 } from './workCards'
 import { forecast } from './workForecast'
+import { theme } from './homestead'
 import { thumbnail } from './scenery'
 import { t } from '../i18n'
 
@@ -181,7 +182,7 @@ export class Office {
     const top = scroll()?.scrollTop
     el.innerHTML = html
     for (const p of el.querySelectorAll<HTMLElement>('[data-art]')) {
-      p.innerHTML = thumbnail(p.dataset.art as Building, Number(p.dataset.side), Number(p.dataset.era))
+      p.innerHTML = thumbnail(p.dataset.art as Building, Number(p.dataset.side), Number(p.dataset.era), this.f?.basin && Number(p.dataset.side) >= 0 ? theme(this.f.basin.teams[Number(p.dataset.side)]) : null)
     }
     const after = scroll()
     if (after && top) after.scrollTop = top
@@ -580,7 +581,7 @@ export class Office {
       this.feedbackUntil = f.tick + 145
     } else if (this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
-    const n = upgrades(v, s).length
+    const n = v.teams[s].maintenance.improve ? 0 : upgrades(v, s).length
     const btn = this.hub.querySelector<HTMLButtonElement>('[data-office=upgrade]')!
     btn.hidden = !n
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)

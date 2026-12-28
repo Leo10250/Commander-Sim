@@ -39,6 +39,7 @@ function reserved(b: Basin, u: Infantry) {
     q = u.group ? team.squads[u.group - 1] : null
   return (
     u.duty ||
+    u.guard ||
     (TYPES[u.kind].air && !TYPES[u.kind].major) ||
     (u.group && (!q || q.mission === 'return' || dist2(q, u) > 130 ** 2)) ||
     (!u.group && team.pin && isSupport(u.kind))
@@ -73,6 +74,7 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
       ally === u ||
       ally.side !== u.side ||
       ally.duty ||
+      ally.guard ||
       ally.group !== u.group ||
       ally.stun > 0 ||
       TYPES[ally.kind].job !== 'line' ||

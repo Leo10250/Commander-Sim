@@ -3,7 +3,7 @@ import { TYPES, type TeamView, type Armor } from './content'
 import { attackShape } from './weapons'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
-export const RANKS = [18, 55, 120] as const
+export const RANKS = [32, 100, 240] as const
 export function earnedRank(renown: number) {
   let rank = 0
   while (rank < RANKS.length && renown >= RANKS[rank]) rank++

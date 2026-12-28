@@ -95,19 +95,18 @@ export function producerImpact(
         q.kind === kind &&
         !q.vacant &&
         online(q) &&
-        (kind !== 'barracks' || q.site === p.site),
+        (!['training','barracks','smith'].includes(kind) || q.site === p.site),
     )
   ) {
     impact.backup = true
     return impact
   }
-  if (kind === 'barracks') {
+  if (kind === 'training') {
     const now = t.supply.active
     if (!now || (p.site >= 0 && v.sites[p.site]?.owner !== owner)) return impact
     impact.rate = [rate(size, now), rate(size, now - 1)]
     if (reserves < reserveSize(size)) impact.score = now === 1 ? 3 : 1
-  } else if (kind === 'training') {
-    impact.cap = [t.cap, t.muster ? baseLimit(t.era) : size]
+    if (now === 1) impact.cap = [t.cap, t.muster ? baseLimit(t.era) : size]
   } else if (kind !== 'yard') {
     const level = techLevel(kind)
     impact.score = level ? (workingTech(v, owner) >= level ? 4 : 0) : 2
@@ -129,8 +128,8 @@ export function producerImpact(
     }
     const due = Math.min(a.ready!, reserves + a.income!, cap(yard))
     const after = Math.min(
-      kind === 'training' ? a.noTraining! : kind === 'yard' ? a.noYard! : a.ready!,
-      reserves + (kind === 'barracks' ? a.slower! : a.income!),
+      kind === 'training' && t.supply.active === 1 ? a.noTraining! : kind === 'yard' ? a.noYard! : a.ready!,
+      reserves + (kind === 'training' ? a.slower! : a.income!),
       cap(kind !== 'yard' && yard),
     )
     impact.paidAt = a.paidAt
@@ -298,7 +297,7 @@ export class DisruptionOffice {
     }
   }
 
-  /** A single capped shadow store for concurrent barracks outages. It starts
+  /** A single capped shadow store for concurrent training camp outages. It starts
    * with the same stock and fractional progress, spends exactly what the
    * real team spends, and never changes recruitment or dispatch. At the cap
    * the actual store can catch up. Attribute diminishing returns once, in
@@ -315,7 +314,7 @@ export class DisruptionOffice {
     let diff = Math.min(room, income(size, count)) - real
     for (const r of list) {
       if (
-        r.kind !== 'barracks' ||
+        r.kind !== 'training' ||
         !isCurrent(this.b.buildings[r.post], r, s) ||
         online(this.b.buildings[r.post]) ||
         (r.site >= 0 && this.b.sites[r.site]?.owner !== s)
@@ -356,7 +355,7 @@ export class DisruptionOffice {
     if (displaced) r.displaced = true
     r.ended = this.b.game.tick
     this.publish(s, r)
-    if (this.gap[s] && !list.some((r) => r.kind === 'barracks')) this.gap[s] = 0
+    if (this.gap[s] && !list.some((r) => r.kind === 'training')) this.gap[s] = 0
   }
 
   settle(s: Side) {
@@ -427,7 +426,7 @@ export function validDisruption(v: BasinView, s: number, size: number, tick: num
         : !isCurrent(v.buildings[r.post], r, s) || online(v.buildings[r.post])) ||
       (r.displaced !== undefined && (r.displaced !== true || r.ended === undefined)) ||
       (r.missed !== undefined &&
-        (r.kind !== 'barracks' || !integer(r.missed, 0, reserveSize(size) * FULL_RECRUIT))) ||
+        (r.kind !== 'training' || !integer(r.missed, 0, reserveSize(size) * FULL_RECRUIT))) ||
       (r.paid !== undefined && (r.kind !== 'yard' || !integer(r.paid, 0, waveMax(size, true) * 61))) ||
       (r.first !== undefined && (!t.muster || r.kind !== 'yard' || !integer(r.first, 0, FIRST_BATCH * 121)))
     )

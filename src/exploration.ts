@@ -2,7 +2,7 @@ import type { Assignment, Destination, Share } from './game/content'
 import { onField, type MissionPreview, type TacticalPreview } from './game/mission'
 import { CAMPS, FIELD, clamp, dist2, type Frame, type Side, type Vec } from './game/model'
 import { TYPES } from './game/content'
-import { center, scoutParty } from './game/selection'
+import { center, remainingColumn, scoutParty } from './game/selection'
 import { CELL, COLS, ROWS, sight, visibility } from './game/vision'
 
 // Recommend an uncharted area a short march away. Only our own location,
@@ -45,7 +45,7 @@ export function scoutPreview(f: Frame, s: Side, at: Vec, slot?: number): Mission
     id, goal, units, origin, corner: point, size: 10, route: 'land',
     ground: units.filter(u => u.kind && !TYPES[u.kind].air).length,
     needed: 0, existing: false, order, op: order.op,
-    remaining: Math.max(0, f.count[s] - team.squads.reduce((n, q) => n + (q?.left ?? 0), 0) - units.length),
+    remaining: remainingColumn(f.armies[s], team, f.count[s], units.length),
     blocked: team.squads[id - 1] ? 'slot' : !units.length ? 'empty' : undefined,
   }
 }

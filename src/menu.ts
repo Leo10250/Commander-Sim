@@ -165,7 +165,7 @@ export function lobby(s: Setup, auto: boolean) {
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Wild frontiers', '荒野边境')}</b> ${say('B builds barracks. M sends scouts. Avoid red rings or bring your army. Search ruins, shrines and drake roosts for relics. Events last until resolved.', '按 B 建兵营，按 M 派斥候。绕开红圈或率军清剿。遗迹、圣坛和火龙巢可获得奇珍。事件持续到解决。')}</p>` : ''}
+      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,
@@ -222,8 +222,9 @@ export function guide() {
     {
       label: say('Building', '建造'),
       aside: samples(
-        entry(thumbnail('barracks', 0, 0), t('barracks'), say('Recruit reserves · +65% damage vs wilderness guards', '补充预备兵 · 对荒野守卫伤害 +65%')),
-        entry(thumbnail('range', 0, 0), t('range'), say('More archers from II', '时代 II 起提高弓手比例')),
+        entry(thumbnail('barracks', 0, 0), t('barracks'), say('Protect nearby soldiers', '强化附近部队攻防')),
+        entry(thumbnail('training', 0, 0), t('training'), say('Raise a larger army', '招募更多士兵')),
+        entry(thumbnail('smith', 0, 0), t('smith'), say('Equip the whole army', '全军换装')),
         entry(thumbnail('tower', 0, 0), t('tower'), say('Automatic fire near the site', '自动攻击附近敌人')),
         entry(
           thumbnail('ferry', 0, 0),
@@ -368,7 +369,7 @@ function turningPoints(f: Frame, s: Side) {
       at: loss.at,
       what: join(
         loss.site === -2 ? say('Several sites', '多处据点') : siteName(v, loss.site),
-        say('Barracks offline', '兵营停产'),
+        say('Training camp offline', '训练营停产'),
       ),
       detail: rateChange(f.size, loss.from, loss.to, true),
     })

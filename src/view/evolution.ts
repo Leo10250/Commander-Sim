@@ -1,3 +1,6 @@
+import { settlementRank, tradeLinks } from '../game/kingdom'
+import type { Trail } from '../game/atlas'
+import { visibility } from '../game/vision'
 import { Container, Sprite, Texture } from 'pixi.js'
 import { CAMPS, MID, SIDES, TILT, type Frame, type Side, type Vec } from '../game/model'
 import { town, techLevel, workingTech } from '../game/map'
@@ -31,7 +34,7 @@ import {
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { roads } from './basinTerrain'
 import { sectors } from './territory'
-import { travel, wagonRoad } from './wagonRoads'
+import { travel, wagonRoad, type Journey } from './wagonRoads'
 import { tile } from './roadArt'
 import { districtKind, masonry } from './cityKit'
 import { materials } from './legendArt'
@@ -383,7 +386,8 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
     Math.round(p.x + p.y * 100) +
     (view.sites[6]?.name.charCodeAt(1) ?? 0) * 37 +
     (view.sites[8]?.name.charCodeAt(0) ?? 0)
-  const stamp = [s, t.era, t.legend?.id, family, path, powered, seed, hearth, closed, rebuilding, doors].join('/')
+  const era = home ? t.era : Math.min(3, settlementRank(view.sites[site]))
+  const stamp = [s, era, t.legend?.id, family, path, powered, seed, hearth, closed, rebuilding, doors].join('/')
   if (prior?.stamp === stamp) {
     prior.tick = frame.tick
     return prior
@@ -391,7 +395,7 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
   const style: Style = {
     legend: t.legend?.id,
     s,
-    era: t.era,
+    era,
     family,
     path,
     powered,
@@ -403,7 +407,7 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
   }
   const row = district(id)
   const texture = pave(p, id, style, built)
-  const count = Math.min(row.lanes.length, (home ? 2 : 1) + t.era)
+  const count = Math.min(row.lanes.length, (home ? 2 : 1) + era)
   const people = row.lanes.slice(0, count).map(([a, b], i) => ({
     from: pad(p, a),
     to: pad(p, b),
@@ -415,7 +419,7 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
     const [x, y] = row.household
     smoke.push(pad(p, [x - 9, y - 52]))
   }
-  if (t.era) {
+  if (era) {
     const [x, y] = row.roofs[0]
     smoke.push(pad(p, [x - 8, y - 45]))
   }
@@ -426,6 +430,37 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
   }
   prior?.texture.destroy(true)
   return { texture, stamp, tick: frame.tick, people, smoke, closed }
+}
+
+// The atlas draws each road outwards. Return the wagons along the same
+// bends, fitting whole tiles between turns to keep the rails continuous.
+type TradeRoad = Journey & { tiles: (Vec & { angle: number; scale: number; at: number })[] }
+const routes = new WeakMap<Trail, TradeRoad>()
+function tradeRoute(trail: Trail): TradeRoad {
+  const cached = routes.get(trail)
+  if (cached) return cached
+  const points = trail.points
+  const stops = [{ ...points[points.length - 1], distance: 0 }]
+  const tiles: TradeRoad['tiles'] = []
+  let distance = 0
+  for (let i = points.length - 2; i >= 0; i--) {
+    const a = points[i + 1], b = points[i]
+    const dx = b.x - a.x, dy = b.y - a.y
+    const length = Math.hypot(dx, dy)
+    if (!length) continue
+    const angle = Math.atan2(dy * TILT, dx)
+    const projected = Math.hypot(dx, dy * TILT)
+    const n = Math.ceil(projected / 28), scale = (projected / n + 2) / 24
+    for (let j = 0; j < n; j++) {
+      const u = (j + 0.5) / n
+      tiles.push({ x: a.x + dx * u, y: a.y + dy * u, angle, scale, at: distance + length * u })
+    }
+    distance += length
+    stops.push({ x: b.x, y: b.y, distance })
+  }
+  const road = { stops, distance, tiles }
+  routes.set(trail, road)
+  return road
 }
 
 // One ground texture per town, shared tiny activity atlas, pooled sprites.
@@ -486,10 +521,42 @@ export class Districts extends Container {
     }
   }
 
-  private roads(f: Frame, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
+  private roads(f: Frame, me: Side, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
     const sites = f.basin!.sites,
       atlas = this.atlas!
     const visible = (x: number, y: number) => x > -50 && x < w + 50 && y > -40 && y < h + 72
+    const culture = f.basin!.teams[me].primary
+    const paving = culture === 'industry' ? tile.rail : culture === 'arcane' ? tile.rune :
+      culture === 'savage' ? tile.bone : tile.tracks
+    const now = quiet ? 0 : f.tick
+    for (const trail of tradeLinks(f.basin!, me, f.tick)) {
+      const road = tradeRoute(trail)
+      const run = road.distance - 320
+      if (run <= 0) continue
+      for (const p of road.tiles) {
+        // The last stretch at each end is already paved by the district.
+        if (p.at < span - 56 || p.at > road.distance - (span - 56)) continue
+        const x = ox + p.x * z, y = oy + p.y * TILT * z
+        if (!visible(x, y) || !visibility(f, me, p)) continue
+        const alpha = paving === tile.rune ? 0.77 + 0.22 * Math.cos(p.at / 55 - now / 19) : 0.9
+        this.place(atlas[paving], x, y, z * p.scale, alpha, false, true, p.angle)
+      }
+      const count = Math.ceil(run / 800)
+      for (let i = 0; i < count; i++) {
+        const d = (now * 1.38 + ((i + 0.5) * run) / count) % run
+        const t = this.trace
+        if (!travel(road, d + 160, t)) continue
+        const x = ox + t.x * z, y = oy + t.y * TILT * z
+        if (!visible(x, y) || !visibility(f, me, t)) continue
+        const fade = Math.min(1, d / 42, (run - d) / 42)
+        const rise = paving === tile.rune ? 8 + 3 * Math.sin(now / 15) : 2 + Math.sin(now / 3)
+        this.place(atlas[tile.cart + me], x, y - rise * z, z * 1.6, fade, t.left)
+        if (paving === tile.rail && !quiet && fade === 1 && z > 0.64)
+          this.smoke(x, y - 22 * z, z, now, i * 27, t.left ? 1 : -1)
+        if (paving === tile.rune)
+          this.place(atlas[tile.glint], x, y - (rise + 30) * z, z * 1.25, fade)
+      }
+    }
     for (const { site, posts } of sectors(sites)) {
       const p = sites[site]
       if (!p) continue
@@ -656,9 +723,19 @@ export class Districts extends Container {
           if (x < -60 || x > w + 60 || y < -40 || y > h + 165) continue
           const style = districtKind(t.era, t.phase >= 2 ? t.path : t.phase ? t.primary : null)
           const top = y - 1.53 * z * ((t.era === 0 ? 16 : k === 'barracks' ? 28 : 22) + (t.era === 3 ? 5 : 0))
-          if (production || style === 'industry') {
+          if (k === 'smith' && (style === 'wood' || style === 'stone' || style === 'industry')) {
+            this.smoke(x - 34 * z, top - 28 * z, z * 1.2, now, b.x)
+            this.smoke(x + 34 * z, top - 12 * z, z, now, b.y)
+          } else if (k === 'barracks' && style === 'industry') {
+            const offset = (t.era >= 2 ? 26 : 19) * 1.53 * z
+            for (const sign of [-1, 1])
+              this.smoke(x + sign * offset, top - (14 + 5 * t.era) * 1.53 * z, z, now, b.x + sign * 40)
+          } else if (k === 'training' && style === 'industry') {
+            this.smoke(x - 28 * z, top - 32 * z, z, now, b.x)
+            this.smoke(x + 28 * z, top - 20 * z, z, now, b.y)
+          } else if ((production && k !== 'smith') || style === 'industry') {
             this.smoke(x - 18 * z, top - 32 * z, z * 1.2, now, b.x)
-            if (k === 'factory' || k === 'foundry' || k === 'barracks')
+            if (k === 'factory' || k === 'foundry')
               this.smoke(x + 15 * z, top - 23 * z, z, now, b.y)
           } else if (style === 'arcane' || style === 'alien') {
             const period = ((now + Math.floor(b.x)) % 127) / 127
@@ -673,7 +750,7 @@ export class Districts extends Container {
           }
         }
       }
-      this.roads(f, ox, oy, z, w, h, quiet)
+      this.roads(f, me, ox, oy, z, w, h, quiet)
       const hearth = view.teams[me].household
       const spot = this.news.update(f, me)
       if (spot) {

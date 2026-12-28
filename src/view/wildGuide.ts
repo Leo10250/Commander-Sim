@@ -1,5 +1,5 @@
 import { CAMP_BOW_RANGE } from '../game/perimeter'
-import { wildPlaces, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
+import { wildPlaces, wildTier, wildRecruits, starfallCount, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { online } from '../game/map'
@@ -8,28 +8,33 @@ import { wildArt } from './wildArt'
 
 type Kind=WildPlace['kind']
 const danger='#ff8464', amber='#ffdc74', jade='#88ffda', ink='#101b2b'
+const rank=['','I','II','III','IV']
+export const riskColor=(kind:Kind)=>[amber,'#ffdb63','#ff9847','#ff6b69','#e497ff'][wildTier[kind]]
+const riskName=(kind:Kind)=>[
+  '',say('Frontier','边境'),say('Wilderness','荒野'),say('Forbidden','禁地'),say('Calamity','天灾'),
+][wildTier[kind]]
 export const wildName=(kind:Kind)=>({
   cache:say('Forgotten cache','遗落宝箱'), spring:say('Moonwell','月泉'),
   camp:say('Raider camp','流寇营地'), lair:say('Wolf den','狼穴'), roost:say('Drake roost','火龙巢'),
+  stockade:say('Orc stockade','兽人战寨'), caldera:say('Starfall Crater','陨星龙渊'),
 })[kind]
+export const rankedName=(kind:Kind)=>wildTier[kind]?rank[wildTier[kind]]+' '+wildName(kind):wildName(kind)
 
 export function spoils(kind:Kind, trained?:number, relic=true){
   if(kind==='cache')return say('+10 civilization · +50 horn','文明进度 +10 · 号角 +50')
   if(kind==='spring')return say('Heals your commander and troops here','持续治疗附近的我方统帅和部队')
-  const recruits=kind==='lair'?say('wolf riders','狼骑兵'):kind==='camp'?say('outriders','突击骑手'):say('fire drakes','火龙')
-  const count=trained??(kind==='roost'?2:4)
+  const recruits=kind==='lair'?say('wolf riders','狼骑兵'):kind==='camp'?say('motor raiders','机动突击兵'):
+    kind==='stockade'?say('giants','巨人'):say('fire drakes','火翼龙')
+  const count=trained??wildRecruits(kind)
   const change=trained===undefined ? say('Train up to ','最多转训 ')+count+' '+recruits :
     count ? say('Trained ','已转训 ')+count+' '+recruits : say('No eligible troops','无可转训部队')
-  return join(kind==='roost' && relic && say('Relic choice','挑选奇珍'),change)
+  return join(kind==='caldera' && say('R calls meteors','R 召唤陨星'),wildTier[kind]>=3 && relic && say('Relic choice','挑选奇珍'),change)
 }
 export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
   !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && visibility(f,s,q)>0)
 
-function hostile(kind:Kind){
-  return kind==='roost'||kind==='lair'||kind==='camp'
-}
 function guarded(kind:Kind,state:WildState,live:boolean){
-  return state.owner<0 && (live ? state.guards>0 : hostile(kind))
+  return state.owner<0 && (live ? state.guards>0 : wildTier[kind]>0)
 }
 // The last known camp still carries risk in fog. A visible breach or
 // a disabled bastion is a real opening and removes the warning.
@@ -41,9 +46,8 @@ function campRisk(f:Frame,s:Side){
   const post=f.basin!.buildings.find(b=>b.owner===e&&b.site<0&&['bastion','fort','castle'].includes(b.kind))
   return !post||visibility(f,s,post)<2||online(post)
 }
-const equipped=(f:Frame,s:Side)=>f.basin?.buildings.some(b=>b.owner===s && b.kind==='barracks' && online(b))
 const color=(p:WildPlace, d:WildState, s:Side, live:boolean)=>
-  d.owner>=0 ? d.owner===s ? jade : '#f9a696' : guarded(p.kind,d,live)?danger:p.kind==='spring'?jade:amber
+  d.owner>=0 ? d.owner===s ? jade : '#f9a696' : guarded(p.kind,d,live)?riskColor(p.kind):p.kind==='spring'?jade:amber
 
 export function wildReport(f:Frame,s:Side,i:number){
   const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
@@ -52,16 +56,20 @@ export function wildReport(f:Frame,s:Side,i:number){
   if(d.owner!==-1)return {
     label:d.owner===s ? say('Claimed by you','我方已领取') : say('Claimed by rival','敌方已领取'),
     benefit:d.owner!==s ? say('The reward is gone.','奖励已被夺走。') : spoils(p.kind,d.trained,false),
-    note:'',
+    note:d.owner===s && p.kind==='caldera' ?
+      say('Each horn calls up to ','每次吹响号角最多召唤 ')+starfallCount(v.wilderness,s)+say(' meteors.',' 颗陨星。') : '',
   }
   const armed=guarded(p.kind,d,live)
   const hold=p.kind==='cache' ? say('Hold for 1s','驻留 1 秒') : say('Hold for 2s','驻留 2 秒')
-  const enemy=p.kind==='camp'?say('Raider volleys','流寇齐射'):p.kind==='lair'?say('Wolves slow stragglers','狼群减速落单士兵'):say('Elite drake · Dodge dives','精英火龙 · 躲避俯冲')
+  const enemy=p.kind==='camp'?say('Dodge arrow volleys.','避开流寇齐射。'):
+    p.kind==='lair'?say('Guard your back line from wolves.','提防狼群突袭后排。'):
+    p.kind==='stockade'?say('Sidestep the chief’s aftershocks.','侧移躲避酋长的余震。'):
+    p.kind==='caldera'?say('Dodge the matriarch’s dive and meteor ring.','躲避龙母俯冲和陨星火环。'):
+    say('Two drakes dive in turns. Keep moving.','双龙轮番俯冲，保持移动。')
   return {
-    label: armed ? join(enemy,live && d.guards+say(' left',' 只守卫')) : hold,
+    label: armed ? join(rank[wildTier[p.kind]]+' '+riskName(p.kind),live && d.guards+say(' guards',' 名守卫')) : hold,
     benefit:spoils(p.kind,undefined,!t.legend&&!t.relic),
-    note:armed ? join(equipped(f,s)?say('Barracks active · +65% damage','兵营已生效 · 伤害 +65%'):
-      say('Build barracks for +65% damage','建兵营可提升 65% 伤害'),say('Clear the guards, then hold for 2s.','消灭守卫后驻留 2 秒。')) :
+    note:armed ? enemy+' '+say('Clear, then hold for 2s.','消灭守卫后驻留 2 秒。') :
       say('Move your commander or ground troops inside the ring.','派统帅或地面部队进入光圈。'),
   }
 }
@@ -92,9 +100,9 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
     g.save()
     if(guarded(p.kind,d,live)){
       if(!mini)g.setLineDash([4,3])
-      ring(g,p,WILD_AGGRO,sx,sy,danger+'da',mini?1:1.6)
+      ring(g,p,WILD_AGGRO,sx,sy,c+'e8',mini?1:1.8)
       g.setLineDash([])
-      g.fillStyle='#bd3e3438'
+      g.fillStyle=c+'32'
       g.fill()
     }
     const spent=d.owner!==-1
@@ -144,8 +152,28 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     if(armed){
       g.setLineDash([11,8])
       ring(g,p,WILD_AGGRO,1,TILT,'#551f25ae',4/z)
-      ring(g,p,WILD_AGGRO,1,TILT,danger,1.8/z)
+      ring(g,p,WILD_AGGRO,1,TILT,c,1.8/z)
       g.setLineDash([])
+      // Four groups of teeth on the boundary are readable from any
+      // approach. Each tooth is one threat rank, independent of colour.
+      const level=wildTier[p.kind]
+      for(let k=0;k<4;k++)for(let j=0;j<level;j++){
+        const a=k*Math.PI/2+(j-(level-1)/2)*.052
+        g.save()
+        g.translate(p.x+WILD_AGGRO*Math.cos(a),(p.y+WILD_AGGRO*Math.sin(a))*TILT)
+        g.rotate(a)
+        g.fillStyle=c
+        g.strokeStyle=ink
+        g.lineWidth=1.6/z
+        g.beginPath()
+        g.moveTo(-13,0)
+        g.lineTo(4,-6)
+        g.lineTo(4,6)
+        g.closePath()
+        g.fill()
+        g.stroke()
+        g.restore()
+      }
     }
     g.setLineDash([7,6])
     ring(g,p,radius,1,TILT,c+'d4',1.8/z)
@@ -154,6 +182,22 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     if(!live)continue
     g.save()
     g.translate(p.x,p.y*TILT)
+    if(armed && wildTier[p.kind]>=2){
+      const stars=p.kind==='caldera'
+      for(let a=0;a<(stars?32:16);a++){
+        const phase=a*2.41+i
+        const wave=(clock*.36+a*.137)%1
+        const radius=(85+(a*111%138))*(stars?1-.25*wave:1)
+        const dx=Math.cos(phase+clock*.13)*radius,dy=Math.sin(phase+clock*.13)*radius*TILT-wave*73
+        g.globalAlpha=Math.sin(wave*Math.PI)*.95
+        g.fillStyle=stars?'#bd6dff':'#ff7b38'
+        g.fillRect(dx-3,dy-3,6,6)
+        g.fillStyle='#fff8c9'
+        g.fillRect(dx-1,dy-2,3,4)
+        if(stars){g.fillRect(dx-5,dy,11,1);g.fillRect(dx,dy-5,1,11)}
+      }
+      g.globalAlpha=1
+    }
     if(!spent || p.kind==='spring'){
       const n=p.kind==='cache'?42:84
       const glow=g.createRadialGradient(0,-n/2,2,0,-n/2,n)
@@ -175,13 +219,16 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
       ring(g,{x:0,y:0},r,1,TILT,c,5/z)
       g.globalAlpha=1
     }
-    g.translate(0,26)
+    // Keep the capture hint off the melee and the chief's warning rings.
+    const hero=f.heroes[s]
+    const approach=hero.hp && hero.y>p.y+62 && Math.abs(hero.x-p.x)<175
+    g.translate(0,armed?(approach?-157:129):26)
     g.scale(1/z,1/z)
     g.font='bold 14px system-ui'
     g.textAlign='center'
     const claim=p.kind==='cache' ? say('Hold 1s','驻留 1 秒'):say('Hold 2s','驻留 2 秒')
-    const label=join(wildName(p.kind),spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
-      armed?(p.kind==='roost'?say('Elite','精英'):d.guards+say(' guards',' 守卫')):claim)
+    const label=join(armed?rankedName(p.kind):wildName(p.kind),spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
+      armed?join(riskName(p.kind),d.guards+say(' left',' 名守卫')):claim)
     const size=Math.ceil(g.measureText(label).width)+16
     g.fillStyle=ink+'ee'
     g.fillRect(-size/2,-13,size,23)

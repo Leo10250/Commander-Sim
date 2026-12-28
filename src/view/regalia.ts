@@ -1,6 +1,6 @@
 import type { Family, Path, TeamView } from '../game/content'
 import type { Side } from '../game/model'
-import { colors, darks, lights, rect, stamp, type Brush, type Pose } from './art'
+import { colors, darks, forged, lights, rect, stamp, type Brush, type Pose } from './art'
 
 // Appearance follows the confirmed civilization and branch. Every living slot,
 // including the current soldier, changes uniform on the same frame.
@@ -28,6 +28,80 @@ const kits: Record<Kit, string[]> = {
 const ink = '#15152b'
 const ordinary = new Set(['warrior', 'hunter', 'axe', 'shield', 'knight', 'pike', 'archer', 'cavalry', 'horseBow'])
 const casters = new Set(['tempest', 'mage', 'wizard', 'shaman', 'healer', 'siegeMage', 'priest'])
+
+// The forge fits a helmet and shoulder plate underneath the civilization's
+// plume, horns or crystal. Leave the medic's cross and specialist hoods clear.
+export function armor(g: Brush, id: string, s: Side, pose: Pose, tier: number, kit: Kit) {
+  const [bone, metal, shadow, light] = kits[kit]
+  const p = { ...forged(tier), c: colors[s], b: darks[s], l: lights[s], x: light, y: metal, z: shadow, i: bone }
+  g.save()
+  g.translate(pose === 'cut' || pose === 'bash' || pose === 'sprint' ? 2 : pose === 'recoil' ? -2 : 0,
+    pose === 'walk' || pose === 'guard' ? 1 : pose === 'lift' ? -1 : 0)
+  if (ordinary.has(id) || id === 'armored') {
+    stamp(g, [
+      '....########....',
+      '..##wwwhhhmm##..',
+      '.#wwhhhmwhmmmd#.',
+      '#whhmmmwwhmmmd#.',
+      '#hmddddhhmdddd#.',
+      '#hlccccccccccb#.',
+      '#mm############.',
+      '#md##aa##aaa##..',
+      '.#mhd##hh##md#..',
+      '..#mhmmhmmmd#...',
+      '...#########....',
+    ], -8, -20, p)
+    if (tier > 1) {
+      if (kit === 'arcane' || kit === 'magic' || kit === 'mythic' || kit === 'alien') {
+        stamp(g, ['#....#......', '#x#..#x#....', '.#ix##ix#...', '..#xiixix#..', '##xxxyyyx#..', '.#iyyyzzz#..', '..####xx#...'], -13, -25, p)
+        stamp(g, ['..#..', '.#x#.', '#xix#', '.#x#.', '..#..'], 2, -23, p)
+      } else if (kit === 'savage' || kit === 'monster' || kit === 'horde') {
+        stamp(g, ['.#.......', '#i#......', '#ii#.....', '#iiiy##..', '.#iiiyy#.', '..#yyyy#.', '...#####.'], -12, -26, p)
+        stamp(g, ['...#', '..#i', '.#ii', '#iiy', '#yy#', '###.'], 4, -25, p)
+      } else if (kit === 'industry' || kit === 'modern') {
+        stamp(g, ['.######.', '#iiyyyz#', '#zxxxxz#', '.#yyyy#.', '.#zxxz#.', '.#zyyz##', '.#dhmmd#', '.#dhmmd#', '..#####.'], -12, -24, p)
+        stamp(g, ['..###...', '##hhm##.', '#zzxzz#.', '#xxixx#.'], -1, -23, p)
+      } else {
+        stamp(g, ['.......#....', '##....#w#...', '#wh###whm#..', '.#whhhmmm#..', '..##mmmmd#..', '....##dd#...'], -13, -24, p)
+        stamp(g, ['..##', '.#w#', '#wh#', '#m#.', '##..'], 4, -23, p)
+      }
+    }
+  } else if (id !== 'medic') {
+    stamp(g, ['.###########.', '#whhmmhmmmdd#', '.#md##x###d#.'], -6, -17, p)
+  }
+  const shield = id === 'warrior' || id === 'shield' || id === 'knight' || id === 'cavalry' || id === 'armored'
+  if (shield) {
+    stamp(g, [
+      '.###########.',
+      '#whhhhhhmmmd#',
+      '#hlcccccccbd#',
+      '#mlcccwcccbd#',
+      '#mcclwhhccbd#',
+      '#mccwhahmbbd#',
+      '#mcbbhmmbbbd#',
+      '.#mbbbmbbbd#.',
+      '..#mhmbmdd#..',
+      '...#mhmdm#...',
+      '....#mmd#....',
+      '.....###.....',
+    ], -12, -11, p)
+  } else {
+    stamp(g, ['..#######..', '.#whhhmmm#.', '#hhmmmmmdd#', '#mdcccccbd#', '.#cllccb#..', '..######...'], -12, -12, p)
+  }
+  if (tier > 1) {
+    stamp(g, ['#......', '#w##...', '#whh###', '.#hhmmm', '..#mmmd', '...####'], -15, -15, p)
+    if (shield) stamp(g, ['..###', '.#whm', '#whmm', '#mhmd', '.#md#', '..##.'], -15, -10, p)
+  }
+  g.restore()
+}
+
+// Mounts and engines wear the same metals on a riveted side plate.
+export function barding(g: Brush, tier: number, side: Side, x: number, y: number) {
+  if (!tier) return
+  const p = { ...forged(tier), c: colors[side], b: darks[side] }
+  stamp(g, ['..#########.', '.#wwhhhmmmd#', '#hmmmmmmmd#.', '#mdcccacbd#.', '.#hmcccbd#..', '..#hhmbd#...', '...#mmd#....', '....###.....'], x, y, p)
+  if (tier > 1) stamp(g, ['##.....', '#w##...', '#whh###', '.#hhmmm', '..##mdd', '....###'], x - 3, y - 3, p)
+}
 
 export function fittings(
   g: Brush, id: string, s: Side, pose: Pose, era: number, kit: Kit, rank: number,

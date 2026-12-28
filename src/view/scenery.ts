@@ -4,12 +4,13 @@ import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
 import { districtKind, facade, masonry } from './cityKit'
+import { crown } from './siegeArt'
 import { Texture } from 'pixi.js'
 
 const ink = '#2a262d',
   light = '#f2d38c',
   stone = '#827c84'
-type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'scar' | 'closed' | 'releasedWagon'
+type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'citadel' | 'scar' | 'closed' | 'releasedWagon'
 
 function house(g: Brush, k: House, c: string, d: string, hi: string, era: number, style: Family | Path | null, legend?: Legend) {
   const R = (v: string, x: number, y: number, w: number, h: number) => rect(g, v, x, y, w, h)
@@ -158,6 +159,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
 
   const city = facade(g, era, style, c, d, hi, legend)
   if (k === 'capital') return city.palace()
+  if (k === 'citadel') return city.citadel()
   if (k === 'tower' || k === 'bastion' || k === 'castle' || k === 'fort') return city.blockhouse(k)
   if (k === 'foundry' || k === 'factory' || k === 'smith' || k === 'yard' || k === 'barracks' || k === 'training' || k === 'range')
     return city.post(k)
@@ -375,7 +377,7 @@ export function illustration(k: House, s: number, era = 0, style: Family | Path 
   const g = large ? canvas(116, 126) : canvas(88, 98)
   g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
-  if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
+  if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='citadel'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
     const small = k==='tower'||k==='fort'||k==='bastion'
     spires(g,legend,s===0?0:1,era,k==='capital',small)
   }
@@ -393,11 +395,19 @@ export function illustration(k: House, s: number, era = 0, style: Family | Path 
 }
 const samples=new Map<string,string>()
 // Give each button the exact silhouette it has in the world.
-export function thumbnail(k:House,s:number,era:number){
-  const key=k+'/'+s+'/'+era
+export function thumbnail(k:House,s:number,era:number,style:Family|Path|null=null){
+  const key=k+'/'+s+'/'+era+'/'+style
   let src=samples.get(key)
   if(!src){
-    src=illustration(k,s,era).toDataURL()
+    const image=illustration(k,s,era,style)
+    if (k==='tower' && s>=0) {
+      const g=image.getContext('2d')!
+      const type=districtKind(era,style)
+      const family=type==='wood'||type==='stone'?null:type==='alien'?'industry':type
+      g.translate(0,-35)
+      crown(g,s===0?0:1,family,era,s===0?-.2:-Math.PI+.2,0,0,true)
+    }
+    src=image.toDataURL()
     samples.set(key,src)
   }
   return `<img draggable="false" alt="" src="${src}">`

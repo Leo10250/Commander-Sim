@@ -2,7 +2,7 @@ import { Rectangle, Texture } from 'pixi.js'
 import type { Side } from '../game/model'
 import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
 import {apparatus,livery,type Attire} from './livery'
-import { fittings, standard, uniform } from './regalia'
+import { armor, barding, fittings, standard, uniform } from './regalia'
 import { caller, colossus } from './dreadArt'
 import { legendaryBody, legendMantle, materials } from './legendArt'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
@@ -17,11 +17,13 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     rise = pose === 'lift'
   const kit = uniform(team)
   const rank = hero ? team?.mastery ?? 0 : -1
+  const tier = hero || neutral ? 0 : team?.gear ?? 0
   const dress = () => {
-    drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral, era, rank)
+    drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral, era, rank, tier)
     if (neutral) return
     livery(g, id, s, pose, hero ? team : undefined)
     fittings(g, id, s, pose, era, kit, rank)
+    if (tier) armor(g, id, s, pose, tier, kit)
     if (team?.legend) legendMantle(g,team.legend.id,s,pose,hero)
   }
   if(team?.legend && !hero){
@@ -30,7 +32,10 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     rect(g,tint.a,-10,0,3,1)
     rect(g,tint.a,8,0,3,1)
   }
-  if(legendaryBody(g,id,s,pose))return
+  if (legendaryBody(g,id,s,pose)) {
+    barding(g, tier, s, -12, id === 'graveKnight' ? -14 : -20)
+    return
+  }
   const p = {
     '#': ink,
     c,
@@ -68,6 +73,8 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     if (!neutral) {
       const large = id === 'troll' || id === 'titan' || id === 'behemoth'
       standard(g, s, era, kit, large ? -24 : -17, large ? -39 : -22)
+      barding(g, tier, s, large ? -17 : -12,
+        large ? -20 : id === 'repairDrone' || id === 'aegisDrone' ? -19 : -10)
     }
     return
   }
@@ -89,6 +96,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     for (let i = -2; i <= 2; i++) rect(g, go ? l : p.g, i * 6 - 2, 0, 3, 2)
     for (let i = -1; i <= 1; i++) rect(g, l, i * 6 - 2, 6, 3, go ? 5 : 3)
     if (!neutral) standard(g, s, era, kit, -18, -17)
+    barding(g, tier, s, -17, -5)
     return
   }
   if (['tank', 'artillery', 'ram', 'catapult'].includes(id)) {
@@ -108,6 +116,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       rect(g, c, -8, -22, 16, 5)
       rect(g, p.w, -6, -21, 4, 4)
       standard(g, s, era, kit, -21, -29)
+      barding(g, tier, s, -14, -17)
       g.translate(7, -17)
       if (id==='tank'){
         if (era < 1) { rect(g,ink,-22,-12,3,15);rect(g,c,-22,-11,10,6);rect(g,l,-22,-10,9,2) }
@@ -128,6 +137,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       rect(g, p.b, -14, -11, 29, 4)
       rect(g, p.a, -12, -11, 22, 1)
       standard(g, s, era, kit, -19, -27)
+      barding(g, tier, s, -10, -13)
       if (id === 'ram') {
         for (const x of [-11, 7]) rect(g, p.b, x, -18, 3, 11)
         rect(g, ink, -15, -23, 33, 6)
@@ -206,11 +216,13 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       if (era >= 3) stamp(g, ['...w....', '..ww..g.', '.gww.gg.', '#gggggg#', '#dgggdd#'], 7, -16, p)
     }
     if(id==='fireDrake')stamp(g,['..g...','gawg.g','gwwgag','.ag...'],16,-11,p)
+    barding(g, tier, s, -11, -5)
     if (id === 'mountedDragon'||id==='scout') {
       g.translate(-3, -6)
       g.scale(0.72, 0.72)
-      drawKnight(g, s, false, pose, false, false, 'knight', false, era)
+      drawKnight(g, s, false, pose, false, false, 'knight', false, era, -1, tier)
       fittings(g, 'knight', s, pose, era, kit, -1)
+      if (tier) armor(g, 'knight', s, pose, tier, kit)
     }
     return
   }
@@ -240,6 +252,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       { ...p, m: hide },
     )
     if(id==='drakeKnight')for(const x of [-10,-6,-2,2,6])stamp(g,['.g.','agg','bba'],x,-18,p)
+    barding(g, tier, s, -9, -11)
     if (['wolfRider', 'cavalry', 'horseBow','drakeKnight'].includes(id)) {
       g.translate(-3, -11)
       dress()
@@ -270,7 +283,7 @@ export function basinAtlas() {
   const body=canvas(tile,tile),rim=canvas(tile,tile)
   return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1,team?:TeamView) => {
     const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
-      + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '') + (team?.legend?.id ?? '')
+      + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '/' + (team?.gear ?? 0)) + (team?.legend?.id ?? '')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -313,7 +326,7 @@ export function basinAtlas() {
 // transparent margins for a readable silhouette in a small book cell.
 const portraits=new Map<string,string>()
 export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0,team?:Attire){
-  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team),team?.legend?.id].join('/')
+  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team),team?.legend?.id,team?.gear ?? 0].join('/')
   let src=portraits.get(key)
   if(!src){
     const g=canvas(64,64)

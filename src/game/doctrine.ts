@@ -242,7 +242,7 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
     }
   // Avoid changing the last field soldier's body simply to hit a percentage.
   if (total < 3) return
-  const plan = doctrine(t, tech, total, b.has(s, 'range'))
+  const plan = doctrine(t, tech, total, b.has(s, 'training'))
   const target = Math.round(total * modernization[service(t, tech)])
   // Equipment goals use actual survivors. The training budget follows first
   // arrivals even after losses or a training ground outage.

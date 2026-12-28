@@ -1,3 +1,5 @@
+import { settlementText } from './kingdom'
+import { SETTLEMENTS, trading } from '../game/kingdom'
 import { CAMPS, type Frame, type Side, type Vec } from '../game/model'
 import { keyVillage, online, plotLimit, structuresAt } from '../game/map'
 import { type BasinView } from '../game/content'
@@ -207,7 +209,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
         )
       : ''
   const production =
-    ours && (i < 0 || used.some((p) => p.kind === 'barracks' && online(p)))
+    ours && (i < 0 || used.some((p) => p.kind === 'training' && online(p)))
       ? join(say('Reserves', '预备兵'), '+' + rate(f.size, team.supply.active) + perMinute())
       : ''
   const value =
@@ -222,7 +224,10 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
       : ''
   const home = i < 0 && homeMark(v, s)
   const status = localActivity(f, s, i)
-  const service = status || home || join(value, production)
+  const service = status || (ours && forward ? join(settlementText(site, true),
+    site.prosperity === SETTLEMENTS[2] - 1 && !used.some(online) ? say('Build here to grow','建造后继续发展') :
+      (site.prosperity ?? 0) < SETTLEMENTS[4] && trading(v, s, f.tick, i) && say('Trade ↑','商路 ↑'))
+    : home || join(value, production))
   return (
     `<div><b>${fieldName(v, i)}</b> <span>${state}</span>${service ? '<small class="' + (status ? 'alarm' : home ? 'hearth' : '') + '">' + service + '</small>' : ''}</div>` +
     rally +
@@ -257,7 +262,7 @@ export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boo
   const v = f.basin!
   const title = `<span>${row.title}</span>`,
     icon = art(row.art, v.teams[s].era, s)
-  const site = all ? join(siteName(v, row.site), row.category) : ''
+  const site = all ? join(siteName(v, row.site), row.category) : row.category
   const badge =
     row.badge === t('noCrew')
       ? say('No crew', '无人可派')
@@ -265,7 +270,7 @@ export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boo
         ? say('Repair first', '先修复')
         : row.badge
   return place(
-    icon + (all ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
+    icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
     'pick/' + row.key,
     `${pressed(selected)} aria-label="${join(siteName(v, row.site), stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
     row.state,
@@ -282,7 +287,7 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
   return join(
     full
       ? say('Full · Pick a building to replace', '已满 · 可选择旧建筑改建')
-      : say('Combine types · One of each per site', '不同建筑可共存 · 同类每处限一座'),
+      : i < 0 ? say('Pick 3 of 4 · Free walls from Era II', '四选三 · 时代 II 自动筑墙') : say('Build here to grow a walled town','在此建造可发展为有城墙的城镇'),
     i >= 0 && era < 2 && say('+1 at III', 'III 加一位'),
   )
 }

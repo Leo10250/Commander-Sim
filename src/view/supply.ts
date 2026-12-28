@@ -6,7 +6,7 @@ import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
 import { clock, reserveSize, REPLACEMENT_DELAY, WAVE_PERIOD, type Frame, type Side, SIDES } from '../game/model'
-import { baseLimit, FIRST_BATCH, FIRST_LIMIT, FIRST_PERIOD, FIRST_REDUCED, musterDue, OPENING, PREPARE_TICKS } from '../game/muster'
+import { baseLimit, FIRST_BATCH, FIRST_LIMIT, FIRST_PERIOD, FIRST_REDUCED, musterDue, FOUNDERS, PREPARE_TICKS } from '../game/muster'
 import { t } from '../i18n'
 import { join, pct, perMinute, say, siteName, waveMax } from './insight'
 
@@ -51,7 +51,7 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
     ${row(say('Base cap ', '基础上限 ') + base, t('training') + ' +' + bonus)}
     ${f.count[s] > team.cap ? '<p class="halt">' + say('Above cap · Troops stay, arrivals wait', '超过上限 · 保留现役，暂停扩军与补员') + '</p>' : ''}
     ${!yard ? '<p class="halt">' + say('Yard down · Both limits reduced', '集结场停用 · 扩军与补员上限降低') + '</p>' : ''}
-    <header class="first-arrivals">${t('firstArrivals')}<span>${say('Start ', '开局 ') + OPENING + ' +' + (m.entered - OPENING)}</span></header>
+    <header class="first-arrivals">${t('firstArrivals')}<span>${say('Start ', '开局 ') + FOUNDERS + ' +' + (m.entered - FOUNDERS)}</span></header>
     ${row(say('Unfielded ', '尚未入伍 ') + unused, join(say('Unlocked ', '已解锁 ') + unlocked, say('Staged ', '待发 ') + m.staged))}
     ${row(say('Free at home ≤', '主营扩军 ≤') + maximum + ' / ' + seconds(FIRST_PERIOD / 60), due)}
     ${m.at ? row(lastAt(m.at), last) : ''}
@@ -163,12 +163,12 @@ export class SupplyCard {
     const html = `${heading}
       ${row(t('reserves'), pool + ' / ' + max)}
       <div class="stock"><i style="width:${pct(pool / max)}"></i></div>
-      ${row(say('Active barracks', '有效兵营'), q.active + ' · +' + speed + perMinute())}
+      ${row(say('Active training camps', '有效训练营'), q.active + ' · +' + speed + perMinute())}
       ${row(say('Recruited', '已征募') + ' ' + q.produced, wait)}
       ${growth ? vacancies(f, s) : `<p>${
         !pool
-          ? say('Reserves empty · Build barracks to recruit faster', '预备兵耗尽 · 正在征募，增建兵营可加速')
-          : say('Camp recruits slowly · Each barracks adds less', '主营缓慢征兵 · 兵营收益逐座递减')
+          ? say('Reserves empty · Build training camps to recruit faster', '预备兵耗尽 · 正在征募，增建训练营可加速')
+          : say('Camp recruits slowly · Each camp adds less', '主营缓慢征兵 · 训练营收益逐座递减')
       }</p>`}
       ${row(ceiling, wave)}
       ${unsafe ? row(reset ? say('Return in ', '居民返回 ') + reset + t('sec') : say('Unsafe', '受阻'), siteName(v, team.rally)) : ''}
@@ -178,8 +178,8 @@ export class SupplyCard {
       ${reports || history ? '<header>'+say('Production & events','生产与事件')+'</header>'+reports+(history?'<p>'+history+'</p>':'') : ''}
       ${rerouted ? row(say('Last diversion', '上次改道') + ' · ' + siteName(v, rerouted.site), rerouted.count + say(' via home · ~+', ' 人从主营出发 · 约多走 ') + rerouted.seconds + t('sec')) : ''}
       ${growth ? '<p>' + say(
-        `From Era II, camp stages a recruit every ${PREPARE_TICKS / 60}s. Reserves cover losses and training slots.`,
-        `时代 II 起，主营每 ${PREPARE_TICKS / 60} 秒集结一名扩军新兵。战损补员与训练场额外名额消耗预备兵。`,
+        `From the start, camp stages a recruit every ${PREPARE_TICKS / 60}s. Reserves cover losses and training slots.`,
+        `开局起，主营每 ${PREPARE_TICKS / 60} 秒集结一名扩军新兵。战损补员与训练营额外名额消耗预备兵。`,
       ) + '</p>' : `<p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>`}
       <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
       ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}

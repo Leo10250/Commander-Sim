@@ -9,7 +9,7 @@ export const CLASSES = ['berserker', 'warlord', 'guardian', 'assassin', 'ranger'
 export const FAMILIES = ['industry', 'arcane', 'savage'] as const
 export const PATHS = ['modern', 'alien', 'magic', 'mythic', 'horde', 'monster'] as const
 export const ERAS = ['tribal', 'settlement', 'strongholds', 'powers'] as const
-export const MILESTONES = [0, 60, 130, 205]
+export const MILESTONES = [0, 85, 195, 335]
 export const LANDMARKS = ['foundry', 'sanctuary', 'lodge'] as const
 export const FINALS = ['factory', 'observatory', 'mageTower', 'roost', 'warCamp', 'lair'] as const
 export const TECHNIQUES = ['plating', 'enchant', 'ferocity'] as const
@@ -181,6 +181,7 @@ export const SITE_NAMES = [
 ] as const
 export type SiteName = (typeof SITE_NAMES)[number]
 export const ECONOMY = ['barracks', 'range', 'tower', 'training', 'smith', 'gate'] as const
+export const WORKSHOPS = ['training', 'tower', 'barracks', 'smith'] as const
 export const DEFENSES = ['yard', 'bastion', 'fort', 'castle', 'wall'] as const
 export const BUILDINGS = [...DEFENSES, ...ECONOMY, ...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Building = (typeof BUILDINGS)[number]
@@ -270,6 +271,7 @@ export const REWARDS = {
   capture: 15,
   defend: 10,
   build: 10,
+  develop: 12,
   commanderDown: 10,
   production: 15,
   bossSlain: 20,
@@ -282,7 +284,7 @@ export const NOTICES = [
   'queued',
   'changedSite',
   'changedMission',
-  'unsafe', 'repairFirst', 'sweepQueued', 'nothingToRepair', 'workFirst', 'workPaused', 'workResumed', 'workRemoved', 'policyChanged', 'projectCanceled',
+  'unsafe', 'repairFirst', 'sweepQueued', 'nothingToRepair', 'workFirst', 'workPaused', 'workResumed', 'workRemoved', 'policyChanged', 'guardChanged', 'projectCanceled',
   'editing',
   'removed',
   'editEnded',
@@ -324,7 +326,8 @@ export const NOTICES = [
 export type Notice = (typeof NOTICES)[number]
 export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'restart', 'claim', 'cancelClaim'] as const
 // The building center orders work by identity, never by client coordinates.
-export const POLICY = ['sweep','pauseWork','resumeWork','cancelWork','repairOn','repairOff','upgradeOn','upgradeOff','cancelProject'] as const
+export const GUARD_ORDERS = ['expedition', 'balanced', 'fortify'] as const
+export const POLICY = [...GUARD_ORDERS,'returnHome','sweep','pauseWork','resumeWork','cancelWork','repairOn','repairOff','upgradeOn','upgradeOff','cancelProject'] as const
 export const WORKS=[...ECONOMY,...POLICY,'fort','castle','mend','restart','rally','sail','removePlot','prioritize','skipWork'] as const
 export const QUEUES = ['pass','first','auto','skip'] as const
 export type Maintenance = {
@@ -402,6 +405,11 @@ export type RenownSource = (typeof RENOWN_SOURCES)[number]
 export type Promotion = [at: number, gain: number, source: RenownSource]
 
 export type TeamView = {
+  policy?: number
+  gear?: number
+  alarmUntil?: number
+  returningAt?: number
+  returnReady?: number
   explored?: string
   surveyed?: number
   fires?:number
@@ -484,6 +492,7 @@ export type TeamView = {
   firstBow: number
 }
 export type Site = Vec & {
+  prosperity?: number
   evacuation?: Evacuation
   rescue?: Rescue
   name: SiteName

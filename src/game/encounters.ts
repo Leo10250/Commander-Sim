@@ -20,7 +20,7 @@ import {
 } from './content'
 import { buildingRadius, contain, fortification, online, producer, waypoint } from './map'
 import { segment } from './weapons'
-import { Wilderness, type WildGuard } from './wilderness'
+import { Wilderness, wildId, type WildGuard } from './wilderness'
 
 const STEP = 1 / 30
 type Memory = {
@@ -86,7 +86,7 @@ export class Encounters {
       x: p.x,
       y: p.y,
       // Waking a pack must not reroll a champion's loot or timing.
-      id: guard ? 80000 + guard.place * 5 + guard.slot : ++this.serial,
+      id: guard ? wildId(guard) : ++this.serial,
       kind,
       hp,
       max: hp,
@@ -266,7 +266,7 @@ export class Encounters {
           team.research.blood=b.event.serial
           team.research.until=b.game.tick+60*RITE_WINDOW
         }
-        b.teams[s].escort = b.has(s, 'barracks')
+        b.teams[s].escort = b.has(s, 'training')
       }
     }
     b.bites = []
@@ -421,7 +421,6 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
-    if (state.guard && (hero || soldier) && b.has(s, 'barracks')) amount *= 1.65
     if (state.giant) {
       amount=state.giant.damage(m,b.game.tick,amount,hero,s)
       // A routine bash must not cancel the neutral shockwave for everyone.
@@ -755,6 +754,7 @@ export class Encounters {
       }
     }
     if (mem.giant && z.kind==='slam') mem.giant.landed(m,this.b.game.tick)
+    if (mem.guard) this.frontier.impact(this.b, m, z)
     if (z.kind === 'dive') {
       m.x = z.tx
       m.y = z.ty

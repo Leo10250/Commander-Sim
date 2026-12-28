@@ -88,6 +88,7 @@ export function reserved(b: Basin, u: Infantry) {
   const t = b.teams[u.side]
   return !!(
     u.duty ||
+    u.guard ||
     u.recovering ||
     u.stun > 0 ||
     b.fight.locked(u) ||
@@ -145,6 +146,7 @@ export function picks<U extends Unit>(
       u.hp &&
       u.kind &&
       !u.group &&
+      !u.guard &&
       !busy(u) &&
       !TYPES[u.kind].major &&
       !(team.pin && isSupport(u.kind)) &&
@@ -174,6 +176,13 @@ export function picks<U extends Unit>(
     }
   }
   return selected
+}
+
+/** Both the map and quick order preview show who remains with the
+ * commander. Sentries at home are not part of that column. */
+export function remainingColumn(army: Unit[], team: TeamView, living: number, sent: number) {
+  const home = army.reduce((n, u) => n + Number(!!u.guard && u.hp > 0), 0)
+  return Math.max(0, living - home - team.squads.reduce((n, q) => n + (q?.left ?? 0), 0) - sent)
 }
 
 // Recon borrows the mobile roster preference, but never resolves the

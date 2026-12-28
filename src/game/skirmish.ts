@@ -37,7 +37,6 @@ import {
   type Vec,
 } from './model'
 import {
-  SMITH_INTERVAL,
   TYPES,
   machine,
   type HazardKind,
@@ -289,6 +288,7 @@ export class Skirmish {
   defend(u: Infantry, power: number, from: Vec, melee = false, at: Vec & { dir: number } = u) {
     const side = u.side,
       t = this.b.teams[side]
+    power *= this.b.arms.armor(side, at)
     if ((u.coveredUntil ?? 0) > this.b.game.tick) power *= 0.81
     if ((u.kind === 'armored' || u.kind === 'drakeGuard') && Math.cos(facing(at, from) - at.dir) > 0.1)
       power *= 0.88
@@ -707,7 +707,7 @@ export class Skirmish {
       if (attack === 'shell' || attack === 'charge' || attack === 'slam' || attack === 'spell') {
         if (
           !guide ||
-          !this.warn(attack, s, h, guide, radius, delay, power, attack === 'shell' ? undefined : h, from)
+          !this.warn(attack, s, h, guide, radius, delay, Math.round(power * b.arms.attack(u, h)), attack === 'shell' ? undefined : h, from)
         )
           return 'capacity'
         const z = b.zones.at(-1)!
@@ -721,7 +721,7 @@ export class Skirmish {
       } else this.strike(h, 'light', power)
       const fast = (u.inspiredUntil ?? 0) > g.tick ? 0.85 : 1
       u.wait =
-        attack === 'melee' ? period - spec.wind : period * fast * (b.has(s, 'smith') ? SMITH_INTERVAL : 1)
+        attack === 'melee' ? period - spec.wind : period * fast
     }
     u.actionAt = g.tick
     h.reload = u.wait
@@ -792,7 +792,7 @@ export class Skirmish {
     const barrier = shot && campPoint ? depth(campPoint) : Infinity
     const inRange = (p: Vec, r = 0) =>
       inShape(h, h.dir, p, spec, r) && (!shot || depth(p) < barrier) && !this.blocked(h, p, s)
-    power = role ? role.power : strikePower(h, move, t, g.tick)
+    power = role && body ? Math.round(role.power * b.arms.attack(body,h)) : strikePower(h, move, t, g.tick)
     if (whole && move === 'heavy') {
       for (const l of b.loot)
         if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)

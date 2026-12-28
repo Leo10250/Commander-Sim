@@ -43,6 +43,25 @@ export function random(seed: number) {
 export const colors = ['#3679ff', '#f5483d']
 export const lights = ['#89e5ff', '#ffae63']
 export const darks = ['#193899', '#a2263b']
+
+export function guardEmblem(g: Brush, color: string, shadow: string) {
+  stamp(g, [
+    '.###########.',
+    '#ggggggggggg#',
+    '#gbbbbbbbbbg#',
+    '#gbwcwwwcwbg#',
+    '#gbwwwwwwwbg#',
+    '#gbwwcwcwwbg#',
+    '#gbwwwwwwwbg#',
+    '#gbwwbbbwwbg#',
+    '.#bwwbbbwwb#.',
+    '..#ccccccc#..',
+    '...#ggggg#...',
+    '....##g##....',
+    '......#......',
+  ], 0, 0, { '#': '#171631', g: '#ffc44c', w: '#fff9dc', c: color, b: shadow })
+}
+
 const steel = {
   '#': '#15172c',
   d: '#596688',
@@ -144,6 +163,44 @@ const cudgel = [
   '...###...',
 ]
 
+// Forge tiers share the same metals on helmets, mounts and weapons. The
+// silhouette changes too, so the upgrade survives dusk and a damage tint.
+export const forged = (tier: number) => tier > 1
+  ? { '#': '#191731', w: '#ffffd6', h: '#ffea71', m: '#ffac23', d: '#af4526', a: '#fff9a5' }
+  : { '#': '#191731', w: '#ffffff', h: '#caffff', m: '#89bfdb', d: '#475a80', a: '#53ecff' }
+
+function blade(g: Brush, tier: number, broad: boolean) {
+  const p = forged(tier)
+  rect(g, p['#'], -2, -12, 5, 14)
+  rect(g, p.d, -1, -11, 3, 12)
+  if (broad) {
+    stamp(g, [
+      '..........##.',
+      '..#####..#w#.',
+      '.#hhmm###hw#.',
+      '#whmmmdmmhw#.',
+      '#wmm#ahmmhw#.',
+      '.#dmmd#mmhw#.',
+      '..####.#mhw#.',
+      '........#hw#.',
+      '.........#w#.',
+      '..........##.',
+    ], -5, -16, p)
+    if (tier > 1) stamp(g, ['##....', '#w####', '#whhmm', '#whmmd', '#whmd#', '#whm#.', '#wm#..', '###...'], -8, -16, p)
+    return
+  }
+  const length = tier > 1 ? 21 : 17
+  for (let i = 0; i < length - 4; i++) {
+    const r = Math.min(tier > 1 ? 3 : 2, Math.round(i / 2))
+    const y = i - length
+    rect(g, p['#'], -r - 1, y, 2 * r + 3, 1)
+    rect(g, p.w, -r, y, r + 1, 1)
+    if (r) rect(g, p.m, 1, y, r, 1)
+    if (i > 4) rect(g, p.d, 0, y, 1, 1)
+  }
+  stamp(g, ['##.......##', '#h#######h#', '#mhhhwmhhm#', '.##mmahmd#.', '...##d##...'], -5, -7, p)
+}
+
 // Bake cloth motion into the same poses as the feet. The top edge stays
 // pinned to the shoulder, even when a charge carries the train horizontal.
 function mantle(g: Brush, side: Side, rank: number, pose: Pose) {
@@ -192,6 +249,7 @@ export function drawKnight(
   wild = false,
   era= -1,
   rank = -1,
+  issue = 0,
 ) {
   const c = colors[side],
     s = darks[side],
@@ -257,6 +315,7 @@ export function drawKnight(
               ? 0.4
               : 0.64
   g.rotate(rotation)
+  const metal = issue ? forged(issue) : undefined
   if (bow) {
     g.rotate(-rotation)
     g.translate(4, 1)
@@ -266,7 +325,17 @@ export function drawKnight(
       const pull = lift ? 8-Math.round(Math.abs(n)*.8) : 0
       rect(g,p['#'],-2-pull,n,2,1)
       rect(g, p['#'], x - 1, n, 4, 1)
-      rect(g, p.g, x, n, 2, 1)
+      rect(g, metal?.m ?? p.g, x, n, 2, 1)
+      if (metal) rect(g, metal.w, x, n, 1, 1)
+    }
+    if (metal) {
+      for (const sign of [-1, 1]) {
+        g.save()
+        g.scale(1, sign)
+        stamp(g, ['.#####..', '#whhm#..', '##mhd##.', '..#mhd#.', '...#ad#.', '....###.'], -4, -13, metal)
+        if (issue > 1) stamp(g, ['......#', '....#w#', '..##wh#', '#hwhm#.', '####...'], 2, -11, metal)
+        g.restore()
+      }
     }
     if(!loosed) {
       const pull=lift?5:0
@@ -278,13 +347,22 @@ export function drawKnight(
     if (gear!=='thrower'||(pose!=='cut'&&pose!=='follow')) {
       rect(g, p['#'], -2, -17, 4, 22)
       rect(g, '#c58049', -1, -16, 2, 20)
-      if (pole) stamp(g, ['..#..', '.#w#.', '.#wh#', '#whh#', '#mdm#', '.#g#.'], -2, -21, p)
+      if (pole && metal) {
+        stamp(g, ['...#...', '..#w#..', '.#whm#.', '.#whm#.', '#wwhmd#', '#whhmd#', '#hmdmd#', '.#mmd#.', '..###..'], -3, -22, metal)
+        if (issue > 1) stamp(g, ['#.......#', '#h#...#h#', '#wh###hm#', '.#hhahm#.', '..#mdm#..', '...###...'], -4, -18, metal)
+      } else if (pole) stamp(g, ['..#..', '.#w#.', '.#wh#', '#whh#', '#mdm#', '.#g#.'], -2, -21, p)
     }
-    if (hammer) stamp(g, ['#########', '#mhhmmmd#', '#mgcccgd#', '#ddddddd#', '#########'], -5, -15, p)
+    if (hammer && metal)
+      stamp(g, ['.###.....###.', '#whh#####whh#', '#hmmhhhhhmmh#', '#mddmawamddm#', '#mmdmmmmmddm#', '#hmd#####hmd#', '.###.....###.'], -6, -17, metal)
+    else if (hammer) stamp(g, ['#########', '#mhhmmmd#', '#mgcccgd#', '#ddddddd#', '#########'], -5, -15, p)
     if (magic) {
       oval(g, p['#'], 0, -14, 4, 4)
       oval(g, p.g, 0, -14, 3, 3)
       rect(g, gear === 'healer' ? '#aaffca' : '#fdf1ff', -1, -17, 3, 6)
+      if (metal) {
+        stamp(g, ['....#....', '...#w#...', '..#whm#..', '.#whamd#.', '..#mhd#..', '.#.###.#.', '#h#...#m#', '#wh###hm#', '.#hhahm#.', '..#mdm#..', '...###...'], -4, -21, metal)
+        if (issue > 1) for (const x of [-6, 6]) stamp(g, ['.#.', '#w#', '#m#', '.#.'], x - 1, -19, metal)
+      }
     }
   } else if (gun) {
     g.rotate(-rotation)
@@ -293,13 +371,19 @@ export function drawKnight(
     rect(g, p.b, 0, 0, 9, 3)
     if(gear==='laser')rect(g,'#4affe9',3,-2,16,2)
     if(gear==='gunner')rect(g,'#58657e',1,-3,17,3)
+    if (metal) {
+      stamp(g, ['..#####', '##whhm#', '#hhmdd#', '#mmd###', '#dd#...'], 6, -6, metal)
+      stamp(g, ['.#####.', '#whhmd#', '#hhm###', '#mdmaw#', '#mdm###', '#ddmdd#', '.#####.'], 14, -4, metal)
+      if (issue > 1) rect(g, metal.h, 4, 1, 12, 2)
+    }
   } else {
     if (gear === 'greatsword') g.scale(1.31, 1.38)
     if (gear === 'spellblade') rect(g,'#d16efa',-3,-15,6,12)
     if(gear==='veilKnife')g.scale(1,.71)
     const weapon = gear === 'warrior' && era === 0 ? cudgel :
       axeman || gear === 'axes' || green || (gear === 'warrior' && era < 0) ? axe : sword
-    stamp(g, weapon, -4, -13, p)
+    if (metal) blade(g, issue, weapon === axe)
+    else stamp(g, weapon, -4, -13, p)
   }
   rect(g, p['#'], -2, -1, 5, 4)
   rect(g, p.m, -1, -1, 3, 3)

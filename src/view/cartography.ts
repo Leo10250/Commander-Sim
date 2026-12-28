@@ -1,7 +1,7 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
 import { visibility } from '../game/vision'
 import { wildPlaces } from '../game/wilderness'
-import { wildAt, wildMarks, wildName } from './wildGuide'
+import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
 import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
@@ -470,7 +470,7 @@ export class CampaignMap {
       const spot=this.xy(q.center)
       this.labels.push({x:spot.x-10,y:spot.y-10,w:20,h:20})
     }
-    const label = wild>=0 ? wildName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
+    const label = wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
     this.label(q, label, g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
@@ -501,7 +501,7 @@ export class CampaignMap {
       const state=v.wilderness?.[i]
       if(!state||state.owner>=0||i===wild||!visibility(f,s,point))continue
       const safe=point.kind==='cache'||point.kind==='spring'
-      this.label(point,wildName(point.kind),safe?gold:'#ffac87',15)
+      this.label(point,rankedName(point.kind),safe?gold:riskColor(point.kind),15)
     }
     if (w >= 640) for (const [i, beacon] of watchfires().entries())
       if (i !== fire && visibility(f,s,beacon))
