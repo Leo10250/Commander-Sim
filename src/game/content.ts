@@ -140,6 +140,10 @@ export const TYPES = {
   dragon: unit('raid', 181, 205, 42, 5.2, 1.27, 'dive', true, true),
   troll: unit('line', 220, 76, 35, 3.3, 0.86, 'slam', false, true),
   titan: unit('line', 250, 96, 52, 4.2, 0.69, 'slam', false, true),
+  sunwing: unit('support', 63, 202, 21, 3.2, 1.14, 'shell', true),
+  stormRay: unit('raid', 54, 189, 14, 1.4, 1.34, 'shot', true),
+  graveKnight: unit('line', 91, 46, 21, 1.18, 1.18),
+  frostColossus: unit('line', 128, 60, 27, 1.9, 0.88),
 }
 export type Kind = keyof typeof TYPES
 export const KINDS = Object.keys(TYPES) as Kind[]
@@ -181,6 +185,22 @@ export const BUILDINGS = [...DEFENSES, ...ECONOMY, ...LANDMARKS, ...FINALS, ...T
 export type Building = (typeof BUILDINGS)[number]
 export const PRIZES = ['salvage', 'egg', 'emitter', 'relic', 'survivors', 'device'] as const
 export type Prize = (typeof PRIZES)[number]
+export const LEGENDS = ['phoenix', 'storm', 'grave', 'frost'] as const
+export type Legend = (typeof LEGENDS)[number]
+export const isLegend = (id: string): id is Legend => (LEGENDS as readonly string[]).includes(id)
+export const LEGEND_TROOP: Record<Legend, Kind> = {
+  phoenix: 'sunwing',
+  storm: 'stormRay',
+  grave: 'graveKnight',
+  frost: 'frostColossus',
+}
+export const LEGEND_COOLDOWN = 20 * 60
+export type RelicOffer = {
+  choices: Pair<Legend>
+  since: number
+  source: 'ruins' | 'battle' | 'expedition'
+}
+export type Legacy = Vec & { id: Legend; since: number; cast: number; ready: number }
 export const DISCOVERIES = ['taming','arsenal','warband','lostArts','earthbreak','bloodRite'] as const
 export type Find = typeof DISCOVERIES[number]
 export type Unearthed = Exclude<Find,'bloodRite'>
@@ -416,6 +436,8 @@ export type TeamView = {
   renown: number
   horn: number
   research: Research
+  relic?: RelicOffer
+  legend?: Legacy
   ward: number
   asset: Prize | null
   assetSlot: number

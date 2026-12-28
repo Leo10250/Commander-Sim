@@ -33,6 +33,7 @@ import { sectors } from './territory'
 import { travel, wagonRoad } from './wagonRoads'
 import { tile } from './roadArt'
 import { districtKind, masonry } from './cityKit'
+import { materials } from './legendArt'
 
 const span = 344,
   homeHeight = 464,
@@ -75,10 +76,11 @@ function farm(g: Brush, seed: number) {
 
 // A tapered edge returns to the original terrain before the river or forest.
 function districtFloor(g: Brush, style: Style, home: boolean) {
-  if (!style.era) return
+  if (!style.era && !style.legend) return
   const type = districtKind(style.era, style.path ?? style.family)
   const r = random(style.seed)
-  const [base, shadow, spark] = {
+  const tint = style.legend && materials[style.legend]
+  const [base, shadow, spark] = tint ? [tint.soil,tint.d,tint.a] : {
     stone: ['#718f66', '#446447', '#bae592'],
     wood: ['#b09149', '#79532c', '#ffcb6d'],
     industry: ['#826956', '#503b38', '#c19a6c'],
@@ -114,7 +116,8 @@ function paving(g: Brush, style: Style) {
   const tile = canvas(80, 60),
     r = random(style.seed)
   const t = districtKind(style.era, style.path ?? style.family)
-  const [bed, slab, top] = {
+  const tint = style.legend && materials[style.legend]
+  const [bed, slab, top] = tint ? [tint.d,tint.road,tint.h] : {
     wood: ['#c9905d', '#e1ba75', '#efcf85'],
     stone: ['#968471', '#cebd98', '#f3e3bd'],
     industry: ['#443c40', '#786964', '#ac9981'],
@@ -123,7 +126,7 @@ function paving(g: Brush, style: Style) {
     savage: ['#68352e', '#b17c58', '#edb87b'],
   }[t]
   rect(tile, bed, 0, 0, 80, 60)
-  if (!style.era) {
+  if (!style.era && !style.legend) {
     rect(tile, slab, 0, 0, 80, 60)
     for (let j = 0; j < 110; j++) rect(tile, r() > 0.55 ? bed : top, r() * 80, r() * 60, 2 + r() * 3, 1)
   } else
@@ -139,6 +142,20 @@ function paving(g: Brush, style: Style) {
 }
 
 function inlay(g: Brush, px: number, py: number, nx: number, ny: number, t: number, style: Style) {
+  if(style.legend) {
+    const m=materials[style.legend]
+    for(const sign of [-1,1]){
+      const x=px+sign*nx*9, y=py+sign*ny*9
+      rect(g,m.d,x-1,y-1,4,4)
+      rect(g,t%6===0?m.a:m.h,x,y,2,2)
+    }
+    if(t%20===0) {
+      oval(g,m.d,px,py,6,5)
+      oval(g,m.h,px,py,4,3)
+      rect(g,m.a,px-1,py-3,2,6)
+    }
+    return
+  }
   const civil = districtKind(style.era, style.path ?? style.family)
   const p = masonry[civil]
   if (civil === 'industry') {
@@ -173,9 +190,9 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
     g = canvas(n, h)
   g.translate(n / 2, h / 2)
   districtFloor(g, style, id < 0)
-  const stone = style.era > 0,
+  const stone = style.era > 0 || !!style.legend,
     bed = paving(g, style)
-  if (style.era || id >= 0)
+  if (stone || id >= 0)
     roads((points, radius) => {
       for (let j = 1; j < points.length; j++) {
         const [x, y] = points[j - 1],
@@ -204,7 +221,7 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
               g.fillRect(px + Math.round(nx * sign * 6), py + Math.round(ny * sign * 6), 3, 2)
           }
         }
-        if (stone && style.family && radius >= 18)
+        if (stone && (style.family || style.legend) && radius >= 18)
           for (let i = 0; i < steps; i++) {
             const a = x + (i * dx) / steps - at.x,
               b = y + (i * dy) / steps - at.y
@@ -365,12 +382,13 @@ function refresh(frame: Frame, p: Vec, id: number, s: Side, closed: boolean, pri
     Math.round(p.x + p.y * 100) +
     (view.sites[6]?.name.charCodeAt(1) ?? 0) * 37 +
     (view.sites[8]?.name.charCodeAt(0) ?? 0)
-  const stamp = [s, t.era, family, path, powered, seed, hearth, closed, rebuilding, doors].join('/')
+  const stamp = [s, t.era, t.legend?.id, family, path, powered, seed, hearth, closed, rebuilding, doors].join('/')
   if (prior?.stamp === stamp) {
     prior.tick = frame.tick
     return prior
   }
   const style: Style = {
+    legend: t.legend?.id,
     s,
     era: t.era,
     family,

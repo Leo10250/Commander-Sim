@@ -21,6 +21,7 @@ import { TYPES, duration } from '../game/content'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
+import { LegendHud } from './legendHud'
 import { Overview, mapLauncher, overviewMarkup } from './overview'
 import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
@@ -60,7 +61,7 @@ export class Hud {
   // The canvas and all fixed HUD panels share CSS pixel coordinates.
   private watchPanels() {
     const panels = this.root.querySelectorAll<HTMLElement>(
-      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical',
+      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice',
     )
     const observer = new ResizeObserver(() => {
       if (this.maskObserver !== observer) return
@@ -77,7 +78,8 @@ export class Hud {
   office?:Office
   overview?:Overview
   finds?: Finds
-  issue?:(cmd:FieldCommand | Pick<Input,'style'>)=>void
+  legends?: LegendHud
+  issue?:(cmd:FieldCommand | Pick<Input,'style'|'awaken'|'invoke'>)=>void
   supply?:SupplyCard
   skills?:SkillBar
   switchSite() { this.progress?.switchSite() }
@@ -174,6 +176,7 @@ export class Hud {
       : null
     this.supply=size?new SupplyCard(this.root,me):undefined
     this.skills=new SkillBar(this.root,me,style=>this.issue?.({style}))
+    this.legends=size?new LegendHud(this.root, me, cmd=>this.issue?.(cmd)):undefined
     if (size) this.watchPanels()
     const era = size
       ? SIDES.map((s) => {
@@ -284,6 +287,7 @@ export class Hud {
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
       this.skills?.update(f)
+      this.legends?.update(f, this.sidebar || !!this.overview?.open || tactics.active)
       autoButton.setAttribute('aria-pressed', String(auto))
       text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
       autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))

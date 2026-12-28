@@ -1,4 +1,5 @@
-import type { Building, Family, Path } from '../game/content'
+import type { Building, Family, Legend, Path } from '../game/content'
+import { materials } from './legendArt'
 import { oval, rect, type Brush } from './art'
 import { hallCrest } from './homesteadHall'
 
@@ -30,9 +31,10 @@ export const masonry = {
 const ink = '#1c1b30',
   cream = '#fff5c6',
   gold = '#ffc64b'
-export function facade(g: Brush, era: number, style: Style, c: string, d: string, hi: string) {
+export function facade(g: Brush, era: number, style: Style, c: string, d: string, hi: string, legend?: Legend) {
   const type = districtKind(era, style)
-  const p = masonry[type]
+  const tint = legend && materials[legend]
+  const p = tint ? { edge:tint.d, middle:tint.m, front:tint.h, shine:'#fffee8', light:tint.a } : masonry[type]
   const high = era === 3,
     stronghold = era >= 2
   const dragon = style === 'mythic',

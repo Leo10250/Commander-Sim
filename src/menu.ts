@@ -1,3 +1,4 @@
+import { details as legendDetails } from './view/legendDetails'
 import { attackShape } from './game/weapons'
 import { armoring, recoverRate } from './game/skillRules'
 import { thumbnail } from './view/scenery'
@@ -164,6 +165,9 @@ export function lobby(s: Setup, auto: boolean) {
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['crisis', 'giants', 'blood', 'intro', 'randomEvent', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
+      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Rare relic', '文明奇珍')}</b> ${(s.solo ? s.drill==='crisis' : s.growth)
+        ? say('Scouts return by 0:24. Pick a civilization, then press H for its power.', '远征队将在 24 秒内返回。选择文明后按 H 施放专属技能。')
+        : say('Claim ruins or a shrine, or hunt bosses. H unleashes your power.', '占领遗迹或圣坛，或猎杀首领。觉醒后按 H 施放专属技能。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,
@@ -333,6 +337,14 @@ function turningPoints(f: Frame, s: Side) {
   const hit = team.breach ?? rival.breach,
     loss = team.setback
   const lines: { at: number; what: string; detail: string }[] = []
+  for (const side of [s, e] as const) {
+    const legacy = v.teams[side].legend
+    if (legacy) lines.push({
+      at: legacy.since,
+      what: side === s ? say('Your awakening', '我方觉醒') : say('Enemy awakening', '敌方觉醒'),
+      detail: legendDetails(legacy.id).name,
+    })
+  }
   if (hit)
     lines.push({
       at: hit.at,

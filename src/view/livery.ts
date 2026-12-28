@@ -20,7 +20,7 @@ const projection = (s: Side) => ({
   m: violet,
 })
 
-export type Attire = Pick<TeamView, 'plan'|'phase'|'primary'|'path'|'era'|'mastery'>
+export type Attire = Pick<TeamView, 'plan'|'phase'|'primary'|'path'|'era'|'mastery'|'legend'>
 
 /** Pixel fittings drawn in the same atlas cell as the base pose. Crests,
  * weapons and shoulders vary independently of the human footprint. */

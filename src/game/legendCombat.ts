@@ -1,0 +1,137 @@
+import type { Basin } from './basin'
+import { LEGEND_COOLDOWN, TYPES, type Legacy, type Legend } from './content'
+import { HERO_HP, SIDES, dist2, foe, type Side, type Vec } from './model'
+
+export const LEGEND_RADIUS: Record<Legend, number> = { phoenix: 235, storm: 155, grave: 215, frost: 230 }
+export const LEGEND_DURATION: Record<Legend, number> = { phoenix: 5, storm: 2, grave: 4, frost: 3 }
+const DAMAGE = {
+  phoenix: { soldier: 29, hero: 68, creature: 75 },
+  storm: { soldier: 14, hero: 29, creature: 48 },
+  grave: { soldier: 5, hero: 12, creature: 14 },
+  frost: { soldier: 18, hero: 48, creature: 50 },
+}
+
+// Keep the promised sanctuary even when artillery has filled every zone slot.
+// Using the existing ward check also protects bitten troops before they turn.
+export function dawnShield(b: Basin, side: Side, at: Vec) {
+  const l = b.teams[side].legend
+  return (
+    !!l &&
+    l.id === 'phoenix' &&
+    l.cast > 0 &&
+    b.game.tick - l.cast < 60 * LEGEND_DURATION.phoenix &&
+    dist2(l, at) <= LEGEND_RADIUS.phoenix ** 2
+  )
+}
+
+// Choose a real hostile position once. Troops can leave the storm or be
+// pulled into it after release. No aim packet or subsequent tracking is needed.
+function stormCenter(b: Basin, s: Side) {
+  const h = b.game.heroes[s],
+    enemy = foe(s)
+  const radius = LEGEND_RADIUS.storm
+  const targets = [...b.units(enemy), b.game.heroes[enemy], ...b.creatures].filter(
+    (v) => v.hp > 0 && dist2(v, h) <= (330 + radius) ** 2,
+  )
+  let best = 0,
+    center: Vec = h
+  for (const p of targets) {
+    const d = dist2(p, h)
+    if (d > 330 ** 2) continue
+    let score = -d / 330 ** 2
+    for (const v of targets) if (dist2(v, p) <= radius ** 2) score += 2
+    if (score > best) {
+      best = score
+      center = p
+    }
+  }
+  return center
+}
+
+// One pulse uses normal armor, life/death and encounter credit. Its origin
+// stays fixed even if the commander moves, dies or takes over a soldier.
+function strike(b: Basin, s: Side, l: Legacy) {
+  const enemy = foe(s),
+    defender = b.game.heroes[enemy],
+    caster = b.game.heroes[s]
+  const power = DAMAGE[l.id]
+  const origin = { x: l.x, y: l.y, side: s }
+  const inside = (v: Vec) => dist2(l, v) <= LEGEND_RADIUS[l.id] ** 2
+  let drained = 0
+  if (defender.hp && inside(defender)) {
+    const before = defender.hp
+    b.game.hitHero(defender, origin, power.hero, l.id === 'phoenix' ? 26 : 0, 'special')
+    drained += before - defender.hp
+    if (!defender.hp && !defender.back) b.gain(s)
+  }
+  for (const u of b.units(enemy)) {
+    if (!u.hp || !inside(u)) continue
+    const before = u.hp
+    if (b.fight.hurt(u, power.soldier, origin)) {
+      if (caster.hp && !caster.back) caster.kills++
+    } else if (l.id === 'frost') {
+      b.fight.stop(u)
+      u.stun = Math.max(u.stun, LEGEND_DURATION.frost)
+    }
+    drained += before - u.hp
+  }
+  for (const m of b.creatures) {
+    if (!m.hp || !inside(m)) continue
+    const before = m.hp
+    if (b.wild.damage(m, power.creature, s, l.id === 'frost', true) && caster.hp && !caster.back)
+      caster.kills++
+    drained += before - m.hp
+  }
+  return Math.floor(drained)
+}
+
+function pulse(b: Basin, s: Side, l: Legacy, first: boolean) {
+  const dawn = l.id === 'phoenix'
+  let budget = dawn && !first ? 0 : strike(b, s, l)
+  if (!dawn && l.id !== 'grave') return
+  if (dawn) budget = Infinity
+  const h = b.game.heroes[s],
+    range = LEGEND_RADIUS[l.id] ** 2
+  if (h.hp && !h.back && h.hp < HERO_HP && dist2(h, l) <= range) {
+    const gain = Math.min(HERO_HP - h.hp, budget, dawn ? (first ? 72 : 12) : 15)
+    h.hp += gain
+    budget -= gain
+  }
+  // Preserve casualties and recruitment limits. A drain has to draw actual
+  // health from enemies to restore any friendly fighter.
+  for (const u of b.units(s)) {
+    if (budget < 1) break
+    if (!u.hp || u.hp >= TYPES[u.kind].hp || dist2(u, l) > range) continue
+    const gain = Math.min(TYPES[u.kind].hp - u.hp, Math.floor(budget), dawn ? (first ? 22 : 5) : 7)
+    u.hp += gain
+    budget -= gain
+  }
+}
+
+export function castLegend(b: Basin, s: Side): boolean {
+  const l = b.teams[s].legend,
+    h = b.game.heroes[s],
+    now = b.game.tick
+  if (!l || !now || l.ready > now || !h.hp || h.back || h.slot !== -1 || b.game.outcome !== null) return false
+  const at = l.id === 'storm' ? stormCenter(b, s) : h
+  l.x = at.x
+  l.y = at.y
+  l.cast = now
+  l.ready = now + LEGEND_COOLDOWN
+  b.game.emit('siege', s, l)
+  pulse(b, s, l, true)
+  return true
+}
+
+export function tickLegend(b: Basin) {
+  // The controller can cast on odd frames. Basin updates on even frames, so
+  // round elapsed time down to a complete 30 Hz simulation step.
+  for (const s of SIDES) {
+    const l = b.teams[s].legend
+    if (!l?.cast || l.id === 'frost') continue
+    const elapsed = (b.game.tick - l.cast) & ~1
+    const interval = l.id === 'phoenix' ? 60 : 30
+    if (elapsed > 0 && elapsed <= 60 * LEGEND_DURATION[l.id] && elapsed % interval === 0)
+      pulse(b, s, l, false)
+  }
+}

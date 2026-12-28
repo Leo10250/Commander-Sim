@@ -62,7 +62,7 @@ function takeover(kind: Kind, wait = 0, stun = 0) {
 
 test('all ground soldiers use their real primary action with a live slot and no generic light, including Auto', () => {
   const ground = KINDS.filter((k) => !TYPES[k].air)
-  assert.equal(ground.length, 51)
+  assert.equal(ground.length, 53)
   for (const kind of ground)
     for (const auto of [false, true]) {
       const f = takeover(kind)
@@ -322,7 +322,7 @@ test('aim validation and same-tick mouse up keep one clamped world click, with n
     const forged = { ...request, ...extra }
     assert(!legalPayload(forged, cleanInput(forged), 0))
   }
-  assert.equal(PROTOCOL, 25)
+  assert.equal(PROTOCOL, 28)
   const deliver = (cmd: Input, sample: number) => {
     const packet: Packet = { cmd, round: 1, life: hero.life, tick: game.tick, sample, id: 0 }
     return game.receive(0, packet, cleanInput(cmd))

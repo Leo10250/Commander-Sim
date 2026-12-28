@@ -25,11 +25,16 @@ import { isSpecial,majorDetails,tell } from './majorFX'
 import { CARE } from '../game/care'
 import { lob } from './releaseAim'
 
+function unclaimedRelic(v: BasinView, s: Side, p: BasinView['sites'][number]) {
+  return !p.spent && (p.name === 'ruins' || p.name === 'shrine') && !v.teams[s].legend && !v.teams[s].relic
+}
+
 // Leads are public. The family changes a ruin's clue, never its reward.
 export function lead(v: BasinView, s: Side, i: number) {
   const p = v.sites[i]
   if (p.rescue) return p.rescue.side === s ? say('Family home', '家人已安家') : say('Family rescued', '家人已获救')
   if (p.spent) return say('Already claimed', '已领取')
+  if (unclaimedRelic(v, s, p)) return say('Claim to awaken a civilization', '占领后觉醒文明')
   if (p.name === 'ruins') {
     const k = v.teams[s].primary
     return k === 'industry' ? say('Brass gears · Device or art', '黄铜齿轮 · 装置或秘技')
@@ -83,6 +88,24 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
     const x = z.x + dx * a,
       y = z.y + dy * a - 13 - (z.kind === 'arrow' ? 35 * Math.sin(Math.PI * a) : 0)
     const k=z.trail
+    if (k === 'stormRay') {
+      g.beginPath()
+      for (let i = 0; i <= 6; i++) {
+        const f = Math.max(0, a - Math.min(a, 66 / d) * (1 - i / 6))
+        const j = i > 0 && i < 6 ? (i % 2 ? 3 : -3) : 0
+        g.lineTo(z.x + dx * f + j * dy / d, z.y + dy * f - 13 - j * dx / d)
+      }
+      g.lineWidth = 4.8
+      g.strokeStyle = '#139bea'
+      g.stroke()
+      g.lineWidth = 2
+      g.strokeStyle = '#adfff6'
+      g.stroke()
+      g.fillStyle = '#efffff'
+      g.fillRect(x - 3, y - 3, 6, 6)
+      g.restore()
+      return
+    }
     const laser=k==='laser'||k==='interceptor'||k==='aegisDrone'
     const arc=k==='mage'||k==='tempest'||k==='spellblade'
     const heal=k&&TYPES[k].attack==='heal'
@@ -154,6 +177,19 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
     g.strokeStyle = '#fff7e0'
     g.lineWidth = 1.8 / scale
     g.stroke()
+    if (z.kind === 'shell' && z.trail === 'sunwing') {
+      for (let i = quiet ? 0 : 5; i >= 0; i--) {
+        const f = Math.max(0, a - i * .034)
+        const x = z.x + (z.tx - z.x) * f, y = z.y + (z.ty - z.y) * f - 28 * (1 - f) - 56 * Math.sin(f * Math.PI)
+        const r = 7 - i
+        g.fillStyle = i > 2 ? '#fa482acf' : '#ffae27'
+        g.fillRect(x - r, y - r, r * 2, r * 2)
+        if (!i) {
+          g.fillStyle = '#fffacf'
+          g.fillRect(x - 4, y - 4, 8, 8)
+        }
+      }
+    }
     if (z.kind === 'shell' && z.player) lob(g,z,scale,quiet)
     if (z.kind === 'volley') {
       for (let j = 0; j < 6; j++) {
@@ -332,7 +368,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const owned = p.owner !== -1
     const friendly=p.owner===me
     const nearby = dist2(p, h) < 268 ** 2
-    const color = paint(p.owner)
+    const rare = unclaimedRelic(v, me, p)
+    const color = rare ? gold : paint(p.owner)
     const era=p.owner===-1?0:v.teams[p.owner].era
     const town=p.name==='ashwick'||p.name==='bramble'||p.name==='outpost'
     const labelY = p.name === 'keep' ? (era>=2?-130:-108) : town ? -[62,68,90,106][era] : -62
@@ -350,6 +387,19 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.setLineDash([9, 8])
     g.lineWidth = 2 / scale
     ring(p, SITE_RADIUS, nearby ? color : color + 'a8')
+    if (rare) {
+      g.save()
+      translate(g, p)
+      g.translate(32, -38 + (quiet ? 0 : Math.round(3 * Math.sin(now / 220))))
+      g.scale(1 / scale, 1 / scale)
+      g.rotate(Math.PI / 4)
+      for (const [i, c] of [ink, gold, '#84227a', '#ff93ce', '#fffacd'].entries()) {
+        const r = 10 - 2 * i
+        g.fillStyle = c
+        g.fillRect(-r, -r, r * 2, r * 2)
+      }
+      g.restore()
+    }
     if (p.progress) {
       g.lineWidth = 4 / scale
       g.setLineDash([])
@@ -746,7 +796,15 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
   }
   g.restore()
   for (const p of v.sites) {
-    if (p.name === 'wagon' && !p.spent) {
+    if (unclaimedRelic(v, me, p)) {
+      g.save()
+      g.translate(p.x * x, p.y * y)
+      g.rotate(Math.PI / 4)
+      const origin = { x: 0, y: 0 }
+      dot(origin, gold, 6)
+      dot(origin, '#ff70de', 3)
+      g.restore()
+    } else if (p.name === 'wagon' && !p.spent) {
       dot(p, gold, 8)
       dot(p, ink, 4)
     } else dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)

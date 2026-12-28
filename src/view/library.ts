@@ -1,4 +1,6 @@
 import {
+  LEGEND_TROOP,
+  isLegend,
   majorFor,
   type TeamView,
   FAMILIES,
@@ -39,8 +41,8 @@ const unknown = () => say('Unknown', '尚未遇见')
 const instruction = (k: Shelf) => {
   if (k === 'cultures')
     return say(
-      'Finish a landmark or meet the rival civilization on the field.',
-      '建成文明地标，或在战场上遇见对手的文明。',
+      'Build a landmark, awaken a relic or meet a rival civilization.',
+      '建成文明地标、唤醒奇珍，或在战场上遇见对手的文明。',
     )
   if (k === 'discoveries')
     return say('Complete a discovery with V during a battle.', '在战斗中按 V 完成一次研究。')
@@ -59,6 +61,7 @@ function picture(k: Topic) {
     case 'places':
       return thumbnail(k === 'camp' ? 'capital' : (k as SiteName), k === 'camp' ? 0 : -1, 1)
     case 'cultures': {
+      if (isLegend(k)) return miniFigure(LEGEND_TROOP[k])
       const i = FAMILIES.indexOf(k as Family)
       return thumbnail(i < 0 ? FINALS[PATHS.indexOf(k as Path)] : LANDMARKS[i], 0, 3)
     }
@@ -135,7 +138,7 @@ export class Library {
   }
   menu(team?: TeamView) {
     this.load()
-    const highlight = team?.native && team.path ? majorFor(team.path) : null
+    const highlight = team?.legend?.id ?? (team?.native && team.path ? majorFor(team.path) : null)
     if (!this.committed)
       this.select(
         team

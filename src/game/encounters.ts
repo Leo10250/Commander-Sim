@@ -383,6 +383,7 @@ export class Encounters {
           if (state.engaged[side] >= m.max * 0.12) {
             if(state.giant && this.report)this.report[side].giants=(this.report[side].giants??0)+1
             b.award(side, 'bossSlain', m.id)
+            b.legacies.spoils(side, m.id, !!state.giant)
             if(personal || side!==s)b.earn(b.game.heroes[side], 5, 'boss')
           }
       if (state.giant && b.event && !this.blockade()) {

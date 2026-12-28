@@ -1,3 +1,5 @@
+import { Legacies } from './legacies'
+import { castLegend, tickLegend } from './legendCombat'
 import { Nearby } from './nearby'
 import type { Battle } from './battle'
 import type { Infantry } from './army'
@@ -20,6 +22,7 @@ import {
 } from './model'
 import {
   basic,
+  LEGEND_TROOP,
   MILESTONES,
   REWARDS,
   TYPES,
@@ -153,6 +156,7 @@ export class Basin implements BasinView {
   private seed: number
   private calendarSeed: number
   readonly first: Side
+  readonly legacies: Legacies
   readonly practice:Practice
   get botReturning(){return this.practice.withdrawing}
   readonly recovery=new Recovery(this)
@@ -162,6 +166,7 @@ export class Basin implements BasinView {
     this.game = game
     this.personnel=[this.units(0).length,this.units(1).length]
     this.seed = config.seed >>> 0
+    this.legacies = new Legacies(this, config)
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
@@ -428,6 +433,7 @@ export class Basin implements BasinView {
         u.hp &&
         !u.duty && !u.recovering &&
         !u.group &&
+        (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
         u.slot !== t.assetSlot &&
         u.slot !== t.major &&
         !(t.pin && isSupport(u.kind)) &&
@@ -464,6 +470,14 @@ export class Basin implements BasinView {
     this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
+    if (cmd.awaken) {
+      if (!this.legacies.choose(s, cmd.awaken)) this.say(s, 'missedFind')
+      return
+    }
+    if (cmd.invoke) {
+      castLegend(this, s)
+      return
+    }
     if (cmd.style) {
       const block = styleBlock(h, t, this.game.tick)
       if (h.life !== cmd.style.life || block === 'commander') this.say(s, 'styleLife')
@@ -547,6 +561,7 @@ export class Basin implements BasinView {
   before() {
     this.plots.refresh(this.buildings)
     this.wild.advance()
+    tickLegend(this)
     this.fight.update()
     this.land.update()
     this.navigation.refresh()
@@ -557,6 +572,7 @@ export class Basin implements BasinView {
         h = this.game.heroes[s]
       if(t.editing>=0 && (!h.hp || !mayEdit(this,s,h,t.editing))) this.cancelEdit(s)
       this.strengths[s] = this.game.army.count(h)
+      this.legacies.update(s)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
       if (this.game.tick % 24 === s * 12) this.expeditions.preview(s)

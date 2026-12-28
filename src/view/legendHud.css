@@ -1,0 +1,215 @@
+#hud [data-legend=phoenix] { --tint:#ffc754; --dye:#8d3923 }
+#hud [data-legend=storm] { --tint:#42ffdb; --dye:#0b5374 }
+#hud [data-legend=grave] { --tint:#d79fff; --dye:#542570 }
+#hud [data-legend=frost] { --tint:#c6f1ff; --dye:#24529c }
+
+#legend-choice,
+#legend-skill:not([data-legend]) { --tint:#ffd972; --dye:#704233 }
+#hud :is(#legend-choice, #legend-notice, #legend-skill) svg {
+  color:var(--tint);
+  filter:drop-shadow(0 2px 0 #070f1c);
+  width:2em;
+  height:2em;
+  flex:none;
+}
+
+/* The left column yields to the discovery while the army keeps moving.
+   The hotbar gem lets the player take as long as they need to decide. */
+#app #hud.basin-hud:has(#legend-choice:not([hidden])) .development { display:none }
+#hud #legend-choice {
+  position:absolute;
+  top:var(--gap);
+  left:var(--gap);
+  z-index:3;
+  pointer-events:auto;
+  width:clamp(300px, 26.5vw, 390px);
+  max-width:calc(100% - 2 * var(--gap));
+  max-height:calc(100dvh - var(--gap) - 130px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  font-size:clamp(14px, 1.12vw, 17px);
+  line-height:1.2;
+  display:grid;
+  gap:.63em;
+  padding:.85em;
+  background:linear-gradient(135deg,#42303a,#161c30 36%,#0c1726);
+  border:2px solid #dca766;
+  box-shadow:0 0 0 2px #0e1021,0 5px 16px #07132788,inset 0 0 0 3px #19172a;
+  animation:unfurl .38s ease-out;
+}
+#legend-choice header {
+  display:flex;
+  align-items:center;
+  gap:.66em;
+  color:#ffe5a6;
+  font-weight:700;
+}
+#hud #legend-choice header svg { width:2.55em; height:2.55em }
+#legend-choice header b { display:block; font-size:1.61em; color:#fff5d5; line-height:1.05 }
+#legend-choice p { color:#e2e6ee; text-wrap:pretty; font:inherit }
+#hud #legend-choice button { touch-action:pan-y }
+#legend-choice [data-relic=later] {
+  margin-left:auto;
+  padding:.5em;
+  color:#dbe6fa;
+  background:#273750;
+  border:1px solid #6f7790;
+  gap:.3em;
+}
+#legend-choice kbd,
+#hud .hotbar #legend-skill kbd {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  color:#fff6cf;
+  font-size:.95em;
+  height:1.15em;
+  min-width:1.25em;
+  padding:0 .16em;
+  border:1px solid #a3b2cd;
+  background:#0d1629;
+}
+#hud #legend-choice [data-awaken] {
+  display:grid;
+  width:100%;
+  text-align:left;
+  grid-template-columns:minmax(0,1fr);
+  gap:.5em;
+  padding:.74em;
+  background:radial-gradient(ellipse at 5% 10%,var(--dye),#132438 76%);
+  border:1px solid color-mix(in srgb,var(--tint) 65%,#2a3248);
+  box-shadow:inset 0 0 0 2px #10162788;
+  color:#f3f7ff;
+}
+#hud #legend-choice [data-awaken]:is(:hover,:focus-visible) {
+  border-color:var(--tint);
+  box-shadow:inset 0 0 0 1px var(--tint);
+}
+#legend-choice .legend-title { display:flex; align-items:center; gap:.48em }
+#legend-choice .legend-title strong { font-size:1.42em; color:var(--tint); text-shadow:0 2px #08182c }
+#legend-choice .legend-unit {
+  display:grid;
+  grid-template-columns:5em minmax(0,1fr);
+  grid-template-rows:auto auto;
+  align-items:center;
+  gap:0 .6em;
+  padding:.18em .4em;
+  background:linear-gradient(90deg, #09132566, #0c152a99);
+}
+#legend-choice .legend-unit b { font-size:1.1em; align-self:end }
+#legend-choice .legend-unit span { align-self:start; color:#d9e7ff }
+#legend-choice .legend-unit img {
+  grid-row:1/3;
+  width:5em;
+  height:3.75em;
+  object-fit:contain;
+  image-rendering:pixelated;
+}
+#legend-choice .legend-cast b { color:var(--tint); margin-right:.45em }
+#legend-choice .legend-commit {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.4em;
+  padding:.36em;
+  color:#101a2d;
+  font-weight:800;
+  background:var(--tint);
+  box-shadow:inset 0 2px #ffffff85, inset 0 -3px #1621364d;
+}
+#hud #legend-notice {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:center;
+  gap:.14em .9em;
+  max-width:100%;
+  padding:.62em 1.3em;
+  animation:unfurl .45s ease-out;
+  color:#f4f4fb;
+  background:linear-gradient(110deg,var(--dye),#111d34 60%);
+  border-block:2px solid var(--tint);
+  box-shadow:0 0 0 2px #0b162b,0 4px 10px #070e2299;
+}
+#hud #legend-notice svg { grid-row:1/3; width:3.3em; height:3.3em }
+#hud #legend-notice b { color:var(--tint); font-size:1.5em }
+#app #hud #legend-notice:not([hidden]) ~ :is(.mission,#advance:not([data-kind=event])) { display:none }
+#hud .hotbar #legend-skill {
+  position:relative;
+  height:var(--skill-height);
+  width:var(--skill-size);
+  padding:2px;
+  display:grid;
+  justify-items:center;
+  grid-template-rows:minmax(0,1fr) 1.15em 1.14em;
+  background:linear-gradient(165deg,var(--dye),#0c1729);
+  border:1px solid var(--tint);
+  color:var(--tint);
+  font-weight:800;
+  font-size:clamp(12px,.94vw,15px);
+  line-height:1;
+}
+#hud .hotbar #legend-skill svg { width:100%; height:100% }
+#hud #legend-skill > b {
+  position:absolute;
+  top:.15em;
+  left:0;
+  width:100%;
+  font-size:1.5em;
+  color:white;
+  text-shadow:0 2px #08182c;
+}
+#hud #legend-skill[data-ready=false] svg { opacity:.38 }
+#hud #legend-skill[data-ready=false] { cursor:help; border-color:#7585a7 }
+#hud #legend-skill[data-ready=true] { animation:empower .5s ease-out }
+#hud #legend-skill:not([data-legend]) { animation:relic-glow 1.2s ease-in-out infinite alternate }
+@keyframes relic-glow {
+  to { box-shadow:0 0 12px #ffb54488,inset 0 0 0 2px #ffe18a }
+}
+#hud #legend-skill [role=tooltip] {
+  position:absolute;
+  pointer-events:none;
+  bottom:calc(100% + 5.5em);
+  right:0;
+  width:min(75vw,290px);
+  display:none;
+  padding:.64em .85em;
+  text-align:left;
+  font-size:max(14px,1em);
+  line-height:1.22;
+  background:#0c1729;
+  box-shadow:0 0 0 2px #071424;
+  border:1px solid var(--tint);
+  font-weight:600;
+  color:white;
+}
+#hud #legend-skill [role=tooltip] strong { display:block; color:var(--tint); margin-block:.3em }
+#hud #legend-skill:is(:hover,:focus-visible) [role=tooltip] { display:block }
+@media (max-height:735px),(max-width:1151px) {
+  #app #hud.basin-hud:has(#legend-choice:not([hidden])) { --left:var(--compact-panel,300px) }
+  #hud #legend-choice {
+    font-size:13px;
+    width:var(--compact-panel,300px);
+    max-height:calc(100dvh - var(--compact-floor,120px) - var(--gap));
+    padding:.55em;
+    gap:.44em;
+  }
+  #hud #legend-choice [data-awaken] { padding:.46em; gap:.38em }
+  #legend-choice .legend-title strong { font-size:1.3em }
+  #legend-choice .legend-unit img { height:3.2em }
+  #hud #legend-choice header b { font-size:1.3em }
+}
+@media (max-height:585px),(max-width:739px) {
+  #hud #legend-choice { font-size:12px }
+  #hud #legend-choice [data-awaken] { gap:.24em }
+  #legend-choice .legend-unit { grid-template-columns:3.4em 1fr; padding:.1em }
+  #legend-choice .legend-unit img { width:3.4em; height:2.6em }
+  #hud #legend-choice .legend-title svg { width:1.55em; height:1.55em }
+  #legend-choice .legend-commit { padding:.23em }
+  #hud .hotbar #legend-skill { font-size:10px }
+  #hud #legend-notice { font-size:11px }
+}
+@media (max-width:810px) {
+  #hud .hotbar #legend-skill { width:35px; font-size:10px }
+}
+#app.reduced #hud :is(#legend-skill,#legend-notice,#legend-choice) { animation:none }

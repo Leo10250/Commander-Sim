@@ -370,7 +370,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'style' | 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'style' | 'discover' | 'awaken' | 'invoke' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){

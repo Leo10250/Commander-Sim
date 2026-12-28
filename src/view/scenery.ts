@@ -1,4 +1,5 @@
-import type { Building, Family, Path, SiteName, Structure } from '../game/content'
+import type { Building, Family, Legend, Path, SiteName, Structure } from '../game/content'
+import { greatSeal, spires } from './legendArt'
 import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
@@ -10,7 +11,7 @@ const ink = '#2a262d',
   stone = '#827c84'
 type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'scar' | 'closed' | 'releasedWagon'
 
-function house(g: Brush, k: House, c: string, d: string, hi: string, era: number, style: Family | Path | null) {
+function house(g: Brush, k: House, c: string, d: string, hi: string, era: number, style: Family | Path | null, legend?: Legend) {
   const R = (v: string, x: number, y: number, w: number, h: number) => rect(g, v, x, y, w, h)
   function cone(x: number, y: number, r: number, n: number) {
     for (let i = 0; i < n; i++) {
@@ -155,7 +156,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     return
   }
 
-  const city = facade(g, era, style, c, d, hi)
+  const city = facade(g, era, style, c, d, hi, legend)
   if (k === 'capital') return city.palace()
   if (k === 'tower' || k === 'bastion' || k === 'castle' || k === 'fort') return city.blockhouse(k)
   if (k === 'foundry' || k === 'factory' || k === 'smith' || k === 'yard' || k === 'barracks' || k === 'training' || k === 'range')
@@ -368,19 +369,24 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   }
 }
 
-export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null) {
+export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend) {
   // Extra room for the palace wings with the same 77/98 vertical anchor.
-  const large = k === 'capital' && era >= 2
+  const large = k === 'capital' && (era >= 2 || !!legend)
   const g = large ? canvas(116, 126) : canvas(88, 98)
   g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
+  if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
+    const small = k==='tower'||k==='fort'||k==='bastion'
+    spires(g,legend,s===0?0:1,era,k==='capital',small)
+  }
   house(
     g, k,
     neutral ? '#bd6541' : colors[s],
     neutral ? '#763c34' : darks[s],
     neutral ? '#ffc573' : lights[s],
-    era, style,
+    era, style, legend,
   )
+  if(legend && !neutral && k==='capital')greatSeal(g,legend,s===0?0:1,era)
   if (!neutral && k !== 'wall' && k !== 'rubble' && k !== 'scaffold' && BUILDINGS.some((v) => v === k))
     flag(g, s===0 ? 20 : -20, -14, s === 0 ? 0 : 1, 1, 24,era)
   return g.canvas
@@ -396,8 +402,8 @@ export function thumbnail(k:House,s:number,era:number){
   }
   return `<img draggable="false" alt="" src="${src}">`
 }
-export function artFor(k: House, s: number, era = 0, style: Family | Path | null = null) {
-  const tex = Texture.from(illustration(k, s, era, style))
+export function artFor(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend) {
+  const tex = Texture.from(illustration(k, s, era, style, legend))
   tex.source.scaleMode = 'nearest'
   return tex
 }

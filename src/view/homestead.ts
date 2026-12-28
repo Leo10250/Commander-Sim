@@ -1,5 +1,5 @@
 import { CAMPS, MID, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
-import type { BasinView, Evacuation, Family, Path, TeamView } from '../game/content'
+import type { BasinView, Evacuation, Family, Legend, Path, TeamView } from '../game/content'
 import { activity, EVACUATE, RETURN, resumeAt } from '../game/activity'
 
 export type Hearth = NonNullable<TeamView['household']>
@@ -227,6 +227,7 @@ export function resident(
   }
 }
 export type Style = {
+  legend?: Legend
   s: Side
   era: number
   family: Family | null

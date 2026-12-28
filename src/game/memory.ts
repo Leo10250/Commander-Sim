@@ -1,6 +1,6 @@
 // Read-only client notebook. Save stable content keys, never a snapshot,
 // a loadout, another player's intentions, or anything used by the host.
-import { BEASTS, BUILDINGS, DISCOVERIES, FAMILIES, KINDS, PATHS, SITE_NAMES } from './content'
+import { BEASTS, BUILDINGS, DISCOVERIES, FAMILIES, KINDS, LEGENDS, PATHS, SITE_NAMES } from './content'
 import { spent } from './discoveries'
 import { SIDES, TILT, type Frame, type Side, type Vec } from './model'
 
@@ -8,7 +8,7 @@ export const shelves = {
   troops: KINDS,
   buildings: BUILDINGS,
   places: ['camp', ...SITE_NAMES],
-  cultures: [...FAMILIES, ...PATHS],
+  cultures: [...FAMILIES, ...PATHS, ...LEGENDS],
   creatures: BEASTS,
   discoveries: DISCOVERIES,
 } as const
@@ -74,6 +74,7 @@ export class Memory {
       ) {
         if (t.phase >= 1 && t.primary) this.add(t.primary)
         if (t.phase >= 2 && t.path) this.add(t.path)
+        if (t.legend) this.add(t.legend.id)
       }
     }
     for (const m of v.creatures) if (m.hp && shown(m)) this.add(m.kind)

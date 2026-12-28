@@ -1,4 +1,5 @@
 import { giantSlam, isBlockade, scatter } from './giants'
+import { dawnShield } from './legendCombat'
 import { bodyGuide } from './aim'
 import { contactPower, followThrough, patient, treat } from './specialists'
 import { bodyAction } from './weapons'
@@ -275,6 +276,7 @@ export class Skirmish {
   }
   ward(s: Side, p: Vec) {
     return (
+      dawnShield(this.b, s, p) ||
       (this.b.teams[s].ward > 0 && dist2(p, this.b.game.heroes[s]) < 105 ** 2) ||
       this.b.zones.some((z) => z.kind === 'ward' && z.owner === s && affected(z, p))
     )
@@ -304,7 +306,7 @@ export class Skirmish {
     if (!u.hp) return false
     const b = this.b
     const dmg = this.defend(u, power, from, player)
-    const before = u.hp / TYPES[u.kind].hp
+    const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)
     if (TYPES[u.kind].major) u.defeatedBy = aggressor(from, u.side)
@@ -315,6 +317,9 @@ export class Skirmish {
       if (!u.hp) b.game.fallen(u)
     }
     if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
+    if ('kind' in from && from.kind === 'graveKnight' && 'hp' in from && typeof from.hp === 'number' && from.hp > 0) {
+      from.hp = Math.min(TYPES.graveKnight.hp, from.hp + Math.ceil((hp - u.hp) * 0.7))
+    }
     const after = u.hp / TYPES[u.kind].hp
     if (u.hp && ((before > 0.5 && after <= 0.5) || (before > 0.25 && after <= 0.25)))
       rotateWounded(b, u, from)
@@ -518,6 +523,8 @@ export class Skirmish {
       if (steering) steering.stun = actor.stun || undefined
       if (k === 'shell' && actor.kind === 'fireDrake' && this.effects.size < 23)
         this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 36, 1.48, 4)
+      if (k === 'shell' && actor.kind === 'sunwing' && this.effects.size < 26)
+        this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 47, 1.7, 5)
       if (k === 'spell') this.warn('ward', actor.side, origin, origin, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
     }

@@ -21,6 +21,7 @@ import {
   BUILDER_RATE,
   COMMIT_TICKS,
   type WorksOrder,
+  LEGEND_TROOP,
   type FindOrder,
   type Opportunity,
   RECOVERY_TIME,
@@ -280,6 +281,7 @@ export class Construction {
       u.hp > 0 &&
       !u.recovering &&
       !u.group &&
+      (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot &&
       u.slot !== b.game.heroes[s].slot &&
       (operator || u.slot !== t.crew) &&
@@ -883,6 +885,7 @@ export class Construction {
     if (!town(site) && site.name !== 'ferry' && !site.spent) {
       site.spent = true
       if (site.name === 'mine') this.bonus[s] = 1
+      if (site.name === 'ruins' || site.name === 'shrine') b.legacies.offer(s, 'ruins')
       if (site.name === 'ruins') this.drop('device', site, found('lostArts', 1 << s, b.game.tick))
       if (site.name === 'den') this.drop('egg', site)
       if (site.name === 'shrine') {

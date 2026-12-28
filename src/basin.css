@@ -413,3 +413,15 @@
   }
   .score-stack .scoreboard { z-index:2 }
 }
+
+.basin-lobby .relic-hint {
+  margin: 6px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  color: #d0def5;
+}
+.basin-lobby .relic-hint b {
+  color: #ffdb7d;
+  margin-right: 5px;
+}

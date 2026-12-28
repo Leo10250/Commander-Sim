@@ -1,4 +1,9 @@
 import {
+  isLegend,
+  LEGENDS,
+  LEGEND_COOLDOWN,
+  LEGEND_TROOP,
+  type Legend,
   ERAS,
   FINALS,
   FAMILIES,
@@ -27,11 +32,12 @@ import { seats } from '../game/ferry'
 import { t, detail, zh } from '../i18n'
 import { counter, join, say } from './insight'
 import { careName } from './aid'
+import { details } from './legendDetails'
 import { findInfo } from './finds'
 
 type Pair = readonly [string, string]
 const local = (p: Pair) => p[zh ? 1 : 0]
-export const topicTitle = (id: Topic) => (id === 'camp' ? say('Main camp', '主营') : t(id))
+export const topicTitle = (id: Topic) => (isLegend(id) ? details(id).name : id === 'camp' ? say('Main camp', '主营') : t(id))
 export type Entry = {
   era: number | null
   source: string
@@ -104,6 +110,10 @@ const combat: Record<Kind, Pair> = {
   drakeKnight: ['Long melee swing can cleave a second soldier.', '长距离挥砍，可顺劈另一名士兵。'],
   scout: ['Flies across obstructions to harass enemies at close range.', '飞越障碍，近身骚扰敌人。'],
   priest: ['Treats fresh wounds and removes slow from its patient.', '治疗新伤并清除目标的减速效果。'],
+  sunwing: ['Soars over walls and ignites the ground with firebombs.', '飞越城墙，投下燃烧弹点燃地面。'],
+  stormRay: ['Flying raider. Lightning arcs between targets.', '飞行突袭，闪电在目标间跳跃。'],
+  graveKnight: ['Armored cavalry that steal life in melee.', '在近战中汲取生命的重骑兵。'],
+  frostColossus: ['Heavy giants that slow enemies with each blow.', '每次重击都能使敌人减速的重型巨人。'],
   fireDrake: ['Flies over walls and leaves fire after bombardment.', '飞越城墙，轰击后留下火场。'],
   furyAxe: [
     'Cleaves a neighbor. Extra damage to shield, armored and drake guards.',
@@ -188,7 +198,23 @@ const extra: Partial<Record<Kind, Pair>> = {
   repairDrone: ['V at a newly captured ruin can restore one.', '首次占领遗迹后，也可按 V 复原一架。'],
 }
 const roots = (p: Path) => [LANDMARKS[FAMILIES.indexOf(family(p))], FINALS[PATHS.indexOf(p)]].map(t).join(' → ')
+function relicEntry(id: Legend, troop = false): Entry {
+  const { name, power, effect } = details(id)
+  const k = LEGEND_TROOP[id]
+  return {
+    era: null,
+    source: troop ? name : say('Rare discovery', '稀有发现'),
+    effect: troop ? local(combat[k]) : join(t(k), local(combat[k])),
+    response: counterUnit(k),
+    obtain: say('Claim ruins or a shrine, help slay a giant or find a relic on a boss. Choose one civilization for this battle.',
+      '首占遗迹或圣坛、协力击败巨人，或从首领身上找到奇珍。每局只能觉醒一个文明。'),
+    extra: join('H', power, LEGEND_COOLDOWN / 60 + t('sec'), effect),
+  }
+}
+
 function troop(k: Kind): Entry {
+  const id = LEGENDS.find(id => LEGEND_TROOP[id] === k)
+  if (id) return relicEntry(id, true)
   const major = TYPES[k].major
   const path = PATHS.find((p) => majorFor(p) === k || formations[p].some(([u]) => u === k))
   const fam = FAMILIES.find((p) => households[p].some(([u]) => u === k))
@@ -370,11 +396,11 @@ const land: Record<SiteName | 'camp', Pair> = {
     'Retrains up to six eligible early soldiers as shield guards.',
     '让最多六名符合条件的基础兵转训为盾兵。',
   ],
-  shrine: ['Protects soldiers near the commander for 30s.', '统帅周围的士兵获得 30 秒结界保护。'],
+  shrine: ['First capture reveals a civilization relic and gives a 30s ward.', '首占可发现文明奇珍，并获得 30 秒结界。'],
   wagon: ['The first rescue brings a family home. Up to six free early troops become cavalry, even away from the wagon.', '首占者营救一家人。最多六名空闲基础兵转训为骑兵，可以不在现场。'],
   ruins: [
-    'F salvages a ward for your next rush. V can exchange that device for a repair drone.',
-    'F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
+    'First capture reveals a civilization relic. F salvages a ward for your next rush. V can exchange that device for a repair drone.',
+    '首占可发现文明奇珍。F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
   ],
   den: ['Recover a single egg with F. Requires a free major slot.', '按 F 回收一枚龙蛋，需要空闲主力名额。'],
 }
@@ -533,7 +559,7 @@ export function entry(k: Topic): Entry {
     case 'places':
       return place(k as SiteName | 'camp')
     case 'cultures':
-      return culture(k as Path | Family)
+      return isLegend(k) ? relicEntry(k) : culture(k as Path | Family)
     case 'creatures':
       return creature(k as Creature)
     case 'discoveries':

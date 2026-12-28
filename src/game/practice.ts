@@ -392,7 +392,8 @@ export class Practice {
     if (tick >= this.next) {
       this.next = tick + 24
       this.decide()
-      this.issue(cmd)
+      this.b.legacies.practice(cmd)
+      if (!cmd.awaken && !cmd.invoke) this.issue(cmd)
     }
     return this.objective
   }

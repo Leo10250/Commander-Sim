@@ -1,6 +1,6 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { TYPES, type Family, type Kind, type Path, type TeamView } from './content'
+import { LEGEND_TROOP, TYPES, type Family, type Kind, type Path, type TeamView } from './content'
 import { workingTech } from './map'
 import type { Frame, Side } from './model'
 
@@ -125,7 +125,7 @@ export function census(f: Frame, s: Side) {
     veterans,
     unavailable,
     stage,
-    goal: Math.round(total * modernization[stage]),
+    goal: Math.round((total - (team.legend ? counts.get(LEGEND_TROOP[team.legend.id]) ?? 0 : 0)) * modernization[stage]),
   }
 }
 
@@ -234,7 +234,8 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
   let total = 0,
     armed = 0
   for (const u of b.units(s))
-    if ((u.hp || (h.slot === u.slot && h.hp)) && !protectedSlot(t, u.slot) && !TYPES[u.kind].major) {
+    if ((!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
+        (u.hp || (h.slot === u.slot && h.hp)) && !protectedSlot(t, u.slot) && !TYPES[u.kind].major) {
       existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
       total++
       if (generation(u.kind)) armed++

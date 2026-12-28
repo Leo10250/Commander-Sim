@@ -75,6 +75,8 @@ export type Input = {
   edit?: number
   editSerial?: number
   expect?: Pick<Plot, 'action' | 'target' | 'replaces'> & { raised?: number; serial?: number; pier?: Side; landing?: number }
+  awaken?: import('./content').Legend
+  invoke?: true
   discover?: import('./content').FindOrder
   project?: ProjectOrder
   works?: WorksOrder

@@ -119,6 +119,7 @@ const controls = new Controls(field, {
       return true
     }
     if (hud.overview?.key(key,repeat,backwards)) return true
+    if (hud.legends?.key(key,repeat)) return true
     if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
     if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
@@ -809,6 +810,23 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if (el.dataset.relic || el.dataset.awaken) {
+    if (!active() || controls.choosing || tactics.active) return
+    if (e.detail) el.blur()
+    sound.click()
+    if (el.dataset.relic === 'skill') {
+      if (frame?.basin?.teams[side].relic) {
+        library.close()
+        hud.office?.close()
+        hud.finds?.close()
+        hud.skills?.close()
+        hud.supply?.close()
+      }
+      hud.legends?.press()
+    } else if (el.dataset.relic === 'later') hud.legends?.close()
+    else hud.legends?.choose(el.dataset.awaken)
+    return
+  }
   if (el.dataset.atlas) {
     if (el.dataset.atlas === 'open') openMap()
     return

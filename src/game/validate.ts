@@ -11,7 +11,7 @@ import { worldStage } from './calendar'
 import { curseCap, outbreakLimit } from './raids'
 import { threatSize } from './threat'
 import {
-  DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
+  LEGENDS, LEGEND_COOLDOWN, DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot, type Evacuation, type TeamView,
   KINDS,FAMILIES,TYPES,
   PATHS,
@@ -35,6 +35,19 @@ const number = (n: number, low = 0, high = 1e7) => Number.isFinite(n) && n >= lo
 const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && number(n, lo, hi)
 const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
 const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
+
+function validLegacy(t: TeamView, tick: number) {
+  const r = t.relic, c = t.legend
+  if (r !== undefined) {
+    return c === undefined && !!r && integer(r.since, 0, tick) &&
+      (r.source === 'ruins' || r.source === 'battle' || r.source === 'expedition') &&
+      Array.isArray(r.choices) && r.choices.length === 2 && r.choices[0] !== r.choices[1] &&
+      LEGENDS.includes(r.choices[0]) && LEGENDS.includes(r.choices[1])
+  }
+  if (c === undefined) return true
+  return !!c && LEGENDS.includes(c.id) && point(c) && integer(c.since, 0, tick) &&
+    (c.cast === 0 ? c.ready === c.since : integer(c.cast, c.since, tick) && c.ready === c.cast + LEGEND_COOLDOWN)
+}
 
 function validPromotions(list: Promotion[], level: number, tick: number) {
   if (!Array.isArray(list) || list.length !== level) return false
@@ -205,6 +218,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
     if (
       !t ||
       !readPlan(t.plan) ||
+      !validLegacy(t, tick) ||
       !integer(t.era, 0, 3) ||
       !integer(t.phase, 0, 3) ||
       !integer(t.mastery, 0, 3) || !integer(t.rageUntil,0,72500) ||

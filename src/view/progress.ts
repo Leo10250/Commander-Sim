@@ -1,3 +1,4 @@
+import { details as legendDetails } from './legendDetails'
 import { findButton } from './finds'
 import { aftermathText } from './aftermath'
 import {Signals} from './signals'
@@ -404,6 +405,7 @@ export class Progress {
     this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('Pick a path on the left','在左侧选择路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && join(enemy.era>other.era&&progressText(v,e),
+      !!enemy.legend && !other.legend && legendDetails(enemy.legend.id).name,
       enemy.research.when>other.research.when&&!!enemy.research.last&&t(enemy.research.last),
       unit&&enemy.majorState.deployed!==other.majorState.deployed&&TYPES[unit].major&&join(t(unit),say('Deployed','已出战')))
     if(report) { this.opposition=join(local(e),report); this.until=f.tick+225 }

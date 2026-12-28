@@ -115,6 +115,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
   control?:{hp:number; direct: readonly Vec[]}) {
   const k = u.kind
   if (k === 'spitter' && v.hp && !TYPES[v.kind].major) v.slowedUntil = b.game.tick + 56
+  if (k === 'frostColossus' && v.hp) v.slowedUntil = b.game.tick + 144
   if (k === 'mutant' && (control?.hp??u.hp) < TYPES[k].hp * 0.5) u.coveredUntil = b.game.tick + 29
   if (
     k !== 'demolisher' &&
@@ -122,6 +123,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
     k !== 'furyAxe' &&
     k !== 'behemoth' &&
     k !== 'tempest' &&
+    k !== 'stormRay' &&
     k !== 'spellblade' &&
     k !== 'fireBow' &&
     k !== 'giant' &&
@@ -130,9 +132,10 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
   )
     return
   let extra: Infantry | undefined
-  const far = k === 'spitter' || k === 'tempest' || k === 'fireBow' || k === 'gunner'
-  let best = (k === 'tempest' || k === 'spellblade' ? 43 : k === 'giant' ? 38 : 30) ** 2
-  b.game.army.nearby(v, 43, (a, d) => {
+  const far = k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'fireBow' || k === 'gunner'
+  const reach = k === 'stormRay' ? 90 : k === 'tempest' || k === 'spellblade' ? 43 : k === 'giant' ? 38 : 30
+  let best = reach ** 2
+  b.game.army.nearby(v, reach, (a, d) => {
     if (
       a === v ||
       control?.direct.includes(a) ||
@@ -141,7 +144,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
       d > best ||
       (!far && TYPES[a.kind].air) ||
       (!far && dist2(u, a) > (TYPES[k].reach + 23) ** 2) ||
-      b.fight.blocked(u, a, u.side)
+      b.fight.blocked(k === 'stormRay' ? v : u, a, u.side)
     )
       return
     extra = a
@@ -153,13 +156,13 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
       b.fight.hurt(
         extra,
         hit *
-          (k === 'furyAxe' || k === 'behemoth' ? 0.68 : k === 'spitter' ? 0.60 : k === 'tempest' ? 0.75 : k === 'gunner' ? 0.41 : 0.48),
+          (k === 'furyAxe' || k === 'behemoth' ? 0.68 : k === 'spitter' ? 0.60 : k === 'tempest' || k === 'stormRay' ? 0.75 : k === 'gunner' ? 0.41 : 0.48),
         u,
       )
     )
       u.merit++
     if(control)return {point:{x:extra.x,y:extra.y}, amount:before-extra.hp, killed:!extra.hp}
-    if (k === 'spitter' || k === 'tempest' || k === 'spellblade' || k === 'fireBow')
+    if (k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'spellblade' || k === 'fireBow')
       b.fight.tracer('shot', u.side, v, extra, k)
   }
 }

@@ -23,7 +23,7 @@ import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './selection'
 import { recordPositions } from './reviewPositions'
-import { MISSIONS, BASH_STYLES, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
+import { MISSIONS, BASH_STYLES, LEGENDS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, OPENING, type MusterView } from './muster'
@@ -59,6 +59,8 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   const style = v.style
   if (style !== undefined && (!style || !Number.isInteger(style.life) || !revision(style.life) ||
     !BASH_STYLES.includes(style.style))) return null
+  if (v.awaken !== undefined && !LEGENDS.includes(v.awaken)) return null
+  if (v.invoke !== undefined && v.invoke !== true) return null
   const discovery=v.discover
   if(discovery!==undefined&&(!discovery||!DISCOVERIES.includes(discovery.kind)||
     !Number.isInteger(discovery.id)||discovery.id===0||discovery.id< -80||discovery.id>10000||
@@ -102,7 +104,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(check.serial) || !revision(check.serial, 1_000_000))) return null
   const review = check && { mission: check.mission, site: check.site, post: check.post, raised: check.raised, serial: check.serial }
   if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
-  if([style,discovery,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
+  if([style,discovery,v.awaken,v.invoke,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
     (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
     (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
@@ -117,6 +119,8 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   return {
     ...(style ? {style:{life:style.life, style:style.style}} : {}),
     ...(v.recallAll ? { recallAll:true } : {}),
+    ...(v.awaken ? { awaken: v.awaken } : {}),
+    ...(v.invoke ? { invoke: true as const } : {}),
     ...(discovery?{discover:{kind:discovery.kind,id:discovery.id}}:{}),
     ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial,...(work.purpose?{purpose:work.purpose}:{})}}:{}),
     ...(project ? {project: {action:project.action,target:project.target,...(project.raised!==undefined?{raised:project.raised}:{})}} : {}),

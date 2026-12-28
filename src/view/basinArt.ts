@@ -4,6 +4,7 @@ import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
 import {apparatus,livery,type Attire} from './livery'
 import { fittings, standard, uniform } from './regalia'
 import { caller, colossus } from './dreadArt'
+import { legendaryBody, legendMantle, materials } from './legendArt'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
@@ -21,7 +22,15 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     if (neutral) return
     livery(g, id, s, pose, hero ? team : undefined)
     fittings(g, id, s, pose, era, kit, rank)
+    if (team?.legend) legendMantle(g,team.legend.id,s,pose,hero)
   }
+  if(team?.legend && !hero){
+    const tint=materials[team.legend.id]
+    oval(g,tint.h+'7a',0,0,11,3)
+    rect(g,tint.a,-10,0,3,1)
+    rect(g,tint.a,8,0,3,1)
+  }
+  if(legendaryBody(g,id,s,pose))return
   const p = {
     '#': ink,
     c,
@@ -261,7 +270,7 @@ export function basinAtlas() {
   const body=canvas(tile,tile),rim=canvas(tile,tile)
   return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1,team?:TeamView) => {
     const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
-      + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '')
+      + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '') + (team?.legend?.id ?? '')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -304,7 +313,7 @@ export function basinAtlas() {
 // transparent margins for a readable silhouette in a small book cell.
 const portraits=new Map<string,string>()
 export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0,team?:Attire){
-  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team)].join('/')
+  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team),team?.legend?.id].join('/')
   let src=portraits.get(key)
   if(!src){
     const g=canvas(64,64)

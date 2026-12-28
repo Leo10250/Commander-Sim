@@ -286,10 +286,11 @@ export class World {
       if (x < -108 || y < -80 || x > this.width + 108 || y > this.height + 172) return
       const era = f.basin && s>=0 ? f.basin.teams[s as Side].era : 0
       const style = s >= 0 && f.basin ? theme(f.basin.teams[s as Side]) : null
-      const key = name + s + '/' + era + (style ?? '')
+      const legend = s >= 0 ? f.basin?.teams[s as Side].legend?.id : undefined
+      const key = name + s + '/' + era + (style ?? '') + (legend ?? '')
       let tex = this.propsArt.get(key)
       if (!tex) {
-        tex = artFor(name, s, era, style)
+        tex = artFor(name, s, era, style, legend)
         this.propsArt.set(key, tex)
       }
       let sprite = this.props.children[props++] as Sprite | undefined
@@ -306,7 +307,7 @@ export class World {
       sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
     }
     if (f.basin) {
-      for (const s of SIDES) if (f.basin.teams[s].era) house(CAMPS[s],'capital',s,1.77)
+      for (const s of SIDES) if (f.basin.teams[s].era || f.basin.teams[s].legend) house(CAMPS[s],'capital',s,1.77)
       for (const v of f.basin.sites) house(v, v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name, v.owner, v.name === 'keep' ? 1.62 : 1.29)
       // Draw the two short wings behind their armed structure. They share a
       // courtyard, so a wall does not get a podium over the tower's door.
@@ -377,7 +378,7 @@ export class World {
     }) as [Fighter, Fighter]
     for (const s of SIDES) {
       const t = this.tents[s]
-      t.visible = !!f.size && !f.basin?.teams[s].era
+      t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend
       t.scale.set(z * LAND_SCALE)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       const prev = prior?.armies[s]
@@ -396,7 +397,7 @@ export class World {
             ? u.swing > 0.11
               ? 'cut'
               : 'follow'
-            : u.moving
+            : u.moving || (!reduced && (u.kind === 'sunwing' || u.kind === 'stormRay'))
               ? (now + i * 83) % 340 < 170
                 ? 'walk'
                 : 'stride'

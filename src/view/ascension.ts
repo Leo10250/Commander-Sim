@@ -1,5 +1,7 @@
-import { SIDES, TILT, type Frame, type Vec } from '../game/model'
+import { CAMPS, SIDES, TILT, type Frame, type Vec } from '../game/model'
 import type { Brush } from './art'
+import { materials } from './legendArt'
+import { invoke } from './legendFX'
 
 // The wave follows living slots, including when an army is split across the map.
 export class Ascension {
@@ -20,10 +22,12 @@ export class Ascension {
   draw(g:Brush, f:Frame, scale:number, quiet:boolean) {
     if(!f.basin) return
     for(const s of SIDES) {
-      const age=f.tick-this.dress[s], rank=f.tick-this.rank[s]
-      if(age>104 && rank>104) continue
       const t=f.basin.teams[s], h=f.heroes[s]
-      const tint=t.phase && t.primary==='arcane'?'#72ffff':t.phase && t.primary==='savage'?'#ff8a42':'#ffda6a'
+      if(t.legend) invoke(g,f,s,t.legend,scale,quiet)
+      const awakening=t.legend ? f.tick-t.legend.since : Infinity
+      const age=Math.min(f.tick-this.dress[s],awakening), rank=f.tick-this.rank[s]
+      if(age>104 && rank>104) continue
+      const tint=t.legend?materials[t.legend.id].h:t.phase && t.primary==='arcane'?'#72ffff':t.phase && t.primary==='savage'?'#ff8a42':'#ffda6a'
       g.save()
       const pulse=(p:Vec, time:number, radius:number, color:string)=>{
         if(time<0 || time>=1) return
@@ -50,6 +54,14 @@ export class Ascension {
         }
       }
       if(age<104) {
+        if(t.legend && awakening<104){
+          const p=materials[t.legend.id]
+          pulse(CAMPS[s],awakening/103,157,p.a)
+          if(!h.back && h.hp) {
+            pulse(h,awakening/104,185,p.h)
+            if(!quiet)pulse(h,(awakening-9)/90,161,p.a)
+          }
+        }
         for(const post of f.basin.buildings)
           if(post.owner===s && post.hp && !post.vacant && post.span===undefined)
             pulse(post,age/82,46,tint)

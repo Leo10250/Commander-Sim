@@ -513,7 +513,7 @@ export class Battle {
     const angle = cmd.aim ?? (move ? Math.atan2(dy, dx) : h.dir)
     const seat = this.seats[h.side]
     for (const action of seat.queue) {
-      const dead = !h.hp && !(action.order || action.pin || action.dispatch)
+      const dead = !h.hp && !(action.order || action.pin || action.dispatch || action.awaken)
       const failure = action.rejection ?? (dead ? 'expiredOrder' : undefined)
       if (!failure) {
         const attacking = !!(m.attack || press & (Button.attack | Button.bash | Button.rush) || held & Button.attack)
@@ -986,6 +986,7 @@ export class Battle {
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
       this.inputs[s].discover=undefined
+      this.inputs[s].awaken = this.inputs[s].invoke = undefined
       this.inputs[s].style = undefined
       this.inputs[s].works = this.inputs[s].dispatch = undefined
       this.inputs[s].recallAll = undefined

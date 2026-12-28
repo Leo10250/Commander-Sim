@@ -148,6 +148,8 @@ export function reward(f: Frame, s: Side, i: number) {
     benefit = say('Device for your next rush · V for lost arts', '装置强化下次冲刺 · V 查看失传技艺')
   if (site.name === 'den')
     benefit = say('Dragon egg · F with a free major slot', '龙蛋 · 主力名额空闲时按 F 回收')
+  if ((site.name === 'shrine' || site.name === 'ruins') && !team.legend && !team.relic)
+    benefit = join(say('Rare civilization relic', '文明奇珍'), benefit)
   const market = keyVillage(site) && !team.household && !v.sites.some((p) => p.name === 'wagon')
   return {
     benefit,

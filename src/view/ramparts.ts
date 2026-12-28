@@ -1,5 +1,6 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import { TYPES, type BasinView, type Family, type Structure } from '../game/content'
+import { TYPES, type BasinView, type Family, type Legend, type Structure } from '../game/content'
+import { materials } from './legendArt'
 import { edgeOf, flatDistance, layout, portal, type Circuit, type Section } from '../game/rampart'
 import { TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
 import { canvas, colors, lights, rect, random, type Brush } from './art'
@@ -36,13 +37,15 @@ function bake(
   ally: boolean,
   lift: number,
   phase: Condition,
+  legend?: Legend,
 ) {
   const w = Math.ceil(Math.abs(edge.b.x - edge.a.x) / 4) + 21
   const h = Math.ceil((Math.abs(edge.b.y - edge.a.y) * TILT) / 4) + 51
   const g = canvas(2 * w, 2 * h),
     r = random(89321 + edge.index)
   g.translate(w, h)
-  const [ink, dark, mid, top, bright] = wallPalette(age, family)
+  const tint = legend && materials[legend]
+  const [ink, dark, mid, top, bright] = tint ? ['#20162e',tint.d,tint.m,tint.h,tint.a] : wallPalette(age, family)
   const height = [10, 14, 17, 20][age]
   const bone = family === 'savage',
     steel = family === 'industry',
@@ -289,10 +292,10 @@ export class Ramparts extends Container {
           : 0
       const age = t.era
       const family = t.phase ? t.primary : null
-      const key = [p.site, p.owner, e.index, age, family, ally, lift, condition].join('/')
+      const key = [p.site, p.owner, e.index, age, family, t.legend?.id, ally, lift, condition].join('/')
       let tex = this.art.get(key)
       if (!tex) {
-        tex = bake(e, age, family, p.owner, ally, lift, condition)
+        tex = bake(e, age, family, p.owner, ally, lift, condition, t.legend?.id)
         this.art.set(key, tex)
       }
       place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)

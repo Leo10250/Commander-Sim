@@ -266,6 +266,23 @@ export class Sound {
       this.sweep(1260,1190,.6,.073,'sine',delay)
       this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
+    if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
+      const { relic, legend } = teamNow
+      if (relic && relic.since > last.tick) {
+        this.sweep(940, 2480, .34, .11, 'sine')
+        this.sweep(3100, 1680, .48, .1, 'noise', .13)
+      }
+      if (legend && legend.since > last.tick) {
+        this.sweep(131, 52, .62, .21, 'triangle')
+        this.sweep(320, 4400, .82, .18, 'noise')
+        this.sweep(1380, 1355, .71, .095, 'sine', .31)
+      }
+      if (legend && legend.cast > last.tick) {
+        const impact = { phoenix: 200, storm: 3250, grave: 95, frost: 1500 }[legend.id]
+        this.sweep(impact, impact * .2, .45, .19, 'triangle')
+        this.sweep(legend.id === 'grave' ? 210 : 4400, impact, .68, .16, 'noise')
+      }
+    }
     const enemy = f.heroes[1 - self]
     const signal = enemy.act === 'heavy' || enemy.act === 'rush' ? enemy.act : ''
     if (signal && signal !== this.warning && dist2(me, enemy) < 300 ** 2) {
@@ -313,13 +330,13 @@ export class Sound {
               this.sweep(2600,160,.115,v,'noise')
               if(shot.trail==='gunner')this.sweep(1950,195,.09,v,'noise',.064)
               break
-            case 'laser':case 'interceptor':case 'aegisDrone':case 'plasma':
+            case 'stormRay':case 'laser':case 'interceptor':case 'aegisDrone':case 'plasma':
               this.sweep(1360,130,.17,v*.58,'triangle')
               break
             case 'tempest':case 'mage':case 'spellblade':case 'siegeMage':
               this.sweep(280,1230,.16,v*.54,'sine')
               break
-            case 'fireBow':case 'fireDrake':
+            case 'sunwing':case 'fireBow':case 'fireDrake':
               this.sweep(535,2250,.245,v,'noise')
               break
             case 'orcHunter':case 'thrower':

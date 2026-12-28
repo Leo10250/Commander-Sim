@@ -499,8 +499,11 @@ export class Effects {
     for (const s of [foe(me), me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
+      // Keep the player's chevron and opposing health bar above the new
+      // crest, including when the player takes control of a taller unit.
+      const crest = f.basin?.teams[s].legend ? 45 * scale : 0
       const x = ox + hero.x * scale,
-        y = oy + hero.y * TILT * scale - markHeight(hero, scale)
+        y = oy + hero.y * TILT * scale - Math.max(markHeight(hero, scale), crest)
       if (f.basin && x > 0 && x < w && y > 0 && y < h)
         readyMarks(g, f.basin.teams[s], f.tick, hero, heroes[foe(s)], s === me, x, y)
       if(locks[s]?.state==='exposed')
