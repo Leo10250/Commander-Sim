@@ -1,5 +1,6 @@
 import { giantSlam, isBlockade, scatter } from './giants'
 import { dawnShield } from './legendCombat'
+import { TOWER_STUN } from './combinations'
 import { bodyGuide } from './aim'
 import { contactPower, followThrough, patient, treat } from './specialists'
 import { bodyAction } from './weapons'
@@ -62,6 +63,7 @@ import { attackShape, inShape, segment, shotFace } from './weapons'
 type Source = Infantry | Mob | Structure | Fighter
 type Impact = {
   power: number
+  arcaneTower?: boolean
   actor?: Source
   repeat: number
   caller?: { unit: Infantry; serial: number }
@@ -265,7 +267,8 @@ export class Skirmish {
       for (const s of SIDES) {
         if (s !== owner && affected(zone, b.game.heroes[s], 91)) this.guard[s] = b.game.tick + 38
       }
-    this.effects.set(zone, { power, actor, repeat: 0, player, released: player ? b.game.tick : undefined })
+    const arcaneTower = kind === 'towerShot' && owner !== -1 && b.teams[owner].primary === 'arcane'
+    this.effects.set(zone, { power, actor, repeat: 0, player, released: player ? b.game.tick : undefined, arcaneTower })
     if (actor) this.locks.set(actor, zone)
     b.zones.push(zone)
     return true
@@ -407,6 +410,10 @@ export class Skirmish {
         )
         amount += before - u.hp
         if(quake && !killed)scatter(b,u,origin)
+        if (hit.arcaneTower && !killed) {
+          this.stop(u)
+          u.stun = Math.max(u.stun, TOWER_STUN)
+        }
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = Math.max(u.stun, SKILLS.trapStun)
         const ram = k === 'charge' && actor && 'formation' in actor && u.kind !== 'pike' ? actor : undefined
@@ -467,7 +474,7 @@ export class Skirmish {
       for (const m of b.creatures)
         if (m.hp && hits(m)) {
           const before = m.hp
-          if (b.wild.damage(m, p, z.owner, false, false, soldier, !launch) && soldier) soldier.merit += 2
+          if (b.wild.damage(m, p, z.owner, hit.arcaneTower, false, soldier, !launch) && soldier) soldier.merit += 2
           amount += before - m.hp
         }
       if (launch) {
@@ -597,6 +604,9 @@ export class Skirmish {
       const s = post.owner,
         e = foe(s)
       const radius = shotRange(post.kind)
+      const family = b.teams[s].primary
+      const splash = (post.kind === 'castle' ? 84 : 61) + (family === 'industry' ? 32 : 0)
+      const rapid = family === 'savage'
       const h = g.heroes[e]
       const p =
         h.hp && dist2(h, post) < radius ** 2
@@ -609,13 +619,16 @@ export class Skirmish {
           s,
           post,
           p,
-          post.kind === 'castle' ? 84 : 61,
-          0.85,
+          splash,
+          rapid ? 0.55 : 0.85,
           post.kind === 'castle' ? 38 : post.kind === 'bastion' ? 20 : 27,
           post,
         )
       ) {
-        this.nextGun.set(post, g.tick + (post.kind === 'bastion' ? 120 : 84))
+        // Guns sample once per 12 ticks. Savage batteries can release a
+        // second salvo before a normal tower starts its next windup.
+        const interval = post.kind === 'bastion' ? (rapid ? 72 : 120) : rapid ? 48 : 84
+        this.nextGun.set(post, g.tick + interval)
       }
     }
     const keep = b.sites[2],

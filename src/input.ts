@@ -27,9 +27,6 @@ type Bindings = {
   review: () => Input['expect']
   edit: () => void
   editing: () => boolean
-  projects: (open: boolean) => void
-  projectSite: () => void
-  choose: (index: number) => void
   zoom: (by: number) => void
   aim: (x: number, y: number) => number
   point: (x: number, y: number) => Vec | undefined
@@ -66,8 +63,7 @@ export class Controls {
   private dx = 0
   private dy = 0
   private queuedOrder?: Order
-  private interactKey: 'up' | 'pending' | 'open' | 'used' = 'up'
-  private interactTimer = 0
+  private interactKey: 'up' | 'pending' = 'up'
   private reviewed?: Input['expect']
   private pointer?:Vec
   private recallTimer=0
@@ -94,21 +90,13 @@ export class Controls {
         return
       }
       if(!tactics.active&&bindings.active()&&this.interactKey==='up'){
-        if(key==='KeyB'||key==='KeyV'||key==='KeyL'){
+        if(key==='KeyB'||key==='KeyV'||key==='KeyL'||key==='KeyC'){
           bindings.closeSkills()
           bindings.closeSupply()
           this.cancelRecall()
           for(const arrow of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])this.keys.delete(arrow)
         }
         if(bindings.panelKey(key,e.repeat,e.shiftKey)){e.preventDefault();return}
-      }
-      if(key==='Tab' && (this.interactKey==='pending'||this.interactKey==='open')) {
-        e.preventDefault()
-        if(!e.repeat){
-          if(this.interactKey==='pending'){this.interactKey='open';bindings.projects(true)}
-          bindings.projectSite()
-        }
-        return
       }
       if(key==='KeyT'){
         e.preventDefault()
@@ -163,12 +151,6 @@ export class Controls {
           bindings.closeSkills()
           this.reviewed=bindings.review()
           this.interactKey = 'pending'
-          this.interactTimer = window.setTimeout(() => {
-            if (this.interactKey === 'pending' && bindings.active()) {
-              this.interactKey = 'open'
-              bindings.projects(true)
-            }
-          }, 260)
         } else if(this.interactKey==='up')this.action({ pin: true })
       } else if (key==='KeyX' && !e.repeat) {
         e.preventDefault()
@@ -177,10 +159,7 @@ export class Controls {
         bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
         const order = ORDERS[Number(key.at(-1)) - 1]
-        if (this.interactKey==='open'||this.interactKey==='pending'){
-          if(this.interactKey==='pending'){this.interactKey='open';bindings.projects(true)}
-          this.choose(Number(key.at(-1))-1)
-        }else if(this.interactKey==='up'){
+        if(this.interactKey==='up'){
           this.cancelRecall()
           this.send(0,order)
           if(order==='follow'&&tactics.hasSquads&&bindings.active()){
@@ -307,16 +286,7 @@ export class Controls {
 
   private endInteraction() {
     this.reviewed=undefined
-    window.clearTimeout(this.interactTimer)
-    if (this.interactKey === 'open') this.callbacks.projects(false)
     this.interactKey = 'up'
-  }
-
-  choose(index: number) {
-    if (this.interactKey !== 'open' || !this.callbacks.active()) return
-    this.callbacks.choose(index)
-    this.callbacks.projects(false)
-    this.interactKey = 'used'
   }
 
   private down(id: string, flag: number) {
@@ -370,7 +340,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'style' | 'discover' | 'awaken' | 'invoke' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'style' | 'discover' | 'awaken' | 'invoke' | 'interact' | 'works' | 'project' | 'lineage' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){

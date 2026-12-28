@@ -41,7 +41,7 @@ test('B dispatches workers from the front, honors capacity and permits explicit 
   tick(3)
   assert.equal(structuresAt(b, 0, 0).length, 0)
 })
-test('a remote order cannot acquire loot, clear landmarks, bypass the era or follow an enemy recapture', () => {
+test('remote builds reject loot, defenses, civilization choices, early upgrades and stale owners', () => {
   const { b, blue, left, hero, tick, input } = field(40)
   b.creatures = []
   const v = b.sites[0]
@@ -62,6 +62,7 @@ test('a remote order cannot acquire loot, clear landmarks, bypass the era or fol
   for (const conflict of [
     { order: 'charge' as const },
     { interact: true },
+    { lineage: 'industry' as const },
     { project: { target: -1, action: 'foundry' as const } },
     { edit: -1 },
     { pin: true },
@@ -83,8 +84,8 @@ test('a remote order cannot acquire loot, clear landmarks, bypass the era or fol
   for (const u of left) u.hp = 0
   b.land.request(0, worksOrder(b, 0, 'range'))
   assert.equal(blue.note, 'noCrew')
-  const mark = b.land.add(0, 0, 'foundry', v, true)
-  b.land.request(0, worksOrder(b, 0, 'removePlot', b.buildings.indexOf(mark)))
+  const mark = b.buildings.find(p => p.owner === 0 && p.kind === 'bastion')!
+  b.land.request(0, worksOrder(b, mark.site, 'removePlot', b.buildings.indexOf(mark)))
   assert(mark.hp && !mark.vacant)
   left[0].hp = 22
   hero.hp = 0

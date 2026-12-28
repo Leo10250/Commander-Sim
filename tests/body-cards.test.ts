@@ -102,20 +102,19 @@ test('promotion acknowledgements survive overwritten notices, show each rank onc
   assert.ok(rankDetails(blue).join(' ').includes('J'))
 })
 
-test('a soldier card reflects an active siege landmark, its outage and its return', () => {
+test('a soldier card reflects the permanent siege technique even when a service building falls', () => {
   const { game, b, hero, blue, left, right } = field()
   Object.assign(hero, { back: 18, slot: 8, kind: 'catapult', hp: 40 })
   Object.assign(blue, { phase: 3, era: 3, primary: 'industry', secondary: 'arcane', path: 'modern' })
-  const landmark = b.land.add(0, -1, 'enchant', { x: 500, y: 700 }, true)
+  const smith = b.land.add(0, -1, 'smith', { x: 500, y: 700 }, true)
   const f = { ...game.summary(), armies: [left, right] as [typeof left, typeof right] }
   const card = () => describe('attack', f, 0).join(' ')
   const active = card()
   assert.ok(active.includes('84'))
   assert.ok(active.includes('1.37'))
-  landmark.down = 5
-  assert.ok(card().includes('55'))
-  assert.ok(card().includes('119'))
-  landmark.down = 0
+  smith.down = 5
+  assert.equal(card(), active)
+  smith.down = 0
   assert.equal(card(), active)
 })
 

@@ -114,7 +114,7 @@ function fieldPlan(s: Setup) {
      <div>${sigil('block')}<div>${pick('armor', ARMORS, armor, locked)}<small>${join(detail(armor), take !== 0 && say('Damage taken ', '受到伤害 ') + (take > 0 ? '+' : '') + take + '%')}</small></div></div>
      <div>${sigil(skill[specialty])}<div>${pick('specialty', CLASSES, specialty, locked)}<small>${detail(specialty)}</small></div></div>
     </div>
-    <div class="plan-note"><div aria-hidden="true">${thumbnail('foundry', side, 1)}${thumbnail('sanctuary', side, 1)}${thumbnail('lodge', side, 1)}</div><span>${t('choiceTip')}</span></div>
+    <div class="plan-note"><div aria-hidden="true">${miniFigure('knight', side)}${miniFigure('mage', side)}${miniFigure('orc', side)}</div><span>${t('choiceTip')}</span></div>
    </section>`
 }
 
@@ -165,8 +165,8 @@ export function lobby(s: Setup, auto: boolean) {
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['crisis', 'giants', 'blood', 'intro', 'randomEvent', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Rare relic', '文明奇珍')}</b> ${(s.solo ? s.drill==='crisis' : s.growth)
-        ? say('Scouts return by 0:24. Pick a civilization, then press H for its power.', '远征队将在 24 秒内返回。选择文明后按 H 施放专属技能。')
+      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Awakening', '文明觉醒')}</b> ${(s.solo ? s.drill==='crisis' : s.growth)
+        ? say('Civilization by 0:12 · Relic by 0:24 · H casts their combined power.', '12 秒内选择文明，24 秒内发现奇珍，按 H 施放组合技能。')
         : say('Claim ruins or a shrine, or hunt bosses. H unleashes your power.', '占领遗迹或圣坛，或猎杀首领。觉醒后按 H 施放专属技能。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
@@ -242,18 +242,14 @@ export function guide() {
     {
       label: say('Eras & events', '时代与事件'),
       aside: samples(
-        entry(thumbnail('foundry', 0, 1), t('foundry'), say('Industry · Tank or UFO', '工业 · 坦克或飞碟')),
-        entry(
-          thumbnail('sanctuary', 0, 1),
-          t('sanctuary'),
-          say('Arcane · Wizard or dragon', '奥术 · 巫师或巨龙'),
-        ),
-        entry(thumbnail('lodge', 0, 1), t('lodge'), say('Savage · Troll or titan', '蛮荒 · 巨魔或泰坦')),
+        entry(miniFigure('knight'), t('industry'), say('Tank or UFO · Siege burst', '坦克或飞碟 · 破城炮击')),
+        entry(miniFigure('mage'), t('arcane'), say('Wizard or dragon · Echo', '巫师或巨龙 · 奥术回响')),
+        entry(miniFigure('orc'), t('savage'), say('Troll or titan · War cry', '巨魔或泰坦 · 战吼')),
       ),
       art: miniFigure('dragon'),
       keys: [
-        item('B', 'buildingAction'),
-        item('F', 'use'),
+        item('C', 'lineageAction'),
+        item('H', 'relicAction'),
         item('V', 'salvageAction'),
         item('L', 'bookAction'),
       ],
@@ -338,10 +334,15 @@ function turningPoints(f: Frame, s: Side) {
     loss = team.setback
   const lines: { at: number; what: string; detail: string }[] = []
   for (const side of [s, e] as const) {
-    const legacy = v.teams[side].legend
+    const { legend: legacy, primary, path, chosenAt } = v.teams[side]
+    if (primary && chosenAt) lines.push({
+      at: chosenAt,
+      what: side === s ? say('Your civilization', '我方文明') : say('Enemy civilization', '敌方文明'),
+      detail: join(t(primary), !!path && t(path)),
+    })
     if (legacy) lines.push({
       at: legacy.since,
-      what: side === s ? say('Your awakening', '我方觉醒') : say('Enemy awakening', '敌方觉醒'),
+      what: side === s ? say('Your relic', '我方奇珍') : say('Enemy relic', '敌方奇珍'),
       detail: legendDetails(legacy.id).name,
     })
   }

@@ -84,7 +84,8 @@ test('Featured scout arrival, both seat snapshots, AI and live reinforcement tra
   run(1)
   const role = LEGEND_TROOP[key]
   const troops = () => b.units(0).filter((u) => u.kind === role && u.hp)
-  assert.equal(troops().length, 8)
+  const initial = Math.round(b.units(0).filter(u => u.hp).length / 5)
+  assert.equal(troops().length, initial)
   assert(troops().every((u) => u.hp <= TYPES[role].hp))
   game.input(0, { ...neutral(), invoke: true })
   run(1)
@@ -95,6 +96,6 @@ test('Featured scout arrival, both seat snapshots, AI and live reinforcement tra
   assert.equal(blue.legend?.ready, cast + LEGEND_COOLDOWN)
   assert.equal(blue.legend?.cast, cast)
   assert(red.legend && red.legend.id !== key)
-  assert(troops().length > 8)
+  assert(troops().length > initial)
   for (const snap of packSeats(game)) assert.deepEqual(unpack(snap).basin!.teams[0].legend, blue.legend)
 })

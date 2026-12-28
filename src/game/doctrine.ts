@@ -85,7 +85,7 @@ export function generation(k: Kind) {
 }
 export function service(team: TeamView, tech: number) {
   if (!tech || !team.primary) return 0
-  // Two working landmarks complete a branch. A secondary is never mandatory.
+  // A branch scales up again in era IV, even before a technique is chosen.
   if (tech === 1 || !team.path) return 1
   return team.era >= 3 ? 3 : 2
 }
@@ -226,7 +226,7 @@ function affinity(a: Kind, b: Kind) {
   )
 }
 
-export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
+export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = false) {
   const t = b.teams[s],
     h = b.game.heroes[s],
     existing = new Map<Kind, number>()
@@ -246,15 +246,15 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
   const target = Math.round(total * modernization[service(t, tech)])
   // Equipment goals use actual survivors. The training budget follows first
   // arrivals even after losses or a training ground outage.
-  const count = Math.max(1, Math.ceil(b.cohort(s) / 80))
-  const available = candidates.filter((u) => !u.swing && u.wait < 0.6 && u.slot !== t.crew && u.retiring <= 0)
+  const count = onChoice ? candidates.length : Math.max(1, Math.ceil(b.cohort(s) / 80))
+  const available = candidates.filter((u) => !u.swing && (onChoice || u.wait < 0.6) && u.slot !== t.crew && u.retiring <= 0)
   for (let n = 0; n < count; n++) {
     const deficit = Array.from(plan, ([role, want]) => ({
       role,
       want,
       missing: want - (existing.get(role) ?? 0),
     }))
-      .filter((d) => d.missing > 0)
+      .filter((d) => d.missing > 0 && (!onChoice || generation(d.role) > 0))
       .sort((a, c) => {
         const score = (d: typeof a) =>
           (d.role === 'archer' && !t.firstBow ? 10 : 0) +

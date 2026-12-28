@@ -4,19 +4,17 @@ import { futileRaid, planRaid, threatenedProducer } from './strategy'
 import { treats } from './care'
 import type { Basin } from './basin'
 import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
-import { LANDMARKS, FINALS, TYPES, isProject, type Plot } from './content'
+import { lineageOptions } from './lineage'
+import { FAMILIES, PATHS, TYPES, type Plot } from './content'
 import {
   SITE_RADIUS,
   worksOrder,
   serviceAction,
   expectPlot,
-  projectOrder,
   choices,
   fortification,
   online,
   producer,
-  remotePlots,
-  techLevel,
 } from './map'
 
 export type Disposition =
@@ -228,7 +226,7 @@ export class Practice {
         (p.action === 'mend' || p.action === 'restart') &&
         !p.blocked &&
         dist2(h, p) < 350 ** 2 &&
-        (techLevel(b.buildings[p.target].kind) > 0 || b.buildings[p.target].kind === 'barracks'),
+        ['barracks', 'training', 'tower'].includes(b.buildings[p.target].kind),
     )
     const build = work('barracks', 1)
     const time = tick / sec
@@ -296,19 +294,12 @@ export class Practice {
       cmd.order = order
       return
     }
-    if (!t.commitAt && t.available && t.era > t.phase) {
-      const opts = remotePlots(b, 1, h)
-      const chosen =
-        opts.find(
-          (p) =>
-            p.action === LANDMARKS[this.line >> 1] ||
-            p.action === FINALS[this.line] ||
-            p.action === (this.line < 2 ? 'enchant' : 'plating'),
-        ) ?? opts[0]
-      if (chosen) {
-        cmd.project = projectOrder(b, chosen.target, chosen.action)
-        return
-      }
+    const options = lineageOptions(t)
+    if (options.length) {
+      const intended = t.phase === 0 ? FAMILIES[this.line >> 1] : t.phase === 1 ? PATHS[this.line] :
+        this.line < 2 ? 'enchant' : 'plating'
+      cmd.lineage = options.includes(intended) ? intended : options[0]
+      return
     }
     // Defensive plans deliberately opt in once there is a crew to spare.
     // Priority repairs, worker travel and the threatened-site locks still apply.
@@ -330,7 +321,6 @@ export class Practice {
       !this.withdrawing &&
       p &&
       !p.blocked &&
-      !isProject(p.action) &&
       ((goal.action === p.action && goal.target === p.target) ||
         p.action === 'rally' ||
         serviceAction(p.action) ||

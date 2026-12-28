@@ -106,7 +106,7 @@ test('a replacement requires two explicit inputs, a local matching plot, a free 
   assert.equal(cleanInput({...neutral(),edit:1,interact:true}),null)
   assert.equal(cleanInput({...neutral(),interact:true,expect:{action:'removePlot',target:0,replaces:-1}}),null)
 })
-test('construction slots open independently of landmark decisions and a contested village cancels editing',()=>{
+test('construction slots open independently of civilization decisions and a contested village cancels editing',()=>{
   const {b,blue,input,move,tick,mark,right}=plotGame()
   assert.deepEqual([0,1,2,3].map(era=>plotLimit(-1,era)),[3,3,3,3])
   for(const site of [0,1,2,4,5]) assert.deepEqual([0,1,2,3].map(era=>plotLimit(site,era)),[1,1,2,2])
@@ -114,8 +114,8 @@ test('construction slots open independently of landmark decisions and a conteste
   const can=(k:string)=>choices(b,0).some(p=>p.action===k&&p.target===0)
   blue.points=100
   tick(6)
-  assert(can('foundry')&&!can('barracks'))
-  input({project:{action:'sanctuary',target:0}})
+  assert(!can('foundry')&&!can('barracks'))
+  input({lineage:'arcane'})
   tick(110)
   assert(!can('foundry'))
   assert(!can('lodge'))
@@ -124,11 +124,11 @@ test('construction slots open independently of landmark decisions and a conteste
   blue.points=162
   tick(6)
   assert(can('barracks'))
-  const landmark=b.buildings.find(p=>p.kind==='sanctuary')!
-  move(landmark)
-  input({edit:b.buildings.indexOf(landmark)})
-  tick(6)
-  assert.equal(blue.editing,-1)
+  assert(!b.buildings.some(p=>p.kind==='sanctuary'))
+  input({lineage:'magic'})
+  tick(2)
+  assert.equal(blue.path,'magic')
+  assert(can('barracks'))
   move(post)
   mark()
   for(const u of right.slice(0,8)) Object.assign(u,{x:b.sites[0].x, y:b.sites[0].y})

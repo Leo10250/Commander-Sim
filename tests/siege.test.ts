@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { economicPoint, landmarkPoint, isWater, structuresAt, choices } from '../src/game/map'
+import { economicPoint, isWater, structuresAt, choices } from '../src/game/map'
+import { adopt } from '../src/game/lineage'
 import { layout, edgeOf, inside, solid, flatDistance, portal, segmentHP } from '../src/game/rampart'
 import { Button, CAMPS, neutral, SIDES, dist2, type Side } from '../src/game/model'
 import { pack, unpack, cleanInput } from '../src/game/wire'
 import { MAX_PACKET } from '../src/game/validate'
-import { TYPES } from '../src/game/content'
+import { TYPES, ECONOMY, isProject } from '../src/game/content'
 
 function defended(s: Side = 0) {
   const f = field(40, {}, 'merchant')
@@ -25,7 +26,7 @@ function defended(s: Side = 0) {
 }
 
 for (const s of SIDES) {
-  test('all structures, gates and project slots fit the actual perimeter, side ' + s, () => {
+  test('all structures and gates fit the actual perimeter, side ' + s, () => {
     const { b } = field()
     for (const i of [-1, s, 4 + s, 2]) {
       const ring = layout(i, s)!
@@ -42,12 +43,6 @@ for (const s of SIDES) {
         const point = economicPoint(anchor, k, i < 0, s)
         assert(inside(ring, point), 'economy ' + i + '-' + k)
         assert(!ring.edges.some((e) => flatDistance(e, point) < 27 ** 2))
-      }
-      if (i === 2) continue
-      for (let k = 0; k < 3; k++) {
-        const p = landmarkPoint(anchor, s, i < 0, k)
-        assert(inside(ring, p), 'project ' + i + '-' + k)
-        assert(!ring.edges.some((e) => flatDistance(e, p) < 30 ** 2))
       }
     }
   })
@@ -157,8 +152,10 @@ test('soldiers can use shell arcs or flight, but tanks stop at the actual closed
     }
   }
 })
-test('a failed or disallowed construction cannot mint a perimeter, even through the landmark channel', () => {
+test('neither a retired project command nor a forged civilization can mint a perimeter', () => {
   const { input, b, tick } = field()
+  assert.equal(cleanInput({ ...neutral(), lineage: 'gate' as never }), null)
+  assert.equal(cleanInput({ ...neutral(), project: { action: 'foundry', target: -1 } }), null)
   input({ project: { action: 'gate' as never, target: -1 } })
   tick(190)
   assert(!b.buildings.some((b) => b.span !== undefined))
@@ -294,7 +291,7 @@ for (const kind of ['warrior', 'ram'] as const)
     assert.equal(game.outcome, null)
   })
 
-test('all four project previews fit within the rampart even after the first two are occupied', () => {
+test('all economic previews stay within the rampart through three global choices', () => {
   for (const s of SIDES)
     for (const i of [-1, 0, 1, 4, 5]) {
       const { b } = field()
@@ -303,21 +300,14 @@ test('all four project previews fit within the rampart even after the first two 
       t.era = 3
       if (i >= 0) b.sites[i].owner = s
       b.land.add(s, i, 'gate', ring.edges[0], true)
-      const options = () => choices(b, s).filter((v) => v.target === i)
-      const first = options().find((v) => v.action === 'foundry')!
-      b.land.add(s, i, 'foundry', first, true)
-      t.phase = 1
-      t.primary = 'industry'
-      const second = options().find((v) => v.action === 'observatory')!
-      b.land.add(s, i, 'observatory', second, true)
-      t.phase = 2
-      t.path = 'alien'
-      const pads = [
-        first,
-        second,
-        ...options().filter((v) => v.action === 'ferocity' || v.action === 'enchant'),
-      ]
-      assert.equal(pads.length, 4)
+      const options = () => choices(b, s).filter(v => v.target === i && ECONOMY.some(k => k === v.action))
+      const pads = options()
+      assert.equal(pads.length, ECONOMY.length - 1)
+      for (const pick of ['industry', 'alien', 'enchant'] as const) {
+        assert(adopt(t, pick, 1))
+        assert.deepEqual(options(), pads)
+        assert(!choices(b, s).some(p => isProject(p.action)))
+      }
       for (const p of pads) {
         assert(inside(ring, p))
         assert(!ring.edges.some((e) => flatDistance(e, p) < 27 ** 2))

@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { producerImpact, type RaidReceipt } from '../game/disruption'
 import { FULL_RECRUIT, waveMax } from '../game/economy'
-import { serviceDelay, techLevel } from '../game/map'
+import { serviceDelay } from '../game/map'
 import { reserveSize, type Frame, type Side } from '../game/model'
 import { join, lossText, perMinute, say, siteName } from './insight'
 
@@ -51,7 +51,6 @@ export function impactText(f: Frame, post: number) {
       blocked && say('No safe route', '路线受阻'),
     )
   }
-  if (techLevel(x.kind) && !x.score) return say('Earlier landmark down', '前置地标已停用')
   return lossText(f, s, p.kind, p)
 }
 

@@ -172,13 +172,14 @@ test('completed home work follows the real slot and never a replacement or remot
   assert.equal(paint(515, false), undefined)
 })
 
-test('a declared project changes architecture only after it finishes', () => {
-  const { blue } = field()
-  blue.primary = 'industry'
-  blue.path = 'alien'
+test('architecture changes on the army decision without construction', () => {
+  const { blue, input, tick } = field()
+  Object.assign(blue, { points: 228, era: 3 })
   assert.equal(theme(blue), null)
-  blue.phase = 1
+  input({ lineage: 'industry' })
+  tick(2)
   assert.equal(theme(blue), 'industry')
-  blue.phase = 2
+  input({ lineage: 'alien' })
+  tick(2)
   assert.equal(theme(blue), 'alien')
 })

@@ -1,3 +1,4 @@
+import { adopt } from './lineage'
 import { Legacies } from './legacies'
 import { castLegend, tickLegend } from './legendCombat'
 import { Nearby } from './nearby'
@@ -156,6 +157,7 @@ export class Basin implements BasinView {
   private seed: number
   private calendarSeed: number
   readonly first: Side
+  private readonly featured: boolean
   readonly legacies: Legacies
   readonly practice:Practice
   get botReturning(){return this.practice.withdrawing}
@@ -166,6 +168,7 @@ export class Basin implements BasinView {
     this.game = game
     this.personnel=[this.units(0).length,this.units(1).length]
     this.seed = config.seed >>> 0
+    this.featured = !!config.crisis
     this.legacies = new Legacies(this, config)
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
@@ -413,7 +416,9 @@ export class Basin implements BasinView {
   }
   private develop(s: Side) {
     const t = this.teams[s]
-    if (this.game.tick % 60 === 0) t.points++
+    // In the featured battle, show the army choice before the Blood Moon
+    // and the returning scouts. Other openings keep normal era timing.
+    if (this.game.tick % 60 === 0) t.points += this.featured && !t.era ? 5 : 1
     if (t.era < 3 && t.points >= MILESTONES[t.era + 1]) {
       t.era++
       t.advanceAt = this.game.tick
@@ -428,21 +433,7 @@ export class Basin implements BasinView {
     if (!needsCrew) t.crew = -1
     const training = this.nextTraining[s] <= this.game.tick
     if (!training && !(needsCrew && (t.era === 3 || this.game.tick % 12 === 0))) return
-    const candidates = this.units(s).filter(
-      (u) =>
-        u.hp &&
-        !u.duty && !u.recovering &&
-        !u.group &&
-        (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
-        u.slot !== t.assetSlot &&
-        u.slot !== t.major &&
-        !(t.pin && isSupport(u.kind)) &&
-        u.stun <= 0 &&
-        !u.hurt && !u.swing &&
-        !this.fight.locked(u) &&
-        this.game.army.chops[s]?.slot !== u.slot &&
-        !this.bites.some((q) => q.side === s && q.slot === u.slot),
-    )
+    const candidates = this.recruits(s)
     if (needsCrew && t.path) {
       // Track one real, on-duty-capable survivor without removing it from battle.
       // Do not delay the IV arrival behind the ordinary retraining cooldown.
@@ -466,10 +457,30 @@ export class Basin implements BasinView {
     graduate(this,s,candidates)
   }
 
+  private recruits(s: Side) {
+    const t = this.teams[s]
+    return this.units(s).filter(u =>
+      u.hp && !u.duty && !u.recovering && !u.group &&
+      (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
+      u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
+      u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&
+      this.game.army.chops[s]?.slot !== u.slot &&
+      !this.bites.some(q => q.side === s && q.slot === u.slot))
+  }
+
   command(h: Fighter, cmd: Input, angle: number, attacking = false) {
     this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
+    if (cmd.lineage) {
+      if (!adopt(t, cmd.lineage, this.game.tick)) return this.say(s, 'choiceLocked')
+      this.tech[s] = t.phase
+      // Formation slots and wounds survive the refit. Troops occupied by
+      // combat, work or detachments catch up with later training waves.
+      if (t.phase < 3) graduate(this, s, this.recruits(s), true)
+      this.nextTraining[s] = this.game.tick + 30
+      return
+    }
     if (cmd.awaken) {
       if (!this.legacies.choose(s, cmd.awaken)) this.say(s, 'missedFind')
       return
@@ -519,7 +530,6 @@ export class Basin implements BasinView {
         t.focus=this.focus(h)
       } else if(cmd.discover) this.land.study(s,cmd.discover)
       else if(cmd.works) this.land.request(s,cmd.works)
-      else if (cmd.project) this.land.order(s,cmd.project)
       else if (cmd.interact) {
         const p = this.focus(h)
         const live=p && expectPlot(this,p)

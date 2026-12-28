@@ -1,3 +1,4 @@
+import { isLineage } from './lineage'
 import { SKILLS } from './skillRules'
 import {
   FIELD,
@@ -44,11 +45,11 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (v.edit!==undefined && (!Number.isInteger(v.edit)|| v.edit < -1 || v.edit >= MAX_BUILDINGS || v.interact || v.project)) return null
   const revision=(n:number|undefined,max=72000)=>n===undefined||(Number.isInteger(n)&&n>=0&&n<=max)
   if(v.editSerial!==undefined && (v.edit===undefined||v.edit<0||!revision(v.editSerial,1_000_000)||!v.editSerial))return null
-  const project = v.project
+  // Site-based technology orders belonged to the old protocol. The only
+  // valid civilization command is a content key with no map coordinates.
+  if (v.project !== undefined || (v.lineage !== undefined && !isLineage(v.lineage))) return null
   const expect = v.expect
-  if (project !== undefined && (!project || !revision(project.raised) || !isProject(project.action) || !Number.isInteger(project.target) ||
-      project.target < -1 || project.target > 9 || v.interact)) return null
-  if (expect !== undefined && (!expect || !revision(expect.raised) || !revision(expect.serial,1_000_000) || !v.interact || !ACTIONS.includes(expect.action) ||
+  if (expect !== undefined && (!expect || !revision(expect.raised) || !revision(expect.serial,1_000_000) || !v.interact || !ACTIONS.includes(expect.action) || isProject(expect.action) ||
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
   if (expect && (expect.action === 'sail'
@@ -66,7 +67,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(discovery.id)||discovery.id===0||discovery.id< -80||discovery.id>10000||
     (discovery.id<0)!==(discovery.kind==='bloodRite')))return null
   const work=v.works
-  if(work!==undefined&&(!work||!WORKS.includes(work.action)||
+  if(work!==undefined&&(!work||!WORKS.includes(work.action)||work.action==='cancelProject'||
     (work.action==='prioritize'||work.action==='skipWork'
       ? work.slot<0 || (work.purpose!=='mend' && work.purpose!=='fort' && work.purpose!=='castle')
       : work.purpose!==undefined)||
@@ -104,7 +105,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(check.serial) || !revision(check.serial, 1_000_000))) return null
   const review = check && { mission: check.mission, site: check.site, post: check.post, raised: check.raised, serial: check.serial }
   if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
-  if([style,discovery,v.awaken,v.invoke,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
+  if([style,discovery,v.awaken,v.invoke,work,v.lineage,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
     (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
     (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
@@ -123,7 +124,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     ...(v.invoke ? { invoke: true as const } : {}),
     ...(discovery?{discover:{kind:discovery.kind,id:discovery.id}}:{}),
     ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial,...(work.purpose?{purpose:work.purpose}:{})}}:{}),
-    ...(project ? {project: {action:project.action,target:project.target,...(project.raised!==undefined?{raised:project.raised}:{})}} : {}),
+    ...(v.lineage ? { lineage: v.lineage } : {}),
     ...(v.edit!==undefined ? {edit:v.edit} : {}),
     ...(v.editSerial!==undefined ? {editSerial:v.editSerial} : {}),
     ...(expect ? {expect: {action:expect.action,target:expect.target,

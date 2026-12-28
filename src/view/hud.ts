@@ -21,6 +21,7 @@ import { TYPES, duration } from '../game/content'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
+import { LineagePicker } from './lineagePicker'
 import { LegendHud } from './legendHud'
 import { Overview, mapLauncher, overviewMarkup } from './overview'
 import {Office,buildingTools,type FieldCommand} from './office'
@@ -61,7 +62,7 @@ export class Hud {
   // The canvas and all fixed HUD panels share CSS pixel coordinates.
   private watchPanels() {
     const panels = this.root.querySelectorAll<HTMLElement>(
-      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice',
+      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage',
     )
     const observer = new ResizeObserver(() => {
       if (this.maskObserver !== observer) return
@@ -79,12 +80,10 @@ export class Hud {
   overview?:Overview
   finds?: Finds
   legends?: LegendHud
-  issue?:(cmd:FieldCommand | Pick<Input,'style'|'awaken'|'invoke'>)=>void
+  lineage?: LineagePicker
+  issue?:(cmd:FieldCommand | Pick<Input,'style'|'awaken'|'invoke'|'lineage'>)=>void
   supply?:SupplyCard
   skills?:SkillBar
-  switchSite() { this.progress?.switchSite() }
-  projects(open: boolean) { this.progress?.projects(open) }
-  project(index: number) { return this.progress?.project(index) }
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
   constructor(root: HTMLElement) {
     this.root = root
@@ -159,7 +158,7 @@ export class Hud {
     this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
     this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.overview=size?new Overview(this.root,me,dispatch=>this.issue?.({dispatch})):undefined
-    this.progress=size?new Progress(this.root,me,project=>this.issue?.({project})):undefined
+    this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
     const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
@@ -177,6 +176,7 @@ export class Hud {
     this.supply=size?new SupplyCard(this.root,me):undefined
     this.skills=new SkillBar(this.root,me,style=>this.issue?.({style}))
     this.legends=size?new LegendHud(this.root, me, cmd=>this.issue?.(cmd)):undefined
+    this.lineage=size?new LineagePicker(this.root, me, lineage=>this.issue?.({lineage})):undefined
     if (size) this.watchPanels()
     const era = size
       ? SIDES.map((s) => {
@@ -187,7 +187,7 @@ export class Hud {
           }
         })
       : []
-    this.panels=size ? ['#field-book','#office','#choices','#skill-info','#supply-info','#find-card'].map(find) : []
+    this.panels=size ? ['#field-book','#office','#skill-info','#supply-info','#find-card'].map(find) : []
     const pin = find('.pin'),
       pinName = find('.pin-name')
     const parties=size?new SquadHud(this.root):null
@@ -287,7 +287,9 @@ export class Hud {
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
       this.skills?.update(f)
-      this.legends?.update(f, this.sidebar || !!this.overview?.open || tactics.active)
+      const panelBusy=this.sidebar || !!this.overview?.open || tactics.active
+      this.legends?.update(f, panelBusy)
+      this.lineage?.update(f,panelBusy,this.legends)
       autoButton.setAttribute('aria-pressed', String(auto))
       text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
       autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))

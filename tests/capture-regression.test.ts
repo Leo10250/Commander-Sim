@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {choices, economicPoint, structuresAt, wallOffsets, workingTech} from '../src/game/map'
+import {choices, economicPoint, structuresAt, wallOffsets, workingTech, worksOrder, online} from '../src/game/map'
 import {CAMPS,dist2,type Vec} from '../src/game/model'
 import {pack,unpack} from '../src/game/wire'
 import {preview} from '../src/view/insight'
@@ -63,24 +63,23 @@ test('a due wave obeys a freshly demolished training ground and both previews co
 })
 
 for(const kind of ['archer','scout','warrior','artillery'] as const) {
-  test('crew eligibility and suspended specialist training with a sole '+kind,()=>{
+  test('crew eligibility and permanent specialist training with a sole '+kind,()=>{
     const {game,b,blue,tick,input,left}=field()
     b.creatures=[]
     Object.assign(blue,{era:2,points:170,path:'modern',primary:'industry',phase:2})
-    b.land.add(0,-1,'foundry',{x:120,y:600},true)
-    const final=b.land.add(0,-1,'factory',{x:220,y:600},true)
+    const post=b.land.add(0,-1,'barracks',{x:220,y:600},true)
     for(const u of left.slice(1))u.hp=0
     game.army.reserves[0]=0
     const u=left[0]
     b.train(u,kind)
     if(kind==='archer') input({pin:true})
-    if(kind==='artillery') { b.land.hit(final,99999,1); blue.native=true }
+    if(kind==='artillery') { b.land.hit(post,99999,1); blue.native=true }
     tick(12)
     assert.equal(blue.crew,kind==='warrior'?0:-1)
     blue.points=229
     tick(185)
     assert.equal(u.kind,kind==='warrior'?'tank':kind)
-    if (kind==='artillery') assert.equal(workingTech(b,0),1)
+    if (kind==='artillery') assert.equal(workingTech(b,0),2)
     if (kind==='archer') {
       assert.equal(blue.major,-1)
       input({pin:true})
@@ -111,9 +110,17 @@ for (const [start,target] of [[{x:720,y:930},-1],[{x:720,y:530},4],[{x:1542,y:16
     }
     Object.assign(left[0],start)
     Object.assign(hero,{x:720,y:1660})
-    input({project:{action:'lodge',target}})
-    for(let i=0;i<60&&blue.phase===0;i++)tick(60)
+    input({works:worksOrder(b,target,'barracks')})
+    tick()
+    const barracks=structuresAt(b,0,target).find(p=>p.kind==='barracks')!
+    assert.equal(barracks.worker,0)
+    input({lineage:'savage'})
+    tick()
     assert.equal(blue.phase,1)
     assert.equal(blue.primary,'savage')
+    assert.equal(barracks.worker,0)
+    for(let i=0;i<60&&!online(barracks);i++)tick(60)
+    assert(online(barracks))
+    assert.equal(barracks.worker,-1)
   })
 }

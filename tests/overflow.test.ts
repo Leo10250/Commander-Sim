@@ -149,8 +149,7 @@ test('a saturated siege also transports a full release history, timers and the t
     m.auto = m.improve = m.paused = m.available = true
     m.blocked = Object.fromEntries(Array.from({ length: 66 }, (_, i) => [i, 11.9]))
     m.recovery = Object.fromEntries(b.loot.map((l, i) => [l.id, i % 4]))
-    t.pending = { action: 'observatory', target: 4 + s, raised: game.tick - 60 }
-    t.commitAt = game.tick + 90
+    Object.assign(t, { phase: 3, primary: 'industry', path: 'alien', secondary: 'arcane', chosenAt: game.tick - 60 })
     m.queue[b.buildings.findIndex((p) => p.owner === s && p.kind === 'bastion')] = 'first'
   }
   for (const s of SIDES) {

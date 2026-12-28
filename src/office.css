@@ -136,8 +136,8 @@
 #office .work-site .alarm {color:#ffba94}
 #office .work-site .hearth {color:#ffda88}
 #office .work-site button { padding-inline:.42em;max-width:40% }
-#office .work-tabs { display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px }
-#office .work-tabs:has(.explore) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#office .work-tabs { display:grid;grid-template-columns:1fr 1fr;gap:4px }
+#office .work-tabs:has(.explore) { grid-template-columns:repeat(3,minmax(0,1fr)) }
 #office .work-tabs button.explore { color:var(--sea);border-color:#66b6b2;background:#143839 }
 #office .work-tabs button { color:var(--muted);background:#102638 }
 #office .work-tabs button[aria-pressed=true] { color:var(--paper);background:#2c495f }
@@ -325,5 +325,4 @@
 }
 @media (max-height:540px) {
   #hud.basin-hud #office { --office-gap:1px;padding-block:3px }
-  #office:has(.work-banner time) .work-tabs { display:none }
 }

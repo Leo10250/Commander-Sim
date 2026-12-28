@@ -4,13 +4,11 @@ import {
   majorFor,
   type TeamView,
   FAMILIES,
-  PATHS,
-  LANDMARKS,
-  FINALS,
+  TECHNIQUES,
+  isProject,
   TYPES,
   type Building,
   type Kind,
-  type Family,
   type Path,
   type Creature,
   type SiteName,
@@ -41,11 +39,11 @@ const unknown = () => say('Unknown', '尚未遇见')
 const instruction = (k: Shelf) => {
   if (k === 'cultures')
     return say(
-      'Build a landmark, awaken a relic or meet a rival civilization.',
-      '建成文明地标、唤醒奇珍，或在战场上遇见对手的文明。',
+      'Choose a civilization, branch or technique as your army advances. Meet rivals to learn their choices.',
+      '晋级时选择文明、分支和辅修科技，或在战场上遇见对手的文明。',
     )
   if (k === 'discoveries')
-    return say('Complete a discovery with V during a battle.', '在战斗中按 V 完成一次研究。')
+    return say('Awaken a relic or study battlefield loot with V.', '觉醒奇珍，或在战斗中按 V 研究战利品。')
   if (k === 'buildings')
     return say('Complete a structure or find one on the battlefield.', '建成一座建筑，或在战场上看见它。')
   if (k === 'troops')
@@ -61,14 +59,17 @@ function picture(k: Topic) {
     case 'places':
       return thumbnail(k === 'camp' ? 'capital' : (k as SiteName), k === 'camp' ? 0 : -1, 1)
     case 'cultures': {
-      if (isLegend(k)) return miniFigure(LEGEND_TROOP[k])
-      const i = FAMILIES.indexOf(k as Family)
-      return thumbnail(i < 0 ? FINALS[PATHS.indexOf(k as Path)] : LANDMARKS[i], 0, 3)
+      if (isProject(k)) {
+        const i = TECHNIQUES.findIndex(technique => technique === k)
+        return miniFigure((['armored', 'tempest', 'furyAxe'] as const)[i])
+      }
+      const i = FAMILIES.findIndex(family => family === k)
+      return miniFigure(i < 0 ? majorFor(k as Path) : (['knight', 'mage', 'orc'] as const)[i])
     }
     case 'creatures':
       return miniFigure(k as Creature, 0, true)
     case 'discoveries':
-      return findPortrait(k as Find, 0)
+      return isLegend(k) ? miniFigure(LEGEND_TROOP[k]) : findPortrait(k as Find, 0)
   }
 }
 const command = (cmd: string, text: string, name = '', attr = '') =>
@@ -110,7 +111,7 @@ export class Library {
       )
       topic =
         site?.name ??
-        works?.kind ??
+        (works && !isProject(works.kind) ? works.kind : undefined) ??
         (PIERS.some((p) => dist2(h, p) < 105 ** 2)
           ? 'ferry'
           : CAMPS.some((p) => dist2(h, p) < 110 ** 2)

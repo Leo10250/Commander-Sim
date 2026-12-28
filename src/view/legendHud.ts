@@ -1,7 +1,8 @@
-import { LEGEND_COOLDOWN, LEGEND_TROOP, type RelicOffer } from '../game/content'
+import { LEGEND_COOLDOWN, LEGEND_TROOP, type Family, type RelicOffer } from '../game/content'
 import { details } from './legendDetails'
 import type { Frame, Input, Side } from '../game/model'
-import { t } from '../i18n'
+import { t, zh } from '../i18n'
+import { synergyLabel, synergyText } from '../game/combinations'
 import { miniFigure } from './basinArt'
 import { say } from './insight'
 import './legendHud.css'
@@ -25,9 +26,9 @@ function crest(id: keyof typeof glyphs) {
 }
 
 const cooldown = () => LEGEND_COOLDOWN / 60 + t('sec')
-function choice(offer: RelicOffer, side: Side) {
+function choice(offer: RelicOffer, side: Side, primary: Family | null) {
   const source = {
-    ruins: say('Ancient ruins', '远古遗迹'),
+    ruins: say('Sacred site', '圣地'),
     battle: say('Spoils of war', '战场奇珍'),
     expedition: say('Expedition', '远征队'),
   }[offer.source]
@@ -38,12 +39,13 @@ function choice(offer: RelicOffer, side: Side) {
       <span class="legend-title">${crest(id)}<strong>${name}</strong></span>
       <span class="legend-unit">${miniFigure(troop, side)}<b>${t(troop)}</b><span>${trait}</span></span>
       <span class="legend-cast"><b>H · ${power}</b>${effect}</span>
-      <span class="legend-commit"><kbd>${i ? 'U' : 'Y'}</kbd>${say('Awaken', '觉醒')} ›</span>
+      <span class="legend-commit"><kbd>${i ? 'U' : 'Y'}</kbd>${say('Bind relic', '绑定奇珍')} ›</span>
     </button>`
   })
-  return `<header>${crest('relic')}<span>${source}<b>${say('Rare discovery', '稀有发现')}</b></span>
+  return `<header>${crest('relic')}<span>${source}<b>${say('Choose a relic', '选择奇珍')}</b></span>
       <button type="button" data-relic="later">${say('Later', '稍后')} <kbd>H</kbd></button></header>
-    <p>${say('Choose once this battle. Transform about 20% of your army. H recharges in ', '本局只能觉醒一次。约五分之一的军队将转化为专属兵种。H 技能冷却 ')}${cooldown()}${say('.', '。')}</p>
+    <p>${say('One relic for any civilization · 20% elite troops', '任选一件 · 适用于所有文明 · 约 20% 专属兵')} · H ${cooldown()}</p>
+    ${primary ? `<div class="relic-synergy"><b>${t(primary)} + ${synergyLabel(primary,zh)}</b> ${synergyText(primary,zh)}</div>` : ''}
     ${paths.join('')}`
 }
 
@@ -54,6 +56,8 @@ export class LegendHud {
   private timer: HTMLElement
   private offer?: RelicOffer
   private expanded = false
+  private lastCast = 0
+  private primary?: Family | null
 
   constructor(
     root: HTMLElement,
@@ -108,17 +112,20 @@ export class LegendHud {
     } else if (this.skill.dataset.ready === 'true') this.send({ invoke: true })
   }
   update(frame: Frame, busy: boolean) {
-    const { relic, legend } = frame.basin!.teams[this.side]
+    const { relic, legend, primary } = frame.basin!.teams[this.side]
     if (!legend && !relic) return
     if (relic) {
       if (this.offer?.since !== relic.since) {
         this.offer = relic
         this.expanded = true
-        this.panel.innerHTML = choice(relic, this.side)
         this.skill.hidden = false
         this.skill.innerHTML = `${crest('relic')}<span>${say('Relic', '奇珍')}</span><kbd>H</kbd>`
-        this.skill.title = say('Choose your civilization', '选择觉醒文明')
+        this.skill.title = say('Choose a relic for any civilization', '为任意文明选择奇珍')
         this.skill.setAttribute('aria-controls', this.panel.id)
+      }
+      if (this.primary !== primary) {
+        this.primary = primary
+        this.panel.innerHTML = choice(relic, this.side, primary)
       }
       const reveal = this.expanded && !busy
       if (this.panel.hidden === reveal) {
@@ -130,22 +137,25 @@ export class LegendHud {
     if (!legend) return
     const { id, since, ready } = legend
     const skill = this.skill
-    if (skill.dataset.legend !== id) {
+    if (skill.dataset.legend !== id || primary !== this.primary) {
+      this.primary = primary
       this.offer = undefined
       this.panel.hidden = true
       const { name, short, power, effect } = details(id)
+      const special = primary ? ' + ' + synergyLabel(primary, zh) : ''
+      const bonus = primary ? `<strong>${t(primary)}${special}</strong>${synergyText(primary,zh)}` : ''
       skill.hidden = false
       skill.dataset.legend = this.notice.dataset.legend = id
       skill.removeAttribute('aria-expanded')
       skill.removeAttribute('aria-controls')
-      skill.setAttribute('aria-label', `${name} · H · ${power}`)
+      skill.setAttribute('aria-label', `${name} · H · ${power}${special}`)
       skill.removeAttribute('title')
       skill.innerHTML = `${crest(id)}<span>${short}</span><kbd>H</kbd>
         <span role="tooltip"><b>${name} · ${t(LEGEND_TROOP[id])}</b>
-        <strong>H · ${power} · ${cooldown()}</strong>${effect}</span>`
+        <strong>H · ${power} · ${cooldown()}</strong>${effect}${bonus}</span>`
       skill.append(this.timer)
-      this.notice.innerHTML = `${crest(id)}<b>${name}</b>
-        <span>${t(LEGEND_TROOP[id])} · H · ${power}</span>`
+      if (!legend.cast) this.notice.innerHTML = `${crest(id)}<b>${name}</b>
+        <span>${t(LEGEND_TROOP[id])} · H · ${power}${special}</span>`
     }
     const hero = frame.heroes[this.side]
     const left = Math.ceil((ready - frame.tick) / 60)
@@ -156,6 +166,13 @@ export class LegendHud {
       skill.dataset.ready = String(!timer)
       skill.setAttribute('aria-disabled', String(!!timer))
     }
-    this.notice.hidden = frame.tick - since > 250
+    if (legend.cast && legend.cast !== this.lastCast) {
+      this.lastCast = legend.cast
+      const { power, name } = details(id)
+      const bonus = legend.family
+      this.notice.innerHTML = `${crest(id)}<b>${power}${bonus ? ' + ' + synergyLabel(bonus, zh) : ''}</b>
+        <span>${bonus ? t(bonus) + ' · ' + synergyText(bonus, zh) : name}</span>`
+    }
+    this.notice.hidden = legend.cast ? frame.tick - legend.cast > 138 : frame.tick - since > 250
   }
 }

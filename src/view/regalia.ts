@@ -2,7 +2,7 @@ import type { Family, Path, TeamView } from '../game/content'
 import type { Side } from '../game/model'
 import { colors, darks, lights, rect, stamp, type Brush, type Pose } from './art'
 
-// Appearance follows the last *completed* landmark. Every living slot,
+// Appearance follows the confirmed civilization and branch. Every living slot,
 // including the current soldier, changes uniform on the same frame.
 type Realm = Pick<TeamView, 'phase' | 'primary' | 'path'>
 type Kit = Family | Path | 'steel'

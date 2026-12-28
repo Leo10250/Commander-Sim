@@ -13,6 +13,7 @@ import './library.css'
 import './rooms.css'
 import './legibility.css'
 import './compact.css'
+import './view/lineage.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
@@ -119,7 +120,18 @@ const controls = new Controls(field, {
       return true
     }
     if (hud.overview?.key(key,repeat,backwards)) return true
+    if (key==='KeyC' && hud.lineage?.available) {
+      if (!repeat) {
+        library.close()
+        hud.office?.close()
+        hud.finds?.close()
+        hud.legends?.close()
+        hud.lineage.toggle()
+      }
+      return true
+    }
     if (hud.legends?.key(key,repeat)) return true
+    if (hud.lineage?.key(key,repeat)) return true
     if(key==='KeyL'){hud.office?.close();hud.finds?.close()}
     if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
@@ -133,12 +145,6 @@ const controls = new Controls(field, {
   review,
   edit,
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
-  projects: (open) => hud.projects(open),
-  projectSite: () => hud.switchSite(),
-  choose: (i) => {
-    const project = hud.project(i)
-    if (project) controls.action({ project })
-  },
   zoom: (by) => world?.zoomBy(by),
   point: (x, y) => world?.point(x, y),
   aim: (x, y) => world?.aim(x, y) ?? 0,
@@ -810,6 +816,15 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if (el.dataset.lineage || el.dataset.civ) {
+    if (!active() || controls.choosing || tactics.active) return
+    if(e.detail) el.blur()
+    sound.click()
+    if(el.dataset.lineage) hud.lineage?.preview(el.dataset.lineage)
+    else if(el.dataset.civ==='confirm') hud.lineage?.confirm()
+    else hud.lineage?.toggle()
+    return
+  }
   if (el.dataset.relic || el.dataset.awaken) {
     if (!active() || controls.choosing || tactics.active) return
     if (e.detail) el.blur()
@@ -903,12 +918,6 @@ document.addEventListener('click', (e) => {
       if (act==='guidance') guidance.toggle()
       else guidance.reset()
       draw()
-      break
-    case 'project-site':
-      hud.switchSite()
-      break
-    case 'landmark':
-      controls.choose(Number(el.dataset.index))
       break
     case 'pin':
       controls.action({ pin: true })

@@ -1,9 +1,10 @@
 import { recoveryCrew, reservedMajor } from '../game/discoveries'
 import { isSupport, type Site } from '../game/content'
-import { captureNeeded, keyVillage, nextProjects, remotePlots, SITE_RADIUS, town, workingTech } from '../game/map'
+import { lineageOptions } from '../game/lineage'
+import { captureNeeded, keyVillage, SITE_RADIUS, town } from '../game/map'
 import { CAMPS, CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { save, setting, t } from '../i18n'
-import { join, say, siteName } from './insight'
+import { join, say } from './insight'
 
 // Closing a panel is disruptive. A contested flag, a far-off raid, or
 // crossing an ordinary warning at full health is not cause to steal focus.
@@ -137,10 +138,8 @@ class Guidance {
     if (support&&team.pin&&allow('charge') && !this.chargedAfterPin)
       return offer('charge',say('3 advances infantry · Hold 1 to recall all','3 步兵冲锋 · 长按 1 全军归队'))
     const id=(['family','branch','outside'] as const)[team.phase]
-    if (id && allow(id) && !team.commitAt && team.available && nextProjects(team).length && workingTech(v,s)===team.phase) {
-      const opts=remotePlots(v,s,h)
-      if (opts.length) return offer(id,join(siteName(v,opts[0].target),say('Tap F here or hold F anywhere','到地基按 F 或随处长按 F')),opts[0])
-    }
+    if (id && allow(id) && lineageOptions(team).length)
+      return offer(id, say('C to choose your path anywhere', '随时按 C 选择文明路线'))
     if (team.era>=2 && allow('siege') && f.count[s]) return offer('siege',say('Protect rams to break gates','掩护冲车撞破城门'))
     if (team.path && team.era>=2 && team.phase>=2 && allow('major') && !team.native && team.crew<0 && team.major===-1) return offer('major',say('Keep a crew free for Era IV','留出一名士兵供时代 IV 出战'))
     return ''

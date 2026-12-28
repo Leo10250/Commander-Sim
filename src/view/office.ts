@@ -14,13 +14,10 @@ import {
   reward,
 } from './expedition'
 import {
-  keyVillage,
-  remotePlots,
   online,
   producer,
   editable,
   worksOrder,
-  cancelProjectOrder,
   buildTime,
   structureHealth,
   shotRange,
@@ -59,7 +56,7 @@ import { thumbnail } from './scenery'
 import { t } from '../i18n'
 
 export { buildingTools } from './workCards'
-export type FieldCommand = Pick<Input, 'works' | 'project' | 'dispatch' | 'discover'>
+export type FieldCommand = Pick<Input, 'works' | 'dispatch' | 'discover'>
 type Task = FieldCommand | undefined
 type Mode = 'normal' | 'protect' | 'manage' | 'upgrade' | 'explore'
 const available = (n: number) => say('Upgrade', '升级') + ' ↑ ' + n
@@ -73,7 +70,6 @@ const policy = [
   'repairOn',
   'repairOff',
   'upgradeOff',
-  'cancelProject',
 ]
 const regions = [
   '.work-policies, .work-count',
@@ -264,7 +260,8 @@ export class Office {
         return
       }
     }
-    this.go(ALL_SITES)
+    // B leads straight to a useful build list. Only urgent repairs interrupt it.
+    this.go(prev && crisis ? ALL_SITES : localSite(this.f, this.s))
   }
   // A map tap previews an action, so an idle click no longer silently
   // spends 15 percent of the army. T continues to aim over the entire map.
@@ -437,14 +434,6 @@ export class Office {
             )
       return this.go(site, service ? 'service' : 'build', slot < 0 ? '' : 'p' + slot)
     }
-    if (what === 'tech') {
-      const here = localSite(f, s)
-      const target =
-        here === -1 || v.sites[here]?.name === 'outpost' || keyVillage(v.sites[here])
-          ? here
-          : (remotePlots(v, s, f.heroes[s])[0]?.target ?? -1)
-      return this.go(target, 'tech')
-    }
     if (!this.open) return
     if (what === 'close') return void this.close()
     if (what === 'all' || what === 'reviewBack') return this.go(ALL_SITES)
@@ -463,13 +452,13 @@ export class Office {
     }
     if (what === 'lead') return this.go(Number(key))
     if (what === 'reviewSite') return this.go(i, this.tab, '', this.mode)
-    if (what === 'tab') {
+    if (what === 'tab' && (key === 'build' || key === 'service')) {
       const target = i === ALL_SITES && key !== 'service' ? -1 : i
       const tier =
         key === 'service'
           ? upgrades(v, s).find((slot) => target === ALL_SITES || v.buildings[slot].site === target)
           : undefined
-      return this.go(target, key as Tab, tier === undefined ? '' : 'u' + tier)
+      return this.go(target, key, tier === undefined ? '' : 'u' + tier)
     }
     if (what === 'queue')
       return this.go(ALL_SITES, 'service', '', this.mode === 'manage' ? 'normal' : 'manage')
@@ -543,12 +532,7 @@ export class Office {
     }
     if (!f.heroes[s].hp) return
     if (policy.includes(what)) {
-      this.launch({
-        works:
-          what === 'cancelProject'
-            ? cancelProjectOrder(v, s)
-            : worksOrder(v, -1, what as WorksOrder['action']),
-      })
+      this.launch({ works: worksOrder(v, -1, what as WorksOrder['action']) })
       return
     }
     if (what === 'prioritize' || what === 'skipWork') {
@@ -671,29 +655,15 @@ export class Office {
     const previousIndex = this.rows.findIndex((row) => row.key === this.subject)
     this.current = this.task = undefined
     this.rows = []
-    const commitment = team.pending && team.commitAt > f.tick
-    const choice = commitment
-      ? join(t(team.pending!.action), siteName(v, team.pending!.target), say('Locks in', '锁定倒计时')) +
-        '<time></time>' +
-        place(say('Cancel', '取消'), 'cancelProject', off(busy || !f.heroes[s].hp))
-      : ''
-    // Keep Cancel mounted while the host clock counts down. Replacing a
-    // pressed button every 100 ms can swallow a deliberate trackpad click.
-    if (choice) {
-      this.patch('work-banner', choice)
-      this.node('work-banner').querySelector('time')!.textContent =
-        ((team.commitAt - f.tick) / 60).toFixed(1) + t('sec')
-    }
     if (this.mode !== 'normal') {
       this.patch('work-rows', this.mode === 'explore' ? leadCards(f, s, i) : '')
       this.patch(
         'work-banner',
-        choice ||
-          (this.mode === 'explore'
-            ? site.spent
-              ? say('Flag control · Reward already claimed', '仍可争夺旗帜 · 奖励已领取')
-              : say('First capture gets the reward', '首次占领可领取奖励')
-            : ''),
+        this.mode === 'explore'
+          ? site.spent
+            ? say('Flag control · Reward already claimed', '仍可争夺旗帜 · 奖励已领取')
+            : say('First capture gets the reward', '首次占领可领取奖励')
+          : '',
       )
       if (expedition) return this.expedition()
       return this.management(support)
@@ -728,20 +698,12 @@ export class Office {
       : canBuild
         ? lineFor(f, s, i, this.tab, this.swap)
         : ''
-    this.patch('work-banner', choice || hint)
+    this.patch('work-banner', hint)
     this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all)).join(''))
     if (ferry) this.ferry()
     else if (chosen) this.card(chosen)
     else {
-      const text =
-        this.tab === 'tech'
-          ? join(
-              say('Development complete', '文明发展已完成'),
-              ...[team.primary, team.path, team.secondary].map((k) => (k ? t(k) : '')),
-            )
-          : all
-            ? say('Nothing needs work', '所有工作已完成')
-            : say('No buildings here', '此处尚无建筑')
+      const text = all ? say('Nothing needs work', '所有工作已完成') : say('No buildings here', '此处尚无建筑')
       this.detail(
         '<b>' + text + '</b> ' + art(all ? 'capital' : 'outpost', era, s),
         say('Choose a building', '选择建筑'),

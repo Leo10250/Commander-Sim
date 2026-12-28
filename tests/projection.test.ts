@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { field } from './fixture'
 import { pack, packSeats, unpack } from '../src/game/wire'
 import { foe } from '../src/game/model'
+import { MILESTONES } from '../src/game/content'
 import { choices, worksOrder, activeTechnique, economicPoint, online, PIERS } from '../src/game/map'
 import { crossingPlan } from '../src/game/ferry'
 import { solid } from '../src/game/rampart'
@@ -10,37 +11,40 @@ import { offers, spent } from '../src/game/discoveries'
 
 for (const s of [0, 1] as const) {
   const e = foe(s)
-  test('only the issuing player receives an uncommitted choice, edit or ferry target · ' + s, () => {
+  test('focus, rejected choices, edits and ferry targets stay private while confirmed choices are instant and public · ' + s, () => {
     const { game, b, tick, input } = field(100)
     const team = b.teams[s]
     b.creatures = []
     team.points = 100
     tick(8)
-    const p = choices(b, s).find((o) => o.action === 'sanctuary' && o.target === -1)!
+    const p = choices(b, s).find((o) => o.action === 'barracks' && o.target === -1)!
     Object.assign(game.heroes[s], { x: p.x, y: p.y })
     tick(12)
-    input({ interact: true, expect: { action: p.action, target: p.target } }, s)
-    tick(4)
-    const active = team.commitAt
-    assert(active > game.tick)
+    input({ lineage: 'mythic' }, s)
+    tick()
+    assert.equal(team.primary, null)
     game.emit('siege', s, p)
     const frames = packSeats(game).map(unpack)
     const open = frames[s].basin!.teams[s],
       enemy = frames[e].basin!.teams[s]
-    assert.equal(open.focus?.action, 'sanctuary')
-    assert.equal(open.commitAt, active)
-    assert.equal(open.note, 'queued')
+    assert.equal(open.focus?.action, 'barracks')
+    assert.equal(open.note, 'choiceLocked')
     assert.equal(enemy.focus, null)
     assert.equal(enemy.note, null)
     assert.equal(enemy.action, null)
-    assert.equal(enemy.commitAt, 0)
     assert(!enemy.primary)
-    assert.equal(team.commitAt, active)
     assert(frames[s].fx.length)
     assert.deepEqual(frames[e].fx, frames[s].fx)
     assert.deepEqual(frames[e].armies, frames[s].armies)
-    tick(active - game.tick + 8)
-    assert.equal(unpack(pack(game, e)).basin!.teams[s].primary, 'arcane')
+    const buildings = b.buildings.length
+    input({ lineage: 'arcane' }, s)
+    tick()
+    for (const packet of packSeats(game)) {
+      const shown = unpack(packet).basin!.teams[s]
+      assert.equal(shown.primary, 'arcane')
+      assert.equal(shown.chosenAt, game.tick)
+    }
+    assert.equal(b.buildings.length, buildings)
     b.sites[3].owner = s
     input({ works: worksOrder(b, 3, 'sail') }, s)
     tick(6)
@@ -125,9 +129,10 @@ for (const s of [0, 1] as const) {
     site.owner = e
     b.teams[e].era = 2
     b.teams[e].points = 170
-    game.tick = 60 * 111
+    // Leave time for the capture and full repair before the next era.
+    game.tick = 60 * MILESTONES[1]
     b.teams[s].era = 1
-    b.teams[s].points = 111
+    b.teams[s].points = MILESTONES[1]
     const old = b.land.add(e, i, 'castle', { x: site.x + (s ? -148 : 148), y: site.y - 12 }, true)
     const slot = b.buildings.indexOf(old)
     Object.assign(game.heroes[s], { x: site.x, y: site.y })
@@ -147,21 +152,28 @@ for (const s of [0, 1] as const) {
     assert.equal(old.kind, 'fort')
     assert.equal(old.max, 2120)
   })
-  test('disable a secondary effect without arresting branch training · ' + s, () => {
-    const { b } = field(40)
+  test('a disabled or destroyed building cannot remove acquired armor or branch training · ' + s, () => {
+    const { b, tick, input } = field(40)
     const t = b.teams[s],
       u = b.units(s)[0]
-    Object.assign(t, { phase: 3, era: 3, primary: 'arcane', path: 'dragon', secondary: 'industry' })
-    const p = b.land.add(s, -1, 'plating', { x: 500, y: 700 }, true)
+    Object.assign(t, { era: 3, points: MILESTONES[3] })
+    for (const lineage of ['arcane', 'mythic', 'plating'] as const) {
+      input({ lineage }, s)
+      tick()
+    }
+    b.train(u, 'warrior')
+    const p = b.land.add(s, -1, 'barracks', { x: 500, y: 700 }, true)
     assert.equal(activeTechnique(b, s), 'industry')
     assert.equal(b.fight.defend(u, 100, p), 85)
     b.land.disable(p, 2)
-    assert.equal(b.fight.defend(u, 100, p), 100)
+    assert.equal(b.fight.defend(u, 100, p), 85)
     p.down = 0
     assert.equal(b.fight.defend(u, 100, p), 85)
     b.land.hit(p, 9999, e)
-    assert.equal(activeTechnique(b, s), null)
-    assert.equal(b.fight.defend(u, 100, p), 100)
+    assert.equal(activeTechnique(b, s), 'industry')
+    assert.equal(t.path, 'mythic')
+    assert.equal(t.phase, 3)
+    assert.equal(b.fight.defend(u, 100, p), 85)
   })
   for (const study of [true, false])
     test('a same-role recruit cannot consume a reward · ' + s + ' / ' + study, () => {

@@ -3,7 +3,7 @@ import { LEGENDS, LEGEND_TROOP, TYPES, type Legend, type RelicOffer, type Scenar
 import { dist2, type Input, type Side } from './model'
 
 // Separate stream from calendar, AI and combat. Both sides get a real choice
-// and no two opponents in one match can emerge with the same civilization.
+// and opponents draw different relics even if they choose the same civilization.
 function draw(seed: number) {
   let state = Math.imul(seed ^ 0x71ec4a27, 0x9e3779b1)
   const next = () => {

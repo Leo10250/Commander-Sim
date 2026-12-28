@@ -1,24 +1,22 @@
 import { test, expect } from '@playwright/test'
 import type { Battle } from '../src/game/battle'
-import { FAMILIES, FINALS, LANDMARKS, PATHS, family, type Path } from '../src/game/content'
+import { family, type Family, type Path } from '../src/game/content'
 import { pair, observe, fixture, state, fight, shot } from './players'
 
-type PathSpec = { parent: string; first: string; path: string; second: string }
+type PathSpec = { parent: Family; path: Path }
 function route(path: Path): PathSpec {
   const parent = family(path)
-  return { parent, first: LANDMARKS[FAMILIES.indexOf(parent)], path, second: FINALS[PATHS.indexOf(path)] }
+  return { parent, path }
 }
-// Let the host conduct real training. Only ownership and elapsed pre-round
+// Let the host conduct real training. Only choices and elapsed pre-round
 // time are staged. All pictures and controls come from the normal renderers.
 function muster(battle: Battle, choices: PathSpec[]) {
   const b = battle.basin!
   b.creatures = []
   for (const s of [0, 1] as const) {
-    const { parent, first, path, second } = choices[s]
-    Object.assign(b.teams[s], { primary: parent, path, phase: 2, era: 3, points: 228 })
+    const { parent, path } = choices[s]
+    Object.assign(b.teams[s], { primary: parent, path, secondary: parent === 'industry' ? 'arcane' : 'industry', phase: 3, era: 3, points: 228 })
     const west = (x: number) => (s ? 3320 - x : x)
-    b.land.add(s, -1, first as 'foundry', { x: west(113), y: 602 }, true)
-    b.land.add(s, -1, second as 'factory', { x: west(210), y: 602 }, true)
     Object.assign(battle.heroes[s], { x: west(472), y: 930 })
     b.units(s)[3].merit = 12
     b.units(s)[4].merit = 4
@@ -28,8 +26,7 @@ function muster(battle: Battle, choices: PathSpec[]) {
     battle.advance(false)
     battle.fx.length = 0
   }
-  for (const s of [0, 1] as const)
-    b.teams[s].completion = { at: battle.tick - 30, kind: choices[s].second as 'factory', repair: true }
+  for (const s of [0, 1] as const) b.teams[s].chosenAt = battle.tick - 30
 }
 for (const [blue, red, n, expectCount] of [
   ['modern', 'alien', 40, '33 / 39'],
@@ -47,7 +44,7 @@ for (const [blue, red, n, expectCount] of [
     await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(opening + 10)
     const supply = (p: typeof h) => p.locator('#supply-info')
     for (const p of [h, g]) {
-      await expect(p.locator('#modernizing')).toContainText(p === h ? 'Equipp' : '换装')
+      await expect(p.locator('#modernizing')).toContainText(p === h ? 'Specialists' : '已转训的专属兵种')
       await p.keyboard.press('z')
     }
     await expect(supply(h)).toContainText('Branch')

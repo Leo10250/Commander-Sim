@@ -23,12 +23,11 @@ function siege(game: Battle, gates: [number, 0 | 1, Vec][]) {
       points: 228,
       primary: s ? 'arcane' : 'industry',
       path: s ? 'mythic' : 'modern',
-      phase: 2,
+      phase: 3,
+      secondary: 'savage',
       native: true,
       horn: 100,
     })
-    b.land.add(s, -1, s ? 'sanctuary' : 'foundry', { x: s ? 3207 : 113, y: 602 }, true)
-    b.land.add(s, -1, s ? 'roost' : 'factory', { x: s ? 3110 : 210, y: 602 }, true)
     const x = s ? 1170 : 1010
     Object.assign(h, { x, y: 819 })
     const roles = (

@@ -18,6 +18,7 @@ export type Armor = (typeof ARMORS)[number]
 export type Specialty = (typeof CLASSES)[number]
 export type Family = (typeof FAMILIES)[number]
 export type Path = (typeof PATHS)[number]
+export type Lineage = Family | Path | (typeof TECHNIQUES)[number]
 export type Loadout = { weapon: Weapon; armor: Armor; specialty: Specialty }
 export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
@@ -200,7 +201,7 @@ export type RelicOffer = {
   since: number
   source: 'ruins' | 'battle' | 'expedition'
 }
-export type Legacy = Vec & { id: Legend; since: number; cast: number; ready: number }
+export type Legacy = Vec & { id: Legend; family?: Family; since: number; cast: number; ready: number }
 export const DISCOVERIES = ['taming','arsenal','warband','lostArts','earthbreak','bloodRite'] as const
 export type Find = typeof DISCOVERIES[number]
 export type Unearthed = Exclude<Find,'bloodRite'>
@@ -411,7 +412,8 @@ export type TeamView = {
   primary: Family | null
   path: Path | null
   secondary: Family | null
-  /** Completed landmarks. An announced choice can still be under construction. */
+  /** Confirmed decisions in order: civilization, branch, borrowed technique. */
+  chosenAt?: number
   phase: number
   commitAt: number
   pending?: ProjectOrder

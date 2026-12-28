@@ -10,7 +10,7 @@ import { fieldName, homeMark, isLead, leads, localActivity, ownerText } from './
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 export const place = (label: string, act: string, attr = '', cls = '') =>
   `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`
-const tabs: Tab[] = ['build', 'service', 'tech']
+const tabs: Tab[] = ['build', 'service']
 
 export const buildingTools = () => `<nav id="build-launch">
  ${place(`<kbd>B</kbd>${mark}<span>${say('Build', '建造')}</span>`, 'open', 'aria-expanded="false" aria-controls="office"')}
@@ -171,15 +171,11 @@ export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgr
       const text =
         k === 'build'
           ? all
-            ? say('Build', '主营建造')
+            ? say('Build at camp', '主营建造')
             : say('Build', '建造')
-          : k === 'tech'
-            ? all
-              ? say('Paths', '文明地标')
-              : say('Civilization', '文明地标')
-            : count
-              ? say('Upgrades ↑', '升级 ↑') + count
-              : say('Upkeep', '修复升级')
+          : count
+            ? say('Upgrades ↑', '升级 ↑') + count
+            : say('Upkeep', '修复升级')
       return place(text, 'tab/' + k, pressed(k === selected))
     })
     .join('')
@@ -199,7 +195,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
       ? say('Contested', '争夺中')
       : site?.name === 'ferry' || isLead(site)
         ? say('Secured', '已占领')
-        : join(used.length + '/' + limit, used.length === limit && say('Full', '已满'))
+        : join(say('Plots ', '地块 ') + used.length + '/' + limit, used.length === limit && say('Full', '已满'))
   const forward = site && (keyVillage(site) || site.name === 'outpost')
   const rally =
     ours && forward
@@ -281,17 +277,12 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
     era = team.era
   if (editing >= 0)
     return join(say('Replace ', '改建 ') + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
-  if (tab === 'tech')
-    return join(
-      say('Separate slot', '独立地标位'),
-      say('II Family → III Branch → IV Technique', 'II 主系 → III 分支 → IV 辅修'),
-    )
   if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
   const full = structuresAt(v, s, i).length === plotLimit(i, era)
   return join(
     full
       ? say('Full · Pick a building to replace', '已满 · 可选择旧建筑改建')
-      : say('One of each kind per site', '每个据点限建同类建筑一座'),
+      : say('Combine types · One of each per site', '不同建筑可共存 · 同类每处限一座'),
     i >= 0 && era < 2 && say('+1 at III', 'III 加一位'),
   )
 }

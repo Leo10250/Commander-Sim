@@ -185,7 +185,7 @@ test('a raid favors mounted soldiers and drops its target if it turns into a new
 test('a production raid names the exact non-barracks target in both seats', () => {
   const { b, game, input, tick, left, blue } = field(100)
   b.creatures = []
-  const mark = b.land.add(1, -1, 'observatory', { x: 2880, y: 780 }, true)
+  const mark = b.land.add(1, -1, 'range', { x: 2880, y: 780 }, true)
   input({ dispatch: { x: mark.x, y: mark.y, slot: 1 } })
   tick(2)
   assert.equal(blue.squads[0]?.mission, 'raid')
@@ -194,7 +194,7 @@ test('a production raid names the exact non-barracks target in both seats', () =
   for (const i of [0, 1] as const) {
     const t = unpack(pack(game, i)).basin!.teams[0]
     assert.equal(t.squadNews?.event, 'sacked')
-    assert.equal(t.squadNews?.building, 'observatory')
+    assert.equal(t.squadNews?.building, 'range')
     assert.equal(t.squads[0]!.mission, 'return')
   }
 })

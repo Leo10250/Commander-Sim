@@ -58,13 +58,13 @@ const specialists: Record<
 }
 export function treats(k: Building, kind: Kind): boolean {
   if (!hospital(k)) return false
-  const service = services[k],
-    role = TYPES[kind]
+  const service = services[k]
   switch (service) {
     case 'ordinary':
       return ['warrior', 'axe', 'hunter', 'archer', 'shield', 'pike', 'builder'].includes(kind)
     case 'advanced':
-      return !machine(kind) && !role.major && !role.air && !treats('barracks', kind)
+      // Special troops and machines no longer have a physical landmark.
+      return !treats('barracks', kind)
     case 'machine':
       return machine(kind) && !specialists.alien.includes(kind)
     default:
@@ -72,7 +72,7 @@ export function treats(k: Building, kind: Kind): boolean {
   }
 }
 export const recoversMajor = (k: Building) =>
-  ['foundry', 'factory', 'observatory', 'mageTower', 'roost', 'warCamp', 'lair'].includes(k)
+  ['training', 'foundry', 'factory', 'observatory', 'mageTower', 'roost', 'warCamp', 'lair'].includes(k)
 export const careDelay = (tick: number, u: Infantry) =>
   Math.max(0, (u.struckAt ?? 0) + CARE.delay * 60 - tick, (u.actionAt ?? -1000) + CARE.afterAction * 60 - tick)
 export function licensed(view: BasinView, p: Structure) {

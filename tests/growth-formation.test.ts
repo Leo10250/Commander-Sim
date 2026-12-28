@@ -151,7 +151,7 @@ for (const order of ['hold', 'follow'] as const) test('a shrinking ' + order + '
   b.train(tank, 'tank')
   Object.assign(tank, { x: h.x + 170, y: h.y, hp: TYPES.tank.hp / 2 })
   Object.assign(hurt, { x: h.x + 110, y: h.y, hp: 9 })
-  const clinic = b.land.add(0, -1, 'foundry', { x: tank.x + 65, y: h.y }, true)
+  const clinic = b.land.add(0, -1, 'training', { x: tank.x + 65, y: h.y }, true)
   game.army.refreshRoster(b)
   rotateWounded(b, hurt, h)
   assert(Math.abs(Math.sqrt(dist2(h, hurt.rotation!)) - (guardRadius(100) - 12)) < 1e-8)

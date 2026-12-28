@@ -6,6 +6,9 @@ import { choices, serviceAction, serviceDelay, worksOrder, padId, structureHealt
 import { ALL_SITES, catalog, maintenance, upgrades } from '../src/view/worksList'
 import { forecast } from '../src/view/workForecast'
 import { t } from '../src/i18n'
+import { FAMILIES, ECONOMY, isProject } from '../src/game/content'
+import { adopt } from '../src/game/lineage'
+import { tabsFor } from '../src/view/workCards'
 
 function scene() {
   const { game, b, blue, tick } = field(100)
@@ -78,7 +81,7 @@ test('Orders and previews read the same eligibility and generation after interve
   verify(true)
 })
 
-test('An occupied plot stays distinct from the independent landmark and an explicit demolition names its target', () => {
+test('A full village permits demolition but never asks for a civilization. Every family keeps the same build list', () => {
   const { b, frame, tower } = scene(),
     f = frame(),
     v = f.basin!,
@@ -89,17 +92,21 @@ test('An occupied plot stays distinct from the independent landmark and an expli
   const replacement = catalog(f, 0, 0, 'build', slot)
   const clear = replacement.find((row) => row.key === 'removePlot')
   assert.deepEqual(clear?.task, { works: worksOrder(v, 0, 'removePlot', slot) })
-  const tech = catalog(f, 0, 0, 'tech')
-  assert.equal(tech.length, 3)
-  assert.deepEqual(tech[0].task, { project: { target: 0, action: 'foundry', raised: 0 } })
-  // A repeated Enter cannot silently restart the timer. The other cards
-  // and an explicit change of site are still genuine revisions.
-  v.teams[0].pending = { target: 0, action: 'foundry', raised: 0 }
-  v.teams[0].commitAt = f.tick + 12
-  const choosing = catalog(f, 0, 0, 'tech')
-  assert.equal(choosing[0].task, undefined)
-  assert.deepEqual(choosing[1].task, tech[1].task)
-  assert.ok(catalog(f, 0, -1, 'tech')[0].task)
+  const available = catalog(f, 0, -1, 'build')
+  assert.deepEqual(available.map(row => row.key).sort(), [...ECONOMY].sort())
+  assert(available.every(row => row.task?.works && !isProject(row.art)))
+  for (const site of [ALL_SITES, -1, 0, 4]) {
+    const tabs = tabsFor(v, site, 'build', [])
+    assert(tabs.includes('tab/build') && tabs.includes('tab/service'))
+    assert(!tabs.includes('tab/tech'))
+  }
+  for (const family of FAMILIES) {
+    const frame = structuredClone(f)
+    assert(adopt(frame.basin!.teams[0], family, frame.tick))
+    assert.deepEqual(catalog(frame, 0, -1, 'build').map(row => row.task), available.map(row => row.task))
+    assert(!catalog(frame, 0, 0, 'build').some(row => row.task))
+    assert(!choices(frame.basin!, 0).some(plot => isProject(plot.action)))
+  }
   const keep = v.sites.findIndex((p) => p.name === 'keep')
   v.sites[keep].owner = 0
   assert.deepEqual(
@@ -107,10 +114,6 @@ test('An occupied plot stays distinct from the independent landmark and an expli
       .map((row) => row.art)
       .sort(),
     ['gate', 'tower'],
-  )
-  assert.equal(
-    catalog(f, 0, keep, 'tech').some((row) => row.task),
-    false,
   )
 })
 

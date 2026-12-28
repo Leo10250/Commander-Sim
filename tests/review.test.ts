@@ -3,7 +3,8 @@ import { expand } from '../src/game/dense'
 import test from 'node:test'
 import { field } from './fixture'
 import { Button, CAMPS, MID, dist2, neutral, type Summary } from '../src/game/model'
-import { TYPES, type BasinView } from '../src/game/content'
+import { TYPES, isProject, type BasinView } from '../src/game/content'
+import { lineageOptions } from '../src/game/lineage'
 import { choices, economicPoint, eventPoints, FROST, isWater } from '../src/game/map'
 import { validBasin } from '../src/game/validate'
 import { cleanInput, pack, unpack } from '../src/game/wire'
@@ -235,11 +236,13 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
   assert(post)
   assert(!choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  assert.equal(lineageOptions(blue).length, 0)
   input({ order: 'follow', recallAll:true })
   tick(2)
   blue.points = 175
   tick(6)
-  assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  assert(lineageOptions(blue).includes('industry'))
+  assert(!choices(b, 0).some((p) => isProject(p.action)))
   // Arrive at the river-facing wall. Use real F inputs and wait for work.
   Object.assign(hero, { x: post.x - 56, y: post.y })
   Object.assign(left[0], { x: post.x - 46, y: post.y })
@@ -279,26 +282,30 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   assert.equal(game.outcome, null)
 })
 
-test('the next landmark preview and scaffold agree even when the previous phase used the same column', () => {
+test('a civilization and its branch leave every local preview intact and the scaffold lands where shown', () => {
   const { b, blue, tick, hero, input } = field()
   b.creatures = []
   blue.points = 229
   tick(6)
   b.sites[0].owner = 0
-  const first = choices(b, 0).find((p) => p.action === 'foundry' && p.target === 0)!
-  Object.assign(hero, { x: first.x, y: first.y })
-  input({ interact: true })
-  tick(60 * 19)
+  const options = () => choices(b, 0).filter((p) => p.target === 0)
+  const prior = options()
+  assert(!prior.some(p => isProject(p.action)))
+  input({ lineage: 'industry' })
+  tick()
   assert.equal(blue.phase, 1)
-  const next = choices(b, 0).find((p) => p.action === 'factory' && p.target === 0)!
+  input({ lineage: 'modern' })
+  tick()
+  assert.equal(blue.path, 'modern')
+  assert.deepEqual(options(), prior)
+  const next = prior.find((p) => p.action === 'barracks')
   assert(next)
-  assert(dist2(first, next) > 67 ** 2)
   Object.assign(hero, { x: next.x, y: next.y })
   input({ interact: true })
   tick(102)
-  const factory = b.buildings.find((v) => v.owner === 0 && v.kind === 'factory')
-  assert(factory)
-  assert(dist2(factory, next) < 1)
+  const post = b.buildings.find((v) => v.owner === 0 && v.kind === 'barracks')
+  assert(post)
+  assert(dist2(post, next) < 1)
 })
 
 test('neutral beams disable siege equipment and defenses for a short window without destroying them', () => {
@@ -330,8 +337,6 @@ test('a pending recovery reserves the major slot so automatic training cannot st
   blue.primary='industry'
   blue.path='modern'
   blue.points = 230
-  b.land.add(0, -1, 'foundry', { x: 200, y: 245 }, true)
-  b.land.add(0, -1, 'factory', { x: 340, y: 245 }, true)
   b.land.drop('egg', hero)
   input({ interact: true })
   tick(90)

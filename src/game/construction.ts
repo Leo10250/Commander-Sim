@@ -19,20 +19,13 @@ import {
   POLICY,
   ECONOMY,
   BUILDER_RATE,
-  COMMIT_TICKS,
   type WorksOrder,
   LEGEND_TROOP,
   type FindOrder,
   type Opportunity,
   RECOVERY_TIME,
-  FAMILIES,
-  FINALS,
-  LANDMARKS,
-  PATHS,
-  TECHNIQUES,
   TYPES,
   isProject,
-  type ProjectOrder,
   type Building,
   type Loot,
   type Owner,
@@ -43,7 +36,6 @@ import {
 import {
   serviceAction,
   serviceBlock,
-  projectOrder,
   structureHealth,
   buildTime,
   buildingRadius,
@@ -583,7 +575,6 @@ export class Construction {
     if (!b.game.heroes[s].hp || o.site < -1 || (site?.raisedAt ?? 0) !== o.raised) return fail()
     if (
       t.editing >= 0 &&
-      action !== 'cancelProject' &&
       action !== 'pauseWork' &&
       action !== 'cancelWork' &&
       action !== 'repairOff' &&
@@ -593,17 +584,12 @@ export class Construction {
     if (POLICY.some((k) => k === action)) {
       if (
         o.slot !== -1 ||
-        o.serial !== (action === 'cancelProject' ? t.commitAt : 0) ||
+        o.serial !== 0 ||
         o.site !== -1 ||
         o.raised !== 0
       )
         return fail()
-      if (action === 'cancelProject') {
-        if (!t.pending || !t.commitAt) return fail()
-        t.pending = undefined
-        t.commitAt = 0
-        return b.say(s, 'projectCanceled')
-      }
+      if (action === 'cancelProject') return fail()
       return this.queue.policy(s, action)
     }
     if (o.site >= 0 && (!site || site.owner !== s)) return fail()
@@ -667,10 +653,7 @@ export class Construction {
       }
       return
     }
-    if (isProject(action)) {
-      this.order(s, projectOrder(b, i, action))
-      return
-    }
+    if (isProject(action)) return b.say(s, 'changedSite')
     if ((BUILDINGS.some((k) => k === action) || serviceAction(action)) && !this.canStart(s, p))
       return b.say(s, 'noCrew')
     if (serviceAction(action)) {
@@ -698,55 +681,6 @@ export class Construction {
     b.say(s, 'working', key)
   }
 
-  private project(s: Side, order: ProjectOrder) {
-    if (order.raised !== undefined && order.raised !== (this.b.sites[order.target]?.raisedAt ?? 0)) return
-    return choices(this.b, s, false).find(
-      (p) => p.target === order.target && p.action === order.action && !p.blocked,
-    )
-  }
-
-  order(s: Side, order: ProjectOrder) {
-    const b = this.b,
-      t = b.teams[s]
-    const p = isProject(order.action) ? this.project(s, order) : undefined
-    if (!b.game.heroes[s].hp || t.editing >= 0 || !p) {
-      b.say(s, 'changedSite')
-      return
-    }
-    if (!this.canStart(s, p)) {
-      b.say(s, 'noCrew')
-      return
-    }
-    // A short grace window allows a different F order to supersede this one.
-    t.pending = projectOrder(b, order.target, order.action)
-    t.commitAt = b.game.tick + COMMIT_TICKS
-    b.say(s, 'queued')
-  }
-
-  private landmark(s: Side) {
-    const b = this.b,
-      t = b.teams[s],
-      order = t.pending
-    if (!order || b.game.tick < t.commitAt) return
-    t.pending = undefined
-    t.commitAt = 0
-    const p = this.project(s, order)
-    if (!p) {
-      b.say(s, 'changedSite')
-      return
-    }
-    if (!this.canStart(s, p)) {
-      b.say(s, 'noCrew')
-      return
-    }
-    const key = order.action,
-      level = techLevel(key)
-    if (level === 1) t.primary = FAMILIES[LANDMARKS.findIndex((k) => k === key)]
-    else if (level === 2) t.path = PATHS[FINALS.findIndex((k) => k === key)]
-    else t.secondary = FAMILIES[TECHNIQUES.findIndex((k) => k === key)]
-    this.work(this.add(s, p.target, key, p), s)
-    b.say(s, 'choiceLocked', key)
-  }
   private finish(b: Structure) {
     const s = b.owner,
       t = this.b.teams[s]
@@ -767,7 +701,6 @@ export class Construction {
     const worker = this.owners.get(b)
     this.release(b)
     const level = techLevel(b.kind)
-    if (original && level > t.phase) t.phase = level
     t.completion = { at: this.b.game.tick, kind: b.kind, repair: isRepair, site:b.site, span:b.span }
     if (
       !isRepair &&
@@ -1007,7 +940,6 @@ export class Construction {
     const b = this.b
     if (b.game.tick % 6 === 0) this.flags()
     for (const s of SIDES) {
-      if (b.game.tick % 6 === 0) this.landmark(s)
       updateCrossing(b, s)
     }
     this.safety.update()

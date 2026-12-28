@@ -5,9 +5,7 @@ import {
   LEGEND_TROOP,
   type Legend,
   ERAS,
-  FINALS,
   FAMILIES,
-  LANDMARKS,
   PATHS,
   TECHNIQUES,
   TYPES,
@@ -29,7 +27,8 @@ import { households, formations } from '../game/doctrine'
 import { shotRange } from '../game/map'
 import { section, type Topic } from '../game/memory'
 import { seats } from '../game/ferry'
-import { t, detail, zh } from '../i18n'
+import { t, zh } from '../i18n'
+import { synergyLabel, synergyText, towerText } from '../game/combinations'
 import { counter, join, say } from './insight'
 import { careName } from './aid'
 import { details } from './legendDetails'
@@ -197,7 +196,7 @@ const extra: Partial<Record<Kind, Pair>> = {
   furyAxe: ['V can recruit one after defeating an orc chief.', '击败兽人酋长后，也可按 V 招募一名。'],
   repairDrone: ['V at a newly captured ruin can restore one.', '首次占领遗迹后，也可按 V 复原一架。'],
 }
-const roots = (p: Path) => [LANDMARKS[FAMILIES.indexOf(family(p))], FINALS[PATHS.indexOf(p)]].map(t).join(' → ')
+const roots = (p: Path) => 'II ' + t(family(p)) + ' → III ' + t(p)
 function relicEntry(id: Legend, troop = false): Entry {
   const { name, power, effect } = details(id)
   const k = LEGEND_TROOP[id]
@@ -206,8 +205,8 @@ function relicEntry(id: Legend, troop = false): Entry {
     source: troop ? name : say('Rare discovery', '稀有发现'),
     effect: troop ? local(combat[k]) : join(t(k), local(combat[k])),
     response: counterUnit(k),
-    obtain: say('Claim ruins or a shrine, help slay a giant or find a relic on a boss. Choose one civilization for this battle.',
-      '首占遗迹或圣坛、协力击败巨人，或从首领身上找到奇珍。每局只能觉醒一个文明。'),
+    obtain: say('Pick one relic from an expedition, shrine, ruin or boss. Any civilization can wield it.',
+      '远征、圣坛、遗迹或首领可带来奇珍。每局选一件，适用于任意文明。'),
     extra: join('H', power, LEGEND_COOLDOWN / 60 + t('sec'), effect),
   }
 }
@@ -221,7 +220,7 @@ function troop(k: Kind): Entry {
   const start = ['warrior', 'hunter', 'axe'].includes(k)
   const era = major ? 3 : path || ['cavalry', 'horseBow', 'ram', 'catapult'].includes(k) ? 2 : start ? 0 : 1
   const source = path ? join(t(family(path)), t(path)) : fam ? t(fam) : universal()
-  const route = path ? roots(path) : fam ? t(LANDMARKS[FAMILIES.indexOf(fam)]) : ''
+  const route = path ? roots(path) : fam ? 'II ' + t(fam) : ''
   const obtain = start
     ? say('Starting army and basic recruits.', '初始军队与基础补员。')
     : join(
@@ -231,7 +230,9 @@ function troop(k: Kind): Entry {
               'One native unit. Needs a free ground crew and major slot.',
               '本土限一名，需要空闲地面兵和主力名额。',
             )
-          : say('Gradually retrain available troops.', '空闲士兵逐步转训。'),
+          : route
+            ? say('Join on adoption and with reinforcements.', '确认选择后转训，后续援军也可转训。')
+            : say('Gradually retrain available troops.', '空闲士兵逐步转训。'),
       )
   return {
     era,
@@ -255,52 +256,38 @@ const tactics: Record<Path | Family, Pair> = {
   monster: ['Avoid clusters. Kite the slower giants.', '避免聚堆，拉开距离消耗慢速巨人。'],
 }
 function culture(k: Path | Family): Entry {
-  const b = PATHS.indexOf(k as Path)
-  const leaf = b >= 0
-  const id: Project = leaf ? FINALS[b] : LANDMARKS[FAMILIES.indexOf(k as Family)]
+  const leaf = PATHS.includes(k as Path)
   const names = (leaf ? formations[k as Path] : households[k as Family]).map(([u]) => t(u))
   const extra = leaf
     ? join('IV', t(majorFor(k as Path)))
-    : 'III ' +
-      PATHS.filter((p) => family(p) === k)
-        .map(t)
-        .join(' / ')
+    : join(
+        'III ' + PATHS.filter((p) => family(p) === k).map(t).join(' / '),
+        t('tower'), towerText(k as Family, zh),
+        'H ' + synergyLabel(k as Family, zh), synergyText(k as Family, zh),
+      )
   return {
     era: leaf ? 2 : 1,
     source: leaf ? t(family(k as Path)) : say('Primary civilization', '主系文明'),
-    effect: join(counter(id), names.join(say(', ', '、'))),
+    effect: join(counter(k), names.join(say(', ', '、'))),
     response: local(tactics[k]),
-    obtain: join(say('B · Civilization', 'B · 文明'), leaf ? roots(k as Path) : t(id)),
+    obtain: leaf
+      ? join(roots(k as Path), say('Pick one branch for this battle.', '本局只能选择一个分支。'))
+      : say('Choose one civilization in Era II from anywhere. Uses no building plot.', '时代 II 可在任意地点三选一，不占建筑地块。'),
     extra,
   }
 }
-function technology(k: Project): Entry {
-  const side = TECHNIQUES.findIndex((x) => x === k)
-  const end = FINALS.findIndex((x) => x === k)
-  const start = LANDMARKS.findIndex((x) => x === k)
-  const which = side >= 0 ? FAMILIES[side] : end >= 0 ? PATHS[end] : FAMILIES[start]
-  const level = side >= 0 ? 3 : end >= 0 ? 2 : 1
-  const obtain =
-    side >= 0
-      ? say('Complete another family’s branch first.', '先完成另一主系的分支。')
-      : end >= 0
-        ? roots(PATHS[end])
-        : say('First landmark. Choose one family.', '首座地标，三选一。')
-  const extra = careName(k)
+function technique(k: (typeof TECHNIQUES)[number]): Entry {
+  const i = TECHNIQUES.indexOf(k)
   return {
-    era: level,
-    source: join(t(which), side >= 0 ? say('Secondary', '辅修') : say('Landmark', '地标')),
-    effect: join(detail(k), counter(k)),
-    response:
-      side >= 0
-        ? side === 0
-          ? say('Use concentrated attacks.', '集中火力，逐个击破。')
-          : side === 1
-            ? say('Scatter before the bombardment.', '炮击前分散。')
-            : say('Finish wounded targets at range.', '保持距离，优先击倒伤兵。')
-        : say('Raid the landmark to interrupt further training.', '突袭地标，阻止后续转训。'),
-    obtain: join(say('B · Civilization', 'B · 文明'), obtain, say('Separate slot.', '独立名额。')),
-    extra: extra ? join(say('Recovery', '休整'), extra) : undefined,
+    era: 3,
+    source: join(t(FAMILIES[i]), say('Secondary technique', '辅修科技')),
+    effect: counter(k),
+    response: i === 0
+      ? say('Use concentrated attacks.', '集中火力，逐个击破。')
+      : i === 1
+        ? say('Scatter before the bombardment.', '炮击前分散。')
+        : say('Finish wounded targets at range.', '保持距离，优先击倒伤兵。'),
+    obtain: say('After choosing a branch, borrow one technique from another civilization.', '选定分支后，可辅修一项其他文明的科技。'),
   }
 }
 const defensive: Record<Exclude<Building, Project>, Pair> = {
@@ -320,8 +307,8 @@ const defensive: Record<Exclude<Building, Project>, Pair> = {
   ],
   gate: ['Surrounds the site with walls. Allies pass through gates.', '围墙包围据点，友军可从城门出入。'],
   tower: [
-    'Fires automatically. A separate defense from the bastion upgrade line.',
-    '自动射击。独立防御建筑，不能升级为要塞。',
+    'Fires automatically. Industry widens blasts, Arcane stuns troops and Savage fires rapid volleys.',
+    '自动射击。工业增强炮击范围，奥术眩晕敌军，蛮荒快速连射。',
   ],
   barracks: [
     'Steadily increases reserve production. Stops at capacity.',
@@ -331,8 +318,7 @@ const defensive: Record<Exclude<Building, Project>, Pair> = {
   range: ['Shifts about 7% of training towards shooters from era II.', 'II 起将约 7% 的训练名额转向远程兵。'],
   smith: ['Shortens troop attack intervals by 10%.', '士兵攻击间隔缩短 10%。'],
 }
-function building(k: Building): Entry {
-  if (isProject(k)) return technology(k)
+function building(k: Exclude<Building, Project>): Entry {
   const era = k === 'castle' ? 2 : ['training', 'smith', 'fort'].includes(k) ? 1 : 0
   const post = ['tower', 'bastion', 'castle', 'fort'].includes(k)
   const path = k === 'fort' || k === 'castle'
@@ -555,14 +541,14 @@ export function entry(k: Topic): Entry {
     case 'troops':
       return troop(k as Kind)
     case 'buildings':
-      return building(k as Building)
+      return building(k as Exclude<Building, Project>)
     case 'places':
       return place(k as SiteName | 'camp')
     case 'cultures':
-      return isLegend(k) ? relicEntry(k) : culture(k as Path | Family)
+      return isProject(k) ? technique(k) : culture(k as Path | Family)
     case 'creatures':
       return creature(k as Creature)
     case 'discoveries':
-      return discovery(k as Find)
+      return isLegend(k) ? relicEntry(k) : discovery(k as Find)
   }
 }

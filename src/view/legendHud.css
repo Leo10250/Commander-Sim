@@ -213,3 +213,11 @@
   #hud .hotbar #legend-skill { width:35px; font-size:10px }
 }
 #app.reduced #hud :is(#legend-skill,#legend-notice,#legend-choice) { animation:none }
+
+#legend-choice .relic-synergy {
+  padding:.38em .58em;
+  color:#fff2cf;
+  border-left:3px solid #ffd471;
+  background:#483849;
+}
+#legend-choice .relic-synergy b {color:#ffdd80; margin-right:.34em}

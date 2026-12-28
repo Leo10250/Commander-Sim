@@ -1,9 +1,10 @@
 import {
-  BUILDER_RATE, BUILDINGS, COMMIT_TICKS, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME, SMITH_INTERVAL,
-  TYPES, archerShare, extraSlots, isProject, majorFor,
-  type BasinView, type Building, type Plot, type Project, type Structure,
+  BUILDER_RATE, BUILDINGS, LEGEND_TROOP, ECONOMY, FERRY_TIME, PRIZES, RECOVERY_TIME, SMITH_INTERVAL,
+  TYPES, archerShare, extraSlots, majorFor,
+  type BasinView, type Building, type Plot, type Lineage, type Structure,
 } from '../game/content'
-import { departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
+import { towerText } from '../game/combinations'
 import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
@@ -43,17 +44,17 @@ export const thresholdText = (f:Frame, s:Side, i:number) => {
       return e && solid(w) && !(e.gate&&w.owner===s) && intersects(e,h,flag,13)
     }) ? '1' : '0') + '/1')
 }
-export function counter(k: Project):string {
+export function counter(k: Lineage):string {
   switch(k) {
-    case 'foundry': return say('Counter flyers · Tank or UFO','迎击飞兵 · 坦克或飞碟')
-    case 'sanctuary': return say('Sustain your line · Wizard or dragon','治疗前排 · 巫师或巨龙')
-    case 'lodge': return say('Hunt archers · Troll or titan','追杀弓手 · 巨魔或泰坦')
-    case 'factory': return say('Shell forts · Screen the tank','炮击要塞 · 掩护坦克')
-    case 'observatory': return say('Beam through lines · Avoid rifle fire','光束贯穿队列 · 避开火枪')
-    case 'mageTower': return say('Wizard wards blunt enemy fire','巫师屏障减轻远程伤害')
-    case 'roost': return say('Burn packed melee · Beware bows','焚烧密集步兵 · 提防弓手')
-    case 'warCamp': return say('Break screens and overrun archers','击破前排，压制弓手')
-    case 'lair': return say('Crush clusters · Vulnerable to kiting','粉碎密集部队 · 怕敌人游击')
+    case 'industry': return say('Counter flyers · Tank or UFO','迎击飞兵 · 坦克或飞碟')
+    case 'arcane': return say('Sustain your line · Wizard or dragon','治疗前排 · 巫师或巨龙')
+    case 'savage': return say('Hunt archers · Troll or titan','追杀弓手 · 巨魔或泰坦')
+    case 'modern': return say('Shell forts · Screen the tank','炮击要塞 · 掩护坦克')
+    case 'alien': return say('Beam through lines · Avoid rifle fire','光束贯穿队列 · 避开火枪')
+    case 'magic': return say('Wizard wards blunt enemy fire','巫师屏障减轻远程伤害')
+    case 'mythic': return say('Burn packed melee · Beware bows','焚烧密集步兵 · 提防弓手')
+    case 'horde': return say('Break screens and overrun archers','击破前排，压制弓手')
+    case 'monster': return say('Crush clusters · Vulnerable to kiting','粉碎密集部队 · 怕敌人游击')
     case 'plating': return say('Troops take 15% less damage','士兵受到的伤害降低 15%')
     case 'ferocity': return say('Below 70% HP · +28% troop damage','士兵生命低于 70% 时伤害提高 28%')
     case 'enchant': return say('Wider shells and empowered spells','炮击范围扩大，强化法术')
@@ -62,10 +63,11 @@ export function counter(k: Project):string {
 function rangeShare(f:Frame,s:Side,reverse=false){
   const team=f.basin!.teams[s]
   if(team.era<2)return say('Bows','弓手')+' '+change(pct(archerShare(reverse)),pct(archerShare(!reverse)))
-  const {total}=census(f,s)
+  const {total, counts}=census(f,s)
+  const ordinary = total - (team.legend ? counts.get(LEGEND_TROOP[team.legend.id]) ?? 0 : 0)
   // Forecast the live target, including branch weapons and rounding in small armies.
-  if(total<3)return say('Ranged target +7 pts','远程兵目标占比 +7%')
-  const forecast=(range:boolean)=>[...doctrine(team,workingTech(f.basin!,s),total,range)]
+  if(ordinary<3)return say('Ranged target +7 pts','远程兵目标占比 +7%')
+  const forecast=(range:boolean)=>[...doctrine(team,workingTech(f.basin!,s),ordinary,range)]
      .reduce((n,[k,c])=>n+Number(TYPES[k].job==='support')*c,0)
   return say('Support target','远程支援目标')+' '+change(forecast(reverse),forecast(!reverse))
 }
@@ -86,22 +88,18 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
     case 'wall': return say('Blocks ground troops','阻挡地面部队')
     case 'gate': return say('Enclose this site','环绕据点筑墙')
     case 'tower': case 'bastion': case 'fort': case 'castle':
-      return join(k==='fort' && say('Wall wings','附带两翼城墙'),say('Fire radius ','射程 ')+shotRange(k))
-    default: return join(detail(k), !short && isProject(k) && counter(k))
+      return join(k==='fort' && say('Wall wings','附带两翼城墙'),say('Fire radius ','射程 ')+shotRange(k),
+        k==='tower' && !!team.primary && towerText(team.primary, zh))
+    default: return detail(k)
   }
 }
 export const slotLabel=(site:number,era:number,n:number,fullHint=true)=>{
   const limit=plotLimit(site,era), full=n>=limit
-  const count=say('Building slots ','普通建筑名额 ')+n+'/'+limit
+  const count=say('Building slots ','建筑地块 ')+n+'/'+limit
   return join(count,full&&say('Full','已满'),fullHint && (site>=0&&era<2 ?
-    full?say('Era III opens a second slot','时代 III 增至 2 个名额'):say('Choose one · Second slot in III','本次限选一座，时代 III 再开放一个名额') :
+    say('Era III opens a second slot','时代 III 增至 2 个地块') :
     full?say('X beside a building to replace','在普通建筑旁按 X 改建'):limit-n===1?say('Last slot','仅剩 1 个名额'):''))
 }
-export const landmarkRule=(phase:number)=>join(
-  [say('Family locks at start','开工锁定文明主系'),say('Branch locks at start','开工锁定终极分支'),say('Technique locks at start','开工锁定辅修科技')][phase],
-  say('Separate slot','不占普通建筑名额'))
-
-export const commitLabel = () => say('Change within ', '可改选 ')+COMMIT_TICKS/60+t('sec')
 export function buildingAt(v:BasinView,p:Plot) {
   return p.action==='mend'||p.action==='restart' ? v.buildings[p.target]?.kind : BUILDINGS.find(k=>p.action===k)
 }
@@ -188,12 +186,10 @@ export function preview(f:Frame,s:Side,p:Plot) {
     result=join(siteName(v,team.waveSite)+' → '+siteName(v,p.target),say('Up to half a wave if safe','安全时最多半波增援'))
   } else if (salvage) {
     note=join(a==='egg'?t('dragon'):a==='salvage'?t('tank'):a==='survivors'?t('orc'):t('pressE'),say('Protect crew or lose time','保护回收人员，避免中断'),['egg','salvage'].includes(a)?say('Uses both slots','占用战利品和主力名额'):say('Uses the loot slot','占用战利品名额'))
-  } else if (isProject(a)) {
-    note=join(siteName(v,p.target),landmarkRule(team.phase),commitLabel())
   } else if (k && ECONOMY.some(x=>x===a)) {
     const current=structuresAt(v,s,site).length
     note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
-      (a==='gate'?join(siteName(v,site),slotLabel(site,team.era,current,false)):'')
+      join(siteName(v,site),slotLabel(site,team.era,current,false))
   } else if (target) {
     note=join(siteName(v,site), (a==='mend'||a==='restart') && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
   }
@@ -223,8 +219,6 @@ export function majorText(f:Frame,s:Side) {
   const name=t(majorFor(team.path))
   if (team.native) return join(name,say('Fallen · No replacement','已阵亡 · 不可补充'))
   if(v.loot.some(l=>l.owner===s && reservedMajor(l))) return join(name,say('Recovery pending','正在回收主力'))
-  if (team.phase<2) return join(name,say('Finish the landmark','建成地标后筹备'))
-  if(workingTech(v,s)<2) return join(name,t('powerLost'))
   return join(name,team.crew>=0?say('Auto-deploy in IV','时代 IV 自动出战'):say('Waiting for eligible crew','等待可用乘员'))
 }
 
@@ -245,9 +239,6 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
         q.change && q.change.to<q.change.from && f.tick-q.change.at<180?
           rateChange(f.size,q.change.from,q.change.to):say('Recruitment paused here','这里停止征兵')
     }
-    case 'plating': return say('15% armor bonus lost','已失去 15% 减伤')
-    case 'ferocity': return say('Wounded troops lose +28% damage','受伤士兵失去 28% 增伤')
-    case 'enchant': return say('Shell and spell bonuses lost','炮击与法术强化暂停')
-    default: return techLevel(k) ? t('powerLost') : say('Road opened','通道已开放')
+    default: return say('Road opened','通道已开放')
   }
 }

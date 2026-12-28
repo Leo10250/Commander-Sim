@@ -11,7 +11,7 @@ import { worldStage } from './calendar'
 import { curseCap, outbreakLimit } from './raids'
 import { threatSize } from './threat'
 import {
-  LEGENDS, LEGEND_COOLDOWN, DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
+  LEGENDS, LEGEND_COOLDOWN, DISCOVERIES, ACTIONS, QUEUES, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot, type Evacuation, type TeamView,
   KINDS,FAMILIES,TYPES,
   PATHS,
@@ -46,6 +46,7 @@ function validLegacy(t: TeamView, tick: number) {
   }
   if (c === undefined) return true
   return !!c && LEGENDS.includes(c.id) && point(c) && integer(c.since, 0, tick) &&
+    (c.family === undefined || (c.cast > 0 && c.family === t.primary && FAMILIES.includes(c.family))) &&
     (c.cast === 0 ? c.ready === c.since : integer(c.cast, c.since, tick) && c.ready === c.cast + LEGEND_COOLDOWN)
 }
 
@@ -236,7 +237,8 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       !integer(t.waveSite,-1,9) ||
       !integer(t.ground,0,cap) ||
       !worker(t.crew) ||
-      !integer(t.commitAt,0,72500) ||
+      (t.chosenAt !== undefined && (!t.phase || !integer(t.chosenAt, 0, tick))) ||
+      t.commitAt !== 0 || t.pending !== undefined ||
       !t.maintenance || typeof t.maintenance.available!=='boolean' || typeof t.maintenance.auto!=='boolean' || typeof t.maintenance.improve!=='boolean' ||
       typeof t.maintenance.paused!=='boolean' || !t.maintenance.queue ||
       typeof t.maintenance.queue!=='object'||Array.isArray(t.maintenance.queue)||
@@ -252,8 +254,6 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
         Object.keys(t.maintenance.recovery).length>50||
         Object.entries(t.maintenance.recovery).some(([k,m])=>!integer(+k,1,10000)||String(+k)!==k||
           m===undefined||!integer(m,0,3)))) ||
-      (t.pending!==undefined && (!t.pending||!t.commitAt||!isProject(t.pending.action)||
-        !integer(t.pending.target,-1,9)||t.pending.raised===undefined||!integer(t.pending.raised,0,72000))) ||
       !integer(t.advanceAt,0,72000) ||
       typeof t.available !== 'boolean' ||
       (t.onlyHelper !== undefined && !KINDS.includes(t.onlyHelper)) ||
@@ -262,7 +262,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.primary !== null && (!FAMILIES.includes(t.primary) || t.era < 1)) ||
       (t.path !== null && (!PATHS.includes(t.path) || family(t.path) !== t.primary || t.era < 2 || t.phase < 1)) ||
       (t.secondary !== null && (!FAMILIES.includes(t.secondary) || t.secondary === t.primary || t.era < 3 || t.phase < 2)) ||
-      (t.phase > 0 && !t.primary) || (t.phase > 1 && !t.path) || (t.phase > 2 && !t.secondary) ||
+      (t.phase >= 1) !== !!t.primary || (t.phase >= 2) !== !!t.path || (t.phase === 3) !== !!t.secondary ||
       (t.completion !== null && (!t.completion || !BUILDINGS.includes(t.completion.kind) ||
         (t.completion.site!==undefined&&!integer(t.completion.site,-1,9)) ||
         (t.completion.span!==undefined&&(!integer(t.completion.span,0,24)||

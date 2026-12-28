@@ -1,0 +1,68 @@
+/* Like the relic shelf, the choice leaves the commander and orders live. */
+#app #hud.basin-hud:has(#lineage:not([hidden])) .development { display:none }
+#hud #lineage-toggle {
+  display:flex; gap:8px; align-items:center; pointer-events:auto;
+  border:1px solid #ffc456; background:#42354a; padding:.56em .65em;
+  box-shadow:var(--panel-shadow); color:#ffea9a; font-size:1.09em; line-height:1.15;
+}
+#hud #lineage-toggle span { margin-left:auto; color:#ffcf6b }
+#hud #lineage {
+  position:absolute; top:var(--gap); left:var(--gap); z-index:3; pointer-events:auto;
+  width:clamp(300px,26.5vw,400px); max-width:calc(100% - 2 * var(--gap));
+  max-height:calc(100dvh - var(--gap) - 126px); overflow-y:auto; overscroll-behavior:contain;
+  display:grid; gap:.42em; padding:.68em .78em .84em; font-size:clamp(14px,1.13vw,17px);
+  scrollbar-width:thin; line-height:1.2; color:#f5f9ff;
+  border:2px solid #d7b974; box-shadow:0 0 0 2px #091323,0 5px 14px #101726aa,inset 0 0 0 3px #101c30;
+  background:linear-gradient(160deg,#233e52,#112338 48%,#0c1a2d);
+}
+#hud #lineage button {font-size:1em; line-height:1.17; border:1px solid #475e79; background:#182d47; padding:.37em .55em}
+#hud #lineage button:is(:hover,:focus-visible):enabled { filter:brightness(1.21); border-color:#f6edbd }
+#hud #lineage header,#hud #lineage .civ-title {display:flex;align-items:center;gap:5px;justify-content:space-between}
+#hud #lineage header {padding-bottom:.46em; border-bottom:1px solid #53728b; color:#b7d9f0}
+#hud #lineage .civ-title b {font-size:1.37em; line-height:1; color:#ffdd8a}
+#hud #lineage header button,#hud #lineage [data-civ=later] {display:flex;align-items:center;gap:.45em;color:#d6e6f9;font-size:.93em}
+#hud #lineage p {font-size:.94em; margin:0 0 .12em; color:#d5e5f6}
+#hud #lineage [data-lineage] {
+  display:grid;grid-template-columns:5.7em minmax(0,1fr) 1.08em; gap:.14em .52em;
+  align-items:center; text-align:left; min-height:5.16em; color:#eef3ff;
+  border-left:3px solid var(--banner); background:linear-gradient(90deg,color-mix(in srgb,var(--banner) 14%,#101e31),#15253c 70%);
+}
+#hud #lineage [data-lineage] b {color:var(--banner); font-size:1.21em}
+#hud #lineage [data-lineage] small {color:#cfdbef; font-size:.93em}
+#hud #lineage [data-lineage] i {
+  grid-column:3; grid-row:1/4; font:900 1em/1 system-ui; display:grid; place-content:center; width:1.08em; height:1.08em;
+  color:transparent; border:1px solid #6d8496; background:#0a192b;
+}
+#hud #lineage [data-lineage][aria-pressed=true] {
+  background:linear-gradient(105deg,color-mix(in srgb,var(--banner) 25%,#0e2235),#1b364b);
+  border-color:var(--banner);box-shadow:inset 0 0 0 1px var(--banner)
+}
+#hud #lineage [data-lineage][aria-pressed=true] i {background:var(--banner);color:#112238;border-color:var(--banner)}
+#hud #lineage .civ-pair {grid-row:1/4; position:relative; height:3.7em}
+#hud #lineage .civ-pair img {position:absolute;width:61%;height:90%;object-fit:contain;image-rendering:pixelated;left:0;bottom:0;filter:drop-shadow(0 2px #081322)}
+#hud #lineage .civ-pair img:first-child {z-index:1}
+#hud #lineage .civ-pair img:last-child {inset:0 0 auto auto; transform:scaleX(-1)}
+#hud #lineage .civ-preview {
+  background:#09192b; color:#daeaff; border-left:3px solid var(--chosen,#75889a);
+  padding:.57em .76em; display:grid; gap:.16em; font-size:.96em;
+}
+#hud #lineage .civ-preview b {color:var(--chosen,#f8e29a)}
+#hud #lineage #lineage-confirm {background:var(--chosen,#ffc97c);padding:.68em;font-size:1.08em; font-weight:900; color:#101f31; box-shadow:inset 0 -4px #1020394a}
+#hud #lineage #lineage-confirm:disabled {background:#273c54;color:#afc2db;opacity:1;cursor:default}
+@media(max-width:1151px),(max-height:735px){
+  #app #hud.basin-hud:has(#lineage:not([hidden])) {--left:var(--compact-panel,300px)}
+  #app #hud #lineage {
+    width:var(--compact-panel,300px);max-height:calc(100dvh - var(--compact-floor,120px) - 2 * var(--gap));
+    padding:.58em;gap:.36em;font-size:13px
+  }
+}
+@media(max-height:585px),(max-width:739px){
+  #app #hud #lineage {font-size:12px;gap:.27em}
+  #app #hud #lineage [data-lineage] {min-height:3.55em;grid-template-columns:4.4em minmax(0,1fr) 1.08em;gap:0 .47em}
+  #app #hud #lineage [data-lineage] small {display:none}
+  #app #hud #lineage .civ-pair {height:2.8em}
+  #app #hud #lineage button {padding:.24em .48em}
+  #app #hud #lineage .civ-preview {padding:.34em .57em;gap:.06em}
+  #app #hud #lineage header {padding-bottom:.18em}
+  #app #hud #lineage #lineage-confirm {padding:.54em}
+}

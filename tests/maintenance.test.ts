@@ -8,7 +8,6 @@ import {
   cancelProjectOrder,
   economicPoint,
   expectPlot,
-  landmarkPoint,
   online,
   projectOrder,
   serviceDelay,
@@ -99,7 +98,7 @@ for (const s of SIDES) {
   })
 
   test(
-    'remote and local authority reject changed owners, changed slots and lost landmark pads · ' + s,
+    'remote and local authority reject stale plots without tying a choice to a site · ' + s,
     () => {
       const { b, game, tick, input, seat, units, place, injure } = prepared(s)
       const p = place(s),
@@ -124,21 +123,23 @@ for (const s of SIDES) {
       seat.era = 1
       seat.points = 108
       const project = projectOrder(b, s, 'foundry')
-      input({ project }, s)
-      tick(4)
-      assert(seat.pending)
-      const pair = packSeats(game).map(unpack)
-      assert.deepEqual(pair[s].basin!.teams[s].pending, project)
-      assert(!pair[foe(s)].basin!.teams[s].pending)
-      input({ works: cancelProjectOrder(b, s) }, s)
-      tick(94)
-      assert(!seat.primary && !seat.pending && !seat.commitAt)
-      input({ project }, s)
-      tick(4)
-      assert(seat.commitAt)
+      assert.equal(cleanInput({ ...neutral(), project }), null)
+      const n = b.buildings.length
+      input({ lineage: 'industry' }, s)
+      tick(2)
+      assert.equal(seat.primary, 'industry')
+      assert(!seat.pending && !seat.commitAt)
+      for (const snapshot of packSeats(game).map(unpack)) {
+        const shown = snapshot.basin!.teams[s]
+        assert.equal(shown.primary, seat.primary)
+        assert.equal(shown.phase, 1)
+        assert(!shown.pending)
+      }
+      assert.equal(cleanInput({ ...neutral(), works: cancelProjectOrder(b, s) }), null)
       site.raisedAt = game.tick
       tick(100)
-      assert(!seat.primary && !seat.pending && !seat.commitAt)
+      assert.equal(seat.primary, 'industry')
+      assert.equal(b.buildings.length, n)
       assert(!b.buildings.some((p) => p.kind === 'foundry'))
       input({ works: { ...before, action: 'removePlot' } }, s)
       tick(2)
@@ -605,7 +606,7 @@ test('a mine is for the next original, never consumed by a restoration', () => {
   assert.equal(game.camps[0], 3000)
 })
 
-test('destroyed originals and a locked unfinished landmark require deliberate restart, once', () => {
+test('two destroyed works need independent restarts and cannot interrupt the civilization', () => {
   const { b, game, tick, seat, input, order, pass, injure } = prepared()
   order('barracks')
   tick(6)
@@ -614,11 +615,15 @@ test('destroyed originals and a locked unfinished landmark require deliberate re
   injure(p)
   seat.points = 106
   seat.era = 1
-  input({ project: projectOrder(b, -1, 'foundry') })
-  tick(100)
-  const q = b.buildings.find((p) => p.kind === 'foundry')!
+  order('range')
+  tick(6)
+  const q = b.buildings.find((p) => p.kind === 'range')!
+  const assigned = q.worker
+  input({ lineage: 'industry' })
+  tick(2)
   assert.equal(seat.primary, 'industry')
-  assert.equal(seat.phase, 0)
+  assert.equal(seat.phase, 1)
+  assert.equal(q.worker, assigned)
   assert(q.worker >= 0)
   injure(q)
   pass()
@@ -844,15 +849,15 @@ for (const s of SIDES)
   }
 
 for (const s of SIDES)
-  test('relocated landmark stays a real raid target in an indexed city · ' + s, () => {
-    const { b, game, tick, units, seat, input, order } = prepared(s)
+  test('capture transfers a working plot, keeps civilizations independent and permits raids · ' + s, () => {
+    const { b, game, tick, units, seat, input } = prepared(s)
     const e = foe(s),
       v = b.sites[s],
       foes = b.units(e)
     v.owner = s
     b.land.add(s, -1, 'gate', layout(-1, s)!.edges[0], true)
     Object.assign(seat, { primary: 'industry', phase: 1, era: 1, points: 110 })
-    const p = b.land.add(s, s, 'foundry', landmarkPoint(v, s, false, 0), true)
+    const p = b.land.add(s, s, 'barracks', economicPoint(v, 0, false, s), true)
     tick(6)
     assert(b.buildings.length >= 24)
     const serial = p.serial
@@ -860,19 +865,29 @@ for (const s of SIDES)
     v.raising = e
     v.progress = 0.996
     tick(8)
-    assert.equal(p.site, -1)
+    assert.equal(p.site, s)
+    assert.equal(p.owner, e)
     assert.notEqual(p.serial, serial)
     assert.equal(p.hp, 0)
+    assert.equal(seat.primary, 'industry')
+    assert.equal(b.teams[e].primary, null)
     assert(b.plots.at(p, 180, b.buildings).includes(p))
-    tick(60 * 13)
-    order('mend', p)
+    Object.assign(game.heroes[s], { x: 1100, y: 1500 })
+    Object.assign(game.heroes[e], { x: v.x, y: v.y })
+    for (const u of units) Object.assign(u, { x: 1100, y: 1500 })
+    input({ order: 'hold' }, s)
+    input({ order: 'hold' }, e)
+    tick(60 * 24)
+    input({ works: worksOrder(b, s, 'mend', b.buildings.indexOf(p)) }, e)
+    tick(2)
+    assert(p.worker >= 0, b.teams[e].note ?? 'Expected a repair crew')
     tick(60 * 35)
     assert(online(p))
-    const hostile = foes[0]
+    const hostile = units[0]
     Object.assign(hostile, { x: p.x + 18, y: p.y, wait: 0, hp: 45, stun: 0, kind: 'warrior' })
-    for (const u of units) Object.assign(u, { x: 1100, y: 1500 })
-    Object.assign(game.heroes[e], { x: p.x + 45, y: p.y - 100 })
-    input({ order: 'hold' }, e)
+    for (const u of foes) Object.assign(u, { x: 1100, y: 1500 })
+    Object.assign(game.heroes[s], { x: p.x + 45, y: p.y - 100 })
+    input({ order: 'hold' }, s)
     tick(30)
     assert(p.hp < p.max)
   })

@@ -1,4 +1,5 @@
 import type { Legacy } from '../game/content'
+import { CRY_DURATION, CRY_RADIUS, ECHO_DELAY, SIEGE_DELAY } from '../game/combinations'
 import { LEGEND_DURATION, LEGEND_RADIUS } from '../game/legendCombat'
 import { TILT, dist2, foe, type Frame, type Side } from '../game/model'
 import { colors, rect, type Brush } from './art'
@@ -12,14 +13,35 @@ const tau = 2 * Math.PI
 export function invoke(g: Brush, f: Frame, side: Side, l: Legacy, scale: number, quiet: boolean) {
   if (!l.cast) return
   const age = (f.tick - l.cast) / 60
-  const duration = LEGEND_DURATION[l.id],
+  if (age < 0) return
+  relic(g, f, side, l, scale, quiet, age)
+  // The firing family is captured when H is pressed. A culture adopted
+  // mid-cast must not display a second pulse that won't actually happen.
+  if (l.family === 'savage') {
+    const h = f.heroes[side]
+    if (h.hp && !h.back && age < CRY_DURATION / 60) warCry(g, f, side, scale, quiet, age)
+  } else if (l.family) {
+    const shell = l.family === 'industry'
+    const delay = (shell ? SIEGE_DELAY : ECHO_DELAY) / 60
+    if (age > delay + 0.6) return
+    g.save()
+    g.translate(l.x, l.y * TILT)
+    const r = LEGEND_RADIUS[l.id]
+    if (shell) bombard(g, r, age - delay, quiet, scale)
+    else echo(g, r, age - delay, quiet, scale)
+    g.restore()
+  }
+}
+
+function relic(g: Brush, f: Frame, side: Side, l: Legacy, scale: number, quiet: boolean, age: number) {
+  const duration = LEGEND_DURATION[l.id] + (l.family === 'arcane' && l.id === 'frost' ? ECHO_DELAY / 60 : 0),
     r = LEGEND_RADIUS[l.id]
   const storm = l.id === 'storm',
     dawn = l.id === 'phoenix',
     frost = l.id === 'frost'
   // Last storm pulse lands at the end of the interval.
   const remaining = duration + (storm ? 0.36 : 0) - age
-  if (age < 0 || remaining <= 0) return
+  if (remaining <= 0) return
   const p = materials[l.id],
     fade = Math.min(1, remaining * 3)
   const time = quiet ? 0 : age
@@ -167,6 +189,128 @@ export function invoke(g: Brush, f: Frame, side: Side, l: Legacy, scale: number,
       rect(g, p.h, dx - 4, dy - 4, 8, 8)
       rect(g, p.a, dx - 2, dy - 3, 4, 5)
     }
+  }
+  g.restore()
+}
+
+// Industrial shells land on the original cast circle even if the caster
+// has ridden away. The brackets show the outside of the demolition area.
+function bombard(g: Brush, r: number, t: number, quiet: boolean, scale: number) {
+  const hot = '#ff732e',
+    core = '#fff4a4'
+  const after = Math.max(0, t / 0.6)
+  g.globalAlpha = 1 - after
+  g.save()
+  g.scale(1, TILT)
+  g.lineWidth = 4 / scale
+  g.strokeStyle = t < 0 ? '#ffac4f' : core
+  for (let i = 0; i < 8; i++) {
+    g.rotate(tau / 8)
+    g.beginPath()
+    g.arc(0, 0, r + 7, -0.19, 0.19)
+    g.stroke()
+    rect(g, core, r - 10, -2, 19, 4)
+  }
+  if (t >= 0) {
+    g.beginPath()
+    g.arc(0, 0, r * (quiet ? 1 : 1 - (1 - after) ** 4), 0, tau)
+    g.fillStyle = '#ff5a332e'
+    g.fill()
+    g.lineWidth = 10 * (1 - after)
+    g.strokeStyle = hot
+    g.stroke()
+  }
+  g.restore()
+  if (quiet) return
+  // Curved fuses converge on a staggered ring of impacts.
+  for (let i = 0; i < 7; i++) {
+    const x = i ? r * 0.62 * Math.cos((i * tau) / 6) : 0
+    const y = i ? TILT * r * 0.62 * Math.sin((i * tau) / 6) : 0
+    if (t < 0) {
+      const flight = -t * (1.5 + (i % 3) * 0.4)
+      if (flight > 1) continue
+      const X = x + 83 * flight,
+        Y = y - 345 * flight
+      g.save()
+      g.translate(X, Y)
+      g.rotate(0.24)
+      rect(g, '#692136', -6, -14, 12, 21)
+      rect(g, hot, -4, -48, 8, 50)
+      rect(g, core, -2, -24, 4, 28)
+      g.restore()
+    } else {
+      for (let j = 0; j < 7; j++) {
+        const d = Math.sqrt(after) * (30 + 7 * (j % 3))
+        const X = x + Math.cos(j * 2.4 + i) * d
+        const Y = y + Math.sin(j * 2.4 + i) * d * TILT - 106 * after * (1 - after)
+        const size = (1 - after) * (j === 0 ? 15 : 7)
+        rect(g, j % 2 ? hot : core, X - size, Y - size, 2 * size, 2 * size)
+      }
+    }
+  }
+}
+
+// Arcane echoes wind inward, then discharge where the first pulse landed.
+function echo(g: Brush, r: number, t: number, quiet: boolean, scale: number) {
+  const a = t < 0 ? (-t * 60) / ECHO_DELAY : t / 0.6
+  const extent = quiet ? 0.8 : t < 0 ? 0.22 + 0.78 * a : 0.22 + 0.78 * (1 - (1 - a) ** 3)
+  g.scale(1, TILT)
+  g.globalAlpha = t < 0 ? 0.75 : 1 - a
+  g.rotate(quiet ? 0 : t * 1.6)
+  g.strokeStyle = '#87ffff'
+  g.lineWidth = (t < 0 ? 2 : 7) / scale
+  g.beginPath()
+  g.arc(0, 0, r * extent, 0, tau)
+  g.stroke()
+  for (let j = 0; j < 8; j++) {
+    g.rotate(tau / 8)
+    g.save()
+    g.translate(r * extent, 0)
+    g.rotate(Math.PI / 4)
+    rect(g, '#5a309b', -9, -9, 18, 18)
+    rect(g, '#86ffff', -7, -7, 14, 14)
+    rect(g, '#783bd1', -5, -5, 10, 10)
+    rect(g, '#f9fdff', -2, -2, 4, 4)
+    g.restore()
+  }
+  if (quiet || t < 0) return
+  g.lineWidth = 4 * (1 - a)
+  g.beginPath()
+  g.arc(0, 0, r * extent * 0.73, 0, tau)
+  g.strokeStyle = '#ec91ff'
+  g.stroke()
+}
+
+function warCry(g: Brush, f: Frame, side: Side, scale: number, quiet: boolean, age: number) {
+  const h = f.heroes[side],
+    r = CRY_RADIUS
+  const beat = quiet ? 0 : (age * 2) % 1
+  g.save()
+  g.translate(h.x, h.y * TILT)
+  g.lineWidth = 3 / scale
+  g.strokeStyle = '#ff9354'
+  g.setLineDash([12, 9])
+  g.beginPath()
+  g.ellipse(0, 0, r, r * TILT, 0, 0, tau)
+  g.stroke()
+  g.setLineDash([])
+  if (!quiet) {
+    g.globalAlpha = 0.7 * (1 - beat)
+    g.beginPath()
+    g.ellipse(0, 0, r * (0.7 + 0.3 * beat), r * TILT * (0.7 + 0.3 * beat), 0, 0, tau)
+    g.stroke()
+  }
+  let shown = 0
+  for (const u of f.armies[side]) {
+    if (!u.hp || u.recovering || u.busy || dist2(h, u) > r * r) continue
+    const x = u.x - h.x,
+      y = (u.y - h.y) * TILT - 25 - 11 * beat
+    g.globalAlpha = quiet ? 0.8 : 1 - beat
+    for (let i = 0; i < 3; i++) {
+      rect(g, '#6c2035', x - 6 + i * 2, y - 2 * i, 12 - i * 4, 3)
+      rect(g, i ? '#ff8849' : '#fff287', x - 6 + i * 2, y - 2 * i - 1, 12 - i * 4, 2)
+    }
+    if (++shown >= 24) break
   }
   g.restore()
 }

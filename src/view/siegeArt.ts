@@ -309,6 +309,18 @@ function flight(
     oval(g, sun, 2, -1, 3, 3)
   } else {
     const size = bone ? 1.35 : 1.12
+    // The Savage volley splits at launch and lands as a single cluster.
+    // All three arrowheads converge inside the marked blast circle.
+    if (bone && !quiet) {
+      const spread = Math.sin(a * Math.PI)
+      for (const sign of [-1, 1]) {
+        g.save()
+        g.translate(-13 * spread, sign * 17 * spread)
+        g.rotate(sign * (0.5 - a) * 0.56)
+        missile(g, true)
+        g.restore()
+      }
+    }
     g.scale(size, size)
     missile(g, bone)
   }
@@ -568,7 +580,18 @@ export function siegeArt(
           rect(g, ink, x - 1, y - 1, 5, 5)
           rect(g, j % 3 ? b.color : sun, x, y, 3, 3)
         }
-    } else impact(g, b, a, quiet)
+    } else {
+      impact(g, b, a, quiet)
+      if (b.family === 'arcane' && !quiet) {
+        // A short halo above the impact, visible over the silhouettes.
+        for (let i = 0; i < 5; i++) {
+          const angle = i * tau / 5 + a * Math.PI
+          const x = Math.cos(angle) * b.radius * .6
+          const y = Math.sin(angle) * b.radius * .6 * TILT - 25 - a * 13
+          gleam(g, x, y, cyan, 10)
+        }
+      }
+    }
     g.restore()
   }
 }

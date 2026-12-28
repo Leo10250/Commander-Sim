@@ -27,7 +27,7 @@ export class Ascension {
       const awakening=t.legend ? f.tick-t.legend.since : Infinity
       const age=Math.min(f.tick-this.dress[s],awakening), rank=f.tick-this.rank[s]
       if(age>104 && rank>104) continue
-      const tint=t.legend?materials[t.legend.id].h:t.phase && t.primary==='arcane'?'#72ffff':t.phase && t.primary==='savage'?'#ff8a42':'#ffda6a'
+      const tint=t.legend && awakening < 104 ? materials[t.legend.id].h : t.phase && t.primary==='arcane'?'#72ffff':t.phase && t.primary==='savage'?'#ff8a42':'#ffda6a'
       g.save()
       const pulse=(p:Vec, time:number, radius:number, color:string)=>{
         if(time<0 || time>=1) return
@@ -54,6 +54,11 @@ export class Ascension {
         }
       }
       if(age<104) {
+        if (t.chosenAt && f.tick-t.chosenAt<104) {
+          const elapsed = f.tick - t.chosenAt
+          pulse(CAMPS[s],elapsed/104,154,tint)
+          if (!h.back && h.hp) pulse(h,elapsed/104,170,tint)
+        }
         if(t.legend && awakening<104){
           const p=materials[t.legend.id]
           pulse(CAMPS[s],awakening/103,157,p.a)

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Battle } from '../src/game/battle'
-import { FAMILIES, FINALS, LANDMARKS, PATHS, TYPES, family, majorFor, type Path } from '../src/game/content'
+import { TYPES, family, majorFor, type Path } from '../src/game/content'
 import { pair, observe, fixture, state, fight, shot, stage } from './players'
 
 function asset(path: Path) {
@@ -11,8 +11,6 @@ function asset(path: Path) {
     primary,
     k,
     hp: TYPES[k].hp,
-    family: LANDMARKS[FAMILIES.indexOf(primary)],
-    branch: FINALS[PATHS.indexOf(path)],
   }
 }
 function setup(battle: Battle, sides: ReturnType<typeof asset>[], hospital: boolean) {
@@ -21,7 +19,7 @@ function setup(battle: Battle, sides: ReturnType<typeof asset>[], hospital: bool
   b.wild.schedule('merchant', 90)
   battle.tick = 600
   for (const s of [0, 1] as const) {
-    const { primary, path, k, hp, family, branch } = sides[s],
+    const { primary, path, k, hp } = sides[s],
       t = b.teams[s]
     const h = battle.heroes[s],
       army = b.units(s),
@@ -33,14 +31,7 @@ function setup(battle: Battle, sides: ReturnType<typeof asset>[], hospital: bool
     Object.assign(t, { era: 3, points: 228, primary, path, phase: 2, native: true, rally: s })
     Object.assign(h, { x: center, y })
     battle.army.command(h, 'hold', battle.tick)
-    b.land.add(s, -1, family, { x: s ? 3207 : 113, y: 602 }, true)
-    b.land.add(
-      s,
-      hospital ? s : -1,
-      branch,
-      { x: hospital ? center - dir * 93 : s ? 3110 : 210, y: hospital ? y - 36 : 602 },
-      true,
-    )
+    if (hospital) b.land.add(s, s, 'training', { x: center - dir * 93, y: y - 36 }, true)
     for (let i = 0; i < army.length; i++) {
       const u = army[i]
       if (!hospital && i >= 4) u.hp = 0
@@ -67,7 +58,7 @@ function setup(battle: Battle, sides: ReturnType<typeof asset>[], hospital: bool
     }
   }
 }
-test('healing at two physical landmarks is synchronized, interruptible and resumes after reconnect', async ({
+test('healing at two training grounds is synchronized, interruptible and resumes after reconnect', async ({
   browser,
 }) => {
   const { h, g } = await pair(browser, 40, true)

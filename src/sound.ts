@@ -268,6 +268,12 @@ export class Sound {
     }
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
       const { relic, legend } = teamNow
+      if (teamNow.chosenAt && teamNow.chosenAt > last.tick) {
+        const tone = teamNow.primary === 'arcane' ? 1120 : teamNow.primary === 'industry' ? 490 : 185
+        this.sweep(160, 43, .45, .17, 'triangle')
+        this.sweep(170, tone * 2, .59, .13, 'noise')
+        this.sweep(tone * 1.5, tone, .64, .09, 'sine', .09)
+      }
       if (relic && relic.since > last.tick) {
         this.sweep(940, 2480, .34, .11, 'sine')
         this.sweep(3100, 1680, .48, .1, 'noise', .13)

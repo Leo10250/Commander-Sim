@@ -25,7 +25,7 @@ const primary = [
   '.orders',
   '.mini',
   '#tactical',
-  '#choices',
+  '#lineage',
   '.context',
   '.lesson',
   '#groups',
@@ -127,11 +127,14 @@ test('simultaneous world and personal progression inside a horde, across both zo
     await h.waitForTimeout(260)
     await frames(h, g, 'pressure-' + width)
   }
-  for (const p of [h, g]) await p.keyboard.down('f')
-  await expect(h.locator('#choices')).toBeVisible()
-  await expect(g.locator('#choices')).toBeVisible()
-  await frames(h, g, 'hold')
-  for (const p of [h, g]) await p.keyboard.up('f')
+  for (const p of [h, g]) {
+    if (!(await p.locator('#lineage').isVisible())) await p.keyboard.press('c')
+    await expect(p.locator('#lineage')).toBeVisible()
+    await p.locator('[data-lineage="arcane"]').click()
+    await expect(p.locator('#lineage-confirm')).toBeEnabled()
+  }
+  await frames(h, g, 'lineage')
+  for (const p of [h, g]) await p.keyboard.press('c')
   await Promise.all([h.close(), g.close()])
 })
 
@@ -151,14 +154,14 @@ function calamity(game: Battle, pegs: Vec[]) {
       points: 241,
       primary: 'industry',
       path: 'modern',
-      phase: 2,
+      phase: 3,
+      secondary: 'savage',
       native: true,
       rally: s,
     })
     Object.assign(h, { x: v.x, y: v.y, hp: 0 })
     game.army.command(h, 'hold', game.tick)
-    b.land.add(s, -1, 'foundry', { x: s ? 3207 : 113, y: 602 }, true)
-    b.land.add(s, s, 'factory', { x: v.x, y: v.y - 145 }, true)
+    b.land.add(s, s, 'training', { x: v.x, y: v.y - 145 }, true)
     b.land.add(s, s, 'barracks', pegs[s], true)
     for (const [i, a] of u.entries()) {
       if (a.hp)
@@ -325,7 +328,7 @@ test('automatic deployment explains a blocked pickup with an actionable alternat
    for(const s of [0,1]){
      const hero=battle.heroes[s]
      const team=b.teams[s]
-     team.points=230; team.era=3; team.primary='arcane';team.path='mythic';team.phase=2;team.native=true
+     team.points=230; team.era=3; team.primary='arcane';team.path='mythic';team.phase=3;team.secondary='savage';team.native=true
      b.train(b.units(s)[0],'dragon')
      b.land.drop('egg',hero,{kind:'taming',eligible:1<<s,until:battle.tick+3000})
    }

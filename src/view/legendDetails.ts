@@ -5,7 +5,7 @@ export function details(id: Legend) {
   switch (id) {
     case 'phoenix':
       return {
-        name: say('Phoenix Dynasty', '凤凰王朝'),
+        name: say('Phoenix Heart', '凤凰之心'),
         trait: say('Drops firebombs', '凌空投下燃烧弹'),
         power: say('Dawnfire', '破晓之火'),
         short: say('Dawn', '破晓'),
@@ -16,7 +16,7 @@ export function details(id: Legend) {
       }
     case 'storm':
       return {
-        name: say('Tempest Armada', '雷霆舰国'),
+        name: say('Storm Core', '风暴核心'),
         trait: say('Chains shots between soldiers', '闪电在敌兵之间跳跃'),
         power: say('Skyfall', '天雷轰顶'),
         short: say('Storm', '天雷'),
@@ -27,7 +27,7 @@ export function details(id: Legend) {
       }
     case 'grave':
       return {
-        name: say('Hollow Crown', '冥冠王国'),
+        name: say('Hollow Crown', '幽冥王冠'),
         trait: say('Drains life from soldiers', '吸取敌兵生命'),
         power: say('Soul Harvest', '灵魂收割'),
         short: say('Reap', '收割'),
@@ -38,7 +38,7 @@ export function details(id: Legend) {
       }
     case 'frost':
       return {
-        name: say('Winter Court', '凛冬王庭'),
+        name: say('Winter Shard', '凛冬碎片'),
         trait: say('Slows soldiers on hit', '使敌兵减速'),
         power: say('Absolute Zero', '绝对零度'),
         short: say('Freeze', '冰封'),

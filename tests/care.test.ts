@@ -31,6 +31,9 @@ test('recovery operates at physical matching facilities only', () => {
     ['barracks', 'pike'],
     ['training', 'horseBow'],
     ['training', 'armored'],
+    ['training', 'dragon'],
+    ['training', 'tank'],
+    ['training', 'stormRay'],
     ['observatory', 'ufo'],
     ['observatory', 'plasma'],
     ['sanctuary', 'healer'],
@@ -44,7 +47,6 @@ test('recovery operates at physical matching facilities only', () => {
   for (const [k, u] of roster) assert(treats(k, u), k + '/' + u)
   for (const k of [
     'barracks',
-    'training',
     'foundry',
     'factory',
     'sanctuary',
@@ -56,7 +58,7 @@ test('recovery operates at physical matching facilities only', () => {
     assert(!treats(k, 'dragon'))
   for (const k of ['gunner', 'tank', 'aegisDrone', 'dragon', 'troll'] as const) assert(!treats('barracks', k))
   assert(!treats('factory', 'ufo'))
-  assert(!treats('training', 'tank'))
+  assert(!treats('training', 'warrior'))
 })
 test('physical beds wait eight seconds, triage five at 2%/s, and release immediately on new orders', () => {
   const { game, b, post, left, right, tick, input, blue } = station('barracks')

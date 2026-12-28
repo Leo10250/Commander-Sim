@@ -285,30 +285,6 @@
   #hud .interactions.choosing #choices>span{font-size:1em;line-height:1.4}
 }
 
-/* Direct camp projects stay outside the aiming area. */
-#hud #lineage {
-  display:grid; gap:4px; padding:7px; pointer-events:auto;
-  background:linear-gradient(155deg,#25384a,#101e30f7 65%);
-  border:1px solid #efbf70; box-shadow:0 0 0 2px #101829,0 5px 15px #0b10256b;
-}
-#hud #lineage header { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:3px 4px 6px; color:#ffe39e }
-#hud #lineage header b { font-size:1.09em }
-#hud #lineage small { color:#c5d6de; font-size:.85em; text-align:right }
-#hud #lineage button {
-  --accent:#ffbc69;
-  display:grid; grid-template-columns:3.2em 1fr auto; grid-template-rows:auto auto; gap:1px .66em;
-  align-items:center; padding:.35em .55em; background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 20%,#111c2f),#14253b);
-  text-align:left; border:1px solid #466075; border-left:3px solid var(--accent); color:#fff;
-  line-height:1.15; min-width:0; font-size:1em;
-}
-#hud #lineage button[data-house=arcane] { --accent:#75e9fc }
-#hud #lineage button[data-house=savage] { --accent:#ff8865 }
-#hud #lineage button:is(:hover,:focus-visible) { border-color:var(--accent); filter:brightness(1.28) }
-#hud #lineage img { grid-row:1/3; width:3.2em; height:3.2em; object-fit:contain; transform:scale(1.28); image-rendering:pixelated }
-#hud #lineage b { color:var(--accent); font-size:1.16em }
-#hud #lineage span { color:#e1edf4; font-size:.94em }
-#hud #lineage i { grid-row:1/3; grid-column:3; font:700 1.9em/1 sans-serif; color:var(--accent) }
-#hud .development:has(#lineage:not([hidden])) :is(.lesson,#gain,#modernizing) { display:none }
 #hud.basin-hud #advance:is([data-kind=era],[data-kind=rank],[data-kind=civilization]) {
   grid-template-columns:4.6em minmax(0,1fr); padding:.58em 1.34em .6em .86em;
   background:radial-gradient(ellipse at 10% 35%,color-mix(in srgb,var(--flare) 28%,#182539),#112136 60%,#0c1a2c);
@@ -324,16 +300,3 @@
 }
 @keyframes unfurl { from { opacity:.1; transform:translateY(-6px) scale(.88) } 55% { transform:scale(1.04) } to { opacity:1; transform:none } }
 .reduced #hud.basin-hud #advance[data-kind] { animation:none }
-@media(max-width:1000px),(max-height:690px) {
-  #hud #lineage { padding:4px; gap:3px }
-  #hud #lineage button { grid-template-columns:2.5em 1fr auto; padding:.25em .35em; gap:0 .4em }
-  #hud #lineage img { width:2.4em; height:2.4em }
-  #hud #lineage header small,#hud #lineage i { display:none }
-  #hud #lineage header b { font-size:1em }
-}
-@media(max-width:760px),(max-height:510px) {
-  #hud.basin-hud:not(.constructing,.studying):not(:has(.interactions.choosing)) .development:has(#lineage:not([hidden])) {
-    display:block; width:clamp(160px,31vw,210px); top:9em;
-  }
-  #hud .development:has(#lineage:not([hidden])) > :not(#lineage) { display:none }
-}

@@ -34,7 +34,7 @@ export function lead(v: BasinView, s: Side, i: number) {
   const p = v.sites[i]
   if (p.rescue) return p.rescue.side === s ? say('Family home', '家人已安家') : say('Family rescued', '家人已获救')
   if (p.spent) return say('Already claimed', '已领取')
-  if (unclaimedRelic(v, s, p)) return say('Claim to awaken a civilization', '占领后觉醒文明')
+  if (unclaimedRelic(v, s, p)) return say('Claim to discover a relic', '占领后发现奇珍')
   if (p.name === 'ruins') {
     const k = v.teams[s].primary
     return k === 'industry' ? say('Brass gears · Device or art', '黄铜齿轮 · 装置或秘技')

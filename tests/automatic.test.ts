@@ -318,24 +318,27 @@ for (const s of SIDES) {
       assert(!healer.duty)
     }
   })
-  test('a delayed cancel can only clear the technology grace period that was visible · ' + s, () => {
-    const { b, seat, tick, advance, input } = play(s)
+  test('stale project commands cannot take or cancel a civilization decision · ' + s, () => {
+    const { b, seat, tick, advance, input, hands } = play(s)
     advance(1)
-    input({ project: projectOrder(b, -1, 'foundry') }, s)
-    tick(4)
     const old = cancelProjectOrder(b, s)
-    assert(old.serial)
-    input({ project: projectOrder(b, -1, 'foundry') }, s)
-    tick(6)
-    assert(seat.commitAt > old.serial)
+    const project = projectOrder(b, -1, 'foundry')
+    assert.equal(cleanInput({ ...neutral(), project }), null)
+    assert.equal(cleanInput({ ...neutral(), works: old }), null)
+    const plots = b.buildings.length
+    input({ lineage: 'industry' }, s)
+    tick(2)
+    assert.equal(seat.primary, 'industry')
+    assert.equal(seat.phase, 1)
     input({ works: old }, s)
-    tick(6)
-    assert.equal(seat.note, 'changedSite')
-    assert(seat.pending)
-    input({ works: cancelProjectOrder(b, s) }, s)
+    tick(2)
+    input({ lineage: 'arcane' }, s)
     tick(100)
-    assert.equal(seat.pending, undefined)
-    assert.equal(seat.primary, null)
+    assert.equal(seat.primary, 'industry')
+    assert.equal(seat.phase, 1)
+    assert(!seat.pending && !seat.commitAt)
+    assert.equal(b.buildings.length, plots)
+    assert.deepEqual(hands(), [])
   })
 }
 
@@ -435,7 +438,7 @@ function trapped(s: Side) {
   return { ...env, worker, within, closeGate }
 }
 for (const s of SIDES) {
-  test('a sealed hand cannot remove production, accept a repair or commit industry · ' + s, () => {
+  test('a sealed hand blocks replacement and repair, but never a civilization · ' + s, () => {
     const { b, hit, order, input, tick, seat, fort, closeGate, slot } = trapped(s)
     closeGate()
     const old = b.land.add(s, -1, 'barracks', economicPoint(CAMPS[s], 0, true, s), true)
@@ -452,18 +455,19 @@ for (const s of SIDES) {
     tick(4)
     assert.equal(fort.upgrade, null)
     assert.equal(seat.note, 'noCrew')
-    input({ project: projectOrder(b, -1, 'foundry') }, s)
-    tick(110)
-    assert.equal(seat.primary, null)
+    input({ lineage: 'industry' }, s)
+    tick(2)
+    assert.equal(seat.primary, 'industry')
+    assert.equal(seat.phase, 1)
     assert(!seat.pending)
     assert(!b.buildings.some((p) => p.kind === 'foundry'))
   })
   for (const reopen of [false, true])
-    test('recheck the route at commitment · ' + s + ' breached=' + reopen, () => {
-      const { b, tick, input, seat, worker, closeGate } = trapped(s)
-      input({ project: projectOrder(b, -1, 'foundry') }, s)
+    test('the route gates new construction independently of a civilization · ' + s + ' breached=' + reopen, () => {
+      const { b, tick, input, seat, worker, closeGate, order } = trapped(s)
+      input({ lineage: 'industry' }, s)
       tick(2)
-      assert(seat.pending)
+      assert.equal(seat.phase, 1)
       closeGate()
       tick(20)
       assert(b.navigation.separated(worker, CAMPS[s], s))
@@ -473,9 +477,11 @@ for (const s of SIDES) {
           .sort((a, b) => dist2(worker, a) - dist2(worker, b))[0]
         b.land.hit(wall, 1e5, s)
       }
+      tick(2)
+      order('barracks')
       tick(100)
-      assert.equal(seat.primary, reopen ? 'industry' : null)
-      const p = b.buildings.find((p) => p.kind === 'foundry')
+      assert.equal(seat.primary, 'industry')
+      const p = b.buildings.find((p) => p.kind === 'barracks')
       if (reopen) {
         assert.equal(p?.worker, worker.slot)
         tick(60 * 20)

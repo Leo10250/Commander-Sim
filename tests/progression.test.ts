@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { Button, CAMPS, HERO_HP, RETURN_TIME, SIDES, dist2, neutral } from '../src/game/model'
+import { Button, HERO_HP, RETURN_TIME, SIDES, neutral } from '../src/game/model'
 import {
   FAMILIES,
   FINALS,
@@ -18,11 +18,13 @@ import {
   readPlan,
   type Building,
 } from '../src/game/content'
-import { choices, online } from '../src/game/map'
+import { lineageOptions } from '../src/game/lineage'
+import { generation } from '../src/game/doctrine'
+import { activeTechnique, choices, online } from '../src/game/map'
 import { attackShape } from '../src/game/weapons'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
-test('independent 65s and 90s advances, no farming and no simultaneous global upgrade', () => {
+test('independent advances, no farming and no simultaneous global upgrade', () => {
   const { b, blue, red, tick, game } = field(40, {}, 'merchant')
   b.award(0, 'capture', 1)
   b.award(0, 'capture', 1)
@@ -30,10 +32,10 @@ test('independent 65s and 90s advances, no farming and no simultaneous global up
   b.award(0, 'commanderDown')
   b.award(1, 'defend', 2)
   b.award(1, 'defend', 2)
-  tick(65 * 60 - 1)
+  tick((MILESTONES[1] - 35) * 60 - 1)
   assert.equal(blue.era, 0)
   tick()
-  assert.deepEqual([blue.points, red.points], [100, 75])
+  assert.deepEqual([blue.points, red.points], [MILESTONES[1], MILESTONES[1] - 25])
   assert.deepEqual([blue.era, red.era], [1, 0])
   assert.equal(blue.firstBow, 0)
   tick(25 * 60)
@@ -44,36 +46,44 @@ test('independent 65s and 90s advances, no farming and no simultaneous global up
   assert.equal(game.army.reserves[1], 20)
 })
 
-test('F queues the physical landmark from a village, retains the economic slot and falls back to camp', () => {
-  const { b, blue, hero, input, tick, right, left } = field(100)
-  assert(!choices(b,0).some(p=>p.action==='lodge'))
-  blue.points=100
+test('Global choice resolves even with every worker busy, with no pad or construction order', () => {
+  const { b, blue, hero, input, tick, left } = field(100)
+  assert.deepEqual(lineageOptions(blue), [])
+  input({lineage:'industry'})
+  tick()
+  assert.equal(blue.primary, null)
+  blue.points = MILESTONES[1]
   tick(4)
-  b.creatures=[]
   const village = b.sites[0]
   village.owner = 0
-  const p = choices(b, 0).find((c) => c.target === 0 && c.action === 'lodge')!
-  assert(p)
-  Object.assign(hero, { x: p.x, y: p.y })
-  input({ interact: true, press: Button.attack, dx: 1 })
+  Object.assign(hero, { x: village.x, y: village.y })
+  const before = b.buildings.length
+  for (const u of left) u.stun = 2
+  assert.deepEqual(lineageOptions(blue), FAMILIES)
+  input({lineage:'savage', press: Button.attack, dx: 1})
   tick(2)
-  assert(blue.commitAt>0)
-  assert.equal(blue.primary, null)
-  assert.equal(hero.act, 'light')
-  assert(choices(b, 0).some((c) => c.action === 'barracks' && c.target === 0))
-  tick(96)
+  assert.equal(hero.act,'light')
+  assert.equal(blue.phase,1)
   assert.equal(blue.primary,'savage')
-  for(const u of left) Object.assign(u,CAMPS[0])
-  Object.assign(hero,CAMPS[0])
-  for(const u of right.slice(0,10)) Object.assign(u,{x:village.x,y:village.y})
-  Object.assign(village,{raising:1,progress:0.995})
+  assert.equal(blue.commitAt,0)
+  assert.equal(b.buildings.length,before)
+  // Monsters can contest the village. The free camp slot is always available.
+  assert(choices(b, 0).some(c => c.action === 'barracks' && c.target === -1))
+  assert(!choices(b, 0).some(c => LANDMARKS.some(k => k === c.action)))
+  input({lineage:'arcane'})
+  input({lineage:'horde'})
+  tick()
+  assert.equal(blue.primary,'savage')
+  assert.equal(blue.path,null)
+  village.owner = 1
   blue.points = MILESTONES[2]
-  tick(12)
-  const lodge = b.buildings.find((q) => q.kind === 'lodge')
-  assert(lodge)
-  assert.equal(lodge.site, -1)
-  assert(dist2(lodge, CAMPS[0]) < 380 ** 2)
-  assert(!choices(b, 0).some((c) => c.action === 'foundry'))
+  tick(4)
+  assert.deepEqual(lineageOptions(blue), ['horde', 'monster'])
+  input({lineage:'magic'})
+  tick()
+  assert.equal(blue.path,null)
+  tick(180)
+  assert(left.some(u => generation(u.kind) === 1))
 })
 
 for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(path))) {
@@ -82,29 +92,35 @@ for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(
     blue.points = 280
     tick(8)
     assert.equal(blue.primary,null)
-    for(const [index,action] of [LANDMARKS[FAMILIES.indexOf(family(path))],FINALS[PATHS.indexOf(path)],TECHNIQUES[FAMILIES.indexOf(secondary)]].entries()) {
-      input({project:{action,target:-1}})
-      for(let i=0;i<40 && blue.phase===index;i++) tick(60)
+    const primary = family(path)
+    const borrowed = TECHNIQUES[FAMILIES.indexOf(secondary)]
+    for(const [index,lineage] of ([primary, path, borrowed] as const).entries()) {
+      assert(lineageOptions(blue).includes(lineage))
+      input({lineage})
+      tick(2)
       assert.equal(blue.phase,index+1)
+      if(index < 2) assert(left.some(u => u.hp && generation(u.kind) === index + 1))
       if(index===1) assert(blue.major>=0)
     }
+    assert.deepEqual(lineageOptions(blue),[])
+    assert.equal(activeTechnique(b,0), secondary)
     const structures = b.buildings.filter((v) => v.owner === 0 && online(v))
     const count = (keys: readonly string[]) => structures.filter((v) => keys.includes(v.kind)).length
     assert.equal(blue.era, 3)
     assert.equal(blue.phase, 3)
-    assert.equal(count(LANDMARKS), 1)
-    assert.equal(count(FINALS), 1)
-    assert.equal(count(TECHNIQUES), 1)
+    assert.equal(count(LANDMARKS), 0)
+    assert.equal(count(FINALS), 0)
+    assert.equal(count(TECHNIQUES), 0)
     assert(blue.major >= 0)
     const major = left[blue.major]
     assert.equal(major.kind, majorFor(path))
     assert.equal(left.filter((u) => u.hp && TYPES[u.kind].major).length, 1)
-    const final = structures.find((v) => v.kind === FINALS[PATHS.indexOf(path)])!
-    b.land.hit(final, 4000, 1)
+    for (const building of structures) b.land.hit(building, 4000, 1)
     tick(12)
     assert.equal(blue.phase, 3)
     assert.equal(blue.era, 3)
-    assert.equal(b.tech[0], 1)
+    assert.equal(b.tech[0], 3)
+    assert.equal(activeTechnique(b,0), secondary)
     assert.equal(major.kind, majorFor(path))
     assert(!choices(b, 0).some((c) => LANDMARKS.some((key) => c.action === key)))
     assert.equal(game.army.reserves[0], 20)

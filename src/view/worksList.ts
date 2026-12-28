@@ -1,16 +1,9 @@
 import {
   ECONOMY,
-  FAMILIES,
-  FINALS,
-  LANDMARKS,
-  TECHNIQUES,
-  COMMIT_TICKS,
   type Building,
   type Structure,
   type BasinView,
-  type Project,
   type WorksOrder,
-  type ProjectOrder,
   type Plot,
 } from '../game/content'
 import { CAMPS, dist2, reserveSize, type Frame, type Side, type Vec } from '../game/model'
@@ -18,7 +11,6 @@ import {
   buildTime,
   choices,
   editable,
-  keyVillage,
   town,
   online,
   padId,
@@ -28,10 +20,7 @@ import {
   structureHealth,
   wallOffsets,
   shotRange,
-  workingTech,
   worksOrder,
-  projectOrder,
-  techLevel,
   canRestore,
   queueAt,
   SAFE_SECONDS,
@@ -42,13 +31,13 @@ import {
 import { layout, segmentHP } from '../game/rampart'
 import { rate } from '../game/economy'
 import { t, detail } from '../i18n'
-import { effect, reusesWorker, counter, join, pct, lossText, say, siteName, perMinute } from './insight'
+import { effect, reusesWorker, join, pct, lossText, say, perMinute } from './insight'
 
 // The All sites list and each site's service list expose the same row
 // identities, facts and orders. No second dispatch path for the overview.
 export const ALL_SITES = -2
-export type Tab = 'build' | 'service' | 'tech'
-export type Job = { works: WorksOrder } | { project: ProjectOrder }
+export type Tab = 'build' | 'service'
+export type Job = { works: WorksOrder }
 export type Row = {
   key: string
   site: number
@@ -83,7 +72,7 @@ export function localSite(f: Frame, s: Side) {
   for (const i of locations(b, s)) {
     const v = i < 0 ? CAMPS[s] : b.sites[i],
       d = dist2(v, h)
-    if (d < best && own(b, s, i)) {
+    if (d < best && own(b, s, i) && (i < 0 || town(b.sites[i]))) {
       site = i
       best = d
     }
@@ -176,9 +165,7 @@ const category = (k: Building) =>
     ? say('Army', '兵力')
     : k === 'smith' || k === 'range'
       ? say('Training', '训练')
-      : techLevel(k)
-        ? say('Landmark', '地标')
-        : say('Defense', '城防')
+      : say('Defense', '城防')
 const stalled = (p: Structure) =>
   p.worker < 0 ? t('noCrew') : p.stalled ? say('En route or held', '赶路或受阻') : say('At work', '施工中')
 function gateCost(p: Structure) {
@@ -194,7 +181,7 @@ export function description(f: Frame, s: Side, k: Building) {
       ? say('Store full · Restarts after a wave', '预备兵已满 · 出兵后恢复招募')
       : say('Replenish reserves', '补充预备兵')
   if (k === 'tower') return say('Automatic fire', '自动射击')
-  if (k === 'training') return say('More room for waves', '提高场上兵力上限')
+  if (k === 'training') return say('Raise the cap · Treat specialists', '扩充兵力 · 治疗进阶兵种')
   if (k === 'range')
     return f.basin!.teams[s].era === 0
       ? say('More bows from II', 'II 起增加弓手')
@@ -227,14 +214,6 @@ function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
   return effect(f, s, k, true)
 }
 const onlineOrFalse = (p?: Structure) => !!p && online(p)
-function techOptions(v: BasinView, s: Side): readonly Project[] {
-  const team = v.teams[s],
-    index = FAMILIES.findIndex((k) => k === team.primary)
-  if (team.phase === 0) return LANDMARKS
-  if (team.phase === 1) return FINALS.slice(2 * index, 2 * index + 2)
-  if (team.phase === 2) return TECHNIQUES.filter((_, i) => i !== index)
-  return []
-}
 function blocker(f: Frame, s: Side, site: number) {
   return !f.heroes[s].hp
     ? say('Await return', '等待复活')
@@ -461,60 +440,6 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
   const make = (action: WorksOrder['action'], slot = -1) => ({ works: worksOrder(v, i, action, slot) })
   const possible = (p?: Plot) =>
     check || (p?.blocked && t(p.blocked)) || (!p ? say('Plot blocked', '地块受阻') : '')
-  if (tab === 'tech') {
-    const pending = v.buildings.find((p) => p.owner === s && !p.vacant && techLevel(p.kind) > team.phase)
-    const level = team.phase + 1,
-      need = roman[level]
-    const allowed = i < 0 || keyVillage(site) || site.name === 'outpost'
-    const waiting = workingTech(v, s) < team.phase
-    const name = [say('Family', '主系'), say('Branch', '分支'), say('Technique', '辅修')][team.phase]
-    return techOptions(v, s).map((k) => {
-      const at = plots.find((p) => p.action === k && p.target === i)
-      const underway = pending?.kind === k
-      const selected = team.pending?.action === k && team.pending.target === i && team.commitAt > f.tick
-      const reason = selected
-        ? say('Selected', '已选定')
-        : !allowed
-          ? say('Camp, village or outpost only', '仅限主营、村庄或哨所')
-          : era < level
-            ? say('Requires era ', '需要时代 ') + need
-            : pending
-              ? join(siteName(v, pending.site), t(pending.kind))
-              : waiting
-                ? say('Repair prior landmark', '先修复已有地标')
-                : possible(at)
-      const rule = join(
-        name + say(' locks in ', '锁定倒计时 ') + COMMIT_TICKS / 60 + t('sec'),
-        counter(k),
-        team.phase < 2 && say('New units after training', '训练后获得新兵种'),
-      )
-      return {
-        site: i,
-        key: k,
-        art: k,
-        title: t(k),
-        category: name,
-        point: underway ? pending : at,
-        badge: underway ? status(pending) : era < level ? need : detail(k).split(' · ')[0],
-        benefit: detail(k),
-        hint: underway
-          ? join(siteName(v, pending.site), status(pending))
-          : selected
-            ? say('Change or cancel before lock', '锁定前可改选或取消')
-            : rule,
-        button: !reason
-          ? (team.commitAt ? say('Change to ', '改选') : say('Choose ', '选定')) + t(k)
-          : underway
-            ? locate()
-            : reason,
-        task: reason ? undefined : { project: projectOrder(v, i, k) },
-        state: reason ? (underway ? 'progress' : 'locked') : 'ready',
-        existing: underway ? v.buildings.indexOf(pending) : undefined,
-        active: underway && occupied(pending) ? pending : undefined,
-        duration: k,
-      }
-    })
-  }
   const rows: Row[] = []
   for (const [j, k] of ECONOMY.entries()) {
     if (site?.name === 'keep' && k !== 'gate' && k !== 'tower') continue

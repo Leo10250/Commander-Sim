@@ -3,7 +3,6 @@ import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pus
 import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, sign, type Side, type Vec } from './model'
 import {
   ECONOMY,
-  FAMILIES,
   FINALS,
   LANDMARKS,
   TECHNIQUES,
@@ -15,7 +14,6 @@ import {
   type Plot,
   type WorksOrder,
   type EventName,
-  type TeamView,
   type Project,
   isProject,
 } from './content'
@@ -305,35 +303,18 @@ export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side
     : { x: anchor.x + direction * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
 }
 
-export function nextProjects(t: TeamView): readonly Project[] {
-  if (t.phase >= t.era || t.phase >= 3) return []
-  if (!t.primary) return t.phase === 0 ? LANDMARKS : []
-  const idx = FAMILIES.indexOf(t.primary)
-  if (t.phase === 1 && !t.path) return FINALS.slice(2 * idx, 2 * idx + 2)
-  if (t.phase === 2 && !t.secondary) return TECHNIQUES.filter((_, i) => i !== idx)
-  return []
-}
-
-// Secondary effects come from their own operating landmark. They are
-// optional, so disabling one never stops ordinary branch training.
-export function activeTechnique(view:BasinView, s:Side) {
-  const team=view.teams[s]
-  return team.phase===3 && team.secondary &&
-    view.buildings.some(p=>p.owner===s && techLevel(p.kind)===3 && online(p)) ? team.secondary : null
+// Progress is owned by the commander, independent of any settlement.
+export function activeTechnique(view: BasinView, s: Side) {
+  const team = view.teams[s]
+  return team.phase === 3 ? team.secondary : null
 }
 
 export function workingTech(view: BasinView, s: Side) {
-  const team = view.teams[s]
-  let active = 0
-  for (let level = 1; level <= team.phase; level++) {
-    if (!view.buildings.some((b) => b.owner === s && techLevel(b.kind) === level && online(b))) break
-    active = level
-  }
-  return active
+  return view.teams[s].phase
 }
 
 /** A ruin still occupies its ordinary plot until it is repaired or removed.
- * A landmark never consumes a construction slot, nor do attached walls. */
+ * Attached walls never consume an extra slot. */
 export const plotLimit=(site:number,era:number)=> site<0?3:era>=2?2:1
 export function structuresAt(view:BasinView,s:Side,site:number) {
   return view.buildings.filter(b=>!attachment(b) && !b.vacant && b.owner===s && b.site===site && ECONOMY.some(k=>k===b.kind))
@@ -413,7 +394,6 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     result: Plot[] = []
   const here = (action: Plot['action'], p: Vec, target: number, blocked?: Plot['blocked']) =>
     result.push({ action, x: p.x, y: p.y, target, blocked })
-  const own = view.buildings.filter((b) => b.owner === s && !b.vacant)
   for (const [id, b] of view.buildings.entries()) {
     if(b.owner!==s || b.vacant || b.upgrade || (b.site>=0&&view.sites[b.site]?.owner!==s))continue
     if(canRestore(b)) here('mend',b,id,serviceBlock(view,s,b,'mend'))
@@ -447,14 +427,6 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
         if (!isWater(p, view.freeze)) result.push({action,...p,target:i,...(blocked?{blocked}:{}),...(changing?{replaces:replace}:{})})
       }
     }
-    if (!home && !keyVillage(site) && site.name !== 'outpost') continue
-    const opts = nextProjects(team)
-    if (!opts.length || own.some((b) => techLevel(b.kind) > team.phase) || workingTech(view,s) < team.phase) continue
-    for (const [k, action] of opts.entries()) {
-      const opt = team.phase === 0 ? k : k * 2
-      const p = openFoundation(view, center, s, home, opt)
-      here(action, p, i)
-    }
   }
   for (const l of view.loot) {
     if (l.owner !== -1) {
@@ -471,28 +443,10 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
   }
   return replace>=0 ? result.filter(p=>p.replaces===replace) : result
 }
-// Three landmarks can end up at one settlement. The last two options
-// still need distinct, accessible pads before the player chooses one.
-// Surveyed perimeter segments aren't round buildings at their midpoints.
-export function openFoundation(view: BasinView, center: Vec, s: Side, home: boolean, column: number) {
-  const at = (n: number) => landmarkPoint(center, s, home, n)
-  const pads=[at(0),at(1),at(2),{...at(1),y:at(1).y+76}]
-  const open=(p:Vec)=>!view.buildings.some(b=>!b.vacant&&b.span===undefined&&dist2(b,p)<66**2)
-  if(view.teams[s].phase===0)return pads[column]
-  const first=[0,1,2,3].find(i=>open(pads[i]))!
-  const second=[2,1,0,3].find(i=>i!==first&&open(pads[i]))!
-  return pads[column===0?first:second]
-}
-// Freeze this list when the shortcut opens. Send the actual site and
-// project, never the index, so movement/recapture cannot change the order.
-export function remotePlots(view: BasinView, s: Side, from: Vec) {
-  const plots = choices(view, s,false).filter((p): p is Plot & {action:Project} => isProject(p.action))
-  let target = -1
-  for (const p of plots) {
-    if (p.target < 0) continue
-    if (target === -1 || dist2(view.sites[p.target],from) < dist2(view.sites[target],from)) target = p.target
-  }
-  return plots.filter((p) => p.target === target)
+// Kept as an empty list for older practice harnesses. Civilization choices
+// are never assigned to a physical site, even if the commander is at home.
+export function remotePlots(_view: BasinView, _s: Side, _from: Vec): (Plot & { action: Project })[] {
+  return []
 }
 
 // Freeze the reviewed footprint on click. Replacing the same kind at

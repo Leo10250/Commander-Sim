@@ -1,7 +1,8 @@
 import { type Frame, type Side } from '../game/model'
-import { FINALS, LANDMARKS, PATHS, FAMILIES, TECHNIQUES, majorFor, type WorldEvent } from '../game/content'
+import { synergyLabel } from '../game/combinations'
+import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
 import { localEncounter } from '../game/calendar'
-import { t, detail } from '../i18n'
+import { t, detail, zh } from '../i18n'
 import { say, join } from './insight'
 import { progressText, worldNames } from './basinFX'
 import { portrait, omen } from './weather'
@@ -184,19 +185,20 @@ export class Signals {
     }
     if(team.phase>before.phase && team.primary){
       const i=FAMILIES.indexOf(team.primary)
-      const k=team.phase===3 && team.secondary?TECHNIQUES[FAMILIES.indexOf(team.secondary)]
-        :team.phase===2 && team.path?FINALS[PATHS.indexOf(team.path)]:LANDMARKS[i]
-      const name=team.phase===3?t(k):team.phase===2&&team.path?t(team.path):t(team.primary)
-      const branch=team.phase===2 && team.path?join(say('New army colors','全军换装'),'IV · '+t(majorFor(team.path))):''
+      const technique=team.phase===3 && team.secondary ? TECHNIQUES[FAMILIES.indexOf(team.secondary)] : undefined
+      const name=technique?t(technique):team.path?t(team.path):t(team.primary)
+      const unit:Kind=team.path?majorFor(team.path):(['knight','mage','beast'] as const)[i]
+      const bonus=team.legend&&team.phase===1 ? 'H + '+synergyLabel(team.primary,zh) : ''
+      const line=technique?detail(technique):team.path?join(say('Army transformed','全军转型'),'IV · '+t(unit)):[
+        say('Knights & riflemen','骑士与火枪手'),say('Mages & healers','法师与治疗师'),say('Orcs & beasts','兽人与战兽')
+      ][i]
+      // Confirmation must supersede the "choose" cue while the army changes.
+      this.stack = this.stack.filter(k=>k.kind!=='era'&&k.kind!=='civilization')
+      this.end=f.tick
       this.stack.unshift({
         kind:'civilization',stage,title:join(say('Unlocked','已解锁'),name),
-        image:thumbnail(k,this.s,team.era),
-        line:team.phase===3?detail(k):branch||[
-          say('New army colors · Training knights & rifles','全军换装 · 开始训练骑士与火枪手'),
-          say('New army colors · Training mages & healers','全军换装 · 开始训练法师与治疗师'),
-          say('New army colors · Training orcs & beasts','全军换装 · 开始训练兽人与战兽')
-        ][i],
-        color:['#ffc071','#7dfcf4','#ff9c76'][i]
+        image:miniFigure(technique ? team.plan.weapon : unit,this.s,false,team.era,!!technique,team.plan,team.mastery,team),
+        line:join(line,bonus),color:['#ffc071','#7dfcf4','#ff9c76'][i],
       })
     }
     if(this.active && ['home','world'].includes(this.active.kind) &&

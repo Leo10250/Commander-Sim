@@ -321,34 +321,26 @@ test('no bodies while blocked. Later arrival transfers once, no timer reset, no 
   assert.equal(count(), m.entered + m.paid - 40)
 })
 
-test('capture, branch completion, IV, possession and both arrivals share one tick and a single major slot', () => {
+test('capture, branch choice, IV, possession and both arrivals share one tick and a single major slot', () => {
   const { game, b, team, m, units, hero, kill, advance, stock, count } = field()
   team.points = MILESTONES[1]
   advance()
   kill(0)
   advance(1187)
   team.points = MILESTONES[2]
-  b.land.add(0, -1, 'foundry', { x: 602, y: 1250 }, true)
-  team.primary = 'industry'
-  team.phase = 1
-  const project = b.land.add(0, -1, 'factory', { x: 800, y: 1250 })
-  team.path = 'modern'
-  const enemy = b.land.add(1, -1, 'factory', hero, true)
-  b.land.hit(enemy, 4000, 0)
+  game.input(0, { ...neutral(), lineage: 'industry' })
+  b.land.drop('salvage', hero)
   game.input(0, { ...neutral(), interact: true })
   advance(1201 - game.tick)
   const loot = b.loot.find((p) => p.kind === 'salvage')!
-  assert.notEqual(loot.worker, project.worker)
+  assert(loot.worker >= 0)
   const crew = units[loot.worker],
-    builder = units[project.worker],
     serial = crew.serial
-  // Put each working soldier one production step from completion.
-  project.progress = loot.progress = 0.999
-  builder.x = project.x
-  builder.y = project.y + 60
+  loot.progress = 0.999
   hero.x = crew.x = loot.x
   hero.y = crew.y = loot.y
   hero.hp = 0
+  game.input(0, { ...neutral(), lineage: 'modern' })
   team.points = MILESTONES[3]
   assert.deepEqual([team.era, team.phase, m.losses, m.paid, m.entered], [2, 1, 1, 0, 45])
   advance()
