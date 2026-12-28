@@ -89,6 +89,11 @@ export function installLink({ host, seed, obsolete }) {
       at,
       count: f.count,
       size: f.size,
+      growth: f.growth,
+      reserves: f.reserves,
+      muster: f.growth && f.basin.teams.map(t => ({
+        entered:t.muster.entered, paid:t.muster.paid, losses:t.muster.losses, produced:t.supply.produced,
+      })),
       heroes: f.heroes.map((h) => ({
         x: h.x,
         y: h.y,

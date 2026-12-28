@@ -25,6 +25,18 @@ export function observeGame() {
     change('both', 'world', basin.stage)
     change('both', 'event', basin.event?.name ?? null)
     change('both', 'active', !!basin.event?.active)
+    if (basin.event?.name === 'blood') {
+      const mobs = basin.creatures.filter((c) => c.hp && (c.kind === 'caller' || c.kind === 'zombie'))
+      const callers = mobs.filter((c) => c.kind === 'caller')
+      change('both', 'callers', callers.length, {
+        stage: basin.event.stage,
+        alive: f.count,
+        at: callers.map((c) => [c.x, c.y]),
+        horde: mobs.length,
+        marks: basin.bites.length,
+        deaths: basin.teams.map((t) => t.muster?.losses),
+      })
+    }
     basin.sites.forEach((p, i) => {
       change('site' + i, 'owner', p.owner, p.name)
       if (p.rescue) first('site' + i, 'family', p.rescue.at, p.rescue)
@@ -37,6 +49,21 @@ export function observeGame() {
       const body = h.slot < 0 ? (h.back ? 'waiting' : 'commander') : h.kind
       change(i, 'body', h.life, [h.slot, body, h.hp])
       change(i, 'era', t.era)
+      if (t.muster) {
+        const m = t.muster
+        change(i, 'capacity', t.cap, f.count[i])
+        if (m.at) change(i, 'assembled', m.at, [m.entered, m.sent, m.origin, m.blocked, f.count[i]])
+        if (t.supply.at)
+          change(i, 'paid', t.supply.at, [
+            m.paid,
+            t.supply.sent,
+            t.supply.origin,
+            t.supply.forward,
+            f.reserves[i],
+          ])
+        if (m.entered === 250) first(i, 'all first entries', f.count[i])
+        if (!f.count[i]) first(i, 'eliminated')
+      }
       change(i, 'rank', t.mastery, { renown: t.renown, at: t.promotions?.[t.mastery - 1] })
       change(i, 'Q', t.bashStyle ?? 'standard')
       for (const key of ['riposte', 'rallyStrike']) {

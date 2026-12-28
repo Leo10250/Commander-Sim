@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, MILESTONES, TYPES } from '../src/game/content'
-import { CAMPS, dist2, RETURN_TIME, SIDES, WAVE_PERIOD, validArmy } from '../src/game/model'
+import { CAMPS, dist2, neutral, RETURN_TIME, SIDES, WAVE_PERIOD, validArmy } from '../src/game/model'
 import { baseLimit, musterDue, paidSlot } from '../src/game/muster'
 import { FULL_RECRUIT } from '../src/game/economy'
 import { pack, packSeats, unpack } from '../src/game/wire'
@@ -319,6 +319,69 @@ test('no bodies while blocked. Later arrival transfers once, no timer reset, no 
   assert.ok(held.hp > 0)
   assert.equal(m.losses, 40)
   assert.equal(count(), m.entered + m.paid - 40)
+})
+
+test('capture, branch completion, IV, possession and both arrivals share one tick and a single major slot', () => {
+  const { game, b, team, m, units, hero, kill, advance, stock, count } = field()
+  team.points = MILESTONES[1]
+  advance()
+  kill(0)
+  advance(1187)
+  team.points = MILESTONES[2]
+  b.land.add(0, -1, 'foundry', { x: 602, y: 1250 }, true)
+  team.primary = 'industry'
+  team.phase = 1
+  const project = b.land.add(0, -1, 'factory', { x: 800, y: 1250 })
+  team.path = 'modern'
+  const enemy = b.land.add(1, -1, 'factory', hero, true)
+  b.land.hit(enemy, 4000, 0)
+  game.input(0, { ...neutral(), interact: true })
+  advance(1201 - game.tick)
+  const loot = b.loot.find((p) => p.kind === 'salvage')!
+  assert.notEqual(loot.worker, project.worker)
+  const crew = units[loot.worker],
+    builder = units[project.worker],
+    serial = crew.serial
+  // Put each working soldier one production step from completion.
+  project.progress = loot.progress = 0.999
+  builder.x = project.x
+  builder.y = project.y + 60
+  hero.x = crew.x = loot.x
+  hero.y = crew.y = loot.y
+  hero.hp = 0
+  team.points = MILESTONES[3]
+  assert.deepEqual([team.era, team.phase, m.losses, m.paid, m.entered], [2, 1, 1, 0, 45])
+  advance()
+  assert.deepEqual(
+    [team.era, team.phase, team.major, team.assetSlot, team.native],
+    [3, 2, crew.slot, crew.slot, false],
+  )
+  assert.deepEqual([m.entered, m.sent, m.paid, m.losses, count(), stock[0]], [50, 5, 1, 1, 50, 19])
+  assert.deepEqual(
+    [hero.slot, hero.kind, hero.back, crew.serial, crew.hp],
+    [crew.slot, 'tank', RETURN_TIME, serial, 0],
+  )
+  for (const data of packSeats(game)) assert.equal(unpack(data).count[0], 50)
+  advance(RETURN_TIME * 60 - 1)
+  assert.equal(team.native, false)
+  assert.equal(hero.slot, crew.slot)
+  // Fatal handback on the next first-arrival beat. Expansion cannot
+  // replace the lost identity or bypass the native lock while held.
+  hero.hp = 0
+  advance()
+  assert.deepEqual(
+    [hero.slot, hero.back, team.major, team.assetSlot, m.entered, count()],
+    [-1, 0, -1, -1, 65, 64],
+  )
+  assert.deepEqual([m.paid, m.losses, m.recoverAt, crew.serial], [1, 2, game.tick + 1080, serial])
+  assert(!b.loot.some((l) => l.kind === 'salvage'))
+  advance(2)
+  assert(team.native && team.major >= 0 && team.major !== crew.slot)
+  assert.equal(units.filter((u) => u.hp && TYPES[u.kind].major).length, 1)
+  advance(1198)
+  assert(crew.hp && crew.serial !== serial && !TYPES[crew.kind].major)
+  assert.deepEqual([m.entered, m.paid, m.losses, stock[0], count()], [75, 2, 2, 18, 75])
+  assert.equal(unpack(pack(game, 1)).count[0], 75)
 })
 
 test('a terminal step cannot spend either queue even when the timers and era agree', () => {

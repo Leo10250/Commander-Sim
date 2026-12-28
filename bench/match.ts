@@ -8,7 +8,7 @@ import { packSeats, unpack } from '../src/game/wire'
 // Run the worker at 60 simulation steps / 30 snapshots per second of game
 // time. Measure decoding separately. None of these timings are browser FPS.
 type Fixture = Army | 400 | 1000
-function measure(size: Fixture, seconds: number) {
+function measure(size: Fixture, seconds: number, growth?: true) {
   const stress = size > 250
   function start(round: number) {
     // The stress fixture is deliberately outside the set of legal lobby sizes.
@@ -16,6 +16,7 @@ function measure(size: Fixture, seconds: number) {
     const match = new Battle(size as Army, round, {
       plans: [defaultPlan(), defaultPlan()],
       seed: 317 + round,
+      growth,
       drill: 'blood',
     })
     if (match.basin) {
@@ -98,7 +99,7 @@ function measure(size: Fixture, seconds: number) {
     )
   }
   return {
-    size,
+    size: growth ? 'growth' : size,
     stress,
     seconds,
     ticks: total.length,
@@ -127,3 +128,5 @@ for (const size of sizes) {
   if (process.env.BENCH_SIZE && size !== Number(process.env.BENCH_SIZE)) continue
   console.log(JSON.stringify(measure(size, size > 250 ? 30 : 60)))
 }
+if (!process.env.BENCH_SIZE || process.env.BENCH_SIZE === 'growth')
+  console.log(JSON.stringify(measure(40, 60, true)))

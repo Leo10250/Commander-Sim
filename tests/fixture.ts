@@ -2,8 +2,8 @@ import { Battle } from '../src/game/battle'
 import { defaultPlan, type EventName, type Loadout } from '../src/game/content'
 import { neutral, type Army, type Input, type Side } from '../src/game/model'
 
-export function field(n: Army = 40, options: Partial<Loadout> = {}, drill?: EventName, seed = 351) {
-  const game = new Battle(n, 1, { plans: [{ ...defaultPlan(), ...options }, defaultPlan()], seed, drill })
+export function field(n: Army = 40, options: Partial<Loadout> = {}, drill?: EventName, seed = 351, growth?: true) {
+  const game = new Battle(n, 1, { plans: [{ ...defaultPlan(), ...options }, defaultPlan()], seed, drill, growth })
   const b = game.basin!
   const [hero, rival] = game.heroes
   const [left, right] = game.army.troops

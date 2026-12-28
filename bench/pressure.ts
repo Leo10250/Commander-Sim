@@ -1,6 +1,6 @@
 // Integrated late fight in the actual worker rules. Deliberately authored
 // arrangements, never balance/pacing evidence. See pressure-notes.md.
-// node --import tsx bench/pressure.ts [legal] [jobs] [100] [200] [300] [max] [--warm]
+// node --import tsx bench/pressure.ts [legal] [jobs] [100] [200] [300] [max] [growth] [growth-jobs] [growth-max] [--warm]
 import assert from 'node:assert/strict'
 import { loadPhases } from './load-phases'
 import { field } from '../tests/fixture'
@@ -35,8 +35,48 @@ function install(b: Basin, s: Side, site: number, kind: Building) {
   return b.land.add(s, site, kind, plot, true)
 }
 
-function prepare(allJobs: boolean) {
-  const f = field(size, {}, undefined, seed),
+// Fill the dedicated 250+50 pool through actual production. Run only the
+// two recruitment clocks between the construction phase and the siege.
+// Stage living troops in ranks away from the exits so pads clear between
+// batches. No manipulation of health, reserve balance or admission timers.
+function grow(b: Basin) {
+  const g = b.game
+  const goal = size + extraSlots(size)
+  const park = (s: Side) => {
+    for (const u of b.units(s))
+      if (u.hp) {
+        u.x = opposite(560 + (u.slot % 15) * 22, s)
+        u.y = 660 + Math.floor(u.slot / 15) * 22
+      }
+  }
+  for (const s of SIDES) park(s)
+  while (g.tick < 37500 - 60 * 12) {
+    g.tick++
+    for (const s of SIDES) {
+      if (!(g.tick % 2)) b.supply.tick(s)
+      if (b.muster!.settle(s)) park(s)
+    }
+  }
+  for (const s of SIDES) {
+    const m = b.teams[s].muster!
+    assert.deepEqual([m.entered, m.paid, m.losses], [size, extraSlots(size), 0])
+    assert.equal(
+      new Set(
+        b
+          .units(s)
+          .filter((u) => u.hp)
+          .map((u) => u.serial),
+      ).size,
+      goal,
+    )
+    b.teams[s].ground = b.onGround(s)
+  }
+  g.army.refreshRoster(b)
+  for (const p of packSeats(g)) assert.deepEqual(unpack(p).count, [goal, goal])
+}
+
+function prepare(allJobs: boolean, growth: boolean) {
+  const f = field(growth ? 40 : size, {}, undefined, seed, growth || undefined),
     { b, game, tick } = f
   // Remove the original guards and use the real capture handler to create
   // the outpost garrisons, local rewards and ownership timestamps.
@@ -78,11 +118,12 @@ function prepare(allJobs: boolean) {
     tick(WAVE_PERIOD * 60)
     waves.push(b.teams.map((t) => t.supply.sent))
   }
+  if (growth) grow(b)
   for (const s of SIDES) {
     const t = b.teams[s]
     assert.equal(game.army.count(game.heroes[s]), size + extraSlots(size))
     assert.equal(t.cap, size + extraSlots(size))
-    assert.equal(game.army.reserves[s], reserveSize(size) - extraSlots(size) + t.supply.produced)
+    assert.equal(game.army.reserves[s], reserveSize(game.size) - extraSlots(size) + t.supply.produced)
     assert(t.major >= 0)
     assert.equal(b.buildings.filter((p) => p.owner === s && p.kind === 'castle').length, 2)
     for (const site of [-1, s, 4 + s, ...(s ? [] : [2])]) {
@@ -199,16 +240,18 @@ function soldierState(u: Infantry) {
 }
 
 function measure(mode: string, pass: 'first' | 'warm') {
-  const allJobs = mode === 'jobs' || mode === 'max'
-  const { b, game, input, tick, waves } = prepare(allJobs)
-  const synthetic = mode !== 'legal' && mode !== 'jobs'
-  const openingTide = synthetic ? (mode === 'max' ? 300 : Number(mode)) : 2 * tide(game.size) + 4
+  const growth = mode.startsWith('growth')
+  const load = growth ? mode.split('-')[1] || 'legal' : mode
+  const allJobs = load === 'jobs' || load === 'max'
+  const { b, game, input, waves } = prepare(allJobs, growth)
+  const synthetic = load !== 'legal' && load !== 'jobs'
+  const openingTide = synthetic ? (load === 'max' ? 300 : Number(load)) : 2 * tide(size) + 4
   if (synthetic) adjustTide(b, openingTide)
   b.wild.advance()
   for (const s of SIDES) stage(b, s)
   // Explicit schema pressure only. Retired slots add no new combat targets.
   const installed = b.buildings.length
-  if (mode === 'max') {
+  if (load === 'max') {
     const history = b.buildings.filter((p) => p.kind === 'barracks')
     while (b.buildings.length < MAX_BUILDINGS) {
       const i = b.buildings.length
@@ -229,6 +272,7 @@ function measure(mode: string, pass: 'first' | 'warm') {
   const jobs = () => b.buildings.filter((p) => p.worker >= 0).length
   const opening = {
     count: count(),
+    muster: growth ? b.teams.map((t) => ({ ...t.muster! })) : undefined,
     installed,
     waves,
     reserves: [...game.army.reserves],
@@ -352,7 +396,7 @@ function measure(mode: string, pass: 'first' | 'warm') {
 
 const warm = process.argv.includes('--warm')
 const cases = process.argv.slice(2).filter((arg) => arg !== '--warm')
-const modes = ['legal', 'jobs', '100', '200', '300', 'max']
+const modes = ['legal', 'jobs', '100', '200', '300', 'max', 'growth', 'growth-jobs', 'growth-max']
 for (const mode of cases.length ? cases : modes) {
   assert(modes.includes(mode))
   const first = measure(mode, 'first')

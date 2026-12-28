@@ -33,7 +33,7 @@ const host = '127.0.0.1',
   port = Number(process.env.VIEW_PORT || 4430)
 for (const f of flags)
   assert(
-    /^--(pilot|fixed-window|inputs|map|strict|all-shots|gray|normal-motion|no-shots|menus|scale-only|(?:locales|scales|widths|panels)=.+)$/.test(
+    /^--(pilot|fixed-window|inputs|map|growth|strict|all-shots|gray|normal-motion|no-shots|menus|scale-only|(?:locales|scales|widths|panels)=.+)$/.test(
       f,
     ),
     'Unknown ' + f,
@@ -266,7 +266,7 @@ async function profile(locale) {
       }
       await act(p, 'solo').click()
       await stage(p, 'lobby')
-      await p.locator('[data-n="250"]').click()
+      await p.locator(boolean('growth') ? '[data-n=growth]' : '[data-n="250"]').click()
       await p.selectOption('[data-pick=matchEvent]', 'blood')
       await p.selectOption('[data-pick=weapon]', 'bow')
       const auto = locale === 'zh-CN'
@@ -278,6 +278,7 @@ async function profile(locale) {
       await act(p, 'start').click()
       await stage(p, 'game')
       await p.waitForFunction(() => /^19:/.test(document.querySelector('.timer')?.textContent))
+      if (boolean('growth')) assert.equal(await p.locator('.team .supply.growth').count(), 2)
       await p.mouse.move(4, 4)
       await key('2')
       await p.locator('[data-order=hold][aria-pressed=true]').waitFor()

@@ -1,7 +1,7 @@
-/* The same two-line frame is used by a commander, a temporary body and
-   the waiting state. Changing a label must never shift a pointer target. */
+/* The same frame is used by a commander, a temporary body and the waiting
+   state. Allow the cue below the name to wrap without moving nearby controls. */
 #hud.basin-hud {
-  --strip: calc(var(--gap) + var(--skill-height) + 72px);
+  --strip: calc(var(--gap) + var(--skill-height) + 3.54 * var(--combat-text) + 34px);
   --combat-text: clamp(14px, 1vw, 16px);
   --skill-size: clamp(53px, 4.6vw, 72px);
 }
@@ -53,6 +53,7 @@
 }
 #hud .fighter .promotion {
   color: #ffe488;
+  text-wrap: balance;
 }
 #hud .fighter .promotion:empty {
   position: absolute;

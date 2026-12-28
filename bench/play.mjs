@@ -2,6 +2,7 @@
 // No cheats. The probe fixes the map seed and reads the worker's published
 // snapshots. Only DOM buttons and real keyboard events drive the match.
 import { observeGame, fightKeys } from './play-timeline.mjs'
+import { playObserver, marker } from './play-observer.mjs'
 import assert from 'node:assert/strict'
 import { expand } from '../src/game/dense.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -26,17 +27,23 @@ assert(
     'contest',
     'mastery',
     'timing',
+    'rally',
+    'watch',
+    'moon',
   ].includes(strategy),
 )
-const solo = strategy === 'practice' || strategy === 'rescue'
+const watch = strategy === 'watch'
+const rally = strategy === 'rally' || strategy === 'moon'
+const solo = watch || strategy === 'practice' || strategy === 'rescue'
 const contested = strategy === 'contest'
 const returning = contested || strategy === 'journey' || strategy === 'rescue' || strategy === 'market'
 const timing = strategy === 'timing'
-const learning = strategy === 'mastery' || timing
-const manual = (i) => solo || ((learning || strategy === 'keyboard') && i === 1)
+const learning = strategy === 'mastery' || timing || rally
+const manual = (i) => (solo && !watch) || ((learning || strategy === 'keyboard') && i === 1)
 const timeline = observeGame()
 assert(/^[a-z0-9-]+$/.test(label))
-const n = Number(count),
+const growth = count === 'growth'
+const n = growth ? 40 : Number(count),
   seed = Number(seedText)
 assert([40, 100, 250].includes(n) && Number.isInteger(seed))
 const out = resolve('.local/v1', label),
@@ -51,7 +58,7 @@ const browsers = [],
   errors = [],
   inputs = [],
   report = []
-let website, signaling
+let website, signaling, encounters
 const both = (callback) => Promise.all(pages.map(callback))
 const act = (p, what) => p.locator('[data-act="' + what + '"]').first()
 const shot = async (name) => {
@@ -157,10 +164,16 @@ async function open(i, key, f) {
 }
 const previous = [-1, -1],
   lastDecision = [-1, -1]
-const order = [
-  [1, 1, 1],
-  [2, 2, 1],
-]
+const order =
+  strategy === 'moon'
+    ? [
+        [3, 2, 1],
+        [1, 2, 1],
+      ]
+    : [
+        [1, 1, 1],
+        [2, 2, 1],
+      ]
 const built = [false, false],
   pins = [false, false],
   lastDash = [0, 0]
@@ -205,7 +218,19 @@ const recap = () =>
   writeFile(
     resolve(out, 'play.json'),
     JSON.stringify(
-      { label, n, seed, languages, strategy, errors, report, inputs, events: timeline.events },
+      {
+        label,
+        n,
+        growth,
+        seed,
+        languages,
+        strategy,
+        errors,
+        report,
+        inputs,
+        events: timeline.events,
+        encounters,
+      },
       null,
       2,
     ),
@@ -241,12 +266,13 @@ async function play() {
   const [h, g] = pages
   if (solo) {
     await act(h, 'solo').click()
-    await h.locator('[data-n="' + n + '"]').click()
+    await h.locator('[data-n="' + count + '"]').click()
+    if (watch) await h.selectOption('[data-pick=matchEvent]', 'randomEvent')
   } else {
     await act(h, 'create').click()
     const code = await h.locator('#room-code').innerText()
     assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/)
-    await h.locator('[data-n="' + n + '"]').click()
+    await h.locator('[data-n="' + count + '"]').click()
     await act(g, 'join').click()
     await g.locator('#code').fill(code)
     await g.locator('#codeform button').click()
@@ -258,7 +284,17 @@ async function play() {
       await act(p, 'auto').click()
     await p.selectOption(
       '[data-pick=weapon]',
-      timing ? (i ? 'sword' : 'spear') : solo || (learning && !i) ? 'bow' : i ? 'greatsword' : 'sword',
+      watch
+        ? 'sword'
+        : timing
+          ? i
+            ? 'sword'
+            : 'spear'
+          : solo || (learning && !i)
+            ? 'bow'
+            : i
+              ? 'greatsword'
+              : 'sword',
     )
   })
   if (!solo) await act(g, 'ready').click()
@@ -272,6 +308,7 @@ async function play() {
     at = 0
   while (Date.now() < deadline) {
     f = expand(await h.evaluate(() => window.matchState))
+    assert.equal(!!f.growth, growth)
     timeline.observe(f)
     const tm = f.tick / 60,
       v = f.basin
@@ -295,6 +332,7 @@ async function play() {
         active: v.event?.active,
         sites: v.sites.map((p) => p.owner),
         production: v.teams.map((t) => t.supply.active),
+        muster: growth ? v.teams.map((t) => t.muster) : undefined,
         buildings: v.buildings
           .filter((p) => !p.vacant && p.hp)
           .map((p) => [p.owner, p.site, p.kind, Math.round(p.progress * 100)]),
@@ -366,6 +404,15 @@ async function play() {
       await once('raiding', () => shot('raiding'))
     if (v.event?.active) await once('active-' + v.event.name, () => shot('active-' + v.event.name))
     if (v.event) await once('event-' + v.event.name, () => shot('event-' + v.event.name))
+    if (growth) {
+      if (Math.min(...f.count) >= 100) await once('hundreds', () => shot('hundreds'))
+      if (v.teams.some((t) => t.muster.entered === 250)) await once('all-arrived', () => shot('all-arrived'))
+      if (v.event?.name === 'blood') {
+        const n = v.creatures.filter((c) => c.kind === 'caller' && c.hp).length
+        const k = 'outbreak-' + v.event.stage + '-' + (v.event.active ? n : 'warning')
+        await once(k, () => shot(k))
+      }
+    }
     if (tm > 8 && tm < 14) await once('investment', () => shot('investment'))
     if (tm > 16 && tm < 21) await once('finished', () => shot('finished'))
     if (v.teams[0].era > highest) {
@@ -436,7 +483,63 @@ async function play() {
         if (d < 90 && hero.stamina > 50 && !hero.dash && hero.hp < 225) keys.push('Space')
         if (elapsed > 78 && f.exposed[1 - i] && (i ? hero.x < 402 : hero.x > 2918)) keys.push('j')
       }
-      if (returning && tm < (contested ? 89 : 53)) {
+      if (watch || rally) {
+        if ((watch || strategy === 'moon') && tm > 1) await work(i, -1, 'gate', f, 'wall-' + i)
+        if (tm > 5) await work(i, -1, 'barracks', f, 'home-' + i)
+        if (tm > 33 && v.sites[i].owner === i && !built[i]) {
+          await work(i, i, 'barracks', f, 'village-' + i)
+          built[i] = issued.has('village-' + i)
+        }
+        const invadeAt = strategy === 'moon' || watch ? 635 : 245
+        const localX = (p) => (i ? 3320 - p.x : p.x)
+        const rival = f.heroes[1 - i]
+        const moon = v.event?.name === 'blood'
+        if (tm < invadeAt && tm >= 26) {
+          want = 'follow'
+          goal = tm < 58 ? [1210, 1150, true] : [896, 786, true]
+          if (watch && rival.hp && localX(rival) < 1220) {
+            goal = [Math.max(328, localX(rival) - 20), rival.y, true, 25]
+          } else if (watch && f.exposed[i]) goal = [462, 930, true]
+          else if (tm > 78 && tm % 117 < 35) goal = [1150, 1080, true]
+          if (strategy === 'moon') {
+            // A low-casualty control. Patrol our own bank, explore the
+            // north and south landmarks, protect home and hunt callers.
+            const route = [4 + i, 6 + i, i, 8 + i, i, 4 + i, 6 + i, i, 8 + i, i]
+            const visit = v.sites[route[Math.floor((tm - 26) / 48) % route.length]]
+            goal = [localX(visit), visit.y, true, 32]
+            if ((tm >= 220 && tm < 247) || (tm >= 463 && tm < 490)) goal = [380, 1000, true]
+            if (tm > 98 && tm < 350 && v.sites[i + 4].owner === i && !issued.has('outpost-' + i))
+              await work(i, i + 4, 'barracks', f, 'outpost-' + i)
+          }
+          if (moon) {
+            const distance = (c) => Math.hypot(hero.x - c.x, hero.y - c.y)
+            const callers = v.creatures
+              .filter((c) => c.kind === 'caller' && c.hp && localX(c) < 1660)
+              .sort((a, b) => distance(a) - distance(b))
+            const mark = callers[0] ?? (!v.event.active && v.event.points[i])
+            if (mark) {
+              goal = [localX(mark), mark.y, true, 22]
+              if (!hero.back && team.horn === 100 && distance(mark) < 235 && !keys.includes('r'))
+                keys.push('r')
+              if (distance(mark) < 110 && !hero.bash && !keys.includes('q')) keys.push('q')
+            }
+          }
+        } else if (tm >= invadeAt) {
+          const t = tm - invadeAt
+          const fallBack = t >= 19 && t < 67
+          want = fallBack ? 'follow' : 'charge'
+          goal = fallBack
+            ? [745, 800, true]
+            : t < 19 || (t >= 67 && t < 82)
+              ? [1640, 930, true]
+              : t < 90
+                ? [1900, 930, true]
+                : [3080, 930, true, 67]
+          for (const mark of [3, 13, 26, 49, 72, 82, 103]) {
+            if (Math.abs(mark - t) < 0.4) await once('assault-' + mark, () => shot('assault-' + mark))
+          }
+        }
+      } else if (returning && tm < (contested ? 89 : 53)) {
         const wagon = v.sites.find(
           (p) => p.name === 'wagon' && p.x > 1660 === (contested ? swap === 'swap' : !!i),
         )
@@ -587,6 +690,12 @@ async function play() {
   )
   await shot('rematch')
   assert.deepEqual(errors, [])
+  if (growth) {
+    const reset = expand(await h.evaluate(() => window.matchState))
+    assert.equal(reset.growth, true)
+    assert(reset.basin.teams.every((t) => t.muster.entered === 40 && !t.muster.paid && !t.muster.losses))
+    assert.equal(encounters?.length, 2, 'missing terminal observer')
+  }
   if (returning) {
     if (contested) {
       assert(timestamps.has('rivals'), 'no disputed wagon')
@@ -621,7 +730,7 @@ try {
   const options = {
     configFile: false,
     base: './',
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => (growth ? [playObserver()] : []) },
     logLevel: 'error',
     build: { target: 'es2022', outDir: resolve(out, 'bundle'), emptyOutDir: false },
     preview: { host, port, strictPort: true },
@@ -639,6 +748,11 @@ try {
     const viewport = i ? { width: 1280, height: 800 } : { width: 1440, height: 900 }
     const p = await browser.newPage({ locale, viewport })
     p.on('pageerror', (err) => errors.push([locale, err.message]))
+    if (!i && growth)
+      p.on('console', (message) => {
+        const line = message.text()
+        if (line.startsWith(marker)) encounters = JSON.parse(line.slice(marker.length))
+      })
     await p.addInitScript(install, { seed, hosting: i === 0 })
     await p.goto(origin)
     pages.push(p)

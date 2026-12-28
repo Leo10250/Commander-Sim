@@ -18,8 +18,8 @@ const root = process.env.BENCH_ROOT
     ? resolve(here, 'baseline')
     : resolve(here, '../..')
 const output = resolve(here, 'web-' + target)
-const battles = sizes.length ? sizes.map(Number) : [100, 250]
-assert.ok(battles.every((s) => [40, 100, 250].includes(s)))
+const battles = sizes.length ? sizes.map(s => s === 'growth' ? s : Number(s)) : [100, 250]
+assert.ok(battles.every((s) => [40, 100, 250, 'growth'].includes(s)))
 const host = '127.0.0.1',
   url = 'http://' + host + ':4320/',
   seed = 127
@@ -273,6 +273,7 @@ async function battle(size) {
     })
     await both((p) => p.waitForFunction(() => /^19:/.test(document.querySelector('.timer')?.textContent)))
     assert.equal(await h.evaluate(() => window.bench.seeded), true)
+    if (size === 'growth') for (const p of pages) assert.equal(await p.locator('.team .supply.growth').count(),2)
     const data = await both((p) =>
       p.evaluate(() => {
         const gl = document.querySelector('#field canvas').getContext('webgl2')

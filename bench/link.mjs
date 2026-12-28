@@ -1,4 +1,4 @@
-// node bench/link.mjs <unique-label> [250] [--swap] [--quick]
+// node bench/link.mjs <unique-label> [250|growth] [--swap] [--quick]
 // node bench/link.mjs <unique-label> 0 --memory  (dedicated post-GC duel sample)
 // Local two-process Chrome network / resume check. No public broker or
 // external STUN. The label must be new to preserve prior evidence.
@@ -20,7 +20,8 @@ const quick = flags.includes('--quick'),
   swap = flags.includes('--swap')
 const soak = flags.includes('--soak')
 const memory = flags.includes('--memory')
-const size = Number(count),
+const growth = count === 'growth'
+const size = growth ? 40 : Number(count),
   seed = 127
 const port = Number(process.env.LINK_PORT || 4380)
 assert.ok(label && /^[a-z0-9-]+$/.test(label))
@@ -46,6 +47,7 @@ const pages = [],
 const report = {
   label,
   size,
+  growth,
   seed: memory ? undefined : seed,
   locales,
   viewport,
@@ -76,7 +78,21 @@ const read = (p) => p.evaluate(() => window.linkProbe.data())
 const state = (p) => p.evaluate(() => window.linkProbe.last)
 const shot = (name) => both((p, i) => p.screenshot({ path: resolve(out, name + '-' + locales[i] + '.png') }))
 const save = (name, data) => writeFile(resolve(out, name + '.json'), JSON.stringify(data, null, 2))
-const setSize = (n) => h.locator('[data-n="' + n + '"]').click()
+let preset
+const setSize = async (n) => {
+  await h.locator('[data-n="' + n + '"]').click()
+  preset = n
+}
+
+function checkPreset(f) {
+  const expanding = preset === 'growth'
+  check(f.size === (expanding ? 40 : Number(preset)) && !!f.growth === expanding, 'incorrect confirmed preset')
+  if (expanding) {
+    check(f.muster?.length === 2 && f.muster.every((m,i) =>
+      m.entered + m.paid - m.losses === f.count[i] && 20 + m.produced - m.paid === f.reserves[i]
+    ),'incorrect Growth ledger')
+  }
+}
 
 // Use Chrome's global P2P rule on one endpoint only. Network must be
 // enabled and a rule present BEFORE PeerJS creates the RTCPeerConnection.
@@ -140,7 +156,7 @@ async function lobby() {
   await click(h, 'create')
   code = await h.locator('#room-code').innerText()
   assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/)
-  await setSize(size)
+  await setSize(count)
   if (swap) {
     await click(g, 'join')
     await g.locator('#code').fill(code.toLowerCase())
@@ -182,6 +198,7 @@ async function start() {
       () => window.linkProbe.last?.tick > 0 && /^(19|9):/.test(document.querySelector('.timer')?.textContent),
     ),
   )
+  for (const f of await both(state)) checkPreset(f)
 }
 
 async function reset() {
@@ -254,6 +271,7 @@ async function reload(final = false) {
   const seen = guest.frames.find((f) => f.shown)
   const opened = guest.events.find(([, name]) => name === 'open')?.[0]
   const frame = await state(g)
+  checkPreset(frame)
   const restoredMs = seen && opened ? Math.round(seen.shown - opened) : null
   reloads.push({ final, round, tick, outcome, restoredMs, frame })
   check(
@@ -488,6 +506,11 @@ async function matrix() {
   }
   await phase('drop', 0, 0, 0, 5)
   await pulse()
+  if (growth && !quick) {
+    await g.waitForFunction(() => window.linkProbe.last?.muster?.every(m => m.entered > 40),
+      undefined, { timeout: 62000 })
+    await phase('recruiting', 100, 8)
+  }
   await reload()
   await commandChecks()
   if (!quick) {

@@ -1,3 +1,4 @@
+import { observeMuster } from './muster'
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
 import { observeWork } from './works'
@@ -29,6 +30,7 @@ const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
   const g = new Battle(size, 1, {
     plans: [defaultPlan(),defaultPlan()],
+    growth: arg === 'growth' || undefined,
     seed,
   })
   const b = g.basin!
@@ -36,6 +38,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const observer = observe(g)
   const record = journey(g)
   const skills = process.env.PACE_PERSONAL ? personal(g, process.env.PACE_PERSONAL) : undefined
+  const muster = g.growth ? observeMuster(g, [size,policy,against,seed].join('/'),process.env.PACE_MUSTER) : undefined
   const events = new Set<string>()
   const decisions: {
     sec:number; state:string; startX:number; endX:number; y:number; hp:number; n:number; era:number; contact:number
@@ -131,6 +134,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     record.update()
     skills?.update()
     work?.sample()
+    muster?.update()
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
       observer.sample()
@@ -166,9 +170,9 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
-  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s),personal:skills?.result(s)}))
+  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s),personal:skills?.result(s),muster:muster?.result(s)}))
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
-    size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
+    size,growth:g.growth || undefined,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
     events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})
   })+'\n')
   const describe = (s: Side) => {
@@ -210,8 +214,8 @@ if (seeds.some((n) => !Number.isSafeInteger(n) || n < 0 || n > 0xffffffff))
   throw Error('Expected integer map seeds or audit')
 if (!['mixed','equal','swap'].includes(loadouts)) throw Error('Expected mixed, equal or swap')
 if (!['now','none','late'].includes(choice)) throw Error('Expected now, none or late')
-const size = Number(arg)
-if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100 or 250')
+const size = arg === 'growth' ? 40 : Number(arg)
+if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100, 250 or growth')
 const cases: [Policy, Against][] = [
   ['charge', 'charge'],
   ['escort', 'ai'],
@@ -225,7 +229,8 @@ console.log(
 const additional:[Policy,Against][]=[['counter','counter'],['defend','counter'],['counter','defend'],['counter','ai']]
 const pairs: [Policy, Against][] = [['rush','counter'],['counter','rush'],['village','rush'],['rush','village'],
   ['escort','defend'],['defend','escort'],['charge','charge'],['counter','defend'],['defend','counter']]
-const chosen = only==='all'?cases:only==='tactical'?additional:only==='pairs'?pairs:
+const trial: [Policy, Against][] = [...pairs, ['escort','village'], ['village','escort'], ['counter','counter']]
+const chosen = only==='trial'?trial:only==='all'?cases:only==='tactical'?additional:only==='pairs'?pairs:
   only==='ranks'?[...cases.slice(1,4),additional[3]]:[...cases,...additional,...pairs.slice(0,6)].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

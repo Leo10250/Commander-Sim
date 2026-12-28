@@ -1,6 +1,7 @@
 // Usage: node bench/pressure-summary.mjs cebefore cem0
 // Per label, use legal, jobs, stress files with indices 1–3 (pressure-notes.md).
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -12,14 +13,15 @@ const ref = new Map()
 for (const label of labels) {
   assert(/^[a-z0-9-]+$/.test(label))
   const groups = new Map()
-  for (const set of ['legal', 'jobs', 'stress'])
+  const growth = existsSync(resolve('.local/ce', label + '-growth-1.log'))
+  for (const set of ['legal', 'jobs', 'stress', ...(growth ? ['growth'] : [])])
     for (const n of [1, 2, 3]) {
       const name = resolve('.local/ce', label + '-' + set + '-' + n + '.log')
       const rows = (await readFile(name, 'utf8'))
         .split(/\r?\n/)
         .filter((line) => line.startsWith('{"'))
         .map((line) => JSON.parse(line))
-      assert.equal(rows.length, set === 'stress' ? 4 : 2)
+      assert.equal(rows.length, set === 'growth' ? 6 : set === 'stress' ? 4 : 2)
       for (const r of rows) {
         const k = r.mode + '/' + r.pass
         if (!groups.has(k)) groups.set(k, [])

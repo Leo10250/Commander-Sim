@@ -235,7 +235,7 @@ export function bodyCard(k: Kind, a: ReturnType<typeof bodyAction>) {
 function perk(level: number) {
   switch (level) {
     case 1:
-      return say('K / Space → J push', '招架或闪避 → J 击退')
+      return say('K / Space → J push', 'K/空格 → J 击退')
     case 2:
       return say('I · Choose Q', '按 I 选择 Q 招式')
     case 3:
