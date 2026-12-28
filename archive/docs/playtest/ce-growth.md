@@ -5,7 +5,7 @@
 ## Rules under test
 
 - The opening is fixed 40. Eras unlock base headroom of 40, 80, 150 and 250. A trained capacity bonus can raise the ceiling to 300. Only the next unused base positions through #250 qualify for first entry. Wounded, possessed, commissioned or converted bodies count once.
-- A 10 s clock starts with Era II. Up to five first entries walk in at home, at most three with the yard out. A paid wave on the separate 20 s clock needs age ≥18 s for deaths, physical space and stock. Six or four with the yard out. A training slot always costs stock. An occupied route can delay a wave, without spending stock. Recovery does not backfill all missed waves. See [muster](../../src/game/muster.ts) and [boundary cases](../../tests/muster.test.ts).
+- A 10 s clock starts with Era II. Up to five first entries walk in at home, at most three with the yard out. A paid wave on the separate 20 s clock needs age ≥18 s for deaths, physical space and stock. Six or four with the yard out. A training slot always costs stock. An occupied route can delay a wave, without spending stock. Recovery does not backfill all missed waves. See [muster](../../../src/game/muster.ts) and [boundary cases](../../../tests/muster.test.ts).
 - The four [isolated arithmetic cases](../CIVILIZATION.md) reproduced in tests, including entrant #250 at 520, 520, 610 and 485 s respectively. A separate production-clock run reaches 300 living on each side including 50 paid, retaining high serials when training changes. No free revival from an empty army, rebalance of the shared major slot, or recurring free training cohort.
 - Growth uses the actual formation and cumulative base for their respective decisions. Threat bands use the world clock at warning, 40 below 240 s, 100 below 480 s, then 250, retained for the event. Holding back a choice or losing troops cannot weaken the announced threat.
 - The v24 frame transmits stable indices. A standalone opening omits 520 locked binary rows, saving 5,200 bytes. A paid side carries its 50 extra positions. Both seats, rejoin and results use public muster totals. Invalid timings, duplicate provenance, impossible occupancy and old versions fail admission. A valid shot from a previous life still resolves.
@@ -23,7 +23,7 @@ Frozen fixed controls at `749fb5a` with the trial selector, G at `ee6b99f`. Eigh
 |250|214.65 / 1200|18|5|48 / 47 / 1|16|79.6|98.5|
 |G|276.15 / 826.9|24|2|41 / 54 / 1|24|80.3|110.5|
 
-[Observer](../../bench/engagements.ts) unchanged. The fully developed branch must trade within contested action by both sides for ≥5 active seconds and ≥5 s span. A new fight requires ≥10 s of quiet. Simultaneous fronts cannot double the count. [Journey](../../bench/journey.ts) separately checks cross-side damage with the controlled actor involved after IV. It samples the two living counts **together** at actual opposing damage, recording the largest smaller side. Counts are living anywhere at that instant. They do not imply every soldier took a swing.
+[Observer](../../../bench/engagements.ts) unchanged. The fully developed branch must trade within contested action by both sides for ≥5 active seconds and ≥5 s span. A new fight requires ≥10 s of quiet. Simultaneous fronts cannot double the count. [Journey](../../../bench/journey.ts) separately checks cross-side damage with the controlled actor involved after IV. It samples the two living counts **together** at actual opposing damage, recording the largest smaller side. Counts are living anywhere at that instant. They do not imply every soldier took a swing.
 
 |Rule|Reached IV /192|Two fights /192|Two among IV|Both repeated /96|Direct at IV, sides / median seconds among all IV|Median paired peak|Both ≥100 /96|Living at IV / close, IV sides|
 |---|---|---|---|---|---|---|---|---|
@@ -45,7 +45,7 @@ Strike attribution here uses the existing observer's current body and slot. It c
 
 ## Irreversible losses
 
-[Per-tick observer](../../bench/muster.ts) checked distinct slots, serial and legal source, crew and conversion changes, pad and accounting. 121,341 detailed records on the rerun. Closing living = 7,680 starting + 21,757 first entries + 4,179 paid − 28,248 deaths = 5,368. Closing stock = 3,840 starting + 569 completed − 4,179 paid = 230. 43,202 conversions and 2,267 job transitions were separate. 4,403 attempts, 122 blocked, 177 split, 1,238 missed stock windows, no missed age or pad windows, no coincident first and paid admissions in these games. The same-tick fixture admits five plus six with independent accounting. Earliest paid replacement age was exactly 18 s.
+[Per-tick observer](../../../bench/muster.ts) checked distinct slots, serial and legal source, crew and conversion changes, pad and accounting. 121,341 detailed records on the rerun. Closing living = 7,680 starting + 21,757 first entries + 4,179 paid − 28,248 deaths = 5,368. Closing stock = 3,840 starting + 569 completed − 4,179 paid = 230. 43,202 conversions and 2,267 job transitions were separate. 4,403 attempts, 122 blocked, 177 split, 1,238 missed stock windows, no missed age or pad windows, no coincident first and paid admissions in these games. The same-tick fixture admits five plus six with independent accounting. Earliest paid replacement age was exactly 18 s.
 
 The table uses side medians at that minute **only while still playing**. Entered includes the original 40. Median columns cannot be added across sides.
 
@@ -66,7 +66,7 @@ The table uses side medians at that minute **only while still playing**. Entered
 
 ## Threat counterplay
 
-[Staged depleted line](../../bench/growth-threat.ts), four seeds, public warning at seconds 155, 335 and 565, both sides, eight observations per cell. 16 left at setup, spent store, actual play from warning, 60 scenes, 120 sides. Peak 31,160 bytes over 9,240 sampled seat frames. Entries below are mean values in **ignore / intercept callers / protect production** order.
+[Staged depleted line](../../../bench/growth-threat.ts), four seeds, public warning at seconds 155, 335 and 565, both sides, eight observations per cell. 16 left at setup, spent store, actual play from warning, 60 scenes, 120 sides. Peak 31,160 bytes over 9,240 sampled seat frames. Entries below are mean values in **ignore / intercept callers / protect production** order.
 
 |Band|Deaths|Conversions|Village away, seconds|Yard offline, seconds|End survivors|
 |---|---|---|---|---|---|
@@ -74,7 +74,7 @@ The table uses side medians at that minute **only while still playing**. Entered
 |100|23.38 / 0 / 2.38|11.88 / 0 / 1.5|57.77 / 11.62 / 26.74|15.07 / 0 / 14.17|31.38 / 58 / 52.63|
 |250|17 / 5.38 / 15.75|14.75 / 0.13 / 12|58.29 / 31.83 / 45.97|39.35 / 19.04 / 29.51|1 / 13 / 2.75|
 
-The earliest two bands still had first admissions due. Interceptors struck at 12.05 s on average, shortly after the warning ended. Late interception kept ≥11 alive in all eight cases, at a cost of seven commander downs and five interrupted barracks. A separate paired attack on a distracted hunter knocked out the opposing barracks on 24/24 sides. All camps survived these probes. Retain the announced bands. An attack on the source can save the army and still expose production. Actor counts, masks and frozen warning scale are checked separately in [threat tests](../../tests/growth-threat.test.ts).
+The earliest two bands still had first admissions due. Interceptors struck at 12.05 s on average, shortly after the warning ended. Late interception kept ≥11 alive in all eight cases, at a cost of seven commander downs and five interrupted barracks. A separate paired attack on a distracted hunter knocked out the opposing barracks on 24/24 sides. All camps survived these probes. Retain the announced bands. An attack on the source can save the army and still expose production. Actor counts, masks and frozen warning scale are checked separately in [threat tests](../../../tests/growth-threat.test.ts).
 
 ## Local Chrome matches using the actual controls
 
@@ -94,7 +94,7 @@ Separate from the policy comparisons and scheduled scenes. Same observer injecte
 
 ## Multiplayer and layout
 
-Two [Chrome runs](../../bench/link.mjs) over loopback RTC, EN host / 中文 host. p95 measured round trip, displayed frame age and key to visible HUD in ms. Each key phase has only four probes. Moderate 50 ms at 8 Mbit/s, target and recruiting 100 at 8, reduced 100 at 4, limited 200 at 2, 1/3% transport loss at 100 and 8. Application drop independently removed every fifth outgoing sample (46 each). Queued bytes are before sending. Frame skips show backpressure. The active reload occurred after recruitment and the terminal reload in a separate duel.
+Two [Chrome runs](../../../bench/link.mjs) over loopback RTC, EN host / 中文 host. p95 measured round trip, displayed frame age and key to visible HUD in ms. Each key phase has only four probes. Moderate 50 ms at 8 Mbit/s, target and recruiting 100 at 8, reduced 100 at 4, limited 200 at 2, 1/3% transport loss at 100 and 8. Application drop independently removed every fifth outgoing sample (46 each). Queued bytes are before sending. Frame skips show backpressure. The active reload occurred after recruitment and the terminal reload in a separate duel.
 
 | Phase | RTT | HUD age | Key to HUD | Peak queued B | Frame skips | Recovery ms | Guest Mbit/s |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -110,11 +110,11 @@ Two [Chrome runs](../../bench/link.mjs) over loopback RTC, EN host / 中文 host
 
 4,054 + 4,046 publications, zero unmatched guest samples or shared mismatch. Host and guest HUD probes each saw one transient mismatch in the first run. No key took over two seconds. Separate pulse restored at 298 / 249 ms. Active reload at 834 / 903 ms with 50 entrants, 21 paid, 1 produced per side and 54–57 losses. Duel end reload at 616 / 675 ms. Rematch, interrupted input, withheld release, late/duplicate edges, both tab suspensions and room expiry at 45.83 / 45.37 s checked. Poor loss links remain unpleasant despite correct eventual state. No WAN or physical trackpad claim.
 
-5 geometry widths × 4 browser zoom levels × 2 locales, extreme game zoom, grayscale and reduced motion. Ordinary growth pass 440 checks. At fixed window size, six compact Chinese rank-up collisions prompted reserving vertical space for the follow-up and shortening its key cue. [Rerun](ce-growth-compact.png) 440/440, smallest marker clearance 24.8 px. The paired scheduled [UI tests](../../tests/growth-ui.spec.ts) also restore the guest in growth during a warning with pending two-stream recruitment and again after the result before rematch.
+5 geometry widths × 4 browser zoom levels × 2 locales, extreme game zoom, grayscale and reduced motion. Ordinary growth pass 440 checks. At fixed window size, six compact Chinese rank-up collisions prompted reserving vertical space for the follow-up and shortening its key cue. [Rerun](ce-growth-compact.png) 440/440, smallest marker clearance 24.8 px. The paired scheduled [UI tests](../../../tests/growth-ui.spec.ts) also restore the guest in growth during a warning with pending two-stream recruitment and again after the result before rematch.
 
 ## Reproduction
 
-Use the locked dependencies and a fresh output label for each run. PowerShell example below for the G trial. On the fixed baseline use the same selector from [pace](../../bench/pace.ts), omit PACE_MUSTER and replace growth with 40, 100 and 250, writing separate logs. Per-command environment variables are cleared between series. Growth summary checks for identical seed and policy sets and reconciles each final ledger.
+Use the locked dependencies and a fresh output label for each run. PowerShell example below for the G trial. On the fixed baseline use the same selector from [pace](../../../bench/pace.ts), omit PACE_MUSTER and replace growth with 40, 100 and 250, writing separate logs. Per-command environment variables are cleared between series. Growth summary checks for identical seed and policy sets and reconciles each final ledger.
 
 ```powershell
 $env:PACE_PERSONAL = 'active'
@@ -139,7 +139,7 @@ Same [Windows 11 desktop and local setup as M2b](ce-ranks.md). AMD Ryzen 7 7800X
 
 ### Matches and fortified battles
 
-[Match script](../../bench/match.ts) 60 s each, so the growth row measures its opening. 400 and 1,000 are deliberately invalid lobby configurations measured for 30 s as stress only, with no receiver decode. 1,000 exceeded both step budgets in all three runs. Do not ship these sizes. Separate [defense](../../bench/fortifications.ts) rows exercise terrain and squad pathing. Sampled heap includes the harness, in a shared process between rows. Use a long isolated session to study retained memory.
+[Match script](../../../bench/match.ts) 60 s each, so the growth row measures its opening. 400 and 1,000 are deliberately invalid lobby configurations measured for 30 s as stress only, with no receiver decode. 1,000 exceeded both step budgets in all three runs. Do not ship these sizes. Separate [defense](../../../bench/fortifications.ts) rows exercise terrain and squad pathing. Sampled heap includes the harness, in a shared process between rows. Use a long isolated session to study retained memory.
 
 | Match | M2b p95 | p50 | p95 | p99 | Worst | Δ p95 % | Peak B | Steps >16.67 ms | kbit/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -167,7 +167,7 @@ Same [Windows 11 desktop and local setup as M2b](ce-ranks.md). AMD Ryzen 7 7800X
 
 ### Maximum density
 
-[Pressure](../../bench/pressure.ts) runs 720 active ticks after setup. The growth cases use real first and paid clocks to reach 600 distinct living through training before the measured combat, including 50 paid per side. 12 active jobs or 123 repairs, six squads, 10 sites and a 204-enemy tide. Max adds deliberately synthetic creature and structure pressure. The first and immediately repeated warm runs are separate. Historical 100/200/300 pressure labels count injected creatures. They do not refer to the initial army size.
+[Pressure](../../../bench/pressure.ts) runs 720 active ticks after setup. The growth cases use real first and paid clocks to reach 600 distinct living through training before the measured combat, including 50 paid per side. 12 active jobs or 123 repairs, six squads, 10 sites and a 204-enemy tide. Max adds deliberately synthetic creature and structure pressure. The first and immediately repeated warm runs are separate. Historical 100/200/300 pressure labels count injected creatures. They do not refer to the initial army size.
 
 | Pressure | p50 | p95 | p99 | Worst | Δ p95 % | Pair p95 | Decode p95 | Peak B | Overruns |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -207,7 +207,7 @@ Growth first-pass p95 9.757 / 9.457 / 9.227, p99 12.032 / 12.942 / 12.928. Peak 
 
 ### Paired local display
 
-[Browser benchmark](../../bench/browser-bench.mjs) with both seats active in Chrome. Timings shown as p50 / p95 / p99 / max unless specified. Release is the visible input release path. The rAF interval measures page cadence, with possible repeated simulation states. All local Pin probes arrived. No physical controller latency, WAN, human play or Apple hardware measurement.
+[Browser benchmark](../../../bench/browser-bench.mjs) with both seats active in Chrome. Timings shown as p50 / p95 / p99 / max unless specified. Release is the visible input release path. The rAF interval measures page cadence, with possible repeated simulation states. All local Pin probes arrived. No physical controller latency, WAN, human play or Apple hardware measurement.
 
 | Client | M2b Pin | Pin | rAF | Worker / release p95 | Missed / attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -220,7 +220,7 @@ Growth first-pass p95 9.757 / 9.457 / 9.227, p99 12.032 / 12.942 / 12.928. Peak 
 | growth/host | — | 20.1 / 35.9 / 40.7 / 40.7 | 6.9 / 7 / 7.1 / 13.9 | 0.5 / 34.6 | 0 / 72 |
 | growth/guest | — | 24.9 / 41.1 / 41.2 / 47.2 | 6.9 / 7 / 7.1 / 7.2 | 7.5 / 40.3 | 0 / 72 |
 
-Reproduce by running these commands on the checkpoint three times with unique labels, changing `sample` to `sample-2` and `sample-3` on later repetitions. Keep worker, pressure and browser runs separate. The [comparison](../../bench/ce-performance.mjs) and [pressure](../../bench/pressure-summary.mjs) aggregators read local log naming as used by the previous milestone.
+Reproduce by running these commands on the checkpoint three times with unique labels, changing `sample` to `sample-2` and `sample-3` on later repetitions. Keep worker, pressure and browser runs separate. The [comparison](../../../bench/ce-performance.mjs) and [pressure](../../../bench/pressure-summary.mjs) aggregators read local log naming as used by the previous milestone.
 
 ```powershell
 node --import tsx bench/pressure.ts legal --warm

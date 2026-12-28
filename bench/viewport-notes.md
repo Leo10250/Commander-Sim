@@ -1,6 +1,6 @@
 # Chrome field layout check / 浏览器缩放与战场界面检查
 
-[Interface targets](../docs/CIVILIZATION-UI.md) · [U and P1 scenarios](../docs/CIVILIZATION-TESTS.md) · [Driver](viewport.mjs) · [Measurements](viewport-probe.mjs)
+[Interface targets](../archive/docs/CIVILIZATION-UI.md) · [U and P1 scenarios](../archive/docs/CIVILIZATION-TESTS.md) · [Driver](viewport.mjs) · [Measurements](viewport-probe.mjs)
 
 Run from the repository root with Node 22.23, installed dependencies and Chrome. Give each run a fresh label. Use an unused loopback port via `VIEW_PORT` if 4430 is occupied. The driver's production build and evidence remain in `.local/ce/viewport-<label>/`. Set `BENCH_ROOT` to another checked-out game directory to compare against a frozen build. This test uses practice, no peer broker, with one disposable Chrome profile at a time. The native page-zoom setting changes only inside that profile. The script never opens a player's profile.
 

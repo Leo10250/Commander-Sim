@@ -1,6 +1,6 @@
 # Reed Ferry · same soldiers, same yard
 
-[Strategic play](ce-strategy.md) · [Travel trial](../../bench/route-trial.ts) · [Route projection](../../src/game/routes.ts) · [Boarding tests](../../tests/routes.test.ts)
+[Strategic play](ce-strategy.md) · [Travel trial](../../../bench/route-trial.ts) · [Route projection](../../../src/game/routes.ts) · [Boarding tests](../../../tests/routes.test.ts)
 
 ## What changes the decision
 

@@ -1,6 +1,6 @@
 # Astra 6.3 Persistent · Civilization & Expansion
 
-**Future implementation only.** This is the only active implementation handoff. Its tagged plan contains everything needed for another session. Previous v1 handoff is archival. No publication authorization. Local checkout and tag are required for these unpublished files.
+> **Retired handoff.** This document records an earlier project phase. See the [current direction](../../README.md) for new work.
 
 **Combat amendment.** Use `ce-plan-v2` including M0a and M2b. It supersedes the earlier prompt for `ce-plan-v1` at `552640d`. If work already started from v1, inspect the diff, preserve the existing implementation, integrate these planning changes and validate missing gates before advancing.
 

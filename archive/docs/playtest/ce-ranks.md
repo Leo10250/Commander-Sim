@@ -152,7 +152,7 @@ Strict 440-view pass, English and Simplified Chinese, 90–150%, world zoom 0.58
 
 ## Reproduce · 复测
 
-Use Node 22.23.3, installed dependencies, Chrome and loopback only. Use fresh output labels. Use the fixed [combat checkpoint](../../src/game/mastery.ts) at 749fb5a for the accepted rules. The individual substitution rows used isolated local source copies in order. They are historical measurements. The final build includes the later AI recovery, casualty and presentation fixes. No alternate rules in the lobby.
+Use Node 22.23.3, installed dependencies, Chrome and loopback only. Use fresh output labels. Use the fixed [combat checkpoint](../../../src/game/mastery.ts) at 749fb5a for the accepted rules. The individual substitution rows used isolated local source copies in order. They are historical measurements. The final build includes the later AI recovery, casualty and presentation fixes. No alternate rules in the lobby.
 
 ```powershell
 $env:PLAY_CHANNEL='chrome'
@@ -182,7 +182,7 @@ node bench/personal-report.mjs $env:PACE_LOG
 Remove-Item Env:PACE_PERSONAL, Env:PACE_LOG
 ```
 
-[Observer](../../bench/personal.ts) · [Threshold and contact tests](../../tests/mastery.test.ts) · [Two-seat actions](../../tests/bash-style.spec.ts) · [Wire pressure](../../tests/overflow.test.ts). The observer's warmup-free timing is simulation time. For worker and latency budgets use the separate repeated profiles below.
+[Observer](../../../bench/personal.ts) · [Threshold and contact tests](../../../tests/mastery.test.ts) · [Two-seat actions](../../../tests/bash-style.spec.ts) · [Wire pressure](../../../tests/overflow.test.ts). The observer's warmup-free timing is simulation time. For worker and latency budgets use the separate repeated profiles below.
 
 ## Matched M2 to M2b measurements · 同机复测
 

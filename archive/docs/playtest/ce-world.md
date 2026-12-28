@@ -1,6 +1,6 @@
 # M4 · When to leave the front
 
-[Strategy](ce-strategy.md) · [Growth and warning bands](ce-growth.md) · [Encounter simulation](../../bench/growth-threat.ts) · [Summaries](../../bench/strategy-report.mjs)
+[Strategy](ce-strategy.md) · [Growth and warning bands](ce-growth.md) · [Encounter simulation](../../../bench/growth-threat.ts) · [Summaries](../../../bench/strategy-report.mjs)
 
 **Keep the existing warning bands.** A depleted army has a difficult late Blood Moon but can hold both banks with the starting sword. Wide heavy swings while hunting the callers saved both the soldier line and its commander. Protecting a post from beside the building was a poor defense against some hazards, particularly a storm. The field manual now mentions heavy swings.
 
@@ -84,4 +84,4 @@ node bench/strategy-report.mjs world hunters.jsonl
 node bench/strategy-report.mjs world kit.jsonl
 ```
 
-The ordinary intercept appears in both follow-ups as a shared control. Its results matched. Keep the files separate to avoid counting it twice. The [normal cadence](../../src/game/calendar.ts), [wave response](../../src/game/encounters.ts) and [shelter rules](../../src/game/activity.ts) stay in production.
+The ordinary intercept appears in both follow-ups as a shared control. Its results matched. Keep the files separate to avoid counting it twice. The [normal cadence](../../../src/game/calendar.ts), [wave response](../../../src/game/encounters.ts) and [shelter rules](../../../src/game/activity.ts) stay in production.

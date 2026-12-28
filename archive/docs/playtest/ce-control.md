@@ -14,7 +14,7 @@ The paired fixture starts wounded commanders in a neutral danger zone. Upon thei
 | --- | --- |
 | ![At close zoom the artillery and catapult both swing swords](ce-control-siege-en.png) | ![远景下，两台攻城器械同时挥出剑弧并立即造成伤害](ce-control-siege-zh.png) |
 
-The engines deal 27 and 24 damage on release and can act like swords. The same two bodies under AI control launch delayed 1.37 s shells. In a separate 250-per-side crowd with 24 ambient traces, 20 bow clicks per player produced 40 light arcs and **zero** attributable arrow traces. In the unmodified 100 vs 100 opening a real knockout at tick 736 transferred Blue to a 42 HP Hunter. Return occurred at tick 2536. [All roles, conditions and exact commands](../../bench/body-notes.md).
+The engines deal 27 and 24 damage on release and can act like swords. The same two bodies under AI control launch delayed 1.37 s shells. In a separate 250-per-side crowd with 24 ambient traces, 20 bow clicks per player produced 40 light arcs and **zero** attributable arrow traces. In the unmodified 100 vs 100 opening a real knockout at tick 736 transferred Blue to a 42 HP Hunter. Return occurred at tick 2536. [All roles, conditions and exact commands](../../../bench/body-notes.md).
 
 原版对照中，统帅在危险区阵亡后接管最近的地面兵，略过更近的飞行单位。两台攻城器械挥出剑弧，立刻造成 27、24 点伤害。交还电脑后发射需 1.37 秒落地的炮弹。另一次双方各 250 人的拥挤测试中，40 次弓箭普攻产生 40 道剑弧，未能辨认任何一支玩家发射的箭。自然开局中蓝方在第 736 步接管 42 点生命的猎人，第 2536 步返回。
 
@@ -45,7 +45,7 @@ A distinct passive charge control over 32 maps at 100 produced 19 Blue wins, 13 
 
 ## Transport under pressure / 受限网络
 
-[Probe and limitations / 探测方法](../../bench/link-notes.md). Two 1280 × 800 clients, 250 each, seed 127. Per row report the age in ms of the latest game state on guest display callbacks from worker publication. RTT includes data-channel delays. Traffic is the guest application stream in Mbit/s. Short windows can receive frames from an adjacent phase. Source labels under `.local/ce/` are `link-before` and `link-m0-final`.
+[Probe and limitations / 探测方法](../../../bench/link-notes.md). Two 1280 × 800 clients, 250 each, seed 127. Per row report the age in ms of the latest game state on guest display callbacks from worker publication. RTT includes data-channel delays. Traffic is the guest application stream in Mbit/s. Short windows can receive frames from an adjacent phase. Source labels under `.local/ce/` are `link-before` and `link-m0-final`.
 
 | Requested RTT ms / Mbit/s | v17 p95 | v18 p50 / p95 / p99 / max | v18 RTT p50 | Mbit/s | Skips / generated | Peak queue B |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -64,7 +64,7 @@ Version 18 uses a window of four unacknowledged full snapshots. This costs some 
 
 ## Worker under siege / 高负载攻城
 
-[Fixture / 方法](../../bench/pressure-notes.md). Three independent processes per row group, same seed, from an installed city and a real paid wave. Labels `cebefore` and `cem0`. Columns give the median run p50, p95, p99 and maximum of all runs (ms) over **all** 60 Hz steps, including seat-pair encode on the 30 Hz publications. Overruns count steps >16.67 ms in three runs of 720 steps each. Extreme synthetic rows are guards against regression. They cannot establish attainable match populations.
+[Fixture / 方法](../../../bench/pressure-notes.md). Three independent processes per row group, same seed, from an installed city and a real paid wave. Labels `cebefore` and `cem0`. Columns give the median run p50, p95, p99 and maximum of all runs (ms) over **all** 60 Hz steps, including seat-pair encode on the 30 Hz publications. Overruns count steps >16.67 ms in three runs of 720 steps each. Extreme synthetic rows are guards against regression. They cannot establish attainable match populations.
 
 | Opening / 起始布置 | Control / 原版 | M0 | Overruns / 超时步数 | M0 peak B |
 | --- | --- | --- | --- | ---: |
@@ -123,7 +123,7 @@ Fixed 40, seed 127, Blue bow, English, keyboard, first-game hints. One scripted 
 
 [First transfer at 209 s](ce-control-possession-en.png) · 14/68 HP armored infantry, then another armored soldier, shield, rifle, three gunners and armored infantry in the next eight seconds. Tiny text and generic sword imagery are particularly costly during that sequence. A rematch started successfully. These are sampled frames, with no claim about a human's reaction time or preference.
 
-In a separate [stationary target comparison](../../bench/body-notes.md), 51 kinds × 2 seats × J, Auto and movement gave **306 identical cases** between control and M0. Each role moved 86.1 units in 30 steering ticks. No allied HP was restored by any of the five healer types, with manual or Auto controls.
+In a separate [stationary target comparison](../../../bench/body-notes.md), 51 kinds × 2 seats × J, Auto and movement gave **306 identical cases** between control and M0. Each role moved 86.1 units in 30 steering ticks. No allied HP was restored by any of the five healer types, with manual or Auto controls.
 
 固定每方 40 人，种子 127，英文本机练习，蓝方持弓。9 秒占领灰木村，16 秒建成兵营。蓝方在 60、112、164 秒进入后三个时代，红方为 43、87、143 秒。红方第 55 秒统帅已满级。血月期间，蓝方兵营在第 202 秒停产，209 秒统帅阵亡，接管一名只剩 14 点生命的重装步兵。八秒内先后接管八名士兵，第 233 秒失守。结算显示的六次营救包括解除感染。另测 51 种地面兵，两方各三种操作，基线和 M0 的 306 组记录完全一致，五类治疗兵均无法给友军回血。均为自动化实测，未做人类玩家评测。
 

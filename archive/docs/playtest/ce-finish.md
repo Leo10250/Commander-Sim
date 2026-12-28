@@ -2,7 +2,7 @@
 
 Keep the 20-minute match, immediate camp victory and the existing reward at Crown Keep. In 240 complete simulated games, **236 ended with a camp destroyed**. Twenty winners held no exterior flag at the end. Twenty-five winners had fallen behind on camp health before coming back. These are scripted decisions and timings, with ordinary combat and no granted resources or preset buildings.
 
-[All 240 results by seed](ce-finishes.csv) · [Setup and counters](../../bench/finish.ts) · [Fronts and real-time play](ce-strategy.md) · [Earlier fixed and growth comparison](ce-growth.md)
+[All 240 results by seed](ce-finishes.csv) · [Setup and counters](../../../bench/finish.ts) · [Fronts and real-time play](ce-strategy.md) · [Earlier fixed and growth comparison](ce-growth.md)
 
 ## Is the gate deciding the battle?
 
@@ -33,7 +33,7 @@ At fixed 100, protection bought the defender time against the two formation atta
 - **100, seed 377, rush versus defender.** Neither bank’s rush got a ground soldier inside the siege ring with or without a gate. The runs ended with no living attackers, 162–165 attacking deaths and the defending camp still at 3,000. Across all sizes in this comparison, the rush lost 64/64. Its median closing force was zero. That tactic outruns its soldiers, takes no deliberate recruitment route and keeps trying the same approach.
 - **100, seed 17, blue wall versus red siege.** Blue won after 571.7 s with no exterior flags. Ownership can help sustain a fight. It is never a victory requirement.
 
-The CSV records who held each bank. For each camp, `raised`, `broken`, `firstEnemyInside`, `firstCamp` and `lastCamp` are times in seconds with 0 for an event never seen. The siege-ring check includes ground troops and occupied bodies. `siege` counts engine damage to home works. `pressure`, `last30`, `camp` and `canAct` count seconds in the last 120 (last 30 for `last30`). Flags, lives, reserves and HP are final. Losses include replacements. Fights use the [advanced engagement rule](../../bench/engagements.ts). The result for the loser reports the last observed opportunity to damage the winner, an earlier lead or a clock result. It cannot determine what a human player intended.
+The CSV records who held each bank. For each camp, `raised`, `broken`, `firstEnemyInside`, `firstCamp` and `lastCamp` are times in seconds with 0 for an event never seen. The siege-ring check includes ground troops and occupied bodies. `siege` counts engine damage to home works. `pressure`, `last30`, `camp` and `canAct` count seconds in the last 120 (last 30 for `last30`). Flags, lives, reserves and HP are final. Losses include replacements. Fights use the [advanced engagement rule](../../../bench/engagements.ts). The result for the loser reports the last observed opportunity to damage the winner, an earlier lead or a clock result. It cannot determine what a human player intended.
 
 ## Does slowing the early rush solve it?
 

@@ -1,6 +1,6 @@
 # Late-game worker pressure
 
-[pressure.ts](pressure.ts) exercises the [N workload](../docs/CIVILIZATION-TESTS.md) in Node using the same TypeScript simulation, seat projection, byte limit and frame validator as the browser worker. This is an authored throughput fixture. Use separate browser and pacing runs for actual play, transport, graphics and match length.
+[pressure.ts](pressure.ts) exercises the [N workload](../archive/docs/CIVILIZATION-TESTS.md) in Node using the same TypeScript simulation, seat projection, byte limit and frame validator as the browser worker. This is an authored throughput fixture. Use separate browser and pacing runs for actual play, transport, graphics and match length.
 
 ## Reproduce
 
@@ -49,4 +49,4 @@ On 27 Dec 2026, the initial working protocol 18 build passed all six fixture int
 | legal | 12 | 239 | 59 | 23 | 196 / 108 | -831294685 |
 | jobs | 123 | 262 | 60 | 22 | 199 / 157 | -1729123790 |
 
-V8 samples in `.local/ce/pressure-pilot-jobs-12.cpuprofile` between the last preparation sample and the last measurement sample put 50.2% of time in `Routes.flow`. The 40-destination cache faced many simultaneous repair destinations. With only 12 crews, the largest inclusive groups were maneuvering, encounters and paired encoding. Raw first-run diagnostics under `.local/ce/pressure-pilot-*` included other browser work and are unsuitable for a release decision. For isolated timing evidence use the [implementation log](../docs/CIVILIZATION-IMPLEMENTATION.md).
+V8 samples in `.local/ce/pressure-pilot-jobs-12.cpuprofile` between the last preparation sample and the last measurement sample put 50.2% of time in `Routes.flow`. The 40-destination cache faced many simultaneous repair destinations. With only 12 crews, the largest inclusive groups were maneuvering, encounters and paired encoding. Raw first-run diagnostics under `.local/ce/pressure-pilot-*` included other browser work and are unsuitable for a release decision. For isolated timing evidence use the [implementation log](../archive/docs/CIVILIZATION-IMPLEMENTATION.md).

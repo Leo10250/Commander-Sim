@@ -1,5 +1,7 @@
 # Commander Sim · Enemy Empire
 
+> **Historical playtest.** The roadmap and proposed victory rules below were superseded. See the [current direction](../../README.md).
+
 ## The game I would make
 
 **You start with a handful of followers. By the end, your kingdom can fight in two places while you personally lead the decisive battle.** That is a stronger measure of becoming a ruler than army size. If a commander with 130 followers still has to turn everyone around for every incident, the game has delivered a bigger crowd.

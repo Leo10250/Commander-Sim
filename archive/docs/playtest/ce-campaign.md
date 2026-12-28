@@ -4,11 +4,11 @@
 
 The standard 250 benchmark needed **3.956 ms at p95** on the worker including both encodes, with 5.067 Mbit/s of guest payload. In local Chrome the slowest client’s p95 from Pin to the next frame showing the change was **46.2 ms**. The limit case was the first encounter with 600 troops, walls and a full Blood Moon. One of three fresh processes exceeded the two worker timing targets in that scene.
 
-Windows 11, Ryzen 7 7800X3D, Node 22.23.3, local Chrome 159, roughly 144 Hz. Same PC, no physical Mac or WAN. Three sequential runs on frozen sources. `ce-muster` is the M3 reference at v24. `ce-campaign` is v25 with [the two-post ferry symbol](../../src/view/cartography.ts), before the optimization trial below. Each quantile is the median across runs. Worst is the largest single sample. Times are milliseconds. The three counts in the overrun columns are in run order.
+Windows 11, Ryzen 7 7800X3D, Node 22.23.3, local Chrome 159, roughly 144 Hz. Same PC, no physical Mac or WAN. Three sequential runs on frozen sources. `ce-muster` is the M3 reference at v24. `ce-campaign` is v25 with [the two-post ferry symbol](../../../src/view/cartography.ts), before the optimization trial below. Each quantile is the median across runs. Worst is the largest single sample. Times are milliseconds. The three counts in the overrun columns are in run order.
 
 ## Matched worker runs
 
-The [match](../../bench/match.ts) runs each supported size for 60 seconds with AI, a scripted human seat, accelerated development and an outbreak. Growth here measures the opening. The 400 and 1,000 cases are exploratory, 30 seconds each, with no decoder. [Fortifications](../../bench/fortifications.ts) reports only the 360 publishing turns per case at fixed 250. Six means three active parties on **each** bank. Both groups include paired seat encoding. The guest’s separate decode and the Node heap sampled once per second appear below. Process heap includes the harness and carries over between sizes.
+The [match](../../../bench/match.ts) runs each supported size for 60 seconds with AI, a scripted human seat, accelerated development and an outbreak. Growth here measures the opening. The 400 and 1,000 cases are exploratory, 30 seconds each, with no decoder. [Fortifications](../../../bench/fortifications.ts) reports only the 360 publishing turns per case at fixed 250. Six means three active parties on **each** bank. Both groups include paired seat encoding. The guest’s separate decode and the Node heap sampled once per second appear below. Process heap includes the harness and carries over between sizes.
 
 | Match | M3 p95 | p50 | p95 | p99 | Worst | Δ p95 % | Peak B | Steps >16.67 ms | kbit/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ The [match](../../bench/match.ts) runs each supported size for 60 seconds with A
 
 ## Maximum combined pressure
 
-[Procedure, geometry and command lines](../../bench/pressure-notes.md). Each 12-second run contains 720 advances and 360 paired publications. Both seats have to decode. The legal scene and the growth equivalent start at 300 on each side with a tank against a wizard, 10 sites, 123 structures, 94 wall sections, 12 jobs, six parties and 204 creatures. Fixed 250 paid 50 extra lives from its starting reserves. Growth reached 250 first lives and 50 paid lives with two recruits left. The two fights then diverged. Fixed finished at 182 / 106, growth at 156 / 123. Each respective opening, ending and recorded action count matched M3.
+[Procedure, geometry and command lines](../../../bench/pressure-notes.md). Each 12-second run contains 720 advances and 360 paired publications. Both seats have to decode. The legal scene and the growth equivalent start at 300 on each side with a tank against a wizard, 10 sites, 123 structures, 94 wall sections, 12 jobs, six parties and 204 creatures. Fixed 250 paid 50 extra lives from its starting reserves. Growth reached 250 first lives and 50 paid lives with two recruits left. The two fights then diverged. Fixed finished at 182 / 106, growth at 156 / 123. Each respective opening, ending and recorded action count matched M3.
 
 Jobs starts repairs on every installed building. The numbered rows vary the creature count artificially. Max adds retired records up to 160. First means the first pass through that particular fixture. Legal, jobs, 100 and growth each begin a separate process. The other first passes share compilation work with the preceding case in their group. Warm reruns the same scene in the same process.
 
@@ -61,7 +61,7 @@ Growth first p95 was 8.850 / 10.815 / 9.974 and p99 was 12.663 / 15.947 / 12.872
 
 ## Paired Chrome and combat input
 
-[Browser run](../../bench/browser-bench.mjs) with two independent perspectives. Pin, rAF interval and M3 Pin show p50 / p95 / p99 / max. The last two timings are time to worker and release to visible change. All 576 Pin probes arrived. The rAF interval can include repeated simulation frames. These times exclude hardware input and display latency.
+[Browser run](../../../bench/browser-bench.mjs) with two independent perspectives. Pin, rAF interval and M3 Pin show p50 / p95 / p99 / max. The last two timings are time to worker and release to visible change. All 576 Pin probes arrived. The rAF interval can include repeated simulation frames. These times exclude hardware input and display latency.
 
 | Client | M3 Pin | Pin | rAF | Worker / release p95 | Missed / attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -76,7 +76,7 @@ Growth first p95 was 8.850 / 10.815 / 9.974 and p99 was 12.663 / 15.947 / 12.872
 
 ## The battlefield at each zoom limit and under M
 
-In [three rotating orders](../../bench/overview-bench.mjs) each side held position for 7.35 s in each view. Both browsers at 1280×800. Start is the lobby setting. The growth game still had 40 per side. Both seats alternated 30% and 15% in M, 36 changes per seat per setting. This measures the selection itself. Only confirming the order requires a trip to the host.
+In [three rotating orders](../../../bench/overview-bench.mjs) each side held position for 7.35 s in each view. Both browsers at 1280×800. Start is the lobby setting. The growth game still had 40 per side. Both seats alternated 30% and 15% in M, 36 changes per seat per setting. This measures the selection itself. Only confirming the order requires a trip to the host.
 
 Main is main-thread task time per frame, median of the three averages. rAF intervals, World, HUD, overview update and time to the frame after the share selection changed are p50 / p95 / p99 / max. World includes drawing the field. HUD includes map refreshes from snapshots. M update also counts direct changes by keyboard. Decode, GPU and draws per submit are p95. Uploads count texture image writes across the three samples. The original GPU histogram saturates at 1 ms, so those p95 cells give only a lower bound. The longest GPU query, measured without that cap, was 6.276 ms.
 
@@ -113,7 +113,7 @@ Across 76,228 frame intervals, 0 exceeded 25 ms and 0 exceeded 50 ms. Both seats
 
 Loading a fully developed battle immediately gives the engine no gradual warm-up against that combination of targets. In an isolated run the first paired turn in growth (tick 37,502) took 41.589 ms, including 39.102 in advance. An instrumented repetition visited 42,332 soldiers in 1,263 searches and saw 13 new navigation fields on that turn. Its 35.655 ms of maneuver included 6.986 walking. Creature target selection took 4.043 ms. The measurements include probe overhead and overlap. The slow step was real, the individual costs come from a separate run.
 
-We tested two changes. **A** skips the air-unit lookup for bodies already beyond a creature’s search radius. **B** visits only the requested army in the spatial index. Blue slots enter each cell first, red slots second. Saving the first blue index per cell and stopping red traversal there preserves the original order, including distance ties. The extra array costs 3,472 bytes. In the same 12 seconds of growth the number of candidates passed to callbacks fell from 4,702,678 to 2,063,328, with the highest single-turn count falling from 42,332 to 13,560. The mixed-army path is still available. [Order test](../../tests/spatial.test.ts)
+We tested two changes. **A** skips the air-unit lookup for bodies already beyond a creature’s search radius. **B** visits only the requested army in the spatial index. Blue slots enter each cell first, red slots second. Saving the first blue index per cell and stopping red traversal there preserves the original order, including distance ties. The extra array costs 3,472 bytes. In the same 12 seconds of growth the number of candidates passed to callbacks fell from 4,702,678 to 2,063,328, with the highest single-turn count falling from 42,332 to 13,560. The mixed-army path is still available. [Order test](../../../tests/spatial.test.ts)
 
 Each comparison alternated two versions in three fresh Node processes per version. Values are median run p95 / p99, ms per turn including both seats when published. A repeat in each process gives the warm columns. These are short samples with run-to-run variation.
 
@@ -124,7 +124,7 @@ Each comparison alternated two versions in three fresh Node processes per versio
 | 300 growth | B → B + A | 9.337 / 12.291 | 8.959 / 12.220 | 6.428 / 7.983 | 6.086 / 7.146 |
 | 250 fixed, legal | B → B + A | 8.960 / 13.022 | 8.596 / 12.898 | 6.152 / 7.397 | 6.232 / 8.097 |
 
-A alone gave mixed results. B reduced repeated work. Together they improved both percentiles in the denser comparison. The fixed warm tail worsened modestly, and first-use spikes remained. We kept both pending a wider repeat. Separate [trace runs](../../bench/pressure-notes.md) agreed on every comparison for the published state digest (growth 454705267, fixed legal −195309279). Timing excludes digest construction and the full diagnostic wrappers. Local run sets were late-roles, late-grid and late-dual.
+A alone gave mixed results. B reduced repeated work. Together they improved both percentiles in the denser comparison. The fixed warm tail worsened modestly, and first-use spikes remained. We kept both pending a wider repeat. Separate [trace runs](../../../bench/pressure-notes.md) agreed on every comparison for the published state digest (growth 454705267, fixed legal −195309279). Timing excludes digest construction and the full diagnostic wrappers. Local run sets were late-roles, late-grid and late-dual.
 
 ## Wider repeat after both changes
 
@@ -151,7 +151,7 @@ Full growth went from 9.974 to 8.709 ms at p95 and from 12.872 to 11.887 at p99.
 
 ## A raid through a disconnect
 
-This used [two production clients](../../bench/link-voyage.mjs), one room at a time. No state edits. The red player moved south then west from camp, took Reed Ferry, walked back to the east pier and held there. Both players used Auto. The guest opened M, selected the pier and Ferry raid, compared walks to the same enemy muster yard and pressed Enter. We shaped the connection at 100 ms RTT and 8 Mbit/s, dropped the first dispatch at the application layer, duplicated the retry, then reloaded the guest during the four-second boarding countdown.
+This used [two production clients](../../../bench/link-voyage.mjs), one room at a time. No state edits. The red player moved south then west from camp, took Reed Ferry, walked back to the east pier and held there. Both players used Auto. The guest opened M, selected the pier and Ferry raid, compared walks to the same enemy muster yard and pressed Enter. We shaped the connection at 100 ms RTT and 8 Mbit/s, dropped the first dispatch at the application layer, duplicated the retry, then reloaded the guest during the four-second boarding countdown.
 
 | Guest | Start | Measured ping ms¹ | HUD age p95 ms | Approval ms | Restore ms | Boarding s, before → after | Landed | Matched guest frames | Host pairs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -172,7 +172,7 @@ The fixed-window review covered 560 views across both languages, five window siz
 
 ## Local transport and recovery
 
-Two complete growth runs at v25, English host / Chinese host. Each used its own pair of browsers. Invitation first, then a typed lower-case code in the reversed run. The table gives p95 measured RTT, displayed packet age and guest Pin to HUD, all in milliseconds. Four Pin probes per phase. See [network method](../../bench/link-notes.md) for the limits of these age and input proxies. Moderate is 50 ms at 8 Mbit/s. Target and recruiting are 100 at 8, reduced 100 at 4 and limited 200 at 2. Loss is 1% or 3% on the transport at 100 and 8. Drop independently omits one in five application snapshots (46 / 46 omitted). Recovery is the time to a fresh displayed sample after removing the rule. This sequence opens at 40 per side.
+Two complete growth runs at v25, English host / Chinese host. Each used its own pair of browsers. Invitation first, then a typed lower-case code in the reversed run. The table gives p95 measured RTT, displayed packet age and guest Pin to HUD, all in milliseconds. Four Pin probes per phase. See [network method](../../../bench/link-notes.md) for the limits of these age and input proxies. Moderate is 50 ms at 8 Mbit/s. Target and recruiting are 100 at 8, reduced 100 at 4 and limited 200 at 2. Loss is 1% or 3% on the transport at 100 and 8. Drop independently omits one in five application snapshots (46 / 46 omitted). Recovery is the time to a fresh displayed sample after removing the rule. This sequence opens at 40 per side.
 
 | Phase | RTT | HUD age | Key to HUD | Peak queued B | Frame skips | Recovery ms | Guest Mbit/s |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -192,7 +192,7 @@ Both runs checked the old version and occupied seat, command loss, duplication a
 
 ## Repeat on a local checkout
 
-Use Node 22.23.3 and Chrome with the locked dependencies. Give each set a new label in place of `trial`. See [the pressure fixture](../../bench/pressure-notes.md) for its four commands, file naming, diagnostics and summary. Run those separately from browser work. Run [three matches and fortification samples](ce-growth.md#paired-local-display) per label. The [performance reporter](../../bench/ce-performance.mjs) also reads three runs of `node bench/browser-bench.mjs trial 40 100 250 growth`, using suffixes empty, `-2` and `-3`. Avoid labels starting with `baseline`, which select the archived game.
+Use Node 22.23.3 and Chrome with the locked dependencies. Give each set a new label in place of `trial`. See [the pressure fixture](../../../bench/pressure-notes.md) for its four commands, file naming, diagnostics and summary. Run those separately from browser work. Run [three matches and fortification samples](ce-growth.md#paired-local-display) per label. The [performance reporter](../../../bench/ce-performance.mjs) also reads three runs of `node bench/browser-bench.mjs trial 40 100 250 growth`, using suffixes empty, `-2` and `-3`. Avoid labels starting with `baseline`, which select the archived game.
 
 ```powershell
 foreach ($pass in 1,2,3) {

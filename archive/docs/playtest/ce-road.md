@@ -26,7 +26,7 @@ Look for **Defend** beside a threatened village in B. Tap T to pin a clickable c
 
 ## Which layout · 路线对照
 
-[96 headless games](../../bench/rescue.ts) at 100 per side. Cross the original mirrored paths and a symmetric bridge pair with immediate and warned sentry attacks, four conditions. Each has eight equal-start trials, four delayed responses, four direct competitions, four village diversions, two deliberate interruption and two paired remote trials. Keep the ten sites, fixed army and guard types. Only [the test fixture](../../bench/wagon-layout.ts) moves the carts before play.
+[96 headless games](../../../bench/rescue.ts) at 100 per side. Cross the original mirrored paths and a symmetric bridge pair with immediate and warned sentry attacks, four conditions. Each has eight equal-start trials, four delayed responses, four direct competitions, four village diversions, two deliberate interruption and two paired remote trials. Keep the ten sites, fixed army and guard types. Only [the test fixture](../../../bench/wagon-layout.ts) moves the carts before play.
 
 | With 0.63 s warning | Ordinary | At crossing |
 | --- | ---: | ---: |
@@ -42,13 +42,13 @@ Look for **Defend** beside a threatened village in B. Tap T to pin a clickable c
 
 Keep the natural roads and guarantee a pair in the introductory scenario. The bridge pair can make a late start more interesting but adds a long opening without breaking the equal-start pattern. The southern cart would also bring its sentry up against an occupied gate. Keep the warning. It offers a response and still allows a party to finish the job. Neither clock alone proves that a new player would choose the detour.
 
-Across the four conditions, 164 receipts matched 376 actual conversions with no body or reserve change. 154 paid the existing three renown, ten occurred while the commander was down. 126 marked personal contact with the guards, one named a veteran. All 240 assigned soldiers returned alive with their original service numbers in the recall controls. [Paired ruins](../../tests/rescue-audit.test.ts), seed 4, swapped the field and V decision. Both paths recovered the device in 362 ticks. Only V converted a repair drone. Neither retry paid twice. First village t1794 lit the market.
+Across the four conditions, 164 receipts matched 376 actual conversions with no body or reserve change. 154 paid the existing three renown, ten occurred while the commander was down. 126 marked personal contact with the guards, one named a veteran. All 240 assigned soldiers returned alive with their original service numbers in the recall controls. [Paired ruins](../../../tests/rescue-audit.test.ts), seed 4, swapped the field and V decision. Both paths recovered the device in 362 ticks. Only V converted a repair drone. Neither retry paid twice. First village t1794 lit the market.
 
 同速开局无论路线如何都各救一车。晚出发 1.5 秒，桥边方案四次都引发了争夺，但争车时间变长，南侧守卫也太靠近建成后的大门。保留原来的道路和可打断的攻击前摇，教学局保证有囚车。96 场脚本测试中共营救 164 次，实际转训 376 人，兵力和预备兵都没有因此增加。召回测试中，240 名出征士兵全部保留原编号归队。
 
 ## How much is a village worth? · 守村的价值
 
-[Replayed four eligible vacancies](../../bench/evacuation.ts) on each bank from the same seed 127. Same service numbers, healthy barracks, Hold centered on its flag, raid at start, wave at 4 s. Both policies charge four reserves at arrival. The old policy admits the forward share immediately at the village. The new policy redirects it through the available rear lanes until 12 quiet seconds and a 3 s return. Measure a soldier reaching the actual defensive ring. An outer rank can guard without touching the 116-unit capture circle.
+[Replayed four eligible vacancies](../../../bench/evacuation.ts) on each bank from the same seed 127. Same service numbers, healthy barracks, Hold centered on its flag, raid at start, wave at 4 s. Both policies charge four reserves at arrival. The old policy admits the forward share immediately at the village. The new policy redirects it through the available rear lanes until 12 quiet seconds and a 3 s return. Measure a soldier reaching the actual defensive ring. An outer rank can guard without touching the 116-unit capture circle.
 
 | Per side | Actually rerouted | Mean extra to Hold (s) | Display (s) | Entered capture circle within 30 s |
 | --- | ---: | ---: | ---: | ---: |
@@ -62,14 +62,14 @@ The fourth 40-side soldier already walked from home in both cases and arrived in
 
 - Movement, damage, control transfer or a fresh threat during return can alter recovery. The barracks still uses its own production rule. Outposts retain their ordinary staging checks. A creature at 158 on the due tick can start the alarm before the next spatial rebuild.
 - A clear flag can still have unsafe deployment spots. Compare the same viable placements. With a hostile at the tested offsets of 218, 255 and 310 the count diverted is 0, 2 and 3. Each costs four. When all lanes close there is no debit. Reopen and four arrive on the next wave. No free delay refund.
-- [Linked Chrome](../../tests/evacuation.spec.ts), staged old vacancies. Six arrived from home on each side, only three legitimately redirected. Z agreed after guest reload. Two more arrived forward on the next wave. Separate runs began with an enemy squad at the last village, then used controls. Lost all flags by 6.43 s, recaptured at 14.9–15 s with Follow and movement, same ruined barracks working by 41.4 s after real travel and repair. No purchase, extra squad or instant restoration.
-- [Linked squad tests](../../tests/expedition-ui.spec.ts) verified actual Defend, recall, paired remote rescue, changed targets and veteran numbers after reload. The two seats have different private previews. Watching locally with decorative activity on or off produced the same packed simulation. Ordering at a changed flag failed safely.
+- [Linked Chrome](../../../tests/evacuation.spec.ts), staged old vacancies. Six arrived from home on each side, only three legitimately redirected. Z agreed after guest reload. Two more arrived forward on the next wave. Separate runs began with an enemy squad at the last village, then used controls. Lost all flags by 6.43 s, recaptured at 14.9–15 s with Follow and movement, same ruined barracks working by 41.4 s after real travel and repair. No purchase, extra squad or instant restoration.
+- [Linked squad tests](../../../tests/expedition-ui.spec.ts) verified actual Defend, recall, paired remote rescue, changed targets and veteran numbers after reload. The two seats have different private previews. Watching locally with decorative activity on or off produced the same packed simulation. Ordering at a changed flag failed safely.
 
 居民疏散后，村庄要安全十二秒，再等居民走回三秒，才恢复前线集结。兵营按原规则征兵，哨所也沿用原规则。Z 显示实际改道人数和到达原防区所多走的时间。测试中每方 40、100、250 人时分别多走约 8、7、6 秒，队伍越大，防区外围越靠近主营。无路可走就不扣预备兵。双人测试中，双方都能在失去全部外部据点后徒步夺回村子，并由工兵修复兵营。
 
 ## Played through to rematch · 实际结算和重赛
 
-[Production bundle](../../bench/play.mjs), local Chrome. Keyboard and actual menu input. Only the seed is selected and worker frames observed. Local scripts can repeat the same plan but results are sensitive to input timing. Letter order is host and guest language. These games preceded the corrected arrival estimate. Scores here count irreversible losses in the old fixed-slot game.
+[Production bundle](../../../bench/play.mjs), local Chrome. Keyboard and actual menu input. Only the seed is selected and worker frames observed. Local scripts can repeat the same plan but results are sensitive to input timing. Letter order is host and guest language. These games preceded the corrected arrival estimate. Scores here count irreversible losses in the old fixed-slot game.
 
 | Run | Side size / seed | Start | Decision | Winner, s | Losses B / R |
 | --- | --- | --- | --- | --- | --- |
@@ -88,9 +88,9 @@ The first alleged contest counted a guard alone. Require a neutral, unguarded, d
 
 - Chrome viewport replay at 90, 100, 125 and 150%, both languages, five widths. First pass misrepresented held key hints as buttons. The rerun tested held and pinned separately with actual Cancel clicks, 440 views, no reported overlap, clipping, blocked controls or low contrast. Separate Works and party sweeps covered 288 measurements, including 768 CSS px, muted reduced motion and grayscale. Independent blind use, native browser zoom and a physical trackpad remain separate checks.
 - The settlement test rendered both WebGL and Canvas. 55 starting scenes and 36 live opening samples each, plus five cross-map WebGL checks. Closer inspection caught an overlap at minimum zoom. Shortened the doorstep label. Over 36 open/closed transitions the WebGL count stayed at 191 textures. With 0/100/200/300 visible resident extras, field paint p95 0.7/0.7/0.7/0.6 ms, three draws, zero uploads after warm-up. This is a renderer test, without the full HUD or simulation. The home trail bends around the opposing cart.
-- Version 22 packet stress originally reached 55,802 bytes including two complete family receipts and simultaneous alarms. Encode the ten flag rows compactly, retain all columns and validate them after expansion. Identical rerun 54,982. [Persistent upper bound case](../../tests/overflow.test.ts) 54,969 and 54,075 bytes, terminal frame with 160 structures, 300 creatures, 120 pending infections, 64 zones, 50 loot, 60 effects, eight piercing releases and oversized private queues. A simultaneous legal battlefield cannot generate this combination.
+- Version 22 packet stress originally reached 55,802 bytes including two complete family receipts and simultaneous alarms. Encode the ten flag rows compactly, retain all columns and validate them after expansion. Identical rerun 54,982. [Persistent upper bound case](../../../tests/overflow.test.ts) 54,969 and 54,075 bytes, terminal frame with 160 structures, 300 creatures, 120 pending infections, 64 zones, 50 loot, 60 effects, eight piercing releases and oversized private queues. A simultaneous legal battlefield cannot generate this combination.
 
-[Impaired data channel](../../bench/link.mjs), 250 each, Chinese host, English guest, seed and material in local link-road/summary.json. Additional rematches include a short duel to exercise terminal delivery. No shared mismatches in 3,040 publications and no displayed count skew in the matched samples. Active and terminal frames returned within 997 and 829 ms of the respective connections. Both tab freezes cleared movement. Rejected a stale Pin from the previous round. Guest absence ended the room after 45.4 s. Test coexisted with other correctness runs. Treat as a delivery check. The isolated performance repeats below measure throughput.
+[Impaired data channel](../../../bench/link.mjs), 250 each, Chinese host, English guest, seed and material in local link-road/summary.json. Additional rematches include a short duel to exercise terminal delivery. No shared mismatches in 3,040 publications and no displayed count skew in the matched samples. Active and terminal frames returned within 997 and 829 ms of the respective connections. Both tab freezes cleared movement. Rejected a stale Pin from the previous round. Guest absence ended the room after 45.4 s. Test coexisted with other correctness runs. Treat as a delivery check. The isolated performance repeats below measure throughput.
 
 | Imposed conditions | Measured RTT p95 ms | Display age p95 ms | Command to HUD p95 ms | Max queue bytes | Skips | Recovery ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -143,7 +143,7 @@ Three independent processes per measurement, including the same pressure fixture
 | defense/charge | 5.464 | 2.985 | 5.545 | 8.453 | 19.702 | 1.48 | 16697 | 1/0/0 | — |
 | defense/six | 5.043 | 2.951 | 5.041 | 8.784 | 17.944 | -0.04 | 17755 | 1/1/1 | — |
 
-The pressure fixture starts with 300 soldiers per side in play, a Blood Moon and up to six squads. Legal uses 12 jobs, jobs starts every possible repair on the prepared 123 structures. The other four cases deliberately push independent limits together. See [pressure code](../../bench/pressure.ts). Pressure traffic up to 8.103 Mbit/s in the repair opening is higher than the normal-play average.
+The pressure fixture starts with 300 soldiers per side in play, a Blood Moon and up to six squads. Legal uses 12 jobs, jobs starts every possible repair on the prepared 123 structures. The other four cases deliberately push independent limits together. See [pressure code](../../../bench/pressure.ts). Pressure traffic up to 8.103 Mbit/s in the repair opening is higher than the normal-play average.
 
 | Pressure | p50 | p95 | p99 | Worst | Δ p95 % | Pair p95 | Decode p95 | Peak B | Overruns |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -22,7 +22,7 @@ The yellow triangle identifies the body. The red disk is dangerous. The outlined
 
 ## Isolate presentation, then change the actions · 分两步核对
 
-In the [worker probe](../../bench/possession.ts), seed 377, fixed 40, the caller dies in a prepared lane. Each ground role receives the same 360 ticks of J every 15 ticks or Auto, then a separate 30-tick movement run. Both seats. HP and contact include the actual patient or gate. In the intermediate presentation-only copy, all 306 cases kept the same timing, contact, HP, merit and travel while replacing 2,048 legacy lights with 2,048 releases. With role rules active the same inputs produced 1,184 releases including delayed impacts, zero generic light cues. All 204 firing cases changed the intended target. Do not compare repeat counts as equal damage.
+In the [worker probe](../../../bench/possession.ts), seed 377, fixed 40, the caller dies in a prepared lane. Each ground role receives the same 360 ticks of J every 15 ticks or Auto, then a separate 30-tick movement run. Both seats. HP and contact include the actual patient or gate. In the intermediate presentation-only copy, all 306 cases kept the same timing, contact, HP, merit and travel while replacing 2,048 legacy lights with 2,048 releases. With role rules active the same inputs produced 1,184 releases including delayed impacts, zero generic light cues. All 204 firing cases changed the intended target. Do not compare repeat counts as equal damage.
 
 | Actual role / 动作 | J + Auto cases | First HP change, M0 → M0a tick | Travel in 30 ticks, M0a |
 | --- | ---: | ---: | ---: |
@@ -45,7 +45,7 @@ All old movement runs covered 86.1 units. Contact time includes preparation from
 [![Near edge, marked miss](ce-combat-near.png)](ce-combat-near.png)
 [![Wide view, block at a building](ce-combat-far.png)](ce-combat-far.png)
 
-The [Chrome probe](../../bench/body.mjs) uses two processes and the real input and networking paths. The natural case starts unmodified. In rare cases the fixture sets the lanes, neutral danger and wounded commanders at tick zero only. A closer scout cannot receive control. The crowd test starts with 250 on each side, a real melee and 24 long, harmless traces to fill the ordinary effect pools. Each seat fires 20 bow shots. One is muted with reduced motion. The field pictures are captured in the render call, without HTML. The close miss near the top has a secondary symbol by the shooter. The distant block has a brick mark.
+The [Chrome probe](../../../bench/body.mjs) uses two processes and the real input and networking paths. The natural case starts unmodified. In rare cases the fixture sets the lanes, neutral danger and wounded commanders at tick zero only. A closer scout cannot receive control. The crowd test starts with 250 on each side, a real melee and 24 long, harmless traces to fill the ordinary effect pools. Each seat fires 20 bow shots. One is muted with reduced motion. The field pictures are captured in the render call, without HTML. The close miss near the top has a secondary symbol by the shooter. The distant block has a brick mark.
 
 Two independent agent readers made their predictions before seeing the keys. Clockwise from screen right in degrees, wrap at 180. H is hit, B is blocked and M is miss. Each set is drawn from one 40-card shuffle. The second set used the revised edge symbol, split sparks and fewer competing arrows.
 
@@ -83,7 +83,7 @@ node bench/body-report.mjs repeat
 node bench/viewport.mjs repeat --inputs --menus --strict
 ```
 
-The [draw comparison](../../bench/body-report.mjs) compares stable identity, outcome, verb, amount, origin, end, direction and draw age against the worker trace. A missing release on a deliberately disconnected or starved guest must be handled by the stated recovery rule. Inspect printed output and check screenshots, including the edges. Keep the shuffled key outside the blind set. For first use set P1_ACTION to the action selected by the reader and run trial-a through trial-c individually.
+The [draw comparison](../../../bench/body-report.mjs) compares stable identity, outcome, verb, amount, origin, end, direction and draw age against the worker trace. A missing release on a deliberately disconnected or starved guest must be handled by the stated recovery rule. Inspect printed output and check screenshots, including the edges. Keep the shuffled key outside the blind set. For first use set P1_ACTION to the action selected by the reader and run trial-a through trial-c individually.
 
 ## Delivery and layout · 网络与界面
 
