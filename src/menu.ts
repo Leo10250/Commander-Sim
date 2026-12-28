@@ -203,12 +203,13 @@ export function guide() {
     },
     {
       label: t('army'),
-      aside: row(t('dispatch'), ['dispatchTip']),
+      aside: row(t('dispatch'), ['mapGuide', 'dispatchTip']),
       art: miniFigure('archer'),
       keys: [
         item('Shift + W A S D', 'march'),
         item('1 / 2 / 3', 'explainOrders'),
         item('4', 'pinKey'),
+        item('M', 'mKey'),
         item('T', 'tKey'),
         item('Z', 'supplyKey'),
       ],

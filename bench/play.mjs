@@ -1,6 +1,7 @@
 // Production bundle, two independent browser processes and loopback PeerJS.
 // No cheats. The probe fixes the map seed and reads the worker's published
 // snapshots. Only DOM buttons and real keyboard events drive the match.
+import { chartPlayer } from './front-play.mjs'
 import { observeGame, fightKeys } from './play-timeline.mjs'
 import { playObserver, marker } from './play-observer.mjs'
 import assert from 'node:assert/strict'
@@ -30,16 +31,22 @@ assert(
     'rally',
     'watch',
     'moon',
+    'front',
+    'sortie',
+    'screen',
+    'opening',
   ].includes(strategy),
 )
 const watch = strategy === 'watch'
 const rally = strategy === 'rally' || strategy === 'moon'
-const solo = watch || strategy === 'practice' || strategy === 'rescue'
+const screen = strategy === 'screen'
+const front = strategy === 'front' || strategy === 'sortie' || screen || strategy === 'opening'
+const solo = watch || screen || strategy === 'sortie' || strategy === 'practice' || strategy === 'rescue'
 const contested = strategy === 'contest'
 const returning = contested || strategy === 'journey' || strategy === 'rescue' || strategy === 'market'
 const timing = strategy === 'timing'
-const learning = strategy === 'mastery' || timing || rally
-const manual = (i) => (solo && !watch) || ((learning || strategy === 'keyboard') && i === 1)
+const learning = front || strategy === 'mastery' || timing || rally
+const manual = (i) => (solo && !watch && !front) || ((learning || strategy === 'keyboard') && i === 1)
 const timeline = observeGame()
 assert(/^[a-z0-9-]+$/.test(label))
 const growth = count === 'growth'
@@ -239,6 +246,7 @@ let together = 0,
   highest = 0,
   checkpoint = -1
 const issued = new Set()
+const navigate = chartPlayer(inputs, out, issued, strategy)
 async function work(i, site, item, f, id) {
   if (issued.has(id)) return
   const p = pages[i],
@@ -330,6 +338,7 @@ async function play() {
         world: v.stage,
         event: v.event?.name,
         active: v.event?.active,
+        history: front ? v.teams.map((t) => [t.aftermath, t.raids]) : undefined,
         sites: v.sites.map((p) => p.owner),
         production: v.teams.map((t) => t.supply.active),
         muster: growth ? v.teams.map((t) => t.muster) : undefined,
@@ -400,6 +409,12 @@ async function play() {
     }
     if (v.teams.some((t) => t.sailing)) await once('gathering', () => shot('gathering'))
     if (v.teams.some((t) => t.ferry > 0)) await once('boarding', () => shot('boarding'))
+    if (front) {
+      for (const t of v.teams) {
+        if (t.note === 'ferryStopped' || t.note === 'ferryLanded')
+          await once(t.note, () => shot(t.note))
+      }
+    }
     if (v.teams.some((t) => t.squads.some((q) => q?.mission === 'raid')))
       await once('raiding', () => shot('raiding'))
     if (v.event?.active) await once('active-' + v.event.name, () => shot('active-' + v.event.name))
@@ -483,7 +498,16 @@ async function play() {
         if (d < 90 && hero.stamina > 50 && !hero.dash && hero.hp < 225) keys.push('Space')
         if (elapsed > 78 && f.exposed[1 - i] && (i ? hero.x < 402 : hero.x > 2918)) keys.push('j')
       }
-      if (watch || rally) {
+      if (front) {
+        if (tm > 5) await work(i, -1, 'barracks', f, 'home-' + i)
+        if (tm > 32 && v.sites[i].owner === i && !built[i]) {
+          await work(i, i, 'barracks', f, 'village-' + i)
+          built[i] = issued.has('village-' + i)
+        }
+        const task = await navigate(p, i, f, keys, solo)
+        goal = task.goal
+        want = task.want
+      } else if (watch || rally) {
         if ((watch || strategy === 'moon') && tm > 1) await work(i, -1, 'gate', f, 'wall-' + i)
         if (tm > 5) await work(i, -1, 'barracks', f, 'home-' + i)
         if (tm > 33 && v.sites[i].owner === i && !built[i]) {
@@ -722,6 +746,14 @@ async function play() {
     )
   if (strategy === 'counter')
     assert(issued.has('perimeter') && timestamps.has('counter'), 'no counteroffensive')
+  if (front) {
+    assert(
+      inputs.some((row) => row[2] === 'M' && row[3].result === 'closed'),
+      'no map acceptance',
+    )
+    const carry = expand(await h.evaluate(() => window.matchState)).basin
+    assert(carry.teams.every((t) => !t.raids?.length && !t.aftermath && !t.squads.some(Boolean)))
+  }
   if (strategy === 'flank') assert(timestamps.has('raiding') && timestamps.has('boarding'), 'no crossing')
 }
 

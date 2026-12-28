@@ -1,4 +1,5 @@
 import { observeMuster } from './muster'
+import { finishPlan, observeFinish, type FinishPlan } from './finish'
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
 import { observeWork } from './works'
@@ -24,7 +25,7 @@ import { pack, unpack } from '../src/game/wire'
 
 // Play through full matches with the same inputs on every run. These are
 // deliberately simple policies, useful for spotting changes in attrition.
-type Policy = 'escort' | 'charge' | 'rush' | 'village' | 'counter' | 'defend'
+type Policy = 'escort' | 'charge' | 'rush' | 'village' | 'counter' | 'defend' | FinishPlan
 type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
@@ -37,6 +38,8 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const work = process.env.PACE_WORKS ? observeWork(g,process.env.PACE_WORKS) : undefined
   const observer = observe(g)
   const record = journey(g)
+  const endgame = process.env.PACE_FINISH || ['forts','open','occupation','patrol'].includes(only) ? observeFinish(g) : undefined
+  const fortify = finishPlan(g)
   const skills = process.env.PACE_PERSONAL ? personal(g, process.env.PACE_PERSONAL) : undefined
   const muster = g.growth ? observeMuster(g, [size,policy,against,seed].join('/'),process.env.PACE_MUSTER) : undefined
   const events = new Set<string>()
@@ -59,6 +62,11 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       const intent = mythic ? ['sanctuary','roost','plating'] : ['foundry','factory','enchant']
       const plot = remotePlots(b,s,h).find((p) => intent.includes(p.action))
       if (plot) cmd.project = {target:plot.target,action:plot.action}
+    }
+    if (strategy === 'turtle'||strategy === 'siege'||strategy==='open'||strategy==='occupation'||strategy==='patrol') {
+      fortify(s,strategy,cmd)
+      g.input(s,cmd)
+      return
     }
     if (strategy === 'charge') {
       if (!g.tick) cmd.order = 'charge'
@@ -132,6 +140,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     if (against !== 'ai') steer(1, against)
     g.advance(against === 'ai')
     record.update()
+    endgame?.update()
     skills?.update()
     work?.sample()
     muster?.update()
@@ -170,9 +179,9 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
-  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s),personal:skills?.result(s),muster:muster?.result(s)}))
+  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s),personal:skills?.result(s),muster:muster?.result(s),finish:endgame?.result(s)}))
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
-    size,growth:g.growth || undefined,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
+    size,growth:g.growth || undefined,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000 && g.camps.every(hp=>hp>0),
     events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})
   })+'\n')
   const describe = (s: Side) => {
@@ -230,7 +239,14 @@ const additional:[Policy,Against][]=[['counter','counter'],['defend','counter'],
 const pairs: [Policy, Against][] = [['rush','counter'],['counter','rush'],['village','rush'],['rush','village'],
   ['escort','defend'],['defend','escort'],['charge','charge'],['counter','defend'],['defend','counter']]
 const trial: [Policy, Against][] = [...pairs, ['escort','village'], ['village','escort'], ['counter','counter']]
-const chosen = only==='trial'?trial:only==='all'?cases:only==='tactical'?additional:only==='pairs'?pairs:
-  only==='ranks'?[...cases.slice(1,4),additional[3]]:[...cases,...additional,...pairs.slice(0,6)].filter(([a,b])=>only===a+'-'+b)
+const forts:[Policy,Against][]=[['rush','turtle'],['turtle','rush'],['siege','turtle'],['turtle','siege'],['counter','turtle'],['turtle','counter']]
+const open: [Policy,Against][] = forts.map(([a,b])=>[a==='turtle'?'open':a,b==='turtle'?'open':b])
+const occupation: [Policy,Against][] = [['occupation','turtle'],['turtle','occupation']]
+const patrol: [Policy,Against][] = [['patrol','turtle'],['turtle','patrol']]
+const presets: Record<string,[Policy,Against][]> = {
+  occupation, patrol, open, forts, trial, all:cases, tactical:additional, pairs, ranks:[...cases.slice(1,4),additional[3]]
+}
+const chosen = Object.hasOwn(presets,only) ? presets[only] :
+  [...cases,...additional,...pairs.slice(0,6),...forts,...open,...occupation,...patrol].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

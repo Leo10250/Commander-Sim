@@ -306,6 +306,7 @@ function animate(now: number) {
       !overlay && !preparing && linked!=='retrying',
       hud.sidebar,
       !!hud.overview?.open,
+      hud.masks,
     )
     const left = countdownAt - performance.now()
     const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''

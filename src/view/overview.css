@@ -200,6 +200,12 @@
 .chart-key [data-side='1'] {
   background: #ff897a;
 }
+.chart-key .mine {
+  clip-path: polygon(0 0, 100% 0, 68% 50%, 100% 100%, 0 100%);
+}
+.chart-key .theirs {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
 .chart-key .contested {
   background: repeating-linear-gradient(135deg, #80826a, #80826a 3px, #ffea8d 3px, #ffea8d 5px);
 }
@@ -413,7 +419,7 @@
     display: none;
   }
   #overview .chart-order {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr) 176px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr) 184px;
     padding: 5px 7px;
   }
   .chart-plan,

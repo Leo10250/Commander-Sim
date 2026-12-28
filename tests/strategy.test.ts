@@ -54,7 +54,12 @@ for (const s of SIDES) {
       const d = foe(s),
         yard = b.buildings.findIndex((p) => p.owner === d && p.kind === 'yard')
       b.teams[d].outlook = { ready: 15, noYard: 15, noTraining: 15, paidAt: 600, income: 0, slower: 0 }
-      const raid = planRaid(b, s, new RouteAtlas())
+      const atlas = new RouteAtlas()
+      // A massed army covers the default approach. Move it away to
+      // expose the same yard, with the same number of troops and stock.
+      assert.equal(planRaid(b, s, atlas), undefined)
+      for (const u of b.units(d)) u.y = 240
+      const raid = planRaid(b, s, atlas)
       assert(raid)
       assert.equal(raid.plan?.route, 'land')
       sendSquad(b, game.heroes[s], raid, 0)

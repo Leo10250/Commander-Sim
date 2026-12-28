@@ -438,7 +438,11 @@ export class Encounters {
       const h = b.game.heroes[q.side]
       const victim = h.slot === q.slot ? h : u
       q.left -= STEP
-      if (b.fight.ward(q.side, victim) || !this.outbreak.has(q.by)) {
+      const warded = b.fight.ward(q.side, victim)
+      if (warded || !this.outbreak.has(q.by)) {
+        // The ward clears an existing bite without handing the rescuer's
+        // reward to a soldier. Marks expiring at dawn stay uncounted.
+        if (warded && this.report) this.report[q.side].saved++
         b.bites = b.bites.filter((other) => other !== q)
         continue
       }

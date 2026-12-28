@@ -103,6 +103,12 @@ export function observeGame() {
       if (t.captures) first(i, 'capture', t.captures)
       if (t.squadNews) change(i, 'squad', t.squadNews.at, t.squadNews.event)
       if (t.ferry) first(i, 'crossing')
+      if (t.note && ['ferryGo', 'sailingNow', 'ferryStopped', 'ferryLanded'].includes(t.note))
+        change(i, 'ferry', t.noteAt, [t.note, basin.sites[3].contested, basin.sites[3].owner, t.sailing])
+      for (const r of t.raids ?? [])
+        change(i, 'outage/' + r.serial + '/' + r.at, r.ended ?? 'start', [
+          r.kind, r.source, r.squad, r.ended, r.displaced, r.paid, r.first, r.missed,
+        ])
       if (t.majorState.impact) change(i, 'major impact', t.majorState.impact)
     }
   }

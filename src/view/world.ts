@@ -253,7 +253,7 @@ export class World {
     this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
 
-  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false) {
+  paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false, masks?: readonly DOMRectReadOnly[]) {
     const f = this.current
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
@@ -468,6 +468,6 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset)
+    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset, masks)
   }
 }

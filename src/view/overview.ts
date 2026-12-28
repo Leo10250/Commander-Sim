@@ -1,9 +1,10 @@
 import { duration, SHARES, type Assignment, type Share } from '../game/content'
-import { FERRY_SITE, landingTarget } from '../game/ferry'
+import { FERRY_SITE, crossingPlan } from '../game/ferry'
+import { PIERS } from '../game/map'
 import { previewMission, sameMission, type MissionPreview, type MissionRoute } from '../game/mission'
 import { CAMP_HP, FIELD, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { RouteAtlas } from '../game/routes'
-import { detail, t } from '../i18n'
+import { t } from '../i18n'
 import { suggestedTarget } from '../tactics'
 import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
 import { raidText } from './disruption'
@@ -11,15 +12,15 @@ import { danger } from './guidance'
 import { join, pct, say } from './insight'
 import {
   assignmentStatus,
-  blockage,
   commandName,
   commitment,
-  compareRoutes,
+  eventAdvice,
   fighterText,
   latestReport,
   manpower,
   positionReport,
 } from './mapReport'
+import { blockage, compareRoutes } from './routeText'
 import { sky } from './signals'
 import { missionOutcome, squadComposition, squadState } from './squadHud'
 import './overview.css'
@@ -123,7 +124,7 @@ export class Overview {
   private ticket = 0
   private issuing = false
   private feedback = ''
-  private pointer?: { id: number; at: EventTarget | null }
+  private pointer?: { id: number; at: EventTarget | null; review: MissionPreview }
   constructor(
     private root: HTMLElement,
     private side: Side,
@@ -133,12 +134,19 @@ export class Overview {
     this.map = new CampaignMap(this.box.querySelector('canvas')!, side)
     this.box.addEventListener('pointerdown', (e) => {
       this.pointer =
-        e.button === 0 ? { id: e.pointerId, at: (e.target as Element).closest('button,canvas') } : undefined
+        e.button === 0 && this.reviewed
+          ? { id: e.pointerId, review: this.reviewed, at: (e.target as Element).closest('button,canvas') }
+          : undefined
     })
     this.box.addEventListener('pointercancel', () => (this.pointer = undefined))
     this.box.addEventListener('click', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('button,canvas')
       if (!this.open || !el || !this.lastFrame || (e.detail > 0 && el !== this.pointer?.at)) return
+      if (
+        e.detail > 0 &&
+        (this.reviewed !== this.pointer?.review || ('pointerId' in e && e.pointerId !== this.pointer?.id))
+      )
+        return
       this.pointer = undefined
       if (el instanceof HTMLCanvasElement) {
         const point = this.map.locate(e, this.lastFrame)
@@ -270,13 +278,25 @@ export class Overview {
     const f = this.lastFrame!,
       v = f.basin!,
       s = this.side
-    const b = v.buildings[landingTarget(v, s, s)]
+    const pier = dist2(this.selection!.at, PIERS[foe(s)]) < 100 ** 2 ? foe(s) : s
+    const plan = crossingPlan(v, s, f.armies[s], pier, undefined, false)
+    const b = v.buildings[plan.post]
     if (v.sites[FERRY_SITE].owner !== s || !b) {
       this.pick(v.sites[FERRY_SITE])
       return
     }
-    this.selection = undefined
-    this.pick(b)
+    // A guard already at this pier takes priority over every free slot.
+    // Keep its original members and show a redirect, never a second squad.
+    const reuse = v.teams[s].squads[plan.slot]
+    this.ground = false
+    this.selection = {
+      slot: reuse ? plan.slot + 1 : undefined,
+      at: { x: b.x, y: b.y },
+      op: 'send',
+      share: 15,
+    }
+    if (reuse) this.more = true
+    this.resetReview()
   }
   private press(name: string) {
     if (!this.lastFrame || !this.selection || !this.open) return
@@ -299,8 +319,14 @@ export class Overview {
       const fronts = f.basin!.event?.points
       if (fronts?.length) {
         const i = fronts.findIndex((x) => dist2(x, c.at) < 1)
-        this.pick(fronts[(i + 1) % fronts.length])
+        this.pick(fronts[(i < 0 ? this.side : i + 1) % fronts.length])
       }
+      const warning = this.node('.chart-warning')
+      const card = this.node('.chart-detail')
+      card.scrollTop +=
+        Math.min(0, warning.getBoundingClientRect().top - card.getBoundingClientRect().top - 8) +
+        Math.max(0, warning.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom + 8)
+      if (!fronts?.length) this.btn('hazard').focus({ preventScroll: true })
     }
     if (name === 'more') {
       this.more = !this.more
@@ -405,7 +431,14 @@ export class Overview {
       this.draw()
       return
     }
-    const choice = this.atlas.compare(this.lastFrame.basin!, this.side, p.goal, p.units, p.passage)
+    const choice = this.atlas.compare(
+      this.lastFrame.basin!,
+      this.side,
+      p.goal,
+      p.units,
+      p.passage,
+      this.lastFrame.armies[foe(this.side)],
+    )
     if (
       (p.route === 'ferry' &&
         (!choice.ferry ||
@@ -435,7 +468,9 @@ export class Overview {
     if (this.ticket && f.ack.last >= this.ticket) {
       const result = f.ack.recent.find((r) => r[0] === this.ticket)?.[2]
       this.ticket = 0
-      if (result === 'ok') {
+      // A boarding order returns its own positive notice. Leaving the
+      // preview armed here would invite a second dispatch after launch.
+      if (result === 'ok' || result === 'ferryGo') {
         this.close()
         return
       }
@@ -461,7 +496,7 @@ export class Overview {
       q = this.squad()
     if (!sameMission(p, this.reviewed)) this.stale = true
     const ageChanged = this.stale
-    const r = this.atlas.compare(v, s, p.goal, p.units, p.passage)
+    const r = this.atlas.compare(v, s, p.goal, p.units, p.passage, f.armies[foe(s)])
     const report = positionReport(f, s, p)
     const route = compareRoutes(f, p, r)
     const onBoat = p.route === 'ferry'
@@ -476,7 +511,7 @@ export class Overview {
     this.write(
       'clock',
       join(
-        sky(v.stage),
+        say('World · ', '世界 · ') + sky(v.stage),
         clock(Math.ceil(duration(f.size) - f.tick / 60)),
         say('Era ', '时代 ') + ['I', 'II', 'III', 'IV'][team.era],
       ),
@@ -498,7 +533,7 @@ export class Overview {
           Math.ceil(e.left) + t('sec'),
         ),
       )
-    this.write('warning', e ? detail(e.name) : '')
+    this.write('warning', eventAdvice(f, s, c.at))
     this.write('friend', say('Us ', '我方 ') + f.count[s])
     this.write('enemy', say('Enemy ', '敌方 ') + f.count[foe(s)])
     this.node('.chart-friend').previousElementSibling!.setAttribute('data-side', String(s))
@@ -515,10 +550,18 @@ export class Overview {
     this.write('recent', latestReport(f, s))
     const defender = v.buildings[p.goal.post]?.owner
     const last =
-      defender !== undefined ? v.teams[defender].raids?.find((x) => x.post === p.goal.post) : undefined
+      defender !== undefined
+        ? v.teams[defender].raids?.find(
+            (x) => x.post === p.goal.post && x.serial === (v.buildings[x.post]?.serial ?? 0),
+          )
+        : undefined
     const shown = last && defender !== undefined ? raidText(f, defender, last) : ''
     this.write('raids', shown === this.node('.chart-recent').textContent ? '' : shown)
-    this.label('lead', say('Suggested', '建议目标'))
+    const suggested = suggestedTarget(f, s)
+    this.label(
+      'lead',
+      v.buildings.some((b) => b === suggested) ? say('Defend now', '紧急防守') : say('Suggested', '建议目标'),
+    )
     this.label('pier', v.sites[FERRY_SITE].owner === s ? say('Ferry raid', '渡河突袭') : t('ferry'))
     this.btn('ground').setAttribute('aria-pressed', String(this.ground))
     this.btn('more').setAttribute('aria-expanded', String(this.more))

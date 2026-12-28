@@ -53,6 +53,23 @@ export class Hud {
   private progress?: Progress
   private panels:HTMLElement[]=[]
   private slow?: HTMLElement
+  private maskObserver?: ResizeObserver
+  masks: DOMRectReadOnly[] = []
+
+  // Read the layout only after a panel or the viewport changes size.
+  // The canvas and all fixed HUD panels share CSS pixel coordinates.
+  private watchPanels() {
+    const panels = this.root.querySelectorAll<HTMLElement>(
+      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical',
+    )
+    const observer = new ResizeObserver(() => {
+      if (this.maskObserver !== observer) return
+      this.masks = Array.from(panels, el => el.getBoundingClientRect()).filter(r => r.width && r.height)
+    })
+    this.maskObserver = observer
+    observer.observe(this.root)
+    panels.forEach(el => observer.observe(el))
+  }
   connection(delayed: boolean) {
     if (this.slow && this.slow.hidden === delayed) this.slow.hidden = !delayed
   }
@@ -72,6 +89,9 @@ export class Hud {
   }
 
   build(me: Side, size: number, solo: boolean) {
+    this.maskObserver?.disconnect()
+    this.maskObserver = undefined
+    this.masks = []
     this.overview?.close()
     tactics.clear()
     const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
@@ -154,6 +174,7 @@ export class Hud {
       : null
     this.supply=size?new SupplyCard(this.root,me):undefined
     this.skills=new SkillBar(this.root,me,style=>this.issue?.({style}))
+    if (size) this.watchPanels()
     const era = size
       ? SIDES.map((s) => {
           const el = find('.team.' + team(s) + ' .era-row')

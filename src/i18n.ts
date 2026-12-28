@@ -182,7 +182,7 @@ export const phrases = {
   followSent: ['Guard my flank!', '跟我来，迎击附近的敌人！'],
   chargeSent: ['Charge the enemy camp!', '主力冲锋，直取敌营！'],
   ordersTip: [
-    'Tap 1 to gather the main force. Hold 1 to recall everyone. Shift marches. 2 guards a flag with 20% less damage from troop strikes. 3 advances the army. 4 pins ranged support while the front line charges.',
+    'Tap 1 to gather the main force. Hold 1 to recall everyone. Shift marches. 2 holds here with 20% less damage from troop strikes. 3 charges. 4 pins ranged support while the front line advances.',
     '短按 1 召回主力，长按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',
   ],
   orders: ['Army orders', '军令'],

@@ -64,7 +64,7 @@ export function planRaid(b: Basin, side: Side, atlas: RouteAtlas): Assignment | 
   const at = b.buildings[index]
   const preview = planMission(b, side, at)
   if (preview.blocked || preview.goal.post !== index || preview.goal.mission !== 'raid') return
-  const routes = atlas.compare(b, side, preview.goal, preview.units, preview.passage)
+  const routes = atlas.compare(b, side, preview.goal, preview.units, preview.passage, b.units(defender))
   const boat = routes.ferry
   // A guard widens the interval. A roaming pack, breach or thaw
   // leaves the duration unknown and rules out this trip.

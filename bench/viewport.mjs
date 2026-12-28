@@ -285,6 +285,16 @@ async function profile(locale) {
       log.commands.push('11× -')
       const far = await camera(p, 'far')
       await snapshot('far', far)
+      if (scenes.includes('map') && !boolean('scale-only')) {
+        await key('m')
+        await p.locator('#overview').waitFor()
+        await snapshot('map-far')
+        await key('Escape')
+        await p.waitForFunction(
+          (n) => window.fieldMarker && Math.abs(window.fieldMarker.zoom - n) < 0.0005,
+          far,
+        )
+      }
       await gray(true)
       log.commands.push('11× =')
       const close = await camera(p, 'close')
@@ -330,6 +340,11 @@ async function profile(locale) {
           }
           for (const direction of nav) await key(direction)
           await snapshot(name, name === 'map' ? 0 : close)
+          if (name === 'map') {
+            await key('1')
+            await p.locator('.chart-squads').waitFor()
+            await snapshot('map-advanced')
+          }
           if (name === 'works') {
             if (boolean('inputs')) await challenge(p, log)
             await key('Tab')

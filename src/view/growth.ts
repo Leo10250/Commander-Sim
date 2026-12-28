@@ -9,7 +9,7 @@ export function growthRule() {
     `${OPENING} at start → ${FIRST_LIMIT} base, up to ${GROWTH_SLOTS} with training`,
     `开局 ${OPENING} 人 → 基础上限 ${FIRST_LIMIT}，有训练场可达 ${GROWTH_SLOTS} 人`,
   )}</b>${say(
-    `First arrivals from Era II · ${reserves} reserves for replacements`,
+    `Grow from Era II · ${reserves} reserves replace losses`,
     `时代 II 起扩军 · 另有 ${reserves} 名预备兵用于补员`,
   )}</p>`
 }

@@ -243,4 +243,11 @@
   #veil .lobby .room-side:has(.roomcode) .brief p { display: inline; margin-left: .32em }
   #veil .lobby .room-side:has(.roomcode) :is(.arena-art, .arena-art img) { width: 42px; height: 40px }
   #veil .lobby .status { margin-bottom: 3px }
+  #veil .lobby .room-side:has(.roomcode) .go:has(.status) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(154px, 1.12fr);
+    align-items: center;
+    gap: 6px;
+  }
+  #veil .lobby .room-side .segments button { font-size: 15px }
 }

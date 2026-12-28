@@ -134,7 +134,7 @@ export type Leg = {
   range?: [number, number]
   crossing?: number
   detour: boolean
-  risk?: 'breach' | 'blocked' | 'thaw' | 'hostiles'
+  risk?: 'breach' | 'blocked' | 'thaw' | 'hostiles' | 'army'
   frostLeft?: number
 }
 export type RouteChoice = {
@@ -321,22 +321,44 @@ function corridor(route: RouteChoice) {
   return value
 }
 
-function threatened(v: BasinView, choice: RouteChoice, party: Unit[]): RouteChoice {
+function threatened(v: BasinView, choice: RouteChoice, party: Unit[], enemy?: readonly Unit[]): RouteChoice {
   // Wild creatures do not select flying infantry as targets.
-  if (!v.creatures.length || !party.some((u) => !TYPES[u.kind!].air)) return choice
+  const ground = v.creatures.length && party.some((u) => !TYPES[u.kind!].air)
+  if (!ground && !enemy?.length) return choice
   const area = corridor(choice)
   let danger = 0,
     guards = 0
-  for (const m of v.creatures) {
-    if (!m.hp) continue
-    if (m.kind === 'guard') guards |= area.cells.get(tile(m)) ?? 0
-    else danger |= area.cells.get(tile(m)) ?? 0
-    if (danger === (choice.ferry ? 7 : 1)) break
+  if (ground)
+    for (const m of v.creatures) {
+      if (!m.hp) continue
+      if (m.kind === 'guard') guards |= area.cells.get(tile(m)) ?? 0
+      else danger |= area.cells.get(tile(m)) ?? 0
+      if (danger === (choice.ferry ? 7 : 1)) break
+    }
+  // Use public bodies only. A force comparable to the travelers in the
+  // corridor can stop an expedition altogether. Do not infer its orders,
+  // simulate a winner or charge the land part for a fight on the water.
+  let army = 0
+  if (enemy?.length) {
+    const limit = Math.max(4, party.length)
+    let walk = 0,
+      pier = 0,
+      far = 0
+    for (const u of enemy) {
+      if (!u.hp) continue
+      const mask = area.cells.get(tile(u))
+      if (!mask) continue
+      if (mask & 1 && ++walk >= limit) army |= 1
+      if (mask & 2 && ++pier >= limit) army |= 2
+      if (mask & 4 && ++far >= limit) army |= 4
+      if (army === (choice.ferry ? 7 : 1)) break
+    }
   }
-  const key = danger | (guards << 3)
+  const key = danger | (guards << 3) | (army << 6)
   if (!key) return choice
   if (area.key === key && area.projection) return area.projection
   const warn = (leg: Leg, bit: number): Leg => {
+    if (army & bit) return { ...leg, seconds: undefined, range: undefined, risk: 'army' }
     if (danger & bit) return { ...leg, seconds: undefined, range: undefined, risk: 'hostiles' }
     // Stationary sentries stay at their flag. Keep a travel window for a
     // brief skirmish there. A mobile pack may break the whole formation.
@@ -348,7 +370,7 @@ function threatened(v: BasinView, choice: RouteChoice, party: Unit[]): RouteChoi
   }
   const result = { ...choice, walk: warn(choice.walk, 1) }
   const f = choice.ferry
-  if (f && danger & 6) {
+  if (f && (danger | army) & 6) {
     result.ferry = {
       ...f,
       gather: warn(f.gather, 2),
@@ -403,7 +425,14 @@ export class RouteAtlas {
   private nav?: Navigation
   private cache = new Map<string, RouteChoice>()
 
-  compare(v: BasinView, s: Side, goal: Destination, party: Unit[], p?: Passage): RouteChoice {
+  compare(
+    v: BasinView,
+    s: Side,
+    goal: Destination,
+    party: Unit[],
+    p?: Passage,
+    enemy?: readonly Unit[],
+  ): RouteChoice {
     if (!party.length || party.some((u) => !u.hp || !u.kind)) return { walk: blocked(goal, goal) }
     const revision = routeKey(v)
     if (this.revision !== revision || !this.nav) {
@@ -436,7 +465,7 @@ export class RouteAtlas {
       ...party.map((u) => u.kind + '/' + Math.round(u.x / 32) + '/' + Math.round(u.y / 32)),
     ].join(',')
     const old = this.cache.get(key)
-    if (old) return threatened(v, old, party)
+    if (old) return threatened(v, old, party, enemy)
     const half = Math.ceil(party.length / 2)
     const walk = trace(v, this.nav, s, goal, goal.post, party, half)
     const choice: RouteChoice = { walk }
@@ -476,6 +505,6 @@ export class RouteAtlas {
     }
     if (this.cache.size >= 16) this.cache.delete(this.cache.keys().next().value!)
     this.cache.set(key, choice)
-    return threatened(v, choice, party)
+    return threatened(v, choice, party, enemy)
   }
 }

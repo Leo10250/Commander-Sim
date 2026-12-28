@@ -1,3 +1,4 @@
+import { threatenedProducer } from './game/strategy'
 import { SHARES, type Assignment } from './game/content'
 import { CAMPS, dist2, foe, type Frame, type Side, type Vec } from './game/model'
 import { onField, previewOrder, sameObjective, type TacticalPreview } from './game/mission'
@@ -14,6 +15,8 @@ export function suggestedTarget(f: Frame, s: Side): Vec {
   if (home > 0 && f.tick - home < 360) return CAMPS[s]
   const risk = v.buildings[a.risk]
   if (risk && !risk.vacant && risk.owner === s) return v.sites[risk.site] ?? CAMPS[s]
+  const lead = threatenedProducer(v, s, f.size, f.reserves[s])
+  if (lead >= 0) return v.buildings[lead]
   const threatened = v.sites.find((site) => site.owner === s && (site.contested || site.evacuation))
   if (threatened) return threatened
   const closest = (name: 'wagon' | 'outpost') =>

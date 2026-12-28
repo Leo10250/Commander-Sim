@@ -22,7 +22,7 @@ import {
 import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
 import { escapeCue } from './majorFX'
-import { fieldDetails, hostileWarnings } from './basinFX'
+import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
 import { ReleaseLayer } from './releaseArt'
 import { bashFootprint, readyMarks } from './masteryArt'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
@@ -267,6 +267,7 @@ export class Effects {
     sidebar: boolean,
     locate?:Vec,
     inset=false,
+    masks?: readonly DOMRectReadOnly[],
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -339,7 +340,7 @@ export class Effects {
         }
       }
     if (f.basin) {
-      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset})
+      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset,heroes,masks})
       const actor = heroes[me]
       // Auto can retain an aim point at the victim's pre-push position.
       const spent = actor.guide && actor.slot === -1 && f.releases.some(
@@ -427,9 +428,8 @@ export class Effects {
     for (const s of [foe(me), me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
-      const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
       const x = ox + hero.x * scale,
-        y = oy + hero.y * TILT * scale - Math.max(26, (tall ? 45 : 32) * scale)
+        y = oy + hero.y * TILT * scale - markHeight(hero, scale)
       if (f.basin && x > 0 && x < w && y > 0 && y < h)
         readyMarks(g, f.basin.teams[s], f.tick, hero, heroes[foe(s)], s === me, x, y)
       if(locks[s]?.state==='exposed')

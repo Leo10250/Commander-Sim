@@ -133,6 +133,172 @@ test('M accepts live combat, disarms held commands, redirects and recalls with o
   }
 })
 
+test('keyboard missions respect a pinned rear, three slots, a held recall and pointer-down review', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100)
+  try {
+    await observe(h)
+    await fixture(
+      h,
+      scene +
+        `
+      for(const u of b.units(0).slice(0,17))b.train(u,'archer')
+    `,
+    )
+    await fight(h, g)
+    const mine = async () => (await state(h)).basin!.teams[0]
+    await h.keyboard.press('4')
+    await expect.poll(async () => (await mine()).pinned).toBeGreaterThanOrEqual(17)
+    const pinned = (await mine()).pinned
+    const ids: number[] = []
+    for (const [i, pct] of [10, 30, 50].entries()) {
+      await h.keyboard.press('m')
+      await expect(map(h)).toBeVisible()
+      if (i === 0) {
+        // A later navigation key must not send under the original pressed button.
+        const box = (await act(h, 'send').boundingBox())!
+        await h.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await h.mouse.down()
+        await h.keyboard.press('ArrowRight')
+        await h.mouse.up()
+        await h.keyboard.press('g')
+        await h.keyboard.press('ArrowRight')
+        await h.keyboard.press('ArrowDown')
+        await h.keyboard.press('g')
+        await expect(map(h).locator('.chart-mission')).toContainText('March')
+      } else await h.keyboard.press(i === 1 ? 'ArrowLeft' : 'ArrowRight')
+      for (let j = 0; j < Math.abs(i ? i : 1); j++) await h.keyboard.press(i ? 'ArrowUp' : 'ArrowDown')
+      await expect(map(h).locator('.chart-share')).toContainText(pct + '%')
+      const count = Number((await act(h, 'send').innerText()).match(/(\d+) troops/)?.[1])
+      expect(count).toBeGreaterThan(0)
+      expect((await mine()).squads.filter(Boolean)).toHaveLength(i)
+      await h.keyboard.press('Enter')
+      await expect(map(h)).toBeHidden()
+      await expect.poll(async () => (await mine()).squads[i]?.start).toBe(count)
+      ids.push((await mine()).squads[i]!.ordered)
+    }
+    // The host recomputes this number from living, unassigned support.
+    expect((await mine()).pinned).toBe(pinned)
+    await h.keyboard.down('1')
+    await h.keyboard.press('m')
+    await expect(map(h).locator('.chart-squads')).toBeVisible()
+    await expect(act(h, 'send')).toBeDisabled()
+    await expect(map(h).locator('.chart-status')).toContainText('All three')
+    const now = (await state(h)).tick
+    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(now + 40)
+    await h.keyboard.up('1')
+    const preserved = (await mine()).squads
+    expect(preserved.map((q) => q?.ordered)).toEqual(ids)
+    expect(preserved.some((q) => q?.mission === 'return')).toBe(false)
+    await h.keyboard.press('3')
+    await expect(act(h, 'send')).toBeDisabled()
+    await h.keyboard.press('Tab')
+    await expect(act(h, 'previous')).toBeFocused()
+    await h.keyboard.press('Enter')
+    await expect(act(h, 'send')).toContainText('Redirect')
+    await fit(h)
+    await shot(h, 'm-three-en')
+    await h.keyboard.press('Escape')
+    expect((await mine()).squads.map((q) => q?.ordered)).toEqual(ids)
+  } finally {
+    await Promise.all([g.close(), h.close()])
+  }
+})
+
+for (const survive of [true, false])
+  test(
+    'M drops an armed send for imminent danger and ' +
+      (survive ? 'reopens for review at the same place' : 'clears the old plan on takeover'),
+    async ({ browser }) => {
+      const { h, g } = await pair(browser, 100)
+      try {
+        await observe(h)
+        await fixture(
+          h,
+          scene +
+            `
+      // 43 damage at the center. The two rows differ only in initial health.
+      h.hp=${survive ? 54 : 40}
+      b.fight.warn('shell',1,{x:h.x+200,y:h.y},h,48,4,18)
+    `,
+        )
+        await fight(h, g)
+        await h.keyboard.press('m')
+        await target(h, (await state(h)).basin!.sites[3])
+        await expect(map(h).locator('#destination')).toContainText('Reed Ferry')
+        const send = (await act(h, 'send').boundingBox())!
+        await h.mouse.move(send.x + send.width / 2, send.y + send.height / 2)
+        await h.mouse.down()
+        await expect(map(h)).toBeHidden()
+        await h.mouse.up()
+        await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(270)
+        expect((await state(h)).heroes[0].slot < 0).toBe(survive)
+        await h.keyboard.press('m')
+        if (survive) {
+          await expect(map(h).locator('#destination')).toContainText('Reed Ferry')
+          await expect(act(h, 'send')).toContainText('Review changes')
+          await h.keyboard.press('Enter')
+        } else {
+          await expect(map(h).locator('#destination')).not.toContainText('Reed Ferry')
+        }
+        await expect(act(h, 'send')).toContainText('Send')
+        expect((await state(h)).basin!.teams[0].squads.some(Boolean)).toBe(false)
+        await h.keyboard.press('Escape')
+      } finally {
+        await Promise.all([g.close(), h.close()])
+      }
+    },
+  )
+
+test('compact warning, route conflict, end of event and guest history survive reconnect', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100)
+  try {
+    await observe(h)
+    await fixture(
+      h,
+      scene +
+        `
+      b.wild.schedule('migration',9,1)
+      b.sites[3].owner=0
+      for(const [i,u] of b.units(0).entries()){
+        u.x=1240+(i%10-5)*14;u.y=1550+(Math.floor(i/10)-5)*14
+      }
+      h.x=1240;h.y=1550;battle.army.command(h,'hold',battle.tick)
+      // Exercise real warning and resolution. Shorten only the active time.
+      b.event.duration=3
+    `,
+    )
+    await fight(h, g)
+    await h.setViewportSize({ width: 768, height: 480 })
+    await h.keyboard.press('m')
+    await act(h, 'pier').click()
+    await expect(map(h).locator('.chart-way')).toContainText('may arrive first')
+    await act(h, 'ferry').click()
+    await act(h, 'more').click()
+    await fit(h)
+    await shot(h, 'm-warning-en')
+    await act(h, 'hazard').click()
+    await expect(map(h).locator('.chart-warning')).toContainText('South')
+    await expect(map(h).locator('.chart-warning')).toContainText('dive circles')
+    await h.keyboard.press('Escape')
+    await g.keyboard.press('m')
+    await expect(act(g, 'hazard')).toContainText('巨龙迁徙')
+    await act(g, 'hazard').click()
+    await expect(map(g).locator('.chart-warning')).toContainText('东')
+    await expect(map(g).locator('.chart-recent')).toContainText('巨龙迁徙结束')
+    await g.reload()
+    await stage(g, 'game')
+    await g.keyboard.press('z')
+    await expect(g.locator('#supply-info')).toContainText('巨龙迁徙结束')
+    await shot(g, 'm-history-zh')
+  } finally {
+    await Promise.all([g.close(), h.close()])
+  }
+})
+
 test('M compares the same raid and restores a real crossing on a Chinese guest reload', async ({
   browser,
 }) => {
@@ -162,6 +328,7 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await act(g, 'ferry').click()
     await expect(act(g, 'ferry')).toHaveAttribute('aria-pressed', 'true')
     await expect(map(g).locator('.chart-manpower')).toHaveText(party)
+    await expect(map(g).locator('.chart-way')).toContainText('水路')
     await expect(map(g).locator('.chart-stages')).toContainText('登船 4')
     await shot(g, 'm-ferry-zh')
     await fit(g)
@@ -172,6 +339,7 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await fit(g)
     await act(g, 'send').click()
     await expect.poll(async () => (await team()).sailing).toBe(1)
+    await expect(map(g)).toBeHidden()
     await expect.poll(async () => (await team()).ferry).toBeGreaterThan(0)
     const booked = (await team()).squads[0]!
     expect(booked.start).toBe(15)
@@ -195,6 +363,51 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await shot(g, 'm-landed-zh')
   } finally {
     await Promise.all([g.close(), h.close()])
+  }
+})
+
+test('the ferry shortcut reuses a pier guard and preserves its approved group while another slot is free', async ({
+  browser,
+}) => {
+  const { h, g } = await pair(browser, 100)
+  try {
+    await observe(h)
+    await fixture(
+      h,
+      scene +
+        `
+      b.sites[3].owner=0
+      h.x=1180;h.y=1470
+      battle.army.command(h,'hold',battle.tick)
+      for(const [i,u] of b.units(0).entries()){
+        u.x=1240+(i%10-5)*14;u.y=1550+(Math.floor(i/10)-5)*14
+      }
+    `,
+    )
+    await fight(h, g)
+    const mine = async () => (await state(h)).basin!.teams[0]
+    await h.keyboard.press('m')
+    await h.keyboard.press('2')
+    await target(h, { x: 1240, y: 1550 })
+    await expect(act(h, 'send')).toContainText('Send 15')
+    await h.keyboard.press('Enter')
+    await expect.poll(async () => (await mine()).squads[1]?.mission).toBe('guard')
+    await expect(map(h)).toBeHidden()
+    await h.keyboard.press('m')
+    await act(h, 'pier').click()
+    await expect(act(h, 'ferry')).toBeVisible()
+    await act(h, 'ferry').click()
+    await expect(act(h, 'send')).toContainText('Sail with squad 2')
+    await expect(map(h).locator('.chart-way')).toContainText('By water')
+    await fit(h)
+    await shot(h, 'm-pier-reuse-en')
+    await act(h, 'send').click()
+    await expect.poll(async () => (await mine()).sailing).toBe(2)
+    await expect(map(h)).toBeHidden()
+    expect((await mine()).squads[1]?.start).toBe(15)
+    expect((await mine()).squads[0]).toBeNull()
+  } finally {
+    await Promise.all([h.close(), g.close()])
   }
 })
 

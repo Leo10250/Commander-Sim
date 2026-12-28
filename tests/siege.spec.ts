@@ -83,8 +83,52 @@ test('hostile guest dash stops, a direct weapon opens a gap and the owner rebuil
   await h.keyboard.down('d')
   await h.waitForFunction(() => window.observedBattle.heroes[0].x >= 1076)
   await h.keyboard.up('d')
-  await expect.poll(async () => (await state(h)).basin!.teams[0].focus?.action).toBe('mend')
+  const focus = async () => (await state(h)).basin!.teams[0].focus
+  await expect.poll(focus).toMatchObject({ action: 'mend', blocked: 'unsafe' })
   await shot(h, 'v1-mend-en')
+  // A breach needs a quiet interval. An early tap must neither start
+  // work under fire nor defer an order to the end of that interval.
+  await h.keyboard.press('f')
+  for (const key of ['Minus', 'Equal']) {
+    for (let i = 0; i < 10; i++) await h.keyboard.press(key)
+    await h.waitForTimeout(390)
+    await shot(h, 'v1-mend-' + key)
+  }
+  // At maximum zoom the village and evacuation timer would run behind
+  // the lesson panel. Check the actual painted rows and keep the gate
+  // caption clear of the commander's arrow at the centre of the field.
+  const captions = await h.evaluate(async () => {
+    const lesson = document.querySelector('.development')!.getBoundingClientRect()
+    const rows: string[] = []
+    const overlaps: string[] = []
+    const original = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (value, x, y, ...rest) {
+      if (/^(Gate ·|Ashwick|Sheltering|Returning)/.test(value)) {
+        const point = this.getTransform().transformPoint({x, y})
+        const cx = point.x / devicePixelRatio
+        const line = point.y / devicePixelRatio
+        const half = this.measureText(value).width / 2
+        rows.push(value)
+        if (cx - half < lesson.right && line - 15 < lesson.bottom) overlaps.push(value)
+        if (value.startsWith('Gate') && line > innerHeight / 2 - 78) overlaps.push(value)
+      }
+      original.call(this, value, x, y, ...rest)
+    }
+    try {
+      await new Promise<void>(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok())))
+    } finally {
+      CanvasRenderingContext2D.prototype.fillText = original
+    }
+    return {rows, overlaps}
+  })
+  expect(captions.rows.some(name => name.startsWith('Gate ·'))).toBe(true)
+  expect(captions.overlaps).toEqual([])
+  await expect.poll(async () => {
+    const p = await focus()
+    return p?.action === 'mend' && !p.blocked
+  }, { timeout: 17000 }).toBe(true)
+  expect((await gate()).hp).toBe(0)
+  expect((await gate()).upgrade).toBeFalsy()
   await h.keyboard.press('f')
   await expect.poll(async () => (await gate()).hp, { timeout: 24000 }).toBe((await gate()).max)
   await shot(h, 'v1-gate-repaired-en')

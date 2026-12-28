@@ -1,4 +1,4 @@
-import { type BasinView, type Destination } from '../game/content'
+import { type BasinView, type Destination, type Site } from '../game/content'
 import { type MissionPreview } from '../game/mission'
 import { BANK, FROST, PIERS, fortification, producer } from '../game/map'
 import {
@@ -27,6 +27,9 @@ const ink = '#091829',
   gold = '#ffdb72',
   cyan = '#75fff0'
 const paint = (s: number) => (s === -1 ? '#f4e2b8' : s === 0 ? '#70caff' : '#ff897a')
+// A sentry can lock an otherwise quiet flag. Reserve hatching for a
+// claim in progress, an enemy assault, or troops contesting the sentry.
+const disputed = (p: Site) => p.progress > 0 || (p.contested && (!p.guarded || !!p.inside?.some(Boolean)))
 export type MapPoint = Vec & { site: number; post: number; camp?: Side }
 
 // Arrow navigation and pointer snapping use the same list. Always re-resolve
@@ -181,7 +184,7 @@ export class CampaignMap {
     g.fillRect(0, 0, this.w, this.h)
     for (const { site, outline } of sectors(v.sites)) {
       const a = v.sites[site],
-        hot = a.contested || a.progress > 0
+        hot = disputed(a)
       const c = paint(a.owner)
       this.path(outline)
       g.closePath()
@@ -201,6 +204,10 @@ export class CampaignMap {
         }
         g.stroke()
         g.restore()
+        // restore() does not restore the current path. Stroke only this
+        // sector's boundary, never all the hatch lines outside its clip.
+        this.path(outline)
+        g.closePath()
       }
       g.lineWidth = hot ? 3 : 1.5
       g.strokeStyle = hot ? gold : a.owner < 0 ? '#183b4280' : c
@@ -228,6 +235,28 @@ export class CampaignMap {
       g.stroke()
     }
     for (const s of SIDES) this.marker(PIERS[s], cyan, 4, true)
+  }
+  // A forked pennant for home, a point for the opponent. Ownership is
+  // legible with the two army hues desaturated, including a red guest.
+  private flag({ x, y }: Vec, ours: boolean) {
+    const g = this.g
+    g.save()
+    g.translate(x + 7, y - 10)
+    g.beginPath()
+    g.moveTo(0, 4)
+    g.lineTo(0, -10)
+    if (ours) {
+      g.lineTo(12, -10)
+      g.lineTo(8, -6)
+      g.lineTo(12, -2)
+    } else g.lineTo(12, -6)
+    g.lineTo(0, -2)
+    g.lineWidth = 2
+    g.strokeStyle = ink
+    g.stroke()
+    g.fillStyle = paint(ours ? this.me : foe(this.me))
+    g.fill()
+    g.restore()
   }
   private dangers(v: BasinView) {
     const g = this.g
@@ -334,6 +363,7 @@ export class CampaignMap {
         k * 1.1,
       )
       this.marker(b, paint(b.owner), 4, b.owner < 0)
+      if (b.owner >= 0) this.flag(a, b.owner === s)
     }
     for (const l of v.loot) this.marker(l, '#ffc564', 3, true)
     this.dangers(v)
@@ -374,7 +404,12 @@ export class CampaignMap {
     g.strokeStyle = stale ? '#ff907c' : boat ? cyan : gold
     g.stroke()
     this.label(q, targetLabel(v, s, q), g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
+    // A producer can be only one house away from a flag. Give the
+    // selection ring priority over the secondary location captions.
+    const margin = Math.max(11, k * 0.44) + 3
+    this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
     for (const i of SIDES) {
+      if (dist2(q, CAMPS[i]) < 1) continue
       this.label(
         CAMPS[i],
         i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营'),
@@ -383,8 +418,13 @@ export class CampaignMap {
       )
     }
     for (const [i, b] of v.sites.entries()) {
-      if (q.site === i || (w < 700 && i > 5 && !b.contested)) continue
-      this.label(b, t(b.name), b.contested ? gold : paint(b.owner), Math.round(k * 0.36))
+      if (q.site === i || (w < 700 && i > 5 && !disputed(b))) continue
+      this.label(
+        b,
+        w >= 830 ? fieldName(v, i) : t(b.name),
+        disputed(b) ? gold : paint(b.owner),
+        Math.round(k * 0.36),
+      )
     }
     for (const b of v.buildings)
       if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b))

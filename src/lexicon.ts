@@ -293,8 +293,8 @@ export const labels = {
   salvageAction: ['Review a discovery · Enter to confirm', '预览发现 · 回车确认'],
   buildingGuide: ['Your camp has three slots. Villages and outposts start with one and get a second in III. Landmarks are separate.', '按 B 查看全部据点。主营有三个普通建筑名额，村庄和前哨起初只有一个，III 增至两个。文明地标独立计数。'],
   upgradeGuide: ['B → Upgrades. A bastion becomes a fort in II, then a castle in III. Towers do not upgrade. You can replace an ordinary building on the same site.', 'B → 升级与修复。堡垒在 II 升要塞，III 升城堡。瞭望塔不能升级，可在原据点改建普通建筑。'],
-  discoveryGuide: ['V previews an alternative to F for one eligible drop. Choose only one. After a Blood Moon you can trade the ward for a single blast. L records what you saw in this browser.', '获得研究机会时按 V 预览，与现场 F 回收二选一。血月后可消耗结界换一次范围攻击。L 图鉴只在本浏览器记录见闻。'],
-  moonGuide: ['Blood Moon brings four hordes. Kill a caller to break its group. Keep the other fronts guarded.', '血月出现四路尸群，集火召尸者可瓦解对应尸群，别忘了防守其他方向。'],
+  discoveryGuide: ['V previews research instead of F salvage. After a Blood Moon, trade the ward for one blast. L keeps discoveries in this browser.', '有研究机会时按 V 预览，与现场 F 回收二选一。血月后可消耗结界换一次范围攻击。L 图鉴只在本浏览器记录见闻。'],
+  moonGuide: ['Blood Moon brings four hordes. Heavy swings clear a path. Kill a caller to break its group.', '血月出现四路尸群。用近战重击开路，击杀召尸者就能瓦解对应的尸群。'],
   pin: ['Pin', '留守'],
   unpin: ['Release', '归队'],
   pinTip: [
@@ -302,12 +302,17 @@ export const labels = {
     '让远程支援部队原地留守。再按 4 或 1 解除，长按 1 全军归队。',
   ],
   dispatch: ['Send squad', '派遣小队'],
+  mapGuide: [
+    'Open M. Click or use ← → to pick a target. Enter sends 15% by default. Choose More to manage squads.',
+    '按 M 打开地图，点击或按 ← → 选目标，按 Enter 派兵，默认派出 15%。点“更多”管理小队。',
+  ],
   dispatchTip: [
-    'Hold T, aim and release, or tap twice. Use 1–3 to pick a squad, arrows for targets and ± for size. B adds troops, C recalls. Select a place on the map to manage it or send help. Hold 1 to recall all.',
-    '按住 T 瞄准，松开确认，也可轻按两次。瞄准时用 1–3 选队、方向键选目标、± 调人数。B 增援，C 召回。小地图点击据点可管理或派兵。长按 1 全军归队。',
+    'Hold T, aim and release, or tap twice. Use 1–3 to pick a squad, arrows to aim and ± for size. B adds troops, C recalls.',
+    '按住 T 瞄准后松开，或轻按两次。瞄准时按 1–3 选队，方向键选目标，± 调人数，B 增援，C 召回。',
   ],
   use: ['Tap to interact · Hold + 1–3 to build a landmark', '轻按交互 · 长按并按 1–3 远程建造地标'],
   pinKey: ['Pin or release fire support', '远程部队留守或归队'],
+  mKey: ['Live map · Compare routes and send troops', '战场地图 · 比较路线并派兵'],
   tKey: ['Aim and dispatch a squad', '瞄准并派遣小队'],
   objective: ['Capture with ground troops', '派地面部队占领'],
   goals: ['Sites & construction', '据点与建造'],
@@ -320,11 +325,11 @@ export const labels = {
     '在地基旁按 F，士兵会离队施工。可留下掩护或继续前进。兵营持续充实预备兵，按 Z 可查看征兵与增援，训练场提高场上兵力上限。',
   ],
   pathTip: [
-    'Time and victories advance your era. B opens the family choice in II, a branch in III and an optional technique in IV. Hold F and press 1–3 for a shortcut. Work locks your choice.',
+    'Time and victories advance eras. B or hold F + 1–3 to choose a family in II, branch in III and optional technique in IV. Work locks your choice.',
     '时间与战果推进时代。按 B 在 II 选主系、III 选分支、IV 可辅修外系科技。也可长按 F 再按 1–3，直接松开取消。开工后锁定。',
   ],
   worldTip: [
-    'Both sides get the same event warning. Interrupt a marked bow or zombie with Q. Dodge out of landing circles and beam lanes.',
+    'Both sides get the same warning. Q interrupts marked archers or zombies. Dodge circles and beams.',
     '双方同时收到事件预警。按 Q 打断带标记的弓箭手或丧尸，闪出落点范围和光束路线。',
   ],
   rankTip: [
@@ -385,7 +390,7 @@ export const labels = {
   site: ['Site', '据点'],
   inProgress: ['In progress', '进行中'],
   baseSpeed: ['Standard recovery', '标准收招'],
-  mapHint: ['Select a site to manage it. T to aim a squad.', '点击据点管理建设，按 T 瞄准派兵。'],
+  mapHint: ['Click a site to manage it. M opens the live map. T aims a squad.', '点击据点管理建设，按 M 看战场地图，按 T 瞄准派兵。'],
   noGround: ['No ground troops', '暂无地面部队'],
 } as const
 

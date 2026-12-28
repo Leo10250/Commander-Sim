@@ -18,6 +18,8 @@ import { layout } from '../src/game/rampart'
 import { passage, RouteAtlas, routeKey } from '../src/game/routes'
 import { reserved, sendSquad } from '../src/game/squads'
 import { pack, unpack } from '../src/game/wire'
+import { waterRoute } from '../src/view/routeText'
+import { language, zh } from '../src/i18n'
 
 function shore(s: Side, size: 40 | 100 | 250 = 100) {
   const f = field(size)
@@ -386,6 +388,49 @@ for (const s of SIDES) {
     assert(guarded.ferry?.range)
     assert.equal(guarded.ferry.total, clean.ferry?.total)
     assert(guarded.ferry.range[1] > guarded.ferry.total!)
+  })
+
+  test('a blocking army changes the trip advice but never the booked identities, bank ' + s, (ctx) => {
+    const { b, e, goal, plan, atlas } = shore(s)
+    const p = plan()
+    const rival = b.units(e).slice(0, p.party.length)
+    const read = () => atlas.compare(b, s, goal, p.party, p, rival)
+    const free = atlas.compare(b, s, goal, p.party, p)
+    for (const u of rival) {
+      u.x = 1660
+      u.y = 1550
+    }
+    assert.equal(read().walk.risk, 'army')
+    assert.equal(read().walk.seconds, undefined)
+    // Troops covering Reed Bridge cannot touch a sailing party.
+    assert.equal(read().ferry, free.ferry)
+    rival[0].hp = 0
+    assert.equal(read(), free)
+    rival[0].hp = 10
+    for (const u of rival) {
+      u.x = PIERS[e].x
+      u.y = PIERS[e].y
+    }
+    const landing = read()
+    assert.equal(landing.ferry?.onward.risk, 'army')
+    assert.equal(landing.ferry?.total, undefined)
+    assert.equal(landing.ferry?.recommended, false)
+    assert.equal(landing.ferry?.gather, free.ferry?.gather)
+    const prior = zh
+    Object.defineProperty(globalThis, 'document', { value: { documentElement: {} }, configurable: true })
+    ctx.after(() => {
+      language(prior)
+      Reflect.deleteProperty(globalThis, 'document')
+    })
+    const { gather, onward } = landing.ferry!
+    language(false)
+    assert.match(waterRoute(gather, onward), /^By water.*After landing.*Enemy army/)
+    assert.match(waterRoute(onward, gather), /^By water.*To pier.*Enemy army/)
+    assert.match(waterRoute(onward, onward), /Both banks/)
+    language(true)
+    assert.match(waterRoute(gather, onward), /^水路.*登陆后.*敌军/)
+    assert.match(waterRoute({ ...gather, risk: 'hostiles' }, onward), /^水路.*登船前.*有敌情.*登陆后.*敌军/)
+    assert.deepEqual(plan().party, p.party)
   })
 
   test('creatures do not intercept an all-flying group, bank ' + s, () => {

@@ -48,7 +48,7 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
     if (e.id) return '#' + e.id
     if (e.matches('button.supply')) return e.closest('.blue') ? 'blue supply' : 'red supply'
     const key = Object.keys(e.dataset).find((k) =>
-      ['office', 'skill', 'order', 'act', 'pick', 'manual', 'mission'].includes(k),
+      ['office', 'skill', 'order', 'act', 'pick', 'manual', 'mission', 'atlas'].includes(k),
     )
     return key
       ? key + '=' + e.dataset[key] + (e.dataset.n ? '/' + e.dataset.n : '')
@@ -67,7 +67,10 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
     r.left < s.left - 1.1 || r.right > s.right + 1.1 || r.top < s.top - 1.1 || r.bottom > s.bottom + 1.1
   const stage = document.querySelector('#app').dataset.stage
   const live = stage === 'game' && document.querySelector('#veil')?.hidden
-  const marker = window.fieldMarker
+  const chart = live && visible(document.querySelector('#overview'))
+  const raw = window.fieldMarker
+  const field = chart && box(document.getElementById('field'))
+  const marker = field && raw ? { ...raw, x: raw.x + field.left, y: raw.y + field.top } : raw
   const recent = marker && performance.now() - marker.at < 300
   if (Math.abs(width - innerWidth) > 1 || Math.abs(height - innerHeight) > 1) issue.add('wrong viewport')
   if (Math.abs(ratio - devicePixelRatio) > 0.002 || visualViewport.scale !== 1)
@@ -75,37 +78,56 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
   if (zoom && !live) issue.add('field not live')
   if (zoom && !recent) issue.add('no fresh field marker')
   if (zoom && recent && Math.abs(marker.zoom - zoom) > 0.003) issue.add('game zoom not reached')
-  const selectors = [
-    '.era-panel',
-    '#build-launch',
-    '#office',
-    '.world-time',
-    '.scoreboard',
-    '.global',
-    '#advance',
-    '#warning',
-    '#news',
-    '.fighter',
-    '.orders',
-    '.mini',
-    '#tactical',
-    '#choices',
-    '.context',
-    '.lesson',
-    '#groups',
-    '#survey',
-    '#threatened',
-    '#opponent',
-    '#find-card',
-    '#supply-info',
-    '#skill-info',
-    '#local-updates',
-    '#field-book',
-    '#project',
-    '.slow-link',
-    '.mission',
-    '.hudtools',
-  ]
+  if (scene.startsWith('map') && !chart) issue.add('map not live')
+  if (chart) {
+    const inset = box(document.querySelector('.chart-peek'))
+    if (!recent) issue.add('no map marker')
+    else if (
+      Math.abs(marker.x - inset.x - inset.width / 2) > 5 ||
+      Math.abs(marker.y - inset.y - inset.height / 2) > 8
+    )
+      issue.add('inset lost fighter')
+    for (const e of document.querySelectorAll(
+      '#overview :is(button,.chart-nav,.chart-key,.chart-squads,.chart-plan,.chart-route,.chart-commit,.chart-order,.chart-head)',
+    )) {
+      if (!visible(e)) continue
+      if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+        issue.add('overflow ' + identify(e))
+    }
+  }
+  const selectors = chart
+    ? ['.chart-head', '.chart-board', '.chart-fighter', '.chart-detail', '.chart-order']
+    : [
+        '.era-panel',
+        '#build-launch',
+        '#office',
+        '.world-time',
+        '.scoreboard',
+        '.global',
+        '#advance',
+        '#warning',
+        '#news',
+        '.fighter',
+        '.orders',
+        '.mini',
+        '#tactical',
+        '#choices',
+        '.context',
+        '.lesson',
+        '#groups',
+        '#survey',
+        '#threatened',
+        '#opponent',
+        '#find-card',
+        '#supply-info',
+        '#skill-info',
+        '#local-updates',
+        '#field-book',
+        '#project',
+        '.slow-link',
+        '.mission',
+        '.hudtools',
+      ]
   const anchors = live ? selectors.map((s) => document.querySelector(s)).filter(visible) : []
   const boxes = {}
   let margin = innerWidth,
@@ -129,12 +151,12 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
       else if (d < Math.min(80, innerHeight * 0.1)) notes.add('crowds hero ' + name)
     }
   }
-  if (live && margin < Math.min(80, innerHeight * 0.1)) notes.add('narrow central clearance')
+  if (live && !chart && margin < Math.min(80, innerHeight * 0.1)) notes.add('narrow central clearance')
   const targets = [],
     scroll = [],
     active = []
   const controls = [
-    ...document.querySelectorAll('button,select,input,a[href],[role=button],.mini canvas'),
+    ...document.querySelectorAll('button,select,input,a[href],[role=button],.mini canvas,#overview canvas'),
   ].filter(visible)
   const ancestorClip = (e, start, includeSelf = false) => {
     let current = start
@@ -168,7 +190,7 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
     const fraction = area(shown) / area(r)
     const enabled = !e.matches(':disabled,[aria-disabled=true]')
     const main = e.matches(
-      '[data-act=start],[data-act=ready],.btn.gold,[data-office=submit],[data-map=submit]',
+      '[data-act=start],[data-act=ready],.btn.gold,[data-office=submit],[data-atlas=send]',
     )
     const minimum = main ? 44 : 40
     const tooSmall = Math.min(r.width, r.height) < minimum - 0.25
@@ -271,7 +293,7 @@ export function inspectView({ scene, width, height, zoom, ratio }) {
     ratio: Number(devicePixelRatio.toFixed(3)),
     zoom: recent ? Number(marker.zoom.toFixed(3)) : null,
     hero: recent ? [px(marker.x), px(marker.y)] : null,
-    clearance: live ? px(margin) : null,
+    clearance: live && !chart ? px(margin) : null,
     heroClearance: live && recent ? px(heroMargin) : null,
     reduced: document.querySelector('#app').classList.contains('reduced'),
     locale: document.documentElement.lang,

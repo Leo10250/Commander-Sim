@@ -94,6 +94,27 @@ test('reports include only newly sheltered places and newly interrupted services
   }
 })
 
+test('a ward saves a bitten troop without granting a second personal rescue', () => {
+  const { b, blue, hero, left, tick } = field()
+  b.creatures = []
+  b.wild.schedule('blood', 0)
+  tick(2)
+  const source = b.creatures.find((m) => m.kind === 'zombie')!
+  const u = left[1]
+  Object.assign(u, { x: hero.x, y: hero.y })
+  b.wild.bite(u, source)
+  assert.equal(b.bites.length, 1)
+  blue.ward = 2
+  tick(2)
+  assert.equal(b.bites.length, 0)
+  assert(u.hp > 0)
+  assert.equal(blue.rescues, 0)
+  b.event!.left = 1 / 60
+  tick(2)
+  assert.equal(blue.aftermath!.saved, 1)
+  assert.equal(blue.aftermath!.turned, 0)
+})
+
 test('one latest event per seat is replaced on completion and clears in a new battle', () => {
   for (const name of EVENTS) {
     const { game, b, blue, tick } = field()

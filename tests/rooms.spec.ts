@@ -49,6 +49,11 @@ for (const cn of [false, true])
       await p.locator('[data-manual="' + n + '"]').click()
       await expect(p.locator('.guide-layout:visible')).toHaveCount(1)
       await expect(p.locator('#manual-' + n)).toBeVisible()
+      if (n === 1) {
+        await expect(p.locator('#manual-1 kbd').filter({ hasText: /^M$/ })).toHaveCount(1)
+        await expect(p.locator('#manual-1')).toContainText(cn ? '战场地图' : 'Live map')
+        await expect(p.locator('#manual-1')).toContainText('15%')
+      }
       await check(p, 'manual-' + lang + '-' + n)
       const clipped = await p.locator('.manual-body').evaluate((el) => el.scrollHeight - el.clientHeight)
       expect.soft(clipped, 'content below the fold in ' + lang + n).toBeLessThan(4)

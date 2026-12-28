@@ -5,7 +5,7 @@ import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { CAMPS, MID, SIDES, TILT, foe, sign, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, MID, SIDES, TILT, foe, sign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
 import { producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
@@ -176,13 +176,34 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
   g.restore()
 }
 
-type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean }
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[] }
+
+export function markHeight(hero: Fighter, scale: number) {
+  const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
+  return Math.max(26, (tall ? 45 : 32) * scale)
+}
 
 // Names sit in screen pixels even when zoomed. Cull whole words at the
 // field and Works boundaries. Keep targeting and danger marks uncropped.
 function fieldText(g: Brush, scale: number, view?:FieldBounds) {
   const left=view?.sidebar ? clamp(view.w*.30,345,446)+20 : 3
-  const names: { x:number; y:number; half:number }[] = []
+  const names: { x:number; top:number; bottom:number; half:number }[] = []
+  // Reserve the visible bodies and their chevron/health strip before
+  // laying out world labels. Use the interpolated positions being drawn.
+  if (view && !view.inset) {
+    if (view.masks) for (const rect of view.masks) {
+      names.push({
+        x: rect.left + rect.width / 2, half: rect.width / 2 + 2,
+        top: rect.top - 7, bottom: rect.bottom + 18,
+      })
+    }
+    for (const actor of view.heroes) {
+      if (!actor.hp) continue
+      const x = view.ox + actor.x * scale, y = view.oy + actor.y * TILT * scale
+      const lift = markHeight(actor, scale)
+      names.push({ x, top: y - lift - 25, bottom: y + 15 * scale + 16, half: Math.max(36, lift) })
+    }
+  }
   return (at: Vec, dy: number, what: string, color = gold, size = 14) => {
     if (view?.inset) return
     let space=Infinity
@@ -208,10 +229,18 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
       // Move secondary labels by whole lines, or leave just the icon.
       const x=view.ox+at.x*scale, base=view.oy+at.y*TILT*scale
       const half=Math.min(what.length*size*.53+7,space)
-      const overlaps=()=>names.some(n=>Math.abs(n.x-x)<n.half+half && Math.abs(n.y-base-yy)<18)
-      for(let i=0;i<3&&overlaps();i++)yy-=19
-      if(base+yy<size+2 || overlaps()){g.restore();return}
-      names.push({x,y:base+yy,half})
+      const initial = base + yy
+      let line = initial
+      for (let i = 0; i < 4; i++) {
+        let edge = line
+        for (const n of names)
+          if (Math.abs(n.x-x)<n.half+half && edge>n.top && edge<n.bottom) edge = n.top
+        if (edge === line) break
+        if (i === 3 || edge < size + 2 || initial - edge > 85) { g.restore(); return }
+        line = edge
+      }
+      yy = line - base
+      names.push({x,top:line-19,bottom:line+19,half})
     }
     g.strokeStyle = ink
     g.fillStyle = color
@@ -518,6 +547,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const c = p.blocked ? '#aebbc3' : active ? gold : route ? '#e2c0ff' : '#fff4d5'
     g.save()
     translate(g, p)
+    const covered = view?.heroes.some(actor => actor.hp && Math.abs(actor.x - p.x) < 38 &&
+      (p.y - actor.y) * TILT > -45 && (p.y - actor.y) * TILT < 21)
+    if (covered) g.globalAlpha = .28
     g.strokeStyle = ink
     g.lineWidth = 3 / scale
     g.fillStyle = active ? '#d59c32a3' : '#10213a6b'
@@ -534,7 +566,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.stroke()
     g.restore()
     if (!fighting && (active || distance < 322 ** 2)) {
-      text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
+      if (!covered) text(p, 5, p.blocked ? '×' : active ? 'F' : route ? '◆' : '+', c, 15)
       if ((scale>.84 || active || (locate && distance<73**2)) && (distance>39**2 || locate))
         plotLabels.push({p,title:t(p.action),color:c,rank:active?-1:distance})
     }

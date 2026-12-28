@@ -1,7 +1,7 @@
 import { recoveryCrew, reservedMajor } from '../game/discoveries'
 import { isSupport, type Site } from '../game/content'
 import { captureNeeded, keyVillage, nextProjects, remotePlots, SITE_RADIUS, town, workingTech } from '../game/map'
-import { CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, CAMP_HP, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { save, setting, t } from '../i18n'
 import { join, say, siteName } from './insight'
 
@@ -107,7 +107,12 @@ class Guidance {
       const competes=reservedMajor(prize)&&team.crew>=0&&!team.native
       return offer('salvage',join(t(prize.kind),competes?say('F delays your own major','按 F 将推迟己方主力出战'):say('Tap F and cover the crew','轻按 F 并掩护回收人员')),prize)
     }
-    if (f.exposed[e] && allow('breach')) return offer('breach',say('Camp exposed · Press the attack','敌营门户已开 · 追击'))
+    if (f.exposed[e] && allow('breach')) {
+      // The centre banner already reports the opening. Give the remaining
+      // main force a concrete next step, and stop prompting after the order.
+      if (h.order === 'charge' || !f.armies[s].some(u => u.hp && !u.group && !(team.pin && u.kind && isSupport(u.kind)))) return ''
+      return offer('breach', say('3 sends your main force to their camp','按 3 令主力直取敌营'), CAMPS[e])
+    }
     if (v.teams[e].major>=0 && allow('threat')) {
       if(this.lastId==='threat' && f.tick-this.lastTip>420) learned('threat')
       else return offer('threat', say('Enemy major · Dodge marked hits','敌方主力已出战 · 闪避攻击标记'))
