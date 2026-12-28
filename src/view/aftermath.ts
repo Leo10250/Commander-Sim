@@ -15,6 +15,9 @@ export function aftermathText(f: Frame, s: Side, brief = false) {
   if (!a || !v) return ''
   const places = affectedSites(a)
   const impact = join(
+    a.name==='giants' && (a.cleared ? say('Bridge cleared', '已突破封锁') : say('Giants withdrew','巨人已撤离')),
+    !!a.giants && say(`Helped kill ${a.giants}/2`,`参与击杀 ${a.giants}/2`),
+    !!a.cleared && !!a.giants && say('25s ward earned','获得 25 秒结界'),
     places.length > 0 &&
       (brief
         ? say('Sheltered at ' + places.length, '避险据点 ' + places.length)

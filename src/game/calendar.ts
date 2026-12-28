@@ -52,9 +52,9 @@ export class Calendar {
         this.range(0, 1),
       )
   }
-  open(sec: number, name: EventName, warning: number, route: number): WorldEvent {
+  open(sec: number, name: EventName, warning: number, route: number, featured = false): WorldEvent {
     const small = localEncounter(name),
-      duration = small ? this.range(16, 18) : this.range(42, 50)
+      duration = small ? this.range(16, 18) : featured && name === 'giants' ? 76 : this.range(42, 50)
     if (small) {
       this.previousSmall = name
       // Leave room for another minor encounter before the next major.

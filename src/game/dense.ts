@@ -108,6 +108,8 @@ const mobs = [
   'dir',
   'hit',
   'mark',
+  'openUntil',
+  'jointUntil',
 ] as const satisfies readonly (keyof Mob)[]
 const zones = [
   'x',
@@ -203,7 +205,7 @@ function packCreatures(items: Mob[]) {
 }
 
 function unpackCreatures(items: unknown) {
-  const list = read<Mob>(items, mobs, 300)
+  const list = read<Mob>(items, mobs, 300, 9)
   for (const m of list) {
     const id: unknown = m.kind
     if (typeof id !== 'number' || !Number.isInteger(id) || !BEASTS[id]) throw new Error('Bad frame')

@@ -23,7 +23,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean; growth?: true }
+export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -518,6 +518,8 @@ export type Mob = Vec & {
   dir: number
   hit: number
   mark: number
+  openUntil?: number
+  jointUntil?: number
 }
 export type Bite = { side: Side; slot: number; by: number; left: number }
 // The recorded interval is the active phase, excluding the warning. A
@@ -529,6 +531,8 @@ export type EventReport = {
   outages: number
   saved: number
   turned: number
+  giants?: number
+  cleared?: boolean
 }
 export type WorldEvent = {
   name: EventName
@@ -540,6 +544,7 @@ export type WorldEvent = {
   warning: number
   duration: number
   points: Vec[]
+  giantCredit?: number
 }
 export type BattleRecord = {
   losses: number

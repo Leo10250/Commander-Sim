@@ -27,8 +27,8 @@ test('both seats and a fresh rejoin show the frozen Blood Moon warning, then liv
           language(s === 1)
           const text = eventNotice(frames[s], s)!
           assert.equal(text.title, s ? '血月 · 尸群 ' + count : 'Blood Moon (Horde ' + count + ')')
-          assert.equal(text.when, s ? '预警 · 南北两路 · ' + (i === 2 ? 2 : 1) + '秒' :
-            'Incoming in ' + (i === 2 ? 2 : 1) + 's (Both flanks)')
+          assert.equal(text.when, s ? '预警 · 河道与两翼 · ' + (i === 2 ? 2 : 1) + '秒' :
+            'Incoming in ' + (i === 2 ? 2 : 1) + 's (River & flanks)')
           assert.equal(text.hint, s ? '威胁 ' + rank + '/3 · 击杀召尸者，阻止增援' :
             'Threat ' + rank + '/3 · Hunt callers to stop reinforcements')
         }

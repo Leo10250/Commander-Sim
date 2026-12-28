@@ -1,3 +1,4 @@
+import { giantSlam, isBlockade, scatter } from './giants'
 import { bodyGuide } from './aim'
 import { contactPower, followThrough, patient, treat } from './specialists'
 import { bodyAction } from './weapons'
@@ -213,9 +214,11 @@ export class Skirmish {
     if (this.effects.size >= 48 || (actor && this.locked(actor))) return false
     if (kind === 'charge' && owner !== -1) target = this.stopLine(from, target, owner)
     if (!flight(kind) && kind !== 'ward' && kind !== 'trap' && kind !== 'fire') {
-      if (this.effects.size >= 30) return false
+      // A simultaneous clash must not suppress the blockade warning.
+      const quake=kind==='slam' && owner===-1 && isBlockade(b) && radius>=130
+      if (!quake && this.effects.size >= 30) return false
       for (const s of SIDES) {
-        if (s === owner) continue
+        if (quake || s === owner) continue
         const h = b.game.heroes[s]
         if (dist2(h, target) < (radius + 97) ** 2 && this.busy(s)) return false
       }
@@ -349,9 +352,11 @@ export class Skirmish {
       k === 'slam' && actor && 'formation' in actor && (actor.kind === 'troll' || actor.kind === 'titan')
         ? actor
         : undefined
+    const quake=giantSlam(b,z)
     const groundRaid = z.owner === -1 && actor && 'id' in actor && (k === 'slam' || k === 'spell')
     const hits = (target: Vec) =>
       affected(z, target) &&
+      !(quake && 'formation' in target && TYPES[(target as Infantry).kind].air) &&
       (!groundRaid || !b.wild.sheltered(origin, target)) &&
       (!cleave || !this.blocked(origin, target, cleave.side)) &&
       (k !== 'charge' || z.owner === -1 || !this.blocked(origin, target, z.owner))
@@ -361,13 +366,13 @@ export class Skirmish {
       if (h.hp && hits(h) && k === 'beam' && z.owner === -1 && h.kind && machine(h.kind)) {
         if (g.hitHero(h, origin, 0, 0, 'special') === 'hit') g.disableBody(h, 6, true)
       } else if (h.hp && hits(h)) {
-        const damage = k === 'fire' ? 12 : normalShot(k) ? splashShellHero(p) : splashHero(p)
+        const damage = quake ? Math.round(p*3.65) : k === 'fire' ? 12 : normalShot(k) ? splashShellHero(p) : splashHero(p)
         const before = h.hp
         outcome = g.hitHero(
           h,
           origin,
           damage,
-          k === 'fire' ? 0 : cleave ? 30 : 14,
+          k === 'fire' ? 0 : quake ? 103 : cleave ? 30 : 14,
           k === 'fire' ? undefined : 'special',
         )
         if (k === 'trap' && h.kind && outcome === 'hit') g.disableBody(h, SKILLS.trapStun)
@@ -385,17 +390,18 @@ export class Skirmish {
         // A dozen overlapping siege rounds can wipe a compact melee line
         // before it swings. A shell is strongest at its marked center. It
         // retains full structural power, with a smaller fringe hit on troops.
-        const falloff =
+        const falloff = quake ? 1-.44*Math.min(1,Math.hypot(u.x-z.tx,u.y-z.ty)/z.radius) :
           k === 'shell' && z.owner !== -1
             ? Math.max(0.19, 1 - (0.8 * Math.hypot(u.x - z.tx, u.y - z.ty)) / Math.max(1, z.radius))
             : 1
         const before = u.hp
         const killed = this.hurt(
           u,
-          z.owner === -1 || k === 'towerShot' ? p : splashTroop(p) * falloff,
+          quake ? p*falloff : z.owner === -1 || k === 'towerShot' ? p : splashTroop(p) * falloff,
           origin,
         )
         amount += before - u.hp
+        if(quake && !killed)scatter(b,u,origin)
         if (killed && actor && 'merit' in actor) actor.merit++
         if (k === 'trap') u.stun = Math.max(u.stun, SKILLS.trapStun)
         const ram = k === 'charge' && actor && 'formation' in actor && u.kind !== 'pike' ? actor : undefined

@@ -17,7 +17,7 @@ import { icon, crown, sigil, type Glyph } from './view/icons'
 export type Settings = { auto: boolean; reduced: boolean; audio: boolean }
 export type Setup = {
   plan: Loadout
-  drill?: EventName | 'intro'
+  drill?: EventName | 'intro' | 'crisis'
   solo: boolean
   host: boolean
   size: Army
@@ -163,7 +163,7 @@ export function lobby(s: Setup, auto: boolean) {
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
-      ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['intro', 'randomEvent', ...EVENTS], s.drill ?? 'randomEvent')}</div>` : ''}
+      ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['crisis', 'giants', 'blood', 'intro', 'randomEvent', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,

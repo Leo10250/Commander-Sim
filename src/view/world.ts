@@ -1,5 +1,6 @@
 import {library} from './library'
 import { dusk, Weather } from './weather'
+import { giantScale, callerScale } from './dreadArt'
 import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
   CAMPS,
@@ -348,7 +349,8 @@ export class World {
     ) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
-      if (x < -90 || y < -30 || x > this.width + 90 || y > this.height + 120) return
+      const extent = gear==='colossus' ? Math.max(90,80*z) : 90
+      if (x < -extent || y < -30 || x > this.width + extent || y > this.height + (gear==='colossus'?120*z:120)) return
       let sprite = this.sprites[used]
       if (!sprite) {
         sprite = new Sprite()
@@ -363,7 +365,7 @@ export class World {
         : this.atlas(s, hero, state, flash, axe, local)
       sprite.tint = flash && gear ? 0xff9891 : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
-      const unitScale = z * (f.size ? 1 : 1.24)
+      const unitScale = z * (gear==='colossus'?giantScale:gear==='caller'?callerScale:gear==='zombie'?1.16:f.size?1:1.24)
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
     }
@@ -430,15 +432,19 @@ export class World {
     if (f.basin) {
       for (const m of f.basin.creatures) {
         if (!m.hp) continue
-        const casting = f.basin.zones.some((q) => q.source === -m.id - 2)
+        const casting = f.basin.zones.find((q) => q.source === -m.id - 2)
+        const giant=m.kind==='colossus'
+        const state:Pose=casting ?
+          giant && !reduced && casting.left<.16 ? (casting.left<.066?'cut':'follow') : 'lift'
+          : !giant && m.hit>.09?'cut':reduced?'idle':(now + m.id * 42) % (giant?720:420) < (giant?360:210)?'walk':'stride'
         show(
           m,
           0,
           false,
-          casting ? 'lift' : m.hit > 0.09 ? 'cut' : (now + m.id * 42) % 420 < 210 ? 'walk' : 'stride',
+          state,
           m.dir,
           m.hit > 0.12,
-          dist2(m,this.predicted)<36**2,
+          giant ? Math.abs(m.x-this.predicted.x)<58 && this.predicted.y>=m.y-145 && this.predicted.y<m.y+12 : dist2(m,this.predicted)<36**2,
           false,
           false,
           m.kind,

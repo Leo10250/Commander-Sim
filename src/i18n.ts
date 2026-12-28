@@ -4,6 +4,7 @@ import { WAVE_PERIOD, reserveSize, waveLimit } from './game/model'
 // The language and control preferences belong to this browser, never the room.
 export const phrases = {
   ...labels,
+  crisis: ['Blood Moon → Giants', '血月 → 巨人封桥'],
   orderQueueFull: ['Orders pending · try again shortly', '命令正在处理，请稍后再试'],
   combatQueueFull: ['Too many inputs · press again', '操作过快，请重新按键'],
   badOrder: ['Order rejected · check the target', '命令无效，请重新选择目标'],

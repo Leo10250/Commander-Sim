@@ -29,7 +29,7 @@ test('a bite can spread on either side, disappears on bash and never rewards rep
   const before = b.creatures.filter((m) => m.kind === 'zombie').length
   left[1].hp = 0
   game.fallen(left[1])
-  tick(2)
+  // Inspect before the new zombie's first action, when it can bite again.
   assert.equal(b.creatures.filter((m) => m.kind === 'zombie').length, before + 1)
   assert.equal(b.bites.length, 0)
   assert.equal(game.army.count(game.heroes[0]), 39)
@@ -37,6 +37,8 @@ test('a bite can spread on either side, disappears on bash and never rewards rep
   const newZombie = b.creatures.at(-1)!
   b.wild.bite(right[3], newZombie)
   assert.equal(b.bites[0].side, 1)
+  tick(2)
+  assert(!b.bites.some(q=>q.side===0 && q.slot===1))
 })
 
 test('infection of a possessed soldier transfers control without resetting the timer', () => {
@@ -208,14 +210,17 @@ test('the two mirrored late callers retain a separate infection budget even at s
         u.stun = 6
         if (i > 1) u.hp = 0
         else {
-          u.x = side ? 3320 - 919 - 16 * i : 919 + 16 * i
-          u.y = 490
+          const front = b.event!.points[2+side]
+          u.x = front.x + (side ? 1 : -1) * (218 + 16 * i)
+          u.y = front.y
         }
       }
     }
-    // The caller now starts one rank behind its horde. Wait for its
-    // telegraphed first impact, before the melee line arrives.
-    tick(160)
+    // Isolate the first spell. The new fast melee line otherwise reaches
+    // the same targets before the telegraph resolves.
+    tick(2)
+    for (const m of b.creatures) if (m.kind==='zombie') b.wild['state'].get(m)!.stun=4
+    tick(158)
     const sides = [0, 1].map((side) => b.bites.filter((q) => q.side === side).length)
     assert(sides[0] > 0)
     assert.equal(sides[0], sides[1])
@@ -253,6 +258,7 @@ test('a late grave caller at spell range cannot turn a defender through the nort
   tick(2)
   const source = b.creatures.find((m) => m.kind === 'caller' && m.x < MID.x)!
   Object.assign(source, { x: 900, y: 416 })
+  b.wild['state'].get(source)!.home = { x: source.x, y: source.y }
   b.creatures = [source]
   for (const s of [0, 1] as const) for (const u of b.units(s)) u.hp = 0
   b.sites[0].owner = 0
@@ -388,7 +394,7 @@ test('only a resolved parry breaks a bite when a zombie strikes a guarding comma
     assert.equal(b.bites.length, Number(!parry), mode)
     assert.equal(blue.renown, parry ? 5 : 0, mode)
     assert.equal(blue.horn, parry ? 35 : 0, mode)
-    assert.equal(hero.hp, mode === 'rear' ? 590 : 600)
+    assert.equal(hero.hp, mode === 'rear' ? 582 : 600)
   }
 })
 

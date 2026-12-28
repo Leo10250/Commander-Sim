@@ -3,6 +3,7 @@ import type { Side } from '../game/model'
 import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
 import {apparatus,livery,type Attire} from './livery'
 import { fittings, standard, uniform } from './regalia'
+import { caller, colossus } from './dreadArt'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
 type Figure = Kind | Creature | Weapon | 'mountedDragon'
@@ -34,10 +35,12 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     b: '#8c4b37',
     a: '#c58341',
   }
+  if(id==='colossus')return colossus(g,pose)
+  if(id==='caller')return caller(g,pose)
   if(id==='zombie'){
     // A forward lean, dragging feet and glowing hands read even when the
     // blood-moon grade turns the ground the same hue as the Red army.
-    const z={...p,a:'#76f9bc',h:'#ceffdb',s:'#369475',b:'#37505c',r:'#ff455d',c:'#91538d',d:'#522857',l:'#dec5a0'}
+    const z={...p,a:'#88ffad',h:'#daff9e',s:'#378770',b:'#37505c',r:'#ff3256',c:'#a23981',d:'#522857',l:'#dec5a0'}
     oval(g,'#2e122e91',0,0,10,3)
     const lean=pose==='cut'?4:go?2:0
     rect(g,ink,-6-Number(go),-5,5,6)
@@ -47,6 +50,8 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
     stamp(g,['..#######..','.#sccdddc#.','#ccdlcldd##','#cdlllddcd#','#ddclddddd#','#c#dd#d##c#','##.##.#..#.'],-6+lean,-10,z)
     stamp(g,['...######....','..#hhaaaa##..','.#hhaaaaaas#.','#sahaassaaa#.','#saaa###aa###','#saas#rrsa#r#','.##aasaaaas#.','..#sasa####..','..#ssa#lhl#..','...#######...'],-5+lean,go?-18:-19,z)
     stamp(g,['.#####......##..','#hhha########h##','#aaaahaaaaaaha##','#sssaassssssaa#.','.##############.'],-6+lean,go?-9:-10,z)
+    stamp(g,['..#.#.#','#ahhhha','.#sss#.','..###..'],7+lean,go?-10:-11,z)
+    rect(g,'#daff9e',lean+1,go?-13:-14,2,1)
     if(pose==='cut')stamp(g,['..##','##a#','#sa#','#as#','###.'],12,-12,z)
     return
   }
@@ -239,7 +244,7 @@ function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutra
       stamp(g,['.l.','lwl','.l.'],x,y,p)
     }
   }
-  if (['giant', 'overlord', 'colossus'].includes(id)) g.scale(1.37, 1.37)
+  if (['giant', 'overlord'].includes(id)) g.scale(1.37, 1.37)
   dress()
   if(id==='wizard'){
     stamp(g,['.........##....','.......##m#....','......#mm#.....','.....#mlm#.....','....#mlmlm#....','...#mlwwwlm#...','..##lcccccc##..','.#############.'],-7,rise?-28:-26,{...p,m:'#904acb'})

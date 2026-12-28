@@ -8,7 +8,7 @@ import { FIELD, REPLACEMENT_DELAY, reserveSize, SIDES, WAVE_PERIOD, type Vec } f
 import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, GROWTH_SLOTS, OPENING, PREPARE_TICKS } from './muster'
 import { validDisruption } from './disruption'
 import { worldStage } from './calendar'
-import { curseCap } from './raids'
+import { curseCap, outbreakLimit } from './raids'
 import { threatSize } from './threat'
 import {
   DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
@@ -257,7 +257,9 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.aftermath!==undefined && (!t.aftermath || !EVENTS.includes(t.aftermath.name) ||
         !integer(t.aftermath.at,0,tick) || !integer(t.aftermath.shelters,0,2047) ||
         !integer(t.aftermath.outages,0,72000) || !integer(t.aftermath.saved,0,72000) ||
-        !integer(t.aftermath.turned,0,2*curseCap(growth ? 250 : n)) ||
+        !integer(t.aftermath.turned,0,2*outbreakLimit(growth ? 250 : n)) ||
+        (t.aftermath.giants!==undefined && (t.aftermath.name!=='giants'||!integer(t.aftermath.giants,0,2))) ||
+        (t.aftermath.cleared!==undefined && (t.aftermath.name!=='giants'||typeof t.aftermath.cleared!=='boolean')) ||
         v.sites.some((p,i)=>!!(t.aftermath!.shelters & (2 << i)) && !town(p)) ||
         (t.aftermath.name!=='blood' && !!(t.aftermath.saved||t.aftermath.turned)))) ||
       typeof t.escort !== 'boolean' ||
@@ -332,6 +334,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
     (!v.event ||
       !EVENTS.includes(v.event.name) ||
       !integer(v.event.serial,1,80) ||
+      (v.event.giantCredit!==undefined && (v.event.name!=='giants' || !integer(v.event.giantCredit,0,3))) ||
       !integer(v.event.stage,0,3) ||
       !number(v.event.warning,0,180) ||
       !integer(v.event.duration,1,90) ||
@@ -411,6 +414,8 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
         BEASTS.includes(m.kind) &&
         number(m.hit) &&
         number(m.dir, -4, 4) &&
+        (m.openUntil===undefined || (m.kind==='colossus' && v.event?.name==='giants' && v.event.active && integer(m.openUntil,0,72105))) &&
+        (m.jointUntil===undefined || (m.kind==='colossus' && v.event?.name==='giants' && v.event.active && integer(m.jointUntil,0,72180))) &&
         integer(m.mark, -1, v.buildings.length - 1) &&
         integer(m.id, 1, 100000),
     ) &&

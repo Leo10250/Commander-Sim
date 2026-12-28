@@ -1,3 +1,4 @@
+import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
 import { expireJ, primeRiposte, readyJ } from './mastery'
@@ -864,8 +865,23 @@ export class Battle {
     const path = this.basin && waypoint(h, destination, this.basin.freeze)
     const route =
       this.basin && path ? aroundAllies(h, this.basin.navigation.walk(h, path, 1), this.basin, 1) : camp
+    const blockade = this.basin && isBlockade(this.basin) && this.basin.practice.state==='defend'
+    if(blockade && this.basin && !h.back){
+      const danger=this.basin.zones.find(z=>giantSlam(this.basin!,z) && dist2(h,{x:z.tx,y:z.ty})<(z.radius+28)**2)
+      if(danger) {
+        const retreat=facing({x:danger.tx,y:danger.ty},h)
+        cmd.dx=Math.cos(retreat)
+        cmd.dy=Math.sin(retreat)
+        cmd.aim=retreat
+        if(!h.dash && danger.left<.64 && h.stamina>=30)cmd.press|=Button.dash
+        this.input(1,cmd)
+        return
+      }
+    }
+    const titan=blockade && this.basin?.creatures.find(m=>m.hp && m.kind==='colossus' && dist2(m,h)<226**2)
     const target = this.basin?.botReturning
       ? route
+      : titan || (blockade && 'kind' in destination && destination.kind==='colossus') ? titan || route
       : (player.hp && dist2(h, player) < 265 ** 2) || !this.size
         ? player
         : (victim ?? neutralEnemy ?? (obstacle ? contact(obstacle, h) : route))

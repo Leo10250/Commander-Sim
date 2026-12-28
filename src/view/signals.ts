@@ -55,7 +55,7 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
   }
   block(0, 23, 32, 1, '#142137')
 }
-type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
+type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home' | 'relief'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
 const shifts = [
   () => say('Gather the army', '集结军队'),
   () => say('Watch both roads for raids', '留意南北两路的袭击'),
@@ -132,6 +132,7 @@ export class Signals {
         line: shifts[stage](),
       })
     }
+    const crisis=e?.name==='blood'||e?.name==='giants'
     if (e && (last.event?.serial !== e.serial || last.event.active !== e.active)) {
       const local = localEncounter(e.name)
       if (!local || (!e.active && !this.stack.length && !this.active)) {
@@ -141,14 +142,30 @@ export class Signals {
           stage,
           event: e,
           title: join(e.active ? say('Underway', '事件爆发') : say('Incoming', '预警'), t(e.name)),
-          line:
-            e.name === 'blood' ? say('Two fronts · Hunt the callers', '南北夹击 · 斩杀召尸者') : detail(e.name),
+          line:e.name==='giants' ? e.active
+            ? say('Dodge the slam, then flank together', '避开重砸，两军从侧面反击')
+            : say('1 Regroup · Pull back from the bridge', '按 1 集结 · 撤离中央桥')
+            : e.name==='blood' && e.active
+              ? say('Bitten troops turn in 5s · Kill the callers','被咬后 5 秒尸变 · 击杀召尸者救人')
+              : detail(e.name),
         }
-        if (e.active) this.stack.unshift(warning)
+        if(crisis && this.active && ['home','world'].includes(this.active.kind)) this.end=f.tick
+        if (e.active||crisis) this.stack.unshift(warning)
         else this.stack.push(warning)
       }
     }
     const before=last.teams[this.s]
+    const report=team.aftermath
+    if(report?.name==='giants' && before.aftermath?.at!==report.at) {
+      const reward=report.cleared && !!report.giants
+      this.stack.unshift({
+        kind:'relief',stage,
+        title:report.cleared ? say('Both giants defeated','两名巨人已被击败') : say('Giants withdrew','巨人已撤离'),
+        line:join(reward && say('25s ward earned','获得 25 秒结界'),say('Retake the bridge and keep','夺回中央桥与要塞')),
+        image:miniFigure('colossus',this.s,true),
+        color:reward?'#85ffcf':'#ffce77',
+      })
+    }
     if(team.mastery>before.mastery) {
       const rank=team.mastery
       const ability=[
@@ -197,6 +214,7 @@ export class Signals {
       this.active = a
       this.end = f.tick + (a.kind === 'era' ? 215 : a.kind === 'world' ? 180 : a.image ? 204 : 158)
       this.wrap.dataset.kind = a.kind
+      this.wrap.dataset.crisis=String(a.event?.name==='blood'||a.event?.name==='giants'||a.kind==='relief')
       this.wrap.style.setProperty('--flare', a.color ?? (a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5'))
       this.wrap.querySelector('b')!.textContent = a.title
       this.wrap.querySelector('span')!.textContent = a.line

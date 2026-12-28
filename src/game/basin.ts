@@ -185,7 +185,8 @@ export class Basin implements BasinView {
     }
     this.wild.start()
     for (const s of SIDES) this.expeditions.preview(s)
-    if (config.drill) this.wild.schedule(config.drill, 15, 1)
+    if (config.crisis) this.wild.crisis()
+    else if (config.drill) this.wild.schedule(config.drill, 15, 1)
     else if (config.intro) this.wild.intro=true
   }
   random() {

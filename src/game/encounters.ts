@@ -1,5 +1,6 @@
+import { Gatekeeper, giantHealth, isBlockade } from './giants'
 import { champions,found, RITE_WINDOW } from './discoveries'
-import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
+import { Graveyards, ground, hazard, tier, vitality, tide, curseCap, BITE_SECONDS, outbreakLimit } from './raids'
 import { threatSize } from './threat'
 import { Calendar, worldStage } from './calendar'
 import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
@@ -22,6 +23,7 @@ import { segment } from './weapons'
 
 const STEP = 1 / 30
 type Memory = {
+  giant?: Gatekeeper
   home: Vec
   approach: Side
   lane: number
@@ -116,10 +118,21 @@ export class Encounters {
     }
   }
   guarded(site: number) {
+    if (this.b.sites[site]?.name === 'keep' && this.blockade()) return true
     return this.b.creatures.some((m) => m.hp && this.state.get(m)?.site === site)
   }
+  blockade() {
+    return isBlockade(this.b) && this.b.creatures.some(m=>m.hp && this.state.get(m)?.giant)
+  }
+  // The featured setup guarantees both encounters even in a short match.
+  // The regular calendar takes over after the second one.
+  private giantsAt = 0
+  crisis() {
+    this.schedule('blood',15,1)
+    this.giantsAt=this.b.game.tick+84*60
+  }
   schedule(name: EventName, delay = 15, route = 0) {
-    if (!this.b.event) this.announce(this.clock.open(this.b.game.tick / 60, name, delay, route))
+    if (!this.b.event) this.announce(this.clock.open(this.b.game.tick / 60, name, delay, route, true))
   }
   private announce(event: WorldEvent) {
     event.points = this.graves.entries(this.b, event)
@@ -165,6 +178,16 @@ export class Encounters {
       return
     }
     if (!points.length) return
+    if (name === 'giants') {
+      for (const side of SIDES) {
+        const m=this.create('colossus',points[side],side)
+        m.hp=m.max=giantHealth(this.threat,b.event!.stage)
+        this.state.get(m)!.giant=new Gatekeeper(points[side],side)
+        this.report[side].giants=0
+      }
+      b.event!.giantCredit=0
+      return
+    }
     if (name === 'boss') {
       this.create('overlord', points[0], 0)
       return
@@ -201,13 +224,16 @@ export class Encounters {
         army('colossus', 1)
       }
       if (name === 'migration') army('drake', 1 + level)
-      if (name === 'giants') army('colossus', 2 + level)
       if (name === 'invasion') army('saucer', 2 + level)
     }
   }
   private finish() {
     const b = this.b
     if (this.report) {
+      if (isBlockade(b)) {
+        const cleared=!this.blockade()
+        for(const s of SIDES) this.report[s].cleared=cleared
+      }
       for (const s of SIDES) b.teams[s].aftermath={ ...this.report[s], at:b.game.tick }
       this.report=undefined
     }
@@ -226,10 +252,12 @@ export class Encounters {
       }
     }
     b.bites = []
+    this.outbreak.clear()
     b.freeze = false
     for (const m of b.creatures)
       if (this.state.get(m)?.site === -1) {
         this.state.get(m)!.returning = true
+        if(this.state.get(m)!.giant)m.hp=0
         b.fight.stop(m)
       }
     b.event = null
@@ -238,6 +266,11 @@ export class Encounters {
     const b = this.b,
       sec = b.game.tick / 60
     b.stage = worldStage(sec)
+    if(!b.event && this.giantsAt) {
+      if(b.game.tick<this.giantsAt)return
+      this.giantsAt=0
+      this.schedule('giants',12)
+    }
     if (!b.event) {
       const pending = this.clock.due(sec, this.intro)
       if (pending) this.announce(pending)
@@ -260,6 +293,7 @@ export class Encounters {
       event.left > 2 &&
       !b.zones.some((z) => z.owner === -1 && z.left > 1.8) &&
       !['merchant', 'freeze', 'storm', 'eruption'].includes(event.name) &&
+      !b.bites.length &&
       !b.creatures.some((m) => m.hp && this.state.get(m)?.site === -1 && !this.state.get(m)?.returning)
     )
       event.left = 2
@@ -309,8 +343,15 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if (state.giant) {
+      amount=state.giant.damage(m,b.game.tick,amount,hero,s)
+      // A routine bash must not cancel the neutral shockwave for everyone.
+      interrupt=false
+    }
     if (hero && amount > 0) b.expeditions.guardHit(state.site, s)
     state.engaged[s] += Math.min(amount, m.hp)
+    if (state.giant && b.event && state.engaged[s]>=m.max*.12)
+      b.event.giantCredit=(b.event.giantCredit??0)|(1<<s)
     if (state.site < 0) this.active.add(s)
     m.hp = Math.max(0, m.hp - Math.round(amount))
     m.hit = 0.16
@@ -318,7 +359,10 @@ export class Encounters {
       state.stun = 0.75
       state.strike = undefined
       b.fight.stop(m, true)
-      this.rescue(m.id, s, soldier,personal)
+      // Ordinary attrition cannot undo a bite. A deliberate interruption,
+      // a killing blow from the player or a direct artillery kill can.
+      if (interrupt || hero || m.kind === 'caller' || (soldier && TYPES[soldier.kind].attack === 'shell'))
+        this.rescue(m.id, s, soldier,personal)
     }
     if (m.hp) return false
     const kind = m.kind
@@ -337,14 +381,20 @@ export class Encounters {
       if (spoils)
         for (const side of SIDES)
           if (state.engaged[side] >= m.max * 0.12) {
+            if(state.giant && this.report)this.report[side].giants=(this.report[side].giants??0)+1
             b.award(side, 'bossSlain', m.id)
             if(personal || side!==s)b.earn(b.game.heroes[side], 5, 'boss')
           }
-      const discovery=champions[kind]
+      if (state.giant && b.event && !this.blockade()) {
+        for(const side of SIDES) if((b.event.giantCredit??0)&(1<<side))
+          b.teams[side].ward=Math.max(25,b.teams[side].ward)
+        b.event.left=Math.min(b.event.left,2)
+      }
+      const discovery=state.giant?'earthbreak':champions[kind]
       const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
       if (spoils)
         b.land.drop(
-          kind === 'overlord'
+          kind === 'overlord' || state.giant
             ? 'device'
             : kind === 'chief'
               ? 'survivors'
@@ -355,6 +405,15 @@ export class Encounters {
                   : 'relic',
           m,discovery?found(discovery,access,b.game.tick):undefined,
         )
+      if (kind === 'caller') {
+        // Some biters have already died. Breaking their caller's curse
+        // still rescues the soldiers they left behind on this front.
+        for (const q of [...b.bites]) {
+          const source = this.outbreak.get(q.by)
+          if (source?.approach === state.approach && source.lane === state.lane)
+            this.rescue(q.by, s, soldier, personal)
+        }
+      }
       if (kind === 'chief' || kind === 'caller')
         for (const [other, mem] of this.state) {
           if (
@@ -365,7 +424,6 @@ export class Encounters {
           ) {
             mem.returning = true
             this.b.fight.stop(other)
-            this.rescue(other.id, s, soldier, personal)
           }
         }
     }
@@ -389,27 +447,32 @@ export class Encounters {
   private full(road: Side) {
     // Reserve pending victims until they are saved, consumed or expire.
     const size = this.threat, cap = curseCap(size), pending = this.pending(road)
-    return this.raised[road] + pending >= cap || this.atRisk(road, pending) >= tide(size) + cap
+    const waves = 1 + Math.floor((this.b.game.tick - this.since) / (6 * 60))
+    const budget = Math.min(outbreakLimit(size), waves * cap)
+    return pending >= cap || this.raised[road] + pending >= budget ||
+      this.atRisk(road, pending) >= tide(size) + cap
   }
   bite(u: Infantry, source: Mob) {
     const b = this.b,
+      h = b.game.heroes[u.side],
+      victim = h.slot === u.slot ? h : u,
       road = this.outbreak.get(source.id)?.approach
     if (
       road === undefined ||
       !source.hp ||
       this.state.get(source)?.returning ||
-      !u.hp ||
+      !victim.hp ||
       b.event?.name !== 'blood' ||
       !b.event.active ||
       TYPES[u.kind].air ||
       TYPES[u.kind].major ||
       machine(u.kind) ||
-      this.full(road) ||
       b.bites.some((q) => q.side === u.side && q.slot === u.slot) ||
-      b.fight.ward(u.side, u)
+      b.fight.ward(u.side, victim) ||
+      this.full(road)
     )
       return
-    b.bites.push({ side: u.side, slot: u.slot, by: source.id, left: 6 })
+    b.bites.push({ side: u.side, slot: u.slot, by: source.id, left: BITE_SECONDS })
     b.say(u.side, 'wounded')
   }
   loss(u: Infantry) {
@@ -428,7 +491,10 @@ export class Encounters {
     ) {
       this.raised[source.approach]++
       if (this.report) this.report[u.side].turned++
-      this.create('zombie', u, source.approach, -1, source.lane)
+      const risen = this.create('zombie', u, source.approach, -1, source.lane)
+      // A turned soldier starts in the ranks. Let it bite on its first
+      // action before the surrounding army can erase the new threat.
+      this.state.get(risen)!.cool = 0
     }
   }
   private infections() {
@@ -464,6 +530,9 @@ export class Encounters {
       const consider = (obj: Target, weight = 1) => {
         if (!obj.hp || (m.kind === 'saucer' && mem.last === obj)) return
         if (m.kind === 'overlord' && dist2(obj, mem.home) > 380 ** 2) return
+        // A retreat works unless an infected soldier brings the outbreak
+        // home. Each fresh conversion anchors its own band at the loss.
+        if ((m.kind === 'zombie' || m.kind === 'caller') && dist2(obj, mem.home) > 425 ** 2) return
         if (mem.site >= 0 && dist2(mem.home, obj) > 149 ** 2) return
         // A raiding party follows its own road. Both armies remain valid
         // targets on that bank, even if the flag changes hands.
@@ -581,8 +650,7 @@ export class Encounters {
       if (this.sheltered(m, { x: z.tx, y: z.ty })) return
       const b = this.b
       const patch = { x: z.tx, y: z.ty }
-      // The pulse can mark only a few victims. Kill or stagger its source
-      // during the six second bite window to release the entire group.
+      // The caller can be staggered or killed to release its whole group.
       let budget = 1 + tier(this.threat) + Number(b.event!.stage === 3)
       b.game.army.nearby(patch, z.radius, (u) => {
         if (budget > 0 && u.hp && !this.sheltered(m, u)) {
@@ -598,6 +666,7 @@ export class Encounters {
         }
       }
     }
+    if (mem.giant && z.kind==='slam') mem.giant.landed(m,this.b.game.tick)
     if (z.kind === 'dive') {
       m.x = z.tx
       m.y = z.ty
@@ -656,6 +725,10 @@ export class Encounters {
       if (m.y < 50 || m.y > FIELD.height - 50) m.hp = 0
       return
     }
+    if(mem.giant) {
+      mem.giant.act(b,m)
+      return
+    }
     let mark = this.targets.get(m)
     if (!mark?.hp || (b.game.tick / 2 + m.id) % 12 === 0) {
       mark = this.choose(m, mem)
@@ -712,7 +785,7 @@ export class Encounters {
                 : 'site' in mark
                   ? 32 + buildingRadius(mark.kind)
                   : k === 'zombie'
-                    ? 37
+                    ? 32
                     : 32
     const point = 'site' in mark ? contact(mark, m) : mark
     if (dist2(m, point) > reach ** 2) {
@@ -722,9 +795,9 @@ export class Encounters {
         k === 'wolf'
           ? 107
           : k === 'caller'
-            ? 69
+            ? 91
             : k === 'zombie'
-              ? 69 + stage * 3 + (m.id % 7) * 1.65
+              ? 99 + stage * 4 + (m.id % 7) * 2.5
               : k === 'drake' || k === 'saucer'
                 ? 123
                 : 76,
@@ -739,7 +812,7 @@ export class Encounters {
       return
     }
     if (k === 'caller') {
-      if (b.fight.warn('spell', -1, m, point, 58 + 6 * stage, 1.28, 14 + stage * 3, m)) mem.cool = 8.4
+      if (b.fight.warn('spell', -1, m, point, 87 + 6 * stage, 1.25, 18 + stage * 3, m)) mem.cool = 5.1
       else mem.cool = 0.5
       return
     }
@@ -770,17 +843,19 @@ export class Encounters {
       } else mem.cool = .2
       return
     }
-    mem.cool = k === 'zombie' ? 1.95 : 1.39
+    mem.cool = k === 'zombie' ? 1.1 : 1.39
     m.hit = 0.22
     if ('site' in mark) {
-      b.land.hit(mark, k === 'zombie' ? 5 : 8, -1, m)
+      b.land.hit(mark, k === 'zombie' ? 11 : 8, -1, m)
       return
     }
     if (isTroop(mark)) {
       if (k === 'zombie') this.bite(mark, m)
-      b.fight.hurt(mark, k === 'zombie' ? 5 + stage : k === 'guard' ? 9 : 14, m)
+      b.fight.hurt(mark, k === 'zombie' ? 7 + stage : k === 'guard' ? 9 : 14, m)
     } else {
-      const result = b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 10 : 20, 3)
+      const result = b.game.hitHero(mark, m, k === 'wolf' ? 25 : k === 'zombie' ? 18 : 20, 3)
+      if (k === 'zombie' && result === 'hit' && mark.slot >= 0)
+        this.bite(b.units(mark.side)[mark.slot], m)
       if (result === 'parry') {
         mem.stun = 0.68
         this.rescue(m.id, side)
@@ -822,7 +897,8 @@ export class Encounters {
     for (const m of b.creatures)
       if (!m.hp) {
         this.targets.delete(m)
-        this.outbreak.delete(m.id)
+        // Keep the dead biter's front and lane until dawn. Its mark can
+        // still convert a victim or be removed by that front's caller.
         this.state.delete(m)
         b.fight.stop(m)
       }

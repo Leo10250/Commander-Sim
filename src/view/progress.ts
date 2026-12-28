@@ -3,7 +3,8 @@ import { aftermathText } from './aftermath'
 import {Signals} from './signals'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
-import { tide, tier } from '../game/raids'
+import { BITE_SECONDS, tide, tier } from '../game/raids'
+import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
 import { PATHS, LANDMARKS, FINALS, ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
@@ -39,7 +40,13 @@ export const progressMarkup = () => `
   <div class="mission">${icon('hold')}<span>${winText()}</span></div>
   <section class="world-panel">
     <div class="world-time plate"><canvas class="sky" width="32" height="24"></canvas><span id="stage"></span><div class="timer"></div></div>
-    <div class="global" hidden role="status"><canvas width="28" height="28" aria-hidden="true"></canvas><b></b><strong></strong><span></span></div>
+    <div class="global" hidden role="status">
+      <canvas width="28" height="28" aria-hidden="true"></canvas><b></b><strong></strong>
+      <div class="crisis" hidden aria-live="off">
+        <em></em><small></small><div class="crisis-bar" aria-hidden="true"><i></i></div>
+      </div>
+      <span></span>
+    </div>
     <button id="threatened" data-office="risk" hidden></button><span id="opponent" hidden></span>
   </section>
   <div class="interactions">
@@ -74,25 +81,62 @@ export function eventNotice(f: Frame, s: Side) {
   if (!v || !ev) return
   const point = ev.points[s] ?? ev.points[0]
   const countdown = Math.ceil(ev.left) + t('sec')
-  const location = ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :
+  const location = ev.name === 'giants' ? say('Mid bridge', '中央桥') :
+    ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :
     ev.name === 'merchant' ? say('Trade road', '商道') : ev.name === 'eruption' ? say('Marked vents', '喷发区') :
-    ev.name === 'blood' ? say('Both flanks', '南北两路') : point ? t(point.y < 930 ? 'north' : 'south') : say('Both banks', '两岸')
+    ev.name === 'blood' ? say('River & flanks', '河道与两翼') : point ? t(point.y < 930 ? 'north' : 'south') : say('Both banks', '两岸')
   const name = ev.name === 'blood' && ev.active && ev.left > ev.duration - 5 ? say('Blood Moon rises', '血月降临') : t(ev.name)
   const remaining = (unit: string) => v.creatures.reduce((sum, u) => sum + Number(u.hp > 0 && u.kind === unit), 0)
   const size = threatSize(f, ev)
   const band = f.growth && !ev.active && ev.name !== 'merchant' && say('Threat ', '威胁 ') + (tier(size) + 1) + '/3'
   let title = name, response = detail(ev.name)
+  let meter: { label:string; value:string; fraction:number; urgent?:boolean } | undefined
   if (ev.name === 'blood') {
     const zombies = ev.active ? remaining('zombie') : tide(size) * 2
     const horde = say('Horde ', '尸群 ') + zombies
     title = f.growth ? say(`${name} (${horde})`, join(name, horde)) : join(name, horde)
-    if (!ev.active) response = f.growth ? say('Hunt callers to stop reinforcements', '击杀召尸者，阻止增援') :
-      say('Cover front and rear', '前后夹击，保护主营')
-    else if (v.bites.some(q => q.side === s)) response = say('Bash the source to save the bitten', '盾击感染源，救下伤兵')
+    if (!ev.active) response = say('Hunt callers to stop reinforcements', '击杀召尸者，阻止增援')
     else {
+      let count = 0, soonest = BITE_SECONDS
+      for (const q of v.bites) if (q.side === s) {
+        count++
+        soonest = Math.min(soonest,q.left)
+      }
       const callers = remaining('caller')
-      response = callers ? say(`Slay callers (${callers}) to scatter packs`, `击杀召尸者（余 ${callers}）驱散尸群`) :
-        say('Hordes retreating', '尸群正在溃退')
+      if (count) {
+        meter = {
+          label:say(`Bitten ${count}`,`我军感染 ${count} 人`),
+          value:say('Turns in ','最快尸变 ')+Math.ceil(soonest)+t('sec'),
+          fraction:soonest/BITE_SECONDS,
+          urgent:true,
+        }
+        response=callers ? say('Bash the biter with Q or kill its caller','按 Q 盾击感染源，或击杀对应召尸者') :
+          say('Use a ward to save the bitten','用结界救下伤员')
+      } else {
+        response = callers ? say(`Slay callers (${callers}) to scatter packs`, `击杀召尸者（余 ${callers}）驱散尸群`) :
+          zombies ? say('Hordes retreating','尸群正在溃退') : say('Horde defeated','尸群已清除')
+      }
+    }
+  } else if (ev.name === 'giants') {
+    if (!ev.active) response=say('1 Regroup · Pull back from the bridge','按 1 集结，撤离中央桥')
+    else {
+      let alive=0, hp=0
+      for (const m of v.creatures) if (m.kind==='colossus' && m.hp) {
+        alive++
+        hp+=m.hp
+      }
+      // Dead mobs leave the snapshot. Use the original pair as denominator,
+      // including when reconnecting after the first giant falls.
+      const fraction=clamp(hp / (2*giantHealth(size,ev.stage)),0,1)
+      const eligible=!!((ev.giantCredit??0) & (1<<s))
+      meter={
+        label:say(`Giants ${alive}/2`,`巨人 ${alive}/2`),
+        value:say('HP ','总生命 ')+Math.ceil(100*fraction)+'%',
+        fraction,
+      }
+      response=!alive ? say('Bridge clear · Retake the keep','桥面已清空 · 夺回要塞') :
+        eligible ? say('Focus together +85% · Clear both for a 25s ward','双方集火 +85% · 全歼可获 25 秒结界') :
+        say('Deal 12% to either for a ward if both fall','对任一巨人造成 12% 伤害，全歼后获得结界')
     }
   } else if (ev.active && ev.name === 'freeze' && ev.left <= 9) response = t('thaw')
   else if (ev.active && ((ev.name === 'orcs' && !remaining('chief')) || (ev.name === 'boss' && !remaining('overlord'))))
@@ -102,6 +146,7 @@ export function eventNotice(f: Frame, s: Side) {
       join(ev.active ? location : say('Incoming', '预警'), !ev.active && location, countdown),
     title,
     hint: join(band, response),
+    meter,
   }
 }
 
@@ -305,6 +350,15 @@ export class Progress {
       this.put('.global b',announcement.when)
       this.put('.global strong',announcement.title)
       this.put('.global span',announcement.hint)
+      const meter=announcement.meter
+      const readout=this.element('.crisis')
+      readout.hidden=!meter
+      if(meter) {
+        this.put('.crisis em',meter.label)
+        this.put('.crisis small',meter.value)
+        readout.classList.toggle('infected',!!meter.urgent)
+        this.element('.crisis-bar i').style.transform='scaleX('+meter.fraction.toFixed(3)+')'
+      }
       panel.classList.toggle('incoming',!ev.active)
       panel.classList.toggle('minor',minor)
       if(panel.dataset.event!==ev.name){
@@ -388,7 +442,7 @@ export class Progress {
       this.showResult=t('firstArchers')+' · '+say('Trained','已完成训练')
       this.resultUntil=f.tick+148
     }
-    if (continuous && team.aftermath && team.aftermath.at !== last.aftermath?.at && this.resultUntil<=f.tick) {
+    if (continuous && team.aftermath && team.aftermath.name!=='giants' && team.aftermath.at !== last.aftermath?.at && this.resultUntil<=f.tick) {
       this.showResult=aftermathText(f,s,true)
       this.resultUntil=f.tick+245
     }

@@ -8,8 +8,8 @@ const health: Record<Creature, number> = {
   guard: 71,
   wolf: 49,
   raider: 68,
-  zombie: 39,
-  caller: 342,
+  zombie: 144,
+  caller: 1640,
   chief: 410,
   invader: 114,
   drake: 423,
@@ -21,9 +21,12 @@ const health: Record<Creature, number> = {
 // Both banks get the same total cost. Extra troops can concentrate
 // substantially more ranged fire, but not in proportion to army size.
 export const tier = (size: number) => (size < 100 ? 0 : size < 250 ? 1 : 2)
-// Per bank. The initial tide and the lifetime infection allowance are separate.
+// Each bank can sustain four waves of infection, but only one wave of
+// pending bites at a time. The rest of the snapshot belongs to the horde.
 export const tide = (size: number) => [24, 50, 100][tier(size)]
 export const curseCap = (size: number) => Math.ceil(size * 0.12)
+export const BITE_SECONDS = 5
+export const outbreakLimit = (size: number) => 4 * curseCap(size)
 export function vitality(kind: Creature, size: number, stage: number, local: boolean) {
   const hp = health[kind]
   if (local) return hp
@@ -51,19 +54,20 @@ export class Graveyards {
       })
     }
     if (event.name !== 'blood') return points
-    // A recent battle draws the dead. Choose the busiest safe approach on
-    // each bank at announcement time. Never track a fighter after warning.
+    // Pinch the central crossing from both banks. A recent battlefield
+    // can pull the horde along its bank, but never into a starting camp.
     for (const s of SIDES) {
+      points[s] = { x: MID.x - 192 * sign(s), y: MID.y + (event.route ? -154 : 154) }
       const rows = this.graves.filter((g) => b.game.tick - g.at < 90 * 60 && (MID.x - g.x) * sign(s) > -95)
       let best = 3
       for (const p of rows) {
         let count = 0
         for (const q of rows) if (dist2(p, q) < 180 ** 2) count++
         if (count <= best) continue
-        const x = clamp((MID.x - p.x) * sign(s), 186, 1140)
+        const x = clamp((MID.x - p.x) * sign(s), 192, 550)
         const at = {
           x: MID.x - x * sign(s),
-          y: clamp(p.y + (event.route ? 190 : -190), 138, FIELD.height - 138),
+          y: clamp(p.y + (event.route ? 190 : -190), MID.y-314, MID.y+314),
         }
         if (b.buildings.some((post) => post.hp && dist2(at, post) < 149 ** 2)) continue
         points[s] = at
@@ -72,7 +76,7 @@ export class Graveyards {
       // The opposite flank stays visible throughout the warning. A fight
       // near the south road can pull the main outbreak south even when
       // the calendar had originally selected the north.
-      points.push({ x: s ? FIELD.width - 604 : 604, y: points[s].y < MID.y ? FIELD.height - 158 : 158 })
+      points.push({ x: MID.x - 385 * sign(s), y: MID.y + (points[s].y < MID.y ? 437 : -437) })
     }
     return points
   }

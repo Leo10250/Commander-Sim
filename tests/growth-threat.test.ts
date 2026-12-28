@@ -105,7 +105,7 @@ test('G reserves each road’s lifetime conversions independently, including mar
 test('caller spells, delayed conversions and the single 17s reinforcement inherit the warning', () => {
   for (const { at, size, stage, marks, horde, extra } of bands) {
     // Start the bite before the next stage, expire it on the boundary.
-    const { b, step, mobs } = scene(stage === 3 ? at : at - 6, 'blood')
+    const { b, step, mobs } = scene(stage === 3 ? at : at - 5, 'blood')
     step(30)
     for (const s of SIDES) {
       const caller = mobs('caller', s)[0]
@@ -116,15 +116,16 @@ test('caller spells, delayed conversions and the single 17s reinforcement inheri
     }
     // Keep the caller marks, remove nearby melee sources before the wait.
     for (const m of mobs('zombie')) b.wild.damage(m, 9999, 0)
-    step(180)
+    step(150)
     assert.equal(b.stage, Math.min(3, stage + 1))
     for (const s of SIDES) {
       assert.equal(b.teams[s].muster!.losses, marks)
       assert.equal(mobs('zombie', s).length, marks)
     }
-    for (const m of mobs('zombie')) b.wild.damage(m, 9999, 0)
+    // Interrupt the converts to break any immediate second generation.
+    for (const m of mobs('zombie')) b.wild.damage(m, 9999, 0, true)
     assert.equal(b.bites.length, 0)
-    step(329)
+    step(359)
     assert.equal(mobs('zombie').length, 0)
     step(2)
     for (const s of SIDES) {

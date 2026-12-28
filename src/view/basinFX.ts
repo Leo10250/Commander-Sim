@@ -1,4 +1,7 @@
 import { deck, siegeArt, towerMark } from './siegeArt'
+import { dreadFX, quakeTell } from './dreadFX'
+import { callerScale, giantScale } from './dreadArt'
+import { GIANT_OPEN_TICKS } from '../game/giants'
 import { householdDoor } from './homestead'
 import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
@@ -641,7 +644,24 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const p of v.creatures) {
     if (!p.hp) continue
-    const elite=p.kind==='chief'||p.kind==='caller'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'||p.kind==='colossus'
+    if(p.kind==='colossus'||p.kind==='caller'){
+      const giant=p.kind==='colossus', open=giant && (p.openUntil??0)>f.tick
+      const joint=giant && (p.jointUntil??0)>f.tick
+      const tone=open?'#78fff1':joint?'#ffe68b':giant?'#ffad43':'#a7ff83'
+      const y=-(giant?47*giantScale:44*callerScale)-5/scale
+      const span=giant?99:58
+      bar(p,y,p.hp/p.max,tone,span)
+      if(giant){
+        g.fillStyle=ink
+        for(let i=1;i<5;i++)g.fillRect(p.x-span/2+i*span/5,p.y*TILT+y-1,1,5)
+      }
+      if(open)bar(p,y+7,(p.openUntil!-f.tick)/GIANT_OPEN_TICKS,'#faffea',span)
+      if(giant || !v.creatures.some(q=>q.hp && q.kind==='caller' && q.id<p.id && dist2(q,p)<100**2))
+        text(p,y-6/scale,joint ? (open?say('Exposed · +85%','破防 · 集火 +85%'):say('Joint attack +85%','双方集火 +85%')) :
+          open?say('Exposed · Strike!','破防 · 反击！'):t(p.kind),tone,giant?16:14)
+      continue
+    }
+    const elite=p.kind==='chief'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'
     if (elite&&!v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
     if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
     if (p.kind !== 'guard' || p.hp < p.max)
@@ -652,20 +672,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
   }
-  let labels=0
-  for (const q of v.bites) {
-    const u = f.heroes[q.side].slot === q.slot ? f.heroes[q.side] : f.armies[q.side][q.slot]
-    const m = v.creatures.find((x) => x.id === q.by)
-    if (!u || !m) continue
-    g.beginPath()
-    g.moveTo(m.x, m.y * TILT)
-    g.lineTo(u.x, u.y * TILT)
-    g.lineWidth = 2
-    g.strokeStyle = '#e2ff65'
-    g.stroke()
-    if(q.side===me&&labels++<4) text(u, -32, '! ' + Math.ceil(q.left), '#ddff67')
-    else {g.fillStyle='#e2ff65';g.fillRect(u.x-2,u.y*TILT-26,5,5)}
-  }
+  dreadFX(g,f,me,scale,quiet,text)
   let trails=0
   const limit=(f.size>=250||fighting||(f.growth&&Math.max(...f.count)>=250))?6:16
   // Ordinary tracers alone share this budget. Avoid painting even friendly
@@ -692,6 +699,10 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
   const text=fieldText(g,scale)
   for(const z of v.zones) {
     if(z.owner===me||z.kind==='arrow'||z.kind==='shot'||isSpecial(z))continue
+    if(z.owner===-1 && z.kind==='slam' && z.radius>=130 && v.event?.name==='giants'){
+      quakeTell(g,z,scale,quiet)
+      continue
+    }
     threat(g,z,me,scale,quiet)
     if(z.kind==='volley')text(z,-37,'Q · '+t('volley'),'#ffaea3')
   }

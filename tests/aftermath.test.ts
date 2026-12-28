@@ -152,7 +152,7 @@ test('rejects invalid event times, shelter locations and impossible infection re
     { outages: 1.01 },
     { saved: 1 },
     { turned: 1 },
-    { name: 'blood', turned: 11 },
+    { name: 'blood', turned: 41 },
     { shelters: 2048 },
     { shelters: 2 << b.sites.findIndex((p) => !town(p)) },
   ]) {

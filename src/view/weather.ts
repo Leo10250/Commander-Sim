@@ -13,13 +13,17 @@ const light: Record<EventName, [number, number, string]> = {
   storm: [0x141d4c, 0.51, '#a6d3ff'],
   eruption: [0x5b1405, 0.43, '#ff9f60'],
   boss: [0x400e60, 0.43, '#efa7ff'],
-  giants: [0x4d2b07, 0.28, '#f4cd77'],
+  giants: [0x480f19, 0.37, '#ffad43'],
   nest: [0x252040, 0.27, '#cea8fa'],
   wolves: [0, 0, '#ecd5fc'],
   bandits: [0, 0, '#ecd5fc'],
   merchant: [0, 0, '#ffe68a'],
 }
 export const dusk = (e?: WorldEvent | null) => {
+  if (e?.name === 'giants') {
+    const a = depth(e)
+    return 0xff0000 | (Math.round(255 - 68 * a) << 8) | Math.round(255 - 103 * a)
+  }
   const level = e?.name === 'blood' ? depth(e) : 0
   return 0xff0000 | (Math.round(255 - 152 * level) << 8) | Math.round(255 - 43 * level)
 }
@@ -92,30 +96,31 @@ export class Weather extends Container {
   private pool: Sprite[] = []
   constructor() {
     super()
-    this.addChild(this.daylight,this.shade)
+    this.addChild(this.daylight, this.shade)
   }
   paint(f: Frame, x: number, y: number, z: number, w: number, h: number, quiet: boolean) {
     const b = f.basin,
       e = b?.event
     this.visible = !!b
-    if(!b)return
+    if (!b) return
     // The day cycle is shared. Keep these grades below both armies and
     // let an active regional event take over the scene lighting.
-    const stage=b.stage
-    const eventLight=e&&!localEncounter(e.name)?depth(e):0
-    const previous=Math.max(0,stage-1)
-    const day=[0xffa34f,0x85eaff,0xec611e,0x182a6b]
-    const alpha=[.114,.025,.185,.32]
-    const fade=quiet||!stage?1:clamp((f.tick/60-[0,60,240,480][stage])/2.8,0,1)
-    const tint=(shift:number)=>Math.round(((day[previous]>>shift)&255)*(1-fade)+((day[stage]>>shift)&255)*fade)
-    this.daylight.tint=tint(16)<<16|tint(8)<<8|tint(0)
-    this.daylight.width=w
-    this.daylight.height=h
-    this.daylight.alpha=(alpha[previous]*(1-fade)+alpha[stage]*fade)*(1-eventLight)
-    this.shade.visible=eventLight>0
-    if(!e || localEncounter(e.name)){
-       for(const sprite of this.pool)sprite.visible=false
-       return
+    const stage = b.stage
+    const eventLight = e && !localEncounter(e.name) ? depth(e) : 0
+    const previous = Math.max(0, stage - 1)
+    const day = [0xffa34f, 0x85eaff, 0xec611e, 0x182a6b]
+    const alpha = [0.114, 0.025, 0.185, 0.32]
+    const fade = quiet || !stage ? 1 : clamp((f.tick / 60 - [0, 60, 240, 480][stage]) / 2.8, 0, 1)
+    const tint = (shift: number) =>
+      Math.round(((day[previous] >> shift) & 255) * (1 - fade) + ((day[stage] >> shift) & 255) * fade)
+    this.daylight.tint = (tint(16) << 16) | (tint(8) << 8) | tint(0)
+    this.daylight.width = w
+    this.daylight.height = h
+    this.daylight.alpha = (alpha[previous] * (1 - fade) + alpha[stage] * fade) * (1 - eventLight)
+    this.shade.visible = eventLight > 0
+    if (!e || localEncounter(e.name)) {
+      for (const sprite of this.pool) sprite.visible = false
+      return
     }
     const [color, amount] = light[e.name],
       level = depth(e)
@@ -198,7 +203,13 @@ export function portrait(el: HTMLCanvasElement, e: WorldEvent) {
             y + 13,
             1,
             1,
-            d > 108 ? '#ffce87' : d > 90 ? '#ff6f49' : (x - 5) ** 2 + (y + 5) ** 2 < 82 ? '#ec382d' : '#ac1730',
+            d > 108
+              ? '#ffce87'
+              : d > 90
+                ? '#ff6f49'
+                : (x - 5) ** 2 + (y + 5) ** 2 < 82
+                  ? '#ec382d'
+                  : '#ac1730',
           )
       }
     for (const [x, y, w, h] of [
@@ -222,6 +233,22 @@ export function portrait(el: HTMLCanvasElement, e: WorldEvent) {
       rect(x, y + 6, 1, 11, '#17162a')
     }
     rect(0, 26, 28, 2, '#17162a')
+  } else if (k === 'giants') {
+    rect(4, 7, 20, 13, '#8b727f')
+    rect(6, 4, 16, 10, '#635363')
+    rect(8, 2, 12, 2, '#cfa89a')
+    rect(8, 18, 12, 7, '#433049')
+    rect(4, 12, 20, 6, '#301932')
+    for (const x of [3, 21]) {
+      rect(x, 3, 4, 9, '#ff771e')
+      rect(x + 1, 1, 2, 8, '#ffd274')
+    }
+    for (const x of [6, 16]) {
+      rect(x, 13, 6, 3, '#ff6333')
+      rect(x + 1, 14, 4, 2, '#ffed88')
+    }
+    rect(13, 5, 2, 21, '#ff7838')
+    rect(12, 8, 4, 3, '#fff3b3')
   } else if (k === 'orcs' || k === 'bandits') {
     rect(3, 4, 22, 2, '#a46d42')
     rect(5, 3, 2, 23, '#ffe695')
@@ -287,10 +314,32 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
       g.lineWidth = 3 / z
       g.setLineDash([12, 6])
       g.beginPath()
-      const radius = e.name === 'eruption' ? 140 : e.name==='blood'?142:82
+      const radius = e.name === 'eruption' ? 140 : e.name === 'blood' ? 142 : e.name === 'giants' ? 94 : 82
       g.ellipse(x, y, radius, radius * TILT, 0, 0, Math.PI * 2)
       g.stroke()
       g.setLineDash([])
+      if (e.name === 'giants' && !e.active) {
+        g.save()
+        g.translate(x, y)
+        g.scale(1, TILT)
+        for (let i = 0; i < 9; i++) {
+          g.rotate((2 * Math.PI) / 9)
+          const r = radius * (quiet ? 0.87 : 0.3 + 0.7 * depth(e))
+          g.beginPath()
+          g.moveTo(0, 0)
+          g.lineTo(r * 0.38, 6)
+          g.lineTo(r * 0.51, -3)
+          g.lineTo(r * 0.58, 7)
+          g.lineTo(r, 4 * Math.sin(i * 2.4))
+          g.strokeStyle = '#311928'
+          g.lineWidth = 6
+          g.stroke()
+          g.lineWidth = 2
+          g.strokeStyle = '#ff9b32'
+          g.stroke()
+        }
+        g.restore()
+      }
       if (e.name === 'eruption') {
         g.fillStyle = '#442034'
         g.fillRect(x - 15, y - 6, 30, 12)
@@ -345,17 +394,27 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
       g.fillRect(x - 1, y - 19, 2, 19)
       g.fillStyle = '#44ffeda0'
       g.fillRect(x - 11, y - 2, 22, 3)
-    } else if (m.kind === 'caller') {
-      g.fillStyle = '#ff9a74'
+    } else if (m.kind === 'caller' || m.kind === 'colossus') {
+      const giant = m.kind === 'colossus'
+      g.fillStyle = giant ? '#ffb044' : '#aeff59'
       for (let i = 0; i < 4; i++) {
         const a = 1.9 * time + (i * Math.PI) / 2
-        g.fillRect(x + Math.round(Math.cos(a) * 20) - 2, y + Math.round(Math.sin(a) * 11) - 2, 4, 4)
+        g.fillRect(
+          x + Math.round(Math.cos(a) * (giant ? 58 : 29)) - 2,
+          y + Math.round(Math.sin(a) * (giant ? 15 : 11)) - 2,
+          4,
+          4,
+        )
+        if (giant && !quiet) {
+          const rise = (time * 55 + 29 * i) % 105
+          g.fillRect(x + Math.sin(i * 5 + time) * 54, y - rise, 3, 6)
+        }
       }
     }
   }
   // Falling ash, sleet and sparks use world coordinates. All are beneath
   // the genuine damage zones, and stop moving under reduced motion.
-  if (['blood', 'storm', 'eruption', 'invasion', 'freeze'].includes(e.name)) {
+  if (['blood', 'giants', 'storm', 'eruption', 'invasion', 'freeze'].includes(e.name)) {
     const rain = e.name === 'storm'
     const delta = (rain ? 368 : e.name === 'freeze' ? 41 : -28) * time
     g.globalAlpha *= 0.6 * depth(e)
@@ -405,13 +464,19 @@ export function watch(g: Brush, v: BasinView, e: WorldEvent, sx: number, sy: num
     g.strokeStyle = tone
     g.stroke()
   }
-  if (!e.active || e.name === 'freeze' || e.name === 'eruption') for (const p of e.points) marker(p.x, p.y, 12)
+  if (!e.active || e.name === 'freeze' || e.name === 'eruption')
+    for (const p of e.points) marker(p.x, p.y, 12)
   if (e.active) {
     for (const m of v.creatures) {
       if (!m.hp || m.kind === 'guard') continue
-      if (['chief', 'caller', 'overlord', 'drake', 'saucer', 'colossus'].includes(m.kind)) marker(m.x, m.y, 7)
+      if (m.kind === 'colossus' || m.kind === 'caller') {
+        const giant = m.kind === 'colossus'
+        marker(m.x, m.y, giant ? 12 : 8)
+        g.fillStyle = giant ? '#ffad43' : '#adff73'
+        g.fillRect(m.x * sx - 3, m.y * sy - 4, 6, 8)
+      } else if (['chief', 'overlord', 'drake', 'saucer'].includes(m.kind)) marker(m.x, m.y, 7)
       else if (m.kind === 'zombie' || m.kind === 'invader') {
-        g.fillStyle = tone
+        g.fillStyle = m.kind === 'zombie' ? '#b4ff70' : tone
         g.fillRect(m.x * sx - 3, m.y * sy - 3, 6, 6)
       }
     }

@@ -120,6 +120,12 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
     best = d * bias
     mark = v
   }
+  // Both main forces can converge on a giant. Recall and defensive
+  // stations keep their normal leash, so retreat is still an order.
+  if(!u.duty && !u.group && b.event?.name==='giants' && b.event.active) {
+    for(const m of b.creatures) if(m.kind==='colossus' && m.hp) pick(m,dist2(u,m),1,20)
+    if(mark)return mark
+  }
   const enemy = g.heroes[e]
   pick(enemy, dist2(u, enemy), 0.86)
   g.army.nearby(u, distance, (v, d) => {
@@ -252,7 +258,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       } else if (cached?.hp) mark = cached
     }
     const aim=mark && 'site' in mark ? contact(mark,u) : mark
-    const radius = mark && 'site' in mark ? (mark.span===undefined?buildingRadius(mark.kind):WALL_FACE) : 0
+    const radius = mark && 'site' in mark ? (mark.span===undefined?buildingRadius(mark.kind):WALL_FACE) :
+      mark && 'id' in mark && mark.kind==='colossus' && b.event?.name==='giants' ? 20 : 0
     // An unsupported archer must enter the siege ring before shooting.
     // Otherwise the last ground unit can stand at maximum range forever.
     const siegeReach = Math.min(CAMP_RADIUS + spec.reach - 5, g.exposed[e] ? Infinity : SIEGE_RADIUS - 5)

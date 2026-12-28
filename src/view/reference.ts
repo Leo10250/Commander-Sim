@@ -442,15 +442,15 @@ const wild: Record<Creature, BeastEntry> = {
     ['Bandits or a frozen river.', '强盗或冰封事件。'],
   ],
   zombie: [
-    ['Bites troops. Untreated victims can turn and spread the horde.', '咬伤士兵，感染后可能变成新的丧尸。'],
-    ['Bash the biter or cover the victim with a ward.', '盾击咬人者，或用结界保护伤员。'],
+    ['Bitten soldiers turn in 5s or on death. New zombies can infect more troops.', '被咬的士兵将在 5 秒后或死亡时变成丧尸，并能继续传染。'],
+    ['Ward the bitten, or bash, parry or kill the biter yourself. A heavy hit or artillery kill also saves its victims.', '用结界保护伤员，或亲自盾击、招架、击杀感染源。重击或用炮弹击杀也能救人。'],
     ['Blood Moon.', '血月事件。'],
   ],
   caller: [
     ['Directs one horde and can call reinforcements.', '带领一支尸群，可继续召唤援兵。'],
     [
-      'Kill it early to break its pack. Other fronts remain active.',
-      '尽早集火瓦解这支尸群，其余方向仍有威胁。',
+      'Kill the caller to scatter its pack and cure everyone bitten by that pack.',
+      '击杀召尸者可驱散对应尸群，并救下被这群丧尸咬伤的所有士兵。',
     ],
     ['Blood Moon on either bank.', '血月时出现在两岸。'],
   ],
@@ -475,9 +475,9 @@ const wild: Record<Creature, BeastEntry> = {
     ['Alien invasion.', '外星入侵。'],
   ],
   colossus: [
-    ['Slams a wide area. Can disable buildings during a nest attack.', '大范围重砸，巢穴事件中可使建筑停工。'],
-    ['Bait the slam, step out and strike back.', '诱出重砸，移出震圈反击。'],
-    ['Giant attacks or a nest.', '巨兽来袭或巢穴事件。'],
+    ['Two giants block the central bridge and silence the keep. Their slams knock back whole formations.', '两名巨人封锁中央桥，压制要塞齐射。重砸可将整队士兵击退。'],
+    ['Press 1 and fall back. Hit the same giant within 3s of the other army for +85% damage. Armies that deal 12% to either giant get a 25s ward if both fall.', '按 1 集结撤离。双方在 3 秒内集火同一巨人，伤害提高 85%。两军均可参战，对任一巨人造成 12% 伤害即可在全歼后获得 25 秒结界。'],
+    ['Giant Blockade. Nest attacks also bring smaller groups.', '巨人封桥。巢穴事件也可能出现巨人。'],
   ],
   overlord: [
     ['Shakes the ground and threatens both armies with pulses.', '震击地面，用脉冲同时威胁两方。'],

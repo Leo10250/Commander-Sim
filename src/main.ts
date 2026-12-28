@@ -72,7 +72,7 @@ function savedPlan() {
 let plan = savedPlan(),
   opponentPlan = defaultPlan()
 save('plan', JSON.stringify(plan))
-let drill: EventName | 'intro' | undefined = setting('intro','') ? undefined : 'intro'
+let drill: EventName | 'intro' | 'crisis' | undefined = 'crisis'
 let growth: true | undefined
 let size: Army = 100,
   ready = false,
@@ -461,7 +461,8 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
       scenario: {
         plans: [plan, room ? opponentPlan : bot],
         growth,
-        seed, drill: room || drill==='intro' ? undefined : drill,
+        seed, drill: room || drill==='intro' || drill==='crisis' ? undefined : drill,
+        crisis: (room ? growth : drill==='crisis') ? true : undefined,
         intro: !room && drill==='intro',
       },
     })
@@ -741,7 +742,7 @@ async function copy(link: boolean) {
 function choose(key: string, value: string) {
   if (stage !== 'lobby' || (!host() && ready) || preparing) return
   if (key === 'matchEvent') {
-    drill = value==='intro' ? 'intro' : EVENTS.find((k) => k === value)
+    drill = value==='intro' || value==='crisis' ? value : EVENTS.find((k) => k === value)
   } else {
     const next = { ...plan, [key]: value }
     if (!['weapon', 'armor', 'specialty'].includes(key)) return

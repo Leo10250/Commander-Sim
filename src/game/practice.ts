@@ -169,6 +169,20 @@ export class Practice {
       this.move('defend', invader!)
       return
     }
+    // Fight from our own bank, backing out of the tell and closing when
+    // the exposed core opens. A real attack at home still takes priority.
+    if (!finishing && b.event?.name==='giants' && !h.back && !invader) {
+      const giants=b.creatures.filter(m=>m.hp && m.kind==='colossus')
+      const closest=giants.sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
+      if(!b.event.active || (closest && (n<5 || h.hp<155))){
+        this.move('defend',{x:MID.x+405,y:MID.y})
+        return
+      }
+      if(closest){
+        this.move('defend',closest)
+        return
+      }
+    }
     if (this.withdrawing) {
       if (h.back) {
         this.move('defend', invader ?? v)
