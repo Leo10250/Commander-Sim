@@ -1,3 +1,4 @@
+import { BEASTS } from './content.ts'
 import type { BasinView, Structure, Mob, Zone, Bite, Loot, Site } from './content'
 import { RELEASE_LIMIT, type Summary, type Effect, type Release } from './model.ts'
 
@@ -156,6 +157,8 @@ const releases = [
   'arc',
   'through',
   'secondary',
+  'technique',
+  'riposte',
 ] as const satisfies readonly (keyof Release)[]
 const dict = { sites, buildings, mobs, zones, bites, loot, fx, releases }
 type AssertComplete<T extends true> = T
@@ -189,6 +192,26 @@ function read<T>(items: unknown, keys: readonly (keyof T)[], max: number, requir
     return obj
   })
 }
+// Repeated full creature names cost up to 2.7 KiB in the siege fixture.
+// Keep all coordinates and health values intact. Use the same fixed, local
+// content table on each side and reject out-of-range indices on receipt.
+const creatureColumn = mobs.indexOf('kind')
+function packCreatures(items: Mob[]) {
+  const table = rows(items, mobs)
+  for (let i = 0; i < table.length; i++) table[i][creatureColumn] = BEASTS.indexOf(items[i].kind)
+  return table
+}
+
+function unpackCreatures(items: unknown) {
+  const list = read<Mob>(items, mobs, 300)
+  for (const m of list) {
+    const id: unknown = m.kind
+    if (typeof id !== 'number' || !Number.isInteger(id) || !BEASTS[id]) throw new Error('Bad frame')
+    m.kind = BEASTS[id]
+  }
+  return list
+}
+
 export function compact(s: Summary) {
   const b = s.basin
   if (!b) return s
@@ -214,7 +237,7 @@ export function compact(s: Summary) {
       ...b,
       sites: flags,
       buildings: packPosts(b.buildings),
-      creatures: rows(b.creatures, mobs),
+      creatures: packCreatures(b.creatures),
       zones: rows(b.zones, zones),
       bites: rows(b.bites, bites),
       loot: rows(b.loot, loot),
@@ -233,7 +256,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   s.releases = read<Release>(s.releases, releases, RELEASE_LIMIT, 14)
   s.fx = read<Effect>(s.fx, fx, 96)
   b.buildings = unpackPosts(b.buildings)
-  b.creatures = read<Mob>(b.creatures, mobs, 300)
+  b.creatures = unpackCreatures(b.creatures)
   b.zones = read<Zone>(b.zones, zones, 64, 10)
   b.bites = read<Bite>(b.bites, bites, 120)
   b.loot = read<Loot>(b.loot, loot, 50, 8)

@@ -246,3 +246,40 @@ test('survivors over a reduced cap cannot convert a fresh death into a mature va
   assert.equal(blue.supply.sent, 1)
   assert.equal(game.army.count(hero), 39)
 })
+
+test('a paid vacancy cannot replace a body on its fatal tick, including possession expiry and final tick', () => {
+  for (const mode of ['possessed', 'ordinary', 'return', 'terminal']) {
+    const { game, hero, rival, left, b, blue, tick } = field()
+    b.creatures = []
+    const post = b.land.add(0, -1, 'training', { x: 380, y: 1340 }, true)
+    Object.assign(hero, { x: 945, y: 550 })
+    Object.assign(left[40], { x: hero.x, y: hero.y, hp: 40, rest: 0 })
+    left[0].hp = 0
+    game.fallen(left[0])
+    left[0].rest = left[0].vacantUntil = 0
+    game.tick = 1998
+    if (mode !== 'ordinary') hero.hp = 0
+    tick()
+    if (mode === 'ordinary') Object.assign(hero, { x: 675, y: 950 })
+    else assert.equal(hero.slot, 40)
+    if (mode === 'return') hero.back = 1 / 60
+    if (mode === 'terminal') game.camps[1] = 0
+    game.army.wave[0] = 0.001
+    assert.equal(game.army.count(hero), 40)
+    b.land.disable(post, 30)
+    hero.invuln = 0
+    Object.assign(rival, { x: 987, y: 550, act: 'heavy', time: 0.46, dir: Math.PI })
+    tick()
+    assert.equal(game.army.reserves[0], 20, mode)
+    assert.equal(game.army.count(hero), 39, mode)
+    assert.equal(blue.supply.sent, 0, mode)
+    assert.equal(b.record[0].losses, 2, mode)
+    assert.equal(left[40].vacantUntil, game.tick + 1080, mode)
+    assert.equal(blue.cap, 40)
+    assert.equal(blue.ground, 39, mode)
+    const final = unpack(pack(game))
+    assert.equal(final.basin!.teams[0].ground, final.count[0])
+    if (mode === 'terminal') assert.equal(final.outcome, 0)
+    else if (mode === 'return') assert.equal(hero.slot, -1)
+  }
+})

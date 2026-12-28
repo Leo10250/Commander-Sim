@@ -49,7 +49,14 @@ export function livery(g: Brush, k: string, s: Side, pose: Pose, team?: Attire) 
     if (team.era >= 1) rect(g, p.l, -6, -7, 8, 2)
     if (team.era >= 2) rect(g, steel, -8, -11, 3, 4)
     if (team.era >= 3) stamp(g, ['#w#', 'wcw', '#w#'], -7, -12, p)
-    for (let level = 0; level < team.mastery; level++) rect(g, ivory, -6 + level * 3, -9, 2, 2)
+    // Rank follows the commander through peaceful and damaged eras.
+    // A clasp, trailing plume and gilt wing sit behind the faction crest.
+    if (team.mastery >= 3)
+      stamp(g, ['####......', '#www####..', '.#wwwwwe##', '..#eeeeee#', '...##eeww#', '.....#####'], -18, -24, p)
+    if (team.mastery >= 2)
+      stamp(g, ['....####', '...#llw#', '..#llcc#', '.#lccd#.', '.#ccd#..', '#cd##...', '###.....'], -16, -20, p)
+    if (team.mastery)
+      stamp(g, ['.###.', '#www#', '#wle#', '#wee#', '.###.'], -11, -21, p)
     rect(g, color, -5, -14, 10, 1)
   } else if (['armored', 'gunner', 'rifle', 'medic'].includes(k)) {
     stamp(

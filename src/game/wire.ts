@@ -21,7 +21,7 @@ import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
-import { MISSIONS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { MISSIONS, BASH_STYLES, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
 
@@ -46,6 +46,9 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
   if (expect !== undefined && (!expect || !revision(expect.raised) || !revision(expect.serial,1_000_000) || !v.interact || !ACTIONS.includes(expect.action) ||
       (expect.replaces!==undefined && (!Number.isInteger(expect.replaces)||expect.replaces < 0 || expect.replaces>=MAX_BUILDINGS)) ||
       !Number.isInteger(expect.target) || expect.target < -1 || expect.target > 10000)) return null
+  const style = v.style
+  if (style !== undefined && (!style || !Number.isInteger(style.life) || !revision(style.life) ||
+    !BASH_STYLES.includes(style.style))) return null
   const discovery=v.discover
   if(discovery!==undefined&&(!discovery||!DISCOVERIES.includes(discovery.kind)||
     !Number.isInteger(discovery.id)||discovery.id===0||discovery.id< -80||discovery.id>10000||
@@ -69,7 +72,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(check.serial) || !revision(check.serial, 1_000_000))) return null
   const review = check && { mission: check.mission, site: check.site, post: check.post, raised: check.raised, serial: check.serial }
   if(v.recallAll!==undefined&&(v.order!=='follow'||v.recallAll!==true))return null
-  if([discovery,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
+  if([style,discovery,work,v.project,v.interact,v.order,v.edit!==undefined,v.pin,point].filter(Boolean).length>1)return null
   if(point&&point!==true&&(
     (point.slot!==undefined&&(!Number.isInteger(point.slot)||point.slot<1||point.slot>3))||
     (point.stamp!==undefined&&(!Number.isInteger(point.stamp)||point.stamp<0||point.stamp>72000))||
@@ -82,6 +85,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
         ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
         : undefined
   return {
+    ...(style ? {style:{life:style.life, style:style.style}} : {}),
     ...(v.recallAll ? { recallAll:true } : {}),
     ...(discovery?{discover:{kind:discovery.kind,id:discovery.id}}:{}),
     ...(work?{works:{action:work.action,site:work.site,raised:work.raised,slot:work.slot,serial:work.serial,...(work.purpose?{purpose:work.purpose}:{})}}:{}),
@@ -193,6 +197,7 @@ function valid(s: Summary) {
       c = s.chops[side]
     if (
       !fighter(h) ||
+      ((h.back || !h.hp || h.slot !== -1) && (s.basin?.teams[side].riposte !== undefined || s.basin?.teams[side].rallyStrike !== undefined)) ||
       h.side !== side ||
       typeof s.exposed[side] !== 'boolean' ||
       !Number.isInteger(h.slot) ||
@@ -248,6 +253,7 @@ function valid(s: Summary) {
         'tired',
         'perfect',
       ].includes(e.kind) &&
+      (e.kind !== 'bash' || (Number.isInteger(e.amount) && e.amount >= 0 && e.amount < BASH_STYLES.length)) &&
       [e.x, e.y, e.dir, e.amount].every(Number.isFinite),
   )
 }

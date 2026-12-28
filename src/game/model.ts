@@ -65,6 +65,7 @@ export type Input = {
   press: number
   auto: boolean
   order?: Order
+  style?: { life: number; style: import('./content').BashStyle }
   pin?: boolean
   interact?: boolean
   edit?: number
@@ -199,6 +200,9 @@ export type Release = Vec & {
   arc?: number
   through?: Vec[]
   secondary?: Vec
+  /** Bit 0 spends a riposte, bit 1 a rally. Contact points are optional on a miss. */
+  technique?: 1 | 2 | 3
+  riposte?: Vec
 }
 export type Outcome = Side | 'draw' | null
 export type Summary = {

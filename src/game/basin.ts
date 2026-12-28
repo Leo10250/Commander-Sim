@@ -34,6 +34,7 @@ import {
   type Loot,
   type Mob,
   type Notice,
+  type RenownSource,
   type Scenario,
   type Structure,
   type TeamView,
@@ -41,7 +42,7 @@ import {
   type Zone,
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
-import { RANKS, SKILLS } from './skillRules'
+import { earnedRank, SKILLS, styleBlock } from './skillRules'
 import { activity } from './activity'
 import { Expeditions } from './expedition'
 import { keyVillage, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
@@ -212,22 +213,26 @@ export class Basin implements BasinView {
     team.gainAt = this.game.tick
     return true
   }
-  earn(h: Fighter, amount: number, parry = false) {
+  earn(h: Fighter, amount: number, source: RenownSource = 'strike') {
     if (h.back) return
     const t = this.teams[h.side]
-    if (parry) t.parries++
+    if (source === 'parry') t.parries++
     t.renown += amount
-    const m = RANKS.filter(min => t.renown >= min).length
+    const m = earnedRank(t.renown)
     t.horn = Math.min(100, t.horn + amount * 7)
     if (m > t.mastery) {
+      // Preserve the cause across coalesced frames and later notices on this tick.
+      const list = (t.promotions ??= [])
+      for (let rank = t.mastery; rank < m; rank++) list.push([this.game.tick, amount, source])
       t.mastery = m
       this.say(h.side, 'rankUp')
     }
   }
   horn(h: Fighter) {
     const t = this.teams[h.side]
-    if (t.horn < 100) return false
+    if (t.horn < 100 || h.hp <= 0 || h.back || h.slot !== -1 || h.horn > 0) return false
     t.horn = 0
+    if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
     if (t.plan.specialty === 'warlord') {
       for (const u of this.units(h.side))
         if (u.hp && !TYPES[u.kind].major && !u.recovering && dist2(h,u)<SKILLS.hornRadius**2) u.hp=Math.min(TYPES[u.kind].hp,u.hp+SKILLS.hornHeal)
@@ -364,7 +369,7 @@ export class Basin implements BasinView {
       source.merit += 5
       source.leaders++
     }
-    if(personal)this.earn(this.game.heroes[s], 4)
+    if(personal)this.earn(this.game.heroes[s], 4, 'commander')
   }
   fieldLimit(s: Side) {
     return this.game.size + (this.has(s, 'training') ? extraSlots(this.game.size) : 0)
@@ -423,10 +428,22 @@ export class Basin implements BasinView {
     graduate(this,s,candidates)
   }
 
-  command(h: Fighter, cmd: Input, angle: number) {
+  command(h: Fighter, cmd: Input, angle: number, attacking = false) {
     this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
+    if (cmd.style) {
+      const block = styleBlock(h, t, this.game.tick)
+      if (h.life !== cmd.style.life || block === 'commander') this.say(s, 'styleLife')
+      else if (block === 'rank') this.say(s, 'styleLocked')
+      else if (attacking || block === 'busy') this.say(s, 'styleBusy')
+      else if (block === 'combat') this.say(s, 'styleCombat')
+      else {
+        t.bashStyle = cmd.style.style
+        this.say(s, 'styleSet')
+      }
+      return
+    }
     if (cmd.order === 'follow') {
       t.pin = null
       if(cmd.recallAll)this.recall(s)

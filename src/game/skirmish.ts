@@ -16,6 +16,7 @@ import {
   structureFactor,
 } from './skillRules'
 import { rotateWounded } from './rotation'
+import { clearContact, frontShield, ordinary, pushBack, rallyShape, rallyTarget, readyJ } from './mastery'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import {
@@ -281,7 +282,7 @@ export class Skirmish {
     if ((u.coveredUntil ?? 0) > this.b.game.tick) power *= 0.81
     if ((u.kind === 'armored' || u.kind === 'drakeGuard') && Math.cos(facing(at, from) - at.dir) > 0.1)
       power *= 0.88
-    if (u.kind === 'shield' && Math.cos(facing(at, from) - at.dir) > 0.05) power *= 0.64
+    if (frontShield(u, from, at)) power *= 0.64
     if (
       u.kind === 'pike' &&
       'kind' in from &&
@@ -704,9 +705,12 @@ export class Skirmish {
       s = h.side,
       t = b.teams[s],
       other = foe(s)
-    const spec = attackShape(h, move),
+    const spec = attackShape(h, move, t.bashStyle),
       shot = spec.lane && move !== 'rush'
+    // A technique changes who gets caught, never siege reach or arc.
+    const structureSpec = move === 'bash' ? attackShape(h, move) : spec
     const whole = !h.back
+    if (whole) t.styleAt = g.tick + SKILLS.styleRest * 60
     const skill = whole ? t.plan.specialty : undefined
     const body = h.kind && h.slot >= 0 ? b.units(s)[h.slot] : undefined
     const role =
@@ -752,13 +756,13 @@ export class Skirmish {
       return ray(Math.max(-spec.lane, Math.min(spec.lane, side)))
     }
     const contactPoint = (post: Structure) => {
-      const aim = strikeContact(post, h, h.dir, spec.reach)
+      const aim = strikeContact(post, h, h.dir, structureSpec.reach)
       if (shot && !edgeOf(post)) {
         // The front surface of a round building can be a great deal nearer
         // than its centre. Sort the actual contact ahead of protected troops.
         return front(post, buildingRadius(post.kind))
       }
-      return inShape(h, h.dir, aim, spec, WALL_FACE) ? aim : contact(post, h)
+      return inShape(h, h.dir, aim, structureSpec, WALL_FACE) ? aim : contact(post, h)
     }
     let stop: Vec | undefined
     for (const post of b.buildings) {
@@ -779,7 +783,7 @@ export class Skirmish {
       const radius = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
       if (
         at &&
-        ((shot && !edgeOf(post)) || inShape(h, h.dir, at, spec, radius)) &&
+        ((shot && !edgeOf(post)) || inShape(h, h.dir, at, structureSpec, radius)) &&
         !this.blocked(h, at, s, post)
       )
         hits.push(post)
@@ -791,8 +795,11 @@ export class Skirmish {
     const campPoint = shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
     const camp = shot
       ? !!campPoint && (!stop || depth(campPoint) < depth(stop)) && !this.blocked(h, campPoint, s)
-      : inRange(CAMPS[other], CAMP_RADIUS)
-    const marked = shove || ((move === 'light' || move === 'heavy') && (shot || !whole))
+      : inShape(h, h.dir, CAMPS[other], structureSpec, CAMP_RADIUS) && !this.blocked(h, CAMPS[other], s)
+    const technique = move === 'light' ? readyJ(h, t, g.tick) : 0
+    if (technique & 1) t.riposte = undefined
+    if (technique & 2) t.rallyStrike = undefined
+    const marked = !!technique || shove || ((move === 'light' || move === 'heavy') && (shot || !whole))
     const from = marked ? shooter(h, whole ? h.life : b.units(s)[h.slot].serial) : undefined
     const pierces = shot && move === 'heavy'
     let end = stop ?? beyond
@@ -808,6 +815,23 @@ export class Skirmish {
     const direct = hits.slice(0, limit)
     let secondary: Vec | undefined
     let extraKill = 0
+    let riposte: Vec | undefined
+    // Decide openings against the pre-impact formation. Do not allow the
+    // first push (or a falling shield) to clear a second lane on this J.
+    const lead = technique ? direct.find((v) => !('id' in v)) : undefined
+    const opening =
+      lead && 'formation' in lead && ordinary(lead, h) && clearContact(b, h, lead) ? lead : undefined
+    const rally = technique & 2 ? rallyShape(h) : undefined
+    const follow =
+      shot &&
+      hits[1] &&
+      'formation' in hits[1] &&
+      (!stop || depth(hits[1]) < depth(stop)) &&
+      (!campPoint || depth(hits[1]) < depth(campPoint))
+        ? hits[1]
+        : undefined
+    const bonus = rally && opening ? rallyTarget(b, h, rally, direct, follow) : undefined
+    let opened = false
     for (const victim of direct) {
       if (shot && stop && depth(point(victim)) >= depth(stop)) break
       if (!('id' in victim) || victim.kind !== 'zombie') validHits++
@@ -823,6 +847,8 @@ export class Skirmish {
         outcome = 'site' in victim ? 'wall' : 'hit'
       }
       if ('formation' in victim) {
+        const push = (technique & 1) && victim === opening
+        if (victim === opening) opened = true
         const hurt = body && role ? power * contactPower(body, victim) : power
         if (this.hurt(victim, hurt, h, true)) kills++
         else {
@@ -844,6 +870,7 @@ export class Skirmish {
             victim.y += (Math.sin(angle) * knock) / steps
             if (!TYPES[victim.kind].air) b.constrain(victim, victim.side)
           }
+          if (push && pushBack(b, victim, h.dir)) riposte = { x: contactX, y: contactY }
           if (move === 'bash' || move === 'heavy') this.stop(victim, true)
           if (!this.locked(victim))
             victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
@@ -885,6 +912,14 @@ export class Skirmish {
       }
       if (pierces && health > victim.hp) through.push({ x: contactX, y: contactY })
     }
+    if (bonus && opened && bonus.hp > 0) {
+      // Credit a casualty, but no secondary stagger, knockback, renown or
+      // R income. Use the normal armor and wound path exactly once.
+      const hp = bonus.hp
+      secondary = { x: bonus.x, y: bonus.y }
+      extraKill = Number(this.hurt(bonus, power * SKILLS.rallyPower, h, true))
+      amount += hp - bonus.hp
+    }
     if (camp && (!(shot || ram) || !hits.length)) {
       const before = g.camps[other]
       g.campHit(other, ram ? 25 : Math.round(power * (shot ? 0.5 : 1)), h)
@@ -914,18 +949,23 @@ export class Skirmish {
         variant,
         outcome,
         amount,
+        ...(technique ? { technique } : {}),
+        ...(riposte ? { riposte } : {}),
         ...(secondary ? { secondary } : {}),
         ...(through.length ? { through } : {}),
-        ...(!shot ? { radius: spec.reach, arc: spec.arc } : {}),
+        ...(!shot ? { radius: (rally ?? spec).reach, arc: (rally ?? spec).arc } : {}),
       })
     }
     if (h.slot >= 0 && validHits) b.units(s)[h.slot].actionAt = b.game.tick
-    // The secondary strike already granted its own soldier merit.
+    // A soldier follow-through already granted its merit. A commander's
+    // additional contact only contributes to the kill tally.
     h.kills += kills + extraKill
     if (h.slot >= 0) b.units(s)[h.slot].merit += kills
     if (whole && (validHits || (camp && g.exposed[other]))) {
       b.earn(h, earnedKills + (move === 'heavy' || move === 'rush' ? 2 : 1))
-      if (skill === 'berserker' && move === 'heavy') {
+      // Simultaneous releases may trade. A defeated commander cannot use
+      // the later resolution of their own strike to cancel a fatal hit.
+      if (skill === 'berserker' && move === 'heavy' && h.hp > 0) {
         h.hp = Math.min(600, h.hp + SKILLS.rageHeal)
         t.rageUntil = g.tick + SKILLS.rageTime * 60
       }

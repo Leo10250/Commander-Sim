@@ -25,7 +25,7 @@ import {Office,buildingTools,type FieldCommand} from './office'
 import { Progress, progressMarkup } from './progress'
 import { join, pct, say, waveMax } from './insight'
 import { rate } from '../game/economy'
-import { reserveSize } from '../game/model'
+import { reserveSize, type Input } from '../game/model'
 import { perMinute } from './insight'
 import { supplyMarkup,SupplyCard } from './supply'
 import { SkillBar,skillMarkup } from './skills'
@@ -56,7 +56,7 @@ export class Hud {
   get sidebar(){return this.panels.some(p=>!p.hidden)}
   office?:Office
   finds?: Finds
-  issue?:(cmd:FieldCommand)=>void
+  issue?:(cmd:FieldCommand | Pick<Input,'style'>)=>void
   supply?:SupplyCard
   skills?:SkillBar
   switchSite() { this.progress?.switchSite() }
@@ -145,7 +145,7 @@ export class Hud {
         }))
       : null
     this.supply=size?new SupplyCard(this.root,me):undefined
-    this.skills=new SkillBar(this.root,me)
+    this.skills=new SkillBar(this.root,me,style=>this.issue?.({style}))
     const era = size
       ? SIDES.map((s) => {
           const el = find('.team.' + team(s) + ' .era-row')

@@ -1,8 +1,17 @@
-import type { Frame, Side } from '../game/model'
+import { foe, type Frame, type Side } from '../game/model'
 import { t } from '../i18n'
+import { readyJ, rallyWindow } from '../game/mastery'
 import { miniFigure } from './basinArt'
 import { join, say } from './insight'
-import { bodyHint, bodyLock, promotionLine, Promotions, rankLabel, rankProgress } from './combatCard'
+import {
+  bodyHint,
+  bodyLock,
+  promotionLine,
+  Promotions,
+  rankLabel,
+  rankProgress,
+  timeLeft,
+} from './combatCard'
 
 export const portraitMarkup = `
   <div class="hero-badge" aria-hidden="true"><span></span><i></i><i></i><i></i></div>
@@ -20,6 +29,12 @@ const write = (el: HTMLElement, text: string) => {
  * portrait need only be redrawn when the body or the actual kit changes. */
 export class CombatPortrait {
   private changes = new Promotions()
+  private round = -1
+  private lastTick = -1
+  private shown = 0
+  private until = 0
+  private result = ''
+  private opening = 0
   private body = ''
   private badge: HTMLElement
   private picture: HTMLElement
@@ -48,7 +63,7 @@ export class CombatPortrait {
     if (!team) return
     const waiting = h.back > 0 && !h.hp
     const body = h.back ? h.kind : team.plan.weapon
-    const key = [body, team.era, team.plan.armor, !!h.back].join('/')
+    const key = [body, team.era, team.plan.armor, !!h.back, h.back ? 0 : team.mastery].join('/')
     if (key !== this.body) {
       this.body = key
       this.picture.innerHTML = miniFigure(
@@ -58,12 +73,45 @@ export class CombatPortrait {
         team.era,
         !h.kind,
         h.kind ? undefined : team.plan,
+        h.back ? 0 : team.mastery,
       )
       this.badge.classList.toggle('waiting', waiting)
     }
     const mastery = String(h.back ? 0 : team.mastery)
     if (this.strip.dataset.rank !== mastery) this.strip.dataset.rank = mastery
-    const promotion = this.changes.sample(f.round, f.tick, team.mastery, !h.back && h.hp > 0)
+    const ready = readyJ(h, team, f.tick)
+    const fresh = f.round !== this.round || f.tick < this.lastTick || f.tick - this.lastTick >= 90
+    if (fresh || h.back) {
+      this.round = f.round
+      this.shown = this.until = this.opening = 0
+    }
+    this.lastTick = f.tick
+    for (const r of f.releases) {
+      if (r.side !== me || !r.technique || r.seq <= this.shown || r.serial !== h.life) continue
+      this.shown = r.seq
+      if (fresh || h.back) continue
+      this.until = r.tick + 82
+      this.result = r.secondary
+        ? r.riposte
+          ? say('Pushed · +1 hit', '击退 · 追加命中')
+          : say('Rally · +1 hit', '集结一击 · 追加命中')
+        : r.riposte
+          ? say('Riposte · Pushed', '反击 · 已击退')
+          : r.outcome === 'miss'
+            ? say('J missed', '轻击未命中')
+            : r.technique & 2
+              ? say('Rally · No extra hit', '集结一击 · 未追加命中')
+              : say('Riposte · No push', '反击 · 未击退')
+    }
+    const canRally = !h.back && h.hp > 0 && !h.horn && team.mastery >= 3 && team.horn >= 100
+    if (canRally && rallyWindow(h, f.armies[foe(me)])) this.opening = f.tick + 13
+    const hint = canRally && this.opening > f.tick
+    if (this.strip.hasAttribute('data-rally-aim') !== hint) this.strip.toggleAttribute('data-rally-aim', hint)
+    // A parry can earn II and prime J on the very same tick. Show the
+    // deadline, then the actual contact, then explain the promotion.
+    const canAnnounce = !h.back && h.hp > 0 && !ready && f.tick >= this.until
+    const promotion = this.changes.sample(f.round, f.tick, team.mastery, canAnnounce)
+    if (this.strip.dataset.readyJ !== String(ready)) this.strip.dataset.readyJ = String(ready)
     if (this.strip.dataset.promotion !== String(promotion)) this.strip.dataset.promotion = String(promotion)
     write(
       this.name,
@@ -81,7 +129,24 @@ export class CombatPortrait {
     }
     if (this.hint.hidden !== !!promotion) this.hint.hidden = !!promotion
     const exposed = team.major === h.slot ? (team.majorState.openUntil - f.tick) / 60 : 0
-    write(this.hint, h.back ? bodyHint(h, auto, bodyLock(f, me), exposed) : rankProgress(team))
-    write(this.promotion, promotion ? promotionLine(promotion, team.mastery) : '')
+    const prompt = ready
+      ? join(
+          ready === 3
+            ? say('J push +1', 'J 击退 + 追击')
+            : ready === 1
+              ? say('Riposte · J push', '反击 · J 击退')
+              : say('Rally · J +1 target', '集结一击 · J 多击一人'),
+          timeLeft(((ready & 1 ? team.riposte! : team.rallyStrike!) - f.tick) / 60),
+        )
+      : ''
+    const opportunity = hint ? say('R → J · Group in reach', 'R 后轻击 · 前方有多名敌兵') : ''
+    const outcome = this.until > f.tick ? this.result : ''
+    write(
+      this.hint,
+      h.back
+        ? bodyHint(h, auto, bodyLock(f, me), exposed)
+        : prompt || outcome || opportunity || rankProgress(team),
+    )
+    write(this.promotion, promotion ? promotionLine(promotion, team) : '')
   }
 }

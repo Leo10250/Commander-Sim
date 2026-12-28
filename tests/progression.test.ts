@@ -174,7 +174,7 @@ test('the opponent can deny a recovery, and a salvaged relic only fires on one r
 
 test('combat experience and horn are personal, no experience on a temporary soldier, rematch resets', () => {
   const { b, game, blue, red, hero, input, tick } = field()
-  b.earn(hero, 8, true)
+  b.earn(hero, 8, 'parry')
   assert.equal(blue.mastery, 1)
   assert.equal(blue.parries, 1)
   input({ press: Button.horn })

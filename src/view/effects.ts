@@ -11,6 +11,7 @@ import {
   clamp,
   foe,
   guardRadius,
+  isWinding,
   type Effect,
   type Fighter,
   type Frame,
@@ -23,10 +24,11 @@ import { orderCue } from './orderCue'
 import { escapeCue } from './majorFX'
 import { fieldDetails, hostileWarnings } from './basinFX'
 import { ReleaseLayer } from './releaseArt'
+import { bashFootprint, readyMarks } from './masteryArt'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
 import { say } from './insight'
 import { attackShape } from '../game/weapons'
-import { TYPES } from '../game/content'
+import { BASH_STYLES, TYPES, type BashStyle } from '../game/content'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
 
@@ -55,6 +57,7 @@ function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1)
 export class Effects {
   private g: Brush
   private items: Active[] = []
+  private fxTick = -1
   private releases = new ReleaseLayer()
   private shakeUntil = 0
   private feedback:Feedback
@@ -64,12 +67,23 @@ export class Effects {
   }
   clear() {
     this.items = []
+    this.fxTick = -1
     this.releases.clear()
     this.shakeUntil = 0
   }
 
   add(f: Frame, self: Side, now: number) {
-    if (!this.releases.accept(f, now)) return
+    // A repeated snapshot can carry the same Q or horn. Record even
+    // the join tick, whose old releases we deliberately skip.
+    const live = this.releases.accept(f, now)
+    const duplicate = f.tick === this.fxTick
+    this.fxTick = f.tick
+    if (!live) {
+      this.items.length = 0
+      this.shakeUntil = 0
+      return
+    }
+    if (duplicate) return
     for (const e of f.fx) {
       if ((e.kind === 'hit' && e.side === self) || e.kind === 'parry' || e.kind === 'heavy')
         this.shakeUntil = now + 105
@@ -80,14 +94,16 @@ export class Effects {
     return Math.max(0, this.shakeUntil - now) * 0.05 * Math.sin(now * 0.37)
   }
 
-  private threat(h: Fighter, mine: boolean, z: number) {
+  private threat(h: Fighter, mine: boolean, z: number, style?: BashStyle) {
     const g = this.g
     g.save()
     g.translate(h.x, h.y * TILT)
     g.scale(1, TILT)
     g.rotate(h.dir)
     const danger = mine ? '#fff1a0' : red
-    if (h.act === 'heavy' || h.act === 'rush' || h.act === 'windup') {
+    if (h.act === 'bash' && style && isWinding(h)) {
+      bashFootprint(g, style, mine, z, true)
+    } else if (h.act === 'heavy' || h.act === 'rush' || h.act === 'windup') {
       const rush = h.act === 'rush'
       const spec = attackShape(h, rush ? 'rush' : 'heavy')
       const t = h.act === 'windup' ? h.time * 0.9 : rush ? h.time / spec.wind : 0.29 + (0.71 * h.time) / spec.wind
@@ -142,11 +158,22 @@ export class Effects {
     g.restore()
   }
 
-  private effect(e: Active, ms: number, reduced: boolean) {
+  private effect(e: Active, ms: number, reduced: boolean, scale: number, seat?: Side) {
     const g = this.g
     const c = colors[e.side],
       l = lights[e.side]
     g.save()
+    if (seat !== undefined && e.kind === 'bash') {
+      // Keep the actual released style through a skipped frame or death.
+      g.translate(e.x, e.y * TILT)
+      g.scale(1, TILT)
+      g.rotate(e.dir)
+      if (!reduced && scale >= .7) g.globalAlpha = clamp((245 - ms) / 100, 0, 1)
+      const style = BASH_STYLES[e.amount] ?? 'standard'
+      bashFootprint(g, style, seat === e.side, scale, false)
+      g.restore()
+      return
+    }
     g.translate(e.x, e.y * TILT - 7)
     const u = clamp(ms / 265, 0, 1)
     g.globalAlpha = 1 - u
@@ -312,7 +339,12 @@ export class Effects {
       }
     if (f.basin) {
       fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar})
-      targeting(g, heroes[me], f.basin.zones, scale)
+      const actor = heroes[me]
+      // Auto can retain an aim point at the victim's pre-push position.
+      const spent = actor.guide && actor.slot === -1 && f.releases.some(
+        e => e.technique && e.side === me && e.slot === actor.slot && e.serial === actor.life,
+      )
+      if (!spent) targeting(g, actor, f.basin.zones, scale)
     }
     if(f.basin)orderCue(g,f,me,heroes[me],scale,reduced)
     const axe = f.chops[foe(me)]
@@ -349,15 +381,21 @@ export class Effects {
     for (const side of SIDES) {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
-      this.threat(hero, me === side, scale)
+      const bash = f.basin && !hero.back && hero.act === 'bash'
+        ? f.basin.teams[side].bashStyle ?? 'standard'
+        : undefined
+      // Ground targeting is shared. Do not shift a Q with local movement prediction.
+      this.threat(bash ? f.heroes[side] : hero, me === side, scale, bash)
       const released = f.releases.some(e=>e.side===side && e.slot===hero.slot && e.variant!=='impact')
-      if (side === me && !released && !locks[side] && !['block','dash','stagger','heavy','windup','rush'].includes(hero.act))
+      if (side === me && !released && !locks[side] && !bash &&
+          !['block','dash','stagger','heavy','windup','rush'].includes(hero.act))
         weaponCue(g,hero,scale)
     }
     this.items = this.items.filter((e) => now - e.start < 800)
     for (const e of this.items) {
       const ms = now - e.start
-      if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry') this.effect(e, ms, reduced)
+      if (ms < 275 || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry')
+        this.effect(e, ms, reduced, scale, f.basin ? me : undefined)
     }
     if (f.basin) hostileWarnings(g, f, me, scale, reduced)
     const reaction=escapeCue(f,me)
@@ -391,6 +429,8 @@ export class Effects {
       const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
       const x = ox + hero.x * scale,
         y = oy + hero.y * TILT * scale - Math.max(26, (tall ? 45 : 32) * scale)
+      if (f.basin && x > 0 && x < w && y > 0 && y < h)
+        readyMarks(g, f.basin.teams[s], f.tick, hero, heroes[foe(s)], s === me, x, y)
       if(locks[s]?.state==='exposed')
         this.label(x,oy+hero.y*TILT*scale+31,say('Exposed','破绽'),'#ffc897',14)
       if (s === me) {
@@ -483,14 +523,25 @@ export class Effects {
         g.fillStyle = colors[s]
         g.fillRect(x - 41, y + 2, (f.camps[s] / CAMP_HP) * 82, 5)
       }
-    for (const e of this.items) {
-      const age = (now - e.start) / 800
-      if (e.kind !== 'hit' && !notices.includes(e.kind)) continue
-      const x = ox + e.x * scale
-      const y = oy + e.y*TILT*scale - Math.max(48,39*scale) - Math.sqrt(age) * 50
+    // A parry can be immediately followed by the horn. Keep the newest
+    // message nearest its actor and move older captions above it in screen
+    // pixels, including at minimum zoom. No extra animation in reduced mode.
+    const captions: { x: number; y: number; width: number }[] = []
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const e = this.items[i]
+      const damage = e.kind === 'hit'
+      if (!damage && !notices.includes(e.kind)) continue
+      const age = clamp((now - e.start) / 800, 0, 1)
+      const label = damage ? '−' + e.amount : text(e.kind)
+      const x = ox + e.x * scale + (damage ? (Math.cos(e.dir) < 0 ? -30 : 30) : 0)
+      const width = label.length * (/[^\x00-\x7F]/.test(label) && !damage ? 9 : 6) + 4
+      let y = oy + e.y * TILT * scale - Math.max(48, 39 * scale) - (damage ? 0 : 15)
+      if (!reduced) y -= Math.sqrt(age) * 50
+      for (const c of captions)
+        if (Math.abs(c.x - x) < c.width + width && Math.abs(c.y - y) < 23) y = c.y - 23
+      captions.push({ x, y, width })
       g.globalAlpha = clamp(2.4 - 2.4 * age, 0, 1)
-      if (e.kind === 'hit') this.label(x + (Math.cos(e.dir)<0?-30:30), y, '−' + e.amount, e.side === me ? '#ffb9a5' : '#fffcea', 18)
-      else this.label(x, y - 15, text(e.kind), gold, 17)
+      this.label(x, y, label, damage ? e.side === me ? '#ffb9a5' : '#fffcea' : gold, damage ? 18 : 17)
     }
     g.globalAlpha = 1
   }

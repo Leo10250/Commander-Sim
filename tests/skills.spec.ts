@@ -71,8 +71,8 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
     h,
     `
     b.creatures=[]
-    Object.assign(blue,{mastery:3,renown:36,horn:100,asset:'emitter',assetSlot:-1})
-    Object.assign(red,{mastery:3,renown:36,horn:100,asset:'device',assetSlot:-1})
+    Object.assign(blue,{mastery:3,renown:92,horn:100,asset:'emitter',assetSlot:-1})
+    Object.assign(red,{mastery:3,renown:92,horn:100,asset:'device',assetSlot:-1})
     Object.assign(red.plan,{specialty:'ranger',weapon:'bow'})
     g.weapon='bow'
     setTimeout(()=>battle.hitHero(g,h,9000,0,"heavy"),14000)
@@ -87,13 +87,14 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   await Promise.all([inspect(h, 'host'), inspect(g, 'guest')])
   await button(h, 'bash').hover()
   await expect(tip(h)).toContainText('Guardian')
-  await expect(tip(h)).toContainText('64 damage')
+  await expect(tip(h)).toContainText('42 damage')
+  await expect(tip(h)).toContainText('Cooldown 3s')
   await button(h, 'rush').hover()
   await expect(tip(h)).toContainText('UFO emitter')
   await expect(tip(h)).toContainText('Troops 58')
   await expect(tip(h)).toContainText('Hero 138')
   await expect(tip(h)).toContainText('Buildings 156')
-  await expect(tip(h)).toContainText('4.8s')
+  await expect(tip(h)).toContainText('Cooldown 6s')
   await h.keyboard.press('e')
   await expect(tip(h)).not.toContainText('UFO emitter')
   await h.keyboard.press('r')

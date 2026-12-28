@@ -288,6 +288,7 @@ export const NOTICES = [
   'repelled',
   'siteReward',
   'rankUp',
+  'styleSet', 'styleLocked', 'styleCombat', 'styleBusy', 'styleLife',
   'needLand',
   'noSquad',
   'occupied',
@@ -357,6 +358,12 @@ export type Rescue = {
   veteran?: number
   fought: boolean
 }
+export const BASH_STYLES = ['standard', 'sweep', 'thrust'] as const
+export type BashStyle = (typeof BASH_STYLES)[number]
+export const RENOWN_SOURCES = ['strike','parry','commander','rescue','wagon','discovery','boss','beast','sentry'] as const
+export type RenownSource = (typeof RENOWN_SOURCES)[number]
+export type Promotion = [at: number, gain: number, source: RenownSource]
+
 export type TeamView = {
   evacuation?: Evacuation
   household?: 'wagon' | 'market'
@@ -383,6 +390,11 @@ export type TeamView = {
   advanceAt: number
   completion: { at: number; kind: Building; repair: boolean } | null
   mastery: number
+  promotions?: Promotion[]
+  riposte?: number
+  rallyStrike?: number
+  bashStyle?: BashStyle
+  styleAt?: number
   rageUntil: number
   renown: number
   horn: number

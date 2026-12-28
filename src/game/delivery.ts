@@ -4,7 +4,7 @@ import { Button, FIELD, neutral, type Input } from './model'
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 22
+export const PROTOCOL = 23
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
@@ -46,6 +46,7 @@ const integer = (v: number, max = MAX_ID) => Number.isInteger(v) && v >= 0 && v 
 export const mutation = (cmd: Input) =>
   !!(
     cmd.order ||
+    cmd.style ||
     cmd.discover ||
     cmd.works ||
     cmd.project ||

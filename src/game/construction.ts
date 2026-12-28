@@ -880,7 +880,7 @@ export class Construction {
         t.research.blood = t.research.until = 0
       }
       if (site.name === 'wagon' || site.name === 'smithy') b.expeditions.convert(i, s)
-      b.earn(b.game.heroes[s], 3)
+      b.earn(b.game.heroes[s], 3, site.name === 'wagon' ? 'wagon' : 'discovery')
     }
     b.say(s, 'siteReward')
   }

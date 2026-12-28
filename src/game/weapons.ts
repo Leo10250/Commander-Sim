@@ -1,5 +1,5 @@
 import { MOVES, RUN_SPEED, RUSH_WIDTH, dist2, type Fighter, type Strike, type Vec } from './model'
-import { TYPES, type Kind, type TeamView } from './content'
+import { TYPES, type Kind, type TeamView, type BashStyle } from './content'
 
 // The same turret rate for AI at 30 Hz and direct control at 60 Hz.
 // Preserve a small alignment tolerance while crossing the ±π seam.
@@ -83,8 +83,17 @@ export function bodyAction(kind: Kind, team?: TeamView, powered = false, hp = TY
   }
 }
 
-export function attackShape(h: Pick<Fighter, 'back' | 'kind' | 'weapon'>, move: Strike) {
+export function attackShape(h: Pick<Fighter, 'back' | 'kind' | 'weapon'>, move: Strike, style: BashStyle = 'standard') {
   const spec = { ...MOVES[move], lane: move === 'rush' ? RUSH_WIDTH : 0 }
+  if (move === 'bash' && !h.back) {
+    if (style === 'sweep') {
+      spec.reach *= 0.8
+      spec.arc *= 1.3
+    } else if (style === 'thrust') {
+      spec.reach *= 1.4
+      spec.arc *= 0.55
+    }
+  }
   if (move === 'rush' || move === 'bash') return spec
   const light = move === 'light'
   if (h.back && h.kind) {

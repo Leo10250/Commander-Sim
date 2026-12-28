@@ -269,7 +269,7 @@ export class Encounters {
     if (!saved.length) return
     b.bites = b.bites.filter((k) => k.by !== id)
     b.teams[s].rescues += saved.length
-    if(personal)b.earn(b.game.heroes[s], saved.length * 2)
+    if(personal)b.earn(b.game.heroes[s], saved.length * 2, 'rescue')
     b.say(s, 'saved')
     if (soldier) {
       soldier.merit += saved.length * 3
@@ -310,7 +310,7 @@ export class Encounters {
         for (const side of SIDES)
           if (state.engaged[side] >= m.max * 0.12) {
             b.award(side, 'bossSlain', m.id)
-            if(personal || side!==s)b.earn(b.game.heroes[side], 5)
+            if(personal || side!==s)b.earn(b.game.heroes[side], 5, 'boss')
           }
       const discovery=champions[kind]
       const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
@@ -341,7 +341,7 @@ export class Encounters {
           }
         }
     }
-    if (hero && kind !== 'zombie') b.earn(b.game.heroes[s], 1)
+    if (hero && kind !== 'zombie') b.earn(b.game.heroes[s], 1, kind === 'guard' ? 'sentry' : 'beast')
     return true
   }
   // Each incursion reserves half of the shared total. In an otherwise

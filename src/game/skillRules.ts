@@ -4,7 +4,17 @@ import { attackShape } from './weapons'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
 export const RANKS = [6, 16, 32] as const
+export function earnedRank(renown: number) {
+  let rank = 0
+  while (rank < RANKS.length && renown >= RANKS[rank]) rank++
+  return rank
+}
 export const SKILLS = {
+  styleRest: 5,
+  rallyScale: 1.25,
+  rallyPower: 0.5,
+  riposteTime: 1.5,
+  ripostePush: 24,
   dodgeTime: 0.18,
   evade: 0.22,
   parryLock: 0.45,
@@ -36,17 +46,23 @@ export const SKILLS = {
   stolenPower: 78,
   trapStun: 1.6,
 } as const
+export function styleBlock(h: Fighter, t: TeamView, tick: number) {
+  if (!h.hp || h.back > 0 || h.slot !== -1) return 'commander'
+  if (t.mastery < 2) return 'rank'
+  if (h.act !== 'idle') return 'busy'
+  if ((t.styleAt ?? 0) > tick) return 'combat'
+}
+
 export type Skill = 'attack' | 'block' | keyof typeof CD
 export function cooldown(id: Skill, h: Fighter, t?: TeamView) {
   const assassin = !h.back && t?.plan.specialty === 'assassin'
-  const elite = !h.back && t?.mastery === 3
   switch (id) {
     case 'dash':
       return assassin ? 0.24 : CD.dash
     case 'bash':
-      return (elite ? 2.3 : CD.bash) * (assassin ? 0.76 : 1)
+      return CD.bash * (assassin ? 0.76 : 1)
     case 'rush':
-      return elite ? 4.8 : CD.rush
+      return CD.rush
     case 'horn':
       return CD.horn
     case 'block':
@@ -66,8 +82,7 @@ export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, t
   if (!t) return move === 'light' ? LIGHT_VS_ARMOR : spec.damage
   let power = spec.damage
   if (!h.back) {
-    if (t.mastery >= 1) power *= 1.1
-    if (move === 'bash' && t.plan.specialty === 'guardian') power *= t.mastery === 3 ? 2.25 : 1.6
+    if (move === 'bash' && t.plan.specialty === 'guardian') power *= 1.6
     if (move === 'heavy' && t.rageUntil > tick) power *= SKILLS.ragePower
   }
   return Math.round(power)
@@ -83,7 +98,7 @@ export function structureFactor(h: Fighter, shot: boolean) {
 }
 export function hitLimit(h: Fighter, move: Strike) {
   return move === 'light'
-    ? attackShape(h, move).lane || (h.kind && TYPES[h.kind].attack==='ram')
+    ? attackShape(h, move).lane || (h.kind && TYPES[h.kind].attack === 'ram')
       ? 1
       : h.weapon === 'greatsword'
         ? 4

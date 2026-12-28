@@ -1,9 +1,10 @@
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
+import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
-import { armoring, cooldown, recovery, SKILLS } from './skillRules'
+import { armoring, cooldown, recovery, SKILLS, styleBlock } from './skillRules'
 import { Basin } from './basin'
-import { TYPES, duration, type Scenario } from './content'
+import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
 import { bodyGuide } from './aim'
 import { attackShape, bodyAction, controlledSpeed, inShape, steerTank } from './weapons'
 import { contact, WALL_FACE } from './rampart'
@@ -99,6 +100,7 @@ function memory() {
     knockY: 0,
     sinceHit: 0,
     dashHeading: 0,
+    freshDash: false,
     attack: 0,
     attackBuffer: 0,
     attackAim: undefined as Pick<Input,'aim'|'ground'>|undefined,
@@ -197,7 +199,13 @@ export class Battle {
   }
 
   emit(kind: FxKind, side: Side, at: Vec, dir = 0, amount = 0) {
-    if ((kind === 'fall' && this.fx.length >= 12) || this.fx.length >= 60) return
+    if (kind === 'fall' && this.fx.length >= 12) return
+    if (this.fx.length >= 60) {
+      if (kind !== 'bash' && kind !== 'horn') return
+      const index = this.fx.findIndex(f => f.kind !== 'bash' && f.kind !== 'horn')
+      if (index < 0) return
+      this.fx.splice(index, 1)
+    }
     this.fx.push({ kind, side, x: Math.round(at.x), y: Math.round(at.y), dir, amount })
   }
 
@@ -237,8 +245,16 @@ export class Battle {
     if (def.hp <= 0) return 'miss' as const
     const m = this.mem[def.side]
     const attackSide = foe(def.side)
+    const team = this.basin?.teams[def.side]
+    const hostile = damage > 0 && (!('side' in from) || from.side !== def.side)
+    if (team && hostile && !def.back) team.styleAt = this.tick + SKILLS.styleRest * 60
     if (def.invuln > 0) {
-      if (strike && def.act === 'dash') this.emit('perfect', def.side, def)
+      if (def.act === 'dash' && def.time < SKILLS.dodgeTime && hostile && m.freshDash &&
+          (strike || !m.infantryGrace)) {
+        m.freshDash = false
+        if (team) primeRiposte(def, team, this.tick)
+        this.emit('perfect', def.side, def)
+      }
       return 'evade' as const
     }
     if (!strike && m.infantryGrace > 0) return 'evade' as const
@@ -249,7 +265,8 @@ export class Battle {
         def.stamina = Math.min(100, def.stamina + STAMINA.parry)
         def.parry = SKILLS.parryLock
         def.invuln = SKILLS.counterGrace
-        this.basin?.earn(def, 3, true)
+        this.basin?.earn(def, 3, 'parry')
+        if (team && hostile) primeRiposte(def, team, this.tick)
         if (strike && strike !== 'chop' && strike !== 'special' && strike!=='projectile') this.interrupt(this.heroes[attackSide])
         else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
@@ -282,7 +299,7 @@ export class Battle {
       const t = this.basin.teams[def.side]
       const armor = armoring(t.plan.armor)
       damage = Math.round(
-        damage * armor * (t.mastery >= 2 ? 0.91 : 1) * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
+        damage * armor * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
     }
     if(this.basin&&def.slot>=0&&damage>0){
@@ -368,8 +385,11 @@ export class Battle {
       }
       return
     }
-    if (!this.basin || move === 'rush' || (move === 'bash' && (!h.kind || TYPES[h.kind].attack==='melee')) || (!h.back && h.weapon !== 'bow'))
-      this.emit(move, h.side, h, h.dir, h.chain)
+    const empowered = move === 'light' && this.basin && readyJ(h, this.basin.teams[h.side], this.tick)
+    if (!empowered && (!this.basin || move === 'rush' || (move === 'bash' && (!h.kind || TYPES[h.kind].attack==='melee')) || (!h.back && h.weapon !== 'bow')))
+      this.emit(move, h.side, h, h.dir, move === 'bash'
+        ? BASH_STYLES.indexOf(!h.back && this.basin?.teams[h.side].bashStyle || 'standard')
+        : h.chain)
     if (this.basin) {
       this.basin.interactStrike(h, move, power)
       if (move === 'rush' && h.act === 'rush') this.dashRush(h)
@@ -489,7 +509,8 @@ export class Battle {
       const dead = !h.hp && !(action.order || action.pin || action.dispatch)
       const failure = action.rejection ?? (dead ? 'expiredOrder' : undefined)
       if (!failure) {
-        this.basin?.command(h,action,action.aim??angle)
+        const attacking = !!(m.attack || press & (Button.attack | Button.bash | Button.rush) || held & Button.attack)
+        this.basin?.command(h,action,action.aim??angle,attacking)
         if (action.order && this.size) this.army.command(h,action.order,this.tick)
       }
       if (action.ticket) seat.confirm(action.ticket, this.tick,
@@ -586,7 +607,8 @@ export class Battle {
         if (this.spend(h, STAMINA.dash)) {
           if(h.kind!=='tank')h.dir = m.dashHeading
           h.dash = cooldown('dash',h,team)
-          h.invuln = SKILLS.evade
+          m.freshDash = !h.invuln
+          h.invuln = Math.max(h.invuln, SKILLS.evade)
           change(h, 'dash')
           this.emit('dash', h.side, h, h.dir)
         }
@@ -638,6 +660,9 @@ export class Battle {
         else this.light(h)
       }
     }
+    // Starting a hostile action also counts if guarding later cancels it.
+    if (team && !h.back && !h.time && (h.act === 'windup' || isStrike(h.act)))
+      team.styleAt = this.tick + SKILLS.styleRest * 60
     h.moving = !committed && move && movementFactor(h) > 0
     if (h.act === 'dash') {
       const bearing=h.kind==='tank'?m.dashHeading:h.dir
@@ -691,6 +716,7 @@ export class Battle {
     this.clearHeld(s)
     const enemy = this.heroes[foe(s)]
     if (initial) {
+      if (this.basin) expireJ(this.basin.teams[s], Infinity)
       h.downs++
       h.back = RETURN_TIME
       this.emit('defeat', s, h)
@@ -806,28 +832,38 @@ export class Battle {
     const camp = CAMPS[0]
     const victim = this.army.closest(0, h, 145)
     const destination = this.basin?.botOrder(cmd) ?? camp
-    const obstacle = this.basin?.buildings.find((b) => b.hp && b.owner === 0 && dist2(contact(b,h),h) < 124 ** 2)
+    const obstacle = this.basin?.buildings.find(
+      (b) => b.hp && b.owner === 0 && dist2(contact(b, h), h) < 124 ** 2,
+    )
     const neutralEnemy = this.basin?.creatures.find((m) => m.hp && dist2(m, h) < 132 ** 2)
-    const path=this.basin && waypoint(h,destination,this.basin.freeze)
-    const route = this.basin && path ? aroundAllies(h,this.basin.navigation.walk(h,path,1),this.basin,1) : camp
-    const target = this.basin?.botReturning ? route :
-      (player.hp && dist2(h, player) < 265 ** 2) || !this.size
+    const path = this.basin && waypoint(h, destination, this.basin.freeze)
+    const route =
+      this.basin && path ? aroundAllies(h, this.basin.navigation.walk(h, path, 1), this.basin, 1) : camp
+    const target = this.basin?.botReturning
+      ? route
+      : (player.hp && dist2(h, player) < 265 ** 2) || !this.size
         ? player
-        : (victim ?? neutralEnemy ?? (obstacle?contact(obstacle,h):route))
-    if(this.basin?.botReturning) {
-      cmd.aim = facing(h,route)
-      cmd.dx=Math.cos(cmd.aim)*this.basin.practice.pace
-      cmd.dy=Math.sin(cmd.aim)*this.basin.practice.pace
-      if (victim && !h.dash && h.stamina>=30) cmd.press |= Button.dash
-      this.input(1,cmd)
+        : (victim ?? neutralEnemy ?? (obstacle ? contact(obstacle, h) : route))
+    if (this.basin?.botReturning) {
+      cmd.aim = facing(h, route)
+      cmd.dx = Math.cos(cmd.aim) * this.basin.practice.pace
+      cmd.dy = Math.sin(cmd.aim) * this.basin.practice.pace
+      if (victim && !h.dash && h.stamina >= 30) cmd.press |= Button.dash
+      this.input(1, cmd)
       return
     }
     if (this.basin) cmd.auto = true
     const angle = facing(h, target)
     const d = Math.sqrt(dist2(h, target))
-    const walking=this.basin && target===route
-    const speed=walking?this.basin!.practice.pace:1
-    const move = d > (target === camp ? 95 : walking?(route!==destination?4:28):51) ? speed : d < 36 && !walking ? -0.5 : 0
+    const walking = this.basin && target === route
+    const speed = walking ? this.basin!.practice.pace : 1
+    const team = this.basin?.teams[1]
+    const learned = !h.back && team?.bashStyle && !h.bash && (target === victim || target === player)
+    const reach = learned ? attackShape(h, 'bash', team.bashStyle).reach : 0
+    let stopAt = learned ? Math.min(51, reach - 3) : 51
+    if (target === camp) stopAt = 95
+    else if (walking) stopAt = route === destination ? 28 : 4
+    const move = d > stopAt ? speed : d < 36 && !walking ? -0.5 : 0
     const strafe = d < 125 && !walking ? Math.sin(this.tick / 35) * 0.41 : 0
     cmd.dx = Math.cos(angle) * move - Math.sin(angle) * strafe
     cmd.dy = Math.sin(angle) * move + Math.cos(angle) * strafe
@@ -841,13 +877,31 @@ export class Battle {
       cmd.held |= Button.block
     }
     if (!h.horn && this.size && d < 240) cmd.press |= Button.horn
-    if (h.act === 'idle' && !this.botGuard && this.tick >= this.botNext) {
+    // With Auto, control may start the next J on the very tick recovery
+    // ends. Reserve that legal opening for Q instead of waiting for idle.
+    const rested = h.act === 'light' && h.time >= MOVES.light.wind + recovery(h, 'light', team)
+    if (
+      learned &&
+      d < reach &&
+      (h.act === 'idle' || rested) &&
+      !this.botGuard &&
+      !this.botHold &&
+      this.tick >= this.botNext
+    ) {
+      cmd.press |= Button.bash
+      this.botNext = this.tick + 29
+    } else if (h.act === 'idle' && !this.botGuard && this.tick >= this.botNext) {
       if (!walking && d > 95 && d < 204 && !h.rush && !h.back) {
         cmd.press |= Button.rush
         this.botNext = this.tick + 82
-      } else if ((!walking||destination===camp) && d < (target === camp ? 120 : 78)) {
+      } else if ((!walking || destination === camp) && d < (target === camp ? 120 : 78)) {
         const turn = this.botStep++ % 7
-        if (turn === 3 && !h.bash && target === player && d < MOVES.bash.reach) {
+        if (
+          turn === 3 &&
+          !h.bash &&
+          target === player &&
+          d < attackShape(h, 'bash', team?.bashStyle).reach
+        ) {
           cmd.press |= Button.bash
           this.botNext = this.tick + 29
         } else if ((turn === 2 || turn === 6) && target === player) {
@@ -865,6 +919,10 @@ export class Battle {
         }
       }
     }
+    if (team && walking && !mutation(cmd) && !cmd.press && !cmd.held && this.tick % 60 === 0) {
+      if (!team.bashStyle && !styleBlock(h, team, this.tick))
+        cmd.style = { life: h.life, style: h.weapon === 'bow' || h.weapon === 'spear' ? 'thrust' : 'sweep' }
+    }
     this.input(1, cmd)
   }
 
@@ -872,6 +930,7 @@ export class Battle {
     if (this.outcome !== null) return
     this.tick++
     this.feed.expire(this.tick)
+    if (this.basin) for (const t of this.basin.teams) expireJ(t, this.tick)
     if (solo) this.bot()
     // A contested discovery can be claimed only once. Resolve equal-tick
     // attempts using a shared rotating initiative rather than host order.
@@ -886,6 +945,7 @@ export class Battle {
       this.inputs[s].pin = this.inputs[s].interact = undefined
       this.inputs[s].expect = this.inputs[s].project = undefined
       this.inputs[s].discover=undefined
+      this.inputs[s].style = undefined
       this.inputs[s].works = this.inputs[s].dispatch = undefined
       this.inputs[s].recallAll = undefined
     }
@@ -929,6 +989,9 @@ export class Battle {
     if (switched) this.army.updateCamps(this)
     if(this.tick%2)this.basin?.land.safety.sampleHeroes()
     if(this.basin) for (const s of SIDES) {
+      // Keep squad previews consistent with losses, transfers and waves on
+      // this very step, including a terminal step between flag samples.
+      this.basin.teams[s].ground = this.basin.onGround(s)
       if(!this.army.reserves[s])this.basin.record[s].empty??=this.tick
     }
     const a = this.size ? this.camps[0] : this.heroes[0].hp

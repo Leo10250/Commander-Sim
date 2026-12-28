@@ -129,8 +129,15 @@ export class Controls {
       }
       if(key==='KeyZ'&&!e.repeat){bindings.closeSkills();bindings.supply();return}
       if(key==='KeyI'||key==='KeyF')bindings.closeSupply()
-      if(bindings.active() && ['KeyI','ArrowLeft','ArrowRight','PageUp','PageDown'].includes(key) && (!e.repeat || key!=='KeyI') && bindings.skillKey(key)) {
+      if (bindings.active() && ['KeyI','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Enter','NumpadEnter'].includes(key) &&
+          !e.repeat && bindings.skillKey(key)) {
         e.preventDefault()
+        if (key === 'KeyI') {
+          let released = false
+          for (const direction of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
+            if (this.keys.delete(direction)) released = true
+          if (released) this.send()
+        }
         return
       }
       if (directions.includes(key)) {
@@ -358,7 +365,7 @@ export class Controls {
     }
   }
 
-  action(action: Pick<Input, 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
+  action(action: Pick<Input, 'style' | 'discover' | 'interact' | 'works' | 'project' | 'expect' | 'edit' | 'editSerial' | 'pin' | 'dispatch'>) {
     if (this.callbacks.active()) this.callbacks.send({ ...this.snapshot(), ...action })
   }
   private finish(dispatch?:Input['dispatch']){

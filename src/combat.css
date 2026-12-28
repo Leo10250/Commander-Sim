@@ -40,6 +40,17 @@
 #hud .fighter .next-action {
   color: #b5e2fc;
 }
+#hud .fighter[data-rally-aim] .skill[data-skill='horn'] {
+  border-color: #ffdc7a;
+  box-shadow: inset 0 0 0 2px #bd780d;
+}
+#hud .fighter[data-rally-aim] .next-action,
+#hud .fighter[data-ready-j='2'] .next-action {
+  color: #ffe488;
+}
+#hud .fighter:is([data-ready-j='1'], [data-ready-j='3']) .next-action {
+  color: #78ffed;
+}
 #hud .fighter .promotion {
   color: #ffe488;
 }

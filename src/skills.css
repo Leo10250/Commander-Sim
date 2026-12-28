@@ -51,3 +51,91 @@
   #skill-info p {margin:1px 0}
 }
 @media(max-width:620px){ #hud .hotbar [data-act=inspect] {left:auto;right:0;bottom:calc(100% + 4px);display:flex} }
+
+/* Only pinned skill cards expose commands. Each diagram uses the same
+   heading and units. Amber is the preview, the tick marks current use. */
+#skill-info .bash-picker {
+  display:grid;
+  gap:5px;
+  padding-bottom:.48em;
+  margin-bottom:.36em;
+  border-bottom:1px solid #4f687d;
+  line-height:1.16;
+  color:#e1effa;
+}
+#skill-info .bash-picker button {
+  position:relative;
+  padding:3px 5px;
+  min-height:40px;
+  background:#203a51;
+  border:1px solid #7191a5;
+  box-shadow:inset 0 2px #ffffff0c;
+  color:#ddedfb;
+  font:inherit;
+  font-weight:750;
+  gap:4px;
+}
+#skill-info [data-bash=open] {color:#ffe1a1; background:#28465c}
+#skill-info .bash-nav {display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}
+#skill-info .bash-nav button:is([data-bash=prev],[data-bash=next]) {font-size:1.2em}
+#skill-info .bash-head {display:grid;align-content:center;justify-items:center;gap:2px;background:#0d1e30}
+#skill-info .bash-apply {display:flex; align-items:center; justify-content:space-between; gap:5px}
+#skill-info .bash-head strong {color:#94f1d6}
+#skill-info .bash-head span,
+#skill-info .bash-rule {color:#c4d8e9}
+#skill-info .bash-options {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px}
+#skill-info .bash-options button {display:grid; grid-template-rows:auto 3.24em auto;justify-items:center; gap:1px; padding:4px 0}
+#skill-info .bash-options svg {display:block; width:100%; height:100%; color:#a6d4ef}
+#skill-info .bash-options [aria-current=true] svg {color:#98ffe3}
+#skill-info .bash-options [aria-current=true]::after {
+  content:'✓';
+  position:absolute;
+  left:3px;
+  top:1.5em;
+  color:#a4ffe5;
+  text-shadow:1px 1px #182b3c;
+}
+#skill-info .bash-options [aria-pressed=true] {
+  background:linear-gradient(#544631,#363436);
+  border-color:#fcd983;
+  color:#ffe3a9;
+  box-shadow:inset 0 -2px #ffcc68;
+}
+#skill-info .bash-options [aria-pressed=true] svg {color:#ffcd64}
+#skill-info .bash-picker button:enabled:hover {filter:brightness(1.17)}
+#skill-info .bash-picker button:enabled:focus-visible {outline:2px solid #fff1ce;outline-offset:1px}
+#skill-info .bash-picker button:enabled:active {filter:brightness(.87)}
+#skill-info .bash-advice {font-weight:700; color:#ffdf9c}
+#skill-info .bash-apply span {text-wrap:balance}
+#hud.basin-hud #skill-info .bash-apply button {
+  flex:0 0 58%;
+  min-height:44px;
+  background:linear-gradient(#ffdf99,#eab861);
+  border-color:#ffdb83;
+  box-shadow:inset 0 2px #fff5,0 2px #8c5738;
+  color:#33251d;
+}
+#skill-info .bash-apply kbd {padding:2px 4px; font:inherit}
+#hud.basin-hud #skill-info .bash-apply button:disabled {
+  filter:none;
+  opacity:1;
+  color:#bdd3e3;
+  background:#172c3f;
+  border-color:#4d6c81;
+  box-shadow:none;
+}
+@media (max-width:1151px),(max-height:719px) {
+  /* The normal F prompt is hidden under I. Give its reserved height back
+     to the review without moving the order strip or the guidebook. */
+  #app #hud.basin-hud .development:has(#skill-info[data-pinned]:not([hidden])) {
+    max-height:calc(100dvh - var(--compact-floor) - 2 * var(--gap));
+  }
+  #app #hud .development:has(#skill-info[data-picker]) .era-panel {display:none}
+  #skill-info .bash-picker {gap:3px}
+  #skill-info .bash-options button {grid-template-rows:auto 2.75em auto}
+  #hud.basin-hud #skill-info .bash-apply button {padding-inline:2px}
+}
+@media (max-height:595px) {
+  #app #hud .development:has(#skill-info[data-pinned]:not([hidden])) .era-panel {display:none}
+  #hud.basin-hud #skill-info[data-picker] header {margin-bottom:4px; padding-bottom:4px; gap:3px}
+}

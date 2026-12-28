@@ -285,7 +285,11 @@ export class Army {
       .sort((a, b) => a.rest - b.rest)
     // A training ground loss can leave high-numbered soldiers still on
     // the field. Spare low slots cannot bypass a fresh casualty's timer.
-    const recent=basin?this.troops[s].reduce((n,u)=>n+Number(!u.hp && (u.vacantUntil??0)>basin.game.tick),0):0
+    // A fatal player-controlled hit can precede this wave by a fraction of
+    // the same tick. Takeover or return records the vacancy after combat.
+    const recent = basin ? this.troops[s].reduce((n, u) => n + Number(
+      !u.hp && ((u.vacantUntil ?? 0) > basin.game.tick || (u.slot === hero.slot && !hero.hp))
+    ), 0) : 0
     const limit = Math.min(
       Math.max(0,available-recent),
       this.reserves[s],

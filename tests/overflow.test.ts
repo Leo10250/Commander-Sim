@@ -71,6 +71,10 @@ test('250 vs 250 saturated frames are complete, bounded, and still validate ever
     assert.equal(copy.length, before.length)
     assert.deepEqual(copy.at(-1), JSON.parse(JSON.stringify(before.at(-1))))
   }
+  const original = b.creatures[110].kind
+  b.creatures[110].kind = 'missing' as never
+  assert.throws(() => unpack(pack(game)), /Bad frame/)
+  b.creatures[110].kind = original
   b.creatures[110].mark = 160
   assert.throws(() => unpack(pack(game)), /Bad frame/)
 })
@@ -155,6 +159,13 @@ test('a saturated siege also transports a full release history, timers and the t
       if (p.owner === s)
         Object.assign(p, { evacuation: alarm, raisedAt: game.tick - 920, inside: [123, 154] })
     const t = b.teams[s]
+    // Legal public progression in the same oversized state. A change of
+    // transport format cannot make a spent or temporary charge reappear.
+    b.earn(game.heroes[s], 36, 'discovery')
+    t.bashStyle = 'thrust'
+    t.styleAt = game.tick + 300
+    t.riposte = game.tick + 90
+    t.rallyStrike = game.tick + 360
     t.evacuation = alarm
     t.household = 'wagon'
     t.rescues = 12
@@ -181,6 +192,14 @@ test('a saturated siege also transports a full release history, timers and the t
       decoded = unpack(f)
     assert(f.byteLength <= 54 * 1024, 'terminal + alarms ' + f.byteLength)
     assert.deepEqual(decoded.basin!.sites, JSON.parse(JSON.stringify(b.sites)))
+    for (const i of SIDES) {
+      const t = decoded.basin!.teams[i]
+      assert.deepEqual(t.promotions, b.teams[i].promotions)
+      assert.deepEqual(
+        [t.bashStyle, t.styleAt, t.riposte, t.rallyStrike],
+        ['thrust', game.tick + 300, game.tick + 90, game.tick + 360],
+      )
+    }
     for (const i of SIDES) assert.deepEqual(decoded.basin!.teams[i].supply.detour, b.teams[i].supply.detour)
     assert.deepEqual(decoded.basin!.teams[s].maintenance, b.teams[s].maintenance)
     assert.deepEqual(decoded.basin!.teams[s ? 0 : 1].maintenance.queue, {})

@@ -84,12 +84,17 @@ test('promotion acknowledgements survive overwritten notices, show each rank onc
   assert.equal(p.sample(2, 2, 0, true), 0)
   assert.equal(p.sample(2, 4, 1, false), 0)
   assert.equal(p.sample(2, 6, 1, true), 1)
+  assert.equal(p.sample(2, 10, 1, false), 0)
+  assert.equal(p.sample(2, 18, 1, true), 0)
+  assert.equal(p.sample(2, 30, 2, false), 0)
+  assert.equal(p.sample(2, 98, 2, false), 0)
+  assert.equal(p.sample(2, 116, 2, true), 2)
   assert.equal(p.sample(2, 308, 2, true), 0)
   const { blue } = field()
   blue.mastery = 1
   blue.renown = RANKS[0]
   assert.ok(rankProgress(blue).includes(RANKS[0] + '/' + RANKS[1]))
-  assert.ok(rankDetails(blue).join(' ').includes('+10%'))
+  assert.ok(rankDetails(blue).join(' ').includes('J'))
 })
 
 test('a soldier card reflects an active siege landmark, its outage and its return', () => {

@@ -27,9 +27,9 @@ export function observeGame() {
     change('both', 'active', !!basin.event?.active)
     basin.sites.forEach((p, i) => {
       change('site' + i, 'owner', p.owner, p.name)
-      if (p.rescue) first('site' + i,'family',p.rescue.at,p.rescue)
+      if (p.rescue) first('site' + i, 'family', p.rescue.at, p.rescue)
       change('site' + i, 'evacuation', p.evacuation?.start, p.owner)
-      if(p.evacuation) change('site' + i,'quiet',p.evacuation.clear,p.owner)
+      if (p.evacuation) change('site' + i, 'quiet', p.evacuation.clear, p.owner)
     })
     for (const i of [0, 1]) {
       const h = heroes[i],
@@ -37,14 +37,28 @@ export function observeGame() {
       const body = h.slot < 0 ? (h.back ? 'waiting' : 'commander') : h.kind
       change(i, 'body', h.life, [h.slot, body, h.hp])
       change(i, 'era', t.era)
-      change(i, 'rank', t.mastery, t.renown)
+      change(i, 'rank', t.mastery, { renown: t.renown, at: t.promotions?.[t.mastery - 1] })
+      change(i, 'Q', t.bashStyle ?? 'standard')
+      for (const key of ['riposte', 'rallyStrike']) {
+        if (t[key] && t[key] > tick) first(i, key + '/' + t[key], t[key], h.act)
+      }
+      for (const r of f.releases ?? []) {
+        if (r.side === i && r.technique)
+          first(i, 'J/' + r.seq, r.technique, {
+            release: r.tick,
+            push: !!r.riposte,
+            extra: !!r.secondary,
+            outcome: r.outcome,
+            amount: r.amount,
+          })
+      }
       change(i, 'phase', t.phase, [t.primary, t.path, t.secondary])
       change(i, 'active producers', t.supply.active)
       change(i, 'trained major', t.native)
       change(i, 'deployed', t.majorState.deployed)
       change(i, 'rescues', t.rescues)
       change(i, 'homecoming', t.household, t.marketAt)
-      if(t.supply.detour) change(i,'detour',t.supply.detour.at,t.supply.detour)
+      if (t.supply.detour) change(i, 'detour', t.supply.detour.at, t.supply.detour)
       change(i, 'parries', t.parries)
       change(i, 'losses', t.signals.losses)
       change(i, 'supply', t.supply.produced)

@@ -1,4 +1,5 @@
 import { techniques } from '../game/discoveries'
+import { readyJ } from '../game/mastery'
 import {
   CHARGE_TIME,
   DASH,
@@ -39,6 +40,7 @@ import {
   timeLeft,
 } from './combatCard'
 import { combatArt, combatIcon } from './combatIcons'
+import { BashPicker, bashName, bashRange, type SubmitStyle } from './bashStyle'
 
 const buttons: [Skill, string][] = [
   ['attack', 'J'],
@@ -53,9 +55,9 @@ const ct = (n: number) => String(n >= 10 ? Math.ceil(n) : Math.ceil(n * 10) / 10
 const keyName = (k: string) => (k === 'Space' ? t('space') : k)
 const dm = (n: number) => n + say(' damage', ' 伤害')
 const free = () => say('No stamina cost', '不消耗体力')
-const reach = (n: number) => say('Reach ', '距离 ') + n
+const reach = (n: number) => say('Reach ', '距离 ') + bashRange(n)
 const shot = (h: Fighter) => !h.back && h.weapon === 'bow'
-function label(id: Skill, h: Fighter) {
+function label(id: Skill, h: Fighter, team?: TeamView) {
   switch (id) {
     case 'attack':
       if (h.back && h.kind) return primaryVerb(h.kind)
@@ -65,9 +67,25 @@ function label(id: Skill, h: Fighter) {
     case 'rush':
       return say('Rush', '突进')
     case 'bash':
+      if (h.hp && !h.back && team?.bashStyle && team.bashStyle !== 'standard') return bashName(team.bashStyle)
       return shove(h) ? say('Shove', '推击') : say('Bash', '盾击')
     default:
       return t(id)
+  }
+}
+function primed(id: Skill, h: Fighter, tick: number, team?: TeamView) {
+  if (id !== 'attack' || !team) return
+  const flags = readyJ(h, team, tick)
+  if (!flags) return
+  const riposte = !!(flags & 1),
+    rally = !!(flags & 2)
+  const left = (until: number) => ct((until - tick) / 60) + t('sec')
+  return {
+    corner: rally ? (riposte ? '↪+1' : '+1') : '↪',
+    reason: join(
+      riposte && say('Riposte ', '反击 ') + left(team.riposte!),
+      rally && say('Rally strike ', '集结一击 ') + left(team.rallyStrike!),
+    ),
   }
 }
 export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView, lock = '') {
@@ -77,6 +95,7 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
   const interrupted = id !== 'horn' && h.act === 'stagger'
   const loaded = id === 'rush' && !!team?.asset && team.assetSlot < 0 && !h.back
   const extra = id === 'attack' && !!team && !h.back && team.rageUntil > tick
+  const strike = primed(id, h, tick, team)
   const charging = id === 'horn' && team && team.horn < 100
   const tired = id === 'dash' && h.stamina < STAMINA.dash
   const inUse =
@@ -89,7 +108,8 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
   const locked = !!(absent || interrupted || lock || charging || tired)
   let corner = ''
   if (!absent) {
-    if ((id === 'horn' && h.buff) || extra) corner = '↑'
+    if (strike) corner = strike.corner
+    else if ((id === 'horn' && h.buff) || extra) corner = '↑'
     else if (loaded) corner = '×1'
     else if (id === 'block' && h.parry > 0) corner = '↻'
   }
@@ -137,6 +157,9 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
     state = 'loaded'
     reason = say('One use', '可用一次')
     badge = '×1'
+  } else if (strike) {
+    state = 'boost'
+    reason = strike.reason
   } else if (extra) {
     state = 'boost'
     reason = say('Empowered', '已强化')
@@ -148,7 +171,7 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
   return { state, reason, badge, corner, fill, inUse, locked }
 }
 function attackLine(h: Fighter, tick: number, move: Strike, team?: TeamView, power?: number) {
-  const shape = attackShape(h, move),
+  const shape = attackShape(h, move, team?.bashStyle),
     amount = power ?? strikePower(h, move, team, tick)
   const limit = hitLimit(h, move)
   const lane = shape.lane
@@ -167,9 +190,36 @@ const burst = (n: number, building: boolean) =>
   )
 const wind = (h: Fighter, move: Strike, team?: TeamView) =>
   join(
-    say('Windup ', '前摇 ') + secs(attackShape(h, move).wind),
+    say('Windup ', '前摇 ') + secs(attackShape(h, move, team?.bashStyle).wind),
     say('Recovery ', '后摇 ') + secs(recovery(h, move, team)),
   )
+function riposteHint(team?: TeamView) {
+  return !team?.mastery
+    ? ''
+    : join(
+        say('Riposte', '反击'),
+        say('Tap J within ', '招架或闪避来袭后 ') +
+          secs(rule.riposteTime) +
+          say(' of parrying or dodging a hit', ' 内轻击'),
+        say('Push first ground soldier +', '击退首名地面士兵，距离 +') + rule.ripostePush,
+      )
+}
+function rallyHint(h: Fighter, team?: TeamView) {
+  if (!team || team.mastery < 3) return ''
+  const bonus = pct(rule.rallyScale - 1)
+  return join(
+    say('Rally strike', '集结一击'),
+    say('First light J during R', '号角期间首次轻击'),
+    say('Hit a ground soldier to catch one more for ', '击中地面士兵后可再命中一名，造成 ') +
+      pct(rule.rallyPower) +
+      say(' damage', ' 伤害'),
+    h.weapon === 'bow'
+      ? say('Pierce within range', '射程内穿透')
+      : h.weapon === 'spear'
+        ? say('Reach +' + bonus + ' for extra hit', '追击距离 +' + bonus)
+        : say('Arc +' + bonus + ' for extra hit', '追击角度 +' + bonus),
+  )
+}
 export function describe(id: Skill, f: Frame, s: Side) {
   const h = f.heroes[s],
     team = f.basin?.teams[s],
@@ -201,9 +251,9 @@ export function describe(id: Skill, f: Frame, s: Side) {
         team &&
           (ranged
             ? say('First target', '命中首个目标')
-            : h.kind === 'pike'
-              ? say('Thrust', '刺击')
-              : say('Sweep', '横扫')),
+            : h.kind === 'pike' || h.weapon === 'spear'
+              ? say('Straight jab', '直刺')
+              : say('Swing', '挥砍')),
       )
       const heavy = h.back
         ? say('No heavy attack. Use Q to interrupt.', '士兵只能普通攻击，无法蓄力。按 Q 可打断。')
@@ -235,6 +285,14 @@ export function describe(id: Skill, f: Frame, s: Side) {
           team && say('Before defenses', '减免前伤害'),
         ),
         bonus,
+        !h.back ? riposteHint(team) : '',
+        !h.back ? rallyHint(h, team) : '',
+        !h.back && team?.mastery
+          ? say(
+              'Auto also uses these openings. A miss spends the charge.',
+              '自动攻击也会消耗招式，挥空后不返还。',
+            )
+          : '',
       ]
     }
     case 'block':
@@ -259,6 +317,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
           'Parry staggers a melee attacker. Distant shooters stay mobile. Guard still works during parry cooldown.',
           '招架能使近战敌人陷入硬直，远处的射手不受影响。招架冷却时仍可格挡。',
         ),
+        !h.back ? riposteHint(team) : '',
       ]
     case 'dash':
       return [
@@ -270,6 +329,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
         join(STAMINA.dash + ' ' + t('stamina'), say('Cooldown ', '冷却 ') + secs(cd)),
         specialty === 'assassin' ? join(t(specialty), say('Shorter cooldown', '冷却缩短')) : '',
         !!team ? say('Pass infantry. Solid walls stop the dodge.', '可穿过步兵，无法穿过实体城墙。') : '',
+        !h.back ? riposteHint(team) : '',
       ]
     case 'bash':
       return [
@@ -277,7 +337,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
           ? say('Push back nearby enemies even while J recharges.', '推开近敌，J 冷却时也可使用。')
           : '',
         join(recharge, rank),
-        info('bash'),
+        join(team && !h.back && bashName(team.bashStyle ?? 'standard'), info('bash')),
         wind(h, 'bash', team),
         say(
           'Knock back and interrupt windups. Armored rushes and tank charges resist the interrupt.',
@@ -375,6 +435,13 @@ export function describe(id: Skill, f: Frame, s: Side) {
                 )
               : '',
             h.buff ? join(t('horn'), secs(Math.ceil(h.buff))) : '',
+            rallyHint(h, team),
+            team.mastery >= 3
+              ? say(
+                  'Walls, front shields, commanders and major units stop the extra hit.',
+                  '追击无法穿过城墙、正面盾牌、统帅或大型单位。',
+                )
+              : '',
           ]
         : []
   }
@@ -400,6 +467,9 @@ export class SkillBar {
     name: HTMLElement
   }[]
   private box: HTMLElement
+  private header: HTMLElement
+  private copy: HTMLElement
+  private picker: BashPicker
   private me: Side
   private frame?: Frame
   private pinned = -1
@@ -407,9 +477,26 @@ export class SkillBar {
   private focus = -1
   private lastSelection = 0
   private toggle: HTMLButtonElement
-  constructor(root: HTMLElement, me: Side) {
+  constructor(root: HTMLElement, me: Side, send: SubmitStyle = () => {}) {
     this.box = root.querySelector('#skill-info')!
     this.me = me
+    // Dynamic cooldown text must not replace a button under a held pointer.
+    this.box.innerHTML =
+      '<header></header><div class="bash-picker" hidden></div><div class="skill-copy"></div>'
+    this.header = this.box.querySelector('header')!
+    this.copy = this.box.querySelector('.skill-copy')!
+    this.picker = new BashPicker(
+      this.box.querySelector('.bash-picker')!,
+      (to) => {
+        if (to !== 'open') {
+          this.key(to === 'prev' ? 'ArrowLeft' : 'ArrowRight')
+          return
+        }
+        this.pinned = buttons.findIndex(([name]) => name === 'bash')
+        this.show()
+      },
+      send,
+    )
     this.toggle = root.querySelector('[data-act=inspect]')!
     this.toggle.onclick = () => this.key('KeyI')
     this.items = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-skill]'), (el, i) => {
@@ -450,7 +537,8 @@ export class SkillBar {
     else if (code === 'KeyI') {
       if (this.pinned >= 0) this.close()
       else this.pinned = this.hover >= 0 ? this.hover : this.focus >= 0 ? this.focus : this.lastSelection
-    } else if (this.pinned >= 0 && (code === 'ArrowLeft' || code === 'ArrowRight')) {
+    } else if (this.pinned >= 0 && this.picker.keydown(code)) return true
+    else if (this.pinned >= 0 && (code === 'ArrowLeft' || code === 'ArrowRight')) {
       this.pinned = (this.pinned + n + (code === 'ArrowRight' ? 1 : -1)) % n
     } else if (this.pinned >= 0 && (code === 'PageUp' || code === 'PageDown')) {
       this.box.scrollBy(0, this.box.clientHeight * (code === 'PageUp' ? -0.65 : 0.65))
@@ -465,22 +553,40 @@ export class SkillBar {
     this.box.hidden = i < 0 || !f
     this.toggle.setAttribute('aria-pressed', String(this.pinned >= 0))
     for (let j = 0; j < this.items.length; j++) this.items[j].el.classList.toggle('inspect', i === j)
-    if (!f || i < 0) return
-    if (this.lastSelection !== i || this.box.dataset.life !== String(f.heroes[this.me].life)) {
+    if (!f || i < 0) {
+      this.picker.clear()
+      this.box.removeAttribute('data-picker')
+      this.box.removeAttribute('data-pinned')
+      return
+    }
+    const pinned = this.pinned >= 0
+    if (
+      this.lastSelection !== i ||
+      this.box.dataset.life !== String(f.heroes[this.me].life) ||
+      pinned !== this.box.hasAttribute('data-pinned')
+    ) {
       this.box.scrollTop = 0
       this.box.dataset.life = String(f.heroes[this.me].life)
     }
+    this.box.toggleAttribute('data-pinned', pinned)
+    this.box.setAttribute('role', pinned ? 'region' : 'tooltip')
+    if (pinned) this.box.setAttribute('aria-label', t('inspectSkills'))
+    else this.box.removeAttribute('aria-label')
     this.lastSelection = i
     const [id, key] = buttons[i],
       h = f.heroes[this.me]
-    const status = skillState(id, h, f.tick, f.basin?.teams[this.me], bodyLock(f, this.me))
+    const team = f.basin?.teams[this.me]
+    const picker = pinned && !!team && !h.back && !!h.hp && h.slot < 0 && f.outcome === null
+    this.box.toggleAttribute('data-picker', picker && id === 'bash')
+    if (picker) this.picker.show(f, this.me, id === 'bash')
+    else this.picker.clear()
+    const status = skillState(id, h, f.tick, team, bodyLock(f, this.me))
     const lines = describe(id, f, this.me).filter(Boolean)
     const plan = f.basin?.teams[this.me].plan
     const kit =
       this.pinned >= 0 && !h.back && plan
         ? `<div class="skill-gear">${join(t(plan.weapon), t(plan.armor), t(plan.specialty))}</div>`
         : ''
-    const team = f.basin?.teams[this.me]
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
     const heading = loaded
       ? t(team.research.loaded ?? team.asset!)
@@ -494,30 +600,49 @@ export class SkillBar {
           rankDetails(team).join('<br>') +
           '</aside>'
         : ''
-    const help =
-      this.pinned >= 0
-        ? say('← → Browse · I or Esc to close', '← → 切换 · I 或 Esc 关闭')
+    const help = pinned
+      ? picker && id === 'bash'
+        ? say('← → Skill · ↑ ↓ Style · Esc close', '← → 切换技能 · ↑ ↓ 选择招式 · Esc 关闭')
+        : say('← → Browse · I or Esc to close', '← → 切换 · I 或 Esc 关闭')
+      : id === 'bash' && team && !h.back
+        ? say('I to compare Bash styles', '按 I 比较盾击招式')
         : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')
     const pointer = id === 'attack' ? say(' / Left-click', ' / 鼠标左键') : ''
-    const html = `<header><strong><kbd>${keyName(key)}</kbd>${pointer} ${heading}</strong><em>${status.reason}</em>${kit}</header>${lines.map((line) => '<p>' + line + '</p>').join('')}${mastery}<footer>${help}</footer>`
-    if (html !== this.box.dataset.key) {
-      this.box.dataset.key = html
-      this.box.innerHTML = html
+    const header = `<strong><kbd>${keyName(key)}</kbd>${pointer} ${heading}</strong><em>${status.reason}</em>${kit}`
+    const copy = `${lines.map((line) => '<p>' + line + '</p>').join('')}${mastery}<footer>${help}</footer>`
+    if (header !== this.header.dataset.key) {
+      this.header.dataset.key = header
+      this.header.innerHTML = header
+    }
+    if (copy !== this.copy.dataset.key) {
+      this.copy.dataset.key = copy
+      this.copy.innerHTML = copy
     }
   }
   update(f: Frame) {
+    if (this.frame && this.frame.round !== f.round) {
+      this.close()
+      this.lastSelection = 0
+    }
     this.frame = f
     const h = f.heroes[this.me],
       team = f.basin?.teams[this.me]
     const lock = bodyLock(f, this.me)
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
       const state = skillState(id, h, f.tick, team, lock)
-      const title = label(id, h)
+      const title = label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))
         el.setAttribute('aria-disabled', String(state.locked))
       if (name.textContent !== title) name.textContent = title
       const desc = join(
+        id === 'bash' &&
+          team &&
+          !!h.hp &&
+          !h.back &&
+          team.bashStyle !== undefined &&
+          team.bashStyle !== 'standard' &&
+          t('bash'),
         title,
         id === 'rush' &&
           !!team?.asset &&

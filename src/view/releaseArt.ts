@@ -1,6 +1,7 @@
 import { RELEASE_TICKS, TILT, clamp, type Fighter, type Frame, type Release, type Side } from '../game/model'
 import type { Brush } from './art'
 import { ReleaseCursor, shotStyle } from './releaseFeed'
+import { empoweredCut, techniqueContacts } from './masteryArt'
 
 const ink = '#12132e',
   white = '#fffde8',
@@ -266,7 +267,7 @@ function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, cro
   g.scale(1 / scale, 1 / scale)
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  if (e.secondary) {
+  if (e.secondary && !e.technique) {
     g.save()
     g.translate((e.secondary.x-e.x)*scale,(e.secondary.y-e.y)*scale*TILT)
     g.scale(.6,.6)
@@ -276,6 +277,8 @@ function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, cro
   if (ground) {
     g.translate(dx, dy)
     impact(g, e, scale, u)
+  } else if (e.variant === 'slash' && e.technique) {
+    empoweredCut(g, e, scale, own, scale < .7 ? .5 : u)
   } else if (e.variant === 'slash') {
     const a = (e.arc ?? 2) / 2,
       r = (e.radius ?? 0) * scale
@@ -308,9 +311,12 @@ function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, cro
         burst(g, gold)
         g.restore()
       }
+    g.save()
     g.translate(dx, dy)
     contact(g, e, own, scale)
+    g.restore()
   }
+  if (e.technique) techniqueContacts(g, e, scale)
   g.restore()
 }
 

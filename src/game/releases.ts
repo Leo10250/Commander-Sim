@@ -13,7 +13,10 @@ import {
 } from './model'
 
 export type Shooter = Pick<Release, 'side' | 'slot' | 'serial' | 'kind' | 'x' | 'y' | 'dir'>
-type Mark = Pick<Release, 'variant' | 'outcome' | 'amount' | 'radius' | 'arc' | 'through' | 'secondary'>
+type Mark = Pick<
+  Release,
+  'variant' | 'outcome' | 'amount' | 'radius' | 'arc' | 'through' | 'secondary' | 'technique' | 'riposte'
+>
 
 // Capture scalar values before a death, replacement, or handback can change
 // the owning fighter. Serial is the soldier's service record, or commander life.
@@ -51,6 +54,25 @@ function validPoint(x: number, y: number) {
 function consistent(v: Release) {
   const { kind, variant, outcome, amount } = v
   if (Math.abs(v.dir) > Math.PI + 0.001 || (v.x - v.endX) ** 2 + (v.y - v.endY) ** 2 > 500 ** 2) return false
+  if (v.technique !== undefined) {
+    if (
+      ![1, 2, 3].includes(v.technique) ||
+      kind ||
+      v.slot !== -1 ||
+      v.through ||
+      outcome === 'heal' ||
+      outcome === 'launch' ||
+      (v.secondary !== undefined && !(v.technique & 2))
+    )
+      return false
+    if (
+      v.riposte !== undefined &&
+      (!(v.technique & 1) || !v.riposte || !validPoint(v.riposte.x, v.riposte.y))
+    )
+      return false
+    return variant === 'slash' ? !!v.radius && !!v.arc : variant === 'arrow' && !v.radius && !v.arc
+  }
+  if (v.riposte !== undefined) return false
   if (variant === 'heal' || outcome === 'heal')
     return (
       !!kind &&

@@ -1,4 +1,11 @@
-import { TYPES, type Ability, type Kind, type TeamView } from '../game/content'
+import {
+  TYPES,
+  type Ability,
+  type Kind,
+  type Promotion,
+  type RenownSource,
+  type TeamView,
+} from '../game/content'
 import type { Fighter, Frame, Side } from '../game/model'
 import { RANKS, splashHero, splashShellHero, splashTroop } from '../game/skillRules'
 import type { bodyAction } from '../game/weapons'
@@ -99,7 +106,7 @@ export function bodyHint(h: Fighter, auto: boolean, lock = '', exposed = 0) {
   if (h.act === 'stagger') return join(verb, say('Staggered', '硬直中'))
   if (exposed > 0 && TYPES[h.kind].major) return join(verb, say('Exposed ', '破绽 ') + timeLeft(exposed))
   if (h.reload && h.reload > 0) return join(verb, reloadText(h))
-  if (h.turning) return join(verb,say('Turning…','转向中…'))
+  if (h.turning) return join(verb, say('Turning…', '转向中…'))
   if (h.act === 'light' && h.time < (h.wind ?? 0)) return join(verb, say('Preparing', '准备中'))
   const rejection = failedAction(h)
   if (rejection) return join(verb, rejection)
@@ -228,11 +235,11 @@ export function bodyCard(k: Kind, a: ReturnType<typeof bodyAction>) {
 function perk(level: number) {
   switch (level) {
     case 1:
-      return say('Damage +10%', '伤害 +10%')
+      return say('K / Space → J push', '招架或闪避 → J 击退')
     case 2:
-      return say('Damage taken −9%', '受到伤害 −9%')
+      return say('I · Choose Q', '按 I 选择 Q 招式')
     case 3:
-      return say('Faster Q and E', 'Q、E 冷却缩短')
+      return say('R → J extra hit', 'R 后 J 追加一击')
     default:
       return ''
   }
@@ -243,27 +250,55 @@ export const rankLabel = (mastery: number) => t('rank') + ' ' + (mastery + 1)
 export function rankProgress(team: TeamView) {
   const next = RANKS[team.mastery]
   return next
-    ? team.renown + '/' + next + ' → ' + perk(team.mastery + 1)
+    ? say('Renown ', '声望 ') +
+        team.renown +
+        '/' +
+        next +
+        ' → ' +
+        (team.mastery === 0 ? say('Riposte', '反击') : perk(team.mastery + 1))
     : join(say('Max rank', '已满级'), say('Renown ', '声望 ') + team.renown)
+}
+
+function sourceName(source: RenownSource) {
+  switch (source) {
+    case 'strike':
+      return say('Hit', '命中')
+    case 'parry':
+      return say('Parry', '招架')
+    case 'commander':
+      return say('Hero down', '击败统帅')
+    case 'rescue':
+      return say('Rescue', '营救')
+    case 'wagon':
+      return say('Wagon', '救援马车')
+    case 'discovery':
+      return say('Site', '占领据点')
+    case 'boss':
+      return say('Boss', '击败首领')
+    case 'beast':
+      return say('Hunt', '狩猎')
+    case 'sentry':
+      return say('Guard', '击败守卫')
+  }
+}
+
+function cause(a?: Promotion) {
+  return a ? sourceName(a[2]) + ' +' + a[1] : ''
 }
 
 export function rankDetails(team: TeamView) {
   const earned = RANKS.slice(0, team.mastery).map((_, index) => perk(index + 1))
-  if (team.mastery >= 3 && team.plan.specialty === 'guardian')
-    earned.push(say('Stronger Guardian bash', '守护者盾击强化'))
   return [
-    join(
-      rankLabel(team.mastery),
-      (team.mastery < RANKS.length ? say('Renown ', '声望 ') : '') + rankProgress(team),
-    ),
+    join(rankLabel(team.mastery), rankProgress(team)),
     earned.length
-      ? join(...earned)
+      ? join(...earned, cause(team.promotions?.[team.mastery - 1]))
       : say('Fight, parry or rescue to earn renown.', '战斗、招架或营救都能赢得声望。'),
   ]
 }
 
-export function promotionLine(level: number, current: number) {
-  return level === current ? '↑ ' + perk(level) : join(rankLabel(level) + ' ↑', perk(level))
+export function promotionLine(level: number, team: TeamView) {
+  const trigger = cause(team.promotions?.[level - 1])
+  return (trigger || rankLabel(level)) + ' ↑ ' + perk(level)
 }
 
 /** Follow persistent mastery instead of the last notice. A single action may
@@ -274,14 +309,18 @@ export class Promotions {
   private shown = 0
   private until = 0
 
-  sample(round: number, tick: number, mastery: number, commander: boolean) {
+  sample(round: number, tick: number, mastery: number, canAnnounce: boolean) {
     if (this.round !== round || tick < this.tick || tick - this.tick >= 90) {
       this.shown = mastery
       this.until = 0
     }
     this.round = round
     this.tick = tick
-    if (!commander) return 0
+    if (!canAnnounce) {
+      // Preserve queued ranks but never announce the same one twice.
+      this.until = 0
+      return 0
+    }
     if (tick >= this.until && this.shown < mastery) {
       this.shown++
       this.until = tick + 154

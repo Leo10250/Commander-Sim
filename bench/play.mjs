@@ -14,14 +14,26 @@ import { chromium } from '@playwright/test'
 const [label = 'play', count = '100', seedText = '127', swap = 'normal', strategy = 'field'] =
   process.argv.slice(2)
 assert(
-  ['field', 'counter', 'flank', 'keyboard', 'practice', 'journey', 'rescue', 'market', 'contest'].includes(
-    strategy,
-  ),
+  [
+    'field',
+    'counter',
+    'flank',
+    'keyboard',
+    'practice',
+    'journey',
+    'rescue',
+    'market',
+    'contest',
+    'mastery',
+    'timing',
+  ].includes(strategy),
 )
 const solo = strategy === 'practice' || strategy === 'rescue'
 const contested = strategy === 'contest'
 const returning = contested || strategy === 'journey' || strategy === 'rescue' || strategy === 'market'
-const manual = (i) => solo || (strategy === 'keyboard' && i === 1)
+const timing = strategy === 'timing'
+const learning = strategy === 'mastery' || timing
+const manual = (i) => solo || ((learning || strategy === 'keyboard') && i === 1)
 const timeline = observeGame()
 assert(/^[a-z0-9-]+$/.test(label))
 const n = Number(count),
@@ -61,7 +73,7 @@ function install({ seed, hosting }) {
       frames.push(t)
       if (t - last >= 100) {
         const open = !!document.querySelector(
-          '#office:not([hidden]) button, #choices:not([hidden]) button, #overview:not([hidden]) button, .squad-panel button',
+          '#office:not([hidden]) button, #choices:not([hidden]) button, #overview:not([hidden]) button, .squad-panel button, #skill-info[data-pinned]:not([hidden])',
         )
         if (management.open) management.ms += t - last
         if (!management.open && open) management.changes++
@@ -152,6 +164,43 @@ const order = [
 const built = [false, false],
   pins = [false, false],
   lastDash = [0, 0]
+let retryStyleAt = 0
+async function tryStyle(p, i, frame) {
+  const t = frame.basin.teams[i],
+    h = frame.heroes[i]
+  if (
+    !learning ||
+    !manual(i) ||
+    t.mastery < 2 ||
+    t.bashStyle ||
+    frame.tick < Math.max(retryStyleAt, t.styleAt || 0) ||
+    h.back ||
+    h.act !== 'idle' ||
+    t.commitAt ||
+    t.editing >= 0
+  )
+    return false
+  retryStyleAt = frame.tick + 360
+  await drive(i, [], [], frame.tick)
+  const k = p.keyboard
+  await k.press('i')
+  const info = p.locator('#skill-info')
+  try {
+    for (let n = 0; n < 7 && !(await info.locator('[data-bash=thrust]').isVisible()); n++)
+      await k.press('ArrowRight')
+    if (!(await info.locator('[data-bash=thrust]').isVisible())) return false
+    await k.press('ArrowUp')
+    await once('compare', () => shot('compare'))
+    if (await info.locator('[data-bash=apply]').isEnabled()) {
+      inputs.push([frame.tick, i, 'I', 'thrust'])
+      await k.press('Enter')
+    }
+  } finally {
+    if (await info.isVisible()) await k.press('i')
+  }
+  return true
+}
+
 const recap = () =>
   writeFile(
     resolve(out, 'play.json'),
@@ -207,7 +256,10 @@ async function play() {
     assert.equal(await p.locator('[data-path]').count(), 0)
     if (((await act(p, 'auto').getAttribute('aria-checked')) === 'true') === manual(i))
       await act(p, 'auto').click()
-    await p.selectOption('[data-pick=weapon]', solo ? 'bow' : i ? 'greatsword' : 'sword')
+    await p.selectOption(
+      '[data-pick=weapon]',
+      timing ? (i ? 'sword' : 'spear') : solo || (learning && !i) ? 'bow' : i ? 'greatsword' : 'sword',
+    )
   })
   if (!solo) await act(g, 'ready').click()
   await h.locator('[data-act=start]:enabled').waitFor()
@@ -273,6 +325,17 @@ async function play() {
       report.push(sample)
       console.log(JSON.stringify(sample))
       if (checkpoint % 3 === 0) await recap()
+    }
+    if (learning) {
+      for (const [i, t] of v.teams.entries()) {
+        if (t.mastery) await once('level-' + i + '-' + t.mastery, () => shot('level-' + i + '-' + t.mastery))
+        if (t.riposte > f.tick) await once('riposte-' + i, () => shot('riposte-' + i))
+        if (t.rallyStrike > f.tick) await once('rally-' + i, () => shot('rally-' + i))
+      }
+      for (const a of f.releases) {
+        if (a.riposte) await once('push-' + a.side, () => shot('push-' + a.side))
+        if (a.technique && a.secondary) await once('extra-' + a.side, () => shot('extra-' + a.side))
+      }
     }
     if (v.teams.every((team) => team.era === 3 && team.phase >= 2) && !together) together = tm
     if (!together && tm > 249) together = tm
@@ -446,8 +509,38 @@ async function play() {
           want = tm < 23 ? 'follow' : tm < 62 ? 'hold' : tm < 90 ? 'follow' : 'charge'
         }
       }
+      if (await tryStyle(p, i, f)) return
       if (want !== hero.order) keys.push(want === 'hold' ? '2' : want === 'charge' ? '3' : '1')
-      await drive(i, [...walk(i, hero, ...goal), ...(manual(i) ? fightKeys(f, i) : [])], keys, f.tick)
+      let combat = manual(i) ? fightKeys(f, i) : []
+      if (learning && !hero.back) {
+        const rival = f.heroes[1 - i],
+          d = Math.hypot(hero.x - rival.x, hero.y - rival.y)
+        const threatened =
+          d < 200 ||
+          hero.hurt ||
+          v.zones.some((z) => z.owner !== i && Math.hypot(z.tx - hero.x, z.ty - hero.y) < z.radius + 12)
+        if (threatened && !team.riposte && hero.stamina > 28) {
+          if (!hero.parry && f.tick % 99 < 15) combat = ['k']
+          else if (!hero.dash && f.tick % 198 > 185) keys.push('Space')
+        }
+        if (team.riposte && manual(i) && hero.act === 'idle') {
+          combat = []
+          keys.push('j')
+        }
+        if (team.horn === 100 && !hero.horn && threatened && !keys.includes('r')) keys.push('r')
+        if (timing && team.mastery === 3 && team.horn === 100 && !hero.horn) {
+          const signal = await p.locator('.fighter[data-rally-aim]').count()
+          if (signal) {
+            if (!keys.includes('r')) keys.push('r')
+            if (manual(i) && hero.act === 'idle') {
+              combat = []
+              keys.push('j')
+            }
+            inputs.push([f.tick, i, 'signal'])
+          } else if (keys.includes('r') && f.tick % 600 < 570) keys.splice(keys.indexOf('r'), 1)
+        }
+      }
+      await drive(i, [...walk(i, hero, ...goal), ...combat], keys, f.tick)
     })
     await wait(55)
   }
@@ -507,6 +600,11 @@ async function play() {
     }
     const reset = expand(await h.evaluate(() => window.matchState)).basin
     assert(reset.teams.every((t) => !t.household) && reset.sites.every((p) => !p.rescue))
+  }
+  if (learning) {
+    const reset = expand(await h.evaluate(() => window.matchState)).basin
+    assert(reset.teams.every((t) => !t.renown && !t.mastery && !t.riposte && !t.rallyStrike && !t.bashStyle))
+    assert(!inputs.some(([, i, k]) => !i && k === 'I'))
   }
   if (strategy === 'field')
     assert(

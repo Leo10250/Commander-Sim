@@ -1,4 +1,5 @@
 import { keyVillage, town } from './map'
+import { earnedRank, SKILLS } from './skillRules'
 import { riderLimit } from './expedition'
 import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
@@ -10,7 +11,7 @@ import {
   KINDS,FAMILIES,TYPES,
   PATHS,
   family,
-  REWARDS,
+  REWARDS, BASH_STYLES, RENOWN_SOURCES, type Promotion,
   BEASTS,
   BUILDINGS,
   EVENTS,
@@ -29,6 +30,17 @@ const number = (n: number, low = 0, high = 1e7) => Number.isFinite(n) && n >= lo
 const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && number(n, lo, hi)
 const point = (v: Vec) => v && number(v.x, -500, FIELD.width + 500) && number(v.y, -500, FIELD.height + 500)
 const list = (v: unknown, max: number) => Array.isArray(v) && v.length <= max
+
+function validPromotions(list: Promotion[], level: number, tick: number) {
+  if (!Array.isArray(list) || list.length !== level) return false
+  let previous = 0
+  for (const entry of list) {
+    if (!Array.isArray(entry) || entry.length !== 3 || !integer(entry[0], previous, tick) ||
+        !integer(entry[1], 1, 1e7) || !RENOWN_SOURCES.includes(entry[2])) return false
+    previous = entry[0]
+  }
+  return true
+}
 
 function validEvacuation(a: Evacuation | undefined, tick: number) {
   return a === undefined || (!!a && integer(a.start, 0, tick) &&
@@ -137,6 +149,12 @@ export function validBasin(v: BasinView, n: number, tick = 72000) {
       !integer(t.era, 0, 3) ||
       !integer(t.phase, 0, 3) ||
       !integer(t.mastery, 0, 3) || !integer(t.rageUntil,0,72500) ||
+      !integer(t.renown,0,1e7) || earnedRank(t.renown)!==t.mastery || !integer(t.horn,0,100) ||
+      (t.bashStyle !== undefined && (t.mastery < 2 || !BASH_STYLES.includes(t.bashStyle))) ||
+      (t.styleAt !== undefined && !integer(t.styleAt, 0, tick + SKILLS.styleRest * 60)) ||
+      (t.rallyStrike !== undefined && (t.mastery < 3 || !integer(t.rallyStrike, tick + 1, tick + SKILLS.hornDuration * 60))) ||
+      (t.riposte !== undefined && (t.mastery < 1 || !integer(t.riposte, tick + 1, tick + SKILLS.riposteTime * 60))) ||
+      (t.promotions !== undefined && !validPromotions(t.promotions, t.mastery, tick)) ||
       !integer(t.cap, n, cap) ||
       !integer(t.rally, -1, 9) ||
       !integer(t.editing,-1,v.buildings.length-1) ||
