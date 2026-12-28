@@ -42,7 +42,7 @@ test('both seats and a fresh rejoin show the frozen Blood Moon warning, then liv
     for (const s of SIDES) {
       language(s === 1)
       const text = eventNotice(frames[s], s)!
-      assert.equal(text.title, s ? '血月降临 · 尸群 ' + (count - 1) : 'Blood Moon rises (Horde ' + (count - 1) + ')')
+      assert.equal(text.title, s ? '血月降临 · 可见尸群 ' + (count - 1) : 'Blood Moon rises (In sight ' + (count - 1) + ')')
       assert.doesNotMatch(text.when, /Incoming|预警/)
       assert.match(text.hint, s ? /击杀召尸者（余 4）/ : /Slay callers \(4\)/)
     }

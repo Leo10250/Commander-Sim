@@ -43,14 +43,14 @@ export function toolbar(audio: boolean) {
 export function title() {
   const entry = (
     id: 'create' | 'join' | 'solo',
-  ) => `<button type="button" class="btn entry ${id === 'create' ? 'gold' : ''}" data-act="${id}">
+  ) => `<button type="button" class="btn entry ${id === 'solo' ? 'gold' : ''}" data-act="${id}">
     ${icon(id)}<span>${t(id)}</span>${icon('arrow')}</button>`
   return `<div class="title-wrap">
     <h1 class="logo" aria-label="${t('title')}">${crown}
       ${zh ? '<strong class="cn">军团统帅</strong>' : '<strong>COMMANDER</strong><em><i></i>SIM<i></i></em>'}
     </h1>
     <div class="playtest-name"><i></i> ${t('playtest')} <i></i></div>
-    <nav class="entries">${entry('create')}${entry('join')}${entry('solo')}</nav>
+    <nav class="entries">${entry('solo')}${entry('create')}${entry('join')}</nav>
     <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
     <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
   </div>`
@@ -165,7 +165,8 @@ export function lobby(s: Setup, auto: boolean) {
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
+      ${s.solo && s.growth ? `<p class="relic-hint"><b>◆ ${say('Enemy Empire', '敌国崛起')}</b> ${say('B pauses to build. Develop a village for a second ram. Both sides see walled towns on M. Stop raids at their source. Press 3 near a gate to breach.', 'B 暂停建造。发展村庄可增训冲车。M 查看双方城镇，夺取敌方据点阻止突袭。在城门附近按 3 破城。')}</p>` :
+        s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,

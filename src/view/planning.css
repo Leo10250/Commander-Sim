@@ -1,0 +1,19 @@
+#hud #build-launch button.build-ready {
+  background: #154446;
+  border-color: #7be6c5;
+  color: #c6ffeb;
+}
+#hud[data-planning] .timer {
+  color: #9cf4d3;
+}
+#hud[data-planning] #office .office-era {
+  color: #9cf4d3;
+  font-weight: 800;
+}
+#hud[data-planning] :is(.orders,.guard-mode,.stick,[data-skill]) {
+  opacity: .58;
+}
+@media(max-width: 1151px), (max-height: 735px) {
+  #hud[data-planning] #office header strong,
+  #hud[data-planning] #office header > svg {display:none}
+}

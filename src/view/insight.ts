@@ -191,7 +191,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   } else if (k && ECONOMY.some(x=>x===a)) {
     const current=structuresAt(v,s,site).length
     note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
-      join(siteName(v,site),slotLabel(site,team.era,current,false))
+      join(siteName(v,site),slotLabel(site,team.era,current,false), !!v.empire && say('F · Review','F · 查看建造选项'))
   } else if (target) {
     note=join(siteName(v,site), (a==='mend'||a==='restart') && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
   }

@@ -11,6 +11,8 @@ import {
   type Vec,
 } from '../game/model'
 import { TYPES, isSupport } from '../game/content'
+import { breachTarget } from '../game/breach'
+import { edgeOf } from '../game/rampart'
 import { SKILLS } from '../game/skillRules'
 import type { Brush } from './art'
 
@@ -36,6 +38,39 @@ export function listenForOrderPreview(root: HTMLElement) {
 export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, quiet: boolean) {
   const response = h.orderTick > 0 && f.tick - h.orderTick < 57
   const horn = h.buff > SKILLS.hornDuration - 0.93
+  const face = f.growth && h.hp > 0 ? breachTarget(f.basin!, s, h) : undefined
+  if (face) {
+    const edge = edgeOf(face)!
+    const pulse = quiet ? 0 : Math.sin(f.tick * .11)
+    const focus = (intent || h.order) === 'charge'
+    g.save()
+    g.translate(edge.x, edge.y * TILT)
+    g.scale(1, TILT)
+    g.transform(edge.dx, edge.dy, edge.nx, edge.ny, 0, 0)
+    g.beginPath()
+    const half = edge.len / 2 - 7
+    for (const dir of [-1, 1]) {
+      g.moveTo(dir * half, 5)
+      g.lineTo(dir * half, -22)
+      g.lineTo(dir * (half - 13), -22)
+    }
+    if (focus || !face.hp) {
+      for (const offset of [-16, 0, 16]) {
+        const y = (face.hp ? -38 : 0) + offset + 5 * pulse
+        g.moveTo(-11, y - 8)
+        g.lineTo(0, y)
+        g.lineTo(11, y - 8)
+      }
+    }
+    g.lineJoin = 'round'
+    g.strokeStyle = '#18182c'
+    g.lineWidth = 6 / z
+    g.stroke()
+    g.strokeStyle = face.hp ? '#ffca75' : '#88efd8'
+    g.lineWidth = 3 / z
+    g.stroke()
+    g.restore()
+  }
   if (!response && !horn && !intent) return
   const team = f.basin!.teams[s]
   const key = intent || h.order
@@ -65,7 +100,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
     g.lineTo(x - length * dx - dy * length * 0.7, y - length * dy + dx * length * 0.7)
   }
   g.beginPath()
-  if (key === 'charge' && !horn) {
+  if (key === 'charge' && !horn && !face) {
     const camp = CAMPS[foe(s)]
     const a = team.sightedAt===undefined ? (homeSign(s)>0 ? 0 : Math.PI) : Math.atan2((camp.y - h.y) * TILT, camp.x - h.x)
     for (let i = 0; i < 3; i++) {
@@ -79,7 +114,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
       !u.hp ||
       !u.kind ||
       (!horn &&
-        (u.busy ||
+        (u.guard || u.busy ||
           u.group ||
           (key === 'pin' ? !isSupport(u.kind) : team.pin && key !== 'follow' && isSupport(u.kind))))
     )

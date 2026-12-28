@@ -7,7 +7,8 @@ import { synergyLabel } from '../game/combinations'
 import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { t, detail, zh } from '../i18n'
-import { say, join } from './insight'
+import { say, join, siteName } from './insight'
+import { rival } from '../game/rivals'
 import { progressText, worldNames } from './basinFX'
 import { portrait, omen } from './weather'
 import { miniFigure } from './basinArt'
@@ -102,6 +103,24 @@ export class Signals {
       return
     }
     if (f.tick === prev.tick) return
+    const empire = v.empire
+    if (empire && empire.towns > 0 && !last.empire?.towns) {
+      const dynasty = rival(v.worldSeed ?? 0)
+      this.stack.push({ kind: 'home', stage, color: '#ffb58a',
+        image: thumbnail('outpost', 1, 2, v.teams[1].primary),
+        title: join(dynasty.name[zh ? 1 : 0], say('First walled town', '首座城镇')),
+        line: say('M · Raid bases fly red flags. Capture one to cut their supply.', 'M · 夺取红旗城镇可切断敌方突袭补给。') })
+    }
+    const raid = empire?.raid
+    if (raid && raid.since !== last.empire?.raid?.since && ['broken', 'sacked', 'repelled'].includes(raid.stage)) {
+      const lost = raid.stage === 'sacked'
+      this.stack.push({ kind:'home', stage, color: lost ? '#ffb18b' : '#9cf1b4',
+        image: thumbnail(raid.target < 0 ? 'capital' : v.sites[raid.target].name, this.s, team.era, team.primary),
+        title: join(siteName(v, raid.target), lost ? say('Raid succeeded','敌军突袭得手') : say('Raid stopped','敌军突袭受阻')),
+        line: lost ? say('B · Check damage and control', 'B · 检查损失与归属') :
+          raid.stage === 'broken' ? say('The enemy lost its staging base', '敌方集结据点已失效') :
+            say('Their raiding party broke before taking its objective', '敌方突袭部队未能完成目标') })
+    }
     for (const [i, site] of v.sites.entries()) {
       const rank = settlementRank(site)
       if (site.owner === this.s && (rank === 2 || rank === 4) && last.sites[i]?.owner === this.s &&
@@ -112,6 +131,7 @@ export class Signals {
           image: thumbnail(city ? 'citadel' : site.name, this.s, city ? 3 : rank, team.primary),
           title: join(t(site.name), city ? say('Citadel', '要塞城') : say('Town', '城镇')),
           line: city ? say('Wounded troops recover here', '附近受伤士兵会自动恢复') :
+            v.empire ? say('2nd ram from Era II · Your flag is visible to the enemy', 'II 起可增训冲车 · 敌方已可看到城旗') :
             say('Walls raised · Keep building for a bastion', '城墙竣工 · 继续发展以解锁堡垒'),
         })
       }

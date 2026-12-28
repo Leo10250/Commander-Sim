@@ -14,7 +14,7 @@ import { threatSize } from './threat'
 import {
   LEGENDS, LEGEND_COOLDOWN, DISCOVERIES, ACTIONS, QUEUES, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
   type Plot, type Evacuation, type TeamView,
-  KINDS,FAMILIES,TYPES,
+  KINDS,FAMILIES,TYPES,RAID_STAGES,
   PATHS,
   family,
   REWARDS, BASH_STYLES, RENOWN_SOURCES, type Promotion,
@@ -213,6 +213,14 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
   if(v.wilderness!==undefined && (!list(v.wilderness,50)||v.wilderness.some(p=>
     !p || !integer(p.trained,0,4) || !integer(p.guards,0,16) || !integer(p.owner,-1,1) || !integer(p.claim,-1,1) ||
     !number(p.progress,0,1) || !integer(p.at,0,tick))))return false
+  if (v.empire !== undefined) {
+    const e = v.empire
+    if (!growth || !e || !integer(e.holds, 0, v.sites.length) || !integer(e.towns, 0, e.holds)) return false
+    const r = e.raid
+    if (r !== undefined && (!r || !integer(r.source, 0, v.sites.length - 1) ||
+      !integer(r.target, -1, v.sites.length - 1) || r.source === r.target ||
+      !RAID_STAGES.includes(r.stage) || !integer(r.count, 0, cap) || !integer(r.since, 0, tick))) return false
+  }
   if(v.record!==undefined){
     if(!list(v.record,2)||v.record.length!==2)return false
     for(const r of v.record){

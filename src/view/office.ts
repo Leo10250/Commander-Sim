@@ -15,6 +15,8 @@ import {
 } from './expedition'
 import {
   online,
+  structuresAt,
+  town,
   producer,
   editable,
   worksOrder,
@@ -52,6 +54,7 @@ import {
   tabsFor,
 } from './workCards'
 import { forecast } from './workForecast'
+import { raidLocations } from './raidMap'
 import { theme } from './homestead'
 import { thumbnail } from './scenery'
 import { t } from '../i18n'
@@ -84,6 +87,8 @@ const regions = [
 ]
 
 export class Office {
+  planning?: (open: boolean) => void
+  private readySite?: number
   private box: HTMLElement
   private hub: HTMLElement
   private nodes = new Map<string, HTMLElement>()
@@ -219,6 +224,7 @@ export class Office {
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'false')
     this.root.classList.remove('constructing')
     this.reset()
+    this.planning?.(false)
     return true
   }
   private go(i: number, tab: Tab = 'build', subject = '', mode: Mode = 'normal') {
@@ -241,6 +247,8 @@ export class Office {
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'true')
     this.draw()
     this.reveal()
+    // An outstanding order needs a live simulation to return its receipt.
+    if (!this.ticket) this.planning?.(true)
   }
   show(i?: number, tab?: Tab) {
     if (!this.f) return
@@ -249,6 +257,7 @@ export class Office {
       a = v.teams[this.s].signals,
       prev = this.last
     const crisis = Math.max(a.attack, a.warned, a.critical) > this.closedAt
+    if (this.readySite !== undefined) return this.go(this.readySite)
     if (prev && (this.resume || !crisis)) {
       const site = v.sites[prev.site]
       const building = prev.slot === undefined ? undefined : v.buildings[prev.slot]
@@ -399,7 +408,7 @@ export class Office {
     this.confirm = this.shortcut = ''
     this.lastFeedback = this.ticket ? say('Awaiting order receipt…', '等待确认…') : t('orderQueueFull')
     this.feedbackUntil = this.f!.tick + 140
-    this.draw()
+    if (this.open) this.draw()
     return !!this.ticket
   }
   press(act: string) {
@@ -559,7 +568,7 @@ export class Office {
     }
     const swap = this.swap >= 0,
       optIn = this.mode === 'upgrade'
-    if (this.launch(job) && (swap || optIn)) {
+    if (this.launch(job) && this.open && (swap || optIn)) {
       this.go(swap ? i : ALL_SITES)
     }
   }
@@ -579,12 +588,28 @@ export class Office {
       this.ticket = 0
       this.lastFeedback = result && result !== 'ok' ? t(result) : say('Order received', '已收到命令')
       this.feedbackUntil = f.tick + 145
+      if (this.open) this.planning?.(true)
     } else if (this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
     const n = v.teams[s].maintenance.improve ? 0 : upgrades(v, s).length
     const btn = this.hub.querySelector<HTMLButtonElement>('[data-office=upgrade]')!
     btn.hidden = !n
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)
+    if (this.planning) {
+      const team = v.teams[s]
+      this.readySite = team.available && f.heroes[s].hp && team.editing < 0
+        ? v.sites.findIndex((site, i) =>
+          site.owner === s && !site.contested && town(site) && site.name !== 'keep' &&
+          !structuresAt(v, s, i).length && catalog(f, s, i, 'build').some(row => !!row.task))
+        : undefined
+      if (this.readySite === -1) this.readySite = undefined
+      const launch = this.hub.querySelector<HTMLButtonElement>('button[data-office=open]')!
+      const label = launch.querySelector('span')!
+      const place = this.readySite === undefined ? '' : siteTag(f, this.readySite)
+      const title = place ? join(say('Build', '建造'), place) : say('Build', '建造')
+      if (label.textContent !== title) label.textContent = title
+      launch.classList.toggle('build-ready', !!place)
+    }
     if (this.open) this.draw()
   }
   private feedback() {
@@ -638,7 +663,7 @@ export class Office {
     const posts = upgrades(v, s),
       managing = this.mode === 'manage'
     const { count, policies, support } = queues(f, s, all && !managing, managing, busy)
-    this.patch('office-era', eraLabel(era))
+    this.patch('office-era', this.planning && !busy ? say('Paused · ', '已暂停 · ') + eraLabel(era) : eraLabel(era))
     this.patch('work-count', count)
     this.patch('work-policies', policies)
     this.patch('work-sites', sites(f, s, i, towns, posts))
@@ -854,7 +879,15 @@ export class Office {
           duty.count > 0 && say('Hold 1 to recall all', '长按 1 召回全部'),
         )
       : ''
-    const desc =
+    const raid = raidLocations(f, s)
+    const underRaid = raid?.target === i
+    const risk = underRaid && structuresAt(v, s, i).filter(online).map(p => t(p.kind)).join(' · ')
+    const brief = underRaid ?
+      '<b>' + join(raid.count + say(' raiders', ' 名突袭兵'),
+        raid.origin && say('From ', '来自') + siteTag(f, raid.source)) + '</b>' +
+      '<span>' + (risk ? say('At risk · ', '威胁目标 · ') + risk : heading || siteTag(f, i)) + '</span>' +
+      '<span>' + (raid.origin ? say('Or take the gold flag on M to force a retreat', '也可夺取 M 地图上的金旗据点，迫使敌军撤退') :
+        say('M · Intercept before they reach the flag', 'M · 在突袭兵抵达前拦截')) + '</span>' :
       (heading ? '<b>' + heading + '</b>' : '') +
       '<span class="expedition-benefit">' +
       benefit +
@@ -862,10 +895,8 @@ export class Office {
       [history, facts, record, comparison(v, s, i), main]
         .filter(Boolean)
         .map((line) => '<span>' + line + '</span>')
-        .join('') +
-      '<b>' +
-      assignmentLine(duty) +
-      '</b>'
+        .join('')
+    const desc = brief + '<b>' + assignmentLine(duty) + '</b>'
     const recall = duty.squad
       ? place(duty.caption, 'recall/' + duty.id + '/' + duty.squad.ordered, off(locked), 'recall')
       : ''

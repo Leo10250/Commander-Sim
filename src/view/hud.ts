@@ -17,12 +17,15 @@ import {
 } from '../game/model'
 import { guardMarkup, KingdomPanel } from './kingdom'
 import { rival } from '../game/rivals'
+import { breachTarget } from '../game/breach'
+import { activeRaid, campaignIntel, raidWarning } from './empire'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
 import { visibility, sight } from '../game/vision'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
+import { raidMarks } from './raidMap'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
 import { LineagePicker } from './lineagePicker'
@@ -291,11 +294,15 @@ export class Hud {
             text(intel.querySelector('strong')!,locality(f.heroes[me],zh)+' · '+percent+say('% explored','% 已探索'))
             const bar=intel.querySelector('b')!
             bar.style.width=percent+'%'
-            text(intel.querySelector('span')!,known?say('Enemy camp marked on M','敌营已在地图标记'):
+            const report = campaignIntel(view, f.tick)
+            intel.classList.toggle('incoming', activeRaid(view.empire?.raid))
+            text(intel.querySelector('span')!,dynasty && report ?
+              join(dynasty.name[zh ? 1 : 0], known ? say('Camp on M','M 查看敌营') : say('Camp hidden','敌营未知')) :
+              known?say('Enemy camp marked on M','敌营已在地图标记'):
               dynasty ? dynasty.name[zh ? 1 : 0] + say(' · Hidden',' · 位置未知') : say('Enemy camp hidden','敌营位置未知'))
             const scouts=local.squads.filter(q=>q?.scout).length
-            text(intel.querySelector('small')!,scouts?say('Scouting parties · ','侦察队 · ')+scouts:
-              dynasty && f.tick > 600 ? dynasty.style[zh ? 1 : 0] : say('M · Send scouts into the fog','M · 派斥候探索迷雾'))
+            text(intel.querySelector('small')!,report || (scouts?say('Scouting parties · ','侦察队 · ')+scouts:
+              dynasty && f.tick > 600 ? dynasty.style[zh ? 1 : 0] : say('M · Send scouts into the fog','M · 派斥候探索迷雾')))
           }
         }
         this.progress?.update(f)
@@ -322,12 +329,14 @@ export class Hud {
       text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
       autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))
       if(size)autoButton.title=t('autoHelp')
+      const wall = f.growth && view && h.hp && h.order === 'charge' && breachTarget(view, me, h)
+      const breach = wall && (wall.hp ? say('Breaching defenses','攻破城防') : say('Pushing through','突入城内'))
       if (size && orderTick !== h.orderTick) {
         orderTick = h.orderTick
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
         text(
           confirmation,
-          t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'),
+          breach || t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'),
         )
       }
       if (size) {
@@ -338,7 +347,7 @@ export class Hud {
             : h.order === 'follow'
               ? 'following'
               : 'advancing'
-        text(status, t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+        text(status, breach || t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
       confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
       if (size) status.hidden=!confirmation.hidden
@@ -362,23 +371,26 @@ export class Hud {
         ? view.sites.findIndex(p => p.owner === me && (p.contested || (p.evacuation &&
             p.evacuation.clear === undefined && f.tick - p.evacuation.start < 480)))
         : -1
+      const raid = view && !danger && !waiting && !attacking && risk < 0 && raidWarning(view, f.tick)
       const notice =
         !size ? '' :
         danger ? call :
         waiting ? '' :
         attacking ? t('strike') :
         risk >= 0 && view ? join(t(view.sites[risk].name), say('Under attack · Defend ›','遇袭 · 派队防守 ›')) :
+        raid ? raid :
         view && !visibility(f,me,CAMPS[enemy]) ? '' :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
       alert.hidden = !notice
       text(alert, notice)
-      alert.classList.toggle('danger', danger || risk >= 0)
+      alert.classList.toggle('danger', danger || risk >= 0 || !!raid)
       if (danger) alert.dataset.office='protect'
       else if (risk >= 0) alert.dataset.office='protect/' + risk
+      else if (raid) alert.dataset.office='protect/' + view!.empire!.raid!.target
       else delete alert.dataset.office
-      ;(alert as HTMLButtonElement).disabled=!danger && risk < 0
+      ;(alert as HTMLButtonElement).disabled=!danger && risk < 0 && !raid
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap, f, me, this.office?.marker)
@@ -447,6 +459,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.fill()
     g.stroke()
   }
+  if (f.basin) raidMarks(g, f, me, g.canvas.width, g.canvas.height, true)
   if(selected && (!f.basin || visibility(f,me,selected))){
     const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
     g.save()

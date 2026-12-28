@@ -856,6 +856,13 @@ export class Battle {
       player = this.heroes[0]
     const cmd = neutral()
     if (!h.hp) {
+      // A party already in the field keeps marching while its commander
+      // respawns. Supply loss and retreat still apply during this window.
+      const empire = this.basin?.practice.empire
+      if (empire && this.tick % 24 === 1) {
+        empire.observe()
+        cmd.dispatch = empire.order()
+      }
       this.input(1, cmd)
       return
     }

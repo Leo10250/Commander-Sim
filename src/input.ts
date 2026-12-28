@@ -14,6 +14,7 @@ import {
 
 type Bindings = {
   active: () => boolean
+  planning: () => boolean
   counting: () => boolean
   auto: () => boolean
   toggleAuto: () => void
@@ -71,6 +72,14 @@ export class Controls {
   constructor(field: HTMLElement, bindings: Bindings) {
     this.callbacks = bindings
     window.addEventListener('keydown', (e) => {
+      // Planning keeps keyboard access to the cards while the battlefield,
+      // pointer attacks and the regular control heartbeat are suspended.
+      if (bindings.planning()) {
+        if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+        if (bindings.panelKey(e.code, e.repeat, e.shiftKey) ||
+            (e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) e.preventDefault()
+        return
+      }
       if (e.code === 'Escape' && !e.repeat) {
         if (tactics.active) tactics.cancel()
         else if (this.interactKey !== 'up') this.endInteraction()
@@ -389,6 +398,10 @@ export class Controls {
   reset() {
     this.callbacks.closePanels()
     this.callbacks.closeSkills()
+    this.releaseField()
+    this.callbacks.send(neutral(), true)
+  }
+  releaseField() {
     this.endInteraction()
     this.releaseStick()
     this.cancelRecall()
@@ -398,6 +411,5 @@ export class Controls {
     this.buttons.clear()
     this.mouse = undefined
     this.queuedOrder = undefined
-    this.callbacks.send(neutral(), true)
   }
 }

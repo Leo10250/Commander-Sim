@@ -59,10 +59,11 @@ export async function fight(h: Page, g: Page, timer: RegExp = /^(9|19):/) {
 
 // Controlled starting conditions only for Vite development tests. No hooks,
 // debug commands or forced states are included in the shipped game.
-export async function fixture(p: Page, setup: string) {
+export async function fixture(p: Page, setup: string, seed?: number) {
   await p.route('**/src/game/runner.ts*', async (route) => {
     const response = await route.fetch()
-    const source = await response.text()
+    const raw = await response.text()
+    const source = seed === undefined ? raw : raw.replace('msg.scenario', `{...msg.scenario, seed:${seed}}`)
     const start = /solo\s*=\s*msg\.solo;?/
     expect(source).toMatch(start)
     await route.fulfill({

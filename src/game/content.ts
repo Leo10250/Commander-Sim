@@ -597,7 +597,17 @@ export type BattleRecord = {
   breach?: {at:number; posts:number; ground:number; attackers:number}
   setback?: {at:number; site:number; from:number; to:number}
 }
+export const RAID_STAGES = ['muster', 'march', 'battle', 'broken', 'repelled', 'sacked', 'recalled'] as const
+export type RaidReport = {
+  source: number
+  target: number
+  stage: (typeof RAID_STAGES)[number]
+  count: number
+  since: number
+}
+export type EmpireReport = { holds: number; towns: number; raid?: RaidReport }
 export type BasinView = {
+  empire?: EmpireReport
   worldSeed?: number
   wilderness?: import('./wilderness').WildState[]
   record?:Pair<BattleRecord>

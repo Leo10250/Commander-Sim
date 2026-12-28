@@ -284,6 +284,11 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
     return join(say('Replace ', '改建 ') + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
   if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
   const full = structuresAt(v, s, i).length === plotLimit(i, era)
+  const site = v.sites[i]
+  if (v.empire && site && (keyVillage(site) || site.name === 'outpost') && !full)
+    return (site.prosperity ?? 0) < SETTLEMENTS[2] ?
+      say('Town · 2nd ram from II · Rivals see your flag', '城镇 · II 起增训冲车 · 敌方将看到城旗') :
+      say('Fortified · Secure towns support a second ram', '已筑墙 · 安全城镇可增训一辆冲车')
   return join(
     full
       ? say('Full · Pick a building to replace', '已满 · 可选择旧建筑改建')

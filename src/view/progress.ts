@@ -2,6 +2,7 @@ import { details as legendDetails } from './legendDetails'
 import { findButton } from './finds'
 import { aftermathText } from './aftermath'
 import {Signals} from './signals'
+import { BreachHint } from './breach'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
 import { objectiveText } from './objectiveText'
@@ -59,8 +60,8 @@ export const progressMarkup = () => `
   <div id="advance" role="status" class="plate" hidden><i></i><b></b><span></span></div>
 `
 const local = (s:Side) => t(s?'red':'blue')
-const unlocks = (era:number) => [
-  '', say('Archers, builders & shields','弓手、工兵与盾兵'),
+const unlocks = (era:number, growth = false) => [
+  '', growth ? say('Archers, shields & rams · 3 to breach','弓手、盾兵和冲车 · 按 3 破城') : say('Archers, builders & shields','弓手、工兵与盾兵'),
   say('Cavalry, siege & branches','骑兵、攻城与终极分支'),
   say('Major deployment & outside techniques','主力出战与外系科技')
 ][era]
@@ -165,6 +166,7 @@ export class Progress {
   private opposition:string=''
   private until=0
   private signals:Signals
+  private breach:BreachHint
   private previous:Frame|undefined
   private showResult=''
   private resultUntil=0
@@ -174,6 +176,7 @@ export class Progress {
     this.root=root
     this.me=me
     this.signals=new Signals(root,me)
+    this.breach=new BreachHint(root)
   }
   private element(key:string) {
     let el=this.nodes.get(key)
@@ -220,10 +223,11 @@ export class Progress {
   }
   update(f:Frame) {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
+    const siege = this.breach.update(f,s)
     const opening=f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
-    this.put('.mission span',team.sightedAt!==undefined ? winText() : opening ?
+    this.put('.mission span',siege ?? (team.sightedAt!==undefined ? winText() : opening ?
       say('B · Build / G · Home guard','B · 建造 / G · 调整驻军') :
-      say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营'))
+      say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营')))
     const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
     if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
     const era=team.era, ceil=MILESTONES[era+1], floor=MILESTONES[era]
@@ -235,7 +239,7 @@ export class Progress {
     this.element('.progress-meter').hidden=!ceil
     if(ceil) this.element('.progress-meter i').style.transform='scaleX('+clamp((team.points-floor)/(ceil-floor),0,1).toFixed(3)+')'
     const available=lineageOptions(team).length
-    this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1)) : '')
+    this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1,f.growth)) : '')
     this.put('#path',held(team))
     const building=v.buildings.find(b=>b.owner===s && !b.vacant && (b.upgrade || b.hp&&b.progress<1))
     const loot=v.loot.find(l=>l.owner===s)
@@ -321,7 +325,7 @@ export class Progress {
     this.compare(f)
     const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
     const muster = f.growth && era > 0 && say('Army cap ','兵力上限 ') + team.cap
-    this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('C · Choose your path','C · 选择文明路线')))
+    this.signals.update(f,this.previous,join(unlocks(era,f.growth),muster,!!available&&say('C · Choose your path','C · 选择文明路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && team.sightedAt!==undefined && join(enemy.era>other.era&&progressText(v,e),
       enemy.phase>other.phase&&held(enemy),

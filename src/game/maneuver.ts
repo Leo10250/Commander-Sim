@@ -1,4 +1,5 @@
 import { travelFactor } from './atlas'
+import { breachGoal, breachTarget } from './breach'
 import { ramPower, roleRadius, steerTank } from './weapons'
 import { HOME_RADIUS, guardPost, homeAlarm } from './homeGuard'
 import { hornInterval } from './skillRules'
@@ -23,13 +24,13 @@ import {
   type Vec,
 } from './model'
 import { TYPES, isSupport, type Mob, type Structure } from './content'
-import { contact, inside, layout, MAX_HALF_SPAN, WALL_FACE } from './rampart'
+import { contact, edgeOf, inside, layout, MAX_HALF_SPAN, portal, sideOf, WALL_FACE } from './rampart'
 import { activeTechnique, aroundAllies, buildingRadius, fortification, station, waypoint } from './map'
 
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
 const marks = new WeakMap<Infantry, Target>()
-function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
+function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false, batter=false) {
   const s = u.side,
     e = foe(s),
     t = b.teams[s],
@@ -80,7 +81,8 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
   } else {
     if (kind === 'arrow' || kind === 'shot') b.fight.tracer(kind, s, u, at)
     if (siege) {
-      b.land.hit(mark, kind === 'ram' ? ramPower(u.kind) : damage * (spec.reach >= 100 ? 0.33 : 0.8), s,u)
+      const impact = kind === 'ram' ? ramPower(u.kind) : damage * (spec.reach >= 100 ? 0.33 : 0.8)
+      b.land.hit(mark, batter && kind === 'ram' ? impact * 2 : impact, s, u)
     } else if ('id' in mark) {
       if (b.wild.damage(mark, Math.round(damage), s, false, false, u)) u.merit += 2
     } else if ('formation' in mark) {
@@ -99,7 +101,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
     (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
 }
 
-function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean) {
+function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean, breach?: Structure) {
   const s = u.side,
     e = foe(s),
     g = b.game,
@@ -142,7 +144,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
     const d = dx * dx + dy * dy
     if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
   }
-  const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:null
+  const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:breach
   let passage:boolean|undefined
   const limit = distance + MAX_HALF_SPAN + WALL_FACE
   for (const p of b.plots.at(u,limit,b.buildings))
@@ -151,6 +153,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
       if(spec.air && (p.kind==='gate'||p.kind==='wall'))continue
       const at=contact(p,u)
       if(p.span!==undefined){
+        if (breach && p.site === breach.site && p !== breach) continue
         if(dist2(u,at)>(distance+WALL_FACE)**2) continue
         // Use a clear breach into the objective before considering intact
         // sections. A deliberate siege order can still name a specific gate.
@@ -159,7 +162,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
       const bias = siege ? p.kind==='gate'?.016:.06 : spec.air?.21:fortification(p.kind) ? 0.86 : 1.46
       // A column approaching a breach follows the shared route. Only stop
       // to batter another section when it actually bars the way.
-      if (p.span!==undefined && !siege && p.kind==='wall' && !far && dist2(u,at)>(range+WALL_FACE)**2 && p.hp>p.max*.32)continue
+      if (p!==priority && p.span!==undefined && !siege && p.kind==='wall' && !far && dist2(u,at)>(range+WALL_FACE)**2 && p.hp>p.max*.32)continue
       pick(p, dist2(u,at), (p===priority?.0001:bias)*(p.hp<p.max*.32?.22:1), p.span===undefined?buildingRadius(p.kind):WALL_FACE)
     }
   return mark
@@ -177,7 +180,11 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     follow = hero.order === 'follow'
   // Before contact, Charge advances along the current latitude. No
   // hidden camp coordinates are used to steer a search party.
-  const objective = team.sightedAt!==undefined ? camp : { x: dir < 0 ? 535 : FIELD.width-535, y: hero.y }
+  const breach = g.growth && push && hero.hp > 0 ? breachTarget(b,s,hero) : undefined
+  const opening = breach && !breach.hp ? edgeOf(breach) : undefined
+  const entry = opening && portal(opening, 1, 40)
+  const objective = breach ? breachGoal(b,s,breach) :
+    team.sightedAt!==undefined ? camp : { x: dir < 0 ? 535 : FIELD.width-535, y: hero.y }
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
   const alarm = homeAlarm(b, s)
@@ -214,11 +221,17 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       (!focus && attackCamp) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
+    const assault = !focus && !spec.air ? breach : undefined
     const active = focus ?? (advance ? objective : original)
     let tx = active.x,
       ty = active.y
     if (!focus) {
-      if (advance) {
+      if (assault) {
+        if (opening && entry && sideOf(opening, u) < 18) {
+          tx = entry.x
+          ty = entry.y
+        }
+      } else if (advance) {
         const d = Math.abs(u.x - objective.x)
         const widening = clamp((d - 140) / 560, 0, 1)
         ty += u.row * 22 * widening
@@ -262,7 +275,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
       if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
-        mark = select(b, u, active, advance, home ? HOME_RADIUS : focus ? 125 : hold, recall)
+        mark = select(b, u, active, advance, home ? HOME_RADIUS : focus ? 125 : hold, recall, assault)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
@@ -309,7 +322,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       if(turning)u.dir=pivot!.dir
       if(turning && intent?.fire)team.majorState.mode='turn'
       if (u.wait <= 0 && !turning && intent?.fire!==false) {
-        hurt(b, u, mark,intent?.short)
+        hurt(b, u, mark,intent?.short,!!assault && mark === assault)
       }
       const blocked = mark && (mark.x - u.x) * (tx - u.x) + (mark.y - u.y) * (ty - u.y) > 0
       if (intent?.fire!==false && segment?.mission!=='return' && (!recall || (blocked && !follow)) && !pin && !u.duty) {

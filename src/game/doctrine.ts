@@ -2,6 +2,8 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { LEGEND_TROOP, TYPES, type Family, type Kind, type Path, type TeamView } from './content'
 import { workingTech } from './map'
+import { settlementRank } from './kingdom'
+import { activity } from './activity'
 import type { Frame, Side } from './model'
 
 // Fractions within a generation. Keeping the family and branch pools
@@ -243,6 +245,24 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
   // Avoid changing the last field soldier's body simply to hit a percentage.
   if (total < 3) return
   const plan = doctrine(t, tech, total, b.has(s, 'training'))
+  // Siege tools arrive alongside walls. A secure town can maintain a
+  // second ram. Convert available infantry, never conjure extra soldiers.
+  const fieldRams = b.game.growth && t.era >= 1 && total >= 8
+  if (fieldRams) {
+    const town = b.sites.some(site => site.owner === s && !site.contested && settlementRank(site) >= 2 &&
+      activity(site.evacuation, b.game.tick) === 'productive')
+    const needed = (town ? 2 : 1) - (plan.get('ram') ?? 0)
+    let spare = total - [...plan.values()].reduce((sum, n) => sum + n, 0)
+    for (let i = 0; i < needed; i++) {
+      if (spare > 0) spare--
+      else {
+        const basic = (['builder', 'pike', 'shield', 'cavalry'] as const).find(k => plan.get(k))
+        if (!basic) break
+        plan.set(basic, plan.get(basic)! - 1)
+      }
+      plan.set('ram', (plan.get('ram') ?? 0) + 1)
+    }
+  }
   const target = Math.round(total * modernization[service(t, tech)])
   // Equipment goals use actual survivors. The training budget follows first
   // arrivals even after losses or a training ground outage.
@@ -257,6 +277,7 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
       .filter((d) => d.missing > 0 && (!onChoice || generation(d.role) > 0))
       .sort((a, c) => {
         const score = (d: typeof a) =>
+          (fieldRams && d.role === 'ram' ? 8 : 0) +
           (d.role === 'archer' && !t.firstBow ? 10 : 0) +
           generation(d.role) +
           d.missing / d.want +
@@ -269,6 +290,7 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
         best = -Infinity
       for (const [i, u] of available.entries()) {
         if (u.kind === role || generation(u.kind) > generation(role) || TYPES[u.kind].major) continue
+        if (fieldRams && role === 'ram' && u.guard) continue
         if (generation(u.kind) && !plan.has(u.kind)) continue
         if (armed >= target && !generation(u.kind) && generation(role)) continue
         if ((existing.get(u.kind) ?? 0) <= (plan.get(u.kind) ?? 0)) continue

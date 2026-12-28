@@ -12,7 +12,7 @@ export const phrases = {
   title: ['Commander Sim', '军团统帅'],
   create: ['Create room', '创建房间'],
   join: ['Join room', '加入房间'],
-  solo: ['Practice vs AI', '人机练习'],
+  solo: ['Solo vs AI', '单人征战'],
   controls: ['How to play', '玩法指南'],
   soundOn: ['Turn sound on', '开启音效'],
   soundOff: ['Mute sound', '关闭音效'],

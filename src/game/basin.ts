@@ -221,7 +221,8 @@ export class Basin implements BasinView {
   get wilderness(){return this.wild.frontier.state}
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
+    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, empire:this.practice.empire?.report,
+      sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
   say(s: Side, note: Notice, action: ActionName | null = null) {

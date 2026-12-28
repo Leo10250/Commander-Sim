@@ -11,12 +11,14 @@ import './skills.css'
 import './office.css'
 import './field.css'
 import { worksOrder } from './game/map'
-import { GUARD_ORDERS } from './game/content'
+import { GUARD_ORDERS, WORKSHOPS } from './game/content'
 import './library.css'
 import './rooms.css'
 import './legibility.css'
 import './compact.css'
 import './view/lineage.css'
+import './view/planning.css'
+import './view/kingdom.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
@@ -104,6 +106,8 @@ sound.enabled = settings.audio
 language(zh)
 const host = () => !room || room.host
 const inMatch = () => stage === 'game' || stage === 'end'
+type DecisionPanel = 'office' | 'lineage' | 'legends'
+let decision: DecisionPanel | undefined
 const active = () =>
   stage === 'game' &&
   !overlay &&
@@ -113,12 +117,31 @@ const active = () =>
   frame.outcome === null &&
   (!room || linked === 'connected')
 const controls = new Controls(field, {
-  active,
+  active: () => active() && !decision,
+  planning: () => !!decision && active(),
   counting: () => stage === 'game' && !!countdownAt,
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
+    if (decision && key !== 'KeyM') {
+      if (key === 'Escape' && repeat) return true
+      // Switch directly. Closing the old panel first would briefly unpause
+      // the simulation between two decisions.
+      if (key === 'KeyB') return !!hud.office?.key(key, repeat)
+      if (key === 'KeyC' && hud.lineage?.available) {
+        if (!repeat) hud.lineage.toggle()
+        return true
+      }
+      if (key === 'KeyH' && frame?.basin?.teams[side].relic) {
+        if (!repeat) hud.legends?.press()
+        return true
+      }
+      // While reading a decision, keep field shortcuts from closing the
+      // panel and spending a combat action with the same keypress.
+      if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
+      return hud[decision]?.key(key, repeat) ?? false
+    }
     if (key === 'KeyM' && size) {
       if (!repeat) openMap()
       return true
@@ -148,7 +171,7 @@ const controls = new Controls(field, {
     if(key==='KeyV')hud.office?.close()
     return !!(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat))
   },
-  closePanels:()=>{hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
+  closePanels:()=>{closeDecision();hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -165,11 +188,37 @@ const controls = new Controls(field, {
   },
 })
 
-hud.issue=cmd=>{
- if(active()&&!tactics.active&&!controls.choosing)controls.action(cmd)
+function closeDecision() {
+  if (decision) hud[decision]?.close()
+}
+function planning(panel: DecisionPanel, open: boolean) {
+  if (open) {
+    if (!active() || decision === panel) return
+    const before = decision
+    decision = panel
+    if (before) hud[before]?.close()
+    else {
+      controls.releaseField()
+      engineMessage({ type: 'pause', paused: true })
+    }
+    hudRoot.dataset.planning = panel
+  } else if (decision === panel) {
+    decision = undefined
+    delete hudRoot.dataset.planning
+    if (active()) engineMessage({ type: 'pause', paused: false })
+  }
+}
+
+hud.issue = cmd => {
+  if (!active() || tactics.active || controls.choosing) return
+  // The worker ignores input while paused. Post resume first, then the
+  // reviewed order in this same event, preserving message ordering.
+  closeDecision()
+  controls.action(cmd)
 }
 function openMap() {
   if (!active() || !hud.overview) return
+  closeDecision()
   controls.disarmNavigation()
   controls.keyboardAim()
   if (hud.overview.open) {
@@ -208,6 +257,15 @@ function transmit(packet: Packet) {
 }
 function input(cmd: Input, clear = false) {
   if (stage !== 'game' || !frame || frame.outcome !== null || (room && linked !== 'connected')) return
+  // F at an empty building pad is the local shortcut into the same decision
+  // as B. Repairs, replacement, pickups and ferry actions stay direct.
+  const p = cmd.expect
+  if (cmd.interact && p && hud.office?.planning && p.replaces === undefined &&
+      WORKSHOPS.some(kind => kind === p.action)) {
+    hud.office.show(p.target)
+    hud.office.press('pick/' + p.action)
+    return
+  }
   if (!outbox.issue(cmd, frame.tick, frame.heroes[side].life, performance.now(), transmit, clear) && !clear)
     notice('orderQueueFull')
 }
@@ -300,7 +358,14 @@ function toggle(id: keyof menu.Settings) {
 }
 
 function rebuildHud() {
+  closeDecision()
   hud.build(side, size, !room)
+  if (!room && growth) {
+    for (const panel of ['office', 'lineage', 'legends'] as const) {
+      const picker = hud[panel]
+      if (picker) picker.planning = open => planning(panel, open)
+    }
+  }
   if (frame) hud.render(frame, room?.ping ?? 0, settings.auto)
 }
 
@@ -384,7 +449,7 @@ function present(data: ArrayBuffer, reconnect = data) {
     hud.overview.close(true)
     controls.disarmNavigation()
   }
-  if (hud.office?.open && imminent(f,side)) {
+  if (hud.office?.open && !hud.office.planning && imminent(f,side)) {
     hud.office.imminent()
     controls.disarmNavigation()
     if(f.basin && f.basin.teams[side].editing>=0)controls.action({edit:-1})
@@ -782,7 +847,7 @@ document.addEventListener('change', (e) => {
 hudRoot.addEventListener('click', (e) => {
   if (!(e.target instanceof HTMLCanvasElement) || !e.target.closest('.mini')) return
   const r = e.target.getBoundingClientRect()
-  if(!active()||controls.choosing)return
+  if(!active()||controls.choosing||decision)return
   const position={x:((e.clientX-r.left)/r.width)*FIELD.width,y:((e.clientY-r.top)/r.height)*FIELD.height}
   library.close()
   if(!tactics.active&&hud.office?.map(position)){
@@ -807,7 +872,7 @@ window.addEventListener('pointerdown',(e)=>{
     reviewed=(e.target as HTMLElement).closest('[data-act=interact]')?review():undefined
     sound.unlock()
     const target=e.target as HTMLElement
-    if(target.closest('#field,.team .supply,[data-act=inspect]')){
+    if(!decision && target.closest('#field,.team .supply,[data-act=inspect]')){
        library.close()
        hud.office?.close()
        hud.finds?.close()
@@ -828,6 +893,8 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
+  if (decision && !el.closest('#office,#lineage,#legend-choice,[data-act=pause],[data-atlas=open]') &&
+      !(el.dataset.relic === 'skill' && frame?.basin?.teams[side].relic)) return
   if (el.dataset.guard && frame?.basin) {
     if (!active() || controls.choosing || tactics.active) return
     const order = el.dataset.guard === 'returnHome' ? 'returnHome' : GUARD_ORDERS.find(k => k === el.dataset.guard)
@@ -844,7 +911,15 @@ document.addEventListener('click', (e) => {
     sound.click()
     if(el.dataset.lineage) hud.lineage?.preview(el.dataset.lineage)
     else if(el.dataset.civ==='confirm') hud.lineage?.confirm()
-    else hud.lineage?.toggle()
+    else {
+      if (hud.lineage?.planning) {
+        library.close()
+        hud.skills?.close()
+        hud.supply?.close()
+        hud.finds?.close()
+      }
+      hud.lineage?.toggle()
+    }
     return
   }
   if (el.dataset.relic || el.dataset.awaken) {
@@ -854,7 +929,7 @@ document.addEventListener('click', (e) => {
     if (el.dataset.relic === 'skill') {
       if (frame?.basin?.teams[side].relic) {
         library.close()
-        hud.office?.close()
+        if (!decision) hud.office?.close()
         hud.finds?.close()
         hud.skills?.close()
         hud.supply?.close()

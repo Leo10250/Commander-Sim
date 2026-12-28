@@ -47,6 +47,7 @@ function choice(team:TeamView,id:Lineage,side:Side) {
 }
 
 export class LineagePicker {
+  planning?: (open: boolean) => void
   private panel:HTMLElement
   private launcher:HTMLButtonElement
   private relic:HTMLElement
@@ -70,7 +71,11 @@ export class LineagePicker {
   toggle(){
     if(!this.available)return
     this.expanded=this.panel.hidden
-    if(!this.expanded)this.display(false)
+    if (!this.expanded || this.planning) this.display(this.expanded)
+  }
+  close() {
+    this.expanded = false
+    this.display(false)
   }
   key(key:string,repeat=false){
     if(this.panel.hidden)return false
@@ -110,6 +115,7 @@ export class LineagePicker {
     this.panel.hidden=!open
     this.launcher.hidden=open||!this.available
     this.launcher.setAttribute('aria-expanded',String(open))
+    this.planning?.(open)
   }
   private describe(team:TeamView){
     const id=this.selected
@@ -161,12 +167,12 @@ export class LineagePicker {
     const change=this.options[0]!==current[0]
     this.options=current
     if(change){
-      this.expanded=true
+      this.expanded=!this.planning
       this.selected=undefined
       if(team.chosenAt!==undefined)this.appliedAt=team.chosenAt
       // If a previous discovery was left open, C gets its own prompt.
       // The unspent relic remains on the hotbar until claimed with H.
-      if(team.relic && frame.tick-team.relic.since>60)legend?.close()
+      if(!this.planning && team.relic && frame.tick-team.relic.since>60)legend?.close()
     }
     const title=heading(team.phase)
     const used=structuresAt(basin,this.side,-1).length
@@ -174,7 +180,7 @@ export class LineagePicker {
     if(this.keyframe!==key){
       this.keyframe=key
       this.launcher.innerHTML=`<kbd>C</kbd> ${title}<span>◆</span>`
-      this.panel.innerHTML=`<header><span>${stage(team.phase)} · ${team.primary?t(team.primary):say('Civilization','文明')}</span>
+      this.panel.innerHTML=`<header><span>${this.planning ? say('Paused · ', '已暂停 · ') : ''}${stage(team.phase)} · ${team.primary?t(team.primary):say('Civilization','文明')}</span>
         <button type="button" data-office="open"><kbd>B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button></header>
         <div class="civ-title"><b id="lineage-title">${title}</b>
         <button type="button" data-civ="later">${say('Later','稍后')} <kbd>C</kbd></button></div>
@@ -186,6 +192,7 @@ export class LineagePicker {
       if(change)this.panel.scrollTop=0
     }
     // A short moment to see the new troops before showing the next step.
-    this.display(this.expanded&&!busy&&this.relic.hidden&&(this.appliedAt<0||frame.tick-this.appliedAt>=75))
+    const ready = !!this.planning || this.appliedAt < 0 || frame.tick - this.appliedAt >= 75
+    this.display(this.expanded && !busy && this.relic.hidden && ready)
   }
 }

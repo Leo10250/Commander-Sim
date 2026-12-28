@@ -26,7 +26,7 @@ function crest(id: keyof typeof glyphs) {
 }
 
 const cooldown = () => LEGEND_COOLDOWN / 60 + t('sec')
-function choice(offer: RelicOffer, side: Side, primary: Family | null) {
+function choice(offer: RelicOffer, side: Side, primary: Family | null, planning: boolean) {
   const source = {
     ruins: say('Sacred site', '圣地'),
     battle: say('Spoils of war', '战场奇珍'),
@@ -41,7 +41,7 @@ function choice(offer: RelicOffer, side: Side, primary: Family | null) {
       <span class="legend-commit"><kbd>${i ? 'U' : 'Y'}</kbd>${say('Bind relic', '绑定奇珍')} ›</span>
     </button>`
   })
-  return `<header>${crest('relic')}<span>${source}<b>${say('Choose a relic', '选择奇珍')}</b></span>
+  return `<header>${crest('relic')}<span>${planning ? say('Paused · ', '已暂停 · ') : ''}${source}<b>${say('Choose a relic', '选择奇珍')}</b></span>
       <button type="button" data-relic="later">${say('Later', '稍后')} <kbd>H</kbd></button></header>
     <p>${say('One relic for any civilization · 20% elite troops', '任选一件 · 适用于所有文明 · 约 20% 专属兵')} · H ${cooldown()}</p>
     ${primary ? `<div class="relic-synergy"><b>${t(primary)} + ${synergyLabel(primary,zh)}</b> ${synergyText(primary,zh)}</div>` : ''}
@@ -49,6 +49,7 @@ function choice(offer: RelicOffer, side: Side, primary: Family | null) {
 }
 
 export class LegendHud {
+  planning?: (open: boolean) => void
   private panel: HTMLElement
   private skill: HTMLButtonElement
   private notice: HTMLElement
@@ -84,8 +85,13 @@ export class LegendHud {
 
   close() {
     this.expanded = false
-    this.panel.hidden = true
-    this.skill.setAttribute('aria-expanded', 'false')
+    this.display(false)
+  }
+  private display(open: boolean) {
+    if (this.panel.hidden === !open) return
+    this.panel.hidden = !open
+    this.skill.setAttribute('aria-expanded', String(open))
+    this.planning?.(open)
   }
   key(code: string, repeat = false) {
     if (this.skill.hidden) return false
@@ -107,7 +113,7 @@ export class LegendHud {
   press() {
     if (this.offer) {
       this.expanded = this.panel.hidden
-      if (!this.expanded) this.close()
+      if (!this.expanded || this.planning) this.display(this.expanded)
     } else if (this.skill.dataset.ready === 'true') this.send({ invoke: true })
   }
   update(frame: Frame, busy: boolean) {
@@ -116,7 +122,8 @@ export class LegendHud {
     if (relic) {
       if (this.offer?.since !== relic.since) {
         this.offer = relic
-        this.expanded = true
+        this.expanded = !this.planning
+        this.skill.setAttribute('aria-expanded', 'false')
         this.skill.hidden = false
         this.skill.innerHTML = `${crest('relic')}<span>${say('Relic', '奇珍')}</span><kbd>H</kbd>`
         this.skill.title = say('Choose a relic for any civilization', '为任意文明选择奇珍')
@@ -124,13 +131,9 @@ export class LegendHud {
       }
       if (this.primary !== primary) {
         this.primary = primary
-        this.panel.innerHTML = choice(relic, this.side, primary)
+        this.panel.innerHTML = choice(relic, this.side, primary, !!this.planning)
       }
-      const reveal = this.expanded && !busy
-      if (this.panel.hidden === reveal) {
-        this.panel.hidden = !reveal
-        this.skill.setAttribute('aria-expanded', String(reveal))
-      }
+      this.display(this.expanded && !busy)
       return
     }
     if (!legend) return
@@ -139,7 +142,7 @@ export class LegendHud {
     if (skill.dataset.legend !== id || primary !== this.primary) {
       this.primary = primary
       this.offer = undefined
-      this.panel.hidden = true
+      this.close()
       const { name, short, power, effect } = details(id)
       const special = primary ? ' + ' + synergyLabel(primary, zh) : ''
       const bonus = primary ? `<strong>${t(primary)}${special}</strong>${synergyText(primary,zh)}` : ''

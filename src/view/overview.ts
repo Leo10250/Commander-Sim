@@ -15,7 +15,8 @@ import { chartFire, lit } from './mapFog'
 import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
 import { raidText } from './disruption'
 import { danger } from './guidance'
-import { join, pct, say } from './insight'
+import { join, pct, say, siteName } from './insight'
+import { raidLocations } from './raidMap'
 import {
   assignmentStatus,
   commandName,
@@ -595,7 +596,14 @@ export class Overview {
           e.active ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
         ),
       )
-    this.write('warning', eventAdvice(f, s, c.at))
+    const raid = raidLocations(f, s)
+    const alert = raid && join(
+      siteName(v, raid.target),
+      raid.stage === 'battle' ? say('Reinforce now', '立即增援') :
+      raid.stage === 'muster' && raid.origin ? say('Stop the raid at the gold flag', '夺取金旗据点，阻止突袭') :
+        say('Intercept the raiders before they arrive', '在敌军抵达前拦截'),
+    )
+    this.write('warning', join(alert, eventAdvice(f, s, c.at)))
     this.write('friend', say('Us ', '我方 ') + f.count[s])
     this.write('enemy', say('In sight ', '视野内敌军 ') + f.armies[foe(s)].filter(u=>u.hp && visibility(f,s,u)===2).length)
     this.node('.chart-friend').previousElementSibling!.setAttribute('data-side', String(s))

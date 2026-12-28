@@ -1,4 +1,5 @@
 import { atlas } from './atlas'
+import { Empire } from './empire'
 import { rival, rivalBranch } from './rivals'
 import { hasAlarm } from './kingdom'
 import { wildPlaces, wildTier } from './wilderness'
@@ -42,6 +43,7 @@ const majorEvent = (name: string) =>
  * Intent is held between observations. Never force a new expedition merely
  * because a script reached a certain minute. */
 export class Practice {
+  empire?: Empire
   state: Disposition = 'expand'
   private since = 0
   private next = 0
@@ -290,6 +292,7 @@ export class Practice {
     const prize=places.find((p,i)=>seen.live(p) && b.wilderness[i]?.owner===-1 &&
       dist2(p,h)<(p.kind==='cache'?740:435)**2 && (!b.wilderness[i].guards || support>[0,16,36,58,102][wildTier[p.kind]]))
     const time = tick / sec
+    const border = !provoked && !finishing && !found && this.empire?.frontier(h)
     const wagon =
       !t.household && !provoked && !warning && ratio >= 0.52
         ? b.sites.find(
@@ -315,6 +318,8 @@ export class Practice {
       this.move('expand',prize)
     } else if (seen.live(v) && v.owner !== 1 && time < 57) {
       this.move('expand', v)
+    } else if (border && (this.empire!.report.holds < 2 || !event?.active) && n > 9) {
+      this.move('expand', border)
     } else if (wagon && time < 59 && t.supply.active) {
       this.move('expand', wagon)
     } else if (relic && !provoked && time < this.dynasty.attack){
@@ -350,7 +355,7 @@ export class Practice {
     const seen=b.survey[1]
     const pressured = this.withdrawing || this.state === 'defend'
     const mustRecall =
-      t.squads.some(Boolean) && (this.withdrawing || b.strengths[1] < cohort * 0.17 || g.exposed[1])
+      t.squads.some(Boolean) && ((!this.empire && this.withdrawing) || b.strengths[1] < cohort * 0.17 || g.exposed[1])
     const order: Order =
       this.state === 'siege' || this.state === 'counter' || this.state === 'assault'
         ? 'charge'
@@ -382,10 +387,23 @@ export class Practice {
       cmd.works = worksOrder(b, -1, GUARD_ORDERS[posture])
       return
     }
-    if (tick >= this.investment && !pressured && t.available && !h.back) {
+    const detachment = this.empire?.order()
+    if (detachment) {
+      cmd.dispatch = detachment
+      return
+    }
+    if (tick >= this.investment && (!pressured || (this.empire && !hasAlarm(t, tick))) && t.available && !h.back) {
       this.investment = tick + 2 * sec
       const plots = choices(b, 1, false)
       const sites = [-1, ...b.sites.flatMap((v,i) => v.owner === 1 && !v.contested ? [i] : [])]
+      // Once the capital is established, put the next crew to work at
+      // an unserved flag before filling every remaining plot in the rear.
+      if (this.empire && b.buildings.some(p => p.owner === 1 && p.site === -1 && online(p) &&
+          this.dynasty.home.some(k => k === p.kind))) {
+        const priority = (site: number) => site < 0 ? 1 :
+          b.buildings.some(p => !p.vacant && p.site === site && ['training','tower','smith','barracks'].includes(p.kind)) ? 2 : 0
+        sites.sort((a,c) => priority(a) - priority(c))
+      }
       for (const i of sites) {
         const sequence = i < 0 ? this.dynasty.home : this.dynasty.frontier
         const next = sequence.find(k => plots.some(p => p.action === k && p.target === i && !p.blocked))
@@ -431,7 +449,7 @@ export class Practice {
       }
       if (prior || this.resting || this.state === 'siege') return
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
-      if (!warning && seen.known(enemy) && tick - this.lastRaid > this.dynasty.raid * sec) {
+      if (!this.empire && !warning && seen.known(enemy) && tick - this.lastRaid > this.dynasty.raid * sec) {
         const raid = planRaid(b, 1, this.atlas)
         if (raid && seen.live(raid)) {
           this.lastRaid = this.lastSquad = tick
@@ -475,6 +493,10 @@ export class Practice {
   order(cmd: Input) {
     const tick = this.b.game.tick
     if (tick >= this.next) {
+      if (this.b.game.growth) {
+        this.empire ??= new Empire(this.b)
+        this.empire.observe()
+      }
       this.next = tick + 24
       this.decide()
       this.b.legacies.practice(cmd)

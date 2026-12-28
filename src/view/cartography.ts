@@ -1,5 +1,6 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
 import { visibility } from '../game/vision'
+import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
 import { watchfires } from '../game/beacons'
@@ -27,6 +28,7 @@ import { say } from './insight'
 import { illustration } from './scenery'
 import { LAND_SCALE, apron, terrain } from './terrain'
 import { sectors } from './territory'
+import { raidAmber, raidHit, raidMarks, raidRed } from './raidMap'
 
 const ink = '#091829',
   gold = '#ffdb72',
@@ -100,6 +102,8 @@ export class CampaignMap {
       x: clamp((e.clientX - r.x) / r.width, 0, 1) * FIELD.width,
       y: clamp((e.clientY - r.y) / r.height, 0, 1) * FIELD.height,
     }
+    const alarm = raidHit(f, this.me, at, r.width, r.height)
+    if (alarm) return alarm
     const points = mapPoints(f, this.me)
     const hit = points[nearestPoint(points, at)]
     // A discovered icon can straddle the edge of fog. Only snap to visible points.
@@ -389,11 +393,13 @@ export class CampaignMap {
       if (!seen) continue
       const a = this.xy(b)
       if (seen === 1) {
+        const banner = v.empire && b.owner === foe(s) && settlementRank(b) >= 2
         g.save()
-        g.globalAlpha = .65
-        g.drawImage(this.icon(b.name, -1, 0), a.x - k / 2, a.y - k * .78, k, k * 1.1)
+        g.globalAlpha = banner ? .97 : .65
+        g.drawImage(this.icon(b.name, banner ? b.owner : -1, banner ? 2 : 0), a.x - k / 2, a.y - k * .78, k, k * 1.1)
         g.restore()
-        this.marker(b, '#a1c1cf', 4, true)
+        this.marker(b, banner ? paint(b.owner) : '#a1c1cf', 4, !banner)
+        if (banner) this.flag(a, false)
         continue
       }
       g.drawImage(
@@ -445,6 +451,7 @@ export class CampaignMap {
       this.marker(b, paint(i), 8, true)
       this.marker(b, i === s ? '#ffffb5' : ink, 4, true)
     }
+    const raid = raidMarks(g, f, s, w, h)
     g.beginPath()
     g.arc(a.x, a.y, Math.max(11, k * 0.44), 0, Math.PI * 2)
     g.lineWidth = 6
@@ -478,6 +485,12 @@ export class CampaignMap {
     // selection ring priority over the secondary location captions.
     const margin = Math.max(11, k * 0.44) + 3
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
+    if (raid) {
+      const dy = Math.max(24, Math.round(k * .7) + 2)
+      this.label(raid.objective, raid.stage === 'battle' ? say('Under attack', '正遭突袭') :
+        say('Raid target', '突袭目标'), raidRed, dy)
+      if (raid.origin) this.label(raid.origin, say('Raid base', '突袭据点'), raidAmber, dy)
+    }
     for (const i of SIDES) {
       if (dist2(q, CAMPS[i]) < 1 || !visibility(f,s,CAMPS[i])) continue
       this.label(

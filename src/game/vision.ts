@@ -1,4 +1,5 @@
 import { wildPlaces, type WildState } from './wilderness'
+import { SETTLEMENTS } from './kingdom'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
@@ -83,6 +84,10 @@ export function sight(f:Frame, s:Side): Uint8Array {
     for(let j=0;j<6;j++)if(word&(1<<j))a[i*6+j]=1
   }
   light(a,f.basin,s,f.heroes[s],f.armies[s])
+  // In solo campaigns both courts learn a walled town's flag. Mark only
+  // its map cell as distant intelligence. This grants no vision or XP.
+  if (f.basin.empire) for (const p of f.basin.sites)
+    if ((p.prosperity ?? 0) >= SETTLEMENTS[2]) a[index(p)] ||= 1
   return a
 }
 export function visibility(f:Frame,s:Side,p:Vec):0|1|2{
@@ -113,6 +118,10 @@ export class FieldIntel {
     b.sites=b.sites.map((site,i)=>{
       if(live(site))return this.sites[i]=site
       const memory=this.sites[i]
+      if (b.empire && (site.prosperity ?? 0) >= SETTLEMENTS[2]) {
+        return this.sites[i] = { x: site.x, y: site.y, name: site.name, owner: site.owner,
+          raisedAt: site.raisedAt, prosperity: SETTLEMENTS[2], contested: false, raising: -1, progress: 0, spent: false }
+      }
       return {...(memory??site), owner:memory?.owner??-1, contested:false, progress:0, raising:-1,
         guarded:false, prosperity:memory?.prosperity, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
     })

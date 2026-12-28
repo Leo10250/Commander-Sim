@@ -309,4 +309,6 @@
 #hud #field-intel i{height:7px;background:#0c1728;box-shadow:0 0 0 1px #4c6479}
 #hud #field-intel b{display:block;min-width:3px;height:100%;background:linear-gradient(#91ffe6,#3db69e)}
 #hud #field-intel small{font-size:.94em;color:#ffdf91}
+#hud #field-intel.incoming small{color:#ffb29c;font-weight:800}
+#hud #field-intel.incoming b{background:#ff916c}
 #hud #field-intel span{font-weight:700}

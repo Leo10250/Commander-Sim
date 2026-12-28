@@ -4,7 +4,6 @@ import { HOME_RADIUS, HOME_SHARE } from '../game/homeGuard'
 import { hasAlarm, RECALL_CHANNEL, SETTLEMENTS, settlementRank } from '../game/kingdom'
 import { CAMPS, dist2, type Frame, type Side } from '../game/model'
 import { say } from './insight'
-import './kingdom.css'
 
 const policy = (i: number) => [
   say('Expedition','远征'), say('Balanced','均衡'), say('Fortify','固守')
