@@ -55,14 +55,15 @@ export class Cohesion {
         : -1
   }
   update(s: Side) {
-    const { tick, size } = this.b.game,
+    const { tick } = this.b.game,
+      cohort = this.b.cohort(s),
       t = this.b.teams[s],
       a = t.signals
     const recent = this.dead[s]
     while (recent.length && recent[0].at <= tick - 15 * seconds) recent.shift()
     a.recent = recent.length
     if (
-      recent.length >= Math.max(6, Math.ceil(size * 0.2)) &&
+      recent.length >= Math.max(6, Math.ceil(cohort * 0.2)) &&
       (a.warned < 0 || tick - a.warned >= 23 * seconds)
     ) {
       a.warned = tick
@@ -85,7 +86,7 @@ export class Cohesion {
       // take precedence, including a renewed Charge during the same engagement.
       const required = i
         ? Math.max(2, Math.ceil(t.squads[i - 1]!.start * 0.29))
-        : Math.max(4, Math.ceil(size * 0.115))
+        : Math.max(4, Math.ceil(cohort * 0.115))
       if (a.recent < required) continue
       let n = 0,
         x = 0,

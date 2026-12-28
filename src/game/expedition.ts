@@ -5,7 +5,7 @@ import { generation, seniority } from './doctrine'
 import { SITE_RADIUS, keyVillage } from './map'
 import { dist2, type Side } from './model'
 
-export const riderLimit = (opening: number) => Math.min(6, Math.ceil(opening * 0.05))
+export const riderLimit = (cohort: number) => Math.min(6, Math.ceil(cohort * 0.05))
 
 // A wagon is a public, one-use site. Only the candidate list is seat-private.
 // The recipient survives occupation. Do not use a capture count or rescue
@@ -30,12 +30,12 @@ export class Expeditions {
       )
   }
 
-  private select(site: Site, eligible: Infantry[]) {
+  private select(s: Side, site: Site, eligible: Infantry[]) {
     const kind = site.name === 'wagon' ? 'cavalry' : 'shield'
     const group = eligible
       .filter((u) => u.kind !== kind)
       .sort((a, b) => dist2(a, site) - dist2(b, site) || a.slot - b.slot)
-      .slice(0, riderLimit(this.b.game.size))
+      .slice(0, riderLimit(this.b.cohort(s)))
     const veteran = group.find((u) => seniority(u))?.serial
     const nearby = group.filter((u) => dist2(u, site) < SITE_RADIUS ** 2).length
     return { group, kind, nearby, veteran } as const
@@ -46,7 +46,7 @@ export class Expeditions {
     let eligible: Infantry[] | undefined
     for (const [i, site] of this.b.sites.entries()) {
       if (site.spent || (site.name !== 'wagon' && site.name !== 'smithy')) continue
-      const { group, nearby, veteran } = this.select(site, (eligible ??= this.volunteers(s)))
+      const { group, nearby, veteran } = this.select(s, site, (eligible ??= this.volunteers(s)))
       candidates ??= {}
       candidates[i] = { ready: group.length, nearby, veteran }
     }
@@ -67,7 +67,7 @@ export class Expeditions {
       t = this.b.teams[s]
     if (!site.spent || site.rescue || site.owner !== s || (site.name !== 'wagon' && site.name !== 'smithy'))
       return
-    const { group, kind, nearby, veteran } = this.select(site, this.volunteers(s))
+    const { group, kind, nearby, veteran } = this.select(s, site, this.volunteers(s))
     for (const u of group) this.b.train(u, kind)
     for (const team of this.b.teams) if (team.candidates) delete team.candidates[i]
     if (site.name !== 'wagon') return

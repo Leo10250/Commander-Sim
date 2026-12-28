@@ -5,6 +5,7 @@ import { miniFigure } from './view/basinArt'
 import { join, say, pct, rateChange, siteName } from './view/insight'
 import { seniority } from './game/doctrine'
 import { eraName } from './view/reference'
+import { growthRecap, growthRule } from './view/growth'
 import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game/model'
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
@@ -20,6 +21,7 @@ export type Setup = {
   solo: boolean
   host: boolean
   size: Army
+  growth?: true
   code: string
   ready: boolean
   linked: LinkState
@@ -135,9 +137,9 @@ export function lobby(s: Setup, auto: boolean) {
   const controls = s.host
     ? `<fieldset><legend>${t('size')}</legend><div class="segments">${ARMIES.map(
         (n) =>
-          `<button type="button" data-act="size" data-n="${n}" aria-pressed="${n === s.size}">${n || t('duel')}</button>`,
-      ).join('')}</div></fieldset>`
-    : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.size || t('duel')}</strong></div>`
+          `<button type="button" data-act="size" data-n="${n}" aria-pressed="${!s.growth && n === s.size}">${n || t('duel')}</button>`,
+      ).join('')}<button type="button" data-act="size" data-n="growth" aria-pressed="${!!s.growth}">${t('growthTrial')}</button></div></fieldset>`
+    : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.growth ? t('growthTrial') : s.size || t('duel')}</strong></div>`
   const go = s.host
     ? btn('start', 'start', true, !s.solo && (!joined || !s.ready))
     : btn('ready', s.ready ? 'unready' : 'readyUp', !s.ready)
@@ -160,7 +162,7 @@ export function lobby(s: Setup, auto: boolean) {
         <p>${t(s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
-      <div class="setup-size">${controls}${s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
+      <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['intro', 'randomEvent', ...EVENTS], s.drill ?? 'randomEvent')}</div>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
@@ -358,7 +360,9 @@ function turningPoints(f: Frame, s: Side) {
       ),
       detail: rateChange(f.size, loss.from, loss.to, true),
     })
-  return `<div class="turning"><header><b>${say('Army losses', '军队阵亡')}</b><strong>${say('You', '我方')} ${team.losses} / ${say('Enemy', '敌方')} ${rival.losses}</strong></header>${lines
+  const ledger = f.growth ? growthRecap(f, s)
+    : `<header><b>${say('Army losses', '军队阵亡')}</b><strong>${say('You', '我方')} ${team.losses} / ${say('Enemy', '敌方')} ${rival.losses}</strong></header>`
+  return `<div class="turning">${ledger}${lines
     .sort((a, b) => a.at - b.at)
     .map(
       (line) => `<div><time>${clock(line.at / 60)}</time><span>${line.what}</span><b>${line.detail}</b></div>`,

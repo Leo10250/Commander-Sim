@@ -1,6 +1,6 @@
 import {
   FIELD,
-  ARMIES,
+  validArmy,
   CAMP_HP,
   HERO_HP,
   ORDERS,
@@ -21,9 +21,12 @@ import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './squads'
-import { MISSIONS, BASH_STYLES, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, duration, extraSlots, kindIndex, machine } from './content'
+import { MISSIONS, BASH_STYLES, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
 import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
+import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, OPENING, type MusterView } from './muster'
+import { FULL_RECRUIT, productionCeiling } from './economy'
+import { online } from './map'
 
 const encode = new TextEncoder()
 const decode = new TextDecoder('utf-8', { fatal: true })
@@ -163,19 +166,60 @@ function fighter(h: Fighter) {
   )
 }
 
-const slots = (s: Summary) => s.size + (s.basin ? extraSlots(s.size) : 0)
+const slots = (s: Summary) => (s.growth ? GROWTH_SLOTS : s.size + (s.basin ? extraSlots(s.size) : 0))
 const bytes = (s: Summary) => (s.basin ? 10 : 8)
+
+// Include every issued base slot, even if dead. After the first paid wave
+// keep the complete bonus range, including during a training outage. No
+// bitmap or previous packet is needed for a reconnect or a skipped frame.
+const issued = (m: MusterView, slot: number) =>
+  slot >= 0 && slot < GROWTH_SLOTS && (slot < m.entered || (slot >= FIRST_LIMIT && m.paid > 0))
+
+function rosterBytes(s: Summary) {
+  if (!s.growth) return bytes(s) * 2 * slots(s)
+  let count = 0
+  for (const t of s.basin!.teams) {
+    const m = t.muster!
+    count += m.entered + (m.paid ? GROWTH_SLOTS - FIRST_LIMIT : 0)
+  }
+  return bytes(s) * count
+}
+
+function reconciled(s: Summary, side: Side) {
+  const b = s.basin!,
+    team = b.teams[side],
+    m = team.muster!,
+    q = team.supply
+  const record = b.record?.[side]
+  const opening = reserveSize(OPENING)
+  const productionLimit = productionCeiling(OPENING, s.tick)
+  const bonus = team.cap - baseLimit(team.era)
+  return (
+    s.count[side] === m.entered + m.paid - m.losses &&
+    s.reserves[side] === opening + q.produced - m.paid &&
+    m.eligible <= Math.max(0, team.cap - s.count[side]) &&
+    m.eligible + Number(!!m.recoverAt) <= m.losses + bonus &&
+    q.produced * FULL_RECRUIT + q.progress <= productionLimit &&
+    q.sent <= m.paid &&
+    (!m.paid || q.at >= WAVE_PERIOD * 60) &&
+    (!bonus || b.buildings.some((p) => p.owner === side && p.kind === 'training' && online(p))) &&
+    (s.outcome === null ? !record : record?.losses === m.losses) &&
+    (!team.era || !!m.opened || s.outcome !== null)
+  )
+}
+
 function valid(s: Summary) {
   if (
     !s ||
     s.protocol !== PROTOCOL ||
     !validAck(s.ack, s.tick) ||
-    !ARMIES.includes(s.size) ||
+    !validArmy(s.size, s.growth) ||
     !Number.isSafeInteger(s.round) ||
     !Number.isSafeInteger(s.tick) ||
     s.tick < 0 ||
     s.tick > duration(s.size) * 60 ||
-    (s.basin !== undefined && !validBasin(s.basin, s.size, s.tick)) ||
+    (s.growth && !s.basin) ||
+    (s.basin !== undefined && !validBasin(s.basin, s.size, s.tick, s.growth)) ||
     ![s.heroes, s.chops, s.camps, s.count, s.reserves, s.wave, s.exposed].every(
       (a) => Array.isArray(a) && a.length === 2,
     ) ||
@@ -187,11 +231,12 @@ function valid(s: Summary) {
     return false
   for (const side of SIDES) {
     const record=s.basin?.record?.[side]
-    if(record && (s.outcome===null || record.losses>4*s.size || (record.empty??0)>s.tick ||
+    if (s.growth && !reconciled(s, side)) return false
+    if(record && (s.outcome===null || (!s.growth && record.losses>4*s.size) || (record.empty??0)>s.tick ||
       (record.breach?.at??0)>s.tick || (record.setback?.at??0)>s.tick))return false
     const q=s.basin?.teams[side].supply
     if(q && (q.at>s.tick || (q.change && q.change.at>s.tick) ||
-      q.produced>Math.floor(s.tick*s.size*11/360000) ||
+      q.produced>Math.floor(productionCeiling(s.size,s.tick)/FULL_RECRUIT) ||
       (q.progress && s.reserves[side]===reserveSize(s.size)))) return false
     const h = s.heroes[side],
       c = s.chops[side]
@@ -308,22 +353,24 @@ function pairedHeaders(info: Summary, guestAck: Summary['ack']) {
 
 function header(info: Summary, encoded?: string) {
   const meta = encode.encode(encoded ?? json(compact(info)))
-  const data = new ArrayBuffer(2 + meta.length + bytes(info) * 2 * slots(info))
+  const data = new ArrayBuffer(2 + meta.length + rosterBytes(info))
   if (data.byteLength >= MAX_PACKET) throw new Error('Frame exceeds transport limit')
   const view = new DataView(data)
   view.setUint16(0, meta.length)
   new Uint8Array(data, 2, meta.length).set(meta)
-  return {data, start:meta.length + 2}
+  return { data, start: meta.length + 2 }
 }
 
 // Two bytes encode the role and combat assignment including dispatch eligibility.
 // Expansion slots are reserved up front so possession IDs stay stable.
-function units(game:Battle,info:Summary,encoded?: string) {
-  const {data,start}=header(info,encoded)
-  const view=new DataView(data)
-  let i=start
-  for (const side of SIDES)
+function units(game: Battle, info: Summary, encoded?: string) {
+  const { data, start } = header(info, encoded)
+  const view = new DataView(data)
+  let i = start
+  for (const side of SIDES) {
+    const m = info.basin?.teams[side].muster
     for (const u of game.army.troops[side]) {
+      if (m && !issued(m, u.slot)) continue
       view.setUint16(i, Math.max(0, Math.round(u.x * 4)))
       view.setUint16(i + 2, Math.max(0, Math.round(u.y * 4)))
       view.setInt8(i + 4, Math.round((u.dir / Math.PI) * 127))
@@ -333,27 +380,88 @@ function units(game:Battle,info:Summary,encoded?: string) {
       view.setUint8(i + 6, Math.min(127, Math.round(u.swing * 255)) | (offline ? 128 : 0))
       view.setUint8(i + 7, (u.moving ? 128 : 0) | Math.round(u.hurt * 255))
       if (info.basin) {
-        view.setUint8(i+8,kindIndex[u.kind]|(u.trained?128:0))
-        view.setUint8(i+9,u.group|(u.hp&&reserved(game.basin!,u)?4:0)|(seniority(u)<<3)|((u.coveredUntil??0)>game.tick?32:0)|(u.recovering?64:0))
+        view.setUint8(i + 8, kindIndex[u.kind] | (u.trained ? 128 : 0))
+        view.setUint8(
+          i + 9,
+          u.group |
+            (u.hp && reserved(game.basin!, u) ? 4 : 0) |
+            (seniority(u) << 3) |
+            ((u.coveredUntil ?? 0) > game.tick ? 32 : 0) |
+            (u.recovering ? 64 : 0),
+        )
       }
       i += bytes(info)
     }
-  return {data,start}
+  }
+  return { data, start }
 }
 
-export function pack(game: Battle, seat:Side=0): ArrayBuffer {
+export function pack(game: Battle, seat: Side = 0): ArrayBuffer {
   const info = game.summary()
   info.ack = game.seats[seat].ack
-  return units(game,forSeat(info,seat)).data
+  return units(game, forSeat(info, seat)).data
 }
 
-export function packSeats(game:Battle):Pair<ArrayBuffer>{
-  const info=game.summary()
+export function packSeats(game: Battle): Pair<ArrayBuffer> {
+  const info = game.summary()
   const [blue, red] = pairedHeaders(info, game.seats[1].ack)
   const host = units(game, info, blue)
   const guest = header(info, red)
-  new Uint8Array(guest.data,guest.start).set(new Uint8Array(host.data,host.start))
-  return [host.data,guest.data]
+  new Uint8Array(guest.data, guest.start).set(new Uint8Array(host.data, host.start))
+  return [host.data, guest.data]
+}
+
+/** Check the actual binary bodies against the public accounting. A fighter
+ * transfer hides exactly one roster HP field. It never creates a second body.
+ * Historical projectiles may reference the dead but not a locked base slot. */
+function growthRoster(s: Summary, armies: Pair<Unit[]>) {
+  const b = s.basin!
+  for (const side of SIDES) {
+    const t = b.teams[side],
+      m = t.muster!,
+      h = s.heroes[side],
+      army = armies[side]
+    const fielded = (slot: number) => issued(m, slot)
+    const serial = (id: number, slot?: number) =>
+      (id > 0 && id <= m.entered && (slot === undefined || id === slot + 1)) ||
+      (id > GROWTH_SLOTS && id <= GROWTH_SLOTS + m.paid)
+    const occupied = (slot: number) => slot >= 0 && (slot === h.slot || army[slot].hp > 0)
+    let total = 0,
+      ground = 0,
+      bonus = 0
+    if (h.slot >= 0) {
+      const body = army[h.slot]
+      if (!h.hp || !h.back || !h.kind || h.kind !== body.kind || body.hp || !fielded(h.slot)) return false
+    } else if (h.kind || (h.back && h.hp)) return false
+    for (let slot = 0; slot < army.length; slot++) {
+      const u = army[slot],
+        role = TYPES[u.kind!]
+      if (!occupied(slot)) continue
+      if (!fielded(slot) || u.hp > role.hp || !!role.major !== (slot === t.major)) return false
+      if (slot >= FIRST_LIMIT) bonus++
+      total++
+      if (!role.air) ground++
+    }
+    if (
+      total !== s.count[side] ||
+      ground !== t.ground ||
+      bonus > m.paid ||
+      [t.major, t.assetSlot, t.crew, t.captain].some((i) => i >= 0 && !occupied(i))
+    )
+      return false
+    if (t.captain >= 0 && !serial(t.captainSerial, t.captain)) return false
+    for (const v of b.sites)
+      if (v.rescue?.side === side && v.rescue.riders.some((id) => !serial(id))) return false
+    for (const v of Object.values(t.candidates ?? {})) if (v?.veteran && !serial(v.veteran)) return false
+    if (s.chops[side] && !occupied(s.chops[side]!.slot)) return false
+    for (const a of b.buildings) if (a.owner === side && a.worker >= 0 && !army[a.worker].hp) return false
+    for (const p of b.loot) if (p.owner === side && p.worker >= 0 && !army[p.worker].hp) return false
+    for (const mark of b.bites) if (mark.side === side && !occupied(mark.slot)) return false
+    for (const z of b.zones) if (z.owner === side && z.source >= 0 && !fielded(z.source)) return false
+    for (const r of s.releases)
+      if (r.side === side && r.slot >= 0 && (!fielded(r.slot) || !serial(r.serial, r.slot))) return false
+  }
+  return true
 }
 
 export function unpack(data: ArrayBuffer): Frame {
@@ -362,22 +470,38 @@ export function unpack(data: ArrayBuffer): Frame {
   const length = view.getUint16(0)
   if (!length || length + 2 > data.byteLength) throw new Error('Bad frame size')
   const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, 2, length))))
-  if (!valid(s) || data.byteLength !== length + 2 + bytes(s) * 2 * slots(s)) {
+  if (!valid(s) || data.byteLength !== length + 2 + rosterBytes(s)) {
     throw new Error('Bad frame')
   }
   const armies: Pair<Unit[]> = [[], []]
   let i = length + 2
-  for (const side of SIDES)
+  for (const side of SIDES) {
+    const m = s.basin?.teams[side].muster
     for (let j = 0; j < slots(s); j++) {
+      if (m && !issued(m, j)) {
+        armies[side].push({ kind: basic(j), x: 0, y: 0, hp: 0, dir: 0, moving: false, swing: 0, hurt: 0 })
+        continue
+      }
       const flags = view.getUint8(i + 7)
       const job = s.basin ? view.getUint8(i + 8) : 0
       const kind = KINDS[job & 127]
-      const duty = s.basin ? view.getUint8(i+9) : 0
-      const group=duty&3
-      if(duty>119||(duty&24)===24 || (group && !s.basin!.teams[side].squads[group-1]))throw new Error('Bad soldier assignment')
+      const duty = s.basin ? view.getUint8(i + 9) : 0
+      const group = duty & 3
+      if (duty > 119 || (duty & 24) === 24 || (group && !s.basin!.teams[side].squads[group - 1]))
+        throw new Error('Bad soldier assignment')
       if (!kind) throw new Error('Bad soldier type')
       armies[side].push({
-        ...(s.basin ? { kind, group,veteran:(duty>>3)&3,covered:!!(duty&32),recovering:!!(duty&64),busy:!!(duty&4), trained: !!(job & 128) } : {}),
+        ...(s.basin
+          ? {
+              kind,
+              group,
+              veteran: (duty >> 3) & 3,
+              covered: !!(duty & 32),
+              recovering: !!(duty & 64),
+              busy: !!(duty & 4),
+              trained: !!(job & 128),
+            }
+          : {}),
         x: view.getUint16(i) / 4,
         y: view.getUint16(i + 2) / 4,
         dir: (view.getInt8(i + 4) / 127) * Math.PI,
@@ -389,5 +513,7 @@ export function unpack(data: ArrayBuffer): Frame {
       })
       i += bytes(s)
     }
+  }
+  if (s.growth && !growthRoster(s, armies)) throw new Error('Bad growth roster')
   return { ...s, armies }
 }

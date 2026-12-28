@@ -121,7 +121,7 @@ export function reward(f: Frame, s: Side, i: number) {
         : say('Retrain survivors as shield guards', '幸存士兵转训为盾兵'),
       facts:
         ready === undefined
-          ? say('Up to ', '最多 ') + riderLimit(f.size) + say(' free soldiers', ' 名空闲士兵')
+          ? say('Up to ', '最多 ') + riderLimit(team.muster?.entered ?? f.size) + say(' free soldiers', ' 名空闲士兵')
           : ready === 0
             ? wagon
               ? say('No eligible riders · Family still saved', '无人可转训 · 仍可营救家人')

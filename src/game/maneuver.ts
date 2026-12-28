@@ -97,7 +97,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false) {
     (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
 }
 
-function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean, back: boolean) {
+function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean) {
   const s = u.side,
     e = foe(s),
     g = b.game,
@@ -113,7 +113,7 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, hold: boolean
     if (!v.hp || d * bias >= best || d > (distance + radius) ** 2) return
     const onPath = (v.x - u.x) * (home.x - u.x) + (v.y - u.y) * (home.y - u.y) > 0
     const near = d < (range + radius) ** 2
-    if (!near && !direct && ((back && !onPath) || (hold && dist2(home, v) > 125 ** 2))) return
+    if (!near && !direct && ((back && !onPath) || (defend && dist2(home, v) > defend ** 2))) return
     if (!near && back && d > 81 ** 2) return
     if (!spec.air && spec.attack!=='shell' && !('formation' in v && TYPES[v.kind].air) &&
        (far||b.navigation.active) && b.fight.blocked(u,'site' in v?contact(v,u):v,s,'site' in v?v:undefined))return
@@ -168,6 +168,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     push = hero.order === 'charge',
     follow = hero.order === 'follow'
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
+  const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
   const smith = b.has(s, 'smith')
   const escorts:(Infantry|undefined)[]=[]
   if(team.squads.some(q=>q?.mission==='siege')){
@@ -233,7 +234,6 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     }
     const closeToLine = dist2(u, active) < (focus ? 112 : group.radius + 24) ** 2
     const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
-    const defend = !!focus || hero.order === 'hold'
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
     // pinned crew remains on its own anchor even as the main army charges.
@@ -246,7 +246,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
       if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
-        mark = select(b, u, active, advance, defend, recall)
+        mark = select(b, u, active, advance, focus ? 125 : hold, recall)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached

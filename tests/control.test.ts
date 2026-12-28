@@ -311,7 +311,7 @@ test('aim validation and same-tick mouse up keep one clamped world click, with n
     const forged = { ...request, ...extra }
     assert(!legalPayload(forged, cleanInput(forged), 0))
   }
-  assert.equal(PROTOCOL, 23)
+  assert.equal(PROTOCOL, 24)
   const deliver = (cmd: Input, sample: number) => {
     const packet: Packet = { cmd, round: 1, life: hero.life, tick: game.tick, sample, id: 0 }
     return game.receive(0, packet, cleanInput(cmd))

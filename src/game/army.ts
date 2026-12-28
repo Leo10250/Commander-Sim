@@ -15,6 +15,7 @@ import {
   dist2,
   facing,
   foe,
+  guardRadius,
   inChop,
   isWinding,
   reserveSize,
@@ -30,6 +31,7 @@ import {
 } from './model'
 import type { Rotation } from './rotation'
 import { Formation } from './formation'
+import { GROWTH_SLOTS } from './muster'
 import type { Basin } from './basin'
 import { basic, extraSlots, TYPES, type Kind } from './content'
 
@@ -110,8 +112,8 @@ export class Army {
   private formations: Pair<Formation>
   private seed = 27183
 
-  constructor(size: number, basin = false) {
-    const capacity = basin ? size + extraSlots(size) : size
+  constructor(size: number, basin = false, growth = false) {
+    const capacity = growth ? GROWTH_SLOTS : basin ? size + extraSlots(size) : size
     this.total = size
     this.reserves = [reserveSize(size), reserveSize(size)]
     this.formations = [new Formation(capacity, 0, size, basin), new Formation(capacity, 1, size, basin)]
@@ -128,7 +130,7 @@ export class Army {
           slot: i,
           base: 0,
           kind: basic(i),
-          serial: i+1,
+          serial: growth && i >= size ? 0 : i + 1,
           merit: 0,
           leaders: 0,
           rescues: 0,
@@ -203,7 +205,9 @@ export class Army {
     const party = victim.group ? world.basin?.teams[victim.side].squads[victim.group-1] : null
     const braced = party
       ? party.mission === 'guard' && dist2(victim, party) <= 95 ** 2
-      : post && dist2(victim, post) <= this.formations[victim.side].radius ** 2
+      : post && dist2(victim, post) <= (world.basin?.game.growth
+          ? guardRadius(world.basin.formationSize(victim.side))
+          : this.formations[victim.side].radius) ** 2
     const hit = braced ? damage * BRACE : damage
     victim.hp = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
     victim.hurt = 0.12
@@ -305,6 +309,13 @@ export class Army {
     this.wave[s]=(basin || this.reserves[s]) && Math.min(lost,available)>sent?WAVE_PERIOD:0
   }
 
+  /** Growth admissions happen after movement, outside the old wave pass. */
+  refreshRoster(basin: Basin) {
+    this.linkGrid()
+    for (const s of SIDES)
+      this.formations[s].refresh(basin.game.heroes[s], this.troops[s], basin.formationSize(s))
+  }
+
   private linkGrid() {
     this.head.fill(-1)
     for (let i = 0; i < this.all.length; i++) {
@@ -323,7 +334,7 @@ export class Army {
     // A new recruit who finishes at the wave boundary can leave immediately.
     for (const hero of world.heroes) {
       world.basin?.supply.tick(hero.side)
-      this.advanceWave(hero, world.basin)
+      if (!world.basin?.game.growth) this.advanceWave(hero, world.basin)
     }
     this.linkGrid()
     if (world.basin) {
@@ -335,6 +346,7 @@ export class Army {
       for (const side of [first, foe(first)]) {
         const h = world.heroes[side]
         const group = this.formations[side]
+        if (basin.game.growth) group.refresh(h, this.troops[side], basin.formationSize(side))
         if (h.order !== 'charge') group.update(h, this.troops[side])
         this.advanceAxe(side, h, world.heroes[foe(side)], world)
         basin.maneuver(side, group)

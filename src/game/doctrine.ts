@@ -243,7 +243,9 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
   if (total < 3) return
   const plan = doctrine(t, tech, total, b.has(s, 'range'))
   const target = Math.round(total * modernization[service(t, tech)])
-  const count = Math.max(1, Math.ceil(b.game.size / 80))
+  // Equipment goals use actual survivors. The training budget follows first
+  // arrivals even after losses or a training ground outage.
+  const count = Math.max(1, Math.ceil(b.cohort(s) / 80))
   const available = candidates.filter((u) => !u.swing && u.wait < 0.6 && u.slot !== t.crew && u.retiring <= 0)
   for (let n = 0; n < count; n++) {
     const deficit = Array.from(plan, ([role, want]) => ({

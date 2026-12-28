@@ -1,6 +1,6 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
 import { FrameWindow } from './game/frame-window'
-import { ARMIES, type Army, type Input } from './game/model'
+import { validArmy, type ArmySetting, type Input } from './game/model'
 import { PROTOCOL, envelope, replaceable, type Packet } from './game/delivery'
 import { readPlan, type Loadout } from './game/content'
 import { MAX_PACKET } from './game/validate'
@@ -8,10 +8,10 @@ import { MAX_PACKET } from './game/validate'
 export type LinkState = 'opening' | 'waiting' | 'connected' | 'retrying' | 'error'
 export type Reason = 'network' | 'busy' | 'missing' | 'expired' | 'left' | 'version' | 'unsupported' | 'timeout'
 export type Message =
-  | { type: 'lobby'; size: Army }
-  | { type: 'ready'; value: boolean; size: Army; plan: Loadout }
-  | { type: 'again'; round: number }
-  | { type: 'start'; size: Army; round: number; countdown: number }
+  | ({ type: 'lobby' } & ArmySetting)
+  | ({ type: 'ready'; value: boolean; plan: Loadout } & ArmySetting)
+  | ({ type: 'again'; round: number } & ArmySetting)
+  | ({ type: 'start'; round: number; countdown: number } & ArmySetting)
   | ({ type: 'input' } & Packet)
 
 type Hooks = {
@@ -242,22 +242,22 @@ export class Room {
           if (msg.at === this.lastPing) this.ping = Math.max(1, Math.round(performance.now() - msg.at))
           break
         case 'lobby':
-          if (!this.host && ARMIES.includes(msg.size) && this.nextPage(msg.revision))
-            this.hooks.receive({ type: 'lobby', size: msg.size })
+          if (!this.host && validArmy(msg.size, msg.growth) && this.nextPage(msg.revision))
+            this.hooks.receive({ type: 'lobby', size: msg.size, growth: msg.growth })
           break
         case 'ready': {
           const plan = readPlan(msg.plan)
-          if (this.host && typeof msg.value === 'boolean' && ARMIES.includes(msg.size) && plan &&
+          if (this.host && typeof msg.value === 'boolean' && validArmy(msg.size, msg.growth) && plan &&
               msg.revision === this.version && Number.isSafeInteger(msg.vote) && msg.vote > this.vote) {
             this.vote = msg.vote
-            this.hooks.receive({ type: 'ready', value: msg.value, size: msg.size, plan })
+            this.hooks.receive({ type: 'ready', value: msg.value, size: msg.size, growth: msg.growth, plan })
           }
           break
         }
         case 'start':
           if (
             !this.host &&
-            ARMIES.includes(msg.size) &&
+            validArmy(msg.size, msg.growth) &&
             Number.isSafeInteger(msg.round) &&
             msg.round > 0 &&
             typeof msg.countdown === 'number' &&
@@ -265,11 +265,11 @@ export class Room {
             msg.countdown <= 4000 &&
             this.nextPage(msg.revision)
           )
-            this.hooks.receive({ type: 'start', round: msg.round, size: msg.size, countdown: msg.countdown })
+            this.hooks.receive({ type: 'start', round: msg.round, size: msg.size, growth: msg.growth, countdown: msg.countdown })
           break
         case 'again':
-          if (Number.isSafeInteger(msg.round) && msg.round > 0)
-            this.hooks.receive({ type: 'again', round: msg.round })
+          if (validArmy(msg.size, msg.growth) && Number.isSafeInteger(msg.round) && msg.round > 0)
+            this.hooks.receive({ type: 'again', round: msg.round, size: msg.size, growth: msg.growth })
           break
         case 'input': {
           if (!this.host) break

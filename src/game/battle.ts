@@ -134,6 +134,7 @@ export class Battle {
   readonly feed = new ReleaseFeed()
   readonly releases = this.feed.items
   readonly size: ArmySize
+  readonly growth: boolean
   readonly round: number
   tick = 0
   outcome: Outcome = null
@@ -144,9 +145,12 @@ export class Battle {
   private botGuard = 0
 
   constructor(size: ArmySize, round = 1, scenario?: Scenario) {
+    if (scenario?.growth !== undefined && (scenario.growth !== true || size !== 40))
+      throw new RangeError('Invalid growth opening')
+    this.growth = scenario?.growth === true
     this.size = size
     this.round = round
-    this.army = new Army(size, !!scenario && !!size)
+    this.army = new Army(size, !!scenario && !!size, this.growth)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
     if (scenario && size) this.basin = new Basin(this, scenario)
   }
@@ -714,7 +718,6 @@ export class Battle {
     h.stun=h.reload=h.guide=h.failure=undefined
     h.life++
     this.clearHeld(s)
-    const enemy = this.heroes[foe(s)]
     if (initial) {
       if (this.basin) expireJ(this.basin.teams[s], Infinity)
       h.downs++
@@ -728,6 +731,12 @@ export class Battle {
       this.basin?.lost(dead)
       this.emit('fall', s, h)
     }
+    this.findBody(h)
+  }
+
+  private findBody(h: Fighter) {
+    const s = h.side
+    const enemy = this.heroes[foe(s)]
     const unit = this.army.closest(s, h, Infinity, true)
     if (!unit) {
       // No free bodies. Watch the home camp and keep the original clock.
@@ -967,19 +976,19 @@ export class Battle {
       if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
     }
     if (this.tick % 2 === 0) this.army.update(this)
-    let switched = false
+    let switched = 0
     for (const s of SIDES) {
       const h = this.heroes[s]
       if (this.size) {
         if (h.back && !(h.back = elapse(h.back))) {
           this.returnHero(h)
-          switched = true
+          switched |= 1 << s
         } else if (
           h.hp <= 0 &&
           (h.act !== 'dead' || (this.basin ? this.basin.onGround(s) : this.army.count(h)) > 0)
         ) {
           this.takeover(h)
-          switched = true
+          switched |= 1 << s
         }
       } else if (!h.hp) {
         change(h, 'dead')
@@ -988,12 +997,6 @@ export class Battle {
     }
     if (switched) this.army.updateCamps(this)
     if(this.tick%2)this.basin?.land.safety.sampleHeroes()
-    if(this.basin) for (const s of SIDES) {
-      // Keep squad previews consistent with losses, transfers and waves on
-      // this very step, including a terminal step between flag samples.
-      this.basin.teams[s].ground = this.basin.onGround(s)
-      if(!this.army.reserves[s])this.basin.record[s].empty??=this.tick
-    }
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
     if (!a || !b || this.tick >= 60 * duration(this.size)) {
@@ -1003,6 +1006,29 @@ export class Battle {
         this.basin.supply.refresh(s)
         this.basin.captain(s)
       }
+    }
+    if (this.basin?.muster) {
+      let admissions = 0
+      for (const s of SIDES) {
+        const added = this.basin.muster.settle(s)
+        admissions += added
+        const h = this.heroes[s]
+        if (added && h.back && !h.hp && h.slot === -1) {
+          // A defeat and an arrival may coincide. Change the command life
+          // just once on that tick, preserving the original return clock.
+          if (switched & (1 << s)) this.findBody(h)
+          else this.takeover(h)
+        }
+        if (added || (switched & (1 << s))) this.basin.expeditions.preview(s)
+      }
+      if (admissions || switched) this.army.refreshRoster(this.basin)
+      if (admissions || this.tick % 2) this.army.updateCamps(this)
+    }
+    if (this.basin) for (const s of SIDES) {
+      // Keep squad previews consistent with losses, transfers and waves on
+      // this very step, including a terminal step between flag samples.
+      this.basin.teams[s].ground = this.basin.onGround(s)
+      if (!this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
     }
   }
 
@@ -1016,6 +1042,7 @@ export class Battle {
       tick: this.tick,
       size: this.size,
       heroes: this.heroes,
+      growth: this.growth || undefined,
       camps: this.camps,
       exposed: this.exposed,
       chops: this.army.chops,

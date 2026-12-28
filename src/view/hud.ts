@@ -28,6 +28,8 @@ import { rate } from '../game/economy'
 import { reserveSize, type Input } from '../game/model'
 import { perMinute } from './insight'
 import { supplyMarkup,SupplyCard } from './supply'
+import { growthStatus } from './growth'
+import './growth.css'
 import { SkillBar,skillMarkup } from './skills'
 import { CombatPortrait, portraitMarkup } from './combatPortrait'
 import '../combat.css'
@@ -137,6 +139,8 @@ export class Hud {
     const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
     const supply = size
       ? SIDES.map((s) => ({
+          button: find('.team.' + team(s) + ' .supply'),
+          lost: find('.team.' + team(s) + ' .lost'),
           remaining: find('.team.' + team(s) + ' .remaining'),
           capacity: find('.team.' + team(s) + ' .capacity'),
           eta: find('.team.' + team(s) + ' .eta'),
@@ -197,13 +201,24 @@ export class Hud {
           const cap = view?.teams[s].cap ?? size
           text(bar.capacity, '/' + cap)
           const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
-          const limit = ' · ≤' + waveMax(size,!impaired)
-          bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
           const q=view?.teams[s].supply
           text(bar.remaining,String(left))
           text(bar.cap,'/'+reserveSize(size))
           text(bar.rate,q?'+'+rate(size,q.active)+perMinute():'')
           bar.rate.classList.toggle('full',left>=reserveSize(size))
+          const m = view?.teams[s].muster
+          if (m) {
+            const status = growthStatus(f, s)
+            bar.button.classList.toggle('growth', true)
+            bar.capacity.classList.toggle('over', f.count[s] > cap)
+            text(bar.lost, t('soldiersLost') + ' ' + m.losses)
+            bar.eta.classList.toggle('impaired', status.blocked || !!impaired)
+            bar.eta.classList.toggle('arrived', status.arrived)
+            text(bar.eta, status.message)
+            continue
+          }
+          const limit = ' · ≤' + waveMax(size,!impaired)
+          bar.eta.classList.toggle('impaired', !!impaired && !!left && !!f.wave[s])
           const arrived=!!q?.at && f.tick-q.at<150
           bar.eta.classList.toggle('arrived', arrived)
           text(
@@ -342,7 +357,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.strokeStyle = '#ffe785'
     g.lineWidth = 3
     g.beginPath()
-    g.arc(x, y, guardRadius(f.size) * X, 0, Math.PI * 2)
+    g.arc(x, y, guardRadius(f.growth ? f.count[me] : f.size) * X, 0, Math.PI * 2)
     g.stroke()
     g.fillStyle = '#131e30'
     g.fillRect(x - 3, y - 32, 7, 33)

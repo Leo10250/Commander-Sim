@@ -5,6 +5,10 @@ export type Vec = { x: number; y: number }
 export type Pair<T> = [T, T]
 export const ARMIES = [0, 40, 100, 250] as const
 export type Army = (typeof ARMIES)[number]
+export type ArmySetting = { size: Army; growth?: true }
+export function validArmy(size: Army, growth: unknown) {
+  return ARMIES.includes(size) && (growth === undefined || (growth === true && size === 40))
+}
 export const STEP = 1 / 60
 export const RETURN_TIME = 30
 export const WAVE_PERIOD = 20
@@ -212,6 +216,7 @@ export type Summary = {
   round: number
   basin?: BasinView
   size: Army
+  growth?: true
   heroes: Pair<Fighter>
   count: Pair<number>
   reserves: Pair<number>

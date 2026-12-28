@@ -39,6 +39,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
   const team = f.basin!.teams[s]
   const key = intent || h.order
   const home = key === 'hold' && !intent && h.post ? h.post : h
+  const radius = guardRadius(f.growth ? f.count[s] : f.size)
   const tint = horn ? '#a9ffc5' : '#ffe995'
   g.save()
   const ring = (center: Vec, r: number) => {
@@ -50,8 +51,8 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
     g.stroke()
     g.setLineDash([])
   }
-  if (intent === 'hold') ring(home, guardRadius(f.size))
-  if (intent === 'follow') ring(h, 76)
+  if (intent === 'hold') ring(home, radius)
+  if (intent === 'follow') ring(h, f.growth ? radius : 76)
   const progress =
     quiet || intent ? 0 : Math.max(0, 1 - (horn ? SKILLS.hornDuration - h.buff : (f.tick - h.orderTick) / 60))
   if (!quiet && !intent) g.globalAlpha = Math.min(1, progress * 2)
@@ -82,14 +83,14 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
           (key === 'pin' ? !isSupport(u.kind) : team.pin && key !== 'follow' && isSupport(u.kind))))
     )
       continue
-    const sq = dist2(u, h)
+    const sq = dist2(u, f.growth && !horn ? home : h)
     if (sq > 440 ** 2 || sq < 39 ** 2 || ++shown > 14) continue
     if (TYPES[u.kind].major) continue
     if (horn || key === 'charge') tip(u.x, u.y * TILT - (23 - 6 * progress) / z, -Math.PI / 2, 5 / z)
     else if (key === 'follow') {
       const a = Math.atan2((h.y - u.y) * TILT, h.x - u.x)
       tip(u.x + (Math.cos(a) * 12) / z, u.y * TILT + (Math.sin(a) * 12) / z, a, 6 / z)
-    } else if (key === 'pin' || sq <= guardRadius(f.size) ** 2) {
+    } else if (key === 'pin' || sq <= radius ** 2) {
       g.moveTo(u.x - 7 / z, u.y * TILT + 2 / z)
       g.lineTo(u.x + 7 / z, u.y * TILT + 2 / z)
     }

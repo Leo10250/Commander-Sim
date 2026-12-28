@@ -195,6 +195,11 @@ export const labels = {
   removed: ['Plot freed', '已腾出建筑名额'],
   editEnded: ['Replacement cancelled', '已取消改建'],
   removePlot: ['Demolish', '拆除'],
+  growthTrial: ['Growth trial', '扩军试验'],
+  firstArrivals: ['First arrivals', '扩军新兵'],
+  replacements: ['Replacements', '预备兵补员'],
+  soldiersLost: ['Lost', '阵亡'],
+  soldiersAlive: ['Alive', '现役'],
   supplyKey: ['Recruitment, reserves and wave destinations','征兵、预备兵与增援地点'],
   editKey: ['At an ordinary building, start or cancel replacement', '在普通建筑旁开始或取消改建'],
   editTip: [

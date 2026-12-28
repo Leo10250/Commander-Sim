@@ -9,6 +9,7 @@ import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
+import { baseLimit, FIRST_BATCH, FIRST_REDUCED } from '../game/muster'
 import { doctrine, census } from '../game/doctrine'
 import { careName, majorMode } from './aid'
 import { detail, t, zh } from '../i18n'
@@ -23,6 +24,13 @@ export const siteName = (view: BasinView, i: number) => i < 0 ? t('camp') : view
 const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
 const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
 export {waveMax}
+export function yardLimits(f:Frame, active:boolean, after?:boolean) {
+  const paid = waveMax(f.size, active), first = active ? FIRST_BATCH : FIRST_REDUCED
+  const wave = after === undefined ? paid : change(paid, waveMax(f.size, after))
+  if (!f.growth) return join(say('Wave limit','每波上限'), String(wave))
+  const arrivals = after === undefined ? first : change(first, after ? FIRST_BATCH : FIRST_REDUCED)
+  return join(say('New ≤','扩军 ≤') + arrivals, say('Wave ≤','补员 ≤') + wave)
+}
 export const perMinute=()=>say('/min','/分')
 export const rateChange=(size:number,from:number,to:number,short=false)=>
   (short?'':say('Recruitment ','征兵速度 '))+change(rate(size,from),rate(size,to))+(short?perMinute():say(' per min',' 人/分钟'))
@@ -62,19 +70,19 @@ function rangeShare(f:Frame,s:Side,reverse=false){
   return say('Support target','远程支援目标')+' '+change(forecast(reverse),forecast(!reverse))
 }
 export function effect(f:Frame,s:Side,k:Building, short=false) {
-  const v=f.basin!, team=v.teams[s], bonus=extraSlots(f.size)
+  const v=f.basin!, team=v.teams[s], base=f.growth ? baseLimit(team.era) : f.size
   const active=has(v,s,k), twice=active && !['gate','tower','wall','fort','castle','bastion','barracks'].includes(k)
   const done=say('Already active','效果已生效')
   switch(k) {
     case 'barracks':
       return rateChange(f.size,team.supply.active,team.supply.active+1,short)
     case 'training':
-      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,f.size+bonus),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
+      return twice ? done : join(say('Field cap','在场上限')+' '+change(team.cap,base+extraSlots(base)),!short && say('No instant recruits · Fills on waves','不会直接获得新兵，按波次补充'))
     case 'range':
       return twice ? done : join(rangeShare(f,s), !short && (team.era<2?say('Train gradually from II','时代 II 起逐步训练'):say('Shifts melee training to ranged','逐步把近战训练名额转为远程')))
     case 'smith':
       return twice ? done : (short?say('Attack interval ','攻击间隔 '):say('Troop attack interval ','士兵攻击间隔 '))+change('100%',pct(SMITH_INTERVAL))
-    case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,active),waveMax(f.size,true)))
+    case 'yard': return yardLimits(f, active, true)
     case 'wall': return say('Blocks ground troops','阻挡地面部队')
     case 'gate': return say('Enclose this site','环绕据点筑墙')
     case 'tower': case 'bastion': case 'fort': case 'castle':
@@ -195,9 +203,12 @@ export function majorText(f:Frame,s:Side) {
 export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
   if (['training','range','smith','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
   switch(k) {
-    case 'training': return join(say('Field cap','在场上限'),change(f.size+extraSlots(f.size),f.size))
+    case 'training': {
+      const base=f.growth ? baseLimit(f.basin!.teams[s].era) : f.size
+      return join(say('Field cap','在场上限'),change(base+extraSlots(base),base))
+    }
     case 'range': return rangeShare(f,s,true)
-    case 'yard': return join(say('Wave limit','每波上限'),change(waveMax(f.size,true),waveMax(f.size,false)))
+    case 'yard': return yardLimits(f, true, false)
     case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
     case 'smith': return say('Normal troop attack interval','士兵攻速恢复常规水平')
     case 'barracks': {

@@ -42,6 +42,7 @@ import {
   type Zone,
 } from './content'
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
+import { baseLimit, initialMuster, MusterOffice } from './muster'
 import { earnedRank, SKILLS, styleBlock } from './skillRules'
 import { activity } from './activity'
 import { Expeditions } from './expedition'
@@ -135,6 +136,7 @@ export class Basin implements BasinView {
   bites: Bite[] = []
   freeze = false
   readonly supply=new RecruitmentOffice(this)
+  readonly muster?: MusterOffice
   readonly expeditions = new Expeditions(this)
   readonly navigation=new Navigation(this)
   readonly land: Construction
@@ -163,6 +165,10 @@ export class Basin implements BasinView {
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
     this.sites = makeSites(this.seed, config.intro)
     this.teams = [setup(config.plans[0], game.size), setup(config.plans[1], game.size)]
+    if (game.growth) {
+      for (const t of this.teams) t.muster = initialMuster()
+      this.muster = new MusterOffice(this)
+    }
     this.land = new Construction(this)
     this.fight = new Skirmish(this)
     this.wild = new Encounters(this)
@@ -242,6 +248,12 @@ export class Basin implements BasinView {
   units(s: Side) {
     return this.game.army.troops[s]
   }
+  cohort(s: Side) {
+    return this.teams[s].muster?.entered ?? this.game.size
+  }
+  formationSize(s: Side) {
+    return this.game.growth ? this.strengths[s] : this.game.size
+  }
   has(s: Side, k: Structure['kind']) {
     return this.buildings.some((b) => b.owner === s && b.kind === k && online(b))
   }
@@ -285,8 +297,20 @@ export class Basin implements BasinView {
   }
 
   arrive(u: Infantry, _index: number, point: Vec) {
+    this.place(u, point, ++this.personnel[u.side])
+  }
+  enlist(u: Infantry, point: Vec) {
+    this.place(u, point, u.slot + 1)
+  }
+  private place(u: Infantry, point: Vec, serial: number) {
     u.fit=undefined
-    u.serial=++this.personnel[u.side]
+    u.serial=serial
+    if (this.game.growth) {
+      u.dir = Math.PI * u.side
+      u.moving = false
+      u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0
+      u.wait = 0.4
+    }
     u.defeatedBy=undefined
     u.vacantUntil=undefined
     u.struckAt=u.actionAt=u.returnedUntil=u.tendedAt=u.coveredUntil=u.slowedUntil=u.inspiredUntil=undefined
@@ -348,6 +372,10 @@ export class Basin implements BasinView {
     this.cohesion.lost(u)
     u.vacantUntil=this.game.tick+60*REPLACEMENT_DELAY
     const t = this.teams[u.side]
+    if (t.muster) {
+      t.muster.losses = this.record[u.side].losses
+      this.strengths[u.side] = t.muster.entered + t.muster.paid - t.muster.losses
+    }
     if (t.captain === u.slot) this.captain(u.side)
     if (t.crew === u.slot) t.crew = -1
     if (t.major === u.slot) {
@@ -372,7 +400,8 @@ export class Basin implements BasinView {
     if(personal)this.earn(this.game.heroes[s], 4, 'commander')
   }
   fieldLimit(s: Side) {
-    return this.game.size + (this.has(s, 'training') ? extraSlots(this.game.size) : 0)
+    const base = this.game.growth ? baseLimit(this.teams[s].era) : this.game.size
+    return base + (this.has(s, 'training') ? extraSlots(base) : 0)
   }
   private develop(s: Side) {
     const t = this.teams[s]
@@ -568,7 +597,7 @@ export class Basin implements BasinView {
       for (const u of this.units(s))
         if (u.hp || (h.slot===u.slot&&h.hp)) {
           if (u.hp && !u.group && t.pin && isSupport(u.kind)) t.pinned++
-          if (this.game.tick % 300 === 0 && this.strengths[s] < this.game.size * 0.12 && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
+          if (this.game.tick % 300 === 0 && this.strengths[s] < this.cohort(s) * 0.12 && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
             u.merit += 2
             u.stands++
           }

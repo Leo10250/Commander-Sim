@@ -1,0 +1,167 @@
+import type { Infantry } from './army'
+import type { Basin } from './basin'
+import type { Rear } from './economy'
+import { REPLACEMENT_DELAY, WAVE_PERIOD, type Side } from './model'
+
+/** Growth retains the economy and the exact opening of the fixed-40 game.
+ * The unfilled base positions and paid training positions never overlap. */
+export const OPENING = 40
+export const FIRST_LIMIT = 250
+export const GROWTH_SLOTS = 300
+export const FIRST_BATCH = 5
+export const FIRST_REDUCED = 3
+export const FIRST_PERIOD = 600
+export const PREPARE_TICKS = 120
+const LIMITS = [OPENING, 80, 150, FIRST_LIMIT] as const
+export const baseLimit = (era: number): number => LIMITS[era]
+
+export type MusterView = {
+  /** High-water mark of first lives, including the opening. */
+  entered: number
+  paid: number
+  losses: number
+  /** Eligible before stock, routing and the wave clock. */
+  eligible: number
+  /** Earliest unlocked casualty still recovering, or zero. */
+  recoverAt: number
+  /** Start of the ten-second clock. Zero until era II. */
+  opened: number
+  staged: number
+  /** Last nonempty home attempt, independent of the paid wave receipt. */
+  at: number
+  sent: number
+  origin: Rear
+  blocked?: 'limit' | 'danger' | 'yard'
+}
+
+export const initialMuster = (): MusterView => ({
+  entered: OPENING,
+  paid: 0,
+  losses: 0,
+  eligible: 0,
+  recoverAt: 0,
+  opened: 0,
+  staged: 0,
+  at: 0,
+  sent: 0,
+  origin: 'camp',
+})
+
+export function musterDue(m: MusterView, tick: number) {
+  if (!m.opened || m.entered === FIRST_LIMIT) return 0
+  return (FIRST_PERIOD - ((tick - m.opened) % FIRST_PERIOD)) / 60
+}
+
+/** Called once per host tick, after current ownership and combat have settled.
+ * A missed beat keeps its queue, never a debt of additional arrivals. */
+export function prepareBatch(m: MusterView, era: number, tick: number) {
+  if (!era || m.entered === FIRST_LIMIT) return false
+  if (!m.opened) m.opened = tick
+  const elapsed = tick - m.opened
+  if (!elapsed || elapsed % PREPARE_TICKS) return false
+  if (m.staged < FIRST_BATCH && m.entered + m.staged < baseLimit(era)) m.staged++
+  return m.staged > 0 && elapsed % FIRST_PERIOD === 0
+}
+
+/** Base slots that have never arrived belong exclusively to the first stream.
+ * Losing training never evicts a living soldier, even a high-numbered one. */
+export const paidSlot = (slot: number, entered: number, bonus: number) =>
+  slot >= 0 && slot < GROWTH_SLOTS && (slot < entered || (slot >= FIRST_LIMIT && slot < FIRST_LIMIT + bonus))
+
+export class MusterOffice {
+  private waveAt = [0, 0]
+  constructor(private b: Basin) {}
+
+  private first(s: Side, m: MusterView, vacancies: number) {
+    const limit = this.b.has(s, 'yard') ? FIRST_BATCH : FIRST_REDUCED
+    const due = Math.min(vacancies, m.staged, limit)
+    const { points, origin } = this.b.supply.firstBatch(s, due)
+    m.at = this.b.game.tick
+    m.origin = origin
+    m.sent = points.length
+    m.blocked =
+      points.length < due
+        ? 'danger'
+        : vacancies < Math.min(limit, m.staged)
+          ? 'limit'
+          : m.staged > limit
+            ? 'yard'
+            : undefined
+    for (const point of points) {
+      const unit = this.b.units(s)[m.entered]
+      if (unit.serial || unit.hp) throw new Error('Base position already used')
+      m.entered++
+      m.staged--
+      this.b.enlist(unit, point)
+    }
+    return points.length
+  }
+
+  /** Only sort on a paid wave. Include every still-aging death in the
+   * cap check, even when the individual who died was over the new cap.
+   * A spare mature slot cannot stand in for that recent casualty. */
+  private vacancies(s: Side, m: MusterView, space: number, waiting?: Infantry[]) {
+    const { tick, heroes } = this.b.game
+    const t = this.b.teams[s]
+    const bonus = t.cap - baseLimit(t.era)
+    let open = 0,
+      ready = 0,
+      recent = 0
+    m.recoverAt = 0
+    for (const u of this.b.units(s)) {
+      if (u.hp || u.slot === heroes[s].slot) continue
+      if (!paidSlot(u.slot, m.entered, bonus)) {
+        if (u.serial && (u.vacantUntil ?? 0) > tick) recent++
+        continue
+      }
+      // A bonus slot starts aging when first unlocked. The timer keeps
+      // running through future outages just like a real vacancy.
+      u.vacantUntil ??= tick + REPLACEMENT_DELAY * 60
+      open++
+      if (tick < u.vacantUntil) {
+        if (!m.recoverAt || u.vacantUntil < m.recoverAt) m.recoverAt = u.vacantUntil
+        recent++
+      } else {
+        ready++
+        waiting?.push(u)
+      }
+    }
+    m.eligible = Math.min(ready, Math.max(0, space - recent))
+    return Math.min(open, space)
+  }
+
+  settle(s: Side) {
+    const { game } = this.b
+    const { army, tick, outcome } = game
+    const t = this.b.teams[s],
+      m = t.muster!
+    t.cap = this.b.fieldLimit(s)
+    let space = Math.max(0, t.cap - army.count(game.heroes[s]))
+    const enrolled = outcome === null && prepareBatch(m, t.era, tick) ? this.first(s, m, space) : 0
+    space -= enrolled
+    const due = this.waveAt[s] && tick >= this.waveAt[s] && outcome === null
+    const waiting: Infantry[] | undefined = due ? [] : undefined
+    let open = this.vacancies(s, m, space, waiting)
+    let sent = 0
+    if (open && waiting) {
+      waiting.sort((a, b) => a.vacantUntil! - b.vacantUntil! || a.slot - b.slot)
+      const limit = Math.min(m.eligible, army.reserves[s], this.b.waveLimit(s))
+      // Newly enlisted soldiers are already visible to the placement test.
+      const pads = this.b.supply.plan(s, limit)
+      for (const [index, point] of pads.entries()) {
+        const u = waiting[index]
+        army.reserves[s]--
+        m.paid++
+        this.b.arrive(u, index, point)
+      }
+      sent = pads.length
+      open -= sent
+      m.eligible -= sent
+    }
+    if (!open) this.waveAt[s] = 0
+    else if (!this.waveAt[s] || due) this.waveAt[s] = tick + WAVE_PERIOD * 60
+    army.wave[s] = Math.max(0, this.waveAt[s] - tick) / 60
+    this.b.strengths[s] = m.entered + m.paid - m.losses
+    return enrolled + sent
+  }
+}

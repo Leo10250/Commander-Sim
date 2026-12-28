@@ -14,14 +14,14 @@ export type Rotation = Vec & {
 // No speed, health or range changes. A movement target is short lived and
 // clamped to the Hold area. Friendly posts let us regroup a little longer.
 function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: number, frames: number) {
-  const { tick, heroes, size } = b.game
+  const { tick, heroes } = b.game
   const h = heroes[u.side],
     t = b.teams[u.side]
   const q = u.group ? t.squads[u.group - 1] : null
   const pin = !q && isSupport(u.kind) ? t.pin : null
   const post = q ?? pin ?? (h.order === 'follow' ? h : h.post)
   if (post) {
-    const radius = pin ? 84 : q ? (q.mission === 'guard' ? 91 : 110) : guardRadius(size) - 12
+    const radius = pin ? 84 : q ? (q.mission === 'guard' ? 91 : 110) : guardRadius(b.formationSize(u.side)) - 12
     // The target never leaves an explicit defense area. Far from a squad's
     // destination the mission overrides local maneuvering.
     const dx = x - post.x,
@@ -114,7 +114,8 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
   const support = isSupport(u.kind) || spec.attack === 'heal'
   const q = u.group ? b.teams[u.side].squads[u.group - 1] : null
   const anchor = q ?? (h.order === 'follow' ? h : h.post)
-  const offStation = anchor && dist2(u, anchor) > (q ? 130 : guardRadius(b.game.size) + 18) ** 2
+  const radius = anchor && !q ? guardRadius(b.formationSize(u.side)) : 0
+  const offStation = anchor && dist2(u, anchor) > (q ? 130 : radius + 18) ** 2
   const explicit =
     !q &&
     ((h.order === 'charge' && tick - h.orderTick < 55) || (u.rotation && h.orderTick > u.rotation.started))
@@ -125,9 +126,9 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
   if (u.rotation) {
     if (u.rotation.until > tick) {
       const move = u.rotation
-      // An escort's track is attached to the live commander. Do not walk
-      // back to a stale position as the player pushes on or pulls away.
-      if (!q && h.order === 'follow' && dist2(move, h) > guardRadius(b.game.size) ** 2) {
+      // A moving escort or a shrinking Hold can leave the original relief
+      // position beyond the current leash.
+      if (!q && anchor && (h.order === 'follow' || b.game.growth) && dist2(move, anchor) > radius ** 2) {
         move.until = tick
         return
       }

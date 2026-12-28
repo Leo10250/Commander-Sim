@@ -23,7 +23,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean }
+export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean; growth?: true }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -365,6 +365,7 @@ export type RenownSource = (typeof RENOWN_SOURCES)[number]
 export type Promotion = [at: number, gain: number, source: RenownSource]
 
 export type TeamView = {
+  muster?: import('./muster').MusterView
   evacuation?: Evacuation
   household?: 'wagon' | 'market'
   marketAt?: number

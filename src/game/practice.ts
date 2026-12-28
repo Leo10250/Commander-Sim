@@ -115,7 +115,8 @@ export class Practice {
       tick = g.tick
     const v = b.sites[1],
       out = b.sites[5],
-      n = b.strengths[1]
+      n = b.strengths[1],
+      cohort = b.cohort(1)
     let support = 0,
       enemies = 0
     g.army.nearby(h, 252, (u) => {
@@ -146,10 +147,10 @@ export class Practice {
     const finishing = g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
     const major = b.units(1)[t.major]
     const hurt = !!major?.hp && major.hp < TYPES[major.kind].hp * 0.36
-    const ratio = n / Math.max(g.size, 1)
+    const ratio = n / Math.max(cohort, 1)
     const backup = g.army.reserves[1] > 0
     const strain =
-      t.signals.recent >= g.size * 0.145 || (this.startStrength >= 8 && n < this.startStrength * 0.8)
+      t.signals.recent >= cohort * 0.145 || (this.startStrength >= 8 && n < this.startStrength * 0.8)
     const weak = h.hp < HERO_HP * 0.43 || hurt || strain || enemies > support * 1.55 + 3
     const canRetreat =
       tick - this.fellBack > 67 * sec &&
@@ -257,10 +258,11 @@ export class Practice {
       g = b.game,
       h = g.heroes[1],
       tick = g.tick,
+      cohort = b.cohort(1),
       t = b.teams[1]
     const pressured = this.withdrawing || this.state === 'defend'
     const mustRecall =
-      t.squads.some(Boolean) && (this.withdrawing || b.strengths[1] < g.size * 0.17 || g.exposed[1])
+      t.squads.some(Boolean) && (this.withdrawing || b.strengths[1] < cohort * 0.17 || g.exposed[1])
     const order: Order =
       this.state === 'siege' || this.state === 'counter' || this.state === 'assault'
         ? 'charge'
@@ -298,7 +300,7 @@ export class Practice {
       !t.maintenance.improve &&
       t.era >= 1 &&
       t.maintenance.available &&
-      b.strengths[1] > 0.6 * g.size &&
+      b.strengths[1] > 0.6 * cohort &&
       t.supply.active
     ) {
       cmd.works = worksOrder(b, -1, 'upgradeOn')
@@ -321,7 +323,7 @@ export class Practice {
       this.builtAt = tick
       return
     }
-    if (!pressured && tick - this.lastSquad > 22 * sec && b.strengths[1] > g.size * 0.49) {
+    if (!pressured && tick - this.lastSquad > 22 * sec && b.strengths[1] > cohort * 0.49) {
       const prior = t.squads[0]
       if (prior && (tick - prior.ordered > 43 * sec || this.state === 'siege')) {
         cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }

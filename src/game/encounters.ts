@@ -1,5 +1,6 @@
 import { champions,found, RITE_WINDOW } from './discoveries'
 import { Graveyards, ground, hazard, tier, vitality, tide, curseCap } from './raids'
+import { threatSize } from './threat'
 import { Calendar, worldStage } from './calendar'
 import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
@@ -45,7 +46,6 @@ export class Encounters {
   private active = new Set<Side>()
   private hazardAt = 0
   private cadence = 0
-  private turnLimit: number
   private outbreak = new Map<number, Memory>()
   private summoned = false
   private callerSpoils = new Set<Side>()
@@ -53,10 +53,12 @@ export class Encounters {
   constructor(b: Basin) {
     this.b = b
     this.clock = new Calendar(() => b.calendarRoll())
-    this.turnLimit = tide(b.game.size) + curseCap(b.game.size)
+  }
+  private get threat() {
+    return threatSize(this.b.game, this.b.event)
   }
   private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0) {
-    const hp = vitality(kind, this.b.game.size, this.b.event?.stage ?? 0, site >= 0)
+    const hp = vitality(kind, this.threat, this.b.event?.stage ?? 0, site >= 0)
     const m: Mob = {
       x: p.x,
       y: p.y,
@@ -131,7 +133,7 @@ export class Encounters {
     this.callerSpoils.clear()
     this.cadence = 0
     this.hazardAt = b.game.tick + 32
-    const level = tier(b.game.size)
+    const level = tier(this.threat)
     const advanced = Math.max(0, b.event!.stage - 1)
     const n = [3, 5, 9][level]
     const points = b.event!.points
@@ -166,7 +168,7 @@ export class Encounters {
       if (name === 'bandits') army('raider', n)
       if (name === 'merchant') b.land.drop('relic', pos)
       if (name === 'blood') {
-        const total = tide(b.game.size),
+        const total = tide(this.threat),
           first = Math.round(total * 0.62)
         this.tide(s, 0, first)
         this.tide(s, 1, total - first)
@@ -241,12 +243,13 @@ export class Encounters {
     // graves. Neither reinforcements nor bites can overflow the bank.
     if (!this.summoned && event.name === 'blood' && event.duration - event.left >= 17 && event.left > 9) {
       this.summoned = true
+      const total = tide(this.threat)
       for (const m of b.creatures)
         if (m.hp && m.kind === 'caller') {
           const { approach, lane, returning } = this.state.get(m)!
           if (returning) continue
-          const available = tide(b.game.size) - this.atRisk(approach)
-          const count = Math.min(available, Math.ceil(tide(b.game.size) * (lane ? 0.12 : 0.19)))
+          const available = total - this.atRisk(approach)
+          const count = Math.min(available, Math.ceil(total * (lane ? 0.12 : 0.19)))
           if (count > 0) this.tide(approach, lane, count, true)
         }
     }
@@ -259,7 +262,7 @@ export class Encounters {
       for (const s of SIDES) {
         const nest = b.creatures.find((m) => m.hp && m.kind === 'colossus' && this.state.get(m)?.approach === s)
         if (nest)
-          for (let j = 0; j < 2 + tier(b.game.size); j++)
+          for (let j = 0; j < 2 + tier(this.threat); j++)
             this.create('wolf', ground(b, { x: nest.x + 16 * j, y: nest.y }), s)
       }
   }
@@ -352,18 +355,16 @@ export class Encounters {
     for (const q of this.b.bites) if (this.outbreak.get(q.by)?.approach === road) count++
     return count
   }
-  private atRisk(road: Side) {
-    let count = this.pending(road)
+  private atRisk(road: Side, pending = this.pending(road)) {
+    let count = pending
     for (const m of this.b.creatures)
       if (m.hp && m.kind === 'zombie' && this.outbreak.get(m.id)?.approach === road) count++
     return count
   }
   private full(road: Side) {
     // Reserve pending victims until they are saved, consumed or expire.
-    return (
-      this.raised[road] + this.pending(road) >= curseCap(this.b.game.size) ||
-      this.atRisk(road) >= this.turnLimit
-    )
+    const size = this.threat, cap = curseCap(size), pending = this.pending(road)
+    return this.raised[road] + pending >= cap || this.atRisk(road, pending) >= tide(size) + cap
   }
   bite(u: Infantry, source: Mob) {
     const b = this.b,
@@ -542,13 +543,14 @@ export class Encounters {
   impact(m: Mob, z: Zone) {
     const mem = this.state.get(m)
     if (!mem || !m.hp) return
-    if (m.kind === 'caller' && z.kind === 'spell' && this.b.event?.name === 'blood') {
+    if (m.kind === 'caller' && z.kind === 'spell' && !mem.returning &&
+        this.b.event?.name === 'blood' && this.b.event.active) {
       if (this.sheltered(m, { x: z.tx, y: z.ty })) return
       const b = this.b
       const patch = { x: z.tx, y: z.ty }
       // The pulse can mark only a few victims. Kill or stagger its source
       // during the six second bite window to release the entire group.
-      let budget = 1 + tier(b.game.size) + Number(b.event!.stage === 3)
+      let budget = 1 + tier(this.threat) + Number(b.event!.stage === 3)
       b.game.army.nearby(patch, z.radius, (u) => {
         if (budget > 0 && u.hp && !this.sheltered(m, u)) {
           const before = b.bites.length

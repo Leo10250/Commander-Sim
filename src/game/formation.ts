@@ -17,7 +17,7 @@ function ranks(n: number) {
 }
 
 export class Formation {
-  readonly radius: number
+  radius: number
   readonly anchor: Vec = { x: 0, y: 0 }
   readonly center: Vec = { x: 0, y: 0 }
   readonly direction: Vec
@@ -28,6 +28,7 @@ export class Formation {
   private count = 0
   private across: number
   private untilReview = 0
+  private ranked?: Infantry[]
 
   constructor(n: number, side: Side, initial = n, river = false) {
     this.across = river ? 1 : sign(side)
@@ -41,6 +42,7 @@ export class Formation {
     // Fill the inner ranks first as casualties thin out the escort. Swap
     // crossed paths on an order change, never re-roll slots on every step.
     const live = units.filter((u) => u.hp > 0)
+    this.ranked = undefined
     this.count = live.length
     this.untilReview = 24
     const ordered = [...live, ...units.filter((u) => !u.hp)]
@@ -83,8 +85,44 @@ export class Formation {
     this.assign(units)
   }
 
+  // Growth only. Lay out the column by living order, including the controlled
+  // life once so neither transfer nor handback changes the width.
+  refresh(hero: Fighter, units: Infantry[], living: number) {
+    if (!this.untilReview) this.assign(units)
+    this.radius = guardRadius(living)
+    this.count = living
+    const held = hero.hp ? hero.slot : -1
+    const width = Math.max(1, Math.min(living, Math.ceil(Math.sqrt(living * 2.4))))
+    let n = 0
+    for (const u of units) {
+      if (u.hp || u.slot === held) u.row = (n++ % width) - (width - 1) / 2
+    }
+
+    // Rank the assigned positions once per order. Fill any inner gaps from
+    // the outside, even if a death and an arrival kept the headcount equal.
+    // This leaves the other posts intact and avoids re-matching all pairs.
+    if (!this.ranked) {
+      const distance = (u: Infantry) => u.formation.x ** 2 + u.formation.y ** 2
+      this.ranked = [...units].sort((a, b) => distance(a) - distance(b))
+    }
+    const ranks = this.ranked
+    let outer = ranks.length
+    for (let i = 0; i < n; i++) {
+      const gap = ranks[i]
+      if (gap.hp || gap.slot === held) continue
+      let next: Infantry
+      do next = ranks[--outer]
+      while (!next.hp && next.slot !== held)
+      const spot = gap.formation
+      gap.formation = next.formation
+      next.formation = spot
+      ranks[outer] = gap
+      ranks[i] = next
+    }
+  }
+
   update(hero: Fighter, units: Infantry[]) {
-    if (--this.untilReview <= 0) {
+    if (!this.ranked && --this.untilReview <= 0) {
       const count = units.reduce((n, u) => n + Number(u.hp > 0), 0)
       if (Math.abs(this.count - count) >= Math.max(3, this.count * 0.24)) this.assign(units)
       this.untilReview = 24

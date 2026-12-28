@@ -88,7 +88,7 @@ function stationed(b: Basin, u: Infantry) {
   if (order) return order.mission === 'guard' && dist2(u, order) <= 95 ** 2
   if (team.pin && TYPES[u.kind].job === 'support') return dist2(u, team.pin) <= 110 ** 2
   if (h.order === 'charge' || (h.order === 'follow' && (!h.hp || h.moving))) return false
-  return dist2(u, h.post ?? h) <= (guardRadius(b.game.size) + 1) ** 2
+  return dist2(u, h.post ?? h) <= (guardRadius(b.formationSize(u.side)) + 1) ** 2
 }
 function ready(b: Basin, u: Infantry) {
   const t = b.teams[u.side]

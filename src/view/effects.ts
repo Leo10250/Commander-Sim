@@ -294,14 +294,14 @@ export class Effects {
       for (const s of SIDES) {
         const leader = heroes[s],
           post = leader.post
+        const reach = post || (f.growth && leader.order === 'follow') ? guardRadius(f.growth ? f.count[s] : f.size) : 114
         const elapsed = (f.tick - leader.orderTick) / 60
         if (post) {
           g.save()
           g.translate(post.x, post.y * TILT)
-          const radius = guardRadius(f.size)
           const mine = s === me
           g.beginPath()
-          g.ellipse(0, 0, radius, radius * TILT, 0, 0, tau)
+          g.ellipse(0, 0, reach, reach * TILT, 0, 0, tau)
           g.fillStyle = mine ? '#ffe5700e' : '#fd553008'
           g.fill()
           g.setLineDash([16, 9])
@@ -326,7 +326,7 @@ export class Effects {
         }
         if (s === me && leader.orderTick && elapsed < 0.65 && !reduced) {
           const center = post ?? leader
-          const radius = 24 + (post ? guardRadius(f.size) - 24 : 90) * Math.sqrt(elapsed / 0.65)
+          const radius = 24 + (reach - 24) * Math.sqrt(elapsed / 0.65)
           g.save()
           g.globalAlpha = 1 - elapsed / 0.65
           g.strokeStyle = '#fff190'

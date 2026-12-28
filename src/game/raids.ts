@@ -2,6 +2,7 @@ import type { Basin } from './basin'
 import { TYPES, type Creature, type WorldEvent } from './content'
 import { FIELD, MID, SIDES, dist2, sign, clamp, type Vec } from './model'
 import { contain, eventPoints, isWater } from './map'
+import { threatSize } from './threat'
 
 const health: Record<Creature, number> = {
   guard: 71,
@@ -94,11 +95,11 @@ export function hazard(b: Basin, event: WorldEvent, beat: number) {
   if (!boss && name !== 'storm' && name !== 'eruption') return
   const source = boss ? b.creatures.find((m) => m.kind === 'overlord' && m.hp) : undefined
   if (boss && !source) return
+  const level = tier(threatSize(b.game, event))
   for (const s of SIDES) {
     const h = b.game.heroes[s]
     const army = b.units(s).filter((u) => u.hp && !TYPES[u.kind].air)
-    const lava = name === 'eruption',
-      size = tier(b.game.size)
+    const lava = name === 'eruption'
     const ring = event.points[s]
     const dx = sign(s) * Math.sin(beat * 2.41) * 76
     const dy = Math.cos(beat * 2.41) * 76
@@ -113,7 +114,7 @@ export function hazard(b: Basin, event: WorldEvent, beat: number) {
       b.zones.some((z) => z.owner === -1 && z.source === -1 && dist2({ x: z.tx, y: z.ty }, target) < 80 ** 2)
     )
       continue
-    const r = 44 + size * 10
+    const r = 44 + level * 10
     b.fight.warn(
       lava ? 'dive' : 'spell',
       -1,

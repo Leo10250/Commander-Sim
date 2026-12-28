@@ -2,7 +2,8 @@ import { findButton } from './finds'
 import {Signals} from './signals'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
-import { tide } from '../game/raids'
+import { tide, tier } from '../game/raids'
+import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
 import { ECONOMY, isProject, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type ProjectOrder, type TeamView } from '../game/content'
 import { projectOrder, activeTechnique, nearEdit,structuresAt,town,plotLimit,buildTime, choices, nextProjects, remotePlots, techLevel, workingTech } from '../game/map'
@@ -10,7 +11,8 @@ import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { numerals, progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
-import { rateChange, landmarkRule,commitLabel, counter, join, lossText, majorText, pct, preview, say, siteName, workText } from './insight'
+import { rateChange, landmarkRule,commitLabel, counter, join, lossText, majorText, pct, preview, say, siteName, workText, yardLimits } from './insight'
+import { baseLimit } from '../game/muster'
 import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
@@ -64,6 +66,42 @@ const held = (state: TeamView, technique:boolean) => [
     (technique?'':state.phase===3?say(' (offline)','（停用）'):say(' (building)','（在建）')),
 ].filter(Boolean).join(' · ')
 const fresh = (now:number,at:number,within=185) => at>0 && now>=at && now-at<within
+
+export function eventNotice(f: Frame, s: Side) {
+  const v = f.basin, ev = v?.event
+  if (!v || !ev) return
+  const point = ev.points[s] ?? ev.points[0]
+  const countdown = Math.ceil(ev.left) + t('sec')
+  const location = ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :
+    ev.name === 'merchant' ? say('Trade road', '商道') : ev.name === 'eruption' ? say('Marked vents', '喷发区') :
+    ev.name === 'blood' ? say('Both flanks', '南北两路') : point ? t(point.y < 930 ? 'north' : 'south') : say('Both banks', '两岸')
+  const name = ev.name === 'blood' && ev.active && ev.left > ev.duration - 5 ? say('Blood Moon rises', '血月降临') : t(ev.name)
+  const remaining = (unit: string) => v.creatures.reduce((sum, u) => sum + Number(u.hp > 0 && u.kind === unit), 0)
+  const size = threatSize(f, ev)
+  const band = f.growth && !ev.active && ev.name !== 'merchant' && say('Threat ', '威胁 ') + (tier(size) + 1) + '/3'
+  let title = name, response = detail(ev.name)
+  if (ev.name === 'blood') {
+    const zombies = ev.active ? remaining('zombie') : tide(size) * 2
+    const horde = say('Horde ', '尸群 ') + zombies
+    title = f.growth ? say(`${name} (${horde})`, join(name, horde)) : join(name, horde)
+    if (!ev.active) response = f.growth ? say('Hunt callers to stop reinforcements', '击杀召尸者，阻止增援') :
+      say('Cover front and rear', '前后夹击，保护主营')
+    else if (v.bites.some(q => q.side === s)) response = say('Bash the source to save the bitten', '盾击感染源，救下伤兵')
+    else {
+      const callers = remaining('caller')
+      response = callers ? say(`Slay callers (${callers}) to scatter packs`, `击杀召尸者（余 ${callers}）驱散尸群`) :
+        say('Hordes retreating', '尸群正在溃退')
+    }
+  } else if (ev.active && ev.name === 'freeze' && ev.left <= 9) response = t('thaw')
+  else if (ev.active && ((ev.name === 'orcs' && !remaining('chief')) || (ev.name === 'boss' && !remaining('overlord'))))
+    response = say('Threat repelled', '威胁已解除')
+  return {
+    when: f.growth && !ev.active ? say(`Incoming in ${countdown} (${location})`, join('预警', location, countdown)) :
+      join(ev.active ? location : say('Incoming', '预警'), !ev.active && location, countdown),
+    title,
+    hint: join(band, response),
+  }
+}
 
 /** Tracks only presentation edges. The persistent HUD is re-derived from the
  * current snapshot, also on rejoin, language change and after tab suspension. */
@@ -223,25 +261,14 @@ export class Progress {
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
     this.put('#stage',join(say('World ','世界 ')+(v.stage+1),t(worldNames[v.stage])))
-    const ev=v.event
+    const ev=v.event, announcement=eventNotice(f,s)
     this.element('.global').hidden=!ev
-    if(ev) {
+    if(ev && announcement) {
       const panel=this.element('.global')
       const minor=localEncounter(ev.name)
-      const point=ev.points[s]??ev.points[0]
-      const location=ev.name==='boss'||ev.name==='freeze'?say('River','河道'):
-        ev.name==='merchant'?say('Trade road','商道'):ev.name==='eruption'?say('Marked vents','喷发区'):ev.name==='blood'?say('Both flanks','南北两路'):point?t(point.y<930?'north':'south'):say('Both banks','两岸')
-      const name=ev.name==='blood'&&ev.active&&ev.left>ev.duration-5?say('Blood Moon rises','血月降临'):t(ev.name)
-      const remaining=(unit:string)=>v.creatures.reduce((sum,u)=>sum+Number(u.hp>0&&u.kind===unit),0)
-      const callers=ev.name==='blood'?remaining('caller'):0
-      const zombies=ev.name==='blood'?(ev.active?remaining('zombie'):tide(f.size)*2):0
-      this.put('.global b',join(ev.active?location:say('Incoming','预警'),!ev.active&&location,Math.ceil(ev.left)+t('sec')))
-      this.put('.global strong',join(name, ev.name==='blood' && (say('Horde ','尸群 ')+zombies)))
-      this.put('.global span',ev.name==='freeze'&&ev.active&&ev.left<=9?t('thaw'):
-        ev.name==='blood'?(!ev.active?say('Cover front and rear','前后夹击，保护主营'):
-        v.bites.some(q=>q.side===s)?say('Bash the source to save the bitten','盾击感染源，救下伤兵'):
-        callers?say(`Slay callers (${callers}) to scatter packs`,`击杀召尸者（余 ${callers}）驱散尸群`):say('Hordes retreating','尸群正在溃退')):
-        ev.active&&((ev.name==='orcs'&&!remaining('chief'))||(ev.name==='boss'&&!remaining('overlord')))?say('Threat repelled','威胁已解除'):detail(ev.name))
+      this.put('.global b',announcement.when)
+      this.put('.global strong',announcement.title)
+      this.put('.global span',announcement.hint)
       panel.classList.toggle('incoming',!ev.active)
       panel.classList.toggle('minor',minor)
       if(panel.dataset.event!==ev.name){
@@ -282,7 +309,9 @@ export class Progress {
     this.drawOptions(f)
     this.compare(f)
     const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
-    this.signals.update(f,this.previous,join(unlocks(era),!!available&&say('Hold F','长按 F 选择')))
+    const muster = f.growth && era > 0 && (era === 1 ? say('New arrivals at camp','主营开始扩军') :
+      say('Base cap ','基础上限 ') + baseLimit(era))
+    this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('Hold F','长按 F 选择')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && join(enemy.era>other.era&&progressText(v,e),
       enemy.research.when>other.research.when&&!!enemy.research.last&&t(enemy.research.last),
@@ -293,7 +322,7 @@ export class Progress {
     if (continuous && finish && finish.at>this.lastInitial && finish.at!==last.completion?.at) {
       const k=finish.kind
       const result=k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+team.cap :
-        k==='yard'?say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15) : detail(k)
+        k==='yard' ? (f.growth ? yardLimits(f,true) : say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15)) : detail(k)
       this.showResult=join(t(k),t(finish.repair?'repaired':'bonus'),result)
       this.resultUntil=f.tick+216
     }

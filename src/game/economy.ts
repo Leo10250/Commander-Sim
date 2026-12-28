@@ -8,6 +8,9 @@ import { CAMPS, dist2, foe, guardRadius, reserveSize, sign, waveLimit, type Side
 // production exact at every supported army size, even across rate changes.
 export const RATES = [2, 6, 8, 9, 10, 11] as const
 export const FULL_RECRUIT = 100 * 60 * 30
+/** Five working barracks at every production step, no wasted income. */
+export const productionCeiling = (size: number, tick: number) =>
+  Math.floor(tick / 2) * size * RATES[RATES.length - 1]
 const income = (size: number, active: number) =>
   size * (RATES[active] ?? RATES.at(-1)! + active - (RATES.length - 1))
 export const rate = (size: number, active: number) => income(size, active) / 100
@@ -136,6 +139,17 @@ export class RecruitmentOffice {
   preview(s: Side) {
     this.b.teams[s].supply.rear = this.home(s)
   }
+  /** Only arrival pads need space between allies. Inspect live positions:
+   * the combat grid predates this tick's movement and first arrivals. */
+  private available(s: Side, p: Vec, used: Vec[]) {
+    if (used.some((q) => dist2(q, p) < 16 ** 2)) return false
+    if (this.b.game.growth) {
+      const hero = this.b.game.heroes[s]
+      if (hero.hp && dist2(hero, p) < 16 ** 2) return false
+      if (this.b.units(s).some((u) => u.hp && dist2(u, p) < 16 ** 2)) return false
+    }
+    return this.clear(s, p)
+  }
   // Reach the assembly grounds via one of the two home lanes. During a
   // siege search back towards the edge, never jump to the far side of a line.
   private rear(s: Side, i: number, used: Vec[] = []): Vec | undefined {
@@ -146,7 +160,7 @@ export class RecruitmentOffice {
         x: home.x - sign(s) * (59 + ((n >> 1) % 5) * 21),
         y: home.y + (n % 2 ? 1 : -1) * (282 + Math.floor(n / 10) * 20),
       }
-      if (!used.some((q) => dist2(q, p) < 16 ** 2) && this.clear(s, p)) return p
+      if (this.available(s, p, used)) return p
     }
     return undefined
   }
@@ -163,13 +177,13 @@ export class RecruitmentOffice {
       origin = lane
     for (let i = 0; i < due; i++) {
       let p: Vec | undefined
-      for (let j = 0; j < 8 && !p; j++) {
+      for (let j = 0; j < (this.b.game.growth ? 40 : 8) && !p; j++) {
         const n = (i + j) % 40
         const x = (n % 5) * 19,
           y = Math.floor(n / 5) * 17
         if (rally && forward < max) {
           const end = { x: rally.x - sign(s) * (28 + x), y: rally.y + y - 56 }
-          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) {
+          if (this.available(s, end, points)) {
             p = end
             front.push(i)
             forward++
@@ -178,7 +192,7 @@ export class RecruitmentOffice {
         }
         if (lane === 'camp') {
           const end = { x: home.x + sign(s) * (x - 30), y: home.y + (n % 2 ? 1 : -1) * (96 + y) }
-          if (!points.some((q) => dist2(q, end) < 16 ** 2) && this.clear(s, end)) p = end
+          if (this.available(s, end, points)) p = end
         }
       }
       if (!p) {
@@ -192,6 +206,10 @@ export class RecruitmentOffice {
       points.push(p)
     }
     return { points, front, forward, back, origin }
+  }
+
+  firstBatch(s: Side, due: number) {
+    return this.places(s, due, this.home(s))
   }
 
   plan(s: Side, due: number): Vec[] {
@@ -214,7 +232,7 @@ export class RecruitmentOffice {
         if (base.forward) {
           // Compare first arrival in the flag's Hold ring. A wide line
           // can defend a flag without every soldier reaching its center.
-          const reach = guardRadius(this.b.game.size)
+          const reach = guardRadius(this.b.formationSize(s))
           let extra = 0
           for (const i of base.front) {
             const p = points[i],

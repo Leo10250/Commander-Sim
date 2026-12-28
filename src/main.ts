@@ -73,6 +73,7 @@ let plan = savedPlan(),
   opponentPlan = defaultPlan()
 save('plan', JSON.stringify(plan))
 let drill: EventName | 'intro' | undefined = setting('intro','') ? undefined : 'intro'
+let growth: true | undefined
 let size: Army = 100,
   ready = false,
   again = false,
@@ -84,7 +85,7 @@ let round = 0,
   fightUntil = 0
 let finalPacket: ArrayBuffer | undefined
 let lastFrameAt = 0
-let pendingStart: { size: Army; round: number; at: number; latest?: ArrayBuffer; again?: boolean } | undefined
+let pendingStart: { size: Army; growth?: true; round: number; at: number; latest?: ArrayBuffer; again?: boolean } | undefined
 let countdownTimer = 0,
   toastTimer = 0,
   preparing = false,
@@ -223,7 +224,7 @@ function draw() {
       body = menu.panel('load', '<div class="loader"></div>')
     } else {
       body = menu.lobby(
-        { plan, drill, host: host(), solo: !room, code: room?.code || '', size, ready, linked },
+        { plan, drill, host: host(), solo: !room, code: room?.code || '', size, growth, ready, linked },
         settings.auto,
       )
     }
@@ -314,7 +315,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   } catch {
     return
   }
-  if (f.round !== round || f.size !== size || (frame && f.tick < frame.tick)) return
+  if (f.round !== round || f.size !== size || f.growth !== growth || (frame && f.tick < frame.tick)) return
   if (frame && frame.outcome !== null) {
     // Re-ack a retried terminal frame even after the debrief is open.
     if (side && f.tick === frame.tick && f.outcome === frame.outcome) room?.seen(f.round, f.tick)
@@ -393,7 +394,7 @@ function countdown(ms: number) {
   countdownTimer = window.setTimeout(go, ms)
 }
 
-function run(n: Army, id: number, ms: number) {
+function run(n: Army, id: number, ms: number, expand: true | undefined) {
   if (!world) return
   clearTimeout(endTimer)
   cancelAnimationFrame(loop)
@@ -402,6 +403,7 @@ function run(n: Army, id: number, ms: number) {
   round = id
   outbox.reset(id)
   size = n
+  growth = expand
   frame = undefined
   finalPacket = undefined
   overlay = null
@@ -415,7 +417,7 @@ function run(n: Army, id: number, ms: number) {
   draw()
   if (host()) {
     setupWorker()
-    room?.send({ type: 'start', size, round, countdown: ms })
+    room?.send({ type: 'start', size, growth, round, countdown: ms })
     const bot = defaultPlan()
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]
     engineMessage({
@@ -426,6 +428,7 @@ function run(n: Army, id: number, ms: number) {
       paused: true,
       scenario: {
         plans: [plan, room ? opponentPlan : bot],
+        growth,
         seed, drill: room || drill==='intro' ? undefined : drill,
         intro: !room && drill==='intro',
       },
@@ -454,7 +457,7 @@ async function begin() {
       draw()
       return
     }
-    run(size, round + 1, room ? 3000 : 1300)
+    run(size, round + 1, room ? 3000 : 1300, growth)
   } catch {
     fail('graphics')
   }
@@ -476,12 +479,13 @@ function message(msg: Message | ArrayBuffer) {
       if (inMatch()) toLobby()
       if (stage === 'lobby') {
         size = msg.size
+        growth = msg.growth
         ready = false
         draw()
       }
       break
     case 'ready':
-      if (stage === 'lobby' && size === msg.size) {
+      if (stage === 'lobby' && size === msg.size && growth === msg.growth) {
         opponentPlan = msg.plan
         ready = msg.value
         if (ready) sound.bell()
@@ -489,10 +493,12 @@ function message(msg: Message | ArrayBuffer) {
       }
       break
     case 'start':
+      if ((inMatch() || (stage === 'lobby' && ready)) && (msg.size !== size || msg.growth !== growth)) break
       if (msg.round < round || (msg.round === round && (!inMatch() || msg.countdown > 0))) break
       if (!world) {
         pendingStart = {
           size: msg.size,
+          growth: msg.growth,
           round: msg.round,
           at: performance.now() + msg.countdown,
         }
@@ -502,22 +508,23 @@ function message(msg: Message | ArrayBuffer) {
             if (pendingStart !== pending) return
             const { size, round, at, latest } = pendingStart
             pendingStart = undefined
-            run(size, round, Math.max(0, at - performance.now()))
+            run(size, round, Math.max(0, at - performance.now()), pending.growth)
             if (latest) present(latest)
-            if (pending.again) message({ type: 'again', round })
+            if (pending.again) message({ type: 'again', round, size, growth })
           })
           .catch(() => fail('graphics'))
-      } else run(msg.size, msg.round, msg.countdown)
+      } else run(msg.size, msg.round, msg.countdown, msg.growth)
       break
     case 'input':
       if (stage === 'game' && msg.round === round) engineMessage({ ...msg, side: 1 })
       break
     case 'again':
       if (pendingStart && pendingStart.round === msg.round) {
+        if (pendingStart.size !== msg.size || pendingStart.growth !== msg.growth) break
         pendingStart.again = true
         break
       }
-      if (msg.round !== round || !inMatch()) break
+      if (msg.round !== round || msg.size !== size || msg.growth !== growth || !inMatch()) break
       // A vote from the authoritative host can precede a retried result.
       // It takes effect only in that round's result screen. Never bank a
       // premature vote from the guest on the host.
@@ -547,13 +554,13 @@ function onLink(status: LinkState, reason?: Reason) {
   } else if (status === 'connected') {
     sound.bell()
     if (host()) {
-      if (stage === 'lobby') room!.send({ type: 'lobby', size })
+      if (stage === 'lobby') room!.send({ type: 'lobby', size, growth })
       if (inMatch()) {
-        room!.send({ type: 'start', size, round, countdown: 0 })
+        room!.send({ type: 'start', size, growth, round, countdown: 0 })
         if (frame && frame.outcome !== null) {
           // The final frame is cached because the worker stops after a win.
           if (finalPacket) room!.send(finalPacket, true, frame.tick)
-          if (again) room!.send({ type: 'again', round })
+          if (again) room!.send({ type: 'again', round, size, growth })
         } else {
           engineMessage({ type: 'sync' })
           engineMessage({ type: 'pause', paused: false })
@@ -582,7 +589,7 @@ function closeRound() {
 function toLobby() {
   closeRound()
   stage = 'lobby'
-  if (host()) room?.send({ type: 'lobby', size })
+  if (host()) room?.send({ type: 'lobby', size, growth })
   draw()
 }
 
@@ -614,6 +621,7 @@ function setup(mode: 'solo' | 'create' | 'join', invite = '') {
   code = invite
   stage = 'lobby'
   size = 100
+  growth = undefined
   if (mode !== 'solo') {
     if (invite) history.replaceState({}, '', '#join=' + invite)
     room = new Room(invite || null, { link: onLink, receive: message })
@@ -646,7 +654,7 @@ async function readyUp() {
     world!.prepare(!size)
   }
   ready = !ready
-  room!.send({ type: 'ready', size, value: ready, plan })
+  room!.send({ type: 'ready', size, growth, value: ready, plan })
   draw()
 }
 
@@ -916,12 +924,15 @@ document.addEventListener('click', (e) => {
       toggle(act)
       break
     case 'size': {
-      const n = Number(el.dataset.n) as Army
-      if (n === size || !host() || !ARMIES.includes(n)) break
+      const expand = el.dataset.n === 'growth' ? true : undefined
+      const n = expand ? 40 : Number(el.dataset.n) as Army
+      if ((n === size && expand === growth) || !host() || !ARMIES.includes(n)) break
       size = n
+      growth = expand
       ready = false
-      room?.send({ type: 'lobby', size })
+      room?.send({ type: 'lobby', size, growth })
       draw()
+      if (!e.detail) veil.querySelector<HTMLButtonElement>('.segments [aria-pressed=true]')?.focus({ preventScroll: true })
       break
     }
     case 'ready':
@@ -935,7 +946,7 @@ document.addEventListener('click', (e) => {
       if (!room) void begin()
       else {
         again = true
-        room.send({ type: 'again', round })
+        room.send({ type: 'again', round, size, growth })
         draw()
         rematchIfReady()
       }

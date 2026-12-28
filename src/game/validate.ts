@@ -3,11 +3,15 @@ import { earnedRank, SKILLS } from './skillRules'
 import { riderLimit } from './expedition'
 import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
-import { FULL_RECRUIT, waveMax, type Recruitment } from './economy'
-import { FIELD, SIDES, type Vec } from './model'
+import { FULL_RECRUIT, productionCeiling, waveMax, type Recruitment } from './economy'
+import { FIELD, REPLACEMENT_DELAY, reserveSize, SIDES, WAVE_PERIOD, type Vec } from './model'
+import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, GROWTH_SLOTS, OPENING, PREPARE_TICKS } from './muster'
+import { worldStage } from './calendar'
+import { curseCap } from './raids'
+import { threatSize } from './threat'
 import {
   DISCOVERIES, ACTIONS, QUEUES, isProject, MAJOR_ACTIONS, MISSIONS, SQUAD_NEWS, SQUAD_STATES,
-  type Plot, type Evacuation,
+  type Plot, type Evacuation, type TeamView,
   KINDS,FAMILIES,TYPES,
   PATHS,
   family,
@@ -48,7 +52,6 @@ function validEvacuation(a: Evacuation | undefined, tick: number) {
 }
 
 function validExpeditions(v: BasinView, n: number, tick: number) {
-  const limit = riderLimit(n)
   const riders = [0, 0]
   let wagon = false, received = 0
   for (const p of v.sites) {
@@ -62,7 +65,7 @@ function validExpeditions(v: BasinView, n: number, tick: number) {
     }
     if (!r || !p.spent || p.name !== 'wagon' || !SIDES.includes(r.side) ||
       p.owner === -1 || !integer(r.at, 0, tick) || !integer(p.raisedAt!, r.at, tick) ||
-      typeof r.fought !== 'boolean' || !list(r.riders, limit) ||
+      typeof r.fought !== 'boolean' || !list(r.riders, riderLimit(v.teams[r.side]?.muster?.entered ?? n)) ||
       !integer(r.nearby, 0, r.riders.length) || !r.riders.every(no => integer(no, 1, 1_000_000)) ||
       new Set(r.riders).size !== r.riders.length ||
       (r.veteran !== undefined && !r.riders.includes(r.veteran))) return false
@@ -79,7 +82,7 @@ function validExpeditions(v: BasinView, n: number, tick: number) {
         Object.entries(c).some(([i, a]) => {
           const p = v.sites[+i]
           return !p || String(+i) !== i || p.spent || (p.name !== 'wagon' && p.name !== 'smithy') ||
-            !a || !integer(a.ready, 0, limit) || !integer(a.nearby, 0, a.ready) ||
+            !a || !integer(a.ready, 0, riderLimit(t.muster?.entered ?? n)) || !integer(a.nearby, 0, a.ready) ||
             (a.veteran !== undefined && (!a.ready || !integer(a.veteran, 1, 1_000_000)))
         }))) return false
     const q = t.supply?.detour
@@ -111,10 +114,64 @@ function validTarget(p:Plot,view:BasinView) {
   return integer(p.target,-1,view.sites.length-1)
 }
 
+function validMuster(t: TeamView, tick: number) {
+  const m = t.muster
+  const base = baseLimit(t.era)
+  const stock = reserveSize(OPENING) + Math.floor(productionCeiling(OPENING, tick) / FULL_RECRUIT)
+  const seats = Math.floor(tick / (WAVE_PERIOD * 60)) * waveMax(OPENING, true)
+  if (
+    !m ||
+    !integer(m.entered, OPENING, base) ||
+    !integer(m.opened, 0, tick) ||
+    !integer(m.paid, 0, Math.min(stock, seats)) ||
+    !integer(m.losses, 0, m.entered + m.paid) ||
+    !integer(m.eligible, 0, t.cap) ||
+    !integer(m.recoverAt, 0, tick + REPLACEMENT_DELAY * 60) ||
+    (m.recoverAt && m.recoverAt <= tick) ||
+    (t.cap !== base && t.cap !== base + extraSlots(base)) ||
+    !integer(m.staged, 0, Math.min(FIRST_BATCH, base - m.entered)) ||
+    !integer(m.at, 0, tick) ||
+    !integer(m.sent, 0, Math.min(FIRST_BATCH, m.entered - OPENING)) ||
+    !['camp', 'rear', 'blocked'].includes(m.origin) ||
+    (m.blocked !== undefined && !['limit', 'danger', 'yard'].includes(m.blocked))
+  )
+    return false
+  if (!m.at && (m.entered !== OPENING || m.sent || m.blocked || m.origin !== 'camp')) return false
+  if (!m.opened) return !m.staged && !m.at
+  const elapsed = tick - m.opened
+  if (!t.era || m.entered - OPENING + m.staged > Math.floor(elapsed / PREPARE_TICKS)) return false
+  if (!m.at) return true
+  const beats = (m.at - m.opened) / FIRST_PERIOD
+  return (
+    Number.isInteger(beats) &&
+    beats > 0 &&
+    m.entered - OPENING - m.sent <= FIRST_BATCH * (beats - 1) &&
+    (m.sent ? m.origin !== 'blocked' : !!m.blocked) &&
+    (!m.blocked || (m.staged > 0 && m.sent < FIRST_BATCH)) &&
+    (m.blocked !== 'yard' || m.sent === FIRST_REDUCED)
+  )
+}
+
+function validBand(v: BasinView, tick: number) {
+  const event = v.event
+  if (!event) return !v.bites.length
+  const now = tick / 60
+  // A caller kill can shorten a wave. Bound the earliest possible warning,
+  // allowing for the 30 Hz calendar and rounded time in the snapshot.
+  const start = now - event.warning - (event.active ? event.duration : 0) + event.left - 1 / 30
+  if (event.stage > worldStage(now) || event.stage < worldStage(start)) return false
+  return (
+    !v.bites.length ||
+    (event.active &&
+      event.name === 'blood' &&
+      v.bites.length <= 2 * curseCap(threatSize({ size: OPENING, growth: true }, event)))
+  )
+}
+
 // Reconnect and live play use the same bounded, complete snapshots. Check
 // enumerated values before any view uses a peer-provided index or name.
-export function validBasin(v: BasinView, n: number, tick = 72000) {
-  const cap = n + extraSlots(n)
+export function validBasin(v: BasinView, n: number, tick = 72000, growth = false) {
+  const cap = growth ? GROWTH_SLOTS : n + extraSlots(n)
   const worker = (index: number) => integer(index, -1, cap - 1)
   if (
     !v ||
@@ -130,6 +187,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000) {
     !list(v.bites, 120) ||
     !integer(v.stage, 0, 3) ||
     typeof v.freeze !== 'boolean' ||
+    (growth && (n !== OPENING || !validBand(v,tick))) ||
     !validExpeditions(v, n, tick)
   )
     return false
@@ -156,6 +214,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000) {
       (t.riposte !== undefined && (t.mastery < 1 || !integer(t.riposte, tick + 1, tick + SKILLS.riposteTime * 60))) ||
       (t.promotions !== undefined && !validPromotions(t.promotions, t.mastery, tick)) ||
       !integer(t.cap, n, cap) ||
+      (growth ? !validMuster(t,tick) : t.muster !== undefined) ||
       !integer(t.rally, -1, 9) ||
       !integer(t.editing,-1,v.buildings.length-1) ||
       !integer(t.waveSite,-1,9) ||

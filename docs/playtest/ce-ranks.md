@@ -237,3 +237,9 @@ Pin from keydown to the first displayed result, then animation-frame intervals. 
 | 250/guest | 29.8 / 46.5 / 48.4 / 49.7 | 27.6 / 47.7 / 50.3 / 52.6 | 6.9 / 7 / 7.1 / 7.2 | 8.2 / 47.2 | 0 / 72 |
 
 每方 250 人时，模拟加双端编码的第 95 百分位为 3.976 毫秒，较上版增加 0.326 毫秒。客端平均 5.017 Mbit/s，指令到画面的第 95 百分位为 47.7 毫秒。满编 300 人的密集维修场景有单步 46.469 毫秒的尖峰，三次测得的第 99 百分位均低于 14 毫秒。仍需在大量部队同时改令和接近实战上限时复查。
+
+### Final practice pass · 练习对手
+
+`node bench/play.mjs ce-ranks-practice 100 127 normal practice` on the frozen build. A manually controlled bow against the practice opponent in Chrome. The opponent equipped Sweep at 32 s, landed the extra hit at 161.15 s and won by destroying Blue's camp at 216.93 s. Both commanders reached IV, renown 46 / 121, captures 3 / 6, soldier deaths 47 / 39. Blood Moon was active and Blue had lost its barracks and home defenses. No client errors. Verified rematch. Concurrent fixed-control simulations make this a gameplay observation only.
+
+练习对手在第 32 秒选择横扫，第 161 秒打出集结追加命中。血月期间蓝方兵营及主营防御被毁，虽仍有部队，主营在 216.93 秒陷落。双方都已满级。重赛正常。

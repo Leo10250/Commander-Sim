@@ -5,11 +5,12 @@ import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
-import { MID, SIDES, TILT, foe, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { CAMPS, MID, SIDES, TILT, foe, sign, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
 import { producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
+import { homeArrivals } from './growth'
 import { danger as combatDanger } from './guidance'
 import { edgeOf, layout, solid } from '../game/rampart'
 import { previewCircuit } from './ramparts'
@@ -221,6 +222,18 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     return u?.hp&&Math.abs(p.x-u.x)*scale<95&&Math.abs(p.y-u.y)*scale<80
   })
   const text=fieldText(g,scale,view)
+  const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
+  if (receipt && !nearAsset(CAMPS[me])) {
+    // Keep the labels on the rear side of the gate, away from the march.
+    // Stack in screen pixels so both survive a shared beat at minimum zoom.
+    const home = { x: CAMPS[me].x - sign(me) * 32, y: CAMPS[me].y }
+    const dy = 18 + 14 / scale
+    const gap = ((h.y - home.y) * TILT - dy) * scale
+    if (!h.hp || Math.abs(home.x - h.x) * scale > 84 || gap < -24 || gap > 46 * scale + 52) {
+      if (receipt.first) text(home, dy, receipt.first, '#a8ffcf')
+      if (receipt.wave) text(home, dy + (receipt.first ? 17 / scale : 0), receipt.wave, '#a5dcff')
+    }
+  }
   const bar = (at: Vec, dy: number, amount: number, color: string, w = 52) => {
     g.fillStyle = ink
     g.fillRect(at.x - w / 2 - 2, at.y * TILT + dy - 2, w + 4, 7)
@@ -593,7 +606,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     else {g.fillStyle='#e2ff65';g.fillRect(u.x-2,u.y*TILT-26,5,5)}
   }
   let trails=0
-  const limit=(f.size>=250||fighting)?6:16
+  const limit=(f.size>=250||fighting||(f.growth&&Math.max(...f.count)>=250))?6:16
   // Ordinary tracers alone share this budget. Avoid painting even friendly
   // warnings under a pile of later decorative shots.
   for (const z of v.zones) {
