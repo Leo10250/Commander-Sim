@@ -1,5 +1,5 @@
 import type { Building, Family, Path, SiteName, Structure } from '../game/content'
-import { BUILDINGS, TECHNIQUES } from '../game/content'
+import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
 import { districtKind, facade, masonry } from './cityKit'
@@ -161,6 +161,8 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   if (k === 'foundry' || k === 'factory' || k === 'smith' || k === 'yard' || k === 'barracks' || k === 'training' || k === 'range')
     return city.post(k)
   if (era && (k === 'ashwick' || k === 'bramble' || k === 'outpost')) return city.post(k)
+  if (k === 'keep' || LANDMARKS.some(v=>v===k) || FINALS.some(v=>v===k) || TECHNIQUES.some(v=>v===k))
+    city.wings()
   if (k === 'outpost') {
     // A signal shelter marks the objective. The adjacent armed post only
     // appears when the actual bastion is present in the snapshot.
@@ -367,8 +369,10 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
 }
 
 export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null) {
-  const g = canvas(88, 98)
-  g.translate(44, 77)
+  // Extra room for the palace wings with the same 77/98 vertical anchor.
+  const large = k === 'capital' && era >= 2
+  const g = large ? canvas(116, 126) : canvas(88, 98)
+  g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
   house(
     g, k,

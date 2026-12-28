@@ -345,7 +345,9 @@ export class Effects {
         g.stroke()
         g.scale(1.6, 1.6)
         const era=f.basin?.teams[s].era??0
-        flag(g, 0, -[52,63,61,78][era], s, reduced ? 0 : now / 1000, 20,era)
+        // Fly the banner from the wing once the central spire rises.
+        const staff = era >= 2 ? (s ? -33 : 33) : 0
+        flag(g, staff, -[52,63,55,66][era], s, reduced ? 0 : now / 1000, 20,era)
         g.restore()
       }
     if (f.size)
@@ -587,7 +589,7 @@ export class Effects {
     if (f.size)
       for (const s of SIDES) {
         const x = ox + CAMPS[s].x * scale,
-          y = oy + (MID_CAMPS - [125,143,139,169][f.basin?.teams[s].era??0]) * scale
+          y = oy + (MID_CAMPS - [125,147,156,185][f.basin?.teams[s].era??0]) * scale
         g.fillStyle = ink
         g.fillRect(x - 43, y, 86, 9)
         g.fillStyle = colors[s]

@@ -398,3 +398,9 @@ The user asked whether further validation would help. Stop expanding the balance
 - Rank II unlocks a landing slash, III a free second dash within one second, IV a larger whirlwind. Added rank regalia, upgrade pulses and skill cues. Stronger walls, gates and towers, visible ammunition and impacts. Incremented the protocol for new effect and second dash state.
 - Production build passed. Ran 33 targeted combat / shot / awakening checks, 18 muster checks and the focused rank and card checks. In ordinary headless Chrome practice the three cards appeared at 19:00. Clicked Arcane, saw construction then the army, streets and camp transformed at 18:43. Local captures under .local/ce/dawn-{start,pick,transform}.png. A public Chrome run opened practice and the map with a live worker.
 - Published only client output to https://leo10250.github.io/Commander-Sim/civilization-awakening/ in gh-pages 516a2c3, then clarified specialist training labels in 988ac9c. Retained the first hashed resources for open clients. Previous civilization-expansion and main unchanged. No full validation or balance claim.
+
+### Awakening · building and tower art follow-up · 28 Dec 2026
+
+- Preserved v26 timing, damage, collision and economics. Era III adds a fortified upper tier. Each final path has its own capital silhouette. Raised labels and moved the flag to a side turret so it clears the spire.
+- The archer nocks an arrow, cannon recoils, crystal charges, and horn bow fires a barbed shaft. Shots depart along the actual launch tangent and count down on the ground. Impact art uses the existing worker event and radius.
+- Production build and typecheck passed. Inspected a four-era camp and tower shots at game scale in a controlled 40v40 scene. All four variants resolved on the same simulation step. Captures in .local/ce/era-arcane.png and .local/ce/siege-skyline.gif. GitHub Pages update f46fbdc is confined to civilization-awakening/.

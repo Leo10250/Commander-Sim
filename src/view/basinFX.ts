@@ -1,4 +1,4 @@
-import { deck, siegeArt } from './siegeArt'
+import { deck, siegeArt, towerMark } from './siegeArt'
 import { householdDoor } from './homestead'
 import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
@@ -68,6 +68,11 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean) {
   const color = safe ? '#8affde' : own ? '#fff09b' : danger
   g.save()
   g.scale(1, TILT)
+  if(z.kind==='towerShot'){
+    towerMark(g,z,own,scale,quiet)
+    g.restore()
+    return
+  }
   if (z.kind === 'shot' || z.kind === 'arrow') {
     const dx = z.tx - z.x,
       dy = z.ty - z.y,
@@ -267,7 +272,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if(!view)return true
     const x=view.ox+p.x*scale,y=view.oy+p.y*TILT*scale,extent=margin*scale
     return x>=-extent&&y>=-extent&&x<=view.w+extent&&y<=view.h+extent
-  })
+  },now)
   const text=fieldText(g,scale,view)
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
@@ -325,7 +330,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const friendly=p.owner===me
     const nearby = dist2(p, h) < 268 ** 2
     const color = paint(p.owner)
-    const labelY = p.name === 'keep' ? -108 : -62
+    const era=p.owner===-1?0:v.teams[p.owner].era
+    const town=p.name==='ashwick'||p.name==='bramble'||p.name==='outpost'
+    const labelY = p.name === 'keep' ? (era>=2?-130:-108) : town ? -[62,68,90,106][era] : -62
     // Keep both capture labels together above the live fighter and arrow.
     let dy = labelY
     // The marker is in CSS pixels above a zoomed body. Preserve both, even
@@ -388,7 +395,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       }
       continue
     }
-    const dy = armedPost(p) ? -deck(p,v.teams[p.owner].era)-39-13/scale : p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 : -71
+    const age=v.teams[p.owner].era
+    const skyline=techLevel(p.kind)?[76,92,108,123][age]:[71,84,103,119][age]
+    const dy = armedPost(p) ? -deck(p,age)-39-13/scale :
+      p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 :
+      p.progress<1 || p.kind==='gate' ? -71 : -skyline
     const busy = p.progress < 1 || p.upgrade
     if(!fighting && close && producer(p.kind) && p.progress===1){
       g.save()
