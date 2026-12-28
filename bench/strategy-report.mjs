@@ -2,11 +2,12 @@
 // node bench/strategy-report.mjs world events.jsonl
 // node bench/strategy-report.mjs fronts fronts.jsonl
 // node bench/strategy-report.mjs finish fixed100.jsonl ...
+// node bench/strategy-report.mjs ledger fixed100.jsonl ... > outcomes.csv
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const [mode, ...files] = process.argv.slice(2)
-assert(files.length && ['world', 'fronts', 'finish'].includes(mode))
+assert(files.length && ['world', 'fronts', 'finish', 'ledger'].includes(mode))
 const rows = files.flatMap((file) => readFileSync(file, 'utf8').trim().split(/\r?\n/).map(JSON.parse))
 const total = (a, field) =>
   a.reduce((n, x) => n + Number(typeof field === 'function' ? field(x) : x[field]), 0)
@@ -188,5 +189,74 @@ function finishes(a) {
     })),
   }
 }
-const report = { world: worlds, fronts, finish: finishes }[mode](rows)
-console.log(JSON.stringify(report, null, 2))
+// One row per game, including the losing side's last chance. A camp
+// health deficit and recovery are sampled states, not estimates from kills.
+function ledger(rows) {
+  finishes(rows)
+  function end(x) {
+    if (x.winner === 'draw') return 'level'
+    const target = x.sides[x.winner].finish
+    if (x.timeout) return 'lower HP at clock'
+    if (target.comeback) return 'lost an earlier camp lead'
+    if (target.camp) return 'exchange in last 120'
+    if (target.firstCamp) return 'no recent camp damage'
+    if (target.firstEnemyInside) return 'entered ring without camp damage'
+    if (target.firstAttack) return 'struck works without camp damage'
+    return 'no hits on home site'
+  }
+  const fields = [
+    'hp',
+    'flags',
+    'ground',
+    'raised',
+    'broken',
+    'siege',
+    'firstEnemyInside',
+    'firstCamp',
+    'lastCamp',
+    'pressure',
+    'last30',
+    'camp',
+    'canAct',
+    'behind',
+    'comeback',
+  ]
+  const sides = ['blue', 'red']
+  const columns = [
+    'size',
+    'seed',
+    ...sides,
+    'seconds',
+    'winner',
+    'end',
+    'result for loser',
+    'contact120',
+    ...sides.flatMap((s) => [...fields, 'living', 'reserve', 'losses', 'fights'].map((k) => s + ' ' + k)),
+  ]
+  const values = rows.map((x) => [
+    x.growth ? 'growth' : x.size,
+    x.seed,
+    x.policy,
+    x.against,
+    x.seconds,
+    sides[x.winner] ?? 'draw',
+    x.timeout ? 'clock' : 'camp',
+    end(x),
+    x.sides[0].journey.final120,
+    ...x.sides.flatMap((q) => [
+      ...fields.map((key) => q.finish[key]),
+      q.journey.closingLiving,
+      q.journey.closingReserve,
+      q.deaths,
+      q.fights,
+    ]),
+  ])
+  // All columns are internal labels, counts, booleans and times.
+  for (const row of [columns, ...values]) {
+    assert.equal(row.length, columns.length)
+    assert(row.every((v) => v != null && /^[a-zA-Z0-9 .-]+$/.test(String(v))))
+    console.log(row.join(','))
+  }
+}
+if (mode === 'ledger') ledger(rows)
+else console.log(JSON.stringify({ world: worlds, fronts, finish: finishes }[mode](rows), null, 2))

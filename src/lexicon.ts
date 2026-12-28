@@ -269,7 +269,7 @@ export const labels = {
   styleCombat: ['Leave combat for 5s to change Q', '脱离战斗 5 秒后可更换 Q'],
   needLand: ['Capture a settlement', '夺取聚落'],
   noSquad: ['No squad available', '无可用小队'],
-  occupied: ['Already working', '正在施工'],
+  occupied: ['Already in progress', '任务进行中'],
   retrained: ['Special unit ready', '主力单位已就绪'],
   nextEra: ['New era', '进入新时代'],
   noTarget: ['Move closer to a marked site', '请靠近有标记的地块'],

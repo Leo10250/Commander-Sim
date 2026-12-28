@@ -411,8 +411,12 @@ function countdown(ms: number) {
     countdownAt = 0
     if (host()) engineMessage({ type: 'pause', paused: !!room && linked !== 'connected' })
     controls.send()
-    fightUntil = performance.now() + 480
-    sound.bell()
+    // A zero countdown restores an ongoing round, sometimes its result.
+    // The connection already rang. Do not announce a second start.
+    if (ms > 0) {
+      fightUntil = performance.now() + 480
+      sound.bell()
+    }
   }
   if (!ms) {
     go()

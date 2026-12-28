@@ -27,19 +27,15 @@ export function commandName(p: MissionPreview) {
 export function commitment(p: MissionPreview) {
   if (p.order.op === 'recall') return say('Recall squad ', '召回小队 ') + p.id
   if (p.order.op === 'retarget')
-    return (
-      (p.route === 'ferry' ? say('Sail with squad ', '让小队渡河 ') : say('Redirect squad ', '改派小队 ')) +
-      p.id
-    )
+    return p.route === 'ferry'
+      ? say('Ferry squad ' + p.id, '小队 ' + p.id + ' 渡河')
+      : say('Redirect squad ', '改派小队 ') + p.id
   const n = p.units.length
+  if (p.route === 'ferry') return say('Send ' + n + ' by ferry', '派船运送 ' + n + ' 人')
   return (
-    (p.order.op === 'reinforce'
-      ? say('Add ', '增援 ')
-      : p.route === 'ferry'
-        ? say('Send by ferry ', '派船运送 ')
-        : say('Send ', '派出 ')) +
+    (p.order.op === 'reinforce' ? say('Add ', '增援 ') : say('Send ', '派出 ')) +
     n +
-    say(' troops', ' 人')
+    say(n === 1 ? ' troop' : ' troops', ' 人')
   )
 }
 export function manpower(p: MissionPreview) {
@@ -121,10 +117,9 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
       benefit: join(bonus.benefit, bonus.facts),
       note:
         q.site === FERRY_SITE
-          ? say(
-              'Use either pier or B · Compare a producer raid below',
-              '可在两岸码头或 B 面板登船 · 下方可比较突袭路线',
-            )
+          ? site.owner === s
+            ? say('Ferry raid compares a walk and a crossing to the same producer', '选择渡河突袭，比较步行和乘船前往同一兵源建筑的路线')
+            : say('Take the flag to unlock Ferry raid', '占领渡口后可派队渡河突袭')
           : '',
     }
   }
@@ -174,7 +169,9 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     label: nearby(f, q),
     benefit:
       pier >= 0
-        ? say('Ferry pier · Use Ferry raid to review boarding', '渡船码头 · 选择渡河突袭查看登船条件')
+        ? v.sites[FERRY_SITE].owner === s
+          ? say('Send to guard here · Choose Ferry raid to board', '派队驻守此处 · 选择渡河突袭可登船')
+          : say('Guard this pier · Capture Reed Ferry to sail', '驻守码头 · 占领芦苇渡口后可登船')
         : say('On arrival, hold this position and fight nearby enemies', '抵达后守住此处并迎击附近敌人'),
     note: '',
   }

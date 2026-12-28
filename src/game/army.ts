@@ -107,6 +107,10 @@ export class Army {
   total: number
   private all: Infantry[] = []
   private head = new Int16Array(COLS * ROWS)
+  // Soldiers are linked by ascending index, blue first. Each cell therefore
+  // visits red, then blue, with exactly one boundary. Remember the blue
+  // head so single-army queries skip the other army without changing ties.
+  private blueHead = new Int16Array(COLS * ROWS)
   private link: Int16Array
   private pushes?: Float32Array
   private formations: Pair<Formation>
@@ -214,14 +218,16 @@ export class Army {
     if (!victim.hp) world.fallen(victim)
   }
 
-  nearby(at: Vec, radius: number, visit: (u: Infantry, d: number) => void) {
+  nearby(at: Vec, radius: number, visit: (u: Infantry, d: number) => void, side?: Side) {
+    const first = side === 1 ? this.troops[0].length : 0
+    const cells = side === 0 ? this.blueHead : this.head
     const lo = Math.max(0, Math.floor((at.x - radius) / CELL)),
       hi = Math.min(COLS - 1, Math.floor((at.x + radius) / CELL))
     const top = Math.max(0, Math.floor((at.y - radius) / CELL)),
       bottom = Math.min(ROWS - 1, Math.floor((at.y + radius) / CELL))
     for (let row = top; row <= bottom; row++)
       for (let k = row * COLS + lo; k <= row * COLS + hi; k++) {
-        for (let i = this.head[k]; i !== -1; i = this.link[i]) {
+        for (let i = cells[k]; i >= first; i = this.link[i]) {
           const u = this.all[i]
           if (!u.hp) continue
           const dx = u.x - at.x, dy = u.y - at.y
@@ -318,7 +324,10 @@ export class Army {
 
   private linkGrid() {
     this.head.fill(-1)
+    const split = this.troops[0].length
+    if (!split) this.blueHead.fill(-1)
     for (let i = 0; i < this.all.length; i++) {
+      if (i === split) this.blueHead.set(this.head)
       const u = this.all[i]
       if (!u.hp) continue
       const id = Math.floor(u.y / CELL) * COLS + Math.floor(u.x / CELL)

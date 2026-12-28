@@ -32,6 +32,10 @@ export function loadPhases(b: Basin) {
   }
   time(b, 'before')
   time(b.wild, 'advance', 'wild')
+  time(b.wild, 'choose', 'wildTargets')
+  time(b.wild, 'spaceTide')
+  time(b.disruption, 'settle', 'productionOutlook')
+  if (b.muster) time(b.muster, 'settle', 'admissions')
   time(b.fight, 'update', 'weapons')
   time(b.land, 'update', 'construction')
   const safety = Reflect.get(b.land, 'safety')
@@ -56,13 +60,13 @@ export function loadPhases(b: Basin) {
     return next
   }
   const nearby = army.nearby.bind(army)
-  army.nearby = (p, r, visit) => {
+  army.nearby = (p, r, visit, side) => {
     add('queries')
     let n = 0
     nearby(p, r, (u, d) => {
       n++
       visit(u, d)
-    })
+    }, side)
     add('candidates', n)
     step.maxQuery = Math.max(step.maxQuery ?? 0, n)
   }

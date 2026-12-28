@@ -209,8 +209,7 @@
 .chart-key .contested {
   background: repeating-linear-gradient(135deg, #80826a, #80826a 3px, #ffea8d 3px, #ffea8d 5px);
 }
-.chart-key .marked,
-.chart-key .waterway {
+.chart-key .marked {
   transform: rotate(45deg);
   background: #ffe591;
   width: 10px;
@@ -218,6 +217,9 @@
 }
 .chart-key .waterway {
   background: #75fff0;
+  width: 16px;
+  height: 11px;
+  clip-path: polygon(0 0, 100% 0, 100% 36%, 88% 36%, 88% 100%, 69% 100%, 69% 36%, 31% 36%, 31% 100%, 12% 100%, 12% 36%, 0 36%);
 }
 .chart-nav,
 .chart-squads {

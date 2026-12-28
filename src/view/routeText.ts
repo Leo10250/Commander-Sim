@@ -122,8 +122,9 @@ export function compareRoutes(f: Frame, p: MissionPreview, r: RouteChoice) {
       boat && p.passage
         ? join(
             p.passage.pier === 0 ? say('West → East', '西岸 → 东岸') : say('East → West', '东岸 → 西岸'),
-            say('Gather ', '集结 ') +
-              eta(boat.gather.seconds, boat.gather.range) +
+            (boat.gather.seconds === 0
+              ? say('At pier', '已到码头')
+              : say('Gather ', '集结 ') + eta(boat.gather.seconds, boat.gather.range)) +
               ' + ' +
               say('board ', '登船 ') +
               sec(boat.board) +
@@ -140,8 +141,8 @@ export function compareRoutes(f: Frame, p: MissionPreview, r: RouteChoice) {
           say('Need ', '满 ') + boat.quorum + say(' to board (55% min)', ' 人登船（至少 55%）'),
           seats + say(' seats', ' 个船位'),
           say(
-            'Late troops walk · Keep ferry clear or return · Lost target → guard landing',
-            '迟到者步行 · 敌人争夺渡口时撤回 · 目标失效则守对岸',
+            'You stay ashore · Late troops walk · Contested flag → return · Lost target → guard landing',
+            '你留在岸上 · 迟到者步行 · 渡口遭争夺时撤回 · 目标失效则守对岸',
           ),
         )
       : '',

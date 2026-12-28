@@ -11,6 +11,8 @@ import { defaultPlan, isProject } from '../src/game/content'
 import {
   Button,
   CAMPS,
+  MARCH_SPEED,
+  RUN_SPEED,
   MID,
   SIDES,
   dist2,
@@ -25,7 +27,8 @@ import { pack, unpack } from '../src/game/wire'
 
 // Play through full matches with the same inputs on every run. These are
 // deliberately simple policies, useful for spotting changes in attrition.
-type Policy = 'escort' | 'charge' | 'rush' | 'village' | 'counter' | 'defend' | FinishPlan
+type Push = 'rush' | 'march' | 'drive' | 'column'
+type Policy = Push | 'escort' | 'charge' | 'village' | 'counter' | 'defend' | FinishPlan
 type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
@@ -38,7 +41,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
   const work = process.env.PACE_WORKS ? observeWork(g,process.env.PACE_WORKS) : undefined
   const observer = observe(g)
   const record = journey(g)
-  const endgame = process.env.PACE_FINISH || ['forts','open','occupation','patrol'].includes(only) ? observeFinish(g) : undefined
+  const endgame = process.env.PACE_FINISH || ['forts','open','occupation','patrol','formation'].includes(only) ? observeFinish(g) : undefined
   const fortify = finishPlan(g)
   const skills = process.env.PACE_PERSONAL ? personal(g, process.env.PACE_PERSONAL) : undefined
   const muster = g.growth ? observeMuster(g, [size,policy,against,seed].join('/'),process.env.PACE_MUSTER) : undefined
@@ -103,8 +106,14 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       g.input(s,cmd)
       return
     }
+    // Use the same beeline, attacks and works choices as the historical
+    // rush. Change just the Shift speed or just the initial 3 order.
+    const march = strategy === 'march' || strategy === 'column'
+    const charge = strategy === 'drive' || strategy === 'column'
+    const direct = strategy === 'rush' || march || charge
+    if (charge && !g.tick) cmd.order = 'charge'
     const target: Vec =
-      strategy === 'rush'
+      direct
         ? camp
         : sec < 32
           ? b.sites[s]
@@ -117,7 +126,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
                 : camp
     const reach = target === camp ? 93 : 44
     cmd.aim = facing(h, target)
-    const speed = dist2(h, target) > reach ** 2 ? (strategy === 'rush' ? 1 : 0.37) : 0
+    const speed = dist2(h, target) > reach ** 2 ? (march ? MARCH_SPEED / RUN_SPEED : direct ? 1 : 0.37) : 0
     cmd.dx = Math.cos(cmd.aim) * speed
     cmd.dy = Math.sin(cmd.aim) * speed
     cmd.auto = true
@@ -243,10 +252,14 @@ const forts:[Policy,Against][]=[['rush','turtle'],['turtle','rush'],['siege','tu
 const open: [Policy,Against][] = forts.map(([a,b])=>[a==='turtle'?'open':a,b==='turtle'?'open':b])
 const occupation: [Policy,Against][] = [['occupation','turtle'],['turtle','occupation']]
 const patrol: [Policy,Against][] = [['patrol','turtle'],['turtle','patrol']]
+const formation: [Policy, Against][] = []
+for (const guard of ['turtle','open'] as const) {
+  for (const push of ['march','drive','column'] as const) formation.push([push,guard],[guard,push])
+}
 const presets: Record<string,[Policy,Against][]> = {
-  occupation, patrol, open, forts, trial, all:cases, tactical:additional, pairs, ranks:[...cases.slice(1,4),additional[3]]
+  formation, occupation, patrol, open, forts, trial, all:cases, tactical:additional, pairs, ranks:[...cases.slice(1,4),additional[3]]
 }
 const chosen = Object.hasOwn(presets,only) ? presets[only] :
-  [...cases,...additional,...pairs.slice(0,6),...forts,...open,...occupation,...patrol].filter(([a,b])=>only===a+'-'+b)
+  [...cases,...additional,...pairs.slice(0,6),...forts,...open,...occupation,...patrol,...formation].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

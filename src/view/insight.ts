@@ -3,7 +3,7 @@ import {
   TYPES, archerShare, extraSlots, isProject, majorFor,
   type BasinView, type Building, type Plot, type Project, type Structure,
 } from '../game/content'
-import { serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
+import { departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, techLevel, workingTech } from '../game/map'
 import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, dist2, type Frame, type Side } from '../game/model'
@@ -109,7 +109,43 @@ export function reusesWorker(f:Frame,s:Side,old?:Structure) {
   const u=old && f.armies[s][old.worker]
   return !!(u?.hp && !u.group && u.kind && !(f.basin!.teams[s].pin && TYPES[u.kind].job==='support'))
 }
+// The contextual plot refreshes every 12 ticks. A squad can land
+// between refreshes, so read the live crossing before any old plot block.
+function ferryPreview(f: Frame, s: Side, p: Plot) {
+  const v = f.basin!
+  const team = v.teams[s]
+  if (team.sailing) {
+    const result = team.ferry > 0
+      ? say('Boarding ', '登船中 ') + Math.ceil(team.ferry) + t('sec')
+      : t('ferryGo')
+    return {
+      main: join(t('ferry'), t('squad') + ' ' + team.sailing),
+      result,
+      note: say('Hold the flag until departure', '出发前守住渡口'),
+      blocked: result,
+    }
+  }
+  const origin = departurePier(p, s)
+  const plan = crossingPlan(v, s, f.armies[s], origin, undefined, false)
+  const post = v.buildings[plan.post]
+  const blocked = plan.reason === 'claim' ? say('Take the ferry flag', '占领渡口')
+    : plan.reason === 'contested' ? t('contested')
+    : plan.reason === 'slots' ? say('Recall a squad first', '请先召回一队')
+    : plan.reason ? say('No free ground troops on this bank', '本岸没有可用的地面士兵') : ''
+  const result = blocked || join(
+    say('Est. party ', '预计小队 ') + plan.party.length + ' → ' + (origin === 0 ? say('East bank', '东岸') : say('West bank', '西岸')),
+    post ? say('Raid ', '突袭') + t(post.kind) : say('Guard landing', '守住落点'),
+  )
+  return {
+    main: join(t('sail'), FERRY_TIME + t('sec')),
+    result,
+    note: blocked ? '' : say('Gather at pier · Hold ferry to board', '先到码头集结 · 登船前守住渡口'),
+    blocked,
+  }
+}
+
 export function preview(f:Frame,s:Side,p:Plot) {
+  if (p.action === 'sail') return ferryPreview(f, s, p)
   const v=f.basin!, a=p.action, team=v.teams[s], k=buildingAt(v,p)
   const title= (a==='mend'||a==='restart') && k ? t(a)+' '+t(k) : t(a)
   const salvage=PRIZES.some(x=>x===a)
@@ -136,7 +172,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
       note:say('F confirms · X cancels','按 F 确认拆除 · 按 X 取消'), blocked:''}
   }
   const site=target?.site??p.target
-  const duration=k?buildTime(k):salvage?RECOVERY_TIME:a==='sail'?FERRY_TIME:0
+  const duration=k?buildTime(k):salvage?RECOVERY_TIME:0
   const travel=(k || salvage) && say('+ travel','+ 路程')
   const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
   let result=k ? effect(f,s,k,true) : detail(a)
@@ -148,15 +184,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
        say('Walls ','墙段 ')+(circle.edges.length-circle.gates.length)+' × '+segmentHP(false,team.era)+' '+t('hp'),
        say('Green gates pass allies · Roads cut in gold','绿门友军可过 · 黄墙截断道路'))
   }
-  if (a==='sail') {
-    const origin=p.x===MID.x?s:p.x<MID.x?0:1
-    const plan=crossingPlan(v,s,f.armies[s],origin)
-    const post=v.buildings[plan.post]
-    result=team.sailing ? (team.ferry>0?t('sailingNow'):t('ferryGo')):plan.reason?t('noSquad'):
-      join(say('Est. party ','预计小队 ')+plan.party.length+' → '+(origin===0?say('East bank','东岸'):say('West bank','西岸')),
-       post?say('Raid ','突袭')+t(post.kind):say('Guard landing','守住落点'))
-    note=team.sailing?'':say('Gather at pier · Hold ferry to board','先到码头集结 · 登船前守住渡口')
-  } else if (a==='rally') {
+  if (a==='rally') {
     result=join(siteName(v,team.waveSite)+' → '+siteName(v,p.target),say('Up to half a wave if safe','安全时最多半波增援'))
   } else if (salvage) {
     note=join(a==='egg'?t('dragon'):a==='salvage'?t('tank'):a==='survivors'?t('orc'):t('pressE'),say('Protect crew or lose time','保护回收人员，避免中断'),['egg','salvage'].includes(a)?say('Uses both slots','占用战利品和主力名额'):say('Uses the loot slot','占用战利品名额'))

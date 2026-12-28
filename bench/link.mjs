@@ -1,4 +1,5 @@
 // node bench/link.mjs <unique-label> [250|growth] [--swap] [--quick]
+// node bench/link.mjs <unique-label> 100 --sail [--swap]
 // node bench/link.mjs <unique-label> 0 --memory  (dedicated post-GC duel sample)
 // Local two-process Chrome network / resume check. No public broker or
 // external STUN. The label must be new to preserve prior evidence.
@@ -12,12 +13,14 @@ import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { installSoak, soakMatch } from './soak.mjs'
 import { metricsPlugin, workerPlugin, metricsSource } from './render-probe.mjs'
+import { voyage } from './link-voyage.mjs'
 import { suspension } from './link-tabs.mjs'
 import { installLink, compare, summarize } from './link-probe.mjs'
 
 const [label, count = '250', ...flags] = process.argv.slice(2)
 const quick = flags.includes('--quick'),
   swap = flags.includes('--swap')
+const sail = flags.includes('--sail')
 const soak = flags.includes('--soak')
 const memory = flags.includes('--memory')
 const growth = count === 'growth'
@@ -25,7 +28,8 @@ const size = growth ? 40 : Number(count),
   seed = 127
 const port = Number(process.env.LINK_PORT || 4380)
 assert.ok(label && /^[a-z0-9-]+$/.test(label))
-assert.ok(flags.every((f) => ['--quick', '--swap', '--memory', '--soak'].includes(f)))
+assert.ok(flags.every((f) => ['--quick', '--swap', '--memory', '--soak', '--sail'].includes(f)))
+if (sail) assert(!soak && !memory && !quick && [40,100].includes(size))
 assert.ok(memory ? size === 0 && !quick : [40, 100, 250].includes(size))
 assert.ok(Number.isInteger(port) && port > 1024 && port < 65535)
 const out = resolve('.local/ce', 'link-' + label)
@@ -144,7 +148,7 @@ async function launch() {
       await page.addInitScript(installSoak, { host: i === 0, seed })
     } else if (!memory) {
       if (i === 1) await link(2, 100)
-      await page.addInitScript(installLink, { host: i === 0, seed })
+      await page.addInitScript(installLink, { host: i === 0, seed, sail })
     }
     await page.goto(origin)
     await stage(page, 'home')
@@ -268,6 +272,7 @@ async function reload(final = false) {
   )
   await wait(150)
   const guest = await read(g)
+  check(!guest.countdown, 'opening countdown replayed during guest resume')
   const seen = guest.frames.find((f) => f.shown)
   const opened = guest.events.find(([, name]) => name === 'open')?.[0]
   const frame = await state(g)
@@ -527,6 +532,12 @@ try {
   await launch()
   await lobby()
   if (soak) await soakMatch({ both, sessions, click, stage, save, h, g, report, errors, shot })
+  else if (sail) {
+    await start()
+    report.voyage = await voyage({h, g, read, state, link, now, reload, shot, check})
+    probes.push(await read(g))
+    await summarizeRun()
+  }
   else if (memory) await memoryTest()
   else await matrix()
   if (issues.length) process.exitCode = 1

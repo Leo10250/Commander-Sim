@@ -1,8 +1,10 @@
 // Optional instrumentation for separate soak and draw diagnostics only.
 // CSS and battle state are untouched. The typed build and regular benchmarks
-// have no patched methods. Time bins at 0.1 ms to 100 ms, GPU 1 µs to 1 ms, and exact maxima.
+// have no patched methods. Time bins at 0.1 ms to 100 ms, GPU 1 µs to 20 ms, and exact maxima.
 export function counters(scale = 10) {
-  const bins = new Uint32Array(1001)
+  // Small GPU medians coexist with spikes of several ms. Keep the
+  // sub-ms resolution without hiding those upper quantiles at 1.
+  const bins = new Uint32Array(scale === 1000 ? 20001 : 1001)
   let peak = 0,
     n = 0,
     sum = 0,
@@ -13,7 +15,7 @@ export function counters(scale = 10) {
       peak = Math.max(peak, ms)
       sum += ms
       if (ms > 1000 / 60) over++
-      bins[Math.min(1000, Math.round(ms * scale))]++
+      bins[Math.min(bins.length - 1, Math.round(ms * scale))]++
     },
     read() {
       if (!n) return null
@@ -35,7 +37,7 @@ export function counters(scale = 10) {
 }
 
 function setup(counters) {
-  const names = ['world', 'submit', 'hud', 'decode', 'gpu', 'draws']
+  const names = ['world', 'submit', 'hud', 'overview', 'decode', 'gpu', 'draws']
   const times = Object.fromEntries(
     names.map((k) => [k, counters(k === 'gpu' ? 1000 : k === 'draws' ? 1 : 10)]),
   )
@@ -132,7 +134,9 @@ function setup(counters) {
     mount(proto, method, key) {
       const f = proto[method]
       proto[method] = function (...args) {
-        return timed(key, () => f.apply(this, args))
+        const result = timed(key, () => f.apply(this, args))
+        if (key === 'world') window.renderStats.scale = this.scale
+        return result
       }
     },
     timed,
@@ -151,6 +155,7 @@ function setup(counters) {
       const row = {
         ...Object.fromEntries(names.map((k) => [k, times[k].read()])),
         renderer: screen ? 'WebGL2' : 'unmeasured',
+        scale: window.renderStats.scale,
         gpuTimer: supported,
         disjoint,
         late,
@@ -180,6 +185,8 @@ export const metricsPlugin = {
       replace('this.app.render()', 'window.renderStats.render(this.app)')
       return src + "\nwindow.renderStats.mount(World.prototype,'paint','world')"
     }
+    if (path.endsWith('/view/overview.ts'))
+      return src + "\nwindow.renderStats.mount(Overview.prototype,'draw','overview')"
     if (path.endsWith('/view/hud.ts')) return src + "\nwindow.renderStats.mount(Hud.prototype,'render','hud')"
     if (path.endsWith('/src/main.ts')) {
       replace('unpack(data)', "window.renderStats.timed('decode',()=>unpack(data))")

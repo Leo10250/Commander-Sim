@@ -8,6 +8,11 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { metricsPlugin, metricsSource } from './render-probe.mjs'
+import { measureViews } from './overview-bench.mjs'
+
+const views = Number(process.env.BENCH_VIEWS || 0)
+assert([0, 1, 2, 3].includes(views))
 
 const [target = 'baseline', ...sizes] = process.argv.slice(2)
 assert.ok(/^[a-z0-9-]+$/.test(target))
@@ -245,6 +250,7 @@ async function battle(size) {
           if (m) received[Number(m[1])].push(Number(m[2]))
         })
       p.on('pageerror', (err) => errors.push([locale, err.message]))
+      if (views) await p.addInitScript({ content: metricsSource })
       await p.addInitScript(install, { seed, isHost: !i })
       await p.goto(url)
       await stages(p, 'home')
@@ -266,6 +272,13 @@ async function battle(size) {
     await shot('lobby')
     await click(h, 'start')
     await both((p) => stages(p, 'game'))
+    if (views) {
+      const results = await measureViews({ views, both, counters, shot, record, summarize })
+      await writeFile(prefix + '-views.json', JSON.stringify({ target, size, seed, viewport,
+        browser: browsers[0].version(), players, results, events, errors }, null, 2))
+      assert.deepEqual(errors, [])
+      return
+    }
     await both(async (p, i) => {
       await p.keyboard.press('3')
       await p.keyboard.down('Shift')
@@ -365,6 +378,7 @@ try {
   const options = {
     root,
     configFile: false,
+    plugins: views ? [metricsPlugin] : [],
     base: './',
     // Timestamp actual Worker delivery in the benchmark build only. No new
     // messages on the gameplay channel, no timing hooks in player builds.

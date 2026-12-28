@@ -509,13 +509,16 @@ export class Encounters {
       }
       consider(h, 1.35)
       for (const u of b.units(s)) {
-        if (!u.hp || TYPES[u.kind].air) continue
+        if (!u.hp) continue
+        // Most of the formation is outside the current search radius.
+        // Reject those bodies before looking up role or wound bonuses.
         if (
           !chief &&
           m.kind !== 'saucer' &&
           dist2(m, u) > best * (m.kind === 'drake' ? 48 : m.kind === 'zombie' ? 2.4 : 1)
         )
           continue
+        if (TYPES[u.kind].air) continue
         let w = 1
         if (chief && (u.duty || u.kind === 'builder')) w = 0.025
         if (m.kind === 'saucer' && machine(u.kind)) {

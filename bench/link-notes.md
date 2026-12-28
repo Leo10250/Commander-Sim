@@ -6,12 +6,16 @@ Run with Node 22, project dependencies and desktop Chrome. Reserve loopback port
 node bench/link.mjs after 250
 node bench/link.mjs after-reverse 250 --swap
 node bench/link.mjs check 250 --quick
+node bench/link.mjs crossing 100 --sail
+node bench/link.mjs reverse-crossing growth --sail --swap
 node bench/link.mjs rematches 0 --memory
 ```
 
 Default uses EN host, zh-CN guest and invite link. `--swap` reverses languages and types the code. `--quick` skips admission denials, some link conditions, terminal play and the 45 s timeout. `--memory` omits the traffic recorder and samples the two page heaps after forced GC at the end of a warm-up duel and three rematches.
 
-The full probe shapes the guest's network in Chrome before the first RTC connection. RTT varies by up to ±6 ms. Measured game ping includes queuing. A 100% loss pulse must interrupt the established channel. Separate application faults drop every fifth nonfinal snapshot, duplicate a Pin, delay Hold past Charge, omit a Pin and replay a command after reset. Protocol 18 checks command identity, gap feedback, retry and receipts. Browser suspension requires real freeze/resume events and zero animation frames during the freeze.
+The full probe shapes the guest's network in Chrome before the first RTC connection. RTT varies by up to ±6 ms. Measured game ping includes queuing. A 100% loss pulse must interrupt the established channel. Separate application faults drop every fifth nonfinal snapshot, duplicate a Pin, delay Hold past Charge, omit a Pin and replay a command after reset. Since protocol 18 the probe has checked command identity, gap feedback, retry and receipts. Browser suspension requires real freeze/resume events and zero animation frames during the freeze.
+
+The separate `--sail` scenario uses Auto on both clients. The guest marches from camp to the ferry, captures it, assembles at the east pier and reviews the producer in M. With 100 ms / 8 Mbit/s shaping, drop the first dispatch, duplicate a retry and reload the guest during the four-second boarding interval. Check for a single order, decreasing time on the same boat, the reviewed producer and serial after landing, and the commander still on the near bank. Use 40, 100 or growth. The additional connection attempts still check rejection of an old protocol and an occupied seat.
 
 ## Protocol 17 control
 

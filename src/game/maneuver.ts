@@ -123,10 +123,10 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
   const enemy = g.heroes[e]
   pick(enemy, dist2(u, enemy), 0.86)
   g.army.nearby(u, distance, (v, d) => {
-    if (v.side !== e || (TYPES[v.kind].air && !far && !spec.air && v.retiring <= 0)) return
+    if (!far && !spec.air && v.retiring <= 0 && TYPES[v.kind].air) return
     const priority = raider && (isSupport(v.kind) || v.duty) ? 0.22 : siege ? 1.45 : 1
     pick(v, d, priority*prey(u,v))
-  })
+  }, e)
   for (const m of b.targets.at(u,distance,b.creatures)) {
     const dx = u.x - m.x
     if (Math.abs(dx) > distance) continue

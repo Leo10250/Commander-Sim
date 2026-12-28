@@ -1,7 +1,7 @@
 // Installed by Playwright before PeerJS in *both* local browsers. Nothing
 // from this module is imported by the game. Use one wall clock across
 // processes and never write room identifiers, session tokens or ICE addresses.
-export function installLink({ host, seed, obsolete }) {
+export function installLink({ host, seed, obsolete, sail }) {
   if (location.hostname !== '127.0.0.1') return
   const now = () => performance.timeOrigin + performance.now()
   const encoder = new TextEncoder()
@@ -23,6 +23,8 @@ export function installLink({ host, seed, obsolete }) {
     reorder: false,
     duplicate: false,
     version: 0,
+    crossings: [],
+    countdown: false,
   })
   const meta = (data) => JSON.parse(decoder.decode(new Uint8Array(data, 2, new DataView(data).getUint16(0))))
   // Non-cryptographic integrity check for the exact guest packet leaving the
@@ -104,6 +106,34 @@ export function installLink({ host, seed, obsolete }) {
         hp: h.hp,
       })),
       pin: !!f.basin?.teams[1].pin,
+    }
+    if (sail && f.basin) {
+      const t = f.basin.teams[1]
+      const q = t.squads[0]
+      // Probe raw worker messages. Both row encodings put the owner
+      // fourth. Guard the layout with the site name, even on reconnect.
+      const pier = f.basin.sites[3]
+      if ((f.rows ? pier[2] : pier.name) !== 'ferry') throw Error('Ferry field changed')
+      const boat = {
+        owner: f.rows ? pier[3] : pier.owner,
+        group: t.sailing,
+        loading: t.ferry,
+        parties: t.squads.filter(Boolean).length,
+        mission: q?.mission,
+        serial: q?.landingSerial,
+        post: q?.landingTarget,
+        destination: q?.post,
+        after: q?.postSerial,
+        ordered: q?.ordered,
+        start: q?.start,
+        left: q?.left,
+        x: q?.center.x,
+      }
+      p.last.boat = boat
+      const prev = p.crossings.at(-1)
+      if (!prev || prev.owner !== boat.owner || prev.ordered !== boat.ordered ||
+          prev.group !== boat.group || !!prev.loading !== !!boat.loading || prev.mission !== boat.mission)
+        p.crossings.push({ at, tick: f.tick, ...boat })
     }
     return row
   }
@@ -219,6 +249,18 @@ export function installLink({ host, seed, obsolete }) {
           action: msg.cmd.order || 'pin',
           retry: !!msg.retry,
         })
+      if (sail && msg.cmd.dispatch) {
+        p.edges.push({at, id:msg.id, round:msg.round, action:'dispatch', retry:!!msg.retry})
+        if (p.dropDispatch) {
+          p.dropDispatch = false
+          p.events.push([at,'lostDispatch',msg.id])
+          return
+        }
+        if (p.copyDispatch) {
+          p.copyDispatch = false
+          setTimeout(() => transmit(data,'duplicateDispatch'),140)
+        }
+      }
       if (msg.cmd.pin) p.savedPin = data
       if (p.lose && msg.cmd.pin) {
         p.lose = false
@@ -259,6 +301,7 @@ export function installLink({ host, seed, obsolete }) {
     if (current && document.querySelector('#app')?.dataset.stage === 'game') {
       const at = now()
       p.rendered.push([at, current.at])
+      if (!p.countdown && document.querySelector('#count:not([hidden])')) p.countdown = true
       if (current !== prev) {
         prev = current
         // A packet may arrive before the scene is ready on reload. Record
@@ -286,6 +329,7 @@ export function installLink({ host, seed, obsolete }) {
     rx: p.rx,
     frames: p.frames,
     rendered: p.rendered,
+    countdown: p.countdown,
     inputs: p.inputs,
     changes: p.changes,
     skew: p.skew,
@@ -295,6 +339,7 @@ export function installLink({ host, seed, obsolete }) {
     version: p.version,
     edges: p.edges,
     receipts: p.receipts,
+    crossings: p.crossings,
     origin: performance.timeOrigin,
   })
 }

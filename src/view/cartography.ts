@@ -48,7 +48,8 @@ export function mapPoints(v: BasinView, me: Side): MapPoint[] {
     )
   }
   posts.sort((a, b) => priority(a) - priority(b) || a.post - b.post)
-  return [...flags, ...camps, ...posts]
+  const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
+  return [...flags, ...camps, ...posts, ...piers]
 }
 
 export function nearestPoint(points: MapPoint[], point: Vec) {
@@ -64,6 +65,8 @@ export function targetLabel(v: BasinView, me: Side, q: Destination) {
   }
   for (const s of SIDES)
     if (dist2(CAMPS[s], q) < 1) return s === me ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营')
+  for (const s of SIDES)
+    if (dist2(PIERS[s], q) < 1) return s === 0 ? say('West pier', '西岸码头') : say('East pier', '东岸码头')
   return say('Hold ground', '驻守地点') + ' ' + Math.round(q.x) + ', ' + Math.round(q.y)
 }
 
@@ -234,7 +237,17 @@ export class CampaignMap {
       g.strokeStyle = wall.gate ? gold : paint(p.owner)
       g.stroke()
     }
-    for (const s of SIDES) this.marker(PIERS[s], cyan, 4, true)
+  }
+  // Match the deck and pilings in the key. A second diamond makes a
+  // pier indistinguishable from a yard in a monochrome view.
+  private pier(p: Vec) {
+    const { x, y } = this.xy(p)
+    const g = this.g
+    for (const pad of [1, 0]) {
+      g.fillStyle = pad ? ink : cyan
+      g.fillRect(x - 8 - pad, y - 5 - pad, 16 + 2 * pad, 4 + 2 * pad)
+      for (const dx of [-6, 3]) g.fillRect(x + dx - pad, y - 1 - pad, 3 + 2 * pad, 7 + 2 * pad)
+    }
   }
   // A forked pennant for home, a point for the opponent. Ownership is
   // legible with the two army hues desaturated, including a red guest.
@@ -389,6 +402,7 @@ export class CampaignMap {
       }
       this.marker(p.origin, boat ? cyan : gold, 4)
     }
+    for (const pier of PIERS) this.pier(pier)
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
       if (!b.hp) continue

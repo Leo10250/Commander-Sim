@@ -9,8 +9,10 @@ M opens the shared basin, keeps the live fighter in view and previews one missio
 | Who will go and who stays? | [Selection, validation and moving parties](ce-mission.md) |
 | Is a boat faster? | [264 land and water trips](ce-routes.md) |
 | Will the target matter? | [Actual paid and first arrivals, raids and recovery](ce-disruption.md) |
+| Can a siege end without taking every flag? | [Paired finishes and the 20-minute clock](ce-finish.md) |
 | Can I protect a settlement from a world event? | [Counterplay, rescues and attributable cost](ce-world.md) |
 | When do threats scale? | [Warning-time public band, calendar and combat](ce-growth.md) |
+| Does a second front slow combat or break reconnect? | [Input, worker, display and the interrupted crossing](ce-campaign.md) |
 
 Each side gets the latest completed encounter on M and in Z. It counts locations that **started** sheltering, world-caused interruptions that began, that side’s bites cleared, and actual conversions during the active interval. A commander clearing an enemy victim earns the rescue, and the saved troop counts with its own side. Shelter also responds to ordinary enemy action. It does not establish who caused the alarm. Existing outages and warnings alone do not inflate the report. The next completed event replaces the previous one. The four most recent interruptions have separate records with attribution.
 

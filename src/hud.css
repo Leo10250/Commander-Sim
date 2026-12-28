@@ -26,7 +26,7 @@
 .team.red i { transform-origin:right }
 .timer { width:75px; text-align:center; font-family:var(--pixel); font-size:14px; color:#ffde84 }
 .hudtools { display:flex; gap:5px; top:var(--gap); right:var(--gap); flex-direction:column; align-items:center }
-.ping { font-size:13px; padding:4px 8px; color:#b8edc6 }
+.ping { font-size:13px; padding:4px 8px; color:#b8edc6; word-break:keep-all; overflow-wrap:normal }
 .ping.lag { color:#ffae75 }
 .ping:empty { display:none }
 .slow-link { font-size:12px; font-weight:800; text-align:center; padding:3px 4px; color:#ffe4b5; background:#62281d; border:1px solid #ffb972 }
