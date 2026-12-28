@@ -4,7 +4,7 @@ import { Button, FIELD, neutral, type Input } from './model'
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 29
+export const PROTOCOL = 30
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
@@ -131,7 +131,7 @@ export function legalPayload(raw: Input, clean: Input | null, id: number): clean
     (!(p.x >= 34 && p.x <= FIELD.width - 34 && p.y >= 34 && p.y <= FIELD.height - 34) ||
       !p.op ||
       !p.slot ||
-      (p.op !== 'recall' && !p.review) ||
+      (p.op !== 'recall' && !p.scout && !p.review) ||
       (p.op !== 'create' && p.stamp === undefined))
   )
     return false

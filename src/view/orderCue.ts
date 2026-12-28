@@ -66,7 +66,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
   g.beginPath()
   if (key === 'charge' && !horn) {
     const camp = CAMPS[foe(s)]
-    const a = Math.atan2((camp.y - h.y) * TILT, camp.x - h.x)
+    const a = team.sightedAt===undefined ? s*Math.PI : Math.atan2((camp.y - h.y) * TILT, camp.x - h.x)
     for (let i = 0; i < 3; i++) {
       const d = (65 + i * 15 - 12 * progress) / z
       tip(h.x + Math.cos(a) * d, h.y * TILT + Math.sin(a) * d, a, 9 / z)

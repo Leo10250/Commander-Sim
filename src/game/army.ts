@@ -175,11 +175,8 @@ export class Army {
         }
         soldier.base = soldier.speed
         if (basin) {
-          soldier.x = 672 - column * 24 - this.rand() * 6
-          if (side) soldier.x = FIELD.width - soldier.x
-          // The roads and villages reflect across the river. Keep paired
-          // slots on the same road, including the last incomplete rank.
-          soldier.y = MID.y + row * 26 + 12 * (column % 2)
+          soldier.x = CAMPS[side].x + sign(side) * (136 - column * 24 - this.rand() * 6)
+          soldier.y = CAMPS[side].y + row * 26 + 12 * (column % 2)
           soldier.hp = i < size ? TYPES[soldier.kind].hp : 0
           soldier.speed = soldier.base * TYPES[soldier.kind].speed
           if (i >= size) soldier.rest = 18
@@ -260,7 +257,7 @@ export class Army {
     this.reserves[u.side]--
     if (!this.reserves[u.side]) this.wave[u.side] = 0
     u.x = CAMPS[u.side].x + sign(u.side) * (this.rand() * 100 - 32)
-    u.y = MID.y + (this.reserves[u.side] % 2 ? 1 : -1) * (95 + this.rand() * 105)
+    u.y = CAMPS[u.side].y + (this.reserves[u.side] % 2 ? 1 : -1) * (95 + this.rand() * 105)
     u.dir = Math.PI * u.side
     u.hp = SOLDIER_HP
     u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0

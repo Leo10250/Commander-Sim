@@ -1,9 +1,9 @@
 import type { Basin } from './basin'
 import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } from './content'
 import { startCrossing } from './ferry'
-import { captureNeeded, snap } from './map'
+import { captureNeeded, snap, isWater, BANK } from './map'
 import { retreatAt, verifyMission } from './mission'
-import { CAMPS, dist2, foe, type Fighter, type Side } from './model'
+import { MID, CAMPS, dist2, foe, type Fighter, type Side } from './model'
 import { contact } from './rampart'
 import { center, destination, living, membersOf, picks, reserved, reviewGoal, sameGoal } from './selection'
 
@@ -49,7 +49,10 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
     b.say(s, 'changedMission')
     return
   }
-  const goal = checked?.goal ?? (
+  const goal = order.scout ? {
+    x: isWater(order, b.freeze) ? MID.x + (order.x < MID.x ? -1 : 1) * (BANK + 56) : order.x,
+    y: order.y, site: -1, post: -1, mission: 'guard' as const,
+  } : checked?.goal ?? (
     op === 'recall'
       ? { x: h.x, y: h.y, site: -1, post: -1, mission: 'return' as const }
       : destination(b, s, h, b.units(foe(s)), order, !!q && op === 'send'))
@@ -95,6 +98,7 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   } else {
     t.squads[id - 1] = {
       ...goal,
+      ...(order.scout && {scout:true}),
       postSerial: b.buildings[goal.post]?.serial,
       left: members.length,
       start: members.length,
@@ -186,6 +190,8 @@ export function updateSquads(b: Basin, s: Side) {
       q.postSerial = undefined
       report(b, s, id, 'overrun')
     }
+    if (q.scout && (tick - q.ordered > 65 * 60 ||
+        (q.state === 'garrison' && tick - q.changed > 4 * 60) || (fighting && near))) q.mission = 'return'
     if (q.mission === 'return') {
       q.x = h.x
       q.y = h.y

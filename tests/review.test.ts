@@ -163,8 +163,8 @@ test('after a Blood Moon, an escort moves an existing wave to an outpost and spe
   b.wild.schedule('blood', 0)
   tick(2)
   b.wild.damage(b.creatures.find((m) => m.kind === 'zombie')!, 5, 0)
-  b.event!.left = 0.01
-  tick(2)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
   assert(blue.escort)
   assert(blue.ward > 0)
   assert.equal(game.army.reserves[0], 20)
@@ -230,6 +230,13 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   const { b, game, input, tick, left, hero, blue } = field(100)
   b.creatures = []
   const point = b.sites[4]
+  // Dispatch after the site has actually been explored. The new camps
+  // are too far back for the old 25 second walk from spawn.
+  for (const u of [hero, ...left]) {
+    u.x += point.x - CAMPS[0].x - 720
+    u.y += point.y - CAMPS[0].y
+  }
+  b.survey[0].refresh(b, 0)
   input({ dispatch: point })
   tick(60 * 25)
   assert.equal(point.owner, 0)
@@ -435,23 +442,25 @@ test('a defender can contest a tank wreck at a repairable factory or destroy the
   assert(choices(b, 1).some((x) => x.action === 'mend'))
 })
 
-test('each paired slot takes the same road and a crowded formation keeps its mirror symmetry', () => {
+test('each paired slot starts at the same offset from its own camp, then follows local terrain', () => {
   const { b, input, left, right, tick } = field(100)
   b.creatures = []
   for (let n = 0; n < left.length; n++) {
-    assert.equal(left[n].y, right[n].y)
+    assert.equal(left[n].y-CAMPS[0].y, right[n].y-CAMPS[1].y)
+    assert(Math.abs(left[n].x + right[n].x - CAMPS[0].x - CAMPS[1].x) < .01)
     assert.equal(left[n].kind, right[n].kind)
     assert.equal(left[n].speed, right[n].speed)
     assert.equal(left[n].formation.y, right[n].formation.y)
     // Compress ranks to force several simultaneous contacts.
-    left[n].x = 600 + (left[n].x - 600) * 0.63
-    right[n].x = 2 * MID.x - left[n].x
+    left[n].x = CAMPS[0].x + (left[n].x - CAMPS[0].x) * 0.63
+    right[n].x = CAMPS[0].x + CAMPS[1].x - left[n].x
   }
-  for (const s of [0, 1] as const) input({ order: 'charge' }, s)
+  for (const s of [0, 1] as const) input({ order: 'hold' }, s)
   tick(140)
   for (let n = 0; n < left.length; n++) {
-    assert(Math.abs(left[n].x + right[n].x - 2 * MID.x) < 0.01)
-    assert(Math.abs(left[n].y - right[n].y) < 0.01)
+    assert(dist2(left[n], CAMPS[0]) < 500**2)
+    assert(dist2(right[n], CAMPS[1]) < 500**2)
+    assert(!isWater(left[n], false) && !isWater(right[n], false))
   }
 })
 
@@ -502,6 +511,10 @@ test('fixed event warnings identify the actual road, merchant, ice crossing or b
     else if (name === 'freeze') {
       assert(b.freeze)
       assert.deepEqual(points, [{ x: MID.x, y: FROST }])
-    } else assert.equal(points.length, 0)
+    } else {
+      assert.equal(points.length, 2)
+      assert.deepEqual(b.event!.points, points)
+      assert.deepEqual(b.event!.hold, [0, 0])
+    }
   }
 })

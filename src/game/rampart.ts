@@ -1,5 +1,6 @@
 import type { Structure } from './content'
-import { FIELD, MID, dist2, clamp, type Side, type Vec } from './model'
+import { atlas } from './atlas'
+import { CAMPS, FIELD, MID, dist2, clamp, type Side, type Vec } from './model'
 
 export const WALL_BODY = 15
 export const WALL_FACE = 9
@@ -113,27 +114,38 @@ const keep: Corner[] = [
   [1753, 202],
   [1567, 202],
 ]
-const homelands = [false, true].map((m) => circuit(-1, { x: m ? FIELD.width - 300 : 300, y: MID.y }, camp, m))
-const towns = [
-  circuit(0, { x: 905, y: 780 }, village),
-  circuit(1, { x: FIELD.width - 905, y: 780 }, village, true),
-  circuit(2, { x: MID.x, y: 285 }, keep),
-  null,
-  circuit(4, { x: 1200, y: 1150 }, outpost),
-  circuit(5, { x: FIELD.width - 1200, y: 1150 }, outpost, true),
-]
-// Conservative broad phase for the fixed layouts. A plot sits at the
-// section midpoint (within one world unit for a snapped primary gate).
+// Each village keeps the same authored footprint in its local coordinates.
+// Build its actual world-space collider once, sharing it across renderer,
+// movement, shots and construction. Ownership changes do not mirror a town.
+let surveyed = -1
+const homelands: Circuit[] = []
+const towns: (Circuit | null)[] = []
+function survey() {
+  surveyed = atlas.seed
+  const build = (id: number, anchor: Vec, shape: Corner[], x0: number, y0: number) => {
+    const sign = anchor.x > MID.x ? -1 : 1
+    const points = shape.map(([x, y, role]): Corner => [anchor.x + sign*(x-x0), anchor.y+y-y0, role])
+    const center = id < 0 ? { x: anchor.x + sign*90, y: anchor.y } : { x: anchor.x, y: anchor.y }
+    return circuit(id, center, points)
+  }
+  for (const s of [0,1] as const) {
+    homelands[s] = build(-1, CAMPS[s], camp, 210, 930)
+    towns[s] = build(s, atlas.sites[s], village, 905, 780)
+    towns[4+s] = build(4+s, atlas.sites[4+s], outpost, 1200, 1150)
+  }
+  towns[2] = build(2, atlas.sites[2], keep, 1660, 285)
+  towns[3] = null
+}
+survey()
 export const MAX_HALF_SPAN =
   1 + Math.ceil(Math.max(...[...homelands, ...towns].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
 export function layout(site: number, s: Side) {
+  if (surveyed !== atlas.seed) survey()
   return site === -1 ? homelands[s] : (towns[site] ?? null)
 }
 export function entrance(p: Vec, home: boolean, s: Side) {
-  const ring = layout(
-    home ? -1 : p.x === MID.x ? 2 : p.y === 780 ? (p.x < MID.x ? 0 : 1) : p.x < MID.x ? 4 : 5,
-    s,
-  )!
+  const index = home ? -1 : atlas.sites.findIndex(site => site.x === p.x && site.y === p.y)
+  const ring = layout(index,s)!
   return { x: ring.edges[0].x, y: ring.edges[0].y }
 }
 export const attachment = (p: Structure) => p.span !== undefined && p.span > 0

@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, LEGEND_COOLDOWN, LEGENDS, LEGEND_TROOP, TYPES } from '../src/game/content'
-import { SCOUTS_RETURN } from '../src/game/legacies'
 import { legalPayload } from '../src/game/delivery'
 import { neutral } from '../src/game/model'
 import { cleanInput, pack, packSeats, unpack } from '../src/game/wire'
@@ -26,8 +25,8 @@ test('Seeded relics offer all six pairings without rerolling the encounter calen
 })
 
 test('A first capture reward coexists with the original device, and only one offered oath can bind', () => {
-  const { b, game, left, hero, input, tick, blue } = field(40, {}, undefined, 4)
-  const p = b.sites[6]
+  const { b, game, left, hero, input, tick, blue } = field(40, {}, undefined, 6530)
+  const p = b.sites.find(site=>site.name==='ruins')!
   b.creatures = []
   assert.equal(p.name, 'ruins')
   Object.assign(hero, { x: p.x, y: p.y })
@@ -56,7 +55,7 @@ test('A first capture reward coexists with the original device, and only one off
   assert.equal(left.filter((u) => u.kind === LEGEND_TROOP[choices[0]]).length, 8)
 })
 
-test('Featured scout arrival, both seat snapshots, AI and live reinforcement training', () => {
+test('No timed discovery even in a featured event, both seat snapshots, AI and live reinforcement training', () => {
   const game = new Battle(40, 1, {
     growth: true,
     crisis: true,
@@ -71,8 +70,11 @@ test('Featured scout arrival, both seat snapshots, AI and live reinforcement tra
       game.fx.length = 0
     }
   }
-  run(SCOUTS_RETURN)
-  assert.equal(blue.relic!.source, 'expedition')
+  run(25 * 60)
+  assert(!b.teams[0].legend && !Object.hasOwn(blue,'relic'))
+  b.legacies.spoils(0,1,true)
+  b.legacies.spoils(1,1,true)
+  assert.equal(blue.relic!.source, 'battle')
   const key = blue.relic!.choices[0]
   for (const snap of packSeats(game)) assert.equal(unpack(snap).basin!.teams[0].relic?.choices[0], key)
   const decision = { ...neutral(), awaken: key }

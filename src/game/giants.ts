@@ -82,7 +82,7 @@ export class Gatekeeper {
 
   act(b: Basin, m: Mob) {
     const tick = b.game.tick
-    if (tick < this.exposed || (b.event?.left ?? 0) < 1.65) return
+    if (tick < this.exposed || b.event?.remaining === 0) return
     if (tick >= this.scan) {
       this.scan = tick + 12
       this.target = this.choose(b, m)

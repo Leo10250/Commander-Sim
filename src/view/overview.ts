@@ -2,10 +2,14 @@ import { duration, SHARES, type Assignment, type Share } from '../game/content'
 import { FERRY_SITE, crossingPlan } from '../game/ferry'
 import { PIERS } from '../game/map'
 import { previewMission, sameMission, type MissionPreview, type MissionRoute } from '../game/mission'
-import { CAMP_HP, FIELD, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { frontier, hiddenGoal, revisit, scoutPreview } from '../exploration'
+import { visibility } from '../game/vision'
+import { worldName } from '../game/atlas'
+import { CAMPS, CAMP_HP, FIELD, clamp, clock, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { RouteAtlas } from '../game/routes'
-import { t } from '../i18n'
+import { t, zh } from '../i18n'
 import { suggestedTarget } from '../tactics'
+import { chartFire, lit } from './mapFog'
 import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
 import { raidText } from './disruption'
 import { danger } from './guidance'
@@ -25,16 +29,19 @@ import { sky } from './signals'
 import { missionOutcome, squadComposition, squadState } from './squadHud'
 import './overview.css'
 
-const mapTitle = () => say('Territory & missions', '领土与任务')
+const mapTitle = () => say('Exploration map', '探索地图')
 const button = (name: string, label: string, key?: string) =>
   `<button type="button" data-atlas="${name}">${key ? '<kbd>' + key + '</kbd>' : ''}<span>${label}</span></button>`
 export function mapLauncher() {
-  return `<button id="open-map" data-atlas="open" aria-label="M · ${mapTitle()}" aria-controls="overview" aria-expanded="false"><kbd>M</kbd><span>${say('Map', '地图')}</span></button>`
+  return `<button id="chart-tip" data-atlas="open" hidden aria-controls="overview">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 9 12 0l3 9 9 3-9 3-3 9-3-9-9-3Z"/><path fill="#1b4051" d="m12 3 1.9 7 7 2h-9v9l-2-7-7-2h9Z"/></svg>
+    <span><b>${say('Send scouts','派出侦察队')}</b><small>${say('Find the enemy camp','寻找敌方主营')}</small></span><kbd>M</kbd></button>
+    <button id="open-map" data-atlas="open" aria-label="M · ${mapTitle()}" aria-controls="overview" aria-expanded="false"><kbd>M</kbd><span>${say('Map', '地图')}</span></button>`
 }
 export function overviewMarkup() {
   return `<section id="overview" aria-label="${mapTitle()}" hidden>
     <header class="chart-head">
-      <h2><kbd>M</kbd>${mapTitle()}</h2>
+      <h2><kbd>M</kbd><span class="chart-world">${mapTitle()}</span></h2>
       <div><strong class="chart-clock"></strong><span class="chart-camps"></span></div>
       ${button('hazard', '', '!')}
       ${button('close', say('Back to battle', '返回战斗'), 'Esc')}
@@ -42,11 +49,12 @@ export function overviewMarkup() {
     <div class="chart-board">
       <div class="chart-field">
         <canvas tabindex="0" role="application" aria-label="${say('Battle map. Arrows change destination. Enter confirms.', '战场地图。方向键切换目标，回车确认。')}" aria-describedby="destination"></canvas>
-        <div class="chart-key"><b class="mine"></b><span class="chart-friend"></span><b class="theirs"></b><span class="chart-enemy"></span><b class="contested"></b>${say('Contested', '争夺中')}<b class="marked"></b>${say('Yard', '集结场')}<b class="waterway"></b>${say('Pier', '码头')}</div>
+        <div class="chart-key"><strong class="chart-progress"></strong><b class="memory"></b>${say('Last seen', '曾探索')}<b class="mine"></b><span class="chart-friend"></span><b class="theirs"></b><span class="chart-enemy"></span><b class="contested"></b>${say('Contested', '争夺中')}</div>
       </div>
       <div class="chart-nav">
-        ${button('previous', say('Previous', '上一个'), '←')}
-        ${button('next', say('Next target', '下一目标'), '→')}
+        ${button('scout', say('Scout', '侦察'), 'R')}
+        ${button('previous', say('Prev', '上一个'), '←')}
+        ${button('next', say('Next', '下一个'), '→')}
         ${button('ground', say('Ground', '地面'), 'G')}
         ${button('lead', say('Suggested', '建议目标'))}
         ${button('pier', say('Ferry raid', '渡河突袭'))}
@@ -117,6 +125,9 @@ export class Overview {
   private stale = false
   private resume = false
   private ground = false
+  private scout = false
+  private introduced = false
+  private hazard?: { serial:number, index:number }
   private more = false
   private auto = false
   private drawn = -1
@@ -197,6 +208,8 @@ export class Overview {
     const f = this.lastFrame
     if (!f?.basin || this.open || f.outcome !== null) return
     this.box.hidden = false
+    this.introduced = true
+    this.write('world', worldName(zh))
     this.root.classList.add('mapping')
     this.root.querySelector('#open-map')!.setAttribute('aria-expanded', 'true')
     this.resize = new ResizeObserver(this.align)
@@ -217,7 +230,7 @@ export class Overview {
   close(recover = false) {
     this.pointer = undefined
     this.resume = recover && this.open
-    this.ground = false
+    this.ground = this.scout = false
     this.feedback = ''
     if (!this.resume) this.selection = this.reviewed = undefined
     if (!this.open) return
@@ -231,8 +244,12 @@ export class Overview {
     if (!document.hidden) opener.focus({ preventScroll: true })
   }
   private preview() {
-    const c = this.selection!
-    return previewMission(this.lastFrame!, this.side, c.at, c.slot, c.share, c.op, c.route)
+    const c = this.selection!, f = this.lastFrame!, s = this.side
+    const aiming = c.op === 'send' && !c.inspect
+    if (aiming && (this.scout || !visibility(f, s, c.at))) return scoutPreview(f, s, c.at, c.slot)
+    const p = previewMission(f, s, c.at, c.slot, c.share, c.op, c.route)
+    if (aiming && hiddenGoal(f, s, p)) return scoutPreview(f, s, c.at, c.slot)
+    return aiming ? revisit(f, s, p, c.share) : p
   }
   private resetReview() {
     this.reviewed = this.preview()
@@ -252,7 +269,7 @@ export class Overview {
     const c = this.selection!,
       q = this.lastFrame!.basin!.teams[this.side].squads[id - 1]
     this.more = true
-    this.ground = false
+    this.ground = this.scout = false
     this.selection = { slot: id, at: q ? { x: q.x, y: q.y } : c.at, share: c.share, op: 'send', inspect: !!q }
     this.resetReview()
   }
@@ -260,16 +277,19 @@ export class Overview {
     const c = this.selection!,
       q = this.squad()
     if (!q) return
+    this.scout = false
     this.selection = { ...c, op, inspect: false, at: { x: q.x, y: q.y }, route: undefined }
     this.resetReview()
   }
   private cycle(delta: number) {
-    const targets = mapPoints(this.lastFrame!.basin!, this.side)
+    this.scout = false
+    const targets = mapPoints(this.lastFrame!, this.side)
+    if (!targets.length) return
     this.pick(targets[(nearestPoint(targets, this.selection!.at) + delta + targets.length) % targets.length])
   }
   private size(delta: number) {
     const c = this.selection!
-    if (c.op === 'recall' || (this.squad() && c.op !== 'reinforce')) return
+    if (this.reviewed?.order.scout || c.op === 'recall' || (this.squad() && c.op !== 'reinforce')) return
     c.share = SHARES[clamp(SHARES.indexOf(c.share) + delta, 0, SHARES.length - 1)]
     c.route = undefined
     this.resetReview()
@@ -278,10 +298,12 @@ export class Overview {
     const f = this.lastFrame!,
       v = f.basin!,
       s = this.side
+    if (!visibility(f, s, v.sites[FERRY_SITE])) return
+    this.scout = false
     const pier = dist2(this.selection!.at, PIERS[foe(s)]) < 100 ** 2 ? foe(s) : s
     const plan = crossingPlan(v, s, f.armies[s], pier, undefined, false)
     const b = v.buildings[plan.post]
-    if (v.sites[FERRY_SITE].owner !== s || !b) {
+    if (v.sites[FERRY_SITE].owner !== s || !b || visibility(f,s,b) !== 2) {
       this.pick(v.sites[FERRY_SITE])
       return
     }
@@ -308,7 +330,15 @@ export class Overview {
     }
     if (this.ticket) return
     if (name === 'next' || name === 'previous') this.cycle(name === 'next' ? 1 : -1)
-    if (name === 'lead') this.pick(suggestedTarget(f, this.side))
+    if (name === 'lead') {
+      this.scout = false
+      this.pick(suggestedTarget(f, this.side))
+    }
+    if (name === 'scout') {
+      this.scout = !this.scout
+      this.selection = undefined
+      this.pick(this.scout && !visibility(f,this.side,c.at) ? c.at : this.scout ? frontier(f,this.side) : f.heroes[this.side])
+    }
     if (name === 'ground') {
       this.ground = !this.ground
       this.draw()
@@ -316,10 +346,14 @@ export class Overview {
     }
     if (name === 'pier') this.crossing()
     if (name === 'hazard') {
-      const fronts = f.basin!.event?.points
-      if (fronts?.length) {
-        const i = fronts.findIndex((x) => dist2(x, c.at) < 1)
-        this.pick(fronts[(i < 0 ? this.side : i + 1) % fronts.length])
+      this.scout = false
+      const event = f.basin!.event
+      const fronts = event?.points
+      if (event && fronts?.length) {
+        const last = this.hazard
+        const index = (last?.serial === event.serial ? last.index + 1 : this.side) % fronts.length
+        this.hazard = { serial: event.serial, index }
+        this.pick(fronts[index])
       }
       const warning = this.node('.chart-warning')
       const card = this.node('.chart-detail')
@@ -392,6 +426,7 @@ export class Overview {
     }
     const action: Record<string, string> = {
       KeyG: 'ground',
+      KeyR: 'scout',
       ArrowRight: 'next',
       ArrowLeft: 'previous',
       ArrowUp: 'extra',
@@ -422,7 +457,7 @@ export class Overview {
     }
     if (this.selection.inspect) return
     const p = this.preview()
-    if (!sameMission(this.reviewed, p)) {
+    if (!sameMission(this.reviewed, p) || p.order.scout !== this.reviewed.order.scout) {
       this.stale = true
       this.draw()
       return
@@ -431,22 +466,24 @@ export class Overview {
       this.draw()
       return
     }
-    const choice = this.atlas.compare(
-      this.lastFrame.basin!,
-      this.side,
-      p.goal,
-      p.units,
-      p.passage,
-      this.lastFrame.armies[foe(this.side)],
-    )
-    if (
-      (p.route === 'ferry' &&
-        (!choice.ferry ||
-          choice.ferry.gather.risk === 'blocked' ||
-          choice.ferry.onward.risk === 'blocked')) ||
-      (p.route !== 'ferry' && choice.walk.risk === 'blocked' && p.order.op !== 'recall')
-    )
-      return
+    if (p.order.plan) {
+      const choice = this.atlas.compare(
+        this.lastFrame.basin!,
+        this.side,
+        p.goal,
+        p.units,
+        p.passage,
+        this.lastFrame.armies[foe(this.side)],
+      )
+      if (
+        (p.route === 'ferry' &&
+          (!choice.ferry ||
+            choice.ferry.gather.risk === 'blocked' ||
+            choice.ferry.onward.risk === 'blocked')) ||
+        (p.route !== 'ferry' && choice.walk.risk === 'blocked' && p.order.op !== 'recall')
+      )
+        return
+    }
     // Do not let a stale pointerup or key repeat attach to a second send.
     this.pointer = undefined
     this.issuing = true
@@ -462,7 +499,10 @@ export class Overview {
     if (this.lastFrame && f.round !== this.lastFrame.round) {
       this.close()
       this.ticket = 0
+      this.introduced = false
     }
+    const tip = this.root.querySelector<HTMLElement>('#chart-tip')
+    if (tip) tip.hidden = this.introduced || !f.basin || f.tick > 90 * 60 || f.outcome !== null
     this.auto = auto
     this.lastFrame = f
     if (this.ticket && f.ack.last >= this.ticket) {
@@ -494,18 +534,37 @@ export class Overview {
     this.drawn = f.tick
     const p = this.preview(),
       q = this.squad()
-    if (!sameMission(p, this.reviewed)) this.stale = true
+    if (!sameMission(p, this.reviewed) || p.order.scout !== this.reviewed.order.scout) this.stale = true
     const ageChanged = this.stale
-    const r = this.atlas.compare(v, s, p.goal, p.units, p.passage, f.armies[foe(s)])
-    const report = positionReport(f, s, p)
+    const scout = !!p.order.scout
+    const seen = visibility(f, s, p.goal)
+    const distant = seen < 2 && !scout && p.goal.mission !== 'return'
+    const charted = !scout && !!p.order.plan && !distant
+    const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)])
+    const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
+    const report = fire >= 0 ? {
+      label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
+      benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
+      note: say('Both armies can light this beacon independently.', '双方均可独立点燃。')
+    } : scout ? {
+      label: say('Click anywhere to scout', '点击地图选择侦察地点'),
+      benefit: say('Fast scouts reveal settlements, relics and enemies along the way.', '侦察队快速前进，沿途探明城镇、奇珍和敌情。'),
+      note: say('The terrain stays mapped. Enemies disappear when your scouts leave.', '探索过的地形会保留，视野外的敌人将再次隐藏。')
+    } : distant ? {
+      label: seen ? say('Outside your vision', '当前视野外') : say('Uncharted', '尚未探索'),
+      benefit: say('Send troops to secure this area, or scout first to check for enemies.', '派兵前往此地，或先侦察敌情。'),
+      note: ''
+    } : positionReport(f, s, p)
     const route = compareRoutes(f, p, r)
     const onBoat = p.route === 'ferry'
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = targetLabel(v, s, p.goal)
+    const target = fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+      !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
-    const failed = !!p.blocked || (travel && !!route.risk)
+    const failed = !!p.blocked || (charted && travel && !!route.risk)
+    this.box.dataset.scout = String(scout)
     this.box.dataset.alert = danger(f, s) ? 'danger' : 'safe'
     this.box.dataset.advanced = String(this.more)
     this.write(
@@ -519,8 +578,8 @@ export class Overview {
     this.write(
       'camps',
       join(
+        visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
         say('Our camp ', '我方主营 ') + pct(f.camps[s] / CAMP_HP),
-        say('Enemy ', '敌方 ') + pct(f.camps[foe(s)] / CAMP_HP),
       ),
     )
     this.btn('hazard').hidden = !e
@@ -528,14 +587,13 @@ export class Overview {
       this.label(
         'hazard',
         join(
-          e.active ? say('Active', '进行中') : say('Warning', '预警'),
           t(e.name),
-          Math.ceil(e.left) + t('sec'),
+          e.active ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
         ),
       )
     this.write('warning', eventAdvice(f, s, c.at))
     this.write('friend', say('Us ', '我方 ') + f.count[s])
-    this.write('enemy', say('Enemy ', '敌方 ') + f.count[foe(s)])
+    this.write('enemy', say('In sight ', '视野内敌军 ') + f.armies[foe(s)].filter(u=>u.hp && visibility(f,s,u)===2).length)
     this.node('.chart-friend').previousElementSibling!.setAttribute('data-side', String(s))
     this.node('.chart-enemy').previousElementSibling!.setAttribute('data-side', String(foe(s)))
     this.write('fighter span', fighterText(f, s))
@@ -546,7 +604,7 @@ export class Overview {
     set(this.node('#destination'), target)
     this.write('control', report.label)
     this.write('effect', report.benefit)
-    this.write('note', join(report.note, travel && route.loading))
+    this.write('note', join(report.note, charted && travel && route.loading))
     this.write('recent', latestReport(f, s))
     const defender = v.buildings[p.goal.post]?.owner
     const last =
@@ -557,12 +615,15 @@ export class Overview {
         : undefined
     const shown = last && defender !== undefined ? raidText(f, defender, last) : ''
     this.write('raids', shown === this.node('.chart-recent').textContent ? '' : shown)
-    const suggested = suggestedTarget(f, s)
+    const suggested = suggestedTarget(f,s)
     this.label(
       'lead',
       v.buildings.some((b) => b === suggested) ? say('Defend now', '紧急防守') : say('Suggested', '建议目标'),
     )
+    this.btn('pier').hidden = !visibility(f,s,v.sites[FERRY_SITE])
     this.label('pier', v.sites[FERRY_SITE].owner === s ? say('Ferry raid', '渡河突袭') : t('ferry'))
+    this.btn('scout').setAttribute('aria-pressed', String(this.scout))
+    this.btn('scout').title = this.scout ? say('Return to troop orders', '返回小队指令') : say('Scout any destination', '侦察任意地点')
     this.btn('ground').setAttribute('aria-pressed', String(this.ground))
     this.btn('more').setAttribute('aria-expanded', String(this.more))
     this.label('more', this.more ? say('Less', '收起') : say('More', '更多'))
@@ -572,7 +633,7 @@ export class Overview {
       this.label(
         name,
         job
-          ? join(String(job.left), team.sailing === i + 1 ? t('ferry') : squadState(job.state))
+          ? join(String(job.left), team.sailing === i + 1 ? t('ferry') : job.scout && job.mission !== 'return' ? say('Scouts', '侦察队') : squadState(job.state))
           : say('Free', '空闲'),
       )
       this.btn(name).setAttribute('aria-pressed', String(c.slot === i + 1))
@@ -581,7 +642,7 @@ export class Overview {
     this.btn('add').disabled = !q || q.mission === 'return' || c.slot === team.sailing
     this.btn('recall').disabled = !q || q.mission === 'return'
     const mission =
-      inspecting && q ? assignmentStatus(f, s, p.id, q) : join(commandName(p), t('squad') + ' ' + p.id)
+      inspecting && q ? assignmentStatus(f, s, p.id, q) : join(scout ? say('Scouts', '侦察') : distant ? say('March', '行军') : commandName(p), t('squad') + ' ' + p.id)
     this.write('mission', mission)
     this.write('manpower', manpower(p))
     this.write('composition', squadComposition(p))
@@ -591,10 +652,13 @@ export class Overview {
         ? say('Pick a new destination, reinforce or recall', '选择新目标、增援或召回')
         : missionOutcome(p),
     )
-    this.write('way', travel ? route.way : inspecting ? say('Inspecting orders', '查看命令') : '')
-    this.write('stages', travel ? route.stages : '')
-    this.btn('walk').hidden = !travel
-    this.btn('ferry').hidden = !travel || !r.ferry
+    this.write('way', scout ? say('10% of free troops · Wide vision', '空闲士兵的 10% · 广阔视野') :
+      distant ? say('Last known location','上次发现的位置') :
+      travel ? route.way : inspecting ? say('Inspecting orders', '查看命令') : '')
+    this.write('stages', scout ? say('Aim for the dark areas. Click a revealed flag to dispatch a capture squad.', '探索黑暗区域。点击已探明的旗帜可派队占领。') :
+      charted && travel ? route.stages : '')
+    this.btn('walk').hidden = !charted || !travel
+    this.btn('ferry').hidden = !charted || !travel || !r.ferry
     this.label('walk', route.walk)
     this.label('ferry', route.ferry)
     this.btn('walk').setAttribute('aria-pressed', String(!onBoat))
@@ -602,13 +666,14 @@ export class Overview {
     this.btn('ferry').setAttribute('aria-pressed', String(onBoat))
     this.btn('ferry').disabled =
       !r.ferry || r.ferry.gather.risk === 'blocked' || r.ferry.onward.risk === 'blocked'
-    this.node('.chart-share').hidden = !free || !sending
+    this.node('.chart-share').hidden = !free || !sending || scout
     this.write('share strong', p.size + '%')
     this.btn('less').disabled = p.size === SHARES[0]
     this.btn('extra').disabled = p.size === SHARES.at(-1)
     this.label(
       'send',
-      ageChanged ? reviewLabel() : inspecting ? say('Pick a target', '选择目标') : commitment(p),
+      ageChanged ? reviewLabel() : inspecting ? say('Pick a target', '选择目标') :
+        scout ? say('Send scouts', '派出侦察队') : commitment(p),
     )
     this.btn('send').disabled = !!this.ticket || (!ageChanged && (failed || inspecting))
     this.box.dataset.issue = String(ageChanged || failed || p.needed > p.ground)
@@ -618,11 +683,12 @@ export class Overview {
         (ageChanged
           ? say('Orders changed · Review first', '状态已变，请重新查看')
           : blockage(p) ||
-            (travel && route.risk) ||
+            (charted && travel && route.risk) ||
             (this.ground
               ? say('Arrows move marker', '方向键移动标记')
               : say('Click or ← → to aim', '点击或用 ← → 选目标'))),
     )
-    this.map.draw(f, p, r, ageChanged || !travel)
+    const pctSeen = this.map.draw(f, p, r, ageChanged)
+    if (pctSeen !== undefined) this.write('progress', pctSeen + say('% explored', '% 已探索'))
   }
 }

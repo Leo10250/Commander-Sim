@@ -1,3 +1,4 @@
+import { Survey } from './vision'
 import { adopt } from './lineage'
 import { Legacies } from './legacies'
 import { castLegend, tickLegend } from './legendCombat'
@@ -7,7 +8,6 @@ import type { Infantry } from './army'
 import type { Formation } from './formation'
 import {
   CAMPS,
-  FIELD,
   SIEGE_RADIUS,
   REPLACEMENT_DELAY,
   SIDES,
@@ -157,7 +157,8 @@ export class Basin implements BasinView {
   private seed: number
   private calendarSeed: number
   readonly first: Side
-  private readonly featured: boolean
+  readonly survey = [new Survey(),new Survey()] as const
+  readonly worldSeed:number
   readonly legacies: Legacies
   readonly practice:Practice
   get botReturning(){return this.practice.withdrawing}
@@ -168,7 +169,7 @@ export class Basin implements BasinView {
     this.game = game
     this.personnel=[this.units(0).length,this.units(1).length]
     this.seed = config.seed >>> 0
-    this.featured = !!config.crisis
+    this.worldSeed = this.seed
     this.legacies = new Legacies(this, config)
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
@@ -184,7 +185,8 @@ export class Basin implements BasinView {
     this.wild = new Encounters(this)
     for (const s of SIDES) {
       const h = game.heroes[s]
-      h.x = s ? FIELD.width - 721 : 721
+      h.x = CAMPS[s].x + sign(s) * 170
+      h.y = CAMPS[s].y
       h.weapon = this.teams[s].plan.weapon
       game.army.command(h, 'follow', 0)
       this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
@@ -192,6 +194,7 @@ export class Basin implements BasinView {
       this.strengths[s] = game.size
     }
     this.wild.start()
+    for(const s of SIDES)this.survey[s].refresh(this,s)
     for (const s of SIDES) this.expeditions.preview(s)
     if (config.crisis) this.wild.crisis()
     else if (config.drill) this.wild.schedule(config.drill, 15, 1)
@@ -210,7 +213,7 @@ export class Basin implements BasinView {
   readonly record: NonNullable<BasinView['record']> = [{losses:0},{losses:0}]
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
+    return { teams, worldSeed:this.worldSeed, sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
   say(s: Side, note: Notice, action: ActionName | null = null) {
@@ -416,9 +419,9 @@ export class Basin implements BasinView {
   }
   private develop(s: Side) {
     const t = this.teams[s]
-    // In the featured battle, show the army choice before the Blood Moon
-    // and the returning scouts. Other openings keep normal era timing.
-    if (this.game.tick % 60 === 0) t.points += this.featured && !t.era ? 5 : 1
+    // Passive learning gets a quiet camp through the opening. Beyond that,
+    // charting new territory, holding ground and prevailing in fights matter.
+    if (this.game.tick % (t.era ? 240 : 120) === 0 && t.points < MILESTONES[3]-15) t.points++
     if (t.era < 3 && t.points >= MILESTONES[t.era + 1]) {
       t.era++
       t.advanceAt = this.game.tick
@@ -582,6 +585,7 @@ export class Basin implements BasinView {
         h = this.game.heroes[s]
       if(t.editing>=0 && (!h.hp || !mayEdit(this,s,h,t.editing))) this.cancelEdit(s)
       this.strengths[s] = this.game.army.count(h)
+      if (this.game.tick%12===0)this.survey[s].refresh(this,s)
       this.legacies.update(s)
       this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)

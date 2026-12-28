@@ -12,7 +12,7 @@ export function leads(v: BasinView, s: Side) {
   const rank = (site: Site) => Number(site.name !== 'wagon') * 2 + Number(site.x < MID.x !== (s === 0))
   // The two public pairs stay in the same order after a capture.
   return v.sites
-    .flatMap((site, i) => (isLead(site) ? [i] : []))
+    .flatMap((site, i) => (isLead(site) && ((v.teams[s].surveyed??0)&(1<<i)) ? [i] : []))
     .sort((i, j) => rank(v.sites[i]) - rank(v.sites[j]))
 }
 export const fieldName = (v: BasinView, i: number) => {

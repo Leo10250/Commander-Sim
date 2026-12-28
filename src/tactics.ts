@@ -1,3 +1,5 @@
+import { frontier, hiddenGoal, scoutPreview } from './exploration'
+import { visibility } from './game/vision'
 import { threatenedProducer } from './game/strategy'
 import { SHARES, type Assignment } from './game/content'
 import { CAMPS, dist2, foe, type Frame, type Side, type Vec } from './game/model'
@@ -19,17 +21,8 @@ export function suggestedTarget(f: Frame, s: Side): Vec {
   if (lead >= 0) return v.buildings[lead]
   const threatened = v.sites.find((site) => site.owner === s && (site.contested || site.evacuation))
   if (threatened) return threatened
-  const closest = (name: 'wagon' | 'outpost') =>
-    v.sites
-      .filter((site) => site.name === name && site.owner !== s && !site.spent)
-      .sort((a, b) => dist2(a, h) - dist2(b, h))[0]
-  return (
-    closest('wagon') ??
-    (v.sites[s]?.owner !== s ? v.sites[s] : undefined) ??
-    closest('outpost') ??
-    v.sites[2] ??
-    CAMPS[s]
-  )
+  const discovered = v.sites.filter((site) => visibility(f, s, site) === 2 && site.owner !== s && !site.spent)
+  return discovered.sort((a, b) => dist2(a, h) - dist2(b, h))[0] ?? frontier(f, s)
 }
 
 class Tactics {
@@ -67,7 +60,7 @@ class Tactics {
     return !this.sticky && performance.now() - this.start >= 230 && !this.blocked
   }
   get blocked() {
-    if (this.needsSlot) return 'slot'
+    if (this.needsSlot || (this.preview?.order.scout && this.frame?.basin?.teams[this.side].squads[this.id-1])) return 'slot'
     if (this.changed) return 'changed'
     if (this.pending.has(this.id)) return 'pending'
     if (!this.preview?.units.length) return 'empty'
@@ -113,6 +106,7 @@ class Tactics {
       CAMPS[foe(s)],
       CAMPS[s],
     ]
+      .filter(p => visibility(f, s, p) === 2)
       .sort((a, b) => dist2(a, h) - dist2(b, h))
       .map(onField)
     this.point = onField(at ?? (id ? existing : undefined) ?? suggestedTarget(f, s))
@@ -192,8 +186,14 @@ class Tactics {
     const f = this.frame,
       at = this.point
     if (!f?.basin || !at) return
-    const p = previewOrder(f, this.side, at, this.id, SHARES[this.size], this.op)
-    if (live && this.preview && !sameObjective(this.preview.order, p.order)) {
+    const s = this.side
+    const exploring = this.op === 'send' && visibility(f, s, at) < 2
+    let p: TacticalPreview = exploring
+      ? scoutPreview(f, s, at, this.id)
+      : previewOrder(f, s, at, this.id, SHARES[this.size], this.op)
+    if (this.op === 'send' && !exploring && (hiddenGoal(f, s, p) || visibility(f,s,p.goal) !== 2))
+      p = scoutPreview(f, s, at, this.id)
+    if (live && this.preview && (!sameObjective(this.preview.order, p.order) || this.preview.order.scout !== p.order.scout)) {
       // A capture or reused slot is a new decision. A held release cannot
       // authorize it. Arrows, a deliberate slot choice or fresh aim can.
       this.changed = this.sticky = true
@@ -219,7 +219,7 @@ class Tactics {
     const squads = this.frame?.basin?.teams[this.side].squads
     if (!squads) return
     if (!this.active) {
-      const same = squads.findIndex((q) => q && dist2(q, at) < 87 ** 2)
+      const same = squads.findIndex((q) => q && !q.scout && dist2(q, at) < 87 ** 2)
       if (same >= 0) return { ...onField(at), slot: same + 1, stamp: squads[same]!.ordered, op: 'recall' }
       this.begin(at, true)
     } else this.retarget(at)

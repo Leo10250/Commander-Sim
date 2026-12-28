@@ -1,3 +1,4 @@
+import { configureWorld, atlas } from './atlas'
 import { isLineage } from './lineage'
 import { SKILLS } from './skillRules'
 import {
@@ -76,6 +77,8 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !Number.isInteger(work.raised)||work.raised<0||work.raised>72000||
     !Number.isInteger(work.serial)||work.serial<0||work.serial>1_000_000))return null
   const point = v.dispatch
+  if (point && point !== true && point.scout !== undefined &&
+      (point.scout !== true || point.op !== 'create' || point.share !== 10 || point.review || point.plan || point.stamp !== undefined)) return null
   const plan = point && point !== true ? point.plan : undefined
   if (plan !== undefined && (
     !point || point === true || !point.review || !point.slot || !point.share ||
@@ -84,7 +87,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     !plan || !Number.isInteger(plan.at) || !revision(plan.at) ||
     !Number.isInteger(plan.terrain) || !revision(plan.terrain, 0xffffffff) ||
     !Number.isInteger(plan.posture) || !revision(plan.posture, 16383) ||
-    !Number.isInteger(plan.endpoint) || !revision(plan.endpoint, FIELD.width * 4 * 8192 + FIELD.height * 4) ||
+    !Number.isInteger(plan.endpoint) || !revision(plan.endpoint, FIELD.width * 4 * 16384 + FIELD.height * 4) ||
     !Number.isInteger(plan.landing) || !revision(plan.landing) ||
     typeof plan.party !== 'string' || plan.party.length > 900 || plan.party.length % 3 ||
     !/^[A-Za-z0-9_-]+$/.test(plan.party) ||
@@ -115,7 +118,7 @@ export function cleanInput(v: Partial<Input> | null | undefined): Input | null {
     point === true
       ? true
       : point && Number.isFinite(point.x) && Number.isFinite(point.y)
-        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(reviewed?{plan:reviewed}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}) }
+        ? { x: clamp(point.x, 34, FIELD.width - 34), y: clamp(point.y, 34, FIELD.height - 34), ...(review?{review}:{}), ...(reviewed?{plan:reviewed}:{}), ...(point.stamp!==undefined?{stamp:point.stamp}:{}), ...(point.op?{op:point.op}:{}), ...(point.slot?{slot:point.slot}:{}), ...(point.share?{share:point.share}:{}), ...(point.scout ? {scout:true as const} : {}) }
         : undefined
   return {
     ...(style ? {style:{life:style.life, style:style.style}} : {}),
@@ -348,7 +351,7 @@ function forSeat(info:Summary, seat:Side):Summary {
   const enemy=seat===0?1:0
   const teams:typeof b.teams=[...b.teams]
   const t=teams[enemy]
-  teams[enemy]={...t,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
+  teams[enemy]={...t,explored:undefined,fires:undefined,surveyed:undefined,sightedAt:undefined,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
     maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
   let heroes=info.heroes
@@ -515,7 +518,11 @@ export function unpack(data: ArrayBuffer): Frame {
   const length = view.getUint16(0)
   if (!length || length + 2 > data.byteLength) throw new Error('Bad frame size')
   const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, 2, length))))
+  // Rampart validation must use the same seeded geometry on both seats.
+  const seed=s?.basin?.worldSeed, previous=atlas.seed
+  if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff) configureWorld(seed)
   if (!valid(s) || data.byteLength !== length + 2 + rosterBytes(s)) {
+    if (atlas.seed !== previous) configureWorld(previous)
     throw new Error('Bad frame')
   }
   const armies: Pair<Unit[]> = [[], []]

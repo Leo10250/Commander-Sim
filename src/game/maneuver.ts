@@ -1,3 +1,4 @@
+import { travelFactor } from './atlas'
 import { ramPower, roleRadius, steerTank } from './weapons'
 import { SMITH_INTERVAL } from './content'
 import { hornInterval } from './skillRules'
@@ -9,6 +10,7 @@ import type { Basin } from './basin'
 import type { Formation } from './formation'
 import {
   CAMPS,
+  FIELD,
   CAMP_RADIUS,
   SIEGE_RADIUS,
   clamp,
@@ -173,6 +175,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const dir = sign(s),
     push = hero.order === 'charge',
     follow = hero.order === 'follow'
+  // Before contact, Charge advances along the current latitude. No
+  // hidden camp coordinates are used to steer a search party.
+  const objective = team.sightedAt!==undefined ? camp : { x: s ? 535 : FIELD.width-535, y: hero.y }
   const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
   const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
   const smith = b.has(s, 'smith')
@@ -184,7 +189,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   for(const v of b.units(s)){
     if(!v.hp || v.duty || TYPES[v.kind].job!=='line')continue
     const prev=fronts[v.group]
-    if(!prev||dist2(v,camp)<dist2(prev,camp))fronts[v.group]=v
+    if(!prev||dist2(v,objective)<dist2(prev,objective))fronts[v.group]=v
   }
   for (const u of b.units(s)) {
     if (!u.hp) continue
@@ -208,12 +213,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       (!focus && attackCamp) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
-    const active = focus ?? (advance ? camp : original)
+    const active = focus ?? (advance ? objective : original)
     let tx = active.x,
       ty = active.y
     if (!focus) {
       if (advance) {
-        const d = Math.abs(u.x - camp.x)
+        const d = Math.abs(u.x - objective.x)
         const widening = clamp((d - 140) / 560, 0, 1)
         ty += u.row * 22 * widening
         if (raid && d > 390) ty += (u.row > 0 ? 1 : -1) * 85
@@ -278,7 +283,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const range=intent?.short&&k==='tank'?114:spec.reach
     const close = mark
       ? dist2(u, aim!) <= (range + radius) ** 2
-      : advance &&
+      : advance && team.sightedAt!==undefined &&
         !spec.air &&
         spec.attack !== 'heal' &&
         dist2(u, camp) < siegeReach ** 2 &&
@@ -351,7 +356,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
-    const pace = u.speed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
+    const topSpeed = u.speed * (segment?.scout ? 2.55 : 1) * (spec.air ? 1 : travelFactor(u))
+    const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,
       vy = dy * pace
     g.army.nearby(u, 26, (v, q) => {
@@ -370,7 +376,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
           vy += (u.y - h.y) * f
         }
       }
-    const scale = u.speed / Math.max(u.speed, Math.hypot(vx, vy))
+    const scale = topSpeed / Math.max(topSpeed, Math.hypot(vx, vy))
     u.vx = vx * scale
     u.vy = vy * scale
     u.moving = u.vx * u.vx + u.vy * u.vy > 145

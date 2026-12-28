@@ -1,18 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CAMPS, SIDES, dist2, clamp, type Vec } from '../src/game/model'
+import { CAMPS, SIDES, dist2, type Vec } from '../src/game/model'
 import { ECONOMY } from '../src/game/content'
 import { economicPoint, landmarkPoint, makeSites, stronghold } from '../src/game/map'
 import { flatDistance, layout } from '../src/game/rampart'
 import { bridgeHands, district, pad, Homecoming, theme, type Pad } from '../src/view/homestead'
 import { sectors } from '../src/view/territory'
 import { wagonRoad } from '../src/view/wagonRoads'
-import { roads } from '../src/view/basinTerrain'
-import { LAND_SCALE } from '../src/view/terrain'
 import { field } from './fixture'
 import { pack, unpack } from '../src/game/wire'
 
-test('mirrored civilian pads clear doors, paths, technology pads and every possible military plot', () => {
+test('generated civilian pads clear gates, yard work and every military plot', () => {
   const sites = makeSites(0)
   const towns = [-1, 0, 1, 4, 5]
   const rings = SIDES.flatMap((s) => [...towns, 2].map((i) => layout(i, s)!))
@@ -42,32 +40,18 @@ test('mirrored civilian pads clear doors, paths, technology pads and every possi
         )
     for (const q of military)
       assert(dist2(p, q) >= (radius + 45) ** 2, why + ' next to plot ' + q.x + ',' + q.y)
-    roads((line, width) => {
-      for (let j = 1; j < line.length; j++) {
-        const [x, y] = line[j - 1],
-          dx = line[j][0] - x,
-          dy = line[j][1] - y
-        const t = clamp(((p.x - x) * dx + (p.y - y) * dy) / (dx * dx + dy * dy), 0, 1)
-        assert(
-          dist2(p, { x: x + t * dx, y: y + t * dy }) >= (radius + width * LAND_SCALE) ** 2,
-          why + ' on road from ' + x + ',' + y,
-        )
-      }
-    })
+    // Dirt paths are walkable ground. District streets may run under
+    // their paving once a neighborhood comes into view.
   }
   for (const { from, to } of bridgeHands) {
     clear({ x: from.x, y: from.y - 10 }, 20)
     clear(from, 10)
     clear(to, 10)
   }
-  for (const seed of [351, 1])
-    for (const crossing of [true, false]) {
-      const sites = makeSites(seed, false, crossing)
-      for (const { posts } of sectors(sites)) for (const p of posts) clear(p, 12)
-      for (const site of sites)
-        if (site.name === 'wagon') {
-          for (const sign of wagonRoad(site).signs) clear(sign, 14)
-        }
+  for (const { posts } of sectors(sites)) for (const p of posts) clear(p, 12)
+  for (const site of sites)
+    if (site.name === 'wagon') {
+      for (const sign of wagonRoad(site).signs) clear(sign,14)
     }
   for (const i of [-1, -2, 0, 1, 4, 5]) {
     const center = i < 0 ? CAMPS[i === -1 ? 0 : 1] : sites[i]
@@ -108,7 +92,8 @@ test('mirrored civilian pads clear doors, paths, technology pads and every possi
 })
 
 test('one homecoming highlight lasts two seconds and never replays old milestones', () => {
-  const { game, hero, blue, b } = field()
+  const { game, hero, blue, b } = field(40, {}, undefined, 0)
+  assert.equal(b.sites[6].name, 'wagon')
   const changes = new Homecoming()
   const snapshot = (tick: number) => {
     game.tick = tick

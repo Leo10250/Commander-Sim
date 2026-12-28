@@ -1,3 +1,4 @@
+import { atlas } from '../game/atlas'
 import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
 import { canvas, colors, darks, lights, oval, random, rect, type Brush } from './art'
@@ -7,8 +8,14 @@ import { canvas, colors, darks, lights, oval, random, rect, type Brush } from '.
 export const apron = (duel:boolean) => duel ? duelEdge : fieldEdge
 const duelEdge={x:288,y:288}
 const fieldEdge={x:800,y:552}
-export const LAND_SCALE = 1.6
+// Including the apron, the shared surface is 4000 pixels wide.
+export const LAND_SCALE = 2.05
 const green = ['#7abd51', '#80c356', '#88c858', '#86c456', '#90cd5e']
+const ground = {
+  vale: green,
+  badlands: ['#d48750','#e9904c','#e8a459','#e8a251','#eeb966'],
+  taiga: ['#89afad','#9dbfb4','#b2cec3','#c5e1d4','#d4eddf'],
+}
 const ink = '#302e32'
 function tree(g: Brush, x: number, y: number, r: () => number) {
   const n = r() < 0.5
@@ -113,15 +120,17 @@ export function pavilion(g: Brush, s: Side) {
 // The overview samples the same painted ground that backs the battlefield.
 // Sharing the texture source avoids a second large terrain at map open.
 let basinSurface: HTMLCanvasElement | undefined
+let paintedSeed = -1
 export function terrain(duel: boolean) {
-  if (!duel && basinSurface) return basinSurface
-  const r = random(duel ? 837 : 701)
+  if (!duel && paintedSeed === atlas.seed && basinSurface) return basinSurface
+  const colors = duel ? green : ground[atlas.biome]
+  const r = random(duel ? 837 : atlas.seed ^ 0xbee701)
   const k = LAND_SCALE
   const pad=apron(duel)
   const width = (FIELD.width + 2 * pad.x) / k,
     height = (FIELD.height * TILT + 2 * pad.y) / k
   const g = canvas(width, height)
-  rect(g, '#4d8c4e', 0, 0, width + 2, height + 2)
+  rect(g, colors[0], 0, 0, width + 2, height + 2)
   const left = (x: number) => Math.round((x + pad.x) / k)
   const top = (y: number) => Math.round((y * TILT + pad.y) / k)
   const b = bounds(duel)
@@ -134,17 +143,17 @@ export function terrain(duel: boolean) {
   const w = x1 - x0,
     h = y1 - y0
   const edge = 32
-  rect(g, green[2], x0 - edge, y0 - edge, w + 2 * edge, h + 2 * edge)
+  rect(g, colors[2], x0 - edge, y0 - edge, w + 2 * edge, h + 2 * edge)
   for (let i = 0; i < (w * h) / 990; i++) {
     const x = x0 + r() * w,
       y = y0 + r() * h,
       radius = r() * 22 + 8
-    const c = green[Math.floor(r() * green.length)]
+    const c = colors[Math.floor(r() * colors.length)]
     oval(g, c, x, y, radius, radius * 0.54)
     oval(g, c, x + radius * 0.7, y + 3, radius * 0.7, radius * 0.3)
   }
   const path = (x: number) => my + 13 * Math.sin(x / 59) + 10 * Math.cos(x / 44)
-  for (let x = x0; x < x1; x += 2) {
+  if (duel) for (let x = x0; x < x1; x += 2) {
     const y = path(x)
     const size = duel ? 15 : 32 + 5 * Math.sin(x / 89)
     for (let i = 0; i < 3; i++) {
@@ -155,15 +164,15 @@ export function terrain(duel: boolean) {
   for (let i = 0; i < (w * h) / 43; i++) {
     const x = x0 - 18 + r() * (w + 36),
       y = y0 - 18 + r() * (h + 36)
-    const c = r() < 0.42 ? '#72b34b' : '#a8d75a'
+    const c = r() < 0.42 ? colors[0] : colors[4]
     rect(g, c, x, y, 2 + r() * 4, 1)
-    if (r() < 0.36) {
-      rect(g, '#579645', x + 1, y - 1, 1, 2)
-      rect(g, '#67a442', x + 3, y - 2, 1, 3)
-      rect(g, '#d6e96c', x + 3, y - 3, 1, 2)
+    if (r() < 0.25) {
+      rect(g, colors[0], x + 1, y - 1, 1, 2)
+      rect(g, colors[1], x + 3, y - 2, 1, 3)
+      rect(g, '#fffbc0', x + 3, y - 3, 1, 2)
     }
   }
-  for (let i = 0; i < w * 3; i++) {
+  if (duel) for (let i = 0; i < w * 3; i++) {
     const x = x0 + 10 + r() * (w - 20)
     const y = path(x) + (r() + r() - 1) * (duel ? 26 : 48)
     oval(g, r() < 0.5 ? '#ddc271' : '#e6cc82', x, y, 2 + r() * 9, 1 + r() * 3)
@@ -172,7 +181,7 @@ export function terrain(duel: boolean) {
   for (let i = 0; i < (w * h) / 2100; i++) {
     const x = x0 + r() * w,
       y = y0 + r() * h
-    if (Math.abs(y - path(x)) < 47) continue
+    if (duel && Math.abs(y - path(x)) < 47) continue
     if (r() < 0.18) {
       rock(g, x, y, r)
       continue
@@ -193,14 +202,32 @@ export function terrain(duel: boolean) {
     }
   } else {
     landscape(g, left, top, r)
-    for (const c of CAMPS) oval(g, '#d5b46b', left(c.x), top(c.y), 62, 47)
+    for (const c of CAMPS) {
+      const x=left(c.x), y=top(c.y)
+      oval(g,'#d5b46b',x,y,62,47)
+      for(let i=0;i<210;i++) {
+        const a=r()*Math.PI*2,d=Math.sqrt(r())
+        rect(g,i%3 ? '#e1bf79' : '#be9955',x+Math.cos(a)*62*d,y+Math.sin(a)*47*d,2+r()*7,1+r())
+      }
+    }
   }
   // The treeline and fence sit outside the playable area. Nothing can hide a
   // fighter or silently catch a dash in the middle of the field.
+  // A full field can have 6,000 boundary trees. Stamp seeded silhouettes
+  // instead of repainting hundreds of tiny leaf pixels for every tree.
+  const border = Array.from({length:16}, () => {
+    const tile = canvas(54,56)
+    tree(tile,28,45,r)
+    if (!duel && atlas.biome !== 'vale') {
+      tile.globalCompositeOperation = 'source-atop'
+      rect(tile, atlas.biome==='taiga'?'#89b5ce77':'#bd5b2377', 0,0,54,56)
+    }
+    return tile.canvas
+  })
   for (let y = 0; y < height + 30; y += 19) {
     for (let x = -5; x < width + 10; x += 21) {
       if (x > x0 - 29 && x < x1 + 29 && y > y0 - 17 && y < y1 + 57) continue
-      tree(g, x + r() * 12, y + r() * 10, r)
+      g.drawImage(border[Math.floor(r()*16)], Math.round(x + r() * 12) - 28, Math.round(y + r() * 10) - 45)
     }
   }
   if(!duel){
@@ -239,6 +266,9 @@ export function terrain(duel: boolean) {
       flag(g, xx, side ? y1 + 26 : y0 - 6, xx < mx ? 0 : 1, j, 26)
     }
   }
-  if (!duel) basinSurface = g.canvas
+  if (!duel) {
+    basinSurface = g.canvas
+    paintedSeed = atlas.seed
+  }
   return g.canvas
 }

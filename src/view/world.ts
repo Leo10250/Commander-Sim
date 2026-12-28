@@ -1,3 +1,5 @@
+import { atlas, configureWorld, travelFactor } from '../game/atlas'
+import { Shroud } from './shroud'
 import {library} from './library'
 import { dusk, Weather } from './weather'
 import { giantScale, callerScale } from './dreadArt'
@@ -75,6 +77,8 @@ export class World {
   private props = new Container()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
+  private shroud = new Shroud()
+  private landSeed = -1
   private lands = new Map<boolean, Texture>()
   private previous?: Frame
   private locks: Pair<BodyLock> = [undefined,undefined]
@@ -135,6 +139,13 @@ export class World {
   }
 
   prepare(duel: boolean) {
+    if(duel)configureWorld(0)
+    // The first accepted frame provides the host's world seed.
+    if (!duel && this.landSeed !== atlas.seed) {
+      const old=this.lands.get(false)
+      if(old){this.floor.texture=Texture.EMPTY;old.destroy(true);this.lands.delete(false)}
+      this.landSeed=atlas.seed
+    }
     if (!this.lands.has(duel)) {
       const tex = Texture.from(terrain(duel))
       tex.source.scaleMode = 'nearest'
@@ -143,8 +154,7 @@ export class World {
   }
 
   reset(side: Side, duel: boolean) {
-    this.prepare(duel)
-    this.floor.texture = this.lands.get(duel)!
+    if(duel){this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
     this.at = this.last = 0
     this.effects.clear()
@@ -184,6 +194,10 @@ export class World {
   }
 
   accept(f: Frame) {
+    if(f.basin && (!this.current||this.landSeed!==atlas.seed)){
+      this.prepare(false)
+      this.floor.texture=this.lands.get(false)!
+    }
     const now = performance.now()
     const h = f.heroes[this.side]
     if (!this.current || this.current.heroes[this.side].life !== h.life) {
@@ -201,7 +215,7 @@ export class World {
   private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
-    const speed = controlledSpeed(h) * movementFactor(h)
+    const speed = controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
     const vx = (cmd.dx / mag) * speed,
       vy = (cmd.dy / mag) * speed
@@ -274,7 +288,7 @@ export class World {
     const pad=apron(!f.size)
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
-    this.weather.paint(f,ox,oy,z,this.width,this.height,reduced)
+    this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let props = 0
     const house = (
@@ -379,7 +393,7 @@ export class World {
     for (const s of SIDES) {
       const t = this.tents[s]
       t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend
-      t.scale.set(z * LAND_SCALE)
+      t.scale.set(z * 1.6)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       const prev = prior?.armies[s]
       for (let i = 0; i < f.armies[s].length; i++) {
@@ -476,5 +490,6 @@ export class World {
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
     this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset, masks)
+    this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
   }
 }

@@ -9,7 +9,6 @@ import {
   type BasinView,
   type Building,
   type Site,
-  type SiteName,
   type Structure,
   type Plot,
   type WorksOrder,
@@ -18,33 +17,30 @@ import {
   isProject,
 } from './content'
 
-export const BANK = 57
-export const FROST = 1240
-export const CROSSINGS = [76, 285, MID.y, 1550, FIELD.height - 76]
-export const crossingWidth = (y: number) => (y === MID.y ? 146 : y === 285 || y === 1550 ? 97 : 59)
-export const PIERS = [
-  { x: 1240, y: 1550 },
-  { x: FIELD.width - 1240, y: 1550 },
-]
+import { atlas, BANK, CROSSINGS, crossingWidth, FROST, PIERS, configureWorld } from './atlas'
+export { BANK, CROSSINGS, crossingWidth, FROST, PIERS } from './atlas'
 export const SITE_RADIUS = 116
 export const USE = 69
 export const SITE_X = 905
 export const AT_HOME = -1
 export const opposite = (x: number, s: Side) => (s ? FIELD.width - x : x)
 // The warning and the actual encounter must always point to the same
-// place. Storms and eruptions track players and have no fixed entry road.
+// place. Broadcast coordinates are independent of either camp.
 export function eventPoints(name: EventName, route: number): Vec[] {
   if (name === 'freeze') return [{ x: MID.x, y: FROST }]
   if (name === 'boss') return [{ ...MID }]
   if (name === 'giants') return SIDES.map(s => ({ x: MID.x - sign(s) * 110, y: MID.y - sign(s) * 50 }))
-  if (name === 'invasion') return SIDES.map(s=>({x:opposite(58,s),y:route?1444:416}))
-  if (name === 'storm' || name === 'eruption') return []
+  if (name === 'invasion') return SIDES.map(s=>({x:opposite(78,s),y:route ? FIELD.height - 242 : 242}))
+  if (name === 'storm' || name === 'eruption')
+    return SIDES.map(s=>({x:MID.x - sign(s)*560, y:MID.y+(route ? 600 : -600)}))
   return SIDES.map((s) =>
-    name === 'merchant' ? { x: opposite(697, s), y: MID.y - 95 } : { x: opposite(974, s), y: route ? 1660 : 174 },
+    name === 'merchant'
+      ? { x: MID.x - sign(s)*1200, y: MID.y + (route ? 460 : -460) }
+      : { x: MID.x - sign(s)*960, y: route ? FIELD.height - 196 : 196 },
   )
 }
 export const stronghold = (s: Side, k: 'yard' | 'bastion') =>
-  k === 'yard' ? { x: opposite(458, s), y: 1160 } : { x: opposite(458, s), y: 760 }
+  ({ x: CAMPS[s].x + sign(s)*248, y: CAMPS[s].y + (k === 'yard' ? 230 : -170) })
 export const keyVillage = (s: Site) => s.name === 'ashwick' || s.name === 'bramble'
 export const town = (s: Site) => keyVillage(s) || s.name === 'outpost' || s.name === 'keep'
 export const fortification = (k: Building) =>
@@ -238,24 +234,18 @@ export function contain(pos: Vec, world: Battlefield, side: number) {
 }
 
 export function makeSites(seed: number, intro = false, crossing = false): Site[] {
-  const sites: Site[] = []
-  const put = (name: SiteName, x: number, y: number) =>
-    sites.push({ x, y, name, owner: -1, raising: -1, progress: 0, contested: false, spent: false })
-  put('ashwick', SITE_X, 780)
-  put('bramble', FIELD.width - SITE_X, 780)
-  put('keep', MID.x, 285)
-  put('ferry', MID.x, 1550)
-  const choices: SiteName[] = ['mine', 'smithy', 'shrine', 'wagon', 'ruins', 'den']
-  for (const s of SIDES) put('outpost', opposite(1200, s), 1150)
-  for (const s of SIDES) put(choices[seed % 6], opposite(820, s), 1460)
-  for (const s of SIDES) put(choices[(seed + 2 + (Math.floor(seed / 6) % 3)) % 6], opposite(1070, s), 285)
+  configureWorld(seed)
+  const sites = atlas.sites.map(p => ({ ...p }))
   if (intro && !sites.some(site => site.name === 'wagon')) {
-    sites[8].name = sites[9].name = 'wagon'
+    for (const s of SIDES) {
+      const i = sites[8+s].name === 'shrine' || sites[8+s].name === 'ruins' ? 6 + s : 8 + s
+      sites[i].name = 'wagon'
+    }
   }
   if (crossing) {
-    for (const [i, p] of sites.entries()) if (p.name === 'wagon') {
-      p.x = opposite(1508, i % 2 as Side)
-      p.y = i < 8 ? 1042 : 818
+    for (const p of sites) if (p.name === 'wagon') {
+      p.x = MID.x + (p.x > MID.x ? 180 : -180)
+      p.y = MID.y + (p.y > MID.y ? 112 : -112)
     }
   }
   return sites
@@ -297,9 +287,9 @@ export function economicPoint(anchor: Vec, index: number, home: boolean, s: Side
   const row = Math.floor(index / 3),
     col = index % 3
   if (ECONOMY[index] === 'gate') return entrance(anchor,home,s)
-  if (!home && anchor.y===285 && index===2) return {x:anchor.x+94,y:anchor.y+36}
+  if (!home && anchor.x===MID.x && index===2) return {x:anchor.x+94,y:anchor.y+36}
   return home
-    ? { x: opposite(150 + col * 100, s), y: 1250 + row * 106 }
+    ? { x: anchor.x + sign(s) * (col * 100 - 60), y: anchor.y + 320 + row * 106 }
     : { x: anchor.x + direction * (col - 1) * 94, y: anchor.y + 112 + row * 94 }
 }
 

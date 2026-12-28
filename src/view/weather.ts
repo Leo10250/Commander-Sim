@@ -1,5 +1,6 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import { clamp, TILT, type Frame } from '../game/model'
+import { clamp, FIELD, TILT, type Frame, type Side } from '../game/model'
+import { visibility } from '../game/vision'
 import type { BasinView, EventName, WorldEvent } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { canvas, type Brush } from './art'
@@ -98,7 +99,7 @@ export class Weather extends Container {
     super()
     this.addChild(this.daylight, this.shade)
   }
-  paint(f: Frame, x: number, y: number, z: number, w: number, h: number, quiet: boolean) {
+  paint(f: Frame, x: number, y: number, z: number, w: number, h: number, quiet: boolean, side?: Side) {
     const b = f.basin,
       e = b?.event
     this.visible = !!b
@@ -168,6 +169,7 @@ export class Weather extends Container {
       const lamp = (this.lit ??= lantern())
       const a = level * (quiet ? 1 : 0.94 + 0.06 * Math.cos(f.tick / 11))
       for (const v of b.sites) {
+        if (side !== undefined && visibility(f, side, v) !== 2) continue
         place(lamp, x + (v.x - 34) * z, y + v.y * TILT * z, 132 * z, a)
         place(lamp, x + (v.x + 33) * z, y + (v.y * TILT + 8) * z, 99 * z, a)
       }
@@ -300,13 +302,86 @@ export function portrait(el: HTMLCanvasElement, e: WorldEvent) {
   }
 }
 
+// The ring is placed in world space at the true occupation radius. Its
+// four sections show the same shared progress to approaching armies.
+function beacon(g: Brush, e: WorldEvent, i: number, time: number) {
+  const p=e.points[i], progress=e.hold![i], color=omen(e)
+  g.save()
+  g.translate(Math.round(p.x),Math.round(p.y*TILT))
+  g.save()
+  g.scale(1,TILT)
+  g.beginPath()
+  g.arc(0,0,108,0,Math.PI*2)
+  g.fillStyle=color+'26'
+  g.fill()
+  g.lineWidth=8
+  g.strokeStyle='#101632'
+  g.stroke()
+  g.lineWidth=3
+  g.strokeStyle=color
+  g.stroke()
+  if(progress>0) {
+    g.beginPath()
+    g.arc(0,0,108,-Math.PI/2,(progress*2-.5)*Math.PI)
+    g.strokeStyle='#fbffdf'
+    g.lineWidth=6
+    g.stroke()
+  }
+  for(let j=0;j<12;j++){
+    const active = j<progress*12
+    g.fillStyle='#101632'
+    g.fillRect(-5,-114,10,12)
+    g.fillStyle=active ? '#fbffdf' : color
+    g.fillRect(-3,-112,6,8)
+    g.rotate(Math.PI/6)
+  }
+  g.restore()
+  if(e.name==='storm') {
+    const lift = Math.round(4*Math.sin(time*2))
+    g.fillStyle='#182044'
+    g.fillRect(-20,-9,40,14)
+    g.fillRect(-13,-16,26,8)
+    g.fillStyle=color
+    g.fillRect(-16,-6,32,3)
+    g.translate(0,-40+lift)
+    for(let j=-4;j<=4;j++){
+      const width=18-Math.abs(j)*4
+      g.fillStyle='#183464'
+      g.fillRect(-width-2,j*5-2,width*2+4,8)
+      g.fillStyle=j<0?'#83d8ff':'#3974de'
+      g.fillRect(-width,j*5,width*2,5)
+      g.fillStyle='#eefaff'
+      g.fillRect(-width,j*5,width,4)
+    }
+    for(let j=0;j<10;j++){
+      const x=Math.round(29*Math.cos(time*1.8+j*3.8)), y=22-((j*11+time*32)%53)
+      g.fillStyle=color
+      g.fillRect(x,y,3,7)
+    }
+  } else if(e.name==='merchant'){
+    // The cache at the center remains accessible after the visit.
+    g.translate(0,-36)
+    g.fillStyle='#472b21'
+    for(const x of [-23,18])g.fillRect(x,-27,5,29)
+    g.fillRect(-26,-37,52,10)
+    g.fillRect(-30,-28,60,11)
+    for(let j=0;j<7;j++){
+      g.fillStyle=j%2?'#db6c34':'#ffe68a'
+      g.fillRect(-28+j*8,-29,8,9)
+      g.fillRect(-26+j*8,-21,5,5)
+      g.fillRect(-21+j*6,-35,6,7)
+    }
+  }
+  g.restore()
+}
+
 export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, z: number) {
   const v = f.basin!
   const color = omen(e)
   const time = quiet ? 0 : f.tick / 60
   g.save()
-  // Fixed, announced locations. Do not foretell later choices by creatures.
-  if (!e.active || e.name === 'eruption' || e.left > e.duration - 2)
+  if (e.hold) for (let i=0;i<e.points.length;i++) beacon(g,e,i,time)
+  if (!e.active || e.name === 'eruption' || (!e.hold && f.tick-(e.startedAt??0)<120))
     for (const p of e.points) {
       const x = p.x,
         y = p.y * TILT
@@ -419,9 +494,11 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
     const delta = (rain ? 368 : e.name === 'freeze' ? 41 : -28) * time
     g.globalAlpha *= 0.6 * depth(e)
     g.fillStyle = color
-    for (let i = 0; i < 236; i++) {
-      const x = ((i * 157 + 4000 + Math.round(71 * Math.sin(i * 3.8) + (rain ? -88 : 8) * time)) % 3700) - 190
-      const y = ((i * 317 + 38000 + Math.round(delta)) % 1900) - 120
+    const width = FIELD.width + 380, height = Math.ceil(FIELD.height*TILT) + 240
+    const total = Math.ceil(width*height/30000)
+    for (let i = 0; i < total; i++) {
+      const x = ((i * 157 + width * 32 + Math.round(71 * Math.sin(i * 3.8) + (rain ? -88 : 8) * time)) % width) - 190
+      const y = ((i * 317 + height * 32 + Math.round(delta)) % height) - 120
       g.fillRect(x, y, 3, rain ? 9 : 3)
     }
   }
@@ -464,7 +541,7 @@ export function watch(g: Brush, v: BasinView, e: WorldEvent, sx: number, sy: num
     g.strokeStyle = tone
     g.stroke()
   }
-  if (!e.active || e.name === 'freeze' || e.name === 'eruption')
+  if (!e.active || e.name === 'freeze' || e.hold)
     for (const p of e.points) marker(p.x, p.y, 12)
   if (e.active) {
     for (const m of v.creatures) {

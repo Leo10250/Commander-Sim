@@ -40,7 +40,7 @@ function validLegacy(t: TeamView, tick: number) {
   const r = t.relic, c = t.legend
   if (r !== undefined) {
     return c === undefined && !!r && integer(r.since, 0, tick) &&
-      (r.source === 'ruins' || r.source === 'battle' || r.source === 'expedition') &&
+      (r.source === 'ruins' || r.source === 'battle') &&
       Array.isArray(r.choices) && r.choices.length === 2 && r.choices[0] !== r.choices[1] &&
       LEGENDS.includes(r.choices[0]) && LEGENDS.includes(r.choices[1])
   }
@@ -171,9 +171,11 @@ function validBand(v: BasinView, tick: number) {
   const event = v.event
   if (!event) return !v.bites.length
   const now = tick / 60
-  // A caller kill can shorten a wave. Bound the earliest possible warning,
-  // allowing for the 30 Hz calendar and rounded time in the snapshot.
-  const start = now - event.warning - (event.active ? event.duration : 0) + event.left - 1 / 30
+  // An unfinished encounter can span several world stages. Its threat
+  // band is locked at announcement, including after a late reconnect.
+  const start = event.startedAt === undefined
+    ? now - event.warning - (event.active ? event.duration : 0) + event.left - 1 / 30
+    : event.startedAt / 60 - event.warning - 1 / 30
   if (event.stage > worldStage(now) || event.stage < worldStage(start)) return false
   return (
     !v.bites.length ||
@@ -186,6 +188,7 @@ function validBand(v: BasinView, tick: number) {
 // Reconnect and live play use the same bounded, complete snapshots. Check
 // enumerated values before any view uses a peer-provided index or name.
 export function validBasin(v: BasinView, n: number, tick = 72000, growth = false) {
+  if (v?.worldSeed !== undefined && !integer(v.worldSeed, 0, 0xffffffff)) return false
   const cap = growth ? GROWTH_SLOTS : n + extraSlots(n)
   const worker = (index: number) => integer(index, -1, cap - 1)
   if (
@@ -229,6 +232,10 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.rallyStrike !== undefined && (t.mastery < 3 || !integer(t.rallyStrike, tick + 1, tick + SKILLS.hornDuration * 60))) ||
       (t.riposte !== undefined && (t.mastery < 1 || !integer(t.riposte, tick + 1, tick + SKILLS.riposteTime * 60))) ||
       (t.promotions !== undefined && !validPromotions(t.promotions, t.mastery, tick)) ||
+      (t.explored !== undefined && (typeof t.explored !== 'string' || t.explored.length > 1500 || !/^[A-Za-z0-9_-]+$/.test(t.explored))) ||
+      (t.fires !== undefined && !integer(t.fires,0,32767)) ||
+      (t.surveyed !== undefined && !integer(t.surveyed, 0, 1023)) ||
+      (t.sightedAt !== undefined && !integer(t.sightedAt, 0, tick)) ||
       !integer(t.cap, n, cap) ||
       (growth ? !validMuster(t,tick) : t.muster !== undefined) ||
       !validDisruption(v, v.teams.indexOf(t), n, tick) ||
@@ -323,7 +330,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.pin !== null && !point(t.pin)) ||
       !list(t.squads,3) || t.squads.length!==3 ||
       !t.squads.every(q=>q===null||(point(q)&&point(q.center)&&
-        MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
+        (q.scout===undefined||q.scout===true)&&MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
         integer(q.site,-1,9)&&integer(q.post,-1,v.buildings.length-1)&&
         (q.landingTarget===undefined||integer(q.landingTarget,-1,v.buildings.length-1))&&
         (q.landingSerial===undefined||integer(q.landingSerial,1,1_000_000))&&
@@ -352,7 +359,11 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       !integer(v.event.stage,0,3) ||
       !number(v.event.warning,0,180) ||
       !integer(v.event.duration,1,90) ||
-      !list(v.event.points,v.event.name==='blood'?4:2) || !v.event.points.every(point) ||
+      !list(v.event.points,v.event.name==='blood'?4:v.event.name==='invasion'?8:v.event.name==='migration'?6:2) || !v.event.points.every(point) ||
+      (v.event.startedAt !== undefined && (!v.event.active || !integer(v.event.startedAt,0,tick))) ||
+      (v.event.remaining !== undefined && (!v.event.active || !integer(v.event.remaining,0,300))) ||
+      (v.event.hold !== undefined && (!v.event.active || !['storm','eruption','merchant'].includes(v.event.name) ||
+        !list(v.event.hold,2) || v.event.hold.length !== v.event.points.length || !v.event.hold.every(n => number(n,0,1)))) ||
       !number(v.event.left,0,v.event.active?v.event.duration:v.event.warning) ||
       typeof v.event.active !== 'boolean' ||
       !integer(v.event.route, 0, 1))

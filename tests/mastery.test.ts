@@ -43,14 +43,14 @@ test('each exact threshold has a persistent cause independent of the stinger and
 
 test('one large award can explain all promotions and invalid histories are rejected', () => {
   const { game, b, hero, blue } = field()
-  b.earn(hero, 36, 'rescue')
-  assert.equal(blue.renown, 36)
+  b.earn(hero, RANKS[2], 'rescue')
+  assert.equal(blue.renown, RANKS[2])
   assert.equal(blue.horn, 100)
   assert.equal(blue.mastery, 3)
-  assert.deepEqual(unpack(pack(game)).basin!.teams[0].promotions, Array(3).fill([0, 36, 'rescue']))
+  assert.deepEqual(unpack(pack(game)).basin!.teams[0].promotions, Array(3).fill([0, RANKS[2], 'rescue']))
   for (const bad of [
     [],
-    [[0, 36, 'rescue']],
+    [[0, RANKS[2], 'rescue']],
     ...[[1, 1, 'strike'], [0, 0, 'strike'], [0, 1, 'html'], [0, 1, 'beast', {}], null].map((entry) =>
       Array(3).fill(entry),
     ),

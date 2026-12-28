@@ -11,7 +11,8 @@ function outbreak() {
   tick(2)
   const source = b.creatures.find((m) => m.kind === 'zombie')!
   const caller = b.creatures.find((m) => m.kind === 'caller')!
-  b.creatures = [source]
+  b.creatures = [source, caller]
+  b.wild['state'].get(caller)!.stun = 60
   const advance = (seconds: number) => {
     for (let i = 0; i < seconds * 30; i++) {
       game.tick += 2
@@ -32,11 +33,11 @@ test('an ordinary kill leaves infection behind and a full-health convert can bit
   b.wild.damage(source, 9999, 0, false, false, left[1])
   advance(BITE_SECONDS - 1)
   assert.equal(first.hp, initial)
-  assert(!b.creatures.length)
+  assert(!b.creatures.some(m => m.kind === 'zombie'))
   for (const f of packSeats(game).map(unpack)) assert.equal(f.basin!.bites[0].slot, first.slot)
   advance(1)
   assert.equal(first.hp, 0)
-  const raised = b.creatures[0]
+  const raised = b.creatures.find(m => m.kind === 'zombie')!
   assert.equal(raised.kind, 'zombie')
   assert.equal(b.bites.length, 1)
   assert.equal(b.bites[0].by, raised.id)
@@ -44,11 +45,11 @@ test('an ordinary kill leaves infection behind and a full-health convert can bit
   assert.equal(b.bites[0].slot, next.slot)
   next.hp = 0
   game.fallen(next)
-  assert.equal(b.creatures.length, 2)
+  assert.equal(b.creatures.filter(m => m.kind === 'zombie').length, 2)
   assert.equal(b.bites.length, 0)
   left[9].hp = 0
   game.fallen(left[9])
-  assert.equal(b.creatures.length, 2)
+  assert.equal(b.creatures.filter(m => m.kind === 'zombie').length, 2)
 })
 
 test('a ward or the matching caller breaks a dead biter’s infection', () => {
@@ -86,13 +87,13 @@ test('renewed infection waves remain bounded and the final report survives both 
     assert.equal(losses, Math.min(wave * curseCap(40), outbreakLimit(40)))
     advance(6)
   }
-  b.event!.left = 0.01
-  advance(1 / 30)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  advance(2)
   for (const f of packSeats(game).map(unpack))
     assert.equal(f.basin!.teams[0].aftermath?.turned, outbreakLimit(40))
 })
 
-test('both opening armies can stay at home and wait out a Blood Moon intact', () => {
+test('both opening armies can shelter at home while a Blood Moon remains active', () => {
   const { b, game, tick } = field(40)
   b.wild.schedule('blood', 0)
   tick(60 * 18)

@@ -24,7 +24,7 @@ export const MARCH_SPEED = 60
 export const DASH = 128
 export const CAMP_RADIUS = 66
 export const SIEGE_RADIUS = 132
-export const FIELD = { width: 3320, height: 1860 }
+export const FIELD = { width: 6600, height: 3700 }
 export const MID = { x: FIELD.width / 2, y: FIELD.height / 2 }
 export const CAMPS: Pair<Vec> = [
   { x: 210, y: MID.y },
@@ -93,7 +93,7 @@ export const sign = (s: Side) => (s === 0 ? 1 : -1)
 export function bounds(duel: boolean) {
   const x = duel ? MID.x - 448 : 34
   const y = duel ? MID.y - 330 : 34
-  return { x, y, right: FIELD.width - x, bottom: FIELD.height - y }
+  return { x, y, right: duel ? MID.x + 448 : FIELD.width - x, bottom: duel ? MID.y + 330 : FIELD.height - y }
 }
 
 export function hits(a: Vec, angle: number, b: Vec, move: Strike, radius = 0) {

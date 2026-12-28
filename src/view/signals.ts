@@ -156,6 +156,21 @@ export class Signals {
       }
     }
     const before=last.teams[this.s]
+    if(team.fires!==before.fires)
+      this.stack.push({kind:'home',stage,image:thumbnail('tower',this.s,1),color:'#ffc365',
+        title:say('Watchfire lit','烽火台已点燃'),line:say('Permanent vision · +6 progress','永久提供视野 · 文明进度 +6')})
+    const found=(team.surveyed??0)&~(before.surveyed??0)
+    if(found){
+      const site=v.sites[Math.floor(Math.log2(found))]
+      const relic=(site.name==='ruins'||site.name==='shrine')&&!site.spent&&!team.relic&&!team.legend
+      this.stack.push({kind:'home',stage,image:thumbnail(site.name,this.s,0), color:relic?'#ffe182':'#94fce0',
+        title:join(say('Discovered','新发现'),t(site.name)),
+        line:relic?say('Capture this site to claim a relic','占领此地获得奇珍'):
+          say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})
+    }
+    if(team.sightedAt!==undefined && before.sightedAt===undefined)
+      this.stack.unshift({kind:'home',stage,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',
+        title:say('Enemy camp located','发现敌方主营'),line:say('M · View target   3 · Charge','M 查看位置 · 3 全军冲锋')})
     const report=team.aftermath
     if(report?.name==='giants' && before.aftermath?.at!==report.at) {
       const reward=report.cleared && !!report.giants

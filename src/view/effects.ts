@@ -1,3 +1,4 @@
+import { drawFires } from './watchfires'
 import {
   AXE,
   CAMPS,
@@ -331,6 +332,7 @@ export class Effects {
     g.save()
     g.translate(ox, oy)
     g.scale(scale, scale)
+    if (f.basin) drawFires(g,f,me,scale,reduced)
     if (f.basin && !inset) this.feedback.draw(g,f,me,scale,reduced)
     if (f.size)
       for (const s of SIDES) {
@@ -592,7 +594,7 @@ export class Effects {
     if (f.size)
       for (const s of SIDES) {
         const x = ox + CAMPS[s].x * scale,
-          y = oy + (MID_CAMPS - [125,147,156,185][f.basin?.teams[s].era??0]) * scale
+          y = oy + (CAMPS[s].y * TILT - [125,147,156,185][f.basin?.teams[s].era??0]) * scale
         g.fillStyle = ink
         g.fillRect(x - 43, y, 86, 9)
         g.fillStyle = colors[s]
@@ -621,4 +623,3 @@ export class Effects {
     g.globalAlpha = 1
   }
 }
-const MID_CAMPS = CAMPS[0].y * TILT

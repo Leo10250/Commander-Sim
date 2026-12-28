@@ -4,6 +4,7 @@ import { aftermathText } from './aftermath'
 import {Signals} from './signals'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
+import { objectiveText } from './objectiveText'
 import { BITE_SECONDS, tide, tier } from '../game/raids'
 import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
@@ -11,7 +12,7 @@ import { localEncounter } from '../game/calendar'
 import { ECONOMY, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type TeamView } from '../game/content'
 import { lineageOptions } from '../game/lineage'
 import { nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
-import { CAMPS, clamp, dist2, foe, type Frame, type Side } from '../game/model'
+import { CAMPS, MID, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
@@ -74,22 +75,25 @@ const fresh = (now:number,at:number,within=185) => at>0 && now>=at && now-at<wit
 export function eventNotice(f: Frame, s: Side) {
   const v = f.basin, ev = v?.event
   if (!v || !ev) return
-  const point = ev.points[s] ?? ev.points[0]
+  const h = f.heroes[s]
+  const point = ev.points.reduce((a, p) => !a || dist2(p, h) < dist2(a, h) ? p : a, ev.points[0])
+  const bearing = point ? Math.round(Math.atan2(point.y-h.y, point.x-h.x) * 4/Math.PI) : 0
+  const direction = point ? dist2(point,h) <= 108**2 ? '◎' : ['→','↘','↓','↙','←','↖','↑','↗'][(bearing + 8)%8] : ''
   const countdown = Math.ceil(ev.left) + t('sec')
   const location = ev.name === 'giants' ? say('Mid bridge', '中央桥') :
     ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :
     ev.name === 'merchant' ? say('Trade road', '商道') : ev.name === 'eruption' ? say('Marked vents', '喷发区') :
-    ev.name === 'blood' ? say('River & flanks', '河道与两翼') : point ? t(point.y < 930 ? 'north' : 'south') : say('Both banks', '两岸')
-  const name = ev.name === 'blood' && ev.active && ev.left > ev.duration - 5 ? say('Blood Moon rises', '血月降临') : t(ev.name)
+    ev.name === 'blood' ? say('River & flanks', '河道与两翼') : point ? t(point.y < MID.y ? 'north' : 'south') : say('Both banks', '两岸')
+  const name = ev.name === 'blood' && ev.active && f.tick - (ev.startedAt ?? 0) < 300 ? say('Blood Moon rises', '血月降临') : t(ev.name)
   const remaining = (unit: string) => v.creatures.reduce((sum, u) => sum + Number(u.hp > 0 && u.kind === unit), 0)
   const size = threatSize(f, ev)
   const band = f.growth && !ev.active && ev.name !== 'merchant' && say('Threat ', '威胁 ') + (tier(size) + 1) + '/3'
-  let title = name, response = detail(ev.name)
+  let title = name, response = objectiveText(ev)
   let meter: { label:string; value:string; fraction:number; urgent?:boolean } | undefined
   if (ev.name === 'blood') {
     const zombies = ev.active ? remaining('zombie') : tide(size) * 2
-    const horde = say('Horde ', '尸群 ') + zombies
-    title = f.growth ? say(`${name} (${horde})`, join(name, horde)) : join(name, horde)
+    const horde = ev.active ? say('In sight ', '可见尸群 ') + zombies : say('Horde ', '尸群 ') + zombies
+    if (zombies) title = f.growth ? say(`${name} (${horde})`, join(name, horde)) : join(name, horde)
     if (!ev.active) response = say('Hunt callers to stop reinforcements', '击杀召尸者，阻止增援')
     else {
       let count = 0, soonest = BITE_SECONDS
@@ -97,7 +101,7 @@ export function eventNotice(f: Frame, s: Side) {
         count++
         soonest = Math.min(soonest,q.left)
       }
-      const callers = remaining('caller')
+      const callers = ev.remaining ?? remaining('caller')
       if (count) {
         meter = {
           label:say(`Bitten ${count}`,`我军感染 ${count} 人`),
@@ -120,25 +124,33 @@ export function eventNotice(f: Frame, s: Side) {
         alive++
         hp+=m.hp
       }
-      // Dead mobs leave the snapshot. Use the original pair as denominator,
-      // including when reconnecting after the first giant falls.
-      const fraction=clamp(hp / (2*giantHealth(size,ev.stage)),0,1)
+      const total = ev.remaining ?? alive
+      const fraction=alive ? clamp(hp / (alive*giantHealth(size,ev.stage)),0,1) : total/2
       const eligible=!!((ev.giantCredit??0) & (1<<s))
       meter={
-        label:say(`Giants ${alive}/2`,`巨人 ${alive}/2`),
-        value:say('HP ','总生命 ')+Math.ceil(100*fraction)+'%',
+        label:say(`Giants ${total}/2`,`巨人 ${total}/2`),
+        value:alive ? say('Visible HP ','可见生命 ')+Math.ceil(100*fraction)+'%' : say('Bridge','中央桥'),
         fraction,
       }
-      response=!alive ? say('Bridge clear · Retake the keep','桥面已清空 · 夺回要塞') :
+      response=!total ? say('Bridge clear · Retake the keep','桥面已清空 · 夺回要塞') :
         eligible ? say('Focus together +85% · Clear both for a 25s ward','双方集火 +85% · 全歼可获 25 秒结界') :
-        say('Deal 12% to either for a ward if both fall','对任一巨人造成 12% 伤害，全歼后获得结界')
+        say('Slay both · Deal 12% to either for a ward','击败两名巨人 · 对任一巨人造成 12% 伤害可获结界')
     }
-  } else if (ev.active && ev.name === 'freeze' && ev.left <= 9) response = t('thaw')
-  else if (ev.active && ((ev.name === 'orcs' && !remaining('chief')) || (ev.name === 'boss' && !remaining('overlord'))))
-    response = say('Threat repelled', '威胁已解除')
+  } else if (ev.hold && point && ev.remaining) {
+    const fraction = ev.hold[ev.points.indexOf(point)]
+    meter = {
+      label:ev.name==='merchant' ? say('Visit','到访') : say('Seal nearest','封印最近据点'),
+      value:pct(fraction),
+      fraction,
+    }
+  }
+  const status = ev.remaining === 0
+    ? ev.name === 'freeze' ? join(say('Thaw','融冰'),countdown) : say('Cleared','已解决')
+    : join(say('M Map ','M 地图 ')+direction, ev.name === 'merchant' ? say('Open','营业中') :
+      say(`${ev.remaining ?? ev.points.length} left`, `剩余 ${ev.remaining ?? ev.points.length}`))
   return {
-    when: f.growth && !ev.active ? say(`Incoming in ${countdown} (${location})`, join('预警', location, countdown)) :
-      join(ev.active ? location : say('Incoming', '预警'), !ev.active && location, countdown),
+    when: ev.active ? status : f.growth ? say(`Incoming in ${countdown} (${location})`, join('预警', location, countdown)) :
+      join(say('Incoming', '预警'), location, countdown),
     title,
     hint: join(band, response),
     meter,
@@ -209,6 +221,7 @@ export class Progress {
   }
   update(f:Frame) {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
+    this.put('.mission span',team.sightedAt===undefined ? say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营') : winText())
     const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
     if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
     const era=team.era, ceil=MILESTONES[era+1], floor=MILESTONES[era]
@@ -309,7 +322,7 @@ export class Progress {
       say('Base cap ','基础上限 ') + baseLimit(era))
     this.signals.update(f,this.previous,join(unlocks(era),muster,!!available&&say('C · Choose your path','C · 选择文明路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
-    const report = continuous && join(enemy.era>other.era&&progressText(v,e),
+    const report = continuous && team.sightedAt!==undefined && join(enemy.era>other.era&&progressText(v,e),
       enemy.phase>other.phase&&held(enemy),
       !!enemy.legend && !other.legend && legendDetails(enemy.legend.id).name,
       enemy.research.when>other.research.when&&!!enemy.research.last&&t(enemy.research.last),

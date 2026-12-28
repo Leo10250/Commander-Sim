@@ -247,7 +247,7 @@ function trace(
       out.crossing === FROST &&
       out.frostLeft === undefined &&
       v.event?.name === 'freeze' &&
-      v.event.active
+      v.event.active && v.event.remaining === 0
     ) {
       out.frostLeft = Math.max(0, Math.floor(v.event.left))
       if (out.frostLeft <= (d + BANK) / speed(u) + 1) out.risk = 'thaw'
@@ -447,7 +447,7 @@ export class RouteAtlas {
     const plan = matched(v, s, goal, party, p) ? p : undefined
     const pier = plan && PIERS[plan.pier]
     const waiting = pier ? party.filter((u) => dist2(u, pier) < boardingRange ** 2).length : 0
-    const frost = v.freeze && v.event?.name === 'freeze' ? Math.floor(v.event.left) : -1
+    const frost = v.freeze && v.event?.name === 'freeze' && v.event.remaining === 0 ? Math.floor(v.event.left) : -1
     // Re-evaluate legality every frame. Rebuild geometry only for changes in
     // route, crossing, target, posture or a meaningful movement of the party.
     const target = v.buildings[goal.post]

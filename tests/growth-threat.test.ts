@@ -155,8 +155,8 @@ test('no deferred spawn when the tide was full, and no delayed bite or caller sp
   assert.equal(b.bites.length, 1)
   assert(b.fight.warn('spell', -1, caller, victim, 76, 1, 0, caller))
   const spell = b.zones.at(-1)!
-  b.event!.left = .01
-  step()
+  for (const m of mobs('caller')) b.wild.damage(m, 9999, 0)
+  step(60)
   assert.equal(b.event, null)
   assert.equal(b.bites.length, 0)
   assert(!b.zones.includes(spell))

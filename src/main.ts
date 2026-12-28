@@ -1,3 +1,4 @@
+import { FieldIntel } from './game/vision'
 import '@fontsource/press-start-2p/latin-400.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-700.css'
@@ -73,7 +74,8 @@ function savedPlan() {
 let plan = savedPlan(),
   opponentPlan = defaultPlan()
 save('plan', JSON.stringify(plan))
-let drill: EventName | 'intro' | 'crisis' | undefined = 'crisis'
+const intel = new FieldIntel()
+let drill: EventName | 'intro' | 'crisis' | undefined
 let growth: true | undefined
 let size: Army = 100,
   ready = false,
@@ -362,6 +364,7 @@ function present(data: ArrayBuffer, reconnect = data) {
     notice('combatQueueFull')
   if (frame && f.ack.expiredPress && f.ack.expiredPress !== frame.ack.expiredPress)
     notice('expiredOrder')
+  intel.project(f,side)
   frame = f
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
@@ -469,7 +472,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
         plans: [plan, room ? opponentPlan : bot],
         growth,
         seed, drill: room || drill==='intro' || drill==='crisis' ? undefined : drill,
-        crisis: (room ? growth : drill==='crisis') ? true : undefined,
+        crisis: !room && drill==='crisis' ? true : undefined,
         intro: !room && drill==='intro',
       },
     })
@@ -692,7 +695,7 @@ async function readyUp() {
       draw()
       return
     }
-    world!.prepare(!size)
+    if (!size) world!.prepare(true)
   }
   ready = !ready
   room!.send({ type: 'ready', size, growth, value: ready, plan })

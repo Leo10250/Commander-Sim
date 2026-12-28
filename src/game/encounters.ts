@@ -52,6 +52,7 @@ export class Encounters {
   private outbreak = new Map<number, Memory>()
   private summoned = false
   private callerSpoils = new Set<Side>()
+  private gravesites: Vec[] = []
   private raised = [0, 0]
   private report?: EventReport[]
   private since=0
@@ -124,8 +125,8 @@ export class Encounters {
   blockade() {
     return isBlockade(this.b) && this.b.creatures.some(m=>m.hp && this.state.get(m)?.giant)
   }
-  // The featured setup guarantees both encounters even in a short match.
-  // The regular calendar takes over after the second one.
+  // The featured sequence waits for the callers to fall before giants
+  // can arrive, even if the fight outlasts the original schedule.
   private giantsAt = 0
   crisis() {
     this.schedule('blood',15,1)
@@ -140,7 +141,7 @@ export class Encounters {
   }
   private tide(s: Side, lane: number, count: number, extra = false) {
     const b = this.b,
-      center = b.event!.points[s + 2 * lane]
+      center = this.gravesites[s + 2 * lane]
     const dy = center.y < MID.y ? 1 : -1
     const cols = count > 40 ? 11 : count > 20 ? 9 : 5
     for (let i = 0; i < count; i++) {
@@ -169,6 +170,19 @@ export class Encounters {
     const advanced = Math.max(0, b.event!.stage - 1)
     const n = [3, 5, 9][level]
     const points = b.event!.points
+    this.gravesites = name === 'blood' ? points : []
+    if (name === 'storm' || name === 'eruption' || name === 'merchant') {
+      b.event!.hold = points.map(() => 0)
+      if (name === 'merchant') {
+        for (const pos of points) {
+          b.land.drop('relic', pos)
+          // Market visits count even with a full inventory. Leave the
+          // physical goods available for later pickup by either army.
+          b.loot[b.loot.length - 1].expires = 1201
+        }
+      }
+      return
+    }
     if (name === 'freeze') {
       b.freeze = true
       // Crossing is available to everybody, including roaming packs.
@@ -208,7 +222,6 @@ export class Encounters {
       }
       if (name === 'wolves') army('wolf', n)
       if (name === 'bandits') army('raider', n)
-      if (name === 'merchant') b.land.drop('relic', pos)
       if (name === 'blood') {
         const total = tide(this.threat),
           first = Math.round(total * 0.62)
@@ -253,6 +266,7 @@ export class Encounters {
     }
     b.bites = []
     this.outbreak.clear()
+    this.gravesites = []
     b.freeze = false
     for (const m of b.creatures)
       if (this.state.get(m)?.site === -1) {
@@ -261,6 +275,57 @@ export class Encounters {
         b.fight.stop(m)
       }
     b.event = null
+    this.clock.cleared(b.game.tick / 60)
+  }
+  private occupy(event: WorldEvent) {
+    const b = this.b
+    const merchant = event.name === 'merchant'
+    const hold = event.hold!
+    for (let i = event.points.length - 1; i >= 0; i--) {
+      const p = event.points[i]
+      // A commander, allied detachment or the opposing army can help.
+      // Defenders can break away from an eruption and resume the seal.
+      const present = SIDES.some(s => {
+        const h = b.game.heroes[s]
+        return (h.hp && dist2(h, p) <= 108 ** 2) ||
+          b.units(s).some(u => u.hp && !TYPES[u.kind].air && dist2(u, p) <= 108 ** 2)
+      })
+      if (!present) continue
+      hold[i] = Math.min(1, hold[i] + STEP / (merchant ? 2 : 4))
+      if (hold[i] < 1 - 1e-6) continue
+      if (merchant) {
+        hold.length = event.points.length = 0
+        break
+      }
+      event.points.splice(i, 1)
+      hold.splice(i, 1)
+    }
+    event.remaining = merchant && event.points.length ? 1 : event.points.length
+  }
+  private objectives(event: WorldEvent) {
+    if (event.hold) return this.occupy(event)
+    const name = event.name
+    const leader = name === 'orcs' ? 'chief' : name === 'blood' ? 'caller' : name === 'nest' ? 'colossus' : undefined
+    let remaining = 0
+    const points: Vec[] = []
+    // Never mark a random wolf or guard belonging to an unrelated site.
+    // Large packs share one rally marker per bank. Once a pack thins out
+    // the marker follows its last surviving straggler.
+    let banks = 0
+    for (const m of this.b.creatures) {
+      if (!m.hp || (leader && m.kind !== leader)) continue
+      const mem = this.state.get(m)
+      if (!mem || mem.site >= 0 || mem.returning) continue
+      remaining++
+      if (name === 'wolves' || name === 'bandits' || name === 'freeze') {
+        const bit = 1 << mem.approach
+        if (banks & bit) continue
+        banks |= bit
+      }
+      points.push({x: m.x, y: m.y})
+    }
+    event.remaining = remaining
+    event.points = points
   }
   private calendar() {
     const b = this.b,
@@ -277,29 +342,29 @@ export class Encounters {
     }
     const event = b.event
     if (!event) return
-    if (event.active) this.shelters()
-    event.left -= STEP
-    if (event.left <= 1e-6) {
-      if (!event.active) {
-        event.active = true
-        event.left = event.duration
-        this.begin(event.name, event.route)
-      } else this.finish()
+    if (!event.active) {
+      event.left -= STEP
+      if (event.left > 1e-6) return
+      event.active = true
+      event.startedAt = b.game.tick
+      event.left = event.duration
+      this.begin(event.name, event.route)
+      this.objectives(event)
       return
     }
-    if (!event.active) return
-    if (
-      event.duration - event.left > 4 &&
-      event.left > 2 &&
-      !b.zones.some((z) => z.owner === -1 && z.left > 1.8) &&
-      !['merchant', 'freeze', 'storm', 'eruption'].includes(event.name) &&
-      !b.bites.length &&
-      !b.creatures.some((m) => m.hp && this.state.get(m)?.site === -1 && !this.state.get(m)?.returning)
-    )
-      event.left = 2
+    this.shelters()
+    const cleared = event.remaining === 0
+    if (!cleared) this.objectives(event)
+    if (event.remaining === 0) {
+      if (!cleared) event.left = event.name === 'freeze' ? 9 : 2
+      event.left -= STEP
+      if (event.left <= 1e-6) this.finish()
+      return
+    }
+    event.left = event.duration
     // Surviving callers can raise one smaller tide from their own marked
     // graves. Neither reinforcements nor bites can overflow the bank.
-    if (!this.summoned && event.name === 'blood' && event.duration - event.left >= 17 && event.left > 9) {
+    if (!this.summoned && event.name === 'blood' && b.game.tick - this.since >= 17 * 60) {
       this.summoned = true
       const total = tide(this.threat)
       for (const m of b.creatures)
@@ -319,9 +384,17 @@ export class Encounters {
     if (event.name === 'nest' && this.cadence % 2 === 0)
       for (const s of SIDES) {
         const nest = b.creatures.find((m) => m.hp && m.kind === 'colossus' && this.state.get(m)?.approach === s)
-        if (nest)
-          for (let j = 0; j < 2 + tier(this.threat); j++)
+        if (nest) {
+          // A nest stays dangerous for the entire match without storing
+          // an unlimited population while both commanders are elsewhere.
+          const batch = 2 + tier(this.threat)
+          const alive = b.creatures.filter(m => {
+            const mem = this.state.get(m)
+            return m.hp && m.kind === 'wolf' && mem?.site === -1 && mem.approach === s
+          }).length
+          for (let j = 0; j < Math.min(batch, 4 * batch - alive); j++)
             this.create('wolf', ground(b, { x: nest.x + 16 * j, y: nest.y }), s)
+        }
       }
   }
   private rescue(id: number, s: Side, soldier?: Infantry, personal=true) {
@@ -389,7 +462,6 @@ export class Encounters {
       if (state.giant && b.event && !this.blockade()) {
         for(const side of SIDES) if((b.event.giantCredit??0)&(1<<side))
           b.teams[side].ward=Math.max(25,b.teams[side].ward)
-        b.event.left=Math.min(b.event.left,2)
       }
       const discovery=state.giant?'earthbreak':champions[kind]
       const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
@@ -415,13 +487,13 @@ export class Encounters {
             this.rescue(q.by, s, soldier, personal)
         }
       }
-      if (kind === 'chief' || kind === 'caller')
+      if (kind === 'chief' || kind === 'caller' || (kind === 'colossus' && b.event?.name === 'nest'))
         for (const [other, mem] of this.state) {
           if (
             mem.site < 0 &&
             mem.approach === state.approach &&
             mem.lane === state.lane &&
-            (kind === 'chief' ? other.kind === 'invader' : other.kind === 'zombie')
+            (kind === 'chief' ? other.kind === 'invader' : kind === 'caller' ? other.kind === 'zombie' : other.kind === 'wolf')
           ) {
             mem.returning = true
             this.b.fight.stop(other)
@@ -531,6 +603,8 @@ export class Encounters {
       const consider = (obj: Target, weight = 1) => {
         if (!obj.hp || (m.kind === 'saucer' && mem.last === obj)) return
         if (m.kind === 'overlord' && dist2(obj, mem.home) > 380 ** 2) return
+        if (m.kind === 'raider' && b.event?.name === 'freeze' && dist2(obj, mem.home) > 295 ** 2) return
+        if (m.kind === 'colossus' && b.event?.name === 'nest' && dist2(obj, mem.home) > 380 ** 2) return
         // A retreat works unless an infected soldier brings the outbreak
         // home. Each fresh conversion anchors its own band at the loss.
         if ((m.kind === 'zombie' || m.kind === 'caller') && dist2(obj, mem.home) > 425 ** 2) return
@@ -805,7 +879,7 @@ export class Encounters {
       )
       return
     }
-    if (mem.cool > 0 || (k === 'drake' && b.event && b.event.left < 5)) return
+    if (mem.cool > 0) return
     m.dir = facing(m, point)
     if (k === 'caller' && 'site' in mark && fortification(mark.kind)) {
       if (b.fight.warn('slam', -1, m, point, 30, 1, 19, m)) mem.cool = 4

@@ -1,5 +1,5 @@
 import type { Site } from '../game/content'
-import { BANK, crossingWidth } from '../game/map'
+import { atlas, BANK } from '../game/atlas'
 import { FIELD, MID, type Vec } from '../game/model'
 
 // World-space borders for both the road signs and the overview. Only
@@ -11,154 +11,53 @@ export type Sector = {
   readonly posts: readonly Vec[]
 }
 
-type Point = readonly [number, number]
-const bank = MID.x - BANK
-const flip = ([x, y]: Point): Vec => ({ x: FIELD.width - x, y })
-const point = ([x, y]: Point): Vec => ({ x, y })
-const back = (path: Point[]) => path.slice().reverse()
-const margin = (y: number) => crossingWidth(y) - 1
-
-// Adjacent lands share the same ridgelines. Keep and ferry join their
-// two approaches across the actual decks, never across open river.
-const keep: Point[] = [
-  [bank, 285 - margin(285)],
-  [1460, 189],
-  [1376, 207],
-  [1326, 242],
-  [1326, 377],
-  [1388, 410],
-  [1493, 402],
-  [bank, 285 + margin(285)],
-]
-const landing: Point = [1158, 1482]
-const jetty: Point[] = [
-  [bank, 1550 - margin(1550)],
-  [1344, 1452],
-  [1257, 1451],
-]
-const reed: Point[] = [
-  [1158, 1566],
-  [1244, 1638],
-  [1401, 1646],
-  [bank, 1550 + margin(1550)],
-]
-const pass: Point = [591, 316]
-const ridge: Point[] = [pass, [805, 388], [961, 426], [1178, 459], [1304, 522]]
-const slope: Point[] = [
-  [1420, 573],
-  [bank, 585],
-]
-const north: Point[] = [[676, 0], [bank, 0], ...keep]
-const meadow: Point[] = [
-  [618, 488],
-  [637, 720],
-  [634, 887],
-  [646, 986],
-]
-const fork: Point = [893, 1098]
-const lane: Point[] = [[636, 1114], [815, 1116], fork]
-const south: Point[] = [
-  [655, 1271],
-  [590, 1411],
-  [534, 1538],
-  [565, FIELD.height],
-  [bank, FIELD.height],
-]
-const field: Point[] = [
-  [882, 1231],
-  [942, 1346],
-  [1067, 1435],
-]
-const approach: Point[] = [
-  [1005, 1046],
-  [1097, 941],
-  [1193, 875],
-  [1288, 867],
-]
-const hill: Point[] = [
-  [1261, 759],
-  [1280, 629],
-]
-const lower: Point[] = [
-  [1434, 950],
-  [1497, 1060],
-  [1521, 1167],
-  [bank, 1191],
-]
-const shoulder: Point[] = [
-  [1427, 811],
-  [bank, 802],
-]
-const brink: Point[] = [
-  [1463, 905],
-  [bank, 930],
-]
-
-// The crossing comparison moves one mirror pair to the central fork.
-// The adjoining village or outpost takes in the vacant outer road.
-function survey(trial: 'north' | 'south' | 'none'): readonly Sector[] {
-  const zones: Sector[] = []
-  const pair = (id: number, path: Point[], posts: Point[]) => {
-    zones[id] = { site: id, outline: path.map(point), posts: posts.map(point) }
-    zones[id + 1] = { site: id + 1, outline: back(path).map(flip), posts: posts.map(flip) }
+// Clip a local polygon against the perpendicular bisector of each pair
+// of discovered sites. Camp positions are intentionally never inputs.
+function clip(poly: Vec[], a: Vec, b: Vec) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const d = (v: Vec) => (v.x - (a.x + b.x)/2)*dx + (v.y - (a.y + b.y)/2)*dy
+  const next: Vec[] = []
+  for (let i=0;i<poly.length;i++) {
+    const p = poly[i], q = poly[(i+1)%poly.length]
+    const u = d(p), v = d(q)
+    if (u<=0) next.push(p)
+    if ((u<0 && v>0)||(u>0 && v<0))
+      next.push({x:p.x+(q.x-p.x)*u/(u-v), y:p.y+(q.y-p.y)*u/(u-v)})
   }
-  const deck = (id: number, path: Point[], post: Point) => {
-    zones[id] = {
-      site: id,
-      outline: [...path.map(point), ...back(path).map(flip)],
-      posts: [point(post), flip(post)],
-    }
-  }
-  deck(2, keep, [1342, 251])
-  deck(3, [...jetty, landing, ...reed], [1307, 1477])
-
-  const top =
-    trial === 'north'
-      ? [pass, ...north, ...back(slope), ridge[4], ...back(hill)]
-      : [...ridge, ...slope, ...back(trial === 'south' ? shoulder : brink)]
-  pair(0, [...top, ...back(approach), ...back(lane), ...back(meadow)], [[645, 759]])
-  const foot = trial === 'south' ? [...back(south), ...lane.slice(0, -1)] : [landing, ...back(field)]
-  pair(
-    4,
-    [
-      fork,
-      ...approach,
-      ...(trial === 'south' ? lower : brink),
-      ...jetty,
-      ...(trial === 'south' ? [landing, ...reed] : []),
-      ...foot,
-    ],
-    [
-      [896, 1132],
-      [1170, 906],
-    ],
-  )
-  pair(
-    6,
-    trial === 'south'
-      ? [approach[3], ...shoulder, ...back(lower)]
-      : [...lane, ...field, landing, ...reed, ...back(south)],
-    trial === 'south' ? [[1415, 860]] : [[653, 1251]],
-  )
-  pair(
-    8,
-    trial === 'north'
-      ? [ridge[4], ...slope, ...back(brink), approach[3], ...hill]
-      : [...north, ...back(slope), ...back(ridge)],
-    trial === 'north'
-      ? [[1348, 832]]
-      : [
-          [685, 272],
-          [1039, 422],
-        ],
-  )
-  return zones
+  return next
 }
-
-const natural = survey('none'),
-  northern = survey('north'),
-  southern = survey('south')
-
+let surveyed = -1
+let wagonCrossing = false
+let zones: Sector[] = []
 export function sectors(sites: readonly Site[]): readonly Sector[] {
-  return sites[6]?.x === 1508 ? southern : sites[8]?.x === 1508 ? northern : natural
+  const trial=sites.some(p=>Math.abs(p.x-MID.x)===180)
+  if (surveyed === atlas.seed && wagonCrossing===trial) return zones
+  wagonCrossing=trial
+  surveyed = atlas.seed
+  zones = sites.map((a,site)=>{
+    const bridge = site===2 || site===3
+    const d = a.x < MID.x ? -1 : 1
+    const bank = MID.x + d*BANK, edge = d < 0 ? 0 : FIELD.width
+    const half = (i:number) => i===2 ? 371 : 502
+    // The bank runs uninterrupted along the river, except at the keep
+    // and ferry which each own both of their landings.
+    const notch = (i:number) => {
+      const y = sites[i].y, x=MID.x + d*half(i)
+      return [{x:bank,y:y-103},{x,y:y-103},{x,y:y+103},{x:bank,y:y+103}]
+    }
+    let outline = bridge ? [
+      {x:MID.x-half(site),y:a.y-103},{x:MID.x+half(site),y:a.y-103},
+      {x:MID.x+half(site),y:a.y+103},{x:MID.x-half(site),y:a.y+103}
+    ] : [
+      {x:edge,y:0},{x:bank,y:0},...notch(2),...notch(3),
+      {x:bank,y:FIELD.height},{x:edge,y:FIELD.height}
+    ]
+    if (!bridge) for (const b of sites)
+      if (a!==b && (b.x-MID.x)*d>0) outline=clip(outline,a,b)
+    const posts = bridge
+      ? [{x:a.x-297,y:a.y-62},{x:a.x+297,y:a.y-62}]
+      : [{x:a.x+(a.x<MID.x ? -1:1)*(site<6 ? 257:156), y:a.y-60}]
+    return {site,outline,posts}
+  })
+  return zones
 }

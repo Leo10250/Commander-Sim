@@ -67,27 +67,30 @@ test('focused damage rewards both contributors on a clear, including across the 
   }
 })
 
-test('waiting out the giants reopens the keep without giving out a clear reward', () => {
+test('an unresolved giant keeps the bridge closed long after its original deadline', () => {
   const { b, tick, giants } = bridge()
   b.wild.damage(giants[0], 9999, 0, false, true)
   b.event!.left = 0.03
   tick(2)
-  assert.equal(b.event, null)
-  assert.ok(!b.wild.guarded(2))
-  assert.equal(b.teams[0].aftermath?.cleared, false)
+  assert.equal(b.event!.remaining, 1)
+  assert.ok(b.wild.guarded(2))
+  assert.equal(b.teams[0].aftermath, undefined)
   assert.equal(b.teams[0].ward, 0)
-  assert.ok(!b.creatures.length)
-  assert.ok(!b.zones.length)
+  assert.deepEqual(b.creatures, [giants[1]])
 })
 
-test('featured setup warns of Blood Moon first and opens Giant Blockade at 1:36', () => {
+test('featured setup waits for the last caller before warning of giants', () => {
   const { b, game, tick } = field(40, {}, undefined, 351, true)
   b.wild.crisis()
   assert.equal(b.event!.name, 'blood')
   tick(15 * 60)
   assert.ok(b.event!.active)
   assert.ok(b.creatures.some((m) => m.kind === 'caller'))
-  tick(69 * 60)
+  game.tick = 100 * 60
+  tick(2)
+  assert.equal(b.event!.name, 'blood')
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(122)
   assert.equal(b.event!.name, 'giants')
   assert.ok(!b.event!.active)
   tick(12 * 60)

@@ -168,7 +168,7 @@ function project<U extends Unit>(
         terrain: routeKey(v),
         posture: posture(v, goal, old),
         party: partyKey(army, additions, h, id),
-        endpoint: Math.round(goal.x * 4) * 8192 + Math.round(goal.y * 4),
+        endpoint: Math.round(goal.x * 4) * 16384 + Math.round(goal.y * 4),
         landing: paired ? (v.sites[FERRY_SITE]?.raisedAt ?? 0) : 0,
       }
     }
@@ -274,7 +274,11 @@ export function verifyMission(b: Basin, s: Side, order: Assignment) {
     order.op,
     plan.route,
   )
-  if (preview.blocked || !sameObjective(preview.order, order) || preview.order.plan?.party !== plan.party)
+  // A change to a distant, unseen wall must not disclose its existence.
+  // The host still computes the route and checks all party and target details.
+  const checked = preview.order.plan
+  if (preview.blocked || !checked || checked.party !== plan.party ||
+      !sameObjective(preview.order, { ...order, plan:{...plan,terrain:checked.terrain} }))
     return
   return {
     goal: preview.goal,

@@ -26,6 +26,11 @@ export class Calendar {
     this.nextSmall = this.range(54, 66)
     this.nextLarge = Math.max(this.nextSmall + 102, this.range(154, 176))
   }
+  cleared(sec: number) {
+    // A long siege may have outlasted the next warning. Never replace it
+    // with a backlog of incidents on the same frame.
+    this.calm = Math.max(this.calm, sec + quiet)
+  }
   private range(a: number, b: number) {
     return a + Math.floor(this.roll() * (b - a + 1))
   }

@@ -1,3 +1,4 @@
+import { RANKS } from '../src/game/skillRules'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
@@ -160,7 +161,7 @@ test('a saturated siege also transports a full release history, timers and the t
     const t = b.teams[s]
     // Legal public progression in the same oversized state. A change of
     // transport format cannot make a spent or temporary charge reappear.
-    b.earn(game.heroes[s], 36, 'discovery')
+    b.earn(game.heroes[s], RANKS[2], 'discovery')
     t.bashStyle = 'thrust'
     t.styleAt = game.tick + 300
     t.riposte = game.tick + 90
@@ -172,6 +173,7 @@ test('a saturated siege also transports a full release history, timers and the t
     const wagon = b.sites[s + 6]
     const riders = Array.from({ length: 6 }, (_, i) => 1450 + i)
     Object.assign(wagon, {
+      name: 'wagon',
       owner: s,
       spent: true,
       raisedAt: game.tick - 60,

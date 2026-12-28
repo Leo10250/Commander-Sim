@@ -15,9 +15,11 @@ import {
   type Frame,
   type Side,
 } from '../game/model'
-import { t } from '../i18n'
+import { t, zh } from '../i18n'
+import { worldName } from '../game/atlas'
 import { online } from '../game/map'
 import { TYPES, duration } from '../game/content'
+import { visibility, sight } from '../game/vision'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
@@ -102,7 +104,7 @@ export class Hud {
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
-      ${size?supplyMarkup(side,me):''}</div>`
+      ${size?supplyMarkup(side,me):''}${size&&side!==me?'<div id="field-intel"><strong></strong><i><b></b></i><span></span><small></small></div>':''}</div>`
     this.root.innerHTML = `<div class="scoreboard">
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
         ${size?'<section id="supply-info" class="plate" hidden></section>':''}
@@ -161,6 +163,7 @@ export class Hud {
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
+    const intel = size ? find('#field-intel') : null
     const counts = SIDES.map((s) => find('.team.' + team(s) + ' .count'))
     const supply = size
       ? SIDES.map((s) => ({
@@ -270,6 +273,25 @@ export class Hud {
           text(era[s].points,join(t('camp')+' '+pct(f.camps[s]/CAMP_HP),cause))
           era[s].points.classList.toggle('breach',!!cause)
         }
+        if(intel) {
+          const known=local.sightedAt!==undefined
+          const visible=visibility(f,me,CAMPS[enemy])===2
+          intel.parentElement!.classList.toggle('under-fog',!visible)
+          if(!visible){
+            const grid=sight(f,me)
+            let seen=0
+            for(const n of grid)if(n)seen++
+            const percent=Math.round(100*seen/grid.length)
+            text(intel.querySelector('strong')!,worldName(zh)+' · '+percent+say('% explored','% 已探索'))
+            const bar=intel.querySelector('b')!
+            bar.style.width=percent+'%'
+            text(intel.querySelector('span')!,known?say('Enemy camp marked on M','敌营已在地图标记'):
+              say('Enemy camp hidden','敌营位置未知'))
+            const scouts=local.squads.filter(q=>q?.scout).length
+            text(intel.querySelector('small')!,scouts?say('Scouting parties · ','侦察队 · ')+scouts:
+              say('M · Send scouts into the fog','M · 派斥候探索迷雾'))
+          }
+        }
         this.progress?.update(f)
         this.office?.update(f)
         this.overview?.update(f,auto)
@@ -340,6 +362,7 @@ export class Hud {
         waiting ? '' :
         attacking ? t('strike') :
         risk >= 0 && view ? join(t(view.sites[risk].name), say('Under attack · Defend ›','遇袭 · 派队防守 ›')) :
+        view && !visibility(f,me,CAMPS[enemy]) ? '' :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
@@ -369,19 +392,22 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   g.fillRect(0, 0, 352, 184)
   g.fillStyle = '#f7d69055'
   g.fillRect(0, 82, 352, 20)
-  if (f.basin) miniDetails(g, f.basin, X, Y, me)
+  if (f.basin) miniDetails(g, f, X, Y, me)
   for (const s of SIDES) {
     g.fillStyle = s ? '#ff735d' : '#69bdff'
     for (const u of f.armies[s]) {
-      if (u.hp) g.fillRect(Math.round(u.x * X) - 2, Math.round(u.y * Y) - 2, 4, 4)
+      if (u.hp && (!f.basin || s === me || visibility(f, me, u) === 2)) g.fillRect(Math.round(u.x * X) - 2, Math.round(u.y * Y) - 2, 4, 4)
     }
     const c = CAMPS[s]
-    g.strokeStyle = f.exposed[s] ? '#ffe337' : '#101729'
+    const state = f.basin && s !== me ? visibility(f, me, c) : 2
+    if (!state) continue
+    if (state === 1) g.fillStyle = '#a28988'
+    g.strokeStyle = state === 2 && f.exposed[s] ? '#ffe337' : '#101729'
     g.lineWidth = 3
     g.fillRect(c.x * X - 10, c.y * Y - 10, 20, 20)
     g.strokeRect(c.x * X - 10, c.y * Y - 10, 20, 20)
   }
-  if(f.basin) ferryMarks(g,f.basin,X,Y,me)
+  if(f.basin) ferryMarks(g,f,X,Y,me)
   const post = f.heroes[me].post
   if (post) {
     const x = post.x * X,
@@ -400,7 +426,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   }
   for (const s of [foe(me), me]) {
     const h = f.heroes[s]
-    if (!h.hp) continue
+    if (!h.hp || (f.basin && s !== me && visibility(f,me,h) !== 2)) continue
     const x = h.x * X,
       y = h.y * Y
     g.beginPath()
@@ -415,7 +441,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.fill()
     g.stroke()
   }
-  if(selected){
+  if(selected && (!f.basin || visibility(f,me,selected))){
     const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
     g.save()
     g.translate(x,y)

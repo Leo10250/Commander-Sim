@@ -300,3 +300,13 @@
 }
 @keyframes unfurl { from { opacity:.1; transform:translateY(-6px) scale(.88) } 55% { transform:scale(1.04) } to { opacity:1; transform:none } }
 .reduced #hud.basin-hud #advance[data-kind] { animation:none }
+
+/* The rival's scoreboard becomes the expedition log while their base is out of view. */
+#field-intel{display:none}
+#app #hud .scoreboard .team.under-fog > :not(#field-intel){display:none!important}
+#hud .under-fog #field-intel{display:flex;flex-direction:column;justify-content:space-between;gap:.28em;height:100%;line-height:1.1;color:#dee8f3}
+#hud #field-intel strong{font-size:1.03em;color:#8cf4db}
+#hud #field-intel i{height:7px;background:#0c1728;box-shadow:0 0 0 1px #4c6479}
+#hud #field-intel b{display:block;min-width:3px;height:100%;background:linear-gradient(#91ffe6,#3db69e)}
+#hud #field-intel small{font-size:.94em;color:#ffdf91}
+#hud #field-intel span{font-weight:700}

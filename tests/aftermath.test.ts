@@ -29,21 +29,21 @@ test('the end report counts actual conversions and bite clears on the victim ban
   b.wild.bite(left[2], z)
   assert.equal(b.bites.length, 1)
   for (const f of packSeats(game).map(unpack)) assert.equal(f.basin!.teams[0].aftermath, undefined)
-  b.event!.left = 1 / 60
-  tick(2)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 1)
+  tick(120)
   assert.deepEqual(blue.aftermath, {
     name: 'blood',
     at: game.tick,
-    shelters: 0,
+    shelters: 1,
     outages: 0,
-    saved: 1,
+    saved: 2,
     turned: 1,
   })
-  assert.deepEqual(red.aftermath, { ...blue.aftermath, saved: 2, turned: 0 })
+  assert.deepEqual(red.aftermath, { ...blue.aftermath, shelters: 0, saved: 2, turned: 0 })
   assert.equal(b.bites.length, 0)
   for (const f of packSeats(game).map(unpack)) {
     language(false)
-    assert.match(aftermathText(f, 0), /During .*Bites cleared 1.*Turned 1/)
+    assert.match(aftermathText(f, 0), /During .*Bites cleared 2.*Turned 1/)
     language(true)
     assert.match(aftermathText(f, 1), /期间.*救回伤兵 2/)
     assert.doesNotMatch(aftermathText(f, 1), /丧尸/)
@@ -73,8 +73,8 @@ test('reports include only newly sheltered places and newly interrupted services
   b.land.disable(yard(1), 10)
   tick(4)
   assert.equal(red.aftermath, undefined)
-  b.event!.left = 1 / 60
-  tick(2)
+  for (const side of [0,1] as const) Object.assign(game.heroes[side], b.event!.points[side])
+  tick(358)
   assert.deepEqual(blue.aftermath, {
     name: 'storm',
     at: game.tick,
@@ -109,8 +109,8 @@ test('a ward saves a bitten troop without granting a second personal rescue', ()
   assert.equal(b.bites.length, 0)
   assert(u.hp > 0)
   assert.equal(blue.rescues, 0)
-  b.event!.left = 1 / 60
-  tick(2)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
   assert.equal(blue.aftermath!.saved, 1)
   assert.equal(blue.aftermath!.turned, 0)
 })
@@ -121,7 +121,7 @@ test('one latest event per seat is replaced on completion and clears in a new ba
     b.creatures = []
     b.wild.schedule(name, 0)
     tick(2)
-    b.event!.left = 1 / 60
+    Object.assign(b.event!, { remaining: 0, left: 1 / 60 })
     tick(2)
     const first = blue.aftermath!
     assert.equal(first.name, name)
@@ -129,7 +129,7 @@ test('one latest event per seat is replaced on completion and clears in a new ba
     b.wild.schedule('freeze', 0)
     tick(2)
     assert.equal(blue.aftermath, first)
-    b.event!.left = 1 / 60
+    Object.assign(b.event!, { remaining: 0, left: 1 / 60 })
     tick(2)
     assert.equal(blue.aftermath!.name, 'freeze')
     assert(first.at < blue.aftermath!.at)

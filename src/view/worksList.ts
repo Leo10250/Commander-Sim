@@ -62,7 +62,7 @@ export type Row = {
 export const roman = ['I', 'II', 'III', 'IV']
 export const own = (v: BasinView, s: Side, site: number) => site === -1 || v.sites[site]?.owner === s
 export function locations(v: BasinView, s: Side) {
-  return [-1, s, 4 + s, 2, 3, 5 - s, 1 - s].filter((i) => i < 0 || !!v.sites[i])
+  return [-1, s, 4 + s, 2, 3, 5 - s, 1 - s].filter((i) => i < 0 || !!v.sites[i] && (v.sites[i].owner===s || !!((v.teams[s].surveyed??0)&(1<<i))))
 }
 export function localSite(f: Frame, s: Side) {
   const b = f.basin!,

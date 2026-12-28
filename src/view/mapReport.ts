@@ -3,7 +3,9 @@ import { FERRY_SITE, landingPost } from '../game/ferry'
 import { PIERS } from '../game/map'
 import { type MissionPreview, retreatWarning } from '../game/mission'
 import { CAMP_HP, CAMPS, MID, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
-import { detail, t } from '../i18n'
+import { t } from '../i18n'
+import { visibility } from '../game/vision'
+import { objectiveText } from './objectiveText'
 import { impactText, raidText } from './disruption'
 import { aftermathText } from './aftermath'
 import { fieldName, localActivity, objective, ownerText, reward } from './expedition'
@@ -53,11 +55,12 @@ export function manpower(p: MissionPreview) {
   )
 }
 
-function nearby(f: Frame, p: Vec) {
+function nearby(f: Frame, p: Vec, s: Side) {
   const v = f.basin!
   let label = '',
     best = Infinity
   for (const [i, a] of v.sites.entries()) {
+    if (!visibility(f, s, a)) continue
     const d = dist2(p, a)
     if (d < best) {
       best = d
@@ -65,13 +68,14 @@ function nearby(f: Frame, p: Vec) {
     }
   }
   for (const [i, a] of CAMPS.entries()) {
+    if (!visibility(f, s, a)) continue
     const d = dist2(p, a)
     if (d < best) {
       best = d
       label = i === 0 ? say('West camp', '西岸主营') : say('East camp', '东岸主营')
     }
   }
-  return say('Near ' + label, '靠近' + label)
+  return label && best < 650 ** 2 ? say('Near ' + label, '靠近' + label) : ''
 }
 
 export function eventAdvice(f: Frame, s: Side, point: Vec) {
@@ -79,7 +83,7 @@ export function eventAdvice(f: Frame, s: Side, point: Vec) {
   if (!e) return ''
   const here = e.points.find((p) => dist2(p, point) < 1)
   const p = here ?? e.points[s] ?? e.points[0]
-  if (!p) return join(say('Tracks fighters', '追踪战士'), detail(e.name))
+  if (!p) return objectiveText(e)
   const side =
     p.x < MID.x ? say('West bank', '西岸') : p.x > MID.x ? say('East bank', '东岸') : say('River', '河道')
   const road =
@@ -89,10 +93,10 @@ export function eventAdvice(f: Frame, s: Side, point: Vec) {
         ? say('North', '北路')
         : say('South', '南路')
   return join(
-    e.points.length > 2 && say('Two fronts per bank', '每岸两路'),
+    e.points.length > 1 && say('Click again to cycle targets', '再次点击切换目标'),
     side + ' · ' + road,
-    nearby(f, p),
-    detail(e.name),
+    nearby(f, p, s),
+    objectiveText(e),
   )
 }
 
@@ -101,7 +105,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     q = p.goal,
     site = v.sites[q.site],
     b = v.buildings[q.post]
-  if (site) {
+  if (site && visibility(f, s, site)) {
     const bonus = reward(f, s, q.site)
     return {
       label: join(
@@ -123,7 +127,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
           : '',
     }
   }
-  if (b) {
+  if (b && visibility(f, s, b)) {
     const impact = impactText(f, q.post)
     const risk =
       v.creatures.some((m) => m.hp && m.mark === q.post) ||
@@ -145,12 +149,12 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     }
   }
   for (const i of [s, foe(s)])
-    if (dist2(q, CAMPS[i]) < 1)
+    if (visibility(f, s, CAMPS[i]) && dist2(q, CAMPS[i]) < 1)
       return {
         label: join(
-          t('hp') + ' ' + pct(f.camps[i] / CAMP_HP),
-          f.exposed[i] ? say('Exposed', '已暴露') : say('Protected', '受保护'),
-          localActivity(f, i, -1),
+          visibility(f, s, CAMPS[i]) === 2 ? join(t('hp') + ' ' + pct(f.camps[i] / CAMP_HP),
+            f.exposed[i] ? say('Exposed', '已暴露') : say('Protected', '受保护'),
+            localActivity(f, i, -1)) : say('Last seen camp', '已探明主营'),
         ),
         benefit:
           s === i
@@ -166,7 +170,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     }
   const pier = PIERS.findIndex((x) => dist2(x, q) < 90 ** 2)
   return {
-    label: nearby(f, q),
+    label: nearby(f, q, s),
     benefit:
       pier >= 0
         ? v.sites[FERRY_SITE].owner === s

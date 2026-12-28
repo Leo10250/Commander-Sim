@@ -5,6 +5,8 @@ import { GIANT_OPEN_TICKS } from '../game/giants'
 import { householdDoor } from './homestead'
 import { sectors } from './territory'
 import { activity, resumeAt } from '../game/activity'
+import { visibility } from '../game/vision'
+import { mapFog, fireMarks } from './mapFog'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
@@ -718,7 +720,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)
     else text(p, -24, '◆', violet, 12)
   }
-  for (const id of new Set(v.creatures.map((m) => m.mark))) {
+  for (const id of new Set(v.creatures.filter(m => visibility(f,me,m) === 2).map((m) => m.mark))) {
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
   }
@@ -762,7 +764,8 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
 
 type BuildingName = Parameters<typeof techLevel>[0]
 
-export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Side) {
+export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) {
+  const v = f.basin!
   const dot = (p: Vec, color: string, r: number) => {
     const a = p.x * x,
       b = p.y * y
@@ -780,7 +783,7 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
   g.save()
   for (const { site, outline } of sectors(v.sites)) {
     const p = v.sites[site]
-    if (p.owner === -1 && !p.progress) continue
+    if (visibility(f, me, p) !== 2 || (p.owner === -1 && !p.progress)) continue
     const contested = p.contested || p.progress > 0
     g.beginPath()
     for (const v of outline) g.lineTo(v.x * x, v.y * y)
@@ -795,8 +798,15 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     g.stroke()
   }
   g.restore()
+  mapFog(g, f, me, g.canvas.width, g.canvas.height, true)
+  fireMarks(g, f, me, g.canvas.width, g.canvas.height, true)
   for (const p of v.sites) {
-    if (unclaimedRelic(v, me, p)) {
+    const state = visibility(f, me, p)
+    if (!state) continue
+    if (state === 1) {
+      dot(p, '#9db6c0', 4)
+      dot(p, ink, 2)
+    } else if (unclaimedRelic(v, me, p)) {
       g.save()
       g.translate(p.x * x, p.y * y)
       g.rotate(Math.PI / 4)
@@ -810,7 +820,7 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     } else dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
   }
   for (const b of v.buildings){
-    if(!b.hp)continue
+    if(!b.hp || b.vacant || visibility(f,me,b)!==2) continue
     const edge=edgeOf(b)
     if(!edge)dot(b,paint(b.owner),3)
     else if(solid(b)){
@@ -819,15 +829,16 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
       g.lineWidth=edge.gate?3:2;g.stroke()
     }
   }
-  for (const m of v.creatures) if (m.kind !== 'guard') dot(m, violet, 2.3)
-  for (const p of v.loot) dot(p, p.offer && p.owner===-1 ? violet: gold, 4)
+  for (const m of v.creatures) if (m.kind !== 'guard' && visibility(f,me,m) === 2) dot(m, violet, 2.3)
+  for (const p of v.loot) if (visibility(f,me,p) === 2) dot(p, p.offer && p.owner===-1 ? violet: gold, 4)
   for (const id of new Set(v.creatures.map((m) => m.mark)))
     if (v.buildings[id]?.owner === me) dot(v.buildings[id], danger, 4)
   const s = v.teams[me]
-  const route=(start:Vec,target:Vec,id:number,preview=false,corner?:Vec)=>{
+  const route=(start:Vec,target:Vec,id:number,preview=false,corner?:Vec,scouting=false)=>{
+    const accent = scouting ? '#7cffe5' : gold
     g.save()
     const x1=target.x*x,y1=target.y*y
-    g.strokeStyle=preview?'#fff9a8':gold
+    g.strokeStyle=preview?'#fff9a8':accent
     g.lineWidth=preview?4:2.5
     g.setLineDash([6,5])
     g.beginPath();g.moveTo(start.x*x,start.y*y)
@@ -835,11 +846,11 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
     g.lineTo(x1,y1);g.stroke()
     g.setLineDash([])
     g.fillStyle=ink;g.beginPath();g.arc(x1,y1,preview?17:14,0,tau);g.fill();g.stroke()
-    g.fillStyle=gold;g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
+    g.fillStyle=accent;g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
     g.fillText(String(id),x1,y1+7)
     g.restore()
   }
-  for (const [i,q] of s.squads.entries())if(q)route(q.center,q,i+1)
+  for (const [i,q] of s.squads.entries())if(q)route(q.center,q,i+1,false,undefined,q.scout)
   const aim=tactics.preview
   if(aim)route(aim.origin,aim.goal,aim.id,true,aim.corner)
   for (const p of [s.pin])
@@ -850,14 +861,29 @@ export function miniDetails(g: Brush, v: BasinView, x: number, y: number, me: Si
       g.strokeStyle = gold
       g.stroke()
     }
-  if(v.event)watch(g,v,v.event,x,y)
+  if (v.event) {
+    watch(g,v,v.event,x,y)
+    if (v.event.active) for (const point of v.event.points) {
+      g.save()
+      g.beginPath()
+      g.arc(point.x * x, point.y * y, 10, 0, tau)
+      g.strokeStyle = ink
+      g.lineWidth = 6
+      g.stroke()
+      g.strokeStyle = '#ffae6b'
+      g.lineWidth = 3
+      g.stroke()
+      g.restore()
+    }
+  }
 }
 // Draw after army pips so the landing direction stays legible in a crowd.
 // Only the raiding side can see its intended target past the landing.
-export function ferryMarks(g: Brush,v:BasinView,x:number,y:number,me:Side){
+export function ferryMarks(g: Brush,f:Frame,x:number,y:number,me:Side){
+  const v = f.basin!
   for(const s of SIDES){
     const t=v.teams[s],q=t.squads[t.sailing-1]
-    if(!q)continue
+    if(!q || (s !== me && visibility(f,me,q.center) !== 2))continue
     const a=PIERS[leaving(q)],d=PIERS[foe(leaving(q))],dir=Math.sign(d.x-a.x)
     const target=landingPost(v,s,q)
     g.save()

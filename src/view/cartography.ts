@@ -1,4 +1,7 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
+import { visibility } from '../game/vision'
+import { watchfires } from '../game/beacons'
+import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
 import { BANK, FROST, PIERS, fortification, producer } from '../game/map'
 import {
@@ -34,7 +37,8 @@ export type MapPoint = Vec & { site: number; post: number; camp?: Side }
 
 // Arrow navigation and pointer snapping use the same list. Always re-resolve
 // the resulting point against the host's actual destination before dispatch.
-export function mapPoints(v: BasinView, me: Side): MapPoint[] {
+export function mapPoints(f: Frame, me: Side): MapPoint[] {
+  const v = f.basin!
   const flags = v.sites.map((p, site) => ({ x: p.x, y: p.y, site, post: -1 }))
   const camps = SIDES.map((camp) => ({ ...CAMPS[camp], site: -1, post: -1, camp }))
   const posts = v.buildings.flatMap((p, post) =>
@@ -49,7 +53,8 @@ export function mapPoints(v: BasinView, me: Side): MapPoint[] {
   }
   posts.sort((a, b) => priority(a) - priority(b) || a.post - b.post)
   const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
-  return [...flags, ...camps, ...posts, ...piers]
+  const fires = watchfires().map(p => ({ ...p, site: -1, post: -1 }))
+  return [...flags, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))
 }
 
 export function nearestPoint(points: MapPoint[], point: Vec) {
@@ -92,9 +97,10 @@ export class CampaignMap {
       x: clamp((e.clientX - r.x) / r.width, 0, 1) * FIELD.width,
       y: clamp((e.clientY - r.y) / r.height, 0, 1) * FIELD.height,
     }
-    const points = mapPoints(f.basin!, this.me)
+    if (!visibility(f,this.me,at)) return at
+    const points = mapPoints(f, this.me)
     const hit = points[nearestPoint(points, at)]
-    if (dist2(hit, at) < clamp((18 * FIELD.width) / r.width, 32, 92) ** 2) return { x: hit.x, y: hit.y }
+    if (hit && dist2(hit, at) < clamp((18 * FIELD.width) / r.width, 32, 125) ** 2) return { x: hit.x, y: hit.y }
     return at
   }
   private icon(kind: Stamp, s: number, era: number) {
@@ -168,7 +174,8 @@ export class CampaignMap {
       break
     }
   }
-  private ground(v: BasinView) {
+  private ground(f: Frame) {
+    const v = f.basin!
     const g = this.g,
       pad = apron(false),
       k = LAND_SCALE
@@ -186,8 +193,9 @@ export class CampaignMap {
     g.fillStyle = '#182c3d32'
     g.fillRect(0, 0, this.w, this.h)
     for (const { site, outline } of sectors(v.sites)) {
-      const a = v.sites[site],
-        hot = disputed(a)
+      const a = v.sites[site]
+      if (visibility(f,this.me,a) !== 2) continue
+      const hot = disputed(a)
       const c = paint(a.owner)
       this.path(outline)
       g.closePath()
@@ -226,7 +234,9 @@ export class CampaignMap {
       g.strokeStyle = '#5ebcdf'
       g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y)
     }
+    const explored = mapFog(g, f, this.me, this.w, this.h)
     for (const p of v.buildings) {
+      if (visibility(f,this.me,p) !== 2) continue
       const wall = edgeOf(p)
       if (!wall || !solid(p)) continue
       this.path([wall.a, wall.b])
@@ -237,6 +247,7 @@ export class CampaignMap {
       g.strokeStyle = wall.gate ? gold : paint(p.owner)
       g.stroke()
     }
+    return explored
   }
   // Match the deck and pilings in the key. A second diamond makes a
   // pier indistinguishable from a yard in a monochrome view.
@@ -271,10 +282,11 @@ export class CampaignMap {
     g.fill()
     g.restore()
   }
-  private dangers(v: BasinView) {
-    const g = this.g
+  private dangers(f: Frame) {
+    const g = this.g, v = f.basin!
     for (const z of v.zones) {
       if (z.kind === 'arrow' || z.kind === 'shot' || z.kind === 'ward' || z.owner === this.me) continue
+      if (visibility(f, this.me, { x:z.tx, y:z.ty }) !== 2) continue
       const a = this.xy({ x: z.tx, y: z.ty })
       g.beginPath()
       g.arc(a.x, a.y, Math.max(4, (z.radius * this.w) / FIELD.width), 0, Math.PI * 2)
@@ -285,7 +297,7 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
-      if (!m.hp || m.kind === 'guard') continue
+      if (!m.hp || m.kind === 'guard' || visibility(f,this.me,m) !== 2) continue
       const a = this.xy(m)
       g.fillStyle = '#431944'
       g.fillRect(a.x - 2, a.y - 2, 5, 5)
@@ -331,13 +343,19 @@ export class CampaignMap {
       g.lineJoin = 'round'
     }
     this.labels = []
-    this.ground(v)
-    const k = clamp(Math.round(w / 21), 24, 58)
+    const explored = this.ground(f)
+    const k = clamp(Math.round(w / 27), 22, 48)
     for (const i of SIDES) {
       const a = this.xy(CAMPS[i])
-      g.drawImage(this.icon('capital', i, v.teams[i].era), a.x - k * 0.7, a.y - k * 0.9, k * 1.4, k * 1.5)
+      const seen = visibility(f,s,CAMPS[i])
+      if (seen) {
+        g.save()
+        if (seen === 1) g.globalAlpha = .62
+        g.drawImage(this.icon('capital', i, seen === 2 ? v.teams[i].era : 0), a.x - k * 0.7, a.y - k * 0.9, k * 1.4, k * 1.5)
+        g.restore()
+      }
       for (const u of f.armies[i]) {
-        if (!u.hp) continue
+        if (!u.hp || (i !== s && visibility(f,s,u) !== 2)) continue
         const a = this.xy(u),
           size = u.group && i === s ? 4 : 3
         g.fillStyle = ink
@@ -347,7 +365,7 @@ export class CampaignMap {
       }
     }
     for (const b of v.buildings) {
-      if (b.vacant || b.kind === 'wall' || b.kind === 'gate') continue
+      if (b.vacant || b.kind === 'wall' || b.kind === 'gate' || visibility(f,s,b) !== 2) continue
       const a = this.xy(b),
         n = clamp(k * 0.5, 13, 29)
       if (!b.hp) this.marker(b, '#a69989', 3)
@@ -363,7 +381,17 @@ export class CampaignMap {
       }
     }
     for (const b of v.sites) {
+      const seen = visibility(f,s,b)
+      if (!seen) continue
       const a = this.xy(b)
+      if (seen === 1) {
+        g.save()
+        g.globalAlpha = .65
+        g.drawImage(this.icon(b.name, -1, 0), a.x - k / 2, a.y - k * .78, k, k * 1.1)
+        g.restore()
+        this.marker(b, '#a1c1cf', 4, true)
+        continue
+      }
       g.drawImage(
         this.icon(
           b.name === 'wagon' && b.spent ? 'releasedWagon' : b.name,
@@ -378,8 +406,9 @@ export class CampaignMap {
       this.marker(b, paint(b.owner), 4, b.owner < 0)
       if (b.owner >= 0) this.flag(a, b.owner === s)
     }
-    for (const l of v.loot) this.marker(l, '#ffc564', 3, true)
-    this.dangers(v)
+    for (const l of v.loot) if (visibility(f,s,l) === 2) this.marker(l, '#ffc564', 3, true)
+    fireMarks(g, f, s, w, h)
+    this.dangers(f)
     const q = p.goal,
       boat = p.route === 'ferry',
       a = this.xy(q)
@@ -387,12 +416,14 @@ export class CampaignMap {
     for (const [j, d] of team.squads.entries())
       if (d) {
         const c = this.xy(d.center)
-        this.marker(d.center, paint(s), 9)
+        if (d.scout) this.line([d.center, d], cyan, false)
+        this.marker(d.center, d.scout ? cyan : paint(s), 9)
         g.fillStyle = ink
         g.fillText(String(j + 1), c.x, c.y)
       }
     if (!stale && p.units.length) {
-      this.line(r.walk.points, gold, !boat)
+      if (p.order.scout || !p.order.plan) this.line([p.origin, q], p.order.scout ? cyan : gold)
+      else this.line(r.walk.points, gold, !boat)
       if (r.ferry && p.passage) {
         this.line(
           [...r.ferry.gather.points, PIERS[p.passage.pier], r.ferry.landing, ...r.ferry.onward.points],
@@ -402,10 +433,10 @@ export class CampaignMap {
       }
       this.marker(p.origin, boat ? cyan : gold, 4)
     }
-    for (const pier of PIERS) this.pier(pier)
+    for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
-      if (!b.hp) continue
+      if (!b.hp || (i !== s && visibility(f,s,b) !== 2)) continue
       this.marker(b, paint(i), 8, true)
       this.marker(b, i === s ? '#ffffb5' : ink, 4, true)
     }
@@ -415,15 +446,25 @@ export class CampaignMap {
     g.strokeStyle = ink
     g.stroke()
     g.lineWidth = 3
-    g.strokeStyle = stale ? '#ff907c' : boat ? cyan : gold
+    g.strokeStyle = stale ? '#ff907c' : boat || p.order.scout ? cyan : gold
     g.stroke()
-    this.label(q, targetLabel(v, s, q), g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
+    if (p.order.scout) {
+      g.fillStyle = ink
+      g.fill()
+      g.fillStyle = cyan
+      g.fillText('?', a.x, a.y + 1)
+    }
+    const fire = chartFire(f, s, q)
+    const label = p.order.scout ? say('Scout here', '在此侦察') :
+      fire >= 0 ? say('Watchfire', '烽火台') :
+      !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
+    this.label(q, label, g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
     // A producer can be only one house away from a flag. Give the
     // selection ring priority over the secondary location captions.
     const margin = Math.max(11, k * 0.44) + 3
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
     for (const i of SIDES) {
-      if (dist2(q, CAMPS[i]) < 1) continue
+      if (dist2(q, CAMPS[i]) < 1 || !visibility(f,s,CAMPS[i])) continue
       this.label(
         CAMPS[i],
         i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营'),
@@ -432,16 +473,21 @@ export class CampaignMap {
       )
     }
     for (const [i, b] of v.sites.entries()) {
-      if (q.site === i || (w < 700 && i > 5 && !disputed(b))) continue
+      const seen = visibility(f,s,b)
+      if (!seen || q.site === i || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue
       this.label(
         b,
         w >= 830 ? fieldName(v, i) : t(b.name),
-        disputed(b) ? gold : paint(b.owner),
+        seen === 1 ? '#adc4d7' : disputed(b) ? gold : paint(b.owner),
         Math.round(k * 0.36),
       )
     }
+    if (w >= 640) for (const [i, beacon] of watchfires().entries())
+      if (i !== fire && visibility(f,s,beacon))
+        this.label(beacon, say('Watchfire', '烽火台'), lit(f,s,i) ? cyan : gold, 11)
     for (const b of v.buildings)
-      if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b))
+      if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b) && visibility(f,s,b) === 2)
         this.label(b, t(b.kind), paint(b.owner), 12)
+    return explored
   }
 }

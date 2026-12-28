@@ -199,7 +199,7 @@ export const LEGEND_COOLDOWN = 20 * 60
 export type RelicOffer = {
   choices: Pair<Legend>
   since: number
-  source: 'ruins' | 'battle' | 'expedition'
+  source: 'ruins' | 'battle'
 }
 export type Legacy = Vec & { id: Legend; family?: Family; since: number; cast: number; ready: number }
 export const DISCOVERIES = ['taming','arsenal','warband','lostArts','earthbreak','bloodRite'] as const
@@ -265,6 +265,8 @@ export const WARNINGS = [
 ] as const
 export type HazardKind = (typeof WARNINGS)[number]
 export const REWARDS = {
+  survey: 8,
+  watchfire: 6,
   capture: 15,
   defend: 10,
   build: 10,
@@ -367,8 +369,9 @@ export type MissionPlan = {
   posture: number
   landing: number
 }
-export type Assignment = Vec & {review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
+export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  scout?: true
   landingTarget?:number
   landingSerial?:number
   postSerial?:number
@@ -399,6 +402,10 @@ export type RenownSource = (typeof RENOWN_SOURCES)[number]
 export type Promotion = [at: number, gain: number, source: RenownSource]
 
 export type TeamView = {
+  explored?: string
+  surveyed?: number
+  fires?:number
+  sightedAt?: number
   outlook?: import('./disruption').Outlook
   raids?: import('./disruption').RaidReceipt[]
   muster?: import('./muster').MusterView
@@ -562,6 +569,11 @@ export type WorldEvent = {
   name: EventName
   serial: number
   stage: number
+  // The warning counts down. Once active, the event persists until the
+  // last objective falls. Only then does left count the short aftermath.
+  startedAt?: number
+  remaining?: number
+  hold?: number[]
   left: number
   active: boolean
   route: number
@@ -577,6 +589,7 @@ export type BattleRecord = {
   setback?: {at:number; site:number; from:number; to:number}
 }
 export type BasinView = {
+  worldSeed?: number
   record?:Pair<BattleRecord>
   teams: Pair<TeamView>
   sites: Site[]

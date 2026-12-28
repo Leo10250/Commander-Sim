@@ -164,10 +164,8 @@ export function lobby(s: Setup, auto: boolean) {
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
       <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
-      ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['crisis', 'giants', 'blood', 'intro', 'randomEvent', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Awakening', '文明觉醒')}</b> ${(s.solo ? s.drill==='crisis' : s.growth)
-        ? say('Civilization by 0:12 · Relic by 0:24 · H casts their combined power.', '12 秒内选择文明，24 秒内发现奇珍，按 H 施放组合技能。')
-        : say('Claim ruins or a shrine, or hunt bosses. H unleashes your power.', '占领遗迹或圣坛，或猎杀首领。觉醒后按 H 施放专属技能。')}</p>` : ''}
+      ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
+      ${s.size ? `<p class="relic-hint"><b>◆ ${say('Uncharted lands', '未知大陆')}</b> ${say('M opens the map. Send scouts into the fog. Claim a shrine or ruins for a relic. Events last until resolved.', '按 M 打开地图，派斥候探路。占领圣坛或遗迹获得奇珍。世界事件需亲自化解。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,

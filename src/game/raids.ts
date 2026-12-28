@@ -44,15 +44,6 @@ export class Graveyards {
   }
   entries(b: Basin, event: WorldEvent) {
     const points = eventPoints(event.name, event.route)
-    if (event.name === 'eruption') {
-      // A vent opens at each commander's last reported position. It is
-      // fixed in the world for the entire warning and the eruption.
-      return SIDES.map((s) => {
-        const h = b.game.heroes[s]
-        const p = h.hp ? h : (b.units(s).find((u) => u.hp) ?? h)
-        return { x: p.x, y: p.y }
-      })
-    }
     if (event.name !== 'blood') return points
     // Pinch the central crossing from both banks. A recent battlefield
     // can pull the horde along its bank, but never into a starting camp.
@@ -95,19 +86,22 @@ export function ground(b: Basin, p: Vec) {
 export function hazard(b: Basin, event: WorldEvent, beat: number) {
   const { name } = event
   const boss = name === 'boss'
-  if (event.left < (name === 'eruption' ? 5.5 : 2)) return
+  if (event.remaining === 0) return
   if (!boss && name !== 'storm' && name !== 'eruption') return
   const source = boss ? b.creatures.find((m) => m.kind === 'overlord' && m.hp) : undefined
   if (boss && !source) return
   const level = tier(threatSize(b.game, event))
   for (const s of SIDES) {
+    // The two hazardous anchors can be sealed independently. Never use
+    // a player's location as a publicly announced event marker.
+    const ring = event.points.find(p => (p.x < MID.x ? 0 : 1) === s)
+    if (!boss && !ring) continue
     const h = b.game.heroes[s]
     const army = b.units(s).filter((u) => u.hp && !TYPES[u.kind].air)
     const lava = name === 'eruption'
-    const ring = event.points[s]
     const dx = sign(s) * Math.sin(beat * 2.41) * 76
     const dy = Math.cos(beat * 2.41) * 76
-    const target = lava
+    const target = ring && (lava || (!boss && beat % 2 === 0))
       ? { x: ring.x + dx, y: ring.y + dy }
       : h.hp && beat % 2
         ? h

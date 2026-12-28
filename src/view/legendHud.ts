@@ -30,7 +30,6 @@ function choice(offer: RelicOffer, side: Side, primary: Family | null) {
   const source = {
     ruins: say('Sacred site', '圣地'),
     battle: say('Spoils of war', '战场奇珍'),
-    expedition: say('Expedition', '远征队'),
   }[offer.source]
   const paths = offer.choices.map((id, i) => {
     const { name, trait, power, effect } = details(id)

@@ -18,8 +18,6 @@ function draw(seed: number) {
   return deck
 }
 
-export const SCOUTS_RETURN = 24 * 60
-
 export class Legacies {
   private readonly deck: Legend[]
   constructor(
@@ -59,10 +57,6 @@ export class Legacies {
       now = this.b.game.tick
     if (t.legend) {
       if (now % 30 === 0) this.muster(s, t.legend.id)
-    } else if (!t.relic && this.scenario.crisis && now >= SCOUTS_RETURN) {
-      // The featured match guarantees a first look without asking players
-      // to abandon the river fight. Other scenarios require a field find.
-      this.offer(s, 'expedition')
     }
   }
 

@@ -108,18 +108,18 @@ class Guidance {
       const competes=reservedMajor(prize)&&team.crew>=0&&!team.native
       return offer('salvage',join(t(prize.kind),competes?say('F delays your own major','按 F 将推迟己方主力出战'):say('Tap F and cover the crew','轻按 F 并掩护回收人员')),prize)
     }
-    if (f.exposed[e] && allow('breach')) {
+    if (team.sightedAt!==undefined && f.exposed[e] && allow('breach')) {
       // The centre banner already reports the opening. Give the remaining
       // main force a concrete next step, and stop prompting after the order.
       if (h.order === 'charge' || !f.armies[s].some(u => u.hp && !u.group && !(team.pin && u.kind && isSupport(u.kind)))) return ''
       return offer('breach', say('3 sends your main force to their camp','按 3 令主力直取敌营'), CAMPS[e])
     }
-    if (v.teams[e].major>=0 && allow('threat')) {
+    if (v.teams[e].major>=0 && f.armies[e][v.teams[e].major]?.hp && allow('threat')) {
       if(this.lastId==='threat' && f.tick-this.lastTip>420) learned('threat')
       else return offer('threat', say('Enemy major · Dodge marked hits','敌方主力已出战 · 闪避攻击标记'))
     }
     const near = closest(h, v.sites.filter(p=>town(p) && p.owner!==s && dist2(h,p)<(SITE_RADIUS+41)**2))
-    const first=near??closest(h,v.sites.filter(p=>p.owner!==s && keyVillage(p)))
+    const first=near??closest(h,v.sites.filter((p,i)=>p.owner!==s && keyVillage(p) && ((team.surveyed??0)&(1<<i))))
     if(first && allow('village')) {
       const inside=first.inside?.[s]??0
       const text=near?(first.guarded?say('Defeat the guards','击败守卫'):first.contested?say('Clear enemy defenders','消灭守军'):

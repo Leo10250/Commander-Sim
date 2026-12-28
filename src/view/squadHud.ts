@@ -1,4 +1,5 @@
 import './expedition.css'
+import { visibility } from '../game/vision'
 import { thumbnail } from './scenery'
 import { fieldName, localActivity, reward, travel } from './expedition'
 import { landingPost } from '../game/ferry'
@@ -74,6 +75,7 @@ export function squadMarkup() {
 }
 export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
+  if (!visibility(f, s, q)) return say('Uncharted', '未知区域')
   if (q.site >= 0) return fieldName(f.basin!, q.site)
   if (q.post >= 0) return t(f.basin!.buildings[q.post].kind)
   if (dist2(q, CAMPS[s]) < 70 ** 2) return say('Our camp', '己方主营')
@@ -85,7 +87,7 @@ function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
     v = f.basin!
   const site = v.sites[goal.site],
     post = v.buildings[goal.post]
-  const home = dist2(goal, CAMPS[s]) < 70 ** 2 ? s : dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
+  const home = p.order.scout ? undefined : dist2(goal, CAMPS[s]) < 70 ** 2 ? s : dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
   const art =
     goal.mission === 'return'
       ? undefined
@@ -114,6 +116,7 @@ export function squadComposition(p: TacticalPreview) {
   )
 }
 export function missionOutcome(p: TacticalPreview) {
+  if (p.order.scout) return say('Scout for 4s, then return', '侦察 4 秒后归队')
   if (p.goal.mission === 'return') return say('Rejoin your main force', '返回主力部队')
   if (p.goal.mission === 'raid') {
     const limit = RAID_RETURN.percent + '%', delay = RAID_RETURN.after / 60
@@ -133,7 +136,7 @@ export function squadNews(f: Frame, s: Side, news: SquadNews) {
   const team = f.basin!.teams[s], squad = team.squads[news.id - 1]
   const event =
     news.event === 'ordered' && squad
-      ? team.sailing === news.id
+      ? squad.scout ? say('Scouts away', '侦察队已出发') : team.sailing === news.id
         ? team.ferry > 0
           ? say('Boarding · Hold ferry', '登船中 · 守住渡口')
           : join(say('To pier', '前往码头'), say('Party ', '小队 ') + squad.left)
@@ -206,7 +209,7 @@ export class SquadHud {
         q && low
           ? '! ' + say('Return ≤' + retreatAt(q), '≤' + retreatAt(q) + '人归队')
           : q
-          ? sailing
+          ? q.scout ? join(say('Scouts', '侦察队'),squadState(q.state)) : sailing
             ? t1.ferry > 0
               ? t('ferry') + ' ' + Math.ceil(t1.ferry) + t('sec')
               : say('To the pier', '前往码头')
@@ -222,7 +225,7 @@ export class SquadHud {
       )
       write(e.children[2], q ? q.left + '/' + q.start : '＋')
       const warning = q && low ? retreatText(q) : ''
-      e.title = q ? join(missionName(q.mission), goal || squadTarget(f, s, q), squadState(q.state), warning) : ''
+      e.title = q ? join(q.scout ? say('Scouts', '侦察队') : missionName(q.mission), goal || squadTarget(f, s, q), squadState(q.state), warning) : ''
       e.setAttribute(
         'aria-label',
         t('squad') +
@@ -231,7 +234,7 @@ export class SquadHud {
           (sailing
             ? ' ' + t('sail') + ' · ' + goal
             : q
-              ? ' ' + missionName(q.mission) + ' ' + squadTarget(f, s, q)
+              ? ' ' + (q.scout ? say('Scouts', '侦察队') : missionName(q.mission)) + ' ' + squadTarget(f, s, q)
               : '') +
           (warning ? ' · ' + warning : ''),
       )
@@ -244,9 +247,9 @@ export class SquadHud {
     const [header, goal, size, effect, options, alert, footer] = this.preview.children
     const recall = p.goal.mission === 'return',
       increase = p.op === 'reinforce'
-    const adding = !p.existing || increase
+    const adding = (!p.existing || increase) && !p.order.scout
     const warn = p.ground < p.needed
-    const title = increase ? say('Reinforce', '增援') : missionName(p.goal.mission)
+    const title = p.order.scout ? say('Scout', '侦察') : increase ? say('Reinforce', '增援') : missionName(p.goal.mission)
     const selected = t1.squads[p.id - 1]
     const site = p.goal.site
     const block = tactics.blocked
@@ -270,9 +273,9 @@ export class SquadHud {
     )
     const [composition, flight, job, hint] = effect.children
     write(composition, squadComposition(p) || t('noSquad'))
-    write(flight, join(travel(p), p.remaining + say(' stay with main force', ' 人留在主力')))
+    write(flight, join(p.order.scout ? say('Wide vision', '广阔视野') : travel(p), p.remaining + say(' stay with main force', ' 人留在主力')))
     write(job, missionOutcome(p))
-    const detail = site < 0 ? '' : localActivity(f, s, site) || reward(f, s, site).benefit
+    const detail = site < 0 || visibility(f,s,p.goal) !== 2 ? '' : localActivity(f, s, site) || reward(f, s, site).benefit
     write(hint, detail)
     ;(hint as HTMLElement).hidden = !detail
     ;(options as HTMLElement).hidden = !tactics.more
@@ -289,7 +292,7 @@ export class SquadHud {
     back.setAttribute('aria-pressed', String(recall))
     const caution =
       block === 'slot'
-        ? say('Pick a squad to retarget · 1–3', '请先选队再更改目标 · 1–3')
+        ? p.order.scout ? say('Scouts need a free squad', '侦察需要空闲小队') : say('Pick a squad to retarget · 1–3', '请先选队再更改目标 · 1–3')
         : block === 'changed'
           ? say('Changed · Choose a target or squad again', '情况有变 · 请重选目标或小队')
           : block === 'pending'

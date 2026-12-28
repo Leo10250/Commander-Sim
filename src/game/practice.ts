@@ -3,7 +3,7 @@ import { RouteAtlas } from './routes'
 import { futileRaid, planRaid, threatenedProducer } from './strategy'
 import { treats } from './care'
 import type { Basin } from './basin'
-import { CAMPS, CAMP_HP, HERO_HP, MID, dist2, type Input, type Vec, type Order } from './model'
+import { CAMPS, CAMP_HP, HERO_HP, MID, FIELD, clamp, dist2, type Input, type Vec, type Order } from './model'
 import { lineageOptions } from './lineage'
 import { FAMILIES, PATHS, TYPES, type Plot } from './content'
 import {
@@ -107,6 +107,33 @@ export class Practice {
     }
     return candidates.sort((a, c) => score(a) - score(c))[0]
   }
+  // Sweep the two frontiers without knowing which trails end at a relic
+  // or where the rival camp is. Recon parties cover a flank independently.
+  private sweep=0
+  private waypoint?:Vec
+  private changed=0
+  private explore() {
+    const b=this.b,h=b.game.heroes[1], map=b.survey[1]
+    if(this.waypoint && !map.known(this.waypoint) && b.game.tick-this.changed<38*sec)return this.waypoint
+    const west=[650,1460,2210,3000]
+    if(this.route)west.reverse()
+    const trail=[
+      {x:home.x-950,y:clamp(home.y,945,FIELD.height-945)},
+      {x: MID.x+720,y:home.y},
+      {x: MID.x+240,y:MID.y},
+      {x: MID.x-440,y:MID.y},
+      {x:1590,y:MID.y},
+      ...west.map(y=>({x:600,y})),
+    ]
+    for(let i=0;i<trail.length;i++){
+      const at=trail[this.sweep++%trail.length]
+      if(!map.known(at)){
+        this.changed=b.game.tick
+        return this.waypoint=at
+      }
+    }
+    return {x:600,y:h.y>MID.y?730:FIELD.height-730}
+  }
   private decide() {
     const b = this.b,
       g = b.game,
@@ -141,12 +168,14 @@ export class Practice {
     const billet = v.owner === 1 && (v.contested || (v.evacuation && v.evacuation.clear === undefined))
     const threat = danger?.hp && danger.owner === 1 && danger.x > MID.x ? danger : billet ? v : null
     const warning = b.event && !b.event.active && majorEvent(b.event.name)
+    const seen=b.survey[1]
     const marching = b.creatures.find(
-      (m) => m.hp && m.x > MID.x && m.mark >= 0 && b.buildings[m.mark]?.owner === 1,
+      (m) => m.hp && seen.live(m) && m.x > MID.x && m.mark >= 0 && b.buildings[m.mark]?.owner === 1,
     )
     const emergency =
       !!invader && (g.exposed[1] || g.camps[1] < CAMP_HP * 0.68 || h.x > MID.x - 140 || enemies < 2)
-    const finishing = g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
+    const found=seen.known(enemy)
+    const finishing = found && g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
     const major = b.units(1)[t.major]
     const hurt = !!major?.hp && major.hp < TYPES[major.kind].hp * 0.36
     const ratio = n / Math.max(cohort, 1)
@@ -199,7 +228,7 @@ export class Practice {
         this.launched = tick
         this.pushUntil = tick + 44 * sec
         this.contact = -1
-        this.move('counter', threat ?? b.sites[0])
+        this.move(found?'counter':'expand', threat ?? (found?enemy:this.explore()))
       }
       return
     }
@@ -214,8 +243,8 @@ export class Practice {
       this.move('defend', invader ?? threat ?? marching!)
       return
     }
-    if (tick < this.pushUntil) {
-      this.move('counter', h.x > b.sites[0].x + 135 && b.sites[0].owner !== 1 ? b.sites[0] : enemy)
+    if (found && tick < this.pushUntil) {
+      this.move('counter', seen.live(b.sites[0]) && h.x > b.sites[0].x + 135 && b.sites[0].owner !== 1 ? b.sites[0] : enemy)
       return
     }
     const projects = choices(b, 1, false)
@@ -234,7 +263,7 @@ export class Practice {
       !t.household && !provoked && !warning && ratio >= 0.52
         ? b.sites.find(
             (p, i) =>
-              p.name === 'wagon' &&
+              seen.live(p) && p.name === 'wagon' &&
               !p.spent &&
               p.x > MID.x &&
               t.candidates?.[i]?.ready &&
@@ -242,22 +271,31 @@ export class Practice {
               dist2(h, p) < (this.route ? 1250 : 700) ** 2,
           )
         : undefined
+    const relic = !t.relic && !t.legend && b.sites.find(p=>seen.known(p) && (p.name==='ruins'||p.name==='shrine') && !p.spent && p.x>MID.x)
+    const event=b.event
+    const targets=event?.active && event.remaining ? event.points.filter((_,i)=>(event.hold?.[i]??0)<1) : []
+    const target=targets.sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
     if (tick - this.builtAt < sec && this.state === 'prepare') return
     if (!provoked && t.available && repair && tick - this.builtAt > 4 * sec && time < 300) {
       this.move('prepare', repair)
-    } else if (v.owner !== 1 && time < 57) {
+    } else if (seen.live(v) && v.owner !== 1 && time < 57) {
       this.move('expand', v)
     } else if (build && t.available && time < 49) {
       this.move('prepare', build)
     } else if (wagon && time < 59 && t.supply.active) {
       this.move('expand', wagon)
-    } else if (out.owner !== 1 && time < 85) {
+    } else if (relic && !provoked && time < 147){
+      this.move('expand',relic)
+    } else if (target && time>55 && !provoked && !finishing && n>5 &&
+        (time<145 || dist2(h,target)<1600**2 || Math.floor(time/35)%3===0)){
+      this.move('defend',target)
+    } else if (seen.live(out) && out.owner !== 1 && time < 85) {
       this.move('expand', out)
     } else if (t.available && work('tower', 5) && time < 85) {
       this.move('prepare', work('tower', 5)!)
-    } else if (t.era < 3 && time < 148) {
-      const cross = b.sites[this.route ? 2 : 3]
-      this.move('expand', cross.owner === 1 ? b.sites[this.route ? 9 : 7] : cross)
+    } else if (!found || time<113) {
+      const settlement=b.sites.find(p=>seen.live(p) && p.owner!==1 && ['ashwick','bramble','outpost','keep'].includes(p.name))
+      this.move('expand',settlement??this.explore())
     } else if (warning && !this.delayed && ratio < 0.66 && t.supply.active && h.x > MID.x) {
       this.delayed = true
       this.defendUntil = tick + 12 * sec
@@ -265,8 +303,8 @@ export class Practice {
     } else if (h.x < enemy.x + 458 || g.exposed[0] || time > 310 || (b.sites[0].owner === 1 && time > 148)) {
       this.move('siege', enemy)
     } else {
-      const supply = b.buildings.find((p) => p.owner === 0 && p.kind === 'barracks' && p.hp && p.x < MID.x)
-      this.move('assault', time < 208 ? (supply ?? b.sites[0]) : enemy)
+      const supply = b.buildings.find((p) => p.owner === 0 && seen.live(p) && p.kind === 'barracks' && p.hp && p.x < MID.x)
+      this.move('assault', time < 208 && supply ? supply : enemy)
     }
   }
   private issue(cmd: Input) {
@@ -276,6 +314,7 @@ export class Practice {
       tick = g.tick,
       cohort = b.cohort(1),
       t = b.teams[1]
+    const seen=b.survey[1]
     const pressured = this.withdrawing || this.state === 'defend'
     const mustRecall =
       t.squads.some(Boolean) && (this.withdrawing || b.strengths[1] < cohort * 0.17 || g.exposed[1])
@@ -331,6 +370,11 @@ export class Practice {
       this.builtAt = tick
       return
     }
+    if(!pressured && !t.squads[1] && tick>3*sec && b.strengths[1]>12 && !t.legend && !t.relic) {
+      const north={x:FIELD.width-1480,y:295}, south={x:FIELD.width-1480,y:FIELD.height-295}
+      const aim=(this.route?[north,south]:[south,north]).find(p=>!seen.known(p))
+      if(aim){cmd.dispatch={...aim,slot:2,scout:true,share:10,op:'create'}; return}
+    }
     const prior = t.squads[0]
     if (prior && futileRaid(b, 1, prior)) {
       cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }
@@ -345,9 +389,9 @@ export class Practice {
       }
       if (prior || this.resting || this.state === 'siege') return
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
-      if (!warning && tick - this.lastRaid > 70 * sec) {
+      if (!warning && seen.known(enemy) && tick - this.lastRaid > 70 * sec) {
         const raid = planRaid(b, 1, this.atlas)
-        if (raid) {
+        if (raid && seen.live(raid)) {
           this.lastRaid = this.lastSquad = tick
           cmd.dispatch = raid
           return
@@ -360,7 +404,7 @@ export class Practice {
         b.sites.find(
           (p, i) =>
             p.x > MID.x &&
-            p.name === 'wagon' &&
+            seen.live(p) && p.name === 'wagon' &&
             !p.spent &&
             p !== this.objective &&
             t.candidates?.[i]?.ready &&
@@ -370,6 +414,13 @@ export class Practice {
             (!g.heroes[0].hp || dist2(g.heroes[0], p) >= SITE_RADIUS ** 2),
         )
       const site = warning ? b.sites[1] : wagon || b.sites[this.route ? 3 : 2]
+      if(!seen.live(site)){
+        if(!warning && !seen.known(enemy)){
+          cmd.dispatch={x:MID.x+108,y:MID.y,slot:1,share:10,scout:true,op:'create'}
+          this.lastSquad=tick
+        }
+        return
+      }
       if (!warning && site.owner === 1) return
       const at = site
       const goal = destination(b, 1, h, b.units(0), at)

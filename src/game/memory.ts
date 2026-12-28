@@ -1,3 +1,4 @@
+import {visibility} from './vision'
 // Read-only client notebook. Save stable content keys, never a snapshot,
 // a loadout, another player's intentions, or anything used by the host.
 import { BEASTS, DEFENSES, ECONOMY, DISCOVERIES, FAMILIES, KINDS, LEGENDS, PATHS, SITE_NAMES, TECHNIQUES, isProject } from './content'
@@ -55,7 +56,7 @@ export class Memory {
     const shown = (p: Vec) => {
       const x = ox + p.x * z,
         y = oy + p.y * TILT * z
-      return x >= 0 && x < width && y >= 0 && y < height
+      return x >= 0 && x < width && y >= 0 && y < height && visibility(f,side,p)===2
     }
     this.add('camp')
     for (const p of v.sites) if (p.owner === side || shown(p)) this.add(p.name)

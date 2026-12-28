@@ -41,15 +41,15 @@ export const phrases = {
   paused: ['Paused', '已暂停'],
   practice: ['Practice', '练习模式'],
   private: ['Online battle', '联机对战'],
-  arena: ['Alder Basin', '桤木谷地'],
+  arena: ['The Unknown World', '未知世界'],
   size: ['Soldiers per side', '每方士兵人数'],
   duel: ['Duel', '单挑'],
   duelName: ['Commander duel', '统帅对决'],
   armyName: ['Camp assault', '突袭主营'],
   objectiveDuel: ['Defeat the rival commander in a single life.', '一命定胜负，击败敌方统帅。'],
   objectiveArmy: [
-    'Lead ground troops into the ring and destroy their camp.',
-    '带地面兵进入敌营圈内，摧毁主营。',
+    'Scout the fog. Find and destroy the enemy camp.',
+    '派遣斥候，探索迷雾，找到并攻破敌营。',
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
@@ -181,7 +181,7 @@ export const phrases = {
   ],
   flagPlaced: ['Flag planted · 2 moves it', '已插旗 · 再按 2 移旗'],
   followSent: ['Guard my flank!', '跟我来，迎击附近的敌人！'],
-  chargeSent: ['Charge the enemy camp!', '主力冲锋，直取敌营！'],
+  chargeSent: ['Charge! Scout ahead until the camp is found.', '全军突进！发现敌营后直取大本营。'],
   ordersTip: [
     'Tap 1 to gather the main force. Hold 1 to recall everyone. Shift marches. 2 holds here with 20% less damage from troop strikes. 3 charges. 4 pins ranged support while the front line advances.',
     '短按 1 召回主力，长按 1 全军归队。按住 Shift 与步兵同速行军。按 2 驻守，防区内来自士兵的伤害降低 20%。按 3 冲锋，按 4 让远程部队留守掩护。',

@@ -17,7 +17,8 @@ const encounters = [
 ] as const
 function trigger(k: Unearthed, s: Side, shared = false) {
   const [event, unit] = encounters.find((a) => a[2] === k)!
-  const f = field(40, {}, undefined, 4),
+  // Seed 2 puts ruins at both southern exploration slots.
+  const f = field(40, {}, undefined, 2),
     { b, game, tick } = f
   b.creatures = []
   const hero = game.heroes[s]
@@ -86,7 +87,7 @@ for (const s of SIDES) {
       assert.equal(r.last, k)
       assert.equal(team.asset, tokens[k])
       assert.equal(team.major, -1)
-      assert.equal(team.points - points, 10)
+      assert.equal(team.points - points, 5)
       assert(!team.primary && !team.path && !team.secondary && !team.phase)
       assert(!team.native)
       assert.equal(game.army.count(hero), 40)
@@ -229,8 +230,8 @@ test('only participants can trade a Blood Moon aura, once, regardless of era', (
     tick(2)
     const mob = b.creatures.find((m) => m.kind === 'zombie')!
     for (const side of SIDES) b.wild.damage(mob, 1, side)
-    b.event!.left = 0.02
-    tick(2)
+    for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+    tick(120)
     const list = SIDES.map((side) => offers(b, side, game.tick))
     assert(list.every((l) => l[0]?.kind === 'bloodRite'))
     const t = b.teams[s],

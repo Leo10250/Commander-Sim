@@ -1,3 +1,4 @@
+import { configureWorld, travelFactor } from './atlas'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
@@ -151,6 +152,7 @@ export class Battle {
     this.growth = scenario?.growth === true
     this.size = size
     this.round = round
+    if (scenario && size) configureWorld(scenario.seed)
     this.army = new Army(size, !!scenario && !!size, this.growth)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
     if (scenario && size) this.basin = new Basin(this, scenario)
@@ -695,7 +697,7 @@ export class Battle {
         this.basin?.constrain(h,h.side)
       }
     } else if (!committed) {
-      const step = (controlledSpeed(h) * movementFactor(h) * STEP) / Math.max(1, Math.hypot(dx, dy))
+      const step = (controlledSpeed(h) * movementFactor(h) * STEP * (this.basin ? travelFactor(h) : 1)) / Math.max(1, Math.hypot(dx, dy))
       const mx=dx*step+m.knockX*.27,my=dy*step+m.knockY*.27
       const push=this.basin?Math.max(1,Math.ceil(Math.hypot(mx,my)/10)):1
       for(let i=0;i<push;i++){

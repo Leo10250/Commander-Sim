@@ -2,7 +2,8 @@ import { Container, Sprite, Texture } from 'pixi.js'
 import { TYPES, type BasinView, type Family, type Legend, type Structure } from '../game/content'
 import { materials } from './legendArt'
 import { edgeOf, flatDistance, layout, portal, type Circuit, type Section } from '../game/rampart'
-import { TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
+import { BANK } from '../game/atlas'
+import { FIELD, MID, TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
 import { canvas, colors, lights, rect, random, type Brush } from './art'
 import { roads } from './basinTerrain'
 
@@ -382,7 +383,7 @@ export function planInset(el: HTMLCanvasElement, c: Circuit, v: BasinView) {
   g.scale(scale, scale * TILT)
   g.translate(-c.center.x, -c.center.y)
   g.fillStyle = '#32687e'
-  g.fillRect(1603, 0, 114, 1860)
+  g.fillRect(MID.x - BANK, 0, 2 * BANK, FIELD.height)
   roads((pts, r) => {
     for (let j = 1; j < pts.length; j++)
       line(g, { x: pts[j - 1][0], y: pts[j - 1][1] }, { x: pts[j][0], y: pts[j][1] }, r * 1.25, '#997e58')

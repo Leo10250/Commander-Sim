@@ -5,6 +5,7 @@ import { activity } from '../game/activity'
 import { ECONOMY, type Structure, type Family, type Path } from '../game/content'
 import {
   district,
+  origin,
   pad,
   Homecoming,
   householdDoor,
@@ -241,10 +242,10 @@ function pave(at: Vec, id: number, style: Style, built: Structure[]) {
 // keeps its orientation and spent foundations keep their old dirt track.
 function streets(g: Brush, at: Vec, id: number, style: Style, built: Structure[], bed: CanvasPattern) {
   const row = district(id)
-  const center = at.x > MID.x ? 2 * MID.x - at.x : at.x
+  const [center, ground] = origin(id)
   const pos = ([x, y]: Pad): Pad => [
     Math.round((x - center) / resolution),
-    Math.round(((y - at.y) * TILT) / resolution),
+    Math.round(((y - ground) * TILT) / resolution),
   ]
   const road = (...points: Pad[]) => {
     for (let i = 1; i < points.length; i++) {
@@ -289,14 +290,14 @@ function streets(g: Brush, at: Vec, id: number, style: Style, built: Structure[]
   }
   for (const b of built) {
     if (b.span !== undefined) continue
-    const x = at.x > MID.x ? 2 * MID.x - b.x : b.x,
-      y = b.y + 14
+    const x = center + (at.x > MID.x ? at.x - b.x : b.x - at.x),
+      y = ground + b.y - at.y + 14
     if (id < 0) {
       if (y < 930) road([338, 843], [339, y + 21], [x, y + 21], [x, y])
       else road([373, 1066], [386, y + 21], [x, y + 21], [x, y])
     } else {
-      const join: Pad = [center, at.y]
-      road(join, [x, y < at.y ? Math.min(y + 36, at.y) : Math.max(y - 36, at.y)], [x, y])
+      const join: Pad = [center, ground]
+      road(join, [x, y < ground ? Math.min(y + 36, ground) : Math.max(y - 36, ground)], [x, y])
     }
   }
 

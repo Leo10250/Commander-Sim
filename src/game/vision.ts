@@ -1,0 +1,135 @@
+import { lightWatchfires,watchfires } from './beacons'
+import type { Basin } from './basin'
+import type { BasinView, Site, Structure, TeamView } from './content'
+import { CAMPS, FIELD, foe, type Frame, type Side, type Unit, type Vec } from './model'
+
+// Discovery belongs to each seat, including in the host's reconnect snapshots.
+// Live sight is rebuilt from positions. Only the explored bit needs persistence.
+export const CELL = 64
+export const COLS = Math.ceil(FIELD.width / CELL)
+export const ROWS = Math.ceil(FIELD.height / CELL)
+const N = COLS * ROWS
+const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+const index = (p:Vec) => p.x<0 || p.x>=FIELD.width || p.y<0 || p.y>=FIELD.height ? -1 :
+  Math.floor(p.y/CELL)*COLS + Math.floor(p.x/CELL)
+const pack = (a:Uint8Array) => {
+  let data = ''
+  for(let i=0;i<N;i+=6){
+    let word=0
+    for(let j=0;j<6;j++) if(a[i+j])word|=1<<j
+    data+=digits[word]
+  }
+  return data.replace(/A+$/,'') || 'A'
+}
+function illuminate(a:Uint8Array,p:Vec,radius:number){
+  const cx = p.x/CELL-.5, cy=p.y/CELL-.5, r=radius/CELL
+  for(let y=Math.max(0,Math.ceil(cy-r));y<=Math.min(ROWS-1,cy+r);y++){
+    const dx=Math.sqrt(Math.max(0,r*r-(y-cy)**2))
+    const l=Math.max(0,Math.ceil(cx-dx)), h=Math.min(COLS,Math.floor(cx+dx)+1)
+    if(h>l)a.fill(2,y*COLS+l,y*COLS+h)
+  }
+}
+function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, units:readonly Unit[]){
+  const t=v.teams[s]
+  illuminate(a,CAMPS[s],515)
+  if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
+  if(hero.hp)illuminate(a,hero,480)
+  for(const site of v.sites)if(site.owner===s)illuminate(a,site,386)
+  for(const post of v.buildings)if(post.owner===s&&post.hp&&!post.vacant)
+    illuminate(a,post,post.kind==='tower' && post.progress===1?572:285)
+  // A column can have hundreds of soldiers sharing the same footprint.
+  const seen=new Set<number>()
+  for(const u of units)if(u.hp){
+    const scout=u.kind==='scout'||!!(u.group && t.squads[u.group-1]?.scout)
+    const key=index(u)+(scout?N:0)
+    if(seen.has(key))continue
+    seen.add(key)
+    illuminate(a,u,scout?555:312)
+  }
+}
+export class Survey {
+  private chart = new Uint8Array(N)
+  private encoded=''
+  known(p:Vec){return !!this.chart[index(p)]}
+  live(p:Vec){return this.chart[index(p)]===2}
+  refresh(b:Basin,s:Side){
+    const a=this.chart,t=b.teams[s]
+    for(let i=0;i<N;i++) if(a[i])a[i]=1
+    lightWatchfires(b,s)
+    light(a,b,s,b.game.heroes[s],b.units(s))
+    const next=pack(a)
+    if(next===this.encoded)return
+    this.encoded=t.explored=next
+    if(this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
+    for(let i=0;i<b.sites.length;i++) {
+      if(!this.live(b.sites[i]) || ((t.surveyed??0)&(1<<i)))continue
+      t.surveyed=(t.surveyed??0)|(1<<i)
+      b.award(s,'survey',i)
+    }
+  }
+}
+
+const views=new WeakMap<Frame, Partial<Record<Side,Uint8Array>>>()
+export function sight(f:Frame, s:Side): Uint8Array {
+  let pair=views.get(f)
+  if(!pair){pair={};views.set(f,pair)}
+  if(pair[s])return pair[s]!
+  const a=pair[s]=new Uint8Array(N)
+  if(!f.basin || f.outcome!==null)return a.fill(2)
+  const data=f.basin.teams[s].explored??''
+  for(let i=0;i<data.length;i++){
+    const word=digits.indexOf(data[i])
+    for(let j=0;j<6;j++)if(word&(1<<j))a[i*6+j]=1
+  }
+  light(a,f.basin,s,f.heroes[s],f.armies[s])
+  return a
+}
+export function visibility(f:Frame,s:Side,p:Vec):0|1|2{
+  return (sight(f,s)[index(p)]??0) as 0|1|2
+}
+export const onChart=(t:TeamView,i:number)=>!!((t.surveyed??0)&(1<<i))
+
+// Apply the same view to all presentation surfaces, including library, audio,
+// combat effects, overlays and targeting. Slot IDs must survive occlusion.
+export class FieldIntel {
+  private sites: (Site|undefined)[]=[]
+  private posts: (Structure|undefined)[]=[]
+  private lastSeed?:number
+  private round=-1
+  project(f:Frame, s:Side){
+    const b=f.basin
+    if(!b||f.outcome!==null)return
+    if(b.worldSeed!==this.lastSeed || f.round!==this.round) {
+      this.lastSeed=b.worldSeed
+      this.round=f.round
+      this.posts=[]
+      this.sites=[]
+    }
+    const a=sight(f,s)
+    const live=(p:Vec)=>a[index(p)]===2, e=foe(s)
+    b.sites=b.sites.map((site,i)=>{
+      if(live(site))return this.sites[i]=site
+      const memory=this.sites[i]
+      return {...(memory??site), owner:memory?.owner??-1, contested:false, progress:0, raising:-1,
+        guarded:false, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
+    })
+    b.buildings=b.buildings.map((p,i)=>{
+      if(live(p)||p.owner===s)return this.posts[i]=p
+      const previous=this.posts[i]
+      if(previous && previous.owner!==s && previous.serial===p.serial)return previous
+      return {...p, x:-9999, y:-9999, hp:0, vacant:true}
+    })
+    b.creatures=b.creatures.filter(live)
+    b.loot=b.loot.filter(p=>p.owner===s||live(p))
+    b.zones=b.zones.filter(z=>live(z)||live({x:z.tx,y:z.ty}))
+    f.fx=f.fx.filter(live)
+    f.releases=f.releases.filter(r=>live(r)||live({x:r.endX,y:r.endY}))
+    for(const u of f.armies[e])if(!live(u)){u.hp=0;u.x=u.y=-9999;u.group=0}
+    const h=f.heroes[e]
+    if(!live(h)){h.x=h.y=-9999;h.hp=0;h.back=0;h.slot=-1;h.post=null}
+    const t=b.teams[e]
+    t.squads=[null,null,null]
+    if(t.pin&&!live(t.pin))t.pin=null
+    t.sailing=t.ferry=0
+  }
+}

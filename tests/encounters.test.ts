@@ -70,8 +70,8 @@ test('infection has a hard cap, and dawn clears pending marks without refunding 
   assert.equal(b.bites.length, 0)
   b.wild.damage(zombie, 1000, 0, true)
   b.wild.bite(left[30], b.creatures.find((m) => m.hp && m.kind === 'zombie')!)
-  b.event!.left = 0.02
-  tick(2)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
   assert.equal(b.bites.length, 0)
   assert.equal(b.event, null)
   assert.equal(game.army.count(game.heroes[0]), 15)
@@ -136,8 +136,8 @@ test('river crossing opens and closes, returning troops to the bank on the thaw'
   tick(2)
   assert.equal(b.freeze, true)
   assert(dist2(position, hero) < 4)
-  b.event!.left = 0.01
-  tick(6)
+  for (const m of b.creatures) if (m.kind === 'raider') b.wild.damage(m, 9999, 0)
+  tick(546)
   assert.equal(b.freeze, false)
   assert.equal(isWater(hero, false), false)
   assert.equal(isWater(left[0], false), false)
@@ -257,14 +257,15 @@ test('a late grave caller at spell range cannot turn a defender through the nort
   b.wild.schedule('blood', 0)
   tick(2)
   const source = b.creatures.find((m) => m.kind === 'caller' && m.x < MID.x)!
-  Object.assign(source, { x: 900, y: 416 })
+  const center = b.sites[0]
+  Object.assign(source, { x: center.x - 5, y: center.y - 364 })
   b.wild['state'].get(source)!.home = { x: source.x, y: source.y }
   b.creatures = [source]
   for (const s of [0, 1] as const) for (const u of b.units(s)) u.hp = 0
   b.sites[0].owner = 0
   b.land.add(0, 0, 'gate', layout(0, 0)!.edges[0], true)
   const u = left[0]
-  Object.assign(u, { x: 900, y: 570, hp: 48, stun: 6 })
+  Object.assign(u, { x: center.x - 5, y: center.y - 210, hp: 48, stun: 6 })
   tick(115)
   assert.equal(u.hp, 48)
   assert.equal(b.bites.length, 0)
@@ -279,39 +280,40 @@ test('no volcanic fire after the all-clear and no malformed event warnings on re
   b.wild.schedule('eruption', 0)
   tick(2)
   const ev = b.event!
-  ev.left = 3
-  tick(48)
-  assert(!b.zones.some((z) => z.owner === -1))
+  const markers = ev.points
   ev.points = [{ x: 12345, y: 89 }]
   assert.throws(() => unpack(pack(game)), /Bad frame/)
-  ev.points = []
-  tick(135)
+  ev.points = markers
+  for (const side of [0,1] as const) Object.assign(game.heroes[side], markers[side])
+  tick(361)
   assert.equal(b.event, null)
   assert(!b.zones.some((z) => z.owner === -1))
 })
 
-test('outbreak warnings lock onto the busiest graveyard and remain fixed while troops move', () => {
+test('outbreak warnings lock onto the busiest graveyard then track living callers', () => {
   const { b, left, game, tick } = field(40)
   b.creatures = []
   for (const u of left.slice(0, 8)) {
-    Object.assign(u, { x: 1220, y: 936, hp: 0 })
+    Object.assign(u, { x: MID.x-440, y: MID.y+6, hp: 0 })
     game.fallen(u)
   }
   b.wild.schedule('blood', 1)
   const points = b.event!.points
-  assert.deepEqual(points[0], { x: 1220, y: 746 })
+  assert.deepEqual(points[0], { x: MID.x-440, y: MID.y-184 })
   assert.equal(points.length, 4)
   tick(60)
   assert(b.event!.active)
   assert(b.creatures.some((m) => m.kind === 'zombie' && dist2(m, points[0]) < 10 ** 2))
-  assert.deepEqual(unpack(pack(game)).basin!.event!.points, points)
+  const targets = unpack(pack(game)).basin!.event!.points
+  assert.equal(targets.length, 4)
+  for (const p of targets) assert(b.creatures.some(m => m.kind === 'caller' && dist2(m,p) < 8**2))
 })
 test('a retreat during an eruption takes soldiers out of danger for the rest of the warning', () => {
   const { game, b, tick, hero } = field(40)
   b.creatures = []
   b.wild.schedule('eruption', 1)
   const original = b.event!.points[0]
-  assert.equal(original.x, hero.x)
+  assert.notEqual(original.x, hero.x)
   hero.y += 350
   tick(110)
   assert(b.event?.active)
@@ -408,6 +410,7 @@ test('a delayed caller kill credits direct and dispersed rescues to the catapult
     Object.assign(unit, start, { wait: 0 })
     Object.assign(hero, start)
     Object.assign(caller, target, { hp: 1 })
+    b.wild['state'].get(caller)!.home = target
     Object.assign(zombie, { x: 1240, y: 1420 })
     b.wild.bite(left[1], dispersed ? zombie : caller)
     b.earn(hero, 4)

@@ -1,3 +1,4 @@
+import { atlas } from '../game/atlas'
 import { CAMPS, MID, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
 import type { BasinView, Evacuation, Family, Legend, Path, TeamView } from '../game/content'
 import { activity, EVACUATE, RETURN, resumeAt } from '../game/activity'
@@ -137,16 +138,18 @@ const outpost: Row = {
   ],
 }
 export const district = (site: number): Row => (site < 0 ? home : site < 2 ? village : outpost)
+export const origin = (id: number): Pad => id < 0 ? [210,930] : id < 2 ? [905,780] : [1200,1150]
 export function pad(p: Vec, [x, y]: Pad) {
-  return { x: p.x > MID.x ? 2 * MID.x - x : x, y }
+  const [u,v] = origin(atlas.sites.findIndex(a=>a.x===p.x && a.y===p.y))
+  return { x: p.x + (p.x > MID.x ? u-x : x-u), y: p.y + y-v }
 }
 export const householdDoor = (s: Side) => pad(CAMPS[s], home.household!)
 
 export type Neighbour = { from: Vec; to: Vec; offset: number; basket: boolean }
 // These two stalls serve the keep from dry land, outside both portals.
 export const bridgeHands: Neighbour[] = [false, true].map((east) => ({
-  from: { x: east ? 1935 : 1385, y: 378 },
-  to: { x: east ? 1980 : 1340, y: 381 },
+  get from(){return { x: MID.x+(east?275:-275), y: atlas.sites[2].y+93 }},
+  get to(){return { x: MID.x+(east?320:-320), y: atlas.sites[2].y+96 }},
   offset: east ? 127 : 350,
   basket: east,
 }))
