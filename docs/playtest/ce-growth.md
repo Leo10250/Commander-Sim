@@ -131,3 +131,103 @@ node bench/link.mjs new-link growth
 node bench/link.mjs new-swap growth --swap
 node --import tsx bench/pressure.ts growth growth-jobs growth-max --warm
 ```
+
+
+## Isolated performance at v24
+
+Same [Windows 11 desktop and local setup as M2b](ce-ranks.md). AMD Ryzen 7 7800X3D, Chrome 159 on a 144 Hz display and Node 22.23.3. Three sequential repetitions of each fixture on a frozen copy of `7d4e4ba`. Median of each quantile, worst individual maximum in ms, peak single frame bytes, counts of overruns in run order. Worker total includes both seat encodes. Decode on the other end is separate. Fixed schedules and geometry were identical across matched pressure fixtures, with equal action counts and endpoints.
+
+### Matches and fortified battles
+
+[Match script](../../bench/match.ts) 60 s each, so the growth row measures its opening. 400 and 1,000 are deliberately invalid lobby configurations measured for 30 s as stress only, with no receiver decode. 1,000 exceeded both step budgets in all three runs. Do not ship these sizes. Separate [defense](../../bench/fortifications.ts) rows exercise terrain and squad pathing. Sampled heap includes the harness, in a shared process between rows. Use a long isolated session to study retained memory.
+
+| Match | M2b p95 | p50 | p95 | p99 | Worst | Δ p95 % | Peak B | Steps >16.67 ms | kbit/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| worker/0 | 0.056 | 0.022 | 0.06 | 0.1 | 0.824 | 7.14 | 1101 | 0/0/0 | 202 |
+| worker/40 | 1.176 | 0.429 | 1.143 | 1.498 | 5.375 | -2.81 | 15068 | 0/0/0 | 2812 |
+| worker/100 | 1.758 | 0.609 | 1.804 | 2.148 | 4.19 | 2.62 | 22575 | 0/0/0 | 4017 |
+| worker/250 | 3.976 | 1.055 | 4.093 | 4.822 | 14.286 | 2.94 | 31861 | 0/0/0 | 5017 |
+| worker/400 | — | 2.754 | 6.897 | 8.006 | 16.364 | — | 34959 | 0/0/0 | 5218 |
+| worker/1000 | — | 7.902 | 14.707 | 17.651 | 39.535 | — | 49619 | 36/29/14 | 8850 |
+| worker/growth | — | 0.434 | 0.884 | 1.076 | 2.759 | — | 15222 | 0/0/0 | 2886 |
+| defense/open | 3.898 | 2.167 | 3.79 | 6.183 | 29.296 | -2.77 | 10866 | 1/1/1 | — |
+| defense/follow | 4.858 | 3.231 | 4.715 | 7.059 | 26.186 | -2.94 | 16528 | 1/1/1 | — |
+| defense/charge | 5.281 | 3.187 | 4.934 | 7.152 | 19.769 | -6.57 | 16697 | 0/0/1 | — |
+| defense/six | 4.559 | 3.057 | 4.477 | 7.695 | 16.45 | -1.8 | 17755 | 0/0/0 | — |
+
+| Worker | Sim p50/95/99/max | Pair p50/95/99/max | Decode p50/95/99/max | Heap MiB p50/95/99/max |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 0.01/0.029/0.049/0.418 | 0.024/0.052/0.082/0.817 | 0.015/0.033/0.049/0.286 | 17.796/21.289/21.841/22.198 |
+| 40 | 0.259/0.87/1.161/5.122 | 0.26/0.381/0.487/3.021 | 0.214/0.328/0.431/2.054 | 20.762/27.368/29.087/29.152 |
+| 100 | 0.388/1.472/1.81/3.762 | 0.289/0.426/0.523/1.131 | 0.258/0.397/0.508/1.238 | 32.42/41.552/43.762/44.409 |
+| 250 | 0.783/3.508/4.192/13.423 | 0.443/0.67/0.745/1.153 | 0.408/0.653/0.758/1.065 | 40.194/47.529/48.531/49.012 |
+| 400 | 2.551/6.337/7.395/15.565 | 0.402/0.703/0.782/1.094 | — | 43.125/51.417/52.438/53.597 |
+| 1000 | 7.583/14.083/16.874/38.877 | 0.519/0.784/0.999/1.274 | — | 50.793/57.354/59.25/60.468 |
+| growth | 0.266/0.621/0.806/2.564 | 0.215/0.317/0.388/1.418 | 0.224/0.355/0.457/1.094 | 56.711/63.031/63.877/64.864 |
+
+### Maximum density
+
+[Pressure](../../bench/pressure.ts) runs 720 active ticks after setup. The growth cases use real first and paid clocks to reach 600 distinct living through training before the measured combat, including 50 paid per side. 12 active jobs or 123 repairs, six squads, 10 sites and a 204-enemy tide. Max adds deliberately synthetic creature and structure pressure. The first and immediately repeated warm runs are separate. Historical 100/200/300 pressure labels count injected creatures. They do not refer to the initial army size.
+
+| Pressure | p50 | p95 | p99 | Worst | Δ p95 % | Pair p95 | Decode p95 | Peak B | Overruns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| legal/first | 3.066 | 8.973 | 13.393 | 45.512 | 0.4 | 1.348 | 0.914 | 32364 | 5/4/4 |
+| legal/warm | 2.886 | 6.638 | 7.593 | 18.181 | 8.1 | 1.075 | 0.738 | 32364 | 1/0/0 |
+| jobs/first | 3.648 | 8.975 | 12.569 | 46.55 | -1.4 | 1.357 | 0.866 | 32937 | 2/4/3 |
+| jobs/warm | 3.234 | 6.207 | 7.634 | 17.104 | -2 | 1.095 | 0.75 | 32937 | 0/1/1 |
+| 100/first | 2.905 | 8.337 | 11.547 | 39.764 | 6.7 | 1.214 | 0.754 | 27093 | 2/2/2 |
+| 200/first | 3.369 | 6.134 | 7.168 | 15.319 | 2.4 | 1.068 | 0.715 | 32138 | 0/0/0 |
+| 300/first | 3.211 | 6.575 | 7.904 | 14.307 | 0.7 | 1.143 | 0.702 | 34836 | 0/0/0 |
+| max/first | 3.82 | 7.694 | 9.25 | 24.31 | -2.5 | 1.258 | 0.858 | 37799 | 1/1/1 |
+| growth/first | 3.747 | 9.457 | 12.928 | 41.121 | — | 1.493 | 1.191 | 32811 | 3/3/2 |
+| growth/warm | 3.258 | 6.725 | 7.904 | 18.457 | — | 1.119 | 1.001 | 32811 | 1/1/0 |
+| growth-jobs/first | 3.502 | 7.085 | 9.302 | 19.936 | — | 1.142 | 1.058 | 32986 | 1/1/1 |
+| growth-jobs/warm | 3.468 | 6.249 | 7.066 | 12.512 | — | 1.068 | 0.966 | 32986 | 0/0/0 |
+| growth-max/first | 3.885 | 8.239 | 9.169 | 15.69 | — | 1.3 | 1.172 | 38116 | 0/0/0 |
+| growth-max/warm | 3.972 | 7.497 | 8.511 | 14.446 | — | 1.248 | 1.107 | 38116 | 0/0/0 |
+
+|Pressure|Simulation p50/95/99/max|Seat pair p50/95/99/max|Decode p50/95/99/max|Guest Mbit/s|
+|---|---|---|---|---|
+|legal/first|2.346/7.896/11.663/42.256|0.86/1.348/2.119/3.899|0.537/0.914/1.233/6.638|7.591|
+|legal/warm|2.195/5.738/6.788/17.101|0.794/1.075/1.144/1.591|0.452/0.738/0.832/1.163|7.591|
+|jobs/first|2.846/8.009/11.186/42.901|0.928/1.357/1.881/3.649|0.583/0.866/1.661/5.718|7.741|
+|jobs/warm|2.493/5.442/6.712/16.283|0.782/1.095/1.205/1.461|0.466/0.75/0.899/1.36|7.741|
+|100/first|2.222/7.265/10.522/36.206|0.72/1.214/1.681/3.558|0.479/0.754/1.274/5.283|6.103|
+|200/first|2.593/5.256/6.304/14.393|0.78/1.068/1.157/1.704|0.466/0.715/0.832/1.602|7.551|
+|300/first|2.362/5.639/7.023/12.728|0.825/1.143/1.339/1.63|0.464/0.702/0.783/1.004|8.126|
+|max/first|2.919/6.657/8.286/23.053|0.928/1.258/1.386/2.271|0.542/0.858/1.042/1.315|8.825|
+|growth/first|3.022/8.356/11.057/38.936|0.991/1.493/1.922/2.379|0.847/1.191/1.526/3.521|7.655|
+|growth/warm|2.402/5.813/6.795/17.325|0.824/1.119/1.361/1.639|0.666/1.001/1.24/1.529|7.655|
+|growth-jobs/first|2.701/6.234/8.13/18.882|0.862/1.142/1.319/1.555|0.717/1.058/1.248/4.965|7.755|
+|growth-jobs/warm|2.682/5.504/6.24/11.417|0.81/1.068/1.139/1.41|0.63/0.966/1.098/1.499|7.755|
+|growth-max/first|3.075/7.084/7.968/14.749|1.025/1.3/1.465/1.842|0.832/1.172/1.367/1.574|8.84|
+|growth-max/warm|2.957/6.487/7.389/13.255|0.927/1.248/1.346/1.762|0.722/1.107/1.27/1.875|8.84|
+
+Growth first-pass p95 9.757 / 9.457 / 9.227, p99 12.032 / 12.942 / 12.928. Peak in the synthetic G case 38,116 B, below 54 KiB. No growth repetition over the step or codec budgets. One fixed legal first pass missed the p99 gate (14.904, then 13.393 / 12.290). Its simulation p95 was 7.896 pooled by run median against 7.879 in M2b. The same fixed fixture p95 total changed +0.4%, worst warm p99 much lower. This is still a real cold-start risk. The comparable first-pass max was already 42.936 in M2b. Keep first runs in future regressions. The pressure tests can exceed 6 Mbit/s, particularly with a full tide. Normal fixed 250 stayed at 5.017 Mbit/s. Count actual link behavior separately from the raw producer.
+
+### Paired local display
+
+[Browser benchmark](../../bench/browser-bench.mjs) with both seats active in Chrome. Timings shown as p50 / p95 / p99 / max unless specified. Release is the visible input release path. The rAF interval measures page cadence, with possible repeated simulation states. All local Pin probes arrived. No physical controller latency, WAN, human play or Apple hardware measurement.
+
+| Client | M2b Pin | Pin | rAF | Worker / release p95 | Missed / attempts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40/host | 19.4 / 38.2 / 41.1 / 46.8 | 24.4 / 39 / 39.5 / 46.6 | 6.9 / 7 / 7.1 / 13.9 | 0.7 / 38 | 0 / 72 |
+| 40/guest | 31 / 43.6 / 47.4 / 49.8 | 32.3 / 45.9 / 46.1 / 47.1 | 6.9 / 7 / 7.1 / 13.9 | 7.8 / 44.5 | 0 / 72 |
+| 100/host | 23.3 / 37.5 / 39 / 41.7 | 22.8 / 37.1 / 37.8 / 40 | 6.9 / 7 / 7.1 / 13.9 | 0.7 / 36.5 | 0 / 72 |
+| 100/guest | 29.6 / 48.5 / 50 / 57 | 28.6 / 42.8 / 48.9 / 53.6 | 6.9 / 7 / 7.1 / 13.9 | 7.6 / 41.7 | 0 / 72 |
+| 250/host | 24.3 / 41 / 48.5 / 50 | 21.7 / 41.5 / 42.2 / 42.6 | 6.9 / 7 / 7.1 / 7.2 | 1.9 / 40.3 | 0 / 72 |
+| 250/guest | 27.6 / 47.7 / 50.3 / 52.6 | 32.2 / 44 / 48.3 / 48.4 | 6.9 / 7 / 7.1 / 13.9 | 7.5 / 43.4 | 0 / 72 |
+| growth/host | — | 20.1 / 35.9 / 40.7 / 40.7 | 6.9 / 7 / 7.1 / 13.9 | 0.5 / 34.6 | 0 / 72 |
+| growth/guest | — | 24.9 / 41.1 / 41.2 / 47.2 | 6.9 / 7 / 7.1 / 7.2 | 7.5 / 40.3 | 0 / 72 |
+
+Reproduce by running these commands on the checkpoint three times with unique labels, changing `sample` to `sample-2` and `sample-3` on later repetitions. Keep worker, pressure and browser runs separate. The [comparison](../../bench/ce-performance.mjs) and [pressure](../../bench/pressure-summary.mjs) aggregators read local log naming as used by the previous milestone.
+
+```powershell
+node --import tsx bench/pressure.ts legal --warm
+node --import tsx bench/pressure.ts jobs --warm
+node --import tsx bench/pressure.ts 100 200 300 max
+node --import tsx bench/pressure.ts growth growth-jobs growth-max --warm
+node --import tsx bench/match.ts --stress
+node --import tsx bench/fortifications.ts
+node bench/browser-bench.mjs sample 40 100 250 growth
+```
