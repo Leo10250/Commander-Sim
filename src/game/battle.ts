@@ -670,6 +670,7 @@ export class Battle {
           m.freshDash = !h.invuln
           h.invuln = Math.max(h.invuln, SKILLS.evade)
           change(h, 'dash')
+          if(!h.side)this.basin?.journey?.gods.dash()
           this.emit('dash', h.side, h, h.dir, rank)
         }
       } else if (m.attack & Button.bash && !h.bash) {

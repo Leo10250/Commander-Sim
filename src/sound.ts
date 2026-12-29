@@ -6,6 +6,7 @@ import type { SkyKind } from './game/dragonFlight'
 import type { StandKind } from './game/stand'
 import type { Rite } from './game/afterlife'
 import type { Pulse } from './game/harvesters'
+import type { Omen } from './game/forgotten'
 import { LEAF_BREAK } from './game/guardians'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
@@ -29,6 +30,7 @@ export class Sound {
   private standReady:Partial<Record<StandKind,number>> = {}
   private deadReady:Partial<Record<Rite,number>> = {}
   private harvestReady:Partial<Record<Pulse['kind'],number>> = {}
+  private godReady:Partial<Record<Omen['kind'],number>> = {}
   private deckVolley = -1
   private rubbleReady:Partial<Record<'wind'|'throw'|'impact',number>> = {}
   private warning = ''
@@ -49,6 +51,7 @@ export class Sound {
     this.standReady = {}
     this.deadReady = {}
     this.harvestReady = {}
+    this.godReady = {}
     this.deckVolley = -1
     this.rubbleReady = {}
   }
@@ -576,6 +579,124 @@ export class Sound {
     }
   }
 
+  private godSounds(f:Frame,side:Side,since:number){
+    const signs=f.basin?.journey?.forgotten?.signs
+    if(!signs?.length)return
+    const voice=this.spatial(f,side),now=f.tick
+    for(const c of signs){
+      const k=c.kind,release=c.at+c.wind,charging=now<release
+      if(now<c.at||now<(this.godReady[k]??0))continue
+      // The draw of the eclipse, gathering static and grinding masonry
+      // stop on the exact simulation frame of a stun or interruption.
+      let beat=0
+      if(charging && (k==='eclipse'||k==='thunder'||k==='rebuild')){
+        const n=(tick:number)=>Math.floor((k==='eclipse'?8:5)*((tick-c.at)/c.wind)**1.6)
+        beat=n(now)
+        if(since>=c.at && beat===n(since))continue
+      }else if((charging?c.at:release)<=since)continue
+      // Only sweep across the stereo field on travel. A distant blast
+      // is heard at its actual point of impact, not at the caster.
+      const travels=k==='veil'||k==='bolt'||k==='bind'||(charging&&k!=='echo')
+      const target=!charging && !!c.wind && k!=='echo'
+      const play=voice(target?c.to:c,travels?c.to:undefined,charging?.33:.16)
+      if(!play)continue
+      // Several towers, illusions, meteor marks or jumps of a single
+      // lightning chain may fire together. Merge them into one sound.
+      this.godReady[k]=charging?Math.min(now+6,release):now+(k==='meteor'?7:10)
+      if(charging){
+        switch(k){
+          case 'echo':
+            play(2160,2970,.28,c.ally?.035:.078)
+            play(403,3300,.3,c.ally?.09:.185,'noise')
+            break
+          case 'thunder':
+            play(2350+beat*600,670,.16,.24,'noise')
+            play(460+beat*140,1660,.21,.063,'triangle')
+            break
+          case 'rise':case 'rebuild':
+            play(370+beat*90,103,.36,.28,'noise')
+            play(93,60,.24,.16,'triangle',.054)
+            break
+          case 'eclipse':
+            play(92+beat*5,31,.46,.23)
+            play(48,82+beat*12,.47,.114,'triangle')
+            if(!beat)play(1040,144,1,.188,'noise')
+            break
+          case 'meteor':
+            play(2300,336,.54,.088,'triangle')
+            play(3400,950,.57,.21,'noise')
+            break
+          case 'crack':
+            play(163,749,.44,.09,'triangle')
+            play(133,2200,.43,.19,'noise')
+            break
+        }
+        continue
+      }
+      const tone={mirror:893,architect:148,storm:623,sorcerer:370,overlord:83}[c.god]
+      switch(k){
+        case 'wake':case 'fall':{
+          const wake=k==='wake'
+          play(wake?51:168,wake?137:34,1.05,.34,'triangle')
+          play(wake?389:2280,wake?1640:167,.92,.48,'noise')
+          play(tone,wake?tone*1.19:tone*.38,1.26,.156)
+          play(tone*1.06,wake?tone*1.21:tone*.31,1.17,.096,'sine',.073)
+          break
+        }
+        case 'ascend':
+          play(294,3570,.74,.28,'noise')
+          play(tone,887,.88,.14,'triangle')
+          play(932,910,1.45,.111,'sine',.14)
+          play(1724,1713,1.25,.056,'sine',.19)
+          break
+        case 'guide':
+          play(1630,1815,.39,.069)
+          play(547,1300,.48,.097,'noise')
+          break
+        case 'shatter':
+          play(4250,245,.25,.32,'noise')
+          if(c.ally)play(204,54,.47,.29)
+          for(const t of [0,.08,.154])play(tone+1880-4300*t,397,.27,.063,'triangle',t)
+          break
+        case 'echo':
+          play(3970,609,.162,c.ally?.17:.33,'noise')
+          play(c.weapon==='bow'?1642:920,93,.23,c.ally?.058:.118,'triangle')
+          break
+        case 'rise':case 'rebuild':
+          play(179,48,.49,.262)
+          for(const t of [0,.06,.137])play(1580-t*4201,123,.25,.32,'noise',t)
+          break
+        case 'thunder':
+          play(5580,162,.21,.54,'noise')
+          play(352,57,.87,.45,'noise',.058)
+          play(139,34,.83,.318,'triangle',.07)
+          break
+        case 'bolt':
+          if(c.god==='storm'){
+            for(const t of [0,.05,.083])play(4680,913,.087,.245,'noise',t)
+          }else play(tone*4,111,.208,.092,'triangle')
+          break
+        case 'veil':case 'decoy':
+          play(1470,384,.24,.219,'noise')
+          play(368,1890,.31,.175,'noise',.132)
+          play(tone,tone*.54,.42,.082)
+          break
+        case 'bind':case 'release':
+          // A taut wire winds tight or snaps loose.
+          play(k==='bind'?201:1340,k==='bind'?970:275,.31,.124,'triangle')
+          play(3200,171,.162,.204,'noise')
+          break
+        case 'eclipse':case 'crack':case 'meteor':{
+          const eclipse=k==='eclipse'
+          play(157,32,eclipse?1.31:.48,eclipse?.41:.203)
+          play(2430,123,eclipse?1:.33,eclipse?.51:.34,'noise')
+          if(eclipse)play(385,58,.89,.19,'triangle',.093)
+          break
+        }
+      }
+    }
+  }
+
   private dragonSounds(f:Frame,side:Side,since:number) {
     const j=f.basin?.journey
     if(!j)return
@@ -1028,6 +1149,8 @@ export class Sound {
       this.sweep(1260,1190,.6,.073,'sine',delay)
       this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
+    // The shrine trials can wake a guardian on the opening frame.
+    if ((!last || last.round!==f.round) && f.tick<20 && !document.hidden)this.godSounds(f,self,-1)
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
       this.warSounds(f,self,last.tick)
       this.dragonSounds(f,self,last.tick)
@@ -1035,6 +1158,7 @@ export class Sound {
       this.funeralSounds(f,self,last.tick)
       this.walkingSounds(f,self,last.tick)
       this.harvestSounds(f,self,last.tick)
+      this.godSounds(f,self,last.tick)
       this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {

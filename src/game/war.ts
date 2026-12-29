@@ -101,7 +101,7 @@ export class War {
   }
 
   private shift(v:WarTarget,to:Vec) {
-    if(!v.hp || ('back' in v && (v.act==='dash'||v.invuln>0)) || 'id' in v && (v.hardware||v.citadel||v.undead?.role==='anchor'))return
+    if(!v.hp || ('back' in v && (v.act==='dash'||v.invuln>0)) || 'id' in v && (v.divinity||v.hardware||v.citadel||v.undead?.role==='anchor'))return
     const k=36/Math.max(36,Math.sqrt(dist2(v,to)))
     const p={x:clamp(v.x+(to.x-v.x)*k,34,FIELD.width-34),y:clamp(v.y+(to.y-v.y)*k,34,FIELD.height-34)}
     if(this.b.wild.sheltered(v,p))return

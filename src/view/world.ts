@@ -5,6 +5,7 @@ import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
 import { deadFigure } from './unlivingFigures'
+import { forgottenPaint } from './forgottenArt'
 import { harvestPaint } from './harvestArt'
 import { walkingPaint } from './walkingRealmArt'
 import { refugePaint } from './refuge'
@@ -663,7 +664,7 @@ export class World {
       const militia=drawn.basin.journey?.militia
       const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
       for (const m of actors) {
-        if (!m.hp || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if (!m.hp || m.divinity || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
         if(m.undead){
           const x=ox+m.x*z,y=oy+m.y*TILT*z
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
@@ -759,6 +760,7 @@ export class World {
         refugePaint(g,drawn,reduced)
         walkingPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.harvest)harvestPaint(g,drawn,z,clock*.06,reduced)
+        if(drawn.basin.journey.forgotten)forgottenPaint(g,drawn,z,clock*.06,reduced)
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)

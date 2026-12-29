@@ -1,4 +1,5 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
+import { godColor } from './godNames'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
@@ -310,12 +311,17 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
-      if (!m.hp || m.hardware || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
+      if (!m.hp || m.divinity || m.hardware || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
       const a = this.xy(m)
       g.fillStyle = '#431944'
       g.fillRect(a.x - 2, a.y - 2, 5, 5)
       g.fillStyle = '#ff9aea'
       g.fillRect(a.x - 1, a.y - 1, 3, 3)
+    }
+    for(const s of v.journey?.forgotten?.shrines??[]){
+      if(!s.seen||s.earned!==undefined)continue
+      const pos=s.loot??v.creatures.find(m=>m.id===s.id)??s
+      this.marker(pos,s.loot?'#fff0ac':godColor[s.kind],s.loot?10:7,true)
     }
     const harvest=v.journey?.harvest
     if(harvest?.discovered)for(const m of harvest.machines){

@@ -28,7 +28,7 @@ import { preview } from './view/insight'
 import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
-import {deadTrial,formationTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
+import {deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
@@ -85,7 +85,7 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
+      (godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
        id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
@@ -188,6 +188,10 @@ const controls = new Controls(field, {
       // panel and spending a combat action with the same keypress.
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
+    }
+    if(!room && frame?.basin?.journey?.forgotten && /^(Digit|Numpad)8$/.test(key)){
+      if(!repeat)engineMessage({type:'gods',round})
+      return true
     }
     const harvest=frame?.basin?.journey?.harvest
     if(!room && harvest && /^(Digit|Numpad)[67]$/.test(key)){
@@ -1200,7 +1204,7 @@ document.addEventListener('click', (e) => {
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
-        const key=trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
+        const key=trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
         history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
       }
@@ -1303,7 +1307,7 @@ function openInvite() {
 }
 window.addEventListener('hashchange', openInvite)
 const params = new URLSearchParams(location.search)
-trial = !location.hash ? chooseTrial(params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
+trial = !location.hash ? chooseTrial(params.get('gods')??params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
 if(trial)setup('solo')
 else {
   draw()

@@ -9,6 +9,7 @@ import { legionNews } from './legionBook'
 import { crownLine, deadSigns } from './unlivingSigns'
 import { walkingHint } from './walkingRealmArt'
 import { harvestDanger, harvestHint } from './harvestBook'
+import { godDanger, godHint } from './godBook'
 import './roadJournal.css'
 
 const arms = {
@@ -74,7 +75,7 @@ function journal(f:Frame, trail?:string[]){
   const v=f.basin!, j=v.journey!, {towns,escape,news}=v.frontier!
   const seat=towns[j.town], name=seat?townName(seat):say('the old fort','旧要塞')
   const {dragon:d,regalia:r}=j
-  const danger=harvestDanger(f)
+  const danger=harvestDanger(f)??godDanger(f)
   if(danger)return danger
   const q=j.discoveries.includes('drum')?v.frontier!.horde:undefined
   const mark=q?.charge??(q?.crush && f.tick<q.crush.at ? q.crush : undefined)
@@ -91,6 +92,8 @@ function journal(f:Frame, trail?:string[]){
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
   if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  const god=godHint(f)
+  if(god)return god
   const walking=walkingHint(f)
   if(walking)return walking
   const harvest=harvestHint(f)

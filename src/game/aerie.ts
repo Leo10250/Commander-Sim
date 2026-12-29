@@ -83,7 +83,7 @@ export function wingHit(b:Basin,m:Mob,amount:number,interrupt:boolean,hero:boole
 }
 
 function light(v:Target):v is Wing {
-  if ('id' in v)return !v.hardware && !v.citadel && v.undead?.role!=='anchor' &&
+  if ('id' in v)return !v.divinity && !v.hardware && !v.citadel && v.undead?.role!=='anchor' &&
     (v.kind==='wolf'||v.kind==='raider'||v.kind==='zombie'||v.kind==='guard'||v.kind==='invader')
   if (!('formation' in v))return false
   return !machine(v.kind) && !TYPES[v.kind].air && !TYPES[v.kind].major &&

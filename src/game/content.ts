@@ -568,6 +568,7 @@ export type Mob = Vec & {
   undead?: import('./afterlife').DeadMark
   citadel?:'body'|'left'|'right'
   hardware?:import('./harvesters').Hardware
+  divinity?:import('./forgotten').Divine
 }
 export type Bite = { side: Side; slot: number; by: number; left: number; bell?:number }
 // The recorded interval is the active phase, excluding the warning. A

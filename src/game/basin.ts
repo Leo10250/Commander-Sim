@@ -281,6 +281,7 @@ export class Basin implements BasinView {
       this.journey?.roost.call()
       this.journey?.citadel.horn()
       this.journey?.harvesters.horn()
+      this.journey?.gods.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -642,6 +643,7 @@ export class Basin implements BasinView {
       this.journey.unliving.advance()
       this.journey.citadel.advance()
       this.journey.harvesters.advance()
+      this.journey.gods.advance()
     }
     this.wild.advance()
     this.journey?.roost.advance()
@@ -733,6 +735,7 @@ export class Basin implements BasinView {
     return this.fight.blocked(pos, target, s)
   }
   interactStrike(h: Fighter, move: Strike, power: number) {
+    if(!h.side)this.journey?.gods.strike(move)
     this.fight.strike(h, move, power)
   }
   botOrder(cmd:Input) {

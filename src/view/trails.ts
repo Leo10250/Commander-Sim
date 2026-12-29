@@ -7,6 +7,7 @@ import { say } from './insight'
 import { unliving } from './unlivingSigns'
 import { walkingTrail } from './walkingBook'
 import { harvestTrail } from './harvestBook'
+import { godTrail } from './godBook'
 
 type Entry = {
   title: string
@@ -150,10 +151,10 @@ function drum(f:Frame):Entry {
   }
 }
 
-const stories = { dragon, blades, drum, unliving, walking:walkingTrail, harvest:harvestTrail }
+const stories = { dragon, blades, drum, unliving, walking:walkingTrail, harvest:harvestTrail, gods:godTrail }
 export function tales(f:Frame, pinned?:string):Tale[] {
   return [
     { kind:'kingdom', ...kingdom(f,pinned) },
-    ...f.basin!.journey!.discoveries.map(kind=>({kind,...stories[kind](f)})),
+    ...f.basin!.journey!.discoveries.map(kind=>({kind,...stories[kind](f,pinned)})),
   ]
 }

@@ -10,14 +10,14 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV-B — The Harvesters** · In a regular solo adventure, a saucer steals villagers and soldiers for a floating prison. Elsewhere, drones drag wreckage to the Sun Forge. Leave them to work and walkers give way to steel wyrms.
+**IV-C — The Forgotten Gods** · Five shrines lie dormant in every regular solo adventure. Press **8** beside a statue to wake it. Parry the Mirror Knight’s copy of your own attack, starve the Architect of stone, ground a storm or free your soldiers from the Veil Magus. Walk through a fallen god’s relic to inherit its power.
 
-- **Leo’s feedback** — Take The Impossible Army one encounter at a time. Fighting each enemy should feel different, and you should get to keep what makes them interesting.
-- **Try it** — Dodge a beam, bash the saucer with **Q**, or press **6** to hitch a ride. **Space** jumps free. Press **6** by a cage to bring your soldier back. Each open cage weakens the mothership.
-- **Steal the factory** — Break both relays, spare the forge and press **6** beside it. Even the machine on the assembly line becomes yours. **7** cycles escort, guard and hunt. **R** calls a volley from the forge and its fighting machines.
-- **Open question** — When the fleet takes your captain, do you chase the saucer or send your captured machines to break the prison?
+- **Leo’s feedback** — Explore The Impossible Army one encounter at a time. Fighting different creatures should feel different. Keep the world open to discovery and make new powers visible in battle.
+- **Try it** — Open `/?gods=glass` for six starts. After your first relic, **8** points toward another shrine. **P → O** opens your record. Four relics reveal the World Overlord. Stay in the ring of sunlight when the eclipse closes.
+- **Ascend** — At `/?gods=ascension`, your attacks echo, **Space** leaves a fighting double, **E** chains lightning, and **R** raises towers, repairs fortifications and calls down stars.
+- **Open question** — When you carry four gods’ powers into the eclipse, do you still need to read the battlefield?
 
-Open `/?harvest=abduction` for six local starts. After discovery, press **P** then **H** to track captives and check production. Earlier starts include `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
+Earlier starts include `/?harvest=abduction`, `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
 
 ## Play locally
 
