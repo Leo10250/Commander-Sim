@@ -14,7 +14,7 @@ export type LegionView={
   captain:number; name:string; color:number; members:number[]; raised:number
   drills:Drill[]; fallen?:Vec & {at:number}; towns:number[]; sparks:LegionSpark[]
   carried?:boolean; origin?:number; first:Drill; previous:string[]; cause:Deed; sounded?:number
-  story: {kind:LegionSpark['kind']; at:number; name:string; drill?:Drill; town?:number}[]
+  story: {kind:LegionSpark['kind']|'stolen'|'returned'|'released'; at:number; name:string; drill?:Drill; town?:number}[]
 }
 
 const at=(p:Vec)=>({x:p.x,y:p.y})
@@ -68,6 +68,25 @@ export class Legion {
     if(kind==='anchor'||kind==='rally')return
     v.story.push({kind,name:v.name,at:this.now,drill,town})
     if(v.story.length>16)v.story.splice(1,1)
+  }
+  remembrance(name:string,kind:'stolen'|'returned'|'released'){
+    const v=this.view
+    if(!v?.previous.includes(name))return
+    v.story.push({kind,name,at:this.now})
+    if(v.story.length>16)v.story.splice(1,1)
+  }
+  // A captain brought back from the black standard still knows the old
+  // company. The living can answer their drill alongside the revenants.
+  answer(c:Mob,drill:Drill){
+    const rank=this.nearby(c,196),j=this.b.journey!
+    if(!rank.length)return
+    if(drill==='sky')j.iron.rain(rank,rank[0])
+    if(drill==='root')j.grove.canopy(rank[0],rank)
+    if(drill==='iron'||drill==='mountain')for(const u of rank){
+      if(drill==='iron' && !front(u))continue
+      this.brace.set(u,{serial:u.serial,until:this.now+112})
+      if(drill==='iron')j.grove.cover(u)
+    }
   }
   private school(d:Drill){
     const kind=tradition[d],schools=this.b.journey!.schools

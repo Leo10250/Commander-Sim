@@ -38,6 +38,10 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
   for(const town of v.frontier?.towns??[])if(town.owner===s)illuminate(a,town,475)
   if(hero.hp)illuminate(a,hero,v.journey?560:480)
+  if(s===0 && v.journey?.afterlife){
+    for(const t of v.journey.afterlife.bells)if(t.state==='free'||t.state==='bound')illuminate(a,t,380)
+    for(const m of v.journey.afterlife.allies)if(m.hp)illuminate(a,m,251)
+  }
   for(const site of v.sites)if(site.owner===s)illuminate(a,site,386)
   for(const post of v.buildings)if(post.owner===s&&post.hp&&!post.vacant)
     illuminate(a,post,post.kind==='tower' && post.progress===1?572:285)

@@ -231,7 +231,7 @@ export class Guardians {
     const b=this.b
     if('id' in target){
       if('id' in actor){
-        if(target.kind==='drake' && target.id!==b.journey!.dragon.mother)
+        if(target.kind==='drake' && !target.undead && target.id!==b.journey!.dragon.mother)
           power=wingHit(b,target,power,false,false)
         b.wild.clash(target,power,actor)
       }

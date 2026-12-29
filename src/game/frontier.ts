@@ -172,7 +172,7 @@ export class Frontier {
     }
     const raid=!!b.journey && t.culture==='orchard' && !t.orcs && t.owner!==1 &&
       this.horde?.packs.find(a=>a.to===t.id && dist2(a,t)<648**2)
-    let threat=!!site?.progress || !!wild?.progress && wild.claim!==-1 || !!this.horde?.attacking(t.id) || !!raid
+    let threat=!!site?.progress || !!wild?.progress && wild.claim!==-1 || !!this.horde?.attacking(t.id) || !!raid || !!b.journey?.unliving?.threat(t)
     // A local garrison is part of independent life. Its own presence never
     // counts as a siege. Families flee on contact, before the banner changes.
     for(const s of [0,1] as const) {

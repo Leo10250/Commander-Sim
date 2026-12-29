@@ -24,7 +24,7 @@ const progress=(c:SkyCue,now:number)=>{
 }
 const liftable=(v:Target):v is Prey=>{
   if('act' in v)return false
-  if('id' in v)return ['invader','raider','wolf','zombie','guard'].includes(v.kind)
+  if('id' in v)return v.undead?.role!=='anchor' && ['invader','raider','wolf','zombie','guard'].includes(v.kind)
   return !machine(v.kind) && !TYPES[v.kind].air && !TYPES[v.kind].major &&
     !['giant','frostColossus','beast','behemoth'].includes(v.kind)
 }

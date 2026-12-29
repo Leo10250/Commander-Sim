@@ -49,7 +49,7 @@ export class DragonFlight {
   held(v:Body){return (this.lifted.get(v)??-1)>=this.b.game.tick}
 
   carry(v:Body,to:Vec){
-    if(!v.hp)return
+    if(!v.hp || 'id' in v && v.undead?.role==='anchor')return
     const d=Math.min(1,36/Math.max(1,Math.sqrt(dist2(v,to))))
     const p={x:clamp(v.x+(to.x-v.x)*d,34,FIELD.width-34),y:clamp(v.y+(to.y-v.y)*d,34,FIELD.height-34)}
     contain(p,this.b,'id' in v?-1:v.side)
@@ -77,5 +77,6 @@ export class DragonFlight {
       if(ally)b.wild.damage(m,damage,0,false,false,'formation' in actor?actor as Infantry:undefined)
       else b.wild.clash(m,damage,actor)
     }
+    b.journey?.unliving?.burn(at,radius)
   }
 }

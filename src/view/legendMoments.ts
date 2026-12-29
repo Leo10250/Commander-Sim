@@ -9,7 +9,7 @@ const lifetime = { veyr: 4, nyx: 3, vesper: 22, mountain: 40, hatch: 9 }
 type Legend = keyof typeof lifetime
 export type Defeat = Exclude<Legend, 'hatch'>
 type LastPose = Vec & { tick: number; dir: number }
-type Moment = LastPose & { kind: Legend }
+type Moment = LastPose & { kind: Legend; consumed?: number }
 const unit = (x: number) => clamp(x,0,1)
 const gold = '#ffca57', spark = '#fffac7', ash = '#553446'
 
@@ -206,7 +206,13 @@ export class LegendMoments {
     if(this.stage==='carried' && d.stage==='hatched' && visibility(f,0,d.egg)===2)
       this.moments.push({x:d.egg.x+30,y:d.egg.y,dir:0,tick:d.changed,kind:'hatch'})
     this.stage=d.stage
-    if(this.moments.length)this.moments=this.moments.filter(m=>f.tick-m.tick<lifetime[m.kind]*60)
+    if(this.moments.length)this.moments=this.moments.filter(m=>{
+      // Let Vesper land even when a rite immediately claims her remains.
+      // Once the bones move, the old body must no longer occupy the field.
+      if(m.kind==='vesper' && j.afterlife && !j.afterlife.graves.some(g=>g.vesper))
+        m.consumed??=Math.max(f.tick,m.tick+39)
+      return f.tick-m.tick<lifetime[m.kind]*60 && (m.consumed===undefined||f.tick-m.consumed<19)
+    })
     return heard
   }
 
@@ -235,6 +241,7 @@ export class LegendMoments {
       const elapsed=reduced?2.7:age
       g.save()
       g.globalAlpha*=unit((lifetime[m.kind]-age)/1.2)*(overlap?.36:1-.38*unit(elapsed-1.1))
+      if(m.consumed!==undefined)g.globalAlpha*=unit(1-(f.tick-m.consumed)/19)
       g.imageSmoothingEnabled=false
       g.translate(Math.round(p.x),Math.round(p.y))
       g.scale(Math.cos(m.dir)<0?-z:z,z)

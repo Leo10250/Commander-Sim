@@ -6,6 +6,7 @@ import { realmName, townName } from './frontierText'
 import { say } from './insight'
 import { pennant } from './standards'
 import { legionNews } from './legionBook'
+import { crownLine, deadSigns } from './unlivingSigns'
 import './roadJournal.css'
 
 const arms = {
@@ -86,6 +87,8 @@ function journal(f:Frame, trail?:string[]){
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
   if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  const dead=crownLine(f)
+  if(dead)return dead
   if(j.challenge!==undefined)return [townName(towns[j.challenge]),say('G   Challenge the Iron Legion','G   挑战钢铁军团')]
   const cache=towns.find(t=>t.salvage && dist2(t.salvage,f.heroes[0])<520**2)
   if(cache)return [say('Recover the medicine','夺回药箱'),say('Clear the road · Take the chest','清除敌人 · 拾取药箱')]
@@ -123,7 +126,7 @@ function journal(f:Frame, trail?:string[]){
   }
   if(!trail && j.discoveredAt && f.tick-j.discoveredAt<180){
     const id=j.discoveries.at(-1)
-    const name=id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
+    const name=id==='unliving'?say('Kingdoms of the Unliving','不死诸国'):id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
     return [name,say('P   New trail in your journal','P   日志中有新线索')]
   }
   if(escape && !j.founded && !trail) {
@@ -196,6 +199,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   }
   g.save()
   g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  deadSigns(g,f,screen,z,name)
   if(watching && j.discoveries.includes('drum')){
     for(const m of v.creatures){
       if(m.id===t.horde?.mountain)name(m,say('Old Mountain','古山巨象'),'#ffe588',168)

@@ -11,7 +11,8 @@ import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
-import {formationTrial,type Trial} from './game/warTrial'
+import {deadTrial,formationTrial,type Trial} from './game/warTrial'
+import { unlivingLobby } from './view/unlivingTrials'
 import { formationStart } from './view/formationTrials'
 import { dragonStart } from './view/dragonTrials'
 import { library, libraryTitle } from './view/library'
@@ -122,6 +123,8 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(deadTrial(trial))return panel('solo',unlivingLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
+    .replace('>'+t('solo')+'</h2>','>'+say('Kingdoms of the Unliving','不死诸国')+'</h2>')
   if(formationTrial(trial))return panel('solo',formationStart(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
     .replace('>'+t('solo')+'</h2>','>'+say('The Living Legion','不朽军团')+'</h2>')
   if(trial!=='den' && trial!=='camp' && trial!=='stockade' && trial!=='company'){

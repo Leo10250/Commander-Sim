@@ -4,6 +4,8 @@ import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
+import { deadFigure } from './unlivingFigures'
+import { graveArt, necropolis, unlivingFX } from './unlivingArt'
 import { localTroop } from '../game/stand'
 import { visibility as sight } from '../game/vision'
 import { BURST_SPEED, FLIGHT_SPEED } from '../game/dragonRider'
@@ -364,6 +366,7 @@ export class World {
       sprite.tint=tint
     }
     const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
+    const afterlife=drawn.basin?.journey?.afterlife
     let carrier:Vec|undefined
     let banner=0
     if(frontier)for(const town of frontier.towns){
@@ -371,7 +374,9 @@ export class World {
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(x < -240*z || x>this.width+240*z || y < -195*z || y>this.height+195*z)continue
       const still=reduced||visibility(f,this.side,town)<2
-      landmark(frontierArt(town,f.tick,still),x,y,1,.5)
+      const bell=afterlife?.bells.find(b=>b.town===town.id&&(b.known||visibility(f,this.side,town)===2))
+      const tint=bell?.state==='black'?0x8995cb:bell?.state==='blight'?0xadd8bc:0xffffff
+      landmark(frontierArt(town,f.tick,still),x,y,1,.5,tint)
       const g=this.banners[banner]??=canvas(480,390)
       banner++
       g.clearRect(0,0,480,390)
@@ -392,6 +397,21 @@ export class World {
       const spent=state.owner!==-1
       if(tier>=2)landmark(wildGround(p.kind,spent),x,y,tier===4?2.9:2.35,.5)
       landmark(wildArt(p.kind,spent),x,y,tier===4?2.8:1.92,.75,spent && p.kind!=='spring' ? 0x958b91 : 0xffffff)
+    }
+    if(afterlife){
+      for(const b of afterlife.bells){
+        const x=ox+b.x*z,y=oy+b.y*TILT*z
+        if(x < -236*z || x>this.width+236*z || y < -232*z || y>this.height+232*z)continue
+        const seen=visibility(f,this.side,b)
+        if(!seen||(!b.known&&seen!==2))continue
+        const blood=seen===2&&b.state==='black'&&!!afterlife.blood
+        landmark(necropolis(b,f.tick,reduced||seen<2,blood),x,y,b.town<0&&b.wild!==undefined?1.4:2,.5)
+      }
+      for(const p of afterlife.graves){
+        const x=ox+p.x*z,y=oy+p.y*TILT*z
+        if(x < -27*z || x>this.width+27*z || y < -24*z || y>this.height+45*z || sight(f,this.side,p)!==2)continue
+        landmark(graveArt(p,reduced?0:f.tick+p.id),x,y,1.55,.75)
+      }
     }
     for(let i=count;i<this.landmarks.children.length;i++)this.landmarks.children[i].visible=false
     let props = 0
@@ -618,8 +638,26 @@ export class World {
         body.tint=beast.hit>.11?0xff9980:0xffffff
       }
       const militia=drawn.basin.journey?.militia
-      for (const m of militia ? [...drawn.basin.creatures,...militia] : drawn.basin.creatures) {
+      const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
+      for (const m of actors) {
         if (!m.hp || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if(m.undead){
+          const x=ox+m.x*z,y=oy+m.y*TILT*z
+          if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
+          const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
+          const size=k==='king'?1.82:big?1.5:k==='knight'||k==='caller'?1.4:k==='ghoul'||k==='revenant'?1.27:1.36
+          const body=nextSprite()
+          const art=deadFigure(k,clock*.06,d,m.id*7,reduced)
+          body.texture=Texture.from(art)
+          body.texture.source.scaleMode='nearest'
+          body.position.set(Math.round(x),Math.round(y))
+          const lift=reduced?1:clamp((clock*.06-d.born+4)/19,.2,1)
+          body.scale.set((Math.cos(m.dir)<0?-1:1)*z*size,z*size*lift)
+          body.alpha=big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1
+          body.tint=m.hit>.12?0xff998e:0xffffff
+          if(!d.ally)this.hitArt.recoil(-1-m.id,body,z,now,reduced)
+          continue
+        }
         const casting = drawn.basin.zones.find((q) => q.source === -m.id - 2)
         const giant=m.kind==='colossus'
         const moving = this.motion.walking(m.id,f.tick) ?? true
@@ -689,10 +727,17 @@ export class World {
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
       drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
       this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
+      if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
       if(legion){
         if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]
+        // Keep the enemy's casting pose visible behind our own colours.
+        const bearer=carrier
+        if(afterlife&&bearer&&!legion.fallen&&drawn.basin!.creatures.some(m=>
+          m.hp&&m.undead&&m.undead.role!=='ghoul'&&m.undead.role!=='revenant'&&
+          Math.abs(m.x-bearer.x+34)<47&&Math.abs(m.y-bearer.y+15)<56))this.overlay.globalAlpha=.36
         legionFX(this.overlay,drawn,legion,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
           carrier,motions?.get(legion.captain)?.lift)
+        this.overlay.globalAlpha=1
       }
       if(f.basin?.journey)this.legends.draw(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
       this.overlay.restore()

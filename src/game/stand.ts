@@ -60,7 +60,7 @@ export class Stand {
   }
 
   raise(t:FrontierTown,friendly:boolean,toward:Vec,challenged=false){
-    if(t.site<0 || t.orcs || this.settled.has(t.id))return
+    if(t.site<0 || t.orcs || this.settled.has(t.id) || this.b.journey?.unliving?.occupied(t))return
     const {b}=this, current=this.companies.get(t.id)
     if(current){
       if(friendly || !current.friendly)return

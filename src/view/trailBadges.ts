@@ -4,6 +4,7 @@ const cuts=[
   [['#8650c0','M2 6h3v3h3v2h2V6h2V3h2v3h2v5h2V9h2V6h3v5h-2v7H4v-7H2zM4 19h17v2H4z'],['#ddc1ff','M1 5h3v3h2v3H4v4H3v-4H1zM10 7h2V3h2v4h2v5h-6zM19 9h2V5h2v6h-2v4h-2zM5 15h15v2H5zM5 19h15v2H5z'],['#73f4ff','M11 12h4v4h-4zM12 1h2v3h-2z']],
   [['#912541','M2 7h20v13H2z'],['#ffce79','M1 6h22v4H1zM1 18h22v3H1zM4 10h2v8H4zM11 10h2v8h-2zM18 10h2v8h-2z'],['#fff6c4','M3 5h18v2H3zM1 1h5v2H1zM6 3h4v2H6zM17 3h5v2h-5z'],['#fc5741','M2 11h2v6H2zM6 11h5v3H6zM13 11h5v3h-5z']],
   [['#307097','M2 8h6v4h8V8h6v13H2z'],['#81ebdc','M1 6h2v2h2V6h3v5H7v8h3v-5h4v5h3v-8h-1V6h3v2h2V6h2v5h-2v10h-6v-5H9v5H3V11H1z'],['#ffde85','M11 1h10v2h-2v2h2v1h-8v6h-2z']]
+  ,[['#64339b','M2 1h3v4h5V2h4v3h5V1h3v9H2zM4 10h16v9H4zM7 19h10v4H7z'],['#f7e6c7','M4 9h16v8h-4v4h-2v-3h-2v3h-2v-3H9v3H7v-4H4z'],['#212142','M5 11h6v4H6zM13 11h6l-1 4h-5z'],['#6afacb','M7 12h3v2H7zM14 12h3v2h-3zM4 6h16v2H4zM11 2h2v3h-2z']]
 ] as const
 export const badge=(i:number)=>'<svg aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+cuts[i].map(([c,p])=>'<path fill="'+c+'" d="'+p+'"/>').join('')+'</svg>'
 export const glyphs=()=>cuts.map(a=>a.map(([c,p])=>({c,path:new Path2D(p)})))

@@ -10,13 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**The Living Legion** · A soldier who holds the line, pulls off a rescue or fights a monster can become your standard-bearer. The founding deed shapes the banner and the horn. Veterans carry learned drills into detached companies. Bring the captain to a safe town you own to teach its defenders and future recruits.
+**Kingdoms of the Unliving** · A black hearse is already collecting the fallen when you arrive. Follow it home or destroy it before the Hollow King gets his soldiers. His army can take real towns, and a fallen Legion captain can return under a black standard with the same name and drill.
 
-- **Leo’s feedback** — He wants the company’s story to have the depth of raising Ember. The first orchard rescue could play itself, a countercharge missed its grounded dragon, and formation attacks lost the benefits of better weapons.
-- **Try it** — In a regular adventure, challenge a free forge with G or protect an orchard wagon. Both paths can teach a tradition toward the throne. Hold right click to turn the shield wall and release to charge. Press P then L to read the company record.
-- **Open question** — When a captain falls, do you rush back for the banner, or trust a survivor to take it up?
+- **Leo’s feedback** — He wants the dead to have the depth of raising Ember and leading the Living Legion. A settlement should still feel like itself after conquest.
+- **Try it** — Break the black standard and sound **R** near the lost captain. Hunt the King and destroy his soul anchor. At a cleared bell, **2** binds the dead and **3** frees the living. In the field the Eternal Crown uses those keys to raise or release the fallen. Hold Shift for the old Hold and Charge orders.
+- **Open question** — When you recognize a friend on the other side, do you risk the whole company to bring them back?
 
-Open `/?formation=heir` on the dev server for six quick starts. Run right to the fallen banner, then press R near the new captain. The earlier `/?dragon=nest` and `/?war=company` battles are still available.
+Open `/?unliving=knight` for six local starts. The same kingdom lives in regular solo adventures. **P** records it after you encounter it. The earlier `/?formation=heir`, `/?dragon=nest` and `/?war=company` starts are still available.
 
 ## Play locally
 

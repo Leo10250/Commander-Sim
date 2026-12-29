@@ -777,6 +777,16 @@ export class Battle {
       h.downs++
       h.back = RETURN_TIME
       this.emit('defeat', s, h)
+      // The sovereign's own life returns through a bell. Never possess a
+      // soldier or let the ordinary return timer replace this new body.
+      if (!s && this.basin?.journey?.unliving.crown.rebirth(h)) {
+        h.back = 0
+        this.mem[s] = memory()
+        change(h, 'idle')
+        this.constrain(h)
+        this.emit('return', s, h)
+        return
+      }
       if (this.basin?.wandering(s)) {
         // Companions keep fighting as themselves. The adventurer regains
         // consciousness nearby instead of borrowing a soldier's body.

@@ -687,6 +687,7 @@ export class Skirmish {
         hit.repeat -= STEP
         if (hit.repeat <= 0) {
           this.impact(z, hit)
+          b.journey?.unliving?.burn({x:z.tx,y:z.ty},z.radius)
           hit.repeat = 0.85
         }
       }

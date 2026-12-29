@@ -6,7 +6,9 @@ import { dist2, facing } from './model'
 
 export type DragonTrial = 'nest' | 'roost' | 'crater' | 'hatch' | 'rider'
 export type FormationTrial = 'line'|'forge'|'orchard'|'tusks'|'wings'|'heir'
-export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial
+export type DeadTrial='coach'|'siege'|'knight'|'black'|'hollow'|'crown'
+export const deadTrial=(s:string|null):s is DeadTrial=>s==='coach'||s==='siege'||s==='knight'||s==='black'||s==='hollow'||s==='crown'
+export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial
 export const formationTrial=(s:string|null):s is FormationTrial=>
   s==='line'||s==='forge'||s==='orchard'||s==='tusks'||s==='wings'||s==='heir'
 
@@ -119,11 +121,94 @@ function dragons(g:Battle,trial:DragonTrial) {
   b.survey[0].refresh(b,0)
 }
 
+function unliving(g:Battle,trial:DeadTrial){
+  const b=g.basin!,j=b.journey!,u=j.unliving,v=u.view,root=v.bells[0],h=g.heroes[0]
+  const move=(x:number,y:number)=>Object.assign(h,ground(b,{x,y}))
+  const escort=(...types:Kind[])=>types.forEach((k,i)=>j.join(ground(b,{
+    x:h.x-32-(i%3)*28,y:h.y+Math.ceil((i+1)/2)*(i%2?-29:29)}),k))
+  const road={x:root.x+670,y:root.y+345}
+  const at=(x:number,y:number)=>({x:road.x+x,y:road.y+y})
+  const king=u.hostiles.find(m=>m.id===v.king)!
+  const wagon=u.hostiles.find(m=>m.undead.role==='wagon')!
+  h.dir=0
+  b.teams[0].horn=100
+  if(trial==='coach'){
+    for(const [i,grave] of v.graves.entries())Object.assign(grave,at(80+Math.sin(i*2.4)*97,Math.cos(i*2.4)*121))
+    Object.assign(wagon,at(-161,-45))
+    move(road.x-99,road.y+99)
+    h.dir=-.88
+    escort('hunter','archer')
+    u.spawn('ghoul',v.graves[1],0)
+    u.spawn('ghoul',v.graves[3],0)
+  }else if(trial==='siege'){
+    const town=b.frontier!.towns.find(t=>t.site===4)!
+    move(town.x+44,town.y+155)
+    const target=u.parish.march(town,town.id)
+    target.known=true
+    const from={x:town.x+368,y:town.y+7}
+    j.stand.raise(town,true,from)
+    u.spawn('giant',from,0)
+    u.spawn('caller',{x:from.x+86,y:from.y-77},0)
+    for(let i=0;i<11;i++)u.spawn(i%3?'ghoul':'revenant',{x:from.x+56+(i%3)*27,y:from.y+31*(i-5)},0)
+    escort('shield','archer','healer')
+  }else if(trial==='black'){
+    move(root.x+241,root.y+78)
+    h.dir=-2.7
+    Object.assign(king,{x:root.x+111,y:root.y+118})
+    escort('shield','shield','pike','pike','healer','rifle','fireBow','knight','archer','mage','giant','medic')
+  }else if(trial==='knight'){
+    move(road.x-115,road.y)
+    const post=at(143,0)
+    j.join(at(-52,0),'knight')
+    escort('shield','archer','medic')
+    const rowan=b.units(0)[0]
+    j.legion.feat(rowan,'impale')
+    const company=j.legion.view!
+    company.name=company.story[0].name='Rowan'
+    Object.assign(rowan,post)
+    rowan.hp=0
+    g.fallen(rowan)
+    const body=v.graves.find(q=>q.name==='Rowan')!
+    u.raise(body,post,false,0)
+    const flag=u.hostiles.find(m=>m.undead.role==='standard')!
+    Object.assign(flag,at(61,27))
+    for(const side of [-1,1])u.spawn('revenant',at(183,side*67),0)
+  }else if(trial==='hollow'){
+    move(road.x-148,road.y)
+    const mother=b.creatures.find(m=>m.id===j.dragon.mother)
+    if(mother){
+      // The original body died at the nest, long before its bones reached this road.
+      mother.hp=0
+      u.death(mother)
+    }
+    const corpse=v.graves.find(q=>q.vesper)??u.remember(at(165,-39),'dragon',{name:'Vesper',vesper:true})
+    u.raise(corpse,at(165,-39),false,0)
+    u.spawn('caller',at(246,67),0)
+    escort('healer','shield','rifle','archer','fireBow','knight','pike','archer')
+  }else{
+    move(road.x-89,road.y)
+    const shrine=u.parish.bell(at(-339,-46),-1)
+    shrine.state='free'
+    shrine.known=true
+    v.crown.raised=9
+    u.crown.conquer(shrine)
+    for(const [i,k] of (['wolfRider','pike','giant','archer','knight','healer','axe','shield','dragon','orc','warrior'] as const).entries()){
+      const a=i*2.4,d=90+i*12
+      u.remember({x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d},k,{gear:1})
+    }
+    u.spawn('giant',at(200,12),0)
+    for(let i=0;i<8;i++)u.spawn('revenant',at(237+(i%2)*42,i*36-126),0)
+    escort('shield','pike','archer')
+  }
+  b.survey[0].refresh(b,0)
+}
+
 // Only the local playtest build has these starts. The seed, party and
 // starting position change. Combat, recruitment and conquest run normally.
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
   if(!b || !j || !g.soloGrowth)return
+  if(deadTrial(trial))return unliving(g,trial)
   if(formationTrial(trial))return formations(g,trial)
   if(trial==='nest'||trial==='roost'||trial==='crater'||trial==='hatch'||trial==='rider')
     return dragons(g,trial)

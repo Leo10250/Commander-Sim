@@ -59,6 +59,7 @@ export class IronLine {
   private flying(u:Target) {
     if(!('id' in u))return u.kind && TYPES[u.kind].air
     if(u.kind!=='drake')return u.kind==='saucer'
+    if(u.undead)return !u.undead.shattered
     return !this.b.journey!.sky.cues.some(c=>c.kind==='stagger' && c.source===-2-u.id && this.now<c.at+c.live)
   }
 
@@ -107,7 +108,7 @@ export class IronLine {
     if('id' in victim){
       if('id' in attacker){
         // The forge can fold a wing without crediting the player for the kill.
-        if(drake && victim.id!==j.dragon.mother)power=wingHit(b,victim,power,false,false)
+        if(drake && !victim.undead && victim.id!==j.dragon.mother)power=wingHit(b,victim,power,false,false)
         b.wild.clash(victim,power,attacker)
       }
       else if(b.wild.damage(victim,power,attacker.side,false,false,attacker))attacker.merit+=2

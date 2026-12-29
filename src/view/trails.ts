@@ -4,6 +4,7 @@ import { dist2, type Frame, type Vec } from '../game/model'
 import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
 import { councilTown, realmName, townName } from './frontierText'
 import { say } from './insight'
+import { unliving } from './unlivingSigns'
 
 type Entry = {
   title: string
@@ -147,7 +148,7 @@ function drum(f:Frame):Entry {
   }
 }
 
-const stories = { dragon, blades, drum }
+const stories = { dragon, blades, drum, unliving }
 export function tales(f:Frame, pinned?:string):Tale[] {
   return [
     { kind:'kingdom', ...kingdom(f,pinned) },

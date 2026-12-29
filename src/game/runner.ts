@@ -16,6 +16,7 @@ export type Control =
   | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
   | { type: 'ride'|'challenge'; round:number }
+  | { type:'rite'; round:number; mercy:boolean }
   | { type: 'sync' }
 
 export type FieldReply = {
@@ -107,6 +108,10 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'challenge':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
         battle.basin?.journey?.stand.challengeForge()
+      break
+    case 'rite':
+      if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.unliving.rite(msg.mercy)
       break
     case 'ride':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

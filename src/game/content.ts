@@ -565,8 +565,9 @@ export type Mob = Vec & {
   openUntil?: number
   jointUntil?: number
   militia?: { town:number; slot:number; friendly:boolean }
+  undead?: import('./afterlife').DeadMark
 }
-export type Bite = { side: Side; slot: number; by: number; left: number }
+export type Bite = { side: Side; slot: number; by: number; left: number; bell?:number }
 // The recorded interval is the active phase, excluding the warning. A
 // settlement can shelter from either army or a natural hazard in that time.
 export type EventReport = {

@@ -4,6 +4,7 @@ import {SKILLS} from './game/skillRules'
 import { dist2, type Frame, type Release, type Side } from './game/model'
 import type { SkyKind } from './game/dragonFlight'
 import type { StandKind } from './game/stand'
+import type { Rite } from './game/afterlife'
 import { LEAF_BREAK } from './game/guardians'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
@@ -25,6 +26,7 @@ export class Sound {
   private pulse = 0
   private skyReady:Partial<Record<SkyKind,number>> = {}
   private standReady:Partial<Record<StandKind,number>> = {}
+  private deadReady:Partial<Record<Rite,number>> = {}
   private warning = ''
   private threat = ''
   private income = -1
@@ -41,6 +43,7 @@ export class Sound {
     this.pulse = 0
     this.skyReady = {}
     this.standReady = {}
+    this.deadReady = {}
   }
 
   unlock() {
@@ -190,6 +193,74 @@ export class Sound {
     voice.start(now)
     voice.stop(now+seconds)
     this.sweep(1750,185,seconds,level*1.6,'noise')
+  }
+
+  private funeralSounds(f:Frame,side:Side,since:number){
+    const v=f.basin?.journey?.afterlife
+    if(!v)return
+    const nearby=(p:{x:number;y:number})=>dist2(f.heroes[side],p)<550**2&&visibility(f,side,p)===2
+    const bell=(hz:number,level:number)=>{
+      this.sweep(hz,hz*.97,1.83,level)
+      this.sweep(hz*2.04,hz*2.01,1.31,level*.52)
+      this.sweep(hz*3.66,hz*3.62,.85,level*.31)
+      this.sweep(1210,135,.29,level*.6,'noise')
+    }
+    // The toll comes from an actual tower, never from another player's fog.
+    if(Math.floor(f.tick/384)>Math.floor(since/384)&&v.bells.some(b=>b.state==='black'&&nearby(b)))
+      bell(127,.17)
+    for(const q of v.cues){
+      const k=q.kind,impact=q.at+q.wind
+      const wind=f.tick<impact,at=wind?q.at:impact
+      if(at<=since||(this.deadReady[k]??0)>at||(!nearby(q)&&!nearby({x:q.tx,y:q.ty})))continue
+      this.deadReady[k]=at+(wind?Math.min(11,q.wind):k==='fall'?13:9)
+      if(wind){
+        if(k==='beam')this.cry(85,.21,.89)
+        if(k==='raise'||k==='build'||k==='curse'){
+          this.sweep(150,1180,.81,.21,'noise')
+          this.sweep(73,278,.71,.09,'triangle')
+        }
+        if(k==='crush'||k==='shock')this.sweep(84,228,.49,.13,'triangle')
+        continue
+      }
+      switch(k){
+        case 'return':case 'crown':case 'bind':case 'claim':case 'build':
+          bell(q.ally?311:104,.29)
+          this.sweep(108,41,1.1,.34,'triangle')
+          this.sweep(134,1960,.95,.28,'noise')
+          break
+        case 'beam':
+          this.sweep(1720,82,q.wind?.82:.26,.39,'noise')
+          this.sweep(268,56,.46,.14,'triangle')
+          break
+        case 'crush':case 'shock':
+          this.sweep(128,36,.45,.43)
+          this.sweep(792,80,.48,.47,'noise')
+          break
+        case 'raise':case 'call':case 'recall':case 'ward':case 'purify':
+          this.sweep(318,q.ally?1450:91,.52,.085,'triangle')
+          this.sweep(265,1070,.47,.17,'noise')
+          if(q.radius>100)bell(q.ally?469:162,.17)
+          break
+        case 'fall':case 'sever':case 'burn':
+          if(q.radius>100){bell(92,.35);this.cry(57,.27,1.32)}
+          for(let i=0;i<3;i++){
+            this.sweep(1540+i*471,330,.095,.19,'noise',i*.049)
+            this.sweep(320+i*92,78,.115,.081,'triangle',i*.049)
+          }
+          break
+        case 'siphon':case 'curse':
+          this.sweep(872,148,.48,.1,'triangle')
+          this.sweep(1730,138,.43,.22,'noise')
+          break
+        case 'bite':case 'grasp':
+          this.sweep(1210,175,.116,.19,'noise')
+          this.sweep(173,49,.12,.11,'triangle')
+          break
+        case 'volley':case 'sweep':
+          this.sweep(1660,213,.164,.18,'noise')
+          break
+      }
+    }
   }
 
   private dragonSounds(f:Frame,side:Side,since:number) {
@@ -648,6 +719,7 @@ export class Sound {
       this.warSounds(f,self,last.tick)
       this.dragonSounds(f,self,last.tick)
       this.formationSounds(f,self,last.tick)
+      this.funeralSounds(f,self,last.tick)
       this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {

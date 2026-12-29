@@ -13,8 +13,8 @@ import { mapFog } from './mapFog'
 import { chronicle } from './legionBook'
 import './paths.css'
 
-const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4'}
-const symbols={dragon:0,blades:1,drum:2,kingdom:3}
+const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff'}
+const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4}
 
 // An opening illustration fills the space where discoveries will be
 // written. It has no relationship to the terrain or number of secrets.
@@ -186,7 +186,7 @@ export class Paths {
     if(key==='KeyL')return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
     if(key==='Enter')return this.hover>=0?this.choose(this.hover):this.close()
-    if(/^(Digit|Numpad)[1-4]$/.test(key))return this.choose(Number(key.slice(-1))-1)
+    if(/^(Digit|Numpad)[1-5]$/.test(key))return this.choose(Number(key.slice(-1))-1)
     if(key==='ArrowDown'||key==='ArrowUp'||key==='Tab'){
       const step=key==='ArrowUp'?-1:1
       const indices=this.list.flatMap((t,i)=>t.place?[i]:[])
@@ -276,6 +276,15 @@ export class Paths {
     for(const p of v.frontier!.towns)if(visibility(f,0,p)){
       g.fillStyle='#101b2c';g.fillRect(x(p)-6,y(p)-6,12,12)
       g.fillStyle=townColor(p);g.fillRect(x(p)-4,y(p)-4,8,8)
+    }
+    for(const t of j.afterlife?.bells??[])if(t.known){
+      const px=x(t),py=y(t)
+      g.fillStyle='#1a112f'
+      g.fillRect(px-9,py-10,18,20)
+      g.fillStyle=t.state==='free'?'#ffda78':t.state==='bound'?'#73f5f2':'#c696ff'
+      g.fillRect(px-4,py-5,8,9)
+      g.fillRect(px-6,py+2,12,3)
+      g.fillRect(px-1,py-7,2,14)
     }
     // Reserve room for the other markers before labeling a close chase.
     const pins=this.list.flatMap(path=>path.place?[{x:x(path.place),y:y(path.place)}]:[])

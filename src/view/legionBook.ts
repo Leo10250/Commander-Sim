@@ -98,6 +98,9 @@ export function chronicle(f:Frame,l:LegionView){
     switch(e.kind){
       case 'rise':return e.name+' '+deeds[l.cause]+say(' and raised the banner.','，升起军旗。')
       case 'fall':return e.name+say(' fell in battle.',' 战死沙场。')
+      case 'stolen':return e.name+say(' returned under the black standard.',' 在黑旗下复生。')
+      case 'returned':return e.name+say(' answered the call and rides with us again.',' 响应召唤，再次与我们并肩作战。')
+      case 'released':return e.name+say(' was laid to rest.',' 得以安息。')
       case 'heir':return e.name+say(' took up the fallen banner.',' 接过了军旗。')
       case 'last':return e.name+say(' rallied the guard at death’s door.',' 濒死之际重振队伍。')
       case 'teach':return e.name+say(' taught the guard at ',' 传授战法于')+townName(towns[e.town!])

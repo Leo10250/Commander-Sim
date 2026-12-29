@@ -1,0 +1,380 @@
+import { stream } from './atlas'
+import type { Infantry } from './army'
+import type { Basin } from './basin'
+import type { Bell, Dead, DeadRole, Grave, Memory, Rite, RiteCue, UnlivingView } from './afterlife'
+import { graveRole } from './afterlife'
+import { Blackguard } from './blackguard'
+import { EternalCrown } from './eternalCrown'
+import { machine, TYPES, type Bite, type Kind, type Mob } from './content'
+import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
+import { waypoint } from './map'
+import { ground } from './raids'
+import { localTroop } from './stand'
+import { wildPlaces } from './wilderness'
+import { Parish } from './parish'
+
+const hp:Record<DeadRole,number>={ghoul:51,revenant:128,knight:316,caller:173,giant:780,king:950,dragon:650,wagon:152,standard:95,anchor:425}
+const xy=({x,y}:Vec)=>({x,y})
+const offset=(p:Vec,d:number,r:number)=>({x:p.x+r*Math.cos(d),y:p.y+r*Math.sin(d)})
+const bones:Partial<Record<Mob['kind'],Kind>>={wolf:'wolfRider',invader:'orc',chief:'furyAxe',raider:'outrider',
+  drake:'fireDrake',guard:'shield',colossus:'giant',overlord:'knight'}
+type Haul={load:Grave[]; next:number; stop?:Grave}
+
+// The kingdom and the player draw from one battlefield. A claimed grave can
+// still be saved until the cart reaches it. Cargo exists only on that cart.
+export class Unliving {
+  readonly guard:Blackguard
+  readonly crown:EternalCrown
+  readonly parish:Parish
+  readonly view:UnlivingView
+  private cargo=new Map<number,Haul>()
+  private fallen=new WeakMap<Infantry,number>()
+  private memorial=new WeakSet<Mob>()
+  private serial=0
+  private oath=60000
+  private mother?:number
+  private retreat=false
+  private newsUntil=0
+  constructor(private b:Basin){
+    this.guard=new Blackguard(b,this)
+    this.crown=new EternalCrown(b,this)
+    this.view={bells:[],graves:[],allies:[],cues:[],crown:this.crown.view,anchorKnown:false,returns:0,discovered:false}
+    this.parish=new Parish(b,this)
+  }
+  private get now(){return this.b.game.tick}
+  private get hero(){return this.b.game.heroes[0]}
+  get hostiles(){return this.b.creatures.filter((m):m is Dead=>!!m.hp && !!m.undead)}
+  occupied(p:Vec){return this.view.bells.some(t=>t.state==='black' && dist2(p,t)<2**2)}
+  threat(p:Vec){
+    return this.view.bells.some(t=>dist2(p,t)<2**2 && (t.state==='black' ||
+      t.state==='blight' && this.hostiles.some(m=>dist2(m,p)<490**2)))
+  }
+  emit(kind:Rite,p:Vec,q:Vec,wind:number,live:number,radius:number,ally=false):RiteCue{
+    const cue={...xy(p),kind,at:this.now,tx:q.x,ty:q.y,wind,live,radius,ally}
+    const list=this.view.cues
+    if(list.length>=132)list.shift()
+    list.push(cue)
+    return cue
+  }
+  news(kind:string,name?:string){
+    if(this.now<this.newsUntil && kind==='found')return
+    this.view.last={kind,name,at:this.now}
+    this.newsUntil=this.now+180
+  }
+
+  dawn(){
+    const b=this.b,j=b.journey!, roll=stream(b.worldSeed^0x350ac),start=b.sites[0]
+    this.mother=j.dragon.mother
+    const avoid=[...wildPlaces(),...b.sites], left=start.x<MID.x
+    let best=-Infinity,site:Vec=start
+    for(let i=0;i<170;i++){
+      const p=offset(start,roll()*Math.PI*2,1330+roll()*1290)
+      p.x=clamp(p.x,left?480:MID.x+540,left?MID.x-540:FIELD.width-480)
+      p.y=clamp(p.y,480,FIELD.height-480)
+      const score=Math.min(1,dist2(p,start)/1450**2,dist2(p,j.regalia)/1220**2,
+        dist2(p,j.dragon.nest)/1250**2,...CAMPS.map(q=>dist2(p,q)/1240**2),...avoid.map(q=>dist2(p,q)/570**2))
+      if(score>best){site=p;best=score}
+      if(best===1)break
+    }
+    const root=this.parish.bell(site,-1)
+    root.state='black'
+    this.spawn('anchor',{x:site.x+63,y:site.y+4},0)
+    this.spawn('king',offset(site,2.5,92),0)
+    this.spawn('caller',offset(site,.8,108),0)
+    for(let i=0;i<5;i++)this.spawn(i===3?'revenant':'ghoul',offset(site,i*1.43,133),0)
+    // The first procession was on the road before the adventurer arrived.
+    const road=facing(site,start),field=offset(site,road,655)
+    this.spawn('wagon',offset(site,road,368),0)
+    for(const [i,k] of (['shield','pike','archer','warrior','knight','axe','wolfRider'] as const).entries())
+      this.remember(ground(b,offset(field,i*2.4,24+i*14)),k,{gear:i%2})
+  }
+
+  spawn(role:DeadRole,p:Vec,home:number,ally=false,memory?:Memory):Dead{
+    const pos=ground(this.b,xy(p)),life=hp[role]+(memory?.gear??0)*7
+    const kind=role==='dragon'?'drake':role==='giant'?'colossus':role==='king'||role==='caller'?'caller':
+      role==='anchor'||role==='wagon'||role==='standard'?'guard':'zombie'
+    const base:Mob=ally?{...pos,id:++this.oath,dir:0,kind,hp:life,max:life,mark:-1,hit:0}:this.b.wild.roamer(kind,pos,life)
+    const m:Dead=Object.assign(base,{undead:{role,home,ally,born:this.now,memory}})
+    if(ally)this.view.allies.push(m)
+    else if(role==='king')this.view.king=m.id
+    else if(role==='anchor')this.view.anchor=m.id
+    else if(role==='wagon')this.cargo.set(m.id,{load:[],next:0})
+    else if(role==='knight'){
+      const flag=this.spawn('standard',offset(m,-.65,69),home)
+      flag.undead.leader=m.id
+    }
+    return m
+  }
+  remember(p:Vec,kind:Kind,info:Partial<Memory>={}){
+    const g:Grave={...xy(p),gear:0,side:-1,...info,kind,at:this.now,id:++this.serial}
+    const list=this.view.graves
+    if(list.length>=144){
+      const expired=list.find(v=>!v.name && !v.vesper && !v.claimed)
+      if(expired)this.bury(expired)
+      else this.bury(list[0])
+    }
+    list.push(g)
+    return g
+  }
+  record(u:Infantry){
+    if(this.fallen.get(u)===u.serial || machine(u.kind) || this.b.companion(u) || u.kind==='graveKnight')return
+    this.fallen.set(u,u.serial)
+    const b=this.b,q=b.bites.find(v=>v.side===u.side&&v.slot===u.slot)
+    if(q && q.bell===undefined)return
+    const v=b.journey!.legion.view, captain=!u.side && v?.captain===u.slot?v:undefined
+    const g=this.remember(u,u.kind,{name:captain?.name,drill:captain?.drills[0],color:captain?.color,
+      serial:u.serial,side:u.side,gear:b.teams[u.side].gear??0})
+    if(q?.bell!==undefined)this.raise(g,g,false,q.bell)
+  }
+  bury(g:Grave){
+    const list=this.view.graves,i=list.indexOf(g)
+    if(i<0)return false
+    list.splice(i,1)
+    return true
+  }
+  burn(at:Vec,r:number){
+    for(const g of [...this.view.graves])if(dist2(g,at)<r*r && this.bury(g))
+      this.emit('burn',g,g,0,29,g.vesper?67:24)
+  }
+  raise(g:Grave,p:Vec,ally:boolean,home:number){
+    if(!this.bury(g))return
+    return this.rise(g,p,ally,home)
+  }
+  // Once delivered there is no grave on the ground to take a second time.
+  private rise(g:Grave,p:Vec,ally:boolean,home:number){
+    const role=graveRole(g)
+    const m=this.spawn(role,p,home,ally,g)
+    this.emit('raise',m,m,0,45,role==='dragon'?83:39,ally)
+    if(g.name && !g.vesper){
+      this.b.journey!.legion.remembrance(g.name,ally?'returned':'stolen')
+      if(!ally)this.news('stolen',g.name)
+    }
+    return m
+  }
+  bite(u:Infantry,m:Dead){
+    const b=this.b
+    if(!u.hp || b.companion(u) || machine(u.kind) || TYPES[u.kind].major || TYPES[u.kind].air ||
+      b.bites.some(v=>v.side===u.side&&v.slot===u.slot) || b.fight.ward(u.side,u))return
+    b.bites.push({side:u.side,slot:u.slot,by:m.id,bell:m.undead.home,left:8})
+    this.emit('bite',m,u,0,47,25)
+    if(!u.side && dist2(u,this.hero)<450**2)this.news('bite')
+  }
+  cured(u:Infantry,q:Bite){
+    if(!u?.hp || u.recovering || this.b.units(q.side).some(v=>v.hp && TYPES[v.kind].attack==='heal' && dist2(u,v)<104**2) ||
+      this.view.bells.some(t=>t.state==='free' && dist2(t,u)<216**2) ||
+      this.b.journey!.stand.friends.some(m=>m.hp && m.militia && localTroop(this.b.frontier!.towns[m.militia.town],m.militia.slot)==='healer' && dist2(m,u)<125**2)){
+      if(u?.hp)this.emit('purify',u,u,0,35,26,true)
+      return true
+    }
+    return false
+  }
+  death(m:Mob){
+    if(this.memorial.has(m))return
+    this.memorial.add(m)
+    const d=m.undead,b=this.b,v=this.view
+    if(!d){
+      const guard=m.militia,kind=guard?localTroop(b.frontier!.towns[guard.town],guard.slot):bones[m.kind]
+      if(kind){
+        const vesper=this.mother===m.id
+        if(vesper && b.journey!.dragon.warden)return
+        this.remember(m,kind,{vesper,name:vesper?'Vesper':undefined,town:guard?.town})
+      }
+      return
+    }
+    const nearby=dist2(m,this.hero)<640**2
+    if(d.role==='wagon'){
+      const w=this.cargo.get(m.id)
+      for(const [i,g] of (w?.load??[]).entries()){
+        const p=offset(m,i*2.39,48)
+        this.view.graves.push({...g,...p,at:this.now,claimed:undefined})
+        this.emit('sever',m,p,0,32,34,true)
+      }
+      if(w?.stop)delete w.stop.claimed
+      this.cargo.delete(m.id)
+      if(nearby){
+        const home=v.bells.find(t=>t.id===d.home)
+        if(home){
+          home.known=true
+          if(!home.id)v.anchorKnown=true
+          this.emit('return',m,home,0,77,65)
+        }
+        this.news('spill')
+      }
+    }
+    if(d.role==='standard'){
+      const knight=this.hostiles.find(q=>q.id===d.leader)
+      if(knight){
+        knight.undead.broken=true
+        this.guard.interrupt(knight)
+        if(knight.undead.memory?.name && nearby){this.b.teams[0].horn=100;this.news('hear',knight.undead.memory.name)}
+      }
+    }
+    if(d.role==='king'){
+      delete v.king
+      this.retreat=false
+      if(!v.crown.stage && !v.relic)v.relic=xy(m)
+      if(v.anchor!==undefined){
+        v.rebirth=this.now+60*29
+        this.emit('return',m,v.bells[0],0,123,80)
+        if(v.discovered||nearby){v.anchorKnown=true;v.bells[0].known=true;this.news('return')}
+      }else if(nearby)this.news('ruin')
+    }
+    if(d.role==='anchor'){
+      if(nearby){v.bells[0].known=true;v.anchorKnown=true}
+      delete v.anchor
+      delete v.rebirth
+      if(nearby)this.news(v.king===undefined?'ruin':'sever')
+    }
+    this.emit('fall',m,m,0,d.role==='king'?104:32,d.role==='king'?125:m.max>300?71:26,d.ally)
+  }
+  horn(){
+    const k=this.hostiles.find(m=>m.undead.role==='knight' && m.undead.memory?.name &&
+      m.undead.memory.side===0 && dist2(m,this.hero)<=360**2)
+    if(!k)return false
+    if(!k.undead.broken){
+      this.emit('recall',this.hero,k,0,45,51,true)
+      k.undead.pause=this.now+143
+      this.news('banner',k.undead.memory?.name)
+      return true
+    }
+    this.guard.interrupt(k)
+    const sworn=this.spawn('knight',k,k.undead.home,true,k.undead.memory)
+    k.hp=0
+    this.memorial.add(k)
+    this.emit('recall',this.hero,sworn,0,69,85,true)
+    if(k.undead.memory?.name)this.b.journey!.legion.remembrance(k.undead.memory.name,'returned')
+    this.news('soul',k.undead.memory?.name)
+    return true
+  }
+  moon(){
+    if(!this.view.bells.some(t=>t.state==='black'))return
+    this.view.blood=this.now+60*45
+    if(this.view.discovered)this.news('moon')
+  }
+
+  private walk(m:Dead,goal:Vec,speed:number){
+    const q=waypoint(m,goal,this.b.freeze),gap=Math.sqrt(dist2(q,m))
+    if(gap<2)return
+    m.dir=facing(m,q)
+    Object.assign(m,ground(this.b,offset(m,m.dir,Math.min(speed/30,gap))))
+    m.undead.moving=true
+  }
+  private collect(m:Dead,t:Bell){
+    const v=this.view,w=this.cargo.get(m.id)!,d=m.undead
+    d.moving=false
+    if(!this.b.wild.free(m) || this.now<w.next)return
+    if(t.state!=='black'){m.hp=0;return}
+    if(w.stop && !v.graves.includes(w.stop))delete w.stop
+    if(!w.stop && w.load.length<5){
+      let cost=Infinity
+      for(const g of v.graves){
+        if(g.claimed!==undefined)continue
+        const score=dist2(m,g)/(g.name?9:1)
+        if(score<cost && (!w.load.length||score<280**2)){cost=score;w.stop=g}
+      }
+      if(w.stop)w.stop.claimed=m.id
+    }
+    const target=w.stop??t
+    if(dist2(m,target)>45**2){
+      this.walk(m,target,this.parish.cartSpeed(t)*(v.blood?1.5:1)*(w.load.length?.84:1))
+      return
+    }
+    if(w.stop){
+      const g=w.stop
+      if(this.bury(g)){
+        this.emit('siphon',g,m,0,34,23)
+        w.load.push(g)
+        d.cargo=w.load.length
+        w.next=this.now+43
+      }
+      delete w.stop
+    }else if(w.load.length){
+      t.souls+=w.load.length
+      this.emit('build',m,t,0,56,99)
+      const pile=w.load.splice(0)
+      this.parish.deliver(t,pile,(g,p)=>this.rise(g,p,false,t.id))
+      d.cargo=0
+      w.next=this.now+119
+    }else w.next=this.now+30
+  }
+  rite(mercy:boolean){
+    if(!this.hero.hp || this.hero.back)return false
+    const bell=this.parish.choice()
+    if(bell)return this.parish.take(bell,mercy)
+    return this.crown.cast(mercy)
+  }
+  private ruler(host:Dead[]){
+    const v=this.view,root=v.bells[0],king=host.find(m=>m.id===v.king)
+    if(v.rebirth && this.now>=v.rebirth && v.anchor!==undefined && root.state==='black'){
+      const m=this.spawn('king',offset(root,2,80),0)
+      v.returns++
+      this.emit('return',root,m,0,95,123)
+      delete v.rebirth
+      if(v.discovered)this.news('risen')
+    }
+    // Once exposed, the broken soul tether lets its hunter follow the
+    // surviving King even if he was marching on a different settlement.
+    v.hunt=king && v.anchorKnown && v.anchor===undefined?xy(king):undefined
+    if(!king)return
+    const rank=Math.min(3,1+Math.floor(root.souls/10)+v.returns+v.bells.filter(t=>t.id && t.state==='black').length)
+    if((king.undead.rank??1)<rank){
+      king.max+=180;king.hp+=180
+      this.emit('crown',king,king,0,68,109)
+    }
+    king.undead.rank=rank
+    if(v.anchor!==undefined && king.hp<king.max*.34)this.retreat=true
+    if(this.retreat && dist2(root,king)<170**2 && v.anchor!==undefined){
+      king.hp=Math.min(king.max,king.hp+2)
+      if(king.hp===king.max)this.retreat=false
+    }
+    if(v.anchor===undefined)this.retreat=false
+  }
+  advance(){
+    const v=this.view,h=this.hero,host=this.hostiles,root=v.bells[0]
+    if(!root)return
+    v.cues=v.cues.filter(q=>this.now<q.at+q.wind+q.live)
+    if(v.blood && this.now>=v.blood)delete v.blood
+    if(h.hp && !h.back){
+      for(const t of v.bells)if(!t.known && dist2(h,t)<462**2){
+        t.known=true
+        if(!t.id)v.anchorKnown=true
+      }
+      if(!v.discovered && (host.some(m=>dist2(h,m)<427**2) || v.bells.some(t=>t.known))){
+        v.discovered=true
+        this.news('found')
+      }
+      if(v.relic && dist2(h,v.relic)<87**2){this.crown.take(v.relic);delete v.relic}
+    }
+    this.ruler(host)
+    this.parish.advance(host)
+    v.choice=this.parish.choice()?.id
+    for(const m of host){
+      if(!m.hp)continue
+      const d=m.undead,t=v.bells.find(q=>q.id===d.home)??root
+      if(d.role==='anchor')continue
+      if(d.role==='wagon'){this.collect(m,t);continue}
+      if(d.role==='standard'){
+        const knight=host.find(k=>k.id===d.leader)
+        if(!knight?.hp)m.hp=0
+        else if(dist2(knight,m)>88**2)this.walk(m,knight,110)
+        continue
+      }
+      const goal=this.parish.goal(m,t)
+      if(d.role==='king' && this.retreat && this.b.wild.free(m)){
+        if(dist2(m,root)>122**2){this.guard.interrupt(m);this.walk(m,root,127);continue}
+      }
+      this.guard.act(m,goal)
+    }
+    for(const m of v.allies){
+      if(!m.hp){
+        if(!this.guard.fatal(m))this.death(m)
+        continue
+      }
+      m.hit=Math.max(0,m.hit-1/30)
+      const home=v.bells.find(t=>t.id===m.undead.home && t.state==='bound')
+      this.guard.act(m,home && m.undead.role==='caller'?home:offset(h,m.id*2.4,51+(m.id%6)*14))
+    }
+    v.allies=v.allies.filter(m=>m.hp)
+    this.crown.advance()
+  }
+}

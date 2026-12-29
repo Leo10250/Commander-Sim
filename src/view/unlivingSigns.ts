@@ -1,0 +1,115 @@
+import type { DeadRole } from '../game/afterlife'
+import { dist2, type Frame, type Vec } from '../game/model'
+import { visibility } from '../game/vision'
+import { say } from './insight'
+import { townName } from './frontierText'
+
+const crownName=()=>say('Eternal Crown','永恒王冠')
+const black=()=>say('Black Bell','丧钟')
+const soulRank=(s:number)=>[
+  crownName(),say('Whisperer','低语者'),say('Gravekeeper','守墓人'),say('Soulbinder','缚魂者'),
+  say('Deathlord','死亡领主'),say('Immortal Sovereign','永生君王')
+][s]
+const options=()=>say('2  Bind the dead    3  Free the living','2  收服亡者    3  解放居民')
+const seconds=(n:number)=>Math.max(0,Math.ceil(n/60))+'s'
+
+export function crownLine(f:Frame){
+  const a=f.basin?.journey?.afterlife
+  if(!a?.discovered)return
+  const b=f.basin!,h=f.heroes[0],c=a.crown,near=(p:Vec)=>dist2(p,h)<466**2
+  const local=b.creatures.filter(m=>m.undead && m.hp && near(m))
+  const knight=local.find(m=>m.undead!.role==='knight' && m.undead!.memory?.name && !m.undead!.memory.side)
+  const n=a.last
+  if(a.choice!==undefined)return [say('The bell is yours','丧钟已归你所有'),options()]
+  if(knight)return [knight.undead!.memory!.name!+'  ·  '+say('Death knight','死亡骑士'),knight.undead!.broken?
+    say('R   Call your captain home','R   唤回你的队长'):say('Break the black standard first','先击碎黑旗，再吹响号角')]
+  if(a.relic && near(a.relic))return [crownName(),say('Walk over the crown to claim it','靠近拾取王冠')]
+  if(local.some(m=>m.undead?.shattered))return [say('The bones are knitting','龙骨重组中'),say('Q   Bash the summoner or break the ribs','Q   盾击召唤师，或击碎龙骨')]
+  if(n && f.tick-n.at<186){
+    const name=n.name??''
+    switch(n.kind){
+      case 'bite':return [say('The dead bit a soldier','士兵被咬伤'),say('Move to a healer or ward','靠近治疗师或进入结界')]
+      case 'hear':return [name,say('R   Recall your captain','R   唤回队长')]
+      case 'soul':return [name,say('Your captain remembers','昔日队长重归麾下')]
+      case 'spill':return [say('The hearse is broken','灵车已毁'),say('Burn or claim the remains','焚烧或收取遗骸')]
+      case 'sever':return [say('The anchor is broken','命匣已碎'),say('P   Hunt the king’s last life','P   追猎仅剩一条命的空心王')]
+      case 'ruin':return [say('The king is gone','空心王已陨落'),say('Clear the square and take the bell','清除守军，夺取丧钟')]
+      case 'stolen':return [name,say('Your captain marches for the dead','昔日队长已为亡者而战')]
+      case 'undying':return [say('Death returned you home','死而复生'),say('Sanctuary rests for 60s','圣所需要休息 60 秒')]
+      case 'taken':return [black(),say('Retake the square to decide its fate','夺回广场，决定城镇的命运')]
+      case 'giant':return [say('A giant rises','骸骨巨人崛起'),say('Break its arms to stop the hammer','打断双臂，阻止重击')]
+      case 'freed':return [say('Sanctuary · Warders','圣所 · 守卫'),say('The living fight for you','幸存者加入了你的队伍')]
+      case 'bound':return [say('Bound · Grave knights','收服 · 亡魂骑士'),say('The dead march at your side','亡者将随你征战')]
+      case 'unbound':return [say('No answering souls','没有回应的灵魂'),say('Veterans need rank III · Beasts IV','队长需要 III 阶 · 巨兽 IV 阶')]
+      case 'moon':return [say('Blood moon','血月'),say('The black coaches ride faster','灵车加速，亡军出征')]
+      case 'risen':return [say('The Hollow King returns','空心王重生'),say('Break his anchor at the bell','击破丧钟旁的命匣')]
+      case 'awaken':case 'ascend':return [soulRank(c.stage),c.stage===5?say('Your sanctuary can defy death','死亡时将在圣所重生'):say('2   Raise    3   Release & heal','2   唤起    3   安息并治疗')]
+    }
+  }
+  if(a.rebirth && a.anchorKnown)return [say('The king returns in ','空心王重生倒计时 ')+seconds(a.rebirth-f.tick),say('P   Track his anchor and destroy it','P   追踪并摧毁命匣')]
+  const home=a.bells.find(t=>near(t) && t.state==='black')
+  if(home && !home.id && a.anchor!==undefined)return [say('The Hollow King','空心王'),say('Break the anchor to end his reign','击碎命匣，阻止重生')]
+  if(local.some(m=>m.undead!.role==='dragon'))return [say('Hollow Vesper','空骸维斯帕'),say('Get behind the sweeping breath','绕到龙息后方')]
+  if(local.some(m=>m.undead!.role==='wagon'))return [say('Black hearse','灵车'),say('Intercept it before the bell tolls','截住灵车，阻止亡者复生')]
+  const siege=a.bells.find(t=>near(t)&&t.state==='blight')
+  if(siege)return [siege.town>=0?townName(b.frontier!.towns[siege.town]):black(),say('Hold the square · Stop the dead','守住广场，击退亡军')]
+  if(home && !home.id && a.hunt)return [say('The last hunt','终猎'),say('P   Follow the king beyond the bell','P   追踪远征途中的空心王')]
+  if(home)return [black(),say('Clear the square to claim the bell','清除守军，夺回丧钟')]
+  if(c.stage && (local.length || c.whisper && near(c.whisper))){
+    const progress=c.stage===5?'':(' · '+(c.freed+c.raised)+'/'+[0,1,5,12,20][c.stage])
+    return [soulRank(c.stage)+progress,c.cooldown>f.tick?crownName()+'  '+seconds(c.cooldown-f.tick):say('2   Raise    3   Release & heal','2   唤起    3   安息并治疗')]
+  }
+}
+
+export function unliving(f:Frame){
+  const a=f.basin!.journey!.afterlife!,h=f.heroes[0],c=a.crown
+  const nearest=a.bells.filter(t=>t.known && t.state==='black').sort((x,y)=>dist2(x,h)-dist2(y,h))[0]
+  const sighted=f.basin!.creatures.filter(m=>m.hp && m.undead && visibility(f,0,m)===2)
+  const king=sighted.find(m=>a.king===m.id)??a.hunt
+  const target=a.relic??(a.anchorKnown && a.anchor!==undefined?a.bells[0]:king??nearest??sighted[0])
+  const title=c.stage?crownName()+' · '+soulRank(c.stage):say('Kingdoms of the Unliving','不死诸国')
+  const mark=a.relic?crownName():target===a.bells[0]&&a.anchor!==undefined?say('Soul anchor','命匣'):
+    target && target===king?say('Hollow King','空心王'):target && target===nearest?black():say('The Unliving','不死者')
+  const story=c.stage?(c.freed+c.raised)+say(' souls. 2 raises the fallen, 3 releases them to heal. Secure a bell and 20 souls for rebirth.',' 魂。按 2 唤起亡者，按 3 安息并治疗。收复丧钟并集齐 20 魂即可重生。'):
+    say('The dead ride home in black hearses. Follow one to the bell. Destroy the king’s anchor to stop his return.','灵车把死者运回丧钟。跟随灵车找到命匣，摧毁它才能阻止空心王重生。')
+  const hint=a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options():a.anchorKnown && a.anchor!==undefined?
+    say('Break the anchor','打碎命匣'):say('Hunt the Hollow King','追猎空心王')
+  return {title,story,mark,hint,place:target,radius:89,status:c.stage?(c.raised+c.freed)+say(' souls',' 魂'):say('On the road','寻找灵车')}
+}
+
+const height:Record<DeadRole,number>={ghoul:23,revenant:31,knight:55,wagon:43,standard:52,anchor:56,caller:60,king:80,giant:107,dragon:105}
+export function deadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,
+  label:(at:Vec,text:string,color:string,offset:number)=>void){
+  const a=f.basin!.journey!.afterlife
+  if(!a)return
+  for(const m of [...f.basin!.creatures,...a.allies]){
+    const d=m.undead
+    if(!d || !m.hp || visibility(f,0,m)!==2)continue
+    const p=screen(m),k=d.role,boss=k==='king'||k==='dragon'||k==='giant'
+    const lift=(d.shattered?30:height[k])+4
+    const w=boss?87:k==='ghoul'?20:k==='revenant'?26:46,x=Math.round(p.x-w/2),y=Math.round(p.y-lift*z)
+    if(x<-95||x>innerWidth+80||y<-20||y>innerHeight+50)continue
+    if(d.ally && m.hp===m.max && !d.memory?.name && !boss)continue
+    const ink=d.ally?'#86fff1':k==='anchor'?'#dd99ff':'#ffab92'
+    g.fillStyle='#170f28';g.fillRect(x-2,y-2,w+4,boss?9:7)
+    g.fillStyle=d.ally?'#37dbc0':k==='anchor'?'#b672fc':'#fc5666'
+    g.fillRect(x,y,Math.ceil(w*m.hp/m.max),boss?5:3)
+    if(z<.67)continue
+    const title=k==='king'?say('Hollow King','空心王')+' '+['','I','II','III'][d.rank??1]:
+      k==='giant'?say('Bone giant','骸骨巨人'):k==='dragon'?d.shattered?say('Rebuilding','重组中'):d.memory?.vesper?say('Hollow Vesper','空骸维斯帕'):say('Bone wyrm','骨龙'):
+      k==='anchor'?say('Soul anchor','命匣'):k==='wagon'?say('Hearse','灵车')+' · '+(d.cargo??0)+'/5':
+      k==='standard'?say('Black standard','黑旗'):k==='knight'?d.memory?.name??say('Death knight','死亡骑士'):
+      k==='caller'?say('Summoner','召唤师'):undefined
+    if(title)label(m,title,ink,lift+7/z)
+  }
+  if(a.relic && visibility(f,0,a.relic)===2)label(a.relic,crownName(),'#ffe889',61)
+  for(const t of a.bells){
+    if(!t.known || visibility(f,0,t)!==2)continue
+    if(t.state==='blight' && t.siege)label(t,say('Falling','沦陷')+' · '+Math.floor(t.siege*100/240)+'%','#ffb1a0',136)
+    if(t.state==='black' && z>.72){
+      const camp=f.basin!.frontier?.towns[t.town]?.culture==='orc'
+      label(t,black()+' '+['','I','II','III'][t.level]+say(' · Bones ',' · 骨骸 ')+t.bones+(camp?'/3':'/5'),'#c4fff1',196)
+    }
+    if(a.choice===t.id)label(t,options(),'#ffe086',125)
+  }
+}

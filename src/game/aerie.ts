@@ -83,7 +83,8 @@ export function wingHit(b:Basin,m:Mob,amount:number,interrupt:boolean,hero:boole
 }
 
 function light(v:Target):v is Wing {
-  if ('id' in v)return v.kind==='wolf'||v.kind==='raider'||v.kind==='zombie'||v.kind==='guard'||v.kind==='invader'
+  if ('id' in v)return v.undead?.role!=='anchor' &&
+    (v.kind==='wolf'||v.kind==='raider'||v.kind==='zombie'||v.kind==='guard'||v.kind==='invader')
   if (!('formation' in v))return false
   return !machine(v.kind) && !TYPES[v.kind].air && !TYPES[v.kind].major &&
     v.kind!=='giant' && v.kind!=='frostColossus' && v.kind!=='beast'
@@ -216,6 +217,7 @@ function hunt(b:Basin,d:Wing,f:Flight,home:Vec,reach:number,queen=false,preferre
   } else {
     for(const side of SIDES)consider(b.game.heroes[side])
     b.game.army.nearby(home,reach,consider)
+    for(const m of b.creatures)if(m.undead)consider(m)
   }
   if (!target) {
     f.ready=undefined

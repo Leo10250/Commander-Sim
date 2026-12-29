@@ -826,7 +826,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.restore()
   }
   for (const p of v.creatures) {
-    if (!p.hp || p.id===v.journey?.regalia.mob || p.id===v.journey?.dragon.mother) continue
+    if (!p.hp || p.undead || p.id===v.journey?.regalia.mob || p.id===v.journey?.dragon.mother) continue
     if (ranks && visibility(f, me, p) !== 2) continue
     if(p.id===v.frontier?.horde?.mountain){
       life(p,-158,118,'#ffbd49')

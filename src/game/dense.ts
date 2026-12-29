@@ -111,7 +111,7 @@ const mobs = [
   'mark',
   'openUntil',
   'jointUntil',
-  'militia',
+  'militia', 'undead',
 ] as const satisfies readonly (keyof Mob)[]
 const zones = [
   'x',
@@ -128,7 +128,7 @@ const zones = [
   'trail',
   'player',
 ] as const satisfies readonly (keyof Zone)[]
-const bites = ['side', 'slot', 'by', 'left'] as const satisfies readonly (keyof Bite)[]
+const bites = ['side', 'slot', 'by', 'left', 'bell'] as const satisfies readonly (keyof Bite)[]
 const loot = [
   'x',
   'y',
@@ -269,7 +269,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
   b.buildings = unpackPosts(b.buildings)
   b.creatures = unpackCreatures(b.creatures)
   b.zones = read<Zone>(b.zones, zones, 64, 10)
-  b.bites = read<Bite>(b.bites, bites, 120)
+  b.bites = read<Bite>(b.bites, bites, 120, 4)
   b.loot = read<Loot>(b.loot, loot, 50, 8)
   delete s.rows
   return s

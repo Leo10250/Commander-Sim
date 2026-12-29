@@ -158,7 +158,7 @@ function advance(g: Brush, f: Frame) {
 type Label = (at: Vec, dy: number, what: string, color?: string, size?: number) => void
 export function dreadFX(g: Brush, f: Frame, me: Side, scale: number, quiet: boolean, text: Label) {
   const v = f.basin!
-  if (v.event?.name !== 'blood' && v.event?.name !== 'giants') return
+  if (v.event?.name !== 'blood' && v.event?.name !== 'giants' && !v.bites.length) return
   const marks = advance(g, f)
   let labels = 0
   for (const m of marks) {
@@ -225,7 +225,7 @@ export function dreadFX(g: Brush, f: Frame, me: Side, scale: number, quiet: bool
     ring(g, 8, ink, 3)
     g.fillStyle = ink
     g.fill()
-    ring(g, 8, c, 2, -tau / 4, tau * (clamp(q.left / 5, 0, 1) - 0.25))
+    ring(g, 8, c, 2, -tau / 4, tau * (clamp(q.left / (q.bell===undefined?5:8), 0, 1) - 0.25))
     stamp(g, skull, -4, -3, { '#': c })
     g.restore()
     if (lead)

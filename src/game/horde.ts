@@ -139,7 +139,7 @@ export class Horde {
     for (const home of this.towns) {
       if (!occupied(b, home) || home.danger || home.population < 7 || this.rested[home.id] > now) continue
       for (const target of this.towns) {
-        if (target.orcs || this.bands.some(a => a.to === target.id)) continue
+        if (target.orcs || b.journey?.unliving?.occupied(target) || this.bands.some(a => a.to === target.id)) continue
         const refugeRaid=target.site===0 && b.journey?.escort && !b.journey.founded &&
           !b.journey.pledged.includes(target.id) && !b.journey.offers.includes(target.id)
         if (!refugeRaid && now < 50 * seconds && (target.id < 2 || target.site === 1)) continue
@@ -416,7 +416,7 @@ export class Horde {
     const t = this.towns[a.to], home = a.from === a.to, now = b.game.tick
     const beast = this.tusker?.band===a && this.tusker.drummer.hp ? this.tusker.body : undefined
     const defenders = t.wild >= 0 && !t.orcs ? b.wild.militia(t.wild) : []
-    const foes: Victim[] = [...defenders,...(b.journey?.stand.guards(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? [])]
+    const foes: Victim[] = [...defenders,...(b.journey?.stand.guards(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
     for (const h of b.game.heroes)
       for (const u of b.units(h.side)) if (u.hp && !TYPES[u.kind].air) foes.push(u)
     // Local archers can thin the pack before it reaches the square.

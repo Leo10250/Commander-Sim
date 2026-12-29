@@ -101,7 +101,7 @@ export class War {
   }
 
   private shift(v:WarTarget,to:Vec) {
-    if(!v.hp || ('back' in v && (v.act==='dash'||v.invuln>0)))return
+    if(!v.hp || ('back' in v && (v.act==='dash'||v.invuln>0)) || 'id' in v && v.undead?.role==='anchor')return
     const k=36/Math.max(36,Math.sqrt(dist2(v,to)))
     const p={x:clamp(v.x+(to.x-v.x)*k,34,FIELD.width-34),y:clamp(v.y+(to.y-v.y)*k,34,FIELD.height-34)}
     if(this.b.wild.sheltered(v,p))return
@@ -125,8 +125,10 @@ export class War {
     if('formation' in v){
       if(b.fight.hurt(v,damage,self)&&'formation' in self)self.merit++
     }else if('id' in v){
-      if(!('formation' in self))return false
-      if(b.wild.damage(v,damage,self.side,false,false,self))self.merit+=2
+      if('formation' in self){
+        if(b.wild.damage(v,damage,self.side,false,false,self))self.merit+=2
+      }else if(v.undead)b.wild.clash(v,damage,self)
+      else return false
     }else{
       const result=b.game.hitHero(v,self,damage,3)
       if(result==='parry' && 'id' in self)b.wild.stagger(self)
@@ -173,6 +175,7 @@ export class War {
     }
     for(const h of b.game.heroes)if(dist2(h,home)<=reach**2)consider(h)
     b.game.army.nearby(home,reach,consider)
+    for(const m of b.creatures)if(m.undead && dist2(m,home)<reach**2)consider(m)
     const pack=targets.length||style==='stockade' ? b.wild.militia(guard.place) : []
     return this.turn(style,self,guard,guard,home,pack,targets,(p,speed)=>{
       const k=Math.min(1,(reach+70)/Math.max(1,Math.sqrt(dist2(home,p))))

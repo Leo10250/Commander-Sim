@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { Unliving } from './unliving'
 import { Legion, type LegionView } from './legion'
 import { Stand, type StandCue } from './stand'
 import { IronLine } from './ironLine'
@@ -24,7 +25,7 @@ export type Supplies = Vec & {
   healed: string[]
   revived: string[]
 }
-export type Discovery = 'dragon' | 'blades' | 'drum'
+export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving'
 export type JourneyView = {
   founded: boolean
   foundedAt: number
@@ -53,6 +54,7 @@ export type JourneyView = {
   militia?: Mob[]
   challenge?:number
   standard?:LegionView
+  afterlife?:import('./afterlife').UnlivingView
 }
 
 export const PLEDGE_RADIUS = 160
@@ -65,6 +67,7 @@ export class Journey implements JourneyView {
   seat = -1
   private hunt!: Regalia
   roost!: Wildheart
+  unliving!: Unliving
   private defended = new Set<number>()
   envoy?: Envoy
   escort = false
@@ -74,6 +77,7 @@ export class Journey implements JourneyView {
   discoveredAt = 0
   get regalia() { return this.hunt.view }
   get dragon() { return this.roost.view }
+  get afterlife(){return this.unliving?.view}
   get pledged() { return this.b.frontier!.towns.filter(t=>t.owner===0).map(t=>t.id) }
   get offers() { return this.founded ? [] : this.b.frontier!.towns.filter(t=>this.offer(t)).map(t=>t.id) }
   readonly treasures: Treasures
@@ -101,6 +105,8 @@ export class Journey implements JourneyView {
     this.b.frontier?.dawn(this.b)
     this.hunt = new Regalia(this.b)
     this.roost = new Wildheart(this.b, this.regalia)
+    this.unliving = new Unliving(this.b)
+    this.unliving.dawn()
   }
 
   get followers() { return this.b.game.army.count(this.b.game.heroes[0]) }
@@ -116,7 +122,7 @@ export class Journey implements JourneyView {
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
       challenge:this.stand.challenge?.id,
-      standard:this.legion.view,
+      standard:this.legion.view, afterlife:this.unliving?.view,
       warCues:this.war.cues.length?this.war.cues:undefined }
   }
 
@@ -158,7 +164,7 @@ export class Journey implements JourneyView {
   }
 
   private offer(p: FrontierTown) {
-    if (p.owner !== -1) return false
+    if (p.owner !== -1 || this.unliving?.occupied(p)) return false
     if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.saved && !w.escort.lost))
       return false
     if (this.defended.has(p.id)) return true
@@ -175,7 +181,7 @@ export class Journey implements JourneyView {
   // watching a town from above can't write an entry on their behalf.
   private discover() {
     const b = this.b, h = b.game.heroes[0]
-    if (!h.hp || h.back || this.discoveries.length === 3) return
+    if (!h.hp || h.back || this.discoveries.length === 4) return
     const nearby = (p?: Vec) => !!p && dist2(h, p) <= 410 ** 2
     const creature = (id?: number) => id !== undefined && b.creatures.some(m => m.id === id && m.hp && nearby(m))
     const record = (id: Discovery) => {
@@ -191,6 +197,7 @@ export class Journey implements JourneyView {
       record('blades')
     if (!this.discoveries.includes('drum') && q && (q.stolen || nearby(q.spoils) || nearby(q.drumsAt) || creature(q.mountain)))
       record('drum')
+    if(this.unliving.view.discovered && !this.discoveries.includes('unliving'))record('unliving')
   }
 
   advance() {

@@ -141,6 +141,7 @@ export class Encounters {
     return m
   }
   stagger(m: Mob) {
+    if(m.undead)this.b.journey?.unliving.guard.interrupt(m as import('./afterlife').Dead)
     const state = this.state.get(m)
     if (state) state.stun = Math.max(state.stun,.68)
   }
@@ -174,6 +175,7 @@ export class Encounters {
     m.hp = Math.max(0, m.hp - amount)
     m.hit = .16
     if (!m.hp) {
+      if(m.militia?.friendly)this.b.journey?.unliving?.death(m)
       const guard = this.state.get(m)?.guard
       if (guard) this.frontier.state[guard.place].guards--
       this.b.fight.stop(m)
@@ -181,6 +183,7 @@ export class Encounters {
   }
   guarded(site: number) {
     if (this.b.sites[site]?.name === 'keep' && this.blockade()) return true
+    if (this.b.sites[site] && this.b.journey?.unliving?.occupied(this.b.sites[site])) return true
     const frontier = this.b.frontier
     if (frontier?.horde) {
       const town = frontier.towns.find(t => t.site === site)
@@ -330,7 +333,7 @@ export class Encounters {
         b.teams[s].escort = b.has(s, 'training')
       }
     }
-    b.bites = []
+    b.bites = b.bites.filter(q=>q.bell!==undefined)
     this.outbreak.clear()
     this.gravesites = []
     b.freeze = false
@@ -409,6 +412,9 @@ export class Encounters {
       if (pending?.name === 'orcs' && b.frontier?.horde) {
         b.frontier.horde.muster(b)
         this.clock.cleared(sec)
+      } else if (pending?.name==='blood' && b.journey) {
+        b.journey.unliving.moon()
+        this.clock.cleared(sec)
       } else if (pending) this.announce(pending)
     }
     const event = b.event
@@ -439,7 +445,7 @@ export class Encounters {
       this.summoned = true
       const total = tide(this.threat)
       for (const m of b.creatures)
-        if (m.hp && m.kind === 'caller') {
+        if (m.hp && m.kind === 'caller' && !m.undead) {
           const { approach, lane, returning } = this.state.get(m)!
           if (returning) continue
           const available = total - this.atRisk(approach)
@@ -454,7 +460,7 @@ export class Encounters {
     hazard(b, event, this.cadence)
     if (event.name === 'nest' && this.cadence % 2 === 0)
       for (const s of SIDES) {
-        const nest = b.creatures.find((m) => m.hp && m.kind === 'colossus' && this.state.get(m)?.approach === s)
+        const nest = b.creatures.find((m) => m.hp && m.kind === 'colossus' && this.state.get(m)?.site===-1 && this.state.get(m)?.approach === s)
         if (nest) {
           // A nest stays dangerous for the entire match without storing
           // an unlimited population while both commanders are elsewhere.
@@ -511,6 +517,7 @@ export class Encounters {
     if (state.site === -1) this.active.add(s)
     m.hp = Math.max(0, m.hp - Math.round(amount))
     m.hit = 0.16
+    if (interrupt && m.undead)b.journey?.unliving.guard.interrupt(m as import('./afterlife').Dead)
     if (interrupt || !m.hp) {
       state.stun = 0.75
       state.strike = undefined
@@ -680,7 +687,7 @@ export class Encounters {
       const victim = h.slot === q.slot ? h : u
       q.left -= STEP
       const warded = b.fight.ward(q.side, victim)
-      if (warded || !this.outbreak.has(q.by)) {
+      if (warded || (q.bell===undefined ? !this.outbreak.has(q.by) : b.journey?.unliving.cured(u,q))) {
         // The ward clears an existing bite without handing the rescuer's
         // reward to a soldier. Marks expiring at dawn stay uncounted.
         if (warded && this.report) this.report[q.side].saved++
@@ -1092,6 +1099,8 @@ export class Encounters {
     if (this.outbreak.size) this.spaceTide()
     for (const m of b.creatures)
       if (!m.hp) {
+        if(m.undead && b.journey?.unliving.guard.fatal(m as import('./afterlife').Dead))continue
+        if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)
         this.targets.delete(m)
         // Keep the dead biter's front and lane until dawn. Its mark can
         // still convert a victim or be removed by that front's caller.
