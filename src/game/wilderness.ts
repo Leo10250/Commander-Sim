@@ -371,7 +371,7 @@ export class Wilderness {
       if (settlement && b.journey) {
         if (!b.journey.founded) mask &= ~1
         const town=b.frontier?.towns.find(t=>t.wild===i)
-        if (town && b.frontier?.horde?.guarded(town.id)) mask=0
+        if (town && (b.frontier?.horde?.guarded(town.id)||b.journey?.guilds.guarded(town))) mask=0
       }
       if(b.journey?.unliving?.occupied(p))mask=0
       const side = mask === 1 && state.owner !== 0 ? 0 : mask === 2 && state.owner !== 1 ? 1 : -1

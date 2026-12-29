@@ -13,7 +13,7 @@ export const specialty = {
 
 // A local enlistment issues the same identities and consumes the same
 // vacancies as a home wave. A replacement needs a recovered slot and stock.
-function volunteer(b: Basin, town: FrontierTown, s: Side) {
+export function volunteer(b: Basin, town: FrontierTown, s: Side) {
   const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
   const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = baseLimit(t.era)
   if (army.count(h) >= cap) return
@@ -41,7 +41,7 @@ function volunteer(b: Basin, town: FrontierTown, s: Side) {
 
 // Reinforce the actual company holding the square. If it marches
 // away, the next volunteers march to the commander's army instead.
-function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
+export function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
   const squads = b.teams[u.side].squads
   const index = squads.findIndex(q => q && !q.scout && q.mission !== 'return' &&
     dist2(q, town) < 118 ** 2 && dist2(q.center, town) < 175 ** 2)
@@ -71,9 +71,11 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
     if (fresh) joinCompany(b, town, u)
     // Refugees teach a second craft without replacing the town's own.
     const role=town.quarter && town.recruits%3===2 ? town.quarter : town.culture
-    b.train(u,company?.[town.recruits] || (s===0 && j?.student(town)) || specialty[role])
-    b.journey?.legion.enlist(u,town)
-    b.journey?.war.enlist(u,town.wild,town.recruits)
+    if(!fresh || !j?.guilds.enlist(u,town)){
+      b.train(u,company?.[town.recruits] || (s===0 && j?.student(town)) || specialty[role])
+      j?.war.enlist(u,town.wild,town.recruits)
+    }
+    j?.legion.enlist(u,town)
     town.recruits++
     town.enlisted = b.game.tick
   }

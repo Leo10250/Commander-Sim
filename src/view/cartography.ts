@@ -1,4 +1,5 @@
 import { type BasinView, type Destination, type Site } from '../game/content'
+import { kinColor } from './kinNames'
 import { godColor } from './godNames'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
@@ -311,12 +312,24 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
-      if (!m.hp || m.divinity || m.hardware || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
+      if (!m.hp || m.divinity || m.hardware || m.citadel || m.kind === 'guard' && !m.undead && !m.hybrid || visibility(f,this.me,m) !== 2) continue
+      if(m.hybrid){
+        this.marker(m,'#ff6353',4,true)
+        continue
+      }
       const a = this.xy(m)
       g.fillStyle = '#431944'
       g.fillRect(a.x - 2, a.y - 2, 5, 5)
       g.fillStyle = '#ff9aea'
       g.fillRect(a.x - 1, a.y - 1, 3, 3)
+    }
+    const schools=v.journey?.diaspora
+    if(schools?.discovered){
+      for(const w of schools.wagons)if(w.known)this.marker(w,w.guided?'#7affee':'#ffd772',5,true)
+      for(const q of schools.houses){
+        const p=v.frontier?.towns[q.town]
+        if(p&&q.known)this.marker({x:p.x,y:p.y-83},kinColor[q.unit],5,true)
+      }
     }
     for(const s of v.journey?.forgotten?.shrines??[]){
       if(!s.seen||s.earned!==undefined)continue

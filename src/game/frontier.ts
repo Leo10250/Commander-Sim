@@ -283,6 +283,7 @@ export class Frontier {
           b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
         }
         if(w.flight && b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
+        if(w.kind==='refugees' && from.culture!==dest.culture)b.journey?.guilds.refugees(dest,from)
         if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
           dest.quarter=from.culture
           dest.founded=tick

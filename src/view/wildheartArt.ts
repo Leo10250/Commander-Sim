@@ -6,6 +6,7 @@ import { say } from './insight'
 import { enemyHealth } from './enemyHealth'
 import { dragonPose } from './dragonPose'
 import { mountedFire } from './dragonFX'
+import { emberArmor } from './diasporaArt'
 import { hoard, saddle, temperName } from './dragonNest'
 
 const ink = '#21162e', gold = '#ffbc3d', ivory = '#fff2b4'
@@ -440,6 +441,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       target.scale(flip * scale, scale)
       const open = flight.open || age >= -14 && age < 26
       target.drawImage(dragon(friendly, flight.down?6:pose, open), -52, -72)
+      if(friendly && !young && f.basin?.journey?.diaspora?.armored)emberArmor(target,reduced?0:f.tick)
       if(friendly && !young)saddle(target,time,v!.temper,flight.mounted)
       if(flight.down) {
         for(let i=0;i<3;i++){

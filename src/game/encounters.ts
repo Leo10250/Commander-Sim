@@ -168,6 +168,7 @@ export class Encounters {
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
     if (!m.hp) return
+    if(m.hybrid&&this.b.journey)amount=this.b.journey.guilds.damage(m,amount,false)
     if(m.divinity&&this.b.journey)amount=this.b.journey.gods.damage(m,amount,source??m,false)
     if(m.hardware&&this.b.journey){
       amount=this.b.journey.harvesters.damage(m,amount,source??m,false)
@@ -196,7 +197,7 @@ export class Encounters {
     const frontier = this.b.frontier
     if (frontier?.horde) {
       const town = frontier.towns.find(t => t.site === site)
-      if (town && frontier.horde.guarded(town.id)) return true
+      if (town && (frontier.horde.guarded(town.id)||this.b.journey?.guilds?.guarded(town))) return true
     }
     return this.b.creatures.some((m) => m.hp && this.state.get(m)?.site === site)
   }
@@ -502,6 +503,7 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if(m.hybrid&&b.journey)amount=b.journey.guilds.damage(m,amount,interrupt)
     if(m.divinity&&b.journey)amount=b.journey.gods.damage(m,amount,origin??soldier??b.game.heroes[s],interrupt)
     if(m.hardware && b.journey){
       const shot=projectile||!!soldier&&['arrow','shot'].includes(TYPES[soldier.kind].attack)
@@ -1119,7 +1121,8 @@ export class Encounters {
     for (const m of b.creatures)
       if (!m.hp) {
         if(m.undead && b.journey?.unliving.guard.fatal(m as import('./afterlife').Dead))continue
-        if(m.divinity)b.journey?.gods.death(m)
+        if(m.hybrid)b.journey?.guilds.death(m)
+        else if(m.divinity)b.journey?.gods.death(m)
         else if(m.hardware)b.journey?.harvesters.death(m)
         else if(m.citadel)b.journey?.citadel.death(m)
         else if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)

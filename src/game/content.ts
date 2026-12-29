@@ -569,6 +569,7 @@ export type Mob = Vec & {
   citadel?:'body'|'left'|'right'
   hardware?:import('./harvesters').Hardware
   divinity?:import('./forgotten').Divine
+  hybrid?:import('./diaspora').Hybrid
 }
 export type Bite = { side: Side; slot: number; by: number; left: number; bell?:number }
 // The recorded interval is the active phase, excluding the warning. A

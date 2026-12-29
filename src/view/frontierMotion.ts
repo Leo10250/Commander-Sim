@@ -79,7 +79,8 @@ export class FrontierMotion {
     const afterlife=j.afterlife && {...j.afterlife, allies:j.afterlife.allies.map(m=>follow('dead'+m.id,m))}
     const walking=j.walking && follow('city',j.walking)
     const harvest=j.harvest&&{...j.harvest,machines:j.harvest.machines.map(m=>follow('hardware'+m.id,m))}
-    const journey = { ...j, dragon, regalia, envoy, militia, afterlife, walking, harvest }
+    const diaspora=j.diaspora&&{...j.diaspora,wagons:j.diaspora.wagons.map(w=>follow('caravan'+w.id,w))}
+    const journey = { ...j, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora }
     const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
     if (frontier.fellowship?.length) {
       armies[0] = f.armies[0].slice()
@@ -89,6 +90,14 @@ export class FrontierMotion {
         const body = armies[0][index] = { ...unit }
         this.companions.push({ body, unit, before: continuous ? previous.armies[0][index] : undefined })
       }
+    }
+    for(const k of diaspora?.members??[]){
+      if(k.side===undefined || k.soldier===undefined)continue
+      const s=k.side,i=k.soldier,unit=f.armies[s][i]
+      if(!unit?.hp||armies[s][i]!==unit)continue
+      if(armies[s]===f.armies[s])armies[s]=f.armies[s].slice()
+      const body=armies[s][i]={...unit}
+      this.companions.push({body,unit,before:continuous?previous.armies[s][i]:undefined})
     }
     this.view = { ...f, armies, basin: { ...v, frontier, creatures, journey } }
   }

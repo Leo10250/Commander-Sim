@@ -10,14 +10,14 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV-C — The Forgotten Gods** · Five shrines lie dormant in every regular solo adventure. Press **8** beside a statue to wake it. Parry the Mirror Knight’s copy of your own attack, starve the Architect of stone, ground a storm or free your soldiers from the Veil Magus. Walk through a fallen god’s relic to inherit its power.
+**IV-D — The Impossible Army** · In ordinary solo adventures, masters travel between settlements. A wolf keeper can teach a forge to raise Ironwolf Knights. A stockade might already have dragonriders when you arrive. Take the town and its workshop trains your soldiers. Veterans keep their old skills as new arrivals change what the town teaches.
 
-- **Leo’s feedback** — Explore The Impossible Army one encounter at a time. Fighting different creatures should feel different. Keep the world open to discovery and make new powers visible in battle.
-- **Try it** — Open `/?gods=glass` for six starts. After your first relic, **8** points toward another shrine. **P → O** opens your record. Four relics reveal the World Overlord. Stay in the ring of sunlight when the eclipse closes.
-- **Ascend** — At `/?gods=ascension`, your attacks echo, **Space** leaves a fighting double, **E** chains lightning, and **R** raises towers, repairs fortifications and calls down stars.
-- **Open question** — When you carry four gods’ powers into the eclipse, do you still need to read the battlefield?
+- **Leo’s feedback** — Give each civilization its own way of fighting. Conquered towns and their recruits should keep their character. Explore each part of The Impossible Army separately.
+- **Try it** — Open `/?army=road` for six starts. Press **9** beside a wagon to repair it or at your workshop to recruit. Use **0** to lead a master and press it again near another town to settle there. **P → A** shows discovered workshops and living specialists.
+- **Together** — An Ironwolf charges through the line. A nearby Stormfang electrifies the charge. Try `/?army=convergence` for all twelve specialties. Sound **R** with two different types nearby to shield the company, or four to call a joint strike.
+- **Open question** — When a storm caller reaches your forge, does seeing the wolves fight together make you want to take a master across the river and try a different pairing?
 
-Earlier starts include `/?harvest=abduction`, `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
+Earlier starts include `/?gods=glass`, `/?harvest=abduction`, `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
 
 ## Play locally
 

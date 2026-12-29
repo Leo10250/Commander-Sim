@@ -266,6 +266,7 @@ export class Battle {
     if (def.hp <= 0) return 'miss' as const
     const m = this.mem[def.side]
     const attackSide = foe(def.side)
+    if(damage>0 && this.basin?.journey)damage=this.basin.journey.guilds.sorties.protect(def,damage)
     const team = this.basin?.teams[def.side]
     const hostile = damage > 0 && (!('side' in from) || from.side !== def.side)
     if (team && hostile && !def.back) team.styleAt = this.tick + SKILLS.styleRest * 60

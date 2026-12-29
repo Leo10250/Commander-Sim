@@ -1,6 +1,7 @@
 import type { Basin } from './basin'
 import { Unliving } from './unliving'
 import { WalkingRealm, type WalkingView } from './walkingRealm'
+import { Diaspora, type DiasporaView } from './diaspora'
 import { Forgotten, type ForgottenView } from './forgotten'
 import { Harvesters, type HarvestView } from './harvesters'
 import { Legion, type LegionView } from './legion'
@@ -28,7 +29,7 @@ export type Supplies = Vec & {
   healed: string[]
   revived: string[]
 }
-export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving' | 'walking' | 'harvest' | 'gods'
+export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving' | 'walking' | 'harvest' | 'gods' | 'army'
 export type JourneyView = {
   founded: boolean
   foundedAt: number
@@ -61,6 +62,7 @@ export type JourneyView = {
   walking?:WalkingView
   harvest?:HarvestView
   forgotten?:ForgottenView
+  diaspora?:DiasporaView
 }
 
 export const PLEDGE_RADIUS = 160
@@ -77,6 +79,7 @@ export class Journey implements JourneyView {
   citadel!:WalkingRealm
   harvesters!:Harvesters
   gods!:Forgotten
+  guilds!:Diaspora
   private defended = new Set<number>()
   envoy?: Envoy
   escort = false
@@ -88,6 +91,7 @@ export class Journey implements JourneyView {
   get dragon() { return this.roost.view }
   get afterlife(){return this.unliving?.view}
   get walking(){return this.citadel?.view}
+  get diaspora(){return this.guilds?.view}
   get forgotten(){return this.gods?.view}
   get harvest(){return this.harvesters?.view}
   get pledged() { return this.b.frontier!.towns.filter(t=>t.owner===0).map(t=>t.id) }
@@ -125,6 +129,8 @@ export class Journey implements JourneyView {
     this.harvesters.dawn()
     this.gods=new Forgotten(this.b)
     this.gods.dawn()
+    this.guilds=new Diaspora(this.b)
+    this.guilds.dawn()
   }
 
   get followers() { return this.b.game.army.count(this.b.game.heroes[0]) }
@@ -140,7 +146,7 @@ export class Journey implements JourneyView {
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
       challenge:this.stand.challenge?.id,
-      standard:this.legion.view, afterlife:this.unliving?.view, walking:this.walking, harvest:this.harvest, forgotten:this.forgotten,
+      standard:this.legion.view, afterlife:this.unliving?.view, walking:this.walking, harvest:this.harvest, forgotten:this.forgotten, diaspora:this.diaspora,
       warCues:this.war.cues.length?this.war.cues:undefined }
   }
 
@@ -219,6 +225,7 @@ export class Journey implements JourneyView {
     if(this.walking.discovered && !this.discoveries.includes('walking'))record('walking')
     if(this.harvest.discovered && !this.discoveries.includes('harvest'))record('harvest')
     if(this.forgotten.discovered && !this.discoveries.includes('gods'))record('gods')
+    if(this.diaspora.discovered && !this.discoveries.includes('army'))record('army')
   }
 
   advance() {
@@ -293,7 +300,7 @@ export class Journey implements JourneyView {
     if (this.founded) return this.seat
     const b = this.b, h = b.game.heroes[0]
     return b.frontier?.towns.find(p => {
-      if (!near(h, p) || !this.clear(p) || b.frontier?.horde?.guarded(p.id)) return false
+      if (!near(h, p) || !this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
       if (p.id===this.seat && this.envoy?.arrived && p.owner===0 && b.frontier?.towns[this.envoy.from].owner===0) return true
       if (!this.offer(p)) return false
       if (p.site >= 0) return b.sites[p.site].owner === -1 && !b.wild.guarded(p.site)

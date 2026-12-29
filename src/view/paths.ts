@@ -14,11 +14,12 @@ import { chronicle } from './legionBook'
 import { walkingRecord } from './walkingBook'
 import { harvestRecord } from './harvestBook'
 import { godRecord, godTrail } from './godBook'
+import { kinRecord, kinTrail } from './kinBook'
 import './paths.css'
 
-const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83'}
-const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7}
-type RecordPage='legion'|'walking'|'harvest'|'gods'
+const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
+const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
+type RecordPage='legion'|'walking'|'harvest'|'gods'|'army'
 
 // An opening illustration fills the space where discoveries will be
 // written. It has no relationship to the terrain or number of secrets.
@@ -70,9 +71,10 @@ export class Paths {
   private hover=-1
   private read=0
   private readShrines=0
+  private readWorkshops=0
   private bannerAt=-1
   private record?:RecordPage
-  private shrine?:Tale
+  private browsing?:Tale
   private ink=glyphs()
   private painted=false
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
@@ -81,7 +83,7 @@ export class Paths {
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
-            <button id="gods-key" hidden></button><button id="harvest-key" hidden></button><button id="walk-key" hidden></button><button id="roll-key" hidden></button>
+            <button id="army-key" hidden></button><button id="gods-key" hidden></button><button id="harvest-key" hidden></button><button id="walk-key" hidden></button><button id="roll-key" hidden></button>
             <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button></header>
           <div class="paths-body">
             <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
@@ -100,6 +102,9 @@ export class Paths {
       else if(btn?.id==='walk-key')this.page('walking')
       else if(btn?.id==='harvest-key')this.page('harvest')
       else if(btn?.id==='gods-key')this.page('gods')
+      else if(btn?.id==='army-key')this.page('army')
+      else if(btn?.dataset.kin)this.showKin(btn.dataset.kin)
+      else if(btn?.id==='army-track')this.choose(this.list.findIndex(t=>t.kind==='army'))
       else if(btn?.dataset.god)this.showGod(btn.dataset.god)
       else if(btn?.id==='gods-track')this.choose(this.list.findIndex(t=>t.kind==='gods'))
       else if(btn?.id==='harvest-track')this.choose(this.list.findIndex(t=>t.kind==='harvest'))
@@ -155,9 +160,10 @@ export class Paths {
     }
     const banner=j.standard?.story.at(-1)?.at
     const newShrine=(j.forgotten?.shrines.filter(s=>s.seen).length??0)>this.readShrines
-    const unread=newShrine || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
+    const newWorkshop=(j.diaspora?.houses.filter(q=>q.known).length??0)>this.readWorkshops
+    const unread=newShrine || newWorkshop || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
     this.trigger.classList.toggle('unread',unread)
-    const title=this.list[this.chosen]?.mark??(newShrine?say('New shrine','新神殿'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
+    const title=this.list[this.chosen]?.mark??(newShrine?say('New shrine','新神殿'):newWorkshop?say('New workshop','新工坊'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
       j.discoveries.length?say('Choose a trail','选择踪迹'):say('Road to the throne','王者之路'))
     const node=this.trigger.querySelector('small')!
     if(node.textContent!==title)node.textContent=title
@@ -172,27 +178,36 @@ export class Paths {
     this.page()
     this.read=this.f.basin!.journey!.discoveries.length
     this.readShrines=this.f.basin!.journey!.forgotten?.shrines.filter(s=>s.seen).length??0
+    this.readWorkshops=this.f.basin!.journey!.diaspora?.houses.filter(q=>q.known).length??0
     this.trigger.classList.remove('unread')
   }
   close() {
     if(!this.open)return
     this.open=false
-    this.shrine=undefined
+    this.browsing=undefined
     this.hud.classList.remove('reading')
     this.book.hidden=true
     this.pause(false)
   }
-  // Browsing another god changes the map preview, never the pinned route.
+  // Browsing a shrine or workshop previews the route before it's pinned.
   private get pages(){
-    if(!this.shrine)return this.list
-    return this.list.map(t=>t.kind==='gods'?this.shrine!:t)
+    const preview=this.browsing
+    if(!preview)return this.list
+    return this.list.map(t=>t.kind===preview.kind?preview:t)
   }
   private showGod(name?:string){
     const f=this.f!,i=this.list.findIndex(t=>t.kind==='gods')
     const site=f.basin!.journey!.forgotten!.shrines.find(s=>s.kind===name)
-    this.shrine={kind:'gods',...godTrail(f,this.pinned,site?.kind)}
+    this.browsing={kind:'gods',...godTrail(f,this.pinned,site?.kind)}
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
-    godRecord(page,f,this.shrine,i,this.chosen===i&&this.pinned===this.shrine.target)
+    godRecord(page,f,this.browsing,i,this.chosen===i&&this.pinned===this.browsing.target)
+    this.preview(-1)
+  }
+  private showKin(route?:string){
+    const f=this.f!,i=this.list.findIndex(t=>t.kind==='army')
+    this.browsing={kind:'army',...kinTrail(f,route??this.pinned)}
+    const page=this.book.querySelector<HTMLElement>('.legion-record')!
+    kinRecord(page,f,this.browsing,i,this.chosen===i&&this.pinned===this.browsing.target)
     this.preview(-1)
   }
   private page(to?:RecordPage){
@@ -200,18 +215,21 @@ export class Paths {
     const index=this.list.findIndex(t=>t.kind==='walking')
     const fleet=this.list.findIndex(t=>t.kind==='harvest')
     const temples=this.list.some(t=>t.kind==='gods')
-    if((to==='legion'&&!l)||(to==='walking'&&index<0)||(to==='harvest'&&fleet<0)||(to==='gods'&&!temples))return
-    this.shrine=undefined
+    const crafts=this.list.some(t=>t.kind==='army')
+    if((to==='legion'&&!l)||(to==='walking'&&index<0)||(to==='harvest'&&fleet<0)||(to==='gods'&&!temples)||(to==='army'&&!crafts))return
+    this.browsing=undefined
     this.record=to===this.record?undefined:to
     const button=this.book.querySelector<HTMLButtonElement>('#roll-key')!
     const walk=this.book.querySelector<HTMLButtonElement>('#walk-key')!
     const harvest=this.book.querySelector<HTMLButtonElement>('#harvest-key')!
     const gods=this.book.querySelector<HTMLButtonElement>('#gods-key')!
+    const army=this.book.querySelector<HTMLButtonElement>('#army-key')!
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
     button.hidden=!l
     walk.hidden=index<0
     harvest.hidden=fleet<0
     gods.hidden=!temples
+    army.hidden=!crafts
     page.hidden=!this.record
     this.book.classList.toggle('company-page',!!this.record)
     const back=say('Trails','冒险线索')
@@ -219,7 +237,10 @@ export class Paths {
     walk.innerHTML=(this.record==='walking'?back:say('Colossus','巨像城'))+' <kbd>K</kbd>'
     harvest.innerHTML=(this.record==='harvest'?back:say('Harvesters','收割者'))+' <kbd>H</kbd>'
     gods.innerHTML=(this.record==='gods'?back:say('Gods','诸神'))+' <kbd>O</kbd>'
-    if(this.record==='gods'){
+    army.innerHTML=(this.record==='army'?back:say('Workshops','工坊'))+' <kbd>A</kbd>'
+    if(this.record==='army'){
+      this.showKin()
+    }else if(this.record==='gods'){
       this.showGod()
     }else if(this.record==='harvest'){
       harvestRecord(page,f,fleet,this.chosen===fleet)
@@ -238,18 +259,23 @@ export class Paths {
     if(key==='KeyK')return this.page('walking')
     if(key==='KeyH')return this.page('harvest')
     if(key==='KeyO')return this.page('gods')
+    if(key==='KeyA')return this.page('army')
     if(key==='Escape'||key==='KeyP')return this.close()
-    if(this.record==='gods'){
+    if(this.record==='gods'||this.record==='army'){
       if(key==='ArrowLeft'||key==='ArrowRight'){
-        const tabs=[...this.book.querySelectorAll<HTMLButtonElement>('[data-god]')]
+        const tabs=[...this.book.querySelectorAll<HTMLButtonElement>('[data-god],[data-kin]')]
         const i=tabs.findIndex(t=>t.getAttribute('aria-pressed')==='true')
-        if(tabs.length>1)this.showGod(tabs[(i+(key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length].dataset.god)
+        if(tabs.length>1){
+          const tab=tabs[(i+(key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length]
+          if(this.record==='army')this.showKin(tab.dataset.kin)
+          else this.showGod(tab.dataset.god)
+        }
         return
       }
       if(key==='Enter'&&this.hover<0)return this.choose(this.active)
     }
     if(key==='Enter')return this.hover>=0?this.choose(this.hover):this.close()
-    if(/^(Digit|Numpad)[1-8]$/.test(key))return this.choose(Number(key.slice(-1))-1)
+    if(/^(Digit|Numpad)[1-9]$/.test(key))return this.choose(Number(key.slice(-1))-1)
     if(this.record){
       const page=this.book.querySelector<HTMLElement>('.legion-record')!
       if(key==='ArrowDown'||key==='ArrowUp'||key==='PageDown'||key==='PageUp')

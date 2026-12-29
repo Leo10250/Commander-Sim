@@ -30,9 +30,13 @@
 #paths #walk-key,#paths #walk-track {color:#d8f68a;border:1px solid #87b674}
 #paths #harvest-key,#paths #harvest-track {color:#a5f5ff;border:1px solid #58c7da}
 #paths #gods-key,#paths #gods-track {color:#ffe8ac;border:1px solid #e6b868}
-#paths header:has(#gods-key:not([hidden])) button {padding:.46em .57em;gap:.42em}
+#paths #army-key,#paths #army-track {color:#ffb6cc;border:1px solid #d789a8}
+#paths header:has(:is(#army-key,#gods-key):not([hidden])) button {padding:.46em .57em;gap:.42em}
 #paths header:has(#gods-key:not([hidden])):has(#walk-key:not([hidden])):has(#roll-key:not([hidden])):has(#harvest-key:not([hidden])) small {display:none}
-#paths header:has(#gods-key:not([hidden])) b {margin-right:auto}
+#paths header:has(:is(#army-key,#gods-key):not([hidden])) b {margin-right:auto}
+#paths header:has(#army-key:not([hidden])):has(button:nth-child(4 of button:not([hidden]))) {gap:.4em}
+#paths header:has(#army-key:not([hidden])):has(button:nth-child(4 of button:not([hidden]))) small {display:none}
+#paths header:has(button:nth-child(6 of button:not([hidden]))) button {font-size:.88em;padding:.52em .48em}
 #paths header button[hidden], #paths .legion-record[hidden], #paths.company-page section {display:none!important}
 #paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
 #paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
@@ -108,6 +112,31 @@
 #paths .god-notes .cry {color:var(--glow);font-weight:900}
 #paths .god-notes h4 {margin:.55em 0 .15em;padding-top:.55em;border-top:1px solid #40506a}
 #paths .god-notes p {margin:.2em 0 0}
+#paths .kin-head {display:flex;justify-content:space-between;align-items:center;color:#ffb6cc;padding:.6em .78em;font-weight:800}
+#paths .kin-head strong {font-size:1.16em}
+#paths .kin-head span {font-size:.85em;color:#bfe9ee}
+#paths .kin-list {position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.32em;padding:0 .72em;max-height:7.4em;overflow:auto;scrollbar-color:#bd7994 #182a43}
+#field-orders #paths [data-kin] {display:grid;gap:.12em;padding:.5em .68em;text-align:left;justify-content:stretch;border-left:3px solid var(--kin);background:#172c43;min-height:3.7em;font-size:.93em}
+#field-orders #paths [data-kin] strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#field-orders #paths [data-kin] small {color:var(--kin);font-size:.92em}
+#field-orders #paths [data-kin][aria-pressed=true] {background:linear-gradient(100deg,color-mix(in srgb,var(--kin) 25%,#16273a),#213653);border-color:var(--kin)}
+#field-orders #paths .kin-list button:only-child {grid-column:span 2;display:flex;justify-content:space-between;min-height:2.5em}
+#paths .kin-members {display:flex;gap:.2em;padding:.45em .72em 0}
+#field-orders #paths .kin-members [data-kin] {padding:.13em;min-width:0;min-height:0;width:2.7em;border-width:1px;border-color:#405778;border-bottom:2px solid var(--kin)}
+#field-orders #paths .kin-members [data-kin][aria-pressed=true] {border-color:var(--kin)}
+#paths .kin-members canvas {width:100%;image-rendering:pixelated}
+#paths [data-kin]:hover {filter:brightness(1.3)}
+#paths .kin-profile {display:grid;align-items:center;grid-template-columns:32% 1fr;gap:.7em;margin-top:.7em;border-block:1px solid #475775;padding-right:1em;background:linear-gradient(100deg,color-mix(in srgb,var(--kin) 16%,#121d34),#112239);font-weight:600;font-size:.93em;line-height:1.24}
+#paths .kin-portrait {display:grid;align-items:center;height:100%;background:radial-gradient(circle at center,#121d3499 54%,var(--kin) 55% 56%,transparent 57%)}
+#paths .kin-portrait canvas {display:block;width:100%;max-height:8.6em;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 4px #0c15286b)}
+#paths .kin-profile b {color:#a9cadc;font-size:.88em}
+#paths .kin-profile strong {display:block;color:var(--kin);font-size:1.34em;margin:.1em 0 .2em}
+#paths .kin-body,#paths .kin-horn {font-size:.9em;font-weight:650;padding:.3em .9em;line-height:1.27;color:#c3d9eb}
+#paths .kin-body p {margin:.48em 0}
+#paths .kin-body .kin-action {color:#9aebd2}
+#paths #army-track {float:right;font-size:.94em;margin:.18em 0 .28em .55em}
+#paths .kin-horn {display:flex;align-items:center;gap:.7em;clear:both;color:#ffdd93;background:#212e45;border-top:1px solid #495976;padding-block:.65em}
+#paths :is(.kin-horn,.kin-body p) kbd {font-size:.96em;margin-right:.35em}
 #paths .stitch {display:flex;align-items:center;gap:1em;border-top:1px solid #40506a;padding:.65em 0}
 #paths .stitch svg {color:#f2a059;width:2.2em;flex:none}
 #paths [data-drill=root] svg {color:#65e9a2}
@@ -117,7 +146,7 @@
 .paths-map canvas {display:block;width:100%;cursor:crosshair}
 .paths-map div {font-weight:700;padding:.55em;text-align:center;font-size:.88em;color:#c1ddea}
 #paths section {display:grid;gap:7px;grid-auto-rows:1fr}
-#paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
+#paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"],[data-count="9"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
 #paths section[data-count="1"], #paths section[data-count="2"] {display:flex;flex-direction:column}
 #paths section figure {margin:0;display:flex;flex-direction:column;flex:1;justify-content:end;min-height:8em;background:#121c32;border:1px solid #4d667d}
 #paths section figure svg {display:block;width:100%;height:0;flex:1}
@@ -165,7 +194,7 @@
   #field-orders #paths-key {top:calc(var(--gap) + 104px)}
   #field-orders #paths-key small,#paths article header small {display:none}
   #paths article header b {margin-right:auto}
-  #paths .legion-record,#paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"]) {height:auto;min-height:0;max-height:50vh}
+  #paths .legion-record,#paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"],[data-count="9"]) {height:auto;min-height:0;max-height:50vh}
   .paths-body {display:flex;flex-direction:column}
   .paths-map canvas {max-height:28vh;width:auto;margin:auto;max-width:100%}
   #paths section figure {flex:auto;height:11em}

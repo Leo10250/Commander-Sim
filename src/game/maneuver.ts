@@ -209,6 +209,13 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     u.vx = u.vy = 0
     u.moving = false
     if (u.recovering&&b.recovery.waiting(u))continue
+    // Keep the windup and the attack on the same spot. A charge starts
+    // from its painted line, even when the rest of the company moves on.
+    const windup=b.journey?.guilds.member(u)?.cast
+    if(windup){
+      u.dir=facing(u,windup.to)
+      continue
+    }
     if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u) || b.journey?.war.held(u) || b.journey?.sky.held(u)) continue
     const k = u.kind,
       spec = TYPES[k]

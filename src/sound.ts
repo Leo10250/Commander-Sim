@@ -7,6 +7,7 @@ import type { StandKind } from './game/stand'
 import type { Rite } from './game/afterlife'
 import type { Pulse } from './game/harvesters'
 import type { Omen } from './game/forgotten'
+import type { Salvo } from './game/sorties'
 import { LEAF_BREAK } from './game/guardians'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
@@ -31,6 +32,7 @@ export class Sound {
   private deadReady:Partial<Record<Rite,number>> = {}
   private harvestReady:Partial<Record<Pulse['kind'],number>> = {}
   private godReady:Partial<Record<Omen['kind'],number>> = {}
+  private kinReady:Partial<Record<Salvo['action']|Salvo['kind'],number>> = {}
   private deckVolley = -1
   private rubbleReady:Partial<Record<'wind'|'throw'|'impact',number>> = {}
   private warning = ''
@@ -52,6 +54,7 @@ export class Sound {
     this.deadReady = {}
     this.harvestReady = {}
     this.godReady = {}
+    this.kinReady = {}
     this.deckVolley = -1
     this.rubbleReady = {}
   }
@@ -697,6 +700,134 @@ export class Sound {
     }
   }
 
+  private kinSounds(f:Frame,side:Side,since:number){
+    const list=f.basin?.journey?.diaspora?.salvos
+    if(!list?.length||!this.enabled)return
+    const now=f.tick,voice=this.spatial(f,side)
+    // A dozen companies can release on one horn. Let the combined strike
+    // through first, then give two nearby techniques and one detail room.
+    let techniques=2,details=1
+    for(let pass=0;pass<3;pass++)for(const q of list){
+      const a=q.action,k=q.kind
+      const big=a==='chorus'||a==='rise'||a==='school'
+      const spell=a==='spell'
+      if(pass!==(big?0:spell?1:2)||(!big&&!(spell?techniques:details)))continue
+      const release=q.at+q.wind,wind=now<release
+      const key=spell?k:a
+      if(q.at>now||(wind?q.at:release)<=since||now<(this.kinReady[key]??0))continue
+      const launch=wind||a==='link'||a==='charge'||(spell&&k==='ironwing')
+      const play=voice(launch?q:q.to,launch?q.to:undefined,wind?q.wind/60:.2)
+      if(!play)continue
+      this.kinReady[key]=wind?Math.min(release,now+8):now+(big?20:spell?13:9)
+      if(!big){
+        if(spell)techniques--
+        else details--
+      }
+      if(wind){
+        if(a==='chorus'){
+          play(49,203,.98,.215,'triangle')
+          play(230,2380,.97,.24,'noise')
+          play(520,199,.91,.061,'sine',.08)
+        }else{
+          const metal=k==='steam'||k==='ironwolf'||k==='warden'||k==='skyaxe'
+          play(metal?2020:256,metal?568:1710,Math.min(.46,q.wind/60),q.ally?.07:.15,'noise')
+          if(!q.ally)play(metal?124:386,metal?227:810,.32,.06,'triangle')
+        }
+        continue
+      }
+      switch(a){
+        case 'chorus':
+          play(173,32,.97,.49,'triangle')
+          play(3370,135,.76,.55,'noise')
+          play(69,39,1.24,.36,'sine',.07)
+          play(736,113,1.2,.34,'noise',.15)
+          play(1120,886,1.44,.074,'sine',.12)
+          break
+        case 'school':
+          play(623,221,.18,.209,'noise')
+          play(937,902,.79,.099,'sine',.042)
+          play(1497,1475,.69,.044,'sine',.053)
+          break
+        case 'rise':
+          play(480,3340,.72,.256,'noise')
+          play(205,923,.77,.104,'triangle')
+          play(1274,1190,.81,.048,'sine',.13)
+          break
+        case 'link':
+          play(k==='thunder'?4820:1920,429,.192,.152,'noise')
+          play(923,237,.19,.046,'triangle')
+          break
+        case 'guard':
+          play(1390,275,.23,.19,'noise')
+          play(415,388,.73,.085)
+          break
+        case 'pulse':case 'strike':case 'charge':
+          play(a==='charge'?1990:560,103,.21,.176,'noise')
+          play(114,52,.23,.106)
+          break
+        case 'spell':switch(k){
+          case 'skyaxe':
+            for(const t of [0,.062,.128])play(1941,261,.22,.18,'noise',t)
+            play(354,78,.29,.123,'triangle',.135)
+            break
+          case 'ironwolf':
+            play(170,64,.28,.185,'triangle')
+            play(1390,418,.21,.25,'noise',.03)
+            play(1472,841,.27,.055,'sine',.089)
+            break
+          case 'mercy':
+            play(1281,1256,.74,.074)
+            play(632,613,.91,.097)
+            play(360,1608,.48,.105,'noise',.09)
+            break
+          case 'blink':
+            play(1070,109,.145,.124,'triangle')
+            play(146,1381,.17,.084,'triangle',.086)
+            play(173,2390,.23,.149,'noise')
+            break
+          case 'ironwing':
+            play(3060,161,.2,.21,'triangle')
+            play(3890,225,.28,.35,'noise')
+            play(192,50,.42,.146,'sine',.05)
+            break
+          case 'steam':
+            play(134,45,.36,.286,'triangle')
+            play(470,77,.44,.35,'noise')
+            play(1860,443,.5,.164,'noise',.11)
+            break
+          case 'relic':
+            for(const pitch of [174,179,419,715])play(pitch,pitch*.98,.94,pitch<200?.103:.048)
+            play(971,144,.19,.16,'noise')
+            break
+          case 'warden':
+            play(92,58,.34,.193)
+            play(1760,197,.32,.277,'noise')
+            play(482,452,.46,.076,'triangle')
+            break
+          case 'garden':
+            for(const t of [0,.087,.164])play(212+t*537,1080,.38,.159,'noise',t)
+            play(349,603,.58,.083)
+            break
+          case 'thunder':
+            for(const t of [0,.032,.09])play(5170,548,.125,.216,'noise',t)
+            play(146,37,.46,.219,'triangle',.063)
+            break
+          case 'glass':
+            for(const t of [0,.092]){
+              play(3820,840,.17,.168,'noise',t)
+              play(1891+t*820,1643,.37,.061,'sine',t+.03)
+            }
+            break
+          case 'bolt':
+            play(1780,326,.296,.159,'triangle')
+            play(2560,338,.35,.214,'noise')
+            play(153,43,.36,.173,'sine',.061)
+            break
+        }
+      }
+    }
+  }
+
   private dragonSounds(f:Frame,side:Side,since:number) {
     const j=f.basin?.journey
     if(!j)return
@@ -1159,6 +1290,7 @@ export class Sound {
       this.walkingSounds(f,self,last.tick)
       this.harvestSounds(f,self,last.tick)
       this.godSounds(f,self,last.tick)
+      this.kinSounds(f,self,last.tick)
       this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {

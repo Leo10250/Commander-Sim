@@ -5,6 +5,7 @@ import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
 import { deadFigure } from './unlivingFigures'
+import { diasporaPaint } from './diasporaArt'
 import { forgottenPaint } from './forgottenArt'
 import { harvestPaint } from './harvestArt'
 import { walkingPaint } from './walkingRealmArt'
@@ -574,6 +575,9 @@ export class World {
     }
     const majors:(()=>void)[]=[]
     this.enemyFeet.length = 0
+    const guildSlots=new Set<number>()
+    for(const k of f.basin?.journey?.diaspora?.members??[])
+      if(k.soldier!==undefined && k.side!==undefined)guildSlots.add(soldierId(k.side,k.soldier))
     const captiveSlots=new Set<number>()
     for(const m of f.basin?.journey?.harvest?.machines??[])
       if(m.role==='cage' && m.prisoner?.slot!==undefined)captiveSlots.add(m.prisoner.slot)
@@ -600,6 +604,7 @@ export class World {
         const motion = motions?.get(soldierId(s,i))
         if (f.soloGrowth && s !== this.side)
           this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
+        if(guildSlots.has(soldierId(s,i)))continue
         const kind = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
         const frame = gait(kind,i+s*13,clock,!!u.moving,reduced)
         const action = motion?.pose ?? (raised ? 'lift' : casting && castPose(casting))
@@ -664,7 +669,7 @@ export class World {
       const militia=drawn.basin.journey?.militia
       const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
       for (const m of actors) {
-        if (!m.hp || m.divinity || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if (!m.hp || m.hybrid || m.divinity || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
         if(m.undead){
           const x=ox+m.x*z,y=oy+m.y*TILT*z
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
@@ -761,6 +766,7 @@ export class World {
         walkingPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.harvest)harvestPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.forgotten)forgottenPaint(g,drawn,z,clock*.06,reduced)
+        if(drawn.basin.journey.diaspora)diasporaPaint(g,drawn,z,clock*.06,reduced)
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)

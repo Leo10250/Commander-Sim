@@ -646,6 +646,7 @@ export class WalkingRealm {
         v.saved=this.now
         delete v.families
         this.settle(q.from,dest.id,q.load)
+        b.journey!.guilds.refugees(dest,origin,true)
         b.journey!.win(dest)
         this.quietUntil=this.now+450
         return

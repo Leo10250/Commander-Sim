@@ -18,6 +18,7 @@ export type Control =
   | { type: 'ride'|'challenge'; round:number }
   | { type:'rite'; round:number; mercy:boolean }
   | { type:'citadel'; round:number; alt:boolean }
+  | { type:'guilds'; round:number; lead:boolean }
   | { type:'gods'; round:number }
   | { type:'harvest'; round:number; order:boolean }
   | { type: 'sync' }
@@ -111,6 +112,10 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'challenge':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
         battle.basin?.journey?.stand.challengeForge()
+      break
+    case 'guilds':
+      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.guilds.act(msg.lead)
       break
     case 'gods':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

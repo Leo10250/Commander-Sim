@@ -326,6 +326,7 @@ export class Skirmish {
     const b = this.b
     if(b.journey && power>0){
       if(u.captive)return false
+      power=b.journey.guilds.sorties.protect(u,power)
       power=b.journey.stand.protect(u,power,from)
       if(power<=0)return false
     }

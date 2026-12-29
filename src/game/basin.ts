@@ -282,6 +282,7 @@ export class Basin implements BasinView {
       this.journey?.citadel.horn()
       this.journey?.harvesters.horn()
       this.journey?.gods.horn()
+      this.journey?.guilds.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -418,6 +419,7 @@ export class Basin implements BasinView {
   lost(u: Infantry) {
     this.journey?.unliving?.record(u)
     this.journey?.harvesters?.lost(u)
+    this.journey?.guilds?.lost(u)
     this.journey?.legion.lost(u)
     this.land.releaseSoldier(u)
     this.recovery.release(u)
@@ -502,7 +504,7 @@ export class Basin implements BasinView {
   private recruits(s: Side) {
     const t = this.teams[s]
     return this.units(s).filter(u =>
-      u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) &&
+      u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) && !this.journey?.guilds.member(u) &&
       (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
       u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&
@@ -644,6 +646,7 @@ export class Basin implements BasinView {
       this.journey.citadel.advance()
       this.journey.harvesters.advance()
       this.journey.gods.advance()
+      this.journey.guilds.advance()
     }
     this.wild.advance()
     this.journey?.roost.advance()

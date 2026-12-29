@@ -11,7 +11,8 @@ import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
-import {deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
+import {armyTrial,deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
+import { armyLobby } from './view/armyTrials'
 import { godLobby } from './view/godTrials'
 import { harvestLobby } from './view/harvestTrials'
 import { walkingLobby } from './view/walkingTrials'
@@ -126,6 +127,8 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(armyTrial(trial))return panel('solo',armyLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
+    .replace('>'+t('solo')+'</h2>','>'+say('The Impossible Army','不可能的军团')+'</h2>')
   if(godTrial(trial))return panel('solo',godLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
     .replace('>'+t('solo')+'</h2>','>'+say('The Forgotten Gods','被遗忘的诸神')+'</h2>')
   if(harvestTrial(trial))return panel('solo',harvestLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')

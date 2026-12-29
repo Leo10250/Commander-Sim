@@ -10,6 +10,7 @@ import { crownLine, deadSigns } from './unlivingSigns'
 import { walkingHint } from './walkingRealmArt'
 import { harvestDanger, harvestHint } from './harvestBook'
 import { godDanger, godHint } from './godBook'
+import { kinHint, kinHorn } from './kinBook'
 import './roadJournal.css'
 
 const arms = {
@@ -98,6 +99,8 @@ function journal(f:Frame, trail?:string[]){
   if(walking)return walking
   const harvest=harvestHint(f)
   if(harvest)return harvest
+  const army=kinHint(f)
+  if(army)return army
   const dead=crownLine(f)
   if(dead)return dead
   if(j.challenge!==undefined)return [townName(towns[j.challenge]),say('G   Challenge the Iron Legion','G   挑战钢铁军团')]
@@ -137,6 +140,8 @@ function journal(f:Frame, trail?:string[]){
   }
   if(!trail && j.discoveredAt && f.tick-j.discoveredAt<180){
     const id=j.discoveries.at(-1)
+    if(id==='army')return [say('The Impossible Army','不可能的军团'),say('P → A  Workshops and caravans','P → A  工坊与商队')]
+    if(id==='gods')return [say('The Forgotten Gods','被遗忘的诸神'),say('P → O  Shrines and relics','P → O  神殿与圣物')]
     const name=id==='harvest'?say('The Harvesters','收割者'):id==='walking'?say('The Walking Kingdom','行走的王国'):id==='unliving'?say('Kingdoms of the Unliving','不死诸国'):id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
     return [name,say('P   New trail in your journal','P   日志中有新线索')]
   }
@@ -162,6 +167,8 @@ function journal(f:Frame, trail?:string[]){
   }
   if(braced && f.heroes[0].order==='follow' && !trail)
     return [say('Shield wall','盾墙'),say('Hold right click to brace','按住鼠标右键列阵')]
+  const horn=kinHorn(f)
+  if(horn&&(!trail||j.founded))return horn
   if(j.founded)return
   if(trail)return trail
   if(j.envoy)return [j.envoy.arrived?say('The council awaits','议会等候中'):say('An envoy rides out','信使启程'),say('Meet at ','会合于')+townName(towns[j.seat])+say(' · P for directions',' · 按 P 指引')]
