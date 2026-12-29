@@ -18,6 +18,7 @@ export type Control =
   | { type: 'ride'|'challenge'; round:number }
   | { type:'rite'; round:number; mercy:boolean }
   | { type:'citadel'; round:number; alt:boolean }
+  | { type:'harvest'; round:number; order:boolean }
   | { type: 'sync' }
 
 export type FieldReply = {
@@ -110,8 +111,13 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
         battle.basin?.journey?.stand.challengeForge()
       break
-    case 'citadel':
+    case 'harvest':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.harvesters.act(msg.order)
+      break
+    case 'citadel':
+      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null &&
+          battle.basin?.journey?.harvest.flight===undefined)
         battle.basin?.journey?.citadel.act(msg.alt)
       break
     case 'rite':
@@ -120,7 +126,8 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       break
     case 'ride':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null &&
-          !battle.basin?.journey?.walking.aboard)battle.basin?.journey?.roost.rider.toggle()
+          !battle.basin?.journey?.walking.aboard && battle.basin?.journey?.harvest.flight===undefined)
+        battle.basin?.journey?.roost.rider.toggle()
       break
     case 'sync':
       if (battle) send()

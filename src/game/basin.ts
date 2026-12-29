@@ -280,6 +280,7 @@ export class Basin implements BasinView {
       this.frontier?.horde?.beat(h)
       this.journey?.roost.call()
       this.journey?.citadel.horn()
+      this.journey?.harvesters.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -415,6 +416,7 @@ export class Basin implements BasinView {
   }
   lost(u: Infantry) {
     this.journey?.unliving?.record(u)
+    this.journey?.harvesters?.lost(u)
     this.journey?.legion.lost(u)
     this.land.releaseSoldier(u)
     this.recovery.release(u)
@@ -639,6 +641,7 @@ export class Basin implements BasinView {
       stand.patrol()
       this.journey.unliving.advance()
       this.journey.citadel.advance()
+      this.journey.harvesters.advance()
     }
     this.wild.advance()
     this.journey?.roost.advance()

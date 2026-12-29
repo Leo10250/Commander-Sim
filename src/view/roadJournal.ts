@@ -8,6 +8,7 @@ import { pennant } from './standards'
 import { legionNews } from './legionBook'
 import { crownLine, deadSigns } from './unlivingSigns'
 import { walkingHint } from './walkingRealmArt'
+import { harvestDanger, harvestHint } from './harvestBook'
 import './roadJournal.css'
 
 const arms = {
@@ -73,6 +74,8 @@ function journal(f:Frame, trail?:string[]){
   const v=f.basin!, j=v.journey!, {towns,escape,news}=v.frontier!
   const seat=towns[j.town], name=seat?townName(seat):say('the old fort','旧要塞')
   const {dragon:d,regalia:r}=j
+  const danger=harvestDanger(f)
+  if(danger)return danger
   const q=j.discoveries.includes('drum')?v.frontier!.horde:undefined
   const mark=q?.charge??(q?.crush && f.tick<q.crush.at ? q.crush : undefined)
   if(q && mark && f.heroes[0].hp){
@@ -90,6 +93,8 @@ function journal(f:Frame, trail?:string[]){
   if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
   const walking=walkingHint(f)
   if(walking)return walking
+  const harvest=harvestHint(f)
+  if(harvest)return harvest
   const dead=crownLine(f)
   if(dead)return dead
   if(j.challenge!==undefined)return [townName(towns[j.challenge]),say('G   Challenge the Iron Legion','G   挑战钢铁军团')]
@@ -129,7 +134,7 @@ function journal(f:Frame, trail?:string[]){
   }
   if(!trail && j.discoveredAt && f.tick-j.discoveredAt<180){
     const id=j.discoveries.at(-1)
-    const name=id==='walking'?say('The Walking Kingdom','行走的王国'):id==='unliving'?say('Kingdoms of the Unliving','不死诸国'):id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
+    const name=id==='harvest'?say('The Harvesters','收割者'):id==='walking'?say('The Walking Kingdom','行走的王国'):id==='unliving'?say('Kingdoms of the Unliving','不死诸国'):id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
     return [name,say('P   New trail in your journal','P   日志中有新线索')]
   }
   if(escape && !j.founded && !trail) {

@@ -6,6 +6,7 @@ import { councilTown, realmName, townName } from './frontierText'
 import { say } from './insight'
 import { unliving } from './unlivingSigns'
 import { walkingTrail } from './walkingBook'
+import { harvestTrail } from './harvestBook'
 
 type Entry = {
   title: string
@@ -149,7 +150,7 @@ function drum(f:Frame):Entry {
   }
 }
 
-const stories = { dragon, blades, drum, unliving, walking:walkingTrail }
+const stories = { dragon, blades, drum, unliving, walking:walkingTrail, harvest:harvestTrail }
 export function tales(f:Frame, pinned?:string):Tale[] {
   return [
     { kind:'kingdom', ...kingdom(f,pinned) },

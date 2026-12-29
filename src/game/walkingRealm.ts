@@ -436,7 +436,7 @@ export class WalkingRealm {
   private liftable(u:Victim){
     const b=this.b,j=b.journey!
     if(b.fight.locked(u) || j.sky.held(u) || j.war.held(u))return false
-    if('id' in u)return (!u.undead||u.undead.role==='ghoul'||u.undead.role==='revenant')
+    if('id' in u)return !u.hardware&&(!u.undead||u.undead.role==='ghoul'||u.undead.role==='revenant')
       && ['zombie','guard','invader','raider','wolf'].includes(u.kind)
     if('formation' in u)return !TYPES[u.kind].major && !TYPES[u.kind].air && TYPES[u.kind].hp<200
     return !u.invuln && u.act!=='dash' && !j.dragon.mounted

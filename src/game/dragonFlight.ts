@@ -49,7 +49,7 @@ export class DragonFlight {
   held(v:Body){return (this.lifted.get(v)??-1)>=this.b.game.tick}
 
   carry(v:Body,to:Vec){
-    if(!v.hp || 'id' in v && (v.citadel || v.undead?.role==='anchor'))return
+    if(!v.hp || 'id' in v && (v.hardware || v.citadel || v.undead?.role==='anchor'))return
     const d=Math.min(1,36/Math.max(1,Math.sqrt(dist2(v,to))))
     const p={x:clamp(v.x+(to.x-v.x)*d,34,FIELD.width-34),y:clamp(v.y+(to.y-v.y)*d,34,FIELD.height-34)}
     contain(p,this.b,'id' in v?-1:v.side)

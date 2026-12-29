@@ -5,6 +5,7 @@ import { clamp, dist2, type Frame, type Release, type Side, type Vec } from './g
 import type { SkyKind } from './game/dragonFlight'
 import type { StandKind } from './game/stand'
 import type { Rite } from './game/afterlife'
+import type { Pulse } from './game/harvesters'
 import { LEAF_BREAK } from './game/guardians'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
@@ -27,6 +28,7 @@ export class Sound {
   private skyReady:Partial<Record<SkyKind,number>> = {}
   private standReady:Partial<Record<StandKind,number>> = {}
   private deadReady:Partial<Record<Rite,number>> = {}
+  private harvestReady:Partial<Record<Pulse['kind'],number>> = {}
   private deckVolley = -1
   private rubbleReady:Partial<Record<'wind'|'throw'|'impact',number>> = {}
   private warning = ''
@@ -46,6 +48,7 @@ export class Sound {
     this.skyReady = {}
     this.standReady = {}
     this.deadReady = {}
+    this.harvestReady = {}
     this.deckVolley = -1
     this.rubbleReady = {}
   }
@@ -268,15 +271,12 @@ export class Sound {
     }
   }
 
-  private walkingSounds(f:Frame,side:Side,since:number){
-    const v=f.basin?.journey?.walking
-    if(!v)return
-
-    const h=f.heroes[side],ctx=this.ctx!,now=f.tick
-    // One stereo position for all the layers of a sound. A tossed soldier
-    // or boulder crosses the field, then lands with its own impact cue.
+  // All layers of a sound share a stereo position. Follow a projectile
+  // across the field only when the listener can also see its destination.
+  private spatial(f:Frame,side:Side){
+    const h=f.heroes[side],ctx=this.ctx!
     const pan=(p:Vec)=>clamp((p.x-h.x)/430,-.8,.8)
-    const voice=(p:Vec,to?:Vec,duration=0)=>{
+    return (p:Vec,to?:Vec,duration=0)=>{
       const d=dist2(h,p)
       if(d>720**2 || visibility(f,side,p)!==2)return
       const level=1-Math.sqrt(d)/805
@@ -289,6 +289,12 @@ export class Sound {
       return (hz:number,end:number,time:number,volume:number,type:OscillatorType|'noise'='sine',delay=0)=>
         this.sweep(hz,end,time,volume*level,type,delay,bus)
     }
+  }
+
+  private walkingSounds(f:Frame,side:Side,since:number){
+    const v=f.basin?.journey?.walking
+    if(!v)return
+    const voice=this.spatial(f,side),now=f.tick
     // Match the half-cycle of the two boots in walkingRealmArt.
     const stride=Math.floor(now/24)
     if(v.hp && v.moving && !v.knee && stride>Math.floor(since/24)){
@@ -406,6 +412,165 @@ export class Sound {
           break
         case 'mend':
           play(683,1430,.21,.047)
+          break
+      }
+    }
+  }
+
+  private harvestSounds(f:Frame,side:Side,since:number){
+    const v=f.basin?.journey?.harvest
+    if(!v || (!v.effects.length && v.flight===undefined))return
+    const voice=this.spatial(f,side),now=f.tick
+    // Only the passenger hears this close, beating pair of tractor coils.
+    if(side===0 && v.flight!==undefined && Math.floor(now/23)>Math.floor(since/23)){
+      const ship=v.machines.find(m=>m.id===v.flight && m.hp)
+      const hum=ship && voice(ship)
+      if(hum){
+        hum(142,93,.52,.088)
+        hum(151,99,.49,.078)
+      }
+    }
+    let minor=0
+    for(const c of v.effects){
+      const k=c.kind,release=c.at+c.wind,wind=now<release
+      const wreck=k==='pulse' && !c.wind
+      if(!c.life || now<c.at || (!wreck && now<(this.harvestReady[k]??0)))continue
+      // A lock turns into a lift only on contact. The actual lift has its
+      // own cue, so stepping clear never produces a false capture sound.
+      if(!wind && (k==='lock'||k==='lift') && c.wind)continue
+      const repeat=wind && (k==='lock'||k==='fuse'||k==='build')
+      if(!repeat && (wind?c.at:release)<=since)continue
+      const small=k==='shot'||k==='spark'||k==='mend'||k==='guard'||k==='scan'
+      if(small && minor>=3)continue
+      // Stamping is even. A failing reactor or narrowing beam accelerates.
+      // Each beat requires a live cue so an interruption cuts the rest.
+      let n=0
+      if(repeat){
+        const beat=(tick:number)=>Math.floor((k==='build'?5:6)*((tick-c.at)/c.wind)**(k==='build'?1:1.65))
+        n=beat(now)
+        if(since>=c.at && n===beat(since))continue
+      }
+      const aimed=k==='shot'||k==='scan'||k==='reflect'||k==='recall'
+      const impact=!wind && (aimed||k==='shock'||k==='scorch'||k==='pulse'||k==='build')
+      const target=k==='lift'||k==='lock'||k==='sever'||k==='fuse'||impact
+      const play=voice(target?c.to:c,k==='lift'?c:wind&&aimed?c.to:undefined,Math.max(1,release-now)/60)
+      if(!play)continue
+      if(small)minor++
+      this.harvestReady[k]=wind?Math.min(now+5,release):now+(small?12:8)
+      const mill=c.role==='forge'
+      if(wind){
+        switch(k){
+          case 'lock':
+            play(367+n*105,691+n*124,.186,.125)
+            play(376+n*106,744+n*123,.165,.084)
+            break
+          case 'lift':
+            play(141,1790,.57,.155,'triangle')
+            play(266,2930,.56,.31,'noise')
+            break
+          case 'build':
+            play(n%2?297:176,61,.23,.205,'triangle')
+            play(n%2?2500:910,198,.18,.26,'noise')
+            if(n===3)play(880,4300,.41,.18,'noise',.072)
+            break
+          case 'fuse':
+            play(2140,500,.087,.18,'noise')
+            play(420+n*108,375+n*99,.15,.13,'triangle')
+            break
+          case 'pulse':case 'scorch':
+            play(73,391,.75,.174,'triangle')
+            play(k==='pulse'?86:2640,489,.82,.15,k==='pulse'?'sine':'noise')
+            break
+          case 'shock':
+            play(260,760,.42,.112,'triangle')
+            play(572,2900,.36,.193,'noise')
+            break
+          case 'reflect':
+            play(3550,720,.13,.33,'noise')
+            play(218,3040,.21,.132,'triangle')
+            play(2500,168,.26,.1,'sine',.07)
+            break
+          default:
+            play(1330,2460,.29,.064)
+        }
+        continue
+      }
+      switch(k){
+        case 'scan':
+          play(2290,676,.164,.078)
+          break
+        case 'sever':
+          play(4310,316,.15,.37,'noise')
+          play(1457,82,.32,.165,'triangle')
+          break
+        case 'guard':
+          play(mill?1460:2924,mill?1410:1512,.32,.105)
+          play(mill?650:133,390,.15,.155,'triangle')
+          break
+        case 'reflect':
+          play(1910,270,.15,.245,'noise')
+          play(251,63,.23,.133,'triangle')
+          break
+        case 'shot':
+          play(1460,229,.164,.11,'triangle')
+          break
+        case 'recall':
+          // The command switch, the horn's answer and each orbital strike.
+          if(c.wind){
+            play(2670,119,.27,.32,'noise')
+            play(176,42,.34,.25)
+          }else if(c.r<100){
+            play(2470,495,.137,.172,'noise')
+            play(556,v.mode==='hunt'?1750:v.mode==='guard'?117:764,.27,.116,'triangle')
+          }else{
+            play(161,1310,.74,.155)
+            play(171,1280,.73,.092)
+            play(2370,130,.45,.27,'noise',.16)
+          }
+          break
+        case 'shock':case 'fuse':case 'scorch':case 'pulse':{
+          const heavy=wreck||k==='fuse'
+          play(147,31,heavy?.92:.48,heavy?.49:.31)
+          play(k==='scorch'?3700:1290,113,heavy?.88:.53,heavy?.54:.38,'noise')
+          if(k==='pulse' && !mill){
+            play(683,74,wreck?1.32:.55,.158,'triangle')
+            play(699,70,wreck?1.28:.54,.113)
+          }else if(heavy){
+            for(const t of [.11,.25,.46])play(2250-t*2300,169,.24,.294,'noise',t)
+          }
+          break
+        }
+        case 'mend':
+          // Clamp on the wreck, then dump it into the forge.
+          play(2390,540,.119,.214,'noise')
+          play(mill?287:1350,mill?76:740,mill?.32:.16,mill?.174:.091,'triangle',.052)
+          break
+        case 'build':
+          if(c.wind){
+            play(136,39,.47,.32)
+            play(1730,186,.49,.38,'noise')
+            play(c.product==='wyrm'?1420:378,102,.58,.133,'triangle',.069)
+          }else{
+            play(730,98,.58,.18,'triangle')
+            play(3380,231,.16,.28,'noise',.08)
+          }
+          break
+        case 'freedom':
+          if(mill||c.role==='walker'||c.role==='wyrm'||c.role==='drone'){
+            play(229,63,.45,mill?.268:.11,'triangle')
+            play(984,927,.98,mill?.118:.075,'sine',.113)
+          }else{
+            play(4160,1886,.173,.225,'noise')
+            play(382,1720,.33,.126,'triangle')
+            play(1603,1580,.84,.087,'sine',.123)
+          }
+          break
+        case 'split':
+          for(const t of [0,.084])play(2290,95,.26,.246,'noise',t)
+          break
+        case 'spark':
+          play(3350,339,.162,.217,'noise')
+          if(c.role==='cage'||c.role==='relay')play(938,79,.48,.148,'triangle')
           break
       }
     }
@@ -869,6 +1034,7 @@ export class Sound {
       this.formationSounds(f,self,last.tick)
       this.funeralSounds(f,self,last.tick)
       this.walkingSounds(f,self,last.tick)
+      this.harvestSounds(f,self,last.tick)
       this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {

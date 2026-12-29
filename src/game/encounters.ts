@@ -168,6 +168,10 @@ export class Encounters {
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
     if (!m.hp) return
+    if(m.hardware&&this.b.journey){
+      amount=this.b.journey.harvesters.damage(m,amount,source??m,false)
+      if(amount<=0)return
+    }
     if(m.citadel && this.b.journey){
       amount=this.b.journey.citadel.damage(m,amount,source??m,false)
       if(amount<=0)return
@@ -492,11 +496,16 @@ export class Encounters {
       soldier.rescues += saved.length
     }
   }
-  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true) {
+  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true, projectile=false, origin?:Vec) {
     if (!m.hp) return false
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if(m.hardware && b.journey){
+      const shot=projectile||!!soldier&&['arrow','shot'].includes(TYPES[soldier.kind].attack)
+      amount=b.journey.harvesters.damage(m,amount,origin??soldier??b.game.heroes[s],interrupt,shot)
+      if(amount<=0)return false
+    }
     if(m.citadel && b.journey){
       amount=b.journey.citadel.damage(m,amount,soldier??b.game.heroes[s],interrupt)
       if(amount<=0)return false
@@ -1108,7 +1117,8 @@ export class Encounters {
     for (const m of b.creatures)
       if (!m.hp) {
         if(m.undead && b.journey?.unliving.guard.fatal(m as import('./afterlife').Dead))continue
-        if(m.citadel)b.journey?.citadel.death(m)
+        if(m.hardware)b.journey?.harvesters.death(m)
+        else if(m.citadel)b.journey?.citadel.death(m)
         else if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)
         this.targets.delete(m)
         // Keep the dead biter's front and lane until dawn. Its mark can

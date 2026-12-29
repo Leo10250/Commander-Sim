@@ -11,7 +11,10 @@ export const deadTrial=(s:string|null):s is DeadTrial=>s==='coach'||s==='siege'|
 export type WalkingTrial='citadel'|'exodus'|'rampart'|'parade'|'spire'|'ossuary'
 export const walkingTrial=(s:string|null):s is WalkingTrial=>
   s==='citadel'||s==='exodus'||s==='rampart'||s==='parade'||s==='spire'||s==='ossuary'
-export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial
+export const harvestStarts=['abduction','prison','mirror','foundry','fuse','uprising'] as const
+export type HarvestTrial=typeof harvestStarts[number]
+export const harvestTrial=(s:string|null):s is HarvestTrial=>harvestStarts.some(id=>id===s)
+export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
 export const formationTrial=(s:string|null):s is FormationTrial=>
   s==='line'||s==='forge'||s==='orchard'||s==='tusks'||s==='wings'||s==='heir'
 
@@ -211,6 +214,7 @@ function unliving(g:Battle,trial:DeadTrial){
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
   if(!b || !j || !g.soloGrowth)return
+  if(harvestTrial(trial))return j.harvesters.trial(trial)
   if(walkingTrial(trial))return j.citadel.trial(trial)
   if(deadTrial(trial))return unliving(g,trial)
   if(formationTrial(trial))return formations(g,trial)

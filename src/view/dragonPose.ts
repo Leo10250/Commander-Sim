@@ -24,6 +24,12 @@ function bank(c:SkyCue,tick:number,quiet:boolean){
 
 export function skyMotions(f:Frame,tick:number,quiet:boolean,existing?:Map<number,WarMotion>){
   const story=f.basin?.journey,cues=story?.skyCues
+  for(const m of story?.harvest?.machines??[]){
+    if(m.tag===undefined||!m.loaded||m.cast?.kind!=='lift')continue
+    const rise=clamp((tick-m.cast.at)/m.cast.wind,0,1)
+    existing??=new Map<number,WarMotion>()
+    existing.set(m.tag===-1?-1000001:m.tag,{lift:rise*32,tilt:quiet?0:Math.sin(tick*.11)*.27,pose:'recoil'})
+  }
   for(const c of story?.walking?.cues??[]){
     if(c.victim===undefined || tick>=c.at+c.wind+c.live || !c.live)continue
     const a=clamp((tick-c.at-c.wind)/c.live,0,1)

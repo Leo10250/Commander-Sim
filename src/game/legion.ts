@@ -56,7 +56,7 @@ export class Legion {
     return r
   }
   private eligible(u:Infantry){
-    return !u.side && u.hp>0 && !u.recovering && !u.duty && !TYPES[u.kind].air &&
+    return !u.side && u.hp>0 && !u.captive && !u.recovering && !u.duty && !TYPES[u.kind].air &&
       !TYPES[u.kind].major && !machine(u.kind)
   }
   private nearby(p:Vec,r:number,group?:number){
@@ -270,7 +270,7 @@ export class Legion {
       if(this.anchored(u))damage=Math.max(1,Math.ceil(damage*.31))
       if(damage<u.hp)this.feat(u,'giant')
     }
-    if(!v || !this.bearer)return damage
+    if(!v || !this.bearer || this.bearer.captive)return damage
     const c=this.bearer
     if(this.heldUntil>this.now && (u===c || this.knows(u,'oath') && dist2(u,c)<173**2))
       damage=Math.max(1,Math.ceil(damage*.32))
@@ -294,7 +294,7 @@ export class Legion {
   // front of the spectral ring against actual enemies, once per target.
   horn(){
     const c=this.bearer,v=this.view
-    if(!c?.hp || !v || dist2(c,this.hero)>500**2)return
+    if(!c?.hp || c.captive || !v || dist2(c,this.hero)>500**2)return
     v.sounded=this.now
     if(v.previous.length){
       this.pulse={...at(c),captain:c,serial:c.serial,at:this.now,hit:new Set()}
@@ -358,6 +358,7 @@ export class Legion {
     // A borrowed body still carries the same identity.
     if(!c.hp && this.hero.slot===c.slot && this.hero.hp)return
     if(!c.hp){this.lost(c);return}
+    if(c.captive)return
     if(this.now%30===0){
       this.swear(c)
       this.teach(c)

@@ -38,6 +38,9 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
   for(const town of v.frontier?.towns??[])if(town.owner===s)illuminate(a,town,475)
   if(hero.hp)illuminate(a,hero,v.journey?560:480)
+  if(s===0&&v.journey?.harvest?.forge.ally){
+    for(const m of v.journey.harvest.machines)if(m.ally&&m.hp)illuminate(a,m,m.role==='forge'?400:245)
+  }
   const city=v.journey?.walking
   if(s===0 && city?.ally && city.hp)illuminate(a,city,466)
   if(s===0 && v.journey?.afterlife){

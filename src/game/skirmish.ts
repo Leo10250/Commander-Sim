@@ -325,6 +325,7 @@ export class Skirmish {
     if (!u.hp) return false
     const b = this.b
     if(b.journey && power>0){
+      if(u.captive)return false
       power=b.journey.stand.protect(u,power,from)
       if(power<=0)return false
     }
@@ -958,6 +959,8 @@ export class Skirmish {
             move === 'bash' || move === 'heavy',
             true,
             h.slot >= 0 ? b.units(s)[h.slot] : undefined,
+            true,
+            !!shot,
           )
         )
           kills++

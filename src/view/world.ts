@@ -5,6 +5,7 @@ import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
 import { deadFigure } from './unlivingFigures'
+import { harvestPaint } from './harvestArt'
 import { walkingPaint } from './walkingRealmArt'
 import { refugePaint } from './refuge'
 import { footprint, brokenSpan } from './giantTracks'
@@ -271,7 +272,8 @@ export class World {
     const wing=!this.side && f.basin?.journey?.dragon
     const flying=wing && wing.mounted
     const aboard=!this.side && f.basin?.journey?.walking?.aboard
-    const speed = aboard ? 149 : flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
+    const lifted=!this.side && f.basin?.journey?.harvest?.flight!==undefined
+    const speed = lifted ? 0 : aboard ? 149 : flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
       : controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
     const vx = (cmd.dx / mag) * speed,
@@ -288,7 +290,7 @@ export class World {
       p.x += (dx - p.x) * ease
       p.y += (dy - p.y) * ease
     }
-    if(f.basin && !flying && !aboard)contain(p,f.basin,this.side)
+    if(f.basin && !flying && !aboard && !lifted)contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
@@ -571,6 +573,9 @@ export class World {
     }
     const majors:(()=>void)[]=[]
     this.enemyFeet.length = 0
+    const captiveSlots=new Set<number>()
+    for(const m of f.basin?.journey?.harvest?.machines??[])
+      if(m.role==='cage' && m.prisoner?.slot!==undefined)captiveSlots.add(m.prisoner.slot)
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
@@ -585,6 +590,7 @@ export class World {
       const prev = prior?.armies[s]
       for (let i = 0; i < f.armies[s].length; i++) {
         const u = f.armies[s][i]
+        if(!s&&captiveSlots.has(i))continue
         if (!u.hp) continue
         const casting = f.basin?.zones.find(q => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
         const raised = i === f.chops[s]?.slot
@@ -657,7 +663,7 @@ export class World {
       const militia=drawn.basin.journey?.militia
       const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
       for (const m of actors) {
-        if (!m.hp || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if (!m.hp || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
         if(m.undead){
           const x=ox+m.x*z,y=oy+m.y*TILT*z
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
@@ -752,6 +758,7 @@ export class World {
         g.imageSmoothingEnabled=false
         refugePaint(g,drawn,reduced)
         walkingPaint(g,drawn,z,clock*.06,reduced)
+        if(drawn.basin.journey.harvest)harvestPaint(g,drawn,z,clock*.06,reduced)
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)

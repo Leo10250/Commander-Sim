@@ -310,12 +310,19 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
-      if (!m.hp || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
+      if (!m.hp || m.hardware || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
       const a = this.xy(m)
       g.fillStyle = '#431944'
       g.fillRect(a.x - 2, a.y - 2, 5, 5)
       g.fillStyle = '#ff9aea'
       g.fillRect(a.x - 1, a.y - 1, 3, 3)
+    }
+    const harvest=v.journey?.harvest
+    if(harvest?.discovered)for(const m of harvest.machines){
+      if(!m.hp||!m.ally&&visibility(f,this.me,m)!==2)continue
+      const big=m.role==='mother'||m.role==='forge'
+      if(!big&&m.role!=='harvester'&&m.role!=='cage'&&!m.ally)continue
+      this.marker(m,m.ally?'#76dfff':m.role==='cage'?'#fff2af':m.origin==='fleet'?'#ef83f4':'#ff9757',big?8:4,true)
     }
     const city=v.journey?.walking
     if(city?.discovered && city.hp && (city.ally || visibility(f,this.me,city)===2)){

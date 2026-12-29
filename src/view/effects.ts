@@ -540,6 +540,8 @@ export class Effects {
     for (const s of [foe(me), me]) {
       const hero = heroes[s]
       if (hero.hp <= 0) continue
+      // The chevron would cover the passenger's face inside the beam.
+      if (s === 0 && f.basin?.journey?.harvest?.flight !== undefined) continue
       // Keep the player's chevron and opposing health bar above the new
       // crest, including when the player takes control of a taller unit.
       const crest = f.basin?.teams[s].legend ? 45 * scale : 0

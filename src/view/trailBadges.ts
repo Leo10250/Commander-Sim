@@ -10,6 +10,11 @@ const cuts=[
     ['#21213b','M6 14h12v4H6zM10 20h4v2h-4z'],
     ['#cafa65','M7 15h4v2H7zM13 15h4v2h-4zM1 10h3v2h2v2H1zM18 12h2v-2h3v4h-5z'],
     ['#ffbd59','M11 1h7v2h-1v1h1v1h-5v5h-2zM5 6h4v3H5zM15 6h4v3h-4z']]
+  ,[['#596898','M7 5h10v2h2v3h3v2h2v4h-4v2H4v-2H0v-4h2v-2h3V7h2z'],
+    ['#3bd1ee','M9 3h6v2h2v2h1v4H6V7h1V5h2zM7 17h10v2h-2v2h-2v2h-2v-2H9v-2H7z'],
+    ['#b6fffe','M9 4h5v2h-3v2H9v2H7V7h2zM3 10h18v2H3zM11 17h2v3h-2z'],
+    ['#1b2151','M0 13h24v2h-4v2H4v-2H0z'],
+    ['#ffce81','M3 13h3v2H3zM10 13h4v2h-4zM18 13h3v2h-3z']]
 ] as const
 export const badge=(i:number)=>'<svg aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+cuts[i].map(([c,p])=>'<path fill="'+c+'" d="'+p+'"/>').join('')+'</svg>'
 export const glyphs=()=>cuts.map(a=>a.map(([c,p])=>({c,path:new Path2D(p)})))

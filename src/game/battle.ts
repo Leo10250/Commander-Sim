@@ -593,6 +593,10 @@ export class Battle {
       if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
       else this.emit('horn', h.side, h)
     }
+    if(!h.side && this.basin?.journey?.harvesters.control(h,cmd)){
+      m.attack=m.defense=m.knockX=m.knockY=0
+      return
+    }
     const city=this.basin?.journey?.citadel
     if(!h.side && h.hp && !h.back && h.slot<0 && city &&
       city.control(h,cmd)){

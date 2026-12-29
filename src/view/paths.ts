@@ -12,10 +12,12 @@ import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
 import { chronicle } from './legionBook'
 import { walkingRecord } from './walkingBook'
+import { harvestRecord } from './harvestBook'
 import './paths.css'
 
-const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a'}
-const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5}
+const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff'}
+const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6}
+type RecordPage='legion'|'walking'|'harvest'
 
 // An opening illustration fills the space where discoveries will be
 // written. It has no relationship to the terrain or number of secrets.
@@ -67,7 +69,7 @@ export class Paths {
   private hover=-1
   private read=0
   private bannerAt=-1
-  private record?:'legion'|'walking'
+  private record?:RecordPage
   private ink=glyphs()
   private painted=false
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
@@ -76,7 +78,7 @@ export class Paths {
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
-            <button id="walk-key" hidden></button><button id="roll-key" hidden></button>
+            <button id="harvest-key" hidden></button><button id="walk-key" hidden></button><button id="roll-key" hidden></button>
             <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button></header>
           <div class="paths-body">
             <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
@@ -93,6 +95,8 @@ export class Paths {
       const btn=(e.target as Element).closest('button')
       if(btn?.id==='roll-key')this.page('legion')
       else if(btn?.id==='walk-key')this.page('walking')
+      else if(btn?.id==='harvest-key')this.page('harvest')
+      else if(btn?.id==='harvest-track')this.choose(this.list.findIndex(t=>t.kind==='harvest'))
       else if(btn?.id==='walk-track')this.choose(this.list.findIndex(t=>t.kind==='walking'))
       else if(btn?.hasAttribute('data-route'))this.choose(Number(btn.dataset.route))
       else if(btn || e.target===this.book)this.close()
@@ -169,22 +173,28 @@ export class Paths {
     this.book.hidden=true
     this.pause(false)
   }
-  private page(to?:'legion'|'walking'){
+  private page(to?:RecordPage){
     const f=this.f!,j=f.basin!.journey!,l=j.standard
     const index=this.list.findIndex(t=>t.kind==='walking')
-    if((to==='legion'&&!l)||(to==='walking'&&index<0))return
+    const fleet=this.list.findIndex(t=>t.kind==='harvest')
+    if((to==='legion'&&!l)||(to==='walking'&&index<0)||(to==='harvest'&&fleet<0))return
     this.record=to===this.record?undefined:to
     const button=this.book.querySelector<HTMLButtonElement>('#roll-key')!
     const walk=this.book.querySelector<HTMLButtonElement>('#walk-key')!
+    const harvest=this.book.querySelector<HTMLButtonElement>('#harvest-key')!
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
     button.hidden=!l
     walk.hidden=index<0
+    harvest.hidden=fleet<0
     page.hidden=!this.record
     this.book.classList.toggle('company-page',!!this.record)
     const back=say('Trails','冒险线索')
     button.innerHTML=(this.record==='legion'?back:say('Legion','军团战史'))+' <kbd>L</kbd>'
     walk.innerHTML=(this.record==='walking'?back:say('Colossus','巨像城'))+' <kbd>K</kbd>'
-    if(this.record==='walking'){
+    harvest.innerHTML=(this.record==='harvest'?back:say('Harvesters','收割者'))+' <kbd>H</kbd>'
+    if(this.record==='harvest'){
+      harvestRecord(page,f,fleet,this.chosen===fleet)
+    }else if(this.record==='walking'){
       walkingRecord(page,f,index,this.chosen===index)
     }else if(this.record==='legion'&&l){
       this.bannerAt=l.story.at(-1)?.at??-1
@@ -197,9 +207,10 @@ export class Paths {
   key(key:string) {
     if(key==='KeyL')return this.page('legion')
     if(key==='KeyK')return this.page('walking')
+    if(key==='KeyH')return this.page('harvest')
     if(key==='Escape'||key==='KeyP')return this.close()
     if(key==='Enter')return this.hover>=0?this.choose(this.hover):this.close()
-    if(/^(Digit|Numpad)[1-6]$/.test(key))return this.choose(Number(key.slice(-1))-1)
+    if(/^(Digit|Numpad)[1-7]$/.test(key))return this.choose(Number(key.slice(-1))-1)
     if(this.record){
       const page=this.book.querySelector<HTMLElement>('.legion-record')!
       if(key==='ArrowDown'||key==='ArrowUp'||key==='PageDown'||key==='PageUp')
@@ -242,7 +253,7 @@ export class Paths {
   }
   private get active() {
     if(this.hover>=0)return this.hover
-    if(this.record==='walking')return this.list.findIndex(t=>t.kind==='walking')
+    if(this.record==='walking'||this.record==='harvest')return this.list.findIndex(t=>t.kind===this.record)
     if(this.chosen>=0)return this.chosen
     return this.list[0]?.place?0:-1
   }
@@ -251,7 +262,7 @@ export class Paths {
     const path=this.list[this.active]
     const el=this.book.querySelector<HTMLElement>('.paths-map div')!
     el.style.color=path?colors[path.kind]:''
-    el.textContent=path?path.mark+'   ·   '+path.hint:say('Your travels','旅途足迹')
+    el.textContent=path?[path.mark,path.hint||path.status].filter(Boolean).join('   ·   '):say('Your travels','旅途足迹')
     for (const btn of this.book.querySelectorAll<HTMLElement>('[data-route]'))
       btn.classList.toggle('preview',Number(btn.dataset.route)===this.active)
     this.painted=false
@@ -367,7 +378,8 @@ export class Paths {
     }
     const banner=j.standard
     const site=banner && (banner.fallen??f.armies[0][banner.captain])
-    if(banner && site){
+    const onTrail=banner&&site&&this.list.some(t=>t.kind==='harvest'&&t.place&&dist2(t.place,site)<30**2)
+    if(banner && site && !onTrail){
       const px=x(site),py=y(site)
       const c=banner.fallen?'#ff9d7e':'#ffdf75'
       g.fillStyle='#14223c';g.fillRect(px-2,py-27,5,26);g.fillRect(px,py-27,21,16)

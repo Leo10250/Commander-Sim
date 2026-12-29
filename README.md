@@ -10,13 +10,14 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV-A — The Walking Kingdoms** · Follow enormous footprints to a chained city in a regular solo adventure. Break a shackle and press **4** while the giant kneels. The arms you break are the arms you inherit.
+**IV-B — The Harvesters** · In a regular solo adventure, a saucer steals villagers and soldiers for a floating prison. Elsewhere, drones drag wreckage to the Sun Forge. Leave them to work and walkers give way to steel wyrms.
 
-- **Leo’s feedback** — Explore The Impossible Army one encounter at a time. Conquered places should keep their character and have lives of their own.
-- **Try it** — Steer with **WASD**. **Click** throws a boulder, **right-click** flings a nearby enemy, **Q** stomps and **R** calls the crew. Stop at an allied town to change how the city fights. **4** steps down, **Tab** can send it with a company, and **5** sends it to rescue families or recalls it. The families build refuges that can repair the giant.
-- **Open question** — When a village is burning and your legion needs a bridge held, who gets the city?
+- **Leo’s feedback** — Take The Impossible Army one encounter at a time. Fighting each enemy should feel different, and you should get to keep what makes them interesting.
+- **Try it** — Dodge a beam, bash the saucer with **Q**, or press **6** to hitch a ride. **Space** jumps free. Press **6** by a cage to bring your soldier back. Each open cage weakens the mothership.
+- **Steal the factory** — Break both relays, spare the forge and press **6** beside it. Even the machine on the assembly line becomes yours. **7** cycles escort, guard and hunt. **R** calls a volley from the forge and its fighting machines.
+- **Open question** — When the fleet takes your captain, do you chase the saucer or send your captured machines to break the prison?
 
-Open `/?walking=citadel` for six local starts. After discovery, press **P** then **K** for the crew, wounds and rescue log. The earlier `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company` starts still work.
+Open `/?harvest=abduction` for six local starts. After discovery, press **P** then **H** to track captives and check production. Earlier starts include `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
 
 ## Play locally
 

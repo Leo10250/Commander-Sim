@@ -61,6 +61,7 @@ export interface Infantry extends Unit {
   group:number
   trained: boolean
   duty?: Vec
+  captive?: boolean
   rotation?: Rotation
   retiring: number
   vx: number
@@ -246,7 +247,7 @@ export class Army {
     let nearest: Infantry | undefined
     let d2 = max * max
     for (const u of this.troops[side]) {
-      if (!u.hp || (groundOnly && TYPES[u.kind].air)) continue
+      if (!u.hp || u.captive || (groundOnly && TYPES[u.kind].air)) continue
       const d = dist2(at, u)
       if (d < d2) {
         nearest = u
@@ -269,6 +270,7 @@ export class Army {
     u.dir = direction > 0 ? 0 : Math.PI
     u.hp = SOLDIER_HP
     u.stun = u.hurt = u.swing = u.rest = u.vx = u.vy = 0
+    delete u.captive
     u.wait = 0.4
   }
 
@@ -336,7 +338,7 @@ export class Army {
     for (let i = 0; i < this.all.length; i++) {
       if (i === split) this.blueHead.set(this.head)
       const u = this.all[i]
-      if (!u.hp) continue
+      if (!u.hp || u.captive) continue
       const id = Math.floor(u.y / CELL) * COLS + Math.floor(u.x / CELL)
       this.link[i] = this.head[id]
       this.head[id] = i
@@ -537,13 +539,13 @@ export class Army {
 
   private move(world: ArmyWorld) {
     for (const u of this.all) {
-      if (!u.hp) continue
+      if (!u.hp || u.captive) continue
       u.x = clamp(u.x + u.vx * STRIDE, 34, FIELD.width - 34)
       u.y = clamp(u.y + u.vy * STRIDE, 34, FIELD.height - 34)
     }
     this.separate()
     for (const u of this.all) {
-      if (!u.hp) continue
+      if (!u.hp || u.captive) continue
       u.x = clamp(u.x, 34, FIELD.width - 34)
       u.y = clamp(u.y, 34, FIELD.height - 34)
       for (const camp of CAMPS) {
@@ -641,7 +643,7 @@ export class Army {
     push?.fill(0)
     for (let i = 0; i < this.all.length; i++) {
       const u = this.all[i]
-      if (!u.hp) continue
+      if (!u.hp || u.captive) continue
       // The basin pass applies displacements only after all pairs. Its
       // contact query can omit cells fully outside the 22-unit radius.
       const pad = push ? 22 : CELL

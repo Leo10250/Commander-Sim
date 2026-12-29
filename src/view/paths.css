@@ -22,13 +22,13 @@
   border:2px solid #ac9570;box-shadow:0 0 0 4px #09132a,0 0 0 5px #44657b,0 15px 45px #050c22ab;
 }
 #paths article header,#paths article footer {display:flex;align-items:center;gap:1em;padding:.8em 1.1em}
-#paths article header {border-bottom:1px solid #648598;background:#0b182da6;color:#ffda8a}
+#paths article header {border-bottom:1px solid #648598;background:#0b182da6;color:#ffda8a;flex-wrap:wrap;gap:.7em}
 #paths article header b {font-size:1.48em;font-weight:900}
 #paths article header .ico {width:1.65em;height:1.65em}
-#paths article header small {font-size:.93em;color:#b0cce0;font-weight:700}
-#paths article header small {margin-right:auto}
+#paths article header small {font-size:.93em;color:#b0cce0;font-weight:700;margin-right:auto}
 #paths #roll-key {color:#ffdb84;border:1px solid #cf994f}
 #paths #walk-key,#paths #walk-track {color:#d8f68a;border:1px solid #87b674}
+#paths #harvest-key,#paths #harvest-track {color:#a5f5ff;border:1px solid #58c7da}
 #paths header button[hidden], #paths .legion-record[hidden], #paths.company-page section {display:none!important}
 #paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
 #paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
@@ -54,6 +54,24 @@
 #paths #walk-track {float:right;font-size:.9em;margin-left:.3em}
 #paths .walk-stop {border-left:3px solid #9bd5ab;margin:.8em 0;padding-left:.7em}
 #paths .walk-stop small {display:block;color:#b8cde0}
+#paths .harvest-target {display:flex;align-items:center;justify-content:space-between;gap:.5em;padding:.42em .95em;background:#172941;color:#a5f5ff;font-weight:900}
+#paths #harvest-track {font-size:.85em;padding:.35em .65em}
+#paths .harvest-signal {--signal:#90f8ee;--horizon:#655bb7;display:grid;grid-template-columns:46% 1fr;align-items:center;border-block:1px solid #5b8194;background:#1d2944}
+#paths .harvest-signal[data-source=forge] {--signal:#ffd184;--horizon:#c2454c;background:#392439}
+#paths .harvest-signal[data-source=royal] {--signal:#8fdaff;--horizon:#2b74ac;background:#1b324e}
+#paths .harvest-print {height:100%;display:grid;align-content:center;background:
+  radial-gradient(circle at 30% 15%,#faeacd 1px,transparent 1.5px) 0 0/65px 59px,
+  radial-gradient(circle at 5% 22%,#7ebbec 1px,transparent 1.5px) 3px 4px/105px 78px,
+  linear-gradient(#111a3a 5%,var(--horizon) 75%,var(--signal) 82%,#304168 83%,#181c36 90%)}
+#paths .harvest-print canvas {width:100%;image-rendering:pixelated;filter:drop-shadow(0 6px 0 #050e2955)}
+#paths .harvest-signal small,#paths .harvest-signal b {color:var(--signal)}
+#paths .harvest-row {display:flex;align-items:baseline;justify-content:space-between;gap:.4em;font-size:.9em;margin-top:.42em}
+#paths .harvest-notes {padding-block:.6em}
+#paths .harvest-notes .cry {line-height:1.38}
+#paths .harvest-notes h4 {margin:.5em 0 .3em;padding-top:.45em;border-top:1px solid #40506a}
+#paths .harvest-notes p {margin-bottom:.4em}
+#paths .harvest-notes p:last-child {margin-bottom:0}
+#paths .harvest-units {display:flex;gap:.4em 1em;justify-content:space-between;flex-wrap:wrap;font-size:.92em}
 #paths .stitch {display:flex;align-items:center;gap:1em;border-top:1px solid #40506a;padding:.65em 0}
 #paths .stitch svg {color:#f2a059;width:2.2em;flex:none}
 #paths [data-drill=root] svg {color:#65e9a2}
@@ -63,7 +81,7 @@
 .paths-map canvas {display:block;width:100%;cursor:crosshair}
 .paths-map div {font-weight:700;padding:.55em;text-align:center;font-size:.88em;color:#c1ddea}
 #paths section {display:grid;gap:7px;grid-auto-rows:1fr}
-#paths section:is([data-count="5"],[data-count="6"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
+#paths section:is([data-count="5"],[data-count="6"],[data-count="7"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
 #paths section[data-count="1"], #paths section[data-count="2"] {display:flex;flex-direction:column}
 #paths section figure {margin:0;display:flex;flex-direction:column;flex:1;justify-content:end;min-height:8em;background:#121c32;border:1px solid #4d667d}
 #paths section figure svg {display:block;width:100%;height:0;flex:1}
@@ -96,7 +114,7 @@
 #paths .companion i {display:block;background:linear-gradient(to right,var(--tone) var(--hp),#36516c var(--hp));height:4px;margin-top:.3em;box-shadow:0 1px #060f22}
 #paths .companion.wounded i {background:repeating-linear-gradient(-45deg,#af5951 0 3px,#763d42 3px 6px)}
 @media(max-width:930px) {
-  #paths article header {gap:.5em;flex-wrap:wrap}
+  #paths article header {gap:.5em}
   #field-orders #paths-key {top:calc(var(--gap) + 64px);min-height:35px;font-size:13px}
   #field-orders #paths [data-route] {grid-template-columns:2em 1fr;gap:.2em .5em}
   #paths article {width:94vw}
@@ -106,7 +124,7 @@
   #field-orders #paths-key {top:calc(var(--gap) + 104px)}
   #field-orders #paths-key small,#paths article header small {display:none}
   #paths article header b {margin-right:auto}
-  #paths .legion-record,#paths section:is([data-count="5"],[data-count="6"]) {height:auto;min-height:0;max-height:50vh}
+  #paths .legion-record,#paths section:is([data-count="5"],[data-count="6"],[data-count="7"]) {height:auto;min-height:0;max-height:50vh}
   .paths-body {display:flex;flex-direction:column}
   .paths-map canvas {max-height:28vh;width:auto;margin:auto;max-width:100%}
   #paths section figure {flex:auto;height:11em}
