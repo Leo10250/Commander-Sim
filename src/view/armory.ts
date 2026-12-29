@@ -1,8 +1,11 @@
+import {pieces,type Legacy,type RelicId} from '../game/relics'
+import {dist2} from '../game/model'
 import type { Frame } from '../game/model'
 import { slots, slotOf, type Hoard, type Find, type Slot } from '../game/treasures'
-import { t, say } from '../i18n'
+import { t, say, zh } from '../i18n'
 import { miniFigure } from './basinArt'
 import { itemIcon, light, shine } from './treasureArt'
+import { locality, regionName } from './regions'
 import { itemName, description } from './treasureText'
 import './armory.css'
 
@@ -44,6 +47,7 @@ function landscape(canvas:HTMLCanvasElement) {
 
 export class Armory {
   planning?:(open:boolean)=>void
+  bestow?:(id:RelicId,serial:number)=>void
   private tab:Slot='weapon'
   private panel:HTMLElement
   private trigger:HTMLButtonElement
@@ -66,7 +70,7 @@ export class Armory {
             <div class="kit-tabs"></div></aside>
             <div class="kit-inventory"></div>
           </div>
-          <footer>${say('New finds equip automatically. Choose any item to wear it again.','新装备自动穿戴。点击已收集的装备即可换装。')}</footer>
+          <footer>${say('New finds equip automatically. Visit a captain in person to lend or recover a relic.','新装备自动穿戴。可当面将神器托付给队长，或取回神器。')}</footer>
         </article>
       </section>`)
     this.panel=root.querySelector('#armory')!
@@ -86,6 +90,11 @@ export class Armory {
   press(what:string) {
     const v=this.f?.basin?.journey?.hoard
     if(!v)return
+    if(this.open&&what.startsWith('give-')){
+      const [,item,serial]=what.split('-')
+      this.bestow?.(item as RelicId,Number(serial))
+      return
+    }
     if(what==='close'||what==='toggle'&&this.open)return this.close()
     if(what==='toggle') {
       this.planning?.(true)
@@ -104,7 +113,7 @@ export class Armory {
   }
   key(key:string, repeat=false, backwards=false) {
     if(key==='Tab'){
-      const choices=[...this.panel.querySelectorAll('button')]
+      const choices=[...this.panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
       const i=choices.indexOf(document.activeElement as HTMLButtonElement)
       choices[(i+(backwards?-1:1)+choices.length)%choices.length]?.focus()
     }
@@ -120,18 +129,39 @@ export class Armory {
     this.trigger.hidden=!v?.found.length
     if(!v){this.notice.hidden=true;return}
     const {worn,latest}=v
-    const signature=[v.found.length,worn.weapon,worn.armor,worn.familiar].join('/')
+    const relic=f.basin?.journey?.relic
+    const signature=[v.found.length,worn.weapon,worn.armor,worn.familiar,latest?.at,
+      ...(relic?pieces(relic).map(r=>r.holder+r.at):[])].join('/')
     if(this.signature!==signature){
       this.signature=signature
       const id=worn.weapon??worn.armor??worn.familiar
       this.trigger.innerHTML=(id?icon(id):'')+say('Gear','装备')+' <kbd>U</kbd>'
-      if(latest) this.notice.innerHTML=`<strong>${say('Equipped','已装备')}</strong>`+
+      if(latest) this.notice.innerHTML=`<strong>${say('Equipped','已装备')} · ${locality(latest,zh)}</strong>`+
         latest.items.map(it=>`<div>${icon(it)}<span><b style="color:${light(it)}">${itemName(it)}</b><small>${description(it)}</small></span></div>`).join('')
       if(this.open)this.draw()
     }
     this.notice.hidden=this.open || !latest || f.tick-latest.at>285 || latest.at===this.openedAt
   }
 
+  private handoff(r:Legacy){
+    const f=this.f!,v=f.basin!.journey!.relic!
+    const history=r.past.map(p=>p.name||say('You','你'))
+    const held=r.holder==='you'
+    if(!held)history.push(r.name||(r.holder==='courier'?say('Your company','你的小队'):say('Lost','失落')))
+    if(r.tainted&&(held||r.holder==='ally'))history.push(say('Marked by the Unliving','亡者烙印'))
+    const names=history.length?'<small class="kit-past">'+history.join('  →  ')+'</small>':''
+    if(!held){
+      const nearby=(r.holder==='captain'||r.holder==='ally')&&dist2(f.heroes[0],r)<=246**2
+      const call=nearby?'<button data-kit="give-'+r.id+'-'+r.serial+'">'+say('Take back','取回')+'</button>':''
+      return '<div class="kit-loan">'+names+call+'</div>'
+    }
+    const candidates=v.officers.filter(o=>!pieces(v).some(a=>a.serial===o.serial&&slotOf(a.id)===slotOf(r.id)))
+    if(!candidates.length)return names
+    const copy=say('Loan at risk · If they fall, recover the relic in person.','托付有风险 · 队长阵亡后需亲自找回神器。')
+    const risk=candidates.some(p=>p.companion)?say(' Companions lose automatic recovery while carrying it.',' 携带神器时，同伴阵亡将无法自动复活。'):''
+    return '<div class="kit-loan">'+names+'<small>'+copy+risk+'</small>'+
+      candidates.map(o=>'<button data-kit="give-'+r.id+'-'+o.serial+'">'+say('Entrust to ','托付给 ')+o.name+'</button>').join('')+'</div>'
+  }
   private draw() {
     const b=this.f!.basin!, v=b.journey!.hoard, team=b.teams[0]
     const {worn}=v, tab=this.tab
@@ -150,13 +180,17 @@ export class Armory {
     this.list.dataset.slot=tab
     this.list.innerHTML=header+choices.map(id=>{
       const equipped=(worn[tab]??null)===id
-      const label=equipped?say('Equipped','已装备'):say('Equip','装备')
-      return `<button data-kit="${id??'starter'}" aria-pressed="${equipped}">
+      const origin=id&&v.origins?.[id]
+      const relic=b.journey!.relic
+      const r=id&&relic?pieces(relic).find(a=>a.id===id):undefined
+      const away=r&&r.holder!=='you'
+      const label=r?.holder==='courier'?say('In transit','运送中'):away?say('On loan','已托付'):equipped?say('Equipped','已装备'):say('Equip','装备')
+      return `<button ${away?'disabled':''} data-kit="${id??'starter'}" aria-pressed="${equipped}">
         ${id?icon(id):'<i>—</i>'}
         <span><b style="color:${id?light(id):'#dbeaff'}">${id?itemName(id):original(v,tab)}</b>
-        <small>${id?description(id):say('Starting loadout','初始装备')}</small></span>
+        <small>${origin?regionName(origin,zh)+' · ':''}${id?description(id):say('Starting loadout','初始装备')}</small></span>
         <em>${label}</em>
-      </button>`
+      </button>${r?this.handoff(r):''}`
     }).join('')
     this.list.scrollTop=scroll
     if(focus)this.panel.querySelector<HTMLButtonElement>(`[data-kit="${focus}"]`)?.focus({preventScroll:true})

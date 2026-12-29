@@ -107,8 +107,8 @@ export function harvestLobby(trial:HarvestTrial){
     foundry:say('Forge','熔炉'),fuse:say('Fuse','过载'),uprising:say('Revolt','反击')
   }
   const [title,tip]={
-    abduction:[say('Let them take you','让它把你带走'),say('Step out of the beam or bash the saucer to cut it. Or press 6 to ride it all the way to the mothership. Space jumps free.','走出光束，或盾击飞碟切断牵引。也可以按 6 主动登上光束，直达敌方母舰。空格可中途脱身。')],
-    prison:[say('The captain in the glass','玻璃牢笼中的队长'),say('Rowan is still alive. Press 6 beside his cage to get your captain back. Each broken cage weakens the mothership’s shield.','罗文还活着。靠近囚笼按 6，救回你的队长。每摧毁一个囚笼，母舰的护盾就会减弱。')],
+    abduction:[say('Let them take you','让它把你带走'),say('Press 6 to ride to the prison deck, then 6 to unleash the dragon. Step into the green rings and press 6 to escape together.','按 6 搭乘光束登上囚笼甲板，再按 6 释放火龙。走进绿色光环，按 6 一同返航。')],
+    prison:[say('The captain in the glass','玻璃牢笼中的队长'),say('Rowan is still alive. Reach his cage and press 6 before the fleet finishes copying his shield drill.','罗文还活着。舰队正在复制他的盾阵。在组装完成前到达他的囚笼，按 6 解救队长。')],
     mirror:[say('Your arrow is coming back','小心自己的箭'),say('Shoot the sentinel from the front. Dodge the return shot, then slip behind its shield or break its guard with Q.','迎面向哨卫射箭。闪过反射的箭矢，再绕到盾后，或用 Q 破防。')],
     foundry:[say('Steal the assembly line','夺取生产线'),say('Follow the drones hauling scrap. Smash both relays and press 6 at the Sun Forge. Even the machine under construction will be yours.','跟随搬运残骸的工蜂，击碎两座中继塔，在烈日熔炉旁按 6 接管。正在组装的机甲也将归你所有。')],
     fuse:[say('The last two seconds','最后两秒'),say('A wounded walker is chasing you. Lead it back to a relay, dodge the detonation and watch what crawls out of its shell.','受损的步行机甲正在追你。把它引向中继塔，躲开爆炸，看看有什么从残骸中爬出来。')],

@@ -87,3 +87,8 @@
   #armory .kit-tabs {font-size:13px}
   #armory .kit-layout aside {overflow:auto}
 }
+#armory .kit-inventory button:disabled {background:#1c2338;cursor:default}
+#armory .kit-loan {display:flex;flex-wrap:wrap;gap:6px;background:#102337;padding:8px 12px;border-left:3px solid #75d4da}
+#armory .kit-loan small {flex-basis:100%}
+#armory .kit-loan button {font-size:15px;color:#ffdc86;padding:6px 12px;border-color:#957444}
+#armory .kit-past {color:#83ecf6}

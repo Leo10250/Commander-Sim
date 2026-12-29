@@ -1,4 +1,9 @@
+import {worldTrial,startWorld,type WorldTrial} from './worldTrial'
 import type { Battle } from './battle'
+import {heartTrial,type HeartTrial} from './heart'
+import {startHeart} from './heartTrial'
+import {wealthTrial,type WealthTrial} from './wealth'
+import {roadTrial,type RoadTrial} from './crossing'
 import { wildPlaces } from './wilderness'
 import { TYPES, type Kind } from './content'
 import { ground } from './raids'
@@ -8,19 +13,19 @@ export type DragonTrial = 'nest' | 'roost' | 'crater' | 'hatch' | 'rider'
 export type FormationTrial = 'line'|'forge'|'orchard'|'tusks'|'wings'|'heir'
 export type DeadTrial='coach'|'siege'|'knight'|'black'|'hollow'|'crown'
 export const deadTrial=(s:string|null):s is DeadTrial=>s==='coach'||s==='siege'||s==='knight'||s==='black'||s==='hollow'||s==='crown'
-export type WalkingTrial='citadel'|'exodus'|'rampart'|'parade'|'spire'|'ossuary'
+export type WalkingTrial='citadel'|'haven'|'exodus'|'rampart'|'parade'|'spire'|'ossuary'
 export const walkingTrial=(s:string|null):s is WalkingTrial=>
-  s==='citadel'||s==='exodus'||s==='rampart'||s==='parade'||s==='spire'||s==='ossuary'
+  s==='citadel'||s==='haven'||s==='exodus'||s==='rampart'||s==='parade'||s==='spire'||s==='ossuary'
 export const harvestStarts=['abduction','prison','mirror','foundry','fuse','uprising'] as const
 export type HarvestTrial=typeof harvestStarts[number]
 export const harvestTrial=(s:string|null):s is HarvestTrial=>harvestStarts.some(id=>id===s)
-export const godStarts=['glass','stone','lightning','veil','eclipse','ascension'] as const
+export const godStarts=['glass','glassblades','stone','lightning','veil','eclipse','ascension'] as const
 export type GodTrial=typeof godStarts[number]
 export const godTrial=(s:string|null):s is GodTrial=>godStarts.some(id=>id===s)
-export const armyStarts=['road','skyaxe','wolves','heirs','forgewing','convergence'] as const
+export const armyStarts=['road','witness','skyaxe','wolves','heirs','forgewing','convergence'] as const
 export type ArmyTrial=typeof armyStarts[number]
 export const armyTrial=(s:string|null):s is ArmyTrial=>armyStarts.some(id=>id===s)
-export type Trial = ArmyTrial | GodTrial | 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
+export type Trial = WorldTrial | HeartTrial | WealthTrial | RoadTrial | ArmyTrial | GodTrial | 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
 export const formationTrial=(s:string|null):s is FormationTrial=>
   s==='line'||s==='forge'||s==='orchard'||s==='tusks'||s==='wings'||s==='heir'
 
@@ -220,6 +225,12 @@ function unliving(g:Battle,trial:DeadTrial){
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
   if(!b || !j || !g.soloGrowth)return
+  if(worldTrial(trial))return startWorld(b,trial)
+  j.relics.legacyTrial()
+  j.travelers.legacyTrial()
+  if(heartTrial(trial))return startHeart(b,trial)
+  if(wealthTrial(trial))return j.nations.trial(trial)
+  if(roadTrial(trial))return j.crossing.trial(trial)
   if(armyTrial(trial))return j.guilds.trial(trial)
   if(godTrial(trial))return j.gods.trial(trial)
   if(harvestTrial(trial))return j.harvesters.trial(trial)

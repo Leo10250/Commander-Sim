@@ -112,6 +112,15 @@ function workstand(g: Brush, forge: boolean) {
   ], -6, forge ? -6 : -7, p)
 }
 
+function hen(g:Brush,i:number) {
+  const peck = i===2
+  oval(g,soil,0,0,5,2)
+  rect(g,p.b,-2-i%2,-2,1,3)
+  rect(g,p.b,1+i%2,-2,1,3)
+  stamp(g,['.kkkk....','kwwwwkkk.','.kiwwwwwk','..kwwwwik','...kkkkk.'],-6,-6,p)
+  stamp(g,['.rrr..','.kwkr.','.kwwyy','..ww..'],1,peck?-5:-9,p)
+}
+
 export function horse(g: Brush, frame: number, view: number) {
   oval(g, soil, 0, 0, view ? 8 : 14, 3)
   const bob = frame & 1
@@ -167,7 +176,7 @@ function wheel(g: Brush, x: number, y: number, frame: number) {
   rect(g, p.i, x - 1, y - 1, 2, 2)
 }
 
-export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number) {
+export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number, loaded = true) {
   const trade = kind === 'trade', torn = kind === 'refugees'
   const tarp = torn ? '#c29279' : '#fff1bd'
   const width = view ? 21 : 31, x = -Math.floor(width / 2)
@@ -187,7 +196,7 @@ export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view
     // A passenger peeks through the opening of the tilt.
     stamp(g, ['.kkkkk.', 'kyyyytk', 'kfkfkfk', '.kfffk.', 'kllkllk', 'kfffffk'], cx + (view ? -3 : 1), -22, p)
     if (!view) stamp(g, ['.kkkkk.', 'krrrffk', 'krfkffk', '.kfffk.', '..kffk.'], -12, -19, p)
-  } else {
+  } else if (loaded) {
     stamp(g, ['.kkkkkkkk.', 'kytttttttk', 'kmybbbybmk', 'kbmybybmmk', 'kmbbybbtmk', 'kttytyttmk', 'kkkkkkkkkk'], x + 1, -21, p)
     stamp(g, fruit, x + 2, -26, p)
     stamp(g, ['..kk....', '.kyykk..', 'kyyttyk.', 'ktyyyytk', 'ktttttmk', 'kkkkkkkk'], x + 10, -20, p)
@@ -259,6 +268,7 @@ export function peopleAtlas() {
   const teams = [-1, 0, 1].map(view => ({
     horse: frames((g, i) => horse(g, i, view)),
     trade: frames((g, i) => wagon(g, 'trade', i, view)),
+    empty: frames((g, i) => wagon(g, 'trade', i, view, false)),
     settlers: frames((g, i) => wagon(g, 'settlers', i, view)),
     refugees: frames((g, i) => wagon(g, 'refugees', i, view)),
   }))
@@ -281,6 +291,7 @@ export function peopleAtlas() {
     spark: cell(g => stamp(g, ['..y..', '.ywy.', 'ywwwy', '.ywy.', '..y..'], -2, -4, p)),
     coin: cell(g => stamp(g, ['.kkk.', 'kyyyk', 'kywtk', 'kyttk', '.kkk.'], -2, -5, p)),
     fruit: cell(g => stamp(g, fruit, -4, -7, p)),
+    hen: frames(hen),
   }
   source.update()
   return table

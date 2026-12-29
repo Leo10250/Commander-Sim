@@ -41,6 +41,18 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
   if(s===0&&v.journey?.harvest?.forge.ally){
     for(const m of v.journey.harvest.machines)if(m.ally&&m.hp)illuminate(a,m,m.role==='forge'?400:245)
   }
+  const culture=v.journey?.heart
+  if(culture){
+    for(const l of culture.wolves.lodges)if(l.owner===s){
+      const scout=l.pack.find(w=>w.hp)
+      if(scout)illuminate(a,scout,270)
+      if(l.pack[1]?.hp)illuminate(a,l.pack[1],220)
+    }
+    for(const w of culture.dragons.wings)if(w.owner===s&&w.hp)illuminate(a,w,335)
+    for(const m of culture.gardens.teams)if(v.frontier!.towns[m.town].owner===s)illuminate(a,m,265)
+    for(const g of culture.gardens.gardens)if(g.camp&&v.frontier!.towns[g.town].owner===s)illuminate(a,g.camp,225)
+    for(const m of culture.travelers)if(v.frontier!.towns[m.to].owner===s)illuminate(a,m,145)
+  }
   const city=v.journey?.walking
   if(s===0 && city?.ally && city.hp)illuminate(a,city,466)
   if(s===0 && v.journey?.afterlife){

@@ -18,7 +18,7 @@ function target(v:HarvestView){
   const p=v.trail
   if(v.flight!==undefined)return v.mother
   if(!p)return
-  const flight=v.machines.find(m=>m.hp&&(m.role==='cage'||m.role==='harvester')&&dist2(p,m)<4)
+  const flight=v.machines.find(m=>m.hp&&(m.role==='cage'||m.role==='harvester'||m.role==='yard')&&dist2(p,m)<4)
   if(flight)return flight
   return v.foundry&&(!v.fleet||dist2(p,v.forge)<dist2(p,v.mother))?v.forge:v.mother
 }
@@ -30,6 +30,11 @@ export function harvestTrail(f:Frame){
     story:v.liberated&&v.fleet?say(`The ship fell. ${v.freed} prisoners walked free.`,`母舰坠毁，${v.freed} 名俘虏重获自由。`):
       say('The forge has gone cold. Its drones no longer collect wreckage.','熔炉已经熄灭，工蜂不再收集残骸。')}
   if(v.flight!==undefined)return {...route,hint:say('Space  Jump free','空格  脱身'),story:voyage()}
+  if(v.gate?.open)return {...route,place:v.gate,radius:76,mark:say('Return pad','返航台'),hint:say('6  Escape with the rescued','6  带上获救者撤离'),
+    story:say('Use the green pad at the south end of the deck to return to where the beam caught you.','使用甲板南端的绿色返航台，带获救的人回到被掳走的地点。')}
+  if(m.role==='yard')return {...route,hint:hardwareName('yard'),story:m.ally?
+    say('Your drones feed this foundry with local scrap.','你的工蜂会用附近的残骸为铸造厂提供原料。'):
+    say('It builds walkers even without the Sun Forge. Destroy it or intercept the drones.','即使失去烈日熔炉，它仍会制造机甲。摧毁铸造厂或拦截工蜂。')}
   if(m.role==='forge'){
     if(m.ally)return {...route,radius:133,hint:say('7  Orders   R  Volley','7  切换命令   R  齐射'),
       story:say('The forge works for you. Follow the drones back to the machines they build.','熔炉已归你所有。跟随工蜂返回工厂，查看新造的机甲。')}
@@ -53,6 +58,7 @@ export function harvestDanger(f:Frame){
   const h=f.heroes[0],v=f.basin?.journey?.harvest
   if(!v?.discovered||!h.hp||h.back)return
   if(v.flight!==undefined)return [say('Bound for the mothership','正前往母舰'),say('Space  Jump free','空格  提前脱身')]
+  if(v.gate&&(panel(v,h)?.role==='cage'||v.gate.open&&dist2(h,v.gate)<76**2))return harvestHint(f)
   for(const m of v.machines){
     const c=m.cast
     if(m.ally||!m.hp||!c||dist2(c.to,h)>(c.kind==='fuse'?c.r+36:c.r)**2)continue
@@ -67,7 +73,11 @@ export function harvestHint(f:Frame){
   if(!v?.discovered||!h.hp||h.back||h.slot!==-1||j?.dragon.mounted||j?.walking?.aboard)return
   const last=v.last&&f.tick-v.last.at<150?v.last.kind:undefined
   const m=panel(v,h)
-  if(m?.role==='cage')return [captive(m),say('6  Free them · Weaken the shield','6  解救俘虏，削弱护盾')]
+  if(m?.role==='cage')return [captive(m),m.cast?.product?say('6  Rescue before the copy hatches','6  在复制完成前救出俘虏'):
+    m.prisoner?.kind==='fireDrake'?say('6  Unleash the dragon','6  释放火龙'):say('6  Free them · Weaken the shield','6  解救俘虏，削弱护盾')]
+  if(v.gate?.open)return dist2(h,v.gate)<76**2?[say('Return pad','返航台'),say('6  Escape with the rescued','6  带上获救者撤离')]:
+    [say('Return pad online','返航台已开启'),say('Green rings · South deck','前往甲板南端绿色光环')]
+  if(last==='escaped')return [say('Prison break','越狱成功'),say('Survivors returned with you','幸存者随你归来')]
   if(m?.role==='forge'&&!m.ally&&!count(v,'relay'))return [say('Relays down','中继塔已毁'),say('6  Claim the forge and its army','6  接管熔炉和机甲军队')]
   if(last==='freedom')return [say('The mothership fell','母舰坠毁'),say('The skies are clear','掳掠结束了')]
   if(last==='bound')return [say('The machines are ours','机甲军团已归顺'),say('7  Orders   R  Volley','7  切换命令   R  齐射')]
@@ -94,6 +104,10 @@ export function harvestHint(f:Frame){
   }
   if(v.machines.some(m=>m.hp&&!m.ally&&m.role==='sentinel'&&(m.shield??0)>f.tick&&dist2(m,h)<235**2))
     return [say('Shots reflect!','护盾会反射弹丸！'),say('Flank the sentinel or bash with Q','绕到哨卫身后，或按 Q 破防')]
+  if(v.machines.some(m=>m.hp&&!m.ally&&m.cast?.product==='yard'&&dist2(m,h)<325**2))
+    return [say('Building a foundry','正在建立铸造厂'),say('Q  Interrupt the drone','Q  打断工蜂建造')]
+  const yard=v.machines.find(q=>q.stores&&q.hp&&dist2(q,h)<249**2)
+  if(yard)return [hardwareName('yard'),yard.ally?say('Drones bring scrap here','工蜂运送残骸至此'):say('Intercept drones to stop production','拦截工蜂，阻止生产')]
   if(v.machines.some(m=>m.hp&&!m.ally&&m.loaded&&m.role==='drone'&&dist2(m,h)<218**2))
     return [say('Salvage drone','拾荒工蜂'),say('Follow the scrap to the forge','跟随工蜂找到熔炉')]
 }
@@ -118,11 +132,14 @@ function fleetLog(f:Frame,v:HarvestView){
     const person=m.prisoner!,town=person.from===undefined?undefined:f.basin!.frontier!.towns[person.from]
     const home=town?townName(town):person.slot!==undefined?say('Our company','我军'):t(person.kind)
     const name=captive(m)
-    return `<div class="harvest-row"><b>${name}</b>${name===home?say('Captive','俘虏'):home}</div>`
+    const copy=m.learned==='shield'?say('Shield link','联盾哨卫'):m.learned==='repair'?say('Rebuilder','重构者'):hardwareName('wyrm')
+    const scan=m.cast?.product?' → '+copy+' · '+Math.ceil((m.cast.at+m.cast.wind-f.tick)/60)+say('s',' 秒'):''
+    return `<div class="harvest-row"><b>${name}</b>${scan||(name===home?say('Captive','俘虏'):home)}</div>`
   }).join('')
   const carried=v.machines.filter(m=>m.hp&&m.role==='harvester'&&m.loaded&&m.id!==v.flight).length
   const state=v.liberated?say('Destroyed','已摧毁'):cages.length?say('Shield active','护盾开启'):say('Exposed','护盾已破')
   const actions=v.flight!==undefined?voyage():
+    v.gate?.open?say('Press <kbd>6</kbd> in the green rings to take the survivors back.','在绿色光环中按 <kbd>6</kbd> 带幸存者返航。'):
     v.liberated?say('The ship fell. Every cage opened.','母舰坠落，所有囚笼都打开了。'):
     say('<kbd>6</kbd> Ride a beam or open a cage. <kbd>Q</kbd> Interrupt the saucer.',
        '<kbd>6</kbd> 搭乘飞碟或打开囚笼　<kbd>Q</kbd> 打断飞碟牵引')
@@ -140,22 +157,24 @@ function fleetLog(f:Frame,v:HarvestView){
 function forgeLog(v:HarvestView){
   const mill=v.forge,left=count(v,'relay')
   const state=!mill.hp?say('Ruins','废墟'):mill.ally?order(v):left?say('Shield active','护盾开启'):say('Ready to claim','可接管')
-  const actions=!mill.hp?say('The forge is cold. The production line lies silent.','熔炉熄灭，工厂已经停产。'):
+  const yard=v.machines.find(q=>q.hp&&q.stores?.known)
+  const actions=!mill.hp?(yard?say('The field foundry is still active.','前线铸造厂仍在运转。'):say('The forge is cold. The production line lies silent.','熔炉熄灭，工厂已经停产。')):
     mill.ally?say('<kbd>7</kbd> Escort, guard or hunt　<kbd>R</kbd> Call a volley','<kbd>7</kbd> 护送、守卫或猎杀　<kbd>R</kbd> 召唤齐射'):
     left?say('Destroy the relays. Press <kbd>6</kbd> by the forge to seize its machines.','击碎中继塔，在炉旁按 <kbd>6</kbd> 接管机甲军队。'):
       say('The relays fell. Press <kbd>6</kbd> beside the forge to take command.','中继塔已毁，在炉旁按 <kbd>6</kbd> 接管机甲军队。')
-  const army=(['drone','walker','wyrm'] as const).map(role=>{
+  const army=(['drone','walker','wyrm','sentinel'] as const).map(role=>{
     const n=v.machines.filter(m=>m.hp&&m.role===role&&m.origin!=='fleet').length
     return `<div>${hardwareName(role)} <b>${n}</b></div>`
   }).join('')
   const work=mill.cast?.kind==='build'?say('Assembling','正在组装'):say('Blueprint','图纸')
-  const product=mill.cast?.product??(v.level>=3?'wyrm':'walker')
+  const product=mill.cast?.product??v.design??(v.level>=3?'wyrm':'walker')
   return signal(mill,state,[[say('Tier','等级'),v.level],[say('Scrap','库存残骸'),v.stock],[say('Delivered','已运抵'),v.delivered]])+
     `<div class="roll harvest-notes"><div class="cry">${actions}</div>
       <h4>${mill.ally?say('Our machines','我方机甲'):say('Machines','机甲军团')}</h4>
       <div class="harvest-units">${army}</div>
+      ${yard?`<p><b>${hardwareName('yard')}</b> · ${say('Scrap','库存残骸')} ${yard.stores!.stock} · ${yard.cast?.product?hardwareName(yard.cast.product):say('Awaiting salvage','等待残骸运抵')}</p>`:''}
       ${mill.hp?`<p><b>${work} · ${hardwareName(product)}</b> · ${say('2 scrap','2 份残骸')}</p>
-        <p>${v.level>=3?say('Drones bring wreckage back to build steel wyrms.','工蜂将残骸运回熔炉，铸造钢铁飞龙。'):
+        <p>${v.design?say('A recovered blueprint changes the next machine.','从残骸中回收的图纸将改变下一台机甲。'):v.level>=3?say('Drones bring wreckage back to build steel wyrms.','工蜂将残骸运回熔炉，铸造钢铁飞龙。'):
           say('Follow the drones. On the sixth delivery the forge can build steel wyrms.','跟随工蜂。运抵六份残骸后，熔炉就能制造钢铁飞龙。')}</p>`:''}
     </div>`
 }
@@ -168,6 +187,7 @@ function objective(v:HarvestView,m:Machine){
   }
   if(m.role==='cage')return say(`Free ${captive(m)}`,`救出 ${captive(m)}`)
   if(m.role==='harvester')return say('Intercept the saucer','拦截飞碟')
+  if(m.role==='yard')return hardwareName('yard')
   return count(v,'cage')?say('Free the prisoners','解救俘虏'):say('Destroy the mothership','摧毁母舰')
 }
 
@@ -175,7 +195,7 @@ export function harvestRecord(page:HTMLElement,f:Frame,index:number,tracked:bool
   const v=f.basin!.journey!.harvest!,focus=target(v)
   const first=focus?.role==='forge'||!v.fleet
   const fleet=v.fleet?fleetLog(f,v):'',forge=v.foundry?forgeLog(v):''
-  const route=focus?`<div class="harvest-target">${objective(v,focus)}
+  const route=focus||v.gate?.open?`<div class="harvest-target">${v.gate?.open?say('Return pad','返航台'):objective(v,focus!)}
     <button id="harvest-track"><kbd>${index+1}</kbd> ${tracked?say('Untrack','取消追踪'):say('Track','追踪')}</button></div>`:''
   page.innerHTML=route+(first?forge+fleet:fleet+forge)
   for(const slot of page.querySelectorAll('.harvest-print')){

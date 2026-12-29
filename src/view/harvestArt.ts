@@ -1,3 +1,4 @@
+import { Texture } from 'pixi.js'
 import type { Hardware, HarvestView, Machine, Pulse } from '../game/harvesters'
 import { clamp, dist2, TILT, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
@@ -7,7 +8,7 @@ import { sprite } from './basinArt'
 
 const names:Record<Hardware,[string,string]>={
   mother:['Mothership','母舰'],probe:['Probe','侦察眼'],sentinel:['Sentinel','哨卫'],
-  cage:['Cage','囚笼'],harvester:['Harvester','收割者'],forge:['Sun Forge','烈日熔炉'],
+  cage:['Cage','囚笼'],harvester:['Harvester','收割者'],forge:['Sun Forge','烈日熔炉'],yard:['Field foundry','前线铸造厂'],
   relay:['Relay','中继塔'],walker:['Walker','步行机甲'],drone:['Drone','工蜂'],wyrm:['Steel Wyrm','钢铁飞龙']
 }
 export const hardwareName=(role:Hardware)=>say(...names[role])
@@ -20,15 +21,15 @@ const fleet={shade:'#271c59',base:'#5e449f',rim:'#957afd',lamp:'#60ffd3',trim:'#
 const foundry={shade:'#602942',base:'#b4432c',rim:'#f27b27',lamp:'#fff071',trim:'#ffad34'}
 const royal={shade:'#173064',base:'#245ace',rim:'#58b4ff',lamp:'#91ffff',trim:'#ffd253'}
 type Paint=typeof fleet
-type Pose={role:Hardware;ally:boolean;origin?:Machine['origin'];prisoner?:Machine['prisoner'];loaded?:boolean;ruptured?:number;cast?:Pulse;leg?:number}
+type Pose=Pick<Machine,'role'|'ally'|'prisoner'|'loaded'|'ruptured'|'cast'|'leg'|'drake'|'learned'> & {origin?:Machine['origin']}
 const paint=(m:Pose)=>m.ally?royal:
-  (m.origin?m.origin==='forge':['forge','relay','walker','drone','wyrm'].includes(m.role))?foundry:fleet
+  (m.origin?m.origin==='forge':['forge','relay','walker','drone','wyrm','yard'].includes(m.role))?foundry:fleet
 // Width, height and emitter are measured from the same ground pin. 'up'
 // is the space under an aircraft, kept separate from the silhouette.
 const sizes:Record<Hardware,{w:number;h:number;s:number;up:number}>={
   mother:{w:156,h:105,s:1.23,up:43},harvester:{w:73,h:47,s:1.26,up:47},
   probe:{w:40,h:35,s:1.01,up:26},sentinel:{w:54,h:56,s:1.06,up:0},
-  forge:{w:140,h:115,s:1.15,up:0},relay:{w:43,h:65,s:1.02,up:0},
+  forge:{w:140,h:115,s:1.15,up:0},relay:{w:43,h:65,s:1.02,up:0},yard:{w:110,h:86,s:1.07,up:0},
   cage:{w:57,h:64,s:1.12,up:0},walker:{w:82,h:62,s:1.07,up:0},
   drone:{w:46,h:36,s:1.04,up:23},wyrm:{w:127,h:88,s:1.06,up:19},
 }
@@ -65,6 +66,41 @@ function gem(g:Brush,x:number,y:number,w:number,h:number,p:Paint){
     if(j<=1)rect(g,white,x,y+j,1,1)
   }
 }
+// The prison shares its floor with the battlefield. The central bay,
+// loading bays and return pad align with the live pods, not a menu.
+let deck:Texture|undefined
+export function hangarTexture(){
+  if(deck)return deck
+  const g=canvas(544,608)
+  g.translate(272,456)
+  const p=fleet
+  oval(g,black+'62',0,-17,263,167)
+  for(const [r,c] of [[256,black],[251,p.shade],[248,p.rim],[245,metal],[239,black],[228,p.base],[225,navy]] as const)
+    oval(g,c,0,-31,r,Math.round(r*.65))
+  for(let i=0;i<32;i++){
+    const a=i*tau/32,x=cos(a),y=sin(a)*.65
+    line(g,i%2?p.trim:p.lamp,3,x*248,y*248-31,x*240,y*240-31)
+    line(g,black,3,x*220,y*220-31,x*108,y*108-31)
+    line(g,p.shade,1,x*220+2,y*220-31,x*108+2,y*108-31)
+    line(g,i%4?metal:p.rim,2,x*174,y*174-31,x*152,y*152-31)
+  }
+  for(const s of signs){
+    for(const [x,y] of [[112,48],[129,-91],[202,12]]){
+      oval(g,black,s*x,y*TILT,40,20)
+      oval(g,p.rim,s*x,y*TILT,37,16)
+      oval(g,p.shade,s*x,y*TILT,35,15)
+      line(g,p.lamp,2,s*x-17,y*TILT+9,s*x+17,y*TILT+9)
+    }
+    for(let i=0;i<3;i++)panel(g,s*(68+i*34)-14,-148,27,18,p.shade,p.base,black)
+  }
+  panel(g,-45,-229,90,64,p.shade,p.rim,black)
+  panel(g,-49,84,98,56,p.shade,p.rim,black)
+  for(const s of signs)for(let i=0;i<3;i++)line(g,mint,3,s*21,99+i*9,0,106+i*9)
+  deck=Texture.from(g.canvas)
+  deck.source.scaleMode='nearest'
+  return deck
+}
+
 function rotor(g:Brush,x:number,y:number,r:number,a:number,p:Paint){
   for(let i=0;i<8;i++){
     const q=i*PI/4+a
@@ -318,6 +354,23 @@ function press(g:Brush,p:Paint,a:number,building:boolean,level:number){
   if(level>=3)gem(g,0,-96+sin(a)*3,7,12,p)
   for(let i=-1;i<=1;i++)rect(g,level>=i+2?p.lamp:black,i*7-2,-8,5,4)
 }
+function yard(g:Brush,p:Paint,a:number,active:boolean){
+  stack(g,-34,-58,p,a)
+  panel(g,-52,-21,104,18,p.base,p.rim,p.shade)
+  for(const s of signs){
+    panel(g,s*39-6,-60,12,50)
+    rotor(g,s*36,-10,9,s*a,p)
+    line(g,p.trim,4,s*39,-35,s*39,-48)
+  }
+  panel(g,-49,-68,98,12,p.base,p.rim,p.shade)
+  for(let i=0;i<8;i++)line(g,i%2?gold:black,5,i*11-42,-65,i*11-36,-60)
+  panel(g,-25,-36,49,22,black,steel,p.shade)
+  const x=round(21*sin(a)),y=active?round(-29+6*sin(a*3)):-46
+  arm(g,x,-58,x+1,y,7)
+  rotor(g,x,-62,7,a,p)
+  if(active)glint(g,x,y+3,p.lamp,9)
+  for(let i=0;i<6;i++)rect(g,p.lamp,-20+i*7,-24,4,6+4*sin(i+a*2))
+}
 function relay(g:Brush,p:Paint,a:number){
   panel(g,-16,-11,33,10)
   panel(g,-11,-28,23,19,p.base,p.rim,p.shade)
@@ -471,10 +524,24 @@ function hull(m:Pose,tick:number,a:number,level=1){
     case 'sentinel':sentinel(g,p,a,charge);break
     case 'cage':cell(g,p,a,m);break
     case 'forge':press(g,p,a,c?.kind==='build',level);break
+    case 'yard':yard(g,p,a,c?.kind==='build');break
     case 'relay':relay(g,p,a);break
     case 'walker':crawler(g,p,a,charge,m.ruptured!==undefined);break
     case 'drone':collector(g,p,a,!!m.loaded);break
-    case 'wyrm':wyrm(g,p,a,charge);break
+    case 'wyrm':
+      if(m.drake){
+        g.save();g.scale(1.45,1.45)
+        sprite(g,'fireDrake',0,'idle',false,false,0,undefined,undefined,round(a*2)%8)
+        g.restore()
+      }else wyrm(g,p,a,charge)
+      break
+  }
+  if(m.learned && m.role==='sentinel'){
+    const heal=m.learned==='repair'
+    const c=heal?mint:gold
+    panel(g,-7,-37,15,15,black,c,navy)
+    stamp(g,heal?['..g..','..g..','ggggg','..g..','..g..']:['ggggg','g...g','g...g','.g.g.','..g..'],-2,-32,{g:c})
+    if(heal)glint(g,0,-28,mint,4)
   }
   if(m.ally){
     const y=-sizes[m.role].h*.45
@@ -624,7 +691,7 @@ function links(g:Brush,v:HarvestView,m:Machine,a:number,f:Frame){
   }
 }
 function build(g:Brush,c:Pulse,p:Paint,t:number,a:number,level:number){
-  const m:Pose={role:c.product??(level>=3?'wyrm':'walker'),origin:'forge',ally:!!c.friendly}
+  const m:Pose={role:c.product??(level>=3?'wyrm':'walker'),origin:c.role==='cage'?'fleet':'forge',ally:!!c.friendly}
   const {s,h,up,w}=sizes[m.role],x=c.to.x,y=c.to.y*TILT
   const blueprint=hull(m,c.at,a*.12)
   const height=h*s,top=y-up-height,touch=round(y-up-height*t)
@@ -776,6 +843,10 @@ function pulse(g:Brush,c:Pulse,m:Machine|undefined,v:HarvestView,tick:number,a:n
     const broken=k==='pulse'&&!c.wind && (c.role==='mother'||c.role==='forge')
     if(broken)crash(g,c,p,u,a)
     else if(k==='pulse'||k==='scorch'){
+      if(c.friendly&&c.role==='cage'){
+        ray(g,x,h,to.x,end,'#ff5729aa',32)
+        sparks(g,to.x,end,73,u,gold,22)
+      }
       ray(g,x,h,to.x,end,col+'91',18)
       ray(g,x,h,to.x,end,white,6)
     }
@@ -821,7 +892,8 @@ function badge(g:Brush,m:Machine,z:number,show:boolean,used:Box[],tick:number){
   const k=clamp(1/z,.73,2.5),{w,h,s,up}=sizes[m.role],core=m.role==='mother'||m.role==='forge'
   const captive=m.role==='cage'?m.prisoner:undefined,fuse=m.cast?.kind==='fuse'?m.cast:undefined
   const name=fuse?say('Overload','自爆')+' '+Math.ceil((fuse.at+fuse.wind-tick)/60):
-    captive?captive.name??t(captive.kind):hardwareName(m.role)
+    captive?captive.name??t(captive.kind):m.drake?t('fireDrake'):
+      m.learned==='repair'?say('Rebuilder','重构者'):m.learned==='shield'?say('Shield link','联盾哨卫'):hardwareName(m.role)
   const x=m.x,y=m.y*TILT-up-h*s-8
   const col=m.ally?mint:captive?gold:m.origin==='fleet'?'#ff95cf':'#ffad68'
   const width=core?105:clamp(round(w*s*.71),32,68)
@@ -860,6 +932,18 @@ export function harvestPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
   const phase=quiet?0:time*.069
   const beat=(m:Machine)=>phase+(m.leg??m.id)%13
   g.save();g.imageSmoothingEnabled=false
+  if(v.gate&&visible(v.gate)){
+    const x=v.gate.x,y=v.gate.y*TILT
+    const col=v.gate.open?mint:red
+    for(let i=0;i<3;i++){
+      const t=(i/3+phase*.17)%1
+      ring(g,x,y-43*t,37+t*8,col+'92',2)
+    }
+    if(v.gate.open){
+      for(const s of signs)ray(g,x+s*31,y,x+s*35,y-87,mint+'89',4)
+      discLight(g,x,y,16,col)
+    }
+  }
   for(const q of v.wrecks){
     if(!visible(q,40))continue
     const tug=q.owner!==undefined&&list.find(m=>m.id===q.owner && m.loaded)
@@ -869,10 +953,12 @@ export function harvestPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
       for(const d of signs)line(g,black,2,tug.x+d*8,tug.y*TILT-27,x+d*5,y-24)
     }
     debris(g,x,y-(tug?21:0),q.id,phase)
+    if(q.design)glint(g,x,y-(tug?40:19),q.design==='wyrm'?mint:gold,6)
   }
   for(const m of list){
     const {w,s}=sizes[m.role]
     wash(g,m.x,m.y*TILT,w*s*.41,black+'5c',w*s*.095)
+    if(m.stores)for(let i=0;i<Math.min(m.stores.stock,4);i++)debris(g,m.x-45+i*27,m.y*TILT+15,i,phase)
     if(m.role==='cage'||m.role==='relay')links(g,v,m,phase,f)
     if(m.role==='mother'||m.role==='forge'){
       const pylon=m.role==='mother'?'cage':'relay'
@@ -908,7 +994,7 @@ export function harvestPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
   // small units. A patrolling sentinel must never hide a captive's name.
   const used:Box[]=[]
   const priority=(m:Machine)=>m.role==='mother'||m.role==='forge'?3:
-    m.role==='cage'||m.role==='relay'?2:m.role==='harvester'||m.cast?.kind==='fuse'?1:0
+    m.role==='cage'||m.role==='relay'||m.role==='yard'?2:m.role==='harvester'||m.cast?.kind==='fuse'?1:0
   for(const m of list.sort((a,b)=>priority(b)-priority(a))){
     const close=m.role!=='drone'&&dist2(f.heroes[0],m)<275**2
     badge(g,m,z,z>.48&&(priority(m)>0||close),used,f.tick)

@@ -1,7 +1,8 @@
 import type { BasinView, Structure } from './content'
-import { atlas } from './atlas'
-import { CAMPS, FIELD, clamp, dist2, foe, type Side, type Vec } from './model'
-import { buildingRadius, fortification, isWater } from './map'
+import { atlas, iceFord, travelFactor } from './atlas'
+import { landmarks, landscapeVersion, terrainBlocked } from './landscape'
+import { CAMPS, FIELD, MID, clamp, dist2, foe, type Side, type Vec } from './model'
+import { buildingRadius, fortification, isWater, waypoint } from './map'
 import {
   edgeOf,
   flatDistance,
@@ -13,15 +14,16 @@ import {
   type Section,
 } from './rampart'
 
-// Locomotion uses the physical collision tests at every step. Only when a
-// perimeter cuts the route do we also need a shared, low-resolution cost field.
+// Locomotion uses physical collision tests at every step. Long marches,
+// blocked paths and sieges share a low-resolution cost field.
 // Each field belongs to an objective (camp, flag, formation, construction site),
 // never to one of the hundreds of soldiers using it.
 const CELL = 24,
   COLS = Math.ceil(FIELD.width / CELL),
   ROWS = Math.ceil(FIELD.height / CELL),
   N = COLS * ROWS
-const WALL = 255,
+const DAMAGED_WALL = 12,
+  WALL = 255,
   UNREACHED = 65535
 const xOf = (i: number) => ((i % COLS) + 0.5) * CELL
 const yOf = (i: number) => (Math.floor(i / COLS) + 0.5) * CELL
@@ -35,21 +37,24 @@ const BUCKETS = 100
 // 16 bits on the large map, and each army can cache many such fields.
 type Flow = { cost: Uint16Array; next: Uint8Array; buckets: number[][]; low: number; high: number }
 type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
-type Terrain = Pick<BasinView, 'buildings' | 'freeze'>
+type Terrain = Pick<BasinView, 'buildings' | 'freeze'> & {
+  journey?: { walking?: { breaches: {y:number}[] } }
+}
 const terrain: Uint8Array[] = []
-let terrainSeed = -1
+let terrainSeed = ''
 class Routes {
   fees = new Uint8Array(N)
   fields = new Map<number, Flow>()
   private limit: number
-  constructor(v: Terrain, s: Side) {
+  constructor(v: Terrain, s?: Side) {
     // Keep enough fields for every fixed work destination plus moving
     // objectives. A single large maintenance pass otherwise evicts itself.
     this.limit = 40 + v.buildings.length
     const at = { x: 0, y: 0 }
     const season = Number(v.freeze)
-    if (terrainSeed !== atlas.seed) {
-      terrainSeed = atlas.seed
+    const seed = atlas.seed + (v.journey ? '/'+landscapeVersion()+'/'+iceFord : '')
+    if (terrainSeed !== seed) {
+      terrainSeed = seed
       terrain.length = 0
     }
     if (!terrain[season]) {
@@ -65,14 +70,36 @@ class Routes {
           CAMPS.some((c) => dist2(c, at) < 79 ** 2)
         )
           this.fees[i] = WALL
+        else if (v.journey) {
+          // Base 5 plus the fee approximates travel time on road, field and woods.
+          const speed = travelFactor(at)
+          this.fees[i] = speed > 1 ? 0 : speed < 1 ? 3 : 1
+        }
+      }
+      if (v.journey) for (const p of landmarks()) {
+        const r = p.r + CELL / 2
+        const right = Math.min(COLS - 1, (p.x + r) / CELL)
+        const bottom = Math.min(ROWS - 1, (p.y + r) / CELL)
+        for (let y = Math.max(0, Math.floor((p.y - r) / CELL)); y <= bottom; y++)
+          for (let x = Math.max(0, Math.floor((p.x - r) / CELL)); x <= right; x++) {
+            const i = y * COLS + x
+            if ((xOf(i) - p.x) ** 2 + (yOf(i) - p.y) ** 2 < r * r) this.fees[i] = WALL
+          }
       }
       terrain[season] = this.fees.slice()
     } else this.fees.set(terrain[season])
+    for (const breach of v.journey?.walking?.breaches ?? []) {
+      const r = 64 + CELL / 2
+      for (let y = Math.floor((breach.y - r) / CELL); y <= (breach.y + r) / CELL; y++)
+        this.fees.fill(WALL, y * COLS + Math.floor((MID.x - 30) / CELL), y * COLS + 1 + Math.floor((MID.x + 30) / CELL))
+    }
+    // Unaffiliated creatures can attack either army's fortifications.
+    if(s===undefined)return
     for (const p of v.buildings) {
       if (!solid(p) || !fortification(p.kind) || (p.kind === 'gate' && p.owner === s)) continue
       const edge = edgeOf(p)
       const r = edge ? edge.len / 2 + 24 : buildingRadius(p.kind) + 10
-      const fee = p.owner === s ? WALL : p.hp < p.max * 0.32 ? 12 : p.kind === 'gate' ? 39 : 92
+      const fee = p.owner === s ? WALL : p.hp < p.max * 0.32 ? DAMAGED_WALL : p.kind === 'gate' ? 39 : 92
       for (
         let y = Math.max(0, Math.floor((p.y - r) / CELL));
         y <= Math.min(ROWS - 1, (p.y + r) / CELL);
@@ -130,7 +157,7 @@ class Routes {
         for (let x = -radius; x <= radius; x++) {
           if (Math.max(Math.abs(x), Math.abs(y)) !== radius) continue
           const cell = goal + y * COLS + x
-          if (this.fees[cell] === 0) {
+          if (this.fees[cell] < DAMAGED_WALL) {
             first.push(cell)
             cost[cell] = 0
           }
@@ -165,7 +192,7 @@ class Routes {
       bucket.length = 0
     }
   }
-  step(from: Vec, to: Vec, barriers: Face[], s: Side): Vec {
+  step(from: Vec, to: Vec, barriers: Face[], s?: Side): Vec {
     const f = this.flow(to)
     const here = tile(from)
     let at = here
@@ -190,7 +217,7 @@ class Routes {
     if (here !== at) return { x: xOf(at), y: yOf(at) }
     const direction = f.next[at], step = -shifts[direction - 1]
     at += step
-    if (f.next[at] === direction && this.fees[at] === 0) at += step
+    if (f.next[at] === direction && this.fees[at] < DAMAGED_WALL) at += step
     return { x: xOf(at), y: yOf(at) }
   }
 }
@@ -200,10 +227,20 @@ export class Navigation {
   private sealed: Circuit[][] = [[], []]
   private old = ''
   private routes: (Routes | undefined)[] = []
+  private wild?: Routes
+  private groundKey = ''
   constructor(private v: Terrain) {}
   refresh() {
     let sig = this.v.freeze ? 'i' : 'r',
       active = false
+    if(this.v.journey){
+      sig+=':'+landscapeVersion()+'/'+iceFord
+      for(const gap of this.v.journey.walking?.breaches??[])sig+='~'+gap.y
+      if(sig!==this.groundKey){
+        this.groundKey=sig
+        this.wild=undefined
+      }
+    }
     for (let i = 0; i < this.v.buildings.length; i++) {
       const p = this.v.buildings[i]
       if (!solid(p) || !fortification(p.kind)) continue
@@ -228,7 +265,7 @@ export class Navigation {
     this.old = sig
     this.walls = []
     this.sealed = [[], []]
-    this.routes = active
+    this.routes = active || this.v.journey
       ? this.routes.map((r, i) => {
           if (!r) return
           const next = new Routes(this.v, i as Side)
@@ -278,15 +315,29 @@ export class Navigation {
     }
     return false
   }
+  // A column can choose a slightly longer road through the same valley.
+  // Preserve its individual offsets near the objective and in combat.
   walk(from: Vec, to: Vec, s: Side, shared = to) {
-    if (!this.walls.length || !this.cuts(from, to, s)) return to
+    const march=this.v.journey && dist2(from,to)>345**2 && dist2(from,shared)>345**2
+    if (!march && !this.cuts(from,to,s) && !(this.v.journey && terrainBlocked(from,to,5))) return to
     const route = (this.routes[s] ??= new Routes(this.v, s))
     // A formation near a gate straddles the wall. Its individual offsets
     // must not build a new field per soldier or pull allies back outside.
-    if (shared !== to && dist2(from, shared) < 125 ** 2 && !this.cuts(from, shared, s)) return shared
+    if (shared !== to && dist2(from, shared) < 125 ** 2 && !this.cuts(from, shared, s)
+        && !(this.v.journey && terrainBlocked(from,shared,5))) return shared
     return route.step(from, shared, this.walls, s)
   }
+  // Roamers can have a different moving quarry every turn. Only search for
+  // a detour when the next stretch is blocked, not for each wandering wolf.
+  roam(from:Vec,to:Vec) {
+    const next=waypoint(from,to,this.v.freeze,this.v.journey?.walking?.breaches)
+    if(!this.v.journey)return next
+    const d=dist2(from,next),k=180/Math.max(180,Math.sqrt(d))
+    const ahead=k===1?next:{x:from.x+(next.x-from.x)*k,y:from.y+(next.y-from.y)*k}
+    if(!terrainBlocked(from,ahead,5))return next
+    return (this.wild??=new Routes(this.v)).step(from,to,[])
+  }
   get active() {
-    return !!this.walls.length
+    return !!this.v.journey || !!this.walls.length
   }
 }

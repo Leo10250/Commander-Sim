@@ -2,7 +2,8 @@ import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { TYPES, type Mob, type Structure } from './content'
 import type { FrontierTown, FrontierWagon, Traveller } from './frontier'
-import { fortification, waypoint } from './map'
+import { fortification } from './map'
+import { terrainBlocked } from './landscape'
 import { MID, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
 import { contact } from './rampart'
@@ -34,7 +35,7 @@ function drumPosition(body: Mob) {
 }
 
 function march(b: Basin, m: Mob, to: Vec, speed: number) {
-  const p = waypoint(m, to, b.freeze), distance = Math.sqrt(dist2(m, p))
+  const p = b.navigation.roam(m,to), distance = Math.sqrt(dist2(m, p))
   if (distance < 2) return
   m.dir = facing(m, p)
   const step = Math.min(distance, speed / 10)
@@ -161,7 +162,7 @@ export class Horde {
     if (from && to)this.send(b,from,to,dawn)
   }
 
-  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false){
+  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false,escort:Mob[]=[]){
     const now=b.game.tick
     const warriors: Warrior[] = []
     // Leave a chief at the stockade. Draw the rest from its guards, a
@@ -206,6 +207,7 @@ export class Horde {
       body.dir = angle
       ground(b, body)
     }
+    for(const body of escort)warriors.push({body,ready:now})
     this.bands.push(band)
     this.rested[from.id] = now + 67 * seconds
     return warriors.map(w=>w.body)
@@ -266,7 +268,7 @@ export class Horde {
     }
     if (b.wild.free(drummer)) march(b,drummer,drumPosition(m),147)
     const t = this.towns[train.band.to], folk = b.frontier!.view.folk ?? []
-    const guards = !t.orcs && t.wild >= 0 ? b.wild.militia(t.wild) : b.journey?.stand.guards(t.id)??[]
+    const guards = !t.orcs && t.wild >= 0 ? b.wild.militia(t.wild) : b.journey?.stand.defenders(t.id)??[]
     // Skirmish resolves the marked hit on armies and architecture. Apply
     // the same footprint to independent defenders who are still inside.
     if (train.impact && now >= train.impact.at) {
@@ -344,13 +346,14 @@ export class Horde {
     this.nextGuard[t.id] = now + 23 * seconds
     this.rested[t.id] = now + 32 * seconds
     // Survivors keep the square. Kill them before fresh guards arrive.
+    b.journey?.guilds?.occupy(t,band.warriors.map(w=>w.body))
     band.from = band.to
     band.hold = 0
   }
 
   private fight(b: Basin, w: Warrior, target: Victim) {
     const m = w.body, now = b.game.tick, chief = m.kind === 'chief'
-    if (dist2(m, target) > (chief ? 71 : 40) ** 2) {
+    if (dist2(m, target) > (chief ? 71 : 40) ** 2 || (b.journey && terrainBlocked(m,target))) {
       march(b, m, target, 146)
       return
     }
@@ -416,7 +419,7 @@ export class Horde {
     const t = this.towns[a.to], home = a.from === a.to, now = b.game.tick
     const beast = this.tusker?.band===a && this.tusker.drummer.hp ? this.tusker.body : undefined
     const defenders = t.wild >= 0 && !t.orcs ? b.wild.militia(t.wild) : []
-    const foes: Victim[] = [...defenders,...(b.journey?.stand.guards(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
+    const foes: Victim[] = [...defenders,...(b.journey?.stand.defenders(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
     for (const h of b.game.heroes)
       for (const u of b.units(h.side)) if (u.hp && !TYPES[u.kind].air) foes.push(u)
     // Local archers can thin the pack before it reaches the square.
@@ -435,7 +438,7 @@ export class Horde {
     const cart=!home && b.frontier!.wagons.find(w=>w.from===t.id && w.escort && !w.escort.saved && !w.escort.lost)
     for (const [i, w] of a.warriors.entries()) {
       const m = w.body
-      if (!b.wild.free(m)) continue
+      if (!b.wild.free(m) || m.hybrid&&b.journey?.guilds.casting(m)) continue
       // Keep a visible front line as the band closes around one defender.
       for (let j = 0; j < i; j++) {
         const other = a.warriors[j].body

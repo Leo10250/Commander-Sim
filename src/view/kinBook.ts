@@ -128,6 +128,12 @@ export function kinHint(f:Frame){
       case 'ember':return [say('Ember wears steel','烬翼披甲'),say('Forged in ','锻造于')+city]
       case 'lost':return [say('Caravan lost','商队覆灭'),city]
       case 'arrived':return [city,say('New craft · ','新技艺 · ')+(unit??school())]
+      case 'march':{
+        const raid=v.houses.find(q=>q.town===recent.town)?.expedition
+        if(raid)return [raid.name+' → '+townName(towns[raid.to]),say('Rival company on the march','敌军出征')]
+        break
+      }
+      case 'rally':return [recent.name??city,say('Rallied the company','重整战阵')]
       case 'revived':return [recent.name??city,say('Returned to battle','重返战场')]
       case 'sent':return [city,say('Caravan on its way','商队已出发')]
       case 'saved':return [city,say('Repaired · Moving faster','商队修复 · 加速前进')]
@@ -146,6 +152,13 @@ export function kinHint(f:Frame){
   if(shop)return [kinName(shop.unit),shopHint(f,towns[shop.town],shop)]
   const close=v.wagons.find(q=>q.known&&dist2(h,q)<390**2)
   if(close)return [craftName(close.craft)+' → '+townName(towns[close.to]),say('Approach to help or lead','靠近即可援助或带领')]
+  const rival=v.houses.find(q=>q.known&&towns[q.town].orcs&&dist2(towns[q.town],h)<510**2)
+  if(rival){
+    const raid=rival.expedition
+    if(raid&&!raid.won&&v.members.some(k=>k.town===rival.town&&k.march===raid.to))
+      return [raid.name+' → '+townName(towns[raid.to]),say('Follow their banner','跟随敌军旗帜')]
+    if(!rival.established)return [kinName(rival.unit),workshopState(f,rival,towns[rival.town])]
+  }
   if(recent?.kind && (recent.what==='trained'||recent.what==='discovered'))
     return [kinName(recent.kind),say('P → A  Inspect workshop','P → A  查看工坊')]
 }
@@ -190,9 +203,11 @@ export function kinRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
   if(company){
     const veterans=company.filter(k=>k.veteran).length
     const home=[...new Set(company.map(k=>townName(f.basin!.frontier!.towns[k.town])))].join(' · ')
+    const officer=company.find(k=>k.officer)
     const teachers=[...new Set(company.map(k=>k.leader).filter(Boolean))].join(' · ')
     state=say('In your army','军中人数')+' × '+company.length+' · '+say('Veterans','老兵')+' × '+veterans
     details=`<p class="kin-action">${say('Trained in ','来自 ')}${home}</p>
+      ${officer?'<p>'+say('Captain ','队长 ')+officer.officer+say(' · Rallies wounded troops',' · 援救伤兵')+'</p>':''}
       ${teachers?'<p>'+say('Trained by ','师从 ')+teachers+'</p>':''}
       <p>${teamwork(unit)}</p>`
   }else if(w){
@@ -208,7 +223,9 @@ export function kinRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
       say(`Veteran training · ${q.lessons}/3 lessons`,`老兵训练 · ${q.lessons}/3 课`)
     const action=t.owner===0&&!q.established&&!t.danger&&!occupied(f,t)?
       say('First recruits will march from here.','首批新兵将从这里出发。'):shopHint(f,t,q)
-    details=`<p class="kin-action">${action}</p>${history(f,q,t)}
+    const raid=q.expedition
+    const campaign=raid?'<p>'+raid.name+(raid.won?say(' seized ',' 攻占了 '):say(' marched on ',' 出征 '))+townName(f.basin!.frontier!.towns[raid.to])+'</p>':''
+    details=`<p class="kin-action">${action}</p>${campaign}${history(f,q,t)}
       ${t.owner===0&&q.established?'<p>'+say('A master can teach another town · ','可传授技艺 · ')+craftName(q.crafts[0])+'</p>':''}
       <p>${masters}</p>`
   }

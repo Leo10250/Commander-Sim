@@ -66,6 +66,42 @@ test('The autonomous rescue takes the actual cart and delivers its passengers ex
   assert.equal(v.escorted,cart.load)
 })
 
+test('The whole village boards in waves. Its school survives a change at the source',()=>{
+  const {b,w,v,j,step}=scene('haven')
+  const town=b.frontier!.towns.find(t=>t.site===4)!
+  const initial=town.population
+  w.act(true)
+  step(12)
+  const convoy=v.families!
+  assert.ok(town.danger && convoy.load>0 && convoy.waiting)
+  assert.equal(town.population+convoy.load,initial)
+  assert.equal(convoy.manifest.leader,'Rowan')
+  j.guilds.receive(town,'storm','Leon')
+  step(140)
+  assert.equal(v.families?.load,initial)
+  assert.equal(v.escorted,0)
+  step(195)
+  const home=j.guilds.house(convoy.to)!
+  assert.ok(home.crafts.includes('giant') && home.crafts.includes('wolf') && !home.crafts.includes('storm'))
+  assert.equal(home.legacy,'Rowan')
+  assert.equal(v.refuges[0].people,initial)
+  assert.equal(v.escorted,initial)
+  assert.ok(!v.families)
+})
+
+test('Walking away early saves only the people who reached the ramp',()=>{
+  const {g,b,v,step}=scene('haven')
+  const town=b.frontier!.towns.find(t=>t.site===4)!,initial=town.population
+  step(12)
+  g.input(0,{...neutral(),dx:-1})
+  step(72)
+  const aboard=v.families!.load
+  assert.ok(!v.families?.waiting && aboard>0 && aboard<initial)
+  assert.ok(town.population>=initial-aboard)
+  step(90)
+  assert.equal(v.families!.load,aboard)
+})
+
 test('The pilot throws the actual attacker across the battlefield',()=>{
   const {g,b,v,step}=scene('exodus')
   const foe=b.wild.roamer('invader',{x:v.x+99,y:v.y+10},300)

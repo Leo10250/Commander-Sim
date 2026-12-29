@@ -20,13 +20,13 @@ import {
   aroundAllies,
   BANK,
   buildingRadius,
-  CROSSINGS,
   crossingWidth,
   fortification,
   FROST,
   PIERS,
   waypoint,
 } from './map'
+import {riverRoutes} from './atlas'
 import { clamp, dist2, FIELD, foe, homeBank, MID, type Side, type Unit, type Vec } from './model'
 import { Navigation } from './navigation'
 import { edgeOf, inside, intersects, layout, solid } from './rampart'
@@ -112,6 +112,8 @@ export function routeKey(v: BasinView) {
   const mix = (n: number) => {
     key = Math.imul(key ^ n, 16777619)
   }
+  for(const span of v.journey?.walking?.breaches??[])mix(span.y)
+  if (v.journey?.road?.felled.length) mix(v.journey.road.felled.length)
   for (let i = 0; i < v.buildings.length; i++) {
     const p = v.buildings[i]
     if (!solid(p) || !fortification(p.kind)) continue
@@ -177,18 +179,18 @@ function bridge(a: Vec, z: Vec, freeze: boolean) {
   const y = a.y + (z.y - a.y) * pos
   return freeze && Math.abs(y - FROST) < 65
     ? FROST
-    : CROSSINGS.find((c) => Math.abs(y - c) < crossingWidth(c))
+    : riverRoutes().find((c) => Math.abs(y - c) < crossingWidth(c))
 }
 
 // Cheap individual estimates select the median traveller (55% at the
 // pier). Only that lead route queries the collision field, independent
 // of the size of the force. Formation offsets and fighting are unknown.
-function distance(from: Vec, to: Vec, freeze: boolean, air: boolean) {
+function distance(from: Vec, to: Vec, v: BasinView, air: boolean) {
   if (air) return gap(from, to)
   let pos = from,
     d = 0
   for (let i = 0; i < 5; i++) {
-    const next = waypoint(pos, to, freeze)
+    const next = waypoint(pos, to, v.freeze, v.journey?.walking?.breaches)
     d += gap(pos, next)
     if (next === to) return d
     pos = next
@@ -211,7 +213,7 @@ function trace(
     .map((u) => {
       const at = launch ?? u
       const radius = post === 'pier' ? boardingRange : inRange(u, site)
-      const d = distance(at, to, v.freeze, TYPES[u.kind!].air)
+      const d = distance(at, to, v, TYPES[u.kind!].air)
       return { u, d, at, sec: Math.max(0, d - radius) / speed(u) }
     })
     .sort((a, b) => a.sec - b.sec)
@@ -230,7 +232,7 @@ function trace(
   // Allow a corner-to-corner march plus a river or wall detour.
   const maxSteps = Math.ceil((FIELD.width + FIELD.height) / 24)
   for (let n = 0; n < maxSteps && dist2(cursor, to) > 1; n++) {
-    const via = air ? to : waypoint(cursor, to, v.freeze)
+    const via = air ? to : waypoint(cursor, to, v.freeze, v.journey?.walking?.breaches)
     const path = air ? via : nav.walk(cursor, via, s, to)
     const steer = air ? path : aroundAllies(cursor, path, v, s)
     if (steer !== via) out.detour = true
@@ -441,7 +443,9 @@ export class RouteAtlas {
       // A Frame is replaced between paints. Keep only the obstacle view,
       // never references into old armies or live, mutating wall records.
       const buildings = v.buildings.filter((b) => solid(b) && fortification(b.kind)).map((b) => ({ ...b }))
-      this.nav = new Navigation({ buildings, freeze: v.freeze })
+      const breaches = v.journey?.walking?.breaches.map(({y})=>({y})) ?? []
+      const journey = v.journey ? {walking:{breaches}} : undefined
+      this.nav = new Navigation({ buildings, freeze: v.freeze, journey })
       this.nav.refresh()
       this.revision = revision
       this.cache.clear()

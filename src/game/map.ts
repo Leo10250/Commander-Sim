@@ -7,6 +7,8 @@ import {
   FINALS,
   LANDMARKS,
   TECHNIQUES,
+  TYPES,
+  type Kind,
   type BasinView,
   type Building,
   type Site,
@@ -18,7 +20,9 @@ import {
   isProject,
 } from './content'
 
-import { atlas, BANK, CROSSINGS, crossingWidth, FROST, PIERS, configureWorld } from './atlas'
+import { atlas, BANK, riverRoutes, crossingWidth, FROST, PIERS, configureWorld } from './atlas'
+import { obstaclesNear } from './landscape'
+import { onFootbridge } from './crossing'
 export { BANK, CROSSINGS, crossingWidth, FROST, PIERS } from './atlas'
 export const SITE_RADIUS = 116
 export const USE = 69
@@ -88,7 +92,7 @@ export const buildTime = (k: Building) => (k === 'gate' ? GATE_BUILD : k === 'ca
 export const isWater = (v: Vec, freeze: boolean) => {
   if (Math.abs(v.x - MID.x) >= BANK) return false
   if (freeze && Math.abs(v.y - FROST) < 65) return false
-  return !CROSSINGS.some((y) => Math.abs(y - v.y) < crossingWidth(y))
+  return !riverRoutes().some((y) => Math.abs(y - v.y) < crossingWidth(y))
 }
 
 // Formation offsets are *not* new travel orders. Fold the dry land slots
@@ -98,7 +102,7 @@ export function station(anchor:Vec,goal:Vec,freeze:boolean):Vec {
   const face=ax<0?-1:1, inner=BANK+7
   if(Math.abs(ax)>=BANK&&gx*face>=inner)return goal
   const crossing=freeze&&Math.abs(anchor.y-FROST)<65?FROST:
-    CROSSINGS.find(y=>Math.abs(anchor.y-y)<crossingWidth(y))
+    riverRoutes().find(y=>Math.abs(anchor.y-y)<crossingWidth(y))
   if(crossing!==undefined){
     if(Math.abs(gx)>=BANK)return goal
     const edge=(crossing===FROST?65:crossingWidth(crossing))-12
@@ -109,31 +113,41 @@ export function station(anchor:Vec,goal:Vec,freeze:boolean):Vec {
 
 // Crossing selection considers both legs of the trip. A soldier on the bank
 // keeps heading for the bridge until it actually reaches the far bank.
-export function waypoint(pos: Vec, target: Vec, freeze: boolean): Vec {
+export function waypoint(pos: Vec, target: Vec, freeze: boolean, breaches?: readonly { y: number }[]): Vec {
   const x1 = pos.x - MID.x,
     x2 = target.x - MID.x
   if (x1 * x2 > 0 && Math.abs(x1) >= BANK && Math.abs(x2) >= BANK) return target
   // A destination on a crossing must be approached from that crossing.
   // Between islands first exit onto dry land, even on the river's centerline.
   const crossing=(y:number)=>freeze&&Math.abs(y-FROST)<65?FROST:
-    CROSSINGS.find(a=>Math.abs(a-y)<crossingWidth(a))
+    riverRoutes().find(a=>Math.abs(a-y)<crossingWidth(a))
+  const broken=(y:number)=>breaches?.some(g=>g.y===y)
   const current=Math.abs(x1)<BANK?crossing(pos.y):undefined
   const destination=Math.abs(x2)<BANK?crossing(target.y):undefined
+  // A guard order on the remains of a bridge is still reachable from
+  // that side. Orders in the gap itself stop at the lip.
+  if(destination!==undefined && broken(destination) && x1*x2>=0)
+    return Math.abs(x2)>=30?target:{x:MID.x+(Math.sign(x1)||-1)*30,y:target.y}
+  // Someone standing on the remainder of the deck must first retreat to
+  // their bank. Otherwise the usual commitment to this span traps them.
+  if(current!==undefined && broken(current))return {x:MID.x+(Math.sign(x1)||-1)*(BANK+36),y:current}
   if(current!==undefined&&destination!==undefined){
     if(current===destination)return target
     return {x:MID.x+(Math.sign(x1)||Math.sign(x2)||-1)*(BANK+36), y:current}
   }
   let bridge = 0,
     best = Infinity
-  for (let i = 0; i < CROSSINGS.length + Number(freeze); i++) {
-    const y = CROSSINGS[i] ?? FROST
+  const routes=riverRoutes()
+  for (let i = 0; i < routes.length + Number(freeze); i++) {
+    const y = routes[i] ?? FROST
+    if(broken(y))continue
     const cost = Math.hypot(x1, y - pos.y) + Math.hypot(x2, y - target.y)
     if (cost < best) {
       best = cost
       bridge = y
     }
   }
-  bridge=current??destination??bridge
+  bridge=current??(destination!==undefined&&!broken(destination)?destination:bridge)
   const dir = x1 > 0 ? -1 : 1
   const edge = bridge === FROST ? 50 : crossingWidth(bridge) - 16
   if (Math.abs(pos.y - bridge) < edge || Math.abs(x1) < BANK) {
@@ -214,8 +228,30 @@ export function aroundAllies(pos: Vec, end: Vec, view: Battlefield, s: Side, wor
 }
 
 const obstacleExtent = Math.max(MAX_HALF_SPAN + WALL_BODY, buildingRadius('castle') + 6)
+// Ground cover cannot shelter a target from a diving drake, or hide a
+// flying target from the archers below it.
+export function airborne(p:Vec) {
+  return 'kind' in p && (p.kind==='drake' || p.kind==='saucer' || TYPES[p.kind as Kind]?.air)
+}
+// Project onto the trunk or cliff foot, never onto its painted canopy.
+// Several stones may overlap where a ridge bends. Iterate only on contact.
+function skirtTerrain(pos: Vec) {
+  for(let pass=0;pass<5;pass++){
+    let moved=false
+    for(const p of obstaclesNear(pos,6)){
+      const x=pos.x-p.x,y=pos.y-p.y,r=p.r+5
+      if(x*x+y*y>=r*r)continue
+      const d=Math.hypot(x,y)
+      pos.x=p.x+(d?x/d:1)*(r+.05)
+      pos.y=p.y+(d?y/d:0)*(r+.05)
+      moved=true
+    }
+    if(!moved)break
+  }
+}
 export function contain(pos: Vec, world: Battlefield, side: number) {
-  if (isWater(pos, world.freeze)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
+  if(world.journey && !airborne(pos))skirtTerrain(pos)
+  if (isWater(pos, world.freeze) && !onFootbridge(pos,world.journey?.road)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
   // A short-lived break stops ground traffic at the lip of a timber bridge.
   if (Math.abs(pos.x - MID.x) < 30 && world.journey?.walking?.breaches.some(g=>Math.abs(g.y-pos.y)<64))
     pos.x=MID.x+(pos.x<MID.x?-30:30)

@@ -1,11 +1,15 @@
 import type { Basin } from './basin'
-import type { Mob, Weapon } from './content'
+import type { BashStyle, Mob, Weapon } from './content'
+import type { Worn } from './treasures'
+import { BLADE_REACH, bladeFan } from './crown'
 import type { WarTarget } from './war'
 import type { Infantry } from './army'
 import { TYPES } from './content'
 import { CAMPS, FIELD, HERO_HP, MID, dist2, facing, type Strike, type Vec } from './model'
-import { attackShape, inShape } from './weapons'
+import { attackShape, inShape, segment } from './weapons'
 import { ground } from './raids'
+import { skyId } from './dragonFlight'
+import { fortification } from './map'
 import { inWoods, stream } from './atlas'
 import { wildPlaces } from './wilderness'
 import type { GodTrial } from './warTrial'
@@ -13,21 +17,26 @@ import type { GodTrial } from './warTrial'
 export const gods=['mirror','architect','storm','sorcerer','overlord'] as const
 export type God=typeof gods[number]
 export type Divine=God|'pillar'|'illusion'
-export type Shrine=Vec & {
+type Imprint={move:Strike; weapon:Weapon; style?:BashStyle; blades?:number; worn?:Worn}
+export type Shrine=Vec & Partial<Imprint> & {
   kind:God; seen:boolean; id?:number; loot?:Vec; earned?:number; woke?:number
-  stagger?:number; weapon?:Weapon; phase?:number
+  stagger?:number; phase?:number
 }
 type Power='echo'|'rise'|'rebuild'|'thunder'|'bolt'|'crack'|'eclipse'|'wake'|'ascend'|'fall'|'shatter'|'meteor'|'veil'|'bind'|'release'|'decoy'|'guide'
-export type Omen=Vec & {
+export type Omen=Vec & Partial<Imprint> & {
   kind:Power; god:God; at:number; wind:number; live:number; to:Vec; radius:number; ally:boolean
-  dir?:number; move?:Strike; weapon?:Weapon; blades?:boolean
+  dir?:number; source?:'wall'|'ruin'|'pillar'
+}
+export const echoWidth=(q:Omen)=>q.move==='heavy'?46:21
+export function reflectedFan(q:Omen){
+  return q.blades?bladeFan({x:q.x,y:q.y,dir:q.dir!,blades:q.blades,heavy:q.move==='heavy',at:q.at,hits:[]}):[]
 }
 export type ForgottenView={
   shrines:Shrine[]; signs:Omen[]; rods:Vec[]; towers:(Vec&{until:number})[]
   puppets:{slot:number;until:number}[]; scars:(Vec&{radius:number;until:number})[]
   trail?:Vec; focus?:God; guide?:Shrine; discovered:boolean
 }
-type Watch={body:Mob; next:number; stage:number; last?:number; casting?:Omen; move?:Strike}
+type Watch={body:Mob; next:number; stage:number; last?:number; casting?:Omen; intact?:()=>boolean; memory?:Imprint[]; replay?:number}
 const health={mirror:760,architect:1060,storm:960,sorcerer:840,overlord:2700}
 const xy=({x,y}:Vec)=>({x,y})
 const point=(p:Vec,angle:number,r:number)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r})
@@ -43,7 +52,7 @@ export class Forgotten {
   private stones=new Map<Mob,{pos:Vec;until:number}>()
   private pending=new Map<Omen,()=>void>()
   private masks=new Set<Mob>()
-  private threads=new Map<Infantry,{serial:number;until:number;next:number}>()
+  private threads=new Map<Infantry,{serial:number;until:number;next:number;caster:Watch}>()
   private doubles=new Map<Omen,number>()
   private lastGuide=-120
   constructor(private b:Basin){}
@@ -109,8 +118,8 @@ export class Forgotten {
     s.woke=this.now
     s.id=m.id
     s.seen=this.view.discovered=true
-    if(s.kind==='mirror')s.weapon=this.hero.weapon??'sword'
-    this.watchers.set(s.kind,{body:m,next:this.now+46,stage:0})
+    if(s.kind==='mirror')Object.assign(s,this.kit('heavy'))
+    this.watchers.set(s.kind,{body:m,next:this.now+(s.blades?98:46),stage:0})
     this.sign('wake',s.kind,s,s,0,52,112)
     if(s.kind==='storm'){
       for(let i=0;i<3;i++)this.view.rods.push(ground(this.b,point(s,Math.PI+(i*2*Math.PI/3),141)))
@@ -181,7 +190,10 @@ export class Forgotten {
     if(s.kind==='storm')this.view.rods=[]
     if(s.kind==='architect')for(const p of this.stones.keys())p.hp=0
     if(s.kind==='sorcerer')this.release()
-    if(s.kind==='overlord')this.view.scars=[]
+    if(s.kind==='overlord'){
+      this.view.scars=[]
+      this.release()
+    }
     this.sign('fall',s.kind,m,m,0,80,112)
     this.track()
   }
@@ -191,7 +203,9 @@ export class Forgotten {
     if(w.casting){
       if(this.pending.has(w.casting))this.cancel(w.casting)
       delete w.casting
+      delete w.intact
     }
+    if(s.kind==='overlord')this.release()
     if(s.kind==='mirror'){
       for(const q of this.pending.keys())if(q.kind==='echo'&&!q.ally)this.cancel(q)
     }
@@ -251,19 +265,32 @@ export class Forgotten {
     Object.assign(m,ground(this.b,point(m,m.dir,Math.min(d,speed/30))))
   }
 
-  // Record the *committed* strike. Turning, switching weapons, running
-  // past the apparition or parrying its own attack all work independently.
-  private mimic(at:Vec,dir:number,move:Strike,weapon:Weapon,ally:boolean,blades=false){
-    const spec=attackShape({back:0,weapon},move)
+  // Freeze the loadout when the blow commits. An equipment swap can bait
+  // the next echo, but it can't change a volley already on the ground.
+  private kit(move:Strike):Imprint{
+    const t=this.b.teams[0],worn=this.b.journey!.hoard.worn
+    return {move,weapon:this.hero.weapon??'sword',style:t.bashStyle,
+      blades:move==='heavy'||move==='light'?t.crown?.blades:undefined,
+      worn:{weapon:worn.weapon,armor:worn.armor}}
+  }
+  private mimic(at:Vec,dir:number,kit:Imprint,ally:boolean){
+    const {move,weapon,blades}=kit
+    const spec=attackShape({back:0,weapon},move,kit.style)
     const end=point(at,dir,spec.reach)
     const q=this.sign('echo','mirror',at,end,ally?19:move==='heavy'?57:34,20,spec.reach,ally)
-    Object.assign(q,{move,dir,weapon,blades})
+    Object.assign(q,kit,{dir})
+    const fan=reflectedFan(q)
     this.pending.set(q,()=>{
-      const power=Math.round(spec.damage*(ally ? .93 : .69))
+      const scale=ally ? .93 : .69
       const w=this.watchers.get('mirror')
-      for(const victim of this.victims(q,blades?360:spec.reach+13,ally)){
-        const inFan=blades && Math.cos(facing(q,victim)-dir)>.87
-        if(!inFan&&!inShape(q,dir,victim,spec,12))continue
+      for(const victim of this.victims(q,blades?BLADE_REACH:spec.reach+13,ally)){
+        if(ally?this.b.blocked(q,victim,0):this.b.wild.sheltered(q,victim))continue
+        const contact=inShape(q,dir,victim,spec,12)
+        const blade=fan.some(end=>segment(victim,q,end,echoWidth(q)))
+        if(!blade&&!contact)continue
+        // A sword and several overlapping blades must still give the
+        // player just one parry to time. Leave gaps between distant rays.
+        const power=Math.round(scale*((contact?spec.damage:0)+(blade?((move==='heavy'?245:86)+(blades!-3)*12):0)))
         if(this.hit(victim,q,power,ally)==='parry' && victim===this.hero && !ally && w){
           this.stun(this.shrine('mirror'),w,100)
           this.b.wild.damage(w.body,116,0,false,true)
@@ -271,55 +298,89 @@ export class Forgotten {
         }
       }
     })
-    return q
   }
   strike(move:Strike){
     const h=this.hero,w=this.watchers.get('mirror'),s=this.shrine('mirror')
     if(!this.onFoot)return
-    const weapon=h.weapon??'sword'
-    const blades=!!this.b.teams[0].crown && (move==='light'||move==='heavy')
-    if(w?.body.hp && dist2(w.body,h)<392**2 && (s.stagger??0)<=this.now){
-      s.weapon=weapon
+    if(w?.body.hp && dist2(w.body,h)<BLADE_REACH**2 && (s.stagger??0)<=this.now){
+      const kit=this.kit(move)
       w.last=this.now
-      w.move=move
+      w.memory??=[]
+      w.memory.unshift(kit)
+      if(w.memory.length>3)w.memory.pop()
+      w.replay=0
       const m=w.body
       m.dir=facing(m,h)
-      this.mimic(m,m.dir,move,weapon,false,blades)
+      Object.assign(s,kit)
+      this.mimic(m,m.dir,kit,false)
     }
-    if(this.worn('mirror'))this.mimic(h,h.dir,move,weapon,true,blades)
+    if(this.worn('mirror'))this.mimic(h,h.dir,this.kit(move),true)
     if(move==='rush' && this.worn('storm'))this.arcs(h,448,true)
   }
   private mirror(w:Watch,prey:WarTarget){
     const m=w.body,s=this.shrine('mirror')
-    if(dist2(m,prey)>52**2)this.walk(m,prey,137)
-    if(this.now<w.next||this.now-(w.last??-100)<46)return
-    // Step through the player and play back the last committed attack.
-    s.weapon??=this.hero.weapon??'sword'
+    const gap=s.blades||s.weapon==='bow'?158:52
+    if(dist2(m,prey)>gap**2)this.walk(m,prey,137)
+    // Avoid stepping through the player before a heavy echo can be parried.
+    if(this.now<w.next || this.now-(w.last??-100)<(w.memory?.[0].move==='heavy'?76:46))return
+    // Step through the player and unwind the three most recent blows.
+    const index=w.replay??0
+    const kit=w.memory?.[index]??this.kit('heavy')
+    if(w.memory)w.replay=(index+1)%w.memory.length
+    Object.assign(s,kit)
     if(w.stage++%2===0){
-      const dest=ground(this.b,point(prey,facing(m,prey),54))
+      const dest=ground(this.b,point(prey,facing(m,prey),kit.blades||kit.weapon==='bow'?151:54))
       this.sign('veil','mirror',m,dest,0,28,0)
       Object.assign(m,dest)
     }
     m.dir=facing(m,prey)
-    this.mimic(m,m.dir,w.move??'heavy',s.weapon,false)
+    this.mimic(m,m.dir,kit,false)
     w.next=this.now+103
   }
 
+  private masonry(m:Mob){
+    // A ruined fort still has a repairable plot. Take its loose rubble
+    // from the same salvage pile the foundry's drones are looking for.
+    const b=this.b,wrecks=b.journey!.harvest
+    const nearby=b.buildings.filter(p=>!p.vacant&&p.progress===1&&
+      (fortification(p.kind)||p.kind==='tower')&&dist2(m,p)<405**2).sort(range(m))
+    for(const p of nearby){
+      if(!p.hp){
+        const scrap=wrecks.wrecks.find(r=>!r.owner&&dist2(p,r)<4)
+        if(!scrap)continue
+        return {from:p,source:'ruin' as const,
+          intact:()=>!p.hp&&!p.vacant&&b.buildings.includes(p)&&!scrap.owner&&wrecks.wrecks.includes(scrap),
+          take:()=>{wrecks.wrecks.splice(wrecks.wrecks.indexOf(scrap),1);return 135}}
+      }
+      return {from:p,source:'wall' as const,
+        intact:()=>!!p.hp&&!p.vacant&&b.buildings.includes(p),
+        take:()=>{
+          const before=p.hp
+          b.land.hit(p,Math.min(215,m.max-m.hp),-1,m)
+          return before-p.hp
+        }}
+    }
+    const post=[...this.stones.keys()].find(p=>p.hp&&dist2(m,p)<405**2)
+    if(post)return {from:post,source:'pillar' as const,intact:()=>!!post.hp,
+      take:()=>{const strength=post.hp;post.hp=0;return strength*2}}
+  }
   private architecture(w:Watch,prey:WarTarget){
     const m=w.body
     if(dist2(m,prey)>110**2)this.walk(m,prey,76)
     if(this.now<w.next)return
-    const supply=[...this.stones.keys()].find(p=>p.hp&&dist2(m,p)<405**2)
-    if(supply&&m.hp<m.max*.96 && w.stage%2){
-      const q=this.sign('rebuild','architect',supply,m,98,25,40)
+    const supply=m.hp<m.max*.96&&w.stage%2?this.masonry(m):undefined
+    if(supply){
+      const q=this.sign('rebuild','architect',supply.from,m,98,25,40)
+      q.source=supply.source
       w.casting=q
+      w.intact=supply.intact
       this.pending.set(q,()=>{
-        if(m.hp&&supply.hp){
-          const power=supply.hp
-          supply.hp=0
-          m.hp=Math.min(m.max,m.hp+power*2)
-          this.sign('wake','architect',m,m,0,24,80)
-        }
+        // Recheck on the impact tick. Losing the specific source breaks
+        // the bond even if a fresh structure occupies the same plot.
+        if(!supply.intact()){this.stun(this.shrine('architect'),w,79);return}
+        m.hp=Math.min(m.max,m.hp+supply.take())
+        this.sign('shatter','architect',q,q,0,31,46)
+        this.sign('wake','architect',m,m,0,24,80)
       })
     }else{
       const radius=w.stage%2?111:82
@@ -379,12 +440,19 @@ export class Forgotten {
     const q=this.sign('thunder','storm',m,prey,78,30,99)
     w.casting=q
     this.pending.set(q,()=>{
-      const rod=this.view.rods.find(p=>dist2(p,this.hero)<55**2)
-      if(rod && this.onFoot && dist2(m,this.hero)<500**2){
+      const hand=this.onFoot && dist2(m,this.hero)<500**2
+        ? this.view.rods.find(p=>dist2(p,this.hero)<55**2) : undefined
+      // A planted pike behind a shield is a real lightning rod. Breaking
+      // the line before impact removes the brace and the protection.
+      const stand=this.b.journey!.stand.cues
+      const rod=hand??this.b.units(0).find(u=>u.hp&&u.kind==='pike'&&!u.captive&&u.stun<=0&&dist2(u,q.to)<q.radius**2 &&
+        stand.some(c=>c.kind==='brace'&&c.source===skyId(u)&&this.now<c.at+c.live))
+      if(rod){
         this.sign('bolt','storm',m,rod,0,25,0)
         this.sign('bolt','storm',rod,m,0,34,0,true)
         this.stun(s,w,98)
         this.b.wild.damage(m,144,0,false,true)
+        if(!hand)return
         // The next strike needs a different conductor.
         this.view.rods=this.view.rods.filter(p=>p!==rod)
         this.view.rods.push(ground(this.b,point(s,facing(s,rod)+Math.PI*.45,195)))
@@ -421,15 +489,16 @@ export class Forgotten {
     // or changes a formation, and the tether breaks on death or rescue.
     for(const u of list.slice(0,Math.min(3,Math.ceil(list.length/2)))){
       const until=this.now+226
-      this.threads.set(u,{serial:u.serial,until,next:this.now+43})
+      this.threads.set(u,{serial:u.serial,until,next:this.now+43,caster:w})
       this.view.puppets.push({slot:u.slot,until})
       this.sign('bind','sorcerer',m,u,0,40,31)
       this.b.fight.stop(u,true)
     }
   }
   private puppets(){
-    const body=this.watchers.get('sorcerer')?.body,h=this.hero
+    const h=this.hero
     for(const [u,a] of this.threads){
+      const body=a.caster.body
       if(!body?.hp||!u.hp||u.serial!==a.serial||u.captive||this.now>=a.until||dist2(body,u)>502**2){
         this.untie(u)
         continue
@@ -524,6 +593,9 @@ export class Forgotten {
     if(this.now<w.next)return
     s.phase=w.stage++%3
     if(s.phase===0){
+      // The final guardian steals the Magus's strings. A solo arrival
+      // leaves it empty-handed, a full company can turn on its commander.
+      this.bind(w)
       const q=this.sign('eclipse','overlord',m,m,139,38,297)
       w.casting=q
       this.pending.set(q,()=>{
@@ -651,10 +723,11 @@ export class Forgotten {
               if(dist2(q,unit)>20**2)Object.assign(unit,ground(this.b,point(unit,facing(unit,q),4)))
             }
           }
-          if(q.kind==='rebuild'&&![...this.stones.keys()].some(p=>p.hp&&dist2(p,q)<6**2))this.stun(s,w,79)
+          if(q.kind==='rebuild'&&!w.intact?.())this.stun(s,w,79)
           continue
         }
         delete w.casting
+        delete w.intact
       }
       const prey=h.hp&&!h.back&&this.b.journey!.harvest.flight===undefined&&dist2(h,s)<473**2?h:
         this.victims(s,375).sort((a,b)=>dist2(m,a)-dist2(m,b))[0]
@@ -671,10 +744,10 @@ export class Forgotten {
   }
 
   trial(id:GodTrial){
-    const kind:God=({glass:'mirror',stone:'architect',lightning:'storm',veil:'sorcerer',
+    const kind:God=({glass:'mirror',glassblades:'mirror',stone:'architect',lightning:'storm',veil:'sorcerer',
       eclipse:'overlord',ascension:'overlord'} as const)[id]
     const s=this.shrine(kind),v=this.view,b=this.b,h=this.hero,j=b.journey!
-    Object.assign(h,ground(b,{x:s.x-(kind==='mirror'?108:kind==='overlord'?149:204),y:s.y+32}))
+    Object.assign(h,ground(b,{x:s.x-(id==='glassblades'?210:kind==='mirror'?108:kind==='overlord'?149:204),y:s.y+32}))
     h.dir=facing(h,s)
     h.invuln=0
     b.teams[0].horn=100
@@ -691,11 +764,25 @@ export class Forgotten {
         j.unliving.spawn(i%5?'ghoul':'revenant',ground(b,p),0)
       }
       this.sign('ascend','overlord',h,h,0,84,152,true)
+    }else if(id==='glassblades'){
+      // Veyr has just fallen on the approach. Use the ordinary drop and
+      // pickup path so the rival, the orbit and the blade count stay real.
+      const king=b.creatures.find(m=>m.id===j.regalia.mob)!
+      Object.assign(king,xy(h),{hp:0})
+      j.treasures.plunder(h)
+      delete j.hoard.latest
+      s.seen=true
     }else if(id==='glass'){
       // Let the first statue teach the interaction used in the wild.
       s.seen=true
     }else this.wake(s)
-    if(id!=='glass')for(const d of [-1,1]){
+    if(id==='stone'){
+      // A damaged, attackable remnant. Breaking it during the link
+      // interrupts healing and leaves a haul for the salvage drones.
+      const wall=b.land.add(1,-1,'wall',{x:s.x+71,y:s.y-124},true)
+      b.land.hit(wall,wall.max-172,-1)
+    }
+    if(kind!=='mirror')for(const d of [-1,1]){
       j.join({x:h.x+47,y:h.y+d*45},'shield')
       j.join({x:h.x-27,y:h.y+d*65},'archer')
       if(id==='eclipse'||id==='veil'||id==='ascension'){

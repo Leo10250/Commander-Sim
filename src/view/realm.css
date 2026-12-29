@@ -44,6 +44,8 @@
 .town-line b { color:#fff3d9 }
 .town-meter { height:9px; background:#060f20; margin:6px 0 5px; padding:2px; outline:1px solid #455d74 }
 .town-meter div { height:100%; background:var(--realm); transition:width .23s }
+.town-masters { color:#ffdd91; font-size:.91em; white-space:normal; max-width:31em }
+.town-masters:not(:empty) { margin-top:4px }
 .town-gift { color:#c2d4e2; font-size:.94em }
 #realm-view [data-realm=send] {
   background:var(--fire); border-color:#fff4b6; font-size:1.09em; color:#302132;

@@ -1,3 +1,4 @@
+import { visibility } from '../game/vision'
 import { clamp, TILT, type Vec, type Frame } from '../game/model'
 import type { Hoard, Magic } from '../game/treasures'
 import type { Brush } from './art'
@@ -87,6 +88,24 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
       }
       g.restore()
     }
+  }else if(id==='vein'){
+    // A seam of amber thrusts up from the point of contact.
+    let x=0,y=0
+    for(const [i,p] of points.entries()){
+      const u=unit(t*1.5-.083*i)
+      if(!u)break
+      g.beginPath();g.moveTo(x,y);g.lineTo((x+p.x)/2,(y+p.y)/2+7);g.lineTo(p.x,p.y);beam()
+      x=p.x;y=p.y
+      const h=arch(u)*(i===points.length-1?90:57)
+      for(const s of [-1,1,0]){
+        const a=x+s*17,top=a+s*19,height=h*(s?.6:1)
+        g.fillStyle=s?'#ed782e':color
+        g.beginPath();g.moveTo(a-12,y+7);g.lineTo(top,y-height);g.lineTo(a+14,y+7);g.closePath();g.fill()
+        g.fillStyle=pale
+        g.beginPath();g.moveTo(a-8,y);g.lineTo(top,y-height);g.lineTo(a+1,y);g.fill()
+        star(g,top,y-height,6,pale)
+      }
+    }
   }else if(id==='conduit'){
     let prev={x:0,y:0}
     for(const p of points){
@@ -121,7 +140,7 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
     if(id==='phoenix'){
       g.beginPath();g.ellipse(0,0,r*wave,r*TILT*wave,0,0,full);beam()
     }
-  }else if(id==='wasp'||id==='wisp'||id==='bat'||id==='moth'){
+  }else if(id==='wasp'||id==='wisp'||id==='bat'||id==='moth'||id==='magpie'){
     const {x,y}=points[0], amount=id==='bat'?1-wave:wave
     const dy=y-12+53*TILT
     g.translate(0,-53*TILT)
@@ -131,7 +150,12 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
   }else{
     const pulse=r*wave
     g.beginPath();g.ellipse(0,0,pulse,pulse*TILT,0,0,full);beam()
-    if(id==='grove'){
+    if(id==='mooncap'){
+      for(let i=0;i<31;i++){
+        const a=full*i/31,d=pulse*(i%2?.7:1)
+        star(g,d*Math.cos(a),d*Math.sin(a)*TILT-72*t,4+(i%3),i%3?color:'#c198ff')
+      }
+    }else if(id==='grove'){
       for(const p of points)star(g,p.x,p.y-19-35*t,10,color)
     }else if(id==='drumling'){
       for(let j=1;j<3;j++){
@@ -166,7 +190,25 @@ export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:
   g.save()
   g.imageSmoothingEnabled=false
   g.translate(at.x,at.y);g.scale(z,z)
+  if(v.spores){
+    const age=f.tick-v.spores.at
+    g.save()
+    g.translate(v.spores.x-h.x,(v.spores.y-h.y)*TILT)
+    for(let i=0;i<7;i++){
+      const a=i*full/7,u=reduced?1:unit((age-i*2)/20)
+      const x=Math.round(67*Math.cos(a)),y=Math.round(49*Math.sin(a))
+      g.fillStyle='#9f62f5'
+      g.fillRect(x-3,y-19*u,7,19*u)
+      g.fillStyle='#40ac9e'
+      g.fillRect(x-13*u,y-20*u,26*u,6*u)
+      g.fillStyle='#72ffb3'
+      g.fillRect(x-9*u,y-24*u,18*u,7*u)
+      star(g,x,y-24*u,reduced?3:2+age/14,'#eafebb')
+    }
+    g.restore()
+  }
   for(const c of v.casts) {
+    if(c.id==='phoenix'&&visibility(f,0,c.from)!==2)continue
     g.save()
     g.translate(c.from.x-h.x,(c.from.y-h.y)*TILT)
     cast(g,c,f.tick-c.at,reduced)

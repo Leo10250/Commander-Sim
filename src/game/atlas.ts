@@ -24,6 +24,16 @@ export const PIERS = [{ x: 0, y: 0 }, { x: 0, y: 0 }]
 export const CROSSINGS: number[] = []
 export let BANK = 57
 export let FROST = 0
+// Kept separate from the permanent survey and seasonal ice road. The
+// renderer restores this transient crossing from each accepted frame.
+export let iceFord:number|undefined
+let temporary:number[]=[]
+export function setIceFord(y?:number){
+  if(y===iceFord)return
+  iceFord=y
+  temporary=y===undefined?[]:[...CROSSINGS,y]
+}
+export const riverRoutes=()=>iceFord===undefined?CROSSINGS:temporary
 export const crossingWidth = (y: number) =>
   y === MID.y ? 150 : y === atlas.sites[2].y || y === atlas.sites[3].y ? 104 : 64
 
@@ -58,6 +68,27 @@ function stamp(p: Vec, rx: number, ry: number, code: number) {
     }
   }
 }
+function imprint({points,radius}:Trail) {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i]
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / cell)
+    for (let j = 0; j <= n; j++) {
+      const p = { x: a.x + (b.x - a.x) * j / (n || 1), y: a.y + (b.y - a.y) * j / (n || 1) }
+      stamp(p, radius * 2 + 5, radius * 2 + 5, 2)
+    }
+  }
+}
+
+// Wilderness placement uses the old survey, so a change to a village
+// approach cannot cause a different fort to occupy that very road.
+export function layRoads(roads:Trail[], towns:Vec[]) {
+  land.fill(0)
+  woodland()
+  for (const p of towns) stamp(p,252,246,0)
+  atlas.trails.splice(0,atlas.trails.length,...roads)
+  for(const t of roads)imprint(t)
+}
+
 function paths() {
   const rand = stream(atlas.seed ^ 0xa37f5961)
   const { sites, trails } = atlas
@@ -77,14 +108,7 @@ function paths() {
       points.push(b)
     }
     trails.push({ points, radius })
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1], b = points[i]
-      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / cell)
-      for (let j = 0; j < n; j++) {
-        const p = { x: a.x + (b.x - a.x) * j / n, y: a.y + (b.y - a.y) * j / n }
-        stamp(p, radius * 2 + 5, radius * 2 + 5, 2)
-      }
-    }
+    imprint(trails[trails.length - 1])
   }
   // Connect homes to actual gates, then let the nearest settlements on
   // each bank feed its crossings. A camp can open onto any of three roads.
@@ -140,6 +164,7 @@ function woodland() {
 export function configureWorld(seed: number) {
   seed >>>= 0
   if (atlas.seed === seed) return
+  setIceFord()
   atlas.seed = seed
   const r = stream(seed ^ 0xf3726b14)
   const between = (lo: number, hi: number) => Math.round(lo + (hi - lo) * r())

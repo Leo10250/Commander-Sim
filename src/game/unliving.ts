@@ -7,7 +7,6 @@ import { Blackguard } from './blackguard'
 import { EternalCrown } from './eternalCrown'
 import { machine, TYPES, type Bite, type Kind, type Mob } from './content'
 import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
-import { waypoint } from './map'
 import { ground } from './raids'
 import { localTroop } from './stand'
 import { wildPlaces } from './wilderness'
@@ -117,15 +116,22 @@ export class Unliving {
     return g
   }
   record(u:Infantry){
-    if(this.fallen.get(u)===u.serial || machine(u.kind) || this.b.companion(u) || u.kind==='graveKnight')return
+    if(this.fallen.get(u)===u.serial || machine(u.kind) || u.kind==='graveKnight')return
+    const entrusted=this.b.journey?.relics?.loss(u)
+    if(this.b.companion(u)&&!entrusted)return
     this.fallen.set(u,u.serial)
     const b=this.b,q=b.bites.find(v=>v.side===u.side&&v.slot===u.slot)
-    if(q && q.bell===undefined)return
+    if(q && q.bell===undefined&&!entrusted)return
     const v=b.journey!.legion.view, captain=!u.side && v?.captain===u.slot?v:undefined
-    const g=this.remember(u,u.kind,{name:captain?.name,drill:captain?.drills[0],color:captain?.color,
+    const k=b.journey!.guilds?.member(u)
+    const officer=k?.officer?b.journey!.guilds.memory(k):undefined
+    const g=this.remember(u,u.kind,{name:entrusted??captain?.name??officer?.name,drill:captain?.drills[0]??officer?.drill??(entrusted?'sky':undefined),
+      town:k?.town,color:captain?.color,
       serial:u.serial,side:u.side,gear:b.teams[u.side].gear??0})
     if(q?.bell!==undefined)this.raise(g,g,false,q.bell)
   }
+  // The orchard brought this same soldier home. A later wound is a new event.
+  revived(u:Infantry){this.fallen.delete(u)}
   bury(g:Grave){
     const list=this.view.graves,i=list.indexOf(g)
     if(i<0)return false
@@ -253,11 +259,15 @@ export class Unliving {
   }
 
   private walk(m:Dead,goal:Vec,speed:number){
-    const q=waypoint(m,goal,this.b.freeze),gap=Math.sqrt(dist2(q,m))
+    const q=this.b.navigation.roam(m,goal),gap=Math.sqrt(dist2(q,m))
     if(gap<2)return
     m.dir=facing(m,q)
     Object.assign(m,ground(this.b,offset(m,m.dir,Math.min(speed/30,gap))))
     m.undead.moving=true
+  }
+  carriage(serial:number){
+    for(const [id,haul] of this.cargo)if(haul.load.some(g=>g.side===0&&g.serial===serial))
+      return this.b.creatures.find(m=>m.hp&&m.id===id)
   }
   private collect(m:Dead,t:Bell){
     const v=this.view,w=this.cargo.get(m.id)!,d=m.undead

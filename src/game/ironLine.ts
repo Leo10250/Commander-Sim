@@ -4,7 +4,7 @@ import type { Basin } from './basin'
 import { TYPES, type Mob, type Owner } from './content'
 import type { SkyCue } from './dragonFlight'
 import type { FrontierTown } from './frontier'
-import { activeTechnique, contain, waypoint } from './map'
+import { activeTechnique, contain } from './map'
 import { clamp, dist2, facing, foe, SIDES, type Fighter, type Side, type Vec } from './model'
 import { legion, type StandCue } from './stand'
 
@@ -430,7 +430,7 @@ export class IronLine {
   move(u:Infantry){
     const order=this.steps.get(u)
     if(!order || !this.able(u))return false
-    const goal=waypoint(u,order.goal,this.b.freeze)
+    const goal=this.b.navigation.roam(u,order.goal)
     const dx=goal.x-u.x,dy=goal.y-u.y
     const k=Math.min(30,order.speed/Math.max(1,Math.hypot(dx,dy)))
     u.vx=dx*k;u.vy=dy*k;u.moving=dx*dx+dy*dy>2
@@ -441,7 +441,7 @@ export class IronLine {
   defend(m:Mob,_town:FrontierTown,_slot:number){
     const order=this.steps.get(m)
     if(!order || !this.able(m))return false
-    const goal=waypoint(m,order.goal,this.b.freeze)
+    const goal=this.b.navigation.roam(m,order.goal)
     const dx=goal.x-m.x,dy=goal.y-m.y
     const k=Math.min(1,order.speed/(30*Math.max(1,Math.hypot(dx,dy))))
     m.x+=dx*k;m.y+=dy*k;m.dir=order.angle

@@ -75,6 +75,17 @@ export class Ember {
   private escort(stride:number) {
     const {hero:h,wing:w,now}=this
     if(!this.small){
+      if(stride>1)this.idle=now
+      const roost=this.grown&&now-this.idle>98&&this.b.journey?.civilization?.dragons
+      const perch=roost&&roost.landing(h)
+      if(perch){
+        this.fly(perch,11)
+        if(dist2(perch,w)<2){
+          roost.view.guest=perch
+          w.dir=facing(w,h)
+        }
+        return
+      }
       const a=now/104
       this.fly({x:h.x+144*Math.cos(a),y:h.y-68+61*Math.sin(a)},dist2(h,w)>265**2?24:12)
       return

@@ -5,12 +5,12 @@ import { drawKin, kinSize } from './kinFigures'
 import { say } from '../i18n'
 
 const bands:Record<ArmyTrial,Hybrid[]>={
-  road:['warden','ironwolf','ironwolf'],skyaxe:['skyaxe','skyaxe','steam'],
+  witness:['skyaxe','ironwing','skyaxe'],road:['warden','ironwolf','ironwolf'],skyaxe:['skyaxe','skyaxe','steam'],
   wolves:['ironwolf','thunder','ironwolf','thunder'],heirs:['garden','mercy','relic','warden'],
   forgewing:['bolt','ironwing','blink'],convergence:['skyaxe','steam','relic','ironwing','thunder','garden','glass']
 }
 const skies=[
-  ['#672558','#ffbc65'],['#451449','#fd6533'],['#1a2266','#50def2'],
+  ['#672558','#ffbc65'],['#432850','#ffac74'],['#451449','#fd6533'],['#1a2266','#50def2'],
   ['#27204c','#85e6ad'],['#103368','#ef8eb9'],['#39317a','#ff9b43']
 ]
 const illustrations=new Map<ArmyTrial,string>()
@@ -21,7 +21,7 @@ function panorama(trial:ArmyTrial){
   sky.addColorStop(0,skies[i][0]);sky.addColorStop(1,skies[i][1])
   g.fillStyle=sky;g.fillRect(0,0,384,100)
   for(let n=0;n<62;n++)rect(g,'#fff6ce',r()*384,r()*47,1,1)
-  const sun=60+i*49
+  const sun=60+i*44
   oval(g,'#ffe394',sun,39,28,28);oval(g,'#fffbd2',sun,39,24,24)
   for(let n=0;n<22;n++)rect(g,'#ffecd666',r()*384,12+r()*45,5+r()*59,1+r()*2)
   for(let x=0;x<384;x++){
@@ -58,11 +58,12 @@ function panorama(trial:ArmyTrial){
 
 export function armyLobby(trial:ArmyTrial){
   const names:Record<ArmyTrial,string>={
-    road:say('Caravan','商队'),skyaxe:say('Skyaxes','飞斧'),wolves:say('Stormfang','雷牙'),
+    road:say('Caravan','商队'),witness:say('Witness','旁观者'),skyaxe:say('Skyaxes','飞斧'),wolves:say('Stormfang','雷牙'),
     heirs:say('Rowan','罗温'),forgewing:say('Forgewing','铸翼'),convergence:say('Convergence','万军合鸣')
   }
   const [title,tip]={
     road:[say('The last wolf keepers','最后的驯狼人'),say('Press 9 to repair the wagon. Escort it east to the smiths and watch the first Ironwolf Knight ride out.','按 9 修复马车，护送驯狼人向东抵达铁匠铺，见证第一位铁狼骑士出征。')],
+    witness:[say('The enemy learns to fly in steel','敌人的铁甲龙军'),say('Watch the engineer reach the stockade. Stay clear as the riders muster and follow their captain to the next town. Or take the wagon with 0.','观察工程师进入兽人营寨。保持距离，等龙骑兵集结后跟随队长出征。也可按 0 拦下马车。')],
     skyaxe:[say('The stockade has wings','长出翅膀的寨子'),say('Dodge the dragonriders’ burning axes, clear the square to the east and seize their workshop.','躲开龙骑士的燃烧飞斧，肃清东边寨中的守军，夺取他们的工坊。')],
     wolves:[say('Two breeds, one pack','双狼同袍'),say('Press 9 beside the storm wagon. Wait for a Stormfang to join your Ironwolves, then charge south together.','在唤雷者的车旁按 9。等雷牙狼骑加入铁狼骑士，一同向南冲锋。')],
     heirs:[say('A captain’s second life','队长再临'),say('Rowan has fallen. Protect the Grave Medic until the captain answers the bell, then rally with R.','罗温已战死。守住引魂医师，等队长循钟声归来，再按 R 吹响号角。')],

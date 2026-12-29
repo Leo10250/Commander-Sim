@@ -17,7 +17,7 @@
   padding:14px;backdrop-filter:blur(2px);text-shadow:0 2px #101628;
 }
 #paths article {
-  width:min(1060px,96vw,147vh);font-size:clamp(14px,min(1.43vw,2.21vh),18px);
+  width:min(1060px,96vw,140vh);font-size:clamp(14px,min(1.43vw,2.21vh),18px);
   background:linear-gradient(137deg,#223950,#101e34 42%,#192b43);
   border:2px solid #ac9570;box-shadow:0 0 0 4px #09132a,0 0 0 5px #44657b,0 15px 45px #050c22ab;
 }
@@ -200,3 +200,6 @@
   #paths section figure {flex:auto;height:11em}
   #paths article header,#paths article footer {gap:.5em}
 }
+#field-orders #paths .memory-turn {display:flex;align-items:center;justify-content:space-between;color:#ffdc8d;font-size:.87em;margin:0 0 4px;gap:5px}
+#field-orders #paths .memory-turn button {font-size:inherit;padding:5px 12px;background:#192b41;border:1px solid #5f788a;color:#e9f5ff}
+#paths section:has(.memory-turn) {grid-auto-rows:min-content;overflow-y:auto}

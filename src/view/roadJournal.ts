@@ -1,5 +1,10 @@
-import { TILT, dist2, type Frame, type Vec } from '../game/model'
+import { MID, TILT, dist2, type Frame, type Vec } from '../game/model'
 import { PLEDGE_RADIUS } from '../game/journey'
+import {worldHint} from './worldRelics'
+import {assemblyHint,heartHint} from './heartArt'
+import {wealthHint} from './wealthArt'
+import { bridgeAction, crossingHint } from './crossingFX'
+import { BANK } from '../game/atlas'
 import { councilHint, road, distance } from './trails'
 import { visibility } from '../game/vision'
 import { realmName, townName } from './frontierText'
@@ -13,17 +18,7 @@ import { godDanger, godHint } from './godBook'
 import { kinHint, kinHorn } from './kinBook'
 import './roadJournal.css'
 
-const arms = {
-  pike:['#22428c','#8cdeff',['.##.##.','#######','...#...','.#####.','.#.#.#.','..###..','...#...']],
-  healer:['#117352','#a6ffba',['..#.#..','...#...','#..#..#','##.#.##','.#####.','..###..','...#...']],
-  armored:['#9d2e4b','#ffcc71',['...#...','..###..','..#.#..','.#...#.','##.#.##','..###..','#######']],
-  fireBow:['#542889','#f596ff',['#..#..#','##.#.##','#######','..###..','.#.#.#.','#..#..#','...#...']],
-  fireDrake: ['#a73834','#ffb44d',['..#....','..##...','..###..','#.###.#','#######','.#####.','..###..']],
-  spellblade: ['#5f3da0','#ddb8ff',['...#...','..###..','...#...','...#...','#######','...#...','..###..']],
-  wolfRider: ['#25568f','#94efff',['#.....#','##...##','#######','#.###.#','.#####.','..#.#..','...#...']],
-  orcHunter: ['#18604d','#acf376',['#.....#','.##.##.','..###..','#..#..#','##.#.##','.#####.','...#...']],
-  demolisher: ['#84283a','#ffc45a',['...###.','..###..','.###...','######.','..###..','..##...','.#.....']]
-} as const
+import {arms} from './royalArms'
 
 // A town keeps its original buildings. Hang the company's colours by
 // the road so the founding story remains readable from the battlefield.
@@ -82,17 +77,27 @@ function journal(f:Frame, trail?:string[]){
   const mark=q?.charge??(q?.crush && f.tick<q.crush.at ? q.crush : undefined)
   if(q && mark && f.heroes[0].hp){
     const beast=v.creatures.find(m=>m.id===q.mountain)
-    const steps=beast && q.charge ? distance(road(beast,mark,v.freeze)) : 0
+    const steps=beast && q.charge ? distance(road(beast,mark,v.freeze,j.walking?.breaches)) : 0
     const danger=dist2(f.heroes[0],mark)<205**2
     const call=steps>6?say('Old Mountain · '+steps+' away','巨象距离 · '+steps):say('Impact!','践踏！')
     if(danger)return [call,steps>60?say('Leave the marked ground','离开标记区域'):say('Dodge out of the circle!','快闪出圆圈！')]
     if(!j.ready)return [call,say('Clear of the stampede','已离开践踏范围')]
   }
-  if(j.founded && f.tick-j.foundedAt<270)
+  if(j.founded && f.tick-j.foundedAt<270 && !j.wealth?.trial&&(!j.heart?.trial||j.heart.coronation))
     return [realmName(j),name+say(' crowns you sovereign','拥戴你为君主')]
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
+  const oath=assemblyHint(f)
+  if(oath)return oath
   if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  const world=worldHint(f)
+  if(world)return world
+  const heart=heartHint(f)
+  if(heart)return heart
+  const commerce=wealthHint(f)
+  if(commerce)return commerce
+  const crossing=crossingHint(f)
+  if(crossing)return crossing
   const god=godHint(f)
   if(god)return god
   const walking=walkingHint(f)
@@ -217,6 +222,13 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   }
   g.save()
   g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  const lever=bridgeAction(f)
+  if(!watching&&lever)name({x:MID.x+(h.x<MID.x?-1:1)*(BANK+29),y:lever.y-58},lever.action,'#ffe488',72)
+  const raid=j.road?.watch,bandit=raid?.thief??raid?.grab?.id
+  if(bandit!==undefined){
+    const m=v.creatures.find(p=>p.id===bandit&&p.hp)
+    if(m&&visibility(f,0,m)===2)name(m,raid!.thief!==undefined?say('Stolen cargo','失窃货物'):say('Plundering!','劫掠中！'),'#ffc664',58)
+  }
   deadSigns(g,f,screen,z,name)
   if(watching && j.discoveries.includes('drum')){
     for(const m of v.creatures){
@@ -296,7 +308,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const cart=t.wagons.find(w=>w.flight)
     if(cart && !watching)name(cart,say('Refugees','难民'),'#ffe8ce',53)
   }
-  if(j.ready && !watching){
+  if(j.ready && !watching && !(j.seat===j.town&&j.heart?.delegates.length)){
     const site=t.towns[j.town]??j.home
     const p=screen(site),pulse=reduced?0:Math.sin(f.tick/16)
     g.strokeStyle='#fff3a0d9';g.lineWidth=2;g.setLineDash([7,7])

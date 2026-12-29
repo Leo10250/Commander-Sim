@@ -1,3 +1,7 @@
+import {Officer} from './officer'
+import {Chronicle,type ChronicleView} from './chronicle'
+import {Travelers,type TravelersView} from './travelers'
+import {Relics,type RelicView} from './relics'
 import type { Basin } from './basin'
 import { Unliving } from './unliving'
 import { WalkingRealm, type WalkingView } from './walkingRealm'
@@ -15,7 +19,9 @@ import type { Kind, Mob } from './content'
 import type { FrontierTown } from './frontier'
 import { Regalia, type RegaliaView } from './regalia'
 import { Wildheart, type WildheartView } from './wildheart'
-import { waypoint } from './map'
+import { Heart, type HeartView } from './heart'
+import { Nations, type WealthView } from './wealth'
+import { Crossing, type RoadView } from './crossing'
 import { wildPlaces } from './wilderness'
 import { CAMPS, FIELD, clamp, dist2, homeSign, reserveSize, type Vec } from './model'
 import { baseLimit } from './muster'
@@ -63,6 +69,12 @@ export type JourneyView = {
   harvest?:HarvestView
   forgotten?:ForgottenView
   diaspora?:DiasporaView
+  road?:RoadView
+  wealth?:WealthView
+  heart?:HeartView
+  history?:ChronicleView
+  wanderers?:TravelersView
+  relic?:RelicView
 }
 
 export const PLEDGE_RADIUS = 160
@@ -80,6 +92,19 @@ export class Journey implements JourneyView {
   harvesters!:Harvesters
   gods!:Forgotten
   guilds!:Diaspora
+  officer!:Officer
+  chronicle!:Chronicle
+  travelers!:Travelers
+  relics!:Relics
+  get history(){return this.chronicle?.view}
+  get wanderers(){return this.travelers?.view}
+  get relic(){return this.relics?.view}
+  civilization!:Heart
+  get heart(){return this.civilization?.view}
+  nations!:Nations
+  get wealth(){return this.nations?.view}
+  crossing!:Crossing
+  get road(){return this.crossing?.view}
   private defended = new Set<number>()
   envoy?: Envoy
   escort = false
@@ -131,6 +156,18 @@ export class Journey implements JourneyView {
     this.gods.dawn()
     this.guilds=new Diaspora(this.b)
     this.guilds.dawn()
+    this.crossing=new Crossing(this.b)
+    this.crossing.dawn()
+    this.relics=new Relics(this.b)
+    this.nations=new Nations(this.b)
+    this.nations.dawn()
+    this.civilization=new Heart(this.b)
+    this.civilization.dawn()
+    this.chronicle=new Chronicle(this.b)
+    this.travelers=new Travelers(this.b)
+    this.officer=new Officer(this.b)
+    this.chronicle.dawn()
+    this.travelers.dawn()
   }
 
   get followers() { return this.b.game.army.count(this.b.game.heroes[0]) }
@@ -141,7 +178,8 @@ export class Journey implements JourneyView {
     const {pledged, offers, regalia, dragon}=this
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
-      pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard,
+      pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
+      history:this.history,wanderers:this.wanderers,relic:this.relic,
       skyCues:this.sky.cues.length?this.sky.cues:undefined,
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
@@ -155,7 +193,7 @@ export class Journey implements JourneyView {
     // remembered town on the map has no up-to-date garrison count.
     return this.founded || this.pledged.length >= 2 ? [] : this.b.frontier!.towns
       .filter(p => p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
-        this.b.frontier!.horde?.guarded(p.id)))
+        this.b.frontier!.horde?.guarded(p.id) || this.guilds?.guarded(p)))
       .map(p => p.id)
   }
 
@@ -205,7 +243,7 @@ export class Journey implements JourneyView {
   // watching a town from above can't write an entry on their behalf.
   private discover() {
     const b = this.b, h = b.game.heroes[0]
-    if (!h.hp || h.back || this.discoveries.length === 6) return
+    if (!h.hp || h.back) return
     const nearby = (p?: Vec) => !!p && dist2(h, p) <= 410 ** 2
     const creature = (id?: number) => id !== undefined && b.creatures.some(m => m.id === id && m.hp && nearby(m))
     const record = (id: Discovery) => {
@@ -256,7 +294,7 @@ export class Journey implements JourneyView {
     }
     const e=this.envoy
     if (e.arrived) return
-    const p=waypoint(e,seat,b.freeze), d=Math.max(1,Math.sqrt(dist2(e,p)))
+    const p=b.navigation.roam(e,seat), d=Math.max(1,Math.sqrt(dist2(e,p)))
     e.x+=(p.x-e.x)*Math.min(1,21/d)
     e.y+=(p.y-e.y)*Math.min(1,21/d)
     e.arrived=dist2(e,seat)<92**2
@@ -300,7 +338,8 @@ export class Journey implements JourneyView {
     if (this.founded) return this.seat
     const b = this.b, h = b.game.heroes[0]
     return b.frontier?.towns.find(p => {
-      if (!near(h, p) || !this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
+      const banner=p.id===this.seat&&this.envoy?.arrived&&this.heart.delegates.some(d=>dist2(h,d)<=106**2)
+      if ((!near(h, p)&&!banner) || !this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
       if (p.id===this.seat && this.envoy?.arrived && p.owner===0 && b.frontier?.towns[this.envoy.from].owner===0) return true
       if (!this.offer(p)) return false
       if (p.site >= 0) return b.sites[p.site].owner === -1 && !b.wild.guarded(p.site)
@@ -338,6 +377,7 @@ export class Journey implements JourneyView {
       g.signal(town,'pledge')
       return true
     }
+    this.civilization.coronation()
     this.founded=true
     this.foundedAt=g.tick
     delete this.envoy

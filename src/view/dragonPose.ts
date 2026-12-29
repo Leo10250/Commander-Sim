@@ -59,14 +59,15 @@ export function dragonPose(f:Frame,source:number,quiet:boolean){
     ['strafe','snatch','rescue','fall','sweep','stagger','tail'].includes(q.kind))
   const {lift,tilt}=c?bank(c,f.tick,quiet):{lift:0,tilt:0}
   const young=friendly&&v.stage==='hatched'
+  const resting=friendly&&!mounted&&!c&&!!j.heart?.dragons.guest
   const elapsed=f.tick-v.changed
   const hatch=young&&!quiet?clamp((elapsed-7)/23,0,1):1
   const scale=friendly?(young?.31+.41*hatch+.61*v.growth:mounted?1.91:1.59):2.08
   const beat=young?2:mounted?3:4
-  const frame=quiet?0:Math.floor(f.tick/beat)%12
+  const frame=resting?6:quiet?0:Math.floor(f.tick/beat)%12
   const bob=quiet?0:(4+4*Math.cos(frame*Math.PI/6))*scale
   const up=mounted && (v.boost??0)>f.tick
-  const height=mounted?(up?55:35)+bob*.52:c?.kind==='stagger'?0:Math.max(0,14+lift+bob)
+  const height=mounted?(up?55:35)+bob*.52:resting||c?.kind==='stagger'?0:Math.max(0,14+lift+bob)
   const open=!!(c && ['strafe','sweep','tail'].includes(c.kind)) || (friendly && !!v.jet)
   return {height,scale,frame,open,tilt:up&&!quiet?-.06:tilt,down:c?.kind==='stagger',mounted}
 }

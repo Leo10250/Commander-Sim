@@ -79,8 +79,25 @@ export class FrontierMotion {
     const afterlife=j.afterlife && {...j.afterlife, allies:j.afterlife.allies.map(m=>follow('dead'+m.id,m))}
     const walking=j.walking && follow('city',j.walking)
     const harvest=j.harvest&&{...j.harvest,machines:j.harvest.machines.map(m=>follow('hardware'+m.id,m))}
-    const diaspora=j.diaspora&&{...j.diaspora,wagons:j.diaspora.wagons.map(w=>follow('caravan'+w.id,w))}
-    const journey = { ...j, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora }
+    const diaspora=j.diaspora&&{...j.diaspora,wagons:j.diaspora.wagons.map(w=>follow('caravan'+w.id,w)),
+      members:j.diaspora.members.map(k=>k.resident?{...k,resident:follow('local'+k.resident.id,k.resident)}:k)}
+    const vTrade=j.wealth
+    const wealth=vTrade&&{...vTrade,
+      riches:{...vTrade.riches,fields:vTrade.riches.fields.map((s,i)=>({...s,worker:follow('miner'+i,s.worker)}))},
+      princes:{...vTrade.princes,merchants:vTrade.princes.merchants.map(m=>follow('merchant'+m.id,m))},
+      rush:{...vTrade.rush,crews:vTrade.rush.crews.map(c=>follow('rush'+c.id,c))},
+      crown:{...vTrade.crown,patrol:vTrade.crown.patrol&&follow('patrol',vTrade.crown.patrol),
+        expedition:vTrade.crown.expedition&&follow('expedition',vTrade.crown.expedition)}}
+    const vHeart=j.heart
+    const heart=vHeart&&{...vHeart,
+      travelers:vHeart.travelers.map(a=>follow('craft'+a.name,a)),
+      wolves:{...vHeart.wolves,lodges:vHeart.wolves.lodges.map(l=>({...l,
+        pack:l.pack.map((w,i)=>follow('pack'+l.town+'/'+i,w))}))},
+      dragons:{...vHeart.dragons,wings:vHeart.dragons.wings.map(w=>follow('aerie'+w.town,w)),
+        keepers:vHeart.dragons.keepers.map(k=>follow('keeper'+k.town,k))},
+      gardens:{...vHeart.gardens,teams:vHeart.gardens.teams.map(m=>follow('medic'+m.town,m))}}
+    if(heart)frontier.wagons=frontier.wagons.map(w=>w.lift!==undefined?follow('sling'+w.from+'/'+w.to,w):w)
+    const journey = { ...j, heart, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora, wealth }
     const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
     if (frontier.fellowship?.length) {
       armies[0] = f.armies[0].slice()

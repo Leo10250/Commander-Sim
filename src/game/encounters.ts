@@ -19,7 +19,8 @@ import {
   type Structure,
   type Zone,
 } from './content'
-import { buildingRadius, contain, fortification, online, producer, waypoint } from './map'
+import { airborne, buildingRadius, contain, fortification, online, producer } from './map'
+import { terrainBlocked } from './landscape'
 import { segment } from './weapons'
 import { Wilderness, wildId, type WildGuard } from './wilderness'
 
@@ -133,6 +134,15 @@ export class Encounters {
     m.hp = m.max = hp
     return m
   }
+  retireRoamer(m: Mob) {
+    const state = this.state.get(m)
+    if (state?.site !== TRAVELLER) return
+    state.returning = true
+    m.hp = 0
+  }
+  wakeWolf(p: Vec) {
+    return this.create('wolf', p, p.x < MID.x ? 0 : 1)
+  }
   defendSquare(site:number, at:Vec, hp:number) {
     const m=this.create('guard',at,at.x<MID.x?0:1,site)
     m.max=m.hp=hp
@@ -155,15 +165,29 @@ export class Encounters {
   muster(wild: number) {
     this.frontier.awaken(this.b, wild, (kind, p, guard) =>
       this.create(kind, p, p.x < MID.x ? 0 : 1, this.b.sites.length + wild, 0, guard))
-    return this.militia(wild)
+    const town=this.b.frontier?.towns.find(t=>t.wild===wild)
+    const posts=town&&this.b.journey?.guilds?.garrison(town)
+    return posts?.length?[...this.militia(wild),...posts]:this.militia(wild)
   }
   // A stockade sends its actual defenders away, including their wounds.
   march(m: Mob) {
     const state = this.state.get(m)
     if (!state?.guard) return
-    this.frontier.state[state.guard.place].guards--
+    const guard=state.guard
+    this.frontier.state[guard.place].guards--
     delete state.guard
     state.site = TRAVELLER
+    return guard
+  }
+  // The same wounded defender can retake its old post after a sortie.
+  returnGuard(m: Mob, guard: WildGuard) {
+    const state=this.state.get(m)
+    const camp=this.frontier.state[guard.place]
+    if (!m.hp || state?.site!==TRAVELLER || camp.owner!==-1 || m.id!==wildId(guard)) return false
+    state.site=this.b.sites.length+guard.place
+    state.guard={place:guard.place,slot:guard.slot,next:this.b.game.tick}
+    camp.guards++
+    return true
   }
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
@@ -185,6 +209,7 @@ export class Encounters {
     m.hp = Math.max(0, m.hp - amount)
     m.hit = .16
     if (!m.hp) {
+      this.b.journey?.nations?.rush.fall(m)
       if(m.militia?.friendly)this.b.journey?.unliving?.death(m)
       const guard = this.state.get(m)?.guard
       if (guard) this.frontier.state[guard.place].guards--
@@ -549,6 +574,7 @@ export class Encounters {
         this.rescue(m.id, s, soldier,personal)
     }
     if (m.hp) return false
+    b.journey?.nations?.rush.fall(m)
     const kind = m.kind
     if (state.guard || state.site === TRAVELLER) {
       if (state.guard) this.frontier.state[state.guard.place].guards--
@@ -826,17 +852,18 @@ export class Encounters {
   }
   private targets = new Map<Mob, Target>()
   private move(m: Mob, v: Vec, speed: number) {
-    const airborne = m.kind === 'drake' || m.kind === 'saucer'
-    const p = airborne ? v : waypoint(m, v, this.b.freeze)
+    const flies = airborne(m)
+    const p = flies ? v : this.b.navigation.roam(m,v)
     const d = Math.sqrt(dist2(m, p))
     if (d > 2) {
       m.dir = facing(m, p)
       m.x += Math.cos(m.dir) * Math.min(d, speed * STEP)
       m.y += Math.sin(m.dir) * Math.min(d, speed * STEP)
     }
-    if (!airborne) contain(m, this.b, -1)
+    if (!flies) contain(m, this.b, -1)
   }
   sheltered(m: Vec, spot: Vec) {
+    if (this.b.journey && !airborne(m) && !airborne(spot) && terrainBlocked(m,spot)) return true
     const margin = MAX_HALF_SPAN + 3
     const left = Math.min(m.x, spot.x) - margin, right = Math.max(m.x, spot.x) + margin
     const top = Math.min(m.y, spot.y) - margin, bottom = Math.max(m.y, spot.y) + margin
@@ -1007,7 +1034,8 @@ export class Encounters {
                     ? 32
                     : 32
     const point = 'site' in mark ? contact(mark, m) : mark
-    if (dist2(m, point) > reach ** 2) {
+    if (dist2(m, point) > reach ** 2 ||
+        (b.journey && !airborne(m) && !airborne(point) && terrainBlocked(m,point))) {
       this.move(
         m,
         point,

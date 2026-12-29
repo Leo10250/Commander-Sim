@@ -11,6 +11,14 @@ import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
+import {worldTrial} from './game/worldTrial'
+import {worldLobby} from './view/worldTrials'
+import {heartTrial} from './game/heart'
+import {heartLobby} from './view/heartTrials'
+import {wealthTrial} from './game/wealth'
+import {wealthLobby} from './view/wealthTrials'
+import {roadTrial} from './game/crossing'
+import {roadLobby} from './view/roadTrials'
 import {armyTrial,deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
 import { armyLobby } from './view/armyTrials'
 import { godLobby } from './view/godTrials'
@@ -127,6 +135,10 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(worldTrial(trial))return panel('solo',worldLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby world-lobby')
+  if(heartTrial(trial))return panel('solo',heartLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
+  if(wealthTrial(trial))return panel('solo',wealthLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
+  if(roadTrial(trial))return panel('solo',roadLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
   if(armyTrial(trial))return panel('solo',armyLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
     .replace('>'+t('solo')+'</h2>','>'+say('The Impossible Army','不可能的军团')+'</h2>')
   if(godTrial(trial))return panel('solo',godLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')

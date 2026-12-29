@@ -31,6 +31,19 @@ const errands: [Job, number, number, number, number][] = [
   ['porter', -4, 131, -9, 66],
 ]
 
+// The same residents work the surrounding yards. Keep their return paths
+// clear of the arriving carts, even when the square is crowded.
+const yardJobs: Partial<Record<FrontierTown['culture'], typeof errands>> = {
+  orchard: [
+    ['farmer', -162, 94, -97, 70], ['grocer', -164, -55, -91, -53],
+    ['baker', 70, 104, 86, 59], ['farmer', -99, 74, -93, 14],
+  ],
+  forge: [
+    ['porter', -164, 103, -106, 69], ['smith', 99, 61, 167, 58],
+    ['porter', -103, 64, -93, 18], ['smith', 55, 92, 98, 55],
+  ],
+}
+
 function residents(t: FrontierTown, tick: number, px: number, py: number, z: number, quiet: boolean,
   a: Sheet, draw: Draw) {
   const age = tick - t.alarm
@@ -40,6 +53,15 @@ function residents(t: FrontierTown, tick: number, px: number, py: number, z: num
   if (!t.population || (t.danger && age > 108)) return
   const orcs = t.culture === 'orc'
   const count = Math.min(t.population, 8 + t.rank * 3, 5 + Math.floor(t.population / 4), errands.length + 4)
+  if (t.culture==='orchard' && !t.danger && z>.49) {
+    for(let i=0;i<3;i++){
+      const time=quiet?i:(tick+71*i+t.id*43)/62
+      const pace=Math.cos(time)
+      const frame=Math.abs(pace)<.48 && Math.sin(time*8)<0?2:Math.floor(time*9)%2
+      draw(a.hen[frame],px+(-115-i*15+Math.sin(time)*28)*z,py+(109+i*11+Math.cos(time*2)*6)*z,
+        z*1.32,1,pace<0)
+    }
+  }
   // While taking shelter remember where each person was when the alarm
   // sounded, even if the camera first arrives partway through a retreat.
   const now = t.danger ? t.alarm : tick
@@ -82,7 +104,7 @@ function residents(t: FrontierTown, tick: number, px: number, py: number, z: num
         draw(a.coin, px + mix(7, -7, u) * z, py + (46 - Math.sin(u * Math.PI) * 19) * z, size)
       }
     } else {
-      const [role, x1, y1, x2, y2] = errands[i - 4]
+      const [role, x1, y1, x2, y2] = yardJobs[t.culture]?.[i - 4] ?? errands[i - 4]
       job = orcs && i % 3 !== 0 ? 'orc' : role
       const span = Math.hypot(x2 - x1, y2 - y1)
       const time = beat % (2 * span + 86), outgoing = time < span + 43
@@ -139,7 +161,7 @@ function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: n
       z * (.8 + u), alpha * (1 - u) * .82)
   }
   draw(a.shaft, x + hx * .5, y + hy * .5 - 8 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
-  const cart = () => draw(team[w.kind][stride], x, y, scale, alpha, flip)
+  const cart = () => draw(team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride], x, y, scale, alpha, flip)
   if (hy >= 0) cart()
   draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
   if (hy < 0) cart()
@@ -220,7 +242,9 @@ export class FrontierLife extends Container {
     this.used = this.laid = 0
     const visible = (x: number, y: number, pad: number) =>
       x >= -pad && x <= width + pad && y >= -pad && y <= height + pad
-    for (const [from, to] of world.roads) {
+    // Adventure tracks are stamped once into the terrain along the same
+    // road as the wagon. Earlier scenarios still have straight local links.
+    if (!journey) for (const [from, to] of world.roads) {
       const start = world.towns[from], end = world.towns[to]
       const dx = end.x - start.x, dy = (end.y - start.y) * TILT
       const angle = Math.atan2(dy, dx)
@@ -229,14 +253,13 @@ export class FrontierLife extends Container {
       for (let i = 0; i < count; i++) {
         const u = (i + .5) / count
         const x = ox + (start.x + u * dx) * z, y = oy + (start.y * TILT + u * dy) * z
-        if (visible(x, y, 36 * z) && (!journey || visibility(f, me,
-          { x: start.x + u * dx, y: start.y + u * dy / TILT })))
+        if (visible(x, y, 36 * z))
           this.draw(a.roads[(from + i) % 3], x, y, z, .91, false, angle, (distance / count + 2) * z / 48, true)
       }
     }
     for (const t of world.towns) {
       const x = ox + t.x * z, y = oy + t.y * TILT * z
-      if (visible(x, y, 200 * z) && visibility(f, me, t) === 2)
+      if (visible(x, y, 310 * z) && visibility(f, me, t) === 2)
         residents(t, f.tick, x, y, z, quiet, a, this.draw)
     }
     if (journey && art) {

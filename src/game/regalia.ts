@@ -2,7 +2,6 @@ import { stream } from './atlas'
 import type { Basin } from './basin'
 import type { Mob } from './content'
 import { BLADE_REACH, bladeFan, type Crown } from './crown'
-import { waypoint } from './map'
 import { FIELD, MID, TILT, clamp, dist2, facing, type Vec } from './model'
 import { ground } from './raids'
 import { segment } from './weapons'
@@ -81,7 +80,7 @@ export class Regalia {
   }
 
   private walk(actor: Vec & { dir: number }, to: Vec, speed: number) {
-    const dest = waypoint(actor, to, this.b.freeze)
+    const dest = this.b.navigation.roam(actor,to)
     actor.dir = facing(actor, dest)
     Object.assign(actor, offset(actor, actor.dir, Math.min(speed / 10, Math.sqrt(dist2(actor, dest)))))
     ground(this.b, actor)

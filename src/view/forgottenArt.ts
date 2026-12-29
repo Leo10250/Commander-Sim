@@ -1,6 +1,6 @@
-import type { ForgottenView, God, Omen, Shrine } from '../game/forgotten'
+import { echoWidth, reflectedFan, type ForgottenView, type God, type Omen, type Shrine } from '../game/forgotten'
 import type { Mob } from '../game/content'
-import { clamp, dist2, TILT, type Frame, type Vec } from '../game/model'
+import { clamp, dist2, PARRY, STEP, TILT, type Frame, type Vec } from '../game/model'
 import { attackShape } from '../game/weapons'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
@@ -294,8 +294,23 @@ function eclipse(g:Brush,q:Omen,t:number,a:number,live:boolean){
   }
 }
 
+function glassSword(g:Brush,x:number,y:number,a:number,c:string){
+  g.save();g.translate(x,y);g.rotate(a)
+  stamp(g,[
+    '...........###......',
+    '...........#g##.....',
+    '..###############...',
+    '.#cc#ggggggghhhh##..',
+    '#wwwwwwwwwwwwwccgg##',
+    '.#cc#ggggggghhhh##..',
+    '..###############...',
+    '...........#g##.....',
+    '...........###......'
+  ],-8,-4,{'#':ink,g:c,c:white,w:'#fff',h:gold})
+  g.restore()
+}
 function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
-  const shape=attackShape({weapon:q.weapon,back:0},q.move??'light')
+  const shape=attackShape({weapon:q.weapon,back:0},q.move??'light',q.style)
   const x=q.x,y=q.y*TILT,d=q.dir??0,c=q.ally?ice:godColor.mirror
   const color=q.ally?ice:red
   g.save()
@@ -322,9 +337,29 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
       }else ring(g,0,0,t*r,white+'c3',2,t*r,-half,half)
     }
     cone(shape.reach,shape.arc*.5)
-    if(q.blades)cone(360,Math.acos(.87))
   }
   g.restore()
+  // Keep the danger marks, sword tips and parry flash tied to the same
+  // locked lanes, including a bow firing under the Crown.
+  for(const end of reflectedFan(q)){
+    const dx=end.x-x,dy=end.y-q.y,l=Math.hypot(dx,dy),w=echoWidth(q)
+    g.save()
+    g.translate(x,y);g.scale(1,TILT);g.rotate(Math.atan2(dy,dx))
+    if(!live){
+      rect(g,color+'1c',0,-w,l,w*2)
+      ray(g,0,0,l,0,color,1.6)
+      const flash=!q.ally && q.wind*(1-t)*STEP<PARRY
+      ray(g,0,0,l*t,0,flash?gold:white,flash?4:2)
+      glassSword(g,38+t*11,0,PI,c)
+      if(flash)star(g,l,0,5,gold)
+    }else{
+      const p=l*(1-(1-t)**5)
+      ray(g,p*t*t,0,p,0,c+'87',16)
+      ray(g,p*t*t,0,p,0,white,3)
+      glassSword(g,p,0,PI,c)
+    }
+    g.restore()
+  }
   g.save()
   const shift=q.ally?18:0
   g.translate(round(x+sin(d)*shift),round(y-cos(d)*shift*TILT))
@@ -332,7 +367,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
   g.scale(cos(d)<0?-size:size,size)
   g.globalAlpha*=.72
   glow(g,0,-17,25,c)
-  sprite(g,q.weapon??'sword',0,live?'cut':'lift',true,!q.ally,0)
+  sprite(g,q.weapon??'sword',0,live?'cut':'lift',true,false,0,undefined,q.worn)
   for(let i=0;i<3;i++)rect(g,c+'ca',-11,-26+i*8+3*sin(phase+i),22,2)
   g.restore()
 }
@@ -536,7 +571,12 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
         for(let i=0;i<6;i++){
           const s=(t*2+i/6)%1
           const p=x+(u-x)*s,b=y-21+(v-y-30)*s-34*sin(s*PI)
-          jewel(g,p,b,5,c)
+          if(q.source==='wall'||q.source==='ruin'){
+            g.save();g.translate(p,b);g.rotate(s*PI)
+            rect(g,ink,-7,-5,14,10);rect(g,'#c0845b',-6,-4,12,8)
+            rect(g,gold,-6,-4,12,2);rect(g,c,-6,-4,2,7)
+            g.restore()
+          }else jewel(g,p,b,5,c)
         }
         halo(g,x,y-21,27,a*.25,gold)
       }else burst(g,u,v-51,52,t,c)
@@ -618,6 +658,12 @@ function face(g:Brush,f:Frame,q:Figure,v:ForgottenView,tick:number,a:number,quie
     star(g,x-32,y+6,4,white);star(g,x+32,y+6,4,white)
   }
   if(m){
+    if(k==='mirror'&&s.blades&&!stagger){
+      for(let i=0;i<s.blades;i++){
+        const d=a*.28+i*tau/s.blades
+        glassSword(g,x+cos(d)*51,y-44+sin(d)*33,PI*.5+cos(d)*.46,c)
+      }
+    }
     if(!goldShadow)ring(g,x,y,w*.38,c+'cb',1.5,w*.12)
     if(wind){
       glow(g,x,y-h*.48,33+.22*h,c)
@@ -633,7 +679,7 @@ function face(g:Brush,f:Frame,q:Figure,v:ForgottenView,tick:number,a:number,quie
   foreground(g,f.heroes[0],m??s,w,h,b=>{
     b.save()
     b.translate(round(x+(m&&!quiet&&m.hit>.07?sin(a*4)*4:0)),round(y))
-    drawGod(b,k,quiet?0:tick,{dormant:!m,weapon:s.weapon,face:m?.dir,wind,stagger,phase:s.phase})
+    drawGod(b,k,quiet?0:tick,{dormant:!m,weapon:s.weapon,worn:s.worn,face:m?.dir,wind,stagger,phase:s.phase})
     b.restore()
   })
   if(m&&m.hit>.06&&!quiet){

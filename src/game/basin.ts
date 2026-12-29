@@ -1,6 +1,8 @@
 import { Kingdom } from './kingdom'
 import { Frontier } from './frontier'
 import { Journey } from './journey'
+import { setIceFord } from './atlas'
+import { resetLandscape } from './landscape'
 import { staffHomeGuard } from './homeGuard'
 import { Survey } from './vision'
 import { adopt } from './lineage'
@@ -180,6 +182,8 @@ export class Basin implements BasinView {
   constructor(game: Battle, config: Scenario) {
     this.game = game
     this.personnel=[this.units(0).length,this.units(1).length]
+    resetLandscape()
+    setIceFord()
     this.seed = config.seed >>> 0
     this.worldSeed = this.seed
     this.legacies = new Legacies(this, config)
@@ -236,7 +240,18 @@ export class Basin implements BasinView {
   get wilderness(){return this.wild.frontier.state}
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view,
+    // Workshop guards and the native garrison belong to separate systems,
+    // but a commander needs one accurate count of who still holds the site.
+    let wilderness=this.wilderness
+    for(const q of this.journey?.diaspora?.houses??[]){
+      const t=this.frontier!.towns[q.town]
+      if(t.wild<0||t.owner!==-1)continue
+      const extra=this.journey!.guilds.garrison(t).length
+      if(!extra)continue
+      if(wilderness===this.wilderness)wilderness=wilderness.slice()
+      wilderness[t.wild]={...wilderness[t.wild],guards:wilderness[t.wild].guards+extra}
+    }
+    return { teams, worldSeed:this.worldSeed, wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view,
       sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
@@ -283,6 +298,8 @@ export class Basin implements BasinView {
       this.journey?.harvesters.horn()
       this.journey?.gods.horn()
       this.journey?.guilds.horn()
+      this.journey?.civilization.dragons.horn()
+      this.journey?.civilization.wolves.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -647,6 +664,13 @@ export class Basin implements BasinView {
       this.journey.harvesters.advance()
       this.journey.gods.advance()
       this.journey.guilds.advance()
+      this.journey.crossing.advance()
+      this.journey.nations.advance()
+      this.journey.civilization.advance()
+      this.journey.travelers.advance()
+      this.journey.relics.advance()
+      this.journey.officer.advance()
+      this.journey.chronicle.advance()
     }
     this.wild.advance()
     this.journey?.roost.advance()
@@ -738,7 +762,12 @@ export class Basin implements BasinView {
     return this.fight.blocked(pos, target, s)
   }
   interactStrike(h: Fighter, move: Strike, power: number) {
-    if(!h.side)this.journey?.gods.strike(move)
+    if(!h.side){
+      this.journey?.gods.strike(move)
+      this.journey?.crossing.strike(h,move)
+      this.journey?.civilization.dragons.strike(h,move,power)
+      this.journey?.civilization.wolves.strike(h,move,power)
+    }
     this.fight.strike(h, move, power)
   }
   botOrder(cmd:Input) {

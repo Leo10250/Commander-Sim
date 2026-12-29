@@ -3,6 +3,9 @@ import { say } from '../i18n'
 
 // The action to try is as important as the name of the find.
 const items: Record<Find, [string,string,string,string]> = {
+  vein:['Goldwake','金脉裂镐','Crack open a line of stunning amber spires. Hold to launch enemies.','劈出琥珀尖峰，击晕路径上的敌人。蓄力击飞。'],
+  mooncap:['Mooncap','月荧菇衣','Dodge to sow glowcaps. Their bloom stuns enemies and heals allies.','闪避种下荧菇。盛放时击晕敌人，治愈友军。'],
+  magpie:['King’s Magpie','寻宝喜鹊','Points to unopened caches. Its killing blows earn 3 civilization points.','指向未开启的宝箱。灵宠击杀获得 3 文明点。'],
   sunfall:['Sunfall','落日巨剑','Slash to send a piercing wave of sunlight. Hold for a wider beam.','挥剑放出贯穿敌阵的日光。蓄力扩大光刃。'],
   conduit:['Stormcaller','引雷三叉戟','Thrust to chain lightning through four enemies. Hold for seven.','突刺引雷，连锁攻击 4 敌。蓄力可连击 7 敌。'],
   glacier:['Winterglass','冰川长弓','Fire three freezing arrows in a fan. Hold for five.','扇射 3 支冰箭使敌人僵直。蓄力射出 5 支。'],

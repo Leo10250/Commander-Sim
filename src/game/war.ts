@@ -2,7 +2,7 @@ import { hunt } from './hunt'
 import { ambush } from './ambush'
 import { breach } from './warband'
 import { TYPES } from './content'
-import { contain, waypoint } from './map'
+import { contain } from './map'
 import { FIELD, clamp, dist2, facing } from './model'
 import type { WildGuard } from './wilderness'
 
@@ -206,7 +206,7 @@ export class War {
     },0)
     if(!pack.includes(u))pack.push(u)
     return this.turn(style,u,m,m.life,home,pack,targets,(to,speed)=>{
-      const point=waypoint(u,to,b.freeze)
+      const point=b.navigation.roam(u,to)
       const dx=point.x-u.x,dy=point.y-u.y,d=Math.hypot(dx,dy)
       if(d<1)return
       const scale=Math.min(30,speed/d)*((u.slowedUntil??0)>b.game.tick?.82:1)

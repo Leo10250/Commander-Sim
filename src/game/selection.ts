@@ -195,7 +195,7 @@ export function scoutParty<U extends Unit>(units: U[], team: TeamView, point: Ve
 
 export function estimate(from: Vec, to: Vec, units: Unit[], v: BasinView, s: Side) {
   if (!units.length) return
-  const p = waypoint(from, to, v.freeze)
+  const p = waypoint(from, to, v.freeze, v.journey?.walking?.breaches)
   if (
     v.buildings.some((w) => {
       const e = edgeOf(w)

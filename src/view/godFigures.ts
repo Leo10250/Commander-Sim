@@ -1,5 +1,7 @@
 import type { God } from '../game/forgotten'
 import type { Weapon } from '../game/content'
+import type { Worn } from '../game/treasures'
+import { suit, wield } from './treasureArt'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { stroke } from './unlivingFigures'
 
@@ -8,7 +10,7 @@ export const godSize:Record<God,{w:number;h:number}>={
   sorcerer:{w:132,h:116},overlord:{w:184,h:162},
 }
 
-type Pose={weapon?:Weapon;dormant?:boolean;ghost?:boolean;wind?:number;stagger?:boolean;face?:number;phase?:number}
+type Pose={weapon?:Weapon;worn?:Worn;dormant?:boolean;ghost?:boolean;wind?:number;stagger?:boolean;face?:number;phase?:number}
 const {sin,cos,abs,PI,round}=Math,tau=2*PI,sides=[-1,1]
 const ink='#15132d',white='#fffde3',gold='#ffc947',lemon='#fff590',copper='#c66939'
 const rose='#ff7cce',ice='#88f4ff',lilac='#a68af5',mint='#71ffce',flame='#ff6239'
@@ -128,7 +130,7 @@ function reflection(g:Brush,weapon:Weapon,a:number,q:number){
   }
   if(q>.3)spark(g,x,y,white,round(q*4))
 }
-function knight(g:Brush,a:number,q:number,weapon:Weapon){
+function knight(g:Brush,a:number,q:number,weapon:Weapon,worn?:Worn){
   // Shards fan into a broken mirror behind the knight as it copies a blow.
   for(const side of sides){
     g.save();g.scale(side,1)
@@ -180,6 +182,11 @@ function knight(g:Brush,a:number,q:number,weapon:Weapon){
     '...#ddsbibssd#...','....#bssissb#....','.....#iiiii#.....',
     '......#####......',
   ],-8,-37,glass)
+  if(worn?.armor){
+    g.save();g.translate(0,-3);g.scale(1.34,1.54)
+    suit(g,worn.armor,'idle')
+    g.restore()
+  }
   if(q>.55)stroke(g,rose,1,-7,-27,0,-26,7,-27)
   g.save()
   g.translate(-14-3*round(q),-17+round(sin(a)))
@@ -193,7 +200,11 @@ function knight(g:Brush,a:number,q:number,weapon:Weapon){
   spark(g,4*sin(a),-3+3*sin(a),white)
   g.restore()
   g.translate(15,-15-round(q*3))
-  reflection(g,weapon,a,q)
+  if(worn?.weapon){
+    g.rotate(weapon==='bow'?0:.32-q*.92)
+    g.scale(1.42,1.42)
+    wield(g,worn.weapon,q>.4?'lift':'idle')
+  }else reflection(g,weapon,a,q)
 }
 
 const umber='#5a3d4b',brick='#aa6242',sand='#df9960',lime='#b4f858',jade='#22856c'
@@ -564,7 +575,7 @@ function figure(kind:God,tick:number,opts:Pose){
   const weapon=kind==='mirror'?opts.weapon??'sword':'sword'
   const q=dormant||stagger?0:round((opts.wind??0)*10)/10
   const phase=kind==='overlord'?opts.phase??0:0
-  const key=[kind,frame,weapon,q,phase,dormant,ghost,stagger].join('/')
+  const key=[kind,frame,weapon,opts.worn?.weapon,opts.worn?.armor,q,phase,dormant,ghost,stagger].join('/')
   const found=cache.get(key)
   if(found)return found
   const g=canvas(110,96),a=frame*tau/24
@@ -574,7 +585,7 @@ function figure(kind:God,tick:number,opts:Pose){
     g.scale(1,.83)
   }
   switch(kind){
-    case 'mirror':knight(g,a,q,weapon);break
+    case 'mirror':knight(g,a,q,weapon,opts.worn);break
     case 'architect':architect(g,a,q);break
     case 'storm':storm(g,a,q);break
     case 'sorcerer':magus(g,a,q);break
@@ -595,13 +606,13 @@ export function drawGod(g:Brush,kind:God,tick:number,opts:Pose={}){
   g.restore()
 }
 
-export function godPortrait(kind:God,tick=0,weapon:Weapon='sword'){
+export function godPortrait(kind:God,tick=0,weapon:Weapon='sword',worn?:Worn){
   const g=canvas(192,164),size=godSize[kind]
   const h=kind==='mirror'&&weapon==='sword'?88:size.h
   const bow=kind==='mirror'&&weapon==='bow'
   const s=Math.min(186/(bow?120:size.w),154/h)
   g.translate(96-(bow?14:0),82+round(h*s*.5))
   g.scale(s,s)
-  drawGod(g,kind,tick,{weapon})
+  drawGod(g,kind,tick,{weapon,worn})
   return g.canvas
 }

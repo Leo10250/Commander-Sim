@@ -8,7 +8,7 @@ import { say } from '../i18n'
 
 const scenes=new Map<GodTrial,string>()
 const subject:Record<GodTrial,God>={
-  glass:'mirror',stone:'architect',lightning:'storm',veil:'sorcerer',eclipse:'overlord',ascension:'overlord'
+  glass:'mirror',glassblades:'mirror',stone:'architect',lightning:'storm',veil:'sorcerer',eclipse:'overlord',ascension:'overlord'
 }
 function panorama(id:GodTrial){
   const cached=scenes.get(id)
@@ -62,6 +62,14 @@ function panorama(id:GodTrial){
       rect(g,gold,175,60,3,27)
     }
     if(id==='glass')deity(kind,205,81,51,true)
+    if(id==='glassblades')for(let i=-3;i<=3;i++){
+      g.save();g.translate(235,56);g.rotate(i*.12)
+      rect(g,'#ff689990',-172,-2,172,4)
+      rect(g,stars,-158,-1,158,2)
+      rect(g,dark,-128,-3,21,7);rect(g,dark,-115,-6,4,13)
+      rect(g,'#fffbc7',-126,-1,18,3);rect(g,'#ffbb61',-114,-5,2,11)
+      g.restore()
+    }
     deity(kind,249,88,80)
   }
   const hero=id==='ascension'?192:108
@@ -74,15 +82,16 @@ function panorama(id:GodTrial){
 
 export function godLobby(trial:GodTrial){
   const names={
-    glass:say('Mirror','镜像'),stone:say('Stone','磐石'),lightning:say('Storm','雷霆'),
+    glass:say('Mirror','镜像'),glassblades:say('Blades','万剑'),stone:say('Stone','磐石'),lightning:say('Storm','雷霆'),
     veil:say('Veil','幻幕'),eclipse:say('Eclipse','日蚀'),ascension:say('Ascend','登神')
   }
   const [title,tip]={
     glass:[say('The knight who fights like you','与你如出一辙的骑士'),say('Press 8 to wake the statue. Strike, then tap K just as your own attack returns. Walk into the relic it leaves behind.','按 8 唤醒石像。攻击后，在镜像还击的瞬间按 K 招架。击败它，走近拾取遗物。')],
-    stone:[say('The walls are its flesh','城墙即血肉'),say('The Architect feeds on its own pillars. Break the glowing pillar or bash the Architect with Q before it can rebuild.','造物主靠吞噬石柱修复自身。击碎发光的石柱，或及时按 Q 盾击造物主。')],
+    glassblades:[say('The stolen Crown','盗王之影'),say('Press 8 to wake the knight. Hold J for a wide volley. Parry the returning blades with K when their lanes flash gold.','按 8 唤醒骑士。长按 J 扇形齐射，镜像剑阵闪现金光时按 K 招架。')],
+    stone:[say('The walls are its flesh','城墙即血肉'),say('Wound the Architect. Watch it pull stones from the broken wall. Smash the wall or bash it with Q to stop the repair.','击伤造物主，观察它从残墙吸取石块。击碎城墙，或按 Q 盾击造物主打断修复。')],
     lightning:[say('Become the lightning rod','引雷入地'),say('Lightning leaps through armored ranks. Stand beside a golden rod when the storm breaks to send the bolt back.','闪电会在重甲士兵之间跳跃。落雷瞬间站在金色引雷柱旁，把雷霆反射回去。')],
     veil:[say('Which one casts a golden shadow?','谁的影子是金色的？'),say('Your own soldiers turn on you. Bash the real Magus with Q to break the spell, or blow the horn with R to call them back.','士兵被操纵了！对真身按 Q 盾击，打破幻术，或按 R 吹号唤回他们。')],
-    eclipse:[say('Fight in the last ring of sunlight','在最后的日光中决战'),say('You carry four relics. Resist the pull and stay in the gold ring as the eclipse closes. Dodge the burning craters.','你身负四件遗物。抵抗引力，日蚀合拢时站在金环内。避开燃烧的陨坑。')],
+    eclipse:[say('Fight in the last ring of sunlight','在最后的日光中决战'),say('You carry four relics. Sound R to break the spell on your troops. Resist the pull and stay in the gold ring.','你身负四件遗物。按 R 解救被控制的士兵。抵抗引力，日蚀合拢时站在金环内。')],
     ascension:[say('Now you are the calamity','天灾降临'),say('All five relics are yours. Dodge to leave a double, rush with E to chain lightning and sound R to bring down the stars.','五件遗物已集齐。闪避留下分身，按 E 冲锋释放连锁闪电，按 R 召唤群星陨落。')]
   }[trial]
   const tabs=godStarts.map(key=>`<button type="button" data-act="trial" data-trial="${key}" aria-pressed="${key===trial}">${names[key]}</button>`).join('')

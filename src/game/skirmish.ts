@@ -48,7 +48,7 @@ import {
   type Structure,
   type Zone,
 } from './content'
-import { activeTechnique, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
+import { activeTechnique, airborne, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
 import {
   strikeContact,
   contact,
@@ -61,6 +61,7 @@ import {
   WALL_FACE,
 } from './rampart'
 import { attackShape, inShape, segment, shotFace } from './weapons'
+import { terrainBlocked } from './landscape'
 
 type Source = Infantry | Mob | Structure | Fighter
 type Impact = {
@@ -118,6 +119,7 @@ export class Skirmish {
     this.b = b
   }
   blocked(a: Vec, p: Vec, s: Side, ignore?: Structure) {
+    if (this.b.journey && !airborne(a) && !airborne(p) && terrainBlocked(a,p)) return true
     const margin = MAX_HALF_SPAN + 5
     const left = Math.min(a.x, p.x) - margin,
       right = Math.max(a.x, p.x) + margin
@@ -145,6 +147,7 @@ export class Skirmish {
       const pt = { x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }
       if (
         isWater(pt, b.freeze) ||
+        (b.journey && terrainBlocked(previous,pt,5)) ||
         b.buildings.some(
           (p) =>
             obstacle(p, s) &&
@@ -333,6 +336,7 @@ export class Skirmish {
     let dmg = this.defend(u, power, from, player)
     if(!u.side && b.journey)dmg=b.journey.legion.defend(u,dmg,from)
     if(dmg<=0)return false
+    if(player&&dmg>=u.hp&&!u.side&&b.journey?.relics.rebirth(u))return false
     const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)
@@ -345,7 +349,7 @@ export class Skirmish {
     }
     if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
     if ('kind' in from && from.kind === 'graveKnight' && 'hp' in from && typeof from.hp === 'number' && from.hp > 0) {
-      from.hp = Math.min(TYPES.graveKnight.hp, from.hp + Math.ceil((hp - u.hp) * 0.7))
+      from.hp = Math.min(TYPES.graveKnight.hp, from.hp + Math.max(0, Math.ceil((hp - u.hp) * 0.7)))
     }
     const after = u.hp / TYPES[u.kind].hp
     if (u.hp && ((before > 0.5 && after <= 0.5) || (before > 0.25 && after <= 0.25)))

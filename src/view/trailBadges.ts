@@ -24,6 +24,11 @@ const cuts=[
     ['#ec6997','M6 5h12v13h-2v2h-2v1h-4v-1H8v-2H6z'],
     ['#422040','M6 6h2v10h2v2h4v-2h2V6h2v12h-2v2h-2v1h-4v-1H8v-2H6z'],
     ['#fff0b5','M11 7h2v2h2v2h-2v5h-2v-5H9V9h2zM6 6h2v2H6zM16 6h2v2h-2z']]
+  ,[['#91514a','M1 5h22v15H1z'],
+    ['#fdc269','M1 4h22v14H1z'],
+    ['#fff3bd','M2 4h20v3h-3v2h-3v2H8V9H5V7H2zM2 17v-2h3v-2h3v2H6v2zM22 17v-2h-3v-2h-3v2h2v2z'],
+    ['#b63a47','M9 9h6v2h1v4h-2v2h-4v-2H8v-4h1z'],
+    ['#ff7560','M10 10h4v2h-2v2h-2z']]
 ] as const
 export const badge=(i:number)=>'<svg aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+cuts[i].map(([c,p])=>'<path fill="'+c+'" d="'+p+'"/>').join('')+'</svg>'
 export const glyphs=()=>cuts.map(a=>a.map(([c,p])=>({c,path:new Path2D(p)})))

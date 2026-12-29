@@ -96,7 +96,7 @@ export function ring(g: Brush, p: Vec, r: number, color: string, fill = false) {
 
 export function trail(g: Brush, f: Frame, from: Vec, to: Destination, screen: Project, color: string, time: number) {
   const a = screen(from), end = screen(to)
-  const corner = screen(waypoint(from,to,f.basin!.freeze))
+  const corner = screen(waypoint(from,to,f.basin!.freeze,f.basin!.journey?.walking?.breaches))
   const b = Math.hypot(corner.x-end.x,corner.y-end.y) < 4 ? a : corner
   const angle = Math.atan2(end.y-b.y,end.x-b.x)
   g.save()

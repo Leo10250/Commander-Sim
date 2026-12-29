@@ -1,0 +1,434 @@
+import {dist2,MID,TILT,type Frame,type Vec} from '../game/model'
+import {BANK} from '../game/atlas'
+import type {Garden,Medic} from '../game/orchardCrown'
+import type {Culture} from '../game/frontier'
+import {visibility} from '../game/vision'
+import {say} from '../i18n'
+import {canvas,oval,rect,stamp,type Brush} from './art'
+
+const {cos,sin,PI}=Math
+const p={k:'#292139',b:'#693844',o:'#bb6242',y:'#ffb343',g:'#ffef88',w:'#fffdec',
+  h:'#b2ffbc',l:'#97de4b',m:'#40996a',j:'#1b6966',d:'#204154',a:'#3addb0',
+  e:'#ffd5c5',s:'#ec6493',r:'#af3766',f:'#f79864',i:'#b1d2eb',v:'#5d718c'}
+const shade='#3f163f57'
+const sign=['...hhh...','...hwh...','...hwh...','hhhhwhhhh','hwwwwwwwh','hhhhwhhhh','...hwh...','...hwh...','...hhh...']
+const fruitTree=['.......kkkkk.....','....kkklllllkk...','...klllllglllmkk.','..kllwelmlkskllk.','.kglmsrmmlyrmlllk',
+  '.klmmmlglllmmlmmk','klmlkskllwlmlkskk','kmllyrmmmsrllyrmk','kjmmljmmmlmmmmmjk','.kkkmmjkkmjjjjkk.',
+  '...kjjbkojkbkk...','...kkkbbkkbk.....','......kbobk......','......kbobk......','.....kkbbokk.....','....kbobbbobk....']
+const palette:Record<Culture,string>={orc:'#be453e',orchard:p.a,raider:'#7a5399',forge:'#426dc3'}
+const cache=new Map<string,HTMLCanvasElement>()
+function tree(g:Brush,x:number,y:number){
+  let old=cache.get('tree')
+  if(!old){
+    const b=canvas(20,20)
+    oval(b,shade,10,16,9,3)
+    stamp(b,fruitTree,1,1,p)
+    cache.set('tree',old=b.canvas)
+  }
+  g.drawImage(old,Math.round(x-10),Math.round(y-16))
+}
+function awning(g:Brush,x:number,y:number,c?:Culture){
+  oval(g,shade,x,y,15,4)
+  const veil=c?palette[c]:p.j
+  stamp(g,[
+    '.........kkkkk........','........kywwwyk.......','.......kwwiiwwwk......',
+    '......kwwccciwwwk.....','.....kwiwcccwwwiwk....','....kwwwcccccwwwiwk...',
+    '...kwwwwccccciwwwwwk..','..kiwwwwwwiwwwwwiiwwk.','.kyyyyyyyyyyyyyyyyyyyk',
+    '.kbwccwiikkkiiwccwcbk.','.kbccwiiikkkiiwwcccbk.','.kbcwwiiikkkkiwwwwwbk.',
+    '.kbwwiiikbbbkkiwwwibk.','.kkkyyykkkkkkkkyyykkk.'
+  ],x-11,y-14,{...p,c:veil})
+  if(c==='orc')stamp(g,['w..........w','ww........ww','.ww......ww.','..www..www..'] ,x-6,y-13,p)
+  else if(!c)stamp(g,['..w..','wwwww','..w..'],x-2,y-10,p)
+}
+function tower(g:Brush,x:number,y:number,height:number){
+  rect(g,p.k,x-6,y-height,13,height)
+  rect(g,p.e,x-5,y-height,11,height-1)
+  for(const d of [-5,-3,3,5])rect(g,p.b,x+d,y-height,1,height-1)
+  for(let i=0;i<height-4;i+=7){
+    rect(g,p.o,x-5,y-7-i,11,2)
+    rect(g,p.k,x-2,y-6-i,5,5)
+    rect(g,p.y,x-1,y-5-i,3,4)
+    rect(g,p.g,x-1,y-5-i,1,3)
+  }
+  stamp(g,['.......g.......','......kyk......','......kyk......','.....kaajk.....',
+    '....kaahmjk....','...klmmajmdk...','...kajajjjdk...','..kmjajaajmdk..',
+    '.kajaajajmjddk.','kyyyyyyyyyyyyyk','.kbbkkkkkkkbbk.'],x-7,y-height-9,p)
+}
+function hospital(g:Brush,level:number){
+  const key='ward'+level
+  let old=cache.get(key)
+  if(!old){
+    const b=canvas(122,106)
+    b.translate(61,83)
+    oval(b,'#274a3754',0,-3,54,17)
+    oval(b,shade,0,-4,45,13)
+    for(const side of [-1,1]){
+      if(level===3)tower(b,side*29,-10,41)
+      tree(b,side*38,-4)
+      if(level>=2)awning(b,side*26,3)
+      else tree(b,side*22,-7)
+    }
+    if(level===3){
+      tree(b,-41,-15)
+      tree(b,43,-16)
+      tower(b,0,-16,47)
+    }
+    // A white masonry hall with a jade tiled roof, stepped eaves and an
+    // open doorway. Extra wings are earned by treating people.
+    rect(b,p.k,-18,-22,37,23)
+    rect(b,p.e,-17,-21,35,20)
+    rect(b,p.o,-17,-4,35,3)
+    for(const x of [-16,-7,6,15]){
+      rect(b,p.b,x,-22,2,21)
+      rect(b,p.y,x,-7,2,2)
+    }
+    for(const x of [-14,9])stamp(b,['.kkk.','kyyyk','kygyk','kbbbk','kygyk','kggyk','kkakk'],x,-14,p)
+    stamp(b,['...kkkkk...','..kbbobbk..','.kbkyyykbk.','kbkkbbbkkbk','kobbkkkbbyk',
+      'kobbkkkbbyk','kbbkkkkkbbk','kybkkkkkbyk','kobkkkkkbok','kybkkkkkbyk','kobkkkkkbok',
+      'kbbkkkkkbbk','keeeeeeeeek','kyyyyyyyyyk','kkkkkkkkkkk'], -5,-13,p)
+    for(let i=0;i<15;i++){
+      const r=10+Math.floor(i*.8)
+      rect(b,p.k,-r-2,i-34,2*r+5,3)
+      rect(b,i%4===0?p.j:p.m,-r,i-34,2*r+1,1)
+      for(let col=-r;col<r-2;col+=4)rect(b,i%4?p.a:p.d,col,i-34,2,1)
+    }
+    rect(b,p.y,-22,-18,45,2)
+    for(let i=-20;i<=20;i+=4)rect(b,p.g,i,-18,2,1)
+    stamp(b,[
+      '........k........','.......kyk.......','......kgyyk......','.....kyjjjyk.....',
+      '....kyjaaaayk....','...kyjaajaajyk...','..kyjajjjjjajyk..','.kyjajjjjjjjjajyk.',
+      'kyjjjjjjjjjjjjjyk','.kkjjjjjjjjjjjkk.','..kyjjjjjjjjjyk..','..kyjjjjjjjjjyk..',
+      '..kyjjjjjjjjjyk..','..kyjjjjjjjjjyk..','..kyjjjjjjjjjyk..','..kyyyyyyyyyyyk..',
+      '..kkkkkkkkkkkkk..'], -8,-32,p)
+    stamp(b,sign,-4,-26,p)
+    for(const side of [-1,1]){
+      const x=side*31
+      for(let r=0;r<2;r++){
+        rect(b,p.b,x-10,8+r*5,21,4)
+        rect(b,p.o,x-10,8+r*5,20,1)
+        for(let i=0;i<5;i++)stamp(b,['.c.','hlm','.j.'],x-9+i*4,7+r*5,{...p,c:(r+i)%2?p.s:p.g})
+      }
+    }
+    cache.set(key,old=b.canvas)
+  }
+  g.drawImage(old,-61,-83)
+}
+
+function worker(g:Brush,x:number,y:number,walk:number,lead=false,orc=false){
+  const step=Math.round(1.3*sin(walk))
+  const colors={...p,f:orc?p.l:p.f,w:lead?p.w:p.h}
+  for(const side of [-1,1])rect(g,p.k,x+side*(2+step)-1,y-3,3,4)
+  stamp(g,['...kkkkk...','..kwwwwwk..','.kiwaawiwk.','kiwwawwwwik','kibbbbbbwwk',
+    'kwbfkfkffwk','kwbffffffwk','.kwbaabwkk.','.kkayyyakk.','kfkaawwalkk','.kmaaaaamk.',
+    '.kjyyyyyjk.','.kmmmaammk.','kijmaiiajjk','kkkkkkkkkkk'],x-5,y-16-(step===1?1:0),colors)
+  if(lead)stamp(g,['g...g...g','kyyygyyyk','.kysyyyk.'],x-4,y-18,colors)
+  if(orc)stamp(g,['w....w','.wwww.'],x-3,y-11,colors)
+}
+function litter(g:Brush,x:number,y:number){
+  stamp(g,['...kkkkk............','..kiiiik..kkkkkkkk..','..kfvfvikkwwaaaawwkk',
+    '..kffffkiwaawwwwwaak','..kbbbkiiiiibbbaaiik','kyyyyyyyyyyyyyyyyyyk','kkkkkkkkkkkkkkkkkkkk'],x-10,y-6,p)
+}
+function lantern(g:Brush,x:number,y:number,t:number){
+  oval(g,'#ffce4340',x,y,10,10)
+  oval(g,'#fff1705a',x,y,7,7)
+  stamp(g,['..k..','.kyk.','kkkkk','kygyk','kgwgk','kygyk','kkkkk','..y..'],x-2,y-4,p)
+  for(let i=0;i<4;i++)rect(g,p.g,x+sin(i+t*.07)*7,y-3-(t*.18+i*4)%16,1,1)
+}
+function wolf(g:Brush,x:number,y:number,phase:number,t:number){
+  g.save()
+  g.translate(x,y)
+  const stride=Math.round(2*sin(phase))
+  for(const dx of [-7,5])for(const k of [-1,1]){
+    const at=dx+k*(2+stride)
+    rect(g,p.k,at,-6,3,7)
+    rect(g,p.i,at,-5,2,5)
+    rect(g,p.w,at,-1,3,1)
+  }
+  g.translate(0,Math.round(-1.7*Math.abs(cos(phase))))
+  stamp(g,[
+    '................k.....k......','...............kwk...kwk.....','kwk............kvik.kiik.....',
+    'kwikk....kkkkkkiwwiiwwwik....','.kwwikkkwwwwwkiwwwwwwwiwkk...',
+    '..kwiwiwwiaaaiiwwiwiiwwwwk...','...kiiiiijyyymiwikyykiiiwwkkk','....kvvviiaaajiviwwkwwwiiiikk',
+    '.....kkiiiiyyiwwviwiiwwwwkkk.','......kivviaykkiwwiwwkkkk....','......kkkivmmvvkiwiwk........',
+    '.........kkkkkk.kkik.........','..................k..........'],-16,-17,p)
+  rect(g,p.b,-4,-26,1,17)
+  rect(g,p.b,-9,-26,5,1)
+  lantern(g,-9,-22,t)
+  g.restore()
+}
+function blossoms(g:Brush,t:number,r:number){
+  for(let i=0;i<15;i++){
+    const d=(i*7+t*.18)%58
+    rect(g,i%2?p.e:p.s,Math.sin(i*41)*r+d*.4,-55+d+sin(.13*t+i),2,1)
+  }
+}
+function clinic(g:Brush,q:Garden,t:number,tick:number){
+  const c=q.camp
+  if(!c?.opened)return
+  const size=Math.min(1,(tick-c.opened+1)/34)
+  g.save()
+  g.translate(c.x,c.y*TILT)
+  g.scale(2.25,2.25)
+  oval(g,'#62442f66',0,1,41,12)
+  g.scale(1,size)
+  awning(g,0,0)
+  awning(g,19,-5)
+  tree(g,-26,-3)
+  if(c.families){
+    awning(g,37,3,'orchard')
+    tree(g,43,12)
+    worker(g,26+Math.round(8*sin(t*.013)),10,t*.13)
+  }
+  rect(g,p.b,-11,-24,2,25)
+  rect(g,p.j,-11,-24,12,11)
+  stamp(g,sign,-9,-23,p)
+  lantern(g,-11,-12,t)
+  for(const d of [-1,1])litter(g,19*d,8)
+  worker(g,2+Math.round(sin(t*.026)*12),9,t*.21)
+  g.restore()
+}
+function staff(g:Brush,q:Garden,t:number,level:number,tick:number){
+  hospital(g,level)
+  for(let i=0;i<q.doses;i++){
+    stamp(g,['.w.','.j.','kjk','kak','kkk'],10+i*3,-4,p)
+  }
+  if(level>=2){
+    lantern(g,19,-13,t)
+    lantern(g,-19,-13,t)
+    worker(g,Math.round(sin(t*.018)*19),8,t*.16)
+  }
+  if(level===3){
+    worker(g,Math.round(cos(t*.014)*31),17,t*.13)
+    blossoms(g,t,38)
+  }
+  for(const [i,c] of q.families.entries()){
+    const x=(i%2?1:-1)*(40-12*Math.floor(i/2)),y=18+12*Math.floor(i/2)
+    awning(g,x,y,c)
+    worker(g,Math.round(x+12*sin(i+t*.02)),y+6,t*.13,false,c==='orc')
+  }
+  if(q.beds>tick)litter(g,0,5)
+}
+
+export function orchardGround(g:Brush,f:Frame,time:number,quiet:boolean){
+  const heart=f.basin!.journey!.heart!
+  const t=quiet?0:time
+  for(const q of heart.gardens.gardens){
+    const h=heart.homes.find(k=>k.town===q.town&&k.kind==='healer')
+    if(!h)continue
+    for(const [i,a] of q.trees.entries())if(visibility(f,0,a)){
+      g.save()
+      g.translate(a.x,a.y*TILT)
+      g.scale(2,2)
+      tree(g,0,0)
+      if(!quiet&&q.harvest!==undefined&&f.tick-q.harvest<100){
+        const u=1-(f.tick-q.harvest)/100
+        for(let n=0;n<4;n++){
+          const x=4*cos(i+9*n)+12*(1-u)*sin(i+n)
+          const y=-u*(14+8*sin(u*PI))
+          stamp(g,['..l.','ksyk','krrk','.kk.'],x,y,p)
+        }
+      }
+      g.restore()
+    }
+    if(q.camp&&visibility(f,0,q.camp))clinic(g,q,t,f.tick)
+    if(!visibility(f,0,h))continue
+    g.save()
+    g.translate(q.x,q.y*TILT)
+    g.scale(2,2)
+    staff(g,q,t,h.level,f.tick)
+    g.restore()
+  }
+}
+
+function iceFletcher(g:Brush,step:number,shot:boolean){
+  worker(g,-16,6,step)
+  stamp(g,['..kkkkkkk..','.kiwwwwwwk.','kijjjjjjjjk','kkkkkkkkkkk'],-21,-14,p)
+  if(!shot)for(let i=0;i<3;i++){
+    const x=i*2-24,top=-14-(i%2)*3
+    rect(g,p.d,x,top,1,15)
+    rect(g,'#75fdff',x-1,top,2,4)
+    rect(g,p.w,x,top,1,2)
+  }
+  stamp(g,['kk...','.yk..','..yk.','..kyk','...yk','...ok','...yk','..kyk','..yk.','.yk..','kk...'],-13,-6,p)
+}
+function freeze(g:Brush,f:Frame,quiet:boolean){
+  const ice=f.basin!.journey!.wealth?.frost.ice,a=ice?.mercy
+  if(!a||!ice||visibility(f,0,a)!==2)return
+  const age=f.tick-ice.at,d=a.x>MID.x?-1:1
+  if(age>120)return
+  g.save()
+  g.globalAlpha=Math.min(1,(120-age)/36)
+  g.translate(a.x,a.y*TILT)
+  g.scale(1.85*d,1.85)
+  iceFletcher(g,0,true)
+  g.restore()
+  if(quiet||age>84)return
+  g.save()
+  for(let i=0;i<5;i++){
+    const progress=Math.min(1,Math.max(0,(age-i*2)/31))
+    const x0=a.x-d*14,y0=a.y*TILT-4
+    const x1=MID.x+d*BANK*(i-2)/2,y1=ice.y*TILT+sin(i*3.8)*16
+    if(progress<1){
+      for(let k=0;k<10;k++){
+        const u=Math.max(0,progress-k*.013)
+        const x=x0+(x1-x0)*u,y=y0+(y1-y0)*u-67*sin(u*PI)
+        g.globalAlpha=1-k*.08
+        rect(g,k<2?p.w:'#68efff',x-2,y-2,5,5)
+      }
+    }else{
+      const life=(age-31-i*2)/45
+      g.globalAlpha=Math.max(0,1-life)
+      for(let k=0;k<8;k++){
+        const x=x1+cos(k*2.4)*32*life,y=y1+sin(k*2.4)*19*life-46*sin(life*PI)
+        rect(g,'#75fdff',x-1,y-6,3,13)
+        rect(g,p.w,x-4,y-1,9,3)
+      }
+    }
+  }
+  g.restore()
+}
+function team(g:Brush,m:Medic,t:number){
+  const moving=m.moving?t*.23:0
+  g.save()
+  g.translate(m.x,m.y*TILT)
+  g.scale(cos(m.dir)<0?-1.85:1.85,1.85)
+  oval(g,shade,0,0,m.lantern?16:9,3)
+  if(m.lantern){
+    if(!m.pine)for(let i=0;i<2;i++)wolf(g,-13-i*7,i?-13:12,moving+i,t)
+    wolf(g,0,0,moving,t)
+    worker(g,0,-10,moving,true)
+  }else{
+    if(m.quiver)iceFletcher(g,moving,false)
+    worker(g,0,0,moving,true)
+    rect(g,p.b,6,-24,1,25)
+    lantern(g,7,-20,t)
+  }
+  if(m.carrying!==undefined){
+    const x=m.lantern?-21:-15
+    rect(g,p.b,x,-3,-x,1)
+    if(!m.lantern)worker(g,-27,0,moving,true)
+    litter(g,x,-3)
+  }
+  g.restore()
+}
+function title(g:Brush,a:Vec,y:number,label:string){
+  g.save()
+  g.font='800 13px Barlow, "Microsoft YaHei", sans-serif'
+  g.textAlign='center'
+  g.strokeStyle=p.k
+  g.lineWidth=3
+  g.strokeText(label,a.x,a.y*TILT-y)
+  g.fillStyle=p.h
+  g.fillText(label,a.x,a.y*TILT-y)
+  g.restore()
+}
+export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
+  const b=f.basin!,heart=b.journey!.heart!,v=heart.gardens,t=quiet?0:time
+  freeze(g,f,quiet)
+  const deck=v.deck,city=b.journey!.walking
+  if(city&&deck&&city.hp&&visibility(f,0,city)===2){
+    const x=city.x,y=city.y*TILT
+    g.save()
+    g.translate(x,y)
+    g.scale(2,2)
+    for(const side of [-1,1]){
+      const dx=side*37
+      tree(g,dx,-64)
+      awning(g,dx,-50)
+      lantern(g,dx,-44,t)
+    }
+    stamp(g,sign,-4,-73,p)
+    for(let i=0;i<deck.doses;i++)stamp(g,['.ww.','khhk','khhk','.kk.'],i*5-7,-61,p)
+    g.restore()
+    if(deck.patient){
+      const a=quiet?1:Math.min(1,(f.tick-deck.patient.at)/57)
+      g.save()
+      g.translate(x+(deck.patient.x-x)*(1-a),y+(deck.patient.y*TILT-y)*(1-a)-108*a)
+      g.scale(2,2)
+      litter(g,0,0)
+      g.restore()
+    }
+  }
+  const first=b.frontier!.wagons.find(w=>w.flight&&w.ford===undefined)
+  if(first&&!heart.trial&&visibility(f,0,first)===2&&!(first.load<4)&&!heart.homes.some(h=>h.name==='Mira')){
+    const point={x:first.x+18,y:first.y+8}
+    g.save()
+    g.translate(point.x,point.y*TILT)
+    g.scale(1.45,1.45)
+    worker(g,0,0,first.stopped?0:t*.13)
+    g.restore()
+    title(g,point,33,'Mira')
+  }
+  for(const m of v.teams){
+    const h=heart.homes.find(k=>k.town===m.town&&k.kind==='healer')
+    if(!h||visibility(f,0,m)!==2)continue
+    const active=m.call||m.carrying!==undefined
+    if(m.call&&visibility(f,0,m.call)===2){
+      g.save()
+      g.translate(m.call.x,m.call.y*TILT)
+      g.scale(2,2)
+      litter(g,0,2)
+      stamp(g,sign,-4,-17+sin(t*.074)*3,p)
+      g.restore()
+    }
+    team(g,m,t)
+    if(active||dist2(m,f.heroes[0])<260**2)title(g,m,m.lantern?66:49,h.name)
+  }
+  const r=v.report
+  if(!r||visibility(f,0,r)!==2||quiet||f.tick-r.at>=76||r.what==='hurt'||r.what==='crossing')return
+  const u=(f.tick-r.at)/76
+  g.save()
+  g.globalAlpha=Math.min(1,(1-u)*4)
+  for(let i=0;i<13;i++){
+    const a=i*2.4+u
+    const x=r.x+cos(a)*u*104,y=r.y*TILT+sin(a)*u*68-56*sin(u*PI)
+    const c=i%3?p.h:p.g
+    rect(g,c,x-2,y-6,4,12)
+    rect(g,c,x-6,y-2,12,4)
+    rect(g,p.w,x-1,y-2,3,4)
+  }
+  g.restore()
+}
+
+export function orchardHint(f:Frame):string[]|undefined{
+  const heart=f.basin!.journey!.heart!,v=heart.gardens,hero=f.heroes[0]
+  const city=f.basin!.journey!.walking
+  if(v.deck&&city&&dist2(city,hero)<268**2){
+    const d=v.deck
+    return [say('Wandering Sanctuary','行走的圣所'),d.patient?say('Treating a fallen soldier','正在救治伤兵'):
+      d.saved!==undefined&&f.tick-d.saved<155?say('A veteran rejoins the ranks','老兵重返队伍'):
+      d.doses?say('Walk over the wounded · ','走近伤兵 · ')+d.doses+say(' remedies',' 份药剂'):
+      say('Return to an infirmary for medicine','回到医馆补充药剂')]
+  }
+  const h=(town:number)=>heart.homes.find(k=>k.kind==='healer'&&k.town===town)
+  for(const m of v.teams){
+    if(dist2(m,hero)>540**2||visibility(f,0,m)!==2)continue
+    const name=h(m.town)?.name
+    if(!name)continue
+    if(m.quiver)return [name+' · '+say('The last quiver','最后的冰箭'),say('The fletcher is opening an ice road','制箭师正要冻结河道')]
+    if(m.call||m.carrying!==undefined)return [
+      name+' · '+(m.lantern?say('Lantern Wolves','提灯狼骑'):say('Rescue party','救援队')),
+      m.carrying?say('Bringing '+m.carrying+' home','正在护送 '+m.carrying+' 回家'):
+        m.carrying!==undefined?say('Bringing the wounded home','护送伤员回家'):say('Racing to a fallen soldier','赶往伤员身边')]
+  }
+  const r=v.report
+  if(r&&f.tick-r.at<194&&dist2(r,hero)<550**2){
+    const note={
+      crossing:say('The bridge is out. Relief is coming.','桥已断，救援队正在赶来'),
+      ward:say('A field hospital opens on the bank','河岸野战医院开张'),
+      return:say((r.who??'A veteran')+' returns to the ranks',(r.who??'老兵')+' 重返战场'),
+      arrive:say((r.who??'')+' people found shelter here',(r.who??'')+' 人在此安家'),
+      heal:say('Orchard medicine restores the wounded','果园药剂治愈了伤员'),
+      hurt:say('The rescue team is under attack!','救援队遇袭！')
+    }
+    return [h(r.town)?.name??say('Sanctuary','庇护所'),note[r.what]]
+  }
+  const garden=v.gardens.find(q=>dist2(q,hero)<170**2)
+  if(garden){
+    const k=h(garden.town)
+    if(k)return [k.name+' · '+(k.level===3?say('Great Sanctuary','大庇护所'):say('Orchard infirmary','果园医馆')),
+      k.deeds>0?say(k.deeds+' deeds · ',k.deeds+' 次善举 · ')+
+        (k.student?say('Apprentice ','学徒 ')+k.student:say('Village healer','村医')):
+        say('Fruit becomes medicine','水果可制成药剂')]
+  }
+}

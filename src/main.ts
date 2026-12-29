@@ -28,6 +28,11 @@ import { preview } from './view/insight'
 import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
+import {worldTrial} from './game/worldTrial'
+import {encounter} from './view/worldRelics'
+import {heartTrial} from './game/heart'
+import {wealthTrial} from './game/wealth'
+import {roadTrial,winch} from './game/crossing'
 import {armyTrial,deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
@@ -85,7 +90,7 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
+      (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
        id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
@@ -188,6 +193,21 @@ const controls = new Controls(field, {
       // panel and spending a combat action with the same keypress.
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
+    }
+    if((key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
+      if(!repeat&&!hud.skills?.key(key))engineMessage({type:'barter',round})
+      return true
+    }
+    if(key==='KeyF'&&!room&&frame?.basin&&winch(frame.heroes[0],frame.basin)&&encounter(frame)!=='relic'){
+      if(!repeat)engineMessage({type:'crossing',round})
+      return true
+    }
+    if(key==='KeyF'&&!room&&frame?.basin?.journey&&!frame.basin.journey.ready){
+      const action=encounter(frame)
+      if(action){
+        if(!repeat)engineMessage({type:'encounter',round,action})
+        return true
+      }
     }
     if(!room && frame?.basin?.journey?.diaspora && /^(Digit|Numpad)[90]$/.test(key)){
       if(!repeat)engineMessage({type:'guilds',round,lead:key.endsWith('0')})
@@ -483,6 +503,7 @@ function rebuildHud() {
   hud.build(side, size, !room)
   command.mount(!room && !!growth)
   if (!room && growth) {
+    if(hud.armory)hud.armory.bestow=(id,serial)=>engineMessage({type:'bestow',round,id,serial})
     hud.wear=(slot,item)=>engineMessage({type:'equip',round,slot,item})
     for (const panel of ['office', 'lineage', 'legends', 'armory'] as const) {
       const picker = hud[panel]
@@ -584,6 +605,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
+  if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   sound.frame(f, side)
   if (f.outcome !== null) {
     finalPacket = reconnect
@@ -664,6 +686,8 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   library.begin()
   sound.reset()
   world.reset(side, !size)
+  if(trial && worldTrial(trial))world.zoomBy(trial==='five'||trial==='sunbird'?.27:trial==='bequest'?.1:-.1)
+  if(trial && heartTrial(trial))world.zoomBy(trial==='assembly'?.34:trial==='hunt'||trial==='rival'?.16:-.12)
   if(trial && deadTrial(trial))world.zoomBy(trial==='siege'||trial==='black'?.16:.34)
   if(trial && formationTrial(trial))world.zoomBy(trial==='line'||trial==='wings'?.45:.35)
   rebuildHud()
@@ -1208,7 +1232,7 @@ document.addEventListener('click', (e) => {
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
-        const key=trial && armyTrial(trial)?'army':trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
+        const key=trial && worldTrial(trial)?'world':trial && heartTrial(trial)?'heart':trial && wealthTrial(trial)?'wealth':trial && roadTrial(trial)?'road':trial && armyTrial(trial)?'army':trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
         history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
       }
@@ -1311,7 +1335,7 @@ function openInvite() {
 }
 window.addEventListener('hashchange', openInvite)
 const params = new URLSearchParams(location.search)
-trial = !location.hash ? chooseTrial(params.get('army')??params.get('gods')??params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
+trial = !location.hash ? chooseTrial(params.get('world')??params.get('heart')??params.get('wealth')??params.get('road')??params.get('army')??params.get('gods')??params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
 if(trial)setup('solo')
 else {
   draw()

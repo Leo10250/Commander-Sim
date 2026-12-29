@@ -177,10 +177,26 @@ function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,dr
   if(!v?.aboard || tick-boarded>33){
     if(v?.aboard)crewman(g,0,56,p,'hero',0)
   }
-  if(v?.families)for(let j=0;j<Math.min(6,v.families.load);j++){
-    const u=(j-2.5)*6
-    if(tick-v.families.boarding<45)continue
-    crewman(g,u,60,p,'child',0)
+  // With each household the two shoulders grow a little farther out.
+  // The new roofs keep the colours of the town that sent the families.
+  if(v?.families && tick-v.families.boarding>=38){
+    const q=v.families,colors=tincture[q.culture]
+    const n=Math.min(4,Math.ceil(q.load/7))
+    for(let i=0;i<n;i++){
+      const side=i%2?1:-1,x=side*(52+(i>>1)*15),y=58+(i>>1)*4
+      rod(g,ink,4,x,y,side*35,73)
+      rod(g,copper,2,x,y,side*35,72)
+      slab(g,x-9,y,18,4,copper,brass,iron)
+      stamp(g,[
+        '.......k.......','......kgk......','.....kgwgk..kk.','....kgttrgkkdk.',
+        '...kgtrrrrgkdk.','..kgtrrrdrrgkk.','.kgtrrrrddrrgk.','kgggggggggggggk',
+        '.kdmmdmmmdmmdk.','.kdgwdddddgwdk.','.kgggddkddgggk.','.kdddddkkddddk.',
+        '.kdddddkkddddk.','.kkkkkkkkkkkkk.'
+      ],x-7,y-14,{k:ink,g:brass,w:white,t:colors[3],r:colors[2],d:colors[1],m:snow})
+      if(i===0)pennant(g,x-5,y-11,colors,a)
+      crewman(g,x+side*6,y-1,colors,'child',0)
+    }
+    for(let j=0;j<Math.min(6,q.load);j++)crewman(g,(j-2.5)*6,60,colors,'child',0)
   }
   for(let i=-46;i<=46;i+=9){
     slab(g,i-3,63,7,6,stone,light,ash)
@@ -361,6 +377,8 @@ export function walkingHint(f:Frame):string[]|undefined{
   }
   const crew=v.crew.filter(p=>p.hp).length
   const town=v.families && f.basin?.frontier?.towns[v.families.to]
+  if(v.families?.waiting)return [say(`${v.families.load} aboard · ${v.families.waiting} waiting`,`已登城 ${v.families.load} 人 · 等候 ${v.families.waiting} 人`),
+    v.aboard?say('Hold the gate · 5  Auto rescue','守住城门 · 5  自动救援'):say('Defend the boarding ramp','保护登城的居民')]
   const route=town?say(`${v.families!.load} refugees to ${townName(town)}`,`${v.families!.load} 名难民 → ${townName(town)}`):
     v.trail && dist2(v,v.trail)>78**2?say('Approach to take refugees aboard','靠近接应难民'):
     v.saved!==undefined&&f.tick-v.saved<200?say('Families settled','难民已安置'):
@@ -433,6 +451,17 @@ function aftershock(g:Brush,p:Vec,r:number,t:number,c:string,quiet:boolean){
 }
 function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
   const p=herald(v)
+  const ramp=v.families?.last!==undefined && v.cues.find(c=>c.kind==='ferry'&&c.passengers&&!c.landing)
+  if(ramp&&v.hp){
+    const x=v.x+(ramp.from.x<v.x?-1:1)*63,y=v.y*TILT-144
+    const u=ramp.from.x,w=ramp.from.y*TILT
+    rod(g,ink,16,u,w,x,y);rod(g,iron,12,u,w,x,y)
+    for(let i=0;i<=17;i++){
+      const t=i/17,a=u+(x-u)*t,b=w+(y-w)*t
+      rect(g,copper,a-7,b,15,5);rect(g,brass,a-6,b,13,1)
+      if(i%4===0)for(const s of [-1,1])glint(g,a+s*8,b-2,gold,2)
+    }
+  }
   for(const c of v.cues){
     const n=tick-c.at
     if(n<0 || !c.live)continue
@@ -480,14 +509,21 @@ function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
       }
     }
     if(kind==='ferry'||kind==='sail'){
-      const boarding=kind==='sail'?v.aboard:!!v.families || c.seat!==undefined
+      const boarding=kind==='sail'?v.aboard:!c.landing
       const count=kind==='ferry'&&c.seat===undefined?r:1
       const end=boarding?v:to
       for(let i=0;i<count;i++){
-        const u=sat(t*1.3-i*.3/count)
-        const x=from.x+(end.x-from.x)*u+(i-(count-1)*.5)*9
-        const y=(from.y+(end.y-from.y)*u)*TILT-151*(boarding?u:1-u)-sin(u*PI)*32
-        crewman(g,x,y,p,kind==='sail'?'hero':'child',sin(u*22))
+        const u=sat(t*1.65-i*.65/count)
+        if(c.passengers && (u===0||u===1))continue
+        const line=ramp && c.passengers && boarding
+        const sidestep=line?(from.x<v.x?-1:1)*63*u:(i%9-(Math.min(9,count)-1)*.5)*11
+        const x=from.x+(end.x-from.x)*u+sidestep
+        const y=(from.y+(end.y-from.y)*u)*TILT-144*(boarding?u:1-u)-sin(u*PI)*(line?0:32)
+        g.save()
+        g.translate(round(x),round(y))
+        if(c.passengers)g.scale(1.7,1.7)
+        crewman(g,0,0,c.passengers?tincture[c.passengers]:p,kind==='sail'?'hero':'child',quiet?0:sin(u*22))
+        g.restore()
       }
     }
   }

@@ -46,6 +46,10 @@ export class Stand {
     return power>0?j.iron.protect(body,power,from):0
   }
   guards(id:number){return this.companies.get(id)?.bodies.filter(m=>m.hp)??[]}
+  defenders(id:number){
+    const rank=this.guards(id)
+    return rank.concat(this.b.journey?.guilds?.residents(id)??[])
+  }
   active(id:number){return this.companies.has(id)}
 
   get challenge(){
@@ -62,6 +66,7 @@ export class Stand {
   raise(t:FrontierTown,friendly:boolean,toward:Vec,challenged=false){
     if(t.site<0 || t.orcs || this.settled.has(t.id) || this.b.journey?.unliving?.occupied(t))return
     const {b}=this, current=this.companies.get(t.id)
+    if(!friendly)b.journey?.guilds.challenge(t)
     if(current){
       if(friendly || !current.friendly)return
       current.friendly=false

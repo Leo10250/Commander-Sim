@@ -7,10 +7,12 @@ import type { HarvestTrial } from './warTrial'
 import { machine, TYPES, type Kind, type Mob, type Structure } from './content'
 import { Button, FIELD, clamp, dist2, facing, type Fighter, type Input, type Vec } from './model'
 import { ground } from './raids'
-import { waypoint } from './map'
+import { arms } from './diaspora'
 
-export type Hardware='mother'|'probe'|'sentinel'|'cage'|'harvester'|'forge'|'relay'|'walker'|'drone'|'wyrm'
-type Salvage=Vec & {id:number; owner?:number}
+export type Hardware='mother'|'probe'|'sentinel'|'cage'|'harvester'|'forge'|'relay'|'walker'|'drone'|'wyrm'|'yard'
+type Blueprint='wyrm'|'sentinel'
+type Salvage=Vec & {id:number; owner?:number; design?:Blueprint}
+type Trait='shield'|'repair'|'scorch'
 type Victim=Infantry|Fighter
 type Cycle='scan'|'shot'|'shock'|'lock'|'lift'|'fuse'|'pulse'|'scorch'|'guard'|'split'|'mend'|'sever'|'build'|'freedom'|'spark'|'reflect'|'recall'
 export type Pulse=Vec & {kind:Cycle; at:number; wind:number; life:number; to:Vec; r:number; id:number; friendly?:boolean; role?:Hardware; product?:Hardware}
@@ -18,24 +20,26 @@ type Prisoner={kind:Kind; slot?:number; serial?:number; name?:string; from?:numb
 export type Machine=Mob & {
   role:Hardware; born:number; ally:boolean; loaded?:boolean; cast?:Pulse; prisoner?:Prisoner
   origin:'fleet'|'forge'; tag?:number; ruptured?:number; shield?:number; leg?:number
+  learned?:Trait; drake?:boolean; stores?:{stock:number;design?:Blueprint;known?:boolean}
 }
 export type HarvestView={
   mother:Machine; forge:Machine; machines:Machine[]; wrecks:Salvage[]; effects:Pulse[]
   stock:number; delivered:number; level:number; stolen:number; freed:number; foundry:boolean
   fleet:boolean; liberated:boolean; mode:'escort'|'guard'|'hunt'
+  gate?:Vec & {home:Vec; open:boolean}; design?:Blueprint
   discovered:boolean; trail?:Vec; flight?:number; marked?:Vec; last?:{kind:string;at:number}
 }
-type Job={ready:number; destination:Vec; tow?:Salvage; prey?:Victim; life?:number; carried?:boolean; town?:number; build?:Hardware}
+type Job={ready:number; destination:Vec; tow?:Salvage; prey?:Victim; life?:number; carried?:boolean; town?:number; build?:Hardware; takeoff?:Vec; repairAt?:number}
 
 const copy=(p:Vec)=>({x:p.x,y:p.y})
 const ahead=(p:Vec,a:number,d:number)=>({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d})
 const offset=(p:Vec,x:number,y:number)=>({x:p.x+x,y:p.y+y})
 const life=(v:Victim)=>'formation' in v?v.serial:v.life
 const health:Record<Hardware,number>={mother:890,forge:645,cage:87,harvester:254,probe:94,sentinel:226,drone:86,
-  walker:325,relay:115,wyrm:404}
+  walker:325,relay:115,wyrm:404,yard:246}
 const airborne=(k:Hardware)=>k==='probe'||k==='harvester'||k==='drone'||k==='wyrm'
-const fixed=(k:Hardware)=>k==='mother'||k==='cage'||k==='forge'||k==='relay'
-const iron=(k:Hardware)=>k==='forge'||k==='walker'||k==='relay'||k==='drone'
+const fixed=(k:Hardware)=>k==='mother'||k==='cage'||k==='forge'||k==='relay'||k==='yard'
+const iron=(k:Hardware)=>k==='forge'||k==='walker'||k==='relay'||k==='drone'||k==='yard'
 
 // Each ship is also a real traveller in the local battle. The small private
 // job table keeps references to carried bodies out of the render snapshots.
@@ -47,6 +51,7 @@ export class Harvesters {
   private ruins=new WeakSet<Structure>()
   private immune=new WeakMap<Victim,number>()
   private delivery=new Map<number,number>()
+  private escapees=new Map<Infantry,number>()
   private reflected:Pulse[]=[]
   private strafes:Pulse[]=[]
   private markedAt=0
@@ -116,6 +121,17 @@ export class Harvesters {
     // A ruined workshop provides the first material. Every subsequent
     // haul must come from actual fallen machinery or destroyed structures.
     for(let i=0;i<6;i++)this.debris(ground(this.b,ahead(work,i*2.4,140+i*31)))
+    // A second crash site gives the workers somewhere to expand. Only
+    // wreckage starts here. The yard needs a surviving drone to reach it.
+    const roll=stream(this.b.worldSeed^0xb179)
+    for(let i=0;i<30;i++){
+      const p=ahead(work,roll()*6.28,690)
+      if(p.x<240||p.x>FIELD.width-240||p.y<240||p.y>FIELD.height-240||Math.abs(p.x-MID.x)<280||
+        dist2(p,site)<650**2||dist2(p,this.h)<890**2||
+        [...wildPlaces(),...this.b.sites].some(t=>dist2(t,p)<310**2))continue
+      for(let n=0;n<5;n++)this.debris(ahead(p,n*2.4,44+n*17))
+      break
+    }
   }
   private raid(at:Vec){
     if(!this.view.mother?.hp)return
@@ -123,17 +139,17 @@ export class Harvesters {
     this.job(m).destination=copy(at)
     this.spawn('probe',offset(at,93,66))
   }
-  debris(at:Vec){
+  debris(at:Vec,design?:Blueprint){
     const list=this.view.wrecks
     if(list.length>=54){
       const i=list.findIndex(w=>!w.owner)
       if(i<0)return
       list.splice(i,1)
     }
-    list.push({...copy(at),id:++this.serial})
+    list.push({...copy(at),id:++this.serial,design})
   }
   private walk(m:Machine,p:Vec,speed:number){
-    const end=airborne(m.role)?p:waypoint(m,p,this.b.freeze),d=Math.sqrt(dist2(end,m))
+    const end=airborne(m.role)?p:this.b.navigation.roam(m,p),d=Math.sqrt(dist2(end,m))
     if(d<=1)return
     m.dir=facing(m,end)
     const q=ahead(m,m.dir,Math.min(d,speed/30))
@@ -142,7 +158,9 @@ export class Harvesters {
   }
   private allyRank(kind:Kind,p:Vec){
     const j=this.b.journey!
-    if(!j.join(p,kind)){
+    const slot=this.b.teams[0].muster!.entered
+    if(j.join(p,kind))return this.b.units(0)[slot]
+    if(kind!=='fireDrake'){
       if(!j.schools.includes(kind))j.schools.push(kind)
       this.b.teams[0].points+=7
     }
@@ -158,23 +176,41 @@ export class Harvesters {
     const c=m.prisoner
     if(!c)return
     delete m.prisoner
+    let rescued:Infantry|undefined
     if(c.slot===undefined){
       if(c.from!==undefined){
         const t=this.b.frontier!.towns[c.from]
         t.population++
         if(this.nearby(m)||this.view.forge.ally)this.b.journey!.win(t)
       }
-      this.allyRank(c.kind,ground(this.b,copy(m)))
+      rescued=this.allyRank(c.kind,ground(this.b,copy(m)))
     }else{
       const u=this.b.units(0)[c.slot]
       if(!u?.hp||u.serial!==c.serial)return
+      rescued=u
       delete u.captive
       u.stun=0
       u.hp=TYPES[u.kind].hp
-      this.immune.set(u,this.now+900)
       this.b.constrain(u,0)
     }
-    this.view.freed++
+    const v=this.view
+    if(rescued)this.immune.set(rescued,this.now+900)
+    if(v.gate&&dist2(v.mother,m)<330**2){
+      v.gate.open=true
+      if(rescued)this.escapees.set(rescued,rescued.serial)
+    }
+    // The captive drake fights its way out, even if no army slot is
+    // available. A full company gets an independent airborne escort.
+    if(c.kind==='fireDrake'){
+      if(!rescued)this.spawn('wyrm',m,true,'fleet').drake=true
+      for(const guard of v.machines){
+        if(guard===m||guard.ally||!guard.hp||guard.role==='cage'||dist2(guard,m)>340**2)continue
+        const jet=this.emit('scorch',m,guard,0,44,51)
+        jet.friendly=true
+        this.b.wild.damage(guard,137,0,false,true,undefined,false,false,m)
+      }
+    }
+    v.freed++
     this.emit('freedom',m,this.h,0,53,88).friendly=true
     this.news('rescue',m)
   }
@@ -221,8 +257,10 @@ export class Harvesters {
       if(m.role!=='relay'){
         const q=this.spawn(m.role,m,true,'forge')
         q.hp=Math.max(m.hp,m.max*.62)
-        if(m===f){
-          v.forge=q
+        q.learned=m.learned
+        if(m===f||m.role==='yard'){
+          if(m===f)v.forge=q
+          q.stores=m.stores
           if(build && cast){
             this.job(q).build=build
             this.start(q,'build',cast.to,Math.max(12,cast.at+cast.wind-this.now),cast.r)
@@ -254,6 +292,7 @@ export class Harvesters {
         if(!s.hp)continue
         if(ship && s.role==='harvester')this.cease(s)
         if((ship && s.role==='cage')||(!ship&&s.role==='relay')){
+          this.cease(s)
           this.setFree(s)
           s.hp=0
           this.retire(s)
@@ -267,11 +306,16 @@ export class Harvesters {
       }
       this.news(ship?'freedom':'ruins',m)
     }
+    if(m.stores){
+      for(let i=0;i<m.stores.stock;i++)this.debris(ahead(m,i*2.4,43),i?undefined:m.stores.design)
+      this.emit('split',m,m,0,46,106)
+    }
     if(m.role==='walker'){
       this.emit('split',m,m,0,36,95)
       if(v.forge.hp)for(const s of [-1,1])this.spawn('drone',offset(m,s*35,0),m.ally)
     }
-    if(m.role!=='cage'&&m.role!=='drone')this.debris(m)
+    if(m.role!=='cage'&&m.role!=='drone'&&!m.drake)
+      this.debris(m,m.role==='wyrm'||m.role==='sentinel'?m.role:undefined)
     this.emit('spark',m,m,0,27,m.max>300?78:31)
   }
   damage(body:Mob,amount:number,from:Vec,interrupt:boolean,projectile=false){
@@ -280,6 +324,14 @@ export class Harvesters {
     if(interrupt && ['harvester','probe','drone','sentinel'].includes(m.role)){
       this.cease(m)
       m.shield=0
+    }
+    if(m.role==='sentinel'&&m.learned==='shield'&&!interrupt){
+      const cover=this.view.machines.find(q=>q!==m&&q.hp&&q.ally===m.ally&&q.role==='sentinel'&&
+        (q.shield??0)>this.now&&dist2(q,m)<191**2)
+      if(cover){
+        this.emit('mend',cover,m,0,20,54)
+        amount*=.37
+      }
     }
     if(m.role==='forge'||m.role==='mother'){
       const pylon=m.role==='forge'?'relay':'cage'
@@ -312,6 +364,7 @@ export class Harvesters {
     job.life=life(p)
     job.carried=true
     if('back' in p){
+      job.takeoff=copy(p)
       this.view.flight=m.id
       p.act='idle'
       p.time=0
@@ -356,6 +409,10 @@ export class Harvesters {
     }
     if(!this.canRide())return
     const device=panel(v,h)
+    if(v.gate?.open&&device?.role!=='cage'&&dist2(h,v.gate)<76**2){
+      this.escape(v.gate.home)
+      return
+    }
     if(!device)return
     if(device.role==='forge'){
       if(!v.machines.some(m=>m.hp&&m.role==='relay'))this.bindForge()
@@ -365,6 +422,25 @@ export class Harvesters {
     }else if(device.role==='cage')this.b.wild.damage(device,device.hp,0,true,true)
   }
 
+  private escape(home:Vec){
+    const h=this.h,v=this.view
+    this.emit('freedom',v.mother,home,0,51,132).friendly=true
+    Object.assign(h,ground(this.b,copy(home)))
+    h.invuln=1.7
+    this.immune.set(h,this.now+600)
+    let i=0
+    for(const [u,id] of this.escapees){
+      if(!u.hp||u.serial!==id||u.captive||dist2(u,v.mother)>475**2)continue
+      Object.assign(u,ground(this.b,ahead(h,2.4*i++,52)))
+    }
+    for(const m of v.machines)if(m.drake&&dist2(m,v.mother)<475**2)Object.assign(m,offset(h,58,-48))
+    this.escapees.clear()
+    delete v.gate
+    const beam=this.emit('freedom',v.mother,h,0,49,116)
+    Object.assign(beam,copy(h))
+    beam.friendly=true
+    this.news('escaped',h)
+  }
   private imprison(p:Prisoner,ship:Machine){
     const v=this.view,mother=v.mother
     const doors=[[-129,-91],[129,-91],[0,-253],[-202,12],[202,12]]
@@ -379,10 +455,13 @@ export class Harvesters {
     }
     v.stolen++
     this.emit('build',ship,cell,0,56,75).product='cage'
-    // A live specimen gives the fleet a new escort. A captured flying
-    // beast produces a metal copy, with its own sweeping fire attack.
-    const copyWing=p.kind==='dragon'||p.kind==='fireDrake'
-    this.spawn(copyWing?'wyrm':'sentinel',offset(cell,0,-81),false,'fleet')
+    // Keep the live specimen inside the scanner until the copy finishes.
+    // A timely rescue destroys the template and cancels the entire build.
+    const beast=p.kind==='dragon'||p.kind==='fireDrake'
+    const healer=TYPES[p.kind].attack==='heal'||p.kind==='graveKnight'
+    cell.learned=beast?'scorch':healer?'repair':'shield'
+    this.start(cell,'build',ground(this.b,offset(cell,0,-81)),281,47)
+    cell.cast!.product=beast?'wyrm':'sentinel'
     if(p.slot!==undefined)v.last={at:this.now,kind:'taken'}
     else this.news('taken',cell)
   }
@@ -409,7 +488,11 @@ export class Harvesters {
     if(!p){
       if(prisoner)this.imprison(prisoner,m)
     }else if('back' in p){
-      Object.assign(p,ground(this.b,door))
+      // Land on the prison deck next to a real occupied pod. One trip
+      // back is available for the people you manage to break out.
+      v.gate={...door,home:job.takeoff!,open:!v.machines.some(q=>q.hp&&q.role==='cage')}
+      this.escapees.clear()
+      Object.assign(p,ground(this.b,offset(v.mother,55,97)))
       this.emit('freedom',m,p,0,47,94)
       this.news('landed',p)
     }else{
@@ -435,7 +518,10 @@ export class Harvesters {
         if(t.population<=5||t.orcs)return this.cease(m)
         if(this.now<c.at+c.wind)return
         t.population--
-        m.prisoner={kind:({forge:'rifle',orchard:'healer',orc:'orcHunter',raider:'outrider'} as const)[t.culture],from:t.id}
+        // A raid on a mixed settlement can hand its new craft to the fleet.
+        const workshop=this.b.journey!.guilds.house(t.id)
+        const local=({forge:'rifle',orchard:'healer',orc:'orcHunter',raider:'outrider'} as const)[t.culture]
+        m.prisoner={kind:workshop?.established?arms[workshop.unit]:local,from:t.id}
         this.delivery.set(t.id,this.now+3600)
         job.carried=m.loaded=true
         this.start(m,'lift',t,34,42)
@@ -468,8 +554,26 @@ export class Harvesters {
     this.walk(m,ahead(job.destination,this.now/168,61),105)
   }
   private scavenge(m:Machine){
-    const v=this.view,j=this.job(m),mill=v.forge
-    if(!mill.hp)return
+    const v=this.view,j=this.job(m)
+    const yard=v.machines.find(q=>q.role==='yard'&&q.hp)
+    const source=j.tow??m
+    const mill=yard&&(!v.forge.hp||dist2(source,yard)<dist2(source,v.forge))?yard:v.forge
+    if(!mill.hp){
+      if(j.tow)this.cease(m)
+      return
+    }
+    if(m.cast?.product==='yard'&&j.tow){
+      if(this.now<m.cast.at+m.cast.wind)return
+      const shop=this.spawn('yard',m.cast.to,m.ally)
+      shop.stores={stock:0,design:j.tow.design}
+      this.emit('spark',shop,shop,0,51,89)
+      v.wrecks=v.wrecks.filter(q=>q!==j.tow)
+      delete j.tow
+      delete m.loaded
+      delete m.cast
+      j.ready=this.now+20
+      return
+    }
     if(!j.tow && this.now>=j.ready){
       const haul=v.wrecks.filter(q=>!q.owner).sort((a,b)=>dist2(a,m)-dist2(b,m))[0]
       if(haul){j.tow=haul;haul.owner=m.id}
@@ -480,6 +584,16 @@ export class Harvesters {
       if(dist2(m,j.tow)<23**2){
         m.loaded=true
         this.emit('mend',m,j.tow,0,20,19)
+        if(v.delivered>=4&&!yard&&dist2(m,mill)>450**2&&
+          !v.machines.some(q=>q.cast?.product==='yard')&&
+          v.wrecks.some(w=>w!==j.tow&&dist2(w,m)<285**2)){
+          const site=ground(this.b,ahead(m,facing(mill,m),77))
+          if(!this.b.frontier!.towns.some(t=>dist2(site,t)<158**2)){
+            Object.assign(j.tow,offset(m,0,19))
+            this.start(m,'build',site,159,68)
+            m.cast!.product='yard'
+          }
+        }
       }
     }else{
       this.walk(m,mill,104)
@@ -489,9 +603,13 @@ export class Harvesters {
         v.wrecks=v.wrecks.filter(w=>w!==scrap)
         delete j.tow
         delete m.loaded
-        v.stock++
-        v.delivered++
-        v.level=v.delivered>=6?3:v.delivered>=2?2:1
+        const stores=mill.stores??v
+        stores.stock++
+        if(scrap.design)stores.design=scrap.design
+        if(mill===v.forge){
+          v.delivered++
+          v.level=v.delivered>=6?3:v.delivered>=2?2:1
+        }
         this.emit('mend',mill,m,0,42,57)
         if(mill.hp<mill.max)mill.hp=Math.min(mill.max,mill.hp+16)
         j.ready=this.now+36
@@ -499,17 +617,19 @@ export class Harvesters {
     }
   }
   private fabricate(m:Machine){
-    const v=this.view,j=this.job(m)
-    if(!m.cast && v.stock>=2 && this.now>=j.ready){
+    const v=this.view,j=this.job(m),stores=m.stores??v
+    if(!m.cast && stores.stock>=2 && this.now>=j.ready){
       const active=v.machines.filter(q=>q.hp&&q.origin==='forge')
       if(active.length>=14)return
       const p=ground(this.b,ahead(m,(v.delivered*2.4+1)%6,142))
-      j.build=v.level===3?'wyrm':'walker'
+      j.build=stores.design??(m===v.forge&&v.level===3?'wyrm':'walker')
+      delete stores.design
       this.start(m,'build',p,135,58)
       m.cast!.product=j.build
-      v.stock-=2
+      stores.stock-=2
     }else if(m.cast && this.now>=m.cast.at+m.cast.wind){
       const product=this.spawn(j.build!,m.cast.to,m.ally,'forge')
+      if(product.role==='sentinel')product.learned='shield'
       this.emit(m.ally?'freedom':'spark',product,m.cast.to,0,49,55)
       j.ready=this.now+62
       delete m.cast
@@ -539,7 +659,7 @@ export class Harvesters {
     for(const h of this.b.game.heroes)add(h)
     this.b.game.army.nearby(m,r,add)
     for(const p of this.b.creatures)add(p)
-    if(!m.ally && this.view.forge.ally)for(const p of this.view.machines)if(p.ally)add(p)
+    if(!m.ally)for(const p of this.view.machines)if(p.ally)add(p)
     return target
   }
   private blast(m:Machine,c:Pulse){
@@ -568,6 +688,17 @@ export class Harvesters {
   }
   private fight(m:Machine){
     const j=this.job(m),v=this.view
+    if(m.learned==='repair'&&this.now>=(j.repairAt??0)){
+      const scrap=v.wrecks.find(q=>!q.owner&&q.design&&dist2(q,m)<289**2)
+      if(scrap&&v.machines.filter(q=>q.origin==='fleet').length<14){
+        const copy=this.spawn(scrap.design!,scrap,m.ally,'fleet')
+        copy.hp=copy.max*.6
+        this.emit('mend',m,copy,0,56,51)
+        this.emit('spark',copy,copy,0,40,63)
+        v.wrecks.splice(v.wrecks.indexOf(scrap),1)
+        j.repairAt=this.now+264
+      }
+    }
     if(m.role==='walker'&&m.hp<m.max*.33 && m.ruptured===undefined){
       m.ruptured=this.now
       this.start(m,'fuse',m,124,147)
@@ -599,7 +730,8 @@ export class Harvesters {
     const prisoner=hunt?v.machines.find(q=>q.hp&&q.role==='cage'&&q.prisoner?.slot!==undefined):undefined
     const anchor=m.ally?(hunt?prisoner??v.mother:v.mode==='guard'?v.forge:this.h):
       m.role==='probe'?v.machines.find(s=>s.hp&&s.role==='harvester')??v.mother:
-      m.origin==='forge'?v.forge:v.mother
+      m.origin==='forge'?(v.machines.find(q=>q.hp&&q.role==='yard'&&
+        (!v.forge.hp||dist2(q,m)<dist2(v.forge,m)))??v.forge):v.mother
     const target=prisoner&&dist2(prisoner,m)<381**2?prisoner:this.seek(m,m.role==='mother'?363:381)
     const distance=dist2(anchor,m)
     if(target && (fixed(m.role)||!m.ally||distance<600**2||dist2(target,m)<158**2)){
@@ -643,7 +775,9 @@ export class Harvesters {
     const rescue=v.machines.find(m=>m.hp&&((m.tag??-1)>=0 || m.prisoner?.slot!==undefined))
     const forge=v.foundry && v.forge.hp && !v.forge.ally
     const sky=v.fleet && v.mother.hp
-    const target=rescue??(sky&&(!forge||dist2(h,v.mother)<dist2(h,v.forge))?v.mother:
+    const yard=v.machines.find(q=>q.hp&&q.stores?.known)
+    const target=rescue??(yard&&(!v.forge.hp||dist2(h,yard)<360**2)?yard:
+      sky&&(!forge||dist2(h,v.mother)<dist2(h,v.forge))?v.mother:
       forge||v.forge.ally&&v.forge.hp?v.forge:undefined)
     v.trail=target&&copy(target)
   }
@@ -652,6 +786,10 @@ export class Harvesters {
     const v=this.view,b=this.b
     if(v.effects.length)v.effects=v.effects.filter(e=>this.now<e.at+e.wind+e.life)
     if(v.marked&&this.now-this.markedAt>180)delete v.marked
+    if(v.gate&&!this.nearby(v.mother,505)){
+      delete v.gate
+      this.escapees.clear()
+    }
     for(const queue of [this.reflected,this.strafes]){
       while(queue.length&&this.now>=queue[0].at+queue[0].wind){
         const c=queue.shift()!
@@ -659,7 +797,7 @@ export class Harvesters {
         if(actor?.hp)this.blast(actor,c)
       }
     }
-    if(this.now%30===0&&v.forge.hp){
+    if(this.now%30===0&&(v.forge.hp||v.machines.some(m=>m.role==='yard'&&m.hp))){
       for(const p of b.buildings){
         if(p.hp){this.ruins.delete(p);continue}
         if(!p.vacant&&!this.ruins.has(p)){this.ruins.add(p);this.debris(p)}
@@ -667,6 +805,7 @@ export class Harvesters {
     }
     for(const m of [...v.machines]){
       if(!m.hp)continue
+      if(m.stores&&(m.ally||this.nearby(m,460)))m.stores.known=true
       if(this.nearby(m,460)){
         if(m.origin==='forge')v.foundry=true
         else v.fleet=true
@@ -679,17 +818,24 @@ export class Harvesters {
       }
       switch(m.role){
         case 'relay':break
-        case 'forge':this.fabricate(m);break
+        case 'yard':case 'forge':this.fabricate(m);break
         case 'drone':this.scavenge(m);break
         case 'harvester':if(v.mother.hp)this.harvest(m);else this.fight(m);break
         case 'cage':{
           const s=m.prisoner
-          if(s?.slot===undefined)break
-          const u=b.units(0)[s.slot]
-          if(!u.hp||u.serial!==s.serial){delete m.prisoner;m.hp=0;break}
-          u.stun=.21
-          u.moving=false
-          Object.assign(u,copy(m))
+          if(s?.slot!==undefined){
+            const u=b.units(0)[s.slot]
+            if(!u.hp||u.serial!==s.serial){delete m.prisoner;m.hp=0;break}
+            u.stun=.21
+            u.moving=false
+            Object.assign(u,copy(m))
+          }
+          if(m.cast?.product&&s&&this.now>=m.cast.at+m.cast.wind){
+            const copy=this.spawn(m.cast.product,m.cast.to,false,'fleet')
+            copy.learned=m.learned
+            this.emit('spark',copy,copy,0,39,69)
+            delete m.cast
+          }
           break
         }
         default:this.fight(m)

@@ -59,11 +59,24 @@ export class Sorties {
       if(k)k.shield=until
     }
   }
-  private enemies(p:Vec,r:number,side?:Side){
+  private enemies(p:Vec,r:number,side?:Side,k?:Kin){
     const b=this.b,result:WarTarget[]=[]
+    const march=k?.march
+    if(k?.resident){
+      // A free town protects its own gates without attacking passing armies.
+      return b.creatures.filter(m=>m.hp&&dist2(m,p)<r*r&&
+        (m.undead&&!m.undead.ally||m.hardware||b.frontier?.horde?.destination(m)===k.town))
+    }
     for(const h of b.game.heroes)if(h.side!==side&&h.hp&&!h.back&&dist2(h,p)<r*r&&
       (h.side||this.j.harvest.flight===undefined))result.push(h)
     b.game.army.nearby(p,r,u=>{if(u.hp&&!u.captive)result.push(u)},side===undefined?undefined:side===0?1:0)
+    if(march!==undefined){
+      const t=b.frontier!.towns[march]
+      if(!t.orcs){
+        const militia=t.wild<0?this.j.stand.defenders(t.id):b.wild.militia(t.wild)
+        for(const m of militia)if(m.hp&&dist2(m,p)<r*r)result.push(m)
+      }
+    }
     const horde=b.frontier?.horde
     for(const m of b.creatures){
       if(!m.hp||dist2(m,p)>r*r)continue
@@ -82,7 +95,7 @@ export class Sorties {
     else this.b.wild.damage(p,power,side,false,false,undefined,false,false,from)
   }
   private area(k:Kin,p:Vec,r:number,power:number,from:Vec,control=0){
-    const victims=this.enemies(p,r,k.side)
+    const victims=this.enemies(p,r,k.side,k)
     for(const u of victims){
       this.hit(u,from,power,k.side)
       if(control&&u.hp&&'formation'in u)u.stun=Math.max(u.stun,control)
@@ -91,6 +104,13 @@ export class Sorties {
     return victims.length
   }
   private shelter(k:Kin,origin:Vec,r:number,heal=0,guard=0){
+    if(k.resident){
+      for(const m of this.j.stand.defenders(k.town))if(dist2(m,origin)<r*r){
+        m.hp=Math.min(m.max,m.hp+heal)
+        if(guard&&m===k.resident)k.shield=this.now+guard
+      }
+      return
+    }
     if(k.side===undefined)return
     const b=this.b,h=b.game.heroes[k.side]
     if(h.hp&&!h.back&&dist2(origin,h)<r*r){
@@ -106,10 +126,10 @@ export class Sorties {
 
   // Project a column through the last position of a target. A charge
   // obeys solid walls. A railgun crosses the entire clearing.
-  private line(p:Vec,to:Vec,power:number,width:number,length:number,side?:Side){
+  private line(p:Vec,to:Vec,power:number,width:number,length:number,side?:Side,k?:Kin){
     const a=facing(p,to),x=Math.cos(a),y=Math.sin(a)
     let n=0
-    for(const v of this.enemies(p,length+width,side)){
+    for(const v of this.enemies(p,length+width,side,k)){
       const dx=v.x-p.x,dy=v.y-p.y,t=dx*x+dy*y
       if(t< -width||t>length||Math.abs(dx*y-dy*x)>width)continue
       this.hit(v,p,power,side)
@@ -136,12 +156,12 @@ export class Sorties {
   // partner behind before the hit resolves.
   private assist(k:Kin,u:Body,q:Salvo){
     const partner=assists[k.kind]
-    if(!partner||k.side===undefined)return
-    let second:Infantry|undefined,d=305**2
+    if(!partner||k.side===undefined&&k.march===undefined)return
+    let second:Body|undefined,d=305**2
     for(const mate of this.v.members){
-      if(mate.side!==k.side||mate.kind!==partner)continue
+      if(mate.side!==k.side||mate.march!==k.march||mate.kind!==partner)continue
       const p=this.guilds.body(mate)
-      if(!p||!('formation'in p)||p.captive||p.duty||p.recovering||p.stun>0||
+      if(!p||('formation'in p?p.captive||p.duty||p.recovering||p.stun>0:!this.b.wild.free(p))||
         this.j.sky.held(p)||this.j.war.held(p)||dist2(q,p)>=d)continue
       second=p
       d=dist2(q,p)
@@ -150,7 +170,7 @@ export class Sorties {
     const {to,ally}=q
     switch(k.kind){
       case 'ironwolf':{
-        for(const foe of this.enemies(u,152,k.side).sort(nearest(u)).slice(0,4)){
+        for(const foe of this.enemies(u,152,k.side,k).sort(nearest(u)).slice(0,4)){
           this.emit('thunder','link',u,foe,0,28,19,ally)
           this.hit(foe,u,29,k.side)
         }
@@ -162,7 +182,7 @@ export class Sorties {
         break
       case 'skyaxe':
         this.emit('ironwing','link',second,to,0,38,29,ally)
-        this.line(second,to,56,29,550,k.side)
+        this.line(second,to,56,29,550,k.side,k)
         break
       case 'steam':
         this.emit('bolt','spell',second,u,0,32,118,ally)
@@ -203,7 +223,7 @@ export class Sorties {
           this.move(u,next)
         }
         this.emit(k.kind,'charge',q,u,0,28,r,ally)
-        success=!!this.line(q,u,power(ram?53:38),ram?62:39,Math.sqrt(dist2(u,q))+36,k.side)
+        success=!!this.line(q,u,power(ram?53:38),ram?62:39,Math.sqrt(dist2(u,q))+36,k.side,k)
         if(ram){
           for(const post of b.buildings)if(post.hp&&!post.vacant&&post.owner!==k.side&&
             dist2(post,u)<119**2){b.land.hit(post,310,k.side??-1,u);success=true}
@@ -228,7 +248,7 @@ export class Sorties {
         break
       }
       case 'ironwing':
-        success=!!this.line(q,to,power(69),r,406,k.side)
+        success=!!this.line(q,to,power(69),r,406,k.side,k)
         break
       case 'relic':{
         const n=this.area(k,q,r,power(32),q)
@@ -256,7 +276,7 @@ export class Sorties {
         let p:Vec=q
         const seen=new Set<WarTarget>()
         for(let i=0;i<6;i++){
-          const v=this.enemies(i?p:to,i?137:84,k.side).filter(v=>!seen.has(v)).sort(nearest(p))[0]
+          const v=this.enemies(i?p:to,i?137:84,k.side,k).filter(v=>!seen.has(v)).sort(nearest(p))[0]
           if(!v)break
           seen.add(v)
           this.emit('thunder','link',p,v,0,28,16,ally)
@@ -284,6 +304,8 @@ export class Sorties {
   }
 
   private target(k:Kin,u:Body,r:number):Vec|undefined {
+    if(k.kind==='mercy'&&k.resident)return this.j.stand.defenders(k.town)
+      .filter(m=>m.hp<m.max&&dist2(m,u)<r*r).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0]
     if(k.kind==='mercy'&&k.side!==undefined){
       const fallen=this.j.afterlife.graves.filter(g=>g.side===k.side&&!g.claimed&&dist2(u,g)<r*r)
         .sort(nearest(u))[0]
@@ -297,11 +319,11 @@ export class Sorties {
       if(h.hp&&!h.back&&h.hp/HERO_HP<hp&&dist2(u,h)<r*r)return h
       return patient
     }
-    if(k.kind==='steam'){
+    if(k.kind==='steam'&&!k.resident){
       const wall=this.b.buildings.find(p=>p.hp&&!p.vacant&&p.owner!==k.side&&dist2(u,p)<r*r)
       if(wall)return wall
     }
-    return this.enemies(u,r,k.side).sort(nearest(u))[0]
+    return this.enemies(u,r,k.side,k).sort(nearest(u))[0]
   }
 
   fight(k:Kin,u:Body,t:FrontierTown){
@@ -312,7 +334,7 @@ export class Sorties {
       (m&&!squad&&!u.guard&&hero?.order==='follow'&&dist2(u,hero)>395**2)
     if(m&&(returning||u.duty||u.captive||u.recovering||u.stun>0||this.b.fight.locked(u)||
       this.j.war.held(u)||this.j.sky.held(u)||this.j.grove.held(u))||
-      !m&&!this.b.wild.free(u)){
+      !m&&!k.resident&&!this.b.wild.free(u)){
       if(k.cast)this.interrupt(k)
       return
     }
@@ -327,14 +349,16 @@ export class Sorties {
     }
     if(m&&this.now<k.ready)return
     const [range,wind,r]=rhythm[k.kind]
+    const stationed=!m&&k.march===undefined
     const mark=this.target(k,u,range)
-    if(!m){
+    if(stationed){
       // A rival patrol will not chase a lone scout across the world and
       // leave the stockade impossible to capture.
       const atHome=dist2(u,t)<215**2
-      const prey=mark??this.enemies(u,392).sort(nearest(u))[0]
-      if(!mark||!atHome){
-        const dest=atHome&&prey?prey:point(t,k.born+k.guard!+this.now/205,129)
+      const prey=mark??this.enemies(u,392,undefined,k).sort(nearest(u))[0]
+      const watching=prey&&dist2(prey,t)>395**2
+      if(!mark||!atHome||watching){
+        const dest=atHome&&prey&&!watching?prey:point(t,k.born+u.id+this.now/205,129)
         u.dir=facing(u,dest)
         this.move(u,point(u,u.dir,Math.min(Math.sqrt(dist2(dest,u)),prey?4.25:2.31)))
         return
@@ -342,13 +366,33 @@ export class Sorties {
       u.dir=facing(u,mark)
     }
     if(!mark||this.now<k.ready)return
-    k.cast=this.emit(k.kind,'spell',u,mark,wind,29,r,k.side===0)
+    if(!m)u.dir=facing(u,mark)
+    k.cast=this.emit(k.kind,'spell',u,mark,wind,29,r,!!k.resident||k.side===0)
     k.cast.slot=k.soldier
   }
 
   // The horn couples the living company to a single point on the ground.
   // One fighter per discipline leads. A second voice shields the formation;
   // four or more bring down the whole attack, even if the target has moved.
+  rally(k:Kin,u:Infantry,rank:Infantry[]){
+    if(!rank.some(p=>p.hp<TYPES[p.kind].hp*.5))return false
+    const heal=k.kind==='mercy'||k.kind==='garden'||k.kind==='relic'
+    const cover=k.kind==='warden'||k.kind==='ironwolf'||k.kind==='steam'
+    for(const p of rank){
+      this.ward(p,this.now+(cover?213:112))
+      if(heal)p.hp=Math.min(TYPES[p.kind].hp,p.hp+33)
+      const mate=this.guilds.member(p)
+      if(mate&&!mate.cast)mate.ready=Math.min(mate.ready,this.now+6)
+    }
+    this.emit(k.kind,'guard',u,u,0,51,213,true)
+    if(!heal&&!cover){
+      for(const foe of this.enemies(u,270,0).sort(nearest(u)).slice(0,3)){
+        this.emit(k.kind,'strike',u,foe,0,27,38,true)
+        this.hit(foe,u,47,0)
+      }
+    }
+    return true
+  }
   horn(pack:Kin[]){
     const h=this.b.game.heroes[0],v=this.v
     const leaders=new Map<Hybrid,Body>()

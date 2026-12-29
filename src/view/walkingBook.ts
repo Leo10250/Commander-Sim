@@ -17,6 +17,12 @@ export function walkingTrail(f:Frame){
     hint:v.knee?say('4  Board while it kneels','4  趁巨人跪地登城'):say('Aim at the shackles','瞄准脚镣')}
   // The route is a rendezvous on foot, then follows the actual evacuees.
   const near=v.aboard||dist2(v,f.heroes[0])<360**2
+  if(v.families?.waiting){
+    const q=v.families,t=b.frontier!.towns[q.from]
+    return {title,mark:townName(t),place:t,radius:148,
+      story:say(`${q.load} aboard. Hold the gate for ${q.waiting} more.`,`已有 ${q.load} 人登城。守住城门，等待剩余 ${q.waiting} 人。`),
+      hint:say('Guard the ramp','保护登城的居民')}
+  }
   const town=v.families&&b.frontier!.towns[v.families.to]
   if(near&&town&&v.families){
     const n=v.families.load,name=townName(town)
@@ -92,9 +98,10 @@ export function walkingRecord(page:HTMLElement,f:Frame,index:number,tracked:bool
         ${v.ally?`<p>${say('Dock at an allied town to adopt its customs and recruit locals.','停靠友方城镇，融入当地文化并招募守军。')}</p>`:''}`:''}
       <h4>${say('Refuges','庇护所')} · ${v.escorted} ${say('rescued','人获救')}</h4>
       ${voyage?`<p>${voyage.load} ${say('aboard','人登城')} · ${townName(towns[voyage.from])} → ${townName(towns[voyage.to])}</p>`:''}
+      ${voyage?.waiting?`<p>${say(`Hold the gate for ${voyage.waiting} more people.`,`守住城门，还有 ${voyage.waiting} 人在等候。`)}</p>`:''}
       ${log}
       <p>${refuges.length?say('Return when the town is safe. The families heal you and repair the giant.','待城镇安全后再来，获救的居民会为你疗伤、修复巨人。'):
-        !v.hp?say('The refuge road ends here.','救援之路止于此。'):say('Bring a refugee cart’s passengers to safety. They’ll build a refuge.','靠近难民车队并护送乘客到安全的城镇，他们会在那里建立庇护所。')}</p>
+        !v.hp?say('The refuge road ends here.','救援之路止于此。'):say('Stop by a refugee wagon or an allied town under siege. Families climb aboard and build a refuge at their destination.','停靠难民车队或被围困的己方城镇，居民会登城，在目的地建立庇护所。')}</p>
     </div>`
   page.querySelector('.walk-print')!.append(walkingPortrait(f.tick,v,!v.ally))
 }

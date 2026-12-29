@@ -339,7 +339,7 @@ export class CampaignMap {
     const harvest=v.journey?.harvest
     if(harvest?.discovered)for(const m of harvest.machines){
       if(!m.hp||!m.ally&&visibility(f,this.me,m)!==2)continue
-      const big=m.role==='mother'||m.role==='forge'
+      const big=m.role==='mother'||m.role==='forge'||m.role==='yard'
       if(!big&&m.role!=='harvester'&&m.role!=='cage'&&!m.ally)continue
       this.marker(m,m.ally?'#76dfff':m.role==='cage'?'#fff2af':m.origin==='fleet'?'#ef83f4':'#ff9757',big?8:4,true)
     }

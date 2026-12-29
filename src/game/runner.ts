@@ -14,8 +14,11 @@ export type Control =
   | { type: 'pause'; paused: boolean }
   | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
   | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
+  | { type:'bestow'; round:number; id:import('./relics').RelicId; serial:number }
+  | { type:'encounter'; round:number; action:'relic'|'travelers'|'history' }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
-  | { type: 'ride'|'challenge'; round:number }
+  | { type: 'ride'|'challenge'|'crossing'|'barter'; round:number }
+  | { type:'decree'; round:number; decree:import('./charters').Decree; town:number }
   | { type:'rite'; round:number; mercy:boolean }
   | { type:'citadel'; round:number; alt:boolean }
   | { type:'guilds'; round:number; lead:boolean }
@@ -103,6 +106,20 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       self.postMessage({type: 'field', round: msg.round, result} satisfies FieldReply)
       break
     }
+    case 'bestow':
+      if(solo&&paused&&battle?.basin?.journey&&battle.outcome===null&&battle.round===msg.round){
+        battle.basin.journey.relics.exchange(msg.id,msg.serial)
+        send()
+      }
+      break
+    case 'encounter':
+      if(solo&&!paused&&battle?.basin?.journey&&battle.outcome===null&&battle.round===msg.round){
+        const j=battle.basin.journey
+        if(msg.action==='travelers')j.travelers.use()
+        if(msg.action==='history')j.chronicle.use()
+        if(msg.action==='relic')j.relics.use()
+      }
+      break
     case 'equip':
       if (solo && paused && battle?.basin?.journey && battle.outcome===null && battle.round===msg.round) {
         battle.basin.journey.treasures.equip(msg.slot,msg.item)
@@ -112,6 +129,20 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'challenge':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
         battle.basin?.journey?.stand.challengeForge()
+      break
+    case 'decree':
+      if(solo&&battle&&paused&&battle.round===msg.round&&battle.outcome===null){
+        battle.basin?.journey?.nations.decree(msg.decree,msg.town)
+        send()
+      }
+      break
+    case 'barter':
+      if(solo&&battle&&!paused&&battle.round===msg.round&&battle.outcome===null)
+        battle.basin?.journey?.nations.act()
+      break
+    case 'crossing':
+      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.crossing.act()
       break
     case 'guilds':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

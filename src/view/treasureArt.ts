@@ -3,6 +3,7 @@ import { canvas, rect, stamp, type Pose, type Brush } from './art'
 
 type Paint = [number, number, number]
 const inks:Record<Find,Paint>={
+  vein:[0xfffac1,0xffb62d,0x994033],mooncap:[0xe8ffda,0x79ffb3,0x6544ba],magpie:[0xfff8ad,0xe9ad43,0x174973],
   sunfall:[0xfff7ad,0xffa527,0xb63132],conduit:[0xffffbd,0x65f2ff,0x4051ce],
   glacier:[0xf4ffff,0x77e2ff,0x3065bc],caldera:[0xffef86,0xff6921,0x8b2139],
   harvest:[0xffddf0,0xff4f94,0x7b2460],vortex:[0xccffef,0x35fabb,0x166376],
@@ -77,6 +78,14 @@ function weaponPixels(g:Brush,id:Blade,pose:Pose) {
       '....#hmh#....','.....###.....',
     ],-6,-26,p)
     for(let i=0;i<4;i++)rect(g,p.m,-1,-13+i*4,3,2)
+  }else if(id==='vein'){
+    stamp(g,[
+      '.........###.........','......###whm###......','....##hhgwhmghh##....','...#hhgddghddgmhh#...',
+      '..#hwmd#mgwgmd#mhh#..','.#hhm##.#hhm#..##mh#.','.#hm#...#mgh#....#mh#','#hm#....#dgm#.....#mh',
+      '#h#.....#mgh#......#m','#.......#ggg#.......#',
+    ],-10,-21,p)
+    rect(g,p.h,-1,-11,3,2)
+    rect(g,p.g,-2,3,5,2)
   }else if(id==='caldera'){
     stamp(g,[
       '..##...###...##..','.#hm###ghg###mh#.','#hhmhggmwmggmhh#.',
@@ -99,6 +108,10 @@ function weaponPixels(g:Brush,id:Blade,pose:Pose) {
 }
 
 const helms:Record<Suit,string[]>={
+  mooncap:[
+    '.....########.....','...##wmhmmdwd##...','..#wmdmhmmmmwmd#..','.#mhdmwmddmmhmdm#.',
+    '#hmmdmmdmdhmmwmdm#','#mmmmhhwwhhmmmmmd#','.##hhmmddmmhhhh##.','...############...',
+  ],
   phoenix:[
     '..#.....#......#..','..#h#..#g#...#h#..','...#mh#gwh##hm#...','.#..#mgggggmm#..#.',
     '.#h##dmhwhmd##gh#.','..#hmgmmmmmgmgh#..','...#ddggwggdd##...','....#gds#sdg#.....',
@@ -141,6 +154,8 @@ export function suit(g:Brush,id:Suit,pose:Pose) {
     g.save();g.scale(dir,1)
     if(id==='tide'){
       stamp(g,['......###','...###hm#','.##hhmd#.','#mhmmd#..','#md##md#.','.#..##md#'],5,-16,p)
+    }else if(id==='mooncap'){
+      stamp(g,['...####...','..#hhmd#..','.#hmwdhm#.','#hmmhmmdm#','#ddmmdddd#','.##hhh###.','...#wd#...','...#md#...'],5,-17,p)
     }else if(id==='grove'){
       stamp(g,['......##.','..##.#mh#','.#mh#mh#.','#hhmmh#..','#mmd##...','.#mmhd#..','..##mmh#.','....###..'],5,-15,p)
     }else if(id==='ghost'){
@@ -161,6 +176,7 @@ export function suit(g:Brush,id:Suit,pose:Pose) {
 }
 
 const beasts:Record<Familiar,string[]>={
+  magpie:['.....####....','....#dddd#...','...#dddw#d#..','..#dwwwdddg##','.#dwdddww#...','#dddhwww#....','##dhwww#.....','.#d#gg#......','#dd#..#......','##...........'],
   wasp:['..#...#..','...#.#...','..#####..','.#mwwhm#.','.#d#d#d#.','..#ggg#..','..#ddd#..','...#g#...','....#....'],
   moth:['..#...#..','...#.#...','...#h#...','..#hwh#..','...#g#...','...#d#...','....#....'],
   fox:['..#.....#..','..#m#.#m#..','..#hm#mh#..','#.#mmmmm#..','#hmm#mm#m#.','#mmhwwwwh#.','.#ddmmm##..','..#hmmd#...','...##.##...'],
@@ -171,6 +187,18 @@ const beasts:Record<Familiar,string[]>={
 
 export function familiar(g:Brush,id:Familiar,beat:number) {
   const p=palette(id)
+  if(id==='magpie'){
+    for(const side of [-1,1]){
+      g.save()
+      g.translate(-1,0);g.scale(side,1);g.rotate(-.45+Math.sin(beat*.67)*.84)
+      stamp(g,['........#','......##d','....##hd#','..##whdd#','.##wwdd#.', '#hdddd#..','#####....'],0,-6,p)
+      g.restore()
+    }
+    stamp(g,beasts[id],-6,-4,p)
+    rect(g,p.h,5,0,3,3)
+    rect(g,p.g,5,2,3,2)
+    return
+  }
   if(id==='wasp'||id==='bat'||id==='moth'){
     const bat=id==='bat', moth=id==='moth'
     const wing=bat?['...####','..#hmm#','.#hmd#.','#hmdm#.','##d#d#.','..#.#..']

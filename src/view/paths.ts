@@ -1,9 +1,11 @@
+import type {Decree} from '../game/charters'
+import {wealthBook,wealthMap} from './wealthBook'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
 import { realmName, townColor, townName } from './frontierText'
-import { tales, road, distance, type Tale } from './trails'
+import { account, tales, road, distance, type Tale } from './trails'
 import { badge, glyphs } from './trailBadges'
 import { icon } from './icons'
 import { say } from './insight'
@@ -17,9 +19,9 @@ import { godRecord, godTrail } from './godBook'
 import { kinRecord, kinTrail } from './kinBook'
 import './paths.css'
 
-const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
-const symbols={dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
-type RecordPage='legion'|'walking'|'harvest'|'gods'|'army'
+const colors={rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
+const symbols={rumor:9,dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
+type RecordPage='wealth'|'legion'|'walking'|'harvest'|'gods'|'army'
 
 // An opening illustration fills the space where discoveries will be
 // written. It has no relationship to the terrain or number of secrets.
@@ -60,6 +62,7 @@ const frontispiece=()=>`<figure>
 </figure>`
 
 export class Paths {
+  onTrade?:(cmd:Decree,id:number)=>void
   open=false
   private f?:Frame
   private book:HTMLElement
@@ -69,6 +72,7 @@ export class Paths {
   private list:Tale[]=[]
   private pinned?:string
   private hover=-1
+  private readRumor=-1
   private read=0
   private readShrines=0
   private readWorkshops=0
@@ -83,7 +87,7 @@ export class Paths {
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
-            <button id="army-key" hidden></button><button id="gods-key" hidden></button><button id="harvest-key" hidden></button><button id="walk-key" hidden></button><button id="roll-key" hidden></button>
+            <button id="wealth-key" hidden></button><button id="army-key" hidden></button><button id="gods-key" hidden></button><button id="harvest-key" hidden></button><button id="walk-key" hidden></button><button id="roll-key" hidden></button>
             <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button></header>
           <div class="paths-body">
             <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
@@ -98,7 +102,10 @@ export class Paths {
     this.trigger.onclick=()=>{this.trigger.blur();this.show()}
     this.book.onclick=e=>{
       const btn=(e.target as Element).closest('button')
-      if(btn?.id==='roll-key')this.page('legion')
+      if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
+      else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
+      else if(btn?.id==='wealth-key')this.page('wealth')
+      else if(btn?.id==='roll-key')this.page('legion')
       else if(btn?.id==='walk-key')this.page('walking')
       else if(btn?.id==='harvest-key')this.page('harvest')
       else if(btn?.id==='gods-key')this.page('gods')
@@ -139,6 +146,13 @@ export class Paths {
     section.onpointerleave=()=>this.preview(-1)
   }
   update(f:Frame) {
+    if(this.f!==f&&this.open&&this.record==='wealth'){
+      const page=this.book.querySelector<HTMLElement>('.legion-record')!
+      const scroll=page.scrollTop
+      wealthBook(page,f)
+      page.scrollTop=scroll
+      this.painted=false
+    }
     this.f=f
     this.trigger.hidden=false
     const j=f.basin!.journey!
@@ -151,6 +165,10 @@ export class Paths {
     }
     if(this.chosen>=0) {
       this.list=tales(f,this.pinned)
+      if(this.pinned?.startsWith('rumor')){
+        this.chosen=this.list.findIndex(t=>t.target===this.pinned)
+        if(this.chosen<0){this.stop();return}
+      }
       const path=this.list[this.chosen]
       this.pinned=path.target
       if(!path.place){
@@ -161,9 +179,10 @@ export class Paths {
     const banner=j.standard?.story.at(-1)?.at
     const newShrine=(j.forgotten?.shrines.filter(s=>s.seen).length??0)>this.readShrines
     const newWorkshop=(j.diaspora?.houses.filter(q=>q.known).length??0)>this.readWorkshops
-    const unread=newShrine || newWorkshop || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
+    const testimony=(j.history?.heard[0]?.id??-1)!==this.readRumor
+    const unread=testimony || newShrine || newWorkshop || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
     this.trigger.classList.toggle('unread',unread)
-    const title=this.list[this.chosen]?.mark??(newShrine?say('New shrine','新神殿'):newWorkshop?say('New workshop','新工坊'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
+    const title=this.list[this.chosen]?.mark??(newShrine?say('New shrine','新神殿'):newWorkshop?say('New workshop','新工坊'):testimony?say('Word from the road','路上见闻'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
       j.discoveries.length?say('Choose a trail','选择踪迹'):say('Road to the throne','王者之路'))
     const node=this.trigger.querySelector('small')!
     if(node.textContent!==title)node.textContent=title
@@ -176,6 +195,7 @@ export class Paths {
     this.list=tales(this.f,this.pinned)
     this.fill()
     this.page()
+    this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
     this.read=this.f.basin!.journey!.discoveries.length
     this.readShrines=this.f.basin!.journey!.forgotten?.shrines.filter(s=>s.seen).length??0
     this.readWorkshops=this.f.basin!.journey!.diaspora?.houses.filter(q=>q.known).length??0
@@ -194,6 +214,18 @@ export class Paths {
     const preview=this.browsing
     if(!preview)return this.list
     return this.list.map(t=>t.kind===preview.kind?preview:t)
+  }
+  private turn(step:number){
+    const f=this.f!,reports=f.basin!.journey!.history!.heard,i=this.list.findIndex(t=>t.kind==='rumor')
+    if(i<0||reports.length<2)return
+    const at=reports.findIndex(r=>'rumor'+r.id===this.pages[i].target)
+    const next=reports[(at+reports.length+step)%reports.length]
+    this.browsing=account(f,'rumor'+next.id)
+    this.fill()
+    this.preview(i)
+    const button=this.book.querySelector<HTMLElement>('[data-turn="'+step+'"]')
+    button?.focus({preventScroll:true})
+    button?.scrollIntoView({block:'nearest'})
   }
   private showGod(name?:string){
     const f=this.f!,i=this.list.findIndex(t=>t.kind==='gods')
@@ -216,6 +248,7 @@ export class Paths {
     const fleet=this.list.findIndex(t=>t.kind==='harvest')
     const temples=this.list.some(t=>t.kind==='gods')
     const crafts=this.list.some(t=>t.kind==='army')
+    if(to==='wealth'&&!j.wealth)return
     if((to==='legion'&&!l)||(to==='walking'&&index<0)||(to==='harvest'&&fleet<0)||(to==='gods'&&!temples)||(to==='army'&&!crafts))return
     this.browsing=undefined
     this.record=to===this.record?undefined:to
@@ -238,7 +271,12 @@ export class Paths {
     harvest.innerHTML=(this.record==='harvest'?back:say('Harvesters','收割者'))+' <kbd>H</kbd>'
     gods.innerHTML=(this.record==='gods'?back:say('Gods','诸神'))+' <kbd>O</kbd>'
     army.innerHTML=(this.record==='army'?back:say('Workshops','工坊'))+' <kbd>A</kbd>'
-    if(this.record==='army'){
+    const trade=this.book.querySelector<HTMLButtonElement>('#wealth-key')!
+    trade.hidden=!j.wealth
+    trade.innerHTML=(this.record==='wealth'?back:say('Trade','商路'))+' <kbd>W</kbd>'
+    if(this.record==='wealth'){
+      wealthBook(page,f)
+    }else if(this.record==='army'){
       this.showKin()
     }else if(this.record==='gods'){
       this.showGod()
@@ -255,6 +293,7 @@ export class Paths {
     this.preview(-1)
   }
   key(key:string) {
+    if(key==='KeyW')return this.page('wealth')
     if(key==='KeyL')return this.page('legion')
     if(key==='KeyK')return this.page('walking')
     if(key==='KeyH')return this.page('harvest')
@@ -274,6 +313,7 @@ export class Paths {
       }
       if(key==='Enter'&&this.hover<0)return this.choose(this.active)
     }
+    if(key==='Enter'&&this.record==='wealth')return
     if(key==='Enter')return this.hover>=0?this.choose(this.hover):this.close()
     if(/^(Digit|Numpad)[1-9]$/.test(key))return this.choose(Number(key.slice(-1))-1)
     if(this.record){
@@ -282,6 +322,8 @@ export class Paths {
         page.scrollTop+=(key.endsWith('Up')?-1:1)*(key.startsWith('Page')?page.clientHeight*.85:80)
       return
     }
+    if((key==='ArrowLeft'||key==='ArrowRight')&&this.f?.basin?.journey?.history?.heard.length)
+      return this.turn(key==='ArrowLeft'?-1:1)
     if(key==='ArrowDown'||key==='ArrowUp'||key==='Tab'){
       const step=key==='ArrowUp'?-1:1
       const indices=this.list.flatMap((t,i)=>t.place?[i]:[])
@@ -331,6 +373,7 @@ export class Paths {
     const el=this.book.querySelector<HTMLElement>('.paths-map div')!
     el.style.color=path?colors[path.kind]:''
     el.textContent=path?[path.mark,path.hint||path.status].filter(Boolean).join('   ·   '):say('Your travels','旅途足迹')
+    if(this.record==='wealth')el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
     for (const btn of this.book.querySelectorAll<HTMLElement>('[data-route]'))
       btn.classList.toggle('preview',Number(btn.dataset.route)===this.active)
     this.painted=false
@@ -340,13 +383,19 @@ export class Paths {
     const role=j.founded?realmName(j):j.seat>=0?say('Lord of ','领主 · ')+townName(v.frontier!.towns[j.seat]):j.followers?say('Company captain','小队队长'):say('Wanderer','旅人')
     this.book.querySelector('header small')!.textContent=role+'   ·   '+say('Paused','已暂停')
     const section=this.book.querySelector('section')!
-    section.dataset.count=String(this.list.length)
+    section.dataset.count=String(Math.min(9,this.list.length+(j.history&&j.history.heard.length>1?1:0)))
     section.scrollTop=0
-    section.innerHTML=this.list.map((path,i)=>{
-      const d=path.place && distance(road(f.heroes[0],path.place,v.freeze))
-      const status=i===this.chosen?say('Untrack','取消'):d!==undefined?say('Track','追踪')+' · '+d:path.status
-      return `<button style="--ink:${colors[path.kind]}" data-route="${i}" data-story="${path.kind}" ${path.place?'':'disabled'} aria-pressed="${i===this.chosen}">
-        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${path.story}</small></span><b>${path.place?'<kbd>'+(i+1)+'</kbd> ':''}${status}</b></button>`
+    section.innerHTML=this.pages.map((path,i)=>{
+      const reports=j.history?.heard??[]
+      const pages=path.kind==='rumor'&&reports.length>1?
+        '<div class="memory-turn"><button data-turn="-1">‹ '+say('Newer','较新')+'</button><span>'+
+        (1+reports.findIndex(r=>'rumor'+r.id===path.target))+' / '+reports.length+
+        '</span><button data-turn="1">'+say('Older','较早')+' ›</button></div>':''
+      const d=path.place && distance(road(f.heroes[0],path.place,v.freeze,v.journey?.walking?.breaches))
+      const selected=i===this.chosen&&path.target===this.pinned
+      const status=selected?say('Untrack','取消'):d!==undefined?say('Track','追踪')+' · '+d:path.status
+      return `<button style="--ink:${colors[path.kind]}" data-route="${i}" data-story="${path.kind}" ${path.place?'':'disabled'} aria-pressed="${selected}">
+        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${path.story}</small></span><b>${path.place&&i<9?'<kbd>'+(i+1)+'</kbd> ':''}${status}</b></button>${pages}`
     }).join('')+(this.list.length<=2?frontispiece():'')
     this.book.querySelector('footer div')!.innerHTML=companions.length?companions.map(c=>{
       const gift=c.gift==='oath'?say('Healing ward','治疗结界'):c.gift==='volley'?say('Arrow rain','箭雨'):say('Chain lightning','连锁闪电')
@@ -375,6 +424,12 @@ export class Paths {
     g.globalAlpha=.79
     mapFog(g,f,0,w,h)
     g.globalAlpha=1
+    if(this.record==='wealth'){
+      wealthMap(g,f,x,y)
+      g.restore()
+      this.painted=true
+      return
+    }
     for(const p of v.frontier!.towns)if(visibility(f,0,p)){
       g.fillStyle='#101b2c';g.fillRect(x(p)-6,y(p)-6,12,12)
       g.fillStyle=townColor(p);g.fillRect(x(p)-4,y(p)-4,8,8)
@@ -395,7 +450,7 @@ export class Paths {
     const active=this.active
     const dest=pages[active]?.place
     if(dest) {
-      const via=road(hero,dest,v.freeze)
+      const via=road(hero,dest,v.freeze,v.journey?.walking?.breaches)
       g.beginPath()
       g.moveTo(x(hero),y(hero))
       for(const p of via.slice(1))g.lineTo(x(p),y(p))
@@ -468,7 +523,7 @@ export class Paths {
     if (!entry?.place || !hero.hp) return
     const target=entry.place, at=screen(target), ink=colors[entry.kind]
     const council=entry.kind==='kingdom' && f.basin!.journey?.envoy
-    const via=road(hero,target,f.basin!.freeze).map(screen)
+    const via=road(hero,target,f.basin!.freeze,f.basin!.journey?.walking?.breaches).map(screen)
     g.save()
     g.lineCap='round'
     g.beginPath()
@@ -491,7 +546,7 @@ export class Paths {
     const trail=this.list[this.chosen], h=f.heroes[0]
     if(!trail?.place || !h.hp || this.open)return
     const p=trail.place, ink=colors[trail.kind]
-    const via=road(h,p,f.basin!.freeze), step=via[1]
+    const via=road(h,p,f.basin!.freeze,f.basin!.journey?.walking?.breaches), step=via[1]
     if(step===p && dist2(p,h)<260**2){
       if(!trail.radius || (trail.kind==='kingdom' && f.basin!.journey!.ready))return
       // The corners mark the actual pickup or interaction radius, leaving

@@ -18,7 +18,7 @@ const wake=()=>say('Press 8 to awaken the guardian','按 8 唤醒守护神')
 function counter(k:God){
   switch(k){
     case 'mirror':return say('K  Parry your own attack','K  格挡自己的招式')
-    case 'architect':return say('Break pillars · Q stops repairs','击碎石柱 · Q 打断修复')
+    case 'architect':return say('Break the link · Q stops repairs','切断石链 · Q 打断修复')
     case 'storm':return say('Ground lightning at a gold rod','在金色导雷柱旁引雷')
     case 'sorcerer':return say('Find the gold shadow · Q to bash','找到金色影子 · Q 盾击')
     case 'overlord':return say('Eclipse · Stand in the bright ring','日蚀降临时站在光环内')
@@ -27,16 +27,16 @@ function counter(k:God){
 
 function tactic(k:God){
   switch(k){
-    case 'mirror':return say('The knight copies your weapon and attacks. Face the echo and press K just before it hits to shatter the mirror.',
-      '骑士会模仿你的武器与招式。面向镜像，在命中前一刻按 K 格挡，击碎镜面。')
-    case 'architect':return say('The Architect feeds on stone. Smash the pillars or bash the Architect with Q while it rebuilds.',
-      '造物主会汲取石柱的力量。击碎石柱，或在它修复时按 Q 盾击打断。')
-    case 'storm':return say('Lightning jumps between armored soldiers. Stand beside a gold rod when thunder strikes to send it back.',
-      '闪电会在重甲士兵间跳跃。雷击时站在金色导雷柱旁，将闪电反弹。')
+    case 'mirror':return say('It remembers three attacks, even your Crown volleys. Face the echo and tap K just before impact.',
+      '它会记住最近三招，连万剑王冠也会模仿。面朝镜像，在命中前一刻按 K 招架。')
+    case 'architect':return say('It draws from walls, rubble and pillars. Break the linked stone or bash the Architect with Q before the stone arrives.',
+      '它会吸收城墙、碎石和石柱。打碎相连的石块，或及时按 Q 盾击造物主。')
+    case 'storm':return say('Lightning jumps between armored soldiers. Return it from a gold rod or a line of braced pikes.',
+      '闪电会在重甲士兵间跳跃。借助金色引雷柱或架稳的长枪阵反弹雷击。')
     case 'sorcerer':return say('The Magus turns your soldiers against you. Bash the figure with the gold shadow using Q, or sound the horn with R to free nearby troops.',
       '法师会操纵你的士兵。找到投下金色影子的真身，按 Q 盾击，或按 R 吹响号角解救身边的士兵。')
-    case 'overlord':return say('The eclipse pulls armies inward. Strike from the bright ring and stay there until the sky clears to stun the Overlord.',
-      '日蚀将大军拉向中心。站在光环上发动攻击，坚持到日蚀消退即可击晕霸主。')
+    case 'overlord':return say('Press R to free bewitched troops. Resist the eclipse and strike from the bright ring. Stay inside it to stun the Overlord.',
+      '按 R 解救被控制的士兵。抵抗日蚀的引力，站在光环上攻击，坚持到日蚀消退即可击晕霸主。')
   }
 }
 
@@ -82,6 +82,8 @@ export function godDanger(f:Frame){
     if(q.ally || f.tick>=q.at+q.wind)continue
     const d=dist2(h,q.to)
     if(q.kind==='eclipse' && d<q.radius**2){
+      if(v.puppets.length&&q.at+q.wind-f.tick>75&&f.basin!.teams[0].horn>=100)
+        return [say('Eclipse','日蚀'),say('R  Free your soldiers','R 解救被控制的士兵')]
       const move=d<113**2?say('Move out to the bright ring','向外走到光环上'):
         d>195**2?say('Move in to the bright ring','向内走到光环上'):
         say('Stay here · Strike from the ring','留在光环上攻击')
@@ -93,12 +95,16 @@ export function godDanger(f:Frame){
       const safe=v.rods.some(p=>dist2(p,h)<55**2)
       return [say('Thunderstrike','雷击'),safe?say('Stay at the rod to reflect it','留在导雷柱旁反弹雷击'):say('Run to a gold rod!','快跑到金色导雷柱旁！')]
     }
-    if(q.kind==='rebuild' && d<350**2)return [say('The Architect is healing','造物主正在修复'),say('Q  Bash the Architect','Q  盾击造物主')]
+    if(q.kind==='rebuild' && d<350**2)return [
+      q.source==='wall'?say('Draining a wall','正在吸收城墙'):q.source==='ruin'?say('Drawing rubble','正在吸收废墟碎石'):say('Drawing stone','正在吸收石柱'),
+      say('Q  Bash the Architect','Q  盾击造物主')]
     if(q.kind==='meteor' && d<q.radius**2)return [say('Falling star','陨星'),say('Dodge out of the mark','闪出落点')]
   }
   if(v.scars.some(p=>f.tick<p.until && dist2(p,h)<p.radius**2))
     return [say('Burning ground','灼热地面'),say('Leave the crater','离开陨石坑')]
   const n=v.puppets.filter(p=>p.until>f.tick && f.armies[0][p.slot]?.hp && dist2(f.armies[0][p.slot],h)<472**2).length
+  if(n&&v.shrines.some(s=>s.kind==='overlord'&&s.id!==undefined))
+    return [say('Bewitched','被操纵'),say('R  Break the spell','R 解除控制')]
   if(n)return [say(`Bewitched · ${n}`,`士兵被操纵 · ${n}`),say('Q  Bash the Magus   R  Horn','Q 盾击法师　R 号角解救')]
 }
 
@@ -134,7 +140,7 @@ function battleNote(f:Frame,v:ForgottenView,s:Shrine){
   const cast=v.signs.find(q=>q.god===s.kind && !q.ally && q.at+q.wind>f.tick)
   const remaining=cast?' · '+((cast.at+cast.wind-f.tick)/60).toFixed(1)+say('s',' 秒'):''
   switch(s.kind){
-    case 'mirror':return say('Copied weapon · ','模仿武器 · ')+t(s.weapon??f.heroes[0].weapon??'sword')
+    case 'mirror':return s.blades?say('Crown of Blades','万剑王冠')+remaining:say('Copied weapon · ','模仿武器 · ')+t(s.weapon??f.heroes[0].weapon??'sword')
     case 'architect':return cast?.kind==='rebuild'?say('Repair','修复')+remaining:
       say('Pillars standing · ','石柱 · ')+f.basin!.creatures.filter(m=>m.divinity==='pillar'&&m.hp).length
     case 'storm':return cast?.kind==='thunder'?say('Thunderstrike','雷击')+remaining:
@@ -181,7 +187,7 @@ export function godRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
   </div>`
   for(const btn of page.querySelectorAll<HTMLButtonElement>('[data-god]')){
     const q=v.shrines.find(r=>r.kind===btn.dataset.god)!
-    btn.append(godPortrait(q.kind,f.tick,q.weapon))
+    btn.append(godPortrait(q.kind,f.tick,q.weapon,q.worn))
   }
-  page.querySelector('.god-print')!.append(godPortrait(k,f.tick,s.weapon))
+  page.querySelector('.god-print')!.append(godPortrait(k,f.tick,s.weapon,s.worn))
 }

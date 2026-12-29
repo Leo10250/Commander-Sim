@@ -697,7 +697,7 @@ function foreground(g:Brush,h:Vec,x:number,y:number,w:number,height:number,paint
 type Figure=Vec&{member:Kin;moving:boolean;attack:boolean;face:number;hp:number;hit:boolean}
 function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boolean,labels:Label[],used:Box[]){
   const {member:k,x,y,moving,attack,hit,hp}=actor
-  const kind=k.kind,c=tint(kind),enemy=k.side!==0
+  const kind=k.kind,c=tint(kind),enemy=k.side!==0&&!k.resident
   const a=quiet?0:tick*.115+(k.guard??k.soldier??0)*2.2
   const flight=kind==='skyaxe'||kind==='ironwing'
   const rise=flight?round(18+5*sin(a)):0
@@ -731,9 +731,19 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
       star(g,x,t-4,4,gold)
       rect(g,cream,x-5,t,11,1)
     }
-    const focus=age<204||enemy||!!k.cast||k.veteran
+    if(k.officer){
+      const dx=x-18,dy=t-2
+      rect(g,ink,dx-1,dy,4,25);rect(g,gold,dx,dy+1,2,22)
+      for(let i=0;i<16;i++){
+        const d=dy+2+sin(i*.29-a)*2
+        rect(g,ink,dx-i-1,d-1,1,13-i*.38)
+        rect(g,enemy?red:'#3965fa',dx-i,d,1,10-i*.38)
+      }
+      star(g,dx,dy,4,gold)
+    }
+    const focus=age<204||enemy||!!k.cast||k.veteran||!!k.officer
     if(focus||hp<.9)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
-      name:focus?kinName(k.kind):'',color:enemy?red:k.veteran?gold:c,hp:enemy||hp<.9?hp:undefined})
+      name:k.officer??(focus?kinName(k.kind):''),color:enemy?red:k.veteran?gold:c,hp:enemy||hp<.9?hp:undefined})
   }
 }
 
@@ -773,8 +783,8 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
   }
   const ships=j.harvest?.machines
   for(const k of v.members){
-    if(k.guard!==undefined){
-      const m=b.creatures.find(p=>p.id===k.guard)
+    if(k.guard!==undefined||k.resident){
+      const m=k.resident??b.creatures.find(p=>p.id===k.guard)
       if(!m?.hp||!visible(m))continue
       actors.push({x:m.x,y:m.y,member:k,moving:!k.cast,attack:!!k.cast,face:m.dir,hp:m.hp/m.max,hit:m.hit>.08})
     }else if(k.soldier!==undefined&&k.side!==undefined){

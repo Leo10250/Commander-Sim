@@ -75,6 +75,22 @@ export class Legion {
     v.story.push({kind,name,at:this.now})
     if(v.story.length>16)v.story.splice(1,1)
   }
+  rescued(u:Infantry,name:string){
+    if(u.side)return
+    this.remembrance(name,'returned')
+    const v=this.view
+    // Once the flag has passed to an heir, a rescued veteran serves under
+    // them. An unclaimed banner still belongs to its original captain.
+    if(!v?.fallen||this.bearer||this.serial!==u.serial||v.name!==name)return
+    this.bearer=u
+    delete v.fallen
+    delete v.carried
+    v.captain=u.slot
+    v.raised=this.now
+    if(v.previous.at(-1)===name)v.previous.pop()
+    this.swear(u)
+    this.spark(u,'rally')
+  }
   // A captain brought back from the black standard still knows the old
   // company. The living can answer their drill alongside the revenants.
   answer(c:Mob,drill:Drill){

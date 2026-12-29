@@ -1,3 +1,4 @@
+import { hasLandscape } from '../game/landscape'
 import { atlas } from '../game/atlas'
 import { palette } from './regions'
 import { landscape } from './basinTerrain'
@@ -121,9 +122,9 @@ export function pavilion(g: Brush, s: Side) {
 // The overview samples the same painted ground that backs the battlefield.
 // Sharing the texture source avoids a second large terrain at map open.
 let basinSurface: HTMLCanvasElement | undefined
-let paintedSeed = -1
+let paintedSeed = -1, paintedRoads=false
 export function terrain(duel: boolean) {
-  if (!duel && paintedSeed === atlas.seed && basinSurface) return basinSurface
+  if (!duel && paintedSeed === atlas.seed && paintedRoads===hasLandscape() && basinSurface) return basinSurface
   const colors = duel ? green : ground[atlas.biome]
   const r = random(duel ? 837 : atlas.seed ^ 0xbee701)
   const k = LAND_SCALE
@@ -281,6 +282,7 @@ export function terrain(duel: boolean) {
   if (!duel) {
     basinSurface = g.canvas
     paintedSeed = atlas.seed
+    paintedRoads=hasLandscape()
   }
   return g.canvas
 }

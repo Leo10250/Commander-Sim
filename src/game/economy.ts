@@ -268,7 +268,7 @@ export class RecruitmentOffice {
           let extra = 0
           for (const i of base.front) {
             const p = points[i],
-              pivot = waypoint(p, requested, this.b.freeze)
+              pivot = waypoint(p, requested, this.b.freeze, this.b.journey?.walking?.breaches)
             const walk = Math.sqrt(dist2(p, pivot)) + Math.sqrt(dist2(pivot, requested))
             const offset = Math.max(reach, Math.sqrt(dist2(base.points[i], requested)))
             extra += Math.max(0, walk - offset) / 74

@@ -20,14 +20,14 @@ type Entry = {
   target?: string
   radius?: number
 }
-export type Tale = Entry & { kind: 'kingdom' | Discovery }
+export type Tale = Entry & { kind: 'kingdom' | 'rumor' | Discovery }
 
 // Use the same river crossing on the map and on foot. A destination on
 // another bridge can require leaving the river, then approaching it again.
-export function road(from: Vec, to: Vec, frozen: boolean) {
+export function road(from: Vec, to: Vec, frozen: boolean, breaches?:readonly {y:number}[]) {
   const points = [from]
   for (let i=0; i<4; i++) {
-    const step = waypoint(points[i],to,frozen)
+    const step = waypoint(points[i],to,frozen,breaches)
     if (step===to || dist2(points[i],step)<1) break
     points.push(step)
   }
@@ -42,7 +42,7 @@ export function councilHint(f: Frame) {
   const j=f.basin?.journey, seat=councilTown(f.basin)
   if (!seat || !j?.envoy) return
   if (!j.envoy.arrived) return say('Meet the envoy','与信使会合')
-  if (j.ready && j.town===seat.id) return say('F in battle · Accept the throne','回到战场按 F 加冕')
+  if (j.ready && j.town===seat.id) return say('Approach a delegate · F to swear','走到代表身旁 · 按 F 宣誓')
   if (f.heroes[0].hp && dist2(f.heroes[0],seat)<=PLEDGE_RADIUS**2)
     return say('Clear enemies from the square','先清除广场附近的敌军')
   return say('Return in person · F in the square','亲自返回广场按 F 加冕')
@@ -58,7 +58,7 @@ function kingdom(f: Frame, pinned?: string): Entry {
   }
   if (council) return {
     title:say('The gathering','领主集会'), mark:home, place:seat, radius:PLEDGE_RADIUS,
-    story:council.arrived ? say('The council awaits in ','议会在')+home+say('. Return to its square and press F once it’s safe.','等你。亲自返回广场，确认安全后按 F 加冕。') :
+    story:council.arrived ? say('The council awaits in ','议会在')+home+say('. Choose a founder in the square and press F at their banner.','等你。返回广场，走到心仪的代表身旁，按 F 加冕。') :
       townName(towns[council.from])+say(' sent a rider to ','派遣信使前往')+home+say('. Hold both towns until the council meets.','。守住两座城镇。'),
     hint:councilHint(f) ?? ''
   }
@@ -153,9 +153,26 @@ function drum(f:Frame):Entry {
 }
 
 const stories = { dragon, blades, drum, unliving, walking:walkingTrail, harvest:harvestTrail, gods:godTrail, army:kinTrail }
+// Testimony describes the spot at the time it was seen. Following a tale
+// never follows an unseen soldier through the fog.
+export function account(f:Frame,id?:string):Tale|undefined {
+  const b=f.basin!,all=b.journey?.history?.heard
+  if(!all?.length)return
+  const story=all.find(q=>'rumor'+q.id===id)??all[0]
+  const ago=Math.max(0,Math.round((f.tick-story.at)/60))
+  const time=ago<60?ago+say('s ago',' 秒前'):Math.floor(ago/60)+say('m ago',' 分钟前')
+  const name=townName(b.frontier!.towns[story.town])
+  const source=story.source==='field'?say('Witnessed','亲历'):story.source==='town'?say('Town gossip','城镇传闻'):
+    story.source==='refugees'?say('Refugees','难民'):story.source==='trade'?say('Merchant','商人'):
+    story.source==='settlers'?say('Settlers','移民'):story.source==='rider'?say('Rider','骑手'):story.source
+  return {kind:'rumor',target:'rumor'+story.id,title:source+' · '+time,mark:say('Sighting','见闻'),
+    place:{x:story.x,y:story.y},story:say(story.en,story.zh),hint:say('Last seen near ','曾出现在 ')+name,radius:92}
+}
 export function tales(f:Frame, pinned?:string):Tale[] {
+  const story=account(f,pinned)
   return [
     { kind:'kingdom', ...kingdom(f,pinned) },
     ...f.basin!.journey!.discoveries.map(kind=>({kind,...stories[kind](f,pinned)})),
+    ...(story?[story]:[]),
   ]
 }

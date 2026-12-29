@@ -1,7 +1,7 @@
 import type { Dead, Grave, Rite, RiteCue } from './afterlife'
 import type { Basin } from './basin'
 import { TYPES, ranged, type Structure } from './content'
-import { buildingRadius, contain, fortification, waypoint } from './map'
+import { buildingRadius, contain, fortification } from './map'
 import { FIELD, clamp, dist2, facing, type Vec } from './model'
 import { contact, edgeOf, intersects, solid, MAX_HALF_SPAN } from './rampart'
 import type { Unliving } from './unliving'
@@ -90,7 +90,7 @@ export class Blackguard {
   }
 
   private walk(m:Dead,to:Vec,speed:number){
-    const air=m.undead.role==='dragon', p=air?to:waypoint(m,to,this.b.freeze)
+    const air=m.undead.role==='dragon', p=air?to:this.b.navigation.roam(m,to)
     const distance=Math.sqrt(dist2(m,p))
     if(distance<=2)return
     m.dir=facing(m,p)
@@ -113,6 +113,10 @@ export class Blackguard {
     }
     if(!ally){
       for(const v of j.stand.friends)if(v.hp&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
+      for(const k of j.guilds.view.members){
+        const v=k.resident
+        if(v?.hp&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
+      }
       for(const v of this.u.view.allies)if(v.hp&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
     }
   }

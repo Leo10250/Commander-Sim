@@ -1,4 +1,15 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
+import { installKingsRoad } from '../game/kingsRoad'
+import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
+import {setIceFord} from '../game/atlas'
+import {chronicleArt} from './chronicleArt'
+import {travelersArt} from './travelersArt'
+import {relicArt} from './worldRelics'
+import {heartPaint} from './heartArt'
+import {WealthGround,wealthPaint} from './wealthArt'
+import { crossingPaint } from './crossingFX'
+import { drawRoadLandmarks } from './roadScenery'
+import { onFootbridge } from '../game/crossing'
 import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wilderness'
 import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
@@ -7,7 +18,7 @@ import { legionFX, legionKit, legionTown } from './legionArt'
 import { deadFigure } from './unlivingFigures'
 import { diasporaPaint } from './diasporaArt'
 import { forgottenPaint } from './forgottenArt'
-import { harvestPaint } from './harvestArt'
+import { hangarTexture, harvestPaint } from './harvestArt'
 import { walkingPaint } from './walkingRealmArt'
 import { refugePaint } from './refuge'
 import { footprint, brokenSpan } from './giantTracks'
@@ -121,10 +132,12 @@ export class World {
   private badges = SIDES.map(guardBadge)
   private props = new Container()
   private landmarks = new Container()
+  private trade = new WealthGround()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
   private shroud = new Shroud()
   private landSeed = -1
+  private highway = false
   private lands = new Map<boolean, Texture>()
   private previous?: Frame
   private locks: Pair<BodyLock> = [undefined,undefined]
@@ -171,7 +184,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.landmarks,this.ramparts,this.props,this.residents)
+    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,this.residents)
     this.resize()
   }
 
@@ -200,7 +213,7 @@ export class World {
   }
 
   reset(side: Side, duel: boolean) {
-    if(duel){this.prepare(true);this.floor.texture = this.lands.get(true)!}
+    if(duel){resetLandscape();this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
     this.at = this.last = 0
     this.effects.clear()
@@ -247,7 +260,17 @@ export class World {
   }
 
   accept(f: Frame) {
+    setIceFord(f.basin?.journey?.wealth?.frost.ice?.y)
+    const highway=f.basin?.journey?.road
     if(f.basin && (!this.current||this.landSeed!==atlas.seed)){
+      if(this.highway!==!!highway)this.landSeed=-1
+      this.highway=!!highway
+      resetLandscape()
+      if(highway&&f.basin.frontier){
+        wildPlaces()
+        installKingsRoad(f.basin.frontier.towns,f.basin.frontier.roads)
+        raiseLandscape(highway.clearings)
+      }
       this.prepare(false)
       this.floor.texture=this.lands.get(false)!
     }
@@ -257,6 +280,7 @@ export class World {
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
+    if(highway)for(const o of highway.felled)fell(o.id)
     this.feedback.accept(f,this.current,this.side)
     this.motion.accept(f,this.current,now)
     this.previous = this.current
@@ -292,7 +316,7 @@ export class World {
       p.x += (dx - p.x) * ease
       p.y += (dy - p.y) * ease
     }
-    if(f.basin && !flying && !aboard && !lifted)contain(p,f.basin,this.side)
+    if(f.basin && !flying && !aboard && !lifted && !onFootbridge({...p,act:h.act,slot:h.slot} as Fighter,f.basin.journey?.road))contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
@@ -355,11 +379,12 @@ export class World {
     const pad=apron(!f.size)
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
+    this.trade.update(drawn,ox,oy,z,this.width,this.height,clock*.06,reduced)
     this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
-    const landmark=(image:HTMLCanvasElement,x:number,y:number,size:number,anchor:number,tint=0xffffff)=>{
+    const landmark=(image:HTMLCanvasElement,x:number,y:number,size:number,anchor:number,tint=0xffffff,alpha=1,rotation=0)=>{
       let sprite=this.landmarks.children[count++] as Sprite | undefined
       if(!sprite){
         sprite=new Sprite()
@@ -372,7 +397,10 @@ export class World {
       sprite.position.set(Math.round(x),Math.round(y))
       sprite.scale.set(z*size)
       sprite.tint=tint
+      sprite.alpha=alpha
+      sprite.rotation=rotation
     }
+    if(f.basin?.journey?.road)drawRoadLandmarks(f,this.predicted,ox,oy,z,this.width,this.height,clock*.06,reduced,landmark)
     const walker=f.basin?.journey?.walking
     if(walker){
       for(const p of walker.tracks){
@@ -383,7 +411,7 @@ export class World {
       for(const gap of walker.breaches){
         const p={x:MID.x,y:gap.y}
         if(visibility(f,this.side,p)===2)
-          landmark(brokenSpan(f.tick-gap.at,reduced),ox+p.x*z,oy+p.y*TILT*z,2,.5)
+          landmark(brokenSpan(gap.until?Math.max(0,480-(gap.until-f.tick)*4):f.tick-gap.at,reduced),ox+p.x*z,oy+p.y*TILT*z,2,.5)
       }
     }
     const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
@@ -393,16 +421,16 @@ export class World {
     if(frontier)for(const town of frontier.towns){
       if(!visibility(f,this.side,town))continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
-      if(x < -240*z || x>this.width+240*z || y < -195*z || y>this.height+195*z)continue
+      if(x < -350*z || x>this.width+350*z || y < -290*z || y>this.height+290*z)continue
       const still=reduced||visibility(f,this.side,town)<2
       const bell=afterlife?.bells.find(b=>b.town===town.id&&(b.known||visibility(f,this.side,town)===2))
       const tint=bell?.state==='black'?0x8995cb:bell?.state==='blight'?0xadd8bc:0xffffff
       landmark(frontierArt(town,f.tick,still),x,y,1,.5,tint)
-      const g=this.banners[banner]??=canvas(480,390)
+      const g=this.banners[banner]??=canvas(480,484)
       banner++
-      g.clearRect(0,0,480,390)
+      g.clearRect(0,0,480,484)
       g.save()
-      g.translate(240,195)
+      g.translate(240,242)
       frontierFlags(g,town,f.tick,still)
       if(town.owner===0 && legion?.towns.includes(town.id))legionTown(g,legion,town.rank,f.tick,still)
       g.restore()
@@ -514,6 +542,15 @@ export class World {
       sprite.rotation = 0
       return sprite
     }
+    const ship=f.basin?.journey?.harvest
+    if(ship?.mother.hp&&ship.fleet&&sight(f,this.side,ship.mother)===2){
+      const pad=nextSprite()
+      pad.texture=hangarTexture()
+      pad.position.set(Math.round(ox+ship.mother.x*z),Math.round(oy+ship.mother.y*z*TILT))
+      pad.scale.set(z)
+      pad.alpha=1
+      pad.tint=0xffffff
+    }
     this.hitArt.begin(now)
     if(!reduced && f.basin)this.hitArt.fallen(now,ox,oy,z,c=>{
       const body=nextSprite()
@@ -531,7 +568,7 @@ export class World {
       faded = false,
       axe = false,
       local = false,
-      gear?: Parameters<typeof this.figures>[0],
+      gear?: Parameters<World['figures']>[0],
       wild = false,
       guard = false,
       hitId?:number,
@@ -762,11 +799,17 @@ export class World {
         g.translate(ox,oy)
         g.scale(z,z)
         g.imageSmoothingEnabled=false
+        if(drawn.basin.journey.road)crossingPaint(g,drawn,clock*.06,reduced)
+        if(drawn.basin.journey.wealth)wealthPaint(g,drawn,clock*.06,reduced)
         refugePaint(g,drawn,reduced)
         walkingPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.harvest)harvestPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.forgotten)forgottenPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.diaspora)diasporaPaint(g,drawn,z,clock*.06,reduced)
+        if(drawn.basin.journey.heart)heartPaint(g,drawn,clock*.06,reduced)
+        if(drawn.basin.journey.history)chronicleArt(g,drawn,clock*.06,reduced)
+        if(drawn.basin.journey.wanderers)travelersArt(g,drawn,clock*.06,reduced)
+        if(drawn.basin.journey.relic)relicArt(g,drawn,clock*.06,reduced)
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)

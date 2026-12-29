@@ -1,6 +1,9 @@
 import { IGNITE, watchfires } from '../game/beacons'
 import { CELL, COLS, ROWS, sight, visibility } from '../game/vision'
-import { FIELD, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { BANK } from '../game/atlas'
+import { landmarks } from '../game/landscape'
+import { wayside } from '../game/crossing'
+import { MID, FIELD, dist2, type Frame, type Side, type Vec } from '../game/model'
 
 // Decorative marks deliberately have no relationship to the world seed.
 // Nothing in unopened land should give a player the position of a camp.
@@ -54,9 +57,61 @@ function parchment(g: CanvasRenderingContext2D, w: number, h: number, mini: bool
   g.restore()
 }
 
+// Draw below the exploration mask, using the same rocks and bridge gaps
+// as the battlefield. Keep small maps clear of individual trees.
+function roadMarks(g:CanvasRenderingContext2D,f:Frame,w:number,h:number){
+  const j=f.basin?.journey
+  if(!j?.road)return
+  const sx=w/FIELD.width,sy=h/FIELD.height,cx=Math.round(MID.x*sx)
+  g.save()
+  if(w>380){
+    for(const p of landmarks()){
+      const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
+      if(p.kind==='tree'){
+        g.fillStyle='#184232b0'
+        g.fillRect(x-1,y-2,3,3)
+      }else{
+        const r=Math.max(2,Math.round(p.r*sx))
+        g.fillStyle='#35344c'
+        g.beginPath()
+        g.moveTo(x-r,y+1)
+        g.lineTo(x,y-r*1.7)
+        g.lineTo(x+r,y+1)
+        g.fill()
+        g.fillStyle='#e0d6bc'
+        g.fillRect(x-1,y-r,2,2)
+      }
+    }
+    if(j.road.log!==undefined){
+      g.fillStyle='#ffe39c'
+      g.fillRect(cx-(BANK+32)*sx,Math.round(j.road.log*sy),2*(BANK+32)*sx,2)
+    }
+    for(const stop of j.road.stops){
+      const shop=wayside(stop.y)
+      g.fillStyle='#441a2a'
+      g.fillRect(shop.x*sx-4,shop.y*sy-4,9,8)
+      g.fillStyle=stop.meal?'#ffda72':'#ae9790'
+      g.fillRect(shop.x*sx-3,shop.y*sy-3,7,4)
+    }
+  }
+  const n=w>380?4:2
+  for(const b of j.walking?.breaches??[]){
+    const y=Math.round(b.y*sy)
+    g.fillStyle='#311c34'
+    g.fillRect(cx-n-1,y-n-1,2*n+3,2*n+3)
+    g.fillStyle='#ff704c'
+    for(let x=-n;x<=n;x++){
+      g.fillRect(cx+x,y+x,2,2)
+      g.fillRect(cx+x,y-x,2,2)
+    }
+  }
+  g.restore()
+}
+
 // Clip one continuous opaque backdrop, leaving the live terrain intact.
 // Round row edges identically in both layers to avoid seams on a HiDPI map.
 export function mapFog(g: CanvasRenderingContext2D, f: Frame, s: Side, w: number, h: number, mini = false) {
+  roadMarks(g,f,w,h)
   const mask = sight(f, s)
   const dx = CELL * w / FIELD.width, dy = CELL * h / FIELD.height
   const hidden = new Path2D(), memory = new Path2D(), rim = new Path2D()

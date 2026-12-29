@@ -19,6 +19,68 @@ function field(id?:GodTrial){
   return {g,b,j,h,v,w,step,shrine,mob,move,press}
 }
 
+test('The Mirror Knight remembers the worn kit and the actual Crown volley after an equipment swap',()=>{
+  const {j,b,v,w,step,press}=field('glassblades')
+  step(21)
+  assert.equal(j.regalia.holder,'you')
+  w.act()
+  press(Button.attack)
+  step(13)
+  const first=v.signs.find(q=>q.kind==='echo')!
+  assert.equal(first.blades,b.teams[0].crown!.volley!.blades)
+  assert.equal(first.worn?.weapon,j.hoard.worn.weapon)
+  assert.equal(first.worn?.armor,j.hoard.worn.armor)
+  j.treasures.equip('weapon',null)
+  j.treasures.equip('armor',null)
+  step(92)
+  const replay=v.signs.find(q=>q.kind==='echo'&&q!==first)!
+  assert.deepEqual(replay.worn,first.worn)
+  assert.equal(replay.blades,3)
+  assert.equal(replay.move,'light')
+})
+
+test('A narrow reflected Crown volley leaves safe flanks while the outer heavy blade cuts across them',()=>{
+  for(const move of ['light','heavy'] as const){
+    const {h,v,w,step}=field('glassblades')
+    step(22)
+    w.act()
+    w.strike(move)
+    const shot=v.signs.find(q=>q.kind==='echo')!
+    // The third outward heavy ray is well beyond a light volley's spread.
+    const d=shot.dir!+(move==='light'?.41:3*.23)
+    h.x=shot.x+Math.cos(d)*350
+    h.y=shot.y+Math.sin(d)*350
+    const hp=h.hp
+    step(shot.wind+1)
+    if(move==='light')assert.equal(h.hp,hp)
+    else assert.ok(h.hp<hp)
+  }
+})
+
+test('A pikeman braced in the strike zone can return lightning away from the gold rods',()=>{
+  const {h,b,v,j,step}=field('lightning')
+  step(120)
+  assert.ok(v.rods.every(p=>dist2(p,h)>55**2))
+  const slot=b.teams[0].muster!.entered
+  j.join({x:h.x+17,y:h.y},'pike')
+  const pike=b.units(0)[slot]
+  j.stand.emit('brace',pike,pike,h,0,12,0,47,0)
+  const hp=h.hp
+  step(8)
+  assert.ok(v.signs.some(q=>q.kind==='bolt'&&q.ally&&dist2(q,h)<99**2))
+  assert.equal(h.hp,hp)
+})
+
+test('The Overlord borrows the Magus’s strings. The horn rescues the same living soldiers',()=>{
+  const {b,v,step,press}=field('eclipse')
+  step(71)
+  const bound=v.puppets.map(p=>b.units(0)[p.slot])
+  assert.ok(bound.length&&bound.every(p=>p.hp&&p.stun>0))
+  press(Button.horn)
+  step(5)
+  assert.ok(!v.puppets.length&&bound.every(p=>p.hp&&p.stun<=0))
+})
+
 test('A regular adventure leaves the shrines asleep. Four real drops reveal the last seal',()=>{
   const {j,b,w,v,shrine,mob,move,step}=field()
   step(12)
@@ -66,8 +128,39 @@ test('A committed sword cut creates a parryable echo and shatters the Mirror Kni
   assert.equal(unpackSolo(pack(g)).basin!.creatures.find(m=>m.id===mirror.id)?.divinity,'mirror')
 })
 
+test('The Architect takes real wall health or one salvage pile. Breaking its link interrupts healing',()=>{
+  for(const action of ['drain','smash','salvage','bash'] as const){
+    const {b,v,j,g,step,mob,shrine}=field('stone')
+    const body=mob('architect')
+    const wall=b.buildings.find(q=>q.kind==='wall'&&dist2(q,body)<260**2)!
+    const initial=wall.hp
+    step(106)
+    if(action==='salvage')b.land.hit(wall,initial,0)
+    b.wild.damage(body,240,0,false,true)
+    step(39)
+    const link=v.signs.find(q=>q.kind==='rebuild')!
+    assert.equal(link.source,action==='salvage'?'ruin':'wall')
+    assert.equal(dist2(link,wall),0)
+    const hp=body.hp
+    const pile=()=>j.harvest.wrecks.find(q=>dist2(q,wall)<4)
+    if(action==='salvage')assert.ok(pile())
+    if(action==='smash')b.land.hit(wall,initial,0)
+    if(action==='bash')b.wild.damage(body,10,0,true,true)
+    step(8)
+    if(action==='smash'||action==='bash')
+      assert.ok(!v.signs.includes(link)&&shrine('architect').stagger!>g.tick)
+    step(87)
+    if(action==='salvage')assert.ok(!pile()&&!wall.hp&&!wall.vacant&&body.hp>hp)
+    if(action==='drain')assert.equal(body.hp-hp,initial-wall.hp)
+    if(action==='bash')assert.equal(wall.hp,initial)
+    if(action==='smash'||action==='bash')assert.ok(body.hp<=hp)
+  }
+})
+
 test('Breaking the linked pillar starves the Architect mid-repair',()=>{
-  const {b,v,g,step,shrine,mob}=field('stone')
+  const {b,v,g,w,step,shrine,mob,move}=field()
+  move(shrine('architect'),-204)
+  w.act()
   step(106)
   const body=mob('architect')
   b.wild.damage(body,240,0,false,true)

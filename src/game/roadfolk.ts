@@ -4,6 +4,7 @@ import type { Frontier, FrontierWagon, Traveller } from './frontier'
 import { dist2, facing, FIELD, clamp, type Side, type Vec } from './model'
 import { stream } from './atlas'
 import { Fellowship } from './fellowship'
+import { linkRoad, roadAhead, roadLength, roadPoint } from './kingsRoad'
 
 const adventurers=['Yrsa','Sable','Rook','Kesh','Fenn','Orla','Vale','Ilya']
 const around=(p:Vec,a:number,n:number)=>({
@@ -37,8 +38,9 @@ export class Roadfolk {
     const {towns,view}=frontier
     view.folk=this.folk
     this.fellowship=new Fellowship(b,view)
-    const bearing=flight.dir+Math.PI
-    const p=around(flight,bearing,92), h=b.game.heroes[0]
+    const road=linkRoad(flight.from,flight.to),length=roadLength(flight.from,flight.to)
+    const back=(n:number)=>length?roadPoint(road,length-309-n):around(flight,flight.dir+Math.PI,n)
+    const p=back(92),h=b.game.heroes[0],bearing=facing(flight,p)
     const edge=(q:Vec)=>Math.min(q.x,q.y,FIELD.width-q.x,FIELD.height-q.y)
     const left=around(p,bearing+Math.PI/2,94),right=around(p,bearing-Math.PI/2,94)
     Object.assign(h,edge(left)>edge(right)?left:right)
@@ -50,7 +52,7 @@ export class Roadfolk {
       this.escort.push(u)
     }
     for(let i=0;i<3;i++){
-      const from=around(p,bearing,114+i*53)
+      const from=back(206+i*53)
       const m=b.wild.roamer('invader',around(from,bearing+Math.PI/2,[-43,32,2][i]),i===2?172:122)
       m.dir=flight.dir
       this.band.push(m)
@@ -70,8 +72,10 @@ export class Roadfolk {
     for(let i=0;i<6;i++) {
       const [a,c]=routes[(i+start)%routes.length]
       const at=i===0?1:a, dest=i===0?flight.from:c
-      const p=towns[at],q=towns[dest],k=i===0?0:.28+.44*this.roll()
-      const u=this.actor('wanderer',{x:p.x+(q.x-p.x)*k,y:p.y+(q.y-p.y)*k},at,adventurers[(start+i)%adventurers.length])
+      const p=towns[at],k=i===0?0:.28+.44*this.roll()
+      const path=linkRoad(at,dest)
+      const origin=path.length?roadPoint(path,k*roadLength(at,dest)!):p
+      const u=this.actor('wanderer',origin,at,adventurers[(start+i)%adventurers.length])
       this.goal.set(u.id,dest)
     }
   }
@@ -104,7 +108,7 @@ export class Roadfolk {
       const hero=h.hp && dist2(h,m)<99**2?h:rival.hp && dist2(rival,m)<99**2?rival:undefined
       const mark=hero??guard??w
       m.dir=facing(m,mark)
-      if(dist2(mark,m)>54**2)walk(m,mark,10)
+      if(dist2(mark,m)>54**2||b.wild.sheltered(m,mark))walk(m,b.navigation.roam(m,mark),10)
       else if(!guard && !hero)thief=true
       else if((tick/6+i*4)%14===0){
         m.hit=.17
@@ -159,7 +163,9 @@ export class Roadfolk {
         this.goal.set(u.id,forward.length?forward[Math.floor(this.roll()*forward.length)]:options[0]??dest.id)
         u.hp=Math.min(u.max,u.hp+65)
       }
-      u.moving=walk(u,dest,10)
+      const gaps=b.journey?.walking?.breaches
+      const path=roadAhead(u,dest,gaps,u.home)
+      u.moving=walk(u,b.navigation.roam(u,path??dest),10)
     }else if(u.role==='guard'){
       // Remain between the orcs and the families.
       u.moving=walk(u,around(this.flight,this.flight.dir+Math.PI+.4*(u.id%2?1:-1),77),8)
@@ -182,7 +188,7 @@ export class Roadfolk {
     }
     if(!mark){this.roam(u);return}
     u.dir=facing(u,mark)
-    if(d>53**2)u.moving=walk(u,mark,roving?15:10)
+    if(d>53**2||b.wild.sheltered(mark,u))u.moving=walk(u,b.navigation.roam(u,mark),roving?15:10)
     else if(tick-u.hit>=(roving?39:guard?72:60)){
       u.hit=tick;u.target={x:mark.x,y:mark.y}
       b.wild.clash(mark,roving?31:guard?10:13)
@@ -207,12 +213,13 @@ export class Roadfolk {
     else for(const m of this.band)if(b.wild.free(m)){
       const to=f.towns.filter(t=>t.orcs).sort((a,c)=>dist2(a,m)-dist2(c,m))[0]
       if(!to || dist2(to,m)<90**2){if(to)to.prosperity+=24;m.hp=0}
-      else walk(m,to,13)
+      else walk(m,b.navigation.roam(m,to),13)
     }
     for(const u of this.folk)if(u.hp && !this.muster(u)){
       u.moving=false
       if(tick-u.hit>20)delete u.target
       this.fight(u)
+      b.constrain(u,u.side===1?1:0)
     }
     this.fellowship.advance()
     for(const [m,{side,elite}] of this.helped){

@@ -1,0 +1,17 @@
+#paths #wealth-key{color:#96f5dc;border:1px solid #48bcaf}
+#paths .trade-roll{font-size:.95em;line-height:1.48;font-weight:680}
+#paths .trade-heading{padding:.9em 1.1em;background:linear-gradient(130deg,#146069,#163147);border-bottom:2px solid #e7bf73;color:#c8f7ec}
+#paths .trade-heading b{font-size:1.4em;color:#ffdf8c;font-weight:950}
+#paths .trade-entry{border-bottom:1px solid #47607c;padding:.76em 1.1em .9em;color:#bfd6e9}
+#paths .trade-entry:nth-child(even){background:#16293e}
+#paths .trade-entry b{display:flex;justify-content:space-between;align-items:center;gap:.6em;font-size:1.19em;color:#ffde95;font-weight:900}
+#paths .trade-entry em{font-style:normal;font-size:.78em;color:#80e5cd}
+#paths .trade-entry small{font-size:.93em;display:block;margin-top:.26em}
+#paths .trade-entry span{display:inline-block;color:var(--gem);margin-right:.25em}
+#paths .trade-entry span::before{content:"";width:.53em;height:.53em;background:var(--gem);transform:rotate(45deg);margin:0 .43em .08em .18em;display:inline-block}
+#paths .trade-orders{display:flex;flex-wrap:wrap;gap:.42em;margin:.65em 0 .4em}
+#paths .trade-orders button{font-size:.95em;padding:.5em .7em}
+#paths .trade-orders button[aria-pressed=true]{background:#176258;border-color:#75ebbf;color:#d1ffe4}
+#paths .trade-orders button[data-decree=wonder]{color:#ffe692;border-color:#e3ad58;background:#653927}
+#paths .trade-orders button:hover:not(:disabled){border-color:white;color:white}
+#paths .trade-orders button:disabled{opacity:.55;cursor:default}

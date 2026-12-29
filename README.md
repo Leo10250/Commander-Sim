@@ -10,14 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV-D — The Impossible Army** · In ordinary solo adventures, masters travel between settlements. A wolf keeper can teach a forge to raise Ironwolf Knights. A stockade might already have dragonriders when you arrive. Take the town and its workshop trains your soldiers. Veterans keep their old skills as new arrivals change what the town teaches.
+**V-D — A World Without You**. In a solo adventure, travelers can rescue families, found an order or earn a crown. Winterglass, Sunfall and Phoenix Plate can change hands. Companies can bring lost relics home, and a fallen officer can turn your own weapon against you. Follow witnesses and visit the ruins they leave behind.
 
-- **Leo’s feedback** — Give each civilization its own way of fighting. Conquered towns and their recruits should keep their character. Explore each part of The Impossible Army separately.
-- **Try it** — Open `/?army=road` for six starts. Press **9** beside a wagon to repair it or at your workshop to recruit. Use **0** to lead a master and press it again near another town to settle there. **P → A** shows discovered workshops and living specialists.
-- **Together** — An Ironwolf charges through the line. A nearby Stormfang electrifies the charge. Try `/?army=convergence` for all twelve specialties. Sound **R** with two different types nearby to shield the company, or four to call a joint strike.
-- **Open question** — When a storm caller reaches your forge, does seeing the wolves fight together make you want to take a master across the river and try a different pairing?
-
-Earlier starts include `/?gods=glass`, `/?harvest=abduction`, `/?walking=citadel`, `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company`.
+- **Leo’s feedback** — Let places and people lead lives of their own. Connect the existing systems and let players discover what happened on the road.
+- **Try it** — In the local war build, open `/?world=lost`. Watch the hearse, then replay and press **F** immediately to repair the bridge. Compare the last quiver and lantern wolves. In Mara’s Watch, hold **1** to call the company home after the fight. Use **U** beside an officer to lend gear and **P** to follow a witness’s last sighting.
+- **Open question** — When you return to a place, can you work out who changed it and find a reason to go after them?
 
 ## Play locally
 

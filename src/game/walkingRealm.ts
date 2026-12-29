@@ -3,8 +3,9 @@ import type { Infantry } from './army'
 import { skyId } from './dragonFlight'
 import { TYPES, type Kind, type Mob } from './content'
 import type { Culture, FrontierTown, FrontierWagon } from './frontier'
+import type { Manifest } from './diaspora'
 import { BANK, CROSSINGS, crossingWidth, inWoods, stream } from './atlas'
-import { waypoint } from './map'
+import { aroundAllies, contain, waypoint } from './map'
 import { ground } from './raids'
 import { contact } from './rampart'
 import { wildPlaces } from './wilderness'
@@ -17,17 +18,20 @@ type Shelter = {
 
 type People=Culture|'stone'|'machine'|'dragon'|'spirit'
 type Passenger={kind:Kind; hp:number; fired?:number}
-type Evacuation={from:number; to:number; load:number; boarding:number}
+type Evacuation={
+  from:number; to:number; load:number; boarding:number; culture:Culture
+  manifest:Manifest; waiting?:number; last?:number
+}
 type Blow={kind:'stomp'|'throw'|'cast'|'club'|'fall'|'bolt'|'mend'|'sail'|'break'|'rise'|'flame'|'ferry'
   from:Vec; to:Vec; at:number; wind:number; live:number; radius:number; ally:boolean; seat?:number
-  victim?:number; breakKind?:'chain'|'arm'|'collapse'}
+  victim?:number; breakKind?:'chain'|'arm'|'collapse'; passengers?:Culture; landing?:boolean}
 export type WalkingView=Vec & {
   hp:number; max:number; dir:number; moving:boolean; ally:boolean; aboard:boolean; discovered:boolean
   trail?:Vec; legs:[number,number]; arms:[number,number]; fall?:number; knee?:number; struck?:number
   culture:People; crew:Passenger[]; escorted:number; families?:Evacuation; refuges:Shelter[]; pilot?:number; rescued?:number
   captain?:string; squad?:number; roaming:boolean; saved?:number; cues:Blow[]
   arrival?:number; wounds:number
-  breaches:{y:number;at:number}[]
+  breaches:{y:number;at:number;until?:number}[]
   tracks:(Vec & {dir:number})[]
 }
 type Victim=Infantry|Fighter|Mob
@@ -195,7 +199,9 @@ export class WalkingRealm {
     const q=v.families
     if(q && q.load){
       const dest=this.towns[q.to]
-      this.b.frontier!.wagons.push({...point(v),kind:'refugees',from:q.from,to:q.to,load:q.load,dir:facing(v,dest)})
+      const cart:FrontierWagon={...point(v),kind:'refugees',from:q.from,to:q.to,load:q.load,dir:facing(v,dest),manifest:q.manifest}
+      this.b.frontier!.wagons.push(cart)
+      this.b.journey!.civilization.disembark(dest,cart)
       delete v.families
     }
     if(v.ally)for(const [i,p] of v.crew.entries())if(p.hp && this.b.journey!.join(ray(v,Math.PI+i*.3,88),p.kind)){
@@ -261,11 +267,17 @@ export class WalkingRealm {
   }
 
   private move(to:Vec,step:number){
-    const v=this.view,q=waypoint(v,to,this.b.freeze)
+    const v=this.view,b=this.b,road=waypoint(v,to,b.freeze)
+    const q=v.ally&&!v.aboard?aroundAllies(v,b.navigation.walk(v,road,0),b,0):road
     const d=Math.sqrt(dist2(v,q))
     if(d<2)return
     v.dir=facing(v,q)
-    const pos=ground(this.b,ray(v,v.dir,Math.min(step,d)))
+    const pos=ray(v,v.dir,Math.min(step,d))
+    if(v.ally){
+      pos.x=clamp(pos.x,35,FIELD.width-35)
+      pos.y=clamp(pos.y,35,FIELD.height-35)
+      contain(pos,b,0)
+    }else ground(b,pos)
     v.moving=dist2(v,pos)>.04
     Object.assign(v,pos)
   }
@@ -405,6 +417,7 @@ export class WalkingRealm {
       v.tracks.push({...p,dir:v.dir})
       if(v.tracks.length>22)v.tracks.shift()
     }
+    this.b.journey?.crossing?.chop(p,v.dir,true)
     this.damageAt(p,43,v.culture==='orc'?65:38)
     this.cue('break',v,p,0,15,40)
     for(const m of this.b.creatures)if(this.alive(m) && m.max<650 && dist2(m,p)<47**2)
@@ -501,19 +514,28 @@ export class WalkingRealm {
     else if(j.dragon.stage==='grown' && j.dragon.ally && dist2(j.dragon.ally,t)<250**2)people='dragon'
     const gear:Record<People,Kind>={forge:'rifle',orchard:'healer',orc:'orcHunter',raider:'outrider',
       machine:'gunner',spirit:'graveKnight',dragon:'fireBow',stone:'archer'}
+    if(this.repair>this.now)return
+    this.repair=this.now+108
+    v.hp=Math.min(v.max,v.hp+(people==='forge'?217:82))
+    if(people==='forge'||people==='machine')for(const i of [0,1])v.arms[i]=Math.min(armHP,v.arms[i]+67)
+    if(t.population<=5)return
+    // A town's school travels with a living teacher. If the deck is full,
+    // a hand can retire here in exchange for a local specialist.
+    let i=v.crew.findIndex(p=>p.hp<=0)
+    if(i<0 && v.crew.length>=7){
+      if(v.culture===people)return
+      i=v.crew.findLastIndex(p=>p.kind!=='builder'&&p.kind!=='healer')
+      if(i<0)i=6
+      t.population++
+      this.cue('ferry',v,t,0,45,1).landing=true
+    }
     if(v.culture!==people){
       v.culture=people
       v.arrival=this.now
       this.cue('rise',v,v,0,61,127)
     }
-    if(this.repair>this.now)return
-    this.repair=this.now+108
-    v.hp=Math.min(v.max,v.hp+(people==='forge'?217:82))
-    if(people==='forge'||people==='machine')for(const i of [0,1])v.arms[i]=Math.min(armHP,v.arms[i]+67)
-    if(t.population<=5 || v.crew.length>=7 && v.crew.every(p=>p.hp>0))return
     const role=gear[people],member={kind:role,hp:TYPES[role].hp}
     t.population--
-    const i=v.crew.findIndex(p=>p.hp<=0)
     if(i<0)v.crew.push(member)
     else v.crew[i]=member
     this.cue('ferry',t,v,0,41,24,i<0?v.crew.length-1:i)
@@ -619,9 +641,48 @@ export class WalkingRealm {
   private haven(t:FrontierTown){
     return !t.danger && !t.orcs && t.owner!==1 && !this.b.journey!.unliving.occupied(t)
   }
+  // Only the households that actually reach the ramp travel with the
+  // giant. Leave early and the rest still live in the besieged town.
+  private embark(q:Evacuation){
+    const v=this.view,t=this.towns[q.from]
+    if(!q.waiting || !t.population || t.owner!==0 || dist2(v,t)>181**2 || this.b.journey!.unliving.occupied(t)){
+      delete q.waiting
+      return
+    }
+    if(q.last!==undefined && this.now-q.last<21)return
+    const n=Math.min(4,q.waiting,t.population)
+    t.population-=n
+    q.load+=n
+    q.waiting=Math.min(q.waiting-n,t.population)
+    q.last=this.now
+    this.cue('ferry',t,v,0,49,n).passengers=t.culture
+  }
+  private village(t:FrontierTown){
+    const v=this.view,b=this.b
+    const dest=this.towns.filter(p=>p!==t && this.haven(p)).sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
+    if(!dest)return
+    if(dist2(v,t)>148**2)return t
+    // The frontier may already have dispatched the first families. Take
+    // that cart with us if it's still at the gate. Leave quest carts alone.
+    const q:Evacuation={from:t.id,to:dest.id,load:0,boarding:this.now,culture:t.culture,
+      waiting:t.population,manifest:b.journey!.guilds.manifest(t)}
+    const carts=b.frontier!.wagons
+    const index=carts.findIndex(w=>w.from===t.id&&w.kind==='refugees'&&!w.escort&&!w.flight&&dist2(v,w)<162**2)
+    if(index>=0){
+      const [cart]=carts.splice(index,1)
+      b.journey!.civilization.embark(cart)
+      q.load=cart.load
+      this.cue('ferry',cart,v,0,47,q.load).passengers=t.culture
+    }
+    v.families=q
+    this.embark(q)
+    return v
+  }
   private refuge(){
     const v=this.view,b=this.b,f=b.frontier!,q=v.families
     if(q){
+      if(q.waiting)this.embark(q)
+      if(q.waiting || q.last!==undefined && this.now-q.last<48)return v
       let dest=this.towns[q.to]
       if(!this.haven(dest) && this.now-q.boarding>120){
         const choice=this.towns.filter(t=>t.id!==q.from && this.haven(t))
@@ -641,12 +702,15 @@ export class WalkingRealm {
           dest.quarter=origin.culture;dest.founded=this.now;dest.origin=q.from
         }
         this.enlist(dest)
-        this.cue('ferry',v,dest,0,66,q.load)
+        const arrival=this.cue('ferry',v,dest,0,72,q.load)
+        arrival.passengers=q.culture
+        arrival.landing=true
         v.escorted+=q.load
+        b.journey!.civilization.disembark(dest)
         v.saved=this.now
         delete v.families
         this.settle(q.from,dest.id,q.load)
-        b.journey!.guilds.refugees(dest,origin,true)
+        b.journey!.guilds.refugees(dest,origin,true,q.manifest)
         b.journey!.win(dest)
         this.quietUntil=this.now+450
         return
@@ -654,28 +718,25 @@ export class WalkingRealm {
       return dest
     }
     if(this.now<this.quietUntil)return
+    const village=this.towns.filter(t=>t.danger && t.owner===0 && t.population>0 &&
+      !b.journey!.unliving.occupied(t) && (v.roaming || v.aboard && dist2(t,v)<148**2))
+      .sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
+    if(village && dist2(village,v)<148**2)return this.village(village)
     const cart=this.awaiting && f.wagons.includes(this.awaiting)?this.awaiting:
       f.wagons.filter(w=>w.kind==='refugees' && !w.escort && !w.flight && (v.roaming || dist2(v,w)<118**2))
         .sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
+    if(village && (!cart || dist2(v,village)<dist2(v,cart) || cart.from===village.id))return this.village(village)
     if(cart){
       if(dist2(v,cart)>125**2)return cart
-      v.families={from:cart.from,to:cart.to,load:cart.load,boarding:this.now}
-      this.cue('ferry',cart,v,0,58,cart.load)
+      const origin=this.towns[cart.from]
+      v.families={from:cart.from,to:cart.to,load:cart.load,boarding:this.now,culture:origin.culture,
+        manifest:cart.manifest??b.journey!.guilds.manifest(origin)}
+      this.cue('ferry',cart,v,0,58,cart.load).passengers=origin.culture
+      b.journey!.civilization.embark(cart)
       f.wagons.splice(f.wagons.indexOf(cart),1)
       delete this.awaiting
       return this.towns[cart.to]
     }
-    const t=this.towns.filter(t=>t.danger && t.owner===0 && t.population>=7 && (v.roaming || dist2(t,v)<148**2))
-      .sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
-    if(!t)return
-    if(dist2(t,v)>140**2)return t
-    const dest=this.towns.filter(p=>p!==t && this.haven(p)).sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
-    if(!dest)return
-    const load=Math.min(7,t.population-3)
-    t.population-=load
-    v.families={from:t.id,to:dest.id,load,boarding:this.now}
-    this.cue('ferry',t,v,0,58,load)
-    return dest
   }
   private march(){
     const v=this.view
@@ -698,7 +759,10 @@ export class WalkingRealm {
   advance(){
     this.aid()
     const v=this.view,h=this.h
-    while(v.breaches.length && this.now-v.breaches[0].at>=repairTicks)v.breaches.shift()
+    for(let i=v.breaches.length-1;i>=0;i--){
+      const gap=v.breaches[i]
+      if(this.now>=(gap.until??gap.at+repairTicks))v.breaches.splice(i,1)
+    }
     if(v.cues.length)v.cues=v.cues.filter(c=>this.now<c.at+c.wind+c.live)
     if(v.fall!==undefined){
       if(!this.crushed && this.now>=v.fall+84){
@@ -766,6 +830,17 @@ export class WalkingRealm {
       place(near(-195,39))
       h.dir=0
       for(const i of [-1,1])j.join({x:h.x-54,y:h.y+i*48},i>0?'shield':'archer')
+    }else if(id==='pilgrim'){
+      const hospital=j.heart.homes.find(a=>a.kind==='healer'&&a.owner===0)!
+      pilot({x:hospital.x-152,y:hospital.y+53},'orchard')
+      v.dir=h.dir=Math.PI
+      for(const dx of [-138,-310]){
+        if(!j.join(near(dx,14),'knight'))continue
+        const u=b.units(0)[b.teams[0].muster!.entered-1]
+        u.merit=5
+        u.hp=0
+        b.game.fallen(u)
+      }
     }else if(id==='exodus'){
       const dest=this.towns.find(t=>t.site===0)!,from=this.towns[0]
       const dir=dest.x<MID.x?(dest.x>1060?-1:1):(dest.x<FIELD.width-1060?1:-1)
@@ -776,6 +851,18 @@ export class WalkingRealm {
       this.awaiting={...near(-dir*172,-18),from:from.id,to:dest.id,kind:'refugees',dir:v.dir,load,stopped:true}
       b.frontier!.wagons.push(this.awaiting)
       v.trail=point(this.awaiting)
+    }else if(id==='haven'){
+      const town=this.towns.find(t=>t.site===4)!
+      b.land.occupy(town.site,0)
+      town.owner=0
+      j.seat=town.id
+      pilot({x:town.x-143,y:town.y-18},'stone')
+      const post=j.guilds.receive(town,'wolf','Rowan')
+      post.arrived=-780
+      post.established=-390
+      const from=this.towns.find(t=>t.culture==='orc')!
+      const group=b.frontier!.horde!.send(b,from,town)
+      group.forEach((m,i)=>Object.assign(m,near(269+i%3*35,42*(i-3)+30),{dir:Math.PI}))
     }else if(id==='rampart'){
       const town=this.towns.find(t=>t.site===4)!
       b.land.occupy(town.site,0)

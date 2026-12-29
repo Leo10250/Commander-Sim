@@ -72,7 +72,7 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
     // Refugees teach a second craft without replacing the town's own.
     const role=town.quarter && town.recruits%3===2 ? town.quarter : town.culture
     if(!fresh || !j?.guilds.enlist(u,town)){
-      b.train(u,company?.[town.recruits] || (s===0 && j?.student(town)) || specialty[role])
+      b.train(u,company?.[town.recruits] || j?.civilization.court.apprentice(town) || (s===0 && j?.student(town)) || specialty[role])
       j?.war.enlist(u,town.wild,town.recruits)
     }
     j?.legion.enlist(u,town)

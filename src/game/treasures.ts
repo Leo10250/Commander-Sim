@@ -1,5 +1,8 @@
+import type { RelicId } from './relics'
 import type { Infantry } from './army'
 import { stream } from './atlas'
+import { region, type Region } from './regions'
+import { wildPlaces } from './wilderness'
 import type { Basin } from './basin'
 import { TYPES, type Armor, type Mob, type Weapon } from './content'
 import { HERO_HP, dist2, type Fighter, type Strike, type Vec } from './model'
@@ -10,13 +13,13 @@ import { impact } from './contact'
 // object, so a starter bow never gets the frost fan by accident.
 export const weapons = {
   sunfall:'greatsword', conduit:'spear', glacier:'bow',
-  caldera:'hammer', harvest:'sword', vortex:'axes',
+  caldera:'hammer', harvest:'sword', vortex:'axes', vein:'hammer',
 } as const
 export const armors = {
   phoenix:'mail', thorn:'plate', ghost:'lightArmor',
-  tide:'plate', gale:'lightArmor', grove:'mail',
+  tide:'plate', gale:'lightArmor', grove:'mail', mooncap:'lightArmor',
 } as const
-export const familiars = ['wasp','moth','fox','bat','wisp','drumling'] as const
+export const familiars = ['wasp','moth','fox','bat','wisp','drumling','magpie'] as const
 export type Blade = keyof typeof weapons
 export type Suit = keyof typeof armors
 export type Familiar = typeof familiars[number]
@@ -30,6 +33,8 @@ export type Hoard = {
   original: { weapon: Weapon; armor: Armor }
   worn: Worn
   found: Find[]
+  origins?:Partial<Record<Find,Region>>
+  spores?:Vec & {at:number}
   latest?: Vec & { at:number; items:Find[] }
   casts: Magic[]
   rebirth: number
@@ -39,63 +44,117 @@ const pos = ({x,y}:Vec) => ({x,y})
 const forward = (h:Fighter, angle:number, range:number) =>
   ({ x:h.x+Math.cos(h.dir+angle)*range, y:h.y+Math.sin(h.dir+angle)*range })
 
+const provenance:Record<Find,Region>={
+  glacier:'taiga', tide:'taiga', wisp:'taiga',
+  sunfall:'badlands', caldera:'badlands', phoenix:'badlands', fox:'badlands',
+  vortex:'fen', ghost:'fen', mooncap:'fen', bat:'fen',
+  harvest:'orchard', thorn:'orchard', moth:'orchard',
+  conduit:'copper', vein:'copper', wasp:'copper',
+  gale:'vale', grove:'vale', drumling:'vale', magpie:'vale',
+}
+
 export class Treasures {
   readonly view: Hoard
-  private deck:Find[][]=[]
+  private vaults=new Map<number,Find[]>()
   private petAt=0
   private guardAt=0
   constructor(private b:Basin) {
     const {weapon,armor}=b.teams[0].plan
     this.view={ original:{weapon,armor}, worn:{}, found:[], casts:[], rebirth:0 }
-    // One road cache per weapon or suit, plus a creature riding in
-    // every other chest. This deck never consumes the world event RNG.
+    // Bury each original in a physical cache. Use the most appropriate
+    // region still available, reserving a single weapon for the home road.
     const roll=stream(b.worldSeed ^ 0x53be29)
-    const shuffle=(ids:Find[])=>{
-      for(let i=ids.length-1;i>0;i--){
-        const j=Math.floor(roll()*(i+1))
-        const tmp=ids[i];ids[i]=ids[j];ids[j]=tmp
+    const points=wildPlaces()
+    const sites=points.flatMap((p,i)=>p.kind==='cache'?[i]:[])
+    if(!sites.length)return
+    const home=sites.shift()!
+    const climates=points.map(p=>region(p.x,p.y))
+    const blades=Object.keys(weapons) as Blade[]
+    const suits=Object.keys(armors) as Suit[]
+    const starters=blades.filter(id=>provenance[id]===climates[home])
+    const first=starters.length?starters[Math.floor(roll()*starters.length)]:'sunfall'
+    this.vaults.set(home,[first])
+    for(const i of sites)this.vaults.set(i,[])
+    // Match the signature pieces first. A local pair (such as Winterglass
+    // and its wisp) outranks a distant empty chest until those empty
+    // chests need the last few items. A slot can only be filled once.
+    const signatures:Find[]=['glacier','wisp','mooncap','vein','phoenix','magpie']
+    const goods:Find[]=[...new Set<Find>([...signatures,...blades,...suits,...familiars])].filter(id=>id!==first)
+    for(const [n,id] of goods.entries()){
+      const remaining=goods.length-n
+      const empty=sites.filter(i=>!this.vaults.get(i)!.length).length
+      const choices=sites.length?sites:[home]
+      let best=choices[0],score=-Infinity
+      for(const i of choices){
+        const batch=this.vaults.get(i)!
+        if(batch.length&&remaining<=empty)continue
+        const weight=(climates[i]===provenance[id]?8:0)+roll()-batch.length*5
+          -(batch.length>=2?30:0)-(batch.some(q=>slotOf(q)===slotOf(id))?50:0)
+        if(weight>score){best=i;score=weight}
       }
-      return ids
+      this.vaults.get(best)!.push(id)
     }
-    const blades=shuffle(Object.keys(weapons) as Blade[])
-    const suits=shuffle(Object.keys(armors) as Suit[])
-    const pets=shuffle([...familiars])
-    for(let i=0;i<blades.length;i++) this.deck.push([blades[i]],[suits[i],pets[i]])
+  }
+  cache(i:number):readonly Find[]{return this.vaults.get(i)??[]}
+  private give(chest:Vec,items:Find[]){
+    if(!items.length)return
+    const v=this.view
+    v.latest={ ...pos(chest), at:this.now, items }
+    v.origins??={}
+    for(const item of items){
+      if(!v.found.includes(item))v.found.push(item)
+      this.b.journey?.relics?.acquired(item,chest)
+      v.origins[item]??=region(chest.x,chest.y)
+      this.equip(slotOf(item),item)
+    }
+  }
+  private separate(items:Find[]){
+    // Hoards and commissioned pieces draw from the same finite collection.
+    // Backfill an emptied chest from a secondary find if one is available.
+    for(const [i,batch] of this.vaults)this.vaults.set(i,batch.filter(id=>!items.includes(id)))
+    for(const batch of this.vaults.values())if(!batch.length){
+      const spare=[...this.vaults.values()].find(q=>q.length>1)
+      if(spare)batch.push(spare.pop()!)
+    }
+  }
+  // A finder who isn't the hero removes the actual original, too.
+  withdraw(id:Find){
+    if(![...this.vaults.values()].some(items=>items.includes(id)))return false
+    this.separate([id])
+    return true
+  }
+  recover(id:RelicId,p:Vec){
+    if(this.b.journey?.relics.away(id))this.give(p,[id])
+  }
+  award(id:Find,p:Vec){
+    if(this.view.found.includes(id)||this.b.journey?.relics?.away(id))return false
+    this.separate([id])
+    this.give(p,[id])
+    return true
   }
   plunder(chest:Vec){
-    // Take one unclaimed treasure per slot, then spread out the remaining
-    // familiars so road chests still have a find wherever possible.
-    const remaining=this.deck.length
-    const items:Find[]=[]
+    const available=[...this.vaults.values()].flat(),items:Find[]=[]
     for(const kind of slots){
-      const item=this.deck.flat().find(id=>slotOf(id)===kind)
+      const matches=available.filter(id=>slotOf(id)===kind)
+      const item=matches.find(id=>provenance[id]===region(chest.x,chest.y))??matches[0]
       if(item)items.push(item)
     }
-    this.deck=this.deck.map(batch=>batch.filter(id=>!items.includes(id))).filter(batch=>batch.length)
-    for(const batch of this.deck){
-      if(this.deck.length>=remaining)break
-      if(batch.length>1)this.deck.push(batch.splice(1))
-    }
-    if(items.length){
-      this.deck.unshift(items)
-      this.open(chest)
-    }
+    this.separate(items)
+    this.give(chest,items)
     const h=this.hero
     h.hp=HERO_HP
     this.b.teams[0].horn=100
   }
-  open(chest:Vec) {
-    const items=this.deck.shift()
-    if(!items)return
-    const v=this.view
-    v.latest={ ...pos(chest), at:this.now, items }
-    for(const item of items) {
-      v.found.push(item)
-      this.equip(slotOf(item),item)
-    }
+  open(chest:Vec){
+    const index=wildPlaces().findIndex(p=>p.kind==='cache'&&p.x===chest.x&&p.y===chest.y)
+    const batch=this.vaults.get(index)
+    if(!batch)return
+    this.vaults.delete(index)
+    this.give(chest,batch)
   }
   equip(slot:Slot,item:Find|null) {
     const v=this.view
+    if(item&&this.b.journey?.relics?.away(item))return
     if(!slots.includes(slot) || (item!==null && (!v.found.includes(item) || slotOf(item)!==slot)))return
     if(item===null) delete v.worn[slot]
     else v.worn={...v.worn,[slot]:item}
@@ -175,6 +234,20 @@ export class Treasures {
       this.cast(id,h,ends,width)
       for(const v of this.enemies(h,range))
         if(ends.some(t=>segment(v,h,t,width))) this.hit(v,Math.round(power*(id==='sunfall'?65:45)),id==='glacier')
+    } else if(id==='vein'){
+      const seam:Vec[]=[]
+      for(let n=1;n<=(heavy?6:4);n++){
+        const p=forward(h,0,50*n)
+        if(this.b.blocked(h,p,0))break
+        seam.push(p)
+      }
+      const end=seam.at(-1)
+      if(end){
+        const width=heavy?51:34
+        this.cast(id,h,seam,width)
+        for(const v of this.enemies(h,seam.length*50+width))
+          if(segment(v,h,end,width))this.hit(v,Math.round(power*71),true,heavy?75:0)
+      }
     } else if (id==='conduit') {
       const pool=this.enemies(h,414), path:Vec[]=[]
       let from:Vec=h
@@ -197,6 +270,7 @@ export class Treasures {
   }
   dodge(){
     const h=this.hero
+    if(!h.back && h.hp && this.view.worn.armor==='mooncap')this.view.spores={...pos(h),at:this.now}
     if(!h.back && h.hp && this.view.worn.armor==='ghost')this.nova('ghost',h,134,100,true)
   }
   struck(damage:number) {
@@ -219,6 +293,17 @@ export class Treasures {
     const v=this.view, h=this.hero
     if(v.latest && this.now-v.latest.at>=300)delete v.latest
     if(v.casts.length)v.casts=v.casts.filter(c=>this.now-c.at<50)
+    if(v.spores&&this.now-v.spores.at>=48){
+      const p=v.spores
+      delete v.spores
+      if(h.hp&&!h.back&&h.slot<0){
+        this.nova('mooncap',p,148,82,true)
+        if(dist2(p,h)<148**2)h.hp=Math.min(HERO_HP,h.hp+74)
+        this.b.game.army.nearby(p,148,u=>{
+          if(u.hp&&!u.recovering)u.hp=Math.min(TYPES[u.kind].hp,u.hp+58)
+        },0)
+      }
+    }
     if(!h.hp || h.back || h.slot>=0)return
     const {armor,familiar}=v.worn
     if(armor==='grove' && this.now>=this.guardAt) {
@@ -251,6 +336,7 @@ export class Treasures {
     }else{
       this.cast(familiar,from,[target])
       const hit=this.hit(target,familiar==='wasp'?37:58,familiar==='wisp')
+      if(hit && familiar==='magpie'&&!target.hp)this.b.teams[0].points+=3
       if(hit && familiar==='bat')h.hp=Math.min(HERO_HP,h.hp+23)
       if(hit && familiar==='moth'){
         h.stamina=Math.min(100,h.stamina+26)

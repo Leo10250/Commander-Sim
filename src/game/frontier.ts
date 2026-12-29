@@ -1,12 +1,14 @@
-import { stream } from './atlas'
+import { BANK, iceFord, stream } from './atlas'
 import type { Basin } from './basin'
 import { TYPES, type Owner } from './content'
 import { advanceRule } from './frontierRule'
 import { SETTLEMENTS } from './kingdom'
-import { CAMPS, HERO_HP, MID, dist2, type Vec } from './model'
+import { CAMPS, HERO_HP, MID, TILT, dist2, facing, type Vec } from './model'
 import { wildPlaces } from './wilderness'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
+import { advanceWagon, installKingsRoad, placeWagon, roadLength, trunk } from './kingsRoad'
+import { waypoint } from './map'
 
 export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
 export type FrontierTown = Vec & {
@@ -20,7 +22,10 @@ export type FrontierTown = Vec & {
 }
 export type FrontierWagon = Vec & {
   from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
-  flight?:boolean; stopped?:boolean
+  flight?:boolean; stopped?:boolean; ford?:number
+  lift?:number
+  cargo?:import('./wealth').Good; returning?:boolean; blue?:boolean
+  manifest?:import('./diaspora').Manifest
   escort?:{at:number; integrity:number; hit:number; close:number; hunters:number[]
     saved?:number; lost?:number; intercepted?:boolean; helped?:boolean}
 }
@@ -60,11 +65,13 @@ const speed = {trade:83,settlers:74,refugees:115}
 export function wagonPosition(w:FrontierWagon,to:FrontierTown,tick:number) {
   const near = Math.sqrt(dist2(w, to))
   const ahead = w.stopped?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
-  return {x:w.x+Math.cos(w.dir)*ahead,y:w.y+Math.sin(w.dir)*ahead,near,ahead}
+  return {x:w.x+Math.cos(w.dir)*ahead,y:w.y+Math.sin(w.dir)*ahead-(w.lift??0)/TILT,near,ahead}
 }
-function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:number,progress=0):FrontierWagon {
-  return {from:a.id,to:b.id,x:a.x+(b.x-a.x)*progress,y:a.y+(b.y-a.y)*progress,
+function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:number,journey:boolean,progress=0):FrontierWagon {
+  const w={from:a.id,to:b.id,x:a.x+(b.x-a.x)*progress,y:a.y+(b.y-a.y)*progress,
     dir:Math.atan2(b.y-a.y,b.x-a.x),kind,load}
+  if(journey)placeWagon(w,progress*(roadLength(a.id,b.id)??0))
+  return w
 }
 
 // This is an economy of actual travellers. Lost trade holds back construction.
@@ -106,7 +113,14 @@ export class Frontier {
     const [port,orchard]=towns
     if(first && (port.x<MID.x)===(orchard.x<MID.x) && (b.journey||dist2(port,orchard)<2950**2) &&
        !links.some(([a,c])=>a===0&&c===1))links.push([0,1])
-    const wagons=links.map(([a,c],i)=>cart(towns[c],towns[a],'trade',1,i===0 ? .75 : .22+.6*roll()))
+    if(b.journey)installKingsRoad(towns,links)
+    const wagons=links.map(([a,c],i)=>cart(towns[c],towns[a],'trade',1,!!b.journey,i===0 ? .75 : .22+.6*roll()))
+    const trunkRoad=b.journey&&trunk()
+    if(trunkRoad){
+      const {from,to,mid,length}=trunkRoad
+      links.push([from,to])
+      wagons.push(cart(towns[from],towns[to],'trade',3,true,(mid-412)/length))
+    }
     this.view={towns,roads:links,wagons}
     this.neighbors=towns.map(t=>links.filter(pair=>pair.includes(t.id)).map(([a,c])=>towns[t.id===a?c:a]))
     this.next=towns.map(()=>0)
@@ -119,7 +133,9 @@ export class Frontier {
     const {towns,roads,wagons}=this.view
     // A handful of trading seasons before play. Crossroads accumulate
     // wealth, families leave poor neighbors and the court has a seat.
-    for(let season=0;season<9;season++)for(const [i,j] of roads) {
+    // The new timber crossing opens today. Its first load is on the road.
+    const established=roads.filter(([a,c])=>(towns[a].x<MID.x)===(towns[c].x<MID.x))
+    for(let season=0;season<9;season++)for(const [i,j] of established) {
       const [a,c]=roll()<.5?[towns[i],towns[j]]:[towns[j],towns[i]]
       c.prosperity+=Math.ceil(roll()*a.population*1.75)
       if(a.population>9 && c.prosperity>a.prosperity+70 && roll()<.4){
@@ -152,7 +168,8 @@ export class Frontier {
     origin.population-=count
     const index=wagons.findIndex(w=>w.to===origin.id&&w.from===1||w.from===origin.id&&w.to===1)
     if(index>=0)wagons.splice(index,1)
-    const flight=cart(origin,refuge,'refugees',count,Math.max(.38,1-309/Math.sqrt(dist2(origin,refuge))))
+    const length=roadLength(origin.id,refuge.id)??Math.sqrt(dist2(origin,refuge))
+    const flight=cart(origin,refuge,'refugees',count,true,Math.max(.38,1-309/length))
     flight.flight=flight.stopped=true
     wagons.push(flight)
     this.roadsfolk=new Roadfolk(b,this,flight)
@@ -194,7 +211,8 @@ export class Frontier {
     if(!haven)return
     const load=Math.min(6,Math.floor(t.population/3))
     t.population-=load
-    const w=cart(t,haven,'refugees',load)
+    const w=cart(t,haven,'refugees',load,!!b.journey)
+    if(t.culture!==haven.culture||b.journey?.guilds.house(t.id)?.established)w.manifest=b.journey?.guilds.manifest(t)
     if(raid){
       w.stopped=true
       w.escort={at:tick,integrity:100,hit:-80,close:0,hunters:this.horde!.cutters(t.id)}
@@ -263,12 +281,24 @@ export class Frontier {
       if(w.stopped)continue
       const step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {
+        if(advanceWagon(w,step,b.journey?.walking?.breaches))continue
+        // A walking city may set down a rescued family between towns.
+        if(b.journey){
+          const sign=Math.sign(dest.x-MID.x)
+          const ford=w.ford
+          const goal=ford!==undefined&&iceFord===ford&&(w.x-MID.x)*sign<BANK+18?
+            {x:MID.x+sign*(BANK+27),y:ford}:dest
+          w.dir=facing(w,waypoint(w,goal,b.freeze,b.journey.walking?.breaches))
+        }
         w.x+=Math.cos(w.dir)*step
         w.y+=Math.sin(w.dir)*step
         continue
       }
       if(w.kind==='trade') {
-        if(!dest.danger && (dest.owner===from.owner || dest.owner<0 || from.owner<0)) {
+        const open=!dest.danger && (dest.owner===from.owner || dest.owner<0 || from.owner<0)
+        if(b.journey?.nations&&!b.journey.nations.arrive(w,dest,open))continue
+        if(!w.load){wagons.splice(i,1);continue}
+        if(open||w.cargo==='quiver') {
           this.harvest[dest.id]+=w.load
           if(dest.owner!==-1)b.teams[dest.owner].points+=w.load
         } else {
@@ -283,7 +313,8 @@ export class Frontier {
           b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
         }
         if(w.flight && b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
-        if(w.kind==='refugees' && from.culture!==dest.culture)b.journey?.guilds.refugees(dest,from)
+        if(w.manifest || w.kind==='refugees' && from.culture!==dest.culture)
+          b.journey?.guilds.refugees(dest,from,false,w.manifest)
         if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
           dest.quarter=from.culture
           dest.founded=tick
@@ -306,8 +337,14 @@ export class Frontier {
       const settle=from.population-to.population>=6 && to.population<20+to.rank*10
       if(!settle && (to.source===from.id && to.arrived>from.arrived || from.visits<to.visits))[from,to]=[to,from]
       if(tick<this.next[from.id])continue
+      const markets=b.journey?.nations
+      const cargo=!settle&&markets?markets.take(from.id,to.id):undefined
+      if(!settle&&markets&&!cargo)continue
       if(settle)from.population-=3
-      wagons.push(cart(from,to,settle?'settlers':'trade',settle?3:1+from.rank))
+      const w=cart(from,to,settle?'settlers':'trade',settle?3:1+from.rank,!!b.journey)
+      if(cargo)w.cargo=cargo
+      if(settle && b.journey?.guilds.house(from.id)?.established)w.manifest=b.journey.guilds.manifest(from)
+      wagons.push(w)
     }
   }
 

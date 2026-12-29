@@ -387,7 +387,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     }
     const destination={x:tx,y:ty}
     const stationGoal=spec.air||u.duty||advance?destination:station(active,destination,b.freeze)
-    const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze)
+    const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze,b.journey?.walking?.breaches)
     const onStation=close&&!rotation
     const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
     const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)

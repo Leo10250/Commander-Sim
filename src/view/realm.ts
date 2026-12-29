@@ -1,6 +1,8 @@
 import { SETTLEMENTS } from '../game/kingdom'
 import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
 import { wagonPosition, type FrontierTown, type FrontierWagon } from '../game/frontier'
+import { linkRoad } from '../game/kingsRoad'
+import { t as unitName } from '../i18n'
 import { say, join } from './insight'
 import { icon } from './icons'
 import { company, crownPin, label } from './standards'
@@ -35,6 +37,7 @@ const markup=()=>`
         <div class="town-line"><b></b><span>${icon('people')}<i></i></span></div>
         <div class="town-meter"><div></div></div>
         <div class="town-gift"></div>
+        <div class="town-masters"></div>
       </div>
       <button data-realm="send">${icon('hold')}<span></span></button>
     </div>
@@ -258,6 +261,16 @@ export class Realm {
     const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
       wildRecruits(wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
     this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
+    const heart=f.basin!.journey?.heart
+    const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
+      const craft=a.kind==='wolfRider'?say('Lodge','猎屋'):a.kind==='fireDrake'?say('Roost','龙巢'):
+        a.kind==='healer'?say('Infirmary','医馆'):unitName(a.kind)
+      const lineage=a.student?a.name+' → '+a.student:a.mentor?a.mentor+' → '+a.name:a.name
+      return craft+' · '+lineage
+    }):[]
+    const fletcher=heart?.fletchers.find(a=>a.town===q.id)
+    if(fletcher&&visibility(f,0,q)===2)masters.push(say('Winterglass','冰箭')+' · '+fletcher.name)
+    this.set('.town-masters',masters.join('   /   '))
     const journey=this.ride?.kind==='refugees'?this.ride.load+say(' residents seeking shelter',' 位居民正在寻找避难所'):''
     this.set('.town-news',this.hint && f.tick<this.until?this.hint:journey||headline(f,q))
     const action=this.node('[data-realm=send]') as HTMLButtonElement
@@ -300,7 +313,11 @@ export class Realm {
       const p=towns[i],q=towns[j]
       g.strokeStyle=p.owner===q.owner && p.owner>=0?townColor(p):'#e8d8a386'
       g.beginPath()
-      g.moveTo(x(p),y(p));g.lineTo(x(q),y(q));g.stroke()
+      const track=f.basin?.journey && linkRoad(i,j,f.basin.journey.walking?.breaches)
+      g.moveTo(x(p),y(p))
+      if(track?.length)for(const point of track)g.lineTo(x(point),y(point))
+      else g.lineTo(x(q),y(q))
+      g.stroke()
     }
     g.fillStyle='#fff8bd'
     for(const w of wagons)g.fillRect(x(w)-2,y(w)-2,5,5)
@@ -337,7 +354,7 @@ export class Realm {
       const town=f.basin.frontier.towns[this.track], hero=f.heroes[0]
       if(dist2(hero,town)<135**2)this.track=undefined
       else {
-        const via=road(hero,town,f.basin.freeze), p=via[1]
+        const via=road(hero,town,f.basin.freeze,f.basin.journey?.walking?.breaches), p=via[1]
         const a=Math.atan2((p.y-hero.y)*TILT,p.x-hero.x)
         const x=ox+hero.x*z+Math.cos(a)*144,y=oy+hero.y*TILT*z+Math.sin(a)*125
         const color='#92f5ed'

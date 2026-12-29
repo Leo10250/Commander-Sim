@@ -26,6 +26,25 @@ test('The forge works in an ordinary adventure before the player discovers it',(
   assert.ok(j.discoveries.includes('harvest') && v.foundry && !v.fleet)
 })
 
+test('Drones build a second foundry from wreckage. Destroying the local press cancels its walker',()=>{
+  const {b,v,step,all}=scene()
+  step(900)
+  const builder=all('drone').find(m=>m.cast?.product==='yard')!
+  assert.ok(builder?.loaded&&!all('yard').length)
+  const wreck=v.wrecks.find(w=>w.owner===builder.id)!
+  assert.ok(wreck&&dist2(wreck,v.forge)>450**2)
+  step(290)
+  const yard=all('yard')[0]
+  assert.ok(yard&&!v.wrecks.includes(wreck))
+  assert.equal(yard.cast?.product,'walker')
+  assert.ok(yard.stores)
+  const before=all('walker').length
+  b.wild.damage(yard,9999,0,true,true)
+  step(141)
+  assert.ok(v.forge.hp&&!all('yard').length)
+  assert.equal(all('walker').length,before)
+})
+
 test('A beam can be escaped in flight, or used to reach the prison',()=>{
   const {game,v,h,step,all}=scene('abduction')
   step(148)
@@ -48,6 +67,58 @@ test('A beam can be escaped in flight, or used to reach the prison',()=>{
   assert.equal(ride.v.flight,undefined)
   assert.ok(dist2(ride.h,ride.v.mother)<160**2)
   assert.notEqual(panel(ride.v,ride.h)?.role,'harvester')
+})
+
+test('Ride the beam, release the drake and return with it to the actual pickup point',()=>{
+  const {b,v,w,h,step,all}=scene('abduction')
+  step(18)
+  const origin={x:h.x,y:h.y}
+  w.act(false)
+  step(140)
+  assert.equal(panel(v,h)?.prisoner?.kind,'fireDrake')
+  assert.ok(v.gate&&!v.gate.open)
+  w.act(false)
+  step(4)
+  const dragon=b.units(0).find(u=>u.hp&&u.kind==='fireDrake')!
+  assert.ok(dragon&&v.gate.open)
+  assert.ok(v.effects.some(q=>q.kind==='scorch'&&q.friendly))
+  assert.ok(all('sentinel').some(m=>m.hp<m.max))
+  Object.assign(h,{x:v.gate.x,y:v.gate.y})
+  w.act(false)
+  step(3)
+  assert.ok(!v.gate&&dist2(origin,h)<35**2&&dist2(origin,dragon)<90**2)
+})
+
+test('Opening a pod in time prevents the fleet from finishing a shield copy',()=>{
+  for(const rescue of [true,false]){
+    const {v,w,h,step,all}=scene('prison')
+    const cell=all('cage').find(m=>m.prisoner?.name==='Rowan')!
+    assert.equal(cell.cast?.product,'sentinel')
+    if(rescue){
+      Object.assign(h,{x:cell.x,y:cell.y})
+      w.act(false)
+      step(6)
+      assert.ok(!v.effects.some(q=>q.id===cell.id&&q.kind==='build'&&q.wind))
+    }
+    step(300)
+    assert.equal(all('sentinel').some(m=>m.learned==='shield'),!rescue)
+  }
+})
+
+test('A drone must deliver a recovered blueprint before the forge can copy it',()=>{
+  const {v,w,b,step,all}=scene('foundry')
+  const drone=all('drone')[0]
+  v.wrecks.length=0
+  v.stock=1
+  w.debris(drone,'sentinel')
+  step(72)
+  assert.ok(drone.loaded)
+  assert.equal(v.stock,1)
+  step(28)
+  assert.equal(v.forge.cast?.product,'sentinel')
+  for(const m of all('relay'))b.wild.damage(m,500,0,true,true)
+  step(146)
+  assert.ok(all('sentinel').some(m=>m.origin==='forge'&&m.learned==='shield'))
 })
 
 test('A saucer delivers a real soldier. Destroying the mothership releases every pod once',()=>{

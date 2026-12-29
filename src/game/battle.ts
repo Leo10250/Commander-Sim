@@ -939,9 +939,9 @@ export class Battle {
       (b) => b.hp && b.owner === 0 && dist2(contact(b, h), h) < 124 ** 2,
     )
     const neutralEnemy = this.basin?.creatures.find((m) => m.hp && dist2(m, h) < 132 ** 2)
-    const path = this.basin && waypoint(h, destination, this.basin.freeze)
+    const path = this.basin && waypoint(h, destination, this.basin.freeze, this.basin.journey?.walking?.breaches)
     const route =
-      this.basin && path ? aroundAllies(h, this.basin.navigation.walk(h, path, 1), this.basin, 1) : camp
+      this.basin && path ? aroundAllies(h, this.basin.navigation.walk(h, path, 1, destination), this.basin, 1) : camp
     const blockade = this.basin && isBlockade(this.basin) && this.basin.practice.state==='defend'
     if(blockade && this.basin && !h.back){
       const danger=this.basin.zones.find(z=>giantSlam(this.basin!,z) && dist2(h,{x:z.tx,y:z.ty})<(z.radius+28)**2)

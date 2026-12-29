@@ -175,7 +175,7 @@ function project<U extends Unit>(
     goal,
     units,
     origin,
-    corner: waypoint(origin, goal, v.freeze),
+    corner: waypoint(origin, goal, v.freeze, v.journey?.walking?.breaches),
     size,
     ground,
     needed: goal.site >= 0 && goal.mission !== 'guard' ? captureNeeded(team.ground) : 0,

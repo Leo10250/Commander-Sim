@@ -1,0 +1,92 @@
+import {worldStarts,type WorldTrial} from '../game/worldTrial'
+import {say} from '../i18n'
+import {canvas,oval,random,rect} from './art'
+import {sprite} from './basinArt'
+import {wield} from './treasureArt'
+
+const covers=new Map<WorldTrial,string>()
+function scene(mode:WorldTrial){
+  const cached=covers.get(mode)
+  if(cached)return cached
+  const g=canvas(392,96),rand=random(334)
+  const ink='#11122b',light='#ffffd4'
+  const dark=['five','lost','bones','echoes'].includes(mode)
+  const hot=['highway','freeport','sunbird','patrol'].includes(mode)
+  const [sky,haze,mist,far,pine,stream,sun]=dark?['#131436','#50589e','#f7999c','#593e7d','#242449','#405599','#71ffcd']:
+    hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
+      ['#1c2760','#438acd','#ffda94','#7869a7','#253657','#3269a4','#83edff']
+  const gradient=g.createLinearGradient(0,0,0,65)
+  gradient.addColorStop(0,sky);gradient.addColorStop(.6,haze);gradient.addColorStop(1,mist)
+  g.fillStyle=gradient;g.fillRect(0,0,392,96)
+  for(let i=0;i<140;i++)rect(g,i%2?mist:light,rand()*392,rand()*43,1,1)
+  for(const r of [43,32,23])oval(g,r===23?light:sun+'30',255,34,r,r)
+  for(let i=0;i<45;i++)rect(g,mist+'66',rand()*392,9+rand()*42,5+rand()*31,1)
+  for(let k=0;k<2;k++)for(let i=0;i<392;i++){
+    const h=Math.abs(Math.sin(i*.037+k*4))**2*14+Math.sin(i*.018)*9+rand()*3
+    rect(g,k?pine:far,i,49+k*14-h,1,32+h)
+  }
+  rect(g,stream,0,70,392,26)
+  for(let i=0;i<92;i++)rect(g,haze,rand()*392,70+rand()*26,rand()*29,1)
+  for(let i=0;i<26;i++)rect(g,i%4?mist:light,245+rand()*24,70+rand()*26,rand()*15,1)
+  for(let i=0;i<21;i++){
+    const x=209+rand()*105,y=68-rand()*19
+    rect(g,ink,x,y,7,72-y)
+    if(i%4)for(let j=0;j<10;j++)rect(g,ink,x-2+j*.5,y-j,11-j,1)
+    else for(let j=0;j<3;j++)rect(g,ink,x+j*3,y-3,2,3)
+    rect(g,mist,x+2,y+2,2,4)
+  }
+  for(let x=0;x<392;x++){
+    const y=78+Math.sin(x*.037)*3+rand()*2+22*(Math.max(0,1-Math.abs(239-x)/99))
+    rect(g,ink,x,y,1,103-y)
+  }
+  for(let i=0;i<33;i++){
+    const x=rand()*392
+    if(x>69&&x<293)continue
+    const ht=rand()*62+19
+    for(let j=0;j<ht;j++)rect(g,ink,x-j*.13,80-ht+j,1+j*.26,1)
+  }
+  const sx=110
+  g.save();g.translate(sx,80);g.scale(1.83,1.83)
+  sprite(g,dark?'graveKnight':'knight',0,'idle',false,dark,2)
+  g.translate(9,-11)
+  if(mode==='sunbird'){g.rotate(.21);wield(g,'sunfall')}
+  else wield(g,'glacier','lift')
+  g.restore()
+  for(let j=-2;j<=2;j++){
+    const len=96-Math.abs(j)*8
+    for(let k=0;k<len;k++){
+      const y=51+k*(j*.161-.054)
+      rect(g,sun+'66',140+k,y-1,2,4)
+      rect(g,k<len*.33?sun:light,140+k,y,2,1)
+      if(k>len-9)rect(g,light,140+k,y-(len-k)/2,1,len-k)
+    }
+  }
+  for(let i=0;i<65;i++)rect(g,sun,rand()*185,rand()*96,1,2)
+  const uri=g.canvas.toDataURL()
+  covers.set(mode,uri)
+  return uri
+}
+export function worldLobby(mode:WorldTrial){
+  const scenes:Record<WorldTrial,[string,string]>={
+    lost:[say('The hearse','灵车'),say('Rowan is stranded with Winterglass. Watch the black coach, or press F immediately to repair the bridge and give the medics a chance.','罗温带着冰川长弓被困在对岸。观察黑色灵车，或立刻按 F 修桥，让医师有机会赶到。')],
+    iceRescue:[say('The last quiver','最后一筒箭'),say('Same bridge, one shipment later. Watch a fletcher spend the last frost quiver to give the medics a path across.','同一座桥，这次多了一车冰箭。看制箭师用最后一筒冰箭为医师开路。')],
+    wolfRescue:[say('Lantern wolves','灯狼'),say('Follow the lights south to the fallen pine. The wolves know a way across. Check the quiver after Rowan comes home.','跟随灯光去南边的倒松处。狼群找到了另一条路。罗温回来后，看看还剩多少冰箭。')],
+    five:[say('Five arrows','五支冰箭'),say('Rowan serves the Unliving. Dodge between the frost arrows. Shatter his black standard, move close and sound R to win him back.','罗温已效忠亡者。闪过冰箭，击碎他的黑旗，靠近按 R 吹响号角，唤他归队。')],
+    seeker:[say('The rival','寻宝猎人'),say('Race Vika to the chest. Let her take the bow and follow her to a merchant, or defeat her and press F at the fallen relic.','抢在维卡前面打开宝箱。也可以跟踪她找到买家，或击败她后在神器旁按 F 拾取。')],
+    highway:[say('Highwaymen','劫道者'),say('Press Enter to escort the bow to market. Stop the thieves or let them escape, then follow frost tracks to their camp.','按 Enter 护送长弓。拦住劫匪，或跟着冰霜足迹找到他们的营地。')],
+    bequest:[say('A gift','托付'),say('Open U near Rowan and entrust Winterglass to him. Watch him fire, then take it back in person or send him away with Tab.','在罗温旁按 U 托付冰川长弓。观察他射击，再当面取回，或按 Tab 派他出征。')],
+    patrol:[say('Mara’s watch','玛拉的防线'),say('Mara faces Rowan and his blade Sunfall. Rush east to save him, or let her fight. When she recovers the sword, hold 1 to bring her home.','玛拉带着冰川长弓出征。罗温带着落日巨剑堕入亡者。向东追上她救回罗温，或等小队夺剑后长按 1 召回。')],
+    sunbird:[say('Phoenix','凤凰重生'),say('Rowan carries Sunfall and Phoenix Plate. Watch his troops save him first. Then the armor burns and the greatsword splits the line.','罗温身穿不死鸟战甲，手持落日巨剑。先看士兵们拼死护住他，再看他浴火重生，劈开敌阵。')],
+    exileRoad:[say('Free March','自由边城'),say('Yara is escorting families to a new home. Follow her wagon, then approach on foot and press F to swear an alliance.','雅拉护送难民前往新家园。跟随马车，靠近她按 F 结盟。')],
+    order:[say('Last Shield','最后的坚盾'),say('You are wounded. Hold out until Garrick rides in. Approach him and press F before his knights ride home.','你身负重伤。撑到加里克率队赶来，趁骑士们还未离开，靠近按 F 结盟。')],
+    freeport:[say('Bandit crown','绿林王冠'),say('A raider returns with stolen cargo. Stop him now or let him reach camp and watch a toll town rise.','一名劫匪带着赃物归来。拦住他，或看他回营，建起收取通行费的城镇。')],
+    secondCrown:[say('The second crown','第二顶王冠'),say('Guard the returning standard. If the wagon makes it home, Yara will rule two towns. Watch for her statue and road patrols.','守护归来的王旗。马车顺利到达后，雅拉将在两座城镇称王。留意她的雕像和巡逻队。')],
+    bones:[say('Old banners','残旗'),say('Walk to the broken standard. Press F to raise the fallen company, or leave the field for the living and the dead to claim.','靠近残旗按 F 召回阵亡者，或等待生者与亡者争夺这片土地。')],
+    echoes:[say('Rumors','旅人传闻'),say('Meet a passing witness. Open P to follow the report southwest. Press F at the burned cart and follow the tracks.','听过路人讲述见闻。按 P 追踪西南方的现场，靠近烧毁的车按 F 搜寻，顺着脚印追去。')]
+  }
+  const [name,tip]=scenes[mode]
+  return '<div class="segments">'+worldStarts.map(key=>'<button data-act="trial" data-trial="'+key+'" aria-pressed="'+(key===mode)+'">'+scenes[key][0]+'</button>').join('')+
+    '</div><img alt="" class="dragon-scene" style="object-fit:cover;max-height:21vh" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+say('A World Without You','没有你的世界')+' · '+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · F interact · R horn · U gear · P journal','WASD 移动 · F 互动 · R 号角 · U 装备 · P 日志')+'</p>'
+}

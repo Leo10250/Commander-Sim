@@ -1,4 +1,6 @@
 import { type Region, region, palette } from './regions'
+import { brush, embankments, roadbed, undergrowth } from './roadbed'
+import { hasLandscape } from '../game/landscape'
 import { FIELD, MID, TILT } from '../game/model'
 import { BANK, CROSSINGS, PIERS, crossingWidth, atlas, inWoods } from '../game/atlas'
 import { oval, rect, type Brush } from './art'
@@ -46,8 +48,11 @@ export function landscape(g: Brush, X: (n: number) => number, Y: (n: number) => 
       }
     }
   }
-  roads(road)
-  for (const p of sites.slice(0, 6)) {
+  if(hasLandscape()){
+    undergrowth(g,X,Y,r)
+    roadbed(g,X,Y,r)
+  }else roads(road)
+  for (const p of hasLandscape()?sites.slice(2,4):sites.slice(0,6)) {
     oval(g, verge, X(p.x), Y(p.y), 68, 51)
     oval(g, '#dfbb76', X(p.x), Y(p.y), 62, 46)
     for (let j = 0; j < 60; j++)
@@ -89,6 +94,34 @@ export function landscape(g: Brush, X: (n: number) => number, Y: (n: number) => 
       1,
     )
   }
+  // Keep the waterline true, but break up the bank with little shoals,
+  // mossy stones, isolated rushes and patches of reflected sky.
+  if(hasLandscape())for(const side of [-1,1]){
+    for(let i=y;i<bottom;i+=5+r()*13){
+      if(CROSSINGS.some(c=>Math.abs(Y(c)-i)<Y(crossingWidth(c))-y+2))continue
+      const u=x+side*(w+5+r()*13)
+      oval(g,'#5f914b',u,i,5+r()*9,6+r()*7)
+      oval(g,sand?'#d99755':snow?'#a4cfcb':'#96bf53',u+1,i-2,6+r()*8,5+r()*6)
+      const a=x+side*(w-2)
+      if(r()<.37){
+        const size=2+r()*5
+        oval(g,'#296f7d',a,i,size+2,size)
+        oval(g,'#586269',a,i-1,size,size)
+        oval(g,'#a69e83',a+1,i-3,size-1,size*.6)
+        rect(g,'#ffecb5',a,i-4,size*.78,1)
+        rect(g,'#bbfff8',a-size,i+size,size*1.75,1)
+      }else{
+        const k=r()*6
+        oval(g,'#e6cc83',a+side*6,i,7,k+2)
+        oval(g,'#528751',a+side*8,i-1,6,k+2)
+        for(let l=0;l<9;l++){
+          const s=a+side*(l+1),h=2+r()*8
+          rect(g,l%2?'#29574a':'#7faa38',s,i-h,1,h+1)
+          rect(g,l%3?'#d2dc5a':'#a0552b',s,i-h-1,1,2)
+        }
+      }
+    }
+  }
   for (const v of CROSSINGS) {
     const cy = Y(v),
       h = Y(v + crossingWidth(v)) - cy
@@ -109,6 +142,7 @@ export function landscape(g: Brush, X: (n: number) => number, Y: (n: number) => 
       }
     }
   }
+  if(hasLandscape())embankments(g,X,Y,r)
   for (const p of PIERS) {
     const px = X(p.x),
       py = Y(p.y)
@@ -137,6 +171,11 @@ function forests(g: Brush, X: (n: number) => number, Y: (n: number) => number, r
       const x = X(p.x), y = Y(p.y)
       const kind=region(p.x,p.y)
       const floor=palette(p.x,p.y).shade
+      if(hasLandscape()){
+        oval(g, floor+'59', x, y, 10 + r()*7, 6 + r()*7)
+        if(r()<.52)brush(g,x,y,r,kind)
+        continue
+      }
       oval(g, floor, x, y, 17 + r()*6, 11 + r()*6)
       oval(g,'#16213631',x,y,15,7)
       plants.push({x,y,kind})

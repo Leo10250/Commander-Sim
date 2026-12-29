@@ -1,18 +1,31 @@
 import type { Culture, FrontierTown } from '../game/frontier'
+import { MID, TILT } from '../game/model'
+import { layout } from '../game/rampart'
 import { canvas, colors, darks, guardEmblem, lights, oval, random, rect, stamp, type Brush } from './art'
 
 type Lot = [x: number, y: number, rank: number]
-type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work', x: number, y: number]
+type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work' | 'blossom' | 'hammer' | 'sluice', x: number, y: number]
 type TownArt = { ground: HTMLCanvasElement; details: Detail[] }
 
-// Two world units to a pixel. Keep the east–west street and square
-// clear for fighting, including when the last houses have gone up.
-const lots: Lot[] = [
-  [-33, -15, 0], [33, -15, 0],
-  [-55, 13, 1], [55, 13, 1],
-  [-58, -32, 2], [58, -32, 2], [-32, 50, 2], [32, 50, 2],
-  [-78, -7, 3], [78, -7, 3], [-69, 40, 3], [69, 40, 3],
-  [-51, 62, 4], [51, 62, 4], [-81, 21, 4], [81, 21, 4],
+// All coordinates are on the projected town sheet, two screen units per
+// pixel. New homes extend these lanes instead of replacing the old cluster.
+const camps: Lot[] = [
+  [-33, -17, 0], [33, -15, 0], [-60, 38, 1], [55, 42, 1],
+  [-62, -30, 2], [62, -33, 2], [-26, 55, 2], [20, 65, 2],
+  [-77, -9, 3], [76, -10, 3], [-83, 49, 3], [81, 51, 3],
+  [-50, 72, 4], [53, 76, 4],
+]
+const village: Lot[] = [
+  [-39, -17, 0], [42, -15, 0], [63, 48, 1], [16, -48, 1],
+  [-53, 47, 2], [-16, 66, 2], [74, -12, 2], [50, -48, 2],
+  [19, 59, 3], [-72, -21, 3], [84, 73, 3],
+  [99, -34, 4], [-44, 81, 4], [52, 80, 4],
+]
+const foundry: Lot[] = [
+  [44, -17, 0], [-45, -14, 0], [67, 48, 1], [11, -47, 1],
+  [-56, 50, 2], [82, -18, 2], [-22, -54, 2], [36, 77, 2],
+  [79, -55, 3], [-13, 78, 3], [-80, -21, 3], [103, 48, 3],
+  [113, -13, 4], [77, 86, 4], [-50, 83, 4],
 ]
 const ink = '#2a1f30', wood = '#77412d', oak = '#bc723c', straw = '#ffe089'
 const sun = '#fff3c4', gold = '#ffbb38', shadow = '#231d3266'
@@ -30,50 +43,219 @@ function line(g: Brush, color: string, x: number, y: number, u: number, v: numbe
   for (let i = 0; i <= steps; i++) rect(g, color, x + (u - x) * i / steps, y + (v - y) * i / steps, n, n)
 }
 
-function ground(g: Brush, culture: Culture, level: number) {
-  const [soil, dark, path, paving, stone] = palette[culture]
-  const rand = random(827)
-  const wide = [53, 72, 83, 96, 100][level], high = [39, 54, 60, 64, 71][level]
-  oval(g, soil + '9a', 0, 0, wide - 4, high - 4)
-  // The village bleeds into the local biome in small clumps, leaving
-  // enough of the ground underneath to read even through winter.
-  for (let i = 0; i < 580; i++) {
-    const a = i * 2.4, r = Math.sqrt(rand())
-    const x = Math.cos(a) * wide * r, y = Math.sin(a) * high * r
-    oval(g, soil + (r > .94 ? '56' : '91'), x, y, 3 + rand() * 5, 2 + rand() * 3)
-    rect(g, (i % 2 ? dark : stone) + '75', x, y, 1 + rand() * 3, 1)
+function ground(g: Brush, t: FrontierTown, houses: Lot[]) {
+  const level = t.rank, rand = random(827)
+  const [soil, dark, path, paving, stone] = palette[t.culture]
+  const forge = t.culture === 'forge'
+  // Build the town from overlapping house gardens, leaving natural pockets
+  // of the local soil between streets and around the edge of the settlement.
+  const yards = t.culture === 'orchard' ? [[-89,62],[-74,39],[-96,-33],[-66,-42],[-25,-38],[83,36],[40,47]] :
+    forge ? [[-91,55],[-64,49],[-46,29],[-62,-42],[-96,-47],[87,23],[24,36]] : []
+  for (const [x,y] of [...houses, ...yards, [0,0], [-19,23], [19,23]]) {
+    oval(g, soil + '87', x, y - 6, 23, 17)
+    for(let i=0; i<43; i++){
+      const a=i*2.4, d=Math.sqrt(rand())
+      const u=x+Math.cos(a)*24*d, v=y-7+Math.sin(a)*21*d
+      oval(g,soil+(d>.86?'40':'99'),u,v,3+rand()*4,3+rand()*3)
+      rect(g,(i%3?dark:stone)+'76',u,v,2+rand()*3,1)
+    }
   }
-  function road(x: number, y: number, endX: number, endY: number, size: number) {
-    const n = Math.max(Math.abs(endX - x), Math.abs(endY - y))
-    for (const [extra, c] of [[2, dark + '40'], [1, path], [0, level >= 2 ? paving : path]] as const) {
-      for (let i = 0; i <= n; i += 2) {
-        const k = i / n
-        oval(g, c, x + (endX - x) * k, y + (endY - y) * k + Math.sin(k * 7), size + extra + 1, size + extra)
+  function lane(x:number, y:number, endX:number, endY:number, r:number, main=false){
+    const n=Math.ceil(Math.hypot(endX-x,endY-y))
+    if(main){
+      // A broken edge of cobbles blends the trade route into the main
+      // street. No cap sits on the through road, even at the long gate.
+      for(let i=0;i<=n;i++){
+        const k=i/n, u=x+(endX-x)*k, v=y+(endY-y)*k
+        const width=r+Math.sin(k*12)*.8
+        g.globalAlpha=Math.min(1, k*2.35)
+        rect(g,dark+'77',u,v-width-1,1,width*2+3)
+        rect(g,level>=2?paving:path,u,v-width,1,width*2+1)
+        for(const side of both)if(rand()<.27){
+          rect(g,side<0?stone:dark,u,v+side*(width+rand()*3),2+rand()*2,1)
+        }
       }
+      if(level>0)for(let i=0;i<=n;i+=5){
+        const k=i/n, u=x+(endX-x)*k, v=y+(endY-y)*k
+        g.globalAlpha=Math.min(1,k*2.35)
+        for(let j=-2;j<=2;j++){
+          const py=v+j*3
+          if(rand()>k+.16)continue
+          const px=u+Math.abs(j)%2*2
+          rect(g,dark+'71',px,py,4,3)
+          rect(g,rand()>.3?paving:stone,px,py,4,2)
+        }
+      }
+      g.globalAlpha=1
+      return
     }
-    for (let i = 0; i < n; i++) {
-      const u = rand(), a = x + (endX - x) * u + rand() * 6 - 3, b = y + (endY - y) * u + (rand() - .5) * size * 2
-      rect(g, (i % 4 ? stone : dark) + '88', a, b, i % 3 + 1, 1)
+    for(const edge of [true,false])for(let i=0;i<=n;i++){
+      const k=i/n, u=x+(endX-x)*k, v=y+(endY-y)*k+Math.sin(k*Math.PI*2)*1.6
+      if(edge)oval(g,dark+'29',u,v,r+2,r+1)
+      else oval(g,path,u,v,r+.5,r)
+    }
+    for(let i=0;i<n;i++){
+      const k=rand(), u=x+(endX-x)*k, v=y+(endY-y)*k
+      rect(g,(i%3?stone:dark)+'70',u+(rand()-.5)*r,v+(rand()-.5)*r*1.7,1+rand()*2,1)
     }
   }
-  for (const [x, y, rank] of lots) if (rank <= level)
-    road(x, y, x * .48, 0, 3)
-  road(0, -high + 7, 0, high - 4, 4 + level)
-  road(-wide, 0, wide, 0, 4 + level)
-  const r = 21 + level * 2
-  oval(g, dark, 0, 1, r + 1, r * .73)
-  oval(g, paving, 0, 0, r + 1, r * .73)
-  oval(g, path, 0, 0, r - 2, r * .73 - 2)
-  for (let i = 0; i < r * 2; i++) {
-    const a = i * Math.PI / r
-    rect(g, i % 3 ? stone : dark, Math.round(Math.cos(a) * r) - 1, Math.sin(a) * (r * .73 - 1), 2, 1)
+  const gates=t.site>=0?layout(t.site,0)?.gates:undefined
+  if(t.culture==='orchard'||forge){
+    lane(-92,45,-49,33,3)
+    lane(-49,33,-46,2,3)
+    lane(-93,-30,-49,-28,3)
+    lane(-49,-28,-34,0,3)
+    lane(-33,-41,-24,-13,3)
+    lane(82,29,49,29,3)
+    lane(49,29,38,3,3)
+    if(!forge){
+      lane(34,51,39,23,3)
+      if(level>2)lane(-42,76,9,77,3)
+    }
   }
-  for (let i = 0; i < 90; i++) {
-    const t = rand() * Math.PI * 2, d = Math.sqrt(rand()) * (r - 4)
-    rect(g, (i % 4 ? paving : dark) + '96', d * Math.cos(t) - 1, d * Math.sin(t) * .65, 3, 1)
+  for(const side of both){
+    const gate=gates?.find(p=>Math.sign(p.x-t.x)===side)
+    // Fades onto the road at the exact portal, including mirrored villages.
+    const gx=gate?(gate.x-t.x)/2:side*95, gy=gate?(gate.y-t.y)*TILT/2:0
+    for(const [x,y] of houses)if(Math.sign(x)===side)
+      lane(x,y,x*.79,gy*x*.79/gx,2.8)
+    lane(gx,gy,0,0,9+level*.5,true)
+  }
+  lane(0,0,0,25+level*9,6)
+  const r=20+level*2
+  oval(g,dark,0,2,r+1,r*.7)
+  oval(g,stone,0,1,r+1,r*.7)
+  oval(g,level<2?path:paving,0,1,r-1,r*.7-2)
+  for(let y=-r*.6;y<r*.68;y+=3)for(let x=-r+(Math.floor(y)%2)*3;x<r;x+=6){
+    if(Math.hypot(x,y*1.52)>=r-4)continue
+    rect(g,(rand()<.16?dark:stone)+(forge?'81':'69'),x,y,5,2)
   }
 }
 
+// Fences are open where the service lane turns in. The varied widths and
+// slight stagger keep the rows aligned with a field rather than a tile grid.
+function fence(g: Brush, x:number, y:number, n:number, rise:number) {
+  for(let i=0;i<=n;i++){
+    const u=x+i*9,v=y+rise*i
+    if(i<n)for(const h of [2,5]){
+      line(g,wood,u,v-h,u+9,v+rise-h,2)
+      line(g,'#f5c37d',u,v-h,u+9,v+rise-h)
+    }
+    rect(g,wood,u-1,v-7,3,9)
+    rect(g,oak,u,v-7,1,8)
+    rect(g,straw,u-1,v-7,3,2)
+  }
+}
+
+function barley(g: Brush, x:number,y:number,n:number) {
+  const rand=random(244+n)
+  for(let row=0;row<n;row++){
+    const u=x+row*6
+    for(let i=0;i<36;i++){
+      const v=y+i-row*1.5, p=u-Math.floor(i*.27)
+      rect(g,'#6f5339',p,v,8,2)
+      rect(g,i%4===0?'#d28e32':'#ac6b2b',p,v,6,2)
+      if(i%3===0)for(let j=0;j<2;j++){
+        const a=p+j*2,h=3+Math.round(rand()*3)
+        rect(g,'#f5aa30',a,v-h,2,h)
+        rect(g,rand()>.5?'#ffe572':'#ffca44',a,v-h,2,3)
+        rect(g,'#fff5ab',a+1,v-h-1,1,1)
+      }
+    }
+  }
+  fence(g,x-11,y+38,Math.floor(n*2/3),-2)
+}
+
+function blossom(g: Brush, x:number,y:number, details: Detail[]) {
+  oval(g,shadow,x,y,15,5)
+  rect(g,ink,x-2,y-17,5,18)
+  rect(g,oak,x-1,y-15,2,15)
+  for(const side of both)line(g,wood,x,y-6,x+side*9,y-16,2)
+  const rand=random(x*37+y*7)
+  for(const [dx,dy,r] of [[-8,-15,9],[7,-15,11],[-2,-22,11],[4,-24,8]]){
+    const a=x+dx,b=y+dy
+    oval(g,'#843758',a,b,r+1,r-2)
+    oval(g,'#d15775',a,b-1,r,r-3)
+    oval(g,'#fb8894',a+1,b-3,r-1,r-5)
+    for(let i=0;i<11;i++)rect(g,i%3?'#ffbead':'#fff2da',a+(rand()-.5)*r*1.5,b-2-rand()*(r-5),1+rand()*3,2)
+  }
+  for(let j=0;j<16;j++)rect(g,j%2?'#ff9a99':'#ffe7c0',x+(rand()-.5)*34,y+(rand()-.5)*10,2,1)
+  details.push(['blossom',x,y-20])
+}
+
+function orchardYards(g: Brush, level:number, details:Detail[]) {
+  // The orchard stays in production when the streets spread to the south.
+  barley(g,-101,45,level>=2?6:4)
+  if(level>1)barley(g,37,-84,6)
+  if(level>=3)barley(g,-12,84,8)
+  fence(g,-107,-60,4,1)
+  for(const side of both){
+    const x=side<0?-104:88
+    for(let i=0;i<(side<0?2:1);i++)tree(g,x+i*22,-53+i*4)
+  }
+  blossom(g,-97,-27,details)
+  blossom(g,89,38,details)
+  if(level>0){
+    blossom(g,-67,-49,details)
+    fence(g,78,45,3,1)
+    // A weathered pump and bucket beside the lower path.
+    oval(g,shadow,35,51,8,3)
+    oval(g,ink,35,48,7,5)
+    oval(g,'#d1c19c',35,46,7,4)
+    oval(g,'#3e92af',35,46,5,2)
+    for(const d of both)rect(g,wood,35+d*5,34,2,13)
+    rect(g,oak,28,34,16,2)
+    rect(g,wood,35,36,1,6)
+    rect(g,ink,33,40,5,4)
+    rect(g,gold,34,41,3,2)
+  }
+  if(level>2)blossom(g,18,87,details)
+}
+
+function ironworks(g: Brush, level:number, details:Detail[]) {
+  // Water race feeding the foundry wheel, forged rims and suspended ore.
+  const rand=random(719)
+  for(let i=0;i<84;i++){
+    const u=-104+i, y=-55+Math.round(Math.sin(i*.08)*2)
+    rect(g,'#554556',u,y-7,2,16)
+    rect(g,'#ad9585',u,y-6,2,13)
+    rect(g,'#235668',u,y-4,2,9)
+    rect(g,'#279aab',u,y-3,2,6)
+    if(i%7===0)rect(g,'#9ee9ce',u,y+rand()*4-2,3,1)
+  }
+  oval(g,'#584353',-104,-56,14,11)
+  oval(g,'#95807e',-104,-57,13,10)
+  oval(g,'#285a68',-104,-57,11,8)
+  oval(g,'#279aab',-104,-56,10,6)
+  details.push(['sluice',-104,-56])
+  for(let i=0;i<(level<2?1:2);i++){
+    const x=i?-92:90, y=i?74:30
+    oval(g,shadow,x,y,20,6)
+    for(let j=0;j<18;j++){
+      const d=(rand()-.5)*28, v=y-rand()*(12-Math.abs(d)*.5)
+      oval(g,'#332937',x+d,v,4,3)
+      rect(g,'#656174',x+d-2,v-2,4,2)
+      rect(g,j%4?'#8d8da1':gold,x+d-1,v-2,2,1)
+    }
+    fence(g,x-14,y+3,3,0)
+  }
+  // Heavy wooden gantry beside the hammer yard.
+  for(const x of [-104,-87]){
+    rect(g,ink,x,24,5,31)
+    rect(g,oak,x+1,24,3,29)
+    line(g,wood,x+2,39,-95,25,3)
+    for(const y of [32,48])rect(g,'#638397',x-1,y,7,4)
+  }
+  rect(g,ink,-110,20,46,6)
+  rect(g,oak,-109,21,44,4)
+  rect(g,straw,-108,21,42,1)
+  for(const x of [-78,-74])rect(g,ink,x,26,1,16)
+  oval(g,ink,-76,42,6,4)
+  rect(g,'#fc651f',-81,40,11,3)
+  rect(g,straw,-80,40,9,1)
+  if(level>=1)details.push(['hammer',27,43])
+  if(level>=2)details.push(['embers',-76,40])
+}
 function tree(g: Brush, x: number, y: number) {
   oval(g, shadow, x, y, 10, 4)
   rect(g, ink, x - 2, y - 9, 5, 10)
@@ -404,12 +586,14 @@ function market(g: Brush, x: number, y: number, culture: Culture) {
   }
 }
 
-function skyline(culture: Culture, level: number, building: boolean, owner: number) {
-  const g = canvas(432, 416), details: Detail[] = []
-  g.translate(216, 208)
+function skyline(t: FrontierTown, building: boolean, owner: number) {
+  const {culture,rank:level} = t
+  const g = canvas(576, 512), details: Detail[] = []
+  g.translate(288, 256)
   g.scale(2, 2)
-  ground(g, culture, level)
   const orchard = culture === 'orchard', forge = culture === 'forge', orc = culture === 'orc'
+  const houses: Lot[] = (orchard ? village : forge ? foundry : camps).filter(([, , rank]) => rank <= level)
+  ground(g, t, houses)
   const mature = level >= 3
   const district = (x: number, y: number, paint: () => void) => {
     g.save()
@@ -418,7 +602,6 @@ function skyline(culture: Culture, level: number, building: boolean, owner: numb
     paint()
     g.restore()
   }
-  const houses: Lot[] = lots.filter(([, , rank]) => rank <= level)
   if (orc || culture === 'raider') {
     if (orc) {
       const r = 46 + level * 10
@@ -446,28 +629,21 @@ function skyline(culture: Culture, level: number, building: boolean, owner: numb
       else pavilion(g, true, true, false, owner)
     })
     if (mature) houses.push([-33, -50, 3], [33, -50, 3])
+  } else if (orchard) {
+    orchardYards(g,level,details)
+    if (level > 0) {
+      district(-26,-45,() => windmill(g))
+      details.push(['mill', -26,-72])
+    } else tree(g, -15, -33)
   } else {
-    const y = level < 2 ? -33 : -50
-    if (orchard) {
-      if (level > 0) {
-        district(-30, y, () => windmill(g))
-        details.push(['mill', -30, y - 27])
-      } else tree(g, -15, -33)
-    } else {
-      district(-30, y, () => smithy(g, true, true))
-      details.push(['smoke', -38, y - 46], ['wheel', -30, y - 14])
-    }
-    if (level > 0) houses.push([30, y, 1])
-    else if (orchard) tree(g, 13, -29)
-  }
-  if (orchard) for (const side of both) {
-    tree(g, side * (45 + 10 * level), -24 - level * 4)
-    if (level > 1) tree(g, side * 56, 28)
+    ironworks(g,level,details)
+    district(-61,-42,() => smithy(g, true, true))
+    details.push(['smoke', -69,-88], ['wheel', -61,-56])
   }
   for (const [x, y, rank] of houses.sort((a, b) => a[1] - b[1])) {
-    const high = (mature || (rank === 1 && y < 0)) && y < 24 && Math.abs(x) < 75
-    const local = (x < 0) !== ((rank + Math.abs(x)) % 2 === 0)
-    const landmark = level === 4 && Math.abs(x) === 58
+    const high = (mature || (rank === 1 && y < 0)) && y < 0 && Math.abs(x) < 75
+    const local = (x < 0) !== ((rank + Math.abs(x)) % 3 === 1)
+    const landmark = level === 4 && (orchard ? x===50 : forge ? x===79 : Math.abs(x)===62)
     district(x, y, () => {
       if (building && (rank === level || landmark)) {
         truss(g)
@@ -478,27 +654,18 @@ function skyline(culture: Culture, level: number, building: boolean, owner: numb
         if (orc) details.push(['fire', x, y - 53])
       } else if (orchard) {
         cottage(g, high, local)
-        if (x === 33 || x === -58) details.push(['smoke', x - 8, y - (high ? 32 : 24)])
+        if (x === 42 || x === -72) details.push(['smoke', x - 8, y - (high ? 32 : 24)])
       } else if (forge) {
         smithy(g, high, false, local)
-        if (x === 33 || x === 55 || x === 78) details.push(['smoke', x + 8, y - (high ? 34 : 25)])
-        if (x === 33 || x === -55) details.push(['embers', x, y - 2])
+        if (x === 44 || x === 67 || x === 82) details.push(['smoke', x + 8, y - (high ? 34 : 25)])
+        if (x === 44 || x === -56) details.push(['embers', x, y - 2])
       } else if (orc) lodge(g, high, false, local, owner)
       else pavilion(g, high, false, local, owner)
     })
   }
   for (const s of both) {
-    if (level === 0 && orchard) tree(g, s * 39, 24)
-    else if (level >= 1) market(g, s * 21, 27, culture)
-    if (level >= 2 && orchard) {
-      const u = s * 16
-      rect(g, wood, u - 6, 36, 13, 23)
-      for (let y = 37; y < 58; y += 4) for (let x = u - 5; x <= u + 5; x += 3) {
-        rect(g, gold, x, y, 2, 3)
-        rect(g, straw, x, y - 1, 1, 2)
-      }
-    }
-    const x = s * (level ? 36 : 23), y = level ? 23 : 18
+    if (level > 0 && !(s===1&&forge)) market(g, s * 21, 27, culture)
+    const x = s * (level ? 37 : 23), y = level ? 23 : 18
     rect(g, ink, x - 1, y - 10, 3, 11)
     rect(g, oak, x, y - 10, 1, 10)
     rect(g, ink, x - 4, y - 12, 9, 5)
@@ -511,10 +678,10 @@ function skyline(culture: Culture, level: number, building: boolean, owner: numb
 function townArt(t: FrontierTown, tick: number, reduced: boolean, owner = t.owner) {
   const building = !!t.built && tick - t.built < 126 && !reduced
   if (t.culture !== 'orc' && t.culture !== 'raider') owner = -1
-  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner
+  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'')
   let art = cache.get(key)
   if (!art) {
-    art = skyline(t.culture, t.rank, building, owner)
+    art = skyline(t, building, owner)
     cache.set(key, art)
   }
   return art
@@ -799,6 +966,36 @@ function quarter(g: Brush, t: FrontierTown, tick: number, time: number, reduced:
   g.restore()
 }
 
+function tripHammer(g:Brush,time:number) {
+  // Driven by the wheel. A lifting cam drops the head hard onto the billet.
+  const t=(time*.67)%1
+  const lift=Math.min(1,t*1.7,Math.max(0,(.71-t)*12))
+  oval(g,shadow,0,0,16,5)
+  for(const x of [-9,6]){
+    rect(g,ink,x-2,-12,6,14)
+    rect(g,oak,x-1,-12,4,12)
+    rect(g,straw,x,-12,1,12)
+  }
+  rect(g,ink,-14,-14,28,5)
+  rect(g,'#849193',-13,-13,26,2)
+  rect(g,ink,-13,-4,18,5)
+  rect(g,'#829aa6',-12,-3,16,2)
+  rect(g,'#ff6928',-14,-6,15,2)
+  rect(g,sun,-10,-6,8,1)
+  const y=-9-12*lift
+  line(g,ink,-6,y-1,11,-17,5)
+  line(g,oak,-6,y,11,-16,3)
+  rect(g,ink,-9,y-4,9,8)
+  rect(g,'#468198',-8,y-3,7,6)
+  rect(g,'#add7cb',-8,y-3,3,5)
+  if(t<.71)return
+  const u=(t-.71)/.29
+  g.globalAlpha=1-u
+  oval(g,'#ffbe4655',-6,-6,14,9)
+  for(let i=0;i<11;i++)
+    rect(g,i%3?gold:sun,-5+Math.sin(i*7)*u*18,-6-u*(8+i*2)+u*u*9,2,2)
+}
+
 // Animated parts are separate from the expensive town sheets. A still
 // frame works for fog memory and for players using reduced motion.
 export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean) {
@@ -827,14 +1024,27 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
   for (const [kind, x, y] of art.details) {
     g.save()
     g.translate(x, y)
+    if(kind==='hammer')tripHammer(g,time)
+    if(kind==='blossom' && !reduced)for(let i=0;i<7;i++){
+      const p=(time*.31+i/7)%1
+      g.globalAlpha=Math.min(1,(1-p)*4)
+      rect(g,i%2?'#ffb4c3':'#fff4d7',Math.cos(i*4)*9+Math.sin(p*9+i)*5+p*18,p*27,2,1+Number(Math.sin(i+p*12)>.65))
+    }
+    if(kind==='sluice'){
+      for(let i=0;i<6;i++){
+        const p=(time*.63+i/6)%1
+        rect(g,'#99ffe5',1+p*28,i%3*2-1,3,1)
+      }
+    }
     if (kind === 'mill' || kind === 'wheel') rotor(g, kind === 'mill', time * (kind === 'mill' ? .66 : -1.2))
     if (kind === 'smoke' && !t.scorched) {
       for (let i = 0; i < 6; i++) {
         const phase = (time * .61 + i / 6 + Math.abs(x) * .73) % 1
         const r = 2 + phase * 4
         g.globalAlpha = .63 * (1 - phase)
-        oval(g, t.culture === 'forge' ? '#514558' : '#fff0dc',
-          Math.sin(time * 2 + phase * 7) * 2 + phase * 10, -phase * 22, r, r - 1)
+        const forge=t.culture==='forge'
+        oval(g, forge ? '#514558' : '#fff0dc',
+          Math.sin(time * 2 + phase * 7) * 2 + phase * (forge?18:10), -phase * (forge?34:22), r, r - 1)
       }
     }
     if (kind === 'lamp' || kind === 'fire' || kind === 'embers') {
