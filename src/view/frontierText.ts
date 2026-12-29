@@ -16,6 +16,10 @@ export function councilTown(v?: BasinView) {
 
 export function realmName(j:JourneyView) {
   switch (j.schools[0]) {
+    case 'pike':return say('The Iron Covenant','铁誓王国')
+    case 'healer':return say('The Orchard Crown','繁花王庭')
+    case 'armored':return say('The Mountain Throne','山岳王庭')
+    case 'fireBow':return say('The Sky Wardens','守翼王国')
     case 'spellblade':return say('The Court of Blades','万剑王庭')
     case 'fireDrake':return say('The Ember Throne','烬翼龙庭')
     case 'wolfRider':return say('The Wolf Kingdom','狼骑王国')
@@ -46,10 +50,11 @@ export const cultureName=(p:FrontierTown)=>({
   raider:say('Raiders','掠袭者'),orc:say('Orc clan','兽人部族'),
 })[p.culture]
 export const townTrait=(p:FrontierTown)=>({
-  orchard:say('Heals nearby allies','治疗周围友军'),forge:say('Fires cannonballs','炮击入侵者'),
+  orchard:say('Rescues wounded allies','救护伤兵'),forge:say('Locks shields and fires volleys','盾墙齐射'),
   raider:say('Rains arrows on invaders','箭雨阻敌'),orc:say('Smashes the ground','震地猛击'),
 })[p.culture]
-export const townRole=(p:FrontierTown)=>t(specialty[p.culture])
+export const townRole=(p:FrontierTown)=>p.culture==='forge'?say('Iron Legion','钢铁军团'):
+  p.culture==='orchard'?say('Guardians','荆棘卫队'):t(specialty[p.culture])
 export const townColor=(p:FrontierTown)=>p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
 export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.orcs?say('Orc horde','兽人部落'):p.owner===-1?say('Independent','独立'):
   p.owner===0?(j?realmName(j):say('Your kingdom','你的王国')):say('Rival empire','敌方帝国')

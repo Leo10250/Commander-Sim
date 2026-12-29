@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { TYPES, type Mob, type Structure } from './content'
-import type { FrontierTown, Traveller } from './frontier'
+import type { FrontierTown, FrontierWagon, Traveller } from './frontier'
 import { fortification, waypoint } from './map'
 import { MID, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
@@ -87,6 +87,12 @@ export class Horde {
     if (m === this.tusker?.drummer || m === this.tusker?.body) return this.tusker.band.to
     return this.bands.find(a=>a.warriors.some(w=>w.body===m))?.to
   }
+  cutters(id:number){
+    // Pick actual members of this expedition once. Cutting them down
+    // on the road opens the route for the rest of this evacuation.
+    const band=this.bands.find(a=>a.to===id && a.from!==id)
+    return band?.warriors.filter(w=>w.body.hp && w.body.kind!=='chief').slice(0,2).map(w=>w.body.id)??[]
+  }
   beat(at: Vec) {
     if (this.tusker?.body.hp && this.view.stolen) this.view.charge = { x:at.x, y:at.y }
   }
@@ -134,11 +140,14 @@ export class Horde {
       if (!occupied(b, home) || home.danger || home.population < 7 || this.rested[home.id] > now) continue
       for (const target of this.towns) {
         if (target.orcs || this.bands.some(a => a.to === target.id)) continue
-        if (now < 50 * seconds && (target.id < 2 || target.site === 1)) continue
+        const refugeRaid=target.site===0 && b.journey?.escort && !b.journey.founded &&
+          !b.journey.pledged.includes(target.id) && !b.journey.offers.includes(target.id)
+        if (!refugeRaid && now < 50 * seconds && (target.id < 2 || target.site === 1)) continue
         const road = b.frontier!.roads.some(pair => pair.includes(home.id) && pair.includes(target.id))
         const crossing = (target.x < MID.x) !== (home.x < MID.x)
         let score = Math.sqrt(dist2(home, target)) * (road ? .65 : 1) + (crossing ? 2500 : 0)
           - home.rank * 95 - home.population * 11
+        if(refugeRaid)score-=9000
         if (dawn) {
           const refuge = this.towns[1], distance = Math.sqrt(dist2(target, refuge))
           if ((refuge.x < MID.x) !== (target.x < MID.x)) score += 16000
@@ -149,7 +158,11 @@ export class Horde {
         if (score < best) { best = score; from = home; to = target }
       }
     }
-    if (!from || !to) return
+    if (from && to)this.send(b,from,to,dawn)
+  }
+
+  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false){
+    const now=b.game.tick
     const warriors: Warrior[] = []
     // Leave a chief at the stockade. Draw the rest from its guards, a
     // previous expedition, then residents willing to take up an axe.
@@ -195,6 +208,7 @@ export class Horde {
     }
     this.bands.push(band)
     this.rested[from.id] = now + 67 * seconds
+    return warriors.map(w=>w.body)
   }
 
   private escort(i: number) {
@@ -252,13 +266,13 @@ export class Horde {
     }
     if (b.wild.free(drummer)) march(b,drummer,drumPosition(m),147)
     const t = this.towns[train.band.to], folk = b.frontier!.view.folk ?? []
-    const guards = !t.orcs && t.wild >= 0 ? b.wild.militia(t.wild) : []
+    const guards = !t.orcs && t.wild >= 0 ? b.wild.militia(t.wild) : b.journey?.stand.guards(t.id)??[]
     // Skirmish resolves the marked hit on armies and architecture. Apply
     // the same footprint to independent defenders who are still inside.
     if (train.impact && now >= train.impact.at) {
       const p = train.impact
       for (const u of folk) if (dist2(u,p)<132**2 && !b.wild.sheltered(m,u)) u.hp = Math.max(0,u.hp-108)
-      for (const g of guards) if (dist2(g,p)<132**2 && !b.wild.sheltered(m,g)) b.wild.clash(g,108)
+      for (const g of guards) if (dist2(g,p)<132**2 && !b.wild.sheltered(m,g)) b.wild.clash(g,108,m)
       m.hit = .28
       delete train.impact
     }
@@ -353,7 +367,7 @@ export class Horde {
     else if ('formation' in target) b.fight.hurt(target, damage, m)
     else if ('back' in target) {
       if (b.game.hitHero(target, m, damage + 8, 6) === 'parry') w.ready += 57
-    } else b.wild.clash(target, damage)
+    } else b.wild.clash(target, damage, m)
   }
 
   private siege(b: Basin, w: Warrior, post: Structure) {
@@ -367,11 +381,42 @@ export class Horde {
     w.ready = b.game.tick + 65
   }
 
+  private cutRoad(b:Basin,w:Warrior,cart:FrontierWagon,foes:Victim[]){
+    const e=cart.escort!,m=w.body,now=b.game.tick
+    const t=this.towns[cart.from],forward=Math.cos(cart.dir),across=Math.sin(cart.dir)
+    const lead=Math.min(312,Math.sqrt(dist2(t,this.towns[cart.to]))*.48)
+    const approaching=dist2(cart,t)<(lead-65)**2
+    const offset=e.hunters[0]===m.id ? 36 : -36
+    const mark=approaching ?
+      {x:t.x+lead*forward-across*offset,y:t.y+lead*across+forward*offset}:cart
+    // Ambush beyond the gate. Draw them off with your own shield or
+    // station an advance guard across the road to seal the escape.
+    let protector:Victim|undefined,nearest=Infinity
+    for(const v of foes){
+      if(!v.hp)continue
+      const d=dist2(v,m)
+      if(d>=nearest)continue
+      const guarding=dist2(v,cart)<111**2 && !approaching && d<165**2
+      if(guarding || (d<66**2 && dist2(v,t)>168**2)){
+        protector=v
+        nearest=d
+      }
+    }
+    if(protector)return this.fight(b,w,protector)
+    if(approaching || dist2(m,cart)>51**2)return march(b,m,mark,217)
+    if(w.ready>now)return
+    w.ready=now+63
+    m.dir=facing(m,cart)
+    m.hit=.19
+    e.hit=now
+    e.integrity=Math.max(0,e.integrity-26)
+  }
+
   private act(b: Basin, a: Band) {
     const t = this.towns[a.to], home = a.from === a.to, now = b.game.tick
     const beast = this.tusker?.band===a && this.tusker.drummer.hp ? this.tusker.body : undefined
     const defenders = t.wild >= 0 && !t.orcs ? b.wild.militia(t.wild) : []
-    const foes: Victim[] = [...defenders, ...b.game.heroes, ...(b.frontier!.view.folk ?? [])]
+    const foes: Victim[] = [...defenders,...(b.journey?.stand.guards(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? [])]
     for (const h of b.game.heroes)
       for (const u of b.units(h.side)) if (u.hp && !TYPES[u.kind].air) foes.push(u)
     // Local archers can thin the pack before it reaches the square.
@@ -387,6 +432,7 @@ export class Horde {
       this.volleys.set(guard, now + 65)
       a.engaged = now
     }
+    const cart=!home && b.frontier!.wagons.find(w=>w.from===t.id && w.escort && !w.escort.saved && !w.escort.lost)
     for (const [i, w] of a.warriors.entries()) {
       const m = w.body
       if (!b.wild.free(m)) continue
@@ -413,6 +459,11 @@ export class Horde {
         if (range >= 96 ** 2 || range >= d) continue
         obstacle = post
         d = range
+      }
+      if(cart && cart.escort!.hunters.includes(m.id) && !obstacle){
+        this.cutRoad(b,w,cart,foes)
+        a.engaged=now
+        continue
       }
       if (obstacle) this.siege(b, w, obstacle)
       else if (target) this.fight(b, w, target)

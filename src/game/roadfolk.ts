@@ -197,7 +197,7 @@ export class Roadfolk {
     if(u.name || u.side!==-1)return false
     const t=this.frontier.towns[u.home],site=this.b.sites[t.site]
     if(t.owner!==-1 || t.orcs || !site?.progress || site.raising===-1)return false
-    this.b.wild.defendSquare(t.site,u,u.hp)
+    this.b.journey!.stand.raise(t,false,this.b.game.heroes[site.raising])
     u.hp=0
     return true
   }

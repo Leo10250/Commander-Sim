@@ -224,6 +224,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const original = hero.post ?? hero
     const assault = !focus && !spec.air ? breach : undefined
     const active = focus ?? (advance ? objective : original)
+    if(b.journey && (b.journey.grove.move(u) || b.journey.iron.move(u)))continue
     if (!s && b.journey && !u.guard && !u.duty && !u.rotation && !segment?.scout &&
         (k==='wolfRider'||k==='outrider'||k==='giant'||k==='fireDrake')) {
       // Allow a flanking run while fighting. A recall or running away

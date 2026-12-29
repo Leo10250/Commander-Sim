@@ -2,6 +2,10 @@ import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wilderness'
 import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
+import { formationMotions } from './formationFX'
+import { legionFX, legionKit, legionTown } from './legionArt'
+import { localTroop } from '../game/stand'
+import { visibility as sight } from '../game/vision'
 import { BURST_SPEED, FLIGHT_SPEED } from '../game/dragonRider'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
@@ -328,7 +332,7 @@ export class World {
     const walking = this.motion.draw(f,now,alpha)
     const drawn = reduced ? walking : divingFigures(walking)
     const clock = f.tick*1000/60 + Math.min(age,45)
-    const motions = skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced))
+    const motions = formationMotions(f,clock*.06,reduced,skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced)))
     const free = command?.open ? command.view(dt) : command?.realm?.eye()
     const shake = reduced || free ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
@@ -359,7 +363,8 @@ export class World {
       sprite.scale.set(z*size)
       sprite.tint=tint
     }
-    const frontier=f.basin?.frontier
+    const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
+    let carrier:Vec|undefined
     let banner=0
     if(frontier)for(const town of frontier.towns){
       if(!visibility(f,this.side,town))continue
@@ -373,6 +378,7 @@ export class World {
       g.save()
       g.translate(240,195)
       frontierFlags(g,town,f.tick,still)
+      if(town.owner===0 && legion?.towns.includes(town.id))legionTown(g,legion,town.rank,f.tick,still)
       g.restore()
       Texture.from(g.canvas).source.update()
       landmark(g.canvas,x,y,1,.5)
@@ -524,6 +530,7 @@ export class World {
         badge.position.set(Math.round(x - 12 * sprite.scale.x), Math.round(y - 13 * unitScale))
         badge.scale.set(unitScale)
       }
+      return sprite
     }
     const majors:(()=>void)[]=[]
     this.enemyFeet.length = 0
@@ -568,7 +575,7 @@ export class World {
              !action && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame))
           continue
         }
-        show(
+        const body=show(
           p,
           s,
           false,
@@ -584,6 +591,18 @@ export class World {
           s===1?i:undefined,
           frame,motion,
         )
+        if(s===0 && legion && body && (i===legion.captain || legion.members.includes(i))){
+          if(i===legion.captain)carrier=p
+          const kit=nextSprite()
+          kit.texture=legionKit(legion,i,kind,state)
+          kit.tint=body.tint
+          kit.alpha=body.alpha
+          kit.rotation=body.rotation
+          kit.scale.copyFrom(body.scale)
+          const bend=state==='cut'||state==='bash'?2:state==='recoil'?-2:state==='sprint'?1:0
+          const bob=state==='guard'||state==='recoil'?1:state==='lift'||(u.moving && frame%4===2)?-1:0
+          kit.position.set(Math.round(body.x+bend*body.scale.x),Math.round(body.y+bob*body.scale.y))
+        }
       }
     }
     if (drawn.basin) {
@@ -598,12 +617,23 @@ export class World {
         body.alpha=Math.abs(beast.x-this.predicted.x)<82&&this.predicted.y<beast.y&&this.predicted.y>beast.y-170?.58:1
         body.tint=beast.hit>.11?0xff9980:0xffffff
       }
-      for (const m of drawn.basin.creatures) {
+      const militia=drawn.basin.journey?.militia
+      for (const m of militia ? [...drawn.basin.creatures,...militia] : drawn.basin.creatures) {
         if (!m.hp || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
         const casting = drawn.basin.zones.find((q) => q.source === -m.id - 2)
         const giant=m.kind==='colossus'
         const moving = this.motion.walking(m.id,f.tick) ?? true
         const motion = motions?.get(-2-m.id)
+        if(m.militia && frontier){
+          const {town,slot,friendly}=m.militia
+          if(friendly && sight(f,0,m)!==2)continue
+          const role=localTroop(frontier.towns[town],slot)
+          const frame=gait(role,m.id,clock,moving,reduced)
+          const pose=motion?.pose ?? (m.hit>.09?'cut':!moving||reduced?'idle':frame<4?'walk':'stride')
+          show(m,friendly?0:1,false,pose,m.dir,m.hit>.12,false,false,false,role,false,false,
+            friendly?undefined:-1-m.id,frame,motion)
+          continue
+        }
         const drummer = m.id===frontier?.horde?.drum ||
           (drawn.basin.journey && m.kind==='invader' && m.id>=WILD_ID && m.id%5===4)
         const frame = drummer && !reduced ? motion?.beat ?? Math.floor((f.tick%54)*8/54) : gait(m.kind,m.id,clock,moving,reduced)
@@ -659,6 +689,11 @@ export class World {
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
       drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
       this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
+      if(legion){
+        if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]
+        legionFX(this.overlay,drawn,legion,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
+          carrier,motions?.get(legion.captain)?.lift)
+      }
       if(f.basin?.journey)this.legends.draw(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
       this.overlay.restore()
     }

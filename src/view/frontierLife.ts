@@ -127,7 +127,7 @@ function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: n
   const team = a.teams[facing + 1]
   const flip = dx < 0 && !facing
   const stride = quiet || w.stopped ? 0 : Math.floor((traveled + ahead) / 5) % 4
-  const alpha = unit(Math.min(near - ahead, traveled + ahead) / 45)
+  const alpha = w.escort ? unit(near/45) : unit(Math.min(near - ahead, traveled + ahead) / 45)
   const scale = z * 1.42
   const angle = Math.atan2(dy * TILT, dx)
   const hx = Math.cos(angle) * (facing ? 25 : 36) * scale
@@ -143,7 +143,7 @@ function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: n
   if (hy >= 0) cart()
   draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
   if (hy < 0) cart()
-  if (w.flight && art) {
+  if ((w.flight || w.escort) && art) {
     draw(art.pennant, x, y - scale * (stride % 2), scale, alpha, flip)
     if (!quiet && w.stopped) {
       const pulse = (tick % 72) / 72
@@ -268,6 +268,15 @@ export class FrontierLife extends Container {
     for (const w of world.wagons) {
       if (!visible(ox + w.x * z, oy + w.y * TILT * z, z * 94) || visibility(f, me, w) !== 2) continue
       caravan(w, world.towns[w.from], world.towns[w.to], f.tick, ox, oy, z, quiet, a, this.draw, art)
+      if(w.escort && w.stopped)for(let i=0;i<w.load;i++){
+        const time=f.tick-w.escort.at-i*7
+        const left=1-unit(time/55)
+        if(left<=0)continue
+        const j=i%3===0?'porter':i%3===1?'baker':'farmer'
+        const x=(i%2?-1:1)*(65+i*10)*left,y=(i%3-1)*49*left
+        this.draw(a.actor(j,'flee',quiet?0:Math.floor(Math.max(time,0)/5)%4),
+          ox+(w.x+x)*z,oy+(w.y*TILT+y)*z,z*(i%2?1.45:1.08),unit(left*6),x>0)
+      }
     }
     if (art && world.folk) for (const u of world.folk) {
       const x = ox + u.x * z, y = oy + u.y * TILT * z

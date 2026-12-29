@@ -1,4 +1,8 @@
 import type { Basin } from './basin'
+import { Legion, type LegionView } from './legion'
+import { Stand, type StandCue } from './stand'
+import { IronLine } from './ironLine'
+import { Guardians } from './guardians'
 import { War, type WarCue } from './war'
 import { DragonFlight, type SkyCue } from './dragonFlight'
 import { Treasures, type Hoard } from './treasures'
@@ -45,6 +49,10 @@ export type JourneyView = {
   hoard: Hoard
   warCues?: WarCue[]
   skyCues?: SkyCue[]
+  stands?: StandCue[]
+  militia?: Mob[]
+  challenge?:number
+  standard?:LegionView
 }
 
 export const PLEDGE_RADIUS = 160
@@ -72,10 +80,18 @@ export class Journey implements JourneyView {
   get hoard() { return this.treasures.view }
   readonly war: War
   readonly sky: DragonFlight
+  readonly stand: Stand
+  readonly iron: IronLine
+  readonly grove: Guardians
+  readonly legion: Legion
   constructor(private b: Basin) {
     this.treasures=new Treasures(b)
     this.war=new War(b)
     this.sky=new DragonFlight(b)
+    this.stand=new Stand(b)
+    this.iron=new IronLine(b)
+    this.grove=new Guardians(b)
+    this.legion=new Legion(b)
   }
 
   start() {
@@ -97,6 +113,10 @@ export class Journey implements JourneyView {
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard,
       skyCues:this.sky.cues.length?this.sky.cues:undefined,
+      stands:this.stand.cues.length?this.stand.cues:undefined,
+      militia:this.stand.friends.length?this.stand.friends:undefined,
+      challenge:this.stand.challenge?.id,
+      standard:this.legion.view,
       warCues:this.war.cues.length?this.war.cues:undefined }
   }
 
@@ -116,15 +136,31 @@ export class Journey implements JourneyView {
   }
 
   // Follow the actual attackers home to their target. A fight on the
-  // approach counts, but a stray wolf or a supply cache never buys a town.
+  // approach counts. During a flight, credit defeating the actual ambush
+  // or protecting the families, even if a detachment does the fighting.
   battle(m: Mob, place?: number) {
     const f = this.b.frontier!
     const id = place === undefined ? f.horde?.destination(m) : f.towns.find(t=>t.wild===place)?.id
-    if (id !== undefined) this.defended.add(id)
+    if(id===undefined)return
+    const t=f.towns[id]
+    if(t.culture==='orchard' && !t.orcs){
+      const e=f.wagons.find(w=>w.from===id && w.escort)?.escort
+      if(e && !e.lost && !e.saved && e.hunters.includes(m.id) && dist2(m,t)>170**2)e.intercepted=true
+      if(e || t.salvage || dist2(m,t)<226**2)return
+    }
+    this.defended.add(id)
+  }
+
+  win(t:FrontierTown){
+    if(this.defended.has(t.id))return
+    this.defended.add(t.id)
+    this.stand.emit('pledge',t,t,t,0,65,24,96,0)
   }
 
   private offer(p: FrontierTown) {
     if (p.owner !== -1) return false
+    if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.saved && !w.escort.lost))
+      return false
     if (this.defended.has(p.id)) return true
     if (p.id===0 && this.escort && !p.orcs && !this.b.wilderness[p.wild].guards) return true
     if (p.orcs) return false
@@ -263,6 +299,7 @@ export class Journey implements JourneyView {
       if (town.orcs && !this.schools.includes('orcHunter')) this.schools.push('orcHunter')
       if (this.seat<0) this.seat=town.id
       this.defended.delete(town.id)
+      this.legion.pledge(town)
       g.signal(town,'pledge')
       return true
     }

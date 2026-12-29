@@ -1,5 +1,7 @@
 import { TYPES, isSupport, machine } from './content'
 import { nearbySnare } from './ambush'
+import type { Infantry } from './army'
+import type { Basin } from './basin'
 import { HERO_HP, clamp, dist2, facing, type Vec } from './model'
 import type { WarActor, WarTarget, WarTurn } from './war'
 
@@ -7,8 +9,8 @@ import type { WarActor, WarTarget, WarTurn } from './war'
 // the rest make a crescent around the quarry. A call belongs to these wolves
 // and dies out with the pack, even when another company visits the same den.
 type Call = { at: number; alpha: WarActor; quarry: WarTarget; bearing: number }
-type Jump = { landing: Vec; launch: number; flight: number }
-type Grip = { prey: WarTarget; hp: number; angle: number; until: number }
+type Jump = { landing: Vec; launch: number; flight: number; rear?:boolean }
+type Grip = { prey: WarTarget; hp: number; angle: number; until: number; drive?:boolean }
 type Hunt = {
   seen: number
   ready: number
@@ -25,6 +27,26 @@ const tugged = new WeakMap<WarTarget, number>()
 const point = (p: Vec, a: number, r: number) => ({ x: p.x + Math.cos(a)*r, y: p.y + Math.sin(a)*r })
 const maxHp = (v: WarTarget) => 'max' in v ? v.max : v.kind ? TYPES[v.kind].hp : HERO_HP
 const flank = [0, 1.14, -1.14, 2.34, -2.34]
+
+// A live, locked shield defines the front for a rider or a passing wing.
+// Use its actual position. A gap, a dead soldier or a separate command
+// must not lure the company into a flanking manoeuvre.
+export function pinnedBy(b:Basin,ally:Infantry,prey:Vec){
+  let shield:Infantry|undefined,best=145**2
+  const roster=b.units(0)
+  for(const cue of b.journey!.stand.cues){
+    if(cue.kind!=='lock' || cue.ally!==0 || cue.source<0)continue
+    const u=roster[cue.source]
+    if(!u?.hp || u.stun>0 || u.group!==ally.group || u.duty || u.guard ||
+       dist2(u,ally)>315**2 || dist2(u,prey)>=best)continue
+    const x=prey.x-u.x,y=prey.y-u.y
+    const depth=x*Math.cos(u.dir)+y*Math.sin(u.dir)
+    if(depth<4 || Math.abs(y*Math.cos(u.dir)-x*Math.sin(u.dir))>66)continue
+    best=dist2(u,prey)
+    shield=u
+  }
+  return shield
+}
 
 function alone(t: WarTurn, v: WarTarget) {
   return !t.targets.some(other => other !== v && other.hp &&
@@ -94,9 +116,19 @@ function pounce(t: WarTurn, state: Hunt, jump: Jump) {
   retreat(t,state,v,23)
   if ('formation' in v) v.slowedUntil = Math.max(v.slowedUntil??0,now+56)
   // A second jaw can bite but can't pull the same victim the other way.
-  if (!isolated || !v.hp || (tugged.get(v)??0)>now || ('formation' in v && (TYPES[v.kind].major || machine(v.kind))) ||
+  const wall=jump.rear && 'formation' in self ? pinnedBy(t.b,self,v) : undefined
+  const drive=!!wall && Math.cos(facing(v,self)-wall.dir)>.45 && !('act' in v)
+  if ((!isolated && !drive) || !v.hp || (tugged.get(v)??0)>now || ('formation' in v && (TYPES[v.kind].major || machine(v.kind))) ||
       ('max' in v && (v.max>=500 || v.kind==='colossus'))) return
   tugged.set(v,now+26)
+  if(drive){
+    // A wolf behind a packed rank drives its victim onto the pikes.
+    // Even an escorted soldier can be pinned. Striking the wolf frees it.
+    const angle=facing(v,wall)
+    state.grip={prey:v,hp:self.hp,angle,until:now+20,drive:true}
+    t.fx('wolfDrag',v,point(v,angle,clamp(Math.sqrt(dist2(v,wall))-19,0,80)),20,1,'follow')
+    return
+  }
   const snare = nearbySnare(t,v,82)
   const angle = facing(v,snare ?? self)
   const ticks = snare ? Math.min(16,2*Math.ceil(Math.sqrt(dist2(snare,v))/8)) : 16
@@ -124,13 +156,15 @@ export function hunt(t: WarTurn): boolean {
     return true
   }
   if (state.grip) {
-    const {prey,angle,hp,until} = state.grip
+    const {prey,angle,hp,until,drive} = state.grip
+    const wall=drive && 'formation' in self ? pinnedBy(t.b,self,prey) : undefined
     // Drag, never stun. A dash, rescue by an escort or striking the
     // wolf releases the bite even in the middle of the pull.
     if (now<until && self.hp>=hp && prey.hp && dist2(self,prey)<42**2 &&
-        !('act' in prey && prey.invuln>0) && t.targets.includes(prey) && alone(t,prey)) {
-      t.shift(prey,point(prey,angle,8))
-      t.move(point(prey,angle,21),275)
+        !('act' in prey && prey.invuln>0) && t.targets.includes(prey) && (drive?wall:alone(t,prey))) {
+      const step=wall?clamp(Math.sqrt(dist2(prey,wall))-19,0,8):8
+      t.shift(prey,point(prey,angle,step))
+      t.move(point(prey,angle,drive?-18:21),275)
       self.dir = facing(self,prey)
       return true
     }
@@ -146,13 +180,21 @@ export function hunt(t: WarTurn): boolean {
     return true
   }
   const call = rally(t,target)
-  const prey = slot && t.targets.includes(call.quarry) ? call.quarry : target
+  const wall='formation' in self ? pinnedBy(t.b,self,target) : undefined
+  const prey = !wall && slot && t.targets.includes(call.quarry) ? call.quarry : target
   const age = now-call.at
   const d = Math.sqrt(dist2(self,prey))
   const previous=state.trail
   state.trail={prey,x:prey.x,y:prey.y}
-  if (age < 25 && self===call.alpha) { self.dir = facing(self,prey); return true }
-  if (age>=30+slot*13 && d<142 && now>=state.biteAt) {
+  const angle = facing(prey,self)
+  if(wall && Math.cos(angle-wall.dir)<.77){
+    const across=Math.sin(angle-wall.dir)
+    const side=Math.abs(across)<.08 ? slot%2?1:-1 : Math.sign(across)
+    t.move(point(prey,angle-side*.79,88),390)
+    return true
+  }
+  if (!wall && age < 25 && self===call.alpha) { self.dir = facing(self,prey); return true }
+  if (age>=(wall?18:30+slot*13) && d<142 && now>=state.biteAt) {
     // The flankers lead runners, the front wolf aims for their heels.
     // A turn after the crouch breaks the prediction.
     const dx = previous?.prey===prey ? prey.x-previous.x : 0
@@ -163,15 +205,14 @@ export function hunt(t: WarTurn): boolean {
     const landing = point(self,facing(self,mark),reach)
     const launch = now + 20, flight = 2*clamp(Math.ceil(reach/27),4,7)
     state.biteAt = now+82
-    state.jump = {landing,launch,flight}
+    state.jump = {landing,launch,flight,rear:!!wall}
     self.dir = facing(self,prey)
     t.fx('wolfCrouch',self,landing,20,1,'lift')
     return true
   }
   // Run the rim rather than crossing through the prey to reach the
   // opposite side. A moving target keeps the two flanks in motion.
-  const angle = facing(prey,self)
-  const turn = call.bearing+flank[slot]-angle
+  const turn = (wall?wall.dir:call.bearing+flank[slot])-angle
   const sweep = clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-.71,.71)
   t.move(point(prey,angle+sweep,slot ? 105 : 76),slot ? 277 : 245)
   return true

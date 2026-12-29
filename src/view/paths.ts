@@ -10,6 +10,7 @@ import { say } from './insight'
 import { label } from './standards'
 import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
+import { chronicle } from './legionBook'
 import './paths.css'
 
 const colors={dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4'}
@@ -64,6 +65,7 @@ export class Paths {
   private pinned?:string
   private hover=-1
   private read=0
+  private bannerAt=-1
   private ink=glyphs()
   private painted=false
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
@@ -71,10 +73,12 @@ export class Paths {
       <button id="paths-key" hidden>${icon('book')} <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
-          <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small><button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button></header>
+          <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
+            <button id="roll-key" hidden></button><button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button></header>
           <div class="paths-body">
             <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
             <section></section>
+            <div class="legion-record" hidden></div>
           </div>
           <footer><div></div><aside></aside></footer>
         </article>
@@ -84,7 +88,8 @@ export class Paths {
     this.trigger.onclick=()=>{this.trigger.blur();this.show()}
     this.book.onclick=e=>{
       const btn=(e.target as Element).closest('button')
-      if(btn?.hasAttribute('data-route'))this.choose(Number(btn.dataset.route))
+      if(btn?.id==='roll-key')this.page()
+      else if(btn?.hasAttribute('data-route'))this.choose(Number(btn.dataset.route))
       else if(btn || e.target===this.book)this.close()
     }
 
@@ -133,9 +138,10 @@ export class Paths {
         this.chosen=-1
       }
     }
-    const unread=j.discoveries.length>this.read
+    const banner=j.standard?.story.at(-1)?.at
+    const unread=j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
     this.trigger.classList.toggle('unread',unread)
-    const title=this.list[this.chosen]?.mark??(unread?say('New trail','新线索'):
+    const title=this.list[this.chosen]?.mark??(unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
       j.discoveries.length?say('Choose a trail','选择踪迹'):say('Road to the throne','王者之路'))
     const node=this.trigger.querySelector('small')!
     if(node.textContent!==title)node.textContent=title
@@ -147,6 +153,7 @@ export class Paths {
     this.hud.classList.add('reading')
     this.list=tales(this.f,this.pinned)
     this.fill()
+    this.page(false)
     this.read=this.f.basin!.journey!.discoveries.length
     this.trigger.classList.remove('unread')
     this.preview(-1)
@@ -158,7 +165,25 @@ export class Paths {
     this.book.hidden=true
     this.pause(false)
   }
+  private page(force?:boolean){
+    const f=this.f!,l=f.basin!.journey!.standard
+    const button=this.book.querySelector<HTMLButtonElement>('#roll-key')!
+    const page=this.book.querySelector<HTMLElement>('.legion-record')!
+    const open=!!l && (force??page.hidden)
+    button.hidden=!l
+    page.hidden=!open
+    this.book.classList.toggle('company-page',open)
+    if(!l)return
+    button.innerHTML=(open?say('Trails','冒险线索'):say('Legion','军团战史'))+' <kbd>L</kbd>'
+    if(open){
+      this.bannerAt=l.story.at(-1)?.at??-1
+      this.trigger.classList.remove('unread')
+      page.innerHTML=chronicle(f,l)
+      page.scrollTop=0
+    }
+  }
   key(key:string) {
+    if(key==='KeyL')return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
     if(key==='Enter')return this.hover>=0?this.choose(this.hover):this.close()
     if(/^(Digit|Numpad)[1-4]$/.test(key))return this.choose(Number(key.slice(-1))-1)
@@ -307,6 +332,15 @@ export class Paths {
       for(const {path,c} of this.ink[symbols[kind]]){g.fillStyle=c;g.fill(path)}
       g.restore()
       if(i!==active)caption(p,mark,ink)
+    }
+    const banner=j.standard
+    const site=banner && (banner.fallen??f.armies[0][banner.captain])
+    if(banner && site){
+      const px=x(site),py=y(site)
+      const c=banner.fallen?'#ff9d7e':'#ffdf75'
+      g.fillStyle='#14223c';g.fillRect(px-2,py-27,5,26);g.fillRect(px,py-27,21,16)
+      g.fillStyle=c;g.fillRect(px,py-25,2,23);g.fillRect(px+2,py-25,17,12)
+      caption(site,banner.fallen?say('Fallen banner','遗落军旗'):banner.name,c)
     }
     g.translate(x(hero),y(hero));g.rotate(Math.PI/4)
     g.strokeStyle='#0e2030';g.lineWidth=4;g.strokeRect(-6,-6,12,12)

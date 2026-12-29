@@ -3,6 +3,8 @@ import {affected} from './game/skirmish'
 import {SKILLS} from './game/skillRules'
 import { dist2, type Frame, type Release, type Side } from './game/model'
 import type { SkyKind } from './game/dragonFlight'
+import type { StandKind } from './game/stand'
+import { LEAF_BREAK } from './game/guardians'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
 import type { Defeat } from './view/legendMoments'
@@ -22,6 +24,7 @@ export class Sound {
   private nextTroop = 0
   private pulse = 0
   private skyReady:Partial<Record<SkyKind,number>> = {}
+  private standReady:Partial<Record<StandKind,number>> = {}
   private warning = ''
   private threat = ''
   private income = -1
@@ -37,6 +40,7 @@ export class Sound {
     this.nextFall = this.nextTroop = 0
     this.pulse = 0
     this.skyReady = {}
+    this.standReady = {}
   }
 
   unlock() {
@@ -274,6 +278,165 @@ export class Sound {
     }
   }
 
+  private standardSounds(f:Frame,side:Side,since:number) {
+    const v=f.basin?.journey?.standard
+    if(!v)return
+    for(const e of v.sparks){
+      if(e.at<=since || visibility(f,side,e)!==2)continue
+      const d=Math.sqrt(dist2(f.heroes[side],e))
+      if(d>710)continue
+      const k=1-d/840
+      switch(e.kind){
+        case 'rise':case 'heir':
+          // A staff driven into earth, two snaps of silk, a brass finial.
+          this.sweep(170,39,.29,.4*k,'triangle')
+          this.sweep(550,3020,.26,.32*k,'noise',.07)
+          this.sweep(1760,570,.43,.29*k,'noise',.21)
+          this.sweep(1572,1510,.89,.11*k,'sine',.32)
+          if(e.kind==='heir')this.sweep(379,163,.91,.093*k,'triangle',.34)
+          break
+        case 'fall':
+          this.sweep(1280,195,.36,.31*k,'noise')
+          this.sweep(232,50,.26,.27*k,'triangle',.19)
+          this.sweep(448,407,1.43,.119*k,'sine',.24)
+          this.sweep(1024,953,.76,.068*k,'sine',.26)
+          break
+        case 'learn':case 'teach':
+          // The tiny metallic snap of another honor hung on the hem.
+          this.sweep(4650,1010,.13,.26*k,'noise')
+          this.sweep(1820,1754,.63,.092*k)
+          if(e.kind==='teach')this.sweep(750,693,1.26,.114*k,'sine',.09)
+          break
+        case 'anchor':
+          this.sweep(320,41,.62,.58*k,'noise')
+          for(const t of [0,.052,.114,.156])this.sweep(130+t*190,37,.25,.21*k,'triangle',t)
+          break
+        case 'last':case 'rally':
+          this.sweep(140,46,.67,.43*k)
+          this.sweep(130,1960,.67,.21*k,'noise')
+          for(let i=0;i<5;i++){
+            const t=i*.093
+            this.sweep(171+i*11,62,.19,.15*k,'triangle',t)
+            this.sweep(1270,170,.25,.21*k,'noise',t)
+          }
+          if(e.kind==='rally')this.sweep(640,120,1.34,.14*k,'triangle',.25)
+          break
+      }
+    }
+  }
+
+  private formationSounds(f:Frame,side:Side,since:number) {
+    const cues=f.basin?.journey?.stands
+    if(!cues)return
+    const h=f.heroes[side], now=f.tick
+    let voices=0
+    for(const c of cues){
+      const kind=c.kind, launch=c.at+c.wind
+      const draw=kind==='salvo' && now<launch
+      const at=draw?c.at:launch
+      if(at<=since || at>now)continue
+      const d=Math.sqrt(dist2(h,c))
+      if(d>600 || visibility(f,side,c)!==2)continue
+      const k=1-d/730
+      const ready=this.standReady[kind]??0
+      // Shield and pike poses renew while locked. Only the first contact
+      // clinks, even with a dozen overlapping front ranks on screen.
+      if(kind==='lock' || kind==='brace')this.standReady[kind]=now+21
+      else if(ready<=now)this.standReady[kind]=draw?Math.min(launch,now+16):now+(kind==='deflect'?10:20)
+      if(ready>now || voices>=3)continue
+      voices++
+      switch(kind){
+        case 'lock':
+          this.sweep(315,79,.16,.13*k,'triangle')
+          this.sweep(3010,790,.083,.32*k,'noise')
+          this.sweep(1540,1420,.23,.055*k,'sine',.036)
+          break
+        case 'brace':
+          this.sweep(770,106,.13,.24*k,'noise',.04)
+          this.sweep(238,106,.09,.084*k,'triangle',.06)
+          break
+        case 'deflect':
+          if(c.radius===LEAF_BREAK){
+            this.sweep(2900,163,.23,.31*k,'noise')
+            this.sweep(410,122,.095,.113*k,'triangle')
+            this.sweep(1480,5270,.14,.18*k,'noise',.04)
+            break
+          }
+          this.sweep(5350,780,.08,.33*k,'noise')
+          this.sweep(2360,2040,.23,.066*k)
+          this.sweep(1362,1320,.19,.04*k,'sine',.012)
+          break
+        case 'salvo':
+          // The release only sounds if the bowmen survive the draw.
+          if(c.flavor==='rifle'){
+            if(draw)this.sweep(2150,810,.075,.2*k,'noise')
+            else{
+              this.sweep(6200,870,.115,.46*k,'noise')
+              this.sweep(175,45,.23,.265*k,'triangle')
+              this.sweep(1850,247,.22,.14*k,'noise',.073)
+            }
+          }else if(c.flavor==='sky'){
+            this.sweep(draw?435:2150,draw?1750:610,draw?.12:.3,.089*k,'triangle')
+            if(!draw)this.sweep(4000,185,.24,.27*k,'noise')
+          }else if(draw){
+            this.sweep(461,1680,.47,.19*k,'noise')
+            this.sweep(297,603,.33,.044*k,'triangle',.08)
+          }else{
+            if(c.flavor==='flame')this.sweep(2400,91,.48,.31*k,'noise',.2)
+            for(const delay of [0,.036,.082]){
+              this.sweep(680-delay*1860,176,.14,.096*k,'triangle',delay)
+              this.sweep(5600,640,.24,.188*k,'noise',delay)
+            }
+          }
+          break
+        case 'beat':
+          this.sweep(179,57,.34,.31*k)
+          this.sweep(1060,120,.18,.33*k,'noise')
+          this.sweep(132,61,.25,.16*k,'triangle',.122)
+          break
+        case 'rush':
+          this.sweep(1260,211,.46,.34*k,'noise')
+          for(const delay of [0,.115,.192,.292])
+            this.sweep(139+delay*88,49,.19,.146*k,'triangle',delay)
+          break
+        case 'thorns':
+          this.sweep(132,2890,.52,.38*k,'noise')
+          for(const delay of [0,.064,.147,.193])
+            this.sweep(530+delay*5200,127,.094,.081*k,'triangle',delay)
+          break
+        case 'thornshot':
+          this.sweep(750,240,.12,.078*k,'triangle')
+          this.sweep(3480,665,.17,.18*k,'noise')
+          break
+        case 'shelter':
+          this.sweep(375,927,.26,.076*k)
+          this.sweep(460,3200,.36,.13*k,'noise')
+          break
+        case 'drag':
+          this.sweep(1460,270,.38,.22*k,'noise')
+          this.sweep(340,83,.11,.082*k,'triangle')
+          this.sweep(1900,395,.35,.134*k,'noise',.19)
+          break
+        case 'mend':
+          this.sweep(690,1450,.25,.093*k)
+          this.sweep(2370,2097,.43,.046*k,'sine',.09)
+          break
+        case 'evacuate':
+          // A cart creaks into motion under a small warning bell.
+          this.sweep(1382,1354,.64,.093*k)
+          this.sweep(395,165,.31,.079*k,'triangle',.093)
+          this.sweep(752,108,.49,.29*k,'noise',.16)
+          break
+        case 'pledge':
+          this.sweep(290,69,.34,.22*k,'triangle')
+          this.sweep(470,2860,.47,.25*k,'noise')
+          this.sweep(837,821,.86,.106*k,'sine',.098)
+          this.sweep(2070,2025,.62,.052*k,'sine',.11)
+          break
+      }
+    }
+  }
+
   click() {
     this.sweep(680, 288, 0.08, 0.28, 'triangle')
     this.sweep(5300, 700, 0.07, 0.12, 'noise')
@@ -484,6 +647,8 @@ export class Sound {
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
       this.warSounds(f,self,last.tick)
       this.dragonSounds(f,self,last.tick)
+      this.formationSounds(f,self,last.tick)
+      this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {
         // The chest snaps open and the blades draw out one by one.

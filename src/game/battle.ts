@@ -311,6 +311,10 @@ export class Battle {
     // A machine can block or evade a disabling beam. A connection only
     // disables it, without a fictitious damage flash, hit or knockback.
     if (!damage && strike==='special')return 'hit' as const
+    if(this.basin?.journey && hostile){
+      damage=this.basin.journey.stand.protect(def,damage,from)
+      if(damage<=0)return 'block' as const
+    }
     if (!strike) m.infantryGrace = 0.23
     if (strike === 'bash' && def.act !== 'rush') {
       if (def.act === 'windup' || isWinding(def)) this.emit('interrupt', attackSide, def)

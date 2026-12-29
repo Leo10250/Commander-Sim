@@ -75,7 +75,7 @@ export class DragonFlight {
     for(const m of b.creatures){
       if((ally?m.id===b.journey?.dragon.mother:m.kind==='drake') || !touched(m))continue
       if(ally)b.wild.damage(m,damage,0,false,false,'formation' in actor?actor as Infantry:undefined)
-      else b.wild.clash(m,damage)
+      else b.wild.clash(m,damage,actor)
     }
   }
 }

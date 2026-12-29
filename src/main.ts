@@ -28,7 +28,7 @@ import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
-import type { Trial } from './game/warTrial'
+import {formationTrial,type Trial} from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
@@ -85,7 +85,7 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (id==='den'||id==='camp'||id==='stockade'||id==='company'||
+      (formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
        id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
@@ -188,6 +188,10 @@ const controls = new Controls(field, {
       // panel and spending a combat action with the same keypress.
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
+    }
+    if (key==='KeyG' && frame?.basin?.journey?.challenge!==undefined && !room) {
+      if(!repeat)engineMessage({type:'challenge',round})
+      return true
     }
     if (key==='KeyY' && frame?.basin?.journey?.dragon.stage==='grown' && !room) {
       if(!repeat)engineMessage({type:'ride',round})
@@ -635,6 +639,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   library.begin()
   sound.reset()
   world.reset(side, !size)
+  if(trial && formationTrial(trial))world.zoomBy(trial==='line'||trial==='wings'?.45:.35)
   rebuildHud()
   draw()
   if (host()) {
@@ -1170,7 +1175,7 @@ document.addEventListener('click', (e) => {
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
-        const key=new URLSearchParams(location.search).has('dragon')?'dragon':'war'
+        const key=trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
         history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
       }
@@ -1273,7 +1278,7 @@ function openInvite() {
 }
 window.addEventListener('hashchange', openInvite)
 const params = new URLSearchParams(location.search)
-trial = !location.hash ? chooseTrial(params.get('dragon')??params.get('war')) : undefined
+trial = !location.hash ? chooseTrial(params.get('formation')??params.get('dragon')??params.get('war')) : undefined
 if(trial)setup('solo')
 else {
   draw()

@@ -27,6 +27,22 @@
 #paths article header .ico {width:1.65em;height:1.65em}
 #paths article header small {font-size:.93em;color:#b0cce0;font-weight:700}
 #paths #paths-close {margin-left:auto}
+#paths #roll-key:not([hidden]) {margin-left:auto;color:#ffdb84;border:1px solid #cf994f}
+#paths #roll-key:not([hidden]) + #paths-close {margin-left:0}
+#paths #roll-key[hidden], #paths .legion-record[hidden], #paths.company-page section {display:none!important}
+#paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
+#paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
+#paths .roll {padding:.85em 1.05em;font-weight:600;font-size:.95em;line-height:1.28}
+#paths .roll strong {display:block;color:#ffde8d;font-weight:900;font-size:1.45em}
+#paths .roll b {color:#95ead5}
+#paths .roll p {margin:.4em 0 .68em;color:#d5e2f5}
+#paths .roll h4 {color:#ffd374;margin:1em 0 .5em}
+#paths .roll .cry {color:#f9c584;font-weight:700}
+#paths .roll .cry kbd {display:inline-block;padding:0 .25em;background:#ffdc87;color:#1b1a34;text-shadow:none}
+#paths .stitch {display:flex;align-items:center;gap:1em;border-top:1px solid #40506a;padding:.65em 0}
+#paths .stitch svg {color:#f2a059;width:2.2em;flex:none}
+#paths [data-drill=root] svg {color:#65e9a2}
+#paths [data-drill=sky] svg {color:#92d7ff}
 .paths-body {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:1em;gap:1em}
 .paths-map {position:relative;background:#0b192c;display:grid;align-content:center;outline:1px solid #547589;box-shadow:0 0 0 4px #080f21}
 .paths-map canvas {display:block;width:100%;cursor:crosshair}

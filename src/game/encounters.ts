@@ -138,6 +138,7 @@ export class Encounters {
     m.max=m.hp=hp
     // Rally at the threatened square, even if the patrol was on the road.
     this.state.get(m)!.home=this.b.sites[site]
+    return m
   }
   stagger(m: Mob) {
     const state = this.state.get(m)
@@ -164,8 +165,12 @@ export class Encounters {
     state.site = TRAVELLER
   }
   // Duels between independent factions never award either army a kill.
-  clash(m: Mob, amount: number) {
+  clash(m: Mob, amount: number, source?:Vec) {
     if (!m.hp) return
+    if(m.militia && this.b.journey){
+      amount=this.b.journey.stand.protect(m,amount,source)
+      if(amount<=0)return
+    }
     m.hp = Math.max(0, m.hp - amount)
     m.hit = .16
     if (!m.hp) {
@@ -482,6 +487,10 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if (b.journey && m.militia && amount>0){
+      amount=b.journey.stand.protect(m,amount,soldier??b.game.heroes[s])
+      if(amount<=0)return false
+    }
     if (b.journey && m.kind==='drake' && state.site!==TRAVELLER)
       amount=wingHit(b,m,amount,interrupt,hero,soldier)
     if (state.giant) {
@@ -884,6 +893,7 @@ export class Encounters {
     mem.stun -= STEP
     if (mem.site === TRAVELLER) return
     if (!m.hp || mem.stun > 0 || b.fight.locked(m) || b.journey?.war.held(m) || b.journey?.sky.held(m)) return
+    if (m.militia && b.journey?.stand.defend(m))return
     if (mem.returning) {
       mem.retire ??= b.game.tick + 210
       if (b.game.tick >= mem.retire) {

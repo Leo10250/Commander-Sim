@@ -1,9 +1,9 @@
 import { stream } from './atlas'
 import type { Basin } from './basin'
-import type { Owner } from './content'
+import { TYPES, type Owner } from './content'
 import { advanceRule } from './frontierRule'
 import { SETTLEMENTS } from './kingdom'
-import { CAMPS, MID, dist2, type Vec } from './model'
+import { CAMPS, HERO_HP, MID, dist2, type Vec } from './model'
 import { wildPlaces } from './wilderness'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
@@ -16,10 +16,13 @@ export type FrontierTown = Vec & {
   arrived:number; source:number; received:FrontierWagon['kind']; visits:number
   quarter?:Culture; founded?:number; origin?:number
   orcs?:boolean; scorched?:boolean
+  sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {
   from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
   flight?:boolean; stopped?:boolean
+  escort?:{at:number; integrity:number; hit:number; close:number; hunters:number[]
+    saved?:number; lost?:number; intercepted?:boolean; helped?:boolean}
 }
 export type Traveller = Vec & {
   id:number;name:string;role:'guard'|'warden'|'wanderer'|'rider';side:Owner
@@ -167,7 +170,9 @@ export class Frontier {
       t.changed=tick
       t.recruits=t.enlisted=0
     }
-    let threat=!!site?.progress || !!wild?.progress && wild.claim!==-1 || !!this.horde?.attacking(t.id)
+    const raid=!!b.journey && t.culture==='orchard' && !t.orcs && t.owner!==1 &&
+      this.horde?.packs.find(a=>a.to===t.id && dist2(a,t)<648**2)
+    let threat=!!site?.progress || !!wild?.progress && wild.claim!==-1 || !!this.horde?.attacking(t.id) || !!raid
     // A local garrison is part of independent life. Its own presence never
     // counts as a siege. Families flee on contact, before the banner changes.
     for(const s of [0,1] as const) {
@@ -183,18 +188,78 @@ export class Frontier {
     t.danger=danger
     t.alarm=tick
     if(!danger || t.population<=6)return
-    const open=this.neighbors[t.id].filter(c=>!c.danger && (c.owner===t.owner||c.owner===-1))
-    const haven=open.find(c=>c.culture!==t.culture && !c.quarter)??open[0]
+    const open=this.neighbors[t.id].filter(c=>!c.danger && (c.owner===t.owner||c.owner===-1 || (raid && c.owner===0)))
+    const shelters=raid?open.filter(c=>!c.orcs):open
+    const haven=shelters.find(c=>c.culture!==t.culture && !c.quarter)??shelters[0]
     if(!haven)return
     const load=Math.min(6,Math.floor(t.population/3))
     t.population-=load
-    this.view.wagons.push(cart(t,haven,'refugees',load))
+    const w=cart(t,haven,'refugees',load)
+    if(raid){
+      w.stopped=true
+      w.escort={at:tick,integrity:100,hit:-80,close:0,hunters:this.horde!.cutters(t.id)}
+      b.journey!.stand.emit('evacuate',t,t,haven,0,70,20,95,0)
+    }
+    this.view.wagons.push(w)
+  }
+
+  // Families travel the entire trade route. The ambush ends when the
+  // wagon clears the fighting, even on a long road across the map.
+  private escort(b:Basin,w:FrontierWagon,from:FrontierTown,dest:FrontierTown){
+    const rescue=w.escort!,tick=b.game.tick,h=b.game.heroes[0]
+    const onRoad=dist2(w,from)>150**2
+    const close=h.hp && dist2(h,w)<136**2
+    if(onRoad && close)rescue.close+=6
+    w.stopped=tick-rescue.at<156 || tick-rescue.hit<39
+    if(rescue.integrity<=0){
+      // Recovering the dropped medicine earns trust, but a looted wagon
+      // brings fewer settlers and cannot plant a sanctuary at the other end.
+      rescue.lost=tick
+      w.stopped=false
+      w.load=Math.max(1,w.load-2)
+      from.salvage={x:w.x,y:w.y}
+      return
+    }
+    if(dist2(w,from)<650**2 && dist2(w,dest)>30**2)return
+    rescue.saved=tick
+    const cleared=rescue.intercepted && !b.creatures.some(m=>m.hp && rescue.hunters.includes(m.id))
+    if(!cleared && !(close && rescue.close>=90))return
+    rescue.helped=true
+    delete from.salvage
+    const j=b.journey!
+    j.win(from)
+    j.legion.evacuated(from)
+    j.stand.emit('pledge',w,w,w,0,60,16,110,0)
+    b.teams[0].horn=100
+  }
+
+  private refuge(b:Basin,t:FrontierTown) {
+    const h=b.game.heroes[0],cache=t.salvage
+    if(cache && h.hp && dist2(h,cache)<68**2 && !b.creatures.some(m=>m.hp && dist2(m,cache)<106**2)){
+      delete t.salvage
+      b.journey!.win(t)
+      b.journey!.stand.emit('pledge',h,h,h,0,60,16,84,0)
+    }
+    if(!t.sanctuary || t.orcs || t.owner===1 || b.game.tick%150)return
+    let healed=false
+    if(h.hp && h.hp<HERO_HP && dist2(h,t)<228**2){
+      h.hp=Math.min(HERO_HP,h.hp+64)
+      healed=true
+    }
+    b.game.army.nearby(t,228,u=>{
+      if(!u.hp || u.hp>=TYPES[u.kind].hp)return
+      u.hp=Math.min(TYPES[u.kind].hp,u.hp+18)
+      healed=true
+    },0)
+    if(healed)b.journey!.stand.emit('mend',t,t,t,0,36,20,218,0)
   }
 
   private traffic(b:Basin) {
     const {towns,wagons,roads}=this.view, tick=b.game.tick
     for(let i=wagons.length-1;i>=0;i--) {
       const w=wagons[i], dest=towns[w.to], from=towns[w.from]
+      const rescue=w.escort
+      if(rescue && !rescue.saved && !rescue.lost)this.escort(b,w,from,dest)
       if(w.stopped)continue
       const step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {
@@ -213,6 +278,10 @@ export class Frontier {
         }
       } else {
         dest.population+=w.load
+        if(rescue?.helped){
+          dest.sanctuary=tick
+          b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
+        }
         if(w.flight && b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
         if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
           dest.quarter=from.culture
@@ -266,7 +335,10 @@ export class Frontier {
     this.roadsfolk?.advance()
     this.horde?.advance(b)
     const {towns}=this.view
-    for(const t of towns)this.govern(b,t)
+    for(const t of towns){
+      this.govern(b,t)
+      if(t.salvage || t.sanctuary)this.refuge(b,t)
+    }
     b.journey?.advance()
     this.traffic(b)
     if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)

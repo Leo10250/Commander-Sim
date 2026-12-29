@@ -5,9 +5,14 @@ import { visibility } from '../game/vision'
 import { realmName, townName } from './frontierText'
 import { say } from './insight'
 import { pennant } from './standards'
+import { legionNews } from './legionBook'
 import './roadJournal.css'
 
 const arms = {
+  pike:['#22428c','#8cdeff',['.##.##.','#######','...#...','.#####.','.#.#.#.','..###..','...#...']],
+  healer:['#117352','#a6ffba',['..#.#..','...#...','#..#..#','##.#.##','.#####.','..###..','...#...']],
+  armored:['#9d2e4b','#ffcc71',['...#...','..###..','..#.#..','.#...#.','##.#.##','..###..','#######']],
+  fireBow:['#542889','#f596ff',['#..#..#','##.#.##','#######','..###..','.#.#.#.','#..#..#','...#...']],
   fireDrake: ['#a73834','#ffb44d',['..#....','..##...','..###..','#.###.#','#######','.#####.','..###..']],
   spellblade: ['#5f3da0','#ddb8ff',['...#...','..###..','...#...','...#...','#######','...#...','..###..']],
   wolfRider: ['#25568f','#94efff',['#.....#','##...##','#######','#.###.#','.#####.','..#.#..','...#...']],
@@ -81,6 +86,25 @@ function journal(f:Frame, trail?:string[]){
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
   if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  if(j.challenge!==undefined)return [townName(towns[j.challenge]),say('G   Challenge the Iron Legion','G   挑战钢铁军团')]
+  const cache=towns.find(t=>t.salvage && dist2(t.salvage,f.heroes[0])<520**2)
+  if(cache)return [say('Recover the medicine','夺回药箱'),say('Clear the road · Take the chest','清除敌人 · 拾取药箱')]
+  const wagon=v.frontier!.wagons.find(w=>w.escort && dist2(w,f.heroes[0])<670**2)
+  if(wagon?.escort){
+    const e=wagon.escort,place=townName(towns[wagon.from])
+    if(!e.lost && !e.saved)return [place,say('Escort or cut off the raiders','护送马车或拦截劫匪')]
+    if(e.lost && f.tick-e.lost<170)return [place,say('Orcs looted the wagon','马车遭到洗劫')]
+    if(e.saved && f.tick-e.saved<260)return [place,e.helped?say('Wagon safe · Return to town','马车脱险 · 返回城镇'):say('The wagon got through','马车已脱险')]
+  }
+  const guard=v.creatures.find(m=>m.militia && dist2(f.heroes[0],m)<410**2)
+  if(guard?.militia && towns[guard.militia.town].culture==='forge')
+    return [townName(towns[guard.militia.town]),say('Dodge the volley · Flank the line','躲避齐射 · 迂回侧击')]
+  const braced=j.stands?.some(c=>c.kind==='lock' && c.source>=0 && c.source<10000 && dist2(c,f.heroes[0])<145**2)
+  if(braced && f.heroes[0].act==='block')return [say('Shields locked','盾墙已成'),say('Release to charge nearby foes','松开防御向近敌反冲锋')]
+  const legion=legionNews(f)
+  if(legion)return legion
+  const shelter=towns.find(t=>t.sanctuary && t.owner!==1 && !t.orcs && dist2(t,f.heroes[0])<235**2)
+  if(shelter)return [say('Refugee sanctuary','难民医馆'),say('The families heal your army','获救的村民为部队疗伤')]
   const council=councilHint(f)
   if(council && dist2(f.heroes[0],towns[j.seat])<=PLEDGE_RADIUS**2)return [townName(towns[j.seat]),council]
   if(q?.stolen && q.mountain!==undefined && !q.crush && !f.heroes[0].horn && f.tick-q.stolen<330)return [say('You stole the war drum','夺取战鼓'),say('R calls Old Mountain · Dodge!','R 召唤巨象 · 快闪避！')]
@@ -122,6 +146,8 @@ function journal(f:Frame, trail?:string[]){
       case 'hunt':return [who+say(' joins your party','加入队伍'),say('Freed in battle · Tab to command','战斗解救 · Tab 指挥')]
     }
   }
+  if(braced && f.heroes[0].order==='follow' && !trail)
+    return [say('Shield wall','盾墙'),say('Hold right click to brace','按住鼠标右键列阵')]
   if(j.founded)return
   if(trail)return trail
   if(j.envoy)return [j.envoy.arrived?say('The council awaits','议会等候中'):say('An envoy rides out','信使启程'),say('Meet at ','会合于')+townName(towns[j.seat])+say(' · P for directions',' · 按 P 指引')]
@@ -217,6 +243,13 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     for(let i=0;i<=aid.length;i++) used.push({x:center,y:y-i*20})
   }
   if(z>.72){
+    for(const p of t.towns)if(p.salvage && visibility(f,0,p.salvage)===2)
+      name(p.salvage,say('Medicine','药箱'),'#a7ffbc',46)
+    const l=j.standard
+    if(l?.fallen && !l.carried && visibility(f,0,l.fallen)===2)
+      name(l.fallen,say('Recover banner','夺回军旗'),'#ffe997',61)
+    else if(l && l.captain>=0 && f.armies[0][l.captain]?.hp)
+      name(f.armies[0][l.captain],l.name,'#ffe997',85)
     for(const u of t.folk??[])if(u.name && (u.role!=='rider' || !j.founded))
       name(u,u.name,u.role==='wanderer'?'#ffe298':'#fff2b2',u.role==='guard'?40:49)
     for(const [k,who] of Object.entries(t.comrades??{})){
@@ -224,6 +257,20 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       if(u?.hp && (!j.founded || f.tick-j.foundedAt<300 || f.count[0]<16))name(u,who,'#89f5ff',36)
     }
     if(!j.founded && visibility(f,0,j.home))name(j.home,say('Ruined fort','旧要塞'),'#a2eaff',92)
+    for(const w of t.wagons)if(w.escort && visibility(f,0,w)===2){
+      const e=w.escort
+      if(e.saved || e.lost)continue
+      for(const m of v.creatures)if(m.hp && e.hunters.includes(m.id) && visibility(f,0,m)===2){
+        const q=screen(m)
+        g.fillStyle='#2a193c';g.fillRect(q.x-6,q.y-57*z,12,12)
+        g.fillStyle='#ff965f';g.fillRect(q.x-2,q.y-56*z,4,6)
+        g.fillStyle='#ffedab';g.fillRect(q.x-2,q.y-56*z+7,4,3)
+      }
+      const p=screen(w), red=f.tick-e.hit<30
+      name(w,say('Escort','护送')+' · '+w.load,red?'#ff6950':'#8affba',72)
+      g.fillStyle='#112136';g.fillRect(p.x-26,p.y-z*68,52,6)
+      g.fillStyle=red?'#ff6950':'#78ffaf';g.fillRect(p.x-24,p.y-z*68+1,.48*e.integrity,4)
+    }
     const cart=t.wagons.find(w=>w.flight)
     if(cart && !watching)name(cart,say('Refugees','难民'),'#ffe8ce',53)
   }

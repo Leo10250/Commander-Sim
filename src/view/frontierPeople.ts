@@ -167,7 +167,7 @@ function wheel(g: Brush, x: number, y: number, frame: number) {
   rect(g, p.i, x - 1, y - 1, 2, 2)
 }
 
-function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number) {
+export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number) {
   const trade = kind === 'trade', torn = kind === 'refugees'
   const tarp = torn ? '#c29279' : '#fff1bd'
   const width = view ? 21 : 31, x = -Math.floor(width / 2)

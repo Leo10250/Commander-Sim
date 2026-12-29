@@ -2,6 +2,7 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { machine, ranged, TYPES, type Mob, type Structure } from './content'
 import type { SkyCue } from './dragonFlight'
+import { pinnedBy } from './hunt'
 import { FIELD, SIDES, clamp, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
 
@@ -104,7 +105,11 @@ function pass(b:Basin,d:Wing,f:Flight,a:Pass,queen:boolean) {
   const sky=b.journey!.sky, ally='formation' in d, now=b.game.tick
   const age=now-c.at-c.wind
   const end={x:c.tx,y:c.ty}
-  if (age<0) { d.dir=facing(c,end); return }
+  if (age<0) {
+    if(ally && c.kind==='strafe' && dist2(d,c)>2)fly(d,c,1050)
+    else d.dir=facing(c,end)
+    return
+  }
   const t=Math.min(1,age/c.live)
   if (c.kind==='sweep') {
     // The head swings, not the feet. A lone swordsman can roll behind her.
@@ -165,9 +170,15 @@ function attack(b:Basin,d:Wing,f:Flight,target:Target,queen:boolean) {
   } else {
     // Commit to a straight pass. The other wing approaches across this
     // line and sees where the first run actually drove the prey.
-    const end=tip(target,angle,post?43:117)
-    const live=2*clamp(Math.ceil(Math.sqrt(dist2(d,end))/23),14,24)
-    f.pass={cue:sky.emit('strafe',d,d,end,ally?26:40,live,16,43),hit,post}
+    const wall=ally && !post && !('id' in target && (target.kind==='drake'||target.kind==='saucer'))
+      ? pinnedBy(b,d,target) : undefined
+    // Bank to the near end of the pinned rank and rake it sideways.
+    // The line is announced in advance, so breaking away still works.
+    const across=wall ? wall.dir+(Math.sin(facing(target,d)-wall.dir)>0?1:-1)*Math.PI/2 : 0
+    const start=wall?tip(target,across,132):d
+    const end=wall?tip(target,across,-132):tip(target,angle,post?43:117)
+    const live=2*clamp(Math.ceil(Math.sqrt(dist2(start,end))/23),14,24)
+    f.pass={cue:sky.emit('strafe',d,start,end,wall?32:ally?26:40,live,16,43),hit,post}
   }
   f.ready=now+(queen?196:ally?174:204)
 }
@@ -210,7 +221,10 @@ function hunt(b:Basin,d:Wing,f:Flight,home:Vec,reach:number,queen=false,preferre
     f.ready=undefined
     return false
   }
-  f.ready??=now+Math.min(f.slot,3)*52
+  // Let nearby shields lock before the first recruited wing commits.
+  f.ready??=now+(allied && !f.slot && b.units(0).some(u=>u.hp && u.group===d.group &&
+    (u.kind==='shield'||u.kind==='knight'||u.kind==='armored'||u.kind==='drakeGuard') &&
+    dist2(u,d)<260**2) ? 10 : Math.min(f.slot,3)*52)
   if(now>=f.ready && dist2(d,target)<=355**2)attack(b,d,f,target,queen)
   else {
     const side=f.slot%2?1:-1

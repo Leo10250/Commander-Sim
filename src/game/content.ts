@@ -564,6 +564,7 @@ export type Mob = Vec & {
   mark: number
   openUntil?: number
   jointUntil?: number
+  militia?: { town:number; slot:number; friendly:boolean }
 }
 export type Bite = { side: Side; slot: number; by: number; left: number }
 // The recorded interval is the active phase, excluding the warning. A

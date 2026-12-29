@@ -15,7 +15,7 @@ export type Control =
   | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
   | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
-  | { type: 'ride'; round:number }
+  | { type: 'ride'|'challenge'; round:number }
   | { type: 'sync' }
 
 export type FieldReply = {
@@ -103,6 +103,10 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
         battle.basin.journey.treasures.equip(msg.slot,msg.item)
         send()
       }
+      break
+    case 'challenge':
+      if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.stand.challengeForge()
       break
     case 'ride':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

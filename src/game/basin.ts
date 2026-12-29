@@ -279,6 +279,7 @@ export class Basin implements BasinView {
     if (!h.side){
       this.frontier?.horde?.beat(h)
       this.journey?.roost.call()
+      this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
     if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
@@ -412,6 +413,7 @@ export class Basin implements BasinView {
     }
   }
   lost(u: Infantry) {
+    this.journey?.legion.lost(u)
     this.land.releaseSoldier(u)
     this.recovery.release(u)
     this.cohesion.lost(u)
@@ -626,6 +628,14 @@ export class Basin implements BasinView {
   before() {
     this.plots.refresh(this.buildings)
     this.journey?.sky.advance()
+    if(this.journey){
+      const {stand,grove,iron}=this.journey
+      this.journey.legion.advance()
+      stand.advance()
+      grove.advance()
+      iron.advance()
+      stand.patrol()
+    }
     this.wild.advance()
     this.journey?.roost.advance()
     tickLegend(this)

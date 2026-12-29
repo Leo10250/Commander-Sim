@@ -10,13 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**The Age of Dragons** · Drakes hunt in pairs, snatch soldiers and crash to earth when their wings give out. Conquer a roost and the recruits keep those tactics. At Vesper’s nest you can steal her hoard, her egg or both. Her fire can hatch Ember.
+**The Living Legion** · A soldier who holds the line, pulls off a rescue or fights a monster can become your standard-bearer. The founding deed shapes the banner and the horn. Veterans carry learned drills into detached companies. Bring the captain to a safe town you own to teach its defenders and future recruits.
 
-- **Leo’s feedback** — The first three Art of War encounters felt distinct. He wants fighting dragons and raising one to be extraordinary.
-- **Try it** — Open `/?dragon=nest` on the dev server for five local starts. Raise Ember through travel and combat. Watch for a rescue, then press Y to ride or land, hold attack to breathe fire, Space to surge and Q to beat your wings. If Vesper survives the hatching, R calls her with a full horn.
-- **Open question** — When Ember grows up, what makes you want to climb into the saddle, and when would you trust your dragon to choose the next move?
+- **Leo’s feedback** — He wants the company’s story to have the depth of raising Ember. The first orchard rescue could play itself, a countercharge missed its grounded dragon, and formation attacks lost the benefits of better weapons.
+- **Try it** — In a regular adventure, challenge a free forge with G or protect an orchard wagon. Both paths can teach a tradition toward the throne. Hold right click to turn the shield wall and release to charge. Press P then L to read the company record.
+- **Open question** — When a captain falls, do you rush back for the banner, or trust a survivor to take it up?
 
-The regular adventure starts at the wagon. `/?war=company` still opens the earlier battles.
+Open `/?formation=heir` on the dev server for six quick starts. Run right to the fallen banner, then press R near the new captain. The earlier `/?dragon=nest` and `/?war=company` battles are still available.
 
 ## Play locally
 

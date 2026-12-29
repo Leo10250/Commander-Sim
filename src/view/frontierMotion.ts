@@ -75,7 +75,8 @@ export class FrontierMotion {
       if (regalia.holder === 'rival') regalia.rivalPosition = bearer
     }
     const envoy = j.envoy && follow('envoy'+j.envoy.from, j.envoy)
-    const journey = { ...j, dragon, regalia, envoy }
+    const militia=j.militia?.map(m=>follow(m.id,m))
+    const journey = { ...j, dragon, regalia, envoy, militia }
     const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
     if (frontier.fellowship?.length) {
       armies[0] = f.armies[0].slice()

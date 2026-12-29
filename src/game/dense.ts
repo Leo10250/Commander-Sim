@@ -111,6 +111,7 @@ const mobs = [
   'mark',
   'openUntil',
   'jointUntil',
+  'militia',
 ] as const satisfies readonly (keyof Mob)[]
 const zones = [
   'x',

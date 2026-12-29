@@ -324,7 +324,13 @@ export class Skirmish {
   hurt(u: Infantry, power: number, from: Vec, player = false) {
     if (!u.hp) return false
     const b = this.b
-    const dmg = this.defend(u, power, from, player)
+    if(b.journey && power>0){
+      power=b.journey.stand.protect(u,power,from)
+      if(power<=0)return false
+    }
+    let dmg = this.defend(u, power, from, player)
+    if(!u.side && b.journey)dmg=b.journey.legion.defend(u,dmg,from)
+    if(dmg<=0)return false
     const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)
@@ -425,7 +431,7 @@ export class Skirmish {
           origin,
         )
         amount += before - u.hp
-        if(quake && !killed)scatter(b,u,origin)
+        if(quake && !killed && !b.journey?.legion.anchored(u))scatter(b,u,origin)
         if (hit.arcaneTower && !killed) {
           this.stop(u)
           u.stun = Math.max(u.stun, TOWER_STUN)

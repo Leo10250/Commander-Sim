@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
+import { legion } from './stand'
 import { TYPES, type Kind } from './content'
 import type { FrontierTown } from './frontier'
 import { HERO_HP, dist2, foe, type Side } from './model'
@@ -53,12 +54,16 @@ function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
 
 function recruit(b: Basin, town: FrontierTown, s: Side) {
   const t = b.teams[s]
-  const wave = !town.recruits || town.rank >= 3 ? 2 : 1
+  const j=b.journey
+  const company=j && town.site>=0 && s===0
+    ? town.culture==='forge'?legion:['healer','pike','archer','archer'] as const : undefined
+  const forming=company && town.recruits<company.length
+  const wave = forming ? 1 : !town.recruits || town.rank >= 3 ? 2 : 1
   for (let i = 0; i < wave; i++) {
     // Ordinary villages can still outfit a local foot soldier. Captured
     // camps and stockades wait for a vacancy instead of changing veterans.
     const fresh = volunteer(b, town, s)
-    if (!fresh && s === 0 && town.wild >= 0) break
+    if (!fresh && s === 0 && (town.wild >= 0 || company)) break
     const u = fresh ?? b.units(s).find(v =>
       v.hp && !v.trained && !v.duty && !v.recovering && !v.swing && v.stun <= 0 &&
       v.slot !== t.crew && v.slot !== t.assetSlot && !b.fight.locked(v) && dist2(v, town) < 145 ** 2)
@@ -66,7 +71,8 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
     if (fresh) joinCompany(b, town, u)
     // Refugees teach a second craft without replacing the town's own.
     const role=town.quarter && town.recruits%3===2 ? town.quarter : town.culture
-    b.train(u, (s===0 && b.journey?.student(town)) || specialty[role])
+    b.train(u,company?.[town.recruits] || (s===0 && j?.student(town)) || specialty[role])
+    b.journey?.legion.enlist(u,town)
     b.journey?.war.enlist(u,town.wild,town.recruits)
     town.recruits++
     town.enlisted = b.game.tick
@@ -117,7 +123,12 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
       // the normal volunteer interval.
       if (b.wandering(0) || tick - town.changed < interval) continue
     }
-    if (b.wandering(town.owner) && town.recruits>=2) continue
+    const volunteers=b.journey && town.site>=0 && town.owner===0 ? town.culture==='forge'?legion.length:4 : 2
+    if(volunteers>2 && town.recruits<volunteers){
+      if(!town.danger && (!town.enlisted || tick-town.enlisted>=12))recruit(b,town,town.owner)
+      continue
+    }
+    if (b.wandering(town.owner) && town.recruits>=volunteers) continue
     if (town.danger || (town.enlisted && tick - town.enlisted < interval)) continue
     if (tick === town.changed || tick % 60 === 0) recruit(b, town, town.owner)
   }
