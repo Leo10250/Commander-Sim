@@ -1,0 +1,106 @@
+import { clamp, dist2, STEP, type Frame, type Unit, type Vec } from '../game/model'
+
+type Segment = { from: Vec; to: Vec; started: number; tick: number; duration: number }
+
+function sample(p: Vec, leg: Segment, now: number) {
+  const t = clamp((now - leg.started) / leg.duration, 0, 1)
+  p.x = leg.from.x + (leg.to.x - leg.from.x) * t
+  p.y = leg.from.y + (leg.to.y - leg.from.y) * t
+}
+
+// The army atlas and the overlays above a recruited companion must use
+// exactly the same feet, including on the first frame after a revive.
+export function soldierPosition(u: Unit, before: Unit | undefined, alpha: number): Vec {
+  if (!before?.hp || !u.hp || dist2(before, u) >= 100 ** 2) return u
+  return { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha }
+}
+
+// Frontier actors move every six ticks. The intervening worker snapshots
+// often repeat the destination, so retain the last *distinct* segment.
+// Only render copies move. Spells, pickups and attack footprints stay put.
+export class FrontierMotion {
+  private tracks = new Map<number | string, Segment>()
+  private moving: { body: Vec; leg: Segment }[] = []
+  private companions: { body: Unit; unit: Unit; before?: Unit }[] = []
+  private view?: Frame
+
+  accept(f: Frame, previous: Frame | undefined, now: number) {
+    const v = f.basin, j = v?.journey, world = v?.frontier
+    this.moving.length = this.companions.length = 0
+    this.view = undefined
+    if (!j || !world || f.outcome !== null) {
+      this.tracks.clear()
+      return
+    }
+    const continuous = previous && previous.round === f.round && previous.basin?.worldSeed === v.worldSeed &&
+      f.tick >= previous.tick && f.tick - previous.tick <= 12
+    const last = continuous ? this.tracks : undefined
+    this.tracks = new Map()
+    const follow = <T extends Vec>(id: number | string, p: T): T => {
+      let leg = last?.get(id)
+      const landing = typeof id === 'number' && previous?.basin?.zones.some(z=>z.kind==='dive' && z.source===-id-2)
+      if (!leg || landing || dist2(leg.to, p) >= 100 ** 2) {
+        leg = { from: p, to: p, started: now, tick: f.tick, duration: 1 }
+      } else if (p.x !== leg.to.x || p.y !== leg.to.y) {
+        const from = { x: 0, y: 0 }
+        sample(from, leg, now)
+        // Ordinary creatures can also be present. Their positions change
+        // every two ticks, so don't delay them by a full frontier step.
+        const ticks = clamp(f.tick - leg.tick, 2, 6)
+        leg = { from, to: p, started: now, tick: f.tick, duration: ticks * STEP * 1000 }
+      }
+      this.tracks.set(id, leg)
+      if (leg.from === leg.to || now >= leg.started + leg.duration) return p
+      const body = { ...p }
+      this.moving.push({ body, leg })
+      return body
+    }
+
+    const creatures = v.creatures.map(m => m.hp ? follow(m.id, m) : m)
+    const frontier = { ...world, folk: world.folk?.map(u => follow('folk'+u.id, u)) }
+    if (world.horde) {
+      const packs = world.horde.packs.map(p => follow('band'+p.from+'/'+p.to, p))
+      frontier.horde = { ...world.horde, packs }
+    }
+    const dragon = { ...j.dragon }
+    if (dragon.ally) dragon.ally = follow('Ember', dragon.ally)
+    const regalia = { ...j.regalia }
+    if (regalia.rivalPosition && regalia.holder !== 'rival')
+      regalia.rivalPosition = follow('Nyx', regalia.rivalPosition)
+    const bearer = creatures.find(m => m.hp && m.id === regalia.mob)
+    if (bearer) {
+      const leg = this.tracks.get(bearer.id)!
+      this.moving.push({ body: regalia, leg })
+      if (regalia.holder === 'rival') regalia.rivalPosition = bearer
+    }
+    const envoy = j.envoy && follow('envoy'+j.envoy.from, j.envoy)
+    const journey = { ...j, dragon, regalia, envoy }
+    const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
+    if (frontier.fellowship?.length) {
+      armies[0] = f.armies[0].slice()
+      for (const { index } of frontier.fellowship) {
+        const unit = f.armies[0][index]
+        if (!unit?.hp) continue
+        const body = armies[0][index] = { ...unit }
+        this.companions.push({ body, unit, before: continuous ? previous.armies[0][index] : undefined })
+      }
+    }
+    this.view = { ...f, armies, basin: { ...v, frontier, creatures, journey } }
+  }
+
+  walking(id: number, tick: number) {
+    const leg = this.tracks.get(id)
+    return leg && leg.from !== leg.to && tick - leg.tick <= 6
+  }
+
+  draw(f: Frame, now: number, alpha: number) {
+    if (!this.view) return f
+    for (const { body, leg } of this.moving) sample(body, leg, now)
+    for (const { body, unit, before } of this.companions) {
+      const p = soldierPosition(unit, before, alpha)
+      body.x = p.x
+      body.y = p.y
+    }
+    return this.view
+  }
+}

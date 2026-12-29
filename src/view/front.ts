@@ -12,6 +12,7 @@ import type { Shroud } from './shroud'
 import { canvas } from './art'
 import { squadState } from './squadHud'
 import { say } from './insight'
+import { frontierArt, frontierFlags } from './frontierArt'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -74,12 +75,22 @@ export class Front {
       g.drawImage(this.houses.get(key)!,a.x-55,a.y-96,110,122)
     }
     for(const s of SIDES)house(CAMPS[s],'capital',s,v.teams[s].era)
-    for(const site of v.sites) {
+    for(const town of v.frontier?.towns??[])if(inView(town)){
+      const at=screen(town), art=frontierArt(town,f.tick,reduced)
+      g.save()
+      g.translate(at.x,at.y)
+      g.drawImage(art,-art.width/2,-art.height/2)
+      frontierFlags(g,town,f.tick,reduced)
+      g.restore()
+    }
+    for(const [i,site] of v.sites.entries()) {
+      if(v.frontier?.towns.some(t=>t.site===i))continue
       const rank=settlementRank(site)
       house(site,rank===4?'citadel':site.name,site.owner,Math.min(3,rank))
     }
     for(const post of v.buildings) if(!post.vacant)house(post,buildingArt(post),post.owner,v.teams[post.owner].era)
     for(const [i,w] of wildPlaces().entries())if(inView(w) && visibility(f,0,w)) {
+      if(v.frontier && (w.kind==='camp'||w.kind==='stockade'))continue
       const a=screen(w)
       g.drawImage(wildArt(w.kind,v.wilderness?.[i]?.owner!==-1),a.x-56,a.y-84,112,112)
     }

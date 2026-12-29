@@ -12,6 +12,7 @@ export const HOME_SHARE = [5, 25, 50] as const
 export const HOME_RADIUS = 510
 
 export function staffHomeGuard(b: Basin, s: Side, explicit = false) {
+  if (b.wandering(s)) return
   const team = b.teams[s], army = b.units(s), camp = CAMPS[s]
   const hero = b.game.heroes[s]
   let living = Number(hero.hp > 0 && hero.slot >= 0), assigned = 0

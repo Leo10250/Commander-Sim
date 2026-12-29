@@ -1,6 +1,7 @@
 import { techniques } from '../game/discoveries'
 import { readyJ } from '../game/mastery'
 import {
+  CHARGE_PREVIEW,
   CHARGE_TIME,
   DASH,
   PARRY,
@@ -43,7 +44,16 @@ import {
   timeLeft,
 } from './combatCard'
 import { combatArt, combatIcon } from './combatIcons'
+import { itemIcon } from './treasureArt'
+import { artifactIcon } from './ancient'
+import { description, itemName } from './treasureText'
+import { badge as trailBadge } from './trailBadges'
 import { BashPicker, bashName, bashRange, type SubmitStyle } from './bashStyle'
+
+function warDrum(f:Frame, side:Side) {
+  const q=f.basin?.frontier?.horde
+  return side===0 && !!q?.stolen && q.mountain!==undefined
+}
 
 const buttons: [Skill, string][] = [
   ['attack', 'J'],
@@ -72,6 +82,12 @@ function label(id: Skill, h: Fighter, team?: TeamView) {
     case 'horn':
       return say('Horn', '号角')
     case 'rush':
+      if (!h.back && team?.asset && team.assetSlot<0) {
+        if (team.research.loaded==='earthbreak')return say('Quake','地裂')
+        if (team.asset==='relic')return say('Spell','法术')
+        if (team.asset==='device')return say('Ward','结界')
+        if (team.asset==='emitter')return say('Beam','光束')
+      }
       return say('Rush', '突进')
     case 'bash':
       if (h.hp && !h.back && team?.bashStyle && team.bashStyle !== 'standard') return bashName(team.bashStyle)
@@ -141,7 +157,7 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
     state = 'locked'
     reason = lock || say('Staggered', '硬直中')
     badge = primary && cd ? timeLeft(cd) : '×'
-  } else if (id === 'attack' && h.act === 'windup' && !h.back) {
+  } else if (id === 'attack' && h.act === 'windup' && h.time >= CHARGE_PREVIEW && !h.back) {
     state = 'charging'
     const power = Math.min(1, h.time / CHARGE_TIME)
     fill = 1 - power
@@ -257,7 +273,8 @@ export function describe(id: Skill, f: Frame, s: Side) {
           : undefined
       if (body && h.kind && body.attack !== 'melee') return bodyCard(h.kind, body)
       const ranged = shot(h)
-      const name = h.back && h.kind ? t(h.kind) : gear ? join(t(gear.weapon), rank) : say('Duel', '单挑')
+      const blade=!s && !h.back ? f.basin?.journey?.hoard.worn.weapon : undefined
+      const name = h.back && h.kind ? t(h.kind) : gear ? join(blade?itemName(blade):t(gear.weapon), rank) : say('Duel', '单挑')
       const first = join(
         name,
         free(),
@@ -281,6 +298,8 @@ export function describe(id: Skill, f: Frame, s: Side) {
           : ''
       return [
         first,
+        blade ? description(blade) : '',
+        !h.back && team?.crown ? say('Crown of Blades · Tap to fire straight. Hold for a wide fan.', '万剑王冠 · 轻按射出飞剑，长按扇形齐射。') : '',
         join(say('Tap', '轻按'), attackLine(h, f.tick, 'light', team, body?.power)),
         wind(h, 'light', team),
         heavy,
@@ -450,7 +469,9 @@ export function describe(id: Skill, f: Frame, s: Side) {
               say('Each horn calls up to ', '每次吹响号角最多召唤 ') + count + say(' meteors on enemy groups', ' 颗陨星轰击敌群'),
               reach(STARFALL_REACH),
             ) : '',
-            say('Fight and parry to charge. Requires 100%.', '战斗与招架可充能，达到 100% 后可用。'),
+            warDrum(f,s)
+              ? say('Old Mountain charges the spot where you beat the drum. Dodge out of the circle. Recharges automatically.', '古山巨象冲向击鼓位置。闪出圆圈躲避践踏。战鼓自动充能。')
+              : say('Fight and parry to charge. Requires 100%.', '战斗与招架可充能，达到 100% 后可用。'),
             join(
               say('Army attack interval −', '全军攻击间隔缩短 ') + pct(1 - hornInterval(team)),
               say('Movement unchanged', '移速不变'),
@@ -612,12 +633,17 @@ export class SkillBar {
     const status = skillState(id, h, f.tick, team, bodyLock(f, this.me))
     const lines = describe(id, f, this.me).filter(Boolean)
     const plan = f.basin?.teams[this.me].plan
+    const worn = !this.me && !h.back ? f.basin?.journey?.hoard.worn : undefined
+    const armor = worn?.armor
+    if(armor && (id==='rush' && armor==='gale' || id==='dash' && armor==='ghost' || id==='bash' && armor==='tide'))
+      lines.unshift(join(itemName(armor),description(armor)))
     const kit =
       this.pinned >= 0 && !h.back && plan
-        ? `<div class="skill-gear">${join(t(plan.weapon), t(plan.armor), t(plan.specialty))}</div>`
+        ? `<div class="skill-gear">${join(worn?.weapon?itemName(worn.weapon):t(plan.weapon), armor?itemName(armor):t(plan.armor), t(plan.specialty))}</div>`
         : ''
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
-    const heading = id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+    const heading = id === 'horn' && warDrum(f,this.me) ? say('War drum', '战鼓')
+      : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
       ? say('Starfall Horn', '陨星号角')
       : loaded
       ? t(team.research.loaded ?? team.asset!)
@@ -663,7 +689,8 @@ export class SkillBar {
     const lock = bodyLock(f, this.me)
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
       const state = skillState(id, h, f.tick, team, lock)
-      const title = id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      const drum = id === 'horn' && warDrum(f,this.me)
+      const title = drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
         ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))
@@ -686,10 +713,14 @@ export class SkillBar {
         state.reason,
       )
       if (el.getAttribute('aria-label') !== desc) el.setAttribute('aria-label', desc)
-      const symbol = combatIcon(id, h)
-      if (art.dataset.icon !== symbol) {
-        art.dataset.icon = symbol
-        art.innerHTML = combatArt(symbol)
+      const symbol = drum ? 'drum' : combatIcon(id, h)
+      const blade=id==='attack' && !this.me && !h.back ? f.basin?.journey?.hoard.worn.weapon : undefined
+      const prize=id==='rush' && !h.back && team?.assetSlot===-1 ? team.asset : null
+      const key=prize ? team!.research.loaded??prize : blade??symbol
+      if (art.dataset.icon !== key) {
+        art.dataset.icon = key
+        art.innerHTML = prize ? artifactIcon(prize,team!.research.loaded) :
+          blade ? itemIcon(blade) : symbol==='drum' ? trailBadge(2) : combatArt(symbol)
       }
       if (badge.textContent !== state.badge) badge.textContent = state.badge
       if (corner.textContent !== state.corner) corner.textContent = state.corner

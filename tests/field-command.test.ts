@@ -24,7 +24,8 @@ test('Paused orders can split a company, reinforce the flag, and recall exact so
   const f = frame(), slots = fieldRoster(f, 0).slice(0, 8)
   const village = fieldGoal(f, 0, b.sites[0])
   assert.equal(village.site, 0)
-  assert.equal(fieldGoal(f, 0, b.sites[1]).site, -1)
+  assert.equal(fieldGoal(f, 0, b.sites[1]).site, 1) // Public market
+  assert.equal(fieldGoal(f, 0, b.sites[2]).site, -1) // Uncharted keep
   assert.equal(sendFieldOrder(b, 0, slots, village), 1)
   assert.equal(sendFieldOrder(b, 0, slots.slice(0, 3), fieldGoal(frame(), 0, { x: 400, y: 400 })), 2)
   assert.equal(sendFieldOrder(b, 0, [slots[0]], village), 1)
@@ -52,4 +53,38 @@ test('A lone sentry takes Ashwick with chain lightning and stays there while the
   assert.ok(dist2(game.heroes[0], village) < 112 ** 2)
   assert.equal(b.units(0)[sentry].group, 1)
   assert.equal(thunderstep(b, 1), false)
+  // The flag was planted a while ago and the main force is already
+  // following. A fresh tap should still bring the sentry along.
+  game.input(0, { ...neutral(), order:'follow' })
+  game.advance()
+  assert.equal(b.units(0)[sentry].group,0)
+  assert.equal(b.teams[0].squads[0],null)
+  assert.equal(village.owner,0)
+})
+
+test('Follow calls nearby companies once while long recall also releases distant orders', () => {
+  const { game, b, frame } = opening()
+  const f=frame(), h=game.heroes[0], troops=b.units(0)
+  const [a,c,d]=fieldRoster(f,0).filter(i=>!troops[i].guard && !troops[i].duty)
+  const sentry=troops.find(u=>u.hp && u.guard)!
+  const near={x:h.x+120,y:h.y,mission:'guard' as const,site:-1,post:-1}
+  const far={...near,x:h.x+950}
+  Object.assign(troops[a],{x:h.x+120,y:h.y})
+  Object.assign(troops[c],{x:h.x+600,y:h.y})
+  Object.assign(troops[d],{x:h.x+950,y:h.y})
+  sendFieldOrder(b,0,[a,c],near)
+  sendFieldOrder(b,0,[d],far)
+  const call=(recallAll?:true)=>{
+    game.input(0,{...neutral(),order:'follow',recallAll})
+    game.advance()
+  }
+  call()
+  assert.deepEqual([a,c,d].map(i=>troops[i].group),[0,0,2])
+  assert.equal(sentry.guard,true)
+  sendFieldOrder(b,0,[a],near)
+  game.advance()
+  assert.equal(troops[a].group,1)
+  call(true)
+  assert.deepEqual([a,c,d].map(i=>troops[i].group),[0,0,0])
+  assert.equal(sentry.guard,true)
 })

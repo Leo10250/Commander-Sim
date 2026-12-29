@@ -14,12 +14,13 @@ const legend = { '#': ash, d: shade, s: basalt, b: stone, h: edge, l: lava, g: g
 
 // All poses are cached in the 64px battlefield atlas, including the high
 // wind-up and two-handed ground strike. Feet stay fixed on the impact plane.
-export function colossus(g: Brush, pose: Pose) {
+export function colossus(g: Brush, pose: Pose, frame=0) {
   const lift = pose === 'lift',
     swing = pose === 'follow',
     slam = pose === 'cut',
     walk = pose === 'walk'
   const bias = slam ? 4 : swing ? 2 : 0
+  const step=pose==='stride'||walk ? Math.round(2*Math.sin(frame*Math.PI/4)):0
   const box = (x: number, y: number, w: number, h: number, c: string) => rect(g, c, x, y, w, h)
   const plate = (x: number, y: number, w: number, h: number) => {
     box(x - w + 1, y - h, 2 * w - 1, 2 * h + 1, ash)
@@ -32,8 +33,8 @@ export function colossus(g: Brush, pose: Pose) {
   }
   oval(g, '#24183288', 0, 0, 22, 5)
   for (const d of [-1, 1]) {
-    const x = 8 * d + (walk ? 1 : -1),
-      y = walk && d === 1 ? -2 : 0
+    const x = (8+step) * d,
+      y = Math.min(0,step*d)
     plate(x, -10, 5, 7)
     plate(x, y - 5, 6, 5)
     plate(x + 1, y - 1, 7, 3)
@@ -121,7 +122,7 @@ export function colossus(g: Brush, pose: Pose) {
   g.restore()
   for (const d of [-1, 1]) {
     const x = d * (lift ? 21 : swing ? 23 : slam ? 16 : 20) + bias
-    const hand = lift ? -38 : swing ? -26 : slam ? -6 : -13 + d * (walk ? 2 : -1)
+    const hand = lift ? -38 : swing ? -26 : slam ? -6 : -13 + d * (step || Math.round(Math.cos(frame*Math.PI/4)))
     const elbow = Math.round((hand + y - 26) / 2)
     plate(x - d, elbow, 5, 6)
     plate(x, hand, 7, 7)
@@ -140,11 +141,11 @@ export function colossus(g: Brush, pose: Pose) {
   }
 }
 
-export function caller(g: Brush, pose: Pose) {
+export function caller(g: Brush, pose: Pose, frame=0) {
   const y = pose === 'lift' ? -3 : pose === 'walk' ? 0 : 1
   oval(g, '#2513319e', 0, 0, 16, 4)
   g.save()
-  g.translate(0, y)
+  g.translate(0,y-1+Math.round(2*Math.cos(frame*Math.PI/4)))
   const p = { ...legend, a: '#ceff7b', m: '#62ffaf', t: '#1d8a83', v: '#822170', u: '#af355c', i: '#471d50' }
   for (let i = 0; i < 16; i++) {
     const w = 6 + (i >> 1)
@@ -152,7 +153,7 @@ export function caller(g: Brush, pose: Pose) {
     rect(g, p.i, -w + 1, -17 + i, w * 2 - 1, 1)
     rect(g, p.v, -w + 2, -17 + i, 3, 1)
     rect(g, p.u, w - 3, -17 + i, 2, 1)
-    rect(g, p.m, 0, -17 + i, 1, 1)
+    rect(g, p.m, Math.sin(i*.27-frame*.785)*2, -17 + i, 1, 1)
   }
   stamp(
     g,
@@ -212,5 +213,10 @@ export function caller(g: Brush, pose: Pose) {
     -39,
     p,
   )
+  for(let i=0;i<4;i++){
+    const a=(frame+i*2)*Math.PI/4
+    const d=pose==='lift'?10:6
+    rect(g,i%2?p.m:p.a,15+Math.cos(a)*d,-35+Math.sin(a)*d,2,2)
+  }
   g.restore()
 }

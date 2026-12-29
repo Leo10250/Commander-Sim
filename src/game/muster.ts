@@ -1,7 +1,8 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import type { Kind } from './content'
 import type { Rear } from './economy'
-import { REPLACEMENT_DELAY, WAVE_PERIOD, type Side, type Vec } from './model'
+import { dist2, REPLACEMENT_DELAY, WAVE_PERIOD, type Side, type Vec } from './model'
 
 // The room setting determines the initial cap, supply and casualty budget.
 // Only the founders are deployed. Other identities stay unissued until enlisted.
@@ -73,6 +74,42 @@ export class MusterOffice {
   private waveAt = [0, 0]
   constructor(private b: Basin) {}
 
+  // The place supplies the recruit itself, even before there is a treasury
+  // of reserves. A downed companion's slot stays theirs until they recover.
+  wildRecruit(origin: Vec, kind: Kind, index: number) {
+    const b = this.b, t = b.teams[0], m = t.muster!, roster = b.units(0)
+    const hero = b.game.heroes[0], cap = b.fieldLimit(0), base = baseLimit(t.era)
+    const wounded = b.frontier?.view.fellowship?.filter(c => !roster[c.index].hp && c.index !== hero.slot).length ?? 0
+    if (b.game.army.count(hero) + wounded >= cap) return
+    const first = m.entered < base
+    const u = first ? roster[m.entered] : roster.find(v =>
+      !v.hp && v.slot !== hero.slot && !b.companion(v) && paidSlot(v.slot, m.entered, cap - base))
+    if (!u || u.hp || (first && u.serial)) return
+
+    // Start on alternating sides of the entrance and fan out around
+    // any soldiers still standing in front of it.
+    for (let i = 0; i < 16; i++) {
+      const angle = Math.PI / 2 + (index % 2 ? .5 : -.5) + i * 2.4
+      const radius = 31 + Math.floor(i / 5) * 13
+      const p = { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius }
+      b.constrain(p, 0)
+      if ((hero.hp && dist2(hero, p) < 18 ** 2) || b.game.army.closest(0, p, 18)) continue
+      if (first) {
+        m.entered++
+        m.staged = Math.min(m.staged, base - m.entered)
+        b.enlist(u, p)
+      } else {
+        // Credit and deploy the local replacement together. No home
+        // reinforcement is spent or diverted out of a marching company.
+        t.supply.produced++
+        m.paid++
+        b.arrive(u, 0, p)
+      }
+      b.train(u, kind)
+      return u
+    }
+  }
+
   private first(s: Side, m: MusterView, vacancies: number, reserved?: Vec[]) {
     const limit = this.b.has(s, 'yard') ? FIRST_BATCH : FIRST_REDUCED
     const due = Math.min(vacancies, m.staged, limit)
@@ -139,6 +176,7 @@ export class MusterOffice {
   }
 
   settle(s: Side) {
+    if (this.b.wandering(s)) return 0
     const { game } = this.b
     const { army, tick, outcome } = game
     const t = this.b.teams[s],

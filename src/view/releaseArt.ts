@@ -259,7 +259,45 @@ function impact(g: Brush, e: Release, scale: number, u: number) {
   if (e.outcome === 'hit') burst(g, gold)
 }
 
-function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, crossing: boolean) {
+// The arrow hits on release. Draw its slipstream collapsing toward the
+// point of contact and the shaft vibrating there, without a second hit.
+function looseArrow(g: Brush, d: number, u: number, piercing: boolean) {
+  const fade = g.globalAlpha
+  const c = piercing ? '#88f7ff' : gold
+  const tail = Math.max(0, d - (piercing ? 43 : 31))
+  if (d > 34) {
+    const start = 17 + (d - 17) * (1 - (1-u)**2)
+    g.globalAlpha = fade * (1-u)
+    g.beginPath()
+    g.moveTo(start, 0)
+    g.lineTo(d, 0)
+    outline(g, c, piercing ? 3 : 1.5)
+    for (let i = 0; i < (piercing ? 10 : 5); i++) {
+      const t = ((i * .74) % 1 + u) * .66
+      if (t >= 1) continue
+      const x = 16 + t * (d-16)
+      const y = (i%2 ? -1 : 1) * (4 + (i%3) * 2 + u * 7)
+      g.fillStyle = i%3 ? white : c
+      g.fillRect(x, y, Math.min(12 * (1-u), d-x), piercing ? 2 : 1)
+    }
+    g.globalAlpha = fade
+  }
+  g.translate(d, 0)
+  g.rotate(.16 * Math.sin(31*u) * (1-u)**3)
+  g.beginPath()
+  g.moveTo(tail-d, 0)
+  g.lineTo(-3, 0)
+  outline(g, white, 2)
+  shape(g, c, 0, 0, -10, -4, -8, 0, -10, 4)
+  if (d > 25) for (const sign of [-1,1]) {
+    g.beginPath()
+    g.moveTo(tail-d, sign*3)
+    g.lineTo(tail-d+6, 0)
+    outline(g, c, 2)
+  }
+}
+
+function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, crossing: boolean, localBow: boolean) {
   const { dx, dy, distance, angle } = shotLine(e, scale)
   const ground = e.variant === 'impact'
   g.save()
@@ -301,9 +339,10 @@ function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, cro
     g.save()
     g.rotate(angle)
     if (e.variant === 'ram' || e.variant === 'shove' || e.variant === 'thrust') melee(g, e, distance, own)
+    else if (localBow) looseArrow(g, distance, u, e.variant === 'pierce')
     else bolt(g, e, distance, own, crossing ? -5 : 0)
     g.restore()
-    if (e.through)
+    if (e.through && !localBow)
       for (const p of e.through) {
         g.save()
         g.translate((p.x - e.x) * scale, (p.y - e.y) * TILT * scale)
@@ -313,14 +352,14 @@ function paint(g: Brush, e: Release, scale: number, own: boolean, u: number, cro
       }
     g.save()
     g.translate(dx, dy)
-    contact(g, e, own, scale)
+    if (!localBow || (e.outcome !== 'hit' && e.outcome !== 'miss')) contact(g, e, own, scale)
     g.restore()
   }
   if (e.technique) techniqueContacts(g, e, scale)
   g.restore()
 }
 
-type Active = { event: Release; start: number }
+type Active = { event: Release; start: number; localBow: boolean }
 const lifespan = (RELEASE_TICKS * 1000) / 60
 
 type Screen = { scale: number; ox: number; oy: number; width: number; height: number; sidebar: boolean }
@@ -349,10 +388,14 @@ export class ReleaseLayer {
     this.events.length = 0
   }
 
-  accept(f: Pick<Frame, 'round' | 'tick' | 'releases'>, now: number) {
-    const live = this.feed.accept(f, (e) =>
-      this.events.push({ event: e, start: now - ((f.tick - e.tick) * 1000) / 60 }),
-    )
+  accept(f: Pick<Frame, 'round' | 'tick' | 'releases' | 'basin' | 'soloGrowth'>, now: number) {
+    const live = this.feed.accept(f, (e) => {
+      // The Crown animates the blades leaving their orbit, including on
+      // a technique strike. Keep the soldier and projectile passes intact.
+      if(e.slot === -1 && e.variant === 'slash' && f.basin?.teams[e.side].crown) return
+      const localBow = !!f.soloGrowth && !e.side && e.slot === -1 && (e.variant === 'arrow' || e.variant === 'pierce')
+      this.events.push({ event: e, start: now - ((f.tick - e.tick) * 1000) / 60, localBow })
+    })
     // Keep this list bounded even when the browser stops painting.
     if (this.events.length)
       this.events = this.events.filter(
@@ -400,7 +443,7 @@ export class ReleaseLayer {
   draw(g: Brush, me: Side, scale: number, now: number, reduced: boolean) {
     if (!this.events.length) return
     for (const own of [false, true])
-      for (const { event: e, start } of this.events) {
+      for (const { event: e, start, localBow } of this.events) {
         if ((e.side === me) !== own || now - start >= lifespan) continue
         const u = clamp((now - start) / lifespan, 0, 1)
         g.globalAlpha = reduced || scale < 0.7 ? 1 : 1 - Math.max(0, u - 0.57) * 1.6
@@ -410,7 +453,7 @@ export class ReleaseLayer {
             Math.cos(e.dir - other.dir) < -0.96 &&
             Math.abs((other.y - e.y) * Math.cos(e.dir) - (other.x - e.x) * Math.sin(e.dir)) * scale < 7,
         )
-        paint(g, e, scale, own, reduced ? 0.5 : u, crossing)
+        paint(g, e, scale, own, reduced ? 0.5 : u, crossing, localBow)
       }
     g.globalAlpha = 1
   }

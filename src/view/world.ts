@@ -1,5 +1,6 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
-import { matriarch, wildPlaces, wildTier } from '../game/wilderness'
+import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wilderness'
+import { soldierId, warMotions, type WarMotion } from './warArt'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
 import { wildArt, wildGround } from './wildArt'
@@ -32,12 +33,19 @@ import {
 import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './art'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
+import { castPose, divingFigures, gait } from './fieldPose'
 import { BUILDINGS, TYPES } from '../game/content'
-import { activeTechnique, choices, contain, wallOffsets } from '../game/map'
+import { activeTechnique, canBuild, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
+import { LegendMoments } from './legendMoments'
+import { HitArt, bodyMotion } from './hitArt'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
+import { FrontierLife } from './frontierLife'
+import { FrontierMotion, soldierPosition } from './frontierMotion'
+import { walkingCity } from './walkingCity'
+import { frontierArt, frontierFlags } from './frontierArt'
 import { theme } from './homestead'
 import { Effects } from './effects'
 import { controlledSpeed } from '../game/weapons'
@@ -66,10 +74,10 @@ function pose(h: Fighter, now: number): Pose {
     case 'dash':
       return 'sprint'
     case 'heavy':
-      return h.time < (h.wind ?? 0.47) ? 'lift' : 'follow'
+      return h.time < (h.wind ?? 0.47) ? 'lift' : h.weapon!=='bow' && h.time<(h.wind??.47)+.12?'cut':'follow'
     case 'light':
       if(h.time < (h.wind ?? .1))return 'lift'
-      if(h.weapon==='bow'||(h.kind&&TYPES[h.kind].attack==='shot'))return 'follow'
+      if(h.weapon==='bow'||(h.kind&&TYPES[h.kind].attack!=='melee'))return 'follow'
       return h.time < (h.wind ?? .1) + .13 ? 'cut' : 'follow'
     case 'rush':
       return h.time < 0.68 ? 'guard' : 'cut'
@@ -83,9 +91,15 @@ export class World {
   private floor = new Sprite()
   private weather=new Weather()
   private districts = new Districts()
+  private residents = new FrontierLife()
+  private motion = new FrontierMotion()
+  private enemyFeet: Vec[] = []
+  private banners:ReturnType<typeof canvas>[]=[]
   private ramparts=new Ramparts()
   private overlay = canvas(1, 1)
   private feedback = new Feedback()
+  private legends = new LegendMoments()
+  private hitArt = new HitArt()
   private effects = new Effects(this.overlay,this.feedback)
   private atlas!: ReturnType<typeof knightAtlas>
   private tents: Sprite[] = []
@@ -131,7 +145,7 @@ export class World {
     const surface = this.app.canvas as HTMLCanvasElement
     host.replaceChildren(surface, this.overlay.canvas)
     this.atlas = knightAtlas()
-    this.app.stage.addChild(this.floor,this.districts,this.weather)
+    this.app.stage.addChild(this.floor,this.residents.roads,this.districts,this.weather)
     for (const side of SIDES) {
       const g = canvas(114, 92)
       g.translate(57, 63)
@@ -143,7 +157,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.landmarks,this.ramparts,this.props)
+    this.app.stage.addChild(this.landmarks,this.ramparts,this.props,this.residents)
     this.resize()
   }
 
@@ -176,6 +190,8 @@ export class World {
     this.current = this.previous = undefined
     this.at = this.last = 0
     this.effects.clear()
+    this.legends.clear()
+    this.hitArt.clear()
     this.districts.reset()
     this.inspecting=undefined
     this.side = side
@@ -228,11 +244,14 @@ export class World {
       this.cam = { ...this.predicted }
     }
     this.feedback.accept(f,this.current,this.side)
+    this.motion.accept(f,this.current,now)
     this.previous = this.current
     this.at = now
     this.current = f
     for (const s of SIDES) this.locks[s] = boundPose(f,s)
     this.effects.add(f, this.side, now)
+    this.hitArt.add(f,now)
+    return this.legends.add(f,now)
   }
 
   private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
@@ -301,8 +320,12 @@ export class World {
     this.last = now
     const age = Math.max(0, now - this.at)
     const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
-    const free = command?.open ? command.view(dt) : undefined
-    const shake = reduced || free ? 0 : this.effects.shake(now)
+    const walking = this.motion.draw(f,now,alpha)
+    const drawn = reduced ? walking : divingFigures(walking)
+    const clock = f.tick*1000/60 + Math.min(age,45)
+    const motions = warMotions(f,clock*.06,reduced)
+    const free = command?.open ? command.view(dt) : command?.realm?.eye()
+    const shake = reduced || free ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
     const eye = free ?? this.cam
     const ox = Math.round(this.width / 2 - eye.x * z + shake)
@@ -313,6 +336,7 @@ export class World {
     const pad=apron(!f.size)
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
+    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
@@ -330,7 +354,26 @@ export class World {
       sprite.scale.set(z*size)
       sprite.tint=tint
     }
+    const frontier=f.basin?.frontier
+    let banner=0
+    if(frontier)for(const town of frontier.towns){
+      if(!visibility(f,this.side,town))continue
+      const x=ox+town.x*z,y=oy+town.y*TILT*z
+      if(x < -240*z || x>this.width+240*z || y < -195*z || y>this.height+195*z)continue
+      const still=reduced||visibility(f,this.side,town)<2
+      landmark(frontierArt(town,f.tick,still),x,y,1,.5)
+      const g=this.banners[banner]??=canvas(480,390)
+      banner++
+      g.clearRect(0,0,480,390)
+      g.save()
+      g.translate(240,195)
+      frontierFlags(g,town,f.tick,still)
+      g.restore()
+      Texture.from(g.canvas).source.update()
+      landmark(g.canvas,x,y,1,.5)
+    }
     if (f.basin?.wilderness) for(const [i,p] of wildPlaces().entries()){
+      if(frontier && (p.kind==='camp'||p.kind==='stockade'))continue
       const state=f.basin.wilderness[i]
       const x=ox+p.x*z, y=oy+p.y*TILT*z
       const tier=wildTier[p.kind], extent=z*(tier>=2?241:115)
@@ -372,9 +415,10 @@ export class World {
       sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
     }
     if (f.basin) {
-      for (const s of SIDES) if (f.basin.teams[s].era || f.basin.teams[s].legend) house(CAMPS[s],'capital',s,1.77)
+      for (const s of SIDES) if (canBuild(f.basin,s) && (f.basin.teams[s].era || f.basin.teams[s].legend)) house(CAMPS[s],'capital',s,1.77)
       for (const v of f.basin.sites) {
         const name = v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name
+        if(frontier && (name==='ashwick'||name==='bramble'||name==='outpost'))continue
         if (v.owner !== -1 && (name === 'ashwick' || name === 'bramble' || name === 'outpost')) {
           const rank = settlementRank(v)
           house(v, rank === 4 ? 'citadel' : name, v.owner, 1.29, false, false, Math.min(3, rank))
@@ -415,8 +459,16 @@ export class World {
         this.sprites.push(sprite)
       }
       sprite.visible = true
+      sprite.rotation = 0
       return sprite
     }
+    this.hitArt.begin(now)
+    if(!reduced && f.basin)this.hitArt.fallen(now,ox,oy,z,c=>{
+      const body=nextSprite()
+      body.texture=this.figures((c.mob??c.troop)!,c.mob?0:1,false,'recoil',!!c.mob,false,
+        c.mob?-1:f.basin!.teams[1].era,c.mob?undefined:f.basin!.teams[1])
+      return body
+    })
     const show = (
       at: Vec,
       s: Side,
@@ -430,21 +482,35 @@ export class World {
       gear?: Parameters<typeof this.figures>[0],
       wild = false,
       guard = false,
+      hitId?:number,
+      frame=0,
+      motion?:WarMotion,
     ) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
-      const extent = gear==='colossus' ? Math.max(90,80*z) : 90
-      if (x < -extent || y < -30 || x > this.width + extent || y > this.height + (gear==='colossus'?120*z:120)) return
+      const queen = wild && gear==='drake' && 'id' in at && typeof at.id==='number' && matriarch(at.id)
+      const size = queen ? 1.94 : gear==='colossus' ? giantScale : gear==='caller' ? callerScale
+        : gear==='dragon' || gear==='mountedDragon' ? 1.34 : gear==='drake' || gear==='zombie' ? 1.16
+        : gear==='fireDrake' ? .9 : gear==='scout' ? .85 : f.size ? 1 : 1.24
+      const unitScale = z * size
+      const extent = 36*unitScale
+      if (x < -extent || y < -extent || x > this.width + extent || y > this.height + 54*unitScale) return
       const sprite = nextSprite()
       sprite.texture = gear
-        ? this.figures(gear, s, hero, state, wild, local, wild ? -1 : f.basin!.teams[s].era, wild ? undefined : f.basin!.teams[s])
+        ? this.figures(gear, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0, wild ? undefined : f.basin?.teams[s],
+          hero && local ? f.basin?.journey?.hoard.worn : undefined, frame)
         : this.atlas(s, hero, state, flash, axe, local)
-      const queen = wild && gear==='drake' && 'id' in at && typeof at.id==='number' && matriarch(at.id)
       sprite.tint = flash && gear ? 0xff9891 : queen ? 0xe593ff : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
-      const unitScale = z * (queen?1.94:gear==='colossus'?giantScale:gear==='caller'?callerScale:gear==='zombie'?1.16:f.size?1:1.24)
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
+      if(hitId!==undefined)this.hitArt.recoil(hitId,sprite,z,now,reduced)
+      if(motion){
+        sprite.y-=(motion.lift??0)*z
+        sprite.rotation+=motion.tilt??0
+        sprite.alpha*=motion.fade??1
+      }
+      if(hero && !reduced && f.basin)bodyMotion(heroes[s],sprite,z,Math.min(age/1000,.032))
       if (guard) {
         const badge = nextSprite()
         badge.texture = this.badges[s]
@@ -455,6 +521,7 @@ export class World {
       }
     }
     const majors:(()=>void)[]=[]
+    this.enemyFeet.length = 0
     const heroes = f.heroes.map((h, s) => {
       const pos = s === this.side ? this.predicted : h
       const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
@@ -462,30 +529,26 @@ export class World {
     }) as [Fighter, Fighter]
     for (const s of SIDES) {
       const t = this.tents[s]
-      t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend
+      t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend &&
+        !(s===0 && f.basin?.journey?.founded===false)
       t.scale.set(z * 1.6)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       const prev = prior?.armies[s]
       for (let i = 0; i < f.armies[s].length; i++) {
         const u = f.armies[s][i]
         if (!u.hp) continue
-        const before = prev?.[i]
-        const p =
-          before && before.hp && dist2(before, u) < 10000
-            ? { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha }
-            : u
-        const raised = i === f.chops[s]?.slot || f.basin?.zones.some((q) => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
-        const state = raised
-          ? 'lift'
-          : u.swing > 0
-            ? u.swing > 0.11
-              ? 'cut'
-              : 'follow'
-            : u.moving || (!reduced && (u.kind === 'sunwing' || u.kind === 'stormRay'))
-              ? (now + i * 83) % 340 < 170
-                ? 'walk'
-                : 'stride'
-              : 'idle'
+        const casting = f.basin?.zones.find(q => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
+        const raised = i === f.chops[s]?.slot
+        const landing = u.kind==='dragon' && prior?.basin?.zones.some(q=>q.kind==='dive'&&q.source===i&&q.owner===s)
+        const p = casting?.kind==='dive' || landing ? drawn.armies[s][i] : soldierPosition(u, prev?.[i], alpha)
+        const motion = motions?.get(soldierId(s,i))
+        if (f.soloGrowth && s !== this.side)
+          this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
+        const kind = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
+        const frame = gait(kind,i+s*13,clock,!!u.moving,reduced)
+        const action = motion?.pose ?? (raised ? 'lift' : casting && castPose(casting))
+        const state:Pose = action ?? (u.swing > 0 ? u.swing > .11 ? 'cut' : 'follow'
+          : u.moving && !reduced ? (frame < 4 ? 'walk' : 'stride') : 'idle')
         const tech = f.basin?.teams[s]
         const mounted =
           u.kind === 'dragon' &&
@@ -497,7 +560,7 @@ export class World {
           // Keep both majors above common ranks, below the two players.
           const pose=tech.majorState.mode==='exposed'?'recoil':state
           majors.push(()=>show(p,s,false,pose,u.dir,u.hurt>.07,
-             !raised && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind,false,u.guard))
+             !action && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame))
           continue
         }
         show(
@@ -507,23 +570,41 @@ export class World {
           state,
           u.dir,
           u.hurt > 0.07,
-          !raised && dist2(p, this.predicted) < 36 ** 2,
+          !action && dist2(p, this.predicted) < 36 ** 2,
           carriesAxe(i),
           false,
-          mounted ? 'mountedDragon' : u.kind,
+          mounted ? 'mountedDragon' : kind,
           false,
           u.guard,
+          s===1?i:undefined,
+          frame,motion,
         )
       }
     }
-    if (f.basin) {
-      for (const m of f.basin.creatures) {
-        if (!m.hp) continue
-        const casting = f.basin.zones.find((q) => q.source === -m.id - 2)
+    if (drawn.basin) {
+      const mountain=frontier?.horde?.mountain
+      const beast=mountain===undefined?undefined:drawn.basin.creatures.find(m=>m.id===mountain && m.hp)
+      if(beast){
+        const body=nextSprite()
+        const casting=drawn.basin.zones.some(q=>q.source===-beast.id-2 && q.left<.62)
+        body.texture=walkingCity(f.tick,casting,reduced)
+        body.position.set(Math.round(ox+beast.x*z),Math.round(oy+beast.y*TILT*z))
+        body.scale.set((Math.cos(beast.dir)<0?-1:1)*z*2.27,z*2.27)
+        body.alpha=Math.abs(beast.x-this.predicted.x)<82&&this.predicted.y<beast.y&&this.predicted.y>beast.y-170?.58:1
+        body.tint=beast.hit>.11?0xff9980:0xffffff
+      }
+      for (const m of drawn.basin.creatures) {
+        if (!m.hp || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        const casting = drawn.basin.zones.find((q) => q.source === -m.id - 2)
         const giant=m.kind==='colossus'
-        const state:Pose=casting ?
-          giant && !reduced && casting.left<.16 ? (casting.left<.066?'cut':'follow') : 'lift'
-          : !giant && m.hit>.09?'cut':reduced?'idle':(now + m.id * 42) % (giant?720:420) < (giant?360:210)?'walk':'stride'
+        const moving = this.motion.walking(m.id,f.tick) ?? true
+        const motion = motions?.get(-2-m.id)
+        const drummer = m.id===frontier?.horde?.drum ||
+          (drawn.basin.journey && m.kind==='invader' && m.id>=WILD_ID && m.id%5===4)
+        const frame = drummer && !reduced ? motion?.beat ?? Math.floor((f.tick%54)*8/54) : gait(m.kind,m.id,clock,moving,reduced)
+        const state:Pose = motion?.pose ?? (casting && castPose(casting)) ??
+          (!giant && m.hit>.09 ? 'cut' : !giant && m.hit>0 ? 'follow'
+            : !moving || reduced ? 'idle' : frame<4 ? 'walk' : 'stride')
         show(
           m,
           0,
@@ -534,8 +615,11 @@ export class World {
           giant ? Math.abs(m.x-this.predicted.x)<58 && this.predicted.y>=m.y-145 && this.predicted.y<m.y+12 : dist2(m,this.predicted)<36**2,
           false,
           false,
-          m.kind,
+          drummer ? 'warDrummer' : m.kind==='raider' && raiderBow(m.id) ? 'raiderBow' : m.kind,
           true,
+          false,
+          -1-m.id,
+          frame,motion,
         )
       }
     }
@@ -556,23 +640,29 @@ export class World {
           h.invuln > 0 && h.act !== 'dash',
           carriesAxe(h.slot),
           s === this.side,
-          h.kind ?? h.weapon,
+          h.kind ?? (h.back ? carriesAxe(h.slot) ? 'axe' : 'warrior' : h.weapon),
+          false,false,undefined,
+          h.back ? gait(h.kind ?? 'warrior',h.slot,clock,!!h.moving,reduced) : 0,
         )
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, f, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks)
+    this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions)
     if (command) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
       drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
+      this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
+      if(f.basin?.journey)this.legends.draw(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
       this.overlay.restore()
     }
     this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
     if(command && !inset) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
-      command.draw(this.overlay,f,ox,oy,z,now,reduced)
+      command.draw(this.overlay,drawn,ox,oy,z,now,reduced)
+      command.realm?.draw(this.overlay,f,ox,oy,z,this.floor.texture.source.resource,reduced)
+      command.paths?.map(f,this.floor.texture.source.resource)
       this.overlay.restore()
       command.front?.draw(f,this.floor.texture.source.resource,this.figures,this.shroud,reduced)
     }

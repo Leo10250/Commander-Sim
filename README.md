@@ -10,11 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**The Art of Command** · Solo expanding army. The rival keeps building and raiding until a camp falls. There's no match deadline.
+**The Art of War** · The Wolf Den, Raider Camp and Orc Stockade each fight differently. Win them over and their recruits bring the same tactics to your army.
 
-- **Leo's last playtest** — Keep the rival. The army felt tethered to the commander, the HUD and paused panels crowded the battlefield, and chests barely registered.
-- **Try it** — Press **Tab**, drag over soldiers or keep the half already selected, click Ashwick, then press **Tab** to resume. Hunt down the Crown of Blades while Osprey takes the village. Hover over their name to watch the fight. Once their banner is planted, click their name and press **Space** to Thunderstep into battle.
-- **Open question** — When you see Osprey fighting across the map, do you trust them enough to keep adventuring?
+- **Leo’s feedback** — The new silhouettes landed well. He wants to recognize enemies by how they fight and keep that identity after conquest.
+- **Try it** — Turn when wolves crouch, dodge the jaws in raider smoke and interrupt the stockade drummer. Hold a cleared den or press **F** in a defeated town before coronation. Try sending giants and motor raiders together. A giant can throw an enemy onto a live trap and trigger crossfire.
+- **Open question** — Which encounter changed how you moved, and did it change who you sent into the next fight?
+
+For a quick local fight, open `/?war=company` on the dev server and pick any of the four starts. The regular adventure still begins at the wagon.
 
 ## Play locally
 

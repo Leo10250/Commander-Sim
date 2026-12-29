@@ -1,4 +1,6 @@
 import { Kingdom } from './kingdom'
+import { Frontier } from './frontier'
+import { Journey } from './journey'
 import { staffHomeGuard } from './homeGuard'
 import { Survey } from './vision'
 import { adopt } from './lineage'
@@ -53,9 +55,10 @@ import { baseLimit, initialMuster, MusterOffice } from './muster'
 import { earnedRank, SKILLS, styleBlock } from './skillRules'
 import { activity } from './activity'
 import { Expeditions } from './expedition'
-import { keyVillage, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
+import { canBuild, keyVillage, roadFind, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
 import { reservedMajor } from './discoveries'
 import { disband, sendSquad, updateSquads } from './squads'
+import { canCall } from './fieldCommand'
 import { Navigation } from './navigation'
 import { Construction } from './construction'
 import { Encounters } from './encounters'
@@ -166,6 +169,10 @@ export class Basin implements BasinView {
   readonly worldSeed:number
   readonly legacies: Legacies
   readonly practice:Practice
+  readonly frontier?:Frontier
+  readonly journey?:Journey
+  wandering(s: Side) { return !canBuild(this, s) }
+  companion(u: Infantry) { return u.side === 0 && !!this.frontier?.view.comrades?.[u.slot] }
   get botReturning(){return this.practice.withdrawing}
   readonly recovery=new Recovery(this)
   readonly cohesion=new Cohesion(this)
@@ -188,24 +195,32 @@ export class Basin implements BasinView {
     this.land = new Construction(this)
     this.fight = new Skirmish(this)
     this.wild = new Encounters(this)
+    if (config.adventure && game.soloGrowth) this.journey = new Journey(this)
     for (const s of SIDES) {
       const h = game.heroes[s]
       h.x = CAMPS[s].x + homeSign(s) * 170
       h.y = CAMPS[s].y
       h.dir = homeSign(s) > 0 ? 0 : Math.PI
       h.weapon = this.teams[s].plan.weapon
-      staffHomeGuard(this, s)
       game.army.command(h, 'follow', 0)
-      this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
-      this.land.add(s, -1, 'bastion', stronghold(s, 'bastion'), true)
+      if (!this.wandering(s)) {
+        staffHomeGuard(this, s)
+        this.raiseCamp(s)
+      }
       this.strengths[s] = this.teams[s].ground = game.army.count(h)
     }
+    if(game.soloGrowth)this.frontier=new Frontier(this)
     this.wild.start()
+    this.journey?.start()
     for(const s of SIDES)this.survey[s].refresh(this,s)
     for (const s of SIDES) this.expeditions.preview(s)
     if (config.crisis) this.wild.crisis()
     else if (config.drill) this.wild.schedule(config.drill, 15, 1)
     else if (config.intro) this.wild.intro=true
+  }
+  raiseCamp(s: Side) {
+    this.land.add(s, -1, 'yard', stronghold(s, 'yard'), true)
+    this.land.add(s, -1, 'bastion', stronghold(s, 'bastion'), true)
   }
   random() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
@@ -221,7 +236,7 @@ export class Basin implements BasinView {
   get wilderness(){return this.wild.frontier.state}
   snapshot(): BasinView {
     const { teams, sites, buildings, loot, creatures, zones, event, stage, bites, freeze } = this
-    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, empire:this.practice.empire?.report,
+    return { teams, worldSeed:this.worldSeed, wilderness:this.wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view,
       sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
@@ -261,6 +276,7 @@ export class Basin implements BasinView {
     const t = this.teams[h.side]
     if (t.horn < 100 || h.hp <= 0 || h.back || h.slot !== -1 || h.horn > 0) return false
     t.horn = 0
+    if (!h.side) this.frontier?.horde?.beat(h)
     this.wild.frontier.starfall(this, h)
     if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
     if (t.plan.specialty === 'warlord') {
@@ -289,6 +305,7 @@ export class Basin implements BasinView {
     )
   }
   exposed(s: Side) {
+    if (this.wandering(s)) return false
     const enemy = foe(s),
       camp = CAMPS[s],
       h = this.game.heroes[enemy]
@@ -475,7 +492,7 @@ export class Basin implements BasinView {
   private recruits(s: Side) {
     const t = this.teams[s]
     return this.units(s).filter(u =>
-      u.hp && !u.duty && !u.recovering && !u.group &&
+      u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) &&
       (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
       u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&
@@ -487,6 +504,17 @@ export class Basin implements BasinView {
     this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
+    if (this.wandering(s)) {
+      if (cmd.interact) {
+        if (cmd.expect && cmd.expect.action!=='rally') {
+          const find=roadFind(this,h)
+          if (find && find.kind===cmd.expect.action && find.id===cmd.expect.target) this.land.claim(s,find)
+          else this.say(s,'changedSite')
+        } else if (!this.journey!.found()) this.say(s, 'changedSite')
+        return
+      }
+      if (cmd.works || cmd.lineage || cmd.edit !== undefined) return this.say(s, 'choiceLocked')
+    }
     if (cmd.lineage) {
       if (!adopt(t, cmd.lineage, this.game.tick)) return this.say(s, 'choiceLocked')
       this.tech[s] = t.phase
@@ -518,7 +546,8 @@ export class Basin implements BasinView {
     }
     if (cmd.order === 'follow') {
       t.pin = null
-      if(cmd.recallAll)this.recall(s)
+      if (cmd.recallAll) this.recall(s)
+      else if (this.game.soloGrowth && !s) this.recall(s,h)
     }
     if (cmd.pin) {
       const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group && !u.guard)
@@ -564,8 +593,10 @@ export class Basin implements BasinView {
     team.focus=null
     this.say(s,'editEnded')
   }
-  recall(s: Side) {
-    for(let i=1;i<=3;i++)disband(this,s,i)
+  recall(s: Side, near?: Vec) {
+    this.teams[s].squads.forEach((q,i) => {
+      if(q && (!near || canCall(near,q))) disband(this,s,i+1)
+    })
   }
   private focus(h: Fighter) {
     const plots = choices(this, h.side)
@@ -583,12 +614,19 @@ export class Basin implements BasinView {
       .sort((a, b) => dist2(a, h) - dist2(b, h) || priority(a) - priority(b))[0]
     return nearest ?? null
   }
+  refreshWorks(s: Side) {
+    if (this.wandering(s)) return
+    const h = this.game.heroes[s]
+    this.land.workforce(s)
+    this.teams[s].focus = h.hp ? this.focus(h) : null
+  }
   before() {
     this.plots.refresh(this.buildings)
     this.wild.advance()
     tickLegend(this)
     this.fight.update()
     this.land.update()
+    this.frontier?.advance(this)
     this.arms.refresh()
     this.arms.step()
     this.navigation.refresh()
@@ -601,7 +639,7 @@ export class Basin implements BasinView {
       this.strengths[s] = this.game.army.count(h)
       if (this.game.tick%12===0)this.survey[s].refresh(this,s)
       this.legacies.update(s)
-      this.develop(s)
+      if (!this.wandering(s)) this.develop(s)
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
       if (this.game.tick % 24 === s * 12) this.expeditions.preview(s)
       if (this.game.tick % 12 === 0) {
@@ -609,10 +647,7 @@ export class Basin implements BasinView {
         const point = this.waveDestination(s)
         t.waveSite = point ? this.sites.indexOf(point) : -1
       }
-      if (this.game.tick % 4 === 0) {
-        this.land.workforce(s)
-        t.focus = h.hp ? this.focus(h) : null
-      }
+      if (this.game.tick % 4 === 0) this.refreshWorks(s)
       this.cohesion.update(s)
     }
   }

@@ -1,0 +1,55 @@
+import type { FrontierTown } from '../game/frontier'
+import type { JourneyView } from '../game/journey'
+import { specialty } from '../game/frontierRule'
+import { MID } from '../game/model'
+import type { BasinView } from '../game/content'
+import { say, t, zh } from '../i18n'
+
+// The council always meets at the seat of the realm. Journey.town only
+// identifies a square where the adventurer can interact right now.
+export function councilTown(v?: BasinView) {
+  const j = v?.journey
+  if (!j?.envoy || j.founded) return
+  const seat = v?.frontier?.towns[j.seat]
+  return seat?.owner === 0 ? seat : undefined
+}
+
+export function realmName(j:JourneyView) {
+  switch (j.schools[0]) {
+    case 'spellblade':return say('The Court of Blades','万剑王庭')
+    case 'fireDrake':return say('The Ember Throne','烬翼龙庭')
+    case 'wolfRider':return say('The Wolf Kingdom','狼骑王国')
+    case 'demolisher':return say('The Thunder Court','雷鸣王庭')
+    case 'orcHunter':return say('The Iron Clans','铁血部落')
+    default:return say('The Free Towns','自由城邦')
+  }
+}
+
+const names=[
+  ['Redwake','赤帆营'], ['Crow Hill','鸦丘'], ['Dunbar','岩堡'], ['Blackthorn','黑棘'],
+  ['Goldhook','金钩'], ['High Crag','孤峰'], ['Sunder','断崖'], ['Longtooth','长牙'],
+  ['Brass Hollow','黄铜谷'], ['Ravenrun','渡鸦溪'], ['Briar Gate','荆门'], ['Frostmarch','霜原'],
+  ['Willowmere','柳泊'],['Cragfell','石岭'],['Cinderfall','烬瀑'],
+]
+export function townName(p:FrontierTown) {
+  if(p.culture==='orchard')return t(p.site===0?'ashwick':'bramble')
+  if(p.culture==='forge')return p.x<MID.x?say('Westforge','西炉城'):say('Eastforge','东炉城')
+  return names[p.id][zh?1:0]
+}
+
+export const townRank=(p:FrontierTown)=>[
+  p.wild<0?say('Hamlet','聚落'):say('Camp','营地'),say('Village','村庄'),say('Town','城镇'),
+  say('City','城市'),say('Citadel','要塞城')
+][p.rank]
+export const cultureName=(p:FrontierTown)=>({
+  orchard:say('Orchard folk','果园人'),forge:say('Iron guild','铸铁公会'),
+  raider:say('Raiders','掠袭者'),orc:say('Orc clan','兽人部族'),
+})[p.culture]
+export const townTrait=(p:FrontierTown)=>({
+  orchard:say('Heals nearby allies','治疗周围友军'),forge:say('Fires cannonballs','炮击入侵者'),
+  raider:say('Rains arrows on invaders','箭雨阻敌'),orc:say('Smashes the ground','震地猛击'),
+})[p.culture]
+export const townRole=(p:FrontierTown)=>t(specialty[p.culture])
+export const townColor=(p:FrontierTown)=>p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
+export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.orcs?say('Orc horde','兽人部落'):p.owner===-1?say('Independent','独立'):
+  p.owner===0?(j?realmName(j):say('Your kingdom','你的王国')):say('Rival empire','敌方帝国')

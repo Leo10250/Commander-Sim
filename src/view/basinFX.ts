@@ -1,4 +1,7 @@
 import { BANNER_RADIUS } from '../game/kingdom'
+import type { WarMotion } from './warArt'
+import { awaken, recovery, artifactCast } from './ancient'
+import { expeditionWork } from './recoveryArt'
 import { settlementText } from './kingdom'
 import { deck, siegeArt, towerMark } from './siegeArt'
 import { dreadFX, quakeTell } from './dreadFX'
@@ -14,9 +17,10 @@ import { mapFog, fireMarks } from './mapFog'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
-import { ERAS, TYPES, type BasinView, type Owner, type Zone } from '../game/content'
+import { ERAS, TYPES, type BasinView, type Mob, type Owner, type Zone } from '../game/content'
+import { EnemyRanks, enemyHealth } from './enemyHealth'
 import { CAMPS, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
-import { armedPost, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { armedPost, canBuild, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, thresholdText } from './insight'
@@ -30,6 +34,7 @@ import { careSite } from './aid'
 import { isSpecial,majorDetails,tell } from './majorFX'
 import { CARE } from '../game/care'
 import { lob } from './releaseAim'
+import { breathFan } from '../game/skirmish'
 
 function unclaimedRelic(v: BasinView, s: Side, p: BasinView['sites'][number]) {
   return !p.spent && (p.name === 'ruins' || p.name === 'shrine') && !v.teams[s].legend && !v.teams[s].relic
@@ -77,6 +82,38 @@ function path(g: Brush, z: Zone) {
 
 const roofVolley = (z: Zone) => z.kind === 'volley' && z.source === -1 && z.owner !== -1
 
+function drakeBreath(g: Brush, z: Zone, age: number, quiet: boolean) {
+  const mouth = z.x + (z.tx < z.x ? -20 : 20)
+  const height = z.y - 22/TILT
+  for (const [i,p] of breathFan(z).entries()) {
+    // Mark the two smaller burns before the stream forks.
+    if (i) {
+      g.strokeStyle = '#ffac61aa'
+      g.lineWidth = 2
+      g.beginPath()
+      g.arc(p.x,p.y,p.radius,0,tau)
+      g.stroke()
+    }
+    for (let n=quiet?0:10;n>=0;n--) {
+      const t = age - n*.021
+      if (t<0 || (i && t<.25)) continue
+      const fork = Math.max(0,(t-.25)/.75)**1.5
+      const x = Math.round(mouth+(z.tx-mouth)*t+(p.x-z.tx)*fork)
+      const y = Math.round(height+(z.ty-height)*t+(p.y-z.ty)*fork-(quiet?0:20*Math.sin(Math.PI*t)))
+      const r = Math.max(1,(i?6:8)-Math.floor(n*.64))
+      g.fillStyle = n>6 ? '#db3054a8' : '#ec3b22'
+      g.fillRect(x-r,y-r,r*2,r*2)
+      g.fillStyle = n<3 ? '#ffdd57' : '#ff8824'
+      g.fillRect(x-r+1,y-r+1,r*2-2,r*2-2)
+      if (!n) {
+        g.fillStyle='#ffffd1'
+        g.fillRect(x-r+2,y-2,2*r-4,4)
+        g.fillRect(x-2,y-r+2,4,2*r-4)
+      }
+    }
+  }
+}
+
 function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, originVisible = true) {
   const a = clamp(1 - z.left / z.total, 0, 1),
     own = z.owner === side
@@ -114,7 +151,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
       g.restore()
       return
     }
-    const laser=k==='laser'||k==='interceptor'||k==='aegisDrone'
+    const laser=k==='laser'||k==='interceptor'||k==='aegisDrone'||k==='scout'
     const arc=k==='mage'||k==='tempest'||k==='spellblade'
     const heal=k&&TYPES[k].attack==='heal'
     const trail=heal?'#80ffbe':laser?'#39ffd7':arc?'#dfb6ff':k==='fireBow'?'#ff8433':
@@ -157,7 +194,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   g.save()
   g.beginPath()
   path(g, z)
-  g.fillStyle = own || safe ? color + '20' : color + '3c'
+  g.fillStyle = color + (z.kind==='dive' ? '17' : own || safe ? '20' : '3c')
   g.fill()
   g.strokeStyle = ink + 'bf'
   g.lineWidth = 4 / scale
@@ -180,7 +217,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   } else if (!ongoing) {
     g.beginPath()
     g.arc(z.tx, z.ty, z.radius * (z.player && z.kind === 'shell' ? 1 - a : a), 0, tau)
-    g.fillStyle = color + '50'
+    g.fillStyle = color + (z.kind==='dive' ? '25' : '50')
     g.fill()
     g.strokeStyle = '#fff7e0'
     g.lineWidth = 1.8 / scale
@@ -199,7 +236,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
         }
       }
     }
-    if (z.kind === 'shell' && z.trail === 'sunwing') {
+    if (originVisible && z.kind === 'shell' && z.trail === 'sunwing') {
       for (let i = quiet ? 0 : 5; i >= 0; i--) {
         const f = Math.max(0, a - i * .034)
         const x = z.x + (z.tx - z.x) * f, y = z.y + (z.ty - z.y) * f - 28 * (1 - f) - 56 * Math.sin(f * Math.PI)
@@ -212,7 +249,10 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
         }
       }
     }
-    if (z.kind === 'shell' && z.player) lob(g,z,scale,quiet)
+    else if (originVisible && z.kind === 'shell') {
+      if (z.trail === 'fireDrake') drakeBreath(g,z,a,quiet)
+      else lob(g,z,scale,quiet)
+    }
     if (z.kind === 'volley') {
       if (originVisible && roofVolley(z) && !quiet) {
         // A camp salvo arcs from its roof into the marked landing zone.
@@ -246,10 +286,21 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
       }
     }
     if (z.kind === 'dive') {
-      g.fillStyle = '#31132366'
+      // The closing shadow shows the direction of approach.
+      g.save()
+      g.translate(z.tx,z.ty)
+      g.rotate(Math.atan2(z.ty-z.y,z.tx-z.x))
+      const r = quiet ? 1 : .4+a*.65
+      g.scale(r,r)
+      g.fillStyle = '#220e2a75'
       g.beginPath()
-      g.ellipse(z.tx, z.ty, z.radius * 0.92, 16, 0, 0, tau)
+      for (const side of [-1,1]) {
+        g.moveTo(22,0)
+        for(const [x,y] of [[11,6],[2,5],[9,19],[4,36],[-12,46],[-5,26],[-16,31],[-10,16],[-16,19],[-10,6],[-31,0]])
+          g.lineTo(x,y*side)
+      }
       g.fill()
+      g.restore()
     }
   } else if (z.kind === 'fire') {
     for (let i = 0; i < 18; i++) {
@@ -262,9 +313,10 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   tell(g,z,scale,own)
   g.restore()
   g.restore()
+  if (own && z.source===-1 && !z.trail) artifactCast(g,z,quiet)
 }
 
-type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[] }
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[]; enemyFeet?: readonly Vec[]; motions?: ReadonlyMap<number,WarMotion> }
 
 export function markHeight(hero: Fighter, scale: number) {
   const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
@@ -341,6 +393,7 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
 export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: number, quiet: boolean, locate?:Vec, view?:FieldBounds) {
   const v = f.basin
   if (!v) return
+  const works=canBuild(v,me)
   const h = f.heroes[me]
   const opponent=f.heroes[foe(me)]
   const fighting=combatDanger(f,me)||(opponent.hp>0 && dist2(h,opponent)<240**2)
@@ -356,6 +409,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     return x>=-extent&&y>=-extent&&x<=view.w+extent&&y<=view.h+extent
   },now)
   const text=fieldText(g,scale,view)
+  const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view) : undefined
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
     // Keep the labels on the rear side of the gate, away from the march.
@@ -412,12 +466,19 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const friendly=p.owner===me
     const nearby = dist2(p, h) < 268 ** 2
     const rare = unclaimedRelic(v, me, p)
+    const ancient = p.name==='ruins' || p.name==='shrine'
+    const lit = ancient && (!!p.progress || (p.raisedAt !== undefined && p.owner !== -1 && f.tick-p.raisedAt < 84))
+    const recovering = (ancient || p.name==='den') && v.loot.some(l=>l.x===p.x && l.y===p.y)
+    const seen=visibility(f,me,p)===2
+    if (lit && seen) awaken(g,p,f.tick,quiet)
+    const working=!ancient && seen && expeditionWork(g,p,f.tick,quiet)
     const color = rare ? gold : paint(p.owner)
     const era=p.owner===-1?0:v.teams[p.owner].era
     const town=p.name==='ashwick'||p.name==='bramble'||p.name==='outpost'
+    if(v.frontier && town)continue
     const labelY = p.name === 'keep' ? (era>=2?-130:-108) : town ? -[62,68,90,106][era] : -62
     // Keep both capture labels together above the live fighter and arrow.
-    let dy = labelY
+    let dy = lit ? -133 : working ? -114 : labelY
     // The marker is in CSS pixels above a zoomed body. Preserve both, even
     // when one of the two leaders is a mounted archer or a tall major.
     for (const actor of f.heroes) {
@@ -430,7 +491,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.setLineDash([9, 8])
     g.lineWidth = 2 / scale
     ring(p, SITE_RADIUS, nearby ? color : color + 'a8')
-    if (rare) {
+    if (rare && !lit) {
       g.save()
       translate(g, p)
       g.translate(32, -38 + (quiet ? 0 : Math.round(3 * Math.sin(now / 220))))
@@ -447,7 +508,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.lineWidth = 4 / scale
       g.setLineDash([])
       ring(p, SITE_RADIUS, team(p.raising), p.progress)
-      bar(p, dy + 10, p.progress, paint(p.raising), 81)
+      if (!ancient && !working) bar(p, dy + 10, p.progress, paint(p.raising), 81)
     }
     if (owned) {
       translate(g, p)
@@ -458,6 +519,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era)
     }
     g.restore()
+    if (recovering && !p.progress && !p.contested) continue
     const title =
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
       t(p.name) + (town && owned ? ' · ' + settlementText(p) : '') +
@@ -482,6 +544,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (p.vacant) continue
     const close=dist2(focus,p)<294**2
     if (!p.hp) {
+      if (!works && p.owner===me) continue
       if(p.upgrade || (close&&p.kind!=='wall'&&!fighting)) {
         const waiting=Math.ceil(Math.max(p.down,p.clear??0))
         const state=p.upgrade? (p.worker>=0 ? '⚒ '+Math.floor((p.work??0)*100)+'%' : 'Ⅱ') :
@@ -550,26 +613,28 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       if (u && u.hp && dist2(p, u) < 100 ** 2) text(u, -22, '⚒', gold)
     }
   }
+  const find=roadFind(v,f.heroes[me])
   for (const p of v.loot) {
+    if (visibility(f,me,p)!==2) continue
     const col = p.owner === -1 ? gold : paint(p.owner)
-    g.fillStyle = ink
-    g.fillRect(p.x - 13, p.y * TILT - 14, 26, 17)
-    g.fillStyle = '#a65f30'
-    g.fillRect(p.x - 11, p.y * TILT - 12, 22, 13)
-    g.fillStyle = gold
-    g.fillRect(p.x - 10, p.y * TILT - 9, 20, 3)
-    g.fillRect(p.x - 2, p.y * TILT - 12, 4, 11)
+    if (view && (Math.abs(view.ox+p.x*scale-view.w/2)>view.w/2+96*scale ||
+        Math.abs(view.oy+p.y*TILT*scale-view.h/2)>view.h/2+206*scale)) continue
+    const dy=-recovery(g,p,f.tick,quiet)
     const eligible=discoverable(v,me,f.tick,p)
-    text(p, -22, eligible?'V · '+t(p.offer!.kind):t(p.offer?.studying?p.offer.kind:p.kind), eligible?'#cfb1ff':col,13)
-    if (p.progress) bar(p, 9, p.progress, col)
+    const name=t(p.offer?.studying?p.offer.kind:p.kind)
+    const label=p.personal ? join(name,say('Stay close','留在附近')) :
+      find===p ? join('F · '+name,eligible && 'V · '+t(p.offer!.kind)) :
+      eligible ? 'V · '+t(p.offer!.kind) : name
+    text(p,dy,label,eligible?'#cfb1ff':col,13)
     if(p.owner===me&&p.worker>=0){
       const worker=f.armies[me][p.worker]
       if(worker?.hp){
-        if(dist2(p,worker)>56**2){
+        const approaching=dist2(p,worker)>56**2
+        if(approaching){
           g.save();g.strokeStyle='#ffe9ad99';g.lineWidth=1.6/scale;g.setLineDash([4,7])
           g.beginPath();g.moveTo(worker.x,worker.y*TILT);g.lineTo(p.x,p.y*TILT);g.stroke();g.restore()
         }
-        text(worker,-33,'⚒',gold)
+        text(worker,approaching ? -33 : 21,'⚒',gold)
       }
     }
   }
@@ -591,6 +656,12 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     for(let i=0;i<f.armies[s].length;i++){
       const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
       if(!at.hp)continue
+      if (ranks && s !== me && i !== bearer.slot && unit.kind && i !== t1.major && visibility(f,me,unit) === 2) {
+        const type = TYPES[unit.kind]
+        const tall = type.air || ['cavalry','horseBow','wolfRider','drakeKnight','giant','frostColossus'].includes(unit.kind)
+        const lift = unit.kind==='dragon' ? 70 : unit.kind==='fireDrake'||unit.kind==='scout' ? 46 : tall ? 38 : f.chops[s]?.slot === i ? 44 : 29
+        ranks.add(view?.enemyFeet?.[i] ?? unit, lift, unit.hp / type.hp)
+      }
       if (unit.offline) text(at, 18, t('disable'), violet, 12)
       if(unit.covered) {
         g.beginPath()
@@ -723,7 +794,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     ring(locate,49,gold)
     g.restore()
   }
-  if(!locate&&local.focus) {
+  if(works&&!locate&&local.focus) {
     const point=local.focus
     const k=buildingAt(v,point)
     const project=k && serviceAction(point.action)
@@ -747,11 +818,36 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (highlight && highlight.upgrade) ring(point,buildingRadius(highlight.kind),lights[me])
     g.restore()
   }
+  const life = (p: Mob, dy: number, width: number, color: string) => {
+    if (!ranks) return bar(p, dy, p.hp / p.max, color, width)
+    g.save()
+    g.scale(1 / scale, 1 / scale)
+    enemyHealth(g, p.x * scale, (p.y * TILT + dy) * scale, width, p.hp / p.max)
+    g.restore()
+  }
   for (const p of v.creatures) {
-    if (!p.hp) continue
+    if (!p.hp || p.id===v.journey?.regalia.mob || p.id===v.journey?.dragon.mother) continue
+    if (ranks && visibility(f, me, p) !== 2) continue
+    if(p.id===v.frontier?.horde?.mountain){
+      life(p,-158,118,'#ffbd49')
+      if(!v.journey || v.journey.discoveries.includes('drum'))text(p,-158-8/scale,say('Old Mountain','古山巨象'),'#ffdf95',17)
+      continue
+    }
+    if(p.id===v.frontier?.horde?.drum){
+      const beat=quiet?0:(f.tick%54)/54
+      const x=Math.round(p.x),y=Math.round(p.y*TILT-8)
+      if(beat>0) {
+        g.save();g.globalAlpha=(1-beat)*.78;g.strokeStyle='#ffcf55';g.lineWidth=2
+        g.beginPath();g.ellipse(x,y,12+beat*54,8+beat*34,0,0,Math.PI*2);g.stroke()
+        g.restore()
+      }
+      life(p,-35,44,'#ff7946')
+      if(!v.journey || v.journey.discoveries.includes('drum'))text(p,-37-7/scale,say('War drummer','战鼓手'),'#ffc58b',14)
+      continue
+    }
     if (p.kind==='drake' && matriarch(p.id)) {
-      bar(p,-78,p.hp/p.max,'#ffd674',98)
-      text(p,-78-7/scale,say('Starfall Matriarch','陨星龙母'),'#ffdd83',16)
+      life(p,-98,98,'#ffd674')
+      text(p,-98-7/scale,say('Starfall Matriarch','陨星龙母'),'#ffdd83',16)
       continue
     }
     if(p.kind==='colossus'||p.kind==='caller'){
@@ -760,24 +856,32 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       const tone=open?'#78fff1':joint?'#ffe68b':giant?'#ffad43':'#a7ff83'
       const y=-(giant?47*giantScale:44*callerScale)-5/scale
       const span=giant?99:58
-      bar(p,y,p.hp/p.max,tone,span)
+      life(p,y,span,tone)
+      const length = ranks ? span / scale : span
       if(giant){
         g.fillStyle=ink
-        for(let i=1;i<5;i++)g.fillRect(p.x-span/2+i*span/5,p.y*TILT+y-1,1,5)
+        for(let i=1;i<5;i++)g.fillRect(p.x-length/2+i*length/5,p.y*TILT+y-1,1,5)
       }
-      if(open)bar(p,y+7,(p.openUntil!-f.tick)/GIANT_OPEN_TICKS,'#faffea',span)
+      if(open)bar(p,y+(ranks?11/scale:7),(p.openUntil!-f.tick)/GIANT_OPEN_TICKS,'#faffea',length)
       if(giant || !v.creatures.some(q=>q.hp && q.kind==='caller' && q.id<p.id && dist2(q,p)<100**2))
         text(p,y-6/scale,joint ? (open?say('Exposed · +85%','破防 · 集火 +85%'):say('Joint attack +85%','双方集火 +85%')) :
           open?say('Exposed · Strike!','破防 · 反击！'):t(p.kind),tone,giant?16:14)
       continue
     }
     const elite=p.kind==='chief'||p.kind==='overlord'||p.kind==='drake'||p.kind==='saucer'
-    if (elite && !(p.kind==='drake' && p.id>=WILD_ID) && !v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -44, t(p.kind), violet)
+    const lift = p.kind==='drake' ? 59 : p.kind==='overlord' ? 48 : 35
+    if (elite && !(p.kind==='drake' && p.id>=WILD_ID) && !v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -lift - (ranks ? 12 / scale : 9), t(p.kind), violet)
+    if (ranks) {
+      if (elite) life(p, -lift - 5 / scale, 44, violet)
+      else ranks.add(p, (p.kind === 'wolf' ? 19 : 23) + (view?.motions?.get(-2-p.id)?.lift??0), p.hp / p.max)
+      continue
+    }
     if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
     if (p.kind !== 'guard' || p.hp < p.max)
-      bar(p, elite ? -35 : -25, p.hp / p.max, violet, elite ? 52 : 21)
+      bar(p, elite ? -lift : -25, p.hp / p.max, violet, elite ? 52 : 21)
     else text(p, -24, '◆', violet, 12)
   }
+  ranks?.draw(g)
   for (const id of new Set(v.creatures.filter(m => visibility(f,me,m) === 2).map((m) => m.mark))) {
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
@@ -819,7 +923,7 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
       threat(g,z,me,scale,quiet,visibility(f,me,z)===2)
       text({x:z.tx,y:z.ty},-64,say('Arrow rain · Dodge','箭雨 · 闪避'),'#ffaea3')
     } else {
-      threat(g,z,me,scale,quiet)
+      threat(g,z,me,scale,quiet,z.kind!=='shell'||visibility(f,me,z)===2)
       if(z.kind==='volley')text(z,-37,'Q · '+t('volley'),'#ffaea3')
     }
   }

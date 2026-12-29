@@ -123,15 +123,22 @@ export class Kingdom {
   private grow(s: Side, p: Site, i: number) {
     const b = this.b, t = b.teams[s]
     if (p.contested || activity(p.evacuation, b.game.tick) !== 'productive' || this.danger(s, p, 345)) return
-    const works = b.buildings.some(q => q.site === i && q.owner === s && online(q) && WORKSHOPS.some(k => q.kind === k))
-    const escorted = b.units(s).some(u => u.hp && !u.duty && dist2(u,p) < 240 ** 2)
-    const before = settlementRank(p)
-    // A settlement needs investment to grow beyond a village.
-    const cap = works ? SETTLEMENTS[4] : SETTLEMENTS[2] - 1
-    const gain = 1 + Number(works) + Number(escorted) + Number(!!t.household) + Number(trading(b, s, b.game.tick, i))
-    p.prosperity = Math.max(p.prosperity ?? 0, Math.min(cap, (p.prosperity ?? 0) + gain))
+    // In the frontier the inhabitants grow their town under any flag.
+    // Other matches keep the original workshop investment requirement.
+    if (!b.game.soloGrowth) {
+      const works = b.buildings.some(q => q.site === i && q.owner === s && online(q) && WORKSHOPS.some(k => q.kind === k))
+      const escorted = b.units(s).some(u => u.hp && !u.duty && dist2(u,p) < 240 ** 2)
+      const before = settlementRank(p)
+      const cap = works ? SETTLEMENTS[4] : SETTLEMENTS[2] - 1
+      const gain = 1 + Number(works) + Number(escorted) + Number(!!t.household) + Number(trading(b, s, b.game.tick, i))
+      p.prosperity = Math.max(p.prosperity ?? 0, Math.min(cap, (p.prosperity ?? 0) + gain))
+      const next = settlementRank(p)
+      if (next > before) b.award(s, 'develop', i * 5 + next)
+    }
+    // A lord's villages keep growing, but only the royal building
+    // office can commission the circuit of walls around a square.
+    if (b.wandering(s)) return
     const rank = settlementRank(p)
-    if (rank > before) b.award(s, 'develop', i * 5 + rank)
     if (rank >= 2) this.enclose(s, i, Math.max(t.era, rank-1))
     if (rank >= 3 && !b.buildings.some(q => q.site === i && ['bastion','fort','castle'].includes(q.kind))) {
       b.land.add(s, i, 'bastion', { x:p.x, y:p.y - 118 }, true)
@@ -144,6 +151,7 @@ export class Kingdom {
   step() {
     const b = this.b, { tick } = b.game
     for (const s of SIDES) {
+      if (b.wandering(s)) continue
       this.defend(s)
       if (tick % 60) continue
       const t = b.teams[s]

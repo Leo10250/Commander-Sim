@@ -11,6 +11,7 @@ import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
+import type { Trial } from './game/warTrial'
 import { library, libraryTitle } from './view/library'
 import { guidance } from './view/guidance'
 import { icon, crown, sigil, type Glyph } from './view/icons'
@@ -105,7 +106,7 @@ function fieldPlan(s: Setup) {
     <div class="armory">
       <div class="mannequin" aria-hidden="true"><div></div>${miniFigure(weapon, side, false, 0, true, plan)}</div>
       <div class="profile">
-        <h3>${t('outfit')}</h3>
+        <h3>${s.solo && s.growth && !s.drill?say('Adventurer equipment','冒险者装备'):t('outfit')}</h3>
         <div class="kit-stats">${metric(say('Light hit', '轻击伤害'), Math.round(base.damage))}${metric(say('Reach', '攻击距离'), base.reach)}${metric(say('Recovery', '收招'), rate + t('sec'))}</div>
       </div>
     </div>
@@ -118,9 +119,41 @@ function fieldPlan(s: Setup) {
    </section>`
 }
 
+export function warLobby(trial:Trial) {
+  const names = {
+    den:say('Wolf Den','狼穴'), camp:say('Raider Camp','流寇营地'),
+    stockade:say('Orc Stockade','兽人战寨'), company:say('Your Company','混编战团')
+  }
+  const {title,hint} = {
+    den:{title:say('The hunt','月下围猎'),
+      hint:say('You are alone. Turn as the wolves crouch. Clear the den and stand inside to recruit four wolf riders.',
+        '孤身迎战。狼群伏低时转向闪避。消灭守卫后留在圈内，四名狼骑兵将加入队伍。')},
+    camp:{title:say('Into the smoke','烟中伏击'),
+      hint:say('Watch for iron jaws in the smoke. Dodge as they open. Defeat the raiders and press F in the square to recruit motor raiders.',
+        '烟中藏着捕兽夹。铁齿张开时闪避。击败流寇后在广场按 F，招募机动突击兵。')},
+    stockade:{title:say('The third beat','三声战鼓'),
+      hint:say('Four knights ride with you. Get to the drummer or step out of the charge. Clear the square and press F to recruit giants.',
+        '四名骑士与你并肩作战。打断战鼓或侧移躲开冲锋。夺下广场后按 F 招募巨人。')},
+    company:{title:say('Turn their tactics against them','以彼之道'),
+      hint:say('Lead wolf riders, motor raiders and giants against the stockade. Watch where the giants throw their prey when a trap is nearby.',
+        '率领狼骑兵、机动突击兵和巨人攻打兽人战寨。附近有捕兽夹时，看看巨人会把猎物扔到哪里。')}
+  }[trial]
+  const actors = {
+    den:['wolf','wolf','wolf'], camp:['raider','raiderBow','raider'],
+    stockade:['invader','warDrummer','chief'], company:['wolfRider','giant','outrider']
+  } as const
+  const choices=Object.entries(names).map(([id,name])=>
+    `<button type="button" data-act="trial" data-trial="${id}" aria-pressed="${id===trial}">${name}</button>`).join('')
+  return panel('solo',`<div class="segments">${choices}</div>
+    <div class="war-scene" data-scene="${trial}">${actors[trial].map(id=>miniFigure(id,0,trial!=='company')).join('')}</div>
+    <div class="brief"><div><b>${say('The Art of War','兵法')} · ${title}</b><p>${hint}</p></div></div>
+    <p>${say('WASD move · Click attack · Space dodge · Tab command','WASD 移动 · 点击攻击 · 空格闪避 · Tab 指挥')}</p>
+    ${btn('start','start',true)}`,'home','lobby war-lobby')
+}
+
 export function lobby(s: Setup, auto: boolean) {
   const joined = s.linked === 'connected'
-  const soloGrowth = s.solo && s.growth
+  const soloGrowth = s.solo && s.growth && !s.drill
   const seat = (h: boolean) => {
     const me = h === s.host
     const label = h ? 'host' : 'guest'
@@ -164,9 +197,9 @@ export function lobby(s: Setup, auto: boolean) {
         <p>${t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
-      <div class="setup-size">${controls}${s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
+      <div class="setup-size">${controls}${soloGrowth ? `<p class="supply-rule growth-rule"><b>${say('Start alone · Form a company · Unite the frontier','孤身启程 · 结交伙伴 · 统一边境')}</b>${say('Choose a specific first event to start with an army.','指定首个事件即可率军开局。')}</p>` : s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${soloGrowth ? `<p class="relic-hint"><b>◆ ${say('Tab freezes time.', '按 Tab 暂停指挥。')}</b> ${t('fieldCommandTip')}</p>` :
+      ${soloGrowth ? `<p class="relic-hint"><b>◆ ${say('WASD to move. Click to strike.', 'WASD 移动，点击攻击。')}</b> ${t('fieldCommandTip')}</p>` :
         s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}

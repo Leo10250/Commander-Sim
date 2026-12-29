@@ -264,6 +264,7 @@ export class Construction {
     const u = this.owners.get(p)
     if (u && u.duty === p) u.duty = undefined
     this.owners.delete(p)
+    if ('personal' in p) delete p.personal
     p.worker = -1
   }
   // Explicit commands can reclaim a borrowed hand. A native operator,
@@ -274,7 +275,7 @@ export class Construction {
       t = b.teams[s]
     // A sentry can lend a hand at home. During an alarm it must be free
     // to intercept, and a stalled job mustn't recall a distant expedition.
-    if (u.guard && !home) return false
+    if (b.companion(u) || (u.guard && !home)) return false
     if (home && hasAlarm(t, b.game.tick) &&
         (u.guard || automatic || dist2(u, CAMPS[s]) > 630 ** 2)) return false
     return (
@@ -456,7 +457,7 @@ export class Construction {
     if (!l || l.offer?.kind !== o.kind || !discoverable(b, s, now, l)) return b.say(s, 'missedFind')
     this.claim(s, l, true)
   }
-  private claim(s: Side, l: Loot, study = false) {
+  claim(s: Side, l: Loot, study = false) {
     const t = this.b.teams[s]
     if (
       l.owner !== -1 ||
@@ -468,6 +469,14 @@ export class Construction {
       return
     }
     const reward = salvageRole(l, study)
+    // A traveler can carry the spellbook, lens or emitter. An egg,
+    // rescue or wreck still needs a soldier to become its new unit.
+    if (!study && !reward && this.b.wandering(s)) {
+      l.owner=s
+      l.personal=true
+      this.b.say(s,'recovering',l.kind)
+      return
+    }
     if (!this.canStart(s, l, undefined, reward)) {
       this.b.say(s, 'noCrew')
       return
@@ -488,11 +497,11 @@ export class Construction {
       return
     }
     const u = this.owners.get(l)
-    if (!u?.hp) return
+    if (!l.personal && !u?.hp) return
     t.asset = l.kind
     if (l.offer?.studying) markFound(t, l.offer.kind, this.b.game.tick)
     const unit = salvageRole(l)
-    if (unit) {
+    if (unit && u) {
       this.b.train(u, unit)
       t.assetSlot = u.slot
     }
@@ -580,6 +589,7 @@ export class Construction {
     const b = this.b,
       t = b.teams[s],
       site = b.sites[o.site]
+    if (b.wandering(s)) return b.say(s, 'choiceLocked')
     const fail = () => b.say(s, 'changedSite')
     const action = o.action
     if (!b.game.heroes[s].hp || o.site < -1 || (site?.raisedAt ?? 0) !== o.raised) return fail()
@@ -633,6 +643,7 @@ export class Construction {
   }
 
   act(s: Side, p: Plot | null) {
+    if (this.b.wandering(s)) return this.b.say(s, 'choiceLocked')
     if (!p) {
       this.b.say(s, 'noTarget')
       return
@@ -741,13 +752,13 @@ export class Construction {
       worker.merit++
     this.b.say(s, isRepair ? 'repaired' : level ? 'readyTech' : 'bonus', b.kind)
   }
-  private occupy(i: number, s: Side) {
+  occupy(i: number, s: Side) {
     const b = this.b,
       site = b.sites[i],
       t = b.teams[s]
     site.owner = s
     site.raisedAt = b.game.tick
-    if (town(site) && site.name !== 'keep') site.prosperity = 0
+    if (!b.game.soloGrowth && town(site) && site.name !== 'keep') site.prosperity = 0
     delete site.evacuation
     b.expeditions.village(site, s)
     this.safety.captured(i, s)
@@ -873,7 +884,7 @@ export class Construction {
         if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, s)) n[s]++
       }
       v.inside = [n[0], n[1]]
-      const press = SIDES.map((s) => n[s] >= threshold[s] || (!ground[s] && present[s]))
+      const press = SIDES.map((s) => !b.wandering(s) && (n[s] >= threshold[s] || (!ground[s] && present[s])))
       const resist = SIDES.map((s) => present[s] || n[s] >= Math.ceil(threshold[s] * 0.65))
       const guard = b.wild.guarded(id)
       v.guarded = guard
@@ -1018,11 +1029,20 @@ export class Construction {
         continue
       }
       if (l.owner === -1) continue
-      l.progress += (this.work(l, l.owner) * STEP) / RECOVERY_TIME
+      if (l.personal) {
+        const h=b.game.heroes[l.owner]
+        if (!h.hp || h.back || dist2(h,l)>(USE+28)**2) {
+          this.release(l)
+          l.progress=0
+          l.owner=-1
+          continue
+        }
+        l.progress+=STEP/2
+      } else l.progress += (this.work(l, l.owner) * STEP) / RECOVERY_TIME
       if (l.progress >= 1) this.recover(l, l.owner)
     }
     b.loot = b.loot.filter((l) => l.expires > 0)
     // Give explicitly requested and in-progress original work first call.
-    if (b.game.tick % 6 === 0) for (const s of SIDES) this.batch(s)
+    if (b.game.tick % 6 === 0) for (const s of SIDES) if (!b.wandering(s)) this.batch(s)
   }
 }

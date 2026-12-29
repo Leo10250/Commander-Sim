@@ -1,0 +1,124 @@
+import type { Basin } from './basin'
+import type { Infantry } from './army'
+import { TYPES, type Kind } from './content'
+import type { FrontierTown } from './frontier'
+import { HERO_HP, dist2, foe, type Side } from './model'
+import { baseLimit, paidSlot } from './muster'
+import { wildPlaces, wildRecruits } from './wilderness'
+
+export const specialty = {
+  orchard: 'healer', forge: 'knight', raider: 'outrider', orc: 'giant',
+} as const satisfies Record<FrontierTown['culture'], Kind>
+
+// A local enlistment issues the same identities and consumes the same
+// vacancies as a home wave. A replacement needs a recovered slot and stock.
+function volunteer(b: Basin, town: FrontierTown, s: Side) {
+  const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
+  const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = baseLimit(t.era)
+  if (army.count(h) >= cap) return
+  const first = m.entered < base
+  const u = first ? roster[m.entered] : army.reserves[s] > 0 && roster.find(v =>
+    !v.hp && v.slot !== h.slot && paidSlot(v.slot, m.entered, cap - base) &&
+    v.vacantUntil !== undefined && v.vacantUntil <= tick)
+  if (!u) return
+  for (let i = 0; i < 16; i++) {
+    const a = (i + town.recruits) * 2.4
+    const p = { x: town.x + Math.cos(a) * 82, y: town.y + Math.sin(a) * 82 }
+    if ((h.hp && dist2(h, p) < 18 ** 2) || army.closest(s, p, 18) || !b.supply.clear(s, p)) continue
+    if (first) {
+      m.entered++
+      m.staged = Math.min(m.staged, base - m.entered)
+      b.enlist(u, p)
+    } else {
+      army.reserves[s]--
+      m.paid++
+      b.arrive(u, 0, p)
+    }
+    return u
+  }
+}
+
+// Reinforce the actual company holding the square. If it marches
+// away, the next volunteers march to the commander's army instead.
+function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
+  const squads = b.teams[u.side].squads
+  const index = squads.findIndex(q => q && !q.scout && q.mission !== 'return' &&
+    dist2(q, town) < 118 ** 2 && dist2(q.center, town) < 175 ** 2)
+  if (index < 0) return
+  const q = squads[index]!
+  u.group = index + 1
+  q.start++
+  q.left++
+}
+
+function recruit(b: Basin, town: FrontierTown, s: Side) {
+  const t = b.teams[s]
+  const wave = !town.recruits || town.rank >= 3 ? 2 : 1
+  for (let i = 0; i < wave; i++) {
+    // Ordinary villages can still outfit a local foot soldier. Captured
+    // camps and stockades wait for a vacancy instead of changing veterans.
+    const fresh = volunteer(b, town, s)
+    if (!fresh && s === 0 && town.wild >= 0) break
+    const u = fresh ?? b.units(s).find(v =>
+      v.hp && !v.trained && !v.duty && !v.recovering && !v.swing && v.stun <= 0 &&
+      v.slot !== t.crew && v.slot !== t.assetSlot && !b.fight.locked(v) && dist2(v, town) < 145 ** 2)
+    if (!u) break
+    if (fresh) joinCompany(b, town, u)
+    // Refugees teach a second craft without replacing the town's own.
+    const role=town.quarter && town.recruits%3===2 ? town.quarter : town.culture
+    b.train(u, (s===0 && b.journey?.student(town)) || specialty[role])
+    b.journey?.war.enlist(u,town.wild,town.recruits)
+    town.recruits++
+    town.enlisted = b.game.tick
+  }
+}
+
+// The settlement keeps its own fighting style through a change of ruler,
+// even after the last company moves on. Siege warnings are real, dodgeable
+// attacks and use the same damage resolution as the troops and towers.
+function defend(b: Basin, town: FrontierTown, s: Side) {
+  const { heroes, army } = b.game, rank = town.rank
+  if (town.culture === 'orchard') {
+    const h = heroes[s]
+    if (h.hp && !h.back && dist2(h, town) < 270 ** 2) h.hp = Math.min(HERO_HP, h.hp + 24 + rank * 8)
+    army.nearby(town, 270, u => {
+      u.hp = Math.min(TYPES[u.kind].hp, u.hp + 8 + rank * 2)
+    }, s)
+    return
+  }
+  const e = foe(s), enemy = heroes[e], reach = 255 + 24 * rank
+  const mark = enemy.hp && dist2(enemy, town) < reach ** 2 ? enemy :
+    army.closest(e, town, reach) ?? b.creatures.find(m => m.hp && dist2(m, town) < reach ** 2)
+  if (!mark) return
+  if (town.culture === 'orc') b.fight.warn('slam', s, town, mark, 105, .96, 58 + rank * 8)
+  else if (town.culture === 'raider') b.fight.warn('volley', s, town, mark, 80, .63, 36 + rank * 6)
+  else b.fight.warn('towerShot', s, town, mark, 62, .7, 22 + rank * 4)
+}
+
+export function advanceRule(b: Basin, towns: FrontierTown[]) {
+  if (!b.game.soloGrowth) return
+  const tick = b.game.tick
+  for (const town of towns) {
+    if (town.owner === -1 || town.population <= 0) continue
+    if (tick % 180 === 0) defend(b, town, town.owner)
+    const interval = (24 - town.rank * 3) * 60
+    if (town.owner === 0 && town.wild >= 0) {
+      const wild = b.wilderness[town.wild]
+      if (wild.trained < wildRecruits(wildPlaces()[town.wild].kind)) {
+        const u = wild.claim === -1 && b.safe(town, 0) && b.wild.frontier.depart(b, town.wild)
+        if (u) {
+          joinCompany(b, town, u)
+          town.recruits++
+          town.enlisted = tick
+        }
+        continue
+      }
+      // Retaking a town never restarts its founding company or bypasses
+      // the normal volunteer interval.
+      if (b.wandering(0) || tick - town.changed < interval) continue
+    }
+    if (b.wandering(town.owner) && town.recruits>=2) continue
+    if (town.danger || (town.enlisted && tick - town.enlisted < interval)) continue
+    if (tick === town.changed || tick % 60 === 0) recruit(b, town, town.owner)
+  }
+}

@@ -128,12 +128,13 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
     k !== 'fireBow' &&
     k !== 'giant' &&
     k !== 'drakeKnight' &&
+    k !== 'scout' &&
     k !== 'gunner'
   )
     return
   let extra: Infantry | undefined
   const far = k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'fireBow' || k === 'gunner'
-  const reach = k === 'stormRay' ? 90 : k === 'tempest' || k === 'spellblade' ? 43 : k === 'giant' ? 38 : 30
+  const reach = k === 'stormRay' ? 90 : k === 'scout' ? 48 : k === 'tempest' || k === 'spellblade' ? 43 : k === 'giant' ? 38 : 30
   let best = reach ** 2
   b.game.army.nearby(v, reach, (a, d) => {
     if (
@@ -143,10 +144,15 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
       a.side === u.side ||
       d > best ||
       (!far && TYPES[a.kind].air) ||
-      (!far && dist2(u, a) > (TYPES[k].reach + 23) ** 2) ||
+      (!far && k !== 'scout' && dist2(u, a) > (TYPES[k].reach + 23) ** 2) ||
       b.fight.blocked(k === 'stormRay' ? v : u, a, u.side)
     )
       return
+    if (k === 'scout') {
+      // A wyvern lance carries straight through the first rank.
+      const dx=v.x-u.x, dy=v.y-u.y, x=a.x-v.x, y=a.y-v.y
+      if (dx*x+dy*y <= 0 || (dx*y-dy*x)**2 > 12**2 * (dx*dx+dy*dy)) return
+    }
     extra = a
     best = d
   })
@@ -162,7 +168,7 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
     )
       u.merit++
     if(control)return {point:{x:extra.x,y:extra.y}, amount:before-extra.hp, killed:!extra.hp}
-    if (k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'spellblade' || k === 'fireBow')
+    if (k === 'scout' || k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'spellblade' || k === 'fireBow')
       b.fight.tracer('shot', u.side, v, extra, k)
   }
 }

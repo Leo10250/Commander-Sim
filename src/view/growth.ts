@@ -19,8 +19,9 @@ export function growthRule() {
 export function growthRecap(f: Frame, me: Side) {
   const row = (s: Side) => {
     const m = f.basin!.teams[s].muster!
+    const initial=f.basin!.journey && s===0?0:FOUNDERS
     return `<tr><th scope="row">${s === me ? say('You', '我方') : say('Enemy', '敌方')}</th>
-      <td>${FOUNDERS}</td><td>+${m.entered - FOUNDERS}</td><td>+${m.paid}</td>
+      <td>${initial}</td><td>+${m.entered - initial}</td><td>+${m.paid}</td>
       <td>−${m.losses}</td><td>${f.count[s]}</td></tr>`
   }
   return `<table class="growth-recap"><thead><tr>

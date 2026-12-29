@@ -23,6 +23,9 @@ import { segment } from './weapons'
 import { Wilderness, wildId, type WildGuard } from './wilderness'
 
 const STEP = 1 / 30
+// A traveller has a persistent body and can be hit by the player, but
+// its route, objectives and lifespan are independent of seasonal raids.
+const TRAVELLER = -2
 type Memory = {
   giant?: Gatekeeper
   guard?: WildGuard
@@ -101,17 +104,18 @@ export class Encounters {
       guard,
       lane,
       site,
-      cool: guard ? 0 : this.b.random() * 0.8,
+      cool: guard || site === TRAVELLER ? 0 : this.b.random() * 0.8,
       stun: 0,
       returning: false,
       engaged: [0, 0],
     }
     this.state.set(m, memory)
-    if (kind === 'caller' || kind === 'zombie') this.outbreak.set(m.id, memory)
+    if (site !== TRAVELLER && (kind === 'caller' || kind === 'zombie')) this.outbreak.set(m.id, memory)
     return m
   }
   start() {
     for (const [i, v] of this.b.sites.entries()) {
+      if (this.b.journey && (i === 0 || i === 1 || i === 4 || i === 5)) continue
       const n = v.name === 'keep' ? 4 : v.name === 'outpost' ? 1 : 2
       for (let j = 0; j < n; j++) {
         this.create(
@@ -123,8 +127,59 @@ export class Encounters {
       }
     }
   }
+  roamer(kind: Creature, p: Vec, hp: number) {
+    const m = this.create(kind, p, p.x < MID.x ? 0 : 1, TRAVELLER)
+    m.hp = m.max = hp
+    return m
+  }
+  defendSquare(site:number, at:Vec, hp:number) {
+    const m=this.create('guard',at,at.x<MID.x?0:1,site)
+    m.max=m.hp=hp
+    // Rally at the threatened square, even if the patrol was on the road.
+    this.state.get(m)!.home=this.b.sites[site]
+  }
+  stagger(m: Mob) {
+    const state = this.state.get(m)
+    if (state) state.stun = Math.max(state.stun,.68)
+  }
+  free(m: Mob) {
+    const state = this.state.get(m)
+    return !!m.hp && !!state && state.stun <= 0 && !this.b.fight.locked(m)
+  }
+  militia(wild: number) {
+    return this.b.creatures.filter(m => m.hp && this.state.get(m)?.guard?.place === wild)
+  }
+  muster(wild: number) {
+    this.frontier.awaken(this.b, wild, (kind, p, guard) =>
+      this.create(kind, p, p.x < MID.x ? 0 : 1, this.b.sites.length + wild, 0, guard))
+    return this.militia(wild)
+  }
+  // A stockade sends its actual defenders away, including their wounds.
+  march(m: Mob) {
+    const state = this.state.get(m)
+    if (!state?.guard) return
+    this.frontier.state[state.guard.place].guards--
+    delete state.guard
+    state.site = TRAVELLER
+  }
+  // Duels between independent factions never award either army a kill.
+  clash(m: Mob, amount: number) {
+    if (!m.hp) return
+    m.hp = Math.max(0, m.hp - amount)
+    m.hit = .16
+    if (!m.hp) {
+      const guard = this.state.get(m)?.guard
+      if (guard) this.frontier.state[guard.place].guards--
+      this.b.fight.stop(m)
+    }
+  }
   guarded(site: number) {
     if (this.b.sites[site]?.name === 'keep' && this.blockade()) return true
+    const frontier = this.b.frontier
+    if (frontier?.horde) {
+      const town = frontier.towns.find(t => t.site === site)
+      if (town && frontier.horde.guarded(town.id)) return true
+    }
     return this.b.creatures.some((m) => m.hp && this.state.get(m)?.site === site)
   }
   blockade() {
@@ -320,7 +375,7 @@ export class Encounters {
     for (const m of this.b.creatures) {
       if (!m.hp || (leader && m.kind !== leader)) continue
       const mem = this.state.get(m)
-      if (!mem || mem.site >= 0 || mem.returning) continue
+      if (!mem || mem.site !== -1 || mem.returning) continue
       remaining++
       if (name === 'wolves' || name === 'bandits' || name === 'freeze') {
         const bit = 1 << mem.approach
@@ -343,7 +398,12 @@ export class Encounters {
     }
     if (!b.event) {
       const pending = this.clock.due(sec, this.intro, b.game.soloGrowth)
-      if (pending) this.announce(pending)
+      // An orc season calls on surviving towns instead of creating a
+      // second, unrelated army or repopulating a defeated civilization.
+      if (pending?.name === 'orcs' && b.frontier?.horde) {
+        b.frontier.horde.muster(b)
+        this.clock.cleared(sec)
+      } else if (pending) this.announce(pending)
     }
     const event = b.event
     if (!event) return
@@ -426,11 +486,17 @@ export class Encounters {
       // A routine bash must not cancel the neutral shockwave for everyone.
       interrupt=false
     }
+    // A companion's stun mustn't cancel the caller's own stampede.
+    const herd=b.frontier?.horde?.view
+    if (!s && herd?.mountain===m.id && (herd.charge || herd.crush)) interrupt=false
     if (hero && amount > 0) b.expeditions.guardHit(state.site, s)
+    if (amount > 0 && b.journey && (hero || (soldier && b.companion(soldier))))
+      b.frontier?.roadsfolk?.aid(m, s)
+    if (!s && amount > 0 && b.wandering(0)) b.journey!.battle(m, state.guard?.place)
     state.engaged[s] += Math.min(amount, m.hp)
     if (state.giant && b.event && state.engaged[s]>=m.max*.12)
       b.event.giantCredit=(b.event.giantCredit??0)|(1<<s)
-    if (state.site < 0) this.active.add(s)
+    if (state.site === -1) this.active.add(s)
     m.hp = Math.max(0, m.hp - Math.round(amount))
     m.hit = 0.16
     if (interrupt || !m.hp) {
@@ -444,8 +510,14 @@ export class Encounters {
     }
     if (m.hp) return false
     const kind = m.kind
-    if (state.guard) {
-      this.frontier.state[state.guard.place].guards--
+    if (state.guard || state.site === TRAVELLER) {
+      if (state.guard) this.frontier.state[state.guard.place].guards--
+      if(m.id===b.frontier?.horde?.mountain){
+        b.award(s,'bossSlain',m.id)
+        b.earn(b.game.heroes[s],12,'boss')
+        b.teams[s].horn=100
+        b.legacies.spoils(s,m.id,true)
+      }
       if (hero) b.earn(b.game.heroes[s], 1, 'beast')
       // A roost guards a claimable site. Its drake is not a migration
       // objective and a killing blow alone must never award a relic.
@@ -502,7 +574,7 @@ export class Encounters {
       if (kind === 'chief' || kind === 'caller' || (kind === 'colossus' && b.event?.name === 'nest'))
         for (const [other, mem] of this.state) {
           if (
-            mem.site < 0 &&
+            mem.site === -1 &&
             mem.approach === state.approach &&
             mem.lane === state.lane &&
             (kind === 'chief' ? other.kind === 'invader' : kind === 'caller' ? other.kind === 'zombie' : other.kind === 'wolf')
@@ -562,6 +634,12 @@ export class Encounters {
   }
   loss(u: Infantry) {
     const b = this.b
+    // A companion can still be bitten and knocked out, but their body
+    // returns to the company. Never leave a second body for the dead.
+    if (b.companion(u)) {
+      b.bites = b.bites.filter(q => q.side !== u.side || q.slot !== u.slot)
+      return
+    }
     if (!TYPES[u.kind].air && !machine(u.kind)) this.graves.remember(u, b.game.tick)
     const mark = b.bites.find((q) => q.side === u.side && q.slot === u.slot)
     if (!mark) return
@@ -801,7 +879,8 @@ export class Encounters {
     m.hit = Math.max(0, m.hit - STEP)
     mem.cool -= STEP
     mem.stun -= STEP
-    if (!m.hp || mem.stun > 0 || b.fight.locked(m)) return
+    if (mem.site === TRAVELLER) return
+    if (!m.hp || mem.stun > 0 || b.fight.locked(m) || b.journey?.war.held(m)) return
     if (mem.returning) {
       mem.retire ??= b.game.tick + 210
       if (b.game.tick >= mem.retire) {
@@ -982,6 +1061,7 @@ export class Encounters {
   }
   advance() {
     const b = this.b
+    b.journey?.war.advance()
     this.calendar()
     this.infections()
     // Keep these under the same persistent guard rules as the ten town

@@ -1,6 +1,6 @@
 import type { Nearby } from './nearby'
 import { GATE_BUILD, MAX_HALF_SPAN, WALL_BODY, attachment, edgeOf, entrance, pushFrom, solid } from './rampart'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, homeBank, homeSign, sign, type Side, type Vec } from './model'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, foe, homeBank, homeSign, sign, type Fighter, type Side, type Vec } from './model'
 import {
   ECONOMY,
   WORKSHOPS,
@@ -24,6 +24,16 @@ export const SITE_RADIUS = 116
 export const USE = 69
 export const SITE_X = 905
 export const AT_HOME = -1
+// A pledge can put a settlement under the player's flag before coronation.
+// Only a ruler can commission works there or at the future capital.
+export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded !== false
+// Give the pledge and the council first refusal on F. A traveler may
+// recover a physical drop without ever getting access to building plots.
+export function roadFind(v:BasinView, h:Fighter) {
+  if (!h.hp || h.back || canBuild(v,h.side) || v.journey?.ready) return
+  return v.loot.filter(l=>l.owner===-1 && l.expires>0 && dist2(h,l)<USE**2)
+    .sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
+}
 export const opposite = (x: number, s: Side) => (s ? FIELD.width - x : x)
 // The warning and the actual encounter must always point to the same
 // place. Broadcast coordinates are independent of either camp.
@@ -312,7 +322,7 @@ export function structuresAt(view:BasinView,s:Side,site:number) {
 }
 export function editable(view:BasinView,s:Side,i:number) {
   const b=view.buildings[i]
-  return !!b && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
+  return canBuild(view,s) && !!b && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
     WORKSHOPS.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
 }
 export function nearEdit(view:BasinView,s:Side,p:Vec) {
@@ -381,6 +391,8 @@ export function serviceBlock(v:BasinView,s:Side,b:Structure,action:'restart'|'me
 }
 
 export function choices(view: BasinView, s: Side, editing=true, replace=editing?view.teams[s].editing:-1): Plot[] {
+  // Road finds and pledges have their own interaction before coronation.
+  if (!canBuild(view, s)) return []
   const team = view.teams[s],
     result: Plot[] = []
   const here = (action: Plot['action'], p: Vec, target: number, blocked?: Plot['blocked']) =>

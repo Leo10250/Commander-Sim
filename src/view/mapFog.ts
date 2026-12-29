@@ -95,11 +95,12 @@ export function mapFog(g: CanvasRenderingContext2D, f: Frame, s: Side, w: number
 }
 
 export const chartFire = (f: Frame, s: Side, at: Vec) =>
-  watchfires().findIndex(point => dist2(point, at) <= IGNITE ** 2 && visibility(f, s, point))
+  f.basin?.frontier ? -1 : watchfires().findIndex(point => dist2(point, at) <= IGNITE ** 2 && visibility(f, s, point))
 export const lit = (f: Frame, s: Side, i: number) => !!((f.basin!.teams[s].fires ?? 0) & (1 << i))
 
 // Matching pixel flame on both map scales. A brass spark marks an unlit pyre.
 export function fireMarks(g: CanvasRenderingContext2D, f: Frame, s: Side, w: number, h: number, mini = false) {
+  if(f.basin?.frontier)return
   for (const [i, point] of watchfires().entries()) {
     if (!visibility(f, s, point)) continue
     const on = lit(f, s, i)

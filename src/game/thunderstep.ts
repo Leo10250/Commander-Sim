@@ -11,7 +11,7 @@ export function canLeap(h: Fighter, q: Dispatch | null) {
 // keeps its own orders and has to make the journey on foot.
 export function thunderstep(b: Basin, id: number) {
   const game = b.game, h = game.heroes[0], team = b.teams[0], q = team.squads[id - 1]
-  if (!q || !canLeap(h, q)) return false
+  if (b.journey?.leap === false || !q || !canLeap(h, q)) return false
   team.returningAt = undefined
   h.x = q.x
   h.y = q.y

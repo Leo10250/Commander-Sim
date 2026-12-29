@@ -246,6 +246,7 @@ function reconciled(s: Summary, side: Side) {
 }
 
 function valid(s: Summary) {
+  if (s?.contacts !== undefined) return false
   if (
     !s ||
     s.protocol !== PROTOCOL ||
@@ -315,7 +316,7 @@ function valid(s: Summary) {
   }
   return s.fx.every(
     (e) =>
-      e &&
+      e && e.moment === undefined &&
       SIDES.includes(e.side) &&
       [
         'light',
@@ -394,12 +395,16 @@ function pairedHeaders(info: Summary, guestAck: Summary['ack']) {
 
 function header(info: Summary, encoded?: string) {
   const meta = encode.encode(encoded ?? json(compact(info)))
-  const data = new ArrayBuffer(2 + meta.length + rosterBytes(info))
-  if (data.byteLength >= MAX_PACKET) throw new Error('Frame exceeds transport limit')
+  // The local worker also sends the frontier economy. Keep the small
+  // header for ordinary frames and the strict size ceiling for rooms.
+  const offset=meta.length>65535 ? 6 : 2
+  const data = new ArrayBuffer(offset + meta.length + rosterBytes(info))
+  if (data.byteLength >= MAX_PACKET && !info.basin?.frontier) throw new Error('Frame exceeds transport limit')
   const view = new DataView(data)
-  view.setUint16(0, meta.length)
-  new Uint8Array(data, 2, meta.length).set(meta)
-  return { data, start: meta.length + 2 }
+  if(offset===6)view.setUint32(2,meta.length)
+  else view.setUint16(0, meta.length)
+  new Uint8Array(data, offset, meta.length).set(meta)
+  return { data, start: meta.length + offset }
 }
 
 // Two bytes encode the role and combat assignment including dispatch eligibility.
@@ -525,23 +530,24 @@ export function unpackSolo(data: ArrayBuffer): Frame {
 }
 
 function decodeFrame(data: ArrayBuffer, soloGrowth: boolean): Frame {
-  if (data.byteLength < 3 || data.byteLength >= MAX_PACKET) throw new Error('Bad frame size')
+  if (data.byteLength < 3 || (!soloGrowth && data.byteLength >= MAX_PACKET)) throw new Error('Bad frame size')
   const view = new DataView(data)
-  const length = view.getUint16(0)
-  if (!length || length + 2 > data.byteLength) throw new Error('Bad frame size')
-  const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, 2, length))))
+  const offset=soloGrowth && !view.getUint16(0) ? 6 : 2
+  const length = offset===6 ? view.getUint32(2) : view.getUint16(0)
+  if (!length || length + offset > data.byteLength) throw new Error('Bad frame size')
+  const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, offset, length))))
   // Rampart validation must use the same seeded geometry on both seats.
   const seed=s?.basin?.worldSeed, previous=atlas.seed
   if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff) configureWorld(seed)
   // Local orders can change a roster between ticks. The peer schema assumes
   // a settled tick and bounds all timestamps and event IDs to one round.
   const accepted = soloGrowth ? s?.growth === true && !!s.basin : valid(s)
-  if (!accepted || data.byteLength !== length + 2 + rosterBytes(s)) {
+  if (!accepted || data.byteLength !== length + offset + rosterBytes(s)) {
     if (atlas.seed !== previous) configureWorld(previous)
     throw new Error('Bad frame')
   }
   const armies: Pair<Unit[]> = [[], []]
-  let i = length + 2
+  let i = length + offset
   for (const side of SIDES) {
     const m = s.basin?.teams[side].muster
     for (let j = 0; j < slots(s); j++) {

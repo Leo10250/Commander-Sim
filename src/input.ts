@@ -68,6 +68,8 @@ export class Controls {
   private reviewed?: Input['expect']
   private pointer?:Vec
   private recallTimer=0
+  private recallPointer?:number
+  private recallButton?:HTMLElement
   private wheelTime=0
   constructor(field: HTMLElement, bindings: Bindings) {
     this.callbacks = bindings
@@ -168,16 +170,7 @@ export class Controls {
         bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
         const order = ORDERS[Number(key.at(-1)) - 1]
-        if(this.interactKey==='up'){
-          this.cancelRecall()
-          this.send(0,order)
-          if(order==='follow'&&tactics.hasSquads&&bindings.active()){
-            this.recallTimer=window.setTimeout(()=>{
-              this.recallTimer=0
-              if(bindings.active()&&!document.hidden) bindings.send({...this.snapshot(),order:'follow',recallAll:true})
-            },480)
-          }
-        }
+        if(this.interactKey==='up')this.giveOrder(order)
       } else if (key === 'Equal' || key === 'Minus') bindings.zoom(key === 'Equal' ? 0.13 : -0.13)
     })
     window.addEventListener('keyup', (e) => {
@@ -188,7 +181,7 @@ export class Controls {
         if (tap&&expect) this.action({interact:true,expect})
       }
       if (e.code === 'KeyT')this.finish(tactics.release())
-      if((e.code==='Digit1'||e.code==='Numpad1')&&this.recallTimer){
+      if((e.code==='Digit1'||e.code==='Numpad1') && this.recallPointer===undefined){
         this.cancelRecall()
       }
       if (this.keys.delete(e.code) || this.buttons.delete(e.code)) this.send()
@@ -213,6 +206,10 @@ export class Controls {
     window.addEventListener('pointerdown', (e) => {
       if (!bindings.active()) return
       const target = e.target as HTMLElement
+      if (e.button===0 && target.closest('#hud.campaign [data-order=follow]')) {
+        if (!bindings.planning() && !this.choosing) this.giveOrder('follow',e.pointerId)
+        return
+      }
       const action = target.closest<HTMLElement>('[data-skill]')
       if (action && action.getAttribute('aria-disabled')!=='true') {
         e.preventDefault()
@@ -263,6 +260,7 @@ export class Controls {
       if (this.buttons.has('mouse2') && !(e.buttons & 2)) this.buttons.delete('mouse2')
     })
     const release = (e: PointerEvent) => {
+      if(this.recallPointer===e.pointerId)this.cancelRecall()
       if (this.stick?.id === e.pointerId) this.releaseStick()
       const skill = this.buttons.delete('skill' + e.pointerId)
       if (e.pointerType !== 'touch') {
@@ -355,9 +353,24 @@ export class Controls {
   private finish(dispatch?:Input['dispatch']){
     if(dispatch && !document.hidden && this.interactKey==='up' && this.callbacks.active())this.action({dispatch})
   }
+  private giveOrder(order: Order,pointer?:number) {
+    this.cancelRecall()
+    this.send(0,order)
+    if(order!=='follow' || !tactics.hasSquads || !this.callbacks.active())return
+    this.recallPointer=pointer
+    this.recallButton=document.querySelector<HTMLElement>('#hud.campaign [data-order=follow]')??undefined
+    this.recallButton?.classList.add('calling')
+    this.recallTimer=window.setTimeout(()=>{
+      this.cancelRecall()
+      if(this.callbacks.active()&&!document.hidden)this.callbacks.send({...this.snapshot(),order:'follow',recallAll:true})
+    },480)
+  }
   private cancelRecall(){
     window.clearTimeout(this.recallTimer)
     this.recallTimer=0
+    this.recallPointer=undefined
+    this.recallButton?.classList.remove('calling')
+    this.recallButton=undefined
   }
   dispatch(target?:Vec,slot?:number){
     if(this.interactKey!=='up'||!this.callbacks.active()||this.callbacks.editing())return

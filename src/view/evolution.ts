@@ -529,7 +529,7 @@ export class Districts extends Container {
     const paving = culture === 'industry' ? tile.rail : culture === 'arcane' ? tile.rune :
       culture === 'savage' ? tile.bone : tile.tracks
     const now = quiet ? 0 : f.tick
-    for (const trail of tradeLinks(f.basin!, me, f.tick)) {
+    for (const trail of f.basin!.frontier ? [] : tradeLinks(f.basin!, me, f.tick)) {
       const road = tradeRoute(trail)
       const run = road.distance - 320
       if (run <= 0) continue
@@ -709,7 +709,7 @@ export class Districts extends Container {
       for (const s of SIDES) parcel(CAMPS[s], s, -1 - s)
       for (let i = 0; i < view.sites.length; i++) {
         const site = view.sites[i]
-        if (site.owner !== -1 && town(site)) parcel(site, site.owner, i)
+        if (site.owner !== -1 && town(site) && !view.frontier?.towns.some(t=>t.site===i)) parcel(site, site.owner, i)
       }
       if (!quiet && z > 0.52) {
         for (const b of view.buildings) {

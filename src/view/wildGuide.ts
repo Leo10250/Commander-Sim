@@ -1,10 +1,13 @@
 import { CAMP_BOW_RANGE } from '../game/perimeter'
-import { wildPlaces, wildTier, wildRecruits, starfallCount, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
+import { wildPlaces, wildTier, wildRecruits, wildReward, starfallCount, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { online } from '../game/map'
 import { say, join } from './insight'
+import { t } from '../i18n'
+import { townColor } from './frontierText'
 import { wildArt } from './wildArt'
+import { wildActivation, wildStandard } from './wildActivation'
 import { bladeBeacon, crownEffects, crownName, crownReward } from './crown'
 
 type Kind=WildPlace['kind']
@@ -24,12 +27,29 @@ export const rankedName=(kind:Kind)=>wildTier[kind]?rank[wildTier[kind]]+' '+wil
 export function spoils(kind:Kind, trained?:number, relic=true){
   if(kind==='cache')return say('+10 civilization · +50 horn','文明进度 +10 · 号角 +50')
   if(kind==='spring')return say('Heals your commander and troops here','持续治疗附近的我方统帅和部队')
-  const recruits=kind==='lair'?say('wolf riders','狼骑兵'):kind==='camp'?say('motor raiders','机动突击兵'):
-    kind==='stockade'?say('giants','巨人'):say('fire drakes','火翼龙')
+  const [role, name]=kind==='lair'?['wolf rider','狼骑兵']:kind==='camp'?['motor raider','机动突击兵']:
+    kind==='stockade'?['giant','巨人']:['fire drake','火翼龙']
   const count=trained??wildRecruits(kind)
-  const change=trained===undefined ? say('Train up to ','最多转训 ')+count+' '+recruits :
-    count ? say('Trained ','已转训 ')+count+' '+recruits : say('No eligible troops','无可转训部队')
+  const change=trained===undefined
+    ? say(`Retrain up to ${count} troops as ${role}s`,`最多将 ${count} 名士兵转为${name}`)
+    : !count ? say('No eligible troops','无可转训部队')
+    : say(count===1 ? `One of your troops became a ${role}` : `${count} of your troops became ${role}s`,
+      `我军 ${count} 人转为${name}`)
   return join(kind==='caldera' && say('R calls meteors','R 召唤陨星'),wildTier[kind]>=3 && relic && say('Relic choice','挑选奇珍'),change)
+}
+export function wildRewardText(f:Frame,s:Side,kind:Kind,trained?:number,relic=true) {
+  if (kind==='spring' || kind==='cache' || !f.soloGrowth || s!==0) return spoils(kind,trained,relic)
+  const size=wildRecruits(kind), role=t(wildReward[kind]), plural=role.toLowerCase()+'s'
+  if (trained===undefined) return join(
+    say(`+${size} new ${plural}`,`新增 ${size} 名${role}`),
+    kind==='caldera' && say('R calls meteors','R 召唤陨星'),
+    wildTier[kind]>=3 && relic && say('Relic choice','挑选奇珍'))
+  if (trained>=size) return say(`+${size} ${plural} joined`,`+${size} 名${role}加入`)
+  const waiting=size-trained
+  const wounded=f.basin!.frontier?.fellowship?.filter(c=>!f.armies[s][c.index].hp && c.index!==f.heroes[s].slot).length??0
+  if (f.count[s]+wounded>=f.basin!.teams[s].cap)
+    return say(`Army full · ${waiting} ${waiting===1?role.toLowerCase():plural} waiting`,`兵力已满 · ${waiting} 名${role}待命`)
+  return say(`${role}s joined · ${trained}/${size}`,`${role}加入 · ${trained}/${size}`)
 }
 export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
   !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && visibility(f,s,q)>0)
@@ -54,6 +74,10 @@ export function wildReport(f:Frame,s:Side,i:number){
   const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
+  if (p.kind==='cache' && v.journey)return {
+    label:d.owner===-1?say('Treasure chest','装备宝箱'):say('Chest opened','已开宝箱'),
+    benefit:say('New gear · party aid · U to change equipment','获得装备 · 补给队伍 · 按 U 换装'),
+    note:d.owner===-1?say('Walk into the circle','进入光圈'):''}
   if (p.kind === 'cache' && f.soloGrowth && s === 0 && d.owner !== 1) return {
     label: d.owner === s ? say('Claimed by you', '我方已领取') : crownName(),
     benefit: d.owner === s ? crownName() + ' × ' + t.crown?.blades : crownReward(!!t.crown),
@@ -62,11 +86,19 @@ export function wildReport(f:Frame,s:Side,i:number){
   }
   if(d.owner!==-1)return {
     label:d.owner===s ? say('Claimed by you','我方已领取') : say('Claimed by rival','敌方已领取'),
-    benefit:d.owner!==s ? say('The reward is gone.','奖励已被夺走。') : spoils(p.kind,d.trained,false),
+    benefit:d.owner!==s ? say('The reward is gone.','奖励已被夺走。') : wildRewardText(f,s,p.kind,d.trained,false),
     note:d.owner===s && p.kind==='caldera' ?
       say('Each horn calls up to ','每次吹响号角最多召唤 ')+starfallCount(v.wilderness,s)+say(' meteors.',' 颗陨星。') : '',
   }
   const armed=guarded(p.kind,d,live)
+  const counter=v.journey && armed && (
+    p.kind==='camp' ? say('Avoid the jaws in the smoke.','避开烟中的捕兽夹。') :
+    p.kind==='lair' ? say('Change direction as they crouch.','狼群伏低时转向。') :
+    p.kind==='stockade' ? say('Stun the drummer or sidestep.','击晕鼓手或侧移。') : '')
+  if(v.journey && !v.journey.founded && (p.kind==='camp'||p.kind==='stockade'))return {
+    label:armed?join(rank[wildTier[p.kind]]+' '+riskName(p.kind),live && d.guards+say(' guards',' 名守卫')):wildName(p.kind),
+    benefit:join(say('Win a settlement','赢得领地'),wildRewardText(f,s,p.kind)),
+    note:(counter?counter+' ':'')+say('Clear the square and press F.','清除守军后在广场按 F。')}
   const hold=p.kind==='cache' ? say('Hold for 1s','驻留 1 秒') : say('Hold for 2s','驻留 2 秒')
   const enemy=p.kind==='camp'?say('Dodge arrow volleys.','避开流寇齐射。'):
     p.kind==='lair'?say('Guard your back line from wolves.','提防狼群突袭后排。'):
@@ -75,8 +107,8 @@ export function wildReport(f:Frame,s:Side,i:number){
     say('Two drakes dive in turns. Keep moving.','双龙轮番俯冲，保持移动。')
   return {
     label: armed ? join(rank[wildTier[p.kind]]+' '+riskName(p.kind),live && d.guards+say(' guards',' 名守卫')) : hold,
-    benefit:spoils(p.kind,undefined,!t.legend&&!t.relic),
-    note:armed ? enemy+' '+say('Clear, then hold for 2s.','消灭守卫后驻留 2 秒。') :
+    benefit:wildRewardText(f,s,p.kind,undefined,!t.legend&&!t.relic),
+    note:armed ? (counter||enemy)+' '+say('Clear, then hold for 2s.','消灭守卫后驻留 2 秒。') :
       say('Move your commander or ground troops inside the ring.','派统帅或地面部队进入光圈。'),
   }
 }
@@ -102,17 +134,28 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
   for(const [i,p] of wildPlaces().entries()){
     const d=v.wilderness[i], seen=visibility(f,s,p)
     if(!seen||!d)continue
-    const live=seen===2,c=color(p,d,s,live)
+    const town=v.frontier?.towns.find(t=>t.wild===i)
+    const live=seen===2,c=town ? townColor(town) : color(p,d,s,live)
     const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
     g.save()
     if(guarded(p.kind,d,live)){
+      const risk=riskColor(p.kind)
       if(!mini)g.setLineDash([4,3])
-      ring(g,p,WILD_AGGRO,sx,sy,c+'e8',mini?1:1.8)
+      ring(g,p,WILD_AGGRO,sx,sy,risk+'e8',mini?1:1.8)
       g.setLineDash([])
-      g.fillStyle=c+'32'
+      g.fillStyle=risk+'32'
       g.fill()
     }
-    const spent=d.owner!==-1
+    if(town && mini){
+      const r=town.rank>=3 ? 5 : 4
+      g.fillStyle=ink
+      g.fillRect(x-r-1,y-r-1,2*r+2,2*r+2)
+      g.fillStyle=c
+      g.fillRect(x-r,y-r,2*r,2*r)
+      g.restore()
+      continue
+    }
+    const spent=!town && d.owner!==-1
     const r=mini?(spent?2:3):spent?7:12
     g.fillStyle=ink
     g.beginPath()
@@ -150,11 +193,14 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     const x=p.x*z+ox,y=p.y*TILT*z+oy,m=WILD_AGGRO*z
     if(x< -m||x>w+m||y< -m||y>h+m)continue
     const seen=visibility(f,s,p), d=v.wilderness[i]
+    if(v.frontier && (p.kind==='camp'||p.kind==='stockade'))continue
     if(!seen||!d)continue
     const live=seen===2, c=color(p,d,s,live)
     const armed=guarded(p.kind,d,live)
     const spent=d.owner!==-1
-    if(spent&&p.kind!=='spring'&&f.tick-d.at>186)continue
+    const recruits=p.kind in wildReward && d.owner===s && f.soloGrowth && s===0
+    if(recruits && live)wildStandard(g,p,s,reduced?0:f.tick)
+    if(spent && p.kind!=='spring' && !(recruits && d.trained<wildRecruits(p.kind)) && f.tick-d.at>186)continue
     const radius=spent && p.kind==='spring'?SPRING_RADIUS:CLAIM_RADIUS
     if(armed){
       g.setLineDash([11,8])
@@ -185,12 +231,15 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     g.setLineDash([7,6])
     ring(g,p,radius,1,TILT,c+'d4',1.8/z)
     g.setLineDash([])
-    if(d.progress && !spent)ring(g,p,radius,1,TILT,d.claim===s?jade:danger,5/z,d.progress)
+    const ritual=p.kind==='cache' || p.kind==='spring' || p.kind==='roost' || p.kind==='caldera'
+    if(!ritual && d.progress && !spent)ring(g,p,radius,1,TILT,d.claim===s?jade:danger,5/z,d.progress)
     if(!live)continue
     g.save()
     g.translate(p.x,p.y*TILT)
+    if(ritual && !(p.kind==='cache' && f.soloGrowth && !v.journey))
+      wildActivation(g,f,s,p,d,reduced)
     if (p.kind === 'cache' && f.soloGrowth && s === 0 && (!spent || d.owner === s)) {
-      if (!spent) bladeBeacon(g, !!v.teams[s].crown, clock, z)
+      if (!spent && !v.journey) bladeBeacon(g, !!v.teams[s].crown, clock, z)
       g.restore()
       continue
     }
@@ -225,7 +274,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
         if(a%3===1){g.fillRect(dx-3,dy,7,1);g.fillRect(dx,dy-3,1,7)}
       }
     }
-    if(spent&&f.tick-d.at<136&&!reduced){
+    if(!ritual&&spent&&f.tick-d.at<136&&!reduced){
       const r=radius*(.25+1.4*(f.tick-d.at)/136)
       g.globalAlpha=1-(f.tick-d.at)/136
       ring(g,{x:0,y:0},r,1,TILT,c,5/z)
@@ -234,12 +283,13 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     // Keep the capture hint off the melee and the chief's warning rings.
     const hero=f.heroes[s]
     const approach=hero.hp && hero.y>p.y+62 && Math.abs(hero.x-p.x)<175
-    g.translate(0,armed?(approach?-157:129):26)
+    g.translate(0,armed?(approach?-157:129):recruits?73:26)
     g.scale(1/z,1/z)
     g.font='bold 14px system-ui'
     g.textAlign='center'
-    const claim=p.kind==='cache' ? say('Hold 1s','驻留 1 秒'):say('Hold 2s','驻留 2 秒')
-    const label=join(armed?rankedName(p.kind):wildName(p.kind),spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
+    const seat=v.journey?.founded===false && (p.kind==='stockade'||p.kind==='camp')
+    const claim=seat ? say('Win the square','夺取广场'):p.kind==='cache' ? say('Hold 1s','驻留 1 秒'):say('Hold 2s','驻留 2 秒')
+    const label=join(armed?rankedName(p.kind):wildName(p.kind),recruits ? wildRewardText(f,s,p.kind,d.trained) : spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
       armed?join(riskName(p.kind),d.guards+say(' left',' 名守卫')):claim)
     const size=Math.ceil(g.measureText(label).width)+16
     g.fillStyle=ink+'ee'
@@ -249,7 +299,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     g.fillText(label,0,3)
     if(!spent && dist2(p,f.heroes[s])<410**2){
       const t=v.teams[s]
-      const reward=spoils(p.kind,undefined,!t.relic&&!t.legend)
+      const reward=seat ? say('Fight here to earn their pledge','在此作战赢得效忠') : wildRewardText(f,s,p.kind,undefined,!t.relic&&!t.legend)
       g.font='bold 13px system-ui'
       const span=Math.ceil(g.measureText(reward).width)+14
       g.fillStyle=ink+'df'

@@ -1,0 +1,187 @@
+import { clamp, TILT, type Vec, type Frame } from '../game/model'
+import type { Hoard, Magic } from '../game/treasures'
+import type { Brush } from './art'
+import { itemArt, familiar, shine, light } from './treasureArt'
+
+const full=Math.PI*2
+const unit=(n:number)=>clamp(n,0,1)
+const arch=(n:number)=>4*n*(1-n)
+const star=(g:Brush,x:number,y:number,r:number,c:string)=>{
+  g.fillStyle=c
+  g.fillRect(x-r,y-1,2*r,3)
+  g.fillRect(x-1,y-r,3,r*2)
+  g.fillStyle='#fffde1'
+  g.fillRect(x-2,y-2,4,4)
+}
+
+function unseal(g:Brush,gift:NonNullable<Hoard['latest']>,h:Vec,age:number,reduced:boolean){
+  if(age<0 || age>=68)return
+  // A distant company can also bring back a chest. Don't draw a trail
+  // across the map when the find arrives from beyond the camera.
+  const far=Math.hypot(gift.x-h.x,gift.y-h.y)>540
+  const rise=reduced?1:1-(1-unit(age/25))**3, fly=unit((age-42)/26)**2
+  const baseX=far?0:gift.x-h.x, baseY=far?0:(gift.y-h.y)*TILT
+  for(const [i,id] of gift.items.entries()){
+    g.save()
+    const x=(baseX+(i-(gift.items.length-1)*.5)*65*rise)*(1-fly)
+    const y=(baseY-91*rise)*(1-fly)-21-(reduced?0:18*arch(fly))
+    g.translate(x,y)
+    const color=shine(id)
+    const bloom=unit(age/12)*(1-fly)
+    g.globalAlpha=bloom
+    const glow=g.createRadialGradient(0,0,7,0,0,53)
+    glow.addColorStop(0,'#fffbd6')
+    glow.addColorStop(.4,color+'c8')
+    glow.addColorStop(1,color+'00')
+    g.fillStyle=glow;g.fillRect(-53,-53,106,106)
+    if(!reduced){
+      for(let j=0;j<10;j++){
+        const a=full*j/10+age*.024
+        star(g,Math.cos(a)*(32+j%2*12),Math.sin(a)*(32+j%2*12),2+(age+j*9)%17*.32,light(id))
+      }
+    }
+    const scale=.65+rise*1.22-fly
+    g.scale(scale,scale)
+    g.globalAlpha=unit((68-age)/8)
+    itemArt(g,id)
+    g.restore()
+  }
+}
+
+// Each attack is painted from its simulation origin and the actual path
+// or blast radius captured at contact. No fresh targeting in the renderer.
+function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
+  const {id,from,radius:r}=c, color=shine(id), pale=light(id)
+  const span=id==='phoenix'||id==='gale'?48:id==='wasp'?14:r>60?31:21
+  if(age>=span || age<0)return
+  const t=age/span, wave=1-(1-t)**3
+  const points=c.to.map(p=>({x:p.x-from.x,y:(p.y-from.y)*TILT}))
+  g.globalAlpha=unit((1-t)*1.75)
+  if(reduced){
+    star(g,0,-16,8,color)
+    for(const p of points)star(g,p.x,p.y-11,6,color)
+    return
+  }
+  const stroke=(width:number,ink:string)=>{
+    g.lineWidth=width;g.strokeStyle=ink;g.stroke()
+  }
+  const beam=()=>{
+    stroke(9,color+'66');stroke(4,color);stroke(1.8,pale)
+  }
+  if(id==='sunfall'||id==='glacier'){
+    for(const p of points){
+      const length=Math.hypot(p.x,p.y)
+      g.save()
+      g.translate(0,-13);g.rotate(Math.atan2(p.y,p.x))
+      g.translate(length*wave,0)
+      const l=length*wave*(1-t)
+      g.fillStyle=color+'80'
+      g.beginPath();g.moveTo(-l,0);g.lineTo(0,-r*.4);g.lineTo(0,r*.4);g.fill()
+      g.beginPath();g.moveTo(-l,0);g.lineTo(0,0);beam()
+      if(id==='sunfall'){
+        g.beginPath();g.moveTo(-19,-r);g.quadraticCurveTo(29,0,-19,r)
+        g.quadraticCurveTo(12,0,-19,-r);g.fillStyle=pale;g.fill();beam()
+      }else{
+        g.beginPath();g.moveTo(15,0);g.lineTo(-6,-7);g.lineTo(-2,0);g.lineTo(-6,7)
+        g.closePath();g.fillStyle=pale;g.fill();stroke(2,color)
+      }
+      g.restore()
+    }
+  }else if(id==='conduit'){
+    let prev={x:0,y:0}
+    for(const p of points){
+      g.beginPath();g.moveTo(prev.x,prev.y-12)
+      for(let i=1;i<9;i++)g.lineTo(prev.x+(p.x-prev.x)*i/9+6*Math.sin(9*i+Math.floor(age/3)),
+        prev.y+(p.y-prev.y)*i/9-12+9*Math.cos(i*4+Math.floor(age/3)))
+      g.lineTo(p.x,p.y-12);beam()
+      star(g,p.x,p.y-12,13*(1-t),pale)
+      prev=p
+    }
+  }else if(id==='harvest'||id==='vortex'){
+    const radius=r*(id==='vortex'?1-.8*wave:.56+.44*wave)
+    for(let j=0;j<3;j++){
+      const a=t*5+full*j/3
+      g.beginPath();g.ellipse(0,-8,radius,radius*TILT,0,a,a+1.78);beam()
+      star(g,Math.cos(a+1.78)*radius,Math.sin(a+1.78)*radius*TILT-8,8,color)
+    }
+    if(id==='harvest')for(const p of points)star(g,p.x*(1-t),p.y*(1-t)-15-30*arch(t),6,color)
+  }else if(id==='gale'||id==='phoenix'){
+    const size=(id==='phoenix'?106:68)*(.25+.75*wave)
+    for(const d of [-1,1]){
+      g.save();g.scale(d,1)
+      for(let i=0;i<7;i++){
+        const x=size*(1-i*.09), y=size*(.15*i-.52-.43*arch(t))
+        g.fillStyle=i%2?color:pale
+        g.beginPath();g.moveTo(4,-12);g.quadraticCurveTo(x*.45,y*.33-33,x,y)
+        g.quadraticCurveTo(x*.6,y*.5+8,4,-12);g.fill()
+        star(g,x,y,4,pale)
+      }
+      g.restore()
+    }
+    if(id==='phoenix'){
+      g.beginPath();g.ellipse(0,0,r*wave,r*TILT*wave,0,0,full);beam()
+    }
+  }else if(id==='wasp'||id==='wisp'||id==='bat'||id==='moth'){
+    const {x,y}=points[0], amount=id==='bat'?1-wave:wave
+    const dy=y-12+53*TILT
+    g.translate(0,-53*TILT)
+    g.beginPath();g.moveTo(x*amount*.6,dy*amount*.6);g.lineTo(x*amount,dy*amount);beam()
+    star(g,x*amount,dy*amount,8,color)
+    if(id!=='wasp')star(g,x,dy,10*arch(t),pale)
+  }else{
+    const pulse=r*wave
+    g.beginPath();g.ellipse(0,0,pulse,pulse*TILT,0,0,full);beam()
+    if(id==='grove'){
+      for(const p of points)star(g,p.x,p.y-19-35*t,10,color)
+    }else if(id==='drumling'){
+      for(let j=1;j<3;j++){
+        g.beginPath();g.ellipse(0,-10*j,pulse*j/3,pulse*j/3*TILT,0,0,full);stroke(2,pale)
+      }
+    }else{
+      for(let j=0;j<16;j++){
+        const angle=full*j/16+t*.25
+        const x=Math.cos(angle)*pulse,y=Math.sin(angle)*pulse*TILT
+        const height=arch(t)*(j%3===0?54:32)
+        if(id==='tide'){
+          g.beginPath();g.arc(x,y-height*.4,10,angle,angle+3.8);beam()
+        }else if(id==='ghost'){
+          star(g,x,y-height,6,pale)
+          g.fillStyle=color+'75';g.fillRect(x-2,y-height,4,height)
+        }else{
+          const lean=(id==='thorn'?24:8)*Math.cos(angle)
+          g.beginPath();g.moveTo(x-8,y);g.lineTo(x+lean,y-height);g.lineTo(x+7,y)
+          g.fillStyle=color;g.fill()
+          g.beginPath();g.moveTo(x,y);g.lineTo(x+lean,y-height*.7);stroke(3,pale)
+          if(id!=='thorn')star(g,x+lean,y-height-15*t,4,pale)
+        }
+      }
+    }
+  }
+}
+
+export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
+  const v=f.basin!.journey!.hoard,h=f.heroes[0],pet=v.worn.familiar
+  if(!v.found.length)return
+  const at=screen(h)
+  g.save()
+  g.imageSmoothingEnabled=false
+  g.translate(at.x,at.y);g.scale(z,z)
+  for(const c of v.casts) {
+    g.save()
+    g.translate(c.from.x-h.x,(c.from.y-h.y)*TILT)
+    cast(g,c,f.tick-c.at,reduced)
+    g.restore()
+  }
+  if(pet && h.hp && !h.back && h.slot<0){
+    const beat=reduced?0:f.tick*.21
+    g.save()
+    const team=f.basin!.teams[0]
+    const x=team.asset && team.assetSlot<0 ? -55 : -37
+    g.translate(x+Math.sin(beat*.23)*5,-53*TILT+Math.sin(beat*.5)*4)
+    g.scale(1.85,1.85)
+    familiar(g,pet,beat)
+    g.restore()
+  }
+  if(v.latest)unseal(g,v.latest,h,f.tick-v.latest.at,reduced)
+  g.restore()
+}

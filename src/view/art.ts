@@ -238,6 +238,45 @@ export const POSES = [
 ] as const
 export type Pose = (typeof POSES)[number]
 const CELL = 48
+// Rotate one solid pixel weapon at the grip. Keeping the highlight in a
+// single image avoids gaps between adjacent pixels on a diagonal swing.
+const starters=new Map<string, HTMLCanvasElement>()
+function starter(g:Brush, gear:string, side:Side) {
+  const key=gear+side
+  let sheet=starters.get(key)
+  if(!sheet){
+    const a=canvas(32,34)
+    a.translate(16,26)
+    const p={...steel,c:colors[side],l:lights[side]}
+    if(gear==='spear'||gear==='hammer'){
+      rect(a,p['#'],-2,-18,4,25)
+      rect(a,p.b,-1,-17,2,23)
+      rect(a,p.g,-1,-12,2,2)
+      if(gear==='hammer')stamp(a,[
+        '####.......####','#whh#######hhm#','#whhmmmmmmdmmd#','#whmccclcccmdm#',
+        '#whmccgygccmdm#','#whmccclcccmdm#','#whmmddddddmdd#','#hmm#######mdd#','####.......####',
+      ],-8,-20,{...p,y:p.w})
+      else {
+        stamp(a,['...#...','..#w#..','..#wh#..','.#whm#.','#wwhmd#','#whhmd#','.##m##.','..#g#..'],-3,-24,p)
+        stamp(a,['######...','#llcc###.','#ccclllc#','######...'],0,-16,p)
+      }
+    }else if(gear==='axes')stamp(a,axe,-4,-13,p)
+    else if(gear==='greatsword'){
+      stamp(a,['....#....','...#w#...','..#whm#..','.#wwhmd#.'], -4,-24,p)
+      rect(a,p['#'],-3,-20,7,16)
+      rect(a,p.m,-2,-20,5,15)
+      rect(a,p.d,1,-20,2,15)
+      rect(a,p.w,-2,-20,1,15)
+      rect(a,p.h,-1,-20,1,13)
+      rect(a,p.l,0,-13,1,6)
+      stamp(a,['#....###....#','#g###gwg###g#','.##ggglggg##.','...###b###...','.....#b#.....','.....#b#.....','.....#g#.....'], -6,-6,p)
+    }else stamp(a,sword,-4,-13,p)
+    sheet=a.canvas
+    starters.set(key,sheet)
+  }
+  g.drawImage(sheet,-16,-26)
+}
+
 export function drawKnight(
   g: Brush,
   side: Side,
@@ -250,6 +289,7 @@ export function drawKnight(
   era= -1,
   rank = -1,
   issue = 0,
+  custom?: (g: Brush) => void,
 ) {
   const c = colors[side],
     s = darks[side],
@@ -301,7 +341,10 @@ export function drawKnight(
   // atlas for those weapons, but draw a taut string or a shouldered stock.
   if (bow || gun) g.translate(lift ? 8 : pose === 'follow' ? 4 : 6, lift ? -9 : -7)
   else g.translate(lift ? 0 : 6, lift ? -14 : -7)
-  const rotation = lift
+  const starterBlade=hero&&!custom&&!issue&&['sword','greatsword','axes','spear','hammer'].includes(gear)
+  const rotation = starterBlade && gear==='spear' && (lift || attack || pose==='follow')
+    ? (lift ? .93 : attack ? Math.PI*.5 : 1.28)
+    : starterBlade && gear==='hammer' && lift ? -.95 : lift
     ? -0.6
     : pose === 'cut'
       ? 1.48
@@ -316,7 +359,12 @@ export function drawKnight(
               : 0.64
   g.rotate(rotation)
   const metal = issue ? forged(issue) : undefined
-  if (bow) {
+  if (custom) {
+    if (bow) { g.rotate(-rotation); g.translate(8,-5); g.scale(.86,.83) }
+    else g.translate(2,-1)
+    custom(g)
+  } else if (starterBlade) starter(g,gear,side)
+  else if (bow) {
     g.rotate(-rotation)
     g.translate(4, 1)
     const loosed=pose==='follow'||pose==='cut'
@@ -435,8 +483,23 @@ export function drawKnight(
     rect(g, p.g, -5, -13, 11, 1)
   }
   const up = pose === 'guard' || pose === 'bash'
-  if (gear === 'axes') stamp(g, axe, -12, -13, p)
-  else if (bow || pole || magic || gun || gear === 'builder') {
+  if (gear === 'axes' && custom) {
+    g.save()
+    g.translate(-6,-5)
+    g.rotate(-.64)
+    custom(g)
+    g.restore()
+  } else if (gear === 'axes' && starterBlade) {
+    g.save()
+    g.translate(-8,-6)
+    g.scale(-1,1)
+    g.rotate(lift? .1 : attack ? 1.33 : pose==='follow' ? .87 : .56)
+    starter(g,gear,side)
+    rect(g,p['#'],-2,-2,5,5)
+    rect(g,p.m,-1,-1,3,3)
+    g.restore()
+  } else if (gear === 'axes') stamp(g, axe, -12, -13, p)
+  else if (bow || pole || magic || gun || gear === 'builder' || (starterBlade && !up && gear!=='sword')) {
     rect(g, p['#'], -6, -8, 7, 6)
     rect(g, p.c, -5, -7, 5, 4)
     rect(g, p.l, -5, -7, 4, 1)

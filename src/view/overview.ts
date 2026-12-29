@@ -10,9 +10,12 @@ import { RouteAtlas } from '../game/routes'
 import { t, zh } from '../i18n'
 import { suggestedTarget } from '../tactics'
 import { wildPlaces } from '../game/wilderness'
+import type { FrontierTown } from '../game/frontier'
 import { wildAt, wildName, wildReport } from './wildGuide'
 import { chartFire, lit } from './mapFog'
-import { CampaignMap, mapPoints, nearestPoint, targetLabel } from './cartography'
+import { CampaignMap, chartTown, mapPoints, nearestPoint, targetLabel } from './cartography'
+import { cultureName, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
+import { objective } from './expedition'
 import { raidText } from './disruption'
 import { danger } from './guidance'
 import { battleClock, join, pct, say, siteName } from './insight'
@@ -31,6 +34,24 @@ import { blockage, compareRoutes } from './routeText'
 import { sky } from './signals'
 import { missionOutcome, squadComposition, squadState } from './squadHud'
 import './overview.css'
+
+function townReport(f: Frame, s: Side, town: FrontierTown) {
+  const outpost = f.basin!.wilderness?.[town.wild]
+  const claim = !outpost ? objective(f, s, town.site) :
+    outpost.claim >= 0 ? (outpost.claim === s ? say('Our claim ', '我方占领 ') : say('Enemy claim ', '敌方占领 ')) + pct(outpost.progress) :
+    town.owner === s ? '' : join(
+      outpost.guards > 0 && outpost.guards + say(' guards', ' 名守卫'),
+      town.owner < 0 ? say('Hold for 2s', '驻留 2 秒') : say('Hold for 4s', '驻留 4 秒'),
+    )
+  return {
+    label: join(townOwner(town,f.basin?.journey), townRank(town), town.population + say(' residents', ' 人')),
+    benefit: join(cultureName(town), townRole(town) + say(' recruits', '增援'), townTrait(town)),
+    note: f.basin?.journey?.founded===false && town.owner===-1 ?
+      say('Win their pledge · F in a secured square','赢得效忠 · 在安全的广场按 F') :
+      claim || (town.danger ? say('Recruitment paused during battle', '交战时暂停征募') :
+      town.recruits + say(' trained here', ' 人已在此受训')),
+  }
+}
 
 const mapTitle = () => say('Exploration map', '探索地图')
 const button = (name: string, label: string, key?: string) =>
@@ -547,7 +568,8 @@ export class Overview {
     const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)])
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
     const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
-    const report = find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
+    const town = chartTown(v, p.goal.site, find)
+    const report = town ? townReport(f, s, town) : find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
       label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
       benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
       note: say('Both armies can light this beacon independently.', '双方均可独立点燃。')
@@ -565,7 +587,7 @@ export class Overview {
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+    const target = town ? townName(town) : find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
       !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
     const failed = !!p.blocked || (charted && travel && !!route.risk)
@@ -597,8 +619,9 @@ export class Overview {
         ),
       )
     const raid = raidLocations(f, s)
+    const threatened = raid && chartTown(v, raid.target, -1)
     const alert = raid && join(
-      siteName(v, raid.target),
+      threatened ? townName(threatened) : siteName(v, raid.target),
       raid.stage === 'battle' ? say('Reinforce now', '立即增援') :
       raid.stage === 'muster' && raid.origin ? say('Stop the raid at the gold flag', '夺取金旗据点，阻止突袭') :
         say('Intercept the raiders before they arrive', '在敌军抵达前拦截'),

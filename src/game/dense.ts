@@ -138,8 +138,9 @@ const loot = [
   'id',
   'expires',
   'offer',
+  'personal',
 ] as const satisfies readonly (keyof Loot)[]
-const fx = ['x', 'y', 'dir', 'side', 'amount', 'kind'] as const satisfies readonly (keyof Effect)[]
+const fx = ['x', 'y', 'dir', 'side', 'amount', 'kind', 'moment'] as const satisfies readonly (keyof Effect)[]
 const releases = [
   'x',
   'y',
@@ -263,7 +264,7 @@ export function expand<T extends Summary>(s: T & { rows?: number }): T {
     return s
   }
   s.releases = read<Release>(s.releases, releases, RELEASE_LIMIT, 14)
-  s.fx = read<Effect>(s.fx, fx, 96)
+  s.fx = read<Effect>(s.fx, fx, 96, 6)
   b.buildings = unpackPosts(b.buildings)
   b.creatures = unpackCreatures(b.creatures)
   b.zones = read<Zone>(b.zones, zones, 64, 10)

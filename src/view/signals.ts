@@ -1,7 +1,7 @@
 import { type Frame, type Side } from '../game/model'
-import { wildPlaces } from '../game/wilderness'
+import { wildPlaces, wildRecruits } from '../game/wilderness'
 import { settlementRank } from '../game/kingdom'
-import { rankedName, riskColor, spoils } from './wildGuide'
+import { rankedName, riskColor, wildRewardText } from './wildGuide'
 import { wildArt } from './wildArt'
 import { synergyLabel } from '../game/combinations'
 import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
@@ -15,6 +15,7 @@ import { miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
 import { canLeap } from '../game/thunderstep'
 import { company } from './standards'
+import { townName, townTrait, townRole } from './frontierText'
 
 export const sky = (stage: number) => t(worldNames[stage])
 export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
@@ -106,7 +107,7 @@ export class Signals {
     }
     if (f.tick === prev.tick) return
     const empire = v.empire
-    if (empire && empire.towns > 0 && !last.empire?.towns) {
+    if (!v.journey && empire && empire.towns > 0 && !last.empire?.towns) {
       const dynasty = rival(v.worldSeed ?? 0)
       this.stack.push({ kind: 'home', stage, color: '#ffb58a',
         image: thumbnail('outpost', 1, 2, v.teams[1].primary),
@@ -131,7 +132,7 @@ export class Signals {
         this.stack.push({
           kind: 'home', stage, color: '#9cf1b4',
           image: thumbnail(city ? 'citadel' : site.name, this.s, city ? 3 : rank, team.primary),
-          title: join(t(site.name), city ? say('Citadel', '要塞城') : say('Town', '城镇')),
+          title: join(siteName(v, i), city ? say('Citadel', '要塞城') : say('Town', '城镇')),
           line: city ? say('Wounded troops recover here', '附近受伤士兵会自动恢复') :
             v.empire ? say('2nd ram from Era II · Your flag is visible to the enemy', 'II 起可增训冲车 · 敌方已可看到城旗') :
             say('Walls raised · Keep building for a bastion', '城墙竣工 · 继续发展以解锁堡垒'),
@@ -156,8 +157,8 @@ export class Signals {
         v.sites[q.site].owner === this.s && last.sites[q.site].owner !== this.s)
       const q = team.squads[i]
       this.stack.push({ kind: 'home', stage, house: 'ashwick',
-        title: q ? company(i+1) + say(' took ', '占领了') + t(v.sites[q.site].name) : say('Village secured', '村庄已占领'),
-        line: q && canLeap(f.heroes[this.s], q) ?
+        title: q ? company(i+1) + say(' took ', '占领了') + siteName(v, q.site) : say('Village secured', '村庄已占领'),
+        line: q && v.journey?.leap!==false && canLeap(f.heroes[this.s], q) ?
           say('Click ', '点击') + company(i+1) + say(' then Space to join them', '，再按空格降临军旗处') :
           say('Market open at camp · Safe flag stages troops', '主营开市 · 增援可在安全村庄集结') })
     }
@@ -203,12 +204,21 @@ export class Signals {
     for(const [i,d] of (v.wilderness??[]).entries()){
       const p=wildPlaces()[i]
       if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
-      if (p.kind === 'cache' && team.crown) continue // Celebrated over the commander.
+      const town=v.frontier?.towns.find(t=>t.wild===i)
+      if(town){
+        const waiting=f.soloGrowth && this.s===0 ? wildRecruits(p.kind)-(last.wilderness?.[i]?.trained??0) : 0
+        this.stack.unshift({kind:'home',stage,color:'#8fe6ff',image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
+          title:townName(town)+say(' pledged to you','向你效忠'),
+          line:join(townRole(town)+(waiting>0?' × '+waiting:''),townTrait(town))})
+        continue
+      }
+      if (p.kind === 'cache' && (team.crown||v.journey)) continue
       this.stack.unshift({
         kind:'home',stage,color:riskColor(p.kind),
         image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
         title:join(rankedName(p.kind),say('Secured','已获得')),
-        line:spoils(p.kind,d.trained,team.relic?.since===d.at || team.legend?.since===d.at),
+        line:wildRewardText(f,this.s,p.kind,this.s===0 && f.soloGrowth ? undefined : d.trained,
+          team.relic?.since===d.at || team.legend?.since===d.at),
       })
     }
     if(team.fires!==before.fires)
@@ -217,10 +227,10 @@ export class Signals {
     let found=(team.surveyed??0)&~(before.surveyed??0)
     if(found) for(const q of team.squads) if(q?.banner && q.site>=0) found &= ~(1<<q.site)
     if(found){
-      const site=v.sites[Math.floor(Math.log2(found))]
+      const index=Math.floor(Math.log2(found)), site=v.sites[index]
       const relic=(site.name==='ruins'||site.name==='shrine')&&!site.spent&&!team.relic&&!team.legend
       this.stack.push({kind:'home',stage,image:thumbnail(site.name,this.s,0), color:relic?'#ffe182':'#94fce0',
-        title:join(say('Discovered','新发现'),t(site.name)),
+        title:join(say('Discovered','新发现'),siteName(v, index)),
         line:relic?say('Capture this site to claim a relic','占领此地获得奇珍'):
           f.soloGrowth ? say('+8 progress · Tab to send troops','文明进度 +8 · 按 Tab 派兵') :
             say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})

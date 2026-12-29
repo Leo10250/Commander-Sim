@@ -1,16 +1,20 @@
-import type { Packet } from './delivery'
+import type { Decision, Packet } from './delivery'
 import { Battle } from './battle'
-import type { Destination, Scenario } from './content'
+import { deployTrial, type Trial } from './warTrial'
+import type { Destination, Scenario, WorksOrder } from './content'
 import { sendFieldOrder } from './fieldCommand'
 import { thunderstep } from './thunderstep'
-import { STEP, type Army, type Side } from './model'
+import { neutral, STEP, type Army, type Side } from './model'
 import { cleanInput, pack, packSeats } from './wire'
+import type { Find, Slot } from './treasures'
 
 export type Control =
-  | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean }
+  | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial }
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
+  | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
   | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
+  | { type: 'equip'; round: number; slot: Slot; item: Find | null }
   | { type: 'sync' }
 
 export type FieldReply = {
@@ -18,6 +22,7 @@ export type FieldReply = {
   round: number
   result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked'
 }
+export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
 
 let battle: Battle | undefined,
   solo = false,
@@ -25,6 +30,7 @@ let battle: Battle | undefined,
   prev = 0,
   lag = 0
 const last = [0, 0]
+let lastWorks = 0
 function send() {
   if(solo) {
     const data=pack(battle!)
@@ -40,6 +46,8 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'start':
       battle = new Battle(msg.size, msg.round, msg.scenario, msg.solo)
       solo = msg.solo
+      if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) deployTrial(battle,msg.trial)
+      lastWorks = 0
       last.fill(0)
       paused = msg.paused ?? false
       prev = performance.now()
@@ -59,6 +67,23 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       prev = performance.now()
       lag = 0
       break
+    case 'works': {
+      if (!solo || !battle?.basin || !battle.growth || battle.round !== msg.round || msg.id <= lastWorks) return
+      lastWorks = msg.id
+      const hero = battle.heroes[0]
+      const cmd = cleanInput({ ...neutral(), works: msg.works }, true)
+      let result: Decision = cmd?.works ? 'expiredOrder' : 'badOrder'
+      if (paused && battle.outcome === null && hero.life === msg.life && hero.hp && cmd?.works) {
+        // Assign the actual plot and worker, but spend no simulation time.
+        // The next order must see both reservations before it can be sent.
+        battle.basin.command(hero, cmd, hero.dir)
+        battle.basin.refreshWorks(0)
+        result = battle.basin.reply[0] ?? 'ok'
+      }
+      send()
+      self.postMessage({ type: 'works', round: msg.round, id: msg.id, result } satisfies WorksReply)
+      break
+    }
     case 'field': {
       if (!solo || !paused || !battle?.basin || !battle.growth || battle.outcome !== null || battle.round !== msg.round) return
       const action = msg.order
@@ -72,6 +97,12 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       self.postMessage({type: 'field', round: msg.round, result} satisfies FieldReply)
       break
     }
+    case 'equip':
+      if (solo && paused && battle?.basin?.journey && battle.outcome===null && battle.round===msg.round) {
+        battle.basin.journey.treasures.equip(msg.slot,msg.item)
+        send()
+      }
+      break
     case 'sync':
       if (battle) send()
   }

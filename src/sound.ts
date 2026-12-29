@@ -2,7 +2,9 @@ import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
 import {SKILLS} from './game/skillRules'
 import { dist2, type Frame, type Release, type Side } from './game/model'
+import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
+import type { Defeat } from './view/legendMoments'
 
 // Short, procedural combat cues. No external audio files or music are required.
 export class Sound {
@@ -84,6 +86,80 @@ export class Sound {
     source.stop(now + duration)
   }
 
+  private howl(delay:number,pitch:number,strength:number) {
+    const ctx=this.ctx!, start=ctx.currentTime+delay
+    const voice=ctx.createOscillator(),env=ctx.createGain()
+    voice.type='triangle'
+    voice.frequency.setValueCurveAtTime(Float32Array.from(
+      [213,273,358,403,422,431,438,433,432,418,399,355,275,230],v=>v*pitch),start,.82)
+    env.gain.setValueAtTime(.0001,start)
+    env.gain.linearRampToValueAtTime(strength,start+.17)
+    env.gain.linearRampToValueAtTime(strength*.68,start+.48)
+    env.gain.exponentialRampToValueAtTime(.0001,start+.86)
+    voice.connect(env).connect(this.master!)
+    voice.start(start)
+    voice.stop(start+.88)
+  }
+
+  private warSounds(f:Frame,side:Side,since:number) {
+    const cues=f.basin?.journey?.warCues
+    if(!cues)return
+    const heard=new Set<string>()
+    for(const c of cues) {
+      // Emit separate beats on simulation time. Pausing or breaking the
+      // charge silences the rest of the roll.
+      const at=c.kind==='orcDrum'?c.at+Math.floor((f.tick-c.at)/18)*18:c.at
+      if(at<=since || heard.has(c.kind) || dist2(f.heroes[side],c)>650**2 || visibility(f,side,c)!==2)continue
+      heard.add(c.kind)
+      switch(c.kind){
+        case 'wolfHowl':
+          this.howl(0,1,.16)
+          this.howl(.17,1.31,.062)
+          break
+        case 'wolfLeap':
+          this.sweep(520,2450,.18,.19,'noise')
+          break
+        case 'wolfFangs':
+          this.sweep(910,75,.17,.52,'noise')
+          this.sweep(110,53,.19,.18,'triangle')
+          break
+        case 'raidSmoke':
+          this.sweep(1760,260,.51,.39,'noise')
+          break
+        case 'raidTrigger':
+          this.sweep(1900,2180,.16,.15,'triangle')
+          this.sweep(3400,3120,.14,.08,'sine',.06)
+          break
+        case 'raidSnap':
+          this.sweep(4500,220,.14,.64,'noise')
+          this.sweep(2240,1110,.2,.16,'triangle')
+          break
+        case 'raidFlare':
+          this.sweep(490,1790,.41,.28,'noise')
+          this.sweep(520,1540,.32,.09,'sine')
+          break
+        case 'raidBullet':
+          this.sweep(2400,340,.14,.27,'noise')
+          this.sweep(240,83,.1,.14,'triangle')
+          break
+        case 'orcDrum':
+          this.sweep(156,54,.44,.61)
+          this.sweep(341,111,.28,.33,'triangle')
+          this.sweep(1300,175,.21,.38,'noise')
+          break
+        case 'orcRush':
+          this.sweep(140,64,.33,.36,'triangle')
+          this.sweep(950,179,.39,.44,'noise')
+          break
+        case 'orcBrace':
+        case 'orcBreak':
+          this.sweep(790,125,.31,.58,'noise')
+          this.sweep(116,38,.42,.54)
+          break
+      }
+    }
+  }
+
   click() {
     this.sweep(680, 288, 0.08, 0.28, 'triangle')
     this.sweep(5300, 700, 0.07, 0.12, 'noise')
@@ -162,6 +238,24 @@ export class Sound {
   }
   // Short envelopes built from the same procedural sources as our guard
   // and parry cues. A released attack keeps its timbre across a body change.
+  defeat(kind: Defeat) {
+    if (kind === 'veyr' || kind === 'nyx') {
+      this.sweep(3280, 140, .62, .26, 'noise')
+      this.sweep(1240, 107, .77, .16, 'triangle')
+      for (const delay of [.2, .31, .46]) this.sweep(2520, 1990, .21, .095, 'sine', delay)
+      return
+    }
+    const city = kind === 'mountain', landing = city ? .62 : .54
+    this.sweep(city ? 171 : 372, 51, .74, .26, 'sawtooth')
+    this.sweep(city ? 710 : 1510, 120, .65, .38, 'noise')
+    this.sweep(143, 29, .79, .68, 'triangle', landing)
+    this.sweep(1610, 63, .93, .48, 'noise', landing)
+    if (city) for (const delay of [1.03, 1.18, 1.33]) {
+      this.sweep(3600, 210, .33, .22, 'noise', delay)
+      this.sweep(186, 42, .36, .32, 'triangle', delay)
+    }
+  }
+
   private release(e: Release, own: boolean) {
     const v = own ? 1 : 0.61
     const style = shotStyle(e)
@@ -274,6 +368,7 @@ export class Sound {
       this.sweep(970,167,1.1,.115,'noise',delay+.21)
     }
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
+      this.warSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {
         // The chest snaps open and the blades draw out one by one.
@@ -386,9 +481,33 @@ export class Sound {
       this.income = team.gainAt
     }
     if (!live) return
+    // One impact per beat, even if a single cut caught a whole formation.
+    const hits = f.contacts
+    if (hits?.length) {
+      const c = hits.find(k => k.force === 'heavy') ?? hits.find(k => k.hard) ?? hits[0]
+      const heavy = c.force === 'heavy', shaft = c.force === 'arrow'
+      const metal = c.hard || c.force === 'shield' || c.force === 'blade'
+      const v = heavy ? .53 : shaft ? .24 : .34
+      this.sweep(shaft ? 327 : 204, heavy ? 39 : 67, heavy ? .21 : .105, v, 'triangle')
+      this.sweep(metal ? 5300 : 1870, metal ? 850 : 163, shaft ? .052 : .086, v, 'noise')
+      if (metal) this.sweep(c.force === 'blade' ? 3180 : 2360, 1840, .19, .12, 'sine', .011)
+      if (heavy || c.killed) this.sweep(102, 32, .21, .24, 'sine', .031)
+    }
     for (const fx of f.fx) {
       if (dist2(fx, me) > 520 ** 2) continue
       const v = fx.side === self ? 1 : 0.58
+      if (fx.moment === 'egg') {
+        this.sweep(2160, 236, .21, .21, 'noise')
+        this.sweep(153, 73, .19, .36, 'triangle', .11)
+        this.sweep(127, 64, .2, .31, 'triangle', .28)
+        continue
+      }
+      if (fx.moment === 'hatched') {
+        for (const delay of [0, .08, .21]) this.sweep(4120, 350, .085, .35, 'noise', delay)
+        this.sweep(517, 1580, .19, .17, 'triangle', .24)
+        this.sweep(1580, 630, .31, .13, 'triangle', .4)
+        continue
+      }
       switch (fx.kind) {
         case 'dash':
           this.sweep(1100, 135, 0.24, v * 0.57, 'noise')

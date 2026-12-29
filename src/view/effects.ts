@@ -1,8 +1,11 @@
 import { wildEffects } from './wildGuide'
+import { warArt, type WarMotion } from './warArt'
+import { ArtifactDelivery } from './ancient'
 import { drawFires } from './watchfires'
 import {
   AXE,
   CAMPS,
+  CHARGE_PREVIEW,
   CAMP_HP,
   HERO_HP,
   MOVES,
@@ -25,13 +28,15 @@ import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
 import { escapeCue } from './majorFX'
 import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
+import { enemyHealth } from './enemyHealth'
 import { ReleaseLayer } from './releaseArt'
 import { bashFootprint, readyMarks } from './masteryArt'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
 import { say } from './insight'
 import { attackShape } from '../game/weapons'
 import { SKILLS } from '../game/skillRules'
-import { BASH_STYLES, TYPES, type BashStyle } from '../game/content'
+import { BASH_STYLES, TYPES, type BashStyle, type Weapon } from '../game/content'
+import { gather, weaponArc } from './weaponArc'
 import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
 
@@ -39,7 +44,17 @@ const ink = '#101b32',
   gold = '#ffe570',
   red = '#ff4529'
 const tau = Math.PI * 2
-type Active = Effect & { start: number }
+type Active = Effect & { start: number; weapon?: Weapon; crown?: boolean }
+function caption(moment:NonNullable<Effect['moment']>) {
+  switch (moment) {
+    // Their names and the next action already appear in the road journal.
+    case 'egg': case 'hatched': case 'grown': case 'blades': return ''
+    case 'drum': return say('Stampede!','巨象冲锋！')
+    case 'pledge': return say('Town pledged','城镇效忠')
+    case 'council': return say('Council assembled','议会集结')
+    case 'crowned': return say('Crowned','加冕')
+  }
+}
 const notices = ['parry', 'break', 'interrupt', 'perfect', 'tired', 'return', 'horn']
 function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1) {
   g.beginPath()
@@ -62,6 +77,7 @@ export class Effects {
   private items: Active[] = []
   private fxTick = -1
   private releases = new ReleaseLayer()
+  private artifacts = new ArtifactDelivery()
   private shakeUntil = 0
   private feedback:Feedback
   constructor(g: Brush,feedback:Feedback) {
@@ -79,6 +95,7 @@ export class Effects {
     // A repeated snapshot can carry the same Q or horn. Record even
     // the join tick, whose old releases we deliberately skip.
     const live = this.releases.accept(f, now)
+    this.artifacts.accept(f,self,live)
     const duplicate = f.tick === this.fxTick
     this.fxTick = f.tick
     if (!live) {
@@ -87,10 +104,12 @@ export class Effects {
       return
     }
     if (duplicate) return
+    if(f.contacts?.some(c=>c.force==='heavy'||c.force==='shield'))this.shakeUntil=now+90
     for (const e of f.fx) {
-      if ((e.kind === 'hit' && e.side === self) || e.kind === 'parry' || e.kind === 'heavy')
+      if ((e.kind === 'hit' && e.side === self) || (e.kind === 'parry' && !e.moment) || (e.kind === 'heavy' && !f.soloGrowth))
         this.shakeUntil = now + 105
-      this.items.push({ ...e, start: now })
+      const hero=f.heroes[e.side]
+      this.items.push({ ...e, start: now, weapon: !hero.back ? hero.weapon : undefined, crown:!!f.basin?.teams[e.side].crown })
     }
   }
   shake(now: number) {
@@ -106,7 +125,7 @@ export class Effects {
     const danger = mine ? '#fff1a0' : red
     if (h.act === 'bash' && style && isWinding(h)) {
       bashFootprint(g, style, mine, z, true)
-    } else if (h.act === 'heavy' || h.act === 'rush' || h.act === 'windup') {
+    } else if (h.act === 'heavy' || h.act === 'rush' || (h.act === 'windup' && !h.back && h.time >= CHARGE_PREVIEW)) {
       const rush = h.act === 'rush'
       const spec = attackShape(h, rush ? 'rush' : 'heavy')
       const t = h.act === 'windup' ? h.time * 0.9 : rush ? h.time / spec.wind : 0.29 + (0.71 * h.time) / spec.wind
@@ -162,9 +181,16 @@ export class Effects {
   }
 
   private effect(e: Active, ms: number, reduced: boolean, scale: number, seat?: Side) {
+    // Pickups and pledges have their own animations. Reserve the expanding
+    // horn ring for a command the player actually sounded.
+    if(e.moment && e.moment !== 'drum')return
     const g = this.g
     const c = colors[e.side],
       l = lights[e.side]
+    if(e.weapon && (e.kind==='light'||e.kind==='heavy')){
+      weaponArc(g,{...e,weapon:e.weapon},ms,reduced,seat===e.side)
+      return
+    }
     g.save()
     if (seat !== undefined && e.kind === 'bash') {
       // Keep the actual released style through a skipped frame or death.
@@ -326,6 +352,8 @@ export class Effects {
     locate?:Vec,
     inset=false,
     masks?: readonly DOMRectReadOnly[],
+    enemyFeet?: readonly Vec[],
+    motions?: ReadonlyMap<number,WarMotion>,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -334,12 +362,17 @@ export class Effects {
     g.translate(ox, oy)
     g.scale(scale, scale)
     if (f.basin) {
-      drawFires(g,f,me,scale,reduced)
+      if(!f.basin?.frontier)drawFires(g,f,me,scale,reduced)
       wildEffects(g,f,me,scale,reduced,ox,oy,w,h)
+      warArt(g,f,me,reduced)
     }
-    if (f.basin && !inset) this.feedback.draw(g,f,me,scale,reduced)
+    if (f.basin && !inset) {
+      this.feedback.draw(g,f,me,scale,reduced)
+      this.artifacts.draw(g,f,me,reduced)
+    }
     if (f.size)
       for (const s of SIDES) {
+        if(!s && f.basin?.journey?.founded===false)continue
         const camp = CAMPS[s]
         g.save()
         g.translate(camp.x, camp.y * TILT)
@@ -404,7 +437,7 @@ export class Effects {
         }
       }
     if (f.basin) {
-      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset,heroes,masks})
+      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset,heroes,masks,enemyFeet,motions})
       const actor = heroes[me]
       // Auto can retain an aim point at the victim's pre-push position.
       const spent = actor.guide && actor.slot === -1 && f.releases.some(
@@ -451,7 +484,9 @@ export class Effects {
         ? f.basin.teams[side].bashStyle ?? 'standard'
         : undefined
       // Ground targeting is shared. Do not shift a Q with local movement prediction.
-      this.threat(bash ? f.heroes[side] : hero, me === side, scale, bash)
+      if(side===me && f.soloGrowth && !hero.back && (hero.act==='windup' || hero.act==='heavy'))
+        gather(g,hero,!!f.basin?.teams[side].crown,reduced)
+      else this.threat(bash ? f.heroes[side] : hero, me === side, scale, bash)
       const released = f.releases.some(e=>e.side===side && e.slot===hero.slot && e.variant!=='impact')
       if (side === me && !released && !locks[side] && !bash &&
           !['block','dash','stagger','heavy','windup','rush'].includes(hero.act))
@@ -563,15 +598,14 @@ export class Effects {
           '#fffceb',
         )
       } else {
-        g.fillStyle = ink
-        g.fillRect(x - 23, y - 11, 46, 7)
-        g.fillStyle = colors[s]
-        g.fillRect(
-          x - 22,
-          y - 10,
-          (44 * hero.hp) / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : HERO_HP),
-          5,
-        )
+        const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : HERO_HP)
+        if (f.soloGrowth) enemyHealth(g, x, y - 10, 46, life)
+        else {
+          g.fillStyle = ink
+          g.fillRect(x - 23, y - 11, 46, 7)
+          g.fillStyle = colors[s]
+          g.fillRect(x - 22, y - 10, 44 * life, 5)
+        }
         if (x < 16 || x > w - 16 || y < 36 || y > h - 12) {
           const dx = x - w / 2,
             dy = y - h / 2
@@ -613,7 +647,8 @@ export class Effects {
       const damage = e.kind === 'hit'
       if (!damage && !notices.includes(e.kind)) continue
       const age = clamp((now - e.start) / 800, 0, 1)
-      const label = damage ? '−' + e.amount : text(e.kind)
+      const label = damage ? '−' + e.amount : e.moment ? caption(e.moment) : text(e.kind)
+      if (!label) continue
       const x = ox + e.x * scale + (damage ? (Math.cos(e.dir) < 0 ? -30 : 30) : 0)
       const width = label.length * (/[^\x00-\x7F]/.test(label) && !damage ? 9 : 6) + 4
       let y = oy + e.y * TILT * scale - Math.max(48, 39 * scale) - (damage ? 0 : 15)

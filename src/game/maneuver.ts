@@ -208,7 +208,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     u.vx = u.vy = 0
     u.moving = false
     if (u.recovering&&b.recovery.waiting(u))continue
-    if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u)) continue
+    if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u) || b.journey?.war.held(u)) continue
     const k = u.kind,
       spec = TYPES[k]
     const raid = spec.job === 'raid' && k !== 'hunter'
@@ -223,6 +223,15 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const original = hero.post ?? hero
     const assault = !focus && !spec.air ? breach : undefined
     const active = focus ?? (advance ? objective : original)
+    if (!s && b.journey && !u.guard && !u.duty && !u.rotation && !segment?.scout &&
+        (k==='wolfRider'||k==='outrider'||k==='giant')) {
+      // Allow a flanking run while fighting. A recall or running away
+      // from the engagement immediately hands control back to formation.
+      const leaving = segment?.mission==='return' ||
+        (!focus && follow && group.moving && dist2(u,hero)>(group.radius+48)**2)
+      const radius = segment ? 222 : hero.post && !push ? Math.max(group.radius,155) : 330
+      if (b.journey.war.recruit(u,active,advance&&!focus,leaving,radius)) continue
+    }
     let tx = active.x,
       ty = active.y
     if (!focus) {

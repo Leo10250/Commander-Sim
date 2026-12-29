@@ -1,0 +1,281 @@
+import { Container, Sprite, type Texture } from 'pixi.js'
+import { wagonPosition, type FrontierTown, type FrontierWagon, type Traveller } from '../game/frontier'
+import { TILT, clamp, dist2, type Frame, type Side } from '../game/model'
+import { visibility } from '../game/vision'
+import { peopleAtlas, type Job } from './frontierPeople'
+import { journeyAtlas } from './journeyArt'
+
+type Sheet = ReturnType<typeof peopleAtlas>
+type Adventure = ReturnType<typeof journeyAtlas>
+type Pose = Parameters<Sheet['actor']>[1]
+type Draw = (tex: Texture, x: number, y: number, scale: number, opacity?: number,
+  flip?: boolean, angle?: number, stretch?: number, road?: boolean) => void
+const unit = (x: number) => clamp(x, 0, 1)
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+// Projected offsets run along the lanes between the inns, the stalls and
+// the houses in front. New streets open as more homes are occupied.
+const errands: [Job, number, number, number, number][] = [
+  ['porter', -72, 4, 67, 7],
+  ['farmer', 8, 30, 10, 75],
+  ['baker', -47, 69, -9, 84],
+  ['grocer', -13, 46, -8, 12],
+  ['porter', 103, 40, 90, 78],
+  ['farmer', -103, 40, -90, 78],
+  ['baker', -66, 111, -6, 119],
+  ['farmer', 66, 114, 12, 109],
+  ['grocer', 86, -20, 115, -48],
+  ['porter', -86, -20, -115, -48],
+  ['farmer', 133, 94, 92, 89],
+  ['baker', -133, 94, -92, 89],
+  ['porter', -4, 131, -9, 66],
+]
+
+function residents(t: FrontierTown, tick: number, px: number, py: number, z: number, quiet: boolean,
+  a: Sheet, draw: Draw) {
+  const age = tick - t.alarm
+  const size = z * 1.17
+  for (const side of [-1, 1])
+    draw(side < 0 ? a.stump : a.forge, px + side * 58 * z, py - 6 * z, size)
+  if (!t.population || (t.danger && age > 108)) return
+  const orcs = t.culture === 'orc'
+  const count = Math.min(t.population, 8 + t.rank * 3, 5 + Math.floor(t.population / 4), errands.length + 4)
+  // While taking shelter remember where each person was when the alarm
+  // sounded, even if the camera first arrives partway through a retreat.
+  const now = t.danger ? t.alarm : tick
+  const opening = t.alarm > 0 && !t.danger && age < 142
+  const market = (now + t.id * 131 + 48) % 456
+  for (let i = 0; i < count; i++) {
+    let x: number, y: number, job: Job, flip: boolean, pose: Pose
+    const beat = now + t.id * 39 + i * 101
+    let step = Math.floor(beat / 8) % 4
+    if (i < 2) {
+      const left = i === 0, pulse = beat % (left ? 82 : 61)
+      x = left ? -73 : 73
+      y = -9
+      flip = !left
+      job = left ? orcs ? 'orc' : 'logger' : 'smith'
+      pose = 'work'
+      step = pulse < 21 ? 0 : pulse < 32 ? 1 : pulse < 42 ? 2 : 3
+      if (!quiet && !t.danger && !opening && pulse >= 32 && pulse < 52) {
+        const u = (pulse - 32) / 20
+        for (const d of [-1, 0, 1])
+          draw(left ? a.chip : a.spark, px + ((left ? -58 : 58) + u * d * 15) * z,
+            py - (13 + (1 - Math.abs(d) * .42) * 19 * Math.sin(Math.PI * u)) * z, z, 1 - u)
+      }
+    } else if (i < 4) {
+      // The pair meet in front of the stalls. The baker carries the same
+      // basket home that the grocer delivered, with payment going back.
+      const left = i === 2
+      const distance = unit(Math.min(market, 356 - market) / 128)
+      const waiting = distance === 1, home = market > 356
+      x = (left ? -1 : 1) * mix(50, 10, distance)
+      y = mix(64, 56, distance)
+      flip = market <= 228 || home ? !left : left
+      job = orcs && !left ? 'orc' : left ? 'grocer' : 'baker'
+      const carrying = left ? market < 152 : market >= 188 && !home
+      pose = carrying ? 'loaded' : waiting ? 'greet' : 'walk'
+      if (waiting || home) step = waiting ? Math.floor(now / 16) % 2 : 0
+      if (left && !t.danger && !opening && market >= 152 && market < 188) {
+        const u = (market - 152) / 36
+        draw(a.fruit, px + mix(-6, 6, u) * z, py + (53 - Math.sin(u * Math.PI) * 6) * z, size)
+        draw(a.coin, px + mix(7, -7, u) * z, py + (46 - Math.sin(u * Math.PI) * 19) * z, size)
+      }
+    } else {
+      const [role, x1, y1, x2, y2] = errands[i - 4]
+      job = orcs && i % 3 !== 0 ? 'orc' : role
+      const span = Math.hypot(x2 - x1, y2 - y1)
+      const time = beat % (2 * span + 86), outgoing = time < span + 43
+      const travel = outgoing ? time : 2 * span + 43 - time
+      const u = unit(travel / span)
+      x = mix(x1, x2, u)
+      y = mix(y1, y2, u)
+      flip = outgoing === (x1 > x2)
+      pose = outgoing ? 'loaded' : 'walk'
+      if (u === 0 || u === 1) step = 0
+    }
+
+    let opacity = 1
+    if (t.danger || opening) {
+      const side = x < 0 ? -1 : 1
+      const front = t.rank >= 2 && y > 64
+      const doorX = side * (!front && t.rank >= 1 && Math.abs(x) >= 88 ? 108 : 65)
+      const doorY = front ? 95 : Math.abs(doorX) > 80 ? 24 : -28
+      const start = i * 2
+      const travel = unit((age - start) / (t.danger ? 66 : 108))
+      const sheltered = t.danger ? travel : 1 - travel
+      if (sheltered >= 1) continue
+      if (sheltered > 0) {
+        opacity = unit((1 - sheltered) * 4)
+        flip = t.danger ? x > doorX : x < doorX
+        x = mix(x, doorX, sheltered)
+        y = mix(y, doorY, sheltered)
+        pose = t.danger ? 'flee' : 'walk'
+        step = Math.floor((tick + i * 4) / (t.danger ? 5 : 9)) % 4
+      }
+    }
+    draw(a.actor(t.orcs ? 'orc' : job, pose, quiet ? 0 : step), px + x * z, py + y * z, size, opacity, flip)
+  }
+}
+
+function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: number,
+  ox: number, oy: number, z: number, quiet: boolean, a: Sheet, draw: Draw, art?: Adventure) {
+  const dx = Math.cos(w.dir), dy = Math.sin(w.dir)
+  const p=wagonPosition(w,to,tick), {near,ahead}=p, traveled=Math.sqrt(dist2(w,from))
+  const x = ox + p.x * z, y = oy + p.y * TILT * z
+  const facing = Math.abs(dx) < .48 ? Math.sign(dy) : 0
+  const team = a.teams[facing + 1]
+  const flip = dx < 0 && !facing
+  const stride = quiet || w.stopped ? 0 : Math.floor((traveled + ahead) / 5) % 4
+  const alpha = unit(Math.min(near - ahead, traveled + ahead) / 45)
+  const scale = z * 1.42
+  const angle = Math.atan2(dy * TILT, dx)
+  const hx = Math.cos(angle) * (facing ? 25 : 36) * scale
+  const hy = Math.sin(angle) * (facing ? 25 : 36) * scale
+  if (!quiet && !w.stopped && z > .48) for (let i = 0; i < 4; i++) {
+    const u = ((tick + i * 9) % 36) / 36
+    const spread = (i % 2 ? -1 : 1) * z * 8
+    draw(a.dust, x - hx * u - spread * dy, y - hy * u + spread * dx - u * z * 7,
+      z * (.8 + u), alpha * (1 - u) * .82)
+  }
+  draw(a.shaft, x + hx * .5, y + hy * .5 - 8 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
+  const cart = () => draw(team[w.kind][stride], x, y, scale, alpha, flip)
+  if (hy >= 0) cart()
+  draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
+  if (hy < 0) cart()
+  if (w.flight && art) {
+    draw(art.pennant, x, y - scale * (stride % 2), scale, alpha, flip)
+    if (!quiet && w.stopped) {
+      const pulse = (tick % 72) / 72
+      draw(a.spark, x + (flip ? 14 : -14) * scale, y - 45 * scale, scale * 1.44, Math.sin(Math.PI * pulse))
+    }
+  }
+}
+
+function traveller(u: Traveller, tick: number, x: number, y: number, z: number,
+  quiet: boolean, art: Adventure, sheet: Sheet, draw: Draw) {
+  const age = tick - u.hit
+  const striking = !quiet && u.target && age >= 0 && age <= 20
+  const dx = u.target ? u.target.x - u.x : 0, dy = u.target ? (u.target.y - u.y) * TILT : 0
+  const angle = striking ? Math.atan2(dy, dx) : u.dir
+  const mounted = u.role === 'rider'
+  const scale = z * (mounted ? 1.18 : u.role === 'warden' ? 1.21 : 1.4)
+  const team = art.teams[u.side + 1]
+  const frames = u.role === 'guard' && u.name === 'Mara' ? team.mara :
+    u.role === 'wanderer' ? art.wanderers[u.id % art.wanderers.length] : team[u.role]
+  const step = Math.floor((tick + u.id * 5) / (mounted ? 6 : 8)) % 4
+  const pose = striking ? (age < 12 ? 5 : 6) : u.moving && !quiet ? step : 4
+  const reach = striking ? 10 * z * Math.sin((age + 4) / 24 * Math.PI) : 0
+  draw(frames[pose], x + reach * Math.cos(angle), y + reach * Math.sin(angle), scale, 1, Math.cos(angle) < 0)
+  if (striking && age < 15) {
+    const v = age / 15
+    const range = z * Math.min(39, Math.hypot(dx, dy)) * (.7 + .3 * v)
+    draw(art.arc, x + Math.cos(angle) * range, y + Math.sin(angle) * range - 15 * z,
+      scale, 1 - v, false, angle + (v - .25) * .85, scale)
+    for (let i = -1; i <= 1; i++) {
+      const a = angle + i * 1.24
+      draw(sheet.spark, x + (dx + Math.cos(a) * 19 * v) * z,
+        y + (dy - 14 + Math.sin(a) * 19 * v) * z, scale, 1 - v)
+    }
+  }
+  if (u.hp < u.max && z >= .54) {
+    const w = 22 * z * u.hp / u.max
+    draw(art.track, x, y + 6 * z, 4 * z, 1, false, 0, 24 * z)
+    draw(art.health, x - 11 * z + w / 2, y + 6 * z, 2 * z, 1, false, 0, w)
+  }
+}
+
+// The ruts sit beneath the architecture. The people and wagons are in
+// front of the town, but never cover a soldier or a player in combat.
+export class FrontierLife extends Container {
+  readonly roads = new Container()
+  private sheet?: Sheet
+  private journey?: Adventure
+  private used = 0
+  private laid = 0
+  private draw: Draw = (tex, x, y, scale, opacity = 1, flip = false, angle = 0, stretch = 0, road = false) => {
+    const pool = road ? this.roads : this
+    const i = road ? this.laid++ : this.used++
+    let sprite = pool.children[i] as Sprite | undefined
+    if (!sprite) {
+      sprite = new Sprite()
+      pool.addChild(sprite)
+    }
+    sprite.visible = true
+    sprite.texture = tex
+    sprite.anchor.set(.5, stretch ? .5 : .75)
+    sprite.position.set(Math.round(x), Math.round(y))
+    sprite.rotation = angle
+    sprite.alpha = opacity
+    sprite.scale.set(stretch || (flip ? -scale : scale), scale)
+  }
+
+  update(f: Frame, me: Side, ox: number, oy: number, z: number, width: number, height: number, quiet: boolean) {
+    const world = f.basin?.frontier
+    this.visible = this.roads.visible = !!world
+    if (!world) return
+    const a = this.sheet ??= peopleAtlas()
+    const journey = f.basin?.journey
+    const art = journey ? (this.journey ??= journeyAtlas()) : undefined
+    this.used = this.laid = 0
+    const visible = (x: number, y: number, pad: number) =>
+      x >= -pad && x <= width + pad && y >= -pad && y <= height + pad
+    for (const [from, to] of world.roads) {
+      const start = world.towns[from], end = world.towns[to]
+      const dx = end.x - start.x, dy = (end.y - start.y) * TILT
+      const angle = Math.atan2(dy, dx)
+      const distance = Math.hypot(dx, dy)
+      const count = Math.ceil(distance / 47)
+      for (let i = 0; i < count; i++) {
+        const u = (i + .5) / count
+        const x = ox + (start.x + u * dx) * z, y = oy + (start.y * TILT + u * dy) * z
+        if (visible(x, y, 36 * z) && (!journey || visibility(f, me,
+          { x: start.x + u * dx, y: start.y + u * dy / TILT })))
+          this.draw(a.roads[(from + i) % 3], x, y, z, .91, false, angle, (distance / count + 2) * z / 48, true)
+      }
+    }
+    for (const t of world.towns) {
+      const x = ox + t.x * z, y = oy + t.y * TILT * z
+      if (visible(x, y, 200 * z) && visibility(f, me, t) === 2)
+        residents(t, f.tick, x, y, z, quiet, a, this.draw)
+    }
+    if (journey && art) {
+      const age = f.tick - journey.foundedAt
+      const sites = [journey.home]
+      if (journey.founded && world.towns[journey.town]) sites.push(world.towns[journey.town])
+      for (const site of sites) {
+        const x = ox + site.x * z, y = oy + site.y * TILT * z, light = visibility(f, me, site)
+        if (!light || !visible(x, y, 200 * z)) continue
+        if (!journey.founded) this.draw(art.gate, x, y, z * 1.58)
+        if (quiet || light !== 2) continue
+        if (!journey.founded) {
+          for (let i = 0; i < 6; i++) {
+            const phase = (f.tick / 154 + i * .37) % 1
+            this.draw(art.glint, x + Math.sin(i * 5 + phase) * 53 * z,
+              y + (13 - 104 * phase) * z, z, Math.sin(phase * Math.PI))
+          }
+        } else if (age < 104) {
+          for (let i = 0; i < 42; i++) {
+            const phase = unit((age - i % 7 * 4) / 76)
+            const side = Math.sin(i * 2.4)
+            this.draw(i % 2 ? art.glint : a.spark, x + 150 * z * phase * side,
+              y - (25 + Math.sin(phase * 3.1) * (66 + i % 5 * 24)) * z,
+              z * 1.7, Math.sin(phase * Math.PI))
+          }
+        }
+      }
+    }
+    for (const w of world.wagons) {
+      if (!visible(ox + w.x * z, oy + w.y * TILT * z, z * 94) || visibility(f, me, w) !== 2) continue
+      caravan(w, world.towns[w.from], world.towns[w.to], f.tick, ox, oy, z, quiet, a, this.draw, art)
+    }
+    if (art && world.folk) for (const u of world.folk) {
+      const x = ox + u.x * z, y = oy + u.y * TILT * z
+      if (u.hp <= 0 || !visible(x, y, 86 * z) || visibility(f, me, u) !== 2) continue
+      traveller(u, f.tick, x, y, z, quiet || !!u.target && visibility(f, me, u.target) !== 2,
+        art, a, this.draw)
+    }
+    for (let i = this.used; i < this.children.length; i++) this.children[i].visible = false
+    for (let i = this.laid; i < this.roads.children.length; i++) this.roads.children[i].visible = false
+  }
+}

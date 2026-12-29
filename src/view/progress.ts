@@ -12,7 +12,7 @@ import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
 import { ECONOMY, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type TeamView } from '../game/content'
 import { lineageOptions } from '../game/lineage'
-import { nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
+import { canBuild,nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
 import { CAMPS, MID, clamp, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { progressText, worldNames } from './basinFX'
@@ -190,9 +190,13 @@ export class Progress {
   }
   private compare(f:Frame) {
     const box=this.element('#survey'), v=f.basin!, s=this.me, h=f.heroes[s]
+    const edit=this.element('[data-act=edit]')
+    if (!canBuild(v,s)) {
+      box.hidden=edit.hidden=true
+      return
+    }
     const team=v.teams[s], focus=team.focus, editing=team.editing
     const index=editing>=0 ? editing : nearEdit(v,s,h)
-    const edit=this.element('[data-act=edit]')
     edit.hidden=index<0 || !h.hp
     if(!edit.hidden) {
       const current=v.buildings[index]
@@ -224,7 +228,8 @@ export class Progress {
   update(f:Frame) {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
     const siege = this.breach.update(f,s)
-    const opening=f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
+    const works=canBuild(v,s)
+    const opening=works && f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
     this.put('.mission span',siege ?? (team.sightedAt!==undefined ? winText() : opening ?
       say('B · Build / G · Home guard','B · 建造 / G · 调整驻军') :
       say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营')))
@@ -244,7 +249,7 @@ export class Progress {
     const building=v.buildings.find(b=>b.owner===s && !b.vacant && (b.upgrade || b.hp&&b.progress<1))
     const loot=v.loot.find(l=>l.owner===s)
     const work=building ? join(building.span !== undefined && '№' + (building.span + 1), workText(f,building)) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
-    this.put('#project',work)
+    this.put('#project',works ? work : '',true)
     this.element('#project').dataset.office=building?'near/'+building.site+'/service/'+v.buildings.indexOf(building):'open'
     const show=team.phase>0&&(fresh(f.tick,team.advanceAt,720) || fresh(f.tick,team.chosenAt??0,720))
     const roll=show&&census(f,s)
@@ -264,7 +269,7 @@ export class Progress {
       help?say('Critical · Lead to ','濒危 · 带回')+t(help.kind)+say(' · 2 Hold',' · 按 2 驻守'):say('Critical · 1 Regroup behind infantry','濒危 · 按 1 集结，步兵掩护')) :
       lost?say(`Heavy losses · ${a.losses} in 15s · 1 regroups the main force`,`战损严重 · 15 秒损失 ${a.losses} 人 · 按 1 集结主力`):''
     const interrupted=team.aid.interrupt>=0&&f.tick-team.aid.interrupt<180 && team.aid.interrupt>this.lastInitial
-    const message=alert||endangered||interrupted||v.event&&!localEncounter(v.event.name)||this.root.classList.contains('constructing')?'':guidance.suggest(f,s)
+    const message=!works||alert||endangered||interrupted||v.event&&!localEncounter(v.event.name)||this.root.classList.contains('constructing')?'':guidance.suggest(f,s)
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
     this.put('#stage',join(say('World ','世界 ')+(v.stage+1),t(worldNames[v.stage])))
@@ -300,9 +305,9 @@ export class Progress {
     const raid=crossing&&join(say('Enemy at the ferry','敌军渡河'),enemy.ferry?Math.ceil(enemy.ferry)+t('sec'):say('Gathering','集结中'),say('Contest flag','争夺渡口'))
     this.element('#threatened').dataset.office=threatened?'near/'+threatened.site+'/service/'+v.buildings.indexOf(threatened):raid?'near/3':'supply'
     const lava=threatened&&ev?.name==='eruption'&&ev.active&&ev.points.some(p=>dist2(p,threatened)<210**2)
-    this.put('#threatened',threatened?join('! '+siteName(v,threatened.site),t(threatened.kind),threatened.down>0?t('disabled'):pct(threatened.hp/threatened.max),
+    this.put('#threatened',!works?'':threatened?join('! '+siteName(v,threatened.site),t(threatened.kind),threatened.down>0?t('disabled'):pct(threatened.hp/threatened.max),
         lava?say('Avoid lava','避开熔岩'):say('Defend','速援')):raid?raid:rally?join(siteName(v,team.rally),say('Unsafe · Z routes','受阻 · Z 看改道')):'',true)
-    const nextPoint=team.focus
+    const nextPoint=works && team.focus
     this.element('.context').hidden=!nextPoint || !h.hp
     if(nextPoint) {
       const hint=preview(f,s,nextPoint)
@@ -353,7 +358,7 @@ export class Progress {
       const count=this.element('.team.'+(s?'red':'blue')+' .rate')
       count.classList.remove('flash')
       requestAnimationFrame(()=>count.classList.add('flash'))
-    } else if(continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
+    } else if(works && continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
       this.showResult=say('Reserves empty · Recruiting · Build training camps for faster recovery','预备兵耗尽 · 正在征募新兵，建造训练营可加速')
       this.resultUntil=f.tick+215
     }

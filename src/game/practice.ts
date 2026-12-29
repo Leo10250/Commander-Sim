@@ -204,7 +204,7 @@ export class Practice {
     )
     const emergency =
       !!invader && (g.exposed[1] || g.camps[1] < CAMP_HP * 0.68 || nearHome(h) || enemies < 2)
-    const found=seen.known(enemy)
+    const found=!b.wandering(0) && seen.known(enemy)
     const finishing = found && g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
     const major = b.units(1)[t.major]
     const hurt = !!major?.hp && major.hp < TYPES[major.kind].hp * 0.36
@@ -449,6 +449,19 @@ export class Practice {
       }
       if (prior || this.resting || this.state === 'siege') return
       const warning = b.event && !b.event.active && majorEvent(b.event.name)
+      // Market squares are public. Dispatch a real company to settle
+      // the frontier, even while the commander explores somewhere else.
+      if (b.frontier && !warning && b.strengths[1]>=16) {
+        const distance = (p:Vec) => Math.min(dist2(p,h),dist2(p,CAMPS[1]))
+        const target = b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 &&
+          distance(q)<3000**2 && (q.culture!=='orc' || b.strengths[1]>=28))
+          .sort((a,c)=>distance(a)-distance(c))[0]
+        if (target) {
+          cmd.dispatch={x:target.x,y:target.y,slot:1,share:b.strengths[1]<28?50:30,op:'create'}
+          this.lastSquad=tick
+          return
+        }
+      }
       if (!this.empire && !warning && seen.known(enemy) && tick - this.lastRaid > this.dynasty.raid * sec) {
         const raid = planRaid(b, 1, this.atlas)
         if (raid && seen.live(raid)) {

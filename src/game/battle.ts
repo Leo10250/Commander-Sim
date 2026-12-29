@@ -46,6 +46,7 @@ import {
   homeSign,
   type Action,
   type Army as ArmySize,
+  type Contact,
   type Effect,
   type Fighter,
   type FxKind,
@@ -135,6 +136,7 @@ export class Battle {
   readonly camps: Pair<number> = [CAMP_HP, CAMP_HP]
   readonly exposed: Pair<boolean> = [false, false]
   readonly fx: Effect[] = []
+  readonly contacts: Contact[] = []
   readonly feed = new ReleaseFeed()
   readonly releases = this.feed.items
   readonly size: ArmySize
@@ -156,7 +158,7 @@ export class Battle {
     this.size = size
     this.round = round
     if (scenario && size) configureWorld(scenario.seed)
-    this.army = new Army(size, !!scenario && !!size, this.growth)
+    this.army = new Army(size, !!scenario && !!size, this.growth, !!scenario?.adventure && this.soloGrowth)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
     if (scenario && size) this.basin = new Basin(this, scenario)
   }
@@ -216,7 +218,16 @@ export class Battle {
       if (index < 0) return
       this.fx.splice(index, 1)
     }
-    this.fx.push({ kind, side, x: Math.round(at.x), y: Math.round(at.y), dir, amount })
+    const effect: Effect = { kind, side, x: Math.round(at.x), y: Math.round(at.y), dir, amount }
+    this.fx.push(effect)
+    return effect
+  }
+
+  // Keep the existing flash and sound without calling every milestone
+  // a battle horn or mistaking a stolen egg for a successful parry.
+  signal(at: Vec, moment: NonNullable<Effect['moment']>) {
+    const effect = this.emit(moment === 'egg' ? 'parry' : 'horn', 0, at)
+    if (effect) effect.moment = moment
   }
 
   private spend(h: Fighter, amount: number) {
@@ -317,6 +328,7 @@ export class Battle {
       body.struckAt=this.tick
       damage=this.basin.fight.defend(body,damage,from,!!strike,def)
     }
+    if(!def.side && hostile && this.basin?.journey) damage=this.basin.journey.treasures.struck(damage) ?? damage
     def.hp = Math.max(0, def.hp - damage)
     if(!def.hp && def.slot>=0 && this.basin)
       this.army.troops[def.side][def.slot].defeatedBy = aggressor(from,def.side)
@@ -597,7 +609,8 @@ export class Battle {
     if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
       h.horn = cooldown('horn',h)
       h.buff = SKILLS.hornDuration
-      this.emit('horn', h.side, h)
+      if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
+      else this.emit('horn', h.side, h)
     }
 
     if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')
@@ -683,7 +696,15 @@ export class Battle {
       }
     }
     if (h.act === 'windup') {
-      if (h.back || !(held & Button.attack)) this.light(h)
+      // A release and the next press can both arrive within one worker
+      // step. The new edge ends the prior tap even if the button is down.
+      const retapped = h.time > 0 && !!(press & Button.attack)
+      if (h.back || retapped || !(held & Button.attack)) {
+        const drawn = h.time
+        this.light(h)
+        // Count time already spent lifting the weapon toward its swing.
+        if (this.soloGrowth && !h.back) h.time = Math.min(drawn, MOVES.light.wind - 2 * STEP)
+      }
       else if (h.time >= CHARGE_TIME) {
         if (this.spend(h, STAMINA.heavy)) change(h, 'heavy')
         else this.light(h)
@@ -748,6 +769,14 @@ export class Battle {
       h.downs++
       h.back = RETURN_TIME
       this.emit('defeat', s, h)
+      if (this.basin?.wandering(s)) {
+        // Companions keep fighting as themselves. The adventurer regains
+        // consciousness nearby instead of borrowing a soldier's body.
+        h.back = 2.5
+        h.moving = false
+        change(h, 'dead')
+        return
+      }
     } else if (h.slot >= 0) {
       const dead = this.army.troops[s][h.slot]
       dead.x = h.x
@@ -839,13 +868,15 @@ export class Battle {
       { x: home.x, y: home.y - 175 },
       { x: home.x, y: home.y + 175 },
     ]
+    const wandering = this.basin?.wandering(side)
     const where =
+      (wandering ? this.basin?.journey?.respite(h) : undefined) ??
       this.basin?.returnPoint(side) ??
       candidates.find((p) => forward * (p.x - MID.x) < 120 && safe(p)) ??
       candidates.at(-1)!
     h.x = where.x
     h.y = where.y
-    h.invuln = 1.2
+    h.invuln = wandering ? 3 : 1.2
     h.hp = HERO_HP
     h.parry = 0
     h.stamina = 100
@@ -1021,8 +1052,10 @@ export class Battle {
           : 0
     for (const s of [first, foe(first)]) {
       const h = this.heroes[s]
-      if (h.act === 'dash' && h.time >= dashTime && h.time - STEP < dashTime)
+      if (h.act === 'dash' && h.time >= dashTime && h.time - STEP < dashTime) {
         this.basin?.fight.dashSlash(h)
+        if (!s) this.basin?.journey?.treasures.dodge()
+      }
       if (!isStrike(h.act)) continue
       const wind = h.wind??MOVES[h.act].wind
       if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
@@ -1037,7 +1070,7 @@ export class Battle {
           switched |= 1 << s
         } else if (
           h.hp <= 0 &&
-          (h.act !== 'dead' || (this.basin ? this.basin.onGround(s) : this.army.count(h)) > 0)
+          (h.act !== 'dead' || (!this.basin?.wandering(s) && (this.basin ? this.basin.onGround(s) : this.army.count(h)) > 0))
         ) {
           this.takeover(h)
           switched |= 1 << s
@@ -1080,6 +1113,7 @@ export class Battle {
       // Keep squad previews consistent with losses, transfers and waves on
       // this very step, including a terminal step between flag samples.
       this.basin.teams[s].ground = this.basin.onGround(s)
+      if (this.basin.wandering(s)) continue
       this.basin.disruption.settle(s)
       if (!this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
     }
@@ -1101,6 +1135,7 @@ export class Battle {
       chops: this.army.chops,
       outcome: this.outcome,
       fx: this.fx.splice(0),
+      ...(this.contacts.length ? {contacts:this.contacts.splice(0)} : {}),
       releases: this.releases,
       count: [count(0), count(1)],
       reserves: this.army.reserves,

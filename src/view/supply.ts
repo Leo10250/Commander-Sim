@@ -32,6 +32,7 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
   const base = baseLimit(team.era), bonus = team.cap - base
   const unused = FIRST_LIMIT - m.entered, unlocked = base - m.entered
   const maximum = yard ? FIRST_BATCH : FIRST_REDUCED
+  const starting=f.basin?.journey && !s?0:FOUNDERS
   const due = !unlocked ? (unused ? say('Next era', '下个时代') : say('Complete', '扩军完毕'))
     : f.count[s] >= team.cap ? say('At cap', '达到上限')
     : team.supply.rear === 'blocked' ? say('No safe exit', '无安全出口')
@@ -51,7 +52,7 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
     ${row(say('Base cap ', '基础上限 ') + base, t('training') + ' +' + bonus)}
     ${f.count[s] > team.cap ? '<p class="halt">' + say('Above cap · Troops stay, arrivals wait', '超过上限 · 保留现役，暂停扩军与补员') + '</p>' : ''}
     ${!yard ? '<p class="halt">' + say('Yard down · Both limits reduced', '集结场停用 · 扩军与补员上限降低') + '</p>' : ''}
-    <header class="first-arrivals">${t('firstArrivals')}<span>${say('Start ', '开局 ') + FOUNDERS + ' +' + (m.entered - FOUNDERS)}</span></header>
+    <header class="first-arrivals">${t('firstArrivals')}<span>${say('Start ', '开局 ') + starting + ' +' + (m.entered - starting)}</span></header>
     ${row(say('Unfielded ', '尚未入伍 ') + unused, join(say('Unlocked ', '已解锁 ') + unlocked, say('Staged ', '待发 ') + m.staged))}
     ${row(say('Free at home ≤', '主营扩军 ≤') + maximum + ' / ' + seconds(FIRST_PERIOD / 60), due)}
     ${m.at ? row(lastAt(m.at), last) : ''}

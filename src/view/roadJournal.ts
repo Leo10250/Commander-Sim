@@ -1,0 +1,300 @@
+import { TILT, dist2, type Frame, type Vec } from '../game/model'
+import { PLEDGE_RADIUS } from '../game/journey'
+import { councilHint, road, distance } from './trails'
+import { visibility } from '../game/vision'
+import { realmName, townName } from './frontierText'
+import { say } from './insight'
+import { pennant } from './standards'
+import './roadJournal.css'
+
+const arms = {
+  fireDrake: ['#a73834','#ffb44d',['..#....','..##...','..###..','#.###.#','#######','.#####.','..###..']],
+  spellblade: ['#5f3da0','#ddb8ff',['...#...','..###..','...#...','...#...','#######','...#...','..###..']],
+  wolfRider: ['#25568f','#94efff',['#.....#','##...##','#######','#.###.#','.#####.','..#.#..','...#...']],
+  orcHunter: ['#18604d','#acf376',['#.....#','.##.##.','..###..','#..#..#','##.#.##','.#####.','...#...']],
+  demolisher: ['#84283a','#ffc45a',['...###.','..###..','.###...','######.','..###..','..##...','.#.....']]
+} as const
+
+// A town keeps its original buildings. Hang the company's colours by
+// the road so the founding story remains readable from the battlefield.
+function heraldry(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean){
+  const j=f.basin!.journey!, towns=f.basin!.frontier!.towns
+  const armsKey=j.schools[0] as keyof typeof arms
+  const seal=arms[armsKey]
+  if(!seal || !j.pledged.length)return
+  const [silk,trim,motif]=seal
+  for(const i of j.pledged){
+    const town=towns[i], p=screen(town)
+    if(p.x < -330*z || p.x>innerWidth+330*z || p.y < -230*z || p.y>innerHeight+230*z)continue
+    g.save()
+    g.translate(Math.round(p.x-109*z),Math.round(p.y+87*z))
+    g.scale(z*1.52,z*1.52)
+    const ink='#141629'
+    g.fillStyle=ink;g.fillRect(-2,-56,5,56);g.fillRect(-13,-51,27,4)
+    g.fillStyle='#f3a84e';g.fillRect(0,-55,2,55);g.fillRect(-12,-50,25,2)
+    g.fillStyle='#fff4b0';g.fillRect(-1,-55,4,4)
+    const a=reduced?0:Math.sin(f.tick/15+i)
+    for(let x=-9;x<=9;x++){
+      const dy=Math.round(a*(x+9)/11)
+      g.fillStyle=ink;g.fillRect(x,-48+dy,1,32-Math.abs(x))
+      g.fillStyle=trim;g.fillRect(x,-47+dy,1,30-Math.abs(x))
+      if(Math.abs(x)<8){g.fillStyle=silk;g.fillRect(x,-46+dy,1,26-Math.abs(x))}
+    }
+    for(let y=0;y<7;y++)for(let x=0;x<7;x++)if(motif[y][x]==='#'){
+      g.fillStyle=y<3?'#fffbdb':trim
+      g.fillRect(x*2-7,y*2-43+Math.round(a*(x+1)/6),2,2)
+    }
+    g.restore()
+  }
+  const age=f.tick-j.foundedAt
+  if(!j.founded || age>170 || !f.heroes[0].hp)return
+  const p=screen(f.heroes[0])
+  g.save()
+  g.globalAlpha=Math.min(1,(170-age)/35)
+  g.translate(Math.round(p.x),Math.round(p.y-58*z-(reduced?0:30*Math.max(0,1-age/55)**2)))
+  g.scale(z*2,z*2)
+  const crest=['.....y.....','....ywy....','y....y....y','yy..yyy..yy','.yyyyyyyyy.','.yysyyyssy.','.yyyyyyyyy.','..wwwwwww..']
+  for(const border of [true,false])for(let i=0;i<crest.length;i++)for(const [x,c] of [...crest[i]].entries())if(c!=='.'){
+    g.fillStyle=border?'#28192f':c==='s'?silk:c==='y'?'#ffbe3e':'#fffbe1'
+    const d=Number(border)
+    g.fillRect(x*2-11-d,i*2-18-d,2+2*d,2+2*d)
+  }
+  g.restore()
+}
+
+function journal(f:Frame, trail?:string[]){
+  const v=f.basin!, j=v.journey!, {towns,escape,news}=v.frontier!
+  const seat=towns[j.town], name=seat?townName(seat):say('the old fort','旧要塞')
+  const {dragon:d,regalia:r}=j
+  const q=j.discoveries.includes('drum')?v.frontier!.horde:undefined
+  const mark=q?.charge??(q?.crush && f.tick<q.crush.at ? q.crush : undefined)
+  if(q && mark && f.heroes[0].hp){
+    const beast=v.creatures.find(m=>m.id===q.mountain)
+    const steps=beast && q.charge ? distance(road(beast,mark,v.freeze)) : 0
+    const danger=dist2(f.heroes[0],mark)<205**2
+    const call=steps>6?say('Old Mountain · '+steps+' away','巨象距离 · '+steps):say('Impact!','践踏！')
+    if(danger)return [call,steps>60?say('Leave the marked ground','离开标记区域'):say('Dodge out of the circle!','快闪出圆圈！')]
+    if(!j.ready)return [call,say('Clear of the stampede','已离开践踏范围')]
+  }
+  if(j.founded && f.tick-j.foundedAt<270)
+    return [realmName(j),name+say(' crowns you sovereign','拥戴你为君主')]
+  if(!j.founded && !f.heroes[0].hp)
+    return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
+  if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  const council=councilHint(f)
+  if(council && dist2(f.heroes[0],towns[j.seat])<=PLEDGE_RADIUS**2)return [townName(towns[j.seat]),council]
+  if(q?.stolen && q.mountain!==undefined && !q.crush && !f.heroes[0].horn && f.tick-q.stolen<330)return [say('You stole the war drum','夺取战鼓'),say('R calls Old Mountain · Dodge!','R 召唤巨象 · 快闪避！')]
+  if(q?.spoils && dist2(q.spoils,f.heroes[0])<412**2)return [say('The drums fall silent','鼓声渐息'),say('Run over the drum to steal it','走近夺取战鼓')]
+  if(d.stage==='carried')return [say('Dragon egg','龙蛋')+'  ·  '+Math.floor(d.heat*100)+'%',say('Keep moving · Fire warms it faster','持续奔跑 · 龙焰加速孵化')]
+  if(d.changed && f.tick-d.changed<285){
+    if(d.stage==='hatched')return [say('Ember has hatched','烬翼破壳了'),say('Travel and fight together','一同旅行、战斗')]
+    if(d.stage==='grown')return [say('Ember takes flight','烬翼展翅'),say('Your towns can raise fire drakes','领地可培养火龙')]
+    if(d.stage==='lost' && !trail)return [say('Your egg was dropped','龙蛋掉落'),say('P   Find the egg','P   找回龙蛋')]
+  }
+  if(j.discoveries.includes('blades') && r.at && f.tick-r.at<265){
+    if(r.holder==='you')return [say('Crown of Blades','万剑王冠'),say('Tap J to fire · Hold for a fan','轻按 J 发射 · 长按扇形齐射')]
+    if(r.holder==='rival' && !trail)return [say('Nyx took the Crown','妮克丝夺取了王冠'),say('P   Track the new bearer','P   追踪新主人')]
+    if(r.holder==='ground' && (!trail || dist2(f.heroes[0],r)<410**2))return [say('The Crown has fallen','王冠掉落'),
+      dist2(f.heroes[0],r)<410**2?say('Run over it to take it','走近拾取王冠'):say('P   Find the Crown','P   寻找王冠')]
+  }
+  if(!trail && j.discoveredAt && f.tick-j.discoveredAt<180){
+    const id=j.discoveries.at(-1)
+    const name=id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
+    return [name,say('P   New trail in your journal','P   日志中有新线索')]
+  }
+  if(escape && !j.founded && !trail) {
+    const from=townName(towns[escape.wagon.from])
+    return [say('Flight from ','逃离')+from,say('Orcs on the road · Help the guards','路上有兽人 · 援助护卫')]
+  }
+  if(news && f.tick-news.at<235) {
+    const who=news.name
+    switch(news.type){
+      case 'retreat':
+        if(q?.spoils)return [say('The drums fall silent','鼓声渐息'),say('P   Find the drum','P   寻找战鼓')]
+        break
+      case 'veteran':return [who!,say('Veteran · Stronger in battle','老兵 · 能力增强')]
+      case 'captain':return [who!,say('Your captains train local troops','队长将训练当地士兵')]
+      case 'return':return [who!,say('Back on their feet','重新参战')]
+      case 'escort':case 'friend':return [who!,say('Now following you · Tab to command','加入队伍 · Tab 指挥')]
+      case 'refuge':return [say('The wagon reached ','马车到达')+townName(towns[news.town!]),say('The families settled here','难民在此定居')]
+      case 'spoils':return [say('The escort has fallen','护卫阵亡'),say('The orcs stole supplies','兽人抢走了物资')]
+      case 'fell':return [say('The road is clear','道路恢复安全'),who?who+say(' leads the riders','率领骑兵'):say('The wagon rides on','马车继续前行')]
+      case 'hunt':return [who+say(' joins your party','加入队伍'),say('Freed in battle · Tab to command','战斗解救 · Tab 指挥')]
+    }
+  }
+  if(j.founded)return
+  if(trail)return trail
+  if(j.envoy)return [j.envoy.arrived?say('The council awaits','议会等候中'):say('An envoy rides out','信使启程'),say('Meet at ','会合于')+townName(towns[j.seat])+say(' · P for directions',' · 按 P 指引')]
+  if(j.pledged.length>=2 && !j.schools.length)return [say('Two towns, one banner','两城同心'),say('P   Find a way to defend them','P   寻找守卫城镇的方法')]
+  if(j.seat>=0)return [say('Lord of ','领主 · ')+townName(towns[j.seat]),say('Unite a second town · P','联合第二座城镇 · P')]
+  if(d.stage==='hatched')return [say('Ember','烬翼')+' · '+Math.floor(d.growth*100)+'%',say('Travel and fight to raise your dragon','一同战斗和旅行养育幼龙')]
+  if(j.escort && dist2(towns[1],f.heroes[0])<280**2)return [say('A home for the refugees','难民的家园'),say('Win back Redwake · P to track','收复赤帆营 · P 追踪')]
+  return [j.followers?j.followers+say(' companions',' 名同伴'):say('Lone adventurer','孤身冒险者'),say('P   Explore the frontier','P   探索边境')]
+}
+
+// Tuck travel news into the space the kingdom controls will occupy later.
+export class RoadJournal {
+  private card:HTMLElement
+  constructor(private hud:HTMLElement,host:HTMLElement){
+    host.insertAdjacentHTML('beforeend','<div id="road-note" role="status" hidden>'+pennant(0)+'<div><b></b><span></span></div></div>')
+    this.card=host.querySelector('#road-note')!
+  }
+  clear(){this.hud.classList.remove('roaming','alone','oath')}
+  update(f:Frame, trail?:string[]){
+    const j=f.basin!.journey!, line=journal(f,trail)
+    this.hud.classList.toggle('roaming',!j.founded)
+    this.hud.classList.toggle('alone',!j.founded && !j.followers)
+    this.hud.classList.toggle('oath',j.ready)
+    this.card.hidden=!line
+    if(!line)return
+    this.card.classList.toggle('raised',j.founded)
+    const [b,s]=this.card.querySelectorAll('b,span')
+    if(b.textContent!==line[0])b.textContent=line[0]
+    if(s.textContent!==line[1])s.textContent=line[1]
+  }
+}
+
+export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,watching:boolean) {
+  const v=f.basin!,j=v.journey!, t=v.frontier!, h=f.heroes[0]
+  heraldry(g,f,screen,z,reduced)
+  const used:Vec[]=[]
+  function name(at:Vec,text:string,color:string,offset=44){
+    const p=screen(at),x=Math.round(p.x)
+    let y=Math.round(p.y-offset*z)
+    if(x<14||x>innerWidth-14||y<45||y>innerHeight-12)return
+    for(let i=0;i<3 && used.some(u=>Math.abs(u.x-x)<62 && Math.abs(u.y-y)<17);i++)y-=18
+    used.push({x,y})
+    g.lineWidth=3.5;g.lineJoin='round'
+    g.strokeStyle='#10152a';g.strokeText(text,x,y)
+    g.fillStyle=color;g.fillText(text,x,y)
+  }
+  g.save()
+  g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  if(watching && j.discoveries.includes('drum')){
+    for(const m of v.creatures){
+      if(m.id===t.horde?.mountain)name(m,say('Old Mountain','古山巨象'),'#ffe588',168)
+      if(m.id===t.horde?.drum)name(m,say('War drummer','战鼓手'),'#ffcb8a',43)
+    }
+  }
+  // A runner can be a screen away before the last spark reaches them.
+  // Keep the exact gains with the hero, independent of the pinned story.
+  const gift=j.supplies
+  if (gift && !watching && f.tick-gift.at>=66 && f.tick-gift.at<214) {
+    const age=f.tick-gift.at-66, p=screen(h)
+    const y=p.y-Math.max(74,61*z)-(reduced?10:Math.min(21,age*.62))
+    const rows=[
+      gift.hp ? [say('HP +','生命 +')+gift.hp,'#8fffc6'] : undefined,
+      gift.horn ? [say('Horn +','号角 +')+gift.horn,'#99eaff'] : undefined,
+      [say('Civilization +','文明 +')+gift.points,'#ffdf76'],
+    ].filter((r):r is string[]=>!!r)
+    const aid=[]
+    if (gift.healed.length) aid.push(say('Healed ','治愈 ')+gift.healed.join(' · '))
+    if (gift.revived.length) aid.push(say('Revived ','救起 ')+gift.revived.join(' · '))
+    g.save()
+    g.globalAlpha=Math.min(1,(148-age)/26)
+    g.font='900 17px Barlow,"Microsoft YaHei",sans-serif'
+    g.lineWidth=4.5;g.lineJoin='round';g.strokeStyle='#111835'
+    const widths=rows.map(([label])=>g.measureText(label).width+15)
+    const span=widths.reduce((a,b)=>a+b,0)
+    const center=Math.max(span/2,Math.min(innerWidth-span/2,p.x))
+    let x=center-span/2
+    for(const [i,[label,color]] of rows.entries()) {
+      const rise=reduced?0:Math.max(0,13-(age-i*6)*.8)
+      if (reduced || age>=i*6) {
+        g.fillStyle=color
+        g.strokeText(label,x+widths[i]/2,y+rise)
+        g.fillText(label,x+widths[i]/2,y+rise)
+      }
+      x+=widths[i]
+    }
+    g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
+    g.fillStyle='#c6fff2'
+    for(const [i,label] of aid.entries()) {
+      g.strokeText(label,center,y-21-i*19)
+      g.fillText(label,center,y-21-i*19)
+    }
+    g.restore()
+    for(let i=0;i<=aid.length;i++) used.push({x:center,y:y-i*20})
+  }
+  if(z>.72){
+    for(const u of t.folk??[])if(u.name && (u.role!=='rider' || !j.founded))
+      name(u,u.name,u.role==='wanderer'?'#ffe298':'#fff2b2',u.role==='guard'?40:49)
+    for(const [k,who] of Object.entries(t.comrades??{})){
+      const u=f.armies[0][+k]
+      if(u?.hp && (!j.founded || f.tick-j.foundedAt<300 || f.count[0]<16))name(u,who,'#89f5ff',36)
+    }
+    if(!j.founded && visibility(f,0,j.home))name(j.home,say('Ruined fort','旧要塞'),'#a2eaff',92)
+    const cart=t.wagons.find(w=>w.flight)
+    if(cart && !watching)name(cart,say('Refugees','难民'),'#ffe8ce',53)
+  }
+  if(j.ready && !watching){
+    const site=t.towns[j.town]??j.home
+    const p=screen(site),pulse=reduced?0:Math.sin(f.tick/16)
+    g.strokeStyle='#fff3a0d9';g.lineWidth=2;g.setLineDash([7,7])
+    g.beginPath();g.ellipse(p.x,p.y,PLEDGE_RADIUS*z,PLEDGE_RADIUS*TILT*z,0,0,Math.PI*2);g.stroke()
+    g.setLineDash([])
+    name(h,j.seat===j.town?say('[F]  Accept the throne','[F]  加冕'):j.seat<0?say('[F]  Become lord','[F]  成为领主'):say('[F]  Unite towns','[F]  联合城镇'),'#fff294',69+3*pulse)
+  }
+  const drum=t.horde?.spoils, impact=t.horde?.charge??t.horde?.crush
+  if(drum && visibility(f,0,drum)){
+    const p=screen(drum)
+    g.save()
+    g.translate(p.x,p.y+(reduced?0:4*Math.sin(f.tick/14)))
+    g.scale(z,z)
+    g.fillStyle='#261530';g.fillRect(-15,-23,30,26)
+    g.fillStyle='#d53740';g.fillRect(-13,-21,26,22)
+    g.fillStyle='#ffda76';g.fillRect(-14,-22,28,6);g.fillRect(-14,-4,28,5)
+    for(let i=-10;i<14;i+=6)g.fillRect(i,-16,2,13)
+    g.restore()
+    if(j.discoveries.includes('drum'))name(drum,say('War drum','战鼓'),'#ffce93',38)
+  }
+  if(impact) {
+    const p=screen(impact), a=t.horde?.charge?0:Math.max(0,f.tick-t.horde!.crush!.at)/54
+    g.save()
+    const beast=v.creatures.find(m=>m.id===t.horde?.mountain)
+    const danger=!a && dist2(h,impact)<205**2
+    const radius=(205+48*a)*z
+    const ink=danger?'#ff8065':'#ffda86'
+    // Double arrow on the incoming side, pointing toward the fixed mark.
+    // It stays legible even when the beast is far off screen.
+    if(t.horde?.charge && beast && dist2(beast,impact)>170**2){
+      const from=screen(beast)
+      const step=reduced?0:Math.sin(f.tick/6)*5
+      g.save();g.translate(p.x,p.y);g.scale(z,z*TILT)
+      g.rotate(Math.atan2((from.y-p.y)/TILT,from.x-p.x))
+      g.translate(213+step,0);g.lineJoin='round'
+      for(const x of [0,19]){
+        g.beginPath();g.moveTo(x+12,-15);g.lineTo(x,0);g.lineTo(x+12,15)
+        g.lineWidth=10;g.strokeStyle='#20162a';g.stroke()
+        g.lineWidth=5;g.strokeStyle=ink;g.stroke()
+      }
+      g.restore()
+    }
+    g.globalAlpha=1-a;g.lineWidth=4;g.strokeStyle=ink
+    g.beginPath();g.ellipse(p.x,p.y,radius,radius*TILT,0,0,Math.PI*2);g.stroke()
+    if(!reduced)for(let i=0;i<60;i++){
+      const r=radius*(.65+.55*a)*((i*97%10)/16+.65)
+      g.fillStyle=i%2?'#ff992d':'#fff2b3'
+      g.fillRect(p.x+r*Math.cos(i),p.y+r*Math.sin(i)*TILT-160*a*(1-a),5*z,5*z)
+    }
+    g.restore()
+  }
+  if(j.envoy){
+    const e=j.envoy, p=screen(e), arrived=e.arrived
+    g.save();g.translate(p.x,p.y)
+    g.scale(z,z)
+    g.fillStyle='#18142a';g.fillRect(-19,-22,38,16);g.fillRect(-10,-41,15,21)
+    g.fillStyle='#ffefc2';g.fillRect(-17,-20,34,10);g.fillRect(11,-26,11,9)
+    for(const x of [-15,-9,8,13]){
+      const gallop=arrived||reduced?0:Math.round(3*Math.sin(f.tick/3+x))
+      g.fillRect(x,-10,3,8+gallop)
+    }
+    g.fillStyle='#4ee2cb';g.fillRect(-9,-31,13,12)
+    g.fillStyle='#ffda66';g.fillRect(-9,-41,12,8);g.fillRect(6,-54,3,38);g.fillRect(9,-54,17,10)
+    g.restore()
+    name(e,arrived?say('Council','议会'):say('Envoy','使者'),'#fff2a6',65)
+  }
+  for(const pack of t.horde?.packs??[])if(!watching && pack.count && dist2(pack,t.towns[pack.to])>340**2)
+    name(pack,say('Orc warband','兽人战团')+' × '+pack.count,'#ffbd82',60)
+  g.restore()
+}

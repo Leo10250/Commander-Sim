@@ -1,0 +1,9 @@
+// The same little woodcuts appear in the ledger and on the map.
+const cuts=[
+  [['#b43a39','M9 1h6v3h3v3h2v4h2v8h-3v3H5v-3H2v-8h2V7h2V4h3z'],['#ff8147','M9 3h6v3h3v5h2v6h-3v3H7v-2H5v-7h1V7h3z'],['#ffe4a2','M9 4h4v4h-3v4H7V8h2zM5 15h5v3H5zM16 12h4v3h-4z'],['#8b2b35','M10 14h3v-3h3v5h-3v4h-3z']],
+  [['#8650c0','M2 6h3v3h3v2h2V6h2V3h2v3h2v5h2V9h2V6h3v5h-2v7H4v-7H2zM4 19h17v2H4z'],['#ddc1ff','M1 5h3v3h2v3H4v4H3v-4H1zM10 7h2V3h2v4h2v5h-6zM19 9h2V5h2v6h-2v4h-2zM5 15h15v2H5zM5 19h15v2H5z'],['#73f4ff','M11 12h4v4h-4zM12 1h2v3h-2z']],
+  [['#912541','M2 7h20v13H2z'],['#ffce79','M1 6h22v4H1zM1 18h22v3H1zM4 10h2v8H4zM11 10h2v8h-2zM18 10h2v8h-2z'],['#fff6c4','M3 5h18v2H3zM1 1h5v2H1zM6 3h4v2H6zM17 3h5v2h-5z'],['#fc5741','M2 11h2v6H2zM6 11h5v3H6zM13 11h5v3h-5z']],
+  [['#307097','M2 8h6v4h8V8h6v13H2z'],['#81ebdc','M1 6h2v2h2V6h3v5H7v8h3v-5h4v5h3v-8h-1V6h3v2h2V6h2v5h-2v10h-6v-5H9v5H3V11H1z'],['#ffde85','M11 1h10v2h-2v2h2v1h-8v6h-2z']]
+] as const
+export const badge=(i:number)=>'<svg aria-hidden="true" viewBox="0 0 24 24" shape-rendering="crispEdges">'+cuts[i].map(([c,p])=>'<path fill="'+c+'" d="'+p+'"/>').join('')+'</svg>'
+export const glyphs=()=>cuts.map(a=>a.map(([c,p])=>({c,path:new Path2D(p)})))

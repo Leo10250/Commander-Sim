@@ -14,7 +14,7 @@ export const place = (label: string, act: string, attr = '', cls = '') =>
   `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`
 const tabs: Tab[] = ['build', 'service']
 
-export const buildingTools = () => `<nav id="build-launch">
+export const buildingTools = () => `<nav id="build-launch" hidden>
  ${place(`<kbd>B</kbd>${mark}<span>${say('Build', '建造')}</span>`, 'open', 'aria-expanded="false" aria-controls="office"')}
  ${place('', 'upgrade', 'hidden')}
 </nav>
@@ -26,6 +26,7 @@ export const buildingTools = () => `<nav id="build-launch">
  <div class="work-site"></div><div class="work-tabs"></div>
  <div class="work-banner"></div>
  <div class="work-rows"></div>
+ <div class="work-destinations" hidden></div>
  <div class="work-bottom">
    <div class="work-details"></div><div class="work-links"></div>
  </div>
@@ -67,7 +68,9 @@ export const queues = (f: Frame, s: Side, all: boolean, managing: boolean, busy:
       ? say('Resume · ', '恢复 · ') + damaged
       : say(damaged + (damaged === 1 ? ' job' : ' jobs'), damaged + ' 项')
   const policies =
-    place(allLabel(), 'all', pressed(all)) +
+    (f.soloGrowth && !all && !managing
+      ? place(say('Kingdom', '全境建设'), 'kingdom')
+      : place(allLabel(), 'all', pressed(all))) +
     place(
       `<span>${sweep}</span><b>${targets}</b>`,
       'sweep',
@@ -165,23 +168,46 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
     .join('')
 }
 
-export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgrades: number[]) {
+export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgrades: number[], campaignSide?: Side) {
   const all = i === ALL_SITES
   const count = upgrades.filter((slot) => all || v.buildings[slot].site === i).length
+  if (campaignSide !== undefined && all && selected === 'build') {
+    return place(say('Build', '建设'), 'tab/build', pressed(true)) +
+      place(say('Repair & upgrade', '升级与修复') + (count ? ' ↑' + count : ''), 'tab/service') +
+      place(say('By site', '据点管理'), 'local')
+  }
   const basic = tabs
     .map((k) => {
       const text =
         k === 'build'
-          ? all
+          ? all && campaignSide === undefined
             ? say('Build at camp', '主营建造')
-            : say('Build', '建造')
+            : say('Build', all ? '建设' : '建造')
           : count
             ? say('Upgrades ↑', '升级 ↑') + count
             : say('Upkeep', '修复升级')
       return place(text, 'tab/' + k, pressed(k === selected))
     })
     .join('')
-  return all ? basic + place(say('Explore', '探索'), 'explore', pressed(false), 'explore') : basic
+  return all && (campaignSide === undefined || leads(v, campaignSide).length)
+    ? basic + place(say('Explore', '探索'), 'explore', pressed(false), 'explore') : basic
+}
+
+export function destinations(f: Frame, s: Side, row: Row) {
+  const options = row.destinations
+  if (!options?.length) return ''
+  const v = f.basin!
+  const heading = row.task
+    ? say('Build at', '建造地点')
+    : say('Already built at', '现有建筑')
+  const auto = row.task && row.site === options[0] ? say('Auto · Nearest site', '自动选择最近据点') : ''
+  const buttons = options.map(i => {
+    const label = siteName(v, i)
+    const here = i < 0 ? CAMPS[s] : v.sites[i]
+    return place(art(i < 0 ? 'capital' : v.sites[i].name, v.teams[s].era, s) +
+      `<span>${label}</span><b>${compass(f.heroes[s], here)}</b>`, 'place/' + i, pressed(i === row.site))
+  })
+  return `<div><strong>${heading}</strong><small>${auto}</small></div>` + buttons.join('')
 }
 
 export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: boolean) {

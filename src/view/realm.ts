@@ -1,0 +1,385 @@
+import { SETTLEMENTS } from '../game/kingdom'
+import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
+import { wagonPosition, type FrontierTown, type FrontierWagon } from '../game/frontier'
+import { say, join } from './insight'
+import { icon } from './icons'
+import { company, crownPin, label } from './standards'
+import { councilTown, cultureName, townColor, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
+import { apron, LAND_SCALE } from './terrain'
+import type { Paths } from './paths'
+import { distance, road } from './trails'
+import './realm.css'
+import { tuskerReport, visibility } from '../game/vision'
+import { mapFog } from './mapFog'
+import { wildPlaces, wildRecruits } from '../game/wilderness'
+import { wildRewardText } from './wildGuide'
+
+const markup=()=>`
+<button id="realm-key" type="button" data-realm="watch">${icon('create')}<span>${say('Frontier','边境')}<small></small></span><kbd>N</kbd></button>
+<div id="realm-view">
+  <div class="realm-bar">
+    <button data-realm="prev" aria-label="${say('Previous town','上个城镇')}">${icon('arrow')}</button>
+    <div class="town-title"><small></small><strong></strong></div>
+    <button data-realm="next" aria-label="${say('Next town','下个城镇')}">${icon('arrow')}</button>
+  </div>
+  <button data-realm="back">${icon('solo')}${say('Back to battle','返回战场')} <kbd>N</kbd></button>
+  <div class="realm-map">
+    <span>${icon('create')}<b></b></span>
+    <canvas width="424" height="370"></canvas>
+    <button data-realm="ride" hidden></button>
+  </div>
+  <section class="town-record">
+    <div class="town-news" role="status"></div>
+    <div class="town-data">
+      <div>
+        <div class="town-line"><b></b><span>${icon('people')}<i></i></span></div>
+        <div class="town-meter"><div></div></div>
+        <div class="town-gift"></div>
+      </div>
+      <button data-realm="send">${icon('hold')}<span></span></button>
+    </div>
+    <div class="town-help">${say('← →  Visit towns      ·      Tab  Command      ·      Esc  Return','← →  巡视城镇　·　Tab 指挥　·　Esc 返回')}</div>
+  </section>
+</div>`
+
+function headline(f:Frame,town:FrontierTown) {
+  const {tick}=f, v=f.basin!, {changed,built,enlisted,arrived}=town
+  const home=town.owner===0
+  const state=town.site>=0?v.sites[town.site]:v.wilderness![town.wild]
+  const progress='raising' in state?state.progress:state.claim===-1?0:state.progress
+  if(v.journey && visibility(f,0,town)<2)return say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息')
+  const sighting=tuskerReport(v)
+  if(sighting?.town.id===town.id && !sighting.pack.progress)
+    return say('Old Mountain marches · Defeat the drummer to turn it back','古山巨象来袭 · 击败战鼓手令其撤退')
+  const pack=v.frontier!.horde?.packs.find(p=>p.to===town.id&&dist2(p,town)<325**2)
+  if(pack)return say('Orc siege','兽人围攻')+'  ·  '+pack.count+say(' raiders',' 名战士')+(pack.progress?'  ·  '+Math.round(pack.progress*100)+'%':'')
+  if(town.orcs && progress<=0)return town.culture==='orc'?say('Orc stronghold · Trains warbands','兽人据点 · 招募战团'):say('Occupied by the orcs','被兽人占领')
+  if(progress>0)return say('Taking the square','争夺广场')+'  '+Math.floor(100*progress)+'%'
+  if(town.danger && tick-changed>120){
+    const fleeing=v.frontier!.wagons.find(w=>w.kind==='refugees' && w.from===town.id)
+    return fleeing ? say('Families fleeing to ','居民逃往')+townName(v.frontier!.towns[fleeing.to]) :
+      say('Under attack · Construction halted','交战中 · 暂停建设')
+  }
+  if(home && f.soloGrowth && town.wild>=0){
+    const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
+    // Trained survives recapture. An old pledge must never promise a
+    // second company or take credit for every recruit the town ever sent.
+    if(trained<wildRecruits(kind) || (enlisted && tick-enlisted<135 && town.recruits===trained))
+      return wildRewardText(f,0,kind,trained)
+  }
+  if(changed && tick-changed<170)return townName(town)+(home?say(' pledged to you','向你效忠'):say(' fell to the rival','被敌人占领'))
+  if(town.founded && town.origin!==undefined && tick-town.founded<380)
+    return townName(v.frontier!.towns[town.origin])+say(' families built a new quarter','的移民在此建起新街区')
+  if(enlisted && tick-enlisted<222)return join(townRole(town),say('Local recruits','本地征召')+' × '+town.recruits)
+  if(built && tick-built<200)return join(townName(town),say('Grew into a ','发展为')+townRank(town))
+  if(arrived && tick-arrived<242) {
+    const what=town.received==='trade'?say('Trade wagon from ','商队来自'):town.received==='refugees'?say('Refugees from ','难民来自'):say('New families from ','移民来自')
+    return what+townName(v.frontier!.towns[town.source])
+  }
+  const group=v.teams[0].squads.findIndex(q=>q && dist2(q,town)<118**2 && q.mission!=='return')
+  if(group>=0){
+    const q=v.teams[0].squads[group]!
+    return join(company(group+1)+' × '+q.left,dist2(q.center,town)>180**2?say('On the way','行军中'):home?say('Holding the town','驻守中'):say('Fighting for the town','攻占中'))
+  }
+  if(town.danger)return say('Families taking shelter','居民避难中')
+  const guards=v.wilderness?.[town.wild]?.guards
+  if(guards)return say('Defenders','守卫')+' × '+guards
+  return town.recruits ? say('Local recruits','本地征召')+' × '+town.recruits : ''
+}
+
+export class Realm {
+  private g:CanvasRenderingContext2D
+  private frame?:Frame
+  private index=0
+  private scale=1
+  private lastMap=-1
+  private ids:number[]=[]
+  private ride?:FrontierWagon
+  private wagon?:FrontierWagon
+  private hint=''
+  private until=0
+  active=false
+  constructor(private hud:HTMLElement,private host:HTMLElement,
+    private enter:()=>boolean,private dispatch:(town:FrontierTown)=>void,private command:(town:FrontierTown)=>void,
+    private paths:Paths) {
+    host.insertAdjacentHTML('beforeend',markup())
+    this.g=host.querySelector<HTMLCanvasElement>('.realm-map canvas')!.getContext('2d')!
+    for(const node of host.querySelectorAll<HTMLButtonElement>('[data-realm]')){
+      node.onclick=()=>{node.blur();this.action(node.dataset.realm!)}
+    }
+    const map=this.g.canvas
+    map.onclick=e=>{
+      if(!this.frame)return
+      const box=map.getBoundingClientRect(),towns=this.frame.basin!.frontier!.towns
+      const p={x:(e.clientX-box.left)*FIELD.width/box.width,y:(e.clientY-box.top)*FIELD.height/box.height}
+      this.pick(this.ids.map(id=>towns[id]).reduce((a,c)=>dist2(p,a)<dist2(p,c)?a:c).id)
+    }
+    this.node('#realm-view').onwheel=e=>{
+      e.preventDefault()
+      this.scale=clamp(this.scale*Math.exp(-e.deltaY*.001),.56,1.55)
+    }
+  }
+  private node(selector:string){return this.host.querySelector<HTMLElement>(selector)!}
+  private set(selector:string,text:string) {
+    const n=this.node(selector)
+    if(n.textContent!==text)n.textContent=text
+  }
+  private town(){return this.frame!.basin!.frontier!.towns[this.index]}
+  private pick(i:number) {
+    this.index=i
+    this.ride=undefined
+    this.hint=''
+    this.lastMap=-1
+    this.scale=1
+    this.refresh()
+  }
+  close() {
+    this.active=false
+    this.hud.classList.remove('watching')
+  }
+  note(value:string) {
+    this.hint=value
+    this.until=this.frame!.tick+139
+  }
+  action(key:string) {
+    if(!this.frame)return
+    if(!this.active) {
+      if(key!=='watch'||!this.ids.length||!this.enter())return
+      this.active=true
+      this.hud.classList.add('watching')
+      this.pick(this.alarm??(this.ids.includes(this.index)?this.index:this.ids[0]))
+      return
+    }
+    switch(key){
+      case 'watch': case 'back': this.close(); break
+      case 'tab': this.close(); this.command(this.town()); break
+      case 'prev': case 'next': {
+        const n=this.ids.length
+        this.pick(this.ids[(this.ids.indexOf(this.index)+(key==='prev'?-1:1)+n)%n])
+        break
+      }
+      case 'send': {
+        if(this.tracking){
+          if(this.track===this.index)this.untrack()
+          else if(tuskerReport(this.frame.basin!)?.town.id===this.index)this.paths.followDrum()
+          else {
+            this.paths.stop()
+            this.track=this.index
+          }
+          this.close()
+        }else this.dispatch(this.town())
+        break
+      }
+      case 'ride':
+        if(this.ride)this.pick(this.ride.to)
+        else if(this.wagon){
+          this.index=this.wagon.to
+          this.ride=this.wagon
+          this.hint=''
+          this.refresh()
+        }
+        break
+    }
+  }
+  key(code:string) {
+    if(code==='KeyN'||code==='Escape')this.close()
+    if(code==='Tab')this.action('tab')
+    if(code==='ArrowLeft'||code==='KeyA')this.action('prev')
+    if(code==='ArrowRight'||code==='KeyD')this.action('next')
+    if(code==='Enter')this.action('send')
+    if(code==='Space')this.action('ride')
+  }
+  private ready=0
+  private alarm?:number
+  private track?:number
+  untrack(){this.track=undefined}
+  private tracking=false
+  update(f:Frame,ready:number) {
+    const v=f.basin!.frontier
+    if(!v)return
+    this.frame=f
+    this.ready=ready
+    if(f.basin?.journey){
+      this.ids=v.towns.filter(t=>visibility(f,0,t)).map(t=>t.id)
+      this.alarm=v.horde?.packs.find(p=>this.ids.includes(p.to)&&dist2(p,v.towns[p.to])<325**2)?.to ??
+        v.towns.find(t=>t.orcs && t.changed && f.tick-t.changed<480)?.id
+      if(this.active && !this.ids.includes(this.index)) {
+        if(!this.ids.length)this.close()
+        else this.pick(this.ids[0])
+      }
+    }else if(!this.ids.length) {
+      const types=new Set<string>()
+      const rest:number[]=[]
+      for(const q of v.towns){
+        if(types.has(q.culture))rest.push(q.id)
+        else this.ids.push(q.id)
+        types.add(q.culture)
+      }
+      this.ids.push(...rest)
+    }
+    const count=v.towns.filter(t=>t.owner===0).length
+    const march=tuskerReport(f.basin!)
+    if(march)this.alarm=march.town.id
+    this.node('#realm-key').classList.toggle('war-bell',this.alarm!==undefined)
+    this.set('#realm-key small',march?say('Old Mountain','古山巨象'):this.alarm!==undefined?say('Orc raid!','兽人来袭！'):count?count+say(' held',' 座城镇'):
+      f.basin?.journey?this.ids.length+say(' known',' 已知城镇'):say('Visit towns','巡访城镇'))
+    if(!this.active)return
+    if(f.outcome!==null || !f.heroes[0].hp || f.heroes[0].hurt>0)return this.close()
+    this.set('.realm-map b',f.basin?.journey?.founded===false?say('Scouted','已知城镇')+'  '+this.ids.length:say('Your kingdom','你的王国')+'  '+count+' / '+v.towns.length)
+    this.refresh()
+  }
+  private refresh() {
+    const q=this.town(),f=this.frame!
+    const {towns,wagons}=f.basin!.frontier!
+    const trip=this.ride
+    if(trip)this.ride=wagons.find(w=>w.from===trip.from && w.to===trip.to && w.kind===trip.kind)
+    this.wagon=wagons.find(w=>w.from===q.id && w.kind==='refugees') ??
+      wagons.find(w=>w.from===q.id) ?? wagons.find(w=>w.to===q.id)
+    if(this.wagon && !this.ids.includes(this.wagon.to))this.wagon=undefined
+    const w=this.ride??this.wagon
+    const button=this.node('[data-realm=ride]')
+    button.hidden=!w
+    if(w){
+      const who=w.kind==='refugees'?say('Follow refugees','跟随难民'):w.kind==='settlers'?say('Follow settlers','跟随移民'):say('Ride with traders','随商队同行')
+      this.set('[data-realm=ride]',this.ride?say('Skip to town','跳至城镇'):who+' → '+townName(towns[w.to]))
+      button.classList.toggle('fleeing',w.kind==='refugees')
+    }
+    const color=townColor(q)
+    this.host.style.setProperty('--realm',color)
+    this.set('.town-title strong',this.ride?townName(towns[this.ride.from])+' → '+townName(q):townName(q))
+    const council=councilTown(f.basin)===q
+    this.set('.town-title small',this.ride?say('On the road','在路上'):join(council?say('Coronation site','加冕地点'):townOwner(q,f.basin?.journey),cultureName(q)))
+    this.set('.town-line i',q.population+say(' residents',' 人'))
+    const next=SETTLEMENTS[q.rank+1], start=SETTLEMENTS[q.rank]
+    const rate=next?Math.floor(100*(q.prosperity-start)/(next-start)):100
+    this.set('.town-line b',join(townRank(q),!!next&&rate+'% → '+townRank({...q,rank:q.rank+1})))
+    this.node('.town-meter div').style.width=rate+'%'
+    const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
+    const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
+      wildRecruits(wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
+    this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
+    const journey=this.ride?.kind==='refugees'?this.ride.load+say(' residents seeking shelter',' 位居民正在寻找避难所'):''
+    this.set('.town-news',this.hint && f.tick<this.until?this.hint:journey||headline(f,q))
+    const action=this.node('[data-realm=send]') as HTMLButtonElement
+    const dest=f.basin!.teams[0].squads.some(s=>s && s.mission!=='return' && dist2(s,q)<118**2)
+    const drummer=tuskerReport(f.basin!)?.town.id===q.id
+    const tracked=this.track===q.id || (drummer && this.paths.drummer)
+    this.tracking=!!f.basin?.journey && (this.alarm===q.id || tracked || !this.ready)
+    this.set('[data-realm=send] span',this.tracking?
+      tracked?say('Stop tracking','取消追踪'):drummer?say('Track drummer','追踪鼓手'):say('Track town','追踪城镇'):
+      !this.ready?say('No free troops','暂无空闲士兵'):
+      (f.basin?.journey?.founded===false?say('Send party','派出队伍'):q.owner===0||dest?say('Reinforce','增援'):say('Conquer','征服'))+' · '+this.ready)
+    action.disabled=!this.ready && !this.tracking
+  }
+  eye(){
+    if(!this.active)return
+    const q=this.town(), z=clamp(Math.min(innerHeight/(q.rank>=2?558:482),innerWidth/684),.77,2.15)*this.scale
+    const report=tuskerReport(this.frame!.basin!)
+    if(!this.ride && report?.town.id===q.id){
+      // Leave the lower third clear for the near flank and the war drum.
+      const p=report.body,d=Math.sqrt(dist2(p,q)),k=Math.min(.48,80/Math.max(1,d))
+      return {x:p.x+(q.x-p.x)*k,y:p.y+clamp((q.y-p.y)*k,-12,42)+19,z:z*.83}
+    }
+    const at=this.ride?wagonPosition(this.ride,q,this.frame!.tick):q
+    return {x:at.x,y:at.y+23/TILT/z,z}
+  }
+  private map(f:Frame,land:HTMLCanvasElement) {
+    if(this.lastMap>=0 && f.tick-this.lastMap<7)return
+    this.lastMap=f.tick
+    const g=this.g, a=apron(false), w=g.canvas.width,h=g.canvas.height
+    const {towns,roads,wagons}=f.basin!.frontier!
+    const x=(p:Vec)=>Math.round(p.x*w/FIELD.width)
+    const y=(p:Vec)=>Math.round(p.y*h/FIELD.height)
+    g.drawImage(land,a.x/LAND_SCALE,a.y/LAND_SCALE,FIELD.width/LAND_SCALE,FIELD.height*TILT/LAND_SCALE,0,0,w,h)
+    g.fillStyle='#06182da1'
+    g.fillRect(0,0,w,h)
+    if(f.basin?.journey)mapFog(g,f,0,w,h,true)
+    g.lineWidth=3
+    for(const [i,j] of roads) {
+      if(!this.ids.includes(i)||!this.ids.includes(j))continue
+      const p=towns[i],q=towns[j]
+      g.strokeStyle=p.owner===q.owner && p.owner>=0?townColor(p):'#e8d8a386'
+      g.beginPath()
+      g.moveTo(x(p),y(p));g.lineTo(x(q),y(q));g.stroke()
+    }
+    g.fillStyle='#fff8bd'
+    for(const w of wagons)g.fillRect(x(w)-2,y(w)-2,5,5)
+    for(const p of towns) {
+      if(!this.ids.includes(p.id))continue
+      const r=6+p.rank
+      const c=townColor(p)
+      if(p.owner!==-1){
+        g.fillStyle=c+'55'
+        g.beginPath();g.arc(x(p),y(p),26+p.rank*3,0,Math.PI*2);g.fill()
+      }
+      if(p.id===this.index){
+        g.strokeStyle='#ffffff'
+        g.lineWidth=4
+        g.strokeRect(x(p)-14,y(p)-14,28,28)
+      }
+      g.fillStyle='#101a2e'
+      g.fillRect(x(p)-r-2,y(p)-r-2,r*2+4,r*2+4)
+      g.fillStyle=c
+      g.fillRect(x(p)-r,y(p)-r,r*2,r*2)
+    }
+    const h0=f.heroes[0]
+    g.fillStyle='#fff'
+    g.beginPath();g.arc(x(h0),y(h0),6,0,Math.PI*2);g.fill()
+    const seat=councilTown(f.basin)
+    if(seat)crownPin(g,{x:x(seat),y:y(seat)},1.35)
+  }
+
+  draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,land:HTMLCanvasElement,reduced:boolean) {
+    if(!f.basin?.frontier)return
+    if(this.active)this.map(f,land)
+    const paused=this.hud.classList.contains('directing')
+    if(!paused && !this.active && this.track!==undefined) {
+      const town=f.basin.frontier.towns[this.track], hero=f.heroes[0]
+      if(dist2(hero,town)<135**2)this.track=undefined
+      else {
+        const via=road(hero,town,f.basin.freeze), p=via[1]
+        const a=Math.atan2((p.y-hero.y)*TILT,p.x-hero.x)
+        const x=ox+hero.x*z+Math.cos(a)*144,y=oy+hero.y*TILT*z+Math.sin(a)*125
+        const color='#92f5ed'
+        g.save();g.translate(x,y);g.rotate(a)
+        g.fillStyle=color;g.strokeStyle='#1b1628';g.lineWidth=3
+        g.beginPath();g.moveTo(14,0);g.lineTo(-8,9);g.lineTo(-4,0);g.lineTo(-8,-9);g.closePath();g.stroke();g.fill();g.restore()
+        label(g,{x,y:y+29},townName(town)+' · '+distance(via),color)
+      }
+    }
+    for(const town of f.basin.frontier.towns) {
+      if(!visibility(f,0,town))continue
+      const x=ox+town.x*z,y=oy+town.y*TILT*z
+      if(x < -60 || x>innerWidth+60 || y < -145 || y>innerHeight+220)continue
+      const state=town.site>=0?f.basin.sites[town.site]:f.basin.wilderness![town.wild]
+      const progress='raising' in state?state.progress:state.claim<0?0:state.progress
+      if(progress>0) {
+        g.lineWidth=4
+        g.strokeStyle='#ffe69e'
+        g.beginPath()
+        g.ellipse(x,y,116*z,116*z*TILT,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
+        g.stroke()
+      }
+      if(!paused&&!this.active && x>0 && x<innerWidth) {
+        const news=headline(f,town)
+        const council=councilTown(f.basin)===town
+        const name=townName(town)+' · '+(council?say('Coronation site','加冕地点'):townRank(town)+' · '+town.population)
+        const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
+        label(g,{x,y:h},name,council?'#ffde71':townColor(town))
+        if(news&&z>.8)label(g,{x,y:h+28},news,'#f0e7cf')
+      }
+      if(!reduced && town.wild<0 && town.changed && f.tick-town.changed<129) {
+        const age=(f.tick-town.changed)/129
+        g.save()
+        g.globalAlpha=Math.min(1,2-2*age)
+        for(let i=0;i<76;i++){
+          const a=i*2.4, speed=65+i*17%145
+          const px=x+Math.cos(a)*speed*age*z,py=y+z*(Math.sin(a)*31-335*age+306*age*age-(i%5)*8)
+          g.fillStyle=i%3===0?'#fff3bd':i%3===1?townColor(town):'#ffbf41'
+          g.fillRect(Math.round(px),Math.round(py),Math.max(2,3*z),Math.max(2,(i%3+2)*z))
+        }
+        g.restore()
+      }
+    }
+  }
+}

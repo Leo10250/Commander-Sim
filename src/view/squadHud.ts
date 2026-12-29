@@ -1,4 +1,5 @@
 import './expedition.css'
+import { townName } from './frontierText'
 import { visibility } from '../game/vision'
 import { thumbnail } from './scenery'
 import { fieldName, localActivity, reward, travel } from './expedition'
@@ -75,6 +76,8 @@ export function squadMarkup() {
 }
 export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
+  const city=f.basin?.frontier?.towns.find(p=>dist2(q,p)<118**2)
+  if(city)return townName(city)
   if (!visibility(f, s, q)) return say('Uncharted', '未知区域')
   if (q.site >= 0) return fieldName(f.basin!, q.site)
   if (q.post >= 0) return t(f.basin!.buildings[q.post].kind)

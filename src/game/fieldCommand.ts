@@ -5,6 +5,14 @@ import { CAMPS, dist2, foe, type Fighter, type Frame, type Side, type Unit, type
 import { center, destination, living, membersOf } from './selection'
 import { visibility } from './vision'
 
+// Call whole banners once per command. A detachment marching across the
+// valley keeps its destination even if one straggler passes the commander.
+export const CALL_RADIUS = 440
+export function canCall(h: Vec, q: Dispatch) {
+  return dist2(h,q.center) <= CALL_RADIUS**2 ||
+    (q.state === 'garrison' && dist2(h,q) <= CALL_RADIUS**2)
+}
+
 // Field orders can pull a sentry off the gate or interrupt a shift at a
 // workshop. Leave the commander and dedicated machine crews at their posts.
 function selectable(u: Unit, slot: number, t: TeamView) {
@@ -25,6 +33,8 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
   const h = f.heroes[s], v = f.basin!, e = foe(s)
   if (h.hp && dist2(at, h) < 35 ** 2)
     return { x: h.x, y: h.y, mission: 'return', site: -1, post: -1 }
+  const market = v.frontier?.towns.find(t=>t.wild>=0 && dist2(t,at)<118**2 && visibility(f,s,t))
+  if(market)return {x:market.x,y:market.y,mission:'guard',site:-1,post:-1}
   const threats = [f.heroes[e], ...f.armies[e], ...v.creatures]
   const goal = destination(v, s, h, threats, at, false, p => !!visibility(f, s, p))
   // A company holds the ruins after a successful assault. The older

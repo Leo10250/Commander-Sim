@@ -1,0 +1,83 @@
+#hud:not(.watching) #realm-view, #hud.directing #realm-key,
+#app #hud.watching > :not(#field-orders), #hud.watching #field-orders > :not(#realm-view) { display:none!important }
+#field-orders #realm-key,#field-orders #command-key {
+  position:absolute; top:var(--gap); min-height:50px; z-index:1;
+  box-shadow:var(--raised); padding:5px 12px; line-height:1.13;
+}
+#hud #field-orders #command-key { left:50%; transform:translateX(calc(-100% - 4px)); font-size:1em }
+#hud #field-orders #command-key::after { display:none }
+#field-orders #realm-key {
+  left:calc(50% + 4px); border:2px solid #8adbc0;
+  color:#a1ffe6; background:linear-gradient(#1e454c,#0f2637);
+}
+#field-orders #realm-key .ico { width:24px; height:24px }
+#field-orders #realm-key small { font-size:.76em }
+#realm-key kbd { background:#98f4d6;color:#16263a;border-color:#fff8bd }
+#realm-view {
+  position:absolute; inset:0; pointer-events:auto; touch-action:none;
+  background:linear-gradient(#0613239e,transparent 21%,transparent 69%,#061323ba);
+  color:#e7f5ff; text-shadow:0 2px #0a192d; font-weight:700;
+}
+#realm-view .realm-bar,#realm-view [data-realm=back],#realm-view .town-data,#realm-view .realm-map {
+  display:flex; align-items:center; gap:12px; border:2px solid #66809b;
+  background:linear-gradient(170deg,#1d3853f7,#0a1a30fa); box-shadow:var(--raised);
+  padding:8px;
+}
+#realm-view .realm-bar {
+  position:absolute; top:calc(var(--gap) + 5px); left:50%; transform:translateX(-50%);
+  border-color:var(--realm); text-align:center;
+}
+#realm-view button { min-height:40px }
+#realm-view button:hover:not(:disabled),#field-orders #realm-key:hover { filter:brightness(1.22);cursor:pointer }
+#realm-view button:disabled { filter:grayscale(.8); opacity:.7 }
+#realm-view [data-realm=prev] svg { transform:scaleX(-1) }
+#realm-view [data-realm=back] { position:absolute; top:var(--gap); right:var(--gap); gap:7px;padding:7px 12px }
+#realm-view .town-title { min-width:14em; line-height:1.2 }
+#realm-view .town-title small { color:var(--realm); font-size:.88em; letter-spacing:.04em }
+#realm-view .town-title strong { display:block; font-size:1.65em; font-weight:900 }
+#realm-view .town-record { position:absolute; bottom:calc(var(--gap) + 6px); left:50%; transform:translateX(-50%); text-align:center }
+#realm-view .town-data { gap:20px; padding:12px 15px; text-align:left; white-space:nowrap }
+.town-data > div { min-width:19em }
+.town-line { display:flex;gap:17px;justify-content:space-between;align-items:center }
+.town-line span { display:flex; align-items:center; gap:5px; color:var(--realm) }
+.town-line i { font-style:normal }
+.town-line b { color:#fff3d9 }
+.town-meter { height:9px; background:#060f20; margin:6px 0 5px; padding:2px; outline:1px solid #455d74 }
+.town-meter div { height:100%; background:var(--realm); transition:width .23s }
+.town-gift { color:#c2d4e2; font-size:.94em }
+#realm-view [data-realm=send] {
+  background:var(--fire); border-color:#fff4b6; font-size:1.09em; color:#302132;
+  box-shadow:0 3px #713921; height:48px; padding:0 15px; min-width:9em;
+}
+.town-news {
+  display:inline-block; padding:7px 15px; color:#ffdf9c; margin:0 0 12px;
+  background:#091932f2; border-bottom:2px solid #ffdb8a; font-size:1.1em;
+}
+.town-news:empty { visibility:hidden }
+.town-help { white-space:pre; margin-top:10px; font-size:.92em; text-shadow:0 1px 5px #000,0 2px #081026 }
+#realm-view .realm-map {
+  flex-direction:column; align-items:stretch; gap:6px; width:min(19vw,230px);
+  position:absolute; bottom:var(--gap); left:var(--gap); padding:6px; font-size:.96em;
+}
+.realm-map canvas { display:block; width:100%; height:auto; cursor:crosshair }
+#realm-view [data-realm=ride] { color:#b6edff; padding:5px 1px; font-size:.91em; min-height:32px }
+#realm-view [data-realm=ride].fleeing { color:#ffe7a5; border-color:#d4a862 }
+.realm-map span { display:flex; gap:7px; justify-content:center; align-items:center; color:#8eeeff }
+@media(max-width:950px) {
+  #realm-view { font-size:13px }
+  #realm-view .realm-map { width:16vw; font-size:12px }
+  #realm-view .town-data { gap:9px }
+  #field-orders #command-key::before { display:none }
+}
+@media(max-width:760px), (max-height:520px) {
+  #realm-view .realm-map, .town-help,#realm-view [data-realm=back] svg,
+  #hud #field-orders #command-key .banner-art,#field-orders #realm-key .ico {display:none}
+  #hud #field-orders #realm-key,#hud #field-orders #command-key { min-height:34px; padding:4px 6px }
+  #realm-view .town-data { padding:6px }
+  #realm-view .realm-bar { top:7px; padding:4px }
+  #realm-view .town-record { bottom:7px }
+  #realm-view [data-realm=back] { font-size:11px; right:6px; top:6px; padding:4px }
+  #realm-view .town-title { min-width:10em }
+  #realm-view .town-data > div { min-width:0 }
+  .town-news { font-size:12px; margin-bottom:6px; padding:4px }
+}

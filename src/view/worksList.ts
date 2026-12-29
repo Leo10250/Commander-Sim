@@ -40,6 +40,7 @@ export type Job = { works: WorksOrder }
 export type Row = {
   key: string
   site: number
+  destinations?: number[]
   art: Building
   title: string
   badge: string
@@ -420,7 +421,27 @@ function services(f: Frame, s: Side, i: number) {
   return rows.sort((a, b) => a.order - b.order || a.site - b.site || a.existing! - b.existing!)
 }
 
-export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[] {
+// The first legal site is the one closest to the player. Keep the actual
+// local plot, cost, worker and order together when changing destination.
+export function kingdomCatalog(f: Frame, s: Side, destination?: { key: string; site: number }): Row[] {
+  const v = f.basin!,
+    plots = choices(v, s, false),
+    distance = (i: number) => dist2(f.heroes[s], i < 0 ? CAMPS[s] : v.sites[i])
+  const local = locations(v, s)
+    .filter(i => own(v, s, i))
+    .sort((a, b) => distance(a) - distance(b))
+    .flatMap(i => catalog(f, s, i, 'build', -1, plots))
+  return WORKSHOPS.map(key => {
+    const rows = local.filter(row => row.key === key)
+    const available = rows.filter(row => row.task)
+    const existing = rows.filter(row => row.existing !== undefined)
+    const options = available.length ? available : existing
+    const selected = destination?.key === key && options.find(row => row.site === destination.site)
+    return { ...(selected || options[0] || rows[0]), destinations: options.map(row => row.site) }
+  })
+}
+
+export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, sharedPlots?: Plot[]): Row[] {
   if (i === ALL_SITES || tab === 'service') return services(f, s, i)
   const v = f.basin!,
     team = v.teams[s],
@@ -430,7 +451,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1): Row[
   if (!own(v, s, i) || (site && !town(site))) return []
   const here = structuresAt(v, s, i),
     full = here.length >= plotLimit(i, era)
-  const plots = choices(v, s, false, swap)
+  const plots = sharedPlots ?? choices(v, s, false, swap)
   const common = blocker(f, s, i)
   const check = common || (!team.available && !reusesWorker(f, s, old) ? t('noCrew') : '')
   const make = (action: WorksOrder['action'], slot = -1) => ({ works: worksOrder(v, i, action, slot) })

@@ -61,6 +61,11 @@
 .reading article{padding:1.05em 1.25em;background:#0c1e33}
 .library .book-heading{display:flex;gap:1em;align-items:center;color:var(--dull);min-width:0}
 .library .book-heading i{width:4.8em;height:4.4em;flex:none}
+.library .figure-study{position:relative;height:100%;aspect-ratio:1;overflow:hidden;display:block}
+.library .figure-study img{position:absolute;inset:0;width:2400%;max-width:none;filter:none;animation:figure-study 2.16s steps(24) infinite}
+@keyframes figure-study{to{transform:translateX(-100%)}}
+.reduced .figure-study img{animation:none}
+@media(prefers-reduced-motion:reduce){.library .figure-study img{animation:none}}
 .library .book-heading strong{display:block;font-size:1.3em;color:#ffe4ac;line-height:1.18;margin-bottom:.3em}
 .reading .book-heading{flex-direction:column;text-align:center;gap:.8em}
 .reading .book-heading i{height:clamp(4.5em,10vh,7em);width:8.6em}

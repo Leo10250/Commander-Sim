@@ -14,9 +14,11 @@ async function frozen(p: Page) {
   return tick
 }
 
-test('solo planning freezes the worker, clears held input and resumes before each decision', async ({ browser }) => {
+test('solo planning pauses play and reserves each project until the player resumes', async ({ browser }) => {
   const p = await newPlayer(browser)
   await act(p, 'solo').click()
+  // A drill starts with the camp and crew already available.
+  await p.selectOption('[data-pick=matchEvent]', 'blood')
   await observe(p)
   await fixture(p, `
     blue.era = 1
@@ -56,11 +58,18 @@ test('solo planning freezes the worker, clears held input and resumes before eac
   await p.locator('#lineage-confirm').click()
   await expect.poll(async () => (await state(p)).basin?.teams[0].primary).toBe('arcane')
   await key('b')
+  const planning = await frozen(p)
   await p.locator('[data-office="pick/smith"]').click()
   await key('Enter')
-  await expect(p.locator('#office')).toBeHidden()
   await expect.poll(async () => (await state(p)).basin?.buildings.some(b => b.owner === 0 && b.kind === 'smith')).toBeTruthy()
-  await key('b')
+  await expect(p.locator('#office')).toBeVisible()
+  await p.locator('[data-office="pick/training"]').click()
+  await p.locator('[data-office=submit]').click()
+  const jobs = async () => (await state(p)).basin!.buildings.filter(b => b.owner === 0 && b.progress < 1)
+  await expect.poll(async () => (await jobs()).map(b => b.kind).sort()).toEqual(['smith', 'training'])
+  expect(new Set((await jobs()).map(b => b.worker)).size).toBe(2)
+  await expect(p.locator('#office')).toBeVisible()
+  expect(await frozen(p)).toBe(planning)
   await act(p, 'pause').click()
   await expect(p.locator('#office')).toBeHidden()
   const at = await frozen(p)

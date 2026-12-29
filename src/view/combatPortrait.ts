@@ -64,7 +64,8 @@ export class CombatPortrait {
     if (!team) return
     const waiting = h.back > 0 && !h.hp
     const body = h.back ? h.kind : team.plan.weapon
-    const key = [body, team.era, team.primary, team.path, team.phase, team.plan.armor, !!h.back, h.back ? 0 : team.mastery].join('/')
+    const worn=!h.back && !me ? f.basin?.journey?.hoard.worn : undefined
+    const key = [body, team.era, team.primary, team.path, team.phase, team.plan.armor, !!h.back, h.back ? 0 : team.mastery,worn?.armor,worn?.weapon].join('/')
     if (key !== this.body) {
       this.body = key
       this.picture.innerHTML = miniFigure(
@@ -75,7 +76,7 @@ export class CombatPortrait {
         !h.kind,
         h.kind ? undefined : team.plan,
         h.back ? 0 : team.mastery,
-        team,
+        team, worn,
       )
       this.badge.classList.toggle('waiting', waiting)
     }
@@ -122,7 +123,7 @@ export class CombatPortrait {
         ? waiting
           ? say('No ground troops', '暂无地面兵')
           : t(h.kind ?? 'soldier')
-        : join(t('commander'), rankLabel(team.mastery)),
+        : join(f.basin?.journey ? f.basin.journey.founded ? say('Sovereign','君主') : f.basin.journey.seat>=0 ? say('Lord','领主') : say('Adventurer','冒险者') : t('commander'), rankLabel(team.mastery)),
     )
     write(this.buff, h.buff > 0 && !h.back ? 'R ' + Math.ceil(h.buff) + t('sec') : '')
     if (this.back.hidden === !!h.back) this.back.hidden = !h.back

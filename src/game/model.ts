@@ -46,6 +46,8 @@ export const MOVES = {
   rush: { wind: 0.68, recovery: 0.49, reach: 224, arc: 0, damage: 102, push: 40 },
 }
 export const CHARGE_TIME = 0.32
+// A tap lifts the weapon immediately. Only a sustained press previews a heavy.
+export const CHARGE_PREVIEW = 0.16
 export const LIGHT_VS_ARMOR = 30
 export const AXE = { wind: 0.8, reach: 86, arc: 1.95, damage: 64, push: 36 }
 export const carriesAxe = (slot: number) => slot % 7 === 3
@@ -191,7 +193,10 @@ export type FxKind =
   | 'siege'
   | 'tired'
   | 'perfect'
-export type Effect = Vec & { kind: FxKind; side: Side; dir: number; amount: number }
+export type Effect = Vec & {
+  kind: FxKind; side: Side; dir: number; amount: number
+  moment?: 'egg' | 'hatched' | 'grown' | 'blades' | 'drum' | 'pledge' | 'council' | 'crowned'
+}
 // Player actions survive a skipped state packet without competing with ambient fire.
 export const RELEASE_TICKS = 14
 export const RELEASE_LIMIT = 8
@@ -220,7 +225,19 @@ export type Release = Vec & {
   riposte?: Vec
 }
 export type Outcome = Side | 'draw' | null
+// Brief, local-only feedback for blows landed by the player's own weapon.
+// A defeated victim may be gone by the time the next snapshot is drawn.
+export type Contact = Vec & {
+  dir: number
+  force: 'light' | 'heavy' | 'shield' | 'arrow' | 'blade'
+  killed: boolean
+  mob?: import('./content').Creature
+  troop?: Kind
+  id?: number
+  hard?: boolean
+}
 export type Summary = {
+  contacts?: Contact[]
   protocol: number
   ack: import('./delivery').Acknowledgement
   tick: number

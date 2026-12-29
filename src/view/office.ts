@@ -1,5 +1,6 @@
 import { CAMP_HP, homeBank, type Frame, type Side, type Input, CAMPS, dist2, type Vec } from '../game/model'
-import { FERRY_TIME, type Building, type WorksOrder } from '../game/content'
+import { FERRY_TIME, WORKSHOPS, type Building, type WorksOrder } from '../game/content'
+import type { WorksReply } from '../game/runner'
 import { FERRY_SITE, crossingPlan, landingPost, leaving } from '../game/ferry'
 import { sameObjective, tactics } from '../tactics'
 import {
@@ -14,9 +15,9 @@ import {
   reward,
 } from './expedition'
 import {
+  canBuild,
   online,
   structuresAt,
-  town,
   producer,
   editable,
   worksOrder,
@@ -31,6 +32,7 @@ import { say, siteName, join, pct } from './insight'
 import {
   ALL_SITES,
   catalog,
+  kingdomCatalog,
   locate,
   own,
   upgrades,
@@ -42,6 +44,7 @@ import {
 } from './worksList'
 import {
   art,
+  destinations,
   eraLabel,
   leadCards,
   lineFor,
@@ -81,6 +84,7 @@ const regions = [
   '.work-tabs',
   '.work-banner',
   '.work-rows',
+  '.work-destinations',
   '.work-bottom',
   '.work-site',
   'header > button',
@@ -88,7 +92,7 @@ const regions = [
 
 export class Office {
   planning?: (open: boolean) => void
-  private readySite?: number
+  private destination?: { key: string; site: number }
   private box: HTMLElement
   private hub: HTMLElement
   private nodes = new Map<string, HTMLElement>()
@@ -112,7 +116,9 @@ export class Office {
   private lastFeedback = ''
   private feedbackUntil = 0
   private leftToRight: number[] = []
-  private ticket = 0
+  // Live commands use the ordinary input sequence. Paused solo works get
+  // a separate receipt so a delayed movement packet cannot clear the lock.
+  private ticket: number | { id: number; order: WorksOrder } = 0
   private issuing = false
   private marked?: Vec
   private location?: Vec
@@ -167,8 +173,23 @@ export class Office {
   }
   // Capture only a mutation sent synchronously by this panel. Keep inputs
   // live, but never offer another project until this exact ticket resolves.
-  track(id: number) {
-    if (this.issuing) this.ticket = id
+  track(id: number, order?: WorksOrder) {
+    if (this.issuing) this.ticket = order ? { id, order } : id
+  }
+  receipt({ id, result }: WorksReply) {
+    const ticket = this.ticket
+    if (typeof ticket === 'number' || ticket.id !== id || !this.f) return
+    this.ticket = 0
+    const { site, action } = ticket.order
+    const kind = WORKSHOPS.find(k => k === action)
+    this.lastFeedback = result === 'working' && kind
+      ? join(siteTag(this.f, site), t(kind), t(result))
+      : result === 'ok' ? say('Order received', '已收到命令') : t(result)
+    this.feedbackUntil = this.f.tick + 145
+    // The worker sent the updated snapshot before this receipt, on the
+    // same paused tick. Refresh even though the usual six ticks haven't run.
+    this.seenTick = -100
+    this.update(this.f)
   }
   private node(name: string) {
     let el = this.nodes.get(name)
@@ -194,6 +215,7 @@ export class Office {
   }
   private reset() {
     this.follow()
+    this.destination = undefined
     this.mode = 'normal'
     this.needsReview = false
     this.ferryTarget = undefined
@@ -227,7 +249,7 @@ export class Office {
     this.planning?.(false)
     return true
   }
-  private go(i: number, tab: Tab = 'build', subject = '', mode: Mode = 'normal') {
+  private go(i: number, tab: Tab = i === ALL_SITES && this.f?.soloGrowth ? 'service' : 'build', subject = '', mode: Mode = 'normal') {
     if (!this.f || (i >= 0 && !this.f.basin!.sites[i])) return
     this.reset()
     this.site = i
@@ -242,22 +264,21 @@ export class Office {
     if (mode === 'protect') this.shortcut = 'squad'
     this.box.hidden = false
     this.resume = false
-    this.hub.querySelector('button[data-office=open] span')!.textContent = say('Build', '建造')
+    this.hub.querySelector('button[data-office=open] span')!.textContent = say('Build', this.f.soloGrowth ? '建设' : '建造')
     this.root.classList.add('constructing')
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'true')
     this.draw()
     this.reveal()
-    // An outstanding order needs a live simulation to return its receipt.
-    if (!this.ticket) this.planning?.(true)
+    if (!this.ticket || typeof this.ticket !== 'number') this.planning?.(true)
   }
   show(i?: number, tab?: Tab) {
     if (!this.f) return
     if (i !== undefined) return this.go(i, tab)
+    if (this.f.soloGrowth) return this.go(ALL_SITES, tab ?? 'build')
     const v = this.f.basin!,
       a = v.teams[this.s].signals,
       prev = this.last
     const crisis = Math.max(a.attack, a.warned, a.critical) > this.closedAt
-    if (this.readySite !== undefined) return this.go(this.readySite)
     if (prev && (this.resume || !crisis)) {
       const site = v.sites[prev.site]
       const building = prev.slot === undefined ? undefined : v.buildings[prev.slot]
@@ -378,6 +399,12 @@ export class Office {
     else if (code === 'ArrowLeft' || code === 'ArrowRight') {
       const d = code === 'ArrowLeft' ? -1 : 1
       if (!this.navigate(d)) {
+        const options = this.current?.destinations
+        if (options?.length) {
+          const index = options.indexOf(this.current!.site)
+          this.press('place/' + options[(index + d + options.length) % options.length])
+          return true
+        }
         const all = [ALL_SITES, ...this.leftToRight]
         this.go(all[(all.indexOf(this.site) + d + all.length) % all.length], this.tab)
       }
@@ -447,6 +474,15 @@ export class Office {
     if (!this.open) return
     if (what === 'close') return void this.close()
     if (what === 'all' || what === 'reviewBack') return this.go(ALL_SITES)
+    if (what === 'kingdom') return this.go(ALL_SITES, 'build')
+    if (what === 'local') return this.go(this.current?.site ?? localSite(f, s), 'build', this.subject)
+    if (what === 'place' && this.current?.destinations?.includes(Number(key))) {
+      this.destination = { key: this.current.key, site: Number(key) }
+      this.follow()
+      this.shortcut = ''
+      this.draw()
+      return
+    }
     if (what === 'back') {
       this.confirm = ''
       this.draw()
@@ -463,7 +499,7 @@ export class Office {
     if (what === 'lead') return this.go(Number(key))
     if (what === 'reviewSite') return this.go(i, this.tab, '', this.mode)
     if (what === 'tab' && (key === 'build' || key === 'service')) {
-      const target = i === ALL_SITES && key !== 'service' ? -1 : i
+      const target = !f.soloGrowth && i === ALL_SITES && key !== 'service' ? -1 : i
       const tier =
         key === 'service'
           ? upgrades(v, s).find((slot) => target === ALL_SITES || v.buildings[slot].site === target)
@@ -494,6 +530,7 @@ export class Office {
       if (!this.rows.some((r) => r.key === key)) return
       this.follow()
       this.confirm = this.shortcut = ''
+      if (this.destination) this.destination.key = key
       this.subject = key
       this.draw()
       const desc = this.node('work-details').firstElementChild
@@ -556,7 +593,7 @@ export class Office {
     }
     if (what !== 'submit') return
     if (!this.task) {
-      if (picked?.service && slot !== undefined) this.go(i, 'service', 'p' + slot)
+      if (picked?.service && slot !== undefined) this.go(picked.site, 'service', 'p' + slot)
       return
     }
     const job = this.task
@@ -580,35 +617,33 @@ export class Office {
       this.ticket = this.feedbackUntil = 0
       this.resume = false
     }
+    // The minimap, context buttons and hotkeys all use this snapshot.
+    // Withhold it until the office exists, including while a lord owns land.
+    this.hub.hidden = !canBuild(f.basin!, this.s)
+    if (this.hub.hidden) {
+      this.close()
+      this.f = undefined
+      return
+    }
     this.f = f
     const v = f.basin!,
       s = this.s
-    if (this.ticket && f.ack.last >= this.ticket) {
+    if (typeof this.ticket === 'number' && this.ticket && f.ack.last >= this.ticket) {
       const result = f.ack.recent.find((r) => r[0] === this.ticket)?.[2]
       this.ticket = 0
       this.lastFeedback = result && result !== 'ok' ? t(result) : say('Order received', '已收到命令')
       this.feedbackUntil = f.tick + 145
       if (this.open) this.planning?.(true)
-    } else if (this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
+    } else if (!(this.open && this.planning) && this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
     const n = v.teams[s].maintenance.improve ? 0 : upgrades(v, s).length
     const btn = this.hub.querySelector<HTMLButtonElement>('[data-office=upgrade]')!
     btn.hidden = !n
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)
-    if (this.planning) {
-      const team = v.teams[s]
-      this.readySite = team.available && f.heroes[s].hp && team.editing < 0
-        ? v.sites.findIndex((site, i) =>
-          site.owner === s && !site.contested && town(site) && site.name !== 'keep' &&
-          !structuresAt(v, s, i).length && catalog(f, s, i, 'build').some(row => !!row.task))
-        : undefined
-      if (this.readySite === -1) this.readySite = undefined
-      const launch = this.hub.querySelector<HTMLButtonElement>('button[data-office=open]')!
-      const label = launch.querySelector('span')!
-      const place = this.readySite === undefined ? '' : siteTag(f, this.readySite)
-      const title = place ? join(say('Build', '建造'), place) : say('Build', '建造')
+    if (f.soloGrowth) {
+      const label = this.hub.querySelector('button[data-office=open] span')!
+      const title = say('Build', '建设')
       if (label.textContent !== title) label.textContent = title
-      launch.classList.toggle('build-ready', !!place)
     }
     if (this.open) this.draw()
   }
@@ -636,7 +671,8 @@ export class Office {
       v = f.basin!,
       s = this.s,
       i = this.site,
-      all = i === ALL_SITES
+      all = i === ALL_SITES,
+      kingdom = !!f.soloGrowth && all && this.tab === 'build' && this.mode === 'normal'
     const team = v.teams[s],
       site = v.sites[i],
       era = team.era
@@ -663,10 +699,11 @@ export class Office {
     const posts = upgrades(v, s),
       managing = this.mode === 'manage'
     const { count, policies, support } = queues(f, s, all && !managing, managing, busy)
-    this.patch('office-era', this.planning && !busy ? say('Paused · ', '已暂停 · ') + eraLabel(era) : eraLabel(era))
+    this.patch('office-era', this.planning && (!busy || typeof this.ticket !== 'number') ? say('Paused · ', '已暂停 · ') + eraLabel(era) : eraLabel(era))
     this.patch('work-count', count)
-    this.patch('work-policies', policies)
-    this.patch('work-sites', sites(f, s, i, towns, posts))
+    this.patch('work-policies', kingdom ? '' : policies)
+    this.patch('work-sites', kingdom ? '' : sites(f, s, i, towns, posts))
+    if (!kingdom) this.patch('work-destinations', '')
     const guard =
       ours && this.mode === 'normal'
         ? place(say('Defend', '防守'), 'protect/' + i)
@@ -675,8 +712,9 @@ export class Office {
           : ''
     this.patch('work-site', all ? '' : siteLine(f, s, i, guard, busy))
     const canBuild = (all || (ours && !ferry)) && this.mode === 'normal'
-    this.patch('work-tabs', canBuild ? tabsFor(v, i, all ? 'service' : this.tab, posts) : '')
-    this.box.dataset.section = this.mode === 'explore' ? 'explore' : all ? 'all' : this.tab
+    this.patch('work-tabs', canBuild ? tabsFor(v, i, all && !kingdom ? 'service' : this.tab, posts, f.soloGrowth ? s : undefined) : '')
+    this.box.dataset.section = this.mode === 'explore' ? 'explore' : all && !kingdom ? 'all' : this.tab
+    this.box.classList.toggle('kingdom-build', kingdom)
     this.box.dataset.mode = this.mode
     const previousIndex = this.rows.findIndex((row) => row.key === this.subject)
     this.current = this.task = undefined
@@ -694,7 +732,8 @@ export class Office {
       if (expedition) return this.expedition()
       return this.management(support)
     }
-    const list = (this.rows = canBuild ? catalog(f, s, i, this.tab, this.swap) : [])
+    const list = (this.rows = kingdom ? kingdomCatalog(f, s, this.destination) :
+      canBuild ? catalog(f, s, i, this.tab, this.swap) : [])
     // An upgrade's preview becomes a live project at the same slot.
     // Retain it through a resort, even with many damaged wall sections.
     const started = this.subject.startsWith('u')
@@ -703,7 +742,7 @@ export class Office {
     const chosen = (this.current =
       list.find((r) => r.key === this.subject) ??
       started ??
-      (all ? list[0] : list.find((r) => !!r.task)) ??
+      (all && !kingdom ? list[0] : list.find((r) => !!r.task)) ??
       list[0])
     const changed = this.subject !== (chosen?.key ?? '')
     this.task = chosen?.task
@@ -724,8 +763,9 @@ export class Office {
       : canBuild
         ? lineFor(f, s, i, this.tab, this.swap)
         : ''
-    this.patch('work-banner', hint)
-    this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all)).join(''))
+    this.patch('work-banner', kingdom ? say('Choose a building', '选择建筑') : hint)
+    this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all && !kingdom)).join(''))
+    if (kingdom) this.patch('work-destinations', chosen ? destinations(f, s, chosen) : '')
     if (ferry) this.ferry()
     else if (chosen) this.card(chosen)
     else {

@@ -141,6 +141,30 @@
 #office .work-tabs button.explore { color:var(--sea);border-color:#66b6b2;background:#143839 }
 #office .work-tabs button { color:var(--muted);background:#102638 }
 #office .work-tabs button[aria-pressed=true] { color:var(--paper);background:#2c495f }
+#hud.basin-hud #office.kingdom-build { max-height:calc(100dvh - 2 * var(--gap)); overflow:auto }
+#office.kingdom-build .work-tabs { grid-template-columns:1fr 1.45fr 1fr }
+#office.kingdom-build .work-tabs [aria-pressed=true] { color:#ffe6b2; border-color:var(--accent) }
+#office.kingdom-build .work-banner { justify-content:flex-start; font-weight:800; color:#ffe4a4; padding:.3em 0 0 .2em }
+#office .work-destinations {
+  display:grid; gap:4px;
+  margin-block:.24em; color:var(--accent)
+}
+#office .work-destinations div {
+  display:flex; grid-column:1/-1; align-items:center; justify-content:space-between; padding:0 .2em .1em
+}
+#office .work-destinations small { color:var(--sea); font-size:.93em }
+#office .work-destinations button { gap:.3em; min-height:3em; font-weight:800 }
+#office .work-destinations [data-art] { width:2.4em; height:2.3em; flex:none }
+#office .work-destinations button b { opacity:.8; line-height:1 }
+#office .work-destinations:has(button:nth-of-type(2)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#office .work-destinations:has(button:nth-of-type(3)) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#office .work-destinations:has(button:nth-of-type(3)) [data-art] { display:none }
+#office.kingdom-build .work-rows { min-height:min(10.5em,23vh) }
+@media(max-height:720px) {
+  #office .work-destinations button { min-height:2.45em }
+  #office .work-destinations [data-art] { height:1.8em }
+  #office.kingdom-build .work-banner { display:none }
+}
 #office .work-banner { display:flex;gap:.4em;justify-content:center;align-items:center;color:var(--muted);text-align:center }
 #office .work-banner button { background:#44343c;border-color:#c88571;color:#fff0e6 }
 

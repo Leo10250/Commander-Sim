@@ -52,13 +52,13 @@ export const phrases = {
     '派遣斥候，探索迷雾，找到并攻破敌营。',
   ],
   objectiveSoloGrowth: [
-    'Build a kingdom. Destroy the rival camp. No time limit.',
-    '建立王国，攻破敌方主营。没有时间限制。',
+    'A dragon guards her egg. Two hunters race for a crown. You arrive alone on the road to Ashwick.',
+    '巨龙守护着龙蛋。两位猎手争夺王冠。你孤身踏上通往灰木村的道路。',
   ],
   fieldCommandKey: ['Pause to command in solo Expanding army', '单人扩军模式下暂停指挥'],
   fieldCommandTip: [
-    'Drag over soldiers, then click a village to take and hold it. Press Tab again to fight elsewhere.',
-    '框选士兵，再点击村庄，让他们夺取并驻守。再按 Tab，亲自率领主力去别处征战。',
+    'P opens your journal. Fight beside strangers, steal a dragon egg or hunt the Crown of Blades.',
+    '按 P 打开冒险日志。结识伙伴、偷取龙蛋，或追寻万剑王冠。',
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [
@@ -302,6 +302,7 @@ export function save(key: string, value: string) {
 
 const initial = setting('language', navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en')
 export let zh = initial === 'zh-CN'
+export const say = (en: string, cn: string) => zh ? cn : en
 export const t = (word: Word): string => phrases[word][zh ? 1 : 0]
 export const detail = (word: Word): string =>
   Object.hasOwn(details, word) ? details[word as keyof typeof details][zh ? 1 : 0] : ''

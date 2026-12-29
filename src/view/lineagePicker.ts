@@ -1,7 +1,7 @@
 import { FAMILIES, PATHS, TECHNIQUES, majorFor, type Family, type Kind, type Lineage, type Path, type TeamView } from '../game/content'
 import { synergyLabel, synergyText, towerText } from '../game/combinations'
 import { lineageOptions } from '../game/lineage'
-import { plotLimit, structuresAt } from '../game/map'
+import { canBuild, plotLimit, structuresAt } from '../game/map'
 import type { Frame, Side } from '../game/model'
 import { detail, t, zh } from '../i18n'
 import { miniFigure } from './basinArt'
@@ -154,7 +154,7 @@ export class LineagePicker {
   }
   update(frame:Frame,busy:boolean,legend?:LegendHud){
     const basin=frame.basin!,team=basin.teams[this.side]
-    const current=lineageOptions(team)
+    const current=canBuild(basin,this.side) ? lineageOptions(team) : []
     this.team=team
     if(!current.length){
       this.options=[]

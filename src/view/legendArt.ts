@@ -111,8 +111,8 @@ function plume(g: Brush, p: Kit, x: number, y: number, dx: number, dy: number, r
       rect(g, p.a, u - w, v - w, 1, w)
     }
 }
-function wing(g: Brush, p: Kit, fold: boolean) {
-  for (let i = 3; i >= 0; i--) plume(g, p, -1, i, -23 + i * 2, (fold ? 0 : -18) + 5 * i, 3)
+function wing(g: Brush, p: Kit, fold: boolean, drop=fold?18:0) {
+  for (let i = 3; i >= 0; i--) plume(g, p, -1, i, -23 + i * 2, drop - 18 + 5 * i, 3)
   stamp(
     g,
     [
@@ -130,14 +130,16 @@ function wing(g: Brush, p: Kit, fold: boolean) {
   )
 }
 
-function sunwing(g: Brush, p: Kit, up: boolean, cast: boolean) {
-  g.translate(cast ? 2 : 0, up ? -21 : -19)
+function sunwing(g: Brush, p: Kit, frame:number, cast: boolean) {
+  const t=frame*Math.PI/4, up=Math.cos(t)>0
+  const drop=Math.round((1-Math.cos(t))*11)
+  g.translate(cast ? 2 : 0, -21+Math.round(Math.sin(t)*2))
   g.save()
   g.translate(7, 0)
   g.scale(-1, 1)
-  wing(g, { ...p, m: p.d, h: p.m, a: p.h }, !up)
+  wing(g, { ...p, m: p.d, h: p.m, a: p.h }, !up,drop)
   g.restore()
-  for (let i = 0; i < 3; i++) plume(g, p, -6, i, -21 + i * 3, (i - 1) * 5 + (up ? 8 : 1), 2)
+  for (let i = 0; i < 3; i++) plume(g, p, -6, i, -21 + i * 3, (i - 1) * 5 + 6 + Math.round(4*Math.sin(t-i)), 2)
   oval(g, ink, 1, 0, 12, 7)
   oval(g, p.m, 1, 0, 10, 6)
   oval(g, p.h, 5, -1, 7, 5)
@@ -169,20 +171,21 @@ function sunwing(g: Brush, p: Kit, up: boolean, cast: boolean) {
     -4,
     p,
   )
-  wing(g, p, !up)
+  wing(g, p, !up,drop)
   stamp(g, ['.#######.', '#llccccc#', '#ccwwccb#', '.#cwwcb#.', '..#ccb#..', '...###...'], -7, -5, p)
   if (cast) stamp(g, flame, 19, -9, p)
   spark(g, p, -23, up ? 3 : -5)
   spark(g, p, -14, up ? -13 : 7)
 }
 
-function ray(g: Brush, p: Kit, up: boolean, cast: boolean) {
-  g.translate(0, up ? -22 : -19)
+function ray(g: Brush, p: Kit, frame:number, cast: boolean) {
+  const t=frame*Math.PI/4
+  g.translate(cast?2:0,-21+Math.round(Math.sin(t)*2))
   for (const sign of [-1, 1]) {
     g.save()
     g.scale(1, sign)
     // Swept metal delta wing, nacelles and a forked electric wake.
-    const length = up ? 17 : 14
+    const length = 15 + Math.round(3*Math.cos(t))
     for (const edge of [true, false])
       for (let j = length; j > 0; j--) {
         const left = -12 - Math.floor(j * 0.65),
@@ -197,7 +200,7 @@ function ray(g: Brush, p: Kit, up: boolean, cast: boolean) {
         rect(g, p.a, right - 1, j, 2, 1)
         if (j > 6) rect(g, p.a, left, j, 1, 1)
       }
-    const y = up ? 8 : 6
+    const y = 7+Math.round(Math.sin(t)*2)
     stamp(
       g,
       ['.......######...', '....###ahhhhh###', '..aawwwwwahhmmmd', 'aaaa###ahhhmmm##', '.......#######..'],
@@ -229,12 +232,13 @@ function ray(g: Brush, p: Kit, up: boolean, cast: boolean) {
     p,
   )
   if (cast) stamp(g, bolt, 15, -6, p)
-  else spark(g, p, 19, 0)
+  else spark(g, p, 16+frame, 0)
 }
 
-function graveKnight(g: Brush, p: Kit, step: boolean, cast: boolean) {
+function graveKnight(g: Brush, p: Kit, step: boolean, cast: boolean, frame:number, moving:boolean) {
+  const phase=frame*Math.PI/4
   for (const x of [-13, -7, 7, 13]) {
-    const shift = step ? (Math.abs(x) > 10 ? 2 : -2) * Math.sign(x) : 0
+    const shift = moving ? Math.round(4*Math.sin(phase+x*.36)) : 0
     rect(g, ink, x - 2 + shift, -11, 5, 11)
     rect(g, p.m, x - 1 + shift, -9, 3, 6)
     rect(g, p.a, x - 1 + shift, -3, 5, 2)
@@ -281,7 +285,7 @@ function graveKnight(g: Brush, p: Kit, step: boolean, cast: boolean) {
     -14,
     p,
   )
-  for (let i = 0; i < 3; i++) plume(g, p, -6, -22 + i * 2, -17 - i, step ? i * 4 - 2 : i * 4, 3)
+  for (let i = 0; i < 3; i++) plume(g, p, -6, -22 + i * 2, -17 - i, i*4 + Math.round(3*Math.sin(phase-i*.65)), 3)
   oval(g, ink, -2, -20, 10, 7)
   oval(g, p.m, -2, -21, 8, 5)
   rect(g, p.a, -6, -21, 9, 2)
@@ -316,7 +320,7 @@ function graveKnight(g: Brush, p: Kit, step: boolean, cast: boolean) {
   g.restore()
 }
 
-function frostGiant(g: Brush, p: Kit, step: boolean, cast: boolean) {
+function frostGiant(g: Brush, p: Kit, step: boolean, cast: boolean, frame:number) {
   for (const sign of [-1, 1]) {
     const x = sign * (step ? 8 : 6)
     rect(g, ink, x - 5, -12, 10, 13)
@@ -387,19 +391,22 @@ function frostGiant(g: Brush, p: Kit, step: boolean, cast: boolean) {
       p,
     )
   }
-  spark(g, p, -17, -30)
-  if (cast) spark(g, p, 25, -19)
+  spark(g, p, -17, -27-frame)
+  if(cast) {
+    spark(g,p,25,-19)
+    for(let j=0;j<3;j++)shard(g,p,11+j*7,1,3,6+((frame+3*j)%8))
+  }
 }
 
-export function legendaryBody(g: Brush, id: string, s: Side, pose: Pose) {
+export function legendaryBody(g: Brush, id: string, s: Side, pose: Pose, frame=0) {
   if (id !== 'sunwing' && id !== 'stormRay' && id !== 'graveKnight' && id !== 'frostColossus') return false
   const step = pose === 'walk' || pose === 'cut' || pose === 'sprint'
   const cast = pose === 'lift' || pose === 'bash' || pose === 'cut'
   oval(g, '#1a132f66', 0, 0, 17, 4)
-  if (id === 'sunwing') sunwing(g, kit('phoenix', s), pose !== 'stride' && pose !== 'follow', cast)
-  else if (id === 'stormRay') ray(g, kit('storm', s), step || cast, cast)
-  else if (id === 'graveKnight') graveKnight(g, kit('grave', s), step, cast)
-  else frostGiant(g, kit('frost', s), step, cast)
+  if (id === 'sunwing') sunwing(g, kit('phoenix', s), frame, cast)
+  else if (id === 'stormRay') ray(g, kit('storm', s), frame, cast)
+  else if (id === 'graveKnight') graveKnight(g, kit('grave', s), step, cast,frame,pose==='walk'||pose==='stride')
+  else frostGiant(g, kit('frost', s), step, cast,frame)
   return true
 }
 

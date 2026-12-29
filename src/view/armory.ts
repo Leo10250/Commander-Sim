@@ -1,0 +1,164 @@
+import type { Frame } from '../game/model'
+import { slots, slotOf, type Hoard, type Find, type Slot } from '../game/treasures'
+import { t, say } from '../i18n'
+import { miniFigure } from './basinArt'
+import { itemIcon, light, shine } from './treasureArt'
+import { itemName, description } from './treasureText'
+import './armory.css'
+
+const slotName=(slot:Slot)=>slot==='armor'?say('Armor','防具'):slot==='weapon'?say('Weapon','武器'):say('Familiar','灵宠')
+const original=(v:Hoard,slot:Slot)=>slot==='familiar'?say('Travel alone','收起灵宠'):t(v.original[slot])
+const icon=(id:Find)=>`<i style="--tone:${shine(id)}">${itemIcon(id)}</i>`
+
+// Pixel ridge behind the actual equipped sprite. Paint once per bag.
+function landscape(canvas:HTMLCanvasElement) {
+  const g=canvas.getContext('2d')!
+  const w=canvas.width=148,h=canvas.height=99
+  const grad=g.createLinearGradient(0,0,0,h)
+  for(const [at,color] of ['#282952','#904b7d','#ff9460','#fff09a'].entries())grad.addColorStop(at/3,color)
+  g.fillStyle=grad;g.fillRect(0,0,w,h)
+  for(let i=0;i<37;i++){
+    g.fillStyle=i%2?'#ffe58b':'#dfa5ba'
+    g.fillRect(i*41%w,i*i*13%46,1,1)
+  }
+  g.fillStyle='#fff1ae'
+  for(let y=-18;y<=18;y++){
+    const r=Math.floor(Math.sqrt(18*18-y*y))
+    if(y<4||y%4)g.fillRect(107-r,50+y,r*2,1)
+  }
+  for(const [i,color] of ['#a65765','#66365a','#37274b','#172139'].entries()){
+    g.fillStyle=color
+    for(let x=0;x<w;x++){
+      const y=Math.round(57+i*10-10*Math.sin(.064*x+i*2)-6*Math.sin(x*.15-i*3))
+      g.fillRect(x,y,1,99)
+      if(i===3 && x%6===1){
+        for(let j=0;j<9+x%9;j++)g.fillRect(x-Math.floor(j/4),y+j-8-x%9,1+2*Math.floor(j/4),2)
+      }
+    }
+  }
+  g.fillStyle='#171931';g.fillRect(0,89,w,10)
+  g.fillStyle='#634458';g.fillRect(36,84,79,4)
+  g.fillStyle='#ed9b69';g.fillRect(40,83,71,2)
+  g.fillStyle='#27233e';g.fillRect(32,87,88,8)
+}
+
+export class Armory {
+  planning?:(open:boolean)=>void
+  private tab:Slot='weapon'
+  private panel:HTMLElement
+  private trigger:HTMLButtonElement
+  private preview:HTMLElement
+  private list:HTMLElement
+  private notice:HTMLElement
+  private f?:Frame
+  private signature=''
+  private openedAt=-1
+  constructor(root:HTMLElement,private wear:(slot:Slot,id:Find|null)=>void) {
+    root.insertAdjacentHTML('beforeend',`
+      <button type="button" id="kit-key" hidden data-kit="toggle"></button>
+      <div id="kit-notice" role="status" hidden></div>
+      <section id="armory" hidden role="dialog" aria-label="${say('Equipment','装备')}">
+        <article>
+          <header><strong>${say('Equipment','装备')}</strong><span>${say('Ⅱ Paused','Ⅱ 已暂停')}</span>
+            <button data-kit="close">${say('Resume','继续')} <kbd>U</kbd></button></header>
+          <div class="kit-layout">
+            <aside><div class="kit-land"><canvas></canvas><div class="kit-figure"></div></div>
+            <div class="kit-tabs"></div></aside>
+            <div class="kit-inventory"></div>
+          </div>
+          <footer>${say('New finds equip automatically. Choose any item to wear it again.','新装备自动穿戴。点击已收集的装备即可换装。')}</footer>
+        </article>
+      </section>`)
+    this.panel=root.querySelector('#armory')!
+    this.trigger=root.querySelector('#kit-key')!
+    this.notice=root.querySelector('#kit-notice')!
+    this.preview=this.panel.querySelector('.kit-figure')!
+    this.list=this.panel.querySelector('.kit-inventory')!
+    landscape(this.panel.querySelector('canvas')!)
+  }
+  get open(){return !this.panel.hidden}
+  close(){
+    if(!this.open)return
+    this.panel.hidden=true
+    if(!this.trigger.hidden)this.trigger.focus({preventScroll:true})
+    this.planning?.(false)
+  }
+  press(what:string) {
+    const v=this.f?.basin?.journey?.hoard
+    if(!v)return
+    if(what==='close'||what==='toggle'&&this.open)return this.close()
+    if(what==='toggle') {
+      this.planning?.(true)
+      this.openedAt=v.latest?.at??-1
+      this.panel.hidden=false
+      this.notice.hidden=true
+      if(v.latest)this.tab=slotOf(v.latest.items[0])
+      this.draw()
+      this.panel.querySelector<HTMLButtonElement>('[data-kit=close]')!.focus({preventScroll:true})
+    } else if (this.open && slots.includes(what as Slot)) {
+      this.tab=what as Slot
+      this.draw()
+    } else if(this.open && (what==='starter'||v.found.includes(what as Find))) {
+      this.wear(this.tab,what==='starter'?null:what as Find)
+    }
+  }
+  key(key:string, repeat=false, backwards=false) {
+    if(key==='Tab'){
+      const choices=[...this.panel.querySelectorAll('button')]
+      const i=choices.indexOf(document.activeElement as HTMLButtonElement)
+      choices[(i+(backwards?-1:1)+choices.length)%choices.length]?.focus()
+    }
+    if(key==='Enter'||key==='Space')return false
+    if(!repeat && (key==='KeyU'||key==='Escape')) this.close()
+    if(!repeat && /^Digit[123]$/.test(key))this.press(slots[Number(key.slice(-1))-1])
+    return true
+  }
+
+  update(f:Frame) {
+    this.f=f
+    const v=f.basin?.journey?.hoard
+    this.trigger.hidden=!v?.found.length
+    if(!v){this.notice.hidden=true;return}
+    const {worn,latest}=v
+    const signature=[v.found.length,worn.weapon,worn.armor,worn.familiar].join('/')
+    if(this.signature!==signature){
+      this.signature=signature
+      const id=worn.weapon??worn.armor??worn.familiar
+      this.trigger.innerHTML=(id?icon(id):'')+say('Gear','装备')+' <kbd>U</kbd>'
+      if(latest) this.notice.innerHTML=`<strong>${say('Equipped','已装备')}</strong>`+
+        latest.items.map(it=>`<div>${icon(it)}<span><b style="color:${light(it)}">${itemName(it)}</b><small>${description(it)}</small></span></div>`).join('')
+      if(this.open)this.draw()
+    }
+    this.notice.hidden=this.open || !latest || f.tick-latest.at>285 || latest.at===this.openedAt
+  }
+
+  private draw() {
+    const b=this.f!.basin!, v=b.journey!.hoard, team=b.teams[0]
+    const {worn}=v, tab=this.tab
+    const focus=this.panel.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.kit : undefined
+    this.preview.innerHTML=miniFigure(team.plan.weapon,0,false,team.era,true,team.plan,team.mastery,team,worn)+
+      (worn.familiar?itemIcon(worn.familiar):'')
+    this.panel.querySelector('.kit-tabs')!.innerHTML=slots.map((slot,i)=>{
+      const id=worn[slot]
+      return `<button data-kit="${slot}" aria-pressed="${tab===slot}">${id?icon(id):'<i>—</i>'}
+        <span><small>${slotName(slot)}</small><b>${id?itemName(id):original(v,slot)}</b></span><kbd>${i+1}</kbd></button>`
+    }).join('')
+    const choices:(Find|null)[]=v.found.filter(id=>slotOf(id)===tab).reverse()
+    const header=`<h3>${slotName(tab)}<small>${say('Found','已收集')} · ${choices.length}</small></h3>`
+    choices.push(null)
+    const scroll=this.list.dataset.slot===tab ? this.list.scrollTop : 0
+    this.list.dataset.slot=tab
+    this.list.innerHTML=header+choices.map(id=>{
+      const equipped=(worn[tab]??null)===id
+      const label=equipped?say('Equipped','已装备'):say('Equip','装备')
+      return `<button data-kit="${id??'starter'}" aria-pressed="${equipped}">
+        ${id?icon(id):'<i>—</i>'}
+        <span><b style="color:${id?light(id):'#dbeaff'}">${id?itemName(id):original(v,tab)}</b>
+        <small>${id?description(id):say('Starting loadout','初始装备')}</small></span>
+        <em>${label}</em>
+      </button>`
+    }).join('')
+    this.list.scrollTop=scroll
+    if(focus)this.panel.querySelector<HTMLButtonElement>(`[data-kit="${focus}"]`)?.focus({preventScroll:true})
+  }
+}

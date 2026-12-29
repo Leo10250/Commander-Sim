@@ -89,6 +89,7 @@ export class Empire {
 
   private muster() {
     const b = this.b, t = b.teams[1], tick = b.game.tick
+    if (b.wandering(0)) return
     if (tick < this.next || t.squads[SLOT - 1] || b.strengths[1] < 24 || !t.era || hasAlarm(t, tick)) return
     const target = this.target(b.game.heroes[1])
     const focus = target === undefined ? b.game.heroes[1] : destination(b, target)

@@ -11,6 +11,7 @@ import {
   type Vec,
 } from '../game/model'
 import { TYPES, isSupport } from '../game/content'
+import { CALL_RADIUS, canCall } from '../game/fieldCommand'
 import { breachTarget } from '../game/breach'
 import { edgeOf } from '../game/rampart'
 import { SKILLS } from '../game/skillRules'
@@ -88,7 +89,8 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
     g.setLineDash([])
   }
   if (intent === 'hold') ring(home, radius)
-  if (intent === 'follow') ring(h, f.growth ? radius : 76)
+  const calling = intent === 'follow' && f.soloGrowth
+  if (intent === 'follow') ring(h, calling ? CALL_RADIUS : f.growth ? radius : 76)
   const progress =
     quiet || intent ? 0 : Math.max(0, 1 - (horn ? SKILLS.hornDuration - h.buff : (f.tick - h.orderTick) / 60))
   if (!quiet && !intent) g.globalAlpha = Math.min(1, progress * 2)
@@ -115,7 +117,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
       !u.kind ||
       (!horn &&
         (u.guard || u.busy ||
-          u.group ||
+          (u.group && !(calling && team.squads[u.group-1] && canCall(h,team.squads[u.group-1]!))) ||
           (key === 'pin' ? !isSupport(u.kind) : team.pin && key !== 'follow' && isSupport(u.kind))))
     )
       continue

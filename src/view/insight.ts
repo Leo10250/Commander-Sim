@@ -13,17 +13,24 @@ import {rate,waveMax} from '../game/economy'
 import { baseLimit, FIRST_BATCH, FIRST_REDUCED } from '../game/muster'
 import { doctrine, census } from '../game/doctrine'
 import { careName, majorMode } from './aid'
-import { detail, t, zh } from '../i18n'
+import { detail, say, t, zh } from '../i18n'
+import { townName } from './frontierText'
+export { say }
 
 // Numbers here describe current rules and actual buildings. Use these same short
 // forecasts on the ground, on the interaction strip and in the remote choices.
-export const say = (en: string, cn: string) => zh ? cn : en
 export const battleClock = (f: Frame) =>
   clock(f.soloGrowth ? f.tick / 60 : Math.ceil(duration(f.size) - f.tick / 60))
 export const pct = (value: number) => Math.round(100 * value) + '%'
 export const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ')
-export const siteName = (view: BasinView, i: number) => i < 0 ? t('camp') : view.sites[i].name==='outpost'
-  ? (view.sites[i].x<MID.x?say('West outpost','西岸哨所'):say('East outpost','东岸哨所')) : t(view.sites[i].name)
+export function siteName(view: BasinView, i: number) {
+  if (i < 0) return t('camp')
+  const town = view.frontier?.towns.find(p => p.site === i)
+  if (town) return townName(town)
+  const site = view.sites[i]
+  if (site.name !== 'outpost') return t(site.name)
+  return site.x < MID.x ? say('West outpost','西岸哨所') : say('East outpost','东岸哨所')
+}
 const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
 const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
 export {waveMax}

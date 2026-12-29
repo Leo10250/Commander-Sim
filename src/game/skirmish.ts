@@ -1,6 +1,7 @@
 import { giantSlam, isBlockade, scatter } from './giants'
 import { campVolley } from './perimeter'
 import { releaseBlades } from './crown'
+import { impact } from './contact'
 import { dawnShield } from './legendCombat'
 import { TOWER_STUN } from './combinations'
 import { bodyGuide } from './aim'
@@ -90,6 +91,18 @@ export function diveLanding(z: Zone): Vec {
   const d = Math.hypot(z.tx - z.x, z.ty - z.y)
   const ratio = d > 0 ? Math.min(0.78, Math.max(0.26, 1 - 60 / d), 79 / d) : 0
   return { x: z.x + (z.tx - z.x) * ratio, y: z.y + (z.ty - z.y) * ratio }
+}
+
+// The visible stream and all three scorch marks share the launch bearing,
+// even if the drake changes targets while the fire is in flight.
+export function breathFan(z: Zone) {
+  const bearing = Math.atan2(z.ty-z.y,z.tx-z.x)
+  const x = Math.cos(bearing), y = Math.sin(bearing)
+  return [
+    { x:z.tx, y:z.ty, radius:34 },
+    { x:z.tx-14*x+52*y, y:z.ty-14*y-52*x, radius:19 },
+    { x:z.tx-14*x-52*y, y:z.ty-14*y+52*x, radius:19 },
+  ]
 }
 
 export class Skirmish {
@@ -531,12 +544,14 @@ export class Skirmish {
         }
       }
       if (steering) steering.stun = actor.stun || undefined
-      if (k === 'shell' && actor.kind === 'fireDrake' && this.effects.size < 23)
-        this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 36, 1.48, 4)
       if (k === 'shell' && actor.kind === 'sunwing' && this.effects.size < 26)
         this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 47, 1.7, 5)
       if (k === 'spell') this.warn('ward', actor.side, origin, origin, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
+    }
+    if (k === 'shell' && z.trail === 'fireDrake' && this.effects.size < 23) {
+      for (const [i, point] of breathFan(z).entries())
+        this.warn('fire', z.owner, z, point, point.radius, i ? .8 : 1.48, i ? 3 : 4)
     }
     if (actor && 'id' in actor) b.wild.impact(actor, z)
     if (k === 'dive') this.warn('fire', z.owner, origin, { x: z.tx, y: z.ty }, 63, 3.5, 7)
@@ -949,6 +964,9 @@ export class Skirmish {
         if (outcome === 'hit' && move === 'heavy' && enemy.back) this.stop(enemy, true)
         if (!enemy.back && enemy.hp === 0) b.gain(s, h.slot >= 0 ? b.units(s)[h.slot] : undefined)
       }
+      if (!('site' in victim)) impact(b,h,victim,health,
+        shot ? 'arrow' : move==='bash' ? 'shield' : move==='light' ? 'light' : 'heavy',
+        { x:contactX, y:contactY })
       amount += Math.max(0, health - victim.hp)
       if (kills > before && (!('id' in victim) || victim.kind !== 'zombie')) earnedKills++
       if (
@@ -1023,6 +1041,7 @@ export class Skirmish {
       }
     }
     if (move === 'light' || move === 'heavy') releaseBlades(b, h, move === 'heavy')
+    if (!s && whole) b.journey?.treasures.strike(move)
     if (move === 'rush' && skill === 'ranger')
       this.warn('trap', s, h, h, SKILLS.trapRadius, SKILLS.trapTime, SKILLS.trapPower)
     if (move === 'bash' && skill === 'guardian')

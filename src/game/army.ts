@@ -118,16 +118,17 @@ export class Army {
   private formations: Pair<Formation>
   private seed = 27183
 
-  constructor(size: number, basin = false, growth = false) {
+  constructor(size: number, basin = false, growth = false, adventure = false) {
     const capacity = growth ? GROWTH_SLOTS : basin ? size + extraSlots(size) : size
     const opening = growth ? FOUNDERS : size
     this.total = size
-    this.reserves = [reserveSize(size), reserveSize(size)]
+    this.reserves = [adventure ? 0 : reserveSize(size), reserveSize(size)]
     this.formations = [new Formation(capacity, 0, opening, basin), new Formation(capacity, 1, opening, basin)]
     this.link = new Int16Array(capacity * 2)
     if (basin) this.pushes = new Float32Array(capacity * 4)
     const span = Math.ceil(Math.sqrt(opening * 2.4))
     for (const side of SIDES) {
+      const issued = adventure && side === 0 ? 0 : opening
       this.seed = 27183
       for (let i = 0; i < capacity; i++) {
         const column = Math.floor(i / span)
@@ -137,7 +138,7 @@ export class Army {
           slot: i,
           base: 0,
           kind: basic(i),
-          serial: growth && i >= opening ? 0 : i + 1,
+          serial: growth && i >= issued ? 0 : i + 1,
           merit: 0,
           leaders: 0,
           rescues: 0,
@@ -182,9 +183,9 @@ export class Army {
           soldier.dir = homeSign(side) > 0 ? 0 : Math.PI
           soldier.x = CAMPS[side].x + homeSign(side) * (136 - column * 24 - this.rand() * 6)
           soldier.y = CAMPS[side].y + row * 26 + 12 * (column % 2)
-          soldier.hp = i < opening ? TYPES[soldier.kind].hp : 0
+          soldier.hp = i < issued ? TYPES[soldier.kind].hp : 0
           soldier.speed = soldier.base * TYPES[soldier.kind].speed
-          if (i >= opening) soldier.rest = 18
+          if (i >= issued) soldier.rest = 18
         }
         this.troops[side].push(soldier)
         this.all.push(soldier)
@@ -348,7 +349,7 @@ export class Army {
     if (!this.total) return
     // A new recruit who finishes at the wave boundary can leave immediately.
     for (const hero of world.heroes) {
-      world.basin?.supply.tick(hero.side)
+      if (!world.basin?.wandering(hero.side)) world.basin?.supply.tick(hero.side)
       if (!world.basin?.game.growth) this.advanceWave(hero, world.basin)
     }
     this.linkGrid()

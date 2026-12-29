@@ -64,6 +64,37 @@ function glint(g: Brush, x: number, y: number, size: number) {
   g.fillRect(x - 2, y - 2, 4, 4)
 }
 
+// A dropped Crown leaves the three swords planted around it. Their tips
+// are the starting points for the new bearer's draw, even after a death.
+function planted(i: number) {
+  const side = i % 3 - 1
+  return { x: side * 62, y: side ? 1 : -54, angle: Math.PI + side * .21 }
+}
+
+export function fallenBlades(g: Brush, dropped: number, tick: number, reduced: boolean) {
+  const age = tick - dropped
+  for (let i = 0; i < 3; i++) {
+    const p = planted(i)
+    const a = dropped / 40 + i * 2 * Math.PI / 3
+    const t = reduced ? 1 : clamp((age - 2 * i) / 15, 0, 1)
+    const x = Math.cos(a) * 65 * (1-t) + p.x * t
+    const y = (Math.sin(a) * 46 - 16) * (1-t) + p.y * t - Math.sin(Math.PI * t) * 54
+    if (t === 1) {
+      g.fillStyle = '#170f295e'
+      g.fillRect(p.x-12, p.y+12, 24, 6)
+      const dust = (age - 15 - 2 * i) / 17
+      if (!reduced && dust < 1) {
+        glint(g, x, y+12, 23 * (1-dust))
+        for (let j = 0; j < 9; j++) {
+          g.fillStyle = j % 3 ? gold : white
+          g.fillRect(x + Math.sin(j*1.7)*dust*32, y+12 - Math.sin(Math.PI*dust)*(14 + j*2), 3, 4)
+        }
+      }
+    }
+    sword(g, x, y, 1.38, p.angle * t)
+  }
+}
+
 // Drawn directly over the chest, before it is claimed.
 export function bladeBeacon(g: Brush, equipped: boolean, clock: number, z: number) {
   const glow = g.createLinearGradient(0, -184, 0, -21)
@@ -147,21 +178,32 @@ export function crownEffects(g: Brush, h: Fighter, crown: Crown, tick: number, z
   if (!h.hp || h.back) return
   g.save()
   g.translate(h.x, h.y * TILT)
-  const lift = !reduced && dist2(h, crown) < 510 ** 2 ? Math.max(0, 1 - age / 48) ** 2 : 0
+  const acquiring = !reduced && age < 54 && dist2(h, crown) < 510 ** 2
   const radius = 45 + 2 * crown.blades
   const charged = h.act === 'heavy' && h.time < .47
   for (let i = 0; i < crown.blades; i++) {
-    const angle = clock * 1.24 + i * Math.PI * 2 / crown.blades
-    const dx = Math.cos(angle), dy = Math.sin(angle)
-    const x = (crown.x - h.x) * lift + dx * radius
-    const y = (crown.y - h.y) * TILT * lift - 19 + dy * radius * .75 - lift * 54 - 62 * Math.sin(lift * Math.PI)
-    const scale = (charged ? 1.65 : 1.06) + .9 * lift
+    const orbit = clock * 1.24 + i * Math.PI * 2 / crown.blades
+    const dx = Math.cos(orbit), dy = Math.sin(orbit)
+    let x = dx * radius, y = -19 + dy * radius * .75
+    let angle = charged ? h.dir + Math.PI / 2 : dx * .44
+    let scale = charged ? 1.65 : 1.06
+    if (acquiring) {
+      const p = planted(i)
+      const u = clamp((age - 6 - i * 3) / 36, 0, 1)
+      const t = u*u*(3 - 2*u)
+      const leap = Math.sin(Math.PI * u)
+      x += (crown.x - h.x + p.x - x) * (1 - t) + leap * (i%3-1) * 16
+      y += ((crown.y - h.y) * TILT + p.y - y) * (1 - t) - leap * 96
+      angle += (p.angle - angle) * (1-t) + (u === 0 ? Math.sin(age * 1.33) * .09 : 0)
+      scale += .32 * (1-t) + .35 * leap
+      if (u > 0 && u < .35) glint(g, crown.x-h.x+p.x, (crown.y-h.y)*TILT+p.y+12, 17*(1-u/.35))
+    }
     g.globalAlpha = reduced ? 1 : clamp(t * 2 - .85, 0, 1)
-    sword(g, x, y, scale, charged ? h.dir + Math.PI / 2 : dx * .44)
+    sword(g, x, y, scale, angle)
     if (charged || (age < 61 && !reduced)) glint(g, x, y, 7)
   }
-  if (age < 234) {
-    g.globalAlpha = Math.min(1, (234 - age) / 48)
+  if (age < 234 && (reduced || age >= 42)) {
+    g.globalAlpha = Math.min(1, (234 - age) / 48, reduced ? 1 : (age - 42) / 10)
     g.scale(1 / z, 1 / z)
     g.textAlign = 'center'
     g.lineJoin = 'round'

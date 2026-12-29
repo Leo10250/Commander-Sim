@@ -24,7 +24,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true }
+export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -532,6 +532,7 @@ export type Structure = Vec & {
   vacant?: boolean
 }
 export type Loot = Vec & {
+  personal?: true
   offer?:Opportunity
   kind: Prize
   owner: Owner
@@ -610,6 +611,8 @@ export type RaidReport = {
 }
 export type EmpireReport = { holds: number; towns: number; raid?: RaidReport }
 export type BasinView = {
+  journey?: import('./journey').JourneyView
+  frontier?: import('./frontier').FrontierView
   empire?: EmpireReport
   worldSeed?: number
   wilderness?: import('./wilderness').WildState[]

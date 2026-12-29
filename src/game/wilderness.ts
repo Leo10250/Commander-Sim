@@ -17,7 +17,7 @@ type Kind = keyof typeof guards
 export type WildPlace = Vec & { kind: Kind }
 export type WildState = { guards: number; owner: Owner; claim: Owner; progress: number; at: number; trained: number }
 export const wildTier = { cache: 0, spring: 0, camp: 1, lair: 1, stockade: 2, roost: 3, caldera: 4 } as const
-const wildReward = { camp: 'outrider', lair: 'wolfRider', stockade: 'giant', roost: 'fireDrake', caldera: 'fireDrake' } as const
+export const wildReward = { camp: 'outrider', lair: 'wolfRider', stockade: 'giant', roost: 'fireDrake', caldera: 'fireDrake' } as const
 export const wildRecruits = (kind: Kind) => kind === 'roost' ? 2 : 4
 
 let seed = -1
@@ -126,6 +126,7 @@ export type WildGuard = { place: number; slot: number; target?: Target; next: nu
 // including a rejoin in the middle of combat. The encounter stream is separate.
 export const WILD_ID = 80000
 export const wildId = (guard: WildGuard) => WILD_ID + guard.place * 5 + guard.slot
+export const raiderBow = (id: number) => id >= WILD_ID && id % 5 < 2
 export const matriarch = (id: number) => id >= WILD_ID && id % 5 === 0 &&
   wildPlaces()[(id - WILD_ID) / 5]?.kind === 'caldera'
 type Spawn = (kind: Creature, p: Vec, guard: WildGuard) => Mob
@@ -138,11 +139,13 @@ const health = { camp: 262, lair: 186, stockade: 340, roost: 1370, caldera: 1580
 export class Wilderness {
   private readonly places = wildPlaces()
   private readonly awake = new Set<number>()
+  private readonly nextRecruit: number[] = []
   readonly state: WildState[] = this.places.map(p => ({
     guards: guards[p.kind], owner: -1, claim: -1, progress: 0, at: 0, trained: 0,
   }))
 
-  private awaken(b: Basin, i: number, spawn: Spawn) {
+  awaken(b: Basin, i: number, spawn: Spawn) {
+    if (this.awake.has(i) || !this.state[i]?.guards || this.state[i].owner !== -1) return
     const p = this.places[i]
     if (p.kind === 'spring' || p.kind === 'cache') return
     this.awake.add(i)
@@ -152,7 +155,9 @@ export class Wilderness {
       const start = { x: p.x + Math.cos(a) * 64, y: p.y + Math.sin(a) * 64 }
       const chief = p.kind === 'stockade' && slot === 0
       const m = spawn(chief ? 'chief' : guardKind[p.kind], start, { place: i, slot, next: b.game.tick + 6 * slot })
-      const hp = chief ? 850 : matriarch(m.id) ? 2980 : health[p.kind]
+      const hp = chief ? 850 : matriarch(m.id) ? 2980 :
+        b.journey && p.kind === 'camp' ? (slot===0?580:230) :
+        b.game.soloGrowth && p.kind === 'camp' ? 126 : health[p.kind]
       m.hp = m.max = Math.round(hp * [1, 1.65, 2.6][tier])
     }
   }
@@ -161,7 +166,12 @@ export class Wilderness {
   // a force disengages. Crossing a different trail never starts a pursuit.
   engage(b: Basin, m: Mob, guard: WildGuard, move: (to: Vec, speed: number) => void) {
     const p = this.places[guard.place], now = b.game.tick
-    const ranged = m.kind === 'drake' || (m.kind === 'raider' && guard.slot < 2)
+    const ranged = m.kind === 'drake' || (m.kind === 'raider' && raiderBow(m.id))
+    // The raider militia screens the camp itself. Even a small company
+    // gets a chance to reach the square and plant its standard.
+    const militia = b.game.soloGrowth && p.kind === 'camp'
+    const reach = militia && !b.journey ? 220 : WILD_AGGRO
+    if (b.journey && m.kind !== 'drake' && b.journey.war.defend(m,guard,p,reach,move)) return
     if ((now / 2 + m.id) % 5 === 0) {
       let nearest = Infinity
       guard.target = undefined
@@ -174,11 +184,11 @@ export class Wilderness {
         const d = dist2(m, unit) * (flank ? .13 : 1)
         if (d < nearest) { nearest = d; guard.target = unit }
       }
-      for (const h of b.game.heroes) if (dist2(p, h) <= WILD_AGGRO ** 2) consider(h)
-      b.game.army.nearby(p, WILD_AGGRO, consider)
+      for (const h of b.game.heroes) if (dist2(p, h) <= reach ** 2) consider(h)
+      b.game.army.nearby(p, reach, consider)
     }
     const target = guard.target
-    if (!target?.hp || dist2(target, p) > WILD_AGGRO ** 2) {
+    if (!target?.hp || dist2(target, p) > reach ** 2) {
       const angle = guard.place + guard.slot * 2 * Math.PI / guards[p.kind] + now / 182
       move({ x: p.x + 73 * Math.cos(angle), y: p.y + 73 * Math.sin(angle) }, 86)
       return
@@ -209,7 +219,7 @@ export class Wilderness {
       const dive = m.kind === 'drake'
       const elder = matriarch(m.id)
       const radius = elder ? 157 : dive ? 105 : 70
-      const power = elder ? 57 : dive ? 39 : 34
+      const power = elder ? 57 : dive ? 39 : militia && !b.journey ? 16 : 34
       const aim = {
         x: clamp(target.x + (troop ? target.vx * .44 : 0), 35, FIELD.width - 35),
         y: clamp(target.y + (troop ? target.vy * .44 : 0), 35, FIELD.height - 35),
@@ -229,7 +239,7 @@ export class Wilderness {
     if (ranged) b.fight.warn('arrow', -1, m, target, 0, .2, 0)
     if (troop) {
       if (wolf) target.slowedUntil = Math.max(target.slowedUntil ?? 0, now + 76)
-      b.fight.hurt(target, (wolf ? 21 : 26) + 3 * tier, m)
+      b.fight.hurt(target, (wolf ? 21 : militia ? 12 : 26) + 3 * tier, m)
     } else if (b.game.hitHero(target, m, wolf ? 29 : 39, 4) === 'parry') {
       guard.next += 42
     }
@@ -272,26 +282,51 @@ export class Wilderness {
   private reward(b: Basin, p: WildPlace, s: Side) {
     if (p.kind === 'cache') {
       const t = b.teams[s]
-      if (b.game.soloGrowth && s === 0) {
+      const points = 10, horn = Math.min(50, 100 - t.horn)
+      t.points += points
+      t.horn += horn
+      if (b.game.soloGrowth && s === 0 && !b.journey) {
         t.crown = { x: p.x, y: p.y, at: b.game.tick, blades: (t.crown?.blades ?? 2) + 1 }
       }
-      t.points += 10
-      t.horn = Math.min(100, t.horn + 50)
+      else if (b.journey && s===0) {
+        // Keep the actual award separate from news of the returning
+        // companions, escort or other events that can share this tick.
+        const aid = b.frontier!.roadsfolk!.cache(p)
+        b.journey.supplies = { at:b.game.tick, x:p.x, y:p.y, points, horn, ...aid }
+        b.journey.treasures.open(p)
+      }
       return 0
     }
     if (p.kind === 'spring') return 0
     if (wildTier[p.kind] >= 3) b.legacies.offer(s, 'battle')
+    if (b.game.soloGrowth && s === 0) return 0
     const role = wildReward[p.kind]
     const max = wildRecruits(p.kind)
     const count = TYPES[role].air ? clamp(b.onGround(s) - 1, 0, max) : max
     // Refit survivors at the scene first, then available soldiers at home.
     // Existing equipment, body possession and detachment orders survive.
     const pool = b.units(s).filter(u =>
-      u.hp && !u.duty && !u.swing && u.kind !== role && b.land.available(u))
+      u.hp && !u.duty && !u.swing && u.kind !== role && b.land.available(u) &&
+      (s !== 0 || !b.frontier?.view.comrades?.[u.slot]))
     pool.sort((a, c) => dist2(a, p) - dist2(c, p))
     const trained = Math.min(count, pool.length)
     for (let i = 0; i < trained; i++) b.train(pool[i], role)
     return trained
+  }
+
+  // Each place has one founding company. Ownership can change repeatedly,
+  // but only a real departure spends a recruit or starts the next interval.
+  depart(b: Basin, i: number) {
+    const p = this.places[i], state = this.state[i], tick = b.game.tick
+    if (p.kind === 'cache' || p.kind === 'spring' || !b.game.soloGrowth || state.owner !== 0 ||
+        state.trained >= wildRecruits(p.kind) || tick < state.at + 6 || tick < (this.nextRecruit[i] ?? 0)) return
+    const recruit = b.muster!.wildRecruit(p, wildReward[p.kind], state.trained)
+    if (recruit) {
+      b.journey?.war.enlist(recruit,i,state.trained)
+      state.trained++
+      this.nextRecruit[i] = tick + 24
+    }
+    return recruit
   }
 
   private heal(b: Basin, p: WildPlace, s: Side) {
@@ -306,11 +341,17 @@ export class Wilderness {
     if (b.game.tick % 6) return
     for (const [i, p] of this.places.entries()) {
       const state = this.state[i]
-      if (state.owner !== -1) {
+      const settlement = b.game.soloGrowth && (p.kind === 'camp' || p.kind === 'stockade')
+      if (!settlement && state.owner !== -1) {
         if (p.kind === 'spring' && b.game.tick % 30 === 0) this.heal(b, p, state.owner)
+        this.depart(b, i)
         continue
       }
       if (state.guards && this.awake.has(i)) continue
+      if (settlement && state.guards) {
+        this.awaken(b, i, spawn)
+        continue
+      }
       const radius = state.guards ? 645 : CLAIM_RADIUS
       let mask = 0
       for (const h of b.game.heroes)
@@ -322,21 +363,31 @@ export class Wilderness {
         if (mask) this.awaken(b, i, spawn)
         continue
       }
-      const side = mask === 1 ? 0 : mask === 2 ? 1 : -1
+      // Once the original defenders are gone, the settlement can change
+      // hands again. Both armies in the square interrupt a takeover.
+      if (settlement && b.journey) {
+        if (!b.journey.founded) mask &= ~1
+        const town=b.frontier?.towns.find(t=>t.wild===i)
+        if (town && b.frontier?.horde?.guarded(town.id)) mask=0
+      }
+      const side = mask === 1 && state.owner !== 0 ? 0 : mask === 2 && state.owner !== 1 ? 1 : -1
       if (state.claim !== side) {
         state.claim = side
-        state.progress = 0
+        state.progress = state.owner !== -1 && side === -1 ? 1 : 0
       }
       if (side === -1) continue
       // Run through a chest or send a company to bring the blades home.
       if (p.kind === 'cache' && b.game.soloGrowth && side === 0) state.progress = 1
-      else state.progress += p.kind === 'cache' ? .1 : .05
+      else state.progress += p.kind === 'cache' ? .1 : state.owner !== -1 ? .025 : .05
       if (state.progress < 1 - 1e-6) continue
       state.owner = side
       state.progress = 1
       state.at = b.game.tick
       state.claim = -1
-      state.trained = this.reward(b, p, side)
+      if (settlement) {
+        b.teams[side].captures++
+        b.award(side, 'capture', b.sites.length + i)
+      } else state.trained = this.reward(b, p, side)
     }
   }
 }

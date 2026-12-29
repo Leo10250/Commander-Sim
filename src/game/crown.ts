@@ -1,6 +1,7 @@
 import type { Basin } from './basin'
 import { dist2, foe, type Fighter, type Vec } from './model'
 import { segment } from './weapons'
+import { impact } from './contact'
 
 export const BLADE_REACH = 396
 export type Crown = Vec & {
@@ -37,11 +38,17 @@ export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
     if (volley.hits.length < 10) volley.hits.push({ x: p.x, y: p.y })
     return true
   }
-  for (const m of b.creatures)
-    if (hit(m) && b.wild.damage(m, power, s, heavy, true)) h.kills++
+  for (const m of b.creatures) if (hit(m)) {
+    const before = m.hp
+    if (b.wild.damage(m, power, s, heavy, true)) h.kills++
+    impact(b,h,m,before,'blade')
+  }
   const enemy = foe(s)
-  for (const u of b.units(enemy))
-    if (hit(u) && b.fight.hurt(u, power, h, true)) h.kills++
+  for (const u of b.units(enemy)) if (hit(u)) {
+    const before = u.hp
+    if (b.fight.hurt(u, power, h, true)) h.kills++
+    impact(b,h,u,before,'blade')
+  }
   const other = b.game.heroes[enemy]
   if (hit(other)) {
     b.game.hitHero(other, h, power, heavy ? 36 : 8, 'projectile')

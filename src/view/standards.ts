@@ -63,6 +63,22 @@ export function standard(g: Brush, p: Vec, id: number, time: number, planted: bo
   g.restore()
 }
 
+// Leave the town and the player's position visible below this map pin.
+export function crownPin(g: Brush, p: Vec, scale=1) {
+  g.save()
+  g.translate(Math.round(p.x), Math.round(p.y))
+  g.scale(scale,scale)
+  g.translate(0,p.y<30*scale ? 28 : -13)
+  g.beginPath()
+  g.moveTo(-10,-11);g.lineTo(-5,-7);g.lineTo(0,-14)
+  g.lineTo(5,-7);g.lineTo(10,-11);g.lineTo(8,-1);g.lineTo(-8,-1);g.closePath()
+  g.lineWidth=4;g.lineJoin='round';g.strokeStyle='#160e20';g.stroke()
+  g.fillStyle='#ffc538';g.fill()
+  g.fillStyle='#fff6ae';g.fillRect(-8,-3,16,2)
+  g.fillStyle='#b53423';g.fillRect(-2,-9,4,4)
+  g.restore()
+}
+
 export function ring(g: Brush, p: Vec, r: number, color: string, fill = false) {
   g.beginPath()
   g.ellipse(p.x,p.y,r,r*.62,0,0,Math.PI*2)

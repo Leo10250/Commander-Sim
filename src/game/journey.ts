@@ -1,0 +1,293 @@
+import type { Basin } from './basin'
+import { War, type WarCue } from './war'
+import { Treasures, type Hoard } from './treasures'
+import type { Kind, Mob } from './content'
+import type { FrontierTown } from './frontier'
+import { Regalia, type RegaliaView } from './regalia'
+import { Wildheart, type WildheartView } from './wildheart'
+import { waypoint } from './map'
+import { wildPlaces } from './wilderness'
+import { CAMPS, FIELD, clamp, dist2, homeSign, reserveSize, type Vec } from './model'
+import { baseLimit } from './muster'
+
+type Envoy = Vec & { from: number; arrived: boolean }
+export type Supplies = Vec & {
+  at: number
+  hp: number
+  horn: number
+  points: number
+  healed: string[]
+  revived: string[]
+}
+export type Discovery = 'dragon' | 'blades' | 'drum'
+export type JourneyView = {
+  founded: boolean
+  foundedAt: number
+  followers: number
+  home: Vec
+  town: number
+  ready: boolean
+  leap: boolean
+  regalia: RegaliaView
+  dragon: WildheartView
+  discoveries: Discovery[]
+  discoveredAt: number
+  seat: number
+  pledged: number[]
+  envoy?: Envoy
+  offers: number[]
+  prospects: number[]
+  dens: number[]
+  schools: Kind[]
+  escort: boolean
+  supplies?: Supplies
+  hoard: Hoard
+  warCues?: WarCue[]
+}
+
+export const PLEDGE_RADIUS = 160
+const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
+
+export class Journey implements JourneyView {
+  founded = false
+  foundedAt = 0
+  readonly home = CAMPS[0]
+  seat = -1
+  private hunt!: Regalia
+  private roost!: Wildheart
+  private defended = new Set<number>()
+  envoy?: Envoy
+  escort = false
+  supplies?: Supplies
+  readonly schools: Kind[] = []
+  readonly discoveries: Discovery[] = []
+  discoveredAt = 0
+  get regalia() { return this.hunt.view }
+  get dragon() { return this.roost.view }
+  get pledged() { return this.b.frontier!.towns.filter(t=>t.owner===0).map(t=>t.id) }
+  get offers() { return this.founded ? [] : this.b.frontier!.towns.filter(t=>this.offer(t)).map(t=>t.id) }
+  readonly treasures: Treasures
+  get hoard() { return this.treasures.view }
+  readonly war: War
+  constructor(private b: Basin) {
+    this.treasures=new Treasures(b)
+    this.war=new War(b)
+  }
+
+  start() {
+    const t = this.b.teams[0]
+    t.muster!.entered = 0
+    t.available = false
+    this.b.frontier?.dawn(this.b)
+    this.hunt = new Regalia(this.b)
+    this.roost = new Wildheart(this.b, this.regalia)
+  }
+
+  get followers() { return this.b.game.army.count(this.b.game.heroes[0]) }
+  get leap() { return this.founded && this.b.teams[0].era >= 3 }
+  get ready() { return this.canFound() }
+  get view(): JourneyView {
+    const { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort } = this
+    const {pledged, offers, regalia, dragon}=this
+    const { prospects, dens, discoveries, discoveredAt, supplies } = this
+    return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
+      pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard,
+      warCues:this.war.cues.length?this.war.cues:undefined }
+  }
+
+  get prospects() {
+    // The journal can hear of a fight or an invitation, even when the
+    // remembered town on the map has no up-to-date garrison count.
+    return this.founded || this.pledged.length >= 2 ? [] : this.b.frontier!.towns
+      .filter(p => p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
+        this.b.frontier!.horde?.guarded(p.id)))
+      .map(p => p.id)
+  }
+
+  get dens() {
+    return !this.founded && !this.schools.length && this.pledged.length >= 2
+      ? wildPlaces().flatMap((p,i) => p.kind === 'lair' && this.b.wilderness[i].owner === -1 ? [i] : [])
+      : []
+  }
+
+  // Follow the actual attackers home to their target. A fight on the
+  // approach counts, but a stray wolf or a supply cache never buys a town.
+  battle(m: Mob, place?: number) {
+    const f = this.b.frontier!
+    const id = place === undefined ? f.horde?.destination(m) : f.towns.find(t=>t.wild===place)?.id
+    if (id !== undefined) this.defended.add(id)
+  }
+
+  private offer(p: FrontierTown) {
+    if (p.owner !== -1) return false
+    if (this.defended.has(p.id)) return true
+    if (p.id===0 && this.escort && !p.orcs && !this.b.wilderness[p.wild].guards) return true
+    if (p.orcs) return false
+    // The displaced families will vouch for the company that brought
+    // them to Ashwick, once it wins their home back.
+    if (p.site === 0) return this.dragon.stage==='grown' ||
+      (this.escort && this.b.frontier!.towns[0].owner===0)
+    return p.culture==='forge' && !!this.b.teams[0].crown
+  }
+
+  // This is the adventurer's journal. Scouts, distant siege reports and
+  // watching a town from above can't write an entry on their behalf.
+  private discover() {
+    const b = this.b, h = b.game.heroes[0]
+    if (!h.hp || h.back || this.discoveries.length === 3) return
+    const nearby = (p?: Vec) => !!p && dist2(h, p) <= 410 ** 2
+    const creature = (id?: number) => id !== undefined && b.creatures.some(m => m.id === id && m.hp && nearby(m))
+    const record = (id: Discovery) => {
+      this.discoveries.push(id)
+      this.discoveredAt = b.game.tick
+    }
+    const d = this.dragon, r = this.regalia, q = b.frontier?.horde?.view
+    if (!this.discoveries.includes('dragon') && (d.stage !== 'nest' || nearby(d.nest) || creature(d.mother)))
+      record('dragon')
+    // Meeting Nyx on the starting road gives away nothing. Only the
+    // actual bearer or the fallen Crown reveals what she's hunting.
+    if (!this.discoveries.includes('blades') && (r.holder === 'you' || nearby(r)))
+      record('blades')
+    if (!this.discoveries.includes('drum') && q && (q.stolen || nearby(q.spoils) || nearby(q.drumsAt) || creature(q.mountain)))
+      record('drum')
+  }
+
+  advance() {
+    const b = this.b, f = b.frontier!, towns = f.towns
+    if (this.supplies && b.game.tick - this.supplies.at >= 300) delete this.supplies
+    this.treasures.advance()
+    this.hunt.advance()
+    this.roost.advance()
+    this.discover()
+    if (f.roadsfolk?.rescued) this.escort=true
+    const teach = (kind:Kind) => { if (!this.schools.includes(kind)) this.schools.push(kind) }
+    if (this.dragon.stage==='grown') teach('fireDrake')
+    if (b.teams[0].crown) teach('spellblade')
+    if (f.horde?.view.stolen) teach('demolisher')
+    if (!this.schools.includes('wolfRider') && b.wilderness.some((q,i)=>q.owner===0 && wildPlaces()[i].kind==='lair'))
+      teach('wolfRider')
+    if (this.founded) return
+    if (towns[this.seat]?.owner!==0) {
+      this.seat=towns.find(t=>t.owner===0)?.id ?? -1
+      delete this.envoy
+    }
+    const seat=towns[this.seat]
+    if (!seat || !this.schools.length) return
+    if (this.envoy && towns[this.envoy.from].owner!==0) delete this.envoy
+    if (!this.envoy) {
+      const t=towns.find(t=>t.owner===0 && t!==seat)
+      if (!t) return
+      this.envoy={x:t.x,y:t.y,from:t.id,arrived:false}
+    }
+    const e=this.envoy
+    if (e.arrived) return
+    const p=waypoint(e,seat,b.freeze), d=Math.max(1,Math.sqrt(dist2(e,p)))
+    e.x+=(p.x-e.x)*Math.min(1,21/d)
+    e.y+=(p.y-e.y)*Math.min(1,21/d)
+    e.arrived=dist2(e,seat)<92**2
+    if (e.arrived) b.game.signal(seat,'council')
+  }
+
+  // Each town keeps its old trade. Alternate local volunteers with the
+  // crafts the company learned on the road, even if the relic is lost.
+  student(town:FrontierTown) {
+    const n=town.recruits
+    if (n%2===0 || !this.schools.length) return
+    return this.schools[(n-1)/2 % this.schools.length]
+  }
+
+  // Use first lives from the same roster that will later fill the army.
+  // The first volunteers keep their identities when the kingdom is born.
+  join(p: Vec, kind: Kind) {
+    const b = this.b, t = b.teams[0], m = t.muster!
+    if (m.entered >= baseLimit(t.era)) return false
+    const u = b.units(0)[m.entered++]
+    m.staged = Math.min(m.staged, baseLimit(t.era) - m.entered)
+    b.enlist(u, p)
+    b.train(u, kind)
+    b.constrain(u, 0)
+    b.strengths[0] = this.followers
+    t.ground = b.onGround(0)
+    return true
+  }
+
+  private clear(p: Vec) {
+    const b = this.b, rival = b.game.heroes[1]
+    return !(rival.hp && dist2(rival, p) < 200 ** 2) &&
+      !b.units(1).some(u => u.hp && dist2(u, p) < 200 ** 2) &&
+      !b.creatures.some(m => m.hp && dist2(m, p) < 226 ** 2 &&
+        (m.id!==b.frontier?.horde?.mountain || b.frontier?.horde?.drum!==undefined))
+  }
+
+  // The guards of a wild stronghold can be out on the road. A nearby
+  // friendly traveller is welcome, but a surviving garrison must be beaten.
+  get town() {
+    if (this.founded) return this.seat
+    const b = this.b, h = b.game.heroes[0]
+    return b.frontier?.towns.find(p => {
+      if (!near(h, p) || !this.clear(p) || b.frontier?.horde?.guarded(p.id)) return false
+      if (p.id===this.seat && this.envoy?.arrived && p.owner===0 && b.frontier?.towns[this.envoy.from].owner===0) return true
+      if (!this.offer(p)) return false
+      if (p.site >= 0) return b.sites[p.site].owner === -1 && !b.wild.guarded(p.site)
+      const wild = b.wilderness[p.wild]
+      return wild.owner === -1 && !wild.guards && !b.frontier?.horde?.guarded(p.id)
+    })?.id ?? -1
+  }
+
+  canFound() {
+    const h = this.b.game.heroes[0]
+    return !this.founded && h.hp > 0 && !h.back && this.town>=0
+  }
+
+  found() {
+    if (!this.canFound()) return false
+    const b = this.b, g = b.game, t = b.teams[0]
+    const town = b.frontier!.towns[this.town]
+    if (town.id!==this.seat) {
+      if (town.site>=0) b.land.occupy(town.site,0)
+      else {
+        const state=b.wilderness[town.wild]
+        state.owner=0
+        state.at=g.tick
+        state.claim=-1
+        state.progress=1
+        t.captures++
+        b.award(0,'capture',b.sites.length+town.wild)
+      }
+      // A liberated garrison knows the horde's tactics. Conquerors can
+      // earn their banner without ever chasing a magical artifact.
+      if (town.orcs && !this.schools.includes('orcHunter')) this.schools.push('orcHunter')
+      if (this.seat<0) this.seat=town.id
+      this.defended.delete(town.id)
+      g.signal(town,'pledge')
+      return true
+    }
+    this.founded=true
+    this.foundedAt=g.tick
+    delete this.envoy
+    b.raiseCamp(0)
+    t.available = true
+    g.army.reserves[0] = reserveSize(g.size)
+    const x = this.home.x + homeSign(0) * 100
+    for (const dy of [-42, 42]) this.join({ x, y: this.home.y + dy }, 'shield')
+    const h = g.heroes[0]
+    this.join({ x: h.x, y: h.y - 42 }, 'shield')
+    this.join({ x: h.x, y: h.y + 42 }, 'archer')
+    for (const [i,kind] of this.schools.entries()) this.join({x:h.x+55,y:h.y+i*30-35},kind)
+    g.signal(h, 'crowned')
+    b.survey[0].refresh(b, 0)
+    return true
+  }
+
+  respite(p: Vec) {
+    // Retreat a little way toward the ruins. Try either flank when a
+    // patrol, a river or a wall blocks that route.
+    const toward = Math.atan2(this.home.y - p.y, this.home.x - p.x)
+    for (const r of [260, 410, 600]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const a = toward + turn * Math.PI / 4
+      const q = { x: clamp(p.x + Math.cos(a) * r, 34, FIELD.width - 34),
+        y: clamp(p.y + Math.sin(a) * r, 34, FIELD.height - 34) }
+      if (this.clear(q) && this.b.supply.clear(0, q) && !this.b.navigation.separated(p, q, 0)) return q
+    }
+  }
+}

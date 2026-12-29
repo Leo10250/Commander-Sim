@@ -189,6 +189,7 @@ function validBand(v: BasinView, tick: number) {
 // Reconnect and live play use the same bounded, complete snapshots. Check
 // enumerated values before any view uses a peer-provided index or name.
 export function validBasin(v: BasinView, n: number, tick = 72000, growth = false) {
+  if (v?.frontier !== undefined || v?.journey !== undefined) return false
   if (v?.worldSeed !== undefined && !integer(v.worldSeed, 0, 0xffffffff)) return false
   const cap = growth ? GROWTH_SLOTS : n + extraSlots(n)
   const worker = (index: number) => integer(index, -1, cap - 1)

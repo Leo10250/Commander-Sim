@@ -4,7 +4,7 @@ import { SETTLEMENTS } from './kingdom'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
-import { CAMPS, FIELD, foe, type Frame, type Side, type Unit, type Vec } from './model'
+import { CAMPS, FIELD, dist2, foe, type Frame, type Side, type Unit, type Vec } from './model'
 
 // Discovery belongs to each seat, including in the host's reconnect snapshots.
 // Live sight is rebuilt from positions. Only the explored bit needs persistence.
@@ -34,9 +34,10 @@ function illuminate(a:Uint8Array,p:Vec,radius:number){
 }
 function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, units:readonly Unit[]){
   const t=v.teams[s]
-  illuminate(a,CAMPS[s],515)
+  if(s!==0 || v.journey?.founded!==false)illuminate(a,CAMPS[s],515)
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
-  if(hero.hp)illuminate(a,hero,480)
+  for(const town of v.frontier?.towns??[])if(town.owner===s)illuminate(a,town,475)
+  if(hero.hp)illuminate(a,hero,v.journey?560:480)
   for(const site of v.sites)if(site.owner===s)illuminate(a,site,386)
   for(const post of v.buildings)if(post.owner===s&&post.hp&&!post.vacant)
     illuminate(a,post,post.kind==='tower' && post.progress===1?572:285)
@@ -59,18 +60,18 @@ export class Survey {
     const a=this.chart,t=b.teams[s]
     // The founders know the road to Ashwick. Mark the terrain as memory
     // only, leaving today's owners and defenders for the expedition to find.
-    if (!this.encoded && s === 0 && b.game.soloGrowth) {
+    if (!this.encoded && s === 0 && b.game.soloGrowth && !b.journey) {
       const road = atlas.trails.find(trail => trail.points.at(-1) === atlas.sites[0])
       if (road) for (const p of road.points) illuminate(a,p,236)
       illuminate(a,b.sites[0],340)
     }
     for(let i=0;i<N;i++) if(a[i])a[i]=1
-    lightWatchfires(b,s)
+    if(!b.frontier)lightWatchfires(b,s)
     light(a,b,s,b.game.heroes[s],b.units(s))
     const next=pack(a)
     if(next===this.encoded)return
     this.encoded=t.explored=next
-    if(this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
+    if(!b.wandering(foe(s)) && this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
     for(let i=0;i<b.sites.length;i++) {
       if(!this.live(b.sites[i]) || ((t.surveyed??0)&(1<<i)))continue
       t.surveyed=(t.surveyed??0)|(1<<i)
@@ -80,6 +81,16 @@ export class Survey {
 }
 
 const views=new WeakMap<Frame, Partial<Record<Side,Uint8Array>>>()
+// Distant lookouts report the walking city only when it approaches a town.
+export function tuskerReport(v:BasinView) {
+  if(v.journey && !v.journey.discoveries.includes('drum'))return
+  const world=v.frontier, horde=world?.horde
+  if(!world || !horde?.drum || horde.mountain===undefined)return
+  const body=v.creatures.find(m=>m.id===horde.mountain)
+  if(!body)return
+  const pack=horde.packs.find(p=>dist2(p,body)<370**2 && dist2(body,world.towns[p.to])<1100**2)
+  if(pack)return {body,town:world.towns[pack.to],pack}
+}
 export function sight(f:Frame, s:Side): Uint8Array {
   let pair=views.get(f)
   if(!pair){pair={};views.set(f,pair)}
@@ -92,9 +103,37 @@ export function sight(f:Frame, s:Side): Uint8Array {
     for(let j=0;j<6;j++)if(word&(1<<j))a[i*6+j]=1
   }
   light(a,f.basin,s,f.heroes[s],f.armies[s])
+  // Market squares and caravans can be watched from afar. This public
+  // view grants neither discovery rewards nor targeting to the rival AI.
+  if(f.basin.frontier && !f.basin.journey) {
+    for(const town of f.basin.frontier.towns)illuminate(a,town,365)
+    for(const cart of f.basin.frontier.wagons)illuminate(a,cart,228)
+  }
+  // A besieged square rings its alarm bell. This brief report shows the
+  // battle on N without charting the route there or awarding exploration.
+  if(f.basin.journey && f.basin.frontier){
+    const v=f.basin.frontier
+    // The caller can see the charge without granting permanent discovery
+    // or turning the tusker into a scout after it leaves the impact site.
+    const herd=v.horde
+    if(s===0 && (herd?.charge || herd?.crush)){
+      const beast=f.basin.creatures.find(m=>m.id===herd.mountain)
+      if(beast)illuminate(a,beast,242)
+    }
+    const sighting=tuskerReport(f.basin)
+    if(sighting){
+      illuminate(a,sighting.body,418)
+      illuminate(a,sighting.town,328)
+    }
+    for(const pack of v.horde?.packs??[]) {
+      const t=v.towns[pack.to]
+      if(t && (pack.x-t.x)**2+(pack.y-t.y)**2<325**2)illuminate(a,t,346)
+    }
+    for(const t of v.towns)if(t.orcs && t.changed && f.tick-t.changed<480)illuminate(a,t,346)
+  }
   // In solo campaigns both courts learn a walled town's flag. Mark only
   // its map cell as distant intelligence. This grants no vision or XP.
-  if (f.basin.empire) for (const p of f.basin.sites)
+  if (f.basin.empire && !f.basin.journey) for (const p of f.basin.sites)
     if ((p.prosperity ?? 0) >= SETTLEMENTS[2]) a[index(p)] ||= 1
   return a
 }
@@ -109,6 +148,7 @@ export class FieldIntel {
   private sites: (Site|undefined)[]=[]
   private wild: (WildState|undefined)[]=[]
   private posts: (Structure|undefined)[]=[]
+  private towns: import('./frontier').FrontierTown[]=[]
   private lastSeed?:number
   private round=-1
   project(f:Frame, s:Side){
@@ -119,6 +159,7 @@ export class FieldIntel {
       this.round=f.round
       this.wild=[]
       this.posts=[]
+      this.towns=[]
       this.sites=[]
     }
     const a=sight(f,s)
@@ -126,7 +167,7 @@ export class FieldIntel {
     b.sites=b.sites.map((site,i)=>{
       if(live(site))return this.sites[i]=site
       const memory=this.sites[i]
-      if (b.empire && (site.prosperity ?? 0) >= SETTLEMENTS[2]) {
+      if (b.empire && !b.journey && (site.prosperity ?? 0) >= SETTLEMENTS[2]) {
         return this.sites[i] = { x: site.x, y: site.y, name: site.name, owner: site.owner,
           raisedAt: site.raisedAt, prosperity: SETTLEMENTS[2], contested: false, raising: -1, progress: 0, spent: false }
       }
@@ -147,10 +188,24 @@ export class FieldIntel {
       return last ? {...last, claim:-1, progress:0} :
         {guards:0,claim:-1,owner:-1,progress:0,at:0,trained:0}
     })
+    if(b.journey && b.frontier){
+      const v=b.frontier
+      v.towns=v.towns.map(t=>{
+        if(live(t))return this.towns[t.id]=t
+        const memory=this.towns[t.id]
+        return {...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
+          rank:memory?.rank??0,population:memory?.population??0,danger:false}
+      })
+      v.wagons=v.wagons.filter(live)
+      v.folk=v.folk?.filter(live)
+      if(v.horde)v.horde.packs=v.horde.packs.filter(live)
+      if(v.escape && !live(v.escape.wagon))delete v.escape
+    }
     b.creatures=b.creatures.filter(live)
     b.loot=b.loot.filter(p=>p.owner===s||live(p))
     b.zones=b.zones.filter(z=>live(z)||live({x:z.tx,y:z.ty}))
     f.fx=f.fx.filter(live)
+    if(f.contacts)f.contacts=f.contacts.filter(live)
     f.releases=f.releases.filter(r=>live(r)||live({x:r.endX,y:r.endY}))
     for(const u of f.armies[e])if(!live(u)){u.hp=0;u.x=u.y=-9999;u.group=0}
     const h=f.heroes[e]

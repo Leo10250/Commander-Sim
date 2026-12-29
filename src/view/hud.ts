@@ -20,19 +20,23 @@ import { breachTarget } from '../game/breach'
 import { activeRaid, campaignIntel, raidWarning } from './empire'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
-import { online } from '../game/map'
+import { canBuild, online } from '../game/map'
 import { TYPES } from '../game/content'
 import { visibility, sight } from '../game/vision'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import { raidMarks } from './raidMap'
+import { councilTown } from './frontierText'
+import { crownPin } from './standards'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
 import { LineagePicker } from './lineagePicker'
 import { LegendHud } from './legendHud'
 import { Overview, mapLauncher, overviewMarkup } from './overview'
 import {Office,buildingTools,type FieldCommand} from './office'
+import { Armory } from './armory'
+import type { Find, Slot } from '../game/treasures'
 import { Progress, progressMarkup } from './progress'
-import { battleClock, join, pct, say, waveMax } from './insight'
+import { battleClock, join, pct, say, siteName, waveMax } from './insight'
 import { rate } from '../game/economy'
 import { reserveSize, type Input } from '../game/model'
 import { perMinute } from './insight'
@@ -82,6 +86,8 @@ export class Hud {
     if (this.slow && this.slow.hidden === delayed) this.slow.hidden = !delayed
   }
   get sidebar(){return this.panels.some(p=>!p.hidden)}
+  armory?:Armory
+  wear?:(slot:Slot,item:Find|null)=>void
   office?:Office
   overview?:Overview
   finds?: Finds
@@ -164,6 +170,7 @@ export class Hud {
     this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
     this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.overview=size?new Overview(this.root,me,dispatch=>this.issue?.({dispatch})):undefined
+    this.armory=size&&solo?new Armory(this.root,(slot,id)=>this.wear?.(slot,id)):undefined
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
@@ -220,6 +227,7 @@ export class Hud {
     let lastTick = -10
     let homeDanger = false
     this.update = (f, ping, auto) => {
+      this.armory?.update(f)
       const h = f.heroes[me],
         enemy = foe(me)
       const waiting = h.act === 'dead' && h.back > 0
@@ -359,7 +367,8 @@ export class Hud {
         homeDanger=f.armies[enemy].some(u=>!!u.hp && dist2(CAMPS[me],u)<535**2 &&
           (!!(u.kind && TYPES[u.kind].major)|| ++attackers>=threshold))
       }
-      const danger=!!size && (homeDanger || f.exposed[me] || !f.count[me])
+      const officeReady=!!view && canBuild(view,me)
+      const danger=!!size && officeReady && (homeDanger || f.exposed[me] || !f.count[me])
       const relief=local?.squads.find(q=>q?.mission==='guard'&&dist2(q,CAMPS[me])<65**2)
       const distress= f.exposed[me] ? say('Camp exposed','主营暴露') : say('Enemy approaching camp','敌军逼近主营')
       const call = !f.count[me] ? t('noGuard') :
@@ -370,13 +379,13 @@ export class Hud {
         ? view.sites.findIndex(p => p.owner === me && (p.contested || (p.evacuation &&
             p.evacuation.clear === undefined && f.tick - p.evacuation.start < 480)))
         : -1
-      const raid = view && !danger && !waiting && !attacking && risk < 0 && raidWarning(view, f.tick)
+      const raid = view && officeReady && !danger && !waiting && !attacking && risk < 0 && raidWarning(view, f.tick)
       const notice =
         !size ? '' :
         danger ? call :
         waiting ? '' :
         attacking ? t('strike') :
-        risk >= 0 && view ? join(t(view.sites[risk].name), say('Under attack · Defend ›','遇袭 · 派队防守 ›')) :
+        risk >= 0 && view ? join(siteName(view, risk), officeReady ? say('Under attack · Defend ›','遇袭 · 派队防守 ›') : say('Under attack','遇袭')) :
         raid ? raid :
         view && !visibility(f,me,CAMPS[enemy]) ? '' :
         !f.count[enemy] ? t('openCamp') :
@@ -386,10 +395,10 @@ export class Hud {
       text(alert, notice)
       alert.classList.toggle('danger', danger || risk >= 0 || !!raid)
       if (danger) alert.dataset.office='protect'
-      else if (risk >= 0) alert.dataset.office='protect/' + risk
+      else if (officeReady && risk >= 0) alert.dataset.office='protect/' + risk
       else if (raid) alert.dataset.office='protect/' + view!.empire!.raid!.target
       else delete alert.dataset.office
-      ;(alert as HTMLButtonElement).disabled=!danger && risk < 0 && !raid
+      ;(alert as HTMLButtonElement).disabled=!officeReady || (!danger && risk < 0 && !raid)
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap, f, me, this.office?.marker)
@@ -416,6 +425,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
       if (u.hp && (!f.basin || s === me || visibility(f, me, u) === 2)) g.fillRect(Math.round(u.x * X) - 2, Math.round(u.y * Y) - 2, 4, 4)
     }
     const c = CAMPS[s]
+    if(!s && f.basin?.journey?.founded===false)continue
     const state = f.basin && s !== me ? visibility(f, me, c) : 2
     if (!state) continue
     if (state === 1) g.fillStyle = '#a28988'
@@ -459,6 +469,8 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.stroke()
   }
   if (f.basin) raidMarks(g, f, me, g.canvas.width, g.canvas.height, true)
+  const seat = councilTown(f.basin)
+  if (seat) crownPin(g, { x: seat.x * X, y: seat.y * Y }, 1.25)
   if(selected && (!f.basin || visibility(f,me,selected))){
     const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
     g.save()

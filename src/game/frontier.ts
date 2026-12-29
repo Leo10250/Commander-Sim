@@ -1,0 +1,275 @@
+import { stream } from './atlas'
+import type { Basin } from './basin'
+import type { Owner } from './content'
+import { advanceRule } from './frontierRule'
+import { SETTLEMENTS } from './kingdom'
+import { CAMPS, MID, dist2, type Vec } from './model'
+import { wildPlaces } from './wilderness'
+import { Horde, type HordeView } from './horde'
+import { Roadfolk } from './roadfolk'
+
+export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
+export type FrontierTown = Vec & {
+  id:number; site:number; wild:number; culture:Culture; owner:Owner
+  rank:number; prosperity:number; population:number; danger:boolean
+  alarm:number; changed:number; built:number; recruits:number; enlisted:number
+  arrived:number; source:number; received:FrontierWagon['kind']; visits:number
+  quarter?:Culture; founded?:number; origin?:number
+  orcs?:boolean; scorched?:boolean
+}
+export type FrontierWagon = Vec & {
+  from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
+  flight?:boolean; stopped?:boolean
+}
+export type Traveller = Vec & {
+  id:number;name:string;role:'guard'|'warden'|'wanderer'|'rider';side:Owner
+  hp:number;max:number;dir:number;moving:boolean;hit:number;target?:Vec;home:number
+}
+export type RoadNews = {at:number; type:'escort'|'fell'|'friend'|'refuge'|'spoils'|'hunt'|'retreat'|'veteran'|'captain'|'return'; name?:string; town?:number}
+export type FrontierView = {
+  towns:FrontierTown[]; wagons:FrontierWagon[]; roads:number[][]
+  horde?:HordeView; folk?:Traveller[]; news?:RoadNews; escape?:{wagon:FrontierWagon; foes:number[]}
+  comrades?:Record<number,string>
+  fellowship?: import('./fellowship').Companion[]
+}
+
+export const frontierRank = (prosperity:number) =>
+  SETTLEMENTS.reduce<number>((r,at,i)=>prosperity>=at?i:r,0)
+
+// Towns on either bank build their own road network. Prefer local links,
+// and bridge gaps only when necessary. No carts can cut across deep water.
+function roads(towns:FrontierTown[]) {
+  const pairs=towns.flatMap(a=>towns.filter(b=>a.id<b.id && (a.x<MID.x)===(b.x<MID.x))
+    .map(b=>({a:a.id,b:b.id,d:dist2(a,b)}))).sort((a,b)=>a.d-b.d)
+  const groups=towns.map(t=>t.id), links:number[][]=[]
+  for(const {a,b} of pairs) {
+    if(groups[a]===groups[b])continue
+    const old=groups[b]
+    for(const t of towns)if(groups[t.id]===old)groups[t.id]=groups[a]
+    links.push([a,b])
+  }
+  return links
+}
+
+const speed = {trade:83,settlers:74,refugees:115}
+// The worker moves a cart every six ticks. Both the riders and their
+// tracking camera interpolate to the current tick along that same route.
+export function wagonPosition(w:FrontierWagon,to:FrontierTown,tick:number) {
+  const near = Math.sqrt(dist2(w, to))
+  const ahead = w.stopped?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
+  return {x:w.x+Math.cos(w.dir)*ahead,y:w.y+Math.sin(w.dir)*ahead,near,ahead}
+}
+function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:number,progress=0):FrontierWagon {
+  return {from:a.id,to:b.id,x:a.x+(b.x-a.x)*progress,y:a.y+(b.y-a.y)*progress,
+    dir:Math.atan2(b.y-a.y,b.x-a.x),kind,load}
+}
+
+// This is an economy of actual travellers. Lost trade holds back construction.
+// Evacuees move between the very same populations that grow and staff towns.
+export class Frontier {
+  readonly view:FrontierView
+  horde?:Horde
+  roadsfolk?:Roadfolk
+  get towns() {return this.view.towns}
+  get wagons() {return this.view.wagons}
+  get roads() {return this.view.roads}
+  private neighbors:FrontierTown[][]
+  private next:number[]
+  private harvest:number[]
+  private peace:number[]
+  constructor(b:Basin) {
+    const roll=stream(b.worldSeed^0x72fa91)
+    const towns:FrontierTown[]=[]
+    const add=(p:Vec,culture:Culture,site:number,wild:number)=>{
+      const id=towns.length
+      const prosperity=site===0?23:id===0?35:Math.floor(roll()*98)+7
+      const rank=frontierRank(prosperity)
+      if(site>=0)b.sites[site].prosperity=prosperity
+      towns.push({x:p.x,y:p.y,id,culture,site,wild,prosperity,rank,population:7+Math.floor(prosperity/9),
+        owner:-1,danger:false,alarm:0,changed:0,built:0,recruits:0,enlisted:0,arrived:0,source:-1,
+        received:'trade',visits:0})
+    }
+    const outlands=[...wildPlaces().entries()].filter(([,p])=>p.kind==='camp'||p.kind==='stockade')
+      .sort(([,a],[,c])=>dist2(a,CAMPS[0])-dist2(c,CAMPS[0]))
+    const first=outlands.find(([,p])=>p.kind==='camp' && (p.x<MID.x)===(CAMPS[0].x<MID.x)) ??
+      outlands.find(([,p])=>p.kind==='camp')
+    if(first)add(first[1],'raider',-1,first[0])
+    add(b.sites[0],'orchard',0,-1)
+    for(const entry of outlands)if(entry!==first)
+      add(entry[1],entry[1].kind==='stockade'?'orc':'raider',-1,entry[0])
+    for(const i of [4,5,1])add(b.sites[i],i===1?'orchard':'forge',i,-1)
+    const links=roads(towns)
+    // Redwake trades with the nearest orchard over the old frontier road.
+    const [port,orchard]=towns
+    if(first && (port.x<MID.x)===(orchard.x<MID.x) && (b.journey||dist2(port,orchard)<2950**2) &&
+       !links.some(([a,c])=>a===0&&c===1))links.push([0,1])
+    const wagons=links.map(([a,c],i)=>cart(towns[c],towns[a],'trade',1,i===0 ? .75 : .22+.6*roll()))
+    this.view={towns,roads:links,wagons}
+    this.neighbors=towns.map(t=>links.filter(pair=>pair.includes(t.id)).map(([a,c])=>towns[t.id===a?c:a]))
+    this.next=towns.map(()=>0)
+    this.harvest=towns.map(()=>0)
+    this.peace=towns.map(()=>0)
+  }
+
+  dawn(b:Basin) {
+    const roll=stream(b.worldSeed^0x71aae2)
+    const {towns,roads,wagons}=this.view
+    // A handful of trading seasons before play. Crossroads accumulate
+    // wealth, families leave poor neighbors and the court has a seat.
+    for(let season=0;season<9;season++)for(const [i,j] of roads) {
+      const [a,c]=roll()<.5?[towns[i],towns[j]]:[towns[j],towns[i]]
+      c.prosperity+=Math.ceil(roll()*a.population*1.75)
+      if(a.population>9 && c.prosperity>a.prosperity+70 && roll()<.4){
+        a.population-=2
+        c.population+=2
+        c.origin=a.id
+        if(a.culture!==c.culture)c.quarter=a.culture
+      }
+    }
+    for(const t of towns) {
+      if(t.site===1) {
+        t.owner=b.sites[1].owner=1
+        b.sites[1].raisedAt=0
+        t.prosperity=Math.max(285,t.prosperity)
+      }
+      if(t.site===0) {
+        t.prosperity=Math.min(167,t.prosperity)
+        delete t.quarter
+      }
+      t.prosperity=Math.min(SETTLEMENTS[4],t.prosperity)
+      t.rank=frontierRank(t.prosperity)
+      t.population+=t.rank*4
+      if(t.site>=0)b.sites[t.site].prosperity=t.prosperity
+    }
+    const refuge=towns[1]
+    const origin=this.neighbors[1].find(t=>t.id===0)??this.neighbors[1][0]
+    // The same wagon, passengers and guards go on to live in this world.
+    origin.scorched=true
+    const count=Math.min(5,origin.population-3)
+    origin.population-=count
+    const index=wagons.findIndex(w=>w.to===origin.id&&w.from===1||w.from===origin.id&&w.to===1)
+    if(index>=0)wagons.splice(index,1)
+    const flight=cart(origin,refuge,'refugees',count,Math.max(.38,1-309/Math.sqrt(dist2(origin,refuge))))
+    flight.flight=flight.stopped=true
+    wagons.push(flight)
+    this.roadsfolk=new Roadfolk(b,this,flight)
+    this.horde=new Horde(b)
+    this.view.horde=this.horde.view
+  }
+
+  private govern(b:Basin,t:FrontierTown) {
+    const tick=b.game.tick
+    const site=b.sites[t.site], wild=b.wilderness[t.wild]
+    const owner=site?.owner??wild.owner
+    if(owner!==t.owner) {
+      t.owner=owner
+      if(owner!==-1)t.orcs=false
+      t.changed=tick
+      t.recruits=t.enlisted=0
+    }
+    let threat=!!site?.progress || !!wild?.progress && wild.claim!==-1 || !!this.horde?.attacking(t.id)
+    // A local garrison is part of independent life. Its own presence never
+    // counts as a siege. Families flee on contact, before the banner changes.
+    for(const s of [0,1] as const) {
+      if(owner===s || threat)continue
+      if(s===0 && owner===-1 && !t.orcs && b.wandering(s))continue
+      const h=b.game.heroes[s]
+      if((h.hp && dist2(h,t)<225**2) || b.game.army.closest(s,t,225)) threat=true
+    }
+    if(owner>=0 && b.creatures.some(m=>m.hp && dist2(m,t)<200**2)) threat=true
+    if(threat)this.peace[t.id]=tick+108
+    const danger=tick<this.peace[t.id]
+    if(t.danger===danger)return
+    t.danger=danger
+    t.alarm=tick
+    if(!danger || t.population<=6)return
+    const open=this.neighbors[t.id].filter(c=>!c.danger && (c.owner===t.owner||c.owner===-1))
+    const haven=open.find(c=>c.culture!==t.culture && !c.quarter)??open[0]
+    if(!haven)return
+    const load=Math.min(6,Math.floor(t.population/3))
+    t.population-=load
+    this.view.wagons.push(cart(t,haven,'refugees',load))
+  }
+
+  private traffic(b:Basin) {
+    const {towns,wagons,roads}=this.view, tick=b.game.tick
+    for(let i=wagons.length-1;i>=0;i--) {
+      const w=wagons[i], dest=towns[w.to], from=towns[w.from]
+      if(w.stopped)continue
+      const step=speed[w.kind]/10
+      if(dist2(w,dest)>step*step) {
+        w.x+=Math.cos(w.dir)*step
+        w.y+=Math.sin(w.dir)*step
+        continue
+      }
+      if(w.kind==='trade') {
+        if(!dest.danger && (dest.owner===from.owner || dest.owner<0 || from.owner<0)) {
+          this.harvest[dest.id]+=w.load
+          if(dest.owner!==-1)b.teams[dest.owner].points+=w.load
+        } else {
+          // Closed borders stop commerce. Evacuees can still cross them.
+          wagons.splice(i,1)
+          continue
+        }
+      } else {
+        dest.population+=w.load
+        if(w.flight && b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
+        if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
+          dest.quarter=from.culture
+          dest.founded=tick
+          dest.origin=from.id
+        }
+      }
+      dest.visits++
+      dest.arrived=tick
+      dest.received=w.kind
+      dest.source=w.from
+      wagons.splice(i,1)
+      this.next[dest.id]=tick+108
+    }
+    for(const [a,c] of roads) {
+      if(wagons.some(w=>(w.from===a&&w.to===c)||(w.from===c&&w.to===a)))continue
+      let from=towns[a],to=towns[c]
+      if(!!from.orcs!==!!to.orcs)continue
+      if(from.danger||to.danger||(from.owner>=0 && to.owner>=0 && from.owner!==to.owner))continue
+      if(to.population>from.population)[from,to]=[to,from]
+      const settle=from.population-to.population>=6 && to.population<20+to.rank*10
+      if(!settle && (to.source===from.id && to.arrived>from.arrived || from.visits<to.visits))[from,to]=[to,from]
+      if(tick<this.next[from.id])continue
+      if(settle)from.population-=3
+      wagons.push(cart(from,to,settle?'settlers':'trade',settle?3:1+from.rank))
+    }
+  }
+
+  private grow(b:Basin,t:FrontierTown) {
+    if(t.danger)return
+    const tick=b.game.tick, id=t.id
+    const deliveries=this.harvest[id]
+    this.harvest[id]=0
+    if(t.population<14+t.rank*12 && ((tick/60+id)%4===0 || deliveries))t.population++
+    // A busy crossroads can outgrow a quiet backwater by several ranks.
+    // Even an isolated town can prosper once a ruler invests in its safety.
+    const boost=Number(t.population>=14)+Number(t.owner!==-1)
+    const base=t.rank<2 || t.owner!==-1?2:0
+    t.prosperity=Math.min(SETTLEMENTS[4],t.prosperity+base+boost+deliveries*5)
+    if(t.site>=0)b.sites[t.site].prosperity=t.prosperity
+    const rank=frontierRank(t.prosperity)
+    if(rank>t.rank) {
+      t.rank=rank
+      t.built=tick
+      if(t.owner!==-1)b.award(t.owner,'develop',100+id*5+rank)
+    }
+  }
+
+  advance(b:Basin) {
+    if(b.game.tick%6)return
+    this.roadsfolk?.advance()
+    this.horde?.advance(b)
+    const {towns}=this.view
+    for(const t of towns)this.govern(b,t)
+    b.journey?.advance()
+    this.traffic(b)
+    if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)
+    advanceRule(b,towns)
+  }
+}

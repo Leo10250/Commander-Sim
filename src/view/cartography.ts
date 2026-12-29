@@ -24,6 +24,8 @@ import { edgeOf, solid } from '../game/rampart'
 import { type RouteChoice } from '../game/routes'
 import { t } from '../i18n'
 import { fieldName } from './expedition'
+import { councilTown, townColor, townName } from './frontierText'
+import { crownPin } from './standards'
 import { say } from './insight'
 import { illustration } from './scenery'
 import { LAND_SCALE, apron, terrain } from './terrain'
@@ -57,7 +59,7 @@ export function mapPoints(f: Frame, me: Side): MapPoint[] {
   }
   posts.sort((a, b) => priority(a) - priority(b) || a.post - b.post)
   const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
-  const fires = watchfires().map(p => ({ ...p, site: -1, post: -1 }))
+  const fires = f.basin?.frontier ? [] : watchfires().map(p => ({ ...p, site: -1, post: -1 }))
   const finds = wildPlaces().flatMap((p,i)=>v.wilderness?.[i] ? [{x:p.x,y:p.y,site:-1,post:-1}] : [])
   return [...flags, ...finds, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))
 }
@@ -65,6 +67,9 @@ export function mapPoints(f: Frame, me: Side): MapPoint[] {
 export function nearestPoint(points: MapPoint[], point: Vec) {
   return points.reduce((best, p, i) => (dist2(p, point) < dist2(points[best], point) ? i : best), 0)
 }
+
+export const chartTown = (v: BasinView, site: number, wild: number) =>
+  v.frontier?.towns.find(p => site >= 0 ? p.site === site : wild >= 0 && p.wild === wild)
 
 export function targetLabel(v: BasinView, me: Side, q: Destination) {
   if (q.mission === 'return') return say('Your fighter', '你的角色')
@@ -419,6 +424,8 @@ export class CampaignMap {
     for (const l of v.loot) if (visibility(f,s,l) === 2) this.marker(l, '#ffc564', 3, true)
     fireMarks(g, f, s, w, h)
     wildMarks(g,f,s,w,h)
+    for (const town of v.frontier?.towns ?? [])
+      if (town.wild >= 0 && town.owner >= 0 && visibility(f,s,town)) this.flag(this.xy(town), town.owner === s)
     this.dangers(f)
     const q = p.goal,
       boat = p.route === 'ferry',
@@ -467,7 +474,8 @@ export class CampaignMap {
       g.fillText('?', a.x, a.y + 1)
     }
     const fire = chartFire(f, s, q)
-    const wild=wildAt(f,s,q)
+    const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
+    const selected = chartTown(v, q.site, wild)
     for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
       if(!visibility(f,s,p))continue
       const spot=this.xy(p)
@@ -477,10 +485,17 @@ export class CampaignMap {
       const spot=this.xy(q.center)
       this.labels.push({x:spot.x-10,y:spot.y-10,w:20,h:20})
     }
-    const label = wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
+    const label = selected ? townName(selected) : wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
-    this.label(q, label, g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
+    const seat = councilTown(v)
+    if (seat) {
+      const pos = this.xy(seat)
+      crownPin(g, pos)
+      this.labels.push({x:pos.x-13,y:pos.y-(pos.y<30?12:29),w:26,h:41})
+    }
+    this.label(q, label, seat && selected===seat ? gold : selected ? townColor(selected) : g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
+    if (seat && selected!==seat) this.label(seat, townName(seat), gold, 16)
     // A producer can be only one house away from a flag. Give the
     // selection ring priority over the secondary location captions.
     const margin = Math.max(11, k * 0.44) + 3
@@ -500,9 +515,11 @@ export class CampaignMap {
         Math.round(k * 0.62),
       )
     }
+    for (const town of v.frontier?.towns ?? [])
+      if (town !== selected && town !== seat && visibility(f,s,town)) this.label(town, townName(town), townColor(town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
-      if (!seen || q.site === i || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue
+      if (!seen || q.site === i || chartTown(v, i, -1) || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue
       this.label(
         b,
         w >= 830 ? fieldName(v, i) : t(b.name),
@@ -512,11 +529,11 @@ export class CampaignMap {
     }
     for(const [i,point] of wildPlaces().entries()){
       const state=v.wilderness?.[i]
-      if(!state||state.owner>=0||i===wild||!visibility(f,s,point))continue
+      if(!state||state.owner>=0||i===wild||chartTown(v,-1,i)||!visibility(f,s,point))continue
       const safe=point.kind==='cache'||point.kind==='spring'
       this.label(point,rankedName(point.kind),safe?gold:riskColor(point.kind),15)
     }
-    if (w >= 640) for (const [i, beacon] of watchfires().entries())
+    if (!f.basin?.frontier && w >= 640) for (const [i, beacon] of watchfires().entries())
       if (i !== fire && visibility(f,s,beacon))
         this.label(beacon, say('Watchfire', '烽火台'), lit(f,s,i) ? cyan : gold, 11)
     for (const b of v.buildings)

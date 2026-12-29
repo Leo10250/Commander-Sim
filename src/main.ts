@@ -23,11 +23,12 @@ import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
-import { expectPlot, nearEdit } from './game/map'
+import { canBuild, expectPlot, nearEdit, roadFind } from './game/map'
 import { preview } from './view/insight'
 import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
-import type { Control, FieldReply } from './game/runner'
+import type { Control, FieldReply, WorksReply } from './game/runner'
+import type { Trial } from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
@@ -81,6 +82,11 @@ let plan = savedPlan(),
 save('plan', JSON.stringify(plan))
 const intel = new FieldIntel()
 let drill: EventName | 'intro' | 'crisis' | undefined
+let trial:Trial|undefined
+function chooseTrial(id:string|null) {
+  if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
+      (id==='den'||id==='camp'||id==='stockade'||id==='company'))return id
+}
 let growth: true | undefined
 let size: Army = 100,
   ready = false,
@@ -107,8 +113,9 @@ sound.enabled = settings.audio
 language(zh)
 const host = () => !room || room.host
 const inMatch = () => stage === 'game' || stage === 'end'
-type DecisionPanel = 'office' | 'lineage' | 'legends'
+type DecisionPanel = 'office' | 'lineage' | 'legends' | 'armory'
 let decision: DecisionPanel | undefined
+let nextWorksId = 0
 const active = () =>
   stage === 'game' &&
   !overlay &&
@@ -117,7 +124,7 @@ const active = () =>
   !!frame &&
   frame.outcome === null &&
   (!room || linked === 'connected')
-const command = new Command(hudRoot, open => {
+const command = new Command(hudRoot, (open,live) => {
   if(open) {
     if (!active() || decision || room || !growth) return false
     hud.overview?.close()
@@ -126,6 +133,11 @@ const command = new Command(hudRoot, open => {
     hud.supply?.close()
     library.close()
     controls.releaseField()
+    if(live){
+      controls.send()
+      sound.click()
+      return true
+    }
     engineMessage({type:'pause',paused:true})
     engineMessage({type:'sync'})
   } else if (active()) engineMessage({type:'pause',paused:false})
@@ -138,17 +150,26 @@ const command = new Command(hudRoot, open => {
   } else sound.click()
 })
 const controls = new Controls(field, {
-  active: () => active() && !decision && !command.open,
-  planning: () => (!!decision || command.open) && active(),
+  active: () => active() && !decision && !command.open && !command.realm?.active && !command.paths?.open,
+  planning: () => (!!decision || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
   counting: () => stage === 'game' && !!countdownAt,
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
+    if(command.paths?.open) {
+      if(!repeat)command.paths.key(key)
+      return true
+    }
+    if(command.realm?.active) {
+      if(!repeat)command.realm.key(key)
+      return true
+    }
     if(command.open) {
       command.key(key,repeat)
       return true
     }
+    if (decision==='armory') return hud.armory?.key(key,repeat,backwards) ?? false
     if (decision && key !== 'KeyM') {
       if (key === 'Escape' && repeat) return true
       // Switch directly. Closing the old panel first would briefly unpause
@@ -167,11 +188,20 @@ const controls = new Controls(field, {
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
     }
+    if (key==='KeyU' && frame?.basin?.journey) {
+      if(!repeat)kitPress('toggle')
+      return true
+    }
     if (key === 'KeyM' && size) {
       if (!repeat) openMap()
       return true
     }
     if (hud.overview?.key(key,repeat,backwards)) return true
+    if (key==='KeyP' && frame?.basin?.journey && command.paths) {
+      if(!repeat)command.paths.show()
+      return true
+    }
+    if(frame?.basin && !canBuild(frame.basin,side) && ['KeyB','KeyG','KeyC','KeyZ','KeyX'].includes(key))return true
     if (key === 'KeyG' && frame?.basin) {
       if (!repeat) {
         const mode = frame.basin.teams[side].policy ?? 1
@@ -195,6 +225,10 @@ const controls = new Controls(field, {
     if(size&&library.key(key,repeat))return true
     if(key==='KeyV')hud.office?.close()
     if(hud.finds?.key(key,repeat)||hud.office?.key(key,repeat)) return true
+    if(key==='KeyN' && command.realm){
+      if(!repeat)command.realm.action('watch')
+      return true
+    }
     if (key==='Tab' && !room && growth) {
       if(!repeat) command.launch()
       return true
@@ -218,6 +252,17 @@ const controls = new Controls(field, {
   },
 })
 
+function kitPress(what:string) {
+  if (!active() || !frame?.basin?.journey || command.open || command.realm?.active ||
+      command.paths?.open || tactics.active || controls.choosing || (decision && decision!=='armory')) return
+  if (!decision) {
+    library.close()
+    hud.office?.close()
+    hud.finds?.close()
+  }
+  hud.armory?.press(what)
+  sound.click()
+}
 function closeDecision() {
   if (decision) hud[decision]?.close()
 }
@@ -231,6 +276,7 @@ function planning(panel: DecisionPanel, open: boolean) {
       controls.releaseField()
       engineMessage({ type: 'pause', paused: true })
     }
+    if (panel === 'office' || panel === 'armory') engineMessage({ type: 'sync' })
     hudRoot.dataset.planning = panel
   } else if (decision === panel) {
     decision = undefined
@@ -241,8 +287,13 @@ function planning(panel: DecisionPanel, open: boolean) {
 
 hud.issue = cmd => {
   if (!active() || tactics.active || controls.choosing) return
-  // The worker ignores input while paused. Post resume first, then the
-  // reviewed order in this same event, preserving message ordering.
+  if (decision === 'office' && !room && frame?.soloGrowth && 'works' in cmd && cmd.works) {
+    const id = ++nextWorksId
+    hud.office?.track(id, cmd.works)
+    engineMessage({ type: 'works', round, id, life: frame.heroes[side].life, works: cmd.works })
+    return
+  }
+  // Ordinary field input is accepted only after resuming combat.
   closeDecision()
   controls.action(cmd)
 }
@@ -265,12 +316,17 @@ function openMap() {
 }
 function edit() {
   const v=frame?.basin
-  if(!v||!frame) return
+  if(!v||!frame||!canBuild(v,side)) return
   const editing=v.teams[side].editing>=0
   const index=editing ? -1 : nearEdit(v,side,frame.heroes[side])
   if(index>=0 || editing) controls.action({edit:index,editSerial:v.buildings[index]?.serial})
 }
 function review() {
+  if (frame?.basin?.journey?.ready) return { action:'rally' as const, target:-1, raised:0, serial:0 }
+  if (frame?.basin && !canBuild(frame.basin,side)) {
+    const find=roadFind(frame.basin,frame.heroes[side])
+    return find && {action:find.kind, target:find.id, raised:0, serial:0}
+  }
   const focus = frame?.basin?.teams[side].focus
   if (frame && focus && !preview(frame,side,focus).blocked) return expectPlot(frame.basin!,focus)
 }
@@ -351,7 +407,7 @@ function draw() {
     } else if (preparing) {
       body = menu.panel('load', '<div class="loader"></div>')
     } else {
-      body = menu.lobby(
+      body = trial && !room ? menu.warLobby(trial) : menu.lobby(
         { plan, drill, host: host(), solo: !room, code: room?.code || '', size, growth, ready, linked },
         settings.auto,
       )
@@ -393,7 +449,8 @@ function rebuildHud() {
   hud.build(side, size, !room)
   command.mount(!room && !!growth)
   if (!room && growth) {
-    for (const panel of ['office', 'lineage', 'legends'] as const) {
+    hud.wear=(slot,item)=>engineMessage({type:'equip',round,slot,item})
+    for (const panel of ['office', 'lineage', 'legends', 'armory'] as const) {
       const picker = hud[panel]
       if (picker) picker.planning = open => planning(panel, open)
     }
@@ -428,7 +485,7 @@ function animate(now: number) {
       frame.soloGrowth ? command : undefined,
     )
     const left = countdownAt - performance.now()
-    const label = left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
+    const label = frame?.basin?.journey ? '' : left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
     if (label !== count.textContent) count.textContent = label
     count.hidden = !label || !!overlay || linked === 'retrying'
   }
@@ -480,7 +537,8 @@ function present(data: ArrayBuffer, reconnect = data) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
       if (result === 'expiredOrder' || result === 'badOrder') notice(result)
   }
-  world.accept(f)
+  const defeat = world.accept(f)
+  if (defeat) sound.defeat(defeat)
   if (hud.overview?.open && f.heroes[side].hp > 0 && imminent(f,side)) {
     hud.overview.close(true)
     controls.disarmNavigation()
@@ -509,10 +567,12 @@ function present(data: ArrayBuffer, reconnect = data) {
 function setupWorker() {
   if (engine) return
   engine = new Worker(new URL('./game/runner.ts', import.meta.url), { type: 'module' })
-  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply>) => {
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply>) => {
     if (stage !== 'game') return
     if ('type' in data) {
-      if (data.round===round && !room && growth) command.receive(data.result)
+      if (data.round !== round || room || !growth) return
+      if (data.type === 'works') hud.office?.receipt(data)
+      else command.receive(data.result)
       return
     }
     if (!Array.isArray(data)) return present(data)
@@ -576,15 +636,17 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
     setupWorker()
     room?.send({ type: 'start', size, growth, round, countdown: ms })
     const bot = defaultPlan()
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+    const seed = trial && !room ? 351 : crypto.getRandomValues(new Uint32Array(1))[0]
     engineMessage({
       type: 'start',
       solo: !room,
+      trial: room ? undefined : trial,
       round,
       size,
       paused: true,
       scenario: {
         plans: [plan, room ? opponentPlan : bot],
+        adventure: !room && growth && !drill ? true : undefined,
         growth,
         seed, drill: room || drill==='intro' || drill==='crisis' ? undefined : drill,
         crisis: !room && drill==='crisis' ? true : undefined,
@@ -768,6 +830,8 @@ function fail(reason: Reason | 'graphics') {
 }
 
 function home() {
+  if(trial)history.replaceState({},'',location.pathname)
+  trial=undefined
   stop()
   stage = 'home'
   code = ''
@@ -781,6 +845,10 @@ function setup(mode: 'solo' | 'create' | 'join', invite = '') {
   // This playtest opens on the growing tribe. Fixed sizes remain selectable.
   size = 40
   growth = true
+  if (mode==='solo') {
+    plan={...savedPlan(),weapon:'sword',armor:'lightArmor'}
+    drill=undefined
+  } else plan=savedPlan()
   if (mode !== 'solo') {
     if (invite) history.replaceState({}, '', '#join=' + invite)
     room = new Room(invite || null, { link: onLink, receive: message })
@@ -934,8 +1002,13 @@ document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
   if (!el || el.disabled) return
   const act = el.dataset.act
-  if (decision && !el.closest('#office,#lineage,#legend-choice,[data-act=pause],[data-atlas=open]') &&
+  if (decision && !el.closest('#armory,#office,#lineage,#legend-choice,[data-act=pause],[data-atlas=open]') &&
       !(el.dataset.relic === 'skill' && frame?.basin?.teams[side].relic)) return
+  if (el.dataset.kit) {
+    el.blur()
+    kitPress(el.dataset.kit)
+    return
+  }
   if (el.dataset.guard && frame?.basin) {
     if (!active() || controls.choosing || tactics.active) return
     const order = el.dataset.guard === 'returnHome' ? 'returnHome' : GUARD_ORDERS.find(k => k === el.dataset.guard)
@@ -1008,6 +1081,9 @@ document.addEventListener('click', (e) => {
   if(el.dataset.office||el.dataset.find){
     library.close()
     if(!active()||controls.choosing)return
+    // A build can receive its reply between the clicks of a double click.
+    // The second click would otherwise construct it in a different town.
+    if(decision==='office' && el.dataset.office==='submit' && e.detail>1)return
     if(e.detail)el.blur()
     tactics.cancel()
     hud.supply?.close()
@@ -1025,6 +1101,9 @@ document.addEventListener('click', (e) => {
   }
   if (el.dataset.order) {
     if (e.detail > 0) el.blur()
+    // Campaign pointer presses issue Follow immediately, and can be held.
+    // Keyboard and assistive clicks still use the regular click path.
+    if (e.detail > 0 && el.matches('#hud.campaign [data-order=follow]')) return
     controls.send(0, el.dataset.order as Order)
     return
   }
@@ -1076,6 +1155,13 @@ document.addEventListener('click', (e) => {
     case 'join':
       stage = 'join'
       draw()
+      break
+    case 'trial':
+      if(trial && stage==='lobby'){
+        trial=chooseTrial(el.dataset.trial??null)
+        history.replaceState({},'',location.pathname+'?war='+trial)
+        draw()
+      }
       break
     case 'solo':
     case 'create':
@@ -1174,5 +1260,9 @@ function openInvite() {
   }
 }
 window.addEventListener('hashchange', openInvite)
-draw()
-openInvite()
+trial = !location.hash ? chooseTrial(new URLSearchParams(location.search).get('war')) : undefined
+if(trial)setup('solo')
+else {
+  draw()
+  openInvite()
+}

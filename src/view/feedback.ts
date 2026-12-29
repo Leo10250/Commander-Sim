@@ -4,8 +4,10 @@ import { online } from '../game/map'
 import { settlementRank } from '../game/kingdom'
 import { lights, oval, rect, type Brush } from './art'
 import { Ascension } from './ascension'
+import { WildDepartures } from './wildDepartures'
 import { guidance, danger } from './guidance'
 import { t, zh } from '../i18n'
+import { siteName } from './insight'
 
 // Keep the anvil and hammer in the same coordinates as armory() in cityKit.
 function forgeHammer(g: Brush, tick: number, accent: string) {
@@ -45,6 +47,7 @@ export function weaponFocus(f:Frame,s:Side) {
  * unit from an era or play celebrations for units already present on join. */
 export class Feedback {
   private ascension = new Ascension()
+  private departures = new WildDepartures()
   private bursts: (Vec & { at: number; title: string; troops?: number[] })[] = []
   private seen = new Set<Kind>()
   private trainees: { slot: number; kind: Kind; at: number }[] = []
@@ -54,6 +57,7 @@ export class Feedback {
   private aimingUntil = -1
   accept(f: Frame, prev: Frame | undefined, s: Side) {
     this.ascension.accept(f, prev)
+    this.departures.accept(f, prev, s)
     if (!f.basin) return
     const resumed = !prev?.basin || prev.round !== f.round || f.tick - prev.tick > 90 || f.tick < prev.tick
     if (resumed) {
@@ -73,7 +77,7 @@ export class Feedback {
       for (const [i, site] of f.basin.sites.entries()) {
         const prior = prev!.basin!.sites[i]
         if (site.owner !== s || prior?.owner !== s || settlementRank(site) <= settlementRank(prior)) continue
-        this.bursts.push({ x: site.x, y: site.y, title: '↑ ' + t(site.name), at: f.tick })
+        this.bursts.push({ x: site.x, y: site.y, title: '↑ ' + siteName(f.basin, i), at: f.tick })
       }
       if (completion && completion.at > prev!.tick) {
         const post = buildings.find(p => p.owner === s && p.kind === completion.kind &&
@@ -89,7 +93,7 @@ export class Feedback {
         const yard = posts.find(p => p.kind === 'yard')
         const waves = new Map<Vec, number[]>()
         f.armies[s].forEach((u, i) => {
-          if (!sent || !u.hp || prev!.armies[s][i]?.hp || prev!.heroes[s].slot === i) return
+          if (!sent || !u.hp || prev!.armies[s][i]?.hp || prev!.heroes[s].slot === i || this.departures.lit(i)) return
           const door = posts.find(p => p.kind === 'training' && dist2(u, p) < 104 ** 2)
           const source = door ?? (dist2(u, CAMPS[s]) < 210 ** 2 ? yard ?? CAMPS[s] :
             [...waves.keys()].find(p => dist2(u, p) < 155 ** 2) ?? { x: u.x, y: u.y })
@@ -116,6 +120,7 @@ export class Feedback {
   }
   draw(g: Brush, f: Frame, s: Side, scale: number, quiet: boolean) {
     this.ascension.draw(g, f, scale, quiet)
+    this.departures.draw(g, f, s, quiet)
     const view = f.basin
     if (!view) return
     const h = f.heroes[s],

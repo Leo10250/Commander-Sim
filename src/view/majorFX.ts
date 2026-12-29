@@ -6,6 +6,7 @@ import { affected, diveLanding } from '../game/skirmish'
 import { t } from '../i18n'
 import { lights, type Brush } from './art'
 import { say } from './insight'
+import { enemyHealth } from './enemyHealth'
 
 const tau = Math.PI * 2,
   ink = '#11182f',
@@ -195,7 +196,7 @@ export function majorDetails(g: Brush, f: Frame, me: Side, scale: number, quiet:
       v = f.armies[1 - s][other.major]
     const adjacent = own && v?.hp && Math.abs(v.x - u.x) * scale < 100 && Math.abs(v.y - u.y) * scale < 80
     const below = own && (nearHero || adjacent)
-    let dy = below ? 28 / scale : -51 - (k === 'dragon' || k === 'ufo' ? 5 : 0)
+    let dy = below ? 28 / scale : k==='dragon' ? -70 - 6/scale : k==='ufo' ? -56 : -51
     if (Math.abs(u.x - h.x) * scale < 94) {
       const offset = (u.y - h.y) * TILT
       if (below) dy = Math.max(dy, 21 / scale - offset)
@@ -223,13 +224,20 @@ export function majorDetails(g: Brush, f: Frame, me: Side, scale: number, quiet:
     }
     const bar = dy + 6 / scale,
       width = 47 / scale
-    g.fillStyle = ink
-    g.fillRect(-width / 2 - 2 / scale, bar - 2 / scale, width + 4 / scale, 8 / scale)
-    g.fillStyle = hp <= 0.2 ? red : u.recovering ? ice : color
-    g.fillRect(-width / 2, bar, width * hp, 4 / scale)
+    if (!own && f.soloGrowth) {
+      g.save()
+      g.scale(1 / scale, 1 / scale)
+      enemyHealth(g, 0, bar * scale, 47, hp)
+      g.restore()
+    } else {
+      g.fillStyle = ink
+      g.fillRect(-width / 2 - 2 / scale, bar - 2 / scale, width + 4 / scale, 8 / scale)
+      g.fillStyle = hp <= 0.2 ? red : u.recovering ? ice : color
+      g.fillRect(-width / 2, bar, width * hp, 4 / scale)
+    }
     if (exposed) {
       g.fillStyle = '#ffeda8'
-      g.fillRect(-width / 2, bar + 6 / scale, width * clamp((state.openUntil - f.tick) / 50, 0, 1), 2 / scale)
+      g.fillRect(-width / 2, bar + (!own && f.soloGrowth ? 11 : 6) / scale, width * clamp((state.openUntil - f.tick) / 50, 0, 1), 2 / scale)
     }
     g.restore()
     if (threat || deployed || scale >= 0.76 || seen)

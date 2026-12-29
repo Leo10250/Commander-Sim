@@ -18,7 +18,7 @@ import { CAMPS, dist2, type Frame, type Side } from '../game/model'
 import { PIERS, SITE_RADIUS } from '../game/map'
 import { Memory, shelves, topics, volumes, section, type Topic, type Lens, type Shelf } from '../game/memory'
 import { setting, save } from '../i18n'
-import { miniFigure } from './basinArt'
+import { figureStudy, miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
 import { findPortrait } from './finds'
 import { join, say } from './insight'
@@ -279,7 +279,10 @@ export class Library {
       : ''
     const grid = `<div class="book-list"><div class="book-grid ${tab}">${cards}</div>${controls}</div>`
     const opened = known.has(k)
-    const top = `<div class="book-heading ${tab} ${opened ? 'known' : 'mystery'}"><i>${picture(k)}</i><div><strong>${opened ? topicTitle(k) : unknown()}</strong>`
+    const portrait = opened && (tab === 'troops' || tab === 'creatures')
+      ? `<span class="figure-study"><img alt="" draggable="false" src="${figureStudy(k as Kind | Creature,tab==='creatures')}"></span>`
+      : picture(k)
+    const top = `<div class="book-heading ${tab} ${opened ? 'known' : 'mystery'}"><i>${portrait}</i><div><strong>${opened ? topicTitle(k) : unknown()}</strong>`
     let leaf = ''
     if (opened) {
       const a = entry(k)
