@@ -10,13 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**The Art of War** · The Wolf Den, Raider Camp and Orc Stockade each fight differently. Win them over and their recruits bring the same tactics to your army.
+**The Age of Dragons** · Drakes hunt in pairs, snatch soldiers and crash to earth when their wings give out. Conquer a roost and the recruits keep those tactics. At Vesper’s nest you can steal her hoard, her egg or both. Her fire can hatch Ember.
 
-- **Leo’s feedback** — The new silhouettes landed well. He wants to recognize enemies by how they fight and keep that identity after conquest.
-- **Try it** — Turn when wolves crouch, dodge the jaws in raider smoke and interrupt the stockade drummer. Hold a cleared den or press **F** in a defeated town before coronation. Try sending giants and motor raiders together. A giant can throw an enemy onto a live trap and trigger crossfire.
-- **Open question** — Which encounter changed how you moved, and did it change who you sent into the next fight?
+- **Leo’s feedback** — The first three Art of War encounters felt distinct. He wants fighting dragons and raising one to be extraordinary.
+- **Try it** — Open `/?dragon=nest` on the dev server for five local starts. Raise Ember through travel and combat. Watch for a rescue, then press Y to ride or land, hold attack to breathe fire, Space to surge and Q to beat your wings. If Vesper survives the hatching, R calls her with a full horn.
+- **Open question** — When Ember grows up, what makes you want to climb into the saddle, and when would you trust your dragon to choose the next move?
 
-For a quick local fight, open `/?war=company` on the dev server and pick any of the four starts. The regular adventure still begins at the wagon.
+The regular adventure starts at the wagon. `/?war=company` still opens the earlier battles.
 
 ## Play locally
 

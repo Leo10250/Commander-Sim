@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
 import { War, type WarCue } from './war'
+import { DragonFlight, type SkyCue } from './dragonFlight'
 import { Treasures, type Hoard } from './treasures'
 import type { Kind, Mob } from './content'
 import type { FrontierTown } from './frontier'
@@ -43,6 +44,7 @@ export type JourneyView = {
   supplies?: Supplies
   hoard: Hoard
   warCues?: WarCue[]
+  skyCues?: SkyCue[]
 }
 
 export const PLEDGE_RADIUS = 160
@@ -54,7 +56,7 @@ export class Journey implements JourneyView {
   readonly home = CAMPS[0]
   seat = -1
   private hunt!: Regalia
-  private roost!: Wildheart
+  roost!: Wildheart
   private defended = new Set<number>()
   envoy?: Envoy
   escort = false
@@ -69,9 +71,11 @@ export class Journey implements JourneyView {
   readonly treasures: Treasures
   get hoard() { return this.treasures.view }
   readonly war: War
+  readonly sky: DragonFlight
   constructor(private b: Basin) {
     this.treasures=new Treasures(b)
     this.war=new War(b)
+    this.sky=new DragonFlight(b)
   }
 
   start() {
@@ -92,6 +96,7 @@ export class Journey implements JourneyView {
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard,
+      skyCues:this.sky.cues.length?this.sky.cues:undefined,
       warCues:this.war.cues.length?this.war.cues:undefined }
   }
 
@@ -157,7 +162,6 @@ export class Journey implements JourneyView {
     if (this.supplies && b.game.tick - this.supplies.at >= 300) delete this.supplies
     this.treasures.advance()
     this.hunt.advance()
-    this.roost.advance()
     this.discover()
     if (f.roadsfolk?.rescued) this.escort=true
     const teach = (kind:Kind) => { if (!this.schools.includes(kind)) this.schools.push(kind) }

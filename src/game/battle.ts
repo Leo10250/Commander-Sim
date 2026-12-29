@@ -583,6 +583,17 @@ export class Battle {
     if (!m.blockWindow) m.blockSpent = 0
     m.regen = elapse(m.regen)
     m.sinceHit += STEP
+    if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
+      h.horn = cooldown('horn',h)
+      h.buff = SKILLS.hornDuration
+      if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
+      else this.emit('horn', h.side, h)
+    }
+    if (!h.side && this.basin?.journey?.dragon.mounted && h.hp && !h.back && h.slot<0) {
+      m.attack=m.defense=m.knockX=m.knockY=0
+      this.basin.journey.roost.rider.control(h,cmd)
+      return
+    }
     if (!m.regen && h.act !== 'block') h.stamina = Math.min(100, h.stamina + STAMINA.regen * STEP)
     if (this.size && h.hp>0 && !h.back && m.sinceHit > 5) h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
 
@@ -604,13 +615,6 @@ export class Battle {
     } else if (!(m.attackBuffer = elapse(m.attackBuffer))) {
       m.attack = 0
       m.attackAim=undefined
-    }
-
-    if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
-      h.horn = cooldown('horn',h)
-      h.buff = SKILLS.hornDuration
-      if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
-      else this.emit('horn', h.side, h)
     }
 
     if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')

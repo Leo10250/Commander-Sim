@@ -4,6 +4,9 @@ import type { WildheartView } from '../game/wildheart'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { say } from './insight'
 import { enemyHealth } from './enemyHealth'
+import { dragonPose } from './dragonPose'
+import { mountedFire } from './dragonFX'
+import { hoard, saddle, temperName } from './dragonNest'
 
 const ink = '#21162e', gold = '#ffbc3d', ivory = '#fff2b4'
 const colors = {
@@ -400,6 +403,16 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
         p.y + z * (33 * Math.sin(i * 2.4) - age), 3 * z, 4 * z)
     }
   }
+  if(!v.plundered && visibility(f,0,v.gold)===2){
+    const p=screen(v.gold)
+    g.save()
+    g.translate(p.x,p.y)
+    g.scale(z,z)
+    hoard(g,time)
+    g.restore()
+    badge({x:p.x,y:p.y-46*z},say('Vesper’s hoard','维斯帕的宝藏'),gold)
+  }
+
   function draw(actor: Vec & { dir: number }, friendly: boolean, young: boolean,
     attack?: WildheartView['strike'], hp?: number) {
     let p = screen(actor)
@@ -414,19 +427,26 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
     }
     const age = attack ? f.tick - attack.at : -1000
     // Folded against the shell at tick seven, fully spread at tick 18.
-    const pose = young ? reduced ? 0 : Math.floor((since+6)/2)%12 : Math.floor(time/4)%12
-    const hatch = emerging ? clamp((since-7)/23,0,1) : 1
-    const scale = z * (friendly ? young ? .31+.41*hatch : 1.35 : 2.02)
-    const lift = (friendly ? 16 : 13) * z + (4 + 4 * Math.cos(pose * Math.PI / 6)) * scale
+    const source=friendly?-1:-2-v!.mother!
+    const flight=dragonPose(f,source,reduced)
+    const pose=flight.frame,scale=z*flight.scale,lift=flight.height*z
     g.fillStyle = '#22162b55'; g.beginPath()
     g.ellipse(p.x, p.y, scale * 25, scale * 6, 0, 0, Math.PI * 2)
     g.fill()
     const body = (target: Brush) => {
       target.save()
       target.translate(Math.round(p.x), Math.round(p.y - lift))
+      target.rotate(flight.tilt)
       target.scale(flip * scale, scale)
-      const open = age >= -14 && age < 26
-      target.drawImage(dragon(friendly, pose, open), -52, -72)
+      const open = flight.open || age >= -14 && age < 26
+      target.drawImage(dragon(friendly, flight.down?6:pose, open), -52, -72)
+      if(friendly && !young)saddle(target,time,v!.temper,flight.mounted)
+      if(flight.down) {
+        for(let i=0;i<3;i++){
+          const t=time*.15+i*2*Math.PI/3
+          rect(target,ivory,28+Math.cos(t)*14,-46+Math.sin(t)*4,4,3)
+        }
+      }
       if (emerging && since < 37) {
         target.globalAlpha *= clamp((37-since)/22,0,1)
         target.drawImage(dragon(true, pose, open, false, true), -52, -72)
@@ -434,7 +454,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       target.restore()
     }
     const dy = p.y - lift - hero.y
-    if (Math.abs(p.x - hero.x) < 52 * scale + 16 * z && dy > -41 * z && dy < 68 * scale)
+    if (!flight.mounted && Math.abs(p.x - hero.x) < 52 * scale + 16 * z && dy > -41 * z && dy < 68 * scale)
       aroundHero(wingLayer ??= canvas(256, 256), { x: p.x, y: p.y - lift - 35 * scale }, body)
     else body(g)
     if (attack) {
@@ -446,14 +466,28 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
     const label = { x: p.x, y: p.y - 80 * scale - lift }
     if (Math.abs(label.x - hero.x) < 48 && Math.abs(label.y - hero.y + 15 * z) < 44 * z)
       label.y = hero.y - 70 * z
-    if(!emerging)badge(label, friendly ? 'Ember' : 'Vesper',
-      friendly ? '#77f9ee' : '#ffb46e', friendly ? hp : undefined)
+    if(flight.mounted){
+      if(v!.jet){
+        const to=screen(v!.jet)
+        g.save()
+        g.translate(p.x,p.y);g.scale(z,z)
+        mountedFire(g,{x:flip*43*flight.scale,y:-flight.height-28*flight.scale},
+          {x:(to.x-p.x)/z,y:(to.y-p.y)/z},time,reduced)
+        g.restore()
+      }
+      return
+    }
+    const name=friendly?say('Ember','烬翼')+(v!.temper?' · '+temperName(v!.temper):''):
+      flight.down?say('Vesper · Grounded','维斯帕 · 坠地'):say('Vesper','维斯帕')
+    if(!emerging)badge(label,name,
+      friendly || v!.warden ? '#77f9ee' : '#ffb46e', friendly ? hp : undefined)
     if (!friendly && hp !== undefined) enemyHealth(g, label.x, label.y + 6, 60, hp)
   }
   const mother = f.basin!.creatures.find(m => m.id === v.mother)
-  if (mother?.hp) draw(mother, false, false, v.strike, mother.hp / mother.max)
+  if (v.warden && visibility(f,0,v.warden)===2)draw(v.warden,false,false)
+  else if (mother?.hp && visibility(f,0,mother)===2) draw(mother, false, false, v.strike, mother.hp / mother.max)
   if (v.ally && visibility(f,0,v.ally)===2) {
-    draw(v.ally, true, v.stage === 'hatched', v.breath, v.stage === 'hatched' ? v.growth : undefined)
+    draw(v.mounted?h:v.ally, true, v.stage === 'hatched', v.breath, v.stage === 'hatched' ? v.growth : undefined)
     if (v.stage==='grown' && f.tick - v.changed < 55 && !reduced) {
       const radius = Math.max(0, f.tick - v.changed) * 2.6 * z
       const p = screen(v.ally)

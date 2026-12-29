@@ -85,7 +85,8 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (id==='den'||id==='camp'||id==='stockade'||id==='company'))return id
+      (id==='den'||id==='camp'||id==='stockade'||id==='company'||
+       id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
 let size: Army = 100,
@@ -187,6 +188,10 @@ const controls = new Controls(field, {
       // panel and spending a combat action with the same keypress.
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
+    }
+    if (key==='KeyY' && frame?.basin?.journey?.dragon.stage==='grown' && !room) {
+      if(!repeat)engineMessage({type:'ride',round})
+      return true
     }
     if (key==='KeyU' && frame?.basin?.journey) {
       if(!repeat)kitPress('toggle')
@@ -1156,10 +1161,17 @@ document.addEventListener('click', (e) => {
       stage = 'join'
       draw()
       break
+    case 'ride':
+      if(active() && !room && !decision && !command.open && !command.realm?.active && !command.paths?.open){
+        el.blur()
+        engineMessage({type:'ride',round})
+      }
+      break
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
-        history.replaceState({},'',location.pathname+'?war='+trial)
+        const key=new URLSearchParams(location.search).has('dragon')?'dragon':'war'
+        history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
       }
       break
@@ -1260,7 +1272,8 @@ function openInvite() {
   }
 }
 window.addEventListener('hashchange', openInvite)
-trial = !location.hash ? chooseTrial(new URLSearchParams(location.search).get('war')) : undefined
+const params = new URLSearchParams(location.search)
+trial = !location.hash ? chooseTrial(params.get('dragon')??params.get('war')) : undefined
 if(trial)setup('solo')
 else {
   draw()

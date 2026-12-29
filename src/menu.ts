@@ -12,6 +12,7 @@ import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventNam
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
 import type { Trial } from './game/warTrial'
+import { dragonStart } from './view/dragonTrials'
 import { library, libraryTitle } from './view/library'
 import { guidance } from './view/guidance'
 import { icon, crown, sigil, type Glyph } from './view/icons'
@@ -120,6 +121,10 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(trial!=='den' && trial!=='camp' && trial!=='stockade' && trial!=='company'){
+    return panel('solo',dragonStart(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby')
+      .replace('>'+t('solo')+'</h2>','>'+say('The Age of Dragons','巨龙时代')+'</h2>')
+  }
   const names = {
     den:say('Wolf Den','狼穴'), camp:say('Raider Camp','流寇营地'),
     stockade:say('Orc Stockade','兽人战寨'), company:say('Your Company','混编战团')

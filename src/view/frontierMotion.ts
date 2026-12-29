@@ -64,6 +64,7 @@ export class FrontierMotion {
     }
     const dragon = { ...j.dragon }
     if (dragon.ally) dragon.ally = follow('Ember', dragon.ally)
+    if (dragon.warden) dragon.warden = follow('Vesper',dragon.warden)
     const regalia = { ...j.regalia }
     if (regalia.rivalPosition && regalia.holder !== 'rival')
       regalia.rivalPosition = follow('Nyx', regalia.rivalPosition)

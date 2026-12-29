@@ -99,17 +99,23 @@ function dragon(f:Frame):Entry {
   const d=f.basin!.journey!.dragon
   const carried=d.stage==='carried', lost=d.stage==='lost', grown=d.stage==='grown'
   const exposed=d.hunting || d.mother===undefined
+  const call=d.warden?say(' R calls Vesper with a full horn.',' 号角蓄满按 R 召唤维斯帕。'):''
   return {
     title:d.ally?say('Ember','烬翼'):say('The stolen sun','偷来的太阳'), mark:say('Dragon egg','龙蛋'),
     place:carried||d.ally?undefined:d.egg, radius:68,
     status:grown?say('Grown','成年'):carried?say('Heat ','温度 ')+Math.floor(d.heat*100)+'%':say('Growth ','成长 ')+Math.floor(d.growth*100)+'%',
-    story:grown?say('Ember answers the horn. Your towns can now train fire drakes.','烬翼响应号角。城镇可训练火龙。'):
-      d.ally?say('Travel and fight together. Your hatchling grows with every burst of flame.','一同作战和旅行。每次喷火都会成长。'):
+    story:grown?say('Y to ride or land. Hold attack for fire. Towns can train drakes.','Y 骑乘或落地。长按攻击喷火，城镇可训练火翼龙。')+call:
+      d.ally?(d.temper==='guardian'?say('Guardian · Ember rescues you with a blast of wind.','守护者 · 烬翼振翅击退敌人，救你脱险。'):
+        d.temper==='hunter'?say('Hunter · Ember plucks stragglers from the ranks.','猎手 · 烬翼会抓走落单的敌人。'):
+        d.temper==='tempest'?say('Tempest · Ember cuts through crowds with burning passes.','风暴 · 烬翼俯冲喷火，撕裂敌阵。'):
+        say('Travel and fight together to shape Ember’s instincts.','并肩旅行与战斗，塑造烬翼的性情。'))+call:
       carried?say('Run to warm the egg. Vesper’s fire hatches it faster, if you can take the heat.','奔跑使龙蛋升温。龙焰能加速孵化。'):
       lost?say('Recover the egg where you fell. It’s still warm.','到倒下的地方拾回龙蛋。它还很温暖。'):
       exposed?say('The nest is exposed. Run over the egg to steal it, then keep moving.','巢穴无人看守。穿过龙蛋偷走它，然后继续奔跑。'):
       say('Vesper guards her nest. Wait for her to hunt or slip past her and run over the egg.','维斯帕正在守巢。等待她去狩猎，或潜入巢穴，带走龙蛋。'),
-    hint:lost?say('Run over the egg to recover it','走近拾回龙蛋'):exposed?say('Nest exposed · Run over the egg','龙巢无人看守 · 穿过龙蛋'):say('Slip past Vesper · Take the egg','避开维斯帕 · 偷走龙蛋')
+    hint:d.warden?say('Full horn · R calls Vesper','号角蓄满 · R 召唤维斯帕'):grown?say('Y · Ride or land','Y · 骑乘或落地'):d.ally?say('Travel and fight together','并肩作战和旅行'):
+      carried?say('Movement and fire warm the egg','奔跑与龙焰使龙蛋升温'):lost?say('Run over the egg to recover it','走近拾回龙蛋'):
+      exposed?say('Nest exposed · Run over the egg','龙巢无人看守 · 穿过龙蛋'):say('Slip past Vesper · Take the egg','避开维斯帕 · 偷走龙蛋')
   }
 }
 

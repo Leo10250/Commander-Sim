@@ -45,6 +45,18 @@ test('An adventurer can wake a relic in person without exposing construction or 
   assert.equal(b.loot.includes(l),false)
 })
 
+test('Plundering the nest first outfits all three slots and leaves a find in every road chest',()=>{
+  const { b, treasures, hoard, visit }=explore(351)
+  treasures.plunder(b.journey!.dragon.gold)
+  assert.deepEqual(hoard.latest!.items.map(slotOf),['weapon','armor','familiar'])
+  wildPlaces().filter(p=>p.kind==='cache').forEach((_,index)=>{
+    const count=hoard.found.length
+    visit(index)
+    assert.ok(hoard.found.length>count)
+  })
+  assert.equal(new Set(hoard.found).size,hoard.found.length)
+})
+
 test('Road chests deal a seeded set of unique finds, equip each one and never pay twice', () => {
   const { g, h, treasures, hoard, visit, all } = explore(351)
   treasures.equip('weapon', 'glacier')

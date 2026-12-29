@@ -128,6 +128,13 @@ export class Hud {
       </div>
       <div class="hotbar">
         ${skillMarkup(!!size)}
+        <div class="wing-controls" hidden>
+          <span>${say('Breathe fire','喷火')}<kbd>${say('Hold click','长按鼠标')}</kbd></span>
+          <span id="wing-gust">${say('Wingbeat','振翅')}<kbd>Q</kbd></span>
+          <span id="wing-dash">${say('Surge','加速')}<kbd>${say('Space','空格')}</kbd></span>
+          <span id="wing-call"><strong></strong><kbd>R</kbd></span>
+        </div>
+        <button data-act="ride" type="button" hidden><strong></strong><kbd>Y</kbd></button>
         <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}</button>
         ${size ? '' : automatic}
       </div>
@@ -222,6 +229,8 @@ export class Hud {
     const status = find('.order-status'),
       confirmation = find('#ordered')
     const kingdom = size ? new KingdomPanel(this.root) : undefined
+    const wing=find('.wing-controls'), ride=find('[data-act=ride]'), rideText=find('[data-act=ride] strong')
+    const gust=find('#wing-gust'),dash=find('#wing-dash'),wingCall=find('#wing-call'),callName=find('#wing-call strong')
     let orderTick = -1
     const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
@@ -329,6 +338,18 @@ export class Hud {
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
       this.skills?.update(f)
+      const dragon=f.basin?.journey?.dragon
+      const flying=!!dragon?.mounted
+      ride.hidden=!h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown'
+      wing.hidden=!flying
+      if(!ride.hidden)text(rideText,flying?say('Land','落地'):say('Ride','骑乘'))
+      if(flying){
+        gust.classList.toggle('resting',h.bash>0)
+        dash.classList.toggle('resting',h.dash>0)
+        const horn=local?.horn??0
+        wingCall.classList.toggle('resting',h.horn>0||horn<100)
+        text(callName,h.horn>0?Math.ceil(h.horn)+'s':horn<100?Math.floor(horn)+'%':dragon.warden?say('Vesper','维斯帕'):say('Horn','号角'))
+      }
       const panelBusy=this.sidebar || !!this.overview?.open || tactics.active
       this.legends?.update(f, panelBusy)
       this.lineage?.update(f,panelBusy,this.legends)

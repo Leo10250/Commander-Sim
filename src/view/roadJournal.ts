@@ -87,8 +87,8 @@ function journal(f:Frame, trail?:string[]){
   if(q?.spoils && dist2(q.spoils,f.heroes[0])<412**2)return [say('The drums fall silent','鼓声渐息'),say('Run over the drum to steal it','走近夺取战鼓')]
   if(d.stage==='carried')return [say('Dragon egg','龙蛋')+'  ·  '+Math.floor(d.heat*100)+'%',say('Keep moving · Fire warms it faster','持续奔跑 · 龙焰加速孵化')]
   if(d.changed && f.tick-d.changed<285){
-    if(d.stage==='hatched')return [say('Ember has hatched','烬翼破壳了'),say('Travel and fight together','一同旅行、战斗')]
-    if(d.stage==='grown')return [say('Ember takes flight','烬翼展翅'),say('Your towns can raise fire drakes','领地可培养火龙')]
+    if(d.stage==='hatched')return [say('Ember has hatched','烬翼破壳了'),d.warden?say('R calls Vesper to your side','按 R 召唤维斯帕助战'):say('Travel and fight together','一同旅行、战斗')]
+    if(d.stage==='grown')return [say('Ember takes flight','烬翼展翅'),say('Y to ride · Hold click for fire','按 Y 骑乘 · 长按喷火')]
     if(d.stage==='lost' && !trail)return [say('Your egg was dropped','龙蛋掉落'),say('P   Find the egg','P   找回龙蛋')]
   }
   if(j.discoveries.includes('blades') && r.at && f.tick-r.at<265){

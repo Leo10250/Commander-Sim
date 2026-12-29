@@ -2,6 +2,7 @@ import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
 import {SKILLS} from './game/skillRules'
 import { dist2, type Frame, type Release, type Side } from './game/model'
+import type { SkyKind } from './game/dragonFlight'
 import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
 import type { Defeat } from './view/legendMoments'
@@ -19,6 +20,8 @@ export class Sound {
   private noise?: AudioBuffer
   private nextFall = 0
   private nextTroop = 0
+  private pulse = 0
+  private skyReady:Partial<Record<SkyKind,number>> = {}
   private warning = ''
   private threat = ''
   private income = -1
@@ -32,6 +35,8 @@ export class Sound {
     this.warning = this.threat = this.event = ''
     this.income = -1
     this.nextFall = this.nextTroop = 0
+    this.pulse = 0
+    this.skyReady = {}
   }
 
   unlock() {
@@ -157,6 +162,115 @@ export class Sound {
           this.sweep(116,38,.42,.54)
           break
       }
+    }
+  }
+
+  // A rasping voice through a resonant throat. The same call breaks
+  // into a much deeper register as the hatchling grows.
+  private cry(hz:number,level:number,seconds:number) {
+    const ctx=this.ctx!, now=ctx.currentTime
+    const voice=ctx.createOscillator(), throat=ctx.createBiquadFilter(), gain=ctx.createGain()
+    voice.type='sawtooth'
+    const bend=Float32Array.from({length:72},(_,i)=>{
+      const t=i/71
+      return hz*(.69+.59*Math.sin(Math.PI*t**.55)+.058*Math.sin(i*1.9)+.043*Math.cos(i*.7))
+    })
+    voice.frequency.setValueCurveAtTime(bend,now,seconds)
+    throat.type='lowpass'
+    throat.frequency.setValueAtTime(hz*3,now)
+    throat.frequency.exponentialRampToValueAtTime(hz*8,now+seconds*.22)
+    throat.frequency.exponentialRampToValueAtTime(hz*2,now+seconds)
+    throat.Q.value=2.2
+    gain.gain.setValueCurveAtTime(Float32Array.from([0,.72,1,.92,.69,.76,.54,.28,0],x=>x*level),now,seconds)
+    voice.connect(throat).connect(gain).connect(this.master!)
+    voice.start(now)
+    voice.stop(now+seconds)
+    this.sweep(1750,185,seconds,level*1.6,'noise')
+  }
+
+  private dragonSounds(f:Frame,side:Side,since:number) {
+    const j=f.basin?.journey
+    if(!j)return
+    const d=j.dragon, h=f.heroes[side], now=f.tick
+    if(d.stage==='carried' && d.heat>.2 && now>=this.pulse){
+      // Two muffled heartbeats accelerate as cracks appear in the shell.
+      this.pulse=now+Math.round(69-42*d.heat)
+      this.sweep(135,57,.17,.14+.11*d.heat)
+      this.sweep(104,55,.14,.15,'sine',.14)
+      if(d.heat>.77)this.sweep(3210,405,.094,.14,'noise',.09)
+    }
+    if(d.breath && d.breath.at>since && dist2(h,d.breath)<490**2){
+      this.cry(512,.07,.16)
+      this.sweep(3250,246,.35,.36,'noise',.05)
+    }
+    if(d.mounted && Math.floor(now/42)>Math.floor(since/42)){
+      this.sweep(612,88,.44,.25,'noise')
+      this.sweep(74,40,.34,.12)
+    }
+    if(!j.skyCues)return
+    let voices=0
+    for(const c of j.skyCues){
+      const kind=c.kind, impact=c.at+c.wind
+      if(impact<=since || (c.at<=since && impact>now) || (this.skyReady[kind]??0)>now)continue
+      const distance=Math.sqrt(dist2(h,c))
+      if(distance>675 || visibility(f,side,c)!==2)continue
+      const k=1-distance/890
+      this.skyReady[kind]=now<impact?Math.min(impact,now+10):now+(kind==='soar'?28:10)
+      // Windup and strike are heard only when their own frame arrives.
+      // A broken wing can actually silence the fire it interrupted.
+      if(now<impact){
+        this.sweep(123,840,.55,.32*k,'noise')
+        this.sweep(78,166,.42,.12*k,'triangle')
+      }else switch(kind){
+        case 'spark': this.cry(701,.055*k,.14); break
+        case 'molt':
+          if(c.source!==-1){
+            this.sweep(3860,545,.08,.31*k,'noise')
+            this.sweep(158,73,.19,.28*k,'triangle',.065)
+          }else{
+            this.cry(d.stage==='hatched'?228:97,.22*k,.83)
+            this.sweep(121,38,.86,.43*k)
+          }
+          break
+        case 'roar':
+        case 'ride':
+          this.cry(c.source===-1?97:68,.22*k,.83)
+          this.sweep(121,38,.86,.43*k)
+          break
+        case 'breath':
+        case 'strafe':
+        case 'sweep':
+          if(kind!=='breath')this.cry(79,.14*k,.59)
+          this.sweep(2220,202,.57,.47*k,'noise')
+          this.sweep(155,53,.43,.26*k,'triangle',.06)
+          this.sweep(1330,190,.49,.38*k,'noise',.12)
+          break
+        case 'snatch':
+        case 'rescue':
+        case 'soar':
+        case 'fall':
+          this.sweep(222,1950,.42,.42*k,'noise')
+          this.sweep(1830,92,.6,.46*k,'noise',.15)
+          if(kind==='rescue')this.cry(176,.17*k,.51)
+          break
+        case 'tail':
+        case 'gust':
+          this.sweep(960,73,.46,.57*k,'noise')
+          this.sweep(129,51,.33,.3*k)
+          break
+        case 'slam':
+        case 'burst':
+        case 'stagger':
+          this.sweep(142,33,.61,.58*k)
+          this.sweep(1710,86,.58,.66*k,'noise')
+          if(kind==='stagger')this.cry(152,.14*k,.45)
+          break
+        case 'hoard':
+          this.sweep(3270,2480,.32,.11*k,'triangle')
+          this.sweep(1830,1800,.54,.1*k,'sine',.06)
+          break
+      }
+      if(++voices>=3)break
     }
   }
 
@@ -369,6 +483,7 @@ export class Sound {
     }
     if (last && teamNow && last.round === f.round && f.tick > last.tick && f.tick - last.tick < 65 && !document.hidden) {
       this.warSounds(f,self,last.tick)
+      this.dragonSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {
         // The chest snaps open and the blades draw out one by one.

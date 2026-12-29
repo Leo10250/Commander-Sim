@@ -1,6 +1,8 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wilderness'
 import { soldierId, warMotions, type WarMotion } from './warArt'
+import { skyMotions } from './dragonPose'
+import { BURST_SPEED, FLIGHT_SPEED } from '../game/dragonRider'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
 import { wildArt, wildGround } from './wildArt'
@@ -257,7 +259,10 @@ export class World {
   private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
-    const speed = controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
+    const wing=!this.side && f.basin?.journey?.dragon
+    const flying=wing && wing.mounted
+    const speed = flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
+      : controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
     const vx = (cmd.dx / mag) * speed,
       vy = (cmd.dy / mag) * speed
@@ -273,7 +278,7 @@ export class World {
       p.x += (dx - p.x) * ease
       p.y += (dy - p.y) * ease
     }
-    if(f.basin)contain(p,f.basin,this.side)
+    if(f.basin && !flying)contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
@@ -323,7 +328,7 @@ export class World {
     const walking = this.motion.draw(f,now,alpha)
     const drawn = reduced ? walking : divingFigures(walking)
     const clock = f.tick*1000/60 + Math.min(age,45)
-    const motions = warMotions(f,clock*.06,reduced)
+    const motions = skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced))
     const free = command?.open ? command.view(dt) : command?.realm?.eye()
     const shake = reduced || free ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
@@ -629,7 +634,7 @@ export class World {
       const lock = this.locks[s]
       const state = lock ? lock.state === 'preparing' ? 'lift' : 'recoil' :
         h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now)
-      if (h.hp)
+      if (h.hp && !(s===0 && f.basin?.journey?.dragon.mounted))
         show(
           h,
           s,
@@ -643,6 +648,7 @@ export class World {
           h.kind ?? (h.back ? carriesAxe(h.slot) ? 'axe' : 'warrior' : h.weapon),
           false,false,undefined,
           h.back ? gait(h.kind ?? 'warrior',h.slot,clock,!!h.moving,reduced) : 0,
+          motions?.get(-1000001-s),
         )
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false

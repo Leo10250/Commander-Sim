@@ -276,7 +276,10 @@ export class Basin implements BasinView {
     const t = this.teams[h.side]
     if (t.horn < 100 || h.hp <= 0 || h.back || h.slot !== -1 || h.horn > 0) return false
     t.horn = 0
-    if (!h.side) this.frontier?.horde?.beat(h)
+    if (!h.side){
+      this.frontier?.horde?.beat(h)
+      this.journey?.roost.call()
+    }
     this.wild.frontier.starfall(this, h)
     if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
     if (t.plan.specialty === 'warlord') {
@@ -622,7 +625,9 @@ export class Basin implements BasinView {
   }
   before() {
     this.plots.refresh(this.buildings)
+    this.journey?.sky.advance()
     this.wild.advance()
+    this.journey?.roost.advance()
     tickLegend(this)
     this.fight.update()
     this.land.update()

@@ -31,6 +31,11 @@
 .war-scene img:nth-child(2) { z-index:1; transform:scale(1.08) }
 .war-scene img:last-child { transform:scaleX(-1) }
 .war-scene[data-scene=stockade] img:nth-child(2) { transform:scale(.77) }
+.lobby.dragon-lobby { width:min(100%,750px) }
+.lobby.dragon-lobby .segments { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.dragon-scene { width:100%; max-height:26vh; object-fit:cover; border-bottom:3px solid #ffe582 }
+.lobby.dragon-lobby .brief { min-height:96px }
+@media(max-width:560px){ .lobby.dragon-lobby .segments { grid-template-columns:repeat(3,1fr) } }
 .lobby .supply-rule { text-align:left; font-size:14px; color:#c0d4ea; margin-top:6px }
 .lobby .status { font-size:14px; margin-bottom:7px; line-height:1.25; text-align:center; text-wrap:balance }
 .lobby .go { width:100% }

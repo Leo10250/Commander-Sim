@@ -1,4 +1,5 @@
 import { Gatekeeper, giantHealth, isBlockade } from './giants'
+import { migration, wingHit } from './aerie'
 import { champions,found, RITE_WINDOW } from './discoveries'
 import { Graveyards, ground, hazard, tier, vitality, tide, curseCap, BITE_SECONDS, outbreakLimit } from './raids'
 import { threatSize } from './threat'
@@ -481,6 +482,8 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if (b.journey && m.kind==='drake' && state.site!==TRAVELLER)
+      amount=wingHit(b,m,amount,interrupt,hero,soldier)
     if (state.giant) {
       amount=state.giant.damage(m,b.game.tick,amount,hero,s)
       // A routine bash must not cancel the neutral shockwave for everyone.
@@ -880,7 +883,7 @@ export class Encounters {
     mem.cool -= STEP
     mem.stun -= STEP
     if (mem.site === TRAVELLER) return
-    if (!m.hp || mem.stun > 0 || b.fight.locked(m) || b.journey?.war.held(m)) return
+    if (!m.hp || mem.stun > 0 || b.fight.locked(m) || b.journey?.war.held(m) || b.journey?.sky.held(m)) return
     if (mem.returning) {
       mem.retire ??= b.game.tick + 210
       if (b.game.tick >= mem.retire) {
@@ -905,6 +908,13 @@ export class Encounters {
       mark = this.choose(m, mem)
       if (mark) this.targets.set(m, mark)
       else this.targets.delete(m)
+    }
+    if (m.kind==='drake' && b.journey && migration(b,m,mark)) {
+      if (mark) {
+        m.mark='site' in mark ? b.buildings.indexOf(mark) : -1
+        if (dist2(m,mark)<235**2) this.active.add('site' in mark ? mark.owner : mark.side)
+      }
+      return
     }
     if (!mark) {
       m.mark = -1

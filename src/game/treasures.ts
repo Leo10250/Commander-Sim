@@ -62,6 +62,28 @@ export class Treasures {
     const pets=shuffle([...familiars])
     for(let i=0;i<blades.length;i++) this.deck.push([blades[i]],[suits[i],pets[i]])
   }
+  plunder(chest:Vec){
+    // Take one unclaimed treasure per slot, then spread out the remaining
+    // familiars so road chests still have a find wherever possible.
+    const remaining=this.deck.length
+    const items:Find[]=[]
+    for(const kind of slots){
+      const item=this.deck.flat().find(id=>slotOf(id)===kind)
+      if(item)items.push(item)
+    }
+    this.deck=this.deck.map(batch=>batch.filter(id=>!items.includes(id))).filter(batch=>batch.length)
+    for(const batch of this.deck){
+      if(this.deck.length>=remaining)break
+      if(batch.length>1)this.deck.push(batch.splice(1))
+    }
+    if(items.length){
+      this.deck.unshift(items)
+      this.open(chest)
+    }
+    const h=this.hero
+    h.hp=HERO_HP
+    this.b.teams[0].horn=100
+  }
   open(chest:Vec) {
     const items=this.deck.shift()
     if(!items)return

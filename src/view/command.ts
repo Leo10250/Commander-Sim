@@ -20,6 +20,7 @@ import { RoadJournal, roadSigns } from './roadJournal'
 import { regaliaArt } from './regaliaArt'
 import { treasureFX } from './treasureFX'
 import { wildheartArt } from './wildheartArt'
+import { dragonFX } from './dragonFX'
 import { fellowshipArt } from './fellowshipArt'
 import { Paths } from './paths'
 import { councilHint } from './trails'
@@ -499,6 +500,7 @@ export class Command {
     if(f.basin?.journey){
       if(!this.open && !this.realm?.active)treasureFX(g,f,screen,z,reduced)
       wildheartArt(g,f,screen,z,reduced)
+      dragonFX(g,f,screen,z,reduced)
       regaliaArt(g,f,screen,z,reduced)
       fellowshipArt(g,f,screen,z,reduced)
       if(!this.open)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)

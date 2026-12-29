@@ -1,0 +1,74 @@
+import { clamp,type Frame,type Vec } from '../game/model'
+import type { SkyCue } from '../game/dragonFlight'
+import { matriarch } from '../game/wilderness'
+import type { WarMotion } from './warArt'
+
+const progress=(tick:number,c:SkyCue)=>clamp((tick-c.at-c.wind)/Math.max(1,c.live),0,1)
+
+// Lift is a purely vertical displacement in projected pixels. Dragon,
+// passenger, health bar and flame all use the same flight path.
+function bank(c:SkyCue,tick:number,quiet:boolean){
+  const t=progress(tick,c),rise=quiet?0:Math.sin(Math.PI*t)
+  const wind=quiet?0:clamp((tick-c.at)/Math.max(1,c.wind),0,1)
+  const flip=c.tx<c.x?-1:1
+  switch(c.kind){
+    case 'fall':return {lift:wind*58*(1-t*t),tilt:quiet?0:flip*(t*.48-.13)}
+    case 'snatch':case 'rescue':return {lift:rise*76+19,tilt:-flip*rise*.13}
+    case 'strafe':return {lift:wind*29+rise*11,tilt:quiet?0:flip*(.32*wind-.29*t)}
+    case 'stagger':return {lift:-13,tilt:0}
+    case 'tail':return {lift:-7,tilt:-.12*flip*rise}
+    case 'sweep':return {lift:0,tilt:.1*flip*rise}
+    default:return {lift:0,tilt:0}
+  }
+}
+
+export function skyMotions(f:Frame,tick:number,quiet:boolean,existing?:Map<number,WarMotion>){
+  const cues=f.basin?.journey?.skyCues
+  if(!cues?.length)return existing
+  const result=existing??new Map<number,WarMotion>()
+  for(const c of cues){
+    if(tick>=c.at+c.wind+c.live)continue
+    if(!['strafe','snatch','rescue','fall','sweep','stagger','tail'].includes(c.kind))continue
+    const move=bank(c,tick,quiet)
+    const pose=c.kind==='stagger'?'recoil':tick<c.at+c.wind?'lift':'cut'
+    result.set(c.source,{...move,pose})
+    if(c.victim!==undefined && (c.kind==='snatch'||c.kind==='rescue'))
+      result.set(c.victim,{lift:move.lift+3,tilt:quiet?0:Math.sin(progress(tick,c)*8)*.56,pose:'recoil'})
+  }
+  return result
+}
+
+export function dragonPose(f:Frame,source:number,quiet:boolean){
+  const j=f.basin!.journey!,v=j.dragon
+  const friendly=source===-1, mounted=friendly && !!v.mounted
+  const c=j.skyCues?.find(q=>q.source===source && f.tick<q.at+q.wind+q.live &&
+    ['strafe','snatch','rescue','fall','sweep','stagger','tail'].includes(q.kind))
+  const {lift,tilt}=c?bank(c,f.tick,quiet):{lift:0,tilt:0}
+  const young=friendly&&v.stage==='hatched'
+  const elapsed=f.tick-v.changed
+  const hatch=young&&!quiet?clamp((elapsed-7)/23,0,1):1
+  const scale=friendly?(young?.31+.41*hatch+.61*v.growth:mounted?1.91:1.59):2.08
+  const beat=young?2:mounted?3:4
+  const frame=quiet?0:Math.floor(f.tick/beat)%12
+  const bob=quiet?0:(4+4*Math.cos(frame*Math.PI/6))*scale
+  const up=mounted && (v.boost??0)>f.tick
+  const height=mounted?(up?55:35)+bob*.52:c?.kind==='stagger'?0:Math.max(0,14+lift+bob)
+  const open=!!(c && ['strafe','sweep','tail'].includes(c.kind)) || (friendly && !!v.jet)
+  return {height,scale,frame,open,tilt:up&&!quiet?-.06:tilt,down:c?.kind==='stagger',mounted}
+}
+
+export function dragonMuzzle(f:Frame,c:SkyCue,screen:(p:Vec)=>Vec,z:number,quiet:boolean):Vec{
+  const b=f.basin!,j=b.journey!
+  const actor=c.source===-1?j.dragon.ally:c.source<0?
+    (j.dragon.mother===-2-c.source && j.dragon.warden || b.creatures.find(m=>m.id===-2-c.source)):f.armies[0][c.source]
+  if(!actor)return screen(c)
+  const flip=Math.cos(actor.dir)<0?-1:1
+  const p=screen(actor)
+  if(c.source===-1 || (j.dragon.mother!==undefined && c.source===-2-j.dragon.mother)){
+    const {scale,height,tilt}=dragonPose(f,c.source,quiet)
+    const x=flip*43*scale,y=-28*scale
+    return {x:p.x+(x*Math.cos(tilt)-y*Math.sin(tilt))*z,y:p.y+(x*Math.sin(tilt)+y*Math.cos(tilt)-height)*z}
+  }
+  const size=c.source>=0?.9:matriarch(-2-c.source)?1.94:1.16
+  return {x:p.x+flip*size*26*z,y:p.y-(31*size+bank(c,f.tick,quiet).lift)*z}
+}

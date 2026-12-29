@@ -1,4 +1,5 @@
 import { atlas, BANK, CROSSINGS, PIERS, stream } from './atlas'
+import { defendAerie, imprint } from './aerie'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { watchfires } from './beacons'
@@ -171,7 +172,8 @@ export class Wilderness {
     // gets a chance to reach the square and plant its standard.
     const militia = b.game.soloGrowth && p.kind === 'camp'
     const reach = militia && !b.journey ? 220 : WILD_AGGRO
-    if (b.journey && m.kind !== 'drake' && b.journey.war.defend(m,guard,p,reach,move)) return
+    if (b.journey && (m.kind==='drake' ? defendAerie(b,m,p,guard.slot,reach)
+      : b.journey.war.defend(m,guard,p,reach,move))) return
     if ((now / 2 + m.id) % 5 === 0) {
       let nearest = Infinity
       guard.target = undefined
@@ -248,7 +250,7 @@ export class Wilderness {
   // A purple caldera is a two-step fight. Dodge the initial dive, then
   // escape through the gaps in the delayed ring of falling starfire.
   // The chief's maul sends a pair of aftershocks behind the front line.
-  impact(b: Basin, m: Mob, z: Zone) {
+  impact(b: Basin, m: Mob, z: Pick<Zone,'kind'|'x'|'y'|'tx'|'ty'>) {
     const eruption = z.kind === 'dive' && matriarch(m.id)
     if (!eruption && !(m.kind === 'chief' && z.kind === 'slam')) return
     const bearing = Math.atan2(z.ty - z.y, z.tx - z.x)
@@ -322,6 +324,7 @@ export class Wilderness {
         state.trained >= wildRecruits(p.kind) || tick < state.at + 6 || tick < (this.nextRecruit[i] ?? 0)) return
     const recruit = b.muster!.wildRecruit(p, wildReward[p.kind], state.trained)
     if (recruit) {
+      if (b.journey && recruit.kind==='fireDrake') imprint(recruit,state.trained)
       b.journey?.war.enlist(recruit,i,state.trained)
       state.trained++
       this.nextRecruit[i] = tick + 24
