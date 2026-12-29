@@ -5,6 +5,9 @@ import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
 import { deadFigure } from './unlivingFigures'
+import { walkingPaint } from './walkingRealmArt'
+import { refugePaint } from './refuge'
+import { footprint, brokenSpan } from './giantTracks'
 import { graveArt, necropolis, unlivingFX } from './unlivingArt'
 import { localTroop } from '../game/stand'
 import { visibility as sight } from '../game/vision'
@@ -267,7 +270,8 @@ export class World {
     const p = this.predicted
     const wing=!this.side && f.basin?.journey?.dragon
     const flying=wing && wing.mounted
-    const speed = flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
+    const aboard=!this.side && f.basin?.journey?.walking?.aboard
+    const speed = aboard ? 149 : flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
       : controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
     const vx = (cmd.dx / mag) * speed,
@@ -284,7 +288,7 @@ export class World {
       p.x += (dx - p.x) * ease
       p.y += (dy - p.y) * ease
     }
-    if(f.basin && !flying)contain(p,f.basin,this.side)
+    if(f.basin && !flying && !aboard)contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
@@ -364,6 +368,19 @@ export class World {
       sprite.position.set(Math.round(x),Math.round(y))
       sprite.scale.set(z*size)
       sprite.tint=tint
+    }
+    const walker=f.basin?.journey?.walking
+    if(walker){
+      for(const p of walker.tracks){
+        const x=ox+p.x*z,y=oy+p.y*TILT*z
+        if(x<-60||x>this.width+60||y<-55||y>this.height+55||!visibility(f,this.side,p))continue
+        landmark(footprint(p.dir),x,y,2.35,.5)
+      }
+      for(const gap of walker.breaches){
+        const p={x:MID.x,y:gap.y}
+        if(visibility(f,this.side,p)===2)
+          landmark(brokenSpan(f.tick-gap.at,reduced),ox+p.x*z,oy+p.y*TILT*z,2,.5)
+      }
     }
     const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
     const afterlife=drawn.basin?.journey?.afterlife
@@ -640,7 +657,7 @@ export class World {
       const militia=drawn.basin.journey?.militia
       const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
       for (const m of actors) {
-        if (!m.hp || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if (!m.hp || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
         if(m.undead){
           const x=ox+m.x*z,y=oy+m.y*TILT*z
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
@@ -702,7 +719,7 @@ export class World {
       const lock = this.locks[s]
       const state = lock ? lock.state === 'preparing' ? 'lift' : 'recoil' :
         h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now)
-      if (h.hp && !(s===0 && f.basin?.journey?.dragon.mounted))
+      if (h.hp && !(s===0 && (f.basin?.journey?.dragon.mounted || f.basin?.journey?.walking?.aboard)))
         show(
           h,
           s,
@@ -727,6 +744,16 @@ export class World {
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
       drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
       this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
+      if(drawn.basin?.journey?.walking){
+        const g=this.overlay
+        g.save()
+        g.translate(ox,oy)
+        g.scale(z,z)
+        g.imageSmoothingEnabled=false
+        refugePaint(g,drawn,reduced)
+        walkingPaint(g,drawn,z,clock*.06,reduced)
+        g.restore()
+      }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
       if(legion){
         if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]

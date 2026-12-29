@@ -25,10 +25,10 @@ import {tactics} from './tactics'
 import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './game/content'
 import { canBuild, expectPlot, nearEdit, roadFind } from './game/map'
 import { preview } from './view/insight'
-import { ARMIES, FIELD, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
+import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
-import {deadTrial,formationTrial,type Trial} from './game/warTrial'
+import {deadTrial,formationTrial,walkingTrial,type Trial} from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
 import { combatText, language, save, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
@@ -85,7 +85,7 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
+      (walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
        id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
@@ -188,6 +188,12 @@ const controls = new Controls(field, {
       // panel and spending a combat action with the same keypress.
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
+    }
+    const walk=frame?.basin?.journey?.walking
+    if (!room && !backwards && frame && walk?.hp && /^(Digit|Numpad)[45]$/.test(key) &&
+        (walk.aboard || (walk.roaming && key.endsWith('5')) || dist2(walk,frame.heroes[0])<152**2)){
+      if(!repeat)engineMessage({type:'citadel',round,alt:key.endsWith('5')})
+      return true
     }
     const dead=frame?.basin?.journey?.afterlife
     // Shift keeps the original Hold / Charge shortcuts available under the Crown.
@@ -1173,6 +1179,13 @@ document.addEventListener('click', (e) => {
       stage = 'join'
       draw()
       break
+    case 'land':
+    case 'rescue':
+      if(active() && !room && frame?.basin?.journey?.walking?.aboard && !decision && !command.open && !command.realm?.active && !command.paths?.open){
+        el.blur()
+        engineMessage({type:'citadel',round,alt:el.dataset.act==='rescue'})
+      }
+      break
     case 'ride':
       if(active() && !room && !decision && !command.open && !command.realm?.active && !command.paths?.open){
         el.blur()
@@ -1182,7 +1195,7 @@ document.addEventListener('click', (e) => {
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
-        const key=trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
+        const key=trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
         history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
       }
@@ -1285,7 +1298,7 @@ function openInvite() {
 }
 window.addEventListener('hashchange', openInvite)
 const params = new URLSearchParams(location.search)
-trial = !location.hash ? chooseTrial(params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
+trial = !location.hash ? chooseTrial(params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
 if(trial)setup('solo')
 else {
   draw()

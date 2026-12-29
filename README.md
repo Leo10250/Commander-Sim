@@ -10,13 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Kingdoms of the Unliving** · A black hearse is already collecting the fallen when you arrive. Follow it home or destroy it before the Hollow King gets his soldiers. His army can take real towns, and a fallen Legion captain can return under a black standard with the same name and drill.
+**IV-A — The Walking Kingdoms** · Follow enormous footprints to a chained city in a regular solo adventure. Break a shackle and press **4** while the giant kneels. The arms you break are the arms you inherit.
 
-- **Leo’s feedback** — He wants the dead to have the depth of raising Ember and leading the Living Legion. A settlement should still feel like itself after conquest.
-- **Try it** — Break the black standard and sound **R** near the lost captain. Hunt the King and destroy his soul anchor. At a cleared bell, **2** binds the dead and **3** frees the living. In the field the Eternal Crown uses those keys to raise or release the fallen. Hold Shift for the old Hold and Charge orders.
-- **Open question** — When you recognize a friend on the other side, do you risk the whole company to bring them back?
+- **Leo’s feedback** — Explore The Impossible Army one encounter at a time. Conquered places should keep their character and have lives of their own.
+- **Try it** — Steer with **WASD**. **Click** throws a boulder, **right-click** flings a nearby enemy, **Q** stomps and **R** calls the crew. Stop at an allied town to change how the city fights. **4** steps down, **Tab** can send it with a company, and **5** sends it to rescue families or recalls it. The families build refuges that can repair the giant.
+- **Open question** — When a village is burning and your legion needs a bridge held, who gets the city?
 
-Open `/?unliving=knight` for six local starts. The same kingdom lives in regular solo adventures. **P** records it after you encounter it. The earlier `/?formation=heir`, `/?dragon=nest` and `/?war=company` starts are still available.
+Open `/?walking=citadel` for six local starts. After discovery, press **P** then **K** for the crew, wounds and rescue log. The earlier `/?unliving=knight`, `/?formation=heir`, `/?dragon=nest` and `/?war=company` starts still work.
 
 ## Play locally
 

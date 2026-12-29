@@ -5,6 +5,7 @@ import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
 import { councilTown, realmName, townName } from './frontierText'
 import { say } from './insight'
 import { unliving } from './unlivingSigns'
+import { walkingTrail } from './walkingBook'
 
 type Entry = {
   title: string
@@ -148,7 +149,7 @@ function drum(f:Frame):Entry {
   }
 }
 
-const stories = { dragon, blades, drum, unliving }
+const stories = { dragon, blades, drum, unliving, walking:walkingTrail }
 export function tales(f:Frame, pinned?:string):Tale[] {
   return [
     { kind:'kingdom', ...kingdom(f,pinned) },

@@ -11,7 +11,8 @@ import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
-import {deadTrial,formationTrial,type Trial} from './game/warTrial'
+import {deadTrial,formationTrial,walkingTrial,type Trial} from './game/warTrial'
+import { walkingLobby } from './view/walkingTrials'
 import { unlivingLobby } from './view/unlivingTrials'
 import { formationStart } from './view/formationTrials'
 import { dragonStart } from './view/dragonTrials'
@@ -123,6 +124,8 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(walkingTrial(trial))return panel('solo',walkingLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
+    .replace('>'+t('solo')+'</h2>','>'+say('The Walking Kingdoms','行走的王国')+'</h2>')
   if(deadTrial(trial))return panel('solo',unlivingLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
     .replace('>'+t('solo')+'</h2>','>'+say('Kingdoms of the Unliving','不死诸国')+'</h2>')
   if(formationTrial(trial))return panel('solo',formationStart(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')

@@ -168,6 +168,10 @@ export class Encounters {
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
     if (!m.hp) return
+    if(m.citadel && this.b.journey){
+      amount=this.b.journey.citadel.damage(m,amount,source??m,false)
+      if(amount<=0)return
+    }
     if(m.militia && this.b.journey){
       amount=this.b.journey.stand.protect(m,amount,source)
       if(amount<=0)return
@@ -493,6 +497,10 @@ export class Encounters {
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
+    if(m.citadel && b.journey){
+      amount=b.journey.citadel.damage(m,amount,soldier??b.game.heroes[s],interrupt)
+      if(amount<=0)return false
+    }
     if (b.journey && m.militia && amount>0){
       amount=b.journey.stand.protect(m,amount,soldier??b.game.heroes[s])
       if(amount<=0)return false
@@ -1100,7 +1108,8 @@ export class Encounters {
     for (const m of b.creatures)
       if (!m.hp) {
         if(m.undead && b.journey?.unliving.guard.fatal(m as import('./afterlife').Dead))continue
-        if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)
+        if(m.citadel)b.journey?.citadel.death(m)
+        else if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)
         this.targets.delete(m)
         // Keep the dead biter's front and lane until dawn. Its mark can
         // still convert a victim or be removed by that front's caller.

@@ -77,7 +77,8 @@ export class FrontierMotion {
     const envoy = j.envoy && follow('envoy'+j.envoy.from, j.envoy)
     const militia=j.militia?.map(m=>follow(m.id,m))
     const afterlife=j.afterlife && {...j.afterlife, allies:j.afterlife.allies.map(m=>follow('dead'+m.id,m))}
-    const journey = { ...j, dragon, regalia, envoy, militia, afterlife }
+    const walking=j.walking && follow('city',j.walking)
+    const journey = { ...j, dragon, regalia, envoy, militia, afterlife, walking }
     const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
     if (frontier.fellowship?.length) {
       armies[0] = f.armies[0].slice()

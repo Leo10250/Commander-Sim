@@ -47,6 +47,7 @@ import { SkillBar,skillMarkup } from './skills'
 import { CombatPortrait, portraitMarkup } from './combatPortrait'
 import '../combat.css'
 import { icon } from './icons'
+import { song } from './walkingRealmArt'
 import { tactics } from '../tactics'
 import { listenForOrderPreview } from './orderCue'
 import { SquadHud,squadMarkup } from './squadHud'
@@ -133,6 +134,14 @@ export class Hud {
           <span id="wing-gust">${say('Wingbeat','振翅')}<kbd>Q</kbd></span>
           <span id="wing-dash">${say('Surge','加速')}<kbd>${say('Space','空格')}</kbd></span>
           <span id="wing-call"><strong></strong><kbd>R</kbd></span>
+        </div>
+        <div class="wing-controls city-controls" hidden>
+          <button type="button" data-deck="attack">${icon('boulder')}<strong></strong><kbd>J</kbd></button>
+          <button type="button" data-deck="block" title="${say('Fling a nearby enemy or swing a tree in the woods','抓起身边的敌人掷出，或在林中挥动树干')}">${icon('fling')}<strong>${say('Fling','抓投')}</strong><kbd>K</kbd></button>
+          <button type="button" data-deck="bash">${icon('stomp')}<strong>${say('Stomp','践踏')}</strong><kbd>Q</kbd></button>
+          <button type="button" data-deck="horn">${icon('horn')}<strong></strong><kbd>R</kbd></button>
+          <button type="button" data-act="land">${icon('join')}${say('Leave','下城')}<kbd>4</kbd></button>
+          <button type="button" data-act="rescue">${icon('people')}${say('Rescue','救援')}<kbd>5</kbd></button>
         </div>
         <button data-act="ride" type="button" hidden><strong></strong><kbd>Y</kbd></button>
         <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}</button>
@@ -231,6 +240,8 @@ export class Hud {
     const kingdom = size ? new KingdomPanel(this.root) : undefined
     const wing=find('.wing-controls'), ride=find('[data-act=ride]'), rideText=find('[data-act=ride] strong')
     const gust=find('#wing-gust'),dash=find('#wing-dash'),wingCall=find('#wing-call'),callName=find('#wing-call strong')
+    const deck=find('.city-controls'),rock=find('[data-deck=attack] strong'),stomp=find('[data-deck=bash]')
+    const fling=find('[data-deck=block]'),anthem=find('[data-deck=horn]'),anthemName=find('[data-deck=horn] strong')
     let orderTick = -1
     const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
@@ -330,17 +341,34 @@ export class Hud {
         parties?.update(f,me)
       }
       portrait?.update(f, me, auto)
-      width(hp, h.hp / max)
-      width(stamina, h.stamina / 100)
-      text(hpText, waiting ? '—' : Math.ceil(h.hp) + ' / ' + max)
-      text(staminaText, waiting ? '—' : String(Math.floor(h.stamina)))
+      const walker=view?.journey?.walking
+      const ship=walker?.aboard?walker:undefined
+      deck.hidden=!ship
+      if(ship){
+        const crew=ship.crew.filter(p=>p.hp>0).length
+        width(hp,ship.hp/ship.max)
+        width(stamina,crew/7)
+        text(hpText,say('Hull ','城体 ')+Math.ceil(ship.hp))
+        text(staminaText,say('Crew ','守军 ')+crew+' / 7')
+        text(rock,ship.arms.some(Boolean)?say('Boulder','投石'):say('Quake','地裂'))
+        fling.hidden=!ship.arms.some(Boolean)
+        const horn=local?.horn??0
+        stomp.classList.toggle('resting',h.bash>0)
+        anthem.classList.toggle('resting',!crew||h.horn>0||horn<100)
+        text(anthemName,!crew?say('No crew','无守军'):h.horn>0?Math.ceil(h.horn)+'s':horn<100?Math.floor(horn)+'%':song(ship.culture))
+      }else{
+        width(hp, h.hp / max)
+        width(stamina, h.stamina / 100)
+        text(hpText, waiting ? '—' : Math.ceil(h.hp) + ' / ' + max)
+        text(staminaText, waiting ? '—' : String(Math.floor(h.stamina)))
+      }
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
       this.skills?.update(f)
       const dragon=f.basin?.journey?.dragon
       const flying=!!dragon?.mounted
-      ride.hidden=!h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown'
+      ride.hidden=!!ship || !h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown'
       wing.hidden=!flying
       if(!ride.hidden)text(rideText,flying?say('Land','落地'):say('Ride','骑乘'))
       if(flying){

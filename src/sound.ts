@@ -1,7 +1,7 @@
 import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
 import {SKILLS} from './game/skillRules'
-import { dist2, type Frame, type Release, type Side } from './game/model'
+import { clamp, dist2, type Frame, type Release, type Side, type Vec } from './game/model'
 import type { SkyKind } from './game/dragonFlight'
 import type { StandKind } from './game/stand'
 import type { Rite } from './game/afterlife'
@@ -27,6 +27,8 @@ export class Sound {
   private skyReady:Partial<Record<SkyKind,number>> = {}
   private standReady:Partial<Record<StandKind,number>> = {}
   private deadReady:Partial<Record<Rite,number>> = {}
+  private deckVolley = -1
+  private rubbleReady:Partial<Record<'wind'|'throw'|'impact',number>> = {}
   private warning = ''
   private threat = ''
   private income = -1
@@ -44,6 +46,8 @@ export class Sound {
     this.skyReady = {}
     this.standReady = {}
     this.deadReady = {}
+    this.deckVolley = -1
+    this.rubbleReady = {}
   }
 
   unlock() {
@@ -67,6 +71,7 @@ export class Sound {
     volume: number,
     type: OscillatorType | 'noise' = 'sine',
     delay = 0,
+    output: AudioNode = this.master!,
   ) {
     if (!this.enabled || !this.ctx || document.hidden) return
     const ctx = this.ctx
@@ -75,7 +80,7 @@ export class Sound {
     env.gain.setValueAtTime(0.0001, now)
     env.gain.exponentialRampToValueAtTime(volume, now + Math.min(duration / 6, 0.014))
     env.gain.exponentialRampToValueAtTime(0.0001, now + duration)
-    env.connect(this.master!)
+    env.connect(output)
     let source: OscillatorNode | AudioBufferSourceNode, frequency: AudioParam
     if (type === 'noise') {
       const filter = ctx.createBiquadFilter()
@@ -258,6 +263,149 @@ export class Sound {
           break
         case 'volley':case 'sweep':
           this.sweep(1660,213,.164,.18,'noise')
+          break
+      }
+    }
+  }
+
+  private walkingSounds(f:Frame,side:Side,since:number){
+    const v=f.basin?.journey?.walking
+    if(!v)return
+
+    const h=f.heroes[side],ctx=this.ctx!,now=f.tick
+    // One stereo position for all the layers of a sound. A tossed soldier
+    // or boulder crosses the field, then lands with its own impact cue.
+    const pan=(p:Vec)=>clamp((p.x-h.x)/430,-.8,.8)
+    const voice=(p:Vec,to?:Vec,duration=0)=>{
+      const d=dist2(h,p)
+      if(d>720**2 || visibility(f,side,p)!==2)return
+      const level=1-Math.sqrt(d)/805
+      const bus=ctx.createStereoPanner?.()
+      if(bus){
+        bus.connect(this.master!)
+        bus.pan.setValueAtTime(pan(p),ctx.currentTime)
+        if(to && visibility(f,side,to)===2)bus.pan.linearRampToValueAtTime(pan(to),ctx.currentTime+duration)
+      }
+      return (hz:number,end:number,time:number,volume:number,type:OscillatorType|'noise'='sine',delay=0)=>
+        this.sweep(hz,end,time,volume*level,type,delay,bus)
+    }
+    // Match the half-cycle of the two boots in walkingRealmArt.
+    const stride=Math.floor(now/24)
+    if(v.hp && v.moving && !v.knee && stride>Math.floor(since/24)){
+      const foot=stride%2,step=voice({x:v.x+(foot?40:-40),y:v.y})
+      if(step){
+        // Even at walking speed the city settles twice, heel then rubble.
+        step(foot?104:95,36,.46,v.aboard?.14:.21)
+        step(545,87,.27,.22,'noise',.037)
+        if(v.legs[foot])step(1430,1100,.26,.046,'triangle',.064)
+      }
+    }
+    // The same welcome bell sounds softly when the families return a favor.
+    for(const p of v.refuges){
+      if(!p.target || p.aid===undefined || p.aid<=since || p.aid>now)continue
+      const aid=voice(p.target)
+      if(!aid)continue
+      aid(745,726,.82,.066)
+      aid(1767,1733,.55,.031)
+      break
+    }
+    for(const c of v.cues){
+      const k=c.kind,release=c.at+c.wind,wind=now<release
+      if(!c.live || c.at>now || (wind?c.at:release)<=since)continue
+      const volley=k==='bolt'||k==='flame'
+      // Resolve emits a separate break where the strike really hit. A
+      // broken limb can interrupt the windup and silence the whole blow.
+      if(wind ? volley : k==='club'||k==='stomp'||k==='fall')continue
+      if(volley && c.ally && c.at===this.deckVolley)continue
+      // Group volleys of boulders, but always hear a shackle or arm give way.
+      const rock=k==='throw'?(wind?'wind':'throw'):k==='break'&&!c.breakKind?'impact':undefined
+      if(rock && (this.rubbleReady[rock]??0)>now)continue
+      const flight=!wind && (k==='throw'||k==='cast'||k==='sail'||k==='ferry')
+      const impact=k==='break' || (volley && !c.ally) || k==='mend'
+      const play=voice(impact?c.to:c.from,flight?c.to:undefined,c.live/60)
+      if(!play)continue
+      if(rock)this.rubbleReady[rock]=now+6
+      if(wind){
+        const time=(release-now)/60
+        if(k==='fall'){
+          play(329,64,time,.19,'triangle')
+          play(1650,105,time,.41,'noise')
+          play(680,510,time,.072)
+        }else{
+          play(k==='stomp'?63:112,k==='cast'?621:264,time,.139,'triangle')
+          play(k==='club'?2300:180,872,time,.24,'noise')
+        }
+        continue
+      }
+      if(volley && c.ally)this.deckVolley=c.at
+      switch(k){
+        case 'throw':case 'cast':
+          play(1560,83,.55,.37,'noise')
+          if(k==='cast')play(782,191,.49,.096,'triangle')
+          else play(194,52,.28,.18,'triangle')
+          break
+        case 'break':{
+          if(c.breakKind==='chain'){
+            play(4860,476,.19,.52,'noise')
+            for(const delay of [0,.054,.159])play(1856-3210*delay,740,.36,.12,'triangle',delay)
+            play(131,36,.68,.26,'sine',.11)
+            break
+          }
+          const fall=c.breakKind==='collapse',arm=c.breakKind==='arm'
+          const mass=fall?1:arm?.65:clamp(c.radius/211,.36,.73)
+          play(133,33,fall?1.29:.56,.65*mass)
+          play(arm?3400:1230,83,.58,.65*mass,'noise')
+          if(arm||fall)for(const t of (fall?[.11,.24,.42,.67]:[.056,.14])){
+            play(2705-t*2300,196,.27,.31,'noise',t)
+            play(190-t*93,45,.35,.23,'triangle',t)
+          }
+          break
+        }
+        case 'rise':
+          if(c.radius>=240){
+            // The keep answers the player's horn in a lower register.
+            play(94,71,.86,.17,'triangle',.22)
+            play(195,151,.79,.078,'sine',.22)
+            break
+          }
+          if(v.rescued===c.at){
+            play(62,151,1.27,.2,'triangle')
+            play(174,2190,.93,.27,'noise')
+          }
+          play(413,406,1.52,.14,'sine',.13)
+          play(1001,978,.97,.073,'sine',.13)
+          break
+        case 'sail':{
+          const up=v.pilot===c.at
+          play(up?262:1870,up?1870:262,c.live/60,.28,'noise')
+          play(up?604:199,85,.19,.13,'triangle',up?.38:.27)
+          break
+        }
+        case 'ferry':
+          // Many little boots on the ramp. The destination rings its
+          // welcome bell only for a family that made it to safety.
+          for(const t of (c.seat===undefined?[0,.08,.19,.31]:[0,.065]))
+            play(360+430*t,102,.137,.096,'triangle',t)
+          if(c.seat===undefined && v.saved===c.at){
+            play(745,726,1.26,.132,'sine',.21)
+            play(1767,1733,.75,.067,'sine',.215)
+          }
+          break
+        case 'bolt':
+          if(!c.ally){
+            play(271,69,.19,.146,'triangle')
+            play(2650,378,.13,.17,'noise')
+          }else if(v.culture==='machine'||v.culture==='forge'){
+            for(const t of [0,.071])play(3800,168,.149,.258,'noise',t)
+            play(214,65,.22,.139)
+          }else play(2620,367,.24,.196,'noise')
+          break
+        case 'flame':
+          play(1860,169,.49,.34,'noise')
+          play(148,44,.34,.132,'triangle')
+          break
+        case 'mend':
+          play(683,1430,.21,.047)
           break
       }
     }
@@ -720,6 +868,7 @@ export class Sound {
       this.dragonSounds(f,self,last.tick)
       this.formationSounds(f,self,last.tick)
       this.funeralSounds(f,self,last.tick)
+      this.walkingSounds(f,self,last.tick)
       this.standardSounds(f,self,last.tick)
       const { relic, legend, crown } = teamNow
       if (crown && crown.at > last.tick) {

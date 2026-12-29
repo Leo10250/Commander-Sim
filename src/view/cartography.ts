@@ -310,12 +310,23 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
-      if (!m.hp || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
+      if (!m.hp || m.citadel || m.kind === 'guard' && !m.undead || visibility(f,this.me,m) !== 2) continue
       const a = this.xy(m)
       g.fillStyle = '#431944'
       g.fillRect(a.x - 2, a.y - 2, 5, 5)
       g.fillStyle = '#ff9aea'
       g.fillRect(a.x - 1, a.y - 1, 3, 3)
+    }
+    const city=v.journey?.walking
+    if(city?.discovered && city.hp && (city.ally || visibility(f,this.me,city)===2)){
+      const {x,y}=this.xy(city)
+      this.marker(city,city.ally?'#8cfff4':'#ff7959',9,true)
+      for(const x0 of [-4,2]){
+        g.fillStyle=ink
+        g.fillRect(x+x0-1,y+3,5,5)
+        g.fillStyle=gold
+        g.fillRect(x+x0,y+3,3,4)
+      }
     }
     for(const t of v.journey?.afterlife?.bells??[])if(t.known){
       this.marker(t,t.state==='free'?'#ffe198':t.state==='bound'?'#76fff5':'#bd98ff',7,true)

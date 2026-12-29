@@ -216,6 +216,9 @@ export function aroundAllies(pos: Vec, end: Vec, view: Battlefield, s: Side, wor
 const obstacleExtent = Math.max(MAX_HALF_SPAN + WALL_BODY, buildingRadius('castle') + 6)
 export function contain(pos: Vec, world: Battlefield, side: number) {
   if (isWater(pos, world.freeze)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
+  // A short-lived break stops ground traffic at the lip of a timber bridge.
+  if (Math.abs(pos.x - MID.x) < 30 && world.journey?.walking?.breaches.some(g=>Math.abs(g.y-pos.y)<64))
+    pos.x=MID.x+(pos.x<MID.x?-30:30)
   const x0 = pos.x, y0 = pos.y
   let candidates = world.plots?.at(pos,obstacleExtent,world.buildings) ?? world.buildings
   for (let i = 0; i < candidates.length; i++) {

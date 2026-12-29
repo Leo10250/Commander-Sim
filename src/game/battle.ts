@@ -593,6 +593,12 @@ export class Battle {
       if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
       else this.emit('horn', h.side, h)
     }
+    const city=this.basin?.journey?.citadel
+    if(!h.side && h.hp && !h.back && h.slot<0 && city &&
+      city.control(h,cmd)){
+      m.attack=m.defense=m.knockX=m.knockY=0
+      return
+    }
     if (!h.side && this.basin?.journey?.dragon.mounted && h.hp && !h.back && h.slot<0) {
       m.attack=m.defense=m.knockX=m.knockY=0
       this.basin.journey.roost.rider.control(h,cmd)

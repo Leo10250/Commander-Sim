@@ -9,7 +9,17 @@
   display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;
   gap:5px;font-size:clamp(12px,1vw,16px);font-weight:800;padding:5px 6px;white-space:nowrap
 }
-#hud .wing-controls span.resting {opacity:.5}
+#hud .wing-controls .resting {opacity:.5}
+#hud .city-controls button {
+  appearance:none; display:flex; align-items:center; justify-content:center; flex-direction:column; flex:1;
+  border:1px solid #578498; background:linear-gradient(#254763,#132f46); color:#a4fff4;
+  font-size:clamp(12px,1vw,16px); font-weight:800; gap:2px; pointer-events:auto; cursor:pointer;
+  padding:3px 5px; min-height:var(--skill-height)
+}
+#hud .city-controls button[hidden] {display:none}
+#hud .city-controls button[data-act] {border-color:#967349;color:#ffe29f}
+#hud .city-controls button:hover {background:#345879}
+#hud .city-controls .ico {width:18px;height:18px;color:#ffe39e}
 #hud .fighter .hotbar [data-act=ride] {
   border:1px solid #ffe291;background:linear-gradient(#3c545c,#153644);color:#ffdb77;
   flex:0 1 auto;min-width:3.7em;pointer-events:auto;cursor:pointer

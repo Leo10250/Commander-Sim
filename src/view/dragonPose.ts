@@ -23,7 +23,15 @@ function bank(c:SkyCue,tick:number,quiet:boolean){
 }
 
 export function skyMotions(f:Frame,tick:number,quiet:boolean,existing?:Map<number,WarMotion>){
-  const cues=f.basin?.journey?.skyCues
+  const story=f.basin?.journey,cues=story?.skyCues
+  for(const c of story?.walking?.cues??[]){
+    if(c.victim===undefined || tick>=c.at+c.wind+c.live || !c.live)continue
+    const a=clamp((tick-c.at-c.wind)/c.live,0,1)
+    const up=clamp((tick-c.at)/c.wind,0,1)
+    const lift=quiet?0:142*up*(1-a)+97*Math.sin(a*Math.PI)
+    existing??=new Map<number,WarMotion>()
+    existing.set(c.victim,{lift,tilt:quiet?0:a*Math.PI*2,pose:'recoil'})
+  }
   if(!cues?.length)return existing
   const result=existing??new Map<number,WarMotion>()
   for(const c of cues){

@@ -26,10 +26,10 @@
 #paths article header b {font-size:1.48em;font-weight:900}
 #paths article header .ico {width:1.65em;height:1.65em}
 #paths article header small {font-size:.93em;color:#b0cce0;font-weight:700}
-#paths #paths-close {margin-left:auto}
-#paths #roll-key:not([hidden]) {margin-left:auto;color:#ffdb84;border:1px solid #cf994f}
-#paths #roll-key:not([hidden]) + #paths-close {margin-left:0}
-#paths #roll-key[hidden], #paths .legion-record[hidden], #paths.company-page section {display:none!important}
+#paths article header small {margin-right:auto}
+#paths #roll-key {color:#ffdb84;border:1px solid #cf994f}
+#paths #walk-key,#paths #walk-track {color:#d8f68a;border:1px solid #87b674}
+#paths header button[hidden], #paths .legion-record[hidden], #paths.company-page section {display:none!important}
 #paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
 #paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
 #paths .roll {padding:.85em 1.05em;font-weight:600;font-size:.95em;line-height:1.28}
@@ -39,6 +39,21 @@
 #paths .roll h4 {color:#ffd374;margin:1em 0 .5em}
 #paths .roll .cry {color:#f9c584;font-weight:700}
 #paths .roll .cry kbd {display:inline-block;padding:0 .25em;background:#ffdc87;color:#1b1a34;text-shadow:none}
+#paths .walk-keep {display:grid;grid-template-columns:48% 1fr;align-items:center;background:#192e45;border-bottom:2px solid #be9957}
+#paths .walk-print {height:100%;display:grid;align-content:center;background:radial-gradient(ellipse at 35% 62%,#fad485 0 17%,transparent 17.5%),linear-gradient(#354166,#df8271 53%,#ffc678 72%,#5f4554 72% 77%,#342d4a 77% 85%,#1d223a 85%)}
+#paths .walk-print canvas {width:100%;image-rendering:pixelated;filter:drop-shadow(0 5px #0b132854)}
+#paths .walk-condition {padding:.75em 1em;font-size:.94em;font-weight:700}
+#paths .walk-condition small {color:#a7dfc2}
+#paths .walk-condition strong {display:block;color:#ffdf93;font-size:1.4em}
+#paths .walk-gauge {font-size:.89em;margin-top:.48em}
+#paths .walk-gauge b {float:right;color:var(--tone)}
+#paths .walk-gauge i {display:block;margin-top:.22em;height:4px;background:linear-gradient(to right,var(--tone) var(--hp),#405671 var(--hp));box-shadow:0 1px #090e24}
+#paths .walk-crew {display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:.35em 1em;margin-bottom:.75em}
+#paths .walk-log h4 {border-top:1px solid #40506a;padding-top:.65em;margin-bottom:0}
+#paths .walk-log .cry {line-height:1.65}
+#paths #walk-track {float:right;font-size:.9em;margin-left:.3em}
+#paths .walk-stop {border-left:3px solid #9bd5ab;margin:.8em 0;padding-left:.7em}
+#paths .walk-stop small {display:block;color:#b8cde0}
 #paths .stitch {display:flex;align-items:center;gap:1em;border-top:1px solid #40506a;padding:.65em 0}
 #paths .stitch svg {color:#f2a059;width:2.2em;flex:none}
 #paths [data-drill=root] svg {color:#65e9a2}
@@ -48,6 +63,7 @@
 .paths-map canvas {display:block;width:100%;cursor:crosshair}
 .paths-map div {font-weight:700;padding:.55em;text-align:center;font-size:.88em;color:#c1ddea}
 #paths section {display:grid;gap:7px;grid-auto-rows:1fr}
+#paths section:is([data-count="5"],[data-count="6"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
 #paths section[data-count="1"], #paths section[data-count="2"] {display:flex;flex-direction:column}
 #paths section figure {margin:0;display:flex;flex-direction:column;flex:1;justify-content:end;min-height:8em;background:#121c32;border:1px solid #4d667d}
 #paths section figure svg {display:block;width:100%;height:0;flex:1}
@@ -80,6 +96,7 @@
 #paths .companion i {display:block;background:linear-gradient(to right,var(--tone) var(--hp),#36516c var(--hp));height:4px;margin-top:.3em;box-shadow:0 1px #060f22}
 #paths .companion.wounded i {background:repeating-linear-gradient(-45deg,#af5951 0 3px,#763d42 3px 6px)}
 @media(max-width:930px) {
+  #paths article header {gap:.5em;flex-wrap:wrap}
   #field-orders #paths-key {top:calc(var(--gap) + 64px);min-height:35px;font-size:13px}
   #field-orders #paths [data-route] {grid-template-columns:2em 1fr;gap:.2em .5em}
   #paths article {width:94vw}
@@ -88,6 +105,8 @@
 @media(max-width:700px){
   #field-orders #paths-key {top:calc(var(--gap) + 104px)}
   #field-orders #paths-key small,#paths article header small {display:none}
+  #paths article header b {margin-right:auto}
+  #paths .legion-record,#paths section:is([data-count="5"],[data-count="6"]) {height:auto;min-height:0;max-height:50vh}
   .paths-body {display:flex;flex-direction:column}
   .paths-map canvas {max-height:28vh;width:auto;margin:auto;max-width:100%}
   #paths section figure {flex:auto;height:11em}

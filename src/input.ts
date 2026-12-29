@@ -210,11 +210,11 @@ export class Controls {
         if (!bindings.planning() && !this.choosing) this.giveOrder('follow',e.pointerId)
         return
       }
-      const action = target.closest<HTMLElement>('[data-skill]')
+      const action = target.closest<HTMLElement>('[data-skill],[data-deck]')
       if (action && action.getAttribute('aria-disabled')!=='true') {
         e.preventDefault()
         if (e.pointerType === 'touch') this.mouse = undefined
-        this.down('skill' + e.pointerId, Button[action.dataset.skill as keyof typeof Button])
+        this.down('skill' + e.pointerId, Button[(action.dataset.skill??action.dataset.deck) as keyof typeof Button])
         return
       }
       const stick = target.closest<HTMLElement>('.stick')

@@ -279,6 +279,7 @@ export class Basin implements BasinView {
     if (!h.side){
       this.frontier?.horde?.beat(h)
       this.journey?.roost.call()
+      this.journey?.citadel.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -637,6 +638,7 @@ export class Basin implements BasinView {
       iron.advance()
       stand.patrol()
       this.journey.unliving.advance()
+      this.journey.citadel.advance()
     }
     this.wild.advance()
     this.journey?.roost.advance()

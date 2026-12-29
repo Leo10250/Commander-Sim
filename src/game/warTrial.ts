@@ -8,7 +8,10 @@ export type DragonTrial = 'nest' | 'roost' | 'crater' | 'hatch' | 'rider'
 export type FormationTrial = 'line'|'forge'|'orchard'|'tusks'|'wings'|'heir'
 export type DeadTrial='coach'|'siege'|'knight'|'black'|'hollow'|'crown'
 export const deadTrial=(s:string|null):s is DeadTrial=>s==='coach'||s==='siege'||s==='knight'||s==='black'||s==='hollow'||s==='crown'
-export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial
+export type WalkingTrial='citadel'|'exodus'|'rampart'|'parade'|'spire'|'ossuary'
+export const walkingTrial=(s:string|null):s is WalkingTrial=>
+  s==='citadel'||s==='exodus'||s==='rampart'||s==='parade'||s==='spire'||s==='ossuary'
+export type Trial = 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial
 export const formationTrial=(s:string|null):s is FormationTrial=>
   s==='line'||s==='forge'||s==='orchard'||s==='tusks'||s==='wings'||s==='heir'
 
@@ -208,6 +211,7 @@ function unliving(g:Battle,trial:DeadTrial){
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
   if(!b || !j || !g.soloGrowth)return
+  if(walkingTrial(trial))return j.citadel.trial(trial)
   if(deadTrial(trial))return unliving(g,trial)
   if(formationTrial(trial))return formations(g,trial)
   if(trial==='nest'||trial==='roost'||trial==='crater'||trial==='hatch'||trial==='rider')
