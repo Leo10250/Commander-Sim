@@ -32,7 +32,10 @@ export function startLastCrossing(b:Basin,mode:LastCrossing){
   const ward=j.civilization.build(town,'healer',true,2,undefined,offset(306,144))
   j.wealth.stores[town.id].stock.fruit=5
   if(mode!=='lost')j.nations.deliver(town.id,'quiver',road.to)
-  if(mode==='wolfRescue')j.schools.push('wolfRider')
+  if(mode==='wolfRescue'){
+    j.schools.push('wolfRider')
+    ward.lantern={at:-600,teacher:ward.name}
+  }
   j.civilization.gardens.advance([ward])
   j.walking.breaches.push({y,at:0,until:60*48})
   j.road.timber=true

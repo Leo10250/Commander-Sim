@@ -1,6 +1,7 @@
 import type {Basin} from './basin'
 import type {Mob} from './content'
 import type {FrontierTown,FrontierWagon} from './frontier'
+import type {Hearth} from './heart'
 import {linkRoad,placeWagon,roadLength,roadPoint} from './kingsRoad'
 import {BANK,travelFactor} from './atlas'
 import {obstaclesNear} from './landscape'
@@ -18,6 +19,7 @@ export type Pathfinder=Rider & {
 }
 export type March=Vec & {
   town:number;founder:Party;built:number;families:number;visits:number;stage:number;ruined:boolean
+  master:string;inherited?:number
 }
 export type Freeport=Vec & {
   town:number;thefts:number;raised?:number;tolls:number;paid?:number;fallen?:number
@@ -39,6 +41,7 @@ type Intent={convoy?:FrontierWagon;families:number;reach?:number;target?:Mob;ref
 export class Travelers {
   readonly view:TravelersView={parties:[],marches:[],ports:[]}
   private jobs=new WeakMap<Pathfinder,Intent>()
+  private halls=new Map<March,Hearth>()
   private petition?:FrontierWagon
   private rescuedFrom?:number
   constructor(private b:Basin){}
@@ -142,9 +145,10 @@ export class Travelers {
     const hall=this.j.civilization.build(t,kind,false,1)
     hall.mentor=u.name
     hall.deeds=Math.min(4,u.kills+1)
-    const march:March={...pos(hall),founder:u.name,town:t.id,built:this.now,visits:t.visits,
+    const march:March={...pos(hall),founder:u.name,master:hall.name,town:t.id,built:this.now,visits:t.visits,
       families:a.families,stage:1,ruined:false}
     this.view.marches.push(march)
+    this.halls.set(march,hall)
     t.prosperity=Math.min(460,t.prosperity+24+6*a.families)
     if(a.families)t.sanctuary=this.now
     u.raised=this.now
@@ -409,10 +413,22 @@ export class Travelers {
     for(const p of this.view.parties)if(p.hp)this.advanceParty(p)
     if(this.now%30)return
     for(const q of this.view.ports)this.watch(q)
-    for(const m of this.view.marches){
+    // An apprentice inherits the same hall even when the master flees.
+    // A different school built later in the same town is not that hall.
+    for(const [m,hall] of this.halls){
       const t=this.f.towns[m.town]
-      m.ruined=!!t.orcs||this.j.unliving.occupied(t)||!this.j.heart.homes.some(h=>h.town===m.town&&h.mentor===m.founder)
+      m.ruined=!!t.orcs||this.j.unliving.occupied(t)||!this.j.heart.homes.includes(hall)
       if(m.ruined)continue
+      if(m.master!==hall.name){
+        const crown=this.view.crown
+        if(m.founder==='Yara'&&crown?.raised!==undefined&&crown.fallen===undefined)
+          this.j.chronicle.tell(hall,m.master+' fled. '+hall.name+' took over the lodge. Both towns still fly Yara’s banner.',
+            m.master+' 离开后，'+hall.name+' 接掌了狼舍。两座城镇依然飘扬着雅拉的旗帜。')
+        else this.j.chronicle.tell(hall,m.master+' fled with the families. '+hall.name+' took charge of the hall.',
+          m.master+' 随难民离开了，'+hall.name+' 接掌了学堂。')
+        m.master=hall.name
+        m.inherited=this.now
+      }
       m.stage=Math.min(3,1+Math.floor((t.visits-m.visits)/2))
     }
   }

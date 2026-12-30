@@ -10,9 +10,10 @@ import {WILD_ID} from './wilderness'
 
 type Flash=Vec & {at:number}
 type Harness='saddle'|'skyforge'|'infernal'
+type Breath=Flash & {radius:number;landed?:boolean;dive?:Vec & {hits:number}}
 type Wing=Vec & {
   town:number;owner:Owner;dir:number;alt:number;hp:number;gear:Harness
-  resting:boolean;hit?:Flash;fell?:number;called?:number;fire?:Flash & {radius:number;landed?:boolean}
+  resting:boolean;hit?:Flash;fell?:number;called?:number;fire?:Breath
   sling?:{lift:number;sign:number};landed?:number
 }
 type Keeper=Vec & {
@@ -26,6 +27,14 @@ const point=({x,y}:Vec)=>({x,y})
 export const perch=138, towerLife=460
 export const wingLife=(w:Wing)=>w.gear==='skyforge'?625:355
 export const pen=(h:Vec)=>({x:h.x+(h.x<MID.x?-104:104),y:h.y+36})
+
+// Both the sparks on the ground and the actual impacts follow this line.
+// It is fixed when the rider commits, so a target can still escape.
+export const diveTime=(i:number)=>42+12*i
+export function divePoint(z:Breath,i:number){
+  const d=z.dive!
+  return {x:clamp(z.x+(i-1)*d.x,35,FIELD.width-35),y:clamp(z.y+(i-1)*d.y,35,FIELD.height-35)}
+}
 
 function approach(p:Vec & {dir:number},to:Vec,speed:number){
   const d=Math.sqrt(dist2(p,to))
@@ -128,14 +137,14 @@ export class EmberCrown {
 
   // Reserve the exact wagon before it turns onto the long alternate road.
   // Keep its itinerary and cargo. Returning loads travel the reverse path.
-  private ferry(w:Wing,h:Hearth) {
+  private ferry(w:Wing,h:Hearth,royal:boolean) {
     const road=trunk()
     if(!road||!this.j.walking.breaches.some(g=>g.y===road.bridge))return
     const spot={x:MID.x,y:road.bridge}
-    if(h.town!==road.to&&h.town!==road.from&&dist2(h,spot)>1100**2)return
+    if(h.town!==road.to&&h.town!==road.from&&dist2(h,spot)>(royal?2200:1100)**2)return
     const cart=this.f.wagons.find(v=>v.load&&!v.stopped&&!v.flight&&!v.escort&&
       (v.from===road.from&&v.to===road.to||v.to===road.from&&v.from===road.to)&&
-      dist2(spot,v)<665**2&&(v.x-MID.x)*(this.f.towns[v.from].x-MID.x)>0&&
+      dist2(spot,v)<(royal?900:665)**2&&(v.x-MID.x)*(this.f.towns[v.from].x-MID.x)>0&&
       [v.from,v.to].every(id=>this.f.towns[id].owner===-1||this.f.towns[id].owner===h.owner))
     if(!cart)return
     const place=(cart.from===road.from?road.mid:road.length-road.mid)+BANK+130
@@ -180,6 +189,9 @@ export class EmberCrown {
     if(p===1){
       this.release(w,true)
       k.saved++
+      if(k.saved===1&&h.owner===0&&this.j.heart.coronation?.kind==='fireDrake')
+        this.j.chronicle.tell(h,h.name+'’s dragon carried a stranded wagon past the danger. Its cargo is back on the road.',
+          h.name+' 的飞龙将受困的马车吊过险境，货物重新上路。',{chapter:'airlift',town:h.town})
       w.landed=this.now
       this.deed(h)
       this.j.stand.emit('pledge',w,v,v,0,44,14,68,h.owner)
@@ -275,7 +287,7 @@ export class EmberCrown {
     }
     return target
   }
-  private burst(h:Hearth,w:Wing,z:NonNullable<Wing['fire']>){
+  private burst(h:Hearth,w:Wing,z:Vec & {radius:number}){
     const b=this.b
     const together=w.called!==undefined&&this.view.wings.some(a=>
       a!==w&&a.hp&&a.called!==undefined&&dist2(w,a)<540**2)
@@ -296,38 +308,54 @@ export class EmberCrown {
       }
       this.j.unliving.burn(z,z.radius)
     }
-    z.landed=true
     b.game.emit('cleave',w.owner===1?1:0,z)
   }
   private fly(h:Hearth,k:Keeper,w:Wing,index:number){
     const now=this.now,hero=this.b.game.heroes[0]
     if(w.called!==undefined&&(w.owner!==0||!hero.hp||now-w.called>1140))delete w.called
     const called=w.called!==undefined
+    const royal=h.owner===0&&this.j.heart.coronation?.kind===h.kind
     const center=called?hero:h
     const t=now*.013+index*2.4
     const shot=w.fire
     if(shot&&now-shot.at<87){
-      const age=now-shot.at
-      w.dir=facing(w,shot)
+      const age=now-shot.at,dive=shot.dive
+      if(dive){
+        // Approach behind the first mark, skim the line, then fly through.
+        approach(w,divePoint(shot,clamp((age-48)/12,-.55,2.6)),13)
+      }else w.dir=facing(w,shot)
       w.alt=Math.max(47,w.alt-3)
-      if(age>=54&&!shot.landed){
-        this.burst(h,w,shot)
-        k.sorties++
-        if(k.sorties===1)this.deed(h)
+      if(!shot.landed&&age>=(dive?diveTime(dive.hits):54)){
+        const hit=dive?{...divePoint(shot,dive.hits++),radius:shot.radius}:shot
+        this.burst(h,w,hit)
+        shot.landed=!dive||dive.hits===3
+        if(shot.landed){
+          k.sorties++
+          if(k.sorties===1)this.deed(h)
+        }
       }
       return
     }
     if(!called&&now%6===0){
-      this.ferry(w,h)
+      this.ferry(w,h,royal)
       if(this.flights.has(h.town))return
     }
     // Look from the roost (or battle standard) and fight only after the
     // real patrol has reached it. The fire ring can be dodged.
-    if(now%12===0&&(!shot||now-shot.at>=150)&&dist2(w,center)<550**2){
-      const prey=this.target(w,center,called?355:310)
-      if(prey&&dist2(w,prey)<480**2){
+    // A patrol can commit on the very tick the horn sounds.
+    const dive=royal&&w.called!==undefined&&
+      (!shot||shot.at<w.called||shot.at===w.called&&!shot.dive)
+    if(now%12===0&&(dive||!shot||now-shot.at>=150)&&dist2(w,center)<550**2){
+      const prey=this.target(w,center,royal?490:called?355:310)
+      if(prey&&dist2(w,prey)<(royal?570:480)**2){
         w.resting=false
         w.fire={...point(prey),at:now,radius:w.gear==='infernal'?118:84}
+        // One diving pass per horn, even when the wing had to finish a
+        // normal attack at home before flying to the ruler's side.
+        if(dive){
+          const a=facing(w,prey)
+          w.fire.dive={x:144*Math.cos(a),y:144*Math.sin(a),hits:0}
+        }
         return
       }
     }

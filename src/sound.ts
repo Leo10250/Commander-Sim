@@ -297,6 +297,18 @@ export class Sound {
     }
   }
 
+  private bridgeBell(f:Frame,side:Side,since:number){
+    for(const house of f.basin?.journey?.road?.bells??[]){
+      if(house.lit===undefined||house.lit<=since||house.lit>f.tick)continue
+      const ring=this.spatial(f,side)(house)
+      if(!ring)continue
+      // One bronze strike, heard at the tower when the runner sets out.
+      ring(1960,340,.07,.14,'noise')
+      ring(374,371,1.58,.23)
+      ring(907,899,1.08,.14)
+      ring(1574,1568,.45,.09)
+    }
+  }
   private walkingSounds(f:Frame,side:Side,since:number){
     const v=f.basin?.journey?.walking
     if(!v)return
@@ -1288,6 +1300,7 @@ export class Sound {
       this.formationSounds(f,self,last.tick)
       this.funeralSounds(f,self,last.tick)
       this.walkingSounds(f,self,last.tick)
+      this.bridgeBell(f,self,last.tick)
       this.harvestSounds(f,self,last.tick)
       this.godSounds(f,self,last.tick)
       this.kinSounds(f,self,last.tick)

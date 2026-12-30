@@ -107,16 +107,20 @@ export function passage<U extends Unit>(
 // A compact invalidation hint for reviewed orders. Host validation of the
 // target, site and party remains independent. Match the wire coordinate grid
 // and the same damage band that dirties Navigation.
-export function routeKey(v: BasinView) {
+export function routeKey(v: BasinView, include?: (post: Structure) => boolean) {
   let key = v.freeze ? 1 : 0
   const mix = (n: number) => {
     key = Math.imul(key ^ n, 16777619)
   }
+  // The quiver ford opens independently of the seasonal freeze. Use its
+  // position from the reviewed frame, keeping the countdown out of orders.
+  const ice = v.journey?.wealth?.frost.ice
+  if (ice) mix(-ice.y)
   for(const span of v.journey?.walking?.breaches??[])mix(span.y)
   if (v.journey?.road?.felled.length) mix(v.journey.road.felled.length)
   for (let i = 0; i < v.buildings.length; i++) {
     const p = v.buildings[i]
-    if (!solid(p) || !fortification(p.kind)) continue
+    if (!solid(p) || !fortification(p.kind) || (include && !include(p))) continue
     mix(i + 1)
     mix(p.serial ?? 0)
     mix(BUILDINGS.indexOf(p.kind))
@@ -206,6 +210,7 @@ function trace(
   post: number | 'pier',
   party: Unit[],
   quorum: number,
+  fordLeft?: number,
   launch?: Vec,
 ): Leg {
   const site = post === 'pier' ? undefined : v.buildings[post]
@@ -247,14 +252,12 @@ function trace(
     }
     d += gap(cursor, next)
     if (!air) out.crossing ??= bridge(cursor, next, v.freeze)
-    if (
-      out.crossing === FROST &&
-      out.frostLeft === undefined &&
-      v.event?.name === 'freeze' &&
-      v.event.active && v.event.remaining === 0
-    ) {
-      out.frostLeft = Math.max(0, Math.floor(v.event.left))
-      if (out.frostLeft <= (d + BANK) / speed(u) + 1) out.risk = 'thaw'
+    if (out.crossing !== undefined && out.frostLeft === undefined) {
+      if (out.crossing === FROST && v.freeze && v.event?.name === 'freeze' && v.event.active && v.event.remaining === 0)
+        out.frostLeft = Math.max(0, Math.floor(v.event.left))
+      else if (out.crossing === v.journey?.wealth?.frost.ice?.y && fordLeft !== undefined)
+        out.frostLeft = fordLeft
+      if (out.frostLeft !== undefined && out.frostLeft <= (d + BANK) / speed(u) + 1) out.risk = 'thaw'
     }
     // Keep the turns, avoid stamping every sample as a map vertex.
     const points = out.points
@@ -436,6 +439,7 @@ export class RouteAtlas {
     party: Unit[],
     p?: Passage,
     enemy?: readonly Unit[],
+    tick?: number,
   ): RouteChoice {
     if (!party.length || party.some((u) => !u.hp || !u.kind)) return { walk: blocked(goal, goal) }
     const revision = routeKey(v)
@@ -454,6 +458,8 @@ export class RouteAtlas {
     const pier = plan && PIERS[plan.pier]
     const waiting = pier ? party.filter((u) => dist2(u, pier) < boardingRange ** 2).length : 0
     const frost = v.freeze && v.event?.name === 'freeze' && v.event.remaining === 0 ? Math.floor(v.event.left) : -1
+    const ice = v.journey?.wealth?.frost.ice
+    const fordLeft = ice && tick !== undefined ? Math.max(0, Math.floor((ice.until - tick) / 60)) : undefined
     // Re-evaluate legality every frame. Rebuild geometry only for changes in
     // route, crossing, target, posture or a meaningful movement of the party.
     const target = v.buildings[goal.post]
@@ -468,12 +474,13 @@ export class RouteAtlas {
       plan?.pier,
       waiting,
       frost,
+      fordLeft,
       ...party.map((u) => u.kind + '/' + Math.round(u.x / 32) + '/' + Math.round(u.y / 32)),
     ].join(',')
     const old = this.cache.get(key)
     if (old) return threatened(v, old, party, enemy)
     const half = Math.ceil(party.length / 2)
-    const walk = trace(v, this.nav, s, goal, goal.post, party, half)
+    const walk = trace(v, this.nav, s, goal, goal.post, party, half, fordLeft)
     const choice: RouteChoice = { walk }
     if (plan && pier) {
       // Boarding uses a strict radius and the actual number present.
@@ -481,9 +488,9 @@ export class RouteAtlas {
       const gather: Leg =
         waiting >= plan.quorum
           ? { points: [point(pier)], seconds: 0, detour: false }
-          : trace(v, this.nav, s, pier, 'pier', party, plan.quorum)
+          : trace(v, this.nav, s, pier, 'pier', party, plan.quorum, fordLeft)
       if (gather.seconds === 0 && waiting < plan.quorum) gather.seconds = 1
-      const onward = trace(v, this.nav, s, goal, goal.post, party, half, plan.landing)
+      const onward = trace(v, this.nav, s, goal, goal.post, party, half, fordLeft, plan.landing)
       if (gather.seconds !== undefined && gather.seconds + FERRY_TIME > holdLimit / 60) {
         gather.risk = 'blocked'
         delete gather.seconds

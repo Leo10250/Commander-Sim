@@ -51,6 +51,8 @@ export class Encounters {
   private b: Basin
   private serial = 0
   private state = new Map<Mob, Memory>()
+  // Keep the living guard's post separate from its permanent spawn ID.
+  private postings = new WeakMap<Mob,WildGuard>()
   private clock: Calendar
   private graves = new Graveyards()
   intro = false
@@ -174,18 +176,23 @@ export class Encounters {
     const state = this.state.get(m)
     if (!state?.guard) return
     const guard=state.guard
+    this.postings.set(m,guard)
     this.frontier.state[guard.place].guards--
     delete state.guard
     state.site = TRAVELLER
     return guard
   }
-  // The same wounded defender can retake its old post after a sortie.
-  returnGuard(m: Mob, guard: WildGuard) {
+  post(m: Mob) {
+    return this.postings.get(m)?.place
+  }
+  // The same wounded defender can take up a post after a sortie.
+  returnGuard(m: Mob, guard: WildGuard, place=guard.place) {
     const state=this.state.get(m)
-    const camp=this.frontier.state[guard.place]
-    if (!m.hp || state?.site!==TRAVELLER || camp.owner!==-1 || m.id!==wildId(guard)) return false
-    state.site=this.b.sites.length+guard.place
-    state.guard={place:guard.place,slot:guard.slot,next:this.b.game.tick}
+    const camp=this.frontier.state[place]
+    if (!m.hp || state?.site!==TRAVELLER || camp.owner!==-1 || this.postings.get(m)!==guard) return false
+    state.site=this.b.sites.length+place
+    state.guard={place,slot:guard.slot,next:this.b.game.tick}
+    this.postings.set(m,state.guard)
     camp.guards++
     return true
   }
@@ -557,6 +564,7 @@ export class Encounters {
     if (amount > 0 && b.journey && (hero || (soldier && b.companion(soldier))))
       b.frontier?.roadsfolk?.aid(m, s)
     if (!s && amount > 0 && b.wandering(0)) b.journey!.battle(m, state.guard?.place)
+    if(!s&&amount>0&&b.journey&&(hero||soldier))b.frontier?.intercept(m)
     state.engaged[s] += Math.min(amount, m.hp)
     if (state.giant && b.event && state.engaged[s]>=m.max*.12)
       b.event.giantCredit=(b.event.giantCredit??0)|(1<<s)
@@ -565,6 +573,7 @@ export class Encounters {
     m.hit = 0.16
     if (interrupt && m.undead)b.journey?.unliving.guard.interrupt(m as import('./afterlife').Dead)
     if (interrupt || !m.hp) {
+      if(!s&&amount>0&&soldier?.group)b.journey?.crossing.defend(m,soldier.group)
       state.stun = 0.75
       state.strike = undefined
       b.fight.stop(m, true)

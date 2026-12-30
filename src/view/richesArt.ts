@@ -231,7 +231,7 @@ export function richesPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const places=wildPlaces()
   for(const q of r.caches){
     const p=places[q.wild]
-    if(!p||!visible(p)||v.wilderness?.[q.wild]?.owner!==-1||visibility(f,0,p)!==2)continue
+    if(!p||!visible(p)||v.wilderness?.[q.wild]?.owner===0||visibility(f,0,p)!==2)continue
     const color=q.rare?gold:q.rich?'#a587ff':'#69e4ff'
     const x=p.x,y=p.y*TILT,h=q.rare?120:q.rich?88:66
     const beam=g.createLinearGradient(x,y-h,x,y)
@@ -269,6 +269,8 @@ export function richesHint(f:Frame):string[]|undefined{
   if(!r||!v)return
   for(const q of r.caches){
     const p=wildPlaces()[q.wild]
+    if(p&&v.wilderness?.[q.wild]?.owner===1&&dist2(p,h)<285**2&&visibility(f,0,p)===2)
+      return [say('Raided chest','遭劫的宝箱'),say('Step closer to collect the gear left behind','靠近即可收下剩余装备')]
     if(p&&v.wilderness?.[q.wild]?.owner===-1&&dist2(p,h)<285**2&&visibility(f,0,p)===2)
       return [locality(p,zh)+' · '+(q.rare?say('Legendary cache','传说宝箱'):q.rich?say('Enchanted cache','魔法宝箱'):say('Cache','宝箱')),
         r.fields.some(s=>s.sealed===q.wild)?say('Stand by the chest to free the frozen miner','在宝箱旁驻留，解救被冰封的矿工'):

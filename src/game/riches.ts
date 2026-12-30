@@ -27,8 +27,7 @@ const point=({x,y}:Vec)=>({x,y})
 export class Riches {
   readonly view:RichesView={fields:[],caches:[]}
   private guided=false
-  private found=-1
-  private vault=true
+  private revision=-1
   constructor(private b:Basin){}
   private get towns(){return this.b.frontier!.towns}
   private get j(){return this.b.journey!}
@@ -119,18 +118,17 @@ export class Riches {
     }
   }
   private markCaches(){
-    const vault=this.j.relic.bow.holder==='vault'
-    if(this.found===this.j.hoard.found.length&&this.vault===vault)return
-    this.vault=vault
-    this.found=this.j.hoard.found.length
+    const guide=!this.guided&&this.j.relic.bow.holder==='you'
+    if(this.revision===this.j.treasures.revision&&!guide)return
+    this.revision=this.j.treasures.revision
     const v=this.view
     v.caches=[]
     wildPlaces().forEach((p,wild)=>{
-      if(p.kind!=='cache'||this.b.wilderness[wild].owner!==-1)return
+      if(p.kind!=='cache'||this.b.wilderness[wild].owner===0)return
       const ids=this.j.treasures.cache(wild)
       if(ids.length)v.caches.push({wild,rich:ids.length>1,rare:ids.some(k=>k==='glacier'||k==='vein'||k==='mooncap'||k==='phoenix')})
     })
-    if(!this.guided&&this.j.relic.bow.holder==='you'){
+    if(guide){
       this.guided=true
       const h=this.b.game.heroes[0]
       const orchard=this.towns.filter(t=>t.culture==='orchard'&&!t.orcs&&t.owner!==1&&!this.j.unliving.occupied(t))

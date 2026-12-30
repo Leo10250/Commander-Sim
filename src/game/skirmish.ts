@@ -336,7 +336,7 @@ export class Skirmish {
     let dmg = this.defend(u, power, from, player)
     if(!u.side && b.journey)dmg=b.journey.legion.defend(u,dmg,from)
     if(dmg<=0)return false
-    if(player&&dmg>=u.hp&&!u.side&&b.journey?.relics.rebirth(u))return false
+    if(player&&dmg>=u.hp&&b.journey?.relics.rebirth(u))return false
     const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)

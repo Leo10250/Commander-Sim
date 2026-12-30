@@ -1,7 +1,8 @@
 import type {Basin} from './basin'
 import type {Kind} from './content'
 import type {FrontierTown,FrontierWagon} from './frontier'
-import type {HeartTrial} from './heart'
+import {foundingSeason,outskirts,type HeartTrial} from './heart'
+import {sendFieldOrder} from './fieldCommand'
 import {placeWagon,roadLength,trunk} from './kingsRoad'
 import {MID,reserveSize} from './model'
 
@@ -39,16 +40,45 @@ export function startHeart(b:Basin,mode:HeartTrial){
     for(const m of b.creatures)if(flight.foes.includes(m.id))m.hp=0
     flight.wagon.x=ash.x
     flight.wagon.y=ash.y
+    f.roadsfolk!.rescued=true
     j.escort=true
   }
-  if(mode==='assembly'){
+  if(mode==='assembly'||mode==='oaths'){
     own(ash)
     own(west)
     j.seat=ash.id
     j.schools.push('wolfRider','healer','fireDrake')
     j.envoy={x:ash.x+54,y:ash.y-60,arrived:true,from:west.id}
-    h.x=ash.x;h.y=ash.y+309
+    h.x=ash.x;h.y=ash.y
     people.gather()
+  }else if(mode==='mira'&&flight){
+    // The wagon has made it to Ashwick. A veteran lodge can sponsor the
+    // apprentice, but the field crew must still make its first rescue.
+    throne(ash,'wolfRider')
+    j.foundedAt=-foundingSeason
+    v.coronation={town:ash.id,kind:'wolfRider',at:j.foundedAt}
+    const lodge=people.build(ash,'wolfRider',true,2)
+    lodge.born=j.foundedAt
+    lodge.deeds=2
+    people.mira.arrive(flight.wagon,ash)
+    const p=outskirts(ash,'healer',b,v.homes).door
+    people.mira.station=p
+    const watch={x:p.x-121,y:p.y+146},relay={x:p.x-65,y:p.y+79}
+    Object.assign(h,{x:p.x+35,y:p.y+163,dir:-Math.PI/2})
+    const first=b.teams[0].muster!.entered
+    j.join(watch,'knight')
+    j.join(relay,'wolfRider')
+    const rider=b.units(0)[first+1]
+    j.legion.feat(rider,'rush')
+    sendFieldOrder(b,0,[first],{...watch,site:-1,post:-1,mission:'guard'})
+    sendFieldOrder(b,0,[first+1],{...relay,site:-1,post:-1,mission:'guard'})
+    // Close to fatal for the knight, who is out of the garden's reach.
+    b.fight.warn('volley',-1,{x:p.x+320,y:p.y-140},watch,48,17.75,86)
+    // A second patrol shows how the garden answers the next call.
+    const scout={x:p.x+230,y:p.y+382}
+    j.join(scout,'archer')
+    sendFieldOrder(b,0,[first+2],{...scout,site:-1,post:-1,mission:'guard'})
+    b.fight.warn('volley',-1,{x:p.x+390,y:p.y+660},scout,75,26,160)
   }else if(mode==='hunt'||mode==='sanctuary'){
     const k=mode==='hunt'?'wolfRider':'healer'
     throne(ash,k)
@@ -117,6 +147,7 @@ export function startHeart(b:Basin,mode:HeartTrial){
     if(mode==='lantern')j.schools.push('wolfRider')
     j.crossing.trial('crossing')
     const home=people.build(forge,k,true,2,undefined,{x:MID.x+370,y:road.bridge-106})
+    if(mode==='lantern')home.lantern={at:-600,teacher:home.name}
     if(k==='healer')people.gardens.trial(home)
   }
   b.constrain(h,0)

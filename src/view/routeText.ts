@@ -1,7 +1,7 @@
 import { seats } from '../game/ferry'
-import { CROSSINGS, FROST } from '../game/map'
+import { atlas, CROSSINGS, FROST } from '../game/atlas'
 import type { MissionPreview } from '../game/mission'
-import type { Frame } from '../game/model'
+import { MID, type Frame } from '../game/model'
 import type { Leg, PassageReason, RouteChoice } from '../game/routes'
 import { t } from '../i18n'
 import { join, say } from './insight'
@@ -59,18 +59,18 @@ function crossingName(leg: Leg) {
   if (leg.risk === 'breach') return say('Breach needed', '需要破门')
   if (leg.risk === 'blocked') return say('Blocked route', '路线不通')
   if (leg.risk === 'thaw') return say('Ice may thaw', '河面将解冻')
-  if (leg.crossing === FROST)
-    return join(say('Frozen crossing', '冰面捷径'), leg.frostLeft !== undefined && sec(leg.frostLeft))
-  if (leg.crossing !== undefined) {
-    const names: [string, string][] = [
-      ['North ford', '北浅滩'],
-      ['Keep bridge', '王堡桥'],
-      ['Central bridge', '中央桥'],
-      ['Reed bridge', '芦苇桥'],
-      ['South ford', '南浅滩'],
-    ]
-    const name = names[CROSSINGS.indexOf(leg.crossing)]
-    if (name) return say(...name)
+  const y = leg.crossing
+  if (y !== undefined) {
+    if (y === FROST || leg.frostLeft !== undefined)
+      return join(y === FROST ? say('Frozen crossing', '冰面捷径') : say('Winterglass ford', '冰川渡口'),
+        leg.frostLeft !== undefined && sec(leg.frostLeft))
+    // The survey adds timber bridges on either side of the causeway.
+    if (y === MID.y) return say('Central bridge', '中央桥')
+    if (y === atlas.sites[2]?.y) return say('Keep bridge', '王堡桥')
+    if (y === atlas.sites[3]?.y) return say('Reed bridge', '芦苇桥')
+    if (y === CROSSINGS[0]) return say('North ford', '北浅滩')
+    if (y === CROSSINGS.at(-1)) return say('South ford', '南浅滩')
+    return y < MID.y ? say('Upper timber bridge', '上游木桥') : say('Lower timber bridge', '下游木桥')
   }
   return leg.detour ? '' : say('Overland', '陆路')
 }

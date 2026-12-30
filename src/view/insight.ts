@@ -148,7 +148,9 @@ function ferryPreview(f: Frame, s: Side, p: Plot) {
   return {
     main: join(t('sail'), FERRY_TIME + t('sec')),
     result,
-    note: blocked ? '' : say('Gather at pier · Hold ferry to board', '先到码头集结 · 登船前守住渡口'),
+    note: blocked ? '' : post
+      ? say('Hold the ferry · Keep the target in sight', '守住渡口 · 保持目标在视野内')
+      : say('Gather at pier · Hold ferry to board', '先到码头集结 · 登船前守住渡口'),
     blocked,
   }
 }

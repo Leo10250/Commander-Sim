@@ -1,6 +1,6 @@
 import { BANK, iceFord, stream } from './atlas'
 import type { Basin } from './basin'
-import { TYPES, type Owner } from './content'
+import { TYPES, type Mob, type Owner } from './content'
 import { advanceRule } from './frontierRule'
 import { SETTLEMENTS } from './kingdom'
 import { CAMPS, HERO_HP, MID, TILT, dist2, facing, type Vec } from './model'
@@ -8,7 +8,7 @@ import { wildPlaces } from './wilderness'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
 import { advanceWagon, installKingsRoad, placeWagon, roadLength, trunk } from './kingsRoad'
-import { waypoint } from './map'
+import { aroundAllies, waypoint } from './map'
 
 export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
 export type FrontierTown = Vec & {
@@ -25,8 +25,10 @@ export type FrontierWagon = Vec & {
   flight?:boolean; stopped?:boolean; ford?:number
   lift?:number
   cargo?:import('./wealth').Good; returning?:boolean; blue?:boolean
+  recoveredAt?:number;recoveredAtBridge?:number;recoveredByWatch?:boolean
   manifest?:import('./diaspora').Manifest
   escort?:{at:number; integrity:number; hit:number; close:number; hunters:number[]
+    leg?:Vec;guardTicks?:number;road?:boolean;originalLoad?:number;heldOff?:boolean
     saved?:number; lost?:number; intercepted?:boolean; helped?:boolean}
 }
 export type Traveller = Vec & {
@@ -221,28 +223,44 @@ export class Frontier {
     this.view.wagons.push(w)
   }
 
+  // A company can break the ambush even after coronation. Only blows
+  // against the hunters assigned to this very wagon count.
+  intercept(m:Mob){
+    for(const w of this.wagons){
+      const e=w.escort
+      if(!e||e.saved||e.lost||!e.hunters.includes(m.id))continue
+      if(e.road?dist2(m,w)<420**2:dist2(m,this.towns[w.from])>170**2)e.intercepted=true
+    }
+  }
+
   // Families travel the entire trade route. The ambush ends when the
   // wagon clears the fighting, even on a long road across the map.
   private escort(b:Basin,w:FrontierWagon,from:FrontierTown,dest:FrontierTown){
     const rescue=w.escort!,tick=b.game.tick,h=b.game.heroes[0]
-    const onRoad=dist2(w,from)>150**2
-    const close=h.hp && dist2(h,w)<136**2
+    const start=rescue.leg??from,onRoad=dist2(w,start)>150**2
+    const nearby=(u:Vec)=>dist2(u,w)<136**2&&(!rescue.road||!b.blocked(u,w,0))
+    const close=h.hp&&!h.back&&nearby(h)
     if(onRoad && close)rescue.close+=6
-    w.stopped=tick-rescue.at<156 || tick-rescue.hit<39
+    const guarded=onRoad&&b.units(0).some(u=>u.group&&u.hp&&!u.captive&&!u.recovering&&nearby(u))
+    if(guarded)rescue.guardTicks=(rescue.guardTicks??0)+6
+    // Wagons already on the road don't need the loading delay at the gate.
+    w.stopped=(!rescue.road&&(!rescue.leg||w.stopped)&&tick-rescue.at<156)||tick-rescue.hit<39
     if(rescue.integrity<=0){
-      // Recovering the dropped medicine earns trust, but a looted wagon
-      // brings fewer settlers and cannot plant a sanctuary at the other end.
+      // The town evacuation carries medicine. An ordinary family carries
+      // no such prize, and survivors alone cannot found a sanctuary.
       rescue.lost=tick
       w.stopped=false
       w.load=Math.max(1,w.load-2)
-      from.salvage={x:w.x,y:w.y}
+      if(!rescue.road)from.salvage={x:w.x,y:w.y}
       return
     }
-    if(dist2(w,from)<650**2 && dist2(w,dest)>30**2)return
+    if(dist2(w,start)<650**2 && dist2(w,dest)>30**2)return
     rescue.saved=tick
     const cleared=rescue.intercepted && !b.creatures.some(m=>m.hp && rescue.hunters.includes(m.id))
-    if(!cleared && !(close && rescue.close>=90))return
+    if(rescue.road&&!cleared&&!rescue.heldOff)return
+    if(!cleared && !(close && rescue.close>=90)&&!(guarded&&(rescue.guardTicks??0)>=90))return
     rescue.helped=true
+    if(rescue.road)return
     delete from.salvage
     const j=b.journey!
     j.win(from)
@@ -279,19 +297,25 @@ export class Frontier {
       const rescue=w.escort
       if(rescue && !rescue.saved && !rescue.lost)this.escort(b,w,from,dest)
       if(w.stopped)continue
-      const step=speed[w.kind]/10
+      let step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {
         if(advanceWagon(w,step,b.journey?.walking?.breaches))continue
-        // A walking city may set down a rescued family between towns.
+        // Rescues at an ice ford or a fallen walking city start off the
+        // surveyed roads. Use the receiving town's gates and ground routes.
+        const side=dest.owner===1?1:0
         if(b.journey){
           const sign=Math.sign(dest.x-MID.x)
           const ford=w.ford
           const goal=ford!==undefined&&iceFord===ford&&(w.x-MID.x)*sign<BANK+18?
             {x:MID.x+sign*(BANK+27),y:ford}:dest
-          w.dir=facing(w,waypoint(w,goal,b.freeze,b.journey.walking?.breaches))
+          const via=waypoint(w,goal,b.freeze,b.journey.walking?.breaches)
+          const next=aroundAllies(w,b.navigation.walk(w,via,side,goal),b,side)
+          w.dir=facing(w,next)
+          step=Math.min(step,Math.sqrt(dist2(w,next)))
         }
         w.x+=Math.cos(w.dir)*step
         w.y+=Math.sin(w.dir)*step
+        if(b.journey)b.constrain(w,side)
         continue
       }
       if(w.kind==='trade') {
@@ -312,7 +336,10 @@ export class Frontier {
           dest.sanctuary=tick
           b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
         }
-        if(w.flight && b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
+        if(w.flight){
+          b.journey?.civilization.mira.arrive(w,dest)
+          if(b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
+        }
         if(w.manifest || w.kind==='refugees' && from.culture!==dest.culture)
           b.journey?.guilds.refugees(dest,from,false,w.manifest)
         if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
@@ -320,6 +347,10 @@ export class Frontier {
           dest.founded=tick
           dest.origin=from.id
         }
+      }
+      if(b.journey){
+        const bridge=rescue?b.journey.patrol.arrival(w):undefined
+        b.journey.crossing.arrived(w,bridge)
       }
       dest.visits++
       dest.arrived=tick
@@ -379,6 +410,7 @@ export class Frontier {
     }
     b.journey?.advance()
     this.traffic(b)
+    b.journey?.civilization.mira.ride()
     if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)
     advanceRule(b,towns)
   }

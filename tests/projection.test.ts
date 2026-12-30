@@ -46,6 +46,8 @@ for (const s of [0, 1] as const) {
     }
     assert.equal(b.buildings.length, buildings)
     b.sites[3].owner = s
+    const yard = b.buildings.find((post) => post.owner === e && post.kind === 'yard')!
+    Object.assign(game.heroes[s], { x: yard.x, y: yard.y - 300 })
     input({ works: worksOrder(b, 3, 'sail') }, s)
     tick(6)
     const i = team.sailing - 1
@@ -55,12 +57,12 @@ for (const s of [0, 1] as const) {
     assert.equal(rejoin[e].editing, -1)
     assert.equal(rejoin[s].editing, 0)
     assert.equal(rejoin[e].sailing, rejoin[s].sailing)
-    assert(rejoin[s].squads[i]!.landingTarget !== undefined)
+    assert.equal(rejoin[s].squads[i]!.landingTarget, b.buildings.indexOf(yard))
     assert.equal(rejoin[e].squads[i]?.landingTarget, undefined)
     assert.equal(rejoin[e].squads[i]?.landingSerial, undefined)
   })
   test('a ferry guards its destination if the intended producer was replaced during assembly · ' + s, () => {
-    const { b, tick, input } = field(100)
+    const { b, game, tick, input } = field(100)
     b.creatures = []
     b.sites[3].owner = s
     const i = e + 4,
@@ -68,17 +70,20 @@ for (const s of [0, 1] as const) {
     site.owner = e
     const target = b.land.add(e, i, 'barracks', economicPoint(site, 0, false, e), true)
     const index = b.buildings.indexOf(target)
+    Object.assign(game.heroes[s], { x: target.x + 350, y: target.y })
+    for (const u of b.units(s)) Object.assign(u, PIERS[s])
     assert.equal(crossingPlan(b, s, b.units(s)).post, index)
     input({ works: worksOrder(b, 3, 'sail') }, s)
     tick(6)
     const t = b.teams[s],
       q = t.squads[t.sailing - 1]!
     assert.equal(q.landingSerial, target.serial)
-    input({ works: worksOrder(b, i, 'range', index) }, e)
-    tick(60 * 10)
+    // Replace the visible building in the same slot while the squad boards.
+    b.land.add(e, i, 'range', target, true, index)
+    tick(2)
     assert.notEqual(b.buildings[index].serial, target.serial)
     assert.equal(q.landingTarget, undefined)
-    for (let j = 0; j < 60 * 40 && t.sailing; j++) tick()
+    for (let j = 0; j < 60 * 5 && t.sailing; j++) tick()
     assert.equal(t.sailing, 0)
     assert.equal(q.mission, 'guard')
     assert.equal(q.post, -1)

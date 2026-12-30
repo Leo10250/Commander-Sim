@@ -3,7 +3,7 @@ import type { Basin } from './basin'
 import type { Mob, Kind } from './content'
 import type { FrontierTown } from './frontier'
 import type { Good } from './wealth'
-import type { WildGuard } from './wilderness'
+import { raiderCamp, withdraw, type Raider } from './raiders'
 import { wildPlaces } from './wilderness'
 import { ground } from './raids'
 import { obstaclesNear } from './landscape'
@@ -37,7 +37,7 @@ const cost=(p:Vec,t:Vec)=>dist2(p,t)*(opposite(p,t)?3:1)
 export class GoldRush {
   readonly view:RushView={sites:[],crews:[]}
   private serial=0
-  private thieves=new Map<number,{body:Mob;guard:WildGuard;victim?:RushCrew}>()
+  private thieves=new Map<number,Raider & {victim?:RushCrew}>()
   private seen=new WeakSet<Mob>()
   private trialHunt=false
   constructor(private b:Basin){}
@@ -118,7 +118,7 @@ export class GoldRush {
     const sorted=this.towns.filter(t=>!this.j.unliving.occupied(t)).sort((a,b)=>cost(s,a)-cost(s,b))
     // A raid spends a real defender. Camp guards do not magically
     // respawn at the quarry, and keep their wounds on the way back.
-    const t=sorted.find(t=>t.id>1&&t.culture==='raider'&&t.owner===-1&&!t.orcs&&
+    const t=sorted.find(t=>t.id>1&&raiderCamp(this.b,t)&&!this.j.travelers.protects(t.id)&&
       !t.danger&&this.b.wilderness[t.wild].guards>2&&
       !this.view.crews.some(c=>c.site===s.id&&c.home===t.id))
     if(!t)return
@@ -207,8 +207,14 @@ export class GoldRush {
   }
   private plunder(s:RushSite,c:RushCrew){
     const gang=this.thieves.get(c.id)!,m=gang.body,b=this.b,home=this.towns[c.home]
-    const exile=home.owner!==-1||home.orcs||this.j.unliving.occupied(home)
-    if(!m.hp||exile){
+    const retreat=c.load||gang.refuge!==undefined||!raiderCamp(b,home)||this.j.travelers.protects(home.id)
+    const held=!b.wild.free(m)||this.j.sky.held(m)||this.j.war.held(m)
+    if(gang.victim&&!c.load&&(!m.hp||held||retreat)){
+      delete gang.victim.hit
+      delete gang.victim.pause
+      delete gang.victim
+    }
+    if(!m.hp){
       if(c.load){
         // Restore the very load to its driver, wherever the chase ended.
         const driver=gang.victim!
@@ -220,28 +226,17 @@ export class GoldRush {
         }
         this.note('saved',s,m)
       }
-      if(exile&&m.hp)m.hp=0
       this.thieves.delete(c.id)
       return false
     }
     Object.assign(c,point(m))
-    if(!b.wild.free(m)||this.j.sky.held(m)||this.j.war.held(m)){
-      if(gang.victim&&!c.load){
-        delete gang.victim.hit
-        delete gang.victim.pause
-        delete gang.victim
-      }
-      return true
-    }
-    if(c.load){
-      if(dist2(c,home)>96**2)this.move(c,home,137,m)
-      else{
-        this.arrive(s,c,home)
-        if(!b.wild.returnGuard(m,gang.guard))m.hp=0
-        this.thieves.delete(c.id)
-        return false
-      }
-      return true
+    if(held)return true
+    if(retreat){
+      const dest=withdraw(b,gang,home,to=>this.move(c,to,c.load?137:164,m),96)
+      if(dest==='moving')return true
+      if(c.load&&dest!=='escaped')this.arrive(s,c,dest)
+      this.thieves.delete(c.id)
+      return false
     }
     const victim=this.view.crews.find(p=>p.site===s.id&&!p.hostile&&p.load&&dist2(c,p)<340**2)
     if(victim){
@@ -263,15 +258,7 @@ export class GoldRush {
       }
       return true
     }
-    if(!s.stock){
-      if(dist2(c,home)>96**2)this.move(c,home,164,m)
-      else{
-        if(!b.wild.returnGuard(m,gang.guard))m.hp=0
-        this.thieves.delete(c.id)
-        return false
-      }
-      return true
-    }
+    if(!s.stock){gang.refuge=home;return true}
     if(!this.j.war.defend(m,gang.guard,m,196,(to,speed)=>this.move(c,to,speed,m))&&dist2(c,s)>61**2)
       this.move(c,s,173,m)
     return true

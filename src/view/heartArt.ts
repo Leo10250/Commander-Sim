@@ -28,6 +28,28 @@ export function assemblyHint(f:Frame){
   if(!d)return
   return [crownName(d.kind),say('F   Swear the oath · ','F   宣誓 · ')+intro(d.kind)]
 }
+
+export function kingdomHint(f:Frame){
+  const b=f.basin!,v=b.journey!.heart,hero=f.heroes[0]
+  if(!v||!hero.hp||hero.back)return
+  const oath=v.coronation
+  if(oath&&oath.at>=0&&f.tick-oath.at<360&&b.teams[0].horn>=100&&hero.horn<=0){
+    const call=oath.kind==='wolfRider'?say('R   Call your packs to the hunt','R   召集狼群围猎'):
+      oath.kind==='healer'?say('R   Heal and shield around your medics','R   医师为周围的战友治疗并加护'):
+      oath.kind==='fireDrake'?say('R   Call a diving dragon strike','R   召唤飞龙俯冲喷火'):undefined
+    if(call)return [crownName(oath.kind),call]
+  }
+  const m=v.mira
+  if(v.trial==='mira'&&f.tick<1200&&!b.journey!.history?.chapters?.some(a=>a.chapter==='lantern')&&
+    dist2(hero,m)<540**2&&visibility(f,0,m)===2){
+    if(m.stage==='apprentice')return [say('Mira · Apprentice','米拉 · 学徒'),
+      m.trained!==undefined?say('On her way to open a garden','正在去开办医圃的路上'):
+      m.lessons?say('Preparing medicine for the road patrol','正在为巡逻队调制药剂'):
+      say('Safe at last. Her first lesson begins.','米拉平安抵达，开始学习医术。')]
+    if(m.stage==='medic')return [say('Mira · Field medic','米拉 · 随队医师'),
+      say('Watch the rider and the knight on guard','留意守卫道路的狼骑手和骑士')]
+  }
+}
 export function heartHint(f:Frame){
   const b=f.basin!,j=b.journey!,v=j.heart,h=f.heroes[0]
   if(!v||!h.hp||h.back)return
@@ -36,7 +58,8 @@ export function heartHint(f:Frame){
   const visitor=v.travelers.find(a=>close(a,520)&&visibility(f,0,a)===2)
   if(visitor?.stranded!==undefined)return [visitor.name+'  →  '+townName(b.frontier!.towns[visitor.to]),
     close(visitor,167)?say('Walking together · faster on foot','结伴同行 · 徒步加速'):say('Lost the wagon · walk with them','马车失散 · 靠近结伴同行')]
-  if(visitor)return [visitor.name+'  →  '+townName(b.frontier!.towns[visitor.to]),visitor.kind==='glass'?
+  if(visitor)return [visitor.name+'  →  '+townName(b.frontier!.towns[visitor.to]),visitor.lantern?
+    say('Carrying the Lantern Wolves’ teaching','正去传授提灯狼骑的救援术'):visitor.kind==='glass'?
     say('Winterglass travels with her','她带着冰箭技艺'):say('Taking a craft to a new home','前往新家园传授技艺')]
   const fletcher=v.fletchers.find(a=>(close(b.frontier!.towns[a.town],430)||v.trial==='exile')&&f.tick-a.at<395)
   if(fletcher&&v.court.remains.some(a=>a.name===fletcher.name))return [fletcher.name+' · '+townName(b.frontier!.towns[fletcher.town]),
@@ -66,6 +89,25 @@ function sparkle(g:Brush,x:number,y:number,r:number,c:string){
   rect(g,c,x-r,y-1,r*2+1,3)
   rect(g,c,x-1,y-r,3,2*r+1)
   rect(g,'#fff',x-1,y-1,3,3)
+}
+
+function skyLanterns(g:Brush,a:Hearth,age:number,quiet:boolean){
+  g.save()
+  g.globalAlpha=Math.min(1,(330-age)/70)
+  for(let i=0;i<9;i++){
+    const t=quiet?122:age-i*6
+    if(t<0)continue
+    const x=round(a.x+(i-4)*33+sin(i+t*.023)*14)
+    const y=round(a.y*TILT-48-t*.6-sin(i*4.1)*39)
+    oval(g,'#ffae3333',x,y,18,18)
+    oval(g,'#fff38666',x,y,10,12)
+    rect(g,ink,x-4,y-8,9,17)
+    rect(g,rust,x-6,y-6,13,12)
+    rect(g,gold,x-5,y-5,11,10)
+    rect(g,light,x-2,y-5,5,10)
+    rect(g,ice,x-1,y+9,3,5)
+  }
+  g.restore()
 }
 
 // The same device appears on the delegate's staff, the house and the
@@ -225,7 +267,7 @@ function ceremony(g:Brush,f:Frame,time:number,quiet:boolean){
     g.scale(d.x>seat.x?-height:height,height)
     sprite(g,d.kind,0,approach<1?'walk':'idle',false,false,2,undefined,undefined,Math.floor(clock/8)%4)
     g.restore()
-    if(v.delegates.length<=4){
+    if(on||v.delegates.length<=4){
       const text=d.kind==='wolfRider'?say('Wolves','群狼'):d.kind==='fireDrake'?say('Ember','烬翼'):d.kind==='healer'?say('Orchard','繁花'):t(d.kind)
       plaque(g,d,(on?'[F]  ':'')+text,on?light:c,81)
     }
@@ -263,6 +305,7 @@ export function heartPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       if(dist2(hero,a)<172**2||a.trained!==undefined&&f.tick-a.trained<180)plaque(g,p,a.student,light,38)
     }
     if(hall&&dist2(hero,a)<350**2)plaque(g,a,a.name+' · '+t(a.kind),light,169)
+    if(a.lantern&&a.lantern.at>=0&&f.tick-a.lantern.at<330)skyLanterns(g,a,f.tick-a.lantern.at,quiet)
     const age=f.tick-a.born
     if(!quiet&&age>=0&&age<121)for(let i=0;i<16;i++){
       const k=i*PI/8

@@ -77,11 +77,13 @@ function valley(mode:HeartTrial){
 }
 export function heartLobby(mode:HeartTrial){
   const scenes:Record<HeartTrial,[string,string]>={
+    oaths:[say('First stand','初战'),say('Walk to a banner and press F. The dead attack as you take the crown. Sound R to call a pack, bloom or dragon strike.','走到旗帜旁按 F 登基。亡者来袭时按 R 呼唤狼群、繁花或龙焰。')],
+    mira:[say('Mira','米拉'),say('Mira reached Ashwick with the refugees. Watch her learn medicine. A rider and a knight are holding the road under incoming fire.','米拉随难民来到灰木村，正学习制药。狼骑和骑士在箭雨下守卫道路。')],
     assembly:[say('Assembly','开国大典'),say('Walk to a banner and press F. Wolves on the left, healers in the middle, dragons on the right. Follow the sparks to your first district.','走到旗帜旁按 F 宣誓。左为群狼，中为医师，右为飞龙。跟随光芒找到第一个街区。')],
     wolf:[say('Wolves','狼骑'),say('Cut the bridge with F. Watch the pack split at the river and hunt the raiders from behind.','按 F 断桥。狼群在河边分兵，绕到劫匪身后。')],
     ember:[say('Ember','烬翼'),say('Press F before the wagon crosses. A dragon can lift an entire load of steel across the river.','趁马车还没过河按 F 断桥。飞龙可以将整车钢材吊到对岸。')],
-    refuge:[say('Orchard','繁花'),say('Cut the bridge with F and watch Mira pitch a field hospital on the bank. Protect the stranded families.','按 F 断桥，米拉会在河岸扎起野战医院。守护受困的家庭。')],
-    lantern:[say('Lanterns','灯狼'),say('Press F to cut the crossing. Follow Mira south to the fallen pine. A wounded scout is waiting on the far bank.','按 F 断桥。跟随米拉南下至倒松处，一名负伤的斥候还在对岸。')],
+    refuge:[say('Orchard','繁花'),say('Cut the bridge with F and watch the medic pitch a field hospital on the bank. Protect the stranded families.','按 F 断桥，医师会在河岸扎起野战医院。守护受困的家庭。')],
+    lantern:[say('Lanterns','灯狼'),say('This garden has trained Lantern Wolves. Cut the bridge with F and follow the mounted medic to the wounded scout.','这里已有提灯狼骑。按 F 断桥，跟随骑乘医师去救对岸的斥候。')],
     pilgrim:[say('Pilgrim','行走圣所'),say('A living city has loaded medicine at the sanctuary. Walk west with A to lift fallen veterans to the deck. Return for supplies.','行走巨城从医馆装上了药剂。按 A 向西移动，将伤兵救上甲板。可返回医馆补给。')],
     pupil:[say('Pupil','出师'),say('Jun left her master at Westforge. Watch her wagon arrive, then protect the new Thunder Hall while it opens fire.','Jun 告别了西炉城的师父。守护她的马车，见证雷鸣工坊落成并迎击强敌。')],
     hunt:[say('Great Hunt','大狩猎'),say('Fight beside Fen’s pack. Bring the trophy home, then sound your horn with R to call the White Hunt.','与芬的狼群并肩作战。带回战利品，再按 R 吹响号角召唤白狼。')],
@@ -92,8 +94,8 @@ export function heartLobby(mode:HeartTrial){
   }
   const buttons=heartStarts.map(id=>`<button type="button" data-act="trial" data-trial="${id}" aria-pressed="${mode===id}">${scenes[id][0]}</button>`).join('')
   const [title,tip]=scenes[mode]
-  return `<div class="segments" style="grid-template-columns:repeat(6,minmax(0,1fr))">${buttons}</div>
+  return `<div class="segments">${buttons}</div>
     <img class="dragon-scene" style="object-fit:cover;max-height:20vh" alt="" src="${valley(mode)}">
-    <div class="brief"><div><b>${say('The Heart of a Civilization','文明之心')} · ${title}</b><p>${tip}</p></div></div>
+    <div class="brief"><div><b>${say('The Kingdom You Created','你缔造的王国')} · ${title}</b><p>${tip}</p></div></div>
     <p>${say('WASD move · F interact · R war horn · P journal','WASD 移动 · F 互动 · R 号角 · P 日志')}</p>`
 }

@@ -1,6 +1,6 @@
 import {MID,TILT,dist2,type Frame,type Vec} from '../game/model'
 import {visibility} from '../game/vision'
-import {pen,towerLife,wingLife,type EmberView} from '../game/emberCrown'
+import {divePoint,diveTime,pen,towerLife,wingLife,type EmberView} from '../game/emberCrown'
 import type {Hearth} from '../game/heart'
 import {say} from '../i18n'
 import {rect,oval,stamp,type Brush} from './art'
@@ -291,7 +291,7 @@ function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
   g.restore()
 }
 
-function breath(g:Brush,w:Wing,z:NonNullable<Wing['fire']>,age:number,t:number){
+function breath(g:Brush,w:Wing,z:Vec & {radius:number},age:number,t:number,beam=true){
   const c=w.gear==='skyforge'?ice:gold,outer=w.gear==='skyforge'?'#159ad9':fire
   const x=w.x+(cos(w.dir)<0?-51:51),y=w.y*TILT-w.alt-41
   const dx=z.x-x,dy=z.y*TILT-y
@@ -299,7 +299,7 @@ function breath(g:Brush,w:Wing,z:NonNullable<Wing['fire']>,age:number,t:number){
     spark(g,x,y,light)
     return
   }
-  if(age<72){
+  if(beam&&age<72){
     for(let i=0;i<=26;i++){
       const p=i/26*Math.min(1,(age-34)/20),r=4+11*p
       const px=x+p*dx+sin(t*.41+i)*r*.4,py=y+p*dy+cos(t*.35+i)*r*.4
@@ -316,6 +316,22 @@ function breath(g:Brush,w:Wing,z:NonNullable<Wing['fire']>,age:number,t:number){
     const size=(1-p)*11
     rect(g,outer,px-size,py-size,2*size,3*size)
     rect(g,i%3?c:light,px-size*.5,py+size*.5,size,1.5*size)
+  }
+}
+
+function fireRun(g:Brush,f:Frame,w:Wing,z:NonNullable<Wing['fire']>,age:number,t:number){
+  const active=Math.min(2,z.dive!.hits)
+  for(let i=0;i<3;i++){
+    const hit=divePoint(z,i),until=diveTime(i)-age
+    if(until< -42||visibility(f,0,hit)!==2)continue
+    if(until>0){
+      // A chain of embers shows where this rider is about to rake the ground.
+      for(let j=0;j<16;j++){
+        const a=j*PI/8+t*.025,r=z.radius*Math.min(1,.6+until/55)
+        spark(g,hit.x+r*cos(a),hit.y*TILT+r*sin(a)*TILT,i===active?light:hue(w))
+      }
+    }
+    if(i===active||until<=0)breath(g,w,{...hit,radius:z.radius},54-until,t,i===active)
   }
 }
 
@@ -354,7 +370,8 @@ export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     if(Math.abs(hero.x-w.x)<82&&dy>-32&&dy<94)g.globalAlpha=.53
     dragonRider(g,w,t,age>=20&&age<76)
     g.restore()
-    if(z&&age<97)breath(g,w,z,age,t)
+    if(z?.dive&&age<110)fireRun(g,f,w,z,age,t)
+    else if(z&&age<97)breath(g,w,z,age,t)
     if(w.hp<wingLife(w)||w.owner===1)hp(g,w.x,w.y*TILT-w.alt+8,w.hp/wingLife(w),w.owner===1)
     if(w.called!==undefined&&!quiet){
       const color=hue(w)
@@ -383,6 +400,8 @@ export function emberHint(f:Frame):string[]|undefined {
     if(w.owner===1)return [h.name+say(' · Rival roost',' · 敌军龙巢'),say('Strike the tower during a patrol','趁巨龙巡逻时攻击巢塔')]
     if(!w.hp)return [h.name+say(' · Empty nest',' · 空巢'),say('A new egg must hatch','等待新的龙蛋孵化')]
     const gear=w.gear==='infernal'?say('Infernal Horde','炼狱部落'):w.gear==='skyforge'?say('Skyforge','天穹熔炉'):say('Dragon keeper','驯龙师')
+    if(w.owner===0&&heart.coronation?.kind===h.kind&&w.called===undefined&&f.basin!.teams[0].horn>=100)
+      return [h.name+' · '+gear,say('R   Call a dragon fire run','R   召唤战龙俯冲喷火')]
     if(w.owner===0&&!w.called&&f.basin!.teams[0].horn>=100)
       return [h.name+' · '+gear,say('R   Call the dragons to battle','R   吹号召集战龙')]
     return [h.name+' · '+gear,say(`${k.fed} molts · ${k.saved} rescues`,`收获龙鳞 ${k.fed} · 渡河救援 ${k.saved}`)]

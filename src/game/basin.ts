@@ -300,6 +300,8 @@ export class Basin implements BasinView {
       this.journey?.guilds.horn()
       this.journey?.civilization.dragons.horn()
       this.journey?.civilization.wolves.horn()
+      this.journey?.civilization.gardens.horn()
+      this.journey?.crossing.bells.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
@@ -539,7 +541,7 @@ export class Basin implements BasinView {
           const find=roadFind(this,h)
           if (find && find.kind===cmd.expect.action && find.id===cmd.expect.target) this.land.claim(s,find)
           else this.say(s,'changedSite')
-        } else if (!this.journey!.found()) this.say(s, 'changedSite')
+        } else if (!this.journey!.found(cmd.expect?.target)) this.say(s, 'changedSite')
         return
       }
       if (cmd.works || cmd.lineage || cmd.edit !== undefined) return this.say(s, 'choiceLocked')
@@ -665,6 +667,7 @@ export class Basin implements BasinView {
       this.journey.gods.advance()
       this.journey.guilds.advance()
       this.journey.crossing.advance()
+      this.journey.patrol.advance()
       this.journey.nations.advance()
       this.journey.civilization.advance()
       this.journey.travelers.advance()

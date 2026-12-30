@@ -124,24 +124,33 @@ export function sight(f:Frame, s:Side): Uint8Array {
     for(let j=0;j<6;j++)if(word&(1<<j))a[i*6+j]=1
   }
   light(a,f.basin,s,f.heroes[s],f.armies[s])
+  reports(a,f.basin,s,f.tick)
+  // In solo campaigns both courts learn a walled town's flag. Mark only
+  // its map cell as distant intelligence. This grants no vision or XP.
+  if (f.basin.empire && !f.basin.journey) for (const p of f.basin.sites)
+    if ((p.prosperity ?? 0) >= SETTLEMENTS[2]) a[index(p)] ||= 1
+  return a
+}
+
+function reports(a:Uint8Array,b:BasinView,s:Side,tick:number) {
   // Market squares and caravans can be watched from afar. This public
   // view grants neither discovery rewards nor targeting to the rival AI.
-  if(f.basin.frontier && !f.basin.journey) {
-    for(const town of f.basin.frontier.towns)illuminate(a,town,365)
-    for(const cart of f.basin.frontier.wagons)illuminate(a,cart,228)
+  if(b.frontier && !b.journey) {
+    for(const town of b.frontier.towns)illuminate(a,town,365)
+    for(const cart of b.frontier.wagons)illuminate(a,cart,228)
   }
   // A besieged square rings its alarm bell. This brief report shows the
   // battle on N without charting the route there or awarding exploration.
-  if(f.basin.journey && f.basin.frontier){
-    const v=f.basin.frontier
+  if(b.journey && b.frontier){
+    const v=b.frontier
     // The caller can see the charge without granting permanent discovery
     // or turning the tusker into a scout after it leaves the impact site.
     const herd=v.horde
     if(s===0 && (herd?.charge || herd?.crush)){
-      const beast=f.basin.creatures.find(m=>m.id===herd.mountain)
+      const beast=b.creatures.find(m=>m.id===herd.mountain)
       if(beast)illuminate(a,beast,242)
     }
-    const sighting=tuskerReport(f.basin)
+    const sighting=tuskerReport(b)
     if(sighting){
       illuminate(a,sighting.body,418)
       illuminate(a,sighting.town,328)
@@ -150,13 +159,27 @@ export function sight(f:Frame, s:Side): Uint8Array {
       const t=v.towns[pack.to]
       if(t && (pack.x-t.x)**2+(pack.y-t.y)**2<325**2)illuminate(a,t,346)
     }
-    for(const t of v.towns)if(t.orcs && t.changed && f.tick-t.changed<480)illuminate(a,t,346)
+    for(const t of v.towns)if(t.orcs && t.changed && tick-t.changed<480)illuminate(a,t,346)
   }
-  // In solo campaigns both courts learn a walled town's flag. Mark only
-  // its map cell as distant intelligence. This grants no vision or XP.
-  if (f.basin.empire && !f.basin.journey) for (const p of f.basin.sites)
-    if ((p.prosperity ?? 0) >= SETTLEMENTS[2]) a[index(p)] ||= 1
-  return a
+}
+
+// A projected map includes last sightings. They are useful for drawing the
+// map, but only a current sighting can authorize a new ferry raid.
+const projected = new WeakMap<BasinView, {seat:Side; cells:Uint8Array}>()
+export function targetSight(v:BasinView,s:Side) {
+  const view=projected.get(v)
+  if(view)return (p:Vec)=>view.seat===s && view.cells[index(p)]===2
+  if(!('game' in v))return // Unprojected simulation snapshots.
+  return liveSight(v as Basin,s)
+}
+
+// Rebuild current sight at decision time. Survey refreshes less often and
+// refreshing it here would grant exploration rewards for issuing orders.
+export function liveSight(b:Basin,s:Side) {
+  const cells=new Uint8Array(N), snapshot=b.snapshot()
+  light(cells,snapshot,s,b.game.heroes[s],b.units(s))
+  if(!b.game.soloGrowth || s===0)reports(cells,snapshot,s,b.game.tick)
+  return (p:Vec)=>cells[index(p)]===2
 }
 export function visibility(f:Frame,s:Side,p:Vec):0|1|2{
   return (sight(f,s)[index(p)]??0) as 0|1|2
@@ -184,6 +207,7 @@ export class FieldIntel {
       this.sites=[]
     }
     const a=sight(f,s)
+    projected.set(b,{seat:s,cells:a})
     const live=(p:Vec)=>a[index(p)]===2, e=foe(s)
     b.sites=b.sites.map((site,i)=>{
       if(live(site))return this.sites[i]=site

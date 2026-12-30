@@ -38,6 +38,12 @@ export function roadPoint(points:Vec[],distanceAlong:number) {
 // the network, so only newly dispatched wagons receive an itinerary.
 type Trip={line:Course; at:number; detour:boolean}
 const trips=new WeakMap<FrontierWagon,Trip>()
+// Follow the cart's actual itinerary. A road can double back on itself
+// and a diverted driver is no longer headed for the original bridge.
+export function approachDistance(w:FrontierWagon){
+  const trip=trips.get(w)
+  if(trip&&!trip.detour&&trip.line.mid!==undefined)return trip.line.mid-trip.at
+}
 export function placeWagon(w:FrontierWagon,distanceAlong:number) {
   const line=courses.get(key(w.from,w.to))
   if(!line || generation!==atlas.sites)return

@@ -1,13 +1,17 @@
 import type { Basin } from './basin'
 import type { Grave } from './afterlife'
-import type { Mob } from './content'
+import type { Kind, Mob } from './content'
 import type { FrontierTown, FrontierWagon } from './frontier'
 import { linkRoad, placeWagon, roadLength, roadPoint } from './kingsRoad'
 import { dist2, facing, HERO_HP, type Vec } from './model'
 import { ground } from './raids'
 import { WILD_ID } from './wilderness'
 
-type Account=Vec & {id:number;at:number;town:number;en:string;zh:string}
+export type Chapter='arrival'|'training'|'medic'|'lantern'|'teaching'|'visitor'|'trophy'|'airlift'|'return'
+type Moment={chapter:Chapter;town:number;brief?:[string,string];tradition?:Kind}
+type Account=Vec & {id:number;at:number;town:number;en:string;zh:string} & Partial<Moment>
+type Report=Account & {heard:number;source:string}
+export type KingdomStory=Report & {chapter:Chapter}
 type Witness={story:Account;bearers:WeakSet<Vec>;gates:Set<number>}
 export type Scar=Vec & {
   id:number;town:number;at:number;kind:'battle'|'ruin'|'wreck'
@@ -17,7 +21,8 @@ export type Scar=Vec & {
 }
 export type ChronicleView={
   sites:Scar[]
-  heard:(Account & {heard:number;source:string})[]
+  heard:Report[]
+  chapters?:KingdomStory[]
   voices:Vec[]
   result?:Vec & {at:number;kind:'salvage'|'rally'|'cache';count:number}
 }
@@ -63,14 +68,19 @@ export class Chronicle {
     for(const t of this.f.towns)if(t.orcs||this.j.unliving.occupied(t))this.conquered.add(t.id)
     this.battlefields()
   }
-  tell(p:Vec,en:string,zh:string){
+  tell(p:Vec,en:string,zh:string,moment?:Moment){
     if(this.leads.some(l=>l.story.en===en&&this.now-l.story.at<180&&dist2(p,l.story)<210**2))return
-    const story={...point(p),id:++this.serial,at:this.now,en,zh,town:this.closest(p).id}
+    if(moment&&this.view.chapters?.some(a=>a.chapter===moment?.chapter))moment=undefined
+    const story={...point(p),id:++this.serial,at:this.now,en,zh,town:this.closest(p).id,...moment}
     const lead:Witness={story,bearers:new WeakSet(),gates:new Set()}
     for(const w of this.carriers())if(dist2(p,w)<245**2)lead.bearers.add(w)
     this.leads.unshift(lead)
-    if(this.leads.length>32)this.leads.pop()
     if(this.h.hp&&!this.h.back&&dist2(this.h,p)<240**2)this.learn(lead,'field')
+    else if(this.leads.length>32){
+      const ordinary=this.leads.findLastIndex(l=>!l.story.chapter)
+      if(ordinary<0)this.leads.pop()
+      else this.leads.splice(ordinary,1)
+    }
   }
   private carriers(){
     return [...this.f.wagons,...this.j.wealth.princes.merchants,
@@ -78,8 +88,18 @@ export class Chronicle {
       ...(this.f.view.folk??[]).filter(a=>a.hp>0&&a.side!==1)]
   }
   private learn(lead:Witness,source:string){
-    this.view.heard.unshift({...lead.story,heard:this.now,source})
+    const report={...lead.story,heard:this.now,source}
+    this.view.heard.unshift(report)
     if(this.view.heard.length>18)this.view.heard.pop()
+    // Keep the first report of each milestone after the tavern forgets it.
+    if(report.chapter){
+      const book=this.view.chapters??=[]
+      if(!book.some(a=>a.chapter===report.chapter)){
+        book.push({...report,chapter:report.chapter})
+        // A field witness can arrive before the messenger carrying the previous chapter.
+        book.sort((a,b)=>b.at-a.at||b.id-a.id)
+      }
+    }
     this.leads.splice(this.leads.indexOf(lead),1)
   }
   private reports(){
@@ -93,6 +113,11 @@ export class Chronicle {
       if(this.now-lead.story.at>60*300){this.leads.splice(this.leads.indexOf(lead),1);continue}
       if(live&&dist2(h,lead.story)<145**2){this.learn(lead,'field');continue}
       if(gate&&lead.gates.has(gate.id)){this.learn(lead,'town');continue}
+      // Your own known towns send word even if no passing wagon finds you.
+      if(live&&lead.story.chapter&&this.now-lead.story.at>=240){
+        const town=this.f.towns[lead.story.town],map=this.b.survey[0]
+        if(town.owner===0&&map.known(town)&&map.known(lead.story)){this.learn(lead,'courier');continue}
+      }
       for(const {p,gate:place} of people){
         if(!lead.bearers.has(p)){
           if((place===undefined||!lead.gates.has(place))&&dist2(p,lead.story)>168**2)continue
@@ -272,7 +297,8 @@ export class Chronicle {
     for(const m of this.j.wealth.princes.merchants){
       if(m.robbed===undefined||m.robbed===this.ambushes.get(m.id))continue
       this.ambushes.set(m.id,m.robbed)
-      const home=Math.floor(((m.thief??0)-WILD_ID)/5)
+      const thief=this.b.creatures.find(q=>q.id===m.thief)
+      const home=(thief&&this.b.wild.post(thief))??Math.floor(((m.thief??0)-WILD_ID)/5)
       const camp=this.f.towns.find(t=>t.wild===home&&t.culture==='raider')
       if(camp)this.wreck(m,camp,m.thief)
     }

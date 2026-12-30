@@ -1,11 +1,18 @@
 import { canvas, rect, oval, random } from './art'
+import { patrolScene } from './patrolScene'
+import { bellScene } from './bellScene'
 import { say } from '../i18n'
 import type { RoadTrial } from '../game/crossing'
 
 const scenes=new Map<RoadTrial,string>()
-function panorama(mode:RoadTrial){
+export function panorama(mode:RoadTrial){
   const saved=scenes.get(mode)
   if(saved)return saved
+  if(mode==='away'||mode==='pursuit'||mode==='bell'){
+    const url=mode==='bell'?bellScene():patrolScene(mode==='pursuit')
+    scenes.set(mode,url)
+    return url
+  }
   const g=canvas(384,100),r=random(351),night='#1e1c38'
   const [sky,glow,ridge,sun]=mode==='orchards'?['#644580','#ffbc99','#a65679',103] as const:
     mode==='highroad'?['#331d4c','#ff752b','#783252',281] as const:['#373976','#ffad5c','#84445d',186] as const
@@ -75,11 +82,23 @@ function panorama(mode:RoadTrial){
 }
 
 export function roadLobby(mode:RoadTrial){
-  const tabs={crossing:say('King’s Crossing','王道桥'),orchards:say('Orchards','果园'),highroad:say('The forge','熔炉城')}
+  const tabs:Record<RoadTrial,string>={crossing:say('King’s Crossing','王道桥'),away:say('Mara’s watch','玛拉守桥'),
+    pursuit:say('The chase','追击'),bell:say('The Bell House','守望钟楼'),orchards:say('Orchards','果园'),highroad:say('The forge','熔炉城')}
   const buttons=Object.entries(tabs).map(([key,label])=>`<button type="button" data-act="trial" data-trial="${key}" aria-pressed="${mode===key}">${label}</button>`).join('')
-  const tip=mode==='crossing'?say('A forge wagon is approaching. Hold the bridge or press F to cut the span. Follow the cart north or slip south across the fallen pine.','熔炉马车正驶来。守住桥梁，或按 F 断桥。跟随马车向北绕行，或往南走倒下的松树过河。'):
+  const watch=mode==='away'||mode==='pursuit'
+  const title=mode==='bell'?say('King’s Crossing · The Bell House','王道桥 · 守望钟楼'):
+    mode==='away'?say('King’s Crossing · While You Were Away','王道桥 · 你不在时'):
+    mode==='pursuit'?say('King’s Crossing · The Chase','王道桥 · 夺宝追击'):say('The King’s Road','国王大道')
+  const tip=mode==='bell'?say('Merchants bring supplies. Settlers and rescued families tend the bell. Sound your horn for help or leave the supplies for Mara’s wounded guards.','商旅送来补给，移民和获救的难民守着钟楼。吹响号角求援，或把补给留给玛拉受伤的守卫。'):
+    mode==='away'?say('A raider wants the treasure. Four refugees need an escort. Leave Mara and her company at the bridge and see what she chooses.','劫匪盯上了宝箱，四名难民也急需护送。让玛拉和她的小队留守桥头，看看她会如何抉择。'):
+    mode==='pursuit'?say('This time the treasure cart travels alone. Can Mara’s guard catch a fleeing thief and bring the spoils home?','这次只有运宝车要过桥。玛拉的小队能追上逃跑的劫匪，把财宝带回来吗？'):
+    mode==='crossing'?say('A forge wagon is approaching. Hold the bridge or press F to cut the span. Follow the cart north or slip south across the fallen pine.','熔炉马车正驶来。守住桥梁，或按 F 断桥。跟随马车向北绕行，或往南走倒下的松树过河。'):
     mode==='orchards'?say('Walk the village streets. Follow a cart beyond the orchards to find out where the road leads.','穿行村落，跟着马车走出果园，看看道路通往何方。'):
     say('Leave the smiths behind and follow the trade road towards the river.','离开铁匠铺，沿商道走向河岸。')
-  return `<div class="segments">${buttons}</div><img class="dragon-scene" src="${panorama(mode)}" alt=""><div class="brief"><div><b>${say('The King’s Road','国王大道')}</b><p>${tip}</p></div></div>
-  <p>${say('WASD move · F bridge · Q fell a tree · Tab command','WASD 移动 · F 桥梁 · Q 砍树 · Tab 指挥')}</p>`
+  const controls=mode==='bell'?say('R call for help at the bridge · Shift + F send Mara','桥边按 R 求援 · Shift + F 派玛拉守桥'):
+    watch?say('F send Mara · Hold D to ride east · P read her report','F 派出玛拉 · 按住 D 向东骑行 · P 阅读战报'):
+    say('WASD move · F bridge · Q fell a tree · Tab command','WASD 移动 · F 桥梁 · Q 砍树 · Tab 指挥')
+  return `<div class="segments">${buttons}</div>
+  <img class="dragon-scene" style="image-rendering:pixelated" src="${panorama(mode)}" alt="">
+  <div class="brief"><div><b>${title}</b><p>${tip}</p></div></div><p>${controls}</p>`
 }

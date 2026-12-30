@@ -18,7 +18,7 @@ export type WolfLodge=Vec & {
   town:number;owner:Hearth['owner'];pack:Runner[];trail:Vec
   duty:'patrol'|'escort'|'alarm'|'ambush'|'hunt'|'return'|'feast'|'rally'
   trophies:number;bell:number;hammer:number;homecoming:number;called:number
-  rider?:number;giant?:number
+  rider?:number;giant?:number;royal?:true
   quarry?:Vec
 }
 export type WolfView={lodges:WolfLodge[]}
@@ -33,7 +33,7 @@ const around=(p:Vec,a:number,r:number)=>({
 const timber=(p:Vec)=>inWoods(p)&&obstaclesNear(p,155).some(o=>o.kind==='tree')
 const great=(v:Prey)=>'id' in v&&(v.kind==='colossus'||v.kind==='overlord'||v.kind==='chief'&&v.max>=750)
 export const wolfHealth=(i:number)=>i===0?180:94
-const answered=(l:WolfLodge,now:number)=>l.owner===0&&now-l.called<810
+export const answered=(l:WolfLodge,now:number)=>l.owner===0&&now-l.called<810
 const pup=(h:Vec,i:number):Runner=>({
   ...around(h,i*2.4,12),hp:wolfHealth(i),dir:i%2?Math.PI:0,moving:false,bite:-200,hurt:-200,mail:false,
 })
@@ -50,7 +50,7 @@ export class WolfCrown {
   constructor(private b:Basin){}
   private get now(){return this.b.game.tick}
   private get j(){return this.b.journey!}
-  private establish(h:Hearth){
+  private establish(h:Hearth,royal:boolean){
     let trail=around(h,h.x<MID.x?Math.PI:0,245),best=Infinity
     for(const o of obstaclesNear(h,525)){
       if(o.kind!=='tree'||(o.x-MID.x)*(h.x-MID.x)<0)continue
@@ -59,7 +59,7 @@ export class WolfCrown {
     }
     const l:WolfLodge={
       x:h.x,y:h.y,town:h.town,owner:h.owner,trail,
-      pack:Array.from({length:4+h.level},(_,i)=>pup(h,i)),
+      pack:Array.from({length:(royal?6:4)+h.level},(_,i)=>pup(h,i)),
       duty:'patrol',trophies:0,bell:-200,hammer:-200,homecoming:-400,called:-1000
     }
     this.lodges.set(h,l)
@@ -89,7 +89,7 @@ export class WolfCrown {
     if(fallen!==-1){
       if(this.now-l.pack[fallen].hurt<(fallen?840:1620))return
       l.pack[fallen]=pup(l,fallen)
-    }else if(l.pack.length<4+h.level+l.trophies&&l.pack.length<9){
+    }else if(l.pack.length<(l.royal?2:0)+Math.min(9,4+h.level+l.trophies)){
       l.pack.push(pup(l,l.pack.length))
     }else return
     s.bred=this.now
@@ -116,7 +116,8 @@ export class WolfCrown {
     const d=Math.sqrt(dist2(u,p))
     u.moving=d>4
     if(!u.moving)return
-    const step=Math.min(d,speed*(inWoods(u)?1.32:1)/30)
+    const sprint=l.royal&&answered(l,this.now)
+    const step=Math.min(d,speed*(inWoods(u)?1.32:1)*(sprint?1.85:1)/30)
     u.dir=facing(u,p)
     u.x+=step*Math.cos(u.dir)
     u.y+=step*Math.sin(u.dir)
@@ -139,7 +140,9 @@ export class WolfCrown {
     }
     const call=answered(l,this.now)
     const cut=this.j.walking.breaches.some(g=>g.y===trunk()?.bridge)
-    const range=call?3600:h.capital?1880:1060
+    const royalHunt=call&&l.royal
+    const experienced=h.level>=2||royalHunt
+    const range=call?3600:l.royal?2400:h.capital?1880:1060
     if(s.cart&&(!s.cart.load||dist2(l,s.cart)>range**2))s.cart=undefined
     if(!s.cart){
       const serves=(w:FrontierWagon)=>w.load>0&&
@@ -151,7 +154,7 @@ export class WolfCrown {
     let prey:Prey|undefined,best=Infinity
     const consider=(m:Prey)=>{
       if(!m.hp||dist2(m,l)>range**2)return
-      const greatBeast=great(m)&&h.level>=2
+      const greatBeast=great(m)&&experienced
       const raid='id' in m&&watch?.men.includes(m.id)
       const near=Math.min(dist2(m,l),dist2(m,scout),s.cart?dist2(m,s.cart):Infinity)
       // A healthy crossing belongs to the wagon. Only break formation to
@@ -165,20 +168,26 @@ export class WolfCrown {
     // No freeing a den, breaking a story encounter or slaughtering a
     // settlement's own militia on behalf of a passing merchant.
     for(const m of b.creatures){
-      if(m.militia||m.citadel||m.divinity||m.hardware||m.hybrid||m.id===f.horde?.view.mountain)continue
+      if(m.militia||m.citadel||m.divinity||m.hardware||m.hybrid||m.undead?.ally||m.id===f.horde?.view.mountain)continue
       if(m.kind==='raider'&&(call||watch?.men.includes(m.id))||m.kind==='zombie'||m.kind==='invader'||
-        great(m)&&h.level>=2&&!f.towns.some(t=>t.wild>=0&&dist2(t,m)<290**2))consider(m)
+        great(m)&&experienced&&!f.towns.some(t=>t.wild>=0&&dist2(t,m)<290**2))consider(m)
     }
     if(l.owner!==-1)b.game.army.nearby(l,range,u=>{
       if(u.side!==l.owner&&!u.captive&&!TYPES[u.kind].air)consider(u)
     })
     if(l.owner===1&&!b.game.heroes[0].back)consider(b.game.heroes[0])
+    if(royalHunt&&!b.game.heroes[1].back)consider(b.game.heroes[1])
     if(!prey)return
     s.prey=prey
     s.serial='serial' in prey?prey.serial:undefined
     s.struck=s.joined=false
     s.alarm=this.now
-    l.duty='alarm'
+    // The horn has already gathered these hunters. They can pounce on
+    // another target without running back to ring the bell at the lodge.
+    if(royalHunt){
+      l.bell=this.now
+      l.duty=great(prey)?'hunt':'ambush'
+    }else l.duty='alarm'
   }
   private fight(l:WolfLodge,u:Runner,i:number,q:Prey,s:Pursuit){
     const d=dist2(u,q)
@@ -227,7 +236,7 @@ export class WolfCrown {
   }
   horn(){
     for(const l of this.view.lodges){
-      if(l.owner!==0||!l.trophies||dist2(l,this.b.game.heroes[0])>3000**2)continue
+      if(l.owner!==0||(!l.royal&&!l.trophies)||dist2(l,this.b.game.heroes[0])>3000**2)continue
       l.called=l.bell=this.now
       this.parties.get(l)!.prey=undefined
       delete l.quarry
@@ -276,7 +285,7 @@ export class WolfCrown {
     if(now%24===0)this.kennel(h,l,s)
     if(s.prey){
       const q=s.prey
-      if(!q.hp||dist2(q,l)>(answered(l,now)?3600:2100)**2||
+      if(!q.hp||dist2(q,l)>(answered(l,now)?3600:l.royal?2400:2100)**2||
         'serial' in q&&s.serial!==q.serial||'back' in q&&q.back){
         if(!q.hp&&s.struck&&l.pack.some(u=>u.hp&&dist2(u,q)<190**2)){
           if(great(q)&&!this.trophies.has(q)){
@@ -300,6 +309,9 @@ export class WolfCrown {
       else if(dist2(first,l)<56**2){
         l.trophies++;l.homecoming=now
         this.deed(h,l,true)
+        if(l.trophies===1&&h.owner===0&&l.royal)
+          this.j.chronicle.tell(h,h.name+'’s pack brought its first trophy home. The lodge is feasting.',
+            h.name+' 的狼群带回第一件猎物，狼舍正设宴庆祝。',{chapter:'trophy',town:h.town})
         s.carrying=false
         // On a shared hunt a rider carrying the lodge's teachings joins
         // the army at the door. Absent rulers still get a stronger pack.
@@ -320,6 +332,13 @@ export class WolfCrown {
     for(const [i,u] of l.pack.entries()){
       if(!u.hp)continue
       const mounted=i===0
+      if(mounted&&!call&&!s.carrying){
+        const escort=this.j.civilization.gardens.escortGoal(u)
+        if(escort){
+          this.move(l,u,escort,340,false)
+          continue
+        }
+      }
       const hold=mounted&&road&&this.j.walking.breaches.some(g=>g.y===road.bridge)&&q&&
         (u.x-MID.x)*(q.x-MID.x)<0
       if(q&&l.duty!=='alarm'&&!hold){
@@ -340,7 +359,9 @@ export class WolfCrown {
   advance(homes:Hearth[]){
     if(this.now%2)return
     this.view.lodges=homes.map(h=>{
-      const lodge=this.lodges.get(h)??this.establish(h)
+      const royal=h.owner===0&&this.j.heart.coronation?.kind===h.kind
+      const lodge=this.lodges.get(h)??this.establish(h,royal)
+      lodge.royal=royal||undefined
       this.run(h,lodge)
       return lodge
     })

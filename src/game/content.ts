@@ -375,6 +375,8 @@ export type MissionPlan = {
 }
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  /** A captain-led bridge watch has a rally point, but no storm magic. */
+  captain?: number
   scout?: true
   banner?: { planted?: number; strike?: { at: number; chain: Vec[] } }
   landingTarget?:number

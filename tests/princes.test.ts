@@ -74,3 +74,18 @@ test('At the river capital the ruler receives a gift, raises a banner and earns 
   assert.ok(j.nations.crown.view.coins>6)
   assert.equal(j.hoard.found.filter(id=>id==='tide').length,1)
 })
+
+test('A merchant gets the goods back only when the displaced thief actually falls',()=>{
+  const {b,g,w,v,until}=world('prince')
+  until(()=>w.thief!==undefined,320)
+  const m=b.creatures.find(q=>q.id===w.thief)!,place=b.wild.post(m)!
+  for(const guard of b.wild.militia(place))b.wild.clash(guard,guard.hp)
+  b.wilderness[place].owner=0
+  for(let i=0;i<12;i++)g.advance()
+  assert.ok(m.hp&&w.stopped&&w.thief===m.id)
+  assert.equal(w.good,undefined)
+  assert.notEqual(v.news?.kind,'rescued')
+  b.wild.clash(m,m.hp)
+  until(()=>w.good==='spores',12)
+  assert.equal(v.news?.kind,'rescued')
+})

@@ -223,7 +223,7 @@ export function updateSquads(b: Basin, s: Side) {
       phase(q, 'returning', tick)
       continue
     }
-    if (q.banner) {
+    if (q.banner && q.captain===undefined) {
       stormBanner(b, s, q, bearer)
       if (q.banner.strike?.at === tick) fighting = true
     }

@@ -27,6 +27,7 @@ import {
 import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
 import { escapeCue } from './majorFX'
+import { oathBadge } from './oathBadge'
 import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
 import { enemyHealth } from './enemyHealth'
 import { ReleaseLayer } from './releaseArt'
@@ -599,6 +600,7 @@ export class Effects {
           ],
           '#fffceb',
         )
+        if (s === 0 && !inset && f.basin?.journey) oathBadge(g, f, x, yy, reduced)
       } else {
         const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : HERO_HP)
         if (f.soloGrowth) enemyHealth(g, x, y - 10, 46, life)

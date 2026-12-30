@@ -23,6 +23,7 @@ import {
 import { atlas, BANK, riverRoutes, crossingWidth, FROST, PIERS, configureWorld } from './atlas'
 import { obstaclesNear } from './landscape'
 import { onFootbridge } from './crossing'
+import { targetSight } from './vision'
 export { BANK, CROSSINGS, crossingWidth, FROST, PIERS } from './atlas'
 export const SITE_RADIUS = 116
 export const USE = 69
@@ -71,6 +72,7 @@ export const captureNeeded = (ground: number) => Math.max(1, Math.min(6, Math.ce
 export const departurePier = (p: Vec, s: Side): Side => p.x === MID.x ? homeBank(s) : p.x < MID.x ? 0 : 1
 export function landingTarget(b: BasinView, s: Side, pier: Side) {
   const landing = PIERS[foe(pier)]
+  const visible = targetSight(b, s)
   return b.buildings.reduce(
     (best, p, i) =>
       p.owner === foe(s) &&
@@ -78,6 +80,7 @@ export function landingTarget(b: BasinView, s: Side, pier: Side) {
       online(p) &&
       producer(p.kind) &&
       p.x < MID.x === (pier === 1) &&
+      (!visible || visible(p)) &&
       (best < 0 || dist2(p, landing) < dist2(b.buildings[best], landing))
         ? i
         : best,

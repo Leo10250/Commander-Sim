@@ -220,7 +220,7 @@ export class Army {
             : this.formations[victim.side].radius) ** 2
     const hit = braced ? damage * BRACE : damage
     const remaining = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
-    if (!remaining && !victim.side && world.basin?.journey?.relics.rebirth(victim)) return
+    if (!remaining && world.basin?.journey?.relics.rebirth(victim)) return
     victim.hp = remaining
     victim.hurt = 0.12
     if (!victim.hp) world.fallen(victim)

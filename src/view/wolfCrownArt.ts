@@ -1,6 +1,6 @@
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
-import { wolfHealth, type WolfLodge } from '../game/wolfCrown'
+import { answered, wolfHealth, type WolfLodge } from '../game/wolfCrown'
 import { say } from '../i18n'
 import { canvas, stamp, oval, rect, type Brush } from './art'
 
@@ -236,6 +236,9 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     const cloak=l.owner===0?'#2b95ce':l.owner===1?'#ec5538':leaf
     g.save();g.translate(Math.round(l.x),Math.round(l.y*TILT));g.scale(2,2)
     g.drawImage(lodge(stage),-73,-87)
+    if(l.royal)stamp(g,[
+      '....k....','k..kgk..k','kgkkwkkgk','kgggwgggk','.kkkkkkk.','.kggwggk.','.kkkkkkk.'
+    ],-4,-52,{k:ink,g:gold,w:cream})
     for(const d of [-1,1]){
       bell(g,d*25,-26,sin(t*.14)*(age<110?.7:.1))
       for(let i=0;i<7;i++){
@@ -297,9 +300,11 @@ function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean)
   oval(g,'#18162864',0,u.pine?2:0,10*size,2.5*size)
   g.scale(cos(u.dir)<0?-size:size,size)
   if(u.moving&&!quiet&&!u.pine){
+    const sprint=l.royal&&answered(l,tick)
     for(let j=0;j<3;j++){
       const a=(t+j*9)%25/25
-      rect(g,'#f4ca8976',-7-14*a,-6*a,3,1)
+      if(sprint)rect(g,j===1?cream:gold,-12-23*a,-4-j*4+2*sin(a*6+i),11-9*a,1)
+      else rect(g,'#f4ca8976',-7-14*a,-6*a,3,1)
     }
   }
   g.translate(leap*4,-leap*6)
@@ -345,6 +350,11 @@ export function wolfPaint(g:Brush,f:Frame,time:number,quiet:boolean){
 export function wolfHint(f:Frame):string[]|undefined{
   const v=f.basin?.journey?.heart,h=f.heroes[0]
   if(!v)return
+  let summoned=0
+  for(const l of v.wolves.lodges)if(l.royal&&f.tick-l.called<145)
+    for(const u of l.pack)if(u.hp)summoned++
+  if(summoned)return [say('The royal hunt','王家围猎'),
+    say(summoned+(summoned===1?' wolf answers':' wolves answer')+' your horn',summoned+' 匹狼响应号角')]
   for(const l of v.wolves.lodges){
     const home=v.homes.find(m=>m.town===l.town&&m.kind==='wolfRider')
     if(!home||!visibility(f,0,l))continue
@@ -359,6 +369,8 @@ export function wolfHint(f:Frame):string[]|undefined{
     if(l.duty==='ambush'&&l.pack.some(u=>u.pine))return [name,say('The wolves cross the fallen pine','狼群正越过倒木')]
     if(home.trained!==undefined&&f.tick-home.trained<280)continue
     if(l.owner===1)return [name,say('Enemy patrol · Parry their leap','敌方巡逻队 · 格挡扑击')]
+    if(l.royal&&f.basin!.teams[0].horn>=100&&dist2(l,h)<=3000**2&&l.pack.some(u=>u.hp))
+      return [name,say('R   Call the hunting packs','R   召集猎狼群')]
     if(l.duty==='escort')return [name,say('Guarding a caravan','护送商队中')]
     if(close)return [name,l.pack.some(u=>u.mail)?say('Steel barding · The pack patrols','钢制护甲 · 狼群巡逻'):say('Import steel to armor the pack','运入钢铁为狼群配甲')]
   }

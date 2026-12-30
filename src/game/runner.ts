@@ -17,7 +17,7 @@ export type Control =
   | { type:'bestow'; round:number; id:import('./relics').RelicId; serial:number }
   | { type:'encounter'; round:number; action:'relic'|'travelers'|'history' }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
-  | { type: 'ride'|'challenge'|'crossing'|'barter'; round:number }
+  | { type: 'ride'|'challenge'|'crossing'|'barter'|'watch'; round:number }
   | { type:'decree'; round:number; decree:import('./charters').Decree; town:number }
   | { type:'rite'; round:number; mercy:boolean }
   | { type:'citadel'; round:number; alt:boolean }
@@ -139,6 +139,10 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'barter':
       if(solo&&battle&&!paused&&battle.round===msg.round&&battle.outcome===null)
         battle.basin?.journey?.nations.act()
+      break
+    case 'watch':
+      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
+        battle.basin?.journey?.patrol.dispatch()
       break
     case 'crossing':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

@@ -77,6 +77,30 @@ test('The same quiver arms the bandits after a successful robbery',()=>{
   assert.equal(v.frost.stores.length,0)
 })
 
+test('A thief fleeing a captured camp takes the stolen quiver to another garrison exactly once',()=>{
+  const {b,f,j,g,v,step}=field('arrow')
+  const w=f.wagons.find(w=>w.blue)!,watch=j.road.watch!,home=f.towns[watch.from]
+  for(let i=0;i<320&&!watch.thief;i++)g.advance()
+  const thief=b.creatures.find(m=>m.id===watch.thief)!
+  assert.ok(thief?.hp&&w.stopped&&!w.load)
+  for(const m of b.wild.militia(home.wild))b.wild.clash(m,m.hp)
+  b.wilderness[home.wild].owner=home.owner=0
+  const renown=b.teams[0].renown
+  step(12)
+  assert.equal(watch.thief,thief.id)
+  assert.equal(w.load,0)
+  assert.equal(b.teams[0].renown,renown)
+  assert.equal(v.frost.stores.length,0)
+  for(let i=0;i<1200&&watch.thief;i++)g.advance()
+  const [cache]=v.frost.stores
+  assert.equal(v.frost.stores.length,1)
+  assert.equal(cache.thief,thief.id)
+  assert.notEqual(cache.town,home.id)
+  assert.ok(b.wild.militia(f.towns[cache.town].wild).includes(thief))
+  assert.ok(!w.stopped&&!w.load)
+  assert.equal(watch.thief,undefined)
+})
+
 test('One delivered salvo stops the siege and leaves no spare ammunition',()=>{
   const {v,step}=field('bastion')
   step(300)

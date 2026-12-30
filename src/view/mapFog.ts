@@ -95,6 +95,14 @@ function roadMarks(g:CanvasRenderingContext2D,f:Frame,w:number,h:number){
     }
   }
   const n=w>380?4:2
+  const ice=j.wealth?.frost.ice
+  if(ice){
+    const y=Math.round(ice.y*sy),r=Math.ceil((BANK+32)*sx)
+    g.fillStyle='#2385bc'
+    g.fillRect(cx-r,y-n,r*2,n*2)
+    g.fillStyle=ice.until-f.tick<240?'#ffb772':'#c1faff'
+    g.fillRect(cx-r,y-n+1,r*2,n*2-2)
+  }
   for(const b of j.walking?.breaches??[]){
     const y=Math.round(b.y*sy)
     g.fillStyle='#311c34'

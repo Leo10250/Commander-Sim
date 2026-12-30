@@ -4,6 +4,7 @@ import { MID, dist2, foe, homeBank, type Unit, type Side, type Vec } from './mod
 import { PIERS, contain, producer, online, landingTarget } from './map'
 import { center, estimate, membersOf, reserved, rosterDistance } from './selection'
 import type { Basin } from './basin'
+import { targetSight } from './vision'
 
 export const FERRY_SITE = 3
 export const seats = 20
@@ -52,7 +53,7 @@ export function crossingPlan<U extends Unit>(
   // Only the compact B panel needs this quick estimate. M caches its own
   // comparison, and committing a crossing never needs to time the walk.
   const travel = !timing ? undefined
-    : party.length && party.every((u) => atPier(u, pier))
+    : party.length && party.filter((u) => atPier(u, pier)).length >= boardingQuorum(party.length)
       ? 0
       : estimate(center(party, origin), origin, party, b, s)
   const site = b.sites[FERRY_SITE]
@@ -114,9 +115,11 @@ export function startCrossing(
 // at departure so an order never silently changes to a different building.
 export function landingPost(b: BasinView, s: Side, q: Dispatch) {
   const p = b.buildings[q.landingTarget ?? -1]
-  return p && p.serial === q.landingSerial && p.owner !== s && !p.vacant && producer(p.kind) && online(p)
-    ? p
-    : undefined
+  if (!p || p.serial !== q.landingSerial || p.owner === s || p.vacant || !producer(p.kind) || !online(p)) return
+  // Losing the lookout has the same result regardless of what happens in fog.
+  // No silent retargeting or remote reports of a demolition or replacement.
+  if (targetSight(b, s)?.(p) === false) return
+  return p
 }
 function clearTarget(q: Dispatch) {
   q.landingTarget = undefined
@@ -145,7 +148,7 @@ export function updateCrossing(b: Basin, s: Side) {
     return
   }
   const post = landingPost(b, s, q)
-  if (!post) clearTarget(q)
+  if (!post && q.landingTarget !== -1) clearTarget(q)
   const pier = leaving(q),
     landing = PIERS[foe(pier)]
   // Count the whole squad for the HUD, but only boat-eligible ground

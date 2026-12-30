@@ -499,6 +499,7 @@ export class Overview {
         p.units,
         p.passage,
         this.lastFrame.armies[foe(this.side)],
+        this.lastFrame.tick,
       )
       if (
         (p.route === 'ferry' &&
@@ -565,7 +566,7 @@ export class Overview {
     const seen = visibility(f, s, p.goal)
     const distant = seen < 2 && !scout && p.goal.mission !== 'return'
     const charted = !scout && !!p.order.plan && !distant
-    const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)])
+    const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)], f.tick)
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
     const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
     const town = chartTown(v, p.goal.site, find)

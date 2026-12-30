@@ -281,7 +281,7 @@ export class Wilderness {
     }
   }
 
-  private reward(b: Basin, p: WildPlace, s: Side) {
+  private reward(b: Basin, p: WildPlace, s: Side, finder?: Infantry | Fighter) {
     if (p.kind === 'cache') {
       const t = b.teams[s]
       const points = 10, horn = Math.min(50, 100 - t.horn)
@@ -295,8 +295,8 @@ export class Wilderness {
         // companions, escort or other events that can share this tick.
         const aid = b.frontier!.roadsfolk!.cache(p)
         b.journey.supplies = { at:b.game.tick, x:p.x, y:p.y, points, horn, ...aid }
-        b.journey.treasures.open(p)
       }
+      if (b.journey && finder) b.journey.treasures.open(p, finder)
       return 0
     }
     if (p.kind === 'spring') return 0
@@ -345,7 +345,10 @@ export class Wilderness {
     for (const [i, p] of this.places.entries()) {
       const state = this.state[i]
       const settlement = b.game.soloGrowth && (p.kind === 'camp' || p.kind === 'stockade')
-      if (!settlement && state.owner !== -1) {
+      // The rival takes the supplies and any relics. Ordinary finds left
+      // behind can still be collected once, without a second payout.
+      const leftovers = p.kind === 'cache' && state.owner === 1 && b.journey?.treasures.cache(i).length
+      if (!settlement && state.owner !== -1 && !leftovers) {
         if (p.kind === 'spring' && b.game.tick % 30 === 0) this.heal(b, p, state.owner)
         this.depart(b, i)
         continue
@@ -357,10 +360,16 @@ export class Wilderness {
       }
       const radius = state.guards ? 645 : CLAIM_RADIUS
       let mask = 0
-      for (const h of b.game.heroes)
-        if (h.hp && dist2(h, p) <= radius ** 2 && (state.guards || !h.kind || !TYPES[h.kind].air)) mask |= 1 << h.side
-      b.game.army.nearby(p, radius, u => {
-        if (state.guards || !TYPES[u.kind].air) mask |= 1 << u.side
+      let finder: Infantry | Fighter | undefined
+      for (const h of b.game.heroes) {
+        if (!h.hp || dist2(h, p) > radius ** 2 || (!state.guards && h.kind && TYPES[h.kind].air)) continue
+        mask |= 1 << h.side
+        if (p.kind === 'cache') finder = h
+      }
+      b.game.army.nearby(p, radius, (u,d) => {
+        if (!state.guards && TYPES[u.kind].air) return
+        mask |= 1 << u.side
+        if (p.kind === 'cache' && (!finder || ('formation' in finder && d < dist2(finder,p)))) finder = u
       })
       if (state.guards) {
         if (mask) this.awaken(b, i, spawn)
@@ -391,7 +400,8 @@ export class Wilderness {
       if (settlement) {
         b.teams[side].captures++
         b.award(side, 'capture', b.sites.length + i)
-      } else state.trained = this.reward(b, p, side)
+      } else if (leftovers && finder) b.journey!.treasures.open(p, finder)
+      else state.trained = this.reward(b, p, side, finder)
     }
   }
 }

@@ -45,7 +45,7 @@ export class Fellowship {
   // can't be promoted for an expedition they never took part in.
   victory(m: Mob, elite: boolean) {
     const b = this.b
-    const site = Math.floor((m.id - WILD_ID) / 5)
+    const site = b.wild.post(m) ?? Math.floor((m.id - WILD_ID) / 5)
     if (!elite && b.wilderness[site]?.guards !== 0) return
     const names: string[] = []
     for (const c of this.roster) {

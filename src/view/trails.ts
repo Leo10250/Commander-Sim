@@ -1,5 +1,6 @@
 import { waypoint } from '../game/map'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
+import { chosen } from '../game/heart'
 import { dist2, type Frame, type Vec } from '../game/model'
 import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
 import { councilTown, realmName, townName } from './frontierText'
@@ -42,22 +43,29 @@ export function councilHint(f: Frame) {
   const j=f.basin?.journey, seat=councilTown(f.basin)
   if (!seat || !j?.envoy) return
   if (!j.envoy.arrived) return say('Meet the envoy','与信使会合')
-  if (j.ready && j.town===seat.id) return say('Approach a delegate · F to swear','走到代表身旁 · 按 F 宣誓')
-  if (f.heroes[0].hp && dist2(f.heroes[0],seat)<=PLEDGE_RADIUS**2)
+  if (j.ready && j.town===seat.id) return say('F · Swear at this banner','按 F 向这面旗帜宣誓')
+  if (f.heroes[0].hp && j.heart && chosen(j.heart.delegates,f.heroes[0]))
     return say('Clear enemies from the square','先清除广场附近的敌军')
-  return say('Return in person · F in the square','亲自返回广场按 F 加冕')
+  return say('Walk to a banner · F to swear','走到旗帜旁 · 按 F 宣誓')
 }
 
 function kingdom(f: Frame, pinned?: string): Entry {
   const v=f.basin!, j=v.journey!, {towns}=v.frontier!
   const h=f.heroes[0], seat=towns[j.seat], home=seat?townName(seat):''
   const council=j.envoy
-  if (j.founded) return {
-    title:realmName(j), mark:home, hint:'', status:say('Crowned','已加冕'),
-    story:home+say(' raised your banner. Use Tab to send companies to other fronts.','升起你的旗帜。按 Tab 派部队开辟新战线。')
+  if (j.founded) {
+    const oath=j.heart?.coronation?.kind
+    const story=oath==='wolfRider'?say('Your lodges send packs to guard wagons and hunt giants. Sound R to draw nearby packs into the hunt.',
+      '各地猎屋派出狼群护送商队、猎杀巨人。按 R 召集附近狼群围猎。'):
+      oath==='healer'?say('Your gardens grow medicine along the roads. Sound R and each ready medic spends a dose to heal and shield nearby allies.',
+        '医圃在沿途种植药树。按 R 令备有药剂的医师消耗一剂药，为身边战友治疗并加护。'):
+      oath==='fireDrake'?say('Your dragons carry stranded wagons over broken crossings. Sound R to call free wings into a three-strike dive.',
+        '飞龙运送困在断桥旁的马车。按 R 召来空闲的飞龙，俯冲三连击。'):
+      home+say(' raised your banner. Use Tab to send companies to other fronts.','升起你的旗帜。按 Tab 派部队开辟新战线。')
+    return {title:realmName(j), mark:home, hint:'', status:say('Crowned','已加冕'),story}
   }
   if (council) return {
-    title:say('The gathering','领主集会'), mark:home, place:seat, radius:PLEDGE_RADIUS,
+    title:say('The gathering','领主集会'), mark:home, place:seat,
     story:council.arrived ? say('The council awaits in ','议会在')+home+say('. Choose a founder in the square and press F at their banner.','等你。返回广场，走到心仪的代表身旁，按 F 加冕。') :
       townName(towns[council.from])+say(' sent a rider to ','派遣信使前往')+home+say('. Hold both towns until the council meets.','。守住两座城镇。'),
     hint:councilHint(f) ?? ''
@@ -163,6 +171,7 @@ export function account(f:Frame,id?:string):Tale|undefined {
   const time=ago<60?ago+say('s ago',' 秒前'):Math.floor(ago/60)+say('m ago',' 分钟前')
   const name=townName(b.frontier!.towns[story.town])
   const source=story.source==='field'?say('Witnessed','亲历'):story.source==='town'?say('Town gossip','城镇传闻'):
+    story.source==='courier'?say('Town courier','城镇信使'):
     story.source==='refugees'?say('Refugees','难民'):story.source==='trade'?say('Merchant','商人'):
     story.source==='settlers'?say('Settlers','移民'):story.source==='rider'?say('Rider','骑手'):story.source
   return {kind:'rumor',target:'rumor'+story.id,title:source+' · '+time,mark:say('Sighting','见闻'),

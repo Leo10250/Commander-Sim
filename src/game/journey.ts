@@ -1,4 +1,5 @@
 import {Officer} from './officer'
+import {Patrol,type PatrolView} from './patrol'
 import {Chronicle,type ChronicleView} from './chronicle'
 import {Travelers,type TravelersView} from './travelers'
 import {Relics,type RelicView} from './relics'
@@ -19,7 +20,7 @@ import type { Kind, Mob } from './content'
 import type { FrontierTown } from './frontier'
 import { Regalia, type RegaliaView } from './regalia'
 import { Wildheart, type WildheartView } from './wildheart'
-import { Heart, type HeartView } from './heart'
+import { Heart, chosen, foundingSeason, type HeartView } from './heart'
 import { Nations, type WealthView } from './wealth'
 import { Crossing, type RoadView } from './crossing'
 import { wildPlaces } from './wilderness'
@@ -73,6 +74,7 @@ export type JourneyView = {
   wealth?:WealthView
   heart?:HeartView
   history?:ChronicleView
+  posting?:PatrolView
   wanderers?:TravelersView
   relic?:RelicView
 }
@@ -94,6 +96,7 @@ export class Journey implements JourneyView {
   guilds!:Diaspora
   officer!:Officer
   chronicle!:Chronicle
+  patrol!:Patrol
   travelers!:Travelers
   relics!:Relics
   get history(){return this.chronicle?.view}
@@ -164,6 +167,7 @@ export class Journey implements JourneyView {
     this.civilization=new Heart(this.b)
     this.civilization.dawn()
     this.chronicle=new Chronicle(this.b)
+    this.patrol=new Patrol(this.b)
     this.travelers=new Travelers(this.b)
     this.officer=new Officer(this.b)
     this.chronicle.dawn()
@@ -179,7 +183,7 @@ export class Journey implements JourneyView {
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
-      history:this.history,wanderers:this.wanderers,relic:this.relic,
+      history:this.history,wanderers:this.wanderers,relic:this.relic,posting:this.patrol.view,
       skyCues:this.sky.cues.length?this.sky.cues:undefined,
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
@@ -212,7 +216,7 @@ export class Journey implements JourneyView {
     if(id===undefined)return
     const t=f.towns[id]
     if(t.culture==='orchard' && !t.orcs){
-      const e=f.wagons.find(w=>w.from===id && w.escort)?.escort
+      const e=f.wagons.find(w=>w.from===id && w.escort && !w.escort.road)?.escort
       if(e && !e.lost && !e.saved && e.hunters.includes(m.id) && dist2(m,t)>170**2)e.intercepted=true
       if(e || t.salvage || dist2(m,t)<226**2)return
     }
@@ -227,7 +231,7 @@ export class Journey implements JourneyView {
 
   private offer(p: FrontierTown) {
     if (p.owner !== -1 || this.unliving?.occupied(p)) return false
-    if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.saved && !w.escort.lost))
+    if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.road && !w.escort.saved && !w.escort.lost))
       return false
     if (this.defended.has(p.id)) return true
     if (p.id===0 && this.escort && !p.orcs && !this.b.wilderness[p.wild].guards) return true
@@ -301,12 +305,19 @@ export class Journey implements JourneyView {
     if (e.arrived) b.game.signal(seat,'council')
   }
 
-  // Each town keeps its old trade. Alternate local volunteers with the
-  // crafts the company learned on the road, even if the relic is lost.
+  // Local volunteers keep their own jobs. During the founding season
+  // another school needs a teacher here to lead specialist training.
   student(town:FrontierTown) {
     const n=town.recruits
     if (n%2===0 || !this.schools.length) return
-    return this.schools[(n-1)/2 % this.schools.length]
+    const classNumber=(n-1)/2
+    const oath=this.heart.coronation?.kind
+    if(!oath||this.schools.length===1)return this.schools[classNumber%this.schools.length]
+    if(classNumber%3!==2)return oath
+    const guest=this.schools[1+Math.floor(classNumber/3)%(this.schools.length-1)]
+    if(this.b.game.tick-this.foundedAt<foundingSeason&&
+      !this.heart.homes.some(a=>a.town===town.id&&a.kind===guest))return oath
+    return guest
   }
 
   // Use first lives from the same roster that will later fill the army.
@@ -338,9 +349,10 @@ export class Journey implements JourneyView {
     if (this.founded) return this.seat
     const b = this.b, h = b.game.heroes[0]
     return b.frontier?.towns.find(p => {
-      const banner=p.id===this.seat&&this.envoy?.arrived&&this.heart.delegates.some(d=>dist2(h,d)<=106**2)
-      if ((!near(h, p)&&!banner) || !this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
-      if (p.id===this.seat && this.envoy?.arrived && p.owner===0 && b.frontier?.towns[this.envoy.from].owner===0) return true
+      const council=p.id===this.seat
+      if (council ? !this.envoy?.arrived || !chosen(this.heart.delegates,h) : !near(h,p)) return false
+      if (!this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
+      if (council) return p.owner===0 && b.frontier?.towns[this.envoy!.from].owner===0
       if (!this.offer(p)) return false
       if (p.site >= 0) return b.sites[p.site].owner === -1 && !b.wild.guarded(p.site)
       const wild = b.wilderness[p.wild]
@@ -353,11 +365,12 @@ export class Journey implements JourneyView {
     return !this.founded && h.hp > 0 && !h.back && this.town>=0
   }
 
-  found() {
+  found(expected?:number) {
     if (!this.canFound()) return false
     const b = this.b, g = b.game, t = b.teams[0]
     const town = b.frontier!.towns[this.town]
     if (town.id!==this.seat) {
+      if (expected!==undefined && expected!==-1) return false
       if (town.site>=0) b.land.occupy(town.site,0)
       else {
         const state=b.wilderness[town.wild]
@@ -377,7 +390,7 @@ export class Journey implements JourneyView {
       g.signal(town,'pledge')
       return true
     }
-    this.civilization.coronation()
+    if (!this.civilization.coronation(expected)) return false
     this.founded=true
     this.foundedAt=g.tick
     delete this.envoy
@@ -389,7 +402,18 @@ export class Journey implements JourneyView {
     const h = g.heroes[0]
     this.join({ x: h.x, y: h.y - 42 }, 'shield')
     this.join({ x: h.x, y: h.y + 42 }, 'archer')
-    for (const [i,kind] of this.schools.entries()) this.join({x:h.x+55,y:h.y+i*30-35},kind)
+    // The new guard embodies the oath. Nobody already serving changes jobs.
+    const oath=this.heart.coronation!.kind
+    const company:Kind[]=oath==='wolfRider'?['wolfRider','outrider','wolfRider']:
+      oath==='healer'?['healer','knight','healer']:
+      oath==='fireDrake'?['fireDrake','drakeGuard','fireDrake']:this.schools
+    for (const [i,kind] of company.entries()) this.join({x:h.x+55,y:h.y+i*30-35},kind)
+    // In the local three-oath encounter each ruler faces the same assault.
+    if(this.heart.trial==='oaths'){
+      h.hp=Math.min(h.hp,360)
+      for(let i=0;i<12;i++)this.unliving.spawn(i%5?'revenant':'giant',
+        {x:h.x+(i-5)*37,y:h.y+253+i%3*43},0)
+    }
     g.signal(h, 'crowned')
     b.survey[0].refresh(b, 0)
     return true

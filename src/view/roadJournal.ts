@@ -1,8 +1,13 @@
 import { MID, TILT, dist2, type Frame, type Vec } from '../game/model'
 import { PLEDGE_RADIUS } from '../game/journey'
 import {worldHint} from './worldRelics'
-import {assemblyHint,heartHint} from './heartArt'
+import {assemblyHint,heartHint,kingdomHint} from './heartArt'
+import {latestStory,royalSeal,storyLines,storySeal} from './kingdomStories'
 import {wealthHint} from './wealthArt'
+import {patrolArt} from './patrolArt'
+import {bellArt} from './bellArt'
+import {bellLabel} from './bellText'
+import {watchHint,watchSeal} from './patrolBook'
 import { bridgeAction, crossingHint } from './crossingFX'
 import { BANK } from '../game/atlas'
 import { councilHint, road, distance } from './trails'
@@ -19,17 +24,19 @@ import { kinHint, kinHorn } from './kinBook'
 import './roadJournal.css'
 
 import {arms} from './royalArms'
+import {markHeight} from './basinFX'
 
 // A town keeps its original buildings. Hang the company's colours by
 // the road so the founding story remains readable from the battlefield.
 function heraldry(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean){
   const j=f.basin!.journey!, towns=f.basin!.frontier!.towns
-  const armsKey=j.schools[0] as keyof typeof arms
+  const armsKey=(j.heart?.coronation?.kind??j.schools[0]) as keyof typeof arms
   const seal=arms[armsKey]
   if(!seal || !j.pledged.length)return
   const [silk,trim,motif]=seal
   for(const i of j.pledged){
     const town=towns[i], p=screen(town)
+    if(visibility(f,0,town)!==2)continue
     if(p.x < -330*z || p.x>innerWidth+330*z || p.y < -230*z || p.y>innerHeight+230*z)continue
     g.save()
     g.translate(Math.round(p.x-109*z),Math.round(p.y+87*z))
@@ -67,7 +74,7 @@ function heraldry(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:numbe
   g.restore()
 }
 
-function journal(f:Frame, trail?:string[]){
+function journal(f:Frame, trail?:string[],story?:string[],post?:string[]){
   const v=f.basin!, j=v.journey!, {towns,escape,news}=v.frontier!
   const seat=towns[j.town], name=seat?townName(seat):say('the old fort','旧要塞')
   const {dragon:d,regalia:r}=j
@@ -83,13 +90,19 @@ function journal(f:Frame, trail?:string[]){
     if(danger)return [call,steps>60?say('Leave the marked ground','离开标记区域'):say('Dodge out of the circle!','快闪出圆圈！')]
     if(!j.ready)return [call,say('Clear of the stampede','已离开践踏范围')]
   }
+  if(post)return post
+  const kingdom=kingdomHint(f)
+  if(kingdom)return kingdom
   if(j.founded && f.tick-j.foundedAt<270 && !j.wealth?.trial&&(!j.heart?.trial||j.heart.coronation))
     return [realmName(j),name+say(' crowns you sovereign','拥戴你为君主')]
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
   const oath=assemblyHint(f)
   if(oath)return oath
-  if(j.ready)return [name,j.seat===j.town?say('F   Accept the throne','F   加冕为王'):j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  if(j.ready&&j.seat!==j.town)return [name,j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  const council=councilHint(f)
+  if(council && dist2(f.heroes[0],towns[j.seat])<=360**2)return [townName(towns[j.seat]),council]
+  if(story)return story
   const world=worldHint(f)
   if(world)return world
   const heart=heartHint(f)
@@ -115,7 +128,7 @@ function journal(f:Frame, trail?:string[]){
   if(wagon?.escort){
     const e=wagon.escort,place=townName(towns[wagon.from])
     if(!e.lost && !e.saved)return [place,say('Escort or cut off the raiders','护送马车或拦截劫匪')]
-    if(e.lost && f.tick-e.lost<170)return [place,say('Orcs looted the wagon','马车遭到洗劫')]
+    if(e.lost && f.tick-e.lost<170)return [place,e.road?say('Raiders looted the wagon','劫匪洗劫了马车'):say('Orcs looted the wagon','马车遭到洗劫')]
     if(e.saved && f.tick-e.saved<260)return [place,e.helped?say('Wagon safe · Return to town','马车脱险 · 返回城镇'):say('The wagon got through','马车已脱险')]
   }
   const guard=v.creatures.find(m=>m.militia && dist2(f.heroes[0],m)<410**2)
@@ -127,8 +140,6 @@ function journal(f:Frame, trail?:string[]){
   if(legion)return legion
   const shelter=towns.find(t=>t.sanctuary && t.owner!==1 && !t.orcs && dist2(t,f.heroes[0])<235**2)
   if(shelter)return [say('Refugee sanctuary','难民医馆'),say('The families heal your army','获救的村民为部队疗伤')]
-  const council=councilHint(f)
-  if(council && dist2(f.heroes[0],towns[j.seat])<=PLEDGE_RADIUS**2)return [townName(towns[j.seat]),council]
   if(q?.stolen && q.mountain!==undefined && !q.crush && !f.heroes[0].horn && f.tick-q.stolen<330)return [say('You stole the war drum','夺取战鼓'),say('R calls Old Mountain · Dodge!','R 召唤巨象 · 快闪避！')]
   if(q?.spoils && dist2(q.spoils,f.heroes[0])<412**2)return [say('The drums fall silent','鼓声渐息'),say('Run over the drum to steal it','走近夺取战鼓')]
   if(d.stage==='carried')return [say('Dragon egg','龙蛋')+'  ·  '+Math.floor(d.heat*100)+'%',say('Keep moving · Fire warms it faster','持续奔跑 · 龙焰加速孵化')]
@@ -187,19 +198,32 @@ function journal(f:Frame, trail?:string[]){
 // Tuck travel news into the space the kingdom controls will occupy later.
 export class RoadJournal {
   private card:HTMLElement
+  private seal=''
   constructor(private hud:HTMLElement,host:HTMLElement){
-    host.insertAdjacentHTML('beforeend','<div id="road-note" role="status" hidden>'+pennant(0)+'<div><b></b><span></span></div></div>')
+    host.insertAdjacentHTML('beforeend','<div id="road-note" role="status" hidden><i>'+pennant(0)+'</i><div><b></b><span></span></div><button type="button" id="post-mara" hidden></button></div>')
     this.card=host.querySelector('#road-note')!
   }
   clear(){this.hud.classList.remove('roaming','alone','oath')}
   update(f:Frame, trail?:string[]){
-    const j=f.basin!.journey!, line=journal(f,trail)
+    const j=f.basin!.journey!,entry=latestStory(f)
+    const story=entry&&storyLines(f,entry),notice=watchHint(f),post=notice?.lines,line=journal(f,trail,story,post)
     this.hud.classList.toggle('roaming',!j.founded)
     this.hud.classList.toggle('alone',!j.founded && !j.followers)
     this.hud.classList.toggle('oath',j.ready)
     this.card.hidden=!line
     if(!line)return
     this.card.classList.toggle('raised',j.founded)
+    this.card.classList.toggle('story',line===story)
+    this.card.classList.toggle('watching',line===post)
+    this.card.classList.toggle('overrun',line===post&&!!notice?.lost)
+    const send=this.card.querySelector<HTMLButtonElement>('#post-mara')!
+    send.hidden=line!==post||!notice?.send
+    if(!send.hidden&&send.getAttribute('aria-label')!==line[1])send.setAttribute('aria-label',line[1])
+    const seal=line===post?watchSeal:entry&&story===line?storySeal(entry):royalSeal(f)
+    if(seal!==this.seal){
+      this.seal=seal
+      this.card.querySelector('i')!.innerHTML=seal||pennant(0)
+    }
     const [b,s]=this.card.querySelectorAll('b,span')
     if(b.textContent!==line[0])b.textContent=line[0]
     if(s.textContent!==line[1])s.textContent=line[1]
@@ -209,7 +233,14 @@ export class RoadJournal {
 export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,watching:boolean) {
   const v=f.basin!,j=v.journey!, t=v.frontier!, h=f.heroes[0]
   heraldry(g,f,screen,z,reduced)
+  patrolArt(g,f,screen,z,reduced)
+  bellArt(g,f,screen,z,reduced)
   const used:Vec[]=[]
+  // Keep names of nearby companions clear of the crown and oath crest.
+  if(!watching && j.founded && h.hp && !h.back && h.slot===-1){
+    const p=screen(h),lift=Math.max(markHeight(h,z),v.teams[0].legend?45*z:0)
+    used.push({x:p.x,y:p.y-lift-23},{x:p.x,y:p.y-lift-5})
+  }
   function name(at:Vec,text:string,color:string,offset=44){
     const p=screen(at),x=Math.round(p.x)
     let y=Math.round(p.y-offset*z)
@@ -222,6 +253,11 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   }
   g.save()
   g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  if(j.founded)for(const house of j.road?.bells??[]){
+    if(visibility(f,0,house)!==2)continue
+    const label=bellLabel(f,house,watching)
+    if(label)name(house,label,'#ffdf82',house.stage===1?90:129)
+  }
   const lever=bridgeAction(f)
   if(!watching&&lever)name({x:MID.x+(h.x<MID.x?-1:1)*(BANK+29),y:lever.y-58},lever.action,'#ffe488',72)
   const raid=j.road?.watch,bandit=raid?.thief??raid?.grab?.id
@@ -308,13 +344,13 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const cart=t.wagons.find(w=>w.flight)
     if(cart && !watching)name(cart,say('Refugees','难民'),'#ffe8ce',53)
   }
-  if(j.ready && !watching && !(j.seat===j.town&&j.heart?.delegates.length)){
+  if(j.ready && !watching && j.seat!==j.town){
     const site=t.towns[j.town]??j.home
     const p=screen(site),pulse=reduced?0:Math.sin(f.tick/16)
     g.strokeStyle='#fff3a0d9';g.lineWidth=2;g.setLineDash([7,7])
     g.beginPath();g.ellipse(p.x,p.y,PLEDGE_RADIUS*z,PLEDGE_RADIUS*TILT*z,0,0,Math.PI*2);g.stroke()
     g.setLineDash([])
-    name(h,j.seat===j.town?say('[F]  Accept the throne','[F]  加冕'):j.seat<0?say('[F]  Become lord','[F]  成为领主'):say('[F]  Unite towns','[F]  联合城镇'),'#fff294',69+3*pulse)
+    name(h,j.seat<0?say('[F]  Become lord','[F]  成为领主'):say('[F]  Unite towns','[F]  联合城镇'),'#fff294',69+3*pulse)
   }
   const drum=t.horde?.spoils, impact=t.horde?.charge??t.horde?.crush
   if(drum && visibility(f,0,drum)){

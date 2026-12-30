@@ -232,6 +232,22 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const assault = !focus && !spec.air ? breach : undefined
     const active = focus ?? (advance ? objective : original)
     if(b.journey && (b.journey.grove.move(u) || b.journey.iron.move(u)))continue
+    if(k==='wolfRider'&&b.journey&&!focus&&follow){
+      const escort=b.journey.civilization.gardens.escortGoal(u)
+      if(escort){
+        marks.delete(u)
+        const to=b.navigation.roam(u,escort),dx=to.x-u.x,dy=to.y-u.y
+        const distance=Math.hypot(dx,dy)
+        if(distance>2){
+          const speed=(u.slowedUntil??0)>g.tick?270:340
+          const scale=Math.min(1/dt,speed/distance)
+          u.dir=Math.atan2(dy,dx)
+          u.vx=dx*scale;u.vy=dy*scale
+          u.moving=true
+        }
+        continue
+      }
+    }
     if (!s && b.journey && !u.guard && !u.duty && !u.rotation && !segment?.scout &&
         (k==='wolfRider'||k==='outrider'||k==='giant'||k==='fireDrake')) {
       // Allow a flanking run while fighting. A recall or running away

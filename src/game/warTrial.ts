@@ -2,6 +2,7 @@ import {worldTrial,startWorld,type WorldTrial} from './worldTrial'
 import type { Battle } from './battle'
 import {heartTrial,type HeartTrial} from './heart'
 import {startHeart} from './heartTrial'
+import {startPatrol} from './patrolTrial'
 import {wealthTrial,type WealthTrial} from './wealth'
 import {roadTrial,type RoadTrial} from './crossing'
 import { wildPlaces } from './wilderness'
@@ -230,6 +231,7 @@ export function deployTrial(g:Battle,trial:Trial) {
   j.travelers.legacyTrial()
   if(heartTrial(trial))return startHeart(b,trial)
   if(wealthTrial(trial))return j.nations.trial(trial)
+  if(trial==='away'||trial==='pursuit'||trial==='bell')return startPatrol(b,trial)
   if(roadTrial(trial))return j.crossing.trial(trial)
   if(armyTrial(trial))return j.guilds.trial(trial)
   if(godTrial(trial))return j.gods.trial(trial)

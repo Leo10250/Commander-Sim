@@ -6,7 +6,7 @@ import { advanceWagon, placeWagon, roadLength, trunk } from './kingsRoad'
 import { MID, dist2, facing, type Vec } from './model'
 import type { Find } from './treasures'
 import type { Good } from './wealth'
-import type { WildGuard } from './wilderness'
+import { raiderCamp, withdraw, type Raider } from './raiders'
 
 export type Merchant = FrontierWagon & {
   id:number; name:string; tier:0|1|2|3; purse:number; sales:number; guards:number[]
@@ -23,7 +23,7 @@ export type PrincesView={
 }
 type Journey = {
   paid:number; accompanied:number; origin:number; crossed?:number; avoid?:number; dangerUntil:number
-  robbers:{body:Mob;guard:WildGuard}[]; thief?:{body:Mob;good:Good;from:number}
+  robbers:Raider[]; thief?:{body:Mob;good:Good;from:number}
 }
 
 const pos=(p:Vec)=>({x:p.x,y:p.y})
@@ -135,7 +135,10 @@ export class Princes {
     w.sales++
     w.purse+=price
     this.b.journey!.travelers.toll(dest,w)
-    if(t.crossed!==undefined)this.invest(t.crossed,this.towns[t.origin].culture)
+    if(t.crossed!==undefined){
+      this.invest(t.crossed,this.towns[t.origin].culture)
+      this.b.journey!.crossing.bells.delivery(t.crossed)
+    }
     if(w.contract!==undefined){
       if(t.accompanied>=96&&this.protected(w)){
         const gift=t.paid===0?keepsakes[w.id]:undefined
@@ -167,7 +170,7 @@ export class Princes {
   // outlaw remains missing from its garrison until it gets home alive.
   private hunt(w:Merchant,t:Journey,home:FrontierTown,staged=false){
     if(this.b.journey!.travelers.protects(home.id))return
-    if(this.tick<t.dangerUntil || t.robbers.length || home.owner!==-1 || !this.open(home))return
+    if(this.tick<t.dangerUntil || t.robbers.length || !raiderCamp(this.b,home) || !this.open(home))return
     if(this.b.wilderness[home.wild].guards<3)return
     const party=this.b.wild.muster(home.wild).filter(m=>m.kind==='raider'&&this.b.wild.free(m)).slice(staged?-2:-1)
     for(const [i,m] of party.entries()){
@@ -216,33 +219,28 @@ export class Princes {
       if(camp)this.hunt(w,t,camp)
     }
     let grab=false
-    t.robbers=t.robbers.filter(({body:m,guard},i)=>{
+    t.robbers=t.robbers.filter((raider,i)=>{
+      const {body:m,guard}=raider
       if(!m.hp)return false
       const home=this.towns.find(q=>q.wild===guard.place)!
       if(!b.wild.free(m)||j.war.held(m)||j.sky.held(m))return true
-      const safe=home.owner===-1&&!home.orcs&&!j.unliving.occupied(home)
-      if(!safe){
-        // If the thieves lose their home they can no longer fence the goods.
-        if(t.thief?.body===m)recover()
-        j.war.defend(m,guard,m,225,(p,s)=>this.walk(m,p,s))
-        return true
-      }
-      if(!w.good||w.wait||t.thief||j.travelers.protects(home.id)||this.tick-(w.underFire??0)>720){
-        if(dist2(m,home)>69**2)this.walk(m,home,155)
-        else if(b.wild.returnGuard(m,guard)){
-          if(t.thief?.body===m){
-            this.bourse.deliver(home.id,t.thief.good,t.thief.from)
-            j.travelers.loot(home)
-            t.thief=undefined
-            delete w.thief
-            if(!w.good&&!w.wait){
-              w.stopped=false
-              delete w.contract
-            }
+      if(raider.refuge!==undefined||!raiderCamp(b,home)||!w.good||w.wait||t.thief||
+          j.travelers.protects(home.id)||this.tick-(w.underFire??0)>720){
+        const dest=withdraw(b,raider,home,to=>this.walk(m,to,155),69)
+        if(dest==='moving')return true
+        if(t.thief?.body===m){
+          if(dest!=='escaped'){
+            this.bourse.deliver(dest.id,t.thief.good,t.thief.from)
+            j.travelers.loot(dest)
           }
-          return false
+          t.thief=undefined
+          delete w.thief
+          if(!w.good&&!w.wait){
+            w.stopped=false
+            delete w.contract
+          }
         }
-        return true
+        return false
       }
       if(i&&j.war.defend(m,guard,m,225,(p,s)=>this.walk(m,p,s)))return true
       if(dist2(m,w)>49**2||b.wild.sheltered(m,w)){

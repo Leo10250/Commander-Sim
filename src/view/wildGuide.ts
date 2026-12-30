@@ -74,6 +74,8 @@ export function wildReport(f:Frame,s:Side,i:number){
   const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
+  if (p.kind==='cache' && d.owner===1 && live && v.journey?.wealth?.riches.caches.some(q=>q.wild===i))return {
+    label:say('Raided chest','遭劫的宝箱'),benefit:say('Gear left behind','剩余装备'),note:say('Walk into the circle','进入光圈')}
   if (p.kind==='cache' && v.journey)return {
     label:d.owner===-1?say('Treasure chest','装备宝箱'):say('Chest opened','已开宝箱'),
     benefit:say('New gear · party aid · U to change equipment','获得装备 · 补给队伍 · 按 U 换装'),

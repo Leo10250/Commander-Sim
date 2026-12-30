@@ -30,6 +30,12 @@ export function travelersHint(f:Frame){
     if(crown.raised!==undefined&&f.tick-crown.raised<315&&dist2(h,v.parties[0])<510**2)
       return [title,say('Two towns acclaim Yara as the Wolf Queen','两地百姓拥雅拉为狼后')]
   }
+  const heir=v.marches.find(m=>!m.ruined&&m.inherited!==undefined&&f.tick-m.inherited<595&&
+    dist2(h,m)<475**2&&visibility(f,0,m)===2)
+  if(heir?.founder==='Yara'&&crown?.raised!==undefined&&crown.fallen===undefined)
+    return [say('Queen Yara · Free March','狼后雅拉 · 自由边城'),heir.master+say(' inherited the wolf lodge',' 接掌了狼舍')]
+  if(heir)return [heir.founder==='Yara'?say('Free March','自由边城'):say('Last Shield','坚盾骑士团'),
+    heir.master+say(' took over when the master fled',' 在师父撤离后接掌学堂')]
   const port=v.ports.find(q=>dist2(h,q)<510**2&&visibility(f,0,q)===2)
   if(port){
     const band=say('The Bandit Crown','绿林王冠')

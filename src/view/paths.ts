@@ -17,6 +17,8 @@ import { walkingRecord } from './walkingBook'
 import { harvestRecord } from './harvestBook'
 import { godRecord, godTrail } from './godBook'
 import { kinRecord, kinTrail } from './kinBook'
+import { royalSeal, storyBook, storySeal, storyTitle, unreadStory } from './kingdomStories'
+import {watchBook,watchSeal} from './patrolBook'
 import './paths.css'
 
 const colors={rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
@@ -73,6 +75,9 @@ export class Paths {
   private pinned?:string
   private hover=-1
   private readRumor=-1
+  private readAt=-1
+  private cover?:number
+  private seal=''
   private read=0
   private readShrines=0
   private readWorkshops=0
@@ -83,7 +88,7 @@ export class Paths {
   private painted=false
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
     host.insertAdjacentHTML('beforeend',`
-      <button id="paths-key" hidden>${icon('book')} <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
+      <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
@@ -180,12 +185,22 @@ export class Paths {
     const newShrine=(j.forgotten?.shrines.filter(s=>s.seen).length??0)>this.readShrines
     const newWorkshop=(j.diaspora?.houses.filter(q=>q.known).length??0)>this.readWorkshops
     const testimony=(j.history?.heard[0]?.id??-1)!==this.readRumor
-    const unread=testimony || newShrine || newWorkshop || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
+    const news=unreadStory(j.history,this.readAt)
+    const report=(j.posting?.watch?.notes[0]?.at??-1)>this.readAt
+    const seal=news?storySeal(news):report?watchSeal:royalSeal(f)
+    if(this.seal!==seal){
+      this.seal=seal
+      this.trigger.querySelector('i')!.innerHTML=seal||icon('book')
+    }
+    this.trigger.classList.toggle('story-ready',!!news||report)
+    const unread=!!news || report || testimony || newShrine || newWorkshop || j.discoveries.length>this.read || (banner!==undefined && banner>this.bannerAt)
     this.trigger.classList.toggle('unread',unread)
     const title=this.list[this.chosen]?.mark??(newShrine?say('New shrine','新神殿'):newWorkshop?say('New workshop','新工坊'):testimony?say('Word from the road','路上见闻'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
       j.discoveries.length?say('Choose a trail','选择踪迹'):say('Road to the throne','王者之路'))
     const node=this.trigger.querySelector('small')!
-    if(node.textContent!==title)node.textContent=title
+    const caption=news?storyTitle(news):report?say('Mara’s report','玛拉的战报'):title
+    if(node.textContent!==caption)node.textContent=caption
+    if(this.trigger.title!==caption)this.trigger.title=caption
   }
   show() {
     if(!this.f || this.open || !this.pause(true))return
@@ -193,9 +208,12 @@ export class Paths {
     this.book.hidden=false
     this.hud.classList.add('reading')
     this.list=tales(this.f,this.pinned)
+    const history=this.f.basin!.journey!.history
+    this.cover=(unreadStory(history,this.readAt)??history?.chapters?.[0])?.id
     this.fill()
     this.page()
     this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
+    this.readAt=this.f.tick
     this.read=this.f.basin!.journey!.discoveries.length
     this.readShrines=this.f.basin!.journey!.forgotten?.shrines.filter(s=>s.seen).length??0
     this.readWorkshops=this.f.basin!.journey!.diaspora?.houses.filter(q=>q.known).length??0
@@ -293,6 +311,15 @@ export class Paths {
     this.preview(-1)
   }
   key(key:string) {
+    if(!this.record&&(key==='KeyD'||key==='KeyS')){
+      const details=this.book.querySelector<HTMLDetailsElement>(key==='KeyD'?'.watch-book details':'.story-book details')
+      if(details){
+        details.open=!details.open
+        if(details.open)details.scrollIntoView({block:'start'})
+        else details.parentElement!.scrollIntoView({block:'start'})
+      }
+      return
+    }
     if(key==='KeyW')return this.page('wealth')
     if(key==='KeyL')return this.page('legion')
     if(key==='KeyK')return this.page('walking')
@@ -320,6 +347,11 @@ export class Paths {
       const page=this.book.querySelector<HTMLElement>('.legion-record')!
       if(key==='ArrowDown'||key==='ArrowUp'||key==='PageDown'||key==='PageUp')
         page.scrollTop+=(key.endsWith('Up')?-1:1)*(key.startsWith('Page')?page.clientHeight*.85:80)
+      return
+    }
+    if(key==='PageDown'||key==='PageUp'){
+      const list=this.book.querySelector('section')!
+      list.scrollTop+=list.clientHeight*(key==='PageUp'?-.85:.85)
       return
     }
     if((key==='ArrowLeft'||key==='ArrowRight')&&this.f?.basin?.journey?.history?.heard.length)
@@ -385,7 +417,8 @@ export class Paths {
     const section=this.book.querySelector('section')!
     section.dataset.count=String(Math.min(9,this.list.length+(j.history&&j.history.heard.length>1?1:0)))
     section.scrollTop=0
-    section.innerHTML=this.pages.map((path,i)=>{
+    const dispatches=watchBook(f),stories=storyBook(f,this.cover)
+    section.innerHTML=(j.posting?.watch?dispatches+stories:stories+dispatches)+this.pages.map((path,i)=>{
       const reports=j.history?.heard??[]
       const pages=path.kind==='rumor'&&reports.length>1?
         '<div class="memory-turn"><button data-turn="-1">‹ '+say('Newer','较新')+'</button><span>'+
@@ -393,9 +426,10 @@ export class Paths {
         '</span><button data-turn="1">'+say('Older','较早')+' ›</button></div>':''
       const d=path.place && distance(road(f.heroes[0],path.place,v.freeze,v.journey?.walking?.breaches))
       const selected=i===this.chosen&&path.target===this.pinned
+      const description=this.cover!==undefined&&path.target==='rumor'+this.cover?say('Follow the trail back to the scene.','追踪线索，重返故事发生的地方。'):path.story
       const status=selected?say('Untrack','取消'):d!==undefined?say('Track','追踪')+' · '+d:path.status
       return `<button style="--ink:${colors[path.kind]}" data-route="${i}" data-story="${path.kind}" ${path.place?'':'disabled'} aria-pressed="${selected}">
-        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${path.story}</small></span><b>${path.place&&i<9?'<kbd>'+(i+1)+'</kbd> ':''}${status}</b></button>${pages}`
+        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${description}</small></span><b>${path.place&&i<9?'<kbd>'+(i+1)+'</kbd> ':''}${status}</b></button>${pages}`
     }).join('')+(this.list.length<=2?frontispiece():'')
     this.book.querySelector('footer div')!.innerHTML=companions.length?companions.map(c=>{
       const gift=c.gift==='oath'?say('Healing ward','治疗结界'):c.gift==='volley'?say('Arrow rain','箭雨'):say('Chain lightning','连锁闪电')
@@ -409,7 +443,7 @@ export class Paths {
       return `<span class="companion${left?' wounded':''}"><b>${c.name}</b> ${title}<small>${detail}</small><i style="--hp:${pct}%"></i></span>`
     }).join(''):say('Fight alongside travelers to win companions.','与旅人并肩作战，赢得他们的追随。')
     const towns=j.pledged.map(id=>townName(v.frontier!.towns[id]))
-    const rule=j.founded?towns.length+say(' towns',' 座城镇'):towns.length?towns.join(' · '):say('No towns yet','尚无领地')
+    const rule=j.founded?towns.length+say(towns.length===1?' town':' towns',' 座城镇'):towns.length?towns.join(' · '):say('No towns yet','尚无领地')
     const legacy=j.schools.length?j.schools.map(k=>t(k)).join(' · '):
       say('Unite two towns and teach them a new way to fight.','联合两座城镇，并传授新的战斗方式。')
     this.book.querySelector('aside')!.innerHTML='<b>'+rule+'</b><small>'+legacy+'</small>'
@@ -475,6 +509,20 @@ export class Paths {
     }
     const r=j.regalia
     if(dest)caption(dest,pages[active].mark,colors[pages[active].kind])
+    const watch=j.posting?.watch
+    if(watch&&visibility(f,0,watch)){
+      const px=x(watch),py=y(watch),color=watch.ended===undefined?'#8cffe0':'#e7bc95'
+      pins.push({x:px,y:py})
+      g.fillStyle='#0e172e'
+      g.fillRect(px-3,py-22,6,25)
+      g.fillRect(px-3,py-22,20,14)
+      g.fillStyle=color
+      g.fillRect(px-1,py-20,2,22)
+      g.fillRect(px+1,py-20,14,10)
+      g.fillStyle='#1d5968'
+      g.fillRect(px+6,py-17,4,4)
+      caption(watch,watch.ended===undefined?say('Mara’s watch','玛拉守桥'):say('Old watch','旧哨所'),color)
+    }
     if(j.discoveries.includes('blades') && r.rivalPosition && r.holder==='king'){
       const p=r.rivalPosition
       g.setLineDash([4,5]);g.lineWidth=2;g.strokeStyle='#e9c7ffb0'

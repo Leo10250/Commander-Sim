@@ -1,7 +1,8 @@
 import {dist2,MID,TILT,type Frame,type Vec} from '../game/model'
 import {BANK} from '../game/atlas'
 import type {Garden,Medic} from '../game/orchardCrown'
-import type {Culture} from '../game/frontier'
+import {wagonPosition,type Culture} from '../game/frontier'
+import {medicName} from '../game/mira'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
 import {canvas,oval,rect,stamp,type Brush} from './art'
@@ -322,6 +323,51 @@ function title(g:Brush,a:Vec,y:number,label:string){
   g.fillText(label,a.x,a.y*TILT-y)
   g.restore()
 }
+
+function apprentice(g:Brush,f:Frame,t:number){
+  const b=f.basin!,m=b.journey!.heart!.mira,road=b.frontier!
+  if((m.stage!=='wagon'&&m.stage!=='apprentice')||visibility(f,0,m)!==2)return
+  const riding=m.stage==='wagon'
+  let at:Vec=m,walk=m.moving?t*.19:0,name=say('Mira','米拉')
+  if(riding){
+    const cart=road.wagons.find(w=>w.flight&&w.from===m.from&&w.to===m.town&&dist2(w,m)<1)
+    if(!cart)return
+    const p=wagonPosition(cart,road.towns[cart.to],f.tick)
+    at={x:p.x+22,y:p.y+13}
+    walk=cart.stopped?0:t*.13
+  }else name+=m.trained!==undefined&&m.moving?say(' · To the garden',' · 前往医圃'):say(' · Apprentice',' · 学徒')
+  g.save()
+  g.translate(at.x,at.y*TILT)
+  const scale=riding?1.48:1.85
+  g.scale(scale,scale)
+  oval(g,shade,0,0,8,3)
+  worker(g,0,0,walk,m.trained!==undefined)
+  if(!riding&&!m.moving){
+    rect(g,p.b,6,-5,14,6)
+    rect(g,p.y,6,-5,14,1)
+    stamp(g,['..l.','ksyk','krrk','.kk.'],7,-9,p)
+    if(m.lessons)stamp(g,['.ww.','khhk','khhk','.kk.'],14,-9,p)
+  }
+  g.restore()
+  title(g,at,riding?31:43,name)
+}
+
+function handoff(g:Brush,m:Medic,f:Frame,quiet:boolean){
+  const wolf=m.relay
+  if(!wolf||visibility(f,0,wolf)!==2)return
+  const light=quiet ? .5 : ((f.tick-wolf.at)%30)/30
+  g.save()
+  for(let i=0;i<=24;i++){
+    const u=i/24
+    const x=m.x+(wolf.x-m.x)*u,y=(m.y+(wolf.y-m.y)*u)*TILT-17-27*sin(u*PI)
+    const hot=Math.abs(light-u)<.11
+    rect(g,hot?'#ffffa96b':'#ffcd595c',x-4,y-4,8,8)
+    rect(g,hot?p.w:p.g,x-2,y-2,4,4)
+    if(i===Math.round(24*light))stamp(g,sign,x-4,y-4,p)
+  }
+  g.restore()
+}
+
 export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const b=f.basin!,heart=b.journey!.heart!,v=heart.gardens,t=quiet?0:time
   freeze(g,f,quiet)
@@ -349,20 +395,11 @@ export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       g.restore()
     }
   }
-  const first=b.frontier!.wagons.find(w=>w.flight&&w.ford===undefined)
-  if(first&&!heart.trial&&visibility(f,0,first)===2&&!(first.load<4)&&!heart.homes.some(h=>h.name==='Mira')){
-    const point={x:first.x+18,y:first.y+8}
-    g.save()
-    g.translate(point.x,point.y*TILT)
-    g.scale(1.45,1.45)
-    worker(g,0,0,first.stopped?0:t*.13)
-    g.restore()
-    title(g,point,33,'Mira')
-  }
+  apprentice(g,f,t)
   for(const m of v.teams){
     const h=heart.homes.find(k=>k.town===m.town&&k.kind==='healer')
     if(!h||visibility(f,0,m)!==2)continue
-    const active=m.call||m.carrying!==undefined
+    const active=m.call||m.carrying!==undefined||m.relay
     if(m.call&&visibility(f,0,m.call)===2){
       g.save()
       g.translate(m.call.x,m.call.y*TILT)
@@ -372,7 +409,10 @@ export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       g.restore()
     }
     team(g,m,t)
-    if(active||dist2(m,f.heroes[0])<260**2)title(g,m,m.lantern?66:49,h.name)
+    if(m.relay)handoff(g,m,f,quiet)
+    const name=medicName(h,heart.mira)
+    if(active||name==='Mira'||dist2(m,f.heroes[0])<260**2)
+      title(g,m,m.lantern?66:49,name==='Mira'?say('Mira · Medic','米拉 · 救护员'):name)
   }
   const r=v.report
   if(!r||visibility(f,0,r)!==2||quiet||f.tick-r.at>=76||r.what==='hurt'||r.what==='crossing')return
@@ -403,8 +443,9 @@ export function orchardHint(f:Frame):string[]|undefined{
   const h=(town:number)=>heart.homes.find(k=>k.kind==='healer'&&k.town===town)
   for(const m of v.teams){
     if(dist2(m,hero)>540**2||visibility(f,0,m)!==2)continue
-    const name=h(m.town)?.name
-    if(!name)continue
+    const home=h(m.town)
+    if(!home)continue
+    const name=medicName(home,heart.mira)
     if(m.quiver)return [name+' · '+say('The last quiver','最后的冰箭'),say('The fletcher is opening an ice road','制箭师正要冻结河道')]
     if(m.call||m.carrying!==undefined)return [
       name+' · '+(m.lantern?say('Lantern Wolves','提灯狼骑'):say('Rescue party','救援队')),
@@ -412,7 +453,7 @@ export function orchardHint(f:Frame):string[]|undefined{
         m.carrying!==undefined?say('Bringing the wounded home','护送伤员回家'):say('Racing to a fallen soldier','赶往伤员身边')]
   }
   const r=v.report
-  if(r&&f.tick-r.at<194&&dist2(r,hero)<550**2){
+  if(r&&visibility(f,0,r)===2&&f.tick-r.at<194&&dist2(r,hero)<550**2){
     const note={
       crossing:say('The bridge is out. Relief is coming.','桥已断，救援队正在赶来'),
       ward:say('A field hospital opens on the bank','河岸野战医院开张'),
@@ -421,7 +462,8 @@ export function orchardHint(f:Frame):string[]|undefined{
       heal:say('Orchard medicine restores the wounded','果园药剂治愈了伤员'),
       hurt:say('The rescue team is under attack!','救援队遇袭！')
     }
-    return [h(r.town)?.name??say('Sanctuary','庇护所'),note[r.what]]
+    const home=h(r.town)
+    return [home?medicName(home,heart.mira):say('Sanctuary','庇护所'),note[r.what]]
   }
   const garden=v.gardens.find(q=>dist2(q,hero)<170**2)
   if(garden){

@@ -12,10 +12,11 @@ import {wildPlaces} from './wilderness'
 import type {WorldTrial} from './worldTrial'
 
 export type RelicId='glacier'|'sunfall'|'phoenix'
-type Holder='vault'|'you'|'ground'|'courier'|'hunter'|'merchant'|'raider'|'captain'|'fallen'|'medic'|'hearse'|'knight'|'ally'
+type Holder='vault'|'you'|'ground'|'courier'|'enemy'|'hunter'|'merchant'|'raider'|'captain'|'fallen'|'medic'|'hearse'|'knight'|'ally'
 type Past={holder:Holder;name:string;at:number}
 export type Legacy=Past & Vec & {
   id:RelicId;past:Past[];serial?:number;mob?:number;merchant?:number;tainted?:boolean
+  enemy?:{slot:number;serial:number}
   draw?:{at:number;ends:Vec[];ang:number};shot?:{at:number;source:Vec;ends:Vec[]}
   ready:number;transfer?:Vec
 }
@@ -57,12 +58,13 @@ export class Relics {
     else delete r.transfer
     if(old==='you'&&this.j.hoard.worn[slotOf(r.id)]===r.id)this.j.treasures.equip(slotOf(r.id),null)
     if(old==='you'&&this.j.hoard.latest?.items.includes(r.id))delete this.j.hoard.latest
-    if(r.name&&r.name!==name||old==='you') {
-      if(r.past.at(-1)?.name!==r.name)r.past.push({name:r.name,holder:old,at:r.at})
+    if(r.name&&r.name!==name||old==='you'||old==='enemy') {
+      if(r.past.at(-1)?.name!==r.name||r.past.at(-1)?.holder!==old)r.past.push({name:r.name,holder:old,at:r.at})
       if(r.past.length>7)r.past.shift()
     }
     delete r.draw
     delete r.mob
+    delete r.enemy
     delete r.merchant
     if(holder==='you'||holder==='ground')delete r.serial
     if(holder==='knight')r.tainted=true
@@ -75,6 +77,27 @@ export class Relics {
   acquired(id:Find,p:Vec){
     const r=this.item(id)
     if(r)this.change(r,'you',p,'')
+  }
+  // A rival's roster can reuse the same serial as one of our companions.
+  // Track the actual life, including a soldier under direct control.
+  private rival(r:Legacy){
+    if(!r.enemy)return
+    const {slot,serial}=r.enemy,h=this.b.game.heroes[1]
+    if(slot<0)return h.life===serial&&h.slot<0?h:undefined
+    const u=this.b.units(1)[slot]
+    if(u?.serial===serial)return h.slot===slot?h:u
+  }
+  secure(id:Find,finder:Infantry|Fighter,chest:Vec){
+    const r=this.item(id)
+    if(!r)return false
+    if(r.holder!=='vault')return true
+    if(finder.side){
+      this.change(r,'enemy',finder,'')
+      const slot=finder.slot
+      r.enemy={slot,serial:slot<0?this.b.game.heroes[1].life:this.b.units(1)[slot].serial}
+      this.j.chronicle.tell(chest,'Rival troops took a relic from this chest. Defeat the bearer to recover it.','敌军拿走了宝箱中的神器。击败携带者即可取回。')
+    }else if('formation' in finder)this.carry(r,finder)
+    return true
   }
   use(){
     const h=this.hero,r=loose(this.view,h)
@@ -113,6 +136,10 @@ export class Relics {
     }
   }
   loss(u:Infantry){
+    for(const r of this.objects){
+      if(u.side?r.enemy?.serial===u.serial&&r.enemy.slot===u.slot:r.holder==='courier'&&r.serial===u.serial)
+        this.change(r,'ground',u,'')
+    }
     if(u.side)return
     const items=this.objects.filter(r=>r.serial===u.serial&&r.holder==='captain')
     if(!items.length)return
@@ -161,16 +188,20 @@ export class Relics {
     this.missing.delete(s)
     this.change(r,'ground',r,'')
   }
-  rebirth(u:Infantry){
+  rebirth(u:Infantry|Fighter){
     const plate=this.view.plate,v=this.j.hoard
-    if(plate.serial!==u.serial||plate.holder!=='captain'||this.now<v.rebirth)return false
+    if(this.now<v.rebirth)return false
+    if(u.side){
+      if(this.rival(plate)!==u)return false
+    }else if(!('formation' in u)||plate.serial!==u.serial||plate.holder!=='captain')return false
     v.rebirth=this.now+3600
-    u.hp=TYPES[u.kind].hp
-    u.coveredUntil=this.now+130
+    u.hp=u.kind?TYPES[u.kind].hp:240
+    if('formation' in u)u.coveredUntil=this.now+130
+    else u.invuln=2
     v.casts.push({id:'phoenix',from:xy(u),to:[],radius:205,at:this.now})
-    for(const m of this.b.creatures)if(m.hp&&!m.militia?.friendly&&dist2(u,m)<205**2)
+    if(!u.side&&'formation' in u)for(const m of this.b.creatures)if(m.hp&&!m.militia?.friendly&&dist2(u,m)<205**2)
       this.b.wild.damage(m,195,0,true,false,u)
-    this.b.game.emit('cleave',0,u)
+    this.b.game.emit('cleave',u.side,u)
     return true
   }
   shipment(w:Merchant){
@@ -306,22 +337,26 @@ export class Relics {
       !TYPES[u.kind].major&&dist2(u,r)<104**2&&!b.blocked(u,r,0))
     if(!band.length)return
     const bearer=band.find(u=>this.objects.some(a=>a.holder==='captain'&&a.serial===u.serial))??band[0]
+    this.carry(r,bearer)
+  }
+  private carry(r:Legacy,bearer:Infantry){
     const v=this.j.legion.view
     const name=this.f.view.comrades?.[bearer.slot]??(v?.captain===bearer.slot?v.name:undefined)
     this.change(r,'courier',bearer,name??'')
     r.serial=bearer.serial
-    this.j.chronicle.tell(r,'Your company secured a fallen relic. Recall them or meet them on the road.','小队拾获了一件神器。召回他们，或在路上与他们会合。')
+    this.j.chronicle.tell(r,'Your company secured a relic. Recall them or meet them on the road.','小队拾获了一件神器。召回他们，或在路上与他们会合。')
   }
   private escort(r:Legacy){
     const u=this.b.units(0).find(u=>u.serial===r.serial),h=this.hero
-    if(!u||!u.hp||u.captive){
-      this.change(r,'ground',r,'')
+    const body=u&&h.slot===u.slot?h:u
+    if(!u||!body?.hp||u.captive){
+      this.change(r,'ground',body??r,'')
       return
     }
-    Object.assign(r,xy(u))
-    if(!h.hp||h.back||h.slot>=0||dist2(h,u)>121**2||this.b.blocked(u,h,0))return
-    this.j.chronicle.tell(r,'Your company brought back a relic from the battlefield.','小队从战场带回了一件神器。')
-    this.j.treasures.recover(r.id,xy(u))
+    Object.assign(r,xy(body))
+    if(!h.hp||h.back||h.slot>=0||dist2(h,body)>121**2||this.b.blocked(body,h,0))return
+    this.j.chronicle.tell(r,'Your company brought back a relic. Press U to equip it.','小队带回了一件神器。按 U 装备。')
+    this.j.treasures.recover(r.id,xy(body),false)
     this.b.game.emit('horn',0,h)
   }
   private update(r:Legacy){
@@ -331,7 +366,11 @@ export class Relics {
     if(r.holder==='courier')return this.escort(r)
     if(r.holder==='you'){Object.assign(r,xy(this.hero));return}
     let body:Body|undefined
-    if(r.serial!==undefined)body=this.follow(r)
+    if(r.holder==='enemy'){
+      body=this.rival(r)
+      if(!body?.hp||'captive' in body&&body.captive)return this.change(r,'ground',body??r,'')
+      Object.assign(r,xy(body))
+    }else if(r.serial!==undefined)body=this.follow(r)
     else if(r.merchant!==undefined){
       const w=this.merchants[r.merchant]
       if(w)Object.assign(r,xy(w))

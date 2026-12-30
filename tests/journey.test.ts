@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
-import { defaultPlan } from '../src/game/content'
+import { defaultPlan, kindIndex } from '../src/game/content'
 import { choices, worksOrder } from '../src/game/map'
 import { CAMPS, dist2, neutral } from '../src/game/model'
 import { cleanInput, pack, unpackSolo } from '../src/game/wire'
@@ -41,10 +41,10 @@ test('The escort joins on the road. Redwake and Ashwick must both pledge before 
     expect: { action: 'rally', target: -1, serial: 0, raised: 0 } }, true)!)
   for (let i = 0; i < 8; i++) g.advance()
   assert.equal(town.owner, -1)
-  const claim=()=>{
+  const claim=(target=-1)=>{
     assert.ok(frame().basin!.journey!.ready)
     g.input(0, cleanInput({ ...neutral(), interact: true,
-      expect: {action:'rally',target:-1,serial:0,raised:0} },true)!)
+      expect: {action:'rally',target,serial:0,raised:0} },true)!)
     for(let i=0;i<12;i++)g.advance()
   }
   const home=world.towns[0]
@@ -76,7 +76,11 @@ test('The escort joins on the road. Redwake and Ashwick must both pledge before 
   Object.assign(h,{x:home.x,y:home.y})
   assert.equal(b.journey!.ready,false)
   for(let i=0;i<900 && !b.journey!.envoy?.arrived;i++)g.advance()
-  claim()
+  assert.equal(b.journey!.ready,false)
+  for(let i=0;i<6;i++)g.advance()
+  const banner=b.journey!.heart.delegates.find(d=>d.kind==='wolfRider')!
+  Object.assign(h,{x:banner.x,y:banner.y})
+  claim(kindIndex.wolfRider)
   assert.equal(frame().basin!.journey!.founded, true)
   assert.equal(towerAvailable(), true)
   assert.ok(b.units(0).some(u=>u.hp && u.kind==='wolfRider'))

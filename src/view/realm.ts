@@ -263,10 +263,14 @@ export class Realm {
     this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
     const heart=f.basin!.journey?.heart
     const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
-      const craft=a.kind==='wolfRider'?say('Lodge','猎屋'):a.kind==='fireDrake'?say('Roost','龙巢'):
+      const craft=a.lantern?say('Lantern Wolves','提灯狼骑'):
+        a.kind==='wolfRider'?say('Lodge','猎屋'):a.kind==='fireDrake'?say('Roost','龙巢'):
         a.kind==='healer'?say('Infirmary','医馆'):unitName(a.kind)
       const lineage=a.student?a.name+' → '+a.student:a.mentor?a.mentor+' → '+a.name:a.name
-      return craft+' · '+lineage
+      const m=heart.mira
+      const fieldMedic=a.kind==='healer'&&m.stage==='medic'&&m.town===q.id&&a.name!==m.name&&
+        a.student!==m.name&&visibility(f,0,m)===2
+      return craft+' · '+lineage+(fieldMedic?say(' + Mira',' + 米拉'):'')
     }):[]
     const fletcher=heart?.fletchers.find(a=>a.town===q.id)
     if(fletcher&&visibility(f,0,q)===2)masters.push(say('Winterglass','冰箭')+' · '+fletcher.name)

@@ -101,12 +101,19 @@ test('An unattended wagon is plundered. Recover the dropped medicine to earn a s
 })
 
 test('An advance guard can open the road before the wagon leaves',()=>{
-  const {g,b,j,front,step}=adventure()
+  const {g,b,j,h,front,step}=adventure()
   deployTrial(g,'orchard')
   step(60)
   const w=front.wagons.find(w=>w.escort)!,e=w.escort!
   assert.ok(w.stopped && e.hunters.length===2)
-  for(const m of b.creatures.filter(m=>e.hunters.includes(m.id)))b.wild.damage(m,1200,0,true,true)
+  // The road curves past the starting position. Keep the ruler at the
+  // far end so only the advance guard can earn credit for the rescue.
+  const refuge=front.towns[w.to]
+  Object.assign(h,{x:refuge.x,y:refuge.y})
+  const archer=b.units(0).find(u=>u.hp&&u.kind==='archer')!
+  assert.ok(archer)
+  for(const m of b.creatures.filter(m=>e.hunters.includes(m.id)))b.wild.damage(m,1200,0,true,false,archer)
+  assert.ok(e.intercepted)
   step(510)
   assert.ok(!e.close && e.helped && e.integrity===100)
   assert.ok(j.offers.includes(w.from))

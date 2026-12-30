@@ -13,6 +13,7 @@ import { canvas } from './art'
 import { squadState } from './squadHud'
 import { say } from './insight'
 import { frontierArt, frontierFlags } from './frontierArt'
+import { townOath } from './oathArt'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -76,11 +77,14 @@ export class Front {
     }
     for(const s of SIDES)house(CAMPS[s],'capital',s,v.teams[s].era)
     for(const town of v.frontier?.towns??[])if(inView(town)){
-      const at=screen(town), art=frontierArt(town,f.tick,reduced)
+      const sight=visibility(f,0,town)
+      if(!sight)continue
+      const oath=sight===2?townOath(town,v.journey?.heart?.coronation?.kind):undefined
+      const at=screen(town), art=frontierArt(town,f.tick,reduced||sight<2,oath)
       g.save()
       g.translate(at.x,at.y)
       g.drawImage(art,-art.width/2,-art.height/2)
-      frontierFlags(g,town,f.tick,reduced)
+      frontierFlags(g,town,f.tick,reduced||sight<2,oath)
       g.restore()
     }
     for(const [i,site] of v.sites.entries()) {

@@ -10,11 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**V-D — A World Without You**. In a solo adventure, travelers can rescue families, found an order or earn a crown. Winterglass, Sunfall and Phoenix Plate can change hands. Companies can bring lost relics home, and a fallen officer can turn your own weapon against you. Follow witnesses and visit the ruins they leave behind.
+**Experiment 4 — The Ordinary World**. In a generated adventure, completed trade journeys stock a Bell House at the crossing. With enough traffic or new settlers, it sends help to Mara’s wounded watch. Families she escorted to safety can send a runner back across that same bridge.
 
-- **Leo’s feedback** — Let places and people lead lives of their own. Connect the existing systems and let players discover what happened on the road.
-- **Try it** — In the local war build, open `/?world=lost`. Watch the hearse, then replay and press **F** immediately to repair the bridge. Compare the last quiver and lantern wolves. In Mara’s Watch, hold **1** to call the company home after the fight. Use **U** beside an officer to lend gear and **P** to follow a witness’s last sighting.
-- **Open question** — When you return to a place, can you work out who changed it and find a reason to go after them?
+- **Leo’s feedback** — Try each experiment in ordinary adventures as well as at King’s Crossing. Make the consequences clear before opening Mara’s report.
+- **Try it** — Open `/?road=bell` for a crossing with one pack. Press **R** to call the runner to you, or **Shift + F** to post Mara and leave the pack for her wounded guards. Fight inside the gold ring for five seconds of protection.
+- **Open question** — When the people Mara saved buy her a few more seconds, do you turn back to fight alongside her?
 
 ## Play locally
 

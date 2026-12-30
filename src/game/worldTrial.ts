@@ -4,13 +4,35 @@ import {startLastCrossing} from './lastCrossing'
 import {ground} from './raids'
 import {MID} from './model'
 import {trunk} from './kingsRoad'
+import {wildPlaces} from './wilderness'
 
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
-export type WorldTrial=typeof worldStarts[number]
-export const worldTrial=(id:string|null):id is WorldTrial=>worldStarts.some(k=>k===id)
+export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'
+export const worldTrial=(id:string|null):id is WorldTrial=>id==='courier'||id==='succession'||worldStarts.some(k=>k===id)
+
+export function rescueEscort(b:Basin){
+  const f=b.frontier!,flight=f.view.escape!,h=b.game.heroes[0]
+  for(const m of b.creatures)if(flight.foes.includes(m.id)){
+    f.roadsfolk!.aid(m,0)
+    m.hp=0
+  }
+  const here={x:h.x,y:h.y}
+  Object.assign(h,{x:flight.wagon.x,y:flight.wagon.y})
+  f.roadsfolk!.advance()
+  Object.assign(h,here)
+  return f.view.fellowship!
+}
 
 export function startWorld(b:Basin,mode:WorldTrial){
   const j=b.journey!,h=b.game.heroes[0]
+  // Look in on the normal seed 903 adventure. Only the player's starting
+  // position changes. The succession and coronation still have to happen.
+  if(mode==='succession'){
+    const town=b.frontier!.towns[j.wanderers.parties[0].home]
+    Object.assign(h,ground(b,{x:town.x-112,y:town.y-146}))
+    b.survey[0].refresh(b,0)
+    return
+  }
   j.relic.trial=mode
   // Staged loans start with the same collection record as a handoff in U.
   if(['lost','iceRescue','wolfRescue','five','patrol'].includes(mode))j.treasures.award('glacier',h)
@@ -22,7 +44,14 @@ export function startWorld(b:Basin,mode:WorldTrial){
   if(mode==='lost'||mode==='iceRescue'||mode==='wolfRescue')startLastCrossing(b,mode)
   else if(mode==='exileRoad'||mode==='order'||mode==='freeport'||mode==='secondCrown')j.travelers.trial(mode)
   else if(mode==='echoes'||mode==='bones')j.chronicle.trial(mode)
-  else if(mode==='seeker')j.relics.seek(true)
+  else if(mode==='courier'){
+    const chest=wildPlaces().find((p,i)=>p.kind==='cache'&&j.treasures.cache(i).includes('glacier'))!
+    const party=rescueEscort(b)
+    Object.assign(h,ground(b,{x:chest.x-498,y:chest.y+125}),{dir:0})
+    for(const c of party)Object.assign(b.units(0)[c.index],
+      ground(b,{x:h.x+(c.name==='Mara'?94:34),y:h.y-42-c.index*42}))
+    sendFieldOrder(b,0,party.map(c=>c.index),{x:chest.x,y:chest.y,mission:'guard',site:-1,post:-1})
+  }else if(mode==='seeker')j.relics.seek(true)
   else if(mode==='highway'){
     j.nations.princes.trial('prince')
     j.relics.shipment(j.wealth.princes.merchants[0])
@@ -50,17 +79,8 @@ export function startWorld(b:Basin,mode:WorldTrial){
     if(mode==='patrol'){
       // The escort has already joined. They take this same posting if
       // the player selects them with Tab in an ordinary expedition.
-      const f=b.frontier!,flight=f.view.escape!
-      for(const m of b.creatures)if(flight.foes.includes(m.id)){
-        f.roadsfolk!.aid(m,0)
-        m.hp=0
-      }
-      const here={x:h.x,y:h.y}
-      Object.assign(h,{x:flight.wagon.x,y:flight.wagon.y})
-      f.roadsfolk!.advance()
-      Object.assign(h,here)
       const slots=[1,2]
-      for(const c of f.view.fellowship!){
+      for(const c of rescueEscort(b)){
         const u=b.units(0)[c.index]
         Object.assign(u,at(137,c.index*32-105))
         slots.push(u.slot)

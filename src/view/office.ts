@@ -976,16 +976,21 @@ export class Office {
       : q
         ? say('Gathering at pier', '正在码头集结')
         : join(
-            plan.travel ? say('Gather ~', '集结约 ') + plan.travel + t('sec') : say('Gather', '集结'),
+            plan.travel === 0 && !plan.reason
+              ? say('Ready to board', '可以登船')
+              : plan.travel ? say('Gather ~', '集结约 ') + plan.travel + t('sec') : say('Gather', '集结'),
             FERRY_TIME + t('sec') + say(' crossing', '渡河'),
           )
-    const raid = say('Ferry raid', '渡河突袭')
+    const order = goal ? say('Ferry raid', '渡河突袭') : say('Guard landing', '驻守对岸')
     const targetName = goal ? t(goal.kind) : say('Guard', '守住落点')
     const route = `<div class="sail-route"><div>${art('ferry', era, s)}${landing}</div><b>→</b><div>${art(goal?.kind ?? 'outpost', 0, goal?.owner ?? s)}${targetName}</div></div>`
     const action = goal
       ? say('Raid ', '突袭') + siteTag(f, goal.site) + ' · ' + targetName
       : say('Defend the far bank', '登陆后守住对岸')
-    desc = `<b>${join(raid, n > 0 && (q ? say('Party ', '小队 ') : say('Est. party ', '预计小队 ')) + n)}</b>${route}<span>${join(action, !q && trip)}</span><span>${say('Hold the ferry until boarding ends', '登船结束前须守住渡口')}</span>`
+    const note = goal
+      ? say('Hold the ferry and keep the target in sight until departure', '出发前守住渡口并保持目标在视野内')
+      : say('Hold the ferry until boarding ends', '登船结束前须守住渡口')
+    desc = `<b>${join(order, n > 0 && (q ? say('Party ', '小队 ') : say('Est. party ', '预计小队 ')) + n)}</b>${route}<span>${join(action, !q && trip)}</span><span>${note}</span>`
     submit = !f.heroes[s].hp
       ? t('waitingReturn')
       : team.editing >= 0
@@ -998,7 +1003,7 @@ export class Office {
               ? say('Recall a squad first', '请先召回一队')
               : plan.reason
                 ? say('No free ground troops on this bank', '本岸没有可用的地面士兵')
-                : raid
+                : order
     const reviewed = q ? undefined : plan.post + '/' + (goal?.serial ?? 0)
     if (reviewed !== undefined && this.ferryTarget !== undefined && reviewed !== this.ferryTarget)
       this.needsReview = true

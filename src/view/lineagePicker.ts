@@ -8,6 +8,7 @@ import { miniFigure } from './basinArt'
 import { join, say } from './insight'
 import { details } from './legendDetails'
 import type { LegendHud } from './legendHud'
+import { realmName } from './frontierText'
 
 const founding: Record<Family,[Kind,Kind]> = {
   industry:['knight','rifle'], arcane:['mage','healer'], savage:['orc','beast'],
@@ -174,17 +175,18 @@ export class LineagePicker {
       // The unspent relic remains on the hotbar until claimed with H.
       if(!this.planning && team.relic && frame.tick-team.relic.since>60)legend?.close()
     }
-    const title=heading(team.phase)
+    const kingdom=!this.side&&basin.journey?.founded?realmName(basin.journey):undefined
+    const title=kingdom&&!team.phase?say('Military path','军事路线'):heading(team.phase)
     const used=structuresAt(basin,this.side,-1).length
-    const key=join(current[0],team.legend?.id??'',String(team.era),String(used))
+    const key=join(current[0],team.legend?.id??'',String(team.era),String(used),kingdom??'')
     if(this.keyframe!==key){
       this.keyframe=key
       this.launcher.innerHTML=`<kbd>C</kbd> ${title}<span>◆</span>`
-      this.panel.innerHTML=`<header><span>${this.planning ? say('Paused · ', '已暂停 · ') : ''}${stage(team.phase)} · ${team.primary?t(team.primary):say('Civilization','文明')}</span>
+      this.panel.innerHTML=`<header><span>${this.planning ? say('Paused · ', '已暂停 · ') : ''}${stage(team.phase)} · ${team.primary?t(team.primary):kingdom??say('Civilization','文明')}</span>
         <button type="button" data-office="open"><kbd>B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button></header>
         <div class="civ-title"><b id="lineage-title">${title}</b>
         <button type="button" data-civ="later">${say('Later','稍后')} <kbd>C</kbd></button></div>
-        <p>${say('Pick one for this battle · No plot required',team.phase?'二选一 · 本局锁定 · 不占地块':'三选一 · 本局锁定 · 不占地块')}</p>
+        <p>${kingdom&&!team.phase?say('Your oath stands. Choose how your army and towers develop.','王国誓言不变。选择军队与箭塔的发展方向。'):say('Pick one for this battle · No plot required',team.phase?'二选一 · 本局锁定 · 不占地块':'三选一 · 本局锁定 · 不占地块')}</p>
         ${current.map(k=>choice(team,k,this.side)).join('')}
         <div class="civ-preview" aria-live="polite"></div>
         <button type="button" id="lineage-confirm" data-civ="confirm"></button>`

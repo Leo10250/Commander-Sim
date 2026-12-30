@@ -4,13 +4,16 @@ import { CROSSINGS, crossingWidth } from '../src/game/atlas'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
+import { trunk } from '../src/game/kingsRoad'
 import { landmarks, obstaclesNear } from '../src/game/landscape'
-import { waypoint } from '../src/game/map'
+import { isWater, waypoint } from '../src/game/map'
 import { Button, FIELD, MID, dist2, neutral } from '../src/game/model'
+import { RouteAtlas, routeKey } from '../src/game/routes'
+import { deployTrial } from '../src/game/warTrial'
 
-function field() {
+function field(seed = 351) {
   const g = new Battle(40, 1, {
-    seed: 351, growth: true, adventure: true, plans: [defaultPlan(), defaultPlan()],
+    seed, growth: true, adventure: true, plans: [defaultPlan(), defaultPlan()],
   }, true)
   const b = g.basin!
   return { g, b, j: b.journey!, h: g.heroes[0] }
@@ -80,4 +83,57 @@ test('a broken deck sends a marching soldier and a pursuer back to the bank and 
   gaps.pop()
   b.navigation.refresh()
   assert(waypoint(start, to, b.freeze, gaps).x > MID.x)
+})
+
+test('the same order sees the Winterglass ford open, warns before thaw, then takes the long route again', () => {
+  const { b, j, g } = field()
+  const { bridge, from, to } = trunk()!, y = j.road.log!
+  j.walking.breaches.push({ y: bridge, at: 0, until: 2880 })
+  assert(j.join({ x: MID.x - 190, y }, 'pike'))
+  const party = b.units(0).filter(u => u.hp)
+  const goal = { x: MID.x + 190, y, mission: 'guard' as const, site: -1, post: -1 }
+  const atlas = new RouteAtlas()
+  const preview = () => atlas.compare(b.snapshot(), 0, goal, party, undefined, undefined, g.tick).walk
+  const key = routeKey(b), dry = preview()
+  assert.equal(dry.crossing, MID.y)
+  const frost = j.nations.frost
+  frost.arm(b.frontier!.towns[to], from)
+  assert(frost.rescue(to, party[0]))
+  const open = preview()
+  assert.notEqual(routeKey(b), key)
+  assert.equal(open.crossing, y)
+  assert(open.seconds! < dry.seconds!)
+  g.tick = frost.view.ice!.until - 60
+  assert.equal(preview().risk, 'thaw')
+  assert.equal(preview().seconds, undefined)
+  g.tick += 60
+  frost.advance()
+  assert.equal(routeKey(b), key)
+  assert.deepEqual(preview(), dry)
+})
+
+test('an edge bridge can host a pine on its inland side, still impassable to ordinary soldiers', () => {
+  const { b, j } = field(3)
+  const y = j.road.log
+  assert(y !== undefined && y < trunk()!.bridge)
+  assert(CROSSINGS.every(c => Math.abs(y - c) > crossingWidth(c) + 100))
+  assert(isWater({ x: MID.x, y }, b.freeze))
+})
+
+test('diverted refugees clear the ice and reach town around the rocks and trees', () => {
+  const { b, j, g } = field(7)
+  deployTrial(g, 'ice')
+  j.nations.act()
+  const f = b.frontier!, wagon = f.wagons.find(w => w.ford !== undefined)!
+  const town = f.towns[wagon.to]
+  const start = wagon.x
+  for (let i = 0; i < 360 && f.wagons.includes(wagon); i++) {
+    for (let t = 0; t < 6; t++) g.advance()
+    assert(!obstaclesNear(wagon, 0).length)
+    assert(!isWater(wagon, b.freeze))
+  }
+  assert((start - MID.x) * (wagon.x - MID.x) < 0)
+  assert(!f.wagons.includes(wagon))
+  assert.equal(town.received, 'refugees')
+  assert.equal(town.source, wagon.from)
 })

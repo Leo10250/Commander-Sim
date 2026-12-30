@@ -59,13 +59,31 @@ test('Cutting the bridge moves the same ambush upriver. An escaping thief return
   until(()=>!!watch.thief,700)
   const thief=b.creatures.find(m=>m.id===watch.thief)!
   assert.ok(Math.abs(thief.y-road.alternate)<160)
+  // The rider can take hits en route. Rejoining the garrison must not heal them.
+  const stolenAt=thief.hp
+  until(()=>dist2(thief,home)<90**2,720)
   const hp=thief.hp
-  until(()=>!j.road.watch,720)
+  assert.ok(hp<=stolenAt)
+  until(()=>!j.road.watch,90)
   assert.ok(b.wild.militia(home.wild).includes(thief))
   assert.equal(thief.hp,hp)
   assert.ok(hp>0)
   assert.equal(cart.load,0)
   assert.equal(j.road.stops.length,0)
+})
+
+test('Taking the camp interrupts an unfinished robbery without a payout',()=>{
+  const {g,b,f,j,cart,until}=world('crossing')
+  const watch=j.road.watch!,camp=f.towns[watch.from]
+  until(()=>!!watch.grab,360)
+  for(const u of b.wild.militia(camp.wild))b.wild.clash(u,u.hp)
+  b.wilderness[camp.wild].owner=camp.owner=0
+  const renown=b.teams[0].renown
+  for(let i=0;i<100;i++)g.advance()
+  assert.equal(watch.grab,undefined)
+  assert.equal(watch.thief,undefined)
+  assert.equal(cart.load,4)
+  assert.equal(b.teams[0].renown,renown)
 })
 
 test('The city starts reveal the local gate and a departing trade wagon',()=>{

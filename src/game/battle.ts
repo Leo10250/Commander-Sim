@@ -334,6 +334,7 @@ export class Battle {
       damage=this.basin.fight.defend(body,damage,from,!!strike,def)
     }
     if(!def.side && hostile && this.basin?.journey) damage=this.basin.journey.treasures.struck(damage) ?? damage
+    if(def.side && damage>=def.hp && this.basin?.journey?.relics.rebirth(def))return 'hit' as const
     def.hp = Math.max(0, def.hp - damage)
     if(!def.hp && def.slot>=0 && this.basin)
       this.army.troops[def.side][def.slot].defeatedBy = aggressor(from,def.side)

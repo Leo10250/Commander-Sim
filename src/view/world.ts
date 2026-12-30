@@ -71,6 +71,7 @@ import { FrontierLife } from './frontierLife'
 import { FrontierMotion, soldierPosition } from './frontierMotion'
 import { walkingCity } from './walkingCity'
 import { frontierArt, frontierFlags } from './frontierArt'
+import { townOath } from './oathArt'
 import { theme } from './homestead'
 import { Effects } from './effects'
 import { controlledSpeed } from '../game/weapons'
@@ -419,19 +420,21 @@ export class World {
     let carrier:Vec|undefined
     let banner=0
     if(frontier)for(const town of frontier.towns){
-      if(!visibility(f,this.side,town))continue
+      const sight=visibility(f,this.side,town)
+      if(!sight)continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(x < -350*z || x>this.width+350*z || y < -290*z || y>this.height+290*z)continue
-      const still=reduced||visibility(f,this.side,town)<2
+      const still=reduced||sight<2
+      const oath=sight===2?townOath(town,f.basin?.journey?.heart?.coronation?.kind):undefined
       const bell=afterlife?.bells.find(b=>b.town===town.id&&(b.known||visibility(f,this.side,town)===2))
       const tint=bell?.state==='black'?0x8995cb:bell?.state==='blight'?0xadd8bc:0xffffff
-      landmark(frontierArt(town,f.tick,still),x,y,1,.5,tint)
+      landmark(frontierArt(town,f.tick,still,oath),x,y,1,.5,tint)
       const g=this.banners[banner]??=canvas(480,484)
       banner++
       g.clearRect(0,0,480,484)
       g.save()
       g.translate(240,242)
-      frontierFlags(g,town,f.tick,still)
+      frontierFlags(g,town,f.tick,still,oath)
       if(town.owner===0 && legion?.towns.includes(town.id))legionTown(g,legion,town.rank,f.tick,still)
       g.restore()
       Texture.from(g.canvas).source.update()

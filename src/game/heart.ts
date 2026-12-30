@@ -1,5 +1,5 @@
 import type {Basin} from './basin'
-import type {Kind,Owner} from './content'
+import {kindIndex,type Kind,type Owner} from './content'
 import type {FrontierTown,FrontierWagon} from './frontier'
 import {linkRoad,roadPoint,trunk} from './kingsRoad'
 import {BANK,inWoods} from './atlas'
@@ -8,39 +8,71 @@ import {dist2,FIELD,MID,type Vec} from './model'
 import {WolfCrown,type WolfView} from './wolfCrown'
 import {EmberCrown,type EmberView} from './emberCrown'
 import {OrchardCrown,type OrchardView} from './orchardCrown'
+import {Mira,medicName,type MiraView} from './mira'
 import {Court,crafts,type CourtView} from './court'
 import type {Good} from './wealth'
+import {labels} from '../lexicon'
 
-export const heartStarts=['assembly','wolf','ember','refuge','lantern','pilgrim','hunt','skycall','sanctuary','pupil','exile','rival'] as const
+export const heartStarts=['oaths','mira','assembly','wolf','refuge','ember','lantern','hunt','sanctuary','skycall','pilgrim','pupil','exile','rival'] as const
 export type HeartTrial=typeof heartStarts[number]
 export const heartTrial=(id:string|null):id is HeartTrial=>heartStarts.some(x=>x===id)
+type Rescue={patientKind:Kind|'hero'|'traveler';hp:number;max:number}
+export type LanternLesson={at:number;teacher:string;partner?:string;patient?:string;from?:number;rescue?:'relay'|'escort'}
 export type Hearth=Vec & {
   town:number;kind:Kind;owner:Owner;born:number;level:number;name:string;deeds:number;capital:boolean
-  path:Vec[];mentor?:string;student?:string;trained?:number
+  path:Vec[];mentor?:string;student?:string;trained?:number;lantern?:LanternLesson
 }
 export type Delegate=Vec & {kind:Kind;at:number}
-export type Artisan=Vec & {name:string;from:number;to:number;at:number;kind:Kind|'glass';mentor?:string;stranded?:number}
+export type Artisan=Vec & {name:string;from:number;to:number;at:number;kind:Kind|'glass';mentor?:string;stranded?:number;lantern?:LanternLesson}
 export type HeartView={
   homes:Hearth[];delegates:Delegate[];wolves:WolfView;dragons:EmberView;gardens:OrchardView
-  court:CourtView;trial?:HeartTrial;travelers:Artisan[];fletchers:{town:number;name:string;at:number}[]
+  court:CourtView;mira:MiraView;trial?:HeartTrial;travelers:Artisan[];fletchers:{town:number;name:string;at:number}[]
   coronation?:{kind:Kind;at:number;town:number};rival:Kind
 }
 const main:Kind[]=['wolfRider','fireDrake','healer']
+// Local schools need time and work before they can sponsor another hall.
+// A teacher arriving in person can still found one at any time.
+export const foundingSeason=3*60*60
+export function canSponsor(h:Hearth,now:number){
+  return h.deeds>=2&&now-h.born>=foundingSeason
+}
 const royal:Kind[]=[...main,'pike','armored','fireBow','spellblade','demolisher','orcHunter']
 const names=['Suri','Dune','Nara','Rue','Tarin','Kiri','Bran','Yuna','Orrin','Isla','Wren','Roan','Cora','Eda','Perrin','Rook','Nell','Tess','Jori','Ravi','Enna','Hale','Vega','Bela','Gale','Kite','Val','Linn','Runa','Piper','Bao','Ivo']
 export function chosen(people:Delegate[],h:Vec){
-  let nearest=people[0],r=Infinity
+  let nearest:Delegate|undefined,r=70**2
   for(const person of people){
     const d=dist2(h,person)
-    if(d<r){nearest=person;r=d}
+    if(d<=r){nearest=person;r=d}
   }
   return nearest
 }
 const point=(p:Vec)=>({x:p.x,y:p.y})
 
+// Stay in the town's cleared ground, even at a map edge or riverbank.
+function bannerSites(t:FrontierTown,count:number,b:Basin){
+  const open=(p:Vec)=>{
+    if(p.x<55||p.x>FIELD.width-55||p.y<110||p.y>FIELD.height-60||
+      (p.x-MID.x)*Math.sign(t.x-MID.x)<BANK+42)return false
+    const walk=point(p)
+    b.constrain(walk,0)
+    return dist2(walk,p)<1&&!b.navigation.separated(t,p,0)
+  }
+  if(count<=3){
+    const y=t.y+(t.y>FIELD.height-345?-245:245)
+    const row=Array.from({length:count},(_,i)=>({x:t.x+(i-(count-1)/2)*146,y}))
+    if(row.every(open))return row
+  }
+  const ring=Array.from({length:48},(_,i)=>{
+    const angle=Math.PI/2+i*Math.PI/24
+    return {x:t.x+237*Math.cos(angle),y:t.y+237*Math.sin(angle)}
+  }).filter(open)
+  if(ring.length<count)return [] // Try again once the square is clear.
+  return Array.from({length:count},(_,i)=>ring[Math.floor(i*ring.length/count)])
+}
+
 // A short branch from a real gate. Prefer the edge of a wood for the
 // lodge, a high site for the roost and the busiest approach for the garden.
-function outskirts(t:FrontierTown,kind:Kind,b:Basin,homes:Hearth[]){
+export function outskirts(t:FrontierTown,kind:Kind,b:Basin,homes:Hearth[]){
   const f=b.frontier!,choices:{door:Vec;path:Vec[];cost:number}[]=[]
   for(const link of f.roads){
     if(!link.includes(t.id))continue
@@ -73,6 +105,7 @@ export class Heart {
   readonly wolves:WolfCrown
   readonly dragons:EmberCrown
   readonly gardens:OrchardCrown
+  readonly mira:Mira
   readonly court:Court
   private aboard=new Map<FrontierWagon,Artisan>()
   private used=new Set<string>()
@@ -84,9 +117,10 @@ export class Heart {
     this.wolves=new WolfCrown(b)
     this.dragons=new EmberCrown(b)
     this.gardens=new OrchardCrown(b)
+    this.mira=new Mira(b)
     this.court=new Court(b)
     this.view={homes:[],delegates:[],travelers:[],fletchers:[],wolves:this.wolves.view,dragons:this.dragons.view,
-      gardens:this.gardens.view,court:this.court.view,rival:royal[b.worldSeed%royal.length]}
+      gardens:this.gardens.view,mira:this.mira.view,court:this.court.view,rival:royal[b.worldSeed%royal.length]}
   }
   private get j(){return this.b.journey!}
   private get now(){return this.b.game.tick}
@@ -127,8 +161,10 @@ export class Heart {
       prior.capital ||= capital
       return prior
     }
-    const {door,path}=station?{door:station,path:[{x:station.x+10,y:trunk()!.bridge},station]}:outskirts(t,kind,this.b,homes)
-    const favorite=t.owner===0?(kind==='wolfRider'?'Fen':kind==='healer'&&this.j.escort?'Mira':kind==='fireDrake'?'Sol':undefined):undefined
+    const {door,path}=station?{door:station,path:[
+      dist2(t,station)<450**2?point(t):{x:station.x+10,y:trunk()!.bridge},station,
+    ]}:outskirts(t,kind,this.b,homes)
+    const favorite=t.owner===0?(kind==='wolfRider'?'Fen':kind==='fireDrake'?'Sol':undefined):undefined
     this.view.court.remains=this.view.court.remains.filter(r=>r.town!==t.id||r.kind!==kind)
     const h:Hearth={...door,path,town:t.id,kind,born:level>1?-1800:this.now,name:visitor?.name??this.name(t.id*3,favorite),
       level,owner:t.owner,capital,deeds:0,mentor:visitor?.mentor}
@@ -136,6 +172,25 @@ export class Heart {
     this.opened.set(t.id,this.now)
     if(t.owner===0&&level===1)this.j.stand.emit('pledge',h,h,t,0,75,32,137,0)
     return h
+  }
+  teachLantern(h:Hearth,rescue:'relay'|'escort',partner?:string,patient?:string,details?:Rescue){
+    if(h.kind!=='healer'||h.lantern)return
+    const teacher=medicName(h,this.mira.view)
+    h.lantern={at:this.now,teacher,partner,patient,rescue}
+    const kind=details?.patientKind
+    const [unit,cn]=kind==='hero'?['commander','统帅']:kind==='traveler'?['traveler','旅人']:kind?labels[kind]:['ally','友军']
+    const wound=details&&rescue==='relay'?' ('+Math.ceil(details.hp)+'/'+Math.ceil(details.max)+' HP)':''
+    const who=(patient??'a wounded '+unit.toLowerCase())+wound,rider=partner??'A wolf rider'
+    const brief:[string,string]=rescue==='relay'?
+      [rider+' delivered '+teacher+'’s medicine',(partner??'狼骑手')+' 送到了 '+teacher+' 的药剂']:
+      [teacher+' and '+(partner??'a rider')+' saved a life',teacher+' 与'+(partner??'狼骑手')+'合力救人']
+    const en=rescue==='relay'?`${rider} carried ${teacher}’s medicine to ${who} beyond the garden’s reach.`:
+      `${teacher} and ${partner??'a wolf rider'} brought ${who} home on a stretcher.`
+    const zh=rescue==='relay'?`${partner??'狼骑手'} 把 ${teacher} 的药送到了远处的${patient??cn}${wound}手中。`:
+      `${teacher} 与${partner??'狼骑手'}合力把${patient??cn}抬回了医圃。`
+    this.j.chronicle.tell(h,en+' The Lantern Wolves now ride from this garden.',zh+'第一支提灯狼骑从这座医圃出发。',
+      h.owner===0?{chapter:'lantern',town:h.town,brief}:undefined)
+    this.j.stand.emit('pledge',h,h,h,0,96,40,165,h.owner)
   }
   gather(){
     const {seat,schools,envoy,founded}=this.j,t=this.f.towns[seat],v=this.view
@@ -146,27 +201,24 @@ export class Heart {
     }
     if(this.assembly===seat&&v.delegates.length===schools.length)return
     this.assembly=seat
-    v.delegates=schools.map((kind,i)=>{
-      const angle=Math.PI/2+i*2*Math.PI/schools.length
-      const row=schools.length<=3
-      const side=t.y>FIELD.height-345?-1:1
-      return {kind,x:t.x+(row?(i-(schools.length-1)/2)*122:237*Math.cos(angle)),
-        y:t.y+(row?side*245:237*Math.sin(angle)),at:v.delegates.find(a=>a.kind===kind)?.at??this.now}
-    })
+    const sites=bannerSites(t,schools.length,this.b)
+    v.delegates=sites.map((p,i)=>({...p,kind:schools[i],at:v.delegates.find(a=>a.kind===schools[i])?.at??this.now}))
   }
-  coronation(){
+  coronation(expected?:number){
     const j=this.j
     this.gather()
-    const picked=chosen(this.view.delegates,this.b.game.heroes[0])?.kind??j.schools[0]
-    if(!picked)return
+    const picked=chosen(this.view.delegates,this.b.game.heroes[0])?.kind
+    if(!picked||expected!==undefined&&expected!==kindIndex[picked])return false
     // Existing flags, the journal and the training rotation all follow
     // the chosen oath. No school is lost by taking another oath.
     j.schools.splice(j.schools.indexOf(picked),1)
     j.schools.unshift(picked)
     this.view.coronation={kind:picked,at:this.now,town:j.seat}
     const home=this.build(this.f.towns[j.seat],picked,true)
+    if(main.includes(picked))this.b.teams[0].horn=100
     this.b.game.emit('horn',0,home)
     this.view.delegates.length=0
+    return true
   }
   private settle(){
     const j=this.j,homes=this.view.homes
@@ -175,18 +227,20 @@ export class Heart {
       const local=homes.filter(a=>a.town===t.id)
       if(local.length>=2||this.view.travelers.some(a=>a.to===t.id&&a.kind!=='glass')||
         this.now-Math.max(this.opened.get(t.id)??0,t.changed,j.foundedAt)<540)continue
-      const schools=t.owner===1?[this.view.rival]:j.schools
+      const founder=t.owner===1?this.view.rival:this.view.coronation?.kind??j.schools[0]
       const has=(k:Kind)=>!local.some(a=>a.kind===k)&&!this.view.court.remains.some(a=>a.town===t.id&&a.kind===k)
-      // Crafts are carried into a second settlement by actual teachers
-      // or by the settlement's local materials and knowledge.
-      const q=this.stores[t.id],house=j.guilds.house(t.id)
-      const ready=(k:Kind)=>k==='healer'?t.culture==='orchard'||!!q.stock.fruit||!!t.sanctuary:
-        k==='wolfRider'?t.culture==='raider'||inWoods(t)||!!q.stock.timber||house?.crafts.includes('wolf'):
-        k==='fireDrake'?t.culture==='forge'||!!q.stock.scale||house?.crafts.includes('dragon'):
-        this.court.supports(k,t)
-      const fit=schools.find(k=>has(k)&&ready(k)&&k!==schools[0])
-      const next=!local.length&&schools[0]&&has(schools[0])?schools[0]:fit??(schools[0]&&has(schools[0])&&ready(schools[0])?schools[0]:undefined)
-      if(next)this.build(t,next)
+      // A new subject inherits the oath and keeps its existing district.
+      // Other great traditions travel with people, never with a stockpile.
+      if(founder&&has(founder)){
+        this.build(t,founder)
+        continue
+      }
+      if(t.owner!==0||!local.some(h=>canSponsor(h,this.now)))continue
+      const m=this.mira.view
+      if(this.mira.posting===t.id&&m.rescued!==undefined&&m.trained!==undefined&&m.active===undefined&&
+        local.some(h=>h.kind==='wolfRider')&&has('healer'))continue
+      const craft=j.schools.find(k=>!main.includes(k)&&has(k)&&this.court.supports(k,t))
+      if(craft)this.build(t,craft)
     }
   }
   // The person rides on the same object that Frontier moves. Interception,
@@ -209,11 +263,19 @@ export class Heart {
       if(!exile&&(to.danger||from.danger||!invited))return
       // Untrained households stay put. A master may flee a siege, leaving
       // their apprentice in charge if the pupil has not already set out.
-      const original=v.homes.find(a=>a.town===from.id&&(exile?!a.capital&&a.deeds>=2:!!a.student)&&!coming(a.kind)&&
-        !v.homes.some(k=>k.kind===a.kind&&k.town===w.to))
-      if(!original||v.homes.filter(a=>a.town===w.to).length>=2)return
+      const local=v.homes.filter(a=>a.town===w.to)
+      const original=v.homes.find(a=>{
+        if(a.town!==from.id||coming(a.kind)||(exile?a.capital||a.deeds<2:!a.student))return false
+        // A second school sends out its own teachers after it has earned
+        // mastery or made a breakthrough. Refugees can always flee.
+        if(!exile&&from.owner===0&&main.includes(a.kind)&&a.kind!==v.coronation?.kind&&
+          v.coronation&&a.level<3&&!a.lantern)return false
+        const host=local.find(k=>k.kind===a.kind)
+        return host?!!a.lantern&&!host.lantern&&!host.student:local.length<2
+      })
+      if(!original)return
       traveler={...point(w),name:exile?original.name:original.student!,kind:original.kind,from:w.from,to:w.to,at:this.now,
-        mentor:exile?original.mentor:original.name}
+        mentor:exile?original.mentor:original.name,lantern:original.lantern&&{...original.lantern}}
       if(exile&&!original.student){
         v.homes.splice(v.homes.indexOf(original),1)
         this.court.abandon(original)
@@ -255,8 +317,22 @@ export class Heart {
         v.court.remains=v.court.remains.filter(r=>r.town!==dest.id||r.kind!=='glass')
       }
     }else{
+      const newSchool=!v.homes.some(h=>h.town===dest.id&&h.kind===a.kind)
       const hearth=this.build(dest,a.kind,false,1,a)
-      if(hearth.name!==a.name)hearth.student=a.name
+      if(hearth.name!==a.name)hearth.student??=a.name
+      if(a.lantern&&!hearth.lantern){
+        hearth.lantern={at:this.now,teacher:a.name,from:a.from}
+        const lineage=a.name===a.lantern.teacher?'':a.lantern.teacher
+        this.j.chronicle.tell(dest,(lineage?lineage+' taught '+a.name+' to ride with the Lantern Wolves. ':'')+
+          a.name+' took the road here and taught '+(lineage?'the same rescue to this garden.':'this garden to ride with the Lantern Wolves.'),
+          a.name+' 远道而来，将'+(lineage?' '+lineage+' 的':'')+'提灯狼骑救援术教给了这座医圃。',
+          dest.owner===0?{chapter:'teaching',town:dest.id,brief:[a.name+' taught the garden to ride',a.name+' 教会了医圃骑狼救人']}:undefined)
+      }else if(newSchool&&dest.owner===0&&v.coronation&&a.kind!==v.coronation.kind&&main.includes(a.kind)){
+        const school=a.kind==='healer'?['a medicine garden','医圃']:a.kind==='wolfRider'?['a wolf lodge','狼舍']:['a dragon roost','龙巢']
+        this.j.chronicle.tell(dest,a.name+' arrived by road and opened '+school[0]+'.',
+          a.name+' 远道而来，在镇里建起了'+school[1]+'。',{chapter:'visitor',town:dest.id,tradition:a.kind,
+            brief:[a.name+' opened '+school[0],a.name+' 建起了'+school[1]]})
+      }
     }
     if(a.stranded!==undefined||a.mentor&&this.f.towns[a.from].owner===-1)
       this.j.chronicle.tell(dest,`${a.name} has arrived to teach a craft learned far away.`,`${a.name} 远道而来，在此传授技艺。`)
@@ -334,6 +410,7 @@ export class Heart {
     this.wolves.advance(active.filter(a=>a.kind==='wolfRider'))
     this.dragons.advance(active.filter(a=>a.kind==='fireDrake'))
     this.gardens.advance(active.filter(a=>a.kind==='healer'))
+    this.mira.advance()
     this.court.advance(active.filter(a=>!main.includes(a.kind)))
   }
 }

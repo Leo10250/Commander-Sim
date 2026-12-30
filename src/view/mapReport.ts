@@ -122,7 +122,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
       note:
         q.site === FERRY_SITE
           ? site.owner === s
-            ? say('Ferry raid compares a walk and a crossing to the same producer', '选择渡河突袭，比较步行和乘船前往同一兵源建筑的路线')
+            ? say('B · Ferry to guard the landing. Scout enemy production to raid it.', '按 B 选择渡口可派兵驻守对岸。侦察敌方兵源建筑后可突袭。')
             : say('Take the flag to unlock Ferry raid', '占领渡口后可派队渡河突袭')
           : '',
     }

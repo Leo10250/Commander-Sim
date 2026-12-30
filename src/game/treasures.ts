@@ -35,7 +35,7 @@ export type Hoard = {
   found: Find[]
   origins?:Partial<Record<Find,Region>>
   spores?:Vec & {at:number}
-  latest?: Vec & { at:number; items:Find[] }
+  latest?: Vec & { at:number; items:Find[]; stored?:boolean }
   casts: Magic[]
   rebirth: number
 }
@@ -55,7 +55,9 @@ const provenance:Record<Find,Region>={
 
 export class Treasures {
   readonly view: Hoard
+  revision=0
   private vaults=new Map<number,Find[]>()
+  private origins=new Map<Find,Region>()
   private petAt=0
   private guardAt=0
   constructor(private b:Basin) {
@@ -96,35 +98,41 @@ export class Treasures {
     }
   }
   cache(i:number):readonly Find[]{return this.vaults.get(i)??[]}
-  private give(chest:Vec,items:Find[]){
+  private give(chest:Vec,items:Find[],equip=true){
     if(!items.length)return
     const v=this.view
-    v.latest={ ...pos(chest), at:this.now, items }
+    if(!equip&&v.latest?.stored&&v.latest.at===this.now)v.latest.items.push(...items)
+    else v.latest={ ...pos(chest), at:this.now, items, stored:!equip }
     v.origins??={}
     for(const item of items){
       if(!v.found.includes(item))v.found.push(item)
       this.b.journey?.relics?.acquired(item,chest)
-      v.origins[item]??=region(chest.x,chest.y)
-      this.equip(slotOf(item),item)
+      v.origins[item]??=this.origins.get(item)??region(chest.x,chest.y)
+      if(equip)this.equip(slotOf(item),item)
     }
   }
   private separate(items:Find[]){
+    this.revision++
     // Hoards and commissioned pieces draw from the same finite collection.
     // Backfill an emptied chest from a secondary find if one is available.
     for(const [i,batch] of this.vaults)this.vaults.set(i,batch.filter(id=>!items.includes(id)))
-    for(const batch of this.vaults.values())if(!batch.length){
+    for(const [i,batch] of this.vaults)if(!batch.length){
+      if(this.b.wilderness[i].owner===1){this.vaults.delete(i);continue}
       const spare=[...this.vaults.values()].find(q=>q.length>1)
       if(spare)batch.push(spare.pop()!)
     }
   }
   // A finder who isn't the hero removes the actual original, too.
   withdraw(id:Find){
-    if(![...this.vaults.values()].some(items=>items.includes(id)))return false
+    const site=[...this.vaults].find(([,items])=>items.includes(id))
+    if(!site)return false
+    const chest=wildPlaces()[site[0]]
+    this.origins.set(id,region(chest.x,chest.y))
     this.separate([id])
     return true
   }
-  recover(id:RelicId,p:Vec){
-    if(this.b.journey?.relics.away(id))this.give(p,[id])
+  recover(id:RelicId,p:Vec,equip=true){
+    if(this.b.journey?.relics.away(id))this.give(p,[id],equip)
   }
   award(id:Find,p:Vec){
     if(this.view.found.includes(id)||this.b.journey?.relics?.away(id))return false
@@ -145,12 +153,20 @@ export class Treasures {
     h.hp=HERO_HP
     this.b.teams[0].horn=100
   }
-  open(chest:Vec){
+  open(chest:Vec,finder:Infantry|Fighter=this.hero){
     const index=wildPlaces().findIndex(p=>p.kind==='cache'&&p.x===chest.x&&p.y===chest.y)
     const batch=this.vaults.get(index)
     if(!batch)return
     this.vaults.delete(index)
-    this.give(chest,batch)
+    this.revision++
+    if(finder===this.hero)return this.give(chest,batch)
+    const ordinary:Find[]=[]
+    for(const id of batch){
+      if(this.b.journey!.relics.secure(id,finder,chest))this.origins.set(id,region(chest.x,chest.y))
+      else ordinary.push(id)
+    }
+    if(finder.side===0)this.give(chest,ordinary,false)
+    else if(ordinary.length)this.vaults.set(index,ordinary)
   }
   equip(slot:Slot,item:Find|null) {
     const v=this.view

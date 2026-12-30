@@ -23,7 +23,7 @@ export function chronicleHint(f:Frame){
   if(action==='rally')return [say('The last muster','最后的集结'),say('F   Raise the banner · Rally the dead','F   举起残旗，召回阵亡者')]
   if(action==='salvage')return [say('Remains of war','战场遗迹'),say('F   Recover the war horn','F   找回号角')]
   const story=v.heard[0]
-  if(story&&f.tick-story.heard<305&&story.source!=='field'){
+  if(story&&!story.chapter&&f.tick-story.heard<305&&story.source!=='field'){
     const title=story.source==='refugees'?say('Refugees','难民'):story.source==='trade'?say('Merchant','商人'):
       story.source==='rider'?say('Rider','骑手'):story.source==='town'?say('Town rumor','市井传闻'):story.source==='settlers'?say('Settlers','移民'):story.source
     const ago=Math.floor((f.tick-story.at)/60)

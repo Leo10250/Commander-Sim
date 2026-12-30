@@ -13,7 +13,7 @@ import {
 } from '../src/game/ferry'
 import { economicPoint, FROST, PIERS, stronghold } from '../src/game/map'
 import { planMission } from '../src/game/mission'
-import { dist2, foe, SIDES, type Side } from '../src/game/model'
+import { dist2, FIELD, foe, MID, SIDES, sign, type Side } from '../src/game/model'
 import { layout } from '../src/game/rampart'
 import { passage, RouteAtlas, routeKey } from '../src/game/routes'
 import { reserved, sendSquad } from '../src/game/squads'
@@ -21,8 +21,8 @@ import { pack, unpack } from '../src/game/wire'
 import { waterRoute } from '../src/view/routeText'
 import { language, zh } from '../src/i18n'
 
-function shore(s: Side, size: 40 | 100 | 250 = 100) {
-  const f = field(size)
+function shore(s: Side, size: 40 | 100 | 250 = 100, seed = 351) {
+  const f = field(size, {}, undefined, seed)
   const { b } = f
   b.creatures = []
   b.sites[FERRY_SITE].owner = s
@@ -34,8 +34,35 @@ function shore(s: Side, size: 40 | 100 | 250 = 100) {
   }
   const post = b.buildings.findIndex((p) => p.kind === 'yard' && p.owner === e)
   const goal: Destination = { ...stronghold(e, 'yard'), post, mission: 'raid', site: -1 }
+  // Keep the target in sight without changing who can board at the pier.
+  Object.assign(f.game.heroes[s], { x: goal.x, y: goal.y - 180 })
   const plan = () => passage(b, s, units, goal, 1, 15, (u) => reserved(b, u), f.game.heroes[s].slot)
   return { ...f, s, e, units, goal, plan, atlas: new RouteAtlas() }
+}
+
+function iceApproach(s: Side, size: 40 | 100) {
+  // Seed 28 gives both yards a shortcut over the ice and reachable ferry piers.
+  const { b, game, plan, atlas, units, goal } = shore(s, size, 28)
+  for (const u of units) Object.assign(u, { x: MID.x - sign(s) * 190, y: FROST })
+  const p = plan()
+  assert.equal(p.reason, null)
+  const run = () => atlas.compare(b, s, goal, p.party, p)
+  // Run the real encounter clock while keeping the travelers in place.
+  const advance = (steps = 1) => {
+    for (let i = 0; i < steps; i++) {
+      game.tick += 2
+      b.wild.advance()
+    }
+  }
+  const clearIce = () => {
+    b.wild.schedule('freeze', 0)
+    advance()
+    assert.equal(run().walk.risk, 'hostiles')
+    for (const m of b.creatures) if (m.kind === 'raider') b.wild.damage(m, m.hp + 1, s, false, true)
+    advance()
+    assert.equal(b.event?.remaining, 0)
+  }
+  return { b, run, advance, clearIce }
 }
 
 for (const s of SIDES) {
@@ -44,21 +71,27 @@ for (const s of SIDES) {
     const p = plan()
     assert.equal(p.reason, null)
     assert.equal(p.slot, 1)
-    assert.equal(p.party.length, 15)
-    assert.equal(p.quorum, 9)
+    // The default Home Guard leaves 75 available. A 15% expedition takes 11.
+    assert.equal(units.filter((u) => u.hp && u.guard).length, 25)
+    assert.equal(p.party.length, 11)
+    assert(p.party.every((u) => !u.guard))
+    assert.equal(p.quorum, 7)
     assert.deepEqual(p.party, crossingPlan(b, s, units, s, (u) => reserved(b, u)).party)
     assert.equal(p.serial, b.buildings[goal.post].serial)
     const frame = unpack(pack(game, s))
     const fromFrame = passage(frame.basin!, s, frame.armies[s], goal, 1, 15)
     assert.deepEqual(fromFrame.ids, p.ids)
     assert.equal(routeKey(frame.basin!), routeKey(b))
-    const choice = atlas.compare(b, s, goal, p.party, p)
-    assert.equal(choice.ferry?.waiting, 15)
-    assert.equal(choice.ferry?.gather.seconds, 0)
-    assert.equal(choice.ferry?.board, 4)
-    assert.deepEqual(choice.ferry?.landing, PIERS[e])
-    assert(choice.ferry?.recommended)
-    assert(choice.ferry.total! < choice.walk.seconds!)
+    const { ferry, walk } = atlas.compare(b, s, goal, p.party, p)
+    assert(ferry && ferry.total !== undefined && walk.seconds !== undefined)
+    assert.equal(ferry.waiting, p.party.length)
+    assert.equal(ferry.gather.seconds, 0)
+    assert.equal(ferry.board, 4)
+    assert.deepEqual(ferry.landing, PIERS[e])
+    // On the longer approach, the ferry saves only one second.
+    const saving = walk.seconds - ferry.total
+    assert(saving > 0)
+    assert.equal(ferry.recommended, saving >= 2)
     assert.equal(passage(b, s, units, goal, 2, 15).reason, 'party')
     for (const share of [10, 30, 50] as const) {
       assert.equal(passage(b, s, units, goal, 1, share).reason, 'share')
@@ -71,8 +104,11 @@ for (const s of SIDES) {
     q.serial = p.serial
     const id = 4 + e,
       site = b.sites[id]
-    site.owner = e
-    b.land.add(e, id, 'barracks', economicPoint(site, 0, false, e), true)
+    Object.assign(site, { owner: e, x: p.landing.x + sign(s) * 420, y: p.landing.y })
+    const nearer = b.land.add(e, id, 'barracks', economicPoint(site, 0, false, e), true)
+    assert(dist2(nearer, p.landing) < dist2(q, p.landing))
+    assert.equal(plan().post, goal.post)
+    Object.assign(units.find((u) => u.guard)!, { x: nearer.x, y: nearer.y })
     assert.equal(plan().reason, 'target')
     assert.equal(atlas.compare(b, s, goal, p.party, p).ferry, undefined)
   })
@@ -106,49 +142,75 @@ for (const s of SIDES) {
     assert.equal(plan().reason, 'empty')
     for (const u of units) {
       u.stun = 0
-      u.y -= 600
+      u.y -= 2000
     }
     const p = plan()
     const c = atlas.compare(b, s, goal, p.party, p)
     assert.equal(c.ferry?.waiting, 0)
-    assert.equal(c.ferry?.quorum, 4)
+    assert.equal(p.party.length, 5)
+    assert.equal(c.ferry?.quorum, 3)
     assert(c.ferry?.gather.seconds! >= 5)
     assert(!c.ferry?.recommended)
     assert.equal(atlas.compare(b, s, goal, p.party, p), c)
     for (const u of p.party.slice(0, p.quorum)) Object.assign(u, PIERS[s])
     const d = atlas.compare(b, s, goal, p.party, p)
     assert.notEqual(d, c)
-    assert.equal(d.ferry?.waiting, 4)
+    assert.equal(d.ferry?.waiting, p.quorum)
     assert.equal(d.ferry?.gather.seconds, 0)
     ferry.contested = true
     assert.equal(atlas.compare(b, s, goal, p.party, p).ferry, undefined)
   })
 
+  test('the ferry panel and map agree when three of five can board, bank ' + s, () => {
+    const { b, game, units, goal, plan, atlas } = shore(s, 40)
+    for (const u of units) u.y -= 600
+    const { party } = plan()
+    assert.equal(party.length, 5)
+    const pier = PIERS[s]
+    for (const u of party.slice(0, 2)) Object.assign(u, pier)
+    Object.assign(party[2], { x: pier.x, y: pier.y - boardingRange })
+    const preview = () => {
+      const f = unpack(pack(game, s))
+      const panel = crossingPlan(f.basin!, s, f.armies[s])
+      const p = passage(f.basin!, s, f.armies[s], goal, 1, 15)
+      const { ferry } = atlas.compare(f.basin!, s, goal, p.party, p)
+      assert(ferry)
+      assert.equal(panel.reason, null)
+      return { panel: panel.travel, map: ferry.gather.seconds, waiting: ferry.waiting }
+    }
+    const short = preview()
+    assert.equal(short.waiting, 2)
+    assert(short.panel! > 0 && short.map! > 0)
+    party[2].y++
+    assert.deepEqual(preview(), { panel: 0, map: 0, waiting: 3 })
+
+    const review = planMission(b, s, goal, 1, 15, 'send', 'ferry')
+    assert(!review.blocked)
+    sendSquad(b, game.heroes[s], review.order, 0)
+    game.tick += 2
+    updateCrossing(b, s)
+    assert(b.teams[s].ferry > 0)
+  })
+
   test('bridge, safe ice, imminent thaw and dry alternative, bank ' + s, () => {
-    const { b, plan, atlas, units, goal } = shore(s, 40)
-    for (const u of units) u.y = FROST
-    const p = plan()
-    const run = () => atlas.compare(b, s, goal, p.party, p)
+    const { b, run, clearIce, advance } = iceApproach(s, 40)
     const dry = run()
     assert.notEqual(dry.walk.crossing, FROST)
     assert(dry.walk.seconds)
     const road = routeKey(b)
-    b.wild.schedule('freeze', 1)
-    const ice = b.event!
-    ice.active = b.freeze = true
-    ice.left = 42
+    clearIce()
     assert.notEqual(routeKey(b), road)
     const now = run()
     assert.equal(now.walk.crossing, FROST)
-    assert.equal(now.walk.frostLeft, 42)
+    assert.equal(now.walk.frostLeft, 8)
     assert(now.walk.seconds! < dry.walk.seconds)
-    ice.left = 1
+    advance(7 * 30)
     const later = run()
     assert.equal(later.walk.risk, 'thaw')
     assert.equal(later.walk.seconds, undefined)
     assert.equal(later.ferry?.recommended, false)
-    b.freeze = false
-    b.event = null
+    advance(2 * 30)
+    assert.equal(b.freeze, false)
     assert.equal(routeKey(b), road)
     assert.deepEqual(run(), dry)
   })
@@ -270,6 +332,7 @@ for (const s of SIDES) {
       site = b.sites[i]
     site.owner = e
     const post = b.land.add(e, i, 'barracks', economicPoint(site, 0, false, e), true)
+    Object.assign(game.heroes[s], { x: post.x, y: post.y - 180 })
     assert.equal(planMission(b, s, post, 1, 15, 'send', 'ferry').passage?.reason, 'empty')
     for (const u of units) Object.assign(u, PIERS[e])
     const preview = planMission(b, s, post, 1, 15, 'send', 'ferry')
@@ -290,7 +353,7 @@ for (const s of SIDES) {
     sendSquad(b, game.heroes[s], { ...PIERS[s], slot: 1, share: 15 }, 0)
     for (const u of units)
       if (u.group) {
-        u.x = s ? 40 : 3280
+        u.x = s ? 40 : FIELD.width - 40
         u.y = 65
         u.kind = 'catapult'
       }
@@ -305,15 +368,13 @@ for (const s of SIDES) {
 
   test('a friendly fortress dirties the route and forces a walking detour, bank ' + s, () => {
     const { b, goal, units, atlas, plan } = shore(s)
-    for (const u of units) {
-      u.x = s ? 2580 : 740
-      u.y = 1550
-    }
+    const approach = (distance: number) => ({ x: PIERS[s].x - sign(s) * distance, y: PIERS[s].y })
+    for (const u of units) Object.assign(u, approach(600))
     const p = plan()
     const run = () => atlas.compare(b, s, goal, p.party, p).ferry!.gather
     const first = run()
     assert.equal(first.detour, false)
-    const tower = b.land.add(s, -1, 'bastion', { x: s ? 2399 : 921, y: 1550 }, true)
+    const tower = b.land.add(s, -1, 'bastion', approach(350), true)
     const next = run()
     assert(next.detour)
     assert(next.range)
@@ -343,17 +404,14 @@ for (const s of SIDES) {
 
 for (const s of SIDES) {
   test('active raiders suppress a clean ice ETA until the route clears, bank ' + s, () => {
-    const { b, units, goal, atlas, plan } = shore(s)
-    for (const u of units) u.y = FROST
-    b.wild.schedule('freeze', 1)
-    b.event!.active = b.freeze = true
-    b.event!.left = 45
-    const p = plan()
-    const run = () => atlas.compare(b, s, goal, p.party, p)
+    const { b, run, clearIce } = iceApproach(s, 100)
+    clearIce()
     const clean = run()
+    assert.equal(clean.walk.crossing, FROST)
+    assert(clean.walk.seconds && clean.ferry?.total)
     const mob = {
       kind: 'raider' as const,
-      x: 1660,
+      x: MID.x,
       y: FROST,
       id: 1,
       hp: 70,
@@ -396,13 +454,11 @@ for (const s of SIDES) {
     const rival = b.units(e).slice(0, p.party.length)
     const read = () => atlas.compare(b, s, goal, p.party, p, rival)
     const free = atlas.compare(b, s, goal, p.party, p)
-    for (const u of rival) {
-      u.x = 1660
-      u.y = 1550
-    }
+    assert(free.walk.crossing !== undefined)
+    for (const u of rival) Object.assign(u, { x: MID.x, y: free.walk.crossing })
     assert.equal(read().walk.risk, 'army')
     assert.equal(read().walk.seconds, undefined)
-    // Troops covering Reed Bridge cannot touch a sailing party.
+    // Troops covering the bridge cannot touch a sailing party.
     assert.equal(read().ferry, free.ferry)
     rival[0].hp = 0
     assert.equal(read(), free)
@@ -448,7 +504,11 @@ for (const s of SIDES) {
   test('a hostile opening shows a travel window, closed again requires a breach, bank ' + s, () => {
     const { b, goal, atlas, e, plan } = shore(s)
     const p = plan()
-    const gate = b.land.add(e, -1, 'gate', layout(-1, e)!.edges[0], true)
+    b.land.add(e, -1, 'gate', layout(-1, e)!.edges[0], true)
+    // The approaches face different sides of the two strongholds.
+    const gate = b.buildings
+      .filter((q) => q.owner === e && q.site === -1 && q.kind === 'gate')
+      .sort((a, c) => dist2(a, p.landing) - dist2(c, p.landing))[0]
     b.land.hit(gate, gate.max, s)
     const run = () => atlas.compare(b, s, goal, p.party, p)
     const opened = run()

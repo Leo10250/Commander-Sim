@@ -435,7 +435,7 @@ export class Horde {
       this.volleys.set(guard, now + 65)
       a.engaged = now
     }
-    const cart=!home && b.frontier!.wagons.find(w=>w.from===t.id && w.escort && !w.escort.saved && !w.escort.lost)
+    const cart=!home && b.frontier!.wagons.find(w=>w.from===t.id && w.escort && !w.escort.road && !w.escort.saved && !w.escort.lost)
     for (const [i, w] of a.warriors.entries()) {
       const m = w.body
       if (!b.wild.free(m) || m.hybrid&&b.journey?.guilds.casting(m)) continue

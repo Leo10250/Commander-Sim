@@ -3,9 +3,10 @@ import test from 'node:test'
 import {Battle} from '../src/game/battle'
 import {defaultPlan} from '../src/game/content'
 import {pack,unpackSolo} from '../src/game/wire'
+import {deployTrial} from '../src/game/warTrial'
 
-function field(mode?:'exileRoad'|'order'|'freeport'|'secondCrown'){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,plans:[defaultPlan(),defaultPlan()]},true)
+function field(mode?:'exileRoad'|'order'|'freeport'|'secondCrown',seed=351){
+  const g=new Battle(40,1,{seed,growth:true,adventure:true,plans:[defaultPlan(),defaultPlan()]},true)
   const b=g.basin!,j=b.journey!,f=b.frontier!,v=j.wanderers,h=g.heroes[0]
   if(mode)j.travelers.trial(mode)
   const step=(n:number)=>{for(let i=0;i<n;i++)g.advance()}
@@ -101,4 +102,41 @@ test('A second crown requires the banner to arrive and falls when its home chang
   step(22)
   assert.ok(c.fallen)
   assert.ok(!j.travelers.protects(c.other))
+})
+
+test('From the lodge, the player can witness both the coronation and the succession',()=>{
+  const {g,j,v,step}=field(undefined,903)
+  deployTrial(g,'succession')
+  step(1860)
+  assert.ok(v.crown?.raised)
+  assert.equal(v.crown.fallen,undefined)
+  const reports=j.history.heard.map(a=>a.en)
+  assert.ok(reports.some(line=>line.includes('crowned Yara')))
+  assert.ok(reports.some(line=>line.includes('Roan')&&line.includes('Dune')&&line.includes('Yara')))
+})
+
+test('Yara keeps the crown when the wolf master flees and the apprentice inherits the lodge',()=>{
+  const {j,v,f,step}=field(undefined,903)
+  step(1600)
+  const crown=v.crown!
+  assert.ok(crown.raised)
+  const march=v.marches.find(m=>m.founder==='Yara')!
+  const lodge=j.heart.homes.find(h=>h.town===march.town&&h.mentor==='Yara')!
+  const {name,student}=lodge
+  assert.ok(student)
+  step(90)
+  assert.ok(j.heart.travelers.some(t=>t.name===name&&t.from===march.town))
+  assert.equal(lodge.name,student)
+  assert.equal(march.master,student)
+  assert.ok(march.inherited)
+  assert.equal(march.ruined,false)
+  assert.equal(crown.fallen,undefined)
+  assert.ok(j.travelers.protects(crown.other))
+
+  // Losing the founding lodge still matters, even if another takes its place.
+  j.heart.homes.splice(j.heart.homes.indexOf(lodge),1)
+  j.civilization.build(f.towns[march.town],'wolfRider').mentor='Yara'
+  step(42)
+  assert.ok(march.ruined&&crown.fallen)
+  assert.ok(!j.travelers.protects(crown.other))
 })

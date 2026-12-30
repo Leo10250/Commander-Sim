@@ -68,6 +68,8 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    courier:[say('The courier','护宝骑手'),say('Mara and Aldric are riding to the chest. Stay here. When they find Winterglass, hold 1 to call them home. Your sword stays in hand until you equip the bow with U.','玛拉和奥尔德里克正赶往宝箱。原地等他们找到冰川长弓，长按 1 召回。按 U 主动装备长弓之前，你手里的剑不会被换掉。')],
+    succession:[say('Yara’s crown','雅拉的王冠'),say('Watch the families reach the forge and build a wolf lodge. Give the returning banner half a minute. If the master flees, look for the apprentice and the queen’s statue.','看难民抵达熔炉城，建起狼舍。等半分钟，让王旗归来。若师父离开，留意接班的学徒和狼后的雕像。')],
     lost:[say('The hearse','灵车'),say('Rowan is stranded with Winterglass. Watch the black coach, or press F immediately to repair the bridge and give the medics a chance.','罗温带着冰川长弓被困在对岸。观察黑色灵车，或立刻按 F 修桥，让医师有机会赶到。')],
     iceRescue:[say('The last quiver','最后一筒箭'),say('Same bridge, one shipment later. Watch a fletcher spend the last frost quiver to give the medics a path across.','同一座桥，这次多了一车冰箭。看制箭师用最后一筒冰箭为医师开路。')],
     wolfRescue:[say('Lantern wolves','灯狼'),say('Follow the lights south to the fallen pine. The wolves know a way across. Check the quiver after Rowan comes home.','跟随灯光去南边的倒松处。狼群找到了另一条路。罗温回来后，看看还剩多少冰箭。')],
@@ -75,7 +77,7 @@ export function worldLobby(mode:WorldTrial){
     seeker:[say('The rival','寻宝猎人'),say('Race Vika to the chest. Let her take the bow and follow her to a merchant, or defeat her and press F at the fallen relic.','抢在维卡前面打开宝箱。也可以跟踪她找到买家，或击败她后在神器旁按 F 拾取。')],
     highway:[say('Highwaymen','劫道者'),say('Press Enter to escort the bow to market. Stop the thieves or let them escape, then follow frost tracks to their camp.','按 Enter 护送长弓。拦住劫匪，或跟着冰霜足迹找到他们的营地。')],
     bequest:[say('A gift','托付'),say('Open U near Rowan and entrust Winterglass to him. Watch him fire, then take it back in person or send him away with Tab.','在罗温旁按 U 托付冰川长弓。观察他射击，再当面取回，或按 Tab 派他出征。')],
-    patrol:[say('Mara’s watch','玛拉的防线'),say('Mara faces Rowan and his blade Sunfall. Rush east to save him, or let her fight. When she recovers the sword, hold 1 to bring her home.','玛拉带着冰川长弓出征。罗温带着落日巨剑堕入亡者。向东追上她救回罗温，或等小队夺剑后长按 1 召回。')],
+    patrol:[say('Mara’s watch','玛拉的防线'),say('Rush east to save Rowan or let Mara face him. When she recovers Sunfall, hold 1 to bring her home. Press U to equip the sword.','向东救回罗温，或让玛拉与他交手。等小队夺回落日巨剑后长按 1 召回，再按 U 装备。')],
     sunbird:[say('Phoenix','凤凰重生'),say('Rowan carries Sunfall and Phoenix Plate. Watch his troops save him first. Then the armor burns and the greatsword splits the line.','罗温身穿不死鸟战甲，手持落日巨剑。先看士兵们拼死护住他，再看他浴火重生，劈开敌阵。')],
     exileRoad:[say('Free March','自由边城'),say('Yara is escorting families to a new home. Follow her wagon, then approach on foot and press F to swear an alliance.','雅拉护送难民前往新家园。跟随马车，靠近她按 F 结盟。')],
     order:[say('Last Shield','最后的坚盾'),say('You are wounded. Hold out until Garrick rides in. Approach him and press F before his knights ride home.','你身负重伤。撑到加里克率队赶来，趁骑士们还未离开，靠近按 F 结盟。')],
@@ -85,8 +87,14 @@ export function worldLobby(mode:WorldTrial){
     echoes:[say('Rumors','旅人传闻'),say('Meet a passing witness. Open P to follow the report southwest. Press F at the burned cart and follow the tracks.','听过路人讲述见闻。按 P 追踪西南方的现场，靠近烧毁的车按 F 搜寻，顺着脚印追去。')]
   }
   const [name,tip]=scenes[mode]
-  return '<div class="segments">'+worldStarts.map(key=>'<button data-act="trial" data-trial="'+key+'" aria-pressed="'+(key===mode)+'">'+scenes[key][0]+'</button>').join('')+
+  const trust=mode==='courier'||mode==='succession'
+  const choices=trust
+    ? {courier:scenes.courier[0],succession:scenes.succession[0],assembly:say('Assembly','开国大典'),
+       ice:say('Ice ford','冰渡口'),arrow:say('Stolen quiver','冰箭劫案'),highway:scenes.highway[0]}
+    : Object.fromEntries(worldStarts.map(key=>[key,scenes[key][0]]))
+  const chapter=trust?say('A World You Can Trust','值得信赖的世界'):say('A World Without You','没有你的世界')
+  return '<div class="segments">'+Object.entries(choices).map(([key,title])=>'<button data-act="trial" data-trial="'+key+'" aria-pressed="'+(key===mode)+'">'+title+'</button>').join('')+
     '</div><img alt="" class="dragon-scene" style="object-fit:cover;max-height:21vh" src="'+scene(mode)+'">'+
-    '<div class="brief"><div><b>'+say('A World Without You','没有你的世界')+' · '+name+'</b><p>'+tip+'</p></div></div>'+
+    '<div class="brief"><div><b>'+chapter+' · '+name+'</b><p>'+tip+'</p></div></div>'+
     '<p>'+say('WASD move · F interact · R horn · U gear · P journal','WASD 移动 · F 互动 · R 号角 · U 装备 · P 日志')+'</p>'
 }

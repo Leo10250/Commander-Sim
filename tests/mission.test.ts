@@ -1,30 +1,44 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
-import { PLAN_TICKS, RAID_RETURN, SHARES, type Assignment, type MissionPlan } from '../src/game/content'
+import { PLAN_TICKS, RAID_RETURN, SHARES, defaultPlan, type Assignment, type MissionPlan } from '../src/game/content'
 import { legalPayload, type Packet } from '../src/game/delivery'
 import { FERRY_SITE, seats } from '../src/game/ferry'
-import { choices, economicPoint, expectPlot, PIERS, worksOrder } from '../src/game/map'
+import { choices, economicPoint, expectPlot, FROST, PIERS, worksOrder } from '../src/game/map'
 import { planMission, previewMission, retreatAt, retreatWarning, sameMission } from '../src/game/mission'
-import { SIDES, foe, neutral, type Side } from '../src/game/model'
+import { MID, SIDES, dist2, foe, neutral, type Side } from '../src/game/model'
+import { layout } from '../src/game/rampart'
 import { recordPositions, reviewedDistance } from '../src/game/reviewPositions'
+import { RouteAtlas } from '../src/game/routes'
 import { rosterDistance } from '../src/game/selection'
 import { sendSquad, updateSquads } from '../src/game/squads'
-import { cleanInput, pack, packSeats, unpack } from '../src/game/wire'
+import { FieldIntel, visibility } from '../src/game/vision'
+import { cleanInput, pack, packSeats, unpack, unpackSolo } from '../src/game/wire'
 import { previewOrder } from '../src/tactics'
 import { field } from './fixture'
 
 function shore(s: Side = 0, size: 40 | 100 | 250 = 100) {
-  const f = field(size)
+  // Both banks have a usable ferry route on this map.
+  const f = field(size, {}, undefined, 28)
   const { b, game } = f
   const team = b.teams[s],
     units = b.units(s)
   const flag = b.sites[FERRY_SITE]
+  // Leaving the neutral sentries alive would contest the pier on the next capture update.
+  for (const m of b.creatures) if (dist2(m, flag) < 100 ** 2) b.wild.clash(m, m.hp)
+  assert(!b.wild.guarded(FERRY_SITE))
   flag.owner = s
   const post = b.buildings.find((p) => p.owner === foe(s) && p.kind === 'yard')!
+  // A lookout spots the yard. Home Guard is already outside the boarding party.
+  Object.assign(units.find((u) => u.guard)!, { x: post.x, y: post.y })
   const hero = game.heroes[s]
   const group = () => units.filter((u) => u.group === 1).map((u) => u.slot)
-  const frame = () => unpack(pack(game, s))
+  const intel = new FieldIntel()
+  const frame = () => {
+    const view = unpack(pack(game, s))
+    intel.project(view, s)
+    return view
+  }
   const plan = (route: MissionPlan['route'] = 'ferry') =>
     previewMission(frame(), s, post, 1, 15, 'send', route)
   const apply = (order: Assignment) => sendSquad(b, hero, order, 0)
@@ -77,13 +91,53 @@ for (const s of SIDES) {
         assert.equal(views[foe(s)].landingSerial, undefined)
       }
     })
+
+    test('M only invalidates a delayed ' + route + ' for a visible wall breach · bank ' + s, () => {
+      for (const sight of [0, 1, 2] as const) {
+        const { b, game, hero, post, team, frame, tick, group } = shore(s)
+        const e = foe(s)
+        b.land.add(e, -1, 'gate', layout(-1, e)!.edges[0], true)
+        // Pick a section beyond the yard lookout so we can vary sight of the
+        // same enemy wall while keeping the raid target and party unchanged.
+        const wall = b.buildings.find((p) => p.kind === 'wall' && dist2(p, post) > 600 ** 2)!
+        const slot = b.buildings.indexOf(wall)
+        if (sight) {
+          const home = { x: hero.x, y: hero.y }
+          Object.assign(hero, { x: wall.x, y: wall.y })
+          b.survey[s].refresh(b, s)
+          assert.equal(visibility(frame(), s, wall), 2)
+          if (sight === 1) Object.assign(hero, home)
+        }
+        const before = frame()
+        assert.equal(visibility(before, s, wall), sight)
+        assert.equal(visibility(before, s, post), 2)
+        const p = previewMission(before, s, post, 1, 15, 'send', route)
+        assert(!p.blocked && p.passage && !p.passage.reason)
+        const message = packet(p.order, hero.life, before.tick)
+        b.land.hit(wall, wall.max, s)
+        tick(2)
+        const after = frame()
+        assert.equal(wall.hp, 0)
+        assert.equal(visibility(after, s, wall), sight)
+        assert.equal(after.basin!.buildings[slot].hp, sight === 1 ? wall.max : 0)
+        const current = previewMission(after, s, post, 1, 15, 'send', route)
+        assert(!current.blocked)
+        assert.equal(sameMission(p, current), sight !== 2)
+        assert(game.receive(s, message, cleanInput(message.cmd)))
+        tick()
+        const expected = sight === 2 ? 'changedMission' : route === 'walk' ? 'ok' : 'ferryGo'
+        assert.equal(game.seats[s].ack.recent[0][2], expected)
+        assert.deepEqual(group(), sight === 2 ? [] : p.passage.ids)
+        assert.equal(team.sailing, expected === 'ferryGo' ? 1 : 0)
+      }
+    })
   }
 
   test('M retargets the complete eligible pier guard in place, never a different squad · ' + s, () => {
     const { b, hero, group, plan, team, frame, apply, post } = shore(s)
     sendSquad(b, hero, { ...PIERS[s], slot: 1, share: 15 }, 0)
     const ids = group()
-    assert.equal(ids.length, 15)
+    assert.equal(ids.length, 11)
     assert.equal(previewMission(frame(), s, post, 2).passage?.reason, 'party')
     const p = plan()
     assert(!p.blocked)
@@ -117,9 +171,10 @@ const races: Record<string, (f: ReturnType<typeof shore>, chosen: number) => voi
   'production stopped': ({ post }) => {
     post.down = 4
   },
-  'new nearer producer': ({ b }) => {
-    b.sites[5].owner = 1
-    b.land.add(1, 5, 'barracks', economicPoint(b.sites[5], 0, false, 1), true)
+  'new nearer producer': ({ b, hero }) => {
+    Object.assign(b.sites[5], { owner: 1, x: PIERS[1].x + 420, y: PIERS[1].y })
+    const nearer = b.land.add(1, 5, 'barracks', economicPoint(b.sites[5], 0, false, 1), true)
+    Object.assign(hero, { x: nearer.x, y: nearer.y })
   },
   'pier recaptured': ({ flag }) => {
     flag.raisedAt = 1
@@ -130,11 +185,14 @@ const races: Record<string, (f: ReturnType<typeof shore>, chosen: number) => voi
   'pier contested': ({ flag }) => {
     flag.contested = true
   },
-  'ice changed': ({ b }) => {
-    b.freeze = true
+  'ice changed': ({ b, tick }) => {
+    b.wild.schedule('freeze', 0)
+    tick(2)
+    assert(b.freeze)
   },
-  'breach changed': ({ b }) => {
-    b.buildings.find((p) => p.kind === 'bastion')!.hp = 0
+  'breach changed': ({ b, s }) => {
+    const bastion = b.buildings.find((p) => p.owner === s && p.kind === 'bastion')!
+    b.land.hit(bastion, bastion.hp, foe(s))
   },
   'crew selection': ({ team }, i) => {
     team.crew = i
@@ -166,10 +224,50 @@ for (const [name, change] of Object.entries(races)) {
   })
 }
 
+test('M asks for a new guard order when a freeze reroutes a solo expedition onto occupied ice', () => {
+  const game = new Battle(40, 1, {
+    seed: 28, growth: true, adventure: true, plans: [defaultPlan(), defaultPlan()],
+  }, true)
+  const b = game.basin!, hero = game.heroes[0]
+  const target = { x: MID.x + 210, y: FROST }
+  Object.assign(hero, { x: MID.x - 178, y: FROST - 18 })
+  for (let i = 0; i < 8; i++)
+    assert(b.journey!.join({ x: MID.x - 190 - i * 5, y: FROST - 56 + 16 * i }, 'shield'))
+  const intel = new FieldIntel(), atlas = new RouteAtlas()
+  const review = () => {
+    const f = unpackSolo(pack(game))
+    intel.project(f, 0)
+    assert.equal(visibility(f, 0, target), 2)
+    const p = previewMission(f, 0, target)
+    assert(!p.blocked && p.goal.mission === 'guard')
+    const path = atlas.compare(f.basin!, 0, p.goal, p.units, p.passage, f.armies[1], f.tick).walk
+    return { path, message: packet(p.order, hero.life, f.tick) }
+  }
+  b.wild.schedule('freeze', 1 / 30)
+  const dry = review()
+  assert.equal(dry.path.crossing, MID.y)
+  assert(dry.path.seconds)
+  game.advance()
+  game.advance()
+  const frozen = review()
+  assert.equal(frozen.path.crossing, FROST)
+  assert.equal(frozen.path.risk, 'hostiles')
+  assert(game.receive(0, dry.message, cleanInput(dry.message.cmd, true)))
+  game.advance()
+  assert.equal(game.seats[0].ack.recent[0][2], 'changedMission')
+  assert(!b.teams[0].squads.some(Boolean))
+  const retry = { ...frozen.message, id: 2, sample: 2 }
+  assert(game.receive(0, retry, cleanInput(retry.cmd, true)))
+  game.advance()
+  assert.equal(game.seats[0].ack.recent[1][2], 'ok')
+  assert.equal(b.teams[0].squads[0]?.mission, 'guard')
+})
+
 test('M receipts enforce the age of the reviewed frame as well as packet freshness', () => {
   for (const age of [-1, PLAN_TICKS - 1, PLAN_TICKS + 1]) {
-    const { game, plan, hero, group, tick } = shore()
-    const { order } = plan()
+    const { game, plan, hero, group, tick, team } = shore()
+    const { order, passage } = plan()
+    assert(passage && !passage.reason)
     if (age < 0) order.plan!.at = 1
     else game.tick = age
     const p = packet(order, hero.life, game.tick)
@@ -177,7 +275,8 @@ test('M receipts enforce the age of the reviewed frame as well as packet freshne
     tick()
     const expected = age === PLAN_TICKS - 1 ? 'ferryGo' : 'expiredOrder'
     assert.equal(game.seats[0].ack.recent[0][2], expected)
-    assert.equal(group().length, expected === 'ferryGo' ? 15 : 0)
+    assert.deepEqual(group(), expected === 'ferryGo' ? passage.ids : [])
+    assert.equal(team.sailing, expected === 'ferryGo' ? 1 : 0)
   }
 })
 
@@ -284,10 +383,13 @@ for (const size of [40, 100, 250] as const) {
       assert.equal(p.goal.mission, 'capture')
       assert.equal(p.route, 'land')
       assert.deepEqual(p.units, t.units)
-      assert.equal(p.remaining + p.units.length, size)
+      const home = units.filter((u) => u.hp && u.guard)
+      assert.equal(p.remaining, t.remaining)
+      assert.equal(p.remaining + p.units.length + home.length, size)
       const expected = p.units.map((u) => f.armies[0].indexOf(u)).sort((a, b) => a - b)
       apply(p.order)
       assert.deepEqual(group(), expected)
+      assert(home.every((u) => !u.group))
       for (const i of [2, 5, 7]) assert.equal(units[i].group, 0)
     }
   })
@@ -360,15 +462,18 @@ test('A raid signals retreat one loss before the threshold, waits three seconds 
   const { b, game, team, group, apply, plan, units } = shore()
   apply(plan('walk').order)
   const q = team.squads[0]!
-  assert.equal(retreatAt(q), 4)
-  assert(!retreatWarning(q, game.tick))
   const chosen = group()
-  for (const i of chosen.slice(5)) units[i].hp = 0
+  const threshold = Math.floor((chosen.length * RAID_RETURN.percent) / 100)
+  assert.equal(retreatAt(q), threshold)
+  assert(!retreatWarning(q, game.tick))
+  for (const i of chosen.slice(threshold + 1)) units[i].hp = 0
   updateSquads(b, 0)
+  assert.equal(q.left, threshold + 1)
   assert(retreatWarning(q, game.tick))
-  units[chosen[4]].hp = 0
+  units[chosen[threshold]].hp = 0
   game.tick = q.ordered + RAID_RETURN.after
   updateSquads(b, 0)
+  assert.equal(q.left, threshold)
   assert.equal(q.mission, 'raid')
   game.tick++
   updateSquads(b, 0)

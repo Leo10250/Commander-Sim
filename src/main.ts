@@ -11,7 +11,7 @@ import './skills.css'
 import './office.css'
 import './field.css'
 import { worksOrder } from './game/map'
-import { GUARD_ORDERS, WORKSHOPS } from './game/content'
+import { GUARD_ORDERS, WORKSHOPS, kindIndex } from './game/content'
 import './library.css'
 import './rooms.css'
 import './legibility.css'
@@ -30,7 +30,7 @@ import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
 import {worldTrial} from './game/worldTrial'
 import {encounter} from './view/worldRelics'
-import {heartTrial} from './game/heart'
+import {chosen,heartTrial} from './game/heart'
 import {wealthTrial} from './game/wealth'
 import {roadTrial,winch} from './game/crossing'
 import {armyTrial,deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
@@ -196,6 +196,11 @@ const controls = new Controls(field, {
     }
     if((key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
       if(!repeat&&!hud.skills?.key(key))engineMessage({type:'barter',round})
+      return true
+    }
+    const posting=frame?.basin?.journey?.posting
+    if(key==='KeyF'&&!room&&posting?.offer&&(backwards||posting.trial)){
+      if(!repeat)engineMessage({type:'watch',round})
       return true
     }
     if(key==='KeyF'&&!room&&frame?.basin&&winch(frame.heroes[0],frame.basin)&&encounter(frame)!=='relic'){
@@ -376,7 +381,12 @@ function edit() {
   if(index>=0 || editing) controls.action({edit:index,editSerial:v.buildings[index]?.serial})
 }
 function review() {
-  if (frame?.basin?.journey?.ready) return { action:'rally' as const, target:-1, raised:0, serial:0 }
+  const j=frame?.basin?.journey
+  if (frame && j?.ready) {
+    // Releasing F at another banner must never switch the oath.
+    const banner=j.town===j.seat && j.heart && chosen(j.heart.delegates,frame.heroes[0])
+    return { action:'rally' as const, target:banner?kindIndex[banner.kind]:-1, raised:0, serial:0 }
+  }
   if (frame?.basin && !canBuild(frame.basin,side)) {
     const find=roadFind(frame.basin,frame.heroes[side])
     return find && {action:find.kind, target:find.id, raised:0, serial:0}
@@ -686,6 +696,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   library.begin()
   sound.reset()
   world.reset(side, !size)
+  if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
   if(trial && worldTrial(trial))world.zoomBy(trial==='five'||trial==='sunbird'?.27:trial==='bequest'?.1:-.1)
   if(trial && heartTrial(trial))world.zoomBy(trial==='assembly'?.34:trial==='hunt'||trial==='rival'?.16:-.12)
   if(trial && deadTrial(trial))world.zoomBy(trial==='siege'||trial==='black'?.16:.34)
@@ -696,7 +707,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
     setupWorker()
     room?.send({ type: 'start', size, growth, round, countdown: ms })
     const bot = defaultPlan()
-    const seed = trial && !room ? 351 : crypto.getRandomValues(new Uint32Array(1))[0]
+    const seed = trial && !room ? (trial==='succession'?903:351) : crypto.getRandomValues(new Uint32Array(1))[0]
     engineMessage({
       type: 'start',
       solo: !room,
@@ -1014,6 +1025,11 @@ document.addEventListener('change', (e) => {
   if (input instanceof HTMLSelectElement && input.dataset.pick) choose(input.dataset.pick, input.value)
 })
 hudRoot.addEventListener('click', (e) => {
+  if(e.target instanceof Element&&e.target.closest('#post-mara')&&!room&&active()&&!decision&&
+    !controls.choosing&&frame?.basin?.journey?.posting?.offer){
+    engineMessage({type:'watch',round})
+    return
+  }
   if (!(e.target instanceof HTMLCanvasElement) || !e.target.closest('.mini')) return
   const r = e.target.getBoundingClientRect()
   if(!active()||controls.choosing||decision)return

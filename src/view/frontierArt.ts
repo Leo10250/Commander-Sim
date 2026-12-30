@@ -2,6 +2,8 @@ import type { Culture, FrontierTown } from '../game/frontier'
 import { MID, TILT } from '../game/model'
 import { layout } from '../game/rampart'
 import { canvas, colors, darks, guardEmblem, lights, oval, random, rect, stamp, type Brush } from './art'
+import { oathGate, oathHouse, oathShade, type Oath } from './oathArt'
+import { arms } from './royalArms'
 
 type Lot = [x: number, y: number, rank: number]
 type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work' | 'blossom' | 'hammer' | 'sluice', x: number, y: number]
@@ -586,7 +588,7 @@ function market(g: Brush, x: number, y: number, culture: Culture) {
   }
 }
 
-function skyline(t: FrontierTown, building: boolean, owner: number) {
+function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath) {
   const {culture,rank:level} = t
   const g = canvas(576, 512), details: Detail[] = []
   g.translate(288, 256)
@@ -623,7 +625,7 @@ function skyline(t: FrontierTown, building: boolean, owner: number) {
       }
       for (const x of [-60, 60]) rect(g, wood, x, -64 - 3 * level, 2, 50)
     }
-    district(0, -42, () => {
+    if (!oath) district(0, -42, () => {
       if (!mature) g.scale(.8, .8)
       if (orc) lodge(g, true, true, false, owner)
       else pavilion(g, true, true, false, owner)
@@ -640,7 +642,17 @@ function skyline(t: FrontierTown, building: boolean, owner: number) {
     district(-61,-42,() => smithy(g, true, true))
     details.push(['smoke', -69,-88], ['wheel', -61,-56])
   }
+  if (oath) {
+    district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
+    for (const side of both) {
+      const x = side * (level > 2 ? 118 : level > 0 ? 96 : 66)
+      oathGate(g, oath, x, 24)
+      if (oath === 'healer') details.push(['blossom', x, -4])
+      if (oath === 'fireDrake') details.push(['embers', x, 1])
+    }
+  }
   for (const [x, y, rank] of houses.sort((a, b) => a[1] - b[1])) {
+    if (oath && y < -40 && Math.abs(x) < 28) continue
     const high = (mature || (rank === 1 && y < 0)) && y < 0 && Math.abs(x) < 75
     const local = (x < 0) !== ((rank + Math.abs(x)) % 3 === 1)
     const landmark = level === 4 && (orchard ? x===50 : forge ? x===79 : Math.abs(x)===62)
@@ -648,6 +660,8 @@ function skyline(t: FrontierTown, building: boolean, owner: number) {
       if (building && (rank === level || landmark)) {
         truss(g)
         details.push(['work', x, y])
+      } else if (oath && (rank < 2 || y > 0 || landmark || !local)) {
+        oathHouse(g, oath, high || landmark, false, local)
       } else if (landmark) {
         tower(g, culture)
         if (forge) details.push(['smoke', x, y - 55], ['embers', x, y - 54])
@@ -675,13 +689,13 @@ function skyline(t: FrontierTown, building: boolean, owner: number) {
   return { ground: g.canvas, details }
 }
 
-function townArt(t: FrontierTown, tick: number, reduced: boolean, owner = t.owner) {
+function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, owner = t.owner) {
   const building = !!t.built && tick - t.built < 126 && !reduced
   if (t.culture !== 'orc' && t.culture !== 'raider') owner = -1
-  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'')
+  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') + (oath ?? '')
   let art = cache.get(key)
   if (!art) {
-    art = skyline(t, building, owner)
+    art = skyline(t, building, owner, oath)
     cache.set(key, art)
   }
   return art
@@ -689,8 +703,8 @@ function townArt(t: FrontierTown, tick: number, reduced: boolean, owner = t.owne
 
 const takingColors = (t: FrontierTown, tick: number, reduced: boolean) =>
   !reduced && (t.culture === 'orc' || t.culture === 'raider') && t.owner >= 0 && t.changed && tick - t.changed < 42
-export function frontierArt(t: FrontierTown, tick: number, reduced: boolean) {
-  return townArt(t, tick, reduced, takingColors(t, tick, reduced) ? -1 : t.owner).ground
+export function frontierArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath) {
+  return (takingColors(t, tick, reduced) ? townArt(t, tick, reduced, undefined, -1) : townArt(t, tick, reduced, oath)).ground
 }
 
 function rotor(g: Brush, mill: boolean, time: number) {
@@ -727,11 +741,11 @@ const sigils = {
   raider: ['..##...', '.##....', '##.....', '##.....', '##.....', '###...#', '.#####.', '..###..'],
   orc: ['.#####.', '#######', '#######', '#..#..#', '#######', '.##.##.', '..###..', '..#.#..'],
 }
-function standard(g: Brush, t: FrontierTown, time: number, raised: number) {
+function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?: Oath) {
   const s = t.owner
-  const light = t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s]
-  const cloth = t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s]
-  const shade = t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s]
+  const light = oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s]
+  const cloth = oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s]
+  const shade = oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s]
   const h = 32 + t.rank * 2, y = -h + Math.round(13 * (1 - raised))
   oval(g, shadow, 0, 2, 10, 4)
   rect(g, ink, -5, -4, 11, 7)
@@ -745,7 +759,7 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number) {
     rect(g, i < 3 ? sun : gold, -r, -h - 9 + i, 2 * r + 1, 1)
   }
   const length = Math.ceil((23 + t.rank) * (.39 + .61 * raised))
-  const crest = sigils[t.orcs ? 'orc' : t.culture]
+  const crest = oath ? arms[oath][2] : sigils[t.orcs ? 'orc' : t.culture]
   for (let i = 0; i < length; i++) {
     const wave = Math.sin(i * .28 - time * 4)
     const top = y + Math.round(wave * (1.1 + i * .06))
@@ -805,10 +819,13 @@ function pole(g: Brush, x: number, top: number, base: number) {
     { k: ink, w: sun, g: gold })
 }
 
-function regalia(g: Brush, t: FrontierTown, age: number) {
+function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
   const s = t.owner
   if (s === -1) return
-  const cloth = colors[s], shade = darks[s], image = hangings.get(s) ?? hanging(s)
+  // Dye the processional carpet and market awnings. Keep the guard's
+  // blue shields so allegiance is readable even on an Ember roofline.
+  const cloth = oath ? arms[oath][0] : colors[s], shade = oath ? oathShade[oath] : darks[s]
+  const image = hangings.get(s) ?? hanging(s)
   const unfurl = (delay: number) => 1 - (1 - Math.min(1, Math.max(0, (age - delay) / 29))) ** 2
   const runner = Math.round([30, 44, 51, 55, 62][t.rank] * unfurl(4))
   // The carpet unrolls from the new standard down the south road.
@@ -817,9 +834,11 @@ function regalia(g: Brush, t: FrontierTown, age: number) {
     rect(g, shade, -8, 2, 17, runner + 1)
     rect(g, cloth, -5, 2, 11, runner)
     for (const side of both) rect(g, gold, 7 * side, 2, 1, runner)
-    for (let y = 8; y < runner - 8; y += 18)
-      stamp(g, ['....g....', '...ggg...', '..gg.gg..', '.gg.w.gg.', 'gg.www.gg',
+    for (let y = 8; y < runner - 8; y += 18) {
+      if (oath) stamp(g, [...arms[oath][2]], -3, y + 1, { '#': arms[oath][1] })
+      else stamp(g, ['....g....', '...ggg...', '..gg.gg..', '.gg.w.gg.', 'gg.www.gg',
         '.gg.w.gg.', '..gg.gg..', '...ggg...', '....g....'], -4, y, { g: straw, w: sun })
+    }
     rect(g, gold, -8, 1 + runner, 17, 2)
     for (let x = -8; x <= 8; x += 2) rect(g, straw, x, 2 + runner, 1, 2)
   }
@@ -846,7 +865,7 @@ function regalia(g: Brush, t: FrontierTown, age: number) {
       }
     }
   }
-  if (t.culture === 'orc' && age >= 24) {
+  if (t.culture === 'orc' && !oath && age >= 24) {
     // Crown the old skull above the longhouse door.
     stamp(g, [
       '........k........', '.k.....kwk.....k.', 'kwk...kwgwk...kwk',
@@ -998,9 +1017,9 @@ function tripHammer(g:Brush,time:number) {
 
 // Animated parts are separate from the expensive town sheets. A still
 // frame works for fog memory and for players using reduced motion.
-export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean) {
+export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean, oath?: Oath) {
   const time = reduced ? 0 : tick / 60 + t.id * 1.37
-  const art = townArt(t, tick, reduced)
+  const art = townArt(t, tick, reduced, oath)
   g.save()
   // A wave of light travels out of the square. The canvas and carved
   // shields behind it take the new colours, even after the army leaves.
@@ -1072,10 +1091,10 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
     g.restore()
   }
   const age = t.changed && !reduced ? Math.max(0, tick - t.changed) : Infinity
-  regalia(g, t, age)
+  regalia(g, t, age, oath)
   quarter(g, t, tick, time, reduced)
   if (t.scorched) ashes(g, time)
   if (t.orcs) stakes(g)
-  standard(g, t, time, Math.min(1, age / 34))
+  standard(g, t, time, Math.min(1, age / 34), oath)
   g.restore()
 }

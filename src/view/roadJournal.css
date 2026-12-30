@@ -14,7 +14,17 @@
 #road-note span {font-size:.94em;color:#d7edff}
 #app #hud.oath #road-note {border-color:#ffdc80}
 #app #hud.oath #road-note span { color:#ffdf85 }
-#app #hud #field-orders #road-note.raised {left:50%;transform:translateX(-50%);top:calc(var(--gap) + 64px);border-color:#ffde8a;box-shadow:var(--raised)}
+#app #hud #field-orders #road-note.raised {left:50%;transform:translateX(-50%);top:calc(var(--gap) + 57px);border-color:#ffde8a;box-shadow:var(--raised);padding-block:5px}
+#road-note .story-seal {width:32px;height:32px}
+#app #hud #field-orders #road-note.story {background:linear-gradient(110deg,#532f23,#241c32);border-color:#ffdb85;box-shadow:inset 3px 0 #ffc451,0 2px 0 #160e2c,0 0 14px #ffb22955}
+#road-note.story .story-seal {filter:drop-shadow(0 0 7px #ffb43877)}
+#road-note.story span {color:#fff0d1}
+#app #hud #field-orders #road-note.watching {background:linear-gradient(105deg,#0d4d55,#11243c);box-shadow:inset 3px 0 #ffd97a,0 3px 0 #111428;border-color:#eab76e}
+#road-note.watching span {color:#e9fff4}
+#app #hud #field-orders #road-note.overrun {background:linear-gradient(105deg,#652e2d,#261e37);box-shadow:inset 3px 0 #ff926e,0 3px 0 #111428;border-color:#d38b66}
+#app #field-orders #post-mara:not([hidden]) {position:absolute;inset:0;pointer-events:auto;cursor:pointer;border:none;box-shadow:none;background:transparent;width:100%;height:100%}
+#app #field-orders #post-mara:is(:hover,:focus-visible) {outline:2px solid #ffe995;background:#ffe28d16}
+#app #field-orders #post-mara[hidden] {display:none}
 #app #hud #field-orders #road-note[hidden] { display:none }
 #app #hud:has(#road-note.raised:not([hidden])) .score-stack {top:calc(var(--gap) + 139px)}
 @media(max-width:920px) {

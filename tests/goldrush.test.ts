@@ -53,7 +53,7 @@ test('A claim, local recruitment and transporting scales are separate rewards',(
   assert.ok(j.guilds.view.wagons.some(w=>w.to===c.home&&w.craft==='dragon'))
 })
 
-test('A raider can carry away a real shipment. Killing him puts it back on its original cart',()=>{
+test('Losing the camp leaves scrap with the thief. Killing him restores it to the original cart',()=>{
   const {b,j,rush,until}=adventure()
   j.nations.trial('salvage')
   const raider=rush.crews.find(c=>c.hostile)!
@@ -62,6 +62,13 @@ test('A raider can carry away a real shipment. Killing him puts it back on its o
   assert.equal(cart.load,undefined)
   assert.notEqual(raider.home,cart.home)
   const m=b.creatures.find(m=>m.id===raider.hostile)!
+  const home=b.frontier!.towns[raider.home],x=m.x,y=m.y
+  for(const u of b.wild.militia(home.wild))b.wild.clash(u,u.hp)
+  b.wilderness[home.wild].owner=home.owner=0
+  until(()=>m.x!==x||m.y!==y,12)
+  assert.ok(m.hp>0)
+  assert.equal(raider.load,'scrap')
+  assert.equal(cart.load,undefined)
   b.wild.damage(m,10000,0,true,true)
   until(()=>!!cart.load,8)
   assert.ok(!rush.crews.includes(raider))

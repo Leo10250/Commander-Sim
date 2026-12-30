@@ -43,6 +43,7 @@ export class Stand {
   protect(body:Infantry|Mob|Fighter,power:number,from?:Vec){
     const j=this.b.journey!
     power=j.grove.protect(body,power,from)
+    if(!('id' in body)&&power>0)power=j.crossing.bells.protect(body,power)
     return power>0?j.iron.protect(body,power,from):0
   }
   guards(id:number){return this.companies.get(id)?.bodies.filter(m=>m.hp)??[]}

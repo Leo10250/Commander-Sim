@@ -40,6 +40,8 @@ export function worldHint(f:Frame){
   if(action==='history')return chronicleHint(f)
   const prize=pieces(v).find(a=>a.holder==='courier')
   if(prize)return [itemName(prize.id)+' · '+say('Recovered','小队拾获'),say('Meet them or hold 1 to recall','前去会合或长按 1 召回')]
+  const rival=pieces(v).find(a=>a.holder==='enemy'&&visibility(f,0,a)===2&&dist2(h,a)<555**2)
+  if(rival)return [itemName(rival.id)+' · '+say('Enemy bearer','敌军携带'),say('Defeat the bearer to recover it','击败携带者即可取回')]
   const knight=pieces(v).find(a=>a.holder==='knight'&&visibility(f,0,a)===2)
   if(knight){
     const m=b.creatures.find(m=>m.id===knight.mob)
@@ -74,7 +76,7 @@ function volley(g:Brush,f:Frame,r:Legacy,quiet:boolean,wind:boolean){
   if(visibility(f,0,p)!==2)return
   const bow=r.id==='glacier',glow=r.tainted?mint:shine(r.id),age=f.tick-q.at
   const k=Math.min(1,age/(bow?42:33)),t=quiet?.7:1-(1-Math.min(age/19,1))**3
-  const enemy=r.holder==='raider'||r.holder==='knight'||r.holder==='hunter'
+  const enemy=r.holder==='raider'||r.holder==='knight'||r.holder==='hunter'||r.holder==='enemy'
   for(const end of q.ends){
     const dx=end.x-p.x,dy=(end.y-p.y)*TILT,len=Math.hypot(dx,dy)
     g.save()
@@ -114,11 +116,14 @@ export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
     const m=f.basin!.creatures.find(q=>q.id===v.seeker)
     if(m&&visibility(f,0,m)===2)mark(g,m,68,say('Vika · Relic hunter','维卡 · 寻宝猎人'),gold)
   }
-  for(const r of pieces(v)){
+  const relics=pieces(v)
+  for(const [index,r] of relics.entries()){
     volley(g,f,r,quiet,false)
     if(r.holder==='vault'||visibility(f,0,r)!==2)continue
     const age=f.tick-r.at,c=r.tainted?mint:shine(r.id)
-    const x=round(r.x),y=round(r.y*TILT)
+    const stacked=(r.holder==='ground'||r.holder==='courier'||r.holder==='enemy')&&
+      relics.slice(0,index).filter(a=>a.holder===r.holder&&dist2(a,r)<32**2).length||0
+    const x=round(r.x)+stacked*28,y=round(r.y*TILT)
     if(age<47&&!quiet&&r.transfer){
       const k=age/47
       g.save();g.translate(x+(r.transfer.x-x)*(1-k),y+(r.transfer.y-r.y)*TILT*(1-k)-40-85*sin(PI*k))
@@ -138,7 +143,7 @@ export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
       continue
     }
     const floor=r.holder==='ground',delivery=r.holder==='courier',high=delivery||r.holder==='merchant'||r.holder==='hearse'
-    const bearer=r.holder==='captain'||r.holder==='ally'||r.holder==='knight'||r.holder==='hunter'||r.holder==='raider'
+    const bearer=r.holder==='captain'||r.holder==='ally'||r.holder==='knight'||r.holder==='hunter'||r.holder==='raider'||r.holder==='enemy'
     const metal=r.id==='phoenix',u=r.draw
     if(u)volley(g,f,r,quiet,true)
     g.save()
@@ -165,8 +170,8 @@ export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
     g.restore()
     if(!delivery&&metal&&v.sword.serial&&r.serial===v.sword.serial)continue
     if(floor||dist2(h,r)<545**2||age<100){
-      const name=delivery?'◆ '+itemName(r.id):floor?itemName(r.id):r.name
-      if(name)mark(g,r,high?106:floor?83:bearer?90:76,name,c)
+      const name=delivery?'◆ '+itemName(r.id):floor||r.holder==='enemy'?itemName(r.id):r.name
+      if(name)mark(g,r,(high?106:floor?83:bearer?90:76)+stacked*24,name,c)
     }
   }
 }

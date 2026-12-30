@@ -20,6 +20,7 @@ import { FIELD, clamp, foe, type Fighter, type Frame, type Side, type Unit, type
 import { reviewedDistance } from './reviewPositions'
 import { passage, routeKey, type Passage } from './routes'
 import { center, destination, estimate, picks, remainingColumn, reserved, reviewGoal, rosterDistance } from './selection'
+import { liveSight, visibility } from './vision'
 
 export type MissionRoute = MissionPlan['route']
 export type TacticalPreview = {
@@ -86,11 +87,12 @@ type Roster<U extends Unit> = {
   count: number
   army: U[]
   enemies: Unit[]
+  visible: (p: Vec) => boolean
   busy?: (u: U) => boolean
   distance?: (u: U, to: Vec) => number
 }
 function project<U extends Unit>(
-  { v, tick, s, h, count, army, enemies, busy, distance }: Roster<U>,
+  { v, tick, s, h, count, army, enemies, visible, busy, distance }: Roster<U>,
   strategic: boolean,
   at: Vec,
   id?: number,
@@ -162,7 +164,9 @@ function project<U extends Unit>(
       order.plan = {
         at: tick,
         route,
-        terrain: routeKey(v),
+        // The atlas can draw remembered walls, but a command must never
+        // report whether one of those walls has fallen out of sight.
+        terrain: routeKey(v, (post) => post.owner === s || visible(post)),
         posture: posture(v, goal, old),
         party: partyKey(army, additions, h, id),
         endpoint: Math.round(goal.x * 4) * 65536 + Math.round(goal.y * 4),
@@ -200,6 +204,7 @@ function roster(f: Frame, s: Side): Roster<Unit> {
     count: f.count[s],
     army: f.armies[s],
     enemies: f.armies[foe(s)],
+    visible: (p) => visibility(f, s, p) === 2,
   }
 }
 
@@ -221,6 +226,7 @@ function host(b: Basin, s: Side, at: number, ...args: Options) {
       count: b.game.army.count(h),
       army: b.units(s),
       enemies: b.units(foe(s)),
+      visible: liveSight(b, s),
       busy: (u) => reserved(b, u),
       distance,
     },
@@ -271,11 +277,8 @@ export function verifyMission(b: Basin, s: Side, order: Assignment) {
     order.op,
     plan.route,
   )
-  // A change to a distant, unseen wall must not disclose its existence.
-  // The host still computes the route and checks all party and target details.
   const checked = preview.order.plan
-  if (preview.blocked || !checked || checked.party !== plan.party ||
-      !sameObjective(preview.order, { ...order, plan:{...plan,terrain:checked.terrain} }))
+  if (preview.blocked || !checked || checked.party !== plan.party || !sameObjective(preview.order, order))
     return
   return {
     goal: preview.goal,

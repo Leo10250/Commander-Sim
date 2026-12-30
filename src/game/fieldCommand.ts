@@ -116,6 +116,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: Destina
     if (target) pursuit.set(q, target)
   }
   t.squads[id - 1] = q
+  if(s===0)b.journey?.patrol?.order(q,id)
   t.squadNews = { id, event: 'ordered', at: tick }
   return id
 }
