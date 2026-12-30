@@ -1,10 +1,12 @@
 import { rushPrizes, type RushCrew, type RushSite } from '../game/goldrush'
-import { TILT, dist2, type Frame } from '../game/model'
+import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { townName } from './frontierText'
 import { itemName } from './treasureText'
+import { gait } from './fieldPose'
+import { person } from './frontierPeople'
 
 const ink='#1f1532',bone='#ffe6ac',white='#fffbe1',tan='#af7456',gold='#ffbe3e',shade='#5f3340'
 const ore={giant:'#aaddff',dragon:'#ff7f35',wreck:'#4dffcd'}
@@ -35,14 +37,15 @@ export function rushHint(f:Frame){
     return
   }
   const name=rushName(near),close=dist2(h,near)<137**2
+  const key=j.opening?'F':'Enter'
   if(!near.claimed){
     if(!close)return [name,say('Reach the glowing heart','靠近发光核心')]
     const prize=rushPrizes[near.kind]
-    return [name,'Enter   '+(j.hoard.found.includes(prize)?say('Refill the horn','补满号角'):itemName(prize))]
+    return [name,key+'   '+(j.hoard.found.includes(prize)?say('Refill the horn','补满号角'):itemName(prize))]
   }
   if(near.stage===2&&near.hired===undefined&&close){
     const hand=near.kind==='wreck'?say('gunner','火枪手'):near.kind==='giant'?say('giant','巨人'):say('fire drake','火龙')
-    return [name,say('Enter   Recruit a ','Enter   招募')+hand]
+    return [name,key+say('   Recruit a ','   招募')+hand]
   }
   if(near.stock)return [name,near.stock+say(' loads left · Guard the miners',' 车资源 · 保护矿工')]
 }
@@ -228,31 +231,57 @@ export function rushGround(g:Brush,f:Frame,_time:number,quiet:boolean){
   }
 }
 
-function crew(g:Brush,c:RushCrew,s:RushSite,time:number,quiet:boolean){
-  const hop=quiet?0:Math.sin(time*.24+c.id),x=c.x,y=c.y*TILT
+function cargo(g:Brush,s:RushSite,x:number,y:number){
+  oval(g,ink,x,y,7,6)
+  oval(g,guild[s.kind],x,y,6,5)
+  thorn(g,x,y+1,2,-9,4,ore[s.kind])
+  rect(g,white,x,y-4,2,3)
+}
+
+function crew(g:Brush,c:RushCrew,s:RushSite,time:number,tick:number,quiet:boolean){
   g.save()
-  g.translate(x,y)
-  g.scale(Math.cos(c.dir)<0?-1.65:1.65,1.65)
-  if(!c.hostile){
-    oval(g,'#1e173163',0,0,15,4)
-    rect(g,ink,-12,-9,17,7)
-    rect(g,tan,-11,-8,15,4)
-    rect(g,gold,-11,-7,15,1)
-    for(const i of [-8,1]){oval(g,ink,i,-3,4,4);oval(g,bone,i,-3,2,2)}
-    const p={k:ink,h:bone,r:guild[s.kind],t:tan,g:gold,b:'#6190d0'}
-    stamp(g,['...ggg...','..ggggg..','kkkkkkkkk','..khhkk..','..khhhk..','.krgggrk.','khrbbbrhk','..kbbbk..','..kk.kk..'],4,-10+hop,p)
-    const swing=c.working===undefined||quiet?0:(1+Math.sin(time*.23))*.5
-    const tx=15+4*swing,ty=-15+11*swing
-    line(g,shade,12,-5,tx,ty,2)
-    line(g,ink,tx-3+3*swing,ty+2-5*swing,tx+2-2*swing,ty-1+4*swing,2)
-    if(swing>.91)for(let i=0;i<5;i++)rect(g,i%2?gold:ore[s.kind],tx+1+i,ty-3-i%3,2,2)
+  g.translate(Math.round(c.x),Math.round(c.y*TILT))
+  g.scale(Math.cos(c.dir)<0?-1:1,1)
+  if(c.hostile){
+    // The thief already has an army sprite. Only add the stolen ore.
+    if(c.load){g.scale(1.65,1.65);cargo(g,s,0,-19)}
+    g.restore()
+    return
   }
-  if(c.load){
-    const u=c.hostile?0:-4,v=c.hostile?-19:-11+hop
-    oval(g,ink,u,v,7,6)
-    oval(g,guild[s.kind],u,v,6,5)
-    thorn(g,u,v+1,2,-9,4,ore[s.kind])
-    rect(g,white,u,v-4,2,3)
+  const working=c.working!==undefined,moving=!working&&tick>=(c.pause??0)
+  const frame=working&&!quiet?Math.floor((tick-c.working!)*8/36)&7:gait('builder',c.id,time*1000/60,moving,quiet)
+  // Park the cart while the miner turns to work. The strike and ore
+  // chips meet on frame four, three times during a single dig.
+  if(working){
+    oval(g,ink,-28,-2,6,3)
+    oval(g,guild[s.kind],-28,-3,5,2)
+    rect(g,ore[s.kind],-30,-6,4,3)
+    if(frame===4)for(let i=0;i<4;i++)rect(g,i%2?gold:ore[s.kind],-23-3*i,-8-i%3*3,2,2)
+  }
+  oval(g,'#1e173163',9,0,14,3)
+  rect(g,ink,-7,-9,12,3)
+  rect(g,tan,-6,-8,10,1)
+  g.save()
+  g.translate(-12,0)
+  if(working)g.scale(-1,1)
+  person(g,'smith',working?'work':moving?'walk':'idle',frame,working?'pick':'push')
+  g.restore()
+  if(c.load)cargo(g,s,10,-15)
+  stamp(g,[
+    'kkkkkkkkkkkkkkkkkkkkk','kgggggggggggggggggggk','.ktbtttttttttttttbtk.',
+    '.kwbttttrrrrrttttbwk.','.ktbttttrrorrttttbtk.','..kbttttrrrrrttttbk..',
+    '..kbbbbbbbbbbbbbbbk..','...kkkkkkkkkkkkkkk...',
+  ],0,-13,{k:ink,b:shade,g:gold,w:bone,t:tan,r:guild[s.kind],o:ore[s.kind]})
+  const angle=moving?frame*Math.PI*3/16:0
+  for(const x of [4,16]){
+    oval(g,ink,x,-4,5,5)
+    oval(g,bone,x,-4,4,4)
+    oval(g,shade,x,-4,3,3)
+    for(const a of [angle,angle+Math.PI/2]){
+      const dx=Math.round(Math.cos(a)*3),dy=Math.round(Math.sin(a)*3)
+      line(g,tan,x-dx,-4-dy,x+dx,-4+dy)
+    }
+    rect(g,gold,x-1,-5,3,3)
   }
   g.restore()
 }
@@ -325,11 +354,19 @@ export function rushPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   for(const c of v.crews){
     if(visibility(f,0,c)!==2)continue
     const s=v.sites.find(s=>s.id===c.site)!
-    crew(g,c,s,time,quiet)
-    if(z<.65)continue
+    crew(g,c,s,time,f.tick,quiet)
+  }
+}
+
+export function rushNames(f:Frame,name:(at:Vec,text:string,color:string,offset:number)=>void){
+  const v=f.basin?.journey?.wealth?.rush
+  if(!v)return
+  for(const c of v.crews){
+    if(visibility(f,0,c)!==2)continue
+    const s=v.sites.find(s=>s.id===c.site)!
     const home=f.basin!.frontier!.towns[c.home]
     const message=c.hostile?(c.load?say('Stolen cargo','被劫货物'):say('Plunderer','劫掠者')):
       c.working!==undefined?say('Mining','采集中'):c.load&&home&&visibility(f,0,home)?'→ '+townName(home):c.name
-    label(g,message,c.x,c.y*TILT-(c.hostile?62:42),c.hostile?'#ff9160':c.load?ore[s.kind]:white,z)
+    name(c,message,c.hostile?'#ff9160':c.load?ore[s.kind]:white,c.hostile?62:37)
   }
 }

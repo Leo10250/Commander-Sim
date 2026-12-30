@@ -442,6 +442,9 @@ export class Encounters {
     const b = this.b,
       sec = b.game.tick / 60
     b.stage = worldStage(sec)
+    // Don't announce a second event while a town's Blood Moon warning or
+    // siege owns the sky. An earlier seasonal encounter still progresses.
+    if(!b.event && b.journey?.afterlife?.moon)return
     if(!b.event && this.giantsAt) {
       if(b.game.tick<this.giantsAt)return
       this.giantsAt=0

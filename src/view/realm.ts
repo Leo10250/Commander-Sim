@@ -6,15 +6,16 @@ import { t as unitName } from '../i18n'
 import { say, join } from './insight'
 import { icon } from './icons'
 import { company, crownPin, label } from './standards'
-import { councilTown, cultureName, townColor, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
+import { ceremonyTicks, councilTown, cultureName, townColor, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
 import { apron, LAND_SCALE } from './terrain'
 import type { Paths } from './paths'
 import { distance, road } from './trails'
 import './realm.css'
 import { tuskerReport, visibility } from '../game/vision'
 import { mapFog } from './mapFog'
-import { wildPlaces, wildRecruits } from '../game/wilderness'
-import { wildRewardText } from './wildGuide'
+import { citadelLayout, townLabelX } from './citadelLayout'
+import { wildPlaces } from '../game/wilderness'
+import { availableRecruits, wildRewardText } from './wildGuide'
 
 const markup=()=>`
 <button id="realm-key" type="button" data-realm="watch">${icon('create')}<span>${say('Frontier','边境')}<small></small></span><kbd>N</kbd></button>
@@ -45,7 +46,7 @@ const markup=()=>`
   </section>
 </div>`
 
-function headline(f:Frame,town:FrontierTown) {
+function headline(f:Frame,town:FrontierTown,ceremony=false) {
   const {tick}=f, v=f.basin!, {changed,built,enlisted,arrived}=town
   const home=town.owner===0
   const state=town.site>=0?v.sites[town.site]:v.wilderness![town.wild]
@@ -63,11 +64,12 @@ function headline(f:Frame,town:FrontierTown) {
     return fleeing ? say('Families fleeing to ','居民逃往')+townName(v.frontier!.towns[fleeing.to]) :
       say('Under attack · Construction halted','交战中 · 暂停建设')
   }
+  if(ceremony)return town.danger?say('Families taking shelter','居民避难中'):''
   if(home && f.soloGrowth && town.wild>=0){
     const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
     // Trained survives recapture. An old pledge must never promise a
     // second company or take credit for every recruit the town ever sent.
-    if(trained<wildRecruits(kind) || (enlisted && tick-enlisted<135 && town.recruits===trained))
+    if(trained<availableRecruits(f,kind) || (enlisted && tick-enlisted<135 && town.recruits===trained))
       return wildRewardText(f,0,kind,trained)
   }
   if(changed && tick-changed<170)return townName(town)+(home?say(' pledged to you','向你效忠'):say(' fell to the rival','被敌人占领'))
@@ -259,7 +261,7 @@ export class Realm {
     this.node('.town-meter div').style.width=rate+'%'
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
     const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
-      wildRecruits(wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
+      availableRecruits(f,wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
     this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
     const heart=f.basin!.journey?.heart
     const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
@@ -368,6 +370,9 @@ export class Realm {
         label(g,{x,y:y+29},townName(town)+' · '+distance(via),color)
       }
     }
+    const giant=f.basin.journey?.walking
+    const city=giant?.hp&&visibility(f,0,giant)===2?
+      citadelLayout(ox+giant.x*z,oy+giant.y*TILT*z,z,ox+f.heroes[0].x*z,innerWidth,innerHeight):undefined
     for(const town of f.basin.frontier.towns) {
       if(!visibility(f,0,town))continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
@@ -382,12 +387,29 @@ export class Realm {
         g.stroke()
       }
       if(!paused&&!this.active && x>0 && x<innerWidth) {
-        const news=headline(f,town)
-        const council=councilTown(f.basin)===town
-        const name=townName(town)+' · '+(council?say('Coronation site','加冕地点'):townRank(town)+' · '+town.population)
-        const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
-        label(g,{x,y:h},name,council?'#ffde71':townColor(town))
-        if(news&&z>.8)label(g,{x,y:h+28},news,'#f0e7cf')
+        // Leave room for the new roof and banners. A siege still interrupts.
+        const j=f.basin.journey
+        const ceremony=!!j?.opening&&j.heart?.coronation?.town===town.id&&town.owner===0&&f.tick-j.foundedAt<ceremonyTicks
+        const news=headline(f,town,ceremony)
+        if(!ceremony||news){
+          const council=councilTown(f.basin)===town
+          // Avoid "Redwake · Citadel / Occupied by the orcs" on top of
+          // an allied giant. Identify the settlement and flag explicitly.
+          const near=city&&Math.abs(x-city.x)<city.radius+180&&Math.abs(y-city.y)<310*z
+          const name=townName(town)+' · '+(council?say('Coronation site','加冕地点'):
+            near?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
+          const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
+          let tx=x
+          if(city){
+            g.save()
+            g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
+            const half=Math.ceil(Math.max(g.measureText(name).width,z>.8?g.measureText(news).width:0)/2)+10
+            g.restore()
+            tx=townLabelX(city,x,h,half,innerWidth)
+          }
+          label(g,{x:tx,y:h},name,council?'#ffde71':townColor(town))
+          if(news&&z>.8)label(g,{x:tx,y:h+28},news,'#f0e7cf')
+        }
       }
       if(!reduced && town.wild<0 && town.changed && f.tick-town.changed<129) {
         const age=(f.tick-town.changed)/129

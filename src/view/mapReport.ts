@@ -6,6 +6,7 @@ import { CAMP_HP, CAMPS, MID, dist2, foe, type Frame, type Side, type Vec } from
 import { t } from '../i18n'
 import { visibility } from '../game/vision'
 import { objectiveText } from './objectiveText'
+import { townName } from './frontierText'
 import { impactText, raidText } from './disruption'
 import { aftermathText } from './aftermath'
 import { fieldName, localActivity, objective, ownerText, reward } from './expedition'
@@ -81,6 +82,9 @@ function nearby(f: Frame, p: Vec, s: Side) {
 export function eventAdvice(f: Frame, s: Side, point: Vec) {
   const e = f.basin!.event
   if (!e) return ''
+  const moon=f.basin!.journey?.afterlife?.moon
+  if(moon)return townName(f.basin!.frontier!.towns[moon.town])+' · '+
+    say('Kill the dead or hold the square until dawn.','歼灭亡军，或守住广场直至黎明。')
   const here = e.points.find((p) => dist2(p, point) < 1)
   const p = here ?? e.points[s] ?? e.points[0]
   if (!p) return objectiveText(e)

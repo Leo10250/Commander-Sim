@@ -3,6 +3,7 @@ import type { Basin } from './basin'
 import { TYPES, type Kind, type Mob } from './content'
 import type { FrontierView } from './frontier'
 import { HERO_HP, dist2, type Fighter, type Vec } from './model'
+import { FIELD_HEALTH } from './roadCombat'
 import { WILD_ID } from './wilderness'
 
 type Gift = 'oath' | 'volley' | 'storm'
@@ -70,7 +71,7 @@ export class Fellowship {
   cache() {
     const b = this.b, h = b.game.heroes[0]
     const before = h.hp, healed: string[] = [], revived: string[] = []
-    if (h.hp && !h.back) h.hp = Math.min(HERO_HP, h.hp + 135)
+    if (h.hp && !h.back) h.hp = Math.min(HERO_HP, h.hp + (b.journey?.opening ? 90 : 135))
     for (const c of this.roster) {
       const u = b.units(0)[c.index]
       if (!u.hp && h.slot !== c.index) {
@@ -132,11 +133,15 @@ export class Fellowship {
     const b = this.b, h = b.game.heroes[0]
     const radius = c.rank ? 220 : 164
     const injured = b.units(0).filter(v => v.hp && v.hp < TYPES[v.kind].hp && dist2(v, u) < radius ** 2)
-    const protect = h.hp && !h.back && h.hp < HERO_HP && dist2(h, u) < radius ** 2
+    // In an ordinary adventure Aldric saves a wounded hero in a fight.
+    // The last half of the bar calls for shelter or a deliberate healing find.
+    const threshold = b.journey?.opening ? FIELD_HEALTH : HERO_HP
+    const heal = b.journey?.opening ? (c.rank ? 60 : 36) : (c.rank ? 104 : 64)
+    const protect = h.hp && !h.back && h.hp < threshold && dist2(h, u) < radius ** 2
     if (!injured.length && !protect) return
     b.fight.warn('ward', 0, u, u, radius, c.rank ? 3.5 : 2.4, 0)
     for (const v of injured) v.hp = Math.min(TYPES[v.kind].hp, v.hp + (c.rank ? 38 : 24))
-    if (protect) h.hp = Math.min(HERO_HP, h.hp + (c.rank ? 104 : 64))
+    if (protect) h.hp = Math.min(HERO_HP, h.hp + heal)
     const targets = injured.slice(0, 12).map(point)
     if (protect) targets.push(point(h))
     c.cast = { at: b.game.tick, from: point(u), targets }
@@ -194,7 +199,10 @@ export class Fellowship {
       if (now < (this.ready.get(c) ?? 0)) continue
       if (c.gift === 'oath') this.ward(c, u)
       else this.strike(c, u)
-      if (c.cast?.at === now) this.ready.set(c, now + (c.gift === 'oath' ? 300 : 210))
+      if (c.cast?.at === now) {
+        const interval = c.gift === 'oath' ? (b.journey?.opening ? 480 : 300) : 210
+        this.ready.set(c, now + interval)
+      }
     }
     if (captains.length) this.view.news = { at: now, type: 'captain', name: captains.join(' + ') }
   }

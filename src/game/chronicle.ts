@@ -35,9 +35,9 @@ function nearby(v:ChronicleView,h:Vec){
   }
   return site
 }
-export function chroniclePrompt(v:ChronicleView,h:Vec){
+export function chroniclePrompt(v:ChronicleView,h:Vec,opening=false){
   const a=nearby(v,h)
-  return a&&(a.kind==='wreck'?'cache':a.resting?'rally':'salvage')
+  return a&&(a.kind==='wreck'?'cache':a.resting&&!opening?'rally':'salvage')
 }
 
 type Battle=Vec & {last:number;site?:Scar;fallen:number;blue:number;red:number;dragon:boolean;name?:string}
@@ -328,12 +328,14 @@ export class Chronicle {
     if(!a||this.h.back||!this.h.hp)return false
     a.searched=this.now
     let count=0
-    if(a.kind==='battle')for(const g of this.resting(a).slice(0,4)){
+    // In the opening the fallen stay on the field for a separate Crown rite.
+    if(!this.j.opening && a.kind==='battle')for(const g of this.resting(a).slice(0,4)){
       if(this.j.unliving.raise(g,g,true,0))count++
     }
     const kind=count?'rally':a.kind==='wreck'?'cache':'salvage'
     if(kind==='cache')this.j.treasures.award('magpie',a)
     this.b.teams[0].horn=100
+    if(this.j.opening && kind==='salvage')this.j.report({kind:'horn',crown:!!this.j.afterlife.crown.stage})
     this.view.result={...point(a),at:this.now,kind,count}
     this.j.stand.emit('pledge',a,a,this.h,0,56,22,119,0)
     this.b.game.emit('horn',0,a)

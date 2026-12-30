@@ -1,24 +1,10 @@
 import { oval, rect, stamp, type Brush } from './art'
+import { dragonPassenger } from './beastArt'
 import type { WildheartView } from '../game/wildheart'
 import { say } from './insight'
 
 const ink='#221832',sun='#ffcd44',ivory='#fffac2'
-const rider=[
-  '..y..y..y....',
-  '..yyyyyyy....',
-  '..#uuuuu#....',
-  '..#ukwwu#....',
-  '..#kkkww#....',
-  '..#fffff#....',
-  '...#####...w.',
-  '..ybbbbby.wy.',
-  '.#ybuubuyyf#.',
-  '.#bbbbbb##...',
-  '..#yyyy#.....',
-  '...#kkf#.....',
-  '...#kkk#.....'
-]
-export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounted:boolean){
+export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounted:boolean,scale=1.91,attack=false){
   const a=temper==='guardian'?'#ff9d46':temper==='tempest'?'#bb8dff':'#67ffa9'
   g.save()
   g.translate(-3,-24)
@@ -33,8 +19,7 @@ export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounte
     rect(g,i<3?sun:a,-5-i,y+1,2,4-i/6)
   }
   if(mounted){
-    g.scale(1.25,1.25)
-    stamp(g,rider,-6,-13,{'#':ink,k:'#152547',u:'#4db5ff',b:'#244dc0',f:'#ffab57',y:sun,w:ivory})
+    dragonPassenger(g,0,Math.floor(time/4)&7,attack,scale,'hero')
   }
   g.restore()
 }

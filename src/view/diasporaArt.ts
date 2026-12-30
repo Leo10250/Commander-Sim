@@ -5,9 +5,12 @@ import { TYPES } from '../game/content'
 import { TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { type Brush, canvas, oval, rect, stamp } from './art'
-import { horse } from './frontierPeople'
+import { draftHorse,person,seated,teamPose,type Job } from './frontierPeople'
+import {strideHeading,wheelTravel} from './frontierMotion'
 import { drawKin, kinSize } from './kinFigures'
-import { kinName, craftName, kinColor } from './kinNames'
+import { kinName, teacherName, kinColor, stationed } from './kinNames'
+import { WORKSHOP_TICKS, workshopYard } from '../game/workshop'
+import { heldByDead } from './lessonTowns'
 import { say } from '../i18n'
 
 const { round, min, max, sin, cos, PI, abs }=Math, turn=PI*2, sides=[-1,1]
@@ -21,6 +24,10 @@ const cargo:Record<Craft,string>={
 const cloth:Record<Craft,string>={
   wolf:'#2952a2',giant:'#bf5026',spirit:'#137d78',dragon:'#b9234e',storm:'#2a60c7',
   stone:'#497860',alien:'#7533ca',machine:'#a84923',mirror:'#b53788'
+}
+const teachers:Record<Craft,Job>={
+  wolf:'porter',giant:'logger',spirit:'grocer',dragon:'smith',storm:'porter',
+  stone:'logger',alien:'baker',machine:'smith',mirror:'baker',
 }
 const tint=(k:Hybrid)=>kinColor[k]
 
@@ -119,7 +126,7 @@ function wheel(g:Brush,x:number,y:number,a:number){
   for(let i=0;i<6;i++)ray(g,x,y,x+cos(a+i*PI/3)*5,y+sin(a+i*PI/3)*5,gold,1.5)
   oval(g,ink,x,y,3,3);oval(g,ice,x,y,2,2)
 }
-function cart(g:Brush,w:Caravan,a:number){
+function cart(g:Brush,w:Pick<Caravan,'craft'|'rescued'>,a:number,driver=true){
   const c=cargo[w.craft],d=cloth[w.craft],hover=w.craft==='alien'||w.craft==='spirit'
   const y=hover?round(sin(a)*2)-6:round(cos(a*2)**2)
   oval(g,ink+'60',0,1,28,6)
@@ -152,6 +159,10 @@ function cart(g:Brush,w:Caravan,a:number){
   }
   rect(g,ink,-9,-30,19,18);rect(g,c,-8,-29,17,16);rect(g,night,-7,-28,15,14)
   seal(g,w.craft,0,-21)
+  if(driver){
+    seated(g,teachers[w.craft],20,-15,Math.floor(a))
+    rect(g,ink,12,-16,17,4);rect(g,wood,13,-15,15,2)
+  }
   if(hover){
     rect(g,ink,-21,-11,43,7)
     for(const s of sides){rect(g,c,s*13-5,-9,11,4);rect(g,cream,s*13-4,-8,9,1)}
@@ -159,33 +170,59 @@ function cart(g:Brush,w:Caravan,a:number){
   for(let i=0;i<3;i++)rect(g,gold,i*3-4,-7,2,2)
   g.restore()
 }
+// Portraits and field wagons share the instructor, livery and craft seal.
+const wagons=new Map<Craft,string>()
+export function teacherArt(craft:Craft){
+  if(typeof document==='undefined')return ''
+  let image=wagons.get(craft)
+  if(!image){
+    const g=canvas(75,65)
+    g.translate(41,56)
+    cart(g,{craft,rescued:false},0)
+    image='<img alt="" src="'+g.canvas.toDataURL()+'">'
+    wagons.set(craft,image)
+  }
+  return image
+}
+function teacher(g:Brush,craft:Craft,x:number,y:number,frame:number,moving=false){
+  g.save();g.translate(round(x),round(y))
+  person(g,teachers[craft],moving?'walk':'greet',frame)
+  const lift=moving?frame%4===2?1:0:0
+  rect(g,ink,-8,-10-lift,12,9)
+  rect(g,cloth[craft],-7,-9-lift,10,7)
+  rect(g,cream,-6,-9-lift,8,2)
+  rect(g,cargo[craft],-4,-6-lift,4,2)
+  g.restore()
+}
 function caravan(g:Brush,w:Caravan,tick:number,quiet:boolean){
-  const angle=Math.atan2(sin(w.dir)*TILT,cos(w.dir))
-  const a=quiet||w.halt>tick?0:tick*.14+w.id
-  const step=Math.floor(a*1.44)%4,view=abs(cos(angle))<.57?Math.sign(sin(angle)):0
+  const waiting=!!w.waiting||!!w.held
+  const moving=!quiet&&!waiting&&w.halt<=tick
+  const travel=(wheelTravel(w)??(tick/60)*(w.guided?248:w.rescued?185:119))/1.53+w.id*11
+  const {angle,view,stride}=teamPose(w.dir,travel,moving)
+  const a=moving?travel/6:0
   const dx=cos(angle)*53,dy=sin(angle)*37,c=cargo[w.craft]
   if(a)sparks(g,-dx*.44,-dy*.6,12,15,a*.16,w.rescued?mint:c,6)
   ray(g,0,-10,dx,dy-11,ink,4);ray(g,0,-10,dx,dy-11,wood,2)
   const drawCart=()=>{
-    g.save();if(!view&&dx<0)g.scale(-1,1);cart(g,w,a);g.restore()
+    g.save();if(!view&&dx<0)g.scale(-1,1);cart(g,w,a,!waiting);g.restore()
   }
   if(dy>=0)drawCart()
   g.save()
   g.translate(round(dx),round(dy))
   g.scale(dx<0&&!view?-1.53:1.53,1.53)
-  horse(g,step,view)
+  draftHorse(g,stride,view)
   rect(g,ink,-5,-16,10,6);rect(g,w.rescued?mint:c,-4,-15,8,4);rect(g,gold,-3,-15,6,1)
   g.restore()
   if(dy<0)drawCart()
   if(w.rescued)ring(g,0,1,26+sin(a)*2,mint+'a6',1.5,9)
+  if(waiting){
+    const x=dx<0?34:-34
+    teacher(g,w.craft,x,12,quiet?0:Math.floor(tick/8))
+    const y=quiet?-22:-22+round(2*sin(tick*.09))
+    rect(g,ink,x-3,y-10,7,14);rect(g,gold,x-1,y-8,3,6);rect(g,gold,x-1,y,3,2)
+  }
 }
 
-// The south-west road is already used by refugee quarters. A new school
-// grows beside the opposite road, leaving the original town visible.
-function yard(t:FrontierTown){
-  const n=t.rank
-  return {x:t.x+[73,87,107,125,138][n],y:t.y+[53,65,72,82,89][n]/TILT}
-}
 function crane(g:Brush,a:number,c:string){
   for(const i of [-24,18]){
     rect(g,ink,i,-45,7,47);rect(g,wood,i+1,-45,4,47)
@@ -204,10 +241,6 @@ function crane(g:Brush,a:number,c:string){
     const u=29-i*2,v=-3-i*3
     rect(g,ink,u-2,v-2,8,6);rect(g,'#897ea1',u-1,v-1,6,4)
   }
-  g.save();g.translate(-25,-3);g.rotate(-.85+abs(sin(a))*1.6)
-  rect(g,ink,-2,-16,5,18);rect(g,gold,-1,-16,3,18)
-  rect(g,ink,-7,-20,15,9);rect(g,ice,-6,-19,13,6);rect(g,slate,-6,-16,13,3)
-  g.restore()
   sparks(g,-15,-7,15,18,a*.29,c,9)
 }
 function stack(g:Brush,x:number,y:number,c:string,a:number){
@@ -342,8 +375,10 @@ function spire(g:Brush,k:Hybrid,a:number,c:string,d:string){
     if(k==='thunder')bolt(g,-25,-55,25,-55,a,c)
   }
 }
-function workshop(g:Brush,q:Workshop,t:FrontierTown,tick:number,a:number){
-  const k=q.unit,craft=q.crafts[0],c=tint(k),d=cloth[craft],b=t.owner
+const trainingCraft=(q:Workshop)=>q.origins?.[q.unit]??q.crafts[0]
+const walkTicks=122
+function workshop(g:Brush,q:Workshop,t:FrontierTown,tick:number,a:number,unsafe:boolean){
+  const k=q.unit,craft=trainingCraft(q),c=tint(k),d=cloth[craft],b=t.owner
   const team=b===0?'#4367ee':b===1||t.orcs?'#ed4251':'#c57836'
   oval(g,ink+'60',0,2,42,12)
   oval(g,oak,0,1,39,9);oval(g,wood,0,0,37,8)
@@ -354,7 +389,22 @@ function workshop(g:Brush,q:Workshop,t:FrontierTown,tick:number,a:number){
   if(!q.established){
     crane(g,a,c)
     standard(g,-19,-49,gold,team,a)
-    seal(g,craft,-11,-29);return
+    const built=sat((tick-q.arrived)/WORKSHOP_TICKS)
+    const step=a?Math.floor(tick/6):0
+    if(!unsafe){
+      g.save();g.translate(34,7);g.scale(-1,1)
+      person(g,'smith','work',step)
+      g.restore()
+      if(!a||tick-q.arrived>=walkTicks){
+        // Raise the book's emblem to the lintel when its keeper reaches the hall.
+        const lift=a?sat((tick-q.arrived-walkTicks)/56):1
+        seal(g,craft,-31+lift*31,-15-14*lift-19*sin(lift*PI))
+      }
+    }else seal(g,craft,0,-29)
+    rect(g,ink,-26,-60,52,7)
+    rect(g,slate,-24,-58,48,3)
+    rect(g,unsafe?red:c,-24,-58,round(built*48),3)
+    return
   }
   const age=a?sat((tick-q.established)/50):1
   g.save()
@@ -381,8 +431,8 @@ function workshop(g:Brush,q:Workshop,t:FrontierTown,tick:number,a:number){
   rect(g,ink,-10,-40,21,21);rect(g,gold,-9,-39,19,19);rect(g,night,-8,-38,17,17)
   seal(g,craft,0,-30)
   standard(g,-29,-53,gold,team,a)
-  if(q.crafts.length>1){
-    const old=q.crafts[1]
+  const old=q.crafts.find(k=>k!==craft)
+  if(old){
     rect(g,ink,24,-23,22,4);rect(g,wood,26,-22,20,2)
     rect(g,ink,31,-20,13,6)
     rect(g,ink,29,-17,17,17);rect(g,cargo[old],30,-16,15,15)
@@ -460,7 +510,7 @@ function spell(g:Brush,q:Salvo,a:number,t:number,live:boolean){
   const u=radial?x:x+cos(angle)*length,v=radial?y:y+sin(angle)*length*TILT
   const dx=u-x,dy=v-y,d=Math.atan2(dy,dx),nx=sin(d),ny=-cos(d)
   const beam=k==='ironwing'||k==='steam'||k==='ironwolf'
-  const fly=k==='ironwing'||k==='skyaxe',h=y-(fly?55:19)
+  const fly=k==='ironwing'||k==='skyaxe',h=y-(fly?18:0)-kinSize[k].h*.47
   if(!live){
     if(beam){
       for(const s of sides){
@@ -646,9 +696,10 @@ export function emberArmor(g:Brush,tick:number){
 type Label={x:number;y:number;name:string;color:string;priority:number;hp?:number}
 type Box=Vec&{w:number;h:number}
 function badges(g:Brush,labels:Label[],z:number,used:Box[]){
-  const k=clamp(1/z,.74,1.37)
+  const k=1/z
   const names=new Set<string>()
-  g.save();g.font='bold 13px system-ui,"Microsoft YaHei",sans-serif';g.textAlign='center'
+  g.save();g.font='800 14px Barlow,"Microsoft YaHei",sans-serif';g.textAlign='center'
+  g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#10152a'
   for(const {x,y,name,color,hp,priority} of labels.sort((a,b)=>b.priority-a.priority)){
     const width=round(g.measureText(name).width/2)+6
     const block={x,y:y-11*k,w:(width+4)*k,h:12*k}
@@ -658,8 +709,7 @@ function badges(g:Brush,labels:Label[],z:number,used:Box[]){
     if(room){
       used.push(block)
       names.add(name)
-      rect(g,ink+'ee',-width,-21,2*width,20)
-      rect(g,color,-width,-21,2*width,2)
+      g.strokeText(name,0,-6)
       g.fillStyle=color;g.fillText(name,0,-6)
     }
     if(hp!==undefined){
@@ -698,12 +748,13 @@ type Figure=Vec&{member:Kin;moving:boolean;attack:boolean;face:number;hp:number;
 function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boolean,labels:Label[],used:Box[]){
   const {member:k,x,y,moving,attack,hit,hp}=actor
   const kind=k.kind,c=tint(kind),enemy=k.side!==0&&!k.resident
-  const a=quiet?0:tick*.115+(k.guard??k.soldier??0)*2.2
+  const seed=k.guard??k.soldier??k.resident?.id??0
+  const a=quiet?0:tick*.115+seed*2.2
   const flight=kind==='skyaxe'||kind==='ironwing'
   const rise=flight?round(18+5*sin(a)):0
   const {w,h}=kinSize[kind],radius=w*(flight?.24:.32)
   const age=f.tick-k.born,wind=k.cast?sat((f.tick-k.cast.at)/max(1,k.cast.wind)):0
-  const color=enemy?red:mint
+  const color=enemy?red:k.resident?gold:mint
   const ground=y*TILT,top=ground-rise
   pool(g,x,ground,radius,ink+'65',radius*.36)
   ring(g,x,ground,radius+2,color+'c2',1.6,radius*.42)
@@ -714,7 +765,7 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   if(k.cast)glow(g,x,top-h*.42,18+wind*12,c)
   const struck=hit&&!quiet?round(2*cos(a*3)):0
   foreground(g,f.heroes[0],x+struck,top,w,h,b=>{
-    drawKin(b,kind,quiet?0:tick+(k.guard??k.soldier??0)*13,{face:actor.face,
+    drawKin(b,kind,quiet?0:tick,{face:actor.face,seed,quiet,
       moving:!quiet&&moving,wind,attack,veteran:k.veteran,enemy,hit})
   })
   if(hit&&!quiet)star(g,x+cos(a)*w*.26,top-h*.53,5,gold)
@@ -742,8 +793,11 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
       star(g,dx,dy,4,gold)
     }
     const focus=age<204||enemy||!!k.cast||k.veteran||!!k.officer
-    if(focus||hp<.9)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
-      name:k.officer??(focus?kinName(k.kind):''),color:enemy?red:k.veteran?gold:c,hp:enemy||hp<.9?hp:undefined})
+    const unit=k.soldier!==undefined&&k.side===0?f.armies[0][k.soldier]:undefined
+    const role=k.resident?say('Town guard','城镇守卫'):unit&&age<204?stationed(unit.group??0):''
+    if(focus||hp<.9||k.resident)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
+      name:k.officer??(role?kinName(k.kind)+' · '+role:focus?kinName(k.kind):''),
+      color:enemy?red:k.veteran||k.resident?gold:c,hp:enemy||hp<.9?hp:undefined})
   }
 }
 
@@ -755,18 +809,38 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     const x=p.x*tr.a+tr.e,y=p.y*TILT*tr.d+tr.f
     return x>=-pad*tr.a&&x<g.canvas.width+pad*tr.a&&y>=-pad*tr.d&&y<g.canvas.height+pad*tr.d&&visibility(f,0,p)===2
   }
-  const h=f.heroes[0],a=quiet?0:tick*.087,labels:Label[]=[],actors:Figure[]=[]
+  const h=f.heroes[0],a=quiet?0:tick*.087,labels:Label[]=[]
   const used:Box[]=[{x:h.x,y:h.y*TILT-29,w:26,h:41}]
   g.save();g.imageSmoothingEnabled=false
   for(const q of v.houses){
     const t=l.towns[q.town]
     if(!t||!visible(t,245))continue
-    const p=yard(t),y=p.y*TILT
-    foreground(g,h,p.x,y,90,88,d=>workshop(d,q,t,f.tick,quiet?0:a+q.town))
+    const p=workshopYard(t),y=p.y*TILT,unsafe=t.danger||heldByDead(f,t)
+    const craft=trainingCraft(q),age=f.tick-q.arrived
+    // The wagon has already delivered. Briefly leave it at its last real
+    // position while the teacher carries the book to the construction crew.
+    if(q.unload&&!quiet&&!unsafe&&age<walkTicks){
+      foreground(g,h,q.unload.x,q.unload.y*TILT,84,58,d=>{
+        d.globalAlpha*=sat((walkTicks-age)/36)
+        cart(d,{craft,rescued:true},0,false)
+      })
+    }
+    foreground(g,h,p.x,y,160,88,d=>workshop(d,q,t,f.tick,quiet||unsafe?0:a+q.town,unsafe))
+    if(!unsafe&&(!q.established||f.tick-q.established<240)){
+      const walk=quiet||q.established?1:sat(age/walkTicks)
+      const x0=q.unload?.x??p.x-68,y0=(q.unload?.y??p.y)*TILT+11
+      const tx=x0+(p.x-31-x0)*walk,ty=y0+(y+11-y0)*walk
+      foreground(g,h,tx,ty,28,28,d=>teacher(d,craft,0,0,quiet?0:Math.floor(tick/6),walk<1))
+      if(walk<1){
+        const name=q.routes?.find(r=>r.craft===craft)?.leader??teacherName(craft)
+        labels.push({x:tx,y:ty-27,priority:5,name,color:gold})
+      }
+    }
     used.push({x:p.x,y:y-24,w:32,h:30})
     if(z>.55&&dist2(t,h)<337**2&&!t.danger){
-      const name=q.established?kinName(q.unit)+say(' workshop','工坊'):say('Building · ','建造中 · ')+kinName(q.unit)
-      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs?red:gold})
+      const name=q.established?kinName(q.unit)+say(' workshop','工坊'):
+        (unsafe?say('Blocked · ','暂停 · '):say('Building · ','建造中 · '))+kinName(q.unit)
+      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs||t.owner===1?red:gold})
     }
   }
   for(const w of v.wagons){
@@ -775,18 +849,31 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     foreground(g,h,w.x,y,170,83,d=>caravan(d,w,tick,quiet))
     used.push({x:w.x,y:y-24,w:26,h:25})
     if(w.hit!==undefined&&f.tick-w.hit<18)burst(g,w.x,y-21,35,(f.tick-w.hit)/18,red,8)
-    labels.push({x:w.x,y:y-59,name:craftName(w.craft),priority:5,
-      color:w.guided||w.rescued?mint:cargo[w.craft],hp:w.hp<130?w.hp/130:undefined})
+    const name=(w.leader?w.leader+' · ':'')+teacherName(w.craft)
+    labels.push({x:w.x,y:y-59,name,priority:5,
+      color:w.held?red:w.waiting?gold:w.guided||w.rescued?mint:cargo[w.craft],hp:w.hp<130?w.hp/130:undefined})
   }
   for(const q of v.salvos){
     if(visible(q,274)||visible(q.to,274))salvo(g,q,f.tick,a)
   }
+  workshopUnits(g,f,tick,quiet,visible,z,labels,used)
+  badges(g,labels,z,used)
+  g.restore()
+}
+
+// The squad camera uses the very same living specialist, including recruits
+// at local workshops and guard posts, without the main view's nameplates.
+export function workshopUnits(g:Brush,f:Frame,tick:number,quiet:boolean,visible:(p:Vec)=>boolean,
+  z=0,labels:Label[]=[],used:Box[]=[]){
+  const b=f.basin!,j=b.journey!,v=j.diaspora!,actors:Figure[]=[]
   const ships=j.harvest?.machines
   for(const k of v.members){
     if(k.guard!==undefined||k.resident){
       const m=k.resident??b.creatures.find(p=>p.id===k.guard)
       if(!m?.hp||!visible(m))continue
-      actors.push({x:m.x,y:m.y,member:k,moving:!k.cast,attack:!!k.cast,face:m.dir,hp:m.hp/m.max,hit:m.hit>.08})
+      const heading=strideHeading(m)
+      actors.push({x:m.x,y:m.y,member:k,moving:!k.cast&&heading!==undefined,attack:!!k.cast,
+        face:k.cast?m.dir:heading??m.dir,hp:m.hp/m.max,hit:m.hit>.08})
     }else if(k.soldier!==undefined&&k.side!==undefined){
       const u=f.armies[k.side][k.soldier]
       if(!u?.hp||!u.kind||!visible(u))continue
@@ -795,6 +882,4 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     }
   }
   for(const actor of actors.sort((a,b)=>a.y-b.y))drawTroop(g,actor,f,z,tick,quiet,labels,used)
-  badges(g,labels,z,used)
-  g.restore()
 }

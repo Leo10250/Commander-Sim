@@ -8,6 +8,8 @@ import { canvas, rect, oval, stamp, type Brush } from './art'
 import { townName } from './frontierText'
 import { region, locality } from './regions'
 import { goodColor, goodName } from './wealthNames'
+import { gait } from './fieldPose'
+import { person, type Job } from './frontierPeople'
 
 const ink='#231c35',dark='#603447',wood='#b46b36',light='#ffbd64',gold='#ffcc54',white='#fffde2'
 const sheets=new Map<Raw,HTMLCanvasElement>()
@@ -138,31 +140,40 @@ function artwork(id:Raw){
   sheets.set(id,g.canvas)
   return g.canvas
 }
-function porter(g:Brush,s:Deposit,time:number){
+const jobs:Record<Raw,Job>={fruit:'grocer',spores:'farmer',timber:'logger',steel:'smith',glass:'smith',storm:'smith'}
+function porter(g:Brush,s:Deposit,time:number,quiet:boolean){
   const x=s.worker.x,y=s.worker.y*TILT,c=goodColor(s.good)
   const target=s.via&&!!s.crossed===s.returning?s.via:s.returning?s.gate:s
   const dir=target.x<x?-1:1
-  const strike=s.wait>0,step=Math.sin(time*.22+s.town)
+  const frozen=s.sealed!==undefined,working=s.wait>0&&!frozen
+  const moving=!frozen&&!working&&dist2(s.worker,target)>2**2
+  const job=jobs[s.good],gather=job==='grocer'||job==='farmer'
+  const frame=working&&!quiet?Math.floor((142-s.wait)*8/21)&7:
+    gait('builder',s.town+s.good.length,time*1000/60,moving,quiet||frozen)
+  const carried=s.load&&(job==='logger'||job==='grocer')
+  const pose=working?(gather?'greet':'work'):carried?'loaded':!moving?'idle':s.returning&&!s.load?'flee':'walk'
   g.save()
   g.translate(Math.round(x),Math.round(y))
-  g.scale(dir*1.9,1.9)
-  oval(g,'#2617316a',-3,0,s.load?13:7,2)
-  rect(g,ink,-3,-4+step,3,4)
-  rect(g,ink,1,-4-step,3,4)
-  g.translate(0,-Math.round(Math.abs(step)))
-  if(s.load){
-    rect(g,dark,-11,-13,9,9)
-    rect(g,wood,-10,-13,7,8)
-    oval(g,oreColors[s.good],-7,-14,4,3)
-    oval(g,c,-7,-15,3,2)
-    rect(g,light,-11,-12,9,2)
-    rect(g,light,-11,-8,9,1)
+  g.scale(dir,1)
+  // Woodcutters and fruit pickers carry their own harvest. A pack
+  // keeps glass, spores, storm crystals and steel distinct on the road.
+  if(s.load&&!carried){
+    const lift=moving&&frame%4===2?-1:0
+    oval(g,ink,-10,-14+lift,5,4)
+    oval(g,oreColors[s.good],-10,-14+lift,4,3)
+    rect(g,c,-12,-16+lift,4,3)
+    stamp(g,['kkkkkkkkkk','kttttttttk','kbmmmbmmmk','kbmmmbmmmk','kbmmmbmmmk','.ktttttttk','.kkkkkkkkk'],
+      -15,-13+lift,{k:ink,t:light,b:dark,m:wood})
   }
-  stamp(g,[
-    '....####....','...#gggg#...','..#lllllg#..','##gggggggg##','..#bbsss#...',
-    '..#bsbsb#...','..#bbsss##..','...#cccc#...','..#wwdddw#..','..#swddws#..','..#bbggbb#..','...######...'
-  ],-6,-16,{'#':ink,b:dark,w:'#fffad6',s:'#ffba7d',l:light,g:'#db8d3d',d:'#2c5154',c})
-  if(s.sealed!==undefined){
+  person(g,job,pose,carried&&!moving?0:frame,job==='smith'?'pick':undefined)
+  if(working&&gather){
+    const y=-14+Math.round(2*Math.sin(frame*Math.PI/4))
+    oval(g,ink,10,y,3,3)
+    oval(g,c,10,y,2,2)
+    rect(g,white,9,y-1,1,1)
+  }
+  if(frozen){
+    g.scale(1.65,1.65)
     stamp(g,[
       '.......cwwc......','.....ccweewcc....','...ccweeeeeewcc..',
       '..cweeeeeeeeeewc.','.cweeeeeeeeeeeec.','.ceeeeeeeeeeeeeec',
@@ -171,13 +182,6 @@ function porter(g:Brush,s:Deposit,time:number){
       '.ceeeeeeeeeeeeeec','.ceeeeeeeeeeeeeec','.ceeeeeeeeeeeeeec',
       '.ceeeeeeeeeeeeeec','..cwweeeeeeeewwc.','...ccccwwwwccc...'
     ],-9,-17,{c:'#79ebff',e:'#23d6ff5e',w:white})
-  }else if(strike){
-    g.translate(4,-6)
-    g.rotate(.6+.94*step)
-    rect(g,ink,-1,-11,2,13)
-    rect(g,wood,0,-10,1,13)
-    rect(g,ink,-4,-11,10,4)
-    rect(g,'#c3e7ff',-3,-10,8,2)
   }
   g.restore()
 }
@@ -217,7 +221,7 @@ export function richesPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       }
     }
     if(visible(s.worker)&&visibility(f,0,s.worker)===2){
-      porter(g,s,s.sealed!==undefined?0:tick)
+      porter(g,s,tick,quiet)
       if(!quiet&&s.freed!==undefined&&f.tick>=s.freed&&f.tick-s.freed<63){
         const u=(f.tick-s.freed)/63
         for(let i=0;i<14;i++){

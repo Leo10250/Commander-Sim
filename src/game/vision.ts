@@ -90,9 +90,9 @@ export class Survey {
     if(!b.frontier)lightWatchfires(b,s)
     light(a,b,s,b.game.heroes[s],b.units(s))
     const next=pack(a)
+    if(!b.wandering(foe(s)) && this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
     if(next===this.encoded)return
     this.encoded=t.explored=next
-    if(!b.wandering(foe(s)) && this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
     for(let i=0;i<b.sites.length;i++) {
       if(!this.live(b.sites[i]) || ((t.surveyed??0)&(1<<i)))continue
       t.surveyed=(t.surveyed??0)|(1<<i)
@@ -143,6 +143,12 @@ function reports(a:Uint8Array,b:BasinView,s:Side,tick:number) {
   // battle on N without charting the route there or awarding exploration.
   if(b.journey && b.frontier){
     const v=b.frontier
+    // Wagons we direct report danger around themselves without charting
+    // the road permanently or granting exploration rewards.
+    if(s===0 && b.journey.opening){
+      for(const w of v.wagons)if(w.requested)illuminate(a,w,155)
+      for(const w of b.journey.diaspora?.wagons??[])if(w.known && w.rescued)illuminate(a,w,155)
+    }
     // The caller can see the charge without granting permanent discovery
     // or turning the tusker into a scout after it leaves the impact site.
     const herd=v.horde
@@ -157,9 +163,9 @@ function reports(a:Uint8Array,b:BasinView,s:Side,tick:number) {
     }
     for(const pack of v.horde?.packs??[]) {
       const t=v.towns[pack.to]
-      if(t && (pack.x-t.x)**2+(pack.y-t.y)**2<325**2)illuminate(a,t,346)
+      if(t && (!b.journey.conquest||a[index(t)]) && (pack.x-t.x)**2+(pack.y-t.y)**2<325**2)illuminate(a,t,346)
     }
-    for(const t of v.towns)if(t.orcs && t.changed && tick-t.changed<480)illuminate(a,t,346)
+    for(const t of v.towns)if(t.orcs && t.changed && tick-t.changed<480 && (!b.journey.conquest||a[index(t)]))illuminate(a,t,346)
   }
 }
 
@@ -209,6 +215,13 @@ export class FieldIntel {
     const a=sight(f,s)
     projected.set(b,{seat:s,cells:a})
     const live=(p:Vec)=>a[index(p)]===2, e=foe(s)
+    // Word of a lost flag reaches the map and the order picker together.
+    // Retain only the reported owner, never unseen defenders or progress.
+    const lost=s===0?b.journey?.conquest?.lost:undefined
+    const reportedOwner=(kind:'site'|'wild',i:number)=>{
+      const loss=lost?.find(p=>b.frontier?.towns[p.town]?.[kind]===i)
+      return loss ? loss.flag==='rival' ? 1 as const : -1 as const : undefined
+    }
     b.sites=b.sites.map((site,i)=>{
       if(live(site))return this.sites[i]=site
       const memory=this.sites[i]
@@ -216,7 +229,7 @@ export class FieldIntel {
         return this.sites[i] = { x: site.x, y: site.y, name: site.name, owner: site.owner,
           raisedAt: site.raisedAt, prosperity: SETTLEMENTS[2], contested: false, raising: -1, progress: 0, spent: false }
       }
-      return {...(memory??site), owner:memory?.owner??-1, contested:false, progress:0, raising:-1,
+      return {...(memory??site), owner:reportedOwner('site',i)??memory?.owner??-1, contested:false, progress:0, raising:-1,
         guarded:false, prosperity:memory?.prosperity, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
     })
     b.buildings=b.buildings.map((p,i)=>{
@@ -230,15 +243,24 @@ export class FieldIntel {
       if(state.owner===s || (places[i] && live(places[i])))return this.wild[i]=state
       // Never disclose a distant fight through a missing marker or countdown.
       const last=this.wild[i]
-      return last ? {...last, claim:-1, progress:0} :
-        {guards:0,claim:-1,owner:-1,progress:0,at:0,trained:0}
+      const owner=reportedOwner('wild',i)??last?.owner??-1
+      return last ? {...last, owner, claim:-1, progress:0} :
+        {guards:0,claim:-1,owner,progress:0,at:0,trained:0}
     })
     if(b.journey && b.frontier){
       const v=b.frontier
+      // Teachers can tell you whose flag flies at their destination.
+      // This does not reveal units, town defenses or the road itself.
+      const teachers=s===0&&b.journey.opening?b.journey.diaspora:undefined
       v.towns=v.towns.map(t=>{
         if(live(t))return this.towns[t.id]=t
         const memory=this.towns[t.id]
-        return {...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
+        const loss=lost?.find(p=>p.town===t.id)
+        if(loss)return this.towns[t.id]={...(memory??t),owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc',danger:false,
+          rank:memory?.rank??0,population:memory?.population??0}
+        const reported=teachers?.wagons.some(w=>w.known&&w.to===t.id)||
+          teachers?.houses.some(q=>q.destination===t.id)
+        return {...(memory??t),owner:reported?t.owner:memory?.owner??-1,orcs:reported?t.orcs:memory?.orcs,scorched:memory?.scorched,
           rank:memory?.rank??0,population:memory?.population??0,danger:false}
       })
       v.wagons=v.wagons.filter(live)

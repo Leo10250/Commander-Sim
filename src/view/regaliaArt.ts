@@ -1,11 +1,13 @@
 import { BLADE_REACH, bladeFan } from '../game/crown'
 import { PARRY, STEP, TILT, dist2, facing, type Frame, type Vec } from '../game/model'
-import { bladeWidth, hunterHP, inFan, orbit, reflection, windup, type RegaliaView } from '../game/regalia'
+import { bladeWidth, fanWind, hunterHP, orbit, reflection, type RegaliaView } from '../game/regalia'
 import { visibility } from '../game/vision'
-import { canvas, stamp, type Brush } from './art'
+import { canvas, stamp, type Brush, type Pose } from './art'
 import { fallenBlades } from './crown'
 import { enemyHealth } from './enemyHealth'
+import { strideHeading } from './frontierMotion'
 import { say } from './insight'
+import { npc } from './npcArt'
 
 const ink = '#15122d', shine = '#ffffda', gold = '#ffcd50'
 const palette = {
@@ -69,24 +71,33 @@ export const deadKing = sprite([
   '......k...kfk...k......',
   '...........k...........',
 ])
-export const ranger = sprite([
-  '...kkkkkkkk....',
-  '..krppppwwrk...',
-  '.krpyyyyyoork..',
-  '.kpyokkbbkkok..',
-  '.krokbkkkkkbk..',
-  '.krkkkwhkkhwk..',
-  '..krkbbbbbbkk..',
-  '..krookkkkok...',
-  'kkkrppyyyrk..k.',
-  'krrokbyybkk.kwk',
-  '.kkkbkookkkkydk',
-  '...kctkwwkrkyk.',
-  '...kyybkkkkyyk.',
-  '..kbbkrrok.kdk.',
-  '..kkk.kbkk.kck.',
-  '......kkk...k..',
+const hood = sprite([
+  '....kkkkkk....',
+  '..kkpppprrkk..',
+  '.kppppppprrrk.',
+  'kppyyyyyyyoork',
+  'kpokkkkkkkkkkk',
+  'krkk..........',
+  'krkk..........',
+  'krkkkwhkkkhhw.',
+  '.kk...........',
 ])
+
+// The gold hood trim and stolen crown follow the archer's head through
+// each footfall and the bow's draw, release and recoil.
+export function ranger(g: Brush, o: {
+  dir: number; moving: boolean; time: number; quiet?: boolean; pose?: Pose; crowned?: boolean
+}) {
+  const { frame, pose } = npc(g,'archer',{ ...o, x:0, y:0, seed:29, palette:o.crowned?'red':'gold' })
+  const step = pose==='walk' || pose==='stride'
+  const bob = step ? (frame%4===2 ? -1 : 0) : pose==='lift' ? -1 : pose==='recoil'||frame===6 ? 1 : 0
+  g.save()
+  g.scale(Math.cos(o.dir)<0 ? -1 : 1,1)
+  g.translate(pose==='cut'?2:pose==='recoil'?-2:0,bob)
+  g.drawImage(hood(),-7,-22)
+  if(o.crowned)g.drawImage(diadem(),-9,-30)
+  g.restore()
+}
 const blade = sprite([
   '.....k.....',
   '....kwk....',
@@ -149,14 +160,14 @@ function fan(g: Brush, v: RegaliaView, tick: number, reduced: boolean) {
     g.save()
     g.rotate(facing(q,end))
     if (elapsed < 0) {
-      g.fillStyle = '#ed0f4d22'
+      g.fillStyle = q.returnFire ? '#ff6b163f' : '#ed0f4d22'
       g.fillRect(0,-bladeWidth,length,bladeWidth*2)
       g.fillStyle = '#5c1d41b0'
       g.fillRect(0,-2,length,4)
-      g.fillStyle = '#ff9a97'
+      g.fillStyle = q.returnFire ? '#ffaf44' : '#ff9a97'
       g.fillRect(0,-1,length,2)
       g.fillStyle = -elapsed*STEP < PARRY ? gold : '#ffeff0'
-      g.fillRect(0,-1.5,length*(1 + elapsed/windup),3)
+      g.fillRect(0,-1.5,length*(1 + elapsed/fanWind(q)),3)
     } else {
       g.globalAlpha = Math.min(1, (24-elapsed)/12)
       const tail = reduced ? 0 : elapsed/24*length
@@ -167,35 +178,6 @@ function fan(g: Brush, v: RegaliaView, tick: number, reduced: boolean) {
       sword(g,length,0,Math.PI*.5)
     }
     g.restore()
-  }
-  g.restore()
-}
-
-// The closing marks let the player anticipate the brief gold parry
-// window. Stepping between blades removes the cue immediately.
-function guardCue(g: Brush, f: Frame, v: RegaliaView, p: Vec) {
-  const h = f.heroes[0], q = v.volley
-  if (!q || !h.hp || q.at <= f.tick || !inFan(h,q)) return
-  const left = q.at-f.tick, until = left*STEP
-  const front = Math.cos(h.dir-facing(h,v)) > .05
-  const guardOnly = (h.act==='block' && h.time+until >= PARRY) || h.parry > until
-  const now = front && !guardOnly && until < PARRY
-  const hint = !front ? say('Face ','面向')+v.name : guardOnly ? say('K   Guard','K   防守') : say('K   Parry','K   招架')
-  const gap = Math.round(48*Math.max(0,until-PARRY)/(windup*STEP-PARRY))
-  g.save()
-  g.translate(Math.round(p.x),Math.round(p.y)+32)
-  g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
-  g.textAlign='center'
-  g.fillStyle=ink
-  g.fillRect(-54,-13,108,30)
-  g.fillStyle=now ? gold : front ? shine : '#ffb9a5'
-  g.fillText(hint,0,4)
-  if(now)g.fillRect(-48,9,96,4)
-  else {
-    g.fillStyle=front && !guardOnly ? gold : shine
-    g.fillRect(-2,9,4,4)
-    g.fillStyle='#f88b9d'
-    for(const side of [-1,1])g.fillRect(side*gap-2,8,4,6)
   }
   g.restore()
 }
@@ -216,24 +198,21 @@ function streak(g: Brush, a: Vec, b: Vec, color: string, z: number, age: number)
   g.restore()
 }
 
-function body(g: Brush, p: Vec & {dir:number}, king: boolean, crowned: boolean, tick: number) {
-  const scale = king ? 2.46 : 2
+function veyr(g: Brush, dir: number, tick: number) {
   g.fillStyle = '#190f3559'
   g.beginPath()
-  g.ellipse(0,0,king ? 24 : 13,6,0,0,2*Math.PI)
+  g.ellipse(0,0,24,6,0,0,2*Math.PI)
   g.fill()
   g.save()
-  g.translate(0,king ? -6+3*Math.sin(tick/15) : 2*Math.sin(tick/5))
-  g.scale(Math.cos(p.dir)<0 ? -scale : scale,scale)
-  if (king) {
-    for (let i=0;i<13;i++) {
-      const k = (tick/72+i*.618)%1
-      g.fillStyle = i%2 ? palette.h : palette.l
-      g.fillRect(Math.round((7+5*Math.sin(i*37+k*6))*(i%2?1:-1)),-Math.round(k*32),1,1)
-    }
-    g.drawImage(deadKing(),-11.5,-29)
-  } else g.drawImage(ranger(),-7.5,-16)
-  if (crowned) g.drawImage(diadem(),-8.5,king ? -38 : -25)
+  g.translate(0,-6+3*Math.sin(tick/15))
+  g.scale(Math.cos(dir)<0 ? -2.46 : 2.46,2.46)
+  for (let i=0;i<13;i++) {
+    const k = (tick/72+i*.618)%1
+    g.fillStyle = i%2 ? palette.h : palette.l
+    g.fillRect(Math.round((7+5*Math.sin(i*37+k*6))*(i%2?1:-1)),-Math.round(k*32),1,1)
+  }
+  g.drawImage(deadKing(),-11.5,-29)
+  g.drawImage(diadem(),-8.5,-38)
   g.restore()
 }
 
@@ -242,14 +221,20 @@ export function regaliaArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: numbe
   if (!v) return
   const n = v.rivalPosition, now = f.tick, tick = reduced ? 0 : now
   if (n && v.holder !== 'rival' && visibility(f,0,n) === 2) {
-    const p = screen(n)
-    if (v.bolt && visibility(f,0,v.bolt.to) === 2) streak(g,screen(v.bolt),screen(v.bolt.to),gold,z,now-v.bolt.at)
+    const p = screen(n), heading = strideHeading(n)
+    const shot = v.bolt && now-v.bolt.at<18 && visibility(f,0,v.bolt.to)===2 ? v.bolt : undefined
+    const dir = shot ? facing(shot,shot.to) : heading ?? n.dir
+    if (shot) {
+      const from = screen(shot)
+      streak(g,{x:from.x+(Math.cos(dir)<0?-17:17)*z,y:from.y+7*z},screen(shot.to),gold,z,now-shot.at)
+    }
     g.save()
     g.translate(p.x,p.y)
     g.imageSmoothingEnabled = false
-    title(g,v.rival + say(' · Hunter',' · 猎手'),gold,-42*z-6,n.hp/hunterHP,false)
+    title(g,v.rival + say(' · Hunter',' · 猎手'),gold,-32*z-6,n.hp/hunterHP,false)
     g.scale(z,z)
-    body(g,n,false,false,tick)
+    ranger(g,{dir,moving:heading!==undefined,time:tick,quiet:reduced,
+      pose:shot&&!reduced ? (now-shot.at<6?'cut':'follow') : undefined})
     g.restore()
   }
   if (v.holder === 'you' || visibility(f,0,v) !== 2) return
@@ -289,7 +274,12 @@ export function regaliaArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: numbe
         g.save()
         if (dist2(f.heroes[0],v) < 29**2) g.globalAlpha = .54
         else if (mob.hit > .1 && !reduced) g.globalAlpha = .73
-        body(g,mob,king,true,tick)
+        if(king)veyr(g,mob.dir,tick)
+        else {
+          const heading = strideHeading(mob)
+          const pose = reduced ? undefined : strike<0 ? 'lift' : strike<6 ? 'cut' : strike<18 ? 'follow' : undefined
+          ranger(g,{dir:heading??mob.dir,moving:heading!==undefined,time:tick,quiet:reduced,crowned:true,pose})
+        }
         g.restore()
       }
       if (strike >= 0 && strike < 24) continue
@@ -300,8 +290,16 @@ export function regaliaArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: numbe
       }
     }
     g.restore()
-    title(g,parry ? say('Reflected!  −','反弹！ −')+reflection : name,parry ? palette.h : '#ffb6ea',-(king ? 113 : 77)*z-5,mob.hp/mob.max,true)
+    const crossfire=v.volley?.returnFire && v.volley.at>=now
+    const top=-(king ? 113 : 77)*z-5
+    title(g,parry ? say('Reflected!  −','反弹！ −')+reflection : name,parry ? palette.h : '#ffb6ea',top,mob.hp/mob.max,true)
+    if(z>.5 && f.basin?.journey?.opening && !parry){
+      const line=crossfire?say('Second volley!','第二轮齐射！'):say('Drops Crown of Blades','掉落万剑王冠')
+      g.font='800 13px Barlow, "Microsoft YaHei", sans-serif'
+      g.strokeText(line,0,top-23)
+      g.fillStyle=crossfire?'#ffb970':gold
+      g.fillText(line,0,top-23)
+    }
   }
   g.restore()
-  if(mob?.hp)guardCue(g,f,v,screen(f.heroes[0]))
 }

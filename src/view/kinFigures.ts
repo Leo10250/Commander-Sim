@@ -1,15 +1,21 @@
-import type { Hybrid } from '../game/diaspora'
+import { arms, type Hybrid } from '../game/diaspora'
 import { canvas, oval, rect, stamp, type Brush } from './art'
+import { gait } from './fieldPose'
 import { stroke } from './unlivingFigures'
 
-export const kinSize:Record<Hybrid,{w:number;h:number}>={
-  skyaxe:{w:112,h:90},ironwing:{w:113,h:90},
-  ironwolf:{w:83,h:52},thunder:{w:76,h:52},blink:{w:64,h:52},
-  steam:{w:89,h:71},garden:{w:87,h:79},relic:{w:61,h:56},
-  glass:{w:51,h:44},mercy:{w:51,h:46},bolt:{w:59,h:40},warden:{w:48,h:46}
+// Workshop art is drawn at portrait resolution. Fit its wearer to the
+// corresponding soldier, keeping the clearance for weapons and effects.
+function fieldSize(w:number,h:number,scale:number){
+  return {w:Math.round(w*scale),h:Math.round(h*scale),scale}
+}
+export const kinSize = {
+  skyaxe:fieldSize(112,90,.72),ironwing:fieldSize(113,90,.72),
+  ironwolf:fieldSize(83,52,.75),thunder:fieldSize(76,52,.75),blink:fieldSize(64,52,.75),
+  steam:fieldSize(89,71,.8),garden:fieldSize(87,79,.8),relic:fieldSize(61,56,.66),
+  glass:fieldSize(51,44,.66),mercy:fieldSize(51,46,.66),bolt:fieldSize(59,40,.66),warden:fieldSize(48,46,.66)
 }
 
-type Pose={face?:number;moving?:boolean;wind?:number;attack?:boolean;veteran?:boolean;enemy?:boolean;hit?:boolean}
+type Pose={face?:number;moving?:boolean;wind?:number;attack?:boolean;veteran?:boolean;enemy?:boolean;hit?:boolean;seed?:number;quiet?:boolean}
 const {sin,cos,round,abs,PI}=Math,turn=2*PI
 const ink='#17132f',sun='#ffca4d',honey='#fff898',bronze='#ac522c',cream='#fff8d6'
 const white='#fffefa',ice='#70f1ff',mint='#5dffb3',orchid='#ff77dc'
@@ -539,13 +545,13 @@ function soldier(g:Brush,k:Hybrid,p:Livery,a:number,pace:number,q:number,attack:
 // bands, veteran marks and hit flashes are all independent of motion.
 const sprites=new Map<string,HTMLCanvasElement>()
 function picture(k:Hybrid,tick:number,opts:Pose){
-  const frame=Math.floor(tick/(opts.moving?3:6))%12
+  const frame=gait(arms[k],opts.seed??0,tick*1000/60,!!opts.moving,!!opts.quiet)
   const charge=round(Math.min(1,opts.wind??0)*5),attack=!!opts.attack
   const id=[k,frame,+!!opts.moving,charge,+attack,+!!opts.enemy].join('/')
   const saved=sprites.get(id)
   if(saved)return saved
   const g=canvas(144,110),p=palette(!!opts.enemy)
-  const phase=frame*turn/12,q=charge/5,pace=opts.moving?1:0
+  const phase=frame*turn/8,q=charge/5,pace=opts.moving?1:0
   g.translate(72,100)
   switch(k){
     case 'skyaxe':case 'ironwing':dragon(g,p,phase,q,attack,k==='ironwing');break
@@ -561,11 +567,11 @@ function picture(k:Hybrid,tick:number,opts:Pose){
 export function drawKin(g:Brush,kind:Hybrid,tick:number,opts:Pose={}){
   const art=picture(kind,tick,opts)
   g.save();g.imageSmoothingEnabled=false
+  const {h,scale}=kinSize[kind]
   if(cos(opts.face??0)<0)g.scale(-1,1)
-  g.drawImage(art,-72,-100)
-  const h=kinSize[kind].h
+  g.drawImage(art,-72*scale,-100*scale,144*scale,110*scale)
   if(opts.veteran){
-    const x=-12,y=-round(h*.5)
+    const x=-round(12*scale),y=-round(h*.5)
     set(g,x,y,['#...#.','#y#y##','#ygoy#','#ggog#','#####.'],neutral)
     if(sin(tick*.13)>.8)gleam(g,x+3,y,sun)
   }
@@ -588,4 +594,16 @@ export function kinPortrait(kind:Hybrid,tick=0){
   g.drawImage(src,x,y,w,h,round(64-w*s/2),round(56-h*s/2),round(w*s),round(h*s))
   if(!tick)portraits.set(kind,g.canvas)
   return g.canvas
+}
+
+// Use the same silhouette on a hire offer and in the field journal.
+const thumbnails=new Map<Hybrid,string>()
+export function kinArt(kind:Hybrid){
+  if(typeof document==='undefined')return ''
+  let image=thumbnails.get(kind)
+  if(!image){
+    image='<img alt="" src="'+kinPortrait(kind).toDataURL()+'">'
+    thumbnails.set(kind,image)
+  }
+  return image
 }

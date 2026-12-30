@@ -17,6 +17,16 @@ type Shelter = {
 }
 
 type People=Culture|'stone'|'machine'|'dragon'|'spirit'
+export type CitadelOrder='board'|'leave'|'patrol'|'recall'
+// Record the crew and its power at the time of an order. A later stop
+// at another town can change both before the player opens the journal.
+export type CitadelEvent = {kind:'citadel'} & (
+  | {state:'freed'|'boarded'; aboard:boolean; culture:People; crew:number}
+  | {state:'left'|'patrol'|'recalled'}
+  | {state:'crew'; town:number; culture:People; crew:number; role:Kind}
+  | {state:'saved'; town:number; people:number}
+  | {state:'fallen'; ally:boolean; rescued:number}
+)
 type Passenger={kind:Kind; hp:number; fired?:number}
 type Evacuation={
   from:number; to:number; load:number; boarding:number; culture:Culture
@@ -167,7 +177,7 @@ export class WalkingRealm {
     if(!v.legs[0]&&!v.legs[1])this.free()
   }
 
-  private free(){
+  private free(boarding=false){
     const v=this.view
     if(v.ally || !this.body.hp)return
     v.ally=true
@@ -183,11 +193,18 @@ export class WalkingRealm {
     this.cue('rise',v,v,0,90,146)
     this.b.teams[0].horn=100
     this.quietUntil=this.now
+    if(!boarding)this.announceHelm('freed')
+  }
+
+  private announceHelm(state:'freed'|'boarded'){
+    const {aboard,culture,crew}=this.view
+    this.b.journey!.report({kind:'citadel',state,aboard,culture,crew:crew.filter(q=>q.hp>0).length})
   }
 
   private collapse(){
     const v=this.view
     if(v.fall!==undefined)return
+    if(v.discovered)this.b.journey!.report({kind:'citadel',state:'fallen',ally:v.ally,rescued:v.escorted})
     if(v.aboard)this.land()
     v.hp=0;v.fall=this.now;v.moving=false
     delete v.trail
@@ -220,14 +237,17 @@ export class WalkingRealm {
     Object.assign(h,exit)
     h.invuln=Math.max(h.invuln,.64)
   }
-  act(alt:boolean){
+  act(alt:boolean,expect?:CitadelOrder){
     const v=this.view,h=this.h
+    const order=alt?v.roaming?'recall':'patrol':v.aboard?'leave':'board'
+    if(expect && expect!==order)return false
     if(!v.hp || !h.hp || h.back || h.slot!==-1 || this.b.journey!.dragon.mounted)return false
     if(v.aboard){
       this.land()
       v.roaming=alt
       this.activeSquad=-1
       this.lastOrder=this.now
+      this.b.journey!.report({kind:'citadel',state:alt?'patrol':'left'})
       return true
     }
     // A patrol can cross the river without its commander. A recall
@@ -236,18 +256,21 @@ export class WalkingRealm {
       v.roaming=false
       this.activeSquad=-1
       this.lastOrder=this.now
+      this.b.journey!.report({kind:'citadel',state:'recalled'})
       return true
     }
     if(dist2(v,h)>152**2 || this.b.journey!.sky.held(h))return false
+    const freed=!v.ally
     if(!v.ally){
       if(!v.knee || alt)return false
-      this.free()
+      this.free(true)
       if(!v.ally)return false
     }
     if(alt){
       v.roaming=true
       this.activeSquad=-1
       this.lastOrder=this.now
+      this.b.journey!.report({kind:'citadel',state:'patrol'})
       return true
     }
     this.cue('sail',h,v,0,33,27)
@@ -263,6 +286,7 @@ export class WalkingRealm {
     h.act='idle'
     h.time=0
     Object.assign(h,point(v))
+    this.announceHelm(freed?'freed':'boarded')
     return true
   }
 
@@ -331,7 +355,7 @@ export class WalkingRealm {
     for(const p of hands)p.fired=this.now
     if(v.culture==='spirit'){
       const graves=j.unliving.view.graves.filter(g=>dist2(g,v)<362**2).sort((a,c)=>dist2(a,v)-dist2(c,v))
-      for(const g of graves.slice(0,n+2))j.unliving.raise(g,g,true,-1)
+      j.unliving.crown.assist(graves,n+2,-1)
     }else if(v.culture==='orchard'){
       b.game.army.nearby(v,318,u=>{
         u.hp=Math.min(TYPES[u.kind].hp,u.hp+28*n)
@@ -529,7 +553,8 @@ export class WalkingRealm {
       t.population++
       this.cue('ferry',v,t,0,45,1).landing=true
     }
-    if(v.culture!==people){
+    const changed=v.culture!==people
+    if(changed){
       v.culture=people
       v.arrival=this.now
       this.cue('rise',v,v,0,61,127)
@@ -538,6 +563,7 @@ export class WalkingRealm {
     t.population--
     if(i<0)v.crew.push(member)
     else v.crew[i]=member
+    if(changed)j.report({kind:'citadel',state:'crew',culture:people,role,town:t.id,crew:v.crew.filter(q=>q.hp>0).length})
     this.cue('ferry',t,v,0,41,24,i<0?v.crew.length-1:i)
   }
 
@@ -561,8 +587,8 @@ export class WalkingRealm {
       }
       if(v.culture==='spirit'){
         const u=b.journey!.unliving
-        const g=u.view.graves.find(g=>dist2(v,g)<183**2 && !g.name)
-        if(g)u.raise(g,g,true,-1)
+        const graves=u.view.graves.filter(g=>dist2(v,g)<183**2 && !g.name)
+        if(graves.length)u.crown.assist(graves,1,-1)
       }
     }
     if(!foe)return
@@ -701,6 +727,7 @@ export class WalkingRealm {
         if(!dest.quarter && dest.culture!==origin.culture){
           dest.quarter=origin.culture;dest.founded=this.now;dest.origin=q.from
         }
+        b.journey!.report({kind:'citadel',state:'saved',town:dest.id,people:q.load})
         this.enlist(dest)
         const arrival=this.cue('ferry',v,dest,0,72,q.load)
         arrival.passengers=q.culture
@@ -710,6 +737,7 @@ export class WalkingRealm {
         v.saved=this.now
         delete v.families
         this.settle(q.from,dest.id,q.load)
+        if(v.ally&&origin.culture==='orchard')b.journey!.earn('healer',origin.id)
         b.journey!.guilds.refugees(dest,origin,true,q.manifest)
         b.journey!.win(dest)
         this.quietUntil=this.now+450
@@ -817,10 +845,10 @@ export class WalkingRealm {
     const pilot=(p:Vec,culture:People)=>{
       place(p)
       Object.assign(v,point(h))
-      this.free()
+      v.culture=culture
+      this.free(true)
       this.act(false)
       h.dir=v.dir=0
-      v.culture=culture
     }
     const near=(x:number,y:number)=>ground(b,{x:v.x+x,y:v.y+y})
     v.discovered=true
@@ -879,8 +907,8 @@ export class WalkingRealm {
     }else if(id==='parade'){
       const bridge=CROSSINGS.find(y=>y>MID.y && crossingWidth(y)===64)??CROSSINGS[0]
       Object.assign(v,{x:MID.x-261,y:bridge+15})
-      this.free()
       v.culture='orc'
+      this.free()
       place(near(-125,35))
       h.dir=0
       const captain=b.teams[0].muster!.entered

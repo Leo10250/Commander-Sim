@@ -43,6 +43,7 @@ export function random(seed: number) {
 export const colors = ['#3679ff', '#f5483d']
 export const lights = ['#89e5ff', '#ffae63']
 export const darks = ['#193899', '#a2263b']
+export type Cloth = { main: string; shade: string; highlight: string }
 
 export function guardEmblem(g: Brush, color: string, shadow: string) {
   stamp(g, [

@@ -52,13 +52,14 @@ export const phrases = {
     '派遣斥候，探索迷雾，找到并攻破敌营。',
   ],
   objectiveSoloGrowth: [
-    'A dragon guards her egg. Two hunters race for a crown. You arrive alone on the road to Ashwick.',
-    '巨龙守护着龙蛋。两位猎手争夺王冠。你孤身踏上通往灰木村的道路。',
+    'You arrive alone. Save the wagon guards, form a party and win back a town for the refugees.',
+    '你独自踏上旅途。救下马车护卫，组建队伍，为难民夺回一座城镇。',
   ],
-  fieldCommandKey: ['Pause to command in solo Expanding army', '单人扩军模式下暂停指挥'],
+  adventureUse: ['Talk, trade, recruit or build at the highlighted target', '在高亮目标处交谈、贸易、招募或建造'],
+  fieldCommandKey: ['Pause for orders, trade routes, gear and journal', '暂停，查看指挥、商路、装备和日志'],
   fieldCommandTip: [
-    'P opens your journal. Fight beside strangers, steal a dragon egg or hunt the Crown of Blades.',
-    '按 P 打开冒险日志。结识伙伴、偷取龙蛋，或追寻万剑王冠。',
+    'F to interact · Tab for command, trade and gear · P for your journal',
+    'F 互动 · Tab 指挥、贸易和装备 · P 打开日志',
   ],
   tipDuel: ['Step out of red attacks or parry just before impact.', '避开红色攻击区域，或在命中前一刻精准格挡。'],
   tipArmy: [

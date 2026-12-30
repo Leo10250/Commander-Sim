@@ -1,7 +1,7 @@
 import { type Frame, type Side } from '../game/model'
-import { wildPlaces, wildRecruits } from '../game/wilderness'
+import { wildPlaces } from '../game/wilderness'
 import { settlementRank } from '../game/kingdom'
-import { rankedName, riskColor, wildRewardText } from './wildGuide'
+import { availableRecruits, rankedName, riskColor, wildRewardText } from './wildGuide'
 import { wildArt } from './wildArt'
 import { synergyLabel } from '../game/combinations'
 import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
@@ -18,28 +18,35 @@ import { company } from './standards'
 import { townName, townTrait, townRole } from './frontierText'
 
 export const sky = (stage: number) => t(worldNames[stage])
-export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
-  if (canvas.dataset.sky === String(stage)) return
-  canvas.dataset.sky = String(stage)
+export function phaseIcon(canvas: HTMLCanvasElement, stage: number, blood=false) {
+  const sky=blood?'blood':String(stage)
+  if (canvas.dataset.sky === sky) return
+  canvas.dataset.sky = sky
   const ctx = canvas.getContext('2d')!
   ctx.clearRect(0, 0, 32, 24)
   const block = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c
     ctx.fillRect(x, y, w, h)
   }
-  const sun = ['#ffd173', '#ffeb91', '#ff9646', '#e5fdff'][stage],
-    night = stage === 3,
-    a = ['#86c6dd', '#66afd6', '#995580', '#283658'][stage],
-    b = ['#f6c381', '#cfe6df', '#e78963', '#485886'][stage]
+  const sun = blood?'#ff7845':['#ffd173', '#ffeb91', '#ff9646', '#e5fdff'][stage],
+    night = stage === 3 && !blood,
+    a = blood?'#320f2d':['#86c6dd', '#66afd6', '#995580', '#283658'][stage],
+    b = blood?'#e34a46':['#f6c381', '#cfe6df', '#e78963', '#485886'][stage]
   block(0, 0, 32, 16, a)
   block(0, 14, 32, 10, b)
   block(0, 11, 32, 3, b + '8c')
-  const sy = [13, 9, 14, 8][stage]
+  const sy = blood?8:[13, 9, 14, 8][stage]
   for (let i = -6; i <= 6; i++) {
     const l = Math.round(Math.sqrt(36 - i * i))
     block(16 - l, sy + i, 2 * l + 1, 1, sun)
   }
-  if (night) {
+  if(blood){
+    block(20,7,8,2,'#9b2340')
+    block(23,6,4,1,'#9b2340')
+    block(5,10,14,2,'#7c1f37')
+    block(9,9,5,1,'#7c1f37')
+    for(const [x,y] of [[4,4],[21,11],[24,2],[28,8]])block(x,y,1,1,'#fff4b5')
+  } else if (night) {
     for (let i = -5; i <= 5; i++) {
       const l = Math.round(Math.sqrt(25 - i * i))
       block(19 - l, 6 + i, 2 * l + 1, 1, a)
@@ -59,7 +66,7 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number) {
   }
   for (let i = 0; i < 32; i += 2) {
     const y = 12 + Math.min(i, 32 - i) * 0.58
-    block(i, Math.floor(y), 2, 14, ['#568795', '#449489', '#684963', '#334266'][stage])
+    block(i, Math.floor(y), 2, 14, blood?'#762141':['#568795', '#449489', '#684963', '#334266'][stage])
     block(i, Math.floor(17 + Math.min(i, 32 - i) * 0.32), 2, 7, '#192c41')
   }
   block(0, 23, 32, 1, '#142137')
@@ -93,9 +100,10 @@ export class Signals {
       stage = v.stage,
       team = v.teams[this.s],
       e = v.event
-    if (this.info.dataset.phase !== String(stage)) {
-      this.info.dataset.phase = String(stage)
-      phaseIcon(this.sky, stage)
+    const blood=!!v.journey?.afterlife?.moon,phase=blood?'blood':String(stage)
+    if (this.info.dataset.phase !== phase) {
+      this.info.dataset.phase = phase
+      phaseIcon(this.sky, stage,blood)
     }
     const last = prev?.basin
     if (!last || !prev || prev.round !== f.round || f.tick < prev.tick || f.tick - prev.tick > 90) {
@@ -179,7 +187,7 @@ export class Signals {
       })
     }
     const crisis=e?.name==='blood'||e?.name==='giants'
-    if (e && (last.event?.serial !== e.serial || last.event.active !== e.active)) {
+    if (e && !v.journey?.afterlife?.moon && (last.event?.serial !== e.serial || last.event.active !== e.active)) {
       const local = localEncounter(e.name)
       if (!local || (!e.active && !this.stack.length && !this.active)) {
         this.stack = this.stack.filter((k) => k.kind !== 'event')
@@ -206,7 +214,7 @@ export class Signals {
       if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
       const town=v.frontier?.towns.find(t=>t.wild===i)
       if(town){
-        const waiting=f.soloGrowth && this.s===0 ? wildRecruits(p.kind)-(last.wilderness?.[i]?.trained??0) : 0
+        const waiting=f.soloGrowth && this.s===0 ? availableRecruits(f,p.kind)-(last.wilderness?.[i]?.trained??0) : 0
         this.stack.unshift({kind:'home',stage,color:'#8fe6ff',image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
           title:townName(town)+say(' pledged to you','向你效忠'),
           line:join(townRole(town)+(waiting>0?' × '+waiting:''),townTrait(town))})

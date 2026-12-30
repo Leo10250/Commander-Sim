@@ -1,5 +1,5 @@
 import type { Side } from '../game/model'
-import { canvas, colors, lights, darks, oval, rect, stamp, type Brush, type Pose } from './art'
+import { canvas, colors, lights, darks, oval, rect, stamp, type Brush, type Cloth, type Pose } from './art'
 import type { Attire } from './livery'
 import { uniform } from './regalia'
 
@@ -527,11 +527,12 @@ function drum(g:Brush,p:Palette,n:number){
 // Scale the completed sprite once. Scaling hundreds of individual stamps
 // by a fractional amount would put translucent seams in a giant's face.
 let largeBody:Brush|undefined
-export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number):boolean {
+export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth):boolean {
   const drummer=id==='warDrummer', bow=id==='raiderBow'
   const role=drummer?'invader':bow?'raider':id
   if(!Object.hasOwn(arms,role))return false
   const k=role as Role,p=palette(k,s,neutral,era,team),n=frame&7
+  if(cloth) { p.c=cloth.main; p.b=cloth.shade; p.l=cloth.highlight }
   const hit=pose==='cut'||pose==='bash',rise=pose==='lift', stride=pose==='walk'||pose==='stride'||pose==='sprint'
   const t=rhythm[n]
   const big=k==='giant'||k==='overlord'||k==='chief'

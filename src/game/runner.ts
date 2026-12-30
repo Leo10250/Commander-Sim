@@ -1,8 +1,8 @@
 import type { Decision, Packet } from './delivery'
 import { Battle } from './battle'
 import { deployTrial, type Trial } from './warTrial'
-import type { Destination, Scenario, WorksOrder } from './content'
-import { sendFieldOrder } from './fieldCommand'
+import type { Scenario, WorksOrder } from './content'
+import { sendFieldOrder, type FieldGoal } from './fieldCommand'
 import { thunderstep } from './thunderstep'
 import { neutral, STEP, type Army, type Side } from './model'
 import { cleanInput, pack, packSeats } from './wire'
@@ -13,15 +13,21 @@ export type Control =
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
   | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
-  | { type: 'field'; round: number; order: { slots: number[]; goal: Destination } | { leap: number } }
+  | { type: 'field'; round: number; order: { slots: number[]; goal: FieldGoal } | { leap: number } }
   | { type:'bestow'; round:number; id:import('./relics').RelicId; serial:number }
   | { type:'encounter'; round:number; action:'relic'|'travelers'|'history' }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
   | { type: 'ride'|'challenge'|'crossing'|'barter'|'watch'; round:number }
+  | { type: 'greet'; round:number }
+  | { type: 'invite'; round:number; actor:number }
+  | { type:'commission'; round:number; town:number; kind:import('./opening').ProjectKind; cost?:import('./wealth').Good; site:import('./model').Vec }
+  | { type:'shipment'; round:number; town:number; from:number; cargo:import('./wealth').Good }
+  | { type: 'pledge'; round:number; town:number; banner:number }
+  | { type: 'escort'; round:number; merchant:number; town:number; cargo:import('./wealth').Good }
   | { type:'decree'; round:number; decree:import('./charters').Decree; town:number }
   | { type:'rite'; round:number; mercy:boolean }
-  | { type:'citadel'; round:number; alt:boolean }
-  | { type:'guilds'; round:number; lead:boolean }
+  | { type:'citadel'; round:number; alt:boolean; expect?:import('./walkingRealm').CitadelOrder }
+  | { type:'guilds'; round:number; lead:boolean; target?:string }
   | { type:'gods'; round:number }
   | { type:'harvest'; round:number; order:boolean }
   | { type: 'sync' }
@@ -136,6 +142,25 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
         send()
       }
       break
+    case 'greet':
+    case 'invite':
+    case 'escort':
+    case 'pledge':
+    case 'shipment':
+    case 'commission':
+      if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null) {
+        const b=battle.basin, j=b?.journey
+        if (!b || !j?.opening) break
+        const done=msg.type==='greet' ? b.frontier?.roadsfolk?.acceptEscort() :
+          msg.type==='invite' ? b.frontier?.roadsfolk?.invite(msg.actor) :
+          msg.type==='escort' ? j.nations.princes.sign(msg.merchant,msg.town,msg.cargo) :
+          msg.type==='pledge' ? j.town===msg.town && j.found(msg.banner) :
+          msg.type==='shipment' ? b.frontier?.request(msg.from,msg.town,msg.cargo,b) :
+          j.opening.offers.some(o=>o.kind===msg.kind && o.town===msg.town && !o.reason &&
+            o.cost===msg.cost && o.site.x===msg.site.x && o.site.y===msg.site.y) && j.opening.build(msg.kind,msg.town)
+        if(!done)j.report({kind:msg.type==='pledge'&&msg.banner>=0?'councilChanged':'changed'})
+      }
+      break
     case 'barter':
       if(solo&&battle&&!paused&&battle.round===msg.round&&battle.outcome===null)
         battle.basin?.journey?.nations.act()
@@ -150,7 +175,7 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       break
     case 'guilds':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
-        battle.basin?.journey?.guilds.act(msg.lead)
+        battle.basin?.journey?.guilds.act(msg.lead,msg.target)
       break
     case 'gods':
       if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null)
@@ -161,9 +186,13 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
         battle.basin?.journey?.harvesters.act(msg.order)
       break
     case 'citadel':
-      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null &&
-          battle.basin?.journey?.harvest.flight===undefined)
-        battle.basin?.journey?.citadel.act(msg.alt)
+      if(solo && battle && !paused && battle.round===msg.round && battle.outcome===null){
+        const j=battle.basin?.journey
+        if(j){
+          const done=j.harvest.flight===undefined && j.citadel.act(msg.alt,msg.expect)
+          if(!done && msg.expect)j.report({kind:'changed'})
+        }
+      }
       break
     case 'rite':
       if (solo && battle && !paused && battle.round===msg.round && battle.outcome===null)

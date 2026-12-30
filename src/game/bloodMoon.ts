@@ -1,0 +1,153 @@
+import type { Bell, Dead, DeadRole } from './afterlife'
+import type { Basin } from './basin'
+import { localEncounter } from './calendar'
+import type { WorldEvent } from './content'
+import type { FrontierTown } from './frontier'
+import { dist2, facing } from './model'
+import type { Unliving } from './unliving'
+
+export type MoonReport = {
+  kind:'moon'
+  state:'warning'|'silent'|'held'|'fallen'|'withdrawn'
+  town?:number
+}
+
+export type MoonView = {
+  town:number
+  at:number
+  rises:number
+  ends:number
+  remaining:number
+  siege:number
+}
+
+const night = 40 * 60
+const firstWarning = 42 * 60
+const respite = 155 * 60
+
+// The calendar's old four-lane outbreak is a different encounter. Here the
+// bells can open a second front while the king and his court keep marching.
+export class BloodMoon {
+  private next = 0
+  private first = true
+  private bell?:Bell
+  private silent = false
+  private source?:Bell
+  constructor(private b:Basin,private u:Unliving){}
+  private get now(){return this.b.game.tick}
+  private get towns(){return this.b.frontier!.towns}
+  private get v(){return this.u.view}
+
+  // Only project the threatened square onto the map. Its bell of origin
+  // stays in the fog. Never pass the local siege into Encounters.finish(),
+  // which would disband unrelated seasonal enemies and clear their bites.
+  get event():WorldEvent|undefined{
+    const q=this.v.moon
+    if(!q)return
+    const {x,y}=this.towns[q.town],active=this.now>=q.rises
+    return {name:'blood',serial:-q.at-1,route:0,stage:this.b.stage,active,points:[{x,y}],
+      warning:(q.rises-q.at)/60,duration:night/60,left:((active?q.ends:q.rises)-this.now)/60,
+      startedAt:active?q.rises:undefined,remaining:active?q.remaining:undefined}
+  }
+
+  private held(t:FrontierTown){
+    return t.owner===0 && (t.site>=0?this.b.sites[t.site]:this.b.wilderness[t.wild]).owner===0
+  }
+
+  warn(delay=14,at?:number){
+    const j=this.b.journey!,v=this.v
+    if(!j.founded || v.moon || this.now<this.next || (at===undefined && this.now-j.foundedAt<firstWarning))return
+    const sources=v.bells.filter(t=>t.state==='black')
+    if(!sources.length){
+      if(!this.silent)j.report({kind:'moon',state:'silent'})
+      this.silent=true
+      this.first=false
+      return
+    }
+    const target=this.towns.filter(t=>this.held(t) && !v.bells.some(p=>p.town===t.id) &&
+      (at!==undefined?t.id===at:!t.danger && !this.b.frontier!.horde?.packs.some(p=>p.to===t.id)))
+      .sort((a,b)=>Number(a.id===j.seat)-Number(b.id===j.seat)||dist2(j.home,a)-dist2(j.home,b))[0]
+    if(!target)return
+    this.source=sources.sort((a,b)=>dist2(a,target)-dist2(b,target))[0]
+    this.silent=false
+    this.first=false
+    const rises=this.now+delay*60
+    v.moon={town:target.id,at:this.now,rises,ends:rises+night,remaining:0,siege:0}
+    j.report({kind:'moon',state:'warning',town:target.id})
+  }
+
+  private rise(t:FrontierTown,source:Bell){
+    const u=this.u,q=this.v.moon!
+    this.v.blood=q.ends
+    const bell=this.bell=u.parish.bell(t,t.id,t.wild<0?undefined:t.wild)
+    bell.known=true
+    // Each surviving bell has a real settlement level. The summoner can
+    // raise battlefield casualties during the siege, including defenders.
+    const roles:DeadRole[]=['giant','caller','revenant','revenant','ghoul','ghoul','ghoul','ghoul']
+    if(source.level>=2)roles.push('giant','revenant')
+    if(source.level>=3)roles.push('giant')
+    const direction=facing(t,source)
+    for(const [i,role] of roles.entries()){
+      // The inner ring is the marked, haunted square. Its larger outer
+      // host still has to break gates and contend with any watchtowers.
+      const a=direction+(i%2?1:-1)*Math.ceil(i/2)*.47
+      const r=i===0||i===2||i===4||i===5?134:role==='caller'?401:300+23*(i%3)
+      const p={x:t.x+Math.cos(a)*r,y:t.y+Math.sin(a)*r}
+      const m=u.spawn(role,p,bell.id)
+      m.undead.pause=this.now+48
+      u.emit('raise',m,m,0,54,role==='giant'?89:41)
+    }
+  }
+
+  private finish(state:Exclude<MoonReport['state'],'warning'>){
+    const v=this.v,b=this.b,t=v.moon!.town,bell=this.bell
+    if(bell && bell.state==='blight'){
+      v.bells=v.bells.filter(p=>p!==bell)
+      b.bites=b.bites.filter(q=>q.bell!==bell.id)
+      for(const m of this.u.hostiles)if(m.undead.home===bell.id){
+        this.u.guard.interrupt(m)
+        this.u.emit('burn',m,m,0,49,39)
+        b.wild.retireRoamer(m)
+      }
+    }
+    if(state==='held'){
+      b.award(0,'survived',-v.moon!.at-1)
+      b.teams[0].ward=Math.max(15,b.teams[0].ward)
+    }
+    this.silent=state==='silent'
+    this.next=this.now+respite
+    b.journey!.report({kind:'moon',state,town:t})
+    delete v.moon
+    delete v.blood
+    delete this.bell
+    delete this.source
+  }
+
+  advance(){
+    const b=this.b,j=b.journey!,v=this.v,q=v.moon
+    if(!q){
+      // The first defense must finish before this can become a decision.
+      // An unattended market can last indefinitely. Don't let it block
+      // the first moon or reroll unrelated events on the calendar.
+      if(this.first && j.founded && this.now%60===0 && this.now-j.foundedAt>=firstWarning &&
+          (!b.event || localEncounter(b.event.name) ||
+            b.event.active && this.now-(b.event.startedAt??this.now)>=60*60))this.warn()
+      return
+    }
+    const t=this.towns[q.town]
+    if(!this.held(t))return this.finish('withdrawn')
+    if(!v.bells.some(p=>p.state==='black'))return this.finish('silent')
+    if(this.source?.state!=='black')return this.finish('withdrawn')
+    if(this.now<q.rises)return
+    if(!this.bell)this.rise(t,this.source)
+    const bell=this.bell!
+    const attackers:Dead[]=this.u.hostiles.filter(m=>m.undead.home===bell.id && m.undead.role!=='standard')
+    q.remaining=attackers.length
+    if(!q.remaining || this.now>=q.ends)return this.finish('held')
+    if(this.now%6===0){
+      this.u.parish.siege(bell,attackers)
+      q.siege=(bell.siege??0)/240
+      if(bell.state==='black')this.finish('fallen')
+    }
+  }
+}

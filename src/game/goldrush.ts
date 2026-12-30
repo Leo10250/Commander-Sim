@@ -25,6 +25,10 @@ export type RushView={
 const goods={dragon:'scale',giant:'storm',wreck:'scrap'} as const
 export const rushPrizes={dragon:'phoenix',giant:'caldera',wreck:'wasp'} as const
 const hands:Record<Vein,Kind>={dragon:'fireDrake',giant:'giant',wreck:'gunner'}
+export function rushOffer(view:RushView,h:Vec){
+  return view.sites.filter(q=>dist2(h,q)<137**2&&(!q.claimed||q.stage===2&&q.hired===undefined))
+    .sort((a,b)=>dist2(a,h)-dist2(b,h))[0]
+}
 const lore={dragon:'dragon',giant:'giant',wreck:'alien'} as const
 const names=['Iris','Tarn','Vika','Flint','Oona','Rook','Bram','Ilya','Anka','Kite','Edda','Rin','Tor','Voss','Kora']
 const point=(p:Vec)=>({x:p.x,y:p.y})
@@ -138,8 +142,7 @@ export class GoldRush {
   act(){
     const h=this.h
     if(!h.hp||h.back||h.slot!==-1||this.j.walking.aboard||this.j.harvest.flight!==undefined)return false
-    const s=this.view.sites.filter(q=>dist2(h,q)<137**2&&(!q.claimed||q.stage===2&&q.hired===undefined))
-      .sort((a,b)=>dist2(a,h)-dist2(b,h))[0]
+    const s=rushOffer(this.view,h)
     if(!s)return false
     if(!s.claimed){
       s.known=s.claimed=true

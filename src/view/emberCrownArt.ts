@@ -5,6 +5,10 @@ import type {Hearth} from '../game/heart'
 import {say} from '../i18n'
 import {rect,oval,stamp,type Brush} from './art'
 import {dragon} from './wildheartArt'
+import {dragonPassenger} from './beastArt'
+import {person} from './frontierPeople'
+import {strideHeading} from './frontierMotion'
+import {gait} from './fieldPose'
 
 type Wing=EmberView['wings'][number]
 type Keeper=EmberView['keepers'][number]
@@ -21,23 +25,6 @@ function rope(g:Brush,x:number,y:number,tx:number,ty:number,c:string,width:numbe
   for(let i=0;i<=n;i++)rect(g,c,x+(tx-x)*i/n,y+(ty-y)*i/n,width,width)
 }
 
-function shepherd(g:Brush,x:number,y:number,t:number,side:number,war=false,orc=false){
-  g.save();g.translate(round(x),round(y));g.scale(side,1)
-  const stride=Number(sin(t*.29)>.2)
-  rect(g,ink,-3,-2-stride,3,3);rect(g,ink,1,-3+stride,3,3)
-  g.translate(0,-stride)
-  stamp(g,[
-    '.k........kk.','.kyk....kkyk.','.kwkkkkkkwyk.','..kyyyyyrkk..',
-    '.krrryyyrrrk.','kryyyyyyyyykk','kskskkkkkkkyk','kdkkswkswkk.k',
-    '.kkkyyyyyyk..','..krrrrrrk...','.krykcckyyk..','kkrykcckykk..',
-    '.kkkyyyykk...','..krrrrrrk...','..kkkkkkkk...'
-  ],-6,-16,{...palette,c:war?gold:ice,r:orc?'#325833':war?slate:red,w:orc?'#b4ff75':light})
-  if(war){
-    rope(g,4,-6,12,-22,ink,2)
-    stamp(g,['....kkw','..kkwyk','.kwyyk.','kyyrk..','.kyk...','..k....'],9,-24,palette)
-  }
-  g.restore()
-}
 function sheep(g:Brush,x:number,y:number,side:number,t:number){
   g.save();g.translate(round(x),round(y));g.scale(side,1)
   oval(g,shadow,1,0,7,2)
@@ -187,16 +174,16 @@ function tower(g:Brush,h:Hearth,k:Keeper,w:Wing,t:number,tick:number){
   g.restore()
 }
 
-function nursery(g:Brush,h:Hearth,k:Keeper,t:number,now:number){
-  const moving=now>=k.next
-  g.save();g.translate(round(k.x),round(k.y*TILT));g.scale(2,2)
+function nursery(g:Brush,h:Hearth,k:Keeper,t:number,quiet:boolean){
+  const moving=strideHeading(k)!==undefined&&!quiet
+  const frame=gait('builder',k.town,t*1000/60,moving,quiet)
+  g.save();g.translate(round(k.x),round(k.y*TILT))
   const dir=cos(k.dir)<0?-1:1
-  oval(g,shadow,0,0,9,3)
-  shepherd(g,0,0,moving?t:0,dir)
-  if(k.load==='flock')sheep(g,-dir*13,1,dir,t)
-  if(k.load==='timber')for(let i=0;i<3;i++){
-    rect(g,ink,-7,-21+i*3,14,4)
-    rect(g,brick,-6,-20+i*3,12,2)
+  g.scale(dir,1)
+  person(g,'logger',k.load==='timber'?'loaded':moving?'walk':'idle',frame)
+  if(k.load==='flock'){
+    g.scale(2,2)
+    sheep(g,-13,1,1,moving?t:0)
   }
   g.restore()
   if(!k.fed)return
@@ -239,7 +226,7 @@ export function emberGround(g:Brush,f:Frame,time:number,quiet:boolean){
       if(k.hp)landing(g,h,!!v.dragons.guest&&dist2(v.dragons.guest,h)<120**2)
       paddock(g,h,t)
       tower(g,h,k,w,t,f.tick)
-      nursery(g,h,k,t,f.tick)
+      nursery(g,h,k,t,quiet)
     }
     if(!w.hp||w.resting||visibility(f,0,w)!==2)continue
     const x=w.x,y=w.y*TILT
@@ -286,7 +273,8 @@ function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
   if(!resting&&(w.gear!=='saddle'||w.called!==undefined)){
     const dy=sin(t*.16)*1.5
     for(let i=0;i<11;i++)rect(g,gold,-i*2+7,-42+dy+sin(i*.4+t*.16)*2,2,3)
-    shepherd(g,9,-28+dy,0,1,true,w.gear==='infernal')
+    g.translate(9,round(-28+dy))
+    dragonPassenger(g,w.owner===1?1:0,Math.floor(pose*8/12),open,size,w.gear==='infernal'?'orc':'knight')
   }
   g.restore()
 }

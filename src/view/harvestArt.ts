@@ -5,6 +5,7 @@ import { visibility } from '../game/vision'
 import { say, t } from '../i18n'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { sprite } from './basinArt'
+import { gait } from './fieldPose'
 
 const names:Record<Hardware,[string,string]>={
   mother:['Mothership','母舰'],probe:['Probe','侦察眼'],sentinel:['Sentinel','哨卫'],
@@ -30,7 +31,7 @@ const sizes:Record<Hardware,{w:number;h:number;s:number;up:number}>={
   mother:{w:156,h:105,s:1.23,up:43},harvester:{w:73,h:47,s:1.26,up:47},
   probe:{w:40,h:35,s:1.01,up:26},sentinel:{w:54,h:56,s:1.06,up:0},
   forge:{w:140,h:115,s:1.15,up:0},relay:{w:43,h:65,s:1.02,up:0},yard:{w:110,h:86,s:1.07,up:0},
-  cage:{w:57,h:64,s:1.12,up:0},walker:{w:82,h:62,s:1.07,up:0},
+  cage:{w:57,h:64,s:1,up:0},walker:{w:82,h:62,s:1.07,up:0},
   drone:{w:46,h:36,s:1.04,up:23},wyrm:{w:127,h:88,s:1.06,up:19},
 }
 const lift=(m:Pose,a:number)=>sizes[m.role].up+(sizes[m.role].up?sin(a)*3:0)
@@ -255,7 +256,7 @@ function sentinel(g:Brush,p:Paint,a:number,charge:number){
   gem(g,-9,-23,4,5,p)
 }
 let figure:Brush|undefined
-function cell(g:Brush,p:Paint,a:number,m:Pose){
+function cell(g:Brush,p:Paint,a:number,m:Pose,tick:number,quiet:boolean){
   disc(g,0,-7,26,7,metal,p.rim,p.shade)
   panel(g,-19,-50,38,39,p.shade,p.base,black)
   for(const d of signs){
@@ -268,7 +269,7 @@ function cell(g:Brush,p:Paint,a:number,m:Pose){
     body.clearRect(0,0,76,68)
     body.save()
     body.translate(38,53)
-    sprite(body,k,0,'idle',false,false,0,undefined,undefined,round(a*2)%8)
+    sprite(body,k,0,'idle',false,false,0,undefined,undefined,gait(k,m.prisoner?.from??0,tick*1000/60,false,quiet))
     body.restore()
     const n=['fireDrake','dragon','ufo','tank'].includes(k) ? .72 : 1
     g.drawImage(body.canvas,-38*n,-53*n-15+round(sin(a)*2),76*n,68*n)
@@ -510,7 +511,7 @@ function wyrm(g:Brush,p:Paint,a:number,charge:number){
 // zoom only scales the completed sprite, keeping the outlines closed.
 const anchor=148
 let buffer:Brush|undefined
-function hull(m:Pose,tick:number,a:number,level=1){
+function hull(m:Pose,tick:number,a:number,level=1,quiet=false){
   const g=buffer??=canvas(192,168)
   g.clearRect(0,0,192,168)
   g.save()
@@ -522,7 +523,7 @@ function hull(m:Pose,tick:number,a:number,level=1){
     case 'harvester':ship(g,p,a,false,charge);break
     case 'probe':probe(g,p,a,charge);break
     case 'sentinel':sentinel(g,p,a,charge);break
-    case 'cage':cell(g,p,a,m);break
+    case 'cage':cell(g,p,a,m,tick,quiet);break
     case 'forge':press(g,p,a,c?.kind==='build',level);break
     case 'yard':yard(g,p,a,c?.kind==='build');break
     case 'relay':relay(g,p,a);break
@@ -759,7 +760,8 @@ function pulse(g:Brush,c:Pulse,m:Machine|undefined,v:HarvestView,tick:number,a:n
     if(locked && m?.prisoner?.from!==undefined && m.tag===undefined){
       g.save()
       g.translate(to.x,end-27*t)
-      sprite(g,m.prisoner.kind,0,'idle',false,false,0)
+      const {kind,from}=m.prisoner
+      sprite(g,kind,0,'idle',false,false,0,undefined,undefined,gait(kind,from,tick*1000/60,false,quiet))
       g.restore()
     }
     return
@@ -866,7 +868,7 @@ function paintBody(g:Brush,f:Frame,v:HarvestView,m:Machine,a:number,quiet:boolea
   const {s,w,h}=sizes[m.role],p=paint(m)
   const y=m.y*TILT-lift(m,a)
   const x=m.x+(!quiet&&m.hit>.085?round(sin(a*3)*3):0)
-  const art=hull(m,f.tick,a,v.level)
+  const art=hull(m,f.tick,a,v.level,quiet)
   if(!quiet && m.hit>.1){
     const ink=buffer!
     ink.save();ink.globalCompositeOperation='source-atop'

@@ -21,6 +21,7 @@ export type FrontierTown = Vec & {
   sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {
+  requested?:boolean
   from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
   flight?:boolean; stopped?:boolean; ford?:number
   lift?:number
@@ -34,9 +35,12 @@ export type FrontierWagon = Vec & {
 export type Traveller = Vec & {
   id:number;name:string;role:'guard'|'warden'|'wanderer'|'rider';side:Owner
   hp:number;max:number;dir:number;moving:boolean;hit:number;target?:Vec;home:number
+  posted?:true
+  inviteUntil?:number
 }
 export type RoadNews = {at:number; type:'escort'|'fell'|'friend'|'refuge'|'spoils'|'hunt'|'retreat'|'veteran'|'captain'|'return'; name?:string; town?:number}
 export type FrontierView = {
+  rescue?: import('./roadfolk').Rescue
   towns:FrontierTown[]; wagons:FrontierWagon[]; roads:number[][]
   horde?:HordeView; folk?:Traveller[]; news?:RoadNews; escape?:{wagon:FrontierWagon; foes:number[]}
   comrades?:Record<number,string>
@@ -85,6 +89,20 @@ export class Frontier {
   get towns() {return this.view.towns}
   get wagons() {return this.view.wagons}
   get roads() {return this.view.roads}
+  // A town order reserves one real load on an existing road. It enters
+  // normal traffic and can still be robbed, delayed or turned back.
+  request(from:number, to:number, cargo:import('./wealth').Good, b:Basin) {
+    const j=b.journey, a=this.towns[from], t=this.towns[to]
+    if (!j?.opening || !a || !t || a===t || !j.opening.construction.held(t) || a.owner===1 ||
+        a.orcs || t.orcs || t.danger || a.danger || j.unliving.occupied(a) || j.unliving.occupied(t) ||
+        !this.roads.some(pair=>pair.includes(from)&&pair.includes(to)) ||
+        !(j.nations.needsOutfit(to,cargo) || j.opening.offers.some(q=>q.town===to && q.cost===cargo && q.reason==='stock')) ||
+        this.wagons.some(w=>w.requested && !w.returning && w.to===to && w.load && w.cargo===cargo) ||
+        !j.nations.take(from,to,cargo)) return false
+    this.wagons.push({...cart(a,t,'trade',1,true),requested:true,cargo})
+    j.report({kind:'shipment',town:to,from,cargo,state:'sent'})
+    return true
+  }
   private neighbors:FrontierTown[][]
   private next:number[]
   private harvest:number[]
@@ -171,10 +189,14 @@ export class Frontier {
     const index=wagons.findIndex(w=>w.to===origin.id&&w.from===1||w.from===origin.id&&w.to===1)
     if(index>=0)wagons.splice(index,1)
     const length=roadLength(origin.id,refuge.id)??Math.sqrt(dist2(origin,refuge))
-    const flight=cart(origin,refuge,'refugees',count,true,Math.max(.38,1-309/length))
+    // Leave a stretch of road to travel together after the fight. Keep
+    // the ambush itself out of reach of Redwake's stationary garrison.
+    const remaining=b.journey?.opening ? Math.max(309,Math.min(1580,length-770)) : 309
+    const progress=Math.max(.38,1-remaining/length)
+    const flight=cart(origin,refuge,'refugees',count,true,progress)
     flight.flight=flight.stopped=true
     wagons.push(flight)
-    this.roadsfolk=new Roadfolk(b,this,flight)
+    this.roadsfolk=new Roadfolk(b,this,flight,length*progress)
     this.horde=new Horde(b)
     this.view.horde=this.horde.view
   }
@@ -260,6 +282,7 @@ export class Frontier {
     if(rescue.road&&!cleared&&!rescue.heldOff)return
     if(!cleared && !(close && rescue.close>=90)&&!(guarded&&(rescue.guardTicks??0)>=90))return
     rescue.helped=true
+    if(from.culture==='orchard')b.journey!.earn('healer',from.id)
     if(rescue.road)return
     delete from.salvage
     const j=b.journey!
@@ -320,7 +343,13 @@ export class Frontier {
       }
       if(w.kind==='trade') {
         const open=!dest.danger && (dest.owner===from.owner || dest.owner<0 || from.owner<0)
-        if(b.journey?.nations&&!b.journey.nations.arrive(w,dest,open))continue
+        if(b.journey?.nations&&!b.journey.nations.arrive(w,dest,open)){
+          if(w.requested && w.returning && w.cargo){
+            b.journey.report({kind:'shipment',town:dest.id,from:from.id,cargo:w.cargo,state:'returned'})
+            w.requested=false
+          }
+          continue
+        }
         if(!w.load){wagons.splice(i,1);continue}
         if(open||w.cargo==='quiver') {
           this.harvest[dest.id]+=w.load
@@ -337,6 +366,12 @@ export class Frontier {
           b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
         }
         if(w.flight){
+          // The opening fight rescues the escort. The families earn a
+          // voice at the council only if the hero sees them into safety.
+          const h=b.game.heroes[0]
+          if(this.view.rescue?.phase==='escort' && h.hp && !h.back && dist2(h,dest)<=230**2 &&
+            dest.culture==='orchard' && !dest.orcs && dest.owner!==1 && !b.journey?.unliving.occupied(dest))
+            b.journey?.earn('healer',dest.id)
           b.journey?.civilization.mira.arrive(w,dest)
           if(b.survey[0].live(dest))this.view.news={type:'refuge',at:tick,town:dest.id}
         }

@@ -1,23 +1,45 @@
 import type { Kind } from '../game/content'
 import type { FrontierTown } from '../game/frontier'
 import { oval, rect, stamp, type Brush } from './art'
-import { arms } from './royalArms'
+import { arms, hasCrest } from './royalArms'
+import type { Tradition as Oath } from '../game/founding'
+export type { Oath }
 
-export type Oath = 'wolfRider' | 'healer' | 'fireDrake'
+// Both the town sheet and the coronation animation use these anchor
+// points. The town sheet paints at two world units per pixel.
+export function bannerPosts(rank:number) {
+  return {x:[46,54,67,68,58][rank],y:[-52,-58,-66,-68,-69][rank]}
+}
 
-export function townOath(t: FrontierTown, founder?: Kind): Oath | undefined {
+export function townOath(t: FrontierTown, founder?: Kind, opening=false): Oath | undefined {
   if (t.owner !== 0 || t.orcs || t.scorched) return
-  if (founder === 'wolfRider' || founder === 'healer' || founder === 'fireDrake') return founder
+  if (hasCrest(founder,opening)) return founder
 }
 
 const ink = '#231e34'
-export const oathShade = { wolfRider: '#152e57', healer: '#12423c', fireDrake: '#511e34' }
-const tile = { wolfRider: '#4595cd', healer: '#38bb71', fireDrake: '#f04a1d' }
-const plaster = { wolfRider: '#9cbed5', healer: '#ffe7a6', fireDrake: '#895562' }
+export const oathShade = { wolfRider: '#152e57', healer: '#12423c', fireDrake: '#511e34', orcHunter:'#1a2235', pike:'#172a55' }
+const tile = { wolfRider: '#4595cd', healer: '#38bb71', fireDrake: '#f04a1d', orcHunter:'#7b8ba6', pike:'#508adb' }
+const plaster = { wolfRider: '#9cbed5', healer: '#ffe7a6', fireDrake: '#895562', orcHunter:'#b49882', pike:'#ffdf98' }
 
 // One half of each carved gable, mirrored at the ridge. Shape carries the
 // oath at map scale, even where a banner is lost in the crowd.
 const gables = {
+  // The hunters bind overlapping iron plates between a pair of tusks.
+  orcHunter: [
+    '............##..', '...........#w#..', '##........#ww#..', 'wg#......#wwt#..',
+    'ggg#....#wwt#...', 'cggs#..#wwts#...', 'tttt###wwts#....', 'rrrtttwwts#.....',
+    'ssrrrttts##.....', 'gggsssrrrtt#....', 'tttgggssrrtt#...', 'rrrtttgggsrrt#..',
+    'ssrrrttttggggg#.', 'ttssssrrrrttttt#', 'rrrtttssssrrrrr#', 'ggggggggggggggg#',
+    'ssssssssssssss#.', '#######gtg####..', '.......#g#......', '........#.......',
+  ],
+  // The Free Towns' twin lookouts echo their open city gate.
+  pike: [
+    '.......###.###..', '.......#w#.#w#..', '.......#ct#ct#..', '.......#ttttt#..',
+    '..##...#rsssr#..', '##ct#..#rgwgr#..', 'wctrt###rgwgr#..', 'cttrrtt#rsssr#..',
+    'ttrrttttttttr#..', 'rsrrrrrrrrrrr#..', 'rrssrrtttrrttt#.', 'tttrssrrrrrrrrr#',
+    'rrrtttrssrrrrrr#', 'ssrrrrtttrsssss#', 'ggggggggggggggg#', 'sssssscttcsssss#',
+    '######cggc#####.', '......#tt#......', '.......##.......',
+  ],
   wolfRider: [
     '...........##...', '..........#w#...', '.........#ww#...', '........#wcw#...',
     '##.....#wccw#...', 'cw#...#wcrrw#...', 'ccw###wcrrsw#...', 'tccwwwccccw#....',
@@ -99,12 +121,30 @@ export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
   rect(g, ink, -3, -19, 7, 19)
   rect(g, '#8f5446', -2, -18, 4, 17)
   rect(g, '#d28146', -2, -15, 1, 13)
-  const grit = oath === 'healer' ? '#ffb4cb' : oath === 'wolfRider' ? '#def8ff' : '#eb752c'
+  const grit = oath === 'healer' ? '#ffb4cb' : oath === 'wolfRider' ? '#def8ff' : oath==='fireDrake' ? '#eb752c' : arms[oath][1]
   for (let i = 0; i < 18; i++) {
     const dx = i * 7 % 29 - 14, dy = i * 11 % 7 - 3
     rect(g, i % 3 ? oathShade[oath] : grit, dx, dy, i % 3 ? 2 : 3, 1)
   }
-  if (oath === 'healer') {
+  if (oath === 'orcHunter' || oath === 'pike') {
+    const [roof,edge,crest]=arms[oath],shade=oathShade[oath]
+    const paint={'#':ink,w:'#fffce2',t:tile[oath],s:shade,r:roof,c:edge}
+    if(oath==='orcHunter'){
+      for(const side of [-1,1]){
+        g.save()
+        g.scale(side,1)
+        stamp(g,['......##','.....#w#','....#ww#','...#wwt#','..#wwt#.','.#wwts#.','#wwtt#..','#ccts#..','#rrs#...'],2,-30,paint)
+        g.restore()
+      }
+    }else{
+      stamp(g,['###..###..###','#w#..#w#..#w#','#ct##ctt##ct#','#rrrrrrrrrrr#','#sssssssssss#'], -6,-26,paint)
+    }
+    rect(g,ink,-7,-22,15,18)
+    rect(g,edge,-6,-21,13,16)
+    rect(g,roof,-5,-20,11,14)
+    stamp(g,[...crest],-3,-18,{'#':edge})
+    for(const y of [-7,-4])rect(g,shade,-9,y,19,2)
+  } else if (oath === 'healer') {
     for (const [u,v] of [[-7,-14],[6,-13],[8,-20],[-2,-22]]) {
       oval(g, oathShade.healer, u, v, 9, 7)
       oval(g, tile.healer, u, v - 2, 8, 5)

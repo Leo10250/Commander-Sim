@@ -4,7 +4,8 @@ import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
 import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
-import { armoring, cooldown, recovery, SKILLS, styleBlock } from './skillRules'
+import { armoring, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
+import { FIELD_HEALTH, recoverOnRoad, roadThreat } from './roadCombat'
 import { Basin } from './basin'
 import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
 import { bodyGuide, screenedByCamp } from './aim'
@@ -324,6 +325,7 @@ export class Battle {
     if (this.basin && !def.back) {
       const t = this.basin.teams[def.side]
       const armor = armoring(t.plan.armor)
+      if (!def.side && hostile && this.basin.journey?.opening) damage *= roadThreat(t.mastery)
       damage = Math.round(
         damage * armor * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
@@ -419,7 +421,11 @@ export class Battle {
         ? BASH_STYLES.indexOf(!h.back && this.basin?.teams[h.side].bashStyle || 'standard')
         : h.chain)
     if (this.basin) {
-      this.basin.interactStrike(h, move, power)
+      // Enemy hearths resolve their own contacts before the ordinary skirmish.
+      const impact = !h.side && !h.back && this.basin.journey?.opening
+        ? strikePower(h, move, this.basin.teams[0], this.tick, true)
+        : power
+      this.basin.interactStrike(h, move, impact)
       if (move === 'rush' && h.act === 'rush') this.dashRush(h)
       return
     }
@@ -611,7 +617,10 @@ export class Battle {
       return
     }
     if (!m.regen && h.act !== 'block') h.stamina = Math.min(100, h.stamina + STAMINA.regen * STEP)
-    if (this.size && h.hp>0 && !h.back && m.sinceHit > 5) h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
+    if (this.size && h.hp > 0 && h.hp < HERO_HP && !h.back && m.sinceHit > 5) {
+      if (!h.side && this.basin?.journey?.opening) recoverOnRoad(this.basin, h)
+      else h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
+    }
 
     if (press & (Button.dash | Button.block)) {
       m.defense = press & Button.dash ? Button.dash : Button.block
@@ -908,7 +917,7 @@ export class Battle {
     h.x = where.x
     h.y = where.y
     h.invuln = wandering ? 3 : 1.2
-    h.hp = HERO_HP
+    h.hp = wandering && this.basin?.journey?.opening ? FIELD_HEALTH : HERO_HP
     h.parry = 0
     h.stamina = 100
     h.hurt = 0

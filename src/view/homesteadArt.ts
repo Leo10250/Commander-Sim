@@ -1,6 +1,7 @@
 import { Rectangle, Texture } from 'pixi.js'
 import type { Style } from './homestead'
 import { canvas, colors, lights, oval, rect, stamp, type Brush } from './art'
+import { person } from './frontierPeople'
 import { tile as frame, wayfinding } from './roadArt'
 
 // Unflagged cottages use a softer outline than an interactive post. Little
@@ -464,64 +465,29 @@ export function lamp(g: Brush, lit: boolean) {
   }
 }
 
-// Neutral head wraps and carried loads, at half the scale of a soldier.
-// A single sheet also holds stove smoke and the quiet homecoming glint.
-export function activityAtlas() {
-  const tile = 24,
-    g = canvas(tile * frame.count, tile)
-  for (const i of [0, 1, 2, 3, 6, 7, 8, 9]) {
-    g.save()
-    g.translate(tile * i + 12, 19)
-    oval(g, shade, -1, 0, 5, 2)
-    const walking = i % 2
-    const running = i >= frame.retreat && i < frame.return
-    const returning = i >= frame.return
-    rect(g, timber.k, walking ? -2 : running ? -5 : -3, -2, 2, 3)
-    rect(g, timber.k, walking ? 1 : running ? 3 : 2, -2, 2, 3)
-    stamp(
-      g,
-      [
-        '..bbbb...',
-        '.lyyyyb..',
-        'bhhhhhhbb',
-        '.brllkb..',
-        '..bllb...',
-        '.bkkkbb..',
-        '.brllrb..',
-        '.brrlrb..',
-        '.bbrrbb..',
-        '..bbbb...',
-      ],
-      running ? -3 : -4,
-      -11 - walking,
-      { ...timber, r: i < 2 ? '#c48c54' : '#58827b', y: running ? '#d17b46' : timber.y },
-    )
-    if (running) {
-      // Gathered bundle and a scarf trailing towards the worksite.
-      stamp(g, ['........kkk..', '......krrhrk.', 'rhhrrrkrhhrk.', '..rrb..kbbk..'], -8, -7 - walking, timber)
-      rect(g, timber.k, 3, -6, 2, 3)
-      rect(g, timber.h, 4, -6, 2, 2)
-    } else if (returning) {
-      // Returning workers carry a lamp until the street reopens.
-      rect(g, timber.k, 2, -7 - walking, 5, 2)
-      rect(g, timber.k, 5, -8 - walking, 1, 5)
-      rect(g, timber.k, 3, -5 - walking, 5, 6)
-      rect(g, '#ffaf22', 4, -4 - walking, 3, 4)
-      rect(g, timber.w, 4, -4 - walking, 2, 3)
-      oval(g, '#ffdf6f47', 5, -3 - walking, 6, 5)
-    } else if (i < 2) {
-      stamp(
-        g,
-        ['kkkkkkkkkkkkkkk', 'khlrrrrrrrrllbk', 'khbrrbbrrbbrrbk', 'kkklkkkkkkklkkk'],
-        -7,
-        -6 - walking,
-        timber,
-      )
-    } else {
-      stamp(g, ['..uk.', 'ufyyb', 'klrlk', 'krrrk', '.kkk.'], 1, -7 - walking, timber)
-    }
-    g.restore()
+function worker(g: Brush, job: 'logger' | 'grocer', pose: 'loaded' | 'flee' | 'walk', i: number) {
+  person(g, job, pose, i, pose === 'walk' ? 'push' : undefined)
+  if (pose === 'flee') {
+    // A tied bundle bobs with the shoulder, leaving the scarf free.
+    stamp(g, ['...kk.k.', '..klyyk.', '.kkkykk.', 'kwhhyyyk', 'khhyyrbk', '.kbrrbk.', '..kkkk..'],
+      -10, i % 4 === 2 ? -15 : -14, timber)
+  } else if (pose === 'walk') {
+    // On the way back, hang the lamp from the extended hand.
+    const x = 8 + Math.round(Math.sin(i * Math.PI / 4))
+    oval(g, '#ffdf6f47', x, -4, 7, 6)
+    rect(g, timber.k, x - 1, -7, 3, 2)
+    rect(g, '#191630', x - 3, -6, 7, 7)
+    rect(g, timber.f, x - 2, -5, 5, 4)
+    rect(g, timber.w, x - 1, -5, 2, 3)
+    rect(g, timber.l, x - 2, -1, 5, 1)
   }
+}
+
+// Keep the road tiles at 24px. The larger cells below use the same
+// proportional foot pivot (19/24), so residents can share the sprite pool.
+export function activityAtlas() {
+  const tile = 24, size = 48
+  const g = canvas(tile * frame.count, tile + 6 * size)
   oval(g, '#66515677', tile * 4 + 12, 17, 5, 3)
   oval(g, '#fffaf1dd', tile * 4 + 12, 16, 5, 3)
   oval(g, '#fffaf1cd', tile * 4 + 15, 13, 4, 3)
@@ -545,8 +511,24 @@ export function activityAtlas() {
   wayfinding(g, tile)
   const base = Texture.from(g.canvas)
   base.source.scaleMode = 'nearest'
-  return Array.from(
+  const road = Array.from(
     { length: frame.count },
     (_, i) => new Texture({ source: base.source, frame: new Rectangle(i * tile, 0, tile, tile) }),
   )
+  let row = 0
+  function clothes(job: 'logger' | 'grocer') {
+    function frames(pose: 'loaded' | 'flee' | 'walk') {
+      const y = tile + row++ * size
+      return Array.from({ length: 8 }, (_, i) => {
+        const x = size * i
+        g.save()
+        g.translate(x + 24, y + 38)
+        worker(g, job, pose, i)
+        g.restore()
+        return new Texture({ source: base.source, frame: new Rectangle(x, y, size, size) })
+      })
+    }
+    return { productive: frames('loaded'), evacuating: frames('flee'), returning: frames('walk') }
+  }
+  return { road, logger: clothes('logger'), grocer: clothes('grocer') }
 }

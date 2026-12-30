@@ -18,7 +18,7 @@ export function chronicleHint(f:Frame){
     q.kind==='rally'?say('The last muster · ','最后的集结 · ')+q.count:q.kind==='cache'?
       say('The thief’s trail','劫匪的足迹'):say('A fallen company','覆灭的军团'),
     q.kind==='cache'?say('Follow the glowing tracks','沿着发光的足迹前进'):say('Horn ready','号角已就绪')]
-  const action=chroniclePrompt(v,h)
+  const action=chroniclePrompt(v,h,!!f.basin?.journey?.opening)
   if(action==='cache')return [say('Burned cart','焚毁的马车'),say('F   Search the wreck','F   搜寻遗物')]
   if(action==='rally')return [say('The last muster','最后的集结'),say('F   Raise the banner · Rally the dead','F   举起残旗，召回阵亡者')]
   if(action==='salvage')return [say('Remains of war','战场遗迹'),say('F   Recover the war horn','F   找回号角')]

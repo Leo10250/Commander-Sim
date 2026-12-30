@@ -73,7 +73,7 @@ export function watchHint(f:Frame):Notice|undefined{
   const bell=bellHint(f)
   if(bell)return {lines:bell}
   if(p.offer){
-    const key=p.trial?'F':'Shift + F'
+    const key=p.trial||f.basin?.journey?.opening?'F':'Shift + F'
     const where=p.trial?say('King’s Crossing','王道桥'):lever?say('F   Bridge winch','F   桥梁绞盘'):say('Bridge watch','渡口守卫')
     return {send:true,lines:[say('Captain Mara','玛拉队长')+'  ·  '+where,
       key+say('   Send Mara + '+(p.offer.count-1)+' to guard the bridge','   派玛拉与 '+(p.offer.count-1)+' 名士兵守桥')]}
@@ -100,7 +100,7 @@ export function watchBook(f:Frame){
   if(!w){
     if(!v.frontier?.fellowship?.some(c=>c.name==='Mara'&&c.rank===2))return ''
     return `<div class="watch-book watch-tip">${watchSeal}<div><b>${say('Captain Mara','玛拉队长')}</b><br>${
-      say('At a bridge, press ','到达渡口后按 ')}<kbd>${p?.trial?'F':'Shift + F'}</kbd> ${
+      say('At a bridge, press ','到达渡口后按 ')}<kbd>${p?.trial||v.journey?.opening?'F':'Shift + F'}</kbd> ${
       say('to send Mara with up to five free soldiers.','派玛拉带至多五名空闲的士兵守桥。')}</div></div>`
   }
   const has=(kind:DispatchNote['kind'])=>w.notes.find(n=>n.kind===kind)

@@ -199,7 +199,7 @@ export class Basin implements BasinView {
     this.land = new Construction(this)
     this.fight = new Skirmish(this)
     this.wild = new Encounters(this)
-    if (config.adventure && game.soloGrowth) this.journey = new Journey(this)
+    if (config.adventure && game.soloGrowth) this.journey = new Journey(this, config.opening)
     for (const s of SIDES) {
       const h = game.heroes[s]
       h.x = CAMPS[s].x + homeSign(s) * 170
@@ -252,7 +252,8 @@ export class Basin implements BasinView {
       wilderness[t.wild]={...wilderness[t.wild],guards:wilderness[t.wild].guards+extra}
     }
     return { teams, worldSeed:this.worldSeed, wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view,
-      sites, buildings, loot, creatures, zones, event, stage, bites, freeze, ...(this.game.outcome!==null && {record:this.record}) }
+      sites, buildings, loot, creatures, zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
+      ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []
   say(s: Side, note: Notice, action: ActionName | null = null) {
@@ -284,6 +285,7 @@ export class Basin implements BasinView {
       const list = (t.promotions ??= [])
       for (let rank = t.mastery; rank < m; rank++) list.push([this.game.tick, amount, source])
       t.mastery = m
+      if(h.side===0)this.journey?.report({kind:'promotion',rank:m,source,gain:amount})
       this.say(h.side, 'rankUp')
     }
   }
@@ -300,6 +302,7 @@ export class Basin implements BasinView {
       this.journey?.guilds.horn()
       this.journey?.civilization.dragons.horn()
       this.journey?.civilization.wolves.horn()
+      this.journey?.civilization.court.horn()
       this.journey?.civilization.gardens.horn()
       this.journey?.crossing.bells.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()

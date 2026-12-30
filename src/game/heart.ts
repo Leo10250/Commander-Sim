@@ -11,9 +11,10 @@ import {OrchardCrown,type OrchardView} from './orchardCrown'
 import {Mira,medicName,type MiraView} from './mira'
 import {Court,crafts,type CourtView} from './court'
 import type {Good} from './wealth'
+import {traditions} from './founding'
 import {labels} from '../lexicon'
 
-export const heartStarts=['oaths','mira','assembly','wolf','refuge','ember','lantern','hunt','sanctuary','skycall','pilgrim','pupil','exile','rival'] as const
+export const heartStarts=['oaths','mira','assembly','wolf','refuge','ember','lantern','hunt','sanctuary','skycall','pilgrim','pupil','exile','rival','council'] as const
 export type HeartTrial=typeof heartStarts[number]
 export const heartTrial=(id:string|null):id is HeartTrial=>heartStarts.some(x=>x===id)
 type Rescue={patientKind:Kind|'hero'|'traveler';hp:number;max:number}
@@ -193,29 +194,39 @@ export class Heart {
     this.j.stand.emit('pledge',h,h,h,0,96,40,165,h.owner)
   }
   gather(){
-    const {seat,schools,envoy,founded}=this.j,t=this.f.towns[seat],v=this.view
+    const {seat,schools,envoy,founded,founding}=this.j,t=this.f.towns[seat],v=this.view
     if(!t||founded||!envoy?.arrived){
       v.delegates.length=0
       this.assembly=-1
       return
     }
-    if(this.assembly===seat&&v.delegates.length===schools.length)return
+    const invites=founding?traditions(founding):schools
+    if(this.assembly===seat&&v.delegates.length===invites.length&&v.delegates.every((d,i)=>d.kind===invites[i]))return
     this.assembly=seat
-    const sites=bannerSites(t,schools.length,this.b)
-    v.delegates=sites.map((p,i)=>({...p,kind:schools[i],at:v.delegates.find(a=>a.kind===schools[i])?.at??this.now}))
+    // The opening council sits together. Its members are witnesses and
+    // never act as collision targets for selecting the kingdom.
+    const sites=founding?invites.map((_,i)=>({
+      x:t.x+(i-(invites.length-1)/2)*58,y:t.y+(t.y>FIELD.height-170?-126:126),
+    })):bannerSites(t,invites.length,this.b)
+    v.delegates=sites.map((p,i)=>({...p,kind:invites[i],at:v.delegates.find(a=>a.kind===invites[i])?.at??this.now}))
   }
   coronation(expected?:number){
     const j=this.j
     this.gather()
-    const picked=chosen(this.view.delegates,this.b.game.heroes[0])?.kind
+    const picked=j.founding?traditions(j.founding).find(k=>kindIndex[k]===expected):
+      chosen(this.view.delegates,this.b.game.heroes[0])?.kind
     if(!picked||expected!==undefined&&expected!==kindIndex[picked])return false
-    // Existing flags, the journal and the training rotation all follow
-    // the chosen oath. No school is lost by taking another oath.
-    j.schools.splice(j.schools.indexOf(picked),1)
-    j.schools.unshift(picked)
+    if(j.founding){
+      if(!j.ready||j.town!==j.seat)return false
+      this.b.game.heroes[0].horn=0
+    }else{
+      // Legacy encounters choose a school by standing beside its banner.
+      j.schools.splice(j.schools.indexOf(picked),1)
+      j.schools.unshift(picked)
+    }
     this.view.coronation={kind:picked,at:this.now,town:j.seat}
     const home=this.build(this.f.towns[j.seat],picked,true)
-    if(main.includes(picked))this.b.teams[0].horn=100
+    if(j.founding||main.includes(picked))this.b.teams[0].horn=100
     this.b.game.emit('horn',0,home)
     this.view.delegates.length=0
     return true

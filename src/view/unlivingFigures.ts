@@ -1,6 +1,8 @@
 import type { DeadMark, DeadRole, Memory } from '../game/afterlife'
 import { ranged, TYPES, type Mob } from '../game/content'
 import { canvas, oval, rect, stamp, type Brush } from './art'
+import { gait } from './fieldPose'
+import { npcFrame } from './npcArt'
 
 // Old ivory, verdigris and tarnished gold. Allied fire turns blue, the
 // livery beneath a revenant's armour still belongs to its former company.
@@ -53,106 +55,106 @@ export function diadem(g:Brush,c:Paint,x:number,y:number){
     '..#oggggggggo#.','...#########...',
   ],x-7,y-8,c)
 }
+// Foot soldiers keep their actual weapons. Mounted troops and machines
+// leave a dismounted skeleton with the corresponding battlefield role.
+const infantry=new Set<Memory['kind']>([
+  'warrior','axe','hunter','archer','shield','pike','builder','knight','rifle','healer','mage',
+  'armored','gunner','medic','alienGuard','laser','spellblade','warder','veilKnife','siegeMage',
+  'drakeGuard','fireBow','priest',
+])
 function equipment(m?:Memory){
-  if(!m)return 'blade'
-  if(m.kind==='pike'||m.drill==='iron')return 'pike'
-  if(TYPES[m.kind].attack==='heal')return 'crook'
+  if(!m)return 'warrior'
+  if(m.drill==='iron')return 'pike'
+  if(infantry.has(m.kind))return m.kind
+  if(TYPES[m.kind].attack==='heal')return 'healer'
   if(m.kind==='wolfRider')return 'fang'
-  if(m.kind==='shield'||m.kind==='armored')return 'shield'
-  if(ranged(m.kind))return 'bow'
-  return m.kind==='axe'||m.kind==='orc'||m.kind==='furyAxe'?'axe':'blade'
+  if(ranged(m.kind))return 'archer'
+  return m.kind==='orc'||m.kind==='furyAxe'?'axe':'warrior'
 }
-function footman(g:Brush,c:Paint,n:number,step:number,strike:boolean,role:DeadRole,m?:Memory){
-  const ghoul=role==='ghoul',knight=role==='knight',gear=equipment(m)
-  const dx=strike?3:0,dy=(ghoul?3:0)-Math.round(Math.abs(step))+(strike?1:0)
-  if(!knight)for(const s of [-1,1]){
-    const fx=s*(3+Math.round(step*2))
-    const fy=Math.min(0,Math.round(step*2*s))
-    ivory(g,2,dx+s*2,-7+dy,fx+1,fy-4,fx,fy-1)
-    rect(g,ink,fx-1,fy-2,5,3)
-    rect(g,ghoul?shade:c.l,fx,fy-1,3,1)
-  }
-  g.save()
-  g.translate(dx,dy)
-  if(!ghoul){
-    for(let i=0;i<(knight?16:8);i++){
-      const h=3+Math.round(sin(n+i*.6)*1.5)
-      rect(g,ink,-3-i,-13+h,2,6-i%3)
-      rect(g,c.b,-3-i,-12+h,2,4-i%3)
-    }
-    if(m?.color!==undefined||m?.name){
-      const col=silk[(m.color??0)%silk.length]
-      stroke(g,col,2,-2,-11,-7,-13,-11,-12+sin(n))
-    }
-  }
+// Keep the fallen soldier's weapon, insignia and gait. The skull and cold
+// light sit on the same moving head pivot as the living infantry's visor.
+function revenant(g:Brush,c:Paint,frame:number,ally:boolean,moving:boolean,strike:boolean,wind:boolean,m?:Memory){
+  const gear=equipment(m)
+  const pose=wind?'lift':strike?'cut':moving?(frame<4?'walk':'stride'):'idle'
+  npcFrame(g,gear==='fang'?'axe':gear,ally?'blue':'plum',pose,frame)
+  const lean=gear==='hunter'||gear==='veilKnife'
+  const x=pose==='cut'?3:lean?2:1
+  const y=-14+(wind?-1:moving&&!strike?(frame%4===2?-1:0):frame===6||strike&&lean?1:0)
+  skull(g,c,x,y)
+  if(gear==='fang')stamp(g,['#wwsii##.', '#isiiisi#', '.##i##i##'],x-4,y,c)
+  if(m?.gear)stamp(g,['.#g#.','ggwgg'],x-3,y-6,c)
+  if(m?.color!==undefined)rect(g,silk[m.color%silk.length],x-9,y+4,3,2)
+}
+
+function ribs(g:Brush,c:Paint){
   stamp(g,[
     '..######..','.#lmmllk#','.#kikiki#.', '#sisiiis#.', '.#kitetk#.', '.#siisi#..',
     '.#kkgkk#..','..#bbb#...','..#b#b#...'
   ],-5,-13,c)
-  if(ghoul){
-    const reach=strike?8:sin(n)*2
-    ivory(g,1,2,-10,6,-7,8+reach,-9)
-    ivory(g,2,-3,-10,-5,-6,2+reach,-5)
-    for(let i=0;i<3;i++)rect(g,c.e,2+reach+i*2,-6,1,2+i%2)
-    stroke(g,c.d,3,-2,-14,-5,-12,-6,-9)
-    rect(g,c.t,-6,-13+sin(n),2,3)
-    skull(g,c,3,-14)
-  }else{
-    skull(g,c,0,-15)
-    stamp(g,['..######..','.#mmlllk#.','#lwsllklk#','#msgggggg#','#klkkkkkk#','#kl#......'], -6,-21,c)
-    if(m?.gear)stamp(g,['..#g#..','.#gtg#.','gggwggg'], -4,-21,c)
-    if(gear==='axe'||gear==='fang'){
-      for(const s of [-1,1])ivory(g,1,4*s,-17,7*s,-19,8*s,-23)
-      if(gear==='fang')stamp(g,['#wwsii##.', '#isiiisi#', '.##i##i##'], -3,-15,c)
-    }
-    if(knight){
-      stamp(g,['.......ww.','....wwis#.','..wwis##..','.#wiis#...','.#ggg#....','.#ooo#....'], -6,-27,c)
-      stamp(g,['#........#','#ii....ii#','.#ssggss#.','..#lttlk#.','...#gg#...'],-5,-20,c)
-    }
-    if(gear==='shield'||knight){
-      stamp(g,[
-        '..#######.', '.#wgggggg#','#gmbbbbbg#','#gbbkwbbg#','#gbwiiwbg#','#gbbkwbbg#',
-        '.#gbbibg#.','..#gbbg#..','...#gg#...','....##....',
-      ],-9,-11,c)
-    }
-    const x=6+(strike?3:0)
-    if(gear==='crook'&&!knight){
-      stroke(g,ink,3,x-1,-2,x+1,-20,x+5,-22,x+7,-19)
-      stroke(g,gold,1,x-1,-2,x+1,-20,x+5,-22,x+7,-19)
-      spark(g,c,x+5,-16,n)
-    }else if(gear==='bow'&&!knight){
-      const bend=strike?-4:0
-      stroke(g,shade,1,x-1,-18,bend+4,-11,x-1,-4)
-      ivory(g,1,x,-18,x+3,-15,x+4,-11,x+3,-7,x,-4)
-      stroke(g,c.t,1,bend+4,-11,13,-11)
-      rect(g,c.e,12,-12,2,3)
-    }else if(gear==='pike'||knight){
-      const dy=strike?0:knight?-10:-18
-      stroke(g,ink,3,x-7,-8-dy/3,x+17,-8+dy)
-      stroke(g,gold,1,x-7,-8-dy/3,x+17,-8+dy)
-      ivory(g,2,x+14,-8+dy*.9,x+20,-8+dy*1.16)
-      rect(g,c.e,x+20,-9+dy*1.16,2,2)
-    }else{
-      g.save()
-      g.translate(x,-8)
-      if(strike)g.rotate(Math.PI/2)
-      stamp(g,gear==='axe'?[
-        '..###..##.','.#im#.#wm#','.#wggggim#','.#i#k#si#','..#gg#.#s#','...#o#..##','...#o#....','...#o#....',
-      ]:['...##....','..#wi#...','..#it#...','..#it#...','..#it#...','..#st#...','..#st#...','#gggggg#.',
-        '..#o#....','..#g#....'], -4,-9,c)
-      g.restore()
-    }
-    rect(g,ink,x-2,-10,4,4)
-    rect(g,bone,x-1,-9,3,2)
+}
+function ghoul(g:Brush,c:Paint,n:number,moving:boolean,strike:boolean){
+  const step=moving?sin(n):0
+  const dx=strike?3:0,dy=1-Math.round(Math.abs(step))+(strike?1:0)
+  for(const s of [-1,1]){
+    const fx=s*(3+Math.round(step*2))
+    const fy=moving?Math.min(0,Math.round(cos(n)*2*s)):0
+    ivory(g,2,dx+s*2,-7+dy,fx+1,fy-4,fx,fy-1)
+    rect(g,ink,fx-1,fy-2,5,3)
+    rect(g,shade,fx,fy-1,3,1)
   }
+  g.translate(dx,dy)
+  ribs(g,c)
+  const reach=strike?8:sin(n)*2
+  ivory(g,1,2,-10,6,-7,8+reach,-9)
+  ivory(g,2,-3,-10,-5,-6,2+reach,-5)
+  for(let i=0;i<3;i++)rect(g,c.e,2+reach+i*2,-6,1,2+i%2)
+  stroke(g,c.d,3,-2,-14,-5,-12,-6,-9)
+  rect(g,c.t,-6,-13+sin(n),2,3)
+  skull(g,c,3,-14)
+}
+function rider(g:Brush,c:Paint,n:number,strike:boolean,m?:Memory){
+  const gear=equipment(m)
+  g.save()
+  if(strike)g.translate(3,1)
+  for(let i=0;i<16;i++){
+    const h=3+Math.round(sin(n+i*.6)*1.5)
+    rect(g,ink,-3-i,-13+h,2,6-i%3)
+    rect(g,c.b,-3-i,-12+h,2,4-i%3)
+  }
+  if(m?.color!==undefined||m?.name){
+    const col=silk[(m.color??0)%silk.length]
+    stroke(g,col,2,-2,-11,-7,-13,-11,-12+sin(n))
+  }
+  ribs(g,c)
+  skull(g,c,0,-15)
+  stamp(g,['..######..','.#mmlllk#.','#lwsllklk#','#msgggggg#','#klkkkkkk#','#kl#......'], -6,-21,c)
+  if(m?.gear)stamp(g,['..#g#..','.#gtg#.','gggwggg'], -4,-21,c)
+  if(gear==='axe'||gear==='fang'){
+    for(const s of [-1,1])ivory(g,1,4*s,-17,7*s,-19,8*s,-23)
+    if(gear==='fang')stamp(g,['#wwsii##.', '#isiiisi#', '.##i##i##'], -3,-15,c)
+  }
+  stamp(g,['.......ww.','....wwis#.','..wwis##..','.#wiis#...','.#ggg#....','.#ooo#....'], -6,-27,c)
+  stamp(g,['#........#','#ii....ii#','.#ssggss#.','..#lttlk#.','...#gg#...'],-5,-20,c)
+  stamp(g,[
+    '..#######.', '.#wgggggg#','#gmbbbbbg#','#gbbkwbbg#','#gbwiiwbg#','#gbbkwbbg#',
+    '.#gbbibg#.','..#gbbg#..','...#gg#...','....##....',
+  ],-9,-11,c)
+  const x=6+(strike?3:0),dy=strike?0:-10
+  stroke(g,ink,3,x-7,-8-dy/3,x+17,-8+dy)
+  stroke(g,gold,1,x-7,-8-dy/3,x+17,-8+dy)
+  ivory(g,2,x+14,-8+dy*.9,x+20,-8+dy*1.16)
+  rect(g,c.e,x+20,-9+dy*1.16,2,2)
+  rect(g,ink,x-2,-10,4,4)
+  rect(g,bone,x-1,-9,3,2)
   g.restore()
 }
-function horse(g:Brush,c:Paint,n:number,step:number,strike:boolean){
+function horse(g:Brush,c:Paint,n:number,moving:boolean,strike:boolean){
+  const step=moving?sin(n):0
   const lift=Math.round(Math.abs(step)*2)+(strike?2:0)
   for(const s of [-1,1])for(const q of [-1,1]){
     const x=s*7+q*2
     const fx=x+4*step*q*s
-    const fy=Math.min(0,step*q*s*4)-(strike&&s===1?5:0)
+    const fy=(moving?Math.min(0,cos(n)*q*s*4):0)-(strike&&s===1?5:0)
     ivory(g,2,x,-9-lift,fx+2,fy-6,fx,fy-1)
     rect(g,ink,fx-1,fy-2,4,3)
     rect(g,c.t,fx,fy,3,1)
@@ -242,10 +244,11 @@ function herald(g:Brush,c:Paint,n:number,raise:boolean,king:boolean,rank:number)
   }
   g.restore()
 }
-function hearse(g:Brush,c:Paint,n:number,step:number,cargo:number){
+function hearse(g:Brush,c:Paint,n:number,moving:boolean,cargo:number){
+  const step=moving?sin(n):0
   g.save()
   g.translate(14,0)
-  horse(g,c,n,step,false)
+  horse(g,c,n,moving,false)
   g.restore()
   const bounce=Math.round(Math.abs(step))
   g.translate(-13,-bounce)
@@ -466,35 +469,43 @@ export function hollowJaw(m:Mob,tick:number,still:boolean){
   return {x:(cos(m.dir)<0?-58:58)*1.5,y:(-19+Math.round(sin(n)*4))*1.5}
 }
 
+export function deadScale(k:DeadRole){
+  return k==='king'?1.82:k==='giant'||k==='dragon'?1.5:k==='anchor'||k==='standard'||k==='wagon'?1.36:1
+}
+
 // Fixed, finite pose keys keep Pixi textures reusable across the whole army.
 // Every frame shares the same foot anchor as the ordinary battlefield atlas.
 export function deadFigure(role:DeadRole,tick=0,d:Partial<DeadMark>={},phase=0,still=false){
-  const {ally=false,memory,rank=0,moving=false,cargo=0}=d
+  const {ally=false,memory,rank=0,cargo=0}=d
+  const moving=!!d.moving&&!still
   const cast=role==='dragon'?d.cast!==undefined:(d.cast??0)>tick,broken=!!d.broken||(d.shattered??0)>tick
-  const frame=deadFrame(tick,phase,moving,still)
+  const actor=role==='knight'||role==='wagon'?'graveKnight':role==='ghoul'?'zombie':role==='revenant'?'warrior':role==='caller'?'caller':undefined
+  const frame=actor?gait(actor,phase,tick*1000/60,moving,still):deadFrame(tick,phase,moving,still)
+  const wind=role==='revenant'&&(d.cast??0)>tick+9
   const kit=role==='knight'||role==='revenant'
-  const key=[role,ally,frame,moving,cast,broken,Math.min(3,rank),Math.min(5,cargo),
+  const key=[role,ally,frame,moving,cast,wind,broken,Math.min(3,rank),Math.min(5,cargo),
     kit&&equipment(memory),kit&&memory?.color,kit&&!!memory?.name,kit&&!!memory?.gear,!!memory?.vesper].join('/')
   const old=frames.get(key)
   if(old)return old
   const g=role==='dragon'?canvas(152,132):role==='giant'?canvas(88,108)
-    :role==='wagon'||role==='knight'?canvas(84,68)
+    :role==='wagon'||role==='knight'?canvas(84,68):role==='revenant'?canvas(72,72)
     :role==='king'||role==='caller'||role==='anchor'||role==='standard'?canvas(68,72):canvas(60,44)
   const c=funeralColors(ally)
   const n=frame*Math.PI/4,step=moving?sin(n):0
   g.translate(g.canvas.width/2,g.canvas.height*.75)
   const w=role==='giant'||role==='dragon'?28:role==='wagon'?26:role==='knight'?15:role==='king'||role==='anchor'?12:8
-  oval(g,'#14153555',0,1,w,Math.round(w*.32))
+  if(role!=='revenant')oval(g,'#14153555',0,1,w,Math.round(w*.32))
   switch(role){
-    case 'ghoul':case 'revenant':footman(g,c,n,step,cast,role,memory);break
+    case 'ghoul':ghoul(g,c,n,moving,cast);break
+    case 'revenant':revenant(g,c,frame,ally,moving,cast,wind,memory);break
     case 'knight':
-      horse(g,c,n,step,cast)
-      g.translate(-2,-10-Math.round(Math.abs(step)*2))
-      footman(g,c,n,0,cast,role,memory)
+      horse(g,c,n,moving,cast)
+      g.translate(-2,-10-Math.round(Math.abs(step)*2)-(cast?2:0))
+      rider(g,c,n,cast,memory)
       if(!broken)spark(g,c,-6,-23,n)
       break
     case 'king':case 'caller':herald(g,c,n,cast,role==='king',rank);break
-    case 'wagon':hearse(g,c,n,step,cargo);break
+    case 'wagon':hearse(g,c,n,moving,cargo);break
     case 'anchor':case 'standard':memorial(g,c,n,role==='anchor');break
     case 'giant':ossuary(g,c,n,step,cast,rank);break
     case 'dragon':wyrm(g,c,n,cast,broken,!!memory?.vesper);break

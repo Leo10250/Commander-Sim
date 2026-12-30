@@ -821,7 +821,7 @@ export class Skirmish {
     const barrier = shot && campPoint ? depth(campPoint) : Infinity
     const inRange = (p: Vec, r = 0) =>
       inShape(h, h.dir, p, spec, r) && (!shot || depth(p) < barrier) && !this.blocked(h, p, s)
-    power = role && body ? Math.round(role.power * b.arms.attack(body,h)) : strikePower(h, move, t, g.tick)
+    power = role && body ? Math.round(role.power * b.arms.attack(body,h)) : strikePower(h, move, t, g.tick, !!b.journey?.opening)
     if (whole && move === 'heavy') {
       for (const l of b.loot)
         if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)

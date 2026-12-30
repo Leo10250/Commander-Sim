@@ -21,6 +21,9 @@ function beast(g:Grave){
 }
 const reach=[0,260,315,400,440,540]
 const choir=[0,1,4,7,11,16]
+export function eligibleGrave(g:Grave,h:Vec,s:Stage,mercy:boolean){
+  return s>0 && dist2(g,h)<=reach[s]**2 && (mercy || (!beast(g) || s>=4) && (!g.name || s>=3))
+}
 
 // Both paths spend the *same* bodies the enemy can steal. The town that
 // taught you mercy can shelter the very knights you raised on another road.
@@ -37,6 +40,7 @@ export class EternalCrown {
     this.dead.emit('bind',p,this.hero,0,60,54,true)
     this.grow()
     this.listen()
+    if(this.b.journey?.opening)this.b.journey.report({kind:'crown'})
   }
 
   conquer(bell:Bell){
@@ -88,12 +92,45 @@ export class EternalCrown {
     v.whisper=nearest && point(nearest)
   }
 
-  cast(mercy:boolean){
+  private get ready(){
+    return this.view.stage>0 && !!this.hero.hp && !this.hero.back && this.now>=this.view.cooldown
+  }
+
+  // An assistant can only reach the graves its commander could raise now.
+  canRaise(g:Grave){
+    return !this.b.journey?.opening || this.ready && eligibleGrave(g,this.hero,this.view.stage,false)
+  }
+
+  assist(graves:Grave[],limit:number,home:number){
+    if(this.b.journey?.opening)return this.invoke(false,{graves,limit})
+    let raised=false
+    for(const g of graves.slice(0,limit))if(this.dead.raise(g,g,true,home))raised=true
+    return raised
+  }
+
+  private finishRite(){
+    this.view.cooldown=this.now+(this.view.stage>=4?300:130)
+    this.grow()
+    this.listen()
+  }
+
+  // A stolen captain is already walking, so there is no grave to consume twice.
+  recall(){
+    if(!this.b.journey?.opening)return true
+    if(!this.ready || this.view.stage<3)return false
+    this.finishRite()
+    return true
+  }
+
+  cast(mercy:boolean){return this.invoke(mercy)}
+
+  private invoke(mercy:boolean,assist?:{graves:Grave[];limit:number}){
     const h=this.hero,v=this.view,s=v.stage
-    if(!s || !h.hp || h.back || this.now<v.cooldown)return false
-    const graves=this.dead.view.graves.filter(g=>dist2(g,h)<=reach[s]**2 &&
-      (mercy || (!beast(g) || s>=4) && (!g.name || s>=3)))
-    graves.sort((a,b)=>Number(!!b.name)-Number(!!a.name) || Number(beast(b))-Number(beast(a)) ||
+    if(!this.ready)return false
+    const graves=(assist?.graves??this.dead.view.graves).filter(g=>eligibleGrave(g,h,s,mercy) &&
+      (!assist || g.claimed===undefined))
+    const limit=Math.min(choir[s],assist?.limit??Infinity)
+    if(!assist)graves.sort((a,b)=>Number(!!b.name)-Number(!!a.name) || Number(beast(b))-Number(beast(a)) ||
       dist2(h,a)-dist2(h,b))
     let count=0,knighted=false
     for(const grave of graves){
@@ -111,8 +148,9 @@ export class EternalCrown {
         }
         if(grave.name)this.dead.news('soul',grave.name)
       }
-      if(++count>=choir[s])break
+      if(++count>=limit)break
     }
+    if(!count && assist)return false
     if(!count && s<4){this.dead.news('unbound');return false}
     if(mercy){
       v.freed+=count
@@ -121,14 +159,12 @@ export class EternalCrown {
       v.raised+=count
       this.dead.emit('call',h,h,0,45,reach[s],true)
     }
-    if(s>=4){
+    if(s>=4 && !assist){
       const dir=h.dir
       v.wall={x:h.x+84*Math.cos(dir),y:h.y+84*Math.sin(dir),dir,until:this.now+240}
       this.struck=new WeakSet()
     }
-    v.cooldown=this.now+(s>=4?300:130)
-    this.grow()
-    this.listen()
+    this.finishRite()
     return true
   }
 

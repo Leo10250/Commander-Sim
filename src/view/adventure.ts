@@ -1,0 +1,359 @@
+import { TYPES } from '../game/content'
+import { Council } from './council'
+import { moonAlert } from './moonText'
+import { battleAlert, campaignCard } from './conquestText'
+import { roadFind } from '../game/map'
+import { CAMPS, dist2, HERO_HP, type Frame } from '../game/model'
+import { visibility } from '../game/vision'
+import { GREETING_RADIUS } from '../game/roadfolk'
+import { FIELD_HEALTH, REFUGE_RADIUS } from '../game/roadCombat'
+import { say } from '../i18n'
+import { miniFigure } from './basinArt'
+import { fieldActions, type FieldAction as Choice } from './fieldActions'
+import { TownDesk } from './townDesk'
+import './townDesk.css'
+import { townName } from './frontierText'
+import { icon } from './icons'
+import { building, levySummary, notice, noticeBody, roadFeed } from './roadReports'
+import type { Tale } from './trails'
+import { itemIcon } from './treasureArt'
+import './adventure.css'
+
+function pledge(f:Frame):Choice {
+  const b=f.basin!,j=b.journey!,p=b.frontier!.towns[j.town],town=townName(p)
+  if(j.town===j.seat)return {id:'council',label:say('Convene the council','召集议会'),
+    detail:town+say(' · Compare founding traditions',' · 比较立国传统')}
+  const message={type:'pledge' as const,round:f.round,town:j.town,banner:-1}
+  const first=j.seat<0&&!j.opening!.project
+  const reclaim=j.opening?.town===p.id && j.opening.result==='lost'
+  const count=new Set([...j.pledged,p.id]).size
+  return {id:'pledge',message,label:reclaim?say('Reclaim ','收复')+town:
+      say(`Accept ${town}’s pledge`,`接受${town}的效忠`),
+    detail:first?say('Your first town · Funds a building','首座城镇 · 出资建造首座建筑'):
+      say(`Under your banner · ${count} towns`,`归于麾下 · 共 ${count} 座城镇`),
+    context:(reclaim?say('Restore the town and its defenses.','恢复城镇与防御设施。'):
+      first?say('Raise your flag here. Choose a defense before the orcs return.','在此升旗。兽人来袭前选择一项防御工事。'):
+      say('Defend your first town and hold two towns to summon the council. Without a special deed, you can found the Free Towns.','守住首城并控制两座城镇，召集议会。若没有特殊壮举，仍可建立自由城邦。'))+
+      (p.orcs&&!j.schools.includes('orcHunter')?say(' Learn to train Orc Hunters.',' 学会训练兽人猎手。'):''),
+    confirm:say('Raise your flag','升起旗帜')}
+}
+
+export function nearby(f:Frame,path?:Tale) {
+  const b=f.basin!, j=b.journey!, h=f.heroes[0], {towns,rescue:r}=b.frontier!
+  const actions=fieldActions(f), local=actions.filter(a=>!a.remote), remote=actions.filter(a=>a.remote||a.id==='citadel:recall')
+  if (h.hp && !h.back && h.slot===-1 && !j.dragon.mounted && !j.walking?.aboard && j.harvest?.flight===undefined) {
+    const find=roadFind(b,h)
+    if (find) local.push({id:'find',label:say('Collect spoils','拾取战利品'),
+      pickup:{action:find.kind,target:find.id,raised:0,serial:0}})
+    if (j.ready) local.unshift(pledge(f))
+    if (j.opening!.ready) local.unshift({id:'build',label:say('Choose your first building','选择第一座建筑'),
+      detail:townName(towns[j.opening!.town])+say(' pays · Prepare for a raid','出资 · 准备抵御袭击')})
+    if (r?.phase==='waiting' && dist2(h,r)<=GREETING_RADIUS**2)
+      local.unshift({id:'meet',label:say('Talk to ','交谈 · ')+r.names.join(' & '),detail:say('Invite the guards you saved','邀请获救的护卫加入')})
+  }
+  const lead=path?.action??(j.wealth?.princes.merchants.some(w=>w.hiring)&&r?.phase==='company'&&j.seat<0?
+    local.find(a=>a.id.startsWith('barter:escort:'))?.id:undefined)
+  const waiting=j.diaspora?.wagons.find(w=>w.waiting)
+  const index=lead?local.findIndex(a=>a.id===lead):
+    waiting&&local[0]?.id!=='council'?local.findIndex(a=>a.id==='guilds:lead:'+waiting.id):-1
+  if(index>0)local.unshift(...local.splice(index,1))
+  return {local,remote}
+}
+
+function recovery(f:Frame){
+  const h=f.heroes[0],b=f.basin!,j=b.journey!,id=j.opening!.rest
+  if(!h.hp||h.back||h.slot!==-1||j.founded||h.hp>=HERO_HP)return ''
+  const town=id===undefined?undefined:b.frontier!.towns[id]
+  if(town&&dist2(town,h)<=REFUGE_RADIUS**2)return say('Resting in ','正在休养 · ')+townName(town)
+  if(h.hp>FIELD_HEALTH)return ''
+  return say(`Road recovery stops at ${FIELD_HEALTH} HP`,`野外最多恢复至 ${FIELD_HEALTH} 生命`)+
+    (town?say(' · Rest in ',' · 前往休养 ')+townName(town):'')
+}
+
+const rendered=new WeakMap<HTMLElement,string>()
+function put(el:HTMLElement, html:string) {
+  if (rendered.get(el)===html) return
+  rendered.set(el,html)
+  el.innerHTML=html
+}
+
+export class AdventureHud {
+  private f?:Frame
+  private local:Choice[]=[]
+  private remote:Choice[]=[]
+  private options:Choice[]=[]
+  private previous?:{options:Choice[]; index:number}
+  private desk?:TownDesk
+  private council?:Council
+  private returnToCommand=false
+  private index=0
+  private goal!:HTMLElement
+  private prompt!:HTMLButtonElement
+  private members!:HTMLElement
+  private report!:HTMLElement
+  private menu!:HTMLElement
+  private nav!:HTMLElement
+  private log!:HTMLElement
+  open=false
+
+  constructor(private hud:HTMLElement, private pause:(open:boolean)=>boolean,
+    private execute:(action:Choice)=>void) {}
+
+  mount() {
+    this.f=undefined
+    this.hud.classList.remove('adventuring')
+    const root=this.hud.querySelector('#field-orders')
+    if (!root) return
+    root.insertAdjacentHTML('beforeend',`<div id="road-hud" hidden>
+      <button id="road-goal" data-road="journal"></button>
+      <button id="road-use" hidden></button>
+      <aside id="road-log" hidden></aside>
+      <aside id="road-receipt" role="status" hidden></aside>
+      <div id="road-modal" role="dialog" aria-modal="true" aria-labelledby="road-title" hidden></div>
+    </div>`)
+    this.hud.querySelector('.orders')!.insertAdjacentHTML('afterbegin','<div id="road-members" hidden></div>')
+    root.querySelector('#command-roster')!.insertAdjacentHTML('beforeend','<div id="road-nav" hidden></div>')
+    this.goal=root.querySelector('#road-goal')!
+    this.prompt=root.querySelector('#road-use')!
+    this.menu=root.querySelector('#road-modal')!
+    this.log=root.querySelector('#road-log')!
+    this.report=root.querySelector('#road-receipt')!
+    this.members=this.hud.querySelector('#road-members')!
+    this.nav=root.querySelector('#road-nav')!
+    this.prompt.onclick=()=>this.interact()
+    this.goal.onclick=()=>this.execute({id:'journal',label:''})
+    this.nav.onclick=e=>{
+      const id=(e.target as Element).closest('button')?.dataset.road
+      if (!id) return
+      const action=this.remote.find(a=>a.id===id)
+      this.execute(action??{id,label:''})
+    }
+    this.menu.onclick=e=>{
+      const btn=(e.target as Element).closest('button')
+      if(e.target===this.menu || btn?.dataset.road==='close') this.back()
+      else if(this.council && btn)this.council.click(btn)
+      else if(this.desk && btn)this.desk.click(btn)
+      else if(btn?.dataset.road==='confirm')this.confirm()
+      else if(btn?.dataset.option)this.select(Number(btn.dataset.option))
+    }
+  }
+
+  update(f:Frame,path?:Tale) {
+    const b=f.basin,j=b?.journey,o=j?.opening
+    if(!b || !j || !o) return
+    const {rescue:r,towns,fellowship}=b.frontier!
+    this.hud.classList.add('adventuring')
+    this.goal.parentElement!.hidden=false
+    this.f=f
+    const {local,remote}=nearby(f,path)
+    this.local=local
+    this.remote=remote
+    this.prompt.hidden=!local.length
+    if(local.length&&j.walking?.aboard){
+      put(this.prompt,`<kbd>F</kbd><span>${say('Citadel orders','巨城指令')}<small>${say('Leave or send a rescue patrol','下城或派出救援队')}</small></span>`)
+    }else if(local.length) {
+      const first=local[0]
+      const detail=first.detail
+      put(this.prompt,`<kbd>F</kbd><span>${first.label}${detail?'<small>'+detail+'</small>':''}</span>${local.length>1?'<b>+'+(local.length-1)+'</b>':''}`)
+    }
+    this.goal.hidden=!path || (j.founded&&!j.conquest)
+    this.goal.classList.toggle('urgent',!!path?.urgent)
+    if(path && j.conquest)put(this.goal,campaignCard(f,path))
+    if(path && !j.founded) {
+      const defended=o.result==='saved' && j.seat>=0
+      const stage=defended ? (j.envoy?2:j.pledged.length>=2?1:0) : j.seat>=0?2:j.followers||fellowship?.length?1:0
+      const steps=defended ? [say('Town','城镇'),say('Alliance','盟约'),say('Crown','王冠')] :
+        [say('Solo','独行'),say('Party','队伍'),say('Town','城镇')]
+      const markers=steps.map((name,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${name}</i>`).join(icon('arrow'))
+      const hint=!f.heroes[0].hp?say('Wounded · Recovering on the road','受伤 · 正在恢复'):
+        !path.urgent?path.hint||path.mark:path.kind==='escort'?say('Protect the cargo','保护货物'):
+          path.kind==='army'?say('Protect the teacher','保护工匠'):say('Protect the square · Prevent occupation','守住广场，阻止敌军占领')
+      put(this.goal,`<span class="road-steps">${markers}</span><strong>${path.title}</strong><small>${hint}</small>`)
+    }
+    const names=fellowship?.slice(0,3)??[]
+    this.members.hidden=!names.length||j.founded
+    if(!this.members.hidden) put(this.members,names.map(c=>{
+      const u=f.armies[0][c.index]
+      const kind=u?.kind??(c.gift==='oath'?'knight':c.gift==='volley'?'horseBow':'mage')
+      const hp=Math.min(100, Math.ceil(100*(u?.hp??0)/TYPES[kind].hp))
+      const wait=Math.max(0,Math.ceil((c.down-f.tick)/60))
+      const bar=wait?`<small>${say('Wounded','受伤')} · ${wait}s</small>`:`<i><em style="width:${hp}%"></em></i>`
+      return `<span>${miniFigure(kind)}<b>${c.name}</b>${bar}</span>`
+    }).join(''))
+    if(this.hud.classList.contains('directing')) {
+      this.nav.hidden=false
+      const links=[{id:'towns',label:say('Towns','城镇')},{id:'journal',label:say('Journal','日志')},{id:'trade',label:say('Trade routes','商路')},
+        {id:'gear',label:say('Equipment','装备')},...remote]
+      put(this.nav,(path&&!j.conquest?`<strong>${path.title}</strong><small>${path.story}</small>`:'')+
+        links.map(a=>`<button data-road="${a.id}">${a.label}${a.id==='towns'?'<kbd>B</kbd>':icon('arrow')}</button>`).join('')+
+        (r?.joined?`<small>${r.names.join(' & ')}${say(' joined after you saved the wagon.','在你救下马车后加入。')}</small>`:'')+
+        (o.project?`<small>${townName(towns[o.town])} · ${building(o.project.kind)}</small>`:''))
+    }
+    const threat=!!this.hud.querySelector('#road-note.urgent:not([hidden])')
+    const warning=threat?undefined:battleAlert(f)??moonAlert(f)
+    const blocked=this.open || threat || !!warning || !!path?.urgent || this.hud.classList.contains('directing')
+    const camp=j.conquest && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
+    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp)
+    const alert=path?.urgent && !threat
+    const note=warning??(alert?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
+    this.report.hidden=!note
+    if(note){
+      this.report.dataset.tone=note.tone??''
+      put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>')
+    }
+    const recent=roadFeed.routine
+    const rest=recovery(f)
+    const routine=recent && f.tick-recent.at<270 && !alert && !threat && !warning?notice(f,recent):undefined
+    const lines=[routine?routine.title+' · '+(levySummary()||routine.detail):'',rest].filter(Boolean)
+    this.log.hidden=!lines.length
+    if(lines.length)put(this.log,lines.map(line=>'<small>'+line+'</small>').join(''))
+    if (f.outcome!==null) this.close()
+  }
+
+  interact(fallback=true) {
+    if(this.open) return false
+    if(!this.local.length) {
+      if (!fallback || !this.remote.length) return false
+      this.choose(say('Field orders','战场指令'),say('Choose an order','选择指令'),this.remote)
+      return true
+    }
+    if (this.local.length===1||this.local[0].id==='council') this.present(this.local[0])
+    else this.choose(say('Nearby','附近'),say('Choose an action','选择行动'),this.local)
+    return true
+  }
+
+  private present(action:Choice) {
+    const f=this.f!,b=f.basin!,o=b.journey!.opening!,r=b.frontier!.rescue
+    const round=f.round
+    if(action.id==='council') {
+      if(!this.open&&!this.pause(true))return
+      this.open=true
+      this.menu.hidden=false
+      this.menu.classList.remove('road-warning')
+      this.hud.classList.add('conversing')
+      this.council=new Council(this.menu,f,this.local.length>1,
+        ()=>this.close(),()=>{
+          this.council=undefined
+          this.previous=undefined
+          this.choose(say('Nearby','附近'),say('Choose an action','选择行动'),this.local)
+        },choice=>{this.close();this.execute(choice)})
+    } else if(action.id==='meet' && r) {
+      const cast=r.names.map(name=>name==='Aldric'?`${miniFigure('knight')} Aldric · ${say('Knight','骑士')}`:
+        `${miniFigure('horseBow')} Mara · ${say('Mounted archer','骑射手')}`).join('')
+      this.choose(say('The guards of Redwake','赤帆营的护卫'),say('“You saved our families. Take us back to Redwake and we’ll fight for our home.”','“你救了我们的家人。带我们回赤帆营，我们会为家园而战。”'),
+        [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('+16 renown · 1 Follow · 2 Hold · 3 Charge','+16 声望 · 1 跟随 · 2 坚守 · 3 冲锋')}],cast)
+    } else if(action.id==='build'||action.id==='stock') {
+      this.towns(false,action.town??o.town,action.id==='stock')
+    } else if(action.confirm) {
+      this.choose(action.label,action.context??'', [action])
+    } else {
+      this.close()
+      this.execute(action)
+    }
+  }
+
+  towns(fromCommand:boolean,town?:number,workshop=false){
+    if(!this.f || (!this.open&&!this.pause(true)))return
+    this.open=true
+    this.returnToCommand=fromCommand
+    this.hud.classList.add('conversing')
+    this.menu.hidden=false
+    this.menu.classList.remove('road-warning')
+    this.desk=new TownDesk(this.menu,this.f,action=>{
+      if(!action)return this.back()
+      this.close()
+      this.execute(action)
+    },town,workshop)
+  }
+
+  private choose(title:string, text:string, options:Choice[], portraits='') {
+    if (!this.open && !this.pause(true)) return
+    this.open=true
+    this.options=options
+    this.index=0
+    this.hud.classList.add('conversing')
+    this.menu.hidden=false
+    const single=options.length===1
+    this.menu.classList.toggle('road-warning',single&&!!options[0].warning)
+    this.menu.innerHTML=`<section><header><h2 id="road-title">${title}</h2>
+      <button data-road="close">${this.previous?say('Back','返回'):say('Later','稍后')}<kbd>Esc</kbd></button></header>
+      ${portraits?'<div class="road-portraits">'+portraits+'</div>':''}${text?'<p>'+text+'</p>':''}
+      ${options.map((a,i)=>{
+        const art=a.art??(a.item?itemIcon(a.item):'')
+        if(single)return a.detail?`<div class="road-summary">${art}<span>${a.detail}</span></div>`:''
+        return `<button data-option="${i}" aria-pressed="${i===0}">${art}<span>${a.label}
+          ${a.detail?'<small>'+a.detail+'</small>':''}</span><kbd>${i+1}</kbd></button>`
+      }).join('')}
+      <p class="road-context" hidden></p>
+      <footer>${say('Paused','已暂停')}${single?'':say(' · ↑ ↓ Select',' · ↑ ↓ 选择')}<button data-road="confirm"></button></footer></section>`
+    this.select(0)
+  }
+
+  private select(index:number) {
+    this.index=index
+    const choice=this.options[index]
+    this.menu.querySelectorAll<HTMLElement>('[data-option]').forEach((btn,i)=>{
+      btn.setAttribute('aria-pressed', String(i===index))
+      if(i===index)btn.scrollIntoView({block:'nearest'})
+    })
+    const context=this.menu.querySelector<HTMLElement>('.road-context')!
+    context.hidden=this.options.length===1 || !choice.context
+    context.textContent=choice.context??''
+    const next=choice.id==='meet'||choice.id==='build'||choice.id==='stock'||choice.id==='council'||(choice.warning&&this.options.length>1)
+    context.classList.toggle('danger',!!choice.warning)
+    const action=next?say('Continue','继续'):choice.confirm??(
+      this.options.length===1?choice.label:say('Confirm','确认'))
+    this.menu.querySelector('[data-road="confirm"]')!.innerHTML='<kbd>F</kbd>'+action
+  }
+
+  private confirm(){
+    const choice=this.options[this.index]
+    if(choice.id==='meet'||choice.id==='build'||choice.id==='stock'||choice.id==='council'||(choice.warning && this.options.length>1)){
+      this.previous={options:this.options,index:this.index}
+      this.present(choice)
+    }
+    else {
+      this.close()
+      this.execute(choice)
+    }
+  }
+
+  key(code:string) {
+    if(code==='Escape')return this.back()
+    if(this.council)return this.council.key(code)
+    if(this.desk)return this.desk.key(code)
+    if(['Enter','NumpadEnter','KeyF'].includes(code))return this.confirm()
+    if(/^(Digit|Numpad)[1-9]$/.test(code)) {
+      const index=Number(code.slice(-1))-1
+      if(this.options[index])this.select(index)
+    }
+    if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Tab'].includes(code)) {
+      const offset=code==='ArrowUp'||code==='ArrowLeft'?-1:1
+      this.select((this.index+offset+this.options.length)%this.options.length)
+    }
+  }
+  private back() {
+    if(this.council)return this.council.back()
+    this.desk=undefined
+    if(this.returnToCommand) {
+      this.close()
+      return this.execute({id:'command',label:''})
+    }
+    if(!this.previous)return this.close()
+    const {options,index}=this.previous
+    this.previous=undefined
+    this.choose(say('Nearby','附近'),say('Choose an action','选择行动'),options)
+    this.select(index)
+  }
+  close() {
+    if(!this.open) return
+    this.previous=undefined
+    this.open=false
+    this.council=undefined
+    this.desk=undefined
+    this.returnToCommand=false
+    this.hud.classList.remove('conversing')
+    this.menu.hidden=true
+    this.pause(false)
+  }
+}

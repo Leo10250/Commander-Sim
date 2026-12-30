@@ -1,4 +1,8 @@
 import {Officer} from './officer'
+import { Conquest, type ConquestView } from './conquest'
+import { Opening, type OpeningView } from './opening'
+import type { Founding, Tradition } from './founding'
+import type { RoadEvent, RoadRecord } from './roadRecord'
 import {Patrol,type PatrolView} from './patrol'
 import {Chronicle,type ChronicleView} from './chronicle'
 import {Travelers,type TravelersView} from './travelers'
@@ -24,7 +28,7 @@ import { Heart, chosen, foundingSeason, type HeartView } from './heart'
 import { Nations, type WealthView } from './wealth'
 import { Crossing, type RoadView } from './crossing'
 import { wildPlaces } from './wilderness'
-import { CAMPS, FIELD, clamp, dist2, homeSign, reserveSize, type Vec } from './model'
+import { CAMPS, FIELD, HERO_HP, clamp, dist2, homeSign, reserveSize, type Vec } from './model'
 import { baseLimit } from './muster'
 
 type Envoy = Vec & { from: number; arrived: boolean }
@@ -38,6 +42,10 @@ export type Supplies = Vec & {
 }
 export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving' | 'walking' | 'harvest' | 'gods' | 'army'
 export type JourneyView = {
+  conquest?: ConquestView
+  opening?: OpeningView
+  founding?: Founding
+  reports?: RoadRecord[]
   founded: boolean
   foundedAt: number
   followers: number
@@ -83,11 +91,30 @@ export const PLEDGE_RADIUS = 160
 const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
 
 export class Journey implements JourneyView {
+  private campaign?: Conquest
+  get conquest(){return this.campaign?.view}
+  readonly opening?: Opening
+  readonly founding?: Founding
+  private sequence=0
+  readonly reports:RoadRecord[]=[]
+  report(event:RoadEvent) {
+    if(!this.opening)return
+    this.reports.push({...event,id:++this.sequence,at:this.b.game.tick})
+    // Bridge skipped worker frames. The journal keeps the complete run locally.
+    if(this.reports.length>20)this.reports.shift()
+  }
+  earn(oath:Tradition,town?:number){
+    const v=this.founding
+    if(!v||this.founded||oath==='pike'||v.deeds[oath])return
+    v.deeds[oath]={at:this.b.game.tick,town}
+    this.report({kind:'deed',oath,town})
+    if(this.envoy?.arrived)this.civilization.gather()
+  }
   founded = false
   foundedAt = 0
   readonly home = CAMPS[0]
   seat = -1
-  private hunt!: Regalia
+  hunt!: Regalia
   roost!: Wildheart
   unliving!: Unliving
   citadel!:WalkingRealm
@@ -109,6 +136,7 @@ export class Journey implements JourneyView {
   crossing!:Crossing
   get road(){return this.crossing?.view}
   private defended = new Set<number>()
+  private trialAttackAt?:number
   envoy?: Envoy
   escort = false
   supplies?: Supplies
@@ -132,7 +160,11 @@ export class Journey implements JourneyView {
   readonly iron: IronLine
   readonly grove: Guardians
   readonly legion: Legion
-  constructor(private b: Basin) {
+  constructor(private b: Basin, opening = false) {
+    if (opening) {
+      this.opening = new Opening(b)
+      this.founding = {deeds:{},progress:0,full:false}
+    }
     this.treasures=new Treasures(b)
     this.war=new War(b)
     this.sky=new DragonFlight(b)
@@ -181,7 +213,9 @@ export class Journey implements JourneyView {
     const { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort } = this
     const {pledged, offers, regalia, dragon}=this
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
-    return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort,
+    return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort, opening:this.opening?.view,
+      founding:this.founding,conquest:this.conquest,
+      reports:this.opening?this.reports:undefined,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
       history:this.history,wanderers:this.wanderers,relic:this.relic,posting:this.patrol.view,
       skyCues:this.sky.cues.length?this.sky.cues:undefined,
@@ -202,7 +236,8 @@ export class Journey implements JourneyView {
   }
 
   get dens() {
-    return !this.founded && !this.schools.length && this.pledged.length >= 2
+    const needsDen=this.founding?this.envoy?.arrived&&!this.founding.deeds.wolfRider:!this.schools.length
+    return !this.founded && needsDen && this.pledged.length >= 2
       ? wildPlaces().flatMap((p,i) => p.kind === 'lair' && this.b.wilderness[i].owner === -1 ? [i] : [])
       : []
   }
@@ -233,13 +268,14 @@ export class Journey implements JourneyView {
     if (p.owner !== -1 || this.unliving?.occupied(p)) return false
     if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.road && !w.escort.saved && !w.escort.lost))
       return false
-    if (this.defended.has(p.id)) return true
-    if (p.id===0 && this.escort && !p.orcs && !this.b.wilderness[p.wild].guards) return true
+    if (this.defended.has(p.id) || (this.opening?.result==='lost' && this.opening.town===p.id)) return true
+    const road=this.escort || this.b.frontier!.view.rescue?.phase==='missed'
+    if (p.id===0 && road && !p.orcs && !this.b.wilderness[p.wild].guards) return true
     if (p.orcs) return false
     // The displaced families will vouch for the company that brought
     // them to Ashwick, once it wins their home back.
     if (p.site === 0) return this.dragon.stage==='grown' ||
-      (this.escort && this.b.frontier!.towns[0].owner===0)
+      (road && this.b.frontier!.towns[0].owner===0)
     return p.culture==='forge' && !!this.b.teams[0].crown
   }
 
@@ -272,49 +308,107 @@ export class Journey implements JourneyView {
 
   advance() {
     const b = this.b, f = b.frontier!, towns = f.towns
+    this.opening?.advance()
     if (this.supplies && b.game.tick - this.supplies.at >= 300) delete this.supplies
     this.treasures.advance()
     this.hunt.advance()
     this.discover()
     if (f.roadsfolk?.rescued) this.escort=true
     const teach = (kind:Kind) => { if (!this.schools.includes(kind)) this.schools.push(kind) }
-    if (this.dragon.stage==='grown') teach('fireDrake')
+    if (this.dragon.stage==='grown') {
+      teach('fireDrake')
+      this.earn('fireDrake')
+    }
     if (b.teams[0].crown) teach('spellblade')
     if (f.horde?.view.stolen) teach('demolisher')
-    if (!this.schools.includes('wolfRider') && b.wilderness.some((q,i)=>q.owner===0 && wildPlaces()[i].kind==='lair'))
+    if ((!this.schools.includes('wolfRider') || this.founding&&!this.founding.deeds.wolfRider&&!this.founded) &&
+        b.wilderness.some((q,i)=>q.owner===0 && wildPlaces()[i].kind==='lair')){
       teach('wolfRider')
-    if (this.founded) return
-    if (towns[this.seat]?.owner!==0) {
-      this.seat=towns.find(t=>t.owner===0)?.id ?? -1
+      this.earn('wolfRider')
+    }
+    if(this.founded){
+      this.campaign?.advance()
+      if(this.trialAttackAt!==undefined&&b.game.tick>=this.trialAttackAt){
+        delete this.trialAttackAt
+        const h=b.game.heroes[0]
+        h.hp=Math.min(h.hp,Math.round(HERO_HP*.6))
+        // Stay just inside the 258-unit detection radius. Beyond it the
+        // undead turn around and head home instead of attacking.
+        const giant=this.unliving.spawn('giant',{x:h.x+234,y:h.y+62},0)
+        giant.hp=Math.ceil(giant.max*.55)
+        for(const angle of [-.68,-.37,-.06,.55,.86,1.17])
+          this.unliving.spawn('revenant',{x:h.x+249*Math.cos(angle),y:h.y+249*Math.sin(angle)},0)
+      }
+      return
+    }
+    const v=this.founding
+    const held=(t:FrontierTown)=>t && (this.opening?this.opening.construction.held(t):t.owner===0)
+    const lost=this.envoy && (!held(towns[this.seat])||!held(towns[this.envoy.from]))
+    if(lost&&this.envoy&&v)this.report({kind:'envoy',town:this.seat,from:this.envoy.from,state:'recalled'})
+    if (!held(towns[this.seat])) {
+      this.seat=towns.find(held)?.id ?? -1
       delete this.envoy
     }
     const seat=towns[this.seat]
-    if (!seat || !this.schools.length) return
-    if (this.envoy && towns[this.envoy.from].owner!==0) delete this.envoy
+    if(lost)delete this.envoy
+    if(v){
+      const team=b.teams[0]
+      v.full=team.muster!.entered>=baseLimit(team.era)
+      if(!this.envoy)v.progress=0
+      if(lost){
+        v.blocked='occupied'
+        this.civilization.gather()
+      }
+    }
+    if (!seat || (this.opening?this.opening.result!=='saved':!this.schools.length)) return
     if (!this.envoy) {
-      const t=towns.find(t=>t.owner===0 && t!==seat)
+      const t=towns.find(t=>t!==seat && held(t))
       if (!t) return
       this.envoy={x:t.x,y:t.y,from:t.id,arrived:false}
+      if(v)this.report({kind:'envoy',town:seat.id,from:t.id,state:'sent'})
     }
     const e=this.envoy
+    if(v){
+      v.blocked=this.blocked(seat)?'danger':undefined
+      if(e.arrived)v.progress=1
+      // The delegates can point out an occupation, without revealing the
+      // garrison, scouting the road or changing which towns offer a pledge.
+      const fort=v.fort===undefined?undefined:towns[v.fort]
+      if(!v.deeds.orcHunter&&(!fort?.orcs||fort.owner!==-1||this.unliving.occupied(fort)))
+        v.fort=towns.filter(t=>t.owner===-1&&t.orcs&&!this.unliving.occupied(t))
+          .sort((a,c)=>dist2(a,seat)-dist2(c,seat))[0]?.id
+    }
     if (e.arrived) return
-    const p=b.navigation.roam(e,seat), d=Math.max(1,Math.sqrt(dist2(e,p)))
+    const p=v?b.navigation.walk(e,seat,0):b.navigation.roam(e,seat), d=Math.max(1,Math.sqrt(dist2(e,p)))
+    if(v && (dist2(e,p)<1 || b.navigation.separated(e,seat,0))){
+      v.blocked='road'
+      return
+    }
     e.x+=(p.x-e.x)*Math.min(1,21/d)
     e.y+=(p.y-e.y)*Math.min(1,21/d)
     e.arrived=dist2(e,seat)<92**2
-    if (e.arrived) b.game.signal(seat,'council')
+    if(v){
+      const start=Math.max(1,Math.sqrt(dist2(towns[e.from],seat))-92)
+      v.progress=e.arrived?1:Math.max(v.progress,1-(Math.sqrt(dist2(e,seat))-92)/start)
+    }
+    if (e.arrived) {
+      if(v)this.civilization.gather()
+      b.game.signal(seat,'council')
+      if(v)this.report({kind:'envoy',town:seat.id,from:e.from,state:'arrived'})
+    }
   }
 
   // Local volunteers keep their own jobs. During the founding season
   // another school needs a teacher here to lead specialist training.
   student(town:FrontierTown) {
     const n=town.recruits
-    if (n%2===0 || !this.schools.length) return
+    if (n%2===0) return
     const classNumber=(n-1)/2
     const oath=this.heart.coronation?.kind
-    if(!oath||this.schools.length===1)return this.schools[classNumber%this.schools.length]
-    if(classNumber%3!==2)return oath
-    const guest=this.schools[1+Math.floor(classNumber/3)%(this.schools.length-1)]
+    if(!oath)return this.schools.length?this.schools[classNumber%this.schools.length]:undefined
+    const guests=this.schools.filter(k=>k!==oath)
+    if(classNumber%3!==2||!guests.length)return oath
+    const guest=guests[Math.floor(classNumber/3)%guests.length]
     if(this.b.game.tick-this.foundedAt<foundingSeason&&
       !this.heart.homes.some(a=>a.town===town.id&&a.kind===guest))return oath
     return guest
@@ -326,6 +420,7 @@ export class Journey implements JourneyView {
     const b = this.b, t = b.teams[0], m = t.muster!
     if (m.entered >= baseLimit(t.era)) return false
     const u = b.units(0)[m.entered++]
+    if(this.founding)this.founding.full=m.entered>=baseLimit(t.era)
     m.staged = Math.min(m.staged, baseLimit(t.era) - m.entered)
     b.enlist(u, p)
     b.train(u, kind)
@@ -343,6 +438,10 @@ export class Journey implements JourneyView {
         (m.id!==b.frontier?.horde?.mountain || b.frontier?.horde?.drum!==undefined))
   }
 
+  private blocked(t: FrontierTown) {
+    return !!(this.opening&&t.danger) || !this.clear(t) || this.guilds.guarded(t) || this.b.frontier!.horde?.guarded(t.id)
+  }
+
   // The guards of a wild stronghold can be out on the road. A nearby
   // friendly traveller is welcome, but a surviving garrison must be beaten.
   get town() {
@@ -350,6 +449,13 @@ export class Journey implements JourneyView {
     const b = this.b, h = b.game.heroes[0]
     return b.frontier?.towns.find(p => {
       const council=p.id===this.seat
+      if(council&&this.opening){
+        const from=this.envoy&&b.frontier!.towns[this.envoy.from]
+        return this.opening.result==='saved' && this.envoy?.arrived && from && from!==p &&
+          this.opening.construction.held(p) && this.opening.construction.held(from) &&
+          near(h,p) && h.slot===-1 && !this.dragon.mounted && !this.walking.aboard &&
+          this.harvest.flight===undefined && !this.blocked(p)
+      }
       if (council ? !this.envoy?.arrived || !chosen(this.heart.delegates,h) : !near(h,p)) return false
       if (!this.clear(p) || this.guilds.guarded(p) || b.frontier?.horde?.guarded(p.id)) return false
       if (council) return p.owner===0 && b.frontier?.towns[this.envoy!.from].owner===0
@@ -370,6 +476,7 @@ export class Journey implements JourneyView {
     const b = this.b, g = b.game, t = b.teams[0]
     const town = b.frontier!.towns[this.town]
     if (town.id!==this.seat) {
+      const first=this.seat<0 && !this.opening?.project, known=this.schools.length
       if (expected!==undefined && expected!==-1) return false
       if (town.site>=0) b.land.occupy(town.site,0)
       else {
@@ -387,6 +494,8 @@ export class Journey implements JourneyView {
       if (this.seat<0) this.seat=town.id
       this.defended.delete(town.id)
       this.legion.pledge(town)
+      this.report({kind:'pledge',town:town.id,first,count:new Set([...this.pledged,town.id]).size,school:this.schools[known]})
+      if(town.orcs)this.earn('orcHunter',town.id)
       g.signal(town,'pledge')
       return true
     }
@@ -397,23 +506,33 @@ export class Journey implements JourneyView {
     b.raiseCamp(0)
     t.available = true
     g.army.reserves[0] = reserveSize(g.size)
+    const h = g.heroes[0], oath=this.heart.coronation!.kind
+    // The oath's first volunteer has priority over the camp guards. A
+    // full roster keeps every veteran, and the receipt claims no new hire.
+    if(this.opening){
+      this.campaign=new Conquest(b)
+      const joined=this.join({x:h.x+55,y:h.y-35},oath)
+      this.report({kind:'founded',town:town.id,oath,recruit:joined?oath:undefined})
+    }
     const x = this.home.x + homeSign(0) * 100
     for (const dy of [-42, 42]) this.join({ x, y: this.home.y + dy }, 'shield')
-    const h = g.heroes[0]
-    this.join({ x: h.x, y: h.y - 42 }, 'shield')
-    this.join({ x: h.x, y: h.y + 42 }, 'archer')
-    // The new guard embodies the oath. Nobody already serving changes jobs.
-    const oath=this.heart.coronation!.kind
-    const company:Kind[]=oath==='wolfRider'?['wolfRider','outrider','wolfRider']:
-      oath==='healer'?['healer','knight','healer']:
-      oath==='fireDrake'?['fireDrake','drakeGuard','fireDrake']:this.schools
-    for (const [i,kind] of company.entries()) this.join({x:h.x+55,y:h.y+i*30-35},kind)
+    if (!this.opening) {
+      this.join({ x: h.x, y: h.y - 42 }, 'shield')
+      this.join({ x: h.x, y: h.y + 42 }, 'archer')
+      const company:Kind[]=oath==='wolfRider'?['wolfRider','outrider','wolfRider']:
+        oath==='healer'?['healer','knight','healer']:
+        oath==='fireDrake'?['fireDrake','drakeGuard','fireDrake']:this.schools
+      for (const [i,kind] of company.entries()) this.join({x:h.x+55,y:h.y+i*30-35},kind)
+    }
     // In the local three-oath encounter each ruler faces the same assault.
     if(this.heart.trial==='oaths'){
       h.hp=Math.min(h.hp,360)
       for(let i=0;i<12;i++)this.unliving.spawn(i%5?'revenant':'giant',
         {x:h.x+(i-5)*37,y:h.y+253+i%3*43},0)
     }
+    // The paired rehearsal leaves the ceremony clear before the same
+    // wounded giant arrives from the east for the two horn orders.
+    if(this.heart.trial==='council')this.trialAttackAt=g.tick+180
     g.signal(h, 'crowned')
     b.survey[0].refresh(b, 0)
     return true

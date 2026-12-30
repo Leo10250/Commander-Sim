@@ -1,7 +1,7 @@
-import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
+import { CAMPS, FIELD, SIEGE_RADIUS, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import type { Control, FieldReply } from '../game/runner'
 import type { Destination } from '../game/content'
-import { canCall, fieldGoal, fieldRoster } from '../game/fieldCommand'
+import { canCall, fieldGoal, fieldRoster, type FieldGoal } from '../game/fieldCommand'
 import { canLeap } from '../game/thunderstep'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
@@ -18,6 +18,7 @@ import { company, inks, label, lightning, pennant, ring, standard, trail } from 
 import './command.css'
 import { RoadJournal, roadSigns } from './roadJournal'
 import { regaliaArt } from './regaliaArt'
+import { duelCue } from './duelCue'
 import { treasureFX } from './treasureFX'
 import { wildheartArt } from './wildheartArt'
 import { dragonFX } from './dragonFX'
@@ -26,6 +27,7 @@ import { traditions } from './traditions'
 import { fellowshipArt } from './fellowshipArt'
 import { Paths } from './paths'
 import { councilHint } from './trails'
+import { campaignGoal, posted, warFronts } from './conquestText'
 
 type Action = Extract<Control, {type: 'field'}>['order']
 type Drag = { id: number; start: Vec; last: Vec; pan: boolean; moved: boolean; add: boolean }
@@ -64,6 +66,7 @@ function markup() {
     </div>
     <section id="command-roster">
       <h3>${icon('people')}${say('Units & objectives','部队与任务')}</h3>
+      <div id="war-orders" hidden></div>
       <button data-direct="home" style="--color:${inks[0]}">
         ${pennant(0)}<span><b></b><small></small></span><kbd>0</kbd>
       </button>
@@ -94,6 +97,8 @@ export class Command {
   realm?: Realm
   paths?: Paths
   private watchOrder=false
+  private objectives:FieldGoal[]=[]
+  private warMarkup=''
   private journal?:RoadJournal
   open = false
 
@@ -114,6 +119,8 @@ export class Command {
     this.hud.classList.toggle('campaign',enabled)
     this.f = this.struck = undefined
     this.sites = []
+    this.warMarkup=''
+    this.objectives=[]
     this.pending = false
     this.watchOrder=false
     this.realm=undefined
@@ -223,12 +230,17 @@ export class Command {
         const council=seat && ('culture' in p ? p.id===seat.id : i===seat.site)
         button.classList.toggle('coronation',!!council)
         button.style.setProperty('--color',council?'#ffe087':p.owner===0?inks[1]:p.owner===1?'#ff9677':inks[0])
-        const action=council ? (v.journey!.envoy!.arrived?say('Coronation','加冕地点'):say('Meet the envoy','信使会合点')) :
+        const war=v.journey?.conquest
+        const threatened=war?.fronts.find(a=>a.town>=0 && dist2(p,v.frontier!.towns[a.town])<1)
+        const occupied=war?.lost.find(a=>dist2(p,v.frontier!.towns[a.town])<1)
+        button.classList.toggle('under-attack',!!threatened||!!occupied)
+        const action=threatened?say('Under attack','遭到攻击'):occupied?say('Reclaim','收复'):council ? (v.journey!.envoy!.arrived?say('Coronation','加冕地点'):say('Meet the envoy','信使会合点')) :
           v.journey?.founded===false?say('Rally here','到此集结'):p.owner===0?say('Defend','驻守'):say('Take & hold','占领并驻守')
         write(button.lastElementChild!,action)
       })
     }
-    write(this.find('#command-key small'), f.count[0]+(f.count[0]===1?say(' soldier',' 士兵'):say(' troops',' 士兵')))
+    write(this.find('#command-key small'), v.journey?.opening && !f.count[0] ? say('Map & trade','地图与贸易') :
+      f.count[0]+(f.count[0]===1?say(' soldier',' 士兵'):say(' troops',' 士兵')))
     const nearby=team.squads.reduce((n,q)=>q && canCall(f.heroes[0],q)?n+q.left:n,0)
     const deployed=team.squads.some(Boolean)
     write(this.follow.querySelector('b')!,t('follow')+(nearby?' +'+nearby:''))
@@ -240,7 +252,7 @@ export class Command {
       if (!q) return
       const ready=v.journey?.leap!==false && canLeap(f.heroes[0],q)
       const town=q.mission==='guard' && v.frontier?.towns.find(t=>dist2(q,t)<118**2)
-      const mission=q.scout?say('Scout','侦察'):town && town.owner!==0 ?
+      const mission=(q.scout||q.searching)&&q.mission!=='return'?say('Scout','侦察'):town && town.owner!==0 ?
         v.journey?.founded===false?say('Rally','集结'):missionName('capture') : missionName(q.mission)
       const target=squadTarget(f,0,q)
       button.classList.toggle('fighting',q.state==='combat')
@@ -304,6 +316,7 @@ export class Command {
   }
   private refresh() {
     const f=this.f!, id=this.group(), q=f.basin!.teams[0].squads[id-1]
+    this.warOrders(f)
     write(this.find('.selection-total strong'), String(this.selected.size))
     const main=this.column()
     this.find('[data-direct=home]').setAttribute('aria-pressed',String(!!main.length && main.every(i=>this.selected.has(i)) && main.length===this.selected.size))
@@ -322,7 +335,7 @@ export class Command {
       write(this.find('.command-receipt'),'')
     } else if(!this.receipt) write(this.find('.command-receipt'),
       !leap.hidden ? say('Teleport here and blast nearby enemies','传送到军旗处，雷击周围的敌人') :
-      !this.selected.size ? say('Drag over soldiers or choose a company','拖选士兵或选择小队') :
+      !this.selected.size ? say('Drag over soldiers or choose a squad','拖选士兵或选择小队') :
       f.basin?.journey?.founded===false?say('Give field orders here · P in battle opens your journal','在此下达命令 · 战斗中按 P 查看日志'):
       (!id && !f.basin!.teams[0].squads.some(Boolean) && f.basin!.sites[0].owner!==0 && dist2(f.heroes[0],f.basin!.sites[0])<1900**2 ?
         say('Click Ashwick to take and hold the village','点击灰木村，占领并驻守') : ''))
@@ -330,15 +343,17 @@ export class Command {
 
   launch(id=0) {
     const f=this.f
-    if (!f || this.open || (f.basin?.journey?.founded===false && !f.count[0]) || !this.pause(true)) return
+    if (!f || this.open || (f.basin?.journey?.founded===false && !f.basin.journey.opening && !f.count[0]) || !this.pause(true)) return
     this.open=true
     this.hud.classList.add('directing')
     this.selected.clear()
     this.tell('')
     this.update(f)
     const seat=councilTown(f.basin)
-    this.focus(f.heroes[0], seat ?? (f.basin!.sites[0].owner!==0 ? f.basin!.sites[0] : undefined), !!seat)
-    if(id) this.action(String(id))
+    const target=f.basin?.journey?.opening && (this.objectives[0]??this.paths?.tracked?.place)
+    this.focus(f.heroes[0], seat ?? target ?? (f.basin!.sites[0].owner!==0 ? f.basin!.sites[0] : undefined), !!seat || !!target)
+    if(f.basin?.journey?.opening && !f.count[0]) this.choose([])
+    else if(id) this.action(String(id))
     else this.action(f.basin?.journey?.founded===false?'all':'half')
   }
   close() {
@@ -359,6 +374,7 @@ export class Command {
     if (['Tab','Escape','Enter'].includes(code)) this.close()
     if (/^(Digit|Numpad)[0-3]$/.test(code)) this.action(code.endsWith('0')?'home':code.slice(-1))
     if (code==='KeyR') this.action('recall')
+    if (code==='KeyF'&&this.objectives.length)this.action('war/0')
     if (code==='Space') this.action('leap')
     if (code==='Equal'||code==='Minus') this.action(code==='Equal'?'plus':'minus')
   }
@@ -368,6 +384,12 @@ export class Command {
     const id=Number(key)
     if(!this.open) return this.launch(id || 0)
     if(key==='close') return this.close()
+    if(key.startsWith('war/')){
+      const goal=this.objectives[Number(key.slice(4))]
+      if(goal && this.selected.size)this.focus(goal)
+      if(goal)this.send(goal)
+      return
+    }
     if(key==='council') {
       const seat=councilTown(f.basin)
       if(seat)this.focus(seat)
@@ -404,7 +426,33 @@ export class Command {
     }
   }
 
-  private send(goal:Destination) {
+  // These shortcuts issue the same paused field orders as a map click.
+  // No free reinforcements, no teleport and no remote claim of a flag.
+  private warOrders(f:Frame) {
+    const host=this.find('#war-orders'),v=f.basin!
+    this.objectives=[]
+    host.hidden=!v.journey?.conquest
+    if(host.hidden)return
+    const tasks=warFronts(f),primary=campaignGoal(f)
+    const scout=v.teams[0].sightedAt===undefined
+    const count=this.selected.size
+    const buttons=[...tasks,primary].map((task,i)=>{
+      const p=task.place!,id=posted(f,p)
+      const campaign=task===primary
+      const town=campaign?undefined:v.frontier!.towns.find(t=>dist2(t,p)<1)
+      const goal:FieldGoal=town&&town.site>=0?this.siteGoal(town.site):
+        {x:p.x,y:p.y,site:-1,post:-1,mission:campaign&&!scout?'attack':'guard',
+          ...(campaign&&scout&&v.journey!.conquest!.search?{searching:true as const}:{})}
+      this.objectives.push(goal)
+      const action=campaign?(scout?say('Scout the road','侦察道路'):say('Attack rival camp','攻打敌营')):task.title
+      const detail=id?company(id)+' · '+say('Reinforce','增援'):campaign?task.mark:task.hint.split(' · ')[0]
+      return `<button data-direct="war/${i}" class="${campaign?'march':'defend'}" ${!count?'disabled':''}>
+        <span><b>${action}</b><small>${detail}</small></span>${!i?'<kbd>F</kbd>':''}</button>`
+    }).join('')
+    const html='<b>'+(count?say('Send selected · ','派遣选中士兵 · ')+count:say('Select troops for orders','选择士兵下令'))+'</b>'+buttons
+    if(this.warMarkup!==html)host.innerHTML=this.warMarkup=html
+  }
+  private send(goal:FieldGoal) {
     if(this.pending) return
     if(!this.selected.size) return this.tell(say('Select soldiers first','请先选择士兵'))
     this.pending=true
@@ -415,7 +463,7 @@ export class Command {
     const f=this.f!
     if(this.watchOrder){
       this.watchOrder=false
-      this.realm?.note(result==='full' ? say('All companies deployed · Tab to redirect','小队已全部派出 · 按 Tab 调遣') :
+      this.realm?.note(result==='full' ? say('All squads deployed · Tab to redirect','小队已全部派出 · 按 Tab 调遣') :
         typeof result==='number' ? company(result)+say(' is on the way','已出发') : say('No free troops','暂无空闲士兵'))
       return
     }
@@ -425,8 +473,9 @@ export class Command {
       return this.close()
     }
     if(!this.open) return
-    if(result==='full') return this.tell(say('Three banners in use · Rejoin or move a company','三面军旗已用完 · 可召回或调遣小队'))
-    if(typeof result!=='number') return this.tell(say('Select another company','请重选小队'))
+    if(result==='blocked')return this.tell(say('Objective changed · Choose a new order','任务已变更 · 请重新下令'))
+    if(result==='full') return this.tell(say('Three banners in use · Rejoin or move a squad','三面军旗已用完 · 可召回或调遣小队'))
+    if(typeof result!=='number') return this.tell(say('Select another squad','请重选小队'))
     this.chime(false)
     this.choose([])
     const q=f.basin!.teams[0].squads[result-1]
@@ -437,9 +486,11 @@ export class Command {
   private focus(a:Vec, b=a, mission=false) {
     // In the opening shot, fit both the player and the first known village.
     if(!mission && dist2(a,b)>1900**2) b=a
-    const z=Math.min(1.2,innerWidth/(Math.abs(a.x-b.x)+640),
+    const margin=this.f?.basin?.journey?.conquest?this.find('#command-roster').offsetWidth+30:0
+    const z=Math.min(1.2,(innerWidth-margin)/(Math.abs(a.x-b.x)+640),
       Math.max(230,innerHeight-205)/(Math.abs(a.y-b.y)*TILT+360))
     this.camera={x:(a.x+b.x)/2, y:(a.y+b.y)/2, z:Math.max(z,innerWidth/FIELD.width,innerHeight/(FIELD.height*TILT))}
+    this.camera.x-=margin/2/this.camera.z
   }
   private pan(x:number,y:number) {
     const c=this.camera
@@ -510,6 +561,25 @@ export class Command {
       if(!this.open)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)
       if(this.open)this.paths?.commandRoute(g,f,screen,z)
       else if(!this.realm?.active)this.paths?.guide(g,f,screen,z,reduced)
+      if(!this.open && !this.realm?.active)duelCue(g,f,screen)
+      if(f.basin.journey.conquest && f.basin.teams[0].sightedAt!==undefined && visibility(f,0,CAMPS[1])===2){
+        const p=screen(CAMPS[1]),r=SIEGE_RADIUS*z
+        const ink=f.exposed[1]?'#ffcd64':'#90e5ff'
+        g.save()
+        g.beginPath()
+        g.ellipse(p.x,p.y,r,r*TILT,0,0,2*Math.PI)
+        g.strokeStyle='#121c31';g.lineWidth=4;g.stroke()
+        g.strokeStyle=ink;g.lineWidth=2;g.stroke()
+        if(!f.exposed[1])for(const side of [-1,1]){
+          const x=p.x+side*(r+9)
+          g.beginPath();g.moveTo(x+side*7,p.y-6);g.lineTo(x,p.y);g.lineTo(x+side*7,p.y+6)
+          g.lineWidth=6;g.strokeStyle='#121c31';g.stroke()
+          g.lineWidth=3;g.strokeStyle=ink;g.stroke()
+        }
+        if(p.x>=0 && p.x<=innerWidth && p.y>=0 && p.y<=innerHeight)label(g,{x:p.x,y:p.y+r*TILT+16},say('Rival camp','敌方主营')+' · '+
+          (f.exposed[1]?say('Exposed','已暴露'):say('Shielded','有护盾')),ink)
+        g.restore()
+      }
     }
     if(this.struck) lightning(g,screen(this.struck),z,(now-this.struck.at)/870,reduced)
     const markers:Vec[]=[]

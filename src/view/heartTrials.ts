@@ -51,7 +51,7 @@ function valley(mode:HeartTrial){
   }
   for(let x=0;x<392;x++)rect(g,ink,x,83-22*(Math.abs(x-195)/195)**3-r()*4,1,34)
   let i=0
-  for(const key of ['wolfRider','healer','fireDrake'] as const){
+  for(const key of mode==='council'?['orcHunter','healer','pike'] as const:['wolfRider','healer','fireDrake'] as const){
     const [base,edge,motif]=arms[key]
     const x=[92,148,204][i++],y=x===148?6:15
     rect(g,ink,x-2,y+1,5,81)
@@ -77,6 +77,7 @@ function valley(mode:HeartTrial){
 }
 export function heartLobby(mode:HeartTrial){
   const scenes:Record<HeartTrial,[string,string]>={
+    council:[say('Council','议会'),say('You freed Redwake and led families to Ashwick. Press F to compare two crowns. The same force attacks after either oath. Try your new horn with R.','你解放了赤帆营，把难民送到灰木村。按 F 比较两种立国传统。无论选择哪种，敌军都会来袭。按 R 试试新的号角。')],
     oaths:[say('First stand','初战'),say('Walk to a banner and press F. The dead attack as you take the crown. Sound R to call a pack, bloom or dragon strike.','走到旗帜旁按 F 登基。亡者来袭时按 R 呼唤狼群、繁花或龙焰。')],
     mira:[say('Mira','米拉'),say('Mira reached Ashwick with the refugees. Watch her learn medicine. A rider and a knight are holding the road under incoming fire.','米拉随难民来到灰木村，正学习制药。狼骑和骑士在箭雨下守卫道路。')],
     assembly:[say('Assembly','开国大典'),say('Walk to a banner and press F. Wolves on the left, healers in the middle, dragons on the right. Follow the sparks to your first district.','走到旗帜旁按 F 宣誓。左为群狼，中为医师，右为飞龙。跟随光芒找到第一个街区。')],

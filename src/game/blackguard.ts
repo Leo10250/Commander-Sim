@@ -175,10 +175,15 @@ export class Blackguard {
     let pick:Grave|undefined, best=Infinity
     for(const g of this.u.view.graves){
       if(g.claimed!==undefined||dist2(m,g)>r*r)continue
+      if(m.undead.ally&&!this.u.crown.canRaise(g))continue
       const d=dist2(m,g)/(g.name||g.vesper?12:1)
       if(d<best){pick=g;best=d}
     }
     return pick
+  }
+  private raise(m:Dead,g:Grave,p:Vec=g){
+    if(m.undead.ally)this.u.crown.assist([g],1,m.undead.home)
+    else this.u.raise(g,p,false,m.undead.home)
   }
 
   private rally(m:Dead,enemy:Target){
@@ -205,7 +210,7 @@ export class Blackguard {
     }
     if(drill==='oath'){
       const g=this.grave(m,220)
-      if(g)this.u.raise(g,g,d.ally,d.home)
+      if(g)this.raise(m,g)
     }
   }
 
@@ -240,7 +245,7 @@ export class Blackguard {
       const g=this.grave(m,q.radius)
       if(g){
         c.grave=g
-        this.u.raise(g,g,m.undead.ally,m.undead.home)
+        this.raise(m,g)
       }
     }
   }
@@ -270,7 +275,7 @@ export class Blackguard {
     if(q.kind==='beam')return
     const p={x:q.tx,y:q.ty}
     if(q.kind==='raise'){
-      this.u.raise(c.grave!,p,d.ally,d.home)
+      this.raise(m,c.grave!,p)
       return
     }
     if(q.kind==='call'&&v){this.rally(m,v);return}

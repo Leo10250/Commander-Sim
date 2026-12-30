@@ -7,8 +7,10 @@ import {trunk} from './kingsRoad'
 import {wildPlaces} from './wilderness'
 
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
-export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'
-export const worldTrial=(id:string|null):id is WorldTrial=>id==='courier'||id==='succession'||worldStarts.some(k=>k===id)
+export const campaignStarts=['fronts','bloodMoon','rescue','veyr','breach'] as const
+export const campaignTrial=(id:string|null):id is typeof campaignStarts[number]=>campaignStarts.some(k=>k===id)
+export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'|typeof campaignStarts[number]
+export const worldTrial=(id:string|null):id is WorldTrial=>campaignTrial(id)||id==='courier'||id==='succession'||worldStarts.some(k=>k===id)
 
 export function rescueEscort(b:Basin){
   const f=b.frontier!,flight=f.view.escape!,h=b.game.heroes[0]

@@ -1,4 +1,4 @@
-import {worldStarts,type WorldTrial} from '../game/worldTrial'
+import {campaignStarts,campaignTrial,worldStarts,type WorldTrial} from '../game/worldTrial'
 import {say} from '../i18n'
 import {canvas,oval,random,rect} from './art'
 import {sprite} from './basinArt'
@@ -10,8 +10,8 @@ function scene(mode:WorldTrial){
   if(cached)return cached
   const g=canvas(392,96),rand=random(334)
   const ink='#11122b',light='#ffffd4'
-  const dark=['five','lost','bones','echoes'].includes(mode)
-  const hot=['highway','freeport','sunbird','patrol'].includes(mode)
+  const dark=['five','lost','bones','echoes','veyr','bloodMoon'].includes(mode)
+  const hot=['highway','freeport','sunbird','patrol','fronts'].includes(mode)
   const [sky,haze,mist,far,pine,stream,sun]=dark?['#131436','#50589e','#f7999c','#593e7d','#242449','#405599','#71ffcd']:
     hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
       ['#1c2760','#438acd','#ffda94','#7869a7','#253657','#3269a4','#83edff']
@@ -19,7 +19,7 @@ function scene(mode:WorldTrial){
   gradient.addColorStop(0,sky);gradient.addColorStop(.6,haze);gradient.addColorStop(1,mist)
   g.fillStyle=gradient;g.fillRect(0,0,392,96)
   for(let i=0;i<140;i++)rect(g,i%2?mist:light,rand()*392,rand()*43,1,1)
-  for(const r of [43,32,23])oval(g,r===23?light:sun+'30',255,34,r,r)
+  for(const r of [43,32,23])oval(g,mode==='bloodMoon'?(r===23?'#ff5558':'#ff45454d'):r===23?light:sun+'30',255,34,r,r)
   for(let i=0;i<45;i++)rect(g,mist+'66',rand()*392,9+rand()*42,5+rand()*31,1)
   for(let k=0;k<2;k++)for(let i=0;i<392;i++){
     const h=Math.abs(Math.sin(i*.037+k*4))**2*14+Math.sin(i*.018)*9+rand()*3
@@ -68,6 +68,11 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    breach:[say('Break the siege line','攻破防线'),say('You carry Sunfall and Phoenix Plate. March east until you see the camp. Press 3 to charge and cover the rams with J. Keep ground soldiers in the ring while you strike the camp.','你身穿不死鸟战甲，手持落日巨剑。向东发现主营后按 3 冲锋，用 J 掩护冲车。让地面士兵留在圆环内，趁机攻击主营。')],
+    fronts:[say('Two fronts','两线作战'),say('Orcs are marching on Ashwick. Press Tab to send a squad to defend it while you lead the rest toward the rival camp. If your own camp falls, the kingdom falls.','兽人正在进军灰木村。按 Tab 派出小队驻守，亲率余部攻打敌营。主营失守则王国灭亡。')],
+    bloodMoon:[say('Blood Moon','血月'),say('The dead are coming for Ashwick. Hold the square or send a squad with Tab. If it falls, clear the dead and silence the bell.','亡者正逼近灰木村。亲自守卫广场或按 Tab 派兵。若失守，消灭亡者并让黑钟沉寂。')],
+    rescue:[say('Walking Citadel','行走巨城'),say('You steer the Walking Citadel. Press F to send the crew on a rescue patrol. Recall them through Tab. Open P → K to check the horn.','你在掌舵。按 F 派出救援队，在 Tab 中召回巨城。按 P → K 查看号角。')],
+    veyr:[say('Death King Veyr','死王维尔'),say('Approach Veyr to the east. Face his strike and tap K on gold. Defeat him for the Crown of Blades.','向东接近维尔。面向他的攻击，在金光亮起时轻按 K。击败他夺取万剑王冠。')],
     courier:[say('The courier','护宝骑手'),say('Mara and Aldric are riding to the chest. Stay here. When they find Winterglass, hold 1 to call them home. Your sword stays in hand until you equip the bow with U.','玛拉和奥尔德里克正赶往宝箱。原地等他们找到冰川长弓，长按 1 召回。按 U 主动装备长弓之前，你手里的剑不会被换掉。')],
     succession:[say('Yara’s crown','雅拉的王冠'),say('Watch the families reach the forge and build a wolf lodge. Give the returning banner half a minute. If the master flees, look for the apprentice and the queen’s statue.','看难民抵达熔炉城，建起狼舍。等半分钟，让王旗归来。若师父离开，留意接班的学徒和狼后的雕像。')],
     lost:[say('The hearse','灵车'),say('Rowan is stranded with Winterglass. Watch the black coach, or press F immediately to repair the bridge and give the medics a chance.','罗温带着冰川长弓被困在对岸。观察黑色灵车，或立刻按 F 修桥，让医师有机会赶到。')],
@@ -88,11 +93,12 @@ export function worldLobby(mode:WorldTrial){
   }
   const [name,tip]=scenes[mode]
   const trust=mode==='courier'||mode==='succession'
-  const choices=trust
+  const campaign=campaignTrial(mode)
+  const choices=campaign ? Object.fromEntries(campaignStarts.map(key=>[key,scenes[key][0]])) : trust
     ? {courier:scenes.courier[0],succession:scenes.succession[0],assembly:say('Assembly','开国大典'),
        ice:say('Ice ford','冰渡口'),arrow:say('Stolen quiver','冰箭劫案'),highway:scenes.highway[0]}
     : Object.fromEntries(worldStarts.map(key=>[key,scenes[key][0]]))
-  const chapter=trust?say('A World You Can Trust','值得信赖的世界'):say('A World Without You','没有你的世界')
+  const chapter=campaign?say('The kingdom at war','王国战事'):trust?say('A World You Can Trust','值得信赖的世界'):say('A World Without You','没有你的世界')
   return '<div class="segments">'+Object.entries(choices).map(([key,title])=>'<button data-act="trial" data-trial="'+key+'" aria-pressed="'+(key===mode)+'">'+title+'</button>').join('')+
     '</div><img alt="" class="dragon-scene" style="object-fit:cover;max-height:21vh" src="'+scene(mode)+'">'+
     '<div class="brief"><div><b>'+chapter+' · '+name+'</b><p>'+tip+'</p></div></div>'+

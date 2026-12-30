@@ -9,6 +9,7 @@ import { linkRoad, placeWagon, roadLength, roadPoint, trunk } from './kingsRoad'
 import { medicName } from './mira'
 import { HERO_HP, MID, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
+import { responders } from './royalHorn'
 import { spend, stock } from './wealth'
 import {answered,type WolfLodge} from './wolfCrown'
 
@@ -23,7 +24,8 @@ export type Medic=Vec & {
 }
 type Report=Vec & {at:number;town:number;what:'crossing'|'ward'|'return'|'heal'|'arrive'|'hurt';who?:string}
 type Deck={town:number;doses:number;patient?:Vec & {at:number};saved?:number}
-export type OrchardView={gardens:Garden[];teams:Medic[];report?:Report;deck?:Deck}
+type Recovery={at:number;waves:(Vec & {radius:number})[]}
+export type OrchardView={gardens:Garden[];teams:Medic[];report?:Report;deck?:Deck;recovery?:Recovery}
 
 type Patient=Infantry|Fighter|Traveller
 type Partner={
@@ -189,7 +191,7 @@ export class OrchardCrown {
     const captain=this.j.legion.view
     return this.f.view.comrades?.[u.slot]??(captain?.captain===u.slot?captain.name:this.j.guilds.member(u)?.officer)
   }
-  private patients(h:Hearth,p:Vec,radius:number){
+  private patients(h:Pick<Hearth,'owner'>,p:Vec,radius:number){
     const s=h.owner,people:Patient[]=[]
     if(s!==-1){
       const hero=this.b.game.heroes[s]
@@ -351,11 +353,55 @@ export class OrchardCrown {
     }
   }
   horn(){
+    if(this.j.opening&&this.j.founded&&this.j.heart.coronation?.kind==='healer')return this.recover()
     for(const h of this.j.heart.homes){
       if(h.kind!=='healer'||!this.royal(h))continue
       const w=this.wards.get(h.town)
       if(w&&w.garden.doses&&!w.medic.pine&&(w.medic.rest??0)<=this.now)this.heal(h,w,w.medic,true)
     }
+  }
+  private recover(){
+    const hero=this.b.game.heroes[0],j=this.j
+    const waves:Recovery['waves']=[{...pos(hero),radius:45}]
+    const shields=new Set<Infantry|Fighter>([hero])
+    let patients=0,healed=0
+    // Rank healers carry the oath on campaign. The royal garden still
+    // needs a real dose and its medic must be free at the time of the call.
+    const pulse=(p:Vec,radius:number)=>{
+      const before=patients
+      for(const u of this.patients({owner:0},p,radius)){
+        if(this.b.fight.blocked(p,u,0))continue
+        if('formation'in u||'life'in u)shields.add(u)
+        const hp=maximum(u)
+        if(u.hp>=hp)continue
+        healed+=hp-u.hp
+        u.hp=hp
+        patients++
+      }
+      waves.push({...pos(p),radius})
+      return patients>before
+    }
+    for(const h of j.heart.homes){
+      if(h.kind!=='healer'||!this.royal(h))continue
+      const t=this.f.towns[h.town],w=this.wards.get(h.town)
+      if(!w||!w.garden.doses||w.medic.pine||w.patient||w.dispatch||(w.medic.rest??0)>this.now||
+          t.owner!==0||t.orcs||j.unliving.occupied(t))continue
+      w.garden.doses--
+      if(pulse(w.medic,360)){
+        this.deed(h,w)
+        this.report(h,w.medic,'heal')
+      }
+    }
+    for(const healer of responders(this.b,'healer')){
+      healer.swing=.24
+      healer.actionAt=this.now
+      pulse(healer,250)
+    }
+    // Overlapping blooms protect each person once. The ruler still gets
+    // one leaf even when the army was full or all healers fell.
+    for(const u of shields)j.grove.cover(u)
+    this.view.recovery={at:this.now,waves}
+    j.report({kind:'recovery',medics:waves.length-1,patients,healed,shields:shields.size})
   }
   private dispatch(h:Hearth,w:Ward){
     const {garden:g,medic:m}=w
@@ -558,6 +604,7 @@ export class OrchardCrown {
     this.j.unliving.emit('purify',g,city,0,44,35,true)
   }
   advance(homes:Hearth[]){
+    if(this.view.recovery&&this.now-this.view.recovery.at>=90)delete this.view.recovery
     for(const [id,w] of this.wards)if(!homes.some(h=>h.town===id)){
       if(w.patient)this.drop(w.patient,w.medic)
       this.view.teams.splice(this.view.teams.indexOf(w.medic),1)

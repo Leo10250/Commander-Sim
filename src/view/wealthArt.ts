@@ -6,7 +6,9 @@ import {visibility} from '../game/vision'
 import {teacher,nearArrows} from '../game/winterglass'
 import {say} from '../i18n'
 import {canvas,rect,oval,stamp,type Brush} from './art'
-import {horse} from './frontierPeople'
+import {person} from './frontierPeople'
+import {npc} from './npcArt'
+import {strideHeading} from './frontierMotion'
 import {townName} from './frontierText'
 import {chronicleGround} from './chronicleArt'
 import {heartGround} from './heartArt'
@@ -23,6 +25,7 @@ export function wealthHint(f:Frame):string[]|undefined{
   const h=f.heroes[0],b=f.basin!,j=b.journey!,v=j.wealth
   if(!v||!h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined)return
   const {towns,wagons}=b.frontier!,q=v.frost,c=v.crown
+  const key=j.opening?'F':say('Enter','回车')
   const last=q.salvo
   if(last&&f.tick-last.at<178&&dist2(last,h)<570**2)
     return [goodName('quiver'),last.enemy?say('They used your arrows!','敌人射出了你运送的冰箭！'):say('The archers unleash winter','霜箭齐发')]
@@ -33,7 +36,7 @@ export function wealthHint(f:Frame):string[]|undefined{
   if(cart&&!q.ice){
     const south=j.road!.log!>h.y
     return [goodName('quiver')+' → '+townName(towns[cart.to]),
-      south?say('Enter   Spend arrows to freeze river ↓','回车   消耗冰箭冻结下游 ↓'):say('Enter   Spend arrows to freeze river ↑','回车   消耗冰箭冻结上游 ↑')]
+      key+(south?say('   Spend arrows to freeze river ↓','   消耗冰箭冻结下游 ↓'):say('   Spend arrows to freeze river ↑','   消耗冰箭冻结上游 ↑'))]
   }
   const blue=wagons.find(w=>w.blue&&dist2(h,w)<535**2)
   if(blue&&blue.load)return [townName(towns[blue.to])+' · '+goodName('quiver'),say('Guard the blue wagon','守护蓝色马车')]
@@ -45,7 +48,7 @@ export function wealthHint(f:Frame):string[]|undefined{
   if(action)return action
   const t=teacher(h,towns)
   if(t&&j.relic?.bow.holder==='you'&&v.stores[t.id].teacher===undefined)
-    return [townName(t)+' · '+say('Master fletcher','制箭师'),say('Enter   Teach Winterglass · Keep bow','回车   传授冰箭技艺 · 保留弓')]
+    return [townName(t)+' · '+say('Master fletcher','制箭师'),key+say('   Teach Winterglass · Keep bow','   传授冰箭技艺 · 保留弓')]
   if(c.gate&&dist2(towns[c.gate.town],h)<470**2){
     if(c.gate.lit===undefined)return [sunGate(),say('P → W   Check missing imports','P → W   查看缺少的货物')]
     if(f.tick-c.gate.lit<230)return [sunGate(),say('The first light falls on the invaders','曙光照向入侵者')]
@@ -130,8 +133,10 @@ function apprentice(g:Brush,t:Vec,time:number,learned:boolean){
   stamp(g,['......kkk......','.....kayayk....','...kkwawawkk...','..kbbbbbbbbbk..','.kaawaawaawaak.',
     'kkkkkkkkkkkkkkk','.ksk........ksk','.ksk..kkk...ksk','.ksk.kwwwk..ksk','.ksk.kwak.k.ksk',
     '.ksk.kwawk..ksk','.ksk..kkk...ksk','.kskkkkkkkkkksk','.kyssssssssssyk','.kkkkkkkkkkkkkk'], -8,-15,p)
-  g.translate(-6,sin(time*.09)>.5?-1:0)
-  stamp(g,['..kkkk...','kkaayak..','.kbbbakk.','.kfffkk.k','.kwkwk..y','kkbbkk.ky','.kaabbyky','.kyyyk.ky','.kkkkk..y','.kk.kk..k'],-4,-9,p)
+  g.translate(-7,2)
+  // The stall's three-pixel timbers shouldn't magnify the apprentice.
+  g.scale(1/3,1/3)
+  person(g,'porter',learned?'greet':'idle',Math.floor(time/9)&7)
   g.restore()
 }
 export class WealthGround extends Sprite {
@@ -140,19 +145,19 @@ export class WealthGround extends Sprite {
     const v=f.basin?.journey?.wealth
     this.visible=!!v
     if(!v)return
-    const factor=Math.min(1,1280/width)
-    const w=Math.ceil(width*factor),h=Math.ceil(height*factor)
+    // Draw people at the same resolution as the army. Shrinking this layer
+    // to 1280px erased faces and narrow legs on wider screens.
+    const w=Math.ceil(width),h=Math.ceil(height)
     if(!this.paper||this.paper.canvas.width!==w||this.paper.canvas.height!==h){
       if(this.paper)this.texture.destroy(true)
       this.paper=canvas(w,h)
       this.texture=Texture.from(this.paper.canvas)
       this.texture.source.scaleMode='nearest'
-      this.scale.set(1/factor)
     }
     const g=this.paper,t=quiet?0:time,towns=f.basin!.frontier!.towns
     g.clearRect(0,0,w,h)
     g.save()
-    g.setTransform(z*factor,0,0,z*factor,ox*factor,oy*factor)
+    g.setTransform(z,0,0,z,ox,oy)
     if(f.basin!.journey!.history)chronicleGround(g,f,time,quiet)
     if(f.basin!.journey!.heart)heartGround(g,f,time,quiet)
     const q=v.frost.ice
@@ -180,13 +185,19 @@ export class WealthGround extends Sprite {
     }
     for(const rider of [c.patrol,c.expedition]){
       if(!rider||visibility(f,0,rider)!==2)continue
-      g.save()
-      g.translate(rider.x,rider.y*TILT)
-      g.scale(cos(rider.dir)<0?-1.65:1.65,1.65)
-      horse(g,Math.floor(t/7)%4,0)
-      const cargo=rider===c.expedition&&c.expedition?.load?goodColor(c.expedition.good):sun
-      stamp(g,['...yyk....k','..kkkkk...w','..kaaakk.kyk','..kwwkk...y','k.kyykk..ky','kkkaaaakkky','kyaakaakwky','kkyyyaaak.y','.kkkkkkkk.y'], -8,-24,{y:cargo,a:aqua,k:ink,w:snow})
-      g.restore()
+      const patrol=rider===c.patrol
+      const moving=strideHeading(rider)!==undefined
+      const aim=rider.shot&&f.tick-rider.shot.at<18?rider.shot:undefined
+      const dir=aim?Math.atan2(aim.y-rider.y,aim.x-rider.x):rider.dir
+      npc(g,patrol?'horseBow':'cavalry',{x:rider.x,y:rider.y*TILT,dir,moving,quiet,time:t,seed:rider.town,
+        palette:'blue',pose:!quiet&&aim?(f.tick-aim.at<7?'cut':'follow'):undefined})
+      if(!patrol&&c.expedition?.load){
+        const x=rider.x+(cos(dir)<0?13:-13),y=rider.y*TILT-20
+        rect(g,ink,x-6,y-1,13,10)
+        rect(g,goodColor(c.expedition.good),x-5,y,11,8)
+        rect(g,sun,x-1,y,3,8)
+        rect(g,snow,x,y,1,3)
+      }
     }
     g.restore()
     this.texture.source.update()

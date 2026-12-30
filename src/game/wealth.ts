@@ -1,6 +1,6 @@
 import type {Basin} from './basin'
 import type {FrontierTown,FrontierWagon} from './frontier'
-import type {Hybrid} from './diaspora'
+import type {Hybrid,Workshop} from './diaspora'
 import {Riches,type RichesView} from './riches'
 import {Princes,type PrincesView} from './princes'
 import {GoldRush,type RushView} from './goldrush'
@@ -39,6 +39,13 @@ export function spend(q:Exchange,g:Good){
   if(!stock(q,g))return false
   if(!--q.stock[g]!)delete q.stock[g]
   return true
+}
+// A named supply order and a passing merchant must see the same goods.
+// Blue quivers have their own escort. A town keeps its final workshop or
+// construction input, even between the arrival and the next simulation tick.
+export function exportable(q:Exchange,g:Good,house?:Workshop,protectedWorks=false){
+  return g!=='quiver' && !(g==='glass' && q.teacher!==undefined) &&
+    stock(q,g)>Number(protectedWorks || !!house && needs[house.unit]===g)
 }
 
 // Physical custody and learned skills are deliberately separate. The same
@@ -82,24 +89,33 @@ export class Nations {
     if(g==='quiver')return town.danger?5:3
     if(town.danger&&g==='fruit')return 5
     if(q.teacher!==undefined&&g==='glass'&&!stock(q,g))return 5
-    if(!stock(q,g)&&this.j.civilization?.needs(id,g))return 5
+    if(!stock(q,g)&&(this.j.civilization?.needs(id,g)||this.j.opening?.construction.needs(id,g)))return 5
     const house=this.j.guilds.house(id)
     const key=house&&needs[house.unit]===g
     const demand=key?5:q.specialty===g?1:town.culture==='forge'&&['scale','scrap','steel'].includes(g)?4:3
     return Math.min(5,Math.max(1,demand+Number(this.crown.view.charter===id)-stock(q,g)))
   }
-  take(id:number,to?:number):Good|undefined{
+  exportable(id:number,g:Good){
+    const q=this.view.stores[id]
+    return !!q && !this.crown.closed(id) && !this.crown.needs(id,g) &&
+      exportable(q,g,this.j.guilds.house(id),this.j.opening?.construction.needs(id,g))
+  }
+  // Receiving a load does not hire anyone. The player still chooses
+  // whether the same stock goes to a workshop or a new building.
+  needsOutfit(id:number,good:Good){
+    const q=this.j.guilds.house(id)
+    return !!q?.established && q.made>=2 && needs[q.unit]===good &&
+      !this.crown.needs(id,good) && !stock(this.view.stores[id],good)
+  }
+  take(id:number,to?:number,requested?:Good):Good|undefined{
     const q=this.view.stores[id]
     if(!q||this.crown.closed(id)||to!==undefined&&this.crown.closed(to))return
     const score=(g:Good)=>Math.min(stock(q,g),4)+(g===q.specialty?1:0)+(to===undefined?0:this.want(to,g))
-    // Delivery of the blue quiver has a dedicated destination and escort.
-    const g=goods.filter(g=>g!=='quiver'&&stock(q,g)&&!this.crown.needs(id,g)&&
-      !(g==='glass'&&q.teacher!==undefined)&&
-      !(stock(q,g)===1&&this.j.guilds.house(id)?.unit&&needs[this.j.guilds.house(id)!.unit]===g))
+    const g=(requested?[requested]:goods).filter(g=>this.exportable(id,g))
       .sort((a,c)=>score(c)-score(a))[0]
     if(g&&spend(q,g)){q.exports++;return g}
   }
-  deliver(id:number,g:Good,from:number){
+  deliver(id:number,g:Good,from:number):Hybrid|undefined{
     const t=this.towns[id],q=this.view.stores[id]
     if(!q)return
     q.last={at:this.now,good:g,from}
@@ -107,6 +123,7 @@ export class Nations {
       this.frost.arm(t,from)
       return
     }
+    const arriving=from!==id && !stock(q,g)
     q.stock[g]=Math.min(9,stock(q,g)+1)
     if(t.owner===0&&from!==id)this.crown.receive(t,g,from)
     if(this.crown.needs(id,g))return
@@ -117,9 +134,19 @@ export class Nations {
       spend(q,'fruit')
       this.j.stand.emit('mend',t,t,t,0,38,15,198,t.owner)
     }
+    // Count actual stock after any emergency use. Report each delivery
+    // here, before a same-tick shipment can overwrite the exchange's last.
+    if(arriving&&stock(q,g))this.j.opening?.construction.supplied(id,g,from)
     // A recovered part still needs a workshop and a living tradition.
     const k=this.j.guilds.house(id)
     if(!k||!k.established||this.j.unliving.occupied(t))return
+    // Save the first missing load for the advertised recruit. For example,
+    // a forge with Dragon Taming can otherwise consume its last scrap
+    // learning Engineering, only to offer the very same Forgewing.
+    if(arriving&&this.j.opening&&t.owner===0&&k.made>=2&&needs[k.unit]===g&&stock(q,g)){
+      if(from>=0)this.j.report({kind:'shipment',town:id,from,cargo:g,state:'delivered',role:k.unit})
+      return k.unit
+    }
     const craft=g==='scrap'&&k.crafts.includes('dragon')?'machine':
       g==='scale'&&k.crafts.includes('machine')?'dragon':
       g==='storm'&&k.crafts.includes('wolf')?'storm':undefined
@@ -151,7 +178,10 @@ export class Nations {
       w.load=0
       return true
     }
-    if(this.crown.closed(t.id)||!open&&!(w.cargo==='quiver'&&t.owner!==1&&!t.orcs&&!this.j.unliving.occupied(t))){
+    // A neutral supplier can trade with either side. A shipment requested
+    // under our banner must turn back if the buyer's square changes hands.
+    const lostBuyer=w.requested&&!this.j.opening?.construction.held(t)
+    if(lostBuyer||this.crown.closed(t.id)||!open&&!(w.cargo==='quiver'&&t.owner!==1&&!t.orcs&&!this.j.unliving.occupied(t))){
       const dest=w.from
       w.from=w.to
       w.to=dest
@@ -159,7 +189,8 @@ export class Nations {
       placeWagon(w,0)
       return false
     }
-    this.deliver(t.id,w.cargo,w.from)
+    const equipped=this.deliver(t.id,w.cargo,w.from)
+    if(w.requested&&!equipped)this.j.report({kind:'shipment',town:t.id,from:w.from,cargo:w.cargo,state:'delivered'})
     return true
   }
   stolen(w:FrontierWagon,t:FrontierTown,id:number){

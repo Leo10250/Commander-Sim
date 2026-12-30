@@ -606,6 +606,13 @@ export function drawGod(g:Brush,kind:God,tick:number,opts:Pose={}){
   g.restore()
 }
 
+const portraits=new Map<God,string>()
+export function godImage(kind:God){
+  if(typeof document==='undefined')return
+  if(!portraits.has(kind))portraits.set(kind,'<img alt="" src="'+godPortrait(kind).toDataURL()+'">')
+  return portraits.get(kind)!
+}
+
 export function godPortrait(kind:God,tick=0,weapon:Weapon='sword',worn?:Worn){
   const g=canvas(192,164),size=godSize[kind]
   const h=kind==='mirror'&&weapon==='sword'?88:size.h

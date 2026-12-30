@@ -5,6 +5,8 @@ import { MID } from '../game/model'
 import type { BasinView } from '../game/content'
 import { say, t, zh } from '../i18n'
 
+export const ceremonyTicks=215
+
 // The council always meets at the seat of the realm. Journey.town only
 // identifies a square where the adventurer can interact right now.
 export function councilTown(v?: BasinView) {
@@ -15,7 +17,29 @@ export function councilTown(v?: BasinView) {
 }
 
 export function realmName(j:JourneyView) {
-  return crownName(j.schools[0])
+  const founder=j.heart?.coronation?.kind
+  if(j.opening)return founder?traditionName(founder):say('Your towns','你的城镇')
+  return crownName(founder??j.schools[0])
+}
+export function traditionName(kind:JourneyView['schools'][number]) {
+  switch (kind) {
+    case 'orcHunter':return say('Iron Clans','铁血部落')
+    case 'healer':return say('Orchard Crown','繁花王庭')
+    case 'wolfRider':return say('Wolf Kingdom','狼骑王国')
+    case 'fireDrake':return say('Ember Throne','烬翼龙庭')
+    case 'pike':return say('Free Towns','自由城邦')
+    default:return crownName(kind)
+  }
+}
+export function districtName(kind:JourneyView['schools'][number]) {
+  switch (kind) {
+    case 'orcHunter':return say('Hunter Hall','猎人大厅')
+    case 'healer':return say('Medicine Garden','医圃')
+    case 'wolfRider':return say('Wolf Lodge','狼舍')
+    case 'fireDrake':return say('Dragon Roost','龙巢')
+    case 'pike':return say('Town Watch','城防所')
+    default:return t(kind)
+  }
 }
 export function crownName(kind:JourneyView['schools'][number]) {
   switch (kind) {

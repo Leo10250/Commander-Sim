@@ -1,6 +1,7 @@
 import { CD, LIGHT_VS_ARMOR, type Fighter, type Strike } from './model'
 import { TYPES, type TeamView, type Armor } from './content'
 import { attackShape } from './weapons'
+import { roadPower } from './roadCombat'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
 export const RANKS = [32, 100, 240] as const
@@ -82,11 +83,12 @@ export const recoverRate = (armor?: Armor) => (armor === 'plate' ? 1.22 : armor 
 export function recovery(h: Fighter, move: Strike, t?: TeamView) {
   return attackShape(h, move).recovery * recoverRate(h.back ? undefined : t?.plan.armor)
 }
-export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, tick: number) {
+export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, tick: number, opening = false) {
   const spec = attackShape(h, move)
   if (!t) return move === 'light' ? LIGHT_VS_ARMOR : spec.damage
   let power = spec.damage
   if (!h.back) {
+    if (opening && h.side === 0) power *= roadPower(t.mastery)
     if (move === 'bash' && t.plan.specialty === 'guardian') power *= 1.6
     if (move === 'heavy' && t.rageUntil > tick) power *= SKILLS.ragePower
   }

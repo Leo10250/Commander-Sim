@@ -86,6 +86,8 @@ export class Crossing {
     v.clearings=[point(this.hero,180),point(j.dragon.nest,234),point(j.regalia,145),point(j.walking,190),
       point(j.harvest.mother,260),point(j.harvest.forge,235),...j.forgotten.shrines.map(s=>point(s,188)),
       ...j.afterlife.bells.map(p=>point(p,200))]
+    const rescue=this.b.frontier?.view.rescue
+    if(rescue)v.clearings.push(point(rescue,135))
     if(road){
       const {bridge,alternate}=road
       v.clearings.push(point(post(bridge),0),point(post(alternate),0))
@@ -388,7 +390,9 @@ export class Crossing {
         if(this.booty?.thief===m){
           if(dest!=='escaped'){
             dest.prosperity+=5*this.booty.load
-            this.j.nations.stolen(this.booty.cart,dest,m.id)
+            const cart=this.booty.cart
+            if(cart.requested && cart.cargo)this.j.report({kind:'shipment',town:cart.to,from:cart.from,cargo:cart.cargo,state:'lost'})
+            this.j.nations.stolen(cart,dest,m.id)
             if(this.dispute)this.j.travelers.loot(dest)
           }
           if(this.dispute)this.settle(raid.y,'escaped',m.id)

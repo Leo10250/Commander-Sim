@@ -87,6 +87,36 @@ function wings() {
   return texture(g)
 }
 
+// Hang an omen over the threatened town itself. This layer sits behind
+// banners and units, so the moonlight never recolors friend or foe.
+function redMoon(){
+  const g=canvas(64,64)
+  const glow=g.createRadialGradient(32,32,10,32,32,32)
+  glow.addColorStop(0,'#ff7040ed')
+  glow.addColorStop(1,'#ff283b00')
+  g.fillStyle=glow
+  g.fillRect(0,0,64,64)
+  for(let y=-16;y<=16;y++)for(let x=-16;x<=16;x++){
+    const d=x*x+y*y
+    if(d>256)continue
+    g.fillStyle=d>224?'#ffde8e':d>193?'#ff813f':(x-5)**2+(y+5)**2<156?'#fa4735':'#b51b37'
+    g.fillRect(x+32,y+32,1,1)
+  }
+  for(const [x,y,w] of [[25,26,4],[30,23,3],[39,31,4],[33,34,2],[21,36,3]]){
+    g.fillStyle='#d33133'
+    g.fillRect(x,y,w,w-1)
+    g.fillStyle='#ff7242'
+    g.fillRect(x,y+w-1,w,1)
+  }
+  for(const [x,y,w] of [[8,33,17],[35,27,22],[26,42,26]]){
+    g.fillStyle='#391b32'
+    g.fillRect(x,y,w,2);g.fillRect(x+4,y-2,w/2,2)
+    g.fillStyle='#842443'
+    g.fillRect(x+3,y-1,w-5,1)
+  }
+  return texture(g)
+}
+
 // Draw this layer below every combatant and all warning geometry. Only
 // the scenery is graded, so the two team palettes never change.
 export class Weather extends Container {
@@ -94,6 +124,7 @@ export class Weather extends Container {
   private shade = new Sprite(Texture.WHITE)
   private lit?: Texture
   private shadeBird?: Texture
+  private moon?: Texture
   private pool: Sprite[] = []
   constructor() {
     super()
@@ -146,6 +177,11 @@ export class Weather extends Container {
       sprite.alpha = a
       sprite.visible = true
       count++
+    }
+    if (b.journey?.afterlife?.moon){
+      const p=e.points[0],rise=quiet?1:level
+      // Leave the town name and the central warning above the flag clear.
+      place(this.moon??=redMoon(),x+(p.x+256)*z,y+(p.y*TILT-146-36*rise)*z,178*z,level)
     }
     if (e.name === 'migration') {
       const bird = (this.shadeBird ??= wings())
@@ -444,6 +480,7 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
     if (!m.hp) continue
     const x = Math.round(m.x),
       y = Math.round(m.y * TILT)
+    if (v.journey?.afterlife?.moon)continue
     if (m.kind === 'chief') {
       // Each banner marks the chief whose fall scatters a raiding party.
       const sway = Math.round(2 * Math.sin(time * 6))
@@ -540,6 +577,12 @@ export function watch(g: Brush, v: BasinView, e: WorldEvent, sx: number, sy: num
     g.lineWidth = 3
     g.strokeStyle = tone
     g.stroke()
+  }
+  if (v.journey?.afterlife?.moon) {
+    // The active objective ring is drawn above the army in basinFX.
+    if(!e.active)for(const p of e.points)marker(p.x,p.y,12)
+    g.restore()
+    return
   }
   if (!e.active || e.name === 'freeze' || e.hold)
     for (const p of e.points) marker(p.x, p.y, 12)

@@ -1,9 +1,11 @@
 import type {Chapter,ChronicleView,KingdomStory} from '../game/chronicle'
 import type {Frame} from '../game/model'
+import type {Kind} from '../game/content'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
 import {townName} from './frontierText'
 import {crests,oathColors} from './oathBadge'
+import {hasCrest} from './royalArms'
 
 const lantern=[
   '....ggg....',
@@ -29,9 +31,12 @@ function seal(key:Seal){
   }
   return icons.get(key)!
 }
+export function traditionSeal(kind:Kind){
+  return hasCrest(kind)?seal(kind):''
+}
 export function royalSeal(f:Frame){
-  const kind=f.basin?.journey?.heart?.coronation?.kind
-  return kind==='healer'||kind==='wolfRider'||kind==='fireDrake'?seal(kind):''
+  const j=f.basin?.journey,kind=j?.heart?.coronation?.kind
+  return hasCrest(kind,!!j?.opening)?seal(kind):''
 }
 const titles:Record<Chapter,[string,string]>={
   arrival:['Mira · Apprentice','米拉 · 学徒'],

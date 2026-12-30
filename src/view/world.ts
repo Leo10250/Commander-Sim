@@ -15,7 +15,7 @@ import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { legionFX, legionKit, legionTown } from './legionArt'
-import { deadFigure } from './unlivingFigures'
+import { deadFigure, deadScale } from './unlivingFigures'
 import { diasporaPaint } from './diasporaArt'
 import { forgottenPaint } from './forgottenArt'
 import { hangarTexture, harvestPaint } from './harvestArt'
@@ -68,7 +68,7 @@ import { HitArt, bodyMotion } from './hitArt'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
 import { FrontierLife } from './frontierLife'
-import { FrontierMotion, soldierPosition } from './frontierMotion'
+import { FrontierMotion, soldierPosition, strideHeading } from './frontierMotion'
 import { walkingCity } from './walkingCity'
 import { frontierArt, frontierFlags } from './frontierArt'
 import { townOath } from './oathArt'
@@ -381,7 +381,7 @@ export class World {
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.trade.update(drawn,ox,oy,z,this.width,this.height,clock*.06,reduced)
-    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced)
+    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced,clock)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
@@ -425,7 +425,7 @@ export class World {
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(x < -350*z || x>this.width+350*z || y < -290*z || y>this.height+290*z)continue
       const still=reduced||sight<2
-      const oath=sight===2?townOath(town,f.basin?.journey?.heart?.coronation?.kind):undefined
+      const oath=sight===2?townOath(town,f.basin?.journey?.heart?.coronation?.kind,!!f.basin?.journey?.opening):undefined
       const bell=afterlife?.bells.find(b=>b.town===town.id&&(b.known||visibility(f,this.side,town)===2))
       const tint=bell?.state==='black'?0x8995cb:bell?.state==='blight'?0xadd8bc:0xffffff
       landmark(frontierArt(town,f.tick,still,oath),x,y,1,.5,tint)
@@ -714,15 +714,16 @@ export class World {
           const x=ox+m.x*z,y=oy+m.y*TILT*z
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
           const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
-          const size=k==='king'?1.82:big?1.5:k==='knight'||k==='caller'?1.4:k==='ghoul'||k==='revenant'?1.27:1.36
+          const size=deadScale(k)
+          const direction=d.moving?strideHeading(m)??m.dir:m.dir
           const body=nextSprite()
           const art=deadFigure(k,clock*.06,d,m.id*7,reduced)
           body.texture=Texture.from(art)
           body.texture.source.scaleMode='nearest'
-          body.position.set(Math.round(x),Math.round(y))
           const lift=reduced?1:clamp((clock*.06-d.born+4)/19,.2,1)
-          body.scale.set((Math.cos(m.dir)<0?-1:1)*z*size,z*size*lift)
-          body.alpha=big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1
+          body.position.set(Math.round(x),Math.round(y+(1-lift)*12*z))
+          body.scale.set((Math.cos(direction)<0?-1:1)*z*size,z*size)
+          body.alpha=lift*(big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1)
           body.tint=m.hit>.12?0xff998e:0xffffff
           if(!d.ally)this.hitArt.recoil(-1-m.id,body,z,now,reduced)
           continue
@@ -838,7 +839,7 @@ export class World {
       command.realm?.draw(this.overlay,f,ox,oy,z,this.floor.texture.source.resource,reduced)
       command.paths?.map(f,this.floor.texture.source.resource)
       this.overlay.restore()
-      command.front?.draw(f,this.floor.texture.source.resource,this.figures,this.shroud,reduced)
+      command.front?.draw(drawn,this.floor.texture.source.resource,this.figures,this.shroud,reduced,clock)
     }
   }
 }

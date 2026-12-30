@@ -616,7 +616,7 @@ export class Overview {
         'hazard',
         join(
           t(e.name),
-          e.active ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
+          e.active && !v.journey?.afterlife?.moon ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
         ),
       )
     const raid = raidLocations(f, s)

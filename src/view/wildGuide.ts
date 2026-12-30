@@ -37,18 +37,25 @@ export function spoils(kind:Kind, trained?:number, relic=true){
       `我军 ${count} 人转为${name}`)
   return join(kind==='caldera' && say('R calls meteors','R 召唤陨星'),wildTier[kind]>=3 && relic && say('Relic choice','挑选奇珍'),change)
 }
+export function availableRecruits(f:Frame,kind:Kind){
+  const j=f.basin?.journey
+  return j?.opening && !j.founded ? 1 : wildRecruits(kind)
+}
 export function wildRewardText(f:Frame,s:Side,kind:Kind,trained?:number,relic=true) {
   if (kind==='spring' || kind==='cache' || !f.soloGrowth || s!==0) return spoils(kind,trained,relic)
-  const size=wildRecruits(kind), role=t(wildReward[kind]), plural=role.toLowerCase()+'s'
+  const size=availableRecruits(f,kind), role=t(wildReward[kind]), plural=role.toLowerCase()+'s'
   if (trained===undefined) return join(
-    say(`+${size} new ${plural}`,`新增 ${size} 名${role}`),
+    size===1 ? say(`+1 ${role.toLowerCase()} · More after coronation`,`新增 1 名${role} · 加冕后继续招募`) :
+      f.basin?.journey?.opening ? say(`${size} ${plural} over time`,`陆续招募 ${size} 名${role}`) :
+      say(`+${size} new ${plural}`,`新增 ${size} 名${role}`),
     kind==='caldera' && say('R calls meteors','R 召唤陨星'),
     wildTier[kind]>=3 && relic && say('Relic choice','挑选奇珍'))
-  if (trained>=size) return say(`+${size} ${plural} joined`,`+${size} 名${role}加入`)
+  if (trained>=size) return say(`+${size} ${size===1?role.toLowerCase():plural} joined`,`+${size} 名${role}加入`)
   const waiting=size-trained
   const wounded=f.basin!.frontier?.fellowship?.filter(c=>!f.armies[s][c.index].hp && c.index!==f.heroes[s].slot).length??0
   if (f.count[s]+wounded>=f.basin!.teams[s].cap)
     return say(`Army full · ${waiting} ${waiting===1?role.toLowerCase():plural} waiting`,`兵力已满 · ${waiting} 名${role}待命`)
+  if (!trained && f.basin?.journey?.opening) return say(`${role} preparing to join`,`${role}正准备出发`)
   return say(`${role}s joined · ${trained}/${size}`,`${role}加入 · ${trained}/${size}`)
 }
 export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
@@ -202,7 +209,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     const spent=d.owner!==-1
     const recruits=p.kind in wildReward && d.owner===s && f.soloGrowth && s===0
     if(recruits && live)wildStandard(g,p,s,reduced?0:f.tick)
-    if(spent && p.kind!=='spring' && !(recruits && d.trained<wildRecruits(p.kind)) && f.tick-d.at>186)continue
+    if(spent && p.kind!=='spring' && !(recruits && d.trained<availableRecruits(f,p.kind)) && f.tick-d.at>186)continue
     const radius=spent && p.kind==='spring'?SPRING_RADIUS:CLAIM_RADIUS
     if(armed){
       g.setLineDash([11,8])

@@ -86,7 +86,7 @@ export function godLobby(trial:GodTrial){
     veil:say('Veil','幻幕'),eclipse:say('Eclipse','日蚀'),ascension:say('Ascend','登神')
   }
   const [title,tip]={
-    glass:[say('The knight who fights like you','与你如出一辙的骑士'),say('Press 8 to wake the statue. Strike, then tap K just as your own attack returns. Walk into the relic it leaves behind.','按 8 唤醒石像。攻击后，在镜像还击的瞬间按 K 招架。击败它，走近拾取遗物。')],
+    glass:[say('The knight who fights like you','与你如出一辙的骑士'),say('Press F to challenge the knight. Face its echo and press K on gold. Attack while it’s exposed, then claim the Mirror Mantle.','按 F 挑战骑士。面朝镜像，变金时按 K 招架，趁其破防反击。击败它，拾取镜影披风。')],
     glassblades:[say('The stolen Crown','盗王之影'),say('Press 8 to wake the knight. Hold J for a wide volley. Parry the returning blades with K when their lanes flash gold.','按 8 唤醒骑士。长按 J 扇形齐射，镜像剑阵闪现金光时按 K 招架。')],
     stone:[say('The walls are its flesh','城墙即血肉'),say('Wound the Architect. Watch it pull stones from the broken wall. Smash the wall or bash it with Q to stop the repair.','击伤造物主，观察它从残墙吸取石块。击碎城墙，或按 Q 盾击造物主打断修复。')],
     lightning:[say('Become the lightning rod','引雷入地'),say('Lightning leaps through armored ranks. Stand beside a golden rod when the storm breaks to send the bolt back.','闪电会在重甲士兵之间跳跃。落雷瞬间站在金色引雷柱旁，把雷霆反射回去。')],

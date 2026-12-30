@@ -264,6 +264,7 @@ export function guide() {
         item('Q', 'bashInfo'),
         item('E', 'rushInfo'),
         item('R', 'hornInfo'),
+        item('F', 'adventureUse'),
         item('I', 'inspectSkills'),
         item('O', 'auto'),
         item(t('scroll') + ' / ±', 'zoom'),

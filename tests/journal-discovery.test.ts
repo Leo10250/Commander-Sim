@@ -6,7 +6,126 @@ import { tuskerReport } from '../src/game/vision'
 import { pack, unpackSolo } from '../src/game/wire'
 import { councilTown, townName } from '../src/view/frontierText'
 import { siteName } from '../src/view/insight'
-import { councilHint, tales } from '../src/view/trails'
+import { councilHint, tales, TrailTracker } from '../src/view/trails'
+
+function opening(){
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  for(let i=0;i<6;i++)g.advance()
+  const f=unpackSolo(pack(g)),v=f.basin!,j=v.journey!,r=v.frontier!.rescue!,o=j.opening!
+  const tracker=new TrailTracker()
+  const lead=()=>{
+    tracker.update(f)
+    return tracker.tracked!
+  }
+  return {f,j,r,o,tracker,lead,towns:v.frontier!.towns}
+}
+
+test('A council lead tracks the actual deed, then returns to the square. Schools alone do not qualify.',()=>{
+  const {f,j,o,towns,tracker,lead}=opening()
+  const fort=towns.find(t=>t.orcs)!
+  j.pledged=[0,1]
+  towns[0].owner=towns[1].owner=0
+  j.seat=o.town=0
+  o.result='saved'
+  j.schools=['healer']
+  j.envoy={x:towns[1].x,y:towns[1].y,arrived:false,from:1}
+  j.founding!.progress=.35
+  j.founding!.fort=fort.id
+  assert.match(lead().hint,/35%/)
+  assert.match(lead().story,/Free Towns/)
+  j.envoy.arrived=true
+  tracker.follow(f,'deed/orcHunter')
+  assert.equal(lead().place,fort)
+  assert.equal(tracker.pages(f).filter(e=>e.kind==='deed').length,1)
+  j.founding!.deeds.orcHunter={town:fort.id,at:80}
+  assert.equal(lead().place,towns[0])
+  assert.match(lead().story,/Iron Clans/)
+  assert.doesNotMatch(lead().story,/Orchard Crown/)
+  j.founding!.blocked='danger'
+  assert.ok(lead().urgent)
+  assert.equal(lead().action,'council')
+})
+
+test('A missed wagon offers a solo route, then points at the available pledge',()=>{
+  const {j,r,lead,towns}=opening()
+  r.phase='missed'
+  assert.equal(lead().place,towns[0])
+  const town=j.prospects.find(id=>id!==0)!
+  j.offers=[town]
+  assert.equal(lead().place,towns[town])
+  assert.equal(lead().action,'pledge')
+})
+
+test('An unsigned offer is optional. A raid interrupts an escort, then the signed cart and pinned shrine resume in order',()=>{
+  const {f,j,r,o,tracker,lead,towns}=opening()
+  r.phase='company'
+  j.escort=true
+  const cart=j.wealth!.princes.merchants.find(w=>w.hiring)!
+  cart.wait=0
+  const sites=j.forgotten!.shrines
+  sites[0].seen=sites[1].seen=true
+  j.discoveries=['gods']
+  assert.equal(lead().place,towns[0])
+  const pages=tracker.pages(f)
+  assert.equal(pages.find(p=>p.kind==='escort')?.action,'barter:escort:'+cart.id)
+  const shrine=pages.find(p=>p.kind==='gods')!
+  tracker.select(shrine)
+  assert.equal(lead().target,shrine.target)
+  delete cart.hiring
+  cart.contract=f.tick
+  assert.equal(lead().place,cart)
+  cart.ambushed=true
+  assert.equal(lead().urgent,true)
+  delete cart.ambushed
+  assert.ok(!lead().urgent)
+  j.seat=o.town=0
+  o.raid={x:500,y:700,at:f.tick,from:2,to:0,progress:.3,count:4,fighting:false}
+  assert.equal(lead().urgent,true)
+  assert.equal(lead().place,o.raid)
+  assert.ok(lead().hint.includes(townName(towns[2])))
+  o.raid.fighting=true
+  assert.equal(lead().place,towns[0])
+  delete o.raid
+  o.result='saved'
+  assert.equal(lead().place,cart)
+  delete cart.contract
+  j.discoveries.unshift('dragon')
+  assert.equal(lead().target,shrine.target)
+  const earned=sites.find(s=>'shrine/'+s.kind===shrine.target)!
+  earned.earned=f.tick
+  assert.notEqual(tracker.pages(f).find(p=>p.kind==='gods')!.target,shrine.target)
+  assert.equal(lead().kind,'kingdom')
+})
+
+test('A lost first town keeps the reclaim goal even if another town has become the seat',()=>{
+  const {o,j,towns,lead}=opening()
+  o.town=0
+  j.seat=1
+  o.result='lost'
+  const retake=lead()
+  assert.equal(retake.place,towns[0])
+  assert.equal(retake.action,'pledge')
+})
+
+test('A side trip past another settlement keeps the original pledge until that offer is unavailable',()=>{
+  const {f,j,towns,o,tracker,lead}=opening()
+  j.seat=o.town=0
+  o.result='saved'
+  j.pledged=[0]
+  j.prospects=j.offers=[1,3]
+  j.discoveries=['dragon']
+  const approach=(id:number)=>Object.assign(f.heroes[0],{x:towns[id].x,y:towns[id].y})
+  approach(1)
+  assert.equal(lead().place,towns[1])
+  tracker.select(tracker.pages(f).find(p=>p.kind==='dragon')!)
+  approach(3)
+  assert.equal(lead().kind,'dragon')
+  j.dragon.stage='carried'
+  assert.equal(lead().place,towns[1])
+  assert.equal(lead().place,towns[1])
+  j.prospects=j.offers=[3]
+  assert.equal(lead().place,towns[3])
+})
 
 test('Only personal encounters fill the journal and the road to the throne keeps its first slot', () => {
   const g = new Battle(40, 1, {

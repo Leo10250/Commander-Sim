@@ -322,12 +322,16 @@ export class Wilderness {
     const p = this.places[i], state = this.state[i], tick = b.game.tick
     if (p.kind === 'cache' || p.kind === 'spring' || !b.game.soloGrowth || state.owner !== 0 ||
         state.trained >= wildRecruits(p.kind) || tick < state.at + 6 || tick < (this.nextRecruit[i] ?? 0)) return
+    // The first rider joins on the road. Keep the remaining company at
+    // home until the crown can call for it, without a coronation backlog.
+    const j = b.journey
+    if (j?.opening && state.trained && (!j.founded || tick < j.foundedAt + (12 + i % 13) * 60)) return
     const recruit = b.muster!.wildRecruit(p, wildReward[p.kind], state.trained)
     if (recruit) {
       if (b.journey && recruit.kind==='fireDrake') imprint(recruit,state.trained)
       b.journey?.war.enlist(recruit,i,state.trained)
       state.trained++
-      this.nextRecruit[i] = tick + 24
+      this.nextRecruit[i] = tick + (j?.opening ? 18 * 60 : 24)
     }
     return recruit
   }

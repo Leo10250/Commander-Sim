@@ -2,8 +2,13 @@ import { chainHP, type WalkingView } from '../game/walkingRealm'
 import { TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush } from './art'
+import { npc } from './npcArt'
+import { person } from './frontierPeople'
+import { gait } from './fieldPose'
 import { say } from '../i18n'
 import { townName } from './frontierText'
+import { citadelTitle, citadelDuty } from './citadelText'
+import { citadelLayout } from './citadelLayout'
 
 const {cos,sin,PI,round}=Math,tau=2*PI
 const ink='#13152c',shade='#262640',ash='#3d425b',stone='#626983',light='#9ea7b6',snow='#e5ead6'
@@ -21,7 +26,28 @@ const tincture:Record<Style,string[]>={
   spirit:['#34204e','#69418a','#b57dff','#78ffcd'],raider:['#53203d','#9b2045','#ee4348','#ffc470']
 }
 const enemy=['#68203c','#a0203c','#ff443d','#ffce58']
-const herald=(v:WalkingView)=>v.ally?tincture[v.culture]:enemy
+// The upper town wears the crew's colours. The pennants, armour, visor
+// and shield always show the giant's allegiance, even with a raider crew.
+const herald=(v:WalkingView)=>v.ally?tincture.stone:enemy
+function crest(g:Brush,ally:boolean){
+  const p=ally?tincture.stone:enemy
+  rect(g,ink,-10,-10,21,16)
+  rect(g,p[3],-9,-9,19,14)
+  rect(g,p[1],-8,-8,17,13)
+  rect(g,p[0],-7,-7,15,11)
+  for(let i=0;i<6;i++){
+    rect(g,ink,-10+i*2,6+i,21-i*4,1)
+    rect(g,p[3],-9+i*2,5+i,19-i*4,1)
+    if(i<4)rect(g,p[1],-7+i*2,5+i,15-i*4,1)
+  }
+  stamp(g,ally?[
+    'ww..ww..ww','ww..ww..ww','wwwwwwwwww','wwwwwwwwww','.wwwwwwww.',
+    '.www..www.','.www..www.','.www..www.','.www..www.'
+  ]:[
+    '...wwww...','..ww..ww..','..ww..ww..','.wwwwwwww.','.www..www.',
+    '.www..www.','.www..www.','.wwwwwwww.','.wwwwwwww.'
+  ],-5,-5,{w:white})
+}
 function rod(g:Brush,color:string,width:number,x:number,y:number,u:number,v:number){
   const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))))
   for(let j=0;j<=n;j++)rect(g,color,x+(u-x)*j/n-Math.floor(width/2),y+(v-y)*j/n-Math.floor(width/2),width,width)
@@ -121,31 +147,32 @@ function mason(g:Brush,x:number,y:number,style:Style,p:string[],phase:number,j:n
       rect(g,p[3],cos(d)*9,-h-11+sin(d)*5,2,2)
     }
   }
-  if(!side)pennant(g,0,-h-12,p,phase,true)
-  else pennant(g,round(j*7),-h-3,p,phase)
+  const flag=p===enemy?enemy:tincture.stone
+  if(!side)pennant(g,0,-h-12,flag,phase,true)
+  else pennant(g,round(j*7),-h-3,flag,phase)
   g.restore()
 }
-function crewman(g:Brush,x:number,y:number,p:string[],role:string,step:number,firing=false){
-  g.save();g.translate(round(x),round(y))
-  const lead=role==='hero',child=role==='child'
-  if(lead)g.scale(1.7,1.7)
-  if(child)g.scale(.75,.75)
-  const c=role==='healer'?'#81fba4':role==='builder'?brass:child?white:lead?gold:light
-  rect(g,ink,-3,-4,6,5);rect(g,ink,-2,-4,5,4);rect(g,p[1],-2,-4,5,3)
-  rect(g,ink,-2,-1,2,2+Math.round(step));rect(g,ink,1,-1,2,2-Math.round(step))
-  rect(g,ink,-3,-9,7,6);rect(g,c,-2,-8,5,2);rect(g,c,-1,-9,3,1);rect(g,white,-1,-8,2,1)
-  rect(g,'#eaa15c',-1,-6,4,2);rect(g,ink,1,-6,1,1)
-  if(!child&&role!=='healer'){
-    const y=firing?-6:-11
-    rod(g,ink,2,3,-3,firing?9:4,y);rod(g,c,1,3,-3,firing?9:4,y)
-    if(firing)glint(g,9,y,white)
-  }
-  if(lead){
-    rect(g,gold,-2,-10,5,1);for(const x of [-2,0,2])rect(g,gold,x,-12,1,3)
-    rect(g,'#ed5543',-5,-5,4,5);rect(g,'#b12c36',-6,-2,4,3)
-    for(let i=0;i<5;i++){
-      rect(g,ink,i-5,i-22,11-i*2,2)
-      rect(g,gold,i-4,i-22,9-i*2,1)
+type DeckRole=WalkingView['crew'][number]['kind']|'hero'|'child'
+function crewman(g:Brush,x:number,y:number,p:string[],role:DeckRole,tick:number,seed:number,firing=false,boarding=false){
+  g.save()
+  g.translate(round(x),round(y))
+  const moving=boarding&&tick!==0
+  if(role==='child'){
+    // Families are miniatures once housed in the shoulder cottages.
+    if(!boarding)g.scale(.32,.32)
+    person(g,p===tincture.orc?'orc':seed%2?'porter':'grocer',moving?'walk':'idle',
+      gait('builder',seed,tick*1000/60,moving,!tick))
+  }else{
+    // Leave mounts on the road. Deck hands retain their weapons and livery.
+    const soldier=role==='hero'||role==='graveKnight'?'knight':role==='outrider'?'rifle':role
+    const scale=boarding?1:role==='hero'?.69:.53
+    npc(g,soldier,{x:0,y:0,dir:0,time:tick,moving,seed,quiet:!tick,scale,
+      palette:p===enemy?'red':role==='graveKnight'?'plum':'blue',pose:firing?'cut':undefined})
+    if(firing)glint(g,10,-7,white)
+    if(role==='hero'){
+      const top=boarding?-32:-22
+      stamp(g,['k..k..k','kgkwkgk','kggwggk','.kkkkk.'],-3,top,{k:ink,g:gold,w:white})
+      for(let i=0;i<4;i++)rect(g,gold,i-3,top-6+i,7-i*2,1)
     }
   }
   g.restore()
@@ -171,11 +198,11 @@ function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,dr
   for(let i=0;i<7;i++){
     const x=(i-3)*13
     const n=v?.crew[i]
-    if(n?.hp || !v?.crew.length)crewman(g,x,66,p,n?.kind??'archer',0,n?.fired!==undefined && tick-n.fired<18)
+    if(n?.hp || !v?.crew.length)crewman(g,x,66,p,n?.kind??'archer',a?tick:0,i,n?.fired!==undefined && tick-n.fired<18)
   }
   const boarded=v?.pilot??-1000
   if(!v?.aboard || tick-boarded>33){
-    if(v?.aboard)crewman(g,0,56,p,'hero',0)
+    if(v?.aboard)crewman(g,0,56,p,'hero',a?tick:0,8)
   }
   // With each household the two shoulders grow a little farther out.
   // The new roofs keep the colours of the town that sent the families.
@@ -194,9 +221,9 @@ function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,dr
         '.kdddddkkddddk.','.kkkkkkkkkkkkk.'
       ],x-7,y-14,{k:ink,g:brass,w:white,t:colors[3],r:colors[2],d:colors[1],m:snow})
       if(i===0)pennant(g,x-5,y-11,colors,a)
-      crewman(g,x+side*6,y-1,colors,'child',0)
+      crewman(g,x+side*6,y-1,colors,'child',a?tick:0,i)
     }
-    for(let j=0;j<Math.min(6,q.load);j++)crewman(g,(j-2.5)*6,60,colors,'child',0)
+    for(let j=0;j<Math.min(6,q.load);j++)crewman(g,(j-2.5)*6,60,colors,'child',a?tick:0,j)
   }
   for(let i=-46;i<=46;i+=9){
     slab(g,i-3,63,7,6,stone,light,ash)
@@ -320,14 +347,8 @@ function citadel(g:Brush,tick:number,v?:WalkingView,quiet=false){
   slab(g,-26,110,52,16,stone,light,ash)
   slab(g,-27,117,54,8,brass,gold,iron)
   for(let j=-3;j<=3;j++)rect(g,iron,j*7-1,120,3,2)
-  slab(g,-11,116,22,14,p[1],p[2],p[0])
-  for(let i=0;i<9;i++){
-    rect(g,ink,i-11,130+i,23-i*2,1)
-    rect(g,p[0],i-9,130+i,19-i*2,1)
-    rect(g,p[2],i-8,130+i,1,1)
-  }
-  glint(g,0,123,gold,4)
-  deck(g,v,p,a,tick,drop)
+  g.save();g.translate(0,126);crest(g,!!v?.ally);g.restore()
+  deck(g,v,v?.ally?tincture[v.culture]:p,a,tick,drop)
   for(const s of [-1,1]){
     const i=s<0?0:1
     const swing=v?.cues.find(c=>c.seat===i && (c.kind==='throw'||c.kind==='club'||c.kind==='cast'))
@@ -358,11 +379,6 @@ export const banner=(c:Style)=>({
   machine:say('Gearkeep','机巧城'),orc:say('Bonecrusher','碎骨堡'),raider:say('Red Sails','赤帆堡'),
   dragon:say('Dragonspire','龙焰塔'),spirit:say('Ghost Bell','幽钟城')
 })[c]
-export const song=(c:Style)=>({
-  stone:say('Avalanche','落石雨'),orchard:say('Sanctuary','庇护'),forge:say('Reforge','重铸'),
-  machine:say('Crossfire','齐射'),orc:say('Quake','地裂'),raider:say('Raid','劫掠'),
-  dragon:say('Inferno','火海'),spirit:say('Awaken','唤魂')
-})[c]
 export function walkingHint(f:Frame):string[]|undefined{
   const v=f.basin?.journey?.walking,h=f.heroes[0]
   if(!v || !v.discovered || !h.hp || h.back || (!v.aboard && dist2(v,h)>359**2))return
@@ -371,24 +387,28 @@ export function walkingHint(f:Frame):string[]|undefined{
     return
   }
   const close=dist2(v,h)<=152**2
+  const board=f.basin?.journey?.opening?'F':'4'
   if(!v.ally){
-    if(v.knee)return [say('A chain broke!','锁链断了！'),close?say('4  Take the helm','4  登城掌舵'):say('Approach the giant to board','靠近巨人登城')]
-    return [say('The shackled giant','被囚的巨人'),say('Strike a chain at its feet, then board with 4','击碎脚镣，按 4 登城')]
+    if(v.knee)return [say('A chain broke!','锁链断了！'),close?board+say('  Take the helm','  登城掌舵'):say('Approach the giant to board','靠近巨人登城')]
+    return [citadelTitle(v),say(`Strike a chain at its feet, then board with ${board}`,`击碎脚镣，按 ${board} 登城`)]
   }
   const crew=v.crew.filter(p=>p.hp).length
+  const crown=f.basin?.journey?.afterlife?.crown
   const town=v.families && f.basin?.frontier?.towns[v.families.to]
   if(v.families?.waiting)return [say(`${v.families.load} aboard · ${v.families.waiting} waiting`,`已登城 ${v.families.load} 人 · 等候 ${v.families.waiting} 人`),
-    v.aboard?say('Hold the gate · 5  Auto rescue','守住城门 · 5  自动救援'):say('Defend the boarding ramp','保护登城的居民')]
+    v.aboard?(f.basin?.journey?.opening?say('Hold the gate · F  Auto rescue','守住城门 · F  自动救援'):say('Hold the gate · 5  Auto rescue','守住城门 · 5  自动救援')):say('Defend the boarding ramp','保护登城的居民')]
   const route=town?say(`${v.families!.load} refugees to ${townName(town)}`,`${v.families!.load} 名难民 → ${townName(town)}`):
     v.trail && dist2(v,v.trail)>78**2?say('Approach to take refugees aboard','靠近接应难民'):
     v.saved!==undefined&&f.tick-v.saved<200?say('Families settled','难民已安置'):
-    v.roaming?say('Rescue patrol','巡行救援'):v.squad?say(`Escort · company ${v.squad}`,`护送 · 第 ${v.squad} 队`):banner(v.culture)
+    citadelDuty(v,board)
   if(v.aboard){
     const tip=town?say('Follow the arrows to the gates','沿箭头护送至城门'):
       v.trail && dist2(v,v.trail)>78**2?say('Steer toward the arrows','沿箭头前进'):
       v.saved!==undefined&&f.tick-v.saved<200?say('Their refuge repairs the giant','回访庇护所可修复巨人'):
       !v.arms.every(Boolean)?v.culture==='forge'?say('Sound the horn to reforge lost arms','吹响号角，重铸双臂'):
         say('A forge can rebuild lost arms','前往锻炉重铸断臂'):
+      v.culture==='spirit' && f.basin?.journey?.opening && !crown?.stage?say('Find the Eternal Crown to raise the dead','获得永恒王冠后可唤起亡者'):
+      v.culture==='spirit' && f.basin?.journey?.opening && crown && crown.cooldown>f.tick?say('Eternal Crown recharging','永恒王冠冷却中'):
       v.culture==='spirit'?say('Sound the horn among graves','在墓地间吹响号角'):
       v.culture==='dragon'?say('Aim the horn at their ranks','朝敌阵吹响号角'):
       crew<7?say('Visit allied towns for new crew','停靠盟城招募守军'):
@@ -397,29 +417,41 @@ export function walkingHint(f:Frame):string[]|undefined{
   }
   if(!close){
     if(v.rescued!==undefined && f.tick-v.rescued<320)return [
-      say('The city is free','巨城重获自由'),say('Approach and press 4 to board','靠近后按 4 登城')]
+      say('The city is free','巨城重获自由'),say(`Approach and press ${board} to board`,`靠近后按 ${board} 登城`)]
     return
   }
-  return [`${route}  ·  ${crew} ${say('crew','守军')}`,say('4 Board   5 ','4 登城   5 ')+
+  return [`${route}  ·  ${crew} ${say('crew','守军')}`,(f.basin?.journey?.opening?say('F Board or ','F 登城或'):say('4 Board   5 ','4 登城   5 '))+
     (v.roaming?say('Recall','召回'):say('Rescue','救援'))]
 }
 
-function marker(g:Brush,s:string,x:number,y:number,col:string,ratio:number,z:number){
-  const k=clamp(1/z,.7,2.3)
+function marker(g:Brush,v:WalkingView,f:Frame,z:number){
+  const {a,e,f:ty}=g.getTransform(),dpr=a/z
+  const x=v.x*z+e/dpr,y=v.y*TILT*z+ty/dpr
+  if(x<-110*z||x>innerWidth+110*z||y<0||y>innerHeight+245*z)return
+  const board=f.basin?.journey?.opening?'F':'4'
+  const {cx,cy,width,height}=citadelLayout(x,y,z,f.heroes[0].x*z+e/dpr,innerWidth,innerHeight)
+  const title=citadelTitle(v)+(v.ally?' · '+v.crew.filter(q=>q.hp>0).length+'/7 '+say('crew','守军'):'')
+  const col=v.ally?'#8efcf6':'#ffab80'
   g.save()
-  g.translate(x,y)
-  g.scale(k,k)
-  g.font='bold 13px system-ui, sans-serif'
-  g.textAlign='center'
-  const w=s?Math.max(102,round(g.measureText(s).width)+14):46
-  rect(g,ink,-w/2-2,-2,w+4,8)
-  if(s){
-    rect(g,ink+'f4',-w/2-2,-22,w+4,22)
-    g.fillStyle=col
-    g.fillText(s,0,-7)
+  g.setTransform(dpr,0,0,dpr,0,0)
+  if(Math.abs(cx-x)>width/2){
+    const side=Math.sign(cx-x)
+    g.beginPath();g.moveTo(cx-side*width/2,cy);g.lineTo(x+side*63*z,y-108*z)
+    g.strokeStyle=ink;g.lineWidth=4;g.stroke()
+    g.strokeStyle=col;g.lineWidth=2;g.stroke()
   }
-  rect(g,iron,-w/2,0,w,4)
-  rect(g,col,-w/2,0,w*sat(ratio),4)
+  g.translate(round(cx-width/2),round(cy-height/2))
+  rect(g,ink,-2,-2,width+4,height+4)
+  rect(g,col,0,0,width,height)
+  rect(g,v.ally?'#102545':'#421c30',1,1,width-2,height-2)
+  rect(g,iron,1,height-5,width-2,4)
+  rect(g,col,1,height-5,(width-2)*sat(v.hp/v.max),4)
+  g.save();g.translate(18,22);g.scale(1.3,1.3);crest(g,v.ally);g.restore()
+  g.textAlign='left';g.textBaseline='middle'
+  g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
+  g.fillStyle=col;g.fillText(title,38,13,width-44)
+  g.font='700 14px Barlow, "Microsoft YaHei", sans-serif'
+  g.fillStyle='#f1f5ff';g.fillText(citadelDuty(v,board),38,31,width-44)
   g.restore()
 }
 
@@ -514,15 +546,16 @@ function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
       const end=boarding?v:to
       for(let i=0;i<count;i++){
         const u=sat(t*1.65-i*.65/count)
-        if(c.passengers && (u===0||u===1))continue
+        if(u===1||c.passengers&&u===0)continue
         const line=ramp && c.passengers && boarding
         const sidestep=line?(from.x<v.x?-1:1)*63*u:(i%9-(Math.min(9,count)-1)*.5)*11
         const x=from.x+(end.x-from.x)*u+sidestep
         const y=(from.y+(end.y-from.y)*u)*TILT-144*(boarding?u:1-u)-sin(u*PI)*(line?0:32)
         g.save()
         g.translate(round(x),round(y))
-        if(c.passengers)g.scale(1.7,1.7)
-        crewman(g,0,0,c.passengers?tincture[c.passengers]:p,kind==='sail'?'hero':'child',quiet?0:sin(u*22))
+        if(end.x<from.x)g.scale(-1,1)
+        const role=kind==='sail'?'hero':c.seat===undefined?'child':v.crew[c.seat]?.kind??'archer'
+        crewman(g,0,0,c.passengers?tincture[c.passengers]:p,role,quiet?0:tick,i,false,true)
         g.restore()
       }
     }
@@ -551,10 +584,12 @@ export function walkingPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
     g.drawImage(art.canvas,-96*scale,-foot*scale,192*scale,168*scale)
     g.restore()
     if(v.hp){
-      const name=v.ally?(v.captain??banner(v.culture)):say('Chained citadel','锁链巨城')
-      const status=v.ally?` · ${v.crew.filter(q=>q.hp).length}/7`:''
-      marker(g,name+status,x,y-245+(v.knee?23:0),v.ally?p[3]:'#ff8761',v.hp/v.max,z)
-      for(const i of [0,1])if(v.legs[i])marker(g,'',x+(i?43:-43),y+15,brass,v.legs[i]/chainHP,z)
+      for(const i of [0,1])if(v.legs[i]){
+        const u=x+(i?43:-43)
+        rect(g,ink,u-25,y+13,50,8)
+        rect(g,iron,u-23,y+15,46,4)
+        rect(g,brass,u-23,y+15,46*sat(v.legs[i]/chainHP),4)
+      }
       if(v.aboard){
         if(v.trail && dist2(v,v.trail)>115**2){
           const a=Math.atan2((v.trail.y-v.y)*TILT,v.trail.x-x)
@@ -580,5 +615,6 @@ export function walkingPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
     g.restore()
   }
   signs(g,v,f.tick,quiet)
+  if(v.hp)marker(g,v,f,z)
   g.restore()
 }

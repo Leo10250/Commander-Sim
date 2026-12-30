@@ -2,7 +2,7 @@ import type { Culture, FrontierTown } from '../game/frontier'
 import { MID, TILT } from '../game/model'
 import { layout } from '../game/rampart'
 import { canvas, colors, darks, guardEmblem, lights, oval, random, rect, stamp, type Brush } from './art'
-import { oathGate, oathHouse, oathShade, type Oath } from './oathArt'
+import { bannerPosts, oathGate, oathHouse, oathShade, type Oath } from './oathArt'
 import { arms } from './royalArms'
 
 type Lot = [x: number, y: number, rank: number]
@@ -782,10 +782,9 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
   }
 }
 
-// The guard's shield travels with the cloth. Only two sets of hangings
-// are needed, regardless of which culture built the town underneath.
-const hangings = new Map<number, HTMLCanvasElement>()
-function hanging(s: number) {
+// Keep the guard's colours around the crest after the coronation.
+const hangings = new Map<number|Oath, HTMLCanvasElement>()
+function hanging(s: number,oath?:Oath) {
   const g = canvas(23, 36)
   const cloth = colors[s], shade = darks[s]
   rect(g, ink, 0, 2, 23, 4)
@@ -804,9 +803,16 @@ function hanging(s: number) {
     rect(g, ink, x, 0, 3, 7)
     rect(g, lights[s], x + 1, 1, 1, 5)
   }
-  g.translate(5, 10)
-  guardEmblem(g, cloth, shade)
-  hangings.set(s, g.canvas)
+  if(oath){
+    rect(g,ink,5,9,13,14)
+    rect(g,gold,6,10,11,12)
+    rect(g,arms[oath][0],7,11,9,10)
+    stamp(g,[...arms[oath][2]],8,12,{'#':arms[oath][1]})
+  }else{
+    g.translate(5, 10)
+    guardEmblem(g, cloth, shade)
+  }
+  hangings.set(oath??s, g.canvas)
   return g.canvas
 }
 
@@ -825,7 +831,7 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
   // Dye the processional carpet and market awnings. Keep the guard's
   // blue shields so allegiance is readable even on an Ember roofline.
   const cloth = oath ? arms[oath][0] : colors[s], shade = oath ? oathShade[oath] : darks[s]
-  const image = hangings.get(s) ?? hanging(s)
+  const image = hangings.get(oath??s) ?? hanging(s,oath)
   const unfurl = (delay: number) => 1 - (1 - Math.min(1, Math.max(0, (age - delay) / 29))) ** 2
   const runner = Math.round([30, 44, 51, 55, 62][t.rank] * unfurl(4))
   // The carpet unrolls from the new standard down the south road.
@@ -842,7 +848,7 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
     rect(g, gold, -8, 1 + runner, 17, 2)
     for (let x = -8; x <= 8; x += 2) rect(g, straw, x, 2 + runner, 1, 2)
   }
-  const x = [46, 54, 67, 68, 58][t.rank], y = [-52, -58, -66, -68, -69][t.rank]
+  const {x,y} = bannerPosts(t.rank)
   for (const side of both) {
     const u = x * side, h = Math.round(36 * unfurl(12))
     if (h) {

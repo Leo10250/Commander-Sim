@@ -68,9 +68,13 @@ export class Kingdom {
 
   private danger(s: Side, p: Vec, radius: number) {
     const enemy = foe(s), h = this.b.game.heroes[enemy], r = radius ** 2
+    // A passing road scout or a friendly patrol outside the fort isn't a
+    // camp siege. Keep the longer warning for a rival army on approach.
+    const home=s===0 && this.b.journey?.conquest && p===CAMPS[0]
     return (h.hp && dist2(h, p) < r) ||
       this.b.units(enemy).some(u => u.hp && dist2(u, p) < r) ||
-      this.b.creatures.some(m => m.hp && dist2(m, p) < r)
+      this.b.creatures.some(m => m.hp && (!home ? dist2(m,p)<r :
+        !m.militia?.friendly&&!m.undead?.ally&&dist2(m,p)<300**2))
   }
 
   recall(s: Side) {
@@ -125,7 +129,9 @@ export class Kingdom {
     if (p.contested || activity(p.evacuation, b.game.tick) !== 'productive' || this.danger(s, p, 345)) return
     // In the frontier the inhabitants grow their town under any flag.
     // Other matches keep the original workshop investment requirement.
-    if (!b.game.soloGrowth) {
+    // A bot can take over after map creation. Only an actual Frontier
+    // simulates population growth in place of this workshop calculation.
+    if (!b.frontier) {
       const works = b.buildings.some(q => q.site === i && q.owner === s && online(q) && WORKSHOPS.some(k => q.kind === k))
       const escorted = b.units(s).some(u => u.hp && !u.duty && dist2(u,p) < 240 ** 2)
       const before = settlementRank(p)

@@ -2,6 +2,9 @@ import {dist2,MID,TILT,type Frame,type Vec} from '../game/model'
 import {BANK} from '../game/atlas'
 import type {Garden,Medic} from '../game/orchardCrown'
 import {wagonPosition,type Culture} from '../game/frontier'
+import {npc} from './npcArt'
+import {person,seated} from './frontierPeople'
+import {gait} from './fieldPose'
 import {medicName} from '../game/mira'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
@@ -115,15 +118,13 @@ function hospital(g:Brush,level:number){
   g.drawImage(old,-61,-83)
 }
 
-function worker(g:Brush,x:number,y:number,walk:number,lead=false,orc=false){
-  const step=Math.round(1.3*sin(walk))
-  const colors={...p,f:orc?p.l:p.f,w:lead?p.w:p.h}
-  for(const side of [-1,1])rect(g,p.k,x+side*(2+step)-1,y-3,3,4)
-  stamp(g,['...kkkkk...','..kwwwwwk..','.kiwaawiwk.','kiwwawwwwik','kibbbbbbwwk',
-    'kwbfkfkffwk','kwbffffffwk','.kwbaabwkk.','.kkayyyakk.','kfkaawwalkk','.kmaaaaamk.',
-    '.kjyyyyyjk.','.kmmmaammk.','kijmaiiajjk','kkkkkkkkkkk'],x-5,y-16-(step===1?1:0),colors)
-  if(lead)stamp(g,['g...g...g','kyyygyyyk','.kysyyyk.'],x-4,y-18,colors)
-  if(orc)stamp(g,['w....w','.wwww.'],x-3,y-11,colors)
+function worker(g:Brush,x:number,y:number,phase:number,direction:number,orc=false){
+  g.save()
+  g.translate(x,y)
+  // The clinic and the garden are painted at twice the field scale.
+  g.scale(direction<0?-.5:.5,.5)
+  person(g,orc?'orc':'grocer',phase?'walk':'idle',Math.floor(phase)&7)
+  g.restore()
 }
 function litter(g:Brush,x:number,y:number){
   stamp(g,['...kkkkk............','..kiiiik..kkkkkkkk..','..kfvfvikkwwaaaawwkk',
@@ -134,28 +135,6 @@ function lantern(g:Brush,x:number,y:number,t:number){
   oval(g,'#fff1705a',x,y,7,7)
   stamp(g,['..k..','.kyk.','kkkkk','kygyk','kgwgk','kygyk','kkkkk','..y..'],x-2,y-4,p)
   for(let i=0;i<4;i++)rect(g,p.g,x+sin(i+t*.07)*7,y-3-(t*.18+i*4)%16,1,1)
-}
-function wolf(g:Brush,x:number,y:number,phase:number,t:number){
-  g.save()
-  g.translate(x,y)
-  const stride=Math.round(2*sin(phase))
-  for(const dx of [-7,5])for(const k of [-1,1]){
-    const at=dx+k*(2+stride)
-    rect(g,p.k,at,-6,3,7)
-    rect(g,p.i,at,-5,2,5)
-    rect(g,p.w,at,-1,3,1)
-  }
-  g.translate(0,Math.round(-1.7*Math.abs(cos(phase))))
-  stamp(g,[
-    '................k.....k......','...............kwk...kwk.....','kwk............kvik.kiik.....',
-    'kwikk....kkkkkkiwwiiwwwik....','.kwwikkkwwwwwkiwwwwwwwiwkk...',
-    '..kwiwiwwiaaaiiwwiwiiwwwwk...','...kiiiiijyyymiwikyykiiiwwkkk','....kvvviiaaajiviwwkwwwiiiikk',
-    '.....kkiiiiyyiwwviwiiwwwwkkk.','......kivviaykkiwwiwwkkkk....','......kkkivmmvvkiwiwk........',
-    '.........kkkkkk.kkik.........','..................k..........'],-16,-17,p)
-  rect(g,p.b,-4,-26,1,17)
-  rect(g,p.b,-9,-26,5,1)
-  lantern(g,-9,-22,t)
-  g.restore()
 }
 function blossoms(g:Brush,t:number,r:number){
   for(let i=0;i<15;i++){
@@ -178,14 +157,14 @@ function clinic(g:Brush,q:Garden,t:number,tick:number){
   if(c.families){
     awning(g,37,3,'orchard')
     tree(g,43,12)
-    worker(g,26+Math.round(8*sin(t*.013)),10,t*.13)
+    worker(g,26+Math.round(8*sin(t*.013)),10,t*.18,cos(t*.013))
   }
   rect(g,p.b,-11,-24,2,25)
   rect(g,p.j,-11,-24,12,11)
   stamp(g,sign,-9,-23,p)
   lantern(g,-11,-12,t)
   for(const d of [-1,1])litter(g,19*d,8)
-  worker(g,2+Math.round(sin(t*.026)*12),9,t*.21)
+  worker(g,2+Math.round(sin(t*.026)*12),9,t*.21,cos(t*.026))
   g.restore()
 }
 function staff(g:Brush,q:Garden,t:number,level:number,tick:number){
@@ -196,16 +175,16 @@ function staff(g:Brush,q:Garden,t:number,level:number,tick:number){
   if(level>=2){
     lantern(g,19,-13,t)
     lantern(g,-19,-13,t)
-    worker(g,Math.round(sin(t*.018)*19),8,t*.16)
+    worker(g,Math.round(sin(t*.018)*19),8,t*.16,cos(t*.018))
   }
   if(level===3){
-    worker(g,Math.round(cos(t*.014)*31),17,t*.13)
+    worker(g,Math.round(cos(t*.014)*31),17,t*.16,-sin(t*.014))
     blossoms(g,t,38)
   }
   for(const [i,c] of q.families.entries()){
     const x=(i%2?1:-1)*(40-12*Math.floor(i/2)),y=18+12*Math.floor(i/2)
     awning(g,x,y,c)
-    worker(g,Math.round(x+12*sin(i+t*.02)),y+6,t*.13,false,c==='orc')
+    worker(g,Math.round(x+12*sin(i+t*.02)),y+6,t*.13+i,cos(i+t*.02),c==='orc')
   }
   if(q.beds>tick)litter(g,0,5)
 }
@@ -241,17 +220,6 @@ export function orchardGround(g:Brush,f:Frame,time:number,quiet:boolean){
   }
 }
 
-function iceFletcher(g:Brush,step:number,shot:boolean){
-  worker(g,-16,6,step)
-  stamp(g,['..kkkkkkk..','.kiwwwwwwk.','kijjjjjjjjk','kkkkkkkkkkk'],-21,-14,p)
-  if(!shot)for(let i=0;i<3;i++){
-    const x=i*2-24,top=-14-(i%2)*3
-    rect(g,p.d,x,top,1,15)
-    rect(g,'#75fdff',x-1,top,2,4)
-    rect(g,p.w,x,top,1,2)
-  }
-  stamp(g,['kk...','.yk..','..yk.','..kyk','...yk','...ok','...yk','..kyk','..yk.','.yk..','kk...'],-13,-6,p)
-}
 function freeze(g:Brush,f:Frame,quiet:boolean){
   const ice=f.basin!.journey!.wealth?.frost.ice,a=ice?.mercy
   if(!a||!ice||visibility(f,0,a)!==2)return
@@ -260,8 +228,8 @@ function freeze(g:Brush,f:Frame,quiet:boolean){
   g.save()
   g.globalAlpha=Math.min(1,(120-age)/36)
   g.translate(a.x,a.y*TILT)
-  g.scale(1.85*d,1.85)
-  iceFletcher(g,0,true)
+  npc(g,'archer',{x:-d*29,y:11,dir:d>0?0:PI,time:f.tick,palette:'trade',
+    moving:false,seed:4,quiet,pose:quiet||age>20?'idle':age<9?'cut':'follow'})
   g.restore()
   if(quiet||age>84)return
   g.save()
@@ -288,68 +256,83 @@ function freeze(g:Brush,f:Frame,quiet:boolean){
   }
   g.restore()
 }
-function team(g:Brush,m:Medic,t:number){
-  const moving=m.moving?t*.23:0
+function team(g:Brush,m:Medic,t:number,quiet:boolean){
+  const d=cos(m.dir)<0?-1:1
+  const walk={time:t,moving:m.moving,dir:0,quiet}
+  const hurt=m.hit!==undefined&&t-m.hit>=0&&t-m.hit<12&&!quiet
   g.save()
   g.translate(m.x,m.y*TILT)
-  g.scale(cos(m.dir)<0?-1.85:1.85,1.85)
-  oval(g,shade,0,0,m.lantern?16:9,3)
-  if(m.lantern){
-    if(!m.pine)for(let i=0;i<2;i++)wolf(g,-13-i*7,i?-13:12,moving+i,t)
-    wolf(g,0,0,moving,t)
-    worker(g,0,-10,moving,true)
-  }else{
-    if(m.quiver)iceFletcher(g,moving,false)
-    worker(g,0,0,moving,true)
-    rect(g,p.b,6,-24,1,25)
-    lantern(g,7,-20,t)
+  g.scale(d,1)
+  if(m.lantern && !m.pine){
+    for(const i of [1,0])npc(g,'wolf',{...walk,x:-32-i*16,y:i?-14:14,seed:m.town+i+1,palette:'jade'})
   }
+  if(m.quiver)npc(g,'archer',{...walk,x:-29,y:8,seed:m.town+3,palette:'trade'})
+  const {frame}=npc(g,m.lantern?'wolfRider':'healer',{...walk,x:0,y:0,
+    seed:m.town,palette:'jade',pose:hurt?'recoil':undefined})
+  const pole=m.lantern?-17:12,top=(m.lantern?-40:-30)+(frame===2||frame===6?-1:0)
+  rect(g,p.k,pole-1,top,3,21)
+  rect(g,p.y,pole,top,1,20)
+  lantern(g,pole,top,t)
   if(m.carrying!==undefined){
-    const x=m.lantern?-21:-15
-    rect(g,p.b,x,-3,-x,1)
-    if(!m.lantern)worker(g,-27,0,moving,true)
-    litter(g,x,-3)
+    const x=m.lantern?-43:-26
+    if(!m.lantern)npc(g,'healer',{...walk,x:-51,y:0,seed:m.town+4,palette:'jade'})
+    rect(g,p.b,x-15,-7,-x+15,2)
+    g.translate(x,-5)
+    g.scale(1.55,1.55)
+    litter(g,0,0)
   }
-  g.restore()
-}
-function title(g:Brush,a:Vec,y:number,label:string){
-  g.save()
-  g.font='800 13px Barlow, "Microsoft YaHei", sans-serif'
-  g.textAlign='center'
-  g.strokeStyle=p.k
-  g.lineWidth=3
-  g.strokeText(label,a.x,a.y*TILT-y)
-  g.fillStyle=p.h
-  g.fillText(label,a.x,a.y*TILT-y)
   g.restore()
 }
 
-function apprentice(g:Brush,f:Frame,t:number){
+function studentAt(f:Frame) {
   const b=f.basin!,m=b.journey!.heart!.mira,road=b.frontier!
   if((m.stage!=='wagon'&&m.stage!=='apprentice')||visibility(f,0,m)!==2)return
-  const riding=m.stage==='wagon'
-  let at:Vec=m,walk=m.moving?t*.19:0,name=say('Mira','米拉')
-  if(riding){
-    const cart=road.wagons.find(w=>w.flight&&w.from===m.from&&w.to===m.town&&dist2(w,m)<1)
-    if(!cart)return
-    const p=wagonPosition(cart,road.towns[cart.to],f.tick)
-    at={x:p.x+22,y:p.y+13}
-    walk=cart.stopped?0:t*.13
-  }else name+=m.trained!==undefined&&m.moving?say(' · To the garden',' · 前往医圃'):say(' · Apprentice',' · 学徒')
+  if(m.stage==='apprentice')return m
+  const cart=road.wagons.find(w=>w.flight&&w.from===m.from&&w.to===m.town&&dist2(w,m)<1)
+  if(!cart)return
+  const at=wagonPosition(cart,road.towns[cart.to],f.tick)
+  return {x:at.x+22,y:at.y+13}
+}
+
+export function orchardNames(f:Frame,name:(p:Vec,text:string,ink:string,height:number)=>void){
+  const heart=f.basin!.journey!.heart!,m=heart.mira
+  const at=studentAt(f)
+  if(at){
+    const role=m.stage==='wagon'?'':m.trained!==undefined&&m.moving?
+      say(' · To the garden',' · 前往医圃'):say(' · Apprentice',' · 学徒')
+    name(at,say('Mira','米拉')+role,p.h,m.stage==='wagon'?37:32)
+  }
+  for(const team of heart.gardens.teams){
+    if(visibility(f,0,team)!==2)continue
+    const home=heart.homes.find(k=>k.town===team.town&&k.kind==='healer')
+    if(!home)continue
+    const who=medicName(home,m)
+    if(team.call||team.carrying!==undefined||team.relay||who==='Mira'||dist2(team,f.heroes[0])<260**2)
+      name(team,who==='Mira'?say('Mira · Medic','米拉 · 救护员'):who,p.h,team.lantern?52:40)
+  }
+}
+
+function apprentice(g:Brush,f:Frame,t:number,quiet:boolean){
+  const at=studentAt(f)
+  if(!at)return
+  const b=f.basin!,m=b.journey!.heart!.mira
+  const walk=!!m.moving&&!quiet
+  const frame=gait('healer',m.town,t*1000/60,walk,quiet)
   g.save()
   g.translate(at.x,at.y*TILT)
-  const scale=riding?1.48:1.85
-  g.scale(scale,scale)
-  oval(g,shade,0,0,8,3)
-  worker(g,0,0,walk,m.trained!==undefined)
-  if(!riding&&!m.moving){
-    rect(g,p.b,6,-5,14,6)
-    rect(g,p.y,6,-5,14,1)
-    stamp(g,['..l.','ksyk','krrk','.kk.'],7,-9,p)
-    if(m.lessons)stamp(g,['.ww.','khhk','khhk','.kk.'],14,-9,p)
+  if(m.stage==='wagon')seated(g,'grocer',0,0,frame)
+  else {
+    if(walk && b.frontier!.towns[m.town].x<m.x)g.scale(-1,1)
+    person(g,'grocer',walk?'walk':'idle',frame)
+    if(!m.moving) {
+      rect(g,p.k,7,-9,18,10)
+      rect(g,p.b,8,-7,16,7)
+      rect(g,p.y,8,-7,16,1)
+      stamp(g,['..l.','ksyk','krrk','.kk.'],10,-12,p)
+      if(m.lessons)stamp(g,['.ww.','khhk','khhk','.kk.'],17,-12,p)
+    }
   }
   g.restore()
-  title(g,at,riding?31:43,name)
 }
 
 function handoff(g:Brush,m:Medic,f:Frame,quiet:boolean){
@@ -395,11 +378,10 @@ export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       g.restore()
     }
   }
-  apprentice(g,f,t)
+  apprentice(g,f,t,quiet)
   for(const m of v.teams){
     const h=heart.homes.find(k=>k.town===m.town&&k.kind==='healer')
     if(!h||visibility(f,0,m)!==2)continue
-    const active=m.call||m.carrying!==undefined||m.relay
     if(m.call&&visibility(f,0,m.call)===2){
       g.save()
       g.translate(m.call.x,m.call.y*TILT)
@@ -408,11 +390,8 @@ export function orchardPaint(g:Brush,f:Frame,time:number,quiet:boolean){
       stamp(g,sign,-4,-17+sin(t*.074)*3,p)
       g.restore()
     }
-    team(g,m,t)
+    team(g,m,t,quiet)
     if(m.relay)handoff(g,m,f,quiet)
-    const name=medicName(h,heart.mira)
-    if(active||name==='Mira'||dist2(m,f.heroes[0])<260**2)
-      title(g,m,m.lantern?66:49,name==='Mira'?say('Mira · Medic','米拉 · 救护员'):name)
   }
   const r=v.report
   if(!r||visibility(f,0,r)!==2||quiet||f.tick-r.at>=76||r.what==='hurt'||r.what==='crossing')return

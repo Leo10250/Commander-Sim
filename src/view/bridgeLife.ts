@@ -1,4 +1,6 @@
 import {canvas,oval,rect,stamp,type Brush} from './art'
+import {person as resident} from './frontierPeople'
+import {npc} from './npcArt'
 
 // The watch's colours recur on the awnings, the guards and the broken
 // standard. These are decorations on the banks, not selectable units.
@@ -9,18 +11,19 @@ const p={
   f:'#ffbd86',h:'#704033',j:'#ff6962',v:'#9a4671',u:'#58335a'
 }
 const cache=new Map<string,HTMLCanvasElement>()
-// Keep all the tiny linework in native pixels and scale the finished
-// scene just once. Four frames per activity, shared by every crossing.
-export function scene(g:Brush,key:string,paint:(brush:Brush)=>void){
+// Cache the occupied bridge scenes at their world resolution so each
+// single-pixel eye, hand and boot survives the two-pixel tents and stalls.
+export function scene(g:Brush,key:string,paint:(brush:Brush)=>void,density=1){
   let s=cache.get(key)
   if(!s){
-    const b=canvas(80,64)
+    const b=canvas(80*density,64*density)
+    b.scale(density,density)
     b.translate(40,53)
     paint(b)
     s=b.canvas
     cache.set(key,s)
   }
-  g.drawImage(s,-40,-53)
+  g.drawImage(s,-40,-53,80,64)
 }
 
 function timber(g:Brush,x:number,y:number,w:number,h:number){
@@ -35,12 +38,10 @@ const shield=[
   '#gabbwbbag#','.goawaaao#.','.ggbaaabg#.','..#goaog#..','...#ogo#...','....###....'
 ]
 const helm=['...#####...','.##iiimm##.','#wiimmmmms#','#immssmsss#','#ggggggggg#','#sm######m#','.#s#i##i##.','..########.']
-export function crew(g:Brush,x:number,y:number,step:number){
-  oval(g,'#1f1c3166',x,y,7,2)
-  rect(g,ink,x-4-step,y-3,4,4)
-  rect(g,ink,x+1+step,y-3,4,4)
-  stamp(g,helm,x-5,y-20,p)
-  stamp(g,shield,x-5,y-12,p)
+export function crew(g:Brush,x:number,y:number,time:number,moving:boolean,quiet:boolean){
+  // Patrol supplies the wagon's facing and magnification. Its escort
+  // walks beside it at the same scale as other shield troops.
+  npc(g,'shield',{x,y,time,moving,quiet,dir:0,seed:13,palette:'trade',scale:1/1.42})
 }
 
 const tatters=[
@@ -74,13 +75,22 @@ export function memorial(g:Brush,losses:number,fallen:boolean,wounded:boolean,be
     stamp(g,['..########...','.##########..','#mssssmssms#.','#msdsmssdsss#','#############'],-10,-5,p)
   }
   if(wounded){
-    // A bandaged veteran sitting beside a discarded helmet.
-    stamp(g,[
-      '...#######...','..#wiwwiwi#..','..#iiwwwwm#..','..#hf#ff#w#..',
-      '..#hfffffh#..','...#hhhh##...','..##ccbaa#...','.#wmawaaa##..',
-      '.#siibwwwbf#.','..#fsaa####..','..#ssa#bss##.','..####ssa#sh#',
-      '..#hh#hh###h#','..#######.###'
-    ],11,-15,p)
+    // Mara dismounts here. Keep the gold archer’s hood and quiver,
+    // replace the bow with a sling and rest her boots on the bank.
+    g.save()
+    g.translate(17,-1)
+    g.scale(.5,.5)
+    g.save()
+    g.beginPath()
+    g.rect(-16,-27,22,23)
+    g.clip()
+    npc(g,'archer',{x:0,y:2,dir:0,time:beat*24,seed:0,moving:false,palette:'gold'})
+    g.restore()
+    stamp(g,['##...........','.#wi##.......','..#wwi###....','...##wwwif##.',
+      '.....###wwf#.','........####.'],-6,-10,p)
+    stamp(g,['.#############..','##aabb##assss##.','#sssa##bb###sh##',
+      '.###ss##s##.####','...##hhh###.....','....#####.......'],-6,-5,p)
+    g.restore()
     stamp(g,helm,5,-6,p)
   }
   for(let i=0;i<losses;i++){
@@ -101,21 +111,13 @@ export function memorial(g:Brush,losses:number,fallen:boolean,wounded:boolean,be
 
 type Role='medic'|'merchant'|'parent'|'child'
 function person(g:Brush,x:number,y:number,role:Role,beat:number){
-  const small=role==='child',medic=role==='medic',merchant=role==='merchant'
-  oval(g,'#23192a66',x,y,6,2)
-  rect(g,ink,x-3,y-4,3,5)
-  rect(g,ink,x+1,y-4,3,5)
-  const cloth=medic?p:merchant?{...p,b:p.o,a:p.r,c:gold}:small?{...p,b:p.j,a:p.r,c:gold}:{...p,b:p.v,a:p.u,c:p.j}
-  stamp(g,['..#######..','.#ccgbbba#.','#fbbbbbbaf#','.##gggga##.','..#aaaaaa#.','..########.'],x-5,y-8,cloth)
-  const top=y-(small?11:14)-(beat===2?1:0)
-  stamp(g,['..######..','.#hhhhhh#.','#hhoooohh#','#hhfffffh#','#hf#ff#fh#','.#ffffff#.','..######..'],x-4,top,p)
-  if(medic)stamp(g,['..#######..','.#wiiwwww#.','#wiwwwwiww#','#bbbbbbbbb#','##aggggga##'],x-5,top-3,p)
-  if(merchant)stamp(g,['...######...','..#cbcbbb#..','.#bbbaaaab#.','#gggggggggg#','############'],x-6,top-2,p)
-  if(small||medic){
-    const hand=x+(medic?5:-7),lift=beat===1||beat===2?2:0
-    rect(g,ink,hand,y-9-lift,4,4+lift)
-    rect(g,p.f,hand+1,y-8-lift,2,2)
-  }
+  const child=role==='child', size=child ? .38 : .5
+  const job={merchant:'farmer',medic:'grocer',parent:'baker',child:'porter'} as const
+  g.save()
+  g.translate(x,y)
+  g.scale(x>0?-size:size,size)
+  resident(g,job[role],child||role==='medic'?'greet':'idle',beat*2)
+  g.restore()
 }
 
 const heart=['.###.###.','#wjj#jjj#','#jjjjjjj#','#rjjjjjr#','.#rjjjr#.','..#rjr#..','...#r#...','....#....']
@@ -176,7 +178,7 @@ export function trading(g:Brush,busy:boolean,beat:number){
   timber(g,-26,-32,2,29)
   timber(g,12,-32,2,29)
   timber(g,-29,-34,45,3)
-  person(g,-8,-4,'merchant',beat)
+  person(g,-8,-7,'merchant',beat)
   for(let i=0;i<7;i++){
     const x=-30+7*i
     rect(g,ink,x-1,-31,9,11)

@@ -4,12 +4,15 @@ import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { Button, MID, dist2, neutral } from '../src/game/model'
 import { contain } from '../src/game/map'
-import { repairTicks } from '../src/game/walkingRealm'
+import { chainHP, repairTicks } from '../src/game/walkingRealm'
+import { citadelDuty, citadelNotice, citadelTitle } from '../src/view/citadelText'
+import { citadelLayout, townLabelX } from '../src/view/citadelLayout'
+import { say } from '../src/i18n'
 import { sendFieldOrder } from '../src/game/fieldCommand'
 import { pack,unpackSolo } from '../src/game/wire'
 
-function scene(id:string){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,plans:[defaultPlan(),defaultPlan()]},true)
+function scene(id:string,opening=false){
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:opening||undefined,plans:[defaultPlan(),defaultPlan()]},true)
   const b=g.basin!,j=b.journey!,h=g.heroes[0],w=j.citadel
   w.trial(id)
   const v=w.view, step=(n:number)=>{for(let i=0;i<n;i++)g.advance()}
@@ -174,4 +177,54 @@ test('The falling tower crushes creatures in the direction of the fall and leave
   step(108)
   assert.equal(target.hp,0)
   assert.equal(j.unliving.view.graves.filter(g=>g.kind==='titan' && dist2(g,v)<182**2).length,1)
+})
+
+test('The hostile citadel becomes an ally once, and a delayed board order cannot dismount the pilot',()=>{
+  const {b,h,w,v,j,step,mob}=scene('citadel',true)
+  assert.equal(citadelTitle(v),say('Hostile Walking Citadel','敌方 · 行走巨城'))
+  step(4)
+  b.wild.damage(mob('left'),chainHP,0,false,true)
+  step(2)
+  Object.assign(h,{x:v.x-70,y:v.y})
+  assert.ok(w.act(false,'board'))
+  assert.equal(w.act(false,'board'),false)
+  assert.ok(v.aboard)
+  assert.equal(citadelTitle(v),say('Allied Walking Citadel','友军 · 行走巨城'))
+  assert.ok(w.act(false,'leave'))
+  assert.ok(w.act(false,'board'))
+  const events=j.reports.filter(e=>e.kind==='citadel')
+  assert.deepEqual(events.map(e=>e.state),['freed','left','boarded'])
+  assert.ok(events[0].state==='freed' && events[0].aboard)
+})
+
+test('Rescue records the real passengers and new power without changing allegiance or rewriting the old crew',()=>{
+  const {g,v,w,step}=scene('exodus',true)
+  const title=citadelTitle(v)
+  assert.ok(w.act(true,'patrol'))
+  assert.equal(w.act(true,'patrol'),false)
+  step(32)
+  assert.equal(citadelDuty(v),say('Rescuing families','正在救援居民'))
+  const {load,to}=v.families!
+  step(215)
+  assert.equal(citadelTitle(v),title)
+  assert.ok(w.act(true,'recall'))
+  assert.equal(w.act(true,'recall'),false)
+  const events=unpackSolo(pack(g)).basin!.journey!.reports!.filter(e=>e.kind==='citadel')
+  assert.deepEqual(events.map(e=>e.state),['boarded','patrol','saved','crew','recalled'])
+  assert.ok(events[0].state==='boarded'&&events[0].culture==='raider')
+  assert.ok(events[2].state==='saved'&&events[2].people===load&&events[2].town===to)
+  assert.ok(events[3].state==='crew'&&events[3].culture==='orchard'&&events[3].role==='healer')
+  assert.ok(citadelNotice(events[3],'Ashwick').title.includes(say('Sanctuary','庇护')))
+})
+
+test('A nearby town’s ownership label clears the giant and its orders at small and wide sizes',()=>{
+  for(const [width,height,z] of [[960,600,.8],[1440,900,1.2],[2240,1350,1.8]]){
+    const w=110, x=width/2,y=height/2
+    const city=citadelLayout(x,y,z,x,width,height)
+    const tx=townLabelX(city,x+42,city.cy,w,width)
+    assert.ok(Math.abs(tx-city.cx)>city.width/2+w)
+    assert.ok(Math.abs(tx-city.x)>city.radius+w)
+    assert.ok(tx-w>0&&tx+w<width)
+    assert.equal(townLabelX(city,x,y+140,w,width),x)
+  }
 })

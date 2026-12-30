@@ -3,6 +3,7 @@ import { armedPost } from '../game/map'
 import { edgeOf } from '../game/rampart'
 import type { Family, Structure, Zone } from '../game/content'
 import { colors, lights, oval, rect, type Brush } from './art'
+import { npc } from './npcArt'
 
 const ink = '#201b33',
   gold = '#ffbd46',
@@ -190,20 +191,17 @@ export function crown(
     // follows through. The heavier horn bow also has a mounted stock.
     g.save()
     g.scale(sign, 1)
-    const x = -6 - Math.round(2 * wind + recoil)
-    box(x - 4, -10, 10, 11, ink)
-    box(x - 3, -9, 8, 8, bone ? '#a04831' : team)
-    box(x - 5, -18, 11, 10, ink)
-    box(x - 4, -15, 9, 6, '#faaf61')
-    box(x - 4, -18, 9, 5, team)
-    box(x - 3, -17, 6, 1, shine)
-    box(x + 2, -13, 2, 2, ink)
-    if (era || bone) box(x - 5, -15, 12, 2, gold)
-    if (bone)
-      for (const d of [-1, 1]) {
-        stroke(g, x + 3 * d, -16, x + 7 * d, -21, ink, 4)
-        stroke(g, x + 3 * d, -16, x + 7 * d, -21, sun, 2)
-      }
+    // A regular archer behind the parapet. Crop the handheld bow to
+    // leave the rotating tower weapon and its launch point independent.
+    g.translate(-8 - Math.round(2 * wind + recoil), 0)
+    g.scale(1 / mountScale, 1 / mountScale)
+    g.beginPath()
+    g.rect(-16, -28, 22, 28)
+    g.clip()
+    npc(g, bone ? 'orcHunter' : 'archer', {
+      x: 0, y: 0, dir: 0, moving: false, seed: side, time: clock, quiet,
+      palette: side ? 'red' : 'blue',
+    })
     g.restore()
     g.save()
     g.translate(0, -8)

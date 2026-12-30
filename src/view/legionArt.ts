@@ -4,6 +4,7 @@ import type { Drill, LegionSpark, LegionView } from '../game/legion'
 import { clamp, TILT, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush, type Pose } from './art'
+import { npc } from './npcArt'
 
 const ink='#201a35', brass='#ac552b', gold='#ffb831', light='#ffe184', white='#fffde4'
 const silk=[
@@ -187,32 +188,6 @@ export function legionTown(g:Brush,l:LegionView,rank:number,tick:number,quiet:bo
   g.restore()
 }
 
-let spirit:HTMLCanvasElement|undefined
-function sentinel(){
-  if(spirit)return spirit
-  const q=canvas(31,37),p={'#':'#844224',b:'#dd7933',c:'#eea246',g:gold,y:light,w:white,d:'#955333'}
-  // The slit of light through the helm is repeated on the shield.
-  stamp(q,[
-    '.......wwww....','....wwwyyyww...','..wwyyyggggw...','.wyyggg##gyw...',
-    'wygg##...#yw...','w##..wwwwwwww..','...wwyyyyyyyyw.','...wyggggggyww.',
-    '...wgggyyyyyyw.','...wy########w.','...wg#ww##www#.','...wg#########.',
-    '....wgbygygy#..','.....wygggb#...','..wwwyywwwyywww','wwyyygyywygyggw',
-    'wyggygggggggggw','yggygbbbcgygggw','ygbgcccbbbygggy','ygbgccccbbbyggy',
-    'ygbcbbcbccgbygy','ygbcbccbcbygygy','ybbbcbccbcbyggy','ybbcbcbdccbybby',
-    'gcbdbccbbcbgcby','gcbcbccbcbbbcby','gbdbccbcbdccbbg','bcbbdbbcbbddcbg',
-    'ccbbd.bcb.bdcbb','.cbb..cb..bb.c.','.cb...bb...c...','..b...c........'
-  ],2,2,p)
-  rect(q,light,26,6,2,27)
-  stamp(q,['..w..','..w..','.wyw.','.wyw.','wwygw','wygyw','.wyw.','..y..'],24,0,p)
-  stamp(q,[
-    '.wwwwwwwwwwwww.','wyygggggggggyyw','wybbbbbbbbbbbgy','wycwwwwwwwwwbgy',
-    'wycyywwwwwyybgy','wycbgywwwygbbgy','wyccbywwwybbbgy','wyccbywwwybbbgy',
-    'wyccbywwwybbbgy','wygbbywwwybbggy','.wygbgwwwgbgyy.','..wygbywybgyy..',
-    '...wyggwggyy...','....wyygyyy....','......wyw......','.......y.......'
-  ],9,15,p)
-  spirit=q.canvas
-  return spirit
-}
 
 const durations:Record<LegionSpark['kind'],number>={
   rise:68,fall:56,heir:78,learn:65,teach:73,rally:65,last:73,anchor:53,
@@ -246,7 +221,8 @@ function ripple(g:Brush,kind:'last'|'rally'|'anchor',age:number,quiet:boolean){
       const bob=quiet?0:Math.round(3*Math.sin(i+age*.26))
       g.globalAlpha*=.78
       g.scale(dx<0?-1:1,1)
-      g.drawImage(sentinel(),-15,-32+bob)
+      const moving=rally?r<extent:progress<1
+      npc(g,'shield',{x:0,y:bob,dir:0,time:age,seed:i,moving,quiet,palette:'gold',pose:moving?undefined:'guard'})
       if(!quiet)for(let n=0;n<3;n++){
         const t=(n*.37+age*.04+i*.17)%1
         rect(g,n===1?white:gold,9-12*t,-25+t*50,2,4)
@@ -266,8 +242,7 @@ function spark(g:Brush,l:LegionView,c:LegionSpark,age:number,quiet:boolean){
   if(k==='heir'){
     g.save()
     g.globalAlpha*=.65*(1-t)
-    g.scale(1.55,1.55)
-    g.drawImage(sentinel(),4,-23-u*20)
+    npc(g,'shield',{x:19,y:-u*20,dir:0,time:age,seed:0,moving:false,quiet,palette:'gold',pose:'lift'})
     g.restore()
   }
   if(!quiet){

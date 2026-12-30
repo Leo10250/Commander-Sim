@@ -52,6 +52,9 @@ function caption(moment:NonNullable<Effect['moment']>) {
     case 'egg': case 'hatched': case 'grown': case 'blades': return ''
     case 'drum': return say('Stampede!','巨象冲锋！')
     case 'pledge': return say('Town pledged','城镇效忠')
+    case 'company': return say('Joined your party','加入队伍')
+    case 'defended': return say('Town defended','守城成功')
+    case 'raid': return say('Orcs approaching','兽人逼近')
     case 'council': return say('Council assembled','议会集结')
     case 'crowned': return say('Crowned','加冕')
   }

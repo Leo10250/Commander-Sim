@@ -4,6 +4,7 @@ import type { Basin } from './basin'
 import type { Bell, Dead, DeadRole, Grave, Memory, Rite, RiteCue, UnlivingView } from './afterlife'
 import { graveRole } from './afterlife'
 import { Blackguard } from './blackguard'
+import { BloodMoon } from './bloodMoon'
 import { EternalCrown } from './eternalCrown'
 import { machine, TYPES, type Bite, type Kind, type Mob } from './content'
 import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
@@ -25,6 +26,7 @@ export class Unliving {
   readonly guard:Blackguard
   readonly crown:EternalCrown
   readonly parish:Parish
+  readonly eclipse:BloodMoon
   readonly view:UnlivingView
   private cargo=new Map<number,Haul>()
   private fallen=new WeakMap<Infantry,number>()
@@ -39,6 +41,7 @@ export class Unliving {
     this.crown=new EternalCrown(b,this)
     this.view={bells:[],graves:[],allies:[],cues:[],crown:this.crown.view,anchorKnown:false,returns:0,discovered:false}
     this.parish=new Parish(b,this)
+    this.eclipse=new BloodMoon(b,this)
   }
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
@@ -65,12 +68,16 @@ export class Unliving {
     const b=this.b,j=b.journey!, roll=stream(b.worldSeed^0x350ac),start=b.sites[0]
     this.mother=j.dragon.mother
     const avoid=[...wildPlaces(),...b.sites], left=start.x<MID.x
+    // The opening starts well outside Ashwick. Keep the entire procession,
+    // including the wagon ahead of the king, off the first fight.
+    const rescue=b.frontier?.view.rescue
     let best=-Infinity,site:Vec=start
     for(let i=0;i<170;i++){
       const p=offset(start,roll()*Math.PI*2,1330+roll()*1290)
       p.x=clamp(p.x,left?480:MID.x+540,left?MID.x-540:FIELD.width-480)
       p.y=clamp(p.y,480,FIELD.height-480)
       const score=Math.min(1,dist2(p,start)/1450**2,dist2(p,j.regalia)/1220**2,
+        rescue ? Math.min(dist2(p,b.game.heroes[0]),dist2(p,rescue))/1250**2 : 1,
         dist2(p,j.dragon.nest)/1250**2,...CAMPS.map(q=>dist2(p,q)/1240**2),...avoid.map(q=>dist2(p,q)/570**2))
       if(score>best){site=p;best=score}
       if(best===1)break
@@ -143,6 +150,7 @@ export class Unliving {
       this.emit('burn',g,g,0,29,g.vesper?67:24)
   }
   raise(g:Grave,p:Vec,ally:boolean,home:number){
+    if(ally&&!this.crown.canRaise(g))return
     if(!this.bury(g))return
     return this.rise(g,p,ally,home)
   }
@@ -243,6 +251,7 @@ export class Unliving {
       this.news('banner',k.undead.memory?.name)
       return true
     }
+    if(!this.crown.recall())return false
     this.guard.interrupt(k)
     const sworn=this.spawn('knight',k,k.undead.home,true,k.undead.memory)
     k.hp=0
@@ -252,7 +261,8 @@ export class Unliving {
     this.news('soul',k.undead.memory?.name)
     return true
   }
-  moon(){
+  moon(warning?:number,town?:number){
+    if(this.b.journey?.opening)return this.eclipse.warn(warning,town)
     if(!this.view.bells.some(t=>t.state==='black'))return
     this.view.blood=this.now+60*45
     if(this.view.discovered)this.news('moon')
@@ -341,6 +351,7 @@ export class Unliving {
   }
   advance(){
     const v=this.view,h=this.hero,host=this.hostiles,root=v.bells[0]
+    if(this.b.journey?.opening)this.eclipse.advance()
     if(!root)return
     v.cues=v.cues.filter(q=>this.now<q.at+q.wind+q.live)
     if(v.blood && this.now>=v.blood)delete v.blood

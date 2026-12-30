@@ -267,8 +267,10 @@ export function rankProgress(team: TeamView) {
     : join(say('Max rank', '已满级'), say('Renown ', '声望 ') + team.renown)
 }
 
-function sourceName(source: RenownSource) {
+export function sourceName(source: RenownSource) {
   switch (source) {
+    case 'escort':
+      return say('Merchant escort','护送商人')
     case 'strike':
       return say('Hit', '命中')
     case 'parry':

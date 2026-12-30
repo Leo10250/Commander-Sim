@@ -123,7 +123,9 @@ export class CombatPortrait {
         ? waiting
           ? say('No ground troops', '暂无地面兵')
           : t(h.kind ?? 'soldier')
-        : join(f.basin?.journey ? f.basin.journey.founded ? say('Sovereign','君主') : f.basin.journey.seat>=0 ? say('Lord','领主') : say('Adventurer','冒险者') : t('commander'), rankLabel(team.mastery)),
+        : join(f.basin?.journey ? f.basin.journey.founded ? say('Sovereign','君主') : f.basin.journey.seat>=0 ? say('Lord','领主') :
+          f.basin.journey.opening && (f.basin.journey.followers || f.basin.frontier?.fellowship?.length) ?
+            say('Captain','队长') : say('Adventurer','冒险者') : t('commander'), rankLabel(team.mastery)),
     )
     write(this.buff, h.buff > 0 && !h.back ? 'R ' + Math.ceil(h.buff) + t('sec') : '')
     if (this.back.hidden === !!h.back) this.back.hidden = !h.back

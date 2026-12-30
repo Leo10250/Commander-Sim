@@ -1,11 +1,37 @@
 import {readyJ} from '../game/mastery'
 import type {Frame} from '../game/model'
 import {stamp,type Brush} from './art'
-import {arms} from './royalArms'
+import {arms,hasCrest} from './royalArms'
 
 // The gold point of the ordinary player marker is still the aiming reference.
 // The crest above it stays the same size at every zoom level.
 export const crests={
+  orcHunter:[
+    '#####.#####',
+    '#wwa###aww#',
+    '#ww#####ww#',
+    '#a#w###w#a#',
+    '###wa#aw###',
+    '.###gwg###.',
+    '..#aagaa#..',
+    '.#aa###aa#.',
+    '#wa#...#aw#',
+    '#ga#...#ag#',
+    '###.....###',
+  ],
+  pike:[
+    '.#.#...#.#.',
+    '#w#w#.#w#w#',
+    '#aaa#g#aaa#',
+    '.#s#gwg#s#.',
+    '.#a#####a#.',
+    '.#awwwwwa#.',
+    '.#as###sa#.',
+    '.#as#.#sa#.',
+    '.#ss#.#ss#.',
+    '#waa#.#aaw#',
+    '####...####',
+  ],
   wolfRider:[
     '##.......##',
     '#a#.....#a#',
@@ -47,6 +73,8 @@ export const crests={
   ],
 }
 const wings={
+  orcHunter:['##......','#w#####.','#aawww##','.##asss#','...####.'],
+  pike:['..######','##wwaws#','#aaass#.','.##ss#..','...##...'],
   wolfRider:['...#####','###waa##','#waass#.', '.##ssa##','...####.'],
   healer:['..#####.','##wwaa##','#aaass#.', '.#ass#..','..###...'],
   fireDrake:['.....###','..###ag#','##gaas#.', '#ass##..','##sa#...','..###...'],
@@ -59,8 +87,7 @@ export function oathColors(key:keyof typeof crests):Record<string,string>{
 
 export function oathBadge(g:Brush,f:Frame,x:number,y:number,reduced:boolean){
   const b=f.basin!,j=b.journey!,h=f.heroes[0],key=j.heart?.coronation?.kind
-  if(!j.founded||h.back||h.slot!==-1||f.tick-j.foundedAt<170||
-    key!=='wolfRider'&&key!=='healer'&&key!=='fireDrake')return
+  if(!j.founded||h.back||h.slot!==-1||f.tick-j.foundedAt<170||!hasCrest(key,!!j.opening))return
   const colors=oathColors(key)
   g.save()
   g.translate(Math.round(x),Math.round(y)-6)

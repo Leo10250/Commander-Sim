@@ -14,6 +14,12 @@ import { squadState } from './squadHud'
 import { say } from './insight'
 import { frontierArt, frontierFlags } from './frontierArt'
 import { townOath } from './oathArt'
+import { strideHeading } from './frontierMotion'
+import { gait } from './fieldPose'
+import { workshopUnits } from './diasporaArt'
+import { deadFigure, deadScale } from './unlivingFigures'
+import { wolfPaint } from './wolfCrownArt'
+import { localTroop } from '../game/stand'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -28,7 +34,7 @@ export class Front {
   constructor(hud:HTMLElement, focus:(id:number)=>void) {
     const map=hud.querySelector('.mini canvas')!
     this.button.id='front'
-    this.button.title=say('Pause and focus this company','暂停并查看这支小队')
+    this.button.title=say('Pause and focus this squad','暂停并查看这支小队')
     this.button.hidden=true
     this.button.append(this.g.canvas,this.caption)
     map.after(this.button)
@@ -58,7 +64,7 @@ export class Front {
     if(this.caption.textContent!==status) this.caption.textContent=status
   }
 
-  draw(f:Frame, land:HTMLCanvasElement, figure:ReturnType<typeof basinAtlas>, fog:Shroud, reduced:boolean) {
+  draw(f:Frame, land:HTMLCanvasElement, figure:ReturnType<typeof basinAtlas>, fog:Shroud, reduced:boolean, clock:number) {
     const v=f.basin!, q=v.teams[0].squads[this.id-1]
     if(!q) return
     const g=this.g, p=q.banner?.planted!==undefined ? q : q.center
@@ -79,7 +85,7 @@ export class Front {
     for(const town of v.frontier?.towns??[])if(inView(town)){
       const sight=visibility(f,0,town)
       if(!sight)continue
-      const oath=sight===2?townOath(town,v.journey?.heart?.coronation?.kind):undefined
+      const oath=sight===2?townOath(town,v.journey?.heart?.coronation?.kind,!!v.journey?.opening):undefined
       const at=screen(town), art=frontierArt(town,f.tick,reduced||sight<2,oath)
       g.save()
       g.translate(at.x,at.y)
@@ -103,20 +109,48 @@ export class Front {
       g.save()
       g.translate(a.x,a.y)
       if(Math.cos(dir)<0)g.scale(-1,1)
-      g.drawImage(tex.source.resource,r.x,r.y,r.width,r.height,-32,-48,64,64)
+      g.drawImage(tex.source.resource,r.x,r.y,r.width,r.height,-r.width/2,-r.height*.75,r.width,r.height)
       g.restore()
     }
+    const j=v.journey
+    const specialists=[new Set<number>(),new Set<number>()]
+    for(const k of j?.diaspora?.members??[])if(k.soldier!==undefined&&k.side!==undefined)
+      specialists[k.side].add(k.soldier)
     for(const s of SIDES) {
       const team=v.teams[s]
-      for(const u of f.armies[s]) if(u.hp && u.kind && inView(u)) {
+      for(const [i,u] of f.armies[s].entries()) if(u.hp && u.kind && inView(u)&&!specialists[s].has(i)) {
         const move = !reduced && u.moving
-        const pose=u.swing?'cut':move ? f.tick%20<10?'walk':'stride' : 'idle'
-        body(u,figure(u.kind,s,false,pose,false,false,team.era,team),u.dir)
+        const frame=gait(u.kind,i+s*13,clock,move,reduced)
+        const pose=u.swing>0?(u.swing>.11?'cut':'follow'):move?(frame<4?'walk':'stride'):'idle'
+        body(u,figure(u.kind,s,false,pose,false,false,team.era,team,undefined,frame),u.dir)
       }
       const h=f.heroes[s]
       if(h.hp && inView(h))body(h,figure(h.kind??h.weapon??team.plan.weapon,s,!h.back,'idle',false,s===0,team.era,team),h.dir)
     }
-    for(const m of v.creatures)if(m.hp && inView(m))body(m,figure(m.kind,0,false,m.hit?'recoil':'idle',true),m.dir)
+    for(const group of [v.creatures,j?.militia,j?.afterlife?.allies])for(const m of group??[]){
+      if(!m.hp||!inView(m)||m.hybrid||visibility(f,0,m)!==2)continue
+      const heading=strideHeading(m)
+      if(m.undead){
+        const mark=m.undead,scale=deadScale(mark.role),art=deadFigure(mark.role,clock*.06,mark,m.id*7,reduced)
+        const a=screen(m),dir=mark.moving?heading??m.dir:m.dir
+        g.save()
+        g.translate(a.x,a.y)
+        g.scale(Math.cos(dir)<0?-scale:scale,scale)
+        g.drawImage(art,-art.width/2,-art.height*.75)
+        g.restore()
+        continue
+      }
+      const guard=m.militia,town=guard&&v.frontier?.towns[guard.town]
+      const kind=guard&&town?localTroop(town,guard.slot):m.kind
+      const moving=!reduced&&heading!==undefined,frame=gait(kind,m.id,clock,moving,reduced)
+      const pose=m.hit?'recoil':moving?(frame<4?'walk':'stride'):'idle'
+      body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame),m.dir)
+    }
+    g.save()
+    g.translate(left,top)
+    if(j?.diaspora)workshopUnits(g,f,clock*.06,reduced,u=>inView(u)&&visibility(f,0,u)===2)
+    if(j?.heart)wolfPaint(g,f,clock*.06,reduced)
+    g.restore()
     if(q.banner?.planted!==undefined)standard(g,{x:176+(q.site>=0?54:0),y:91},this.id,reduced?0:f.tick*16,true)
     drawStorm(g,f,0,left,top,1,reduced)
     fog.draw(g,f,0,left,top,1,1)

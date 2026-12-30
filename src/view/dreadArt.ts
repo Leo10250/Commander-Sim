@@ -9,7 +9,7 @@ const ash = '#1b1427',
   gold = '#ffb23e',
   white = '#fff0a8'
 export const giantScale = 2.38
-export const callerScale = 1.35
+export const callerScale = 1
 const legend = { '#': ash, d: shade, s: basalt, b: stone, h: edge, l: lava, g: gold, w: white }
 
 // All poses are cached in the 64px battlefield atlas, including the high

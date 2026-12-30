@@ -38,8 +38,8 @@ export function legionNews(f:Frame){
   if(e.kind==='heir')return [title(l),e.name+say(' carries the banner',' 举起军旗')]
   if(e.kind==='last')return [e.name+say(' holds the line',' 死守战线'),say('Protect your captain!','保护队长！')]
   if(e.kind==='teach')return [townName(f.basin!.frontier!.towns[e.town!]),say('Recruits learn your drills','新兵继承了军团战法')]
-  if(e.kind==='learn')return [drills()[e.drill!][0],say('P · New company drill','P · 习得军团战法')]
-  if(e.kind==='rise')return [e.name+say(' raised the banner',' 升起军旗'),f.basin!.teams[0].horn>=100?'R · '+call(l.first):say('P · Read the company record','P · 查看军团战史')]
+  if(e.kind==='learn')return [drills()[e.drill!][0],say('P · New legion drill','P · 习得军团战法')]
+  if(e.kind==='rise')return [e.name+say(' raised the banner',' 升起军旗'),f.basin!.teams[0].horn>=100?'R · '+call(l.first):say('P · Read the legion record','P · 查看军团战史')]
 }
 
 function companyScene(f:Frame,l:LegionView){
@@ -112,7 +112,7 @@ export function chronicle(f:Frame,l:LegionView){
     <p>${hand}</p>
     <p class="cry"><kbd>R</kbd> ${call(l.first)} · ${say('Full horn near the captain','号角充满后在队长身边使用')}</p>
     ${l.drills.map(d=>`<div class="stitch" data-drill="${d}">${icon(d)}<div><b>${lore[d][0]}</b><br>${lore[d][1]}</div></div>`).join('')}
-    <h4>${say('Company history','军团战史')}</h4>
+    <h4>${say('Legion history','军团战史')}</h4>
     ${story.map(s=>'<p>◆　'+s+'</p>').join('')}
   </div>`
 }

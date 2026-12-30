@@ -59,8 +59,13 @@ export function followContact(b: Basin, s: Side, q: Dispatch) {
   q.y = target.y
 }
 
-export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: Destination) {
+export type FieldGoal=Destination & {searching?:true}
+export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal) {
   const t = b.teams[s], units = b.units(s), h = b.game.heroes[s], tick = b.game.tick
+  if(goal.searching){
+    const search=b.journey?.conquest?.search
+    if(s!==0||!search||t.sightedAt!==undefined||dist2(goal,search)>1)return 'blocked' as const
+  }
   const requested = new Set(slots)
   const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t))
   if (!chosen.length) return 'empty' as const

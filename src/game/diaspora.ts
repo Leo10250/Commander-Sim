@@ -10,7 +10,11 @@ import { stream, travelFactor } from './atlas'
 import { Sorties, type Salvo } from './sorties'
 import { roadAhead } from './kingsRoad'
 import { volunteer, joinCompany } from './frontierRule'
+import { needs } from './wealth'
+import { coachTarget, hireTarget, previewLesson, receivingSquad, teacherRoute, teacherTarget, WORKSHOP_TICKS, workshopYard } from './workshop'
+import type { RoadEvent } from './roadRecord'
 import type { ArmyTrial } from './warTrial'
+export { invention } from './workshop'
 
 export type Craft='machine'|'dragon'|'alien'|'stone'|'storm'|'mirror'|'wolf'|'spirit'|'giant'
 export type Manifest={craft:Craft;leader?:string}
@@ -21,6 +25,8 @@ export const arms={
 } as const satisfies Record<string,Kind>
 export type Hybrid=keyof typeof arms
 export type Workshop={
+  unload?:Vec
+  destination?:number
   expedition?:{to:number;at:number;name:string;won?:number}
   mastery?:Partial<Record<Hybrid,number>>; origins?:Partial<Record<Hybrid,Craft>>
   town:number; crafts:Craft[]; unit:Hybrid; arrived:number; established:number; source?:number
@@ -30,6 +36,7 @@ export type Workshop={
 export type Caravan=Vec & {
   id:number; to:number; craft:Craft; from?:number; at:number; rescued:boolean; known:boolean
   hp:number; halt:number; dir:number; leader?:string; guided?:boolean; hit?:number
+  waiting?:boolean; held?:boolean; permission?:'rival'|'orcs'
 }
 export type Kin={
   resident?:Mob; march?:number; officer?:string; craft?:Craft; taughtAt?:number; rally?:number
@@ -44,29 +51,14 @@ export type DiasporaView={
 const point=(p:Vec,a:number,d:number)=>({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d})
 const copy=({x,y}:Vec)=>({x,y})
 const safe=(b:Basin,t:FrontierTown)=>!t.danger && !b.journey!.unliving.occupied(t)
-export function invention(t:FrontierTown,crafts:Craft[]):Hybrid{
-  const has=(k:Craft)=>crafts.includes(k),c=t.culture
-  // Two ways of life sometimes meet a third. Existing companies keep the
-  // equipment they shipped out with, even when their town changes course.
-  if(has('machine') && has('dragon'))return 'ironwing'
-  if(has('machine') && has('spirit'))return 'relic'
-  if(has('wolf') && has('storm'))return 'thunder'
-  const first=crafts[0]
-  if(first==='dragon')return c==='forge'?'ironwing':'skyaxe'
-  if(first==='giant')return c==='orchard'?'garden':'steam'
-  if(first==='spirit')return c==='orc'?'relic':'mercy'
-  if(first==='storm')return 'thunder'
-  if(first==='wolf')return 'ironwolf'
-  if(first==='mirror')return 'glass'
-  if(first==='alien')return c==='forge'?'bolt':'blink'
-  if(first==='stone')return c==='orchard'?'garden':'warden'
-  return c==='orc'?'steam':c==='raider'?'blink':'bolt'
-}
+const allegiance=(t:FrontierTown)=>t.orcs?'orcs':t.owner===1?'rival':undefined
+type LessonStep=Extract<RoadEvent,{kind:'lesson'}>['step']
 
 export class Diaspora {
   readonly view:DiasporaView={houses:[],wagons:[],members:[],salvos:[],links:0,discovered:false}
   readonly sorties:Sorties
   private serial=0
+  private offered=false
   private sources=new Set<number>()
   private captain=new WeakMap<Infantry,Manifest & {town:number;serial:number}>()
   private roster=new WeakMap<Infantry,Kin>()
@@ -111,7 +103,7 @@ export class Diaspora {
     const camp=road[Math.floor(roll()*road.length)]
     if(camp)this.send(point(camp,roll()*6.28,360),'alien',camp.id)
   }
-  send(p:Vec,craft:Craft,townId?:number,from?:number,leader?:string){
+  send(p:Vec,craft:Craft,townId?:number,from?:number,leader?:string,unique=false){
     const best=(t:FrontierTown)=>{
       const c=t.culture
       const fit=craft==='giant'||craft==='spirit'?c==='orchard':craft==='dragon'||craft==='machine'?c==='orc':
@@ -122,13 +114,38 @@ export class Diaspora {
     const to=this.towns[townId??-1]??this.towns.filter(t=>t.id!==from && !this.j.unliving.occupied(t))
       .sort((a,b)=>best(a)-best(b))[0]
     if(!to || this.view.wagons.length>=30)return
-    const prior=this.view.wagons.find(w=>w.to===to.id && w.craft===craft && dist2(p,w)<230**2)
+    const prior=!unique && this.view.wagons.find(w=>w.to===to.id && w.craft===craft && dist2(p,w)<230**2)
     if(prior)return prior
     const w:Caravan={...ground(this.b,copy(p)),id:++this.serial,to:to.id,from,craft,at:this.now,
-      rescued:false,known:!!this.local(p),hp:130,halt:0,dir:facing(p,to),leader}
+      rescued:false,known:!!this.local(p),hp:130,halt:0,dir:facing(p,to),
+      leader:leader??(this.j.opening?['Oren','Tess','Nima','Taro','Juno','Ivo','Bran','Leif'][(this.serial-1)%8]:undefined)}
     this.view.wagons.push(w)
     if(w.known)this.view.discovered=true
     return w
+  }
+  private news(step:LessonStep,w:Caravan,from=w.from){
+    const t=this.towns[w.to]
+    this.j.report({kind:'lesson',step,wagon:w.id,town:t.id,craft:w.craft,name:w.leader,from,
+      ...previewLesson(t,w.craft,this.house(t.id))})
+  }
+  // A survivor at the first safe square is an invitation, never a timed
+  // contract. She leaves only by the player's order and needs a real road.
+  private invitation(){
+    const o=this.j.opening
+    if(this.offered||o?.result!=='saved')return
+    const home=this.towns[o.town]
+    if(home.owner!==0||!safe(this.b,home))return
+    const forges=this.towns.filter(t=>t.culture==='forge'&&!this.j.unliving.occupied(t))
+    const score=(t:FrontierTown)=>{
+      const {hostile,role,known}=previewLesson(t,'dragon',this.house(t.id))
+      return (hostile?8:0)+(role!=='ironwing'?4:0)+(known?2:0)+(t.danger?1:0)
+    }
+    const to=forges.sort((a,b)=>score(a)-score(b)||dist2(a,home)-dist2(b,home))[0]
+    if(!to)return
+    const cart=this.send(point(home,2.7,90),'dragon',to.id,home===to?undefined:home.id,'Suri',true)
+    if(!cart)return
+    this.offered=cart.waiting=cart.known=this.view.discovered=true
+    this.news('offered',cart,home.id)
   }
   // The cargo belongs to the people who actually arrive. A second craft
   // can change future recruits, but veterans keep their old equipment.
@@ -150,28 +167,46 @@ export class Diaspora {
   private training(q:Workshop,kind:Hybrid):Craft{
     return q.origins?.[kind]??q.crafts[0]
   }
+  private teacher(q:Workshop,kind:Hybrid){
+    const craft=this.training(q,kind)
+    return q.routes?.find(r=>r.craft===craft)?.leader??(craft===q.crafts[0]?q.legacy:undefined)
+  }
   receive(t:FrontierTown,craft:Craft,leader?:string,from?:number,wagon?:number){
     let house=this.house(t.id)
     const route={craft,from,wagon,leader,at:this.now}
+    const cart=wagon===undefined?undefined:this.view.wagons.find(w=>w.id===wagon)
+    const seen=t.owner===0||this.local(t)||cart?.known
+    const lesson=previewLesson(t,craft,house)
+    if(seen&&(wagon!==undefined||!lesson.known))this.j.report({kind:'lesson',step:'arrived',
+      ...lesson,town:t.id,craft,name:leader,from,wagon})
     if(!house){
-      house={town:t.id,crafts:[craft],unit:invention(t,[craft]),arrived:this.now,established:0,
-        known:!!this.local(t)||t.owner===0,owner:t.owner,made:0,lessons:0,next:0,legacy:leader,routes:[route],taught:[]}
+      house={town:t.id,crafts:[craft],unit:lesson.role,arrived:this.now,established:0,
+        known:!!seen,owner:t.owner,made:0,lessons:0,next:0,legacy:leader,routes:[route],taught:[]}
       this.view.houses.push(house)
     }else{
-      if(leader)house.legacy=leader
-      if(house.crafts.includes(craft))return house
-      const oldCraft=house.crafts[0]
+      if(seen)house.known=true
+      if(lesson.known){
+        // The same lesson never resets training. A tracked wagon can still
+        // reach its destination and be traced back to this particular trip.
+        if(wagon!==undefined&&!house.routes!.some(r=>r.wagon===wagon))house.routes!.push(route)
+        return house
+      }
+      const oldCraft=this.training(house,house.unit)
       house.crafts.unshift(craft)
       house.routes!.push(route)
-      const next=invention(t,house.crafts)
-      if(house.unit===next)return house
-      if(house.established&&!house.taught!.includes(house.unit))house.taught!.push(house.unit)
+      house.legacy=leader
       house.origins??={}
       house.origins[house.unit]=oldCraft
+      const next=lesson.role
+      if(house.unit===next)return house
+      if(house.established&&!house.taught!.includes(house.unit))house.taught!.push(house.unit)
+      house.origins[next]=craft
       house.mastery??={}
       house.mastery[house.unit]=house.lessons
-      Object.assign(house,{unit:next,arrived:this.now,established:0,lessons:house.mastery[next]??0,made:0})
+      Object.assign(house,{unit:next,arrived:this.now,established:0,lessons:house.mastery[next]??0,
+        made:0,call:undefined})
     }
+    house.unload=cart&&copy(cart)
     this.sorties.emit(house.unit,'school',t,t,0,82,109,t.owner===0)
     if(house.known)this.note('arrived',t.id,house.unit)
     return house
@@ -183,27 +218,51 @@ export class Diaspora {
       if(!w.known)this.note('discovered',t.id)
       w.known=this.view.discovered=true
     }
-    if(this.now<w.halt)return true
+    if(w.waiting||this.now<w.halt)return true
     if(this.now%30===0){
-      const m=b.creatures.find(m=>m.hp && (m.undead?.role==='ghoul'||m.undead?.role==='revenant'||
+      const m=b.creatures.find(m=>m.hp && !m.undead?.ally && !m.militia?.friendly &&
+        (m.undead?.role==='ghoul'||m.undead?.role==='revenant'||
         m.hardware==='harvester'||m.kind==='wolf'||m.kind==='raider')&&dist2(m,w)<105**2)
       if(m){
         w.hp-=13
+        if(w.hp>0&&w.known&&(w.hit===undefined||this.now-w.hit>240))this.news('ambushed',w)
         w.hit=this.now
         if(w.known)this.note('ambush',t.id)
         this.sorties.emit('relic','strike',m,w,0,20,28,false)
         if(w.hp<=0){
-          if(w.known)this.note('lost',t.id)
+          if(w.known){
+            this.note('lost',t.id)
+            this.news('lost',w)
+          }
           this.j.unliving.remember(w,'builder')
           return false
         }
       }
     }
-    if(w.guided&&(!this.hero.hp||this.hero.back))w.guided=false
+    if(w.guided&&(!this.hero.hp||this.hero.back)){
+      w.guided=false
+      delete w.permission
+      this.news('diverted',w)
+    }
+    if(!w.guided&&w.rescued&&dist2(t,w)<177**2){
+      // Town flags settle a few ticks before the frontier rolls over. Do
+      // not let a preview of a friendly school silently arm its captors.
+      if(this.owner(t)!==t.owner)return true
+      const faction=allegiance(t)
+      if(this.j.unliving.occupied(t)||faction&&faction!==w.permission){
+        if(!w.held)this.news('held',w)
+        w.held=true
+        return true
+      }
+      delete w.held
+    }
     if(!w.guided && dist2(t,w)<107**2){
       if(this.j.unliving.occupied(t)){
         const refuge=this.towns.filter(q=>q.id!==t.id&&q.id!==w.from&&safe(b,q)).sort((a,c)=>dist2(w,a)-dist2(w,c))[0]
-        if(refuge)w.to=refuge.id
+        if(refuge){
+          w.to=refuge.id
+          if(w.known)this.news('diverted',w)
+        }
         return true
       }
       const house=this.receive(t,w.craft,w.leader,w.from,w.id)
@@ -237,7 +296,7 @@ export class Diaspora {
   }
   // Use the ordinary enlistment pipeline. The additional craft is tied
   // to this life and this squad, not to the next occupant of the slot.
-  enlist(u:Infantry,t:FrontierTown,force=false,kind?:Hybrid){
+  enlist(u:Infantry,t:FrontierTown,force=false,kind?:Hybrid,manual=false){
     const q=this.house(t.id)
     if(!q?.established || !force && (t.recruits%3!==2 || t.site>=0 && t.recruits<8))return
     if(this.member(u)||t.owner!==u.side||this.owner(t)!==u.side)return
@@ -245,39 +304,60 @@ export class Diaspora {
     const archive=q.taught?.filter(k=>k!==q.unit)
     const design=kind??(!force&&archive?.length&&q.made%3===1?archive[Math.floor(q.made/3)%archive.length]:q.unit)
     const resident=this.view.members.find(k=>k.town===t.id&&k.resident?.hp&&k.kind===design)
-    if(!resident&&!kind&&q.made>=2&&!this.j.nations?.outfit(t.id,design))return
+    const charged=!resident&&!kind&&q.made>=2
+    if(charged&&!this.j.nations?.outfit(t.id,design))return
     this.b.train(u,arms[design])
+    const door=workshopYard(t)
+    if(this.j.opening&&!kind){
+      // Start on the doorstep and let the ordinary formation take over.
+      // Keep the original muster point when the door is under attack.
+      for(const dx of [0,-26,26,-48,48]){
+        const p={x:door.x+dx,y:door.y+28}
+        this.b.constrain(p,u.side)
+        if(dist2(door,p)>64**2||!this.b.supply.clear(u.side,p))continue
+        if(this.b.navigation.separated(t,p,u.side))continue
+        const h=this.b.game.heroes[u.side]
+        if(h.hp&&dist2(p,h)<25**2||this.b.game.army.closest(u.side,p,18))continue
+        Object.assign(u,p)
+        break
+      }
+    }
+    const record=(k:Kin)=>{
+      q.made++
+      if(u.side===0){
+        this.note('trained',t.id,design)
+        if(!kind)this.j.report({kind:'hire',town:t.id,role:design,name:k.leader,craft:k.craft,
+          squad:u.group,cost:charged?needs[design]:undefined,auto:!manual})
+      }
+      return k
+    }
     if(resident?.resident){
       const m=resident.resident
       this.posts.delete(m.id)
       this.sorties.interrupt(resident)
       delete resident.resident
       u.hp=Math.max(1,Math.round(u.hp*m.hp/m.max))
-      Object.assign(resident,{soldier:u.slot,side:u.side,serial:u.serial})
+      Object.assign(resident,{soldier:u.slot,side:u.side,serial:u.serial,born:this.now})
       this.roster.set(u,resident)
       this.sorties.emit(design,'school',m,u,0,55,49,!u.side)
-      if(!u.side)this.note('trained',t.id,design)
-      q.made++
-      return resident
+      return record(resident)
     }
     const k:Kin={town:t.id,kind:design,soldier:u.slot,side:u.side,serial:u.serial,
       born:this.now,ready:this.now+20,honors:0,veteran:this.lessons(q,design)>=3,
-      craft:this.training(q,design),leader:q.legacy}
+      craft:this.training(q,design),leader:this.teacher(q,design)}
     this.roster.set(u,k)
     this.view.members.push(k)
-    q.made++
-    if(!u.side)this.note('trained',t.id,design)
-    this.sorties.emit(design,'school',t,u,0,55,49,!u.side)
-    return k
+    this.sorties.emit(design,'school',this.j.opening?door:t,u,0,55,49,!u.side)
+    return record(k)
   }
-  private recruit(t:FrontierTown){
+  private recruit(t:FrontierTown,manual=false){
     if(t.owner===-1||this.owner(t)!==t.owner)return
     if((this.house(t.id)?.made??0)>=2&&!this.j.nations?.canOutfit(t.id,this.house(t.id)!.unit))return
     const u=volunteer(this.b,t,t.owner)
     if(!u)return
     joinCompany(this.b,t,u)
     this.j.legion.enlist(u,t)
-    return this.enlist(u,t,true)
+    return this.enlist(u,t,true,undefined,manual)
   }
   // Free towns train a real guard too. Keep it out of the hostile list
   // until the player challenges the square, just like the local militia.
@@ -285,10 +365,10 @@ export class Diaspora {
     return this.view.members.flatMap(k=>k.town===id&&k.resident?.hp?[k.resident]:[])
   }
   private patrol(q:Workshop,t:FrontierTown){
-    const p=ground(this.b,point(t,2.4,113))
+    const p=ground(this.b,this.j.opening?point(workshopYard(t),1.57,36):point(t,2.4,113))
     const m:Mob={...p,id:60000+(++this.serial),kind:'guard',hybrid:q.unit,hp:173,max:173,dir:0,hit:0,mark:-1}
-    const k:Kin={resident:m,town:t.id,kind:q.unit,craft:q.crafts[0],born:this.now,ready:this.now+20,
-      honors:0,veteran:q.lessons>=3,leader:q.legacy}
+    const k:Kin={resident:m,town:t.id,kind:q.unit,craft:this.training(q,q.unit),born:this.now,ready:this.now+20,
+      honors:0,veteran:q.lessons>=3,leader:this.teacher(q,q.unit)}
     this.view.members.push(k)
     this.posts.set(m.id,k)
     this.sorties.emit(q.unit,'school',t,p,0,55,49,true)
@@ -313,7 +393,7 @@ export class Diaspora {
       ground(this.b,point(t,2.4*q.made,130)),q.unit==='skyaxe'||q.unit==='steam'?345:173)
     m.hybrid=q.unit
     const k:Kin={town:t.id,kind:q.unit,guard:m.id,born:this.now,ready:this.now+50,
-      honors:0,veteran:q.lessons>=3,leader:q.legacy,craft:q.crafts[0]}
+      honors:0,veteran:q.lessons>=3,leader:this.teacher(q,q.unit),craft:this.training(q,q.unit)}
     q.made++
     this.view.members.push(k)
     this.posts.set(m.id,k)
@@ -372,6 +452,11 @@ export class Diaspora {
   }
   private workshop(q:Workshop){
     const t=this.towns[q.town],j=this.j,b=this.b
+    // A teacher picks a road using current conditions, before fog hides
+    // distant fighting from the player. Recheck the offer on confirmation.
+    q.destination=t.owner===0&&q.established&&this.local(t,240)&&this.now>=(q.depart??0)
+      ?teacherRoute(this.towns,this.view.houses,t,q.crafts[0],town=>j.unliving.occupied(town))?.id
+      :undefined
     // The flag changes immediately. Frontier synchronizes town ownership
     // every six ticks, so pause both musters until they agree.
     if(this.owner(t)!==t.owner)return
@@ -391,11 +476,17 @@ export class Diaspora {
     if(t.owner===0)q.known=true
     if(q.known)this.view.discovered=true
     if(!safe(b,t))return
-    if(!q.established && this.now-q.arrived>=390){
+    if(!q.established && this.now-q.arrived>=WORKSHOP_TICKS){
+      delete q.unload
       q.established=this.now
       q.next=this.now+45
       this.sorties.emit(q.unit,'school',t,t,0,100,159,t.owner===0)
       if(this.local(t))this.note('trained',t.id,q.unit)
+      if(q.known){
+        const craft=this.training(q,q.unit), route=q.routes?.find(r=>r.craft===craft)
+        this.j.report({kind:'lesson',step:'ready',town:t.id,role:q.unit,name:this.teacher(q,q.unit),
+          craft,wagon:route?.wagon,from:route?.from,hostile:!!allegiance(t)})
+      }
     }
     if(!q.established)return
     if(q.crafts.includes('machine') && !this.view.armored && j.dragon.stage==='grown' &&
@@ -411,7 +502,10 @@ export class Diaspora {
     if(t.owner!==-1){
       // Keep the founding formation intact and let the new unit emerge
       // from home instead of refitting a volunteer somewhere else.
-      if(stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
+      // Until the crown can levy specialists the player hires them in
+      // person. A workshop changing craft mustn't grant a new free pair.
+      const hiring=t.owner===0 && j.opening && !j.founded
+      if(!hiring && stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
     }else if(t.site>=0&&t.owner===-1&&!t.orcs&&!q.made){
       this.patrol(q,t)
     }else if(t.owner===-1 && (t.orcs||t.culture==='raider') && q.made<3 &&
@@ -470,48 +564,59 @@ export class Diaspora {
       }
     }
   }
-  act(lead:boolean){
+  private direct(w:Caravan,t:FrontierTown,guiding:boolean){
+    const role=previewLesson(t,w.craft,this.house(t.id)).role
+    if(!w.rescued)w.hp=130
+    w.halt=w.guided&&!guiding?this.now+18:0
+    w.known=this.view.discovered=w.rescued=true
+    w.guided=guiding
+    w.to=t.id
+    delete w.waiting
+    delete w.held
+    w.permission=guiding?undefined:allegiance(t)
+    this.note(guiding?'guiding':'sent',w.to)
+    this.j.report({kind:'teacher',town:w.to,craft:w.craft,guiding,name:w.leader,wagon:w.id,role})
+    this.sorties.emit(role,'school',this.hero,w,0,42,45,true)
+  }
+  act(lead:boolean,target?:string){
     const h=this.hero,v=this.view,b=this.b,j=this.j
-    if(!h.hp||h.back||h.slot!==-1||j.harvest.flight!==undefined)return
+    const changed=()=>{if(target)j.report({kind:'changed'})}
+    if(!h.hp||h.back||h.slot!==-1||j.harvest.flight!==undefined||j.dragon.mounted||j.walking.aboard)return changed()
     const guide=v.wagons.find(w=>w.guided)
-    const w=v.wagons.filter(w=>this.local(w,132)).sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
     if(lead&&guide){
-      const dest=this.towns.filter(t=>this.local(t,200)&&t.id!==guide.from&&!j.unliving.occupied(t))
-        .sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
-      if(dest)guide.to=dest.id
-      guide.guided=false
-      guide.halt=this.now+18
-      this.note('sent',guide.to)
-      this.sorties.emit(invention(this.towns[guide.to],[guide.craft]),'school',h,guide,0,33,40,true)
-      return
+      const local=this.towns.filter(t=>this.local(t,200)&&t.id!==guide.from&&!j.unliving.occupied(t))
+        .sort((a,c)=>dist2(h,a)-dist2(h,c))
+      const choices=[...local,this.towns[guide.to]]
+      const dest=target?choices.find(t=>teacherTarget(guide,t,this.house(t.id))===target):choices[0]
+      if(!dest||j.unliving.occupied(dest)||this.owner(dest)!==dest.owner)return changed()
+      return this.direct(guide,dest,false)
     }
-    if(w){
-      if(!lead&&w.rescued)return
-      if(!w.rescued)w.hp=130
-      w.known=v.discovered=w.rescued=true
-      w.guided=lead
-      w.halt=0
-      this.note(lead?'guiding':'saved',w.to)
-      this.sorties.emit(invention(this.towns[w.to],[w.craft]),'school',h,w,0,42,45,true)
-      return
+    const wagon=!guide&&v.wagons.filter(w=>w.hp>0&&this.local(w,132)&&(!target||target===(lead?
+      'guilds:lead:'+w.id:teacherTarget(w,this.towns[w.to],this.house(w.to))))).sort((a,c)=>dist2(h,a)-dist2(h,c))[0]
+    if(wagon){
+      const dest=this.towns[wagon.to]
+      if(!lead&&(wagon.rescued&&!wagon.held||j.unliving.occupied(dest)||this.owner(dest)!==dest.owner))return changed()
+      return this.direct(wagon,dest,lead)
     }
     const q=v.houses.find(q=>this.local(this.towns[q.town],188)&&this.towns[q.town].owner===0)
-    if(!q?.established)return
+    if(!q?.established)return changed()
     const t=this.towns[q.town]
-    if(!safe(b,t)||this.owner(t)!==0)return
+    if(!safe(b,t)||this.owner(t)!==0)return changed()
     if(lead){
-      if(this.now<(q.depart??0))return
-      const coach=this.send(point(h,h.dir,60),q.crafts[0],undefined,q.town,q.legacy)
-      if(!coach)return
+      const to=teacherRoute(this.towns,v.houses,t,q.crafts[0],town=>j.unliving.occupied(town))
+      if(!to||this.now<(q.depart??0))return changed()
+      if(target&&target!==coachTarget(q,to,this.house(to.id)))return changed()
+      const coach=this.send(point(h,h.dir,60),q.crafts[0],to.id,q.town,q.legacy,true)
+      if(!coach)return changed()
       q.depart=this.now+1800
-      coach.guided=coach.rescued=coach.known=true
-      this.note('guiding',coach.to)
-      this.sorties.emit(q.unit,'school',t,coach,0,43,53,true)
+      this.direct(coach,to,true)
     }else if(this.now>=(q.call??0)){
-      if(!this.recruit(t)){this.note('full',t.id,q.unit);return}
+      if(target&&target!==hireTarget(q,receivingSquad(t,b.teams[0].squads)))return changed()
+      const recruit=this.recruit(t,true)
+      if(!recruit){this.note('full',t.id,q.unit);return changed()}
       q.call=this.now+780
       this.note('called',t.id,q.unit)
-    }
+    }else changed()
   }
   private company(){
     return this.view.members.filter(k=>{
@@ -627,6 +732,7 @@ export class Diaspora {
     const v=this.view
     if(v.salvos.length)v.salvos=v.salvos.filter(c=>this.now<c.at+c.wind+c.live)
     if(this.now%12===0){
+      this.invitation()
       this.inherit()
       for(const q of v.houses)this.workshop(q)
     }

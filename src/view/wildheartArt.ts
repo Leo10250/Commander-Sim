@@ -442,7 +442,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       const open = flight.open || age >= -14 && age < 26
       target.drawImage(dragon(friendly, flight.down?6:pose, open), -52, -72)
       if(friendly && !young && f.basin?.journey?.diaspora?.armored)emberArmor(target,reduced?0:f.tick)
-      if(friendly && !young)saddle(target,time,v!.temper,flight.mounted)
+      if(friendly && !young)saddle(target,time,v!.temper,flight.mounted,flight.scale,open)
       if(flight.down) {
         for(let i=0;i<3;i++){
           const t=time*.15+i*2*Math.PI/3

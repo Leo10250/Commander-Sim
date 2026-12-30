@@ -70,7 +70,7 @@ export class Armory {
             <div class="kit-tabs"></div></aside>
             <div class="kit-inventory"></div>
           </div>
-          <footer>${say('Personal finds equip immediately. Company finds stay here. Visit a captain to lend or recover a relic.','亲自找到的装备会自动穿戴。小队带回的物品存放在这里。可当面将神器托付给队长，或取回神器。')}</footer>
+          <footer>${say('Personal finds equip immediately. Squad finds stay here. Visit a captain to lend or recover a relic.','亲自找到的装备会自动穿戴。小队带回的物品存放在这里。可当面将神器托付给队长，或取回神器。')}</footer>
         </article>
       </section>`)
     this.panel=root.querySelector('#armory')!
@@ -140,14 +140,14 @@ export class Armory {
         latest.items.map(it=>`<div>${icon(it)}<span><b style="color:${light(it)}">${itemName(it)}</b><small>${description(it)}</small></span></div>`).join('')
       if(this.open)this.draw()
     }
-    this.notice.hidden=this.open || !latest || f.tick-latest.at>285 || latest.at===this.openedAt
+    this.notice.hidden=!!f.basin?.journey?.opening || this.open || !latest || f.tick-latest.at>285 || latest.at===this.openedAt
   }
 
   private handoff(r:Legacy){
     const f=this.f!,v=f.basin!.journey!.relic!
     const history=r.past.map(p=>p.holder==='enemy'?say('Rival army','敌军'):p.name||say('You','你'))
     const held=r.holder==='you'
-    if(!held)history.push(r.name||(r.holder==='courier'?say('Your company','你的小队'):say('Lost','失落')))
+    if(!held)history.push(r.name||(r.holder==='courier'?say('Your squad','你的小队'):say('Lost','失落')))
     if(r.tainted&&(held||r.holder==='ally'))history.push(say('Marked by the Unliving','亡者烙印'))
     const names=history.length?'<small class="kit-past">'+history.join('  →  ')+'</small>':''
     if(!held){
@@ -157,7 +157,7 @@ export class Armory {
     }
     const candidates=v.officers.filter(o=>!pieces(v).some(a=>a.serial===o.serial&&slotOf(a.id)===slotOf(r.id)))
     if(!candidates.length)return names
-    const copy=say('If the captain falls, you or a company can recover the relic.','若队长阵亡，可亲自或派小队找回神器。')
+    const copy=say('If the captain falls, you or a squad can recover the relic.','若队长阵亡，可亲自或派小队找回神器。')
     const risk=candidates.some(p=>p.companion)?say(' Companions lose automatic recovery while carrying it.',' 携带神器时，同伴阵亡将无法自动复活。'):''
     return '<div class="kit-loan">'+names+'<small>'+copy+risk+'</small>'+
       candidates.map(o=>'<button data-kit="give-'+r.id+'-'+o.serial+'">'+say('Entrust to ','托付给 ')+o.name+'</button>').join('')+'</div>'

@@ -1,7 +1,7 @@
 import type { Side } from '../game/model'
 import type { Attire } from './livery'
 import { barding, standard, uniform } from './regalia'
-import { colors, darks, lights, oval, rect, stamp, type Brush, type Pose } from './art'
+import { colors, darks, lights, oval, rect, stamp, type Brush, type Cloth, type Pose } from './art'
 
 const ink='#161730', ivory='#fff7cc', gold='#ffb13d', steel='#89acc7'
 const coats={
@@ -22,6 +22,12 @@ const coats={
 }
 
 type Beast=keyof typeof coats
+export type PackGear={coat:'silver'|'russet'|'snow';mail:boolean}
+const pelts={
+  silver:['#44587f','#98a7cb','#eef5ff'],
+  russet:['#663d4a','#bd7453','#ffe6bd'],
+  snow:['#527aab','#bcedff','#ffffff'],
+}
 function palette(id:Beast,s:Side,neutral:boolean,tier:number) {
   const [b,m,h,a]=coats[id]
   return {'#':ink,b,m,h,a,c:neutral?'#a64cb8':colors[s],d:neutral?'#553369':darks[s],
@@ -126,6 +132,23 @@ function rider(g:Brush,id:Beast,p:Paint,k:Motion){
   }
 }
 
+// A dragon changes size with age and equipment. Its rider stays at the
+// cavalry's pixel pitch, attached to the moving saddle.
+export function dragonPassenger(g:Brush,s:Side,frame:number,attack:boolean,scale:number,role:'knight'|'orc'|'hero'){
+  const p=palette('drakeKnight',s,false,0)
+  g.save()
+  const size=(role==='hero'?1.14:1)/scale
+  g.scale(size,size)
+  g.translate(3,-2)
+  rider(g,'drakeKnight',p,motion(attack?'cut':'idle',frame))
+  if(role==='hero')stamp(g,['#...#...#','wg.wgw.gw','wgggwgggw','.gggrggg.','.#######.'],-7,-20,p)
+  if(role==='orc')stamp(g,[
+    '.#..........#','.#f########f#','#gfggggggggfg#','.hff##ff##ffh.',
+    '..f#rr##rr#f..','..#ffhffhff#..','..#wf####fw#..','...#wwffww#...','....######....',
+  ],attack?-8:-10,-14,{...p,f:'#86ba4d',h:'#b7e85a'})
+  g.restore()
+}
+
 // Four phase-offset feet stay planted during the push-off half of a stride.
 function legs(g:Brush,p:Paint,k:Motion,span:number,y:number,width:number,hoof:boolean,leap=0) {
   for(const side of [-1,1])for(const end of [-1,1]){
@@ -144,7 +167,7 @@ function legs(g:Brush,p:Paint,k:Motion,span:number,y:number,width:number,hoof:bo
   }
 }
 
-function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side) {
+function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:PackGear) {
   const horse=id==='cavalry'||id==='horseBow'
   const drake=id==='drakeKnight', boar=id==='beast', cat=id==='ravager', hart=id==='regenerator'
   const huge=id==='behemoth',wolf=id==='wolf'||id==='wolfRider'
@@ -290,8 +313,16 @@ function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side) {
       }
     }
   }
+  if(pack){
+    // The collar and steel plates travel with the spine on every pose.
+    stamp(g,['.##..','.#g#.','.#l#.','.#c#.','#lc#.','#cd#.','#d#..','#g#..','.#...'],3,-6,p)
+    if(pack.mail)stamp(g,[
+      '.###########.','#uuussuuussg#','#gssgtgssgtg#','#ttttttttttt#',
+      '#usu#usu#usu#','#sss#sss#sss#','.tst.tst.tst.','..#...#...#..',
+    ],-10,-4,p)
+  }
   if(id==='wolf')return
-  stamp(g,['.###########.','#glllllclllg#','#lcccclccccd#','#cddccwccddd#','.#dcccwcccd#.','..##dcgcdd#..','....##cd##...','......##.....'],-10,-4,p)
+  if(!pack?.mail)stamp(g,['.###########.','#glllllclllg#','#lcccclccccd#','#cddccwccddd#','.#dcccwcccd#.','..##dcgcdd#..','....##cd##...','......##.....'],-10,-4,p)
   if(tier)barding(g,tier,s,-10,-6)
   if(drake)stamp(g,['..w...','.wgw..','#ggag#','.aga..','..a...'],-7,-4,p)
   if(horse||drake||id==='wolfRider'){
@@ -459,15 +490,17 @@ function brute(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side){
   if(tier)barding(g,tier,s,-11,-5)
 }
 
-export function beastArt(g:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number):boolean{
+export function beastArt(g:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth,pack?:PackGear):boolean{
   if(!Object.hasOwn(coats,id))return false
   const kind=id as Beast, tier=neutral?0:team?.gear??0
   const p=palette(kind,s,neutral,tier), k=motion(pose,frame)
+  if(cloth) { p.c=cloth.main; p.d=cloth.shade; p.l=cloth.highlight }
+  if(pack) [p.b,p.m,p.h]=pelts[pack.coat]
   g.save()
   if(id==='swarm')brood(g,p,k)
   else if(id==='spitter')viper(g,p,k)
   else if(id==='mutant'||id==='troll'||id==='titan')brute(g,kind,p,k,tier,s)
-  else quadruped(g,kind,p,k,tier,s)
+  else quadruped(g,kind,p,k,tier,s,pack)
   g.restore()
   if(!neutral && (id==='troll'||id==='titan'||id==='behemoth'||id==='beast')){
     standard(g,s,era,uniform(team),id==='beast'?-16:-22,id==='titan'?-41:id==='troll'?-35:id==='beast'?-25:-33)

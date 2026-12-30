@@ -32,5 +32,6 @@ export type UnlivingView={
   bells:Bell[]; graves:Grave[]; allies:Dead[]; cues:RiteCue[]; crown:CrownView
   king?:number; anchor?:number; anchorKnown:boolean; returns:number; rebirth?:number
   relic?:Vec; choice?:number; target?:number; hunt?:Vec
+  moon?:import('./bloodMoon').MoonView
   discovered:boolean; procession?:number; blood?:number; last?:{kind:string;at:number;name?:string}
 }

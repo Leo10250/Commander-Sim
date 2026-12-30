@@ -169,7 +169,10 @@ export class Vesper {
     }
     const wounds=this.previous-m.hp
     this.previous=m.hp
-    if(wounds>0)this.chase=Math.max(this.chase,now+340)
+    // On a living road other hunters can wound Vesper before the player
+    // even sees her. Don't send her across the map to punish a stranger.
+    if(wounds>0 && (!b.journey?.opening || now<this.chase || dist2(h,m)<700**2))
+      this.chase=Math.max(this.chase,now+340)
     if(now<this.grounded)return
     this.brittle=Math.max(0,this.brittle-.55)+wounds
     if(this.brittle>=195 || !b.wild.free(m))return this.interrupt()

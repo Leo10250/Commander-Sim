@@ -23,6 +23,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
   const heading=(title:string,note:string)=>'<div class="trade-heading"><b>'+title+'</b><div>'+note+'</div></div>'
   const cash=j.founded?say('Treasury · ','国库 · ')+c.coins+say(c.coins===1?' coin':' coins',' 金币'):say('The Wealth of Nations','国富论')
   let html=heading(cash,j.founded?say('One charter attracts merchants. One patrol guards a route.','特许一城招揽商人，派一队骑兵护卫商路。'):
+    j.opening?say('Press F beside a merchant to escort them. Stay close until they deliver their goods.','在商人旁按 F 接下护送委托，随行直到交货。'):
     say('Meet merchants on the road. Press Enter beside a caravan to sign on.','在商队旁按回车，接下护送委托。'))
   const incoming=wagons.filter(w=>w.cargo&&w.load&&(visibility(f,0,w)===2||towns[w.to].owner===0||w.blue&&j.hoard.found.includes('glacier')))
   const blue=v.frost.convoy
@@ -43,7 +44,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
   const markets=v.princes.markets.filter(p=>p.known||known(p))
   const sites=v.rush.sites.filter(s=>s.known||known(s))
   if(!j.founded&&j.relic?.bow.holder==='you'&&!v.stores.some(q=>q.teacher!==undefined))
-    html+=ship(say('Winterglass','冰川长弓'),say('Teach an orchard fletcher with Enter. You keep the bow.','在果园村按回车传授冰箭技艺。你会保留长弓。'))
+    html+=ship(say('Winterglass','冰川长弓'),say(`Teach an orchard fletcher with ${j.opening?'F':'Enter'}. You keep the bow.`,`在果园村按${j.opening?' F ':'回车'}传授冰箭技艺。你会保留长弓。`))
   if(!open.length&&!markets.length&&!merchants.length&&!sites.length&&!blue)
     html+=ship(say('A blank chart','未绘制的商路'),say('Follow a wagon to discover its home. Local goods, workshops and markets appear here as you explore.','跟随马车寻找其故乡。探索各地，发现特产、工坊与集市。'))
   for(const t of open){

@@ -758,7 +758,7 @@ export class Construction {
       t = b.teams[s]
     site.owner = s
     site.raisedAt = b.game.tick
-    if (!b.game.soloGrowth && town(site) && site.name !== 'keep') site.prosperity = 0
+    if (!b.frontier && town(site) && site.name !== 'keep') site.prosperity = 0
     delete site.evacuation
     b.expeditions.village(site, s)
     this.safety.captured(i, s)

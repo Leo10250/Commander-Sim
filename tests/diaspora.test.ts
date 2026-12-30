@@ -193,10 +193,13 @@ test('The seventh and eighth discoveries still reach the journal',()=>{
 
 test('A free forge produces an actual Warden before conquest. Only a challenge makes it hostile',()=>{
   const {b,w,v,j,h,towns,step}=field()
-  const t=towns.find(t=>t.site===4)!
+  // In this world refugees teach the western forge wolf craft at tick
+  // 420, before its first stone guard leaves the workshop.
+  const t=towns.find(t=>t.site===5)!
   w.receive(t,'stone')
   step(452)
   const k=v.members.find(k=>k.town===t.id&&k.resident)!
+  assert.equal(k.kind,'warden')
   const guard=k.resident!
   assert.ok(guard&&!b.creatures.includes(guard)&&!w.guarded(t))
   assert.ok(j.stand.defenders(t.id).includes(guard))

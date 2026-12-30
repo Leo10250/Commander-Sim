@@ -76,6 +76,7 @@ export function squadMarkup() {
 }
 export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
+  if ('searching' in q && q.searching)return say('Market road','集市之路')
   const city=f.basin?.frontier?.towns.find(p=>dist2(q,p)<118**2)
   if(city)return townName(city)
   if (!visibility(f, s, q)) return say('Uncharted', '未知区域')

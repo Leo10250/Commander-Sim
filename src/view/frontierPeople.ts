@@ -1,6 +1,7 @@
 import { Rectangle, Texture } from 'pixi.js'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import type { FrontierWagon } from '../game/frontier'
+import { TILT } from '../game/model'
 
 const p = {
   k: '#302338', b: '#7d412c', m: '#bd673a', t: '#edaa53', y: '#ffe289',
@@ -17,7 +18,7 @@ const aprons = {
   orc: ['#945847', '#f5ad45', '#cf4a36', '#a5d65f'],
 }
 export type Job = keyof typeof aprons
-type Pose = 'walk' | 'loaded' | 'work' | 'flee' | 'greet'
+type Pose = 'walk' | 'loaded' | 'work' | 'flee' | 'greet' | 'idle'
 const fruit = [
   '..ll.l...', '.krlryk..', 'kyryryyk.', 'ktttttttk', '.kmbmbmk.', '.kttmttk.', '..kkkkk..',
 ]
@@ -30,75 +31,115 @@ export function shaft(g: Brush, x: number, y: number, dx: number, dy: number, co
     rect(g, d ? p.k : color, x + dx * i / n - d, y + dy * i / n - d, 1 + 2 * d, 1 + 2 * d)
 }
 
-function person(g: Brush, job: Job, pose: Pose, frame: number) {
+const rhythm = [0, 1, 2, 1, 0, -1, -2, -1]
+
+// Trade clothes leave the face and tools visible. Boots, shoulders and hands
+// use the same grid and eight-step gait as a soldier on the road.
+export function person(g: Brush, job: Job, pose: Pose|'fly', frame: number, tool?: 'pick'|'push') {
   const [coat, trim, cap, skin] = aprons[job]
-  const pal = { ...p, c: coat, h: trim, a: cap, f: skin }
-  const flight = pose === 'flee', work = pose === 'work'
-  const walking = flight || pose === 'walk' || pose === 'loaded'
-  const step = walking ? (frame & 1 ? -1 : flight ? 3 : 1) : 0
-  oval(g, soil, 0, 0, 7, 2)
-  rect(g, p.k, -3 - step, -3, 3, 4)
-  rect(g, p.k, 1 + step, -3, 3, 4)
-  const lean = flight || work && frame === 2 ? 2 : 0
-  const dip = walking ? -(frame & 1) : work ? [0, -1, 1, 1][frame] : 0
-  g.translate(lean, dip)
-  if (flight) stamp(g, ['h.hhhhhh.', '.hcchcchh', '....ccccc'], -11, -9, pal)
-  stamp(g, [
-    '..kkkkk..', '.khhhcck.', 'khchhcchk', 'kfccchcfk', 'kkmbymbkk', '.kchhhck.', '.kkkkkkk.',
-  ], -4, -9, pal)
-  // Work clothes tell the trades apart on the walk back, hands empty.
-  stamp(g, [
-    '..kkkkkk..', '.kbaaaaak.', 'kbaaaaaaak', 'kbbfffffk.', 'kbfkfkwfk.', '.kbfffffk.', '..kkkkkk..',
-  ], -4, -14, pal)
-  if (job === 'baker') {
-    stamp(g,['..kkk..kkk..','.kwwwkkwwwk.','kwiwwwwwwwwk','kwiiwwwwwiwk','.kiiiiiiik.','.kwwwwwwwk.','..kkkkkkk..'],-5,-19,p)
-    rect(g,p.w,-1,-7,4,3)
-  } else if (job === 'farmer') {
-    stamp(g, ['....kkkkk....', '...kyaaaak...', '..kyaaaaatk..', 'kkkbbbbbbbkkk', 'kyyyyyyyyyyyk', '.kkkkkkkkkkk.'], -6, -17, pal)
-  } else if (job === 'smith') {
-    stamp(g, ['kmbbbbbbbk', 'kkbbmybbk.', '.kkbbbkk..'], -3, -9, p)
-    rect(g, p.i, -3, -12, 7, 1)
-    stamp(g,['.kkkkkkkk.','kssiiiiisk','ksskkkkssk','kkgykkgykk'],-4,-15,p)
-    if(work && frame===2)for(const x of [8,12,15])rect(g,p.y,x,x===12?-10:-7,1,2)
-  } else if (job === 'orc') {
-    stamp(g, ['kk..w..w.', '.lfkwwwwk', '..kffffk.'], -4, -10, pal)
-    rect(g, p.y, -2, -15, 2, 3)
-    stamp(g,['wk...kw','kwkkkwk','.krrrk.'],-4,-16,p)
-  } else if (job==='logger') {
-    stamp(g,['....kkk....','..kkrrrkk..','.krrrrrrrk.','krtrtrtrtrk','.kkkkkkkkk.'],-5,-17,p)
-    stamp(g,['kbbkkbbk','kbbffbbk','.kbbbbk.','..kbbk..'],-3,-9,p)
-  } else if (job==='porter') {
-    stamp(g,['..kkkk.','.kyyyyk','ktttttk','kbttbtk','kbttbtk','ktttttk','.kkkkk.'],-8,-10,p)
-    rect(g,p.i,-4,-13,8,1)
-  } else {
-    stamp(g, ['..kkkkk..', '.kaaaahkk', 'kahaaaaak', 'kaakkkk..', 'kak......'], -5, -15, pal)
+  const ink = '#191630', i = frame & 7
+  const pal = { ...p, k: ink, c: coat, h: trim, a: cap, f: skin, d: '#462939', e: '#cc6a43', g: '#f7a536' }
+  const draw = (rows: string[], x: number, y: number) => stamp(g, rows, x, y, pal)
+  const fleeing = pose === 'flee', working = pose === 'work'
+  const walking = fleeing || pose === 'walk' || pose === 'loaded'
+  const stride = walking ? rhythm[i] * (fleeing ? 2 : 1) : 0
+  const lean = fleeing ? 2 : working ? [0,-1,-1,0,2,2,1,0][i] : 0
+  const lift = working ? [0,-1,-2,-1,1,1,0,0][i] :
+    walking ? (i % 4 === 2 ? -1 : 0) : i === 5 || i === 6 ? 1 : 0
+  g.save()
+  if (pose !== 'fly') oval(g, '#14223557', 0, 0, 9, 3)
+  for (const side of [-1, 1]) {
+    const x = side * (3+stride)
+    const step = walking && i!==0 && Math.sign(rhythm[(i+2)%8])===side ? (fleeing ? 3 : 2) : 0
+    shaft(g, side*2, -5, x-side*2, 4-step, coat)
+    rect(g, ink, x-2, -2-step, 6, 3)
+    rect(g, pal.b, x-1, -2-step, 4, 2)
+    rect(g, pal.t, x+1, -2-step, 2, 1)
   }
-  if (flight) {
-    stamp(g, ['..yy...', '.ktkk..', 'kyyttk.', 'kyttmtk', '.kkkkk.'], -6, -8, p)
-    rect(g, p.k, 4, -9, 4, 3)
-    rect(g, skin, 5, -9, 2, 2)
-  } else if (work) {
-    // The handle traces an arc. At impact its head lands on the block.
-    const dx = [3, -1, 7, 6][frame], dy = [-6, -8, 2, -1][frame]
-    shaft(g, 4, -6, dx, dy, p.t)
-    const head = job === 'logger' || job === 'orc'
-      ? ['...kk.', '.kkwik', 'ksswik', '.kkwik', '...kk.']
-      : ['.kkkkk.', 'kiwwwik', 'kissssk', '.kkkkk.']
-    stamp(g, head, 1 + dx, -8 + dy, p)
-    rect(g, p.k, 2, -8, 4, 4)
-    rect(g, skin, 3, -7, 2, 2)
+  g.translate(lean, lift)
+  if (fleeing) draw(['k...kkkkkkkkk','kkkhhhhccccck','..kcccccchhhk','...kkkkkkkkkk'], -16, -12+rhythm[i])
+  if (job === 'porter') draw([
+    '..kkkkkk.', '.kyyyytkk', 'ktttttmtk', 'kmmbbmbbk', 'kmtmtmtbk',
+    'kmtmtmtbk', 'kbbbybbbk', 'kmttmtmbk', 'kbmmmmbbk', '.kkkkkkk.',
+  ], -12, -13)
+  draw([
+    '..kkkkkkkkkk.', '.khhhhcchhhck', 'khhhccwcccbbk', 'khcccyyccbbck', 'kcccbhhccbbck',
+    '.kbbbyybbbck.', '.kcccyycccbdk', 'kchhccccccbbk', '.kkkkkkkkkkk.',
+  ], -6, -12)
+  if (job === 'smith' || job === 'baker') draw([
+    'kk...kk.', 'kakkkaak', 'kaaaaadk', 'kaaaaddk', 'kaaaaddk', 'kdaaaadk', '.kkkkkk.',
+  ], -3,-11)
+  draw([
+    '...kkkkkkkk..','..kbbmmmmmbk.','.kbbmmmmmmmbk','kdbbbbbbfffbk',
+    'kdbbbffffffkk','kdbffkffkffk.','kdfffkffkffk.','.kbbfffffefk.',
+    '..kbbfffffk..','...kkkkkkk...',
+  ], -6,-20)
+  if (job === 'baker') {
+    draw(['..kkk.kkkk.kkk..','.kwwwkwwwwkwwwk.','kwwwwwwwwwwwwwik','kiwwwwwwwwwwwiik',
+      '.kiwwiwwwwiwiik.','..kiiiiiiiiiik..','..kwwwwwwwwwik..','...kkkkkkkkkk...'], -8,-25)
+  } else if (job === 'farmer') {
+    draw(['......kkkkkk.....','....kkyyyyytk....','...kyyyyyyyttk...','...kbbbbbbbbbkk..',
+      '.kkttttttttttttk.','kyyyyyyyyyyyytttk','.kkkkkkkkkkkkkkk.'], -8,-23)
+  } else if (job === 'smith') {
+    draw(['.kkkkkkkkkkk.', 'kssiiiiiiiisk', 'kskkkkkkkkksk','kkgwykikgywkk','..kkk...kkk..'], -6,-21)
+    if (tool) draw(['....kkkkkkk...', '..kkyywytttk..', '.kyyyywyttttk.', 'kyyyyywytttttk',
+      'kyyyyyyyyyyyykk','kkkkkkkkkkkkkkk'], -7,-23)
+    draw(['kmbb....bbk','kbmmmbbmmbk','.kbmmmmmbk.','..kkbbbkk..','....kkk....'], -5,-13)
+  } else if (job === 'orc') {
+    draw(['kk...........kk','kfk.........kfk','.kfffkkkkkfffk.', '..kffkrrrkffk..',
+      '..kfwfffffwfk..','..kfwwfffwwfk..','...kffffffkk...', '....kkkkkk.....'], -7,-17)
+    draw(['...kkkkkkkk...','.kkahhhhhaakk.','kaaakggkaaaaak','.kkkkkkkkkkkk.'], -6,-21)
+  } else if (job === 'logger') {
+    draw(['....kkkkkk....','..kkrtrrrrkk..','.krtrrrrtrrrk.','krtrtrtrtrtrrk','krrrrrrrrrrrbk','.kkkkkkkkkkkk.'], -7,-22)
+    draw(['kbbk.....kk','kbbbfbbfbbk','.kbbmmmbbk.','..kbbbbbk..','...kkkkk...'], -5,-13)
+  } else if (job === 'porter') {
+    draw(['...kkkkkkkk..','..kaaaaaaaak.','.kyaaaaaaaaak','kaaakkkkkkkkk','kak..........','kk...........'], -6,-21)
+  } else {
+    draw(['.....kkkkkk..','...kkaaaaaak.','..kaaaaaaaahk','.kaaaahhhhhhk','kaaaakkkkkkkk',
+      'kaahk........','kaak.........','kak..........','.k...........'], -7,-21)
+  }
+
+  const hand = (x:number,y:number) => {
+    rect(g, ink, x-2, y-2, 5, 5)
+    rect(g, skin, x-1, y-1, 3, 3)
+    rect(g, pal.y, x-1, y-1, 2, 1)
+  }
+  if (working) {
+    const x = [5,6,5,7,7,7,6,5][i], y = [-8,-10,-13,-12,-7,-7,-7,-8][i]
+    const dx = [6,3,-4,4,7,7,7,6][i], dy = [-6,-10,-14,-10,0,0,-2,-5][i]
+    shaft(g, x, y, dx, dy, p.t)
+    if (tool === 'pick') draw([
+      '....kkkkk....','..kkiwwwikk..','.kisssssssik.','kikkkktkkkkik','kk....k....kk',
+    ], x+dx-6, y+dy-2)
+    else draw(job === 'logger' || job === 'orc'
+      ? ['...kkk.', '.kkiwik', 'kssiwik', '.kkiwik', '...kkk.']
+      : ['.kkkkkk.', 'kiwwwwik', 'kssssssk', '.kkkkkk.'], x+dx-3, y+dy-2)
+    hand(x,y)
+    if (i === 4 && job === 'smith') for (const x of [9,13,17]) rect(g, p.y, x, x===13?-13:-10, 1, 2)
+  } else if (tool === 'push') {
+    shaft(g, -4, -9, 11, 1-lift, coat)
+    hand(8,-8-lift)
   } else if (pose === 'loaded') {
     if (job === 'logger' || job === 'porter')
-      stamp(g, ['.kkkkkkkkkkkkkk.', 'kyttbbttttbbtyyk', 'kmmmbbmmmmbbmymk', 'kbbbkbbbbbkbbbtk', '.kkkkkkkkkkkkkk.'], -5, -7, p)
+      stamp(g, ['.kkkkkkkkkkkkkk.', 'kyttbbttttbbtyyk', 'kmmmbbmmmmbbmymk', 'kbbbkbbbbbkbbbtk', '.kkkkkkkkkkkkkk.'], -5, -9, p)
     else if (job === 'farmer')
-      stamp(g, ['.yy....y.', '..tyy.yty', '..yttyty.', '...yttt..', '...kbkk..', '...tym...'], 0, -10, p)
-    else stamp(g, fruit, 0, -9, p)
-    rect(g, skin, -1, -6, 3, 2)
+      draw(['.yy....y.', '..tyy.yty', '..yttyty.', '...yttt..', '...kbkk..', '...tym...'], 1, -12)
+    else stamp(g, fruit, 1, -11, p)
+    hand(0,-6)
   } else if (pose === 'greet') {
-    const lift = frame & 1
-    rect(g, p.k, 3, -8 - lift, 4, 4)
-    rect(g, skin, 4, -7 - lift, 2, 2)
+    const y = -12+rhythm[i]
+    shaft(g, 5, -9, 4, y+9, coat)
+    hand(9,y)
+  } else {
+    const x = -4-stride, y = -6-Math.abs(stride)
+    shaft(g,-5,-10,x+5,y+10,coat)
+    hand(x,y)
+    if (fleeing) {
+      shaft(g,4,-10,4,2-stride,coat)
+      hand(8,-8-stride)
+    }
   }
+  g.restore()
 }
 
 function workstand(g: Brush, forge: boolean) {
@@ -121,68 +162,122 @@ function hen(g:Brush,i:number) {
   stamp(g,['.rrr..','.kwkr.','.kwwyy','..ww..'],1,peck?-5:-9,p)
 }
 
-export function horse(g: Brush, frame: number, view: number) {
-  oval(g, soil, 0, 0, view ? 8 : 14, 3)
-  const bob = frame & 1
-  for (const i of [-1, 1]) for (const near of [-1, 1]) {
-    const step = near * i * [3, 0, -3, 0][frame]
-    const lift = (frame === 1 && near === i) || (frame === 3 && near !== i)
-    const x = view ? i * 3 : i * 7 + near
-    const toe = x + (view ? 0 : step), y = (lift ? -2 : 0) + (view && near < 0 ? -4 : 0)
-    shaft(g, x, -9, toe - x, y + 8, near > 0 ? p.m : p.b)
-    rect(g, p.k, toe - 1, y - 1, 4, 2)
-  }
-  g.translate(0, -bob)
-  if (view) {
-    stamp(g, [
-      '...kkkkkkk...', '..kbmttttmk..', '.kbtttyyttmk.', 'kbmmtmtmmtmmk', 'kbmmmmbbmmmbk',
-      'kbmmbbbbmmmbk', 'kbbmmbbbbmbbk', '.kbmbmbbmbbk.', '..kkkkkkkkk..',
-    ], -6, -16, p)
-    if (view < 0) {
-      stamp(g, ['kk....kk', 'ktkkkkmk', 'kbbbbbmk', '.kkkkkk.'], -3, -20, p)
-      stamp(g, ['.kkkk.', '.kbbk.', '.kbbk.', '.kbkk.', 'kbbk..', 'kkk...'], -2 + bob, -11, p)
-    } else {
-      stamp(g, [
-        'kk.....kk', 'kmkkkkkmk', 'kbbbtbbbk', '.kmwywmk.', '.kwkykwk.',
-        '.kmwywmk.', '..kyyyk..', '.kwiwiwk.', '..kkkkk..',
-      ], -4, -20, p)
-    }
-    return
-  }
-  stamp(g, ['...kkkkkk.', '..kbbbbbbk', '.kbbkkkbbk', 'kbbk......', 'kbk.......', 'kbk.......', 'kk........'], -16 - bob, -14, p)
-  stamp(g, [
-    '.................kkkk.', '..kkkkkkkkk....kkbtmk.', '.ktttyttmmmkkkkbbtmk..',
-    'kmtmmmmmmmtmmbbbtmmk..', 'kmtmmmmmmmtmmbmttmmk..', 'kmmmmmmmmmtmmmtmwmmk..',
-    'kbmmmmmmmmmbmbbmwmbk..', 'kbbmmmmbbbbybbmtmbk...', '.kbmbbbbkbbbkbbmbk....',
-    '.kkk.kkkkkkk.kkkk.....',
-  ], -10, -16, p)
-  stamp(g, [
-    '..kk..kk.....', '..kmkkmk.....', '.kbbtttmkk...', 'kbbmtkwytmk..', 'kbbmmkmyyykk.',
-    'kbbmbmwwwwwwk', '.kbmyykwkwkwk', '.kmbykk.kkkk.', '.kmtyk.......', 'kmtmk........',
-  ], 4, -21 + (frame === 0 ? 1 : 0), p)
-  rect(g, p.y, 0, -10, 8, 1)
+// A four-spoke wheel looks the same after any quarter turn. Advance it
+// three quarters per gait cycle so the hooves and wheel track the same road.
+export function teamPose(dir: number, travel: number, moving: boolean, elephant = false) {
+  const dx = Math.cos(dir), dy = Math.sin(dir)
+  const angle = Math.atan2(dy * TILT, dx)
+  const view = Math.abs(dx) < .52 ? Math.sign(dy) : 0
+  const reach = elephant ? (view ? 36 : 49) : view ? 29 : 42
+  const stride = moving ? Math.floor(travel * 8 / (9 * Math.PI)) & 7 : 8
+  return { view, flip: !view && dx < 0, stride, angle, hx: reach * Math.cos(angle), hy: reach * Math.sin(angle) }
 }
 
-function wheel(g: Brush, x: number, y: number, frame: number) {
+// Four-frame scenes and portraits still use the original entry point.
+export function horse(g: Brush, frame: number, view: number) {
+  draftHorse(g, frame ? frame * 2 : 8, view)
+}
+
+export function draftHorse(g: Brush, stride: number, view: number) {
+  const still = stride === 8
+  const bob = still ? 0 : [1,0,0,1][stride & 3]
+  const sway = still ? 0 : Math.round(2 * Math.sin(stride * Math.PI / 4))
+  oval(g, soil, 0, 0, view ? 9 : 16, 3)
+  // Opposite diagonals share a beat. The planted hoof travels back with
+  // the ground, then folds under the knee on the return stroke.
+  for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    const phase = (stride + (side === end ? 4 : 0)) & 7
+    const step = still ? end * 1.5 : [7,4,0,-4,-7,-5,-1,4][phase]
+    const lift = still ? 0 : [0,0,0,0,0,3,5,3][phase]
+    const near = view ? end === view : side > 0
+    const hip = view ? side * (near ? 3 : 6) : end * 7 + side
+    const toe = hip + (view ? 0 : step)
+    const ground = (near ? 0 : view ? -4 : -1) + (view ? view * step * .32 : 0)
+    const y = ground - lift
+    const knee = hip + (view ? 0 : step * .48 + (end > 0 ? 1 + lift * .58 : -1))
+    const color = near ? p.m : p.b
+    shaft(g, hip, -12 - bob, knee - hip, 5 - lift * .6, color)
+    shaft(g, knee, -7 - lift * .6 - bob, toe - knee, y + 6 + lift * .6 + bob, color)
+    rect(g, p.k, toe - 1, y - 2, 4, 3)
+    rect(g, near ? p.t : p.m, toe, y - 2, 2, 1)
+  }
+  g.save()
+  g.translate(0, -bob)
+  if (view) {
+    oval(g, p.k, 0, -13, 8, 8)
+    oval(g, p.b, 0, -13, 7, 7)
+    oval(g, p.m, 0, -15, 7, 5)
+    rect(g, p.t, -5, -18, 10, 2)
+    rect(g, p.k, -7, -12, 15, 3)
+    rect(g, p.y, -6, -11, 13, 1)
+    if (view < 0) {
+      stamp(g, ['kk.......kk','ktk.kkk.kmk','kmmkbbbkmmk','.kmbbbbbmk.','.kbbbbbbbk.',
+        '.kkbbmbbkk.','..kbmmmbk..','..kkbmbkk..','...kkbkk...'], -5, -26, p)
+      shaft(g, 0, -12, sway, 7, p.b)
+      rect(g, p.k, sway - 1, -6, 3, 3)
+    } else {
+      stamp(g, ['kk.......kk','ktk.kkk.ktk','kmmkbbbkmmk','.kbbbtbbbk.','.kmttyttmk.',
+        '.kwkmtmkwk.','.kmmmtmmmk.','..kmyyymk..','..kyyyyyk..','..kwwwwwk..','..kwkbkwk..','...kkkkk...'], -5, -26 + bob, p)
+    }
+  } else {
+    shaft(g, -8, -15, -7, 1, p.b)
+    shaft(g, -15, -14, -5, 6 + sway, p.b)
+    rect(g, p.b, -19, -10 + sway, 3, 3)
+    oval(g, p.k, 0, -13, 12, 7)
+    oval(g, p.b, 0, -13, 11, 6)
+    oval(g, p.m, 0, -14, 11, 5)
+    oval(g, p.t, -6, -17, 4, 1)
+    shaft(g, 6, -13, 4, -10, p.m)
+    for(let i=0;i<5;i++) shaft(g, 4+i, -17, 4, -7, i<2?p.b:i===4?p.t:p.m)
+    stamp(g, ['...kk..k.......','..ktkktmk......','..ktmtmtkk.....','.kbmtttmtmkk...',
+      'kbmmmwkmmtmtk..','kbbmmkkymyymtk.','kbbmmmbyyymmmmk','.kbmmmbkbywwwkk',
+      '..kmmmk.kbwkwk.','...kmk...kkkk..'], 8, -30 + (still ? 1 : bob), p)
+    // Padded breast collar and the bright brass buckle on the near trace.
+    shaft(g, 5, -18, 3, 9, p.b)
+    shaft(g, -9, -11, 17, -1, p.t)
+    rect(g, p.k, 4, -14, 5, 5)
+    rect(g, p.y, 5, -13, 3, 3)
+    rect(g, p.w, 6, -13, 2, 1)
+    shaft(g, 8, -12, 9, -10 + (still ? 1 : bob), p.y)
+  }
+  g.restore()
+}
+
+function wheel(g: Brush, x: number, frame: number) {
+  const y = -6
   oval(g, p.k, x, y, 6, 6)
   oval(g, p.t, x, y, 5, 5)
   oval(g, p.b, x, y, 4, 4)
   for (let i = 0; i < 4; i++) {
-    const a = (i + frame / 4) * Math.PI / 2
+    const a = (i + frame * 3 / 8) * Math.PI / 2
     for (let j = 2; j <= 4; j++)
       rect(g, p.y, x + j * Math.cos(a), y + j * Math.sin(a), 1, 1)
   }
   oval(g, p.k, x, y, 2, 2)
-  rect(g, p.i, x - 1, y - 1, 2, 2)
+  rect(g, p.i, x - 1, y - 1, 3, 2)
+  rect(g, p.w, x, y - 1, 1, 1)
 }
 
-export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number, loaded = true) {
+export function seated(g: Brush, job: Job, x: number, y: number, frame: number, scale = 1) {
+  g.save()
+  g.translate(x, y)
+  g.scale(scale, scale)
+  g.beginPath()
+  g.rect(-12, -23, 24, 23)
+  g.clip()
+  g.translate(0, 8)
+  person(g, job, 'idle', frame & 7)
+  g.restore()
+}
+
+export const wagonScale=1.32
+export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view: number, loaded = true, driver:Job|false='grocer') {
   const trade = kind === 'trade', torn = kind === 'refugees'
   const tarp = torn ? '#c29279' : '#fff1bd'
   const width = view ? 21 : 31, x = -Math.floor(width / 2)
   oval(g, soil, 0, 0, -x + 4, 4)
   g.save()
-  g.translate(0, -(frame & 1))
+  g.translate(0, -(frame % 4 === 2 ? 1 : 0))
   rect(g, p.k, x, -17, width, 10)
   rect(g, p.b, x + 1, -16, width - 2, 7)
   if (!trade) {
@@ -194,20 +289,13 @@ export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view
     rect(g, torn ? p.b : p.t, cx - 6, -26, 2, 11)
     if (torn) rect(g, p.b, cx - 4, -23, 3, 3)
     // A passenger peeks through the opening of the tilt.
-    stamp(g, ['.kkkkk.', 'kyyyytk', 'kfkfkfk', '.kfffk.', 'kllkllk', 'kfffffk'], cx + (view ? -3 : 1), -22, p)
-    if (!view) stamp(g, ['.kkkkk.', 'krrrffk', 'krfkffk', '.kfffk.', '..kffk.'], -12, -19, p)
+    if(view<=0)seated(g, 'baker', cx + (view ? 0 : 2), -13, frame+2, 1/wagonScale)
   } else if (loaded) {
     stamp(g, ['.kkkkkkkk.', 'kytttttttk', 'kmybbbybmk', 'kbmybybmmk', 'kmbbybbtmk', 'kttytyttmk', 'kkkkkkkkkk'], x + 1, -21, p)
     stamp(g, fruit, x + 2, -26, p)
     stamp(g, ['..kk....', '.kyykk..', 'kyyttyk.', 'ktyyyytk', 'ktttttmk', 'kkkkkkkk'], x + 10, -20, p)
   }
-  if (view >= 0) {
-    const cx = view ? 3 : 8
-    stamp(g, [
-      '..kkkkkk..', '.kyyyyyyk.', 'kytttttttk', '.kffkfkfk.', '.kbfffffk.', '..kbbbkk..',
-      '.kllbbllk.', 'klllklllfk', 'kkkkkkkkkk',
-    ], cx - 3, -24, p)
-  }
+  if (view >= 0 && driver) seated(g, driver, view ? 3 : 9, -13, frame, 1/wagonScale)
   rect(g, p.k, x - 1, -13, width + 2, 8)
   rect(g, p.t, x, -12, width, 2)
   rect(g, p.m, x, -10, width, 2)
@@ -217,9 +305,10 @@ export function wagon(g: Brush, kind: FrontierWagon['kind'], frame: number, view
   if (view) {
     for (const i of [-1, 1]) {
       rect(g, p.k, i * 11 - 2, -13, 5, 14)
-      for (let j = 0; j < 3; j++) rect(g, p.t, i * 11 - 1, -12 + (j * 4 + frame) % 12, 3, 1)
+      rect(g, p.b, i * 11 - 1, -12, 3, 12)
+      for (let j = 0; j < 3; j++) rect(g, p.t, i * 11 - 1, -12 + (j * 4 + 8 + view * frame) % 12, 3, 1)
     }
-  } else for (const i of [-9, 9]) wheel(g, i, -5, frame)
+  } else for (const i of [-9, 9]) wheel(g, i, frame)
 }
 
 function wheelRuts(g: Brush, v: number) {
@@ -240,7 +329,7 @@ function wheelRuts(g: Brush, v: number) {
 // One shared nearest-neighbour sheet, with (24,36) at each actor's feet.
 // Use a second anchor at the cell centre for roads and harness beams.
 export function peopleAtlas() {
-  const size = 48, cols = 16
+  const size = 48, cols = 23
   const sheet = canvas(size * cols, size * cols)
   const source = Texture.from(sheet.canvas).source
   source.scaleMode = 'nearest'
@@ -248,6 +337,9 @@ export function peopleAtlas() {
   function cell(paint: (g: Brush) => void, pivot = 36) {
     const x = n % cols * size, y = Math.floor(n++ / cols) * size
     sheet.save()
+    sheet.beginPath()
+    sheet.rect(x, y, size, size)
+    sheet.clip()
     sheet.translate(x + size / 2, y + pivot)
     paint(sheet)
     sheet.restore()
@@ -257,20 +349,20 @@ export function peopleAtlas() {
     [0, 1, 2, 3].map(i => cell(g => draw(g, i)))
   const poses = new Map<Job, Record<Pose, Texture[]>>()
   for (const job of Object.keys(aprons) as Job[]) {
+    const cycle = (pose:Pose) => Array.from({length:8}, (_,i) => cell(g => person(g, job, pose, i)))
     poses.set(job, {
-      walk: frames((g, i) => person(g, job, 'walk', i)),
-      loaded: frames((g, i) => person(g, job, 'loaded', i)),
-      work: frames((g, i) => person(g, job, 'work', i)),
-      flee: frames((g, i) => person(g, job, 'flee', i)),
-      greet: frames((g, i) => person(g, job, 'greet', i)),
+      walk: cycle('walk'), idle: cycle('idle'), loaded: cycle('loaded'),
+      work: cycle('work'), flee: cycle('flee'), greet: cycle('greet'),
     })
   }
+  const trot = (paint:(g:Brush,i:number)=>void) =>
+    Array.from({length:9},(_,i)=>cell(g=>paint(g,i)))
   const teams = [-1, 0, 1].map(view => ({
-    horse: frames((g, i) => horse(g, i, view)),
-    trade: frames((g, i) => wagon(g, 'trade', i, view)),
-    empty: frames((g, i) => wagon(g, 'trade', i, view, false)),
-    settlers: frames((g, i) => wagon(g, 'settlers', i, view)),
-    refugees: frames((g, i) => wagon(g, 'refugees', i, view)),
+    horse: trot((g, i) => draftHorse(g, i, view)),
+    trade: trot((g, i) => wagon(g, 'trade', i, view)),
+    empty: trot((g, i) => wagon(g, 'trade', i, view, false)),
+    settlers: trot((g, i) => wagon(g, 'settlers', i, view)),
+    refugees: trot((g, i) => wagon(g, 'refugees', i, view)),
   }))
   const table = {
     actor: (job: Job, pose: Pose, i: number) => poses.get(job)![pose][i],

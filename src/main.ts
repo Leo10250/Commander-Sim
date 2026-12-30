@@ -19,6 +19,7 @@ import './compact.css'
 import './view/lineage.css'
 import './view/planning.css'
 import './view/kingdom.css'
+import './view/workshops.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
@@ -28,7 +29,7 @@ import { preview } from './view/insight'
 import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
-import {worldTrial} from './game/worldTrial'
+import {campaignTrial,worldTrial} from './game/worldTrial'
 import {encounter} from './view/worldRelics'
 import {chosen,heartTrial} from './game/heart'
 import {wealthTrial} from './game/wealth'
@@ -43,6 +44,7 @@ import { Sound } from './sound'
 import { guidance, imminent } from './view/guidance'
 import { Hud } from './view/hud'
 import { Command } from './view/command'
+import { AdventureHud } from './view/adventure'
 import type { World } from './view/world'
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
@@ -132,7 +134,7 @@ const active = () =>
   (!room || linked === 'connected')
 const command = new Command(hudRoot, (open,live) => {
   if(open) {
-    if (!active() || decision || room || !growth) return false
+    if (!active() || decision || road.open || room || !growth) return false
     hud.overview?.close()
     hud.finds?.close()
     hud.skills?.close()
@@ -155,14 +157,46 @@ const command = new Command(hudRoot, (open,live) => {
     sound.thunder()
   } else sound.click()
 })
+const road = new AdventureHud(hudRoot, open=>{
+  if (open) {
+    if (!active() || decision || room || command.open || command.paths?.open || command.realm?.active) return false
+    hud.overview?.close()
+    hud.skills?.close()
+    hud.supply?.close()
+    hud.finds?.close()
+    library.close()
+    controls.releaseField()
+  }
+  if(active()) engineMessage({type:'pause',paused:open})
+  sound.click()
+  return true
+}, action=>{
+  if (!active() || room || decision || !frame?.basin?.journey?.opening) return
+  command.close()
+  if(action.id==='command')command.launch()
+  else if(action.id==='towns')road.towns(true)
+  else if(action.id==='office')hud.office?.show(action.town!==undefined&&action.town>=0?action.town:undefined,'build')
+  else if(action.track)command.paths?.followTownLead(action.track)
+  else if (action.id==='gear') kitPress('toggle')
+  else if (action.id==='journal' || action.id==='trade'||action.id==='workshops') {
+    command.paths?.show()
+    if (action.id==='trade') command.paths?.key('KeyW')
+    if (action.id==='workshops') command.paths?.key('KeyA')
+  } else if (action.message) engineMessage(action.message)
+  else if (action.pickup) controls.action({interact:true,expect:action.pickup})
+})
 const controls = new Controls(field, {
-  active: () => active() && !decision && !command.open && !command.realm?.active && !command.paths?.open,
-  planning: () => (!!decision || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
+  active: () => active() && !decision && !road.open && !command.open && !command.realm?.active && !command.paths?.open,
+  planning: () => (!!decision || road.open || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
   counting: () => stage === 'game' && !!countdownAt,
   auto: () => settings.auto,
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
+    if(road.open) {
+      if(!repeat)road.key(key)
+      return true
+    }
     if(command.paths?.open) {
       if(!repeat)command.paths.key(key)
       return true
@@ -172,6 +206,10 @@ const controls = new Controls(field, {
       return true
     }
     if(command.open) {
+      if(key==='KeyB'&&frame?.basin?.journey?.opening){
+        if(!repeat){command.close();road.towns(true)}
+        return true
+      }
       command.key(key,repeat)
       return true
     }
@@ -194,56 +232,58 @@ const controls = new Controls(field, {
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
     }
-    if((key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
+    const adventure = !!frame?.basin?.journey?.opening
+    if(adventure && key==='KeyF' && !hud.overview?.open && (repeat || road.interact(!review())))return true
+    if(!adventure && !hud.overview?.open && (key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
       if(!repeat&&!hud.skills?.key(key))engineMessage({type:'barter',round})
       return true
     }
     const posting=frame?.basin?.journey?.posting
-    if(key==='KeyF'&&!room&&posting?.offer&&(backwards||posting.trial)){
+    if(!adventure&&key==='KeyF'&&!room&&posting?.offer&&(backwards||posting.trial)){
       if(!repeat)engineMessage({type:'watch',round})
       return true
     }
-    if(key==='KeyF'&&!room&&frame?.basin&&winch(frame.heroes[0],frame.basin)&&encounter(frame)!=='relic'){
+    if(!adventure&&key==='KeyF'&&!room&&frame?.basin&&winch(frame.heroes[0],frame.basin)&&encounter(frame)!=='relic'){
       if(!repeat)engineMessage({type:'crossing',round})
       return true
     }
-    if(key==='KeyF'&&!room&&frame?.basin?.journey&&!frame.basin.journey.ready){
+    if(!adventure&&key==='KeyF'&&!room&&frame?.basin?.journey&&!frame.basin.journey.ready){
       const action=encounter(frame)
       if(action){
         if(!repeat)engineMessage({type:'encounter',round,action})
         return true
       }
     }
-    if(!room && frame?.basin?.journey?.diaspora && /^(Digit|Numpad)[90]$/.test(key)){
+    if(!adventure && !room && frame?.basin?.journey?.diaspora && /^(Digit|Numpad)[90]$/.test(key)){
       if(!repeat)engineMessage({type:'guilds',round,lead:key.endsWith('0')})
       return true
     }
-    if(!room && frame?.basin?.journey?.forgotten && /^(Digit|Numpad)8$/.test(key)){
+    if(!adventure && !room && frame?.basin?.journey?.forgotten && /^(Digit|Numpad)8$/.test(key)){
       if(!repeat)engineMessage({type:'gods',round})
       return true
     }
     const harvest=frame?.basin?.journey?.harvest
-    if(!room && harvest && /^(Digit|Numpad)[67]$/.test(key)){
+    if(!adventure && !room && harvest && /^(Digit|Numpad)[67]$/.test(key)){
       if(!repeat)engineMessage({type:'harvest',round,order:key.endsWith('7')})
       return true
     }
     const walk=frame?.basin?.journey?.walking
-    if (!room && !backwards && frame && walk?.hp && /^(Digit|Numpad)[45]$/.test(key) &&
+    if (!adventure && !room && !backwards && frame && walk?.hp && /^(Digit|Numpad)[45]$/.test(key) &&
         (walk.aboard || (walk.roaming && key.endsWith('5')) || dist2(walk,frame.heroes[0])<152**2)){
       if(!repeat)engineMessage({type:'citadel',round,alt:key.endsWith('5')})
       return true
     }
     const dead=frame?.basin?.journey?.afterlife
-    // Shift keeps the original Hold / Charge shortcuts available under the Crown.
-    if (!room && !backwards && dead && (dead.crown.stage||dead.choice!==undefined) && /^(Digit|Numpad)[23]$/.test(key)){
+    // In the adventure, 1–4 always give army orders. Trials retain their original bindings.
+    if (!adventure && !room && !backwards && dead && (dead.crown.stage||dead.choice!==undefined) && /^(Digit|Numpad)[23]$/.test(key)){
       if(!repeat)engineMessage({type:'rite',round,mercy:key.endsWith('3')})
       return true
     }
-    if (key==='KeyG' && frame?.basin?.journey?.challenge!==undefined && !room) {
+    if (!adventure && key==='KeyG' && frame?.basin?.journey?.challenge!==undefined && !room) {
       if(!repeat)engineMessage({type:'challenge',round})
       return true
     }
-    if (key==='KeyY' && frame?.basin?.journey?.dragon.stage==='grown' && !room) {
+    if (!adventure && key==='KeyY' && frame?.basin?.journey?.dragon.stage==='grown' && !room) {
       if(!repeat)engineMessage({type:'ride',round})
       return true
     }
@@ -294,7 +334,7 @@ const controls = new Controls(field, {
     }
     return false
   },
-  closePanels:()=>{command.close();closeDecision();hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
+  closePanels:()=>{road.close();command.close();closeDecision();hud.overview?.close();hud.office?.close();hud.finds?.close();library.close()},
   skillKey:key=>hud.skills?.key(key)??false,
   closeSkills:()=>hud.skills?.close(),
   supply:()=>hud.supply?.toggle(),
@@ -382,7 +422,7 @@ function edit() {
 }
 function review() {
   const j=frame?.basin?.journey
-  if (frame && j?.ready) {
+  if (frame && j?.ready && !j.opening) {
     // Releasing F at another banner must never switch the oath.
     const banner=j.town===j.seat && j.heart && chosen(j.heart.delegates,frame.heroes[0])
     return { action:'rally' as const, target:banner?kindIndex[banner.kind]:-1, raised:0, serial:0 }
@@ -508,10 +548,12 @@ function toggle(id: keyof menu.Settings) {
 }
 
 function rebuildHud() {
+  road.close()
   closeDecision()
   command.close()
   hud.build(side, size, !room)
   command.mount(!room && !!growth)
+  road.mount()
   if (!room && growth) {
     if(hud.armory)hud.armory.bestow=(id,serial)=>engineMessage({type:'bestow',round,id,serial})
     hud.wear=(slot,item)=>engineMessage({type:'equip',round,slot,item})
@@ -523,6 +565,7 @@ function rebuildHud() {
   if (frame) {
     hud.render(frame, room?.ping ?? 0, settings.auto)
     command.update(frame)
+    road.update(frame,command.paths?.tracked)
   }
 }
 
@@ -615,6 +658,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
+  road.update(f,command.paths?.tracked)
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   sound.frame(f, side)
   if (f.outcome !== null) {
@@ -718,6 +762,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
       scenario: {
         plans: [plan, room ? opponentPlan : bot],
         adventure: !room && growth && !drill ? true : undefined,
+        opening: !room && growth && !drill && (!trial||trial==='teacher'||trial==='council'||trial==='glass'||campaignTrial(trial)) ? true : undefined,
         growth,
         seed, drill: room || drill==='intro' || drill==='crisis' ? undefined : drill,
         crisis: !room && drill==='crisis' ? true : undefined,
@@ -748,7 +793,9 @@ async function begin() {
       draw()
       return
     }
-    run(size, round + 1, room ? 3000 : 1300, growth)
+    // Adventures show actionable prompts on the first frame. A hidden
+    // countdown here swallowed the first F or Tab on a fast load.
+    run(size, round + 1, room ? 3000 : growth && !drill ? 0 : 1300, growth)
   } catch {
     fail('graphics')
   }

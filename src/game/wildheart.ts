@@ -45,6 +45,7 @@ function roost(b: Basin, crown: Vec) {
       y: Math.round(clamp(start.y + d * Math.sin(a), 375, FIELD.height - 375)),
     }
     const clearance = Math.min(1, dist2(p, start) / 1540 ** 2, dist2(p, crown) / 1560 ** 2,
+      b.journey?.opening ? dist2(p,b.game.heroes[0]) / 1030 ** 2 : 1,
       ...CAMPS.map(q => dist2(p, q) / 1010 ** 2), ...occupied.map(q => dist2(p, q) / 555 ** 2))
     const score = clearance - (inWoods(p) ? .08 : 0)
     if (score > best) { choice = p; best = score }

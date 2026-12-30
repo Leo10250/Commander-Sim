@@ -1,6 +1,6 @@
 import { clamp, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
-import { oval, rect, type Brush } from './art'
+import { canvas, oval, rect, type Brush } from './art'
 import { deadKing, ranger } from './regaliaArt'
 import { walkingCity } from './walkingCity'
 import { brokenShell, dragon, egg, warming } from './wildheartArt'
@@ -31,10 +31,23 @@ function scatter(g: Brush, age: number, radius: number, colors: string[], count:
   g.restore()
 }
 
-// The visor and cloak split into strips along the old sprite's pixel rows.
+// The crown has fallen to the ground. Keep Nyx in her hood and capture
+// the archer's own recoil pose once for the strips below.
+let fallenRanger: HTMLCanvasElement | undefined
+function nyx() {
+  if (!fallenRanger) {
+    const g = canvas(48,32)
+    g.translate(24,27)
+    ranger(g,{dir:0,moving:false,time:0,quiet:true,pose:'recoil'})
+    fallenRanger = g.canvas
+  }
+  return fallenRanger
+}
+
+// The visor and cloak split into strips along the live sprite's pixel rows.
 // The cut edge ignites, then the split pieces drift apart in the updraft.
 function dissolve(g: Brush, age: number, king: boolean) {
-  const sprite=king?deadKing():ranger(), scale=king?2.46:2
+  const sprite=king?deadKing():nyx(), scale=king?2.46:1
   const color=king?'#b17cff':'#ff5074', light=king?'#61fffa':gold
   const fall=unit(age/.32)
   oval(g,'#1e132b7c',0,1,king?27:16,5)
@@ -43,11 +56,11 @@ function dissolve(g: Brush, age: number, king: boolean) {
     g.translate(-12*fall,king?-6:0)
     g.rotate(-.25*fall)
     g.scale(scale,scale)
-    const half=sprite.width/2
+    const half=sprite.width/2, feet=king?sprite.height:27
     for(let i=0;i<sprite.height;i+=2){
       const t=unit((age-.18-i*.012)/.64)
       if(t===1)continue
-      const x=t*(Math.sin(i*19)*17+7), y=(i-sprite.height)*(1-.46*fall)-t*t*39
+      const x=t*(Math.sin(i*19)*17+7), y=(i-feet)*(1-.46*fall)-t*t*39
       const h=Math.min(2,sprite.height-i)
       g.save()
       g.globalAlpha*=1-t

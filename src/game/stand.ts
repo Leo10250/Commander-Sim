@@ -95,7 +95,7 @@ export class Stand {
     }
     const patrol:Traveller[]=[],folk=b.frontier!.view.folk
     // The same residents go back to patrolling after a successful defense.
-    if(folk)for(const u of folk)if(u.hp && !u.name && u.home===t.id){
+    if(folk)for(const u of folk)if(u.hp && !u.name && !u.posted && u.home===t.id){
       patrol.push({...u})
       u.hp=0
     }

@@ -6,6 +6,7 @@ import type { FrontierTown } from './frontier'
 import { HERO_HP, dist2, foe, type Side } from './model'
 import { baseLimit, paidSlot } from './muster'
 import { wildPlaces, wildRecruits } from './wilderness'
+import { receivingSquad } from './workshop'
 
 export const specialty = {
   orchard: 'healer', forge: 'knight', raider: 'outrider', orc: 'giant',
@@ -43,13 +44,25 @@ export function volunteer(b: Basin, town: FrontierTown, s: Side) {
 // away, the next volunteers march to the commander's army instead.
 export function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
   const squads = b.teams[u.side].squads
-  const index = squads.findIndex(q => q && !q.scout && q.mission !== 'return' &&
-    dist2(q, town) < 118 ** 2 && dist2(q.center, town) < 175 ** 2)
-  if (index < 0) return
-  const q = squads[index]!
-  u.group = index + 1
+  const group = receivingSquad(town, squads)
+  if (!group) return
+  const q = squads[group - 1]!
+  u.group = group
   q.start++
   q.left++
+}
+
+// A town's first volunteer joins once. The ownership counter resets on
+// capture, but liberating the same square mustn't grant another recruit.
+function recordVolunteer(b: Basin, town: FrontierTown, u: Infantry) {
+  const j = b.journey
+  if (!j?.opening || u.side !== 0) return
+  if (j.founded) {
+    if (!j.guilds.member(u)) j.report({kind:'levy', town:town.id, role:u.kind, squad:u.group})
+    return
+  }
+  j.opening.pledgedVolunteers.add(town.id)
+  j.report({kind:'volunteer', town:town.id, role:u.kind, squad:u.group})
 }
 
 function recruit(b: Basin, town: FrontierTown, s: Side) {
@@ -58,7 +71,7 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
   const company=j && town.site>=0 && s===0
     ? town.culture==='forge'?legion:['healer','pike','archer','archer'] as const : undefined
   const forming=company && town.recruits<company.length
-  const wave = forming ? 1 : !town.recruits || town.rank >= 3 ? 2 : 1
+  const wave = forming || (j?.opening && !s) ? 1 : !town.recruits || town.rank >= 3 ? 2 : 1
   for (let i = 0; i < wave; i++) {
     // Ordinary villages can still outfit a local foot soldier. Captured
     // camps and stockades wait for a vacancy instead of changing veterans.
@@ -76,6 +89,7 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
       j?.war.enlist(u,town.wild,town.recruits)
     }
     j?.legion.enlist(u,town)
+    if (fresh) recordVolunteer(b, town, fresh)
     town.recruits++
     town.enlisted = b.game.tick
   }
@@ -109,13 +123,20 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
   for (const town of towns) {
     if (town.owner === -1 || town.population <= 0) continue
     if (tick % 180 === 0) defend(b, town, town.owner)
-    const interval = (24 - town.rank * 3) * 60
+    const opening = town.owner === 0 && b.journey?.opening
+    if (opening && !b.journey!.founded && opening.pledgedVolunteers.has(town.id)) continue
+    const interval = ((opening ? 38 : 24) - town.rank * 3) * 60
+    // One volunteer makes the pledge personal. The rest stay to defend
+    // and work until coronation, then join on the town's normal clock.
+    if (opening && town.recruits && (!b.journey!.founded ||
+        tick - Math.max(town.enlisted, b.journey!.foundedAt) < interval)) continue
     if (town.owner === 0 && town.wild >= 0) {
       const wild = b.wilderness[town.wild]
       if (wild.trained < wildRecruits(wildPlaces()[town.wild].kind)) {
         const u = wild.claim === -1 && b.safe(town, 0) && b.wild.frontier.depart(b, town.wild)
         if (u) {
           joinCompany(b, town, u)
+          recordVolunteer(b, town, u)
           town.recruits++
           town.enlisted = tick
         }
@@ -126,7 +147,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
       if (b.wandering(0) || tick - town.changed < interval) continue
     }
     const volunteers=b.journey && town.site>=0 && town.owner===0 ? town.culture==='forge'?legion.length:4 : 2
-    if(volunteers>2 && town.recruits<volunteers){
+    if(!opening && volunteers>2 && town.recruits<volunteers){
       if(!town.danger && (!town.enlisted || tick-town.enlisted>=12))recruit(b,town,town.owner)
       continue
     }

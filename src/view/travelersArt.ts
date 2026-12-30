@@ -3,6 +3,7 @@ import {dist2,TILT,type Vec,type Frame} from '../game/model'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
 import {stamp,oval,rect,type Brush} from './art'
+import {npc} from './npcArt'
 
 const ink='#201a32',cream='#fff6c5',gold='#ffbd47',rust='#a44a33',mint='#8bffdc',stone='#8480a5'
 const {round,sin,cos,PI}=Math
@@ -49,8 +50,8 @@ export function travelersHint(f:Frame){
   const u=v.parties.find(p=>visibility(f,0,p)===2&&dist2(h,p)<460**2)
   if(!u)return
   if(u.pact!==undefined&&f.tick-u.pact<190)return [name(u)+say(' · Sworn ally',' · 盟友'),
-    u.gift?(u.name==='Yara'?say('A wolf rider joins your company','一名狼骑兵加入了队伍'):say('A knight joins your company','一名骑士加入了队伍')):
-      say('This company will ride to your aid','危急时，他们将前来救援')]
+    u.gift?(u.name==='Yara'?say('A wolf rider joins your party','一名狼骑兵加入了队伍'):say('A knight joins your party','一名骑士加入了队伍')):
+      say('This squad will ride to your aid','危急时，他们将前来救援')]
   if(u.raised!==undefined&&f.tick-u.raised<250)
     return [title(u),u.name==='Yara'?say('The refugees raise a wolf lodge','难民建起了狼舍'):say('Garrick opens a school for defenders','加里克创立了守卫学堂')]
   if(u.duty==='help')return [name(u),say('Riding to your rescue','正在赶来救援')]
@@ -66,63 +67,55 @@ function label(g:Brush,p:Vec,y:number,text:string,c:string){
   g.fillStyle=c;g.fillText(text,0,0)
   g.restore()
 }
-const horse=[
-  '..................k..k..','.................kgkkgk.','................kgwwggk.',
-  '...kkkkkkkkkkkkkgfffgkk.','..kwwwwwwwwwwwkgfkwffgk.','.kfwgggbgbgggkgfffffffkk',
-  '.kfggbbbbbbbgkgfffkkggpk','kfkgbbgwwgbbgkgpppk.kkkk','kpkgbbgwwgbbgkgppk......',
-  'kpkggbbbbbbbggppk.......','kk.kggggggggpppk........','...kkppkkkkppkk.........']
-const wolf=[
+// The relief on the monument stays rigid. All living riders use the
+// party's mounted sprites, including the escorts who can switch sides.
+const bronzeWolf=[
   '..................k..k....','k................kwkkwk...','kwk.............kwwwwwk...',
   '.kwkk..........kwllwwwk...','..kwwkkkkkkkkkkwllwkllkk..','...kwwllwwwwwwwllwllllwwkk',
   '....kllbbwbbwbbggwwwwwwkkk','....kbbddbbdbbdsgsgllkk...','....kddllddddddllwwsk.....',
   '....kkkddkkkkkkddwkk......','.......kk......kkk........']
-const hood=[
+const bronzeQueen=[
   '..k.......k..','.kbkk...kkbk.','.klwbkkkbwlk.','..kwwllwwwk..','..kwbbbbbwk..',
   '..kblglglbk..','..kfffffffk..','..kfkfffkfk..','.kkpfffffpkk.','.klbbbgbbblk.',
   '.kbllgggllbk.','..kbbblbbbk..','..kkgggggkk..','..kbk...kbk..']
-const helm=[
-  '.kkggggkk....','kggggggggk...','krkkkggggk...','kk.kkkkkkk...','..khwwwwhhk..',
-  '.khhhghhhhsk.','.khhhghhhhsk.','.kgggggggggk.','.kshkkkkkkhk.','.kshkwwkwwhk.',
-  '..khkhhhkhk..','..kshshshsk..','.kghhhgshhgk.','.kbgggggggbk.','..kggbbbggk..','..kgkkkkkgk..']
-function mount(g:Brush,p:Pathfinder['escort'][number],wolfborn:boolean,head:boolean,time:number,tick:number){
-  const d=cos(p.dir)<0?-1:1
-  const k=head?2.5:1.72,walk=p.moving?time*.24:0,age=tick-p.hit
-  const c=palette(wolfborn)
+const leaderScale=1.08
+const shield=[
+  '.kkkkkkkkk.','kwggggggggk','kgbbbvbbbgk','kgbbvwvbbgk','kgvwwwwwvgk',
+  '.kgbvwvbgk.','.kgbvwvbgk.','..kgbwbgk..','...kgggk...','....kkk....']
+const plume=['...kkkkkk...','..kwwggggk..','.kggrrrgggk.','krrrkkkggk..','krkk...kk...']
+const coronet=['.....k.....','k...kwk...k','kwk.kgk.kwk','kgwggwggwgk','.kggrrgggk.','.kkkkkkkkk.']
+const shieldColors={...palette(false),v:'#b77fd6'}
+const marchColors=palette(true)
+
+function mount(g:Brush,u:Pathfinder['escort'][number],wolf:boolean,index:number,time:number,tick:number,quiet:boolean,raised?:number){
+  const leader=index===0,age=tick-u.hit
+  const x=round(u.x),y=round(u.y*TILT)
+  const {pose,frame}=npc(g,wolf?'wolfRider':'cavalry',{
+    x,y,dir:u.dir,moving:u.moving,time,quiet,seed:(wolf?17:29)+index,
+    palette:wolf?'jade':'plum',scale:leader?leaderScale:1,
+    pose:age<0||age>=16?undefined:age<8?'cut':'follow',
+  })
+  if(!leader)return
+  // Match beastArt's saddle through the push-off, strike and recovery.
+  const hit=pose==='cut',follow=pose==='follow'
+  const bob=pose==='walk'||pose==='stride'?round(-sin(frame*PI/2)):Number(frame>=5)+Number(follow)
+  const seat=(wolf?-15-Number(hit)*3:-20)+bob
+  const lean=hit?1:follow?-2:-4
   g.save()
-  g.translate(round(p.x),round(p.y*TILT))
-  g.scale(k*d,k)
-  oval(g,'#24153275',0,0,13,3)
-  for(let i=0;i<4;i++){
-    const x=i%2?5:-6,y=round(3*sin(walk+i*2.2))
-    rect(g,ink,x+y,-6,3,6+(i>1?0:-1))
-    rect(g,i>1?(wolfborn?c.l:c.f):stone,x+y+1,-6,1,4)
-  }
-  g.translate(age>=0&&age<12?2:0,round(sin(walk*2)))
-  stamp(g,wolfborn?wolf:horse,-12,wolfborn?-14:-17,c)
-  if(head){
-    for(let i=0;i<17;i++){
-      const y=-18+round(i*.32+sin(time*.14+i*.4)*1.2)
-      rect(g,ink,-4-i,y,1,7)
-      rect(g,c.b,-4-i,y+1,1,5)
-      rect(g,c.l,-4-i,y+2,1,1)
+  g.translate(x,y)
+  g.scale(cos(u.dir)<0?-leaderScale:leaderScale,leaderScale)
+  g.translate(lean,seat)
+  if(wolf){
+    stamp(g,['.ggwg.','gwllwg','.gwwg.','..gg..'],-4,-6,marchColors)
+    if(raised===undefined)stamp(g,['gggwggg','..glg..'],-2,-12,marchColors)
+    else{
+      // Keep the falling crown below the health bar even mid-leap.
+      const lift=quiet?0:Math.max(0,Math.min(20+seat,5-(tick-raised)/6))
+      stamp(g,coronet,-4,-18-lift,marchColors)
     }
-    stamp(g,wolfborn?hood:helm,-7,wolfborn?-24:-29,c)
-    if(wolfborn){
-      for(let i=-6;i<7;i++){
-        const x=10-round(i*i*.083)
-        rect(g,ink,x,-15+i,3,2)
-        rect(g,gold,x+1,-15+i,1,1)
-      }
-      rect(g,cream,4,-15,11,1)
-    }else{
-      rect(g,ink,7,-29,2,21);rect(g,gold,7,-28,1,19)
-      stamp(g,['..k..','.kwk.','kwwhk','kwhhk','.kgk.'],6,-32,c)
-      stamp(g,['.kkkkkkkkk.','kgggggggggk','kgbbbgbbbgk','kgbbwgwbbgk','kgwwwwwgwgk','kgbbwgwbbgk',
-        '.kbbwgwbbk.','.kgbbgbbgk.','..kgggggk..','...kkgkk...','.....k.....'],1,-18,c)
-    }
-  }else if(!wolfborn){
-    stamp(g,['.kkkkk.','khhhhwk','kgggggk','kkwwkhk','.kskhk.','kgggggk','kbbbbbk'],-3,-21,c)
-    rect(g,ink,4,-23,1,13);rect(g,gold,5,-23,1,13);rect(g,c.b,1,-23,4,4)
+  }else{
+    stamp(g,plume,-9,-19,shieldColors)
+    stamp(g,shield,-8,-8,shieldColors)
   }
   g.restore()
 }
@@ -131,24 +124,26 @@ function spark(g:Brush,x:number,y:number,c:string,k=3){
   rect(g,cream,x,y,2,2)
 }
 function effect(g:Brush,p:Pathfinder,time:number,tick:number){
-  const age=tick-p.hit,d=tick-(p.aid??-1000),x=p.x,y=p.y*TILT-28
-  if(age<21&&p.target){
+  const age=tick-p.hit,d=tick-(p.aid??-1000),base=p.y*TILT
+  if(age>=0&&age<21&&p.target){
     const t=p.target
     if(p.name==='Yara'){
-      for(let i=0;i<15;i++){
+      // Cast from the forward swing of the wolf rider's axe.
+      const x=p.x+(cos(p.dir)<0?-18:18)*leaderScale,y=base-29*leaderScale
+      for(let i=12;i>=0;i--){
         const f=Math.max(0,Math.min(1,(age-i*.6)/12))
-        rect(g,i<4?cream:mint,x+f*(t.x-x),y+f*(t.y*TILT-y-20)-sin(f*PI)*32,4,3)
+        rect(g,i<4?cream:mint,x+f*(t.x-x),y+f*(t.y*TILT-y-18)-sin(f*PI)*22,3,2)
       }
-      if(age>9)spark(g,t.x,t.y*TILT-18,mint,10)
+      if(age>9)spark(g,t.x,t.y*TILT-18,mint,6)
     }else{
       for(let i=0;i<85;i++){
         const a=i*PI/43+age*.08
         const r=41+age*4.4
-        rect(g,i%21<5?cream:gold,t.x+cos(a)*r,t.y*TILT+sin(a)*r*.61-14,8,4)
+        rect(g,i%21<5?cream:gold,t.x+cos(a)*r,t.y*TILT+sin(a)*r*.61-10,5,3)
       }
     }
   }
-  if(d<122)for(let i=0;i<12;i++)spark(g,x+sin(time*.04+i*1.68)*69,y+29-(d*1.17+i*10)%122,mint,4)
+  if(d<122)for(let i=0;i<9;i++)spark(g,p.x+sin(time*.04+i*1.68)*38,base-(d*.85+i*8)%72,mint,2)
 }
 function house(g:Brush,m:March,time:number,tick:number){
   const c=palette(m.founder==='Yara'),age=tick-m.built
@@ -257,7 +252,7 @@ function monument(g:Brush,p:Vec,fallen:boolean){
   }
   const bronze={...palette(true),r:stone,g:'#e7c788',k:'#43353f',b:'#617273',l:'#a5c3aa',d:'#4d5059',f:'#a5ba9c'}
   rect(g,bronze.d,-8,-18,3,6);rect(g,bronze.d,4,-18,3,6)
-  stamp(g,wolf,-12,-26,bronze);stamp(g,hood,-7,-36,bronze)
+  stamp(g,bronzeWolf,-12,-26,bronze);stamp(g,bronzeQueen,-7,-36,bronze)
   if(!fallen){g.translate(0,-35);g.scale(.46,.46);crown(g,0,0)}
   g.restore()
 }
@@ -281,23 +276,22 @@ export function travelersArt(g:Brush,f:Frame,time:number,quiet:boolean){
   }
   for(const p of v.parties){
     if(!p.hp||visibility(f,0,p)!==2)continue
-    const beast=p.name==='Yara'
-    for(const s of p.escort)if(s.hp&&visibility(f,0,s)===2)mount(g,s,beast,false,clock,f.tick)
-    mount(g,p,beast,true,clock,f.tick)
-    if(!quiet)effect(g,p,clock,f.tick)
-    const c=p.pact===undefined?gold:mint
-    const regent=queen&&beast
-    if(regent){
-      const rise=f.tick-q.raised!
-      crown(g,p.x,p.y*TILT-57-(quiet?0:Math.max(0,104-rise*1.65)))
-      if(!quiet&&rise<137)for(let i=0;i<17;i++)
-        spark(g,p.x+sin(i*2.4+rise*.023)*(rise*.82),p.y*TILT-38+cos(i*2.4+rise*.023)*rise*.65,i%2?gold:mint,4)
+    const wolf=p.name==='Yara',raised=queen&&wolf?q.raised:undefined
+    const riders=[p,...p.escort].sort((a,b)=>a.y-b.y)
+    for(const rider of riders)if(rider.hp&&visibility(f,0,rider)===2){
+      const index=rider===p?0:p.escort.indexOf(rider)+1
+      mount(g,rider,wolf,index,clock,f.tick,quiet,raised)
     }
-    label(g,p,regent?95:beast?78:99,(p.pact!==undefined?'◆  ':'')+(regent?say('Queen Yara','狼后雅拉'):name(p)),c)
+    if(!quiet)effect(g,p,clock,f.tick)
+    if(!quiet&&raised!==undefined){
+      const rise=f.tick-raised
+      if(rise<96)for(let i=0;i<13;i++)
+        spark(g,p.x+sin(i*2.4+rise*.023)*(rise*.73),p.y*TILT-28+cos(i*2.4+rise*.023)*rise*.53,i%2?gold:mint,3)
+    }
     if(p.hp<p.hpMax){
-      const dy=regent?91:beast?74:95
-      rect(g,ink,p.x-27,p.y*TILT-dy,54,6)
-      rect(g,c,p.x-25,p.y*TILT-dy+2,50*p.hp/p.hpMax,2)
+      const y=p.y*TILT-(wolf?47:55)
+      rect(g,ink,p.x-20,y,40,5)
+      rect(g,p.pact===undefined?gold:mint,p.x-19,y+1,38*p.hp/p.hpMax,3)
     }
   }
 }

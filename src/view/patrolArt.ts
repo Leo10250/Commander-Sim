@@ -153,19 +153,19 @@ function aftermath(g:Brush,f:Frame,screen:Screen,z:number,w:Watch,t:number){
     bank(-BANK-192,-width-18,()=>{
       if(!fallen)watchPost(g,active,w.safe!==undefined,w.visits>0,t)
       if(fallen||losses||wounded)
-        scene(g,'loss'+losses+fallen+wounded+beat,b=>memorial(b,losses,fallen,wounded,beat))
+        scene(g,'loss'+losses+fallen+wounded+beat,b=>memorial(b,losses,fallen,wounded,beat),2)
     })
   }
   if(w.families||w.raided){
     bank(-BANK-212,width+110,()=>{
       const count=Math.min(4,w.families??0)
-      if(count)scene(g,'families'+count+beat,b=>shelter(b,count,beat))
+      if(count)scene(g,'families'+count+beat,b=>shelter(b,count,beat),2)
       if(w.raided)brokenWheel(g,count?-30:0,4)
     })
   }
   if(w.visits||w.conclusion){
     bank(BANK+220,width+108,()=>{
-      if(w.visits)scene(g,'trade'+(w.visits>1)+beat,b=>trading(b,w.visits>1,beat))
+      if(w.visits)scene(g,'trade'+(w.visits>1)+beat,b=>trading(b,w.visits>1,beat),2)
       if(w.conclusion==='recovered'){
         // A golden sign honours the recovery after the actual wagon has
         // moved on. Keep the stolen chest itself with its physical bearer.
@@ -222,7 +222,7 @@ export function patrolArt(g:Brush,f:Frame,screen:Screen,z:number,reduced:boolean
     stamp(g,pennon,-23,-37+step,wagon.recoveredByWatch?colors:merchant)
     stamp(g,chest,-11,-26,colors)
     sparkle(g,-3,-29+step)
-    if(wagon.recoveredByWatch)crew(g,-20,3,step)
+    if(wagon.recoveredByWatch)crew(g,-20,3,t,!wagon.stopped,reduced)
     g.restore()
   }
   const cargo=j.road?.cargo

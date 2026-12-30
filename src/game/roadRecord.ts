@@ -1,0 +1,43 @@
+import type { Kind, RenownSource } from './content'
+import type { Craft, Hybrid } from './diaspora'
+import type { ProjectKind } from './opening'
+import type { Find } from './treasures'
+import type { Good } from './wealth'
+
+// Store outcomes when they happen, before the next action can overwrite a
+// merchant's news or an ally changes assignment. Localize only at display time.
+export type RoadEvent =
+  | import('./walkingRealm').CitadelEvent
+  | import('./bloodMoon').MoonReport
+  | import('./conquest').WarReport
+  | {kind:'guards'; names:string[]; gain:number}
+  | {kind:'duel'; relic:'blades'}
+  | {kind:'duel'; relic:import('./forgotten').God; healed:number}
+  | {kind:'ally'; name:string}
+  | {kind:'missed'|'crown'|'changed'}
+  | {kind:'horn'; crown:boolean}
+  | {kind:'promotion'; rank:number; source:RenownSource; gain:number}
+  | {kind:'contract'; name:string; town:number; cargo:Good}
+  | {kind:'ambush'; town:number; count:number; name:string}
+  | {kind:'escort'; name:string; town:number; price:number; renown:number; closed:boolean; gift?:Find; equipped:boolean; banked:boolean}
+  | {kind:'failed'; name:string; town:number; reason:'lost'|'distance'|'blocked'|'fallen'}
+  | {kind:'pledge'; town:number; first:boolean; count:number; school?:Kind}
+  | {kind:'volunteer'; town:number; role:Kind; squad:number}
+  | {kind:'levy'; town:number; role:Kind; squad:number}
+  | {kind:'build'; town:number; project:ProjectKind}
+  | {kind:'works'; town:number; project:ProjectKind; cost:Good; state:'started'|'ready'|'supplied'|'paused'|'resumed'; from?:number}
+  | {kind:'shipment'; town:number; from:number; cargo:Good; state:'sent'|'returned'|'lost'|'delivered'; role?:Hybrid}
+  | {kind:'defense'; town:number; result:'lost'|'saved'|'reclaimed'|'safe'|'intercepted'; reward?:Kind; project:ProjectKind; contribution:number}
+  | {kind:'hire'; town:number; role:Hybrid; squad:number; cost?:Good; name?:string; craft?:Craft; auto?:boolean}
+  | {kind:'teacher'; town:number; craft:Craft; guiding:boolean; name?:string; role?:Hybrid; wagon?:number}
+  | {kind:'lesson'; step:'offered'|'arrived'|'ready'|'lost'|'ambushed'|'diverted'|'held'; town:number; role:Hybrid; craft:Craft; name?:string; previous?:Hybrid; hostile?:boolean; known?:boolean; from?:number; wagon?:number}
+  | {kind:'piercing'; town:number; hits:number; name?:string}
+  | {kind:'gear'; items:Find[]; stored:boolean}
+  | {kind:'deed'; oath:Kind; town?:number}
+  | {kind:'councilChanged'}
+  | {kind:'envoy'; town:number; from:number; state:'sent'|'recalled'|'arrived'}
+  | {kind:'founded'; town:number; oath:Kind; recruit?:Kind}
+  | {kind:'pursuit'; hunters:number; state:'waiting'|'marked'|'slain'|'expired'}
+  | {kind:'recovery'; medics:number; patients:number; healed:number; shields:number}
+
+export type RoadRecord = RoadEvent & {id:number; at:number}

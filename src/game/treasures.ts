@@ -8,6 +8,7 @@ import { TYPES, type Armor, type Mob, type Weapon } from './content'
 import { HERO_HP, dist2, type Fighter, type Strike, type Vec } from './model'
 import { segment } from './weapons'
 import { impact } from './contact'
+import { roadPower } from './roadCombat'
 
 // A find inherits one tested stance. The power belongs to the actual
 // object, so a starter bow never gets the frost fan by accident.
@@ -98,8 +99,9 @@ export class Treasures {
     }
   }
   cache(i:number):readonly Find[]{return this.vaults.get(i)??[]}
-  private give(chest:Vec,items:Find[],equip=true){
+  private give(chest:Vec,items:Find[],equip=true,announce=true){
     if(!items.length)return
+    if(announce)this.b.journey?.report({kind:'gear',items:[...items],stored:!equip})
     const v=this.view
     if(!equip&&v.latest?.stored&&v.latest.at===this.now)v.latest.items.push(...items)
     else v.latest={ ...pos(chest), at:this.now, items, stored:!equip }
@@ -134,10 +136,10 @@ export class Treasures {
   recover(id:RelicId,p:Vec,equip=true){
     if(this.b.journey?.relics.away(id))this.give(p,[id],equip)
   }
-  award(id:Find,p:Vec){
+  award(id:Find,p:Vec,announce=true){
     if(this.view.found.includes(id)||this.b.journey?.relics?.away(id))return false
     this.separate([id])
-    this.give(p,[id])
+    this.give(p,[id],true,announce)
     return true
   }
   plunder(chest:Vec){
@@ -199,6 +201,12 @@ export class Treasures {
   private hit(v:Victim,damage:number,stun=false,push=0) {
     const b=this.b,h=this.hero,hp=v.hp
     if(!hp)return false
+    if (b.journey?.opening) {
+      damage = Math.round(damage * roadPower(b.teams[0].mastery))
+      // A stream of freezing arrows can stunlock a boss for the whole fight.
+      // The physical heavy strike and shield bash still interrupt on contact.
+      if ('id' in v && v.max >= 400) stun = false
+    }
     if('id' in v) b.wild.damage(v,damage,0,stun,true)
     else if('formation' in v){
       b.fight.hurt(v,damage,h,true)

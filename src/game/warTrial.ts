@@ -6,9 +6,9 @@ import {startPatrol} from './patrolTrial'
 import {wealthTrial,type WealthTrial} from './wealth'
 import {roadTrial,type RoadTrial} from './crossing'
 import { wildPlaces } from './wilderness'
-import { TYPES, type Kind } from './content'
+import { TYPES, kindIndex, type Kind } from './content'
 import { ground } from './raids'
-import { dist2, facing } from './model'
+import { CAMPS, dist2, facing } from './model'
 
 export type DragonTrial = 'nest' | 'roost' | 'crater' | 'hatch' | 'rider'
 export type FormationTrial = 'line'|'forge'|'orchard'|'tusks'|'wings'|'heir'
@@ -23,7 +23,7 @@ export const harvestTrial=(s:string|null):s is HarvestTrial=>harvestStarts.some(
 export const godStarts=['glass','glassblades','stone','lightning','veil','eclipse','ascension'] as const
 export type GodTrial=typeof godStarts[number]
 export const godTrial=(s:string|null):s is GodTrial=>godStarts.some(id=>id===s)
-export const armyStarts=['road','witness','skyaxe','wolves','heirs','forgewing','convergence'] as const
+export const armyStarts=['road','witness','skyaxe','wolves','heirs','forgewing','convergence','teacher'] as const
 export type ArmyTrial=typeof armyStarts[number]
 export const armyTrial=(s:string|null):s is ArmyTrial=>armyStarts.some(id=>id===s)
 export type Trial = WorldTrial | HeartTrial | WealthTrial | RoadTrial | ArmyTrial | GodTrial | 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
@@ -226,6 +226,105 @@ function unliving(g:Battle,trial:DeadTrial){
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
   if(!b || !j || !g.soloGrowth)return
+  if(j.opening){
+    const lead=trial==='rescue'?'walking':trial==='veyr'?'blades':trial==='glass'?'gods':undefined
+    j.opening.trialLead=lead
+    if(lead&&!j.discoveries.includes(lead))j.discoveries.push(lead)
+  }
+  if(trial==='rescue')return j.citadel.trial('exodus')
+  if(trial==='veyr')return j.hunt.trial()
+  if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='breach') && j.opening){
+    // Local playtest checkpoint. Resolve the first raid through the normal
+    // town and combat rules, leaving the wagon and the next order untouched.
+    const f=b.frontier!,t=f.towns[0],h=g.heroes[0]
+    const advance=(n:number)=>{for(let i=0;i<n;i++)g.advance()}
+    advance(6)
+    Object.assign(h,{x:f.towns[1].x,y:f.towns[1].y})
+    b.survey[0].refresh(b,0)
+    Object.assign(h,{x:t.x,y:t.y})
+    for(const m of b.wild.militia(t.wild))b.wild.damage(m,3000,0,true,true)
+    j.win(t)
+    j.found()
+    advance(18)
+    j.opening.build('tower')
+    advance(360)
+    for(const m of b.creatures)if(m.hp&&f.horde?.destination(m)===t.id)b.wild.damage(m,3000,0,true,true)
+    j.reports.length=0
+    advance(130)
+    // Allow a choice between an immediate order and a guarded delivery.
+    j.nations.view.stores[t.id].stock.fruit=1
+    j.nations.view.stores[1].stock.steel=3
+    if(trial!=='teacher'){
+      // Two histories, one battlefield. The local rehearsal skips the
+      // ride back, then uses the same council and orders as a normal run.
+      const orchard=f.towns[1]
+      b.land.occupy(orchard.site,0)
+      orchard.owner=0
+      orchard.orcs=false
+      if(trial==='council')j.heart.trial=trial
+      j.founding!.progress=1
+      // Suri has left the square in this rehearsal. Keep the east road
+      // readable when the council dismisses and the assault begins.
+      const teacher=j.guilds.view.wagons.find(w=>w.waiting)
+      if(teacher){
+        teacher.waiting=false
+        teacher.rescued=true
+        Object.assign(teacher,{x:t.x-250,y:t.y-200})
+      }
+      j.earn('healer',orchard.id)
+      j.earn('orcHunter',t.id)
+      j.envoy={x:t.x-50,y:t.y-45,from:orchard.id,arrived:true}
+      j.civilization.gather()
+      Object.assign(j.nations.view.stores[t.id].stock,{fruit:4,steel:4})
+      j.reports.length=0
+      if(trial!=='council'){
+        // Same two oaths and troops as the regular campaign. Put the
+        // column a short march from Ashwick and leave its defense to you.
+        const moon=trial==='bloodMoon'
+        j.found(kindIndex[moon?'healer':'orcHunter'])
+        for(const [i,kind] of (['knight','shield','archer','orcHunter','archer','pike','healer','orcHunter','knight','shield'] as const).entries())
+          j.join(ground(b,{x:t.x-32*(i%5),y:t.y+62+34*Math.floor(i/5)}),kind)
+        j.reports.length=0
+        if(trial==='breach'){
+          // Start on the western approach, just outside sight. The rival
+          // keeps the real core, defenders, buildings and reinforcements.
+          const camp=CAMPS[1]
+          const start=ground(b,{x:camp.x-735,y:camp.y})
+          Object.assign(h,{x:start.x,y:start.y,dir:0})
+          // Bring a siege train for this late-game checkpoint. The crews
+          // must still reach the ring and survive the defenders.
+          for(const kind of ['ram','ram','knight','healer','shield','knight','pike','catapult','cavalry','cavalry'] as const)
+            j.join(t,kind)
+          b.earn(h,240)
+          j.reports.length=0
+          let i=0
+          for(const u of b.units(0))if(u.hp&&dist2(u,t)<500**2){
+            Object.assign(u,ground(b,{x:h.x-32*Math.floor(i/5),y:h.y+42*(i%5-2)}))
+            i++
+          }
+          j.treasures.award('sunfall',h,false)
+          j.treasures.award('phoenix',h,false)
+          const escort=['armored','healer','ram','pike','knight','mage','cavalry','shield','knight','ram','archer'] as const
+          escort.forEach((kind,n)=>j.join(ground(b,{x:h.x-90+16*(n%4),y:h.y-140+n*20}),kind))
+        }else if(moon){
+          Object.assign(h,{x:orchard.x,y:orchard.y})
+          j.unliving.moon(8,orchard.id)
+        }else{
+          const origin=f.towns.filter(q=>q.orcs&&q.population>6).sort((a,c)=>dist2(a,orchard)-dist2(c,orchard))[0]
+          if(origin){
+            f.horde!.send(b,origin,orchard)
+            // The scouts rode through the staging town before returning.
+            Object.assign(h,{x:origin.x,y:origin.y})
+            b.survey[0].refresh(b,0)
+            Object.assign(h,{x:t.x,y:t.y})
+          }
+        }
+        advance(6)
+      }
+      b.survey[0].refresh(b,0)
+    }
+    return
+  }
   if(worldTrial(trial))return startWorld(b,trial)
   j.relics.legacyTrial()
   j.travelers.legacyTrial()

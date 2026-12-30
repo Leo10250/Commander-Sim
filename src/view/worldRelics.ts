@@ -18,7 +18,7 @@ export function encounter(f:Frame){
   const j=f.basin?.journey,h=f.heroes[0]
   if(!j||!h.hp||h.back)return
   if(j.relic&&h.slot<0&&loose(j.relic,h))return 'relic'
-  if(j.history&&chroniclePrompt(j.history,h))return 'history'
+  if(j.history&&chroniclePrompt(j.history,h,!!j.opening))return 'history'
   if(j.wanderers&&closestPact(j.wanderers,h))return 'travelers'
 }
 export function worldHint(f:Frame){
@@ -51,7 +51,7 @@ export function worldHint(f:Frame){
   if(r.holder==='you'&&v.officers.length&&f.tick-r.at<590)return [itemName(r.id),say('U   Entrust to a captain','U   托付给队长')]
   if(r.holder==='merchant'&&j.wealth&&patron(j.wealth.princes,h)?.id===r.merchant&&
     !j.wealth.princes.merchants.some(m=>m.contract!==undefined))
-    return [r.name+' · '+itemName(r.id),say('Enter   Escort to earn the bow','Enter   护送商队获得长弓')]
+    return [r.name+' · '+itemName(r.id),(j.opening?'F':'Enter')+say('   Escort to earn the bow','   护送商队获得长弓')]
   if(r.holder==='raider'&&visibility(f,0,r)===2)return [r.name+' · '+itemName(r.id),say('Dodge between the five arrows','从冰箭间隙闪避')]
   return travelersHint(f)??chronicleHint(f)
 }

@@ -195,7 +195,7 @@ export type FxKind =
   | 'perfect'
 export type Effect = Vec & {
   kind: FxKind; side: Side; dir: number; amount: number
-  moment?: 'egg' | 'hatched' | 'grown' | 'blades' | 'drum' | 'pledge' | 'council' | 'crowned'
+  moment?: 'egg' | 'hatched' | 'grown' | 'blades' | 'drum' | 'pledge' | 'council' | 'crowned' | 'company' | 'defended' | 'raid'
 }
 // Player actions survive a skipped state packet without competing with ambient fire.
 export const RELEASE_TICKS = 14

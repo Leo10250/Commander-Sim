@@ -1,0 +1,71 @@
+#road-modal section.council {
+  width:min(96vw,1020px);max-height:calc(100dvh - 30px);padding:clamp(14px,2.5vh,25px);
+  font-size:clamp(14px,min(1.21vw,2vh),18px);gap:clamp(8px,1.5vh,16px);
+  background:linear-gradient(150deg,#203955,#0d2039 58%);border-color:#ffcf74;
+  outline:1px solid #9c8154;outline-offset:-6px
+}
+#road-modal .council header>div {flex:1}
+#road-modal .council header small {font-size:.84em;letter-spacing:.09em;text-transform:uppercase;color:#94e9d7;font-weight:850}
+#road-modal .council h2 {line-height:1.17;font-size:1.57em;margin-top:.18em;text-shadow:0 2px #0b1424}
+#road-modal .oath-list {display:flex;gap:.4em}
+#field-orders #road-modal .oath-list button {
+  display:flex;justify-content:center;gap:.42em;flex:auto;min-width:0;padding:.5em .4em;
+  font-size:.92em;color:#ecf4ff;border-color:#577692;background:#142843
+}
+#field-orders #road-modal .oath-list button.locked {color:#afc3d6}
+#road-modal .council .story-seal {height:1.46em;width:1.46em}
+#field-orders #road-modal .council .ico {width:1em;height:1em;flex:none}
+#field-orders #road-modal .oath-list button[aria-pressed=true] {color:#ffe19c;background:#3c4150;border-color:#ffd06e}
+#field-orders #road-modal .oath-list button:hover {background:#2d4960}
+#road-modal .oath-pair {display:grid;grid-template-columns:1fr 1fr;gap:.9em}
+#field-orders #road-modal button.oath-card {
+  --hue:#ffbc78;display:flex;flex-direction:column;gap:0;align-items:stretch;justify-content:flex-start;
+  min-width:0;font-size:1em;font-weight:650;text-align:left;line-height:1.33;white-space:normal;
+  border:2px solid #55718b;color:#e8f5ff;background:#102339;box-shadow:none;padding:0;opacity:1
+}
+#field-orders #road-modal .oath-card[data-kind=healer] {--hue:#91efc0}
+#field-orders #road-modal .oath-card:is([data-kind=wolfRider],[data-kind=pike]) {--hue:#9cdafa}
+#field-orders #road-modal .oath-card[data-kind=fireDrake] {--hue:#ff9879}
+#field-orders #road-modal .oath-card:hover {border-color:#b5d6f1}
+#field-orders #road-modal .oath-card[aria-pressed=true] {border-color:#ffda80;background:#1e3650;box-shadow:0 0 0 2px #fba34c38}
+#field-orders #road-modal .oath-scene {position:relative;display:block;height:clamp(68px,13vh,136px);background-size:100% 100%;image-rendering:pixelated;border-bottom:1px solid #61778a}
+#field-orders #road-modal .oath-scene img {position:absolute;bottom:5%;right:10%;width:32%;height:87%;object-position:center bottom;filter:drop-shadow(2px 3px #0a1029a8)}
+#field-orders #road-modal .oath-card .oath-copy {display:grid;align-content:start;gap:.28em;padding:.72em 1em .95em;white-space:normal}
+#field-orders #road-modal .oath-copy strong {font-size:1.46em;font-weight:900;line-height:1.2;color:var(--hue)}
+#field-orders #road-modal .oath-copy .oath-deed {display:flex;align-items:center;gap:.4em;font-size:.92em;color:#ffcd8a;border-bottom:1px solid #526881;padding-bottom:.64em;margin-bottom:.24em}
+#field-orders #road-modal .oath-copy .earned {color:#95eccf}
+#field-orders #road-modal .oath-copy .oath-fact {display:flex;align-items:center;gap:.45em;color:#ccdff1}
+#field-orders #road-modal .oath-fact b {font-weight:900;color:#fff2d0}
+#field-orders #road-modal .oath-fact .ico {color:var(--hue)}
+#field-orders #road-modal .oath-copy span.oath-note {display:block;color:#c4dcec;font-size:.94em;line-height:1.34;margin-bottom:.23em}
+#field-orders #road-modal .oath-copy .horn-order {margin-top:.38em}
+#field-orders #road-modal .oath-copy .horn-order kbd {background:var(--hue);font-size:.84em;min-width:1.6em;height:1.5em;border:0;color:#0b1b2f}
+#road-modal .oath-keep {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.35em .8em;font-size:.9em;line-height:1.32;color:#acccde}
+#road-modal .oath-keep b {color:#daf0fb}
+#road-modal .oath-trial {font-size:.93em;color:#a7eaca;font-weight:750}
+#field-orders #road-modal .council [data-council=track] {color:#90efda;border-color:#5fdac3}
+#road-modal .council footer {margin:0;background:#102139;min-height:2.8em;font-size:.96em}
+#field-orders #road-modal .council [data-council=confirm] {color:#19213b;background:var(--fire);border-color:#ffe49f;padding:.55em 1em;font-size:1.1em;font-weight:900;gap:.6em}
+#field-orders #road-modal .council [data-council=confirm]:hover {background:#ffe5a0}
+#field-orders #road-modal .council [data-council=confirm] kbd {color:white;background:#192a3e}
+#road-modal section.council[data-stage=oath] {width:min(640px,96vw)}
+#road-modal .council[data-stage=oath] .oath-pair {grid-template-columns:1fr}
+#road-modal .council[data-stage=oath] footer {color:#ffda92}
+@media(max-height:680px),(max-width:840px) {
+  #road-modal section.council {gap:7px;padding:13px 16px;font-size:13px}
+  #field-orders #road-modal .oath-scene {height:clamp(68px,16vh,105px)}
+  #field-orders #road-modal .oath-card .oath-copy {gap:.18em;padding:.5em .8em}
+  #road-modal .council header small {font-size:11px}
+  #road-modal .council .story-seal {display:none}
+}
+@media(max-height:550px) {
+  #field-orders #road-modal .oath-scene {height:55px;background-size:cover;background-position:center 45%}
+}
+@media(max-width:720px) {
+  #road-modal .oath-list {flex-wrap:wrap}
+  #field-orders #road-modal .oath-pair {grid-template-columns:1fr}
+  #road-modal .council h2 {font-size:1.2em}
+  #road-modal .council header {flex-wrap:wrap}
+  #road-modal .council header>div {flex-basis:100%}
+  #field-orders #road-modal .oath-card[aria-pressed=true] {order:-1}
+}

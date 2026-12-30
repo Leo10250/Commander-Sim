@@ -1,4 +1,5 @@
 import { techniques } from '../game/discoveries'
+import { currentOrder } from './foundingText'
 import { readyJ } from '../game/mastery'
 import {
   CHARGE_PREVIEW,
@@ -25,6 +26,7 @@ import {
   hornInterval,
   type Skill,
 } from '../game/skillRules'
+import { roadPower, FIELD_HEALTH } from '../game/roadCombat'
 import { attackShape, bodyAction } from '../game/weapons'
 import { activeTechnique } from '../game/map'
 import { starfallCount, STARFALL_REACH } from '../game/wilderness'
@@ -258,7 +260,9 @@ export function describe(id: Skill, f: Frame, s: Side) {
   const recharge = join(free(), say('Cooldown ', '冷却 ') + secs(cd))
   const rank = team && gear ? t('rank') + ' ' + (team.mastery + 1) : ''
   const factor = structureFactor(h, shot(h))
-  const info = (k: Strike) => attackLine(h, f.tick, k, team)
+  const opening = !!f.basin?.journey?.opening && s === 0
+  const power = (k: Strike) => strikePower(h, k, team, f.tick, opening)
+  const info = (k: Strike) => attackLine(h, f.tick, k, team, power(k))
   if (!h.hp) return [t('waitingReturn')]
   if (h.back && (id === 'rush' || id === 'horn'))
     return [
@@ -300,7 +304,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
         first,
         blade ? description(blade) : '',
         !h.back && team?.crown ? say('Crown of Blades · Tap to fire straight. Hold for a wide fan.', '万剑王冠 · 轻按射出飞剑，长按扇形齐射。') : '',
-        join(say('Tap', '轻按'), attackLine(h, f.tick, 'light', team, body?.power)),
+        join(say('Tap', '轻按'), attackLine(h, f.tick, 'light', team, body?.power ?? power('light'))),
         wind(h, 'light', team),
         heavy,
         h.back
@@ -313,7 +317,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
           team && factor !== 1 && say('Structures ×', '建筑伤害 ×') + factor,
           !!team &&
             !h.back &&
-            say('Tap vs hero ', '轻击对统帅 ') + duelPower(strikePower(h, 'light', team, f.tick)),
+            say('Tap vs hero ', '轻击对统帅 ') + duelPower(power('light')),
           team && say('Before defenses', '减免前伤害'),
         ),
         bonus,
@@ -462,8 +466,14 @@ export function describe(id: Skill, f: Frame, s: Side) {
     }
     case 'horn': {
       const count = starfallCount(f.basin?.wilderness, s)
+      const order=currentOrder(f,s)
       return team
         ? [
+            order?join(order.name,order.effect):'',
+            order&&f.basin?.journey?.heart?.coronation?.kind==='orcHunter'?
+              say('You fire the first volley with your hunters. If no one is wounded, the horn waits up to 8s.','你与猎手一同射出第一轮箭矢。若无伤员，号角会等待最多 8 秒。'):
+              order&&f.basin?.journey?.heart?.coronation?.kind==='healer'?
+                say('Shields block one hit for 1.6s. Garden medics spend one dose.','护盾在 1.6 秒内抵挡一次攻击。医圃医师消耗一剂药。'):'',
             join(recharge, secs(rule.hornDuration), say('Charge ', '蓄能 ') + pct(team.horn / 100)),
             count ? join(
               say('Each horn calls up to ', '每次吹响号角最多召唤 ') + count + say(' meteors on enemy groups', ' 颗陨星轰击敌群'),
@@ -642,7 +652,8 @@ export class SkillBar {
         ? `<div class="skill-gear">${join(worn?.weapon?itemName(worn.weapon):t(plan.weapon), armor?itemName(armor):t(plan.armor), t(plan.specialty))}</div>`
         : ''
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
-    const heading = id === 'horn' && warDrum(f,this.me) ? say('War drum', '战鼓')
+    const order=id==='horn'&&currentOrder(f,this.me)
+    const heading = order?order.name:id === 'horn' && warDrum(f,this.me) ? say('War drum', '战鼓')
       : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
       ? say('Starfall Horn', '陨星号角')
       : loaded
@@ -657,6 +668,8 @@ export class SkillBar {
         ? '<aside class="skill-rank">' +
           (h.back ? say('On return · ', '回归后生效 · ') : '') +
           rankDetails(team).join('<br>') +
+          (f.basin?.journey?.opening ? '<br>'+say('Strike power ','攻击威力 ')+Math.round(100*roadPower(team.mastery))+
+            say('% · Field recovery up to ','% · 野外回复上限 ')+FIELD_HEALTH+say(' HP. Rest in a safe town to heal fully.',' 生命。到安全城镇可完全恢复。'):'') +
           '</aside>'
         : ''
     const help = pinned
@@ -690,7 +703,8 @@ export class SkillBar {
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
       const state = skillState(id, h, f.tick, team, lock)
       const drum = id === 'horn' && warDrum(f,this.me)
-      const title = drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      const order=id==='horn'&&currentOrder(f,this.me)
+      const title = order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
         ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))

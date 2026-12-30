@@ -24,7 +24,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true }
+export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -375,6 +375,7 @@ export type MissionPlan = {
 }
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  searching?:true
   /** A captain-led bridge watch has a rally point, but no storm magic. */
   captain?: number
   scout?: true
@@ -404,7 +405,7 @@ export type Rescue = {
 }
 export const BASH_STYLES = ['standard', 'sweep', 'thrust'] as const
 export type BashStyle = (typeof BASH_STYLES)[number]
-export const RENOWN_SOURCES = ['strike','parry','commander','rescue','wagon','discovery','boss','beast','sentry'] as const
+export const RENOWN_SOURCES = ['strike','parry','commander','rescue','wagon','discovery','boss','beast','sentry','escort'] as const
 export type RenownSource = (typeof RENOWN_SOURCES)[number]
 export type Promotion = [at: number, gain: number, source: RenownSource]
 

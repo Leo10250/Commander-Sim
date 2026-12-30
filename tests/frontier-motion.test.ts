@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { pack, unpackSolo } from '../src/game/wire'
-import { FrontierMotion, soldierPosition } from '../src/view/frontierMotion'
+import { FrontierMotion, soldierPosition, strideHeading, wheelTravel } from '../src/view/frontierMotion'
 
 function adventure() {
   const g = new Battle(40, 1, {
@@ -37,6 +37,68 @@ test('Frontier movement spans repeated snapshots, leaving combat geometry and si
   assert.deepEqual(halfway.journey!.dragon.strike, v.journey!.dragon.strike)
   assert.equal(repeated.basin!.journey!.dragon.ally!.x, 136)
   assert.equal(motion.draw(repeated, 220, 1).basin!.journey!.dragon.ally!.x, 136)
+})
+
+test('Garrick, his riders and Mira interpolate independently even when the parties change order',()=>{
+  const motion=new FrontierMotion(),first=adventure()
+  const j=first.basin!.journey!
+  j.heart!.mira.stage='apprentice'
+  const leader=j.wanderers!.parties.find(p=>p.name==='Garrick')!
+  motion.accept(first,undefined,0)
+  const next=structuredClone(first),v=next.basin!.journey!
+  next.tick=6
+  const g=v.wanderers!.parties.reverse().find(p=>p.name==='Garrick')!
+  g.x+=12
+  g.escort[0].x-=16
+  v.heart!.mira.y+=10
+  motion.accept(next,first,100)
+  const halfway=motion.draw(next,150,.5).basin!.journey!
+  const group=halfway.wanderers!.parties.find(p=>p.name==='Garrick')!
+  assert.equal(group.x,leader.x+6)
+  assert.equal(group.escort[0].x,leader.escort[0].x-8)
+  assert.equal(halfway.heart!.mira.y,j.heart!.mira.y+5)
+  assert.equal(g.x,leader.x+12)
+})
+
+test('An envoy faces its trip until the last stride, then idles without altering simulation state',()=>{
+  const motion=new FrontierMotion(),first=adventure()
+  first.basin!.journey!.envoy={x:130,y:210,from:2,arrived:false}
+  motion.accept(first,undefined,0)
+  const next=structuredClone(first)
+  next.tick=6
+  const envoy=next.basin!.journey!.envoy!
+  envoy.x-=18
+  envoy.arrived=true
+  motion.accept(next,first,100)
+  const at=(ms:number)=>motion.draw(next,ms,.5).basin!.journey!.envoy!
+  assert.equal(strideHeading(at(150)),Math.PI)
+  assert.equal(at(150).x,121)
+  assert.equal(strideHeading(at(208)),undefined)
+  assert.equal(strideHeading(envoy),undefined)
+})
+
+test('A cart’s hoof and wheel cycles follow distance around corners, stop at rest and reset after teleporting',()=>{
+  const motion=new FrontierMotion()
+  let f=adventure()
+  const cart=(s:typeof f)=>s.basin!.journey!.wealth!.princes.merchants[0]
+  motion.accept(f,undefined,0)
+  let now=0
+  const ride=(dx:number,dy:number)=>{
+    const next=structuredClone(f)
+    next.tick+=6
+    cart(next).x+=dx
+    cart(next).y+=dy
+    now+=100
+    motion.accept(next,f,now)
+    f=next
+    assert.equal(wheelTravel(cart(f)),undefined)
+    return wheelTravel(cart(motion.draw(f,now+50,.5)))
+  }
+  assert.equal(ride(10,0),5)
+  assert.equal(ride(0,20),20)
+  assert.equal(ride(0,0),30)
+  assert.equal(ride(-10,0),35)
+  assert.equal(ride(300,0),0)
 })
 
 test('Companion badges follow army interpolation, and new bodies and teleports appear immediately', () => {

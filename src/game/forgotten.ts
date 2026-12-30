@@ -31,6 +31,15 @@ export const echoWidth=(q:Omen)=>q.move==='heavy'?46:21
 export function reflectedFan(q:Omen){
   return q.blades?bladeFan({x:q.x,y:q.y,dir:q.dir!,blades:q.blades,heavy:q.move==='heavy',at:q.at,hits:[]}):[]
 }
+// The parry cue uses the exact copied weapon, arc and Crown lanes that
+// resolve the strike. Standing in overlapping lanes still costs one hit.
+export function echoPower(q:Omen,p:Vec,fan=reflectedFan(q)){
+  const spec=attackShape({back:0,weapon:q.weapon},q.move!,q.style)
+  if(dist2(q,p)>(q.blades?BLADE_REACH:spec.reach+13)**2)return 0
+  const contact=inShape(q,q.dir!,p,spec,12)
+  const blade=fan.some(end=>segment(p,q,end,echoWidth(q)))
+  return (contact?spec.damage:0)+(blade?((q.move==='heavy'?245:86)+(q.blades!-3)*12):0)
+}
 export type ForgottenView={
   shrines:Shrine[]; signs:Omen[]; rods:Vec[]; towers:(Vec&{until:number})[]
   puppets:{slot:number;until:number}[]; scars:(Vec&{radius:number;until:number})[]
@@ -165,7 +174,9 @@ export class Forgotten {
     const reveal=fall?Math.max(this.now,fall.at+46):this.now
     this.sign('ascend',s.kind,p,h,0,91,154,true).at=reveal
     this.b.teams[0].horn=100
+    const healed=Math.min(HERO_HP-h.hp,185)
     h.hp=Math.min(HERO_HP,h.hp+185)
+    this.b.journey!.report({kind:'duel',relic:s.kind,healed:Math.round(healed)})
     this.b.earn(h,15,'boss')
     if(complete(v))this.shrine('overlord').seen=true
     this.track()
@@ -221,6 +232,7 @@ export class Forgotten {
       this.stun(s,w,98)
     }
     if((s.stagger??0)>this.now)return amount*1.75
+    if(w.casting?.kind==='echo' && w.casting.at+w.casting.wind>this.now)return amount*.36
     if(s.kind==='architect'&&this.stones.size)return amount*.52
     if(s.kind==='overlord'&&w.casting?.kind==='eclipse'){
       const inLight=Math.abs(Math.sqrt(dist2(w.casting,from))-154)<=41
@@ -277,7 +289,10 @@ export class Forgotten {
     const {move,weapon,blades}=kit
     const spec=attackShape({back:0,weapon},move,kit.style)
     const end=point(at,dir,spec.reach)
-    const q=this.sign('echo','mirror',at,end,ally?19:move==='heavy'?57:34,20,spec.reach,ally)
+    const duel=!ally && !!this.b.journey?.opening
+    const wind=ally?19:duel?(move==='heavy'?78:54):move==='heavy'?57:34
+    const q=this.sign('echo','mirror',at,end,wind,20,spec.reach,ally)
+    if(duel)this.watchers.get('mirror')!.casting=q
     Object.assign(q,kit,{dir})
     const fan=reflectedFan(q)
     this.pending.set(q,()=>{
@@ -285,12 +300,11 @@ export class Forgotten {
       const w=this.watchers.get('mirror')
       for(const victim of this.victims(q,blades?BLADE_REACH:spec.reach+13,ally)){
         if(ally?this.b.blocked(q,victim,0):this.b.wild.sheltered(q,victim))continue
-        const contact=inShape(q,dir,victim,spec,12)
-        const blade=fan.some(end=>segment(victim,q,end,echoWidth(q)))
-        if(!blade&&!contact)continue
-        // A sword and several overlapping blades must still give the
-        // player just one parry to time. Leave gaps between distant rays.
-        const power=Math.round(scale*((contact?spec.damage:0)+(blade?((move==='heavy'?245:86)+(blades!-3)*12):0)))
+        const base=echoPower(q,victim,fan)
+        if(!base)continue
+        // Make a careless string of attacks dangerous. Cap stacked blade
+        // damage so even a fresh adventurer can survive a full-health hit.
+        const power=Math.round(duel && victim===this.hero?Math.min(228,54+base):scale*base)
         if(this.hit(victim,q,power,ally)==='parry' && victim===this.hero && !ally && w){
           this.stun(this.shrine('mirror'),w,100)
           this.b.wild.damage(w.body,116,0,false,true)
@@ -309,10 +323,14 @@ export class Forgotten {
       w.memory.unshift(kit)
       if(w.memory.length>3)w.memory.pop()
       w.replay=0
-      const m=w.body
-      m.dir=facing(m,h)
-      Object.assign(s,kit)
-      this.mimic(m,m.dir,kit,false)
+      // Commit to one visible, blockable swing, even when a flurry
+      // teaches the knight several moves during the same windup.
+      if(!w.casting){
+        const m=w.body
+        m.dir=facing(m,h)
+        Object.assign(s,kit)
+        this.mimic(m,m.dir,kit,false)
+      }
     }
     if(this.worn('mirror'))this.mimic(h,h.dir,this.kit(move),true)
     if(move==='rush' && this.worn('storm'))this.arcs(h,448,true)

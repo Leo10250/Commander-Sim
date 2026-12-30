@@ -148,6 +148,13 @@ export class Horde {
         const crossing = (target.x < MID.x) !== (home.x < MID.x)
         let score = Math.sqrt(dist2(home, target)) * (road ? .65 : 1) + (crossing ? 2500 : 0)
           - home.rank * 95 - home.population * 11
+        // Once the crown is raised, strike at its supply towns. Use the
+        // normal muster, its finite population and the same roads as ever.
+        const j=b.journey
+        if(j?.conquest && target.owner===0 && now-j.foundedAt>=15*seconds && !j.afterlife.moon &&
+           !target.danger && !this.packs.some(p=>this.towns[p.to].owner===0)){
+          score-=target.id===j.seat?1600:3100
+        }
         if(refugeRaid)score-=9000
         if (dawn) {
           const refuge = this.towns[1], distance = Math.sqrt(dist2(target, refuge))
@@ -162,7 +169,20 @@ export class Horde {
     if (from && to)this.send(b,from,to,dawn)
   }
 
-  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false,escort:Mob[]=[]){
+  // Commit a real expedition when the first hall opens. If another band
+  // is already coming, the settlement faces that attack just once.
+  retaliate(b: Basin, town: FrontierTown) {
+    if (this.packs.some(a => a.to === town.id)) return
+    const cost = (t: FrontierTown) => Math.sqrt(dist2(t, town)) +
+      ((t.x < MID.x) === (town.x < MID.x) ? 0 : 2500)
+    const source = this.towns.filter(t => occupied(b, t) && !t.danger && t.population >= 7)
+      .sort((a, c) => cost(a) - cost(c))[0]
+    if (!source) return
+    this.send(b, source, town, false, [], 5)
+    this.report(b.game.tick)
+  }
+
+  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false,escort:Mob[]=[],limit=7){
     const now=b.game.tick
     const warriors: Warrior[] = []
     // Leave a chief at the stockade. Draw the rest from its guards, a
@@ -177,7 +197,7 @@ export class Horde {
     const home = this.bands.find(a => a.from === from.id && a.to === from.id)
     if (home && home.warriors.length > 1)
       warriors.push(...home.warriors.splice(1, 2))
-    const count = Math.min(7, 5 + from.rank)
+    const count = Math.min(limit, 5 + from.rank)
     while (warriors.length < count && from.population > 3) {
       const chief = warriors.length === count - 1
       const body = b.wild.roamer(chief ? 'chief' : 'invader', from,
@@ -262,7 +282,11 @@ export class Horde {
     // An occupation leaves its survivors behind. The tusker walks over
     // the actual terrain and crossings to the next siege, even if it is late.
     if (train.band.from === train.band.to || !train.band.warriors.length) {
-      const next = this.bands.filter(a=>a.from!==a.to && a.warriors.length)
+      // The first town's counterattack is for a small party. Keep the
+      // roaming colossus with a different expedition until it is over.
+      const first = b.journey?.opening
+      const next = this.bands.filter(a=>a.from!==a.to && a.warriors.length &&
+        !(first?.project && !first.result && first.town===a.to))
         .sort((a,c)=>dist2(m,this.towns[a.to])-dist2(m,this.towns[c.to]))[0]
       if (next) train.band = next
     }

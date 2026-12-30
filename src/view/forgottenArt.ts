@@ -363,8 +363,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
   g.save()
   const shift=q.ally?18:0
   g.translate(round(x+sin(d)*shift),round(y-cos(d)*shift*TILT))
-  const size=q.ally?1:1.24
-  g.scale(cos(d)<0?-size:size,size)
+  g.scale(cos(d)<0?-1:1,1)
   g.globalAlpha*=.72
   glow(g,0,-17,25,c)
   sprite(g,q.weapon??'sword',0,live?'cut':'lift',true,false,0,undefined,q.worn)
@@ -759,7 +758,9 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
   if(worn&&visible(hero))gifts(g,f,v,a)
   for(const {x,y,shrine:s,body:m} of figures){
     const vulnerable=(s.stagger??0)>f.tick
-    const name=vulnerable?say('Exposed','破防'):godName(s.kind)
+    const reflecting=m && s.kind==='mirror' && f.basin?.journey?.opening &&
+      v.signs.some(o=>o.kind==='echo' && !o.ally && o.at+o.wind>f.tick)
+    const name=vulnerable?say('Exposed · Strike!','破防 · 快攻击！'):godName(s.kind)+(reflecting?say(' · Guarding',' · 防御中'):'')
     const margin=s.kind==='mirror'&&s.weapon!=='spear'?(m?98:88):godSize[s.kind].h+13
     const top=y-margin,dy=hero.y*TILT-top
     const overlap=abs(x-hero.x)<88&&dy<63&&dy> -35
@@ -768,7 +769,7 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
   for(const s of drops){
     const p=s.loot!
     loot(g,s.kind,p,a)
-    badge(g,p.x,p.y*TILT-70,z,relicName(s.kind),gold)
+    badge(g,p.x,p.y*TILT-70,z,relicName(s.kind)+say(' · Walk in',' · 走近拾取'),gold)
   }
   g.restore()
 }

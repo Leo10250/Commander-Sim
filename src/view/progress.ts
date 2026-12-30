@@ -6,6 +6,7 @@ import { BreachHint } from './breach'
 import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
 import { objectiveText } from './objectiveText'
+import { moonPanel } from './moonText'
 import { BITE_SECONDS, tide, tier } from '../game/raids'
 import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
@@ -79,6 +80,7 @@ export function eventNotice(f: Frame, s: Side) {
   const point = ev.points.reduce((a, p) => !a || dist2(p, h) < dist2(a, h) ? p : a, ev.points[0])
   const bearing = point ? Math.round(Math.atan2(point.y-h.y, point.x-h.x) * 4/Math.PI) : 0
   const direction = point ? dist2(point,h) <= 108**2 ? '◎' : ['→','↘','↓','↙','←','↖','↑','↗'][(bearing + 8)%8] : ''
+  if(v.journey?.afterlife?.moon)return moonPanel(f,direction)
   const countdown = Math.ceil(ev.left) + t('sec')
   const location = ev.name === 'giants' ? say('Mid bridge', '中央桥') :
     ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :
@@ -272,7 +274,7 @@ export class Progress {
     const message=!works||alert||endangered||interrupted||v.event&&!localEncounter(v.event.name)||this.root.classList.contains('constructing')?'':guidance.suggest(f,s)
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
-    this.put('#stage',join(say('World ','世界 ')+(v.stage+1),t(worldNames[v.stage])))
+    this.put('#stage',join(say('World ','世界 ')+(v.stage+1),!v.journey?.afterlife?.moon&&t(worldNames[v.stage])))
     const ev=v.event, announcement=eventNotice(f,s)
     this.element('.global').hidden=!ev
     if(ev && announcement) {

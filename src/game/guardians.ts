@@ -49,7 +49,7 @@ export class Guardians {
     return 0
   }
 
-  cover(u:Infantry){
+  cover(u:Infantry|Fighter){
     this.shelter(u,u.side)
   }
   canopy(c:Infantry,rank:Infantry[]){

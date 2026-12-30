@@ -1,6 +1,9 @@
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { answered, wolfHealth, type WolfLodge } from '../game/wolfCrown'
+import { npc, type NpcPalette } from './npcArt'
+import { person } from './frontierPeople'
+import { gait } from './fieldPose'
 import { say } from '../i18n'
 import { canvas, stamp, oval, rect, type Brush } from './art'
 
@@ -151,46 +154,7 @@ function bell(g:Brush,x:number,y:number,a:number){
   ],-4,0,{k:ink,b:bark,g:gold,w:cream})
   g.restore()
 }
-function hunter(g:Brush,x:number,y:number,cloak:string){
-  stamp(g,[
-    '.##.....##.','.#b#####b#.','.#wgggggw#.','.#gbwwbbg#.',
-    '.#gbkkkkk#.','.#bbswsws#.','.#cbsssss#.','.#ccccggg#.',
-    '#ddcgggbb#.','#gcdcccccc#','#ccdddbbb#s','.#ddbbbbb#.'
-  ],x-5,y-11,{'#':ink,k:ink,b:bark,w:cream,s:'#ffac62',g:gold,d:shade,c:cloak})
-}
-function hound(g:Brush,i:number,t:number,run:boolean,mail:boolean,ride:boolean,snow:boolean,team:string){
-  const a=run?sin(t*.29+i):0
-  // The fore and hind legs land in pairs at opposite ends of the stride.
-  for(const d of [-1,1])for(const k of [-1,1]){
-    const x=d*6+2*k,y=-1-(a*d*k>0?2:0),offset=Math.round(3*a*d*k)
-    line(g,ink,x,-6,offset,5+y,3)
-    line(g,k===1?silver:'#604659',x+1,-5,offset,4+y)
-    rect(g,ink,x+offset,y,4,1)
-  }
-  const w=snow?'#ffffff':i%3===0?'#ffeece':'#c9daea'
-  const s=snow?'#bdedff':i%3===0?'#b67145':i%3===1?'#54658d':'#928090'
-  const palette={k:ink,s,w,b:shade,g:gold,c:team}
-  const lift=Math.round(run?2*Math.abs(a):.5*sin(t*.12+i))
-  stamp(g,[
-    '....kkkkk.','..kksssssk','kksswwwkkk','kwwwwkk...','.kkkk.....'
-  ],-16,-9-lift+Math.round(sin(t*.17+i)*1.4),palette)
-  stamp(g,[
-    '.............k.....k....','.............kk...kk....','............kwsk.kwk....',
-    '............kwsskswk....','...........kksswwssk....','..kkkkkkkkkcsssswwswk...',
-    '.ksssssssgckssswkkgskkkk','ksswwwwwkgcswwwwwwwwwskk','ksswwssskgcsswwwkwwwkkk.',
-    'ksswbbsskgcwswwk.kwwwwk.','.ksbbbbssgcswwk...kkkk..','.kssskwwwwwwwk..........',
-    '..kkk.kkkwwkk...........','.........kk.............'
-  ],-10,-16-lift,palette)
-  if(mail)stamp(g,[
-    '..kkkkkkkkkkk.','.kwwwwwwwwwwsk','kgggsgggsgggsk','kswssswssswssk',
-    '.kskbkskbkskk.','..k...k...k...'
-  ],-10,-12-lift,{...palette,s:'#709acf',w:'#ddfbff'})
-  if(ride){
-    hunter(g,-2,-12-lift,team)
-    line(g,bark,3,-9-lift,6,-12)
-    line(g,cream,9,-21-lift,2,-3,2)
-  }
-}
+const livery=(l:WolfLodge):NpcPalette=>l.owner===0?'blue':l.owner===1?'red':'jade'
 function visible(g:Brush,p:Vec,r=230){
   const m=g.getTransform(),x=p.x*m.a+m.e,y=p.y*TILT*m.d+m.f,w=Math.abs(m.a)*r
   return x>=-w&&y>=-w&&x<=g.canvas.width+w&&y<=g.canvas.height+w
@@ -250,22 +214,24 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     // Youngsters tumble after their keeper in the yard. At the other
     // end of the paddock, the smith makes barding as steel arrives.
     const a=t*.028
-    hunter(g,Math.round(-32+10*cos(a)),2+sin(a*2),leaf)
+    // Compensate for the lodge's architectural scale.
+    npc(g,'hunter',{x:Math.round(-32+10*cos(a)),y:3,dir:sin(a)>0?PI:0,
+      moving:Math.abs(sin(a))>.12,quiet,time:t,seed:l.town,palette:livery(l),scale:.5})
     for(let i=0;i<3;i++){
       const b=a+i*1.85
       g.save();g.translate(Math.round(-23+16*cos(b)),Math.round(8+4*sin(b)))
-      g.scale(sin(b)>0?-.52:.52,.52)
-      hound(g,i,t,true,false,false,i===0,cloak);g.restore()
+      npc(g,'wolf',{x:0,y:0,dir:sin(b)>0?PI:0,moving:true,quiet,time:t,seed:l.town+i,
+        palette:livery(l),pack:{coat:i===0?'snow':i===1?'russet':'silver',mail:false},scale:.28})
+      g.restore()
     }
     if(stage>=2){
       bell(g,36,-17,sin(t*.057)*.1)
-      hunter(g,28,9,bark)
       const hot=f.tick-l.hammer<160
-      const swing=sin(t*(hot?.28:.08))
-      const x=34+swing*4,y=hot?1-(swing+1)*7:-4
-      line(g,ink,31,4,x-31,y-4,2)
-      rect(g,ink,x-2,y-2,6,4);rect(g,silver,x-1,y-1,4,2)
-      if(hot)for(let k=0;k<7;k++){
+      g.save()
+      g.translate(28,9);g.scale(.5,.5)
+      person(g,'smith',hot&&!quiet?'work':'idle',gait('builder',l.town,t*1000/60,hot,quiet))
+      g.restore()
+      if(hot&&!quiet)for(let k=0;k<7;k++){
         const u=((t+5*k)%24)/24
         rect(g,k%2?gold:cream,37+9*u*sin(k*2.4),3-16*u+9*u*u,1,2)
       }
@@ -290,40 +256,39 @@ const skull=[
   '......kkkkk......'
 ]
 const bone={k:ink,w:cream,s:'#d89051'}
-function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean){
-  const u=l.pack[i],team=l.owner===0?'#2b95ce':l.owner===1?'#ec5538':leaf
-  const snow=!!l.trophies&&i===0
-  const size=i===0?snow?2.7:2.15:1.8
-  const age=tick-u.bite
-  const leap=quiet||age>=16?0:sin(age*PI/16)
-  g.save();g.translate(Math.round(u.x),Math.round(u.y*TILT))
-  oval(g,'#18162864',0,u.pine?2:0,10*size,2.5*size)
-  g.scale(cos(u.dir)<0?-size:size,size)
-  if(u.moving&&!quiet&&!u.pine){
-    const sprint=l.royal&&answered(l,tick)
-    for(let j=0;j<3;j++){
-      const a=(t+j*9)%25/25
-      if(sprint)rect(g,j===1?cream:gold,-12-23*a,-4-j*4+2*sin(a*6+i),11-9*a,1)
-      else rect(g,'#f4ca8976',-7-14*a,-6*a,3,1)
-    }
+function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean,hero:Vec){
+  const u=l.pack[i],age=tick-u.bite
+  const attack=!quiet&&u.hp&&age>=0&&age<16
+  const leap=attack?sin(age*PI/16):0
+  const sprint=l.royal&&answered(l,tick)
+  const carry=l.duty==='return'&&i===l.pack.findIndex(v=>v.hp)
+  g.save()
+  g.translate(Math.round(u.x),Math.round(u.y*TILT))
+  if(Math.abs(u.x-hero.x)<27&&Math.abs(u.y-hero.y)<38)g.globalAlpha*=.38
+  if(cos(u.dir)<0)g.scale(-1,1)
+  if(u.moving&&!quiet&&!u.pine&&u.hp)for(let j=0;j<3;j++){
+    const a=(t+j*9)%25/25
+    if(sprint)rect(g,j===1?cream:gold,-19-23*a,-7-j*4+2*sin(a*6+i),11-9*a,1)
+    else rect(g,'#f4ca8976',-9-14*a,-6*a,3,1)
   }
-  g.translate(leap*4,-leap*6)
   if(!u.hp){
-    g.globalAlpha=Math.max(0,1-(tick-u.hurt)/58)
+    g.globalAlpha*=Math.max(0,1-(tick-u.hurt)/58)
     g.rotate(-.3)
   }
-  hound(g,i,t,u.moving&&!!u.hp,u.mail,!i,snow,team)
-  if(l.duty==='return'&&i===l.pack.findIndex(v=>v.hp))stamp(g,skull,-14,-25,bone)
-  if(leap>.15){
-    for(const k of [-1,1])for(let j=0;j<3;j++)
-      line(g,j===0?gold:cream,11+j*3,-7-k*7,2*k,k*5)
-  }
-  if(!quiet&&i===0)peal(g,tick-l.bell,6,-19)
-  if(u.hp&&(tick-u.hurt<125||l.owner===1)){
-    rect(g,ink,-9,-(i?22:33),18,3)
-    rect(g,l.owner===1?'#ff6454':mint,-8,-(i?21:32),Math.ceil(16*u.hp/wolfHealth(i)),1)
-  }
+  const pose=!u.hp?'recoil':attack?(age<8?'cut':'follow'):!quiet&&tick-u.hurt<6?'recoil':undefined
+  npc(g,i?'wolf':'wolfRider',{x:Math.round(leap*5),y:-Math.round(leap*5),dir:0,
+    moving:u.moving&&!!u.hp,time:t,seed:l.town*13+i,quiet,pose,palette:livery(l),
+    pack:{coat:!i&&l.trophies?'snow':i%3===1?'russet':'silver',mail:u.mail}})
+  if(carry)stamp(g,skull,-24,i?-24:-26,bone)
+  if(leap>.15)for(const k of [-1,1])for(let j=0;j<3;j++)
+    line(g,j===0?gold:cream,20+j*3,-14-k*7,2*k,k*5)
+  if(!quiet&&i===0)peal(g,tick-l.bell,6,-25)
   g.restore()
+  if(u.hp&&(tick-u.hurt<125||l.owner===1)){
+    const x=Math.round(u.x),y=Math.round(u.y*TILT)-(i?34:45)
+    rect(g,ink,x-16,y,32,5)
+    rect(g,l.owner===1?'#ff6454':mint,x-15,y+1,Math.ceil(30*u.hp/wolfHealth(i)),3)
+  }
 }
 export function wolfPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const v=f.basin?.journey?.heart
@@ -332,19 +297,17 @@ export function wolfPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     for(let i=l.pack.length-1;i>=0;i--){
       const u=l.pack[i]
       if(!u.hp&&f.tick-u.hurt>58||!visible(g,u,100)||visibility(f,0,u)!==2)continue
-      runner(g,l,i,quiet?0:time,f.tick,quiet)
-      if(i||!u.hp||dist2(u,f.heroes[0])>465**2)continue
-      const home=v.homes.find(h=>h.town===l.town&&h.kind==='wolfRider')
-      if(!home)continue
-      g.save()
-      g.textAlign='center'
-      g.font='900 14px Barlow, "Microsoft YaHei", sans-serif'
-      g.strokeStyle=ink;g.lineWidth=4;g.lineJoin='round'
-      g.fillStyle=l.owner===1?'#ff9f8b':l.trophies?gold:mint
-      const y=u.y*TILT-(l.trophies?97:77)
-      g.strokeText(home.name,u.x,y);g.fillText(home.name,u.x,y)
-      g.restore()
+      runner(g,l,i,quiet?0:time,f.tick,quiet,f.heroes[0])
     }
+  }
+}
+export function wolfNames(f:Frame,name:(p:Vec,text:string,color:string,height:number)=>void){
+  const v=f.basin!.journey!.heart!
+  for(const l of v.wolves.lodges){
+    const u=l.pack[0]
+    if(!u?.hp||dist2(u,f.heroes[0])>465**2||visibility(f,0,u)!==2)continue
+    const home=v.homes.find(h=>h.town===l.town&&h.kind==='wolfRider')
+    if(home)name(u,home.name,l.owner===1?'#ff9f8b':l.trophies?gold:mint,l.owner===1||f.tick-u.hurt<125?51:44)
   }
 }
 export function wolfHint(f:Frame):string[]|undefined{

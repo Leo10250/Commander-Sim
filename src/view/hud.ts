@@ -47,7 +47,7 @@ import { SkillBar,skillMarkup } from './skills'
 import { CombatPortrait, portraitMarkup } from './combatPortrait'
 import '../combat.css'
 import { icon } from './icons'
-import { song } from './walkingRealmArt'
+import { song } from './citadelText'
 import { tactics } from '../tactics'
 import { listenForOrderPreview } from './orderCue'
 import { SquadHud,squadMarkup } from './squadHud'
@@ -345,6 +345,8 @@ export class Hud {
       const ship=walker?.aboard?walker:undefined
       deck.hidden=!ship
       if(ship){
+        text(find('[data-act=land] kbd'),view?.journey?.opening?'F→1':'4')
+        text(find('[data-act=rescue] kbd'),view?.journey?.opening?'F→2':'5')
         const crew=ship.crew.filter(p=>p.hp>0).length
         width(hp,ship.hp/ship.max)
         width(stamina,crew/7)
@@ -392,7 +394,8 @@ export class Hud {
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
         text(
           confirmation,
-          breach || t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent'),
+          breach || (h.order==='charge'&&local?.sightedAt!==undefined?
+            say('Charge the rival camp!','冲向敌方主营！'):t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent')),
         )
       }
       if (size) {
@@ -436,7 +439,7 @@ export class Hud {
         attacking ? t('strike') :
         risk >= 0 && view ? join(siteName(view, risk), officeReady ? say('Under attack · Defend ›','遇袭 · 派队防守 ›') : say('Under attack','遇袭')) :
         raid ? raid :
-        view && !visibility(f,me,CAMPS[enemy]) ? '' :
+        view && visibility(f,me,CAMPS[enemy])!==2 ? '' :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''

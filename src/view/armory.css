@@ -6,6 +6,12 @@
   box-shadow:var(--raised);border:1px solid #c19463;z-index:3
 }
 .roaming #kit-key {top:calc(var(--gap) + 46px)}
+/* Leave the world event card unobstructed, including its warning line. */
+#app #hud.adventuring:not(.roaming) #kit-key {
+  top:calc(var(--gap) + 46px);right:calc(var(--gap) + 142px);gap:6px;padding-block:2px;min-height:35px;font-size:14px
+}
+#app #hud.adventuring:not(.roaming) #kit-key i {width:28px}
+#app #hud.adventuring.roaming:has(#kit-key:not([hidden])) .world-panel .world-time {margin-bottom:50px}
 #kit-key {gap:9px;padding:5px 9px;font-size:16px}
 #kit-key kbd {color:#1b203d;background:#ffe6ab;border-color:#ffc267}
 #kit-notice {top:calc(var(--gap) + 150px);width:min(298px,30vw);padding:11px 14px 13px;pointer-events:none}

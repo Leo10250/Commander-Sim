@@ -11,6 +11,9 @@ import { raiderCamp, withdraw, type Raider } from './raiders'
 export type Merchant = FrontierWagon & {
   id:number; name:string; tier:0|1|2|3; purse:number; sales:number; guards:number[]
   good?:Good; wait:number; contract?:number; robbed?:number; thief?:number; underFire?:number
+  hiring?:boolean
+  ambushed?:boolean
+  quote?:{price:number; gift?:Find}
   shot?:Vec & {at:number}; grab?:{id:number;at:number}; known?:boolean
 }
 export type Harbor = Vec & {
@@ -19,9 +22,10 @@ export type Harbor = Vec & {
 }
 export type PrincesView={
   merchants:Merchant[]; markets:Harbor[]; city?:Harbor
-  news?:Vec & {at:number;kind:'pledge'|'gift'|'charter'|'loss'|'paid'|'rescued'|'fled'|'blocked';name?:string;find?:Find}
+  news?:Vec & {at:number;kind:'pledge'|'gift'|'charter'|'loss'|'paid'|'rescued'|'fled'|'blocked'|'turned';name?:string;find?:Find}
 }
 type Journey = {
+  sortie?:number
   paid:number; accompanied:number; origin:number; crossed?:number; avoid?:number; dangerUntil:number
   robbers:Raider[]; thief?:{body:Mob;good:Good;from:number}
 }
@@ -32,7 +36,8 @@ const houses=['Darya','Kestrel','Miko','Jin','Laleh']
 const keepsakes:Find[]=['fox','wasp','moth','drumling','wisp']
 export const harborName=['','Jetty','Lantern Wharf','Gold Meridian','City of Ten Thousand Flags']
 export function patron(v:PrincesView,h:Vec){
-  return v.merchants.filter(w=>w.good && !w.wait && dist2(h,w)<156**2).sort(by(h))[0]
+  return v.merchants.filter(w=>w.good && !w.wait && dist2(h,w)<156**2)
+    .sort((a,b)=>Number(!!b.hiring)-Number(!!a.hiring)||by(h)(a,b))[0]
 }
 export function port(v:PrincesView,h:Vec){
   return v.markets.find(p=>dist2(h,p)<198**2)
@@ -59,10 +64,12 @@ export class Princes {
       this.destinations(t).some(dest=>!dest.orcs))
       .sort(by(this.hero)).map(t=>t.id)]
     for(let id=0;id<houses.length&&id<starts.length;id++){
-      const from=starts[id]
+      const hiring=!!this.b.journey?.opening && id===2
+      const from=hiring?1:starts[id]
       this.view.merchants.push({...pos(this.towns[from]),id,name:houses[id],kind:'trade',load:0,from,to:from,dir:0,
         tier:0,purse:0,sales:0,guards:[],wait:60+id*38})
       this.trips.push({paid:0,accompanied:0,origin:from,dangerUntil:0,robbers:[]})
+      if(hiring)this.view.merchants[id].hiring=true
     }
   }
   private open(t:FrontierTown){
@@ -72,12 +79,39 @@ export class Princes {
     return this.b.frontier!.roads.filter(pair=>pair.includes(here.id))
       .map(([a,b])=>this.towns[a===here.id?b:a])
   }
+  // Miko reserves a single ordinary load in Ashwick. If the player rides
+  // straight to Redwake, she takes the same road on her own.
+  private recruiting(w:Merchant) {
+    const r=this.b.frontier!.view.rescue
+    if(!w.good) {
+      const town=this.towns[w.from]
+      const forge=this.destinations(town).filter(t=>t.culture==='forge'&&this.open(t))
+        .sort((a,b)=>roadLength(w.from,a.id)!-roadLength(w.from,b.id)!)[0]
+      const cargo=forge&&this.bourse.take(w.from,forge.id)
+      if(!forge||!cargo){delete w.hiring;return false}
+      w.to=forge.id
+      w.good=cargo
+      w.load=1
+      w.stopped=true
+      placeWagon(w,0)
+    }
+    if(r?.phase==='company')w.wait=0
+    if(!r || r.phase==='missed' || this.b.journey!.seat>=0 ||
+        (r.joined!==undefined && (this.tick-r.joined>1800 || dist2(this.hero,w)>425**2))) {
+      delete w.hiring
+      w.stopped=false
+      w.wait=0
+      return false
+    }
+    return true
+  }
   private depart(w:Merchant,t:Journey){
     const here=this.towns[w.to],r=trunk()!
     const choices=this.destinations(here).filter(dest=>this.open(dest))
     if(!choices.length){
       w.wait=this.tick+120
       if(w.contract!==undefined){
+        this.fail(w,'blocked')
         delete w.contract
         this.news('blocked',w,w.name)
       }
@@ -113,6 +147,32 @@ export class Princes {
     t.crossed=undefined
     placeWagon(w,0)
   }
+  private fail(w:Merchant,reason:'blocked'|'lost'|'distance'|'fallen'){
+    if(w.contract!==undefined)this.b.journey!.report({kind:'failed',name:w.name,town:w.to,reason})
+  }
+  private price(id:number,good:Good){
+    return 3+this.bourse.want(id,good)+(this.bourse.crown.view.charter===id?2:0)
+  }
+  private payEscort(w:Merchant,t:Journey,price:number,closed=false){
+    if(w.contract===undefined)return
+    if(t.accompanied>=96&&this.protected(w)){
+      const gift=t.paid===0?keepsakes[w.id]:undefined
+      const j=this.b.journey!, before=this.b.teams[0].renown
+      this.b.earn(this.hero,price,'escort')
+      this.b.teams[0].points+=price
+      this.b.journey!.stand.emit('pledge',this.hero,w,this.hero,0,55,22,115,0)
+      const won=gift&&j.treasures.award(gift,w,false)?gift:undefined
+      this.news(closed?'turned':'paid',w,w.name,won)
+      j.report({kind:'escort',name:w.name,town:w.to,price,closed,renown:this.b.teams[0].renown-before,
+        gift:won,equipped:!!won&&j.hoard.worn.familiar===won,banked:!j.founded})
+      this.b.journey!.relics.paid(w)
+      t.paid++
+    }else {
+      this.news('fled',w,w.name)
+      this.fail(w,(!this.hero.hp || this.hero.back) && t.accompanied>=96?'fallen':'distance')
+    }
+    delete w.contract
+  }
   private settle(w:Merchant,t:Journey){
     const dest=this.towns[w.to]
     Object.assign(w,pos(dest))
@@ -120,13 +180,17 @@ export class Princes {
     w.wait=this.tick+165
     if(!w.good)return
     if(!this.open(dest)){
+      // The company promised passage to this gate. The trader still
+      // owns the cargo and must find a different buyer without them.
+      if(this.b.journey?.opening)this.payEscort(w,t,3,true)
       t.avoid=dest.id
       t.dangerUntil=this.tick+1800
       return
     }
-    const price=3+this.bourse.want(dest.id,w.good)+(this.bourse.crown.view.charter===dest.id?2:0)
+    const price=this.price(dest.id,w.good)
     this.bourse.deliver(dest.id,w.good,t.origin)
     if(dest.id===t.origin){
+      this.fail(w,'blocked')
       delete w.good
       delete w.contract
       w.load=0
@@ -139,18 +203,7 @@ export class Princes {
       this.invest(t.crossed,this.towns[t.origin].culture)
       this.b.journey!.crossing.bells.delivery(t.crossed)
     }
-    if(w.contract!==undefined){
-      if(t.accompanied>=96&&this.protected(w)){
-        const gift=t.paid===0?keepsakes[w.id]:undefined
-        this.b.earn(this.hero,price,'beast')
-        this.b.teams[0].points+=price
-        this.b.journey!.stand.emit('pledge',this.hero,w,this.hero,0,55,22,115,0)
-        this.news('paid',w,w.name,gift&&this.b.journey!.treasures.award(gift,w)?gift:undefined)
-        this.b.journey!.relics.paid(w)
-        t.paid++
-      }else this.news('fled',w,w.name)
-      delete w.contract
-    }
+    this.payEscort(w,t,price)
     // Pay to replace fallen escorts before hiring another. All seals and
     // wounds survive a change of direction, even after a lost contract.
     w.tier=w.sales>=6?3:w.sales>=3?2:1
@@ -184,6 +237,7 @@ export class Princes {
       t.robbers.push({body:m,guard})
     }
     if(t.robbers.length){
+      if(staged && w.contract!==undefined)this.b.journey!.report({kind:'ambush',town:home.id,count:t.robbers.length,name:w.name})
       t.avoid=home.id
       t.dangerUntil=this.tick+2350
       w.underFire=this.tick
@@ -237,6 +291,7 @@ export class Princes {
           delete w.thief
           if(!w.good&&!w.wait){
             w.stopped=false
+            this.fail(w,'lost')
             delete w.contract
           }
         }
@@ -275,6 +330,11 @@ export class Princes {
       }
       return true
     })
+    // Knockback breaks the thief's grip, but the cart is still in danger.
+    // Keep the warning steady until the attackers fall or leave the road.
+    if(w.contract!==undefined && t.robbers.some(({body,refuge})=>
+      body.hp && refuge===undefined && dist2(body,w)<240**2))w.ambushed=true
+    else delete w.ambushed
     if(!grab){
       if(w.grab&&!t.thief)w.stopped=!!w.wait
       delete w.grab
@@ -283,6 +343,7 @@ export class Princes {
       // After the chase leaves sight a stripped team continues to the next
       // gate. The same load can never arrive at both destinations.
       w.stopped=false
+      this.fail(w,'lost')
       delete w.contract
     }
   }
@@ -362,8 +423,20 @@ export class Princes {
       return true
     }
     const w=patron(this.view,h)
-    if(!w||this.view.merchants.some(m=>m.contract!==undefined))return false
+    return !!w && this.sign(w.id,w.to,w.good)
+  }
+  sign(id:number,town:number,cargo?:Good){
+    const b=this.b,h=this.hero,j=b.journey!,w=this.view.merchants[id]
+    if(!h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking.aboard||j.harvest.flight!==undefined||
+      !w||w.wait||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
+      this.view.merchants.some(m=>m.contract!==undefined))return false
     w.contract=this.tick
+    j.report({kind:'contract',name:w.name,town:w.to,cargo:w.good})
+    if(w.hiring) {
+      delete w.hiring
+      w.stopped=false
+      this.trips[w.id].sortie=this.tick+420
+    }
     this.trips[w.id].accompanied=0
     this.news('pledge',w,w.name)
     b.journey!.stand.emit('pledge',h,h,w,0,42,10,92,0)
@@ -375,6 +448,20 @@ export class Princes {
     if(this.tick%12===0)this.quays()
     for(const w of this.view.merchants){
       const t=this.trips[w.id]
+      const waiting=w.hiring&&this.recruiting(w)
+      if(b.journey!.opening&&w.good&&w.contract===undefined&&!w.wait&&dist2(this.hero,w)<200**2){
+        const gift=keepsakes[w.id],j=b.journey!
+        w.quote={price:this.open(this.towns[w.to])?this.price(w.to,w.good):3,
+          gift:!t.paid&&!j.hoard.found.includes(gift)&&!j.relics.away(gift)?gift:undefined}
+      }else delete w.quote
+      if(waiting)continue
+      if(t.sortie!==undefined && this.tick>=t.sortie) {
+        delete t.sortie
+        // The ambush costs Redwake two of its own defenders. If they get
+        // away with the fruit, the same wounded robbers return to camp.
+        if(w.contract!==undefined && w.good && !w.wait && !w.stopped)
+          this.hunt(w,t,this.towns[0],true)
+      }
       if(this.tick%6===0){
         if(b.survey[0].live(w))w.known=true
         this.robbery(w,t)

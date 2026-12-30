@@ -2,6 +2,7 @@ import type { Loot, Site } from '../game/content'
 import { TILT, clamp } from '../game/model'
 import { oval, rect, stamp, type Brush } from './art'
 import { brokenShell, egg, warming } from './wildheartArt'
+import { npc } from './npcArt'
 
 const dark='#221930', steel='#516083', silver='#bcd4df', brass='#e38835', hot='#ffed98'
 const step=(n:number)=>clamp(n,0,1)
@@ -96,12 +97,6 @@ function salvage(g:Brush,n:number,time:number) {
   }
 }
 
-const prisoner=[
-  '...#..###..#...', '..#g##lll##g#..','..#gglllllgg#..',
-  '..##gddlddg##..','...#gyydyyg#...', '...#lgdgdgl#...',
-  '..#wgddddgw#...', '..#gwwggwwg#...', '.##gggllggg##..',
-  '#oo#######oo#..','#yoo#ooo#ooy#..','###g#yyy#g###..',
-]
 function axes(g:Brush,open:number) {
   for (const side of [-1,1]) {
     g.save()
@@ -124,15 +119,9 @@ function rescue(g:Brush,n:number,time:number,warband:boolean) {
     axes(g,n)
     g.restore()
   }
-  g.save()
-  g.translate(-13,-24-10*raised)
-  g.scale(2,2)
-  stamp(g,prisoner,0,0,{'#':dark,g:'#5b9f43',l:'#b1e35d',y:hot,w:'#fff5dc',d:'#253239',o:'#af5836'})
-  if(warband) {
-    rect(g,'#ff4f2b',1,3,12,2)
-    rect(g,hot,5,3,2,2)
-  }
-  g.restore()
+  npc(g,warband?'furyAxe':'orc',{x:0,y:-Math.round(9*raised),time,seed:0,
+    palette:warband?'ochre':'slate',dir:0,moving:false,quiet:!time,
+    pose:n<.56?'recoil':n<.87?'lift':'idle'})
   for (const side of [-1,1]) {
     g.save()
     g.scale(side,1)

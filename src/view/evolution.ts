@@ -508,7 +508,7 @@ export class Districts extends Container {
   }
 
   private smoke(px: number, py: number, z: number, now: number, offset: number, direction = 1) {
-    const puff = this.atlas![tile.smoke]
+    const puff = this.atlas!.road[tile.smoke]
     for (let i = 0; i < 3; i++) {
       const r = ((now + offset + i * 64) % 192) / 192
       this.place(
@@ -523,7 +523,7 @@ export class Districts extends Container {
 
   private roads(f: Frame, me: Side, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
     const sites = f.basin!.sites,
-      atlas = this.atlas!
+      atlas = this.atlas!.road
     const visible = (x: number, y: number) => x > -50 && x < w + 50 && y > -40 && y < h + 72
     const culture = f.basin!.teams[me].primary
     const paving = culture === 'industry' ? tile.rail : culture === 'arcane' ? tile.rune :
@@ -625,7 +625,7 @@ export class Districts extends Container {
     this.used = 0
     const view = f.basin
     if (view) {
-      const atlas = (this.atlas ??= activityAtlas())
+      const { road: atlas, logger, grocer } = (this.atlas ??= activityAtlas())
       const now = quiet ? 0 : f.tick
       const parcel = (p: Vec, s: Side, id: number) => {
         const x = ox + p.x * z,
@@ -681,26 +681,21 @@ export class Districts extends Container {
         }
         if (phase === 'disrupted' || z < 0.65) return
         const step = this.step
+        // Match the settlement's normal, fleeing and returning strides.
+        const ticks = phase === 'evacuating' ? 3 : phase === 'returning' ? 5 : 4
         for (let i = 0; i < workers.length; i++) {
           const { from, to, offset, basket } = workers[i]
           resident(step, schedule, f.tick, offset, quiet, turn)
           if (!step.opacity) continue
           const px = ox + (from.x + (to.x - from.x) * step.along) * z
           const py = oy + (from.y + (to.y - from.y) * step.along) * TILT * z
-          if (px < -20 || py < -10 || px > w + 20 || py > h + 26) continue
-          const base =
-            phase === 'evacuating'
-              ? tile.retreat
-              : phase === 'returning'
-                ? tile.return
-                : basket
-                  ? tile.fruit
-                  : tile.log
+          if (px < -18*z || py < -4*z || px > w + 18*z || py > h + 26*z) continue
+          const stride = quiet || step.along === 1 ? 0 : Math.floor((now + offset) / ticks) & 7
           this.place(
-            atlas[base + step.step],
+            (basket ? grocer : logger)[phase][stride],
             px,
             py,
-            z * 1.4,
+            z,
             step.opacity,
             step.inward ? to.x > from.x : to.x < from.x,
           )

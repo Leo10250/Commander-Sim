@@ -2,6 +2,9 @@ import {bellDuration,type BellHouse} from '../game/bellHouse'
 import {TILT,type Frame,type Vec} from '../game/model'
 import {visibility} from '../game/vision'
 import {canvas,oval,rect,stamp,type Brush} from './art'
+import {person,shaft} from './frontierPeople'
+import {gait} from './fieldPose'
+import {strideHeading} from './frontierMotion'
 
 type Screen=(p:Vec)=>Vec
 type Runner=NonNullable<BellHouse['runner']>
@@ -127,14 +130,6 @@ function tower(stage:number,stock:number){
   return g.canvas
 }
 
-function keeper(g:Brush,x:number,y:number,step:number,color:string){
-  oval(g,'#271b2e66',x,y,5,2)
-  rect(g,ink,x-3-step,y-4,3,5)
-  rect(g,ink,x+1+step,y-4,3,5)
-  stamp(g,['..#######..','.#hbwwwbb#.','#hbbbgbbbh#','.#########.','.#bbgggbb#.','.#########.'],x-5,y-8,{...p,b:color})
-  stamp(g,['...#####...','..#wwwwc#..','.#wwcccgg#.','#bbbgggbbb#','#a######aa#','#ah#hh#htb#','.#hhhhhhb#.','..######b#.'],x-5,y-15,p)
-}
-
 function house(g:Brush,h:BellHouse,t:number){
   const stock=Math.min(4,h.stores),hinge=h.stage===1?-31:-44
   const age=h.lit===undefined?Infinity:t-h.lit
@@ -155,9 +150,17 @@ function house(g:Brush,h:BellHouse,t:number){
   }
   if(open&&t%120<26)stamp(g,star,-11,hinge+6,p)
   if(h.families){
-    keeper(g,-19,4+(t%80<20?1:0),0,p.b)
-    if(h.families>1)keeper(g,-28,1,0,p.r)
-    if(h.sheltered)stamp(g,heart,-23,-24,p)
+    g.save()
+    g.translate(-18,4)
+    g.scale(-.5,.5)
+    person(g,'grocer',t%144<52?'greet':'idle',Math.floor(t/7))
+    if(h.families>1){
+      g.translate(23,-5)
+      g.scale(-1,1)
+      person(g,'farmer','idle',Math.floor(t/11)+3)
+    }
+    g.restore()
+    if(h.sheltered)stamp(g,heart,-26,-23,p)
   }
   if(h.rescues){
     // A winged lantern remains lit for the people who made it back.
@@ -173,23 +176,28 @@ function house(g:Brush,h:BellHouse,t:number){
 }
 
 const hues={foot:'#ffcb45',wolf:'#7ce2ff',orchard:'#89ffaa',ember:'#ff7845'}
-function courier(g:Brush,r:Runner,t:number){
-  const hue=hues[r.kind],phase=Math.floor(t/5)%4,bob=phase%2
-  oval(g,'#27173877',0,0,9,2)
-  g.translate(0,r.kind==='ember'?-11-bob:-bob)
-  for(let i=0;i<13;i++){
-    const x=-5-i,y=-10+Math.sin(i*.4-t*.2)*2
+function courier(g:Brush,r:Runner,t:number,phase:number){
+  const hue=hues[r.kind]
+  const flying=r.kind==='ember',lift=phase%4===2?1:0
+  if(flying){
+    oval(g,'#27173877',0,0,9,2)
+    g.translate(0,-15-Math.round(2*Math.sin(t*.19)))
+  }
+  for(let i=0;i<17;i++){
+    const x=-5-i,y=-13+Math.sin(i*.4-t*.2)*2
     rect(g,ink,x,y,1,4)
     rect(g,hue,x,y+1,1,2)
   }
-  keeper(g,0,0,bob,hue)
-  if(r.kind==='wolf')stamp(g,['#.......#','#v#...#v#','#vv###vv#','#vvvvvvv#','.#######.'],-4,-19,p)
-  if(r.kind==='ember')stamp(g,['##........','#g##......','#ogg##....','.#oogw##..','.#rgoggg#.','..##rooggo','...#ogroro','....####rr'],-12,-19,p)
-  if(r.kind==='orchard')stamp(g,['.rr.','rrrr','rrrr','.rr.'],-1,-14,p)
-  rect(g,ink,7,-19,2,18)
-  shine(g,8,-18,17,hue)
-  stamp(g,lamp,4,-22,p)
-  stamp(g,star,3+phase,-24,p)
+  person(g,r.kind==='orchard'?'grocer':'porter',flying?'fly':'walk',phase)
+  if(r.kind==='wolf')stamp(g,['#.......#','#v#...#v#','#vv###vv#','#vvvvvvv#','.#######.'],-4,-24-lift,p)
+  if(flying)stamp(g,['##........','#g##......','#ogg##....','.#oogw##..','.#rgoggg#.','..##rooggo','...#ogroro','....####rr'],-15,-22-lift,p)
+  if(r.kind==='orchard')stamp(g,['.rr.','rrrr','rrrr','.rr.'],-1,-21-lift,p)
+  shaft(g,4,-9-lift,6,0,p.b)
+  shaft(g,11,-22-lift,0,19,p.g)
+  stamp(g,['.###.','#hhh#','#hhh#','.###.'],8,-11-lift,p)
+  shine(g,11,-22-lift,17,hue)
+  stamp(g,lamp,7,-27-lift,p)
+  stamp(g,star,7+lift,-30-lift,p)
 }
 
 function ward(g:Brush,r:number,age:number,still:boolean){
@@ -261,9 +269,10 @@ export function bellArt(g:Brush,f:Frame,screen:Screen,z:number,reduced:boolean){
       house(g,h,tick)
     })
     const r=h.runner,a=h.aid
-    if(r)draw(r,1.75,()=>{
-      if(r.tx<r.x)g.scale(-1,1)
-      courier(g,r,tick)
+    if(r)draw(r,1,()=>{
+      const dir=strideHeading(r)??Math.atan2(r.ty-r.y,r.tx-r.x)
+      if(Math.cos(dir)<0)g.scale(-1,1)
+      courier(g,r,tick,gait(r.kind==='wolf'?'wolf':'warrior',h.bridge,tick*1000/60,true,reduced))
     })
     if(a&&!h.hostile&&f.tick>=a.at&&f.tick-a.at<bellDuration)draw(a,1,()=>{
       ward(g,a.radius,f.tick-a.at,reduced)

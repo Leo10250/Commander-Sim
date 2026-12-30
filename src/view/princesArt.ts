@@ -1,11 +1,14 @@
+import {wheelTravel} from './frontierMotion'
 import {crossingWidth} from '../game/atlas'
 import {dist2,TILT,type Frame,type Vec} from '../game/model'
 import type { Culture } from '../game/frontier'
 import {harborName,patron,port,type Harbor,type Merchant} from '../game/princes'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
-import {canvas,oval,rect,stamp,type Brush} from './art'
-import {horse,wagon} from './frontierPeople'
+import {canvas,oval,rect,type Brush} from './art'
+import {gait} from './fieldPose'
+import {draftHorse,person,seated,shaft,teamPose,wagon,type Job} from './frontierPeople'
+import {npc} from './npcArt'
 import {townName} from './frontierText'
 import {itemName} from './treasureText'
 import {goodName,goodColor} from './wealthNames'
@@ -13,6 +16,7 @@ import {goodName,goodColor} from './wealthNames'
 const ink='#231836',gold='#ffba39',light='#fff498',bronze='#b2522d',ivory='#fff6dc',ruby='#c92548'
 const jade='#039480',night='#253255',ice='#72fff9',wood='#713645',rose='#f87586'
 const palette=[jade,ruby,'#6553d2','#167ac1','#e77420']
+const traders:Job[]=['grocer','farmer','baker','porter','smith']
 const colors:Record<Culture,string>={orchard:'#ec6073',forge:'#3974ae',raider:'#bd214b',orc:'#699521'}
 const {sin,cos,PI}=Math
 const cityTitle=(p:Harbor)=>say(harborName[p.rank],['','浮码头','花灯埠','金穹商都','万旗之城'][p.rank])
@@ -22,6 +26,7 @@ export function princesHint(f:Frame){
   const j=f.basin?.journey,v=j?.wealth?.princes,h=f.heroes[0]
   if(!j||!v||!h.hp||h.back||h.slot!==-1||j.walking?.aboard||j.dragon.mounted||j.harvest?.flight!==undefined)return
   const p=port(v,h),q=v.news
+  const key=j.opening?'F':say('Enter','回车')
   if(q&&f.tick-q.at<155&&dist2(q,h)<445**2){
     const who=q.name??(p?cityTitle(p):say('Merchant guild','商会'))
     switch(q.kind){
@@ -31,14 +36,15 @@ export function princesHint(f:Frame){
       case 'rescued':return [who,say('Cargo recovered · Ride on!','夺回货物 · 继续前进！')]
       case 'pledge':return [who,say('Guard the caravan to the gate','护送商车进城')]
       case 'paid':return [who,q.find?say('Escort paid · ','护送报酬 · ')+itemName(q.find):say('Escort paid · Renown and civilization','护送报酬 · 声望与文明')]
+      case 'turned':return [who,say('Gates closed · Escort paid','城门紧闭 · 护送报酬已付')+(q.find?' · '+itemName(q.find):'')]
       case 'fled':return [who,say('Contract lost · Stay near the cart','护送失约 · 请跟紧商车')]
       case 'blocked':return [who,say('All gates shut · Contract cancelled','商路封锁 · 护送中止')]
     }
   }
-  if(p&&p.rank>=3&&!p.gift&&p.owner!==1)return [cityTitle(p),say('Enter   Receive the guild’s gift','回车   领取商会礼物')]
+  if(p&&p.rank>=3&&!p.gift&&p.owner!==1)return [cityTitle(p),key+say('   Receive the guild’s gift','   领取商会礼物')]
   if(p&&p.rank>=2&&p.owner!==0&&j.founded){
     const occupied=f.armies[1].some(u=>u.hp>0&&dist2(u,p)<190**2)
-    return [cityTitle(p),occupied?say('Drive enemies off the quay','击退码头上的敌人'):say('Enter   Raise your banner','回车   升起王旗')]
+    return [cityTitle(p),occupied?say('Drive enemies off the quay','击退码头上的敌人'):key+say('   Raise your banner','   升起王旗')]
   }
   const signed=v.merchants.find(w=>w.contract!==undefined)
   if(signed&&dist2(signed,h)<482**2){
@@ -46,7 +52,7 @@ export function princesHint(f:Frame){
     return [signed.name,say('Escort to ','护送至')+townName(f.basin!.frontier!.towns[signed.to])]
   }
   const w=patron(v,h)
-  if(w&&!signed)return [rankName(w)+' '+w.name+' · '+goodName(w.good!),say('Enter   Take escort contract','回车   接受护送委托')]
+  if(w&&!signed)return [rankName(w)+' '+w.name+' · '+goodName(w.good!),key+say('   Take escort contract','   接受护送委托')]
   if(p&&p.rank>=2&&f.tick-p.built<350)
     return [cityTitle(p),p.owner===0?say('Passage pays tribute','商旅纳贡'):say('The trading port grows','贸易港正在扩建')]
 }
@@ -189,12 +195,14 @@ function palace(p:Harbor){
   halls.set(key,g.canvas)
   return g.canvas
 }
-function citizen(g:Brush,x:number,y:number,c:string,time:number){
-  oval(g,'#3116376d',x,y,4,2)
-  stamp(g,['..####..','.#{cc}#.','##yyyy##','.kfsfkk.','..#ff#..','.##cc##.','.fccyyf.','..#cc#..'],Math.round(x)-4,Math.round(y)-10,
-    {'#':ink,k:wood,f:'#ffbb7a',s:ink,'{':light,'}':gold,c,y:gold})
-  rect(g,ink,x-2,y-2,1,2+sin(time))
-  rect(g,ink,x+1,y-2,1,2-sin(time))
+function citizen(g:Brush,x:number,y:number,i:number,t:number,k:number){
+  const dx=cos(t*.017+i*2.7),walking=t!==0&&Math.abs(dx)>.15
+  g.save()
+  g.translate(x,y)
+  // Extra stories enlarge the harbor. Residents stay at street scale.
+  g.scale((dx<0?-1:1)/k,1/k)
+  person(g,traders[i%5],walking?'walk':'idle',gait('builder',i,t*1000/60,walking,t===0))
+  g.restore()
 }
 function label(g:Brush,x:number,y:number,text:string,c:string){
   g.save()
@@ -255,7 +263,7 @@ function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
   }
   for(let i=0;i<rank*3;i++){
     const x=sin(t*.017+i*2.7)*(wide-4),y=-3-i%3*1.8
-    citizen(g,x,y, palette[i%5],t*.22+i)
+    citizen(g,x,y,i,t,k)
   }
   if(rank>=3){
     for(const side of [-1,1]){
@@ -272,7 +280,7 @@ function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
         rect(g,c,1,-21+i,2+i*.64,1)
         if(i%4===2)rect(g,light,1,-21+i,2+i*.64,1)
       }
-      citizen(g,-7,1,c,t*.25)
+      seated(g,side>0?'farmer':'grocer',-7,0,Math.floor(t/10),1/k)
       g.restore()
     }
   }
@@ -300,107 +308,180 @@ function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
 }
 
 // The richest guilds travel under howdahs with a watchman at every corner.
-function elephant(g:Brush,frame:number,c:string){
+function elephant(g:Brush,frame:number,c:string,view:number){
+  const stride=frame===8?0:1, sway=Math.round(sin(frame*PI/4)*2)*stride
   oval(g,'#1e113c56',-2,0,20,4)
   for(let i=0;i<4;i++){
-    const k=(i<2?-1:1)*10+(i%2?2:-2),lift=(i+frame)%4<2?1:0
-    plate(g,k-2,-10,5,10-lift,'#625273')
-    rect(g,ivory,k-2,-2-lift,4,2)
+    const beat=(frame+i*2)&7
+    const k=(i<2?-1:1)*(view?7:10)+(i%2?2:-2)
+    const lift=[0,0,0,0,1,3,4,1][beat]*stride
+    const x=k+(view?0:Math.round(cos(beat*PI/4)*4)*stride)
+    plate(g,x-2,-10,5,10-lift,'#625273')
+    rect(g,ivory,x-2,-2-lift,4,2)
   }
-  oval(g,ink,-2,-15,19,13)
-  oval(g,'#846d91',-2,-15,18,12)
-  plate(g,-14,-23,21,14,c)
-  rect(g,gold,-14,-11,21,2)
-  for(let i=-12;i<8;i+=3)rect(g,light,i,-9,1,3)
-  oval(g,ink,14,-18,10,11)
-  oval(g,'#987b95',14,-18,9,10)
-  oval(g,ink,9,-17,7,9)
-  oval(g,'#625374',9,-17,6,8)
-  rect(g,ink,16,-19,3,3)
-  rect(g,ivory,18,-19,1,1)
-  for(let i=0;i<15;i++){
-    const x=19+i*.27,y=-16+i*.95
-    rect(g,ink,x,y,6,2)
-    rect(g,'#927392',x+1,y,4,1)
-  }
-  for(let i=0;i<10;i++)rect(g,ivory,15+i,-11+sin(i*.4)*2,2,2)
-  spire(g,-5,-24,9,c)
-  rect(g,ink,-9,-32,10,8)
-  citizen(g,-4,-22,c,frame)
-}
-function caravan(g:Brush,w:Merchant,t:number,f:Frame){
-  const dx=cos(w.dir),dy=sin(w.dir)
-  const blink=!!w.shot&&f.tick-w.shot.at<12
-  const frame=w.wait||w.stopped?0:Math.floor(t/6)%4
-  const c=palette[w.id],cargo=w.good?goodColor(w.good):wood
   g.save()
-  g.translate(w.x,w.y*TILT)
-  g.scale(1.54,1.54)
-  for(let i=0;i<w.guards.length;i++)if(w.guards[i]){
-    const a=i===2?Math.PI:1.4*(i?1:-1),x=cos(w.dir+a)*27,y=sin(w.dir+a)*24*TILT
-    g.save()
-    g.translate(x,y)
-    citizen(g,0,0,c,t*.29)
-    plate(g,-4,-17,8,8,night)
-    rect(g,blink?light:c,-4,-16,8,3)
-    rect(g,ivory,-1,-11,4,1)
-    rect(g,gold,-6,-20,1,21)
-    rect(g,ivory,-7,-21,3,5)
-    plate(g,1,-9,5,6,c)
-    g.restore()
+  g.translate(0,frame%4===2?-1:0)
+  const width=view?14:19
+  oval(g,ink,0,-15,width,13)
+  oval(g,'#846d91',0,-15,width-1,12)
+  plate(g,-12,-23,21,14,c)
+  rect(g,gold,-12,-11,21,2)
+  for(let i=-10;i<8;i+=3)rect(g,light,i,-9,1,3)
+  if(view){
+    for(const s of [-1,1]){
+      oval(g,ink,s*12,-20,7,9)
+      oval(g,'#625374',s*12,-20,6,8)
+    }
+    if(view>0){
+      oval(g,ink,0,-17,11,10)
+      oval(g,'#987b95',0,-17,10,9)
+      for(const s of [-1,1]){
+        rect(g,ink,s*6-1,-19,3,3)
+        rect(g,ivory,s*6,-19,1,1)
+        shaft(g,s*5,-12,s*2,7,ivory)
+      }
+      for(let i=0;i<12;i++){
+        const x=sway*i/12
+        rect(g,ink,x-3,-15+i,7,2)
+        rect(g,'#987b95',x-2,-15+i,5,1)
+      }
+    }else shaft(g,0,-15,sway,11,'#625374')
+  }else{
+    oval(g,ink,14,-18,10,11)
+    oval(g,'#987b95',14,-18,9,10)
+    oval(g,ink,9,-17,7,9)
+    oval(g,'#625374',9,-17,6,8)
+    rect(g,ink,16,-19,3,3)
+    rect(g,ivory,18,-19,1,1)
+    for(let i=0;i<15;i++){
+      const x=19+i*(.27+sway*.1),y=-16+i*.95
+      rect(g,ink,x,y,6,2)
+      rect(g,'#927392',x+1,y,4,1)
+    }
+    for(let i=0;i<10;i++)rect(g,ivory,15+i,-11+sin(i*.4)*2,2,2)
   }
-  const d=w.tier<3?35:42
-  for(let i=0;i<14;i++)rect(g,ink,i*d*dx/14-1,i*d*dy*TILT/14-7,4,3)
-  g.save()
-  g.translate(d*dx,d*dy*TILT)
-  if(dx<0)g.scale(-1,1)
-  if(w.tier>=3)elephant(g,frame,c)
-  else horse(g,frame,Math.abs(dx)<.5?Math.sign(dy):0)
+  spire(g,-3,-24,9,c)
+  seated(g,'porter',-3,-23,frame,1/coachScale)
   g.restore()
-  if(dx<0)g.scale(-1,1)
-  wagon(g,'trade',frame,0,false)
+}
+
+const coachScale=1.34
+function coach(g:Brush,w:Merchant,t:number,frame:number,view:number){
+  const c=palette[w.id], cargo=w.good?goodColor(w.good):wood
+  wagon(g,'trade',frame,view,false,false)
+  g.save()
+  g.translate(0,frame%4===2?-1:0)
+  const back=view?-10:-15, span=view?21:31
+  // The house color stays on the rail when a thief takes the load.
+  rect(g,c,back,-12,span,3)
+  for(let x=back+1;x<back+span;x+=5)rect(g,gold,x,-12,1,2)
   if(w.good){
-    plate(g,-14,-23,16,9,wood)
-    rect(g,cargo,-14,-22,16,3)
-    rect(g,light,-11,-23,1,9)
-    rect(g,light,-1,-23,1,9)
-    for(let i=0;i<6;i++){
-      const x=-12+i*2,y=-24-i%2*3
+    const width=view?11:15
+    plate(g,back,-23,width,9,wood)
+    rect(g,cargo,back,-22,width,3)
+    for(let x=back+1;x<back+width-1;x+=3){
+      const y=-25-(x&1)
       rect(g,cargo,x,y,3,4)
       rect(g,ivory,x,y,2,1)
     }
-  }
-  if(w.tier>=2){
-    for(let i=0;i<8;i++){
-      rect(g,i%2?ivory:c,-16+i*4,-32,4,6)
-      rect(g,i%2?gold:wood,-15+i*4,-27,3,2)
+    for(const x of [back+1,back+width-3]){
+      rect(g,gold,x,-23,2,9)
+      rect(g,light,x,-23,1,7)
     }
-    rect(g,gold,-16,-33,32,2)
   }
-  banner(g,-14,w.tier<2?-42:-49,c,t,16)
+  const canopy=w.tier>=2
+  const flag=canopy?-50:-42
+  g.save()
+  g.translate(back,0)
+  if(view<0)g.scale(-1,1)
+  banner(g,0,flag,c,t,14)
+  rect(g,wood,-1,flag+17,2,-flag-29)
   if(w.contract!==undefined){
-    spark(g,-10,-39,light)
-    spark(g,0,-37,light)
+    spark(g,3,flag+5,light)
+    spark(g,11,flag+6,light)
   }
-  if(w.grab&&w.good&&!w.guards.some(hp=>hp>0)){
+  g.restore()
+  if(canopy){
+    // Ribs, scalloped eaves and a shadow under the supplier's striped silk.
+    const ribs=view?6:8, edge=back-1
+    rect(g,ink,edge-1,-36,4*ribs+2,9)
+    for(let i=0;i<ribs;i++){
+      const x=edge+i*4
+      rect(g,i%2?ivory:c,x,-35,4,6)
+      rect(g,i%2?gold:bronze,x,-29,4,2)
+      rect(g,i%2?light:c,x+1,-27,2,2)
+    }
+    rect(g,gold,edge,-36,4*ribs,2)
+    rect(g,light,edge+1,-36,4*ribs-2,1)
+  }
+  seated(g,traders[w.id],view?5:9,-13,Math.floor(t/9)+w.id,1/coachScale)
+  g.restore()
+}
+
+function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
+  const moving=!w.wait&&!w.stopped
+  const towns=f.basin!.frontier!.towns
+  const travel=(wheelTravel(w)??Math.sqrt(dist2(w,towns[w.from])))/coachScale
+  const {view,flip,stride,hx,hy}=teamPose(w.dir,travel,moving&&!quiet,w.tier===3)
+  const shooter=w.guards.findIndex(hp=>hp>0)
+  const age=w.shot?f.tick-w.shot.at:Infinity
+  const dx=cos(w.dir),dy=sin(w.dir)
+  let source:Vec=w
+  const guards=(inFront:boolean)=>{
+    for(let i=0;i<w.guards.length;i++){
+      if(!w.guards[i])continue
+      // Keep the archer clear of the canopy, and leave the middle of
+      // the road open for the harness. The formation turns with the team.
+      const along=i===1?36:-34, across=i===2?-42:38
+      const x=dx*along-dy*across, offset=dy*along+dx*across
+      const y=offset<0?offset-Math.max(0,31-Math.abs(x))*.84:offset
+      if((y>0)!==inFront)continue
+      const aim=shooter===i&&age<20?w.shot:undefined
+      if(aim)source={x:w.x+x,y:w.y+y}
+      const dir=aim?Math.atan2(aim.y-source.y,aim.x-source.x):w.dir
+      npc(g,i===0?'archer':'pike',{x,y:y*TILT,dir,moving:moving&&!aim,time:t,seed:13*w.id+i,
+        palette:'trade',quiet,pose:!quiet&&aim?(age<8?'cut':'follow'):undefined})
+    }
+  }
+  g.save()
+  g.translate(Math.round(w.x),Math.round(w.y*TILT))
+  guards(false)
+  g.save()
+  g.scale(coachScale,coachScale)
+  // Draw the hitch behind both bodies. When headed south the horse
+  // passes in front of the coach, when headed north the coach hides it.
+  shaft(g,0,-10,hx,hy,bronze)
+  const cart=()=>{
+    g.save()
+    if(flip)g.scale(-1,1)
+    coach(g,w,t,stride,view)
+    g.restore()
+  }
+  if(hy>=0)cart()
+  g.save()
+  g.translate(Math.round(hx),Math.round(hy))
+  if(flip)g.scale(-1,1)
+  if(w.tier===3)elephant(g,stride,palette[w.id],view)
+  else draftHorse(g,stride,view)
+  g.restore()
+  if(hy<0)cart()
+  if(w.grab&&w.good&&shooter<0){
     // The knot visibly unwinds while the raider cuts the harness.
     const loose=Math.max(0,Math.ceil(12*(1-(f.tick-w.grab.at)/164)))
     for(let i=0;i<loose;i++){
-      rect(g,ink,12+i*2,-10+i%2,3,4)
-      rect(g,i<5?rose:gold,12+i*2,-9+i%2,2,2)
+      const x=hx*(i+6)/18,y=hy*(i+6)/18-10+i%2
+      rect(g,ink,x-1,y-1,4,4)
+      rect(g,i<5?rose:gold,x,y,2,2)
     }
-    spark(g,12+loose*2,-10,t%8<4?rose:light)
+    spark(g,hx*(loose+6)/18,hy*(loose+6)/18-10,t%8<4?rose:light)
   }
   g.restore()
-  if(w.shot)shot(g,w,w.shot,f)
+  guards(true)
+  g.restore()
+  if(w.shot)shot(g,source,w.shot,f)
   if(w.thief!==undefined&&w.robbed!==undefined&&f.tick-w.robbed<800){
     const m=f.basin?.creatures.find(m=>m.id===w.thief)
     if(m?.hp&&visibility(f,0,m)===2)label(g,m.x,m.y*TILT-82,say('Cargo thief','劫匪 · 赃物'),rose)
-  }
-  if(!w.wait||w.contract!==undefined){
-    const title=w.grab&&w.good?say('Under attack!','商车遇袭！'):!w.good&&w.robbed&&f.tick-w.robbed<700?
-      say('Stolen cargo!','货物被劫！'):w.name+(w.contract!==undefined?say(' · Escort',' · 护送'):w.good?' · '+goodName(w.good):'')
-    label(g,w.x,w.y*TILT-(w.tier>=2?99:85),title,w.grab?rose:w.contract!==undefined?light:w.good?cargo:ivory)
   }
 }
 
@@ -411,7 +492,7 @@ export function princesPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   g.save()
   g.imageSmoothingEnabled=false
   for(const p of v.markets)if(visibility(f,0,p)===2)portPaint(g,p,t,f,quiet)
-  for(const w of v.merchants)if(visibility(f,0,w)===2)caravan(g,w,t,f)
+  for(const w of v.merchants)if(visibility(f,0,w)===2)caravan(g,w,t,f,quiet)
   const event=v.news
   if(event&&visibility(f,0,event)===2){
     const age=f.tick-event.at

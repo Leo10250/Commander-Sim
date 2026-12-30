@@ -4,6 +4,7 @@ import type {Hearth} from './heart'
 import type {HazardKind,Kind} from './content'
 import {spend,type Good} from './wealth'
 import {dist2,foe,type Vec} from './model'
+import {Pursuit,type PursuitView} from './royalHorn'
 
 // Smaller schools use the same storehouses as the three great traditions.
 // A finished commission can graduate one specialist or defend one gate.
@@ -18,10 +19,17 @@ export const crafts:Partial<Record<Kind,Craft>>={
 }
 const ordinary:Craft={good:'scrap',defense:'towerShot',range:358,radius:71,power:54}
 type Hall=Vec & {town:number;kind:Kind;load:number;worked:number;fired:number}
-export type CourtView={halls:Hall[];remains:(Vec & {town:number;at:number;name:string;kind:Kind|'glass'})[]}
+export type CourtView={halls:Hall[];remains:(Vec & {town:number;at:number;name:string;kind:Kind|'glass'})[];pursuit?:PursuitView}
 export class Court {
   readonly view:CourtView={halls:[],remains:[]}
+  private hunt?:Pursuit
   constructor(private b:Basin){}
+  horn(){
+    const j=this.b.journey!
+    if(!j.opening||!j.founded||j.heart.coronation?.kind!=='orcHunter')return
+    this.hunt=new Pursuit(this.b)
+    this.view.pursuit=this.hunt.view
+  }
   supports(k:Kind,t:FrontierTown){
     return !!this.b.journey!.wealth.stores[t.id].stock[(crafts[k]??ordinary).good]
   }
@@ -43,6 +51,10 @@ export class Court {
   }
   advance(homes:Hearth[]){
     const b=this.b,now=b.game.tick,j=b.journey!
+    if(this.hunt&&!this.hunt.advance()){
+      delete this.hunt
+      delete this.view.pursuit
+    }
     if(now%12)return
     for(const h of homes){
       const t=b.frontier!.towns[h.town],s=t.owner,plan=crafts[h.kind]??ordinary

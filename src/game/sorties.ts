@@ -33,6 +33,7 @@ const rhythm:Record<Hybrid,[number,number,number,number]>={
 export class Sorties {
   private protection=new WeakMap<WarTarget,number>()
   private concert?:Salvo
+  private firstPiercing=false
   constructor(private b:Basin,private guilds:Diaspora){}
   private get v(){return this.guilds.view}
   private get j(){return this.b.journey!}
@@ -141,11 +142,15 @@ export class Sorties {
     Object.assign(body,ground(this.b,at(p)))
     if('formation'in body){body.vx=body.vy=0;body.moving=false}
   }
+  private fallen(k:Kin,to:Vec,r:number){
+    if(k.side!==0)return
+    return this.j.afterlife.graves.filter(g=>g.side===k.side&&g.claimed===undefined&&
+      dist2(g,to)<r*r&&this.j.unliving.crown.canRaise(g)).sort(nearest(to))[0]
+  }
   private raise(k:Kin,to:Vec,r:number){
-    // The bell, the medic and the hearse compete for the very same body.
-    if(k.side!==0)return false
-    const g=this.j.afterlife.graves.filter(g=>g.side===k.side&&!g.claimed&&dist2(g,to)<r*r).sort(nearest(to))[0]
-    if(!g||!this.j.unliving.raise(g,g,true,0))return false
+    // Recheck on impact. A hearse or another medic may have acted during the windup.
+    const g=this.fallen(k,to,r)
+    if(!g||!this.j.unliving.crown.assist([g],1,0))return false
     this.emit('mercy','rise',g,g,0,54,64,true)
     this.v.last={what:'revived',town:k.town,at:this.now,kind:'mercy',name:g.name}
     k.revived=true
@@ -247,9 +252,15 @@ export class Sorties {
         if('formation'in u)this.ward(u,k.shield)
         break
       }
-      case 'ironwing':
-        success=!!this.line(q,to,power(69),r,406,k.side,k)
+      case 'ironwing':{
+        const hits=this.line(q,to,power(69),r,406,k.side,k)
+        success=hits>0
+        if(success&&k.side===0&&!this.firstPiercing){
+          this.firstPiercing=true
+          this.j.report({kind:'piercing',town:k.town,hits,name:k.leader})
+        }
         break
+      }
       case 'relic':{
         const n=this.area(k,q,r,power(32),q)
         if(n){
@@ -307,9 +318,8 @@ export class Sorties {
     if(k.kind==='mercy'&&k.resident)return this.j.stand.defenders(k.town)
       .filter(m=>m.hp<m.max&&dist2(m,u)<r*r).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0]
     if(k.kind==='mercy'&&k.side!==undefined){
-      const fallen=this.j.afterlife.graves.filter(g=>g.side===k.side&&!g.claimed&&dist2(u,g)<r*r)
-        .sort(nearest(u))[0]
-      if(fallen && !k.side)return fallen
+      const fallen=this.fallen(k,u,r)
+      if(fallen)return fallen
       let hp=1,patient:Vec|undefined
       this.b.game.army.nearby(u,r,v=>{
         const ratio=v.hp/TYPES[v.kind].hp
