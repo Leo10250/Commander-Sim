@@ -1,0 +1,137 @@
+/* Leave only the regular company badges on the unpaused field. */
+#app #hud.directing #field-orders.banner-open :is(.command-sites,.company-pins) {display:none}
+#hud.directing .banner-open .command-surface {cursor:grab}
+#hud.directing .banner-open.aiming .command-surface {cursor:crosshair}
+#hud.directing .banner-open.aiming .command-receipt {border:1px solid #ffd573;background:#142740}
+#app #hud :is(.banner-tabs,#banner-panel)[hidden],
+#app #hud:not(.directing) :is(.banner-tabs,#banner-panel),
+#app #hud #command-roster:has(.banner-tabs:not([hidden])) > h3,
+#app #hud.directing #field-orders.banner-open #command-roster > :not(.banner-tabs,#banner-panel),
+#app #hud.directing #field-orders.banner-open .command-strip > :not(.command-receipt) {display:none!important}
+
+#hud.directing #field-orders .banner-tabs {display:grid;grid-template-columns:.9fr 1.1fr;gap:4px}
+#app #hud.directing #command-roster .banner-tabs button {
+  --color:#b9d4ed;
+  justify-content:center;gap:.32em;padding:.54em .1em;
+  border:1px solid var(--line);background:#132942
+}
+#app #hud.directing #command-roster .banner-tabs [data-banner=army] {--color:#8df0cd}
+#app #hud.directing #command-roster .banner-tabs button:is([aria-pressed=true],:hover,:focus-visible) {
+  --color:var(--golden);border-color:var(--golden);background:linear-gradient(#454642,#38374a)
+}
+.banner-tabs b {padding-inline:.3em;background:#07182d;line-height:1.45}
+#hud.directing #field-orders .banner-tabs .ico {width:1em;height:1em}
+
+#hud.directing #field-orders.banner-open {
+  --roster-width:clamp(332px,27vw,450px);
+}
+#hud.directing #field-orders.banner-open #command-roster {
+  grid-template-rows:auto minmax(0,1fr);
+  width:var(--roster-width);max-height:calc(100% - 2 * var(--gap));
+  overflow:hidden;background:linear-gradient(155deg,#142c46,#09182a 64%);
+  color:#e2eef9;font-weight:700;font-variant-numeric:tabular-nums
+}
+#hud.directing #field-orders.banner-open :is(#command-view header,.command-strip) {
+  left:calc(50% + var(--roster-width) / 2);
+}
+#hud.directing #field-orders.banner-open .command-strip {
+  max-width:calc(100% - var(--roster-width) - 4 * var(--gap));
+  white-space:normal;text-align:center
+}
+
+#banner-panel {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.55em;min-height:0}
+.banner-counts {
+  display:flex;justify-content:space-evenly;align-items:center;
+  padding:.4em 0 .6em;gap:3px;background:#08182e;
+  border-bottom:1px solid #4c617d;font-size:.86em;color:#b6d0e6;text-align:center
+}
+.banner-counts b {display:block;font-size:1.52em;line-height:1.2;font-weight:900;color:#f5faff}
+.banner-counts>:nth-child(3) b {color:#ffdc94}
+.banner-counts>:nth-child(4) b {color:#86f1d4}
+.banner-actions {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#app #hud.directing #command-roster #banner-panel button {
+  --color:#e1f1ff;white-space:normal;min-width:0;
+  background:var(--steel);box-shadow:inset 0 2px #ffffff0c;
+  border:1px solid var(--line);gap:.45em;justify-content:center;padding:.55em .48em
+}
+#app #hud.directing #command-roster #banner-panel .banner-actions :is([data-banner=call],[data-banner=all]){
+  grid-column:1/-1;justify-content:start;gap:.75em;padding:.53em .8em
+}
+#app #hud.directing #command-roster #banner-panel button small {
+  color:inherit;font-size:.87em;font-weight:700;line-height:1.18
+}
+#app #hud.directing #command-roster #banner-panel button[data-banner=call] {
+  --color:#231d29;background:var(--fire);border-color:#ffe19a;text-shadow:none
+}
+#banner-panel [data-banner=call] b {font-size:1.18em}
+#app #hud.directing #command-roster #banner-panel button[data-banner=all] {
+  --color:#ffb893;background:linear-gradient(120deg,#462939,#271f35);border-color:#99595a
+}
+#banner-panel button .ico {flex:none}
+#banner-panel .banner-actions :is([data-banner=all],[data-banner=call]) .ico {width:1.6em;height:1.6em}
+#app #hud.directing #command-roster #banner-panel button:is(:hover,:focus-visible):not(:disabled) {
+  border-color:var(--color);filter:brightness(1.15);box-shadow:inset 0 0 0 1px var(--color)
+}
+#app #hud.directing #command-roster #banner-panel button:disabled {
+  --color:#9db1c5;background:#16253a;border-color:#344861;cursor:default
+}
+.banner-list {
+  min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-color:#bba078 #132237;scrollbar-width:thin
+}
+.banner-list article {
+  background:linear-gradient(100deg,#1f3a54,#13283e);border:1px solid #496682;
+  padding:.5em .62em;line-height:1.2;border-left:3px solid #71d4b7
+}
+.banner-list article+article {margin-top:.5em}
+.banner-list article[data-post="-1"] {border-left-color:var(--golden)}
+.banner-post {display:flex;align-items:center;gap:.62em}
+.banner-post>div {min-width:0;overflow-wrap:anywhere;color:#b5d5ec;font-size:.94em}
+.banner-post b {display:block;font-size:1.15em;color:#ffdf9b;font-weight:900}
+.banner-post img {width:2.55em;height:2.55em;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 2px #0c1830)}
+#app #hud.directing #command-roster #banner-panel .banner-post button {
+  --color:#90f0d1;margin-left:auto;white-space:nowrap;flex-shrink:0;border-color:#489789;font-size:.95em
+}
+#app #hud.directing #command-roster #banner-panel .banner-post button:disabled {
+  --color:#b8c8d9;background:none;border-color:transparent;box-shadow:none
+}
+.banner-training,.banner-distribution {font-size:.91em;margin-top:.42em}
+.banner-distribution {color:#d4e7f6}
+.banner-training {display:flex;align-items:center;gap:.62em;color:#9be9d2}
+.banner-training.stopped {color:#ffcf94}
+.banner-training>i {flex:1;min-width:2em;height:6px;background:#07172b;outline:1px solid #43607c}
+.banner-training>i>i {display:block;height:100%;background:currentColor;box-shadow:inset 0 2px #ffffff35}
+#app #hud.directing #command-roster #banner-panel [data-banner^="captains/"] {
+  --color:#bbdafe;width:100%;justify-content:start;
+  font-size:.94em;padding:.38em .5em;margin-top:.54em;background:#10223a;border-color:#3a5574
+}
+#banner-panel [data-banner^="captains/"] .ico {width:.96em;height:.96em}
+#banner-panel [data-banner^="captains/"] .arrow {margin-left:auto}
+#banner-panel [aria-expanded=true] .arrow {transform:rotate(90deg)}
+.banner-choice {display:grid;gap:.46em;padding:.65em;background:#0a1b31;font-size:.94em;color:#ffdf9c}
+@media(max-width:1060px),(max-height:680px){
+  #hud.directing #field-orders.banner-open {--roster-width:min(326px,52vw)}
+  #hud.directing #field-orders.banner-open #command-roster {font-size:13px;padding:.55em}
+}
+@media(max-width:850px){
+  #hud.directing #field-orders .banner-tabs .ico {display:none}
+  #hud.directing #field-orders.banner-open #command-view header {display:none}
+}
+@media(max-width:600px){
+  #hud.directing #field-orders.banner-open {--roster-width:min(315px,70vw)}
+  #hud.directing #field-orders.banner-open #command-roster {font-size:12px}
+  #hud.directing #field-orders.banner-open .banner-counts {flex-wrap:wrap}
+  #hud.directing #field-orders.banner-open .banner-post img {display:none}
+  #app #hud.directing #command-roster #banner-panel .banner-actions button .ico {display:none}
+}
+#app #hud.mobilizing .orders>#army-link {
+  display:flex;flex-direction:row;grid-column:1/-1;align-items:center;gap:.42em;padding:.38em .65em;min-width:0;
+  background:linear-gradient(#314c61,#1a314c);border:1px solid #7da6bc;color:#ffdf8a;line-height:1.15
+}
+#app #hud.mobilizing .orders>#army-link:hover {border-color:#ffdf8a;background:#365371}
+#app #hud.mobilizing .orders>#army-link .ico {height:1.3em;width:1.3em}
+#app #hud.mobilizing .orders>#army-link span {font-size:.87em;color:#b9f3ed;flex:1}
+#app #hud.mobilizing .orders>#army-link.exposed {border-color:#ff966e;background:#582f37}
+#app #hud.mobilizing .garrison:has(.rally-alarm[hidden]) {display:none}
+#app #hud.mobilizing .garrison :is(.guard-count,.guard-mode) {display:none}
+

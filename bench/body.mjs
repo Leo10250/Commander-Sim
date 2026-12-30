@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
 import { PeerServer } from 'peer'
+import { rankExchange } from './body-ranks.mjs'
 import { createServer } from 'vite'
 import { KINDS, TYPES } from '../src/game/content.ts'
 
@@ -58,6 +59,16 @@ Object.assign(cases, {
   disarm: { roles: ['artillery','catapult'], rejoin: true, disarm:true },
   rejoin: { roles: ['artillery','catapult'], rejoin: true, swap: true },
 })
+const grown = {
+  'grown-bow': { bow:true, crowd:true },
+  'grown-archer': { roles:['archer','rifle'], homecoming:true, swap:true },
+  'grown-shell': { roles:['catapult','artillery'], homecoming:true },
+  'grown-heal': { roles:['medic','healer'], auto:true, swap:true },
+  'grown-front': { roles:['hunter','pike'] },
+  'grown-parry': { exchange:true, swap:true },
+  'grown-combo': { exchange:true, combo:true },
+}
+for(const [name,cfg] of Object.entries(grown)) cases[name]={size:'growth',late:36780,...cfg}
 // For a first-look reader, lettered scenes take one browser action chosen
 // by the reviewer. Only the playfield is supplied for the first prediction.
 // Full HUD screenshots and the authoritative trace remain beside it for audit.
@@ -71,16 +82,17 @@ assert(['none','click','j','k','q','e','r','o','Space'].includes(requested))
 for(const name of which) if(Object.hasOwn(first,name))cases[name]={...first[name],first:true}
 const selection = which.length
   ? which.flatMap(name => name==='all' ? Object.keys(cases) :
-    name==='remaining' ? remaining : [name])
+    name==='remaining' ? remaining : name==='grown' ? Object.keys(grown) : [name])
   : main
 for (const name of selection) assert(Object.hasOwn(cases, name), 'Unknown scene ' + name)
 
-// Only t=0 placement. Two pre-wounded commanders start inside a real
+// Placement before live play. Two pre-wounded commanders start inside a real
 // neutral warning. The simulation, not the probe, kills them and selects
 // nearby soldiers. Air scouts are closer than either ground candidate.
 function start(battle, cfg) {
   const b = battle.basin
   b.creatures = []
+  if (cfg.late) p1Late(battle, cfg.late, cfg.exchange && !cfg.combo)
   if (cfg.moon) b.wild.schedule('blood', .6, 1)
   let cx = 1340, cy = 930
   if (cfg.wall) {
@@ -91,30 +103,64 @@ function start(battle, cfg) {
     b.land.add(0,0,'gate',edge,true)
     b.navigation.refresh()
   }
-  for (const player of battle.heroes) battle.army.command(player, 'hold', 0)
+  for (const player of battle.heroes) battle.army.command(player, 'hold', battle.tick)
   for (const s of [0, 1]) {
     const hero = battle.heroes[s], sign = s ? -1 : 1
     const x = cx - sign * cfg.gap / 2
     Object.assign(hero, { x, y: cfg.roles ? cy+150 : cy })
     const troops = b.units(s)
+    if (cfg.exchange) {
+      Object.assign(hero, {x:s ? 1355 : 1100, y:800, dir:s ? Math.PI : 0})
+      battle.army.command(hero, 'hold', battle.tick)
+      for (const u of troops) {
+        const i = u.slot
+        if (!s && i < 3) {
+          b.train(u, 'cavalry')
+          const offset = (i - 1) * 24
+          // Stop the rear pair galloping back to different positions in
+          // the larger formation before the parry can be converted.
+          Object.assign(u, {x:1210,y:800+offset,stun:4,formation:{x:110,y:offset}})
+        } else {
+          u.x = 1228 - sign*(26 + (i%16)*16)
+          u.y = 1020 + Math.floor(i/16)*16
+          u.stun = 4
+        }
+      }
+    }
     if (cfg.roles) {
+      // Keep the sight line clear until the first exchange. Both armies
+      // can then engage below the firing lane during the handback test.
+      if (cfg.late) for (const u of troops) if(u.slot>2) {
+        u.x = 1340 - sign*(26 + (u.slot%16)*16)
+        u.y = 1300 + Math.floor(u.slot/16)*16
+        u.stun = 3.2
+      }
       hero.hp = 1
       const [body, patient, closer] = troops
       b.train(body, cfg.roles[s])
       Object.assign(body, { x, y: cy, merit: 5, wait: 1.78, stun: 1.27 })
       b.train(closer, 'scout')
       Object.assign(closer, { x, y: cy+240, stun: 4 })
-      if (cfg.care) Object.assign(patient, { x: x + sign*54, y: cy, hp: 21, struckAt: 0, stun: 5 })
+      if (cfg.care) Object.assign(patient, { x: x + sign*54, y: cy, hp: 21, struckAt: battle.tick, stun: 5 })
       if (cfg.gate) b.land.add(1-s, -1, 'gate', {x: x + sign*57, y: cy}, true)
     }
     if (cfg.crowd) {
-      // Real 250-a-side melee just south of the firing lane. Long-lived
+      // Real mass melee just south of the firing lane. Long-lived
       // zero-power tracers below isolate both cosmetic saturation limits.
       for (const u of troops) if (u.hp) {
         u.x = 1340 - sign*(23 + (u.slot % 14)*19)
         u.y = 1030 + Math.floor(u.slot / 14)*16
       }
-      battle.army.command(hero, 'charge', 0)
+      battle.army.command(hero, 'charge', battle.tick)
+    }
+  }
+  if (cfg.late) {
+    battle.army.refreshRoster(b)
+    b.navigation.refresh()
+    for (const side of [0,1]) {
+      b.teams[side].ground = b.onGround(side)
+      b.expeditions.preview(side)
+      b.disruption.settle(side)
     }
   }
   if (cfg.roles) {
@@ -323,6 +369,7 @@ const trigger = async (p, seat, theta=0, directionOnly=false) => {
 
 async function run(name, browsers) {
   const cfg = setup(cases[name])
+  const at = (p,tick) => time(p,(cfg.late ?? 0) + tick)
   const folder = resolve(dir, name)
   await mkdir(folder)
   const locales = cfg.swap ? ['zh-CN', 'en-US'] : ['en-US', 'zh-CN']
@@ -342,6 +389,7 @@ async function run(name, browsers) {
       assert.match(body, step)
       body = body.replace(step,'$&;p1Observe(battle);')+'\nconst p1Observe='+observe.toString()
       if (name !== 'natural') {
+        if (cfg.late) body = "import {prepareLate as p1Late} from '/bench/late-field.ts';\n"+body
         if (cfg.wall) body = "import {layout as p1Layout} from '/src/game/rampart.ts';\n"+body
         const match = /solo\s*=\s*msg\.solo;?/
         assert.match(body, match)
@@ -366,10 +414,22 @@ async function run(name, browsers) {
     await g.locator('#codeform button').click()
     await g.locator('#room-code').waitFor()
     if (cfg.bow) await both(p=>p.selectOption('[data-pick=weapon]', 'bow'))
+    if (cfg.exchange) {
+      await h.selectOption('[data-pick=weapon]', 'bow')
+      await g.selectOption('[data-pick=weapon]', 'spear')
+      await act(g, 'auto').click()
+    }
     if (name === 'natural') await g.selectOption('[data-pick=weapon]', 'greatsword')
     await act(g,'ready').click()
     await act(h,'start').click()
-    await both(p => time(p,5))
+    await both(p => at(p,5))
+    if (cfg.late) await both(async p=>{
+      const roster = await p.evaluate(()=>{
+        const f = window.p1f
+        return [f.growth,window.p1.states[0].count,...f.basin.teams.map(t=>[t.mastery,t.muster.entered,t.muster.paid])]
+      })
+      assert.deepEqual(roster,[true,[300,300],[3,250,50],[cfg.exchange && !cfg.combo ? 0 : 3,250,50]])
+    })
     assert.deepEqual(errors,[])
     if (name === 'natural') {
       await h.keyboard.press('3')
@@ -415,7 +475,7 @@ async function run(name, browsers) {
       })
       if (cfg.roles) {
         await shot('incoming')
-        await both(p=>time(p,84))
+        await both(p=>at(p,84))
         const f = await heroes(h)
         assert.deepEqual(f.map(x=>x.kind), cfg.roles)
         assert(f.every(x=>x.slot===0 && x.back>29 && x.back<=30 && x.hp===TYPES[x.kind].hp))
@@ -426,9 +486,11 @@ async function run(name, browsers) {
         await wait(34)
         await h.keyboard.up('d')
         await shot('transfer')
-        await both(p=>time(p,120))
-      } else await both(p=>time(p,42))
-      if (cfg.first) {
+        await both(p=>at(p,120))
+      } else await both(p=>at(p,42))
+      if (cfg.exchange) {
+        await rankExchange({h,g,both,shot,at,combo:!!cfg.combo})
+      } else if (cfg.first) {
         const field = async id => {
           const url=await h.evaluate(()=> {
             const root = document.querySelector('#game') ?? document
@@ -449,7 +511,7 @@ async function run(name, browsers) {
           if(!url)return field(index)
           await writeFile(resolve(folder,'view-'+index+'.png'),Buffer.from(url.split(',')[1],'base64'))
         }
-        await time(h,123)
+        await at(h,123)
         const before=await now(h)
         await see(0)
         if (requested==='click')await trigger(h,0)
@@ -460,6 +522,11 @@ async function run(name, browsers) {
         }
         await shot('after-use')
       } else if (cfg.crowd) {
+        if (cfg.late) {
+          await both(p=>p.keyboard.press('r'))
+          await both((p,s)=>p.waitForFunction(i=>window.p1f.basin.teams[i].rallyStrike>window.p1f.tick,s,{timeout:3000}))
+          await shot('rally')
+        }
         for (let i=0; i<20; i++) {
           const before = await now(h)
           await both((p,seat)=>trigger(p,seat,[0,-1.1,1.1,.7,-.7][i%5],true))
@@ -501,15 +568,15 @@ async function run(name, browsers) {
           await wait(250)
           await h.keyboard.up('k')
           await g.keyboard.press('Space')
-          await time(h,390)
+          await at(h,390)
           await shot('ready')
-          await time(h,1830)
+          await at(h,1830)
           await both((p,seat)=>trigger(p,seat))
-          await time(h,1860)
+          await at(h,1860)
           await shot('final-shot')
-          await time(h,1880)
+          await at(h,1880)
           await shot('return')
-          await time(h,2190)
+          await at(h,2190)
           await shot('handback')
         }
       }
@@ -518,7 +585,7 @@ async function run(name, browsers) {
     const worker = h.workers().find(w=>w.url().includes('/runner.ts'))
     assert(worker,'missing simulation worker')
     const trace = await worker.evaluate(()=>self.p1Trace)
-    assert(trace.length > 100 && trace[0].tick===1)
+    assert(trace.length > 100 && trace[0].tick===(cfg.late ?? 0) + 1)
     await writeFile(resolve(folder,'ticks.json'),JSON.stringify(trace))
     for (const seat of name==='natural' ? [0] : cfg.homecoming ? [0,1] : []) {
       const transfer = trace.find(f=>f.seats[seat].back)
@@ -533,6 +600,10 @@ async function run(name, browsers) {
       if (cfg.skip && !seat) assert(data.dropped.length>=(cfg.skip==='long'?4:2))
       const fired=trace.flatMap(f=>f.releases??[]).filter(r=>r.side===seat)
       const drawn=data.draws.filter(d=>d.event.side===seat)
+      if (cfg.late && cfg.bow) {
+        assert(fired[0].technique & 2, 'missing rally strike')
+        assert(fired.slice(1).every(e=>!(e.technique & 2)), 'repeated rally strike')
+      }
       if(cfg.skip==='long' && seat){
         assert(fired.length)
         assert.equal(drawn.length,0,'expired shots must not play')

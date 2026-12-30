@@ -59,7 +59,7 @@ export function followContact(b: Basin, s: Side, q: Dispatch) {
   q.y = target.y
 }
 
-export type FieldGoal=Destination & {searching?:true}
+export type FieldGoal=Destination & {searching?:true; defendTown?:number}
 export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal) {
   const t = b.teams[s], units = b.units(s), h = b.game.heroes[s], tick = b.game.tick
   if(goal.searching){
@@ -67,6 +67,18 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     if(s!==0||!search||t.sightedAt!==undefined||dist2(goal,search)>1)return 'blocked' as const
   }
   const requested = new Set(slots)
+  if(goal.defendTown!==undefined){
+    const j=b.journey, army=j?.banners, attack=j?.conquest?.invasion
+    const town=b.frontier?.towns[goal.defendTown]
+    if(s||!army||army.active||!attack||attack.town!==goal.defendTown||
+      !['muster','march','battle'].includes(attack.stage)||town?.owner!==0||
+      goal.mission!=='guard'||dist2(town,goal)>1)return 'blocked' as const
+    // The map explicitly offered a normal call and defense in one order.
+    // Leave the same guard detail as the Army panel would.
+    army.order({action:'call'})
+    const watch=new Set(army.homeSlots)
+    for(const p of army.posts)for(const i of p.slots)if(!watch.has(i))requested.add(i)
+  }
   const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t))
   if (!chosen.length) return 'empty' as const
 
@@ -84,6 +96,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   }
 
   for (const u of chosen) {
+    if(!s)b.journey?.banners?.tactics.forget(u)
     if (u.duty) b.land.releaseSoldier(u)
     if (u.recovering) b.recovery.release(u)
     u.guard = false

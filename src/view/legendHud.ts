@@ -57,6 +57,9 @@ export class LegendHud {
   private offer?: RelicOffer
   private expanded = false
   private lastCast = 0
+  private unlockTick = -1
+  private lastTick = 0
+  private coveredTicks = 0
   private primary?: Family | null
 
   constructor(
@@ -175,6 +178,15 @@ export class LegendHud {
       this.notice.innerHTML = `${crest(id)}<b>${power}${bonus ? ' + ' + synergyLabel(bonus, zh) : ''}</b>
         <span>${bonus ? t(bonus) + ' · ' + synergyText(bonus, zh) : name}</span>`
     }
-    this.notice.hidden = legend.cast ? frame.tick - legend.cast > 138 : frame.tick - since > 250
+    // Relic discoveries can wait for the alert to clear. A cast is only
+    // useful during its effect, so never replay one after a battle.
+    if (since !== this.unlockTick || frame.tick < this.lastTick) {
+      this.unlockTick = since
+      this.coveredTicks = 0
+    } else if (!legend.cast && !this.notice.hidden && this.notice.closest('.notice-open')) {
+      this.coveredTicks += frame.tick - this.lastTick
+    }
+    this.lastTick = frame.tick
+    this.notice.hidden = legend.cast ? frame.tick - legend.cast > 138 : frame.tick - since - this.coveredTicks > 250
   }
 }

@@ -227,7 +227,8 @@ function roster(f:Frame,company:Kin[]){
     const u=f.armies[0][k.soldier!]
     const home=townName(f.basin!.frontier!.towns[k.town])
     const teacher=k.leader??(k.craft?teacherName(k.craft):'')
-    const line=`<span>${[home,teacher].filter(Boolean).join(' · ')}</span><b>${stationed(u.group??0)}`
+    const post=f.basin!.journey!.banners?.posts.find(p=>p.slots.includes(k.soldier!))
+    const line=`<span>${[home,teacher].filter(Boolean).join(' · ')}</span><b>${post?say('Army','军队'):stationed(u.group??0)}`
     lines.set(line,1+(lines.get(line)??0))
   }
   return `<div class="kin-facts">${Array.from(lines,([line,n])=>`<div>${line} × ${n}</b></div>`).join('')}</div>`

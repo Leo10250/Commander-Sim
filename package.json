@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "local": "node tests/serve.mjs 4210",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/notices.mjs",
     "deploy": "npm run build && gh-pages -d dist/client --dest progression-v1 --add --nojekyll",

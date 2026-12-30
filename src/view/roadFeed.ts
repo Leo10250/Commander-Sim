@@ -1,9 +1,32 @@
 import type { RoadRecord } from '../game/roadRecord'
+import type { InvasionReport } from '../game/rivalCampaign'
 
 const routine=(e:RoadRecord)=>e.kind==='contract'||e.kind==='volunteer'||e.kind==='build'||e.kind==='horn'||
+  e.kind==='muster'&&(e.state==='trained'||e.state==='arrived')||
   e.kind==='territory'&&!e.home ||
   e.kind==='levy'||(e.kind==='hire'&&e.auto)||(e.kind==='shipment'&&e.state==='delivered'&&!e.role)||
-  (e.kind==='works'&&e.state==='started')||(e.kind==='envoy'&&e.state==='sent')
+  (e.kind==='works'&&['started','supplied','resumed'].includes(e.state))||
+  (e.kind==='shipment'&&e.state==='sent')||(e.kind==='envoy'&&e.state==='sent')
+
+// Time is charged only while the announcement is readable. Replacing an
+// order, losing a flag or seeing the next phase starts a fresh window.
+export class Spotlight {
+  private key=''
+  private until=0
+  private round=-1
+  private tick=0
+  private wasCovered=false
+  update(round:number,tick:number,key:string,covered:boolean){
+    if(this.round!==round||tick<this.tick||this.key!==key){
+      this.round=round
+      this.key=key
+      this.until=tick+360
+    }else if((covered||this.wasCovered)&&this.until>this.tick)this.until+=tick-this.tick
+    this.wasCovered=covered
+    this.tick=tick
+    return !!key&&this.until>tick
+  }
+}
 export const isLevy=(e:RoadRecord):e is Extract<RoadRecord,{kind:'levy'|'hire'}> =>
   e.kind==='levy'||(e.kind==='hire'&&!!e.auto)
 
@@ -26,7 +49,7 @@ export class RoadFeed {
     if(!last || !isLevy(last))return []
     return this.entries.filter(isLevy).filter(e=>e.town===last.town&&last.at-e.at<600)
   }
-  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean) {
+  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport) {
     if(this.round!==round || tick<this.tick) {
       this.entries.length=0
       this.teachers.clear()
@@ -51,6 +74,11 @@ export class RoadFeed {
       // The warning is live in the HUD and expires when the siege starts.
       if(event.kind==='moon'&&event.state==='warning')continue
       if(event.kind==='front'&&event.state==='incoming')continue
+      // The live battle banner announces the outcome. Preserve the
+      // detailed report in the journal without playing a second toast.
+      if(invasion&&'town' in event&&event.town===invasion.town&&
+        ((event.kind==='front'&&event.foe==='rival'&&invasion.stage==='repelled')||
+         (event.kind==='territory'&&event.flag==='rival'&&invasion.stage==='captured')))continue
       if(event.kind==='siege'||event.kind==='front'||event.kind==='territory'||event.kind==='moon'){
         const active=this.pending[0]
         this.pending=this.pending.filter(e=>event.kind==='siege'?e.kind!=='siege':
@@ -109,7 +137,7 @@ export class RoadFeed {
     }
     const event=this.pending[0]
     if(!event || blocked)return
-    if(this.remaining<=0)this.remaining=event.kind==='escort'||event.kind==='gear'||event.kind==='founded'?360:235
+    if(this.remaining<=0)this.remaining=['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)?360:235
     return event
   }
 }

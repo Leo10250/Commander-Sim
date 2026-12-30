@@ -46,7 +46,7 @@ attacks including repeats. These are local automated observations.
 ## Checking later builds
 
 `all` includes the primary scenes, remaining ground pairs, a village circuit,
-Blood Moon, skipped guest snapshots and actual data-channel reconnection.
+Blood Moon, skipped guest snapshots, actual data-channel reconnection and the five late-game cases.
 Use a single scene name for a rerun. Compare the two localized JSON traces
 and PNGs in `.local/ce/body-LABEL/SCENE`. The first batch captured accepted
 frames at roughly two-tick intervals. Later batches also record every
@@ -63,6 +63,34 @@ direction and hit, block or miss for ten images before opening the adjacent
 Old generic effects lack an authoritative outcome key. Score outcomes on
 the new release feed. Report automated checks separately from first-time
 human play and performance measurements.
+
+## Retest at full strength
+
+`node bench/body.mjs LABEL natural grown` runs the unmodified opening and
+seven separate growth games. `node bench/body-report.mjs LABEL` checks the
+resulting traces. Use a fresh label each time. For the seven games,
+[late-field.ts](late-field.ts) places the economic buildings and sets era
+and personal progression. It runs the real initial and reserve admission
+clocks with the exits clear. At 613 seconds each player has 250 first
+arrivals and 50 paid admissions. Both commanders are rank IV with full
+horns, except the guest in `grown-parry`. These are staged combat
+checks. Use a separate ordinary game for pacing and rank timing.
+
+- `grown-bow` sends both armies into the fight, fills the ordinary effect
+  pools and uses both horns. Check the first arrow for Rally, then check
+  that the remaining nineteen arrows on each seat do not spend it again.
+- `grown-archer`, `grown-shell`, `grown-heal` and `grown-front` use
+  the same neutral hazard as their smaller counterparts. Most soldiers
+  begin south of the two test bodies, stunned for the first 3.2 seconds.
+  Two cases continue through the 30-second transfer and release of the
+  next AI turn. Trace ticks are absolute throughout.
+- `grown-parry` and `grown-combo` put the archer and spear commander
+  opposite one another. The host selects Thrust using the keyboard. The
+  guest uses Auto, guards, then closes in on a file of three cavalry.
+  Both lines have a four-second stun to hold this arrangement. At
+  3 Renown a parry should unlock a real Riposte, before the first horn.
+  At rank IV, spending the horn before releasing guard should apply
+  Riposte and Rally to the same swing, with different victims.
 
 ## Paired headless comparison
 

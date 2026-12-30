@@ -332,7 +332,8 @@ export class World {
       return
     }
     // Equal maximum view area on wide and tall screens.
-    const windowScale = Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
+    const windowScale = f.basin?.ford ? Math.min(this.width/1360,this.height/770) :
+      Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
     this.scale = Math.max(
       windowScale * this.zoom,
       this.width / (box.right - box.x + 240),
@@ -349,7 +350,11 @@ export class World {
     const top=vertical(Math.min(274,this.height*.36))
     const bottom=vertical(Math.min(287,this.height*.38))
     const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
-    const target=this.inspecting??p
+    // Keep lines of battle and the player in view together on the approach.
+    const target=this.inspecting??(f.basin?.ford?{
+      x:p.x+clamp((MID.x-p.x)*.87,-this.width*.26/this.scale,this.width*.26/this.scale),
+      y:p.y+clamp((MID.y-p.y)*.62,-this.height*.17/this.scale,this.height*.17/this.scale)
+    }:p)
     this.cam.x = clamp(this.cam.x + (target.x - this.cam.x) * ease, box.x + left, box.right - right)
     this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
   }
@@ -835,7 +840,7 @@ export class World {
     if(command && !inset) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
-      command.draw(this.overlay,drawn,ox,oy,z,now,reduced)
+      command.draw(this.overlay,drawn.basin?.ford?{...drawn,heroes}:drawn,ox,oy,z,now,reduced)
       command.realm?.draw(this.overlay,f,ox,oy,z,this.floor.texture.source.resource,reduced)
       command.paths?.map(f,this.floor.texture.source.resource)
       this.overlay.restore()

@@ -14,19 +14,22 @@ export const specialty = {
 
 // A local enlistment issues the same identities and consumes the same
 // vacancies as a home wave. A replacement needs a recovered slot and stock.
-export function volunteer(b: Basin, town: FrontierTown, s: Side) {
+export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) {
   const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
   const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = baseLimit(t.era)
   if (army.count(h) >= cap) return
   const first = m.entered < base
   const u = first ? roster[m.entered] : army.reserves[s] > 0 && roster.find(v =>
-    !v.hp && v.slot !== h.slot && paidSlot(v.slot, m.entered, cap - base) &&
+    !v.hp && v.slot !== h.slot && (!batch || !b.companion(v)) && paidSlot(v.slot, m.entered, cap - base) &&
     v.vacantUntil !== undefined && v.vacantUntil <= tick)
   if (!u) return
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < (batch ? 48 : 16); i++) {
     const a = (i + town.recruits) * 2.4
-    const p = { x: town.x + Math.cos(a) * 82, y: town.y + Math.sin(a) * 82 }
-    if ((h.hp && dist2(h, p) < 18 ** 2) || army.closest(s, p, 18) || !b.supply.clear(s, p)) continue
+    const radius = 82 + Math.floor(i / 16) * 34
+    const p = { x: town.x + Math.cos(a) * radius, y: town.y + Math.sin(a) * radius }
+    // The search grid won't contain the rest of this class until the next tick.
+    if (batch ? roster.some(v => v.hp && dist2(v,p) < 18 ** 2) : army.closest(s,p,18)) continue
+    if ((h.hp && dist2(h, p) < 18 ** 2) || !b.supply.clear(s, p)) continue
     if (first) {
       m.entered++
       m.staged = Math.min(m.staged, base - m.entered)
@@ -124,6 +127,9 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
     if (town.owner === -1 || town.population <= 0) continue
     if (tick % 180 === 0) defend(b, town, town.owner)
     const opening = town.owner === 0 && b.journey?.opening
+    // The first volunteer keeps the pledge personal. Once crowned, TownDrill
+    // issues the local classes, including the remaining stockade recruits.
+    if (opening && b.journey!.banners && b.journey!.founded) continue
     if (opening && !b.journey!.founded && opening.pledgedVolunteers.has(town.id)) continue
     const interval = ((opening ? 38 : 24) - town.rank * 3) * 60
     // One volunteer makes the pledge personal. The rest stay to defend

@@ -46,19 +46,39 @@
 /* The development controls return at coronation. Give the campaign its
    own space below them, leaving the centre free for combat warnings. */
 #app #hud.adventuring:not(.roaming) #field-orders #road-goal {
-  top:calc(var(--gap) + clamp(112px,8.7vw,143px));max-width:min(29vw,335px);
+  top:calc(var(--gap) + clamp(152px,11.3vw,180px));max-width:min(29vw,335px);
   min-width:min(250px,25vw);padding:.65em .85em;gap:.32em;font-size:clamp(13px,1.03vw,17px)
 }
 #road-goal .war-status {
   border-top:1px solid #415873;color:#80dfc7;padding-top:.38em;margin-top:.18em;width:100%
 }
 #field-orders #road-goal .war-status.alarm {color:#ffb08c}
+#field-orders #road-goal.invasion {
+  --alarm:#ffad87;--shade:#582337;
+  background:linear-gradient(115deg,var(--shade),#111c32 89%);border-color:var(--alarm);
+  justify-content:stretch;font-variant-numeric:tabular-nums
+}
+#field-orders #road-goal.invasion.held {--alarm:#8ef5ce;--shade:#1c4c48}
+#field-orders #road-goal.invasion:hover {border-color:#ffdd87}
+#road-goal .invasion-head {
+  display:flex;align-items:center;gap:.4em;width:100%;color:var(--alarm);
+  font-size:.88em;font-weight:900;letter-spacing:.04em;text-transform:uppercase
+}
+#field-orders #road-goal .invasion-head .ico {width:1.12em;height:1.12em}
+#road-goal .invasion-head b {margin-left:auto;letter-spacing:0;color:#ffedc2;text-transform:none}
+#road-goal .invasion-counts b {color:var(--alarm)}
+#road-goal .invasion-counts b+b {color:#82edff}
+#field-orders #road-goal.invasion .war-status {color:#ffe5a3}
+#field-orders #road-goal.invasion kbd {display:inline-flex;position:static;margin:0;font-size:.95em}
 #field-orders #paths [data-story=front] small, #field-orders #paths [data-story=kingdom] small {white-space:pre-line}
-#app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + clamp(242px,19vw,306px))}
+#app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + clamp(282px,21vw,344px))}
 #app #hud.adventuring:not(.roaming) #local-updates {display:none}
 #app #hud.adventuring:not(.roaming):has(:is(#skill-info,#supply-info):not([hidden])) :is(#road-goal,#road-log) {visibility:hidden}
 #app #hud.adventuring:has(.deployed) #field-orders :is(#road-note.urgent,#road-note.raised,#road-receipt) {top:calc(var(--gap) + 119px)}
-#app #hud.adventuring:has(#road-receipt:not([hidden])) .score-stack {visibility:hidden}
+#app #hud.adventuring.notice-open .score-stack,
+#app #hud.adventuring.invasion-live #road-note:not(.urgent),
+#app #hud.adventuring.invasion-live .score-stack :is(.mission,.announcements),
+#app #hud.adventuring #news.urgent {display:none}
 #app #hud.directing #war-orders:not([hidden]) {display:grid;gap:5px;border-block:1px solid #41627d;padding:.5em 0;margin-bottom:.3em}
 #war-orders>b {font-size:.94em;color:#adcde2}
 #app #hud.directing #field-orders #war-orders button {--color:#73e8c6;color:var(--color);text-align:left}
@@ -72,8 +92,8 @@
 }
 #app #hud.directing #command-view .command-sites button.under-attack small {display:block;color:#ffdcc1}
 @media(max-width:1080px),(max-height:660px){
-  #app #hud.adventuring:not(.roaming) #field-orders #road-goal {top:calc(var(--gap) + 106px);font-size:12px}
-  #app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + 226px)}
+  #app #hud.adventuring:not(.roaming) #field-orders #road-goal {top:calc(var(--gap) + 128px);font-size:12px}
+  #app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + 248px)}
 }
 #field-orders #road-use span {white-space:normal;line-height:1.2}
 #field-orders #road-use small {font-size:.86em;color:#cbe0ef}
@@ -106,15 +126,15 @@
   #road-receipt:not([hidden]) span {animation:road-arrive .22s ease-out both}
 }
 @keyframes road-arrive {from {opacity:.3;transform:translateY(-6px)} to {opacity:1;transform:translateY(0)}}
-#app #hud.adventuring.roaming .orders {grid-template-columns:repeat(3,minmax(0,1fr));width:clamp(224px,21vw,310px);gap:5px}
-#app #hud.adventuring.roaming .orders>button[data-order] {
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders {grid-template-columns:repeat(3,minmax(0,1fr));width:clamp(224px,21vw,310px);gap:5px}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] {
   display:flex;flex-direction:column;grid-column:auto;justify-content:center;align-items:center;gap:4px;
   padding:6px 2px;min-width:0;font-size:clamp(13px,1vw,16px);background:#192e48;border:1px solid #54718a;color:#def1ff
 }
-#app #hud.adventuring.roaming .orders>button[data-order][aria-pressed=true] {color:#ffe299;border-color:#ffcb64;background:#354254}
-#app #hud.adventuring.roaming .orders>button[data-order] kbd {display:inline-flex;position:static;margin:0;width:1.5em;height:1.5em;font-size:.9em}
-#app #hud.adventuring.roaming .orders>button[data-order] .ico {display:none}
-#app #hud.adventuring.roaming .orders>button[data-order] small {display:none}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order][aria-pressed=true] {color:#ffe299;border-color:#ffcb64;background:#354254}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] kbd {display:inline-flex;position:static;margin:0;width:1.5em;height:1.5em;font-size:.9em}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] .ico {display:none}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] small {display:none}
 #road-members {grid-column:1/-1;display:flex;gap:6px;padding:2px}
 #road-members span {flex:auto;display:grid;grid-template-columns:35px 1fr;gap:2px;align-items:center;min-width:0}
 #road-members img {grid-row:1/3;height:36px;width:36px;object-fit:contain;image-rendering:pixelated}
@@ -172,7 +192,7 @@
   #app #hud.adventuring #field-orders :is(#realm-key,#command-key) {min-height:37px;padding:5px 7px;gap:5px}
   #app #hud.adventuring #field-orders :is(#realm-key,#command-key) small,
   #app #hud.adventuring #command-key::before {display:none}
-  #app #hud.adventuring.roaming .orders {width:23vw;min-width:170px}
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders {width:23vw;min-width:170px}
   #road-members span {grid-template-columns:1fr}
   #road-members img {display:none}
 }
@@ -187,3 +207,93 @@
   #road-log {font-size:12px;top:calc(132px + var(--gap))}
   #road-modal section {padding:12px}
 }
+
+/* Use one upper-center position for field alerts. If the commander must
+   dodge, keep the strategic report in the objective column until safe. */
+#hud.adventuring {--notice-y:calc(68px + var(--gap));--rail:clamp(355px,40vw,558px)}
+#hud.adventuring:has(.deployed) {--notice-y:calc(119px + var(--gap))}
+#road-goal .war-crest {display:none}
+#field-orders #road-goal.invasion .war-status span {display:inline-flex;align-items:center;gap:4px;margin-right:6px}
+#road-goal .capture-bar {position:absolute;bottom:0;left:0;height:4px;background:#ffc557;box-shadow:0 -2px 6px #f4622d7a}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+  top:var(--notice-y);left:50%;transform:translateX(-50%);z-index:3;
+  width:var(--rail);min-width:0;max-width:60vw;
+  padding:.63em .87em .72em .65em;gap:.22em .8em;
+  display:grid;grid-template-columns:3.1em 1fr auto;align-items:center;
+  font-size:clamp(14px,1.22vw,19px);line-height:1.15;
+  --alarm:#ffad77;--shade:#702539;
+  background:linear-gradient(112deg,var(--shade),#291c32 58%,#171d34);
+  border:2px solid var(--alarm);outline:2px solid #0b1223;
+  box-shadow:inset 0 -4px 0 #100f2185,0 5px 0 #090c1c88,0 8px 20px #0b152063
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion.held {
+  --alarm:#87f2c5;--shade:#1c544a;background:linear-gradient(110deg,var(--shade),#142b39)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion.falling {
+  --alarm:#ffdc85;--shade:#aa3036;background:linear-gradient(115deg,var(--shade),#44182a)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion:hover {border-color:#ffedbd;filter:brightness(1.1)}
+#hud.invasion-live #road-goal .war-crest {
+  grid-area:1/1/4/2;display:grid;place-items:center;align-self:stretch;width:100%;min-height:3em;
+  color:#fff2c9;background:linear-gradient(95deg,#090e207a 50%,#1b0c1f60 50%);
+  border-top:3px solid var(--alarm);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%)
+}
+#hud.invasion-live #field-orders #road-goal .war-crest .ico {width:2em;height:2em;margin-bottom:.28em}
+#hud.invasion-live #road-goal .invasion-head {grid-area:1/2;gap:.6em;display:flex;font-size:.79em}
+#hud.invasion-live #road-goal .invasion-head b {margin-left:0;padding-left:.65em;border-left:1px solid #ffffff55;white-space:nowrap}
+#hud.invasion-live #field-orders #road-goal strong {grid-area:2/2;font-size:1.45em;line-height:1.05}
+#hud.invasion-live #field-orders #road-goal .invasion-counts {grid-area:3/2;font-size:.94em;color:#fff5e0;font-weight:700}
+#hud.invasion-live #field-orders #road-goal .war-status {
+  grid-area:1/3/4/4;justify-self:end;width:auto;display:grid;justify-items:center;align-content:center;
+  margin:0;border:0;border-left:1px solid #ffdaaf4f;align-self:stretch;font-weight:800;font-size:.89em;
+  padding:0 0 0 .88em;gap:.38em;max-width:7.3em;text-align:center
+}
+#hud.invasion-live #field-orders #road-goal .war-status span {margin:0}
+#hud.invasion-live #field-orders #road-goal.invasion kbd {
+  background:#ffd37c;border-color:#fff3c2;color:#161d31;font-weight:900;font-size:1.06em;text-shadow:none
+}
+/* Once read, keep the totals and orders in view. The narrow strip leaves
+   the space directly below it available to an interrupted reward. */
+#app #hud.adventuring.invasion-small #field-orders #road-goal.invasion {
+  padding:.43em .7em .52em;grid-template-columns:1fr auto;gap:.29em .6em;font-size:clamp(13px,1.1vw,16px)
+}
+#hud.invasion-small #road-goal .war-crest {display:none}
+#hud.invasion-small #road-goal .invasion-head {grid-area:1/2;font-size:0;justify-content:end}
+#hud.invasion-small #road-goal .invasion-head b {font-size:clamp(12px,1.05vw,16px);border:none;padding:0;color:var(--alarm)}
+#hud.invasion-small #field-orders #road-goal strong {grid-area:1/1;font-size:1.18em}
+#hud.invasion-small #field-orders #road-goal .invasion-counts {grid-area:2/1}
+#hud.invasion-small #field-orders #road-goal .war-status {
+  grid-area:2/2;display:flex;align-items:center;gap:.42em;border:0;padding:0;max-width:none;font-size:.91em
+}
+#app #hud.adventuring.invasion-small #field-orders #road-receipt,
+#app #hud.adventuring.invasion-small.campaign .score-stack {top:calc(var(--notice-y) + clamp(68px,5.8vw,86px))}
+#app #hud.invasion-live #road-log {top:calc(158px + var(--gap))}
+#road-log.losses small:first-child {color:#ffe0b3;border-color:#ff9973;background:#492236f5}
+#app #hud.adventuring #field-orders #road-receipt.alarm,
+#app #hud.adventuring #field-orders #road-note.urgent {
+  top:var(--notice-y);width:var(--rail);max-width:57vw;border:2px solid #ffad7c;
+  outline:2px solid #151525;box-shadow:0 5px #08122580;font-size:clamp(14px,1.16vw,18px)
+}
+#app #hud.adventuring #field-orders #road-receipt.alarm b {font-size:1.35em;color:#fff0cb}
+#app #hud.adventuring #field-orders #road-receipt.alarm button {
+  pointer-events:auto;margin-left:auto;padding:.4em .65em;font-weight:900;
+  color:#23182a;background:#ffd37c;border:1px solid #fff3c2
+}
+#app #hud.adventuring #field-orders #road-receipt.alarm button:hover {background:#fff3c2}
+@media(max-width:1000px),(max-height:660px){
+  #hud.adventuring {--rail:clamp(365px,41vw,430px)}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    grid-template-columns:1fr auto;gap:.24em .53em;font-size:13px
+  }
+  #hud.invasion-live #road-goal .war-crest {display:none}
+  #hud.invasion-live:not(.invasion-small) #road-goal .invasion-head {grid-area:1/1;font-size:.92em}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal strong {grid-area:2/1}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal .invasion-counts {grid-area:3/1}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal .war-status {grid-area:1/2/4/3}
+}
+@media(prefers-reduced-motion:no-preference){
+  #app:not(.reduced) #hud.invasion-live:not(.invasion-small) #road-goal.invasion {animation:war-alert .46s ease-out}
+  #app:not(.reduced) #hud.invasion-live #road-goal.invasion.falling {animation:flag-danger .7s ease-out 2}
+}
+@keyframes war-alert {from{margin-top:-9px;filter:brightness(1.65)}to{margin-top:0;filter:none}}
+@keyframes flag-danger {50%{filter:brightness(1.35)}}

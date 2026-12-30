@@ -114,6 +114,8 @@ export class Empire {
   }
 
   order(): Assignment | undefined {
+    // Coronation gives the third banner to the kingdom's field army.
+    if(this.b.journey?.conquest)return
     const b = this.b, tick = b.game.tick, t = b.teams[1]
     if (this.post < 0) return b.game.heroes[1].hp ? this.muster() : undefined
     const q = t.squads[SLOT - 1], raid = this.report.raid

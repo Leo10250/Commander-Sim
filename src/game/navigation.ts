@@ -46,7 +46,7 @@ class Routes {
   fees = new Uint8Array(N)
   fields = new Map<number, Flow>()
   private limit: number
-  constructor(v: Terrain, s?: Side) {
+  constructor(v: Terrain, s?: Side, private bypass = false) {
     // Keep enough fields for every fixed work destination plus moving
     // objectives. A single large maintenance pass otherwise evicts itself.
     this.limit = 40 + v.buildings.length
@@ -99,7 +99,8 @@ class Routes {
       if (!solid(p) || !fortification(p.kind) || (p.kind === 'gate' && p.owner === s)) continue
       const edge = edgeOf(p)
       const r = edge ? edge.len / 2 + 24 : buildingRadius(p.kind) + 10
-      const fee = p.owner === s ? WALL : p.hp < p.max * 0.32 ? DAMAGED_WALL : p.kind === 'gate' ? 39 : 92
+      const fee = p.owner === s || (this.bypass && edge) ? WALL :
+        p.hp < p.max * 0.32 ? DAMAGED_WALL : p.kind === 'gate' ? 39 : 92
       for (
         let y = Math.max(0, Math.floor((p.y - r) / CELL));
         y <= Math.min(ROWS - 1, (p.y + r) / CELL);
@@ -203,7 +204,7 @@ class Routes {
         const next = here + delta
         if (this.fees[next] === WALL) continue
         const candidate = { x: xOf(next), y: yOf(next) }
-        if (barriers.some(({ p, e }) => p.owner === s && !e.gate && intersects(e, from, candidate, 5)))
+        if (barriers.some(({ p, e }) => (p.owner === s ? !e.gate : this.bypass) && intersects(e, from, candidate, 5)))
           continue
         this.settle(f, next)
         const d = f.cost[next] * 1.4 + Math.hypot(xOf(next) - from.x, yOf(next) - from.y)
@@ -268,7 +269,7 @@ export class Navigation {
     this.routes = active || this.v.journey
       ? this.routes.map((r, i) => {
           if (!r) return
-          const next = new Routes(this.v, i as Side)
+          const next = new Routes(this.v, (i % 2) as Side, i >= 2)
           next.reuse(r)
           return next
         })
@@ -317,10 +318,12 @@ export class Navigation {
   }
   // A column can choose a slightly longer road through the same valley.
   // Preserve its individual offsets near the objective and in combat.
-  walk(from: Vec, to: Vec, s: Side, shared = to) {
+  walk(from: Vec, to: Vec, s: Side, shared = to, bypass = false) {
     const march=this.v.journey && dist2(from,to)>345**2 && dist2(from,shared)>345**2
     if (!march && !this.cuts(from,to,s) && !(this.v.journey && terrainBlocked(from,to,5))) return to
-    const route = (this.routes[s] ??= new Routes(this.v, s))
+    // A column with one chosen entrance cannot buy a shortcut through
+    // another wall. Keep its cost fields separate from ordinary movement.
+    const route = (this.routes[bypass ? s + 2 : s] ??= new Routes(this.v, s, bypass))
     // A formation near a gate straddles the wall. Its individual offsets
     // must not build a new field per soldier or pull allies back outside.
     if (shared !== to && dist2(from, shared) < 125 ** 2 && !this.cuts(from, shared, s)

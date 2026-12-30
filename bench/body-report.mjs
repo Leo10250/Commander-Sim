@@ -40,7 +40,7 @@ for (const name of only.length
       assert.equal(transfer.seats[which].kind, cfg.roles[which])
       assert.equal(transfer.seats[which].slot, 0)
       if (returned) {
-        const before = trace[returned.tick - 2].seats[which]
+        const before = trace[returned.tick - trace[0].tick - 1].seats[which]
         const row = returned.seats[which].first
         const next = trace.find(
           (t) =>
@@ -87,7 +87,7 @@ for (const name of only.length
     assert.equal(visible.size, omitted ? 0 : all.length, name + ' missing on ' + which)
     const shots = all.filter((e) => e.side === which)
     for (const e of shots) {
-      const t = trace[e.tick - 1]
+      const t = trace[e.tick - trace[0].tick]
       assert(
         !t.effects.some((f) => f.side === which && (f.kind === 'light' || f.kind === 'heavy')),
         name + ' double cue',

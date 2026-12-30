@@ -1,0 +1,175 @@
+import type { Basin } from './basin'
+import type { Infantry } from './army'
+import { TYPES, type Dispatch } from './content'
+import { CAMPS, clamp, dist2, type Vec } from './model'
+import { hasAlarm } from './kingdom'
+import { center } from './selection'
+import { disband } from './squads'
+import { RivalLevy } from './rivalLevy'
+
+export type InvasionReport = {
+  town:number
+  stage:'muster'|'march'|'battle'|'repelled'|'captured'|'withdraw'
+  count:number
+  start:number
+  since:number
+  ready:number
+  center?:Vec
+}
+export function invading(r?:InvasionReport){
+  return r?.stage==='muster'||r?.stage==='march'||r?.stage==='battle'
+}
+
+const SLOT=3, SECOND=60
+const point=(v:Vec)=>({x:v.x,y:v.y})
+
+// The rival uses its third company for the kingdom's main expedition.
+// Assemble the actual roster at an allied flag, then commit to one town.
+// The public report never supplies unit positions or grants vision.
+export class RivalCampaign {
+  private levy:RivalLevy
+  private report?:InvasionReport
+  private column?:Dispatch
+  private next=0
+  private source=-1
+  private last=-1
+  private quota=0
+  constructor(private b:Basin){
+    this.levy=new RivalLevy(b)
+  }
+
+  private ranks(){
+    const b=this.b,t=b.teams[1]
+    return b.units(1).filter(u=>u.hp&&!u.duty&&!u.recovering&&!u.captive&&
+      u.slot!==t.crew&&u.slot!==t.assetSlot&&!TYPES[u.kind].major&&(!u.group||u.group===SLOT||u.group===1))
+  }
+
+  private mobilize(){
+    const b=this.b, team=b.teams[1], now=b.game.tick
+    if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
+    // Match the kingdom, including its garrisons. Switching the player's
+    // selected force or sending the army home cannot shrink an expedition.
+    const strength=b.strengths[0]
+    if(strength<32||!b.game.heroes[1].hp)return
+    const quota=clamp(Math.round(strength*.82),28,158)
+    if(this.ranks().length-this.levy.reserve<Math.ceil(quota*.74))return
+    const towns=b.frontier!.towns
+    const held=towns.filter(t=>t.owner===0&&!t.orcs&&!b.journey!.unliving.occupied(t))
+    if(!held.length)return
+    const forts=towns.filter(t=>t.owner===1&&!t.orcs)
+    const closest=(p:Vec)=>forts.reduce<Vec>((a,c)=>dist2(c,p)<dist2(a,p)?c:a,CAMPS[1])
+    const score=(t:typeof towns[number])=>Math.sqrt(dist2(t,closest(t)))+(t.id===this.last?2300:0)-t.rank*90
+    const target=held.sort((a,c)=>score(a)-score(c))[0]
+    const base=closest(target)
+    this.source=forts.find(t=>t===base)?.id??-1
+    this.quota=quota
+    // Fold the frontier patrol into the muster. Recon and crews stay out.
+    if(team.squads[0])disband(b,1,1)
+    this.column=team.squads[SLOT-1]={
+      ...point(base),mission:'guard',site:-1,post:-1,
+      ordered:now,changed:now,state:'march',start:0,left:0,center:point(base)
+    }
+    this.report={town:target.id,stage:'muster',start:0,count:0,since:now,ready:now+18*SECOND}
+    this.reinforce()
+  }
+
+  private reinforce(){
+    const q=this.column!,r=this.report!,eligible=this.ranks()
+    const current=eligible.filter(u=>u.group===SLOT)
+    const needed=Math.min(this.quota,eligible.length-this.levy.reserve)-current.length
+    if(needed<=0)return
+    // Prefer troops near the rally point. Release distant camp guards last.
+    const score=(u:typeof eligible[number])=>dist2(u,q)+(u.guard?1500**2:0)
+    for(const u of eligible.filter(u=>!u.group).sort((a,c)=>score(a)-score(c)).slice(0,needed)){
+      u.guard=false
+      u.rotation=undefined
+      u.group=SLOT
+      current.push(u)
+    }
+    q.center=center(current,q)
+    r.count=q.left=current.length
+    q.start=r.start=Math.max(r.start,r.count)
+  }
+
+  // Camp waves and frontier patrols may consist entirely of foot soldiers.
+  // Refit a few at the assembly ground before an assault on a walled town.
+  // Use existing bodies and preserve wounds, veterans and specialists.
+  private engines(troops:Infantry[]){
+    const b=this.b, q=this.column!
+    const crew=troops.filter(u=>dist2(u,q)<315**2&&
+      ['warrior','pike','shield','builder','archer'].includes(u.kind)&&!b.journey!.guilds.member(u))
+    for(const kind of ['ram','catapult'] as const){
+      const minimum=Math.ceil(troops.length/(kind==='ram'?18:40))
+      const n=troops.filter(u=>TYPES[u.kind].attack===TYPES[kind].attack).length
+      for(let i=n;i<minimum&&crew.length;i++)b.train(crew.pop()!,kind)
+    }
+  }
+
+  private finish(stage:'captured'|'repelled'|'withdraw'){
+    const now=this.b.game.tick,r=this.report!,q=this.column!
+    r.stage=stage
+    r.since=now
+    delete r.center
+    this.last=r.town
+    this.next=now+(stage==='captured'?85:65)*SECOND
+    if(this.b.teams[1].squads[SLOT-1]===q){
+      if(stage==='captured'){
+        // A real occupation force stays behind. Survivors march back to
+        // their commander. The next muster can call that watch out again.
+        const target=this.b.frontier!.towns[r.town]
+        const occupy=this.b.units(1).filter(u=>u.hp&&u.group===SLOT)
+          .sort((a,c)=>dist2(a,target)-dist2(c,target)).slice(0,Math.min(16,Math.ceil(q.left*.25)))
+        if(occupy.length&&!this.b.teams[1].squads[0]){
+          for(const u of occupy)u.group=1
+          this.b.teams[1].squads[0]={...q,mission:'guard',left:occupy.length,start:occupy.length,center:center(occupy,target)}
+        }
+      }
+      q.mission='return'
+      q.site=-1
+      Object.assign(q,point(this.b.game.heroes[1]))
+    }
+    this.column=undefined
+  }
+
+  advance(){
+    const b=this.b,now=b.game.tick,team=b.teams[1]
+    this.levy.advance()
+    const r=this.report,q=this.column
+    if(!r||!q){
+      if(r&&now-r.since>=10*SECOND)this.report=undefined
+      const old=team.squads[SLOT-1]
+      if(old?.mission==='return'&&now>=this.next)disband(b,1,SLOT)
+      if(now%SECOND===0)this.mobilize()
+      return this.report
+    }
+    const target=b.frontier!.towns[r.town]
+    const troops=b.units(1).filter(u=>u.group===SLOT&&u.hp)
+    r.count=troops.length
+    if(target.owner===1)this.finish('captured')
+    else if(team.squads[SLOT-1]!==q||!r.count||r.count<=.22*r.start)this.finish('repelled')
+    else if(target.owner!==0||q.mission==='return'||b.game.exposed[1])this.finish('withdraw')
+    else if(r.stage==='muster'){
+      if((this.source>=0&&b.frontier!.towns[this.source].owner!==1)||now-r.since>65*SECOND)this.finish('withdraw')
+      else {
+        if(now%SECOND===0)this.reinforce()
+        const gathered=troops.filter(u=>dist2(u,q)<315**2).length
+        if(now>=r.ready&&gathered>=Math.ceil(r.count*.72)){
+          if(target.site>=0&&b.buildings.some(p=>p.site===target.site&&p.owner===0&&p.span!==undefined&&p.hp))
+            this.engines(troops)
+          r.stage='march'
+          r.since=now
+          Object.assign(q,point(target),{site:target.site,mission:target.site>=0?'attack':'guard',
+            ordered:now,changed:now,state:'march'})
+        }
+      }
+    }else if(r.stage==='march'&&troops.some(u=>dist2(u,target)<565**2)){
+      r.stage='battle'
+      r.since=now
+    }else if(now-r.since>(r.stage==='march'?135:95)*SECOND)this.finish('withdraw')
+    if((r.stage==='march'||r.stage==='battle')&&(!r.center||now%120===0)){
+      const round=(n:number)=>Math.round(n/120)*120
+      r.center={x:round(q.center.x),y:round(q.center.y)}
+    }
+    return r
+  }
+}

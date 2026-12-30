@@ -23,7 +23,8 @@ const teachers:Record<Craft,[string,string,string,string]>={
 }
 export const teacherName=(craft:Craft)=>say(teachers[craft][0],teachers[craft][1])
 export const lessonName=(craft:Craft)=>say(teachers[craft][2],teachers[craft][3])
-export const stationed=(group:number)=>group?say('Squad '+group,'小队 '+group):say('Party','队伍')
+export const stationed=(group:number,posted=false)=>group?say('Squad '+group,'小队 '+group):
+  posted?say('Garrison','驻军'):say('Party','队伍')
 const types:Record<Hybrid,[string,string,string,string,string]>={
   skyaxe:['Orc Dragonrider','兽人龙骑士','#ff915f','Throws a fan of burning axes from dragonback.','从龙背掷出三把燃烧的飞斧。'],
   ironwolf:['Ironwolf Knight','铁狼骑士','#91dfff','Charges through the line and shields the pack.','冲破战线，为狼群披甲。'],

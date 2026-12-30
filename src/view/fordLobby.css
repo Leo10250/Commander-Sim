@@ -1,0 +1,117 @@
+#veil:has(.ford-brief) {
+  padding-block: max(72px,env(safe-area-inset-top)) 22px;
+  background: radial-gradient(ellipse,#0d1e3e66,#01091cbb);
+}
+#veil .ford-brief {
+  --space:clamp(10px,1.9vh,21px);
+  width:min(100%,clamp(660px,106vh,990px));
+  background:#122747;
+  font-size:clamp(15px,2.2vh,20px);
+}
+.ford-brief .head {
+  min-height:clamp(52px,8.7vh,81px);
+  background:linear-gradient(#223f6b,#172f52);
+  border-bottom:2px solid #10182c;
+}
+.ford-brief h2 {font-size:clamp(25px,4.6vh,42px);line-height:1.15;letter-spacing:.01em}
+.ford-panorama {display:block;width:100%;height:auto;image-rendering:pixelated}
+.ford-match {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  position:relative;
+  align-items:center;
+  font-weight:800;
+  font-size:1.14em;
+  text-shadow:0 2px #06142d;
+  border-block:2px solid #061631;
+}
+.ford-match>div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  background:linear-gradient(90deg,#1c427a,#225bb3);
+  padding:.46em 2.2em .46em 1.3em;
+  color:#d7f5ff;
+  box-shadow:inset 0 2px #75bdff80;
+}
+.ford-match>div:last-child {
+  flex-direction:row-reverse;
+  padding-inline:2.2em 1.3em;
+  background:linear-gradient(90deg,#aa3d44,#692b42);
+  color:#ffdfcc;
+  box-shadow:inset 0 2px #ffae8380;
+}
+.ford-match b {color:#fff8d6;font:1em/1.28 var(--pixel);text-shadow:0 3px #0b1634}
+.ford-match>.ico {
+  position:absolute;
+  left:50%;
+  translate:-50%;
+  width:2.9em;
+  height:2.9em;
+  padding:.82em;
+  background:var(--gold);
+  color:#442420;
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
+.ford-orders {display:grid;gap:calc(var(--space)*.45);padding:var(--space) 1.2em}
+.ford-orders h3 {font-size:1.24em;color:var(--paper);margin:0;line-height:1.2;text-wrap:balance}
+.ford-orders p {font-size:1em;text-wrap:balance}
+.ford-bindings,.ford-record {
+  background:#0b1c36;
+  border-block:1px solid #324d72;
+  margin-block:calc(var(--space)*.45);
+  padding:.72em .35em;
+  display:grid;
+  gap:.44em;
+}
+.ford-bindings>div {display:flex;flex-wrap:wrap;justify-content:center;gap:.45em 1.1em}
+.ford-bindings span {display:flex;align-items:center;gap:.36em;color:#e2ebfe;font-weight:700}
+.ford-bindings kbd {
+  font:800 .92em/1.25 Barlow,sans-serif;
+  min-width:1.58em;
+  padding:.08em .4em;
+  display:inline-block;
+  background:#1e3558;
+  color:#f1faff;
+  border:1px solid #6d92b9;
+  box-shadow:0 2px #070d1d;
+}
+.ford-bindings>div+div kbd {color:#ffdf8e}
+.ford-orders .btn {min-height:clamp(50px,7.6vh,68px);font-size:1.23em}
+.ford-orders>.btn {justify-self:center;max-width:22em}
+.ford-orders>.btn .ico {position:absolute;right:1em;font-size:.85em}
+.ford-record {grid-template-columns:repeat(3,minmax(0,1fr))}
+.ford-record>div {display:grid;gap:.17em;align-content:start}
+.ford-record>div+div {border-left:1px solid #395272}
+.ford-record b {color:var(--gold);font-size:1.45em}
+.ford-record span {color:#c4d7ea}
+.ford-replay {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-height:650px) {
+  #veil:has(.ford-brief) {padding-block:61px 9px}
+  #veil .ford-brief {--space:9px;width:min(100%,100vh,700px);font-size:15px}
+  .ford-brief .head {min-height:50px}
+  .ford-bindings,.ford-record {padding-block:.55em}
+  .ford-bindings>div {column-gap:.82em}
+  .ford-orders {padding-inline:.6em}
+  .ford-orders .btn {min-height:47px}
+}
+@media (max-width:590px) {
+  .ford-brief .head {padding:8px 50px}
+  .ford-brief .head .utility {right:5px}
+  .ford-brief h2 {font-size:22px}
+  .ford-orders {padding-inline:9px}
+  #veil .ford-brief {font-size:15px}
+  .ford-match {font-size:.92em}
+  .ford-match>div {flex-direction:column-reverse;padding:.35em 1.8em .35em .4em}
+  .ford-match>div:last-child {flex-direction:column-reverse;padding-inline:1.8em .4em}
+  .ford-replay {grid-template-columns:1fr}
+}
+@media (min-width:591px) and (max-height:540px) {
+  #veil:has(.ford-brief) {padding-block:52px 6px}
+  #veil .ford-brief {width:min(100%,664px);--space:5px}
+  .ford-brief .head {min-height:43px}
+  .ford-panorama {max-height:21vh;object-fit:cover;object-position:center 69%}
+  .ford-match {font-size:1em}
+  .ford-match>div {padding-block:.31em}
+  .ford-bindings,.ford-record {padding-block:.35em}
+}

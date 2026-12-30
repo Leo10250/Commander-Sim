@@ -6,6 +6,7 @@ import { townName } from './frontierText'
 import { company } from './standards'
 import type { Tale } from './trails'
 import { icon } from './icons'
+import { invasionCard, invasionGoal } from './invasion'
 
 const name=(f:Frame,id:number)=>id<0?say('Home camp','我方主营'):townName(f.basin!.frontier!.towns[id])
 const flagName=(flag:Flag)=>({
@@ -74,8 +75,10 @@ export function posted(f:Frame,at:Vec){
   return i>=0?i+1:0
 }
 
-export function campaignCard(f:Frame,path:Tale){
+export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
+  if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
+  if(!path)return ''
   const stage=v.teams[0].sightedAt===undefined?0:visibility(f,0,CAMPS[1])===2&&f.exposed[1]?2:1
   const steps=[say('Scout','侦察'),say('Breach','破防'),say('Destroy','摧毁')]
   const markers=steps.map((n,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${n}</i>`).join(icon('arrow'))
@@ -89,16 +92,17 @@ export function campaignCard(f:Frame,path:Tale){
 export function battleAlert(f:Frame){
   const v=f.basin!,j=v.journey!,war=j.conquest
   if(!war)return
-  const home=war.fronts.find(q=>q.town<0)
-  if(home&&f.exposed[0])return {title:say('Home camp exposed','我方主营已暴露'),tone:danger,
+  if(f.exposed[0])return {title:say('Home camp exposed','我方主营已暴露'),tone:danger,
     art:icon('hold'),detail:f.camps[0]+' / '+CAMP_HP+say(' HP · Drive them out of the ring!',' 生命 · 把敌人赶出圆环！')}
   const pack=v.frontier!.horde?.packs.find(p=>p.progress>0&&j.pledged.includes(p.to))
   if(pack&&pack.progress>=(j.afterlife?.moon?.siege??0))return {tone:danger,art:icon('hold'),
     title:name(f,pack.to)+say(' is falling','即将沦陷')+' · '+Math.floor(pack.progress*100)+'%',
     detail:say('Stop the orcs · Get into the square!','阻止兽人 · 进入广场！')}
   if(j.afterlife?.moon?.siege)return
-  const a=war.fronts.find(q=>q.foe!=='dead'&&
-    (f.tick-q.since<260||q.engaged!==undefined&&f.tick-q.engaged<190))
+  // The invasion has its own live banner. Never repeat it as a timed alert.
+  if(war.invasion?.stage==='battle')return
+  const a=war.fronts.find(q=>q.foe!=='dead'&&!(q.foe==='rival'&&q.town===war.invasion?.town)&&
+    (f.tick-q.since<360||q.engaged!==undefined&&f.tick-q.engaged<300))
   if(!a)return
   const place=v.frontier!.towns[a.town]??CAMPS[0],id=posted(f,place)
   const title=flagName(a.foe)+(a.from===undefined?'':say(' from ','来自')+name(f,a.from))+' → '+name(f,a.town)
@@ -111,8 +115,10 @@ export function battleAlert(f:Frame){
 export function warFronts(f:Frame):Tale[]{
   const v=f.basin!,j=v.journey!,war=j.conquest
   if(!war)return []
-  const list:Tale[]=[]
+  const defense=invasionGoal(f)
+  const list:Tale[]=defense?[defense]:[]
   for(const a of war.fronts){
+    if(defense&&a.foe==='rival'&&a.town===war.invasion!.town)continue
     const place=v.frontier!.towns[a.town]??CAMPS[0],mark=name(f,a.town)
     const id=posted(f,place),foe=flagName(a.foe)
     const reason=a.town<0?say('If this camp falls, you lose.','主营若失守，王国将灭亡。'):

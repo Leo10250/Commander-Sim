@@ -1,5 +1,6 @@
 import { CAMPS, FIELD, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
+import { invading } from '../game/rivalCampaign'
 
 // A raid warns of a friendly objective. The source may be unknown. Even
 // on explored ground the player must have seen an enemy flag there.
@@ -21,12 +22,17 @@ export const raidAmber = '#ffcf73'
 const ink = '#15182a'
 const ringSize = (w: number) => Math.min(32, Math.max(20, w / 41))
 const badgeOffset = (x: number, ring: number) => x > ring + 14 ? -ring : ring
+// A campaign target may be a frontier settlement without a production
+// site. Keep it separate from the workshop raid and its site indices.
+function invasionTarget(f:Frame,me:Side){
+  const a=f.basin?.journey?.conquest?.invasion
+  if(!me&&a&&invading(a)&&f.outcome===null)return f.basin!.frontier!.towns[a.town]
+}
 
 // Clicking the badge on M should select the town, not empty ground beside it.
 export function raidHit(f: Frame, me: Side, at: Vec, w: number, h: number) {
   const raid = raidLocations(f, me)
-  if (!raid) return
-  for (const p of [raid.objective, raid.origin]) if (p) {
+  for (const p of [invasionTarget(f,me),raid?.objective, raid?.origin]) if (p) {
     const dx = (at.x - p.x) * w / FIELD.width
     const dy = (at.y - p.y) * h / FIELD.height
     if (Math.hypot(dx - badgeOffset(p.x * w / FIELD.width, ringSize(w)), dy) <= 11) return {x:p.x, y:p.y}
@@ -37,7 +43,8 @@ export function raidHit(f: Frame, me: Side, at: Vec, w: number, h: number) {
 // The pennant and crossed blades distinguish source and target without color.
 export function raidMarks(g: CanvasRenderingContext2D, f: Frame, me: Side, w: number, h: number, mini = false) {
   const raid = raidLocations(f, me)
-  if (!raid) return
+  const town=invasionTarget(f,me)
+  if (!raid&&!town) return
   const ring = mini ? 16 : ringSize(w)
   function mark(p: Vec, origin: boolean) {
     const x = Math.round(p.x * w / FIELD.width), y = Math.round(p.y * h / FIELD.height)
@@ -78,7 +85,27 @@ export function raidMarks(g: CanvasRenderingContext2D, f: Frame, me: Side, w: nu
     }
     g.restore()
   }
-  if (raid.origin) mark(raid.origin, true)
-  mark(raid.objective, false)
+  if (raid?.origin) mark(raid.origin, true)
+  if (raid) mark(raid.objective, false)
+  if (town) {
+    const center=f.basin!.journey!.conquest!.invasion!.center
+    if(center){
+      const x=Math.round(center.x*w/FIELD.width),y=Math.round(center.y*h/FIELD.height)
+      const tx=town.x*w/FIELD.width,ty=town.y*h/FIELD.height
+      if(Math.hypot(tx-x,ty-y)>ring+19){
+        g.save()
+        g.beginPath()
+        g.moveTo(x,y);g.lineTo(tx,ty)
+        g.strokeStyle=ink;g.lineWidth=5;g.stroke()
+        g.strokeStyle=raidRed;g.lineWidth=3;g.setLineDash([6,4]);g.stroke()
+        g.translate(x,y)
+        g.fillStyle=ink;g.fillRect(-8,-11,17,21)
+        g.fillStyle='#ff685f';g.fillRect(-6,-9,13,12)
+        g.fillStyle='#ffe0ac';g.fillRect(-6,-9,2,17);g.fillRect(-1,-5,5,4)
+        g.restore()
+      }
+    }
+    mark(town,false)
+  }
   return raid
 }

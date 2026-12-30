@@ -327,7 +327,8 @@ export class Diaspora {
       if(u.side===0){
         this.note('trained',t.id,design)
         if(!kind)this.j.report({kind:'hire',town:t.id,role:design,name:k.leader,craft:k.craft,
-          squad:u.group,cost:charged?needs[design]:undefined,auto:!manual})
+          squad:u.group,cost:charged?needs[design]:undefined,auto:!manual,
+          posted:!manual&&this.j.founded&&!!this.j.banners&&!this.j.banners.all})
       }
       return k
     }
@@ -357,7 +358,9 @@ export class Diaspora {
     if(!u)return
     joinCompany(this.b,t,u)
     this.j.legion.enlist(u,t)
-    return this.enlist(u,t,true,undefined,manual)
+    const member=this.enlist(u,t,true,undefined,manual)
+    if(member&&!manual&&!u.side&&this.j.founded)this.j.banners?.post(u,t.id)
+    return member
   }
   // Free towns train a real guard too. Keep it out of the hostile list
   // until the player challenges the square, just like the local militia.

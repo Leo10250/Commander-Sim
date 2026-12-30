@@ -794,7 +794,9 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
     }
     const focus=age<204||enemy||!!k.cast||k.veteran||!!k.officer
     const unit=k.soldier!==undefined&&k.side===0?f.armies[0][k.soldier]:undefined
-    const role=k.resident?say('Town guard','城镇守卫'):unit&&age<204?stationed(unit.group??0):''
+    const army=f.basin!.journey!.banners
+    const role=k.resident?say('Town guard','城镇守卫'):unit&&age<204?
+      stationed(unit.group??0,!army?.all&&army?.detached.includes(k.soldier!)):''
     if(focus||hp<.9||k.resident)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
       name:k.officer??(role?kinName(k.kind)+' · '+role:focus?kinName(k.kind):''),
       color:enemy?red:k.veteran||k.resident?gold:c,hp:enemy||hp<.9?hp:undefined})

@@ -1,7 +1,7 @@
 // Installed by Playwright before PeerJS in *both* local browsers. Nothing
 // from this module is imported by the game. Use one wall clock across
 // processes and never write room identifiers, session tokens or ICE addresses.
-export function installLink({ host, seed, obsolete, sail }) {
+export function installLink({ host, seed, obsolete, sail, dense }) {
   if (location.hostname !== '127.0.0.1') return
   const now = () => performance.timeOrigin + performance.now()
   const encoder = new TextEncoder()
@@ -106,6 +106,16 @@ export function installLink({ host, seed, obsolete, sail }) {
         hp: h.hp,
       })),
       pin: !!f.basin?.teams[1].pin,
+    }
+    if (dense && !p.opening && f.basin) {
+      p.opening = {
+        tick: f.tick,
+        count: f.count,
+        squads: f.basin.teams.reduce((n, t) => n + t.squads.filter(Boolean).length, 0),
+        buildings: f.basin.buildings.length,
+        creatures: f.basin.creatures.length,
+        event: f.basin.event?.name,
+      }
     }
     if (sail && f.basin) {
       const t = f.basin.teams[1]

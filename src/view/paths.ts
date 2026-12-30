@@ -571,7 +571,9 @@ export class Paths {
     g.strokeStyle='#0d1b30';g.lineWidth=7;g.stroke()
     g.strokeStyle=ink;g.lineWidth=4;g.stroke()
     g.setLineDash([])
-    if(!council) {
+    // The invasion standard already marks this town and its square.
+    const invasion=f.basin!.journey?.conquest?.invasion
+    if(!council&&!(invasion&&entry.target==='defend/'+invasion.town+'/rival')) {
       const r=Math.max(16,(entry.radius??45)*z)
       g.beginPath();g.ellipse(at.x,at.y,r,r*TILT,0,0,Math.PI*2)
       g.strokeStyle='#0d1b30';g.lineWidth=5;g.stroke()

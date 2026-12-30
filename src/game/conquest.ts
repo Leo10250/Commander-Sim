@@ -2,6 +2,7 @@ import type { Basin } from './basin'
 import type { FrontierTown } from './frontier'
 import { CAMPS, FIELD, clamp, dist2, type Vec } from './model'
 import { isWater } from './map'
+import { RivalCampaign, invading, type InvasionReport } from './rivalCampaign'
 
 export type Invader='orc'|'rival'|'dead'
 export type Flag=Invader|'ours'|'free'
@@ -16,6 +17,7 @@ export type Invasion={
 }
 export type ConquestView={
   search?:Vec
+  invasion?:InvasionReport
   fronts:Invasion[]
   lost:{town:number; flag:Flag}[]
 }
@@ -30,6 +32,7 @@ export const homeCamp=-1
 // Track the last flag actually witnessed at each square. Losing our own
 // lookout gives us one final report, never ongoing vision of that town.
 export class Conquest {
+  private rival:RivalCampaign
   readonly view:ConquestView={fronts:[],lost:[]}
   private flags=new Map<number,Flag>()
   private routes=new Map<number,number>()
@@ -38,6 +41,7 @@ export class Conquest {
   private sealedSince?:number
 
   constructor(private b:Basin){
+    this.rival=new RivalCampaign(b)
     for(const t of b.frontier!.towns)if(t.owner===0||b.survey[0].live(t))this.flags.set(t.id,this.flag(t))
     this.recon()
   }
@@ -113,6 +117,7 @@ export class Conquest {
 
   advance(){
     const b=this.b,j=b.journey!,g=b.game,now=g.tick,seen=b.survey[0],f=b.frontier!
+    const invasion=this.view.invasion=this.rival.advance()
     this.recon()
     for(const t of this.towns)this.witness(t)
     if(b.teams[0].sightedAt!==undefined && seen.live(CAMPS[1])){
@@ -158,7 +163,8 @@ export class Conquest {
       const close=rivals.some(u=>dist2(u,p)<445**2)
       const heading=raid && raid.count>0 && ['muster','march','battle'].includes(raid.stage) &&
         (id===homeCamp?raid.target===-1:t.site>=0&&raid.target===t.site)
-      if(close||heading)alarm(id,'rival',close,heading?this.towns.find(t=>t.site===raid.source):undefined)
+      if(close||heading||(invading(invasion)&&invasion?.town===id))
+        alarm(id,'rival',close,heading?this.towns.find(t=>t.site===raid.source):undefined)
       if(!t)continue
       const moon=j.afterlife.moon
       const coming=moon?.town===id&&(now<moon.rises||moon.remaining>0)

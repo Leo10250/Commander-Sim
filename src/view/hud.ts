@@ -394,7 +394,7 @@ export class Hud {
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
         text(
           confirmation,
-          breach || (h.order==='charge'&&local?.sightedAt!==undefined?
+          view?.ford && h.order==='charge' ? say('Charge the bridge!','冲上桥面！') : breach || (h.order==='charge'&&local?.sightedAt!==undefined?
             say('Charge the rival camp!','冲向敌方主营！'):t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent')),
         )
       }
@@ -406,10 +406,14 @@ export class Hud {
             : h.order === 'follow'
               ? 'following'
               : 'advancing'
-        text(status, breach || t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+        text(status, view?.ford ? '' : breach || t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
       confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
       if (size) status.hidden=!confirmation.hidden
+      if(view?.ford){
+        alert.hidden=true
+        return
+      }
       const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
       // Warn off-camera commanders while an ordinary group still has time
       // to turn around. The warning never orders or recalls real troops.

@@ -6,6 +6,8 @@ import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
 import { armoring, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
 import { FIELD_HEALTH, recoverOnRoad, roadThreat } from './roadCombat'
+import { marshal } from './fordMarshal'
+import { FORD_RETURN } from './fordRules'
 import { Basin } from './basin'
 import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
 import { bodyGuide, screenedByCamp } from './aim'
@@ -797,7 +799,7 @@ export class Battle {
     if (initial) {
       if (this.basin) expireJ(this.basin.teams[s], Infinity)
       h.downs++
-      h.back = RETURN_TIME
+      h.back = this.basin?.kingsford ? FORD_RETURN : RETURN_TIME
       this.emit('defeat', s, h)
       // The sovereign's own life returns through a bell. Never possess a
       // soldier or let the ordinary return timer replace this new body.
@@ -911,6 +913,7 @@ export class Battle {
     const wandering = this.basin?.wandering(side)
     const where =
       (wandering ? this.basin?.journey?.respite(h) : undefined) ??
+      this.basin?.kingsford?.returnPoint(side) ??
       this.basin?.returnPoint(side) ??
       candidates.find((p) => forward * (p.x - MID.x) < 120 && safe(p)) ??
       candidates.at(-1)!
@@ -928,6 +931,7 @@ export class Battle {
   }
 
   private bot() {
+    if(this.basin?.kingsford)return this.input(1,marshal(this.basin))
     const h = this.heroes[1],
       player = this.heroes[0]
     const cmd = neutral()
@@ -1121,6 +1125,10 @@ export class Battle {
       }
     }
     if (switched) this.army.updateCamps(this)
+    if(this.basin?.kingsford){
+      this.basin.kingsford.settle()
+      return
+    }
     if(this.tick%2)this.basin?.land.safety.sampleHeroes()
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp

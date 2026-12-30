@@ -3,6 +3,7 @@ import { Battle } from './battle'
 import { deployTrial, type Trial } from './warTrial'
 import type { Scenario, WorksOrder } from './content'
 import { sendFieldOrder, type FieldGoal } from './fieldCommand'
+import type { TacticalOrder } from './fieldTactics'
 import { thunderstep } from './thunderstep'
 import { neutral, STEP, type Army, type Side } from './model'
 import { cleanInput, pack, packSeats } from './wire'
@@ -13,7 +14,7 @@ export type Control =
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
   | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
-  | { type: 'field'; round: number; order: { slots: number[]; goal: FieldGoal } | { leap: number } }
+  | { type: 'field'; round: number; order: { slots: number[]; goal: FieldGoal } | { leap: number } | {banners:import('./bannerRules').BannerOrder} | TacticalOrder }
   | { type:'bestow'; round:number; id:import('./relics').RelicId; serial:number }
   | { type:'encounter'; round:number; action:'relic'|'travelers'|'history' }
   | { type: 'equip'; round: number; slot: Slot; item: Find | null }
@@ -35,7 +36,7 @@ export type Control =
 export type FieldReply = {
   type: 'field'
   round: number
-  result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked'
+  result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked' | 'banners' | 'tactic'
 }
 export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
 
@@ -100,14 +101,19 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       break
     }
     case 'field': {
-      if (!solo || !paused || !battle?.basin || !battle.growth || battle.outcome !== null || battle.round !== msg.round) return
       const action = msg.order
-      const result = 'leap' in action
+      if (!solo || (!paused && !('tactic' in action)) || !battle?.basin || !battle.growth || battle.outcome !== null || battle.round !== msg.round) return
+      const result = 'tactic' in action
+        ? battle.basin.journey?.banners?.tactics.issue(action)??'blocked'
+        : 'banners' in action
+        ? battle.basin.journey?.banners?.order(action.banners) ? 'banners' : 'blocked'
+        : 'leap' in action
         ? thunderstep(battle.basin, action.leap) ? 'leap' : 'blocked'
         : sendFieldOrder(battle.basin, 0, action.slots, action.goal)
       // Thunderstep resumes combat. Settle impact casualties before sending
       // the landing frame. Ordinary orders stay on the paused tick.
       if (result === 'leap') battle.advance(true)
+      if(typeof result==='number')battle.basin.journey?.banners?.refresh()
       send()
       self.postMessage({type: 'field', round: msg.round, result} satisfies FieldReply)
       break

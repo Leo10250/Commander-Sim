@@ -1,4 +1,5 @@
 import { details as legendDetails } from './view/legendDetails'
+import { fordLobby, fordResult } from './view/fordLobby'
 import { attackShape } from './game/weapons'
 import { armoring, recoverRate } from './game/skillRules'
 import { thumbnail } from './view/scenery'
@@ -66,7 +67,8 @@ export function title() {
       ${zh ? '<strong class="cn">军团统帅</strong>' : '<strong>COMMANDER</strong><em><i></i>SIM<i></i></em>'}
     </h1>
     <div class="playtest-name"><i></i> ${t('playtest')} <i></i></div>
-    <nav class="entries">${entry('solo')}${entry('create')}${entry('join')}</nav>
+    <nav class="entries">${entry('solo')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
+      '<button type="button" class="btn entry" data-act="ford">'+icon('solo')+'<span>'+say('Kingsford · 120 vs 120','王渡桥 · 120 对 120')+'</span>'+icon('arrow')+'</button>':''}${entry('create')}${entry('join')}</nav>
     <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
     <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
   </div>`
@@ -135,6 +137,7 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial) {
+  if(trial==='ford')return fordLobby()
   if(worldTrial(trial))return panel('solo',worldLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby world-lobby')
   if(heartTrial(trial))return panel('solo',heartLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
   if(wealthTrial(trial))return panel('solo',wealthLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
@@ -455,6 +458,7 @@ function turningPoints(f: Frame, s: Side) {
     .join('')}</div>`
 }
 export function results(f: Frame, side: Side, solo: boolean, again: boolean, other: boolean, host: boolean) {
+  if(f.basin?.ford)return fordResult(f)
   const result = f.outcome === 'draw' ? 'draw' : f.outcome === side ? 'victory' : 'defeat'
   const detail: Word =
     !(solo && f.growth) && f.tick >= duration(f.size) * 60

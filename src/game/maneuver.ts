@@ -1,6 +1,6 @@
 import { travelFactor } from './atlas'
 import { flyWithCompany } from './aerie'
-import { breachGoal, breachTarget } from './breach'
+import { breachGoal, breachTarget, campaignAssaults } from './breach'
 import { ramPower, roleRadius, steerTank } from './weapons'
 import { HOME_RADIUS, guardPost, homeAlarm } from './homeGuard'
 import { hornInterval } from './skillRules'
@@ -102,7 +102,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false, batt
     (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
 }
 
-function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean, breach?: Structure) {
+function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean, breach?: Structure, site?:number) {
   const s = u.side,
     e = foe(s),
     g = b.game,
@@ -145,13 +145,20 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
     const d = dx * dx + dy * dy
     if (d < distance ** 2) pick(m, d, m.kind === 'guard' ? 1.2 : 0.94)
   }
-  const priority=u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:breach
+  const priority=breach??(u.group?b.buildings[b.teams[s].squads[u.group-1]?.post??-1]:undefined)
   let passage:boolean|undefined
   const limit = distance + MAX_HALF_SPAN + WALL_FACE
   for (const p of b.plots.at(u,limit,b.buildings))
     if (p.owner === e && p.hp) {
       if (Math.abs(u.x - p.x) > limit || Math.abs(u.y - p.y) > limit) continue
       if(spec.air && (p.kind==='gate'||p.kind==='wall'))continue
+      // A camp order never authorizes a siege of a town along the way.
+      // Outside the ring only the agreed entry is fair game. Inside it,
+      // fight the defenders and buildings without turning back to the wall.
+      if(site!==undefined){
+        if(p.site!==site)continue
+        if((p.span!==undefined || breach) && p!==breach)continue
+      }
       const at=contact(p,u)
       if(p.span!==undefined){
         if (breach && p.site === breach.site && p !== breach) continue
@@ -176,17 +183,26 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     enemy = g.heroes[e],
     camp = CAMPS[e],
     team = b.teams[s]
-  const dir = homeSign(s),
-    push = hero.order === 'charge',
-    follow = hero.order === 'follow'
+  const dir = homeSign(s), push = hero.order === 'charge'
+  const tactics = s ? undefined : b.journey?.banners?.tactics
+  const charging = push || !!tactics?.charging
   // Before contact, Charge advances along the current latitude. No
   // hidden camp coordinates are used to steer a search party.
-  const breach = g.growth && push && hero.hp > 0 ? breachTarget(b,s,hero) : undefined
+  const ford=b.kingsford
+  const nearby = !ford && g.growth && charging && hero.hp > 0 ? breachTarget(b,s,hero) : undefined
+  const invasion=s?b.journey?.conquest?.invasion:undefined
+  const screen=invasion?.stage==='battle'&&g.tick-invasion.since<60*18&&
+    b.units(s).some(v=>v.hp&&v.group===3&&TYPES[v.kind].attack==='ram')
+  const assaults = (!s||invasion) && g.soloGrowth && b.journey?.opening && !ford ?
+    campaignAssaults(b,charging,nearby,s) : undefined
+  const breach = assaults?.[0]?.entry?.face ?? nearby
   const opening = breach && !breach.hp ? edgeOf(breach) : undefined
   const entry = opening && portal(opening, 1, 40)
-  const objective = breach ? breachGoal(b,s,breach) :
+  // The campaign entry only redirects soldiers still outside. A defender
+  // repairing the gate must not pull attackers out of the courtyard.
+  const objective = ford ? ford.target : breach ? breachGoal(b,s,breach,!!assaults?.[0]) :
     team.sightedAt!==undefined ? camp : { x: dir < 0 ? 535 : FIELD.width-535, y: hero.y }
-  const attackCamp = push || (follow && dist2(hero, camp) <= SIEGE_RADIUS ** 2)
+  const nearCamp = hero.order === 'follow' && dist2(hero, camp) <= SIEGE_RADIUS ** 2
   const hold = hero.order === 'hold' ? (g.growth ? group.radius : 125) : 0
   const alarm = homeAlarm(b, s)
   const escorts:(Infantry|undefined)[]=[]
@@ -195,7 +211,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   }
   const fronts:(Infantry|undefined)[]=[]
   for(const v of b.units(s)){
-    if(!v.hp || v.duty || v.guard || TYPES[v.kind].job!=='line')continue
+    if(!v.hp || v.duty || v.guard || b.journey?.banners?.target(v) || TYPES[v.kind].job!=='line')continue
     const prev=fronts[v.group]
     if(!prev||dist2(v,objective)<dist2(prev,objective))fronts[v.group]=v
   }
@@ -223,15 +239,26 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const support = spec.job === 'support' || spec.attack === 'heal'
     const segment = u.group ? team.squads[u.group-1] : null
     const home = u.guard && !u.duty ? CAMPS[s] : null
-    const pin = !u.guard && !segment && isSupport(k) ? team.pin : null
-    const focus = u.duty ?? segment ?? home ?? pin
+    const post=b.journey?.banners?.target(u)
+    const attacking=push || !!tactics?.charges(u)
+    const follow=hero.order==='follow' && !attacking
+    const pin = !post && !u.guard && !segment && isSupport(k) ? team.pin : null
+    const relief=ford?.relief(u)
+    const focus = u.duty ?? segment ?? home ?? post ?? pin
     const advance =
-      (!focus && attackCamp) ||
+      (!focus && (attacking||nearCamp||!!relief)) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
-    const assault = !focus && !spec.air ? breach : undefined
-    const active = focus ?? (advance ? objective : original)
-    if(b.journey && (b.journey.grove.move(u) || b.journey.iron.move(u)))continue
+    const campaign = segment || (!focus && attacking) ? assaults?.[u.group] : undefined
+    const entryPlan = campaign?.entry
+    const outside = entryPlan && !spec.air && !inside(entryPlan.ring,u)
+    // Don't send a hundred foot soldiers into the same tower volley.
+    // Form up behind the rams until the gate falls or the engines are lost.
+    const waiting=screen&&u.group===3&&outside&&entryPlan.face?.hp&&
+      spec.attack!=='ram'&&spec.attack!=='shell'?edgeOf(entryPlan.face):undefined
+    const assault = campaign ? (outside&&!waiting ? entryPlan.face : undefined) : attacking && !focus && !spec.air ? breach : undefined
+    const active = outside ? entryPlan.point : focus ?? (advance ? (nearCamp&&!attacking ? camp : objective) : original)
+    if(!post && b.journey && (b.journey.grove.move(u) || b.journey.iron.move(u)))continue
     if(k==='wolfRider'&&b.journey&&!focus&&follow){
       const escort=b.journey.civilization.gardens.escortGoal(u)
       if(escort){
@@ -248,13 +275,13 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         continue
       }
     }
-    if (!s && b.journey && !u.guard && !u.duty && !u.rotation && !segment?.scout &&
+    if (!s && b.journey && !post && !u.guard && !u.duty && !u.rotation && !segment?.scout &&
         (k==='wolfRider'||k==='outrider'||k==='giant'||k==='fireDrake')) {
       // Allow a flanking run while fighting. A recall or running away
       // from the engagement immediately hands control back to formation.
       const leaving = segment?.mission==='return' ||
         (!focus && follow && group.moving && dist2(u,hero)>(group.radius+48)**2)
-      const radius = segment ? 222 : hero.post && !push ? Math.max(group.radius,155) : 330
+      const radius = segment ? 222 : hero.post && !attacking ? Math.max(group.radius,155) : 330
       if (k==='fireDrake'
         ? flyWithCompany(b,u,active,advance&&!focus,leaving,radius)
         : b.journey.war.recruit(u,active,advance&&!focus,leaving,radius)) continue
@@ -262,8 +289,12 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     let tx = active.x,
       ty = active.y
     if (!focus) {
-      if (assault) {
-        if (opening && entry && sideOf(opening, u) < 18) {
+      if (ford && (advance || ford.waiting(u))) {
+        const slot=ford.station(u)
+        tx=slot.x
+        ty=slot.y
+      } else if (outside || assault) {
+        if (!campaign && opening && entry && sideOf(opening, u) < 18) {
           tx = entry.x
           ty = entry.y
         }
@@ -287,17 +318,22 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
           ty = original.y - heading.y * behind + heading.x * across
         }
       }
+    } else if(waiting){
+      const across=((u.slot*7)%19-9)*26
+      const back=118+(Math.floor(u.slot/19)%7)*23
+      tx=waiting.x-waiting.nx*back+waiting.dx*across
+      ty=waiting.y-waiting.ny*back+waiting.dy*across
     } else if (home) {
       const post = guardPost(u, alarm)
       tx = post.x
       ty = post.y
-    } else if (!u.duty) {
+    } else if (!u.duty && !post && !outside) {
       const a = u.slot * 2.4,
         r = pin ? Math.sqrt(u.slot % 38) * 14 : 18 + (u.slot % 4) * 14
       tx += dir * Math.cos(a) * r
       ty += Math.sin(a) * r
     }
-    const closeToLine = dist2(u, active) < (home ? HOME_RADIUS : focus ? 112 : group.radius + 24) ** 2
+    const closeToLine = dist2(u, active) < (home ? HOME_RADIUS : post ? 190 : focus ? 112 : group.radius + 24) ** 2
     const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
@@ -311,7 +347,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
       if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
-        mark = select(b, u, active, advance, home ? HOME_RADIUS : focus ? 125 : hold, recall, assault)
+        mark = select(b, u, active, advance || !!outside, home ? HOME_RADIUS : post ? 255 : focus ? 125 : hold, recall, assault, campaign?.site)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
@@ -327,7 +363,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       team.majorState.mode=intent.mode
       // A tank and a diving dragon must never lunge out of Hold to pursue
       // a unit that has stepped outside the defensive station.
-      if(aim && (k==='tank'||k==='dragon') && (hero.post||follow)) {
+      if(aim && (k==='tank'||k==='dragon') && !attacking && (hero.post||follow)) {
         const input=g.inputs[s]
         const leaving=follow&&hero.moving&&((aim.x-u.x)*input.dx+(aim.y-u.y)*input.dy)<-1
         if(leaving||!group.canPursue(aim,follow))intent.fire=false
@@ -344,9 +380,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         (spec.attack === 'shell' || !b.blocked(u, camp, s))
     if (mark && !close && !pin && !u.duty && intent?.fire!==false) {
       const may =
-        advance || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
+        advance || mark===assault || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
-        (!segment && !recall && (home ? dist2(mark, home) <= HOME_RADIUS ** 2 : group.canPursue(mark, follow)))
+        (!segment && !recall && (home ? dist2(mark, home) <= HOME_RADIUS ** 2 : post ? dist2(mark,post)<255**2 : group.canPursue(mark, follow)))
       if (may && segment?.mission!=='return') {
         tx = aim!.x
         ty = aim!.y
@@ -385,7 +421,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
          ty=train.y+Math.sin(angle)*56+Math.cos(angle)*((u.slot%5-2)*17)
        }
     }
-    const rotation = intent?.move ?? rotationGoal(b, u, advance, recall)
+    const rotation = intent?.move ?? (post?undefined:rotationGoal(b, u, advance, recall))
     if (rotation) {
       tx = rotation.x
       ty = rotation.y
@@ -394,7 +430,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       tx = u.x
       ty = u.y
     }
-    if(!focus&&!advance&&(hero.post||follow)){
+    if(!focus&&!advance&&!ford?.waiting(u)&&(hero.post||follow)){
       const ax=tx-original.x,ay=ty-original.y
       const keep=Math.max(16,group.radius-(follow?(group.moving?-10:11):mark?12:27))
       const factor=keep/Math.max(keep,Math.hypot(ax,ay))
@@ -405,15 +441,22 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const stationGoal=spec.air||u.duty||advance?destination:station(active,destination,b.freeze)
     const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze,b.journey?.walking?.breaches)
     const onStation=close&&!rotation
-    const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,mark&&'site' in mark?mark:active)
+    const route=mark&&'site' in mark&&!outside ? mark : active
+    const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,route,!!campaign)
     const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)
     // Recon travels fast on clear ground. Incoming hits break the sprint
     // long enough for pursuers and a second volley to matter.
     const clear = u.struckAt === undefined || g.tick - u.struckAt > 120
-    const march = segment?.scout ? 2.55 : segment?.banner && !closeToLine ? 2.1 : 1
-    const topSpeed = u.speed * (clear ? march : 1) * (spec.air ? 1 : travelFactor(u))
+    const march = relief ? 1.55 : segment?.scout ? 2.55 : (segment?.banner || post) && !closeToLine ? 2.1 : 1
+    // Keep horse, foot and siege engines together on the long march.
+    // Contact frees each soldier to fight at their usual speed.
+    const column=invasion&&u.group===3&&clear&&!mark&&!closeToLine
+    const speed=column&&(invasion.stage==='march'||invasion.stage==='battle')?
+      (spec.attack==='ram'?154:144):
+      column&&invasion.stage==='muster'?u.speed*2.1:u.speed*(clear?march:1)
+    const topSpeed = speed * (spec.air ? 1 : travelFactor(u))
     const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,
       vy = dy * pace

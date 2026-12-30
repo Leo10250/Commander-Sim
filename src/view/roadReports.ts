@@ -34,6 +34,17 @@ export function notice(f:Frame,e:RoadRecord):Notice {
   const town='town'in e&&e.town!==undefined&&e.town>=0?townName(f.basin!.frontier!.towns[e.town]):''
   const renown=say(' renown',' 声望')
   switch(e.kind){
+    case 'muster':{
+      const name=town||say('Royal camp','王营')
+      const heading=e.captain?e.captain+' · '+name:name
+      if(e.state==='army')return {title:say('A hundred under your banner','百人之师'),tone:'gold',art:icon('horn'),
+        detail:e.count+say(' soldiers assembled',' 名士兵已集结'),extra:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}
+      if(e.state==='arrived')return {title:heading+say(' has arrived',' 已抵达'),tone:'gold',art:icon('hold'),
+        detail:e.count+(e.flag?say(' soldiers at the rally flag',' 人已抵达集结点'):say(' soldiers joined you in the field',' 人已与你会合'))}
+      return {title:heading+say(' trained ',' 训练了 ')+e.count+say(' soldiers',' 名士兵'),art:icon('people'),
+        detail:say('They guard their town until you call.','他们会驻守家乡，等待召集。'),
+        extra:say('Tab → Army · Call the banners','Tab → 军队 · 召集各军')}
+    }
     case 'citadel':return citadelNotice(e,town)
     case 'moon':return moonNotice(e,town)
     case 'territory':case 'front':case 'siege':return warNotice(f,e)
@@ -118,7 +129,7 @@ export function notice(f:Frame,e:RoadRecord):Notice {
         delivered:e.role?say('Enough supplies to equip ','物资已足够训练')+kinName(e.role)+say(' · F in town',' · 在城镇按 F'):
           say('The supply wagon reached the square.','补给马车已抵达广场。')}[e.state],
       tone:e.state==='lost'||e.state==='returned'?'danger':undefined}
-    case 'hire':return {title:kinName(e.role)+' → '+stationed(e.squad),art:kinArt(e.role),
+    case 'hire':return {title:kinName(e.role)+' → '+stationed(e.squad,e.posted),art:kinArt(e.role),
       detail:town+say(' workshop','工坊')+(e.name?' · '+e.name:'')+(e.cost?' · −1 '+goodName(e.cost):''),
       extra:e.craft?lessonName(e.craft)+' · '+kinSkill(e.role,f.basin!.journey!.afterlife?.crown.stage??0):undefined}
     case 'teacher':return {title:(e.name??teacherName(e.craft))+(e.guiding?say(' · Following you',' · 跟随中'):(' → '+town)),art:teacherArt(e.craft),
@@ -187,9 +198,15 @@ export function noticeBody(n:Notice){
 
 export function levySummary(){
   const troops=roadFeed.levies
-  return [...new Set(troops.map(e=>e.squad))].map(s=>{
-    const names=troops.filter(e=>e.squad===s).map(e=>e.kind==='levy'?t(e.role):kinName(e.role))
-    return names.join(' + ')+' → '+stationed(s)
+  const destination=(e:typeof troops[number])=>stationed(e.squad,e.kind==='hire'&&e.posted)
+  return [...new Set(troops.map(destination))].map(place=>{
+    const counts=new Map<string,number>()
+    for(const e of troops){
+      if(destination(e)!==place)continue
+      const name=e.kind==='levy'?t(e.role):kinName(e.role)
+      counts.set(name,(counts.get(name)??0)+1)
+    }
+    return [...counts].map(([name,n])=>n>1?name+' ×'+n:name).join(' + ')+' → '+place
   }).join(' · ')
 }
 

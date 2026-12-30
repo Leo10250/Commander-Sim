@@ -137,6 +137,7 @@ export class MusterOffice {
       m.entered++
       m.staged--
       this.b.enlist(unit, point)
+      if(!s)this.b.journey?.banners?.post(unit,-1)
     }
     return points.length
   }
@@ -200,6 +201,7 @@ export class MusterOffice {
         army.reserves[s]--
         m.paid++
         this.b.arrive(u, index, point)
+        if(!s)this.b.journey?.banners?.post(u,-1)
       }
       sent = pads.length
       open -= sent

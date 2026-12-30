@@ -435,6 +435,9 @@ export class Practice {
       this.nextRecon=tick+(aim?this.dynasty.scout:3)*sec
       if(aim){cmd.dispatch={...aim,slot:2,scout:true,share:10,op:'create'}; return}
     }
+    // Keep the occupation guard in place and the reserve at home until
+    // the kingdom's field army has finished its expedition.
+    if(b.journey?.conquest?.invasion)return
     const prior = t.squads[0]
     if (prior && futileRaid(b, 1, prior)) {
       cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }

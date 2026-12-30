@@ -187,7 +187,7 @@ export class Fellowship {
       if (!u.hp) { this.recover(c, u); continue }
       // A small band can run together. A posted guard or a detached company
       // keeps its own marching speed even if its captain is far from home.
-      const following = h.order === 'follow' && !u.group && !u.guard && !u.duty && !u.recovering
+      const following = h.order === 'follow' && !u.group && !u.guard && !u.duty && !u.recovering && !b.journey?.banners?.target(u)
       u.speed = following ? (dist2(h, u) > 112 ** 2 ? 255 : 150) : u.base * TYPES[u.kind].speed
       if (u.duty || u.recovering || u.stun > 0 || b.fight.locked(u)) continue
       if (c.rank === 1 && b.journey!.seat >= 0) {

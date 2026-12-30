@@ -353,7 +353,7 @@ export class Army {
     if (!this.total) return
     // A new recruit who finishes at the wave boundary can leave immediately.
     for (const hero of world.heroes) {
-      if (!world.basin?.wandering(hero.side)) world.basin?.supply.tick(hero.side)
+      if (!world.basin?.kingsford && !world.basin?.wandering(hero.side)) world.basin?.supply.tick(hero.side)
       if (!world.basin?.game.growth) this.advanceWave(hero, world.basin)
     }
     this.linkGrid()

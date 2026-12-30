@@ -1,4 +1,6 @@
 import {Officer} from './officer'
+import { KingdomBanners } from './banners'
+import type { BannersView } from './bannerRules'
 import { Conquest, type ConquestView } from './conquest'
 import { Opening, type OpeningView } from './opening'
 import type { Founding, Tradition } from './founding'
@@ -42,6 +44,9 @@ export type Supplies = Vec & {
 }
 export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving' | 'walking' | 'harvest' | 'gods' | 'army'
 export type JourneyView = {
+  banners?: BannersView
+  unavailable?:number[]
+  stances?:Record<number,import('./model').Order>
   conquest?: ConquestView
   opening?: OpeningView
   founding?: Founding
@@ -91,6 +96,7 @@ export const PLEDGE_RADIUS = 160
 const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
 
 export class Journey implements JourneyView {
+  readonly banners?:KingdomBanners
   private campaign?: Conquest
   get conquest(){return this.campaign?.view}
   readonly opening?: Opening
@@ -163,6 +169,7 @@ export class Journey implements JourneyView {
   constructor(private b: Basin, opening = false) {
     if (opening) {
       this.opening = new Opening(b)
+      this.banners=new KingdomBanners(b)
       this.founding = {deeds:{},progress:0,full:false}
     }
     this.treasures=new Treasures(b)
@@ -214,7 +221,8 @@ export class Journey implements JourneyView {
     const {pledged, offers, regalia, dragon}=this
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort, opening:this.opening?.view,
-      founding:this.founding,conquest:this.conquest,
+      founding:this.founding,conquest:this.conquest,banners:this.banners?.view,
+      unavailable:this.banners?.unavailable,stances:this.banners?.tactics.view,
       reports:this.opening?this.reports:undefined,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
       history:this.history,wanderers:this.wanderers,relic:this.relic,posting:this.patrol.view,
@@ -515,7 +523,9 @@ export class Journey implements JourneyView {
       this.report({kind:'founded',town:town.id,oath,recruit:joined?oath:undefined})
     }
     const x = this.home.x + homeSign(0) * 100
-    for (const dy of [-42, 42]) this.join({ x, y: this.home.y + dy }, 'shield')
+    for (const dy of [-42, 42]) {
+      if(this.join({ x, y: this.home.y + dy }, 'shield'))this.banners?.post(b.units(0)[t.muster!.entered-1],-1)
+    }
     if (!this.opening) {
       this.join({ x: h.x, y: h.y - 42 }, 'shield')
       this.join({ x: h.x, y: h.y + 42 }, 'archer')

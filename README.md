@@ -10,11 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Unknown World · Build 4 — A kingdom at war.** After coronation, scout the rival camp, get ground troops inside its shield and destroy it. Protect your own camp along the way. Raiders can take your towns and cut trade roads. Send a squad with **Tab** or lead the defense yourself. **P** tracks a lost town back to its square.
+**Experiment 3 · The Rival Marches.** After coronation the rival gathers an army and marches on one of your settlements. A live banner expands above the action at each stage, then shrinks to show the threat, defenders and reinforcements. Immediate dangers take priority. Rewards wait until there’s room to read them.
 
-- **Leo’s feedback** — Bosses rarely threatened the hero. Enemy expansion and the Blood Moon were easy to miss, and the Walking Citadel changed colors so often that its allegiance was hard to read.
-- **Try it** — Open `?world=fronts` locally. Let the orcs march on Ashwick, then reload and press **Tab → F → Tab** to send Osprey. Compare the town flag and trade road. Try the Blood Moon with `?world=bloodMoon` or the final assault with `?world=breach`.
-- **Open question** — When Ashwick calls for help, do you trust your soldiers to hold the road while you press on toward the rival camp?
+- **Leo’s feedback** — The rival offensive feels right, but the warning in the corner was easy to miss.
+- **Try it** — Play Solo or open `?world=invasion` for 120 rivals advancing on Westforge. Click the banner or press **Tab**, press **F** to send defenders, then **Tab** to return to the field. Watch how many have arrived. Review reports in **P → Y**.
+- **Open question** — Can you spot the march in the middle of a fight, tell whether help will arrive and decide where to intercept it?
 
 ## Play locally
 

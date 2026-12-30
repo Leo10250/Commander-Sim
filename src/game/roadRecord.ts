@@ -24,11 +24,12 @@ export type RoadEvent =
   | {kind:'pledge'; town:number; first:boolean; count:number; school?:Kind}
   | {kind:'volunteer'; town:number; role:Kind; squad:number}
   | {kind:'levy'; town:number; role:Kind; squad:number}
+  | {kind:'muster'; town:number; state:'ready'|'trained'|'arrived'|'army'; count:number; captain?:string; flag:boolean}
   | {kind:'build'; town:number; project:ProjectKind}
   | {kind:'works'; town:number; project:ProjectKind; cost:Good; state:'started'|'ready'|'supplied'|'paused'|'resumed'; from?:number}
   | {kind:'shipment'; town:number; from:number; cargo:Good; state:'sent'|'returned'|'lost'|'delivered'; role?:Hybrid}
   | {kind:'defense'; town:number; result:'lost'|'saved'|'reclaimed'|'safe'|'intercepted'; reward?:Kind; project:ProjectKind; contribution:number}
-  | {kind:'hire'; town:number; role:Hybrid; squad:number; cost?:Good; name?:string; craft?:Craft; auto?:boolean}
+  | {kind:'hire'; town:number; role:Hybrid; squad:number; cost?:Good; name?:string; craft?:Craft; auto?:boolean; posted?:boolean}
   | {kind:'teacher'; town:number; craft:Craft; guiding:boolean; name?:string; role?:Hybrid; wagon?:number}
   | {kind:'lesson'; step:'offered'|'arrived'|'ready'|'lost'|'ambushed'|'diverted'|'held'; town:number; role:Hybrid; craft:Craft; name?:string; previous?:Hybrid; hostile?:boolean; known?:boolean; from?:number; wagon?:number}
   | {kind:'piercing'; town:number; hits:number; name?:string}

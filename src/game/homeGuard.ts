@@ -12,7 +12,11 @@ export const HOME_SHARE = [5, 25, 50] as const
 export const HOME_RADIUS = 510
 
 export function staffHomeGuard(b: Basin, s: Side, explicit = false) {
-  if (b.wandering(s)) return
+  if (b.kingsford || b.wandering(s)) return
+  if (!s && b.journey?.banners) {
+    if (explicit) b.journey.banners.setCampWatch()
+    return
+  }
   const team = b.teams[s], army = b.units(s), camp = CAMPS[s]
   const hero = b.game.heroes[s]
   let living = Number(hero.hp > 0 && hero.slot >= 0), assigned = 0
@@ -53,9 +57,9 @@ export function staffHomeGuard(b: Basin, s: Side, explicit = false) {
 
 /** Raise one local alarm for the whole ring, even when the attack comes
  * from the far side of camp. Don't run out the gates to chase a decoy. */
-export function homeAlarm(b: Basin, s: Side) {
-  const camp = CAMPS[s], enemy = foe(s)
-  let distance = HOME_RADIUS ** 2, threat: Vec | undefined
+export function homeAlarm(b: Basin, s: Side, camp:Vec=CAMPS[s], radius=HOME_RADIUS) {
+  const enemy = foe(s)
+  let distance = radius ** 2, threat: Vec | undefined
   const consider = (v: Vec & { hp: number }) => {
     const d = dist2(v, camp)
     if (!v.hp || d >= distance || !b.survey[s].live(v) || b.navigation.cuts(camp, v, s)) return
@@ -63,15 +67,14 @@ export function homeAlarm(b: Basin, s: Side) {
     threat = v
   }
   consider(b.game.heroes[enemy])
-  b.game.army.nearby(camp, HOME_RADIUS, u => {
+  b.game.army.nearby(camp, radius, u => {
     if (!TYPES[u.kind].air) consider(u)
   }, enemy)
-  for (const v of b.targets.at(camp, HOME_RADIUS, b.creatures)) consider(v)
+  for (const v of b.targets.at(camp, radius, b.creatures)) consider(v)
   return threat
 }
 
-export function guardPost(u: Infantry, threat?: Vec): Vec {
-  const camp = CAMPS[u.side]
+export function guardPost(u: Infantry, threat?: Vec, camp:Vec=CAMPS[u.side]): Vec {
   if (threat) {
     // Keep archers behind the interception line.
     const reach = TYPES[u.kind].reach

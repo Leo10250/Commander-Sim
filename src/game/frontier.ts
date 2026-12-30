@@ -448,5 +448,6 @@ export class Frontier {
     b.journey?.civilization.mira.ride()
     if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)
     advanceRule(b,towns)
+    b.journey?.banners?.advance()
   }
 }

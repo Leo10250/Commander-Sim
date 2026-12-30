@@ -1,4 +1,8 @@
 import {worldTrial,startWorld,type WorldTrial} from './worldTrial'
+import { Kingsford } from './ford'
+import { startBanners } from './bannerTrial'
+import { startAssault } from './assaultTrial'
+import { RivalLevy } from './rivalLevy'
 import type { Battle } from './battle'
 import {heartTrial,type HeartTrial} from './heart'
 import {startHeart} from './heartTrial'
@@ -26,7 +30,7 @@ export const godTrial=(s:string|null):s is GodTrial=>godStarts.some(id=>id===s)
 export const armyStarts=['road','witness','skyaxe','wolves','heirs','forgewing','convergence','teacher'] as const
 export type ArmyTrial=typeof armyStarts[number]
 export const armyTrial=(s:string|null):s is ArmyTrial=>armyStarts.some(id=>id===s)
-export type Trial = WorldTrial | HeartTrial | WealthTrial | RoadTrial | ArmyTrial | GodTrial | 'den' | 'camp' | 'stockade' | 'company' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
+export type Trial = WorldTrial | HeartTrial | WealthTrial | RoadTrial | ArmyTrial | GodTrial | 'den' | 'camp' | 'stockade' | 'company' | 'ford' | DragonTrial | FormationTrial | DeadTrial | WalkingTrial | HarvestTrial
 export const formationTrial=(s:string|null):s is FormationTrial=>
   s==='line'||s==='forge'||s==='orchard'||s==='tusks'||s==='wings'||s==='heir'
 
@@ -225,7 +229,20 @@ function unliving(g:Battle,trial:DeadTrial){
 // starting position change. Combat, recruitment and conquest run normally.
 export function deployTrial(g:Battle,trial:Trial) {
   const b=g.basin, j=b?.journey
+  if(trial==='ford' && b && g.soloGrowth){
+    b.kingsford=new Kingsford(b)
+    b.kingsford.start()
+    return
+  }
   if(!b || !j || !g.soloGrowth)return
+  if(trial==='banners'&&j.opening)return startBanners(b)
+  if(trial==='invasion'&&j.opening){
+    startBanners(b)
+    new RivalLevy(b).seed(146)
+    for(let i=0;i<60;i++)g.advance()
+    return
+  }
+  if(trial==='assault'&&j.opening)return startAssault(b)
   if(j.opening){
     const lead=trial==='rescue'?'walking':trial==='veyr'?'blades':trial==='glass'?'gods':undefined
     j.opening.trialLead=lead

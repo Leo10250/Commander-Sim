@@ -173,6 +173,8 @@ export class Basin implements BasinView {
   readonly practice:Practice
   readonly frontier?:Frontier
   readonly journey?:Journey
+  kingsford?:import('./ford').Kingsford
+  get ford(){return this.kingsford?.view}
   wandering(s: Side) { return !canBuild(this, s) }
   companion(u: Infantry) { return u.side === 0 && !!this.frontier?.view.comrades?.[u.slot] }
   get botReturning(){return this.practice.withdrawing}
@@ -251,7 +253,7 @@ export class Basin implements BasinView {
       if(wilderness===this.wilderness)wilderness=wilderness.slice()
       wilderness[t.wild]={...wilderness[t.wild],guards:wilderness[t.wild].guards+extra}
     }
-    return { teams, worldSeed:this.worldSeed, wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view,
+    return { teams, worldSeed:this.worldSeed, wilderness:this.ford?undefined:wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view, ford:this.ford,
       sites, buildings, loot, creatures, zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
       ...(this.game.outcome!==null && {record:this.record}) }
   }
@@ -322,6 +324,8 @@ export class Basin implements BasinView {
     return this.teams[s].muster?.entered ?? this.game.size
   }
   formationSize(s: Side) {
+    const army = !s && this.journey?.banners
+    if (army && army.posts.length) return Math.max(1, this.strengths[s] - army.detached.length)
     return this.game.growth ? this.strengths[s] : this.game.size
   }
   has(s: Side, k: Structure['kind']) {
@@ -527,6 +531,7 @@ export class Basin implements BasinView {
     const t = this.teams[s]
     return this.units(s).filter(u =>
       u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) && !this.journey?.guilds.member(u) &&
+      !(this.journey?.banners?.posted(u)&&u.trained) &&
       (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
       u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&
@@ -535,6 +540,7 @@ export class Basin implements BasinView {
   }
 
   command(h: Fighter, cmd: Input, angle: number, attacking = false) {
+    if(this.kingsford && (cmd.interact||cmd.works||cmd.edit!==undefined||cmd.lineage||cmd.dispatch))return
     this.reply[h.side] = undefined
     const s = h.side,
       t = this.teams[s]
@@ -578,13 +584,14 @@ export class Basin implements BasinView {
       }
       return
     }
+    if(!s&&cmd.order)this.journey?.banners?.lead()
     if (cmd.order === 'follow') {
       t.pin = null
       if (cmd.recallAll) this.recall(s)
       else if (this.game.soloGrowth && !s) this.recall(s,h)
     }
     if (cmd.pin) {
-      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group && !u.guard)
+      const archers = this.units(s).filter((u) => u.hp && isSupport(u.kind) && !u.group && !u.guard && !this.journey?.banners?.target(u))
       if (t.pin) {
         t.pin = null
         this.say(s, 'released')
@@ -655,6 +662,7 @@ export class Basin implements BasinView {
     this.teams[s].focus = h.hp ? this.focus(h) : null
   }
   before() {
+    if(this.kingsford)return this.kingsford.before()
     this.plots.refresh(this.buildings)
     this.journey?.sky.advance()
     if(this.journey){
@@ -712,6 +720,10 @@ export class Basin implements BasinView {
     maneuver(this, s, group)
   }
   after() {
+    if(this.kingsford){
+      for(const s of SIDES)updateSquads(this,s)
+      return
+    }
     this.land.after()
     this.arms.refresh()
     // Match the first visible repaired or lost frame, including the

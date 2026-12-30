@@ -1,0 +1,35 @@
+import { TYPES, type Kind } from './content'
+import { fieldRoster } from './fieldCommand'
+import type { Frame } from './model'
+
+export const FIELD_ROLES = ['infantry', 'cavalry', 'ranged', 'siege', 'support'] as const
+export type FieldRole = typeof FIELD_ROLES[number]
+
+// Group by what the player can ask a formation to do. Combat jobs put
+// archers in "support" and some mounted knights in the front line.
+export function fieldRole(k: Kind): FieldRole {
+  const { attack, job, air } = TYPES[k]
+  if (attack === 'heal' || k === 'builder' || k === 'aegisDrone' || k === 'warder') return 'support'
+  // Flying bombers bypass walls. Keep them out of the gate-breaking group.
+  if (attack === 'shell') return air ? 'ranged' : 'siege'
+  if (attack === 'ram' || k === 'tank') return 'siege'
+  if (k === 'drakeKnight' || k === 'graveKnight') return 'cavalry'
+  if (job === 'raid' && k !== 'hunter' && k !== 'veilKnife') return 'cavalry'
+  return job === 'support' ? 'ranged' : 'infantry'
+}
+
+// A banner marching to the commander or a rally flag is already in the
+// field. A homeward column belongs to its town even before it gets there.
+export function fieldForce(f: Frame): number[] {
+  if (!f.basin) return []
+  const journey = f.basin.journey, banners = journey?.banners
+  const excluded = new Set(banners?.homeSlots ?? banners?.detached)
+  // The wire's busy bit also covers a stun or a strike in progress. A
+  // soldier can finish either while accepting the next order.
+  const unavailable = journey?.unavailable
+  if (unavailable) for (const i of unavailable) excluded.add(i)
+  return fieldRoster(f, 0).filter(i => {
+    const u = f.armies[0][i]
+    return !excluded.has(i) && !u.guard && !u.recovering && (unavailable !== undefined || !u.busy)
+  })
+}

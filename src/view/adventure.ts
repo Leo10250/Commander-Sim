@@ -2,6 +2,9 @@ import { TYPES } from '../game/content'
 import { Council } from './council'
 import { moonAlert } from './moonText'
 import { battleAlert, campaignCard } from './conquestText'
+import { invading } from '../game/rivalCampaign'
+import { capture } from './invasion'
+import { Spotlight } from './roadFeed'
 import { roadFind } from '../game/map'
 import { CAMPS, dist2, HERO_HP, type Frame } from '../game/model'
 import { visibility } from '../game/vision'
@@ -94,6 +97,7 @@ export class AdventureHud {
   private menu!:HTMLElement
   private nav!:HTMLElement
   private log!:HTMLElement
+  private spotlight=new Spotlight()
   open=false
 
   constructor(private hud:HTMLElement, private pause:(open:boolean)=>boolean,
@@ -101,7 +105,8 @@ export class AdventureHud {
 
   mount() {
     this.f=undefined
-    this.hud.classList.remove('adventuring')
+    this.hud.classList.remove('adventuring','notice-open','invasion-live','invasion-small')
+    this.spotlight=new Spotlight()
     const root=this.hud.querySelector('#field-orders')
     if (!root) return
     root.insertAdjacentHTML('beforeend',`<div id="road-hud" hidden>
@@ -121,7 +126,7 @@ export class AdventureHud {
     this.members=this.hud.querySelector('#road-members')!
     this.nav=root.querySelector('#road-nav')!
     this.prompt.onclick=()=>this.interact()
-    this.goal.onclick=()=>this.execute({id:'journal',label:''})
+    this.goal.onclick=()=>this.execute({id:this.goal.dataset.road!,label:''})
     this.nav.onclick=e=>{
       const id=(e.target as Element).closest('button')?.dataset.road
       if (!id) return
@@ -156,9 +161,14 @@ export class AdventureHud {
       const detail=first.detail
       put(this.prompt,`<kbd>F</kbd><span>${first.label}${detail?'<small>'+detail+'</small>':''}</span>${local.length>1?'<b>+'+(local.length-1)+'</b>':''}`)
     }
-    this.goal.hidden=!path || (j.founded&&!j.conquest)
+    const army=j.conquest?.invasion
+    this.goal.hidden=(!path&&!army) || (j.founded&&!j.conquest)
+    const action=army?'command':'journal'
+    if(this.goal.dataset.road!==action)this.goal.dataset.road=action
+    this.goal.classList.toggle('invasion',!!army)
+    this.goal.classList.toggle('held',!!army&&!invading(army)&&army.stage!=='captured')
     this.goal.classList.toggle('urgent',!!path?.urgent)
-    if(path && j.conquest)put(this.goal,campaignCard(f,path))
+    if(j.conquest&&(path||army))put(this.goal,campaignCard(f,path))
     if(path && !j.founded) {
       const defended=o.result==='saved' && j.seat>=0
       const stage=defended ? (j.envoy?2:j.pledged.length>=2?1:0) : j.seat>=0?2:j.followers||fellowship?.length?1:0
@@ -189,22 +199,46 @@ export class AdventureHud {
         (r?.joined?`<small>${r.names.join(' & ')}${say(' joined after you saved the wagon.','在你救下马车后加入。')}</small>`:'')+
         (o.project?`<small>${townName(towns[o.town])} · ${building(o.project.kind)}</small>`:''))
     }
+    // One focal point. Direct dodge cues win, then a threatened camp or
+    // flag. A live army stays on screen between phase announcements.
     const threat=!!this.hud.querySelector('#road-note.urgent:not([hidden])')
-    const warning=threat?undefined:battleAlert(f)??moonAlert(f)
-    const blocked=this.open || threat || !!warning || !!path?.urgent || this.hud.classList.contains('directing')
+    const home=this.hud.querySelector<HTMLElement>('#warning.danger[data-office="protect"]:not([hidden])')
+    const danger=!!(army&&capture(f,army))
+    const urgent=!!path?.urgent&&!threat&&!danger
+    const moon=moonAlert(f)
+    const warning=threat?undefined:
+      home&&!f.exposed[0]?{title:say('Defend your camp','保卫主营'),detail:home.textContent??'',tone:'danger' as const,art:icon('hold')}:
+      danger&&!f.exposed[0]?undefined:battleAlert(f)??moon
+    const covered=threat||!!warning||urgent
+    const paused=this.open||this.hud.classList.contains('directing')
+    const key=army?[army.town,army.stage,army.since,Number(danger)].join('/'):''
+    const expanded=this.spotlight.update(f.round,f.tick,key,covered||paused)||danger
+    const center=!!army&&!covered
+    this.hud.classList.toggle('invasion-live',center)
+    this.hud.classList.toggle('invasion-small',center&&!expanded)
+    this.goal.classList.toggle('falling',danger)
+    if(this.goal.dataset.phase!==key)this.goal.dataset.phase=key
+    const blocked=paused||covered||expanded
     const camp=j.conquest && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
-    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp)
-    const alert=path?.urgent && !threat
-    const note=warning??(alert?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
+    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army)
+    const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
+    this.hud.classList.toggle('notice-open',covered||expanded||!!note)
     this.report.hidden=!note
     if(note){
       this.report.dataset.tone=note.tone??''
-      put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>')
+      this.report.classList.toggle('alarm',covered)
+      const defend=home&&warning?'<button data-office="protect">'+say('Defend','回防')+'</button>':''
+      put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>'+defend)
     }
     const recent=roadFeed.routine
     const rest=recovery(f)
-    const routine=recent && f.tick-recent.at<270 && !alert && !threat && !warning?notice(f,recent):undefined
-    const lines=[routine?routine.title+' · '+(levySummary()||routine.detail):'',rest].filter(Boolean)
+    const losses=this.hud.querySelector('#news.urgent:not([hidden])')?.textContent
+    const routine=recent && f.tick-recent.at<270 && !blocked&&!losses?notice(f,recent):undefined
+    this.log.classList.toggle('losses',!!losses)
+    const summary=routine&&levySummary()
+    const update=summary&&recent&&'town' in recent&&recent.town!==undefined&&towns[recent.town]?
+      townName(towns[recent.town])+' · '+summary:routine?routine.title+' · '+routine.detail:''
+    const lines=[losses||update,rest].filter(Boolean)
     this.log.hidden=!lines.length
     if(lines.length)put(this.log,lines.map(line=>'<small>'+line+'</small>').join(''))
     if (f.outcome!==null) this.close()

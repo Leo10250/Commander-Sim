@@ -92,7 +92,7 @@ let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
-      (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='den'||id==='camp'||id==='stockade'||id==='company'||
+      (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='ford'||id==='den'||id==='camp'||id==='stockade'||id==='company'||
        id==='nest'||id==='roost'||id==='crater'||id==='hatch'||id==='rider'))return id
 }
 let growth: true | undefined
@@ -190,6 +190,7 @@ const controls = new Controls(field, {
   planning: () => (!!decision || road.open || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
   counting: () => stage === 'game' && !!countdownAt,
   auto: () => settings.auto,
+  fieldOrder:order=>command.tactic(order),
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
@@ -232,7 +233,18 @@ const controls = new Controls(field, {
       if (['KeyF','KeyI','KeyT','KeyX','KeyZ','KeyL'].includes(key)) return true
       return hud[decision]?.key(key, repeat) ?? false
     }
+    if(frame?.basin?.ford){
+      if(key==='KeyM'||key==='KeyT'){
+        if(!repeat)command.launch()
+        return true
+      }
+      if(['KeyB','KeyG','KeyC','KeyN','KeyF','KeyZ','KeyV','KeyX','KeyL','Digit4','Numpad4'].includes(key))return true
+    }
     const adventure = !!frame?.basin?.journey?.opening
+    if(adventure&&!hud.overview?.open&&/^(Digit|Numpad)0$/.test(key)){
+      if(!repeat)command.pick('all')
+      return true
+    }
     if(adventure && key==='KeyF' && !hud.overview?.open && (repeat || road.interact(!review())))return true
     if(!adventure && !hud.overview?.open && (key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
       if(!repeat&&!hud.skills?.key(key))engineMessage({type:'barter',round})
@@ -552,7 +564,7 @@ function rebuildHud() {
   closeDecision()
   command.close()
   hud.build(side, size, !room)
-  command.mount(!room && !!growth)
+  command.mount(!room && !!growth,trial==='ford')
   road.mount()
   if (!room && growth) {
     if(hud.armory)hud.armory.bestow=(id,serial)=>engineMessage({type:'bestow',round,id,serial})
@@ -761,7 +773,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
       paused: true,
       scenario: {
         plans: [plan, room ? opponentPlan : bot],
-        adventure: !room && growth && !drill ? true : undefined,
+        adventure: !room && growth && !drill && trial!=='ford' ? true : undefined,
         opening: !room && growth && !drill && (!trial||trial==='teacher'||trial==='council'||trial==='glass'||campaignTrial(trial)) ? true : undefined,
         growth,
         seed, drill: room || drill==='intro' || drill==='crisis' ? undefined : drill,
@@ -1227,6 +1239,7 @@ document.addEventListener('click', (e) => {
     // Campaign pointer presses issue Follow immediately, and can be held.
     // Keyboard and assistive clicks still use the regular click path.
     if (e.detail > 0 && el.matches('#hud.campaign [data-order=follow]')) return
+    if(active()&&!decision&&!command.open&&command.tactic(el.dataset.order as Order))return
     controls.send(0, el.dataset.order as Order)
     return
   }
@@ -1298,6 +1311,13 @@ document.addEventListener('click', (e) => {
         const key=trial && worldTrial(trial)?'world':trial && heartTrial(trial)?'heart':trial && wealthTrial(trial)?'wealth':trial && roadTrial(trial)?'road':trial && armyTrial(trial)?'army':trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
         history.replaceState({},'',location.pathname+'?'+key+'='+trial)
         draw()
+      }
+      break
+    case 'ford':
+      if(stage==='home' && chooseTrial('ford')){
+        trial='ford'
+        history.replaceState({},'',location.pathname+'?world=ford')
+        setup('solo')
       }
       break
     case 'solo':

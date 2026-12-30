@@ -1,10 +1,37 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { RoadRecord } from '../src/game/roadRecord'
-import { RoadFeed } from '../src/view/roadFeed'
+import { RoadFeed, Spotlight } from '../src/view/roadFeed'
 
 const payment:RoadRecord={id:1,at:50,kind:'escort',name:'Miko',town:2,closed:false,price:6,renown:6,gift:'moth',equipped:true,banked:true}
 const promotion:RoadRecord={id:2,at:50,kind:'promotion',rank:1,source:'escort',gain:6}
+
+test('Each invasion phase gets six seconds of visible time even with an overlapping danger cue',()=>{
+  const alert=new Spotlight()
+  assert.equal(alert.update(1,0,'',false),false)
+  assert.equal(alert.update(1,10,'muster',false),true)
+  assert.equal(alert.update(1,370,'muster',false),false)
+  assert.equal(alert.update(1,375,'march',true),true)
+  assert.equal(alert.update(1,900,'march',false),true)
+  assert.equal(alert.update(1,1259,'march',false),true)
+  assert.equal(alert.update(1,1260,'march',false),false)
+  assert.equal(alert.update(1,1300,'battle',false),true)
+  assert.equal(alert.update(1,1360,'',false),false)
+})
+
+test('Live invasion results go to history once and let pending rewards resume',()=>{
+  const held:RoadRecord={kind:'front',town:2,foe:'rival',state:'held',id:2,at:65}
+  const lost:RoadRecord={kind:'territory',town:2,flag:'rival',home:true,id:2,at:65}
+  for(const result of [held,lost]){
+    const feed=new RoadFeed()
+    const invasion={town:2,start:120,count:15,since:65,ready:40}
+    feed.update(1,50,[payment],false)
+    assert.equal(feed.update(1,65,[result],true,undefined,
+      {...invasion,stage:result===held?'repelled':'captured'}),undefined)
+    assert.equal(feed.update(1,480,[result],false),payment)
+    assert.deepEqual(feed.entries,[payment,result])
+  }
+})
 
 test('Coronation takes the stage immediately, then the live horn result replaces the prompt without losing rewards',()=>{
   const feed=new RoadFeed()

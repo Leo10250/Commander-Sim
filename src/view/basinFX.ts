@@ -656,7 +656,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     for(let i=0;i<f.armies[s].length;i++){
       const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
       if(!at.hp)continue
-      if (ranks && s !== me && i !== bearer.slot && unit.kind && i !== t1.major && visibility(f,me,unit) === 2) {
+      if (ranks && !v.ford && s !== me && i !== bearer.slot && unit.kind && i !== t1.major && visibility(f,me,unit) === 2) {
         const type = TYPES[unit.kind]
         const tall = type.air || ['cavalry','horseBow','wolfRider','drakeKnight','giant','frostColossus'].includes(unit.kind)
         const lift = unit.kind==='dragon' ? 70 : unit.kind==='fireDrake'||unit.kind==='scout' ? 46 : tall ? 38 : f.chops[s]?.slot === i ? 44 : 29

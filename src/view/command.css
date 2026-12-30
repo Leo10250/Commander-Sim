@@ -1,3 +1,14 @@
+#app #hud.directing .field-control #command-roster > :is(h3,[data-direct=home]),
+#app #hud.directing .field-control .command-detail :is([data-direct=half],[data-direct=all],.selection-total),
+#app #hud.directing .field-control #companies kbd {display:none}
+#app #hud.directing .field-control .command-detail:not(:has(button:is([data-direct=leap],[data-direct=recall]):not([hidden]))) {display:none}
+#app #hud.directing .field-control:not(.banner-open) #command-roster {max-height:calc(100% - 2 * var(--gap))}
+#app #hud.directing .field-control:not(.banner-open) .command-strip {
+  left:calc(50% + min(10em,21vw));max-width:calc(100vw - min(21em,42vw) - 4 * var(--gap))
+}
+#app #hud.directing .field-control:not(.banner-open) .command-strip :is(.command-tips,.command-receipt) {
+  white-space:normal;text-align:center
+}
 /* Leave the center of the live battlefield to the fighters. Detailed
    supplies and the rival report are available on Z and M. */
 #app #hud.campaign :is(.scoreboard,.mission,#chart-tip,.lesson,#era-next,#path),

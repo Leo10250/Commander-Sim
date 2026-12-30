@@ -17,6 +17,7 @@ type Bindings = {
   planning: () => boolean
   counting: () => boolean
   auto: () => boolean
+  fieldOrder?:(order:Order)=>boolean
   toggleAuto: () => void
   escape: () => void
   panelKey:(key:string,repeat?:boolean,backwards?:boolean)=>boolean
@@ -355,6 +356,7 @@ export class Controls {
   }
   private giveOrder(order: Order,pointer?:number) {
     this.cancelRecall()
+    if(this.callbacks.active()&&this.callbacks.fieldOrder?.(order))return
     this.send(0,order)
     if(order!=='follow' || !tactics.hasSquads || !this.callbacks.active())return
     this.recallPointer=pointer

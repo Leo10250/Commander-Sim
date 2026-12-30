@@ -32,7 +32,9 @@ export function moonAlert(f:Frame){
   const town=townName(f.basin!.frontier!.towns[q.town])
   if(q.siege>0)return {title:town+say(' is falling','即将沦陷'),tone:danger,art:icon('hold'),
     detail:say('Get a defender into the square now!','立刻派兵进入广场！')}
-  if(f.tick-q.at<240 && f.tick<q.rises)return warning(town)
+  if(f.tick-q.at<360 && f.tick<q.rises)return warning(town)
+  if(f.tick>=q.rises&&f.tick-q.rises<360&&q.remaining>0)
+    return {...warning(town),detail:say('The dead have risen. Hold the square until dawn.','亡军已复生，守住广场直到黎明。')}
 }
 
 export function moonPanel(f:Frame,direction:string){

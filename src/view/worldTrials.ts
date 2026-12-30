@@ -68,6 +68,9 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    assault:[say('Storm the gates','攻破城门'),say('Your field army is ready. Press 3 to charge or open Tab and send everyone to the rival camp with F. To split the line, select a troop type and click a position. Press 0 for all troops again. Leave soldiers in the inner ring to break the camp shield.','野战军已集结。按 3 冲锋，或打开 Tab 按 F 进攻敌营。选择兵种并点击地图即可分兵。按 0 重新全选。让士兵留在内圈，破除敌营护盾。')],
+    invasion:[say('The rival marches','敌国来袭'),say('The rival kingdom is calling its army to take your border town. Press Tab → F to muster your defenders, then Tab to resume. Meet them on the road or hold the gates. If the town falls, you can take it back.','敌国正在集结大军，准备夺取你的边镇。按 Tab → F 召集守军，再按 Tab 继续。半路拦截或据守城门。若城镇失守，可率军夺回。')],
+    banners:[say('Call the banners','召集各军'),say('Your soldiers live in their towns. Open Tab → Army to choose captains and call them to you, or place a rally flag on the map. Press Tab to resume and watch the columns march. Send them home to travel with your party again.','士兵平时驻守家乡。按 Tab → 军队，任命队长、召集各军，或在地图上设置集结点。再按 Tab 继续，观看各路军队行军。遣返军队后可带同伴继续冒险。')],
     breach:[say('Break the siege line','攻破防线'),say('You carry Sunfall and Phoenix Plate. March east until you see the camp. Press 3 to charge and cover the rams with J. Keep ground soldiers in the ring while you strike the camp.','你身穿不死鸟战甲，手持落日巨剑。向东发现主营后按 3 冲锋，用 J 掩护冲车。让地面士兵留在圆环内，趁机攻击主营。')],
     fronts:[say('Two fronts','两线作战'),say('Orcs are marching on Ashwick. Press Tab to send a squad to defend it while you lead the rest toward the rival camp. If your own camp falls, the kingdom falls.','兽人正在进军灰木村。按 Tab 派出小队驻守，亲率余部攻打敌营。主营失守则王国灭亡。')],
     bloodMoon:[say('Blood Moon','血月'),say('The dead are coming for Ashwick. Hold the square or send a squad with Tab. If it falls, clear the dead and silence the bell.','亡者正逼近灰木村。亲自守卫广场或按 Tab 派兵。若失守，消灭亡者并让黑钟沉寂。')],

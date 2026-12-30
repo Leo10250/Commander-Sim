@@ -4,7 +4,7 @@ import { SETTLEMENTS } from './kingdom'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
-import { CAMPS, FIELD, dist2, foe, type Frame, type Side, type Unit, type Vec } from './model'
+import { CAMPS, FIELD, MID, dist2, foe, type Frame, type Side, type Unit, type Vec } from './model'
 
 // Discovery belongs to each seat, including in the host's reconnect snapshots.
 // Live sight is rebuilt from positions. Only the explored bit needs persistence.
@@ -33,6 +33,10 @@ function illuminate(a:Uint8Array,p:Vec,radius:number){
   }
 }
 function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, units:readonly Unit[]){
+  if(v.ford){
+    illuminate(a,MID,1120)
+    for(const r of v.ford.reserves)illuminate(a,r.center,390)
+  }
   const t=v.teams[s]
   if(s!==0 || v.journey?.founded!==false)illuminate(a,CAMPS[s],515)
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})

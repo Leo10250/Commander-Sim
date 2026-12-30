@@ -1,5 +1,6 @@
 // node bench/link.mjs <unique-label> [250|growth] [--swap] [--quick]
 // node bench/link.mjs <unique-label> 100 --sail [--swap]
+// node bench/link.mjs <unique-label> [250|growth] --siege [--shaped] [--swap]
 // node bench/link.mjs <unique-label> 0 --memory  (dedicated post-GC duel sample)
 // Local two-process Chrome network / resume check. No public broker or
 // external STUN. The label must be new to preserve prior evidence.
@@ -13,6 +14,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { installSoak, soakMatch } from './soak.mjs'
 import { metricsPlugin, workerPlugin, metricsSource } from './render-probe.mjs'
+import { siege, siegePlugin } from './link-siege.mjs'
 import { voyage } from './link-voyage.mjs'
 import { suspension } from './link-tabs.mjs'
 import { installLink, compare, summarize } from './link-probe.mjs'
@@ -22,13 +24,17 @@ const quick = flags.includes('--quick'),
   swap = flags.includes('--swap')
 const sail = flags.includes('--sail')
 const soak = flags.includes('--soak')
+const dense = flags.includes('--siege')
+const shaped = flags.includes('--shaped')
 const memory = flags.includes('--memory')
 const growth = count === 'growth'
 const size = growth ? 40 : Number(count),
   seed = 127
 const port = Number(process.env.LINK_PORT || 4380)
 assert.ok(label && /^[a-z0-9-]+$/.test(label))
-assert.ok(flags.every((f) => ['--quick', '--swap', '--memory', '--soak', '--sail'].includes(f)))
+assert.ok(flags.every((f) => ['--quick', '--swap', '--memory', '--soak', '--sail', '--siege', '--shaped'].includes(f)))
+if (dense) assert(!soak && !memory && !quick && !sail && (size === 250 || growth))
+if (shaped) assert(dense)
 if (sail) assert(!soak && !memory && !quick && [40,100].includes(size))
 assert.ok(memory ? size === 0 && !quick : [40, 100, 250].includes(size))
 assert.ok(Number.isInteger(port) && port > 1024 && port < 65535)
@@ -116,8 +122,8 @@ async function launch() {
     root: process.env.BENCH_ROOT || process.cwd(),
     configFile: false,
     base: './',
-    plugins: soak ? [metricsPlugin] : [],
-    worker: { format: 'es', plugins: () => (soak ? [workerPlugin] : []) },
+    plugins: soak || dense ? [metricsPlugin] : [],
+    worker: { format: 'es', plugins: () => dense ? [siegePlugin, workerPlugin] : soak ? [workerPlugin] : [] },
     logLevel: 'error',
     build: { target: 'es2022', outDir: resolve(out, 'client'), emptyOutDir: false },
     preview: { host, port, strictPort: true },
@@ -136,7 +142,7 @@ async function launch() {
     const session = await page.context().newCDPSession(page)
     sessions.push(session)
     await session.send('Network.enable')
-    if (soak) {
+    if (soak || dense) {
       if (!i) {
         report.worker = []
         page.on('console', (m) => {
@@ -145,10 +151,11 @@ async function launch() {
         })
       }
       await page.addInitScript({ content: metricsSource })
-      await page.addInitScript(installSoak, { host: i === 0, seed })
-    } else if (!memory) {
+    }
+    if (soak) await page.addInitScript(installSoak, { host: i === 0, seed })
+    else if (!memory) {
       if (i === 1) await link(2, 100)
-      await page.addInitScript(installLink, { host: i === 0, seed, sail })
+      await page.addInitScript(installLink, { host: i === 0, seed, sail, dense })
     }
     await page.goto(origin)
     await stage(page, 'home')
@@ -176,6 +183,7 @@ async function lobby() {
     for (const obsolete of [true, false]) {
       const p = await browsers[1].newPage({ locale: 'en-US', viewport })
       try {
+        if (dense) await p.addInitScript({ content: metricsSource })
         await p.addInitScript(installLink, { host: false, seed, obsolete })
         await p.goto(origin + '#join=' + code)
         await p.locator('#codeform button').click()
@@ -199,7 +207,8 @@ async function start() {
   await both((p) => stage(p, 'game'))
   await both((p) =>
     p.waitForFunction(
-      () => window.linkProbe.last?.tick > 0 && /^(19|9):/.test(document.querySelector('.timer')?.textContent),
+      (min) => window.linkProbe.last?.tick > min && /^(19|9):/.test(document.querySelector('.timer')?.textContent),
+      dense ? 37500 : 0,
     ),
   )
   for (const f of await both(state)) checkPreset(f)
@@ -437,9 +446,11 @@ async function summarizeRun() {
       ph.name + ' insufficient RTC impairment evidence',
     )
     check(s.keyAttempts > 0 && s.keyAttempts === s.keyToHudFrameMs?.n, ph.name + ' missed Pin response')
-    if (ph.name === 'direct') {
+    if (ph.name === 'direct' || ph.name === 'siege-direct') {
       check(s.displayedAgeMs?.p95 <= 120, 'direct p95 state age above 120 ms')
-      check(s.guestPayloadMbit <= 6, 'direct average payload above 6 Mbit/s')
+      // The 6 Mbit/s budget is for normal play. Surface the separate
+      // cost of a staged maximum-capacity Moon, including the raw bytes.
+      if (ph.name === 'direct') check(s.guestPayloadMbit <= 6, 'direct average payload above 6 Mbit/s')
       check(s.keyToHudFrameMs?.p95 <= 80, 'direct p95 Pin to HUD above 80 ms')
     }
     if (ph.rtt === 100 && ph.mbps === 8 && !ph.loss)
@@ -532,7 +543,12 @@ try {
   await launch()
   await lobby()
   if (soak) await soakMatch({ both, sessions, click, stage, save, h, g, report, errors, shot })
-  else if (sail) {
+  else if (dense) {
+    await start()
+    await siege({both, h, g, shot, phase, report, state, shaped, check, read})
+    probes.push(await read(g))
+    await summarizeRun()
+  } else if (sail) {
     await start()
     report.voyage = await voyage({h, g, read, state, link, now, reload, shot, check})
     probes.push(await read(g))

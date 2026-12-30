@@ -114,6 +114,10 @@ export class Signals {
       return
     }
     if (f.tick === prev.tick) return
+    // The road HUD owns the central slot while a live alert or a reward
+    // is visible. Hold progression cards until the player can read them.
+    if(v.journey?.opening && this.active && this.root.classList.contains('notice-open') &&
+      ['era','civilization','relief'].includes(this.active.kind))this.end+=f.tick-prev.tick
     const empire = v.empire
     if (!v.journey && empire && empire.towns > 0 && !last.empire?.towns) {
       const dynasty = rival(v.worldSeed ?? 0)
@@ -243,7 +247,7 @@ export class Signals {
           f.soloGrowth ? say('+8 progress · Tab to send troops','文明进度 +8 · 按 Tab 派兵') :
             say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})
     }
-    if(team.sightedAt!==undefined && before.sightedAt===undefined)
+    if(!v.journey?.conquest&&team.sightedAt!==undefined && before.sightedAt===undefined)
       this.stack.unshift({kind:'home',stage,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',
         title:say('Enemy camp located','发现敌方主营'),line:say('Breach the camp or destroy its bastion to halt volleys','突入主营或摧毁堡垒，阻止齐射')})
     const report=team.aftermath
@@ -257,7 +261,7 @@ export class Signals {
         color:reward?'#85ffcf':'#ffce77',
       })
     }
-    if(team.mastery>before.mastery) {
+    if(!v.journey?.opening&&team.mastery>before.mastery) {
       const rank=team.mastery
       const ability=[
         '',say('Dash slash','冲刺斩'),say('Double dash','二段冲刺'),say('Whirlwind','旋风斩')

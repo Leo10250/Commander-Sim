@@ -17,6 +17,7 @@ import { GREETING_RADIUS } from '../game/roadfolk'
 import { goodName } from './wealthNames'
 import { itemName } from './treasureText'
 import { campaignGoal, warFronts } from './conquestText'
+import { invasionGoal } from './invasion'
 
 type Entry = {
   title: string
@@ -385,6 +386,7 @@ export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
 // original town while on a detour, even if the detour passes another town.
 export class TrailTracker {
   private home?:Tale
+  private defense?:Tale
   private returnTo?:string
   private contract?:Tale
   private lastReport=0
@@ -392,7 +394,7 @@ export class TrailTracker {
   private recover?:'dragon'|'blades'
   get tracked(){
     if(this.home?.urgent)return this.home
-    return this.contract??this.pin??this.home
+    return this.contract??this.pin??this.defense??this.home
   }
   get pinned(){return this.pin?.target}
   pages(f:Frame){return tales(f,this.pinned,this.home?.target)}
@@ -434,6 +436,7 @@ export class TrailTracker {
     // A signed contract temporarily takes over. Resolving it restores the
     // previous pin. An unsigned offer never replaces a player's route.
     this.contract=cart?.action?undefined:cart
+    this.defense=invasionGoal(f)
     if(this.pin||this.contract)this.returnTo??=this.home?.target
     const lead=j.opening?.trialLead
     this.home=lead&&opening?{kind:lead,...stories[lead](f)}:
