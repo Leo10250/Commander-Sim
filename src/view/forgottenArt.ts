@@ -367,13 +367,13 @@ function glassSword(g:Brush,x:number,y:number,a:number,c:string){
   ],-8,-4,{'#':ink,g:c,c:white,w:'#fff',h:gold})
   g.restore()
 }
-function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:boolean){
+function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:boolean,tilt:number){
   const shape=attackShape({weapon:q.weapon,back:0},q.move??'light',q.style)
-  const x=q.x,y=q.y*TILT,d=q.dir??0,c=q.ally?ice:godColor.mirror
+  const x=q.x,y=q.y*tilt,d=q.dir??0,c=q.ally?ice:godColor.mirror
   const color=q.ally?ice:red
   const left=q.wind*(1-t)*STEP
   g.save()
-  g.translate(x,y);g.scale(1,TILT);g.rotate(d)
+  g.translate(x,y);g.scale(1,tilt);g.rotate(d)
   if(!live&&!q.ally){
     swingTell(g,shape,q.move??'light',t,left,quiet,q.weapon,true)
   }else if(shape.lane){
@@ -405,7 +405,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:bo
   for(const end of reflectedFan(q)){
     const dx=end.x-x,dy=end.y-q.y,l=Math.hypot(dx,dy),w=echoWidth(q)
     g.save()
-    g.translate(x,y);g.scale(1,TILT);g.rotate(Math.atan2(dy,dx))
+    g.translate(x,y);g.scale(1,tilt);g.rotate(Math.atan2(dy,dx))
     if(!live&&!q.ally){
       bladeLane(g,l,w,t,left)
     }else if(!live){
@@ -423,7 +423,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:bo
   }
   g.save()
   const shift=q.ally?18:0
-  g.translate(round(x+sin(d)*shift),round(y-cos(d)*shift*TILT))
+  g.translate(round(x+sin(d)*shift),round(y-cos(d)*shift*tilt))
   g.scale(cos(d)<0?-1:1,1)
   g.globalAlpha*=.72
   glow(g,0,-17,25,c)
@@ -538,18 +538,18 @@ function guide(g:Brush,h:Vec,to:Vec,k:God,a:number){
   }
 }
 
-function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
+function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean,towers:ForgottenView['towers'],tilt:number){
   const elapsed=f.tick-q.at,age=elapsed-q.wind
   if(elapsed<0||age>q.live)return
   const live=age>=0,t=live?sat(age/max(1,q.live)):sat(elapsed/q.wind)
-  const x=q.x,y=q.y*TILT,u=q.to.x,v=q.to.y*TILT,r=q.radius
+  const x=q.x,y=q.y*tilt,u=q.to.x,v=q.to.y*tilt,r=q.radius
   const k=q.god,c=godColor[k],a=phase+q.at%19
   g.save()
   if(live)g.globalAlpha*=min(1,(1-t)*4)
   switch(q.kind){
     case 'guide': guide(g,f.heroes[0],q.to,k,a);break
     case 'echo':
-      mirrorStrike(g,q,t,live,a,quiet)
+      mirrorStrike(g,q,t,live,a,quiet,tilt)
       break
     case 'eclipse':
       eclipse(g,q,t,a,live)
@@ -557,9 +557,9 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
     case 'veil':
       for(const p of [q,q.to]){
         const w=max(1,13*sin(PI*t))
-        pool(g,p.x,p.y*TILT-40,w,'#28154a99',49)
-        ring(g,p.x,p.y*TILT-40,w,violet,2,49)
-        sparks(g,p.x,p.y*TILT,18,146,t,16,c)
+        pool(g,p.x,p.y*tilt-40,w,'#28154a99',49)
+        ring(g,p.x,p.y*tilt-40,w,violet,2,49)
+        sparks(g,p.x,p.y*tilt,18,146,t,16,c)
       }
       for(let i=0;i<9;i++){
         const d=(i/9+t)%1
@@ -587,7 +587,7 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
       burst(g,u,v-12,47,t,ice,12)
       break
     case 'bolt':{
-      const tower=k==='architect'&&f.basin?.journey?.forgotten?.towers.some(p=>dist2(p,q)<4)
+      const tower=k==='architect'&&towers.some(p=>dist2(p,q)<4)
       const height=tower?68:k==='mirror'?29:19
       g.globalAlpha*=1-t*.9
       bolt(g,x,y-height,u,v-13,a,q.ally?ice:c,k==='storm'?6:3)
@@ -613,7 +613,7 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
         bolt(g,u+23,v-465,u,v,a,c,11)
         glow(g,u,v,65*(1-t)+9,c)
       }
-      ring(g,u,v,r*(.4+.6*t),q.ally?ice+'bf':c,(q.ally?2:5)*(1-t)+1)
+      ring(g,u,v,r*(.4+.6*t),q.ally?ice+'bf':c,(q.ally?2:5)*(1-t)+1,r*(.4+.6*t)*tilt)
       if(q.ally&&q.kind==='meteor')star(g,u,v,5+round(21*(1-t)),gold)
       burst(g,u,v,r*1.28,t,q.ally?ice:c,22,q.kind==='rise'||q.kind==='meteor')
       break
@@ -665,13 +665,12 @@ function threads(g:Brush,f:Frame,v:ForgottenView,a:number){
     jewel(g,x,h-1,4,red)
   }
 }
-function gifts(g:Brush,f:Frame,v:ForgottenView,a:number){
+function gifts(g:Brush,f:Frame,worn:God[],a:number,tilt=TILT){
   const h=f.heroes[0],j=f.basin!.journey!
   if(!h.hp||h.back||j.walking?.aboard||j.dragon.mounted||j.harvest?.flight!==undefined)return
-  const worn=v.shrines.filter(s=>s.earned!==undefined)
-  const x=h.x,y=h.y*TILT
+  const x=h.x,y=h.y*tilt
   for(let i=0;i<worn.length;i++){
-    const k=worn[i].kind,b=a*.35+i*tau/worn.length
+    const k=worn[i],b=a*.35+i*tau/worn.length
     // Keep the centre of the player sprite clear, even with every relic.
     const u=x+cos(b)*31,p=y+sin(b)*18-6
     glow(g,u,p,11,godColor[k])
@@ -682,15 +681,15 @@ type Figure={x:number;y:number;shrine:Shrine;body?:Mob;copy?:boolean}
 // A close-up sword fight puts the player behind a much larger silhouette.
 // Fade just the pixels touching the player, preserving the rest of the giant.
 let windowLayer:Brush|undefined
-function foreground(g:Brush,hero:Vec,p:Vec,w:number,h:number,draw:(layer:Brush)=>void){
-  const dx=hero.x-p.x,dy=(hero.y-p.y)*TILT
+function foreground(g:Brush,hero:Vec,p:Vec,w:number,h:number,draw:(layer:Brush)=>void,tilt=TILT){
+  const dx=hero.x-p.x,dy=(hero.y-p.y)*tilt
   if(abs(dx)>w/2+27||dy>51||dy< -h-12){draw(g);return}
   const b=windowLayer??=canvas(252,260)
-  const x=round(p.x)-126,y=round(p.y*TILT)-198
+  const x=round(p.x)-126,y=round(p.y*tilt)-198
   b.clearRect(0,0,252,260)
   b.save();b.translate(-x,-y)
   draw(b)
-  const u=hero.x,v=hero.y*TILT-17
+  const u=hero.x,v=hero.y*tilt-17
   const mask=b.createRadialGradient(u,v,14,u,v,42)
   mask.addColorStop(0,'#000e');mask.addColorStop(1,'#0000')
   b.globalCompositeOperation='destination-out'
@@ -760,6 +759,29 @@ function badge(g:Brush,x:number,y:number,z:number,name:string,color:string,hp?:n
   g.restore()
 }
 
+type RelicField=Pick<ForgottenView,'signs'|'towers'>
+
+function signsAndTowers(g:Brush,f:Frame,v:RelicField,a:number,quiet:boolean,tilt:number,visible:(p:Vec,pad?:number)=>boolean){
+  const hero=f.heroes[0]
+  for(const o of v.signs){
+    if(o.kind==='guide'?visible(hero):visible(o,338)||visible(o.to,338))omen(g,o,f,a,quiet,v.towers,tilt)
+  }
+  for(const p of v.towers)if(visible(p)){
+    g.save();g.globalAlpha*=sat((p.until-f.tick)/46)
+    foreground(g,hero,p,35,80,b=>masonry(b,p.x,p.y*tilt,true,a),tilt)
+    g.restore()
+  }
+}
+
+// Expedition maps use an untilted floor and the wearer's travelling clock.
+export function carriedRelics(g:Brush,f:Frame,v:RelicField & {earned:God[]},quiet:boolean){
+  const a=quiet?0:f.tick*.065
+  g.save();g.imageSmoothingEnabled=false
+  signsAndTowers(g,f,v,a,quiet,1,()=>true)
+  gifts(g,f,v.earned,a,1)
+  g.restore()
+}
+
 export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean){
   const v=f.basin?.journey?.forgotten
   if(!v)return
@@ -772,11 +794,11 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
   const a=quiet?0:tick*.065,hero=f.heroes[0]
   if(!v.discovered&&!v.shrines.some(s=>visible(s)))return
   const figures:Figure[]=[],drops:Shrine[]=[]
-  const worn=v.shrines.filter(s=>s.earned!==undefined).length
+  const worn=v.shrines.filter(s=>s.earned!==undefined).map(s=>s.kind)
   g.save();g.imageSmoothingEnabled=false
   for(const s of v.shrines){
     if(visible(s)){
-      foreground(g,hero,s,212,117,b=>plinth(b,s,a,worn))
+      foreground(g,hero,s,212,117,b=>plinth(b,s,a,worn.length))
       if(s.woke===undefined&&s.earned===undefined)figures.push({x:s.x,y:s.y*TILT,shrine:s})
     }
     if(s.loot&&visible(s.loot))drops.push(s)
@@ -787,14 +809,7 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
     g.restore()
   }
   for(const p of v.rods)if(visible(p))foreground(g,hero,p,32,55,b=>rod(b,p,dist2(p,hero)<55**2,a))
-  for(const o of v.signs){
-    if(o.kind==='guide'?visible(hero):visible(o,338)||visible(o.to,338))omen(g,o,f,a,quiet)
-  }
-  for(const p of v.towers)if(visible(p)){
-    g.save();g.globalAlpha*=sat((p.until-f.tick)/46)
-    foreground(g,hero,p,35,80,b=>masonry(b,p.x,p.y*TILT,true,a))
-    g.restore()
-  }
+  signsAndTowers(g,f,v,a,quiet,TILT,visible)
   for(const m of f.basin!.creatures){
     if(!m.hp||!m.divinity||!visible(m))continue
     const x=m.x,y=m.y*TILT
@@ -809,7 +824,7 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
   figures.sort((x,y)=>x.y-y.y)
   for(const q of figures)face(g,f,q,v,tick,a,quiet)
   if(v.puppets.length)threads(g,f,v,a)
-  if(worn&&visible(hero))gifts(g,f,v,a)
+  if(worn.length&&visible(hero))gifts(g,f,worn,a)
   for(const {x,y,shrine:s,body:m} of figures){
     const vulnerable=(s.stagger??0)>f.tick
     const reflecting=m && s.kind==='mirror' && f.basin?.journey?.opening &&

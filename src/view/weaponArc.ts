@@ -9,7 +9,7 @@ const paper='#fffbe0', brass='#ffba42', ice='#75ecff', ink='#172341'
 
 // The first half of a press is just a lifted weapon. The outline lies
 // on the ground while the gathering light stays at hand height.
-export function gather(g:Brush,h:Fighter,crown:boolean,reduced:boolean) {
+export function gather(g:Brush,h:Fighter,crown:boolean,reduced:boolean,tilt=TILT) {
   const load=h.act==='windup' ? (h.time-CHARGE_PREVIEW)/(CHARGE_TIME-CHARGE_PREVIEW) :
     h.act==='heavy' ? 1+h.time/MOVES.heavy.wind : -1
   if(load<0 || load>=2)return
@@ -17,15 +17,15 @@ export function gather(g:Brush,h:Fighter,crown:boolean,reduced:boolean) {
   const rim=crown?ice:brass
   if(!crown){
     g.save()
-    g.translate(h.x,h.y*TILT)
-    g.scale(1,TILT)
+    g.translate(h.x,h.y*tilt)
+    g.scale(1,tilt)
     g.rotate(h.dir)
     playerAim(g,h)
     g.restore()
   }
   g.save()
-  g.translate(h.x,h.y*TILT-8)
-  g.scale(1,TILT);g.rotate(h.dir)
+  g.translate(h.x,h.y*tilt-8)
+  g.scale(1,tilt);g.rotate(h.dir)
   g.globalAlpha=.28+p*.72
   g.translate(bow?16:5,0)
   for(let i=0;i<7;i++){
@@ -62,7 +62,7 @@ function edge(g:Brush,r:number,arc:number,t:number,width:number,color:string){
 
 // The Crown and ranged weapons already have a projectile pass. Never lay a
 // second melee sweep over those shots, even if the base kit is a sword.
-export function weaponArc(g:Brush,e:Swing,ms:number,reduced:boolean,ours:boolean) {
+export function weaponArc(g:Brush,e:Swing,ms:number,reduced:boolean,ours:boolean,tilt=TILT) {
   if(e.weapon==='bow'||e.crown)return
   const heavy=e.kind==='heavy', spec=attackShape({weapon:e.weapon,back:0},heavy?'heavy':'light')
   const t=clamp(ms/(heavy?260:186),0,1)
@@ -72,7 +72,7 @@ export function weaponArc(g:Brush,e:Swing,ms:number,reduced:boolean,ours:boolean
   const c=ours ? heavy || finisher ? brass : ice : '#ff7060'
   const u=reduced?.36:1-(1-t)**1.65
   g.save()
-  g.translate(e.x,e.y*TILT-7);g.scale(1,TILT);g.rotate(e.dir)
+  g.translate(e.x,e.y*tilt-7);g.scale(1,tilt);g.rotate(e.dir)
   if(e.amount===1)g.scale(1,-1)
   g.globalAlpha=clamp((1-t)*1.8,0,1)
   if(e.weapon==='spear'){

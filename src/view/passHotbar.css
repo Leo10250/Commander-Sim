@@ -1,0 +1,24 @@
+/* The expedition covers the field canvas. Keep its interactions on the
+   same fighter strip, including held clicks, until a card opens. */
+#app:has(#pass-screen.crossed:not([hidden]) .pass-hud:not([hidden])) #hud {
+  z-index:4;
+}
+#app:has(#pass-screen.crossed:not([hidden]) .pass-hud:not([hidden])) #hud .fighter {
+  visibility:visible;
+  left:50%;
+}
+#app:has(#pass-screen.crossed:not([hidden])) #hud .fighter .hotbar > :not([data-skill]) {
+  display:none;
+}
+
+/* Allow for wrapped rank text, translations and compact screens. */
+#app #pass-screen.crossed .pass-hud .pass-use,
+#app #pass-screen.crossed .pass-hud .pass-boss:not([hidden]) ~ .pass-warn {
+  bottom:calc(var(--fighter-top, 160px) + 14px);
+}
+#app #pass-screen.crossed .pass-hud:has(.pass-use:not([hidden])) .pass-boss:not([hidden]) ~ .pass-warn {
+  bottom:calc(var(--fighter-top, 160px) + 76px);
+}
+@media(max-width:960px) {
+  #pass-screen.crossed .pass-army div { display:flex; flex-direction:column }
+}

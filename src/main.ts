@@ -620,7 +620,7 @@ function rebuildHud() {
     hud.render(frame, room?.ping ?? 0, settings.auto)
     command.update(frame)
     road.update(frame,command.paths?.tracked)
-    mountain.update(frame)
+    mountain.update(frame,settings.auto)
     if(frame.basin?.onslaught)updateOnslaught(hudRoot,frame,toggle=>engineMessage({type:'onslaught',round,toggle}))
   }
 }
@@ -636,7 +636,7 @@ function animate(now: number) {
     const location=office?.takeLocation()
     if(location)world.highlight(location)
     world.locate(office?.locating && active() ? office.marker : undefined)
-    if(frame.basin?.journey?.pass?.expedition)mountain.paint(frame,settings.reduced)
+    if(frame.basin?.journey?.pass?.expedition)mountain.paint(frame,settings.reduced,world.zoomAt(now))
     else world.paint(
       now,
       active() && !frame.basin?.onslaught?.frozen ? controls.snapshot() : neutral(),
@@ -705,10 +705,10 @@ function present(data: ArrayBuffer, reconnect = data) {
   intel.project(f,side)
   if(f.basin?.onslaught)prepareOnslaught(f,frame)
   const prior=frame?.basin?.journey?.pass,pass=f.basin?.journey?.pass
-  if(pass?.panel!==prior?.panel||!!pass?.expedition!==!!prior?.expedition||
+  if(pass?.panel!==prior?.panel||!!pass?.expedition!==!!prior?.expedition||!!pass?.depth?.away!==!!prior?.depth?.away||
     pass?.expedition?.outcome!==prior?.expedition?.outcome)controls.reset()
   frame = f
-  mountain.update(f)
+  mountain.update(f,settings.auto)
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
       if (result === 'expiredOrder' || result === 'badOrder') notice(result)

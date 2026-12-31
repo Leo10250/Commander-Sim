@@ -65,7 +65,7 @@ export function styleBlock(h: Fighter, t: TeamView, tick: number) {
 }
 
 export type Skill = 'attack' | 'block' | keyof typeof CD
-export function cooldown(id: Skill, h: Fighter, t?: TeamView) {
+export function cooldown(id: Skill, h: Fighter, t?: Pick<TeamView,'plan'>) {
   const assassin = !h.back && t?.plan.specialty === 'assassin'
   switch (id) {
     case 'dash':
@@ -82,13 +82,13 @@ export function cooldown(id: Skill, h: Fighter, t?: TeamView) {
       return 0
   }
 }
-export const hornInterval = (t: TeamView) => (t.plan.specialty === 'warlord' ? 0.56 : 0.68)
+export const hornInterval = (t: Pick<TeamView,'plan'>) => (t.plan.specialty === 'warlord' ? 0.56 : 0.68)
 export const armoring = (armor?: Armor) => (armor === 'plate' ? 0.8 : armor === 'lightArmor' ? 1.13 : 1)
 export const recoverRate = (armor?: Armor) => (armor === 'plate' ? 1.22 : armor === 'lightArmor' ? 0.82 : 1)
-export function recovery(h: Fighter, move: Strike, t?: TeamView) {
+export function recovery(h: Fighter, move: Strike, t?: Pick<TeamView,'plan'>) {
   return attackShape(h, move).recovery * recoverRate(h.back ? undefined : t?.plan.armor)
 }
-export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, tick: number, opening = false) {
+export function strikePower(h: Fighter, move: Strike, t: Pick<TeamView,'mastery'|'adventurer'|'plan'|'rageUntil'> | undefined, tick: number, opening = false) {
   const spec = attackShape(h, move)
   if (!t) return move === 'light' ? LIGHT_VS_ARMOR : spec.damage
   let power = spec.damage

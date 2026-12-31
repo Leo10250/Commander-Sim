@@ -5,7 +5,8 @@ import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
 import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
-import { armoring, canEcho, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
+import { armoring, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
+import { spawn, memory, change, elapse, controlActions, dashTravel, advanceTimers, advanceRecovery } from './heroControl'
 import { recoverOnRoad, roadThreat } from './roadCombat'
 import { fieldHealth, maxHealth, maxStamina } from './vitals'
 import { marshal } from './fordMarshal'
@@ -14,7 +15,7 @@ import { Basin } from './basin'
 import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
 import { bodyGuide, screenedByCamp } from './aim'
 import { BLADE_REACH } from './crown'
-import { attackShape, bodyAction, controlledSpeed, inShape, steerTank } from './weapons'
+import { attackShape, controlledSpeed, inShape } from './weapons'
 import { contact, WALL_FACE } from './rampart'
 import { aroundAllies, buildingRadius, waypoint } from './map'
 import { Army, type Infantry } from './army'
@@ -24,9 +25,6 @@ import {
   CAMPS,
   CAMP_HP,
   CAMP_RADIUS,
-  CHARGE_TIME,
-  DASH,
-  HERO_HP,
   MID,
   MOVES,
   LIGHT_VS_ARMOR,
@@ -49,7 +47,6 @@ import {
   neutral,
   sign,
   homeSign,
-  type Action,
   type Army as ArmySize,
   type Contact,
   type Effect,
@@ -64,73 +61,6 @@ import {
   type Vec,
 } from './model'
 
-function spawn(s: Side, duel: boolean): Fighter {
-  return {
-    x: MID.x - sign(s) * (duel ? 160 : 310),
-    y: MID.y,
-    side: s,
-    life: 0,
-    hp: HERO_HP,
-    stamina: 100,
-    act: 'idle',
-    time: 0,
-    dir: Math.PI * s,
-    moving: false,
-    dash: 0,
-    bash: 0,
-    rush: 0,
-    horn: 0,
-    buff: 0,
-    parry:0,
-    invuln: 0,
-    back: 0,
-    slot: -1,
-    order: 'charge',
-    kills: 0,
-    downs: 0,
-    hurt: 0,
-    chain: 0,
-    post: null,
-    orderTick: 0,
-  }
-}
-
-function memory() {
-  return {
-    regen: 0,
-    infantryGrace: 0,
-    buffer: 0,
-    defense: 0,
-    guardLock: 0,
-    blockSpent: 0,
-    blockWindow: 0,
-    combo: 0,
-    target: -1,
-    knockX: 0,
-    knockY: 0,
-    sinceHit: 0,
-    dashHeading: 0,
-    freshDash: false,
-    attack: 0,
-    attackBuffer: 0,
-    attackAim: undefined as Pick<Input,'aim'|'ground'>|undefined,
-    aimed: undefined as Vec|undefined,
-    automatic: false,
-    retry: 0,
-    errorUntil: 0,
-    turnTo: undefined as number|undefined,
-  }
-}
-function change(h: Fighter, act: Action) {
-  h.act = act
-  h.wind = undefined
-  h.time = 0
-}
-function elapse(value: number) {
-  return value <= STEP + 1e-8 ? 0 : value - STEP
-}
-const dashTime = SKILLS.dodgeTime
-const dashProgress = (t: number) => 1 - (1 - Math.min(1, Math.max(t / dashTime, 0))) ** 2
 
 export class Battle {
   readonly basin?: Basin
@@ -565,14 +495,7 @@ export class Battle {
         failure ?? this.basin?.reply[h.side] ?? 'ok')
     }
     seat.queue.length = 0
-    h.hurt = elapse(h.hurt)
-    h.invuln = elapse(h.invuln)
-    h.dash = elapse(h.dash)
-    if (h.echoUntil !== undefined && h.echoUntil < this.tick) h.echoUntil = undefined
-    h.rush = elapse(h.rush)
-    h.bash = elapse(h.bash)
-    h.horn = elapse(h.horn)
-    h.buff = elapse(h.buff)
+    advanceTimers(h,this.tick)
     if (h.act === 'dead') return
     const body = h.kind && this.basin ? this.army.troops[h.side][h.slot] : undefined
     let committed=false
@@ -596,14 +519,7 @@ export class Battle {
           h.act==='light'?m.aimed:click?.ground??cmd.ground,auto)
       } else h.guide=undefined
     }
-    m.infantryGrace = elapse(m.infantryGrace)
-    h.parry = elapse(h.parry)
-    m.guardLock = elapse(m.guardLock)
-    m.combo = elapse(m.combo)
-    m.blockWindow = elapse(m.blockWindow)
-    if (!m.blockWindow) m.blockSpent = 0
-    m.regen = elapse(m.regen)
-    m.sinceHit += STEP
+    advanceRecovery(h,m)
     if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
       h.horn = cooldown('horn',h)
       h.buff = SKILLS.hornDuration
@@ -631,132 +547,23 @@ export class Battle {
       else h.hp = Math.min(maxHealth(h), h.hp + 17 * STEP)
     }
 
-    if (press & (Button.dash | Button.block)) {
-      m.defense = press & Button.dash ? Button.dash : Button.block
-      m.buffer = 0.15
-      m.dashHeading = move ? Math.atan2(dy, dx) : angle
-      m.turnTo=undefined
-      m.attackAim=undefined
-      m.attack = 0
-    } else if (!(m.buffer = elapse(m.buffer))) m.defense = 0
-    // One deliberate action can bridge the end of recovery. Never queue auto
-    // strikes. A fresh defensive command discards a buffered attack.
-    const action = press & (Button.attack | Button.bash | Button.rush)
-    if (action && !m.defense) {
-      m.attack = action
-      m.attackAim = click
-      m.attackBuffer = 0.14
-    } else if (!(m.attackBuffer = elapse(m.attackBuffer))) {
-      m.attack = 0
-      m.attackAim=undefined
-    }
-
-    if (h.act === 'block' && h.time >= 0.13 && !(held & Button.block)) change(h, 'idle')
     const team = this.basin?.teams[h.side]
-    if (isStrike(h.act) && h.time>=(h.wind??MOVES[h.act].wind)+recovery(h,h.act,team)) change(h,'idle')
-    if (h.act === 'stagger' && h.time >= 0.4) change(h, 'idle')
-    if (h.act === 'dash' && h.time >= dashTime) change(h, 'idle')
-    const cancel =
-      h.act === 'windup' ||
-      (h.act === 'light' && (isWinding(h) || (h.time >= 0.21 && (m.defense || held & Button.block))))
-    if (!committed && (h.act === 'idle' || h.act === 'block' || cancel)) {
-      if(h.kind==='tank') {
-        if(m.defense || held&Button.block || m.attack&Button.bash)m.turnTo=undefined
-        else if(h.act==='idle'&&!h.reload&&m.attack&Button.attack)m.turnTo=m.attackAim?.aim??angle
-        const liningUp=h.act==='light' && isWinding(h) && !m.defense
-        const target=liningUp ? h.dir : m.turnTo ?? (cmd.auto && h.guide?.target && !(held&Button.attack)?facing(h,h.guide):angle)
-        const pivot=steerTank(h.dir,target,STEP)
-        h.dir=pivot.dir
-        h.turning=pivot.turning||undefined
-      } else {
-        h.dir = angle
-        // Keep the keyboard's marked point through the draw, while still
-        // allowing a deliberate turn, pointer aim or a defensive cancel.
-        if (!body && h.guide && h.act === 'light' && isWinding(h)) {
-          const bearing = facing(h, h.guide)
-          if (cmd.aim !== null || m.defense || held & Button.block || Math.cos(angle - bearing) < 0.55)
-            h.guide = undefined
-          else h.dir = bearing
-        }
-      }
-      if (m.defense === Button.dash && (!h.dash || h.echoUntil !== undefined)) {
-        m.defense = 0
-        const echo = h.echoUntil !== undefined
-        if (echo || this.spend(h, STAMINA.dash)) {
-          const rank = h.back ? 0 : team?.mastery ?? 0
-          h.echoUntil = !echo && !h.back && team && canEcho(team) ? this.tick + SKILLS.echoTicks : undefined
-          if(h.kind!=='tank')h.dir = m.dashHeading
-          h.dash = cooldown('dash',h,team)
-          m.freshDash = !h.invuln
-          h.invuln = Math.max(h.invuln, SKILLS.evade)
-          change(h, 'dash')
-          if(!h.side)this.basin?.journey?.gods.dash()
-          // Trail tiers follow the dash technique. Endurance adds stamina alone.
-          this.emit('dash', h.side, h, h.dir, team?.adventurer && rank >= 2 ? rank-1 : rank)
-        }
-      } else if (m.attack & Button.bash && !h.bash) {
-        m.attack = 0
-        h.bash = cooldown('bash',h,team)
-        change(h, 'bash')
-      } else if (m.defense === Button.block || held & Button.block) {
-        if (h.act !== 'block') change(h, 'block')
-        m.defense = 0
-      } else if (m.attack & Button.rush && !h.rush && !h.back) {
-        m.attack = 0
-        h.rush = cooldown('rush',h,team)
-        change(h, 'rush')
-      } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack || m.turnTo!==undefined)) {
-        if (!body || (!h.reload && !h.turning && m.retry<=this.tick)) {
-          m.attack = 0
-          if(body){
-            if(h.kind!=='tank')h.dir=m.attackAim?.aim??angle
-            m.turnTo=undefined
-            m.aimed=cmd.ground??m.attackAim?.ground
-            m.automatic=false
-            h.guide=bodyGuide(this.basin!,h,h.dir,m.aimed,false)
-          }
-          m.attackAim=undefined
-          change(h,'windup')
-        }
-      } else if (h.act === 'idle' && cmd.auto && !(held & Button.attack)) {
-        if(body) {
-          if(!h.reload && !h.turning && m.retry<=this.tick && h.guide?.target){
-            h.dir=facing(h,h.guide)
-            m.automatic=true
-            m.aimed=undefined
-            this.light(h)
-          }
-        } else {
-          const target = this.autoAim(h, angle, cmd.aim === null)
-          if (target !== null) {
-            if (cmd.aim === null) h.dir = target
-            this.light(h)
-          }
-        }
-      }
-    }
-    if (h.act === 'windup') {
-      // A release and the next press can both arrive within one worker
-      // step. The new edge ends the prior tap even if the button is down.
-      const retapped = h.time > 0 && !!(press & Button.attack)
-      if (h.back || retapped || !(held & Button.attack)) {
-        const drawn = h.time
-        this.light(h)
-        // Count time already spent lifting the weapon toward its swing.
-        if (this.soloGrowth && !h.back) h.time = Math.min(drawn, MOVES.light.wind - 2 * STEP)
-      }
-      else if (h.time >= CHARGE_TIME) {
-        if (this.spend(h, STAMINA.heavy)) change(h, 'heavy')
-        else this.light(h)
-      }
-    }
+    controlActions(h,m,cmd,{
+      tick:this.tick, soloGrowth:this.soloGrowth, team, committed, click,
+      body:body ? aimed => bodyGuide(this.basin!,h,h.dir,aimed,false) : undefined,
+      spend:cost => this.spend(h,cost),
+      dash:tier => {
+        if(!h.side)this.basin?.journey?.gods.dash()
+        this.emit('dash',h.side,h,h.dir,tier)
+      },
+      autoAim:(heading,keyboard) => this.autoAim(h,heading,keyboard),
+    })
     // Starting a hostile action also counts if guarding later cancels it.
     if (team && !h.back && !h.time && (h.act === 'windup' || isStrike(h.act)))
       team.styleAt = this.tick + SKILLS.styleRest * 60
-    h.moving = !committed && move && movementFactor(h) > 0
     if (h.act === 'dash') {
       const bearing=h.kind==='tank'?m.dashHeading:h.dir
-      const travel = DASH * (dashProgress(h.time + STEP) - dashProgress(h.time))
+      const travel = dashTravel(h.time)
       const steps=this.basin?Math.ceil(travel/10):1
       for(let i=0;i<steps;i++){
         h.x+=Math.cos(bearing)*travel/steps
@@ -789,13 +596,6 @@ export class Battle {
     h.time += STEP
   }
 
-  private light(h: Fighter) {
-    const m = this.mem[h.side]
-    h.chain = m.combo ? (h.chain + 1) % 3 : 0
-    m.combo = 0.85
-    change(h, 'light')
-    if(h.kind)h.wind=bodyAction(h.kind).wind
-  }
 
   private takeover(h: Fighter) {
     const s = h.side
@@ -1106,7 +906,7 @@ export class Battle {
           : 0
     for (const s of [first, foe(first)]) {
       const h = this.heroes[s]
-      if (h.act === 'dash' && h.time >= dashTime && h.time - STEP < dashTime) {
+      if (h.act === 'dash' && h.time >= SKILLS.dodgeTime && h.time - STEP < SKILLS.dodgeTime) {
         this.basin?.fight.dashSlash(h)
         if (!s) this.basin?.journey?.treasures.dodge()
       }

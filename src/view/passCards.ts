@@ -9,9 +9,11 @@ import { miniFigure } from './basinArt'
 import { icon } from './icons'
 import { mail, onDuty, returnMail } from './passMail'
 import { HOST, MILITIA } from '../game/passSiege'
-import type { PassBattle } from '../game/passBattle'
+import { SITES, type PassBattle } from '../game/passBattle'
 import { canVisit, trailNearby } from '../game/passExplore'
 import { description, fieldNotes, person, trailName } from './passDiscover'
+import { below, watches } from '../game/foundry'
+import { armyCount, foundryName, officer, watchReport, watchTitle } from './foundryView'
 
 export const chapter=()=>say('III  ·  The Age of Exploration','第三章  ·  探索时代')
 const choice=(id:string,key:string,label:string,detail='',art='')=>
@@ -38,14 +40,16 @@ function depart(f:Frame,s:MountainPass){
       (captain?' · '+captain:'')+(t.danger?say(' · Under attack',' · 遭到袭击'):'')
   })
   const letters=!s.letters?.length&&s.before!.some(r=>!towns[r.town].danger)
-  return card(s.foothold?say('The Frozen Citadel','冰封要塞'):
+  return card(s.atMine?foundryName():s.foothold?say('The Frozen Citadel','冰封要塞'):
     s.scouting?say('A Land Worth Exploring','自由探索山隘'):
     letters&&s.before!.filter(q=>q.captain).length>1?say('The Kingdom Behind You','身后的王国'):say('The Liberation of Frosthaven','解放霜港村'),
-    '<p>'+(s.foothold?say('Regroup in liberated Frosthaven. Speak to Tova with F to muster the village militia and plan your siege.','部队将在解放的霜港村集结。按 F 与托瓦交谈，召集民兵，准备攻城。'):
+    '<p>'+(s.atMine?say('Frosthaven is free. Your ram is waiting at Ember Mine. Press F by the mine to choose a captain and explore below.','霜港村已经解放。攻城锤正在余烬矿场等候。到矿口按 F 选择队长，探索地下。'):
+      s.foothold?.works?.plan?say('Your previous siege plan stands. Review it with M in Frosthaven.','继续执行上次的攻城计划。在霜港村按 M 查看或修改。'):
+      s.foothold?say('Regroup in liberated Frosthaven. Speak to Tova with F to muster the village militia and plan your siege.','部队将在解放的霜港村集结。按 F 与托瓦交谈，召集民兵，准备攻城。'):
       s.scouting?say('The smiths of Frosthaven are prisoners across the river. The beacon road leads northeast. Follow it or strike out on your own. M opens your map and field notes.','霜港村的铁匠被关在河对岸。烽火大道通往东北，也可以自行探路。按 M 查看地图和笔记。'):
       say('The smiths are prisoners. Light the beacon, take the bridge and free Frosthaven to open a supply road from home.','铁匠们被俘了。点燃烽火、夺下大桥并解放霜港村，开通来自家乡的补给线。'))+'</p>'+
     (left.length?'<div class="pass-insight">'+icon('hold')+'<span>'+left.join('　')+'</span></div>':'')+
-    '<p class="pass-caption">'+(letters&&!s.foothold?say('The beacon also guides fleeing families. Leave guards to protect them and read letters with Tab. ','烽火也会为难民指路。留下守军保护他们，按 Tab 阅读家书。'):'')+
+    '<p class="pass-caption">'+(letters&&!s.foothold?say('The beacon also guides fleeing families. Leave guards to protect them and read letters with L. ','烽火也会为难民指路。留下守军保护他们，按 L 阅读家书。'):'')+
       say('Towns grow at half speed. Major battles pause. Fallen soldiers are lost. Wounded companions come home.','城镇以半速发展，大战暂停。士兵阵亡后无法复活，受伤的伙伴会随你回家。')+'</p>'+
     '<div class="pass-options">'+
     make('field','1',say('Take nearby troops','带上身边部队'),say('Leave the watch and captains on duty.','守军与队长留守。')+
@@ -86,14 +90,14 @@ export function reliefText(f:Frame,s:MountainPass,short=false){
     !p.bridge?say('Take the bridge and free Frosthaven to open the supply road.','夺下大桥并解放霜港村，开通补给线。'):
     say('Free Frosthaven to open the supply road.','解放霜港村，开通补给线。')
   if(!c){
-    if(s.delay==='home')return short?say('Troops at home · Tab to request help','士兵留守 · 按 Tab 请求援助'):
+    if(s.delay==='home')return short?say('Troops at home · L to request help','士兵留守 · 按 L 请求援助'):
       say('Your troops are staying home. You can call for one column while the rest remain on duty.','部队正在留守。可临时召集一支援军，其余士兵继续坚守。')
     if(s.delay==='danger')return say('Relief delayed · No safe road from home','援军延误 · 家乡没有安全的道路')
     return say('Town watch on duty · Awaiting spare troops','守军正在执勤 · 等待更多新兵')
   }
   const name=townName(f.basin!.frontier!.towns[c.town])
   const waiting=c.phase==='march'
-  if(short)return name+' · '+(waiting?c.crew.length+say(' en route · ',' 人在途 · ')+c.eta+'s':'+'+c.crew.length+say(' joined',' 人加入'))+'  <kbd>Tab</kbd>'
+  if(short)return name+' · '+(waiting?c.crew.length+say(' en route · ',' 人在途 · ')+c.eta+'s':'+'+c.crew.length+say(' joined',' 人加入'))+'  <kbd>L</kbd>'
   const units=[...new Set(c.crew.map(v=>v.kind))].map(k=>t(k)+' ×'+c.crew.filter(v=>v.kind===k).length).join(' · ')
   const sent=c.teacher?c.teacher+say(' in ',' · ')+name:name
   const note=waiting?say('Look west. The wagon reaches the square in ','往西看，援军抵达广场还需 ')+c.eta+'s.':
@@ -103,29 +107,86 @@ export function reliefText(f:Frame,s:MountainPass,short=false){
     say('“We saw your beacon. The watch can hold here. Help is on the way.”','“我们看见了烽火。守军能守住家乡，援军已经出发。”')):''
   return '<b>'+sent+'</b> · '+units+'<br>'+(letter?letter+'<br>':'')+note+(c.medicine?
     (c.usedAt!==undefined?say(' Medicine restored ',' 药品已恢复 ')+c.treated+say(' HP.',' 生命值。'):
+    below(s)?say(' Use the medicine with H on the surface once the wagon arrives.',' 补给车送达后，回到地面按 H 用药。'):
     waiting?say(' Press H once the medicine arrives to restore 45% health to all survivors. One use.',' 药车送达后按 H 为全军恢复 45% 生命。仅限一次。'):
     say(' Press H to restore 45% health to all survivors. One use.',' 按 H 为全军恢复 45% 生命。仅限一次。')):'')
+}
+export function planName(p:PassBattle){
+  const s=p.siege!
+  if(s.plan==='ram'&&!s.mine)return s.engine?say('Reinforce armor','加固护甲'):say('Build the Ember ram','打造余烬攻城锤')
+  if(s.plan==='mortar'&&!s.ridge)return s.engine?say('Silence the towers','压制敌塔'):say('Build the Skyfire mortar','打造天火臼炮')
+  return say('March to the muster field','前往集结地')
 }
 function plans(p:PassBattle,council=false){
   const s=p.siege!
   const ram=s.built==='ram'
   const weapons=s.built?(ram?say('Ember ram','余烬攻城锤'):say('Skyfire mortar','天火臼炮')):''
   const chosen=s.built?'<b>'+weapons+'</b> · '+say('Ready to march','准备出征'):''
-  const extras=council&&!p.sally&&!s.ridge&&p.towers.every(t=>t.hp)
+  const extras=(council||!!s.plan&&dist2(p.hero,SITES.village)<350**2)&&!p.sally&&!s.ridge&&p.towers.every(t=>t.hp)
   const supply=!council&&p.explore&&(!p.outpost||!p.bridge)
-  return '<div class="pass-options siege-plans">'+(chosen?'<small>'+chosen+'</small>':'')+
+  const current=s.plan?s.plan==='ram'&&!s.mine?'ram':s.plan==='mortar'&&!s.ridge?'mortar':'assault':undefined
+  const summary=current?'<div class="pass-current"><em>'+say('Current plan','当前计划')+'</em><b>'+planName(p)+'</b><small>'+
+    (chosen?chosen+' · ':'')+say('Choose another route below to change it.','如需改道，请在下方重新选择。')+'</small></div>':''
+  const items=
     (s.mine?'':choice('ram','1',s.engine?say('Reinforce armor','加固护甲'):say('Build the Ember ram','打造余烬攻城锤'),
-      say('Ember Mine · −25% damage from enemy soldiers.','余烬矿场 · 敌兵造成的伤害降低 25%。')+(!s.engine&&council?say(' The ram plows through soldiers and smashes the gate.','攻城锤能冲散敌阵，撞破城门。'):''),miniFigure('ram')))+
+      say('Ember Mine · −25% damage from soldiers. Explore the foundry below.','余烬矿场 · 敌兵伤害降低 25%。可深入地下熔炉。')+(!s.engine&&council?say(' The ram smashes the gate.','攻城锤能撞破城门。'):''),miniFigure('ram')))+
     (s.ridge?'':choice('mortar','2',s.engine?say('Silence the towers','压制敌塔'):say('Build the Skyfire mortar','打造天火臼炮'),
       say('Signal Ridge · Silence the towers and weaken Skadi’s volleys.','烽火岭 · 压制敌塔，削弱斯卡蒂的齐射。')+(!s.engine&&council?say(' Bombard the ranks from safety.','从远处炮击敌军。'):''),miniFigure('catapult')))+
     choice('assault','3',say('March to the muster field','前往集结地'),s.engine?say('Lead your engine north. Sound the charge with F.','带攻城器械北上，按 F 吹响号角。'):
       say('Skip preparations. Your soldiers must break the gate.','直接出征。靠士兵攻破城门。'),miniFigure('shield'))+
     (extras?choice('sally','4',say('Ring the bell · Optional','敲响警钟 · 可选'),say('Defend the village now to halve tower fire.','立即迎战，守住村庄可使敌塔射速减半。'),miniFigure('archer')):'')+
-    (supply?choice('supplyRoad','4',p.explore?.road?say('Stop tracking supplies','取消追踪补给线'):say('Open the supply road','开通补给线'),
+    (supply?choice('supplyRoad',extras?'5':'4',p.explore?.road?say('Stop tracking supplies','取消追踪补给线'):say('Open the supply road','开通补给线'),
       say('Recover the road for aid from home. Your siege plan stays in place.','夺回补给线，获得家乡援助。现有攻城计划不变。')):'')+'</div>'
+  return '<div class="pass-options siege-plans">'+summary+(current?items.replace('data-pass="'+current+'"','aria-current="true" data-pass="'+current+'"'):items)
+}
+function commandCard(f:Frame,s:MountainPass){
+  const p=s.expedition!,r=below(s),field=r??p
+  const living=field.troops.filter(u=>u.hp)
+  const groups=[undefined,...new Set(living.map(u=>u.kind))]
+  const orders=groups.map(k=>{
+    const count=k?living.filter(u=>u.kind===k).length:living.length
+    const name=k?t(k):r?say('Companions','同行者'):say('All troops','全军')
+    const cmd=k?field.orders[k]?.order??field.order:Object.keys(field.orders).length?'mixed':field.order
+    return '<div class="pass-rank"><strong>'+name+' · '+count+'</strong>'+(['follow','hold','charge'] as const).map((o,i)=>
+      '<button aria-pressed="'+(cmd===o)+'" data-pass="order/'+o+'/'+(k??'')+'">'+t(o)+(k?'':' <kbd>'+(i+1)+'</kbd>')+'</button>').join('')+'</div>'
+  }).join('')
+  const home=s.before!.map(q=>townName(f.basin!.frontier!.towns[q.town])).join(' · ')
+  const d=s.depth
+  const camera=r&&d?'<div class="watch-review"><canvas class="watch-field" width="840" height="386"></canvas><div><b>'+watchTitle(s)+'</b><small>'+
+    watchReport(s)+'</small><p>'+say('Your captain leads until you return.','队长会指挥部队直至你归来。')+'</p>'+
+    (p.troops.some(u=>u.hp&&u.slot===d.captain)?(['intercept','defend'] as const).map((o,i)=>
+    '<button aria-pressed="'+(d.order===o)+'" data-pass="watch/'+o+'">'+(i?say('Hold the entrance','坚守矿口'):say('Intercept raiders','主动迎击'))+'<kbd>'+(i?'D':'A')+'</kbd></button>').join(''):
+    say('Survivors hold the entrance.','幸存者正在坚守入口。'))+'</div></div>':''
+  return card(say('Command','指挥')+' · '+(r?say('Ember Mine','余烬矿场'):say('Army','军队')+' '+armyCount(p)),camera+
+    '<p class="pass-caption">'+(r?say('Below · Orders for companions only','地下 · 仅指挥同行者'):say('Select an order for everyone or for one unit type.','可对全军或单个兵种下令。'))+'</p>'+
+    '<div class="pass-ranks">'+orders+'</div>',
+    choice('resume','Tab',say('Resume','继续'))+choice('news','L',say('Letters & relief','家书与援军'),home))
 }
 export function passCard(f:Frame,s:MountainPass){
   if(s.panel==='prepare')return depart(f,s)
+  if(s.panel==='command')return commandCard(f,s)
+  if(s.panel==='descent'){
+    const p=s.expedition!
+    const choices=watches(p).map(({leader,party},i)=>choice('captain/'+leader.slot,String(i+1),
+      officer(leader.name)+say(' leads ',' 率领 ')+(armyCount(p)-party.length)+say(' above',' 名地面部队'),
+      (leader.name?'':leader.local?say('Militia captain · ','民兵队长 · '):say('Acting captain · ','临时队长 · '))+
+      (party.length?say('With you · ','与你同行 · ')+party.map(q=>q.name??t(q.kind)).join(' · '):say('You go alone','你将独自进入')),miniFigure(leader.kind))).join('')
+    return card(foundryName(),'<p>'+say('“There’s a living ember below. Bring it up and Forgeheart will wake before we reach Skadi.” — Tova','“地下藏着不灭余烬。带回来，在见到斯卡蒂前就能唤醒熔炉之心。” —— 托瓦')+'</p>'+
+      '<div class="pass-insight">'+icon('hold')+'<span>'+say('Your captain faces the tower guards. Losses count. Tab shows the battle and lets you change orders.','队长将迎击双塔守军。伤亡会保留。按 Tab 查看战斗并调整命令。')+'</span></div>'+
+      (s.depth?'<p>'+say('Previous captain · ','上次的队长 · ')+officer(s.depth.name)+say(' · Choose again for this descent.',' · 本次下井可重新选择。')+'</p>':'')+
+      '<div class="pass-options">'+choices+'</div>',close('resume')+'<small>'+say('Optional · Return by the stairs anytime','可选 · 随时可原路返回')+'</small>')
+  }
+  const r=below(s)
+  if(s.panel==='route'&&r){
+    const v=r.foundry!
+    return card(foundryName(),'<canvas class="floor-map" width="540" height="478"></canvas><p class="pass-caption">'+
+      (v.ember?say('Ride the north lift to reunite with the army.','乘北侧升降梯与军队会合。'):
+      say('Either mechanism opens the north gate. Use both to weaken the Warden further.','任意一处机关均可打开北门。两处都开启可进一步削弱守卫。'))+'</p>',
+      choice('resume','Esc',say('Resume','继续'))+'<small>'+say('White · You　 Green · Secured','白色 · 你　绿色 · 已开启')+'</small>')
+  }
+  if(s.panel==='withdraw'&&r)return card(say('Return to the army?','返回地面部队？'),'<p>'+
+    say('Your companions come with you. The fighting above continues. You can come back through Ember Mine before the siege.','同行者将随你返回。地面战斗仍在继续。攻城前可从余烬矿场重新进入。')+'</p>',
+    close('resume')+choice('ascend','F',say('Return to the mine','返回矿口')))
   if(s.panel==='encounter'){
     const p=s.expedition!,k=trailNearby(p)!
     const [line,result,accept]=description(p,k),who=person(k)
@@ -155,6 +216,7 @@ export function passCard(f:Frame,s:MountainPass){
       (e?say('　? · Rumor','　? · 传闻'):'')+'</p>'+options+
       (siege?.started!==undefined?'<p><b>'+say('Citadel gate','要塞大门')+' · '+Math.ceil(100*siege.gate.hp/siege.gate.max)+'%</b><br>'+
         (siege.fallen?say('Skadi fell. Use J near the gate or the Forgemaster to unleash Forgeheart.','斯卡蒂已倒下。靠近城门或铸造大师，按 J 释放熔炉之心。'):
+          siege.ember?say('Forgeheart III is awake. Defeat Skadi and break the gate to enter.','熔炉之心 III 已觉醒。击败斯卡蒂并攻破城门，方可进入要塞。'):
           say('Defeat Skadi to awaken Forgeheart. The fortress opens when both Skadi and the gate fall.','击败斯卡蒂可唤醒熔炉之心。击败她并攻破大门，方可进入要塞。'))+'</p>':
         !options?'<p>'+reliefText(f,s)+'</p>':''),
       choice('resume','Esc',say('Resume','继续'))+(e?
@@ -166,7 +228,8 @@ export function passCard(f:Frame,s:MountainPass){
     if(p.siege&&p.siege.started===undefined){
       const n=p.troops.filter(u=>u.hp&&!u.local).length
       return card(say('Siege council · Frosthaven','攻城议会 · 霜港村'),
-        '<p>'+say('“Skadi commands the gate. Take her down and Forgeheart will wake. I can build one engine for you.” — Tova','“斯卡蒂镇守大门。击败她就能唤醒熔炉之心。我可以为你造一台攻城器械。” —— 托瓦')+'</p>'+
+        '<p>'+(p.siege.ember?say('“You brought the fire back. Use it against Skadi and the gate.” — Tova','“你带回了火种。用它击败斯卡蒂，攻破大门。” —— 托瓦'):
+          say('“Skadi commands the gate. Take her down and Forgeheart will wake. I can build one engine for you.” — Tova','“斯卡蒂镇守大门。击败她就能唤醒熔炉之心。我可以为你造一台攻城器械。” —— 托瓦'))+'</p>'+
         '<div class="pass-insight">'+icon('hold')+'<span><b>'+n+say(' troops + ',' 人 + ')+(p.siege.heart?p.troops.filter(u=>u.local&&u.hp).length:MILITIA)+say(' militia',' 民兵')+'</b>　'+
         say('against Skadi and '+HOST+' defenders','对阵斯卡蒂和 '+HOST+' 名守军')+'<br>'+
         say('Militia fight in the pass and stay here when you go home.','民兵会在山隘中并肩作战，战后留守霜港村。')+'</span></div>'+

@@ -182,3 +182,47 @@
   .pass-mail article,.pass-mail nav {grid-template-columns:1fr}
   .pass-print {display:grid;grid-template-columns:45% 1fr}
 }
+
+/* Keep the same corners for map, army orders and the combat strip on both floors. */
+#pass-screen .pass-hud .pass-tools {bottom:12px;right:16px;display:flex;padding:0;gap:3px}
+#pass-screen .pass-tools button {padding:5px 7px;font-size:14px}
+#pass-screen .pass-exit [data-pass=command] {border-color:#ffd066;color:#ffdc87}
+#pass-screen .pass-hud .pass-watch {top:77px;right:18px;padding:0}
+#pass-screen .pass-watch button {width:clamp(196px,20vw,285px);padding:7px;display:grid;gap:5px;text-align:left}
+#pass-screen .pass-watch b {color:#ffdf8a}
+#pass-screen .pass-watch small {color:#86f5d7}
+#pass-screen .pass-hud .pass-party {left:20px;bottom:136px;display:grid;padding:7px 11px;gap:4px;font-size:15px;color:#98f7e2}
+#pass-screen .pass-party .down {color:#ffa988}
+#pass-screen .pass-hud:has(.pass-types:not([hidden])) .pass-party {display:none}
+#pass-screen canvas.watch-field {position:static;display:block;width:100%;border:1px solid #618398;image-rendering:auto}
+#pass-screen .pass-card canvas.floor-map {position:static;display:block;width:min(100%,59vh);margin:14px auto 0}
+#pass-screen .pass-card section:has(.pass-ranks) {width:min(770px,95vw)}
+#pass-screen .pass-card .pass-current {display:grid;gap:4px;padding:10px 12px;background:#0e3942;border-left:3px solid #6fe1cb;color:#fff1bf}
+#pass-screen .pass-card .siege-plans [aria-current=true] {border-color:#6fe1cb;background:#123940;color:#80ffe1;box-shadow:none}
+#pass-screen .pass-card .siege-plans [aria-current=true] b::before {content:'✓ '}
+.watch-review {display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:center;margin-top:15px}
+.watch-review b {display:block;color:#ffdf8a}
+#pass-screen .watch-review p {font-size:15px;margin:6px 0}
+#pass-screen .watch-review button {width:100%;padding:6px;margin-top:4px}
+.pass-ranks {display:grid;gap:4px}
+.pass-rank {display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:5px;align-items:center}
+#pass-screen .pass-rank button {padding:6px 9px;gap:4px;justify-content:center}
+#pass-screen .pass-rank:first-child {border-bottom:1px solid #64809b;padding-bottom:7px;margin-bottom:4px;color:#87f7de}
+@media(max-width:1260px) {
+  #pass-screen .pass-exit button {font-size:14px;padding:7px}
+  #pass-screen .pass-hud .pass-watch {top:65px}
+  #pass-screen .pass-hud .pass-receipt {max-width:29vw;font-size:16px}
+}
+@media(max-width:960px) {
+  #pass-screen .pass-exit {max-width:30vw;display:grid;grid-template-columns:1fr 1fr;gap:3px}
+  #pass-screen .pass-exit button {padding:5px;white-space:nowrap}
+  #pass-screen .pass-hud .pass-watch,#pass-screen .pass-hud .pass-relief {top:88px}
+  #pass-screen .pass-hud .pass-receipt {left:46%;max-width:30vw;top:20px;font-size:14px}
+  #pass-screen .pass-watch button {width:170px}
+  #pass-screen .pass-types {bottom:198px}
+  #pass-screen .pass-hud .pass-party {bottom:196px;font-size:13px}
+  #pass-screen .pass-tools button {padding:5px 3px;font-size:12px}
+}
+@media(max-height:630px) {
+  #pass-screen .pass-watch canvas {display:none}
+}

@@ -132,7 +132,7 @@ export class CombatPortrait {
               ? say('Rally · No extra hit', '集结一击 · 未追加命中')
               : say('Riposte · No push', '反击 · 未击退')
     }
-    const canRally = !h.back && h.hp > 0 && !h.horn && canRallyStrike(team) && team.horn >= 100
+    const canRally = !f.basin?.journey?.pass?.expedition && !h.back && h.hp > 0 && !h.horn && canRallyStrike(team) && team.horn >= 100
     if (canRally && rallyWindow(h, f.armies[foe(me)])) this.opening = f.tick + 13
     const hint = canRally && this.opening > f.tick
     if (this.strip.hasAttribute('data-rally-aim') !== hint) this.strip.toggleAttribute('data-rally-aim', hint)

@@ -238,7 +238,8 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     point(q,color,large?9:k===highlight?4:2.5)
     if(rumor)point(q,ink,large?5:1)
     if(!large||(k==='ferry'||k==='landing')&&k!==dockLabel)continue
-    const line=(rumor?'?  ':'')+(pursuit?say('Skadi','斯卡蒂'):isTrail(k)?trailName(k):siteName(k))
+    const stairs=k==='mine'&&p.siege?.mine&&!p.siege.ember&&p.siege.started===undefined
+    const line=(rumor?'?  ':'')+(stairs?say('Foundry stairs','地下熔炉入口'):pursuit?say('Skadi','斯卡蒂'):isTrail(k)?trailName(k):siteName(k))
     g.font='800 23px Barlow,sans-serif'
     const half=Math.ceil(g.measureText(line).width/2+10)
     // Keep the hero and named combatants legible even directly underneath

@@ -33,6 +33,7 @@ import { attackShape, bodyAction } from '../game/weapons'
 import { activeTechnique } from '../game/map'
 import { starfallCount, STARFALL_REACH } from '../game/wilderness'
 import type { TeamView } from '../game/content'
+import type { PassBattle } from '../game/passBattle'
 import { t } from '../i18n'
 import { join, pct, say } from './insight'
 import {
@@ -613,10 +614,12 @@ export class SkillBar {
   private show() {
     const i = this.pinned >= 0 ? this.pinned : this.focus >= 0 ? this.focus : this.hover
     const f = this.frame
-    this.box.hidden = i < 0 || !f
+    // Exploration uses the hotbar, but home-only style choices and
+    // artifacts cannot be changed from inside the pass.
+    this.box.hidden = i < 0 || !f || !!f.basin?.journey?.pass?.expedition
     this.toggle.setAttribute('aria-pressed', String(this.pinned >= 0))
     for (let j = 0; j < this.items.length; j++) this.items[j].el.classList.toggle('inspect', i === j)
-    if (!f || i < 0) {
+    if (!f || this.box.hidden) {
       this.picker.clear()
       this.box.removeAttribute('data-picker')
       this.box.removeAttribute('data-pinned')
@@ -699,7 +702,7 @@ export class SkillBar {
       this.copy.innerHTML = copy
     }
   }
-  update(f: Frame) {
+  update(f: Frame, expedition?:PassBattle) {
     if (this.frame && this.frame.round !== f.round) {
       this.close()
       this.lastSelection = 0
@@ -710,11 +713,12 @@ export class SkillBar {
     const lock = bodyLock(f, this.me)
     for (const { id, el, art, badge, corner, name, shade } of this.items) {
       const state = skillState(id, h, f.tick, team, lock)
-      const drum = id === 'horn' && warDrum(f,this.me)
-      const order=id==='horn'&&currentOrder(f,this.me)
-      const surge = id === 'attack' && !this.me && !h.back && h.slot < 0 && !!f.basin?.journey?.pass?.charged
+      const drum = id === 'horn' && !expedition && warDrum(f,this.me)
+      const order=id==='horn'&&!expedition&&currentOrder(f,this.me)
+      const surge = id === 'attack' && !this.me && !h.back && h.slot < 0 &&
+        (expedition ? !!expedition.siege?.charged : !!f.basin?.journey?.pass?.charged)
       if (id === 'attack') el.classList.toggle('forgeheart', surge)
-      const title = surge ? say('Surge', '震击') : order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      const title = surge ? say('Surge', '震击') : order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && !expedition && starfallCount(f.basin?.wilderness, this.me)
         ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))

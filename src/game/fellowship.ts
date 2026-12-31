@@ -5,6 +5,7 @@ import type { FrontierView } from './frontier'
 import { dist2, type Fighter, type Vec } from './model'
 import { fieldHealth, healHero, maxHealth } from './vitals'
 import { WILD_ID } from './wilderness'
+import { giftDelay, giftPath, giftRange, wardPower } from './companionGifts'
 
 type Gift = 'oath' | 'volley' | 'storm'
 export type Companion = {
@@ -32,6 +33,14 @@ export class Fellowship {
   constructor(private b: Basin, private view: FrontierView) {
     view.fellowship = this.roster
     view.comrades = {}
+  }
+
+  giftWait(c:Companion) {
+    return Math.max(0,(this.ready.get(c)??0) - this.b.game.tick)
+  }
+
+  resumeGift(c:Companion, wait:number) {
+    this.ready.set(c,this.b.game.tick+wait)
   }
 
   enlist(p: Vec, name: string) {
@@ -136,16 +145,15 @@ export class Fellowship {
 
   private ward(c: Companion, u: Infantry) {
     const b = this.b, h = b.game.heroes[0]
-    const radius = c.rank ? 220 : 164
+    const {radius, hero:heal, allies} = wardPower(c,!!b.journey?.opening)
     const injured = b.units(0).filter(v => v.hp && v.hp < TYPES[v.kind].hp && dist2(v, u) < radius ** 2)
     // In an ordinary adventure Aldric saves a wounded hero in a fight.
     // The last half of the bar calls for shelter or a deliberate healing find.
     const threshold = b.journey?.opening ? fieldHealth(h) : maxHealth(h)
-    const heal = b.journey?.opening ? (c.rank ? 60 : 36) : (c.rank ? 104 : 64)
     const protect = h.hp && !h.back && h.hp < threshold && dist2(h, u) < radius ** 2
     if (!injured.length && !protect) return
     b.fight.warn('ward', 0, u, u, radius, c.rank ? 3.5 : 2.4, 0)
-    for (const v of injured) v.hp = Math.min(TYPES[v.kind].hp, v.hp + (c.rank ? 38 : 24))
+    for (const v of injured) v.hp = Math.min(TYPES[v.kind].hp, v.hp + allies)
     const healed = protect ? Math.round(healHero(h, heal, h.growth === undefined ? maxHealth(h) : threshold)) : 0
     const targets = injured.slice(0, 12).map(point)
     if (protect) targets.push(point(h))
@@ -156,20 +164,12 @@ export class Fellowship {
     const b = this.b, chain = c.gift === 'storm'
     const targets: Target[] = []
     const gather = (v: Target) => {
-      if (v.hp && dist2(v, u) <= (chain ? 405 : 305) ** 2 && !b.blocked(u, v, 0)) targets.push(v)
+      if (v.hp && dist2(v, u) <= giftRange(c) ** 2 && !b.blocked(u, v, 0)) targets.push(v)
     }
     for (const m of b.creatures) gather(m)
     gather(b.game.heroes[1])
     b.game.army.nearby(u, 405, gather, 1)
-    const path: Vec[] = []
-    const count = c.rank ? 6 : 3
-    for (let i = 0; i < count && targets.length; i++) {
-      const from = chain && path.length ? path.at(-1)! : u
-      targets.sort((a, d) => dist2(a, from) - dist2(d, from))
-      const mark = targets.shift()!
-      if (chain && dist2(mark, from) > (i ? 158 : 260) ** 2) break
-      path.push(point(mark))
-      const power = (c.rank ? 54 : 36) + (chain ? 12 : 0)
+    const path = giftPath(c,u,targets,(mark,power) => {
       if ('id' in mark) {
         b.wild.damage(mark, power, 0, chain, false, u)
       } else if ('formation' in mark) {
@@ -179,7 +179,7 @@ export class Fellowship {
         b.game.hitHero(mark, u, power, 4, 'special')
         if (!mark.hp && !mark.back) b.gain(0, u, false)
       }
-    }
+    })
     if (path.length) c.cast = { at: b.game.tick, from: point(u), targets: path }
   }
 
@@ -207,7 +207,7 @@ export class Fellowship {
       if (c.gift === 'oath') this.ward(c, u)
       else this.strike(c, u)
       if (c.cast?.at === now) {
-        const interval = c.gift === 'oath' ? (b.journey?.opening ? 480 : 300) : 210
+        const interval = giftDelay(c,!!b.journey?.opening)
         this.ready.set(c, now + interval)
       }
     }

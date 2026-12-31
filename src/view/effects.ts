@@ -44,6 +44,7 @@ import { SKILLS } from '../game/skillRules'
 import { BASH_STYLES, TYPES, type BashStyle, type Weapon } from '../game/content'
 import { gather, weaponArc } from './weaponArc'
 import { colors, lights, type Brush } from './art'
+import { chargeTrail, cleaveArc, commanderPointer, commanderRing, line } from './fieldMarks'
 import { flag } from './terrain'
 
 const ink = '#101b32',
@@ -64,21 +65,6 @@ function caption(moment:NonNullable<Effect['moment']>) {
   }
 }
 const notices = ['parry', 'break', 'interrupt', 'perfect', 'tired', 'return', 'horn']
-function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1) {
-  g.beginPath()
-  for (const [i, point] of pts.entries()) {
-    if (!i) g.moveTo(point[0], point[1])
-    else g.lineTo(point[0], point[1])
-  }
-  g.closePath()
-  g.fillStyle = fill
-  g.fill()
-  if (edge) {
-    g.strokeStyle = edge
-    g.lineWidth = width
-    g.stroke()
-  }
-}
 
 export class Effects {
   private g: Brush
@@ -182,48 +168,9 @@ export class Effects {
       const spin = e.amount === SKILLS.whirlwindReach
       const r = spin ? SKILLS.whirlwindReach : SKILLS.slashReach
       const progress = clamp(ms / (spin ? 410 : 310), 0, 1)
-      const turn = reduced ? .5 : 1 - (1 - progress) ** 2
-      const fade = clamp((1 - progress) * 1.7, 0, 1)
-      const accent = seat !== e.side ? '#ff603c' : spin ? gold : '#74f9ff'
       g.translate(e.x, e.y * TILT)
       g.scale(1, TILT)
-      g.rotate(e.dir + (turn - .5) * (spin ? tau : 2.5))
-      // Only the radius is certain. Landing in empty space still swings the blade.
-      g.beginPath()
-      g.arc(0, 0, r, 0, tau)
-      g.fillStyle = accent
-      g.globalAlpha = .25 * (1 - progress)
-      g.fill()
-      g.lineWidth = 2 / scale
-      g.strokeStyle = accent
-      g.globalAlpha = fade * .76
-      g.stroke()
-      g.globalAlpha = fade
-      const end = spin ? .94 : 1.76
-      const dx = Math.cos(end) + .28, dy = Math.sin(end)
-      const inner = Math.atan2(dy, dx)
-      for (let i = 0; i < (spin ? 3 : 1); i++) {
-        if (i) g.rotate(tau / 3)
-        g.beginPath()
-        g.arc(0, 0, r, -end, end)
-        g.arc(r * -.28, 0, r * Math.hypot(dx, dy), inner, -inner, true)
-        g.closePath()
-        g.fillStyle = accent
-        g.fill()
-        g.beginPath()
-        g.arc(0, 0, r - 2, -end, end)
-        g.lineWidth = 4 / scale
-        g.strokeStyle = '#fffdeb'
-        g.stroke()
-      }
-      if (!reduced) {
-        const n = spin ? 16 : 9
-        for (let i = 0; i < n; i++) {
-          g.rotate(tau / n)
-          const x = r * (.29 + turn * (.7 + i % 3 * .09))
-          line(g, [[x-18, 0],[x, -2],[x+8, 0],[x, 2]], i % 2 ? accent : '#fffceb')
-        }
-      }
+      cleaveArc(g,r,progress,spin,seat===e.side,e.dir,scale,reduced)
       g.restore()
       return
     }
@@ -255,24 +202,7 @@ export class Effects {
       const len = e.kind === 'rush' ? 224 : 128
       const level = e.kind === 'dash' ? clamp(e.amount, 0, 3) : 0
       const trail = level >= 3 ? gold : level >= 2 && e.side === seat ? '#75ffe4' : l
-      for (let k = -2; k <= 2; k++) {
-        const y = k * (e.kind === 'rush' ? 10 : 5 + level)
-        const tip = len * (0.75 + 0.25 * u) - Math.abs(y)
-        line(
-          g,
-          [
-            [len * u * 0.66, y],
-            [tip, y - 2],
-            [tip + 7, y],
-            [tip, y + 2],
-          ],
-          k % 2 ? '#fffad8' : trail,
-        )
-      }
-      for (let i = 0; i < level; i++) {
-        const x = 62 + u * 54 - i * 20
-        line(g, [[x,-18],[x+14,0],[x,18],[x+7,0]], '#fffdeb', trail, 2)
-      }
+      chargeTrail(g,len,e.kind==='rush',level,trail,u)
     } else if (e.kind === 'horn' && seat===e.side) {
       rallyBurst(g,clamp(ms/710,0,1),reduced)
     } else if (e.kind === 'horn' || e.kind === 'parry' || e.kind === 'return') {
@@ -493,14 +423,7 @@ export class Effects {
       g.fillStyle = spotlight?'#000':'#000c'
       g.fill()
       g.globalCompositeOperation = 'source-over'
-      g.beginPath()
-      g.ellipse(0, 1, 14, 5, 0, 0, tau)
-      g.lineWidth = Math.max(2, 4 / scale)
-      g.strokeStyle = '#13192eb3'
-      g.stroke()
-      g.lineWidth = Math.max(1, 2.2 / scale)
-      g.strokeStyle = me === side ? (reaction&&!guided?'#ff795b':'#ffe958') : '#ff5945'
-      g.stroke()
+      commanderRing(g,scale,me === side ? (reaction&&!guided?'#ff795b':'#ffe958') : '#ff5945')
       g.restore()
     }
     this.releases.draw(g, me, scale, now, reduced)
@@ -533,40 +456,7 @@ export class Effects {
           if(s===0&&f.basin?.journey)oathBadge(g,f,x,yy,reduced)
           continue
         }
-        line(
-          g,
-          [
-            [x - 10, yy - 14],
-            [x + 10, yy - 14],
-            [x + 10, yy - 10],
-            [x, yy],
-            [x - 10, yy - 10],
-          ],
-          '#ffbf29',
-          ink,
-          2.5,
-        )
-        line(
-          g,
-          [
-            [x - 9, yy - 13],
-            [x + 9, yy - 13],
-            [x + 9, yy - 10],
-            [x, yy - 4],
-            [x - 9, yy - 10],
-          ],
-          gold,
-        )
-        line(
-          g,
-          [
-            [x - 9, yy - 13],
-            [x + 9, yy - 13],
-            [x + 9, yy - 11],
-            [x - 9, yy - 11],
-          ],
-          '#fffceb',
-        )
+        commanderPointer(g,x,yy)
         if (s === 0 && !inset && f.basin?.journey) oathBadge(g, f, x, yy, reduced)
       } else {
         const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : maxHealth(hero))

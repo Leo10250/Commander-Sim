@@ -5,6 +5,9 @@ import { dist2, type Order, type Vec } from './model'
 import { machine, TYPES, type Kind } from './content'
 import { createPass, makePassTroop, orderPass, startSally, stepPass, type PassBattle } from './passBattle'
 import { SITES } from './passRegion'
+import { configureLeader, restoreLeader } from './passSkills'
+import { mountGear, restoreGear } from './passGear'
+import { advanceDepth, ascend, below, canDescend, descend, resolveWatch, type Descent, type WatchOrder } from './foundry'
 import { citadel, muster, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
 import { advanceRelief, useDressings } from './passRelief'
 import { explorePass, present, trailNearby, trails, visitTrail, type FieldBook, type Trail } from './passExplore'
@@ -17,6 +20,7 @@ import type { Calling } from './settlementTypes'
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
 export type PassOrder='prepare'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+  'command'|'descent'|'ascend'|{captain:number}|{watch:WatchOrder}|
   'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
   'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
 type Lineup={slot:number;serial:number;kind:Kind;name?:string;town?:number;field:boolean;guard:boolean}
@@ -35,7 +39,8 @@ export type TravelLog={
 }
 export type MountainPass={
   gate:Vec;revealed:number;invited?:true
-  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'
+  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'
+  depth?:Descent; atMine?:true
   scouting?:true; book?:FieldBook
   duty?:HomeDuty;letters?:HomeLetter[];reading?:number
   north?:boolean
@@ -133,7 +138,15 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
     Object.assign(p.hero,{x:SITES.village.x,y:SITES.village.y+90})
     p.troops=troops.map((u,i)=>makePassTroop(u,{x:p.hero.x+(i%9-4)*27,y:p.hero.y+45+Math.floor(i/9)*28}))
     muster(p)
+    if(s.atMine){
+      Object.assign(p.hero,SITES.mine,{y:SITES.mine.y+103})
+      p.troops.forEach((u,i)=>Object.assign(u,{x:p.hero.x+(i%11-5)*31,y:p.hero.y+54+Math.floor(i/11)*31}))
+      if(p.siege?.engine)Object.assign(p.siege.engine,{x:p.hero.x-120,y:p.hero.y+10})
+      delete s.atMine
+    }
   }
+  configureLeader(s.expedition,b)
+  mountGear(s.expedition,b)
   explorePass(s.expedition,s.book)
   delete s.book
   s.started=b.game.tick
@@ -143,7 +156,11 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
 }
 
 function homecoming(b:Basin,s:MountainPass){
+  if(below(s))ascend(s)
   const p=s.expedition!,g=b.game,j=b.journey!,h=g.heroes[0]
+  restoreLeader(p,b)
+  restoreGear(p,b)
+  delete s.depth
   finishLetters(b,s)
   const won=p.outcome==='won'
   const regulars=p.troops.filter(u=>!u.local)
@@ -156,8 +173,8 @@ function homecoming(b:Basin,s:MountainPass){
   if(p.village&&(p.explore||p.outpost&&p.bridge)){
     s.foothold={ruins:p.ruins,bridge:p.bridge,outpost:p.outpost}
     if(p.siege){
-      const {mine,ridge,plan,built,heart}=p.siege
-      s.foothold.works={mine,ridge,plan,built}
+      const {mine,ridge,plan,built,heart,ember}=p.siege
+      s.foothold.works={mine,ridge,plan,built,ember}
       if(heart)log.siege={locals:p.troops.length-regulars.length,survivors:p.troops.filter(u=>u.local&&u.hp).length,heart,built}
     }
   }
@@ -256,6 +273,9 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
 export function passOrder(b:Basin,order:PassOrder){
   const s=b.journey?.pass
   if(!s||b.game.outcome!==null)return false
+  const r=below(s)
+  if(r&&(typeof order==='string'&&!['ascend','command','withdraw','news','route','resume','return','request'].includes(order)||
+    typeof order==='object'&&('track' in order||'forge' in order)))return false
   if(typeof order==='object'&&'letter' in order){
     const l=s.letters?.[order.letter]
     if(!l)return false
@@ -279,8 +299,21 @@ export function passOrder(b:Basin,order:PassOrder){
     delete s.panel
   }else if((order==='friends'||order==='field'||order==='all')&&s.panel==='prepare'&&canCross(b)){
     depart(b,s,order)
-  }else if(typeof order==='object'&&'order' in order&&s.expedition&&!s.panel&&!s.expedition.outcome){
-    orderPass(s.expedition,order.order,order.kind)
+  }else if(order==='descent'&&s.expedition&&!s.panel&&canDescend(s.expedition)){
+    s.panel='descent'
+    b.game.release(0)
+  }else if(typeof order==='object'&&'captain' in order&&s.panel==='descent'&&s.expedition){
+    if(!descend(s,order.captain))return false
+    delete s.panel
+  }else if(order==='ascend'&&s.panel==='withdraw'&&r){
+    ascend(s)
+    delete s.panel
+  }else if(typeof order==='object'&&'watch' in order&&s.panel==='command'&&r){
+    s.depth!.order=order.watch
+    delete s.panel
+  }else if(typeof order==='object'&&'order' in order&&s.expedition&&(!s.panel||s.panel==='command')&&!s.expedition.outcome){
+    orderPass(r??s.expedition,order.order,order.kind)
+    delete s.panel
   }else if(order==='medicine'&&s.expedition&&!s.panel&&!s.expedition.outcome){
     return useDressings(s.expedition)
   }else if(order==='request'&&s.expedition&&s.panel==='news'&&s.delay==='home'){
@@ -337,12 +370,14 @@ export function passOrder(b:Basin,order:PassOrder){
     }
     delete s.panel
   }else if(order==='tova'&&s.expedition?.village&&!s.panel&&!s.expedition.outcome&&
+      !s.expedition.siege?.plan&&s.expedition.siege?.started===undefined&&
       !s.expedition.boss.active&&dist2(s.expedition.hero,SITES.village)<350**2){
     s.panel='tova'
     b.game.release(0)
-  }else if(order==='sally'&&s.panel==='tova'&&s.expedition&&startSally(s.expedition)){
+  }else if(order==='sally'&&(s.panel==='tova'||s.panel==='route')&&s.expedition&&startSally(s.expedition)){
     delete s.panel
-  }else if((order==='withdraw'||order==='news'||order==='route')&&s.expedition&&!s.panel&&!s.expedition.outcome){
+  }else if((order==='withdraw'||order==='news'||order==='route'||order==='command')&&s.expedition&&
+      (!s.panel||s.panel==='command'&&order==='news')&&!s.expedition.outcome){
     s.panel=order
     if(order==='news'){
       s.news=record(b)
@@ -353,7 +388,7 @@ export function passOrder(b:Basin,order:PassOrder){
       }
     }
     b.game.release(0)
-  }else if(order==='resume'&&(s.panel==='withdraw'||s.panel==='news'||s.panel==='route'||s.panel==='tova'||s.panel==='archive'||s.panel==='encounter'||s.panel==='notes')){
+  }else if(order==='resume'&&(s.panel==='withdraw'||s.panel==='news'||s.panel==='route'||s.panel==='tova'||s.panel==='archive'||s.panel==='encounter'||s.panel==='notes'||s.panel==='command'||s.panel==='descent')){
     delete s.panel
     delete s.news
     delete s.reading
@@ -374,7 +409,13 @@ export function advancePass(b:Basin,s:MountainPass){
   const p=s.expedition!
   if(s.panel||!p||p.outcome)return
   const g=b.game,cmd=g.inputs[0]
-  stepPass(p,cmd)
+  configureLeader(p,b)
+  mountGear(p,b)
+  if(below(s))advanceDepth(s,cmd)
+  else {
+    stepPass(p,cmd)
+    if(s.depth)resolveWatch(p,s.depth)
+  }
   advanceRelief(b,s)
   cmd.order=undefined
   cmd.press=0

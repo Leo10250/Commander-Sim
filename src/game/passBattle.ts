@@ -1,7 +1,16 @@
-import { TYPES, type Kind, type Weapon } from './content'
-import { Button, clamp, dist2, facing, STAMINA, type Input, type Order, type Vec } from './model'
-import { attackShape, inShape } from './weapons'
+import { TYPES, type BashStyle, type Kind, type Weapon } from './content'
+import { Button, CD, clamp, DASH, dist2, facing, isStrike, isWinding, movementFactor, MOVES, PARRY, STAMINA, STEP, type Input, type Order, type Strike, type Vec } from './model'
+import { attackShape, controlledSpeed, inShape, segment } from './weapons'
+import { advanceRecovery, advanceTimers, change, controlActions, dashTravel } from './heroControl'
+import { hitLimit, recovery, SKILLS, strikePower } from './skillRules'
+import { leaderSkills, type PassSkills } from './passSkills'
+import { passGear, type PassGear } from './passGear'
+import { BLADE_REACH, bladeVolley } from './crown'
+import type { Companion } from './fellowship'
+import { giftDelay, giftPath, giftRange, wardPower } from './companionGifts'
+import { healAmount } from './vitals'
 import { bound, waypoint } from './passCrossing'
+import { FORGE, forgeWaypoint, onFloor } from './foundryMap'
 import { rescue, restPosition, restStop, springTraps, survey, type Exploration } from './passExplore'
 import { INFIRMARY, SITES, type PassSite, type PassSupport } from './passRegion'
 import { advanceSiege, defendGate, fireHeart, launchSiege, muster, secureSite, siegeGoal, siegeKill, type Siege } from './passSiege'
@@ -13,25 +22,35 @@ export { SITES, type PassSite } from './passRegion'
 export type PassLeader = { hp: number; max: number; stamina: number; cap: number; weapon: Weapon }
 export type PassSoldier = { slot: number; name?: string; kind: Kind; hp: number; max: number }
 export type PassActor = Vec & {
+  below?:true
   hp: number; max: number; dir: number; moving: boolean; swing: number; hurt: number; cooldown: number
 }
 export type PassHero = PassActor & PassLeader & {
-  guard: boolean; dash: number; dashWait: number; parry: number; invulnerable: number
+  skills?: PassSkills
+  gear?: PassGear
+  guard: boolean; dash: number; dashWait: number; parry: number; invulnerable: number; travelDir?: number
 }
-export type PassTroop = PassActor & PassSoldier & { kills: number; local?:true }
-export type PassFoe = PassActor & { kind: Kind; site: PassSite; home: Vec; sortie?: true; marshal?:true; pack?:true }
+export type PassTroop = PassActor & PassSoldier & {
+  kills: number; local?:true; friend?:Companion & {wait:number}; catchingUp?:true
+}
+export type PassFoe = PassActor & { kind: Kind; site: PassSite; home: Vec; sortie?: true; marshal?:true; pack?:true; stun?:number }
 export type PassTower = PassActor & { site: 'west' | 'east' }
 export type PassBoss = PassActor & { active: boolean; open: number; enraged: boolean; cycle: number }
 export type PassWarning = Vec & {
   kind: 'sweep' | 'slam' | 'volley' | 'tower' | 'ballista'
-  source?: 'west' | 'east' | 'bridge' | 'gate'
+  source?: 'west' | 'east' | 'bridge' | 'gate' | 'vent'
   dir: number; arc: number; radius: number; at: number; impact: number
 }
 export type PassEffect = Vec & {
   kind: 'slash' | 'arrow' | 'parry' | 'heal' | 'blast' | 'dash' | 'nova' | 'shell' | 'breach'
+  skill?: 'horn' | 'whirlwind' | 'cleave' | Strike
+  amount?: number
+  style?: BashStyle
+  weapon?: Weapon
   at: number; until: number; to: Vec; radius: number; enemy: boolean
 }
 export type PassBattle = {
+  foundry?:{pump:boolean;chain:boolean;ember:boolean}
   tick: number
   hero: PassHero
   troops: PassTroop[]
@@ -65,7 +84,7 @@ export type PassAction = typeof landmarks[number] | 'boss' | 'mine' | 'ridge' | 
 
 const point = ({ x, y }: Vec): Vec => ({ x, y })
 const offset = (p: Vec, dir: number, r: number) => ({ x: p.x + Math.cos(dir)*r, y: p.y + Math.sin(dir)*r })
-const actor = (at: Vec, hp: number): PassActor => ({
+export const actor = (at: Vec, hp: number): PassActor => ({
   ...point(at), hp, max: hp, dir: 2.2, moving: false, swing: 0, hurt: 0, cooldown: 0,
 })
 const near = (a: Vec, b: Vec, r: number) => dist2(a, b) <= r*r
@@ -228,9 +247,18 @@ export function passAction(p: PassBattle): PassAction | undefined {
   if (passGoal(p) === 'boss' && near(p.hero, p.boss, awakeRange)) return 'boss'
 }
 
-function effect(p: PassBattle, kind: PassEffect['kind'], from: Vec, to: Vec, radius: number, enemy = false) {
+function effect(p: PassBattle, kind: PassEffect['kind'], from: Vec, to: Vec, radius: number, enemy = false,
+  skill?: PassEffect['skill']) {
   const life = kind === 'heal' || kind === 'parry' ? 27 : kind === 'blast' ? 20 : 11
-  p.effects.push({ ...point(from), to: point(to), kind, at: p.tick, until: p.tick+life, radius, enemy })
+  const fx: PassEffect = { ...point(from), to: point(to), kind, at: p.tick, until: p.tick+life, radius, enemy }
+  if (skill) fx.skill = skill
+  if (skill === 'bash') fx.style = p.hero.skills?.style ?? 'standard'
+  if (skill === 'light' || skill === 'heavy') {
+    fx.weapon = p.hero.weapon
+    fx.amount = p.hero.skills?.chain ?? 0
+  }
+  p.effects.push(fx)
+  return fx
 }
 
 function interact(p: PassBattle) {
@@ -285,13 +313,17 @@ function reset(a: PassActor) {
 function move(u: PassActor, dir: number, distance: number) {
   u.moving = true
   u.dir = dir
+  // Aiming or swinging the weapon should not rotate the rear guard.
+  if ('guard' in u) (u as PassHero).travelDir = dir
   u.x += Math.cos(dir)*distance
   u.y += Math.sin(dir)*distance
-  bound(u)
+  if(u.below)onFloor(u)
+  else bound(u)
 }
 
 function approach(u: PassActor, goal: Vec, speed: number) {
-  if (!near(u, goal, 4)) move(u, facing(u, waypoint(u, goal)), speed/60)
+  const aim=u.below?forgeWaypoint(u,goal):waypoint(u,goal)
+  if (!near(u, aim, 4)) move(u, facing(u, aim), speed/60)
 }
 
 function hurt(u: PassActor, power: number) {
@@ -299,12 +331,12 @@ function hurt(u: PassActor, power: number) {
   u.hurt = 9
 }
 
-function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassActor, strength: number) {
+export function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassActor, strength: number) {
   if(!enemy.hp)return
   let amount = strength * (p.village ? 1.35 : 1)
   if(enemy===p.siege?.gate&&strength<500)amount*=.52
   if (enemy === p.ballista && from.x > enemy.x) amount *= 3
-  if (enemy === p.boss && !p.boss.open) {
+  if (enemy === p.boss && !p.boss.open && !p.foundry?.chain) {
     // Its breastplate faces the next hammer blow. A detachment behind it can
     // still cut the exposed joints while the commander draws its attention.
     amount *= Math.cos(facing(enemy, from) - enemy.dir) > -.15 ? .10 : .48
@@ -317,11 +349,12 @@ function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassActor, str
     p.boss.open = 0
     p.boss.cooldown = 102
     effect(p, 'blast', p.boss, p.boss, 168, true)
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < (p.foundry?3:8); i++) {
       const home = offset(p.boss, i*Math.PI/4, 278)
-      bound(home)
+      if(p.foundry)onFloor(home)
+      else bound(home)
       const kind = i % 2 ? 'axe' : 'archer'
-      p.foes.push({ ...actor(home, 162), kind, site: 'boss', home, cooldown: 74 })
+      p.foes.push({ ...actor(home, p.foundry?93:162), below:p.boss.below, kind, site: 'boss', home, cooldown: 74 })
     }
   }
   if (!enemy.hp) {
@@ -349,91 +382,310 @@ function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassActor, str
   }
 }
 
+function earnHorn(h: PassHero, points: number) {
+  if (h.skills) h.skills.charge = Math.min(100, h.skills.charge + points*7)
+}
+
 function guard(p: PassBattle, from: Vec, power: number) {
-  const h = p.hero
-  if (h.invulnerable || h.dash) return
-  if (h.parry) {
-    h.invulnerable = 18
-    h.stamina = Math.min(h.cap, h.stamina + 18)
-    effect(p, 'parry', h, from, 120)
-    if(p.siege?.heart)p.siege.charged=true
-    for (const f of p.foes) if (f.hp && (f.site!=='gate'||p.siege?.started!==undefined) && near(h, f, 124)) {
-      damage(p,h,f,95)
-      f.cooldown = Math.max(f.cooldown, 66)
+  const h = p.hero, s = leaderSkills(h), m = s.controls
+  if (h.invulnerable || s.invuln > 0 || h.dash) {
+    if (h.dash && m.freshDash && s.team.mastery) {
+      m.freshDash = false
+      s.riposte = s.now + SKILLS.riposteTime * 60
     }
     return
   }
-  if (h.guard && h.stamina >= STAMINA.guard) {
-    h.stamina -= STAMINA.guard
-    power *= .2
+  const infantry = 'kind' in from && !('impact' in from)
+  if (infantry && m.infantryGrace > 0) return
+  const dir = facing(from,h)
+  if (h.guard && Math.cos(h.dir-dir)<-.05) {
+    if (h.parry) {
+      h.parry = 0
+      s.parry = SKILLS.parryLock
+      s.invuln = SKILLS.counterGrace
+      earnHorn(h, 3)
+      h.stamina = Math.min(h.cap,h.stamina + STAMINA.parry)
+      if (s.team.mastery) s.riposte = s.now + SKILLS.riposteTime*60
+      effect(p, 'parry', h, from, 120)
+      if (p.siege?.heart) p.siege.charged=true
+      if (infantry) (from as PassFoe).stun = Math.round(SKILLS.bashStun*60)
+      return
+    }
+    const price = infantry ? Math.min(STAMINA.guard,SKILLS.guardLimit-m.blockSpent) : STAMINA.guard
+    if (h.stamina >= price) {
+      h.stamina -= price
+      if (price) m.regen=.5
+      if (infantry) {
+        if (!m.blockWindow) m.blockWindow=SKILLS.guardWindow
+        m.blockSpent+=price
+        m.infantryGrace=.09
+      }
+      return
+    }
+    change(s,'stagger')
+    s.parry=.25
+    h.guard=false
   }
-  hurt(h, power)
-  h.invulnerable = 15
+  const incoming = Math.round(power * s.armor)
+  const amount = passGear(p)?.struck(incoming) ?? incoming
+  if (!amount) return
+  hurt(h, amount)
+  s.hurt=.16
+  if (infantry) m.infantryGrace=.23
+  const knock = infantry ? 5 : 22
+  m.knockX += Math.cos(dir)*knock
+  m.knockY += Math.sin(dir)*knock
+  m.sinceHit=0
+}
+
+function horn(p: PassBattle, s: PassSkills) {
+  passGear(p)?.castRelic('horn')
+  s.charge = 0
+  s.horn = CD.horn
+  s.buff = SKILLS.hornDuration
+  if (s.cleave === 2) s.rallyStrike = s.now + SKILLS.hornDuration * 60
+  effect(p, 'parry', p.hero, p.hero, SKILLS.hornRadius, false, 'horn')
+  if (s.team.plan.specialty !== 'warlord') return
+  for (const u of p.troops) {
+    if (!u.hp || u.hp >= u.max || TYPES[u.kind].major || !near(u,p.hero,SKILLS.hornRadius)) continue
+    u.hp = Math.min(u.max, u.hp + SKILLS.hornHeal)
+    effect(p, 'heal', p.hero, u, 23)
+  }
+}
+
+function cleave(p: PassBattle, enemies: PassActor[], whirlwind: boolean) {
+  const radius = whirlwind ? SKILLS.whirlwindReach : SKILLS.slashReach
+  effect(p, 'blast', p.hero, offset(p.hero, p.hero.dir, radius), radius, false, whirlwind ? 'whirlwind' : 'cleave')
+  let earned = 0
+  for (const f of enemies) {
+    if (!f.hp || (!('kind' in f) && f !== p.boss) || !near(p.hero, f, radius)) continue
+    damage(p, p.hero, f, whirlwind ? SKILLS.whirlwindPower : SKILLS.slashPower)
+    earned ||= 1
+    if (!f.hp) earned++
+  }
+  if (earned) earnHorn(p.hero, earned)
+}
+
+function hitRadius(p:PassBattle, target:PassActor) {
+  return target === p.boss ? 54 : 'kind' in target ? 4 : 20
+}
+
+function bladeTarget(p:PassBattle, v:PassActor) {
+  return 'kind' in v || (v === p.boss && p.boss.active)
+}
+
+function releaseSkill(p: PassBattle, enemies: PassActor[], s: PassSkills, action: Strike) {
+  const h = p.hero
+  passGear(p)?.castRelic(action)
+  const spec = attackShape(s,action,s.style)
+  const power = strikePower(s,action,s.team,s.now,s.opening)
+  const shot = spec.lane && action !== 'rush'
+  const hits = enemies.filter(f => f.hp && inShape(h,h.dir,f,spec,hitRadius(p,f)))
+    .sort((a,b) => dist2(a,h)-dist2(b,h))
+  const direct = hits.slice(0,hitLimit(s,action))
+  const rally = action==='light' && (s.rallyStrike??0)>s.now
+  const riposte = action==='light' && (s.riposte??0)>s.now
+  if (action==='light') {
+    delete s.riposte
+    delete s.rallyStrike
+  }
+  if (action==='light' || action==='heavy') {
+    if (p.siege?.charged) fireHeart(p,enemies,damage)
+    else if (p.siege?.heart===3 && direct.length) p.siege.embers++
+  }
+  h.swing=11
+  const end = shot && action==='light' && hits.length ? hits[0] : offset(h,h.dir,spec.reach)
+  effect(p,shot?'arrow':'slash',h,end,spec.reach,false,action)
+  for (const f of direct) {
+    damage(p,h,f,power)
+    if (!f.hp || !('kind' in f)) continue
+    const foe = f as PassFoe
+    if (foe.marshal) continue
+    const major = TYPES[foe.kind].major
+    const knock = spec.push * (major ? .1 : .52) + (riposte && f===direct[0] && !major ? SKILLS.ripostePush : 0)
+    const steps = Math.max(1,Math.ceil(knock/10))
+    const dir = facing(h,f)
+    for (let i=0; i<steps; i++) move(foe,dir,knock/steps)
+    if (!major) foe.stun = Math.max(foe.stun??0, Math.ceil((action==='bash'?SKILLS.bashStun:.14)*60))
+  }
+  if (rally && direct.length) {
+    if (s.weapon==='spear') spec.reach*=SKILLS.rallyScale
+    else if (!shot) spec.arc*=SKILLS.rallyScale
+    const extra = enemies.find(f=>f.hp && 'kind' in f && !direct.includes(f) && inShape(h,h.dir,f,spec,4))
+    if (extra) damage(p,h,extra,power*SKILLS.rallyPower)
+  }
+  if (direct.length) {
+    earnHorn(h, (action==='heavy'||action==='rush'?2:1) + direct.filter(f=>!f.hp).length)
+    if (action==='heavy' && s.team.plan.specialty==='berserker') {
+      h.hp=Math.min(h.max,h.hp+healAmount(s,SKILLS.rageHeal))
+      s.team.rageUntil=s.now+SKILLS.rageTime*60
+    }
+  }
+  if (s.crown && (action==='light' || action==='heavy')) {
+    const blades = bladeVolley(s.crown,h,action==='heavy',s.now)
+    for (const f of enemies) if (bladeTarget(p,f) && blades.hit(f)) damage(p,h,f,blades.power)
+  }
+  passGear(p)?.strike(action)
+  if (action==='rush') for (let i=0;i<SKILLS.rushSteps;i++) move(h,h.dir,SKILLS.rushStep)
+}
+
+// Keyboard auto-attacks only lock in the facing arc. Manual strikes always
+// use the player's bearing, even if another target is closer behind them.
+function assist(p:PassBattle,enemies:PassActor[],s:PassSkills,angle:number,keyboard:boolean) {
+  const shape=attackShape(s,'light')
+  let best=Infinity, chosen=-1
+  for(let i=0;i<enemies.length;i++){
+    const v=enemies[i]
+    if(!v.hp || shape.lane && Math.cos(angle-facing(s,v))<.55)continue
+    const heading=keyboard && shape.lane ? facing(s,v) : angle
+    const blade=s.crown && bladeTarget(p,v) && dist2(s,v)<BLADE_REACH**2 &&
+      Math.cos(angle-facing(s,v)) > (keyboard ? .5 : .995)
+    if(!blade && !inShape(s,heading,v,shape,hitRadius(p,v)))continue
+    const d=i===s.controls.target ? -1 : dist2(s,v)
+    if(d<best){best=d;chosen=i}
+  }
+  s.controls.target=chosen
+  if(chosen<0)return null
+  const goal=enemies[chosen]
+  s.guide={...point(goal),target:true,radius:0}
+  return facing(s,goal)
 }
 
 function lead(p: PassBattle, cmd: Input, enemies: PassActor[]) {
-  const h = p.hero
+  const h = p.hero, s = leaderSkills(h), m = s.controls
   reset(h)
   if (h.invulnerable) h.invulnerable--
-  if (h.dashWait) h.dashWait--
-  if (h.parry) h.parry--
-  const held = cmd.held | cmd.press
-  const direction = cmd.dx || cmd.dy ? Math.atan2(cmd.dy, cmd.dx) : undefined
-  if (cmd.press & Button.dash && !h.dashWait && h.stamina >= STAMINA.dash) {
-    h.stamina -= STAMINA.dash
-    h.dash = 12
-    h.dashWait = 28
-    h.dir = direction ?? cmd.aim ?? h.dir
-    h.parry = 0
-    effect(p, 'dash', h, offset(h, h.dir, 130), 19)
+  s.x=h.x; s.y=h.y; s.hp=h.hp; s.stamina=h.stamina; s.dir=h.dir
+  advanceTimers(s,++s.now)
+  advanceRecovery(s,m)
+  if (!cmd.auto || s.act!=='light' || !isWinding(s)) s.guide=undefined
+  if (cmd.press & Button.horn && !s.horn && s.charge>=100) horn(p,s)
+  if (!m.regen && s.act!=='block') s.stamina=Math.min(h.cap,s.stamina+STAMINA.regen*STEP)
+  controlActions(s,m,cmd,{
+    tick:s.now, team:s.team, soloGrowth:true,
+    spend:cost=>{
+      if (s.stamina<cost) return false
+      s.stamina-=cost
+      m.regen=.5
+      return true
+    },
+    dash:tier=>{
+      passGear(p)?.castRelic('dash')
+      effect(p,'dash',h,offset(h,s.dir,DASH),19).amount=tier
+    },
+    autoAim:(angle,keyboard)=>assist(p,enemies,s,angle,keyboard),
+  })
+  h.stamina=s.stamina
+  h.guard=s.act==='block'
+  h.dashWait=Math.ceil(s.dash*60)
+  s.echo=Math.max(0,(s.echoUntil??0)-s.now)
+  if (s.act==='dash') {
+    const d=dashTravel(s.time), steps=Math.ceil(d/10)
+    for(let i=0;i<steps;i++)move(h,s.dir,d/steps)
+  } else {
+    const stride=controlledSpeed(s)*movementFactor(s)*STEP/Math.max(1,Math.hypot(cmd.dx,cmd.dy))
+    const dx=cmd.dx*stride+m.knockX*.27, dy=cmd.dy*stride+m.knockY*.27
+    if(dx||dy)move(h,Math.atan2(dy,dx),Math.hypot(dx,dy))
   }
-  h.guard = false
-  if (h.dash) {
-    move(h, h.dir, 11)
-    h.dash--
-    h.invulnerable = 2
-    return
+  m.knockX*=.73; m.knockY*=.73
+  h.moving=s.moving
+  h.dir=s.dir
+  s.x=h.x; s.y=h.y
+  s.time+=STEP
+  h.parry=h.guard && !s.parry && s.time<PARRY ? Math.ceil((PARRY-s.time)*60) : 0
+  h.dash=s.act==='dash'?Math.max(0,Math.ceil((SKILLS.dodgeTime-s.time)*60)):0
+  if (s.act==='dash' && s.time>=SKILLS.dodgeTime && s.time-STEP<SKILLS.dodgeTime) {
+    if (s.cleave) cleave(p,enemies,s.cleave===2)
+    passGear(p)?.dodge()
   }
-  if (cmd.press & Button.block && h.stamina >= STAMINA.parry) {
-    h.parry = 14
-    h.stamina -= STAMINA.parry
-  }
-  h.guard = !!(held & Button.block) || !!h.parry
-  if (!h.guard) h.stamina = Math.min(h.cap, h.stamina + STAMINA.regen/60)
-  if (direction !== undefined) move(h, direction, (h.guard ? 95 : 170)/60)
-  if (cmd.aim !== null) h.dir = cmd.aim
-  if (h.guard || h.cooldown || !(held & Button.attack) && !cmd.auto) return
-  const spec = attackShape({ weapon: h.weapon, back: 0 }, 'light')
-  const aim = target(h, enemies, spec.reach+52)
-  if (!aim && cmd.auto && !(held & Button.attack)) return
-  if (aim) h.dir = facing(h, aim)
-  h.cooldown = Math.round((spec.wind + spec.recovery)*60)
-  h.swing = 11
-  const arrow = h.weapon === 'bow'
-  const s=p.siege
-  if(s?.charged)fireHeart(p,enemies,damage)
-  else if(s?.heart===3&&aim)s.embers++
-  effect(p, arrow ? 'arrow' : 'slash', h, arrow && aim ? aim : offset(h, h.dir, spec.reach), spec.reach)
-  for (const f of enemies) {
-    if (f.hp && (!arrow || !aim || f === aim) && inShape(h, h.dir, f, spec, f === p.boss ? 54 : 20))
-      damage(p, h, f, spec.damage)
+  if (isStrike(s.act)) {
+    const wind = MOVES[s.act].wind
+    h.cooldown=Math.max(0,Math.ceil((wind+recovery(s,s.act,s.team)-s.time)*60))
+    if (s.time+1e-8>=wind && s.time-STEP+1e-8<wind) releaseSkill(p,enemies,s,s.act)
   }
 }
 
-function tend(p: PassBattle, u: PassTroop, allies: PassActor[]) {
-  if (u.cooldown) return
+// Look past casting range so a separated healer can go to the wounded.
+// A held healer can cast from their post, but never follows a patient away.
+function tend(p: PassBattle, u: PassTroop, allies: PassActor[], leash: number) {
   const stats = TYPES[u.kind]
   let patient: PassActor | undefined
+  let best = -Infinity
   for (const a of allies) {
-    if (!a.hp || a.hp >= a.max || !near(a, u, stats.reach)) continue
-    if (!patient || a.hp/a.max < patient.hp/patient.max) patient = a
+    if (!a.hp || a.hp >= a.max) continue
+    const distance = dist2(a, u)
+    if (distance > stats.reach**2 && (!leash || !near(a, p.hero, leash))) continue
+    const score = 1 - a.hp/a.max - distance / (7 * stats.reach**2)
+    if (score > best) {
+      best = score
+      patient = a
+    }
   }
-  if (patient) {
+  if (!patient) return
+  if (!u.cooldown && near(u, patient, stats.reach)) {
     patient.hp = Math.min(patient.max, patient.hp + stats.damage)
-    u.cooldown = Math.round(stats.period*60)
+    u.cooldown = Math.round(stats.period*60 * (p.hero.skills?.buff ? p.hero.skills.interval : 1))
     u.swing = 11
+    if (patient !== u) u.dir = facing(u, patient)
     effect(p, 'heal', u, patient, 23)
   }
+  if (leash && patient !== u && near(patient, p.hero, leash)) return patient
+}
+
+function castGift(p:PassBattle, u:PassTroop, allies:PassActor[], enemies:PassActor[]) {
+  const c=u.friend!
+  if(c.cast && p.tick-c.cast.at>60)delete c.cast
+  if(c.wait && --c.wait>0)return
+  const h=p.hero
+  const opening=h.skills?.opening ?? true
+  let targets:Vec[], healed=0
+  if(c.gift==='oath'){
+    const ward=wardPower(c,opening)
+    targets=[]
+    for(const v of allies){
+      if(!v.hp || v.hp>=v.max || !near(v,u,ward.radius))continue
+      if(v===h){
+        const cap=opening ? h.max/2 : h.max
+        if(h.hp>=cap || !h.skills)continue
+        healed=Math.min(cap-h.hp,healAmount(h.skills,ward.hero))
+        h.hp+=healed
+      }else v.hp=Math.min(v.max,v.hp+ward.allies)
+      if(targets.length<12)targets.push(point(v))
+    }
+  }else{
+    const possible=enemies.filter(f=>f.hp && ('kind' in f || f===p.boss) && near(u,f,giftRange(c)))
+    targets=giftPath(c,u,possible,(f,power)=>{
+      damage(p,u,f,f===p.boss ? power : Math.round(power*.55))
+      if(c.gift==='storm' && f.hp && 'kind' in f){
+        const foe=f as PassFoe
+        foe.stun=Math.max(foe.stun??0,39)
+      }
+    })
+  }
+  if(!targets.length)return
+  c.wait=giftDelay(c,opening)
+  c.cast={at:p.tick,from:point(u),targets,healed}
+}
+
+// Look for a safe stretch of stone, including a side exit when a vent
+// goes off in a doorway. A direct Hold order still takes precedence.
+function evadeFurnace(p:PassBattle,u:PassTroop) {
+  const danger=p.warnings.find(w=>w.impact-p.tick<65&&near(u,w,w.radius+12))
+  if(!danger)return false
+  if(!warningCovers(danger,u))return true
+  let goal:Vec|undefined,cost=Infinity
+  for(let i=0;i<12;i++){
+    const angle=facing(danger,u)+i*Math.PI/6
+    const q=offset(danger,angle,danger.radius+15)
+    onFloor(q)
+    const d=dist2(q,u)
+    if(d>=cost||p.warnings.some(w=>warningCovers(w,q)))continue
+    goal=q
+    cost=d
+  }
+  if(!goal)return false
+  approach(u,goal,235)
+  return true
 }
 
 function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
@@ -445,8 +697,26 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     const u = p.troops[i]
     if (!u.hp) continue
     reset(u)
+    if(u.friend)castGift(p,u,allies,enemies)
+    // Leave the player's feet clear when the commander turns through the
+    // column. Push only the soldier, never change the player's input.
+    if (near(u, p.hero, 28)) {
+      const d = Math.sqrt(dist2(u, p.hero))
+      let dir = d ? facing(p.hero, u) : i*2.4
+      const travel = p.hero.travelDir
+      // A soldier directly ahead needs to step aside. Pushing them
+      // straight forward every frame pins them to the hero indefinitely.
+      if (p.hero.moving && travel !== undefined && Math.cos(dir-travel)>.4) {
+        const side = Math.sin(dir-travel)
+        dir = travel + Math.PI/2*(Math.abs(side)>.05 ? Math.sign(side) : i%2 ? 1 : -1)
+      }
+      Object.assign(u, offset(u, dir, (28-d)*.4))
+      if(u.below)onFloor(u)
+      else bound(u)
+    }
     const command = p.orders[u.kind] ?? p
     const {order} = command
+    if(u.below&&order!=='hold'&&evadeFurnace(p,u))continue
     const anchor = order === 'hold' ? command.hold : p.hero
     const leash = order === 'hold' ? 125 : order === 'follow' ? 258 :
       p.siege?.started!==undefined&&!p.siege.breach?880:570
@@ -457,23 +727,65 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     }
     const stats = TYPES[u.kind]
     const medic = stats.attack === 'heal'
-    if (medic) tend(p, u, allies)
+    const patient = medic ? tend(p, u, allies, order === 'hold' ? 0 : leash) : undefined
+    const threat = medic && order !== 'hold' && target(anchor, nearby, leash)
     // Issue Charge at the edge of a camp to send the line in first. Hold
     // limits melee pursuit but still allows a volley from the back row.
     const ranged = stats.reach > 90
     const n=ranged?rear++:front++
+    // A stray target behind the column mustn't pin an archer in a room
+    // that the commander has already left.
+    const stand = order === 'hold' || ranged && near(u,anchor,leash)
     const enemy = !medic && (target(u, nearby, leash+210) ||
-      (ranged || order === 'hold' ? target(u, enemies, stats.reach) : undefined))
+      (stand ? target(u, enemies, stats.reach) : undefined))
     if (!enemy) {
       // Rank up facing the citadel. Leave a center aisle for the engine.
       // Counts include soldiers making contact so the back row holds shape.
-      const home = stop&&order!=='hold'&&!u.name?
-        stop==='village'&&u.hp<u.max?place(INFIRMARY,i):restPosition(stop,i):
-        ranks?{x:anchor.x+(n%2?-1:1)*(57+Math.floor(n%18/2)*41),
-        y:anchor.y+(ranged?86:-89)+Math.floor(n/18)*36}:place(anchor, i)
-      bound(home)
-      const pace = near(home, u, 130) ? 186 : 234
-      approach(u, home, pace*clamp(stats.speed, .92, 1.18))
+      const stride = (u.slot * .61803398875 + .5) % 1
+      let home: Vec
+      if (threat) {
+        // Support the actual front line even before the first casualty.
+        const front = patient ?? target(threat,
+          p.troops.filter(a => TYPES[a.kind].attack !== 'heal'), Math.sqrt(dist2(threat,anchor))) ?? p.hero
+        home = offset(front, facing(threat, front) + (stride-.5), stats.reach*.58)
+      } else if (patient) {
+        // Stay within reach at the back of the fight. Holding through the
+        // cooldown prevents a shuttle back to the hero after every cast.
+        if (near(patient, u, stats.reach*.8)) continue
+        home = offset(patient, facing(patient,u), stats.reach*.65)
+      } else if (stop && order !== 'hold' && !u.name) {
+        home = stop === 'village' && u.hp < u.max ? place(INFIRMARY,i) : restPosition(stop,i)
+      } else if (ranks) {
+        home = {x:anchor.x+(n%2?-1:1)*(57+Math.floor(n%18/2)*41),
+          y:anchor.y+(ranged?86:-89)+Math.floor(n/18)*36}
+      } else if ((medic || stats.job === 'support') && order !== 'hold') {
+        // The same staggered rear arc used by overworld support units.
+        const angle = (p.hero.travelDir ?? -.7) + Math.PI + (stride-.5)*2.54
+        const radius = 55 + Math.sqrt(p.troops.length)*14*((u.slot*.41421356237+.35)%1)
+        home = offset(anchor, angle, radius)
+      } else home = place(anchor, i)
+      if (order==='follow' && !p.hero.moving && near(u,p.hero,68) && !near(home,p.hero,30) &&
+          segment(p.hero,u,home,26)) {
+        const dir=facing(u,home)
+        const side=Math.sin(facing(p.hero,u)-dir)<0?-1:1
+        home=offset(p.hero,dir+side*Math.PI/2,43)
+      }
+      if(u.below)onFloor(home)
+      else bound(home)
+      // A marching pace per soldier, easing into the post and running to
+      // catch up after a dash. Using the slot keeps old saves deterministic.
+      const distance = Math.sqrt(dist2(home,u))
+      const walk = (u.name ? 150 : 126 + 37*stride) * clamp(stats.speed, .8, 1.38)
+      let pace = Math.min(255, walk + Math.max(0, distance - 48)*.85)
+      // Like road companions, followers can fall behind and run to rejoin.
+      // Different start and stop distances prevent twitching at the edge
+      // and keep long straight marches from locking to the hero's speed.
+      if (order==='follow' && p.hero.moving && !nearby.length && !patient && !ranks && !stop) {
+        if (distance > 100 + 38*stride) u.catchingUp=true
+        if (distance < 66 + 27*stride) delete u.catchingUp
+        pace = u.catchingUp ? Math.max(228 + 21*stride,pace) : Math.min(167 + 22*stride,pace)
+      } else delete u.catchingUp
+      approach(u, home, pace * Math.min(1, distance / (32 + 30*stride)))
       continue
     }
     const range = Math.max(37, stats.reach) + (enemy === p.boss ? 48 : 6)
@@ -483,7 +795,7 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     }
     u.dir = facing(u, enemy)
     if (u.cooldown) continue
-    u.cooldown = Math.round(stats.period*60)
+    u.cooldown = Math.round(stats.period*60 * (p.hero.skills?.buff ? p.hero.skills.interval : 1))
     u.swing = 11
     effect(p, ranged ? 'arrow' : 'slash', u, enemy, ranged ? 12 : 32)
     const siege = stats.attack === 'shell' || stats.attack === 'ram'
@@ -517,6 +829,7 @@ function spread(actors: PassActor[],spacing=21) {
     else cells.set(cell, [a])
   }
   for (const a of actors) if (a.hp) {
+    if(a.below){onFloor(a);continue}
     if (near(a, SITES.outpost, 125)) skirt(a, SITES.outpost)
     else if (near(a, SITES.village, 125)) skirt(a, SITES.village)
     else if (near(a, SITES.east, 125)) skirt(a, SITES.east)
@@ -539,6 +852,7 @@ function defenders(p: PassBattle, allies: PassActor[]) {
     const rally=field?defendGate(p,f):undefined
     if(field&&!rally)continue
     reset(f)
+    if (f.stun) { f.stun--; continue }
     if(field&&f.kind==='wolfRider'&&!f.marshal&&p.explore?.snared!==undefined&&p.tick-p.explore.snared<300)continue
     const rider = f.kind === 'wolfRider'
     // Freeing the prisoners draws the actual mounted reserve out of the
@@ -621,7 +935,7 @@ function hammer(p: PassBattle) {
   const h = p.hero
   b.dir = facing(b, h)
   if (b.cooldown) {
-    if (!near(b, h, 121) && near(SITES.boss, h, 510)) approach(b, h, b.enraged ? 87 : 54)
+    if (!near(b, h, 121) && near(p.foundry?FORGE.guardian:SITES.boss, h, 510)) approach(b, h, b.enraged ? 87 : 54)
     return
   }
   // The hammer locks onto the commander at the start of the windup.
@@ -639,15 +953,22 @@ function hammer(p: PassBattle) {
   }
 }
 
+export function warningCovers(w:PassWarning,u:Vec) {
+  return near(w,u,w.radius) &&
+    (w.kind !== 'sweep' || Math.cos(facing(w,u)-w.dir) >= Math.cos(w.arc/2))
+}
+
+export function facingHammer(p:PassBattle){
+  return Math.cos(p.hero.dir-facing(p.boss,p.hero))<-.05
+}
+
 function impacts(p: PassBattle) {
   const b = p.boss, h = p.hero
   const hit = new Set<PassTroop>()
   for (const w of p.warnings) {
     if (w.impact !== p.tick) continue
-    const covers = (u: Vec) => near(w, u, w.radius) &&
-      (w.kind !== 'sweep' || Math.cos(facing(w, u)-w.dir) >= Math.cos(w.arc/2))
     const strike = w.kind === 'sweep' || w.kind === 'slam'
-    const parried = strike && covers(h) && h.parry
+    const parried = strike && warningCovers(w,h) && h.parry && facingHammer(p)
     if (!w.source) {
       b.swing = 11
       b.cooldown = b.enraged ? 51 : 81
@@ -661,8 +982,8 @@ function impacts(p: PassBattle) {
     }
     effect(p, 'blast', w, w, w.radius, true)
     const power = p.ruins && !strike ? .7 : 1
-    if (covers(h)) guard(p, w, (w.kind === 'tower' ? 40 : strike ? 99 : 64)*power)
-    for (const u of p.troops) if (u.hp && !hit.has(u) && covers(u)) {
+    if (warningCovers(w,h)) guard(p, w, (w.kind === 'tower' ? 40 : strike ? 99 : 64)*power)
+    for (const u of p.troops) if (u.hp && !hit.has(u) && warningCovers(w,u)) {
       hit.add(u)
       hurt(u, (w.kind === 'ballista' ? 21 : strike ? 15 : 8)*power)
     }
@@ -670,20 +991,42 @@ function impacts(p: PassBattle) {
   p.warnings = p.warnings.filter(w => w.impact > p.tick)
 }
 
-export function stepPass(p: PassBattle, input: Input) {
-  if (p.outcome) return
+// While the commander is underground, the rally point replaces the
+// commander's position for orders only. Nobody can strike or heal it.
+export function stepWatch(p:PassBattle,at:Vec,order:Order){
   p.tick++
-  p.effects = p.effects.filter(f => f.until > p.tick)
-  if (input.order) orderPass(p, input.order)
-  if (input.interact) interact(p)
-  const allies:PassActor[] = [p.hero, ...p.troops]
-  const siege=p.siege,field=siege?.started!==undefined
-  const active=field?p.foes:p.foes.filter(f=>f.site!=='gate')
+  p.effects=p.effects.filter(f=>f.until>p.tick)
+  p.warnings=p.warnings.filter(w=>w.impact>p.tick)
+  const field:PassBattle={...p,hero:{...p.hero,...at,skills:undefined},orders:{},order,hold:at}
+  const troops=p.troops
+  army(field,troops,p.foes.filter(u=>u.site!=='gate'&&u.hp))
+  defenders(field,troops)
+  if(p.tick%2===0)spread([...troops,...p.foes.filter(f=>f.site!=='gate')],26)
+  clinic(field,troops)
+}
+
+export function passTargets(p:PassBattle, active = p.siege?.started !== undefined ? p.foes : p.foes.filter(f=>f.site!=='gate')) {
+  const siege=p.siege
   const enemies: PassActor[] = active.filter(f => f.hp)
   if (p.ballista.hp) enemies.push(p.ballista)
   if(!siege?.ridge&&!siege?.breach)for (const t of p.towers) if (t.hp) enemies.push(t)
-  if(field&&siege.gate.hp)enemies.push(siege.gate)
-  if (p.boss.active) enemies.push(p.boss)
+  if(siege?.started !== undefined && siege.gate.hp)enemies.push(siege.gate)
+  if (p.boss.active && p.boss.hp) enemies.push(p.boss)
+  return enemies
+}
+
+export function stepPass(p: PassBattle, input: Input) {
+  if (p.outcome) return
+  p.tick++
+  passGear(p)?.advance()
+  if (p.outcome) return
+  p.effects = p.effects.filter(f => f.until > p.tick)
+  if (input.order) orderPass(p, input.order)
+  if (input.interact&&!p.foundry) interact(p)
+  const allies:PassActor[] = [p.hero, ...p.troops]
+  const siege=p.siege,field=siege?.started!==undefined
+  const active=field?p.foes:p.foes.filter(f=>f.site!=='gate')
+  const enemies = passTargets(p,active)
   lead(p, input, enemies)
   army(p, allies, enemies)
   if (p.outcome) return

@@ -47,8 +47,10 @@ export function startCaptain(b:Basin,mode:TownStart='aldric'){
     openPass(b)
     const f=b.frontier!,red=f.towns[0],gate=j.pass!.gate
     const aldric=f.view.fellowship!.find(c=>c.name==='Aldric')!
-    army.order({action:'captain',town:ash.id,slot:aldric.index})
-    j.stewardService!.established(ash,'oath',34)
+    if(mode!=='beneath'){
+      army.order({action:'captain',town:ash.id,slot:aldric.index})
+      j.stewardService!.established(ash,'oath',34)
+    }
     f.settlements[0].preview(30)
     delete red.life!.trial
     red.population=13
@@ -62,10 +64,14 @@ export function startCaptain(b:Basin,mode:TownStart='aldric'){
     Object.assign(h,ground(b,{x:gate.x,y:gate.y+132}),{hp:maxHealth(h),dir:-Math.PI/2})
     const ranks:Kind[]=['shield','pike','archer','pike','archer','shield','knight','healer','shield','pike',
       'archer','pike','archer','shield','knight','pike','archer','shield','pike']
-    if(mode==='frozen'||mode==='explore'){
+    if(mode==='frozen'||mode==='explore'||mode==='beneath'){
       // The exploration company starts on the beacon road. Only the siege
       // checkpoint has already liberated the village on a previous crossing.
       if(mode==='frozen')j.pass!.foothold={ruins:false}
+      if(mode==='beneath'){
+        j.pass!.foothold={ruins:false,works:{mine:true,ridge:false,plan:'ram',built:'ram'}}
+        j.pass!.atMine=true
+      }
       if(mode==='explore')j.pass!.scouting=true
       const team=b.teams[0]
       team.era=mode==='frozen'?2:1
@@ -86,7 +92,7 @@ export function startCaptain(b:Basin,mode:TownStart='aldric'){
       j.pass!.staging=true
     }
     army.refresh()
-    const columns=mode==='frozen'?13:mode==='explore'?9:7
+    const columns=mode==='frozen'?13:mode==='explore'||mode==='beneath'?9:7
     for(const u of b.units(0))if(u.hp){
       const n=u.slot
       Object.assign(u,army.target(u)??ground(b,{x:h.x+(n%columns-(columns-1)/2)*38,y:h.y+60+Math.floor(n/columns)*40}))

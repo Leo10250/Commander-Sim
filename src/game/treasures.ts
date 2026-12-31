@@ -43,7 +43,7 @@ export type Hoard = {
 }
 type Victim = Infantry | Mob | Fighter
 const pos = ({x,y}:Vec) => ({x,y})
-const forward = (h:Fighter, angle:number, range:number) =>
+const forward = (h:Vec & {dir:number}, angle:number, range:number) =>
   ({ x:h.x+Math.cos(h.dir+angle)*range, y:h.y+Math.sin(h.dir+angle)*range })
 
 // This is the extra hit after the normal weapon strike. On the road even a
@@ -72,7 +72,6 @@ const roadEffects:typeof classicEffects = {
   drumling:{horn:6, seconds:.9}, moth:{stamina:10, dash:.3},
   fox:10, wasp:4, petHit:7, batHeal:6,
 }
-const effects=(h:Fighter)=>h.growth===undefined ? classicEffects : roadEffects
 
 const provenance:Record<Find,Region>={
   glacier:'taiga', tide:'taiga', wisp:'taiga',
@@ -83,15 +82,198 @@ const provenance:Record<Find,Region>={
   gale:'vale', grove:'vale', drumling:'vale', magpie:'vale',
 }
 
-export class Treasures {
+
+export type GearView=Pick<Hoard,'worn'|'casts'|'rebirth'|'spores'|'latest'>
+export type GearTimers={petAt:number;guardAt:number;dashArmorAt:number}
+type Wearer=Vec & {hp:number;dir:number;slot?:number;back?:number}
+
+// The same treasure follows the commander between maps. The playfield owns
+// targeting, hit resolution and time units. The item owns every trigger,
+// shape, cooldown, cast path and power, including the classic trial variants.
+export abstract class GearPowers<T extends Vec & {hp:number}> {
+  abstract readonly view:GearView
+  abstract get timers():GearTimers
+  protected abstract get hero():Wearer
+  protected abstract get stats():Fighter
+  protected abstract get now():number
+  protected abstract enemies(center:Vec,radius:number):T[]
+  protected abstract hit(target:T,damage:number,stun?:boolean,push?:number):boolean
+  protected abstract blocked(point:Vec):boolean
+  protected abstract protect(seconds:number):void
+  protected abstract aid(center:Vec,radius:number,hp:number,spores:boolean):Vec[]
+  protected abstract drum(horn:number):void
+  protected abstract gainStamina(amount:number):void
+  protected abstract loot(points:number):void
+  protected get petX(){return -37}
+  private get kit(){return this.stats.growth===undefined?classicEffects:roadEffects}
+  private heal(life:number){
+    const h=this.hero
+    h.hp=Math.min(maxHealth(this.stats),h.hp+healAmount(this.stats,life))
+  }
+  protected knock(target:T,push:number,constrain:()=>void){
+    const h=this.hero,d=Math.max(1,Math.sqrt(dist2(h,target)))
+    const force=Math.max(-d+14,push)
+    for(let i=0;i<4;i++){
+      target.x+=(target.x-h.x)/d*force/4
+      target.y+=(target.y-h.y)/d*force/4
+      constrain()
+    }
+  }
+  private cast(id:Find,from:Vec,to:Vec[],radius=0){
+    this.view.casts.push({id,at:this.now,from:pos(from),to:to.map(pos),radius})
+  }
+  private nova(id:Find,at:Vec,r:number,damage:number,stun=false,push=0) {
+    const victims=this.enemies(at,r).slice(0,22)
+    this.cast(id,at,victims.slice(0,9),r)
+    let count=0
+    for(const v of victims) if(this.hit(v,damage,stun,push))count++
+    return count
+  }
+  strike(move:Strike) {
+    const h=this.hero, {weapon:id,armor}=this.view.worn
+    if(!h.hp || h.back || (h.slot??-1)>=0)return
+    if(move==='rush' || move==='bash'){
+      if(armor==='tide' && move==='bash') this.nova(armor,h,174,this.kit.tide,true,52)
+      if(armor==='gale' && move==='rush'){
+        this.protect(this.kit.galeSeconds)
+        this.cast(armor,h,[forward(h,0,202)],60)
+      }
+      return
+    }
+    if(!id)return
+    const road=this.stats.growth!==undefined, heavy=move==='heavy'
+    const damage=bladeBonus(id,heavy,road)
+    if(id==='glacier'||id==='sunfall'){
+      const range=id==='glacier'?341:heavy?350:235
+      const arrows=id==='sunfall' || (road&&!heavy) ? [0] :
+        heavy&&!road ? [-.52,-.26,0,.26,.52] : [-.24,0,.24]
+      const ends=arrows.map(angle=>forward(h,angle,range))
+      const width=id==='glacier'?15:heavy?56:31
+      this.cast(id,h,ends,width)
+      for(const v of this.enemies(h,range))
+        if(ends.some(t=>segment(v,h,t,width))) this.hit(v,damage,id==='glacier')
+    } else if(id==='vein'){
+      const seam:Vec[]=[]
+      for(let n=1;n<=(heavy?6:4);n++){
+        const p=forward(h,0,50*n)
+        if(this.blocked(p))break
+        seam.push(p)
+      }
+      const end=seam.at(-1)
+      if(end){
+        const width=heavy?51:34
+        this.cast(id,h,seam,width)
+        for(const v of this.enemies(h,seam.length*50+width))
+          if(segment(v,h,end,width))this.hit(v,damage,heavy||!road,heavy?75:0)
+      }
+    } else if (id==='conduit') {
+      const pool=this.enemies(h,414), path:Vec[]=[]
+      let from:Vec=h
+      const jumps=road ? (heavy ? 4 : 2) : (heavy ? 7 : 4)
+      for(let i=0;i<jumps;i++){
+        const target=pool.filter(v=>dist2(v,from)<(i?148:207)**2 &&
+          (i || Math.cos(h.dir-Math.atan2(v.y-h.y,v.x-h.x))>.38))
+          .sort((a,b)=>dist2(a,from)-dist2(b,from))[0]
+        if(!target)break
+        pool.splice(pool.indexOf(target),1)
+        path.push(pos(target));from=target
+        this.hit(target,damage)
+      }
+      this.cast(id,h,path.length?path:[forward(h,0,145)])
+    } else if(id==='caldera'){
+      this.nova(id,forward(h,0,63),heavy?135:88,damage,heavy,heavy||!road?23:0)
+    } else if(id==='harvest'){
+      const count=this.nova(id,h,heavy?144:100,damage)
+      if(road && !heavy)return
+      const life=road ? Math.min(3,count)*6 : Math.min(5,count)*12
+      this.heal(life)
+    } else this.nova(id,h,heavy?182:134,damage,false,road&&!heavy?-16:-48)
+  }
+  dodge(){
+    const h=this.hero, armor=this.view.worn.armor
+    if(h.back || !h.hp || (armor!=='mooncap' && armor!=='ghost') || this.now<this.timers.dashArmorAt)return
+    const kit=this.kit
+    this.timers.dashArmorAt=this.now+kit.dashDelay
+    if(armor==='mooncap')this.view.spores={...pos(h),at:this.now}
+    else this.nova('ghost',h,134,kit.ghost,true)
+  }
+  struck(damage:number) {
+    const h=this.hero, id=this.view.worn.armor
+    if(h.back || !id || !damage)return
+    const kit=this.kit
+    if(id==='phoenix' && damage>=h.hp && this.now>=this.view.rebirth){
+      this.view.rebirth=this.now+3600
+      h.hp=healAmount(this.stats,kit.phoenix.heal)
+      this.protect(2)
+      this.nova('phoenix',h,205,kit.phoenix.damage,true,45)
+      return 0
+    }
+    if(id==='thorn' && this.now>=this.timers.guardAt){
+      this.timers.guardAt=this.now+kit.thorn.delay
+      this.nova('thorn',h,118,kit.thorn.damage,false,16)
+    }
+    return damage
+  }
+  advance() {
+    const v=this.view, h=this.hero, kit=this.kit
+    if(v.latest && this.now-v.latest.at>=300)delete v.latest
+    if(v.casts.length)v.casts=v.casts.filter(c=>this.now-c.at<50)
+    if(v.spores&&this.now-v.spores.at>=48){
+      const p=v.spores
+      delete v.spores
+      if(h.hp&&!h.back&&(h.slot??-1)<0){
+        this.nova('mooncap',p,148,kit.mooncap.damage,true)
+        if(dist2(p,h)<148**2)this.heal(kit.mooncap.heal)
+        this.aid(p,148,kit.mooncap.allies,true)
+      }
+    }
+    if(!h.hp || h.back || (h.slot??-1)>=0)return
+    const {armor,familiar}=v.worn
+    if(armor==='grove' && this.now>=this.timers.guardAt) {
+      this.timers.guardAt=this.now+150
+      const helped=this.aid(h,210,kit.grove.allies,false)
+      if(h.hp<maxHealth(this.stats)){this.heal(kit.grove.heal);helped.push(h)}
+      if(helped.length)this.cast('grove',h,helped.slice(0,9),210)
+    }
+    if(!familiar || this.now<this.timers.petAt)return
+    this.timers.petAt=this.now+18
+    const target=this.enemies(h,256)[0]
+    if(!target)return
+    const from={x:h.x+this.petX,y:h.y-53}
+    if(familiar==='drumling'){
+      this.drum(kit.drumling.horn)
+      this.stats.buff=Math.max(this.stats.buff,kit.drumling.seconds)
+      this.cast(familiar,from,[h],62)
+      this.timers.petAt=this.now+300
+    }else if(familiar==='fox'){
+      this.nova(familiar,target,86,kit.fox)
+      this.timers.petAt=this.now+138
+    }else{
+      this.cast(familiar,from,[target])
+      const damage=familiar==='wasp' ? kit.wasp : kit.petHit
+      const hit=this.hit(target,damage,familiar==='wisp')
+      if(hit && familiar==='magpie'&&!target.hp)this.loot(3)
+      if(hit && familiar==='bat')this.heal(kit.batHeal)
+      if(hit && familiar==='moth'){
+        this.gainStamina(kit.moth.stamina)
+        this.stats.dash=Math.max(0,this.stats.dash-kit.moth.dash)
+      }
+      this.timers.petAt=this.now+(familiar==='wasp'?33:96)
+    }
+  }
+}
+
+export class Treasures extends GearPowers<Victim> {
   readonly view: Hoard
   revision=0
   private vaults=new Map<number,Find[]>()
   private origins=new Map<Find,Region>()
-  private petAt=0
-  private guardAt=0
-  private dashArmorAt=0
+  petAt=0
+  guardAt=0
+  dashArmorAt=0
+  get timers():GearTimers{return this}
   constructor(private b:Basin) {
+    super()
     const {weapon,armor}=b.teams[0].plan
     this.view={ original:{weapon,armor}, worn:{}, found:[], casts:[], rebirth:0 }
     // Bury each original in a physical cache. Use the most appropriate
@@ -213,12 +395,9 @@ export class Treasures {
     if(!this.hero.back && this.hero.slot<0) this.hero.weapon=weapon
   }
 
-  private get hero(){return this.b.game.heroes[0]}
-  private get now(){return this.b.game.tick}
-  private cast(id:Find,from:Vec,to:Vec[],radius=0){
-    this.view.casts.push({id,at:this.now,from:pos(from),to:to.map(pos),radius})
-  }
-  private enemies(center:Vec,radius:number) {
+  protected get hero(){return this.b.game.heroes[0]}
+  protected get now(){return this.b.game.tick}
+  protected enemies(center:Vec,radius:number) {
     const b=this.b, out:Victim[]=[]
     const gather=(v:Victim)=>{
       if(v.hp && dist2(center,v)<radius**2 && !b.blocked(this.hero,v,0))out.push(v)
@@ -228,7 +407,7 @@ export class Treasures {
     gather(b.game.heroes[1])
     return out.sort((a,b)=>dist2(a,center)-dist2(b,center))
   }
-  private hit(v:Victim,damage:number,stun=false,push=0) {
+  protected hit(v:Victim,damage:number,stun=false,push=0) {
     const b=this.b,h=this.hero,hp=v.hp
     if(!hp)return false
     if(b.journey?.opening && h.growth===undefined)damage=Math.round(damage*roadPower(b.teams[0].mastery))
@@ -245,164 +424,36 @@ export class Treasures {
     if(v.hp===hp)return false
     if(!v.hp)h.kills++
     else if(push && !('act' in v)){
-      const d=Math.max(1,Math.sqrt(dist2(h,v)))
       if(('id' in v && v.max<900)||('formation' in v && !TYPES[v.kind].major)){
-        const force=Math.max(-d+14,push)
-        for(let i=0;i<4;i++){
-          v.x+=(v.x-h.x)/d*force/4; v.y+=(v.y-h.y)/d*force/4
-          b.constrain(v,'id' in v ? 0 : 1)
-        }
+        this.knock(v,push,()=>b.constrain(v,'id' in v ? 0 : 1))
       }
     }
     impact(b,h,v,hp,'blade')
     return true
   }
-  private nova(id:Find,at:Vec,r:number,damage:number,stun=false,push=0) {
-    const victims=this.enemies(at,r).slice(0,22)
-    this.cast(id,at,victims.slice(0,9),r)
-    let count=0
-    for(const v of victims) if(this.hit(v,damage,stun,push))count++
-    return count
+  protected get stats(){return this.hero}
+  protected blocked(point:Vec){return this.b.blocked(this.hero,point,0)}
+  protected protect(seconds:number){this.hero.invuln=Math.max(this.hero.invuln,seconds)}
+  protected aid(center:Vec,radius:number,hp:number,spores:boolean){
+    const helped:Vec[]=[]
+    this.b.game.army.nearby(center,radius,u=>{
+      if(!u.hp || (spores&&u.recovering) || u.hp>=TYPES[u.kind].hp)return
+      u.hp=Math.min(TYPES[u.kind].hp,u.hp+hp)
+      helped.push(u)
+    },0)
+    return helped
   }
-  strike(move:Strike) {
-    const h=this.hero, {weapon:id,armor}=this.view.worn
-    if(!h.hp || h.back || h.slot>=0)return
-    if(move==='rush' || move==='bash'){
-      if(armor==='tide' && move==='bash') this.nova(armor,h,174,effects(h).tide,true,52)
-      if(armor==='gale' && move==='rush'){
-        h.invuln=Math.max(h.invuln,effects(h).galeSeconds)
-        this.cast(armor,h,[forward(h,0,202)],60)
-      }
-      return
-    }
-    if(!id)return
-    const road=h.growth!==undefined, heavy=move==='heavy'
-    const damage=bladeBonus(id,heavy,road)
-    if(id==='glacier'||id==='sunfall'){
-      const range=id==='glacier'?341:heavy?350:235
-      const arrows=id==='sunfall' || (road&&!heavy) ? [0] :
-        heavy&&!road ? [-.52,-.26,0,.26,.52] : [-.24,0,.24]
-      const ends=arrows.map(angle=>forward(h,angle,range))
-      const width=id==='glacier'?15:heavy?56:31
-      this.cast(id,h,ends,width)
-      for(const v of this.enemies(h,range))
-        if(ends.some(t=>segment(v,h,t,width))) this.hit(v,damage,id==='glacier')
-    } else if(id==='vein'){
-      const seam:Vec[]=[]
-      for(let n=1;n<=(heavy?6:4);n++){
-        const p=forward(h,0,50*n)
-        if(this.b.blocked(h,p,0))break
-        seam.push(p)
-      }
-      const end=seam.at(-1)
-      if(end){
-        const width=heavy?51:34
-        this.cast(id,h,seam,width)
-        for(const v of this.enemies(h,seam.length*50+width))
-          if(segment(v,h,end,width))this.hit(v,damage,heavy||!road,heavy?75:0)
-      }
-    } else if (id==='conduit') {
-      const pool=this.enemies(h,414), path:Vec[]=[]
-      let from:Vec=h
-      const jumps=road ? (heavy ? 4 : 2) : (heavy ? 7 : 4)
-      for(let i=0;i<jumps;i++){
-        const target=pool.filter(v=>dist2(v,from)<(i?148:207)**2 &&
-          (i || Math.cos(h.dir-Math.atan2(v.y-h.y,v.x-h.x))>.38))
-          .sort((a,b)=>dist2(a,from)-dist2(b,from))[0]
-        if(!target)break
-        pool.splice(pool.indexOf(target),1)
-        path.push(pos(target));from=target
-        this.hit(target,damage)
-      }
-      this.cast(id,h,path.length?path:[forward(h,0,145)])
-    } else if(id==='caldera'){
-      this.nova(id,forward(h,0,63),heavy?135:88,damage,heavy,heavy||!road?23:0)
-    } else if(id==='harvest'){
-      const count=this.nova(id,h,heavy?144:100,damage)
-      if(road && !heavy)return
-      const life=road ? Math.min(3,count)*6 : Math.min(5,count)*12
-      h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,life))
-    } else this.nova(id,h,heavy?182:134,damage,false,road&&!heavy?-16:-48)
-  }
-  dodge(){
-    const h=this.hero, armor=this.view.worn.armor
-    if(h.back || !h.hp || (armor!=='mooncap' && armor!=='ghost') || this.now<this.dashArmorAt)return
-    const kit=effects(h)
-    this.dashArmorAt=this.now+kit.dashDelay
-    if(armor==='mooncap')this.view.spores={...pos(h),at:this.now}
-    else this.nova('ghost',h,134,kit.ghost,true)
-  }
-  struck(damage:number) {
-    const h=this.hero, id=this.view.worn.armor
-    if(h.back || !id || !damage)return
-    const kit=effects(h)
-    if(id==='phoenix' && damage>=h.hp && this.now>=this.view.rebirth){
-      this.view.rebirth=this.now+3600
-      h.hp=healAmount(h,kit.phoenix.heal)
-      h.invuln=2
-      this.nova('phoenix',h,205,kit.phoenix.damage,true,45)
-      return 0
-    }
-    if(id==='thorn' && this.now>=this.guardAt){
-      this.guardAt=this.now+kit.thorn.delay
-      this.nova('thorn',h,118,kit.thorn.damage,false,16)
-    }
-    return damage
-  }
-  advance() {
-    const v=this.view, h=this.hero, kit=effects(h)
-    if(v.latest && this.now-v.latest.at>=300)delete v.latest
-    if(v.casts.length)v.casts=v.casts.filter(c=>this.now-c.at<50)
-    if(v.spores&&this.now-v.spores.at>=48){
-      const p=v.spores
-      delete v.spores
-      if(h.hp&&!h.back&&h.slot<0){
-        this.nova('mooncap',p,148,kit.mooncap.damage,true)
-        if(dist2(p,h)<148**2)h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.mooncap.heal))
-        this.b.game.army.nearby(p,148,u=>{
-          if(u.hp&&!u.recovering)u.hp=Math.min(TYPES[u.kind].hp,u.hp+kit.mooncap.allies)
-        },0)
-      }
-    }
-    if(!h.hp || h.back || h.slot>=0)return
-    const {armor,familiar}=v.worn
-    if(armor==='grove' && this.now>=this.guardAt) {
-      this.guardAt=this.now+150
-      const helped:Vec[]=[]
-      this.b.game.army.nearby(h,210,u=>{
-        if(u.hp && u.hp<TYPES[u.kind].hp){
-          u.hp=Math.min(TYPES[u.kind].hp,u.hp+kit.grove.allies)
-          helped.push(u)
-        }
-      },0)
-      if(h.hp<maxHealth(h)){h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.grove.heal));helped.push(h)}
-      if(helped.length)this.cast('grove',h,helped.slice(0,9),210)
-    }
-    if(!familiar || this.now<this.petAt)return
-    this.petAt=this.now+18
-    const target=this.enemies(h,256)[0]
-    if(!target)return
+  protected get petX(){
     const team=this.b.teams[0]
-    const from={x:h.x-(team.asset && team.assetSlot<0?55:37),y:h.y-53}
-    if(familiar==='drumling'){
-      team.horn=Math.min(100,team.horn+kit.drumling.horn)
-      h.buff=Math.max(h.buff,kit.drumling.seconds)
-      this.cast(familiar,from,[h],62)
-      this.petAt=this.now+300
-    }else if(familiar==='fox'){
-      this.nova(familiar,target,86,kit.fox)
-      this.petAt=this.now+138
-    }else{
-      this.cast(familiar,from,[target])
-      const damage=familiar==='wasp' ? kit.wasp : kit.petHit
-      const hit=this.hit(target,damage,familiar==='wisp')
-      if(hit && familiar==='magpie'&&!target.hp)this.b.teams[0].points+=3
-      if(hit && familiar==='bat')h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.batHeal))
-      if(hit && familiar==='moth'){
-        h.stamina=Math.min(maxStamina(h),h.stamina+kit.moth.stamina)
-        h.dash=Math.max(0,h.dash-kit.moth.dash)
-      }
-      this.petAt=this.now+(familiar==='wasp'?33:96)
-    }
+    return team.asset&&team.assetSlot<0?-55:-37
+  }
+  protected drum(horn:number){
+    const team=this.b.teams[0]
+    team.horn=Math.min(100,team.horn+horn)
+  }
+  protected loot(points:number){this.b.teams[0].points+=points}
+  protected gainStamina(stamina:number){
+    const h=this.hero
+    h.stamina=Math.min(maxStamina(h),h.stamina+stamina)
   }
 }

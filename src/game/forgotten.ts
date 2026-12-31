@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { chainLightning, conducting, imprint, RelicPowers } from './relicPowers'
 import type { BashStyle, Mob, Structure, Weapon } from './content'
 import type { HarvestView } from './harvesters'
 import type { Worn } from './treasures'
@@ -65,7 +66,7 @@ const health={mirror:760,architect:1060,storm:960,sorcerer:840,overlord:2700}
 const xy=({x,y}:Vec)=>({x,y})
 const point=(p:Vec,angle:number,r:number)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r})
 const range=(p:Vec)=>(a:Vec,b:Vec)=>dist2(a,p)-dist2(b,p)
-const armor=(p:WarTarget)=>'formation' in p && ['shield','knight','armored','pike','gunner','orcHunter'].includes(p.kind)
+const armor=(p:WarTarget)=>'formation' in p && conducting(p.kind)
 export const complete=(v:ForgottenView)=>v.shrines.every(s=>s.kind==='overlord'||s.earned!==undefined)
 
 // The shrines exist before there is a quest. A sleeping statue has no hit
@@ -293,19 +294,23 @@ export class Forgotten {
 
   // Freeze the loadout when the blow commits. An equipment swap can bait
   // the next echo, but it can't change a volley already on the ground.
-  private kit(move:Strike):Imprint{
+  private kit(move:Strike){
     const t=this.b.teams[0],worn=this.b.journey!.hoard.worn
-    return {move,weapon:this.hero.weapon??'sword',style:t.bashStyle,
-      blades:move==='heavy'||move==='light'?t.crown?.blades:undefined,
-      worn:{weapon:worn.weapon,armor:worn.armor}}
+    return imprint(move,this.hero,t.bashStyle,t.crown?.blades,worn)
   }
-  private mimic(at:Vec,dir:number,kit:Imprint,ally:boolean){
+  private get relics(){
+    return new RelicPowers<WarTarget>({
+      now:this.now,view:this.view,armored:armor,land:p=>ground(this.b,p),
+      targets:(p,r)=>this.victims(p,r,true),hit:(v,p,power)=>this.hit(v,p,power,true),
+    })
+  }
+  private mimic(at:Vec,dir:number,kit:Imprint){
     const {move,weapon}=kit
     const spec=attackShape({back:0,weapon},move,kit.style)
     const end=point(at,dir,spec.reach)
-    const duel=!ally && !!this.b.journey?.opening
-    const wind=ally?19:duel?(move==='heavy'?78:54):move==='heavy'?57:34
-    const q=this.sign('echo','mirror',at,end,wind,20,spec.reach,ally)
+    const duel=!!this.b.journey?.opening
+    const wind=duel?(move==='heavy'?78:54):move==='heavy'?57:34
+    const q=this.sign('echo','mirror',at,end,wind,20,spec.reach)
     if(duel)this.watchers.get('mirror')!.casting=q
     Object.assign(q,kit,{dir})
     this.pending.set(q,{kind:'echo',duel})
@@ -344,11 +349,11 @@ export class Forgotten {
         const m=w.body
         m.dir=facing(m,h)
         Object.assign(s,kit)
-        this.mimic(m,m.dir,kit,false)
+        this.mimic(m,m.dir,kit)
       }
     }
-    if(this.worn('mirror'))this.mimic(h,h.dir,this.kit(move),true)
-    if(move==='rush' && this.worn('storm'))this.arcs(h,448,true)
+    if(this.worn('mirror'))this.pending.set(this.relics.echo(h,this.kit(move)),{kind:'echo',duel:false})
+    if(move==='rush' && this.worn('storm'))this.relics.storm(h)
   }
   private mirror(w:Watch,prey:WarTarget){
     const m=w.body,s=this.shrine('mirror')
@@ -367,7 +372,7 @@ export class Forgotten {
       Object.assign(m,dest)
     }
     m.dir=facing(m,prey)
-    this.mimic(m,m.dir,kit,false)
+    this.mimic(m,m.dir,kit)
     w.next=this.now+103
   }
 
@@ -460,20 +465,11 @@ export class Forgotten {
   }
   // Lightning conducts through armor. Every hop moves the origin of
   // the next search, and the Sovereign emerges at the end of the chain.
-  private arcs(at:Vec,radius:number,ally:boolean){
-    let p=at
-    const used=new Set<WarTarget>()
-    for(let i=0;i<(ally?12:7);i++){
-      const candidates=this.victims(p,i?145:radius,ally).filter(v=>!used.has(v))
-      const weight=(v:WarTarget)=>dist2(v,p)*(armor(v) ? .22 : 1)
-      const next=candidates.sort((a,b)=>weight(a)-weight(b))[0]
-      if(!next)break
-      used.add(next)
-      this.sign('bolt','storm',p,next,0,27,0,ally)
-      this.hit(next,at,ally?111:i?19:41,ally)
-      p=next
-    }
-    return p
+  private arcs(at:Vec,radius:number){
+    return chainLightning<WarTarget>(at,radius,false,{armored:armor,targets:(p,r)=>this.victims(p,r)},(p,next,power)=>{
+      this.sign('bolt','storm',p,next,0,27,0)
+      this.hit(next,at,power)
+    })
   }
   private tempest(w:Watch,prey:WarTarget){
     const m=w.body
@@ -503,7 +499,7 @@ export class Forgotten {
       this.view.rods=this.view.rods.filter(p=>p!==rod)
       this.view.rods.push(ground(this.b,point(s,facing(s,rod)+Math.PI*.45,195)))
     }else{
-      const end=this.arcs(q.to,q.radius,false)
+      const end=this.arcs(q.to,q.radius)
       const dest=ground(this.b,point(end,1.6*w.stage++,55))
       this.sign('bolt','storm',m,dest,0,25,0)
       Object.assign(m,dest)
@@ -602,21 +598,13 @@ export class Forgotten {
   dash(){
     if(!this.onFoot||!this.worn('sorcerer'))return
     const h=this.hero
-    const q=this.sign('decoy','sorcerer',h,h,0,210,0,true)
-    q.weapon=h.weapon??'sword'
-    q.dir=h.dir
+    const q=this.relics.decoy(h)
     this.doubles.set(q,this.now+13)
   }
   private shadows(){
     for(const [q,next] of this.doubles){
       if(this.now>=q.at+q.live){this.doubles.delete(q);continue}
-      if(this.now<next)continue
-      const mark=this.victims(q,377,true).sort(range(q))[0]
-      if(!mark){this.doubles.set(q,this.now+10);continue}
-      q.dir=facing(q,mark)
-      this.sign('bolt','sorcerer',q,mark,0,21,0,true)
-      this.hit(mark,q,48,true)
-      this.doubles.set(q,this.now+54)
+      if(this.now>=next)this.doubles.set(q,this.relics.shadow(q))
     }
   }
 
@@ -664,11 +652,7 @@ export class Forgotten {
     if(this.worn('architect')){
       // Mason's Heart raises a pair of watchtowers and regrows broken
       // stone on friendly fortifications in the same patch of ground.
-      for(const d of [-1,1]){
-        const p=ground(this.b,point(h,h.dir+Math.PI/2*d,80))
-        this.view.towers.push({...p,until:this.now+720})
-        this.sign('rise','architect',p,p,0,30,51,true)
-      }
+      this.relics.towers(h)
       for(const w of this.b.buildings){
         if(!w.hp||w.owner!==0||dist2(w,h)>306**2)continue
         w.hp=Math.min(w.max,w.hp+210)
@@ -678,26 +662,7 @@ export class Forgotten {
     if(this.worn('overlord')){
       // Echo the battlefield itself. Each arm of the seal lands where an
       // enemy stood when you sounded the horn, even if they scatter.
-      const marks:Vec[]=[]
-      for(const v of this.victims(h,516,true)){
-        if(marks.every(p=>dist2(p,v)>87**2))marks.push(xy(v))
-        if(marks.length>=10)break
-      }
-      if(!marks.length)marks.push(point(h,h.dir,169))
-      for(const [i,p] of marks.entries()){
-        const q=this.sign('meteor','overlord',h,p,32+i*4,38,111,true)
-        this.pending.set(q,{kind:'meteor'})
-      }
-    }
-  }
-  private defend(){
-    this.view.towers=this.view.towers.filter(t=>t.until>this.now)
-    if(this.now%42)return
-    for(const p of this.view.towers){
-      const mark=this.victims(p,296,true).sort((a,b)=>dist2(p,a)-dist2(p,b))[0]
-      if(!mark)continue
-      this.sign('bolt','architect',p,mark,0,19,0,true)
-      this.hit(mark,p,84,true)
+      for(const q of this.relics.meteors(h))this.pending.set(q,{kind:'meteor'})
     }
   }
 
@@ -728,11 +693,11 @@ export class Forgotten {
       case 'rift':
         this.scar(q)
         Object.assign(cast.body,ground(this.b,xy(q.to)))
-        this.arcs(cast.body,160,false)
+        this.arcs(cast.body,160)
         return
       case 'meteor':
         if(!q.ally)return this.scar(q)
-        for(const v of this.victims(q.to,q.radius,true))this.hit(v,q,185,true)
+        this.relics.impact(q)
         for(const post of this.b.buildings)if(post.hp && post.owner===1 && dist2(post,q.to)<130**2)
           this.b.land.hit(post,410,0,q)
     }
@@ -759,7 +724,7 @@ export class Forgotten {
       }
     }
     if(this.stones.size)this.barriers()
-    if(v.towers.length)this.defend()
+    if(v.towers.length)this.relics.defend()
     for(const s of v.shrines){
       if(s.earned!==undefined)continue
       if(h.hp&&!h.back){

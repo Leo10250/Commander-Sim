@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Current playtest · Chapter III — The Age of Exploration · Experiment 8.5 — A Land Worth Exploring.** Explore beyond the beacon road, chart the mountains and meet people whose stories can change the siege. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
+**Current playtest · Chapter III — The Age of Exploration · Experiment 8.6 — Beneath the Mountain.** Choose who leads above while you explore the buried foundry with companions. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -41,14 +41,37 @@ The numbered experiments below form a separate series. Append the query to the d
 | 8.3 · The Kingdom Behind You | Leave captains in charge, read their letters and find the travelers they protected when you get home. | Solo after coronation or [The Kingdom Behind You](http://127.0.0.1:5319/?world=letters) |
 | 8.4 · The Frozen Citadel | Equip an army in Frosthaven, break Skadi’s defenses and awaken Forgeheart in battle. | Solo after liberating Frosthaven or [The Frozen Citadel](http://127.0.0.1:5319/?world=frozen) |
 | **8.5 · A Land Worth Exploring** | Discover routes, listen to local stories and decide which leads are worth following. | Solo on a new crossing or [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore) |
+| **8.6 · Beneath the Mountain** | Take companions below Ember Mine and trust a captain with the army above. | Secure the mine before the siege or [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath) |
 
-## Current test · 8.5 — A Land Worth Exploring
+## Current test · 8.6 — Beneath the Mountain
+
+Leo felt that crossing the pass changed how the hero fought, how soldiers followed, their size and the controls. He also found that Tova kept offering a decision he had already made. The test is whether a change of scenery can feel like one continuous journey, even while the army and companions fight in different places.
+
+1. **Reach the mine.** In Solo, free Frosthaven and clear Ember Mine before sounding the siege horn. At the mine, **F** secures the site. The next **F** offers the optional descent. At the checkpoint, **F → 1** at the pass puts you at the secured mine with Aldric, Mara and the militia. This checkpoint shares the local campaign save slot.
+2. **Choose a captain.** Press **F** at the entrance. The first option leaves the militia captain in charge so both friends can join you. Or leave a named companion in command. The panel lists everyone going below, including any local volunteers filling in for absent companions. Everyone comes from the expedition roster.
+3. **Fight on two fronts.** The captain intercepts the western garrison. Watch the live view or press **Tab** to pause and issue orders. Underground, **A / D** in Command switch between intercepting and holding the entrance. **1 / 2 / 3** direct only your companions. **M** opens the local map. **L** opens home letters and relief. Home life and the relief column continue while you explore. Medicine stays with the army.
+4. **Reunite.** Walk back to the southern stairs, use **Surface** from the HUD, or find the northern lift. Wounds and losses count. Your previous army orders resume and arrivals stay in the ranks. If you fall, you are carried back to the mine. You can retry before the siege. **Esc → Save & leave** preserves both fights, the chosen captain and the mechanisms.
+
+**Shared controls.** The [hero controls](src/game/heroControl.ts), combat strip, gear effects, camera scale and unit artwork carry across the pass and foundry. An earned Crown of Blades and all five shrine relics keep their attacks. Climbing the stairs clears temporary effects such as towers and decoys. Tap **J** to strike or hold it for a heavy attack. **K** guards, **Space** dodges, **Q / E / R** use bash, rush and horn, and **O** toggles auto-attack. **Tab** opens Command, including orders by unit type. **C** cycles types and **0** selects everyone. Tova’s first choice closes the invitation. **M** shows the current plan and alternative routes. The first engine built stays yours.
+
+<details>
+<summary>What the two groups can change · spoilers</summary>
+
+Either side chamber opens the northern gate and draws the eastern garrison into battle above. The west pump cools the vents, heals the party and gets wounded named companions back on their feet once. The east chain strips the Crucible Warden’s armor. You can do both in either order. Each garrison defeated above silences its tower for the expedition. Coming back early lets you join the fight yourself.
+
+Defeat the Warden, then return with the living ember to awaken Forgeheart III before facing Skadi. A liberated foothold remembers the ember on later expeditions. Ordinary withdrawal resets unfinished dungeon fights. The original route still awakens Forgeheart when Skadi falls. The gate and Skadi must both fall to reach the Last Forgemaster.
+
+</details>
+
+**Playtest question.** Did you trust the captain enough to keep exploring? When you came back, could you tell what each group had accomplished?
+
+### 8.5 — A Land Worth Exploring
 
 Leo felt that even the three-minute scripted crossing was far too short. This experiment asks whether the landscape itself draws you away from the main road. The target for the full region remains a **15–25 minute first visit**. There is no minimum duration. The direct route and the 8.4 siege remain available.
 
 1. **Leave the gate.** At the new checkpoint press **F → 1** for 46 nearby soldiers. Mara and Aldric keep their posts at home. A regular Solo campaign uses your actual army after coronation.
 2. **Choose your way.** The map starts mostly blank. Follow roads, smoke, lights or tracks. **F** opens a conversation or inspects a landmark. **F** accepts the action shown and **Esc** lets you leave. Idle troops make room near friendly stops. Explicit Hold orders still take priority.
-3. **Keep a record.** Press **M** for the map. Question marks distinguish rumors from visited sites. **N** opens field notes from the map. Select a lead to follow it, or use **G** on the map to return to the main objective or toggle the guide arrow. Choosing a crossing or siege plan switches guidance on. **Tab** still shows dispatches and letters.
+3. **Keep a record.** Press **M** for the map. Question marks distinguish rumors from visited sites. **N** opens field notes from the map. Select a lead to follow it, or use **G** on the map to return to the main objective or toggle the guide arrow. Choosing a crossing or siege plan switches guidance on. **L** shows dispatches and letters.
 4. **Revisit Frosthaven.** Walk through the square after liberation. Look for people you’ve met, changes at their homes and a reason to go back out. Tova’s siege council is available immediately.
 
 **Save and recovery.** **Esc → Save & leave** keeps the live expedition, map and selected trail. Withdrawing keeps discoveries, completed rescues and a liberated village, even if you bypassed the supply road. Unsecured road defenses remain. Older saves already in the pass keep their existing encounter. Start a fresh crossing or the new checkpoint to see 8.5.
@@ -69,7 +92,7 @@ Leo felt that even the three-minute scripted crossing was far too short. This ex
 
 Leo wants to prepare for a massive siege with his own army and feel Forgeheart awaken. The [siege](src/game/passSiege.ts) continues the existing expedition. A new Solo crossing starts at the beacon road. The checkpoint starts with Frosthaven already free.
 
-1. **Gather the army.** At the checkpoint, press **F → 1** to bring 86 nearby troops. Mara and Aldric stay home. In Frosthaven press **F** to meet Tova. Choose a plan to rally 24 local volunteers and kindle Forgeheart I. The relief column and letters still arrive while you explore. Check **Tab** for news and **H** for medicine when supplied.
+1. **Gather the army.** At the checkpoint, press **F → 1** to bring 86 nearby troops. Mara and Aldric stay home. In Frosthaven press **F** to meet Tova. Choose a plan to rally 24 local volunteers and kindle Forgeheart I. The relief column and letters still arrive while you explore. Check **L** for news and **H** for medicine when supplied.
 2. **Prepare or march immediately.** Pick **1** for Ember Mine, **2** for Signal Ridge or **3** for a direct attack. Clear the guards, then press **F** at the site. The mine reduces damage from enemy soldiers by 25% and supplies a ram that plows through troops and batters the gate. The ridge silences both towers, reduces Skadi’s volleys from three targets to one and supplies a mortar that bombards the ranks. **4** at the council offers the optional village defense while both towers are active.
 3. **Decide when you’re ready.** The first site determines your one siege engine and unlocks Forgeheart II. Secure the other site for its protection too, or head north. **M** changes the route until you commit. At the gold standard press **F** to sound the horn. A direct assault reaches stage II here. Skadi and her 120 defenders wait for your signal.
 4. **Command the field.** **C** cycles troop types, **0** selects everyone and **1 / 2 / 3** order Follow, Hold and Charge. Watch for wolf riders flanking the rear and volleys aimed at your archers. Attack near enemies with **J** to release a charged shockwave. A timed **K** guard recharges it. Your army’s kills also build charge.
@@ -84,9 +107,9 @@ Leo wants to prepare for a massive siege with his own army and feel Forgeheart a
 Leo wants to see his captains solve problems while he keeps exploring. This test follows one group of six travelers from the mountain road to a place to live. Both decisions happen without orders or a reply.
 
 1. **Choose who stays.** At the checkpoint, **F → 1** takes 22 soldiers. Mara commands Redwake’s watch and Aldric runs Ashwick’s lodge. In an ordinary kingdom the [home simulation](src/game/passLetters.ts) selects safe settlements you hold. Garrison strength, captain specialties, trained successors and completed buildings matter. A single town can do both jobs.
-2. **Light the beacon.** Clear the first outpost and press **F**. Seven riders pursue the travelers. **Tab** shows who has taken charge. Only troops present at the post count. The watch can turn the riders back and earn merit. A breach costs up to eight prosperity and sends half the travelers over the ridge. The town stays yours.
+2. **Light the beacon.** Clear the first outpost and press **F**. Seven riders pursue the travelers. **L** shows who has taken charge. Only troops present at the post count. The watch can turn the riders back and earn merit. A breach costs up to eight prosperity and sends half the travelers over the ridge. The town stays yours.
 3. **Follow the letters.** Expect the first about 16 seconds after lighting the beacon and the second about 48 seconds later. The next writer has to find beds for the people who made it through. Those who stay join the population. The defense and new households can shape local projects and teaching. Your relief wagon still needs the bridge and the liberated village.
-4. **Read at your own pace.** A sealed envelope stays visible until you read the letter. **Tab** pauses and opens the oldest unread letter. Use **1 / 2** to switch letters and **Tab** or **Esc** to resume. A one-time relief request uses **F** when offered. **Esc → Save & leave** during travel keeps the active problem, letters and read status.
+4. **Read at your own pace.** A sealed envelope stays visible until you read the letter. **L** pauses and opens the oldest unread letter. Use **1 / 2** to switch letters and **Tab** or **Esc** to resume. A one-time relief request uses **F** when offered. **Esc → Save & leave** during travel keeps the active problem, letters and read status.
 5. **Come home.** Finish the expedition or withdraw. Any incident already underway concludes on the ride back. **L** opens the letters on the return screen. Look for envelope signs at the barricade and travelers’ camp, then use **F** to revisit their stories. Both towns keep a local history. Try **F → 3** in a fresh run to see how the same road fares without its watch.
 
 **Scope.** This story happens once per kingdom during the mountain expedition. Retrying the pass keeps its consequences. Town life runs at half speed. Major home battles remain paused, so a local raid cannot end the campaign while you are away. The longer regional adventure remains an open goal.
@@ -101,10 +124,10 @@ Leo felt that the 87-second scripted clear of 8.1 was too short. He wants room t
 2. **Choose a crossing.** Light the beacon and open **M**. Storm the bridge while dodging the ballista, or explore the glacier ruins and cross the ice to attack the exposed gears from behind. The ruins grant 30% protection from missiles for the expedition. The map sets your guide, and you can change your mind on the road.
 3. **Command the ranks.** Click **All troops** to select a type, or cycle with **C**. Give archers a **2** order to hold behind the line, then send the shield guards in with **3**. **0** selects everyone. The next group order replaces individual orders. **1** regroups everyone on you.
 4. **Free Frosthaven.** Clear each position and use **F** on the east bank to claim the bridge, at the cages to release the prisoners and in the square to raise the village flag. Expect riders after the rescue. Watch residents return, bring wounded soldiers to the green tent and look for the newly lit forge.
-5. **Look west.** When the beacon, bridge and village are secure, a [relief column](src/game/passRelief.ts) can depart. Follow the moving wagon on **M**. **Tab** identifies the sender and the units. Up to four real spare soldiers join at the square. A town with healing supplies can pack one use of **H** to restore up to 45% of each survivor’s maximum health. Its packing cooldown is shared with relief on the home roads.
+5. **Look west.** When the beacon, bridge and village are secure, a [relief column](src/game/passRelief.ts) can depart. Follow the moving wagon on **M**. **L** identifies the sender and the units. Up to four real spare soldiers join at the square. A town with healing supplies can pack one use of **H** to restore up to 45% of each survivor’s maximum health. Its packing cooldown is shared with relief on the home roads.
 6. **Decide whether to ring the bell.** Talk to Tova in the square with **F** while both towers are active. Ringing the bell draws two garrisons into an optional defense. Victory halves the towers’ rate of fire. Continue to the siege council for the assault on the citadel.
 
-**When help is delayed.** The watch, captains, endangered towns, blocked roads and assigned troops stay protected. If everyone rode out, new recruits first rebuild the watch. If you chose companions only or kept your troops home, **Tab** offers a one-time request when eligible. A trip can finish without receiving help.
+**When help is delayed.** The watch, captains, endangered towns, blocked roads and assigned troops stay protected. If everyone rode out, new recruits first rebuild the watch. If you chose companions only or kept your troops home, **L** offers a one-time request when eligible. A trip can finish without receiving help.
 
 **Recovery.** Save with **Esc → Save & leave**, including on the road. If you retreat or lose after opening the supply road, your next expedition regroups in liberated Frosthaven. The upper fortress resets. Casualties remain, and soldiers still on the road stay on the home roster. The return report includes the relief that arrived and new districts built by Ashwick’s successor.
 
@@ -116,7 +139,7 @@ Leo wants to lead an expedition and come back to a kingdom that grew in his abse
 
 1. **Decide who goes.** In Solo, open **P** after coronation and track **Beyond the Mountain Pass**. Approach the gate on foot and press **F**. At the checkpoint, **1** takes Mara and nearby troops while Aldric teaches in Ashwick. **2** takes nearby companions. **3** brings available guards and captains too. An absent captain’s lessons pause. Assigned squads keep their orders.
 2. **Fight alongside them.** Move with **WASD**, attack with **J**, guard with **K** and dash with **Space**. Use **1 / 2 / 3** for Follow, Hold and Charge. Free Tova’s smiths for stronger attacks and healing when a tower falls. The original climb required both towers to fall. New expeditions use the siege above. Guard just before the Forgemaster’s hammer lands to expose the core for your soldiers.
-3. **Check on home.** Press **Tab** for dispatches. The [expedition](src/game/mountainPass.ts) advances the home calendar and [town life](src/game/frontier.ts) at half speed. Residents work, pupils learn and recruits train. Overworld armies and battles wait. The checkpoint starts close to two milestones so you can see Aldric expand Ashwick’s lodge and Robin open Redwake’s gate watch in one trip. Ordinary campaigns use the progress you left behind.
+3. **Check on home.** Press **L** for dispatches. The [expedition](src/game/mountainPass.ts) advances the home calendar and [town life](src/game/frontier.ts) at half speed. Residents work, pupils learn and recruits train. Overworld armies and battles wait. The checkpoint starts close to two milestones so you can see Aldric expand Ashwick’s lodge and Robin open Redwake’s gate watch in one trip. Ordinary campaigns use the progress you left behind.
 4. **Return with consequences.** Compare each town with the day you left. Wounds and ordinary soldiers’ deaths carry over. Companions survive defeat. Victory earns **Forgeheart**. The next attack releases a shockwave and a perfect guard recharges it. Pick one town for a permanent ancient forge. Up to two guards get armor immediately and every other regular recruit there trains as armored infantry. If you freed Tova, meet her at the forge with **F**.
 
 **Recovery.** Use **Esc → Save & leave** to resume in the pass. **Withdraw** or defeat returns the survivors to the gate. The defenders regroup for your next attempt. After you place the forge, the journal points to it and the expedition is complete.
@@ -159,7 +182,6 @@ Leo wants to return to the same kingdom across sessions. [Campaign saves](src/ga
 
 The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and now sits at 8.8. The following steps remain proposals, with a playtest between them.
 
-- **8.6 · Beneath the Mountain** — Explore an underground foundry with companions while a captain leads the army above. Test discoveries that change the siege and how Forgeheart awakens.
 - **8.7 · A Worthy Adversary** — Give Skadi a regional army, moving supply lines and reactions to the player’s choices. Test whether losses in the valley change the final assault.
 - **8.8 · A New Frontier** — Explore permanent travel, trade and migration with the mountains after victory. Connect the region to the open **7.3 · The people who made history** proposal for veterans, leadership and residents who move between towns.
 

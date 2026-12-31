@@ -42,7 +42,7 @@ export class Roadfolk {
   private partners=new WeakMap<Mob,{person:Traveller;at:number}>()
   private plunder=0
   private heardDrums=false
-  private fellowship:Fellowship
+  readonly fellowship:Fellowship
   private scout?:Mob
   rescued=false
   constructor(private b:Basin,private frontier:Frontier,private flight:FrontierWagon,along:number) {

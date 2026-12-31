@@ -7,7 +7,7 @@ import {trunk} from './kingsRoad'
 import {wildPlaces} from './wilderness'
 
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
-const passStarts=['pass','frosthaven','letters','frozen','explore'] as const
+const passStarts=['pass','frosthaven','letters','frozen','explore','beneath'] as const
 export const startsPass=(trial:string):trial is typeof passStarts[number]=>passStarts.some(t=>t===trial)
 export const townStarts=['aldric','ashwick','homecoming','settlements','apprentices','connected',...passStarts] as const
 export type TownStart=typeof townStarts[number]

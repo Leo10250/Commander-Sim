@@ -10,12 +10,12 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.5 · A Land Worth Exploring.** Ride into the mountains with a mostly blank map. Follow the road to Frosthaven or see what lies beyond it. People you meet can change the siege.
+**Chapter III · The Age of Exploration — Experiment 8.6 · Beneath the Mountain.** Descend into Ember Mine with companions. Leave a captain in command above and watch both fights change the siege.
 
-- **Leo’s feedback** — A three-minute crossing feels too short. Give me reasons to explore without slowing down the army.
-- **Try it** — Run `npm run kingdom` and start [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore). Press **F → 1** at the gate. Look for signs, tracks and lights. Use **F** to talk or investigate, then **F** to act or **Esc** to leave. In Solo, track **Beyond the Mountain Pass** after coronation and start a new crossing.
-- **Find your way** — Press **M** to open the map. From there **N** opens field notes and **G** toggles the main guide arrow. You can follow a rumor or leave it for later. **Tab** still opens news from home.
-- **Open question** — What caught your eye first? Did something you found change how you approached the citadel?
+- **Leo’s feedback** — Crossing the pass felt like switching games. The hero, followers, combat strip and army controls should feel familiar. A chosen siege plan should stay visible.
+- **Try it** — Run `npm run kingdom` and open [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath). Press **F → 1** at the gate, then **F** at the mine. Choose **1** to bring Aldric and Mara, or leave one in command. In Solo, liberate Frosthaven and secure Ember Mine before sounding the siege horn.
+- **Lead both groups** — **Tab** opens Command. Underground, **1 / 2 / 3** direct your companions. The captain handles the surface until you return. **M** shows the local map or lets you review the current siege plan above. **L** opens letters and relief. **Esc → Save & leave** keeps both fronts.
+- **Open question** — When you come back up, can you tell what your captain accomplished and what your companions made possible?
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
 

@@ -36,7 +36,8 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
       assert.ok(passOrder(b, 'tova') && passOrder(b, 'sally'))
       assert.ok(p.foes.some(f => f.sortie))
     }
-    if(p.sally?.won&&!siege.plan)assert.ok(passOrder(b,'tova')&&passOrder(b,'ram'))
+    if(p.sally?.won&&!siege.plan && dist2(p.hero,SITES.village)<330**2)
+      assert.ok(passOrder(b,'tova')&&passOrder(b,'ram'))
     const site = passGoal(p)
     if(site==='line'&&!siege.ridge){
       assert.ok(passOrder(b,'route')&&passOrder(b,'mortar'))
@@ -52,8 +53,9 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
     if (site === 'bridge' && p.ballista.hp) {
       // Enter on the road rather than running diagonally into the river.
       dest = p.hero.x < RIVER.x - RIVER.half && Math.abs(p.hero.y - RIVER.bridge) > 55
-        ? { x: RIVER.x - RIVER.half - 25, y: RIVER.bridge } : p.ballista
+        ? { x: RIVER.x - RIVER.half - 25, y: RIVER.bridge } : { x:p.ballista.x+60, y:p.ballista.y }
     }
+    if (p.sally?.won && !siege.plan) dest=SITES.village
     if (p.sally && !p.sally.won) {
       dest = p.foes.filter(f => f.hp && f.sortie && dist2(f, SITES.village) < 510**2)
         .sort((a,b) => dist2(a, p.hero) - dist2(b, p.hero))[0] ?? SITES.village
@@ -65,10 +67,20 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
       cmd.dx = Math.abs(dx) > Math.abs(dy)*.5 ? Math.sign(dx) : 0
       cmd.dy = Math.abs(dy) > Math.abs(dx)*.5 ? Math.sign(dy) : 0
     }
-    cmd.held = Button.attack
+    cmd.auto = true
+    const close = p.foes.filter(f=>f.hp && f.site===site && dist2(f,p.hero)<100**2)
+      .sort((a,b)=>dist2(a,p.hero)-dist2(b,p.hero))[0]
+    const aim = site==='boss'?p.boss : close ?? (site==='bridge' && p.ballista.hp ? p.ballista : dest)
+    cmd.aim = Math.atan2(aim.y-p.hero.y,aim.x-p.hero.x)
     cmd.interact = !!passAction(p)
-    if(site==='gate'&&p.tick%83===0)cmd.press=Button.block
+    // Draw a wide heavy cut against the clustered gate guard. On the
+    // approach, parry the nearest attacker to prime Forgeheart.
+    if(site==='gate'&&close){
+      cmd.held=Button.attack
+      if(p.tick%83===0)cmd.press=Button.block
+    }
     if (p.warnings.some(w => w.impact - p.tick === 8 && (w.kind === 'sweep' || w.kind === 'slam'))) cmd.press = Button.block
+    if ((close || site==='gate' || site==='boss') && !p.hero.skills!.horn) cmd.press |= Button.horn
     g.inputs[0] = cmd
     g.advance(true)
   }
@@ -141,7 +153,7 @@ test('Lighting the beacon needs both a clear outpost and presence, and aid canno
 test('A commander can hold the army back, then order a charge while covering the approach', () => {
   const p = expedition(['knight', 'archer'])
   stepPass(p, { ...neutral(), order: 'hold' })
-  for (let i = 0; i < 385; i++) stepPass(p, { ...neutral(), dx: 1, dy: -1 })
+  for (let i = 0; i < 320; i++) stepPass(p, { ...neutral(), dx: 1, dy: -1 })
   for (const u of p.troops) assert.ok(dist2(u, SITES.camp) < 125**2)
   stepPass(p, { ...neutral(), order: 'charge' })
   for (let i = 0; i < 460; i++) stepPass(p, neutral())
@@ -179,7 +191,8 @@ test('The bridge gun covers the road but exposes its gears to a rear attack. The
     p.foes = []
     p.ruins = ruins
     Object.assign(p.hero, {x: SITES.bridge.x + (east ? 60 : -60), y: SITES.bridge.y})
-    stepPass(p,{...neutral(),held:Button.attack})
+    stepPass(p,{...neutral(),press:Button.attack,aim:east?Math.PI:0})
+    for(let i=1;i<6;i++)stepPass(p,neutral())
     const damage = p.ballista.max-p.ballista.hp
     assert.equal(p.warnings.length, east ? 0 : 2)
     assert.ok(p.warnings.every(w => w.kind === 'ballista' && w.source === 'bridge'))

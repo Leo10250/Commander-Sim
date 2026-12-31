@@ -65,7 +65,17 @@ function scene(mode:WorldTrial){
       g.restore()
     }
     g.save()
-    if(mode==='frozen'){
+    if(mode==='beneath'){
+      g.translate(226,13)
+      g.scale(4,4)
+      stamp(g,[
+        '.........###.........','.......##yyy##.......','.....##yyoaoyy##.....','...##yoaawwwaaoy##...',
+        '..#mmmmmmywymmmmmm#..','..#kyyk#######kyyk#..','..#yao#...y...#oay#..','..#mmm#..ywy..#mmm#..',
+        '..#dkd#.ywowy.#dkd#..','..#ymy#.yoooy.#ymy#..','..#dkd#..yyy..#dkd#..','..#dkd#...y...#dkd#..',
+        '..#omo#.......#omo#..','..#yoy#..aaa..#yoy#..','..#yoy#.ayoya.#yoy#..','.##mmm#ayowoya#mmm##.',
+        '.#dddk#########kddd#.','#####################'
+      ],0,0,{'#':ink,d:'#33416b',k:'#21182e',m:'#8395af',w:light,y:'#ffc051',o:'#f8611c',a:'#ac302b','.':'#241930'})
+    }else if(mode==='frozen'){
       oval(g,'#32436f66',286,82,64,7)
       g.translate(286,82)
       g.scale(2,2)
@@ -283,8 +293,9 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    beneath:[say('Beneath the Mountain','群山之下'),say('Press F → 1 at the pass to join Aldric and Mara at Ember Mine. Press F again to choose who guards the entrance while you explore below. Tab opens Command on either side.','在山门按 F → 1 与奥尔德里克和玛拉前往余烬矿场。再按 F 决定谁率军守住矿口，谁陪你深入地下。地上地下都可以按 Tab 指挥。')],
     explore:[say('A Land Worth Exploring','自由探索山隘'),say('At the gate press F → 1 to lead your troops into the pass. Watch for landmarks beyond the road. If one catches your eye, take a detour. Press M to check your map.','在山门按 F → 1 率军进入山隘。留意大路两旁的地标，看见好奇的地方就去探一探。按 M 查看地图。')],
-    letters:[say('The Kingdom Behind You','身后的王国'),say('At the gate press F → 1 to leave Aldric in Ashwick and Mara in Redwake. Lead your soldiers into the pass. Press Tab to read how your captains handled trouble back home.','在山门按 F → 1，让奥尔德里克留守灰木村，玛拉留守赤帆营。率军越过山隘，按 Tab 读家书，看看两位队长如何应对家乡的难题。')],
+    letters:[say('The Kingdom Behind You','身后的王国'),say('At the gate press F → 1 to leave Aldric in Ashwick and Mara in Redwake. Lead your soldiers into the pass. Press L to read how your captains handled trouble back home.','在山门按 F → 1，让奥尔德里克留守灰木村，玛拉留守赤帆营。率军越过山隘，按 L 读家书，看看两位队长如何应对家乡的难题。')],
     frozen:[say('The Frozen Citadel','冰封要塞'),say('At the gate press F → 1 to march into liberated Frosthaven. Speak to Tova with F to prepare the siege. Lead your army north and awaken Forgeheart.','在山门按 F → 1 率军进入已解放的霜港村。按 F 与托瓦商议攻城计划，挥师北上，唤醒熔炉之心。')],
     pass:[say('Beyond the Mountain Pass','越过山隘'),say('A light burns in the abandoned fortress. Press F at the gate to choose who comes with you. Aldric can guard Ashwick while you face the Last Forgemaster and bring home the secrets of his forge.','废弃堡垒中亮起了火光。在山隘按 F 选择远征队。你可以让奥尔德里克留守灰木村，率军迎战最后的铸造大师，带回失传的远古锻造术。')],
     frosthaven:[say('The Liberation of Frosthaven','解放霜港村'),say('The smiths are prisoners. Press F at the gate and take nearby troops. Secure the bridge and free Frosthaven so Aldric can send soldiers and medicine from Ashwick.','铁匠们被俘了。在山门按 F 带上身边部队，夺回大桥，解放霜港村。奥尔德里克会从灰木村派出援军和药车。')],

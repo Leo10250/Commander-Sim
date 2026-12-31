@@ -48,7 +48,10 @@ import { growthStatus } from './growth'
 import './growth.css'
 import { SkillBar,skillMarkup } from './skills'
 import { CombatPortrait, portraitMarkup } from './combatPortrait'
+import { below } from '../game/foundry'
+import { expeditionView } from './passActor'
 import '../combat.css'
+import './passHotbar.css'
 import { icon } from './icons'
 import { song } from './citadelText'
 import { tactics } from '../tactics'
@@ -87,7 +90,12 @@ export class Hud {
     )
     const observer = new ResizeObserver(() => {
       if (this.maskObserver !== observer) return
-      this.masks = Array.from(panels, el => el.getBoundingClientRect()).filter(r => r.width && r.height)
+      this.masks = Array.from(panels, el => {
+        const box=el.getBoundingClientRect()
+        if(box.height && el.classList.contains('fighter'))
+          this.root.parentElement?.style.setProperty('--fighter-top',Math.ceil(innerHeight-box.top)+'px')
+        return box
+      }).filter(r => r.width && r.height)
     })
     this.maskObserver = observer
     observer.observe(this.root)
@@ -259,11 +267,14 @@ export class Hud {
     let homeDanger = false
     this.update = (f, ping, auto) => {
       this.armory?.update(f)
-      const h = f.heroes[me],
+      const pass = !me ? f.basin?.journey?.pass : undefined
+      const expedition = pass && (below(pass) ?? pass.expedition)
+      const combat = expedition ? expeditionView(f,expedition) : f
+      const h = combat.heroes[me],
         enemy = foe(me)
       const waiting = h.act === 'dead' && h.back > 0
-      const max = h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : maxHealth(h)
-      const energy = maxStamina(h)
+      const max = expedition?.hero.max ?? (h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : maxHealth(h))
+      const energy = expedition?.hero.cap ?? maxStamina(h)
       const view = f.basin,
         local = view?.teams[me]
       text(timer, battleClock(f))
@@ -352,9 +363,9 @@ export class Hud {
         text(pinName, local.pin ? t('unpin') : t('pin'))
         parties?.update(f,me)
       }
-      portrait?.update(f, me, auto)
+      portrait?.update(combat, me, auto)
       const walker=view?.journey?.walking
-      const ship=walker?.aboard?walker:undefined
+      const ship=!expedition&&walker?.aboard?walker:undefined
       deck.hidden=!ship
       const growing = local?.adventurer && !ship && !h.back && h.slot < 0
       if (growing && player.dataset.vitals !== String(local.mastery)) {
@@ -385,9 +396,9 @@ export class Hud {
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
       this.supply?.update(f)
-      this.skills?.update(f)
+      this.skills?.update(combat,expedition)
       const dragon=f.basin?.journey?.dragon
-      const flying=!!dragon?.mounted
+      const flying=!expedition&&!!dragon?.mounted
       ride.hidden=!!ship || !h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown'
       wing.hidden=!flying
       if(!ride.hidden)text(rideText,flying?say('Land','落地'):say('Ride','骑乘'))

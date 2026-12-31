@@ -35,7 +35,6 @@ import type { Command } from './command'
 import { drawStorm } from './stormBanner'
 import {library} from './library'
 import { dusk, Weather } from './weather'
-import { giantScale, callerScale } from './dreadArt'
 import { Application, Container, Sprite, Texture } from 'pixi.js'
 import {
   CAMPS,
@@ -59,10 +58,10 @@ import {
 import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './art'
 import { focusStrength } from './battleGuide'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
-import { basinAtlas } from './basinArt'
-import { castPose, divingFigures, gait } from './fieldPose'
-import { BUILDINGS, TYPES } from '../game/content'
-import { activeTechnique, canBuild, choices, contain, wallOffsets } from '../game/map'
+import { basinAtlas, figureScale, mountedDragon } from './basinArt'
+import { campaignScale, castPose, commanderPose, divingFigures, gait, troopPose } from './fieldPose'
+import { BUILDINGS } from '../game/content'
+import { canBuild, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
 import { LegendMoments } from './legendMoments'
@@ -87,31 +86,6 @@ function guardBadge(side: Side) {
   const badge = Texture.from(g.canvas)
   badge.source.scaleMode = 'nearest'
   return badge
-}
-
-function pose(h: Fighter, now: number): Pose {
-  switch (h.act) {
-    case 'stagger':
-      return 'recoil'
-    case 'block':
-      return 'guard'
-    case 'bash':
-      return h.back && h.kind && TYPES[h.kind].attack !== 'melee' ? 'guard' : 'bash'
-    case 'windup':
-      return 'lift'
-    case 'dash':
-      return 'sprint'
-    case 'heavy':
-      return h.time < (h.wind ?? 0.47) ? 'lift' : h.weapon!=='bow' && h.time<(h.wind??.47)+.12?'cut':'follow'
-    case 'light':
-      if(h.time < (h.wind ?? .1))return 'lift'
-      if(h.weapon==='bow'||(h.kind&&TYPES[h.kind].attack!=='melee'))return 'follow'
-      return h.time < (h.wind ?? .1) + .13 ? 'cut' : 'follow'
-    case 'rush':
-      return h.time < 0.68 ? 'guard' : 'cut'
-    default:
-      return !h.moving ? 'idle' : now % 260 < 130 ? 'walk' : 'stride'
-  }
 }
 
 export class World {
@@ -155,6 +129,7 @@ export class World {
   private side: Side = 0
   private scale = 1
   private zoom = 1
+  private zoomTime = 0
   private targetZoom = 1
   private width = 0
   private height = 0
@@ -220,7 +195,7 @@ export class World {
   reset(side: Side, duel: boolean) {
     if(duel){resetLandscape();this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
-    this.at = this.last = this.animation = 0
+    this.at = this.last = this.animation = this.zoomTime = 0
     this.effects.clear()
     this.legends.clear()
     this.hitArt.clear()
@@ -250,6 +225,14 @@ export class World {
 
   zoomBy(amount: number) {
     this.targetZoom = clamp(this.targetZoom * Math.exp(amount), 0.58, 1.88)
+  }
+
+  // Only one map paints at a time. Advance the same camera setting on both.
+  zoomAt(now:number) {
+    const dt = clamp((now - this.zoomTime) / 1000, 0, .06)
+    this.zoomTime = now
+    this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-dt * 20))
+    return this.zoom
   }
 
   point(x: number, y: number) {
@@ -338,7 +321,6 @@ export class World {
     const box = bounds(duel)
     p.x = clamp(p.x, box.x, box.right)
     p.y = clamp(p.y, box.y, box.bottom)
-    this.zoom += (this.targetZoom - this.zoom) * (1 - Math.exp(-dt * 20))
     // The live overview exposes a clipped window on these same canvases.
     // Keep the controlled body in its centre, without touching saved zoom.
     if (inset) {
@@ -348,10 +330,10 @@ export class World {
       return
     }
     // Equal maximum view area on wide and tall screens.
-    const windowScale = f.basin?.ford ? Math.min(this.width/1360,this.height/770) :
-      Math.max(this.width / (duel ? 814 : 1220), this.height / (duel ? 535 : 790))
+    const windowScale = f.basin?.ford ? Math.min(this.width/1360,this.height/770)*this.zoom :
+      duel ? Math.max(this.width/814,this.height/535)*this.zoom : campaignScale(this.width,this.height,this.zoom)
     this.scale = Math.max(
-      windowScale * this.zoom,
+      windowScale,
       this.width / (box.right - box.x + 240),
       this.height / ((box.bottom - box.y) * TILT + 220),
     )
@@ -382,6 +364,7 @@ export class World {
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
     const dt = clamp((now - this.last) / 1000, 0, 0.06)
+    this.zoomAt(now)
     const offset = clamp(now - this.at, -12, 45)
     const age = Math.max(0, now - this.at)
     // The worker sends fewer snapshots than the display paints. Correct
@@ -636,9 +619,7 @@ export class World {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
       const queen = wild && gear==='drake' && 'id' in at && typeof at.id==='number' && matriarch(at.id)
-      const size = queen ? 1.94 : gear==='colossus' ? giantScale : gear==='caller' ? callerScale
-        : gear==='dragon' || gear==='mountedDragon' ? 1.34 : gear==='drake' || gear==='zombie' ? 1.16
-        : gear==='fireDrake' ? .9 : gear==='scout' ? .85 : f.size ? 1 : 1.24
+      const size = queen ? 1.94 : figureScale(gear,!f.size)
       const unitScale = z * size
       const extent = 36*unitScale
       if (x < -extent || y < -extent || x > this.width + extent || y > this.height + 54*unitScale) return
@@ -700,15 +681,9 @@ export class World {
         const kind = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
         const frame = gait(kind,i+s*13,clock,!!u.moving,reduced)
         const action = motion?.pose ?? (raised ? 'lift' : casting && castPose(casting))
-        const state:Pose = action ?? (u.swing > 0 ? u.swing > .11 ? 'cut' : 'follow'
-          : u.moving && !reduced ? (frame < 4 ? 'walk' : 'stride') : 'idle')
+        const state:Pose = action ?? troopPose(u.swing,!!u.moving&&!reduced,frame)
         const tech = f.basin?.teams[s]
-        const mounted =
-          u.kind === 'dragon' &&
-          tech?.phase === 3 &&
-          tech.path === 'mythic' &&
-          activeTechnique(f.basin!,s) === 'industry' &&
-          tech.assetSlot !== i
+        const mounted = mountedDragon(u.kind,i,tech)
         if(tech?.major===i){
           // Keep both majors above common ranks, below the two players.
           const pose=tech.majorState.mode==='exposed'?'recoil':state
@@ -823,7 +798,7 @@ export class World {
       const h = heroes[s]
       const lock = this.locks[s]
       const state = lock ? lock.state === 'preparing' ? 'lift' : 'recoil' :
-        h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':pose(h, now)
+        h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':commanderPose(h, now)
       if (h.hp && !(s===0 && (f.basin?.journey?.dragon.mounted || f.basin?.journey?.walking?.aboard)))
         show(
           h,

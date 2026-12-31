@@ -4,7 +4,7 @@ import { SITES,type PassSite } from './passRegion'
 import type { PassActor,PassBattle,PassFoe,PassHero,PassTroop } from './passBattle'
 
 export type SiegePlan='ram'|'mortar'|'assault'
-export type ExpeditionWorks={ mine:boolean; ridge:boolean; plan?:SiegePlan; built?:'ram'|'mortar' }
+export type ExpeditionWorks={ mine:boolean; ridge:boolean; plan?:SiegePlan; built?:'ram'|'mortar'; ember?:true }
 export type Siege=ExpeditionWorks & {
   gate:PassActor
   engine?:PassActor & {kind:'ram'|'mortar'}
@@ -33,7 +33,7 @@ function pulse(p:PassBattle,at:Vec,kind:'nova'|'breach'|'blast',radius:number){
   p.effects.push({kind,x:at.x,y:at.y,to:{x:at.x,y:at.y},radius,enemy:false,at:p.tick,until:p.tick+(kind==='breach'?74:37)})
 }
 
-function awaken(p:PassBattle,stage:1|2|3){
+export function awaken(p:PassBattle,stage:1|2|3){
   const s=p.siege!
   if(s.heart>=stage)return
   s.heart=stage
@@ -99,6 +99,7 @@ export function muster(p:PassBattle){
   // engine's projectiles, fallen invaders or a duplicated militia.
   if(s.plan)planSiege(p,s.plan)
   if(s.built)engine(p,s.built,SITES.village)
+  if(s.ember)awaken(p,3)
   p.boss.max=p.boss.hp=21600
 }
 
@@ -175,6 +176,7 @@ export function siegeKill(p:PassBattle,f:PassActor){
   if('marshal' in f&&f.marshal){
     s.fallen=p.tick
     awaken(p,3)
+    s.charged=true
     for(const u of [p.hero,...p.troops])if(u.hp)u.hp=Math.min(u.max,u.hp+Math.ceil(.35*u.max))
     pulse(p,f,'breach',190)
   }else if(s.heart&&!s.charged&&s.fired!==p.tick)s.embers=Math.min(heartCost(s),s.embers+1)

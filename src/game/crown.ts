@@ -22,11 +22,9 @@ export function bladeFan(v: Volley) {
   })
 }
 
-export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
-  const s = h.side, crown = b.teams[s].crown
-  if (!crown || !h.hp || h.back) return
+export function bladeVolley(crown:Crown, h:Vec & {dir:number}, heavy:boolean, tick:number, blocked?:(p:Vec)=>boolean) {
   const { x, y, dir } = h
-  const volley: Volley = { x, y, dir, blades: crown.blades, heavy, at: b.game.tick, hits: [] }
+  const volley: Volley = { x, y, dir, blades: crown.blades, heavy, at: tick, hits: [] }
   crown.volley = volley
   const fan = bladeFan(volley)
   const power = (heavy ? 245 : 86) + (crown.blades - 3) * 12
@@ -34,10 +32,17 @@ export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
   // and the enemy commander keep their own armor and death rules.
   const hit = (p: Vec & { hp: number }) => {
     if (!p.hp || dist2(h, p) > BLADE_REACH ** 2 ||
-        !fan.some(end => segment(p, h, end, heavy ? 46 : 21)) || b.fight.blocked(h, p, s)) return false
+        !fan.some(end => segment(p, h, end, heavy ? 46 : 21)) || blocked?.(p)) return false
     if (volley.hits.length < 10) volley.hits.push({ x: p.x, y: p.y })
     return true
   }
+  return {hit,power}
+}
+
+export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
+  const s = h.side, crown = b.teams[s].crown
+  if (!crown || !h.hp || h.back) return
+  const {hit,power} = bladeVolley(crown,h,heavy,b.game.tick,p=>b.fight.blocked(h,p,s))
   for (const m of b.creatures) if (hit(m)) {
     const before = m.hp
     if (b.wild.damage(m, power, s, heavy, true)) h.kills++

@@ -129,15 +129,15 @@ export function bladeBeacon(g: Brush, equipped: boolean, clock: number, z: numbe
   g.fillText(text, 0, 4)
 }
 
-function trails(g: Brush, v: NonNullable<Crown['volley']>, t: number, reduced: boolean) {
+function trails(g: Brush, v: NonNullable<Crown['volley']>, t: number, reduced: boolean, tilt: number) {
   const fan = bladeFan(v)
   const front = reduced ? .9 : 1 - (1 - Math.min(1, t * 1.5)) ** 3
   const fade = Math.min(1, 2 * (1 - t))
   const color = v.heavy ? gold : ice
   g.save()
-  g.translate(v.x, v.y * TILT - 12)
+  g.translate(v.x, v.y * tilt - 12)
   for (const [i, end] of fan.entries()) {
-    const dx = end.x - v.x, dy = (end.y - v.y) * TILT
+    const dx = end.x - v.x, dy = (end.y - v.y) * tilt
     const angle = Math.atan2(dy, dx), d = front * Math.hypot(dx, dy)
     g.save()
     g.rotate(angle)
@@ -165,19 +165,19 @@ function trails(g: Brush, v: NonNullable<Crown['volley']>, t: number, reduced: b
   for (const p of v.hits) {
     if (dist2(v, p) > (front * BLADE_REACH + 22) ** 2) continue
     g.globalAlpha = fade
-    glint(g, p.x - v.x, (p.y - v.y) * TILT, 8 + 12 * fade)
+    glint(g, p.x - v.x, (p.y - v.y) * tilt, 8 + 12 * fade)
   }
   g.restore()
 }
 
-export function crownEffects(g: Brush, h: Fighter, crown: Crown, tick: number, z: number, reduced: boolean) {
+export function crownEffects(g: Brush, h: Fighter, crown: Crown, tick: number, z: number, reduced: boolean, tilt = TILT) {
   const age = tick - crown.at, clock = reduced ? 0 : tick / 60
   const v = crown.volley
   const t = v ? (tick - v.at) / (v.heavy ? 28 : 17) : 1
-  if (v && t < 1) trails(g, v, t, reduced)
+  if (v && t < 1) trails(g, v, t, reduced, tilt)
   if (!h.hp || h.back) return
   g.save()
-  g.translate(h.x, h.y * TILT)
+  g.translate(h.x, h.y * tilt)
   const acquiring = !reduced && age < 54 && dist2(h, crown) < 510 ** 2
   const radius = 45 + 2 * crown.blades
   const charged = h.act === 'heavy' && h.time < .47
@@ -193,10 +193,10 @@ export function crownEffects(g: Brush, h: Fighter, crown: Crown, tick: number, z
       const t = u*u*(3 - 2*u)
       const leap = Math.sin(Math.PI * u)
       x += (crown.x - h.x + p.x - x) * (1 - t) + leap * (i%3-1) * 16
-      y += ((crown.y - h.y) * TILT + p.y - y) * (1 - t) - leap * 96
+      y += ((crown.y - h.y) * tilt + p.y - y) * (1 - t) - leap * 96
       angle += (p.angle - angle) * (1-t) + (u === 0 ? Math.sin(age * 1.33) * .09 : 0)
       scale += .32 * (1-t) + .35 * leap
-      if (u > 0 && u < .35) glint(g, crown.x-h.x+p.x, (crown.y-h.y)*TILT+p.y+12, 17*(1-u/.35))
+      if (u > 0 && u < .35) glint(g, crown.x-h.x+p.x, (crown.y-h.y)*tilt+p.y+12, 17*(1-u/.35))
     }
     g.globalAlpha = reduced ? 1 : clamp(t * 2 - .85, 0, 1)
     sword(g, x, y, scale, angle)

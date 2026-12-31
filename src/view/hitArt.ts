@@ -9,7 +9,7 @@ const ink='#201628'
 
 // A short visual follow-through at the feet never changes the collision
 // origin, facing or reach. Use the same strike clock that deals the hit.
-export function bodyMotion(h:Fighter, sprite:Sprite, z:number, ahead:number) {
+export function bodyMotion(h:Fighter, sprite:Pick<Sprite,'x'|'y'|'rotation'>, z:number, ahead:number) {
   if(h.back || (h.act!=='light' && h.act!=='heavy' && h.act!=='windup'))return
   const bow=h.weapon==='bow', heavy=h.act==='heavy', side=Math.cos(h.dir)<0?-1:1
   const t=h.time+ahead

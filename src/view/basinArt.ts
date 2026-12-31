@@ -9,7 +9,7 @@ import { machineArt } from './machineArt'
 import { beastArt } from './beastArt'
 import { footArt } from './footArt'
 import { armor, barding, fittings, uniform } from './regalia'
-import { caller, colossus } from './dreadArt'
+import { caller, callerScale, colossus, giantScale } from './dreadArt'
 import { legendaryBody, legendMantle, materials } from './legendArt'
 import { canvas, colors, darks, drawKnight, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 
@@ -17,6 +17,17 @@ type Variant = 'mountedDragon' | 'warDrummer' | 'raiderBow'
 export type Figure = Kind | Creature | Weapon | Variant
 const ink = '#171835'
 const size = 72
+
+export function figureScale(id?:Figure,duel=false) {
+  return id==='colossus' ? giantScale : id==='caller' ? callerScale
+    : id==='dragon' || id==='mountedDragon' ? 1.34 : id==='drake' || id==='zombie' ? 1.16
+    : id==='fireDrake' ? .9 : id==='scout' ? .85 : duel ? 1.24 : 1
+}
+
+export function mountedDragon(kind:Kind|undefined,slot:number,team?:Partial<Pick<TeamView,'phase'|'path'|'secondary'|'assetSlot'>>) {
+  return kind==='dragon' && team?.phase===3 && team.path==='mythic' && team.secondary==='industry' && team.assetSlot!==slot
+}
+
 export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:Attire,worn?:Worn,frame=0) {
   const c = neutral ? '#b856d3' : colors[s],
     d = neutral ? '#593778' : darks[s],
@@ -89,6 +100,18 @@ export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean,
   dress()
 }
 
+// Reuse the same one-pixel rim for the commander's atlas and the pass canvas.
+export function outlined(g:Brush,body:Brush,rim:Brush){
+  const {width,height}=body.canvas
+  rim.clearRect(0,0,width,height)
+  rim.drawImage(body.canvas,0,0)
+  rim.globalCompositeOperation='source-in'
+  rect(rim,'#ffeb83',0,0,width,height)
+  rim.globalCompositeOperation='source-over'
+  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) g.drawImage(rim.canvas,dx-width/2,dy-height*3/4)
+  g.drawImage(body.canvas,-width/2,-height*3/4)
+}
+
 // One shared sheet with lazily materialized poses. Allocate small pages so
 // first load and rematches don't paint a complete atlas for every possible era.
 export function basinAtlas() {
@@ -125,13 +148,7 @@ export function basinAtlas() {
       body.translate(tile/2,tile*3/4)
       sprite(body,id,side,pose,hero,neutral,era,team,worn,frame)
       body.restore()
-      rim.clearRect(0,0,tile,tile)
-      rim.drawImage(body.canvas,0,0)
-      rim.globalCompositeOperation='source-in'
-      rect(rim,'#ffeb83',0,0,tile,tile)
-      rim.globalCompositeOperation='source-over'
-      for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) sheet.drawImage(rim.canvas,dx-tile/2,dy-tile*3/4)
-      sheet.drawImage(body.canvas,-tile/2,-tile*3/4)
+      outlined(sheet,body,rim)
     } else sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame)
     sheet.restore()
     base.source.update()

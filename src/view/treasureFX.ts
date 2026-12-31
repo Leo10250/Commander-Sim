@@ -51,12 +51,12 @@ function unseal(g:Brush,gift:NonNullable<Hoard['latest']>,h:Vec,age:number,reduc
 
 // Each attack is painted from its simulation origin and the actual path
 // or blast radius captured at contact. No fresh targeting in the renderer.
-function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
+function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
   const {id,from,radius:r}=c, color=shine(id), pale=light(id)
   const span=id==='phoenix'||id==='gale'?48:id==='wasp'?14:r>60?31:21
   if(age>=span || age<0)return
   const t=age/span, wave=1-(1-t)**3
-  const points=c.to.map(p=>({x:p.x-from.x,y:(p.y-from.y)*TILT}))
+  const points=c.to.map(p=>({x:p.x-from.x,y:(p.y-from.y)*tilt}))
   g.globalAlpha=unit((1-t)*1.75)
   if(reduced){
     star(g,0,-16,8,color)
@@ -120,8 +120,8 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
     const radius=r*(id==='vortex'?1-.8*wave:.56+.44*wave)
     for(let j=0;j<3;j++){
       const a=t*5+full*j/3
-      g.beginPath();g.ellipse(0,-8,radius,radius*TILT,0,a,a+1.78);beam()
-      star(g,Math.cos(a+1.78)*radius,Math.sin(a+1.78)*radius*TILT-8,8,color)
+      g.beginPath();g.ellipse(0,-8,radius,radius*tilt,0,a,a+1.78);beam()
+      star(g,Math.cos(a+1.78)*radius,Math.sin(a+1.78)*radius*tilt-8,8,color)
     }
     if(id==='harvest')for(const p of points)star(g,p.x*(1-t),p.y*(1-t)-15-30*arch(t),6,color)
   }else if(id==='gale'||id==='phoenix'){
@@ -138,33 +138,33 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
       g.restore()
     }
     if(id==='phoenix'){
-      g.beginPath();g.ellipse(0,0,r*wave,r*TILT*wave,0,0,full);beam()
+      g.beginPath();g.ellipse(0,0,r*wave,r*tilt*wave,0,0,full);beam()
     }
   }else if(id==='wasp'||id==='wisp'||id==='bat'||id==='moth'||id==='magpie'){
     const {x,y}=points[0], amount=id==='bat'?1-wave:wave
-    const dy=y-12+53*TILT
-    g.translate(0,-53*TILT)
+    const dy=y-12+53*tilt
+    g.translate(0,-53*tilt)
     g.beginPath();g.moveTo(x*amount*.6,dy*amount*.6);g.lineTo(x*amount,dy*amount);beam()
     star(g,x*amount,dy*amount,8,color)
     if(id!=='wasp')star(g,x,dy,10*arch(t),pale)
   }else{
     const pulse=r*wave
-    g.beginPath();g.ellipse(0,0,pulse,pulse*TILT,0,0,full);beam()
+    g.beginPath();g.ellipse(0,0,pulse,pulse*tilt,0,0,full);beam()
     if(id==='mooncap'){
       for(let i=0;i<31;i++){
         const a=full*i/31,d=pulse*(i%2?.7:1)
-        star(g,d*Math.cos(a),d*Math.sin(a)*TILT-72*t,4+(i%3),i%3?color:'#c198ff')
+        star(g,d*Math.cos(a),d*Math.sin(a)*tilt-72*t,4+(i%3),i%3?color:'#c198ff')
       }
     }else if(id==='grove'){
       for(const p of points)star(g,p.x,p.y-19-35*t,10,color)
     }else if(id==='drumling'){
       for(let j=1;j<3;j++){
-        g.beginPath();g.ellipse(0,-10*j,pulse*j/3,pulse*j/3*TILT,0,0,full);stroke(2,pale)
+        g.beginPath();g.ellipse(0,-10*j,pulse*j/3,pulse*j/3*tilt,0,0,full);stroke(2,pale)
       }
     }else{
       for(let j=0;j<16;j++){
         const angle=full*j/16+t*.25
-        const x=Math.cos(angle)*pulse,y=Math.sin(angle)*pulse*TILT
+        const x=Math.cos(angle)*pulse,y=Math.sin(angle)*pulse*tilt
         const height=arch(t)*(j%3===0?54:32)
         if(id==='tide'){
           g.beginPath();g.arc(x,y-height*.4,10,angle,angle+3.8);beam()
@@ -183,17 +183,13 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean) {
   }
 }
 
-export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
-  const v=f.basin!.journey!.hoard,h=f.heroes[0],pet=v.worn.familiar
-  if(!v.found.length)return
-  const at=screen(h)
-  g.save()
-  g.imageSmoothingEnabled=false
-  g.translate(at.x,at.y);g.scale(z,z)
+export function gearFX(g:Brush,v:Pick<Hoard,'casts'|'worn'|'spores'>,h:Vec,tick:number,
+  reduced:boolean,tilt:number,petX:number|undefined,visible:(point:Vec)=>boolean){
+  const pet=v.worn.familiar
   if(v.spores){
-    const age=f.tick-v.spores.at
+    const age=tick-v.spores.at
     g.save()
-    g.translate(v.spores.x-h.x,(v.spores.y-h.y)*TILT)
+    g.translate(v.spores.x-h.x,(v.spores.y-h.y)*tilt)
     for(let i=0;i<7;i++){
       const a=i*full/7,u=reduced?1:unit((age-i*2)/20)
       const x=Math.round(67*Math.cos(a)),y=Math.round(49*Math.sin(a))
@@ -208,22 +204,31 @@ export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:
     g.restore()
   }
   for(const c of v.casts) {
-    if(c.id==='phoenix'&&visibility(f,0,c.from)!==2)continue
+    if(c.id==='phoenix'&&!visible(c.from))continue
     g.save()
-    g.translate(c.from.x-h.x,(c.from.y-h.y)*TILT)
-    cast(g,c,f.tick-c.at,reduced)
+    g.translate(c.from.x-h.x,(c.from.y-h.y)*tilt)
+    cast(g,c,tick-c.at,reduced,tilt)
     g.restore()
   }
-  if(pet && h.hp && !h.back && h.slot<0){
-    const beat=reduced?0:f.tick*.21
+  if(pet && petX!==undefined){
+    const beat=reduced?0:tick*.21
     g.save()
-    const team=f.basin!.teams[0]
-    const x=team.asset && team.assetSlot<0 ? -55 : -37
-    g.translate(x+Math.sin(beat*.23)*5,-53*TILT+Math.sin(beat*.5)*4)
+    g.translate(petX+Math.sin(beat*.23)*5,-53*tilt+Math.sin(beat*.5)*4)
     g.scale(1.85,1.85)
     familiar(g,pet,beat)
     g.restore()
   }
+}
+
+export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
+  const v=f.basin!.journey!.hoard,h=f.heroes[0],team=f.basin!.teams[0]
+  if(!v.found.length)return
+  const at=screen(h)
+  g.save()
+  g.imageSmoothingEnabled=false
+  g.translate(at.x,at.y);g.scale(z,z)
+  const petX=h.hp&&!h.back&&h.slot<0?(team.asset&&team.assetSlot<0?-55:-37):undefined
+  gearFX(g,v,h,f.tick,reduced,TILT,petX,p=>visibility(f,0,p)===2)
   if(v.latest)unseal(g,v.latest,h,f.tick-v.latest.at,reduced)
   g.restore()
 }

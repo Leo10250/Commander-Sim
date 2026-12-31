@@ -14,7 +14,7 @@ const badges = {
 
 // Keep the gift visible through promotions. The metal rim and small
 // chevrons identify veterans and captains without another line of text.
-function badge(g: Brush, c: Companion, p: Vec, z: number, now: number, reduced: boolean) {
+export function companionBadge(g: Brush, c: Companion, p: Vec, z: number, now: number, reduced: boolean) {
   const scale = Math.max(1, Math.round(z * 1.3))
   const metal = c.rank === 2 ? '#ffcc51' : '#95cafa'
   const flare = c.promoted ? Math.max(0, 1 - (now - c.promoted) / 90) : 0
@@ -103,7 +103,7 @@ function line(g: Brush, glow: string, width: number) {
   }
 }
 
-function cast(g: Brush, c: Companion, screen: Project, z: number, now: number, reduced: boolean) {
+export function companionCast(g: Brush, c: Companion, screen: Project, z: number, now: number, reduced: boolean) {
   if (!c.cast) return
   const age = now - c.cast.at
   if (age < 0 || age > 45) return
@@ -174,7 +174,7 @@ export function fellowshipArt(g: Brush, f: Frame, screen: Project, z: number, re
     if (p.x < -pad || p.y < -pad || p.x > innerWidth + pad || p.y > innerHeight + pad) continue
     if (z > .68) recovery(g, p, z, c, f.tick, reduced)
     if (!u.hp) continue
-    cast(g, c, screen, z, f.tick, reduced)
-    if (z > .68) badge(g, c, p, z, f.tick, reduced)
+    companionCast(g, c, screen, z, f.tick, reduced)
+    if (z > .68) companionBadge(g, c, p, z, f.tick, reduced)
   }
 }

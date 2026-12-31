@@ -1,17 +1,32 @@
-import type { Vec } from '../game/model'
+import { dist2, isWinding, PARRY, type Frame, type Vec } from '../game/model'
 import type { Worn } from '../game/treasures'
-import { CLINIC_RADIUS, SITES, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
+import { CLINIC_RADIUS, SITES, facingHammer, warningCovers, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
 import { INFIRMARY } from '../game/passRegion'
 import { canvas, rect, oval, stamp, type Brush, type Pose } from './art'
-import { sprite } from './basinArt'
+import { figureScale, mountedDragon, outlined, sprite } from './basinArt'
+import { commanderPose, gait, troopPose } from './fieldPose'
+import { chargeTrail, cleaveArc, commanderPointer, commanderRing } from './fieldMarks'
+import { bodyMotion } from './hitArt'
+import { bashFootprint, readyMarks } from './masteryArt'
+import { oathBadge } from './oathBadge'
+import { companionBadge, companionCast } from './fellowshipArt'
+import { expeditionView } from './passActor'
+import { playerAim } from './playerAim'
+import { gather, weaponArc } from './weaponArc'
+import { rallyBurst } from './supportArt'
 import type { Attire } from './livery'
 import { uniform } from './regalia'
 import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
 import { drawWild, market } from './passWildArt'
+import { passGearFX } from './passGearArt'
+import { crownEffects } from './crown'
+import { carriedRelics } from './forgottenArt'
 import { say } from '../i18n'
 export { drawGate, drawPassForge } from './passTerrain'
+export { campaignScale as passZoom } from './fieldPose'
+export { aura }
 
 type View=Vec & {width:number;height:number}
 const tau=Math.PI*2
@@ -20,6 +35,7 @@ const pieces=new Map<string,HTMLCanvasElement>()
 const flashes=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>()
 let landmark:Brush|undefined
 let village:Brush|undefined
+let rim:Brush|undefined
 
 function circle(g:Brush,p:Vec,r:number,width:number,color:string,from=0,to=tau){
   g.beginPath()
@@ -29,20 +45,51 @@ function circle(g:Brush,p:Vec,r:number,width:number,color:string,from=0,to=tau){
   g.stroke()
 }
 
-function bar(g:Brush,u:PassActor,h:number,enemy:boolean,w=28){
+export function bar(g:Brush,u:PassActor,h:number,enemy:boolean,w=28){
   const x=u.x-w/2, y=u.y-h
   rect(g,ink,x-1,y-1,w+2,6)
   rect(g,'#913345',x,y,w,4)
   rect(g,enemy?'#ff8956':'#43edc8',x,y,Math.ceil(w*u.hp/u.max),4)
 }
 
-function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Attire,worn?:Worn){
+const pointerLift=(zoom:number,team:Attire|undefined,t:number)=>
+  Math.max(26,(team?.legend?45:32)*zoom)+(t?4+2*Math.sin(t*5):3)
+
+export function passMarks(g:Brush,p:PassBattle,f:Frame,reduced:boolean){
+  const view=expeditionView(f,p),b=view.basin!,hero=view.heroes[0]
+  const m=g.getTransform(),z=m.a
+  const {skills,gear}=p.hero
+  if(skills?.crown)crownEffects(g,hero,skills.crown,skills.now,z,reduced,1)
+  if(gear?.relics)carriedRelics(g,{...view,tick:gear.tick},gear.relics,reduced)
+  const x=hero.x*z+m.e,y=hero.y*z+m.f-pointerLift(z,b.teams[0],reduced?0:p.tick/60)
+  const parry=p.warnings.some(w=>parryReady(w,p.tick)&&warningCovers(w,hero)&&facingHammer(p))
+  if(parry)counter(g,p.hero)
+  g.save()
+  g.resetTransform()
+  const screen=(u:Vec)=>({x:u.x*z+m.e,y:u.y*z+m.f})
+  for(const u of p.troops){
+    if(!u.hp||!u.name)continue
+    const c=u.friend??b.frontier?.fellowship?.find(c=>c.index===u.slot)
+    if(!c)continue
+    if(u.friend?.cast)companionCast(g,c,screen,z,p.tick,reduced)
+    if(z>.68)companionBadge(g,c,screen(u),z,f.tick,reduced)
+  }
+  readyMarks(g,b.teams[0],f.tick,hero,view.heroes[1],true,x,y)
+  if(!parry)oathBadge(g,view,x,y,reduced)
+  g.restore()
+}
+
+export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Attire,worn?:Worn,focus?:Vec){
   const enemy='site' in u,hero='weapon' in u
-  const kind=hero?u.weapon:u.kind
-  const phase=Math.floor(t*12+i)%8
-  const pose:Pose=hero&&u.dash?'sprint':hero&&u.guard?'guard':u.swing>5?'cut':u.swing?'follow':
-    u.hurt>=6?'recoil':u.moving?(phase<4?'walk':'stride'):'idle'
+  if(hero)worn=u.gear?.worn??worn
+  const actor=hero&&u.skills?{...u.skills,x:u.x,y:u.y,dir:u.dir,moving:u.moving}:undefined
   const outfit=enemy?undefined:team
+  const kind=hero?u.weapon:mountedDragon(u.kind,i,outfit)?'mountedDragon':u.kind
+  const phase=hero?0:gait(u.kind,i,t*1000,u.moving,!t)
+  const moving=u.moving&&!!t
+  const pose:Pose=actor?commanderPose(actor,t*1000):
+    hero&&u.dash?'sprint':hero&&u.guard?'guard':u.hurt>=6?'recoil':
+    troopPose(u.swing/60,moving,phase)
   const leader=enemy&&u.marshal,local='local' in u&&u.local
   const key=[kind,pose,hero,enemy,leader,local,phase,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
     hero&&outfit?.mastery,hero&&outfit?.plan.armor,hero&&worn?.weapon,hero&&worn?.armor].join('/')
@@ -55,54 +102,98 @@ function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Att
       {k:ink,a:'#30debf',w:'#eaffff'})
     sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase)
     if(leader)marshal(f,pose,phase,true)
-    cell=f.canvas
+    if(hero){
+      const marked=canvas(80,80)
+      marked.translate(40,60)
+      outlined(marked,f,rim??=canvas(80,80))
+      cell=marked.canvas
+    }else cell=f.canvas
     if(pieces.size>720)pieces.clear()
     pieces.set(key,cell)
   }
-  const x=Math.round(u.x),y=Math.round(u.y)
+  const {x,y}=u
   const big=kind==='frostColossus'
-  const scale=big?2.1:hero?2.16:leader?2.02:1.55
+  const scale=figureScale(kind)
+  if(actor){
+    if(actor.act==='heavy'||actor.act==='windup')gather(g,actor,!!actor.crown,!t,1)
+    else if(isWinding(actor)){
+      g.save()
+      const z=g.getTransform().a
+      g.translate(x,y)
+      g.rotate(actor.dir)
+      if(actor.act==='bash')bashFootprint(g,actor.style??'standard',true,z,true)
+      else playerAim(g,actor)
+      g.restore()
+    }
+  }
   g.save()
+  g.imageSmoothingEnabled=false
+  if(focus&&dist2(focus,u)<36**2)g.globalAlpha*=.6
   g.translate(x,y)
+  if(t&&actor){
+    const motion={x:0,y:0,rotation:0}
+    bodyMotion(actor,motion,1,0)
+    g.translate(motion.x,motion.y)
+    g.rotate(motion.rotation)
+  }
   g.scale(Math.cos(u.dir)<0?-scale:scale,scale)
-  if(hero||big||leader||'name' in u&&u.name){
+  if(big||leader){
     oval(g,ink,0,0,15,5)
-    oval(g,hero?'#ffd850':enemy?'#ff5137':'#57edff',0,0,14,4)
+    oval(g,enemy?'#ff5137':'#57edff',0,0,14,4)
     oval(g,'#495571',0,0,12,3)
   }
-  // Forgeheart can hit an entire formation in one frame. Reuse the
-  // brightened sprite instead of running a canvas filter for each body.
-  if(u.hurt>=7){
-    let bright=flashes.get(cell)
-    if(!bright){
+  // Cache the overworld's hit tint for a whole formation struck at once.
+  if(u.hurt>=6){
+    let flash=flashes.get(cell)
+    if(!flash){
       const f=canvas(cell.width,cell.height)
-      f.filter='brightness(1.8)'
       f.drawImage(cell,0,0)
-      bright=f.canvas
-      flashes.set(cell,bright)
+      f.globalCompositeOperation='multiply'
+      rect(f,'#ff9891',0,0,cell.width,cell.height)
+      f.globalCompositeOperation='destination-in'
+      f.drawImage(cell,0,0)
+      flash=f.canvas
+      flashes.set(cell,flash)
     }
-    cell=bright
+    cell=flash
   }
   g.drawImage(cell,-40,-60)
   g.restore()
   if(hero){
+    const m=g.getTransform()
     g.save()
-    g.translate(x,y-74)
-    g.scale(2,2)
-    stamp(g,['###############','.##wwwwwwwww##.','..##yyyyyyy##..','...##yyyyy##...','....##yyy##....','.....##y##.....','......###......'],-7,0,{'#':ink,y:'#ffbf37',w:'#fff49c'})
+    g.translate(x,y)
+    commanderRing(g,m.a)
+    g.resetTransform()
+    const top=pointerLift(m.d,team,t)
+    commanderPointer(g,Math.round(x*m.a+m.e),Math.round(y*m.d+m.f-top))
     g.restore()
-    if(u.guard)circle(g,{x,y:y-22},35,u.parry?7:4,u.parry?'#fff699':'#45dfff',u.dir-1.4,u.dir+1.4)
-  }else if(!leader&&(enemy&&u.site!=='gate'||u.hp<u.max))bar(g,u,big?86:48,enemy,big?48:25)
+    if(u.guard)circle(g,u,23,u.parry?4.5:2.8,u.parry?'#fff8ce':'#91f3ff',u.dir-1.2,u.dir+1.2)
+  }else if(!leader&&(enemy&&u.site!=='gate'||u.hp<u.max)){
+    const tall=big||kind==='cavalry'||kind==='horseBow'||kind==='wolfRider'
+    bar(g,u,tall?45:32,enemy,big?36:22)
+  }
 }
 
-function companion(g:Brush,u:PassTroop){
-  const x=Math.round(u.x),y=Math.round(u.y)-63
-  g.font='800 14px Barlow, sans-serif'
+// Labels stay in screen pixels, as they do on the road. Round the final
+// projection once so camera movement never changes the shape of the text.
+export function companion(g:Brush,u:PassTroop){
+  if(!u.name)return
+  const m=g.getTransform()
+  const x=Math.round(u.x*m.a+m.e)
+  const lift=u.kind==='horseBow'||u.kind==='cavalry'?52:36
+  const y=Math.round((u.y-lift)*m.d+m.f)-(u.hp<u.max?7:0)
+  g.save()
+  g.resetTransform()
+  g.font='800 14px Barlow, "Microsoft YaHei", sans-serif'
   g.textAlign='center'
-  const width=Math.ceil(g.measureText(u.name!).width)+10
-  rect(g,'#101c3bea',x-width/2,y-10,width,19)
-  g.fillStyle='#8bf8ff'
-  g.fillText(u.name!,x,y+4)
+  g.lineWidth=3.5
+  g.lineJoin='round'
+  g.strokeStyle='#10152a'
+  g.strokeText(u.name,x,y)
+  g.fillStyle='#89f5ff'
+  g.fillText(u.name,x,y)
+  g.restore()
 }
 
 // Forge-welded plates, rivets and a brass lip on a chamfered edge.
@@ -211,17 +302,23 @@ export function masterPortrait(g:Brush){
 }
 
 function counter(g:Brush,h:PassHero){
+  const m=g.getTransform()
   g.save()
-  g.translate(Math.round(h.x),Math.round(h.y)-97)
+  g.resetTransform()
+  g.translate(Math.round(h.x*m.a+m.e),Math.round(h.y*m.d+m.f-Math.max(26,45*m.d))-45)
   g.scale(2,2)
   stamp(g,['.###########.','#ddddddddddd#','#dyyyyyyyyyd#','#dyywyyywyyd#','#dyywyywyyyd#','#dyywywyyyyd#','#dyywwyyyyyd#','.dyywywyyyyd.','..dywyywyyd..','...dwyyywd...','....dyyyd....','.....###.....'],-6,0,{'#':ink,d:'#cc7532',y:'#473648',w:'#fff7ca'})
   g.restore()
 }
 
-function warning(g:Brush,w:PassWarning,tick:number){
+export function parryReady(w:PassWarning,tick:number){
+  return (w.kind==='sweep'||w.kind==='slam')&&w.impact-tick<=PARRY*60
+}
+
+export function warning(g:Brush,w:PassWarning,tick:number,boss:Vec=SITES.boss){
   const q=(tick-w.at)/(w.impact-w.at),a=w.dir-w.arc/2,b=w.dir+w.arc/2
   const strike=w.kind==='sweep'||w.kind==='slam'
-  const ready=strike&&w.impact-tick<=14
+  const ready=parryReady(w,tick)
   g.beginPath()
   if(w.kind==='sweep')g.moveTo(w.x,w.y)
   g.arc(w.x,w.y,w.radius,a,b)
@@ -233,7 +330,17 @@ function warning(g:Brush,w:PassWarning,tick:number){
   g.stroke()
   circle(g,w,w.radius*q,5,ready?'#fffcd2':'#ff6943',a,b)
   if(!strike){
-    const start=w.source?SITES[w.source]:SITES.boss
+    // Steam rises from the marked floor. The Warden's own volleys
+    // launch from its current position, even after it has given chase.
+    if(w.source==='vent'){
+      glow(g,w.x,w.y,20+q*40,'#ff6316f0')
+      for(let i=-2;i<=2;i++){
+        const rise=(q*3+i*.41+1)%1
+        rect(g,'#ffce72',w.x+i*8,w.y-rise*(12+q*37),3,4+q*5)
+      }
+      return
+    }
+    const start=w.source?SITES[w.source]:boss
     const u=Math.max(0,(q-.4)/.6)
     const arc=w.kind==='ballista'?52:132
     const x=start.x+(w.x-start.x)*u,y=start.y+(w.y-start.y)*u-arc*(1-u)-arc*1.3*Math.sin(u*Math.PI)
@@ -245,26 +352,52 @@ function warning(g:Brush,w:PassWarning,tick:number){
   }
 }
 
-function effect(g:Brush,f:PassEffect,tick:number){
+export function effect(g:Brush,f:PassEffect,tick:number,reduced=false){
   const q=(tick-f.at)/(f.until-f.at),d=f.radius,dx=f.to.x-f.x,dy=f.to.y-f.y
   if(f.kind==='nova'||f.kind==='breach'||f.kind==='shell')return forgeEffect(g,f,q)
+  if(f.weapon&&f.kind==='slash'){
+    weaponArc(g,{x:f.x,y:f.y,dir:Math.atan2(dy,dx),side:0,weapon:f.weapon,
+      kind:f.skill==='heavy'?'heavy':'light',amount:f.amount??0},(tick-f.at)*1000/60,reduced,true,1)
+    return
+  }
+  if(f.skill==='cleave'||f.skill==='whirlwind'||f.skill==='horn'||f.skill==='bash'||f.skill==='rush'||f.kind==='dash'){
+    const dir=Math.atan2(dy,dx),scale=g.getTransform().a
+    g.save()
+    g.translate(f.x,f.y)
+    if(f.skill==='horn')rallyBurst(g,q,reduced)
+    else if(f.skill==='cleave'||f.skill==='whirlwind'){
+      cleaveArc(g,d,q,f.skill==='whirlwind',true,dir,scale,reduced)
+    }else{
+      g.rotate(dir)
+      if(f.skill==='bash'){
+        g.globalAlpha=Math.min(1,2-2*q)
+        bashFootprint(g,f.style??'standard',true,scale,false)
+      }else{
+        const level=f.amount??0
+        g.globalAlpha=1-q
+        chargeTrail(g,Math.hypot(dx,dy),f.skill==='rush',level,level>=3?'#ffe570':level>=2?'#75ffe4':'#89e5ff',q)
+      }
+    }
+    g.restore()
+    return
+  }
   const color=f.enemy?'#ff723f':f.kind==='parry'?'#ffda50':f.kind==='heal'?'#32ffb0':'#89f8ff'
   g.save()
   g.globalAlpha=Math.min(1,2-2*q)
-  if(f.kind==='arrow'||f.kind==='dash'){
-    const u=Math.max(0,q-(f.kind==='dash'?.9:.28))
+  if(f.kind==='arrow'){
+    const u=Math.max(0,q-.28)
     g.beginPath()
-    g.moveTo(f.x+u*dx,f.y-21+u*dy)
-    g.lineTo(f.x+q*dx,f.y-21+q*dy)
-    g.lineWidth=f.kind==='dash'?18:4
-    g.strokeStyle=f.kind==='dash'?'#68d7ff8f':f.enemy?'#c22e1a':'#1d5684'
+    g.moveTo(f.x+u*dx,f.y-12+u*dy)
+    g.lineTo(f.x+q*dx,f.y-12+q*dy)
+    g.lineWidth=4
+    g.strokeStyle=f.enemy?'#c22e1a':'#1d5684'
     g.stroke()
     g.lineWidth=2
     g.strokeStyle=color
     g.stroke()
   }else if(f.kind==='slash'){
     const dir=Math.atan2(dy,dx)-.75+1.5*q
-    const p={x:f.x,y:f.y-15}
+    const p={x:f.x,y:f.y-11}
     circle(g,p,d,6,color,dir-.72,dir)
     circle(g,p,d+3,3,'#ffffff',dir-.55,dir)
   }else{
@@ -285,7 +418,7 @@ function effect(g:Brush,f:PassEffect,tick:number){
   g.restore()
 }
 
-export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,worn?:Worn){
+export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,worn?:Worn,hideHero=false){
   const {x,y,width,height}=view
   const visible=(v:Vec,r=170)=>v.x>x-r&&v.x<x+width+r&&v.y>y-r&&v.y<y+height+r
   // Assemble animated landmarks on a native pixel grid. A scaled canvas
@@ -353,7 +486,7 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     circle(g,q.hold,154,2,'#0c57926e')
     circle(g,q.hold,26,3,'#167fa5')
   }
-  for(const w of p.warnings)warning(g,w,p.tick)
+  for(const w of p.warnings)warning(g,w,p.tick,p.boss)
   const b=p.boss
   if(b.active&&b.hp){
     if(b.open)circle(g,b,76,5,'#5cfff3')
@@ -376,29 +509,26 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   for(const u of crowd){
     if(!placed&&u.y>b.y){boss();placed=true}
     if(rolling&&u.y>machine!.y){drawEngine();rolling=false}
-    figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team)
+    figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,hideHero?undefined:p.hero)
   }
   if(!placed)boss()
   if(rolling)drawEngine()
   for(const u of crowd)if('slot' in u&&u.name)companion(g,u)
   for(const u of crowd)if('marshal' in u&&u.marshal){
-    const x=Math.round(u.x),y=Math.round(u.y)-126
+    const x=Math.round(u.x),y=Math.round(u.y)-70
     rect(g,'#30182f',x-38,y,76,22)
     g.textAlign='center'
     g.font='900 16px Barlow, sans-serif'
     g.fillStyle='#ffb56e'
     g.fillText(say('Skadi','斯卡蒂'),x,y+16)
-    bar(g,u,104,true,76)
+    bar(g,u,48,true,76)
   }
-  if(s?.heart)aura(g,p.hero,s,t)
-  figure(g,p.hero,t,0,team,worn)
-  for(const w of p.warnings){
-    if((w.kind==='sweep'||w.kind==='slam')&&w.impact-p.tick<=14){
-      const dx=p.hero.x-w.x,dy=p.hero.y-w.y
-      if(dx*dx+dy*dy<w.radius*w.radius&&Math.cos(Math.atan2(dy,dx)-w.dir)>=Math.cos(w.arc/2))counter(g,p.hero)
-    }
+  if(!hideHero){
+    if(s?.heart)aura(g,p.hero,s,t)
+    figure(g,p.hero,t,0,team,worn)
+    passGearFX(g,p,!t)
   }
-  for(const f of p.effects)effect(g,f,p.tick)
+  for(const f of p.effects)effect(g,f,p.tick,!t)
   // Two depths of windblown snow drifting across the scene.
   for(let i=0;i<118;i++){
     const size=i%4?2:4

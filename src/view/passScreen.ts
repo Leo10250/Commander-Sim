@@ -1,4 +1,4 @@
-import { passAction,SITES,type PassAction,type PassBattle,type PassSite } from '../game/passBattle'
+import { facingHammer,passAction,SITES,warningCovers,type PassAction,type PassBattle,type PassSite } from '../game/passBattle'
 import { INFIRMARY, PASS_HEIGHT, PASS_WIDTH, RIVER } from '../game/passRegion'
 import { objective,sites,cleared,siteName,surveyPass } from './passRoute'
 import { townName } from './frontierText'
@@ -7,14 +7,17 @@ import type { PassOrder } from '../game/mountainPass'
 import { clamp,dist2,type Frame,type Order } from '../game/model'
 import { say,zh,t } from '../i18n'
 import type { Sound } from '../sound'
-import { drawPass,drawGate,drawPassForge } from './passArt'
-import { chapter,passCard,reliefText } from './passCards'
+import { drawPass,drawGate,drawPassForge,passZoom,passMarks,parryReady } from './passArt'
+import { chapter,passCard,planName,reliefText } from './passCards'
+import { below,canDescend, type WatchOrder } from '../game/foundry'
+import { depthGoal,depthUse,drawDepth,floorLabels,foundryNotice,keeper,mapFloor,watchCamera,watchReport,watchTitle } from './foundryView'
 import { envelope,homeAction } from './passMail'
 import { heartCost, MILITIA } from '../game/passSiege'
 import { TRAILS, trails, trailNearby, present, type Trail } from '../game/passExplore'
 import { person, discovery, trailName, verb } from './passDiscover'
 import { residentPortrait } from './passWildArt'
 import './passScreen.css'
+import { PassMotion } from './passMotion'
 
 const markers=new Map<string,HTMLCanvasElement>()
 export function passMarker(forge:boolean,time:number){
@@ -91,6 +94,7 @@ function hint(p:PassBattle,k:PassSite){
       (k==='mine'?say('armor','护甲'):say('tower control','敌塔控制权')):k==='mine'?say('the Ember ram','余烬攻城锤'):say('the Skyfire mortar','天火臼炮'))
     if(k==='gate')return s.fallen?say('Aim J at the gate. Forgeheart shatters the ice.','朝城门按 J，熔炉之心可以击碎坚冰。'):
       s.breach?say('Gate down! Defeat Skadi to break the ward.','城门已破！击败斯卡蒂，解除封印。'):
+      s.ember?say('Firestorm ready · Break the gate and defeat Skadi.','火焰风暴就绪 · 攻破城门并击败斯卡蒂。'):
       say('Skadi’s fall awakens Forgeheart. Break the gate to enter.','击败斯卡蒂可唤醒熔炉之心。还需攻破城门才能进入要塞。')
   }
   if(p.support?.phase==='march'&&dist2(p.hero,SITES.village)<490**2)return say('Look west for the wagon or ride ahead to the towers.','援军将从西边赶来。也可先行攻塔。')
@@ -109,23 +113,29 @@ function hint(p:PassBattle,k:PassSite){
   return p.village?say('Smiths · +35% damage · Towers restore HP','铁匠 · 伤害 +35% · 摧毁塔可回血'):say('Free Frosthaven to open a supply road','解放霜港村，开通补给线')
 }
 function combatNote(p:PassBattle){
-  const w=p.warnings.find(q=>q.kind!=='tower')
+  const w=p.warnings.find(q=>q.kind==='sweep'||q.kind==='slam')??p.warnings.find(q=>q.kind!=='tower')
   if(p.boss.open)return say('Core exposed! Strike now · ','核心暴露！立即攻击 · ')+Math.ceil(p.boss.open/60)+'s'
   if(w?.source==='gate')return say('Skadi’s volley · Dodge or guard','斯卡蒂齐射 · 闪避或格挡')
   if(w?.kind==='ballista')return say('Ballista! Dodge off the red marks','弩炮来袭！闪避红圈')
   if(w&&w.kind!=='volley'){
     const left=(w.impact-p.tick)/60
-    if(dist2(w,p.hero)>w.radius**2)return say('Hammer strike · Stay clear','巨锤将落 · 保持距离')
-    return left<.26?say('K  ·  Guard now!','K  ·  立即格挡！'):
-      say('Hammer · Tap K on impact · ','巨锤 · 命中前按 K · ')+left.toFixed(1)+'s'
+    if(!warningCovers(w,p.hero))return p.foundry?say('Core pulse · Stay clear','核心脉冲 · 保持距离'):say('Hammer strike · Stay clear','巨锤将落 · 保持距离')
+    if(!facingHammer(p))return p.foundry?say('Face the Warden · K to guard','面向守卫 · 按 K 格挡'):say('Face the hammer · K to guard','面向巨锤 · 按 K 格挡')
+    return parryReady(w,p.tick)?say('K  ·  Guard now!','K  ·  立即格挡！'):
+      (p.foundry?say('Core pulse · Tap K on impact · ','核心脉冲 · 命中前按 K · '):say('Hammer · Tap K on impact · ','巨锤 · 命中前按 K · '))+left.toFixed(1)+'s'
   }
+  if(w?.source==='vent')return say('Steam vent · Dodge with Space','蒸汽喷口 · 按空格闪避')
   if(p.warnings.length)return say('Space · Dodge the red circles','空格 · 闪避红圈')
+  if(p.boss.active&&p.foundry)return p.foundry.chain?say('Armor broken · Strike from any side','护甲已碎 · 从任意方向攻击'):
+    say('Parry the pulse or strike from behind','格挡脉冲或从背后攻击')
   if(p.boss.active)return say('Parry the hammer or strike from behind','格挡巨锤或从背后攻击')
   return ''
 }
 function nearbyAction(p:PassBattle){
+  if(p.foundry)return
+  if(canDescend(p))return 'descent'
   if(trailNearby(p))return 'meet'
-  return passAction(p)??(p.village&&(!p.sally||p.sally.won)&&!p.boss.active&&p.siege?.started===undefined&&dist2(p.hero,SITES.village)<350**2?'tova':undefined)
+  return passAction(p)??(p.village&&!p.siege?.plan&&(!p.sally||p.sally.won)&&!p.boss.active&&p.siege?.started===undefined&&dist2(p.hero,SITES.village)<350**2?'tova':undefined)
 }
 function label(g:CanvasRenderingContext2D,x:number,y:number,line:string,ink:string){
   g.font='800 15px Barlow, sans-serif'
@@ -151,7 +161,8 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
     label(g,x,y<163&&x<380?y+102:y,name,e.used[k]?'#87e9cd':'#ffe299')
   }
   for(const k of sites){
-    if(k==='boss'&&p.boss.active||cleared(p,k)&&k!=='village')continue
+    const mine=k==='mine'&&p.siege?.mine&&!p.siege.ember&&p.siege.started===undefined
+    if(k==='boss'&&p.boss.active||cleared(p,k)&&k!=='village'&&!mine)continue
     if(e&&!e.seen[k]&&k!==target)continue
     if(e?.track&&k===site&&!e.seen[k])continue
     const skadi=k==='gate'&&p.siege?.started&&!p.siege.fallen?p.foes.find(f=>f.marshal&&f.hp):undefined
@@ -160,7 +171,7 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
     const lift=k==='boss'||k==='gate'?202:k==='west'||k==='east'?213:k==='bridge'?102:k==='ford'?88:171
     const x=Math.round(width/2+dx),y=Math.round(height/2+dy-lift*z)
     const ink=k==='village'||k==='ford'?'#8efbe6':'#ffe29a'
-    const name=skadi?say('Skadi','斯卡蒂'):siteName(k)
+    const name=mine?say('Foundry stairs','地下熔炉入口'):skadi?say('Skadi','斯卡蒂'):siteName(k)
     if(skadi&&Math.abs(dx)<width*.46&&Math.abs(dy)<height*.42)continue
     if(x>100&&x<width-100&&y>115&&y<height-145)label(g,x,y,k==='village'&&p.village?say('Frosthaven · Liberated','霜港村 · 已解放'):name,ink)
     else if(show&&k===target&&Math.hypot(dx,dy)>190)arrow(dx,dy,name,ink)
@@ -190,7 +201,7 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
       label(g,a,b+33,name+' · '+Math.ceil(Math.hypot(dx,dy-offset)/z/10),ink)
   }
   const w=Math.min(184,width*.183)
-  surveyPass(g,p,north,{x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-20)},w)
+  surveyPass(g,p,north,{x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-54)},w)
   if(p.village&&!e){
     const x=Math.round(width/2+(INFIRMARY.x-p.hero.x)*z),y=Math.round(height/2+(INFIRMARY.y-p.hero.y-112)*z+offset)
     if(x>60&&x<width-70&&y>112&&y<height-140)label(g,x,y,say('Clinic','医馆'),'#97fbd1')
@@ -203,7 +214,7 @@ function milestone(p:PassBattle,f:Frame){
   const lead=discovery(p)
   if(lead&&(p.explore?.notice?.key==='saved'||p.explore?.notice?.key==='snare'))return lead
   if(s){
-    if(recent(s.fallen,6))return say('Forgeheart awakened · J unleashes a firestorm · Army healed 35%','熔炉之心觉醒 · 按 J 释放火焰风暴 · 全军恢复35%')
+    if(recent(s.fallen,6))return s.ember?say('Skadi defeated · Firestorm ready · Army healed 35%','击败斯卡蒂 · 火焰风暴就绪 · 全军恢复35%'):say('Forgeheart awakened · J unleashes a firestorm · Army healed 35%','熔炉之心觉醒 · 按 J 释放火焰风暴 · 全军恢复35%')
     if(recent(s.breach))return say('The gate has fallen!','城门已破！')
     if(recent(s.flank,3)&&!p.explore?.snared)return say('Wolf riders in the rear!','狼骑兵正在包抄！')
     if(recent(s.started,4))return say('The siege begins · 3 Charge','攻城开始 · 3 冲锋')
@@ -245,6 +256,7 @@ function forgeState(p:PassBattle){
 }
 
 export class PassScreen {
+  private motion=new PassMotion()
   private map=document.createElement('canvas')
   private hud=document.createElement('div')
   private card=document.createElement('div')
@@ -255,6 +267,7 @@ export class PassScreen {
   private north=false
   private soundAt=0
   private offset=0
+  private viewed=-1
   aim(x:number,y:number){
     return Math.atan2(y-innerHeight/2-this.offset,x-innerWidth/2)
   }
@@ -283,19 +296,27 @@ export class PassScreen {
   }
   private use(){
     const action=this.last&&nearbyAction(this.last)
-    if(action==='tova'||action==='meet')this.execute(action)
+    if(action==='tova'||action==='meet'||action==='descent')this.execute(action)
     else this.act()
   }
   private execute(id:string){
     this.choosing=false
     this.sound.click()
-    this.notify(id.startsWith('forge/')?{forge:Number(id.slice(6))}:
+    if(id.startsWith('order/')){
+      const [,order,kind]=id.split('/')
+      this.selected=kind as Kind||undefined
+      this.command(order as Order)
+      return
+    }
+    this.notify(id.startsWith('captain/')?{captain:Number(id.slice(8))}:
+      id.startsWith('watch/')?{watch:id.slice(6) as WatchOrder}:
+      id.startsWith('forge/')?{forge:Number(id.slice(6))}:
       id.startsWith('track/')?{track:id.slice(6) as Trail}:
       id.startsWith('letter/')?{letter:Number(id.slice(7))}:id as PassOrder)
   }
   key(key:string,repeat=false){
     if(!this.card.hidden){
-      if((key==='Tab'||key==='KeyM'&&!this.card.querySelector('[data-pass="route"]'))&&this.card.querySelector('[data-pass="resume"]')){
+      if((key==='Tab'||key==='Escape'||key==='KeyM'&&!this.card.querySelector('[data-pass="route"]')||key==='KeyL'&&this.card.querySelector('.pass-notes'))&&this.card.querySelector('[data-pass="resume"]')){
         if(!repeat)this.execute('resume')
         return true
       }
@@ -307,7 +328,8 @@ export class PassScreen {
     }
     if(key==='Escape'&&this.choosing){this.choosing=false;return true}
     if(key==='Escape')return false
-    if(key==='Tab'&&!repeat)this.execute('news')
+    if(key==='Tab'&&!repeat)this.execute('command')
+    if(key==='KeyL'&&!repeat)this.execute('news')
     if(key==='KeyM'&&!repeat)this.execute('route')
     if(key==='KeyH'&&!repeat)this.execute('medicine')
     if(key==='KeyF'&&!repeat)this.use()
@@ -317,20 +339,23 @@ export class PassScreen {
     }
     if(key==='Digit0'||key==='Numpad0'){this.selected=undefined;this.choosing=false}
     if(/^(Digit|Numpad)[123]$/.test(key)&&!repeat)this.command((['follow','hold','charge'] as const)[Number(key.at(-1))-1])
-    return !/^(Key[WASDJK]|Arrow(Up|Down|Left|Right)|Space)$/.test(key)
+    return !/^(Key[WASDJKQERO]|Arrow(Up|Down|Left|Right)|Space|Equal|Minus)$/.test(key)
   }
   reset(){
+    this.motion.reset()
     this.offset=0
     this.root.hidden=true
     this.root.classList.remove('crossed')
+    this.hud.replaceChildren()
+    this.card.replaceChildren()
     this.signature=''
     this.last=undefined
     this.selected=undefined
     this.choosing=false
     this.map.hidden=this.card.hidden=this.hud.hidden=true
   }
-  update(f:Frame){
-    const s=f.basin?.journey?.pass,p=s?.expedition
+  update(f:Frame,auto=false){
+    const s=f.basin?.journey?.pass,r=s&&below(s),p=r??s?.expedition
     if(!s||!s.panel&&!p){
       if(!this.root.hidden)this.reset()
       return
@@ -342,10 +367,13 @@ export class PassScreen {
     const card=!!s.panel||!!p?.outcome
     this.north=!!s.north
     this.card.hidden=!card
-    const signature=[f.round,zh,s.panel,s.reading,p?.outcome].join('/')
+    const signature=[f.round,zh,s.panel,s.reading,p?.outcome,!!r].join('/')
     if(signature!==this.signature){
       this.signature=signature
       this.card.innerHTML=card?passCard(f,s):''
+      this.viewed=-1
+      const floor=this.card.querySelector<HTMLCanvasElement>('.floor-map')
+      if(floor&&r)mapFloor(floor.getContext('2d')!,r,floor.width)
       const chart=this.card.querySelector<HTMLCanvasElement>('canvas.trail-map')
       if(chart&&p)surveyPass(chart.getContext('2d')!,p,this.north,{x:0,y:0},chart.width,true)
       const portrait=this.card.querySelector<HTMLCanvasElement>('canvas.trail-portrait')
@@ -358,6 +386,7 @@ export class PassScreen {
       this.hud.innerHTML=''
     }
     if(!p){this.last=undefined;return}
+    if(!!this.last?.foundry!==!!r){this.last=undefined;this.selected=undefined;this.choosing=false;this.sound.bell()}
     const last=this.last
     this.last=p
     if(!last||last.tick>p.tick)this.soundAt=0
@@ -377,7 +406,7 @@ export class PassScreen {
       this.soundAt=p.tick+9
     }
     if(this.hud.hidden)return
-    const h=p.hero,site=objective(p,s.north),action=nearbyAction(p),boss=p.boss
+    const site=r?'mine':objective(p,s.north),action=nearbyAction(p),boss=p.boss
     const per=(n:number,d:number)=>Math.round(100*n/d)+'%'
     const bar=(name:string,n:number,d:number)=>'<div class="pass-meter '+name+'"><i style="width:'+per(n,d)+'"></i><b>'+Math.ceil(n)+' / '+d+'</b></div>'
     const note=combatNote(p)
@@ -388,46 +417,65 @@ export class PassScreen {
       if(!node){node=document.createElement('div');node.className='pass-'+id;this.hud.append(node)}
       if(node.dataset.content!==content){node.innerHTML=content;node.dataset.content=content}
       node.hidden=!content
+      return node
     }
-    cell('goal','<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+hint(p,site)+'</small>'+forgeState(p))
+    const siege=p.siege
+    const atCouncil=!r&&siege?.plan&&siege.started===undefined&&dist2(p.hero,SITES.village)<380**2
+    const objectiveText=action==='descent'?say('Explore below with companions, or march on the citadel.','带同行者深入地下，或继续进军要塞。'):
+      atCouncil?planName(p)+say(' · M to change plan',' · M 更改计划'):hint(p,site)
+    cell('goal',(r?depthGoal(r):'<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p))
     const unread=s.letters?.filter(l=>!l.read)??[],latest=unread.at(-1)
     const post=latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')
-    cell('exit','<button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>'+post+' <kbd>Tab</kbd></button><button data-pass="withdraw">'+say('Withdraw','撤回')+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
-    const receipt=milestone(p,f)
-    const siege=p.siege
+    cell('exit','<button data-pass="command">'+say('Command','指挥')+' <kbd>Tab</kbd></button>'+post+' <kbd>L</kbd></button><button data-pass="withdraw">'+(r?say('Surface','返回地面'):say('Withdraw','撤回'))+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
+    cell('tools','<button data-act="auto" aria-pressed="'+auto+'">'+say('Auto','自动')+' '+t(auto?'on':'off')+' <kbd>O</kbd></button><button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>')
+    const watch=cell('watch',r?'<button data-pass="command"><b></b><canvas class="watch-field" width="420" height="202"></canvas><small></small></button>':'')
+    if(r){
+      const title=watch.querySelector('b')!,report=watch.querySelector('small')!
+      const name=watchTitle(s),status=watchReport(s)+' · Tab'
+      if(title.textContent!==name)title.textContent=name
+      if(report.textContent!==status)report.textContent=status
+    }
+    const receipt=foundryNotice(s)||(r?'':milestone(p,f))
     const subject=siege?.started&&site==='gate'?(siege.fallen?siege.gate:p.foes.find(f=>f.marshal)):undefined
-    cell('boss',boss.active?'<b>'+siteName('boss')+'</b>'+bar('red',boss.hp,boss.max):
+    cell('boss',boss.active?'<b>'+(r?keeper():siteName('boss'))+'</b>'+bar('red',boss.hp,boss.max):
       subject&&!receipt?'<b>'+(siege!.fallen?siteName('gate'):say('Marshal Skadi','统帅斯卡蒂'))+'</b>'+bar('red',subject.hp,subject.max):'')
     cell('warn',note)
     const notice=latest&&f.tick-latest.at<12*30?
       (unread.length===1?say('Letter from ','来信 · ')+latest.name:say('Two letters from home','两封家书')):
       s.duty?.scene==='watch'?townName(f.basin!.frontier!.towns[s.duty.town])+' · '+homeAction(s.duty):''
-    const letter=notice?'<button data-pass="news">'+envelope+notice+' <kbd>Tab</kbd></button>':''
+    const letter=notice?'<button data-pass="news">'+envelope+notice+' <kbd>L</kbd></button>':''
     cell('receipt',!boss.active&&(!note||innerWidth>860)?receipt||(subject?'':letter):'')
     const c=p.support,med=c?.phase==='arrived'&&c.medicine&&c.usedAt===undefined
     const relief=s.delay||c?.phase==='march'||c?.arrived&&p.tick-c.arrived<12*60
-    cell('relief',(relief?'<button data-pass="news">'+reliefText(f,s,true)+'</button>':'')+
+    cell('relief',(!r&&relief?'<button data-pass="news">'+reliefText(f,s,true)+'</button>':'')+
       (med?'<button data-pass="medicine" '+(![p.hero,...p.troops].some(u=>u.hp&&u.hp<u.max)?'disabled':'')+'><kbd>H</kbd> '+
         say('Medicine · Heal 45% · ×1','药品 · 全军回复 45% · ×1')+'</button>':''))
-    const label=action==='meet'?verb(trailNearby(p)!,p):action==='tova'&&siege?say('Tova · Plan the siege','托瓦 · 商议攻城'):action==='tova'&&(p.sally||p.towers.some(q=>!q.hp))?say('Talk to Tova','与托瓦交谈'):action?actionText(action):''
-    cell('use',action?'<button data-pass="use"><kbd>F</kbd> '+label+'</button>':'')
-    cell('stats',bar('green',h.hp,h.max)+bar('gold',h.stamina,h.cap)+
-      '<small>J '+say('Attack','攻击')+'　K '+say('Guard','格挡')+'　'+say('Space Dash','空格 闪避')+'</small>')
+    const label=r?depthUse(r):action==='descent'?(s.depth?say('Re-enter the foundry','重返地下熔炉'):say('Explore the foundry · Choose a captain','探索地下熔炉 · 选择队长')):
+      action==='meet'?verb(trailNearby(p)!,p):action==='tova'&&siege?say('Tova · Plan the siege','托瓦 · 商议攻城'):action==='tova'&&(p.sally||p.towers.some(q=>!q.hp))?say('Talk to Tova','与托瓦交谈'):action?actionText(action):''
+    cell('use',label?'<button data-pass="use"><kbd>F</kbd> '+label+'</button>':'')
     const live=p.troops.filter(u=>u.hp),kinds=[...new Set(live.map(u=>u.kind))]
     if(this.selected&&!kinds.includes(this.selected))this.selected=undefined
     const pick=this.selected,order=pick?p.orders[pick]?.order??p.order:p.order
-    const caption=(k?:Kind)=>k?t(k)+' ×'+live.filter(u=>u.kind===k).length:say('All troops','全军')+' · '+live.length+'/'+p.troops.length
+    const caption=(k?:Kind)=>k?t(k)+' ×'+live.filter(u=>u.kind===k).length:(r?say('Companions','同行者'):say('All troops','全军'))+' · '+live.length+'/'+p.troops.length
     const orders=(k?:Kind)=>k?p.orders[k]?.order??p.order:p.order
+    cell('party',r?r.troops.map(u=>'<span class="'+(!u.hp?'down':'')+'">'+(u.name??t(u.kind))+
+      '　'+(u.hp?Math.ceil(u.hp)+'/'+u.max:u.name?say('Wounded','负伤'):say('Fallen','阵亡'))+'</span>').join('')+
+      (!r.foundry!.pump&&r.troops.some(u=>!u.hp&&u.name)?'<small>'+say('West pump · Treat wounds','西侧水泵 · 救治伤员')+'</small>':''):'')
     cell('army','<button data-pass="types" aria-expanded="'+this.choosing+'"><span>'+caption(pick)+'</span><kbd>C</kbd> ▴</button>'+
       '<div>'+(['follow','hold','charge'] as const).map((o,i)=>'<button data-tactic="'+o+'" aria-pressed="'+(order===o)+'"><kbd>'+(i+1)+'</kbd> '+orderName(o)+'</button>').join('')+'</div>'+
       (pick?'<button data-kind="">'+say('Select all','选择全军')+' <kbd>0</kbd></button>':
         Object.keys(p.orders).length?'<small>'+say('Next order applies to everyone','下一条命令将指挥全军')+'</small>':''))
     cell('types',this.choosing?[undefined,...kinds].map(k=>'<button data-kind="'+(k??'')+'" aria-pressed="'+(k===pick)+'">'+caption(k)+'<small>'+orderName(orders(k))+'</small></button>').join(''):'')
   }
-  paint(f:Frame,reduced:boolean){
-    const p=f.basin?.journey?.pass?.expedition
-    if(!p)return
+  paint(f:Frame,reduced:boolean,zoom:number){
+    const s=f.basin?.journey?.pass,r=s&&below(s),active=r??s?.expedition
+    if(!active||!s)return
+    const p=this.motion.draw(active,performance.now(),this.hud.hidden)
+    if(r&&(this.viewed<0||this.viewed>p.tick||p.tick-this.viewed>=5)){
+      const camera=this.root.querySelector<HTMLCanvasElement>('.watch-field')
+      if(camera){watchCamera(camera,s,f,reduced);this.viewed=p.tick}
+    }
     const width=innerWidth,height=innerHeight
     if(this.map.width!==width||this.map.height!==height){this.map.width=width;this.map.height=height}
     const g=this.map.getContext('2d')!
@@ -436,14 +484,16 @@ export class PassScreen {
     const field=p.siege&&p.village?clamp((1390-Math.sqrt(dist2(p.hero,SITES.line)))/550,0,1):0
     const lead=field*clamp((p.hero.y-SITES.gate.y)/770,0,1)
     this.offset=Math.round(height*.154*lead)
-    const z=clamp(Math.min(width/1150,height/690),.7,1.55)*(1-.32*field-.15*lead)
-    const view={x:Math.round(p.hero.x-width/(2*z)),y:Math.round(p.hero.y-(height/2+this.offset)/z),width:width/z,height:height/z}
+    const z=passZoom(width,height,zoom)*(1-.32*field-.15*lead)
+    const view={x:p.hero.x-width/(2*z),y:p.hero.y-(height/2+this.offset)/z,width:width/z,height:height/z}
     g.fillStyle='#263e60'
     g.fillRect(0,0,width,height)
     g.save()
     g.scale(z,z)
     g.translate(-view.x,-view.y)
-    drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],f.basin!.journey!.hoard.worn)
+    if(r)drawDepth(g,p,view,reduced?0:p.tick/60,f)
+    else drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],f.basin!.journey!.hoard.worn)
+    passMarks(g,p,f,reduced)
     if(this.selected)for(const u of p.troops)if(u.hp&&u.kind===this.selected){
       g.beginPath()
       g.ellipse(Math.round(u.x),Math.round(u.y),19,8,0,0,Math.PI*2)
@@ -451,6 +501,8 @@ export class PassScreen {
       g.lineWidth=2;g.strokeStyle='#ffdb76';g.stroke()
     }
     g.restore()
-    if(!this.hud.hidden)guidance(g,p,objective(p,this.north),width,height,z,this.north,this.offset)
+    if(this.hud.hidden)return
+    if(r)floorLabels(g,p,z,width,height,label)
+    else guidance(g,p,objective(p,this.north),width,height,z,this.north,this.offset)
   }
 }
