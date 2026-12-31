@@ -1,23 +1,20 @@
 import { dayNumber } from '../game/campaignTime'
 import type { FrontierTown } from '../game/frontier'
 import type { Frame } from '../game/model'
-import { residentFocus, type Calling, type LocalMoment, type LocalWork, type Resident, type SettlementLife, type Succession } from '../game/settlementTypes'
+import { HIGHLAND_WORK_SECONDS, residentFocus, type Calling, type LocalMoment, type LocalWork, type Resident, type SettlementLife, type Succession } from '../game/settlementTypes'
 import type { StewardView } from '../game/stewards'
 import { say } from '../i18n'
-import { cultureName, townName, townRank } from './frontierText'
+import { cultureName, townRank } from './frontierText'
 import { duration } from './memoryText'
 import { settlementPortrait, workerPortrait } from './settlementArt'
-import { benefitText, identityName, localQuote, reasonText, roleName, useText, workName } from './settlementText'
+import { benefitText, identityName, localQuote, reasonText, residentOrigin, roleName, useText, workName } from './settlementText'
+import { goodName } from './wealthNames'
 import { stewardPortrait } from './stewardArt'
 import { hallName, hallPurpose } from './stewardText'
 import { firstService, legacyBenefit, legacyUse, teachingQuote } from './successionText'
 import type { Plan } from './townDesk'
 
 const day=(tick:number)=>say('Day ','第 ')+dayNumber(tick)+say('',' 天')
-function origin(f:Frame,id?:number){
-  const town=id===undefined?undefined:f.basin!.frontier!.towns[id]
-  return town?townName(town):''
-}
 
 export function townReputation(t:FrontierTown){
   return t.life?.active ? identityName(t.life.active) : cultureName(t)
@@ -120,6 +117,22 @@ function captainHall(hall:StewardView){
   </div>`
 }
 
+function highlandWork(t:FrontierTown,r:Resident){
+  const work=r.highland!
+  const good=goodName(r.craft==='forge'?'steel':'fruit')
+  const left=HIGHLAND_WORK_SECONDS-work.seconds
+  const status=t.danger||t.life?.pause==='occupied'?say('Work paused','暂停工作'):
+    left?duration(left)+say(' left',' 后入库'):say('Stores full','仓库已满')
+  return `<div class="resident-work">
+    ${workerPortrait(r.craft)}
+    <div>
+      <div class="resident-status"><strong>${legacyUse(r.craft,work.made)}</strong><b>${status}</b></div>
+      <progress max="${HIGHLAND_WORK_SECONDS}" value="${work.seconds}" aria-label="${good}"></progress>
+      <small>${say('Supplies 1 '+good+' every 3m of peace, even if the pass closes.','太平时每 3 分钟供应 1 份'+good+'，山路中断也能继续生产。')}</small>
+    </div>
+  </div>`
+}
+
 function residentPreview(f:Frame,t:FrontierTown,r:Resident,place?:Place){
   const work=place&&'lead' in place?place:undefined
   const hall=place&&'gift' in place?place:undefined
@@ -127,12 +140,14 @@ function residentPreview(f:Frame,t:FrontierTown,r:Resident,place?:Place){
   const title=hall?hallName(hall.gift):workName(kind)
   const quote=line&&(line.mentor===r.name||line.heir.name===r.name)?
     teachingQuote(f,line,title,line.heir.name===r.name,hall?.gift??work?.kind):
-    work?localQuote(f,work):ambition(r.craft)
-  const from=origin(f,r.from)
+    work?localQuote(f,work):!r.highland?ambition(r.craft):r.craft==='forge'?
+      say('I used to mend chains for Skadi. Here I forge steel for the people who broke them.','从前我替斯卡蒂修补锁链，如今我为砸断锁链的人炼钢。'):
+      say('I wrapped the cuttings in snow for the trip. Look how well they’ve taken to this soil.','我用雪裹着枝条翻过山来。你看，它们在这里扎根了。')
+  const from=residentOrigin(f,r.from)
   const intro=r.name+' · '+roleName(r.craft)+(from?say(' from ',' · 来自')+from:'')
   return `<div class="resident-speech"><strong>${intro}${line?`<span>${title}</span>`:''}</strong>“${quote}”</div>
     ${line?lessonView(t,line,hall):''}
-    ${hall?captainHall(hall):civicWork(f,t,kind,work)}`
+    ${hall?captainHall(hall):work||!r.highland?civicWork(f,t,kind,work):''}`
 }
 
 // Keep one card per person even if a pupil also founded a different
@@ -149,15 +164,16 @@ export function residentPlans(f:Frame,t:FrontierTown):Plan[]{
     const place=mine[0],line=place?.line
     const status=line?.heir.name===r.name?line.inherited===undefined?say('Apprentice','学徒'):say('Successor','接班人'):
       line?.mentor===r.name?say('Mentor','师傅'):place&&'lead' in place?workName(place.kind):r.from!==undefined?
-      say('From ','来自')+origin(f,r.from):say('Local idea','居民设想')
+      say('From ','来自')+residentOrigin(f,r.from):say('Local idea','居民设想')
     return {art:workerPortrait(r.craft),label:r.name,description:roleName(r.craft),status,info:'',
-      priority:place?priority(place):0,
-      preview:mine.length?mine.map(p=>residentPreview(f,t,r,p)).join(''):residentPreview(f,t,r)}
+      priority:place?priority(place):focus.resident.name===r.name?4:r.highland?1:0,
+      preview:(mine.length?mine.map(p=>residentPreview(f,t,r,p)).join(''):residentPreview(f,t,r))+
+        (r.highland?highlandWork(t,r):'')}
   }).sort((a,b)=>b.priority-a.priority)
 }
 
 function moment(f:Frame,t:FrontierTown,e:LocalMoment){
-  const n=e.count??1, source=origin(f,e.from)
+  const n=e.count??1, source=residentOrigin(f,e.from)
   const from=source?say(' from ',' · 来自')+source:''
   const work=e.gift?hallName(e.gift):e.kind&&workName(e.kind)
   switch(e.event){
@@ -184,6 +200,9 @@ function moment(f:Frame,t:FrontierTown,e:LocalMoment){
     case 'passBreach':return e.name+say(' led three travelers to safety when raiders broke through.','在劫匪冲破路障时救出了三名旅人。')
     case 'passShelter':return e.name+say(' made a home here for '+n+' travelers from the mountains.','为 '+n+' 名来自雪山的旅人安了家。')
     case 'mountainSmith':return e.name+say(' came from Frosthaven after the rescue and lit the ancient forge.','获救后从霜港村迁来，点燃了远古锻炉。')
+    case 'highlander':return say(e.name+' the '+roleName(e.kind!).toLowerCase()+' moved here from Frosthaven.',roleName(e.kind!)+' '+e.name+' 从霜港村搬到这里。')
+    case 'firstBatch':return e.name+(e.kind==='forge'?say(' forged a first batch of Sunsteel for the town.','为本镇炼出了第一批日钢。'):
+      say(' brought in the first Moonfruit harvest from Frosthaven cuttings.','用霜港村带来的枝条收获了第一批月果。'))
     case 'taught':return from?e.name+' · '+roleName(e.kind!)+from:
       e.name+say(' took up a new trade · ','学会新手艺 · ')+roleName(e.kind!)
   }

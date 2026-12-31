@@ -51,6 +51,7 @@ export type PassEffect = Vec & {
   at: number; until: number; to: Vec; radius: number; enemy: boolean
 }
 export type PassBattle = {
+  peace?:import('./mountainRoad').MountainRoad
   foundry?:{pump:boolean;chain:boolean;ember:boolean}
   tick: number
   hero: PassHero
@@ -219,6 +220,7 @@ export function migratePass(p: PassBattle) {
 }
 
 export function passGoal(p: PassBattle): PassSite {
+  if(p.peace)return 'village'
   if (p.boss.active) return 'boss'
   // The ferry can put the army behind the defenses. The road is still
   // needed for home relief, but no one has to double back to invade.
@@ -238,7 +240,7 @@ export function passGoal(p: PassBattle): PassSite {
 }
 
 export function passAction(p: PassBattle): PassAction | undefined {
-  if (p.outcome || p.boss.active) return
+  if (p.outcome || p.boss.active || p.peace) return
   for (const site of landmarks) {
     if (p[site] || !near(p.hero, SITES[site], useRange)) continue
     if (site === 'bridge' && p.ballista.hp || site === 'village' && !p.pen) continue

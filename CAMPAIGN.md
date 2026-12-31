@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Current playtest · Chapter III — The Age of Exploration · Experiment 8.7 — A Worthy Adversary.** Skadi sends soldiers from the citadel to counter your advance. Follow their movements and see how the fights you choose in the valley change the siege. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
+**Current playtest · Chapter III — The Age of Exploration · Experiment 8.8 — A New Frontier.** After victory, revisit Frosthaven and connect it to the town you chose for the forge. Follow the first shipment and look for changes at both ends of the road. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -12,7 +12,7 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 | --- | ---: | ---: | --- | --- |
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
 | II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
-| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | **Active.** Explore the pass, liberate Frosthaven and outmaneuver Skadi’s army. Bring Forgeheart home after the siege. |
+| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | **Active.** Defeat Skadi, awaken Forgeheart and turn the mountain pass into a lasting connection between two communities. |
 | IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Large battles, garrisons and invasions work. Rival recruitment [still tracks player strength](src/game/rivalLevy.ts). Independent economies and alliances remain open. |
 | V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | Proposed. [Solo still ends when a camp falls](src/game/battle.ts). |
 | Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Proposed. Continuing in the resulting world remains open. |
@@ -42,9 +42,21 @@ The numbered experiments below form a separate series. Append the query to the d
 | 8.4 · The Frozen Citadel | Equip an army in Frosthaven, break Skadi’s defenses and awaken Forgeheart in battle. | Solo after liberating Frosthaven or [The Frozen Citadel](http://127.0.0.1:5319/?world=frozen) |
 | 8.5 · A Land Worth Exploring | Discover routes, listen to local stories and decide which leads are worth following. | Solo on a new crossing or [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore) |
 | 8.6 · Beneath the Mountain | Take companions below Ember Mine and trust a captain with the army above. | Secure the mine before the siege or [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath) |
-| **8.7 · A Worthy Adversary** | Draw Skadi’s soldiers away from the gate and cut her arrow supply before the siege. | Solo on a new crossing or [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi) |
+| 8.7 · A Worthy Adversary | Draw Skadi’s soldiers away from the gate and cut her arrow supply before the siege. | Solo on a new crossing or [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi) |
+| **8.8 · A New Frontier** | Open a trade route, welcome a new resident and revisit a growing Frosthaven. | Solo after placing the ancient forge or [A New Frontier](http://127.0.0.1:5319/?world=frontier) |
 
-## Current test · 8.7 — A Worthy Adversary
+## Current test · 8.8 — A New Frontier
+
+Leo wants to see what a victory changed long after the fighting ends. The forge town and Frosthaven now share a [trade route](src/game/mountainRoad.ts). The checkpoint starts beside Tova’s forge in Ashwick. In Solo, beat the Last Forgemaster and choose the forge town. An existing kingdom with a forge can visit immediately.
+
+1. **Ride back.** Press **F** at the gate or your ancient forge. Choose nearby troops with **1**, companions with **2** or everyone available with **3**. The garrison is gone. Explore the remaining trails or ride north to the Forgeheart memorial. If a soldier earned a name in the siege, their survey lets wagons travel 25% faster. They keep their army assignment.
+2. **Meet Liv.** Press **F** in the square. Invite **Runa** the smith or **Ivar** the grower to settle permanently in the forge town. There is one place. Choose **3** for goods alone and invite someone later while the wagon is loading in Frosthaven. **M** shows the road and **L** shows trade and news from home.
+3. **See the delivery.** Choose **Return home** and press **F**. Follow the blue pennant or carry on exploring. When the wagon reaches town, a stall opens. Each delivery brings one Sunsteel or one coin if storage is full. A passenger joins the population on arrival. Check **B → Residents** for their story, apprenticeship and work. Every three peaceful minutes, Runa makes one Sunsteel or Ivar grows one Moonfruit if there is space.
+4. **Come back later.** The wagon takes a spare local specialty or builders uphill. The first completed round trip opens a market in Frosthaven, the second adds homes. The wagon loads for two minutes between trips. The route pauses during an attack, occupation or embargo and resumes when safe. Save during a trip with **Esc → Save & leave**. The same wagon continues after loading the save.
+
+**Playtest question.** When you see the new houses, can you trace them back to what happened in your forge town? Do you remember the resident you invited and the veteran who helped open the road?
+
+### 8.7 — A Worthy Adversary
 
 Leo wants to feel Skadi commanding her army throughout the pass. She starts with 120 soldiers. When she sends troops into the valley, their places at the gate empty out. Only survivors can return. The larger combat cursor has a dark outline to keep it visible over snow and crowded ranks.
 
@@ -169,7 +181,7 @@ Leo wants to lead an expedition and come back to a kingdom that grew in his abse
 | Extend equipment and civilization interactions | Distinct weapons, workshops and cultural knowledge. **8.1** pairs Forgeheart with a forge in one town. | Do you change your tactics and choose a town deliberately? |
 | Develop recognizable enemy champions | Rival armies threaten your territory. In **8.7** Skadi reacts to your route and tactics across the pass. | Can you recognize a returning opponent and explain what defeating them changed? |
 | Deepen companion histories and leadership | Appointments, local successors and a returning veteran in **8.1** | Can a veteran earn command through a deed you remember and win a battle in your absence? |
-| Make economic consequences visible | **7.1** links local events to buildings and services. **7.2** sends soldiers and medicine into the field. | Can you recognize a town’s contribution and feel its loss elsewhere? |
+| Make economic consequences visible | **7.1** links local events to buildings and services. **7.2** sends soldiers and medicine into the field. **8.8** connects the forge town’s exports to growth in Frosthaven. | Can you recognize a town’s contribution and feel its loss elsewhere? |
 | Introduce legendary awakening adventures | Overworld encounters and relics | Can a hard-earned transformation change how you approach the next war? |
 
 ### What led here · 7.2
@@ -194,9 +206,7 @@ Leo wants to return to the same kingdom across sessions. [Campaign saves](src/ga
 
 ### Decisions after the playtest
 
-The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and now sits at 8.8. Revisit it after the 8.7 playtest.
-
-- **8.8 · A New Frontier** — Explore permanent travel, trade and migration with the mountains after victory. Connect the region to the open **7.3 · The people who made history** proposal for veterans, leadership and residents who move between towns.
+The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and became playable in **8.8**. The pass now remembers one veteran and one household can move south. After the playtest, decide whether to deepen those relationships in **7.3 · The people who made history** or explore how rival kingdoms compete for trade routes in **Chapter IV**.
 
 ## Keeping the plan coherent
 

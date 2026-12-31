@@ -7,7 +7,9 @@ import { ground } from './raids'
 import { deployTrial } from './warTrial'
 import { rescueEscort, startsPass, type TownStart } from './worldTrial'
 import { maxHealth } from './vitals'
-import { openPass } from './mountainPass'
+import { openPass,passOrder } from './mountainPass'
+import { survey } from './passExplore'
+import { PASS_ROAD, SITES } from './passRegion'
 import { frontierRank } from './frontier'
 
 // A local checkpoint in the same campaign as the council rehearsal.
@@ -99,6 +101,31 @@ export function startCaptain(b:Basin,mode:TownStart='aldric'){
       Object.assign(u,army.target(u)??ground(b,{x:h.x+(n%columns-(columns-1)/2)*38,y:h.y+60+Math.floor(n/columns)*40}))
     }
     g.army.refreshRoster(b)
+    if(mode==='frontier'){
+      // Run the real homecoming and forge handoff, including a survivor's
+      // promotion. The checkpoint skips only the fights on the far side.
+      passOrder(b,'prepare')
+      passOrder(b,'field')
+      const p=j.pass!.expedition!
+      p.outpost=p.bridge=p.pen=p.village=true
+      p.outcome='won'
+      p.explore!.used.refuge=true
+      p.explore!.used.lake=true
+      // This party has already marched the main road. Keep the side
+      // trails unexplored for the visit after the siege.
+      const march=[...PASS_ROAD,SITES.village,SITES.line,SITES.gate,SITES.boss]
+      for(const [i,q] of march.entries()){
+        const prev=march[i-1]??q
+        for(let step=1;step<=4;step++){
+          p.hero.x=prev.x+(q.x-prev.x)*step/4
+          p.hero.y=prev.y+(q.y-prev.y)*step/4
+          survey(p)
+        }
+      }
+      p.troops.find(u=>!u.name)!.kills=7
+      passOrder(b,'return')
+      passOrder(b,{forge:ash.id})
+    }
     b.survey[0].refresh(b,0)
     j.reports.length=0
     return

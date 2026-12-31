@@ -1,5 +1,6 @@
 import { configureWorld, travelFactor } from './atlas'
 import { advancePass } from './mountainPass'
+import { advanceRoad } from './mountainRoad'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
@@ -870,6 +871,7 @@ export class Battle {
     if (this.outcome !== null) return
     const pass=this.basin?.journey?.pass
     if(pass?.expedition||pass?.panel)return advancePass(this.basin!,pass)
+    if(pass?.road)advanceRoad(this.basin!,pass.road)
     this.solo = solo
     this.tick++
     this.feed.expire(this.tick)

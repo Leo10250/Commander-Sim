@@ -2,6 +2,7 @@ import { INFIRMARY, PASS_HEIGHT, PASS_ROAD, PASS_WIDTH, RIVER, SITES, type PassS
 import { TRAILS, type Trail } from '../game/passExplore'
 import type { PassBattle } from '../game/passBattle'
 import { passGoal } from '../game/passBattle'
+import { mountainCart } from '../game/mountainRoad'
 import { dist2, type Vec } from '../game/model'
 import { say } from '../i18n'
 import { trailName } from './passDiscover'
@@ -16,8 +17,21 @@ export const siteName=(key:PassSite)=>({
   line:say('Muster field','集结地'),gate:say('Citadel Gate','要塞大门'),
   bridge:say('Shattered Bridge','断桥'),ford:say('Ice crossing','冰渡口'),pen:say('Prison camp','囚营'),ruins:say('Glacier ruins','冰川遗迹')
 })[key]
+export function peaceName(k:PassSite){
+  switch(k){
+    case 'camp':return say('Road home','归乡路')
+    case 'bridge':return say('Merchant bridge','商旅桥')
+    case 'pen':return say('Caravan lodge','商旅驿站')
+    case 'village':return say('Frosthaven market','霜港市集')
+    case 'line':return say('Peace square','和平广场')
+    case 'gate':return say('Open gates','敞开的城门')
+    case 'boss':return say('Forgeheart memorial','熔炉之心纪念碑')
+    default:return siteName(k)
+  }
+}
 export const sites=Object.keys(SITES) as PassSite[]
 export function cleared(p:PassBattle,k:PassSite){
+  if(p.peace)return true
   if(k==='west'||k==='east')return !!(p.siege&&(p.siege.ridge||!p.siege.gate.hp))||!p.towers.find(q=>q.site===k)?.hp
   if(k==='gate')return !p.siege||!p.siege.gate.hp&&p.siege.fallen!==undefined
   if(k==='line')return !p.siege||p.siege.started!==undefined
@@ -27,6 +41,7 @@ export function cleared(p:PassBattle,k:PassSite){
   return p[k]
 }
 export function objective(p:PassBattle,north?:boolean):PassSite{
+  if(p.peace)return 'village'
   if(p.sally&&!p.sally.won&&!p.boss.active)return 'village'
   const main=passGoal(p)
   if(p.boss.active)return 'boss'
@@ -39,15 +54,15 @@ export function objective(p:PassBattle,north?:boolean):PassSite{
   return main
 }
 
-let atlas:{siege:boolean;explore:boolean;image:HTMLCanvasElement}|undefined
-function relief(siege:boolean,explore:boolean){
-  if(atlas?.siege!==siege||atlas.explore!==explore){
+let atlas:{siege:boolean;explore:boolean;peace:boolean;image:HTMLCanvasElement}|undefined
+function relief(siege:boolean,explore:boolean,peace:boolean){
+  if(atlas?.siege!==siege||atlas.explore!==explore||atlas.peace!==peace){
     const g=canvas(1200,780)
     g.scale(1200/PASS_WIDTH,780/PASS_HEIGHT)
     g.imageSmoothingEnabled=true
     g.imageSmoothingQuality='high'
-    drawPassGround(g,{x:0,y:0,width:PASS_WIDTH,height:PASS_HEIGHT},0,siege,explore)
-    atlas={siege,explore,image:g.canvas}
+    drawPassGround(g,{x:0,y:0,width:PASS_WIDTH,height:PASS_HEIGHT},0,siege,explore,peace)
+    atlas={siege,explore,peace,image:g.canvas}
   }
   return atlas.image
 }
@@ -145,7 +160,8 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
   g.translate(where.x,where.y)
   g.imageSmoothingEnabled=true
   const e=p.explore
-  g.drawImage(relief(!!p.siege,!!e),0,0,w,h)
+  const peace=!!p.peace,cart=p.peace&&mountainCart(p.peace)
+  g.drawImage(relief(!!p.siege||peace,!!e,peace),0,0,w,h)
   g.fillStyle=large?'#10273864':'#102738b8'
   g.fillRect(0,0,w,h)
   const main=objective(p,north)
@@ -153,6 +169,7 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
   const highlight=track==='edda'||track==='sella'||track==='orrin'?'village':track??main
   const dock=!!(e&&(e.used.ferry||e.used.landing||e.seen.ferry||e.seen.landing))
   const known=(k:Place)=>!e||k===main||k===highlight||e.seen[k]||e.hints[k]||
+    peace&&(k==='camp'||k==='outpost'||k==='bridge'||k==='gate'||k==='boss')||
     (isTrail(k)&&e.used[k])||(dock&&(k==='ferry'||k==='landing'))
   const done=(k:Place)=>isTrail(k)?!!e?.used[k]:!!cleared(p,k)
   const clue=(k:Place)=>!!e?.hints[k]&&!e.seen[k]&&!done(k)
@@ -180,11 +197,13 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
       if(p.siege?.mine&&(!p.siege.ridge||dist2(p.hero,s.mine)<dist2(p.hero,s.ridge)))approach='mine'
     }
     for(const [from,to,path] of links){
+      if(peace&&(from==='camp'&&to==='outpost'||to==='bridge'&&from==='outpost'||from==='bridge'&&to==='pen'))continue
       if(!known(from)||!known(to)||from==='ferry'&&!dock)continue
       const open=done(from)&&done(to)
       const active=to===highlight&&(!approach||from===approach)
       road(path??[location[from],location[to]],active?gold:open?mint:clue(to)?'#859eaf':'#c3d9ed',open)
     }
+    if(peace)road([...PASS_ROAD,s.village],mint,true)
   }else{
     road(PASS_ROAD,p.bridge?mint:north?'#eeecdd':gold,p.bridge)
     road([s.outpost,s.ruins,s.ford,{x:3730,y:RIVER.ford},{x:3980,y:2810},s.bridge],north&&!p.bridge?gold:'#e0f2fd')
@@ -247,15 +266,15 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(visible||u.detached)point(u,hostile,large?3:1)
   }
   if(e||!large||battle)for(const u of p.troops)if(u.hp)point(u,u.local?mint:ally,large?3:1)
-  const marks=e?places:sites
+  const marks=peace?places.filter(k=>k!=='west'&&k!=='east'&&k!=='line'):e?places:sites
   if(large){
-    for(const v of [p.hero,marshal,machine,p.village?INFIRMARY:undefined,p.support,...marks.filter(known).map(k=>location[k])])if(v)
+    for(const v of [p.hero,marshal,machine,p.village?INFIRMARY:undefined,p.support,cart,...marks.filter(known).map(k=>location[k])])if(v)
       labels.push({x:v.x*z,y:v.y*z,half:17})
     for(const {at} of orders)labels.push({x:at.x*z,y:at.y*z,half:17})
   }
   const dockLabel=track==='landing'||!known('ferry')?'landing':'ferry'
   for(const k of marks){
-    if(!known(k)||!p.siege&&!isTrail(k)&&siegeSites.includes(k))continue
+    if(!known(k)||!p.siege&&!peace&&!isTrail(k)&&siegeSites.includes(k))continue
     const pursuit=k==='gate'&&p.siege?.breach!==undefined&&marshal
     const q=pursuit||location[k],rumor=clue(k)&&k!==main&&k!==highlight
     const color=k===highlight?gold:k===main?'#ffe4aa':rumor?'#adbed7':done(k)?mint:
@@ -270,8 +289,9 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(rumor)point(q,ink,large?5:1)
     if(!large||(k==='ferry'||k==='landing')&&k!==dockLabel)continue
     const stairs=k==='mine'&&p.siege?.mine&&!p.siege.ember&&p.siege.started===undefined
-    const line=(rumor?'?  ':'')+(stairs?say('Foundry stairs','地下熔炉入口'):pursuit?say('Skadi','斯卡蒂'):isTrail(k)?trailName(k):siteName(k))
-    caption(q,line,color,tags[k],k===highlight)
+    const line=(rumor?'?  ':'')+(stairs?say('Foundry stairs','地下熔炉入口'):pursuit?say('Skadi','斯卡蒂'):isTrail(k)?trailName(k):peace?peaceName(k):siteName(k))
+    const offset:[number,number]|undefined=peace&&k==='village'?[120,-42]:peace&&k==='pen'?[-60,57]:tags[k]
+    caption(q,line,color,offset,k===highlight)
   }
   function caption(q:Vec,line:string,color:string,offset:[number,number]=[0,-34],focus=false){
     g.font='800 23px Barlow,sans-serif'
@@ -323,7 +343,8 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(large){
       const entries:[string,string,boolean][]=[[ally,say('Your army','远征军'),false]]
       if(battle&&(!e||p.troops.some(u=>u.local)))entries.push([mint,say('Militia','民兵'),false])
-      entries.push([hostile,say('Enemy','敌军'),false])
+      if(peace)entries.push([mint,say('Trade road','商路'),false])
+      else entries.push([hostile,say('Enemy','敌军'),false])
       if(machine?.hp)entries.push([engine,machine.kind==='ram'?say('Ram','攻城锤'):say('Mortar','臼炮'),true])
       if(marshal)entries.push([skadi,say('Skadi','斯卡蒂'),true])
       g.font='800 24px Barlow,sans-serif'
@@ -350,6 +371,12 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(large)g.scale(2,2)
     orderIcon(g,0,0,!!wagon)
     g.restore()
+  }
+  if(cart){
+    if(large)caption(cart,say('Caravan','商队'),mint,[0,-44])
+    point(cart,mint,large?10:5)
+    point(cart,ink,large?7:3)
+    point(cart,gold,large?4:2)
   }
   g.save()
   g.translate(Math.round(p.hero.x*z),Math.round(p.hero.y*z))

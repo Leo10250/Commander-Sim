@@ -1,5 +1,6 @@
 import { Container, Sprite, type Texture } from 'pixi.js'
 import { wagonPosition, type FrontierTown, type FrontierWagon, type Traveller } from '../game/frontier'
+import type { homeCart, MountainRoad } from '../game/mountainRoad'
 import { TILT, clamp, dist2, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { peopleAtlas, teamPose, wagonScale, type Job } from './frontierPeople'
@@ -9,6 +10,7 @@ import { drawSteward } from './stewardArt'
 import { drawDistrict, drawRelief } from './memoryArt'
 import { drawLocalWork } from './settlementArt'
 import { drawLetterSite } from './homecomingArt'
+import { drawTradeStall, mountainWagon } from './mountainTradeArt'
 
 type Sheet = ReturnType<typeof peopleAtlas>
 type Adventure = ReturnType<typeof journeyAtlas>
@@ -149,15 +151,12 @@ function residents(t: FrontierTown, tick: number, px: number, py: number, z: num
   }
 }
 
-function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: number,
-  ox: number, oy: number, z: number, quiet: boolean, a: Sheet, draw: Draw, art?: Adventure) {
-  const dx = Math.cos(w.dir), dy = Math.sin(w.dir)
-  const p=wagonPosition(w,to,tick), {near,ahead}=p, traveled=Math.sqrt(dist2(w,from))
-  const x = ox + p.x * z, y = oy + p.y * TILT * z
+function caravan(w: FrontierWagon | MountainRoad, dir: number, travel: number, alpha: number, tick: number,
+  x: number, y: number, z: number, quiet: boolean, a: Sheet, draw: Draw, art?: Adventure) {
+  const dx = Math.cos(dir), dy = Math.sin(dir)
   const size = wagonScale
-  const { view, flip, stride, angle, hx: tx, hy: ty } = teamPose(w.dir, (traveled + ahead) / size, !quiet && !w.stopped)
+  const { view, flip, stride, angle, hx: tx, hy: ty } = teamPose(dir, travel / size, !quiet && !w.stopped)
   const team = a.teams[view + 1]
-  const alpha = w.escort ? unit(near/45) : unit(Math.min(near - ahead, traveled + ahead) / 45)
   const scale = z * size
   const hx = tx * scale, hy = ty * scale
   if (!quiet && !w.stopped && z > .48) for (let i = 0; i < 4; i++) {
@@ -167,11 +166,12 @@ function caravan(w: FrontierWagon, from: FrontierTown, to: FrontierTown, tick: n
       z * (.8 + u), alpha * (1 - u) * .82)
   }
   draw(a.shaft, x + hx * .5, y + hy * .5 - 10 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
-  const cart = () => draw(team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride], x, y, scale, alpha, flip)
+  const bed = 'phase' in w ? mountainWagon(w, view, stride) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
+  const cart = () => draw(bed, x, y, scale, alpha, flip)
   if (hy >= 0) cart()
   draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
   if (hy < 0) cart()
-  if ((w.flight || w.escort) && art) {
+  if ('kind' in w && (w.flight || w.escort) && art) {
     draw(art.pennant, x, y - (stride % 4 === 2 ? scale : 0), scale, alpha, flip)
     if (!quiet && w.stopped) {
       const pulse = (tick % 72) / 72
@@ -247,7 +247,7 @@ export class FrontierLife extends Container {
   }
 
   update(f: Frame, me: Side, ox: number, oy: number, z: number, width: number, height: number, quiet: boolean,
-    clock = f.tick * 1000 / 60) {
+    clock = f.tick * 1000 / 60, wagon?: ReturnType<typeof homeCart>) {
     const world = f.basin?.frontier
     this.visible = this.roads.visible = !!world
     if (!world) return
@@ -282,6 +282,12 @@ export class FrontierLife extends Container {
       drawLocalWork(work,clock*.06,x,y,z,active,quiet,a,this.draw,mentor?mentor.craft:undefined,town.danger||town.population<5)
     }
     const pass=journey?.pass
+    const road=pass?.road
+    if(road?.deliveries){
+      const x=ox+road.stall.x*z,y=oy+road.stall.y*TILT*z
+      if(visible(x,y,100*z)&&visibility(f,me,road.stall)===2)
+        drawTradeStall(road,clock*.06,x,y,z,quiet,a,this.draw)
+    }
     if(pass?.letters&&!pass.expedition)for(const letter of pass.letters){
       const {site}=letter,town=world.towns[letter.town]
       const x=ox+site.x*z,y=oy+site.y*TILT*z
@@ -336,7 +342,10 @@ export class FrontierLife extends Container {
     }
     for (const w of world.wagons) {
       if (!visible(ox + w.x * z, oy + w.y * TILT * z, z * 94) || visibility(f, me, w) !== 2) continue
-      caravan(w, world.towns[w.from], world.towns[w.to], f.tick, ox, oy, z, quiet, a, this.draw, art)
+      const p = wagonPosition(w, world.towns[w.to], f.tick)
+      const travel = Math.sqrt(dist2(w, world.towns[w.from])) + p.ahead
+      const alpha = w.escort ? unit(p.near/45) : unit(Math.min(p.near - p.ahead, travel) / 45)
+      caravan(w, w.dir, travel, alpha, f.tick, ox + p.x * z, oy + p.y * TILT * z, z, quiet, a, this.draw, art)
       if(w.escort && w.stopped)for(let i=0;i<w.load;i++){
         const time=f.tick-w.escort.at-i*7
         const left=1-unit(time/55)
@@ -346,6 +355,11 @@ export class FrontierLife extends Container {
         this.draw(a.actor(j,'flee',quiet?0:Math.floor(Math.max(time,0)/3)%8),
           ox+(w.x+x)*z,oy+(w.y*TILT+y)*z,z*(i%2?1:.8),unit(left*6),x>0)
       }
+    }
+    if(road&&wagon){
+      const x=ox+wagon.x*z,y=oy+wagon.y*TILT*z
+      if(visible(x,y,94*z)&&visibility(f,me,wagon)===2)
+        caravan(road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,this.draw)
     }
     const cart=memory?.cart
     if(cart&&visibility(f,me,cart)===2){

@@ -604,8 +604,8 @@ function musterGround(g:Brush,r:Dice){
 
 const margin=380,mapW=PASS_WIDTH/2,mapH=PASS_HEIGHT/2
 type View=Vec & {width:number;height:number}
-let ground:{siege:boolean;explore:boolean;image:HTMLCanvasElement}|undefined
-function paintGround(siege:boolean,explore:boolean){
+let ground:{siege:boolean;explore:boolean;peace:boolean;image:HTMLCanvasElement}|undefined
+function paintGround(siege:boolean,explore:boolean,peace:boolean){
   const g=canvas(mapW+margin*2,mapH+margin*2),r=random(717722)
   g.translate(margin,margin)
   rect(g,'#d3e6f0',-margin,-margin,g.canvas.width,g.canvas.height)
@@ -731,11 +731,12 @@ function paintGround(siege:boolean,explore:boolean){
   }
   villageSquare(g,r)
   arena(g,boss.x/2,boss.y/2,r)
-  fortress(g,boss.x/2,boss.y/2-129)
+  fortress(g,boss.x/2,boss.y/2-129,peace)
   return g.canvas
 }
-export function drawPassGround(g:Brush,view:View,t:number,siege=false,explore=false){
-  if(ground?.siege!==siege||ground.explore!==explore)ground={siege,explore,image:paintGround(siege,explore)}
+export function drawPassGround(g:Brush,view:View,t:number,siege=false,explore=false,peace=false){
+  if(ground?.siege!==siege||ground.explore!==explore||ground.peace!==peace)
+    ground={siege,explore,peace,image:paintGround(siege,explore,peace)}
   // Clip to the camera on the native 2:1 pixel grid.
   const x=Math.floor(view.x/2),y=Math.floor(view.y/2)
   const w=Math.ceil(view.width/2)+1,h=Math.ceil(view.height/2)+1
@@ -790,7 +791,7 @@ export function spire(g:Brush,x:number,y:number,w:number,h:number){
   }
 }
 
-function fortress(g:Brush,x:number,y:number){
+function fortress(g:Brush,x:number,y:number,peace:boolean){
   oval(g,shadow,x,y,188,24)
   spire(g,x,y-17,24,103)
   for(const i of [-1,1]){
@@ -811,13 +812,13 @@ function fortress(g:Brush,x:number,y:number){
     for(const j of [61,78]){
       const u=x+i*j
       rect(g,ink,u-5,y-46,11,42)
-      rect(g,'#8a2843',u-4,y-45,9,38)
+      rect(g,peace?'#226ed1':'#8a2843',u-4,y-45,9,38)
       for(let k=-4;k<=4;k++)rect(g,sun,u+k,y-31+Math.abs(k),1,10-2*Math.abs(k))
     }
   }
-  arch(g,x,y+2,32,74,'#a4312f')
-  arch(g,x,y+2,19,49,'#ff7c2b')
-  glow(g,x,y-12,40,'#ff792bde')
+  arch(g,x,y+2,32,74,peace?'#2462c9':'#a4312f')
+  arch(g,x,y+2,19,49,peace?'#64f5ff':'#ff7c2b')
+  glow(g,x,y-12,40,peace?'#68fff1de':'#ff792bde')
   for(let i=0;i<4;i++){
     const w=36+i*4
     rect(g,ink,x-w,y+2+i*3,w*2,3)

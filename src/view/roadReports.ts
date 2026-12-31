@@ -28,6 +28,7 @@ import { postName, supplyNote, unitSummary } from './reinforcementText'
 import { itemIcon } from './treasureArt'
 import { itemName,description } from './treasureText'
 import { goodName } from './wealthNames'
+import { roadNews } from './mountainRoadText'
 import { citadelNotice } from './citadelText'
 import { moonNotice } from './moonText'
 import { warNotice } from './conquestText'
@@ -124,13 +125,14 @@ function outcome(f:Frame,e:RoadRecord):Notice {
   const renown=say(' renown',' 声望')
   const adventurer=f.basin?.teams[0].adventurer
   switch(e.kind){
+    case 'mountainRoad':return {art:icon('hold'),tone:e.event==='blocked'?'danger':'gold',...roadNews(e,town)}
     case 'passSighted':return {art:icon('hold'),tone:'gold',title:say('A fire in the mountains','山中的火光'),
       detail:say('Scouts saw smoke rising from a frozen fortress. The mountain pass is open.','斥候发现冰封堡垒升起浓烟。通往北方的山隘已开放。'),
       extra:say('P · Track Beyond the Mountain Pass','P · 追踪「越过山隘」')}
     case 'pass':return e.result==='forge'?{art:icon('hold'),tone:'gold',
       title:town+say(' · Ancient forge',' · 远古锻炉'),
       detail:say('Local soldiers refitted in heavy armor · ','已换装重甲的士兵 · ')+e.count,
-      extra:say('Every other regular recruit trains as armored infantry.','此后每两名普通新兵中有一名会成为重甲步兵。')}:
+      extra:say('F at the forge or pass · Visit Frosthaven to open trade','在锻炉或山隘按 F · 重返霜港村开通商路')}:
       {art:icon('hold'),tone:'gold',title:say('Beyond the Mountain Pass','越过山隘'),
         detail:e.result==='won'?say('Forgeheart · Perfect guard empowers your next strike.','熔炉之心 · 完美格挡强化下一击。'):
           e.result==='lost'?say('Defeated · Regroup and try again.','战败 · 重整旗鼓再出发。'):say('Withdrew from the pass','撤出山隘'),

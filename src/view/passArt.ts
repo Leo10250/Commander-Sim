@@ -2,6 +2,7 @@ import { dist2, isWinding, PARRY, type Frame, type Vec } from '../game/model'
 import type { Worn } from '../game/treasures'
 import { CLINIC_RADIUS, SITES, facingHammer, warningCovers, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
 import { INFIRMARY } from '../game/passRegion'
+import { mountainCart } from '../game/mountainRoad'
 import { canvas, rect, oval, stamp, type Brush, type Pose } from './art'
 import { figureScale, mountedDragon, outlined, sprite } from './basinArt'
 import { commanderPose, gait, troopPose } from './fieldPose'
@@ -17,6 +18,8 @@ import { rallyBurst } from './supportArt'
 import type { Attire } from './livery'
 import { uniform } from './regalia'
 import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
+import { drawMountainCart } from './mountainTradeArt'
+import { memorial, roadMarket, tradeLabels } from './passMarket'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
 import { ammoWagon, drawSkadiOrders } from './skadiArt'
@@ -438,9 +441,14 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   }
   g.save()
   g.imageSmoothingEnabled=false
-  const s=p.siege
-  drawPassGround(g,view,t,!!s,!!p.explore)
-  if(s){
+  const s=p.siege,road=p.peace
+  drawPassGround(g,view,t,!!s||!!road,!!p.explore,!!road)
+  if(road){
+    if(visible(SITES.gate,530))gatehouse(g,{...SITES.gate,hp:0,hurt:0},t,true)
+    at(SITES.mine,g=>mine(g,t,true))
+    at(SITES.ridge,g=>signal(g,t,true))
+    at(SITES.boss,g=>memorial(g,t))
+  }else if(s){
     if(visible(s.gate,530)){
       gatehouse(g,s.gate,t)
       if(s.gate.hp)bar(g,s.gate,143,true,127)
@@ -459,20 +467,22 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   at(SITES.camp,g=>camp(g,t))
   at(SITES.outpost,g=>habitation(g,true,t,p.outpost))
   at(SITES.ruins,g=>ruins(g,t,p.ruins))
-  at(SITES.bridge,g=>{
+  if(road)at(SITES.pen,g=>habitation(g,false,t,true))
+  else at(SITES.bridge,g=>{
     ballista(g,p,t)
     if(p.ballista.hp)bar(g,{...p.ballista,x:0,y:0},77,true,55)
   })
-  at(SITES.pen,g=>pen(g,p,t))
+  if(!road)at(SITES.pen,g=>pen(g,p,t))
   at(SITES.village,g=>{
     frosthaven(g,p,t)
     market(g,p,t)
+    if(road)roadMarket(g,road,t)
   },true)
   drawWild(at,p,t)
   const relief=p.support
   if(relief&&(relief.crew.length||relief.medicine))at(relief,g=>supply(g,relief,t))
   for(const u of p.towers)at(u,g=>{
-    if(u.hp&&(s?.ridge||s?.breach!==undefined))return silentTower(g,t)
+    if(road||u.hp&&(s?.ridge||s?.breach!==undefined))return silentTower(g,t)
     tower(g,t,u.hp,u.hurt)
     if(u.hp)bar(g,{...u,x:0,y:0},90,true,50)
   })
@@ -498,11 +508,18 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     figure(g,{...u,hp:1,max:1,kills:0,moving:true,hurt:0,swing:0,cooldown:0},t,u.slot,team)
   }
   const wind=p.warnings.find(w=>!w.source&&w.kind!=='tower'&&w.kind!=='ballista')
-  const boss=()=>at(b,g=>master(g,b,wind?(p.tick-wind.at)/(wind.impact-wind.at):0,t))
+  const boss=()=>{if(!road)at(b,g=>master(g,b,wind?(p.tick-wind.at)/(wind.impact-wind.at):0,t))}
   const machine=s?.engine
   const train=s?.command?.train
+  const caravan=road&&mountainCart(road)
   let cart=train?.phase==='moving'&&visible(train)?train:undefined
   const drawCart=(u:PassActor)=>at(u,g=>ammoWagon(g,u,t))
+  const drawTrade=()=>{
+    if(!road||!caravan)return
+    const docked=road.phase==='waiting'||road.phase==='rest'
+    at(caravan,g=>drawMountainCart(g,road,docked?Math.PI:caravan.dir,road.progress/2,docked||!t))
+  }
+  let trade=caravan&&visible(caravan)
   const drawEngine=()=>{
     if(!machine?.hp)return
     at(machine,g=>engine(g,machine,t))
@@ -514,11 +531,14 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     if(!placed&&u.y>b.y){boss();placed=true}
     if(rolling&&u.y>machine!.y){drawEngine();rolling=false}
     if(cart&&u.y>cart.y){drawCart(cart);cart=undefined}
+    if(trade&&u.y>caravan!.y){drawTrade();trade=false}
     figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,hideHero?undefined:p.hero)
   }
   if(!placed)boss()
   if(rolling)drawEngine()
   if(cart)drawCart(cart)
+  if(trade)drawTrade()
+  if(road)tradeLabels(g,road,caravan)
   if(s?.command)drawSkadiOrders(g,p)
   for(const u of crowd)if('slot' in u&&u.name)companion(g,u)
   for(const u of crowd)if('marshal' in u&&u.marshal){

@@ -41,6 +41,8 @@ export function plot(b: Basin, t: FrontierTown, works: readonly Vec[], hall=fals
   const local=t.life?.projects
   const forge=b.journey!.pass?.forge
   if(forge?.town===t.id)works=[...works,forge]
+  const road=b.journey!.pass?.road
+  if(road?.town===t.id)works=[...works,road.stall]
   for(const l of b.journey!.pass?.letters??[])if(l.town===t.id)works=[...works,l.site]
   if(local?.length)works=[...works,...local]
   // Put a captain's hall by a side entrance, visible on the approach

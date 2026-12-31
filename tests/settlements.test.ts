@@ -3,10 +3,11 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { DAY_SECONDS } from '../src/game/campaignTime'
 import { defaultPlan } from '../src/game/content'
-import { nearResidents } from '../src/game/settlementTypes'
+import { nearResidents, residentFocus } from '../src/game/settlementTypes'
 import { serveTown } from '../src/game/settlementService'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
+import { MOUNTAIN_SOURCE } from '../src/game/wealth'
 
 function campaign(trial=false){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
@@ -127,6 +128,44 @@ test('A siege, a new ruler and new trade cannot rewrite the original reason or f
   work(150,0)
   assert.equal(store.stock.steel,1)
   assert.equal(f.towns[0].life!.active,'forge')
+})
+
+test('Highlanders settle once, keep their own trades and work only while the town is safe',()=>{
+  for(const [name,good] of [['Runa','steel'],['Ivar','fruit']] as const){
+    const {people,life,ash,work,j,f,g}=campaign()
+    const population=ash.population,store=j.wealth.stores[ash.id]
+    store.stock[good]=0
+    assert.ok(people.welcomeHighlander(name))
+    assert.equal(people.welcomeHighlander(name),false)
+    assert.equal(f.settlements[0].welcomeHighlander(name),false)
+    assert.equal(ash.population,population+1)
+    assert.equal(life.settlers,1)
+    assert.equal(life.history.filter(e=>e.event==='highlander'&&e.name===name).length,1)
+    const resident=life.residents.at(-1)!
+    assert.equal(residentFocus(ash,ash).resident,resident)
+    assert.equal(resident.from,MOUNTAIN_SOURCE)
+    assert.equal(resident.craft,good==='steel'?'forge':'harvest')
+    work(179)
+    ash.danger=true
+    work(10)
+    assert.equal(store.stock[good],0)
+    ash.danger=false
+    work(1)
+    assert.equal(store.stock[good],1)
+    assert.equal(life.trade,0)
+    assert.equal(resident.highland?.made,1)
+    assert.deepEqual(unpackSolo(pack(g)).basin!.frontier!.towns[ash.id].life!.residents.at(-1),resident)
+    store.stock[good]=9
+    work(210)
+    assert.equal(store.stock[good],9)
+    store.stock[good]=6
+    work(2)
+    assert.equal(store.stock[good],7)
+    assert.equal(life.history.filter(e=>e.event==='firstBatch').length,1)
+    people.mountainDelivery()
+    assert.equal(life.trade,1)
+    assert.equal(life.history.at(-1)?.from,MOUNTAIN_SOURCE)
+  }
 })
 
 test('An actual trader can tip a close decision. Market supply is earned by later outside deliveries',()=>{

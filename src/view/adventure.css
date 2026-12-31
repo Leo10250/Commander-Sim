@@ -6,7 +6,7 @@
 #app #hud.conversing #road-hud > :not(#road-modal) {display:none!important}
 
 #app #hud.adventuring.alone:not(.directing) #command-key {display:flex!important}
-#app #hud.adventuring:not(.directing):has(#road-use:not([hidden])) .interactions .context {display:none}
+#app #hud.adventuring:not(.directing):has(#road-use:not([hidden])) .interactions :is(.context,#survey) {display:none}
 #app #hud.adventuring.roaming .score-stack .mission {display:none!important}
 #app #hud.adventuring #field-orders #road-note.urgent {
   top:calc(76px + var(--gap));left:50%;transform:translateX(-50%);max-width:38vw;

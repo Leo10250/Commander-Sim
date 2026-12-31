@@ -7,6 +7,7 @@ import type { Good } from './wealth'
 // Store outcomes when they happen, before the next action can overwrite a
 // merchant's news or an ally changes assignment. Localize only at display time.
 export type RoadEvent =
+  | import('./mountainRoad').MountainReport
   | {kind:'passSighted'}
   | {kind:'pass';result:'won'|'lost'|'retreat'|'forge';town?:number;count:number;losses:number}
   | {kind:'townGrowth';town:number;rank:number}

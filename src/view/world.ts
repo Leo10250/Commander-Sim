@@ -1,5 +1,7 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
+import { homeCart } from '../game/mountainRoad'
+import { tradeLabels } from './mountainTradeArt'
 import { installKingsRoad } from '../game/kingsRoad'
 import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
 import {setIceFord} from '../game/atlas'
@@ -109,7 +111,7 @@ export class World {
   private badges = SIDES.map(guardBadge)
   private props = new Container()
   private landmarks = new Container()
-  private passSite = new Sprite()
+  private passSites = [new Sprite(),new Sprite()]
   private trade = new WealthGround()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
@@ -164,7 +166,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,this.residents,this.passSite)
+    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,...this.passSites,this.residents)
     this.resize()
   }
 
@@ -405,7 +407,9 @@ export class World {
     this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.trade.update(drawn,ox,oy,z,this.width,this.height,clock*.06,reduced)
-    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced,clock)
+    const pass=f.basin?.journey?.pass
+    const wagon=pass?.road&&homeCart(pass.road,clock*.06-f.tick)
+    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced,clock,wagon)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
@@ -426,13 +430,14 @@ export class World {
       sprite.rotation=rotation
     }
     if(f.basin?.journey?.road)drawRoadLandmarks(f,this.predicted,ox,oy,z,this.width,this.height,clock*.06,reduced,landmark)
-    const pass=f.basin?.journey?.pass
-    this.passSite.visible=false
-    if(pass){
-      const q=pass.forge??pass.gate,x=ox+q.x*z,y=oy+q.y*z*TILT
+    for(const marker of this.passSites){
+      marker.visible=false
+      const forge=marker===this.passSites[1]
+      const q=forge?pass?.forge:pass?.gate
+      if(!q)continue
+      const x=ox+q.x*z,y=oy+q.y*z*TILT
       if(x>-150&&x<this.width+150&&y>-80&&y<this.height+200&&visibility(f,this.side,q)){
-        const marker=this.passSite
-        marker.texture=Texture.from(passMarker(!!pass.forge,reduced?0:Math.floor(f.tick/6)%10/10))
+        marker.texture=Texture.from(passMarker(forge,reduced?0:Math.floor(f.tick/6)%10/10))
         marker.texture.source.scaleMode='nearest'
         marker.anchor.set(.5,174/200)
         marker.position.set(Math.round(x),Math.round(y))
@@ -858,6 +863,7 @@ export class World {
         this.overlay.globalAlpha=1
       }
       if(f.basin?.journey)this.legends.draw(this.overlay,visual,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
+      if(pass?.forge&&!inset&&!free)tradeLabels(this.overlay,visual,this.side,ox,oy,z,wagon,masks)
       this.overlay.restore()
     }
     this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined)

@@ -1,6 +1,7 @@
 import { facingHammer,passAction,SITES,warningCovers,type PassAction,type PassBattle,type PassSite } from '../game/passBattle'
 import { INFIRMARY, PASS_HEIGHT, PASS_WIDTH, RIVER } from '../game/passRegion'
-import { objective,sites,cleared,siteName,surveyPass } from './passRoute'
+import { objective,sites,cleared,siteName,peaceName,surveyPass } from './passRoute'
+import { roadNews, roadStatus } from './mountainRoadText'
 import { townName } from './frontierText'
 import type { Kind } from '../game/content'
 import type { PassOrder } from '../game/mountainPass'
@@ -53,6 +54,8 @@ function goal(p:PassBattle,site:PassSite){
   if(p.boss.active)return say('Break the armor','击破装甲')
   if(p.sally&&!p.sally.won)return say('Defend Frosthaven · ','保卫霜港村 · ')+p.foes.filter(q=>q.hp&&q.sortie).length
   if(p.explore?.track)return trailName(p.explore.track)
+  if(p.peace)return p.peace.phase==='waiting'?say('A New Frontier','新的边疆'):
+    p.peace.deliveries?say('Deliveries · ','已送达 · ')+p.peace.deliveries:say('First shipment','首次送货')
   if(p.explore&&!p.explore.guided&&!p.explore.road&&site==='outpost'&&!p.explore.seen.outpost)return say('Find Frosthaven','寻找霜港村')
   if(p.siege&&p.village){
     if(site==='village')return say('Gather the siege council','召开攻城议会')
@@ -84,6 +87,7 @@ function hint(p:PassBattle,k:PassSite){
   const e=p.explore
   if(e?.road)return p.bridge?say('Light the beacon to call for supplies.','点燃烽火，请求补给。'):say('Secure the bridge so the wagon can cross.','夺下大桥，让补给车过河。')
   if(e?.track)return say('Following a trail · M for field notes','追踪线索中 · M 查看探索笔记')
+  if(p.peace)return roadStatus(p.peace)
   if(e&&!e.guided&&k==='outpost'&&!e.seen.outpost)return e.hints.ferry?
     say('Follow the lanterns east or take the beacon road · M','沿灯笼向东，或走烽火大道 · M'):
     say('Beacon road northeast · M to plan a route','烽火大道向东北 · 按 M 规划路线')
@@ -134,6 +138,7 @@ function combatNote(p:PassBattle){
 }
 function nearbyAction(p:PassBattle){
   if(p.foundry)return
+  if(p.peace)return dist2(p.hero,SITES.village)<=215**2?'market':trailNearby(p)?'meet':undefined
   if(canDescend(p))return 'descent'
   if(trailNearby(p))return 'meet'
   return passAction(p)??(p.village&&!p.siege?.plan&&(!p.sally||p.sally.won)&&!p.boss.active&&p.siege?.started===undefined&&dist2(p.hero,SITES.village)<350**2?'tova':undefined)
@@ -157,7 +162,7 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
     const lift=k==='chapel'?220:who?78:105
     const x=Math.round(width/2+(v.x-p.hero.x)*z)
     const y=Math.round(height/2+(v.y-p.hero.y-lift)*z+offset)
-    if(x<80||x>width-90||y<113||y>height-143)continue
+    if(x<80||x>width-90||y<113||y>height-143||y>height-220&&Math.abs(x-width/2)<245)continue
     const name=who?trailName(who):trailName(k)
     label(g,x,y<163&&x<380?y+102:y,name,e.used[k]?'#87e9cd':'#ffe299')
   }
@@ -172,9 +177,11 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
     const lift=k==='boss'||k==='gate'?202:k==='west'||k==='east'?213:k==='bridge'?102:k==='ford'?88:171
     const x=Math.round(width/2+dx),y=Math.round(height/2+dy-lift*z)
     const ink=k==='village'||k==='ford'?'#8efbe6':'#ffe29a'
-    const name=mine?say('Foundry stairs','地下熔炉入口'):skadi?say('Skadi','斯卡蒂'):siteName(k)
+    const name=p.peace?peaceName(k):mine?say('Foundry stairs','地下熔炉入口'):skadi?say('Skadi','斯卡蒂'):siteName(k)
     if(skadi&&Math.abs(dx)<width*.46&&Math.abs(dy)<height*.42)continue
-    if(x>100&&x<width-100&&y>115&&y<height-145)label(g,x,y,k==='village'&&p.village?say('Frosthaven · Liberated','霜港村 · 已解放'):name,ink)
+    if(x>100&&x<width-100&&y>115&&y<height-145){
+      if(!p.peace)label(g,x,y,k==='village'&&p.village?say('Frosthaven · Liberated','霜港村 · 已解放'):name,ink)
+    }
     else if(show&&k===target&&Math.hypot(dx,dy)>190)arrow(dx,dy,name,ink)
   }
   if(e?.track){
@@ -308,7 +315,7 @@ export class PassScreen {
   }
   private use(){
     const action=this.last&&nearbyAction(this.last)
-    if(action==='tova'||action==='meet'||action==='descent')this.execute(action)
+    if(action==='tova'||action==='meet'||action==='descent'||action==='market')this.execute(action)
     else this.act()
   }
   private execute(id:string){
@@ -404,7 +411,7 @@ export class PassScreen {
     if(!last||last.tick>p.tick)this.soundAt=0
     else if(p.siege?.breach&&!last.siege?.breach||p.siege?.started&&!last.siege?.started||
       p.siege?.command?.reports.at(-1)?.at!==last.siege?.command?.reports.at(-1)?.at)this.sound.thunder()
-    else if(p.explore?.notice?.at!==last.explore?.notice?.at||p.siege?.heart!==last.siege?.heart||s.letters?.some(l=>l.at>f.tick-(p.tick-last.tick)/2)||!last.outcome&&p.outcome==='won'||!last.outpost&&p.outpost||!last.village&&p.village||
+    else if(p.peace?.event?.at!==last.peace?.event?.at||p.explore?.notice?.at!==last.explore?.notice?.at||p.siege?.heart!==last.siege?.heart||s.letters?.some(l=>l.at>f.tick-(p.tick-last.tick)/2)||!last.outcome&&p.outcome==='won'||!last.outpost&&p.outpost||!last.village&&p.village||
       !last.bridge&&p.bridge||!last.pen&&p.pen||!last.ruins&&p.ruins||
       !last.support?.arrived&&p.support?.arrived||!last.sally?.won&&p.sally?.won)this.sound.bell()
     else if(p.effects.some(e=>e.at>last.tick&&e.kind==='blast')&&p.tick>this.soundAt){
@@ -438,9 +445,9 @@ export class PassScreen {
       atCouncil?planName(p)+say(' · M to change plan',' · M 更改计划'):hint(p,site)
     cell('goal',(r?depthGoal(r):'<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
     const unread=s.letters?.filter(l=>!l.read)??[],latest=unread.at(-1)
-    const post=latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
+    const post=p.peace?'<button data-pass="news">'+say('Trade','贸易'):latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')
-    cell('exit','<button data-pass="command">'+say('Command','指挥')+' <kbd>Tab</kbd></button>'+post+' <kbd>L</kbd></button><button data-pass="withdraw">'+(r?say('Surface','返回地面'):say('Withdraw','撤回'))+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
+    cell('exit','<button data-pass="command">'+say('Command','指挥')+' <kbd>Tab</kbd></button>'+post+' <kbd>L</kbd></button><button data-pass="withdraw">'+(p.peace?say('Return home','返回王国'):r?say('Surface','返回地面'):say('Withdraw','撤回'))+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
     cell('tools','<button data-act="auto" aria-pressed="'+auto+'">'+say('Auto','自动')+' '+t(auto?'on':'off')+' <kbd>O</kbd></button><button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>')
     const watch=cell('watch',r?'<button data-pass="command"><b></b><canvas class="watch-field" width="420" height="202"></canvas><small></small></button>':'')
     if(r){
@@ -451,7 +458,9 @@ export class PassScreen {
     }
     const surface=s.expedition!
     const dispatch=skadiNotice(surface)
-    const receipt=foundryNotice(s)||(r?'':milestone(p,f))||dispatch
+    const event=p.peace?.event
+    const trade=event&&f.tick-event.at<180&&roadNews(event.report,townName(f.basin!.frontier!.towns[event.report.town]))
+    const receipt=trade?trade.title+'<br>'+trade.detail:foundryNotice(s)||(r?'':milestone(p,f))||dispatch
     const subject=siege?.started&&site==='gate'?(siege.fallen?siege.gate:p.foes.find(f=>f.marshal)):undefined
     cell('boss',boss.active?'<b>'+(r?keeper():siteName('boss'))+'</b>'+bar('red',boss.hp,boss.max):
       subject&&!receipt?'<b>'+(siege!.fallen?siteName('gate'):say('Marshal Skadi','统帅斯卡蒂'))+'</b>'+bar('red',subject.hp,subject.max):'')
@@ -467,7 +476,8 @@ export class PassScreen {
     cell('relief',(!r&&relief?'<button data-pass="news">'+reliefText(f,s,true)+'</button>':'')+
       (med?'<button data-pass="medicine" '+(![p.hero,...p.troops].some(u=>u.hp&&u.hp<u.max)?'disabled':'')+'><kbd>H</kbd> '+
         say('Medicine · Heal 45% · ×1','药品 · 全军回复 45% · ×1')+'</button>':''))
-    const label=r?depthUse(r):action==='descent'?(s.depth?say('Re-enter the foundry','重返地下熔炉'):say('Explore the foundry · Choose a captain','探索地下熔炉 · 选择队长')):
+    const label=r?depthUse(r):action==='market'?(p.peace?.phase==='waiting'?say('Liv · Open trade route','莉芙 · 开通商路'):say('Liv · View trade route','莉芙 · 查看商路')):
+      action==='descent'?(s.depth?say('Re-enter the foundry','重返地下熔炉'):say('Explore the foundry · Choose a captain','探索地下熔炉 · 选择队长')):
       action==='meet'?verb(trailNearby(p)!,p):action==='tova'&&siege?say('Tova · Plan the siege','托瓦 · 商议攻城'):action==='tova'&&(p.sally||p.towers.some(q=>!q.hp))?say('Talk to Tova','与托瓦交谈'):action?actionText(action):''
     cell('use',label?'<button data-pass="use"><kbd>F</kbd> '+label+'</button>':'')
     const live=p.troops.filter(u=>u.hp),kinds=[...new Set(live.map(u=>u.kind))]

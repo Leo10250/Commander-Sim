@@ -10,7 +10,11 @@ export function nearResidents(h:Vec,t:FrontierTown,halls?:readonly StewardView[]
 
 export const callings=['watch','refuge','market','forge','harvest'] as const
 export type Calling = typeof callings[number]
-export type Resident={name:string; craft:Calling; from?:number}
+export const HIGHLAND_WORK_SECONDS=180
+export type Resident={
+  name:string; craft:Calling; from?:number
+  highland?:{arrived:number;seconds:number;made:number}
+}
 export type Motive='defenses'|'refugees'|'settlers'|'trade'|'arms'|'peace'|'wounded'|'captain'|'service'
 export type Reason={why:Motive; count:number; from?:number; helped?:true}
 export type Succession={
@@ -24,7 +28,7 @@ export type LocalWork=Vec & {
 }
 export type LocalMoment={
   event:'settled'|'defended'|'trade'|'hosted'|'changed'|'started'|'opened'|'served'|'grew'|'taught'
-    |'lesson'|'inherited'|'legacy'|'mountainSmith'|'passHeld'|'passBreach'|'passShelter'
+    |'lesson'|'inherited'|'legacy'|'mountainSmith'|'passHeld'|'passBreach'|'passShelter'|'highlander'|'firstBatch'
   at:number; count?:number; from?:number; owner?:Owner; kind?:Calling; name?:string
   mentor?:string; craft?:Calling; gift?:StewardView['gift']; reason?:Reason
 }
@@ -50,6 +54,8 @@ export function residentFocus(t:FrontierTown,h:Vec,halls:readonly StewardView[]=
   const date=(p:LocalWork|StewardView)=>p.line?.inherited??p.line?.start??('lead' in p?p.done??p.start:0)
   const door=places.filter(p=>dist2(h,p)<=('lead' in p?145:150)**2).sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
   const p=door??places.sort((a,b)=>date(b)-date(a))[0]
+  const newcomer=l.residents.findLast(r=>r.highland)
+  if(newcomer&&!door&&(!p||newcomer.highland!.arrived>date(p)))return {resident:newcomer}
   if(!p)return {resident:l.residents[0]}
   return 'lead' in p?{resident:p.line?.heir??p.lead,work:p}:{resident:p.line!.heir,hall:p}
 }

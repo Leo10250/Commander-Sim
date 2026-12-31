@@ -10,12 +10,12 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.7 · A Worthy Adversary.** Skadi commands 120 soldiers from the moment you enter the pass. Ambush the riders she sends down from the citadel and you’ll face fewer defenders at the gate.
+**Chapter III · The Age of Exploration — Experiment 8.8 · A New Frontier.** Return to liberated Frosthaven and open a trade route to the town where you built the ancient forge.
 
-- **Leo’s feedback** — Skadi should react to your decisions throughout the pass. A larger, outlined combat cursor also makes it easier to aim in a crowd.
-- **Try it** — Run `npm run kingdom` and open [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi). Press **F → 1** at the gate to join Aldric and Mara at the lit beacon. In Solo, start a fresh crossing after coronation.
-- **Watch her move** — Press **M** to track Skadi’s riders and losses. Meet them at the bridge or take the ferry and watch where they turn. After freeing Frosthaven, intercept the arrow wagon to stop her siege volleys.
-- **Open question** — Which of Skadi’s orders made you change your plan? Could you see the difference at the gate?
+- **Leo’s feedback** — You should recognize the places and people you fought for, see what changed while you were away and understand the lasting effect of a choice.
+- **Try it** — Run `npm run kingdom` and open [A New Frontier](http://127.0.0.1:5319/?world=frontier). Press **F → 1** at Ashwick’s forge, then **F** to meet Liv. In Solo, win the siege and choose a forge town first.
+- **Follow the blue pennant** — Invite Runa or Ivar to settle permanently, or send goods alone. Choose **Return home** to see the wagon arrive. Check **B → Residents** in the forge town. Come back through the forge or gate after two round trips to see what the village built.
+- **Open question** — When you return to Frosthaven, can you tell what your own kingdom contributed to the village?
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
 

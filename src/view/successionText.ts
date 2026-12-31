@@ -2,8 +2,7 @@ import type { Frame } from '../game/model'
 import type { Calling, Motive, Succession } from '../game/settlementTypes'
 import type { StewardView } from '../game/stewards'
 import { say } from '../i18n'
-import { townName } from './frontierText'
-import { useText } from './settlementText'
+import { residentOrigin, useText } from './settlementText'
 import { goodName } from './wealthNames'
 
 // A pupil brings their own craft. A grower at an armory supplies fruit,
@@ -25,13 +24,8 @@ export function legacyUse(kind:Calling,count:number){
 
 // The apprentice's former home and the last wagon's departure point are
 // different facts. Only use the former when someone names their own home.
-function place(f:Frame,id?:number){
-  const t=id===undefined?undefined:f.basin?.frontier?.towns[id]
-  return t&&townName(t)
-}
-
 function meeting(f:Frame,line:Succession){
-  const r=line.reason,source=place(f,r.from)
+  const r=line.reason,source=residentOrigin(f,r.from)
   switch(r.why){
     case 'defenses':return r.helped?say('We met after you helped stop the raid.','你帮忙击退敌人之后，我们认识了。'):
       say('We met after the attack.','那场袭击之后，我们认识了。')
@@ -77,7 +71,7 @@ function ownTouch(craft:Calling){
 }
 
 export function teachingQuote(f:Frame,line:Succession,title:string,asHeir:boolean,site?:Site){
-  const {mentor,heir,previous,reason:r}=line,name=heir.name,home=place(f,heir.from)
+  const {mentor,heir,previous,reason:r}=line,name=heir.name,home=residentOrigin(f,heir.from)
   const ready=line.inherited!==undefined
   const skill=lesson(site,title)
   if(previous){
@@ -87,6 +81,12 @@ export function teachingQuote(f:Frame,line:Succession,title:string,asHeir:boolea
       previous+'教过我'+skill+'。'+(ready?'现在我放心交给'+name+'了。':'现在我来教'+name+'。'))
   }
 
+  if(heir.highland&&r.why==='settlers'){
+    if(asHeir)return say('I brought my tools down from Frosthaven. '+mentor+
+      (ready?' taught me to ':' is teaching me to ')+skill+'.','我从霜港村带来了工具。'+mentor+(ready?'教会我':'正在教我')+skill+'。')
+    return say('I met '+name+' at the wagon from Frosthaven. '+(ready?'Now we share the work.':'I’m teaching '+name+' to '+skill+'.'),
+      '霜港村的货车进镇那天，我认识了'+name+'。'+(ready?'如今我们一起干活。':'我正在教'+name+skill+'。'))
+  }
   if(r.why==='refugees'&&home&&heir.from===r.from&&(site==='refuge'||site==='oath')){
     if(asHeir){
       const beds=say('I fled '+home+'. '+mentor+' found us beds. ','我从'+home+'逃来，'+mentor+'给我们找了床位。')

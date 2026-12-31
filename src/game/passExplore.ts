@@ -39,7 +39,7 @@ export function explorePass(p:PassBattle,book?:FieldBook){
   }
   // These riders guard the hunters, never a required objective. A rescued
   // party is still safe on a new expedition, even if the army withdrew.
-  if(!p.explore.used.lake)for(let i=0;i<7;i++){
+  if(!p.peace&&!p.explore.used.lake)for(let i=0;i<7;i++){
     const a=i*2*Math.PI/7
     const home={x:TRAILS.lake.x+Math.cos(a)*205,y:TRAILS.lake.y+Math.sin(a)*170}
     p.foes.push({...home,home,site:'camp',pack:true,kind:'wolfRider',hp:180,max:180,

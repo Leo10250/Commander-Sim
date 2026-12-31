@@ -16,10 +16,11 @@ import { ground } from './raids'
 import { plot } from './townWorks'
 import { maxHealth, maxStamina } from './vitals'
 import type { Calling } from './settlementTypes'
+import { advanceRoad, mountainRoad, startRoad, type MountainRoad } from './mountainRoad'
 
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
-export type PassOrder='prepare'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+export type PassOrder='prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
   'command'|'descent'|'ascend'|{captain:number}|{watch:WatchOrder}|
   'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
   'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
@@ -39,7 +40,8 @@ export type TravelLog={
 }
 export type MountainPass={
   gate:Vec;revealed:number;invited?:true
-  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'
+  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'|'market'
+  road?:MountainRoad
   depth?:Descent; atMine?:true; atBeacon?:true
   scouting?:true; book?:FieldBook
   duty?:HomeDuty;letters?:HomeLetter[];reading?:number
@@ -57,6 +59,7 @@ export function openPass(b:Basin){
   const j=b.journey!
   if(!j.memory||!j.founded)return
   if(j.pass){
+    if(j.pass.forge&&!j.pass.road)j.pass.road=mountainRoad(b,j.pass)
     if(j.pass.staging&&dist2(b.game.heroes[0],j.pass.gate)>PASS_REACH**2)delete j.pass.staging
     if(!j.pass.invited&&!j.pass.log&&b.game.tick-j.pass.revealed>=120*60&&!j.conquest?.invasion){
       j.pass.invited=true
@@ -71,7 +74,8 @@ export function openPass(b:Basin){
 export function canCross(b:Basin){
   const j=b.journey!,h=b.game.heroes[0]
   return !!(j.pass&&j.founded&&h.hp&&!h.back&&h.slot<0&&!j.dragon.mounted&&
-    !j.walking.aboard&&j.harvest.flight===undefined&&dist2(j.pass.gate,h)<=PASS_REACH**2)
+    !j.walking.aboard&&j.harvest.flight===undefined&&(dist2(j.pass.gate,h)<=PASS_REACH**2||
+      j.pass.forge&&dist2(j.pass.forge,h)<145**2&&j.opening!.construction.held(b.frontier!.towns[j.pass.forge.town])))
 }
 function roster(b:Basin){
   const j=b.journey!,army=j.banners!,team=b.teams[0],hero=b.game.heroes[0]
@@ -122,9 +126,19 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
   })
   s.expedition=createPass({hp:h.hp,max:maxHealth(h),stamina:h.stamina,cap:maxStamina(h),
     weapon:h.weapon??b.teams[0].plan.weapon},troops)
-  // Older saves already underway keep their original towers and boss.
-  s.expedition.siege=citadel(s.foothold?.works)
-  s.expedition.siege.command={reports:[]}
+  const p=s.expedition
+  if(s.road){
+    p.peace=s.road
+    p.village=p.outpost=p.bridge=p.pen=p.ruins=true
+    p.foes=[]
+    p.ballista.hp=p.boss.hp=0
+    for(const tower of p.towers)tower.hp=0
+    Object.assign(p.hero,{x:SITES.village.x,y:SITES.village.y+129,dir:-Math.PI/2})
+    p.troops.forEach((u,i)=>Object.assign(u,{x:p.hero.x+(i%9-4)*32,y:p.hero.y+62+Math.floor(i/9)*34}))
+  }else{
+    p.siege=citadel(s.foothold?.works)
+    p.siege.command={reports:[]}
+  }
   if(s.atBeacon){
     const p=s.expedition
     p.outpost=true
@@ -134,8 +148,7 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
   }
   // A liberated village gives a defeated expedition somewhere to regroup.
   // Towers and the fortress recover, but the villagers stay free.
-  if(s.foothold){
-    const p=s.expedition
+  if(s.foothold&&!p.peace){
     p.village=p.pen=true
     p.bridge=s.foothold.bridge??true
     p.outpost=s.foothold.outpost??true
@@ -153,7 +166,7 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
       delete s.atMine
     }
   }
-  musterHost(s.expedition)
+  if(!p.peace)musterHost(p)
   configureLeader(s.expedition,b)
   mountGear(s.expedition,b)
   explorePass(s.expedition,s.book)
@@ -184,7 +197,7 @@ function homecoming(b:Basin,s:MountainPass){
     const {seen,hints,used,charted}=p.explore
     s.book={seen,hints,used,charted}
   }
-  if(p.village&&(p.explore||p.outpost&&p.bridge)){
+  if(!p.peace&&p.village&&(p.explore||p.outpost&&p.bridge)){
     s.foothold={ruins:p.ruins,bridge:p.bridge,outpost:p.outpost}
     if(p.siege){
       const {mine,ridge,plan,built,heart,ember}=p.siege
@@ -235,9 +248,10 @@ function homecoming(b:Basin,s:MountainPass){
       log.veteran={name:flag.name,kind:u.kind,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
     }
   }
-  s.log=log
+  if(!p.peace)s.log=log
   if(won)s.charged=true
-  s.panel='home'
+  if(p.peace)delete s.panel
+  else s.panel='home'
   delete s.expedition
   if(!won||!log.after.length)delete s.lineup
   delete s.before
@@ -248,6 +262,7 @@ function homecoming(b:Basin,s:MountainPass){
   delete s.north
   j.banners!.refresh()
   g.release(0)
+  if(p.peace)return
   j.report({kind:'pass',result:log.outcome,count:log.returned,losses:log.took-log.returned},
     won?b.deeds?.achieve('hunt','last-forgemaster',true):undefined)
 }
@@ -260,12 +275,13 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
   const site=plot(b,t,[...j.opening!.works,...j.stewards!,...j.memory!.districts],true,
     [[-315,181],[50,304],[-338,-140],[299,-239],[388,180],[-402,61]])
   const forge=s.forge={...(site??ground(b,{x:t.x+210,y:t.y+124})),town:t.id,trained:0,built:b.game.tick}
+  s.road=mountainRoad(b,s)
   if(s.log.village)b.frontier!.settlements[t.id].welcomeSmith()
   // Travel home with exactly the survivors. Orders, including a captain's
   // distant posting, take over again as soon as they enter the square.
   const h=b.game.heroes[0]
   Object.assign(h,ground(b,{x:forge.x,y:forge.y+114}))
-  for(const [i,r] of s.lineup!.entries()){
+  for(const [i,r] of (s.lineup??[]).entries()){
     const u=b.units(0)[r.slot]
     if(u.hp&&u.serial===r.serial)Object.assign(u,ground(b,{x:h.x+(i%9-4)*30,y:h.y+38+28*Math.floor(i/9)}))
   }
@@ -303,7 +319,14 @@ export function passOrder(b:Basin,order:PassOrder){
     l.read=true
   }else if(order==='resume'&&s.panel==='home'&&s.reading!==undefined){
     delete s.reading
-  }else if(order==='prepare'&&!s.panel&&!s.expedition&&!s.forge&&canCross(b)){
+  }else if((order==='visit'?!!s.forge:order==='prepare'&&!s.forge)&&!s.panel&&!s.expedition&&canCross(b)){
+    if(s.forge&&!s.road)s.road=mountainRoad(b,s)
+    if(!s.forge&&s.log?.outcome==='won'){
+      s.log.after=record(b)
+      s.panel='home'
+      b.game.release(0)
+      return true
+    }
     s.lineup=roster(b)
     s.before=record(b)
     s.panel='prepare'
@@ -314,6 +337,12 @@ export function passOrder(b:Basin,order:PassOrder){
     delete s.panel
   }else if((order==='friends'||order==='field'||order==='all')&&s.panel==='prepare'&&canCross(b)){
     depart(b,s,order)
+  }else if(order==='market'&&!s.panel&&s.expedition?.peace&&dist2(s.expedition.hero,SITES.village)<=215**2){
+    s.panel='market'
+    b.game.release(0)
+  }else if((order==='runa'||order==='ivar'||order==='trade')&&s.panel==='market'&&s.expedition?.peace){
+    if(!startRoad(b,s.expedition.peace,order==='runa'?'Runa':order==='ivar'?'Ivar':undefined))return false
+    delete s.panel
   }else if(order==='descent'&&s.expedition&&!s.panel&&canDescend(s.expedition)){
     s.panel='descent'
     b.game.release(0)
@@ -384,7 +413,7 @@ export function passOrder(b:Basin,order:PassOrder){
       delete s.expedition.explore.track
     }
     delete s.panel
-  }else if(order==='tova'&&s.expedition?.village&&!s.panel&&!s.expedition.outcome&&
+  }else if(order==='tova'&&s.expedition?.village&&!s.expedition.peace&&!s.panel&&!s.expedition.outcome&&
       !s.expedition.siege?.plan&&s.expedition.siege?.started===undefined&&
       !s.expedition.boss.active&&dist2(s.expedition.hero,SITES.village)<350**2){
     s.panel='tova'
@@ -403,11 +432,11 @@ export function passOrder(b:Basin,order:PassOrder){
       }
     }
     b.game.release(0)
-  }else if(order==='resume'&&(s.panel==='withdraw'||s.panel==='news'||s.panel==='route'||s.panel==='tova'||s.panel==='archive'||s.panel==='encounter'||s.panel==='notes'||s.panel==='command'||s.panel==='descent')){
+  }else if(order==='resume'&&(s.panel==='market'||s.panel==='withdraw'||s.panel==='news'||s.panel==='route'||s.panel==='tova'||s.panel==='archive'||s.panel==='encounter'||s.panel==='notes'||s.panel==='command'||s.panel==='descent')){
     delete s.panel
     delete s.news
     delete s.reading
-  }else if(order==='return'&&s.expedition&&(s.panel==='withdraw'||s.expedition.outcome))homecoming(b,s)
+  }else if(order==='return'&&s.expedition&&(s.panel==='withdraw'||s.panel==='market'||s.expedition.outcome))homecoming(b,s)
   else if(s.panel==='home'&&s.reading===undefined){
     if(typeof order==='object'&&'forge' in order){
       if(!establish(b,s,b.frontier!.towns[order.forge]))return false
@@ -431,7 +460,8 @@ export function advancePass(b:Basin,s:MountainPass){
     stepPass(p,cmd)
     if(s.depth)resolveWatch(p,s.depth)
   }
-  advanceRelief(b,s)
+  if(p.peace)advanceRoad(b,p.peace)
+  else advanceRelief(b,s)
   cmd.order=undefined
   cmd.press=0
   cmd.interact=undefined
@@ -439,7 +469,7 @@ export function advancePass(b:Basin,s:MountainPass){
     g.tick++
     if(g.tick%6===0){
       b.frontier!.advanceTowns(b,true)
-      advanceLetters(b,s)
+      if(!p.peace)advanceLetters(b,s)
     }
   }
 }

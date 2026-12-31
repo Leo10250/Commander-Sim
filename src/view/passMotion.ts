@@ -10,10 +10,12 @@ export class PassMotion {
   private view?:PassBattle
   private started=0
   private duration=0
+  private cartFrom?:number
   private moving:{body:PassActor;from:PassActor;to:PassActor}[]=[]
 
   reset(){
     this.current=this.view=undefined
+    this.cartFrom=undefined
     this.moving.length=0
     this.started=0
   }
@@ -27,6 +29,7 @@ export class PassMotion {
       const previous=this.current
       this.current=p
       this.view=undefined
+      this.cartFrom=undefined
       this.moving.length=0
       const ticks=previous?p.tick-previous.tick:0
       this.started=sampleTime(this.started,ticks,now)
@@ -54,11 +57,18 @@ export class PassMotion {
         const train=track(command.train,previous.siege?.command?.train)
         if(train!==command.train)siege={...siege,command:{...command,train}}
       }
-      if(this.moving.length)this.view={...p,hero,boss,troops,foes,siege}
+      let peace=p.peace
+      if(peace&&(peace.phase==='toGate'||peace.phase==='climb')&&previous.peace?.phase===peace.phase&&
+        previous.peace.progress!==peace.progress){
+        this.cartFrom=previous.peace.progress
+        peace={...peace}
+      }
+      if(this.moving.length||this.cartFrom!==undefined)this.view={...p,hero,boss,troops,foes,siege,peace}
     }
     if(!this.view)return p
     const alpha=clamp((now-this.started)/this.duration,0,1)
     if(alpha===1)return p
+    if(this.cartFrom!==undefined)this.view.peace!.progress=this.cartFrom+(p.peace!.progress-this.cartFrom)*alpha
     for(const {body,from,to} of this.moving){
       const pos=soldierPosition(to,from,alpha)
       body.x=pos.x

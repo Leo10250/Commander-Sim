@@ -1,5 +1,6 @@
 import { CAMPS, CAMP_HP, SIEGE_RADIUS, dist2, type Frame, type Vec } from '../game/model'
 import { PASS_REACH } from '../game/mountainPass'
+import { deliveryCount, roadStatus } from './mountainRoadText'
 import { station, type Flag, type WarReport } from '../game/conquest'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
@@ -150,10 +151,28 @@ export function passTrail(f:Frame):Tale|undefined{
   if(!s)return
   if(s.forge){
     const town=v.frontier!.towns[s.forge.town]
-    return {kind:'kingdom',target:'pass',mark:say('Ancient forge','远古锻炉'),place:s.forge,
-      title:townName(town)+say(' · Ancient forge',' · 远古锻炉'),
-      hint:say('Armored soldiers trained · ','重甲步兵 · ')+s.forge.trained,
-      story:say('Your forge trains armored infantry. The Forgeheart releases a shockwave on your first strike after a perfect guard.','锻炉训练重甲步兵。完美格挡后，熔炉之心使下一击发出冲击波。')}
+    const road=s.road
+    if(road&&road.phase!=='waiting'&&(!road.trips||road.guest&&road.settled===undefined)){
+      const arrival=road.phase==='return'||road.phase==='climb'
+      const place=road.stopped?town:road.stall
+      const passenger=road.guest&&road.settled===undefined?road.guest+' · ':''
+      return {kind:'kingdom',target:'pass',place,radius:140,action:arrival?'forge':undefined,
+        title:passenger+townName(town)+say(' · Trading post',' · 商站'),mark:townName(town),
+        hint:road.stopped?roadStatus(road):arrival?dist2(f.heroes[0],place)<140**2?
+          say('F · Inspect the new stall','F · 查看新货摊'):say('Visit the new stall','前往新货摊'):
+          say('Watch for the blue pennant','留意蓝色三角旗'),
+        story:roadStatus(road)+say('. The wagon travels on its own. Visit Frosthaven again at the forge or pass.','。商车自行往返。可从锻炉或山隘重返霜港村。')}
+    }
+    const h=f.heroes[0],gate=town.owner!==0||dist2(h,s.gate)<dist2(h,s.forge)
+    const place=gate?s.gate:s.forge,radius=gate?PASS_REACH:145
+    return {kind:'kingdom',target:'pass',action:'pass',place,radius,
+      mark:gate?say('Mountain pass','山隘'):say('Ancient forge','远古锻炉'),
+      title:say('Frosthaven ↔ ','霜港村 ↔ ')+townName(town),
+      hint:dist2(h,place)<=radius**2?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?
+        say('Dismount to visit Frosthaven','请先下坐骑再前往霜港村'):say('F · Visit Frosthaven','F · 重返霜港村'):
+        s.road?roadStatus(s.road):say('Visit the forge or pass','前往锻炉或山隘'),
+      story:say('Visit Frosthaven from the forge or pass. Liv runs the Sunsteel wagons. Your forge trains armored infantry.','从锻炉或山隘重返霜港村。莉芙负责日钢商路。锻炉可训练重甲步兵。')+
+        (s.road?' '+roadStatus(s.road)+' · '+deliveryCount(s.road.deliveries):'')}
   }
   const near=dist2(s.gate,f.heroes[0])<=PASS_REACH**2
   return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
@@ -215,7 +234,9 @@ export function campaignGoal(f:Frame):Tale{
         story:say('Ride out with your party and return when the hall opens. B → Captain shows progress while you travel.','与伙伴出发，等设施建好后再回来。途中可按 B 查看队长的进度。')}
     }
   }
-  if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60:
+  const road=j.pass?.road
+  if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
+    road&&road.phase!=='waiting'&&!road.trips&&!road.stopped:
     dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
   const win=say('Destroy the rival camp to win. Lose your home camp and the kingdom falls.',
     '摧毁敌方主营即可获胜。若我方主营被毁，王国就会灭亡。')

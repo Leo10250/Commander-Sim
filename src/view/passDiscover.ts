@@ -29,6 +29,23 @@ export function verb(k:Trail,p:PassBattle){
 }
 export function description(p:PassBattle,k:Trail):[string,string,string]{
   const e=p.explore!,u=e.used
+  if(p.peace){
+    const r=p.peace
+    switch(k){
+      case 'edda':return [say('The last cart I pushed through those gates was full of chains. Yesterday we melted them down for hinges.','我最后一次推车穿过城门时，车里全是锁链。昨天我们把它们熔成了门铰。'),
+        say('Edda marks the open gate and the chapel west of the river.','艾达标出敞开的城门和河西的礼拜堂。'),say('Mark the chapel','标记礼拜堂')]
+      case 'lake':return [say('I saw the last riders leave from here. Tell Sella I’m coming down. I’ll walk with you.','我在这里目送最后一批狼骑兵远去。告诉塞拉我要下山了。我跟你走。'),
+        say('Orrin and the hunters will return to Frosthaven.','奥林和猎人将回到霜港村。'),say('Show them the road home','指引归途')]
+      case 'orrin':return [say('From Signal Ridge you can see every wagon on the way up. I light the beacon and the children race to meet it.','从烽火岭能看见每一辆上山的商车。我一点烽火，孩子们就争先恐后地去迎接。'),
+        say('Orrin marks Signal Ridge and the east tower.','奥林标出烽火岭和东塔。'),say('Mark the lookout','标记瞭望点')]
+      case 'sella':if(u.lake)return [say('That red ribbon on the door is my brother’s. He ties it there every time he comes home.','门上那条红丝带是我哥哥的。他每次回家都把它系在那里。'),
+        say('Orrin watches the road south of the square.','奥林看守着广场南侧的道路。'),say('Remember the way','记下路线')]
+        break
+      case 'chapel':return [r.veteran?say('Someone has carved a new name into the bell. “'+r.leader+', who found our way home.”','钟身上多了一行字。“'+r.leader+'，为我们找到归途的人。”'):
+        say('Below the names of the fallen, the last line reads “One toll for every traveler who comes home.”','阵亡者的名字下面刻着：“为每个回家的人鸣钟一次。”'),
+        say('The sound carries all the way to the village.','钟声一直传到村里。'),say('Ring the bell','敲响古钟')]
+    }
+  }
   switch(k){
     case 'refuge':return [
       p.village?say('You freed the village? I can go home! Look for me by the western houses. I know every path above the mine.','村子解放了？我能回家了！来西边的屋子旁找我，矿场上方的小路我都熟。'):
@@ -69,6 +86,8 @@ export function discovery(p:PassBattle){
   if(n.key==='snare')return say('Orrin’s snares · Wolf riders trapped for 5s','奥林的陷阱 · 狼骑兵受困 5 秒')
   if(n.key==='saved')return say('The Last Bell · Saved from death · 50% HP','余音护佑 · 免于一死 · 恢复50%生命')
   if(n.found)return say('Discovered · ','发现 · ')+trailName(n.key)
+  if(p.peace)return n.key==='lake'?say('Hunters home · Find Orrin south of the square','猎人归家 · 去广场南边找奥林'):
+    n.key==='chapel'?say('The valley answers','山谷回响'):trailName(n.key)+say(' · Field notes updated · M',' · 笔记已更新 · M')
   switch(n.key){
     case 'refuge':return say('Edda marked the ferry and prison camp · M','艾达标出了渡口和囚营 · M')
     case 'ferry':return say('East bank · The prison lies northeast','东岸 · 囚营在东北方')
@@ -83,6 +102,8 @@ export function discovery(p:PassBattle){
 
 function note(p:PassBattle,k:Trail){
   const e=p.explore!,u=e.used
+  if(p.peace&&k==='lake')return u.lake?say('Orrin returned to his sister.','奥林已和妹妹团聚。'):say('Look for a red ribbon by the lake.','寻找湖畔的红丝带。')
+  if(p.peace&&k==='chapel')return say('A bell for those who walked home.','为归乡者鸣响的古钟。')
   switch(k){
     case 'refuge':return u.refuge? p.village?say('Edda is home, west of the square.','艾达已回到村子，在广场西边。'):say('Edda escaped the prison on a ferry.','艾达乘渡船逃离了囚营。'):
       say('Someone is tending a fire off the road.','路边有人在照看篝火。')

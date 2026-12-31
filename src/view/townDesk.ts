@@ -2,7 +2,7 @@ import { dist2, type Frame, type Vec } from '../game/model'
 import type { FrontierTown } from '../game/frontier'
 import { nearResidents } from '../game/settlementTypes'
 import type { ProjectKind, TownOffer } from '../game/opening'
-import { goods, needs, stock, type Good } from '../game/wealth'
+import { goods, needs, stock, type Good, MOUNTAIN_SOURCE } from '../game/wealth'
 import { say } from '../i18n'
 import { missingMaterial, type FieldAction } from './fieldActions'
 import { projectArt } from './firstTown'
@@ -13,6 +13,7 @@ import { icon } from './icons'
 import { kinArt } from './kinFigures'
 import { kinName, kinSkill, lessonName, teacherName } from './kinNames'
 import { building } from './roadReports'
+import { deliveryCount, roadStatus } from './mountainRoadText'
 import { captainPlans, residentHalls } from './stewardDesk'
 import { identity } from './memoryText'
 import { townRecord } from './townChronicle'
@@ -235,7 +236,8 @@ export class TownDesk {
       <small>${say('Choose “Bring everyone” to take them with you. Send the army home to resume work.','全军随我时，队长会随军出征。让军队归驻地即可复工。')}</small>`:
       `<strong>${say('Local produce','本地物产')}</strong>
       <b style="color:${goodColor(store.specialty)}">${goodName(store.specialty)}</b>
-      ${store.last?'<small>'+say('Last delivery','上次送达')+' · '+goodName(store.last.good)+(store.last.from>=0&&store.last.from!==t.id?' · '+townName(b.frontier!.towns[store.last.from]):'')+'</small>':''}`
+      ${j.pass?.road?.town===t.id?'<small>'+say('Frosthaven · ','霜港村 · ')+deliveryCount(j.pass.road.deliveries)+'<br>'+roadStatus(j.pass.road)+'</small>':''}
+      ${store.last?'<small>'+say('Last delivery','上次送达')+' · '+goodName(store.last.good)+(store.last.from===MOUNTAIN_SOURCE?say(' · Frosthaven',' · 霜港村'):store.last.from>=0&&store.last.from!==t.id?' · '+townName(b.frontier!.towns[store.last.from]):'')+'</small>':''}`
     const office=!this.visiting&&j.founded?'<button data-desk="office">'+say('Royal works','王国建设')+'<kbd>R</kbd></button>':''
     const labels={build:[say('Build','建造'),'B'],workshop:[say('Workshop','工坊'),'A'],captain:[say('Captain','队长'),'C'],residents:[say('Residents','居民'),'V']}
     const tabs=this.visiting?'':'<nav>'+this.tabs.map(p=>

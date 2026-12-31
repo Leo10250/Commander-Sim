@@ -1,6 +1,7 @@
 import { TYPES } from '../game/content'
 import { PASS_REACH } from '../game/mountainPass'
 import { LETTER_REACH } from '../game/passLetters'
+import { deliveryCount, roadStatus } from './mountainRoadText'
 import { atCaptainPost } from '../game/stewards'
 import { Council } from './council'
 import { moonAlert } from './moonText'
@@ -79,7 +80,7 @@ export function nearby(f:Frame,path?:Tale) {
       if(l.trial||close||l.successionTrial||work&&appointment>=0&&!halls?.some(v=>v.town===village.id)){
         if(appointment>=0)local.splice(appointment,1)
         local.unshift(visit)
-      }else if(!village.danger && (work || hall || !local.length&&!b.teams[0].focus))local.push(visit)
+      }else if(!village.danger && (resident.highland || work || hall || !local.length&&!b.teams[0].focus))local.push(visit)
     }
     if (j.ready) local.unshift(pledge(f))
     if(j.pass&&!j.pass.forge&&dist2(h,j.pass.gate)<=PASS_REACH**2)
@@ -91,15 +92,16 @@ export function nearby(f:Frame,path?:Tale) {
         detail:townName(towns[letter.town])+say(' · Letter from ',' · 来信人 ')+letter.name,
         message:{type:'pass',order:{letter:i},round:f.round}})
     })
-    const forge=j.pass?.forge
-    if(forge&&towns[forge.town].owner===0&&dist2(h,forge)<145**2){
-      const smith=j.pass?.log?.village
-      local.unshift({id:'forge',label:smith?say('Talk to Tova','与托瓦交谈'):say('Visit the ancient forge','拜访远古锻炉'),
-        detail:townName(towns[forge.town])+say(' · Armored soldiers trained · ',' · 训练重甲兵 · ')+forge.trained,
-        context:(smith?say('“You saved our village. Now my armor will protect yours.” ','“你救了我们的村庄。现在，轮到我用铠甲守护你的家园了。” '):'')+
-          say('Every other regular recruit trains in heavy armor. A perfect guard with K charges your Forgeheart. Strike with J to unleash it.',
-          '每两名普通新兵就有一名成为重甲步兵。按 K 完美格挡为熔炉之心充能，按 J 释放冲击波。'),
-        confirm:say('Back to the road','继续旅程')})
+    const forge=j.pass?.forge,road=j.pass?.road
+    if(forge&&(dist2(h,j.pass!.gate)<=PASS_REACH**2||towns[forge.town].owner===0&&dist2(h,forge)<145**2)){
+      local.unshift({id:'pass',label:say('Visit Frosthaven','重返霜港村'),
+        detail:road?roadStatus(road):say('Meet Liv · Open the trade route','找莉芙开通商路'),message:{type:'pass',order:'visit',round:f.round}})
+    }
+    if(road?.deliveries&&dist2(h,road.stall)<140**2){
+      local.push({id:'forge',label:say('Frosthaven trading post','霜港商站'),detail:roadStatus(road),
+        context:deliveryCount(road.deliveries)+say(' from Frosthaven. ','，来自霜港村。')+
+          (road.settled!==undefined?road.guest+say(' lives here. B → Residents to talk. ',' 定居于此。按 B → 居民 交谈。'):'')+
+          say('Visit Frosthaven from the forge or mountain pass.','从锻炉或山隘可重返霜港村。'),confirm:say('Back to the road','继续旅程')})
     }
     if (j.opening!.ready) local.unshift({id:'build',label:say('Choose your first building','选择第一座建筑'),
       detail:townName(towns[j.opening!.town])+say(' pays · Prepare for a raid','出资 · 准备抵御袭击')})

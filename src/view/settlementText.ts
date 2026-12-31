@@ -1,5 +1,6 @@
 import type { Frame } from '../game/model'
 import type { Calling, LocalWork, Reason } from '../game/settlementTypes'
+import { MOUNTAIN_SOURCE } from '../game/wealth'
 import { say } from '../i18n'
 import { townName } from './frontierText'
 import { duration } from './memoryText'
@@ -47,14 +48,15 @@ export function benefitText(kind:Calling){
 
 const count=(n:number,one:string,many=one+'s')=>n+' '+(n===1?one:many)
 
-function origin(f:Frame,r:Reason){
-  const source=r.from===undefined?undefined:f.basin?.frontier?.towns[r.from]
-  return source&&townName(source)
+export function residentOrigin(f:Frame,from?:number){
+  if(from===MOUNTAIN_SOURCE)return say('Frosthaven','霜港村')
+  const source=from===undefined?undefined:f.basin?.frontier?.towns[from]
+  return source?townName(source):''
 }
 
 // A route identifies the last arrival. The total may cover several roads.
 export function reasonText(f:Frame,r:Reason){
-  const n=r.count, source=origin(f,r)
+  const n=r.count, source=residentOrigin(f,r.from)
   const last=source?say(' · Latest from ',' · 最近来自')+source:''
   switch(r.why){
     case 'defenses':return say(count(n,'attack')+' survived','挺过了 '+n+' 次袭击')
@@ -72,7 +74,7 @@ export function reasonText(f:Frame,r:Reason){
 // Quote the evidence the resident saw when they chose the project, even
 // after another caravan, a new ruler or a long absence changes the town.
 export function localQuote(f:Frame,p:Pick<LocalWork,'kind'|'reason'|'done'>){
-  const r=p.reason,n=r.count,source=origin(f,r)
+  const r=p.reason,n=r.count,source=residentOrigin(f,r.from)
   const cause=()=>{
     if(r.helped&&r.why==='refugees')return say('The families you saved needed shelter.','你救下的那些人需要落脚的地方。')
     if(r.helped&&r.why==='defenses')return say('You helped us stop the raid.','你帮我们挡住了袭击。')

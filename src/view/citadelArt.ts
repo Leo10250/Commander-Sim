@@ -58,18 +58,18 @@ function wall(g:Brush,x:number,y:number,w:number,h:number){
   }
 }
 
-function banner(g:Brush,x:number,y:number){
+function banner(g:Brush,x:number,y:number,peace:boolean){
   for(let i=-9;i<=9;i++){
     const len=38-Math.abs(i)
     rect(g,ink,x+i,y,1,len)
     if(Math.abs(i)<9)rect(g,gold,x+i,y+1,1,len-3)
-    if(Math.abs(i)<8)rect(g,i<0?'#d53155':'#8e1944',x+i,y+2,1,len-6)
+    if(Math.abs(i)<8)rect(g,peace?(i<0?'#226ed1':'#134388'):(i<0?'#d53155':'#8e1944'),x+i,y+2,1,len-6)
   }
   stamp(g,['....g....','g..gyg..g','yg.gyg.gy','.ygyyygy.','..gyyyg..','...gyg...','....y....','....g....','....g....'],x-4,y+11,palette)
   shaft(g,x-11,y,22,0,gold)
 }
 
-function bastion(g:Brush,open:boolean){
+function bastion(g:Brush,open:boolean,peace:boolean){
   oval(g,shadow,0,-2,246,20)
   const r=random(2248)
   for(const side of [-1,1]){
@@ -77,7 +77,7 @@ function bastion(g:Brush,open:boolean){
     for(let i=0;i<4;i++){
       const x=side*(95+31*i)
       column(g,x,-7,6,42)
-      if(i%2===0)banner(g,x,-54)
+      if(i%2===0)banner(g,x,-54,peace)
       else{
         rect(g,ink,x-2,-42,5,15)
         rect(g,'#f57644',x,-40,2,11)
@@ -160,16 +160,16 @@ function bastion(g:Brush,open:boolean){
     column(g,x,0,24,21)
     ledge(g,x-24,-21,48)
     ledge(g,x-21,-113,42)
-    banner(g,x,-90)
+    banner(g,x,-90,peace)
   }
 }
 
-export function gatehouse(g:Brush,gate:PassActor,t:number){
+export function gatehouse(g:Brush,gate:Pick<PassActor,'hp'|'hurt'|'x'|'y'>,t:number,peace=false){
   const open=!gate.hp
   g.save()
   g.translate(gate.x,gate.y)
   g.scale(2,2)
-  cached(g,'gate'+open,c=>bastion(c,open),512,240)
+  cached(g,peace?'peace':'gate'+open,c=>bastion(c,open,peace),512,240)
   for(const side of [-1,1]){
     flag(g,side*144,-59,t+side,open)
     brazier(g,side*48,-95,t)

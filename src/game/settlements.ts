@@ -4,12 +4,12 @@ import { machine, TYPES, type Owner } from './content'
 import type { Culture, FrontierTown } from './frontier'
 import { dist2, foe } from './model'
 import { stream } from './atlas'
-import { serveTown } from './settlementService'
+import { serveTown, supplyLocal } from './settlementService'
 import { SuccessionSchool } from './succession'
-import { callings, nearResidents, type Calling, type LocalMoment, type LocalWork, type Reason,
+import { callings, HIGHLAND_WORK_SECONDS, nearResidents, type Calling, type LocalMoment, type LocalWork, type Reason, type Resident,
   type SettlementLife, type SettlementReport } from './settlementTypes'
 import { plot } from './townWorks'
-import type { Good } from './wealth'
+import { MOUNTAIN_SOURCE, type Good } from './wealth'
 
 const native:Record<Culture,Calling>={forge:'forge',raider:'watch',orc:'watch',orchard:'harvest'}
 const names=[
@@ -60,9 +60,44 @@ export class Settlement {
   welcomeSmith(){
     const name='Tova'
     if(this.life.residents.some(r=>r.name===name))return
-    this.life.residents.push({name,craft:'forge'})
+    this.life.residents.push({name,craft:'forge',from:MOUNTAIN_SOURCE})
     this.town.population++
     this.remember({event:'mountainSmith',name,kind:'forge'})
+  }
+
+  welcomeHighlander(name:'Runa'|'Ivar'){
+    if(this.b.frontier!.towns.some(t=>t.life?.residents.some(r=>r.name===name)))return false
+    const resident:Resident={name,craft:name==='Runa'?'forge':'harvest',from:MOUNTAIN_SOURCE,
+      highland:{arrived:this.now,seconds:0,made:0}}
+    this.life.residents.push(resident)
+    this.town.population++
+    this.life.settlers++
+    this.local.settlers++
+    this.local.sources.settlers=MOUNTAIN_SOURCE
+    const arrival:Reason={why:'settlers',count:1,from:MOUNTAIN_SOURCE}
+    this.school.witness(arrival)
+    this.school.arrived(resident,arrival)
+    this.remember({event:'highlander',name,kind:resident.craft,from:MOUNTAIN_SOURCE})
+    return true
+  }
+
+  mountainDelivery(){
+    this.delivery(MOUNTAIN_SOURCE,'steel')
+  }
+
+  // Work continues even if the route closes. If storage fills, keep just
+  // one batch ready until the workshop or a merchant frees a space.
+  private highlandWork(){
+    for(const r of this.life.residents){
+      const work=r.highland
+      if(!work||this.now-work.arrived<60)continue
+      if(work.seconds<HIGHLAND_WORK_SECONDS)work.seconds++
+      if(work.seconds<HIGHLAND_WORK_SECONDS)continue
+      if(!supplyLocal(this.b,this.town,r.craft==='forge'?'steel':'fruit'))continue
+      work.seconds=0
+      work.made++
+      if(work.made===1)this.remember({event:'firstBatch',name:r.name,kind:r.craft})
+    }
   }
 
   private add(craft:Calling,from?:number){
@@ -314,7 +349,10 @@ export class Settlement {
       p.last=this.now
     }
     if(t.danger)l.pause='danger'
-    else this.build()
+    else{
+      this.highlandWork()
+      this.build()
+    }
     this.school.advance()
   }
 

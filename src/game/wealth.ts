@@ -16,6 +16,8 @@ export const wealthTrial=(id:string|null):id is WealthTrial=>wealthStarts.some(k
 
 export const goods=['fruit','steel','glass','spores','storm','timber','scale','scrap','quiver'] as const
 export type Good=typeof goods[number]
+// Negative origins are external suppliers, never indices in the town array.
+export const MOUNTAIN_SOURCE=-2
 export type Exchange={
   town:number;stock:Partial<Record<Good,number>>;specialty:Good;teacher?:number;exports:number
   last?:{at:number;from:number;good:Good};craft?:Good;crafted?:number
@@ -119,7 +121,7 @@ export class Nations {
     const t=this.towns[id],q=this.view.stores[id]
     if(!q)return
     q.last={at:this.now,good:g,from}
-    this.b.frontier!.settlements[id]?.delivery(from,g)
+    if(from!==MOUNTAIN_SOURCE)this.b.frontier!.settlements[id]?.delivery(from,g)
     if(g==='quiver'){
       this.frost.arm(t,from)
       return

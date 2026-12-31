@@ -74,6 +74,14 @@ export class RoadFeed {
       if(event.id<=this.last)continue
       this.last=event.id
       this.entries.push(event)
+      if(event.kind==='mountainRoad'){
+        // A long visit can cover several legs. Keep every leg in history
+        // and skip stale departure notices when the rider comes home.
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>e.kind!=='mountainRoad'||
+          e.event==='arrived'&&!!e.name||e.event==='market'||e.event==='houses')
+        if(active!==this.pending[0])this.remaining=0
+      }
       if(event.kind==='reinforce'){
         const road=event.state==='blocked'||event.state==='patrol'||event.state==='clear'||event.patrol
         // Keep all the turns of a journey in the journal. A rider who
@@ -274,7 +282,7 @@ export class RoadFeed {
     const event=this.pending[0]
     if(!event || blocked)return
     const long=event.kind==='steward'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
-    if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth')?360:235
+    if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth'||event.kind==='mountainRoad')?360:235
     return event
   }
 }

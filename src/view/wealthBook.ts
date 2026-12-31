@@ -1,7 +1,7 @@
 import type {Frame,Vec} from '../game/model'
 import {visibility} from '../game/vision'
 import {linkRoad} from '../game/kingsRoad'
-import {goods,needs,stock,type Good} from '../game/wealth'
+import {goods,needs,stock,type Good,MOUNTAIN_SOURCE} from '../game/wealth'
 import {tribute,type Decree} from '../game/charters'
 import {harborName} from '../game/princes'
 import {say} from '../i18n'
@@ -62,7 +62,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
     const stockpile=goods.filter(g=>stock(q,g)).map(g=>coin(g,stock(q,g))).join(' ')||say('Stores empty','仓库已空')
     const arrows=v.frost.stores.filter(s=>s.town===id).length
     const last=q.last,origin=last&&towns[last.from]
-    const source=last&&origin&&known(origin)?townName(origin):last&&last.from<0?say('Gatherers','采集队'):say('Caravan','商队')
+    const source=last?.from===MOUNTAIN_SOURCE?say('Frosthaven','霜港村'):last&&origin&&known(origin)?townName(origin):last&&last.from<0?say('Gatherers','采集队'):say('Caravan','商队')
     const history=last?'<small>'+source+' → '+coin(last.good)+'</small>':''
     const more=incoming.filter(w=>w.to===id&&!w.blue).map(w=>coin(w.cargo!))
     const note=local&&!gate?'<small>'+say('Sun Gate needs ','太阳之门需要 ')+tribute.map(g=>goodName(g)).join(' · ')+'</small>':''

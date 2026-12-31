@@ -66,7 +66,14 @@ function scene(mode:WorldTrial){
       g.restore()
     }
     g.save()
-    if(mode==='skadi'){
+    if(mode==='frontier'){
+      g.translate(250,83)
+      g.scale(1.75,1.75)
+      shaft(g,0,-10,46,0,'#c06739')
+      wagon(g,'trade',1,0,true,'smith')
+      g.translate(46,0)
+      draftHorse(g,3,0)
+    }else if(mode==='skadi'){
       for(const [x,y] of [[339,75],[325,85],[226,77],[201,85]]){
         g.save()
         g.translate(x,y)
@@ -305,6 +312,7 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    frontier:[say('A New Frontier','新的边疆'),say('Skadi has fallen. Tova has lit the forge in Ashwick. Press F → 1 to revisit Frosthaven, then F to meet Liv and send the first wagon home.','斯卡蒂已败，托瓦在灰木村点燃了锻炉。按 F → 1 重返霜港村，再按 F 与莉芙交谈，送出第一辆商车。')],
     skadi:[say('A Worthy Adversary','棋逢对手'),say('Press F → 1 to start at the beacon. Skadi is sending riders to the bridge. Press M to follow their march. Fight them here or slip across by ferry.','按 F → 1 从烽火台出发。斯卡蒂正派狼骑赶往大桥。按 M 查看行军路线，迎击狼骑或从南边渡河。')],
     beneath:[say('Beneath the Mountain','群山之下'),say('Press F → 1 at the pass to join Aldric and Mara at Ember Mine. Press F again to choose who guards the entrance while you explore below. Tab opens Command on either side.','在山门按 F → 1 与奥尔德里克和玛拉前往余烬矿场。再按 F 决定谁率军守住矿口，谁陪你深入地下。地上地下都可以按 Tab 指挥。')],
     explore:[say('A Land Worth Exploring','自由探索山隘'),say('At the gate press F → 1 to lead your troops into the pass. Watch for landmarks beyond the road. If one catches your eye, take a detour. Press M to check your map.','在山门按 F → 1 率军进入山隘。留意大路两旁的地标，看见好奇的地方就去探一探。按 M 查看地图。')],

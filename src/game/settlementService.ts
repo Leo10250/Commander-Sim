@@ -4,7 +4,15 @@ import type { FrontierTown } from './frontier'
 import { dist2, foe, type Vec } from './model'
 import type { Calling, LocalWork, Succession } from './settlementTypes'
 import { healHero } from './vitals'
-import { stock } from './wealth'
+import { stock, type Good } from './wealth'
+
+export function supplyLocal(b:Basin,t:FrontierTown,good:Good){
+  const j=b.journey!,store=j.wealth.stores[t.id]
+  if(stock(store,good)>=9)return 0
+  store.stock[good]=stock(store,good)+1
+  if(t.owner===0)j.opening!.construction.supplied(t.id,good,t.id)
+  return 1
+}
 
 // A service belongs to the people living here. A new banner changes who
 // receives aid, never who founded the institution or its past results.
@@ -58,8 +66,5 @@ function provide(b:Basin,t:FrontierTown,p:Vec,kind:Calling,elapsed:number,delive
     if(elapsed<seconds*60)return 0
   }
   const good=kind==='market'?store.specialty:kind==='harvest'?'fruit':'steel'
-  if(stock(store,good)>=9)return 0
-  store.stock[good]=stock(store,good)+1
-  if(s===0)j.opening!.construction.supplied(t.id,good,t.id)
-  return 1
+  return supplyLocal(b,t,good)
 }

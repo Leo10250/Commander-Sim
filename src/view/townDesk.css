@@ -98,7 +98,7 @@
 #field-orders .resident-page [data-plan] kbd {position:absolute;right:.4em;top:.45em;font-size:.72em}
 #field-orders .resident-page [data-plan] span {min-width:0;overflow-wrap:anywhere}
 #field-orders .resident-page .town-plans:has([data-plan="3"]) [data-plan] {
-  flex:1 0 6.65em;grid-template-columns:1fr;justify-items:center;align-content:start;
+  flex:1 0 max(6em, calc((100% - 2.25em)/6));grid-template-columns:1fr;justify-items:center;align-content:start;
   gap:0;padding:.16em .2em .55em
 }
 #field-orders .resident-page .town-plans:has([data-plan="3"]) span {text-align:center;white-space:normal}
