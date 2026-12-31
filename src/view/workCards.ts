@@ -251,7 +251,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
   const home = i < 0 && homeMark(v, s)
   const status = localActivity(f, s, i)
   const service = status || (ours && forward ? join(settlementText(site, true),
-    site.prosperity === SETTLEMENTS[2] - 1 && !used.some(online) ? say('Build here to grow','建造后继续发展') :
+    !v.journey?.memory && site.prosperity === SETTLEMENTS[2] - 1 && !used.some(online) ? say('Build here to grow','建造后继续发展') :
       (site.prosperity ?? 0) < SETTLEMENTS[4] && trading(v, s, f.tick, i) && say('Trade ↑','商路 ↑'))
     : home || join(value, production))
   return (
@@ -318,7 +318,8 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
   return join(
     full
       ? say('Full · Pick a building to replace', '已满 · 可选择旧建筑改建')
-      : i < 0 ? say('Pick 3 of 4 · Free walls from Era II', '四选三 · 时代 II 自动筑墙') : say('Build here to grow a walled town','在此建造可发展为有城墙的城镇'),
+      : i < 0 ? say('Pick 3 of 4 · Free walls from Era II', '四选三 · 时代 II 自动筑墙') :
+      v.journey?.memory ? say('Safe time and trade grow a town','安居和贸易促进城镇成长') : say('Build here to grow a walled town','在此建造可发展为有城墙的城镇'),
     i >= 0 && era < 2 && say('+1 at III', 'III 加一位'),
   )
 }

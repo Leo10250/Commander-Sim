@@ -122,6 +122,8 @@ export function inChop(a: Vec, angle: number, b: Vec) {
 export type Fighter = Vec & {
   life: number
   side: Side
+  /** Personal rank on the solo road. Other modes keep their original vitals. */
+  growth?: number
   hp: number
   stamina: number
   act: Action

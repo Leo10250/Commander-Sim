@@ -56,7 +56,7 @@ function validPromotions(list: Promotion[], level: number, tick: number) {
   let previous = 0
   for (const entry of list) {
     if (!Array.isArray(entry) || entry.length !== 3 || !integer(entry[0], previous, tick) ||
-        !integer(entry[1], 1, 1e7) || !RENOWN_SOURCES.includes(entry[2])) return false
+        !integer(entry[1], 1, 1e7) || !RENOWN_SOURCES.some(key=>key===entry[2])) return false
     previous = entry[0]
   }
   return true
@@ -244,7 +244,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       !validLegacy(t, tick) ||
       !integer(t.era, 0, 3) ||
       !integer(t.phase, 0, 3) ||
-      !integer(t.mastery, 0, 3) || !integer(t.rageUntil,0,72500) ||
+      t.adventurer !== undefined || !integer(t.mastery, 0, 3) || !integer(t.rageUntil,0,72500) ||
       !integer(t.renown,0,1e7) || earnedRank(t.renown)!==t.mastery || !integer(t.horn,0,100) ||
       (t.bashStyle !== undefined && (t.mastery < 2 || !BASH_STYLES.includes(t.bashStyle))) ||
       (t.styleAt !== undefined && !integer(t.styleAt, 0, tick + SKILLS.styleRest * 60)) ||

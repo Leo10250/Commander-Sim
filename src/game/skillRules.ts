@@ -1,10 +1,15 @@
 import { CD, LIGHT_VS_ARMOR, type Fighter, type Strike } from './model'
 import { TYPES, type TeamView, type Armor } from './content'
 import { attackShape } from './weapons'
-import { roadPower } from './roadCombat'
+import { adventurePower, roadPower } from './roadCombat'
 
 /** Values shared by hit resolution, timers, animation and descriptions. */
 export const RANKS = [32, 100, 240] as const
+export const ADVENTURE_RANKS = [2, 4, 7, 10] as const
+type Rank = Pick<TeamView, 'adventurer' | 'mastery'>
+export const canEcho = (t: Rank) => t.mastery >= (t.adventurer ? 3 : 2)
+export const canRallyStrike = (t: Rank) => t.mastery >= (t.adventurer ? 4 : 3)
+export const canWhirlwind = canRallyStrike
 export function earnedRank(renown: number) {
   let rank = 0
   while (rank < RANKS.length && renown >= RANKS[rank]) rank++
@@ -54,7 +59,7 @@ export const SKILLS = {
 } as const
 export function styleBlock(h: Fighter, t: TeamView, tick: number) {
   if (!h.hp || h.back > 0 || h.slot !== -1) return 'commander'
-  if (t.mastery < 2) return 'rank'
+  if (!canEcho(t)) return 'rank'
   if (h.act !== 'idle') return 'busy'
   if ((t.styleAt ?? 0) > tick) return 'combat'
 }
@@ -88,7 +93,7 @@ export function strikePower(h: Fighter, move: Strike, t: TeamView | undefined, t
   if (!t) return move === 'light' ? LIGHT_VS_ARMOR : spec.damage
   let power = spec.damage
   if (!h.back) {
-    if (opening && h.side === 0) power *= roadPower(t.mastery)
+    if (opening && h.side === 0) power *= t.adventurer ? adventurePower : roadPower(t.mastery)
     if (move === 'bash' && t.plan.specialty === 'guardian') power *= 1.6
     if (move === 'heavy' && t.rageUntil > tick) power *= SKILLS.ragePower
   }

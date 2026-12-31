@@ -109,6 +109,11 @@
 #banner-panel [data-banner^="captains/"] .arrow {margin-left:auto}
 #banner-panel [aria-expanded=true] .arrow {transform:rotate(90deg)}
 .banner-choice {display:grid;gap:.46em;padding:.65em;background:#0a1b31;font-size:.94em;color:#ffdf9c}
+#app #hud.directing #command-roster #banner-panel .steward-choice button {justify-content:flex-start}
+#banner-panel .steward-choice img {height:2.6em;width:2.6em;object-fit:contain;image-rendering:pixelated}
+#banner-panel :is([data-banner^="captains/"],.steward-choice) span {display:grid;gap:.18em;text-align:left}
+#app #hud.directing #command-roster #banner-panel :is([data-banner^="captains/"],.steward-choice) small {color:#97e3d9}
+#app #hud.directing #command-roster #banner-panel .steward-choice button:disabled small {color:#ffcf94}
 @media(max-width:1060px),(max-height:680px){
   #hud.directing #field-orders.banner-open {--roster-width:min(326px,52vw)}
   #hud.directing #field-orders.banner-open #command-roster {font-size:13px;padding:.55em}
@@ -134,4 +139,66 @@
 #app #hud.mobilizing .orders>#army-link.exposed {border-color:#ff966e;background:#582f37}
 #app #hud.mobilizing .garrison:has(.rally-alarm[hidden]) {display:none}
 #app #hud.mobilizing .garrison :is(.guard-count,.guard-mode) {display:none}
+
+/* One saved order for the whole kingdom. Roads that need attention stay
+   ahead of the drill cards so a patrol can be sent without hunting for it. */
+#hud.directing #field-orders.banner-open:has(.standing-orders) {
+  --roster-width:clamp(365px,30vw,450px)
+}
+#banner-panel:has(.standing-orders) .banner-counts {flex-wrap:wrap}
+#banner-panel .standing-orders {display:grid;gap:4px}
+#app #hud.directing #command-roster #banner-panel .standing-orders button {
+  --color:#e2efff;background:var(--steel);border:1px solid var(--line);
+  padding:.42em .66em;gap:.6em;justify-content:start
+}
+#banner-panel .standing-orders .ico {width:1.36em;height:1.36em}
+#banner-panel .standing-orders .check {margin-left:auto;width:1.1em}
+#banner-panel .standing-orders b {font-size:1.05em}
+#app #hud.directing #command-roster #banner-panel .standing-orders button small {color:#bcd5eb}
+#app #hud.directing #command-roster #banner-panel .standing-orders [data-banner=all] {
+  --color:#ffb99f;background:#352336;border-color:#7f4955
+}
+#app #hud.directing #command-roster #banner-panel .standing-orders [data-banner=rally] {
+  --color:#bde4ff;justify-content:center;background:#112438;font-size:.94em
+}
+#app #hud.directing #command-roster #banner-panel .standing-orders [aria-pressed=true] {
+  --color:#8efadd;background:linear-gradient(90deg,#1f535b,#113449);
+  border-color:#65e6ca;box-shadow:inset 3px 0 #83efd1
+}
+#app #hud.directing #command-roster #banner-panel .standing-orders [aria-pressed=true] small {color:#e3f6ff}
+#app #hud.directing #command-roster #banner-panel .standing-orders [data-banner=all][aria-pressed=true] {
+  --color:#ffd8a1;background:#532b39;border-color:#ff936f;box-shadow:inset 3px 0 #ff936f
+}
+#banner-panel .banner-policy {margin-top:.24em;color:#ffdc9b;font-size:.92em}
+#banner-panel .army-road {background:linear-gradient(115deg,#492a37,#282339);border-color:#9f5d57;border-left-color:#ff9d74}
+#banner-panel .army-column {background:#142f49;border-left-color:#70c7ff}
+#banner-panel :is(.army-road,.army-column)>b {
+  color:#ffbf94;display:flex;align-items:center;gap:.55em;margin-bottom:.26em;font-size:1.05em
+}
+#banner-panel .army-column>b {color:#95deff}
+#banner-panel .army-column em {margin-left:auto;font-style:normal;font-size:.9em}
+#banner-panel .army-route-actions {
+  display:flex;align-items:center;gap:.55em;margin-top:.4em;
+  color:#8defd0;font-size:.93em;flex-wrap:wrap
+}
+#app #hud.directing #command-roster #banner-panel .army-route-actions button {padding:.48em .6em;flex:auto}
+#app #hud.directing #command-roster #banner-panel .army-route-actions [data-banner^="patrol/"] {
+  --color:#241b23;background:var(--fire);border-color:#ffe8a7
+}
+#app #hud.directing #command-roster #banner-panel .army-column .army-route-actions button {
+  --color:#bfdefb;flex:0 0 auto;padding:.27em .48em;margin-left:auto
+}
+#app #hud.mobilizing .orders>#army-link.road-blocked {border-color:#ff9a75;background:#562d39}
+#app #hud.mobilizing .orders>#army-link.road-blocked span {color:#ffcca4}
+#app #hud.directing #command-roster .banner-tabs.road-blocked [data-banner=army] b {background:#733644;color:#ffd697}
+#command-roster .banner-tabs.road-blocked b::after {content:" !"}
+@media(max-width:1060px),(max-height:680px){
+  #hud.directing #field-orders.banner-open:has(.standing-orders) {--roster-width:min(340px,52vw)}
+}
+@media(max-width:850px),(max-height:530px){
+  #hud.directing #field-orders.banner-open:has(.standing-orders) {--roster-width:min(310px,58vw)}
+  #banner-panel:has(.standing-orders) {display:block;overflow:auto;scrollbar-width:thin}
+  #banner-panel .standing-orders {margin:.5em 0}
+  #banner-panel:has(.standing-orders) .banner-list {overflow:visible}
+}
 

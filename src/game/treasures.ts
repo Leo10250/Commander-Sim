@@ -5,9 +5,10 @@ import { region, type Region } from './regions'
 import { wildPlaces } from './wilderness'
 import type { Basin } from './basin'
 import { TYPES, type Armor, type Mob, type Weapon } from './content'
-import { HERO_HP, dist2, type Fighter, type Strike, type Vec } from './model'
+import { dist2, type Fighter, type Strike, type Vec } from './model'
 import { segment } from './weapons'
 import { impact } from './contact'
+import { healAmount, maxHealth, maxStamina } from './vitals'
 import { roadPower } from './roadCombat'
 
 // A find inherits one tested stance. The power belongs to the actual
@@ -45,6 +46,34 @@ const pos = ({x,y}:Vec) => ({x,y})
 const forward = (h:Fighter, angle:number, range:number) =>
   ({ x:h.x+Math.cos(h.dir+angle)*range, y:h.y+Math.sin(h.dir+angle)*range })
 
+// This is the extra hit after the normal weapon strike. On the road even a
+// large blast should reward catching a crowd more than hitting a lone boss.
+const magic:Record<Blade,number> = {
+  glacier:45, sunfall:65, vein:71, conduit:63, caldera:92, harvest:45, vortex:50,
+}
+export function bladeBonus(id:Blade, heavy:boolean, road:boolean) {
+  const power = road ? (heavy ? .18 : .08) : (heavy ? 1.8 : 1)
+  return Math.round(magic[id]*power)
+}
+
+// Keep the original adventure trials intact. Hero healing is expressed on
+// the original 600 HP bar, then scaled once to the wearer's current cap.
+const classicEffects = {
+  tide:72, galeSeconds:1.6, ghost:100, dashDelay:0,
+  phoenix:{damage:195, heal:240}, thorn:{damage:86, delay:48},
+  mooncap:{damage:82, heal:74, allies:58}, grove:{heal:30, allies:32},
+  drumling:{horn:12, seconds:1.8}, moth:{stamina:26, dash:.7},
+  fox:58, wasp:37, petHit:58, batHeal:23,
+}
+const roadEffects:typeof classicEffects = {
+  tide:14, galeSeconds:.8, ghost:14, dashDelay:180,
+  phoenix:{damage:48, heal:150}, thorn:{damage:12, delay:90},
+  mooncap:{damage:12, heal:30, allies:18}, grove:{heal:12, allies:12},
+  drumling:{horn:6, seconds:.9}, moth:{stamina:10, dash:.3},
+  fox:10, wasp:4, petHit:7, batHeal:6,
+}
+const effects=(h:Fighter)=>h.growth===undefined ? classicEffects : roadEffects
+
 const provenance:Record<Find,Region>={
   glacier:'taiga', tide:'taiga', wisp:'taiga',
   sunfall:'badlands', caldera:'badlands', phoenix:'badlands', fox:'badlands',
@@ -61,6 +90,7 @@ export class Treasures {
   private origins=new Map<Find,Region>()
   private petAt=0
   private guardAt=0
+  private dashArmorAt=0
   constructor(private b:Basin) {
     const {weapon,armor}=b.teams[0].plan
     this.view={ original:{weapon,armor}, worn:{}, found:[], casts:[], rebirth:0 }
@@ -152,7 +182,7 @@ export class Treasures {
     this.separate(items)
     this.give(chest,items)
     const h=this.hero
-    h.hp=HERO_HP
+    h.hp=maxHealth(h)
     this.b.teams[0].horn=100
   }
   open(chest:Vec,finder:Infantry|Fighter=this.hero){
@@ -201,12 +231,9 @@ export class Treasures {
   private hit(v:Victim,damage:number,stun=false,push=0) {
     const b=this.b,h=this.hero,hp=v.hp
     if(!hp)return false
-    if (b.journey?.opening) {
-      damage = Math.round(damage * roadPower(b.teams[0].mastery))
-      // A stream of freezing arrows can stunlock a boss for the whole fight.
-      // The physical heavy strike and shield bash still interrupt on contact.
-      if ('id' in v && v.max >= 400) stun = false
-    }
+    if(b.journey?.opening && h.growth===undefined)damage=Math.round(damage*roadPower(b.teams[0].mastery))
+    // Physical heavies and shield bashes can still interrupt bosses.
+    if (b.journey?.opening && 'id' in v && v.max >= 400) stun = false
     if('id' in v) b.wild.damage(v,damage,0,stun,true)
     else if('formation' in v){
       b.fight.hurt(v,damage,h,true)
@@ -241,23 +268,25 @@ export class Treasures {
     const h=this.hero, {weapon:id,armor}=this.view.worn
     if(!h.hp || h.back || h.slot>=0)return
     if(move==='rush' || move==='bash'){
-      if(armor==='tide' && move==='bash') this.nova(armor,h,174,72,true,52)
+      if(armor==='tide' && move==='bash') this.nova(armor,h,174,effects(h).tide,true,52)
       if(armor==='gale' && move==='rush'){
-        h.invuln=Math.max(h.invuln,1.6)
+        h.invuln=Math.max(h.invuln,effects(h).galeSeconds)
         this.cast(armor,h,[forward(h,0,202)],60)
       }
       return
     }
     if(!id)return
-    const heavy=move==='heavy', power=heavy?1.8:1
+    const road=h.growth!==undefined, heavy=move==='heavy'
+    const damage=bladeBonus(id,heavy,road)
     if(id==='glacier'||id==='sunfall'){
       const range=id==='glacier'?341:heavy?350:235
-      const ends=(id==='glacier' ? heavy?[-.52,-.26,0,.26,.52]:[-.24,0,.24] : [0])
-        .map(angle=>forward(h,angle,range))
+      const arrows=id==='sunfall' || (road&&!heavy) ? [0] :
+        heavy&&!road ? [-.52,-.26,0,.26,.52] : [-.24,0,.24]
+      const ends=arrows.map(angle=>forward(h,angle,range))
       const width=id==='glacier'?15:heavy?56:31
       this.cast(id,h,ends,width)
       for(const v of this.enemies(h,range))
-        if(ends.some(t=>segment(v,h,t,width))) this.hit(v,Math.round(power*(id==='sunfall'?65:45)),id==='glacier')
+        if(ends.some(t=>segment(v,h,t,width))) this.hit(v,damage,id==='glacier')
     } else if(id==='vein'){
       const seam:Vec[]=[]
       for(let n=1;n<=(heavy?6:4);n++){
@@ -270,61 +299,68 @@ export class Treasures {
         const width=heavy?51:34
         this.cast(id,h,seam,width)
         for(const v of this.enemies(h,seam.length*50+width))
-          if(segment(v,h,end,width))this.hit(v,Math.round(power*71),true,heavy?75:0)
+          if(segment(v,h,end,width))this.hit(v,damage,heavy||!road,heavy?75:0)
       }
     } else if (id==='conduit') {
       const pool=this.enemies(h,414), path:Vec[]=[]
       let from:Vec=h
-      for(let i=0;i<(heavy?7:4);i++){
+      const jumps=road ? (heavy ? 4 : 2) : (heavy ? 7 : 4)
+      for(let i=0;i<jumps;i++){
         const target=pool.filter(v=>dist2(v,from)<(i?148:207)**2 &&
           (i || Math.cos(h.dir-Math.atan2(v.y-h.y,v.x-h.x))>.38))
           .sort((a,b)=>dist2(a,from)-dist2(b,from))[0]
         if(!target)break
         pool.splice(pool.indexOf(target),1)
         path.push(pos(target));from=target
-        this.hit(target,Math.round(63*power))
+        this.hit(target,damage)
       }
       this.cast(id,h,path.length?path:[forward(h,0,145)])
     } else if(id==='caldera'){
-      this.nova(id,forward(h,0,63),heavy?135:88,Math.round(92*power),heavy,23)
+      this.nova(id,forward(h,0,63),heavy?135:88,damage,heavy,heavy||!road?23:0)
     } else if(id==='harvest'){
-      const count=this.nova(id,h,heavy?144:100,Math.round(45*power))
-      h.hp=Math.min(HERO_HP,h.hp+Math.min(5,count)*12)
-    } else this.nova(id,h,heavy?182:134,Math.round(50*power),false,-48)
+      const count=this.nova(id,h,heavy?144:100,damage)
+      if(road && !heavy)return
+      const life=road ? Math.min(3,count)*6 : Math.min(5,count)*12
+      h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,life))
+    } else this.nova(id,h,heavy?182:134,damage,false,road&&!heavy?-16:-48)
   }
   dodge(){
-    const h=this.hero
-    if(!h.back && h.hp && this.view.worn.armor==='mooncap')this.view.spores={...pos(h),at:this.now}
-    if(!h.back && h.hp && this.view.worn.armor==='ghost')this.nova('ghost',h,134,100,true)
+    const h=this.hero, armor=this.view.worn.armor
+    if(h.back || !h.hp || (armor!=='mooncap' && armor!=='ghost') || this.now<this.dashArmorAt)return
+    const kit=effects(h)
+    this.dashArmorAt=this.now+kit.dashDelay
+    if(armor==='mooncap')this.view.spores={...pos(h),at:this.now}
+    else this.nova('ghost',h,134,kit.ghost,true)
   }
   struck(damage:number) {
     const h=this.hero, id=this.view.worn.armor
     if(h.back || !id || !damage)return
+    const kit=effects(h)
     if(id==='phoenix' && damage>=h.hp && this.now>=this.view.rebirth){
       this.view.rebirth=this.now+3600
-      h.hp=240
+      h.hp=healAmount(h,kit.phoenix.heal)
       h.invuln=2
-      this.nova('phoenix',h,205,195,true,45)
+      this.nova('phoenix',h,205,kit.phoenix.damage,true,45)
       return 0
     }
     if(id==='thorn' && this.now>=this.guardAt){
-      this.guardAt=this.now+48
-      this.nova('thorn',h,118,86,false,16)
+      this.guardAt=this.now+kit.thorn.delay
+      this.nova('thorn',h,118,kit.thorn.damage,false,16)
     }
     return damage
   }
   advance() {
-    const v=this.view, h=this.hero
+    const v=this.view, h=this.hero, kit=effects(h)
     if(v.latest && this.now-v.latest.at>=300)delete v.latest
     if(v.casts.length)v.casts=v.casts.filter(c=>this.now-c.at<50)
     if(v.spores&&this.now-v.spores.at>=48){
       const p=v.spores
       delete v.spores
       if(h.hp&&!h.back&&h.slot<0){
-        this.nova('mooncap',p,148,82,true)
-        if(dist2(p,h)<148**2)h.hp=Math.min(HERO_HP,h.hp+74)
+        this.nova('mooncap',p,148,kit.mooncap.damage,true)
+        if(dist2(p,h)<148**2)h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.mooncap.heal))
         this.b.game.army.nearby(p,148,u=>{
-          if(u.hp&&!u.recovering)u.hp=Math.min(TYPES[u.kind].hp,u.hp+58)
+          if(u.hp&&!u.recovering)u.hp=Math.min(TYPES[u.kind].hp,u.hp+kit.mooncap.allies)
         },0)
       }
     }
@@ -335,11 +371,11 @@ export class Treasures {
       const helped:Vec[]=[]
       this.b.game.army.nearby(h,210,u=>{
         if(u.hp && u.hp<TYPES[u.kind].hp){
-          u.hp=Math.min(TYPES[u.kind].hp,u.hp+32)
+          u.hp=Math.min(TYPES[u.kind].hp,u.hp+kit.grove.allies)
           helped.push(u)
         }
       },0)
-      if(h.hp<HERO_HP){h.hp=Math.min(HERO_HP,h.hp+30);helped.push(h)}
+      if(h.hp<maxHealth(h)){h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.grove.heal));helped.push(h)}
       if(helped.length)this.cast('grove',h,helped.slice(0,9),210)
     }
     if(!familiar || this.now<this.petAt)return
@@ -349,22 +385,22 @@ export class Treasures {
     const team=this.b.teams[0]
     const from={x:h.x-(team.asset && team.assetSlot<0?55:37),y:h.y-53}
     if(familiar==='drumling'){
-      const t=this.b.teams[0]
-      t.horn=Math.min(100,t.horn+12)
-      h.buff=Math.max(h.buff,1.8)
+      team.horn=Math.min(100,team.horn+kit.drumling.horn)
+      h.buff=Math.max(h.buff,kit.drumling.seconds)
       this.cast(familiar,from,[h],62)
       this.petAt=this.now+300
     }else if(familiar==='fox'){
-      this.nova(familiar,target,86,58)
+      this.nova(familiar,target,86,kit.fox)
       this.petAt=this.now+138
     }else{
       this.cast(familiar,from,[target])
-      const hit=this.hit(target,familiar==='wasp'?37:58,familiar==='wisp')
+      const damage=familiar==='wasp' ? kit.wasp : kit.petHit
+      const hit=this.hit(target,damage,familiar==='wisp')
       if(hit && familiar==='magpie'&&!target.hp)this.b.teams[0].points+=3
-      if(hit && familiar==='bat')h.hp=Math.min(HERO_HP,h.hp+23)
+      if(hit && familiar==='bat')h.hp=Math.min(maxHealth(h),h.hp+healAmount(h,kit.batHeal))
       if(hit && familiar==='moth'){
-        h.stamina=Math.min(100,h.stamina+26)
-        h.dash=Math.max(0,h.dash-.7)
+        h.stamina=Math.min(maxStamina(h),h.stamina+kit.moth.stamina)
+        h.dash=Math.max(0,h.dash-kit.moth.dash)
       }
       this.petAt=this.now+(familiar==='wasp'?33:96)
     }

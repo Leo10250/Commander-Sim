@@ -52,12 +52,12 @@ export function styleAction(h: Fighter, team: TeamView, tick: number, style: Bas
   if (style === (team.bashStyle ?? 'standard') || styleBlock(h, team, tick)) return
   return { life: h.life, style }
 }
-function orderPrompt(block: ReturnType<typeof styleBlock>) {
+function orderPrompt(block: ReturnType<typeof styleBlock>, team: TeamView) {
   switch (block) {
     case 'commander':
       return say('Commander only', '仅限统帅')
     case 'rank':
-      return say('Requires rank III', '统帅 III 级解锁')
+      return team.adventurer ? say('Requires rank 4', '等级 4 解锁') : say('Requires rank III', '统帅 III 级解锁')
     case 'busy':
       return say('Finish your action', '等待当前动作结束')
     case 'combat':
@@ -73,7 +73,7 @@ function navigate(center: string) {
     <button data-bash="next" type="button" aria-keyshortcuts="ArrowRight" aria-label="${say('Next skill', '下一技能')}">→</button>
   </div>`
 }
-function card(h: Fighter, active: BashStyle, chosen: BashStyle, block: ReturnType<typeof styleBlock>) {
+function card(h: Fighter, team: TeamView, active: BashStyle, chosen: BashStyle, block: ReturnType<typeof styleBlock>) {
   const same = active === chosen
   return (
     navigate(
@@ -91,7 +91,7 @@ function card(h: Fighter, active: BashStyle, chosen: BashStyle, block: ReturnTyp
       })
       .join('')}</div>
   <div class="bash-advice">${advantage(chosen)}</div>
-  <div class="bash-apply"><span>${orderPrompt(block)}</span><button type="button" data-bash="apply" aria-keyshortcuts="Enter"${same || block ? ' disabled' : ''}>
+  <div class="bash-apply"><span>${orderPrompt(block, team)}</span><button type="button" data-bash="apply" aria-keyshortcuts="Enter"${same || block ? ' disabled' : ''}>
   ${same ? say('In use', '使用中') : '<kbd>Enter</kbd>' + say('Apply ', '应用 ') + bashName(chosen)}</button></div>
   <div class="bash-rule">${join(seconds(SKILLS.styleRest) + say(' out of combat', ' 脱战后可切换'), say('Q cooldown stays', 'Q 冷却保留'))}</div>
   <div class="bash-rule">${say('Same damage · Standard on structures', '伤害不变 · 攻击建筑仍用标准范围')}</div>`
@@ -179,15 +179,15 @@ export class BashPicker {
       this.key = key
       this.block = block
       this.box.innerHTML = onQ
-        ? card(h, active, this.chosen!, block)
+        ? card(h, team, active, this.chosen!, block)
         : navigate(
-            `<button type="button" data-bash="open">${join(say('Q style', 'Q 招式'), bashName(active), block === 'rank' && say('Rank III', '统帅 III 级'))} ›</button>`,
+            `<button type="button" data-bash="open">${join(say('Q style', 'Q 招式'), bashName(active), block === 'rank' && (team.adventurer ? say('Rank 4', '等级 4') : say('Rank III', '统帅 III 级')))} ›</button>`,
           )
     } else if (onQ && this.block !== block) {
       // Auto may alternate between swinging and recovering several times
       // a second. Keep the preview buttons stable beneath a held pointer.
       this.block = block
-      this.box.querySelector('.bash-apply span')!.innerHTML = orderPrompt(block)
+      this.box.querySelector('.bash-apply span')!.innerHTML = orderPrompt(block, team)
       this.box.querySelector<HTMLButtonElement>('[data-bash=apply]')!.disabled =
         this.chosen === active || !!block
     }

@@ -1,6 +1,6 @@
 # 文明与扩张 · 验证计划与采用条件
 
-[English](CIVILIZATION-TESTS.md) · [实施计划](CIVILIZATION-PLAN.md) · [玩法规则](CIVILIZATION.zh-CN.md) · [性能预算](CIVILIZATION-TECH.md)
+[English](CIVILIZATION-TESTS.md) · [玩法规则](CIVILIZATION.zh-CN.md) · [性能预算](CIVILIZATION-TECH.md)
 
 以下门槛供试验决策使用，**尚无文明与扩张版本的试玩结果**。脚本能验证玩家有没有机会参战，是否好玩还要通过实际试玩判断。
 

@@ -56,6 +56,12 @@
 #paths .road-entry[data-tone=gold] b {color:#ffdc87}
 #paths .road-entry[data-tone=danger] b {color:#ffae92}
 #paths .road-entry small {display:block;color:#dce9fb;font-size:.92em;margin-top:.2em}
+#paths .growth-path {margin:0 0 1em}
+#paths .growth-path div {display:grid;grid-template-columns:3em 1fr auto;align-items:center;gap:.35em;padding:.4em .52em;border-left:3px solid currentColor}
+#paths .growth-path .earned {color:#90efd3}
+#paths .growth-path .next {color:#ffde90;background:#483933}
+#paths .growth-path .locked {color:#a9bdd7}
+#paths .growth-path p {font-size:.9em;color:#dce9fb;margin:.6em 0}
 #paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
 #paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
 #paths .roll {padding:.85em 1.05em;font-weight:600;font-size:.95em;line-height:1.28}

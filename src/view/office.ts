@@ -642,7 +642,8 @@ export class Office {
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)
     if (f.soloGrowth) {
       const label = this.hub.querySelector('button[data-office=open] span')!
-      const title = say('Build', '建设')
+      const title = v.journey?.stewards && v.journey.opening?.offers.length && !this.open
+        ? say('Towns', '城镇') : say('Build', '建设')
       if (label.textContent !== title) label.textContent = title
     }
     if (this.open) this.draw()

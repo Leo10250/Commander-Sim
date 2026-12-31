@@ -1,4 +1,5 @@
 import { SETTLEMENTS } from '../game/kingdom'
+import { settledProsperity } from '../game/campaignTime'
 import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
 import { wagonPosition, type FrontierTown, type FrontierWagon } from '../game/frontier'
 import { linkRoad } from '../game/kingsRoad'
@@ -75,6 +76,8 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   if(changed && tick-changed<170)return townName(town)+(home?say(' pledged to you','向你效忠'):say(' fell to the rival','被敌人占领'))
   if(town.founded && town.origin!==undefined && tick-town.founded<380)
     return townName(v.frontier!.towns[town.origin])+say(' families built a new quarter','的移民在此建起新街区')
+  if(town.settling && town.settling.seconds<8)
+    return townName(v.frontier!.towns[town.settling.from])+say(' families are settling here','的家庭正在此定居')
   if(enlisted && tick-enlisted<222)return join(townRole(town),say('Local recruits','本地征召')+' × '+town.recruits)
   if(built && tick-built<200)return join(townName(town),say('Grew into a ','发展为')+townRank(town))
   if(arrived && tick-arrived<242) {
@@ -256,7 +259,8 @@ export class Realm {
     this.set('.town-title small',this.ride?say('On the road','在路上'):join(council?say('Coronation site','加冕地点'):townOwner(q,f.basin?.journey),cultureName(q)))
     this.set('.town-line i',q.population+say(' residents',' 人'))
     const next=SETTLEMENTS[q.rank+1], start=SETTLEMENTS[q.rank]
-    const rate=next?Math.floor(100*(q.prosperity-start)/(next-start)):100
+    const wealth=f.basin?.journey?.memory?settledProsperity(q):q.prosperity
+    const rate=next?clamp(Math.floor(100*(wealth-start)/(next-start)),0,100):100
     this.set('.town-line b',join(townRank(q),!!next&&rate+'% → '+townRank({...q,rank:q.rank+1})))
     this.node('.town-meter div').style.width=rate+'%'
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
@@ -364,10 +368,10 @@ export class Realm {
         const a=Math.atan2((p.y-hero.y)*TILT,p.x-hero.x)
         const x=ox+hero.x*z+Math.cos(a)*144,y=oy+hero.y*TILT*z+Math.sin(a)*125
         const color='#92f5ed'
-        g.save();g.translate(x,y);g.rotate(a)
+        g.save();g.translate(Math.round(x),Math.round(y));g.rotate(a)
         g.fillStyle=color;g.strokeStyle='#1b1628';g.lineWidth=3
         g.beginPath();g.moveTo(14,0);g.lineTo(-8,9);g.lineTo(-4,0);g.lineTo(-8,-9);g.closePath();g.stroke();g.fill();g.restore()
-        label(g,{x,y:y+29},townName(town)+' · '+distance(via),color)
+        label(g,{x,y:y+29},townName(town),color,distance(via))
       }
     }
     const giant=f.basin.journey?.walking

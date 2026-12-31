@@ -72,10 +72,14 @@ export class Opening implements OpeningView {
     delete this.raid
     const j = this.b.journey!, role = volunteers[p.kind]
     if (j.join(p, role)) this.reward = role
+    const credit=outcome!=='safe' ? this.b.deeds?.defend(this.town,this.seat) : undefined
     j.report({ kind:'defense', town:this.town, result:outcome, reward:this.reward,
-      project:p.kind, contribution:Math.round(this.contribution) })
+      project:p.kind, contribution:Math.round(this.contribution) },credit)
     j.stand.emit('pledge', p, p, this.seat, 0, 82, 32, 142, 0)
-    if (outcome !== 'safe') this.b.game.signal(this.seat, 'defended')
+    if (outcome !== 'safe') {
+      this.b.game.signal(this.seat, 'defended')
+      if(outcome!=='reclaimed')this.b.frontier!.settlements[this.town]?.defended(!!credit)
+    }
   }
 
   advance() {

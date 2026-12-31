@@ -7,9 +7,9 @@ import { FIELD_ROLES, fieldForce, fieldRole, type FieldRole } from '../src/game/
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
 
-function campaign() {
+function campaign(staged?: true) {
   const g = new Battle(40, 1, {
-    seed: 351, growth: true, adventure: true, opening: true, plans: [defaultPlan(), defaultPlan()],
+    seed: 351, growth: true, adventure: true, opening: true, staged, plans: [defaultPlan(), defaultPlan()],
   }, true)
   return { g, b: g.basin!, h: g.heroes[0], frame: () => unpackSolo(pack(g)) }
 }
@@ -49,7 +49,7 @@ test('The first party and an independently marching squad both answer field orde
 })
 
 test('Called columns count immediately, even at a rally flag. Town guards and returning columns stay out', () => {
-  const { g, b, h, frame } = campaign()
+  const { g, b, h, frame } = campaign(true)
   deployTrial(g, 'banners')
   const army = b.journey!.banners!, party = fieldForce(frame())
   assert.equal(party.length, army.party)

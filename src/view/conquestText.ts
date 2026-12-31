@@ -1,4 +1,5 @@
-import { CAMPS, CAMP_HP, SIEGE_RADIUS, type Frame, type Vec } from '../game/model'
+import { CAMPS, CAMP_HP, SIEGE_RADIUS, dist2, type Frame, type Vec } from '../game/model'
+import { PASS_REACH } from '../game/mountainPass'
 import { station, type Flag, type WarReport } from '../game/conquest'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
@@ -7,6 +8,11 @@ import { company } from './standards'
 import type { Tale } from './trails'
 import { icon } from './icons'
 import { invasionCard, invasionGoal } from './invasion'
+import { captainTask, hallName } from './stewardText'
+import { completed, districtName, duration, waitingFor } from './memoryText'
+import { MEMORY_SECONDS } from '../game/townMemory'
+import { nearResidents } from '../game/settlementTypes'
+import { workName } from './settlementText'
 
 const name=(f:Frame,id:number)=>id<0?say('Home camp','我方主营'):townName(f.basin!.frontier!.towns[id])
 const flagName=(flag:Flag)=>({
@@ -43,8 +49,174 @@ export function warNotice(f:Frame,e:WarReport){
     extra:e.route!==undefined?say('Supply road at risk · ','补给道路告急 · ')+name(f,e.route)+' ↔ '+title:undefined}
 }
 
+// This guided journey is only for the local checkpoints. The same town
+// develops during ordinary Solo without taking over a chosen destination.
+function ashwickGoal(f:Frame):Tale|undefined{
+  const b=f.basin!,j=b.journey!,m=j.memory!
+  const [red,ash]=b.frontier!.towns,mark=townName(ash)
+  const hall=j.stewards?.find(p=>p.town===ash.id && p.gift==='oath')
+  const base={kind:'kingdom' as const,target:'ashwick',status:say('The town remembers','小镇的记忆'),
+    mark,action:'captain',radius:275,place:ash,
+    story:say('Aldric can teach a local healer in Ashwick. Once the apprentice qualifies, recall him and ride out. The residents will keep building. Visit the lodge to see what they accomplished.',
+      '奥尔德里克可以在灰烬镇培养一名医师。学徒出师后召回他，一起出城。居民会自行建设城镇，回到疗愈所看看他们的成就。')}
+  if(ash.owner!==0||ash.orcs)return {...base,action:'pledge',title:say('Recover ','收复')+mark,
+    hint:say('Free the square to resume work','解放广场，恢复建设')}
+  if(ash.danger)return {...base,title:say('Defend ','守卫')+mark,hint:say('Work resumes when safe','安全后复工')}
+  const explore={...base,place:red,mark:townName(red),action:undefined}
+  if(!m.successor){
+    if(hall?.slot===undefined)return {...base,title:hall?say('Resume the lessons','恢复教学'):say('Give Aldric a town','任命奥尔德里克'),
+      hint:mark+say(' · F to appoint Aldric',' · 按 F 任命奥尔德里克')}
+    if(hall.state!=='working')return {...base,title:hall.name+' · '+mark,hint:captainTask(hall,m)}
+    return {...explore,title:m.apprentice?say('Aldric teaches ','学医 · ')+m.apprentice:
+      m.departed?say('Explore the roads','探索商路'):say('Ride toward ','前往')+townName(red),
+      hint:m.apprentice?say('Until graduation · ','距出师 · ')+duration(hall.seconds):captainTask(hall,m)}
+  }
+  if(m.independent===undefined)return {...base,title:say(m.successor+' is ready',m.successor+'已出师'),
+    hint:say('F in town · Recall Aldric','城内按 F · 召回奥尔德里克')}
+  const latest=m.districts.filter(d=>d.done!==undefined).at(-1)
+  if(latest && (m.lastVisit??0)>=latest.done!){
+    if(f.tick-m.lastVisit!>18*60)return
+    return {...base,place:undefined,title:m.successor+' · '+mark,
+      hint:say('F to visit · ','按 F 拜访 · ')+districtName(latest.kind)}
+  }
+  if(latest && m.departed!==undefined)return {...base,title:say('Return to ','返回')+mark,
+    hint:m.successor+' · '+districtName(latest.kind)}
+  if(latest){
+    if(f.tick-latest.done!>18*60)return
+    return {...base,title:districtName(latest.kind)+' · '+mark,hint:say('Visit the lodge · F','拜访疗愈所 · F')}
+  }
+  return {...explore,title:m.departed?say('Explore the roads','探索商路'):say('Ride toward ','前往')+townName(red),
+    hint:waitingFor(m)||m.successor+' · '+districtName('homes')+' · '+duration(MEMORY_SECONDS.homes-m.seconds)}
+}
+
+function apprenticeGoal(f:Frame):Tale|undefined{
+  const b=f.basin!,[red,ash]=b.frontier!.towns
+  if(!ash.life?.successionTrial||!red.life?.successionTrial||red.owner!==0||ash.owner!==0)return
+  const hall=b.journey!.stewards?.find(v=>v.town===red.id&&v.gift==='volley')
+  const home=ash.life.projects[0]?.line,yard=hall?.line
+  if(!hall||!yard||!home)return
+  const hero=f.heroes[0],atYard=nearResidents(hero,red,[hall]),atHome=nearResidents(hero,ash)
+  const learned=yard.inherited!==undefined,back=ash.life.returned
+  if(learned&&home.inherited!==undefined&&back!==undefined&&f.tick-back>30*60)return
+  const visiting=red.life.visited===undefined||!learned
+  const target=visiting?red:ash
+  const pupil=atYard?yard:atHome?home:visiting?yard:home
+  const pause=hall.state!=='working'&&!learned
+  const name=townName(target)
+  const title=atHome||atYard?pupil.mentor+' → '+pupil.heir.name:
+    (visiting?say('Visit ','拜访'):say('Return to ','返回'))+name
+  const hint=atHome||atYard?say('F · Talk to ','F · 交谈 · ')+pupil.heir.name:
+    pupil.heir.name+' · '+(visiting?hallName(hall.gift):workName('refuge'))
+  const status=atYard&&!learned?pause?hall.slot===undefined?say('B → Captain · Reappoint ','B → 队长 · 重新任命')+yard.mentor:
+    say('Lessons paused','暂停授课'):say('Trained in ','出师还需 ')+duration(yard.total-yard.seconds):
+    atYard&&hall.slot!==undefined?say('B → Captain · Safe to recall','B → 队长 · 可放心召回'):
+    visiting?say('Next · ','下一站 · ')+name:
+    home.inherited===undefined?ash.danger?say('Lessons paused · ','暂停授课 · ')+name:
+      home.heir.name+say(' · Ready in ',' · 出师还需 ')+duration(home.total-home.seconds):
+    atHome?say('B → Residents · Town history','B → 居民 · 城镇历史'):say('Return to ','返回')+name
+  return {kind:'kingdom',target:'apprentices',title,hint,status,action:'residents',mark:name,
+    place:nearResidents(hero,target,[hall])?undefined:target,radius:260,
+    story:say('Ask both pupils how they met their teachers. When the yard is in good hands you can recall its captain.',
+      '问问两位学徒是如何结识师傅的。等学徒能独立管理弓术场后，就能召回队长了。')}
+}
+
+function settlementGoal(f:Frame):Tale|undefined{
+  const [red,ash]=f.basin!.frontier!.towns
+  const road=red.life,home=ash.life
+  if(!road?.trial||!home?.trial||red.owner!==0||ash.owner!==0)return
+  const sawWatch=road.visited!==undefined,hero=f.heroes[0]
+  const target=sawWatch?ash:red, name=townName(target)
+  const work=target.life!.projects[0]
+  if(!work)return
+  const here=nearResidents(hero,target)
+  const finish=home.returned
+  if(finish!==undefined&&f.tick-finish>25*60)return
+  const localTown=nearResidents(hero,ash)?ash:nearResidents(hero,red)?red:undefined
+  const local=localTown?.life!.projects[0]
+  const task=workName(work.kind)
+  const state=target.danger?say('Paused during attack','遇袭暂停'):
+    work.done===undefined?duration(work.total-work.seconds):say('Open','已开放')
+  return {kind:'kingdom',target:'settlements',status:say('Living settlements','城镇众生'),
+    action:'residents',mark:name,radius:260,place:here?undefined:target,
+    title:local&&localTown?townName(localTown)+' · '+local.lead.name:
+      sawWatch&&work.done===undefined?say('Explore the roads','探索商路'):sawWatch?say('Return to ','返回')+name:say('Visit ','前往')+name,
+    hint:local?say('F · Ask about ','F · 询问')+workName(local.kind):task+' · '+state,
+    story:say('No captains here. Meet the people who chose what to build. Visit both towns and see how the raid and the rescue changed them.',
+      '无人任职队长。拜访两地居民，看看袭击和救援如何改变了他们的生活。')}
+}
+
+export function passTrail(f:Frame):Tale|undefined{
+  const v=f.basin!,j=v.journey!,s=j.pass
+  if(!s)return
+  if(s.forge){
+    const town=v.frontier!.towns[s.forge.town]
+    return {kind:'kingdom',target:'pass',mark:say('Ancient forge','远古锻炉'),place:s.forge,
+      title:townName(town)+say(' · Ancient forge',' · 远古锻炉'),
+      hint:say('Armored soldiers trained · ','重甲步兵 · ')+s.forge.trained,
+      story:say('Your forge trains armored infantry. The Forgeheart releases a shockwave on your first strike after a perfect guard.','锻炉训练重甲步兵。完美格挡后，熔炉之心使下一击发出冲击波。')}
+  }
+  const near=dist2(s.gate,f.heroes[0])<=PASS_REACH**2
+  return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
+    title:say('Beyond the Mountain Pass','越过山隘'),mark:say('Mountain pass','山隘'),
+    hint:near?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?say('Dismount at the gate','请先下坐骑'):
+      say('F · Choose your expedition','F · 选择远征队'):say('Travel to the mountain gate','前往山门'),
+    story:s.foothold?say('Frosthaven is free. Regroup in the square, defeat the Last Forgemaster and bring the ancient forge home.',
+      '霜港村已解放。在广场集结，击败最后的铸造大师，把远古锻炉带回家乡。'):
+      say('Light the beacon, take the bridge and liberate Frosthaven. Your towns can send troops and medicine before you face the Last Forgemaster.',
+      '点燃烽火，夺回大桥，解放霜港村。迎战最后的铸造大师之前，家乡可以派出援军与药车。')}
+}
+
 export function campaignGoal(f:Frame):Tale{
   const v=f.basin!,known=v.teams[0].sightedAt!==undefined
+  const j=v.journey!
+  const support=j.banners?.support
+  if(support?.trial&&!j.conquest?.invasion){
+    const block=support.blocks[0]
+    const column=support.columns.find(c=>c.town>=0)
+    const road=block??column
+    if(road){
+      const from=name(f,road.town)
+      const title=block?block.patrol?say('Patrol on the road','巡逻队已出发'):say('Reopen the road','打通道路'):
+        say('Reinforcements','援军在路上')
+      const hint=block?block.patrol?say('Keep exploring or help fight','继续探索或支援巡逻队'):
+        block.canPatrol?say('Tab → Army → Dispatch patrol','Tab → 军队 → 派出巡逻队'):say('Clear the road yourself','亲自清除路障'):
+        say('Your soldiers are on their way','士兵正在赶来')
+      return {kind:'kingdom',target:'connected',title,hint,mark:from,
+        status:from+' · '+road.count+(block?say(' waiting',' 人等待'):say(' marching',' 人增援')),
+        story:say('Towns keep watch and send spare troops to you. Clear the road or send a patrol. You can keep exploring while they fight.',
+          '各镇留下守军，并派出援军。你可以亲自打通道路，也可以派出巡逻队后继续探索。')}
+    }
+  }
+  if(!j.conquest?.invasion){
+    const visit=apprenticeGoal(f)??settlementGoal(f)
+    if(visit)return visit
+  }
+  if(j.memory?.trial && !j.conquest?.invasion){
+    const path=ashwickGoal(f)
+    if(path)return path
+  }
+  if(j.captainTrial && !j.conquest?.invasion){
+    const [red,ash]=v.frontier!.towns,post=j.stewards?.find(q=>q.town===ash.id)
+    if(ash.owner===0 && !ash.orcs && (!post?.returned || f.tick-post.returned<600 && post.slot!==undefined && !ash.danger)){
+      const base={kind:'kingdom' as const,target:'captain',status:say('Life in the kingdom','王国日常')}
+      if(post?.slot===undefined)return {...base,place:ash,mark:townName(ash),radius:280,action:'captain',
+        title:say('Appoint a captain','任命队长'),hint:townName(ash)+say(' · F to choose Aldric',' · F 选择奥尔德里克'),
+        story:say('Leave Aldric in charge of the town. He will build a Healing Lodge and train local guards.','任命奥尔德里克留守，建设疗愈所并训练守卫。')}
+      if(post.returned)return {...base,mark:townName(ash),action:'captain',
+        title:post.name+' · '+hallName(post.gift),hint:say('F to visit · B to manage towns','按 F 查看 · 按 B 管理城镇'),
+        story:say('Your captain can keep developing the town while you explore. Check the post in Towns or call your companion back.','探索时，队长会继续建设城镇。可在城镇页面查看进展或召回同伴。')}
+      const back=post.awaySince!==undefined && (post.stage>0 || ash.danger)
+      const waiting=post.state==='away'||post.state==='wounded'
+      const place=back||waiting?ash:red
+      return {...base,place,mark:townName(place),radius:260,action:place===ash?'captain':undefined,
+        title:waiting?post.name+' · '+townName(ash):back?say('Return to ','返回')+townName(ash):
+          post.awaySince!==undefined?say('Explore the roads','探索商路'):say('Ride toward ','前往')+townName(red),
+        hint:back&&!ash.danger?post.name+' · '+hallName(post.gift):captainTask(post),
+        story:say('Ride out with your party and return when the hall opens. B → Captain shows progress while you travel.','与伙伴出发，等设施建好后再回来。途中可按 B 查看队长的进度。')}
+    }
+  }
+  if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60:
+    dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
   const win=say('Destroy the rival camp to win. Lose your home camp and the kingdom falls.',
     '摧毁敌方主营即可获胜。若我方主营被毁，王国就会灭亡。')
   const base={kind:'kingdom' as const,target:'conquest',status:say('War for the kingdom','王国战争')}
@@ -79,11 +251,37 @@ export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
   if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
   if(!path)return ''
-  const stage=v.teams[0].sightedAt===undefined?0:visibility(f,0,CAMPS[1])===2&&f.exposed[1]?2:1
-  const steps=[say('Scout','侦察'),say('Breach','破防'),say('Destroy','摧毁')]
+  if(path.target==='pass')return '<span class="road-steps">'+say('III · The Age of Exploration','第三章 · 探索时代')+
+    '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small>'
+  if(path.target==='connected')return '<span class="road-steps">'+say('A connected kingdom','王国相连')+'</span><strong>'+
+    path.title+'</strong><small>'+path.hint+'</small><small class="war-status">'+path.status+'</small>'
+  if(path.target==='apprentices')return '<span class="road-steps">'+say('Who takes over?','谁来接班？')+'</span><strong>'+
+    path.title+'</strong><small>'+path.hint+'</small><small class="war-status">'+path.status+'</small>'
+  if(path.target==='settlements'){
+    const [red,ash]=v.frontier!.towns
+    const site=red.life!.visited===undefined?red:ash
+    const work=site.life!.projects[0]
+    const detail=site.danger?say('Defend ','守卫')+townName(site):
+      site===red?say('Next · Visit ','接着前往')+townName(red):
+      work.done===undefined?townName(ash)+say(' · Ready in ',' · 还需 ')+duration(work.total-work.seconds):
+      nearResidents(f.heroes[0],ash)?say('B → Residents · Town history','B → 居民 · 城镇历史'):
+      say('Return to ','返回')+townName(ash)
+    return '<span class="road-steps">'+say('Living settlements','城镇众生')+'</span><strong>'+path.title+
+      '</strong><small>'+path.hint+'</small><small class="war-status">'+detail+'</small>'
+  }
+  const tour=path.target==='captain'
+  const local=path.target==='ashwick'?j.memory:undefined
+  const stage=local?(local.independent!==undefined?(completed(local,'homes')?2:1):local.successor?2:local.founder?1:0):
+    tour?(path.action!=='captain'?1:j.stewards?.some(q=>q.town===1 && q.slot!==undefined)?2:0):
+    v.teams[0].sightedAt===undefined?0:visibility(f,0,CAMPS[1])===2&&f.exposed[1]?2:1
+  const steps=local?local.independent!==undefined?[say('Recall','召回'),say('Ride out','出发'),say('Return','返回')]:
+    [say('Appoint','任命'),say('Teach','教学'),say('Recall','召回')]:
+    tour?[say('Appoint','任命'),say('Ride out','出发'),say('Return','返回')]:
+    [say('Scout','侦察'),say('Breach','破防'),say('Destroy','摧毁')]
   const markers=steps.map((n,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${n}</i>`).join(icon('arrow'))
   const front=warFronts(f)[0],total=j.conquest!.fronts.length+j.conquest!.lost.length
   const note=front?front.title+(total>1?' +'+(total-1):'')+' · '+(posted(f,front.place!)?company(posted(f,front.place!)):'Tab'):
+    local?say('B → Captain · Check on Ashwick','B → 队长 · 查看灰烬镇'):
     say('Home camp','我方主营')+' · '+f.camps[0]+' / '+CAMP_HP
   return `<span class="road-steps">${markers}</span><strong>${path.title}</strong><small>${path.hint||path.mark}</small>`+
     `<small class="war-status ${front?'alarm':''}">${note}</small>`

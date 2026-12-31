@@ -23,6 +23,7 @@ export class Calendar {
   private end = ARMY_DURATION
   private index = 0
   private large = 0
+  private campaignEra?: number
   constructor(private roll: () => number) {
     this.nextSmall = this.range(54, 66)
     this.nextLarge = Math.max(this.nextSmall + 102, this.range(154, 176))
@@ -48,7 +49,15 @@ export class Calendar {
     if (sec < this.nextSmall || (this.nextLarge <= this.end - 70 && this.nextLarge - sec < 40)) return
     return intro && !this.index ? 'wolves' : this.draw(small.filter((k) => k !== this.previousSmall))
   }
-  due(sec: number, intro: boolean, untimed = false) {
+  due(sec: number, intro: boolean, untimed = false, campaignEra?: number) {
+    // Campaign clocks start before coronation. Leave a quiet opening and
+    // separate regional threats by most of a day. The old match and trial
+    // calendars keep their random draws and exact warning times.
+    if(campaignEra!==undefined && this.campaignEra===undefined && !this.index){
+      this.nextSmall+=42
+      this.nextLarge+=126
+    }
+    this.campaignEra=campaignEra
     this.end = untimed ? Infinity : ARMY_DURATION
     const name = this.choose(sec, intro)
     if (name)
@@ -66,7 +75,7 @@ export class Calendar {
       this.previousSmall = name
       // Leave room for another minor encounter before the next major.
       const gap = this.nextLarge - sec
-      this.nextSmall =
+      this.nextSmall = this.campaignEra!==undefined ? sec+this.range(122,157) :
         gap >= 100 && this.nextLarge <= this.end - 70
           ? this.nextLarge - Math.min(gap - 60, this.range(40, 42))
           : sec + this.range(70, 94)
@@ -74,14 +83,14 @@ export class Calendar {
       this.large++
       if (catastrophe(name)) this.catastropheAt = sec + ARMY_DURATION
       this.previous = [name, ...this.previous.slice(0, 1)]
-      this.nextLarge = sec + this.range(180, 214)
-      this.nextSmall = sec + Math.max(this.range(68, 77), warning + duration + quiet)
+      this.nextLarge = sec + (this.campaignEra!==undefined ? this.range(365,420) : this.range(180, 214))
+      this.nextSmall = sec + Math.max(this.campaignEra!==undefined ? this.range(105,134) : this.range(68, 77), warning + duration + quiet)
     }
     this.calm = sec + warning + duration + quiet
     return {
       name,
       serial: ++this.index,
-      stage: worldStage(sec),
+      stage: this.campaignEra??worldStage(sec),
       left: warning,
       active: false,
       route,

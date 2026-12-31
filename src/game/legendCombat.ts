@@ -3,7 +3,8 @@ import { LEGEND_COOLDOWN, TYPES, type Legacy, type Legend } from './content'
 import { CRY_DURATION, CRY_RADIUS, ECHO_DELAY, SIEGE_DELAY } from './combinations'
 import { contact, WALL_FACE } from './rampart'
 import { buildingRadius } from './map'
-import { HERO_HP, SIDES, dist2, foe, type Side, type Vec } from './model'
+import { SIDES, dist2, foe, type Side, type Vec } from './model'
+import { healAmount, maxHealth } from './vitals'
 
 export const LEGEND_RADIUS: Record<Legend, number> = { phoenix: 235, storm: 155, grave: 215, frost: 230 }
 export const LEGEND_DURATION: Record<Legend, number> = { phoenix: 5, storm: 2, grave: 4, frost: 3 }
@@ -117,8 +118,8 @@ function pulse(b: Basin, s: Side, l: Legacy, first: boolean) {
   if (dawn) budget = Infinity
   const h = b.game.heroes[s],
     range = LEGEND_RADIUS[l.id] ** 2
-  if (h.hp && !h.back && h.hp < HERO_HP && dist2(h, l) <= range) {
-    const gain = Math.min(HERO_HP - h.hp, budget, dawn ? (first ? 72 : 12) : 15)
+  if (h.hp && !h.back && h.hp < maxHealth(h) && dist2(h, l) <= range) {
+    const gain = Math.min(maxHealth(h) - h.hp, budget, healAmount(h, dawn ? (first ? 72 : 12) : 15))
     h.hp += gain
     budget -= gain
   }

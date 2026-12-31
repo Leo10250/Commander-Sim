@@ -1,5 +1,6 @@
 import { BANK, CROSSINGS, crossingWidth } from './atlas'
-import { MID, FIELD, HERO_HP, dist2, facing, type Vec, type Fighter, type Strike } from './model'
+import { MID, FIELD, dist2, facing, type Vec, type Fighter, type Strike } from './model'
+import { healHero, maxHealth } from './vitals'
 import { fell, raiseLandscape, obstaclesNear, type Clearing } from './landscape'
 import { approachDistance, roadPoint, trunk, placeWagon } from './kingsRoad'
 import {passingFamily,RoadRescue} from './roadRescue'
@@ -494,10 +495,10 @@ export class Crossing {
       if(!s.meal)continue
       const p=wayside(s.y),h=this.hero
       const guests=this.b.units(0).filter(u=>u.hp>0&&u.hp<TYPES[u.kind].hp&&!u.recovering&&dist2(p,u)<114**2)
-      const hungry=h.hp>0&&!h.back&&h.slot===-1&&h.hp<HERO_HP&&dist2(p,h)<114**2
+      const hungry=h.hp>0&&!h.back&&h.slot===-1&&h.hp<maxHealth(h)&&dist2(p,h)<114**2
       if(!hungry&&!guests.length)continue
       s.meal=false
-      if(hungry)h.hp=Math.min(HERO_HP,h.hp+150)
+      if(hungry)healHero(h,150)
       for(const u of guests){
         const max=TYPES[u.kind].hp
         u.hp=Math.min(max,u.hp+Math.ceil(max*.4))

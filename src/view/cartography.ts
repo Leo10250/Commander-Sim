@@ -33,6 +33,7 @@ import { illustration } from './scenery'
 import { LAND_SCALE, apron, terrain } from './terrain'
 import { sectors } from './territory'
 import { raidAmber, raidHit, raidMarks, raidRed } from './raidMap'
+import { reinforcementMarks } from './reinforcementMap'
 
 const ink = '#091829',
   gold = '#ffdb72',
@@ -492,6 +493,7 @@ export class CampaignMap {
       this.marker(p.origin, boat ? cyan : gold, 4)
     }
     for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
+    if(!s)reinforcementMarks(g,f,w,h)
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
       if (!b.hp || (i !== s && visibility(f,s,b) !== 2)) continue

@@ -1,10 +1,115 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { RoadRecord } from '../src/game/roadRecord'
+import type { MemoryReport } from '../src/game/townMemory'
+import type { SettlementReport } from '../src/game/settlementTypes'
 import { RoadFeed, Spotlight } from '../src/view/roadFeed'
 
 const payment:RoadRecord={id:1,at:50,kind:'escort',name:'Miko',town:2,closed:false,price:6,renown:6,gift:'moth',equipped:true,banked:true}
 const promotion:RoadRecord={id:2,at:50,kind:'promotion',rank:1,source:'escort',gain:6}
+
+const story=(id:number,event:MemoryReport['event']):RoadRecord=>({
+  id,at:id*60,kind:'memory',town:1,name:'Mira',founder:'Aldric',population:21,event
+})
+
+const local=(id:number,event:'started'|'opened'|'served'|'return',town=0):RoadRecord=>({
+  id,at:id*60,kind:'settlement',town,event,work:'watch',reason:{why:'defenses',count:2},
+  lead:{name:'Ilya',craft:'watch'},uses:event==='served'||event==='return'?1:0,
+})
+
+function pupil(id:number,event:'lesson'|'inherited'|'legacy'|'home',gift?:SettlementReport['gift']):RoadRecord{
+  const reason={why:'refugees' as const,count:3,from:1}
+  const mentor=gift?'Mara':'Ilya',uses=event==='legacy'||event==='home'?24:0
+  return {id,at:id*60,kind:'settlement',town:0,event,work:'watch',gift,lead:{name:mentor,craft:'watch'},reason,uses,
+    line:{mentor,heir:{name:gift?'Nessa':'Oona',craft:'refuge'},reason,seconds:event==='lesson'?0:180,
+      total:180,start:1,inherited:event==='lesson'?undefined:id*60,generation:1,uses}}
+}
+function yard(id:number,event:'recalled'|'return'):RoadRecord{
+  return {id,at:id*60,kind:'steward',event,town:0,name:'Mara',gift:'volley',stage:2,apprentice:'Nessa',
+    after:{at:id*60,rank:1,stage:2,residents:5,prosperity:100,population:18,trained:1,healed:0,damage:0,defenses:0,guards:3}}
+}
+
+test('The Gate Watch and the Archery Yard keep distinct pupils when an alert covers both handovers',()=>{
+  const feed=new RoadFeed(),localLesson=pupil(1,'lesson'),yardLesson=pupil(2,'lesson','volley')
+  const handoff=pupil(3,'inherited'),hall=pupil(4,'inherited','volley')
+  const first=pupil(5,'legacy'),back=pupil(6,'home')
+  feed.update(1,120,[localLesson,yardLesson],true)
+  feed.update(1,300,[handoff,hall,first],true)
+  assert.equal(feed.update(1,360,[back],false),back)
+  assert.equal(feed.update(1,850,[],false),hall)
+  assert.equal(feed.update(1,1340,[],false),undefined)
+  assert.deepEqual(feed.entries,[localLesson,yardLesson,handoff,hall,first,back])
+})
+
+test('The first independent contribution gets a readable window. A covered recall cancels the obsolete lesson.',()=>{
+  const feed=new RoadFeed(),first=pupil(1,'legacy'),lesson=pupil(2,'lesson','volley'),recalled=yard(3,'recalled')
+  assert.equal(feed.update(1,60,[first],false),first)
+  assert.equal(feed.update(1,530,[],false),first)
+  assert.equal(feed.update(1,550,[lesson],true),undefined)
+  assert.equal(feed.update(1,590,[recalled],false),recalled)
+  assert.equal(feed.update(1,970,[],false),first)
+  assert.equal(feed.update(1,1460,[],false),undefined)
+  assert.deepEqual(feed.entries,[first,lesson,recalled])
+})
+
+test('The hall homecoming takes the place of the same captain’s routine return in either order',()=>{
+  for(const first of [true,false]){
+    const feed=new RoadFeed(),captain=yard(first?1:2,'return'),home=pupil(first?2:1,'home','volley')
+    const both=first?[captain,home]:[home,captain]
+    assert.equal(feed.update(1,120,both,false),home)
+    assert.equal(feed.update(1,610,[],false),undefined)
+    assert.deepEqual(feed.entries,both)
+  }
+})
+
+test('Local news preserves each town’s work and gives a returning player only the latest account',()=>{
+  const feed=new RoadFeed()
+  const start=local(2,'started'),second=local(3,'started',2),opened=local(4,'opened')
+  const used=local(5,'served'),back=local(6,'return'),other=local(7,'opened',2)
+  assert.equal(feed.update(1,180,[payment,start,second],false),payment)
+  assert.equal(feed.routine,second)
+  assert.equal(feed.update(1,360,[opened,used,back],true),undefined)
+  assert.equal(feed.update(1,420,[other],false),payment)
+  assert.equal(feed.routine,undefined)
+  assert.equal(feed.update(1,790,[],false),back)
+  assert.equal(feed.update(1,1260,[],false),back)
+  assert.equal(feed.update(1,1280,[],false),other)
+  assert.equal(feed.update(1,1770,[],false),undefined)
+  assert.deepEqual(feed.entries,[payment,start,second,opened,used,back,other])
+})
+
+test('Local services stay quiet. A lost town keeps its journal entry without a stale construction notice',()=>{
+  const feed=new RoadFeed()
+  const used=local(1,'served'),start=local(2,'started',1)
+  const lost:RoadRecord={kind:'territory',flag:'rival',home:true,town:1,id:3,at:180}
+  assert.equal(feed.update(1,60,[used],false),undefined)
+  assert.equal(feed.routine,used)
+  assert.equal(feed.update(1,120,[start],true),undefined)
+  assert.equal(feed.update(1,180,[lost],false),lost)
+  assert.equal(feed.update(1,750,[],false),undefined)
+  assert.deepEqual(feed.entries,[used,start,lost])
+})
+
+test('Ashwick’s handover replaces the lesson during a warning and a homecoming summarizes the trip once',()=>{
+  const feed=new RoadFeed()
+  const earned=story(1,'successor'),left=story(2,'independent'),built=story(3,'homes'),back=story(4,'return')
+  assert.equal(feed.update(1,120,[earned,left],true),undefined)
+  assert.equal(feed.update(1,180,[],false),left)
+  assert.equal(feed.update(1,200,[built],true),undefined)
+  assert.equal(feed.update(1,240,[back],false),back)
+  assert.equal(feed.update(1,660,[],false),back)
+  assert.equal(feed.update(1,730,[],false),undefined)
+  assert.deepEqual(feed.entries,[earned,left,built,back])
+})
+
+test('A concluded medicine trip cancels its stale departure, and regular deliveries stay in history',()=>{
+  const feed=new RoadFeed()
+  const out=story(1,'sent'),home=story(2,'delivered'),second=story(3,'sent'),again=story(4,'delivered')
+  assert.equal(feed.update(1,120,[out,home],false),home)
+  assert.equal(feed.update(1,720,[second,again],false),undefined)
+  assert.equal(feed.routine,again)
+  assert.deepEqual(feed.entries,[out,home,second,again])
+})
 
 test('Each invasion phase gets six seconds of visible time even with an overlapping danger cue',()=>{
   const alert=new Spotlight()

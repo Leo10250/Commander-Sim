@@ -286,7 +286,11 @@ function team(g:Brush,m:Medic,t:number,quiet:boolean){
 
 function studentAt(f:Frame) {
   const b=f.basin!,m=b.journey!.heart!.mira,road=b.frontier!
-  if((m.stage!=='wagon'&&m.stage!=='apprentice')||visibility(f,0,m)!==2)return
+  if(visibility(f,0,m)!==2)return
+  const memory=b.journey!.memory
+  if(memory?.successor===m.name&&m.town===memory.town)
+    return memory.reason==='lost'||memory.reason==='danger'?undefined:m
+  if(m.stage!=='wagon'&&m.stage!=='apprentice')return
   if(m.stage==='apprentice')return m
   const cart=road.wagons.find(w=>w.flight&&w.from===m.from&&w.to===m.town&&dist2(w,m)<1)
   if(!cart)return
@@ -298,9 +302,15 @@ export function orchardNames(f:Frame,name:(p:Vec,text:string,ink:string,height:n
   const heart=f.basin!.journey!.heart!,m=heart.mira
   const at=studentAt(f)
   if(at){
-    const role=m.stage==='wagon'?'':m.trained!==undefined&&m.moving?
+    const memory=f.basin!.journey!.memory
+    const role=memory?.successor===m.name?say(' · Physician',' · 医师'):
+      memory?.apprentice===m.name?say(' · Apprentice',' · 学徒'):
+      m.stage==='wagon'?'':m.trained!==undefined&&m.moving?
       say(' · To the garden',' · 前往医圃'):say(' · Apprentice',' · 学徒')
-    name(at,say('Mira','米拉')+role,p.h,m.stage==='wagon'?37:32)
+    const signed=memory?.successor===m.name&&f.basin!.journey!.stewards?.some(h=>
+      h.town===memory.town&&h.gift==='oath'&&h.slot===undefined)
+    if(!signed || dist2(f.heroes[0],at)<130**2)
+      name(at,say('Mira','米拉')+role,p.h,m.stage==='wagon'?37:32)
   }
   for(const team of heart.gardens.teams){
     if(visibility(f,0,team)!==2)continue
@@ -322,8 +332,10 @@ function apprentice(g:Brush,f:Frame,t:number,quiet:boolean){
   g.translate(at.x,at.y*TILT)
   if(m.stage==='wagon')seated(g,'grocer',0,0,frame)
   else {
-    if(walk && b.frontier!.towns[m.town].x<m.x)g.scale(-1,1)
-    person(g,'grocer',walk?'walk':'idle',frame)
+    const memory=b.journey!.memory
+    const lodge=memory?.apprentice===m.name||memory?.successor===m.name?memory.lodge:undefined
+    if(walk && (lodge?lodge.x-48:b.frontier!.towns[m.town].x)<m.x)g.scale(-1,1)
+    person(g,'grocer',walk?'walk':lodge&&!quiet&&t%210<70?'greet':'idle',frame)
     if(!m.moving) {
       rect(g,p.k,7,-9,18,10)
       rect(g,p.b,8,-7,16,7)

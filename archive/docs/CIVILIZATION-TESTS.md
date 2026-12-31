@@ -1,6 +1,6 @@
 # Evidence required before adoption
 
-[简体中文](CIVILIZATION-TESTS.zh-CN.md) · [Plan](CIVILIZATION-PLAN.md) · [Rules](CIVILIZATION.md) · [Budget tables](CIVILIZATION-TECH.md). These are proposed decision thresholds. **No CE playtest result yet.** A scripted opportunity is not player enjoyment.
+[简体中文](CIVILIZATION-TESTS.zh-CN.md) · [Rules](CIVILIZATION.md) · [Budget tables](CIVILIZATION-TECH.md). These are proposed decision thresholds. **No CE playtest result yet.** A scripted opportunity is not player enjoyment.
 
 ## Every milestone
 

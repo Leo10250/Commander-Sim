@@ -1,6 +1,9 @@
 import type { Decision, Packet } from './delivery'
 import { Battle } from './battle'
+import { passOrder, type PassOrder } from './mountainPass'
 import { deployTrial, type Trial } from './warTrial'
+import { startsTown } from './worldTrial'
+import { CampaignSave, canSave, type ClientMemory } from './campaignSave'
 import { choosePattern, type PracticeAction } from './gauntlet'
 import type { Scenario, WorksOrder } from './content'
 import { sendFieldOrder, type FieldGoal } from './fieldCommand'
@@ -11,6 +14,10 @@ import { cleanInput, pack, packSeats } from './wire'
 import type { Find, Slot } from './treasures'
 
 export type Control =
+  | {type:'pass';round:number;order:PassOrder}
+  | {type:'mountainInput';round:number;cmd:import('./model').Input}
+  | { type:'saveCampaign'; round:number; client:ClientMemory }
+  | { type:'loadCampaign'; data:ArrayBuffer }
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial }
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
@@ -42,6 +49,42 @@ export type FieldReply = {
   result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked' | 'banners' | 'tactic'
 }
 export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
+export type SaveReply={type:'campaignData';round:number;tick:number;data?:ArrayBuffer}
+export type LoadReply={type:'loaded';round:number;tick:number;scenario:Scenario;trial?:Trial;client:ClientMemory}
+
+let campaignSave:CampaignSave|undefined
+
+async function saveCampaign(round:number,client:ClientMemory){
+  const tick=battle?.tick??0
+  try{
+    if(!campaignSave||!battle||battle.round!==round)throw new Error('No active kingdom')
+    const writing=campaignSave.write(client)
+    // Do not charge the player simulation time spent taking the snapshot.
+    prev=performance.now()
+    const data=await writing
+    self.postMessage({type:'campaignData',round,tick,data} satisfies SaveReply,{transfer:[data]})
+  }catch(error){
+    console.error('Campaign save failed',error)
+    self.postMessage({type:'campaignData',round,tick} satisfies SaveReply)
+  }
+}
+
+// Always import in a fresh worker. A failed load cannot mutate the running
+// game or leave terrain or controller state in the recovery attempt.
+async function loadCampaign(data:ArrayBuffer){
+  try{
+    const {save,client}=await CampaignSave.read(data)
+    battle=save.battle
+    paused=solo=true
+    campaignSave=save
+    battle.clearHeld(0)
+    const {round,tick}=battle
+    self.postMessage({type:'loaded',round,tick,scenario:save.scenario,trial:save.trial,client} satisfies LoadReply)
+  }catch(error){
+    console.error('Campaign load failed',error)
+    self.postMessage({type:'loadFailed'})
+  }
+}
 
 let battle: Battle | undefined,
   trialStep: (() => void) | undefined,
@@ -63,9 +106,37 @@ function send() {
 
 self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
   switch (msg.type) {
-    case 'start':
-      battle = new Battle(msg.size, msg.round, msg.scenario, msg.solo)
+    case 'pass':
+      if(!paused&&solo&&battle?.round===msg.round&&battle.basin&&passOrder(battle.basin,msg.order)){
+        prev=performance.now()
+        lag=0
+        send()
+      }
+      break
+    case 'mountainInput': {
+      const pass=battle?.basin?.journey?.pass
+      if(!paused&&solo&&battle?.round===msg.round&&pass?.expedition&&!pass.panel&&!pass.expedition.outcome){
+        const c=battle.inputs[0]
+        const {dx,dy,aim,held,press,order,interact,auto}=msg.cmd
+        // Coalesce held state, keeping each edge until the next region step.
+        battle.inputs[0]={dx,dy,aim,held,auto,press:c.press|press,order:order??c.order,interact:interact||c.interact}
+        last[0]=performance.now()
+      }
+      break
+    }
+    case 'saveCampaign':
+      void saveCampaign(msg.round,msg.client)
+      break
+    case 'loadCampaign':
+      if(!battle)void loadCampaign(msg.data)
+      break
+    case 'start': {
+      // Staged battle labs supply their own ranks, equipment and health pools.
+      const campaign=!msg.trial || startsTown(msg.trial)
+      battle = new Battle(msg.size, msg.round, campaign ? msg.scenario : {...msg.scenario, staged:true}, msg.solo)
       solo = msg.solo
+      campaignSave=solo&&canSave(msg.scenario,msg.trial)?
+        new CampaignSave(battle,msg.scenario,startsTown(msg.trial)?msg.trial:undefined):undefined
       trialStep = undefined
       if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) {
         const step = deployTrial(battle,msg.trial)
@@ -78,6 +149,7 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       lag = 0
       send()
       break
+    }
     case 'onslaught': {
       const v=battle?.basin?.onslaught
       if(!solo||!v||battle?.round!==msg.round)return
@@ -99,17 +171,27 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       break
     }
     case 'input': {
-      if (battle && !paused && battle.receive(msg.side, msg, cleanInput(msg.cmd, solo && battle.growth))) {
+      if (battle && !paused && !battle.basin?.journey?.pass?.expedition && battle.receive(msg.side, msg, cleanInput(msg.cmd, solo && battle.growth))) {
         last[msg.side] = performance.now()
       }
       break
     }
     case 'pause':
+      // The first unpause after loading already has neutral physical
+      // controls. Keep any orders accepted just before an autosave.
+      if(campaignSave && !msg.paused && !prev){
+        paused=false
+        prev=performance.now()
+        break
+      }
       paused = msg.paused
       battle?.release(0)
       battle?.release(1)
       prev = performance.now()
       lag = 0
+      // The regular 30 Hz feed may still show the preceding simulation tick.
+      // Flush the final position and any new reports before a manual save.
+      if(paused && campaignSave)send()
       break
     case 'works': {
       if (!solo || !battle?.basin || !battle.growth || battle.round !== msg.round || msg.id <= lastWorks) return
@@ -258,9 +340,11 @@ setInterval(() => {
   let due = false
   while (lag >= STEP && battle.outcome === null) {
     lag -= STEP
+    const s=battle.basin?.journey?.pass
+    if(s?.panel||s?.expedition?.outcome)continue
     battle.advance(solo)
     trialStep?.()
-    if (battle.tick % 2 === 0 || battle.outcome !== null) due = true
+    if (s?.expedition ? s.expedition.tick%2===0||!!s.expedition.outcome : battle.tick % 2 === 0 || battle.outcome !== null) due = true
   }
   if (due) send()
 }, 8)

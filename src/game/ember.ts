@@ -3,7 +3,8 @@ import type { Basin } from './basin'
 import { machine, TYPES, type Mob } from './content'
 import type { SkyCue } from './dragonFlight'
 import { isWater } from './map'
-import { clamp, dist2, facing, FIELD, HERO_HP, type Fighter, type Vec } from './model'
+import { clamp, dist2, facing, FIELD, type Fighter, type Vec } from './model'
+import { maxHealth, maxStamina } from './vitals'
 import { affected } from './skirmish'
 import type { WildheartView } from './wildheart'
 
@@ -129,7 +130,7 @@ export class Ember {
     const target=nearby[0]
     if(this.small){
       // Real skirmishes and keeping wounded friends safe leave an imprint.
-      if(h.hp<HERO_HP*.6 || this.b.frontier?.towns.some(t=>t.owner===0 && dist2(t,h)<280**2))this.guardian++
+      if(h.hp<maxHealth(h)*.6 || this.b.frontier?.towns.some(t=>t.owner===0 && dist2(t,h)<280**2))this.guardian++
       else if(list.length>=3)this.tempest++
       w.dir=facing(w,target)
       v.breath={x:target.x,y:target.y,radius:71,at:now}
@@ -250,7 +251,7 @@ export class Ember {
     w.x=h.x;w.y=h.y
     if(now<a.cue.at+a.cue.live)return
     h.invuln=Math.max(h.invuln,this.v.temper==='guardian'?1.55:.85)
-    h.stamina=100
+    h.stamina=maxStamina(h)
     this.action=undefined
     this.ready=now+12
   }
@@ -267,7 +268,7 @@ export class Ember {
     if(v.breath && now-v.breath.at>=30)delete v.breath
     if(!h.hp || h.back)return
     this.grow(stride/6900)
-    if(!this.small && now>=this.savedUntil && h.hp<=HERO_HP*.25 && h.slot<0 &&
+    if(!this.small && now>=this.savedUntil && h.hp<=maxHealth(h)*.25 && h.slot<0 &&
         h.invuln<=.04 && h.act!=='dash' && (this.enemies(140,true).length || this.danger(h))){
       this.sky.cancel(w)
       delete v.breath

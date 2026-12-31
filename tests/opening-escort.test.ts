@@ -3,7 +3,6 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { placeWagon, roadLength } from '../src/game/kingsRoad'
-import { RANKS } from '../src/game/skillRules'
 
 function offer() {
   const g = new Battle(40, 1, {
@@ -29,7 +28,7 @@ function offer() {
 test('Miko signs only the nearby offer with the chosen destination and cargo', () => {
   const { h,j,p,w,town,follow }=offer()
   assert.equal(w.good,'fruit')
-  assert.deepEqual(w.quote,{price:6, gift:'moth'})
+  assert.deepEqual(w.quote,{price:6, gift:'moth',deed:true})
   town.danger=true
   follow()
   assert.equal(w.quote?.price,3)
@@ -47,8 +46,8 @@ test('Miko signs only the nearby offer with the chosen destination and cargo', (
 })
 
 for (const closed of [false,true]) test(`Miko pays for protection at a ${closed?'closed':'trading'} gate and credits the promotion once`, () => {
-  const { b,h,j,p,w,town,team,follow,arrive }=offer()
-  b.earn(h,RANKS[0]-1)
+  const { b,j,p,w,town,team,follow,arrive }=offer()
+  b.deeds!.achieve('roadRescue',0)
   const { renown,points }=team
   assert.ok(p.sign(w.id,town.id,w.good))
   // Run the protection checks on the road, then skip to the last step at the gate.
@@ -62,15 +61,15 @@ for (const closed of [false,true]) test(`Miko pays for protection at a ${closed?
   assert.equal(w.sales,closed ? 0 : 1)
   assert.equal(w.good,closed ? 'fruit' : undefined)
   assert.equal(w.purse+w.guards.length*3,closed ? 0 : pay)
-  assert.equal(team.renown-renown,pay)
+  assert.equal(team.renown-renown,1)
   assert.equal(team.points-points,pay)
   assert.equal(team.mastery,1)
   const promotions=j.reports.filter(e => e.kind==='promotion')
-  assert.deepEqual(promotions.map(e => [e.source,e.gain]),[['escort',pay]])
+  assert.deepEqual(promotions.map(e => [e.source,e.gain]),[['tradeRun',1]])
   const receipts=j.reports.filter(e => e.kind==='escort')
   assert.equal(receipts[0].banked,true)
   assert.deepEqual(receipts.map(e => [e.name,e.town,e.closed,e.price,e.renown,e.gift,e.equipped]),
-    [['Miko',town.id,closed,pay,pay,'moth',true]])
+    [['Miko',town.id,closed,pay,1,'moth',true]])
   assert.equal(j.hoard.worn.familiar,'moth')
   assert.ok(!j.reports.some(e => e.kind==='gear'))
 })

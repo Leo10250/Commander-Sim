@@ -10,7 +10,7 @@ import { dodgeLanding } from '../src/view/dodgeLanding'
 
 function arena(){
   const game=new Battle(40,1,{
-    seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()],
+    seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()],
   },true)
   const b=game.basin!,step=startOnslaught(b)
   function advanceTo(tick:number){

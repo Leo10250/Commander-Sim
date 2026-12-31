@@ -1,5 +1,6 @@
 import type { Bell, Dead, Grave } from './afterlife'
 import type { Basin } from './basin'
+import { DAY_SECONDS, PHASE_SECONDS } from './campaignTime'
 import type { Kind } from './content'
 import { dist2, type Vec } from './model'
 import type { Unliving } from './unliving'
@@ -69,13 +70,18 @@ export class Parish {
   }
   private road(root:Bell){
     const j=this.b.journey!
-    const choices=this.towns.filter(t=>(t.id>=2 || j.founded || j.escort && t.id===1) && t.id!==j.seat)
+    // Let the procession roam and take neutral ground. It can besiege a
+    // new kingdom after a full day, with room between the Moon and a march.
+    const choices=this.towns.filter(t=>(t.id>=2 || j.founded || j.escort && t.id===1) && t.id!==j.seat &&
+      !(j.memory && (t.owner===0||t.id<2) && (!j.founded ||
+        this.now-Math.max(t.changed,j.foundedAt)<DAY_SECONDS*60 || j.conquest?.invasion || this.v.moon)))
       .map(t=>({p:t as Vec,town:t.id,wild:t.wild,weight:t.orcs?1.14:1}))
     for(const [i,p] of wildPlaces().entries())if(p.kind==='lair'||p.kind==='roost'||p.kind==='caldera')
       choices.push({p,town:-1,wild:i,weight:p.kind==='lair'?1.28:1.53})
     const score=(c:typeof choices[number])=>dist2(root,c.p)*c.weight
     const target=choices.filter(c=>c.town!==this.v.moon?.town && !this.v.bells.some(t=>dist2(t,c.p)<100**2)).sort((a,b)=>score(a)-score(b))[0]
     if(target)this.march(target.p,target.town,target.wild)
+    else this.next=this.now+30*60
   }
   goal(m:Dead,home:Bell){
     const {role}=m.undead,target=this.v.bells.find(q=>q.id===this.v.target)
@@ -113,7 +119,7 @@ export class Parish {
     if(t.known)this.u.news('taken')
     if(this.v.target===t.id){
       delete this.v.target
-      this.next=this.now+60*24
+      this.next=this.now+60*(b.journey?.memory?PHASE_SECONDS*2:24)
     }
     // The occupying garrison comes out of the marching host.
     for(const m of host.filter(m=>fighter(m) && m.undead.role!=='king' && dist2(m,t)<222**2).slice(0,3))
@@ -136,14 +142,17 @@ export class Parish {
         b.journey!.stand.guards(t.town).length || this.v.allies.some(m=>m.hp&&here(m)) ||
         b.creatures.some(m=>!m.undead && m.hp && here(m)) || (b.wilderness[t.wild??-1]?.guards??0)>0
       if(!defended && host.some(m=>fighter(m)&&here(m))){
-        t.siege=(t.siege??0)+6
-        if(t.siege===6)this.u.emit('claim',t,t,235,19,129)
+        // The HUD and Moon both read a 0–240 capture meter. A defended
+        // kingdom gets sixteen seconds to respond once its square empties.
+        const step=b.journey?.memory && town?.owner===0?1.5:6
+        t.siege=(t.siege??0)+step
+        if(t.siege===step)this.u.emit('claim',t,t,240*6/step-5,19,129)
         if(t.siege>=240)this.overrun(t,host)
       }else t.siege=0
     }else if(this.v.target===t.id && (!this.v.king || this.now-t.at>60*100)){
       this.v.bells=this.v.bells.filter(q=>q!==t)
       delete this.v.target
-      this.next=this.now+60*21
+      this.next=this.now+60*(b.journey?.memory?PHASE_SECONDS:21)
     }else t.siege=0
   }
   choice(){

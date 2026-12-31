@@ -3,7 +3,8 @@ import type { Grave } from './afterlife'
 import type { Kind, Mob } from './content'
 import type { FrontierTown, FrontierWagon } from './frontier'
 import { linkRoad, placeWagon, roadLength, roadPoint } from './kingsRoad'
-import { dist2, facing, HERO_HP, type Vec } from './model'
+import { dist2, facing, type Vec } from './model'
+import { healHero, maxHealth } from './vitals'
 import { ground } from './raids'
 import { WILD_ID } from './wilderness'
 
@@ -316,8 +317,8 @@ export class Chronicle {
       this.watch()
       for(const a of this.view.sites){
         this.age(a)
-        if(a.stage==='grove'&&this.now%60===0&&this.h.hp&&!this.h.back&&this.h.hp<HERO_HP&&dist2(a,this.h)<GROVE_RADIUS**2){
-          this.h.hp=Math.min(HERO_HP,this.h.hp+55)
+        if(a.stage==='grove'&&this.now%60===0&&this.h.hp&&!this.h.back&&this.h.hp<maxHealth(this.h)&&dist2(a,this.h)<GROVE_RADIUS**2){
+          healHero(this.h,55)
           this.j.stand.emit('mend',a,a,this.h,0,36,14,134,0)
         }
       }

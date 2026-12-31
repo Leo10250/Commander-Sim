@@ -356,7 +356,7 @@ function fire(g: Brush, from: Vec, to: Vec, age: number, radius: number, z: numb
   g.restore()
 }
 
-export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, reduced: boolean) {
+export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, reduced: boolean, visualTick=f.tick) {
   const v: WildheartView | undefined = f.basin?.journey?.dragon
   if (!v) return
   const time = reduced ? 0 : f.tick, h = f.heroes[0], hero = screen(h)
@@ -385,11 +385,12 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
   g.textAlign = 'center'
   function badge(p: Vec, text: string, color: string, bar?: number) {
     if (z < .52) return
+    const x = Math.round(p.x), y = Math.round(p.y)
     g.strokeStyle = '#1c1326'; g.lineWidth = 4
-    g.strokeText(text, p.x, p.y); g.fillStyle = color; g.fillText(text, p.x, p.y)
+    g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y)
     if (bar !== undefined) {
-      rect(g, ink, p.x - 32, p.y + 4, 64, 7)
-      rect(g, color, p.x - 30, p.y + 6, 60 * Math.min(1, bar), 3)
+      rect(g, ink, x - 32, y + 4, 64, 7)
+      rect(g, color, x - 30, y + 6, 60 * Math.min(1, bar), 3)
     }
   }
   if (visibility(f, 0, v.nest)) {
@@ -429,7 +430,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
     const age = attack ? f.tick - attack.at : -1000
     // Folded against the shell at tick seven, fully spread at tick 18.
     const source=friendly?-1:-2-v!.mother!
-    const flight=dragonPose(f,source,reduced)
+    const flight=dragonPose(f,source,reduced,visualTick)
     const pose=flight.frame,scale=z*flight.scale,lift=flight.height*z
     g.fillStyle = '#22162b55'; g.beginPath()
     g.ellipse(p.x, p.y, scale * 25, scale * 6, 0, 0, Math.PI * 2)
@@ -465,7 +466,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       if (age < 0) spray(g)
       else aroundHero(fireLayer ??= canvas(768, 768), { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, spray)
     }
-    const label = { x: p.x, y: p.y - 80 * scale - lift }
+    const label = { x: p.x, y: p.y - 80 * scale - flight.labelHeight*z }
     if (Math.abs(label.x - hero.x) < 48 && Math.abs(label.y - hero.y + 15 * z) < 44 * z)
       label.y = hero.y - 70 * z
     if(flight.mounted){
@@ -521,7 +522,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
     g.drawImage(egg(),0,0)
     if(v.heat>0)warming(g,v.heat,time)
     g.restore()
-    if(!carried)badge({ x, y: y - 46 * z }, say('Dragon egg', '龙蛋'), ivory)
+    if(!carried)badge({ x:p.x, y:p.y - 81*z }, say('Dragon egg', '龙蛋'), ivory)
   }
   if (v.strike && f.tick < v.strike.at && h.hp && dist2(v.strike, h) <= v.strike.radius ** 2) {
     badge({ x: hero.x, y: hero.y + 43 * z }, say('Space · Dodge', '空格 · 闪避'), '#fff68e')

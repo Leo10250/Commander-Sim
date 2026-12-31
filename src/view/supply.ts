@@ -6,7 +6,7 @@ import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
 import { clock, reserveSize, REPLACEMENT_DELAY, WAVE_PERIOD, type Frame, type Side, SIDES } from '../game/model'
-import { baseLimit, FIRST_BATCH, FIRST_LIMIT, FIRST_PERIOD, FIRST_REDUCED, musterDue, FOUNDERS, PREPARE_TICKS } from '../game/muster'
+import { baseLimit, campLevy, FIRST_LIMIT, musterDue, FOUNDERS } from '../game/muster'
 import { t } from '../i18n'
 import { join, pct, perMinute, say, siteName, waveMax } from './insight'
 
@@ -31,12 +31,15 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
   const team = f.basin!.teams[s], m = team.muster!
   const base = baseLimit(team.era), bonus = team.cap - base
   const unused = FIRST_LIMIT - m.entered, unlocked = base - m.entered
-  const maximum = yard ? FIRST_BATCH : FIRST_REDUCED
+  const campaign=!!f.basin?.journey?.memory
+  const { batch, reduced, period }=campLevy(campaign)
+  const maximum = yard ? batch : reduced
   const starting=f.basin?.journey && !s?0:FOUNDERS
-  const due = !unlocked ? (unused ? say('Next era', '下个时代') : say('Complete', '扩军完毕'))
+  const due = campaign && !s && !m.opened ? say('After coronation','加冕后')
+    : !unlocked ? (unused ? say('Next era', '下个时代') : say('Complete', '扩军完毕'))
     : f.count[s] >= team.cap ? say('At cap', '达到上限')
     : team.supply.rear === 'blocked' ? say('No safe exit', '无安全出口')
-    : say('Next in ', '下次 ') + seconds(musterDue(m, f.tick))
+    : say('Next in ', '下次 ') + seconds(musterDue(m, f.tick, campaign))
   const reason = m.blocked === 'limit' ? say('At cap', '达到上限')
     : m.blocked === 'yard' ? say('Yard down', '集结场停用')
     : m.blocked === 'danger' ? (m.sent ? say('Route limited', '路线受阻') : say('No safe exit', '无安全出口')) : ''
@@ -54,7 +57,7 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
     ${!yard ? '<p class="halt">' + say('Yard down · Both limits reduced', '集结场停用 · 扩军与补员上限降低') + '</p>' : ''}
     <header class="first-arrivals">${t('firstArrivals')}<span>${say('Start ', '开局 ') + starting + ' +' + (m.entered - starting)}</span></header>
     ${row(say('Unfielded ', '尚未入伍 ') + unused, join(say('Unlocked ', '已解锁 ') + unlocked, say('Staged ', '待发 ') + m.staged))}
-    ${row(say('Free at home ≤', '主营扩军 ≤') + maximum + ' / ' + seconds(FIRST_PERIOD / 60), due)}
+    ${row(say('Free at home ≤', '主营扩军 ≤') + maximum + ' / ' + seconds(period / 60), due)}
     ${m.at ? row(lastAt(m.at), last) : ''}
     <header class="replacements">${t('replacements')}<span>${say('From reserves +', '累计 +') + m.paid}</span></header>`
 }
@@ -130,6 +133,7 @@ export class SupplyCard {
     const clear = unsafe ? resumeAt(v.sites[team.rally]?.evacuation) : undefined
     const reset = clear && clear > f.tick && team.rally <= 1 ? Math.ceil((clear - f.tick) / 60) : 0
     const rerouted = q.detour
+    const recruitSeconds = campLevy(!!v.journey?.memory).prepare / 60
     const last = join(
       q.forward > 0 && siteName(v, q.destination) + ' +' + q.forward,
       q.sent > q.forward + q.back && lane('camp') + ' +' + (q.sent - q.forward - q.back),
@@ -179,8 +183,8 @@ export class SupplyCard {
       ${reports || history ? '<header>'+say('Production & events','生产与事件')+'</header>'+reports+(history?'<p>'+history+'</p>':'') : ''}
       ${rerouted ? row(say('Last diversion', '上次改道') + ' · ' + siteName(v, rerouted.site), rerouted.count + say(' via home · ~+', ' 人从主营出发 · 约多走 ') + rerouted.seconds + t('sec')) : ''}
       ${growth ? '<p>' + say(
-        `From the start, camp stages a recruit every ${PREPARE_TICKS / 60}s. Reserves cover losses and training slots.`,
-        `开局起，主营每 ${PREPARE_TICKS / 60} 秒集结一名扩军新兵。战损补员与训练营额外名额消耗预备兵。`,
+        `Camp stages a recruit every ${recruitSeconds}s. Reserves cover losses and training slots.`,
+        `主营每 ${recruitSeconds} 秒集结一名扩军新兵。战损补员与训练营额外名额消耗预备兵。`,
       ) + '</p>' : `<p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>`}
       <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
       ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}

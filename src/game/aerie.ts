@@ -15,7 +15,7 @@ type Flight = {
   strain:number; struck:number; grounded:number; pass?:Pass
 }
 
-const flights=new WeakMap<Wing,Flight>()
+export const flights=new WeakMap<Wing,Flight>()
 const tip=(p:Vec,angle:number,r:number)=>({
   x:clamp(p.x+r*Math.cos(angle),40,FIELD.width-40),
   y:clamp(p.y+r*Math.sin(angle),40,FIELD.height-40)

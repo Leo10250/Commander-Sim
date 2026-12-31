@@ -223,7 +223,7 @@ export function regaliaArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: numbe
       streak(g,{x:from.x+(Math.cos(dir)<0?-17:17)*z,y:from.y+7*z},screen(shot.to),gold,z,now-shot.at)
     }
     g.save()
-    g.translate(p.x,p.y)
+    g.translate(Math.round(p.x),Math.round(p.y))
     g.imageSmoothingEnabled = false
     title(g,v.rival + say(' · Hunter',' · 猎手'),gold,-32*z-6,n.hp/hunterHP,false)
     g.scale(z,z)
@@ -237,7 +237,7 @@ export function regaliaArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: numbe
   if (v.reflected) streak(g,screen(v.reflected),p,palette.h,z,now-v.reflected.at)
   g.save()
   g.imageSmoothingEnabled = false
-  g.translate(p.x,p.y)
+  g.translate(Math.round(p.x),Math.round(p.y))
   if (v.holder === 'ground') {
     g.scale(z,z)
     fallenBlades(g,v.at,now,reduced)

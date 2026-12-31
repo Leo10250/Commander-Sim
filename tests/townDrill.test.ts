@@ -41,7 +41,10 @@ test('The pledge volunteer stays in the party while the rescued town trains its 
   assert.equal(post().drill,half)
   assert.equal(post().paused,'danger')
   t.danger = false
-  step(21)
+  step(11)
+  assert.equal(post().stationed,1)
+  assert.equal(post().nextBatch,1)
+  step(3*38)
   assert.equal(banners.party,1)
   assert.equal(post().stationed,4)
   assert.equal(post().paused,'full')
@@ -53,18 +56,18 @@ test('The pledge volunteer stays in the party while the rescued town trains its 
 test('Crowned town classes draw civilians once, use distinct roster slots and stop at the population floor', () => {
   const {b,j,banners,t,step,post} = townClock()
   j.founded = true
-  t.population = 11
+  t.population = 13
   step(1)
-  assert.equal(post().nextBatch,4)
+  assert.equal(post().nextBatch,3)
   assert.equal(post().stationed,0)
-  step(26)
-  assert.equal(post().stationed,4)
-  assert.equal(post().nextBatch,1)
-  step(27)
+  step(37)
+  assert.equal(post().stationed,3)
+  assert.equal(post().nextBatch,2)
+  step(38)
   assert.equal(post().paused,'population')
   step(30)
   assert.equal(banners.party,0)
-  assert.equal(t.population,6)
+  assert.equal(t.population,8)
   assert.equal(post().stationed,5)
   assert.equal(new Set(post().slots).size,5)
   assert.equal(b.teams[0].muster!.entered,5)

@@ -3,7 +3,8 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { pack, unpackSolo } from '../src/game/wire'
-import { FrontierMotion, soldierPosition, strideHeading, wheelTravel } from '../src/view/frontierMotion'
+import { FrontierMotion, followAxis, sampleTime, soldierPosition, strideHeading, wheelTravel } from '../src/view/frontierMotion'
+import { dragonPose } from '../src/view/dragonPose'
 
 function adventure() {
   const g = new Battle(40, 1, {
@@ -115,4 +116,60 @@ test('Companion badges follow army interpolation, and new bodies and teleports a
   assert.equal(pose.armies[0][0].x, soldierPosition(next.armies[0][0], f.armies[0][0], .25).x)
   assert.equal(pose.basin!.journey!.dragon.ally!.x, 500)
   assert.equal(soldierPosition(next.armies[0][0], undefined, 0), next.armies[0][0])
+})
+
+test('Mounted bodies and their effects use the displayed rider between snapshots without moving the simulation', () => {
+  const motion = new FrontierMotion(), f = adventure(), j = f.basin!.journey!
+  j.dragon.stage = 'grown'
+  j.dragon.mounted = true
+  const original = { ...j.dragon.ally! }
+  motion.accept(f, undefined, 0)
+  const hero = { ...f.heroes[0], x: 212, y: 304, dir: Math.PI }
+  for (const dx of [0, 2, 5, 8]) {
+    const view = motion.draw(f, dx*3, dx/10, {...hero, x:hero.x+dx})
+    assert.deepEqual(view.basin!.journey!.dragon.ally, {x:212+dx,y:304,dir:Math.PI})
+    assert.deepEqual(j.dragon.ally, original)
+  }
+  const a = dragonPose(f,-1,false,6), b = dragonPose(f,-1,false,6.5)
+  assert.equal(a.frame,b.frame)
+  assert.equal(a.labelHeight,b.labelHeight)
+  assert.ok(a.height>b.height && a.height-b.height<1)
+  assert.deepEqual(dragonPose(f,-1,true,6),dragonPose(f,-1,true,11))
+
+  delete j.dragon.mounted
+  j.walking!.aboard = true
+  const cityX = j.walking!.x
+  motion.accept(f, undefined, 100)
+  assert.equal(motion.draw(f,110,.3,hero).basin!.journey!.walking!.x,hero.x)
+  assert.equal(j.walking!.x,cityX)
+})
+
+test('Camera keeps the same gap behind a moving rider across uneven refresh intervals', () => {
+  let camera = 0, position = 0
+  for (const seconds of [.007,.011,.023,.009]) {
+    const travel = 365*seconds
+    position += travel
+    camera = followAxis(camera,position,travel,seconds)
+  }
+  assert.ok(Math.abs(camera-followAxis(0,position,position,.05))<1e-9)
+})
+
+test('Both armies interpolate at the same pace and retain authoritative feet across packet jitter', () => {
+  const motion = new FrontierMotion(), first = adventure()
+  for (const side of first.armies) side[0].hp=25
+  const next = structuredClone(first)
+  next.tick = 2
+  for (const side of next.armies) side[0].x += 24
+  const arrival = sampleTime(0,2,40)
+  assert.ok(Math.abs(arrival-1000/30)<1)
+  assert.equal(sampleTime(arrival,2,2400),2400)
+  motion.accept(next,first,arrival)
+  for (const alpha of [0,.25,.5,.75,1]) {
+    const draw = motion.draw(next,arrival+alpha*1000/30,alpha)
+    for (const side of [0,1]) {
+      const x = first.armies[side][0].x
+      assert.equal(draw.armies[side][0].x,x+24*alpha)
+      assert.equal(next.armies[side][0].x,x+24)
+    }
+  }
 })

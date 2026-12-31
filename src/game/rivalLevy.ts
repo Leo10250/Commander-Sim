@@ -68,7 +68,7 @@ export class RivalLevy {
   advance() {
     const b = this.b, g = b.game, now = g.tick
     if (now < this.next || !b.journey?.opening || !b.journey.founded || b.kingsford || g.outcome !== null) return
-    this.next = now + interval
+    this.next = now + (b.journey.memory ? 30 * 60 : interval)
     const t = b.teams[1], m = t.muster!
     if (g.exposed[1] || hasAlarm(t, now) || activity(t.evacuation, now) !== 'productive') return
     const target = this.target, missing = target - g.army.count(g.heroes[1])
@@ -83,7 +83,7 @@ export class RivalLevy {
     // replenish at a just-captured square while fighting over it.
     for (const town of b.frontier!.towns) {
       if (raised >= Math.min(9, missing) || m.entered >= limit) break
-      if (town.owner !== 1 || town.danger || town.population <= 6 || now - town.changed < 20 * 60) continue
+      if (town.owner !== 1 || town.danger || town.population <= (b.journey.memory ? 8 : 6) || now - town.changed < 20 * 60) continue
       const u = volunteer(b, town, 1, true)
       if (!u) continue
       b.train(u, specialty[town.culture])

@@ -21,8 +21,11 @@ function selectable(u: Unit, slot: number, t: TeamView) {
 
 export function fieldRoster(f: Frame, s: Side) {
   const slots: number[] = []
+  const j = f.basin?.journey
+  const keepers = !s && j?.stewards ? j.banners?.posts.map(p => p.captainSlot)
+    .filter(i => i !== undefined && j.banners?.homeSlots?.includes(i)) : undefined
   f.armies[s].forEach((u, i) => {
-    if (selectable(u, i, f.basin!.teams[s])) slots.push(i)
+    if (selectable(u, i, f.basin!.teams[s]) && !keepers?.includes(i)) slots.push(i)
   })
   return slots
 }
@@ -44,7 +47,7 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
 }
 
 type Threat = Infantry | Fighter | Mob
-const pursuit = new WeakMap<Dispatch, Threat>()
+export const pursuit = new WeakMap<Dispatch, Threat>()
 
 // A clicked opponent can run. Break pursuit at the last known position
 // instead of following it through fog or chasing a replacement soldier.
@@ -53,13 +56,19 @@ export function followContact(b: Basin, s: Side, q: Dispatch) {
   if (!target) return
   if (!target.hp || !b.survey[s].live(target)) {
     pursuit.delete(q)
-    return
+    return !target.hp
   }
   q.x = target.x
   q.y = target.y
 }
 
-export type FieldGoal=Destination & {searching?:true; defendTown?:number}
+export type FieldGoal=Destination & {searching?:true; defendTown?:number; reliefTown?:number; reclaimTown?:number}
+// The player explicitly asks to hold terrain on the map. A quick response,
+// a search and the pursuit of a moving target each have a finish line.
+export function temporaryGoal(q:FieldGoal){
+  return !!q.searching||q.reliefTown!==undefined||q.reclaimTown!==undefined||
+    (q.mission==='attack'&&q.site<0&&q.post<0&&dist2(q,CAMPS[1])>1)
+}
 export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal) {
   const t = b.teams[s], units = b.units(s), h = b.game.heroes[s], tick = b.game.tick
   if(goal.searching){
@@ -67,36 +76,58 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     if(s!==0||!search||t.sightedAt!==undefined||dist2(goal,search)>1)return 'blocked' as const
   }
   const requested = new Set(slots)
-  if(goal.defendTown!==undefined){
-    const j=b.journey, army=j?.banners, attack=j?.conquest?.invasion
-    const town=b.frontier?.towns[goal.defendTown]
-    if(s||!army||army.active||!attack||attack.town!==goal.defendTown||
-      !['muster','march','battle'].includes(attack.stage)||town?.owner!==0||
+  const defend=goal.defendTown??goal.reliefTown
+  const j=b.journey, army=j?.banners, war=j?.conquest
+  let reliefTown:number|undefined
+  if(defend!==undefined){
+    const attack=war?.invasion
+    const town=defend===-1?CAMPS[0]:b.frontier?.towns[defend]
+    const invasion=attack?.town===defend&&['muster','march','battle'].includes(attack.stage)
+    if(s||!army||(goal.defendTown!==undefined&&(army.active||!invasion))||
+      (!invasion&&!war?.fronts.some(a=>a.town===defend))||!town||('owner' in town&&town.owner!==0)||
       goal.mission!=='guard'||dist2(town,goal)>1)return 'blocked' as const
-    // The map explicitly offered a normal call and defense in one order.
-    // Leave the same guard detail as the Army panel would.
-    army.order({action:'call'})
-    const watch=new Set(army.homeSlots)
-    for(const p of army.posts)for(const i of p.slots)if(!watch.has(i))requested.add(i)
+    if(army.mode){
+      // Borrow the reserves for this emergency without changing the
+      // player's choice to travel with their party or their field army.
+      reliefTown=defend
+      if(goal.defendTown!==undefined)for(const i of army.reserves())requested.add(i)
+    }else{
+      if(goal.defendTown===undefined)return 'blocked' as const
+      army.order({action:'call'})
+      const watch=new Set(army.homeSlots)
+      for(const p of army.posts)for(const i of p.slots)if(!watch.has(i))requested.add(i)
+    }
   }
-  const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t))
+  if(goal.reclaimTown!==undefined){
+    const town=b.frontier?.towns[goal.reclaimTown]
+    if(s||!army?.mode||!town||dist2(town,goal)>1||!war?.lost.some(q=>q.town===town.id))return 'blocked' as const
+  }
+  const temporary=!s&&army?.mode&&(reliefTown!==undefined||temporaryGoal(goal))
+  // A town captain can be recalled or summoned with everyone. A box
+  // selection across their town must not silently interrupt their work.
+  const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t) &&
+    (!temporary||(!u.duty&&!u.captive&&!u.recovering)) &&
+    (s || goal.mission === 'return' || !b.journey?.banners?.captainHome(u)))
   if (!chosen.length) return 'empty' as const
 
   // Reuse a banner at this destination, or the first whole company in
   // the selection. Splitting off a few troops needs an unused banner.
   const sources = new Set(chosen.map(u => u.group).filter(Boolean))
-  const matching = t.squads.findIndex(q => q?.banner && q.site === goal.site && q.post === goal.post &&
+  const matching = t.squads.findIndex(q => q?.banner && q.reliefTown===reliefTown && q.searching===goal.searching &&
+    q.reclaimTown===goal.reclaimTown && q.mission===goal.mission && q.site === goal.site && q.post === goal.post &&
     dist2(q, goal) < 36 ** 2)
   let id = 0
   if (goal.mission !== 'return') {
+    const selected = new Set(chosen)
     const whole = [...sources].find(i => !units.some(u =>
-      u.group === i && !requested.has(u.slot) && living(u, h)))
+      u.group === i && !selected.has(u) && living(u, h)))
     id = matching >= 0 ? matching + 1 : whole ?? t.squads.indexOf(null) + 1
     if (!id) return 'full' as const
   }
 
   for (const u of chosen) {
-    if(!s)b.journey?.banners?.tactics.forget(u)
+    if(temporary)army!.borrow(u)
+    else if(!s)army?.tactics.forget(u)
     if (u.duty) b.land.releaseSoldier(u)
     if (u.recovering) b.recovery.release(u)
     u.guard = false
@@ -128,13 +159,17 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     start: group.length, left: group.length, center: center(group, h),
     state: matching >= 0 ? old!.state : 'march', changed: tick, ordered: tick,
   }
+  if(reliefTown!==undefined){
+    q.reliefTown=reliefTown
+    b.journey!.banners!.mobilize(chosen)
+  }
   const e = foe(s)
   if (q.mission === 'attack' && q.site < 0 && q.post < 0 && dist2(q, CAMPS[e]) > 1) {
     const target = [b.game.heroes[e], ...b.units(e), ...b.creatures].find(u => u.hp && dist2(u, q) < 1)
     if (target) pursuit.set(q, target)
   }
   t.squads[id - 1] = q
-  if(s===0)b.journey?.patrol?.order(q,id)
+  if(s===0&&!temporary)j?.patrol?.order(q,id)
   t.squadNews = { id, event: 'ordered', at: tick }
   return id
 }

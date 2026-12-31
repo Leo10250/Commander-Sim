@@ -191,7 +191,7 @@ function aftermath(g:Brush,f:Frame,screen:Screen,z:number,w:Watch,t:number){
 export function patrolArt(g:Brush,f:Frame,screen:Screen,z:number,reduced:boolean){
   const b=f.basin!,j=b.journey!,w=j.posting?.watch,t=reduced?0:f.tick
   const active=!!w&&w.ended===undefined
-  const mara=b.frontier?.fellowship?.find(c=>c.name==='Mara'&&c.rank===2&&!c.down)
+  const mara=b.frontier?.fellowship?.find(c=>c.name==='Mara'&&!c.down)
   if(mara&&(j.posting?.offer||active&&mara.index===w.captain&&!w.wounded)){
     const u=f.heroes[0].slot===mara.index?f.heroes[0]:f.armies[0][mara.index]
     if(u?.hp&&visibility(f,0,u)===2){

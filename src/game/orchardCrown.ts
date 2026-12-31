@@ -7,7 +7,8 @@ import type { Culture, FrontierTown, FrontierWagon, Traveller } from './frontier
 import type { Hearth } from './heart'
 import { linkRoad, placeWagon, roadLength, roadPoint, trunk } from './kingsRoad'
 import { medicName } from './mira'
-import { HERO_HP, MID, dist2, facing, type Fighter, type Vec } from './model'
+import { MID, dist2, facing, type Fighter, type Vec } from './model'
+import { healAmount, maxHealth } from './vitals'
 import { ground } from './raids'
 import { responders } from './royalHorn'
 import { spend, stock } from './wealth'
@@ -36,7 +37,7 @@ type Partner={
 type Ward={garden:Garden;medic:Medic;visits:number;harvest:number;invite:number;healing:number;patient?:Grave;dispatch?:Grave;partner?:Partner}
 const pos=({x,y}:Vec)=>({x,y})
 const bank=(p:Vec)=>p.x<MID.x?-1:1
-const maximum=(u:Patient)=>'formation' in u?TYPES[u.kind].hp:'max' in u?u.max:HERO_HP
+const maximum=(u:Patient)=>'formation' in u?TYPES[u.kind].hp:'max' in u?u.max:maxHealth(u)
 const life=(u:Patient)=>'formation' in u?u.serial:'life' in u?u.life:u.id
 const bedside=140
 
@@ -339,7 +340,7 @@ export class OrchardCrown {
       }
       const max=maximum(u)
       if(u.hp>=max)continue
-      const amount='formation' in u?46:'life' in u?165:75
+      const amount='formation' in u?46:'life' in u?healAmount(u,165):75
       u.hp=horn?max:Math.min(max,u.hp+(royal?amount*2:amount))
       treated=true
     }
@@ -538,7 +539,7 @@ export class OrchardCrown {
       return
     }
     const hero=h.owner===-1?undefined:this.b.game.heroes[h.owner]
-    const aid=hero?.hp&&!hero.back&&hero.hp<HERO_HP*.65&&dist2(hero,shelter)<(m.lantern?2200:this.royal(h)?1640:1010)**2&&
+    const aid=hero?.hp&&!hero.back&&hero.hp<maxHealth(hero)*.65&&dist2(hero,shelter)<(m.lantern?2200:this.royal(h)?1640:1010)**2&&
       (m.lantern||!gap||bank(hero)===bank(m))?hero:undefined
     const folk=this.f.view.folk?.find(u=>u.hp&&u.hp<u.max*.55&&(u.side===h.owner||u.side===-1)&&
       dist2(u,shelter)<600**2&&(!gap||bank(u)===bank(m)))

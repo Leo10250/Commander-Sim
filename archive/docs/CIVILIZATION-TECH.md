@@ -1,6 +1,6 @@
 # Engine and measurement decisions · 技术评估
 
-[Plan](CIVILIZATION-PLAN.md) · [Gameplay](CIVILIZATION.md) · [Test protocol](CIVILIZATION-TESTS.md). Based on production tree 19b96e7, Windows, Node 22.23.3, local Chrome. Same gameplay as published 5a9a71f. No expansion implementation. The numbers below describe this machine and scenario. Targets are gates, never measured capacity guarantees.
+[Gameplay](CIVILIZATION.md) · [Test protocol](CIVILIZATION-TESTS.md). Based on production tree 19b96e7, Windows, Node 22.23.3, local Chrome. Same gameplay as published 5a9a71f. No expansion implementation. The numbers below describe this machine and scenario. Targets are gates, never measured capacity guarantees.
 
 **Keep TypeScript, PixiJS 8, HTML/CSS, the host worker and WebRTC.** The hard problem is the relationship between population, output, events and bandwidth. A new runtime buys none of the missing design decisions. Current private 1v1 supports fixed 40, 100, 250 and duel. Try a 250 base ceiling (300 living with training) on the same map. No 400 or 1,000 lobby.
 

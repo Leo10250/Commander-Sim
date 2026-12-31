@@ -11,7 +11,7 @@ import {
 import { FULL_RECRUIT, income, rate, waveMax } from './economy'
 import { online, producer, techLevel, workingTech } from './map'
 import { foe, reserveSize, WAVE_PERIOD, type Pair, type Side, type Vec } from './model'
-import { baseLimit, FIRST_BATCH, FIRST_PERIOD, FIRST_REDUCED, paidSlot, PREPARE_TICKS } from './muster'
+import { baseLimit, FIRST_BATCH, FIRST_PERIOD, campLevy, paidSlot } from './muster'
 
 /** Both seats see the latest interruptions of this team's working producers.
  * source is the side that opened the outage (-1 for world damage). More hits
@@ -115,9 +115,10 @@ export function producerImpact(
   const rear = t.supply.rear !== 'blocked'
   if (kind === 'yard' && a?.firstAt) {
     const n = rear ? a.first! : 0
+    const { reduced } = campLevy(!!v.journey?.memory)
     impact.firstAt = a.firstAt
-    impact.first = [n, Math.min(n, FIRST_REDUCED)]
-    if (n > FIRST_REDUCED) impact.score = 4
+    impact.first = [n, Math.min(n, reduced)]
+    if (n > reduced) impact.score = 4
   }
   if (a?.paidAt) {
     const yard =
@@ -217,18 +218,19 @@ function forecast(b: Basin, s: Side, cache: Pair<Readiness | undefined>): Outloo
     newLimited = 0
   if (advance && m) {
     const elapsed = tick - m.opened
-    const next = FIRST_PERIOD - (elapsed % FIRST_PERIOD)
+    const { batch, reduced, prepare, period } = campLevy(!!b.journey?.memory)
+    const next = period - (elapsed % period)
     const prepared =
-      m.staged + Math.floor((elapsed + next) / PREPARE_TICKS) - Math.floor(elapsed / PREPARE_TICKS)
+      m.staged + Math.floor((elapsed + next) / prepare) - Math.floor(elapsed / prepare)
     const space = Math.max(0, Math.min(base - m.entered, t.cap - live))
     a.firstAt = tick + next
-    a.first = Math.min(space, FIRST_BATCH, prepared)
+    a.first = Math.min(space, batch, prepared)
     if (next <= span && t.supply.rear !== 'blocked') {
       // Up to two new batches may land by the paid beat. Firsts go first
       // on ties, just like MusterOffice.settle. Compare one outage at a time.
-      const again = next + FIRST_PERIOD <= span
-      newAtBeat = Math.min(space, a.first + (again ? FIRST_BATCH : 0))
-      newLimited = Math.min(space, Math.min(a.first, FIRST_REDUCED) + (again ? FIRST_REDUCED : 0))
+      const again = next + period <= span
+      newAtBeat = Math.min(space, a.first + (again ? batch : 0))
+      newLimited = Math.min(space, Math.min(a.first, reduced) + (again ? reduced : 0))
     }
   }
   if (span) {

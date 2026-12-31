@@ -1,11 +1,13 @@
 import type { Basin } from './basin'
-import type { BashStyle, Mob, Weapon } from './content'
+import type { BashStyle, Mob, Structure, Weapon } from './content'
+import type { HarvestView } from './harvesters'
 import type { Worn } from './treasures'
 import { BLADE_REACH, bladeFan } from './crown'
 import type { WarTarget } from './war'
 import type { Infantry } from './army'
 import { TYPES } from './content'
-import { CAMPS, FIELD, HERO_HP, MID, dist2, facing, type Strike, type Vec } from './model'
+import { CAMPS, FIELD, MID, dist2, facing, type Strike, type Vec } from './model'
+import { healHero } from './vitals'
 import { attackShape, inShape, segment } from './weapons'
 import { ground } from './raids'
 import { skyId } from './dragonFlight'
@@ -45,7 +47,20 @@ export type ForgottenView={
   puppets:{slot:number;until:number}[]; scars:(Vec&{radius:number;until:number})[]
   trail?:Vec; focus?:God; guide?:Shrine; discovered:boolean
 }
-type Watch={body:Mob; next:number; stage:number; last?:number; casting?:Omen; intact?:()=>boolean; memory?:Imprint[]; replay?:number}
+type Watch={body:Mob; next:number; stage:number; last?:number; casting?:Omen; memory?:Imprint[]; replay?:number}
+type Masonry=
+  | {source:'ruin';from:Structure;scrap:HarvestView['wrecks'][number]}
+  | {source:'wall';from:Structure}
+  | {source:'pillar';from:Mob}
+// A warning can span a save. Keep its commitment and the actual bodies
+// involved as data. A new wall or a new caster can't inherit an old spell.
+type Cast=
+  | {kind:'echo';duel:boolean}
+  | {kind:'rebuild';watch:Watch;supply:Masonry}
+  | {kind:'rise'|'rift';body:Mob}
+  | {kind:'thunder'|'eclipse';watch:Watch}
+  | {kind:'crack';shade:Mob;power:number}
+  | {kind:'meteor'}
 const health={mirror:760,architect:1060,storm:960,sorcerer:840,overlord:2700}
 const xy=({x,y}:Vec)=>({x,y})
 const point=(p:Vec,angle:number,r:number)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r})
@@ -59,7 +74,7 @@ export class Forgotten {
   readonly view:ForgottenView={shrines:[],signs:[],rods:[],towers:[],puppets:[],scars:[],discovered:false}
   private watchers=new Map<God,Watch>()
   private stones=new Map<Mob,{pos:Vec;until:number}>()
-  private pending=new Map<Omen,()=>void>()
+  private pending=new Map<Omen,Cast>()
   private masks=new Set<Mob>()
   private threads=new Map<Infantry,{serial:number;until:number;next:number;caster:Watch}>()
   private doubles=new Map<Omen,number>()
@@ -174,9 +189,9 @@ export class Forgotten {
     const reveal=fall?Math.max(this.now,fall.at+46):this.now
     this.sign('ascend',s.kind,p,h,0,91,154,true).at=reveal
     this.b.teams[0].horn=100
-    const healed=Math.min(HERO_HP-h.hp,185)
-    h.hp=Math.min(HERO_HP,h.hp+185)
-    this.b.journey!.report({kind:'duel',relic:s.kind,healed:Math.round(healed)})
+    const healed=healHero(h,185)
+    this.b.journey!.report({kind:'duel',relic:s.kind,healed:Math.round(healed)},
+      this.b.deeds?.achieve('hunt',s.kind,true))
     this.b.earn(h,15,'boss')
     if(complete(v))this.shrine('overlord').seen=true
     this.track()
@@ -214,7 +229,6 @@ export class Forgotten {
     if(w.casting){
       if(this.pending.has(w.casting))this.cancel(w.casting)
       delete w.casting
-      delete w.intact
     }
     if(s.kind==='overlord')this.release()
     if(s.kind==='mirror'){
@@ -286,7 +300,7 @@ export class Forgotten {
       worn:{weapon:worn.weapon,armor:worn.armor}}
   }
   private mimic(at:Vec,dir:number,kit:Imprint,ally:boolean){
-    const {move,weapon,blades}=kit
+    const {move,weapon}=kit
     const spec=attackShape({back:0,weapon},move,kit.style)
     const end=point(at,dir,spec.reach)
     const duel=!ally && !!this.b.journey?.opening
@@ -294,24 +308,25 @@ export class Forgotten {
     const q=this.sign('echo','mirror',at,end,wind,20,spec.reach,ally)
     if(duel)this.watchers.get('mirror')!.casting=q
     Object.assign(q,kit,{dir})
-    const fan=reflectedFan(q)
-    this.pending.set(q,()=>{
-      const scale=ally ? .93 : .69
-      const w=this.watchers.get('mirror')
-      for(const victim of this.victims(q,blades?BLADE_REACH:spec.reach+13,ally)){
-        if(ally?this.b.blocked(q,victim,0):this.b.wild.sheltered(q,victim))continue
-        const base=echoPower(q,victim,fan)
-        if(!base)continue
-        // Make a careless string of attacks dangerous. Cap stacked blade
-        // damage so even a fresh adventurer can survive a full-health hit.
-        const power=Math.round(duel && victim===this.hero?Math.min(228,54+base):scale*base)
-        if(this.hit(victim,q,power,ally)==='parry' && victim===this.hero && !ally && w){
-          this.stun(this.shrine('mirror'),w,100)
-          this.b.wild.damage(w.body,116,0,false,true)
-          break
-        }
+    this.pending.set(q,{kind:'echo',duel})
+  }
+  private echo(q:Omen,duel:boolean){
+    const {ally,blades}=q,fan=reflectedFan(q)
+    const scale=ally ? .93 : .69
+    const w=this.watchers.get('mirror')
+    for(const victim of this.victims(q,blades?BLADE_REACH:q.radius+13,ally)){
+      if(ally?this.b.blocked(q,victim,0):this.b.wild.sheltered(q,victim))continue
+      const base=echoPower(q,victim,fan)
+      if(!base)continue
+      // Make a careless string of attacks dangerous. Cap stacked blade
+      // damage so even a fresh adventurer can survive a full-health hit.
+      const power=Math.round(duel && victim===this.hero?Math.min(228,54+base):scale*base)
+      if(this.hit(victim,q,power,ally)==='parry' && victim===this.hero && !ally && w){
+        this.stun(this.shrine('mirror'),w,100)
+        this.b.wild.damage(w.body,116,0,false,true)
+        break
       }
-    })
+    }
   }
   strike(move:Strike){
     const h=this.hero,w=this.watchers.get('mirror'),s=this.shrine('mirror')
@@ -356,31 +371,38 @@ export class Forgotten {
     w.next=this.now+103
   }
 
-  private masonry(m:Mob){
+  private masonry(m:Mob):Masonry|undefined{
     // A ruined fort still has a repairable plot. Take its loose rubble
     // from the same salvage pile the foundry's drones are looking for.
     const b=this.b,wrecks=b.journey!.harvest
     const nearby=b.buildings.filter(p=>!p.vacant&&p.progress===1&&
       (fortification(p.kind)||p.kind==='tower')&&dist2(m,p)<405**2).sort(range(m))
     for(const p of nearby){
-      if(!p.hp){
-        const scrap=wrecks.wrecks.find(r=>!r.owner&&dist2(p,r)<4)
-        if(!scrap)continue
-        return {from:p,source:'ruin' as const,
-          intact:()=>!p.hp&&!p.vacant&&b.buildings.includes(p)&&!scrap.owner&&wrecks.wrecks.includes(scrap),
-          take:()=>{wrecks.wrecks.splice(wrecks.wrecks.indexOf(scrap),1);return 135}}
-      }
-      return {from:p,source:'wall' as const,
-        intact:()=>!!p.hp&&!p.vacant&&b.buildings.includes(p),
-        take:()=>{
-          const before=p.hp
-          b.land.hit(p,Math.min(215,m.max-m.hp),-1,m)
-          return before-p.hp
-        }}
+      if(p.hp)return {from:p,source:'wall'}
+      const scrap=wrecks.wrecks.find(r=>!r.owner&&dist2(p,r)<4)
+      if(scrap)return {from:p,source:'ruin',scrap}
     }
     const post=[...this.stones.keys()].find(p=>p.hp&&dist2(m,p)<405**2)
-    if(post)return {from:post,source:'pillar' as const,intact:()=>!!post.hp,
-      take:()=>{const strength=post.hp;post.hp=0;return strength*2}}
+    if(post)return {from:post,source:'pillar'}
+  }
+  private intact(supply:Masonry){
+    if(supply.source==='pillar')return !!supply.from.hp
+    const p=supply.from
+    if(p.vacant||!this.b.buildings.includes(p))return false
+    return supply.source==='wall'?!!p.hp:
+      !p.hp&&!supply.scrap.owner&&this.b.journey!.harvest.wrecks.includes(supply.scrap)
+  }
+  private take(m:Mob,supply:Masonry){
+    const p=supply.from
+    if(supply.source==='ruin'){
+      const wrecks=this.b.journey!.harvest.wrecks
+      wrecks.splice(wrecks.indexOf(supply.scrap),1)
+      return 135
+    }
+    const before=p.hp
+    if(supply.source==='pillar'){p.hp=0;return before*2}
+    this.b.land.hit(supply.from,Math.min(215,m.max-m.hp),-1,m)
+    return before-p.hp
   }
   private architecture(w:Watch,prey:WarTarget){
     const m=w.body
@@ -391,36 +413,38 @@ export class Forgotten {
       const q=this.sign('rebuild','architect',supply.from,m,98,25,40)
       q.source=supply.source
       w.casting=q
-      w.intact=supply.intact
-      this.pending.set(q,()=>{
-        // Recheck on the impact tick. Losing the specific source breaks
-        // the bond even if a fresh structure occupies the same plot.
-        if(!supply.intact()){this.stun(this.shrine('architect'),w,79);return}
-        m.hp=Math.min(m.max,m.hp+supply.take())
-        this.sign('shatter','architect',q,q,0,31,46)
-        this.sign('wake','architect',m,m,0,24,80)
-      })
+      this.pending.set(q,{kind:'rebuild',watch:w,supply})
     }else{
       const radius=w.stage%2?111:82
       const q=this.sign('rise','architect',m,prey,52,32,radius)
       w.casting=q
-      this.pending.set(q,()=>{
-        for(const victim of this.victims(q.to,radius))this.hit(victim,m,57)
-        // Segments leave an exit opposite the sweep. They are ordinary
-        // destructible targets and can be smashed to starve the builder.
-        if(this.stones.size>=10)return
-        for(let i=-3;i<=3;i++){
-          const angle=facing(m,q.to)+Math.PI+i*.63
-          const p=ground(this.b,point(q.to,angle,radius))
-          if([...this.stones.keys()].some(v=>dist2(v,p)<34**2))continue
-          const wall=this.b.wild.roamer('guard',p,83)
-          wall.divinity='pillar'
-          this.stones.set(wall,{pos:p,until:this.now+420})
-        }
-      })
+      this.pending.set(q,{kind:'rise',body:m})
     }
     w.stage++
     w.next=this.now+(w.casting.wind+33)
+  }
+  private rebuild(q:Omen,w:Watch,supply:Masonry){
+    // Recheck on the impact tick. Losing the specific source breaks
+    // the bond even if a fresh structure occupies the same plot.
+    if(!this.intact(supply)){this.stun(this.shrine('architect'),w,79);return}
+    const m=w.body
+    m.hp=Math.min(m.max,m.hp+this.take(m,supply))
+    this.sign('shatter','architect',q,q,0,31,46)
+    this.sign('wake','architect',m,m,0,24,80)
+  }
+  private rise(q:Omen,m:Mob){
+    for(const victim of this.victims(q.to,q.radius))this.hit(victim,m,57)
+    // Segments leave an exit opposite the sweep. They are ordinary
+    // destructible targets and can be smashed to starve the builder.
+    if(this.stones.size>=10)return
+    for(let i=-3;i<=3;i++){
+      const angle=facing(m,q.to)+Math.PI+i*.63
+      const p=ground(this.b,point(q.to,angle,q.radius))
+      if([...this.stones.keys()].some(v=>dist2(v,p)<34**2))continue
+      const wall=this.b.wild.roamer('guard',p,83)
+      wall.divinity='pillar'
+      this.stones.set(wall,{pos:p,until:this.now+420})
+    }
   }
   private barriers(){
     for(const [p,s] of this.stones){
@@ -451,37 +475,39 @@ export class Forgotten {
     }
     return p
   }
-  private tempest(w:Watch,s:Shrine,prey:WarTarget){
+  private tempest(w:Watch,prey:WarTarget){
     const m=w.body
     if(dist2(m,prey)>231**2)this.walk(m,prey,106)
     if(this.now<w.next)return
     const q=this.sign('thunder','storm',m,prey,78,30,99)
     w.casting=q
-    this.pending.set(q,()=>{
-      const hand=this.onFoot && dist2(m,this.hero)<500**2
-        ? this.view.rods.find(p=>dist2(p,this.hero)<55**2) : undefined
-      // A planted pike behind a shield is a real lightning rod. Breaking
-      // the line before impact removes the brace and the protection.
-      const stand=this.b.journey!.stand.cues
-      const rod=hand??this.b.units(0).find(u=>u.hp&&u.kind==='pike'&&!u.captive&&u.stun<=0&&dist2(u,q.to)<q.radius**2 &&
-        stand.some(c=>c.kind==='brace'&&c.source===skyId(u)&&this.now<c.at+c.live))
-      if(rod){
-        this.sign('bolt','storm',m,rod,0,25,0)
-        this.sign('bolt','storm',rod,m,0,34,0,true)
-        this.stun(s,w,98)
-        this.b.wild.damage(m,144,0,false,true)
-        if(!hand)return
-        // The next strike needs a different conductor.
-        this.view.rods=this.view.rods.filter(p=>p!==rod)
-        this.view.rods.push(ground(this.b,point(s,facing(s,rod)+Math.PI*.45,195)))
-      }else{
-        const end=this.arcs(q.to,q.radius,false)
-        const dest=ground(this.b,point(end,1.6*w.stage++,55))
-        this.sign('bolt','storm',m,dest,0,25,0)
-        Object.assign(m,dest)
-      }
-    })
+    this.pending.set(q,{kind:'thunder',watch:w})
     w.next=this.now+142
+  }
+  private thunder(q:Omen,w:Watch){
+    const m=w.body,s=this.shrine('storm')
+    const hand=this.onFoot && dist2(m,this.hero)<500**2
+      ? this.view.rods.find(p=>dist2(p,this.hero)<55**2) : undefined
+    // A planted pike behind a shield is a real lightning rod. Breaking
+    // the line before impact removes the brace and the protection.
+    const stand=this.b.journey!.stand.cues
+    const rod=hand??this.b.units(0).find(u=>u.hp&&u.kind==='pike'&&!u.captive&&u.stun<=0&&dist2(u,q.to)<q.radius**2 &&
+      stand.some(c=>c.kind==='brace'&&c.source===skyId(u)&&this.now<c.at+c.live))
+    if(rod){
+      this.sign('bolt','storm',m,rod,0,25,0)
+      this.sign('bolt','storm',rod,m,0,34,0,true)
+      this.stun(s,w,98)
+      this.b.wild.damage(m,144,0,false,true)
+      if(!hand)return
+      // The next strike needs a different conductor.
+      this.view.rods=this.view.rods.filter(p=>p!==rod)
+      this.view.rods.push(ground(this.b,point(s,facing(s,rod)+Math.PI*.45,195)))
+    }else{
+      const end=this.arcs(q.to,q.radius,false)
+      const dest=ground(this.b,point(end,1.6*w.stage++,55))
+      this.sign('bolt','storm',m,dest,0,25,0)
+      Object.assign(m,dest)
+    }
   }
 
   private untie(u:Infantry){
@@ -566,11 +592,7 @@ export class Forgotten {
         if(!shade.hp)continue
         const dest=i?point(prey,facing(prey,shade),78):prey
         const q=this.sign('crack','sorcerer',shade,dest,49+i++*6,27,60)
-        this.pending.set(q,()=>{
-          if(!shade.hp)return
-          for(const v of this.victims(q.to,q.radius))if(!('formation'in v&&this.threads.has(v)))
-            this.hit(v,q,shade===m?43:26)
-        })
+        this.pending.set(q,{kind:'crack',shade,power:shade===m?43:26})
       }
       w.next=this.now+89
     }
@@ -616,25 +638,11 @@ export class Forgotten {
       this.bind(w)
       const q=this.sign('eclipse','overlord',m,m,139,38,297)
       w.casting=q
-      this.pending.set(q,()=>{
-        for(const v of this.victims(q,q.radius)){
-          if(Math.abs(Math.sqrt(dist2(v,q))-154)>41)this.hit(v,q,126)
-          else if(v===this.hero && this.onFoot){
-            this.sign('bolt','overlord',v,m,0,53,0,true)
-            this.stun(s,w,96)
-            this.b.wild.damage(m,174,0,false,true)
-          }
-        }
-        this.b.journey!.unliving.burn(q,110)
-      })
+      this.pending.set(q,{kind:'eclipse',watch:w})
     }else if(s.phase===1){
       const q=this.sign('crack','overlord',m,prey,58,29,97)
       w.casting=q
-      this.pending.set(q,()=>{
-        this.scar(q)
-        Object.assign(m,ground(this.b,xy(q.to)))
-        this.arcs(m,160,false)
-      })
+      this.pending.set(q,{kind:'rift',body:m})
     }else{
       // Mark the whole battlefield at once. The second half of the
       // fight adds another spiral, but always leaves a gap to run through.
@@ -643,7 +651,7 @@ export class Forgotten {
         const pos=i?point(prey,Math.PI*i/2+i*.18,i<5?131:219):prey
         const q=this.sign('meteor','overlord',m,pos,49+i*10,27,73)
         w.casting=q
-        this.pending.set(q,()=>this.scar(q))
+        this.pending.set(q,{kind:'meteor'})
       }
     }
     w.next=this.now+(w.casting?.wind??0)+57
@@ -678,11 +686,7 @@ export class Forgotten {
       if(!marks.length)marks.push(point(h,h.dir,169))
       for(const [i,p] of marks.entries()){
         const q=this.sign('meteor','overlord',h,p,32+i*4,38,111,true)
-        this.pending.set(q,()=>{
-          for(const v of this.victims(q.to,q.radius,true))this.hit(v,q,185,true)
-          for(const post of this.b.buildings)if(post.hp && post.owner===1 && dist2(post,p)<130**2)
-            this.b.land.hit(post,410,0,q)
-        })
+        this.pending.set(q,{kind:'meteor'})
       }
     }
   }
@@ -697,12 +701,49 @@ export class Forgotten {
     }
   }
 
+  private impact(q:Omen,cast:Cast){
+    switch(cast.kind){
+      case 'echo':return this.echo(q,cast.duel)
+      case 'rise':return this.rise(q,cast.body)
+      case 'rebuild':return this.rebuild(q,cast.watch,cast.supply)
+      case 'thunder':return this.thunder(q,cast.watch)
+      case 'crack':
+        if(!cast.shade.hp)return
+        for(const v of this.victims(q.to,q.radius))if(!('formation'in v&&this.threads.has(v)))
+          this.hit(v,q,cast.power)
+        return
+      case 'eclipse':{
+        const m=cast.watch.body
+        for(const v of this.victims(q,q.radius)){
+          if(Math.abs(Math.sqrt(dist2(v,q))-154)>41)this.hit(v,q,126)
+          else if(v===this.hero && this.onFoot){
+            this.sign('bolt','overlord',v,m,0,53,0,true)
+            this.stun(this.shrine('overlord'),cast.watch,96)
+            this.b.wild.damage(m,174,0,false,true)
+          }
+        }
+        this.b.journey!.unliving.burn(q,110)
+        return
+      }
+      case 'rift':
+        this.scar(q)
+        Object.assign(cast.body,ground(this.b,xy(q.to)))
+        this.arcs(cast.body,160,false)
+        return
+      case 'meteor':
+        if(!q.ally)return this.scar(q)
+        for(const v of this.victims(q.to,q.radius,true))this.hit(v,q,185,true)
+        for(const post of this.b.buildings)if(post.hp && post.owner===1 && dist2(post,q.to)<130**2)
+          this.b.land.hit(post,410,0,q)
+    }
+  }
+
   advance(){
     const v=this.view,h=this.hero
     if(v.signs.length)v.signs=v.signs.filter(q=>this.now<=q.at+q.wind+q.live)
-    for(const [q,hit] of this.pending)if(this.now>=q.at+q.wind){
+    for(const [q,cast] of this.pending)if(this.now>=q.at+q.wind){
       this.pending.delete(q)
-      if(q.ally||this.watchers.get(q.god)?.body.hp)hit()
+      if(q.ally||this.watchers.get(q.god)?.body.hp)this.impact(q,cast)
     }
     if(this.threads.size)this.puppets()
     if(this.doubles.size)this.shadows()
@@ -741,11 +782,13 @@ export class Forgotten {
               if(dist2(q,unit)>20**2)Object.assign(unit,ground(this.b,point(unit,facing(unit,q),4)))
             }
           }
-          if(q.kind==='rebuild'&&!w.intact?.())this.stun(s,w,79)
+          if(q.kind==='rebuild'){
+            const cast=this.pending.get(q)
+            if(cast?.kind!=='rebuild'||!this.intact(cast.supply))this.stun(s,w,79)
+          }
           continue
         }
         delete w.casting
-        delete w.intact
       }
       const prey=h.hp&&!h.back&&this.b.journey!.harvest.flight===undefined&&dist2(h,s)<473**2?h:
         this.victims(s,375).sort((a,b)=>dist2(m,a)-dist2(m,b))[0]
@@ -753,7 +796,7 @@ export class Forgotten {
       switch(s.kind){
         case 'mirror':this.mirror(w,prey);break
         case 'architect':this.architecture(w,prey);break
-        case 'storm':this.tempest(w,s,prey);break
+        case 'storm':this.tempest(w,prey);break
         case 'sorcerer':this.magus(w,prey);break
         case 'overlord':this.eclipse(w,s,prey);break
       }

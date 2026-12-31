@@ -72,10 +72,10 @@ test('Grave Medic and Bell Knight assist heal first and share Crown limits on re
   const soldier = dead.remember(h, 'pike', {side:0})
   h.hp = 150
   medic()
-  assert.equal(h.hp, 181)
+  assert.equal(h.hp, 167)
   dead.spawn('revenant', h, 0)
   bell()
-  assert.equal(h.hp, 204)
+  assert.equal(h.hp, 179)
   assert.equal(allies.length, 0)
   assert.equal(graves.length, 3)
 

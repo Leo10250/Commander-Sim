@@ -53,6 +53,7 @@
 #armory button:hover {border-color:#e6bd74}
 #armory .kit-tabs button[aria-pressed=true] {border-color:#ffdc82;background:#353445;box-shadow:inset 3px 0 #ffbf4d}
 #armory .kit-inventory button[aria-pressed=true] {border-color:#61cabc;background:#123a47}
+#armory .kit-inventory .kit-stats {display:block;color:#ffdf92;font-variant-numeric:tabular-nums;margin:.25em 0}
 #armory :is(kbd,em) {margin-left:auto;flex:none}
 #armory em {font-size:14px;font-style:normal;color:#ffdc82}
 #armory button[aria-pressed=true] em {color:#7bf9d2}

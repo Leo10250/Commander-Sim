@@ -8,9 +8,11 @@ import {
   type TeamView,
 } from '../game/content'
 import type { Fighter, Frame, Side } from '../game/model'
-import { RANKS, splashHero, splashShellHero, splashTroop } from '../game/skillRules'
+import { ADVENTURE_RANKS, canEcho, canRallyStrike, RANKS, splashHero, splashShellHero, splashTroop } from '../game/skillRules'
+import { healthCap, staminaCap } from '../game/vitals'
 import type { bodyAction } from '../game/weapons'
 import { t } from '../i18n'
+import { deedName } from './deedText'
 import { join, say } from './insight'
 import { commitment } from './releaseAim'
 
@@ -250,12 +252,29 @@ function perk(level: number) {
 }
 
 export const rankLabel = (mastery: number) => t('rank') + ' ' + (mastery + 1)
-export const dashPerk = (mastery: number) =>
-  mastery >= 3 ? say('Whirlwind', '旋风斩')
-    : mastery === 2 ? say('Free 2nd dash', '免费二段冲刺')
-      : say('Dash slash', '冲刺斩')
+export function dashName(rank: Pick<TeamView, 'mastery' | 'adventurer'>) {
+  if (canRallyStrike(rank)) return say('Whirlwind', '旋风斩')
+  if (canEcho(rank)) return say('Free 2nd dash', '免费二段冲刺')
+  return say('Dash slash', '冲刺斩')
+}
+
+export function dashPerk(mastery: number, adventurer = false) {
+  if (adventurer && mastery === 2)
+    return '+' + (staminaCap(2) - staminaCap(1)) + say(' stamina', ' 体力')
+  return dashName({ mastery, adventurer: adventurer || undefined })
+}
+
+export function deedCount(team: TeamView) {
+  const next = ADVENTURE_RANKS[team.mastery]
+  return say('Deeds ', '功绩 ') + team.renown + (next ? '/' + next : '')
+}
+
+export function nextPerk(team: TeamView) {
+  return ADVENTURE_RANKS[team.mastery] ? promotionLine(team.mastery + 1, team) : say('Max rank', '已满级')
+}
 
 export function rankProgress(team: TeamView) {
+  if (team.adventurer) return deedCount(team) + ' → ' + nextPerk(team)
   const next = RANKS[team.mastery]
   return next
     ? say('Renown ', '声望 ') +
@@ -289,6 +308,8 @@ export function sourceName(source: RenownSource) {
       return say('Hunt', '狩猎')
     case 'sentry':
       return say('Guard', '击败守卫')
+    default:
+      return deedName(source)
   }
 }
 
@@ -297,6 +318,23 @@ function cause(a?: Promotion) {
 }
 
 export function rankDetails(team: TeamView) {
+  if (team.adventurer) {
+    const rank = team.mastery
+    return [
+      join(rankLabel(rank), rankProgress(team)),
+      rank < ADVENTURE_RANKS.length && say(
+        'Earn a deed for each new rescue, escort route, camp cleared, boss slain, town claimed or battle won.',
+        '救援旅人、护送商队、清剿营地、击败首领、收服城镇或赢得战役，每个新目标可获 1 点功绩。',
+      ),
+      rank > 0 && join(
+        healthCap(rank) + say(' HP', ' 生命'), staminaCap(rank) + say(' stamina', ' 体力'),
+        say('Riposte', '反击'), dashPerk(canRallyStrike(team) ? 3 : 1),
+        canEcho(team) && say('Free 2nd dash', '免费二段冲刺'),
+        canEcho(team) && say('Q styles', 'Q 招式'),
+        canRallyStrike(team) && say('Rally strike', '集结一击'),
+      ),
+    ].filter((line): line is string => !!line)
+  }
   const earned = RANKS.slice(0, team.mastery).map((_, index) => perk(index + 1))
   return [
     join(rankLabel(team.mastery), rankProgress(team)),
@@ -307,6 +345,8 @@ export function rankDetails(team: TeamView) {
 }
 
 export function promotionLine(level: number, team: TeamView) {
+  if (team.adventurer)
+    return join('+' + (healthCap(level) - healthCap(level - 1)) + say(' HP', ' 生命'), dashPerk(level, true))
   const trigger = cause(team.promotions?.[level - 1])
   return (trigger || rankLabel(level)) + ' ↑ ' + dashPerk(level)
 }

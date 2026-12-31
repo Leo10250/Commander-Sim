@@ -84,6 +84,7 @@ export class Paths {
   private trigger:HTMLButtonElement
   private list:Tale[]=[]
   private tracker=new TrailTracker()
+  private escortAbove=false
   private get chosen(){return this.list.findIndex(t=>t.kind===this.tracked?.kind&&(t.kind!=='front'||t.target===this.tracked.target))}
   private get pinned(){return this.tracker.pinned}
   private hover=-1
@@ -99,6 +100,15 @@ export class Paths {
   private browsing?:Tale
   private ink=glyphs()
   private painted=false
+  bookmark(){
+    const {tracker,read,readAt,readRumor,readShrines,readWorkshops,bannerAt}=this
+    return {tracker,read,readAt,readRumor,readShrines,readWorkshops,bannerAt}
+  }
+  restore(bookmark:ReturnType<Paths['bookmark']>){
+    const {tracker,...progress}=bookmark
+    Object.assign(this.tracker,tracker)
+    Object.assign(this,progress)
+  }
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
     host.insertAdjacentHTML('beforeend',`
       <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
@@ -607,7 +617,11 @@ export class Paths {
       const bearing=Math.atan2((step.y-h.y)*TILT,step.x-h.x)
       const x=pt.x+Math.cos(bearing)*150, y=pt.y+Math.sin(bearing)*Math.min(130,innerHeight*.18)
       const edge=cargoGuide(g,cue?.state??'offer',x,y,bearing)
-      label(g,{x,y:y>innerHeight-200?y-42:y+42},(cue?.action??trail.mark)+' · '+distance(via),edge)
+      // Leave a margin before switching back below the arrow. Otherwise
+      // hovering at the bottom HUD boundary can flip the label every frame.
+      if(y>innerHeight-200)this.escortAbove=true
+      else if(y<innerHeight-224)this.escortAbove=false
+      label(g,{x,y:y+(this.escortAbove?-42:42)},cue?.action??trail.mark,edge,distance(via))
       return
     }
     if(step===p && dist2(p,h)<260**2){
@@ -629,12 +643,13 @@ export class Paths {
       return
     }
     const bearing=Math.atan2((step.y-h.y)*TILT,step.x-h.x),lift=reduced?0:Math.sin(f.tick/13)*4
-    const pt=screen(h),x=pt.x+Math.cos(bearing)*(150+lift),y=pt.y+Math.sin(bearing)*(130+lift)
-    g.save();g.translate(x,y);g.rotate(bearing)
+    // Animate the arrow without bobbing the text beneath it.
+    const pt=screen(h),x=pt.x+Math.cos(bearing)*150,y=pt.y+Math.sin(bearing)*130
+    g.save();g.translate(Math.round(x),Math.round(y));g.rotate(bearing);g.translate(lift,0)
     g.fillStyle=ink;g.strokeStyle='#0e1629';g.lineWidth=4;g.lineJoin='round'
     g.beginPath();g.moveTo(15,0);g.lineTo(-9,-11);g.lineTo(-4,0);g.lineTo(-9,11);g.closePath();g.stroke();g.fill()
     g.restore()
-    label(g,{x,y:y+28},trail.mark+' · '+distance(via),ink)
+    label(g,{x,y:y+28},trail.mark,ink,distance(via))
   }
   get tracked() {
     return this.tracker.tracked

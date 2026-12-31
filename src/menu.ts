@@ -57,7 +57,7 @@ export function toolbar(audio: boolean) {
   ${document.fullscreenEnabled ? small('screen', full ? 'windowed' : 'fullscreen', full ? 'windowed' : 'fullscreen') : ''}`
 }
 
-export function title() {
+export function title(campaign='') {
   const entry = (
     id: 'create' | 'join' | 'solo',
   ) => `<button type="button" class="btn entry ${id === 'solo' ? 'gold' : ''}" data-act="${id}">
@@ -67,7 +67,7 @@ export function title() {
       ${zh ? '<strong class="cn">军团统帅</strong>' : '<strong>COMMANDER</strong><em><i></i>SIM<i></i></em>'}
     </h1>
     <div class="playtest-name"><i></i> ${t('playtest')} <i></i></div>
-    <nav class="entries">${entry('solo')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
+    <nav class="entries">${campaign}${entry('solo')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
       '<button type="button" class="btn entry" data-act="ford">'+icon('solo')+'<span>'+say('Kingsford · 120 vs 120','王渡桥 · 120 对 120')+'</span>'+icon('arrow')+'</button>':''}${entry('create')}${entry('join')}</nav>
     <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
     <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
@@ -136,9 +136,9 @@ function fieldPlan(s: Setup) {
    </section>`
 }
 
-export function warLobby(trial:Trial) {
+export function warLobby(trial:Trial,campaign='') {
   if(trial==='ford')return fordLobby()
-  if(worldTrial(trial))return panel('solo',worldLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby world-lobby')
+  if(worldTrial(trial))return panel('solo',campaign+worldLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby world-lobby')
   if(heartTrial(trial))return panel('solo',heartLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
   if(wealthTrial(trial))return panel('solo',wealthLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
   if(roadTrial(trial))return panel('solo',roadLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')
@@ -189,7 +189,7 @@ export function warLobby(trial:Trial) {
     ${btn('start','start',true)}`,'home','lobby war-lobby')
 }
 
-export function lobby(s: Setup, auto: boolean) {
+export function lobby(s: Setup, auto: boolean, campaign='') {
   const joined = s.linked === 'connected'
   const soloGrowth = s.solo && s.growth && !s.drill
   const seat = (h: boolean) => {
@@ -229,7 +229,7 @@ export function lobby(s: Setup, auto: boolean) {
         : t('hostSize')
   return panel(
     s.solo ? 'solo' : 'private',
-    `<div class="room-side">${seatInfo}
+    `<div class="room-side">${s.solo ? campaign : seatInfo}
       <div class="brief"><span class="arena-art">${s.size ? thumbnail('capital', 1, 2) : miniFigure('sword', 1, false, 0, true)}</span>
         <div><b>${soloGrowth ? t('playtest') : join(t(s.size ? 'armyName' : 'duelName'), t('arena'))}</b>
         <p>${t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
@@ -351,21 +351,29 @@ export function readGuide(button: HTMLButtonElement) {
   root.querySelector('.manual-body')?.scrollTo(0, 0)
 }
 
-export function pause(solo: boolean, settings: Settings, host: boolean) {
+export function pause(solo: boolean, settings: Settings, host: boolean, campaign='') {
   return panel(
     solo ? 'paused' : 'menu',
     `${solo ? '' : `<p class="status">${t('unpaused')}</p>`}
    ${toggle('auto', settings.auto)}${toggle('reduced', settings.reduced)}
    <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
    <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
-   ${btn('resume', 'resume', true)}${btn('help', 'controls')}
+   ${btn('resume', 'resume', true)}${solo ? campaign : ''}${btn('help', 'controls')}
    ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
    <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,
     'resume',
   )
 }
 
-export function confirmLeave(solo: boolean, reset: boolean) {
+export function confirmLeave(solo: boolean, reset: boolean, campaign='') {
+  if (solo && campaign) return panel(
+    'confirmLeave',
+    `<p>${say('Save before leaving your kingdom?', '离开前要保存王国进度吗？')}</p>
+    ${campaign}${btn('cancel', 'cancel', true)}
+    <button type="button" class="link" data-act="${reset?'endRound':'home'}">${reset?
+      say('Change setup without saving','不保存，调整设置'):say('Leave without saving','不保存，直接离开')}</button>`,
+    'cancel',
+  )
   return panel(
     'confirmLeave',
     `<p>${t(solo ? 'endSolo' : reset ? 'endRound' : 'endRoom')}</p>

@@ -1,12 +1,12 @@
 # Commander Sim archive
 
-These are historical guides, plans and playtests. For the current direction, see the [project README](../README.md). The [Enemy Empire brief](docs/ENEMY-EMPIRE.md) records the last experiment before the sandbox direction.
+These historical guides and playtest records cover earlier versions. See the [project README](../README.md) for the current build and the [campaign roadmap](../CAMPAIGN.md) for the longer journey.
 
 ## Battle for Alder Basin
 
 **[Play Progression & Discovery v1](https://leo10250.github.io/Commander-Sim/progression-v1/)** · [简体中文](README.zh-CN.md) · [Playtest results](docs/RESULTS.md) · [Previous build](https://leo10250.github.io/Commander-Sim/alder-basin/) · [Original demo](https://leo10250.github.io/Commander-Sim/)
 
-> **Playable now** is Progression & Discovery v1. This guide covers the existing game. [Civilization & Expansion](docs/CIVILIZATION.md) is [planned](docs/CIVILIZATION-PLAN.md), unpublished work. Repairs are still individual in B. O toggles Auto and F interacts.
+> **Progression & Discovery v1.** This guide predates [Civilization & Expansion](docs/CIVILIZATION.md). In this version, B handles individual repairs, O toggles Auto and F interacts.
 
 A browser game for two commanders or one player against AI. Fight as the soldier under the gold marker. Grow your civilization in battle, defend your recruits and lead ground troops into the enemy's camp.
 
@@ -108,4 +108,4 @@ This branch publishes into `progression-v1/` under the Pages root. Keep the trai
 
 A host web worker advances combat at 60 Hz and infantry at 30 Hz. It sends up to 30 snapshots per second. Each Basin soldier slot uses ten bytes plus shared match metadata. The renderer batches sprites from an original pixel atlas and draws attack indicators in a separate layer. The title illustration was made for this game with OpenAI image generation. Sprites, terrain and sound cues are generated in the client. Font and library licenses ship in `THIRD-PARTY-NOTICES.txt`.
 
-[Match design](MULTIPLAYER.md) · [Balance and verification](docs/RESULTS.md) · [Implementation log](docs/IMPLEMENTATION.md) · [Backlog](BACKLOG.md)
+[Match design](MULTIPLAYER.md) · [Balance and verification](docs/RESULTS.md) · [Implementation log](docs/IMPLEMENTATION.md)

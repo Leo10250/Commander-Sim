@@ -1,4 +1,5 @@
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
+import { passMarker } from './passScreen'
 import { installKingsRoad } from '../game/kingsRoad'
 import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
 import {setIceFord} from '../game/atlas'
@@ -69,7 +70,7 @@ import { HitArt, bodyMotion } from './hitArt'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
 import { FrontierLife } from './frontierLife'
-import { FrontierMotion, soldierPosition, strideHeading } from './frontierMotion'
+import { FrontierMotion, followAxis, sampleTime, soldierPosition, strideHeading } from './frontierMotion'
 import { walkingCity } from './walkingCity'
 import { frontierArt, frontierFlags } from './frontierArt'
 import { townOath } from './oathArt'
@@ -134,6 +135,7 @@ export class World {
   private badges = SIDES.map(guardBadge)
   private props = new Container()
   private landmarks = new Container()
+  private passSite = new Sprite()
   private trade = new WealthGround()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
@@ -146,6 +148,7 @@ export class World {
   private current?: Frame
   private at = 0
   private last = 0
+  private animation = 0
   private inspecting?:Vec
   private cam = { x: MID.x, y: MID.y }
   private predicted = { x: 0, y: 0 }
@@ -186,7 +189,7 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,this.residents)
+    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,this.residents,this.passSite)
     this.resize()
   }
 
@@ -217,7 +220,7 @@ export class World {
   reset(side: Side, duel: boolean) {
     if(duel){resetLandscape();this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
-    this.at = this.last = 0
+    this.at = this.last = this.animation = 0
     this.effects.clear()
     this.legends.clear()
     this.hitArt.clear()
@@ -278,15 +281,18 @@ export class World {
     }
     const now = performance.now()
     const h = f.heroes[this.side]
-    if (!this.current || this.current.heroes[this.side].life !== h.life) {
+    if (!this.current || this.current.heroes[this.side].life !== h.life ||
+      f.basin?.journey?.pass?.forge&&!this.current.basin?.journey?.pass?.forge) {
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
     if(highway)for(const o of highway.felled)fell(o.id)
     this.feedback.accept(f,this.current,this.side)
-    this.motion.accept(f,this.current,now)
+    const elapsed = this.current?.round === f.round ? f.tick-this.current.tick : 0
+    this.at = sampleTime(this.at, elapsed, now)
+    if (!this.current || this.current.round !== f.round || elapsed < 0) this.animation = 0
+    this.motion.accept(f,this.current,this.at)
     this.previous = this.current
-    this.at = now
     this.current = f
     for (const s of SIDES) this.locks[s] = boundPose(f,s)
     this.effects.add(f, this.side, now)
@@ -297,6 +303,7 @@ export class World {
   private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
     const h = f.heroes[this.side]
     const p = this.predicted
+    const startX = p.x, startY = p.y
     const wing=!this.side && f.basin?.journey?.dragon
     const flying=wing && wing.mounted
     const aboard=!this.side && f.basin?.journey?.walking?.aboard
@@ -304,11 +311,19 @@ export class World {
     const speed = lifted ? 0 : aboard ? 149 : flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
       : controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
     const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
-    const vx = (cmd.dx / mag) * speed,
+    let vx = (cmd.dx / mag) * speed,
       vy = (cmd.dy / mag) * speed
+    // A dragon's surge locks its bearing even if the player releases
+    // movement or aims the fire jet elsewhere during the burst.
+    if (flying && (wing.boost ?? 0) > f.tick) {
+      const prev = this.previous?.heroes[this.side]
+      const angle = wing.jet && prev && dist2(prev,h) > 0 ? Math.atan2(h.y-prev.y,h.x-prev.x) : h.dir
+      vx = Math.cos(angle) * speed
+      vy = Math.sin(angle) * speed
+    }
     const dx = h.x + vx * delay,
       dy = h.y + vy * delay
-    if (f.basin?.onslaught?.frozen || this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
+    if (f.basin?.onslaught?.frozen || this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || (!flying && h.hurt > 0) || f.outcome !== null) {
       p.x = h.x
       p.y = h.y
     } else {
@@ -350,14 +365,15 @@ export class World {
     const right=horizontal(clamp(this.width*.194,210,310)+115)
     const top=vertical(Math.min(274,this.height*.36))
     const bottom=vertical(Math.min(287,this.height*.38))
-    const ease = this.last ? 1 - Math.exp(-dt * 11) : 1
     // Keep lines of battle and the player in view together on the approach.
     const target=this.inspecting??(f.basin?.ford?{
       x:p.x+clamp((MID.x-p.x)*.87,-this.width*.26/this.scale,this.width*.26/this.scale),
       y:p.y+clamp((MID.y-p.y)*.62,-this.height*.17/this.scale,this.height*.17/this.scale)
     }:p)
-    this.cam.x = clamp(this.cam.x + (target.x - this.cam.x) * ease, box.x + left, box.right - right)
-    this.cam.y = clamp(this.cam.y + (target.y - this.cam.y) * ease, box.y + top, box.bottom - bottom)
+    const x = this.last ? followAxis(this.cam.x,target.x,target===p?p.x-startX:0,dt) : target.x
+    const y = this.last ? followAxis(this.cam.y,target.y,target===p?p.y-startY:0,dt) : target.y
+    this.cam.x = clamp(x, box.x + left, box.right - right)
+    this.cam.y = clamp(y, box.y + top, box.bottom - bottom)
   }
 
   paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false, masks?: readonly DOMRectReadOnly[], command?:Command) {
@@ -366,13 +382,27 @@ export class World {
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
     const dt = clamp((now - this.last) / 1000, 0, 0.06)
-    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014,sidebar,inset)
-    this.last = now
+    const offset = clamp(now - this.at, -12, 45)
     const age = Math.max(0, now - this.at)
+    // The worker sends fewer snapshots than the display paints. Correct
+    // against a moving target, not the same stale position on every paint.
+    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014 + offset/1000,sidebar,inset)
+    this.last = now
     const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
-    const walking = this.motion.draw(f,now,alpha)
+    const heroes = f.heroes.map((h, s) => {
+      const before = prior?.heroes[s]
+      const pos = s === this.side ? this.predicted : before?.life === h.life && before.slot === h.slot
+        ? soldierPosition(h,before,alpha) : h
+      const mounted = !s && f.basin?.journey?.dragon.mounted
+      const dir = s === this.side && !mounted && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
+      return { ...h, x: pos.x, y: pos.y, dir: this.locks[s as Side]?.dir ?? dir }
+    }) as [Fighter, Fighter]
+    const walking = this.motion.draw(f,now,alpha,heroes[0])
     const drawn = reduced ? walking : divingFigures(walking)
-    const clock = f.tick*1000/60 + Math.min(age,45)
+    // Share the same projected bodies with the mounted dragon, guidance
+    // and map. Keep simulation frames intact for input and combat tells.
+    const visual = {...drawn, heroes}
+    const clock = this.animation = Math.max(this.animation, f.tick*1000/60 + offset)
     const motions = formationMotions(f,clock*.06,reduced,skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced)))
     const free = command?.open ? command.view(dt) : command?.realm?.eye()
     const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
@@ -381,8 +411,10 @@ export class World {
     const guided=trial&&trial.mode!=='full'
     const shade=focusStrength(f)
     const eye = free ?? this.cam
-    const ox = Math.round(this.width / 2 - eye.x * z + shake)
-    const oy = Math.round(this.height / 2 - eye.y * TILT * z + shake * 0.42)
+    // Snap pixel art only after projection. Rounding the camera and the
+    // sprite separately causes a one-pixel flutter even at constant speed.
+    const ox = this.width / 2 - eye.x * z + shake
+    const oy = this.height / 2 - eye.y * TILT * z + shake * 0.42
     if (visible && f.basin && !inset) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
@@ -411,6 +443,20 @@ export class World {
       sprite.rotation=rotation
     }
     if(f.basin?.journey?.road)drawRoadLandmarks(f,this.predicted,ox,oy,z,this.width,this.height,clock*.06,reduced,landmark)
+    const pass=f.basin?.journey?.pass
+    this.passSite.visible=false
+    if(pass){
+      const q=pass.forge??pass.gate,x=ox+q.x*z,y=oy+q.y*z*TILT
+      if(x>-150&&x<this.width+150&&y>-80&&y<this.height+200&&visibility(f,this.side,q)){
+        const marker=this.passSite
+        marker.texture=Texture.from(passMarker(!!pass.forge,reduced?0:Math.floor(f.tick/6)%10/10))
+        marker.texture.source.scaleMode='nearest'
+        marker.anchor.set(.5,174/200)
+        marker.position.set(Math.round(x),Math.round(y))
+        marker.scale.set(z)
+        marker.visible=true
+      }
+    }
     const walker=f.basin?.journey?.walking
     if(walker){
       for(const p of walker.tracks){
@@ -634,26 +680,19 @@ export class World {
     const captiveSlots=new Set<number>()
     for(const m of f.basin?.journey?.harvest?.machines??[])
       if(m.role==='cage' && m.prisoner?.slot!==undefined)captiveSlots.add(m.prisoner.slot)
-    const heroes = f.heroes.map((h, s) => {
-      const pos = s === this.side ? this.predicted : h
-      const dir = s === this.side && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
-      return { ...h, x: pos.x, y: pos.y, dir: this.locks[s as Side]?.dir ?? dir }
-    }) as [Fighter, Fighter]
     for (const s of SIDES) {
       const t = this.tents[s]
       t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend &&
         !(s===0 && f.basin?.journey?.founded===false)
       t.scale.set(z * 1.6)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
-      const prev = prior?.armies[s]
       for (let i = 0; i < f.armies[s].length; i++) {
         const u = f.armies[s][i]
         if(!s&&captiveSlots.has(i))continue
         if (!u.hp) continue
         const casting = f.basin?.zones.find(q => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
         const raised = i === f.chops[s]?.slot
-        const landing = u.kind==='dragon' && prior?.basin?.zones.some(q=>q.kind==='dive'&&q.source===i&&q.owner===s)
-        const p = casting?.kind==='dive' || landing ? drawn.armies[s][i] : soldierPosition(u, prev?.[i], alpha)
+        const p = drawn.armies[s][i]
         const motion = motions?.get(soldierId(s,i))
         if (f.soloGrowth && s !== this.side)
           this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
@@ -843,7 +882,7 @@ export class World {
           carrier,motions?.get(legion.captain)?.lift)
         this.overlay.globalAlpha=1
       }
-      if(f.basin?.journey)this.legends.draw(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
+      if(f.basin?.journey)this.legends.draw(this.overlay,visual,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
       this.overlay.restore()
     }
     this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined)
@@ -852,11 +891,11 @@ export class World {
     if(command && !inset) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
-      command.draw(this.overlay,drawn.basin?.ford?{...drawn,heroes}:drawn,ox,oy,z,now,reduced)
-      command.realm?.draw(this.overlay,f,ox,oy,z,this.floor.texture.source.resource,reduced)
-      command.paths?.map(f,this.floor.texture.source.resource)
+      command.draw(this.overlay,visual,ox,oy,z,now,reduced,clock*.06)
+      command.realm?.draw(this.overlay,visual,ox,oy,z,this.floor.texture.source.resource,reduced)
+      command.paths?.map(visual,this.floor.texture.source.resource)
       this.overlay.restore()
-      command.front?.draw(drawn,this.floor.texture.source.resource,this.figures,this.shroud,reduced,clock)
+      command.front?.draw(visual,this.floor.texture.source.resource,this.figures,this.shroud,reduced,clock)
     }
   }
 }

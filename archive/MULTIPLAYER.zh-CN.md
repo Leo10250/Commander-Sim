@@ -2,9 +2,9 @@
 
 **现行 1 对 1 与练习规则。** 以[当前操作](README.zh-CN.md)、实际版本与[实测](docs/RESULTS.zh-CN.md)为准。原 32–74 项按当时方案存档。按 O 切换自动攻击、F 互动、B 建造，T 最多三队。旧版一次性预备兵奖励不适用。
 
-**下一阶段，尚未上线。** [文明与扩张](docs/CIVILIZATION.zh-CN.md)保留私人房间、对称开局和固定规模。拟测试全局安全维修、救援、领土和可选扩军。房主与来宾必须协商一致的规则与版本。主机校验所有工作、归属和兵源，重连不重复扣费。详见[实施顺序](docs/CIVILIZATION-PLAN.md)和[双端验收](docs/CIVILIZATION-TESTS.zh-CN.md)。
+**历史设计。** [文明与扩张](docs/CIVILIZATION.zh-CN.md)保留私人房间、对称开局和固定规模。拟测试全局安全维修、救援、领土和可选扩军。房主与来宾必须协商一致的规则与版本。主机校验所有工作、归属和兵源，重连不重复扣费。详见[双端验收](docs/CIVILIZATION-TESTS.zh-CN.md)。
 
-[English](MULTIPLAYER.md) · [联机手册](README.zh-CN.md) · [实测报告](docs/RESULTS.zh-CN.md) · [待办与反馈](BACKLOG.zh-CN.md)
+[English](MULTIPLAYER.md) · [联机手册](README.zh-CN.md) · [实测报告](docs/RESULTS.zh-CN.md)
 
 **军团统帅 · 多人主模式设计 · 1v1**
 亲自率军冲破敌阵，在夺下的土地上选址兴建工事。下一次战场突变来临时，抢在对手之前抓住战机。

@@ -19,6 +19,7 @@ export type Watch=Vec & {
 }
 export type PatrolView={
   trial?:'away'|'pursuit'
+  leader?:number
   offer?:Vec & {count:number}
   watch?:Watch
   sites?:Watch[]
@@ -50,7 +51,12 @@ export class Patrol {
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
   private get frontier(){return this.b.frontier!}
-  private get mara(){return this.frontier.view.fellowship?.find(a=>a.name==='Mara'&&a.rank===2)}
+  private get mara(){
+    const j=this.b.journey!
+    // Bridge command used to rely on the whole party's automatic promotion.
+    return this.frontier.view.fellowship?.find(a=>a.name==='Mara'&&
+      (a.rank===2||(a.rank===1&&j.stewards&&j.seat>=0)))
+  }
   private get road(){return this.b.journey!.road}
   private get squad(){return this.b.teams[0].squads}
   private nearest(at:Vec,radius:number){
@@ -74,15 +80,18 @@ export class Patrol {
     const team=this.b.teams[0],m=this.mara,h=this.hero,people=this.frontier.view.comrades
     if(!m||!h.hp||h.back||h.slot!==-1||!this.squad.includes(null))return
     const troops=this.b.units(0),c=troops[m.index]
-    if(!c?.hp||c.group||c.guard||c.duty||c.captive||c.recovering||m.down)return
+    const army=this.b.journey?.stewards&&this.b.journey.banners
+    if(!c?.hp||c.group||c.guard||c.duty||c.captive||c.recovering||m.down||army?.stationed(c))return
     const others=troops.filter(u=>u.hp&&close(u,c,580)&&!u.group&&!u.guard&&!u.duty&&!u.captive&&!u.recovering&&
-      !people?.[u.slot]&&u.slot!==team.assetSlot&&u.slot!==team.crew&&!TYPES[u.kind].air&&!TYPES[u.kind].major)
+      !people?.[u.slot]&&!army?.stationed(u)&&u.slot!==team.assetSlot&&u.slot!==team.crew&&!TYPES[u.kind].air&&!TYPES[u.kind].major)
       .sort((a,b)=>dist2(a,c)-dist2(b,c)).slice(0,5)
     if(others.length)return [m.index,...others.map(u=>u.slot)]
   }
   private refresh(){
     delete this.view.offer
-    if(!this.mara||(this.view.watch&&this.view.watch.ended===undefined))return
+    const m=this.mara
+    this.view.leader=m&&!m.down&&!this.b.journey?.banners?.captainHome(this.b.units(0)[m.index])?m.index:undefined
+    if(this.view.leader===undefined||(this.view.watch&&this.view.watch.ended===undefined))return
     const y=this.nearest(this.hero,570)
     if(y===undefined)return
     const slots=this.volunteers()

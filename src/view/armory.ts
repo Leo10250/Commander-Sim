@@ -1,7 +1,8 @@
 import {pieces,type Legacy,type RelicId} from '../game/relics'
 import {dist2} from '../game/model'
 import type { Frame } from '../game/model'
-import { slots, slotOf, type Hoard, type Find, type Slot } from '../game/treasures'
+import { armors, slots, slotOf, weapons, type Blade, type Suit, type Hoard, type Find, type Slot } from '../game/treasures'
+import { armoring, recovery, recoverRate, strikePower } from '../game/skillRules'
 import { t, say, zh } from '../i18n'
 import { miniFigure } from './basinArt'
 import { itemIcon, light, shine } from './treasureArt'
@@ -12,6 +13,25 @@ import './armory.css'
 const slotName=(slot:Slot)=>slot==='armor'?say('Armor','防具'):slot==='weapon'?say('Weapon','武器'):say('Familiar','灵宠')
 const original=(v:Hoard,slot:Slot)=>slot==='familiar'?say('Travel alone','收起灵宠'):t(v.original[slot])
 const icon=(id:Find)=>`<i style="--tone:${shine(id)}">${itemIcon(id)}</i>`
+
+// Compare unbuffed physical hits alongside each item's separate magic effect.
+function equipmentStats(f:Frame,slot:Slot,id:Find|null){
+  const b=f.basin!,team=b.teams[0],starter=b.journey!.hoard.original
+  if(!team.adventurer || slot==='familiar')return ''
+  if(slot==='armor'){
+    const armor=id?armors[id as Suit]:starter.armor
+    const taken=Math.round(100*(armoring(armor)-1)),delay=Math.round(100*(recoverRate(armor)-1))
+    if(!taken && !delay)return t(armor)+say(' · Standard protection and recovery',' · 标准防护与攻击后摇')
+    const change=(n:number)=>(n>0?'+':'')+n+'%'
+    return t(armor)+say(' · Damage taken ',' · 承伤 ')+change(taken)+
+      say(' · Attack recovery time ',' · 攻击后摇 ')+change(delay)
+  }
+  const weapon=id?weapons[id as Blade]:starter.weapon
+  const h={...f.heroes[0],weapon,kind:undefined,back:0}
+  const power=(move:'light'|'heavy')=>strikePower(h,move,team,Infinity,true)
+  return t(weapon)+say(' · Tap ',' · 轻击 ')+power('light')+say(' · Hold ',' · 蓄力 ')+power('heavy')+
+    say(' · Tap recovery ',' · 轻击后摇 ')+recovery(h,'light',team).toFixed(2)+say('s','秒')
+}
 
 // Pixel ridge behind the actual equipped sprite. Paint once per bag.
 function landscape(canvas:HTMLCanvasElement) {
@@ -137,7 +157,7 @@ export class Armory {
       const id=worn.weapon??worn.armor??worn.familiar
       this.trigger.innerHTML=(id?icon(id):'')+say('Gear','装备')+' <kbd>U</kbd>'
       if(latest) this.notice.innerHTML=`<strong>${latest.stored?say('Stored · U to equip','已收下 · 按 U 装备'):say('Equipped','已装备')+' · '+locality(latest,zh)}</strong>`+
-        latest.items.map(it=>`<div>${icon(it)}<span><b style="color:${light(it)}">${itemName(it)}</b><small>${description(it)}</small></span></div>`).join('')
+        latest.items.map(it=>`<div>${icon(it)}<span><b style="color:${light(it)}">${itemName(it)}</b><small>${description(it,f.heroes[0])}</small></span></div>`).join('')
       if(this.open)this.draw()
     }
     this.notice.hidden=!!f.basin?.journey?.opening || this.open || !latest || f.tick-latest.at>285 || latest.at===this.openedAt
@@ -181,6 +201,7 @@ export class Armory {
     this.list.innerHTML=header+choices.map(id=>{
       const equipped=(worn[tab]??null)===id
       const origin=id&&v.origins?.[id]
+      const stats=equipmentStats(this.f!,tab,id)
       const relic=b.journey!.relic
       const r=id&&relic?pieces(relic).find(a=>a.id===id):undefined
       const away=r&&r.holder!=='you'
@@ -188,7 +209,8 @@ export class Armory {
       return `<button ${away?'disabled':''} data-kit="${id??'starter'}" aria-pressed="${equipped}">
         ${id?icon(id):'<i>—</i>'}
         <span><b style="color:${id?light(id):'#dbeaff'}">${id?itemName(id):original(v,tab)}</b>
-        <small>${origin?regionName(origin,zh)+' · ':''}${id?description(id):say('Starting loadout','初始装备')}</small></span>
+        ${stats?'<small class="kit-stats">'+stats+'</small>':''}
+        <small>${origin?regionName(origin,zh)+' · ':''}${id?description(id,this.f!.heroes[0]):say('Starting loadout','初始装备')}</small></span>
         <em>${label}</em>
       </button>${r?this.handoff(r):''}`
     }).join('')

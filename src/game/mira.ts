@@ -2,7 +2,8 @@ import type {Basin} from './basin'
 import {machine,TYPES} from './content'
 import type {FrontierTown,FrontierWagon} from './frontier'
 import {canSponsor,outskirts,type Hearth} from './heart'
-import {dist2,HERO_HP,type Vec} from './model'
+import {dist2,type Vec} from './model'
+import { healAmount, maxHealth } from './vitals'
 import {ground} from './raids'
 import {spend,stock} from './wealth'
 
@@ -13,7 +14,7 @@ export type MiraView=Vec & {
 
 // The person carrying the litter can be different from the garden's founder.
 export function medicName(h:Hearth,m:MiraView){
-  return m.stage==='medic'&&m.town===h.town&&h.kind==='healer'?m.name:h.name
+  return m.stage==='medic'&&m.active!==undefined&&m.town===h.town&&h.kind==='healer'?m.name:h.name
 }
 
 const position=({x,y}:Vec)=>({x,y})
@@ -53,7 +54,7 @@ export class Mira {
     m.arrived=this.now
     m.stage='apprentice'
     this.bench=ground(this.b,{x:t.x-111,y:t.y+102})
-    this.nextBatch=this.now+180
+    this.nextBatch=this.now+(this.j.memory?45*60:180)
     this.j.chronicle.tell(t,m.rescued!==undefined?
       'Mira survived the ambush you broke. She is learning to make medicine from orchard fruit.':
       'Mira arrived with the refugees and began learning to make medicine.',
@@ -80,11 +81,11 @@ export class Mira {
         this.doses=3
       }
       this.doses--
-      p.hp=Math.min(max,p.hp+58)
+      p.hp=Math.min(max,p.hp+(p===h?healAmount(h,58):58))
       this.j.stand.emit('mend',m,m,p,0,42,18,88,t.owner)
       return true
     }
-    if(t.owner!==1&&!h.back&&h.slot<0&&near(h,HERO_HP))return aid(h,HERO_HP)
+    if(t.owner!==1&&!h.back&&h.slot<0&&near(h,maxHealth(h)))return aid(h,maxHealth(h))
     const patient=b.frontier!.view.folk?.find(u=>(u.side===-1||u.side===t.owner)&&near(u,u.max))
     if(patient)return aid(patient,patient.max)
     if(t.owner===0){
@@ -102,15 +103,15 @@ export class Mira {
       if(t.danger||this.now<this.nextBatch||j.nations.crown.needs(t.id,'fruit')||
         !spend(j.wealth.stores[t.id],'fruit'))return
       this.doses+=3
-      this.nextBatch=this.now+660
+      this.nextBatch=this.now+(j.memory?60*60:660)
       j.stand.emit('mend',m,m,m,0,36,15,48,t.owner)
     }
     if(++m.lessons===2){
       m.trained=this.now
       j.chronicle.tell(m,treated?
         'Mira treated her first patient with fruit from the orchard.':
-        'Mira finished her training with two batches of medicine for the town.',
-        treated?'米拉用果园的药照料了第一位伤员。':'米拉为镇上调制了两批果药，学成出师了。',{chapter:'training',town:t.id})
+        'Mira prepared two batches of orchard medicine for the town.',
+        treated?'米拉用果园的药照料了第一位伤员。':'米拉为镇上调制了两批果药。',{chapter:'training',town:t.id})
     }
   }
   private sponsor(t:FrontierTown){
@@ -143,6 +144,17 @@ export class Mira {
     const m=this.view,j=this.j,v=j.heart
     if(m.arrived===undefined)return
     delete m.moving
+    // A local appointment takes this same apprentice off the list of
+    // potential travelers. She can never be on two postings at once.
+    const local=j.memory
+    if(local?.apprentice===m.name && local.lodge && local.town===m.town){
+      const t=this.b.frontier!.towns[m.town]
+      if(!j.opening!.construction.held(t)){m.stage='away';return}
+      m.stage=local.successor?'medic':'apprentice'
+      if(local.successor)m.trained??=this.now
+      this.walk({x:local.lodge.x-48,y:local.lodge.y+36})
+      return
+    }
     // After founding, the same artisan can flee on a real wagon, walk on
     // from a wreck or become a second teacher at an existing garden.
     if(m.active!==undefined){

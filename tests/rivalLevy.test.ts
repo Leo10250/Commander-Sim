@@ -8,7 +8,7 @@ import { deployTrial } from '../src/game/warTrial'
 
 function levyClock(crowned = true) {
   const g = new Battle(40, 1, {
-    seed:351, growth:true, adventure:true, opening:true, plans:[defaultPlan(),defaultPlan()],
+    seed:351, growth:true, adventure:true, opening:true, staged:crowned || undefined, plans:[defaultPlan(),defaultPlan()],
   }, true)
   if (crowned) deployTrial(g, 'banners')
   const b = g.basin!, levy = new RivalLevy(b), t = b.teams[1]

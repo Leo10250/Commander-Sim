@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
+import { healAmount, maxHealth } from '../src/game/vitals'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function pledge(id = 0) {
@@ -37,7 +38,7 @@ test('Redwake sends one volunteer. Two barracks wardens guard the square without
   assert.equal(w.view.folk!.filter(u => u.posted && u.home === t.id && u.hp).length, 2)
   assert.equal(b.wilderness[t.wild].trained, 1)
   assert.equal(j.followers, 1)
-  assert.deepEqual(j.reports.map(e => e.kind), ['pledge','volunteer','build'])
+  assert.deepEqual(j.reports.map(e => e.kind), ['milestone','promotion','pledge','volunteer','build'])
 })
 
 test('An ordinary village can become the first seat, keeping the other volunteers at work', () => {
@@ -54,16 +55,17 @@ test('An infirmary heals in combat and intercepting the raiders grants one heale
   const { b, h, j, o, advance, raiders } = pledge()
   assert.ok(o.build('infirmary'))
   advance(354)
-  h.hp = 320
+  const wounded = Math.floor(maxHealth(h) / 2), dose = healAmount(h, 64)
+  h.hp = wounded
   h.hurt = 1
   advance(6)
-  assert.ok(h.hp >= 384)
+  assert.ok(h.hp >= wounded + dose)
   for (const m of raiders()) b.wild.damage(m, 3000, 0, true, true)
   advance(60)
   assert.equal(o.result, 'saved')
   assert.equal(o.outcome, 'intercepted')
   assert.equal(o.reward, 'healer')
-  assert.ok(j.reports.some(e=>e.kind==='defense' && e.project==='infirmary' && e.contribution>=64))
+  assert.ok(j.reports.some(e=>e.kind==='defense' && e.project==='infirmary' && e.contribution>=dose))
   assert.equal(o.raid, undefined)
   assert.equal(j.followers, 2)
 })

@@ -9,7 +9,7 @@ import { escapeCue } from '../src/view/attackCue'
 
 function arena(mixed=false) {
   const game = new Battle(40, 1, {
-    seed:351, growth:true, adventure:true, opening:true, plans:[defaultPlan(), defaultPlan()],
+    seed:351, growth:true, adventure:true, opening:true, staged:true, plans:[defaultPlan(), defaultPlan()],
   }, true)
   const basin = game.basin!
   const next = startGauntlet(basin,mixed)

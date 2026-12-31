@@ -1,11 +1,13 @@
 import { configureWorld, travelFactor } from './atlas'
+import { advancePass } from './mountainPass'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
 import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
-import { armoring, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
-import { FIELD_HEALTH, recoverOnRoad, roadThreat } from './roadCombat'
+import { armoring, canEcho, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
+import { recoverOnRoad, roadThreat } from './roadCombat'
+import { fieldHealth, maxHealth, maxStamina } from './vitals'
 import { marshal } from './fordMarshal'
 import { FORD_RETURN } from './fordRules'
 import { Basin } from './basin'
@@ -287,7 +289,7 @@ export class Battle {
     const frontal = Math.cos(def.dir - direction) < -0.05
     if (def.act === 'block' && frontal) {
       if (def.time < PARRY && def.parry === 0) {
-        def.stamina = Math.min(100, def.stamina + STAMINA.parry)
+        def.stamina = Math.min(maxStamina(def), def.stamina + STAMINA.parry)
         def.parry = SKILLS.parryLock
         def.invuln = SKILLS.counterGrace
         this.basin?.earn(def, 3, 'parry')
@@ -295,6 +297,8 @@ export class Battle {
         if (strike && strike !== 'chop' && strike !== 'special' && strike!=='projectile') this.interrupt(this.heroes[attackSide])
         else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
+        const pass=this.basin?.journey?.pass
+        if(pass?.log?.outcome==='won'&&!def.side&&def.slot<0&&hostile)pass.charged=true
         return 'parry' as const
       }
       const price = strike ? STAMINA.guard : Math.min(STAMINA.guard, SKILLS.guardLimit - m.blockSpent)
@@ -327,7 +331,7 @@ export class Battle {
     if (this.basin && !def.back) {
       const t = this.basin.teams[def.side]
       const armor = armoring(t.plan.armor)
-      if (!def.side && hostile && this.basin.journey?.opening) damage *= roadThreat(t.mastery)
+      if (!def.side && hostile && def.growth === undefined && this.basin.journey?.opening) damage *= roadThreat(t.mastery)
       damage = Math.round(
         damage * armor * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
       )
@@ -397,7 +401,7 @@ export class Battle {
       this.army.chops[u.side] = null
       this.emit('interrupt', foe(u.side), u)
     }
-    this.emit('fall', u.side, u, u.dir)
+    if(!this.basin?.journey?.pass?.expedition)this.emit('fall', u.side, u, u.dir)
   }
 
   private strike(h: Fighter, move: Strike) {
@@ -424,6 +428,9 @@ export class Battle {
         : h.chain)
     if (this.basin) {
       // Enemy hearths resolve their own contacts before the ordinary skirmish.
+      const pass=this.basin.journey?.pass
+      if(pass?.charged&&!h.side&&h.slot<0&&(move==='light'||move==='heavy')&&
+        this.basin.fight.warn('slam',0,h,h,168,.18,92))pass.charged=false
       const impact = !h.side && !h.back && this.basin.journey?.opening
         ? strikePower(h, move, this.basin.teams[0], this.tick, true)
         : power
@@ -618,10 +625,10 @@ export class Battle {
       this.basin.journey.roost.rider.control(h,cmd)
       return
     }
-    if (!m.regen && h.act !== 'block') h.stamina = Math.min(100, h.stamina + STAMINA.regen * STEP)
-    if (this.size && h.hp > 0 && h.hp < HERO_HP && !h.back && m.sinceHit > 5) {
+    if (!m.regen && h.act !== 'block') h.stamina = Math.min(maxStamina(h), h.stamina + STAMINA.regen * STEP)
+    if (this.size && h.hp > 0 && h.hp < maxHealth(h) && !h.back && m.sinceHit > 5) {
       if (!h.side && this.basin?.journey?.opening) recoverOnRoad(this.basin, h)
-      else h.hp = Math.min(HERO_HP, h.hp + 17 * STEP)
+      else h.hp = Math.min(maxHealth(h), h.hp + 17 * STEP)
     }
 
     if (press & (Button.dash | Button.block)) {
@@ -677,14 +684,15 @@ export class Battle {
         const echo = h.echoUntil !== undefined
         if (echo || this.spend(h, STAMINA.dash)) {
           const rank = h.back ? 0 : team?.mastery ?? 0
-          h.echoUntil = !echo && rank >= 2 ? this.tick + SKILLS.echoTicks : undefined
+          h.echoUntil = !echo && !h.back && team && canEcho(team) ? this.tick + SKILLS.echoTicks : undefined
           if(h.kind!=='tank')h.dir = m.dashHeading
           h.dash = cooldown('dash',h,team)
           m.freshDash = !h.invuln
           h.invuln = Math.max(h.invuln, SKILLS.evade)
           change(h, 'dash')
           if(!h.side)this.basin?.journey?.gods.dash()
-          this.emit('dash', h.side, h, h.dir, rank)
+          // Trail tiers follow the dash technique. Endurance adds stamina alone.
+          this.emit('dash', h.side, h, h.dir, team?.adventurer && rank >= 2 ? rank-1 : rank)
         }
       } else if (m.attack & Button.bash && !h.bash) {
         m.attack = 0
@@ -920,9 +928,9 @@ export class Battle {
     h.x = where.x
     h.y = where.y
     h.invuln = wandering ? 3 : 1.2
-    h.hp = wandering && this.basin?.journey?.opening ? FIELD_HEALTH : HERO_HP
+    h.hp = wandering && this.basin?.journey?.opening ? fieldHealth(h) : maxHealth(h)
     h.parry = 0
-    h.stamina = 100
+    h.stamina = maxStamina(h)
     h.hurt = 0
     this.mem[side] = memory()
     change(h, 'idle')
@@ -1060,6 +1068,8 @@ export class Battle {
 
   advance(solo = this.solo) {
     if (this.outcome !== null) return
+    const pass=this.basin?.journey?.pass
+    if(pass?.expedition||pass?.panel)return advancePass(this.basin!,pass)
     this.solo = solo
     this.tick++
     this.feed.expire(this.tick)

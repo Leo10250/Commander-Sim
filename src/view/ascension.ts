@@ -1,4 +1,5 @@
 import { CAMPS, SIDES, TILT, type Frame, type Vec } from '../game/model'
+import { rankLabel } from './combatCard'
 import type { Brush } from './art'
 import { materials } from './legendArt'
 import { invoke } from './legendFX'
@@ -90,7 +91,23 @@ export class Ascension {
         pulse(h,age/81,85,tint)
         pulse(h,rank/74,60,'#ffcb44')
         if(!quiet) pulse(h,(rank-17)/68,78,'#fff6c8')
-        if(rank<96){
+        if(rank<96 && t.adventurer){
+          // Keep the new rank readable at army zoom. The player's crown is
+          // earned separately in the world and means something else there.
+          g.translate(h.x, h.y*TILT-48)
+          g.scale(1/scale, 1/scale)
+          g.globalAlpha=Math.min(1,(96-rank)/24)
+          const y=-20-(quiet?0:Math.min(20,rank*.5))
+          const label='↑ '+rankLabel(t.mastery)
+          g.font='900 19px Barlow,"Microsoft YaHei",sans-serif'
+          g.textAlign='center'
+          g.lineJoin='round'
+          g.strokeStyle='#121427'
+          g.lineWidth=5
+          g.strokeText(label,0,y)
+          g.fillStyle='#ffdf78'
+          g.fillText(label,0,y)
+        }else if(rank<96){
           const y=h.y*TILT-64-(quiet?0:rank*.16)
           g.globalAlpha=Math.min(1,(96-rank)/24)
           g.fillStyle='#ffe68b'

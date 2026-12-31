@@ -3,7 +3,8 @@ import type { Infantry } from './army'
 import type { FrontierTown } from './frontier'
 import { TYPES, type Mob } from './content'
 import type { WarTarget } from './war'
-import { dist2, facing, HERO_HP, type Side, type Vec } from './model'
+import { dist2, facing, type Side, type Vec } from './model'
+import { healHero, maxHealth } from './vitals'
 import { ground } from './raids'
 import type { Hybrid, Kin, Diaspora } from './diaspora'
 
@@ -116,7 +117,7 @@ export class Sorties {
     const b=this.b,h=b.game.heroes[k.side]
     if(h.hp&&!h.back&&dist2(origin,h)<r*r){
       if(guard)this.ward(h,this.now+guard)
-      if(heal)h.hp=Math.min(HERO_HP,h.hp+heal)
+      if(heal)healHero(h,heal)
     }
     b.game.army.nearby(origin,r,u=>{
       if(!u.hp||u.captive)return
@@ -326,7 +327,7 @@ export class Sorties {
         if(!v.captive&&ratio<hp){hp=ratio;patient=v}
       },k.side)
       const h=this.b.game.heroes[k.side]
-      if(h.hp&&!h.back&&h.hp/HERO_HP<hp&&dist2(u,h)<r*r)return h
+      if(h.hp&&!h.back&&h.hp/maxHealth(h)<hp&&dist2(u,h)<r*r)return h
       return patient
     }
     if(k.kind==='steam'&&!k.resident){

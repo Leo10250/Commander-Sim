@@ -1,4 +1,8 @@
 import { FieldIntel } from './game/vision'
+import { PassScreen } from './view/passScreen'
+import { CampaignSession, gameWorker, type Resumed } from './campaignSession'
+import { campaignContinue, campaignPause } from './view/campaignMenu'
+import { roadFeed } from './view/roadReports'
 import '@fontsource/press-start-2p/latin-400.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-700.css'
@@ -29,14 +33,14 @@ import { preview } from './view/insight'
 import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
-import {campaignTrial,worldTrial} from './game/worldTrial'
+import {campaignTrial,startsTown,worldTrial} from './game/worldTrial'
 import {encounter} from './view/worldRelics'
 import {chosen,heartTrial} from './game/heart'
 import {wealthTrial} from './game/wealth'
 import {roadTrial,winch} from './game/crossing'
 import {armyTrial,deadTrial,formationTrial,godTrial,harvestTrial,walkingTrial,type Trial} from './game/warTrial'
 import { unpack, unpackSolo } from './game/wire'
-import { combatText, language, save, setting, t, zh, type Word } from './i18n'
+import { combatText, language, save, say, setting, t, zh, type Word } from './i18n'
 import { Controls } from './input'
 import * as menu from './menu'
 import { Room, codeFrom, type LinkState, type Message, type Reason } from './room'
@@ -57,7 +61,7 @@ app.innerHTML = `<div id="landscape" aria-hidden="true"><div class="motes">${Arr
   (_, i) =>
     `<i style="left:${(i * 43 + 3) % 93}%;bottom:${(i * 23 + 3) % 54}%;animation-delay:-${(i * 17) % 13}s;animation-duration:${9 + (i % 6)}s"></i>`,
 ).join('')}</div></div><div id="title"></div><div id="field" hidden></div><div id="hud" hidden></div>
-  <div id="count" hidden aria-live="polite"></div><div id="veil" hidden></div>
+  <div id="pass-screen" hidden></div><div id="count" hidden aria-live="polite"></div><div id="veil" hidden></div>
   <div id="tools"></div><output id="toast" aria-live="polite" hidden></output>`
 
 const field = find('#field'),
@@ -91,6 +95,8 @@ let plan = savedPlan(),
   opponentPlan = defaultPlan()
 save('plan', JSON.stringify(plan))
 const intel = new FieldIntel()
+const saves = new CampaignSession()
+let openingSave=false
 let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 let waitingForArena=false
@@ -161,6 +167,10 @@ const command = new Command(hudRoot, (open,live) => {
     sound.thunder()
   } else sound.click()
 })
+function townDeskAvailable(){
+  const j=frame?.basin?.journey
+  return !!j?.stewards && !!j.opening?.offers.length
+}
 const road = new AdventureHud(hudRoot, open=>{
   if (open) {
     if (!active() || decision || room || command.open || command.paths?.open || command.realm?.active) return false
@@ -189,6 +199,8 @@ const road = new AdventureHud(hudRoot, open=>{
   } else if (action.message) engineMessage(action.message)
   else if (action.pickup) controls.action({interact:true,expect:action.pickup})
 })
+const mountain=new PassScreen(find('#pass-screen'),order=>engineMessage({type:'pass',round,order}),
+  order=>order?controls.send(0,order):controls.action({interact:true}),sound)
 const controls = new Controls(field, {
   active: () => active() && !decision && !road.open && !command.open && !command.realm?.active && !command.paths?.open,
   planning: () => (!!decision || road.open || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
@@ -198,6 +210,8 @@ const controls = new Controls(field, {
   toggleAuto: () => toggle('auto'),
   escape,
   panelKey:(key,repeat,backwards)=>{
+    const pass=frame?.basin?.journey?.pass
+    if(pass?.panel||pass?.expedition)return mountain.key(key,repeat)
     if(road.open) {
       if(!repeat)road.key(key)
       return true
@@ -258,6 +272,10 @@ const controls = new Controls(field, {
       return true
     }
     if(adventure && key==='KeyF' && !hud.overview?.open && (repeat || road.interact(!review())))return true
+    if(key==='KeyB' && !hud.overview?.open && !hud.office?.open && townDeskAvailable()){
+      if(!repeat)road.towns(false)
+      return true
+    }
     if(!adventure && !hud.overview?.open && (key==='Enter'||key==='NumpadEnter')&&!room&&frame?.basin?.journey?.wealth){
       if(!repeat&&!hud.skills?.key(key))engineMessage({type:'barter',round})
       return true
@@ -368,7 +386,8 @@ const controls = new Controls(field, {
   editing: () => (frame?.basin?.teams[side].editing ?? -1)>=0,
   zoom: (by) => world?.zoomBy(by),
   point: (x, y) => world?.point(x, y),
-  aim: (x, y) => world?.aim(x, y) ?? 0,
+  aim: (x, y) => frame?.basin?.journey?.pass?.expedition?
+    mountain.aim(x,y):world?.aim(x, y) ?? 0,
   send: input,
   blur: () => {
     if (!room && active()) openMenu()
@@ -470,6 +489,11 @@ function transmit(packet: Packet) {
   else room!.send({ type: 'input', ...packet })
 }
 function input(cmd: Input, clear = false) {
+  const pass=frame?.basin?.journey?.pass
+  if(pass?.panel||pass?.expedition){
+    if(!pass.panel&&active())engineMessage({type:'mountainInput',round,cmd:clear?neutral():cmd})
+    return
+  }
   if(frame?.basin?.onslaught?.frozen)return
   if (stage !== 'game' || !frame || frame.outcome !== null || (room && linked !== 'connected')) return
   // F at an empty building pad is the local shortcut into the same decision
@@ -486,8 +510,11 @@ function input(cmd: Input, clear = false) {
 }
 
 function notice(msg: Word) {
+  messageText(t(msg))
+}
+function messageText(text:string) {
   clearTimeout(toastTimer)
-  toast.textContent = t(msg)
+  toast.textContent = text
   toast.hidden = false
   toastTimer = window.setTimeout(() => {
     toast.hidden = true
@@ -506,7 +533,9 @@ function draw() {
   field.hidden = hudRoot.hidden = !battle
   titleRoot.hidden = !main
   find('#landscape').hidden = battle
-  if (main) titleRoot.innerHTML = menu.title()
+  const current=()=>!room?campaignContinue(saves.info,saves.loading,saves.problem):''
+  const savePanel=()=>saves.id?campaignPause(saves.info,saves.saving,saves.problem,saves.replacing):''
+  if (main) titleRoot.innerHTML = menu.title(current())
   tools.hidden = battle && !overlay && stage !== 'end' && linked !== 'retrying'
   toolbar()
   let body = ''
@@ -524,8 +553,8 @@ function draw() {
     )
   } else if (overlay === 'library') body=library.menu(stage==='end'?frame?.basin?.teams[side]:undefined)
   else if (overlay === 'help') body = menu.guide()
-  else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset')
-  else if (overlay === 'menu') body = menu.pause(!room, settings, host())
+  else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset',savePanel())
+  else if (overlay === 'menu') body = menu.pause(!room, settings, host(),savePanel())
   else if (stage === 'join') body = menu.joiner(code)
   else if (stage === 'lobby') {
     if (room && linked === 'opening') {
@@ -536,9 +565,9 @@ function draw() {
     } else if (preparing) {
       body = menu.panel('load', '<div class="loader"></div>')
     } else {
-      body = trial && !room ? menu.warLobby(trial) : menu.lobby(
+      body = trial && !room ? menu.warLobby(trial,startsTown(trial)?current():'') : menu.lobby(
         { plan, drill, host: host(), solo: !room, code: room?.code || '', size, growth, ready, linked },
-        settings.auto,
+        settings.auto,current(),
       )
     }
   } else if (stage === 'end' && frame) body = menu.results(frame, side, !room, again, otherAgain, host())
@@ -591,6 +620,7 @@ function rebuildHud() {
     hud.render(frame, room?.ping ?? 0, settings.auto)
     command.update(frame)
     road.update(frame,command.paths?.tracked)
+    mountain.update(frame)
     if(frame.basin?.onslaught)updateOnslaught(hudRoot,frame,toggle=>engineMessage({type:'onslaught',round,toggle}))
   }
 }
@@ -606,7 +636,8 @@ function animate(now: number) {
     const location=office?.takeLocation()
     if(location)world.highlight(location)
     world.locate(office?.locating && active() ? office.marker : undefined)
-    world.paint(
+    if(frame.basin?.journey?.pass?.expedition)mountain.paint(frame,settings.reduced)
+    else world.paint(
       now,
       active() && !frame.basin?.onslaught?.frozen ? controls.snapshot() : neutral(),
       side ? (room?.ping ?? 0) : 0,
@@ -673,7 +704,11 @@ function present(data: ArrayBuffer, reconnect = data) {
     notice('expiredOrder')
   intel.project(f,side)
   if(f.basin?.onslaught)prepareOnslaught(f,frame)
+  const prior=frame?.basin?.journey?.pass,pass=f.basin?.journey?.pass
+  if(pass?.panel!==prior?.panel||!!pass?.expedition!==!!prior?.expedition||
+    pass?.expedition?.outcome!==prior?.expedition?.outcome)controls.reset()
   frame = f
+  mountain.update(f)
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
       if (result === 'expiredOrder' || result === 'badOrder') notice(result)
@@ -696,6 +731,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   sound.frame(f, side)
+  if(!room&&f.outcome===null&&f.tick>=saves.next&&!saves.replacing)void saveKingdom(false)
   if (f.outcome !== null) {
     finalPacket = reconnect
     controls.reset()
@@ -709,13 +745,13 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
 }
 
-function setupWorker() {
-  if (engine) return
-  engine = new Worker(new URL('./game/runner.ts', import.meta.url), { type: 'module' })
-  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply>) => {
+function setupWorker(restored?:Worker) {
+  if (engine&&!restored) return
+  engine = restored??gameWorker()
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply | import('./game/runner').SaveReply>) => {
     if (stage !== 'game') return
     if ('type' in data) {
-      if (data.round !== round || room || !growth) return
+      if (data.type==='campaignData'||data.round !== round || room || !growth) return
       if (data.type === 'works') hud.office?.receipt(data)
       else command.receive(data.result)
       return
@@ -756,7 +792,7 @@ function countdown(ms: number) {
   countdownTimer = window.setTimeout(go, ms)
 }
 
-function run(n: Army, id: number, ms: number, expand: true | undefined) {
+function run(n: Army, id: number, ms: number, expand: true | undefined,restored?:Resumed) {
   if (!world) return
   clearTimeout(endTimer)
   cancelAnimationFrame(loop)
@@ -766,6 +802,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   outbox.reset(id)
   size = n
   growth = expand
+  saves.start(!room&&!!growth&&!drill&&(!trial||startsTown(trial)),restored)
   frame = undefined
   finalPacket = undefined
   overlay = null
@@ -777,6 +814,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   world.reset(side, !size)
   if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
   if(trial==='onslaught')world.zoomBy(.025)
+  else if(startsTown(trial))world.zoomBy(.12)
   else if(trial==='allies')world.zoomBy(.34)
   else if(trial==='skyguard'||trial==='gauntlet')world.zoomBy(.48)
   else if(trial && worldTrial(trial))world.zoomBy(trial==='five'||trial==='sunbird'?.27:trial==='bequest'?.1:-.1)
@@ -784,12 +822,21 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   if(trial && deadTrial(trial))world.zoomBy(trial==='siege'||trial==='black'?.16:.34)
   if(trial && formationTrial(trial))world.zoomBy(trial==='line'||trial==='wings'?.45:.35)
   rebuildHud()
+  if(restored){
+    const {client}=restored.reply
+    Object.assign(intel,client.intel)
+    Object.assign(roadFeed,client.feed)
+    if(client.journal)command.paths?.restore(client.journal)
+  }
   draw()
-  if (host()) {
+  if(restored){
+    setupWorker(restored.worker)
+    engineMessage({type:'sync'})
+  }else if (host()) {
     setupWorker()
     room?.send({ type: 'start', size, growth, round, countdown: ms })
     const bot = defaultPlan()
-    const seed = trial && !room ? (trial==='succession'?903:351) : crypto.getRandomValues(new Uint32Array(1))[0]
+    const seed = !room && (trial || growthPreview) ? (trial==='succession'?903:351) : crypto.getRandomValues(new Uint32Array(1))[0]
     engineMessage({
       type: 'start',
       solo: !room,
@@ -949,6 +996,8 @@ function onLink(status: LinkState, reason?: Reason) {
 }
 
 function closeRound() {
+  mountain.reset()
+  saves.start(false)
   clearTimeout(endTimer)
   clearCountdown()
   cancelAnimationFrame(loop)
@@ -1042,6 +1091,44 @@ async function readyUp() {
   draw()
 }
 
+async function saveKingdom(manual:boolean,leave=false){
+  if(!engine||!frame||room||!saves.id||saves.saving||!manual&&saves.replacing)return
+  const worker=engine
+  const saving=saves.save(worker,frame,trial,{intel,feed:roadFeed,journal:command.paths?.bookmark()},manual)
+  if(overlay&&saves.saving)draw()
+  const done=await saving
+  if(engine!==worker||stage!=='game')return
+  if(done&&leave){home();return}
+  if(done&&manual)overlay='menu'
+  if(overlay)draw()
+  else if(!done&&saves.problem)messageText(saves.problem)
+}
+
+async function continueKingdom(){
+  if(room||openingSave||preparing||saves.loading||!saves.info||(stage!=='lobby'&&stage!=='home'))return
+  openingSave=true
+  const opening=saves.open()
+  draw()
+  const restored=await opening
+  if(!restored){openingSave=false;draw();return}
+  try{
+    await loadWorld()
+    if(room||inMatch()){restored.worker.terminate();return}
+    stop()
+    const {reply}=restored
+    plan=reply.scenario.plans[0]
+    trial=reply.trial
+    drill=undefined
+    nextWorksId=0
+    run(40,reply.round,0,true,restored)
+    if(restored.recovered)messageText(say('Restored the previous save. The newest one could not be read.','最新存档无法读取，已恢复上一份存档。'))
+    else messageText(say('Kingdom restored','王国进度已恢复'))
+  }catch{
+    restored.worker.terminate()
+    fail('graphics')
+  }finally{openingSave=false}
+}
+
 function openMenu() {
   if (!active()) return
   overlay = 'menu'
@@ -1055,6 +1142,7 @@ function resume() {
   draw()
 }
 function escape() {
+  if(saves.manual||openingSave)return
   if(overlay==='library'){
     library.exitMenu()
     overlay=null
@@ -1162,7 +1250,7 @@ window.addEventListener('keydown', () => sound.unlock(), { capture: true })
 document.addEventListener('fullscreenchange', toolbar)
 document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button')
-  if (!el || el.disabled) return
+  if (!el || el.disabled || openingSave || saves.manual) return
   const act = el.dataset.act
   if (decision && !el.closest('#armory,#office,#lineage,#legend-choice,[data-act=pause],[data-atlas=open]') &&
       !(el.dataset.relic === 'skill' && frame?.basin?.teams[side].relic)) return
@@ -1258,6 +1346,7 @@ document.addEventListener('click', (e) => {
     }
     hud.finds?.close()
     if(el.dataset.office==='supply')hud.supply?.toggle()
+    else if(el.dataset.office==='open'&&!decision&&townDeskAvailable())road.towns(false)
     else if(el.dataset.office) hud.office?.press(el.dataset.office)
     return
   }
@@ -1289,6 +1378,13 @@ document.addEventListener('click', (e) => {
     return
   }
   switch (act) {
+    case 'continueKingdom':
+      void continueKingdom()
+      break
+    case 'saveKingdom':
+    case 'saveLeave':
+      void saveKingdom(true,act==='saveLeave')
+      break
     case 'skipTip':
       guidance.skip()
       if (frame) hud.render(frame,room?.ping??0, settings.auto)
@@ -1444,9 +1540,15 @@ function openInvite() {
   }
 }
 window.addEventListener('hashchange', openInvite)
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&stage==='game'&&saves.id&&!saves.replacing&&frame?.tick!==saves.info?.tick)
+    void saveKingdom(false)
+})
+void saves.check().then(()=>{if(!room&&(stage==='home'||stage==='lobby'))draw()})
 const params = new URLSearchParams(location.search)
+const growthPreview = (import.meta.env.DEV || import.meta.env.MODE==='war') && !location.hash && params.get('world')==='growth'
 trial = !location.hash ? chooseTrial(params.get('world')??params.get('heart')??params.get('wealth')??params.get('road')??params.get('army')??params.get('gods')??params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
-if(trial)setup('solo')
+if(trial || growthPreview)setup('solo')
 else {
   draw()
   openInvite()

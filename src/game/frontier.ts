@@ -3,7 +3,10 @@ import type { Basin } from './basin'
 import { TYPES, type Mob, type Owner } from './content'
 import { advanceRule } from './frontierRule'
 import { SETTLEMENTS } from './kingdom'
-import { CAMPS, HERO_HP, MID, TILT, dist2, facing, type Vec } from './model'
+import { growSettlement, settledProsperity } from './campaignTime'
+import { Settlement } from './settlements'
+import { CAMPS, MID, TILT, dist2, facing, type Vec } from './model'
+import { healHero, maxHealth } from './vitals'
 import { wildPlaces } from './wilderness'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
@@ -14,6 +17,9 @@ export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
 export type FrontierTown = Vec & {
   id:number; site:number; wild:number; culture:Culture; owner:Owner
   rank:number; prosperity:number; population:number; danger:boolean
+  life?:import('./settlementTypes').SettlementLife
+  safeSeconds?:number; lastTrade?:number
+  settling?:{from:number;culture:Culture;seconds:number}
   alarm:number; changed:number; built:number; recruits:number; enlisted:number
   arrived:number; source:number; received:FrontierWagon['kind']; visits:number
   quarter?:Culture; founded?:number; origin?:number
@@ -84,6 +90,7 @@ function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:numb
 // Evacuees move between the very same populations that grow and staff towns.
 export class Frontier {
   readonly view:FrontierView
+  readonly settlements:Settlement[]=[]
   horde?:Horde
   roadsfolk?:Roadfolk
   get towns() {return this.view.towns}
@@ -172,7 +179,9 @@ export class Frontier {
         t.prosperity=Math.max(285,t.prosperity)
       }
       if(t.site===0) {
-        t.prosperity=Math.min(167,t.prosperity)
+        // The player should meet an orchard village, even on seeds where
+        // the opening trade simulation would have built a town already.
+        t.prosperity=b.journey?.memory ? Math.max(50,Math.min(85,t.prosperity)) : Math.min(167,t.prosperity)
         delete t.quarter
       }
       t.prosperity=Math.min(SETTLEMENTS[4],t.prosperity)
@@ -199,6 +208,7 @@ export class Frontier {
     this.roadsfolk=new Roadfolk(b,this,flight,length*progress)
     this.horde=new Horde(b)
     this.view.horde=this.horde.view
+    if(b.journey?.memory)for(const t of towns)this.settlements.push(new Settlement(b,t))
   }
 
   private govern(b:Basin,t:FrontierTown) {
@@ -231,7 +241,7 @@ export class Frontier {
     if(!danger || t.population<=6)return
     const open=this.neighbors[t.id].filter(c=>!c.danger && (c.owner===t.owner||c.owner===-1 || (raid && c.owner===0)))
     const shelters=raid?open.filter(c=>!c.orcs):open
-    const haven=shelters.find(c=>c.culture!==t.culture && !c.quarter)??shelters[0]
+    const haven=shelters.find(c=>c.culture!==t.culture && !c.quarter && !c.settling)??shelters[0]
     if(!haven)return
     const load=Math.min(6,Math.floor(t.population/3))
     t.population-=load
@@ -301,8 +311,8 @@ export class Frontier {
     }
     if(!t.sanctuary || t.orcs || t.owner===1 || b.game.tick%150)return
     let healed=false
-    if(h.hp && h.hp<HERO_HP && dist2(h,t)<228**2){
-      h.hp=Math.min(HERO_HP,h.hp+64)
+    if(h.hp && h.hp<maxHealth(h) && dist2(h,t)<228**2){
+      healHero(h,64)
       healed=true
     }
     b.game.army.nearby(t,228,u=>{
@@ -352,6 +362,7 @@ export class Frontier {
         }
         if(!w.load){wagons.splice(i,1);continue}
         if(open||w.cargo==='quiver') {
+          if(b.journey?.memory && open)dest.lastTrade=tick
           this.harvest[dest.id]+=w.load
           if(dest.owner!==-1)b.teams[dest.owner].points+=w.load
         } else {
@@ -361,6 +372,7 @@ export class Frontier {
         }
       } else {
         dest.population+=w.load
+        this.settlements[dest.id]?.arrival(from,w.load,w.kind==='refugees',!!w.flight&&this.roadsfolk?.rescued)
         if(rescue?.helped){
           dest.sanctuary=tick
           b.journey!.stand.emit('mend',dest,dest,dest,0,50,30,178,0)
@@ -377,10 +389,13 @@ export class Frontier {
         }
         if(w.manifest || w.kind==='refugees' && from.culture!==dest.culture)
           b.journey?.guilds.refugees(dest,from,false,w.manifest)
-        if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter) {
-          dest.quarter=from.culture
-          dest.founded=tick
-          dest.origin=from.id
+        if(w.kind==='refugees' && from.culture!==dest.culture && !dest.quarter && !dest.settling) {
+          if(b.journey?.memory)dest.settling={from:from.id,culture:from.culture,seconds:0}
+          else{
+            dest.quarter=from.culture
+            dest.founded=tick
+            dest.origin=from.id
+          }
         }
       }
       if(b.journey){
@@ -419,6 +434,17 @@ export class Frontier {
     const tick=b.game.tick, id=t.id
     const deliveries=this.harvest[id]
     this.harvest[id]=0
+    if(b.journey?.memory){
+      const promoted=growSettlement(t,tick,deliveries)
+      // Site prosperity drives the kingdom's walls and towers. A wealthy
+      // village still has a village skyline until it earns the next rank.
+      if(t.site>=0)b.sites[t.site].prosperity=settledProsperity(t)
+      if(promoted){
+        if(t.owner!==-1)b.award(t.owner,'develop',100+id*5+t.rank)
+        if(t.owner===0)b.journey.report({kind:'townGrowth',town:id,rank:t.rank})
+      }
+      return
+    }
     if(t.population<14+t.rank*12 && ((tick/60+id)%4===0 || deliveries))t.population++
     // A busy crossroads can outgrow a quiet backwater by several ranks.
     // Even an isolated town can prosper once a ruler invests in its safety.
@@ -446,8 +472,18 @@ export class Frontier {
     b.journey?.advance()
     this.traffic(b)
     b.journey?.civilization.mira.ride()
+    this.advanceTowns(b,false)
+  }
+
+  advanceTowns(b: Basin,away:boolean){
+    const {towns}=this.view
     if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)
-    advanceRule(b,towns)
-    b.journey?.banners?.advance()
+    if(away)b.journey!.banners!.drill.advance()
+    else{
+      advanceRule(b,towns)
+      b.journey?.banners?.advance()
+    }
+    b.journey?.stewardService?.advance()
+    if(b.journey?.memory)for(const town of this.settlements)town.advance()
   }
 }

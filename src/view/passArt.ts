@@ -1,0 +1,410 @@
+import type { Vec } from '../game/model'
+import type { Worn } from '../game/treasures'
+import { CLINIC_RADIUS, SITES, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
+import { INFIRMARY } from '../game/passRegion'
+import { canvas, rect, oval, stamp, type Brush, type Pose } from './art'
+import { sprite } from './basinArt'
+import type { Attire } from './livery'
+import { uniform } from './regalia'
+import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
+import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
+import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
+import { drawWild, market } from './passWildArt'
+import { say } from '../i18n'
+export { drawGate, drawPassForge } from './passTerrain'
+
+type View=Vec & {width:number;height:number}
+const tau=Math.PI*2
+const ink='#1b1935'
+const pieces=new Map<string,HTMLCanvasElement>()
+const flashes=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>()
+let landmark:Brush|undefined
+let village:Brush|undefined
+
+function circle(g:Brush,p:Vec,r:number,width:number,color:string,from=0,to=tau){
+  g.beginPath()
+  g.arc(p.x,p.y,r,from,to)
+  g.strokeStyle=color
+  g.lineWidth=width
+  g.stroke()
+}
+
+function bar(g:Brush,u:PassActor,h:number,enemy:boolean,w=28){
+  const x=u.x-w/2, y=u.y-h
+  rect(g,ink,x-1,y-1,w+2,6)
+  rect(g,'#913345',x,y,w,4)
+  rect(g,enemy?'#ff8956':'#43edc8',x,y,Math.ceil(w*u.hp/u.max),4)
+}
+
+function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Attire,worn?:Worn){
+  const enemy='site' in u,hero='weapon' in u
+  const kind=hero?u.weapon:u.kind
+  const phase=Math.floor(t*12+i)%8
+  const pose:Pose=hero&&u.dash?'sprint':hero&&u.guard?'guard':u.swing>5?'cut':u.swing?'follow':
+    u.hurt>=6?'recoil':u.moving?(phase<4?'walk':'stride'):'idle'
+  const outfit=enemy?undefined:team
+  const leader=enemy&&u.marshal,local='local' in u&&u.local
+  const key=[kind,pose,hero,enemy,leader,local,phase,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
+    hero&&outfit?.mastery,hero&&outfit?.plan.armor,hero&&worn?.weapon,hero&&worn?.armor].join('/')
+  let cell=pieces.get(key)
+  if(!cell){
+    const f=canvas(80,80)
+    f.translate(40,60)
+    if(leader)marshal(f,pose,phase,false)
+    if(local)stamp(f,['kkk...','kakk..','kaawk.','kawwak','kaawk.','kakk..','kkk...','kk....','kk....','kk....','kk....'],-10,-23,
+      {k:ink,a:'#30debf',w:'#eaffff'})
+    sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase)
+    if(leader)marshal(f,pose,phase,true)
+    cell=f.canvas
+    if(pieces.size>720)pieces.clear()
+    pieces.set(key,cell)
+  }
+  const x=Math.round(u.x),y=Math.round(u.y)
+  const big=kind==='frostColossus'
+  const scale=big?2.1:hero?2.16:leader?2.02:1.55
+  g.save()
+  g.translate(x,y)
+  g.scale(Math.cos(u.dir)<0?-scale:scale,scale)
+  if(hero||big||leader||'name' in u&&u.name){
+    oval(g,ink,0,0,15,5)
+    oval(g,hero?'#ffd850':enemy?'#ff5137':'#57edff',0,0,14,4)
+    oval(g,'#495571',0,0,12,3)
+  }
+  // Forgeheart can hit an entire formation in one frame. Reuse the
+  // brightened sprite instead of running a canvas filter for each body.
+  if(u.hurt>=7){
+    let bright=flashes.get(cell)
+    if(!bright){
+      const f=canvas(cell.width,cell.height)
+      f.filter='brightness(1.8)'
+      f.drawImage(cell,0,0)
+      bright=f.canvas
+      flashes.set(cell,bright)
+    }
+    cell=bright
+  }
+  g.drawImage(cell,-40,-60)
+  g.restore()
+  if(hero){
+    g.save()
+    g.translate(x,y-74)
+    g.scale(2,2)
+    stamp(g,['###############','.##wwwwwwwww##.','..##yyyyyyy##..','...##yyyyy##...','....##yyy##....','.....##y##.....','......###......'],-7,0,{'#':ink,y:'#ffbf37',w:'#fff49c'})
+    g.restore()
+    if(u.guard)circle(g,{x,y:y-22},35,u.parry?7:4,u.parry?'#fff699':'#45dfff',u.dir-1.4,u.dir+1.4)
+  }else if(!leader&&(enemy&&u.site!=='gate'||u.hp<u.max))bar(g,u,big?86:48,enemy,big?48:25)
+}
+
+function companion(g:Brush,u:PassTroop){
+  const x=Math.round(u.x),y=Math.round(u.y)-63
+  g.font='800 14px Barlow, sans-serif'
+  g.textAlign='center'
+  const width=Math.ceil(g.measureText(u.name!).width)+10
+  rect(g,'#101c3bea',x-width/2,y-10,width,19)
+  g.fillStyle='#8bf8ff'
+  g.fillText(u.name!,x,y+4)
+}
+
+// Forge-welded plates, rivets and a brass lip on a chamfered edge.
+function plate(g:Brush,x:number,y:number,w:number,h:number){
+  for(let i=0;i<h;i++){
+    const d=Math.max(3-i,i-h+4,0)
+    rect(g,ink,x+d,y+i,w-d*2,1)
+    if(i>1&&i<h-2)rect(g,i===2?'#a9b5c5':i<5?'#797996':i<h*.7?'#4a4765':'#31304b',x+d+2,y+i,w-d*2-4,1)
+  }
+  for(const k of [x+3,x+w-5]){
+    rect(g,'#fca54e',k,y+4,2,2)
+    rect(g,'#ad5341',k,y+6,2,1)
+  }
+}
+
+type Stance=Pick<PassBoss,'hp'|'active'|'open'|'enraged'|'dir'|'moving'|'swing'|'hurt'>
+function master(g:Brush,b:Stance,swell:number,t:number){
+  const heat=b.open?'#71fff5':b.enraged?'#ff3641':'#ffa038',white='#ffffc0'
+  const step=b.moving?Math.round(Math.sin(t*10)*3):0
+  oval(g,'#17182c77',0,1,36,10)
+  if(!b.hp){
+    for(let i=0;i<13;i++)plate(g,Math.cos(i*2.2)*36,-4+Math.sin(i)*6,14,9)
+    brazier(g,0,0,t)
+    return
+  }
+  g.save()
+  if(Math.cos(b.dir)<0)g.scale(-1,1)
+  for(const s of [-1,1]){
+    const foot=step*s
+    plate(g,-8+s*12,-19+foot,16,18)
+    plate(g,-9+s*12,-7+foot,19,9)
+    rect(g,'#bc6538',-6+s*12,-3+foot,13,1)
+  }
+  const raise=b.open?5:b.swing?4:swell?-3:Math.round(Math.sin(t*3))
+  g.translate(0,raise)
+  for(const s of [-1,1]){
+    plate(g,-5+s*17,-62,10,25)
+    rect(g,'#f9ac53',s*17-4,-57,8,2)
+    if(b.active)brazier(g,s*17,-62,t)
+  }
+  plate(g,-16,-42,32,31)
+  for(let i=0;i<3;i++)plate(g,-16+i,-29+i*6,32-2*i,8)
+  plate(g,-19,-48,38,24)
+  for(const s of [-1,1]){
+    const lift=s===1?Math.round(swell*9):0
+    plate(g,s*24-7,-38-lift,14,21)
+    plate(g,s*22-12,-48-lift,24,18)
+    rect(g,'#e47831',s*22-10,-35-lift,20,2)
+    for(let i=0;i<3;i++)rect(g,heat,s*22-6+5*i,-41-lift,2,4)
+    for(let i=0;i<13;i++){
+      rect(g,'#ac4d32',s*(4+i),-33-i*.6,2,5)
+      rect(g,'#ffbd58',s*(4+i),-33-i*.6,2,2)
+    }
+  }
+  const core=b.open?12:9
+  oval(g,ink,0,-32,core+2,core+2)
+  oval(g,'#d88b49',0,-32,core,core)
+  oval(g,ink,0,-32,core-2,core-2)
+  oval(g,b.active?heat:'#633442',0,-32,core-4,core-4)
+  if(b.active){
+    glow(g,0,-32,b.open?36:18,heat+'ee')
+    rect(g,white,-1,-core+3-32,3,2*core-6)
+    rect(g,white,-core+4,-33,2*core-7,3)
+  }
+  // Recessed visor underneath the twin horns.
+  plate(g,-11,-61,22,18)
+  for(const s of [-1,1]){
+    for(let i=0;i<12;i++){
+      rect(g,ink,s*(9+i*.6)-2,-51-i,5,1)
+      rect(g,i<6?'#dd803b':'#ffde8c',s*(9+i*.6)-1,-51-i,3,1)
+    }
+    for(let i=0;i<6;i++){
+      rect(g,ink,s*i,-53-i*.44,2,5)
+      rect(g,b.active?heat:'#9f4537',s*i,-52-i*.44,2,2)
+    }
+  }
+  rect(g,ink,-2,-64,5,13)
+  rect(g,'#ffd580',-1,-63,3,11)
+  plate(g,-36,-27,18,17)
+  for(let i=0;i<3;i++)rect(g,'#ccc6b4',-32+i*4,-22,2,7)
+  g.save()
+  g.translate(27,-18-Math.round(swell*11))
+  g.rotate(b.swing?1.59:b.open?1.78:1.08-.98*Math.min(1,swell*1.85))
+  rect(g,ink,-4,-40,8,56)
+  rect(g,'#b2693c',-2,-40,4,56)
+  for(let i=0;i<6;i++)rect(g,'#f3bd59',-3,-26+i*7,6,2)
+  plate(g,-20,-46,40,22)
+  for(const s of [-1,1]){
+    plate(g,s*16-4,-48,8,26)
+    rect(g,'#e07937',s*16-2,-44,4,17)
+    rect(g,heat,s*16-1,-43,2,15)
+  }
+  for(let i=-7;i<=7;i++)rect(g,heat,i,-42+Math.abs(i),1,15-Math.abs(i)*2)
+  if(swell)glow(g,0,-35,18+24*swell,'#ff651bcc')
+  rect(g,white,-1,-39,3,9)
+  g.restore()
+  const hand=-18-Math.round(swell*11)
+  plate(g,19,hand-7,16,14)
+  for(let i=0;i<3;i++)rect(g,'#ccc6b4',24+i*3,hand-2,2,6)
+  if(b.hurt>5)glow(g,0,-32,42,'#fff7c7e8')
+  g.restore()
+}
+
+export function masterPortrait(g:Brush){
+  master(g,{hp:1,active:true,open:0,enraged:false,dir:Math.PI,moving:false,swing:0,hurt:0},.44,5)
+}
+
+function counter(g:Brush,h:PassHero){
+  g.save()
+  g.translate(Math.round(h.x),Math.round(h.y)-97)
+  g.scale(2,2)
+  stamp(g,['.###########.','#ddddddddddd#','#dyyyyyyyyyd#','#dyywyyywyyd#','#dyywyywyyyd#','#dyywywyyyyd#','#dyywwyyyyyd#','.dyywywyyyyd.','..dywyywyyd..','...dwyyywd...','....dyyyd....','.....###.....'],-6,0,{'#':ink,d:'#cc7532',y:'#473648',w:'#fff7ca'})
+  g.restore()
+}
+
+function warning(g:Brush,w:PassWarning,tick:number){
+  const q=(tick-w.at)/(w.impact-w.at),a=w.dir-w.arc/2,b=w.dir+w.arc/2
+  const strike=w.kind==='sweep'||w.kind==='slam'
+  const ready=strike&&w.impact-tick<=14
+  g.beginPath()
+  if(w.kind==='sweep')g.moveTo(w.x,w.y)
+  g.arc(w.x,w.y,w.radius,a,b)
+  g.closePath()
+  g.fillStyle=ready?'#ffcf3977':'#e5253948'
+  g.fill()
+  g.strokeStyle=ready?'#ffef8b':'#a91d32'
+  g.lineWidth=4
+  g.stroke()
+  circle(g,w,w.radius*q,5,ready?'#fffcd2':'#ff6943',a,b)
+  if(!strike){
+    const start=w.source?SITES[w.source]:SITES.boss
+    const u=Math.max(0,(q-.4)/.6)
+    const arc=w.kind==='ballista'?52:132
+    const x=start.x+(w.x-start.x)*u,y=start.y+(w.y-start.y)*u-arc*(1-u)-arc*1.3*Math.sin(u*Math.PI)
+    glow(g,x,y,46,'#ff6316f0')
+    oval(g,'#ed4222',x,y,10,10)
+    oval(g,'#fff08f',x,y,7,7)
+    rect(g,'#a02a38',w.x-12,w.y-2,24,4)
+    rect(g,'#a02a38',w.x-2,w.y-12,4,24)
+  }
+}
+
+function effect(g:Brush,f:PassEffect,tick:number){
+  const q=(tick-f.at)/(f.until-f.at),d=f.radius,dx=f.to.x-f.x,dy=f.to.y-f.y
+  if(f.kind==='nova'||f.kind==='breach'||f.kind==='shell')return forgeEffect(g,f,q)
+  const color=f.enemy?'#ff723f':f.kind==='parry'?'#ffda50':f.kind==='heal'?'#32ffb0':'#89f8ff'
+  g.save()
+  g.globalAlpha=Math.min(1,2-2*q)
+  if(f.kind==='arrow'||f.kind==='dash'){
+    const u=Math.max(0,q-(f.kind==='dash'?.9:.28))
+    g.beginPath()
+    g.moveTo(f.x+u*dx,f.y-21+u*dy)
+    g.lineTo(f.x+q*dx,f.y-21+q*dy)
+    g.lineWidth=f.kind==='dash'?18:4
+    g.strokeStyle=f.kind==='dash'?'#68d7ff8f':f.enemy?'#c22e1a':'#1d5684'
+    g.stroke()
+    g.lineWidth=2
+    g.strokeStyle=color
+    g.stroke()
+  }else if(f.kind==='slash'){
+    const dir=Math.atan2(dy,dx)-.75+1.5*q
+    const p={x:f.x,y:f.y-15}
+    circle(g,p,d,6,color,dir-.72,dir)
+    circle(g,p,d+3,3,'#ffffff',dir-.55,dir)
+  }else{
+    const heal=f.kind==='heal',pos=heal?f.to:f
+    const s=d*Math.sqrt(q)
+    circle(g,pos,s,heal?3:8,color)
+    if(heal){
+      rect(g,'#33df93',pos.x-8,pos.y-21-40*q,16,6)
+      rect(g,'#33df93',pos.x-3,pos.y-26-40*q,6,16)
+    }else{
+      glow(g,pos.x,pos.y,d*.75,color+'af')
+      for(let i=0;i<29;i++){
+        const a=i*tau/29,rad=s*(i%2?.75:1.1)
+        rect(g,i%2?color:'#fffcec',pos.x+Math.cos(a)*rad,pos.y+Math.sin(a)*rad,4,9)
+      }
+    }
+  }
+  g.restore()
+}
+
+export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,worn?:Worn){
+  const {x,y,width,height}=view
+  const visible=(v:Vec,r=170)=>v.x>x-r&&v.x<x+width+r&&v.y>y-r&&v.y<y+height+r
+  // Assemble animated landmarks on a native pixel grid. A scaled canvas
+  // otherwise antialiases every join between two adjacent brick columns.
+  const at=(v:Vec,paint:(pen:Brush)=>void,wide=false)=>{
+    if(!visible(v,wide?430:350))return
+    const pen=wide?(village??=canvas(440,340)):(landmark??=canvas(336,304))
+    const {width:w,height:h}=pen.canvas
+    const base=wide?208:176
+    pen.clearRect(0,0,w,h)
+    pen.save()
+    pen.translate(w/2,base)
+    paint(pen)
+    pen.restore()
+    g.drawImage(pen.canvas,Math.round(v.x)-w,Math.round(v.y)-base*2,w*2,h*2)
+  }
+  g.save()
+  g.imageSmoothingEnabled=false
+  const s=p.siege
+  drawPassGround(g,view,t,!!s,!!p.explore)
+  if(s){
+    if(visible(s.gate,530)){
+      gatehouse(g,s.gate,t)
+      if(s.gate.hp)bar(g,s.gate,143,true,127)
+    }
+    at(SITES.mine,g=>mine(g,t,s.mine))
+    at(SITES.ridge,g=>signal(g,t,s.ridge))
+    if(p.village&&s.started===undefined)at(SITES.line,g=>standard(g,t))
+  }
+  if(p.village&&visible(INFIRMARY,CLINIC_RADIUS)&&
+    (p.hero.hp<p.hero.max||p.troops.some(u=>u.hp&&u.hp<u.max&&visible(u)))){
+    g.save()
+    g.setLineDash([10,7])
+    circle(g,INFIRMARY,CLINIC_RADIUS,3,'#148976b0')
+    g.restore()
+  }
+  at(SITES.camp,g=>camp(g,t))
+  at(SITES.outpost,g=>habitation(g,true,t,p.outpost))
+  at(SITES.ruins,g=>ruins(g,t,p.ruins))
+  at(SITES.bridge,g=>{
+    ballista(g,p,t)
+    if(p.ballista.hp)bar(g,{...p.ballista,x:0,y:0},77,true,55)
+  })
+  at(SITES.pen,g=>pen(g,p,t))
+  at(SITES.village,g=>{
+    frosthaven(g,p,t)
+    market(g,p,t)
+  },true)
+  drawWild(at,p,t)
+  const relief=p.support
+  if(relief&&(relief.crew.length||relief.medicine))at(relief,g=>supply(g,relief,t))
+  for(const u of p.towers)at(u,g=>{
+    if(u.hp&&(s?.ridge||s?.breach!==undefined))return silentTower(g,t)
+    tower(g,t,u.hp,u.hurt)
+    if(u.hp)bar(g,{...u,x:0,y:0},90,true,50)
+  })
+  at(SITES.boss,g=>{
+    for(const i of [-1,1])brazier(g,i*51,-131,t)
+  })
+  if(p.order==='hold'){
+    circle(g,p.hold,154,2,'#347bdc99')
+    circle(g,p.hold,26,3,'#317bce')
+  }
+  for(const q of Object.values(p.orders))if(q.order==='hold'&&visible(q.hold)){
+    circle(g,q.hold,154,2,'#0c57926e')
+    circle(g,q.hold,26,3,'#167fa5')
+  }
+  for(const w of p.warnings)warning(g,w,p.tick)
+  const b=p.boss
+  if(b.active&&b.hp){
+    if(b.open)circle(g,b,76,5,'#5cfff3')
+    else circle(g,b,76,6,'#ffa852',b.dir-1.72,b.dir+1.72)
+  }
+  const crowd=[...p.troops,...p.foes].filter(u=>u.hp&&visible(u)).sort((a,b)=>a.y-b.y)
+  if(relief?.phase==='march')for(const u of relief.crew)if(visible(u)){
+    figure(g,{...u,hp:1,max:1,kills:0,moving:true,hurt:0,swing:0,cooldown:0},t,u.slot,team)
+  }
+  const wind=p.warnings.find(w=>!w.source&&w.kind!=='tower'&&w.kind!=='ballista')
+  const boss=()=>at(b,g=>master(g,b,wind?(p.tick-wind.at)/(wind.impact-wind.at):0,t))
+  const machine=s?.engine
+  const drawEngine=()=>{
+    if(!machine?.hp)return
+    at(machine,g=>engine(g,machine,t))
+    if(machine.hp<machine.max)bar(g,machine,108,false,73)
+  }
+  let placed=false
+  let rolling=!!machine?.hp&&visible(machine)
+  for(const u of crowd){
+    if(!placed&&u.y>b.y){boss();placed=true}
+    if(rolling&&u.y>machine!.y){drawEngine();rolling=false}
+    figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team)
+  }
+  if(!placed)boss()
+  if(rolling)drawEngine()
+  for(const u of crowd)if('slot' in u&&u.name)companion(g,u)
+  for(const u of crowd)if('marshal' in u&&u.marshal){
+    const x=Math.round(u.x),y=Math.round(u.y)-126
+    rect(g,'#30182f',x-38,y,76,22)
+    g.textAlign='center'
+    g.font='900 16px Barlow, sans-serif'
+    g.fillStyle='#ffb56e'
+    g.fillText(say('Skadi','斯卡蒂'),x,y+16)
+    bar(g,u,104,true,76)
+  }
+  if(s?.heart)aura(g,p.hero,s,t)
+  figure(g,p.hero,t,0,team,worn)
+  for(const w of p.warnings){
+    if((w.kind==='sweep'||w.kind==='slam')&&w.impact-p.tick<=14){
+      const dx=p.hero.x-w.x,dy=p.hero.y-w.y
+      if(dx*dx+dy*dy<w.radius*w.radius&&Math.cos(Math.atan2(dy,dx)-w.dir)>=Math.cos(w.arc/2))counter(g,p.hero)
+    }
+  }
+  for(const f of p.effects)effect(g,f,p.tick)
+  // Two depths of windblown snow drifting across the scene.
+  for(let i=0;i<118;i++){
+    const size=i%4?2:4
+    const xx=((i*47.31+t*size*11-x*size*.18)%width+width)%width
+    const yy=((i*133.71+t*size*15-y*size*.18)%height+height)%height
+    rect(g,size===2?'#ffffffc4':'#ffffff9a',x+xx,y+yy,size,size)
+  }
+  g.restore()
+}

@@ -1,12 +1,15 @@
 import { foe, type Frame, type Side } from '../game/model'
 import { t } from '../i18n'
 import { readyJ, rallyWindow } from '../game/mastery'
+import { ADVENTURE_RANKS, canRallyStrike } from '../game/skillRules'
 import { miniFigure } from './basinArt'
 import { join, say } from './insight'
 import {
   bodyHint,
   bodyLock,
   dashEcho,
+  deedCount,
+  nextPerk,
   promotionLine,
   Promotions,
   rankLabel,
@@ -15,9 +18,10 @@ import {
 } from './combatCard'
 
 export const portraitMarkup = `
-  <div class="hero-badge" aria-hidden="true"><span></span><i></i><i></i><i></i></div>
+  <div class="hero-badge" aria-hidden="true"><span></span><i></i><i></i><i></i><i></i></div>
   <div class="identity">
     <div class="myname"><b id="who"></b><strong class="buff"></strong><span id="body-return" hidden></span></div>
+    <div class="deeds" hidden><b></b><span aria-hidden="true"></span></div>
     <div class="next-action"></div>
     <span class="promotion" role="status" aria-atomic="true"></span>
   </div>`
@@ -43,6 +47,9 @@ export class CombatPortrait {
   private name: HTMLElement
   private buff: HTMLElement
   private back: HTMLElement
+  private deeds: HTMLElement
+  private count: HTMLElement
+  private marks: HTMLElement
   private hint: HTMLElement
   private promotion: HTMLElement
 
@@ -54,6 +61,9 @@ export class CombatPortrait {
     this.name = el('#who')
     this.buff = el('.buff')
     this.back = el('#body-return')
+    this.deeds = el('.deeds')
+    this.count = el('.deeds b')
+    this.marks = el('.deeds span')
     this.hint = el('.next-action')
     this.promotion = el('.promotion')
   }
@@ -82,6 +92,22 @@ export class CombatPortrait {
     }
     const mastery = String(h.back ? 0 : team.mastery)
     if (this.strip.dataset.rank !== mastery) this.strip.dataset.rank = mastery
+    const adventure = !!team.adventurer && !h.back
+    if (this.deeds.hidden === adventure) {
+      this.deeds.hidden = !adventure
+      this.strip.toggleAttribute('data-adventurer', adventure)
+    }
+    // Keep this row visible even when a parry or free dash takes the cue line.
+    if (adventure) {
+      const count = deedCount(team)
+      if (this.count.textContent !== count) {
+        write(this.count, count)
+        const goal = ADVENTURE_RANKS[team.mastery] ?? ADVENTURE_RANKS[ADVENTURE_RANKS.length - 1]
+        this.marks.innerHTML = Array.from({ length: goal }, (_, i) =>
+          i < team.renown ? '<i class="earned"></i>' : '<i></i>',
+        ).join('')
+      }
+    }
     const ready = readyJ(h, team, f.tick)
     const fresh = f.round !== this.round || f.tick < this.lastTick || f.tick - this.lastTick >= 90
     if (fresh || h.back) {
@@ -106,7 +132,7 @@ export class CombatPortrait {
               ? say('Rally · No extra hit', '集结一击 · 未追加命中')
               : say('Riposte · No push', '反击 · 未击退')
     }
-    const canRally = !h.back && h.hp > 0 && !h.horn && team.mastery >= 3 && team.horn >= 100
+    const canRally = !h.back && h.hp > 0 && !h.horn && canRallyStrike(team) && team.horn >= 100
     if (canRally && rallyWindow(h, f.armies[foe(me)])) this.opening = f.tick + 13
     const hint = canRally && this.opening > f.tick
     if (this.strip.hasAttribute('data-rally-aim') !== hint) this.strip.toggleAttribute('data-rally-aim', hint)
@@ -148,11 +174,14 @@ export class CombatPortrait {
     const opportunity = hint ? say('R → J · Group in reach', 'R 后轻击 · 前方有多名敌兵') : ''
     const outcome = this.until > f.tick ? this.result : ''
     const again = echo && h.act !== 'stagger' ? say('Space again · Free ', '再按空格 · 免费 ') + timeLeft(echo) : ''
+    const progress = adventure
+      ? join(!!ADVENTURE_RANKS[team.mastery] && say('Next', '下一级'), nextPerk(team))
+      : rankProgress(team)
     write(
       this.hint,
       h.back
         ? bodyHint(h, auto, bodyLock(f, me), exposed)
-        : again || prompt || outcome || opportunity || rankProgress(team),
+        : again || prompt || outcome || opportunity || progress,
     )
     write(this.promotion, promotion ? promotionLine(promotion, team) : '')
   }

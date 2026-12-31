@@ -273,7 +273,7 @@ export const labels = {
   styleSet: ['Q style equipped', 'Q 招式已更换'],
   styleLife: ['Choose again as the commander', '请在统帅回归后重新选择'],
   styleBusy: ['Finish your move before changing Q', '请等动作结束后再更换 Q'],
-  styleLocked: ['Reach commander rank III to change Q', '统帅升到 III 级后可更换 Q'],
+  styleLocked: ['Rank too low to change Q', '等级不足，暂无法更换 Q 招式'],
   styleCombat: ['Leave combat for 5s to change Q', '脱离战斗 5 秒后可更换 Q'],
   needLand: ['Capture a settlement', '夺取聚落'],
   noSquad: ['No squad available', '无可用小队'],

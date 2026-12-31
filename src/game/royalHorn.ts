@@ -1,6 +1,7 @@
 import type { Basin } from './basin'
 import { TYPES } from './content'
-import { dist2, facing, HERO_HP, type Vec } from './model'
+import { dist2, facing, type Vec } from './model'
+import { maxHealth } from './vitals'
 import type { WarTarget } from './war'
 
 // An order draws on real nearby soldiers. It never recalls a squad,
@@ -14,7 +15,7 @@ export function responders(b:Basin,kind:'orcHunter'|'healer'){
 
 const point=({x,y}:Vec)=>({x,y})
 const life=(p:WarTarget)=>'formation'in p?p.serial:'id'in p?p.id:p.life
-const fraction=(p:WarTarget)=>p.hp/('id'in p?p.max:p.kind?TYPES[p.kind].hp:HERO_HP)
+const fraction=(p:WarTarget)=>p.hp/('id'in p?p.max:p.kind?TYPES[p.kind].hp:maxHealth(p))
 
 export type PursuitView={
   at:number; until:number; mark?:Vec

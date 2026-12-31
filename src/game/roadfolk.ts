@@ -155,7 +155,7 @@ export class Roadfolk {
     r.phase='company'
     r.joined=b.game.tick
     f.view.news={at:b.game.tick,type:'escort',name:joined.join(' + '),town:this.flight.to}
-    b.journey!.report({kind:'guards', names:[...joined], gain:16})
+    b.journey!.report({kind:'guards', names:[...joined], gain:b.deeds?0:16})
     b.earn(h,16,'rescue')
     b.game.signal(h,'company')
     return true
@@ -247,6 +247,7 @@ export class Roadfolk {
     }else if(r&&helped&&guards.length){
       r.phase='escort'
       r.names=guards.map(u=>u.name)
+      b.deeds?.achieve('roadRescue',0)
       this.rescued=true
     }else if(helped && guards.length && h.hp && dist2(h,w)<550**2){
       this.rescued=true

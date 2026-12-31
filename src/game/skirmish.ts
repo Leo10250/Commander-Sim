@@ -15,6 +15,7 @@ import {
   splashBuilding,
   splashHero,
   splashTroop,
+  canWhirlwind,
   duelPower,
   SKILLS,
   strikePower,
@@ -23,6 +24,7 @@ import {
 } from './skillRules'
 import { rotateWounded } from './rotation'
 import { clearContact, frontShield, ordinary, pushBack, rallyShape, rallyTarget, readyJ } from './mastery'
+import { healHero } from './vitals'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import {
@@ -767,10 +769,11 @@ export class Skirmish {
   // Resolve once at the actual landing point, after both players have moved.
   dashSlash(h: Fighter) {
     const b = this.b, g = b.game, s = h.side, other = foe(s)
-    const rank = b.teams[s].mastery
-    if (!rank || !h.hp || h.back || h.slot !== -1) return
-    const reach = rank >= 3 ? SKILLS.whirlwindReach : SKILLS.slashReach
-    const power = rank >= 3 ? SKILLS.whirlwindPower : SKILLS.slashPower
+    const team = b.teams[s]
+    if (!team.mastery || !h.hp || h.back || h.slot !== -1) return
+    const whirlwind = canWhirlwind(team)
+    const reach = whirlwind ? SKILLS.whirlwindReach : SKILLS.slashReach
+    const power = whirlwind ? SKILLS.whirlwindPower : SKILLS.slashPower
     g.emit('cleave', s, h, h.dir, reach)
     const inside = (v: Vec) => dist2(h, v) <= reach ** 2 && !this.blocked(h, v, s)
     let contact = false, earned = 0
@@ -1057,7 +1060,7 @@ export class Skirmish {
       // Simultaneous releases may trade. A defeated commander cannot use
       // the later resolution of their own strike to cancel a fatal hit.
       if (skill === 'berserker' && move === 'heavy' && h.hp > 0) {
-        h.hp = Math.min(600, h.hp + SKILLS.rageHeal)
+        healHero(h, SKILLS.rageHeal)
         t.rageUntil = g.tick + SKILLS.rageTime * 60
       }
     }

@@ -1,4 +1,7 @@
 import { TYPES } from '../game/content'
+import { PASS_REACH } from '../game/mountainPass'
+import { LETTER_REACH } from '../game/passLetters'
+import { atCaptainPost } from '../game/stewards'
 import { Council } from './council'
 import { moonAlert } from './moonText'
 import { battleAlert, campaignCard } from './conquestText'
@@ -6,14 +9,18 @@ import { invading } from '../game/rivalCampaign'
 import { capture } from './invasion'
 import { Spotlight } from './roadFeed'
 import { roadFind } from '../game/map'
-import { CAMPS, dist2, HERO_HP, type Frame } from '../game/model'
+import { CAMPS, dist2, type Frame } from '../game/model'
 import { visibility } from '../game/vision'
 import { GREETING_RADIUS } from '../game/roadfolk'
-import { FIELD_HEALTH, REFUGE_RADIUS } from '../game/roadCombat'
+import { REFUGE_RADIUS } from '../game/roadCombat'
+import { fieldHealth, maxHealth } from '../game/vitals'
 import { say } from '../i18n'
 import { miniFigure } from './basinArt'
 import { fieldActions, type FieldAction as Choice } from './fieldActions'
 import { TownDesk } from './townDesk'
+import { nearResidents, residentFocus } from '../game/settlementTypes'
+import { roleName, workName } from './settlementText'
+import { captainTask, hallName } from './stewardText'
 import './townDesk.css'
 import { townName } from './frontierText'
 import { icon } from './icons'
@@ -32,7 +39,7 @@ function pledge(f:Frame):Choice {
   const count=new Set([...j.pledged,p.id]).size
   return {id:'pledge',message,label:reclaim?say('Reclaim ','收复')+town:
       say(`Accept ${town}’s pledge`,`接受${town}的效忠`),
-    detail:first?say('Your first town · Funds a building','首座城镇 · 出资建造首座建筑'):
+    detail:first?say('Funds a building','出资建造首座建筑')+(f.basin!.teams[0].adventurer && !reclaim?say(' · +1 deed',' · +1 功绩'):''):
       say(`Under your banner · ${count} towns`,`归于麾下 · 共 ${count} 座城镇`),
     context:(reclaim?say('Restore the town and its defenses.','恢复城镇与防御设施。'):
       first?say('Raise your flag here. Choose a defense before the orcs return.','在此升旗。兽人来袭前选择一项防御工事。'):
@@ -48,7 +55,52 @@ export function nearby(f:Frame,path?:Tale) {
     const find=roadFind(b,h)
     if (find) local.push({id:'find',label:say('Collect spoils','拾取战利品'),
       pickup:{action:find.kind,target:find.id,raised:0,serial:0}})
+    const halls=j.stewards
+    if(halls && b.frontier!.fellowship?.length){
+      const t=towns.find(t=>(atCaptainPost(h,t,halls.find(q=>q.town===t.id)) ||
+        j.memory?.town===t.id && (atCaptainPost(h,t,j.memory.lodge) || j.memory.districts.some(d=>dist2(h,d)<120**2)))
+        && j.opening!.offers.some(a=>a.town===t.id))
+      if(t){
+        const c=halls.find(q=>q.town===t.id && q.slot!==undefined)
+        const successor=j.memory?.town===t.id && j.memory.successor
+        local.unshift({id:'captain',town:t.id,
+          label:c?say('Captain ','队长 · ')+c.name:successor?say('Visit ','拜访')+successor:say('Appoint a captain','任命队长'),
+          detail:townName(t)+' · '+(c?captainTask(c,j.memory):successor?say('Healing Lodge','疗愈所'):say('Leave a companion in charge','让一名伙伴留守城镇'))})
+      }
+    }
+    const village=towns.find(t=>nearResidents(h,t,halls))
+    if(village?.life && !j.memory?.trial && j.memory){
+      const l=village.life,{resident,work,hall}=residentFocus(village,h,halls)
+      const close=hall?dist2(h,hall)<=150**2:work&&dist2(h,work)<=145**2
+      const visit:Choice={id:'residents',town:village.id,label:say('Talk to ','交谈 · ')+resident.name,
+        detail:townName(village)+' · '+(hall?hallName(hall.gift):work?workName(work.kind):roleName(resident.craft))}
+      // The town desk also offers Captain. Avoid two prompts for one door.
+      const appointment=local.findIndex(a=>a.id==='captain'&&a.town===village.id)
+      if(l.trial||close||l.successionTrial||work&&appointment>=0&&!halls?.some(v=>v.town===village.id)){
+        if(appointment>=0)local.splice(appointment,1)
+        local.unshift(visit)
+      }else if(!village.danger && (work || hall || !local.length&&!b.teams[0].focus))local.push(visit)
+    }
     if (j.ready) local.unshift(pledge(f))
+    if(j.pass&&!j.pass.forge&&dist2(h,j.pass.gate)<=PASS_REACH**2)
+      local.unshift({id:'pass',label:say('Beyond the Mountain Pass','越过山隘'),
+        detail:j.pass.foothold?say('Regroup in Frosthaven','在霜港村集结'):say('Choose who travels with you','选择远征队伍'),message:{type:'pass',order:'prepare',round:f.round}})
+    j.pass?.letters?.forEach((letter,i)=>{
+      if(dist2(h,letter.site)<=LETTER_REACH**2)local.unshift({
+        id:'letter/'+i,label:letter.scene==='watch'?say('Visit the barricade','查看路障'):say('Visit the travelers’ camp','探访旅人营地'),
+        detail:townName(towns[letter.town])+say(' · Letter from ',' · 来信人 ')+letter.name,
+        message:{type:'pass',order:{letter:i},round:f.round}})
+    })
+    const forge=j.pass?.forge
+    if(forge&&towns[forge.town].owner===0&&dist2(h,forge)<145**2){
+      const smith=j.pass?.log?.village
+      local.unshift({id:'forge',label:smith?say('Talk to Tova','与托瓦交谈'):say('Visit the ancient forge','拜访远古锻炉'),
+        detail:townName(towns[forge.town])+say(' · Armored soldiers trained · ',' · 训练重甲兵 · ')+forge.trained,
+        context:(smith?say('“You saved our village. Now my armor will protect yours.” ','“你救了我们的村庄。现在，轮到我用铠甲守护你的家园了。” '):'')+
+          say('Every other regular recruit trains in heavy armor. A perfect guard with K charges your Forgeheart. Strike with J to unleash it.',
+          '每两名普通新兵就有一名成为重甲步兵。按 K 完美格挡为熔炉之心充能，按 J 释放冲击波。'),
+        confirm:say('Back to the road','继续旅程')})
+    }
     if (j.opening!.ready) local.unshift({id:'build',label:say('Choose your first building','选择第一座建筑'),
       detail:townName(towns[j.opening!.town])+say(' pays · Prepare for a raid','出资 · 准备抵御袭击')})
     if (r?.phase==='waiting' && dist2(h,r)<=GREETING_RADIUS**2)
@@ -65,11 +117,12 @@ export function nearby(f:Frame,path?:Tale) {
 
 function recovery(f:Frame){
   const h=f.heroes[0],b=f.basin!,j=b.journey!,id=j.opening!.rest
-  if(!h.hp||h.back||h.slot!==-1||j.founded||h.hp>=HERO_HP)return ''
+  if(!h.hp||h.back||h.slot!==-1||j.founded||h.hp>=maxHealth(h))return ''
   const town=id===undefined?undefined:b.frontier!.towns[id]
   if(town&&dist2(town,h)<=REFUGE_RADIUS**2)return say('Resting in ','正在休养 · ')+townName(town)
-  if(h.hp>FIELD_HEALTH)return ''
-  return say(`Road recovery stops at ${FIELD_HEALTH} HP`,`野外最多恢复至 ${FIELD_HEALTH} 生命`)+
+  const limit=fieldHealth(h)
+  if(h.hp>limit)return ''
+  return say(`Road recovery stops at ${limit} HP`,`野外最多恢复至 ${limit} 生命`)+
     (town?say(' · Rest in ',' · 前往休养 ')+townName(town):'')
 }
 
@@ -163,7 +216,8 @@ export class AdventureHud {
     }else if(local.length) {
       const first=local[0]
       const detail=first.detail
-      put(this.prompt,`<kbd>F</kbd><span>${first.label}${detail?'<small>'+detail+'</small>':''}</span>${local.length>1?'<b>+'+(local.length-1)+'</b>':''}`)
+      const more=local.length>1?'<b>'+local.length+say(' choices',' 项选择')+'</b>':''
+      put(this.prompt,`<kbd>F</kbd><span>${first.label}${detail?'<small>'+detail+'</small>':''}</span>${more}`)
     }
     const army=j.conquest?.invasion
     this.goal.hidden=(!path&&!army) || (j.founded&&!j.conquest)
@@ -191,8 +245,13 @@ export class AdventureHud {
       const kind=u?.kind??(c.gift==='oath'?'knight':c.gift==='volley'?'horseBow':'mage')
       const hp=Math.min(100, Math.ceil(100*(u?.hp??0)/TYPES[kind].hp))
       const wait=Math.max(0,Math.ceil((c.down-f.tick)/60))
-      const bar=wait?`<small>${say('Wounded','受伤')} · ${wait}s</small>`:`<i><em style="width:${hp}%"></em></i>`
-      return `<span>${miniFigure(kind)}<b>${c.name}</b>${bar}</span>`
+      const post=j.stewards?.find(q=>q.slot===c.index && q.state!=='away')
+      const bar=wait?`<small>${say('Wounded','受伤')} · ${wait}s</small>`:
+        post?`<small>${townName(towns[post.town])}</small>`:`<i><em style="width:${hp}%"></em></i>`
+      const effect=!wait && b.teams[0].adventurer && c.cast ? c.gift==='oath'?
+        c.cast.healed?'+'+c.cast.healed+say(' HP',' 生命'):say('Heal','治疗'):
+        (c.gift==='volley'?say('Volley','齐射'):say('Bolt','闪电'))+' ×'+c.cast.targets.length : ''
+      return `<span>${miniFigure(kind)}<b>${c.name}${effect?' <strong>'+effect+'</strong>':''}</b>${bar}</span>`
     }).join(''))
     if(this.hud.classList.contains('directing')) {
       this.nav.hidden=false
@@ -224,13 +283,13 @@ export class AdventureHud {
     if(this.goal.dataset.phase!==key)this.goal.dataset.phase=key
     const blocked=paused||covered||expanded
     const camp=j.conquest && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
-    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army)
+    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army,j.banners?.support)
     const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
     this.hud.classList.toggle('notice-open',covered||expanded||!!note)
     this.report.hidden=!note
     if(note){
       this.report.dataset.tone=note.tone??''
-      this.report.classList.toggle('alarm',covered)
+      this.report.classList.toggle('alarm',covered||event?.kind==='reinforce'&&event.state==='blocked')
       const defend=home&&warning?'<button data-office="protect">'+say('Defend','回防')+'</button>':''
       put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>'+defend)
     }
@@ -276,10 +335,14 @@ export class AdventureHud {
           this.choose(say('Nearby','附近'),say('Choose an action','选择行动'),this.local)
         },choice=>{this.close();this.execute(choice)})
     } else if(action.id==='meet' && r) {
-      const cast=r.names.map(name=>name==='Aldric'?`${miniFigure('knight')} Aldric · ${say('Knight','骑士')}`:
-        `${miniFigure('horseBow')} Mara · ${say('Mounted archer','骑射手')}`).join('')
+      const cast=r.names.map(name=>name==='Aldric'?`${miniFigure('knight')} Aldric · ${say('Knight · Heals wounds','骑士 · 治疗伤员')}`:
+        `${miniFigure('horseBow')} Mara · ${say('Archer · Fires volleys','骑射手 · 齐射')}`).join('')
       this.choose(say('The guards of Redwake','赤帆营的护卫'),say('“You saved our families. Take us back to Redwake and we’ll fight for our home.”','“你救了我们的家人。带我们回赤帆营，我们会为家园而战。”'),
-        [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('+16 renown · 1 Follow · 2 Hold · 3 Charge','+16 声望 · 1 跟随 · 2 坚守 · 3 冲锋')}],cast)
+        [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}],cast)
+    } else if(action.id==='residents') {
+      this.towns(false,action.town,'residents')
+    } else if(action.id==='captain') {
+      this.towns(false,action.town,'captain')
     } else if(action.id==='build'||action.id==='stock') {
       this.towns(false,action.town??o.town,action.id==='stock')
     } else if(action.confirm) {
@@ -290,7 +353,7 @@ export class AdventureHud {
     }
   }
 
-  towns(fromCommand:boolean,town?:number,workshop=false){
+  towns(fromCommand:boolean,town?:number,workshop:boolean|'captain'|'residents'=false){
     if(!this.f || (!this.open&&!this.pause(true)))return
     this.open=true
     this.returnToCommand=fromCommand
@@ -299,6 +362,12 @@ export class AdventureHud {
     this.menu.classList.remove('road-warning')
     this.desk=new TownDesk(this.menu,this.f,action=>{
       if(!action)return this.back()
+      // Field orders must reach the simulation while the desk is paused.
+      if(action.message?.type==='field'){
+        this.execute(action)
+        this.close()
+        return
+      }
       this.close()
       this.execute(action)
     },town,workshop)
@@ -337,16 +406,19 @@ export class AdventureHud {
     const context=this.menu.querySelector<HTMLElement>('.road-context')!
     context.hidden=this.options.length===1 || !choice.context
     context.textContent=choice.context??''
-    const next=choice.id==='meet'||choice.id==='build'||choice.id==='stock'||choice.id==='council'||(choice.warning&&this.options.length>1)
+    const next=this.opensDetail(choice)
     context.classList.toggle('danger',!!choice.warning)
     const action=next?say('Continue','继续'):choice.confirm??(
       this.options.length===1?choice.label:say('Confirm','确认'))
     this.menu.querySelector('[data-road="confirm"]')!.innerHTML='<kbd>F</kbd>'+action
   }
 
+  private opensDetail(choice:Choice){
+    return ['meet','build','stock','council','captain','residents'].includes(choice.id)||((choice.id==='forge'||choice.warning)&&this.options.length>1)
+  }
   private confirm(){
     const choice=this.options[this.index]
-    if(choice.id==='meet'||choice.id==='build'||choice.id==='stock'||choice.id==='council'||(choice.warning && this.options.length>1)){
+    if(this.opensDetail(choice)){
       this.previous={options:this.options,index:this.index}
       this.present(choice)
     }

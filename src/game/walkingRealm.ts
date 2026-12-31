@@ -9,7 +9,8 @@ import { aroundAllies, contain, waypoint } from './map'
 import { ground } from './raids'
 import { contact } from './rampart'
 import { wildPlaces } from './wilderness'
-import { Button, CAMPS, FIELD, HERO_HP, MID, clamp, dist2, facing, type Fighter, type Input, type Vec } from './model'
+import { Button, CAMPS, FIELD, MID, clamp, dist2, facing, type Fighter, type Input, type Vec } from './model'
+import { healHero, maxHealth } from './vitals'
 
 type Shelter = {
   from:number; town:number; people:number; at:number; helped:number
@@ -362,7 +363,7 @@ export class WalkingRealm {
         j.grove.cover(u)
         this.cue('mend',v,u,0,35,24)
       },0)
-      this.h.hp=Math.min(HERO_HP,this.h.hp+31*n)
+      healHero(this.h,31*n)
       for(const p of hands)p.hp=TYPES[p.kind].hp
     }else if(v.culture==='forge'){
       v.hp=Math.min(v.max,v.hp+94*n)
@@ -583,7 +584,7 @@ export class WalkingRealm {
           this.cue('mend',v,hurt,0,30,24,1)
           if(v.culture==='orchard')b.journey!.grove.cover(hurt)
         }
-        if(v.culture==='orchard' && this.h.hp && !this.h.back && dist2(this.h,v)<188**2)this.h.hp=Math.min(this.h.hp+17,HERO_HP)
+        if(v.culture==='orchard' && this.h.hp && !this.h.back && dist2(this.h,v)<188**2)healHero(this.h,17)
       }
       if(v.culture==='spirit'){
         const u=b.journey!.unliving
@@ -648,10 +649,10 @@ export class WalkingRealm {
       const t=this.b.frontier!.towns[p.town]
       if(!this.haven(t))continue
       const near=v.hp && v.ally && dist2(t,v)<209**2
-      const heal=h.hp && !h.back && h.hp<HERO_HP && dist2(t,h)<175**2
+      const heal=h.hp && !h.back && h.hp<maxHealth(h) && dist2(t,h)<175**2
       const repair=near && (v.hp<v.max || v.arms.some(n=>n<armHP))
       if(!heal && !repair)continue
-      if(heal)h.hp=Math.min(HERO_HP,h.hp+40)
+      if(heal)healHero(h,40)
       if(repair){
         v.hp=Math.min(v.max,v.hp+145)
         const i=v.arms[0]<v.arms[1]?0:1

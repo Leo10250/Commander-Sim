@@ -231,6 +231,14 @@ export class Navigation {
   private wild?: Routes
   private groundKey = ''
   constructor(private v: Terrain) {}
+  // Path fields are demand-built from the terrain, fortifications and
+  // breaches. Avoid reusing a field from the opening layout on resume.
+  resetAfterLoad() {
+    this.old = this.groundKey = ''
+    this.routes = []
+    this.wild = undefined
+    this.refresh()
+  }
   refresh() {
     let sig = this.v.freeze ? 'i' : 'r',
       active = false

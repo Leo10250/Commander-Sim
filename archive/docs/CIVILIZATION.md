@@ -1,6 +1,6 @@
 # Civilization & Expansion · The expedition home
 
-**Decision record and next playable specification** · [简体中文](CIVILIZATION.zh-CN.md) · [Plan and order of authority](CIVILIZATION-PLAN.md) · [UI](CIVILIZATION-UI.md) · [Evidence](CIVILIZATION-REFERENCES.md) · [Tests](CIVILIZATION-TESTS.md). Proposed for the next development session. No CE feature has shipped. “Trial” means measure before adoption. [Current rules](../MULTIPLAYER.md) continue unless changed explicitly.
+**Archived design specification** · [简体中文](CIVILIZATION.zh-CN.md) · [UI](CIVILIZATION-UI.md) · [Evidence](CIVILIZATION-REFERENCES.md) · [Tests](CIVILIZATION-TESTS.md). This document records the original proposal. [Match rules at the time](../MULTIPLAYER.md) provide context.
 
 ## The bet
 

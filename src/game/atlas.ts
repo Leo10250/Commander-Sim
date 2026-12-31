@@ -40,13 +40,16 @@ export const crossingWidth = (y: number) =>
 // Independent streams: adding detail to a forest can't change the economy,
 // the location of an enemy's camp or the sequence of world events.
 export function stream(seed: number) {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
+  // Keep the cursor on the callable itself. Long-lived streams such as
+  // caravan travel must resume on the next roll, even between encounters.
+  function roll() {
+    const state = roll.state = (roll.state + 0x6d2b79f5) | 0
     let t = Math.imul(state ^ (state >>> 15), state | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+  roll.state = seed >>> 0
+  return roll
 }
 
 const cell = 12, cols = Math.ceil(FIELD.width / cell), rows = Math.ceil(FIELD.height / cell)

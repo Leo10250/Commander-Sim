@@ -1,8 +1,8 @@
 # 文明建设与领土扩张 · 远征归来
 
-**设计取舍与下一版玩法规范** · [English](CIVILIZATION.md) · [实施计划与文档优先级](CIVILIZATION-PLAN.md) · [交互设计](CIVILIZATION-UI.zh-CN.md) · [调研依据](CIVILIZATION-REFERENCES.md) · [验证计划](CIVILIZATION-TESTS.zh-CN.md)
+**旧版设计取舍与玩法规范** · [English](CIVILIZATION.md) · [交互设计](CIVILIZATION-UI.zh-CN.md) · [调研依据](CIVILIZATION-REFERENCES.md) · [验证计划](CIVILIZATION-TESTS.zh-CN.md)
 
-本文是下一阶段的开发提案。CE 功能均未上线。标为“试验”的方案须经实测后再决定是否采用。未明确变更的部分沿用[现行规则](../MULTIPLAYER.zh-CN.md)。
+本文记录了当时的设计提案。背景资料见[当时的对战规则](../MULTIPLAYER.zh-CN.md)。
 
 ## 核心设想
 

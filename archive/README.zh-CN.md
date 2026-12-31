@@ -1,12 +1,12 @@
 # 军团统帅 · 历史资料
 
-本目录保存旧版指南、计划和试玩记录。请参阅[当前项目说明](../README.zh-CN.md)了解新的方向。
+本目录保存旧版指南和试玩记录。请参阅[当前项目说明](../README.zh-CN.md)了解当前版本，或查看[战役路线图](../CAMPAIGN.md)了解后续方向。
 
 ## 桤木谷地之战
 
 **[试玩「成长与探索」v1](https://leo10250.github.io/Commander-Sim/progression-v1/)** · [English](README.md) · [试玩报告](docs/RESULTS.zh-CN.md) · [旧版谷地](https://leo10250.github.io/Commander-Sim/alder-basin/) · [最初演示版](https://leo10250.github.io/Commander-Sim/)
 
-> **当前版本**为「成长与探索」v1。下文只介绍现有玩法。[文明与扩张](docs/CIVILIZATION.zh-CN.md)与[实施计划](docs/CIVILIZATION-PLAN.md)属于下一阶段，尚未发布。现版按 B 分别维修，O 切换自动攻击，F 互动。
+> **「成长与探索」v1 历史指南。** 该版本早于[文明与扩张](docs/CIVILIZATION.zh-CN.md)。按 B 分别维修，O 切换自动攻击，F 互动。
 
 你操控的是金色标记下的战士。带兵夺村、发展文明、保住兵源，再率地面部队杀进敌方主营。可与朋友在线对战或单人挑战电脑。
 
@@ -108,4 +108,4 @@ GitHub Pages 使用 `gh-pages` 分支的根目录。Vite 使用相对路径，�
 
 房主通过 Web Worker 每秒更新战斗 60 次、步兵 30 次，每秒最多发送 30 次战况快照，军团战每个士兵位置占 10 字节，另有全局战况数据。渲染器使用原创像素图集批量绘制角色，攻击预警单独绘制。标题插画使用 OpenAI 图像生成工具为本游戏创作。角色、地形和音效由客户端生成。字体与库的许可文本见发布文件中的 `THIRD-PARTY-NOTICES.txt`。
 
-[对战规则](MULTIPLAYER.zh-CN.md) · [平衡与验收](docs/RESULTS.zh-CN.md) · [实施记录](docs/IMPLEMENTATION.md) · [待办](BACKLOG.zh-CN.md)
+[对战规则](MULTIPLAYER.zh-CN.md) · [平衡与验收](docs/RESULTS.zh-CN.md) · [实施记录](docs/IMPLEMENTATION.md)

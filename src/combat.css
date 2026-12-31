@@ -91,13 +91,23 @@
   height: 4px;
   background: #50657d;
 }
+#hud .fighter:not([data-adventurer]) .hero-badge i:last-child {
+  display: none;
+}
+#hud .fighter[data-adventurer] .hero-badge {
+  grid-template-columns: repeat(4, 1fr);
+}
+#hud .fighter[data-adventurer] .hero-badge i {
+  width: min(5px, 78%);
+}
 #hud .hero-badge.waiting img {
   filter: grayscale(1);
   opacity: 0.55;
 }
 #hud .fighter:not([data-rank='0']) .hero-badge i:first-of-type,
 #hud .fighter:is([data-rank='2'], [data-rank='3']) .hero-badge i:nth-of-type(2),
-#hud .fighter[data-rank='3'] .hero-badge i {
+#hud .fighter[data-rank='3'] .hero-badge i:not(:last-child),
+#hud .fighter[data-rank='4'] .hero-badge i {
   background: #ffda71;
   border-top: 1px solid #fff6bd;
 }
@@ -119,6 +129,82 @@
 }
 #hud .fighter .meter i {
   background: color-mix(in srgb, var(--team) 58%, #081832);
+}
+
+/* A mark for each deed up to the next promotion. Combat prompts can replace
+   the hint below this row without hiding the player's progress. */
+#hud .fighter .deeds {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffda79;
+  white-space: nowrap;
+}
+#hud .fighter .deeds span {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+}
+#hud .fighter .deeds i {
+  flex: 1;
+  height: 6px;
+  box-shadow: inset 0 1px #70849b, 0 1px #061026;
+  background: #364d65;
+}
+#hud .fighter .deeds .earned {
+  box-shadow: inset 0 1px #fff2b3, inset 0 -1px #cb8233;
+  background: #ffcc5b;
+}
+#hud .fighter .player[data-vitals] .resource {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+#hud .fighter .player[data-vitals] .meter {
+  width: calc(100% * var(--capacity));
+  min-width: 4.25em;
+  height: 1.4em;
+  display: grid;
+  place-items: center;
+  border-color: #061026;
+  background: #081320;
+}
+#hud .fighter .player[data-vitals] .meter i {
+  background-color: color-mix(in srgb, var(--team) 78%, #081832);
+}
+#hud .fighter .player[data-vitals] .meter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(to right, transparent calc(100% - 1px), #061026a8 0) 0 0 / calc(100% / var(--segments)) 100%;
+}
+#hud .fighter .player[data-vitals] .meter b {
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+}
+#hud .fighter[data-adventurer]:not([data-promotion='0']) .player[data-vitals] .health .meter,
+#hud .fighter[data-adventurer][data-promotion='2'] .player[data-vitals] .energy .meter {
+  outline: 1px solid #ffdb78;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #hud .fighter .player[data-vitals] .meter {
+    transition: width 600ms cubic-bezier(.25, .7, .2, 1);
+  }
+  #hud .fighter[data-adventurer]:not([data-promotion='0']) .player[data-vitals] .health .meter::after,
+  #hud .fighter[data-adventurer][data-promotion='2'] .player[data-vitals] .energy .meter::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    width: calc(100% / var(--segments));
+    height: 100%;
+    background: #fff2a6;
+    animation: new-segment 1.5s ease-out forwards;
+  }
+}
+@keyframes new-segment {
+  0%, 35% { opacity: .9 }
+  100% { opacity: 0 }
 }
 
 #hud .fighter .skill[data-skill] {
@@ -161,7 +247,10 @@
 #hud .fighter:not([data-promotion='0']) .hero-badge,
 #hud .fighter[data-promotion='1'] [data-skill='attack'],
 #hud .fighter[data-promotion='2'] .health .meter,
-#hud .fighter[data-promotion='3'] :is([data-skill='bash'], [data-skill='rush']) {
+#hud .fighter:not([data-adventurer])[data-promotion='3'] :is([data-skill='bash'], [data-skill='rush']),
+#hud .fighter[data-adventurer]:is([data-promotion='1'], [data-promotion='3'], [data-promotion='4']) [data-skill='dash'],
+#hud .fighter[data-adventurer][data-promotion='3'] [data-skill='bash'],
+#hud .fighter[data-adventurer][data-promotion='4'] [data-skill='horn'] {
   border-color: #ffdb78;
   box-shadow:
     inset 0 0 0 1px #f3bc5c,
@@ -292,5 +381,8 @@
   #hud.basin-hud .fighter .player {
     grid-template-columns: 29px minmax(0, 1fr) 30%;
     column-gap: 4px;
+  }
+  #hud.basin-hud .fighter[data-adventurer] .player {
+    grid-template-columns: 29px minmax(0, 1fr) 35%;
   }
 }

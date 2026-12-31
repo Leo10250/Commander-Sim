@@ -1,6 +1,23 @@
-import { clamp, dist2, STEP, type Frame, type Unit, type Vec } from '../game/model'
+import { clamp, dist2, STEP, SIDES, type Fighter, type Frame, type Unit, type Vec } from '../game/model'
 
 type Segment = { from: Vec; to: Vec; started: number; tick: number; duration: number; traveled?:number }
+
+// Worker deliveries straddle display frames. Keep the expected tick cadence
+// through ordinary delivery jitter, but re-anchor on a pause or a new round.
+export function sampleTime(previous: number, ticks: number, arrived: number) {
+  const due = previous + ticks * STEP * 1000
+  if (ticks <= 0 || ticks > 12 || Math.abs(arrived-due) > 45) return arrived
+  return due + (arrived-due) * .125
+}
+
+// Integrate the spring's exponential response over a moving target. Treating
+// the rider as stationary at the end of each frame changes the gap between
+// rider and camera every time a display frame takes a little longer.
+export function followAxis(camera:number, target:number, travel:number, seconds:number) {
+  if (seconds <= 0) return camera
+  const t = 11*seconds, ease = -Math.expm1(-t)
+  return camera + (target-camera)*ease - travel*(ease/t + ease - 1)
+}
 
 // Distance along the visible road, including bends and the return trip.
 // A cart that stops or turns in place mustn't keep rolling or play its
@@ -26,7 +43,8 @@ function sample(p: Vec, leg: Segment, now: number) {
 
 // The army atlas and the overlays above a recruited companion must use
 // exactly the same feet, including on the first frame after a revive.
-export function soldierPosition(u: Unit, before: Unit | undefined, alpha: number): Vec {
+type Actor = Vec & {hp:number}
+export function soldierPosition(u: Actor, before: Actor | undefined, alpha: number): Vec {
   if (!before?.hp || !u.hp || dist2(before, u) >= 100 ** 2) return u
   return { x: before.x + (u.x - before.x) * alpha, y: before.y + (u.y - before.y) * alpha }
 }
@@ -37,22 +55,38 @@ export function soldierPosition(u: Unit, before: Unit | undefined, alpha: number
 export class FrontierMotion {
   private tracks = new Map<number | string, Segment>()
   private moving: { body: Vec; leg: Segment }[] = []
-  private companions: { body: Unit; unit: Unit; before?: Unit }[] = []
+  private soldiers: { body: Unit; unit: Unit; before: Unit }[] = []
   private view?: Frame
 
   accept(f: Frame, previous: Frame | undefined, now: number) {
     const v = f.basin, j = v?.journey, world = v?.frontier
-    this.moving.length = this.companions.length = 0
+    this.moving.length = this.soldiers.length = 0
     this.view = undefined
+    const continuous = previous && previous.round === f.round && previous.basin?.worldSeed === v?.worldSeed &&
+      f.tick >= previous.tick && f.tick - previous.tick <= 12
+    // Keep all troop overlays, including selection rings, on the same
+    // interpolated feet as the atlas. Diving actors have their own path.
+    const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
+    if (continuous && f.outcome === null) for (const s of SIDES) {
+      const dives = v?.zones.filter(z=>z.kind==='dive' && z.owner===s)
+      for (let i = 0; i < f.armies[s].length; i++) {
+        const unit = f.armies[s][i], before = previous.armies[s][i]
+        if (!unit.hp || !before?.hp || unit.x === before.x && unit.y === before.y) continue
+        if (dives?.some(z=>z.source===i) || unit.kind === 'dragon' &&
+          previous.basin?.zones.some(z=>z.kind==='dive' && z.owner===s && z.source===i)) continue
+        if (armies[s] === f.armies[s]) armies[s] = f.armies[s].slice()
+        const body = armies[s][i] = { ...unit }
+        this.soldiers.push({body, unit, before})
+      }
+    }
     if (!j || !world || f.outcome !== null) {
+      if (this.soldiers.length) this.view = {...f, armies}
       this.tracks.clear()
       return
     }
-    const continuous = previous && previous.round === f.round && previous.basin?.worldSeed === v.worldSeed &&
-      f.tick >= previous.tick && f.tick - previous.tick <= 12
     const last = continuous ? this.tracks : undefined
     this.tracks = new Map()
-    const follow = <T extends Vec>(id: number | string, p: T, cart=false): T => {
+    const follow = <T extends Vec>(id: number | string, p: T, cart=false,maxTicks=6): T => {
       let leg = last?.get(id)
       const landing = typeof id === 'number' && previous?.basin?.zones.some(z=>z.kind==='dive' && z.source===-id-2)
       if (!leg || landing || dist2(leg.to, p) >= 100 ** 2) {
@@ -62,7 +96,7 @@ export class FrontierMotion {
         sample(from, leg, now)
         // Ordinary creatures can also be present. Their positions change
         // every two ticks, so don't delay them by a full frontier step.
-        const ticks = clamp(f.tick - leg.tick, 2, 6)
+        const ticks = clamp(f.tick - leg.tick, 2, maxTicks)
         const traveled=cart?(leg.traveled??0)-Math.sqrt(dist2(leg.to,from))+Math.sqrt(dist2(from,p)):undefined
         leg = { from, to: p, started: now, tick: f.tick, duration: ticks * STEP * 1000, traveled }
       }
@@ -82,7 +116,7 @@ export class FrontierMotion {
       frontier.horde = { ...world.horde, packs }
     }
     const dragon = { ...j.dragon }
-    if (dragon.ally) dragon.ally = follow('Ember', dragon.ally)
+    if (dragon.ally) dragon.ally = dragon.mounted ? {...dragon.ally} : follow('Ember', dragon.ally)
     if (dragon.warden) dragon.warden = follow('Vesper',dragon.warden)
     const regalia = { ...j.regalia }
     if (regalia.rivalPosition && regalia.holder !== 'rival')
@@ -96,7 +130,7 @@ export class FrontierMotion {
     const envoy = j.envoy && follow('envoy'+j.envoy.from, j.envoy)
     const militia=j.militia?.map(m=>follow(m.id,m))
     const afterlife=j.afterlife && {...j.afterlife, allies:j.afterlife.allies.map(m=>follow('dead'+m.id,m))}
-    const walking=j.walking && follow('city',j.walking)
+    const walking=j.walking && (j.walking.aboard ? {...j.walking} : follow('city',j.walking))
     const harvest=j.harvest&&{...j.harvest,machines:j.harvest.machines.map(m=>follow('hardware'+m.id,m))}
     const road=j.road&&{...j.road,bells:j.road.bells?.map(h=>h.runner?
       {...h,runner:follow('runner/'+h.bridge,h.runner)}:h)}
@@ -124,25 +158,13 @@ export class FrontierMotion {
       ...p,
       escort:p.escort.map((r,i)=>follow('rider/'+p.name+'/'+i,r)),
     })) }
-    const journey = { ...j, heart, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora, wealth, wanderers, road }
-    const armies: Frame['armies'] = [f.armies[0], f.armies[1]]
-    if (frontier.fellowship?.length) {
-      armies[0] = f.armies[0].slice()
-      for (const { index } of frontier.fellowship) {
-        const unit = f.armies[0][index]
-        if (!unit?.hp) continue
-        const body = armies[0][index] = { ...unit }
-        this.companions.push({ body, unit, before: continuous ? previous.armies[0][index] : undefined })
-      }
-    }
-    for(const k of diaspora?.members??[]){
-      if(k.side===undefined || k.soldier===undefined)continue
-      const s=k.side,i=k.soldier,unit=f.armies[s][i]
-      if(!unit?.hp||armies[s][i]!==unit)continue
-      if(armies[s]===f.armies[s])armies[s]=f.armies[s].slice()
-      const body=armies[s][i]={...unit}
-      this.companions.push({body,unit,before:continuous?previous.armies[s][i]:undefined})
-    }
+    const memory=j.memory?.cart?{...j.memory,cart:follow('relief/'+j.memory.cart.start,j.memory.cart,true)}:j.memory
+    // A road report samples the obstruction once a second. Ease its marker
+    // independently without moving the destination of a patrol order.
+    const support=j.banners?.support
+    const banners=j.banners?.mode&&support?.blocks.length?{...j.banners,support:{...support,
+      blocks:support.blocks.map(b=>follow('block/'+b.town,b,false,18))}}:j.banners
+    const journey = { ...j, heart, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora, wealth, wanderers, road, memory, banners }
     this.view = { ...f, armies, basin: { ...v, frontier, creatures, journey } }
   }
 
@@ -151,15 +173,27 @@ export class FrontierMotion {
     return leg && leg.from !== leg.to && tick - leg.tick <= 6
   }
 
-  draw(f: Frame, now: number, alpha: number) {
+  draw(f: Frame, now: number, alpha: number, rider: Fighter = f.heroes[0]) {
     if (!this.view) return f
+    // A controlled mount shares the rider's predicted origin. Independent
+    // interpolation would put the dragon's muzzle a packet behind its body.
+    const j = this.view.basin?.journey === f.basin?.journey ? undefined : this.view.basin?.journey
+    if (j?.dragon.mounted && j.dragon.ally) {
+      j.dragon.ally.x = rider.x
+      j.dragon.ally.y = rider.y
+      j.dragon.ally.dir = rider.dir
+    }
+    if (j?.walking?.aboard) {
+      j.walking.x = rider.x
+      j.walking.y = rider.y
+    }
     for (const { body, leg } of this.moving) {
       sample(body, leg, now)
       if(now<leg.started+leg.duration)
         headings.set(body,Math.atan2(leg.to.y-leg.from.y,leg.to.x-leg.from.x))
       else headings.delete(body)
     }
-    for (const { body, unit, before } of this.companions) {
+    for (const { body, unit, before } of this.soldiers) {
       const p = soldierPosition(unit, before, alpha)
       body.x = p.x
       body.y = p.y

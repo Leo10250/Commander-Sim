@@ -1,4 +1,4 @@
-import type { Kind, RenownSource } from './content'
+import type { DeedSource, Kind, RenownSource } from './content'
 import type { Craft, Hybrid } from './diaspora'
 import type { ProjectKind } from './opening'
 import type { Find } from './treasures'
@@ -7,6 +7,12 @@ import type { Good } from './wealth'
 // Store outcomes when they happen, before the next action can overwrite a
 // merchant's news or an ally changes assignment. Localize only at display time.
 export type RoadEvent =
+  | {kind:'passSighted'}
+  | {kind:'pass';result:'won'|'lost'|'retreat'|'forge';town?:number;count:number;losses:number}
+  | {kind:'townGrowth';town:number;rank:number}
+  | import('./townMemory').MemoryReport
+  | import('./settlementTypes').SettlementReport
+  | import('./stewards').CaptainReport
   | import('./walkingRealm').CitadelEvent
   | import('./bloodMoon').MoonReport
   | import('./conquest').WarReport
@@ -16,7 +22,8 @@ export type RoadEvent =
   | {kind:'ally'; name:string}
   | {kind:'missed'|'crown'|'changed'}
   | {kind:'horn'; crown:boolean}
-  | {kind:'promotion'; rank:number; source:RenownSource; gain:number}
+  | {kind:'promotion'; rank:number; source:RenownSource; gain:number; deeds?:number}
+  | {kind:'milestone'; source:DeedSource; total:number}
   | {kind:'contract'; name:string; town:number; cargo:Good}
   | {kind:'ambush'; town:number; count:number; name:string}
   | {kind:'escort'; name:string; town:number; price:number; renown:number; closed:boolean; gift?:Find; equipped:boolean; banked:boolean}
@@ -25,6 +32,8 @@ export type RoadEvent =
   | {kind:'volunteer'; town:number; role:Kind; squad:number}
   | {kind:'levy'; town:number; role:Kind; squad:number}
   | {kind:'muster'; town:number; state:'ready'|'trained'|'arrived'|'army'; count:number; captain?:string; flag:boolean}
+  | {kind:'reinforce';state:'march'|'joined'|'blocked'|'patrol'|'clear'|'lost';town:number;count:number;
+      units:Partial<Record<Kind,number>>;flag?:boolean;healed?:number;teacher?:string;medicine?:boolean;patrol?:boolean;losses?:number}
   | {kind:'build'; town:number; project:ProjectKind}
   | {kind:'works'; town:number; project:ProjectKind; cost:Good; state:'started'|'ready'|'supplied'|'paused'|'resumed'; from?:number}
   | {kind:'shipment'; town:number; from:number; cargo:Good; state:'sent'|'returned'|'lost'|'delivered'; role?:Hybrid}
@@ -41,4 +50,4 @@ export type RoadEvent =
   | {kind:'pursuit'; hunters:number; state:'waiting'|'marked'|'slain'|'expired'}
   | {kind:'recovery'; medics:number; patients:number; healed:number; shields:number}
 
-export type RoadRecord = RoadEvent & {id:number; at:number}
+export type RoadRecord = RoadEvent & {id:number; at:number; credit?:number}

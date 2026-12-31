@@ -52,27 +52,32 @@ export function skyMotions(f:Frame,tick:number,quiet:boolean,existing?:Map<numbe
   return result
 }
 
-export function dragonPose(f:Frame,source:number,quiet:boolean){
+export function dragonPose(f:Frame,source:number,quiet:boolean,visualTick=f.tick){
   const j=f.basin!.journey!,v=j.dragon
   const friendly=source===-1, mounted=friendly && !!v.mounted
   const c=j.skyCues?.find(q=>q.source===source && f.tick<q.at+q.wind+q.live &&
     ['strafe','snatch','rescue','fall','sweep','stagger','tail'].includes(q.kind))
-  const {lift,tilt}=c?bank(c,f.tick,quiet):{lift:0,tilt:0}
+  const {lift,tilt}=c?bank(c,visualTick,quiet):{lift:0,tilt:0}
   const young=friendly&&v.stage==='hatched'
   const resting=friendly&&!mounted&&!c&&!!j.heart?.dragons.guest
-  const elapsed=f.tick-v.changed
+  const elapsed=visualTick-v.changed
   const hatch=young&&!quiet?clamp((elapsed-7)/23,0,1):1
   const scale=friendly?(young?.31+.41*hatch+.61*v.growth:mounted?1.91:1.59):2.08
   const beat=young?2:mounted?3:4
-  const frame=resting?6:quiet?0:Math.floor(f.tick/beat)%12
-  const bob=quiet?0:(4+4*Math.cos(frame*Math.PI/6))*scale
+  // Wings use discrete art frames. The weight they carry rises smoothly
+  // between those beats, including the mounted rider and the fire origin.
+  const phase=resting?6:quiet?0:visualTick/beat
+  const frame=Math.floor(phase)%12
+  const bob=quiet?0:(4+4*Math.cos(phase*Math.PI/6))*scale
   const up=mounted && (v.boost??0)>f.tick
-  const height=mounted?(up?55:35)+bob*.52:resting||c?.kind==='stagger'?0:Math.max(0,14+lift+bob)
+  const grounded=resting||c?.kind==='stagger'
+  const height=mounted?(up?55:35)+bob*.52:grounded?0:Math.max(0,14+lift+bob)
+  const labelHeight=grounded?0:Math.max(0,14+lift+(quiet?0:4*scale))
   const open=!!(c && ['strafe','sweep','tail'].includes(c.kind)) || (friendly && !!v.jet)
-  return {height,scale,frame,open,tilt:up&&!quiet?-.06:tilt,down:c?.kind==='stagger',mounted}
+  return {height,labelHeight,scale,frame,open,tilt:up&&!quiet?-.06:tilt,down:c?.kind==='stagger',mounted}
 }
 
-export function dragonMuzzle(f:Frame,c:SkyCue,screen:(p:Vec)=>Vec,z:number,quiet:boolean):Vec{
+export function dragonMuzzle(f:Frame,c:SkyCue,screen:(p:Vec)=>Vec,z:number,quiet:boolean,visualTick=f.tick):Vec{
   const b=f.basin!,j=b.journey!
   const actor=c.source===-1?j.dragon.ally:c.source<0?
     (j.dragon.mother===-2-c.source && j.dragon.warden || b.creatures.find(m=>m.id===-2-c.source)):f.armies[0][c.source]
@@ -80,7 +85,7 @@ export function dragonMuzzle(f:Frame,c:SkyCue,screen:(p:Vec)=>Vec,z:number,quiet
   const flip=Math.cos(actor.dir)<0?-1:1
   const p=screen(actor)
   if(c.source===-1 || (j.dragon.mother!==undefined && c.source===-2-j.dragon.mother)){
-    const {scale,height,tilt}=dragonPose(f,c.source,quiet)
+    const {scale,height,tilt}=dragonPose(f,c.source,quiet,visualTick)
     const x=flip*43*scale,y=-28*scale
     return {x:p.x+(x*Math.cos(tilt)-y*Math.sin(tilt))*z,y:p.y+(x*Math.sin(tilt)+y*Math.cos(tilt)-height)*z}
   }

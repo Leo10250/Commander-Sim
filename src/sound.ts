@@ -1089,6 +1089,19 @@ export class Sound {
     this.sweep(680, 288, 0.08, 0.28, 'triangle')
     this.sweep(5300, 700, 0.07, 0.12, 'noise')
   }
+  passStrike(kind:'swing'|'hurt'|'dash'|'clash'){
+    if(kind==='hurt'){
+      this.sweep(190,39,.21,.38)
+      this.sweep(2200,140,.16,.31,'noise')
+    }else if(kind==='dash')this.sweep(1100,135,.24,.3,'noise')
+    else if(kind==='clash'){
+      this.sweep(2200,310,.08,.13,'noise')
+      this.sweep(1250,860,.12,.045,'triangle')
+    }else{
+      this.sweep(3300,220,.2,.25,'noise')
+      this.sweep(310,62,.14,.14,'triangle')
+    }
+  }
   bell() {
     this.sweep(1080, 1030, 0.38, 0.18)
     this.sweep(1760, 1680, 0.18, 0.08)

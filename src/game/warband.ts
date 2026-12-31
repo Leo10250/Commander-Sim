@@ -14,9 +14,9 @@ type Action =
   | { kind: 'throw'; victim: WarActor; start: number; from: Vec; to: Vec; hit: Set<WarTarget> }
   | { kind: 'recover'; until: number }
 type State = { last: number; hookAt: number; call?: Call; action?: Action }
-const orders = new WeakMap<WarActor, {call: Call; serial?: number}>()
-const bands = new WeakMap<object, State>()
-const airborne = new WeakMap<WarActor,number>()
+export const orders = new WeakMap<WarActor, {call: Call; serial?: number}>()
+export const bands = new WeakMap<object, State>()
+export const airborne = new WeakMap<WarActor,number>()
 const point = ({ x, y }: Vec) => ({ x, y })
 const along = (v: Vec, a: number, d: number) => ({ x:v.x+d*Math.cos(a), y:v.y+d*Math.sin(a) })
 

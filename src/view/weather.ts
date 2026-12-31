@@ -3,6 +3,7 @@ import { clamp, FIELD, TILT, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import type { BasinView, EventName, WorldEvent } from '../game/content'
 import { localEncounter } from '../game/calendar'
+import { PHASE_SECONDS } from '../game/campaignTime'
 import { canvas, type Brush } from './art'
 
 const light: Record<EventName, [number, number, string]> = {
@@ -139,10 +140,12 @@ export class Weather extends Container {
     // let an active regional event take over the scene lighting.
     const stage = b.stage
     const eventLight = e && !localEncounter(e.name) ? depth(e) : 0
-    const previous = Math.max(0, stage - 1)
+    const campaign=b.journey?.memory
+    const previous = campaign ? (stage+3)%4 : Math.max(0, stage - 1)
     const day = [0xffa34f, 0x85eaff, 0xec611e, 0x182a6b]
     const alpha = [0.114, 0.025, 0.185, 0.32]
-    const fade = quiet || !stage ? 1 : clamp((f.tick / 60 - [0, 60, 240, 480][stage]) / 2.8, 0, 1)
+    const elapsed=campaign ? f.tick/60 % PHASE_SECONDS : f.tick/60 - [0, 60, 240, 480][stage]
+    const fade = quiet || (!stage && (!campaign || f.tick < PHASE_SECONDS*60)) ? 1 : clamp(elapsed / (campaign ? 8 : 2.8), 0, 1)
     const tint = (shift: number) =>
       Math.round(((day[previous] >> shift) & 255) * (1 - fade) + ((day[stage] >> shift) & 255) * fade)
     this.daylight.tint = (tint(16) << 16) | (tint(8) << 8) | tint(0)

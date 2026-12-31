@@ -10,7 +10,7 @@ import { focusStrength, prepareOnslaught } from '../src/view/battleGuide'
 
 test('Twin Banners keeps overlapping attacks, wards and both armies in play', () => {
   const game = new Battle(40, 1, {
-    seed:351, growth:true, adventure:true, opening:true, plans:[defaultPlan(),defaultPlan()],
+    seed:351, growth:true, adventure:true, opening:true, staged:true, plans:[defaultPlan(),defaultPlan()],
   }, true)
   const b=game.basin!, step=startOnslaught(b)
   function advanceTo(tick:number) {
@@ -70,7 +70,7 @@ test('Twin Banners keeps overlapping attacks, wards and both armies in play', ()
 
 test('one enemy strike and one ground warning trigger Focus, allies and wards do not',()=>{
   const game=new Battle(40,1,{
-    seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()],
+    seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()],
   },true)
   startOnslaught(game.basin!)
   const f=unpackSolo(pack(game)),h=f.heroes[0],v=f.basin!

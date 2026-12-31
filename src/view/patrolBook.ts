@@ -98,7 +98,7 @@ const metric=(label:string,value:string)=>`<div><small>${label}</small><b>${valu
 export function watchBook(f:Frame){
   const v=f.basin!,p=v.journey?.posting,w=p?.watch
   if(!w){
-    if(!v.frontier?.fellowship?.some(c=>c.name==='Mara'&&c.rank===2))return ''
+    if(p?.leader===undefined)return ''
     return `<div class="watch-book watch-tip">${watchSeal}<div><b>${say('Captain Mara','玛拉队长')}</b><br>${
       say('At a bridge, press ','到达渡口后按 ')}<kbd>${p?.trial||v.journey?.opening?'F':'Shift + F'}</kbd> ${
       say('to send Mara with up to five free soldiers.','派玛拉带至多五名空闲的士兵守桥。')}</div></div>`

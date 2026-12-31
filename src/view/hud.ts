@@ -22,9 +22,12 @@ import { t, zh } from '../i18n'
 import { locality } from './regions'
 import { canBuild, online } from '../game/map'
 import { TYPES } from '../game/content'
+import { ADVENTURE_RANKS } from '../game/skillRules'
+import { healthCap, maxHealth, maxStamina, staminaCap } from '../game/vitals'
 import { visibility, sight } from '../game/vision'
 import { ferryMarks, miniDetails, progressText } from './basinFX'
 import { raidMarks } from './raidMap'
+import { reinforcementMarks } from './reinforcementMap'
 import { councilTown } from './frontierText'
 import { crownPin } from './standards'
 import {library,libraryTitle} from './library'
@@ -59,6 +62,13 @@ const text = (el: HTMLElement, value: string) => {
 }
 function width(el: HTMLElement, pct: number) {
   el.style.transform = 'scaleX(' + clamp(pct, 0, 1).toFixed(3) + ')'
+}
+
+// The frame shows capacity, the fill shows the resource remaining. Keep the
+// hotkeys fixed while a promotion extends the frame by one whole segment.
+function capacity(meter: HTMLElement, max: number, limit: number, unit: number) {
+  meter.style.setProperty('--capacity', String(max / limit))
+  meter.style.setProperty('--segments', String(max / unit))
 }
 
 export class Hud {
@@ -228,6 +238,7 @@ export class Hud {
       hpText = find('.health b')
     const stamina = find('.energy i'),
       staminaText = find('.energy b')
+    const player = find('.player')
     const alert = find('#warning')
     const indicator = find('.ping')
     this.slow = find('.slow-link')
@@ -251,7 +262,8 @@ export class Hud {
       const h = f.heroes[me],
         enemy = foe(me)
       const waiting = h.act === 'dead' && h.back > 0
-      const max = h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : HERO_HP
+      const max = h.kind ? TYPES[h.kind].hp : h.slot >= 0 ? SOLDIER_HP : maxHealth(h)
+      const energy = maxStamina(h)
       const view = f.basin,
         local = view?.teams[me]
       text(timer, battleClock(f))
@@ -344,6 +356,12 @@ export class Hud {
       const walker=view?.journey?.walking
       const ship=walker?.aboard?walker:undefined
       deck.hidden=!ship
+      const growing = local?.adventurer && !ship && !h.back && h.slot < 0
+      if (growing && player.dataset.vitals !== String(local.mastery)) {
+        player.dataset.vitals = String(local.mastery)
+        capacity(hp.parentElement!, max, healthCap(ADVENTURE_RANKS.length), 40)
+        capacity(stamina.parentElement!, energy, staminaCap(ADVENTURE_RANKS.length), 25)
+      } else if (!growing && player.dataset.vitals !== undefined) delete player.dataset.vitals
       if(ship){
         text(find('[data-act=land] kbd'),view?.journey?.opening?'F→1':'4')
         text(find('[data-act=rescue] kbd'),view?.journey?.opening?'F→2':'5')
@@ -360,9 +378,9 @@ export class Hud {
         text(anthemName,!crew?say('No crew','无守军'):h.horn>0?Math.ceil(h.horn)+'s':horn<100?Math.floor(horn)+'%':song(ship.culture))
       }else{
         width(hp, h.hp / max)
-        width(stamina, h.stamina / 100)
-        text(hpText, waiting ? '—' : Math.ceil(h.hp) + ' / ' + max)
-        text(staminaText, waiting ? '—' : String(Math.floor(h.stamina)))
+        width(stamina, h.stamina / energy)
+        text(hpText, waiting ? '—' : Math.ceil(h.hp) + (growing ? '/' : ' / ') + max)
+        text(staminaText, waiting ? '—' : Math.floor(h.stamina) + (growing ? '/' + energy : ''))
       }
       text(indicator, ping ? ping + ' ' + t('ms') : '')
       indicator.classList.toggle('lag', ping > 160)
@@ -507,6 +525,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.fillRect(x - 1, y - 30, 3, 30)
     g.fillRect(x + 1, y - 30, 20, 13)
   }
+  if(!me)reinforcementMarks(g,f,g.canvas.width,g.canvas.height)
   for (const s of [foe(me), me]) {
     const h = f.heroes[s]
     if (!h.hp || (f.basin && s !== me && visibility(f,me,h) !== 2)) continue

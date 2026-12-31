@@ -17,6 +17,8 @@ import {
   splashHero,
   splashTroop,
   duelPower,
+  canEcho,
+  canRallyStrike,
   cooldown,
   recovery,
   SKILLS as rule,
@@ -26,7 +28,7 @@ import {
   hornInterval,
   type Skill,
 } from '../game/skillRules'
-import { roadPower, FIELD_HEALTH } from '../game/roadCombat'
+import { fieldHealth, healAmount } from '../game/vitals'
 import { attackShape, bodyAction } from '../game/weapons'
 import { activeTechnique } from '../game/map'
 import { starfallCount, STARFALL_REACH } from '../game/wilderness'
@@ -37,6 +39,7 @@ import {
   bodyCard,
   bodyLock,
   dashEcho,
+  dashName,
   dashPerk,
   failedAction,
   primaryVerb,
@@ -79,8 +82,8 @@ function label(id: Skill, h: Fighter, team?: TeamView) {
       return shot(h) ? say('Shoot', '射击') : t(id)
     case 'dash':
       if (h.back || !team?.mastery) return t(id)
-      return team.mastery >= 3 ? say('Spin', '旋风斩')
-        : team.mastery === 2 ? say('Double', '二段冲刺') : say('Slash', '冲刺斩')
+      return canRallyStrike(team) ? say('Spin', '旋风斩')
+        : canEcho(team) ? say('Double', '二段冲刺') : say('Slash', '冲刺斩')
     case 'horn':
       return say('Horn', '号角')
     case 'rush':
@@ -236,7 +239,7 @@ function riposteHint(team?: TeamView) {
       )
 }
 function rallyHint(h: Fighter, team?: TeamView) {
-  if (!team || team.mastery < 3) return ''
+  if (!team || !canRallyStrike(team)) return ''
   const bonus = pct(rule.rallyScale - 1)
   return join(
     say('Rally strike', '集结一击'),
@@ -296,13 +299,13 @@ export function describe(id: Skill, f: Frame, s: Side) {
         specialty === 'berserker'
           ? join(
               t(specialty),
-              say('Heavy hit heals ', '重击命中恢复 ') + rule.rageHeal,
+              say('Heavy hit heals ', '重击命中恢复 ') + healAmount(h,rule.rageHeal),
               say('Heavy damage +', '重击伤害 +') + pct(rule.ragePower - 1) + ' / ' + secs(rule.rageTime),
             )
           : ''
       return [
         first,
-        blade ? description(blade) : '',
+        blade ? description(blade,h) : '',
         !h.back && team?.crown ? say('Crown of Blades · Tap to fire straight. Hold for a wide fan.', '万剑王冠 · 轻按射出飞剑，长按扇形齐射。') : '',
         join(say('Tap', '轻按'), attackLine(h, f.tick, 'light', team, body?.power ?? power('light'))),
         wind(h, 'light', team),
@@ -357,7 +360,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
       ]
     case 'dash': {
       const level = h.back ? 0 : team?.mastery ?? 0
-      const spin = level >= 3
+      const spin = team && !h.back && canRallyStrike(team)
       return [
         say(
           'Dodge in your movement direction or toward your aim while still.',
@@ -370,7 +373,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
           dm(spin ? rule.whirlwindPower : rule.slashPower),
           say('65% vs heroes', '对统帅造成 65% 伤害'),
         ) : '',
-        level >= 2 ? say('Press Space again within 1s for a free dash.', '1 秒内再按空格，免费二段冲刺。') : '',
+        team && !h.back && canEcho(team) ? say('Press Space again within 1s for a free dash.', '1 秒内再按空格，免费二段冲刺。') : '',
         join(STAMINA.dash + ' ' + t('stamina'), say('Cooldown ', '冷却 ') + secs(cd)),
         specialty === 'assassin' ? join(t(specialty), say('Shorter cooldown', '冷却缩短')) : '',
         !!team ? say('Pass infantry. Solid walls stop the dodge.', '可穿过步兵，无法穿过实体城墙。') : '',
@@ -495,7 +498,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
               : '',
             h.buff ? join(t('horn'), secs(Math.ceil(h.buff))) : '',
             rallyHint(h, team),
-            team.mastery >= 3
+            canRallyStrike(team)
               ? say(
                   'Walls, front shields, commanders and major units stop the extra hit.',
                   '追击无法穿过城墙、正面盾牌、统帅或大型单位。',
@@ -642,11 +645,16 @@ export class SkillBar {
     else this.picker.clear()
     const status = skillState(id, h, f.tick, team, bodyLock(f, this.me))
     const lines = describe(id, f, this.me).filter(Boolean)
+    const pass = f.basin?.journey?.pass
+    if (id === 'attack' && !this.me && !h.back && h.slot < 0 && pass?.log?.outcome === 'won')
+      lines.unshift(pass.charged
+        ? say('Forgeheart ready · Your next strike releases a shockwave.', '熔炉之心已就绪 · 下一击释放冲击波。')
+        : say('Forgeheart · Time a perfect guard with K to recharge your shockwave.', '熔炉之心 · 按 K 完美格挡，为冲击波充能。'))
     const plan = f.basin?.teams[this.me].plan
     const worn = !this.me && !h.back ? f.basin?.journey?.hoard.worn : undefined
     const armor = worn?.armor
     if(armor && (id==='rush' && armor==='gale' || id==='dash' && armor==='ghost' || id==='bash' && armor==='tide'))
-      lines.unshift(join(itemName(armor),description(armor)))
+      lines.unshift(join(itemName(armor),description(armor,h)))
     const kit =
       this.pinned >= 0 && !h.back && plan
         ? `<div class="skill-gear">${join(worn?.weapon?itemName(worn.weapon):t(plan.weapon), armor?itemName(armor):t(plan.armor), t(plan.specialty))}</div>`
@@ -659,7 +667,7 @@ export class SkillBar {
       : loaded
       ? t(team.research.loaded ?? team.asset!)
       : id === 'dash' && team?.mastery && !h.back
-        ? dashPerk(team.mastery)
+        ? dashName(team)
       : id === 'attack' || (id === 'bash' && shove(h))
         ? label(id, h)
         : t(id)
@@ -668,8 +676,8 @@ export class SkillBar {
         ? '<aside class="skill-rank">' +
           (h.back ? say('On return · ', '回归后生效 · ') : '') +
           rankDetails(team).join('<br>') +
-          (f.basin?.journey?.opening ? '<br>'+say('Strike power ','攻击威力 ')+Math.round(100*roadPower(team.mastery))+
-            say('% · Field recovery up to ','% · 野外回复上限 ')+FIELD_HEALTH+say(' HP. Rest in a safe town to heal fully.',' 生命。到安全城镇可完全恢复。'):'') +
+          (team.adventurer ? '<br>' + say('Field recovery up to ', '野外回复上限 ') + fieldHealth(h) +
+            say(' HP. Rest in a safe town to heal fully.', ' 生命。到安全城镇可完全恢复。') : '') +
           '</aside>'
         : ''
     const help = pinned
@@ -704,7 +712,9 @@ export class SkillBar {
       const state = skillState(id, h, f.tick, team, lock)
       const drum = id === 'horn' && warDrum(f,this.me)
       const order=id==='horn'&&currentOrder(f,this.me)
-      const title = order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      const surge = id === 'attack' && !this.me && !h.back && h.slot < 0 && !!f.basin?.journey?.pass?.charged
+      if (id === 'attack') el.classList.toggle('forgeheart', surge)
+      const title = surge ? say('Surge', '震击') : order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
         ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))

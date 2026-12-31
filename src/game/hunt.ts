@@ -2,7 +2,8 @@ import { TYPES, isSupport, machine } from './content'
 import { nearbySnare } from './ambush'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { HERO_HP, clamp, dist2, facing, type Vec } from './model'
+import { clamp, dist2, facing, type Vec } from './model'
+import { maxHealth } from './vitals'
 import type { WarActor, WarTarget, WarTurn } from './war'
 
 // One call picks the quarry. One wolf engages the nearest enemy while
@@ -21,11 +22,11 @@ type Hunt = {
   grip?: Grip
   back?: Vec
 }
-const hunts = new WeakMap<object, Hunt>()
-const calls = new WeakMap<WarActor, Call>()
-const tugged = new WeakMap<WarTarget, number>()
+export const hunts = new WeakMap<object, Hunt>()
+export const calls = new WeakMap<WarActor, Call>()
+export const tugged = new WeakMap<WarTarget, number>()
 const point = (p: Vec, a: number, r: number) => ({ x: p.x + Math.cos(a)*r, y: p.y + Math.sin(a)*r })
-const maxHp = (v: WarTarget) => 'max' in v ? v.max : v.kind ? TYPES[v.kind].hp : HERO_HP
+const maxHp = (v: WarTarget) => 'max' in v ? v.max : v.kind ? TYPES[v.kind].hp : maxHealth(v)
 const flank = [0, 1.14, -1.14, 2.34, -2.34]
 
 // A live, locked shield defines the front for a rider or a passing wing.

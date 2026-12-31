@@ -1,17 +1,29 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { BannerOrder, BannerPost, BannersView } from './bannerRules'
+import type { Companion } from './fellowship'
+import type { Dispatch } from './content'
 import { guardPost, homeAlarm, HOME_RADIUS, HOME_SHARE } from './homeGuard'
 import { isWater } from './map'
 import { CAMPS, FIELD, dist2, type Vec } from './model'
 import { TownDrill } from './townDrill'
 import { FieldTactics } from './fieldTactics'
-import { sendFieldOrder } from './fieldCommand'
+import { sendFieldOrder, temporaryGoal } from './fieldCommand'
+import { advanceColumns, advanceSupport, dispatchPatrol, sendCompany, supplyBlocked } from './armySupport'
+import { hasAlarm } from './kingdom'
+import { invading } from './rivalCampaign'
+import { center, disband, membersOf } from './squads'
 
 // The soldier keeps a posting even while serving a field order. The posting
 // belongs to this person, never the next recruit issued the same roster slot.
-type Posting = {town:number; serial:number; called:boolean; delivered:boolean; target?:Vec}
+type Posting = {town:number; serial:number; called:boolean; delivered:boolean; target?:Vec; staging?:Vec & {until:number}}
 const xy=(p:Vec)=>({x:p.x,y:p.y})
+// Meet visitors on the town side of the hall, even if its only open lot
+// lies beyond the boundary where the captain can serve the settlement.
+const hallPost=(home:Vec,hall:Vec)=>{
+  const scale=Math.min(.8,205/Math.sqrt(dist2(home,hall)))
+  return {x:home.x+(hall.x-home.x)*scale,y:home.y+(hall.y-home.y)*scale}
+}
 const empty=():BannersView=>({
   posts:[],detached:[],party:0,assigned:0,available:0,marching:0,joined:0,active:false,all:false,
 })
@@ -31,11 +43,19 @@ export class KingdomBanners implements BannersView {
   all=false
   rally?:Vec
   note?:BannersView['note']
+  support?:BannersView['support']
+  supply?:import('./armySupport').SupportState
+  // Leave the initial object graph intact for campaigns saved before
+  // standing orders. An absent policy identifies one of those saves.
+  private policy?:'auto'|'party'|'lead'='auto'
+  private resting?:Record<number,boolean>
+  private assembling?:Record<number,number>
   private postings=new Map<Infantry,Posting>()
-  private captains=new Map<number,number>()
+  private interrupted?:WeakMap<Infantry,{serial:number; called?:boolean; guard?:Dispatch}>
+  private captains=new Map<number,Companion>()
   private announced=new Set<number>()
   private previous=new Map<number,number>()
-  private drill:TownDrill
+  readonly drill:TownDrill
   private hundred=false
   constructor(private b:Basin){
     this.drill=new TownDrill(b)
@@ -44,8 +64,34 @@ export class KingdomBanners implements BannersView {
 
   get view():BannersView|undefined{
     if(!this.posts.length)return
-    const {posts,detached,party,assigned,available,marching,joined,active,all,rally,note}=this
-    return {posts,detached,homeSlots:this.homeSlots,party,assigned,available,marching,joined,active,all,rally,note}
+    const {posts,detached,party,assigned,available,marching,joined,active,all,rally,note,mode,support}=this
+    return {posts,detached,homeSlots:this.homeSlots,party,assigned,available,marching,joined,active,all,rally,note,mode,support}
+  }
+
+  private get defended(){
+    const j=this.b.journey!
+    return j.seat>=0&&j.opening?.result==='saved'
+  }
+
+  get mode():BannersView['mode']{
+    if(!this.b.journey?.stewards)return
+    if(this.all)return 'all'
+    if(this.policy==='auto')return this.defended?'lead':'party'
+    return this.policy??(this.active?'lead':'party')
+  }
+
+  reinforcing(town:number){
+    return this.mode==='lead'?this.resting?.[town]!==true:
+      this.mode==='party'&&this.resting?.[town]===false
+  }
+
+  private restorePolicy(){
+    if(this.policy!==undefined||!this.b.journey?.stewards)return
+    // Old saves have the actual postings, but no record of the last button
+    // pressed. Preserve a stand-down and any individual towns left behind.
+    this.policy=this.active||this.all?'lead':this.defended?'party':'auto'
+    if(this.active&&!this.all)for(const p of this.posts)
+      if(p.stationed>p.guards&&!p.marching&&!p.joined&&!p.deployed)(this.resting??={})[p.town]=true
   }
 
   private held(id:number){
@@ -64,11 +110,11 @@ export class KingdomBanners implements BannersView {
   private announce(kind:NonNullable<BannersView['note']>['kind'],town:number,count:number){
     this.note={kind,town,count,at:this.b.game.tick}
     if(kind!=='lost')this.b.journey!.report({kind:'muster',state:kind,town,count,
-      captain:this.b.frontier!.view.comrades?.[this.captains.get(town)??-1],flag:!!this.rally})
+      captain:this.captains.get(town)?.name,flag:!!this.rally})
   }
 
   trained(town:number,count:number){
-    if(!count)return
+    if(!count||this.mode)return
     if(!this.announced.has(town)){
       this.announced.add(town)
       this.announce('ready',town,count)
@@ -84,13 +130,46 @@ export class KingdomBanners implements BannersView {
     if(p?.serial===u.serial)return p.target
   }
   posted(u:Infantry){return this.postings.get(u)?.serial===u.serial}
+  arrived(u:Infantry){return this.posted(u)&&!!this.postings.get(u)?.delivered}
   stationed(u:Infantry){
     const p=this.postings.get(u)
     return p?.serial===u.serial&&!p.called&&!u.group
   }
+  // A wounded captain keeps their post. A captain on campaign recovers
+  // with the party instead, just like any other companion.
+  captainHome(u:Infantry){
+    const p=this.postings.get(u)
+    if(this.b.journey?.stewards&&p?.serial===u.serial&&!p.called&&
+       this.captains.get(p.town)?.index===u.slot&&this.held(p.town))
+      return this.b.frontier!.towns[p.town]
+  }
+  private watch(p:BannerPost){
+    const percent=p.town<0?HOME_SHARE[this.b.teams[0].policy??1]:20
+    return Math.ceil((p.slots.length+(p.deployed??0))*percent/100)
+  }
+  // Leaving total mobilization restores the watch and the captain. Do
+  // not pull anyone out of a detached squad or a tactical assignment.
+  private restoreWatch(){
+    if(!this.all||!this.mode)return
+    this.all=false
+    this.policy='lead'
+    for(const p of this.posts){
+      let need=this.watch(p)
+      for(const [u,a] of this.postings){
+        if(a.town!==p.town||!u.hp||a.serial!==u.serial||this.busy(u)||this.tactics.directive(u))continue
+        if(u.slot!==p.captainSlot){
+          if(!need)continue
+          need--
+        }
+        a.called=false
+      }
+    }
+    this.refresh()
+  }
   // An explicit change of camp policy (including "Send help" during a
   // siege) can recall a watch without disturbing the town companies.
   setCampWatch(){
+    this.restoreWatch()
     const camp=this.posts.find(p=>p.town===-1)
     if(!camp)return
     const watch=Math.ceil(camp.slots.length*HOME_SHARE[this.b.teams[0].policy??1]/100)
@@ -107,19 +186,182 @@ export class KingdomBanners implements BannersView {
     const t=this.b.teams[0]
     return u.group||u.duty||u.captive||u.recovering||u.slot===t.crew||u.slot===t.assetSlot
   }
+  private relieve(town:number,recall=false){
+    const c=this.captains.get(town)
+    if(!c)return false
+    this.captains.delete(town)
+    if(c.earnedRank!==undefined){
+      c.rank=c.earnedRank
+      delete c.earnedRank
+    }
+    const u=this.b.units(0)[c.index]
+    if(this.postings.get(u)?.town===town&&this.posted(u)){
+      this.postings.delete(u)
+      if(recall&&this.b.journey?.stewards){
+        this.tactics.forget(u)
+        if(u.hp&&u.group)sendFieldOrder(this.b,0,[c.index],{mission:'return',site:-1,post:-1,x:0,y:0})
+      }
+    }
+    return true
+  }
   private appoint(town:number,slot:number){
     if(town<0 || !this.held(town))return false
-    const troop=this.b.units(0), old=this.captains.get(town)
-    if(slot!==-1){
-      const c=this.b.frontier!.view.fellowship?.find(v=>v.index===slot)
-      if(!c||c.rank!==2||c.down||!troop[slot]?.hp||this.busy(troop[slot]))return false
-      for(const [id,i] of this.captains)if(i===slot)this.captains.delete(id)
-      this.captains.set(town,slot)
-      this.post(troop[slot],town)
-      if(this.posts.find(p=>p.town===town)?.slots.some(i=>this.postings.get(troop[i])?.called))
-        this.postings.get(troop[slot])!.called=true
-    }else this.captains.delete(town)
-    if(old!==undefined&&old!==slot)this.postings.delete(troop[old])
+    if(slot===-1)return this.relieve(town,true)
+    const troop=this.b.units(0),u=troop[slot],stewards=this.b.journey?.stewards
+    const c=this.b.frontier!.view.fellowship?.find(v=>v.index===slot)
+    if(!c||(!stewards&&c.rank!==2)||c.down||!u?.hp||this.busy(u))return false
+    this.restoreWatch()
+    // Validate the incoming captain before disturbing either post.
+    for(const [id,member] of this.captains)if(member===c)this.relieve(id)
+    this.relieve(town,true)
+    this.captains.set(town,c)
+    this.post(u,town)
+    const a=this.postings.get(u)!
+    if(stewards){
+      if(c.rank!==2){c.earnedRank=c.rank;c.rank=2}
+      a.called=false
+      this.all=false
+    }else if(this.posts.find(p=>p.town===town)?.slots.some(i=>this.postings.get(troop[i])?.called))a.called=true
+    return true
+  }
+
+  private threatened(id:number,alarm:boolean){
+    const b=this.b,j=b.journey!,war=j.conquest
+    if(alarm||war?.fronts.some(a=>a.town===id)||
+       (war?.invasion?.town===id&&invading(war.invasion)))return true
+    if(id<0)return hasAlarm(b.teams[0],b.game.tick)
+    const f=b.frontier!
+    return f.towns[id].danger||j.opening?.raid?.to===id||
+      f.horde?.packs.some(a=>a.to===id&&a.count>0)
+  }
+
+  // A clock belongs to a post, not a particular recruit. A second recruit
+  // can complete a column earlier. Danger resets the assembly clock.
+  private prepare(p:BannerPost,alarm:boolean){
+    const id=p.town,free=p.stationed-p.guards
+    p.resting=this.resting?.[id]
+    if(this.threatened(id,alarm))p.reason='danger'
+    else if(this.reinforcing(id)&&supplyBlocked(this,id))p.reason='blocked'
+    else if(this.b.journey?.pass?.staging&&id===1)p.reason='orders'
+    else if(free>0&&this.reinforcing(id)){
+      const h=this.b.game.heroes[0]
+      if(!this.rally&&(!h.hp||h.order!=='follow'))p.reason='orders'
+      else{
+        const now=this.b.game.tick,duration=free>1?12:18
+        const cleared=this.posts.find(post=>post.town===id)?.reason==='blocked'
+        const timers=this.assembling??={}
+        const start=timers[id]??=cleared?now-(duration-2)*60:now
+        p.reason='gathering'
+        p.departIn=Math.max(0,duration-Math.floor((now-start)/60))
+        return
+      }
+    }
+    if(this.assembling)delete this.assembling[id]
+  }
+
+  // The patrol and the marching column leave the same sentries on duty.
+  surplus(p:BannerPost){
+    const slots:number[]=[],units=this.b.units(0)
+    let watch=p.guards-Number(p.captainSlot!==undefined&&this.homeSlots.includes(p.captainSlot))
+    for(const slot of p.slots){
+      const u=units[slot],a=this.postings.get(u)!
+      if(slot===p.captainSlot||a.called||this.busy(u)||this.tactics.directive(u))continue
+      if(watch>0){watch--;continue}
+      slots.push(slot)
+    }
+    return slots
+  }
+  reserves(){
+    return this.posts.filter(p=>!p.resting&&p.reason!=='danger'&&!supplyBlocked(this,p.town))
+      .flatMap(p=>this.surplus(p))
+  }
+  mobilize(units:Infantry[]){
+    for(const u of units){
+      const a=this.postings.get(u)
+      if(!a||a.serial!==u.serial)continue
+      a.called=true
+      a.delivered=false
+      delete a.staging
+      u.rotation=undefined
+      u.guard=false
+    }
+  }
+  // A road patrol already cleared the way. Let its survivors wait there
+  // during the brief assembly instead of riding back to town, then out again.
+  stagePatrol(u:Infantry){
+    const a=this.postings.get(u)
+    if(a?.serial===u.serial)a.staging={...xy(u),until:this.b.game.tick+2*60}
+  }
+  // A temporary objective masks each soldier's stance while u.group is
+  // active. Keep the original assignment across a second emergency too.
+  borrow(u:Infantry){
+    const prior=this.b.teams[0].squads[u.group-1]
+    const saved=this.interrupted??=new WeakMap()
+    if(prior&&temporaryGoal(prior)&&saved.get(u)?.serial===u.serial)return
+    const guard=prior?.mission==='guard'&&!temporaryGoal(prior)&&prior.roadPatrol===undefined?prior:undefined
+    saved.set(u,{serial:u.serial,called:this.postings.get(u)?.called,guard})
+  }
+  resumeOrder(q:Dispatch){
+    const b=this.b,squads=b.teams[0].squads,id=squads.indexOf(q)+1
+    if(!id)return
+    const returning=new Set<Dispatch>()
+    const group=b.units(0).filter(u=>u.group===id&&u.hp)
+    disband(b,0,id)
+    for(const u of group){
+      const prior=this.interrupted?.get(u),a=this.postings.get(u)
+      this.interrupted?.delete(u)
+      if(prior&&prior.serial!==u.serial)continue
+      if(a?.serial===u.serial){
+        // Saves made before suspended orders only know the town policy.
+        if(q.reliefTown!==undefined||prior?.called!==undefined)
+          a.called=prior?.called??(this.all||this.reinforcing(a.town))
+        a.delivered=false
+      }
+      const guard=prior?.guard
+      if(!guard)continue
+      let slot=squads.indexOf(guard)
+      if(slot<0){
+        slot=squads.indexOf(null)
+        // A newer squad may occupy a vacated banner. Keep the original
+        // position in that case without taking control of the new squad.
+        if(slot<0){this.tactics.holdAt(u,guard);continue}
+        squads[slot]=guard
+        guard.state='march'
+        guard.changed=b.game.tick
+        if(guard.banner)delete guard.banner.planted
+      }
+      u.group=slot+1
+      returning.add(guard)
+    }
+    for(const guard of returning){
+      const members=membersOf(b,0,squads.indexOf(guard)+1)
+      guard.left=guard.start=members.length
+      guard.center=center(members,guard)
+    }
+  }
+  // Explicit guard squads have no expiry, even when their anchor
+  // coincides with a completed defense or reconquest.
+  private releaseRelief(){
+    const b=this.b
+    for(const q of b.teams[0].squads){
+      const id=q?.reliefTown??q?.reclaimTown
+      if(!q||id===undefined)continue
+      const held=this.held(id)
+      if(q.reclaimTown!==undefined&&!held)continue
+      if(held&&this.threatened(id,!!homeAlarm(b,0,b.frontier!.towns[id],id<0?HOME_RADIUS:360)))continue
+      this.resumeOrder(q)
+    }
+  }
+
+  // Automatic arrivals must not reissue Follow or recall a detachment.
+  // Only change the postings of the actual soldiers leaving the gate.
+  private depart(p:BannerPost){
+    if(!this.reinforcing(p.town)||p.reason==='danger'||supplyBlocked(this,p.town))return false
+    const slots=this.surplus(p)
+    if(!slots.length)return false
+    this.mobilize(slots.map(i=>this.b.units(0)[i]))
+    if(this.assembling)delete this.assembling[p.town]
+    sendCompany(this.b,this,p.town,slots)
     return true
   }
 
@@ -132,17 +374,38 @@ export class KingdomBanners implements BannersView {
     if(action==='captain'){
       if(!this.appoint(order.town,order.slot))return false
       this.refresh()
+      this.b.journey?.stewardService?.appoint(order.town,order.slot)
       return true
     }
     const town='town' in order?order.town:undefined
     if(town!==undefined&&!this.held(town))return false
+    if(action==='patrol'){
+      if(!this.reinforcing(order.town)||!dispatchPatrol(this.b,this,order.town))return false
+      this.refresh()
+      return true
+    }
     if(action==='rally'){
       const {x,y}=order.point
       if(!Number.isFinite(x)||!Number.isFinite(y)||x<20||y<20||x>FIELD.width-20||y>FIELD.height-20||
           isWater(order.point,this.b.freeze))return false
       this.rally={x,y}
       this.regroup()
-    }else if(town===undefined)this.rally=undefined
+    }else if(town===undefined){
+      if(this.rally&&action==='call')for(const p of this.postings.values())p.delivered=false
+      this.rally=undefined
+    }
+    if(this.mode){
+      if(action!=='all')this.restoreWatch()
+      if(town!==undefined){
+        const local=this.resting??={}
+        if(action==='home')local[town]=true
+        else if(this.mode==='party')local[town]=false
+        else delete local[town]
+      }else{
+        this.policy=action==='home'?'party':'lead'
+        if(action==='all'||action==='home')this.resting=undefined
+      }
+    }
     if(action==='all'){
       this.tactics.clear()
       this.b.recall(0)
@@ -151,13 +414,25 @@ export class KingdomBanners implements BannersView {
     }
     if(action==='all')this.all=true
     else if(action==='home')this.all=false
+    if(this.mode&&(action==='call'||action==='rally')){
+      this.refresh()
+      advanceSupport(this.b,this,true)
+    }
     const troops=this.b.units(0)
     for(const p of this.posts){
       if(town!==undefined&&p.town!==town)continue
-      let leave=action==='all'?0:p.guards
+      if(this.mode&&(action==='call'||action==='rally')){
+        if(town===undefined||p.reason!=='orders')this.depart(p)
+        continue
+      }
+      const keeper=action!=='all'&&this.b.journey?.stewards&&p.captainSlot!==undefined&&
+        this.homeSlots.includes(p.captainSlot)?p.captainSlot:undefined
+      let leave=action==='all'?0:p.guards-Number(keeper!==undefined)
       for(const i of p.slots){
         const u=troops[i],a=this.postings.get(u)!
+        if(i===keeper)continue
         if(action!=='home'&&!a.called&&i!==p.captainSlot&&leave>0){leave--;continue}
+        if(action==='home')this.tactics.forget(u)
         a.called=action!=='home'
         a.delivered=false
         u.rotation=undefined
@@ -170,11 +445,15 @@ export class KingdomBanners implements BannersView {
     }else if(action==='all'){
       for(const p of this.postings.values())p.called=true
     }
-    if((action==='call'||action==='all'||(action==='home'&&town===undefined))&&!this.rally){
+    if(!this.rally&&(town===undefined||action==='call'&&!this.mode)){
       this.b.teams[0].pin=null
       this.b.game.army.command(this.b.game.heroes[0],'follow',this.b.game.tick)
     }
     this.refresh()
+    if(this.mode&&(action==='home'||action==='all')){
+      advanceSupport(this.b,this,true)
+      this.refresh()
+    }
     return true
   }
 
@@ -207,9 +486,22 @@ export class KingdomBanners implements BannersView {
   }
   advance(){
     this.drill.advance()
+    if(this.mode&&this.b.game.tick%60===0)this.releaseRelief()
     this.refresh()
+    if(!this.mode||(!this.posts.length&&!this.supply))return
+    advanceColumns(this.b,this)
+    if(this.b.game.tick%60)return
+    const wasBlocked=this.support?.blocks.length
+    advanceSupport(this.b,this)
+    // Re-evaluate eligibility after a road closes, a patrol returns, or
+    // the road reopens, before any column steps off this second.
+    if(wasBlocked||this.support?.blocks.length)this.refresh()
+    let sent=false
+    for(const p of this.posts)if(p.departIn===0&&this.depart(p))sent=true
+    if(sent)this.refresh()
   }
   refresh(){
+    this.restorePolicy()
     const b=this.b, h=b.game.heroes[0], f=b.frontier!,units=b.units(0)
     const next=empty(),posts=new Map<number,BannerPost>()
     for(const t of f.towns)if(this.held(t.id)){
@@ -219,15 +511,20 @@ export class KingdomBanners implements BannersView {
     }
     if(this.held(-1))posts.set(-1,{town:-1,role:'shield',slots:[],stationed:0,guards:0,marching:0,joined:0,
       center:xy(CAMPS[0]),drill:0,seconds:0,nextBatch:0})
-    for(const [town,i] of this.captains){
-      const p=posts.get(town)
-      if(!p||!this.posted(units[i])){this.captains.delete(town);this.postings.delete(units[i]);continue}
-      p.captainSlot=i
-      p.captain=f.view.comrades?.[i]
+    for(const [town,c] of this.captains){
+      const p=posts.get(town),u=units[c.index]
+      if(!p||!this.posted(u)||this.postings.get(u)?.town!==town||!f.view.fellowship?.includes(c)){
+        this.relieve(town)
+        continue
+      }
+      p.captainSlot=c.index
+      p.captain=c.name
     }
     for(const p of this.posts)if(!posts.has(p.town)){
       this.announced.delete(p.town)
       this.previous.delete(p.town)
+      if(this.resting)delete this.resting[p.town]
+      if(this.assembling)delete this.assembling[p.town]
       if(p.slots.length)this.announce('lost',p.town,p.slots.length)
     }
     let assembled=0,dispatched=false
@@ -252,10 +549,12 @@ export class KingdomBanners implements BannersView {
       const fieldOrder=directive?directive!=='follow'||!!this.rally:!this.rally&&h.order!=='follow'
       if(this.busy(u)||(a?.called&&fieldOrder)){
         if(u.duty||u.captive||u.recovering||u.slot===b.teams[0].crew||u.slot===b.teams[0].assetSlot)unavailable.push(u.slot)
-        else if(a?.called){
+        else if(a&&(a.called||this.mode&&u.group)){
+          // A patrol still belongs to its town. Keep its original watch
+          // intact while the patrol is away, without starting a muster.
           const p=posts.get(a.town)!
           p.deployed=(p.deployed??0)+1
-          dispatched=true
+          if(a.called)dispatched=true
         }
         next.assigned++
         continue
@@ -294,7 +593,10 @@ export class KingdomBanners implements BannersView {
           homeSlots.push(i)
           const n=p.stationed++,row=Math.floor(n/8)
           const columns=Math.min(8,homeCount-row*8)
-          a.target=alarm?guardPost(u,alarm,home):
+          const hall=i===p.captainSlot&&b.journey?.stewards?.find(s=>s.town===p.town)
+          if(a.staging&&(b.game.tick>=a.staging.until||!this.reinforcing(p.town)||this.threatened(p.town,!!alarm)||
+              !this.rally&&(!h.hp||h.order!=='follow')))delete a.staging
+          a.target=alarm?guardPost(u,alarm,home):a.staging?a.staging:hall?hallPost(home,hall):
             {x:home.x+(n%8-(columns-1)/2)*27,y:home.y+170+row*26}
           b.constrain(a.target,0)
           if(dist2(u,home)>380**2&&dist2(u,a.target)>120**2){
@@ -310,13 +612,15 @@ export class KingdomBanners implements BannersView {
         p.returning.x/=p.returning.count
         p.returning.y/=p.returning.count
       }
-      const watch=Math.ceil((p.slots.length+(p.deployed??0))*(p.town<0?HOME_SHARE[b.teams[0].policy??1]:20)/100)
+      const watch=this.watch(p)
       p.guards=Math.min(watch,p.stationed,p.slots.filter(i=>i!==p.captainSlot&&!this.postings.get(units[i])!.called).length)
-      next.available+=p.stationed-p.guards
+      if(b.journey?.stewards&&p.captainSlot!==undefined&&homeSlots.includes(p.captainSlot))p.guards++
+      if(this.mode)this.prepare(p,!!alarm)
+      if(!p.resting&&p.reason!=='danger'&&p.reason!=='blocked')next.available+=p.stationed-p.guards
       next.marching+=p.marching
       next.joined+=p.joined
       assembled+=arrived
-      if(n&&arrived>=Math.ceil(n*.75)&&(this.previous.get(p.town)??0)<Math.ceil(n*.75))
+      if(!this.mode&&n&&arrived>=Math.ceil(n*.75)&&(this.previous.get(p.town)??0)<Math.ceil(n*.75))
         this.announce('arrived',p.town,arrived)
       this.previous.set(p.town,Math.max(arrived,this.previous.get(p.town)??0))
     }
@@ -331,7 +635,7 @@ export class KingdomBanners implements BannersView {
     this.joined=next.joined
     this.marching=next.marching
     this.active=this.joined+this.marching>0||dispatched
-    if(!this.active)this.rally=undefined
+    if(!this.active&&(!this.mode||!this.posts.length))this.rally=undefined
     if(!this.hundred&&assembled>=100&&this.active){
       this.hundred=true
       this.announce('army',-1,assembled)

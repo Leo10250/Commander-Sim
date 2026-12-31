@@ -1,4 +1,5 @@
 import { Button, FIELD, clamp, dist2, type Fighter, type Input, type Vec } from './model'
+import { maxStamina } from './vitals'
 import type { Basin } from './basin'
 import type { WildheartView } from './wildheart'
 
@@ -87,7 +88,7 @@ export class DragonRider {
       if(!h.stamina)this.cooled=now+90
     }
     if(v.jet && now-v.jet.at>=8)delete v.jet
-    if(!firing)h.stamina=Math.min(100,h.stamina+.4)
+    if(!firing)h.stamina=Math.min(maxStamina(h),h.stamina+.4)
     h.dir=v.jet?aim:h.moving?direction:aim
     h.act='idle';h.time=0
     w.x=h.x;w.y=h.y;w.dir=h.dir

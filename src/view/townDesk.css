@@ -22,6 +22,7 @@
 .town-heading span {color:#bbd7ec;font-weight:700}
 .town-stock {background:#091a31;padding:.42em .72em;gap:.4em 1em;font-size:.95em;font-weight:800}
 #field-orders .town-layout article nav button {flex:1;justify-content:center;gap:.6em}
+#field-orders .town-layout article nav:has([data-desk=residents]) button {gap:.4em;padding:.45em .4em}
 #field-orders .town-layout [data-plan] {
   display:grid;grid-template-columns:4.2em 1fr auto;gap:.8em;white-space:normal;
   padding:.5em .7em;background:#0f2239;font-size:1.04em;
@@ -53,9 +54,86 @@
   background:var(--fire);border-color:#ffea9c;color:#17243a;font-size:1.18em;padding:.52em .9em;
 }
 #field-orders .town-desk [data-desk=confirm] kbd {background:#16283f;border-color:#17212a;color:#fff2c6}
+.captain-page .town-plans {grid-template-columns:repeat(auto-fit,minmax(min(10.75em,100%),1fr));flex:none}
+#field-orders .captain-page [data-plan] {
+  grid-template-columns:2.85em 1fr;position:relative;gap:.4em;padding:.62em .42em;font-size:1em
+}
+#field-orders .captain-page [data-plan] :is(img,.ico) {height:3em;width:2.85em}
+#field-orders .captain-page [data-plan] kbd {position:absolute;right:.4em;top:.45em;font-size:.72em}
+#field-orders .captain-page [data-plan] span {min-width:0;overflow-wrap:anywhere}
+.captain-preview {display:grid;gap:.48em;font-weight:700;line-height:1.28}
+.captain-hall {
+  display:flex;align-items:center;gap:.85em;padding:.35em .8em;border-left:3px solid #78e6d7;
+  background:linear-gradient(110deg,#1a4b5b,#0c213a 73%);color:#d5e6fa
+}
+#road-modal .captain-hall img {height:4.95em;width:4.95em;filter:drop-shadow(0 3px #09142677)}
+.captain-hall strong {font-size:1.24em;font-weight:900;color:#ffe29f}
+.captain-hall b {display:block;color:#9af6df;margin:.1em 0}
+.captain-voice {padding:0 .35em;color:#d8e8fa}
+.captain-voice b {color:#93f2db;margin-right:.25em}
+.captain-milestones {display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.captain-milestones>div {
+  display:grid;grid-template-columns:1.38em 1fr auto 3.15em;align-items:center;gap:.62em;
+  padding:.36em .74em;background:#0b1d32;color:#c2d7ed
+}
+.captain-milestones i {
+  text-align:center;font-style:normal;background:#172e48;line-height:1.38em;box-shadow:inset 0 0 0 1px currentColor
+}
+.captain-milestones .finished {color:#8be8d4}
+.captain-milestones .next {background:#31455b;color:#ffdf99}
+.captain-milestones b {text-align:right}
+.captain-milestones small {font-size:.92em}
+.captain-results {display:flex;flex-wrap:wrap;align-items:center;gap:.4em;padding:0 .28em;font-size:.94em;color:#a7f0de}
+.captain-results b {margin-left:auto;color:#c2d7ed}
+.captain-effect {background:#332f3d;border-left:3px solid #f3ba68;color:#ffe0a7;padding:.56em .85em}
+.town-record {display:grid;gap:.32em}
+.town-record small b {color:#ffdf9c;font-variant-numeric:tabular-nums}
+.town-record small+strong {margin-top:.55em}
+.resident-page .town-plans {display:flex;flex:none;overflow-x:auto}
+#field-orders .resident-page [data-plan] {
+  position:relative;flex:1 0 11em;grid-template-columns:2.85em 1fr;gap:.68em;
+  padding:.5em .42em;font-size:1em
+}
+#field-orders .resident-page [data-plan] img {width:2.85em;height:3.35em}
+#field-orders .resident-page [data-plan] kbd {position:absolute;right:.4em;top:.45em;font-size:.72em}
+#field-orders .resident-page [data-plan] span {min-width:0;overflow-wrap:anywhere}
+#field-orders .resident-page .town-plans:has([data-plan="3"]) [data-plan] {
+  flex:1 0 6.65em;grid-template-columns:1fr;justify-items:center;align-content:start;
+  gap:0;padding:.16em .2em .55em
+}
+#field-orders .resident-page .town-plans:has([data-plan="3"]) span {text-align:center;white-space:normal}
+#field-orders .resident-page .town-plans:has([data-plan="3"]) img {height:2.75em}
+.resident-preview,.resident-history {display:grid;gap:.38em;font-weight:700;line-height:1.28}
+.resident-speech {padding:.6em .9em;border-left:3px solid #73e3cc;background:linear-gradient(110deg,#1a4b5b,#0c213a 73%)}
+.resident-speech strong {display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 .5em;margin-bottom:.18em;color:#88f3dc}
+.resident-speech strong span {color:#ffdb99}
+.resident-work {display:grid;grid-template-columns:4.8em 1fr;align-items:center;gap:.8em;padding:.6em;background:#0b1d32}
+#road-modal .resident-work img {height:4.8em;width:4.8em;filter:drop-shadow(0 3px #070e1d)}
+.resident-work small {display:block;margin:.18em 0;font-size:.95em;color:#c1d6ef}
+.resident-work b {color:#8be8d4}
+.resident-status {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25em}
+.resident-status strong {font-size:1.15em;color:#ffde99;font-weight:900}
+.resident-lesson {padding:.5em .8em;background:#21304a;border-left:3px solid #e9b45e}
+.resident-lesson .resident-status {margin-bottom:.13em}
+.resident-lesson .resident-status strong {font-size:1.06em}
+.resident-lesson b,.resident-halls b {color:#96efdf}
+.resident-halls {display:flex;flex-wrap:wrap;gap:.25em .8em;font-size:.93em;font-weight:700;color:#d4e4fb}
+.resident-work progress,.resident-lesson progress {display:block;width:100%;height:.52em;accent-color:#efbf65;margin:.36em 0}
+.resident-history {gap:2px;color:#cfdef2;font-variant-numeric:tabular-nums}
+.resident-history strong {color:#87eed9;margin:.1em 0 .35em}
+.resident-history>div {display:flex;align-items:baseline;gap:.7em;padding:.36em .7em;background:#0e2139;font-size:.93em}
+.resident-history b {min-width:3.4em;color:#ffdb93;white-space:nowrap}
+.resident-history small,.resident-lesson small {display:block;margin-top:.18em;font-size:.98em;color:#9de9d9}
+.captain-page .captain-milestones>div {grid-template-columns:1.38em 1fr auto 4.8em}
+.captain-page .resident-projects>div {grid-template-columns:2.6em 1fr auto 4.8em;padding:.2em .74em}
+#road-modal .resident-projects img {height:2.45em;width:2.6em;object-fit:contain}
+.resident-projects .finished b {color:#96edcf}
+.resident-projects .next span {font-weight:900}
+.captain-page .captain-milestones b {white-space:nowrap}
 @media(max-height:720px){
   #road-modal .town-desk {padding:12px 14px;gap:7px;max-height:96vh}
   .town-layout article {gap:.42em}
+  .resident-speech,.resident-work,.resident-lesson {padding:.42em .65em}
   #field-orders .town-layout [data-plan] {padding:.38em .65em}
   .town-site {height:5.25em}
 }
@@ -69,4 +147,18 @@
   #field-orders .town-layout [data-plan] {grid-template-columns:3em 1fr auto;padding:6px}
   #field-orders .town-layout [data-plan] img {width:3em}
   .town-site,.town-produce {display:none}
+  #field-orders .town-layout article nav:has([data-desk=residents]) button {font-size:.92em}
+  #field-orders .resident-page [data-plan] {grid-template-columns:2.65em 1fr}
+  #field-orders .resident-page [data-plan] img {width:2.65em}
+  .captain-page .town-plans {display:flex;overflow-x:auto}
+  #field-orders .town-layout .captain-page [data-plan] {flex:1 0 11em;grid-template-columns:2.7em 1fr}
+  .captain-milestones>div {gap:.38em;padding:.36em .45em}
+  .captain-page .resident-projects>div {grid-template-columns:2.6em 1fr 4.8em}
+  .resident-projects small {display:none}
+}
+@media(max-height:540px){
+  #field-orders .town-desk:has(.resident-page) footer {min-height:1.6em}
+  #field-orders .resident-page .town-plans:has([data-plan="3"]) img {height:2.2em}
+  .resident-work {grid-template-columns:3.6em 1fr}
+  #road-modal .resident-work img {width:3.6em;height:3.6em}
 }

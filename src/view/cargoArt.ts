@@ -74,6 +74,10 @@ export function offerFlag(g:Brush,t:number){
   g.drawImage(flag,-2,-5)
 }
 
+// Ease into full clearance as the team turns end-on. A binary switch at
+// the sprite's change of facing used to throw the name up a whole wagon.
+export const hitchLift=(dir:number)=>clamp(-Math.sin(dir)/.85,-1,1)
+
 // The banner is drawn above ground effects, at a fixed pixel size. Only
 // the pointer tracks the wagon's exact x when the ribbon meets the edge.
 export function cargoAnchor(cue:EscortCue,p:Vec,hero:Vec,z:number){
@@ -81,13 +85,13 @@ export function cargoAnchor(cue:EscortCue,p:Vec,hero:Vec,z:number){
   const cart=cue.target
   let height=40,feet=7
   if('tier' in cart){
-    height=cart.tier>=2?51:37
-    if(Math.sin(cart.dir)<-.85)height=cart.tier===3?122:76
-    if(Math.sin(cart.dir)>.85)feet=cart.tier===3?58:44
+    const lift=hitchLift(cart.dir)
+    height=Math.max(cart.tier>=2?51:37,lift*(cart.tier===3?122:76))
+    feet=Math.max(feet,-lift*(cart.tier===3?58:44))
   }
   // Leave room for the health strips of thieves grappling at the hitch.
   if(cue.state==='attacked')height=Math.max(height,66)
-  const x=Math.round(clamp(p.x,99,innerWidth-99))
+  const x=clamp(p.x,99,innerWidth-99)
   const top=x<355?218:Math.abs(x-innerWidth/2)<385&&(cue.state==='attacked'||cue.state==='stolen')?177:99
   const bottom=innerHeight-(Math.abs(x-innerWidth/2)<330||x>innerWidth-280?165:30)
   let y=p.y-height*z-38
@@ -95,7 +99,7 @@ export function cargoAnchor(cue:EscortCue,p:Vec,hero:Vec,z:number){
   const below=y<top || (Math.abs(x-hero.x)<110 && y>hero.y-47*z-26 && y<hero.y+30)
   if(below)y=p.y+38+feet*z
   if(y>bottom||y<top)return
-  return {x,y:Math.round(y),pointer:Math.round(p.x)-x,below}
+  return {x,y,pointer:p.x-x,below}
 }
 
 // A single readable order on a folded ribbon. The shape changes, too:

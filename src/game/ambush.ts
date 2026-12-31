@@ -15,10 +15,10 @@ type Trick = {
   signal?: { mark: WarTarget; at: number }
 }
 
-const tricks = new WeakMap<object, Trick>()
+export const tricks = new WeakMap<object, Trick>()
 // An ally can answer a flare only if it actually belongs to this company.
 // Its next life starts with a clean slate, even when a slot is reused.
-const company = new WeakMap<WarActor, Trick>()
+export const company = new WeakMap<WarActor, Trick>()
 const point = (p: Vec, angle: number, d: number) =>
   ({ x: p.x + d * Math.cos(angle), y: p.y + d * Math.sin(angle) })
 

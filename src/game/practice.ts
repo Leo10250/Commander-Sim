@@ -1,4 +1,5 @@
 import { atlas } from './atlas'
+import { DAY_SECONDS, warSeason } from './campaignTime'
 import { Empire } from './empire'
 import { rival, rivalBranch } from './rivals'
 import { hasAlarm } from './kingdom'
@@ -123,6 +124,13 @@ export class Practice {
   private waypoint?:Vec
   private changed=0
   private nextRecon=0
+  // The rival still settles its half of the map and fights intruders.
+  // Start contesting roads and towns before pursuing the capital itself.
+  private regional=false
+  private inReach(p:Vec){
+    return !this.regional || (dist2(p,home)<=dist2(p,enemy) &&
+      !this.b.frontier!.towns.some(t=>(t.id===1 || t.owner===0)&&dist2(p,t)<900**2))
+  }
   private roadEnd(scout:boolean){
     const b=this.b, seen=b.survey[1], h=b.game.heroes[1]
     let target:Vec|undefined, best=Infinity
@@ -138,7 +146,7 @@ export class Practice {
           const d=(scout?1180:779)/len
           const p={x:clamp(tip.x+(tip.x-start.x)*d,96,FIELD.width-96),
             y:clamp(tip.y+(tip.y-start.y)*d,96,FIELD.height-96)}
-          if(seen.known(p) || booked.some(q=>q?.scout && dist2(q,p)<615**2))continue
+          if(seen.known(p) || !this.inReach(p) || booked.some(q=>q?.scout && dist2(q,p)<615**2))continue
           const step={x:tip.x+(p.x-tip.x)*.46,y:tip.y+(p.y-tip.y)*.46}
           if(seen.known(step))continue
           const score=Math.sqrt(dist2(h,tip))-(scout ? .6 : .38)*Math.sqrt(dist2(home,p))-
@@ -155,10 +163,10 @@ export class Practice {
     this.changed=b.game.tick
     const path=this.roadEnd(false)
     if(path)return this.waypoint=path
-    let best=Infinity, target:Vec=MID
+    let best=Infinity, target:Vec=this.regional?home:MID
     for(let x=376;x<FIELD.width;x+=780)for(let y=390;y<FIELD.height;y+=745){
       const p={x,y}
-      if(map.known(p))continue
+      if(map.known(p)||!this.inReach(p))continue
       const score=Math.sqrt(dist2(h,p))-.57*Math.sqrt(dist2(home,p))
       if(score<best){best=score;target=p}
     }
@@ -204,7 +212,8 @@ export class Practice {
     )
     const emergency =
       !!invader && (g.exposed[1] || g.camps[1] < CAMP_HP * 0.68 || nearHome(h) || enemies < 2)
-    const found=!b.wandering(0) && seen.known(enemy)
+    const found=!b.wandering(0) && seen.known(enemy) &&
+      (!b.journey?.memory || (b.journey.founded && warSeason(tick,b.journey.foundedAt)))
     const finishing = found && g.exposed[0] && g.camps[0] < CAMP_HP * 0.44 && g.camps[1] > g.camps[0] && n > 2
     const major = b.units(1)[t.major]
     const hurt = !!major?.hp && major.hp < TYPES[major.kind].hp * 0.36
@@ -318,13 +327,13 @@ export class Practice {
       this.move('expand',prize)
     } else if (seen.live(v) && v.owner !== 1 && time < 57) {
       this.move('expand', v)
-    } else if (border && (this.empire!.report.holds < 2 || !event?.active) && n > 9) {
+    } else if (border && this.inReach(border) && (this.empire!.report.holds < 2 || !event?.active) && n > 9) {
       this.move('expand', border)
     } else if (wagon && time < 59 && t.supply.active) {
       this.move('expand', wagon)
     } else if (relic && !provoked && time < this.dynasty.attack){
       this.move('expand',relic)
-    } else if (target && time>55 && !provoked && !finishing && n>5 &&
+    } else if (target && this.inReach(target) && time>55 && !provoked && !finishing && n>5 &&
         (time<145 || dist2(h,target)<1600**2 || Math.floor(time/35)%3===0)){
       this.move('defend',target)
     } else if (seen.live(out) && out.owner !== 1 && time < 85) {
@@ -332,7 +341,7 @@ export class Practice {
     } else if (t.available && work('tower', 4+homeBank(1)) && time < 85) {
       this.move('prepare', work('tower', 4+homeBank(1))!)
     } else if (!found || time<this.dynasty.attack) {
-      const settlement=b.sites.find(p=>seen.live(p) && p.owner!==1 && ['ashwick','bramble','outpost','keep'].includes(p.name))
+      const settlement=b.sites.find(p=>seen.live(p) && p.owner!==1 && this.inReach(p) && ['ashwick','bramble','outpost','keep'].includes(p.name))
       this.move('expand',settlement??this.explore())
     } else if (warning && !this.delayed && ratio < 0.66 && t.supply.active && nearHome(h)) {
       this.delayed = true
@@ -456,7 +465,7 @@ export class Practice {
       // the frontier, even while the commander explores somewhere else.
       if (b.frontier && !warning && b.strengths[1]>=16) {
         const distance = (p:Vec) => Math.min(dist2(p,h),dist2(p,CAMPS[1]))
-        const target = b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 &&
+        const target = b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 && this.inReach(q) &&
           distance(q)<3000**2 && (q.culture!=='orc' || b.strengths[1]>=28))
           .sort((a,c)=>distance(a)-distance(c))[0]
         if (target) {
@@ -499,7 +508,7 @@ export class Practice {
         }
         return
       }
-      if (!warning && site.owner === 1) return
+      if (!this.inReach(site) || (!warning && site.owner === 1)) return
       const at = site
       const goal = destination(b, 1, h, b.units(0), at)
       cmd.dispatch = { x: at.x, y: at.y, slot: 1, share: 15, op: 'create', review: reviewGoal(b, goal) }
@@ -514,7 +523,10 @@ export class Practice {
         this.empire.observe()
       }
       this.next = tick + 24
+      const j=this.b.journey
+      this.regional=!!j?.memory && (!j.founded || tick<DAY_SECONDS*sec || tick-j.foundedAt<4*60*sec)
       this.decide()
+      if(this.state==='expand' && !this.inReach(this.objective))this.move('expand',this.explore())
       this.b.legacies.practice(cmd)
       if (!cmd.awaken && !cmd.invoke) this.issue(cmd)
     }

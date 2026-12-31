@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } from './content'
-import { followContact, stormBanner } from './fieldCommand'
+import { followContact, pursuit, stormBanner } from './fieldCommand'
 import { startCrossing } from './ferry'
 import { captureNeeded, snap, isWater, BANK } from './map'
 import { retreatAt, verifyMission } from './mission'
@@ -126,7 +126,7 @@ function phase(q: Dispatch, state: Dispatch['state'], tick: number) {
 
 // A wounded party can still be wiped out during the retreat. Report a
 // successful return only after a survivor reaches the commander.
-const rejoined = new WeakSet<Dispatch>()
+export const rejoined = new WeakSet<Dispatch>()
 
 export function updateSquads(b: Basin, s: Side) {
   const t = b.teams[s],
@@ -136,7 +136,7 @@ export function updateSquads(b: Basin, s: Side) {
     const q = t.squads[i]
     if (!q) continue
     const id = i + 1
-    if (q.banner) followContact(b, s, q)
+    const defeated=q.banner&&followContact(b,s,q)
     let bearer: Infantry | undefined
     let n = 0,
       x = 0,
@@ -230,18 +230,24 @@ export function updateSquads(b: Basin, s: Side) {
     if (fighting && q.state !== 'combat') report(b, s, id, 'engaged')
     if (fighting) q.changed = tick
     const active = fighting || (q.state === 'combat' && tick - q.changed < 96)
-    if (
+    const army=!s&&q.banner?b.journey?.banners:undefined
+    if ((army?.mode&&defeated)||(
       q.mission === 'attack' &&
       q.site < 0 &&
       q.post < 0 &&
-      dist2(q, CAMPS[foe(s)]) > 140 ** 2 &&
+      (!army?.mode||!pursuit.has(q)) &&
+      dist2(q, CAMPS[foe(s)]) > (army?.mode?1:140 ** 2) &&
       near >= n / 2 &&
       !active &&
       !b.game.army.closest(foe(s), q, 143) &&
-      dist2(b.game.heroes[foe(s)], q) > 143 ** 2
-    ) {
-      q.mission = 'guard'
+      (army?.mode&&!b.game.heroes[foe(s)].hp||dist2(b.game.heroes[foe(s)], q) > 143 ** 2)
+    )) {
       report(b, s, id, 'secured')
+      if(army?.mode){
+        army.resumeOrder(q)
+        continue
+      }
+      q.mission = 'guard'
     }
     const regrouping =
       (q.mission === 'capture' || q.mission === 'siege' || q.mission === 'attack') &&

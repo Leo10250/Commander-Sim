@@ -1,6 +1,6 @@
 # 军队、休整与变化中的世界
 
-> **v1 历史方案。** 下文保留当时的优先级、对照组和按键。现版 [试玩手册](../README.zh-CN.md)使用 O 自动攻击、F 互动、B 建造与 T 最多三队。兵营持续征兵，X1 和 60 未启用。[下一阶段范围](CIVILIZATION-PLAN.md)另行规定。
+> **v1 历史方案。** 下文保留当时的优先级、对照组和按键。现版 [试玩手册](../README.zh-CN.md)使用 O 自动攻击、F 互动、B 建造与 T 最多三队。兵营持续征兵，X1 和 60 未启用。
 
 [English](ARMIES.md) · [32–45](PROGRESSION.zh-CN.md) · [46–50](FRONTLINES.zh-CN.md) · [验收](PROGRESSION-TESTS.zh-CN.md) · [实施日志](IMPLEMENTATION.md)
 

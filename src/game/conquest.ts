@@ -54,8 +54,10 @@ export class Conquest {
     if(t.sightedAt!==undefined) {
       delete v.search
       for(const q of patrols)if(q){
+        const army=b.journey?.banners
         delete q.searching
-        // Hold at the sighting. An assault requires a new order.
+        if(army?.mode){army.resumeOrder(q);continue}
+        // Staged battle drills still hold at the sighting.
         q.x=q.center.x
         q.y=q.center.y
       }
@@ -80,6 +82,7 @@ export class Conquest {
     }
     v.search=next
     if(next)for(const q of patrols)if(q)Object.assign(q,next)
+    if(!next&&b.journey?.banners?.mode)for(const q of patrols)if(q)b.journey.banners.resumeOrder(q)
   }
   private flag(t:FrontierTown):Flag {
     return this.b.journey!.unliving.occupied(t)?'dead':t.orcs?'orc':t.owner===0?'ours':t.owner===1?'rival':'free'
@@ -177,7 +180,8 @@ export class Conquest {
       // A passing scout is not a battle. The Moon records its own result.
       if(old.engaged===undefined || old.foe==='dead' || now-old.since<120)continue
       const squad=b.teams[0].squads.findIndex(q=>q&&q.left&&station(t??CAMPS[0],q)&&dist2(q.center,t??CAMPS[0])<420**2)
-      j.report({kind:'front',state:'held',town:old.town,foe:old.foe,squad:squad>=0?squad+1:undefined})
+      j.report({kind:'front',state:'held',town:old.town,foe:old.foe,squad:squad>=0?squad+1:undefined},
+        b.deeds?.defend(old.town,t??CAMPS[0]))
     }
     this.view.fronts=current.sort((a,c)=>Number(c.near)-Number(a.near)||Number(a.town!==homeCamp)-Number(c.town!==homeCamp)||a.since-c.since)
   }

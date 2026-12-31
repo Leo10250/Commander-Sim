@@ -1,6 +1,28 @@
 import type { Kind } from './content'
 import type { Vec } from './model'
 
+export type Company = Vec & {
+  town:number
+  slots:number[]
+  count:number
+  units:Partial<Record<Kind,number>>
+  eta:number // estimated seconds to the commander or rally flag
+  teacher?:string
+  medicine?:boolean
+}
+export type Blockade = Vec & {
+  town:number
+  count:number // troops waiting at this post
+  patrol:number // soldiers currently clearing the road
+  canPatrol:boolean
+  patrolSize?:number
+}
+export type ArmySupport = {
+  columns:Company[]
+  blocks:Blockade[]
+  trial?:boolean
+}
+
 // Slots refer to existing bodies in the player's army. A detachment on
 // independent orders or a worker on duty is never counted in two columns.
 export type BannerPost = {
@@ -20,6 +42,9 @@ export type BannerPost = {
   nextBatch:number
   seconds:number // seconds to next batch
   paused?:'danger'|'full'|'population'|'defense'
+  resting?:boolean
+  reason?:'danger'|'blocked'|'orders'|'gathering'
+  departIn?:number
 }
 export type BannersView = {
   posts:BannerPost[]
@@ -32,10 +57,13 @@ export type BannersView = {
   joined:number
   rally?:Vec
   all:boolean
+  mode?:'party'|'lead'|'all'
+  support?:ArmySupport
   active:boolean // at least one call is in effect
   note?:{at:number;town:number;kind:'trained'|'arrived'|'lost'|'ready'|'army';count:number}
 }
 export type BannerOrder =
+  | {action:'patrol';town:number}
   | {action:'call'|'home';town?:number}
   | {action:'all'}
   | {action:'rally';point:Vec}

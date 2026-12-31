@@ -1,6 +1,6 @@
 # Armies, recovery and a changing world
 
-> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off. See [next scope](CIVILIZATION-PLAN.md).
+> **Archived v1 specification.** Priorities, controls and comparison arms below reflect their original milestone. [Current guide](../README.md) uses O for Auto, F to interact, B for construction and T for up to three squads. Barracks train over time. X1 and 60 stay off.
 
 [简体中文](ARMIES.zh-CN.md) · [32–45](PROGRESSION.md) · [46–50](FRONTLINES.md) · [Acceptance](PROGRESSION-TESTS.md) · [Log](IMPLEMENTATION.md)
 

@@ -182,7 +182,12 @@ export class Signals {
         line: next,
       })
     }
-    if (stage > last.stage) {
+    if (v.journey?.memory && stage!==last.stage && (stage===0||stage===3) &&
+        team.era===last.teams[this.s].era && !blood && !e) {
+      this.stack.push({kind:'world',stage,title:sky(stage),
+        line:stage===3?say('Town growth slows until dawn','夜间城镇成长放缓'):
+          say('Town growth returns to full speed','天亮了，城镇恢复正常成长速度')})
+    } else if (!v.journey?.memory && stage > last.stage) {
       this.stack.push({
         kind: 'world',
         stage,
@@ -308,7 +313,7 @@ export class Signals {
       const a = this.stack.shift()
       if (!a) return
       this.active = a
-      this.end = f.tick + (a.kind === 'era' ? 215 : a.kind === 'world' ? 180 : a.image ? 204 : 158)
+      this.end = f.tick + (a.kind === 'era' ? (v.journey?.memory?420:215) : a.kind === 'world' ? 180 : a.image ? 204 : 158)
       this.wrap.dataset.kind = a.kind
       this.wrap.dataset.crisis=String(a.event?.name==='blood'||a.event?.name==='giants'||a.kind==='relief')
       this.wrap.style.setProperty('--flare', a.color ?? (a.event ? omen(a.event) : a.kind === 'era' ? '#ffce77' : '#98d8f5'))

@@ -2,7 +2,8 @@ import { graveRole, type Bell, type Grave } from './afterlife'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Mob } from './content'
-import { HERO_HP, dist2, type Fighter, type Vec } from './model'
+import { dist2, type Fighter, type Vec } from './model'
+import { healHero, maxHealth, maxStamina } from './vitals'
 import { ground } from './raids'
 import type { Unliving } from './unliving'
 
@@ -172,7 +173,7 @@ export class EternalCrown {
   // to protect. A mixed company can recover together under the same ward.
   private sanctify(count:number){
     const b=this.b,h=this.hero,s=this.view.stage,r=reach[s]
-    h.hp=Math.min(HERO_HP,h.hp+36*count)
+    healHero(h,36*count)
     b.fight.warn('ward',0,h,h,r,4,0)
     this.dead.emit('ward',h,h,0,84,r,true)
     b.game.army.nearby(h,r,u=>{
@@ -237,8 +238,8 @@ export class EternalCrown {
     this.dead.emit('return',from,to,0,78,142,true)
     Object.assign(h,to)
     h.invuln=3
-    h.hp=HERO_HP
-    h.stamina=100
+    h.hp=maxHealth(h)
+    h.stamina=maxStamina(h)
     h.hurt=h.parry=0
     h.moving=false
     v.nextLife=this.now+60*60

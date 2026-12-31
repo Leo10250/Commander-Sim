@@ -61,7 +61,7 @@ export function growthStatus(f: Frame, s: Side) {
     ? m.sent
       ? say('New +', '扩军 +') + m.sent
       : held
-    : canGrow && !full && say('New ', '扩军 ') + seconds(musterDue(m, f.tick))
+    : canGrow && !full && say('New ', '扩军 ') + seconds(musterDue(m, f.tick, !!f.basin?.journey?.memory))
   const waveText = paid
     ? q.sent
       ? say('Wave +', '补员 +') + q.sent

@@ -9,7 +9,7 @@ import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function siege(){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()]},true)
   deployTrial(g,'assault')
   const b=g.basin!,army=b.journey!.banners!,troops=b.units(0),hero=g.heroes[0]
   const frame=()=>unpackSolo(pack(g))

@@ -30,7 +30,7 @@ import { activeTechnique, aroundAllies, buildingRadius, fortification, station, 
 
 type Target = Infantry | Fighter | Mob | Structure
 const dt = 1 / 30
-const marks = new WeakMap<Infantry, Target>()
+export const marks = new WeakMap<Infantry, Target>()
 function hurt(b: Basin, u: Infantry, mark: Target | undefined, short=false, batter=false) {
   const s = u.side,
     e = foe(s),

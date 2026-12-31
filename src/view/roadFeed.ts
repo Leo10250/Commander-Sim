@@ -1,5 +1,6 @@
 import type { RoadRecord } from '../game/roadRecord'
 import type { InvasionReport } from '../game/rivalCampaign'
+import type { ArmySupport } from '../game/bannerRules'
 
 const routine=(e:RoadRecord)=>e.kind==='contract'||e.kind==='volunteer'||e.kind==='build'||e.kind==='horn'||
   e.kind==='muster'&&(e.state==='trained'||e.state==='arrived')||
@@ -41,6 +42,7 @@ export class RoadFeed {
   private last=0
   private interrupted=false
   private teachers=new Set<number>()
+  private trips=new Set<string>()
   routine?:RoadRecord
   // Preserve individual destinations in history while grouping nearby
   // enlistments from one town into a single line in the field.
@@ -49,10 +51,11 @@ export class RoadFeed {
     if(!last || !isLevy(last))return []
     return this.entries.filter(isLevy).filter(e=>e.town===last.town&&last.at-e.at<600)
   }
-  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport) {
+  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport,support?:ArmySupport) {
     if(this.round!==round || tick<this.tick) {
       this.entries.length=0
       this.teachers.clear()
+      this.trips.clear()
       this.pending=[]
       this.remaining=this.last=0
       this.routine=undefined
@@ -71,6 +74,122 @@ export class RoadFeed {
       if(event.id<=this.last)continue
       this.last=event.id
       this.entries.push(event)
+      if(event.kind==='reinforce'){
+        const road=event.state==='blocked'||event.state==='patrol'||event.state==='clear'||event.patrol
+        // Keep all the turns of a journey in the journal. A rider who
+        // already reached you shouldn't still be announced as en route.
+        const older=(e:RoadRecord)=>e.kind==='reinforce'&&e.town===event.town&&
+          (road?e.state==='blocked'||e.state==='patrol':e.state==='march')
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>!older(e))
+        if(active!==this.pending[0])this.remaining=0
+        if(this.routine&&older(this.routine))this.routine=undefined
+        if(event.state==='blocked'){
+          this.pending.unshift(event)
+          this.remaining=0
+        }else if(road||event.state==='lost'){
+          if(active&&older(active))this.pending.unshift(event)
+          else this.pending.push(event)
+        }else{
+          // Show what each settlement contributes on its first arrival.
+          // A camp replacement or mass call shouldn't bury every reward.
+          const milestone=event.state==='march'?'army/march':'army/arrival/'+event.town
+          const treatment=event.healed&&!this.trips.has('army/healed')
+          const queued=this.pending.some(e=>e.kind==='reinforce'&&e.state===event.state)
+          if(event.town<0||!treatment&&(queued||this.trips.has(milestone)))this.routine=event
+          else{
+            this.trips.add(milestone)
+            if(treatment)this.trips.add('army/healed')
+            this.pending.push(event)
+          }
+        }
+        continue
+      }
+      if(event.kind==='settlement'){
+        // The resident's account at the gate supersedes the same project's
+        // construction news. It mustn't interrupt a warning or another reward.
+        // An Archery Yard, a Storm Study and a Gate Watch all defend the
+        // same town. Only collapse accounts from the same building.
+        const same=(e:RoadRecord)=>e.kind==='settlement'&&e.town===event.town&&
+          e.work===event.work&&e.gift===event.gift
+        if(event.event==='home'&&event.gift){
+          const active=this.pending[0]
+          this.pending=this.pending.filter(e=>!(e.kind==='steward'&&e.event==='return'&&
+            e.town===event.town&&e.gift===event.gift))
+          if(active!==this.pending[0])this.remaining=0
+        }
+        const index=this.pending.findIndex(same)
+        if(event.event!=='served'&&this.routine&&same(this.routine))this.routine=undefined
+        if(event.event==='served'){
+          if(index<0)this.routine=event
+        }else if(index>=0){
+          this.pending[index]=event
+          if(index===0)this.remaining=0
+        }else if(!event.gift&&(event.event==='started'||event.event==='lesson')&&
+            this.pending.some(e=>e.kind==='settlement'&&(e.event==='started'||e.event==='lesson'))){
+          // During a busy spell only one local proposal needs the central slot.
+          this.routine=event
+        }else this.pending.push(event)
+        continue
+      }
+      if(event.kind==='territory'&&event.flag!=='ours'||event.kind==='moon'&&event.state==='fallen'){
+        // Don't announce the benefits of a town after it fell during an alert.
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>e.kind!=='settlement'||e.town!==event.town)
+        if(active!==this.pending[0])this.remaining=0
+        if(this.routine?.kind==='settlement'&&this.routine.town===event.town)this.routine=undefined
+      }
+      if(event.kind==='memory'){
+        if(['sent','delivered','lost'].includes(event.event)){
+          // The first run tells the player what this town now does. Later
+          // deliveries still reach the journal without taking over the HUD.
+          if(event.event!=='sent'){
+            const first=this.pending[0]
+            this.pending=this.pending.filter(e=>e.kind!=='memory'||e.event!=='sent'||e.to!==event.to)
+            if(first!==this.pending[0])this.remaining=0
+          }
+          if(this.trips.has(event.event))this.routine=event
+          else {this.trips.add(event.event);this.pending.push(event)}
+          continue
+        }
+        if(event.event==='return'||event.event==='independent'||event.event==='successor'){
+          // The successor's words replace the recall receipt. A homecoming
+          // folds progress from the trip into one story after any warnings.
+          this.pending=this.pending.filter(e=>{
+            if(e.kind==='memory'&&e.town===event.town)
+              return event.event!=='return'&&!['successor','apprentice'].includes(e.event)
+            return !(e.kind==='steward'&&e.town===event.town&&e.gift==='oath')
+          })
+          if(this.routine?.kind==='steward'&&this.routine.town===event.town)this.routine=undefined
+        }
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='steward'){
+        // Both clocks notice the rider coming home. Let the pupil speak
+        // once, whichever message the worker sends first.
+        if(event.event==='return'&&this.pending.some(e=>e.kind==='settlement'&&
+          e.event==='home'&&e.town===event.town&&e.gift===event.gift))continue
+        // A homecoming includes all work since departure. Don't play back
+        // stale construction messages after it, even during a long siege.
+        const priority=event.event==='return'||event.event==='appointed'||event.event==='recalled'
+        if(priority){
+          this.pending=this.pending.filter(e=>{
+            if(e.kind==='settlement'&&event.event==='recalled'&&e.town===event.town&&e.gift===event.gift)
+              return e.event!=='lesson'&&e.event!=='inherited'&&e.event!=='home'
+            if(e.kind==='memory' && e.town===event.town && event.event==='recalled' && event.gift==='oath')
+              return e.event!=='apprentice' && e.event!=='successor'
+            return e.kind!=='steward'||e.town!==event.town
+          })
+          this.pending.unshift(event)
+          this.remaining=0
+        }else if(event.event==='built'&&event.stage===1){
+          this.pending.unshift(event)
+          this.remaining=0
+        }else this.routine=event
+        continue
+      }
       // The warning is live in the HUD and expires when the siege starts.
       if(event.kind==='moon'&&event.state==='warning')continue
       if(event.kind==='front'&&event.state==='incoming')continue
@@ -114,19 +233,36 @@ export class RoadFeed {
       }
       const ambient=event.kind==='lesson'&&event.step!=='offered'&&
         (event.wagon===undefined||!this.teachers.has(event.wagon))
-      if(routine(event)||ambient)this.routine=event
+      if(event.kind==='promotion' && event.deeds){
+        // Give an earned ability its own readable window, even during a burst of loot.
+        this.pending.unshift(event)
+        this.remaining=0
+      }
+      else if(routine(event)||ambient)this.routine=event
       else if(this.pending[0]?.kind==='founded'&&(event.kind==='pursuit'||event.kind==='recovery')){
         // A reflexive horn press shouldn't cover the first recruit.
         this.pending.splice(1,0,event)
         if(this.remaining)this.remaining=Math.min(this.remaining,135)
       }
-      else if(event.kind==='founded'||event.kind==='pursuit'||event.kind==='recovery'||
+      else if(event.kind==='founded'||event.kind==='pursuit'||event.kind==='recovery'||event.kind==='pass'||
         event.kind==='territory'||event.kind==='moon'||event.kind==='front'||event.kind==='siege'){
         // Start the receipt with the ceremony. Resume any interrupted
         // reward afterwards, including gear earned on this very tick.
         this.pending.unshift(event)
         this.remaining=0
       }else this.pending.push(event)
+    }
+    // Standing orders can change while another alert covers the road.
+    // Retire obsolete instructions even if a column simply went home.
+    if(support){
+      const stale=(e:RoadRecord)=>e.kind==='reinforce'&&(
+        e.state==='march'&&!support.columns.some(c=>c.town===e.town)||
+        (e.state==='blocked'||e.state==='patrol')&&!support.blocks.some(b=>b.town===e.town&&!!b.patrol===(e.state==='patrol')))
+      while(this.pending[0]&&stale(this.pending[0])){
+        this.pending.shift()
+        this.remaining=0
+      }
+      if(this.routine&&stale(this.routine))this.routine=undefined
     }
     // Siege tactics expire on loss of sight or a change in the shield.
     // Keep the observation in history and let the next reward through.
@@ -137,7 +273,8 @@ export class RoadFeed {
     }
     const event=this.pending[0]
     if(!event || blocked)return
-    if(this.remaining<=0)this.remaining=['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)?360:235
+    const long=event.kind==='steward'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
+    if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth')?360:235
     return event
   }
 }

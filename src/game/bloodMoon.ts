@@ -1,5 +1,6 @@
 import type { Bell, Dead, DeadRole } from './afterlife'
 import type { Basin } from './basin'
+import { DAY_SECONDS, PHASE_SECONDS } from './campaignTime'
 import { localEncounter } from './calendar'
 import type { WorldEvent } from './content'
 import type { FrontierTown } from './frontier'
@@ -57,6 +58,13 @@ export class BloodMoon {
   warn(delay=14,at?:number){
     const j=this.b.journey!,v=this.v
     if(!j.founded || v.moon || this.now<this.next || (at===undefined && this.now-j.foundedAt<firstWarning))return
+    if(j.memory && at===undefined){
+      // Give the player a full stretch of daylight after coronation. A
+      // warning can only herald a real night, and never a second invasion.
+      const time=(this.now/60)%DAY_SECONDS,dusk=PHASE_SECONDS*3
+      if(this.now-j.foundedAt<4*60*60 || time<dusk-35 || time>dusk+25 || j.conquest?.invasion)return
+      delay=Math.max(25,Math.ceil(dusk-time))
+    }
     const sources=v.bells.filter(t=>t.state==='black')
     if(!sources.length){
       if(!this.silent)j.report({kind:'moon',state:'silent'})
@@ -115,8 +123,9 @@ export class BloodMoon {
       b.teams[0].ward=Math.max(15,b.teams[0].ward)
     }
     this.silent=state==='silent'
-    this.next=this.now+respite
-    b.journey!.report({kind:'moon',state,town:t})
+    this.next=this.now+(this.b.journey!.memory?DAY_SECONDS*60:respite)
+    b.journey!.report({kind:'moon',state,town:t},
+      state==='held' ? b.deeds?.defend(t,b.frontier!.towns[t]) : undefined)
     delete v.moon
     delete v.blood
     delete this.bell
@@ -129,7 +138,7 @@ export class BloodMoon {
       // The first defense must finish before this can become a decision.
       // An unattended market can last indefinitely. Don't let it block
       // the first moon or reroll unrelated events on the calendar.
-      if(this.first && j.founded && this.now%60===0 && this.now-j.foundedAt>=firstWarning &&
+      if((this.first || j.memory && !this.silent) && j.founded && this.now%60===0 && this.now-j.foundedAt>=firstWarning &&
           (!b.event || localEncounter(b.event.name) ||
             b.event.active && this.now-(b.event.startedAt??this.now)>=60*60))this.warn()
       return

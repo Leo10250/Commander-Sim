@@ -10,7 +10,7 @@ import { duelThreat } from '../src/view/duelCue'
 import { fieldActions } from '../src/view/fieldActions'
 
 function scene(id:'veyr'|'glass'){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()]},true)
   const b=g.basin!,j=b.journey!,h=g.heroes[0]
   deployTrial(g,id)
   const step=(ticks:number)=>{for(let i=0;i<ticks;i++)g.advance()}

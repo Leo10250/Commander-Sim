@@ -302,6 +302,7 @@ export class Harvesters {
       if(!m.ally && (this.nearby(m)||ship&&v.forge.ally)){
         this.b.teams[0].horn=100
         this.b.earn(this.h,12,'boss')
+        if(this.nearby(m))this.b.deeds?.achieve('hunt',m.id)
         this.allyRank(ship?'interceptor':'gunner',m)
       }
       this.news(ship?'freedom':'ruins',m)

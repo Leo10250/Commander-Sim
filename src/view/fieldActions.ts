@@ -1,4 +1,5 @@
 import { chroniclePrompt } from '../game/chronicle'
+import { escortEstimate } from './deedText'
 import { tribute } from '../game/charters'
 import { winch } from '../game/crossing'
 import type { Caravan, Craft, Workshop } from '../game/diaspora'
@@ -86,8 +87,7 @@ function trade(f: Frame): FieldAction | undefined {
   if (merchant?.good && !w.princes.merchants.some(m=>m.contract!==undefined)) {
     const town=townName(towns[merchant.to])
     const q=merchant.quote, item=q?.gift
-    const pay=q?say(`Estimate · +${q.price} renown and +${q.price} civilization`,`预计 +${q.price} 声望和 +${q.price} 文明点`):
-      say('Earn renown and civilization points','获得声望和文明点')
+    const pay=q?escortEstimate(q):say('Earn civilization points','获得文明点')
     return {id:'barter:escort:'+merchant.id,
       message:{type:'escort',round:f.round,merchant:merchant.id,town:merchant.to,cargo:merchant.good},
       label:say('Escort merchant ','护送商人')+merchant.name+say(' to ',' 前往')+town,
@@ -95,8 +95,9 @@ function trade(f: Frame): FieldAction | undefined {
       confirm:say('Accept escort','接受护送'),
       context:goodName(merchant.good)+' → '+town+'\n'+
         (merchant.hiring?say('Draw defenders out of Redwake. ','商车可引走赤帆营的守军。'):'')+
-        say('Keep yourself or a soldier beside the cart all the way to the gate.\nPay varies with demand. Closed gates pay 3 of each.','途中和抵达时，你或一名士兵须守在车旁。\n报酬随需求而变，城门关闭时各得 3 点。')+
-        (item?'\n'+itemName(item)+' · '+description(item):'')}
+        say('Keep yourself or a soldier beside the cart to the gate. Closed gates pay 3 civilization.','途中和抵达时，你或一名士兵须守在车旁。城门关闭时获得 3 点文明。')+
+        (h.growth!==undefined?say('\nEach new route earns one deed, even if the gate closes.','\n每条新路线首次护送可获一点功绩，城门关闭也算。'):'')+
+        (item?'\n'+itemName(item)+' · '+description(item,h):'')}
   }
   const t=teacher(h,towns)
   if (t && j.relic?.bow.holder==='you' && w.stores[t.id].teacher===undefined &&

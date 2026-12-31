@@ -5,7 +5,8 @@ import type {Hearth} from './heart'
 import {linkRoad,placeWagon,roadLength,roadPoint} from './kingsRoad'
 import {BANK,travelFactor} from './atlas'
 import {obstaclesNear} from './landscape'
-import {dist2,facing,FIELD,HERO_HP,MID,type Vec} from './model'
+import {dist2,facing,FIELD,MID,type Vec} from './model'
+import { healHero, maxHealth } from './vitals'
 import {ground} from './raids'
 import type {Merchant} from './princes'
 import {spend} from './wealth'
@@ -264,7 +265,7 @@ export class Travelers {
   private dispatch(u:Pathfinder,a:Intent){
     const h=this.h,now=this.now
     const pact=u.pact!==undefined
-    if(h.hp&&h.slot<0&&!h.back&&h.hp<HERO_HP*.5&&now-(u.aid??-3000)>1820&&
+    if(h.hp&&h.slot<0&&!h.back&&h.hp<maxHealth(h)*.5&&now-(u.aid??-3000)>1820&&
       dist2(u,h)<(pact?3200:u.name==='Garrick'?860:340)**2)a.aidUntil=now+600
     if(!a.convoy&&!a.families&&u.raised===undefined){
       const w=this.f.wagons.find(v=>!v.flight&&v.kind!=='trade'&&v.load>0&&dist2(v,u)<645**2&&
@@ -289,9 +290,9 @@ export class Travelers {
       if(dist2(u,h)>82**2)this.walk(u,h,291)
       else{
         a.aidUntil=0
-        if(h.hp<HERO_HP){
+        if(h.hp<maxHealth(h)){
           u.aid=now
-          h.hp=Math.min(HERO_HP,h.hp+235)
+          healHero(h,235)
           h.invuln=Math.max(h.invuln,1.8)
           this.j.stand.emit('mend',u,u,h,0,55,16,122,0)
           this.j.chronicle.tell(u,u.name+' rode into the fray to save you.',u.name+' 冲进战场救了你。')

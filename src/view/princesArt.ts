@@ -37,7 +37,7 @@ export function princesHint(f:Frame){
       case 'loss':return [who,say('Stop the fleeing thief!','追上逃跑的劫匪！')]
       case 'rescued':return [who,say('Cargo recovered · Ride on!','夺回货物 · 继续前进！')]
       case 'pledge':return [who,say('Guard the caravan to the gate','护送商车进城')]
-      case 'paid':return [who,q.find?say('Escort paid · ','护送报酬 · ')+itemName(q.find):say('Escort paid · Renown and civilization','护送报酬 · 声望与文明')]
+      case 'paid':return [who,q.find?say('Escort paid · ','护送报酬 · ')+itemName(q.find):say('Escort complete · Civilization earned','护送完成 · 获得文明点')]
       case 'turned':return [who,say('Gates closed · Escort paid','城门紧闭 · 护送报酬已付')+(q.find?' · '+itemName(q.find):'')]
       case 'fled':return [who,say('Contract lost · Stay near the cart','护送失约 · 请跟紧商车')]
       case 'blocked':return [who,say('All gates shut · Contract cancelled','商路封锁 · 护送中止')]

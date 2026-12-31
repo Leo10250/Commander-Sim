@@ -19,6 +19,7 @@ import { objective } from './expedition'
 import { raidText } from './disruption'
 import { danger } from './guidance'
 import { battleClock, join, pct, say, siteName } from './insight'
+import { dayNumber } from '../game/campaignTime'
 import { raidLocations } from './raidMap'
 import {
   assignmentStatus,
@@ -598,7 +599,7 @@ export class Overview {
     this.write(
       'clock',
       join(
-        say('World · ', '世界 · ') + sky(v.stage),
+        (v.journey?.memory?say('Day ','第 ')+dayNumber(f.tick)+say(' · ',' 天 · '):say('World · ', '世界 · ')) + sky(v.stage),
         battleClock(f),
         say('Era ', '时代 ') + ['I', 'II', 'III', 'IV'][team.era],
       ),

@@ -1,6 +1,6 @@
 # Civilization & Expansion · checkpoint log / 交接记录
 
-**27 December 2026 UTC · planning history.** Read [the decision ledger](CIVILIZATION-PLAN.md) first. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) are historical evidence, not CE results. Current planning branch `feature/civilization-expansion`. Resolve the planning snapshot locally with `git rev-parse "refs/tags/ce-plan-v2^{commit}"` and compare with the exact SHA in the handoff. A tag names the content without embedding a commit's own hash in it. Do not move that tag.
+**27 December 2026 UTC · planning history.** This record covers Civilization & Expansion on `feature/civilization-expansion` from the `ce-plan-v2` planning snapshot. The earlier [implementation record](IMPLEMENTATION.md) and [published results](RESULTS.md) cover the previous build.
 
 ## Verified starting points
 
@@ -13,7 +13,7 @@
 | Validation branch `test/held-squad-order` | `a8def667988ecdf2ea673e87ae1690a9fba1edf6`. Three lines in tests/squads.spec.ts only. Planning starts here. Production identical to main |
 | Historical | `feature/alder-basin@3161b4b` was the pre-v1 reference. Older log SHAs are intermediate builds. Never reset to those for CE |
 
-Preserve unrelated files observed before planning. `bench/routes.mjs`, `bench/siege.mjs`, `docs/Commander-Sim-Guide.html`, `docs/alder-basin-playtest-review.html`, `docs/alder-basin.png`, `docs/alder-basin.svg`, `docs/territory-research.md`. Treat old local two-flag concepts as research. Preserve ignored benchmark evidence and other worktrees. Never stage entire directories. No remote changes authorized.
+Local research at the time included `bench/routes.mjs`, `bench/siege.mjs`, `docs/Commander-Sim-Guide.html`, `docs/alder-basin-playtest-review.html`, `docs/alder-basin.png`, `docs/alder-basin.svg` and the earlier two-flag concept.
 
 ## Existing implementation verification
 

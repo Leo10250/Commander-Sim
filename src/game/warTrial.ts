@@ -1,6 +1,6 @@
-import {worldTrial,startWorld,type WorldTrial} from './worldTrial'
+import {worldTrial,startWorld,startsTown,type WorldTrial} from './worldTrial'
 import { Kingsford } from './ford'
-import { startBanners } from './bannerTrial'
+import { startBanners, startCaptain } from './bannerTrial'
 import { startAssault } from './assaultTrial'
 import { startSkyguard } from './skyguard'
 import { startGauntlet } from './gauntlet'
@@ -242,6 +242,7 @@ export function deployTrial(g:Battle,trial:Trial) {
   if(trial==='onslaught')return startOnslaught(b)
   if(trial==='gauntlet'||trial==='allies')return startGauntlet(b,trial==='allies')
   if(trial==='banners'&&j.opening)return startBanners(b)
+  if(startsTown(trial)&&j.opening)return startCaptain(b,trial)
   if(trial==='invasion'&&j.opening){
     startBanners(b)
     new RivalLevy(b).seed(146)

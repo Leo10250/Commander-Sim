@@ -8,7 +8,7 @@ import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function campaign(){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()]},true)
   const b=g.basin!,army=b.journey!.banners!
   assert.equal(army.view,undefined)
   deployTrial(g,'banners')

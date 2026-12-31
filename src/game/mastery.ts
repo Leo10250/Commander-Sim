@@ -13,7 +13,7 @@ import {
   type Unit,
   type Vec,
 } from './model'
-import { hitLimit, SKILLS } from './skillRules'
+import { canRallyStrike, hitLimit, SKILLS } from './skillRules'
 import { buildingRadius } from './map'
 import { attackShape, inShape, segment } from './weapons'
 
@@ -26,7 +26,7 @@ export function primeRiposte(h: Fighter, t: TeamView, tick: number) {
 export function readyJ(h: Fighter, t: TeamView, tick: number) {
   if (h.back || h.slot !== -1 || h.hp <= 0) return 0
   const riposte = t.mastery >= 1 && (t.riposte ?? 0) > tick
-  const rally = t.mastery >= 3 && (t.rallyStrike ?? 0) > tick
+  const rally = canRallyStrike(t) && (t.rallyStrike ?? 0) > tick
   return riposte ? (rally ? 3 : 1) : rally ? 2 : 0
 }
 

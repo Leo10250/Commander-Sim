@@ -1,4 +1,5 @@
 import { waypoint } from '../game/map'
+import { escortEstimate } from './deedText'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
 import { chosen } from '../game/heart'
 import { dist2, type Frame, type Vec } from '../game/model'
@@ -16,7 +17,7 @@ import { supplyTrail } from './supplyRoutes'
 import { GREETING_RADIUS } from '../game/roadfolk'
 import { goodName } from './wealthNames'
 import { itemName } from './treasureText'
-import { campaignGoal, warFronts } from './conquestText'
+import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
 import { escortCue } from './escort'
 
@@ -132,7 +133,7 @@ function escort(f:Frame):Tale|undefined {
   const base={kind:'escort' as const, target:'merchant/'+cart.id, mark:cart.name}
   if(cart.contract===undefined){
     const q=cart.quote
-    const pay=q?say(` Expected +${q.price} renown and +${q.price} civilization`,` 预计获得 ${q.price} 声望和 ${q.price} 文明点数`)+
+    const pay=q?' '+escortEstimate(q)+
       (q.gift?' · '+itemName(q.gift):''):''
     return {...base, title:say(`Optional · Escort ${cart.name}`,`支线 · 护送${cart.name}`),
       place:cart, radius:156, action:'barter:escort:'+cart.id,
@@ -374,9 +375,11 @@ export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
   const cart=escort(f)
   const supply=supplyTrail(f,pinned)
   const deed=deedTrail(f,pinned)
+  const pass=passTrail(f),main=kingdom(f,home)
   return [
-    { kind:'kingdom', ...kingdom(f,home) },
+    { kind:'kingdom', ...main },
     ...warFronts(f),
+    ...(pass&&main.target!=='pass'?[pass]:[]),
     ...(deed?[deed]:[]),
     ...(cart?[cart]:[]),
     ...(supply?[supply]:[]),
@@ -452,7 +455,7 @@ export class TrailTracker {
     }
     if(!this.pin)return
     const {kind,target}=this.pin
-    const path:Tale|undefined=kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
+    const path:Tale|undefined=target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
       kind==='front'?warFronts(f).find(p=>p.target===target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):
       j.discoveries.includes(kind)?{kind,...stories[kind](f,target)}:undefined

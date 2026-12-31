@@ -1,4 +1,5 @@
-import type { Find } from '../game/treasures'
+import type { Fighter } from '../game/model'
+import { bladeBonus, weapons, type Blade, type Find } from '../game/treasures'
 import { say } from '../i18n'
 
 // The action to try is as important as the name of the find.
@@ -26,4 +27,27 @@ const items: Record<Find, [string,string,string,string]> = {
   drumling:['Marching Chick','战鼓小鸡','In battle, beats a rally and charges your horn every 5 seconds.','战斗中每 5 秒击鼓激励你，并补充号角。'],
 }
 export const itemName=(id:Find)=>say(items[id][0],items[id][1])
-export const description=(id:Find)=>say(items[id][2],items[id][3])
+
+const road: Partial<Record<Find,[string,string]>> = {
+  vein:['Split the ground in a line. Hold to stun and launch foes.','劈地升起一排尖峰。蓄力击晕并击飞敌人。'],
+  conduit:['Chain lightning through two foes. Hold for four.','引雷连击 2 敌。蓄力可连击 4 敌。'],
+  glacier:['Fire a freezing arrow. Hold for a fan of three.','射出冰箭。蓄力扇射 3 支。'],
+  harvest:['Reap in a circle. Hold to heal 1% per foe, up to 3%.','环身收割。蓄力每击中一敌恢复 1% 生命，最多 3%。'],
+  mooncap:['Dash to plant a glowcap once every 3s. Its bloom stuns foes and heals allies.','闪避种下荧菇，每 3 秒一次。盛放时击晕敌人，治愈友军。'],
+  ghost:['Dash to stun and strike nearby foes once every 3s.','闪避时震晕并伤害周围敌人，每 3 秒一次。'],
+  phoenix:['Survive a fatal blow with 25% HP and a firestorm once per minute.','致命一击时浴火重生，恢复 25% 生命。每分钟一次。'],
+  thorn:['Taking damage knocks nearby foes back with thorns once every 1.5s.','受击时爆发荆棘，击退并刺伤周围敌人，每 1.5 秒一次。'],
+  gale:['Rush with E to spread your wings and gain 0.8s of invulnerability.','E 突进展开金翼，获得 0.8 秒无敌。'],
+  grove:['Every 2.5s restore 2% of your HP and heal nearby soldiers.','每 2.5 秒为自己恢复 2% 生命并治疗附近士兵。'],
+  bat:['Each bite restores 1% of your maximum HP.','每次吸血为你恢复 1% 生命。'],
+  moth:['Hits restore 10 stamina and shorten your dash cooldown by 0.3s.','玉蛾命中时恢复 10 体力，闪避冷却缩短 0.3 秒。'],
+}
+export function description(id:Find,h:Fighter) {
+  const usual=say(items[id][2],items[id][3])
+  if(h.growth===undefined)return usual
+  const copy=road[id]
+  const effect=copy?say(...copy):usual
+  if(!(id in weapons))return effect
+  const tap=bladeBonus(id as Blade,false,true), hold=bladeBonus(id as Blade,true,true)
+  return effect+say(` Tap +${tap} magic · Hold +${hold}`,` 法伤 轻击 +${tap} · 蓄力 +${hold}`)
+}

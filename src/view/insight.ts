@@ -10,7 +10,7 @@ import { crossingPlan } from '../game/ferry'
 import { MID, clock, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
-import { baseLimit, FIRST_BATCH, FIRST_REDUCED } from '../game/muster'
+import { baseLimit, campLevy } from '../game/muster'
 import { doctrine, census } from '../game/doctrine'
 import { careName, majorMode } from './aid'
 import { detail, say, t, zh } from '../i18n'
@@ -35,10 +35,11 @@ const change = (a: number | string, b: number | string) => a === b ? String(a) :
 const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
 export {waveMax}
 export function yardLimits(f:Frame, active:boolean, after?:boolean) {
-  const paid = waveMax(f.size, active), first = active ? FIRST_BATCH : FIRST_REDUCED
+  const { batch, reduced } = campLevy(!!f.basin?.journey?.memory)
+  const paid = waveMax(f.size, active), first = active ? batch : reduced
   const wave = after === undefined ? paid : change(paid, waveMax(f.size, after))
   if (!f.growth) return join(say('Wave limit','每波上限'), String(wave))
-  const arrivals = after === undefined ? first : change(first, after ? FIRST_BATCH : FIRST_REDUCED)
+  const arrivals = after === undefined ? first : change(first, after ? batch : reduced)
   return join(say('New ≤','扩军 ≤') + arrivals, say('Wave ≤','补员 ≤') + wave)
 }
 export const perMinute=()=>say('/min','/分')

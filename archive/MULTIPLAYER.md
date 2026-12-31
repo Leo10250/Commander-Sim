@@ -2,9 +2,9 @@
 
 **Current 1v1 and practice.** Use the [live controls](README.md), build and [evidence](docs/RESULTS.md) over historical specifications 32–74. O toggles Auto, F interacts, B manages sites and T controls up to three squads. The old single barracks grant has been superseded.
 
-**Next, unpublished.** [Civilization & Expansion](docs/CIVILIZATION.md) keeps private codes, mirrored starts and fixed counts. Global safe maintenance, rescues, territory and optional growth need matched rule versions, authoritative ownership, idempotent orders and verified resume. See [the plan](docs/CIVILIZATION-PLAN.md) and [two-seat gates](docs/CIVILIZATION-TESTS.md).
+**Historical design.** [Civilization & Expansion](docs/CIVILIZATION.md) keeps private codes, mirrored starts and fixed counts. Global safe maintenance, rescues, territory and optional growth need matched rule versions, authoritative ownership, idempotent orders and verified resume. See [two-seat gates](docs/CIVILIZATION-TESTS.md).
 
-[简体中文](MULTIPLAYER.zh-CN.md) · [Play together](README.md) · [Test results](docs/RESULTS.md) · [Backlog and demo findings](BACKLOG.md)
+[简体中文](MULTIPLAYER.zh-CN.md) · [Play together](README.md) · [Test results](docs/RESULTS.md)
 
 **Commander Sim · Standard multiplayer design · 1v1**
 Lead your army in person. Break an enemy line, choose what your soldiers build on the ground you take, and exploit the next change in the world before your opponent does.

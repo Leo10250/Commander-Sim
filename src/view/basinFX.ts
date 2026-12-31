@@ -286,9 +286,10 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
   }
   return (at: Vec, dy: number, what: string, color = gold, size = 14) => {
     if (view?.inset) return
+    const x=view ? view.ox+at.x*scale : 0, base=view ? view.oy+at.y*TILT*scale : 0
     let space=Infinity
     if(view){
-      const x=view.ox+at.x*scale,y=view.oy+(at.y*TILT+dy)*scale
+      const y=base+dy*scale
       space=Math.min(x-left,view.w-x-3)
       if(y<size+2||y>view.h-6||space<size*.25)return
     }
@@ -307,7 +308,6 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
     if (view && what.length > 1) {
       // Already placed flag directions win over loot and work captions.
       // Move secondary labels by whole lines, or leave just the icon.
-      const x=view.ox+at.x*scale, base=view.oy+at.y*TILT*scale
       const half=Math.min(what.length*size*.53+7,space)
       const initial = base + yy
       let line = initial
@@ -322,10 +322,13 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
       yy = line - base
       names.push({x,top:line-19,bottom:line+19,half})
     }
+    // Align the baseline after projecting both the actor and camera.
+    const xx = Math.round(x)-x
+    if(view)yy = Math.round(base+yy)-base
     g.strokeStyle = ink
     g.fillStyle = color
-    g.strokeText(what, 0, yy)
-    g.fillText(what, 0, yy)
+    g.strokeText(what, xx, yy)
+    g.fillText(what, xx, yy)
     g.restore()
   }
 }
@@ -610,7 +613,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       const watch=t1.ferry>0?Math.ceil(t1.ferry)+t('sec'):say('Gathering','集结中')
       text(landing, 58,join(s===me?say('Landing','登陆点'):say('Incoming raid','敌军渡河'),watch),hue,14)
     }
-    const bearer=f.heroes[s]
+    const bearer=view?.heroes[s]??f.heroes[s]
     for(let i=0;i<f.armies[s].length;i++){
       const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
       if(!at.hp)continue

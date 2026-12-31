@@ -1,0 +1,389 @@
+import type { Basin } from './basin'
+import type { Infantry } from './army'
+import type { FrontierTown } from './frontier'
+import { dist2, type Order, type Vec } from './model'
+import { machine, TYPES, type Kind } from './content'
+import { createPass, makePassTroop, orderPass, startSally, stepPass, type PassBattle } from './passBattle'
+import { SITES } from './passRegion'
+import { citadel, muster, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
+import { advanceRelief, useDressings } from './passRelief'
+import { explorePass, present, trailNearby, trails, visitTrail, type FieldBook, type Trail } from './passExplore'
+import { advanceLetters, finishLetters, LETTER_REACH, type HomeDuty, type HomeLetter } from './passLetters'
+import { ground } from './raids'
+import { plot } from './townWorks'
+import { maxHealth, maxStamina } from './vitals'
+import type { Calling } from './settlementTypes'
+
+export const PASS_REACH=190
+export type PassChoice='field'|'friends'|'all'
+export type PassOrder='prepare'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+  'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
+  'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
+type Lineup={slot:number;serial:number;kind:Kind;name?:string;town?:number;field:boolean;guard:boolean}
+type TownRecord={
+  town:number;rank:number;population:number;recruits:number;prosperity:number;captain?:string;stage:number
+  hall?:import('./stewards').StewardView['gift'];heir?:string;remaining?:number
+  districts?:import('./townMemory').District['kind'][]
+  projects:{kind:Calling;name:string;left:number;heir?:string}[]
+}
+export type TravelLog={
+  started:number;before:TownRecord[];after:TownRecord[]
+  outcome:'won'|'lost'|'retreat';took:number;returned:number;village:boolean
+  veteran?:{name:string;kind:Kind;kills:number}
+  aid?:{town:number;count:number;treated?:number}
+  siege?:{locals:number;survivors:number;heart:number;built?:'ram'|'mortar'}
+}
+export type MountainPass={
+  gate:Vec;revealed:number;invited?:true
+  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'
+  scouting?:true; book?:FieldBook
+  duty?:HomeDuty;letters?:HomeLetter[];reading?:number
+  north?:boolean
+  staging?:true;requested?:true;companionsOnly?:true;delay?:'home'|'danger'|'watch'
+  foothold?:{ruins:boolean;works?:ExpeditionWorks;bridge?:boolean;outpost?:boolean}
+  news?:TownRecord[]
+  lineup?:Lineup[];before?:TownRecord[];started?:number
+  expedition?:PassBattle;log?:TravelLog
+  forge?:Vec&{town:number;trained:number;built:number}
+  charged?:boolean
+}
+
+export function openPass(b:Basin){
+  const j=b.journey!
+  if(!j.memory||!j.founded)return
+  if(j.pass){
+    if(j.pass.staging&&dist2(b.game.heroes[0],j.pass.gate)>PASS_REACH**2)delete j.pass.staging
+    if(!j.pass.invited&&!j.pass.log&&b.game.tick-j.pass.revealed>=120*60&&!j.conquest?.invasion){
+      j.pass.invited=true
+      j.report({kind:'passSighted'})
+    }
+    return
+  }
+  const t=b.frontier!.towns[j.seat]??j.home
+  const gate=ground(b,{x:t.x+310,y:t.y>1050?t.y-760:t.y+760})
+  j.pass={gate,revealed:b.game.tick}
+}
+export function canCross(b:Basin){
+  const j=b.journey!,h=b.game.heroes[0]
+  return !!(j.pass&&j.founded&&h.hp&&!h.back&&h.slot<0&&!j.dragon.mounted&&
+    !j.walking.aboard&&j.harvest.flight===undefined&&dist2(j.pass.gate,h)<=PASS_REACH**2)
+}
+function roster(b:Basin){
+  const j=b.journey!,army=j.banners!,team=b.teams[0],hero=b.game.heroes[0]
+  const result:Lineup[]=[]
+  army.refresh()
+  for(const u of b.units(0)){
+    if(!u.hp||u.duty||u.captive||u.recovering||u.group||team.crew===u.slot||team.assetSlot===u.slot)continue
+    const directive=army.tactics.directive(u)
+    if(directive&&directive!=='follow')continue
+    const name=b.frontier!.view.fellowship?.find(c=>c.index===u.slot)?.name
+    const field=!army.stationed(u)&&(!army.posted(u)||army.arrived(u))&&dist2(u,hero)<650**2
+    result.push({slot:u.slot,serial:u.serial,kind:u.kind,name,field,guard:army.stationed(u),
+      town:army.posts.find(p=>p.slots.includes(u.slot))?.town})
+  }
+  return result
+}
+export function travels(u:Lineup,choice:PassChoice){
+  return choice==='all'||(u.field&&(choice==='field'||!!u.name))
+}
+function record(b:Basin):TownRecord[]{
+  const j=b.journey!
+  return b.frontier!.towns.filter(t=>j.opening!.construction.held(t)).map(t=>{
+    const post=j.stewards?.find(s=>s.town===t.id&&!s.persisted)
+    const {id:town,rank,population,recruits,prosperity}=t
+    return {town,rank,population,recruits,prosperity,captain:post?.slot!==undefined?post.name:undefined,
+      districts:j.memory?.town===town?j.memory.districts.filter(d=>d.done!==undefined).map(d=>d.kind):undefined,
+      stage:post?.stage??0,hall:post?.gift,remaining:post?.slot!==undefined&&post.stage<3?post.seconds:undefined,
+      heir:j.memory?.town===town?j.memory.successor:post?.line?.inherited!==undefined?post.line.heir.name:undefined,
+      projects:(t.life?.projects??[]).map(p=>({
+        kind:p.kind,name:p.lead.name,left:p.done===undefined?p.total-p.seconds:0,
+        heir:p.line?.inherited!==undefined?p.line.heir.name:undefined
+      }))}
+  })
+}
+function depart(b:Basin,s:MountainPass,choice:PassChoice){
+  const h=b.game.heroes[0]
+  s.lineup=s.lineup!.filter(u=>travels(u,choice))
+  const army=b.journey!.banners!
+  // Captains who cross cannot keep teaching at home. Do not overwrite
+  // their actual postings, which resume when they come back.
+  const absent=new Set(s.lineup.map(r=>r.slot))
+  army.homeSlots=army.homeSlots.filter(slot=>!absent.has(slot))
+  delete s.staging
+  if(choice==='friends')s.companionsOnly=true
+  const troops=s.lineup.map(({slot,name})=>{
+    const {kind,hp}=b.units(0)[slot]
+    return {slot,name,kind,hp,max:Math.max(hp,TYPES[kind].hp)}
+  })
+  s.expedition=createPass({hp:h.hp,max:maxHealth(h),stamina:h.stamina,cap:maxStamina(h),
+    weapon:h.weapon??b.teams[0].plan.weapon},troops)
+  // Older saves already underway keep their original towers and boss.
+  s.expedition.siege=citadel(s.foothold?.works)
+  // A liberated village gives a defeated expedition somewhere to regroup.
+  // Towers and the fortress recover, but the villagers stay free.
+  if(s.foothold){
+    const p=s.expedition
+    p.village=p.pen=true
+    p.bridge=s.foothold.bridge??true
+    p.outpost=s.foothold.outpost??true
+    p.ruins=s.foothold.ruins
+    if(p.bridge)p.ballista.hp=0
+    p.foes=p.foes.filter(u=>u.site==='west'||u.site==='east'||(u.site==='ruins'&&!p.ruins)||
+      (u.site==='outpost'&&!p.outpost)||(u.site==='bridge'&&!p.bridge))
+    Object.assign(p.hero,{x:SITES.village.x,y:SITES.village.y+90})
+    p.troops=troops.map((u,i)=>makePassTroop(u,{x:p.hero.x+(i%9-4)*27,y:p.hero.y+45+Math.floor(i/9)*28}))
+    muster(p)
+  }
+  explorePass(s.expedition,s.book)
+  delete s.book
+  s.started=b.game.tick
+  s.invited=true
+  delete s.panel
+  b.game.release(0)
+}
+
+function homecoming(b:Basin,s:MountainPass){
+  const p=s.expedition!,g=b.game,j=b.journey!,h=g.heroes[0]
+  finishLetters(b,s)
+  const won=p.outcome==='won'
+  const regulars=p.troops.filter(u=>!u.local)
+  const log:TravelLog={before:s.before!,after:record(b),started:s.started!,took:regulars.length,returned:0,
+    outcome:p.outcome??'retreat',village:p.village}
+  if(p.explore){
+    const {seen,hints,used,charted}=p.explore
+    s.book={seen,hints,used,charted}
+  }
+  if(p.village&&(p.explore||p.outpost&&p.bridge)){
+    s.foothold={ruins:p.ruins,bridge:p.bridge,outpost:p.outpost}
+    if(p.siege){
+      const {mine,ridge,plan,built,heart}=p.siege
+      s.foothold.works={mine,ridge,plan,built}
+      if(heart)log.siege={locals:p.troops.length-regulars.length,survivors:p.troops.filter(u=>u.local&&u.hp).length,heart,built}
+    }
+  }
+  if(p.support?.phase==='arrived'){
+    const c=p.support
+    log.aid={town:c.town,count:c.crew.length,treated:c.treated}
+    // Resume the original policy. A one-off request never changes a town's
+    // stay-home order. A standing muster won't dispatch these slots twice.
+    if(j.banners!.reinforcing(c.town))j.banners!.mobilize(c.crew.map(q=>b.units(0)[q.slot]))
+  }
+  h.hp=Math.max(1,Math.min(maxHealth(h),p.hero.hp))
+  h.stamina=Math.max(0,Math.min(maxStamina(h),p.hero.stamina))
+  h.invuln=Math.max(h.invuln,2)
+  let heroism:Infantry|undefined,best=-1
+  const living=new Set<number>()
+  for(const [i,r] of regulars.entries()){
+    const u=b.units(0)[r.slot]
+    if(u.serial!==s.lineup![i].serial||!u.hp)continue
+    if(!r.hp&&!r.name){
+      u.hp=0
+      g.fallen(u)
+      continue
+    }
+    // Companions are carried back wounded. Their posts and names survive.
+    u.hp=Math.max(1,Math.round(r.hp))
+    Object.assign(u,ground(b,{x:h.x+Math.cos(i*2.4)*(52+Math.sqrt(i)*21),y:h.y+Math.sin(i*2.4)*(52+Math.sqrt(i)*21)}))
+    living.add(r.slot)
+    log.returned++
+    if(won&&r.hp){
+      u.merit+=1+r.kills
+      if(!r.name&&r.kills>best&&!machine(u.kind)&&!TYPES[u.kind].air&&!TYPES[u.kind].major){
+        heroism=u
+        best=r.kills
+      }
+    }
+  }
+  g.army.refreshRoster(b)
+  if(heroism){
+    j.legion.feat(heroism,'giant')
+    const flag=j.legion.view
+    if(flag&&living.has(flag.captain)){
+      const u=b.units(0)[flag.captain]
+      log.veteran={name:flag.name,kind:u.kind,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
+    }
+  }
+  s.log=log
+  if(won)s.charged=true
+  s.panel='home'
+  delete s.expedition
+  if(!won||!log.after.length)delete s.lineup
+  delete s.before
+  delete s.started
+  delete s.delay
+  delete s.requested
+  delete s.companionsOnly
+  delete s.north
+  j.banners!.refresh()
+  g.release(0)
+  j.report({kind:'pass',result:log.outcome,count:log.returned,losses:log.took-log.returned},
+    won?b.deeds?.achieve('hunt','last-forgemaster',true):undefined)
+}
+
+// Install once, in a settlement the player still holds. Retrofit local
+// infantry now, so a kingdom already at capacity also gets a visible result.
+function establish(b:Basin,s:MountainPass,t:FrontierTown){
+  const j=b.journey!
+  if(!t||!j.opening!.construction.held(t)||s.forge||s.log?.outcome!=='won')return false
+  const site=plot(b,t,[...j.opening!.works,...j.stewards!,...j.memory!.districts],true,
+    [[-315,181],[50,304],[-338,-140],[299,-239],[388,180],[-402,61]])
+  const forge=s.forge={...(site??ground(b,{x:t.x+210,y:t.y+124})),town:t.id,trained:0,built:b.game.tick}
+  if(s.log.village)b.frontier!.settlements[t.id].welcomeSmith()
+  // Travel home with exactly the survivors. Orders, including a captain's
+  // distant posting, take over again as soon as they enter the square.
+  const h=b.game.heroes[0]
+  Object.assign(h,ground(b,{x:forge.x,y:forge.y+114}))
+  for(const [i,r] of s.lineup!.entries()){
+    const u=b.units(0)[r.slot]
+    if(u.hp&&u.serial===r.serial)Object.assign(u,ground(b,{x:h.x+(i%9-4)*30,y:h.y+38+28*Math.floor(i/9)}))
+  }
+  delete s.lineup
+  b.game.army.refreshRoster(b)
+  b.survey[0].refresh(b,0)
+  const army=j.banners!
+  const post=army.posts.find(p=>p.town===t.id)
+  for(const slot of post?.slots??[]){
+    const u=b.units(0)[slot]
+    if(forge.trained>=2)break
+    if(!u.hp||b.companion(u)||!army.stationed(u)||!['shield','pike','warrior','archer'].includes(u.kind))continue
+    b.train(u,'armored')
+    forge.trained++
+  }
+  j.report({kind:'pass',result:'forge',town:t.id,count:forge.trained,losses:0})
+  return true
+}
+
+export function passOrder(b:Basin,order:PassOrder){
+  const s=b.journey?.pass
+  if(!s||b.game.outcome!==null)return false
+  if(typeof order==='object'&&'letter' in order){
+    const l=s.letters?.[order.letter]
+    if(!l)return false
+    if(!s.panel&&!s.expedition&&dist2(l.site,b.game.heroes[0])<=LETTER_REACH**2){
+      s.panel='archive'
+      b.game.release(0)
+    }
+    if(s.panel!=='news'&&s.panel!=='home'&&s.panel!=='archive')return false
+    s.reading=order.letter
+    l.read=true
+  }else if(order==='resume'&&s.panel==='home'&&s.reading!==undefined){
+    delete s.reading
+  }else if(order==='prepare'&&!s.panel&&!s.expedition&&!s.forge&&canCross(b)){
+    s.lineup=roster(b)
+    s.before=record(b)
+    s.panel='prepare'
+    b.game.release(0)
+  }else if(order==='cancel'&&s.panel==='prepare'){
+    delete s.lineup
+    delete s.before
+    delete s.panel
+  }else if((order==='friends'||order==='field'||order==='all')&&s.panel==='prepare'&&canCross(b)){
+    depart(b,s,order)
+  }else if(typeof order==='object'&&'order' in order&&s.expedition&&!s.panel&&!s.expedition.outcome){
+    orderPass(s.expedition,order.order,order.kind)
+  }else if(order==='medicine'&&s.expedition&&!s.panel&&!s.expedition.outcome){
+    return useDressings(s.expedition)
+  }else if(order==='request'&&s.expedition&&s.panel==='news'&&s.delay==='home'){
+    s.requested=true
+    delete s.delay
+    delete s.panel
+    delete s.news
+    delete s.reading
+    advanceRelief(b,s)
+  }else if(order==='meet'&&!s.panel&&s.expedition&&trailNearby(s.expedition)){
+    s.panel='encounter'
+    b.game.release(0)
+  }else if(order==='accept'&&s.panel==='encounter'&&s.expedition){
+    const k=trailNearby(s.expedition)
+    if(!k||!visitTrail(s.expedition,k))return false
+    delete s.panel
+  }else if(order==='notes'&&s.expedition?.explore&&s.panel==='route'){
+    s.panel='notes'
+  }else if(order==='route'&&s.panel==='notes'){
+    s.panel='route'
+  }else if(order==='supplyRoad'&&s.panel==='route'&&s.expedition?.explore){
+    const p=s.expedition,e=p.explore!
+    if(!p.village||p.outpost&&p.bridge||p.siege?.started!==undefined)return false
+    if(e.road)delete e.road
+    else e.road=true
+    delete e.track
+    delete s.panel
+  }else if(order==='guide'&&s.panel==='route'&&s.expedition?.explore){
+    const e=s.expedition.explore
+    e.guided=!!e.track||!!e.road||!e.guided
+    delete e.track
+    delete e.road
+    delete s.panel
+  }else if(typeof order==='object'&&'track' in order&&s.expedition?.explore&&(s.panel==='notes'||s.panel==='route')){
+    const e=s.expedition.explore,k=order.track
+    if(!trails.includes(k)||!(e.seen[k]||e.hints[k])||!present(s.expedition,k)||s.expedition.siege?.started!==undefined)return false
+    if(e.track===k)delete e.track
+    else e.track=k
+    delete e.road
+    delete s.panel
+  }else if((order==='ram'||order==='mortar'||order==='assault')&&s.expedition&&(s.panel==='tova'||s.panel==='route')){
+    if(!planSiege(s.expedition,order))return false
+    if(s.expedition.explore){
+      s.expedition.explore.guided=true
+      delete s.expedition.explore.track
+      delete s.expedition.explore.road
+    }
+    delete s.panel
+  }else if((order==='north'||order==='road')&&s.panel==='route'){
+    s.north=order==='north'
+    if(s.expedition?.explore){
+      s.expedition.explore.guided=true
+      delete s.expedition.explore.track
+    }
+    delete s.panel
+  }else if(order==='tova'&&s.expedition?.village&&!s.panel&&!s.expedition.outcome&&
+      !s.expedition.boss.active&&dist2(s.expedition.hero,SITES.village)<350**2){
+    s.panel='tova'
+    b.game.release(0)
+  }else if(order==='sally'&&s.panel==='tova'&&s.expedition&&startSally(s.expedition)){
+    delete s.panel
+  }else if((order==='withdraw'||order==='news'||order==='route')&&s.expedition&&!s.panel&&!s.expedition.outcome){
+    s.panel=order
+    if(order==='news'){
+      s.news=record(b)
+      if(s.letters?.length){
+        const unread=s.letters.findIndex(l=>!l.read)
+        s.reading=unread>=0?unread:s.letters.length-1
+        s.letters[s.reading].read=true
+      }
+    }
+    b.game.release(0)
+  }else if(order==='resume'&&(s.panel==='withdraw'||s.panel==='news'||s.panel==='route'||s.panel==='tova'||s.panel==='archive'||s.panel==='encounter'||s.panel==='notes')){
+    delete s.panel
+    delete s.news
+    delete s.reading
+  }else if(order==='return'&&s.expedition&&(s.panel==='withdraw'||s.expedition.outcome))homecoming(b,s)
+  else if(s.panel==='home'&&s.reading===undefined){
+    if(typeof order==='object'&&'forge' in order){
+      if(!establish(b,s,b.frontier!.towns[order.forge]))return false
+    }else if(order!=='finish'||(s.log?.outcome==='won'&&s.log.after.length))return false
+    delete s.panel
+  }else return false
+  return true
+}
+
+// The regional battle runs at 60 Hz. Every other step advances the home
+// calendar and civic simulation. Armies on both sides hold their positions,
+// so no soldier can fight on two maps and no offscreen siege ends a save.
+export function advancePass(b:Basin,s:MountainPass){
+  const p=s.expedition!
+  if(s.panel||!p||p.outcome)return
+  const g=b.game,cmd=g.inputs[0]
+  stepPass(p,cmd)
+  advanceRelief(b,s)
+  cmd.order=undefined
+  cmd.press=0
+  cmd.interact=undefined
+  if(p.tick%2===0){
+    g.tick++
+    if(g.tick%6===0){
+      b.frontier!.advanceTowns(b,true)
+      advanceLetters(b,s)
+    }
+  }
+}

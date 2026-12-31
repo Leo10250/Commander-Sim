@@ -29,9 +29,16 @@ export class TownDrill {
   }
   private period(t: FrontierTown) {
     const activeRoad = t.arrived > 0 && this.now - t.arrived < 20 * 60
+    if(this.j.memory){
+      // Let players meet the first watch, then give the households time
+      // to recover. A bigger settlement can train a larger class.
+      if(!this.j.founded && !this.schools.get(t.id)?.trained)return 18
+      return 46 - t.rank*2 - (activeRoad ? 4 : 0) - (this.barracks(t) ? 5 : 0)
+    }
     return (this.j.founded ? 31 - t.rank : 14) - (activeRoad ? 3 : 0) - (this.barracks(t) ? 2 : 0)
   }
   seconds(t: FrontierTown) { return Math.ceil((1 - this.progress(t)) * this.period(t) - 1e-9) }
+  private get households(){return this.j.memory ? 8 : civilians}
 
   batch(t: FrontierTown) {
     const team = this.b.teams[0], m = team.muster!, bar = this.barracks(t)
@@ -40,14 +47,15 @@ export class TownDrill {
     // Liberating the same town twice never restarts its first class.
     const places = this.j.founded ? free + Math.min(m.eligible, this.b.game.army.reserves[0]) :
       Math.min(free - 8, (bar ? 6 : 4) - (this.schools.get(t.id)?.trained ?? 0))
-    const size = this.j.founded ? 2 + Math.floor(t.rank / 2) + Number(bar) : 2
-    return Math.max(0, Math.min(places, size, t.population - civilians))
+    const size = this.j.memory ? this.j.founded ? 1 + Math.floor(t.rank / 2) : 1 :
+      this.j.founded ? 2 + Math.floor(t.rank / 2) + Number(bar) : 2
+    return Math.max(0, Math.min(places, size, t.population - this.households))
   }
   paused(t: FrontierTown): 'danger'|'full'|'population'|'defense'|undefined {
     const o = this.j.opening!
     if (!o.construction.held(t) || t.danger) return 'danger'
     if (!this.j.founded && (o.result !== 'saved' || !o.pledgedVolunteers.has(t.id))) return 'defense'
-    if (t.population <= civilians) return 'population'
+    if (t.population <= this.households) return 'population'
     if (!this.batch(t)) return 'full'
   }
 
@@ -60,7 +68,11 @@ export class TownDrill {
         b.wild.frontier.depart(b, t.wild)
       const u = first || volunteer(b, t, 0, true)
       if (!u) break
-      if (!first && !(j.founded && j.guilds.enlist(u,t))) {
+      const forge=j.pass?.forge
+      if(!first&&forge?.town===t.id&&school.trained%2===0){
+        b.train(u,'armored')
+        forge.trained++
+      }else if (!first && !(j.founded && j.guilds.enlist(u,t))) {
         const local = ranks[t.culture]
         const guest = j.founded && (j.civilization.court.apprentice(t) ||
           (t.recruits % 4 === 1 && j.student(t)) ||

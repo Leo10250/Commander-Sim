@@ -37,7 +37,7 @@ export function roadPoint(points:Vec[],distanceAlong:number) {
 // between two positions. Physical evacuees dropped off a giant may start off
 // the network, so only newly dispatched wagons receive an itinerary.
 type Trip={line:Course; at:number; detour:boolean}
-const trips=new WeakMap<FrontierWagon,Trip>()
+export const trips=new WeakMap<FrontierWagon,Trip>()
 // Follow the cart's actual itinerary. A road can double back on itself
 // and a diverted driver is no longer headed for the original bridge.
 export function approachDistance(w:FrontierWagon){

@@ -2,8 +2,8 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Kind, type Mob } from './content'
 import type { FrontierView } from './frontier'
-import { HERO_HP, dist2, type Fighter, type Vec } from './model'
-import { FIELD_HEALTH } from './roadCombat'
+import { dist2, type Fighter, type Vec } from './model'
+import { fieldHealth, healHero, maxHealth } from './vitals'
 import { WILD_ID } from './wilderness'
 
 type Gift = 'oath' | 'volley' | 'storm'
@@ -12,11 +12,12 @@ export type Companion = {
   name: string
   gift: Gift
   rank: 0 | 1 | 2
+  earnedRank?: 0 | 1 // battlefield experience retained during a town appointment
   down: number
   trained: number
   promoted?: number
   returned?: number
-  cast?: { at: number; from: Vec; targets: Vec[] }
+  cast?: { at: number; from: Vec; targets: Vec[]; healed?: number }
 }
 
 const schools: Record<Gift, Kind> = { oath: 'knight', volley: 'horseBow', storm: 'mage' }
@@ -48,6 +49,9 @@ export class Fellowship {
     const b = this.b
     const site = b.wild.post(m) ?? Math.floor((m.id - WILD_ID) / 5)
     if (!elite && b.wilderness[site]?.guards !== 0) return
+    // Roadfolk only forwards enemies the nearby hero or a companion actually fought.
+    // An elite defending a camp is part of that camp's deed.
+    if (!b.wilderness[site] && elite && !m.divinity && !m.hardware) b.deeds?.achieve('hunt', m.id)
     const names: string[] = []
     for (const c of this.roster) {
       const u = b.units(0)[c.index]
@@ -58,8 +62,9 @@ export class Fellowship {
         c.down = b.game.tick
         this.recover(c, u)
       }
-      if (c.rank) continue
-      c.rank = 1
+      if (c.earnedRank ?? c.rank) continue
+      if (c.earnedRank !== undefined) c.earnedRank = 1
+      else c.rank = 1
       c.promoted = b.game.tick
       u.merit += 3
       this.ready.delete(c)
@@ -71,7 +76,7 @@ export class Fellowship {
   cache() {
     const b = this.b, h = b.game.heroes[0]
     const before = h.hp, healed: string[] = [], revived: string[] = []
-    if (h.hp && !h.back) h.hp = Math.min(HERO_HP, h.hp + (b.journey?.opening ? 90 : 135))
+    if (h.hp && !h.back) healHero(h, b.journey?.opening ? 90 : 135)
     for (const c of this.roster) {
       const u = b.units(0)[c.index]
       if (!u.hp && h.slot !== c.index) {
@@ -96,7 +101,7 @@ export class Fellowship {
       delete c.cast
     }
     if (now < c.down) return
-    const p = h.hp && !h.back ? h : u
+    const p = b.journey?.banners?.captainHome(u) ?? (h.hp && !h.back ? h : u)
     const at = c.index * 2.4
     const { merit, leaders, rescues, stands, vacantUntil } = u
     b.enlist(u, { x: p.x + Math.cos(at) * 45, y: p.y + Math.sin(at) * 45 })
@@ -135,16 +140,16 @@ export class Fellowship {
     const injured = b.units(0).filter(v => v.hp && v.hp < TYPES[v.kind].hp && dist2(v, u) < radius ** 2)
     // In an ordinary adventure Aldric saves a wounded hero in a fight.
     // The last half of the bar calls for shelter or a deliberate healing find.
-    const threshold = b.journey?.opening ? FIELD_HEALTH : HERO_HP
+    const threshold = b.journey?.opening ? fieldHealth(h) : maxHealth(h)
     const heal = b.journey?.opening ? (c.rank ? 60 : 36) : (c.rank ? 104 : 64)
     const protect = h.hp && !h.back && h.hp < threshold && dist2(h, u) < radius ** 2
     if (!injured.length && !protect) return
     b.fight.warn('ward', 0, u, u, radius, c.rank ? 3.5 : 2.4, 0)
     for (const v of injured) v.hp = Math.min(TYPES[v.kind].hp, v.hp + (c.rank ? 38 : 24))
-    if (protect) h.hp = Math.min(HERO_HP, h.hp + heal)
+    const healed = protect ? Math.round(healHero(h, heal, h.growth === undefined ? maxHealth(h) : threshold)) : 0
     const targets = injured.slice(0, 12).map(point)
     if (protect) targets.push(point(h))
-    c.cast = { at: b.game.tick, from: point(u), targets }
+    c.cast = { at: b.game.tick, from: point(u), targets, healed }
   }
 
   private strike(c: Companion, u: Infantry) {
@@ -190,12 +195,14 @@ export class Fellowship {
       const following = h.order === 'follow' && !u.group && !u.guard && !u.duty && !u.recovering && !b.journey?.banners?.target(u)
       u.speed = following ? (dist2(h, u) > 112 ** 2 ? 255 : 150) : u.base * TYPES[u.kind].speed
       if (u.duty || u.recovering || u.stun > 0 || b.fight.locked(u)) continue
-      if (c.rank === 1 && b.journey!.seat >= 0) {
+      // In the living kingdom, appointment and local training are town
+      // decisions. The old trials still promote the entire fellowship.
+      if (!b.journey!.stewards && c.rank === 1 && b.journey!.seat >= 0) {
         c.rank = 2
         c.promoted = now
         captains.push(c.name)
       }
-      if (c.rank === 2 && now % 120 === 0) this.teach(c, u)
+      if (!b.journey!.stewards && c.rank === 2 && now % 120 === 0) this.teach(c, u)
       if (now < (this.ready.get(c) ?? 0)) continue
       if (c.gift === 'oath') this.ward(c, u)
       else this.strike(c, u)

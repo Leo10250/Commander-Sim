@@ -68,6 +68,7 @@ export class Horde {
 
   constructor(b: Basin) {
     this.towns = b.frontier!.towns
+    if(b.journey?.memory)this.nextMarch=110*seconds
     this.rested = this.towns.map(() => 0)
     this.nextGuard = this.towns.map(t => (15 + t.id) * seconds)
     for (const t of this.towns) if (t.culture === 'orc' && t.owner === -1) t.orcs = true
@@ -141,6 +142,11 @@ export class Horde {
       if (!occupied(b, home) || home.danger || home.population < 7 || this.rested[home.id] > now) continue
       for (const target of this.towns) {
         if (target.orcs || b.journey?.unliving?.occupied(target) || this.bands.some(a => a.to === target.id)) continue
+        // The scripted first defense has its own expedition. Let the
+        // settlement have a quiet season before it becomes a target again.
+        if(b.journey?.memory && target.owner===0 && (!b.journey.founded ||
+          now-Math.max(target.changed,b.journey.foundedAt)<4*60*seconds ||
+          b.journey.afterlife.moon || b.journey.conquest?.invasion))continue
         const refugeRaid=target.site===0 && b.journey?.escort && !b.journey.founded &&
           !b.journey.pledged.includes(target.id) && !b.journey.offers.includes(target.id)
         if (!refugeRaid && now < 50 * seconds && (target.id < 2 || target.site === 1)) continue
@@ -567,7 +573,7 @@ export class Horde {
     }
     if (b.game.tick >= this.nextMarch) {
       this.muster(b)
-      this.nextMarch = b.game.tick + 32 * seconds
+      this.nextMarch = b.game.tick + (b.journey?.memory?145:32) * seconds
     }
     this.report(b.game.tick)
   }

@@ -20,6 +20,9 @@ export class Cohesion {
   lost(u: Infantry) {
     const at = this.b.game.tick
     this.b.record[u.side].losses++
+    // Expedition losses are reconciled together at the gate. They belong to
+    // the campaign totals, but shouldn't trigger a local rout or a raid alert.
+    if (this.b.journey?.pass?.expedition) return
     this.dead[u.side].push({ at, x: u.x, y: u.y, group: u.group })
   }
   attacked(p: Structure) {

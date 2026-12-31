@@ -1,6 +1,7 @@
 import { Kingdom } from './kingdom'
 import { Frontier } from './frontier'
 import { Journey } from './journey'
+import { HeroGrowth } from './heroGrowth'
 import { setIceFord } from './atlas'
 import { resetLandscape } from './landscape'
 import { staffHomeGuard } from './homeGuard'
@@ -12,6 +13,7 @@ import { Nearby } from './nearby'
 import type { Battle } from './battle'
 import type { Infantry } from './army'
 import type { Formation } from './formation'
+import { eraSeconds } from './campaignTime'
 import {
   CAMPS,
   SIEGE_RADIUS,
@@ -54,7 +56,7 @@ import {
 import { initialSupply, RecruitmentOffice, waveMax } from './economy'
 import { DisruptionOffice } from './disruption'
 import { baseLimit, initialMuster, MusterOffice } from './muster'
-import { earnedRank, SKILLS, styleBlock } from './skillRules'
+import { canRallyStrike, earnedRank, SKILLS, styleBlock } from './skillRules'
 import { activity } from './activity'
 import { Expeditions } from './expedition'
 import { canBuild, keyVillage, roadFind, expectPlot, serviceAction, mayEdit,nearEdit,buildingRadius, choices, contain, makeSites, online, stronghold, workingTech, USE } from './map'
@@ -173,6 +175,7 @@ export class Basin implements BasinView {
   readonly practice:Practice
   readonly frontier?:Frontier
   readonly journey?:Journey
+  readonly deeds?:HeroGrowth
   kingsford?:import('./ford').Kingsford
   gauntlet?: BasinView['gauntlet']
   onslaught?: BasinView['onslaught']
@@ -203,7 +206,8 @@ export class Basin implements BasinView {
     this.land = new Construction(this)
     this.fight = new Skirmish(this)
     this.wild = new Encounters(this)
-    if (config.adventure && game.soloGrowth) this.journey = new Journey(this, config.opening)
+    if (config.adventure && game.soloGrowth) this.journey = new Journey(this, config.opening, config.staged)
+    if (this.journey?.opening && !config.staged) this.deeds = new HeroGrowth(this)
     for (const s of SIDES) {
       const h = game.heroes[s]
       h.x = CAMPS[s].x + homeSign(s) * 170
@@ -283,9 +287,10 @@ export class Basin implements BasinView {
     if (h.back) return
     const t = this.teams[h.side]
     if (source === 'parry') t.parries++
+    t.horn = Math.min(100, t.horn + amount * 7)
+    if (t.adventurer) return
     t.renown += amount
     const m = earnedRank(t.renown)
-    t.horn = Math.min(100, t.horn + amount * 7)
     if (m > t.mastery) {
       // Preserve the cause across coalesced frames and later notices on this tick.
       const list = (t.promotions ??= [])
@@ -314,7 +319,7 @@ export class Basin implements BasinView {
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
     this.wild.frontier.starfall(this, h)
-    if (t.mastery >= 3) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
+    if (canRallyStrike(t)) t.rallyStrike = this.game.tick + SKILLS.hornDuration * 60
     if (t.plan.specialty === 'warlord') {
       for (const u of this.units(h.side))
         if (u.hp && !TYPES[u.kind].major && !u.recovering && dist2(h,u)<SKILLS.hornRadius**2) u.hp=Math.min(TYPES[u.kind].hp,u.hp+SKILLS.hornHeal)
@@ -492,8 +497,13 @@ export class Basin implements BasinView {
     const t = this.teams[s]
     // Passive learning gets a quiet camp through the opening. Beyond that,
     // charting new territory, holding ground and prevailing in fights matter.
-    if (this.game.tick % (t.era ? 300 : 180) === 0 && t.points < MILESTONES[3]-15) t.points++
-    if (t.era < 3 && t.points >= MILESTONES[t.era + 1]) {
+    const campaign=this.journey?.memory
+    const passive=campaign ? 30*60 : t.era ? 300 : 180
+    if (this.game.tick % passive === 0 && t.points < MILESTONES[3]-15) t.points++
+    // Both kingdoms use the same calendar. A long opening can qualify
+    // the ruler for era II, but never give all three promotions at once.
+    if (t.era < 3 && t.points >= MILESTONES[t.era + 1] &&
+        (!campaign || this.journey!.founded && !eraSeconds(t,this.game.tick))) {
       t.era++
       t.advanceAt = this.game.tick
       if (t.era === 1) t.first = this.game.tick

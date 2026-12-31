@@ -21,6 +21,9 @@ export class FieldTactics{
   }
   directive(u:Infantry){return this.instruction(u)?.order}
   charges(u:Infantry){return this.directive(u)==='charge'}
+  holdAt(u:Infantry,p:Vec){
+    this.orders.set(u,{serial:u.serial,order:'hold',anchor:{x:p.x,y:p.y},offset:{x:0,y:0}})
+  }
   forget(u:Infantry){this.orders.delete(u)}
   clear(){this.orders.clear()}
   get view(){

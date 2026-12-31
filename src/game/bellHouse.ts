@@ -4,7 +4,8 @@ import type {Basin} from './basin'
 import {machine,TYPES} from './content'
 import {obstaclesNear} from './landscape'
 import {waypoint} from './map'
-import {dist2,HERO_HP,MID,type Fighter,type Vec} from './model'
+import {dist2,MID,type Fighter,type Vec} from './model'
+import { maxHealth } from './vitals'
 import type {Watch} from './patrol'
 
 export type ReliefKind='foot'|'wolf'|'orchard'|'ember'
@@ -17,7 +18,7 @@ export type BellHouse=Vec & {
 type Patient=Infantry|Fighter
 type Errand={patient:Patient;life:number;watch?:Watch;used:boolean;fromFamilies:boolean}
 const life=(u:Patient)=>'life' in u?u.life:u.serial
-const max=(u:Patient)=>'life' in u?HERO_HP:TYPES[u.kind].hp
+const max=(u:Patient)=>'life' in u?maxHealth(u):TYPES[u.kind].hp
 const point=(p:Vec)=>({x:p.x,y:p.y})
 const speed={foot:306,wolf:490,orchard:322,ember:386}
 const room=3
@@ -98,7 +99,7 @@ export class BellHouses{
     const u=this.hero
     // The families remember their rescuer. A critical wound brings
     // them out even if the ruler has already spent the horn elsewhere.
-    if(h.sheltered&&u.hp&&!u.back&&u.slot===-1&&u.hp<=HERO_HP*.35&&dist2(h,u)<540**2){
+    if(h.sheltered&&u.hp&&!u.back&&u.slot===-1&&u.hp<=maxHealth(u)*.35&&dist2(h,u)<540**2){
       this.depart(h,u)
       return
     }

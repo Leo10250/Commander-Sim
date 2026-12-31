@@ -3,7 +3,8 @@ import type { Infantry } from './army'
 import { legion } from './stand'
 import { TYPES, type Kind } from './content'
 import type { FrontierTown } from './frontier'
-import { HERO_HP, dist2, foe, type Side } from './model'
+import { dist2, foe, type Side } from './model'
+import { healHero } from './vitals'
 import { baseLimit, paidSlot } from './muster'
 import { wildPlaces, wildRecruits } from './wilderness'
 import { receivingSquad } from './workshop'
@@ -76,6 +77,7 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
   const forming=company && town.recruits<company.length
   const wave = forming || (j?.opening && !s) ? 1 : !town.recruits || town.rank >= 3 ? 2 : 1
   for (let i = 0; i < wave; i++) {
+    if(s && j?.memory && town.population<=8)break
     // Ordinary villages can still outfit a local foot soldier. Captured
     // camps and stockades wait for a vacancy instead of changing veterans.
     const fresh = volunteer(b, town, s)
@@ -92,7 +94,10 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
       j?.war.enlist(u,town.wild,town.recruits)
     }
     j?.legion.enlist(u,town)
-    if (fresh) recordVolunteer(b, town, fresh)
+    if (fresh) {
+      if(s && j?.memory)town.population--
+      recordVolunteer(b, town, fresh)
+    }
     town.recruits++
     town.enlisted = b.game.tick
   }
@@ -105,7 +110,7 @@ function defend(b: Basin, town: FrontierTown, s: Side) {
   const { heroes, army } = b.game, rank = town.rank
   if (town.culture === 'orchard') {
     const h = heroes[s]
-    if (h.hp && !h.back && dist2(h, town) < 270 ** 2) h.hp = Math.min(HERO_HP, h.hp + 24 + rank * 8)
+    if (h.hp && !h.back && dist2(h, town) < 270 ** 2) healHero(h, 24 + rank * 8)
     army.nearby(town, 270, u => {
       u.hp = Math.min(TYPES[u.kind].hp, u.hp + 8 + rank * 2)
     }, s)
@@ -131,7 +136,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
     // issues the local classes, including the remaining stockade recruits.
     if (opening && b.journey!.banners && b.journey!.founded) continue
     if (opening && !b.journey!.founded && opening.pledgedVolunteers.has(town.id)) continue
-    const interval = ((opening ? 38 : 24) - town.rank * 3) * 60
+    const interval = (b.journey?.memory ? 46 - town.rank*2 : (opening ? 38 : 24) - town.rank * 3) * 60
     // One volunteer makes the pledge personal. The rest stay to defend
     // and work until coronation, then join on the town's normal clock.
     if (opening && town.recruits && (!b.journey!.founded ||

@@ -18,6 +18,17 @@ export const landscapeVersion=()=>version
 export const landmarks=():readonly Landmark[]=>standing
 export const hasLandscape=()=>ready
 export const original=(id:number)=>objects[id]
+export const fallenTrees=()=>Array.from(fallen)
+
+// The seed and initial clearings rebuild all rocks, trees and cell lists.
+// Apply the campaign's cuts in a single pass before rebuilding pathfinding.
+export function restoreTrees(ids:readonly number[]){
+  for(const id of ids)if(!Number.isInteger(id)||objects[id]?.kind!=='tree')throw new Error('Unknown campaign tree')
+  fallen.clear()
+  for(const id of ids)fallen.add(id)
+  standing=objects.filter(o=>!fallen.has(o.id))
+  version++
+}
 
 export function resetLandscape(){
   cells.clear()

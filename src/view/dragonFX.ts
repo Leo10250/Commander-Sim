@@ -502,7 +502,7 @@ function clipFog(g:Brush,f:Frame,at:Vec,end:Vec,pad:number){
   g.clip()
 }
 
-export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
+export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,visualTick=f.tick) {
   const story=f.basin?.journey
   if(!story?.skyCues?.length)return
   const clock=reduced?0:Math.floor(f.tick/2)
@@ -523,7 +523,7 @@ export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:bo
     // Convert attachment points back into the local, projected frame. All
     // remaining work uses world units so zoom changes don't alter reach.
     const local=(p:Vec)=>({x:(p.x-start.x)/z,y:(p.y-start.y)/z})
-    const jaw=()=>local(dragonMuzzle(f,c,screen,z,reduced))
+    const jaw=()=>local(dragonMuzzle(f,c,screen,z,reduced,visualTick))
     g.save()
     g.translate(start.x,start.y)
     g.scale(z,z)

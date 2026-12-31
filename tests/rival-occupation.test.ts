@@ -9,7 +9,7 @@ import { deployTrial } from '../src/game/warTrial'
 // Exercise the last approach with real soldiers. Keep the player army just
 // west of town until the flag changes, then march it back against survivors.
 function invasion(id:number) {
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,
     plans:[defaultPlan(),defaultPlan()]},true)
   deployTrial(g,'banners')
   const b=g.basin!,j=b.journey!,town=b.frontier!.towns[id],hero=g.heroes[0]

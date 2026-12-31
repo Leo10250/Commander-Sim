@@ -1,5 +1,8 @@
 import {Officer} from './officer'
+import { openPass, type MountainPass } from './mountainPass'
 import { KingdomBanners } from './banners'
+import { Stewards, type StewardView } from './stewards'
+import type { TownMemory } from './townMemory'
 import type { BannersView } from './bannerRules'
 import { Conquest, type ConquestView } from './conquest'
 import { Opening, type OpeningView } from './opening'
@@ -44,6 +47,10 @@ export type Supplies = Vec & {
 }
 export type Discovery = 'dragon' | 'blades' | 'drum' | 'unliving' | 'walking' | 'harvest' | 'gods' | 'army'
 export type JourneyView = {
+  pass?:MountainPass
+  memory?:TownMemory
+  stewards?: StewardView[]
+  captainTrial?: true
   banners?: BannersView
   unavailable?:number[]
   stances?:Record<number,import('./model').Order>
@@ -96,6 +103,11 @@ export const PLEDGE_RADIUS = 160
 const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
 
 export class Journey implements JourneyView {
+  pass?:MountainPass
+  readonly stewardService?: Stewards
+  get stewards(){return this.stewardService?.view}
+  get memory(){return this.stewardService?.townLife?.view}
+  captainTrial?: true
   readonly banners?:KingdomBanners
   private campaign?: Conquest
   get conquest(){return this.campaign?.view}
@@ -103,9 +115,9 @@ export class Journey implements JourneyView {
   readonly founding?: Founding
   private sequence=0
   readonly reports:RoadRecord[]=[]
-  report(event:RoadEvent) {
+  report(event:RoadEvent, credit?:number) {
     if(!this.opening)return
-    this.reports.push({...event,id:++this.sequence,at:this.b.game.tick})
+    this.reports.push({...event,id:++this.sequence,at:this.b.game.tick,credit})
     // Bridge skipped worker frames. The journal keeps the complete run locally.
     if(this.reports.length>20)this.reports.shift()
   }
@@ -166,10 +178,11 @@ export class Journey implements JourneyView {
   readonly iron: IronLine
   readonly grove: Guardians
   readonly legion: Legion
-  constructor(private b: Basin, opening = false) {
+  constructor(private b: Basin, opening = false, staged = false) {
     if (opening) {
       this.opening = new Opening(b)
       this.banners=new KingdomBanners(b)
+      if(!staged)this.stewardService=new Stewards(b)
       this.founding = {deeds:{},progress:0,full:false}
     }
     this.treasures=new Treasures(b)
@@ -221,7 +234,8 @@ export class Journey implements JourneyView {
     const {pledged, offers, regalia, dragon}=this
     const { prospects, dens, discoveries, discoveredAt, supplies } = this
     return { founded, foundedAt, followers, home, town, ready, leap, seat, envoy, schools, escort, opening:this.opening?.view,
-      founding:this.founding,conquest:this.conquest,banners:this.banners?.view,
+      founding:this.founding,conquest:this.conquest,banners:this.banners?.view,pass:this.pass,
+      stewards:this.stewards,memory:this.memory,captainTrial:this.captainTrial,
       unavailable:this.banners?.unavailable,stances:this.banners?.tactics.view,
       reports:this.opening?this.reports:undefined,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
@@ -335,6 +349,7 @@ export class Journey implements JourneyView {
       this.earn('wolfRider')
     }
     if(this.founded){
+      openPass(b)
       this.campaign?.advance()
       if(this.trialAttackAt!==undefined&&b.game.tick>=this.trialAttackAt){
         delete this.trialAttackAt
@@ -502,7 +517,8 @@ export class Journey implements JourneyView {
       if (this.seat<0) this.seat=town.id
       this.defended.delete(town.id)
       this.legion.pledge(town)
-      this.report({kind:'pledge',town:town.id,first,count:new Set([...this.pledged,town.id]).size,school:this.schools[known]})
+      this.report({kind:'pledge',town:town.id,first,count:new Set([...this.pledged,town.id]).size,school:this.schools[known]},
+        this.b.deeds?.achieve('settlement',town.id,true))
       if(town.orcs)this.earn('orcHunter',town.id)
       g.signal(town,'pledge')
       return true
@@ -520,7 +536,7 @@ export class Journey implements JourneyView {
     if(this.opening){
       this.campaign=new Conquest(b)
       const joined=this.join({x:h.x+55,y:h.y-35},oath)
-      this.report({kind:'founded',town:town.id,oath,recruit:joined?oath:undefined})
+      this.report({kind:'founded',town:town.id,oath,recruit:joined?oath:undefined},this.b.deeds?.achieve('kingdom',0,true))
     }
     const x = this.home.x + homeSign(0) * 100
     for (const dy of [-42, 42]) {

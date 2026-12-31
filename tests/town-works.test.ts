@@ -5,6 +5,7 @@ import { defaultPlan } from '../src/game/content'
 import { dist2 } from '../src/game/model'
 import type { ProjectKind } from '../src/game/opening'
 import { stock } from '../src/game/wealth'
+import { healAmount, maxHealth } from '../src/game/vitals'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function town() {
@@ -209,9 +210,11 @@ test('Capture suspends a funded site and its workers. Liberation resumes without
   assert.equal(p.done-b.game.tick, left-6)
   assert.equal(stock(store, 'fruit'), remainingStock)
   advance(left-12)
-  Object.assign(h, { x:t.x, y:t.y, hp:302, hurt:1 })
+  // Leave room for a full infirmary pulse at the hero's current rank.
+  const wounded = maxHealth(h)-100
+  Object.assign(h, { x:t.x, y:t.y, hp:wounded, hurt:1 })
   advance(6)
-  assert.ok(h.hp >= 366)
+  assert.ok(h.hp >= wounded+healAmount(h,64) && h.hp <= maxHealth(h))
   assert.deepEqual(j.reports.filter(e => e.kind === 'works').map(e => e.state),
     ['started','paused','resumed','ready'])
 })

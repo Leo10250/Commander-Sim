@@ -1,9 +1,10 @@
 import type { BannerPost } from '../game/bannerRules'
+import { companyCenter } from './reinforcementMap'
 import { TYPES, type Kind } from '../game/content'
 import { CAMPS, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { say } from '../i18n'
 import { rect, type Brush } from './art'
-import { townName } from './frontierText'
+import { postName } from './reinforcementText'
 import { ring, standard, trail, type Project } from './standards'
 import { invading } from '../game/rivalCampaign'
 
@@ -11,6 +12,7 @@ const ink='#07152d', gold='#ffcf6c', sky='#83daff', white='#fff6cf'
 // The same embroidered device travels with the town's column. The blue
 // cloth always indicates allegiance, even when two cultures train together.
 const devices={
+  block: ['..###..','..###..','..###..','..###..','.......','..###..','..###..'],
   rival: ['#.....#','##...##','.##.##.','...#...', '.##.##.','.#...#.','#.....#'],
   crown: ['...#...','#..#..#','##.#.##','#######','.#####.','.......','.#####.'],
   shield:['..###..','#######','##.#.##','#..#..#','##.#.##','.#####.','..###..'],
@@ -28,7 +30,7 @@ function crest(k:Kind){
 }
 
 function pennant(g:Brush,rows:string[],edge:string){
-  const rival=rows===devices.rival
+  const rival=rows===devices.rival||rows===devices.block
   // Square pixels on the overlay stay legible at the widest command zoom.
   rect(g,ink,-2,-14,28,5)
   rect(g,gold,-1,-13,26,2)
@@ -57,22 +59,23 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
   g.textBaseline='middle'
   g.textAlign='left'
   const reserved=[{x:hero.x,y:hero.y-23,w:45,h:49}]
-  const name=(q:BannerPost)=>q.town<0?say('Royal camp','王营'):townName(towns[q.town])
-  function tag(at:Vec,title:string,n:number,device:string[],edge:string,progress?:number){
+  const name=(q:BannerPost)=>postName(f,q.town)
+  function tag(at:Vec,title:string,n:number|string,device:string[],edge:string,progress?:number){
     if(at.y<0||at.y>innerHeight||at.x<0||at.x>innerWidth)return
     const count=String(n)
     const width=Math.ceil(g.measureText(count).width)
     const half=Math.ceil((37+width+(title?g.measureText(title).width+9:0))/2)
-    const x=Math.round(at.x)
-    const offsets=device===devices.rival?[0,34,-34,68,-68,102,-102]:[0,34,-34]
-    const y=offsets.map(offset=>Math.round(at.y)+offset).find(cy=>
+    const x=at.x
+    const danger=device===devices.rival||device===devices.block
+    const offsets=danger?[0,34,-34,68,-68,102,-102]:[0,34,-34]
+    const y=offsets.map(offset=>at.y+offset).find(cy=>
       cy>14&&cy<innerHeight-17&&!reserved.some(p=>Math.abs(p.x-x)<half+p.w+4&&Math.abs(p.y-cy)<p.h+16))
     if(y===undefined)return
     reserved.push({x,y,w:half,h:16})
     g.save()
-    g.translate(x-half,y)
+    g.translate(Math.round(x)-half,Math.round(y))
     rect(g,ink,5,-12,half*2-5,25)
-    rect(g,device===devices.rival?'#542134':'#183252',23,-10,half*2-25,20)
+    rect(g,danger?'#542134':'#183252',23,-10,half*2-25,20)
     rect(g,edge,23,-11,half*2-24,1)
     if(progress!==undefined){
       rect(g,ink,23,8,half*2-24,4)
@@ -85,10 +88,12 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
     g.fillText(count,half*2-width-6,-1)
     g.restore()
   }
+  const support=a.mode&&a.support
+  const grouped=(p:BannerPost)=>support?.columns.some(c=>c.town===p.town)
   // Routes begin at the men currently marching, never the garrison they
   // left behind. Use the same river crossing preview as ordinary squads.
   if(command){
-    for(const p of a.posts)if(p.marching&&dist2(p.center,target)>105**2)
+    for(const p of a.posts)if(p.marching&&!grouped(p)&&dist2(p.center,target)>105**2)
       trail(g,f,p.center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,sky,now)
     const invasion=b.journey?.conquest?.invasion
     if(invasion&&invading(invasion)){
@@ -105,6 +110,28 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
       const bearing=away?['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(at.y-y,at.x-x)*4/Math.PI)+8)%8]+' ':''
       if(center||at.x>0&&at.x<innerWidth&&at.y>0&&at.y<innerHeight)
         tag({x,y},bearing+(center?say('Rival army','敌国大军'):say('Incoming','来袭')),invasion.count,devices.rival,red)
+    }
+  }
+  if(support){
+    for(const block of support.blocks){
+      const at=screen(block),tint=block.patrol?gold:'#ff9c82'
+      ring(g,at,Math.max(18,65*z),tint)
+      const label=block.patrol?say('Patrol','巡逻队'):say('Road blocked','道路受阻')
+      const amount=block.patrol||(command&&block.count?say(block.count+' waiting',block.count+' 人待命'):'')
+      // Avoid placing a label over the clock. The enemies in the ring
+      // and the reinforcements waiting at the town have separate counts.
+      const dy=Math.max(54,z*75),below=at.y-dy<110
+      if(at.y>=0)tag({x:at.x,y:at.y+(below?dy:-dy)},(command?postName(f,block.town)+' · ':'')+label,
+        amount,block.patrol?devices.shield:devices.block,tint)
+    }
+    for(const c of support.columns){
+      const center=companyCenter(f.armies[0],c)
+      if(!center||dist2(center,target)<94**2)continue
+      const at=screen(center),edge=c.medicine?'#7effd9':gold
+      if(command)trail(g,f,center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,edge,now)
+      const lead=Object.keys(c.units)[0] as Kind|undefined
+      const device=c.medicine?devices.medic:lead?crest(lead):devices.shield
+      tag({x:at.x,y:at.y-Math.max(47,z*65)},postName(f,c.town)+' »',c.count,device,edge)
     }
   }
   const note=a.note
@@ -132,7 +159,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
   }
   // Collapsing the companies to a single tally at the rally point keeps
   // their names from piling up on the player and the final melee.
-  for(const p of a.posts)if(p.marching&&dist2(p.center,target)>94**2){
+  for(const p of a.posts)if(p.marching&&!grouped(p)&&dist2(p.center,target)>94**2){
     const at=screen(p.center)
     const title=command&&p.captain&&z>.6?p.captain+' · '+name(p):p.captain??name(p)
     tag({x:at.x,y:at.y-Math.max(47,z*65)},title+' »',p.marching,crest(p.role),gold)

@@ -14,6 +14,11 @@ export const FIRST_BATCH = 3
 export const FIRST_REDUCED = 2
 export const FIRST_PERIOD = 900
 export const PREPARE_TICKS = 300
+// The longer campaign has a much smaller free camp levy. The towns
+// provide most of a large army. Keep the existing paid replacement clock.
+const campaignLevy = { batch:2, reduced:1, prepare:30*60, period:60*60 }
+const standardLevy = { batch:FIRST_BATCH, reduced:FIRST_REDUCED, prepare:PREPARE_TICKS, period:FIRST_PERIOD }
+export const campLevy = (campaign=false) => campaign ? campaignLevy : standardLevy
 const LIMITS = [OPENING, 80, 150, FIRST_LIMIT] as const
 export const baseLimit = (era: number): number => LIMITS[era]
 
@@ -49,20 +54,22 @@ export const initialMuster = (): MusterView => ({
   origin: 'camp',
 })
 
-export function musterDue(m: MusterView, tick: number) {
+export function musterDue(m: MusterView, tick: number, campaign=false) {
   if (!m.opened || m.entered === FIRST_LIMIT) return 0
-  return (FIRST_PERIOD - ((tick - m.opened) % FIRST_PERIOD)) / 60
+  const { period } = campLevy(campaign)
+  return (period - ((tick - m.opened) % period)) / 60
 }
 
 /** Called once per host tick, after current ownership and combat have settled.
  * A missed beat keeps its queue, never a debt of additional arrivals. */
-export function prepareBatch(m: MusterView, era: number, tick: number) {
+export function prepareBatch(m: MusterView, era: number, tick: number, campaign=false) {
   if (m.entered === FIRST_LIMIT) return false
   if (!m.opened) m.opened = tick
   const elapsed = tick - m.opened
-  if (!elapsed || elapsed % PREPARE_TICKS) return false
-  if (m.staged < FIRST_BATCH && m.entered + m.staged < baseLimit(era)) m.staged++
-  return m.staged > 0 && elapsed % FIRST_PERIOD === 0
+  const { batch, prepare, period } = campLevy(campaign)
+  if (!elapsed || elapsed % prepare) return false
+  if (m.staged < batch && m.entered + m.staged < baseLimit(era)) m.staged++
+  return m.staged > 0 && elapsed % period === 0
 }
 
 /** Base slots that have never arrived belong exclusively to the first stream.
@@ -111,10 +118,11 @@ export class MusterOffice {
   }
 
   private first(s: Side, m: MusterView, vacancies: number, reserved?: Vec[]) {
-    const limit = this.b.has(s, 'yard') ? FIRST_BATCH : FIRST_REDUCED
+    const { batch, reduced } = campLevy(!!this.b.journey?.memory)
+    const limit = this.b.has(s, 'yard') ? batch : reduced
     const due = Math.min(vacancies, m.staged, limit)
     const { points, origin } = this.b.supply.firstBatch(s, due)
-    const normal = Math.min(vacancies, m.staged, FIRST_BATCH)
+    const normal = Math.min(vacancies, m.staged, batch)
     if (normal > due && points.length === due) {
       const base = this.b.supply.firstBatch(s, normal)
       reserved?.push(...base.points.slice(points.length))
@@ -186,7 +194,7 @@ export class MusterOffice {
     let space = Math.max(0, t.cap - army.count(game.heroes[s]))
     const due = this.waveAt[s] && tick >= this.waveAt[s] && outcome === null
     const wave = due ? { waiting: [] as Infantry[], reserved: [] as Vec[], ready: 0 } : undefined
-    const enrolled = outcome === null && prepareBatch(m, t.era, tick) ? this.first(s, m, space, wave?.reserved) : 0
+    const enrolled = outcome === null && prepareBatch(m, t.era, tick, !!this.b.journey?.memory) ? this.first(s, m, space, wave?.reserved) : 0
     space -= enrolled
     let open = this.vacancies(s, m, space, wave)
     let sent = 0

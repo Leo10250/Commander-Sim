@@ -4,6 +4,7 @@ import { champions,found, RITE_WINDOW } from './discoveries'
 import { Graveyards, ground, hazard, tier, vitality, tide, curseCap, BITE_SECONDS, outbreakLimit } from './raids'
 import { threatSize } from './threat'
 import { Calendar, worldStage } from './calendar'
+import { dayPhase } from './campaignTime'
 import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -29,6 +30,7 @@ const STEP = 1 / 30
 // its route, objectives and lifespan are independent of seasonal raids.
 const TRAVELLER = -2
 type Memory = {
+  roadGuard?:true
   giant?: Gatekeeper
   guard?: WildGuard
   home: Vec
@@ -145,6 +147,11 @@ export class Encounters {
   wakeWolf(p: Vec) {
     return this.create('wolf', p, p.x < MID.x ? 0 : 1)
   }
+  guardRoad(p:Vec){
+    const m=this.roamer('raider',p,vitality('raider',this.threat,1,true))
+    this.state.get(m)!.roadGuard=true
+    return m
+  }
   defendSquare(site:number, at:Vec, hp:number) {
     const m=this.create('guard',at,at.x<MID.x?0:1,site)
     m.max=m.hp=hp
@@ -219,7 +226,7 @@ export class Encounters {
       this.b.journey?.nations?.rush.fall(m)
       if(m.militia?.friendly)this.b.journey?.unliving?.death(m)
       const guard = this.state.get(m)?.guard
-      if (guard) this.frontier.state[guard.place].guards--
+      if (guard && --this.frontier.state[guard.place].guards===0) this.b.deeds?.cleared(guard.place,m)
       this.b.fight.stop(m)
     }
   }
@@ -441,7 +448,8 @@ export class Encounters {
   private calendar() {
     const b = this.b,
       sec = b.game.tick / 60
-    b.stage = worldStage(sec)
+    const campaign=b.journey?.memory
+    b.stage = campaign ? dayPhase(b.game.tick) : worldStage(sec)
     // Don't announce a second event while a town's Blood Moon warning or
     // siege owns the sky. An earlier seasonal encounter still progresses.
     if(!b.event && b.journey?.afterlife?.moon)return
@@ -451,7 +459,7 @@ export class Encounters {
       this.schedule('giants',12)
     }
     if (!b.event) {
-      const pending = this.clock.due(sec, this.intro, b.game.soloGrowth)
+      const pending = this.clock.due(sec, this.intro, b.game.soloGrowth, campaign ? b.teams[0].era : undefined)
       // An orc season calls on surviving towns instead of creating a
       // second, unrelated army or repopulating a defeated civilization.
       if (pending?.name === 'orcs' && b.frontier?.horde) {
@@ -564,8 +572,10 @@ export class Encounters {
     const herd=b.frontier?.horde?.view
     if (!s && herd?.mountain===m.id && (herd.charge || herd.crush)) interrupt=false
     if (hero && amount > 0) b.expeditions.guardHit(state.site, s)
-    if (amount > 0 && b.journey && (hero || (soldier && b.companion(soldier))))
+    if (amount > 0 && b.journey && (hero || (soldier && b.companion(soldier)))) {
       b.frontier?.roadsfolk?.aid(m, s)
+      if (!s && state.guard) b.deeds?.engage(state.guard.place)
+    }
     if (!s && amount > 0 && b.wandering(0)) b.journey!.battle(m, state.guard?.place)
     if(!s&&amount>0&&b.journey&&(hero||soldier))b.frontier?.intercept(m)
     state.engaged[s] += Math.min(amount, m.hp)
@@ -589,7 +599,7 @@ export class Encounters {
     b.journey?.nations?.rush.fall(m)
     const kind = m.kind
     if (state.guard || state.site === TRAVELLER) {
-      if (state.guard) this.frontier.state[state.guard.place].guards--
+      if (state.guard && --this.frontier.state[state.guard.place].guards===0) b.deeds?.cleared(state.guard.place,m)
       if(m.id===b.frontier?.horde?.mountain){
         b.award(s,'bossSlain',m.id)
         b.earn(b.game.heroes[s],12,'boss')
@@ -776,7 +786,7 @@ export class Encounters {
         // A retreat works unless an infected soldier brings the outbreak
         // home. Each fresh conversion anchors its own band at the loss.
         if ((m.kind === 'zombie' || m.kind === 'caller') && dist2(obj, mem.home) > 425 ** 2) return
-        if (mem.site >= 0 && dist2(mem.home, obj) > 149 ** 2) return
+        if ((mem.site >= 0||mem.roadGuard) && dist2(mem.home, obj) > 149 ** 2) return
         // A raiding party follows its own road. Both armies remain valid
         // targets on that bank, even if the flag changes hands.
         if (
@@ -792,7 +802,7 @@ export class Encounters {
           target = obj
         }
       }
-      if (mem.site >= 0) {
+      if (mem.site >= 0||mem.roadGuard) {
         consider(h)
         b.game.army.nearby(mem.home, 149, (u) => {
           if (u.side === s && !TYPES[u.kind].air) consider(u)
@@ -958,7 +968,7 @@ export class Encounters {
     m.hit = Math.max(0, m.hit - STEP)
     mem.cool -= STEP
     mem.stun -= STEP
-    if (mem.site === TRAVELLER) return
+    if (mem.site === TRAVELLER&&!mem.roadGuard) return
     if (!m.hp || mem.stun > 0 || b.fight.locked(m) || b.journey?.war.held(m) || b.journey?.sky.held(m)) return
     if (m.militia && b.journey?.stand.defend(m))return
     if (mem.returning) {

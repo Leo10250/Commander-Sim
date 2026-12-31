@@ -10,7 +10,7 @@ import { pack, unpackSolo } from '../src/game/wire'
 import { TrailTracker } from '../src/view/trails'
 
 function setup(trial:'fronts'|'breach'='fronts'){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()]},true)
   deployTrial(g,trial)
   const b=g.basin!,j=b.journey!,war=j.conquest!,ash=b.frontier!.towns[1],team=b.teams[0]
   const intel=new FieldIntel(),tracker=new TrailTracker()

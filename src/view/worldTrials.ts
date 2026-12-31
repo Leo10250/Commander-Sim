@@ -1,12 +1,14 @@
-import {campaignStarts,campaignTrial,worldStarts,type WorldTrial} from '../game/worldTrial'
+import {campaignStarts,campaignTrial,startsPass,startsTown,worldStarts,type WorldTrial} from '../game/worldTrial'
 import {say} from '../i18n'
-import {canvas,oval,random,rect} from './art'
+import {canvas,oval,random,rect,stamp} from './art'
 import {sprite} from './basinArt'
 import {allyTell} from './allyTell'
 import {wardTell} from './wardTell'
 import {wield} from './treasureArt'
 import {cargoRibbon} from './cargoArt'
 import {draftHorse,shaft,wagon} from './frontierPeople'
+import {masterPortrait} from './passArt'
+import {drawPassForge,pine as snowPine} from './passTerrain'
 
 const covers=new Map<WorldTrial,string>()
 function scene(mode:WorldTrial){
@@ -20,6 +22,139 @@ function scene(mode:WorldTrial){
     hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
       ['#1c2760','#438acd','#ffda94','#7869a7','#253657','#3269a4','#83edff']
   const gradient=g.createLinearGradient(0,0,0,65)
+  if(startsPass(mode)){
+    gradient.addColorStop(0,'#141c46')
+    gradient.addColorStop(.6,'#458ab4')
+    gradient.addColorStop(1,'#fbba84')
+    g.fillStyle=gradient
+    g.fillRect(0,0,392,96)
+    for(let i=0;i<392;i++){
+      const y=16+Math.sin(i*.032)*8+Math.cos(i*.07)*4
+      rect(g,'#30ecd82f',i,0,1,y)
+      rect(g,'#91e9d473',i,y*.62,1,y*.38)
+      rect(g,'#7cffe7a1',i,y-1,1,2)
+    }
+    for(const r of [30,22,14])oval(g,r===14?'#fff8cd':'#ffeac749',151,23,r,r)
+    for(const [x,h,w] of [[14,47,59],[78,59,56],[128,24,53],[264,42,73],[336,65,55],[395,39,62]]){
+      for(let j=-w;j<w;j++){
+        const size=Math.max(1,Math.round(h*(1-Math.abs(j)/w)+rand()*3))
+        rect(g,j<=0?'#456493':'#304c77',x+j,66-size,1,size)
+        const slope=Math.max(0,size-h*.57+Math.sin(j*.32)*4)
+        rect(g,j<=0?'#d6edff':'#7e99bd',x+j,66-size,1,slope)
+      }
+    }
+    rect(g,'#c8dcf1',0,65,392,31)
+    for(let i=0;i<76;i++){
+      const x=rand()*392
+      if(x>164&&x<228)continue
+      snowPine(g,x,68,9+rand()*14,rand)
+    }
+    g.save()
+    g.translate(197,66)
+    g.scale(.36,.36)
+    drawPassForge(g,1)
+    g.restore()
+    for(let i=0;i<85;i++)rect(g,'#97afcd',rand()*392,68+rand()*28,rand()*22,1+rand())
+    for(const x of [12,39,346,376,392])snowPine(g,x,89,57+rand()*22,rand)
+    for(const [kind,x,y,s] of [['pike',46,76,1.1],['shield',69,75,1.1],['horseBow',98,74,1.15],['archer',134,73,1.2],
+      ['knight',37,88,1.3],['shield',75,85,1.34],['archer',104,88,1.31],['sword',145,85,1.86]] as const){
+      g.save()
+      g.translate(x,y)
+      g.scale(s,s)
+      sprite(g,kind,0,kind==='sword'?'guard':'walk',kind==='sword',false,2)
+      g.restore()
+    }
+    g.save()
+    if(mode==='frozen'){
+      oval(g,'#32436f66',286,82,64,7)
+      g.translate(286,82)
+      g.scale(2,2)
+      const stones={'#':ink,s:'#302857',d:'#41507c',m:'#628bd1',i:'#91dafa',w:light,f:'#fa5729',g:'#ffbd43'}
+      for(const x of [-16,16,0]){
+        const h=x===0?21:14
+        rect(g,ink,x-8,-h,17,h)
+        rect(g,stones.d,x-7,-h,15,h-1)
+        rect(g,stones.s,x+2,-h,6,h-1)
+        for(let i=1;i<h-2;i+=4)rect(g,stones.m,x-7,-h+i,3,3)
+        stamp(g,[
+          '.......###.......',
+          '.......#i#.......',
+          '......#wiw#......',
+          '.....#wimmd#.....',
+          '....#wimmmdd#....',
+          '...#wiimmdddd#...',
+          '..#wiimmmdddsd#..',
+          '.#wiimmmdddsssd#.',
+          '#wwwwwwwwwwwwwww#',
+          '##iw#########wi##',
+          '.#im#sg#g#sssmi#.',
+          '.#im#sf#f#sssmi#.',
+          '.#im#########mi#.',
+        ],x-8,-h-10,stones)
+      }
+      stamp(g,[
+        '...wwwwwww...','..wiigggiiw..','.wi#ggfgg#iw.','wi#ggfffgg#iw','wi#gff#ffg#iw',
+        'wi#gf###fg#iw','wi#gf#g#fg#iw','wi#ff#g#ff#iw','wi#ffgwgff#iw','wi#fgwwwgf#iw','#############',
+      ],-6,-11,stones)
+    }else if(mode==='explore'){
+      oval(g,'#32436f66',286,83,54,6)
+      g.translate(233,23)
+      g.scale(3,3)
+      // Folded trail map with an unmarked turn off the main road.
+      stamp(g,[
+        '........###.................##.',
+        '.....###www###...........###w#.',
+        '..###wwwgwwyee###.....###wwww#.',
+        '##wwwwwwgwwyeeeee#####wwrwrww#.',
+        '#wwwwwwwgwwyeeeeeeeywwwrwrwww#.',
+        '#wwwaawwwggyeeeeeeeywwwwrwrww#.',
+        '#wwabaawwwgyeeeeeeeywwrwwwwww#.',
+        '#wabbaaawwgyerreeeeywrwwwwwww#.',
+        '#abbhaaaawgyeeeereeywwwwwwwww#.',
+        '#wwwwwwwwwggreeeerryrrwtwwwww#.',
+        '#wwwrrrwwwyyggeeeeeywwtttwtww#.',
+        '#wwrwwwrrwwyrggeeeeywwwtwtwtw#.',
+        '#wwrwwtwwrryeeegeeeywtttwtttw#.',
+        '#wrwwtttwwwyeeegeeeywtttwtttw#.',
+        '#wowwwtwwwwyeeeeggggwwhwwwhww#.',
+        '#wwwwtttwwgyeeeeeeggggwwww###..',
+        '#wwwwwhwwwwyeeeeeeeywwg###.....',
+        '#wwwyyy###yeeeyeeeey###........',
+        '#yyy###...###yyyee##...........',
+        '####.........#####.............'
+      ],0,0,{'#':ink,w:light,y:'#cb8543',e:'#ffdb83',g:'#60cfe5',a:'#5073a0',b:'#b4d9ee',h:'#754a39',r:'#de4330',o:'#ff9e33',t:'#227573'})
+      stamp(g,[
+        '....###....','..##www##..','.#wwgygyg#.','.#ygbbbrg#.','#wgbbbrrbg#',
+        '#wgbbrrbbg#','#ygbwwbbbg#','.#ygwbbgg#.','.#oygggyo#.','..##ooo##..','....###....'
+      ],23,10,{'#':ink,w:light,g:'#ffc949',y:'#eba232',o:'#ad512b',r:'#ff4c48',b:'#19447a'})
+    }else if(mode==='letters'){
+      oval(g,'#32436f66',293,81,32,4)
+      g.translate(258,30)
+      g.scale(4,4)
+      stamp(g,[
+        '.#################.',
+        '#wwwwwwwwwwwwwwwww#',
+        '#wbbwwwwwwwwwwwbbw#',
+        '#wytooowwwwwoootyw#',
+        '#wyyytobwwwbotyyyw#',
+        '#wyyyyytrrrtyyyyyw#',
+        '#wyyyytprgrptyyyyw#',
+        '#wyyytorgrrrotyyyw#',
+        '#wytowwprrrpwwotyw#',
+        '#wtwwwwwpppwwwwwtw#',
+        '#bbbbbbbbbbbbbbbbb#',
+        '.#################.'
+      ],0,0,{'#':ink,w:light,y:'#ffdc86',b:'#e9ac5e',t:'#ad5c40',o:'#ffed9f',p:'#8b273b',r:'#e33643',g:'#ffab6d'})
+    }else{
+      g.translate(289,82)
+      masterPortrait(g)
+    }
+    g.restore()
+    for(let i=0;i<186;i++)rect(g,rand()>.6?'#ffffff':'#ffffff8a',rand()*392,rand()*94,1,1)
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
   gradient.addColorStop(0,sky);gradient.addColorStop(.6,haze);gradient.addColorStop(1,mist)
   g.fillStyle=gradient;g.fillRect(0,0,392,96)
   for(let i=0;i<140;i++)rect(g,i%2?mist:light,rand()*392,rand()*43,1,1)
@@ -148,6 +283,17 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    explore:[say('A Land Worth Exploring','自由探索山隘'),say('At the gate press F → 1 to lead your troops into the pass. Watch for landmarks beyond the road. If one catches your eye, take a detour. Press M to check your map.','在山门按 F → 1 率军进入山隘。留意大路两旁的地标，看见好奇的地方就去探一探。按 M 查看地图。')],
+    letters:[say('The Kingdom Behind You','身后的王国'),say('At the gate press F → 1 to leave Aldric in Ashwick and Mara in Redwake. Lead your soldiers into the pass. Press Tab to read how your captains handled trouble back home.','在山门按 F → 1，让奥尔德里克留守灰木村，玛拉留守赤帆营。率军越过山隘，按 Tab 读家书，看看两位队长如何应对家乡的难题。')],
+    frozen:[say('The Frozen Citadel','冰封要塞'),say('At the gate press F → 1 to march into liberated Frosthaven. Speak to Tova with F to prepare the siege. Lead your army north and awaken Forgeheart.','在山门按 F → 1 率军进入已解放的霜港村。按 F 与托瓦商议攻城计划，挥师北上，唤醒熔炉之心。')],
+    pass:[say('Beyond the Mountain Pass','越过山隘'),say('A light burns in the abandoned fortress. Press F at the gate to choose who comes with you. Aldric can guard Ashwick while you face the Last Forgemaster and bring home the secrets of his forge.','废弃堡垒中亮起了火光。在山隘按 F 选择远征队。你可以让奥尔德里克留守灰木村，率军迎战最后的铸造大师，带回失传的远古锻造术。')],
+    frosthaven:[say('The Liberation of Frosthaven','解放霜港村'),say('The smiths are prisoners. Press F at the gate and take nearby troops. Secure the bridge and free Frosthaven so Aldric can send soldiers and medicine from Ashwick.','铁匠们被俘了。在山门按 F 带上身边部队，夺回大桥，解放霜港村。奥尔德里克会从灰木村派出援军和药车。')],
+    settlements:[say('Living settlements','城镇众生'),say('Two towns are already building without a captain. Press F to meet the residents in Ashwick. Visit Redwake, then return to see what changed and why.','两座城镇都在自发建设，没有任命队长。按 F 拜访灰木村居民，前往赤帆营，再回来看看这里的变化和缘由。')],
+    connected:[say('A connected kingdom','王国相连'),say('You are wounded on the road. Ashwick is sending medicine with its archers. Raiders stand between you and Redwake’s riders. Open Tab → Army to dispatch a patrol, or ride east and clear the road yourself.','你在旅途中受了伤。灰木村的弓手正带着药品赶来。劫匪挡住了赤帆营骑兵的去路。按 Tab → 军队派出巡逻队，或亲自向东清除路障。')],
+    apprentices:[say('Who takes over?','谁来接班？'),say('Two apprentices are almost ready. Meet the refugee learning from Ashwick’s healer, then visit Mara’s pupil in Redwake. Who will guard the town if you recall Mara?','两位学徒即将出师。拜访正在灰木村跟随医师学习的难民，再去赤帆营见玛拉的学徒。召回玛拉后，谁会守护城镇？')],
+    ashwick:[say('The town remembers','小镇的记忆'),say('Appoint Aldric in Ashwick. His apprentice needs time to learn. Explore while they work, then come back to see who can take his place.','在灰烬镇任命奥尔德里克，给学徒时间学习。去探索世界，回来看看谁能接班。')],
+    homecoming:[say('The town remembers · Homecoming','小镇的记忆 · 回乡'),say('Aldric has finished training a successor. Press F to meet them, recall him and ride toward Redwake. Come home when the first cottages are ready.','奥尔德里克已经培养了接班人。按 F 查看并召回他，一同前往赤帆营。新屋落成后再回来看看。')],
+    aldric:[say('A kingdom that lives without you','离开之后的王国'),say('In Ashwick, press F and appoint Aldric. Ride toward Redwake with Mara. When the lodge opens, return to see what he built.','在灰烬镇按 F 任命奥尔德里克，和玛拉一起前往赤帆营。疗愈所开门后，回来看看他的成果。')],
     allies:[say('Together under fire','并肩迎敌'),say('Dodge red attacks. You can cross blue and gold allied strikes safely. Roll up into the mint ward with W + Space. In round two, roll right with D + Space to heal in the green grove.','闪避红色攻击。蓝金色是友军攻击，可安全穿过。按 W + 空格向上翻滚，进入薄荷色结界。第二轮按 D + 空格向右翻滚，进入绿色树林回血。')],
     onslaught:[say('Twin Banners · 100 vs 100','百人会战 · 100 对 100'),say('Auto Focus dims the battle when two attacks cover you. Swap to Simple for red danger outlines and dashed blue allies. A gold boot marks a clear landing for your next roll.','两处攻击重叠时会自动聚焦。切换简洁模式，红色实线表示危险，蓝色虚线表示友军。金靴标出翻滚可避开当前攻击的落点。')],
     gauntlet:[say('The Dodge Gauntlet','闪避试炼'),say('Dodge 21 patterns. Start with W + Space to roll across the tank tracks. The bars meet at impact. Roll when the Space key flashes white. Pick any attack by name in the top left. Health and stamina refill each round.','共 21 轮。先按 W + 空格横穿战车履带。两侧计时条合拢时攻击命中，空格键变白时翻滚。可在左上角选择攻击，每轮恢复生命与耐力。')],
@@ -179,6 +325,12 @@ export function worldLobby(mode:WorldTrial){
     echoes:[say('Rumors','旅人传闻'),say('Meet a passing witness. Open P to follow the report southwest. Press F at the burned cart and follow the tracks.','听过路人讲述见闻。按 P 追踪西南方的现场，靠近烧毁的车按 F 搜寻，顺着脚印追去。')]
   }
   const [name,tip]=scenes[mode]
+  if(startsPass(mode))return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+say('Chapter III · ','第三章 · ')+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · F interact · J attack · K guard · 1–3 orders','WASD 移动 · F 互动 · J 攻击 · K 格挡 · 1–3 军令')+'</p>'
+  if(startsTown(mode))return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD ride · F interact · B towns · Tab army','WASD 骑行 · F 互动 · B 城镇 · Tab 军队')+'</p>'
   if(mode==='onslaught')return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
     '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
     '<p>'+say('WASD + Space roll · Q ward · R rally · [ swap · ] slow · \\ freeze','WASD + 空格翻滚 · Q 结界 · R 鼓舞 · [ 切换 · ] 慢放 · \\ 暂停')+'</p>'

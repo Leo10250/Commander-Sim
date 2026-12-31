@@ -4,7 +4,8 @@ import type { Basin } from './basin'
 import { machine, TYPES, type Mob, type Owner } from './content'
 import type { FrontierTown } from './frontier'
 import { contain, isWater } from './map'
-import { FIELD, HERO_HP, clamp, dist2, facing, type Fighter, type Vec } from './model'
+import { FIELD, clamp, dist2, facing, type Fighter, type Vec } from './model'
+import { healHero, maxHealth } from './vitals'
 import { affected } from './skirmish'
 
 type Person=Infantry|Mob
@@ -200,9 +201,9 @@ export class Guardians {
     if(!patient){
       if(town && s===0){
         const h=b.game.heroes[0]
-        if(h.hp && h.hp<HERO_HP*.7 && dist2(m,h)<155**2 && (this.rested.get(h)??0)<=now){
+        if(h.hp && h.hp<maxHealth(h)*.7 && dist2(m,h)<155**2 && (this.rested.get(h)??0)<=now){
           this.shelter(h,s)
-          h.hp=Math.min(HERO_HP,h.hp+54)
+          healHero(h,54)
           this.stand.emit('mend',m,h,h,0,28,16,57,s)
           this.rested.set(h,now+360)
         }

@@ -163,7 +163,7 @@ export function waypoint(pos: Vec, target: Vec, freeze: boolean, breaches?: read
 // Only autonomous movement consults these detours. Compute a short route
 // around adjoining friendly collision circles when the direct path is blocked.
 // Follow it until a corner is reached instead of changing sides at each tick.
-const detours = new WeakMap<Vec, { to: Vec; corner: Vec; remaining: number; obstacle: Structure }>()
+export const detours = new WeakMap<Vec, { to: Vec; corner: Vec; remaining: number; obstacle: Structure }>()
 function cuts(a: Vec, b: Vec, wall: Structure) {
   const x=b.x-a.x, y=b.y-a.y, u=wall.x-a.x, v=wall.y-a.y
   const d=u*x+v*y

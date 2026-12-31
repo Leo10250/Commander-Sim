@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { DAY_SECONDS, dayPhase, warSeason } from './campaignTime'
 import type { Infantry } from './army'
 import { TYPES, type Dispatch } from './content'
 import { CAMPS, clamp, dist2, type Vec } from './model'
@@ -47,6 +48,10 @@ export class RivalCampaign {
   private mobilize(){
     const b=this.b, team=b.teams[1], now=b.game.tick
     if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
+    const j=b.journey!
+    // Give the first era change its own day before a kingdom-wide offensive.
+    if(j.memory && (!b.teams[0].era || !warSeason(now,j.foundedAt) ||
+      dayPhase(now)>=2 || j.afterlife.moon || b.frontier!.towns.some(t=>t.owner===0&&t.danger)))return
     // Match the kingdom, including its garrisons. Switching the player's
     // selected force or sending the army home cannot shrink an expedition.
     const strength=b.strengths[0]
@@ -107,11 +112,12 @@ export class RivalCampaign {
 
   private finish(stage:'captured'|'repelled'|'withdraw'){
     const now=this.b.game.tick,r=this.report!,q=this.column!
+    if(stage==='repelled' && r.center)this.b.deeds?.defend(r.town,r.center,true)
     r.stage=stage
     r.since=now
     delete r.center
     this.last=r.town
-    this.next=now+(stage==='captured'?85:65)*SECOND
+    this.next=now+(this.b.journey?.memory?DAY_SECONDS-90:stage==='captured'?85:65)*SECOND
     if(this.b.teams[1].squads[SLOT-1]===q){
       if(stage==='captured'){
         // A real occupation force stays behind. Survivors march back to

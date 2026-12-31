@@ -1,0 +1,134 @@
+export type SaveInfo = {
+  id: string
+  savedAt: number
+  tick: number
+  era: number
+  towns: number
+  home?: string
+  story?: string
+  manual: boolean
+  trial?: string
+}
+
+export class SaveError extends Error {
+  constructor(readonly code: 'protected' | 'conflict' | 'unavailable' | 'quota' | 'corrupt') {
+    super(code)
+  }
+}
+
+type Head = {
+  revision: number
+  slot: 0 | 1
+  info: SaveInfo
+  previous?: SaveInfo
+}
+
+function valid(info: SaveInfo | undefined): info is SaveInfo {
+  return !!info && typeof info.id === 'string' && !!info.id && typeof info.manual === 'boolean' &&
+    [info.savedAt, info.tick, info.era, info.towns].every(n => Number.isSafeInteger(n) && n >= 0) &&
+    [info.home, info.story, info.trial].every(s => s === undefined || typeof s === 'string')
+}
+
+const table = 'campaign'
+function connect() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('commander-sim', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore(table)
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => {
+      request.onsuccess = () => request.result.close()
+      reject(new SaveError('unavailable'))
+    }
+    request.onsuccess = () => resolve(request.result)
+  })
+}
+
+// Keep the header small so the title screen never has to load a world.
+// All requests are issued inside the transaction. Only report success
+// after the new bytes and the pointer to them have committed together.
+async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, head?: Head) => T) {
+  let db: IDBDatabase | undefined
+  try {
+    db = await connect()
+    const tx = db.transaction(table, mode, { durability: 'strict' })
+    return await new Promise<T>((resolve, reject) => {
+      let result: T
+      tx.oncomplete = () => resolve(result)
+      tx.onabort = () => reject(tx.error)
+      const store = tx.objectStore(table)
+      const header = store.get('head')
+      header.onsuccess = () => {
+        try {
+          const head: Head | undefined = header.result
+          if (head !== undefined && (!head || (head.slot !== 0 && head.slot !== 1) ||
+              !Number.isSafeInteger(head.revision) || head.revision < 1)) throw new SaveError('corrupt')
+          result = run(store, head)
+        } catch (error) {
+          tx.abort()
+          reject(error)
+        }
+      }
+    })
+  } catch (error) {
+    if (error instanceof SaveError) throw error
+    throw new SaveError(error instanceof DOMException && error.name === 'QuotaExceededError' ? 'quota' : 'unavailable')
+  } finally {
+    db?.close()
+  }
+}
+
+export class CampaignStore {
+  private seen?: number
+  private recovery?: number
+
+  async latest(): Promise<SaveInfo | undefined> {
+    const head = await access('readonly', (_, h) => h)
+    this.seen = head?.revision ?? 0
+    if (!head || valid(head.info)) return head?.info
+    if (valid(head.previous)) return head.previous
+    throw new SaveError('corrupt')
+  }
+
+  async read(previous = false): Promise<{info: SaveInfo; data: ArrayBuffer} | undefined> {
+    const saved = await access('readonly', (store, head) => {
+      if (!head || (previous && !head.previous)) return
+      const info = previous ? head.previous : head.info
+      if (!valid(info)) throw new SaveError('corrupt')
+      const bytes = store.get(previous ? 1 - head.slot : head.slot)
+      return { info, bytes, revision: head.revision }
+    })
+    if (!saved) return
+    const data = saved.bytes.result
+    if (!(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
+    this.seen = saved.revision
+    this.recovery = previous ? saved.revision : undefined
+    return { info: saved.info, data }
+  }
+
+  async write(info: SaveInfo, data: ArrayBuffer): Promise<void> {
+    if (!valid(info) || !(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
+    const revision = await access('readwrite', (store, head) => {
+      const before = head?.revision ?? 0
+      const recovering = this.recovery === before
+      const current = recovering ? head?.previous : head?.info
+      if (head && !info.manual && current?.id !== info.id) throw new SaveError('protected')
+      // An unavailable title-screen lookup must never give a later write
+      // permission to replace a kingdom the player hasn't seen.
+      if ((this.seen ?? 0) !== before) throw new SaveError('conflict')
+      // The king can change orders and gear while the simulation is paused.
+      if (current?.id === info.id && (current.tick > info.tick ||
+          current.tick === info.tick && current.savedAt > info.savedAt)) throw new SaveError('conflict')
+
+      // On recovery replace the damaged copy, never the last readable one.
+      const slot = head && recovering ? head.slot : head?.slot === 0 ? 1 : 0
+      const previous = valid(current) && current.id === info.id ? current : undefined
+      const next: Head = { slot, revision: before + 1, info, previous }
+      store.put(data, slot)
+      if (head && !previous) store.delete(1 - slot)
+      store.put(next, 'head')
+      return next.revision
+    })
+    this.seen = revision
+    this.recovery = undefined
+  }
+}

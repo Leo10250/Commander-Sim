@@ -9,8 +9,8 @@ Protect the pleasure of fighting as one person in an army. Expansion should make
 下一阶段只做规划，现有试玩版未改。建设和探索应带来值得亲自参加的战斗。经营据点不应迫使玩家频繁离开前线。
 
 - **Playable v1** · [Controls](README.md) · [现版规则](MULTIPLAYER.zh-CN.md) · [results](docs/RESULTS.md). Stable game tree on `main@19b96e7`. The published version identifies its equivalent branch build `5a9a71f`.
-- **Civilization & Expansion · planning** · [Scope and precedence](docs/CIVILIZATION-PLAN.md) · [rules](docs/CIVILIZATION.md) · [玩法](docs/CIVILIZATION.zh-CN.md) · [UI](docs/CIVILIZATION-UI.md) · [界面](docs/CIVILIZATION-UI.zh-CN.md) · [visual research](docs/CIVILIZATION-REFERENCES.md).
-- **Execution** · [engineering / 技术](docs/CIVILIZATION-TECH.md) · [tests](docs/CIVILIZATION-TESTS.md) · [验证](docs/CIVILIZATION-TESTS.zh-CN.md) · [checkpoint log](docs/CIVILIZATION-IMPLEMENTATION.md) · [next handoff](docs/ASTRA-CIVILIZATION-HANDOFF.md).
+- **Civilization & Expansion · design** · [rules](docs/CIVILIZATION.md) · [玩法](docs/CIVILIZATION.zh-CN.md) · [UI](docs/CIVILIZATION-UI.md) · [界面](docs/CIVILIZATION-UI.zh-CN.md) · [visual research](docs/CIVILIZATION-REFERENCES.md).
+- **Execution** · [engineering / 技术](docs/CIVILIZATION-TECH.md) · [tests](docs/CIVILIZATION-TESTS.md) · [验证](docs/CIVILIZATION-TESTS.zh-CN.md) · [checkpoint log](docs/CIVILIZATION-IMPLEMENTATION.md).
 - **Historical v1 intent** · [51–74](docs/ARMIES.md) · [46–50](docs/FRONTLINES.md) · [32–45](docs/PROGRESSION.md). For current behavior use the playable guide and source, including subsequent changes.
 
 [Battle for Alder Basin](MULTIPLAYER.md) and [桤木谷地争夺战](MULTIPLAYER.zh-CN.md) describe one standard match. Both players can attack along different routes. Territory, recruitment and shared threats shape the fight. Breaking the enemy camp decides it. Two-flag victory belongs to a later mode. The original pre-v1 reference was `feature/alder-basin@3161b4b`. Entries from “First playtest” onward preserve earlier experiments and possible extensions.
@@ -21,7 +21,7 @@ Protect the pleasure of fighting as one person in an army. Expansion should make
 
 ## Progression in standard multiplayer
 
-Keep these three progress tracks distinct in play and on screen. See [eras and technology](MULTIPLAYER.md#eras-and-technology) and the [implementation backlog](BACKLOG.md).
+Keep these three progress tracks distinct in play and on screen. See [eras and technology](MULTIPLAYER.md#eras-and-technology).
 
 - **Commander.** Enter with gear and a specialization. Grow stronger through combat. Keep improvements through death. A soldier under direct control uses their own equipment. Everyone starts fresh on rematch.
 - **Civilization.** Both sides start equal and advance independently. Steady progress rewards survival. Captures, defense, construction, raids and major battles can open an early training window. Technology unlocks options while manpower stays finite.
@@ -125,7 +125,7 @@ For the first hosted test, compare a duel, 250 vs. 250 and a 1,000 vs. 1,000 str
 
 ## Backlog
 
-The [feature backlog](BACKLOG.md) and [简体中文待办清单](BACKLOG.zh-CN.md) track current ideas and suggested playtests. The four original themes below are preserved for context.
+The four original themes below are preserved for context.
 
 - **Split commands.** Keep everyone selected by default. Try left wing, center and right wing first so even identical barbarians can flank. Add unit-type selection for archers, cavalry and builders. Reuse the same orders, including move and retreat.
 - **Loadouts.** Mix weapons, armor and skills. Explore greatswords, twin axes, hammers, spears, shields and bows. Preserve equal access in competitive play. Try a rally horn charged by fighting on the front line.

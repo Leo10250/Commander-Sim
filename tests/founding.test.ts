@@ -11,7 +11,7 @@ import { wildPlaces } from '../src/game/wilderness'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function opening(trial?:'teacher'|'council') {
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:trial ? true : undefined,plans:[defaultPlan(),defaultPlan()]},true)
   if(trial)deployTrial(g,trial)
   const b=g.basin!, f=b.frontier!, h=g.heroes[0], j=b.journey!, v=j.founding!, team=b.teams[0]
   const [red,ash]=f.towns

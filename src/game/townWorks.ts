@@ -3,7 +3,8 @@ import type { Basin } from './basin'
 import { TYPES } from './content'
 import type { FrontierTown } from './frontier'
 import { obstaclesNear } from './landscape'
-import { dist2, FIELD, HERO_HP, MID, type Vec } from './model'
+import { dist2, FIELD, MID, type Vec } from './model'
+import { healAmount, maxHealth } from './vitals'
 import { spend, stock, type Good } from './wealth'
 
 export const projectKinds = ['tower', 'barracks', 'infirmary'] as const
@@ -24,7 +25,7 @@ export type TownOffer = {
 const lots = [[190,-121],[-190,-121],[265,124],[-265,124],[163,-243],[-163,-243],
   [290,-95],[-290,-95],[256,215],[-256,215],[0,-233],[0,-312],[185,-30],[-185,-30]]
 
-function plot(b: Basin, t: FrontierTown, works: Project[]) {
+export function plot(b: Basin, t: FrontierTown, works: readonly Vec[], hall=false, preferred:number[][]=[]) {
   const open = (p: Vec, margin: number) => {
     if (p.x < 68 || p.x > FIELD.width - 68 || p.y < 130 || p.y > FIELD.height - 48 ||
         (p.x - MID.x)*Math.sign(t.x - MID.x) < BANK + 50) return false
@@ -35,12 +36,21 @@ function plot(b: Basin, t: FrontierTown, works: Project[]) {
     b.constrain(check, 0)
     return dist2(p, check) < 1
   }
-  for (const [x,y] of lots) {
+  // The first lots in the square remain available for the player's own
+  // defenses even when the residents have already built outside the gate.
+  const local=t.life?.projects
+  const forge=b.journey!.pass?.forge
+  if(forge?.town===t.id)works=[...works,forge]
+  for(const l of b.journey!.pass?.letters??[])if(l.town===t.id)works=[...works,l.site]
+  if(local?.length)works=[...works,...local]
+  // Put a captain's hall by a side entrance, visible on the approach
+  // from the main road even after the central square fills with houses.
+  for (const [x,y] of [...preferred,...(hall ? [[352,-78],[-352,-78],[302,66],[-302,66],...lots] : lots)]) {
     const p = { x: t.x+x, y: t.y+y }
     if (open(p, 56)) return p
   }
   // A tree line, river bend or wall can leave a town only one clear side.
-  for (const r of [233, 301, 161]) for (let i = 0; i < 24; i++) {
+  for (const r of (preferred.length?[233,301,161,395,455]:[233,301,161])) for (let i = 0; i < 24; i++) {
     const a = Math.PI * i/12
     const p = { x: t.x+Math.round(r*Math.sin(a)), y: t.y-Math.round(r*Math.cos(a)) }
     if (open(p, 36)) return p
@@ -64,7 +74,7 @@ export class TownWorks {
     if (!this.held(t)) return []
     const id = t.id, local = this.projects.filter(p => p.town === id)
     const free = !this.projects.length && id === this.j.seat && id === this.j.opening!.town
-    const site = local.length < projectKinds.length ? plot(this.b, t, this.projects) : undefined
+    const site = local.length < projectKinds.length ? plot(this.b, t, [...this.projects,...(this.j.stewards??[]),...(this.j.memory?.districts??[])]) : undefined
     const busy = local.some(p => p.done > this.now || p.paused !== undefined)
     const market = this.j.nations
     return projectKinds.map((kind): TownOffer => {
@@ -171,7 +181,7 @@ export class TownWorks {
         u.hp = Math.min(max, u.hp + amount)
       }
       const h = b.game.heroes[0]
-      if (!h.back && h.slot === -1) heal(h, HERO_HP, 64)
+      if (!h.back && h.slot === -1) heal(h, maxHealth(h), healAmount(h, 64))
       b.game.army.nearby(t, 265, u => heal(u, TYPES[u.kind].hp, 24), 0)
       if (restored) {
         this.j.stand.emit('mend', p, p, t, 0, 48, 18, 265, 0)

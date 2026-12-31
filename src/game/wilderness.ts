@@ -4,7 +4,8 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { watchfires } from './beacons'
 import { TYPES, type Creature, type Mob, type Owner, type Zone } from './content'
-import { CAMPS, FIELD, HERO_HP, MID, SIDES, clamp, dist2, facing, foe, homeSign, type Fighter, type Side, type Vec } from './model'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, facing, foe, homeSign, type Fighter, type Side, type Vec } from './model'
+import { healHero } from './vitals'
 
 export const CLAIM_RADIUS = 118
 export const WILD_AGGRO = 390
@@ -156,7 +157,11 @@ export class Wilderness {
       const start = { x: p.x + Math.cos(a) * 64, y: p.y + Math.sin(a) * 64 }
       const chief = p.kind === 'stockade' && slot === 0
       const m = spawn(chief ? 'chief' : guardKind[p.kind], start, { place: i, slot, next: b.game.tick + 6 * slot })
+      // The first garrison must be approachable with the two wagon guards,
+      // before the player has earned a dash attack.
+      const redwake = b.deeds && b.frontier?.towns[0]?.wild === i
       const hp = chief ? 850 : matriarch(m.id) ? 2980 :
+        redwake ? (slot===0?415:165) :
         b.journey && p.kind === 'camp' ? (slot===0?580:230) :
         b.game.soloGrowth && p.kind === 'camp' ? 126 : health[p.kind]
       m.hp = m.max = Math.round(hp * [1, 1.65, 2.6][tier])
@@ -338,7 +343,7 @@ export class Wilderness {
 
   private heal(b: Basin, p: WildPlace, s: Side) {
     const h = b.game.heroes[s]
-    if (h.hp && !h.back && dist2(h, p) < SPRING_RADIUS ** 2) h.hp = Math.min(HERO_HP, h.hp + 28)
+    if (h.hp && !h.back && dist2(h, p) < SPRING_RADIUS ** 2) healHero(h, 28)
     b.game.army.nearby(p, SPRING_RADIUS, u => {
       u.hp = Math.min(TYPES[u.kind].hp, u.hp + 8)
     }, s)

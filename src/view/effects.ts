@@ -6,7 +6,6 @@ import {
   AXE,
   CAMPS,
   CAMP_HP,
-  HERO_HP,
   MOVES,
   SIDES,
   SIEGE_RADIUS,
@@ -37,6 +36,7 @@ import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
 import { enemyHealth } from './enemyHealth'
 import { ReleaseLayer } from './releaseArt'
 import { bashFootprint, readyMarks } from './masteryArt'
+import { maxHealth } from '../game/vitals'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
 import { say } from './insight'
 import { playerAim } from './playerAim'
@@ -301,6 +301,8 @@ export class Effects {
 
   private label(x: number, y: number, txt: string, color: string, size: number) {
     const g = this.g
+    x = Math.round(x)
+    y = Math.round(y)
     g.textAlign = 'center'
     g.font = '800 ' + size + 'px Barlow, "Microsoft YaHei", sans-serif'
     g.lineJoin = 'round'
@@ -356,12 +358,15 @@ export class Effects {
     g.scale(scale, scale)
     if (f.basin) {
       if(!f.basin?.frontier)drawFires(g,f,me,scale,reduced)
-      wildEffects(g,f,me,scale,reduced,ox,oy,w,h)
+      // Follow the rendered hero for crown, promotion and equipment notices.
+      // Combat warnings below still need the exact simulation coordinates.
+      const visual = { ...f, heroes }
+      wildEffects(g,visual,me,scale,reduced,ox,oy,w,h)
       warArt(g,f,me,reduced)
-    }
-    if (f.basin && !inset) {
-      this.feedback.draw(g,f,me,scale,reduced)
-      this.artifacts.draw(g,f,me,reduced)
+      if (!inset) {
+        this.feedback.draw(g,visual,me,scale,reduced)
+        this.artifacts.draw(g,visual,me,reduced)
+      }
     }
     if (f.size)
       for (const s of SIDES) {
@@ -564,7 +569,7 @@ export class Effects {
         )
         if (s === 0 && !inset && f.basin?.journey) oathBadge(g, f, x, yy, reduced)
       } else {
-        const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : HERO_HP)
+        const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : maxHealth(hero))
         if (f.soloGrowth) enemyHealth(g, x, y - 10, 46, life)
         else {
           g.fillStyle = ink

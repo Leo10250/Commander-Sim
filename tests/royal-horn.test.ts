@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, kindIndex, TYPES, type Kind } from '../src/game/content'
 import { Button, dist2, HERO_HP, neutral } from '../src/game/model'
+import { maxHealth } from '../src/game/vitals'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
 
@@ -100,7 +101,7 @@ test('Recovery heals around field medics and a supplied garden. Overlapping wave
   soldier.hp=field.hp=far.hp=captive.hp=1
   assert.ok(b.horn(h))
   assert.equal(plot.doses,1)
-  assert.equal(h.hp,HERO_HP)
+  assert.equal(h.hp,maxHealth(h))
   assert.equal(soldier.hp,TYPES.pike.hp)
   assert.equal(field.hp,TYPES.pike.hp)
   assert.equal(far.hp,1)
@@ -111,7 +112,7 @@ test('Recovery heals around field medics and a supplied garden. Overlapping wave
   }
   const result=j.reports.at(-1)
   assert.ok(result?.kind==='recovery'&&result.patients===3&&result.medics===2)
-  assert.equal(result.healed,HERO_HP-200+2*(TYPES.pike.hp-1))
+  assert.equal(result.healed,maxHealth(h)-200+2*(TYPES.pike.hp-1))
   assert.equal(unpackSolo(pack(g)).basin!.journey!.heart!.gardens.recovery?.waves.length,3)
 })
 
@@ -131,7 +132,7 @@ test('An empty garden cannot spend medicine. A lone ruler still gets a leaf shie
 
 test('The same R input against the same council assault changes the fight with each oath',()=>{
   for(const kind of ['healer','orcHunter'] as const){
-    const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
+    const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,staged:true,plans:[defaultPlan(),defaultPlan()]},true)
     deployTrial(g,'council')
     const b=g.basin!,j=b.journey!,h=g.heroes[0]
     assert.ok(j.found(kindIndex[kind]))

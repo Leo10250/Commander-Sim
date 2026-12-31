@@ -13,7 +13,7 @@ export type Merchant = FrontierWagon & {
   good?:Good; wait:number; contract?:number; robbed?:number; thief?:number; underFire?:number
   hiring?:boolean
   ambushed?:boolean; unguarded?:boolean
-  quote?:{price:number; gift?:Find}
+  quote?:{price:number; gift?:Find; deed?:boolean}
   shot?:Vec & {at:number}; grab?:{id:number;at:number}; known?:boolean
 }
 export type Harbor = Vec & {
@@ -153,18 +153,23 @@ export class Princes {
   private price(id:number,good:Good){
     return 3+this.bourse.want(id,good)+(this.bourse.crown.view.charter===id?2:0)
   }
+  private route(w:Merchant){
+    return Math.min(w.from,w.to)+'-'+Math.max(w.from,w.to)
+  }
   private payEscort(w:Merchant,t:Journey,price:number,closed=false){
     if(w.contract===undefined)return
     if(t.accompanied>=96&&this.protected(w)){
       const gift=t.paid===0?keepsakes[w.id]:undefined
       const j=this.b.journey!, before=this.b.teams[0].renown
       this.b.earn(this.hero,price,'escort')
+      // The contract is for safe passage, even when the buyer shuts the gate.
+      const credit=this.b.deeds?.achieve('tradeRun',this.route(w),true)
       this.b.teams[0].points+=price
       this.b.journey!.stand.emit('pledge',this.hero,w,this.hero,0,55,22,115,0)
       const won=gift&&j.treasures.award(gift,w,false)?gift:undefined
       this.news(closed?'turned':'paid',w,w.name,won)
       j.report({kind:'escort',name:w.name,town:w.to,price,closed,renown:this.b.teams[0].renown-before,
-        gift:won,equipped:!!won&&j.hoard.worn.familiar===won,banked:!j.founded})
+        gift:won,equipped:!!won&&j.hoard.worn.familiar===won,banked:!j.founded},credit)
       this.b.journey!.relics.paid(w)
       t.paid++
     }else {
@@ -356,8 +361,10 @@ export class Princes {
     if(!q.quarters.includes(culture))q.quarters.push(culture)
     const n=++q.voyages
     const rank=n>=7?4:n>=4?3:n>=2?2:1
-    if(q.rank!==rank){
-      q.rank=rank
+    // Deliveries pay taxes immediately. In a campaign the river market
+    // needs a new delivery after 4, 8 and 12 minutes at each size.
+    if(q.rank<rank && (!this.b.journey?.memory || this.tick-q.built>=q.rank*4*3600)){
+      q.rank=q.rank===1?2:q.rank===2?3:4
       q.built=this.tick
     }
     if(q.owner!==-1){
@@ -453,6 +460,7 @@ export class Princes {
       if(b.journey!.opening&&w.good&&w.contract===undefined&&!w.wait&&dist2(this.hero,w)<200**2){
         const gift=keepsakes[w.id],j=b.journey!
         w.quote={price:this.open(this.towns[w.to])?this.price(w.to,w.good):3,
+          deed:b.deeds?.available('tradeRun',this.route(w)),
           gift:!t.paid&&!j.hoard.found.includes(gift)&&!j.relics.away(gift)?gift:undefined}
       }else delete w.quote
       if(waiting)continue

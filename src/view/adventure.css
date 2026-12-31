@@ -6,6 +6,7 @@
 #app #hud.conversing #road-hud > :not(#road-modal) {display:none!important}
 
 #app #hud.adventuring.alone:not(.directing) #command-key {display:flex!important}
+#app #hud.adventuring:not(.directing):has(#road-use:not([hidden])) .interactions .context {display:none}
 #app #hud.adventuring.roaming .score-stack .mission {display:none!important}
 #app #hud.adventuring #field-orders #road-note.urgent {
   top:calc(76px + var(--gap));left:50%;transform:translateX(-50%);max-width:38vw;
@@ -35,12 +36,12 @@
 .road-steps .done {color:#82efcd}
 #road-goal .road-steps .ico {width:12px;height:12px;color:#668ba1}
 #field-orders #road-use {
-  display:flex;position:absolute;bottom:clamp(138px,18vh,180px);left:50%;transform:translateX(-50%);
+  display:flex;position:absolute;bottom:max(calc(var(--strip) + 8px), min(18vh,180px));left:50%;transform:translateX(-50%);
   border:2px solid #ffcf66;background:linear-gradient(#373444,#201e2e);box-shadow:var(--raised);
   padding:6px 12px 7px 7px;color:#ffdf92;font-size:1.14em;gap:.65em;max-width:52vw;
 }
 #field-orders #road-use kbd,#road-modal button[aria-pressed=true] kbd {background:var(--fire);color:#1c2131;border-color:#ffda76;min-width:1.85em;height:1.85em}
-#field-orders #road-use b {background:#765035;padding:4px}
+#field-orders #road-use b {background:#765035;padding:4px;font-size:.82em;white-space:nowrap}
 #field-orders #road-use:hover {background:#64402a}
 #field-orders #road-goal.urgent {border-left-color:#ff845d}
 /* The development controls return at coronation. Give the campaign its
@@ -138,7 +139,8 @@
 #road-members {grid-column:1/-1;display:flex;gap:6px;padding:2px}
 #road-members span {flex:auto;display:grid;grid-template-columns:35px 1fr;gap:2px;align-items:center;min-width:0}
 #road-members img {grid-row:1/3;height:36px;width:36px;object-fit:contain;image-rendering:pixelated}
-#road-members b {overflow:hidden;font-size:13px;color:#ffe6b0}
+#road-members b {overflow:hidden;font-size:13px;color:#ffe6b0;white-space:nowrap}
+#road-members b strong {color:#83efd7;font-size:11px}
 #road-members small {font-size:11px;color:#ffb899}
 #road-members i {background:#402533;border:1px solid #030f22}
 #road-members em {display:block;height:5px;background:#57e9a9}
@@ -201,7 +203,7 @@
   #field-orders #road-goal {font-size:11px;max-width:36vw;gap:4px}
   #field-orders #road-goal .road-steps {gap:2px}
   #app #hud.adventuring.roaming #field-orders #paths-key {top:calc(86px + var(--gap))}
-  #field-orders #road-use {bottom:110px}
+  #field-orders #road-use {bottom:calc(var(--strip) + 4px)}
   #road-receipt {top:calc(66px + var(--gap));font-size:12px;padding:7px 9px;gap:7px}
   #road-receipt i {display:none}
   #road-log {font-size:12px;top:calc(132px + var(--gap))}

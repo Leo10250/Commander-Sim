@@ -7,6 +7,11 @@ import {wealthHint} from './wealthArt'
 import {patrolArt} from './patrolArt'
 import {bellArt} from './bellArt'
 import {bellLabel} from './bellText'
+import {hallName} from './stewardText'
+import {districtName,reliefName} from './memoryText'
+import {workName} from './settlementText'
+import type {SettlementLife,Succession} from '../game/settlementTypes'
+import {legacyUse} from './successionText'
 import {watchHint,watchSeal} from './patrolBook'
 import { bridgeAction, crossingHint } from './crossingFX'
 import { BANK } from '../game/atlas'
@@ -32,7 +37,7 @@ import {wolfNames} from './wolfCrownArt'
 import {strideHeading} from './frontierMotion'
 import {npc} from './npcArt'
 import {rushNames} from './goldrushArt'
-import {cargoAnchor,cargoRibbon} from './cargoArt'
+import {cargoAnchor,cargoRibbon,hitchLift} from './cargoArt'
 import {escortCue} from './escort'
 
 // A town keeps its original buildings. Hang the company's colours by
@@ -259,16 +264,34 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const p=screen(h),lift=Math.max(markHeight(h,z),v.teams[0].legend?45*z:0)
     used.push({x:p.x,y:p.y-lift-23},{x:p.x,y:p.y-lift-5})
   }
-  function name(at:Vec,text:string,color:string,offset=44){
-    const p=screen(at),x=Math.round(p.x)
-    let y=Math.round(p.y-offset*z)
-    if(x<14||x>innerWidth-14||y<45||y>innerHeight-12)return
+  function name(at:Vec,text:string,color:string,offset=44,sign=false,lesson=false){
+    const p=screen(at)
+    // A fractional camera pan mustn't alternate two adjacent labels
+    // between overlapping and clear. Round only the finished layout.
+    let x=p.x,y=p.y-offset*z
+    if(x<14||x>innerWidth-14)return
     const half=Math.ceil(g.measureText(text).width/2)+6
-    for(let i=0;used.some(u=>Math.abs(u.x-x)<half+(u.half??32) && Math.abs(u.y-y)<17);i++){
+    // Riding into a town from the far gate often puts the classroom
+    // under the day clock. Move its single sign down by the front step.
+    if(lesson){
+      x=Math.min(innerWidth-half-6,Math.max(half+6,x))
+      if(y<100)y=p.y+34*z+12
+    }
+    if(y<45||y>innerHeight-12)return
+    if(sign&&(x-half<4||x+half>innerWidth-4))return
+    for(let i=0;used.some(u=>Math.abs(u.x-x)<half+(u.half??32) && Math.abs(u.y-y)<(sign?23:18));i++){
       if(i>=3||y<63)return
       y-=18
     }
     used.push({x,y,half})
+    x=Math.round(x)
+    y=Math.round(y)
+    if(sign){
+      g.fillStyle='#0b182be8'
+      g.fillRect(x-half,y-15,half*2,21)
+      g.fillStyle=color
+      g.fillRect(x-half,y+4,half*2,2)
+    }
     g.lineWidth=3.5;g.lineJoin='round'
     g.strokeStyle='#10152a';g.strokeText(text,x,y)
     g.fillStyle=color;g.fillText(text,x,y)
@@ -281,7 +304,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const at=visibility(f,0,cue.target)===2&&cargoAnchor(cue,screen(cue.target),screen(h),z)
     if(at){
       g.save()
-      g.translate(at.x,at.y)
+      g.translate(Math.round(at.x),Math.round(at.y))
       const half=cargoRibbon(g,cue.state,cue.action,reduced?0:f.tick,at.pointer,at.below)
       g.restore()
       for(const dy of [-13,13,at.below?-24:24])used.push({x:at.x,y:at.y+dy,half})
@@ -311,7 +334,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   const gift=j.supplies
   if (gift && !watching && f.tick-gift.at>=66 && f.tick-gift.at<214) {
     const age=f.tick-gift.at-66, p=screen(h)
-    const y=p.y-Math.max(74,61*z)-(reduced?10:Math.min(21,age*.62))
+    const y=Math.round(p.y-Math.max(74,61*z)-(reduced?10:Math.min(21,age*.62)))
     const rows=[
       gift.hp ? [say('HP +','生命 +')+gift.hp,'#8fffc6'] : undefined,
       gift.horn ? [say('Horn +','号角 +')+gift.horn,'#99eaff'] : undefined,
@@ -326,14 +349,15 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     g.lineWidth=4.5;g.lineJoin='round';g.strokeStyle='#111835'
     const widths=rows.map(([label])=>g.measureText(label).width+15)
     const span=widths.reduce((a,b)=>a+b,0)
-    const center=Math.max(span/2,Math.min(innerWidth-span/2,p.x))
+    const center=Math.round(Math.max(span/2,Math.min(innerWidth-span/2,p.x)))
     let x=center-span/2
     for(const [i,[label,color]] of rows.entries()) {
       const rise=reduced?0:Math.max(0,13-(age-i*6)*.8)
       if (reduced || age>=i*6) {
         g.fillStyle=color
-        g.strokeText(label,x+widths[i]/2,y+rise)
-        g.fillText(label,x+widths[i]/2,y+rise)
+        const cx=Math.round(x+widths[i]/2),cy=Math.round(y+rise)
+        g.strokeText(label,cx,cy)
+        g.fillText(label,cx,cy)
       }
       x+=widths[i]
     }
@@ -345,6 +369,67 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     }
     g.restore()
     for(let i=0;i<=aid.length;i++) used.push({x:center,y:y-i*20})
+  }
+  const memory=j.memory
+  if(memory&&z>.56){
+    const medicine=memory.cart
+    if(medicine&&visibility(f,0,medicine)===2){
+      name(medicine,reliefName()+' → '+townName(t.towns[medicine.to]),'#a8ffe1',75,true)
+      if(medicine.hp<medicine.max){
+        const p=screen(medicine)
+        g.fillStyle='#10152a';g.fillRect(p.x-22,p.y-70*z,44,6)
+        g.fillStyle='#ff957c';g.fillRect(p.x-21,p.y-70*z+1,42*medicine.hp/medicine.max,4)
+      }
+    }
+    // Highlight work completed during this trip when the rider can finally
+    // see it. Later, keep ordinary signs local to their own street.
+    const arrival=memory.lastVisit!==undefined && f.tick-memory.lastVisit<900
+      ?j.reports?.find(e=>e.kind==='memory'&&e.event==='return'&&e.at===memory.lastVisit):undefined
+    for(const d of memory.districts){
+      const building=d.done===undefined
+      const fresh=d.done!==undefined && (f.tick-d.done<900 || arrival?.kind==='memory' && arrival.changes?.includes(d.kind))
+      const range=building||fresh?510:222
+      if(visibility(f,0,d)!==2||!watching&&dist2(d,h)>range**2)continue
+      const title=(building?say('Building ','建设中 · '):fresh?say('New · ','新建 · '):'')+districtName(d.kind)
+      const height=building?56:d.kind==='sanctuary'?128:d.kind==='homes'?116:96
+      name(d,title,fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',height,true)
+    }
+  }
+  // One sign tells the story of this building. Let the first service
+  // briefly replace the nameplate instead of stacking another popup.
+  function successionSign(line:Succession,life:SettlementLife,place:string,paused:boolean,captain?:string){
+    const {heir,mentor,inherited}=line
+    if(inherited===undefined)return paused?heir.name+say(' · Lessons paused',' · 暂停学习'):
+      say(mentor+' teaches '+heir.name,mentor+' 正在教导 '+heir.name)
+    if(line.last!==undefined&&f.tick-line.last<300){
+      const first=life.history.find(e=>e.at>=inherited && e.event==='legacy' &&
+        e.name===heir.name && e.mentor===mentor && f.tick-e.at<300)
+      if(first)return heir.name+' · '+legacyUse(heir.craft,first.count??1)
+    }
+    if(captain&&f.tick-inherited<900)return say(heir.name+' can cover for '+captain,heir.name+' 可以代替'+captain)
+    return f.tick-inherited<900?say(heir.name+' runs the '+place,heir.name+' 接管了'+place):
+      heir.name+' · '+place
+  }
+  if(z>.56)for(const town of t.towns)if(town.life)for(const work of town.life.projects){
+    const building=work.done===undefined
+    const {line}=work
+    const fresh=work.done!==undefined && (f.tick-(line?.inherited??line?.start??work.done)<900 ||
+      town.life.returned!==undefined&&f.tick-town.life.returned<900&&town.life.active===work.kind)
+    const range=line?660:building||fresh||town.life.trial?510:275
+    if(!watching&&dist2(work,h)>range**2 || visibility(f,0,work)!==2)continue
+    const status=!building?'':town.life.pause?say('Paused · ','暂停 · '):say('Building ','建设中 · ')
+    const title=line?successionSign(line,town.life,workName(work.kind),town.danger||town.life.pause==='occupied'||town.population<5):
+      work.lead.name+' · '+status+workName(work.kind)
+    const lift=building?80+26*Math.floor(3*work.seconds/work.total):work.kind==='refuge'?100:136
+    name(work,title,line?.inherited!==undefined?'#abffe2':line||fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',lift,true,!!line)
+  }
+  if(z>.56)for(const hall of j.stewards??[]){
+    if(!hall.line||hall.state==='lost'||(!watching&&dist2(h,hall)>660**2)||visibility(f,0,hall)!==2)continue
+    const life=t.towns[hall.town].life
+    if(!life)continue
+    const title=successionSign(hall.line,life,hallName(hall.gift),hall.state!=='working',
+      hall.slot===undefined?undefined:hall.name)
+    name(hall,title,hall.line.inherited!==undefined?'#abffe2':'#ffdf84',hall.gift==='storm'?133:122,true,true)
   }
   if(z>=.65 && j.wealth)rushNames(f,name)
   if(z>.72){
@@ -361,6 +446,17 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     }
     for(const u of t.folk??[])if(u.hp && u.name && (u.role!=='rider' || !j.founded) && visibility(f,0,u)===2)
       name(u,u.name,u.role==='wanderer'?'#ffe298':'#fff2b2',u.role==='rider'||u.name==='Mara'?52:36)
+    for(const hall of j.stewards??[]){
+      if(hall.line||hall.state==='lost'||dist2(h,hall)>440**2||visibility(f,0,hall)!==2)continue
+      const local=memory?.town===hall.town&&hall.gift==='oath'?memory:undefined
+      const steward=hall.slot===undefined?local?.successor:hall.name
+      const title=(steward?steward+' · ':'')+hallName(hall.gift)
+      name(hall,title,local?.successor?'#abffe2':'#fff2ad',hall.gift==='storm'?133:122,!!local)
+      const resident=local?.successor??local?.apprentice
+      if(local&&resident&&resident!=='Mira'&&local.reason!=='danger'&&local.reason!=='lost'&&
+        (hall.slot!==undefined||dist2(h,hall)<130**2))
+        name({x:hall.x-48,y:hall.y+36},resident+(local.successor?say(' · Physician',' · 医师'):say(' · Apprentice',' · 学徒')),'#a9ffe2',32)
+    }
     // The same screen-space labels as the party. Never bake these into
     // a zoomed cart or rider, where the text can dwarf the player.
     const travelers=j.wanderers
@@ -379,7 +475,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       const danger=w.grab||(!w.good&&w.robbed!==undefined&&f.tick-w.robbed<700)
       const title=danger?(w.good?say('Under attack!','商车遇袭！'):say('Stolen cargo!','货物被劫！')):
         w.name+(w.good&&dist2(h,w)<360**2?' · '+goodName(w.good):'')
-      const height=Math.max((w.tier>=2?76:66)+(w.hiring?21:0),Math.sin(w.dir)<-.85?(w.tier===3?125:85):0)
+      const height=Math.max((w.tier>=2?76:66)+(w.hiring?21:0),hitchLift(w.dir)*(w.tier===3?125:85))
       name(w,title,danger?'#ff9581':'#ffe298',height)
     }
     if(j.heart){
@@ -407,11 +503,11 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   }
   if(j.ready && !watching && j.seat!==j.town){
     const site=t.towns[j.town]??j.home
-    const p=screen(site),pulse=reduced?0:Math.sin(f.tick/16)
+    const p=screen(site)
     g.strokeStyle='#fff3a0d9';g.lineWidth=2;g.setLineDash([7,7])
     g.beginPath();g.ellipse(p.x,p.y,PLEDGE_RADIUS*z,PLEDGE_RADIUS*TILT*z,0,0,Math.PI*2);g.stroke()
     g.setLineDash([])
-    if(!j.opening)name(h,j.seat<0?say('[F]  Become lord','[F]  成为领主'):say('[F]  Unite towns','[F]  联合城镇'),'#fff294',69+3*pulse)
+    if(!j.opening)name(h,j.seat<0?say('[F]  Become lord','[F]  成为领主'):say('[F]  Unite towns','[F]  联合城镇'),'#fff294',69)
   }
   const drum=t.horde?.spoils, impact=t.horde?.charge??t.horde?.crush
   if(drum && visibility(f,0,drum)){

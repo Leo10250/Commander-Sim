@@ -5,11 +5,15 @@ import { visibility } from '../game/vision'
 import { peopleAtlas, teamPose, wagonScale, type Job } from './frontierPeople'
 import { journeyAtlas } from './journeyArt'
 import { gait } from './fieldPose'
+import { drawSteward } from './stewardArt'
+import { drawDistrict, drawRelief } from './memoryArt'
+import { drawLocalWork } from './settlementArt'
+import { drawLetterSite } from './homecomingArt'
 
 type Sheet = ReturnType<typeof peopleAtlas>
 type Adventure = ReturnType<typeof journeyAtlas>
 type Pose = Parameters<Sheet['actor']>[1]
-type Draw = (tex: Texture, x: number, y: number, scale: number, opacity?: number,
+export type Draw = (tex: Texture, x: number, y: number, scale: number, opacity?: number,
   flip?: boolean, angle?: number, stretch?: number, road?: boolean) => void
 const unit = (x: number) => clamp(x, 0, 1)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -268,6 +272,37 @@ export class FrontierLife extends Container {
           this.draw(a.roads[(from + i) % 3], x, y, z, .91, false, angle, (distance / count + 2) * z / 48, true)
       }
     }
+    for(const town of world.towns)if(town.life)for(const work of town.life.projects){
+      const x=ox+work.x*z,y=oy+work.y*TILT*z
+      if(!visible(x,y,142*z)||visibility(f,me,work)!==2)continue
+      const active=work.done===undefined?!town.life.pause:
+        town.life.pause!=='occupied'&&(!town.danger||work.kind==='watch'||work.kind==='refuge')
+      const line=work.line
+      const mentor=line && line.inherited===undefined && town.life.residents.find(r=>r.name===line.mentor)
+      drawLocalWork(work,clock*.06,x,y,z,active,quiet,a,this.draw,mentor?mentor.craft:undefined,town.danger||town.population<5)
+    }
+    const pass=journey?.pass
+    if(pass?.letters&&!pass.expedition)for(const letter of pass.letters){
+      const {site}=letter,town=world.towns[letter.town]
+      const x=ox+site.x*z,y=oy+site.y*TILT*z
+      if(visible(x,y,100*z)&&visibility(f,me,site)===2)
+          drawLetterSite(letter,pass.letters[0].win,clock*.06,x,y,z,town.owner===0&&!town.danger,quiet,a,this.draw)
+    }
+    const memory=journey?.memory
+    if(memory){
+      const town=world.towns[memory.town]
+      for(const d of memory.districts){
+        const x=ox+d.x*z,y=oy+d.y*TILT*z
+        if(visible(x,y,138*z)&&visibility(f,me,d)===2)
+          drawDistrict(d,clock*.06,x,y,z,!town.danger&&town.owner===0,quiet,a,this.draw)
+      }
+    }
+    for (const hall of journey?.stewards ?? []) {
+      const x = ox + hall.x*z, y = oy + hall.y*TILT*z
+      if (visible(x, y, 142*z) && visibility(f, me, hall) === 2)
+        drawSteward(hall, clock*.06, x, y, z, quiet, a, this.draw,
+          memory?.town===hall.town && hall.gift==='oath'?memory:undefined)
+    }
     for (const t of world.towns) {
       const x = ox + t.x * z, y = oy + t.y * TILT * z
       if (visible(x, y, 310 * z) && visibility(f, me, t) === 2)
@@ -311,6 +346,11 @@ export class FrontierLife extends Container {
         this.draw(a.actor(j,'flee',quiet?0:Math.floor(Math.max(time,0)/3)%8),
           ox+(w.x+x)*z,oy+(w.y*TILT+y)*z,z*(i%2?1:.8),unit(left*6),x>0)
       }
+    }
+    const cart=memory?.cart
+    if(cart&&visibility(f,me,cart)===2){
+      const x=ox+cart.x*z,y=oy+cart.y*TILT*z
+      if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw)
     }
     if (art && world.folk) for (const u of world.folk) {
       const x = ox + u.x * z, y = oy + u.y * TILT * z

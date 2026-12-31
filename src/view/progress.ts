@@ -11,10 +11,12 @@ import { BITE_SECONDS, tide, tier } from '../game/raids'
 import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
+import { dayNumber, eraSeconds } from '../game/campaignTime'
+import { baseLimit } from '../game/muster'
 import { ECONOMY, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type TeamView } from '../game/content'
 import { lineageOptions } from '../game/lineage'
 import { canBuild,nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
-import { CAMPS, MID, clamp, dist2, foe, type Frame, type Side } from '../game/model'
+import { CAMPS, MID, clamp, clock, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
@@ -222,7 +224,14 @@ export class Progress {
       !aid.beds?.closed&&say('Hold · 8s unhurt','驻守 · 8 秒不受击'))
     const tip=service || (full&&site>=0&&team.era<2?say('Second slot at III','时代 III 新增 1 位'):full?say('Replace','改建'):
       focus?say('Options','查看全部'):say('Build here','在此建造'))
-    const html=`<kbd>B</kbd><b>${header}</b><small>${tip}</small>`
+    // In Solo the town desk now owns B. Leave the direct works shortcut
+    // on the plot, with its full keyboard path, and keep the square clear.
+    const towns=v.journey?.stewards && v.journey.opening?.offers.length
+    if(towns && !service && editing<0 && v.frontier?.towns.some(t=>t.owner===s && dist2(t,h)<310**2)){
+      box.hidden=true
+      return
+    }
+    const html=`<kbd>${towns?'B → R':'B'}</kbd><b>${header}</b><small>${tip}</small>`
     box.dataset.office='near/'+site
     if(box.dataset.content!==html) {box.innerHTML=html;box.dataset.content=html}
     box.hidden=false
@@ -242,9 +251,21 @@ export class Progress {
     this.root.dataset.era=String(era)
     if(!last||era!==last.era)this.element('.era-medal').innerHTML=thumbnail('capital',s,era)
     this.put('#era-name',progressText(v,s))
-    this.put('#points',ceil ? team.points+' / '+ceil : say('Final era','最终时代'))
+    const campaign=!!v.journey?.memory
+    const wait=campaign && ceil ? eraSeconds(team,f.tick) : 0
+    const target=ceil && join(say('Earn ','积累 ')+ceil+say(' points',' 点'),
+      wait>0 && say('Reach ','达到 ')+clock(f.tick/60+wait),
+      say('Army cap ','兵力上限 ')+baseLimit(era+1))
+    this.element('.era-panel').title=campaign && target ? target : ''
+    const waiting=wait>0 && team.points>=ceil
+    this.put('#points',campaign && !v.journey!.founded && ceil && team.points>=ceil && !wait ? say('Earn the crown','先加冕') :
+      waiting ? ['II','III','IV'][era]+say(' in ',' 还需 ')+clock(wait) :
+      ceil ? team.points+' / '+ceil : say('Final era','最终时代'))
     this.element('.progress-meter').hidden=!ceil
-    if(ceil) this.element('.progress-meter i').style.transform='scaleX('+clamp((team.points-floor)/(ceil-floor),0,1).toFixed(3)+')'
+    if(ceil){
+      const fraction=Math.min(wait>0 ? 1-wait/eraSeconds(team,team.advanceAt) : 1,(team.points-floor)/(ceil-floor))
+      this.element('.progress-meter i').style.transform='scaleX('+clamp(fraction,0,1).toFixed(3)+')'
+    }
     const available=lineageOptions(team).length
     this.put('#era-next',ceil ? '→ '+t(ERAS[era+1])+' · '+(era===2 && team.path?t(majorFor(team.path)):unlocks(era+1,f.growth)) : '')
     this.put('#path',held(team))
@@ -274,7 +295,8 @@ export class Progress {
     const message=!works||alert||endangered||interrupted||v.event&&!localEncounter(v.event.name)||this.root.classList.contains('constructing')?'':guidance.suggest(f,s)
     this.element('.lesson').hidden=!message
     this.put('.lesson span',message)
-    this.put('#stage',join(say('World ','世界 ')+(v.stage+1),!v.journey?.afterlife?.moon&&t(worldNames[v.stage])))
+    this.put('#stage',join(campaign?say('Day ','第 ')+dayNumber(f.tick)+say('',' 天'):say('World ','世界 ')+(v.stage+1),
+      !v.journey?.afterlife?.moon&&t(worldNames[v.stage])))
     const ev=v.event, announcement=eventNotice(f,s)
     this.element('.global').hidden=!ev
     if(ev && announcement) {

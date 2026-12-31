@@ -178,7 +178,7 @@ function fighter(h: Fighter) {
       h.invuln,
       h.chain,
     ].every(Number.isFinite) &&
-    h.hp >= 0 &&
+    h.growth === undefined && h.hp >= 0 &&
     h.hp <= HERO_HP && h.parry>=0 && h.parry<=1 &&
     Math.abs(h.dir) <= Math.PI + 0.001 &&
     h.stamina >= 0 &&

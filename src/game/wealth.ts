@@ -119,6 +119,7 @@ export class Nations {
     const t=this.towns[id],q=this.view.stores[id]
     if(!q)return
     q.last={at:this.now,good:g,from}
+    this.b.frontier!.settlements[id]?.delivery(from,g)
     if(g==='quiver'){
       this.frost.arm(t,from)
       return

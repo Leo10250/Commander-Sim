@@ -130,18 +130,24 @@ export function trail(g: Brush, f: Frame, from: Vec, to: Destination, screen: Pr
   g.restore()
 }
 
-export function label(g: Brush, p: Vec, text: string, color: string) {
+export function label(g: Brush, p: Vec, text: string, color: string, distance?: number) {
   g.save()
   g.font = '800 15px Barlow, "Microsoft YaHei", sans-serif'
-  const w = Math.ceil(g.measureText(text).width/2) + 10
+  // Reserve tabular digits so the destination doesn't shuffle as the distance counts down.
+  const digits = distance?.toString() ?? ''
+  const advance = digits ? Math.ceil(g.measureText('0').width) : 0
+  const title = digits ? text+' · ' : text
+  const w = Math.ceil((g.measureText(title).width+Math.max(3,digits.length)*advance)/2) + 10
   g.translate(Math.round(clamp(p.x, w+6, innerWidth-w-6)), Math.round(p.y))
   g.fillStyle = '#07142bf2'
   g.fillRect(-w,-14,w*2,28)
   g.fillStyle = color
   g.fillRect(-w,-14,w*2,2)
-  g.textAlign = 'center'
+  g.textAlign = digits ? 'left' : 'center'
   g.textBaseline = 'middle'
-  g.fillText(text,0,0)
+  g.fillText(title,digits ? 10-w : 0,0)
+  g.textAlign = 'center'
+  for(let i=0;i<digits.length;i++)g.fillText(digits[i],w-10-(digits.length-i-.5)*advance,0)
   g.restore()
 }
 
