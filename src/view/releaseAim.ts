@@ -160,12 +160,12 @@ export function weaponCue(g: Brush, h: Fighter, scale: number) {
 
 // A solid moving shell and its shadow share the warning's exact clock. The
 // bright outside edge stays fixed as the inner countdown ring contracts.
-export function lob(g: Brush, z: Zone, scale: number, reduced: boolean) {
+export function lob(g: Brush, z: Zone, scale: number, reduced: boolean, own=false) {
   const a = clamp(1 - z.left / z.total, 0, 1)
   const x = z.x + (z.tx - z.x) * a,
     y = z.y + (z.ty - z.y) * a
   const height = (reduced ? 25 : 72) * 4 * a * (1 - a) + 12 * (1 - a)
-  const color = z.trail === 'plasma' ? mint : z.trail === 'siegeMage' ? '#ecabff' : white
+  const color = own ? '#83d9ff' : z.trail === 'plasma' ? mint : z.trail === 'siegeMage' ? '#ecabff' : white
   g.save()
   g.translate(x, y)
   const size = clamp(scale, 0.94, 1.5)
@@ -181,7 +181,7 @@ export function lob(g: Brush, z: Zone, scale: number, reduced: boolean) {
   g.fillStyle = color
   g.fillRect(-5, -3, 10, 6)
   g.fillRect(-3, -5, 6, 10)
-  g.fillStyle = z.trail === 'catapult' || z.trail === 'artillery' ? '#575063' : '#6757a5'
+  g.fillStyle = own ? '#2144ac' : z.trail === 'catapult' || z.trail === 'artillery' ? '#575063' : '#6757a5'
   g.fillRect(-3, -2, 7, 5)
   g.fillStyle = white
   g.fillRect(-3, -3, 3, 3)

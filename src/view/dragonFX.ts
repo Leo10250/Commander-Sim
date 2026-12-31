@@ -1,7 +1,9 @@
 import { clamp, TILT, type Frame, type Vec } from '../game/model'
+import type { SkyCue } from '../game/dragonFlight'
 import { dragonMuzzle } from './dragonPose'
 import { CELL, visibility } from '../game/vision'
 import { canvas, rect, stamp, type Brush } from './art'
+import { diveTell } from './diveTell'
 
 const ink='#2a1b36', frost='#f5ffff', sun='#fff3bd'
 const unit=(a:number)=>clamp(a,0,1)
@@ -92,6 +94,113 @@ function kindle(g:Brush,p:Fire,x:number,y:number,t:number,clock:number) {
   glint(g,x,y,5+12*t,p.hot)
 }
 
+// A strafe burns a moving disc. The two fans swing a row of smaller discs,
+// including the reach beyond either end of the arc. Match the samples in
+// Vesper.act and aerie.pass so the back of the dragon stays a real escape.
+const fronts=new Map<string,{tile:HTMLCanvasElement;pixel:number;x:number;y:number}>()
+function fireFront(c:SkyCue,span:number,age:number){
+  const lane=c.kind==='strafe',tail=c.kind==='tail'
+  const queen=c.kind==='sweep'&&c.radius===275
+  const pad=lane?c.radius:tail?27:queen?40:39
+  const first=queen?41:25,spacing=queen?58:28
+  const last=first+Math.floor((c.radius-first)/spacing)*spacing
+  const half=tail?Math.PI/2:Math.PI/3
+  const t=unit((age-c.wind)/c.live),wind=unit(age/c.wind)
+  const beat=Math.floor(wind*16),hot=c.wind-age<=18
+  const key=[c.kind,c.radius,lane?span:0,beat,hot,t].join('/')
+  const saved=fronts.get(key)
+  if(saved)return saved
+  const pixel=lane?3:tail?2:4
+  const left=Math.ceil(pad/pixel)+2
+  const top=Math.ceil((lane?pad:last+pad)/pixel)+2
+  const width=left+Math.ceil((lane?span+pad:last+pad)/pixel)+3
+  const b=canvas(width,2*top+1)
+  const start=(t*2-1)*half
+  const x0=Math.cos(start),y0=Math.sin(start),x1=Math.cos(half),y1=Math.sin(half)
+  function color(x:number,y:number){
+    let d:number,u:number
+    if(lane){
+      d=Math.hypot(x-clamp(x,t*span,span),y)
+      u=unit(x/Math.max(1,span))
+    }else{
+      const a=Math.atan2(y,x),p=x*x0+y*y0,q=x*x1+y*y1
+      const inside=a>=start&&a<=half
+      const reach=inside?Math.hypot(x,y):Math.max(p,q)
+      // Adjacent burns overlap. Only the outside of their union gets ink.
+      if(inside&&reach>=first&&reach<=last)return '#cf0b2347'
+      const r=clamp(first+Math.round((reach-first)/spacing)*spacing,first,last)
+      d=Math.sqrt(Math.max(0,x*x+y*y+r*r-2*r*reach))
+      u=inside?(a/half+1)*.5:p>q?t:1
+    }
+    const edge=(pad-d)/pixel
+    if(edge< -1.5)return ''
+    if(edge<-.5)return ink
+    const lit=u<=beat/16
+    if(edge<1)return lit?(hot?blood.white:blood.hot):'#ff3824'
+    if(edge<2.2)return lit?blood.mid:blood.rim
+    if(edge<3.2)return ink
+    return '#cf0b2347'
+  }
+  for(let j=0;j<b.canvas.height;j++){
+    let prev='',at=0
+    for(let i=0;i<width;i++){
+      const next=color((i-left)*pixel,(j-top)*pixel)
+      if(next===prev)continue
+      if(prev)rect(b,prev,at,j,i-at,1)
+      at=i;prev=next
+    }
+  }
+  const image={tile:b.canvas,pixel,x:-left-.5,y:-top-.5}
+  if(fronts.size>=32)fronts.delete(fronts.keys().next().value!)
+  fronts.set(key,image)
+  return image
+}
+
+function dragonWarning(g:Brush,c:SkyCue,d:Vec,age:number,z:number,quiet:boolean){
+  g.save()
+  g.scale(1,TILT)
+  if(c.kind==='fall'){
+    // The descent is still dodgeable. Its slam comes at touchdown.
+    const total=c.wind+c.live
+    diveTell(g,{...c,x:0,y:0,tx:d.x,ty:d.y,kind:'dive',owner:-1,
+      total:total/60,left:(total-age)/60},z,quiet)
+  }else{
+    const span=Math.hypot(d.x,d.y)
+    const {tile,pixel,x,y}=fireFront(c,span,age)
+    g.rotate(Math.atan2(d.y,d.x))
+    g.drawImage(tile,x*pixel,y*pixel,tile.width*pixel,tile.height*pixel)
+    const tail=c.kind==='tail',lane=c.kind==='strafe',half=tail?Math.PI/2:Math.PI/3
+    const count=lane?Math.max(1,Math.floor(span/56)):tail?7:11
+    const hot=c.wind-age<=18
+    for(let i=0;i<count;i++){
+      const u=(i+.5)/count
+      if(u<(age-c.wind)/c.live)continue
+      g.save()
+      if(lane)g.translate(u*span,0)
+      else{
+        g.rotate((2*u-1)*half)
+        g.translate(c.radius*(tail ? .81 : .87),0)
+        g.rotate(Math.PI/2)
+      }
+      // The bright bevel faces the direction of travel. Tail scales
+      // are plated in silver, while fire leaves little tongues of coals.
+      for(const side of lane?[-1,1]:[0]){
+        const y=side*(c.radius-22)
+        g.save()
+        g.translate(0,y)
+        g.scale(2,2)
+        stamp(g,['kk.......','kwkk.....','kggwkk...','.kkggwkk.','...kkggwk',
+          '.kkggwkk.','kggwkk...','kwkk.....','kk.......'],-4,-4,
+          {k:ink,w:hot?frost:sun,g:tail?'#bdb3c8':blood.mid})
+        g.restore()
+      }
+      if(!tail&&!lane&&i%2)g.drawImage(tongue(blood,quiet?0:(age+i)&7),-12,7,24,32)
+      g.restore()
+    }
+  }
+  g.restore()
+}
+
 // Committed path telegraph. Two narrow rows of coals show the actual edges,
 // while the central shadow races down the lane toward the impact point.
 function pass(g:Brush,p:Fire,d:Vec,r:number,t:number,dive:boolean,quiet:boolean){
@@ -112,6 +221,8 @@ function pass(g:Brush,p:Fire,d:Vec,r:number,t:number,dive:boolean,quiet:boolean)
       }
     }
     g.translate(-span,0)
+  }else if(p===blood){
+    if(!quiet)for(const side of [-1,1])glint(g,span*t,side*r,6,sun)
   }else {
     for(const side of [-1,1])for(let x=0;x<span;x+=15){
       const y=r*side
@@ -279,6 +390,7 @@ function fan(g:Brush,p:Fire,jaw:Vec,d:Vec,r:number,t:number,wind:number,tail:boo
     // Sparse embers travel up the two outer rays, leaving the area between
     // them clear. The dragon commits before the first sparks appear.
     if(!tail)kindle(g,p,jaw.x,jaw.y,wind,clock)
+    if(p===blood)return
     for(const a of [angle,angle+width]){
       for(let j=1;j<=10;j++){
         const u=(j+(quiet?0:wind*2)%1)/11
@@ -417,6 +529,8 @@ export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:bo
     g.scale(z,z)
     g.imageSmoothingEnabled=false
     if(!originSeen||!endSeen)clipFog(g,f,c,end,r+56)
+    if(!allied&&t<1&&(c.kind==='fall'||c.kind==='strafe'||c.kind==='tail'||c.kind==='sweep'))
+      dragonWarning(g,c,d,age,z,reduced)
     switch(c.kind) {
       case 'strafe':
         if(run<0){
@@ -433,8 +547,8 @@ export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:bo
         }
         break
       case 'fall':
-        if(run<0)pass(g,p,d,r,wind,true,reduced)
-        else if(!reduced)streamers(g,p,d,t,26,false)
+        if(run<0&&allied)pass(g,p,d,r,wind,true,reduced)
+        if(run>=0&&!reduced)streamers(g,p,d,t,26,false)
         break
       case 'sweep':
       case 'tail':

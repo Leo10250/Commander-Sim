@@ -1,4 +1,5 @@
-import { chroniclePrompt, type Scar } from '../game/chronicle'
+import { healingField } from './supportArt'
+import { chroniclePrompt, GROVE_RADIUS, type Scar } from '../game/chronicle'
 import { dist2, TILT, type Frame } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
@@ -208,11 +209,12 @@ export function chronicleGround(g:Brush,f:Frame,time:number,quiet:boolean){
       g.restore()
     }
     if(visibility(f,0,a)!==2)continue
+    if(a.stage==='grove')healingField(g,a,GROVE_RADIUS,f.tick,quiet)
     g.save()
     g.translate(round(a.x),round(a.y*TILT))
     if(a.kind==='wreck')wreck(g,a,t)
     else if(a.kind==='ruin')ruins(g)
-    else battle(g,a,t)
+    else if(a.stage!=='grove'||!f.basin?.gauntlet)battle(g,a,t)
     claim(g,a,t)
     g.restore()
   }

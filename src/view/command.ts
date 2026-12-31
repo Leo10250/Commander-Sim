@@ -786,6 +786,8 @@ export class Command {
   }
   draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,now:number,reduced:boolean) {
     const screen = (p:Vec)=>({x:ox+p.x*z,y:oy+p.y*TILT*z})
+    const guided=f.basin?.onslaught&&f.basin.onslaught.mode!=='full'
+    if(guided&&!this.open&&!this.realm?.active)return
     if(f.basin?.ford)fordArt(g,f,screen,z,reduced,this.open)
     const time=reduced?0:now
     if(f.basin?.journey?.banners)bannerArt(g,f,screen,z,reduced,this.open)
@@ -804,7 +806,7 @@ export class Command {
       traditions(g,f,screen,z,reduced)
       wildheartArt(g,f,screen,z,reduced)
       dragonFX(g,f,screen,z,reduced)
-      formationFX(g,f,screen,z,reduced)
+      if(!guided)formationFX(g,f,screen,z,reduced)
       regaliaArt(g,f,screen,z,reduced)
       fellowshipArt(g,f,screen,z,reduced)
       if(!this.open)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)

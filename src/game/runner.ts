@@ -1,6 +1,7 @@
 import type { Decision, Packet } from './delivery'
 import { Battle } from './battle'
 import { deployTrial, type Trial } from './warTrial'
+import { choosePattern, type PracticeAction } from './gauntlet'
 import type { Scenario, WorksOrder } from './content'
 import { sendFieldOrder, type FieldGoal } from './fieldCommand'
 import type { TacticalOrder } from './fieldTactics'
@@ -13,6 +14,8 @@ export type Control =
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial }
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'pause'; paused: boolean }
+  | { type: 'practice'; round:number; action:PracticeAction }
+  | { type: 'onslaught'; round:number; toggle:import('./onslaught').BattleSwitch }
   | { type: 'works'; round: number; id: number; life: number; works: WorksOrder }
   | { type: 'field'; round: number; order: { slots: number[]; goal: FieldGoal } | { leap: number } | {banners:import('./bannerRules').BannerOrder} | TacticalOrder }
   | { type:'bestow'; round:number; id:import('./relics').RelicId; serial:number }
@@ -41,6 +44,7 @@ export type FieldReply = {
 export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
 
 let battle: Battle | undefined,
+  trialStep: (() => void) | undefined,
   solo = false,
   paused = false,
   prev = 0,
@@ -62,7 +66,11 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
     case 'start':
       battle = new Battle(msg.size, msg.round, msg.scenario, msg.solo)
       solo = msg.solo
-      if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) deployTrial(battle,msg.trial)
+      trialStep = undefined
+      if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) {
+        const step = deployTrial(battle,msg.trial)
+        if (typeof step === 'function') trialStep = step
+      }
       lastWorks = 0
       last.fill(0)
       paused = msg.paused ?? false
@@ -70,6 +78,26 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       lag = 0
       send()
       break
+    case 'onslaught': {
+      const v=battle?.basin?.onslaught
+      if(!solo||!v||battle?.round!==msg.round)return
+      if(msg.toggle==='frozen'||msg.toggle==='slow')v[msg.toggle]=!v[msg.toggle]
+      else if(msg.toggle==='swap')v.mode=v.mode==='auto'?'simple':'auto'
+      else v.mode=msg.toggle
+      if(msg.toggle==='frozen'){
+        prev=performance.now()
+        lag=0
+        if(!v.frozen)battle.release(0)
+      }
+      send()
+      break
+    }
+    case 'practice': {
+      const circuit=battle?.basin?.gauntlet
+      if(!solo||!circuit||battle?.round!==msg.round)return
+      choosePattern(circuit,msg.action)
+      break
+    }
     case 'input': {
       if (battle && !paused && battle.receive(msg.side, msg, cleanInput(msg.cmd, solo && battle.growth))) {
         last[msg.side] = performance.now()
@@ -217,9 +245,9 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
 // Never fast-forward through a long browser suspension. Expire stale movement
 // if a player's tab stops sending input while an online round is in progress.
 setInterval(() => {
-  if (!battle || paused || battle.outcome !== null) return
+  if (!battle || paused || battle.outcome !== null || battle.basin?.onslaught?.frozen) return
   const now = performance.now()
-  lag += Math.min(100, now - prev) / 1000
+  lag += Math.min(100, now - prev) / (battle.basin?.onslaught?.slow?4000:1000)
   prev = now
   for (const side of [0, 1] as const) {
     if (last[side] && now - last[side] > 600) {
@@ -231,6 +259,7 @@ setInterval(() => {
   while (lag >= STEP && battle.outcome === null) {
     lag -= STEP
     battle.advance(solo)
+    trialStep?.()
     if (battle.tick % 2 === 0 || battle.outcome !== null) due = true
   }
   if (due) send()

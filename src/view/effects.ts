@@ -5,7 +5,6 @@ import { drawFires } from './watchfires'
 import {
   AXE,
   CAMPS,
-  CHARGE_PREVIEW,
   CAMP_HP,
   HERO_HP,
   MOVES,
@@ -26,7 +25,13 @@ import {
 } from '../game/model'
 import type { Feedback } from './feedback'
 import { orderCue } from './orderCue'
-import { escapeCue } from './majorFX'
+import { formationFX } from './formationFX'
+import { drawCue, escapeCue, strikeTiming } from './attackCue'
+import { focusStrength, landingMark } from './battleGuide'
+import { strikeLane } from './laneTell'
+import { swingTell } from './swingTell'
+import { wardBadge } from './wardTell'
+import { healingBadge, healingHere, protectedHere, rallyBurst } from './supportArt'
 import { oathBadge } from './oathBadge'
 import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
 import { enemyHealth } from './enemyHealth'
@@ -34,7 +39,7 @@ import { ReleaseLayer } from './releaseArt'
 import { bashFootprint, readyMarks } from './masteryArt'
 import { targeting, weaponCue, type BodyLock } from './releaseAim'
 import { say } from './insight'
-import { attackShape } from '../game/weapons'
+import { playerAim } from './playerAim'
 import { SKILLS } from '../game/skillRules'
 import { BASH_STYLES, TYPES, type BashStyle, type Weapon } from '../game/content'
 import { gather, weaponArc } from './weaponArc'
@@ -42,8 +47,7 @@ import { colors, lights, type Brush } from './art'
 import { flag } from './terrain'
 
 const ink = '#101b32',
-  gold = '#ffe570',
-  red = '#ff4529'
+  gold = '#ffe570'
 const tau = Math.PI * 2
 type Active = Effect & { start: number; weapon?: Weapon; crown?: boolean }
 function caption(moment:NonNullable<Effect['moment']>) {
@@ -120,60 +124,27 @@ export class Effects {
     return Math.max(0, this.shakeUntil - now) * 0.05 * Math.sin(now * 0.37)
   }
 
-  private threat(h: Fighter, mine: boolean, z: number, style?: BashStyle) {
+  private threat(h: Fighter, mine: boolean, z: number, reduced:boolean, style?: BashStyle) {
     const g = this.g
     g.save()
     g.translate(h.x, h.y * TILT)
     g.scale(1, TILT)
     g.rotate(h.dir)
-    const danger = mine ? '#fff1a0' : red
-    if (h.act === 'bash' && style && isWinding(h)) {
-      bashFootprint(g, style, mine, z, true)
-    } else if (h.act === 'heavy' || h.act === 'rush' || (h.act === 'windup' && !h.back && h.time >= CHARGE_PREVIEW)) {
-      const rush = h.act === 'rush'
-      const spec = attackShape(h, rush ? 'rush' : 'heavy')
-      const t = h.act === 'windup' ? h.time * 0.9 : rush ? h.time / spec.wind : 0.29 + (0.71 * h.time) / spec.wind
-      const shape = (extent: number) => {
-        g.beginPath()
-        if (spec.lane) {
-          const w = spec.lane + Math.max(0, 0.35 - t) * 23
-          g.rect(0, -w, extent, 2 * w)
-        } else {
-          g.moveTo(0, 0)
-          g.arc(0, 0, extent, -spec.arc / 2, spec.arc / 2)
-          g.closePath()
-        }
+    if (!mine && h.act !== 'block') {
+      const timing = strikeTiming(h, style)
+      if (timing) {
+        const {spec,move,left,total} = timing
+        const progress = 1 - left / total
+        if (spec.lane) strikeLane(g,move==='rush'?'rush':'bolt',spec.reach,spec.lane,progress,left,reduced)
+        else swingTell(g,spec,move,progress,left,reduced,h.back?undefined:h.weapon)
       }
-      if (t < 1) {
-        shape(spec.reach)
-        g.fillStyle = mine ? '#ffee782d' : '#dc19253d'
-        g.fill()
-        g.strokeStyle = danger
-        g.lineWidth = 2.4 / z
-        if (!rush) g.setLineDash([8, 5])
-        g.stroke()
-        g.setLineDash([])
-        shape(spec.reach * t)
-        g.fillStyle = mine ? '#ffe86e35' : '#ff4d2261'
-        g.fill()
-        g.lineWidth = 1.5 / z
-        g.strokeStyle = '#fff1bb'
-        g.stroke()
-        if (rush)
-          for (let i = 0; i < 3; i++) {
-            const x = 136 + i * 22
-            line(
-              g,
-              [
-                [x, -11],
-                [x + 11, 0],
-                [x, 11],
-                [x + 5, 0],
-              ],
-              '#fff3c7',
-            )
-          }
-      }
+      g.restore()
+      return
+    }
+    if (h.act === 'bash' && !h.back && isWinding(h)) {
+      bashFootprint(g, style ?? 'standard', mine, z, true)
+    } else if (h.act === 'heavy' || h.act === 'rush' || h.act === 'windup' || h.act === 'light') {
+      playerAim(g,h)
     } else if (h.act === 'block') {
       g.strokeStyle = h.time < 0.17 ? '#fff8ce' : '#91f3ff'
       g.lineWidth = h.time < 0.17 ? 4.5 : 2.8
@@ -302,6 +273,8 @@ export class Effects {
         const x = 62 + u * 54 - i * 20
         line(g, [[x,-18],[x+14,0],[x,18],[x+7,0]], '#fffdeb', trail, 2)
       }
+    } else if (e.kind === 'horn' && seat===e.side) {
+      rallyBurst(g,clamp(ms/710,0,1),reduced)
     } else if (e.kind === 'horn' || e.kind === 'parry' || e.kind === 'return') {
       const progress = clamp(ms / (e.kind === 'horn' ? 710 : 360), 0, 1)
       g.globalAlpha = 1 - progress
@@ -358,10 +331,26 @@ export class Effects {
     masks?: readonly DOMRectReadOnly[],
     enemyFeet?: readonly Vec[],
     motions?: ReadonlyMap<number,WarMotion>,
+    backdrop?:()=>void,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
+    backdrop?.()
+    const trial=f.basin?.onslaught
+    const guided=trial&&trial.mode!=='full'
+    const focus=trial?.focus||trial?.mode==='simple'
+    if(guided){
+      // Formation art normally goes above the combat layer. A thorn wall
+      // or a bow volley must never cover the hero or the dodge clock here.
+      g.save()
+      g.globalAlpha=focus?.42:.8
+      formationFX(g,f,p=>({x:ox+p.x*scale,y:oy+p.y*scale*TILT}),scale,reduced)
+      g.globalAlpha=focusStrength(f)
+      g.fillStyle='#0b162c46'
+      g.fillRect(0,0,w,h)
+      g.restore()
+    }
     g.save()
     g.translate(ox, oy)
     g.scale(scale, scale)
@@ -450,6 +439,9 @@ export class Effects {
       if (!spent) targeting(g, actor, f.basin.zones, scale)
     }
     if(f.basin&&!inset)orderCue(g,f,me,heroes[me],scale,reduced)
+    const reaction=escapeCue(f,me)
+    const landing=guided&&reaction?.ready&&!inset?trial.landing:undefined
+    if(focus&&!reaction?.zone)hostileWarnings(g,f,me,scale,reduced)
     const axe = f.chops[foe(me)]
     const unit = axe && f.armies[foe(me)][axe.slot]
     if (axe && unit?.hp) {
@@ -458,28 +450,8 @@ export class Effects {
       g.translate(unit.x, unit.y * TILT)
       g.scale(1, TILT)
       g.rotate(axe.dir)
-      const sector = (r: number) => {
-        g.beginPath()
-        g.moveTo(0, 0)
-        g.arc(0, 0, r, -AXE.arc / 2, AXE.arc / 2)
-        g.closePath()
-      }
-      sector(AXE.reach)
-      g.fillStyle = '#bd142343'
-      g.fill()
-      g.lineWidth = 2.7 / scale
-      g.strokeStyle = '#ee3321'
-      g.setLineDash([7, 5])
-      g.stroke()
-      g.setLineDash([])
-      sector(AXE.reach * t)
-      g.fillStyle = '#fd382357'
-      g.fill()
-      g.strokeStyle = '#fff1b4'
-      g.lineWidth = 1.5 / scale
-      g.stroke()
+      swingTell(g,AXE,'axe',t,AXE.wind-axe.time,reduced)
       g.restore()
-      this.label(unit.x, unit.y * TILT - 24, '!', gold, 19)
     }
     for (const side of SIDES) {
       const hero = heroes[side]
@@ -490,7 +462,7 @@ export class Effects {
       // Ground targeting is shared. Do not shift a Q with local movement prediction.
       if(side===me && f.soloGrowth && !hero.back && (hero.act==='windup' || hero.act==='heavy'))
         gather(g,hero,!!f.basin?.teams[side].crown,reduced)
-      else this.threat(bash ? f.heroes[side] : hero, me === side, scale, bash)
+      else this.threat(bash ? f.heroes[side] : hero, me === side, scale, reduced, bash)
       const released = f.releases.some(e=>e.side===side && e.slot===hero.slot && e.variant!=='impact')
       if (side === me && !released && !locks[side] && !bash &&
           !['block','dash','stagger','heavy','windup','rush'].includes(hero.act))
@@ -502,8 +474,7 @@ export class Effects {
       if (ms < 275 || (e.kind === 'cleave' && ms < 410) || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry')
         this.effect(e, ms, reduced, scale, f.basin ? me : undefined)
     }
-    if (f.basin) hostileWarnings(g, f, me, scale, reduced)
-    const reaction=escapeCue(f,me)
+    if(f.basin&&(!focus||reaction?.zone))hostileWarnings(g,f,me,scale,reduced,reaction?.zone)
     for (const side of [foe(me), me]) {
       const hero = heroes[side]
       if (hero.hp <= 0) continue
@@ -512,8 +483,9 @@ export class Effects {
       // Leave the sprite readable even when it stands in two danger areas.
       g.globalCompositeOperation = 'destination-out'
       g.beginPath()
-      g.ellipse(0, -10, 10, 13, 0, 0, tau)
-      g.fillStyle = '#000c'
+      const spotlight=guided&&side===me
+      g.ellipse(0, -10, spotlight?17:10, spotlight?20:13, 0, 0, tau)
+      g.fillStyle = spotlight?'#000':'#000c'
       g.fill()
       g.globalCompositeOperation = 'source-over'
       g.beginPath()
@@ -522,21 +494,8 @@ export class Effects {
       g.strokeStyle = '#13192eb3'
       g.stroke()
       g.lineWidth = Math.max(1, 2.2 / scale)
-      g.strokeStyle = me === side ? (reaction?'#ff795b':'#ffe958') : '#ff5945'
+      g.strokeStyle = me === side ? (reaction&&!guided?'#ff795b':'#ffe958') : '#ff5945'
       g.stroke()
-      if (me === side && hero.echoUntil && hero.echoUntil > f.tick && hero.act !== 'stagger') {
-        const remaining = (hero.echoUntil - f.tick) / SKILLS.echoTicks
-        g.beginPath()
-        g.ellipse(0, 1, 22, 10, 0, -Math.PI / 2, tau * (remaining - .25))
-        g.lineWidth = 4 / scale
-        g.strokeStyle = ink
-        g.stroke()
-        g.lineWidth = 2 / scale
-        g.strokeStyle = '#75ffe4'
-        g.stroke()
-        for (const x of [18, 25])
-          line(g, [[x,-6],[x+8,1],[x,8],[x+2,1]], '#75ffe4', ink, 1.5)
-      }
       g.restore()
     }
     this.releases.draw(g, me, scale, now, reduced)
@@ -556,19 +515,19 @@ export class Effects {
       if(locks[s]?.state==='exposed')
         this.label(x,oy+hero.y*TILT*scale+31,say('Exposed','破绽'),'#ffc897',14)
       if (s === me) {
-        if(!inset)this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
-        if(reaction&&!inset){
-          const yy=oy+hero.y*TILT*scale+68
-          g.save()
-          g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
-          g.textAlign='center'
-          const width=Math.ceil(g.measureText(reaction).width)+16
-          g.fillStyle='#2f162bf7';g.fillRect(x-width/2,yy-15,width,23)
-          g.fillStyle='#ff7250';g.fillRect(x-width/2,yy-16,width,2)
-          g.fillStyle='#fff3cf';g.fillText(reaction,x,yy+1)
-          g.restore()
+        if(!inset&&f.basin){
+          const badgeY=Math.round(oy+hero.y*TILT*scale-21*scale)
+          if(protectedHere(f,me))wardBadge(g,Math.round(x-13*scale-11),badgeY,f.tick,reduced)
+          if(healingHere(f,me))healingBadge(g,x+13*scale+11,badgeY)
         }
+        if(!inset)this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
+        if(reaction&&!inset&&!guided)drawCue(g,reaction,x,oy+hero.y*TILT*scale+Math.min(119,48+scale*42,h*.28))
         const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * 0.005))
+        // The upward gold arrows take the place of the downward pointer.
+        if(landing&&landing.x===f.heroes[me].x&&landing.y<f.heroes[me].y){
+          if(s===0&&f.basin?.journey)oathBadge(g,f,x,yy,reduced)
+          continue
+        }
         line(
           g,
           [
@@ -652,6 +611,7 @@ export class Effects {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const e = this.items[i]
       const damage = e.kind === 'hit'
+      if(focus&&damage)continue
       if (!damage && !notices.includes(e.kind)) continue
       const age = clamp((now - e.start) / 800, 0, 1)
       const label = damage ? '−' + e.amount : e.moment ? caption(e.moment) : text(e.kind)
@@ -667,5 +627,21 @@ export class Effects {
       this.label(x, y, label, damage ? e.side === me ? '#ffb9a5' : '#fffcea' : gold, damage ? 18 : 17)
     }
     g.globalAlpha = 1
+    if(guided&&reaction&&!inset){
+      const x=ox+heroes[me].x*scale,y=oy+heroes[me].y*TILT*scale
+      const hero=f.heroes[me],end=landing
+      let keys=''
+      if(end){
+        g.save()
+        g.translate(Math.round(x),Math.round(y))
+        keys=landingMark(g,hero,end,scale,f.tick,reduced)
+        g.restore()
+      }
+      // Move the timer opposite a southward roll so it can't hide the boot.
+      const sign=end&&end.y>hero.y?-1:1
+      const cue=reaction.ready&&!end?
+        {...reaction,ready:false,name:reaction.name+say(' · No clear roll',' · 暂无安全落点')}:reaction
+      drawCue(g,cue,x,y+sign*Math.min(119,48+scale*42,h*.28),keys)
+    }
   }
 }

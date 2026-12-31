@@ -75,6 +75,8 @@ type Impact = {
 }
 export const isLane = (k: HazardKind) => k === 'charge' || k === 'beam' || k === 'bolt'
 export const flight = (k: HazardKind) => k === 'shot' || k === 'arrow'
+export const DIVE_FIRE = { radius: 63, duration: 3.5 } as const
+export const AURA_RADIUS = 105
 export const affected = (z: Zone, p: Vec, r = 0) =>
   isLane(z.kind)
     ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r) ||
@@ -298,7 +300,7 @@ export class Skirmish {
   ward(s: Side, p: Vec) {
     return (
       dawnShield(this.b, s, p) ||
-      (this.b.teams[s].ward > 0 && dist2(p, this.b.game.heroes[s]) < 105 ** 2) ||
+      (this.b.teams[s].ward > 0 && dist2(p, this.b.game.heroes[s]) < AURA_RADIUS ** 2) ||
       this.b.zones.some((z) => z.kind === 'ward' && z.owner === s && affected(z, p))
     )
   }
@@ -532,11 +534,15 @@ export class Skirmish {
     if (actor && 'formation' in actor && (!launch || (k !== 'shell' && actor.kind === launch.kind))) {
       if (TYPES[actor.kind].major) {
         const info = b.teams[actor.side].majorState
-        info.impact = g.tick
-        info.strike = { from: { x: z.x, y: z.y }, to: { x: z.tx, y: z.ty }, radius: z.radius }
         const settle = k === 'dive' || k === 'charge' ? 0.84 : k === 'slam' ? 0.58 : 0.42
         actor.stun = Math.max(actor.stun, settle)
-        info.openUntil = g.tick + Math.round(settle * 60)
+        // The mixed army has several majors but only one featured unit.
+        // Never put a dragon's landing debris on the tank's charge.
+        if(!b.onslaught||actor.slot===b.teams[actor.side].major){
+          info.impact = g.tick
+          info.strike = { from: { x: z.x, y: z.y }, to: { x: z.tx, y: z.ty }, radius: z.radius }
+          info.openUntil = g.tick + Math.round(settle * 60)
+        }
       }
       if (k === 'charge' || k === 'dive') {
         const reach = Math.hypot(z.tx - z.x, z.ty - z.y)
@@ -566,7 +572,7 @@ export class Skirmish {
         this.warn('fire', z.owner, z, point, point.radius, i ? .8 : 1.48, i ? 3 : 4)
     }
     if (actor && 'id' in actor) b.wild.impact(actor, z)
-    if (k === 'dive') this.warn('fire', z.owner, origin, { x: z.tx, y: z.ty }, 63, 3.5, 7)
+    if (k === 'dive') this.warn('fire', z.owner, origin, { x: z.tx, y: z.ty }, DIVE_FIRE.radius, DIVE_FIRE.duration, 7)
     if (k !== 'fire' && !launch) g.emit('siege', z.owner === -1 ? 0 : z.owner, { x: z.tx, y: z.ty })
   }
 

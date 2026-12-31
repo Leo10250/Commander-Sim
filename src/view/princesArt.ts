@@ -12,6 +12,8 @@ import {npc} from './npcArt'
 import {townName} from './frontierText'
 import {itemName} from './treasureText'
 import {goodName,goodColor} from './wealthNames'
+import {offerFlag} from './cargoArt'
+import {escortCue} from './escort'
 
 const ink='#231836',gold='#ffba39',light='#fff498',bronze='#b2522d',ivory='#fff6dc',ruby='#c92548'
 const jade='#039480',night='#253255',ice='#72fff9',wood='#713645',rose='#f87586'
@@ -48,7 +50,8 @@ export function princesHint(f:Frame){
   }
   const signed=v.merchants.find(w=>w.contract!==undefined)
   if(signed&&dist2(signed,h)<482**2){
-    if(signed.grab||!signed.good)return [signed.name,signed.good?say('Break the ambush!','击退伏兵！'):say('Hunt down the thief','追击劫匪')]
+    const cue=escortCue(signed,f.basin!.creatures)
+    if(cue.state!=='guarded')return [signed.name,cue.action]
     return [signed.name,say('Escort to ','护送至')+townName(f.basin!.frontier!.towns[signed.to])]
   }
   const w=patron(v,h)
@@ -393,12 +396,19 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number){
   const flag=canopy?-50:-42
   g.save()
   g.translate(back,0)
-  if(view<0)g.scale(-1,1)
-  banner(g,0,flag,c,t,14)
-  rect(g,wood,-1,flag+17,2,-flag-29)
+  if(view<0&&w.contract===undefined)g.scale(-1,1)
   if(w.contract!==undefined){
-    spark(g,3,flag+5,light)
-    spark(g,11,flag+6,light)
+    // Tie the contract colours to the rail. The order above it stays
+    // upright, regardless of the carriage's heading or camera zoom.
+    plate(g,0,-14,span,4,'#2254b0')
+    rect(g,gold,0,-14,span,1)
+    for(const x of [1,span-4])rect(g,light,x,-13,3,3)
+  }else if(w.hiring && !w.wait && w.good){
+    g.translate(0,flag-11)
+    offerFlag(g,t)
+  }else{
+    banner(g,0,flag,c,t,14)
+    rect(g,wood,-1,flag+17,2,-flag-29)
   }
   g.restore()
   if(canopy){
@@ -479,7 +489,7 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
   guards(true)
   g.restore()
   if(w.shot)shot(g,source,w.shot,f)
-  if(w.thief!==undefined&&w.robbed!==undefined&&f.tick-w.robbed<800){
+  if(w.contract===undefined&&w.thief!==undefined&&w.robbed!==undefined&&f.tick-w.robbed<800){
     const m=f.basin?.creatures.find(m=>m.id===w.thief)
     if(m?.hp&&visibility(f,0,m)===2)label(g,m.x,m.y*TILT-82,say('Cargo thief','劫匪 · 赃物'),rose)
   }

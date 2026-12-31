@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { Button, TILT, type Release } from '../src/game/model'
 import { RANKS } from '../src/game/skillRules'
 import { primeRiposte, rallyShape } from '../src/game/mastery'
 import { attackShape } from '../src/game/weapons'
+import { strikeTiming } from '../src/view/attackCue'
 import type { Brush } from '../src/view/art'
 import { bashFootprint, readyMarks, techniqueContacts } from '../src/view/masteryArt'
 import { ReleaseLayer } from '../src/view/releaseArt'
@@ -15,14 +16,45 @@ import { pack, unpack } from '../src/game/wire'
 function canvasProbe() {
   const ops: { method: string; args: number[] }[] = []
   const g = new Proxy({} as Brush, {
-    get:
-      (_, method) =>
-      (...args: number[]) =>
-        ops.push({ method: String(method), args }),
+    get(_,method){
+      if(method==='createRadialGradient'||method==='createLinearGradient')return ()=>({addColorStop(){}})
+      return (...args: number[])=>ops.push({method:String(method),args})
+    },
   })
   const calls = (method: string) => ops.filter((v) => v.method === method).map((v) => v.args)
   return { g, calls, ops }
 }
+
+// Effects also bakes offscreen pixel sheets for the scenery and enemy
+// sectors. Keep those drawing commands out of the main canvas probe.
+function spriteSheets(t:TestContext){
+  const createElement=()=>({
+    getContext(){return Object.assign(canvasProbe().g,{canvas:this})},
+  })
+  const original=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{value:{createElement},configurable:true})
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'document',original)
+    else Reflect.deleteProperty(globalThis,'document')
+  })
+}
+
+test('personal buff timers accompany the two attack charges only on the player’s side',()=>{
+  const {blue,hero,rival}=field()
+  Object.assign(blue,{mastery:3,riposte:60,rallyStrike:180,rageUntil:120})
+  Object.assign(hero,{echoUntil:30,buff:3})
+  const timers=(own:boolean,tick:number)=>{
+    const {g,calls}=canvasProbe()
+    readyMarks(g,blue,tick,hero,rival,own,100,120)
+    return calls('translate').length
+  }
+  assert.equal(timers(true,15),5)
+  assert.equal(timers(false,15),2)
+  assert.equal(timers(true,65),3)
+  assert.equal(timers(true,180),1)
+  hero.buff=0
+  assert.equal(timers(true,180),0)
+})
 
 test('the ready marks belong to the living commander until the exact exclusive charge deadline', () => {
   const { blue, hero, rival } = field()
@@ -185,13 +217,15 @@ test('a repeated snapshot draws one Q at the released style and a fresh round dr
   assert.equal(sample(2, 125, 223), 0)
 })
 
-test('both seats anchor a winding Q to the host position even when local movement prediction differs', () => {
+test('both seats anchor a winding Q to the host position even when local movement prediction differs', (t) => {
+  spriteSheets(t)
   const { game } = field()
   const f = unpack(pack(game))
   const h = f.heroes[0]
   Object.assign(h, { x: 1240, y: 913, dir: 1.25, act: 'bash', time: 0.016 })
   f.basin!.teams[0].bashStyle = 'thrust'
   const spec = attackShape(h, 'bash', 'thrust')
+  assert.deepEqual(strikeTiming(h, 'thrust')?.spec, spec)
   for (const seat of [0, 1] as const) {
     const { g, ops } = canvasProbe()
     const fx = new Effects(g, new Feedback())
@@ -199,9 +233,11 @@ test('both seats anchor a winding Q to the host position even when local movemen
     heroes[seat].x += 9
     heroes[seat].dir += 0.12
     fx.draw(30, f, seat, heroes, 1, 0, 0, 1, 1280, 800, true, String, [undefined, undefined], false)
-    const sector = ops.findIndex(
-      ({ method, args }) => method === 'arc' && args[2] === spec.reach && args[4] === spec.arc / 2,
-    )
+    const sector = ops.findIndex(({ method, args }) => {
+      if (seat === 0) return method === 'arc' && args[2] === spec.reach && args[4] === spec.arc / 2
+      return method === 'drawImage' && args[1] === -args[3]/2 && args[2] === -args[4]/2 &&
+        args[3] === args[4] && args[3] >= 2*spec.reach && args[3] < 2.2*spec.reach
+    })
     assert(sector >= 0)
     const before = ops.slice(0, sector).reverse()
     assert.deepEqual(before.find((v) => v.method === 'translate')?.args, [h.x, h.y * TILT])
@@ -230,7 +266,8 @@ test('an Auto reticle clears only for a spent technique in this commander life',
   assert.equal(markers(same), 1)
 })
 
-test('a timed parry and immediate horn remain separate in either language with or without motion', () => {
+test('a timed parry and immediate horn remain separate in either language with or without motion', (t) => {
+  spriteSheets(t)
   for (const reduced of [false, true])
     for (const names of [
       ['Parry', 'Battle horn'],

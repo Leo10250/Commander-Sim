@@ -10,11 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Experiment 3 · The Rival Marches.** After coronation the rival gathers an army and marches on one of your settlements. A live banner expands above the action at each stage, then shrinks to show the threat, defenders and reinforcements. Immediate dangers take priority. Rewards wait until there’s room to read them.
+**Experiment 8 · Where to roll.** Twin Banners starts 100 vs 100. Auto Focus brings the next hit forward when at least two attacks cover the captain. Simple keeps the field bright with solid red danger outlines and dashed blue allied attacks. Both show a gold boot and movement keys when one roll can land clear of the current warnings. Fresh attacks can still hit that spot.
 
-- **Leo’s feedback** — The rival offensive feels right, but the warning in the corner was easy to miss.
-- **Try it** — Play Solo or open `?world=invasion` for 120 rivals advancing on Westforge. Click the banner or press **Tab**, press **F** to send defenders, then **Tab** to return to the field. Watch how many have arrived. Review reports in **P → Y**.
-- **Open question** — Can you spot the march in the middle of a fight, tell whether help will arrive and decide where to intercept it?
+- **Leo’s feedback** — Make the safe landing easier to spot and try simpler indicators against automatic Focus in the same crowded battle.
+- **Try it** — Open `?world=onslaught` locally. Tap **R** and **Q**, freeze with `\` during the first dive and press `[` to swap views. Click **Full** for the original effects. Press `]` for quarter speed, resume and try **W + Space** into the ward. Both sides reinforce and captains recover at low health.
+- **Open question** — Does the brief dimming help you time the dodge, or do the simpler outlines make it easier to follow the fight after you land?
 
 ## Play locally
 

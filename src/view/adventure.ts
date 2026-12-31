@@ -150,6 +150,10 @@ export class AdventureHud {
     this.hud.classList.add('adventuring')
     this.goal.parentElement!.hidden=false
     this.f=f
+    if(b.gauntlet){
+      this.goal.hidden=this.prompt.hidden=this.members.hidden=true
+      return
+    }
     const {local,remote}=nearby(f,path)
     this.local=local
     this.remote=remote
@@ -176,7 +180,7 @@ export class AdventureHud {
         [say('Solo','独行'),say('Party','队伍'),say('Town','城镇')]
       const markers=steps.map((name,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${name}</i>`).join(icon('arrow'))
       const hint=!f.heroes[0].hp?say('Wounded · Recovering on the road','受伤 · 正在恢复'):
-        !path.urgent?path.hint||path.mark:path.kind==='escort'?say('Protect the cargo','保护货物'):
+        !path.urgent?path.hint||path.mark:path.kind==='escort'?path.mark:
           path.kind==='army'?say('Protect the teacher','保护工匠'):say('Protect the square · Prevent occupation','守住广场，阻止敌军占领')
       put(this.goal,`<span class="road-steps">${markers}</span><strong>${path.title}</strong><small>${hint}</small>`)
     }

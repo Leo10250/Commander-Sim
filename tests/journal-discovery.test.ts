@@ -97,6 +97,32 @@ test('An unsigned offer is optional. A raid interrupts an escort, then the signe
   assert.equal(lead().kind,'kingdom')
 })
 
+test('Escort orders follow the cargo through separation, attack, theft and recovery',()=>{
+  const {f,j,lead}=opening()
+  const cart=j.wealth!.princes.merchants.find(w=>w.hiring)!
+  delete cart.hiring
+  cart.contract=f.tick
+  cart.unguarded=true
+  assert.equal(lead().mark,'Catch up!')
+  cart.ambushed=true
+  assert.equal(lead().mark,'Defend Miko!')
+  const thief={id:98765,kind:'raider' as const,x:cart.x+120,y:cart.y,hp:10,max:10,dir:0,hit:0,mark:0}
+  delete cart.good
+  cart.thief=thief.id
+  assert.equal(lead().mark,'Cargo stolen!')
+  assert.equal(lead().place,cart)
+  f.basin!.creatures.push(thief)
+  assert.equal(lead().place,thief)
+  assert.equal(lead().mark,'Stop thief!')
+  delete cart.thief
+  delete cart.ambushed
+  cart.unguarded=false
+  cart.good='fruit'
+  assert.equal(lead().mark,'Escort Miko')
+  assert.equal(lead().place,cart)
+  assert.ok(!lead().urgent)
+})
+
 test('A lost first town keeps the reclaim goal even if another town has become the seat',()=>{
   const {o,j,towns,lead}=opening()
   o.town=0

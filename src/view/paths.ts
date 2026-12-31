@@ -10,6 +10,8 @@ import { badge, glyphs } from './trailBadges'
 import { icon } from './icons'
 import { say } from './insight'
 import { label } from './standards'
+import { cargoAnchor, cargoGuide } from './cargoArt'
+import { escortCue } from './escort'
 import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
 import { chronicle } from './legionBook'
@@ -573,7 +575,10 @@ export class Paths {
     g.setLineDash([])
     // The invasion standard already marks this town and its square.
     const invasion=f.basin!.journey?.conquest?.invasion
-    if(!council&&!(invasion&&entry.target==='defend/'+invasion.town+'/rival')) {
+    if(entry.kind==='escort'){
+      // A moving cargo target has no capture perimeter.
+      if(at.x>=0&&at.x<=innerWidth)label(g,{x:at.x,y:at.y+28},entry.mark,ink)
+    }else if(!council&&!(invasion&&entry.target==='defend/'+invasion.town+'/rival')) {
       const r=Math.max(16,(entry.radius??45)*z)
       g.beginPath();g.ellipse(at.x,at.y,r,r*TILT,0,0,Math.PI*2)
       g.strokeStyle='#0d1b30';g.lineWidth=5;g.stroke()
@@ -584,10 +589,27 @@ export class Paths {
     g.restore()
   }
   guide(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
+    if(f.basin?.gauntlet)return
     const trail=this.tracked, h=f.heroes[0]
     if(!trail?.place || !h.hp || this.open)return
-    const p=trail.place, ink=colors[trail.kind]
-    const via=road(h,p,f.basin!.freeze,f.basin!.journey?.walking?.breaches), step=via[1]
+    const basin=f.basin!,ink=colors[trail.kind]
+    const cart=trail.kind==='escort' ? basin.journey?.wealth?.princes.merchants.find(m=>trail.target==='merchant/'+m.id) : undefined
+    const cue=cart?.contract===undefined?undefined:escortCue(cart,basin.creatures)
+    // Use the same interpolated position as the badge at the edge of view.
+    const p=cue?.target??cart??trail.place
+    const via=road(h,p,basin.freeze,basin.journey?.walking?.breaches), step=via[1]
+    if(trail.kind==='escort'){
+      if(!cart)return
+      const q=screen(p),pt=screen(h)
+      // Hand over to the compass as soon as the order leaves the play area.
+      if(step===p&&visibility(f,0,p)===2&&(cue?cargoAnchor(cue,q,pt,z):
+        q.x>45&&q.x<innerWidth-45&&q.y>85*z&&q.y<innerHeight-85))return
+      const bearing=Math.atan2((step.y-h.y)*TILT,step.x-h.x)
+      const x=pt.x+Math.cos(bearing)*150, y=pt.y+Math.sin(bearing)*Math.min(130,innerHeight*.18)
+      const edge=cargoGuide(g,cue?.state??'offer',x,y,bearing)
+      label(g,{x,y:y>innerHeight-200?y-42:y+42},(cue?.action??trail.mark)+' · '+distance(via),edge)
+      return
+    }
     if(step===p && dist2(p,h)<260**2){
       if(trail.target==='conquest')return
       if(!trail.radius || (trail.kind==='kingdom' && f.basin!.journey!.ready))return

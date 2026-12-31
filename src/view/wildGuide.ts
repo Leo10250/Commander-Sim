@@ -1,4 +1,5 @@
 import { CAMP_BOW_RANGE } from '../game/perimeter'
+import { healingField } from './supportArt'
 import { wildPlaces, wildTier, wildRecruits, wildReward, starfallCount, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
@@ -237,9 +238,12 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
         g.restore()
       }
     }
-    g.setLineDash([7,6])
-    ring(g,p,radius,1,TILT,c+'d4',1.8/z)
-    g.setLineDash([])
+    if(p.kind==='spring'&&d.owner===s)healingField(g,p,radius,f.tick,reduced)
+    else{
+      g.setLineDash([7,6])
+      ring(g,p,radius,1,TILT,c+'d4',1.8/z)
+      g.setLineDash([])
+    }
     const ritual=p.kind==='cache' || p.kind==='spring' || p.kind==='roost' || p.kind==='caldera'
     if(!ritual && d.progress && !spent)ring(g,p,radius,1,TILT,d.claim===s?jade:danger,5/z,d.progress)
     if(!live)continue

@@ -45,6 +45,9 @@ import { guidance, imminent } from './view/guidance'
 import { Hud } from './view/hud'
 import { Command } from './view/command'
 import { AdventureHud } from './view/adventure'
+import { updateGauntlet } from './view/gauntletHUD'
+import { updateOnslaught } from './view/onslaughtHUD'
+import { prepareOnslaught } from './view/battleGuide'
 import type { World } from './view/world'
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
@@ -90,6 +93,7 @@ save('plan', JSON.stringify(plan))
 const intel = new FieldIntel()
 let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
+let waitingForArena=false
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
       (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='ford'||id==='den'||id==='camp'||id==='stockade'||id==='company'||
@@ -239,6 +243,14 @@ const controls = new Controls(field, {
         return true
       }
       if(['KeyB','KeyG','KeyC','KeyN','KeyF','KeyZ','KeyV','KeyX','KeyL','Digit4','Numpad4'].includes(key))return true
+    }
+    if(frame?.basin?.onslaught && ['BracketLeft','BracketRight','Backslash'].includes(key)){
+      if(!repeat)engineMessage({type:'onslaught',round,toggle:key==='Backslash'?'frozen':key==='BracketLeft'?'swap':'slow'})
+      return true
+    }
+    if(frame?.basin?.gauntlet && ['BracketLeft','BracketRight','Backslash'].includes(key)){
+      if(!repeat)engineMessage({type:'practice',round,action:key==='Backslash'?'loop':key==='BracketLeft'?-1:1})
+      return true
     }
     const adventure = !!frame?.basin?.journey?.opening
     if(adventure&&!hud.overview?.open&&/^(Digit|Numpad)0$/.test(key)){
@@ -458,6 +470,7 @@ function transmit(packet: Packet) {
   else room!.send({ type: 'input', ...packet })
 }
 function input(cmd: Input, clear = false) {
+  if(frame?.basin?.onslaught?.frozen)return
   if (stage !== 'game' || !frame || frame.outcome !== null || (room && linked !== 'connected')) return
   // F at an empty building pad is the local shortcut into the same decision
   // as B. Repairs, replacement, pickups and ferry actions stay direct.
@@ -578,6 +591,7 @@ function rebuildHud() {
     hud.render(frame, room?.ping ?? 0, settings.auto)
     command.update(frame)
     road.update(frame,command.paths?.tracked)
+    if(frame.basin?.onslaught)updateOnslaught(hudRoot,frame,toggle=>engineMessage({type:'onslaught',round,toggle}))
   }
 }
 
@@ -594,7 +608,7 @@ function animate(now: number) {
     world.locate(office?.locating && active() ? office.marker : undefined)
     world.paint(
       now,
-      active() ? controls.snapshot() : neutral(),
+      active() && !frame.basin?.onslaught?.frozen ? controls.snapshot() : neutral(),
       side ? (room?.ping ?? 0) : 0,
       settings.reduced,
       combatText,
@@ -604,6 +618,12 @@ function animate(now: number) {
       hud.masks,
       frame.soloGrowth ? command : undefined,
     )
+    // The first tank targets you immediately. Give the renderer time to
+    // build the world before starting that first dodge window.
+    if(waitingForArena && active()){
+      waitingForArena=false
+      countdown(0)
+    }
     const left = countdownAt - performance.now()
     const label = frame?.basin?.journey ? '' : left > 0 ? String(Math.ceil(left / 1000)) : fightUntil > now ? t('fight') : ''
     if (label !== count.textContent) count.textContent = label
@@ -652,6 +672,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   if (frame && f.ack.expiredPress && f.ack.expiredPress !== frame.ack.expiredPress)
     notice('expiredOrder')
   intel.project(f,side)
+  if(f.basin?.onslaught)prepareOnslaught(f,frame)
   frame = f
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
@@ -671,6 +692,8 @@ function present(data: ArrayBuffer, reconnect = data) {
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
   road.update(f,command.paths?.tracked)
+  if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
+  if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   sound.frame(f, side)
   if (f.outcome !== null) {
@@ -753,7 +776,10 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
   sound.reset()
   world.reset(side, !size)
   if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
-  if(trial && worldTrial(trial))world.zoomBy(trial==='five'||trial==='sunbird'?.27:trial==='bequest'?.1:-.1)
+  if(trial==='onslaught')world.zoomBy(.025)
+  else if(trial==='allies')world.zoomBy(.34)
+  else if(trial==='skyguard'||trial==='gauntlet')world.zoomBy(.48)
+  else if(trial && worldTrial(trial))world.zoomBy(trial==='five'||trial==='sunbird'?.27:trial==='bequest'?.1:-.1)
   if(trial && heartTrial(trial))world.zoomBy(trial==='assembly'?.34:trial==='hunt'||trial==='rival'?.16:-.12)
   if(trial && deadTrial(trial))world.zoomBy(trial==='siege'||trial==='black'?.16:.34)
   if(trial && formationTrial(trial))world.zoomBy(trial==='line'||trial==='wings'?.45:.35)
@@ -786,7 +812,8 @@ function run(n: Army, id: number, ms: number, expand: true | undefined) {
       drill=undefined
     }
   }
-  countdown(ms)
+  waitingForArena=!room&&(trial==='gauntlet'||trial==='allies'||trial==='onslaught')
+  if(!waitingForArena)countdown(ms)
   loop = requestAnimationFrame(animate)
 }
 

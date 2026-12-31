@@ -56,6 +56,7 @@ import {
   type Vec,
 } from '../game/model'
 import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './art'
+import { focusStrength } from './battleGuide'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas } from './basinArt'
 import { castPose, divingFigures, gait } from './fieldPose'
@@ -307,7 +308,7 @@ export class World {
       vy = (cmd.dy / mag) * speed
     const dx = h.x + vx * delay,
       dy = h.y + vy * delay
-    if (this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
+    if (f.basin?.onslaught?.frozen || this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || h.hurt > 0 || f.outcome !== null) {
       p.x = h.x
       p.y = h.y
     } else {
@@ -374,8 +375,11 @@ export class World {
     const clock = f.tick*1000/60 + Math.min(age,45)
     const motions = formationMotions(f,clock*.06,reduced,skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced)))
     const free = command?.open ? command.view(dt) : command?.realm?.eye()
-    const shake = reduced || free ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
+    const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
+    const trial=f.basin?.onslaught
+    const guided=trial&&trial.mode!=='full'
+    const shade=focusStrength(f)
     const eye = free ?? this.cam
     const ox = Math.round(this.width / 2 - eye.x * z + shake)
     const oy = Math.round(this.height / 2 - eye.y * TILT * z + shake * 0.42)
@@ -601,6 +605,10 @@ export class World {
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
+      if(guided&&!hero&&!local){
+        const d=Math.hypot(at.x-f.heroes[this.side].x,at.y-f.heroes[this.side].y)
+        sprite.alpha*=d<58?.44-.06*shade:d<128?.88-.23*shade:1-.10*shade
+      }
       if(hitId!==undefined)this.hitArt.recoil(hitId,sprite,z,now,reduced)
       if(motion){
         sprite.y-=(motion.lift??0)*z
@@ -796,12 +804,14 @@ export class World {
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.app.render()
-    this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions)
-    if (command) {
+    const focus=trial?.focus||trial?.mode==='simple'
+    const fieldArt=()=>{
+      if(!command)return
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
+      if(focus)this.overlay.globalAlpha=.48
       drawStorm(this.overlay,f,this.side,ox,oy,z,reduced)
-      this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
+      if(!focus)this.hitArt.draw(this.overlay,now,ox,oy,z,reduced)
       if(drawn.basin?.journey?.walking){
         const g=this.overlay
         g.save()
@@ -836,6 +846,8 @@ export class World {
       if(f.basin?.journey)this.legends.draw(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
       this.overlay.restore()
     }
+    this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined)
+    if(!guided)fieldArt()
     this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
     if(command && !inset) {
       this.overlay.save()

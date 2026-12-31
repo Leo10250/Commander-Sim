@@ -1,44 +1,84 @@
 import { TILT, type Fighter, type Release } from '../game/model'
 import type { BashStyle, TeamView } from '../game/content'
 import { attackShape } from '../game/weapons'
+import { playerBash } from './playerAim'
 import { SKILLS } from '../game/skillRules'
 import { readyJ } from '../game/mastery'
 import { stamp, type Brush } from './art'
 
 const ink = '#101b32'
 const colors = { '#': ink, w: '#fffde4', m: '#68fff4', d: '#128aa7', g: '#ffce46', o: '#f57821' }
-const blade = [
-  '.........#####',
-  '........#wwwm#',
-  '.......#wwwmm#',
-  '......#wwmmdm#',
-  '..##.#wwmmdd#.',
-  '.#ww#wwmmd##..',
-  '.#wm#mmd##....',
-  '..#wmmd#......',
-  '..##wwm#......',
-  '.#go##wm#.....',
-  '#gg#..###.....',
-  '#o#...........',
-  '##............',
-]
-const pennon = [
-  '..##..........',
-  '.#ww#########.',
-  '#wgg#wwwwggg#.',
-  '.#oo#gggggg##.',
-  '..#w#ggog##...',
-  '..#w#gooo##...',
-  '..#g#oooogg##.',
-  '..#g#########.',
-  '..#g#.........',
-  '..#o#.........',
-  '..#o#.........',
-  '..###.........',
-]
+const marks = {
+  riposte: [
+    '...#....####',
+    '..#g#..#www#',
+    '.#gwg##wwg#.',
+    '..#g##wwg#..',
+    '.#.##wwg#...',
+    '#g###wg#....',
+    '.#gwgg#.....',
+    '..#oggg#....',
+    '.#g###og#...',
+    '#w#...##....',
+    '.#..........',
+  ],
+  rally: [
+    '.##.........',
+    '#wg########.',
+    '.#g#ggwgggg#',
+    '.#g#ggwggg##',
+    '.#g#wwwwwg#.',
+    '.#g#ogwogo#.',
+    '.#g#oowooog#',
+    '.#g########.',
+    '.#g#........',
+    '.#o#........',
+    '..#.........',
+  ],
+  rage: [
+    '.....#......',
+    '..#.#w#..#..',
+    '.#g#gwg##g#.',
+    '.#gwggggwg#.',
+    '..#wgwggw#..',
+    '.#ggwwwggg#.',
+    '#ggwwwwwggg#',
+    '.#ogwwwggo#.',
+    '..#ogwgoo#..',
+    '...#ooo##...',
+    '....###.....',
+  ],
+  echo: [
+    '.......#####',
+    '....###wwwh#',
+    '..##wwhhbb#.',
+    '.#whhb####..',
+    '#whb##wwh#..',
+    '#wb#hhbb#...',
+    '#hb#b###....',
+    '#hbb#wh#....',
+    '.#bbb##.....',
+    '..#d#.......',
+    '...#........',
+  ],
+  horn: [
+    '.......##...',
+    '......#gw#.#',
+    '....##hwg#b#',
+    '.###hwwhg##.',
+    '#gwbhbbbg#h#',
+    '#og#bbhhg##.',
+    '.##g##bbg#b#',
+    '..#g#g##g#.#',
+    '..#gg#..##..',
+    '...##.......',
+    '............',
+  ],
+}
+const enamel = { ...colors, b: '#3097fb', h: '#97eaff', d: '#2358b6' }
 
-// Attach the two live charges to the existing commander marker. Draw in
-// CSS pixels on the flank away from the other marker, even at minimum zoom.
+// The status clock drains under its own icon. Leave room for the commander
+// crest above the arrow and for a separate ward at shoulder height.
 export function readyMarks(
   g: Brush,
   t: TeamView,
@@ -49,26 +89,34 @@ export function readyMarks(
   x: number,
   y: number,
 ) {
+  if (!h.hp || h.back || h.slot !== -1) return
   const active = readyJ(h, t, tick)
-  if (!active) return
-  const counter = active & 1
-  const rally = active & 2
-  const dir = h.x === other.x ? (h.side ? 1 : -1) : h.x < other.x ? -1 : 1
-  const first = x + (own ? 22 : 34) * dir
-  const top = Math.round(y - (own ? 20 : 17))
-  const mark = (at: number, icon: string[], tint: string) => {
-    const left = Math.round(at) - 9
+  const echo = own && h.echoUntil !== undefined && h.echoUntil >= tick && h.act !== 'stagger'
+  if (!active && !echo && (!own || (!h.buff && t.rageUntil <= tick))) return
+  // Keep both players' charges on the outside when their markers meet.
+  const near = !own || (other.hp > 0 && Math.abs(other.x - h.x) < 100 && Math.abs(other.y - h.y) < 60)
+  const away = h.x === other.x ? (h.side ? 1 : -1) : h.x < other.x ? -1 : 1
+  let left = 0, right = 0
+  const mark = (id: keyof typeof marks, remaining: number) => {
+    const swift = id === 'echo' || id === 'horn'
+    const dir = near ? away : swift ? 1 : -1
+    const distance = (own ? 36 : 39) + (dir === 1 ? right++ : left++) * 26
+    g.save()
+    g.translate(Math.round(x + dir * distance) - 12, Math.round(y) - 26)
+    g.scale(2, 2)
+    stamp(g, marks[id], 0, 0, enamel)
     g.fillStyle = ink
-    g.fillRect(left, top + 2, 19, 15)
-    g.fillRect(left + 2, top, 15, 19)
-    g.fillStyle = '#283353'
-    g.fillRect(left + 2, top + 2, 15, 14)
-    stamp(g, icon, left + 2, top + 2, colors)
-    g.fillStyle = tint
-    g.fillRect(left + 4, top + 16, 11, 2)
+    g.fillRect(0, 11, 12, 3)
+    g.fillStyle = swift ? enamel.h : colors.g
+    g.fillRect(1, 12, Math.max(1, Math.ceil(10 * Math.min(1, remaining))), 1)
+    g.restore()
   }
-  if (counter) mark(first, blade, colors.m)
-  if (rally) mark(first + (counter ? 19 * dir : 0), pennon, colors.g)
+  if (active & 1) mark('riposte', (t.riposte! - tick) / (SKILLS.riposteTime * 60))
+  if (active & 2) mark('rally', (t.rallyStrike! - tick) / (SKILLS.hornDuration * 60))
+  if (!own) return
+  if (t.rageUntil > tick) mark('rage', (t.rageUntil - tick) / (SKILLS.rageTime * 60))
+  if (echo) mark('echo', (h.echoUntil! - tick) / SKILLS.echoTicks)
+  if (h.buff > 0) mark('horn', h.buff / SKILLS.hornDuration)
 }
 
 function keyline(g: Brush, c: string, width: number) {
@@ -100,7 +148,6 @@ export function bashFootprint(g: Brush, style: BashStyle, own: boolean, scale: n
   const spec = attackShape({ back: 0 }, 'bash', style)
   const a = spec.arc / 2
   const r = spec.reach * scale
-  const c = own ? '#ffe467' : '#ff7359'
   g.save()
   g.scale(1 / scale, 1 / scale)
   g.lineJoin = 'round'
@@ -108,15 +155,20 @@ export function bashFootprint(g: Brush, style: BashStyle, own: boolean, scale: n
   g.moveTo(0, 0)
   g.arc(0, 0, r, -a, a)
   g.closePath()
-  g.fillStyle = own ? '#ffd5432d' : '#f42f1d46'
+  g.fillStyle = own ? '#226cff22' : '#f42f1d46'
   g.fill()
-  if (windup && own) g.setLineDash([5, 4])
+  if(own){
+    playerBash(g,r,a,style,windup)
+    g.restore()
+    return
+  }
+  const c = '#ff7359'
   keyline(g, c, windup ? 1.8 : 2.1)
   if (!windup) {
     g.beginPath()
     const rim = Math.min(6, r * 0.125)
     g.arc(0, 0, r - rim / 2, -a, a)
-    keyline(g, own ? colors.o : '#ff4529', rim)
+    keyline(g, '#ff4529', rim)
     g.strokeStyle = colors.w
     g.lineWidth = rim * 0.48
     g.stroke()

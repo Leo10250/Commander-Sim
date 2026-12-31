@@ -7,6 +7,7 @@ import { dist2, facing, HERO_HP, type Vec } from './model'
 import { ground } from './raids'
 import { WILD_ID } from './wilderness'
 
+export const GROVE_RADIUS=155
 export type Chapter='arrival'|'training'|'medic'|'lantern'|'teaching'|'visitor'|'trophy'|'airlift'|'return'
 type Moment={chapter:Chapter;town:number;brief?:[string,string];tradition?:Kind}
 type Account=Vec & {id:number;at:number;town:number;en:string;zh:string} & Partial<Moment>
@@ -315,7 +316,7 @@ export class Chronicle {
       this.watch()
       for(const a of this.view.sites){
         this.age(a)
-        if(a.stage==='grove'&&this.now%60===0&&this.h.hp&&!this.h.back&&this.h.hp<HERO_HP&&dist2(a,this.h)<155**2){
+        if(a.stage==='grove'&&this.now%60===0&&this.h.hp&&!this.h.back&&this.h.hp<HERO_HP&&dist2(a,this.h)<GROVE_RADIUS**2){
           this.h.hp=Math.min(HERO_HP,this.h.hp+55)
           this.j.stand.emit('mend',a,a,this.h,0,36,14,134,0)
         }

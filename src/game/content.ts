@@ -620,6 +620,8 @@ export type RaidReport = {
 }
 export type EmpireReport = { holds: number; towns: number; raid?: RaidReport }
 export type BasinView = {
+  gauntlet?: import('./gauntlet').Gauntlet
+  onslaught?: import('./onslaught').Onslaught
   ford?: import('./fordRules').FordView
   journey?: import('./journey').JourneyView
   frontier?: import('./frontier').FrontierView

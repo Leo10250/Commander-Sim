@@ -39,7 +39,7 @@ const ease = (v: number) => {
 
 // Points in projected world coordinates. Offset the start along the launch
 // tangent so a projectile always leaves the bow, muzzle or crystal face.
-function aim(p: Structure, z: Zone | undefined, height: number, family: Family | null, quiet: boolean) {
+function aim(p: Pick<Structure,'x'|'y'|'owner'>, z: Zone | undefined, height: number, family: Family | null, quiet: boolean) {
   const magic = family === 'arcane'
   const x = p.x,
     y = p.y * TILT - height - (magic ? 13 : 8) * mountScale
@@ -238,13 +238,14 @@ function flight(
   family: Family | null,
   progress: number,
   quiet: boolean,
+  allied: boolean,
 ) {
   const a = (progress - releaseAt) / (1 - releaseAt)
   if (a < 0) return
   const magic = family === 'arcane',
     cannon = family === 'industry',
     bone = family === 'savage'
-  const hue = magic ? cyan : cannon ? spark : bone ? '#ff9653' : gold
+  const hue = allied||magic ? cyan : cannon ? spark : bone ? '#ff9653' : gold
   const { x: x0, y: y0, dx, dy, rise } = path
   const at = (t: number) => y0 + dy * t - 4 * rise * t * (1 - t)
   const x = x0 + dx * a,
@@ -280,7 +281,7 @@ function flight(
           rect(g, i % 2 ? sun : cyan, u + d, v - d, 3, 3)
           rect(g, '#e3a2ff', u - d, v + d, 2, 2)
         } else {
-          rect(g, i % 2 ? gold : spark, u + d, v + d, 3, 2)
+          rect(g, i % 2 ? gold : hue, u + d, v + d, 3, 2)
         }
       }
     }
@@ -297,13 +298,13 @@ function flight(
     if (!quiet) {
       g.save()
       g.rotate(Math.PI)
-      flare(g, 22, spark)
+      flare(g, 22, hue)
       flare(g, 15, gold)
       g.restore()
     }
     oval(g, ink, 0, 0, 8, 8)
-    oval(g, '#b43925', 0, 0, 6, 6)
-    oval(g, spark, 1, 0, 5, 5)
+    oval(g, allied?'#2462ac':'#b43925', 0, 0, 6, 6)
+    oval(g, hue, 1, 0, 5, 5)
     oval(g, sun, 2, -1, 3, 3)
   } else {
     const size = bone ? 1.35 : 1.12
@@ -325,46 +326,23 @@ function flight(
   g.restore()
 }
 
-// The rim always shows the actual damage radius. Inwards ticks count down
-// to impact, while the center remains open for the targeted units.
-export function towerMark(g: Brush, z: Zone, own: boolean, scale: number, quiet: boolean) {
-  const c = own ? '#ffdf78' : '#ff422c'
-  const t = clamp(1 - z.left / z.total, 0, 1)
-  const r = z.radius
+// A staged gun fires once. A working tower at the practice field would
+// keep acquiring targets after its round ends.
+export function practiceTower(g:Brush,z:Zone,base:HTMLCanvasElement,quiet:boolean,tick:number){
+  const a=clamp(1-z.left/z.total,0,1)
+  const side=z.owner===0?0:1
+  const path=aim({x:z.x,y:z.y,owner:side},z,35*mountScale,'industry',quiet)
   g.save()
-  g.translate(z.tx, z.ty)
-  g.beginPath()
-  g.arc(0, 0, r, 0, tau)
-  g.fillStyle = own ? '#ffe49a13' : '#ff322637'
-  g.fill()
-  g.lineWidth = (own ? 2.5 : 4.5) / scale
-  if (own) g.setLineDash([6, 6])
-  g.strokeStyle = ink + 'a6'
-  g.stroke()
-  g.strokeStyle = c
-  g.lineWidth = (own ? 1.35 : 2.8) / scale
-  g.stroke()
-  g.setLineDash([])
-  g.beginPath()
-  g.arc(0, 0, r - 3 / scale, -Math.PI / 2, t * tau - Math.PI / 2)
-  g.strokeStyle = own ? '#fff5b6' : '#fff1da'
-  g.lineWidth = 2 / scale
-  g.stroke()
-  const tick = quiet ? r - 5 : Math.max(7, r * (0.95 - 0.82 * t))
-  for (let i = 0; i < 4; i++) {
-    g.rotate(Math.PI / 2)
-    for (const width of [4, 2]) {
-      g.beginPath()
-      g.moveTo(tick + 4, -4)
-      g.lineTo(tick, 0)
-      g.lineTo(tick + 4, 4)
-      g.lineWidth = width / scale
-      g.strokeStyle = width === 4 ? ink + 'c0' : c
-      g.stroke()
-    }
-  }
+  g.imageSmoothingEnabled=false
+  g.translate(z.x,z.y*TILT)
+  g.scale(mountScale,mountScale)
+  g.drawImage(base,-44,-77)
+  g.translate(0,-35)
+  crown(g,side,'industry',2,path.bearing,a,tick,quiet)
   g.restore()
+  flight(g,path,'industry',a,quiet,side===0)
 }
+
 
 function impact(g: Brush, b: Burst, t: number, quiet: boolean) {
   const r = b.radius * (quiet ? 1 : 1 - (1 - Math.min(1, t * 1.55)) ** 3)
@@ -533,6 +511,7 @@ export function siegeArt(
   quiet: boolean,
   visible: (p: Vec, margin: number) => boolean,
   now = (f.tick * 1000) / 60,
+  me:Side=0,
 ) {
   const v = f.basin!
   const h = update(g, f, now)
@@ -558,7 +537,7 @@ export function siegeArt(
     g.scale(mountScale, mountScale)
     crown(g, p.owner, family, team.era, facing, a, quiet ? 0 : f.tick + sub, quiet)
     g.restore()
-    if (z) flight(g, path, family, a, quiet)
+    if (z) flight(g, path, family, a, quiet, p.owner===me)
   }
   for (const b of h.bursts) {
     if (!visible(b, 110)) continue

@@ -12,7 +12,7 @@ export type Merchant = FrontierWagon & {
   id:number; name:string; tier:0|1|2|3; purse:number; sales:number; guards:number[]
   good?:Good; wait:number; contract?:number; robbed?:number; thief?:number; underFire?:number
   hiring?:boolean
-  ambushed?:boolean
+  ambushed?:boolean; unguarded?:boolean
   quote?:{price:number; gift?:Find}
   shot?:Vec & {at:number}; grab?:{id:number;at:number}; known?:boolean
 }
@@ -431,6 +431,7 @@ export class Princes {
       !w||w.wait||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
       this.view.merchants.some(m=>m.contract!==undefined))return false
     w.contract=this.tick
+    delete w.unguarded
     j.report({kind:'contract',name:w.name,town:w.to,cargo:w.good})
     if(w.hiring) {
       delete w.hiring
@@ -465,7 +466,12 @@ export class Princes {
       if(this.tick%6===0){
         if(b.survey[0].live(w))w.known=true
         this.robbery(w,t)
-        if(w.contract!==undefined&&this.protected(w))t.accompanied+=6
+        // Let the pennant report the exact credit check, including party
+        // protection. The renderer sees interpolated positions, not captives.
+        if(w.contract!==undefined){
+          w.unguarded=!this.protected(w)
+          if(!w.unguarded)t.accompanied+=6
+        }else delete w.unguarded
       }
       if(w.wait){
         if(this.tick>=w.wait)this.depart(w,t)

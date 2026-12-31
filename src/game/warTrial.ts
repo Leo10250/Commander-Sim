@@ -2,6 +2,9 @@ import {worldTrial,startWorld,type WorldTrial} from './worldTrial'
 import { Kingsford } from './ford'
 import { startBanners } from './bannerTrial'
 import { startAssault } from './assaultTrial'
+import { startSkyguard } from './skyguard'
+import { startGauntlet } from './gauntlet'
+import { startOnslaught } from './onslaught'
 import { RivalLevy } from './rivalLevy'
 import type { Battle } from './battle'
 import {heartTrial,type HeartTrial} from './heart'
@@ -235,6 +238,9 @@ export function deployTrial(g:Battle,trial:Trial) {
     return
   }
   if(!b || !j || !g.soloGrowth)return
+  if(trial==='skyguard')return startSkyguard(b)
+  if(trial==='onslaught')return startOnslaught(b)
+  if(trial==='gauntlet'||trial==='allies')return startGauntlet(b,trial==='allies')
   if(trial==='banners'&&j.opening)return startBanners(b)
   if(trial==='invasion'&&j.opening){
     startBanners(b)

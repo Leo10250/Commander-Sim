@@ -2,7 +2,11 @@ import {campaignStarts,campaignTrial,worldStarts,type WorldTrial} from '../game/
 import {say} from '../i18n'
 import {canvas,oval,random,rect} from './art'
 import {sprite} from './basinArt'
+import {allyTell} from './allyTell'
+import {wardTell} from './wardTell'
 import {wield} from './treasureArt'
+import {cargoRibbon} from './cargoArt'
+import {draftHorse,shaft,wagon} from './frontierPeople'
 
 const covers=new Map<WorldTrial,string>()
 function scene(mode:WorldTrial){
@@ -11,7 +15,7 @@ function scene(mode:WorldTrial){
   const g=canvas(392,96),rand=random(334)
   const ink='#11122b',light='#ffffd4'
   const dark=['five','lost','bones','echoes','veyr','bloodMoon'].includes(mode)
-  const hot=['highway','freeport','sunbird','patrol','fronts'].includes(mode)
+  const hot=['highway','freeport','sunbird','patrol','fronts','skyguard','gauntlet','onslaught'].includes(mode)
   const [sky,haze,mist,far,pine,stream,sun]=dark?['#131436','#50589e','#f7999c','#593e7d','#242449','#405599','#71ffcd']:
     hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
       ['#1c2760','#438acd','#ffda94','#7869a7','#253657','#3269a4','#83edff']
@@ -45,6 +49,82 @@ function scene(mode:WorldTrial){
     const ht=rand()*62+19
     for(let j=0;j<ht;j++)rect(g,ink,x-j*.13,80-ht+j,1+j*.26,1)
   }
+  if(mode==='onslaught'){
+    for(const s of [0,1] as const){
+      const sign=s?-1:1
+      for(let n=0;n<24;n++){
+        g.save()
+        g.translate(196-sign*(17+n%8*22+rand()*10),60+Math.floor(n/8)*14+rand()*6)
+        g.scale(sign,1)
+        sprite(g,n%4===0?'archer':n%3===0?'pike':'knight',s,n%2?'lift':'idle',false,false,2)
+        g.restore()
+      }
+      g.save()
+      g.translate(196-sign*95,56)
+      g.scale(sign*1.25,1.25)
+      sprite(g,s?'dragon':'ufo',s,'lift',false,false,2)
+      g.restore()
+    }
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
+  if(mode==='allies'){
+    const shot={x:0,y:0,tx:0,ty:0,owner:0,source:-1,left:.32,total:1} as const
+    g.save()
+    g.translate(104,73)
+    g.scale(1,.36)
+    wardTell(g,{tx:0,ty:0,radius:64},1,true,false,22)
+    g.restore()
+    for(const [kind,x,y,s] of [['knight',83,76,1.58],['archer',131,77,1.68],['tank',328,84,-1.79]] as const){
+      g.save()
+      g.translate(x,y)
+      g.scale(s,Math.abs(s))
+      sprite(g,kind,kind==='tank'?1:0,kind==='archer'?'lift':'idle',kind==='knight',false,2)
+      g.restore()
+    }
+    allyTell(g,{...shot,kind:'bolt',x:159,y:49,tx:278,ty:50,radius:15},1,true)
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
+  if(mode==='gauntlet'){
+    for(const [kind,x,y,s] of [['ufo',122,50,1.18],['titan',311,84,-1.51],['tank',66,84,1.62],['knight',187,80,1.85]] as const){
+      g.save()
+      g.translate(x,y)
+      g.scale(s,Math.abs(s))
+      sprite(g,kind,kind==='knight'?0:1,kind==='titan'?'lift':'idle',kind==='knight',false,2)
+      g.restore()
+    }
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
+  if(mode==='skyguard'){
+    g.save()
+    g.translate(78,69);g.scale(1.35,1.35)
+    sprite(g,'dragon',1,'lift',false,false,2)
+    g.restore()
+    g.save()
+    g.translate(164,86);g.scale(-1.46,1.46)
+    sprite(g,'knight',0,'idle',true,false,2)
+    g.restore()
+    g.save()
+    g.translate(247,84)
+    shaft(g,0,-10,46,0,'#c06739')
+    wagon(g,'trade',1,0,true,'baker')
+    g.save()
+    g.translate(0,-47)
+    g.scale(.5,.5)
+    cargoRibbon(g,'guarded','',0)
+    g.restore()
+    g.translate(46,0)
+    draftHorse(g,3,0)
+    g.restore()
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
   const sx=110
   g.save();g.translate(sx,80);g.scale(1.83,1.83)
   sprite(g,dark?'graveKnight':'knight',0,'idle',false,dark,2)
@@ -68,6 +148,10 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    allies:[say('Together under fire','并肩迎敌'),say('Dodge red attacks. You can cross blue and gold allied strikes safely. Roll up into the mint ward with W + Space. In round two, roll right with D + Space to heal in the green grove.','闪避红色攻击。蓝金色是友军攻击，可安全穿过。按 W + 空格向上翻滚，进入薄荷色结界。第二轮按 D + 空格向右翻滚，进入绿色树林回血。')],
+    onslaught:[say('Twin Banners · 100 vs 100','百人会战 · 100 对 100'),say('Auto Focus dims the battle when two attacks cover you. Swap to Simple for red danger outlines and dashed blue allies. A gold boot marks a clear landing for your next roll.','两处攻击重叠时会自动聚焦。切换简洁模式，红色实线表示危险，蓝色虚线表示友军。金靴标出翻滚可避开当前攻击的落点。')],
+    gauntlet:[say('The Dodge Gauntlet','闪避试炼'),say('Dodge 21 patterns. Start with W + Space to roll across the tank tracks. The bars meet at impact. Roll when the Space key flashes white. Pick any attack by name in the top left. Health and stamina refill each round.','共 21 轮。先按 W + 空格横穿战车履带。两侧计时条合拢时攻击命中，空格键变白时翻滚。可在左上角选择攻击，每轮恢复生命与耐力。')],
+    skyguard:[say('Dragon on the road','龙袭商道'),say('Get Miko’s cart to the forge. Roll right into the first ward as the dragon dives. Its shield softens hits, but the ground still burns. Follow the blue banner and fight off the thieves.','护送米可的货车抵达熔炉城。巨龙俯冲时，向右翻滚进入第一道结界。护盾能减伤，但地面仍会燃烧。跟随蓝色旗帜，击退劫匪。')],
     assault:[say('Storm the gates','攻破城门'),say('Your field army is ready. Press 3 to charge or open Tab and send everyone to the rival camp with F. To split the line, select a troop type and click a position. Press 0 for all troops again. Leave soldiers in the inner ring to break the camp shield.','野战军已集结。按 3 冲锋，或打开 Tab 按 F 进攻敌营。选择兵种并点击地图即可分兵。按 0 重新全选。让士兵留在内圈，破除敌营护盾。')],
     invasion:[say('The rival marches','敌国来袭'),say('The rival kingdom is calling its army to take your border town. Press Tab → F to muster your defenders, then Tab to resume. Meet them on the road or hold the gates. If the town falls, you can take it back.','敌国正在集结大军，准备夺取你的边镇。按 Tab → F 召集守军，再按 Tab 继续。半路拦截或据守城门。若城镇失守，可率军夺回。')],
     banners:[say('Call the banners','召集各军'),say('Your soldiers live in their towns. Open Tab → Army to choose captains and call them to you, or place a rally flag on the map. Press Tab to resume and watch the columns march. Send them home to travel with your party again.','士兵平时驻守家乡。按 Tab → 军队，任命队长、召集各军，或在地图上设置集结点。再按 Tab 继续，观看各路军队行军。遣返军队后可带同伴继续冒险。')],
@@ -95,6 +179,18 @@ export function worldLobby(mode:WorldTrial){
     echoes:[say('Rumors','旅人传闻'),say('Meet a passing witness. Open P to follow the report southwest. Press F at the burned cart and follow the tracks.','听过路人讲述见闻。按 P 追踪西南方的现场，靠近烧毁的车按 F 搜寻，顺着脚印追去。')]
   }
   const [name,tip]=scenes[mode]
+  if(mode==='onslaught')return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD + Space roll · Q ward · R rally · [ swap · ] slow · \\ freeze','WASD + 空格翻滚 · Q 结界 · R 鼓舞 · [ 切换 · ] 慢放 · \\ 暂停')+'</p>'
+  if(mode==='allies')return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('Q ward · R rally, then J to hit an extra foe · [ ] change round · \\ repeat','Q 结界 · R 鼓舞后按 J 多击一名敌人 · [ ] 切换回合 · \\ 重复')+'</p>'
+  if(mode==='gauntlet')return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · Space dodge · [ ] change round · \\ repeat','WASD 移动 · 空格闪避 · [ ] 切换回合 · \\ 重复')+'</p>'
+  if(mode==='skyguard')return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · Space dodge · J attack · E rush','WASD 移动 · 空格闪避 · J 攻击 · E 冲锋')+'</p>'
   const trust=mode==='courier'||mode==='succession'
   const campaign=campaignTrial(mode)
   const choices=campaign ? Object.fromEntries(campaignStarts.map(key=>[key,scenes[key][0]])) : trust

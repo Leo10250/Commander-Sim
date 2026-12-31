@@ -32,6 +32,8 @@ import {wolfNames} from './wolfCrownArt'
 import {strideHeading} from './frontierMotion'
 import {npc} from './npcArt'
 import {rushNames} from './goldrushArt'
+import {cargoAnchor,cargoRibbon} from './cargoArt'
+import {escortCue} from './escort'
 
 // A town keeps its original buildings. Hang the company's colours by
 // the road so the founding story remains readable from the battlefield.
@@ -273,6 +275,18 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   }
   g.save()
   g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  const contract=j.wealth?.princes.merchants.find(w=>w.contract!==undefined)
+  if(contract){
+    const cue=escortCue(contract,v.creatures)
+    const at=visibility(f,0,cue.target)===2&&cargoAnchor(cue,screen(cue.target),screen(h),z)
+    if(at){
+      g.save()
+      g.translate(at.x,at.y)
+      const half=cargoRibbon(g,cue.state,cue.action,reduced?0:f.tick,at.pointer,at.below)
+      g.restore()
+      for(const dy of [-13,13,at.below?-24:24])used.push({x:at.x,y:at.y+dy,half})
+    }
+  }
   if(j.founded)for(const house of j.road?.bells??[]){
     if(visibility(f,0,house)!==2)continue
     const label=bellLabel(f,house,watching)
@@ -361,13 +375,12 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     for(const w of t.wagons)if(w.requested&&w.cargo&&visibility(f,0,w)===2)
       name(w,goodName(w.cargo)+' → '+townName(t.towns[w.to]),'#ffe88e',64)
     for(const w of j.wealth?.princes.merchants??[]){
-      const signed=w.contract!==undefined
-      if((w.wait&&!signed)||visibility(f,0,w)!==2)continue
+      if(w===contract||w.wait||visibility(f,0,w)!==2)continue
       const danger=w.grab||(!w.good&&w.robbed!==undefined&&f.tick-w.robbed<700)
       const title=danger?(w.good?say('Under attack!','商车遇袭！'):say('Stolen cargo!','货物被劫！')):
-        w.name+(signed?say(' · Escort',' · 护送'):w.good&&dist2(h,w)<360**2?' · '+goodName(w.good):'')
-      const height=Math.max(w.tier>=2?76:66,Math.sin(w.dir)<-.85?(w.tier===3?125:85):0)
-      name(w,title,danger?'#ff9581':signed?'#89f5ff':'#ffe298',height)
+        w.name+(w.good&&dist2(h,w)<360**2?' · '+goodName(w.good):'')
+      const height=Math.max((w.tier>=2?76:66)+(w.hiring?21:0),Math.sin(w.dir)<-.85?(w.tier===3?125:85):0)
+      name(w,title,danger?'#ff9581':'#ffe298',height)
     }
     if(j.heart){
       orchardNames(f,name)

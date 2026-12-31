@@ -1,5 +1,5 @@
 import { BLADE_REACH, bladeFan } from '../game/crown'
-import { PARRY, STEP, TILT, dist2, facing, type Frame, type Vec } from '../game/model'
+import { STEP, TILT, dist2, facing, type Frame, type Vec } from '../game/model'
 import { bladeWidth, fanWind, hunterHP, orbit, reflection, type RegaliaView } from '../game/regalia'
 import { visibility } from '../game/vision'
 import { canvas, stamp, type Brush, type Pose } from './art'
@@ -8,6 +8,7 @@ import { enemyHealth } from './enemyHealth'
 import { strideHeading } from './frontierMotion'
 import { say } from './insight'
 import { npc } from './npcArt'
+import { bladeLane } from './swingTell'
 
 const ink = '#15122d', shine = '#ffffda', gold = '#ffcd50'
 const palette = {
@@ -160,14 +161,7 @@ function fan(g: Brush, v: RegaliaView, tick: number, reduced: boolean) {
     g.save()
     g.rotate(facing(q,end))
     if (elapsed < 0) {
-      g.fillStyle = q.returnFire ? '#ff6b163f' : '#ed0f4d22'
-      g.fillRect(0,-bladeWidth,length,bladeWidth*2)
-      g.fillStyle = '#5c1d41b0'
-      g.fillRect(0,-2,length,4)
-      g.fillStyle = q.returnFire ? '#ffaf44' : '#ff9a97'
-      g.fillRect(0,-1,length,2)
-      g.fillStyle = -elapsed*STEP < PARRY ? gold : '#ffeff0'
-      g.fillRect(0,-1.5,length*(1 + elapsed/fanWind(q)),3)
+      bladeLane(g,length,bladeWidth,1+elapsed/fanWind(q),-elapsed*STEP,q.returnFire)
     } else {
       g.globalAlpha = Math.min(1, (24-elapsed)/12)
       const tail = reduced ? 0 : elapsed/24*length

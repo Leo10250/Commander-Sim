@@ -3,6 +3,7 @@ import type { Zone } from '../game/content'
 import { type Brush, rect, stamp } from './art'
 import { say } from './insight'
 import { GIANT_OPEN_TICKS } from '../game/giants'
+import { blastEdge } from './blastTell'
 
 const tau = 2 * Math.PI,
   ink = '#251329',
@@ -19,40 +20,29 @@ function ring(g: Brush, r: number, tone: string, w: number, start = 0, end = tau
   g.stroke()
 }
 
-// This marker uses the exact projected footprint and deadline of the worker's slam.
-// The bright inner sweep reaches the outer teeth at the last safe moment.
+// A huge quake can reach past a full roll. Cracks grow inward between
+// the boulders, leaving the centre open for the hero and shorter warnings.
 export function quakeTell(g: Brush, z: Zone, scale: number, quiet: boolean) {
-  const r = z.radius,
-    t = clamp(1 - z.left / z.total, 0, 1),
-    edge = t > 0.73 ? '#ffea8b' : '#ff8638'
+  const t=clamp(1-z.left/z.total,0,1), r=z.radius
   g.save()
-  g.translate(z.tx, z.ty * TILT)
-  g.scale(1, TILT)
-  ring(g, r, ink, 8 / scale)
-  g.fillStyle = t > 0.73 ? '#ff321942' : '#8f181a36'
-  g.fill()
-  ring(g, r, ember, 4.7 / scale)
-  ring(g, r, edge, 1.7 / scale)
-  ring(g, r - 7, ink + '86', 3 / scale)
-  ring(g, r - 7, bone, 3 / scale, -tau / 4, tau * (t - 0.25))
-  const radius = Math.max(1, t * r)
-  if (!quiet) {
-    ring(g, radius, bone, 1.8 / scale)
-    g.fillStyle = '#ff641c24'
-    g.fill()
-  }
-  for (let j = 0; j < 16; j++) {
-    g.rotate(tau / 16)
-    g.beginPath()
-    g.moveTo(r + 5, -7)
-    g.lineTo(r - (j % 4 ? 10 : 17), 0)
-    g.lineTo(r + 5, 7)
-    g.closePath()
-    g.lineWidth = 2 / scale
-    g.strokeStyle = ink
-    g.stroke()
-    g.fillStyle = j / 16 < t ? bone : ember
-    g.fill()
+  g.translate(z.tx,z.ty*TILT)
+  g.scale(1,TILT)
+  blastEdge(g,0,0,r,t,z.left)
+  const step=Math.max(1.5/scale,r/54)
+  for(let i=0;i<12;i++){
+    g.save()
+    g.rotate(i*tau/12)
+    g.translate(r*.84,0)
+    g.scale(step,step)
+    const lit=z.left<=.3||i%3<t*3
+    stamp(g,['...kkkkk...','..kwwgggk..','.kwggggbrk.','kkgggbbbrkk','kggbbbrrrbk','kkkbbbrkkk.','...kkk.....'],-6,-4,
+      {k:ink,w:lit?'#fffbdc':bone,g:lit?'#ffb053':'#b85d49',b:'#793532',r:'#46182b'})
+    for(let j=4;j<(i%3===0?30:17)*(quiet?1:.54+.46*t);j++){
+      const bend=Math.round(3*Math.sin(j*.6+i))
+      rect(g,ink,-j,bend-1,3,3)
+      rect(g,lit?bone:ember,-j,bend,2,1)
+    }
+    g.restore()
   }
   g.restore()
 }

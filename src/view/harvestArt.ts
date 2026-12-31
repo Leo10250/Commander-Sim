@@ -607,6 +607,87 @@ function target(g:Brush,x:number,y:number,r:number,c:string,t:number,a:number){
   }
   ring(g,x,y,r*(1-t),c,1.5)
 }
+// A probe scan only calls a ship. Reserve the red edge for attacks and
+// actual abduction locks. Each machine leaves its sign on the near rim.
+const machineSigns={
+  lock:['....k....','...kwk...','..kwwwk..','.kwwhwwk.','kwkhhhkwk','..khhhk..','..kwwwk..','..khhhk..','..kkkkk..'],
+  shock:['k..kkk..k','kw.kwk.wk','khkwwwkhk','khkhhhkhk','.khhhhk..','k.kwwk..k','kh.kk..hk','.khhhhhk.','..kkkkk..'],
+  fuse:['..kkkkk..','.kwwwwwk.','kwwwwwwwk','kwkkwkkwk','khkkwkkhk','.khhkhhk.','..kkkkk..','..kwhwk..','..kkkkk..'],
+  scorch:['.....kk..','....khk..','...khhk..','.kkhhkhk.','khhhhwhhk','khhwwwhhk','khhwwwhhk','.khhwhhk.','..kkkkk..'],
+  pulse:['....k....','...kwk...','..kwhwk..','.kwhkhwk.','kwhkwkhwk','.kwhkhwk.','..kwhwk..','...kwk...','....k....'],
+  shot:['...kkk...','..kwwwk..','..kwhhk..','..kwhhk..','..khhhk..','..kwwwk..','..kkkkk..','..h.w.h..','....h....'],
+  reflect:['...k.....','..kwk....','.kwwkkkk.','kwwwwwwwk','.kwhhhhkk','..kwkkkhk','...k..kwk','....kkwhk','....kkkk.'],
+}
+const targets=new Map<string,HTMLCanvasElement>()
+function machineTarget(g:Brush,kind:keyof typeof machineSigns,x:number,y:number,r:number,t:number,hot:boolean){
+  const beat=Math.floor(t*13),key=kind+beat+(hot?'!':'')
+  let art=targets.get(key)
+  if(!art){
+    const b=canvas(81,81),lock=kind==='lock'
+    const accent=lock?fleet.trim:kind==='pulse'?fleet.rim:kind==='reflect'?'#73cdff':'#ff9c37'
+    b.translate(40,40)
+    oval(b,lock?'#96176666':'#ce132e64',0,0,32,32)
+    // A quarter of the timer is present on every side, even when an
+    // incoming walker or the ship itself obscures an entire quadrant.
+    for(const [width,color] of [[5,black],[3,'#e12a33']] as const){
+      for(let i=0;i<48;i++){
+        const a=i*tau/48,d=(i+1)*tau/48
+        const c=width===3&&i%12<beat?(hot?white:accent):color
+        line(b,c,width,32*cos(a),32*sin(a),32*cos(d),32*sin(d))
+      }
+    }
+    for(let i=0;i<4;i++){
+      b.rotate(PI/2)
+      if(lock){
+        // The clamps close inward. The actual escape edge stays fixed.
+        const d=35-Math.floor(beat/3)
+        for(const s of signs){
+          line(b,black,5,d,7*s,d,12*s)
+          line(b,black,5,d,12*s,d-4,16*s)
+          line(b,accent,3,d,7*s,d,12*s)
+          line(b,hot?white:accent,3,d,12*s,d-4,16*s)
+        }
+      }else if(kind==='fuse'||kind==='scorch'||kind==='shock'){
+        for(const s of signs){
+          line(b,black,5,31,4*s,24,0)
+          line(b,hot?white:accent,2,31,4*s,24,0)
+        }
+      }else{
+        rect(b,black,29,-3,8,7)
+        rect(b,hot?white:accent,30,-2,6,5)
+      }
+    }
+    stamp(b,machineSigns[kind],-4,25,{k:black,h:accent,w:white})
+    art=b.canvas
+    targets.set(key,art)
+  }
+  const side=81*r/32
+  g.drawImage(art,x-side/2,y-side*TILT/2,side,side*TILT)
+}
+
+// This beam can be ridden. Show the direction to the ship in the shaft,
+// while the lock on the ground counts down independently of the animation.
+function tractor(g:Brush,x:number,y:number,u:number,v:number,t:number,a:number){
+  const d=Math.hypot(x-u,y-v)
+  g.save()
+  g.translate(u,v)
+  g.rotate(Math.atan2(y-v,x-u))
+  for(let i=0;i<d;i+=3){
+    const h=round(7+(1-i/d)*(6+7*t))
+    rect(g,'#d939ba53',i,-h,3,h*2)
+    for(const s of signs)rect(g,fleet.trim,i,h*s-1,3,2)
+  }
+  for(let j=0;j<3;j++){
+    const at=d*((j/3+a*.14)%1)
+    if(at<16||at>d-13)continue
+    for(const s of signs){
+      line(g,black,5,at-4,s*6,at+2,0)
+      line(g,white,2,at-4,s*6,at+2,0)
+    }
+  }
+  g.restore()
+  discLight(g,x,y,10,fleet.trim)
+}
 function column(g:Brush,x:number,y:number,u:number,v:number,r:number,p:Paint,a:number,locked:boolean){
   const c=locked?p.lamp:p.trim
   const light=g.createLinearGradient(x,y,u,v)
@@ -754,6 +835,14 @@ function pulse(g:Brush,c:Pulse,m:Machine|undefined,v:HarvestView,tick:number,a:n
   const end=to.y*TILT
   const col=c.friendly?royal.lamp:p.trim,warn=c.friendly?mint:red
   if(k==='lift'||k==='lock'){
+    if(k==='lock'&&!c.friendly){
+      if(winding){
+        machineTarget(g,k,to.x,end,r,t,live>=-18)
+        tractor(g,x,h,to.x,end,t,a)
+      }
+      // A successful lock is replaced by the moving lift immediately.
+      return
+    }
     if(k==='lock')target(g,to.x,end,r,warn,t,a)
     const locked=k==='lift'
     column(g,x,h,to.x,end,locked?19:15+r*.4*t,p,a,locked)
@@ -780,6 +869,7 @@ function pulse(g:Brush,c:Pulse,m:Machine|undefined,v:HarvestView,tick:number,a:n
       return
     }
     if(k==='scan'||k==='shot'||k==='reflect'){
+      if(!c.friendly&&k!=='scan')machineTarget(g,k,to.x,end,r,t,live>=-18)
       ray(g,x,h,to.x,end-9,col+'a8',1)
       const d=k==='reflect'?t:sat((t-.42)*1.73)
       const dx=x+(to.x-x)*d,dy=h+(end-9-h)*d
@@ -791,7 +881,9 @@ function pulse(g:Brush,c:Pulse,m:Machine|undefined,v:HarvestView,tick:number,a:n
       }
       return
     }
-    target(g,to.x,end,r,warn,t,a)
+    if(!c.friendly&&(k==='fuse'||k==='scorch'||k==='pulse'||k==='shock'))
+      machineTarget(g,k,to.x,end,r,t,live>=-18)
+    else target(g,to.x,end,r,warn,t,a)
     if(k==='fuse'){
       discLight(g,to.x,end-27,6+5*t+sin(a*3)*3,red)
       for(let j=0;j<6;j++)if(j>=t*6){

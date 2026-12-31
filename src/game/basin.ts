@@ -174,6 +174,8 @@ export class Basin implements BasinView {
   readonly frontier?:Frontier
   readonly journey?:Journey
   kingsford?:import('./ford').Kingsford
+  gauntlet?: BasinView['gauntlet']
+  onslaught?: BasinView['onslaught']
   get ford(){return this.kingsford?.view}
   wandering(s: Side) { return !canBuild(this, s) }
   companion(u: Infantry) { return u.side === 0 && !!this.frontier?.view.comrades?.[u.slot] }
@@ -255,6 +257,8 @@ export class Basin implements BasinView {
     }
     return { teams, worldSeed:this.worldSeed, wilderness:this.ford?undefined:wilderness, empire:this.practice.empire?.report, frontier:this.frontier?.view, journey:this.journey?.view, ford:this.ford,
       sites, buildings, loot, creatures, zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
+      gauntlet:this.gauntlet,
+      onslaught:this.onslaught,
       ...(this.game.outcome!==null && {record:this.record}) }
   }
   readonly reply: [Notice?, Notice?] = []

@@ -1,3 +1,4 @@
+import { rallyArrows } from './supportArt'
 import {
   CAMPS,
   homeSign,
@@ -123,8 +124,13 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
       continue
     const sq = dist2(u, f.growth && !horn ? home : h)
     if (sq > 440 ** 2 || sq < 39 ** 2 || ++shown > 14) continue
+    if(horn){
+      const rise=TYPES[u.kind].major?62:36
+      rallyArrows(g,u.x,u.y*TILT-(rise-8*progress),Math.max(1,1.4/z))
+      continue
+    }
     if (TYPES[u.kind].major) continue
-    if (horn || key === 'charge') tip(u.x, u.y * TILT - (23 - 6 * progress) / z, -Math.PI / 2, 5 / z)
+    if (key === 'charge') tip(u.x, u.y * TILT - (23 - 6 * progress) / z, -Math.PI / 2, 5 / z)
     else if (key === 'follow') {
       const a = Math.atan2((h.y - u.y) * TILT, h.x - u.x)
       tip(u.x + (Math.cos(a) * 12) / z, u.y * TILT + (Math.sin(a) * 12) / z, a, 6 / z)

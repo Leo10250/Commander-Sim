@@ -7,7 +7,7 @@ import {trunk} from './kingsRoad'
 import {wildPlaces} from './wilderness'
 
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
-export const campaignStarts=['invasion','assault','banners','fronts','bloodMoon','rescue','veyr','breach'] as const
+export const campaignStarts=['invasion','assault','banners','fronts','bloodMoon','rescue','veyr','breach','skyguard','gauntlet','allies','onslaught'] as const
 export const campaignTrial=(id:string|null):id is typeof campaignStarts[number]=>campaignStarts.some(k=>k===id)
 export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'|typeof campaignStarts[number]
 export const worldTrial=(id:string|null):id is WorldTrial=>campaignTrial(id)||id==='courier'||id==='succession'||worldStarts.some(k=>k===id)

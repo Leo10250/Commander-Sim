@@ -2,37 +2,30 @@ import type { Weapon } from '../game/content'
 import { CHARGE_PREVIEW, CHARGE_TIME, MOVES, TILT, clamp, type Effect, type Fighter } from '../game/model'
 import { attackShape } from '../game/weapons'
 import type { Brush } from './art'
+import { playerAim } from './playerAim'
 
 type Swing = Effect & { weapon:Weapon; crown?:boolean }
 const paper='#fffbe0', brass='#ffba42', ice='#75ecff', ink='#172341'
 
-// The first half of a press is just a lifted weapon. Gather light at
-// the hand before committing. Leave the full danger shape to the enemy.
+// The first half of a press is just a lifted weapon. The outline lies
+// on the ground while the gathering light stays at hand height.
 export function gather(g:Brush,h:Fighter,crown:boolean,reduced:boolean) {
   const load=h.act==='windup' ? (h.time-CHARGE_PREVIEW)/(CHARGE_TIME-CHARGE_PREVIEW) :
     h.act==='heavy' ? 1+h.time/MOVES.heavy.wind : -1
   if(load<0 || load>=2)return
-  const p=load/2, bow=h.weapon==='bow', spear=h.weapon==='spear'
-  const rim=crown?ice:brass, spec=attackShape(h,'heavy')
+  const p=load/2, bow=h.weapon==='bow'
+  const rim=crown?ice:brass
+  if(!crown){
+    g.save()
+    g.translate(h.x,h.y*TILT)
+    g.scale(1,TILT)
+    g.rotate(h.dir)
+    playerAim(g,h)
+    g.restore()
+  }
   g.save()
   g.translate(h.x,h.y*TILT-8)
   g.scale(1,TILT);g.rotate(h.dir)
-  if(!crown){
-    // Use open brackets and a glint to show the reach. No filling sector.
-    g.globalAlpha=Math.min(.78,.14+p)
-    g.strokeStyle='#fff6bc';g.lineWidth=1.6
-    if(bow || spear){
-      const w=spec.lane||8
-      g.setLineDash([5,9]);g.beginPath();g.moveTo(30,0);g.lineTo(spec.reach,0);g.stroke();g.setLineDash([])
-      for(const sign of [-1,1]){
-        g.beginPath();g.moveTo(spec.reach-9,sign*w);g.lineTo(spec.reach,sign*w);g.lineTo(spec.reach,sign*(w-6));g.stroke()
-      }
-    } else {
-      for(const a of [-spec.arc/2,0,spec.arc/2]){
-        g.beginPath();g.arc(0,0,spec.reach,a-.074,a+.074);g.stroke()
-      }
-    }
-  }
   g.globalAlpha=.28+p*.72
   g.translate(bow?16:5,0)
   for(let i=0;i<7;i++){

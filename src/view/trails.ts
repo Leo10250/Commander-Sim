@@ -18,6 +18,7 @@ import { goodName } from './wealthNames'
 import { itemName } from './treasureText'
 import { campaignGoal, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
+import { escortCue } from './escort'
 
 type Entry = {
   title: string
@@ -139,11 +140,13 @@ function escort(f:Frame):Tale|undefined {
       story:trade+say('. Guard the cart to the gate for pay. The trip can draw guards out of Redwake.',
         '。护送商车抵达城门可获报酬，还可能引出赤帆营的守卫。')+pay}
   }
-  const thief=cart.thief!==undefined && v.creatures.find(m=>m.hp&&m.id===cart.thief)
-  const attacked=!!cart.ambushed || !!cart.grab || !cart.good
-  return {...base, title:attacked ? cart.good?say('Break the ambush','击退伏兵'):say('Recover the cargo','夺回货物'):
-      say('Escort ','护送')+cart.name, place:thief||cart,radius:95,urgent:attacked,
-    hint:attacked?say('3 Charge · 1 Regroup','3 冲锋 · 1 归队'):trade+say(' · Stay close',' · 跟紧商车'),
+  const cue=escortCue(cart,v.creatures)
+  const attacked=cue.state==='attacked'||cue.state==='stolen'
+  return {...base, mark:cue.action,
+    title:attacked ? cart.good?say('Break the ambush','击退伏兵'):say('Recover the cargo','夺回货物'):
+      say('Escort ','护送')+cart.name, place:cue.target,urgent:attacked,
+    hint:attacked?(f.count[0]?say('3 Charge · 1 Regroup','3 冲锋 · 1 归队'):say('J Attack · E Rush','J 攻击 · E 冲锋')):
+      cart.unguarded?(f.count[0]?say('Catch up or send troops','跟上商车或派兵护送'):say('Catch up to the cart','追上商车')):trade+say(' · Stay close',' · 跟紧商车'),
     story:trade+say('. Protect the cart on the road and at the gate. Your party can guard it for you.',
       '。沿途保护商车，直到抵达城门。也可以派队伍代为护送。')}
 }

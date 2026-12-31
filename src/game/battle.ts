@@ -1064,7 +1064,7 @@ export class Battle {
     this.tick++
     this.feed.expire(this.tick)
     if (this.basin) for (const t of this.basin.teams) expireJ(t, this.tick)
-    if (solo) this.bot()
+    if (solo && !this.basin?.gauntlet && !this.basin?.onslaught) this.bot()
     // A contested discovery can be claimed only once. Resolve equal-tick
     // attempts using a shared rotating initiative rather than host order.
     const contested = this.basin && this.seats[0].queue.some(x=>x.discover || x.interact) && this.seats[1].queue.some(x=>x.discover || x.interact)

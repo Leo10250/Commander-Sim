@@ -1,6 +1,6 @@
 import { echoWidth, reflectedFan, type ForgottenView, type God, type Omen, type Shrine } from '../game/forgotten'
 import type { Mob } from '../game/content'
-import { clamp, dist2, PARRY, STEP, TILT, type Frame, type Vec } from '../game/model'
+import { clamp, dist2, STEP, TILT, type Frame, type Vec } from '../game/model'
 import { attackShape } from '../game/weapons'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
@@ -8,6 +8,8 @@ import { canvas, oval, rect, stamp, type Brush } from './art'
 import { sprite } from './basinArt'
 import { drawGod, godSize } from './godFigures'
 import { godColor, godName, relicName } from './godNames'
+import { bladeLane, swingTell } from './swingTell'
+import { blastEdge } from './blastTell'
 
 const {sin,cos,PI,round,abs,min,max}=Math,tau=PI*2
 const ink='#160f2a',deep='#30284e',white='#fffdda',gold='#ffce48',red='#ff583a',ice='#70ffde',violet='#ce6eff'
@@ -229,15 +231,46 @@ function rod(g:Brush,p:Vec,inside:boolean,t:number){
     sparks(g,x,y,38,140,t*.31,14,ice)
   }
 }
-function target(g:Brush,x:number,y:number,r:number,t:number,c:string){
-  pool(g,x,y,r,c+'2e')
-  ring(g,x,y,r,ink+'b6',4)
-  ring(g,x,y,r,c,2)
-  ring(g,x,y,r*(1-t),c+'c7',2)
-  for(let i=0;i<4;i++){
-    const d=i*PI/2+t*PI/3
-    ring(g,x,y,r-4,white,2,(r-4)*TILT,d,d+.49)
+const sigils={
+  thunder:['....kkkkkk','...kwwwwck','..kwwccck.','..kwccck..','.kwcckkkk.',
+    'kwwwwwwck.','kkkkwcsk..','..kwcsk...','..kwsk....','.kwsk.....','.kkk......'],
+  crack:['..kkk..kkk..','.kwck..kcwk.','kwcckkkkccwk','kcskkcckksck',
+    'kskwskkswksk','.kkskkkkskk.','..kskccksk..','...kswwsk...','....kssk....','.....kk.....'],
+  meteor:['..........kk','.......kkkwk','.....kkcrck.','...kkcrrwck.','..kwwwcrsk..',
+    '.kwcccrrsk..','kwcsrcrsk...','kcsrrcsk....','kcsccssk....','.kssssk.....','..kkkk......'],
+  rise:['kkk.kkk.kkk','kwkkkwkkkwk','kwwwwwwwwwk','kssccsccssk','.kcsssscck.',
+    '.ksskccssk.','.kccksskck.','..kkkkkkk..'],
+}
+// Keep the centre open for the fighter. The architect's seven teeth
+// stand where it plans to raise pillars, leaving the exit visible.
+function omenGround(g:Brush,q:Omen,t:number,quiet:boolean){
+  const x=q.to.x,y=q.to.y*TILT,r=q.radius
+  const k=q.kind
+  if(k!=='thunder'&&k!=='rise'&&k!=='crack'&&k!=='meteor')return
+  const glyph=sigils[k],p=quiet ? .5 : t
+  const palette={k:ink,w:white,c:k==='rise'?'#dec08e':godColor[q.god],s:deep,r:red}
+  g.save()
+  g.translate(x,y)
+  g.scale(1,TILT)
+  blastEdge(g,0,0,r,t,q.wind*(1-t)*STEP)
+  g.restore()
+  function icon(dx:number,dy:number){
+    g.save()
+    g.translate(round(x+dx),round(y+dy))
+    const size=clamp(round(r/41),1.5,2)
+    g.scale(size,size)
+    stamp(g,glyph,-Math.floor(glyph[0].length/2),-Math.floor(glyph.length/2),palette)
+    g.restore()
   }
+  if(k==='rise'){
+    const dir=Math.atan2(q.to.y-q.y,q.to.x-q.x)+PI
+    for(let i=-3;i<=3;i++){
+      const d=dir+i*.63,dx=cos(d)*r,dy=sin(d)*r*TILT
+      rect(g,ink,x+dx-6,y+dy-14*p,12,14*p)
+      rect(g,palette.c,x+dx-4,y+dy-14*p,8,14*p)
+      icon(dx,dy-14*p)
+    }
+  }else for(const side of sides)icon(side*r*.62,k==='crack'?0:round((p-.5)*r*.31))
 }
 function scar(g:Brush,x:number,y:number,r:number,t:number){
   pool(g,x,y,r,'#40162e81')
@@ -252,40 +285,65 @@ function scar(g:Brush,x:number,y:number,r:number,t:number){
   sparks(g,x,y,r,56,t*.24,12,gold)
 }
 
-// The eclipse has two lethal bands. The untouched lane between them
-// shares its exact inner and outer radius with the simulation.
+// Two damaging bands with a safe gold road between them. Mask the
+// middle out entirely before colouring it so the red never bleeds in.
+let eclipseMap:HTMLCanvasElement|undefined
+function eclipseFloor(){
+  if(eclipseMap)return eclipseMap
+  const g=canvas(205,205)
+  g.translate(102,102)
+  const disk=(r:number,c:string)=>oval(g,c,0,0,r/3,r/3)
+  disk(301,ink)
+  disk(298,red)
+  disk(293,ink)
+  g.globalCompositeOperation='destination-out'
+  disk(290,ink)
+  g.globalCompositeOperation='source-over'
+  disk(290,'#90082d7a')
+  disk(198,ink)
+  disk(195,gold)
+  disk(192,white)
+  g.globalCompositeOperation='destination-out'
+  disk(189,ink)
+  g.globalCompositeOperation='source-over'
+  disk(189,'#ffdb633d')
+  disk(117,white)
+  disk(114,gold)
+  disk(111,ink)
+  g.globalCompositeOperation='destination-out'
+  disk(108,ink)
+  g.globalCompositeOperation='source-over'
+  disk(108,'#90082d7a')
+  return eclipseMap=g.canvas
+}
+const towardLight=['kck......','kwckk....','kwwwckk..','.kkgwwckk','...kkgwwk','.kkgwwckk','kwwwckk..','kwckk....','kck......']
 function eclipse(g:Brush,q:Omen,t:number,a:number,live:boolean){
   const x=q.x,y=q.y*TILT,r=q.radius
-  g.save();g.translate(x,y);g.scale(1,TILT)
-  const veil=g.createRadialGradient(0,0,0,0,0,r*1.7)
-  veil.addColorStop(0,'#2b0b3399')
-  veil.addColorStop(106/(r*1.7),'#6106327b')
-  veil.addColorStop(117/(r*1.7),'#ffc41924')
-  veil.addColorStop(191/(r*1.7),'#ffc41924')
-  veil.addColorStop(201/(r*1.7),'#6106327b')
-  veil.addColorStop(.64,'#1709318b');veil.addColorStop(1,'#1b0a3400')
-  g.fillStyle=veil;g.fillRect(-2*r,-2*r,4*r,4*r)
-  for(const edge of [113,195]){
-    ring(g,0,0,edge,ink,6,edge)
-    ring(g,0,0,edge,gold,4,edge)
-    ring(g,0,0,edge,white,1,edge)
-  }
-  ring(g,0,0,r,red,3,r)
-  for(let i=0;i<20;i++){
-    const d=i*tau/20+a*.067
-    for(const side of sides){
-      const b=154+side*47
-      ray(g,cos(d)*b,sin(d)*b,cos(d)*(b+side*8),sin(d)*(b+side*8),gold,2)
-    }
-    if(i%2)jewel(g,cos(d)*154,sin(d)*154,4,gold)
-    else ring(g,0,0,154,white+'ad',2,154,d-.05,d+.05)
-  }
-  for(const d of [113*t,r-(r-195)*t])ring(g,0,0,d,live?white:'#ff6846',live?8:3,d)
-  g.restore()
   if(live){
+    for(const d of [113*t,r-(r-195)*t])ring(g,x,y,d,white,8)
     burst(g,x,y,r,t,gold,56)
     return
   }
+  g.save();g.translate(x,y);g.scale(1,TILT)
+  g.drawImage(eclipseFloor(),-307.5,-307.5,615,615)
+  const hue=q.wind*(1-t)*STEP<.3?white:gold
+  for(let i=0;i<48;i++){
+    const d=i*tau/48
+    const lit=i%12<t*12
+    for(const dist of [103,205,287]){
+      const u=cos(d)*dist,v=sin(d)*dist
+      rect(g,ink,u-4,v-4,9,9)
+      rect(g,lit?hue:red,u-2,v-2,5,5)
+    }
+    if(i%6)continue
+    jewel(g,cos(d)*154,sin(d)*154,6,gold)
+    for(const side of sides){
+      g.save();g.rotate(d);g.translate(side<0?221:87,0);g.scale(side*2,2)
+      stamp(g,towardLight,-5,-4,{k:ink,w:white,c:gold,g:red})
+      g.restore()
+    }
+  }
+  g.restore()
   for(let i=0;i<24;i++){
     const d=i*2.4,radius=i%2?63:255,h=16+(i%4)*13
     const u=x+cos(d)*radius,v=y+sin(d)*radius*TILT
@@ -309,13 +367,16 @@ function glassSword(g:Brush,x:number,y:number,a:number,c:string){
   ],-8,-4,{'#':ink,g:c,c:white,w:'#fff',h:gold})
   g.restore()
 }
-function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
+function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:boolean){
   const shape=attackShape({weapon:q.weapon,back:0},q.move??'light',q.style)
   const x=q.x,y=q.y*TILT,d=q.dir??0,c=q.ally?ice:godColor.mirror
   const color=q.ally?ice:red
+  const left=q.wind*(1-t)*STEP
   g.save()
   g.translate(x,y);g.scale(1,TILT);g.rotate(d)
-  if(shape.lane){
+  if(!live&&!q.ally){
+    swingTell(g,shape,q.move??'light',t,left,quiet,q.weapon,true)
+  }else if(shape.lane){
     const l=shape.lane
     rect(g,color+'43',0,-l,shape.reach,l*2)
     for(const s of sides)ray(g,0,l*s,shape.reach,l*s,color,2)
@@ -345,13 +406,13 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
     const dx=end.x-x,dy=end.y-q.y,l=Math.hypot(dx,dy),w=echoWidth(q)
     g.save()
     g.translate(x,y);g.scale(1,TILT);g.rotate(Math.atan2(dy,dx))
-    if(!live){
+    if(!live&&!q.ally){
+      bladeLane(g,l,w,t,left)
+    }else if(!live){
       rect(g,color+'1c',0,-w,l,w*2)
       ray(g,0,0,l,0,color,1.6)
-      const flash=!q.ally && q.wind*(1-t)*STEP<PARRY
-      ray(g,0,0,l*t,0,flash?gold:white,flash?4:2)
+      ray(g,0,0,l*t,0,white,2)
       glassSword(g,38+t*11,0,PI,c)
-      if(flash)star(g,l,0,5,gold)
     }else{
       const p=l*(1-(1-t)**5)
       ray(g,p*t*t,0,p,0,c+'87',16)
@@ -371,7 +432,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number){
   g.restore()
 }
 
-function meteor(g:Brush,x:number,y:number,r:number,t:number,c:string,ally:boolean){
+function meteor(g:Brush,x:number,y:number,t:number,c:string,ally:boolean){
   const p=x+166*(1-t),b=y-328*(1-t),flame=ally?ice:'#ff602f'
   // The horn can mark ten targets at once. Small landing runes leave the
   // ground readable. Only hostile comets paint a full danger circle.
@@ -381,7 +442,7 @@ function meteor(g:Brush,x:number,y:number,r:number,t:number,c:string,ally:boolea
       ring(g,x,y,29,ice,2,21,d,d+.81)
     }
     star(g,x,y,4,gold)
-  }else target(g,x,y,r,t,red)
+  }
   pool(g,x,y,16,ink+'61',6)
   ray(g,p,b,p+47,b-94,flame+'83',10)
   ray(g,p,b,p+62,b-124,white,2)
@@ -482,13 +543,13 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
   if(elapsed<0||age>q.live)return
   const live=age>=0,t=live?sat(age/max(1,q.live)):sat(elapsed/q.wind)
   const x=q.x,y=q.y*TILT,u=q.to.x,v=q.to.y*TILT,r=q.radius
-  const k=q.god,c=godColor[k],a=phase+q.at%19,warn=q.ally?ice:red
+  const k=q.god,c=godColor[k],a=phase+q.at%19
   g.save()
   if(live)g.globalAlpha*=min(1,(1-t)*4)
   switch(q.kind){
     case 'guide': guide(g,f.heroes[0],q.to,k,a);break
     case 'echo':
-      mirrorStrike(g,q,t,live,a)
+      mirrorStrike(g,q,t,live,a,quiet)
       break
     case 'eclipse':
       eclipse(g,q,t,a,live)
@@ -537,21 +598,14 @@ function omen(g:Brush,q:Omen,f:Frame,phase:number,quiet:boolean){
     case 'meteor':
     case 'thunder':
       if(!live){
-        if(q.kind==='meteor')meteor(g,u,v,r,t,q.ally?white:gold,q.ally)
-        else target(g,u,v,r,t,warn)
+        if(!q.ally)omenGround(g,q,t,quiet)
+        if(q.kind==='meteor')meteor(g,u,v,quiet ? .68 : t,q.ally?white:gold,q.ally)
         if(q.kind==='thunder'){
-          const h=190-110*t
+          const h=quiet?120:190-110*t
           glow(g,u,v-h,31+t*17,c)
           halo(g,u,v-h,15+9*t,a,c)
           ray(g,u,v,u,v-h,c+'96',2)
           for(const i of sides)bolt(g,u+i*57,v-h-29,u,v-h,a+i,c,3)
-        }else if(q.kind==='rise'){
-          const dir=Math.atan2(q.to.y-q.y,q.to.x-q.x)+PI
-          for(let i=-3;i<=3;i++){
-            const d=dir+i*.63,p=u+cos(d)*r,b=v+sin(d)*r*TILT
-            jewel(g,p,b,5,red)
-            rect(g,c,p-1,b-16*t,3,12*t)
-          }
         }else if(q.kind==='crack')ray(g,x,y-61,u,v,red+'ad',3)
         break
       }

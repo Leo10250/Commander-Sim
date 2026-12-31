@@ -5,7 +5,7 @@ import { ReleaseCursor, shotStyle } from '../src/view/releaseFeed'
 import { ReleaseLayer, shotLine, coveredEndpoint } from '../src/view/releaseArt'
 import { weaponFocus } from '../src/view/feedback'
 import { commitment, boundPose } from '../src/view/releaseAim'
-import { escapeCue } from '../src/view/majorFX'
+import { escapeCue } from '../src/view/attackCue'
 import type { Brush } from '../src/view/art'
 import { field } from './fixture'
 
@@ -194,7 +194,7 @@ test('a hostile player shell warns through commitment and only suggests a legal 
       player: true,
     },
   ]
-  assert.match(escapeCue(f, 0), /Space|空格/)
+  assert.equal(escapeCue(f, 0)?.ready, true)
   v.zones.push({
     x,
     y,
@@ -209,18 +209,18 @@ test('a hostile player shell warns through commitment and only suggests a legal 
     owner: 0,
     player: true,
   })
-  assert.match(escapeCue(f, 0), /locked|暂无法闪避/)
-  assert.doesNotMatch(escapeCue(f, 0), /Space|空格/)
+  assert.match(escapeCue(f, 0)!.name, /locked|暂无法闪避/)
+  assert.equal(escapeCue(f, 0)?.ready, false)
   v.zones.pop()
   hero.stun = 0.24
-  assert.doesNotMatch(escapeCue(f, 0), /Space|空格/)
+  assert.equal(escapeCue(f, 0)?.ready, false)
   hero.stun = undefined
   hero.act = 'light'
   hero.time = 0.15
   hero.wind = 0.28
-  assert.match(escapeCue(f, 0), /Space|空格/)
+  assert.equal(escapeCue(f, 0)?.ready, true)
   hero.x += 74
-  assert.equal(escapeCue(f, 0), '')
+  assert.equal(escapeCue(f, 0), undefined)
 })
 
 test('the navigation arrow yields to weapons but distant enemy shots leave it alone', () => {
