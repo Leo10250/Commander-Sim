@@ -19,6 +19,7 @@ import { uniform } from './regalia'
 import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
+import { ammoWagon, drawSkadiOrders } from './skadiArt'
 import { drawWild, market } from './passWildArt'
 import { passGearFX } from './passGearArt'
 import { crownEffects } from './crown'
@@ -499,6 +500,9 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   const wind=p.warnings.find(w=>!w.source&&w.kind!=='tower'&&w.kind!=='ballista')
   const boss=()=>at(b,g=>master(g,b,wind?(p.tick-wind.at)/(wind.impact-wind.at):0,t))
   const machine=s?.engine
+  const train=s?.command?.train
+  let cart=train?.phase==='moving'&&visible(train)?train:undefined
+  const drawCart=(u:PassActor)=>at(u,g=>ammoWagon(g,u,t))
   const drawEngine=()=>{
     if(!machine?.hp)return
     at(machine,g=>engine(g,machine,t))
@@ -509,10 +513,13 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   for(const u of crowd){
     if(!placed&&u.y>b.y){boss();placed=true}
     if(rolling&&u.y>machine!.y){drawEngine();rolling=false}
+    if(cart&&u.y>cart.y){drawCart(cart);cart=undefined}
     figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,hideHero?undefined:p.hero)
   }
   if(!placed)boss()
   if(rolling)drawEngine()
+  if(cart)drawCart(cart)
+  if(s?.command)drawSkadiOrders(g,p)
   for(const u of crowd)if('slot' in u&&u.name)companion(g,u)
   for(const u of crowd)if('marshal' in u&&u.marshal){
     const x=Math.round(u.x),y=Math.round(u.y)-70

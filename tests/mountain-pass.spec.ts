@@ -1,5 +1,25 @@
 import { expect, test } from '@playwright/test'
 
+test('Skadi’s first order shows a real split at the gate and a ferry alternative',async({page})=>{
+  const errors:string[]=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.goto('/?world=skadi')
+  await page.locator('[data-act=start]').first().click()
+  await expect(page.locator('#road-use')).toContainText('Mountain Pass')
+  await page.keyboard.press('f')
+  await expect(page.locator('.pass-card')).toContainText('A Worthy Adversary')
+  await page.keyboard.press('1')
+  await expect(page.locator('.skadi-order')).toContainText('hold the bridge')
+  await expect(page.locator('#field')).toHaveCSS('cursor',/22 22, crosshair/)
+  await page.locator('.skadi-status').click()
+  await expect(page.locator('.skadi-report')).toContainText('Gate 108 · Deployed 12 · Lost 0')
+  await page.locator('[data-pass="track/ferry"]').click()
+  await expect(page.locator('.pass-goal')).toContainText('Rope ferry')
+  await page.keyboard.press('m')
+  await expect(page.locator('.skadi-report')).toContainText('hold the bridge')
+  expect(errors).toEqual([])
+})
+
 test('Beneath the Mountain keeps the fighter strip, separates orders and resumes on both fronts',async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))

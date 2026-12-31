@@ -8,7 +8,9 @@ import { hallName } from './stewardText'
 import { miniFigure } from './basinArt'
 import { icon } from './icons'
 import { mail, onDuty, returnMail } from './passMail'
-import { HOST, MILITIA } from '../game/passSiege'
+import { MILITIA } from '../game/passSiege'
+import { hostCount } from '../game/skadi'
+import { skadiReport } from './skadiOrders'
 import { SITES, type PassBattle } from '../game/passBattle'
 import { canVisit, trailNearby } from '../game/passExplore'
 import { description, fieldNotes, person, trailName } from './passDiscover'
@@ -40,10 +42,11 @@ function depart(f:Frame,s:MountainPass){
       (captain?' · '+captain:'')+(t.danger?say(' · Under attack',' · 遭到袭击'):'')
   })
   const letters=!s.letters?.length&&s.before!.some(r=>!towns[r.town].danger)
-  return card(s.atMine?foundryName():s.foothold?say('The Frozen Citadel','冰封要塞'):
+  return card(s.atBeacon?say('A Worthy Adversary','棋逢对手'):s.atMine?foundryName():s.foothold?say('The Frozen Citadel','冰封要塞'):
     s.scouting?say('A Land Worth Exploring','自由探索山隘'):
     letters&&s.before!.filter(q=>q.captain).length>1?say('The Kingdom Behind You','身后的王国'):say('The Liberation of Frosthaven','解放霜港村'),
-    '<p>'+(s.atMine?say('Frosthaven is free. Your ram is waiting at Ember Mine. Press F by the mine to choose a captain and explore below.','霜港村已经解放。攻城锤正在余烬矿场等候。到矿口按 F 选择队长，探索地下。'):
+    '<p>'+(s.atBeacon?say('Skadi saw the beacon. Meet her riders at the bridge or take the ferry south. Every guard you defeat here is one less at the citadel. Press M to see her orders.','烽火惊动了斯卡蒂。去大桥迎击狼骑，或从南边渡河。在这里击败一名守军，攻城时就少一名。按 M 查看她的军令。'):
+      s.atMine?say('Frosthaven is free. Your ram is waiting at Ember Mine. Press F by the mine to choose a captain and explore below.','霜港村已经解放。攻城锤正在余烬矿场等候。到矿口按 F 选择队长，探索地下。'):
       s.foothold?.works?.plan?say('Your previous siege plan stands. Review it with M in Frosthaven.','继续执行上次的攻城计划。在霜港村按 M 查看或修改。'):
       s.foothold?say('Regroup in liberated Frosthaven. Speak to Tova with F to muster the village militia and plan your siege.','部队将在解放的霜港村集结。按 F 与托瓦交谈，召集民兵，准备攻城。'):
       s.scouting?say('The smiths of Frosthaven are prisoners across the river. The beacon road leads northeast. Follow it or strike out on your own. M opens your map and field notes.','霜港村的铁匠被关在河对岸。烽火大道通往东北，也可以自行探路。按 M 查看地图和笔记。'):
@@ -131,10 +134,10 @@ function plans(p:PassBattle,council=false){
     (s.mine?'':choice('ram','1',s.engine?say('Reinforce armor','加固护甲'):say('Build the Ember ram','打造余烬攻城锤'),
       say('Ember Mine · −25% damage from soldiers. Explore the foundry below.','余烬矿场 · 敌兵伤害降低 25%。可深入地下熔炉。')+(!s.engine&&council?say(' The ram smashes the gate.','攻城锤能撞破城门。'):''),miniFigure('ram')))+
     (s.ridge?'':choice('mortar','2',s.engine?say('Silence the towers','压制敌塔'):say('Build the Skyfire mortar','打造天火臼炮'),
-      say('Signal Ridge · Silence the towers and weaken Skadi’s volleys.','烽火岭 · 压制敌塔，削弱斯卡蒂的齐射。')+(!s.engine&&council?say(' Bombard the ranks from safety.','从远处炮击敌军。'):''),miniFigure('catapult')))+
+      (s.command?.train?.phase==='destroyed'?say('Signal Ridge · Silence both towers.','烽火岭 · 压制双塔。'):say('Signal Ridge · Silence the towers and weaken Skadi’s volleys.','烽火岭 · 压制敌塔，削弱斯卡蒂的齐射。'))+(!s.engine&&council?say(' Bombard the ranks from safety.','从远处炮击敌军。'):''),miniFigure('catapult')))+
     choice('assault','3',say('March to the muster field','前往集结地'),s.engine?say('Lead your engine north. Sound the charge with F.','带攻城器械北上，按 F 吹响号角。'):
       say('Skip preparations. Your soldiers must break the gate.','直接出征。靠士兵攻破城门。'),miniFigure('shield'))+
-    (extras?choice('sally','4',say('Ring the bell · Optional','敲响警钟 · 可选'),say('Defend the village now to halve tower fire.','立即迎战，守住村庄可使敌塔射速减半。'),miniFigure('archer')):'')+
+    (extras?choice('sally','4',say('Ring the bell · Optional','敲响警钟 · 可选'),s.command?say('Lure 22 guards here. Defeat them to halve tower fire.','引来 22 名守军。击败他们，敌塔射速减半。'):say('Defend the village now to halve tower fire.','立即迎战，守住村庄可使敌塔射速减半。'),miniFigure('archer')):'')+
     (supply?choice('supplyRoad',extras?'5':'4',p.explore?.road?say('Stop tracking supplies','取消追踪补给线'):say('Open the supply road','开通补给线'),
       say('Recover the road for aid from home. Your siege plan stays in place.','夺回补给线，获得家乡援助。现有攻城计划不变。')):'')+'</div>'
   return '<div class="pass-options siege-plans">'+summary+(current?items.replace('data-pass="'+current+'"','aria-current="true" data-pass="'+current+'"'):items)
@@ -211,7 +214,7 @@ export function passCard(f:Frame,s:MountainPass){
       choice('road','1',say('Storm the bridge','强攻大桥'),say('Take the road east. Draw fire away from your soldiers.','向东沿路前进，引开敌方弩炮。'),miniFigure('shield'))+
       choice('north','2',say('Flank across the ice','冰面包抄'),say('Find the ward in the ruins. Cross the ice and strike the ballista from behind.','在遗迹找到冰盾，过冰面绕后攻击弩炮。'),miniFigure('archer'))+
       (e&&(e.hints.ferry||e.seen.ferry)?choice('track/ferry','3',e.track==='ferry'?say('Stop tracking ferry','取消追踪渡口'):say('Find the rope ferry','寻找绳渡口'),say('Follow the lanterns. The ferry carries troops but no supply wagons.','跟随灯笼前进。渡船可运送士兵，补给车无法通过。')):'')+'</div>':''
-    return card(say('Mountain pass','山隘'),'<canvas class="trail-map" width="1080" height="702"></canvas>'+
+    return card(say('Mountain pass','山隘'),'<div><canvas class="trail-map" width="1080" height="702"></canvas>'+skadiReport(p)+'</div>'+
       '<p class="pass-caption">'+say('White · You　 Gold · Objective　 Green · Friendly','白色 · 你　 金色 · 目标　 绿色 · 友方')+
       (e?say('　? · Rumor','　? · 传闻'):'')+'</p>'+options+
       (siege?.started!==undefined?'<p><b>'+say('Citadel gate','要塞大门')+' · '+Math.ceil(100*siege.gate.hp/siege.gate.max)+'%</b><br>'+
@@ -227,12 +230,14 @@ export function passCard(f:Frame,s:MountainPass){
     const p=s.expedition!
     if(p.siege&&p.siege.started===undefined){
       const n=p.troops.filter(u=>u.hp&&!u.local).length
+      const defenders=hostCount(p).alive
       return card(say('Siege council · Frosthaven','攻城议会 · 霜港村'),
         '<p>'+(p.siege.ember?say('“You brought the fire back. Use it against Skadi and the gate.” — Tova','“你带回了火种。用它击败斯卡蒂，攻破大门。” —— 托瓦'):
           say('“Skadi commands the gate. Take her down and Forgeheart will wake. I can build one engine for you.” — Tova','“斯卡蒂镇守大门。击败她就能唤醒熔炉之心。我可以为你造一台攻城器械。” —— 托瓦'))+'</p>'+
         '<div class="pass-insight">'+icon('hold')+'<span><b>'+n+say(' troops + ',' 人 + ')+(p.siege.heart?p.troops.filter(u=>u.local&&u.hp).length:MILITIA)+say(' militia',' 民兵')+'</b>　'+
-        say('against Skadi and '+HOST+' defenders','对阵斯卡蒂和 '+HOST+' 名守军')+'<br>'+
+        say('against Skadi and '+defenders+' defenders','对阵斯卡蒂和 '+defenders+' 名守军')+'<br>'+
         say('Militia fight in the pass and stay here when you go home.','民兵会在山隘中并肩作战，战后留守霜港村。')+'</span></div>'+
+        (p.siege.command?.train?.phase==='moving'?'<p class="pass-caption">'+say('Skadi’s arrow wagon is heading north. Destroy it to stop her volleys.','斯卡蒂的箭车正向北行进。摧毁它可阻止齐射。')+'</p>':'')+
         plans(p,true),choice('resume','Esc',say('Leave','离开'))+'<small>'+say('First site secured builds the engine. M changes your route.','首个夺取的据点决定器械。按 M 改变路线。')+'</small>')
     }
     const available=!p.sally&&p.towers.every(q=>q.hp)
@@ -270,6 +275,8 @@ export function passCard(f:Frame,s:MountainPass){
       '<p>'+days+'　'+log.returned+'/'+log.took+say(' soldiers returned',' 士兵归来')+'</p>'+
       (log.siege?'<p class="pass-caption">'+log.siege.survivors+'/'+log.siege.locals+say(' militia survived and stayed in Frosthaven.',' 名民兵幸存，留守霜港村。')+
         (log.siege.built&&!won?say(' Your secured sites will supply the next siege.','已夺取的据点会支援下次攻城。'):'')+'</p>':'')+
+      (log.siege?.valleyLosses!==undefined?'<p class="pass-caption">'+say('Skadi lost '+log.siege.valleyLosses+' guards before the siege.','攻城前，斯卡蒂损失了 '+log.siege.valleyLosses+' 名守军。')+
+        (log.siege.intercepted?say(' Your ambush stopped her volleys.','你截下了箭车，阻止了齐射。'):'')+'</p>':'')+
       (log.aid?'<p class="pass-caption">'+townName(towns[log.aid.town])+say(' sent ',' 派出 ')+log.aid.count+say(' reinforcements',' 名援军')+
         (log.aid.treated?say(' · Medicine restored ',' · 药品恢复 ')+log.aid.treated+' HP':'')+'</p>':'')+
       (v?'<div class="pass-insight">'+miniFigure(v.kind)+'<span><b>'+v.name+'</b> · '+say('Veteran of the pass','山隘老兵')+

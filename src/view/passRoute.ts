@@ -5,6 +5,7 @@ import { passGoal } from '../game/passBattle'
 import { dist2, type Vec } from '../game/model'
 import { say } from '../i18n'
 import { trailName } from './passDiscover'
+import { orderIcon, skadiMarkers } from './skadiArt'
 import { drawPassGround, siegeRoads, siegeSites, wildRoads } from './passTerrain'
 import { canvas, random, type Brush } from './art'
 
@@ -197,6 +198,36 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
       }
     }else road([s.bridge,s.pen,s.village,s.west,s.boss,s.east,s.village],'#f6dcc5')
   }
+  // An announced order remains actionable on the unexplored part of the
+  // chart. Only the detached soldiers reveal themselves, never the garrison.
+  const labels:{x:number;y:number;half:number}[]=[]
+  const orders=skadiMarkers(p)
+  for(const {at,color,route} of orders){
+    const path=[at,...route]
+    road(path,color)
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i]
+      if(dist2(a,b)*z*z<(large?51:16)**2)continue
+      const x=(a.x+b.x)*z/2,y=(a.y+b.y)*z/2
+      if(large)labels.push({x,y,half:12})
+      g.save()
+      g.translate(x,y)
+      g.rotate(Math.atan2(b.y-a.y,b.x-a.x))
+      if(large)g.scale(2.4,2.4)
+      g.beginPath()
+      g.moveTo(-3,-4)
+      g.lineTo(5,0)
+      g.lineTo(-3,4)
+      g.lineTo(-1,0)
+      g.closePath()
+      g.strokeStyle=ink
+      g.lineWidth=2
+      g.stroke()
+      g.fillStyle=color
+      g.fill()
+      g.restore()
+    }
+  }
   const point=(v:Vec,c:string,r:number)=>{
     const x=Math.round(v.x*z),y=Math.round(v.y*z)
     g.fillStyle=ink
@@ -213,14 +244,14 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
   // detached group on Hold. Draw stationary labels on top of the ranks.
   for(const u of p.foes)if(u.hp){
     const visible=e?(u.pack?e.seen.lake:u.site==='gate'?intel:e.seen[u.site]):u.sortie||battle&&u.x>RIVER.x+RIVER.half
-    if(visible)point(u,hostile,large?3:1)
+    if(visible||u.detached)point(u,hostile,large?3:1)
   }
   if(e||!large||battle)for(const u of p.troops)if(u.hp)point(u,u.local?mint:ally,large?3:1)
-  const labels:{x:number;y:number;half:number}[]=[]
   const marks=e?places:sites
   if(large){
     for(const v of [p.hero,marshal,machine,p.village?INFIRMARY:undefined,p.support,...marks.filter(known).map(k=>location[k])])if(v)
       labels.push({x:v.x*z,y:v.y*z,half:17})
+    for(const {at} of orders)labels.push({x:at.x*z,y:at.y*z,half:17})
   }
   const dockLabel=track==='landing'||!known('ferry')?'landing':'ferry'
   for(const k of marks){
@@ -240,11 +271,15 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(!large||(k==='ferry'||k==='landing')&&k!==dockLabel)continue
     const stairs=k==='mine'&&p.siege?.mine&&!p.siege.ember&&p.siege.started===undefined
     const line=(rumor?'?  ':'')+(stairs?say('Foundry stairs','地下熔炉入口'):pursuit?say('Skadi','斯卡蒂'):isTrail(k)?trailName(k):siteName(k))
+    caption(q,line,color,tags[k],k===highlight)
+  }
+  function caption(q:Vec,line:string,color:string,offset:[number,number]=[0,-34],focus=false){
     g.font='800 23px Barlow,sans-serif'
     const half=Math.ceil(g.measureText(line).width/2+10)
     // Keep the hero and named combatants legible even directly underneath
     // a landmark caption. This is only evaluated on the paused chart.
-    const options=[tags[k]??[0,-34],[0,-37],[0,52],[-half-26,7],[half+26,7],[0,-79],[0,94]]
+    const options=[offset,[0,-37],[0,52],[-half-26,7],[half+26,7],[0,-79],[0,94],
+      [-half-26,-42],[half+26,-42],[-half-26,56],[half+26,56],[0,-125],[0,139]]
     const boxes=options.map(([dx,dy])=>({
       x:Math.max(half+6,Math.min(w-half-6,q.x*z+dx)),y:q.y*z+dy-7,half,
     }))
@@ -260,10 +295,10 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
       g.lineWidth=2
       g.stroke()
     }
-    g.fillStyle=k===highlight?gold:ink
+    g.fillStyle=focus?gold:ink
     g.fillRect(Math.round(x-half),Math.round(y-16),2*half,32)
     g.textAlign='center'
-    g.fillStyle=k===highlight?ink:color
+    g.fillStyle=focus?ink:color
     g.fillText(line,x,y+7)
   }
   if(p.village)point(INFIRMARY,'#84ff9b',large?5:2)
@@ -307,6 +342,14 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     }
     if(machine?.hp)diamond(machine.x*z,machine.y*z,engine)
     if(marshal)diamond(marshal.x*z,marshal.y*z,skadi)
+  }
+  for(const {at,line,color,wagon,route} of orders){
+    if(large)caption(at,line,color,[0,route[0]?.y>at.y?-40:54])
+    g.save()
+    g.translate(Math.round(at.x*z),Math.round(at.y*z))
+    if(large)g.scale(2,2)
+    orderIcon(g,0,0,!!wagon)
+    g.restore()
   }
   g.save()
   g.translate(Math.round(p.hero.x*z),Math.round(p.hero.y*z))

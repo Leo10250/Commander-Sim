@@ -8,6 +8,7 @@ import {wield} from './treasureArt'
 import {cargoRibbon} from './cargoArt'
 import {draftHorse,shaft,wagon} from './frontierPeople'
 import {masterPortrait} from './passArt'
+import {drawSkadiPortrait} from './skadiArt'
 import {drawPassForge,pine as snowPine} from './passTerrain'
 
 const covers=new Map<WorldTrial,string>()
@@ -65,7 +66,18 @@ function scene(mode:WorldTrial){
       g.restore()
     }
     g.save()
-    if(mode==='beneath'){
+    if(mode==='skadi'){
+      for(const [x,y] of [[339,75],[325,85],[226,77],[201,85]]){
+        g.save()
+        g.translate(x,y)
+        g.scale(1.4,1.4)
+        sprite(g,'wolfRider',1,'walk',false,false,2)
+        g.restore()
+      }
+      g.translate(314,4)
+      g.scale(-1.34,1.34)
+      drawSkadiPortrait(g)
+    }else if(mode==='beneath'){
       g.translate(226,13)
       g.scale(4,4)
       stamp(g,[
@@ -293,6 +305,7 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    skadi:[say('A Worthy Adversary','棋逢对手'),say('Press F → 1 to start at the beacon. Skadi is sending riders to the bridge. Press M to follow their march. Fight them here or slip across by ferry.','按 F → 1 从烽火台出发。斯卡蒂正派狼骑赶往大桥。按 M 查看行军路线，迎击狼骑或从南边渡河。')],
     beneath:[say('Beneath the Mountain','群山之下'),say('Press F → 1 at the pass to join Aldric and Mara at Ember Mine. Press F again to choose who guards the entrance while you explore below. Tab opens Command on either side.','在山门按 F → 1 与奥尔德里克和玛拉前往余烬矿场。再按 F 决定谁率军守住矿口，谁陪你深入地下。地上地下都可以按 Tab 指挥。')],
     explore:[say('A Land Worth Exploring','自由探索山隘'),say('At the gate press F → 1 to lead your troops into the pass. Watch for landmarks beyond the road. If one catches your eye, take a detour. Press M to check your map.','在山门按 F → 1 率军进入山隘。留意大路两旁的地标，看见好奇的地方就去探一探。按 M 查看地图。')],
     letters:[say('The Kingdom Behind You','身后的王国'),say('At the gate press F → 1 to leave Aldric in Ashwick and Mara in Redwake. Lead your soldiers into the pass. Press L to read how your captains handled trouble back home.','在山门按 F → 1，让奥尔德里克留守灰木村，玛拉留守赤帆营。率军越过山隘，按 L 读家书，看看两位队长如何应对家乡的难题。')],

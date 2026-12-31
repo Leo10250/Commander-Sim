@@ -48,7 +48,13 @@ export class PassMotion {
       })
       const hero=track(p.hero,previous.hero)
       const boss=track(p.boss,previous.boss)
-      if(this.moving.length)this.view={...p,hero,boss,troops,foes}
+      let siege=p.siege
+      const command=siege?.command
+      if(siege&&command?.train?.phase==='moving'){
+        const train=track(command.train,previous.siege?.command?.train)
+        if(train!==command.train)siege={...siege,command:{...command,train}}
+      }
+      if(this.moving.length)this.view={...p,hero,boss,troops,foes,siege}
     }
     if(!this.view)return p
     const alpha=clamp((now-this.started)/this.duration,0,1)

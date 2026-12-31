@@ -8,7 +8,7 @@ import { SITES } from './passRegion'
 import { configureLeader, restoreLeader } from './passSkills'
 import { mountGear, restoreGear } from './passGear'
 import { advanceDepth, ascend, below, canDescend, descend, resolveWatch, type Descent, type WatchOrder } from './foundry'
-import { citadel, muster, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
+import { citadel, muster, musterHost, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
 import { advanceRelief, useDressings } from './passRelief'
 import { explorePass, present, trailNearby, trails, visitTrail, type FieldBook, type Trail } from './passExplore'
 import { advanceLetters, finishLetters, LETTER_REACH, type HomeDuty, type HomeLetter } from './passLetters'
@@ -35,12 +35,12 @@ export type TravelLog={
   outcome:'won'|'lost'|'retreat';took:number;returned:number;village:boolean
   veteran?:{name:string;kind:Kind;kills:number}
   aid?:{town:number;count:number;treated?:number}
-  siege?:{locals:number;survivors:number;heart:number;built?:'ram'|'mortar'}
+  siege?:{locals:number;survivors:number;heart:number;built?:'ram'|'mortar';valleyLosses?:number;intercepted?:boolean}
 }
 export type MountainPass={
   gate:Vec;revealed:number;invited?:true
   panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'
-  depth?:Descent; atMine?:true
+  depth?:Descent; atMine?:true; atBeacon?:true
   scouting?:true; book?:FieldBook
   duty?:HomeDuty;letters?:HomeLetter[];reading?:number
   north?:boolean
@@ -124,6 +124,14 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
     weapon:h.weapon??b.teams[0].plan.weapon},troops)
   // Older saves already underway keep their original towers and boss.
   s.expedition.siege=citadel(s.foothold?.works)
+  s.expedition.siege.command={reports:[]}
+  if(s.atBeacon){
+    const p=s.expedition
+    p.outpost=true
+    p.foes=p.foes.filter(f=>f.site!=='outpost')
+    Object.assign(p.hero,{x:SITES.outpost.x+232,y:SITES.outpost.y-52})
+    p.troops.forEach((u,i)=>Object.assign(u,{x:p.hero.x+(i%11-5)*31,y:p.hero.y+54+Math.floor(i/11)*31}))
+  }
   // A liberated village gives a defeated expedition somewhere to regroup.
   // Towers and the fortress recover, but the villagers stay free.
   if(s.foothold){
@@ -145,9 +153,15 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
       delete s.atMine
     }
   }
+  musterHost(s.expedition)
   configureLeader(s.expedition,b)
   mountGear(s.expedition,b)
   explorePass(s.expedition,s.book)
+  if(s.atBeacon){
+    s.expedition.explore!.hints.ferry=true
+    s.expedition.explore!.hints.bridge=true
+    delete s.atBeacon
+  }
   delete s.book
   s.started=b.game.tick
   s.invited=true
@@ -175,7 +189,8 @@ function homecoming(b:Basin,s:MountainPass){
     if(p.siege){
       const {mine,ridge,plan,built,heart,ember}=p.siege
       s.foothold.works={mine,ridge,plan,built,ember}
-      if(heart)log.siege={locals:p.troops.length-regulars.length,survivors:p.troops.filter(u=>u.local&&u.hp).length,heart,built}
+      if(heart)log.siege={locals:p.troops.length-regulars.length,survivors:p.troops.filter(u=>u.local&&u.hp).length,heart,built,
+        valleyLosses:p.siege.command?.valleyLosses,intercepted:p.siege.command?.train?.phase==='destroyed'}
     }
   }
   if(p.support?.phase==='arrived'){

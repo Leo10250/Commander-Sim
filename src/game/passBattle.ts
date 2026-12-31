@@ -10,6 +10,7 @@ import type { Companion } from './fellowship'
 import { giftDelay, giftPath, giftRange, wardPower } from './companionGifts'
 import { healAmount } from './vitals'
 import { bound, waypoint } from './passCrossing'
+import { advanceSkadi, answerBell, marchTo, siegeTarget } from './skadi'
 import { FORGE, forgeWaypoint, onFloor } from './foundryMap'
 import { rescue, restPosition, restStop, springTraps, survey, type Exploration } from './passExplore'
 import { INFIRMARY, SITES, type PassSite, type PassSupport } from './passRegion'
@@ -33,7 +34,7 @@ export type PassHero = PassActor & PassLeader & {
 export type PassTroop = PassActor & PassSoldier & {
   kills: number; local?:true; friend?:Companion & {wait:number}; catchingUp?:true
 }
-export type PassFoe = PassActor & { kind: Kind; site: PassSite; home: Vec; sortie?: true; marshal?:true; pack?:true; stun?:number }
+export type PassFoe = PassActor & { kind: Kind; site: PassSite; home: Vec; sortie?: true; detached?:true; marshal?:true; pack?:true; stun?:number }
 export type PassTower = PassActor & { site: 'west' | 'east' }
 export type PassBoss = PassActor & { active: boolean; open: number; enraged: boolean; cycle: number }
 export type PassWarning = Vec & {
@@ -116,6 +117,10 @@ export function startSally(p: PassBattle) {
   if (p.sally || p.outcome || p.siege?.started!==undefined || p.siege?.ridge || !p.village || !near(p.hero, SITES.village, 350) ||
     p.towers.some(t => !t.hp)) return false
   p.sally = { at: p.tick }
+  if(p.siege?.command){
+    answerBell(p)
+    return true
+  }
   for (const tower of p.towers) {
     const dir = facing(tower, SITES.village)
     for (let i = 0; i < 11; i++) {
@@ -848,8 +853,9 @@ function skirt(u: PassActor, site: Vec) {
 
 function defenders(p: PassBattle, allies: PassActor[]) {
   for (const f of p.foes) if (f.hp) {
-    const field=f.site==='gate'
-    const rally=field?defendGate(p,f):undefined
+    const field=f.site==='gate'&&!f.detached
+    const objective=field?siegeTarget(p,f):undefined
+    const rally=f.detached?marchTo(p,f):field?objective??defendGate(p,f):undefined
     if(field&&!rally)continue
     reset(f)
     if (f.stun) { f.stun--; continue }
@@ -860,9 +866,12 @@ function defenders(p: PassBattle, allies: PassActor[]) {
     const sortie = rider && f.site === 'village' && !p.village && p.freedAt !== undefined && p.tick - p.freedAt < 60*16
     const home = rally ?? (sortie ? SITES.pen : f.home)
     const disciplined=field&&rider&&p.tick-p.siege!.started!<(f.marshal?960:560)
-    const prey = target(f, allies, disciplined?117:field ? 610 : rider ? 438 : 368)
-    if (!prey || !near(prey, home, field||f.sortie ? 1900 : rider ? 880 : 565)) {
-      approach(f, home, rider ? 167 : f.sortie ? 107 : 84)
+    const retreat=f.detached&&p.siege!.command!.force!.order==='recall'
+    const search=objective&&objective===p.siege?.gate?190:disciplined?117:field?610:rider?438:368
+    const prey = retreat?undefined:objective&&objective===p.siege?.engine?objective:target(f,allies,search)
+    if (!prey || !f.detached&&!near(prey, home, field||f.sortie ? 1900 : rider ? 880 : 565)) {
+      const march=f.detached&&p.village&&!near(f,home,500)
+      approach(f,home,rider?(march?238:167):(march||f.sortie?107:84))
       continue
     }
     const giant = f.kind === 'frostColossus'
@@ -999,15 +1008,23 @@ export function stepWatch(p:PassBattle,at:Vec,order:Order){
   p.warnings=p.warnings.filter(w=>w.impact>p.tick)
   const field:PassBattle={...p,hero:{...p.hero,...at,skills:undefined},orders:{},order,hold:at}
   const troops=p.troops
-  army(field,troops,p.foes.filter(u=>u.site!=='gate'&&u.hp))
+  advanceSkadi(p,true)
+  const active=p.foes.filter(inField)
+  const targets:PassActor[]=active.filter(u=>u.hp)
+  const train=p.siege?.command?.train
+  if(train?.phase==='moving')targets.push(train)
+  army(field,troops,targets)
   defenders(field,troops)
-  if(p.tick%2===0)spread([...troops,...p.foes.filter(f=>f.site!=='gate')],26)
+  if(p.tick%2===0)spread([...troops,...active],26)
   clinic(field,troops)
 }
 
-export function passTargets(p:PassBattle, active = p.siege?.started !== undefined ? p.foes : p.foes.filter(f=>f.site!=='gate')) {
+const inField=(f:PassFoe)=>f.site!=='gate'||f.detached
+export function passTargets(p:PassBattle, active = p.siege?.started !== undefined ? p.foes : p.foes.filter(inField)) {
   const siege=p.siege
   const enemies: PassActor[] = active.filter(f => f.hp)
+  const train=siege?.command?.train
+  if(train?.phase==='moving'&&train.hp)enemies.push(train)
   if (p.ballista.hp) enemies.push(p.ballista)
   if(!siege?.ridge&&!siege?.breach)for (const t of p.towers) if (t.hp) enemies.push(t)
   if(siege?.started !== undefined && siege.gate.hp)enemies.push(siege.gate)
@@ -1025,7 +1042,8 @@ export function stepPass(p: PassBattle, input: Input) {
   if (input.interact&&!p.foundry) interact(p)
   const allies:PassActor[] = [p.hero, ...p.troops]
   const siege=p.siege,field=siege?.started!==undefined
-  const active=field?p.foes:p.foes.filter(f=>f.site!=='gate')
+  advanceSkadi(p)
+  const active=field?p.foes:p.foes.filter(inField)
   const enemies = passTargets(p,active)
   lead(p, input, enemies)
   army(p, allies, enemies)

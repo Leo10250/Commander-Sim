@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Current playtest · Chapter III — The Age of Exploration · Experiment 8.6 — Beneath the Mountain.** Choose who leads above while you explore the buried foundry with companions. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
+**Current playtest · Chapter III — The Age of Exploration · Experiment 8.7 — A Worthy Adversary.** Skadi sends soldiers from the citadel to counter your advance. Follow their movements and see how the fights you choose in the valley change the siege. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -12,7 +12,7 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 | --- | ---: | ---: | --- | --- |
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
 | II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
-| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | **Active.** Explore the pass, meet Frosthaven’s residents, receive letters and soldiers from home, then lead a siege and bring Forgeheart back to your kingdom. |
+| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | **Active.** Explore the pass, liberate Frosthaven and outmaneuver Skadi’s army. Bring Forgeheart home after the siege. |
 | IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Large battles, garrisons and invasions work. Rival recruitment [still tracks player strength](src/game/rivalLevy.ts). Independent economies and alliances remain open. |
 | V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | Proposed. [Solo still ends when a camp falls](src/game/battle.ts). |
 | Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Proposed. Continuing in the resulting world remains open. |
@@ -40,10 +40,24 @@ The numbered experiments below form a separate series. Append the query to the d
 | 8.2 · The Liberation of Frosthaven | Choose a crossing, rescue the smiths and open a supply road to your new forward base. | Solo after coronation or [Frosthaven](http://127.0.0.1:5319/?world=frosthaven) |
 | 8.3 · The Kingdom Behind You | Leave captains in charge, read their letters and find the travelers they protected when you get home. | Solo after coronation or [The Kingdom Behind You](http://127.0.0.1:5319/?world=letters) |
 | 8.4 · The Frozen Citadel | Equip an army in Frosthaven, break Skadi’s defenses and awaken Forgeheart in battle. | Solo after liberating Frosthaven or [The Frozen Citadel](http://127.0.0.1:5319/?world=frozen) |
-| **8.5 · A Land Worth Exploring** | Discover routes, listen to local stories and decide which leads are worth following. | Solo on a new crossing or [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore) |
-| **8.6 · Beneath the Mountain** | Take companions below Ember Mine and trust a captain with the army above. | Secure the mine before the siege or [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath) |
+| 8.5 · A Land Worth Exploring | Discover routes, listen to local stories and decide which leads are worth following. | Solo on a new crossing or [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore) |
+| 8.6 · Beneath the Mountain | Take companions below Ember Mine and trust a captain with the army above. | Secure the mine before the siege or [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath) |
+| **8.7 · A Worthy Adversary** | Draw Skadi’s soldiers away from the gate and cut her arrow supply before the siege. | Solo on a new crossing or [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi) |
 
-## Current test · 8.6 — Beneath the Mountain
+## Current test · 8.7 — A Worthy Adversary
+
+Leo wants to feel Skadi commanding her army throughout the pass. She starts with 120 soldiers. When she sends troops into the valley, their places at the gate empty out. Only survivors can return. The larger combat cursor has a dark outline to keep it visible over snow and crowded ranks.
+
+1. **Choose a crossing.** In Solo, depart after coronation. At the checkpoint, **F → 1** starts at the lit beacon with Aldric and Mara. Press **M** to see Skadi’s orders, troop movements and losses. Her wolf riders head for the bridge. Try the rope ferry or ice crossing instead, then watch what happens when you free the prisoners. Heavy losses can make the riders retreat.
+2. **Cut the supply line.** Liberating Frosthaven sends an arrow wagon from Signal Ridge to the citadel. Destroy it on the road to stop Skadi’s siege volleys. If it gets through, taking the ridge still reduces the number of targets.
+3. **Draw off the escort.** Threaten the mine or the ridge, ring Frosthaven’s bell to invite a counterattack, or take your companions underground. Watch where Skadi commits the escort. Your captain may have to face them while you explore the foundry.
+4. **Sound the horn.** Head to the muster field when ready. The direct assault remains open. If you brought a ram or mortar, watch for a strike on the engine. Look for Skadi to change orders again when you breach the gate.
+
+**Save and return.** Save mid-march with **Esc → Save & leave**. The same troops resume their march with the same wounds. Withdrawing ends the expedition. Skadi can muster a fresh host on the next crossing, while liberated Frosthaven and secured workshops stay yours. A save already inside the pass from 8.6 finishes that expedition under its original rules. The next departure uses 8.7.
+
+**Playtest question.** Which order made you change course? Could you tell who was missing at the gate and why?
+
+### 8.6 — Beneath the Mountain
 
 Leo felt that crossing the pass changed how the hero fought, how soldiers followed, their size and the controls. He also found that Tova kept offering a decision he had already made. The test is whether a change of scenery can feel like one continuous journey, even while the army and companions fight in different places.
 
@@ -94,7 +108,7 @@ Leo wants to prepare for a massive siege with his own army and feel Forgeheart a
 
 1. **Gather the army.** At the checkpoint, press **F → 1** to bring 86 nearby troops. Mara and Aldric stay home. In Frosthaven press **F** to meet Tova. Choose a plan to rally 24 local volunteers and kindle Forgeheart I. The relief column and letters still arrive while you explore. Check **L** for news and **H** for medicine when supplied.
 2. **Prepare or march immediately.** Pick **1** for Ember Mine, **2** for Signal Ridge or **3** for a direct attack. Clear the guards, then press **F** at the site. The mine reduces damage from enemy soldiers by 25% and supplies a ram that plows through troops and batters the gate. The ridge silences both towers, reduces Skadi’s volleys from three targets to one and supplies a mortar that bombards the ranks. **4** at the council offers the optional village defense while both towers are active.
-3. **Decide when you’re ready.** The first site determines your one siege engine and unlocks Forgeheart II. Secure the other site for its protection too, or head north. **M** changes the route until you commit. At the gold standard press **F** to sound the horn. A direct assault reaches stage II here. Skadi and her 120 defenders wait for your signal.
+3. **Decide when you’re ready.** The first site determines your one siege engine and unlocks Forgeheart II. Secure the other site for its protection too, or head north. **M** changes the route until you commit. At the gold standard press **F** to sound the horn. A direct assault reaches stage II here. In 8.4 all 120 defenders waited for the horn. From 8.7 onward, Skadi can send soldiers out earlier.
 4. **Command the field.** **C** cycles troop types, **0** selects everyone and **1 / 2 / 3** order Follow, Hold and Charge. Watch for wolf riders flanking the rear and volleys aimed at your archers. Attack near enemies with **J** to release a charged shockwave. A timed **K** guard recharges it. Your army’s kills also build charge.
 5. **Awaken Forgeheart.** Defeating Skadi heals survivors by 35% of maximum health and unlocks stage III. Ordinary strikes now help recharge a firestorm that can smash the gate and expose the Forgemaster’s core. Both the gate and Skadi must fall before **F** can wake the Last Forgemaster inside. Victory lets you keep the shockwave at home, recharge it with perfect guards and choose a town for Tova’s forge.
 
@@ -125,7 +139,7 @@ Leo felt that the 87-second scripted clear of 8.1 was too short. He wants room t
 3. **Command the ranks.** Click **All troops** to select a type, or cycle with **C**. Give archers a **2** order to hold behind the line, then send the shield guards in with **3**. **0** selects everyone. The next group order replaces individual orders. **1** regroups everyone on you.
 4. **Free Frosthaven.** Clear each position and use **F** on the east bank to claim the bridge, at the cages to release the prisoners and in the square to raise the village flag. Expect riders after the rescue. Watch residents return, bring wounded soldiers to the green tent and look for the newly lit forge.
 5. **Look west.** When the beacon, bridge and village are secure, a [relief column](src/game/passRelief.ts) can depart. Follow the moving wagon on **M**. **L** identifies the sender and the units. Up to four real spare soldiers join at the square. A town with healing supplies can pack one use of **H** to restore up to 45% of each survivor’s maximum health. Its packing cooldown is shared with relief on the home roads.
-6. **Decide whether to ring the bell.** Talk to Tova in the square with **F** while both towers are active. Ringing the bell draws two garrisons into an optional defense. Victory halves the towers’ rate of fire. Continue to the siege council for the assault on the citadel.
+6. **Decide whether to ring the bell.** Talk to Tova in the square with **F** while both towers are active. The optional village defense originally drew two tower garrisons. In 8.7 Skadi sends soldiers from her own army. Victory halves the towers’ rate of fire. Continue to the siege council for the assault on the citadel.
 
 **When help is delayed.** The watch, captains, endangered towns, blocked roads and assigned troops stay protected. If everyone rode out, new recruits first rebuild the watch. If you chose companions only or kept your troops home, **L** offers a one-time request when eligible. A trip can finish without receiving help.
 
@@ -153,7 +167,7 @@ Leo wants to lead an expedition and come back to a kingdom that grew in his abse
 | Goal | Evidence so far | What remains to prove |
 | --- | --- | --- |
 | Extend equipment and civilization interactions | Distinct weapons, workshops and cultural knowledge. **8.1** pairs Forgeheart with a forge in one town. | Do you change your tactics and choose a town deliberately? |
-| Develop recognizable enemy champions | Rival armies can threaten your territory | Can you recognize a returning opponent and explain what defeating them changed? |
+| Develop recognizable enemy champions | Rival armies threaten your territory. In **8.7** Skadi reacts to your route and tactics across the pass. | Can you recognize a returning opponent and explain what defeating them changed? |
 | Deepen companion histories and leadership | Appointments, local successors and a returning veteran in **8.1** | Can a veteran earn command through a deed you remember and win a battle in your absence? |
 | Make economic consequences visible | **7.1** links local events to buildings and services. **7.2** sends soldiers and medicine into the field. | Can you recognize a town’s contribution and feel its loss elsewhere? |
 | Introduce legendary awakening adventures | Overworld encounters and relics | Can a hard-earned transformation change how you approach the next war? |
@@ -180,9 +194,8 @@ Leo wants to return to the same kingdom across sessions. [Campaign saves](src/ga
 
 ### Decisions after the playtest
 
-The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and now sits at 8.8. The following steps remain proposals, with a playtest between them.
+The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and now sits at 8.8. Revisit it after the 8.7 playtest.
 
-- **8.7 · A Worthy Adversary** — Give Skadi a regional army, moving supply lines and reactions to the player’s choices. Test whether losses in the valley change the final assault.
 - **8.8 · A New Frontier** — Explore permanent travel, trade and migration with the mountains after victory. Connect the region to the open **7.3 · The people who made history** proposal for veterans, leadership and residents who move between towns.
 
 ## Keeping the plan coherent

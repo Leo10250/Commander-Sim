@@ -100,6 +100,22 @@
   color:#abffe7;text-align:center;font-size:18px;line-height:1.3
 }
 #pass-screen .pass-hud .pass-relief {right:18px;top:72px;max-width:28vw;padding:0;box-shadow:none;background:none;border:0}
+#pass-screen .pass-goal .skadi-status {display:block;text-align:left;width:100%;margin-top:8px;background:#351f37;border-color:#b96165;color:#ffb195;font-size:15px;padding:5px 8px}
+#pass-screen .skadi-status kbd {float:right;margin-left:6px}
+.skadi-status span {display:block;color:#fff1c4}
+.skadi-report {display:grid;gap:3px;font-size:16px;padding:9px 13px;background:#2e2035;border-left:3px solid #ff8865}
+#pass-screen .pass-hud .pass-receipt:has(.skadi-order) {padding:0;background:linear-gradient(110deg,#541f38,#1d192f);border-color:#ff8a68;color:#fff2de;text-align:left;top:18px}
+.skadi-order {display:flex;align-items:center;gap:12px;padding-right:12px;font-size:16px;line-height:1.16}
+.skadi-order strong,.skadi-report strong {display:block;color:#ffab8f;font-weight:900}
+.skadi-order strong {margin-bottom:2px;letter-spacing:.5px}
+#pass-screen .skadi-order canvas {position:static;flex:none;width:64px;height:64px;border-right:1px solid #b85d59}
+@media(max-width:1150px){
+  .skadi-order {font-size:14px;gap:8px;padding:4px 7px 4px 4px}
+  #pass-screen .skadi-order canvas {width:48px;height:48px}
+}
+@media(max-width:860px){
+  #pass-screen .pass-hud .pass-receipt:has(.skadi-order) {top:99px}
+}
 #pass-screen .pass-hud .pass-relief button {display:block;margin:4px 0 0 auto;border-color:#69cfbd;color:#a4ffe0;font-size:15px}
 #pass-screen .pass-hud .pass-relief button:disabled {color:#bed4e6;cursor:default;border-color:#6f8caa}
 .pass-heart {border-top:1px solid #6c8198;padding-top:7px;margin-top:8px;color:#ffc164}

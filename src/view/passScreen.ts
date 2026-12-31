@@ -18,6 +18,7 @@ import { person, discovery, trailName, verb } from './passDiscover'
 import { residentPortrait } from './passWildArt'
 import './passScreen.css'
 import { PassMotion } from './passMotion'
+import { paintOrder, skadiNotice, skadiStatus } from './skadiOrders'
 
 const markers=new Map<string,HTMLCanvasElement>()
 export function passMarker(forge:boolean,time:number){
@@ -180,6 +181,15 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
     const v=TRAILS[e.track],dx=(v.x-p.hero.x)*z,dy=(v.y-p.hero.y)*z+offset
     if(Math.abs(dx)>width*.5-92||Math.abs(dy)>height*.5-139)arrow(dx,dy,trailName(e.track),'#ffe29a')
   }
+  const train=p.siege?.command?.train
+  if(train?.phase==='moving'&&!p.siege?.fallen&&!e?.track&&(!p.sally||p.sally.won)){
+    const dx=(train.x-p.hero.x)*z,dy=(train.y-p.hero.y)*z+offset
+    if(Math.abs(dx)>width*.5-65||Math.abs(dy)>height*.5-115){
+      const q=SITES[site]
+      if(!show||Math.cos(Math.atan2(dy,dx)-Math.atan2(q.y-p.hero.y,q.x-p.hero.x))<.89)
+        arrow(dx,dy,say('Arrow wagon','箭车'),'#ff9282')
+    }
+  }
   function arrow(dx:number,dy:number,name:string,ink:string){
       const r=Math.min((width*.5-146)/Math.abs(dx),(height*.5-(dy>0?193:142))/Math.abs(dy),.94)
       const a=Math.round(width/2+r*dx),b=Math.round(height/2+r*dy)
@@ -217,7 +227,9 @@ function milestone(p:PassBattle,f:Frame){
     if(recent(s.fallen,6))return s.ember?say('Skadi defeated · Firestorm ready · Army healed 35%','击败斯卡蒂 · 火焰风暴就绪 · 全军恢复35%'):say('Forgeheart awakened · J unleashes a firestorm · Army healed 35%','熔炉之心觉醒 · 按 J 释放火焰风暴 · 全军恢复35%')
     if(recent(s.breach))return say('The gate has fallen!','城门已破！')
     if(recent(s.flank,3)&&!p.explore?.snared)return say('Wolf riders in the rear!','狼骑兵正在包抄！')
-    if(recent(s.started,4))return say('The siege begins · 3 Charge','攻城开始 · 3 冲锋')
+    if(recent(s.started,4))return s.command?.valleyLosses?
+      say('Siege · '+s.command.valleyLosses+' fewer guards · 3 Charge','攻城 · 守军已减员 '+s.command.valleyLosses+' 人 · 3 冲锋'):
+      say('The siege begins · 3 Charge','攻城开始 · 3 冲锋')
     if(recent(s.prepared,6))return (s.built==='ram'?say('Ember ram','余烬攻城锤'):say('Skyfire mortar','天火臼炮'))+
       (s.ridge&&s.mine?say(' · Both sites secured',' · 已夺取两处据点'):s.mine?say(' · Armor reinforced',' · 护甲已加固'):say(' · Towers silenced',' · 敌塔已被压制'))+
       (s.ridge&&s.mine?'':say(' · Forgeheart II',' · 熔炉之心 II'))
@@ -233,7 +245,7 @@ function milestone(p:PassBattle,f:Frame){
     return say('Reinforcements from ','来自')+source+say(' · ','的援军 · ')+(same?t(c.crew[0].kind):say('Troops','士兵'))+' ×'+c.crew.length
   }
   if(recent(p.sally?.won,7))return say('Frosthaven held · The towers fire half as often','霜港村守住了 · 敌塔射击频率减半')
-  if(p.sally&&!p.sally.won&&recent(p.sally.at))return say('Raiders on both roads! Hold the village square.','敌军两路来袭！守住村庄广场。')
+  if(p.sally&&!p.sally.won&&recent(p.sally.at)&&!s?.command)return say('Raiders on both roads! Hold the village square.','敌军两路来袭！守住村庄广场。')
   if(recent(p.rescuedAt,7))return p.explore?.used.refuge?say('Frosthaven is free · Edda has returned home','霜港村已解放 · 艾达回家了'):say('Frosthaven is free  ·  Forge and clinic open','霜港村已解放 · 锻炉和医馆开放')
   if(recent(p.freedAt))return say('Smiths freed · Riders from the village!','铁匠获救 · 村中骑兵来袭！')
   if(recent(p.crossedAt))return say('Bridge secured · The prison camp lies east','夺下大桥 · 东边有座囚营')
@@ -390,7 +402,8 @@ export class PassScreen {
     const last=this.last
     this.last=p
     if(!last||last.tick>p.tick)this.soundAt=0
-    else if(p.siege?.breach&&!last.siege?.breach||p.siege?.started&&!last.siege?.started)this.sound.thunder()
+    else if(p.siege?.breach&&!last.siege?.breach||p.siege?.started&&!last.siege?.started||
+      p.siege?.command?.reports.at(-1)?.at!==last.siege?.command?.reports.at(-1)?.at)this.sound.thunder()
     else if(p.explore?.notice?.at!==last.explore?.notice?.at||p.siege?.heart!==last.siege?.heart||s.letters?.some(l=>l.at>f.tick-(p.tick-last.tick)/2)||!last.outcome&&p.outcome==='won'||!last.outpost&&p.outpost||!last.village&&p.village||
       !last.bridge&&p.bridge||!last.pen&&p.pen||!last.ruins&&p.ruins||
       !last.support?.arrived&&p.support?.arrived||!last.sally?.won&&p.sally?.won)this.sound.bell()
@@ -423,7 +436,7 @@ export class PassScreen {
     const atCouncil=!r&&siege?.plan&&siege.started===undefined&&dist2(p.hero,SITES.village)<380**2
     const objectiveText=action==='descent'?say('Explore below with companions, or march on the citadel.','带同行者深入地下，或继续进军要塞。'):
       atCouncil?planName(p)+say(' · M to change plan',' · M 更改计划'):hint(p,site)
-    cell('goal',(r?depthGoal(r):'<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p))
+    cell('goal',(r?depthGoal(r):'<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
     const unread=s.letters?.filter(l=>!l.read)??[],latest=unread.at(-1)
     const post=latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')
@@ -436,7 +449,9 @@ export class PassScreen {
       if(title.textContent!==name)title.textContent=name
       if(report.textContent!==status)report.textContent=status
     }
-    const receipt=foundryNotice(s)||(r?'':milestone(p,f))
+    const surface=s.expedition!
+    const dispatch=skadiNotice(surface)
+    const receipt=foundryNotice(s)||(r?'':milestone(p,f))||dispatch
     const subject=siege?.started&&site==='gate'?(siege.fallen?siege.gate:p.foes.find(f=>f.marshal)):undefined
     cell('boss',boss.active?'<b>'+(r?keeper():siteName('boss'))+'</b>'+bar('red',boss.hp,boss.max):
       subject&&!receipt?'<b>'+(siege!.fallen?siteName('gate'):say('Marshal Skadi','统帅斯卡蒂'))+'</b>'+bar('red',subject.hp,subject.max):'')
@@ -445,7 +460,8 @@ export class PassScreen {
       (unread.length===1?say('Letter from ','来信 · ')+latest.name:say('Two letters from home','两封家书')):
       s.duty?.scene==='watch'?townName(f.basin!.frontier!.towns[s.duty.town])+' · '+homeAction(s.duty):''
     const letter=notice?'<button data-pass="news">'+envelope+notice+' <kbd>L</kbd></button>':''
-    cell('receipt',!boss.active&&(!note||innerWidth>860)?receipt||(subject?'':letter):'')
+    const banner=cell('receipt',!boss.active&&(!note||innerWidth>860)?receipt||(subject?'':letter):'')
+    if(dispatch&&receipt===dispatch)paintOrder(banner)
     const c=p.support,med=c?.phase==='arrived'&&c.medicine&&c.usedAt===undefined
     const relief=s.delay||c?.phase==='march'||c?.arrived&&p.tick-c.arrived<12*60
     cell('relief',(!r&&relief?'<button data-pass="news">'+reliefText(f,s,true)+'</button>':'')+

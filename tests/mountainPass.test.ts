@@ -22,7 +22,7 @@ function run(g:Battle,n:number){
   for(let i=0;i<n;i++)g.advance()
 }
 
-test('Skadi waits for the horn. Siege equipment and the militia survive a save, but stay in the mountains on retreat',async()=>{
+test('Only Skadi’s detached guards march before the horn. Siege equipment and militia stay behind on retreat',async()=>{
   const {g,b,s,save}=start('frozen')
   assert.ok(passOrder(b,'prepare')&&passOrder(b,'field'))
   const p=s.expedition!,siege=p.siege!,regulars=p.troops.length
@@ -47,12 +47,14 @@ test('Skadi waits for the horn. Siege equipment and the militia survive a save, 
   assert.equal(passGoal(p),'line')
   Object.assign(p.hero,SITES.line)
   run(g,180)
-  assert.ok(defenders.every(f=>f.hp===f.max&&f.x===f.home.x&&f.y===f.home.y))
+  assert.ok(defenders.some(f=>f.detached&&f.y!==f.home.y))
+  assert.ok(defenders.every(f=>f.detached||f.hp===f.max&&f.x===f.home.x&&f.y===f.home.y))
   assert.equal(passAction(p),'line')
   use()
   assert.equal(passGoal(p),'gate')
   run(g,150)
-  assert.equal(p.warnings.filter(w=>w.source==='gate').length,1)
+  assert.equal(siege.command?.train?.phase,'moving')
+  assert.ok(!p.warnings.some(w=>w.source==='gate'))
   const {save:resumed}=await CampaignSave.read(await save.write({intel:{},feed:{}}))
   const home=resumed.battle.basin!,pass=home.journey!.pass!,q=pass.expedition!
   assert.deepEqual(q.siege,siege)

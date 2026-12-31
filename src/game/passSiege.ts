@@ -2,10 +2,12 @@ import { TYPES,type Kind } from './content'
 import { dist2,facing,type Vec } from './model'
 import { SITES,type PassSite } from './passRegion'
 import type { PassActor,PassBattle,PassFoe,PassHero,PassTroop } from './passBattle'
+import { hostCount,type SkadiCommand } from './skadi'
 
 export type SiegePlan='ram'|'mortar'|'assault'
 export type ExpeditionWorks={ mine:boolean; ridge:boolean; plan?:SiegePlan; built?:'ram'|'mortar'; ember?:true }
 export type Siege=ExpeditionWorks & {
+  command?:SkadiCommand
   gate:PassActor
   engine?:PassActor & {kind:'ram'|'mortar'}
   oath?:number;prepared?:number;started?:number;fallen?:number;breach?:number
@@ -68,33 +70,35 @@ function engine(p:PassBattle,kind:'ram'|'mortar',q:Vec){
   awaken(p,2)
 }
 
-// Muster in ranks outside the ward. The host is visible for scouting before
-// the signal. No soldier joins mid-fight, even the hidden flanking company.
-export function muster(p:PassBattle){
-  const s=p.siege!
+function enemy(p:PassBattle,site:PassSite,kind:Kind,hp:number,x:number,y:number){
+  const f:PassFoe={...actor({x,y},hp),site,kind,home:{x,y}}
+  p.foes.push(f)
+  return f
+}
+export function musterHost(p:PassBattle){
   if(p.foes.some(u=>u.marshal))return
-  const enemy=(site:PassSite,kind:Kind,hp:number,x:number,y:number)=>{
-    const f:PassFoe={...actor({x,y},hp),site,kind,home:{x,y}}
-    p.foes.push(f)
-    return f
-  }
-  for(const site of ['mine','ridge'] as const)if(!s[site]){
-    const q=SITES[site]
-    for(let i=0;i<20;i++){
-      const r=i<8?125:212,a=i*2.4
-      const giant=i===0||i===5
-      enemy(site,giant?'frostColossus':i<8?'archer':site==='mine'?'armored':'wolfRider',
-        giant?790:i<8?130:195,q.x+r*Math.cos(a),q.y+r*Math.sin(a))
-    }
-  }
   const gate=SITES.gate
   for(let i=0;i<HOST;i++){
     const file=i%20,row=Math.floor(i/20),wing=file<2||file>=18
     const kind=wing?'wolfRider':row<2?'archer':row===4&&file%4===0?'frostColossus':row===5?'shield':'armored'
     const x=gate.x+(file-9.5)*43+(wing?(file<2?-128:128):0)
-    enemy('gate',kind,kind==='frostColossus'?780:kind==='archer'?145:kind==='wolfRider'?172:269,x,gate.y+98+row*49)
+    enemy(p,'gate',kind,kind==='frostColossus'?780:kind==='archer'?145:kind==='wolfRider'?172:269,x,gate.y+98+row*49)
   }
-  enemy('gate','wolfRider',4270,gate.x,gate.y+77).marshal=true
+  enemy(p,'gate','wolfRider',4270,gate.x,gate.y+77).marshal=true
+}
+
+export function muster(p:PassBattle){
+  const s=p.siege!
+  musterHost(p)
+  for(const site of ['mine','ridge'] as const)if(!s[site]){
+    const q=SITES[site]
+    for(let i=0;i<20;i++){
+      const r=i<8?125:212,a=i*2.4
+      const giant=i===0||i===5
+      enemy(p,site,giant?'frostColossus':i<8?'archer':site==='mine'?'armored':'wolfRider',
+        giant?790:i<8?130:195,q.x+r*Math.cos(a),q.y+r*Math.sin(a))
+    }
+  }
   // A liberated foothold retains the sites and smiths, never the old
   // engine's projectiles, fallen invaders or a duplicated militia.
   if(s.plan)planSiege(p,s.plan)
@@ -120,12 +124,17 @@ export function launchSiege(p:PassBattle){
   if(s.started!==undefined)return
   if(!s.plan)planSiege(p,'assault')
   s.started=p.tick
+  if(s.command){
+    s.command.valleyLosses=HOST-hostCount(p).alive
+    delete s.command.force
+  }
   awaken(p,2)
   s.charged=true
   // The charge is the player's to order. The center advances on the
   // muster field while the wolves circle both sides to reach the rear.
   for(const f of p.foes)if(f.site==='gate'){
-    const dx=f.x-SITES.gate.x,flank=f.kind==='wolfRider'&&!f.marshal
+    delete f.detached
+    const dx=f.home.x-SITES.gate.x,flank=f.kind==='wolfRider'&&!f.marshal
     f.home=f.marshal?{x:SITES.gate.x,y:SITES.gate.y+100}:
       {x:SITES.line.x+dx*(flank?1.18:.90),y:SITES.line.y+(flank?160:f.kind==='archer'?-210:0)}
   }
@@ -175,6 +184,7 @@ export function siegeKill(p:PassBattle,f:PassActor){
   if(f===s.gate){breakGate(p);return}
   if('marshal' in f&&f.marshal){
     s.fallen=p.tick
+    if(s.command?.train?.phase==='moving')delete s.command.train
     awaken(p,3)
     s.charged=true
     for(const u of [p.hero,...p.troops])if(u.hp)u.hp=Math.min(u.max,u.hp+Math.ceil(.35*u.max))
@@ -187,7 +197,7 @@ export function advanceSiege(p:PassBattle,hit:Strike){
   if(s.heart&&!s.charged&&s.embers>=heartCost(s)&&p.tick-(s.fired??0)>=240)s.charged=true
   // Skadi directs salvos against the actual attacking ranks. Taking the
   // signal station denies the spotters their second and third targets.
-  if(s.started!==undefined&&!s.fallen&&(p.tick-s.started)%435===145){
+  if(s.started!==undefined&&!s.fallen&&(!s.command||s.command.train?.phase==='delivered')&&(p.tick-s.started)%435===145){
     const archers=p.troops.filter(u=>u.hp&&TYPES[u.kind].reach>100)
     const targets=s.ridge?[p.hero]:[p.hero,archers[0],archers.at(-1)]
     for(const u of targets)if(u)p.warnings.push({x:u.x,y:u.y,dir:0,arc:2*Math.PI,kind:'volley',source:'gate',

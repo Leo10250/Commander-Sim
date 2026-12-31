@@ -42,6 +42,9 @@ test('The captain and companions fight on separate maps, survive a save and rejo
   const before = dist2(west,west.home)
   for(let i=0;i<140;i++) g.advance(true)
   assert.ok(dist2(west,west.home)<before)
+  assert.equal(p.siege?.command?.force?.order,'mine')
+  assert.ok(p.foes.some(f=>f.detached&&f.site==='gate'&&dist2(f,p.hero)<dist2(f.home,p.hero)))
+  assert.ok(!r.siege?.command)
   g.inputs[0] = {...neutral(),press:Button.rush,aim:-Math.PI/2}
   for(let i=0;i<12;i++) g.advance(true)
   assert.equal(r.hero.skills?.act,'rush')

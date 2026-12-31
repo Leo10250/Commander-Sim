@@ -10,12 +10,12 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.6 · Beneath the Mountain.** Descend into Ember Mine with companions. Leave a captain in command above and watch both fights change the siege.
+**Chapter III · The Age of Exploration — Experiment 8.7 · A Worthy Adversary.** Skadi commands 120 soldiers from the moment you enter the pass. Ambush the riders she sends down from the citadel and you’ll face fewer defenders at the gate.
 
-- **Leo’s feedback** — Crossing the pass felt like switching games. The hero, followers, combat strip and army controls should feel familiar. A chosen siege plan should stay visible.
-- **Try it** — Run `npm run kingdom` and open [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath). Press **F → 1** at the gate, then **F** at the mine. Choose **1** to bring Aldric and Mara, or leave one in command. In Solo, liberate Frosthaven and secure Ember Mine before sounding the siege horn.
-- **Lead both groups** — **Tab** opens Command. Underground, **1 / 2 / 3** direct your companions. The captain handles the surface until you return. **M** shows the local map or lets you review the current siege plan above. **L** opens letters and relief. **Esc → Save & leave** keeps both fronts.
-- **Open question** — When you come back up, can you tell what your captain accomplished and what your companions made possible?
+- **Leo’s feedback** — Skadi should react to your decisions throughout the pass. A larger, outlined combat cursor also makes it easier to aim in a crowd.
+- **Try it** — Run `npm run kingdom` and open [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi). Press **F → 1** at the gate to join Aldric and Mara at the lit beacon. In Solo, start a fresh crossing after coronation.
+- **Watch her move** — Press **M** to track Skadi’s riders and losses. Meet them at the bridge or take the ferry and watch where they turn. After freeing Frosthaven, intercept the arrow wagon to stop her siege volleys.
+- **Open question** — Which of Skadi’s orders made you change your plan? Could you see the difference at the gate?
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
 

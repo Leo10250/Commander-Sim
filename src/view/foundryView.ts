@@ -19,7 +19,9 @@ export function watchTitle(s:MountainPass){
   return officer(d.name)+(alive?say(' · '+armyCount(p)+' above',' · 地面部队 '+armyCount(p)):say(' · Wounded',' · 负伤'))
 }
 export function watchReport(s:MountainPass){
-  const p=s.expedition!,d=s.depth!,count=watchCount(p)
+  const p=s.expedition!,d=s.depth!
+  const attack=p.siege?.command?.force?.order==='mine'?p.foes.filter(f=>f.hp&&f.detached).length:0
+  const count=watchCount(p)+attack
   if(!armyCount(p))return say('Mine overrun · Enemies at the stairs','矿场失守 · 敌军逼近阶梯')
   if(!count)return d.waves.east==='broken'?say('Both towers silenced','双塔已被压制'):say('West tower silenced','西塔已被压制')
   if(!d.away)return say('Towers down ','已摧毁敌塔 ')+Object.values(d.waves).filter(w=>w==='broken').length+
