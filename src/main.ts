@@ -625,7 +625,8 @@ function draw() {
   } else if (linked === 'retrying' && room) {
     body = menu.panel(
       'reconnect',
-      `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
+      `<strong id="reconnect-time" role="timer" aria-label="${t('timeToReconnect')}">${room.reconnectTime}</strong>
+       <p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
       '',
       '',
       seat,
@@ -1245,6 +1246,10 @@ function setup(mode: 'solo' | 'create' | 'join' | 'expedition', invite = '') {
     otherLook = undefined
     room = new Room(invite || null, {
       link: onLink, receive: message,
+      countdown(time) {
+        const timer = veil.querySelector('#reconnect-time')
+        if (timer && timer.textContent !== time) timer.textContent = time
+      },
       guestSeen(id, tick) {
         if (room?.host && expedition && stage === 'game' && id === round)
           engineMessage({ type: 'guestSeen', round, tick })
