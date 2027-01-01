@@ -37,7 +37,7 @@ import { estateNotice } from './estateText'
 import { roadNews } from './mountainRoadText'
 import { citadelNotice } from './citadelText'
 import { moonNotice } from './moonText'
-import { warNotice } from './conquestText'
+import { victoryText, warNotice } from './conquestText'
 import { captainFigure, hallName, hallPurpose, hallTraining } from './stewardText'
 import type { CaptainReport } from '../game/stewards'
 
@@ -219,8 +219,7 @@ function outcome(f:Frame,e:RoadRecord):Notice {
     }
     case 'citadel':return citadelNotice(e,town,f.basin?.journey?.walking?.partnerOwned)
     case 'moon':return moonNotice(e,town)
-    case 'victory':return {title:say('Rival defeated','敌国已败'),tone:'gold',
-      detail:(e.freed?e.freed+say(' towns freed · ',' 座城镇独立 · '):'')+say('Keep exploring or managing your kingdom','可继续探索与经营')}
+    case 'victory':return {...victoryText(f,e),tone:'gold',art:crown}
     case 'territory':case 'front':case 'siege':return warNotice(f,e)
     case 'guards':return {title:e.names.join(' & ')+say(' joined your party','加入队伍'),
       detail:adventurer?e.names.map(name=>name==='Aldric'?say('Aldric heals wounds','奥尔德里克治疗伤员'):say('Mara fires volleys','玛拉齐射')).join(' · '):

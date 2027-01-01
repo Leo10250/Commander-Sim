@@ -1,10 +1,10 @@
 import type { Basin } from './basin'
-import { CAMPS, dist2 } from './model'
+import { CAMPS, dist2, type Side } from './model'
 
-// Defeating the royal army ends its war, not the simulation. Its settlements
-// become independent, so two rulers can't accidentally inherit the same town.
+// The besieging company keeps the royal camp. The defeated government's
+// other settlements become independent as before.
 // Unrelated monsters, escorts, ruins and player-to-player diplomacy stay live.
-export function settleVictory(b:Basin){
+export function settleVictory(b:Basin,conqueror?:Side){
   const j=b.journey!, g=b.game
   if(j.peaceAt!==undefined)return
   j.peaceAt=g.tick
@@ -49,12 +49,22 @@ export function settleVictory(b:Basin){
     delete j.conquest.invasion
     delete j.conquest.search
   }
+  const captain=b.realms?conqueror??g.claimant(CAMPS[1]):undefined
+  const town=g.asCaptain(captain??0,()=>{
+    const t=b.frontier!.occupyRoyalCamp(b,g.tick)
+    b.teams[0].captures++
+    b.award(0,'capture',b.sites.length+t.wild)
+    return t.id
+  })
+  b.navigation.refresh()
+  b.survey[0].refresh(b,0)
   const announce=()=>{
     const h=g.heroes[0]
     if(h.order==='charge')g.commandArmy(h,'follow')
     for(const q of b.teams[0].squads)if(q?.mission==='attack'&&dist2(q,CAMPS[1])<160**2)q.mission='return'
-    j.report({kind:'victory',freed})
+    j.report({kind:'victory',freed,town,captain})
   }
   announce()
   if(b.realms)g.withPartner(announce)
+  else if(g.partner?.order==='charge')g.commandArmy(g.partner,'follow')
 }

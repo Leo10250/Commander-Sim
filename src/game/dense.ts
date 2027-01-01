@@ -127,6 +127,7 @@ const zones = [
   'brake',
   'trail',
   'player',
+  'captain',
 ] as const satisfies readonly (keyof Zone)[]
 const bites = ['side', 'slot', 'by', 'left', 'bell'] as const satisfies readonly (keyof Bite)[]
 const loot = [

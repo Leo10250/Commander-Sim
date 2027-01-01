@@ -1,5 +1,5 @@
 import { canvas, rect, stamp, type Brush } from './art'
-import type { Side } from '../game/model'
+import type { CompanyDye } from './companyArt'
 import { playerColor } from './playerColors'
 
 export type Dot = [number, number]
@@ -18,12 +18,18 @@ const hatchling = { ...ivory,
   u: '#a63741', v: '#ea5e2d', z: '#ff9e2d', i: '#ffda57',
 }
 type Skin = typeof ember
-// Preserve Ember's blue scales and gold breast plates. Only the stretched
-// sails and the tail fin wear the rider's colours.
-const flightSilk: Skin[] = [
-  {...ember,z:playerColor(0).base},
-  {...ember,u:'#554546',v:'#927222',z:'#d5ac28',i:playerColor(1).base},
-]
+// Both sets of scales include the head, wing bones and tail. Keep the
+// ivory horns and copper breastplates distinct from the gold scales.
+const companySkins: Record<CompanyDye,Skin> = {
+  0: {...ember,z:playerColor(0).base},
+  1: { ...ivory,
+    d:'#492735', s:'#86501f', m:'#d59b12', l:playerColor(1).base, a:playerColor(1).light, t:'#ffffdf',
+    u:'#683629', v:'#ad6914', z:'#efb414', i:playerColor(1).base,
+  },
+  shared: {...ember,z:playerColor(1).base,i:playerColor(1).light},
+  neutral: hatchling,
+  enemy: vesper,
+}
 
 // Integer scanlines also keep the torn edges of the nest rocks sharp.
 export function sail(g: Brush, color: string, points: Dot[]) {
@@ -175,7 +181,7 @@ function tail(g: Brush, c: Skin, angle: number) {
     '......k.....','.....kwk....','...kkwyk....','..kywygk....','.kyyggbk..k.',
     'kygbblk..kyk','kgblllakygk.','kmlttlllgk..','.kmllddkk...','.kssmsk.....',
     '..kdsmk.....','...ksmlk....','...ksslk....','....kddk....',
-  ],x-5,y-11,c===flightSilk[1]?{...c,l:c.i,t:playerColor(1).light}:c)
+  ],x-5,y-11,c)
 }
 
 // Sweep the far talons forward under the chin. The closer pair curl
@@ -347,22 +353,25 @@ function head(g: Brush, c: Skin, open: boolean, young: boolean, fallen: boolean)
   if (fallen) stamp(g,['dsssdssssdd','skkdsssssks','dkkkkkkkkdd','ssddddsssss'],79,35+dy,c)
 }
 
-const poses = new Map<number, HTMLCanvasElement>()
+const poses = new Map<Skin, HTMLCanvasElement[]>()
 
-export function dragon(friendly: boolean, frame: number, open: boolean, fallen=false, newborn=false, seat?:Side) {
+export function dragon(friendly: boolean, frame: number, open: boolean, fallen=false, newborn=false, dye?:CompanyDye) {
+  // Neutral roosts keep their original hatchling colours into adulthood.
+  const c = !friendly ? vesper : dye!==undefined ? companySkins[dye]
+    : fallen ? vesper : newborn ? hatchling : ember
+  let tiles = poses.get(c)
+  if (!tiles) poses.set(c,tiles=[])
   // Ordinary flight uses twelve poses. Mounted flight also samples thirds.
   const index = (Math.round(frame * 3) % 36 + 36) % 36
-  const rider = friendly && !fallen && !newborn ? seat : undefined
-  const band = rider!==undefined ? 7+2*rider : newborn ? 4 : friendly ? 2 : 0
-  const slot = fallen ? 6*36 : index + 36*(band + Number(open))
-  const ready = poses.get(slot)
+  const slot = fallen ? 4*36 : index + 36*(2*Number(newborn) + Number(open))
+  const ready = tiles[slot]
   if (ready) return ready
-  const g = canvas(110,90), c = rider!==undefined ? flightSilk[rider] : fallen ? vesper : newborn ? hatchling : friendly ? ember : vesper
+  const g = canvas(110,90)
   const a = fallen ? Math.PI : index*Math.PI/18
   wing(g,c,a,true,fallen)
   body(g,c,a,fallen)
   wing(g,c,a,false,fallen)
   head(g,c,open && !fallen,newborn && !fallen,fallen)
-  poses.set(slot,g.canvas)
+  tiles[slot] = g.canvas
   return g.canvas
 }

@@ -352,9 +352,13 @@ export class Command {
       const main=this.find('[data-direct=home]'), h=f.heroes[0]
       write(main.querySelector('b')!,say('Main force','主力')+' · '+this.column().length)
       write(main.querySelector('small')!,h.order==='follow'?say('Follow commander','跟随统帅'):t(h.order))
-      if (!v.ford && !this.sites.length) {
+      const targets=this.targets(), seat=councilTown(v)
+      // Capturing the keep appends a town, including while another
+      // captain has this map open. Keep the existing order buttons live.
+      if (!v.ford && this.sites.length < targets.length) {
         const host=this.find('.command-sites')
-        this.sites = this.targets().map((p,i)=>{
+        for (let i=this.sites.length; i<targets.length; i++) {
+          const p=targets[i]
           const button=document.createElement('button')
           button.dataset.site=String(i)
           button.onpointerenter=()=>{this.site=i}
@@ -363,10 +367,9 @@ export class Command {
           const title='culture' in p ? townName(p) : siteName(v,i)
           button.innerHTML=icon('hold')+crown+'<span>'+title+'</span><small></small>'
           host.append(button)
-          return button
-        })
+          this.sites.push(button)
+        }
       }
-      const targets=this.targets(), seat=councilTown(v)
       this.sites.forEach((button,i)=>{
         const p=targets[i], sight=visibility(f,0,p)
         button.hidden=!sight

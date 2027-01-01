@@ -134,12 +134,13 @@ export function campaignAssaults(b:Basin,charge:boolean,near?:Structure,s:Side=0
     }
     return assault
   }
-  if(charge&&(near||team.sightedAt!==undefined))orders[0]=plan(near?.site??-1,hero)
+  const camp=b.game.camps[enemy]>0
+  if(charge&&(near||camp&&team.sightedAt!==undefined))orders[0]=plan(near?.site??-1,hero)
   for(const [i,q] of team.squads.entries()){
     // Orders to demolish a specific wall, chase a unit or defend a flag
     // retain their own target and completion rules.
     if(q?.mission!=='attack'||q.post>=0||q.scout)continue
-    if(q.site>=0||dist2(q,CAMPS[enemy])<1)orders[i+1]=plan(q.site,q.center)
+    if(q.site>=0||camp&&dist2(q,CAMPS[enemy])<1)orders[i+1]=plan(q.site,q.center)
   }
   return orders
 }

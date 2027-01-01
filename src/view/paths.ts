@@ -1,4 +1,4 @@
-import { deathPin } from './deathMark'
+import { mapDeathPin } from './deathMark'
 import type {Decree} from '../game/charters'
 import {wealthBook,wealthMap} from './wealthBook'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
@@ -91,6 +91,7 @@ function targetSize(p: Vec) {
 
 export class Paths {
   onTrade?:(cmd:Decree,id:number)=>void
+  onExport?:()=>void
   open=false
   private f?:Frame
   private book:HTMLElement
@@ -129,6 +130,7 @@ export class Paths {
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
+            <button id="paths-export" type="button" title="${say('Download a local JSON file for debugging','下载本地 JSON 文件，用于排查问题')}">${say('Export log','导出日志')}</button>
             <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button>
             <nav aria-label="${say('Journal pages','日志页面')}">
               ${tabs().map(([page,id,key,name])=>`<button id="${id}-key" data-page="${page}" aria-keyshortcuts="${key}" hidden>${name} <kbd>${key}</kbd></button>`).join('')}
@@ -147,7 +149,8 @@ export class Paths {
     this.trigger.onclick=()=>{this.trigger.blur();this.show()}
     this.book.onclick=e=>{
       const btn=(e.target as Element).closest('button')
-      if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
+      if(btn?.id==='paths-export')this.onExport?.()
+      else if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
       else if(btn?.dataset.kin)this.showKin(btn.dataset.kin)
@@ -203,7 +206,7 @@ export class Paths {
     this.tracker.update(f)
     // Co-op keeps running under the book. Refresh the first row without
     // reordering the other routes or stealing their number keys.
-    if(this.open&&f.partner&&before?.opening&&!before.founded&&this.list[0]?.kind==='kingdom'){
+    if(this.open&&f.partner&&before?.opening&&(!before.founded || before.peaceAt!==j.peaceAt)&&this.list[0]?.kind==='kingdom'){
       const previous=this.list[0],tracked=this.tracker.tracked
       const next=tracked?.kind==='kingdom'?tracked:kingdom(f,previous.target)
       const changed=j.founded||j.seat!==before.seat||j.pledged.join()!==before.pledged.join()||
@@ -601,7 +604,7 @@ export class Paths {
       g.fillStyle=c;g.fillRect(px,py-25,2,23);g.fillRect(px+2,py-25,17,12)
       caption(site,banner.fallen?say('Fallen banner','遗落军旗'):banner.name,c)
     }
-    if (hero.lastDeath) deathPin(g, x(hero.lastDeath), y(hero.lastDeath), { x: x(hero), y: y(hero) })
+    mapDeathPin(g,f,0)
     if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(hero),y:y(hero)})
     heroPin(g,x(hero),y(hero),own)
     g.restore()

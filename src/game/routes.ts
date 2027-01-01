@@ -116,6 +116,7 @@ export function routeKey(v: BasinView, include?: (post: Structure) => boolean) {
   // The quiver ford opens independently of the seasonal freeze. Use its
   // position from the reviewed frame, keeping the countdown out of orders.
   if (!hasCamp(v, 0)) mix(-1)
+  if (!hasCamp(v, 1)) mix(-2)
   const ice = v.journey?.wealth?.frost.ice
   if (ice) mix(-ice.y)
   for(const span of v.journey?.walking?.breaches??[])mix(span.y)

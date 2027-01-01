@@ -399,7 +399,7 @@ export class AdventureHud {
       home&&!f.exposed[0]?{title:say('Defend your camp','保卫主营'),detail:home.textContent??'',tone:'danger' as const,art:icon('hold')}:
       danger&&!f.exposed[0]?undefined:battleAlert(f)??moon
     const covered=threat||!!warning||urgent
-    const paused=this.open||this.hud.classList.contains('directing')
+    const paused=this.open||this.hud.classList.contains('directing')||this.hud.classList.contains('celebrating')
     const key=army?[army.town,army.stage,army.since,Number(danger)].join('/'):''
     const expanded=this.spotlight.update(f.round,f.tick,key,covered||paused)||danger
     const center=!!army&&!covered

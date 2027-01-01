@@ -84,7 +84,7 @@ export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
     g.restore()
   }
   partnerPin(g, x, y, radius, partnerSeat(f))
-  if (f.basin?.journey?.realms?.mode !== 'war') return
+  if (f.basin?.journey?.realms?.mode !== 'war') return { x, y }
   g.save()
   g.translate(Math.round(x + radius * .8), Math.round(y - radius * .8))
   g.beginPath()
@@ -97,6 +97,7 @@ export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
   g.lineWidth = 2
   g.stroke()
   g.restore()
+  return { x, y }
 }
 
 export function chartTownColor(f: Frame, town: FrontierTown) {

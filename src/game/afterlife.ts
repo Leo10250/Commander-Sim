@@ -6,7 +6,7 @@ import type { CrownView } from './eternalCrown'
 export type DeadRole='ghoul'|'revenant'|'knight'|'caller'|'king'|'giant'|'dragon'|'wagon'|'anchor'|'standard'
 export type Memory={
   id:number; kind:Kind; gear:number; side:Owner; name?:string; drill?:Drill; town?:number
-  color?:number; serial?:number; vesper?:boolean
+  color?:number; serial?:number; vesper?:boolean; captain?:Side
 }
 export type Grave=Memory & Vec & {at:number; claimed?:number}
 export function graveRole(g:Grave):DeadRole {
@@ -34,7 +34,7 @@ export function mobileDead(m:Dead,bells:Bell[],seat:Side){
   return m.hp>0&&m.undead.ally&&(m.undead.captain??0)===seat&&!boundCaller(m,bells)
 }
 export type Rite='raise'|'burn'|'sever'|'recall'|'bite'|'bind'|'purify'|'return'|'claim'|'siphon'|'crush'|'beam'|'volley'|'call'|'sweep'|'grasp'|'build'|'fall'|'curse'|'ward'|'crown'|'shock'
-export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number}
+export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number; captain?:Side}
 export type UnlivingView={
   bells:Bell[]; graves:Grave[]; allies:Dead[]; cues:RiteCue[]; crown:CrownView
   king?:number; anchor?:number; anchorKnown:boolean; returns:number; rebirth?:number

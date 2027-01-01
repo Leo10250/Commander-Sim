@@ -9,6 +9,7 @@ import {gait} from './fieldPose'
 import {person,seated} from './frontierPeople'
 import {strideHeading} from './frontierMotion'
 import {sprite} from './basinArt'
+import {companyCloth,garrisonDye} from './companyArt'
 import {arms,hasCrest} from './royalArms'
 import {crests,oathColors} from './oathBadge'
 import {bannerPosts} from './oathArt'
@@ -23,6 +24,12 @@ import {orchardGround,orchardPaint,orchardHint} from './orchardCrownArt'
 const ink='#1b1730',gold='#ffbd43',light='#fff6bd',rust='#ac562d',stone='#605881',ice='#90f9ff'
 const {cos,sin,PI,round}=Math
 const armsOf=(k:Kind)=>arms[k as keyof typeof arms]??arms.pike
+function delegate(g:Brush,f:Frame,kind:Kind,arriving:boolean,frame:number) {
+  const before=g.palette
+  g.palette=companyCloth[garrisonDye(f,f.basin!.journey!.seat)]
+  sprite(g,kind,0,arriving?(frame<4?'walk':'stride'):'idle',false,false,2,undefined,undefined,frame)
+  g.palette=before
+}
 const intro=(k:Kind)=>k==='wolfRider'?say('Hunters guard the roads','猎人守护商路'):
   k==='healer'?say('Medics recover the fallen','医师救回阵亡者'):
   k==='fireDrake'?say('Dragons carry stranded wagons','飞龙运送受困的马车'):
@@ -268,7 +275,7 @@ function councilTable(g:Brush,f:Frame,seat:Vec,clock:number,quiet:boolean){
     g.translate(round(d.x-seat.x-side*(1-age)*34),round(-3+(1-age)*35))
     g.scale(side,1)
     const frame=gait(d.kind,d.at+round(d.x),clock*1000/60,age<1,quiet)
-    sprite(g,d.kind,0,age<1?(frame<4?'walk':'stride'):'idle',false,false,2,undefined,undefined,frame)
+    delegate(g,f,d.kind,age<1,frame)
     g.restore()
   }
   rect(g,ink,-half,-6,half*2+1,31)
@@ -384,7 +391,7 @@ function ceremony(g:Brush,f:Frame,time:number,quiet:boolean){
     if(dist2(d,hero)<43**2)g.globalAlpha=.46
     g.scale(d.x>seat.x?-height:height,height)
     const frame=gait(d.kind,d.at,clock*1000/60,approach<1,quiet)
-    sprite(g,d.kind,0,approach<1?(frame<4?'walk':'stride'):'idle',false,false,2,undefined,undefined,frame)
+    delegate(g,f,d.kind,approach<1,frame)
     g.restore()
     if(on||v.delegates.length<=4){
       const text=d.kind==='wolfRider'?say('Wolves','群狼'):d.kind==='fireDrake'?say('Ember','烬翼'):d.kind==='healer'?say('Orchard','繁花'):t(d.kind)

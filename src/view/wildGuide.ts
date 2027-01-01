@@ -3,7 +3,7 @@ import { healingField } from './supportArt'
 import { wildPlaces, wildTier, wildRecruits, wildReward, localStarfall, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
-import { online } from '../game/map'
+import { hasCamp, online } from '../game/map'
 import { say, join } from './insight'
 import { t } from '../i18n'
 import { chartTownColor, mapText, townPin } from './mapPlayers'
@@ -62,7 +62,7 @@ export function wildRewardText(f:Frame,s:Side,kind:Kind,trained?:number,relic=tr
   if (!trained && f.basin?.journey?.opening) return say(`${role} preparing to join`,`${role}正准备出发`)
   return say(`${role}s joined · ${trained}/${size}`,`${role}加入 · ${trained}/${size}`)
 }
-export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
+export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces(f.basin).findIndex((q,i)=>
   !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && visibility(f,s,q)>0)
 
 function guarded(kind:Kind,state:WildState,live:boolean){
@@ -71,7 +71,9 @@ function guarded(kind:Kind,state:WildState,live:boolean){
 // The last known camp still carries risk in fog. A visible breach or
 // a disabled bastion is a real opening and removes the warning.
 function campRisk(f:Frame,s:Side){
-  const e=foe(s), visibilityAtCamp=visibility(f,s,CAMPS[e])
+  const e=foe(s)
+  if(!hasCamp(f.basin,e))return false
+  const visibilityAtCamp=visibility(f,s,CAMPS[e])
   if(!visibilityAtCamp)return false
   if(visibilityAtCamp===1)return true
   if(f.exposed[e])return false
@@ -92,7 +94,7 @@ function otherClaim(f:Frame,s:Side,i:number){
 }
 
 export function wildReport(f:Frame,s:Side,i:number){
-  const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
+  const v=f.basin!, p=wildPlaces(v)[i], d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
   const other=live && otherClaim(f,s,i)
@@ -160,10 +162,13 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
     ring(g,camp,CAMP_BOW_RANGE,sx,sy,danger,mini?1:2)
     g.setLineDash([])
   }
-  for(const [i,p] of wildPlaces().entries()){
+  for(const [i,p] of wildPlaces(v).entries()){
     const d=v.wilderness[i], seen=visibility(f,s,p)
     if(!seen||!d)continue
     const town=v.frontier?.towns.find(t=>t.wild===i)
+    // The chart paints the keep in its ruler's colours. Its camp resource
+    // type would otherwise stamp a red raider flag over the captured town.
+    if(town?.royalCamp&&!mini)continue
     const live=seen===2,c=town ? chartTownColor(f,town) : color(f,i,p,d,s,live)
     const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
     g.save()
@@ -228,7 +233,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     ring(g,camp,CAMP_BOW_RANGE,1,TILT,'#ff674fd4',2/z)
     g.setLineDash([])
   }
-  for(const [i,p] of wildPlaces().entries()){
+  for(const [i,p] of wildPlaces(v).entries()){
     const x=p.x*z+ox,y=p.y*TILT*z+oy,m=WILD_AGGRO*z
     if(x< -m||x>w+m||y< -m||y>h+m)continue
     const seen=visibility(f,s,p), d=v.wilderness[i]

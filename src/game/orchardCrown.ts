@@ -319,8 +319,8 @@ export class OrchardCrown {
     }
   }
   private drop(g:Grave,p:Vec){
-    const {name,side,serial,color,town,drill,gear}=g
-    this.j.unliving.remember(ground(this.b,pos(p)),g.kind,{name,side,serial,color,town,drill,gear})
+    const {name,side,serial,color,town,drill,gear,captain}=g
+    this.j.unliving.remember(ground(this.b,pos(p)),g.kind,{name,side,serial,color,town,drill,gear,captain})
   }
   private heal(h:Hearth,w:Ward,p:Vec,horn=false){
     const royal=this.royal(h),radius=horn?360:bedside

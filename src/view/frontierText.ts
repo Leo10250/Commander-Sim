@@ -70,6 +70,7 @@ const names=[
   ['Willowmere','柳泊'],['Cragfell','石岭'],['Cinderfall','烬瀑'],
 ]
 export function townName(p:FrontierTown) {
+  if(p.royalCamp)return say("King's Keep",'王城')
   if(p.culture==='orchard')return t(p.site===0?'ashwick':'bramble')
   if(p.culture==='forge')return p.x<MID.x?say('Westforge','西炉城'):say('Eastforge','东炉城')
   return names[p.id][zh?1:0]

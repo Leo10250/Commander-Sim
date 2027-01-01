@@ -12,7 +12,7 @@ import {
   type TeamView,
 } from './content'
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Unit, type Vec } from './model'
-import { captureNeeded, fortification, producer, snap, waypoint, isWater, BANK } from './map'
+import { captureNeeded, fortification, hasCamp, producer, snap, waypoint, isWater, BANK } from './map'
 import { contact, edgeOf, intersects, solid } from './rampart'
 
 // A point can resolve to an entirely different order after a flag changes
@@ -98,7 +98,7 @@ export function destination(
       i,
     )
   }
-  if (!known || known(CAMPS[foe(s)])) consider(CAMPS[foe(s)], 'attack', 133)
+  if (hasCamp(v,foe(s)) && (!known || known(CAMPS[foe(s)]))) consider(CAMPS[foe(s)], 'attack', 133)
   consider(CAMPS[s], 'guard', 103)
   if (canReturn && h.hp && dist2(h, pointer) < 33 ** 2 && best > 14 ** 2) consider(h, 'return', 33)
   if (target) return target

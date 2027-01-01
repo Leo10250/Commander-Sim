@@ -23,8 +23,8 @@ import { workshopUnits } from './diasporaArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { wolfPaint } from './wolfCrownArt'
 import { localTroop } from '../game/stand'
-import { soldierDye } from './companyArt'
-import { localSeat, partnerSeat, townSeat, playerColor, postSeat, siteSeat } from './playerColors'
+import { militiaDye, soldierDye } from './companyArt'
+import { localSeat, partnerSeat, playerColor, postSeat, siteSeat } from './playerColors'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -167,7 +167,7 @@ export class Front {
       const kind=guard&&town?localTroop(town,guard.slot):m.kind
       const moving=!reduced&&heading!==undefined,frame=gait(kind,m.id,clock,moving,reduced)
       const pose=m.hit?'recoil':moving?(frame<4?'walk':'stride'):'idle'
-      const dye=f.partner && guard && town ? guard.friendly ? townSeat(town,j) : 'enemy' : undefined
+      const dye=guard && militiaDye(f,guard)
       body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame,dye),m.dir)
     }
     g.save()

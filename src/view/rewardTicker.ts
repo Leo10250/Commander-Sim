@@ -11,6 +11,7 @@ export class RewardTicker {
   private rows:Row[]=[]
   private previous?:Frame
   private timer?:number
+  private deferred=false
   constructor(root:HTMLElement) {
     this.region.id='reward-ticker'
     this.region.setAttribute('role','status')
@@ -22,10 +23,11 @@ export class RewardTicker {
   reset() {
     this.previous=undefined
     this.rows=[]
+    this.deferred=false
     clearTimeout(this.timer)
     this.region.replaceChildren()
   }
-  update(f:Frame,me:Side) {
+  update(f:Frame,me:Side,defer=false) {
     const prev=this.previous
     if(prev===f)return
     if(!prev||discontinuity(prev,f)){
@@ -35,7 +37,8 @@ export class RewardTicker {
     }
     this.previous=f
     const changes=rewardChanges(prev,f,me)
-    if(!changes.length)return
+    if(!changes.length&&this.deferred===defer)return
+    this.deferred=defer
     const now=performance.now()
     for(const change of changes){
       const match=this.rows.findLast(r=>r.source===change.source&&(!r.since||now-r.since<1650))
@@ -48,6 +51,12 @@ export class RewardTicker {
   }
   private paint() {
     clearTimeout(this.timer)
+    // A receipt can cover the celebration or a skill choice on compact screens.
+    // Count new awards now and give them their own reading time afterwards.
+    if(this.deferred){
+      this.region.replaceChildren()
+      return
+    }
     const now=performance.now()
     this.rows=this.rows.filter(row=>!row.since||now-row.since<3100)
     // A harvest or a purchase gets a place immediately, even while several

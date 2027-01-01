@@ -1,3 +1,4 @@
+import { alliedZone } from './playerColors'
 import { GROVE_RADIUS } from '../game/chronicle'
 import { LEGEND_DURATION, LEGEND_RADIUS } from '../game/legendCombat'
 import { dist2, TILT, type Frame, type Side, type Vec } from '../game/model'
@@ -81,14 +82,15 @@ export function healingBadge(g:Brush,x:number,y:number){
 
 export function protectedHere(f:Frame,s:Side){
   const v=f.basin!,team=v.teams[s],h=f.heroes[s],l=team.legend
-  return team.ward>0 || v.zones.some(z=>z.owner===s&&z.kind==='ward'&&affected(z,h)) ||
+  return team.ward>0 || v.zones.some(z=>alliedZone(f,s,z)&&z.kind==='ward'&&affected(z,h)) ||
     (l?.id==='phoenix'&&l.cast>0&&f.tick-l.cast<60*LEGEND_DURATION.phoenix&&dist2(l,h)<=LEGEND_RADIUS.phoenix**2)
 }
 
 export function healingHere(f:Frame,s:Side){
   const v=f.basin!,h=f.heroes[s]
+  const places=v.wilderness && wildPlaces(v)
   return (s===0&&v.journey?.history?.sites.some(a=>a.stage==='grove'&&dist2(a,h)<GROVE_RADIUS**2)) ||
-    v.wilderness?.some((d,i)=>d.owner===s&&wildPlaces()[i].kind==='spring'&&dist2(wildPlaces()[i],h)<SPRING_RADIUS**2)
+    v.wilderness?.some((d,i)=>d.owner===s&&places?.[i]?.kind==='spring'&&dist2(places[i],h)<SPRING_RADIUS**2)
 }
 
 const gold={k:'#30213d',o:'#c06818',y:'#ffba29',l:'#fff075',w:'#fffce0'}

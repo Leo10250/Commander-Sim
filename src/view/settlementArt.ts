@@ -2,6 +2,7 @@ import { Texture } from 'pixi.js'
 import type { Calling, LocalWork, Succession } from '../game/settlementTypes'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import type { Draw } from './frontierLife'
+import type { BuildingTrim } from './townFlags'
 import { person, shaft, type Job, type peopleAtlas } from './frontierPeople'
 
 type Sheet = ReturnType<typeof peopleAtlas>
@@ -34,7 +35,7 @@ function ironwork(g:Brush,x:number,y:number,w:number,h:number){
   }
 }
 
-function watch(g:Brush){
+function watch(g:Brush, trim?:BuildingTrim){
   // Through the arch one can see the road. Twin battlements frame a bell.
   for(const x of [-19,19]){
     ironwork(g,x-9,-34,19,35)
@@ -49,7 +50,7 @@ function watch(g:Brush){
     for(const dx of [-8,0,8])ironwork(g,x+dx-3,-41,7,7)
     stamp(g,['kkkkkkk','kgggggk','kgsssgk','kgswsgk','kgwwwgk','kgswsgk','.kgsgk.','..kgk..','...k...'],x-3,-33,palette)
   }
-  flag(g,-20,-39,slate)
+  flag(g,-20,-39,trim?.base ?? slate)
   ironwork(g,-13,-32,27,14)
   for(const side of [-1,1]){
     for(let i=0;i<3;i++)rect(g,ink,side*(7+i)-1,-19+i*2,3,4)
@@ -134,16 +135,16 @@ function market(g:Brush){
   }
 }
 
-function armory(g:Brush,lit:boolean){
+function armory(g:Brush,lit:boolean,trim?:BuildingTrim){
   ironwork(g,-20,-38,41,40)
   ironwork(g,5,-51,12,22)
   beam(g,3,-53,16,brick)
   for(let i=0;i<6;i++){
     const x=-25+i*2,y=-30-i*2
     rect(g,ink,x,y,-2*x+1,6)
-    rect(g,brick,x+1,y+1,-2*x-1,4)
-    rect(g,scarlet,x+1,y+1,-2*x-1,2)
-    for(let j=x+3;j<-x-1;j+=6)rect(g,honey,j,y+1,4,1)
+    rect(g,trim?.dark ?? brick,x+1,y+1,-2*x-1,4)
+    rect(g,trim?.base ?? scarlet,x+1,y+1,-2*x-1,2)
+    for(let j=x+3;j<-x-1;j+=6)rect(g,trim?.light ?? honey,j,y+1,4,1)
   }
   beam(g,-26,-27,53)
   oval(g,ink,0,-10,10,10)
@@ -178,7 +179,7 @@ function sails(g:Brush,i:number){
   oval(g,white,0,0,2,2)
 }
 
-function mill(g:Brush,frame:number){
+function mill(g:Brush,frame:number,trim?:BuildingTrim){
   for(let i=0;i<=6;i++){
     const y=-33+i*5,w=11+i
     rect(g,ink,-w-2,y-2,2*w+5,9)
@@ -189,9 +190,9 @@ function mill(g:Brush,frame:number){
   for(let i=0;i<8;i++){
     const y=-38-i*2,w=17-i*2
     rect(g,ink,-w-1,y,2*w+3,7)
-    rect(g,brick,-w,y+1,2*w+1,5)
-    rect(g,scarlet,-w,y+1,w+1,4)
-    rect(g,honey,-w,y+1,3,1)
+    rect(g,trim?.dark ?? brick,-w,y+1,2*w+1,5)
+    rect(g,trim?.base ?? scarlet,-w,y+1,w+1,4)
+    rect(g,trim?.light ?? honey,-w,y+1,3,1)
   }
   beam(g,-17,-20,35)
   oval(g,ink,0,-8,6,6)
@@ -207,29 +208,34 @@ function mill(g:Brush,frame:number){
   g.restore()
 }
 
-const building={watch,refuge,market,forge:(g:Brush)=>armory(g,true),harvest:mill}
 const tint={watch:stone,refuge:rose,market:leaf,forge:scarlet,harvest:gold}
 export const jobs:Record<Calling,Job>={watch:'logger',refuge:'grocer',market:'porter',forge:'smith',harvest:'farmer'}
 
-function site(g:Brush,kind:Calling,stage:number,frame=4){
+function site(g:Brush,kind:Calling,stage:number,frame=4,trim?:BuildingTrim){
+  function paint(){
+    if(kind==='watch')return watch(g,trim)
+    if(kind==='harvest')return mill(g,frame,trim)
+    if(kind==='forge')return armory(g,stage===3,trim)
+    if(kind==='refuge')return refuge(g)
+    market(g)
+  }
   oval(g,'#42273560',0,3,38,11)
   oval(g,'#efbf77ce',0,0,38,11)
-  if(stage===3)return building[kind](g,frame)
+  if(stage===3)return paint()
   const height=12+stage*13
   g.save()
   g.beginPath()
   g.rect(-36,-height,72,height+9)
   g.clip()
   // The furnace is cold until opening day.
-  if(kind==='forge')armory(g,false)
-  else building[kind](g,frame)
+  paint()
   g.restore()
   for(const x of [-26,26]){
     shaft(g,x,1,0,-height-7,honey)
     shaft(g,x,0,-x,-height,plank)
   }
   beam(g,-30,-height,61)
-  flag(g,25,-height-3,tint[kind])
+  flag(g,25,-height-3,trim?.base ?? tint[kind])
   for(let i=0;i<4;i++)beam(g,10+i%2*2,2-i*4,21)
 }
 
@@ -348,13 +354,14 @@ export function drawLesson(line:Succession,kind:Calling|'storm',time:number,x:nu
 }
 
 export function drawLocalWork(work:LocalWork,tick:number,x:number,y:number,z:number,
-  active:boolean,quiet:boolean,a:Sheet,draw:Draw,teacher?:Calling,paused=false){
+  active:boolean,quiet:boolean,a:Sheet,draw:Draw,teacher?:Calling,paused=false,trim?:BuildingTrim){
   const {kind,line}=work
   const job=jobs[line?.inherited!==undefined?line.heir.craft:kind]
   const stage=work.done===undefined?Math.min(2,Math.floor(3*work.seconds/work.total)):3
   const t=quiet?0:tick+Math.floor(work.x+work.y)
   const roll=kind==='harvest'&&stage===3&&active&&z>.39&&!quiet?Math.floor(t/8)%16:4
-  draw(tile(kind+'-'+stage+'-'+roll,g=>site(g,kind,stage,roll)),x,y,z*2)
+  const key=kind+'-'+stage+'-'+roll+(trim ? trim.base+trim.light : '')
+  draw(tile(key,g=>site(g,kind,stage,roll,trim)),x,y,z*2)
   if(line?.inherited!==undefined)drawTradeSign(line,quiet?-1:tick,x+55*z,y,z,a,draw)
   else if(line && line.generation>1 && teacher)drawTradeSign(line,tick,x+55*z,y,z,a,draw,teacher)
   if(!active||z<.46)return

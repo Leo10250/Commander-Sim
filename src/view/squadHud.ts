@@ -3,8 +3,9 @@ import { townName } from './frontierText'
 import { requirementText } from './capture'
 import { marchRequirement } from '../game/flagRules'
 import { visibility } from '../game/vision'
+import { CLAIM_RADIUS } from '../game/wilderness'
 import { thumbnail } from './scenery'
-import { localSeat, playerColor, postSeat, siteSeat } from './playerColors'
+import { localSeat, playerColor, postSeat, siteSeat, townSeat } from './playerColors'
 import { squadSeat } from './standards'
 import { fieldName, localActivity, reward, travel } from './expedition'
 import { hasCamp } from '../game/map'
@@ -87,7 +88,7 @@ export function squadMission(f:Frame,s:Side,q:Dispatch) {
 export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
   if ('searching' in q && q.searching)return say('Market road','集市之路')
-  const city=f.basin?.frontier?.towns.find(p=>dist2(q,p)<118**2)
+  const city=f.basin?.frontier?.towns.find(p=>dist2(q,p)<=CLAIM_RADIUS**2)
   if(city)return townName(city)
   if (!visibility(f, s, q)) return say('Uncharted', '未知区域')
   if (q.site >= 0) return fieldName(f.basin!, q.site)
@@ -103,17 +104,20 @@ function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
     post = v.buildings[goal.post]
   const home = p.order.scout ? undefined : hasCamp(v, s) && dist2(goal, CAMPS[s]) < 70 ** 2 ? s :
     hasCamp(v, foe(s)) && dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
+  const keep = p.order.scout || site || post ? undefined :
+    v.frontier?.towns.find(t => t.royalCamp && dist2(t,goal) <= CLAIM_RADIUS ** 2)
   const art =
     goal.mission === 'return'
       ? undefined
       : site?.rescue
         ? 'releasedWagon'
-        : (site?.name ?? post?.kind ?? (home !== undefined ? 'capital' : undefined))
-  const owner = site?.owner ?? post?.owner ?? home ?? -1,
+        : (site?.name ?? post?.kind ?? (home !== undefined || keep ? 'capital' : undefined))
+  const owner = site?.owner ?? post?.owner ?? keep?.owner ?? home ?? -1,
     side = f.partner && owner===0 && visibility(f,s,goal)!==2 ? -1 : owner,
-    era = side === -1 ? 0 : v.teams[side].era
+    era = keep ? Math.min(3, keep.rank) : side === -1 ? 0 : v.teams[side].era
   const seat = !f.partner || side!==0 ? undefined :
-    !v.journey?.realms ? 'shared' : site ? siteSeat(v,goal.site) : post ? postSeat(v,goal.post) : localSeat(f)
+    !v.journey?.realms ? 'shared' : site ? siteSeat(v,goal.site) : post ? postSeat(v,goal.post) :
+    keep ? townSeat(keep,v.journey) : localSeat(f)
   const icon = el.children[0] as HTMLElement,
     key = art + '/' + side + '/' + era + '/' + seat
   if (icon.dataset.sprite !== key) {

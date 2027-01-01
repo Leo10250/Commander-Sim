@@ -13,6 +13,7 @@ import { advanceSiteYields } from './siteYield'
 import { CAMPS, MID, SIDES, TILT, dist2, facing, type Side, type Vec } from './model'
 import { healHero, maxHealth } from './vitals'
 import { wildPlaces } from './wilderness'
+import { townStore } from './wealth'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
 import { advanceWagon, installKingsRoad, placeWagon, roadLength, trunk } from './kingsRoad'
@@ -28,7 +29,7 @@ export type FrontierTown = Vec & {
   alarm:number; changed:number; built:number; recruits:number; enlisted:number
   arrived:number; source:number; received:FrontierWagon['kind']; visits:number
   quarter?:Culture; founded?:number; origin?:number
-  orcs?:boolean; scorched?:boolean
+  orcs?:boolean; scorched?:boolean; royalCamp?:true
   sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {
@@ -77,6 +78,12 @@ function roads(towns:FrontierTown[]) {
   return links
 }
 
+function settlement(p:Vec,id:number,culture:Culture,site:number,wild:number,prosperity:number):FrontierTown {
+  return {x:p.x,y:p.y,id,culture,site,wild,prosperity,rank:frontierRank(prosperity),
+    population:7+Math.floor(prosperity/9),owner:-1,danger:false,alarm:0,changed:0,built:0,
+    recruits:0,enlisted:0,arrived:0,source:-1,received:'trade',visits:0}
+}
+
 const speed = {trade:83,settlers:74,refugees:115}
 // The worker moves a cart every six ticks. Both the riders and their
 // tracking camera interpolate to the current tick along that same route.
@@ -99,6 +106,7 @@ export class Frontier {
   nextRaid?:number
   readonly view:FrontierView
   readonly settlements:Settlement[]=[]
+  private royalHouseholds?:Settlement
   horde?:Horde
   roadsfolk?:Roadfolk
   get towns() {return this.view.towns}
@@ -136,11 +144,8 @@ export class Frontier {
     const add=(p:Vec,culture:Culture,site:number,wild:number)=>{
       const id=towns.length
       const prosperity=site===0?23:id===0?35:Math.floor(roll()*98)+7
-      const rank=frontierRank(prosperity)
       if(site>=0)b.sites[site].prosperity=prosperity
-      towns.push({x:p.x,y:p.y,id,culture,site,wild,prosperity,rank,population:7+Math.floor(prosperity/9),
-        owner:-1,danger:false,alarm:0,changed:0,built:0,recruits:0,enlisted:0,arrived:0,source:-1,
-        received:'trade',visits:0})
+      towns.push(settlement(p,id,culture,site,wild,prosperity))
     }
     const outlands=[...wildPlaces().entries()].filter(([,p])=>p.kind==='camp'||p.kind==='stockade')
       .sort(([,a],[,c])=>dist2(a,CAMPS[0])-dist2(c,CAMPS[0]))
@@ -224,7 +229,45 @@ export class Frontier {
     this.roadsfolk=new Roadfolk(b,this,flight,length*progress)
     this.horde=new Horde(b)
     this.view.horde=this.horde.view
-    if(b.journey?.memory)for(const t of towns)this.settlements.push(new Settlement(b,t))
+    if(b.journey?.memory){
+      for(const t of towns)this.settlements.push(new Settlement(b,t))
+      // Seed the residents' callbacks with the other save services. There is
+      // no active town, work, trade, vision or income here before victory.
+      this.royalHouseholds=new Settlement(b,this.royalTown(b))
+    }
+  }
+
+  private royalTown(b:Basin) {
+    const t=settlement(CAMPS[1],this.towns.length,'raider',-1,b.wilderness.length,SETTLEMENTS[2])
+    t.royalCamp=true
+    return t
+  }
+
+  occupyRoyalCamp(b:Basin,at:number) {
+    const existing=this.towns.find(t=>t.royalCamp)
+    if(existing)return existing
+    const t=this.royalHouseholds?.town??this.royalTown(b)
+    const market=this.towns.find(t=>t.site===1)!
+    t.owner=0
+    t.changed=at
+    b.wild.frontier.occupyRoyalCamp(at)
+    this.towns.push(t)
+    this.neighbors.push([market])
+    this.neighbors[market.id].push(t)
+    this.roads.push([t.id,market.id])
+    this.next.push(0)
+    this.harvest.push(0)
+    this.peace.push(0)
+    if(this.royalHouseholds)this.settlements.push(this.royalHouseholds)
+    const j=b.journey!
+    j.wealth.stores.push(townStore(t))
+    if(b.realms)b.realms.occupiedWild(t.wild,b.game.seatId)
+    else {
+      if(j.seat<0)j.seat=j.opening!.town=t.id
+      j.guilds.open(t)
+      j.banners?.refresh()
+    }
+    return t
   }
 
   private govern(b:Basin,t:FrontierTown) {

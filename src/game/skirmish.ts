@@ -316,6 +316,14 @@ export class Skirmish {
       ? kingdomOf(b, from) ?? this.effects.get(from as Zone)?.captain
       : undefined
     const rival = captain !== undefined && b.game.kingdoms === 'war' ? foe(captain) : undefined
+    if (captain !== undefined) zone.captain = captain
+    else if (owner === 0 && b.game.partner && !b.realms) {
+      // Shared kingdoms still show each player's colours. A communal cast
+      // without a known bearer keeps a neutral outline.
+      if (from === b.game.heroes[0] || from === b.game.partner) zone.captain = b.game.ownerOf(from as Fighter)
+      else if ('formation' in from) zone.captain = (from as Infantry).captain
+      else if (this.effects.has(from as Zone)) zone.captain = (from as Zone).captain
+    }
     const arcaneTower = kind === 'towerShot' && owner !== -1 &&
       (captain !== undefined && b.realms ? b.realms.team(captain) : b.teams[owner]).primary === 'arcane'
     this.effects.set(zone, { power, actor, repeat: 0, single:single?target:undefined, player, released: player ? b.game.tick : undefined, arcaneTower, captain, rival })
@@ -561,7 +569,7 @@ export class Skirmish {
           (!(cleave || k === 'charge') || !this.blocked(origin, CAMPS[s], z.owner))
         ) {
           const before = g.camps[s]
-          g.campHit(s, 15, origin)
+          g.campHit(s, 15, origin, hit.captain)
           amount += before - g.camps[s]
           if (!amount) outcome = 'block'
         }

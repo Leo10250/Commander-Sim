@@ -155,7 +155,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
         tick - Math.max(town.enlisted, b.journey!.foundedAt) < interval)) continue
     if (town.owner === 0 && town.wild >= 0) {
       const wild = b.wilderness[town.wild]
-      if (wild.trained < wildRecruits(wildPlaces()[town.wild].kind)) {
+      if (wild.trained < wildRecruits(wildPlaces(b)[town.wild].kind)) {
         const u = wild.claim === -1 && b.safe(town, 0) && b.wild.frontier.depart(b, town.wild)
         if (u) {
           joinCompany(b, town, u)

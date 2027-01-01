@@ -493,6 +493,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
         point(z) &&
         point({ x: z.tx, y: z.ty }) &&
         integer(z.owner, -1, 1) &&
+        z.captain === undefined &&
         (z.brake===undefined || (z.kind==='dive' && typeof z.brake==='boolean')) &&
         (z.player===undefined || (z.player===true && z.owner!==-1 && z.source>=0 && !!z.trail && KINDS.includes(z.trail) &&
           !TYPES[z.trail].air && TYPES[z.trail].attack===z.kind && ['charge','shell','spell','slam'].includes(z.kind))) &&

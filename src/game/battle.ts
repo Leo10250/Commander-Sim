@@ -2,7 +2,7 @@ import { configureWorld, travelFactor } from './atlas'
 import { adventureReturn } from './revival'
 import { advancePass } from './mountainPass'
 import { advanceRoad } from './mountainRoad'
-import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { enemyKingdom, kingdomOf, rivalBuilding } from './kingdomCombat'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
@@ -442,7 +442,8 @@ export class Battle {
     }
   }
 
-  campHit(side: Side, damage: number, from: Vec) {
+  private conqueror?: Side
+  campHit(side: Side, damage: number, from: Vec, captain?: Side) {
     if (!this.exposed[side] || !this.camps[side]) return
     if (this.basin) {
       if(damage>0)this.basin.land.safety.attacked(side,-1)
@@ -464,6 +465,10 @@ export class Battle {
       damage = Math.max(1, Math.round(damage * [0.73, 0.42, 0.21][posts]))
     }
     this.camps[side] = Math.max(0, this.camps[side] - damage)
+    // Settle only after both armies have struck, but remember who dealt the
+    // final damage. The nearest ruler can be miles from the winning company.
+    if (side === 1 && !this.camps[side] && this.basin?.realms)
+      this.conqueror = captain ?? kingdomOf(this.basin, from) ?? this.claimant(from)
     if (damage > TROOP_SIEGE_DAMAGE || this.tick % 10 === 0)
       this.emit('siege', side, CAMPS[side], facing(from, CAMPS[side]), damage)
   }
@@ -1141,7 +1146,7 @@ export class Battle {
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
     if (a && !b && this.soloGrowth && this.basin?.journey?.opening) {
-      if(this.basin.journey.peaceAt===undefined)settleVictory(this.basin)
+      if(this.basin.journey.peaceAt===undefined)settleVictory(this.basin,this.conqueror)
     } else if (!a || !b || (!this.soloGrowth && this.tick >= 60 * duration(this.size))) {
       this.outcome = a === b ? 'draw' : a > b ? 0 : 1
       if (this.basin) for (const s of SIDES) {

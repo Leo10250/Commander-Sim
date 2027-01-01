@@ -1,11 +1,16 @@
 import { say } from '../i18n'
 import { supportLink } from '../hosting'
+import { version as packageVersion } from '../../package.json'
 
 type Release = { version:string; id:string }
 type Status = 'idle'|'checking'|'current'|'offline'|'failed'|'ready'
 const stamp = typeof document === 'undefined' ? '' :
   document.querySelector<HTMLMetaElement>('meta[name=commander-release]')?.content ?? ''
 const [version, id] = stamp.split('/')
+export const gameRelease = {
+  version: /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version) ? version : packageVersion,
+  build: /^[a-f0-9]{12}$/.test(id) ? id : 'dev',
+}
 const support = import.meta.env?.VITE_SUPPORT_URL ?? supportLink
 const hosted = !!id && location.protocol==='https:' && !document.querySelector('meta[name=commander-lan]')
 let status:Status = 'idle'

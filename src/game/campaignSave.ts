@@ -12,7 +12,7 @@ import { migrateTownLots } from './townLots'
 import { checkBackupClient, checkBackupGraph, MAX_BACKUP_BYTES, readBackup } from './campaignImport'
 
 // Bump when the seeded service layout or the late class registry changes.
-const version=2
+const version=3
 export type ClientMemory={intel:object;feed:object;journal?:ReturnType<import('../view/paths').Paths['bookmark']>}
 type Root={battle:Battle;globals:ReturnType<typeof campaignGlobals>;client?:ClientMemory}
 type File={version:number;scenario:Scenario;round:number;trial?:TownStart;tick:number;graph:Graph;expandedTowns?:true}
@@ -30,20 +30,26 @@ export function canSave(s:Scenario,trial?:string){
 export class CampaignSave {
   private graph:CampaignGraph
   private root:Root
-  constructor(readonly battle:Battle,readonly scenario:Scenario,readonly trial?:TownStart,loading?:Graph,legacy=false,expand=false){
+  constructor(readonly battle:Battle,readonly scenario:Scenario,readonly trial?:TownStart,loading?:File){
     this.root={battle,globals:campaignGlobals()}
     this.graph=new CampaignGraph(this.root,undefined,trainingLayout(battle))
     if(loading){
-      CampaignGraph.restore(this.root,loading,trainingLayout(battle,legacy?soloLayout(battle):undefined))
+      const legacy=loading.version===1?soloLayout(battle):undefined
+      const beforeRoyalCamp=loading.version<3
+      CampaignGraph.restore(this.root,loading.graph,trainingLayout(battle,legacy,beforeRoyalCamp))
       migrateTraining(battle)
       const founding=battle.basin!.journey!.founding
       if(founding?.flag!==undefined&&!validFlag(founding.flag))delete founding.flag
       restoreCampaignGlobals(this.root.globals)
-      if(expand)migrateTownLots(battle.basin!)
-      battle.basin!.navigation.resetAfterLoad()
-      const princes=battle.basin!.journey!.nations.princes
+      if(!loading.expandedTowns)migrateTownLots(battle.basin!)
+      const b=battle.basin!, at=b.journey!.peaceAt
+      // A completed solo war from an older save has already paid out and
+      // announced its result. Restore only the missing playable settlement.
+      if(beforeRoyalCamp&&at!==undefined)b.frontier!.occupyRoyalCamp(b,at)
+      b.navigation.resetAfterLoad()
+      const princes=b.journey!.nations.princes
       for(const w of princes.view.merchants)if(w.good&&w.origin===undefined)w.origin=princes.origin(w)
-      const pass=battle.basin!.journey?.pass?.expedition
+      const pass=b.journey?.pass?.expedition
       if(pass&&!pass.ballista)migratePass(pass)
     }
   }
@@ -73,7 +79,7 @@ export class CampaignSave {
       throw error
     }
     const {scenario:s,trial,round,tick,graph}=file
-    if((file.version!==version&&file.version!==1)||!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(round)||round<1||
+    if(![1,2,version].includes(file.version)||!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(round)||round<1||
       !canSave(s,trial)||!Number.isInteger(s.seed)||!s.plans.every(readPlan)||s.plans.length!==2)
       throw new Error('Unknown campaign format')
     if(importing){
@@ -82,7 +88,7 @@ export class CampaignSave {
       checkBackupGraph(graph)
     }
     const battle=new Battle(40,round,s,true)
-    const save=new CampaignSave(battle,s,trial,graph,file.version===1,!file.expandedTowns)
+    const save=new CampaignSave(battle,s,trial,file)
     const client=save.root.client
     delete save.root.client
     if(battle.tick!==tick||battle.round!==round||battle.outcome!==null||!battle.soloGrowth||

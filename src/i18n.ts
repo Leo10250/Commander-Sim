@@ -148,7 +148,7 @@ export const phrases = {
     '自动攻击前方近敌。',
   ],
   quietField: ['Compact HUD', '精简战场界面'],
-  quietFieldHelp: ['Show skill names and extra details on focus or hover.', '聚焦或悬停时显示技能名称和更多信息。'],
+  quietFieldHelp: ['Hide extra hints until hover or focus. Skill names stay visible.', '悬停或聚焦时展开提示，技能名始终显示。'],
   reduced: ['Reduce motion', '减少动态效果'],
   reducedHelp: ['Disable screen shake and reduce particles.', '关闭画面震动并减少粒子效果。'],
   on: ['On', '开'],

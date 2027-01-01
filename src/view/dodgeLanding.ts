@@ -1,3 +1,4 @@
+import { alliedZone } from './playerColors'
 import { GROVE_RADIUS } from '../game/chronicle'
 import { TYPES } from '../game/content'
 import { contain, hasCamp } from '../game/map'
@@ -39,9 +40,9 @@ export function dodgeLanding(f:Frame,me:Side,preferred?:Vec):Vec|undefined{
   if(!v||!h.hp)return
   const side=foe(me),enemy=f.heroes[side],chop=f.chops[side],axe=chop&&f.armies[side][chop.slot]
   const strike=enemy.hp&&strikeTiming(enemy,v.teams[side].bashStyle)
-  const threats=v.zones.filter(z=>z.owner!==me&&z.kind!=='ward'&&!flight(z.kind))
+  const threats=v.zones.filter(z=>!alliedZone(f,me,z)&&z.kind!=='ward'&&!flight(z.kind))
   const embers=threats.flatMap(z=>z.kind==='shell'&&z.trail==='fireDrake'?breathFan(z):[])
-  const wards=v.zones.filter(z=>z.owner===me&&z.kind==='ward'&&z.left>SKILLS.dodgeTime)
+  const wards=v.zones.filter(z=>alliedZone(f,me,z)&&z.kind==='ward'&&z.left>SKILLS.dodgeTime)
   const groves=me===0&&!h.back?v.journey?.history?.sites.filter(a=>a.stage==='grove'):undefined
   const length=preferred?Math.hypot(preferred.x,preferred.y):0
   let best:Vec|undefined,score=-Infinity

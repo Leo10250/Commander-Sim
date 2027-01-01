@@ -1,4 +1,4 @@
-import { deathPin, deathColor, deathLabel } from './deathMark'
+import { mapDeathPin, deathColor, deathLabel } from './deathMark'
 import { type BasinView, type Destination, type Site } from '../game/content'
 import type { FlagDesign } from '../game/flagDesign'
 import { kinColor } from './kinNames'
@@ -32,7 +32,7 @@ import { councilTown, otherSiteColor, otherTown, townName } from './frontierText
 import { targetCorners } from './targetMarks'
 import { crownPin, squadSeat } from './standards'
 import { flagKey, playerPennant } from './townFlags'
-import { kingdomFlag, localSeat, partnerSeat, playerColor, postSeat, siteSeat, townSeat } from './playerColors'
+import { alliedZone, kingdomFlag, localSeat, partnerSeat, playerColor, postSeat, siteSeat, townSeat } from './playerColors'
 import { armyColor, armyPips, cartPins, chartPartner, chartTownColor, enemyMapColor, heroPin, mapText, otherPin } from './mapPlayers'
 import { say, siteName } from './insight'
 import { illustration } from './scenery'
@@ -70,7 +70,7 @@ export function mapPoints(f: Frame, me: Side): MapPoint[] {
   posts.sort((a, b) => priority(a) - priority(b) || a.post - b.post)
   const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
   const fires = f.basin?.frontier ? [] : watchfires().map(p => ({ ...p, site: -1, post: -1 }))
-  const finds = wildPlaces().flatMap((p,i)=>v.wilderness?.[i] ? [{x:p.x,y:p.y,site:-1,post:-1}] : [])
+  const finds = wildPlaces(v).flatMap((p,i)=>v.wilderness?.[i] ? [{x:p.x,y:p.y,site:-1,post:-1}] : [])
   return [...flags, ...finds, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))
 }
 
@@ -173,16 +173,26 @@ export class CampaignMap {
     g.fillRect(-n, -n, 2 * n, 2 * n)
     g.restore()
   }
-  private label(p: Vec, name: string, color: string, offset: number, force = false) {
+  private label(p: Vec, name: string, color: string, offset: number, priority?: 'target' | 'pin', anchor = this.xy(p)) {
     const g = this.g,
-      { x, y } = this.xy(p),
+      { x, y } = anchor,
       w = Math.ceil(g.measureText(name).width) + 10,
       h = 20
-    const x0 = clamp(Math.round(x - w / 2), 2, this.w - w - 2)
-    for (const y0 of [y + offset, y - offset - h, y + offset + h + 2, y - offset - 2 * h - 2]) {
-      if (y0 < 1 || y0 + h >= this.h) continue
+    const left = clamp(Math.round(x - w / 2), 2, this.w - w - 2)
+    // At a siege the captains and a death pin can stand on one square.
+    // Give their captions extra rows before dropping less important names.
+    const positions: number[][] = []
+    for (let i = 0; i < (priority ? 8 : 4); i++) {
+      if (priority && i === 2) positions.push([x + 17, y - h/2], [x - 17 - w, y - h/2])
+      const gap = Math.abs(offset) + Math.floor(i / 2) * (h + 2)
+      const above = (i % 2 === 0) === (offset < 0)
+      positions.push([left, above ? y - gap - h : y + gap])
+    }
+    if (priority === 'target') positions.push([left, clamp(y + offset, 1, this.h - h - 1)])
+    for (const [i, [x0, y0]] of positions.entries()) {
+      if (x0 < 1 || x0 + w >= this.w || y0 < 1 || y0 + h >= this.h) continue
       if (
-        !force &&
+        !(priority === 'target' && i === positions.length - 1) &&
         this.labels.some(
           (r) => r.x < x0 + w + 2 && r.x + r.w > x0 - 2 && r.y < y0 + h + 2 && r.y + r.h > y0 - 2,
         )
@@ -272,9 +282,8 @@ export class CampaignMap {
       g.lineWidth = 5
       g.strokeStyle = ink
       g.stroke()
-      g.lineWidth = 3
-      g.strokeStyle = wall.gate && !f.partner ? gold : paint(p.owner, f.partner ? postSeat(v,index) : undefined)
-      if (wall.gate && f.partner) g.lineWidth = 4
+      g.lineWidth = wall.gate ? 4 : 3
+      g.strokeStyle = paint(p.owner, postSeat(v,index))
       g.stroke()
     }
     return explored
@@ -322,7 +331,7 @@ export class CampaignMap {
   private dangers(f: Frame) {
     const g = this.g, v = f.basin!
     for (const z of v.zones) {
-      if (z.kind === 'arrow' || z.kind === 'shot' || z.kind === 'ward' || z.owner === this.me) continue
+      if (z.kind === 'arrow' || z.kind === 'shot' || z.kind === 'ward' || alliedZone(f,this.me,z)) continue
       if (visibility(f, this.me, { x:z.tx, y:z.ty }) !== 2) continue
       const a = this.xy({ x: z.tx, y: z.ty })
       g.beginPath()
@@ -503,6 +512,19 @@ export class CampaignMap {
     for (const l of v.loot) if (visibility(f,s,l) === 2) this.marker(l, '#ffc564', 3, true)
     fireMarks(g, f, s, w, h)
     wildMarks(g,f,s,w,h)
+    const keep = v.frontier?.towns.find(t => t.royalCamp && visibility(f,s,t))
+    if (keep) {
+      const live = visibility(f,s,keep) === 2
+      const seat = live && pennants ? townSeat(keep,v.journey) : undefined
+      const design = seat === undefined ? undefined : flags[seat]
+      const owner = live || !mode ? keep.owner : -1
+      const { x, y } = this.xy(keep)
+      g.save()
+      if (!live) g.globalAlpha = .65
+      g.drawImage(this.icon('capital', owner, Math.min(3,keep.rank), seat, shared, design),
+        x - k * .6, y - k * .82, k * 1.2, k * 1.3)
+      g.restore()
+    }
     if (!s) cartPins(g,f,w,h,'chart')
     for (const town of v.frontier?.towns ?? []) {
       if (town.wild < 0 || town.owner < 0 || visibility(f,s,town) !== 2) continue
@@ -541,23 +563,18 @@ export class CampaignMap {
     for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
     if(!s)reinforcementMarks(g,f,w,h)
     const death = f.heroes[s].lastDeath
-    if (death) {
-      const point = this.xy(death)
-      deathPin(g, point.x, point.y, this.xy(f.heroes[s]))
-      this.label(death, deathLabel(), deathColor, -32)
-    }
+    const skull = mapDeathPin(g, f, s, dpr)
+    if (skull) this.labels.push({ x: skull.x - 10, y: skull.y - 10, w: 20, h: 20 })
     const partner = chartPartner(f)
-    if (partner) {
-      const point = this.xy(partner)
-      otherPin(g, f, point, this.xy(f.heroes[s]), 11)
-      this.label(partner, (partnerSeat(f)+1)+'P · '+(mode==='war'?say('Rival player','敌对玩家'):say('Partner', '队友')), accent, -32)
-    }
+    const diamond = partner && otherPin(g, f, this.xy(partner), this.xy(f.heroes[s]), 11)
+    if (diamond) this.labels.push({ x: diamond.x - 11, y: diamond.y - 11, w: 22, h: 22 })
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
       if (!b.hp || (i !== s && visibility(f,s,b) !== 2)) continue
       if (i === s && f.partner) {
         const {x,y} = this.xy(b)
         heroPin(g,x,y,own,9)
+        this.labels.push({ x: x - 10, y: y - 10, w: 20, h: 20 })
         continue
       }
       this.marker(b, paint(i), 8, true)
@@ -576,8 +593,8 @@ export class CampaignMap {
     const fire = chartFire(f, s, q)
     const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
     const selected = visibility(f,s,q) ? chartTown(v, q.site, wild) : undefined
-    for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
-      if (p === CAMPS[0] && !hasCamp(v, 0)) continue
+    const places=wildPlaces(v)
+    for(const p of [...SIDES.filter(i=>hasCamp(v,i)).map(i=>CAMPS[i]),...places,...v.sites]){
       if(!visibility(f,s,p))continue
       const spot=this.xy(p)
       this.labels.push({x:spot.x-13,y:spot.y-13,w:26,h:26})
@@ -586,7 +603,7 @@ export class CampaignMap {
       const spot=this.xy(q.center)
       this.labels.push({x:spot.x-10,y:spot.y-10,w:20,h:20})
     }
-    const label = selected ? townName(selected) : wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
+    const label = selected ? townName(selected) : wild>=0 ? rankedName(places[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
     const seat = councilTown(v)
@@ -595,11 +612,14 @@ export class CampaignMap {
       crownPin(g, pos)
       this.labels.push({x:pos.x-13,y:pos.y-(pos.y<30?12:29),w:26,h:41})
     }
-    this.label(q, label, selected ? chartTownColor(f,selected) : targetColor, Math.ceil(k * 0.5) + 2, true)
-    if (seat && selected!==seat) this.label(seat, townName(seat), chartTownColor(f,seat), 16)
     // A producer can be only one house away from a flag. Give the
     // selected position priority over the secondary location captions.
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
+    this.label(q, label, selected ? chartTownColor(f,selected) : targetColor, margin + 2, 'target')
+    if (keep && keep !== selected && keep !== seat) this.label(keep, townName(keep), chartTownColor(f,keep), 16, 'pin')
+    if (death) this.label(death, deathLabel(), deathColor, -14, 'pin', skull)
+    if (partner) this.label(partner, (partnerSeat(f)+1)+'P · '+(mode==='war'?say('Rival player','敌对玩家'):say('Partner', '队友')), accent, -14, 'pin', diamond)
+    if (seat && selected!==seat) this.label(seat, townName(seat), chartTownColor(f,seat), 16)
     if (raid) {
       const dy = Math.max(24, Math.round(k * .7) + 2)
       this.label(raid.objective, raid.stage === 'battle' ? say('Under attack', '正遭突袭') :
@@ -616,7 +636,7 @@ export class CampaignMap {
       )
     }
     for (const town of v.frontier?.towns ?? [])
-      if (town !== selected && town !== seat && visibility(f,s,town)) this.label(town, townName(town), chartTownColor(f,town), 16)
+      if (town !== selected && town !== seat && town !== keep && visibility(f,s,town)) this.label(town, townName(town), chartTownColor(f,town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
       if (!seen || q.site === i || chartTown(v, i, -1) || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue
@@ -627,7 +647,7 @@ export class CampaignMap {
         Math.round(k * 0.36),
       )
     }
-    for(const [i,point] of wildPlaces().entries()){
+    for(const [i,point] of places.entries()){
       const state=v.wilderness?.[i]
       if(!state||state.owner>=0||i===wild||chartTown(v,-1,i)||!visibility(f,s,point))continue
       const safe=point.kind==='cache'||point.kind==='spring'

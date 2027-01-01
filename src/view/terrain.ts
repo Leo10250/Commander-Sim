@@ -292,7 +292,9 @@ export function terrain(duel: boolean) {
       rect(g, '#e7ad61', x - 2, y - 13, 6, 4)
       if (r() < 0.45) rock(g, x + (side ? 12 : -10), y, r)
     }
-    for (let j = 1; j < 6; j++) {
+    // Only the duel has fixed halves. Campaign boundary flags are live
+    // district sprites so a capture never leaves a baked-in blue flag.
+    if (duel) for (let j = 1; j < 6; j++) {
       const xx = Math.round(x0 + j * (w / 6))
       flag(g, xx, side ? y1 + 26 : y0 - 6, xx < mx ? 0 : 1, j, 26)
     }

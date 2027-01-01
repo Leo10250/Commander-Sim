@@ -24,8 +24,8 @@ export const masonry = {
   wood: { edge: '#572e26', middle: '#9a512c', front: '#cb8541', shine: '#ffe098', light: '#ffbf47' },
   stone: { edge: '#3e4360', middle: '#787f93', front: '#bec8cd', shine: '#fff2d7', light: '#ffc553' },
   industry: { edge: '#292339', middle: '#504955', front: '#73656a', shine: '#d5ae8d', light: '#ff942b' },
-  alien: { edge: '#21243e', middle: '#36435e', front: '#597797', shine: '#acdbfb', light: '#50ffcf' },
-  arcane: { edge: '#30255e', middle: '#66579b', front: '#b6bbec', shine: '#f0ffe9', light: '#51fcfc' },
+  alien: { edge: '#21243e', middle: '#384a50', front: '#607f80', shine: '#bae8d7', light: '#50ffb7' },
+  arcane: { edge: '#382654', middle: '#73598f', front: '#c3b6dc', shine: '#f0ffe9', light: '#f3d2ff' },
   savage: { edge: '#4b2827', middle: '#7c3f33', front: '#bb6433', shine: '#ffda9e', light: '#ff683e' },
 }
 const ink = '#1c1b30',
@@ -34,7 +34,7 @@ const ink = '#1c1b30',
 export function facade(g: Brush, era: number, style: Style, c: string, d: string, hi: string, legend?: Legend) {
   const type = districtKind(era, style)
   const tint = legend && materials[legend]
-  const p = tint ? { edge:tint.d, middle:tint.m, front:tint.h, shine:'#fffee8', light:tint.a } : masonry[type]
+  const p = tint ? { edge:tint.d, middle:tint.m, front:tint.h, shine:'#fffee8', light:g.palette?.[tint.a] ?? tint.a } : masonry[type]
   const high = era === 3,
     stronghold = era >= 2
   const dragon = style === 'mythic',
@@ -66,7 +66,7 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
     glow(x, y, w * 2.4)
     diamond(x, y, w + 1, h + 1, ink)
     diamond(x, y, w, h, p.light)
-    for (let i = 0; i < w; i++) R('#3a8fdb', x + i, y - h + (i * h) / w, 1, ((h - 1) * (w - i) * 2) / w)
+    for (let i = 0; i < w; i++) R(c, x + i, y - h + (i * h) / w, 1, ((h - 1) * (w - i) * 2) / w)
     line(x - 1, y - h + 2, x - 1, y + h - 2, cream)
     line(x - w + 1, y, x, y + 2, cream)
   }
@@ -603,7 +603,7 @@ export function facade(g: Brush, era: number, style: Style, c: string, d: string
     }
     if (portal || savage || forge) {
       const rim = portal ? p.light : savage ? cream : '#fa9135'
-      for (const [i, color] of [ink, p.middle, rim, p.edge, ink, portal ? '#167acc' : '#4c2632'].entries()) {
+      for (const [i, color] of [ink, p.middle, rim, p.edge, ink, portal ? c : '#4c2632'].entries()) {
         const w = 21 - i * 2
         oval(g, color, 0, top + 15, w, 15 - i * 2)
         R(color, -w, top + 15, w * 2 + 1, -top - 14)

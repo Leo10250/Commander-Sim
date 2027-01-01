@@ -273,7 +273,7 @@ export class FieldIntel {
       if(previous && previous.owner!==s && previous.serial===p.serial)return previous
       return {...p, x:-9999, y:-9999, hp:0, vacant:true}
     })
-    const places=wildPlaces()
+    const places=wildPlaces(b)
     b.wilderness=b.wilderness?.map((state,i)=>{
       if((state.owner===s && !realms?.otherWild.includes(i)) ||
         (places[i] && live(places[i])))return this.wild[i]=state

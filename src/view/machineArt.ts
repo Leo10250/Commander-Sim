@@ -9,8 +9,8 @@ const wave=[0,1,2,1,0,-1,-2,-1]
 const paint=(s:Side,gear:number)=>({
   '#':ink, c:colors[s], d:darks[s], l:lights[s], w:white,
   h:gear>1?'#fff496':gear?'#f6ffff':'#d4ebf4',
-  m:gear>1?'#efae40':gear?'#a5d7ff':'#8197b1',
-  s:gear>1?'#9a5528':gear?'#5371a0':'#465372',
+  m:gear>1?'#efae40':gear?'#cccccf':'#8197b1',
+  s:gear>1?'#9a5528':gear?'#676773':'#465372',
   a:'#ebad59', b:'#a5542c', u:'#5e3440', o:amber, g:'#ffdb5d',
   j:mint,
 })
