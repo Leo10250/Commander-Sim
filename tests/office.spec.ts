@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { fixture, fight, observe, state, pair, shot, act, stage } from './players'
+import { fixture, fight, observe, state, pair, shot, act, signalFixture, stage } from './players'
 import type { Battle } from '../src/game/battle'
 import { configureWorld, PIERS } from '../src/game/atlas'
 import { FIELD, homeBank, type Vec } from '../src/game/model'
@@ -49,6 +49,16 @@ function setup(game: Battle, pier: Vec, possess: boolean) {
     Object.assign(g, pier, { hp: 0 })
     game.advance()
     game.advance()
+    // Keep the real boarding state available through a cold guest reload.
+    // The host still sends snapshots and the game completes the trip on release.
+    const advance = game.advance.bind(game)
+    let released = false
+    self.addEventListener('resume-ferry', () => { released = true }, { once: true })
+    game.advance = (...args) => {
+      const boarding = b.teams[1].ferry
+      if (!released && boarding > 0 && boarding <= 3 && game.tick % 2 === 0) return
+      advance(...args)
+    }
   }
 }
 
@@ -182,8 +192,12 @@ test('a moving guest orders a remote build, two clients upgrade and an owned fer
   await expect(office(g, 'submit')).toContainText('确认 · 替换为兵营')
   await expect(g.locator('.work-details')).toContainText('失去训练营')
   expect((await state(h)).basin!.teams[1]).toMatchObject({ cap: 120, supply: { active: 1 } })
+  const confirm = office(g, 'submit'), timer = g.locator('.timer')
+  await confirm.focus()
+  await expect(timer).not.toHaveText(await timer.innerText())
+  await expect(confirm).toBeFocused()
   await shot(g, 'work-confirm-zh')
-  await office(g, 'submit').click()
+  await confirm.click()
   await expect
     .poll(async () =>
       (await state(h)).basin!.buildings.some((p) => p.kind === 'barracks' && p.owner === 1 && p.site === 1),
@@ -216,6 +230,7 @@ test('a guest can sail a pier squad while possessing one guard and reconnect in 
   await expect(g.locator('.context')).toContainText('出发前守住渡口')
   const snap = await state(h)
   expect(snap.basin!.teams[1].squads[0]?.left).toBe(6)
+  await signalFixture(h, 'resume-ferry')
   await landing(h, g, 9500)
   const frame = await state(h)
   await expect(g.locator('.context')).not.toContainText('登船中')

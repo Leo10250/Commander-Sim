@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 // Keep the project root, hand-published experiments and generated previews
 // separate. A branch named "assets" must never take over the main bundle.
@@ -20,6 +21,26 @@ export function pagesPath(branch) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 72).replace(/^-|-$/g, '') || 'preview'
   const suffix = createHash('sha256').update(branch).digest('hex').slice(0, 16)
   return 'branches/' + slug + '---' + suffix + '/'
+}
+
+// Pages can enqueue a build for the gh-pages push before the REST API
+// reflects it. Reuse only a build for this exact site commit. An explicit
+// retry of a finished build still requests a fresh publication.
+export async function ensurePagesBuild(commit, { pushed, latest, request, wait = delay }) {
+  for (let attempt = 0; attempt < (pushed ? 3 : 1); attempt++) {
+    if (attempt) await wait(1000)
+    let build
+    try {
+      build = await latest()
+    } catch {
+      // A first release may have no build history yet.
+      break
+    }
+    if (build?.commit !== commit) continue
+    if (build.status === 'queued' || build.status === 'building' || (pushed && build.status === 'built')) return
+    break
+  }
+  await request()
 }
 
 const files = [

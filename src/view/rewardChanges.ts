@@ -5,6 +5,7 @@ import type { TeamView } from '../game/content'
 import type { Good } from '../game/wealth'
 import { siteOutput } from '../game/siteYield'
 import { adults, specialists } from '../game/peopleRules'
+import { royalGifts } from '../game/royalGifts'
 import { healthCap, staminaCap } from '../game/vitals'
 import { say, t } from '../i18n'
 import { sourceName } from './combatCard'
@@ -75,10 +76,39 @@ export function roadReward(e:RoadRecord,f:Frame,add:Add) {
   }
 }
 
-type Income = {source:string; count:Partial<Record<Good|'coins',number>>}
-function stockChanges(a:Partial<Record<Good,number>>,b:Partial<Record<Good,number>>,source:string,add:Add,income?:Income) {
+type Income = {source:string; count:Partial<Record<Good|'coins'|'points',number>>}
+function royalIncome(before:Frame,f:Frame):Income|undefined {
+  const grant=f.basin?.journey?.people?.family?.spouse?.grant
+  if(!grant)return
+  const old=before.basin?.journey?.people?.family?.spouse?.grant
+  const n=grant.deliveries-(old?.deliveries??0)
+  if(n<=0)return
+  const source=old?.deliveries?say('Royal gift','王室赠礼'):say('Wedding gift','新婚贺礼')
+  const gift=royalGifts[grant.kind]
+  if('goods' in gift)return {source,count:Object.fromEntries(gift.goods.map(([key,value])=>[key,n*value]))}
+  return {source,count:'coins' in gift?{coins:n*gift.coins}:{points:n*gift.points}}
+}
+// Attribute a spouse's work only when the actual service counter advanced.
+// A full warehouse or a missed payday must never issue a receipt.
+function spouseIncome(before:Frame,f:Frame,add:Add):Income & {town?:number}|undefined {
+  const spouse=f.basin?.journey?.people?.family?.spouse
+  const prior=before.basin?.journey?.people?.family?.spouse
+  if(!spouse||!prior||spouse.person.id!==prior.person.id||spouse.person.troop)return
+  const n=spouse.service-prior.service
+  if(n<=0)return
+  const {name:source,craft}=spouse.person
+  if(craft==='refuge'){
+    add(source,say('HP restored','恢复生命'),n)
+    return
+  }
+  if(craft==='market')return {source,count:{coins:n}}
+  if(craft==='watch')return {source,count:{points:n}}
+  return {source,town:spouse.serviceTown,count:craft==='forge'?{steel:n}:{fruit:n}}
+}
+function stockChanges(a:Partial<Record<Good,number>>,b:Partial<Record<Good,number>>,source:string,add:Add,income?:Income,spouse?:Income) {
   const change=(good:Good,amount:number)=>{
-    add(income?.count[good]===amount?income.source+' → '+source:source,goodName(good),amount)
+    const personal=spouse?.count[good]===amount?spouse:income
+    add(personal?.count[good]===amount?personal.source+' → '+source:source,goodName(good),amount)
   }
   for(const key in a){
     const good=key as Good
@@ -224,9 +254,13 @@ export function rewardChanges(before:Frame,f:Frame,me:Side):RewardChange[] {
   const gift=b?.supplies?.at!==a?.supplies?.at?b?.supplies:undefined
   const cache=say('Chest','宝箱')
   const carried=banked(b?.pass)-banked(a?.pass)
-  const source=gift?cache:carried>0?say('Mountain pass','山隘'):patron??escort??gain??say('Realm','领地')
-  const points=gift||carried||patron||escort||gain||events.some(e=>e.kind==='defenseReward')?add:background
-  points(source,say('Civilization points','文明点'),team.points-old.points+carried)
+  const royal=royalIncome(before,f),spouse=me?undefined:spouseIncome(before,f,add)
+  const familyIncome=royal??spouse
+  const civil=team.points-old.points+carried
+  const giftPoints=familyIncome?.count.points===civil?familyIncome.source:undefined
+  const source=giftPoints??(gift?cache:carried>0?say('Mountain pass','山隘'):patron??escort??gain??say('Realm','领地'))
+  const points=giftPoints||gift||carried||patron||escort||gain||events.some(e=>e.kind==='defenseReward')?add:background
+  points(source,say('Civilization points','文明点'),civil)
   if(gift){
     add(cache,say('HP','生命'),gift.hp)
     add(cache,say('Horn','号角'),gift.horn)
@@ -275,7 +309,7 @@ export function rewardChanges(before:Frame,f:Frame,me:Side):RewardChange[] {
     events.some(e=>e.kind==='forage')?say('Gathered','采集'):highway??patron??say('Pack','行囊')
   const start=a.opening?.estate,end=b.opening?.estate
   if(end){
-    stockChanges(start?.pack??{},end.pack,pack,add)
+    stockChanges(start?.pack??{},end.pack,pack,add,royal)
     for(const farm of end.farms){
       const prev=start?.farms.find(p=>p.town===farm.town)
       if(!prev||!b.pledged.includes(farm.town))continue
@@ -286,14 +320,17 @@ export function rewardChanges(before:Frame,f:Frame,me:Side):RewardChange[] {
     }
   }
   if(a.wealth&&b.wealth){
-    const coins=trader||market||sale||patron||highway?add:background
     const balance=b.wealth.crown.coins-a.wealth.crown.coins, camp=income[-1]
-    const treasury=camp?.count.coins===balance?camp.source:say('Treasury','国库')
+    const giftCoins=familyIncome?.count.coins===balance?familyIncome.source:undefined
+    const coins=giftCoins||trader||market||sale||patron||highway?add:background
+    const treasury=giftCoins??(camp?.count.coins===balance?camp.source:say('Treasury','国库'))
     coins(trader??(market?pack:sale?say('Farm','农庄'):highway??patron??treasury),say('Coins','金币'),balance)
     for(const id of b.pledged){
       if(!a.pledged.includes(id))continue
       const prev=a.wealth.stores[id],next=b.wealth.stores[id]
-      if(prev&&next)stockChanges(prev.stock,next.stock,place(f,id)+say(' stores','仓库'),events.some(e=>'town' in e&&e.town===id)?add:background,income[id])
+      const delivery=spouse?.town===id?spouse:undefined
+      if(prev&&next)stockChanges(prev.stock,next.stock,place(f,id)+say(' stores','仓库'),
+        delivery||events.some(e=>'town' in e&&e.town===id)?add:background,income[id],delivery)
     }
   }
   for(const id of a.pledged)if(!b.pledged.includes(id))add(say('Territory','领地'),place(before,id),-1)

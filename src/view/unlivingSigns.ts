@@ -16,7 +16,7 @@ const options=(f:Frame)=>f.basin?.journey?.opening ?
   say('2  Bind the dead    3  Free the living','2  收服亡者    3  解放居民')
 const cast=(f:Frame)=>f.basin?.journey?.opening ?
   say('F  Raise or release nearby souls','F  唤起或安息附近亡魂') :
-  say('2   Raise    3   Release & heal','2   唤起    3   安息并治疗')
+  say('2   Raise    3   Heal once','2   唤起    3   安息并治疗一次')
 const seconds=(n:number)=>Math.max(0,Math.ceil(n/60))+'s'
 
 export function crownLine(f:Frame){
@@ -83,7 +83,7 @@ export function unliving(f:Frame){
   const next=c.stage===5?say('Hold a bell for rebirth every 60s.','守住丧钟可重生，冷却 60 秒。'):
     c.stage===4?say('Reach 20 souls and hold a bell for rebirth.','集齐 20 魂并守住丧钟即可重生。'):
     say('Higher ranks can raise stronger allies.','升阶后可唤起更强的亡者。')
-  const story=c.stage?key+say(' · Raise allies or release souls to heal. Both grant one soul per grave. ','，唤起亡者或安息并治疗。两种仪式每具遗骸都得 1 魂。')+next:
+  const story=c.stage?key+say(' · Raise allies or release souls for a single heal. Both grant one soul per grave. ','，唤起亡者或安息并治疗一次。每具遗骸都得 1 魂。')+next:
     say('Follow a black hearse. Claim a Black Bell or take the Hollow King’s Eternal Crown to raise the dead. Break his anchor to stop his return.','跟随灵车，夺取丧钟或拾取空心王的永恒王冠，即可唤起亡者。摧毁命匣，阻止他重生。')
   const hint=a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options(f):a.anchorKnown && a.anchor!==undefined?
     say('Break the anchor','打碎命匣'):say('Hunt the Hollow King','追猎空心王')

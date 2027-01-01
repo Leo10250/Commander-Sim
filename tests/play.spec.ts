@@ -176,8 +176,10 @@ test('full armies, invitation, seat limit, rejoin, orders and leave', async ({ b
   await g.locator('[data-order=follow]').click()
   await expect(g.locator('[data-order=follow]')).toHaveAttribute('aria-pressed', 'true')
   await expect(g.locator('[data-squad="3"]')).toContainText('38/38')
-  await g.keyboard.press('1',{delay:620})
+  // A held key must recall even before release.
+  await g.keyboard.down('1')
   await expect(g.locator('[data-squad="3"]')).toBeHidden()
+  await g.keyboard.up('1')
   await expect(act(g, 'dispatch')).toContainText('小队')
   await expect(g.locator('.order-status')).toContainText('与步兵同行')
   await g.keyboard.press('3')

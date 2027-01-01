@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { chroniclePrompt } from '../src/game/chronicle'
-import { defaultPlan } from '../src/game/content'
+import { defaultPlan, TYPES } from '../src/game/content'
 import type { Kin } from '../src/game/diaspora'
 import { baseLimit } from '../src/game/muster'
 import { maxHealth } from '../src/game/vitals'
@@ -233,6 +233,30 @@ test('Full horn hides and preserves a one-time refill, and a partial refill show
   assert.match(salvage().detail!,/32% → 100%.*R.*6/)
 })
 
+test('Nine released souls heal nearby troops and undead once, up to their existing health caps', () => {
+  const { g, h, b, j, c, dead, graves } = road()
+  assert.ok(j.join(h, 'titan'))
+  for (let i = 0; i < 4; i++) g.advance()
+  const soldier = b.units(0).find(u => u.hp && u.kind === 'titan')!
+  const soldierCap = TYPES[soldier.kind].hp
+  c.take(h)
+  Object.assign(c.view, { stage: 4, raised: 15 })
+  const giant = dead.raise(dead.remember(h, 'giant'), h, true, -1)!
+  const wounded = dead.raise(dead.remember(h, 'pike'), h, true, -1)!
+  const giantCap = giant.max, woundedCap = wounded.max
+  soldier.hp = giant.hp = 10
+  wounded.hp -= 5
+  for (let i = 0; i < 9; i++) dead.remember(h, 'pike')
+  assert.equal(graves.length, 9)
+  assert.ok(dead.rite(true, 'crown'))
+  assert.deepEqual([soldier.hp, giant.hp, wounded.hp], [145, 298, woundedCap])
+  assert.deepEqual([TYPES[soldier.kind].hp, giant.max, wounded.max], [soldierCap, giantCap, woundedCap])
+  assert.equal(c.view.freed, 9)
+  assert.equal(graves.length, 0)
+  assert.equal(dead.rite(true, 'crown'), false)
+  assert.deepEqual([soldier.hp, giant.hp, wounded.hp], [145, 298, woundedCap])
+})
+
 test('The healing preview respects missing HP and the rank limit, then switches to wall-only orders',()=>{
   const {g,h,c,dead,graves}=road()
   c.take(h)
@@ -241,11 +265,17 @@ test('The healing preview respects missing HP and the rank limit, then switches 
   for(let i=0;i<6;i++)dead.remember(h,'pike')
   const offers=()=>fieldActions(unpackSolo(pack(g))).filter(a=>a.message?.type==='rite')
   const release=offers()[1]
-  assert.match(release.detail!,/\+7.*\+60.*\+128/)
+  const cap=maxHealth(h)
+  assert.match(release.label,/heal once/i)
+  assert.match(release.detail!,/recover 7 HP.*up to 60 HP.*undead up to 128/)
+  assert.doesNotMatch(release.detail!,/\+\d|Max HP/i)
   assert.match(release.context!,/4.*2\.2/)
   assert.ok(dead.rite(true,'crown'))
-  assert.equal(h.hp,maxHealth(h))
+  assert.equal(h.hp,cap)
+  assert.equal(maxHealth(h),cap)
   assert.equal(graves.length,2)
+  g.tick=c.view.cooldown
+  assert.match(offers()[1].detail!,/at full HP/)
   graves.length=0
   c.view.stage=4
   g.tick=c.view.cooldown

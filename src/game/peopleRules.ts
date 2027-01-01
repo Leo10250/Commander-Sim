@@ -13,9 +13,16 @@ export const visitors = [
   {name:'Valen', role:'prince', craft:'forge', troop:'knight', age:28},
   {name:'Ysolde', role:'queen', craft:'refuge', troop:'healer', age:36},
   {name:'Cedric', role:'king', craft:'watch', troop:'armored', age:39},
-  {name:'Neri', role:'guild', craft:'market', age:31},
-  {name:'Omar', role:'guild', craft:'market', age:34},
+  {name:'Neri', role:'guild', craft:'market', age:31, gender:'female'},
+  {name:'Omar', role:'guild', craft:'market', age:34, gender:'male'},
 ] as const
+// A leader keeps their identity across saves, visits and marriage.
+const envoyOffset = 40
+export function guildGender(id:number):'female'|'male' {
+  const visitor = visitors[id % 100 - envoyOffset]
+  return visitor?.role === 'guild' ? visitor.gender : 'male'
+}
+
 export const specialists = [
   {name:'Sora', role:'surgeon', craft:'refuge', age:29},
   {name:'Dara', role:'engineer', craft:'forge', age:35},
@@ -23,7 +30,7 @@ export const specialists = [
   {name:'Mirael',role:'grafter',craft:'harvest',age:27},
 ] as const
 export type Role = typeof visitors[number]['role'] | typeof specialists[number]['role'] | 'local'
-export type Adult = {id:number; town:number; name:string; role:Role; craft:Calling; age:number; troop?:Kind}
+export type Adult = {id:number; town:number; name:string; role:Role; craft:Calling; age:number; troop?:Kind; gender?:'female'|'male'}
 // A royal court remains independent. Its relief company has no slot in
 // either player's army, and can only fight raiders around a held town.
 export const treaties={
@@ -35,7 +42,9 @@ export const treaties={
 export type Royal=keyof typeof treaties
 export const isRoyal=(role:Role):role is Royal=>Object.hasOwn(treaties,role)
 export type Relief={town:number;at:number;until:number;sorties:number;damage:number;healed:number}
-export type Spouse={person:Adult;since:number;worked:number;service:number;relief?:Relief}
+export type RoyalGift = 'gold' | 'building' | 'rare' | 'learning'
+export type Grant = { kind:RoyalGift; deliveries:number; next:number }
+export type Spouse={person:Adult;since:number;worked:number;service:number;serviceTown?:number;relief?:Relief;grant?:Grant}
 export const envoyPost=(t:FrontierTown,seat:Side)=>({x:t.x+(seat?106:-106),y:t.y+72})
 export type Request = {
   person:number; town:number; stage:number; field:number; good:Ware; count:number; coins:number; points:number
@@ -83,7 +92,7 @@ export function adults(t:FrontierTown,guests:readonly Specialist[]):Adult[] {
   // Foreign delegations come to the markets and forges. Each represents
   // a different house, without creating a second simulated battlefield.
   const envoys=t.id===1?[0,4]:t.id===0?[1,5]:t.site===4?[2]:t.site===5?[3]:[]
-  for(const i of envoys)locals.push({id:t.id*100+40+i,town:t.id,...visitors[i]})
+  for(const i of envoys)locals.push({id:t.id*100+envoyOffset+i,town:t.id,...visitors[i]})
   for(const guest of guests)if(guest.town===t.id)
     locals.push({id:t.id*100+80+guest.id,town:t.id,...specialists[guest.id]})
   return locals
@@ -165,5 +174,5 @@ export function validPeopleOrder(o:PeopleOrder,towns:number){
 
 export type PeopleNews=
   | {kind:'request';state:'accepted'|'ready'|'paid'|'abandoned';town:number;person:number;name:string;stage:number;coins:number;points:number;good?:Ware;count:number;favor?:number;stock?:number;help?:ProjectHelp;prosperity?:number}
-  | {kind:'family';state:'visit'|'gift'|'dating'|'proposal'|'declined'|'married'|'expecting'|'born'|'adult'|'govern'|'recall'|'retinue'|'relief';town?:number;name:string;damage?:number;healed?:number;favor?:number;good?:Ware;troop?:Kind;role?:Role;adopted?:boolean}
+  | {kind:'family';state:'visit'|'gift'|'dating'|'proposal'|'declined'|'married'|'expecting'|'born'|'adult'|'govern'|'recall'|'retinue'|'relief';town?:number;name:string;damage?:number;healed?:number;favor?:number;good?:Ware;troop?:Kind;role?:Role;adopted?:boolean;grant?:RoyalGift;craft?:Calling}
   | {kind:'rescueTalent';state:'freed'|'settled';specialist:number;town?:number;coins:number;points:number;good?:Ware}

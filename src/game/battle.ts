@@ -23,7 +23,7 @@ import { bodyGuide, screenedByCamp } from './aim'
 import { BLADE_REACH } from './crown'
 import { attackShape, controlledSpeed, inShape } from './weapons'
 import { contact, WALL_FACE } from './rampart'
-import { aroundAllies, buildingRadius, waypoint } from './map'
+import { aroundAllies, buildingRadius, hasCamp, waypoint } from './map'
 import { Army, type Infantry } from './army'
 import {
   AXE,
@@ -568,7 +568,9 @@ export class Battle {
       }
     }
     if (this.size)
-      for (const c of CAMPS) {
+      for (const side of SIDES) {
+        if (!hasCamp(this.basin, side)) continue
+        const c = CAMPS[side]
         if (dist2(h, c) < (CAMP_RADIUS + 7) ** 2) {
           const angle = facing(c, h)
           h.x = c.x + Math.cos(angle) * (CAMP_RADIUS + 7)
@@ -596,7 +598,7 @@ export class Battle {
       const blade = crown && !obstacle && id !== 1002 && dist2(h, v) < BLADE_REACH ** 2 &&
         Math.cos(angle - facing(h, v)) > (keyboard ? .5 : .995)
       if ((!blade && !inShape(h, heading, v, shape, radius)) || this.basin?.fight.blocked(h,v,h.side,obstacle)) return
-      if (line && screenedByCamp(h, v, heading, shape)) return
+      if (line && hasCamp(this.basin, other) && screenedByCamp(h, v, heading, shape)) return
       const d = id === m.target ? -1 : dist2(h, v)
       if (d < best) {
         best = d

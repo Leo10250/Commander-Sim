@@ -33,9 +33,9 @@ export type BannerPost = {
   returning?:Vec & {count:number} // subset still outside the home perimeter
   guards:number // reserved for town/camp defense by a normal call
   atFlag?:number // actual ground troops in the capture circle
-  minimum?:number // normal call leaves this many regulars, captain additional
+  minimum?:number // desired regulars, including future recruits, captain additional
   manual?:boolean
-  capacity?:number // own local soldiers plus unassigned regulars
+  capacity?:number // available now, not a limit on the standing target
   marching:number // on their way to join or rally
   joined:number // reached commander or rallied at the flag
   deployed?:number // on separate battlefield orders, counted in assigned
@@ -68,7 +68,7 @@ export type BannersView = {
   note?:{at:number;town:number;kind:'trained'|'arrived'|'lost'|'ready'|'army';count:number}
 }
 export type BannerOrder =
-  | {action:'garrison';town:number;count:number|'auto'}
+  | {action:'garrison';town:number;count:number|'auto'|'more'|'less'}
   | {action:'patrol';town:number}
   | {action:'call'|'home';town?:number}
   | {action:'all'}

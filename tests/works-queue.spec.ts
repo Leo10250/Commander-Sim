@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { SAFE_SECONDS, structureHealth, wallOffsets } from '../src/game/map'
 import type { Battle } from '../src/game/battle'
-import { pair, observe, fixture, fight, shot, state, stage } from './players'
+import { pair, observe, fixture, fight, shot, state, stage, hostRunner } from './players'
 
 const button = (p: Page, action: string) => p.locator('[data-office="' + action + '"]')
 const count = (p: Page) => p.locator('#office .work-count')
@@ -37,7 +37,28 @@ function damagedStart(battle: Battle) {
 declare global {
   interface Window {
     heldWorks: { ids: number[]; release: () => void }
+    endRaid: () => number
   }
+}
+
+// An opening hit alone can expire while a slow browser is still navigating
+// the office. Neutral traps keep these plots unsafe without causing damage.
+// Let the real worker run the full quiet interval after the final alarm.
+function raid(battle: Battle) {
+  const b = battle.basin!
+  const posts = b.buildings.filter((p) => p.hp < p.max || p.kind === 'bastion')
+  for (const p of posts) b.fight.warn('trap', -1, p, p, 1, 60, 0)
+  const traps = b.zones.filter((z) => z.kind === 'trap' && z.owner === -1)
+  self.endRaid = () => {
+    for (const z of traps) z.left = 0
+    for (const p of posts) b.land.safety.attacked(p.owner, p.site)
+    return battle.tick
+  }
+}
+
+async function endRaid(h: Page) {
+  const worker = await hostRunner(h)
+  return worker.evaluate(() => self.endRaid())
 }
 
 // Hold the first guest order and its network retry before delivery. Resume
@@ -86,7 +107,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   await observe(h)
   await holdOrder(h, 'sweep')
   // Each camp, its village and its outpost are on the same bank in this world.
-  await fixture(h, `(${damagedStart.toString()})(battle)`, 351)
+  await fixture(h, `(${damagedStart.toString()})(battle); (${raid.toString()})(battle)`, 351)
   await fight(h, g)
   const both = (fn: (p: Page) => Promise<unknown>) => Promise.all([fn(h), fn(g)])
   const all = (key: string) => both((p) => button(p, key).click())
@@ -114,6 +135,8 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   await all('queue')
   await all('pauseWork')
   await both((p) => expect(button(p, 'resumeWork')).toBeEnabled())
+  await both((p) => expect(count(p)).toContainText(/3 (paused|暂停)/))
+  await endRaid(h)
   await all('all')
   await all('locate')
   await both((p) => expect(p.locator('.work-feedback')).toContainText('Esc'))
@@ -181,7 +204,7 @@ test('safe upgrades require confirmation to re-enable, honor pause and cancellat
   try {
     await observe(h)
     await holdOrder(h, 'upgradeOn')
-    await fixture(h, `(${afterAttack.toString()})(battle)`)
+    await fixture(h, `(${afterAttack.toString()})(battle); (${raid.toString()})(battle)`)
     await fight(h, g)
     await both(async (p) => {
       await p.setViewportSize({ width: 1152, height: 720 })
@@ -219,6 +242,7 @@ test('safe upgrades require confirmation to re-enable, honor pause and cancellat
     const waiting = delayed.basin!.buildings.filter((p) => p.kind === 'bastion')
     expect(waiting).toHaveLength(2)
     expect(waiting.every((p) => p.clear && p.worker < 0 && !p.upgrade)).toBe(true)
+    const lastAttack = await endRaid(h)
     await expect
       .poll(
         async () =>
@@ -227,7 +251,7 @@ test('safe upgrades require confirmation to re-enable, honor pause and cancellat
       )
       .toBe(2)
     const start = await state(h)
-    expect(start.tick).toBeGreaterThanOrEqual(SAFE_SECONDS * 60)
+    expect(start.tick - lastAttack).toBeGreaterThanOrEqual(SAFE_SECONDS * 60)
     expect(start.basin!.buildings.some((p) => p.kind === 'wall')).toBe(false)
     expect(
       start

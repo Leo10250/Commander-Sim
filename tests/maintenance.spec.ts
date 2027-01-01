@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { fixture, fight, observe, state, pair, shot } from './players'
+import { fixture, fight, observe, state, pair, shot, signalFixture } from './players'
 import type { Battle } from '../src/game/battle'
 
 const button = (p: Page, key: string) => p.locator('#office [data-office="' + key + '"]').first()
@@ -8,8 +8,22 @@ const button = (p: Page, key: string) => p.locator('#office [data-office="' + ke
 // Both crews still have to travel to their remote jobs.
 const seed = 983
 
+// Stop on an even, published tick while the two clients inspect the queue.
+// Still let each real command run through the next snapshot so its receipt
+// and assigned crew are visible even when the renderer is several seconds late.
+function checkpoints(game: Battle, until: number) {
+  const advance = game.advance.bind(game)
+  self.addEventListener('maintenance-through', (event) => {
+    until = (event as CustomEvent<number>).detail ?? Infinity
+  })
+  game.advance = (...args) => {
+    if (game.tick < until || game.tick % 2 || game.seats.some((seat) => seat.queue.length)) advance(...args)
+  }
+}
+
+const through = (host: Page, tick?: number) => signalFixture(host, 'maintenance-through', tick)
+
 // Existing infrastructure at home, village and outpost on both banks.
-// All later input comes from real controls with the simulation clock live.
 function damaged(game: Battle, automatic: boolean) {
   const b = game.basin!
   b.creatures = []
@@ -52,7 +66,10 @@ for (const auto of [false, true]) {
       const { h, g } = await pair(browser, 100, true)
       try {
         await observe(h)
-        await fixture(h, '(' + damaged.toString() + ')(battle,' + auto + ')', seed)
+        await fixture(h, `
+          (${damaged.toString()})(battle, ${auto});
+          (${checkpoints.toString()})(battle, 422)
+        `, seed)
         await fight(h, g)
         const manual = auto ? g : h,
           sweep = auto ? h : g
@@ -69,7 +86,7 @@ for (const auto of [false, true]) {
         await expect(button(sweep, 'sweep')).toContainText('3')
         await shot(sweep, auto ? 'pass-start-en' : 'pass-start-zh')
         await button(sweep, 'sweep').click()
-        await expect(sweep.locator('.work-count')).toContainText('3')
+        await expect(sweep.locator('.work-count')).toContainText(/3 (waiting|等候)/)
         await shot(sweep, auto ? 'pass-one-en' : 'pass-one-zh')
         await sweep.keyboard.press('Escape')
         await expect(sweep.locator('#office')).toBeHidden()
@@ -78,6 +95,7 @@ for (const auto of [false, true]) {
         const interrupted = await state(h)
         expect(interrupted.basin!.buildings.filter((p) => p.worker >= 0)).toHaveLength(0)
         expect(interrupted.basin!.buildings.filter((p) => p.hp === 0)).toHaveLength(4)
+        await through(h, 742)
         await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(740)
         if (!auto) {
           const focus = (await state(h)).basin!.teams[0].focus
@@ -105,6 +123,7 @@ for (const auto of [false, true]) {
           expect(active.basin!.buildings.filter((p) => p.owner === 0 && p.worker >= 0)).toHaveLength(3)
         expect(active.basin!.buildings[2].hp).toBe(0)
         await shot(g, auto ? 'automatic-zh' : 'safe-zh')
+        await through(h)
         await expect
           .poll(
             async () => {
@@ -175,6 +194,14 @@ function raid(game: Battle, red: boolean) {
   b.land.hit(tower, 240, e)
   b.land.hit(fort, 170, e)
   Object.assign(intruder, { x: tower.x + 151 * d, y: tower.y })
+
+  // Keep the first frame within reach until the actual direction key is
+  // released. Otherwise the intruder can cross the tower between two polls.
+  const advance = game.advance.bind(game)
+  game.advance = (...args) => {
+    if (game.tick % 2 === 0 && game.inputs[e].dx && Math.hypot(intruder.x - tower.x, intruder.y - tower.y) < 124) return
+    advance(...args)
+  }
 }
 
 for (const s of [0, 1] as const)
@@ -187,7 +214,10 @@ for (const s of [0, 1] as const)
         enemy = s ? h : g
       try {
         await observe(h)
-        await fixture(h, '(' + raid.toString() + ')(battle,' + !!s + ')', seed)
+        await fixture(h, `
+          (${raid.toString()})(battle, ${!!s});
+          (${checkpoints.toString()})(battle, 60)
+        `, seed)
         await fight(h, g)
         const read = async () => {
           const f = await state(h),
@@ -206,6 +236,7 @@ for (const s of [0, 1] as const)
         expect(initial.tower.kind).toBe('tower')
         await player.keyboard.down('j')
         await enemy.keyboard.down('k')
+        await through(h)
         await shot(player, 'relief-battle-' + s)
         await expect.poll(async () => (await read()).tick).toBeGreaterThan(90)
         await player.keyboard.up('j')
@@ -222,7 +253,7 @@ for (const s of [0, 1] as const)
           const direction = s ? 'd' : 'a'
           await enemy.keyboard.down(direction)
           try {
-            await expect.poll(closeDistance, { timeout: 3000, intervals: [35] }).toBeLessThan(124)
+            await expect.poll(closeDistance, { intervals: [35] }).toBeLessThan(124)
           } finally {
             await enemy.keyboard.up(direction)
           }
@@ -243,6 +274,7 @@ for (const s of [0, 1] as const)
         await expect.poll(async () => (await read()).fort.hp, { timeout: 18000 }).toBe(initial.fort.max)
         await advance()
         const held = await read()
+        await through(h, held.tick)
         expect(held.tower.worker).toBe(-1)
         expect(held.tower.hp).toBe(initial.tower.hp)
         expect(held.tower.clear).toBeGreaterThan(11)
@@ -263,6 +295,7 @@ for (const s of [0, 1] as const)
         expect((await read()).tower.serial).toBe(held.tower.serial)
         await shot(player, 'relief-confirm-' + s)
         await button(player, 'submit').click()
+        await through(h)
         await expect.poll(async () => (await read()).tower.kind).toBe('training')
         const start = await read()
         await enemy.keyboard.up('k')

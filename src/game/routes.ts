@@ -22,6 +22,7 @@ import {
   buildingRadius,
   crossingWidth,
   fortification,
+  hasCamp,
   FROST,
   PIERS,
   waypoint,
@@ -114,6 +115,7 @@ export function routeKey(v: BasinView, include?: (post: Structure) => boolean) {
   }
   // The quiver ford opens independently of the seasonal freeze. Use its
   // position from the reviewed frame, keeping the countdown out of orders.
+  if (!hasCamp(v, 0)) mix(-1)
   const ice = v.journey?.wealth?.frost.ice
   if (ice) mix(-ice.y)
   for(const span of v.journey?.walking?.breaches??[])mix(span.y)
@@ -448,7 +450,7 @@ export class RouteAtlas {
       // never references into old armies or live, mutating wall records.
       const buildings = v.buildings.filter((b) => solid(b) && fortification(b.kind)).map((b) => ({ ...b }))
       const breaches = v.journey?.walking?.breaches.map(({y})=>({y})) ?? []
-      const journey = v.journey ? {walking:{breaches}} : undefined
+      const journey = v.journey ? {founded:v.journey.founded,realms:!!v.journey.realms,walking:{breaches}} : undefined
       this.nav = new Navigation({ buildings, freeze: v.freeze, journey })
       this.nav.refresh()
       this.revision = revision

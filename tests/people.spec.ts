@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { act, observe, shot } from './players'
+import { act, observe, shot, signalFixture } from './players'
 
 // Set the starting position and pack after the public checkpoint. Every
 // dialogue decision still goes through the live worker and its price checks.
@@ -157,7 +157,12 @@ test('When no field is ready, the route opens the right ware without buying it',
     h.x=t.x;h.y=t.y;h.invuln=1200
     o.estate.pack={}
     j.wealth.crown.coins=10
-    j.wealth.stores[t.id].stock={fruit:2,steel:3,timber:3}
+    // Keep ordinary exports from changing Lyra's offer before we open F.
+    j.wealth.stores[t.id].stock={fruit:2,steel:9,timber:9}
+    self.addEventListener('ship-timber',()=>{
+      j.wealth.stores[t.id].stock.timber=1
+      send()
+    },{once:true})
     for(const field of j.wealth.riches.fields)if(field.good==='fruit')field.pickedUntil=battle.tick+9000
   `)
   await residents(p)
@@ -168,9 +173,15 @@ test('When no field is ready, the route opens the right ware without buying it',
   await expect(p.locator('#road-use')).toContainText('Town supplies')
   await p.keyboard.press('f')
   await expect(p.locator('[data-option]').first()).toContainText('Town supplies')
+  // A final worker snapshot can arrive after the nearby menu has opened.
+  // The live offer changes, but the reviewed item should stay selected.
+  await signalFixture(p,'ship-timber')
+  await expect(p.locator('#road-use')).toContainText('Talk to Lyra')
+  await expect(p.locator('[data-option][aria-pressed=true]')).toContainText('Moonfruit')
   await p.keyboard.press('f')
   await expect(p.locator('[data-ware=fruit]')).toHaveAttribute('aria-pressed','true')
   await expect(p.locator('[data-ware=fruit]')).toContainText('Pack 0')
+  await expect(p.locator('[data-ware=timber]')).toContainText('Store 1')
   await expect(p.locator('.town-heading')).toContainText('Coins 10')
   await shot(p,'people-shop')
 })

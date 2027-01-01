@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import type { Battle } from '../src/game/battle'
 import { MILESTONES, TYPES, family, majorFor, type Path } from '../src/game/content'
-import { act, pair, observe, fixture, state, fight, shot, stage } from './players'
+import { act, pair, observe, fixture, state, fight, shot, stage, signalFixture } from './players'
 
 function asset(path: Path) {
   const k = majorFor(path)
@@ -98,6 +98,20 @@ test('healing at two training grounds is synchronized, interruptible and resumes
   await Promise.all([h.close(), g.close()])
 })
 
+// Don't let a slow client spend the first windup dismissing the lineage
+// picker. Keep publishing the same even tick until both HUDs are ready.
+const attackClock = `
+  const advance = battle.advance.bind(battle)
+  let ready = false, impact = false
+  self.addEventListener('start-attack', () => { ready = true }, { once: true })
+  self.addEventListener('release-attack', () => { impact = true }, { once: true })
+  battle.advance = (...args) => {
+    if (!ready || battle.inputs[1].auto) return
+    if (!impact && battle.tick % 2 === 0 && b.teams.every(t => t.majorState.mode === 'windup')) return
+    advance(...args)
+  }
+`
+
 // Replay maps where a retreat used to separate the two windups.
 for (const [west, east, seed] of [
   ['modern', 'mythic', 7],
@@ -107,9 +121,8 @@ for (const [west, east, seed] of [
   test('an announced attack and its recovery on both screens · ' + west + ' / ' + east, async ({ browser }) => {
     const { h, g } = await pair(browser, 40)
     await observe(h)
-    await fixture(h, start(west, east), seed)
+    await fixture(h, start(west, east) + attackClock, seed)
     await fight(h, g)
-    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(605)
     await Promise.all(
       [h, g].map(async (p) => {
         await expect(p.locator('#lineage')).toBeVisible()
@@ -121,8 +134,11 @@ for (const [west, east, seed] of [
     // Leave the first hits to the majors. Automatic sword strikes can
     // kill a tank while it is exposed after the charge.
     await act(g, 'auto').click()
+    await expect(act(g, 'auto')).toHaveAttribute('aria-pressed', 'false')
     const before = await state(h)
     await Promise.all([shot(h, 'v1-on-field-' + west), shot(g, 'v1-on-field-' + east)])
+    await signalFixture(h, 'start-attack')
+    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(605)
     await expect
       .poll(async () => (await state(h)).basin!.teams.map((t) => t.majorState.mode), {
         intervals: [50, 60, 70],
@@ -134,6 +150,7 @@ for (const [west, east, seed] of [
       expect(g.locator('#major')).toContainText('蓄力中'),
     ])
     await Promise.all([shot(h, 'v1-warn-' + west), shot(g, 'v1-warn-' + east)])
+    await signalFixture(h, 'release-attack')
     await expect
       .poll(async () => (await state(h)).basin!.teams.every((t) => t.majorState.impact > before.tick), {
         intervals: [50, 60, 70],

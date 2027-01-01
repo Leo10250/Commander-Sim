@@ -108,10 +108,13 @@ test(`Rewards leave the building controls clear on ${touch ? 'touch' : 'desktop'
     const office = page.locator('#office')
     await expect(office).toBeVisible()
     await expect(page.locator('.interactions')).toBeHidden()
-    const reward = page.locator('#reward-ticker > div:visible').first()
-    await expect(reward).toBeInViewport({ ratio: 1 })
+    const rewards = page.locator('#reward-ticker > div:visible')
+    await expect(rewards.first()).toBeInViewport({ ratio: 1 })
     const panel = (await office.boundingBox())!
-    expect((await reward.boundingBox())!.x).toBeGreaterThan(panel.x + panel.width)
+    // Income can replace the entire row between reads. Measure all live rows together.
+    await expect.poll(() => rewards.evaluateAll(rows =>
+      rows.length ? Math.min(...rows.map(row => row.getBoundingClientRect().left)) : -1,
+    )).toBeGreaterThan(panel.x + panel.width)
     await shot(page, `ticker-office-${locale}-${touch ? 'touch' : 'desktop'}`)
     if (touch) {
       expect(panel.x).toBeGreaterThan(44)

@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import { TYPES, type Structure } from './content'
 import { CAMPS, CAMP_RADIUS, FIELD, clamp, dist2, facing, foe, type Fighter, type Vec } from './model'
-import { activeTechnique, buildingRadius } from './map'
+import { activeTechnique, buildingRadius, hasCamp } from './map'
 import { contact, WALL_FACE } from './rampart'
 import { patient } from './specialists'
 import { attackShape, bodyAction, inShape, isLob, shotFace } from './weapons'
@@ -76,7 +76,7 @@ export function bodyGuide(
     if (Math.cos(angle - dir) < alignment) return
     if (!area && !inShape(h, shape.lane ? angle : dir, v, shape, r)) return
     if (attack !== 'shell' && b.fight.blocked(h, v, side, post)) return
-    if (screenedByCamp(h, v, angle, shape)) return
+    if (hasCamp(b, enemy) && screenedByCamp(h, v, angle, shape)) return
     best = d * priority
     chosen = v
   }

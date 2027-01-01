@@ -10,7 +10,7 @@ import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
 import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
-import { BANK, FROST, PIERS, fortification, producer } from '../game/map'
+import { BANK, FROST, PIERS, fortification, hasCamp, producer } from '../game/map'
 import {
   CAMPS,
   FIELD,
@@ -56,7 +56,7 @@ export type MapPoint = Vec & { site: number; post: number; camp?: Side }
 export function mapPoints(f: Frame, me: Side): MapPoint[] {
   const v = f.basin!
   const flags = v.sites.map((p, site) => ({ x: p.x, y: p.y, site, post: -1 }))
-  const camps = SIDES.map((camp) => ({ ...CAMPS[camp], site: -1, post: -1, camp }))
+  const camps = SIDES.filter(s => hasCamp(v, s)).map((camp) => ({ ...CAMPS[camp], site: -1, post: -1, camp }))
   const posts = v.buildings.flatMap((p, post) =>
     p.hp && !p.vacant && p.kind !== 'wall' ? [{ x: p.x, y: p.y, site: -1, post }] : [],
   )
@@ -89,7 +89,7 @@ export function targetLabel(v: BasinView, me: Side, q: Destination) {
     if (b) return (b.owner === me ? say('Our ', '我方') : say('Enemy ', '敌方')) + t(b.kind)
   }
   for (const s of SIDES)
-    if (dist2(CAMPS[s], q) < 1) return s === me ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营')
+    if (hasCamp(v, s) && dist2(CAMPS[s], q) < 1) return s === me ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营')
   for (const s of SIDES)
     if (dist2(PIERS[s], q) < 1) return s === 0 ? say('West pier', '西岸码头') : say('East pier', '东岸码头')
   return say('Hold ground', '驻守地点') + ' ' + Math.round(q.x) + ', ' + Math.round(q.y)
@@ -435,7 +435,7 @@ export class CampaignMap {
     for (const i of SIDES) {
       const a = this.xy(CAMPS[i])
       const seen = visibility(f,s,CAMPS[i])
-      if (seen) {
+      if (seen && hasCamp(v, i)) {
         g.save()
         if (seen === 1) g.globalAlpha = .62
         const seat = !i && pennants && seen === 2 ? 0 : undefined
@@ -577,6 +577,7 @@ export class CampaignMap {
     const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
     const selected = visibility(f,s,q) ? chartTown(v, q.site, wild) : undefined
     for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
+      if (p === CAMPS[0] && !hasCamp(v, 0)) continue
       if(!visibility(f,s,p))continue
       const spot=this.xy(p)
       this.labels.push({x:spot.x-13,y:spot.y-13,w:26,h:26})
@@ -606,7 +607,7 @@ export class CampaignMap {
       if (raid.origin) this.label(raid.origin, say('Raid base', '突袭据点'), raidAmber, dy)
     }
     for (const i of SIDES) {
-      if (dist2(q, CAMPS[i]) < 1 || !visibility(f,s,CAMPS[i])) continue
+      if (!hasCamp(v, i) || dist2(q, CAMPS[i]) < 1 || !visibility(f,s,CAMPS[i])) continue
       this.label(
         CAMPS[i],
         i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营'),

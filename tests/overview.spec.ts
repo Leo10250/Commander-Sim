@@ -2,13 +2,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { configureWorld, PIERS } from '../src/game/atlas'
 import type { Battle } from '../src/game/battle'
 import { FIELD, homeBank, type Side, type Vec } from '../src/game/model'
-import { fight, fixture, observe, pair, shot, stage, state } from './players'
+import { fight, fixture, observe, pair, shot, signalFixture, stage, state } from './players'
 
 const map = (p: Page) => p.locator('#overview')
 const openMap = (p: Page) => p.locator('#open-map')
 const act = (p: Page, name: string) => p.locator('[data-atlas="' + name + '"]')
 async function target(p: Page, point: Vec) {
   const canvas = map(p).locator('canvas')
+  await expect(canvas).toBeVisible()
   const b = (await canvas.boundingBox())!
   await canvas.click({
     position: { x: (point.x / FIELD.width) * b.width, y: (point.y / FIELD.height) * b.height },
@@ -79,6 +80,18 @@ const scene = `
     }
   }
 `
+
+// Let both seats receive the first second of play. Stop on even ticks so
+// the worker keeps publishing snapshots while a slow client reviews the map.
+const reviewClock = `
+  const advance = battle.advance.bind(battle)
+  let through = 60
+  self.addEventListener('overview-through', e => { through = e.detail ?? Infinity })
+  battle.advance = (...args) => {
+    if (battle.tick < through) advance(...args)
+  }
+`
+const playThrough = (h: Page, tick?: number) => signalFixture(h, 'overview-through', tick)
 
 test('M accepts live combat, disarms held commands, redirects and recalls with one navigator', async ({
   browser,
@@ -245,6 +258,7 @@ for (const survive of [true, false])
         await fixture(
           h,
           scene +
+            reviewClock +
             `
       b.sites[3].owner=0
       // 43 damage at the center. The two rows differ only in initial health.
@@ -260,8 +274,12 @@ for (const survive of [true, false])
         const send = (await act(h, 'send').boundingBox())!
         await h.mouse.move(send.x + send.width / 2, send.y + send.height / 2)
         await h.mouse.down()
+        // The map must close on the warning, before the shell lands at tick 240.
+        await playThrough(h, 224)
         await expect(map(h)).toBeHidden()
+        expect((await state(h)).heroes[0].hp).toBe(survive ? 54 : 40)
         await h.mouse.up()
+        await playThrough(h)
         await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(270)
         expect((await state(h)).heroes[0].slot < 0).toBe(survive)
         await h.keyboard.press('m')
@@ -319,13 +337,14 @@ function ferryScene(game: Battle, side: Side, pier: Vec, migration: boolean) {
   }
 }
 
-async function ferry(h: Page, g: Page, side: Side, migration = false) {
+async function ferry(h: Page, g: Page, side: Side, review?: 'migration' | 'boarding') {
   // Opposite home banks with quiet piers away from roaming guards.
   const seed = 118
   configureWorld(seed)
   const pier = PIERS[homeBank(side)]
   await observe(h)
-  await fixture(h, `(${ferryScene.toString()})(battle, ${side}, ${JSON.stringify(pier)}, ${migration})`, seed)
+  const setup = `(${ferryScene.toString()})(battle, ${side}, ${JSON.stringify(pier)}, ${review === 'migration'})`
+  await fixture(h, review ? setup + reviewClock : setup, seed)
   await fight(h, g)
   return pier
 }
@@ -335,7 +354,7 @@ test('compact warning, route conflict, end of event and guest history survive re
 }) => {
   const { h, g } = await pair(browser, 100)
   try {
-    await ferry(h, g, 0, true)
+    await ferry(h, g, 0, 'migration')
     await h.setViewportSize({ width: 768, height: 480 })
     await h.keyboard.press('m')
     await act(h, 'pier').click()
@@ -352,11 +371,14 @@ test('compact warning, route conflict, end of event and guest history survive re
     await expect(act(g, 'hazard')).toContainText('巨龙迁徙')
     await act(g, 'hazard').click()
     await expect(map(g).locator('.chart-warning')).toContainText('东')
+    await playThrough(h, 9 * 60)
     await expect.poll(async () => (await state(h)).basin!.event?.active).toBe(true)
+    await playThrough(h)
     await expect(map(g).locator('.chart-recent')).toContainText('巨龙迁徙结束')
     await expect(act(g, 'hazard')).toBeHidden()
     await g.reload()
     await stage(g, 'game')
+    await expect(g.locator('.timer')).toHaveText(/^\d+:\d{2}$/)
     await g.keyboard.press('z')
     await expect(g.locator('#supply-info')).toContainText('巨龙迁徙结束')
     await shot(g, 'm-history-zh')
@@ -370,8 +392,9 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
 }) => {
   const { h, g } = await pair(browser, 100)
   try {
-    await ferry(h, g, 1)
+    await ferry(h, g, 1, 'boarding')
     const team = async () => (await state(h)).basin!.teams[1]
+    const squad = g.locator('#groups [data-squad="1"]')
     await openMap(g).click()
     await act(g, 'pier').click()
     await expect(act(g, 'ferry')).toBeVisible()
@@ -392,12 +415,14 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await shot(g, 'm-small-zh')
     await fit(g, 'compact')
     await act(g, 'send').click()
+    // Two seconds of real play admit the order but cannot finish four seconds of boarding.
+    await playThrough(h, 3 * 60)
     await expect.poll(async () => (await team()).sailing).toBe(1)
     await expect(map(g)).toBeHidden()
     await expect.poll(async () => (await team()).ferry).toBeGreaterThan(0)
     const booked = (await team()).squads[0]!
     expect(booked).toMatchObject({ mission: 'guard', start: 10 })
-    await expect(g.locator('#groups [data-squad="1"]')).toHaveAttribute('aria-label', /集结场/)
+    await expect(squad).toHaveAttribute('aria-label', /集结场/)
     // The host snapshot omits the guest's chosen producer during boarding.
     // After landing the squad order identifies the exact yard.
     expect(booked.landingTarget).toBeUndefined()
@@ -408,10 +433,13 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await g.reload()
     await stage(g, 'game')
     await expect(map(g)).toBeHidden()
+    await expect(squad).toHaveAttribute('aria-label', /渡船运兵.*集结场/)
+    await playThrough(h)
     await expect.poll(async () => (await team()).squads[0]?.mission).toBe('raid')
     const landed = (await team()).squads[0]!
     expect(landed.post).toBe(expected)
     expect(landed.postSerial).toBe(v.buildings[expected].serial)
+    await expect(squad).toContainText('集结场')
     await g.keyboard.press('m')
     await g.keyboard.press('1')
     await expect(act(g, 'send')).toBeDisabled()
@@ -468,6 +496,7 @@ test('a flag changing hands while M is open cannot redirect a reviewed order', a
     await fixture(
       h,
       scene +
+        reviewClock +
         `
       const flag=b.sites[4]
       // Watch the flag without contesting its capture.
@@ -485,6 +514,8 @@ test('a flag changing hands while M is open cannot redirect a reviewed order', a
     await target(g, (await state(h)).basin!.sites[4])
     await expect(map(g).locator('.chart-mission')).toContainText('占领')
     await expect(act(g, 'send')).toContainText('派出')
+    expect((await state(h)).basin!.sites[4].owner).toBe(-1)
+    await playThrough(h)
     await expect.poll(async () => (await state(h)).basin!.sites[4].owner).toBe(0)
     await expect(act(g, 'send')).toContainText('查看变更')
     await g.keyboard.press('Enter')

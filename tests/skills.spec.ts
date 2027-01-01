@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { pair, fixture, fight, shot, stage, act, setSize } from './players'
+import { pair, fixture, fight, shot, stage, act, setSize, signalFixture } from './players'
+import { RETURN_TIME } from '../src/game/model'
 import { RANKS } from '../src/game/skillRules'
 
 const button = (p: Page, id: string) => p.locator('[data-skill=' + id + ']')
@@ -67,6 +68,8 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   browser,
 }) => {
   test.skip(!!process.env.PLAY_URL, 'requires dev fixture')
+  // The full respawn countdown starts after both players inspect their cards.
+  test.setTimeout(test.info().timeout + RETURN_TIME * 1000)
   const { h, g } = await pair(browser, 100)
   await fixture(
     h,
@@ -76,14 +79,13 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
     Object.assign(red,{mastery:3,renown:${RANKS[2]},horn:100,asset:'device',assetSlot:-1})
     Object.assign(red.plan,{specialty:'ranger',weapon:'bow'})
     g.weapon='bow'
-    setTimeout(()=>battle.hitHero(g,h,9000,0,"heavy"),14000)
+    self.addEventListener('defeat-guest', () => battle.hitHero(g,h,9000,0,'heavy'), {once:true})
   `,
   )
   await h.setViewportSize({ width: 1920, height: 1080 })
   await fight(h, g)
   for (let i = 0; i < 7; i++) {
-    await h.keyboard.press('=')
-    await g.keyboard.press('-')
+    await Promise.all([h.keyboard.press('='), g.keyboard.press('-')])
   }
   await Promise.all([inspect(h, 'host'), inspect(g, 'guest')])
   await button(h, 'bash').hover()
@@ -105,6 +107,9 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   await expect(tip(g)).toContainText('游侠')
   await expect(tip(g)).toContainText('士兵 26')
   await expect(tip(g)).toContainText('统帅 62')
+  // A wall-clock hit can expire the entire takeover while slow clients are
+  // still inspecting skills. Trigger it with the guest's E card still open.
+  await signalFixture(h, 'defeat-guest')
   await expect(tip(g)).toContainText('所接管的士兵')
   await expect(tip(g)).toBeVisible()
   await expect(button(g, 'rush')).toBeDisabled()

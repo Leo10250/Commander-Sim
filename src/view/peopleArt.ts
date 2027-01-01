@@ -4,6 +4,7 @@ import { TILT, type Frame } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import type { Draw } from './frontierLife'
+import { guildFigure } from './guildFigures'
 import { drawRoyal, royalBust, royalVariant } from './royalFigures'
 
 type Portrait=Role|'child'|'governor'
@@ -15,7 +16,7 @@ const cloth:Record<Portrait,[string,string]>={
 }
 const ink='#201c33',gold='#ffbf53',linen='#fff4cb'
 const frames=new Map<string,Texture>(),portraits=new Map<string,string>()
-function drawFigure(g:Brush,role:Portrait,seed:number,step=0){
+function drawBoots(g:Brush,step:number){
   oval(g,'#1510255e',0,0,8,2)
   for(const side of [-1,1]){
     const x=side*3-2+(step?side*2:0)
@@ -24,6 +25,9 @@ function drawFigure(g:Brush,role:Portrait,seed:number,step=0){
     rect(g,ink,x+1,-2,5,2)
     rect(g,gold,x+1,-4,3,1)
   }
+}
+function drawFigure(g:Brush,role:Exclude<Portrait,'guild'>,seed:number,step=0){
+  drawBoots(g,step)
   if(step)g.translate(0,-1)
   if(role!=='child'&&role!=='governor'&&isRoyal(role))return drawRoyal(g,role,seed)
   const [coat,light]=cloth[role]
@@ -42,7 +46,7 @@ function drawFigure(g:Brush,role:Portrait,seed:number,step=0){
     'kcckccccccckcck','kwwkddgggddkwwk','ksskdkgwgkdkssk','.kkkllgggllkkk.','...kcccgccck...',
     '...klllglllk...','...kkkkkkkkk...',
   ],-7,-16,p)
-  if(role==='grafter'||role==='guild'||role==='child'){
+  if(role==='grafter'||role==='child'){
     rect(g,ink,-7,-24,14,13)
     rect(g,hair,-6,-23,12,12)
     rect(g,light,-6,-15,2,4)
@@ -59,7 +63,7 @@ function drawFigure(g:Brush,role:Portrait,seed:number,step=0){
     stamp(g,['..wwwwwwww..','.wwwwwffwwww.','wwwwffffffwww','wwwwwwffwwwww','kkkkkkkkkkkkk'],-6,-27,p)
     stamp(g,['wwwww','wwfww','wfffw','wwfww','wwwww'],-3,-14,p)
   }
-  if(role==='engineer'||role==='minter'||role==='guild'){
+  if(role==='engineer'||role==='minter'){
     stamp(g,['....kkkkkk...','..kkllllllk..','.kllccccccck.','kccccccccccck','kgggggggggggk','.kkkkkkkkkkk.'],-6,-28,p)
     if(role==='engineer')stamp(g,['..kkkkkkk','..kwwgggk','..kkkkdkk','.....kd..','....kd...','...kd....','..kd.....','.kd......'],4,-16,p)
     else stamp(g,['..kkk..','.kgwgk.','kgwgggk','kgggggk','.kgggk.','..kkk..'],3,-12,p)
@@ -72,6 +76,7 @@ function drawFigure(g:Brush,role:Portrait,seed:number,step=0){
   if(role==='governor')stamp(g,['...kwk...','..kgwgk..','.kgggggk.','kkkkkkkkk'],-4,-27,p)
 }
 export function peoplePortrait(role:Portrait,seed:number,worldSeed?:number){
+  if(role==='guild')return guildImage(seed,worldSeed,false)
   const look=role!=='child'&&role!=='governor'&&isRoyal(role)?royalVariant(role,worldSeed):seed
   const key=role+look
   let image=portraits.get(key)
@@ -83,6 +88,26 @@ export function peoplePortrait(role:Portrait,seed:number,worldSeed?:number){
     portraits.set(key,image)
   }
   return image
+}
+function guildImage(id:number,worldSeed:number|undefined,bust:boolean){
+  const {gender,variant,figure}=guildFigure(id,worldSeed)
+  const size=bust?48:36,key='guild:'+gender+':'+variant+':'+size
+  let image=portraits.get(key)
+  if(!image){
+    const g=canvas(size,size)
+    if(bust)stamp(g,figure.portrait,0,0,figure.palette)
+    else{
+      g.translate(17,33)
+      drawBoots(g,0)
+      stamp(g,figure.body,-12,-33,figure.palette)
+    }
+    image='<img alt=""'+(bust?' class="court-portrait"':'')+' data-portrait="guild" data-gender="'+gender+'" src="'+g.canvas.toDataURL()+'">'
+    portraits.set(key,image)
+  }
+  return image
+}
+export function guildPortrait(id:number,worldSeed?:number){
+  return guildImage(id,worldSeed,true)
 }
 export function royalPortrait(role:Role,worldSeed?:number){
   if(!isRoyal(role))return ''

@@ -4,10 +4,57 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const { pagesPath, stagePages } = await import(new URL('../scripts/pages.mjs', import.meta.url).href)
+const { ensurePagesBuild, pagesPath, stagePages } = await import(new URL('../scripts/pages.mjs', import.meta.url).href)
 const feature = 'feature/unknown-world-integration'
 const sha = 'a'.repeat(40)
 const second = 'b'.repeat(40)
+
+test('Publishing reuses a Pages build for the same site commit, even if it appears a moment later', async () => {
+  for (const status of ['queued', 'building', 'built']) {
+    let reads = 0, waits = 0
+    await ensurePagesBuild(sha, {
+      pushed: true,
+      latest: () => ({ commit: ++reads === 1 ? second : sha, status }),
+      wait: () => { waits++ },
+      request: () => assert.fail('Duplicate build request'),
+    })
+    assert.deepEqual([reads, waits], [2, 1])
+  }
+})
+
+test('A missing, failed or unrelated Pages build requests one release and propagates request failures', async () => {
+  for (const latest of [
+    () => ({ commit: sha, status: 'errored' }),
+    () => ({ commit: second, status: 'building' }),
+    () => { throw new Error('No build history') },
+  ]) {
+    let requests = 0, waits = 0
+    await ensurePagesBuild(sha, {
+      pushed: true, latest,
+      wait: () => { assert.ok(++waits <= 2) },
+      request: () => { requests++ },
+    })
+    assert.equal(requests, 1)
+  }
+  await assert.rejects(ensurePagesBuild(sha, {
+    pushed: true,
+    latest: () => ({ commit: sha, status: 'errored' }),
+    request: () => { throw new Error('Build rejected') },
+  }), /Build rejected/)
+})
+
+test('A release retry reuses a running build and can request a new build after completion', async () => {
+  for (const status of ['queued', 'building', 'built', 'errored']) {
+    let requests = 0
+    await ensurePagesBuild(sha, {
+      pushed: false,
+      latest: () => ({ commit: sha, status }),
+      wait: () => assert.fail('Retry already has a site commit'),
+      request: () => { requests++ },
+    })
+    assert.equal(requests, status === 'queued' || status === 'building' ? 0 : 1)
+  }
+})
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'commander-pages-'))

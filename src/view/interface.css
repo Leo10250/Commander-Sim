@@ -8,7 +8,7 @@
 #title,#tools,#veil :is(.lobby,.head,.btn,.utility),#hud.adventuring #field-orders {font-family:var(--ui)}
 #landscape::before {background:linear-gradient(90deg,#031329de,#03132985 30%,#081b3c0a 63%)}
 #title {padding:0 0 0 clamp(24px,9vw,220px)}
-#title .title-wrap {width:clamp(300px,26vw,420px);align-items:stretch;text-align:left;padding:1.5rem 0}
+#title .title-wrap {width:clamp(300px,26vw,420px);min-width:min-content;align-items:stretch;text-align:left;padding:1.5rem 0}
 #title .game-title {
   color:#fff9ea;font-size:clamp(36px,3.38vw,56px);line-height:1.12;
   letter-spacing:-.04em;font-weight:750;margin-bottom:clamp(24px,5vh,58px);white-space:nowrap

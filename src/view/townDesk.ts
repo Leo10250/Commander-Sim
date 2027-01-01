@@ -6,10 +6,12 @@ import { crewButton, crewSummary, dispatchAction } from './supplyCrewDesk'
 import { supplyRows, townTradeSummary, tradeHeader, tradeTraffic } from './marketLedger'
 import './marketLedger.css'
 import './workshopCompare.css'
-import { familyPlans, peopleKey } from './peopleDesk'
+import { familyPlans, familyTowns, peopleKey } from './peopleDesk'
+import type { Calling } from '../game/settlementTypes'
+import { canMeet } from './peopleRoad'
+import { foreignResidence } from '../game/residentVisits'
 import { dist2, type Frame, type Vec } from '../game/model'
 import type { FrontierTown } from '../game/frontier'
-import { nearResidents } from '../game/settlementTypes'
 import type { ProjectKind, TownOffer } from '../game/opening'
 import { goods, stock, type Good, MOUNTAIN_SOURCE } from '../game/wealth'
 import { say } from '../i18n'
@@ -32,7 +34,7 @@ import { supplyRoute } from './supplyRoutes'
 import { goodColor, goodName } from './wealthNames'
 
 export type Plan={art:string;label:string;description:string;status:string;info:string;action?:FieldAction;site?:Vec;missing?:boolean;preview?:string
-  supply?:{held:number;stored?:number;guide:MaterialGuide};training?:Hybrid;person?:number;upgrade?:Improvement;ware?:Ware;need?:Ware;links?:FieldAction[]}
+  supply?:{held:number;stored?:number;guide:MaterialGuide};training?:Hybrid;person?:number;craft?:Calling;upgrade?:Improvement;ware?:Ware;need?:Ware;links?:FieldAction[]}
 export type TownPage=boolean|'captain'|'residents'|'family'|'farm'|'supplies'
 type Page='build'|'workshop'|Exclude<TownPage,boolean>
 const purpose=(kind:ProjectKind,free:boolean)=>({
@@ -123,20 +125,25 @@ export class TownDesk {
   private decision?:FieldAction
   private page:Page
   private visiting=false
+  // Browsing a town's residents must never select it for kingdom orders.
+  private familyTown?:number
+  private header=''
   private focusWare?:Ware
   private focusPrice?:Price
   constructor(private host:HTMLElement,private f:Frame,private done:(action?:FieldAction)=>void,town?:number,workshop:TownPage=false,focus?:number|Ware){
     const b=f.basin!,o=b.journey!.opening!,h=f.heroes[0]
     this.towns=b.frontier!.towns.filter(t=>o.offers.some(x=>x.town===t.id))
       .sort((a,b)=>dist2(a,h)-dist2(b,h))
-    const visit=town===undefined?undefined:b.frontier!.towns[town]
     const shop=marketTown(f)
     if(shop)this.towns.unshift(shop)
     // Residents may talk to a visitor even without a pledge. Keep their
     // town out of the list of places where the player may issue orders.
-    if(workshop==='residents' && visit && !this.towns.includes(visit)){
+    const visit=town!==undefined&&workshop==='residents'?b.frontier!.towns[town]:
+      !this.towns.length&&!workshop&&b.journey!.realms?.mode==='peace'?
+        b.frontier!.towns.find(t=>foreignResidence(b,t)&&canMeet(f,t)):undefined
+    if(visit&&!this.towns.includes(visit)){
       this.visiting=true
-      this.towns=nearResidents(h,visit,b.journey!.stewards)?[visit]:[]
+      this.towns=canMeet(f,visit)?[visit]:[]
     }
     const home=!o.project&&o.town>=0?o.town:this.towns.find(a=>a.owner===0)?.id
     this.index=Math.max(0,this.towns.findIndex(t=>t.id===(town??(workshop==='supplies'?shop?.id:home)??home)))
@@ -153,6 +160,10 @@ export class TownDesk {
     // Live co-op updates can rebuild the whole page between pointerdown and
     // click. Let the press finish on its original button and quote.
     if(f.partner&&this.host.querySelector('button:active'))return
+    if(this.visiting){
+      const id=this.towns[this.index]?.id
+      if(id===undefined||!canMeet(f,f.basin!.frontier!.towns[id]))return this.done()
+    }
     if(this.page==='residents'){
       // A request can be confirmed on the same paused tick. Acceptance can
       // reorder the list, so follow the speaker by ID rather than row number.
@@ -184,12 +195,10 @@ export class TownDesk {
     if(!after.offers.some(a=>a.town===t.id))return this.done()
     const pane=this.host.querySelector('article')!,offset=pane.scrollTop
     const side=this.host.querySelector('aside')!,left=side.scrollLeft,top=side.scrollTop
-    const branch=this.branch,expanded=this.queueOpen
+    const expanded=this.queueOpen
     this.f=f
     this.towns=this.towns.map(a=>f.basin!.frontier!.towns[a.id])
-    this.render()
-    const selected=this.plans[this.selected]?.upgrade
-    if(branch&&selected&&options(selected).includes(branch))this.pick(this.selected,branch)
+    this.render(true)
     if(expanded)this.setQueue(true)
     if(rejected&&pending?.town===t.id)this.host.querySelector('article>nav')?.insertAdjacentHTML('afterend',
       '<strong class="queue-wait" role="status">'+say('Check the queue and try again.','请核对当前队列后重试。')+'</strong>')
@@ -290,6 +299,11 @@ export class TownDesk {
       return
     }
     if(key==='KeyH')return this.tab('family')
+    if(this.page==='family'){
+      if(key==='KeyX')return this.browseFamily(this.familyTown===undefined)
+      if(this.familyTown!==undefined&&(key==='ArrowLeft'||key==='ArrowRight'))
+        return this.browseFamily(true,key==='ArrowRight'?1:-1)
+    }
     if(this.page==='residents'||this.page==='family'){
       const link=this.links.find((_,i)=>key==='Key'+peopleKey(i))
       if(link)return this.perform(link)
@@ -328,6 +342,8 @@ export class TownDesk {
   }
   click(button:HTMLButtonElement){
     const {town,plan,desk,branch,need,link,queue,row}=button.dataset
+    if(button.dataset.family)return this.browseFamily(button.dataset.family==='locals')
+    if(button.dataset.familyTown)return this.browseFamily(true,button.dataset.familyTown==='next'?1:-1)
     if(queue==='toggle')return this.setQueue(!this.queueOpen)
     if(button.dataset.dispatch){
       const order=dispatchAction(this.f,button)
@@ -374,7 +390,24 @@ export class TownDesk {
     const a=this.current
     if(a)this.perform(a)
   }
+  private browseFamily(locals:boolean,step=0){
+    if(this.page!=='family'||this.f.basin!.journey!.people?.family?.spouse)return
+    const places=familyTowns(this.f)
+    const current=this.familyTown??this.towns[this.index].id
+    const i=Math.max(0,places.findIndex(t=>t.id===current))
+    this.familyTown=!locals?undefined:places.length?places[(i+step+places.length)%places.length].id:-1
+    this.selected=0
+    this.render()
+  }
   private visit(id:number){
+    const t=this.f.basin!.frontier!.towns[Math.floor(id/100)]
+    if(!t||!canMeet(this.f,t))return
+    const local=this.towns.findIndex(a=>a.id===t.id)
+    if(local<0){
+      this.visiting=true
+      this.towns=[t]
+      this.index=0
+    }else this.index=local
     this.tab('residents')
     const index=this.plans.findIndex(p=>p.person===id)
     if(index>=0)this.pick(index)
@@ -407,6 +440,7 @@ export class TownDesk {
   }
   private tab(page:Page){
     if(!this.tabs.includes(page))return
+    this.familyTown=undefined
     this.decision=undefined
     if(page!=='supplies'){this.focusWare=undefined;this.focusPrice=undefined}
     else if(!this.focusWare&&(this.page==='build'||this.page==='farm')){
@@ -420,14 +454,20 @@ export class TownDesk {
     this.focusWare=undefined
     this.focusPrice=undefined
     this.index=(i+this.towns.length)%this.towns.length
+    if(this.familyTown!==undefined){
+      this.familyTown=undefined
+      return this.browseFamily(true)
+    }
     if(!this.tabs.includes(this.page))this.page=this.tabs[0]??'build'
     this.selected=0
     this.render()
   }
   private pick(i:number,branch?:Upgrade,refresh=false){
+    const previous=this.current
     this.decision=undefined
     this.enqueue=undefined
     this.current=undefined
+    this.links=[]
     if(!this.plans.length)return
     this.selected=(i+this.plans.length)%this.plans.length
     const p=this.plans[this.selected], t=this.towns[this.index]
@@ -460,7 +500,8 @@ export class TownDesk {
       this.current=next.action
       need=next.missing
       shortages=next.shortages??[]
-      if(branch)preview.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true})
+      if(branch&&!(refresh&&this.host.querySelector('[data-desk=confirm]:focus')))
+        preview.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true})
     }else{
       this.host.querySelector('.town-preview')!.innerHTML='<div class="town-site"></div><div><strong class="town-location"></strong><div class="town-info"></div></div>'
       const diagram=this.host.querySelector<HTMLElement>('.town-site')!
@@ -493,9 +534,16 @@ export class TownDesk {
         this.current??=this.enqueue
       }
     }
-    const b=this.host.querySelector<HTMLButtonElement>('[data-desk=confirm]')!
+    let b=this.host.querySelector<HTMLButtonElement>('[data-desk=confirm]')!
+    // A changed quote needs a fresh target, even when its label is identical.
+    if(refresh&&JSON.stringify(previous)!==JSON.stringify(this.current)){
+      const next=b.cloneNode(false) as HTMLButtonElement
+      b.replaceWith(next)
+      b=next
+    }
     b.disabled=!this.current
-    b.innerHTML=this.current?'<kbd>F</kbd>'+this.current.label:''
+    const label=this.current?'<kbd>F</kbd>'+this.current.label:''
+    if(b.innerHTML!==label)b.innerHTML=label
     b.hidden=!this.current
     const missing=shortages.length?shortages:need?[need]:[]
     const source=missing.map(g=>'<span class="town-need"><button data-need="'+g+'">'+goodName(g)+'</button>'+
@@ -511,8 +559,21 @@ export class TownDesk {
   private planList(){
     if(this.page==='supplies')return supplyRows(this.plans)
     if(this.page==='workshop'&&this.plans[0]?.training)return trainingGrid(this.plans)
-    return `<div class="town-plans">${this.plans.map((p,i)=>`<button data-plan="${i}"${p.ware?' data-ware="'+p.ware+'"':''} data-missing="${!!p.missing}">${p.art}<span>${p.label}<small>${p.description}</small><em>${p.status}</em></span><kbd>${i+1}</kbd></button>`).join('')}</div>`}
-  private render(){
+    return `<div class="town-plans">${this.plans.map((p,i)=>`<button data-plan="${i}"${p.ware?' data-ware="'+p.ware+'"':''}${p.person!==undefined?' data-person="'+p.person+'" data-craft="'+p.craft+'"':''} data-missing="${!!p.missing}">${p.art}<span>${p.label}<small>${p.description}</small><em>${p.status}</em></span><kbd>${i+1}</kbd></button>`).join('')}</div>`}
+  private familyHeading(t:FrontierTown,place?:FrontierTown){
+    const local=this.familyTown!==undefined
+    const town=place?`<div class="family-place">
+      <button data-family-town="prev" aria-label="${say('Previous town','上一座城镇')}">←</button>
+      <strong>${townName(place)}</strong>
+      <button data-family-town="next" aria-label="${say('Next town','下一座城镇')}">→</button>
+    </div>`:'<strong>'+townName(t)+' · '+say('Family','家庭')+'</strong>'
+    return `<div class="town-heading family-heading">${town}
+      <div class="family-filter" role="group" aria-label="${say('Meet people','认识新朋友')}">
+        <button data-family="court" aria-pressed="${!local}">${say('Royals & guilds','王族与会长')}${local?'<kbd>X</kbd>':''}</button>
+        <button data-family="locals" aria-pressed="${local}">${say('Townsfolk','普通居民')}${local?'':'<kbd>X</kbd>'}</button>
+      </div></div>`
+  }
+  private render(refresh=false){
     const f=this.f,b=f.basin!,j=b.journey!,o=j.opening!,t=this.towns[this.index]
     const tradeLabel=say('Supplies & trade','物资与贸易')
     const title=!t&&!this.visiting?tradeLabel:this.visiting?say('Residents','居民'):this.page==='build'?say('Construction','城镇建设'):say('Towns','城镇')
@@ -535,21 +596,24 @@ export class TownDesk {
       return
     }
     const captain=this.page==='captain', family=this.page==='family',residents=this.page==='residents'||family
-    const memory=j.memory?.town===t.id?j.memory:undefined
+    const directory=family&&!j.people?.family?.spouse
+    const place=directory&&this.familyTown!==undefined?b.frontier!.towns[this.familyTown]:undefined
+    const memory=j.memory?.town===t.id?j.memory:undefined,foreign=foreignResidence(b,t)
     const store=j.wealth!.stores[t.id],post=j.banners?.posts.find(p=>p.town===t.id)
     const troops=post?post.stationed-(post.returning?.count??0):0
     const wardens=b.frontier!.folk?.filter(u=>u.posted&&u.hp&&u.home===t.id).length??0
     const strength=(post?say(troops+' on duty','在岗 '+troops)+' · '+
       say((post.returning?.count??0)+' returning','回城中 '+(post.returning?.count??0))+' · ':'')+
       wardens+say(' posted wardens',' 驻防卫士')
-    this.plans=family?familyPlans(f,t):residents?residentPlans(f,t):captain?captainPlans(f,t):this.page==='workshop'?workshopPlans(f,t):
+    if(family)this.plans=this.familyTown!==undefined&&!place?[]:familyPlans(f,place??t,!!place)
+    else this.plans=residents?residentPlans(f,t):captain?captainPlans(f,t):this.page==='workshop'?workshopPlans(f,t):
       this.page==='farm'?farmPlans(f,t):this.page==='supplies'?supplyPlans(f,t,this.focusWare,this.focusPrice):o.offers.filter(x=>x.town===t.id).map(x=>buildPlan(f,x))
     const summary=(a:FrontierTown)=>this.page==='supplies'?townTradeSummary(f,a):a.owner===-1?say('Market','集市'):a.danger?say('In danger','战斗中'):residents?residentActivity(a):captain?
       j.banners?.posts.find(p=>p.town===a.id)?.captain??(j.memory?.town===a.id&&j.memory.successor?
         j.memory.successor+say(' · Physician',' · 医师'):say('No captain','队长空缺')):townRank(a)+' · '+townReputation(a)
-    const stockpile=goods.filter(g=>stock(store,g)||store.specialty===g)
+    const stockpile=residents?'':goods.filter(g=>stock(store,g)||store.specialty===g)
       .map(g=>'<span style="color:'+goodColor(g)+'">'+goodName(g)+' × '+stock(store,g)+'</span>').join('')
-    const context=this.page==='supplies'?'':residents?localSummary(t):captain&&j.memory?townRecord(t,memory):captain?`<strong>${say('Army orders','军队命令')}</strong>
+    const context=this.page==='supplies'||foreign?'':residents?localSummary(t):captain&&j.memory?townRecord(t,memory):captain?`<strong>${say('Army orders','军队命令')}</strong>
       <small>${say('Captains stay home when you call the banners.','召集各军时，队长留守。')}</small>
       <small>${say('Choose “Bring everyone” to take them with you. Send the army home to resume work.','全军随我时，队长会随军出征。让军队归驻地即可复工。')}</small>`:
       `<strong>${say('Local produce','本地物产')}</strong>
@@ -561,28 +625,38 @@ export class TownDesk {
       `<button data-desk="${p}"${p==='supplies'?' title="'+tradeLabel+'"':''} aria-pressed="${this.page===p}">${labels[p][0]}<kbd>${labels[p][1]}</kbd></button>`).join('')+'</nav>'
     const hint=residents||this.page==='supplies'?say('↑ ↓ Choose · PgUp PgDn Scroll','↑ ↓ 选择 · PgUp PgDn 滚动'):say('↑ ↓ Select','↑ ↓ 选择')
     const details=family?say('Family','家庭'):residents?townReputation(t):captain&&memory?.lodge?identity(memory):''
-    this.host.innerHTML=`<section class="town-desk">${head}
-      <div class="town-layout">
+    const empty=directory&&!this.plans.length?say('No one to meet here. Try another town.','这里暂时没有可拜访的人。去其他城镇看看吧。'):''
+    const content=`<div class="town-layout">
         <aside><strong>${this.visiting?townOwner(t,j):say('Towns','城镇')+' · '+this.towns.length}</strong>
         <nav>${this.towns.map((a,i)=>`<button data-town="${i}" aria-pressed="${i===this.index}"><span>${townName(a)}<small>${summary(a)}</small></span></button>`).join('')}</nav>
           <div class="town-produce">${context}</div></aside>
         <article class="${family?'resident-page family-page':residents?'resident-page':this.page+'-page'}">
-          <div class="town-heading"><strong>${townName(t)}${details?' · '+details:''}</strong><span>${this.page==='supplies'||this.page==='farm'?
+          ${directory?this.familyHeading(t,place):`<div class="town-heading"><strong>${townName(t)}${details?' · '+details:''}</strong><span>${this.page==='supplies'||this.page==='farm'?
             say('Coins ','金币 ')+j.wealth!.crown.coins+' · '+say('Pack ','行囊 ')+volume(o.estate?.pack):
-            t.population+' '+say('residents','居民')+' · '+(residents?townRank(t):strength)}</span></div>
+            t.population+' '+say('residents','居民')+' · '+(residents?townRank(t):strength)}</span></div>`}
           ${captain||residents||this.page==='supplies'||this.page==='workshop'?'':'<div class="town-stock"><b>'+say('Stores','库存')+'</b>'+stockpile+'</div>'}
           ${tabs}
           ${this.page==='build'||this.page==='farm'?buildSchedule(f,t):''}
           ${this.planList()}
-          ${residents?'<div class="resident-preview" aria-live="polite"></div>'+(family?'':localHistory(f,t)):captain?'<div class="captain-preview" aria-live="polite"></div>'+residentHalls(f,t):
+          ${residents?'<div class="resident-preview" aria-live="polite">'+empty+'</div>'+(family||foreign?'':localHistory(f,t)):captain?'<div class="captain-preview" aria-live="polite"></div>'+residentHalls(f,t):
             '<div class="town-preview" aria-live="polite"></div>'}
           ${this.page==='supplies'?tradeHeader(f,t)+tradeTraffic(f,t):''}
         </article>
-      </div>
+      </div>`
+    // A live timer update must not interrupt a click on Kingdom or Confirm.
+    // Replace the navigation only when the available pages actually change.
+    const layout=refresh&&this.host.querySelector('.town-desk > .town-layout')
+    if(layout){
+      if(this.header!==head&&layout.previousElementSibling)layout.previousElementSibling.outerHTML=head
+      layout.outerHTML=content
+    }else this.host.innerHTML=`<section class="town-desk">${head}${content}
       <footer><span class="town-hint">${f.partner?say('Live · ← → Town · ','实时 · ← → 城镇 · '):this.visiting?say('Paused · Visiting · ','已暂停 · 拜访 · '):say('Paused · ← → Town · ','已暂停 · ← → 城镇 · ')}${hint}</span><span class="town-links"></span>${this.page==='supplies'?'<span class="ledger-crew"></span>':''}${residents?'':'<button data-desk="confirm"></button>'}</footer>
     </section>`
+    this.header=head
     this.host.querySelector<HTMLElement>('[data-town][aria-pressed=true]')!.scrollIntoView({block:'nearest'})
-    this.pick(this.selected)
+    const selected=this.plans[this.selected]?.upgrade
+    const branch=refresh&&this.branch&&selected&&options(selected).includes(this.branch)?this.branch:undefined
+    this.pick(this.selected,branch,refresh)
     if(this.page==='build'||this.page==='farm')this.host.querySelector('article')!.scrollTop=0
   }
 }

@@ -120,7 +120,7 @@ Use **F** at the gate to select a permanent forge town. At the gate or forge, op
 - **No room found** — Check the code, make sure the host is still online and verify that both players are using the same room service. A full room has no spare seat. Ask the host to start another room.
 - **Guest loses connection** — When the host detects the break, the battle pauses and reserves the seat for 45 seconds. Let it reconnect. Reloading the original guest tab can recover the seat using that tab’s session storage. A duplicate can take over the seat. Continue in the active tab.
 - **Host leaves or reloads** — The host browser runs the world. The room has no host migration or multiplayer save. A deliberate exit by either player closes it for both. After expiry, start a fresh room.
-- **Wrong version or disabled rules** — Update both clients to the same revision and create a fresh room. This branch uses [protocol 38](src/game/delivery.ts). The original 8.8 build used 32. A guest lacking the separate-kingdom feature cannot join a room requiring it.
+- **Wrong version or disabled rules** — Update both clients to the same revision and create a fresh room. This branch uses [protocol 39](src/game/delivery.ts). The original 8.8 build used 32. A guest lacking the separate-kingdom feature cannot join a room requiring it.
 - **Change rules** — The host can confirm **Esc → Back to room**. Both return to the lobby with the same code. Starting again creates a new world.
 
 ## Controls
@@ -204,6 +204,15 @@ Open **Tab** and drag a box around soldiers, then click a destination or target.
 - **T** previews a detachment. Hold, aim and release for a quick order, or tap, choose a target and confirm with **Enter**. Use **1–3** to select one of three squad slots during the preview. Sending troops into unknown ground sends scouts.
 - **Tab → Army** offers **Call the banners** to bring available troops while leaving guards, **Rally on map** to gather on dry land and **Send army home** to restore postings. **Bring everyone** recalls guards and captains too, exposing posts and pausing captain duties. Check blocked reinforcement routes here and dispatch a patrol if available.
 
+### Set a garrison target
+
+Open **Tab → Army** and find the town. Tap **+** or **−** to change the number of regulars you want to keep there. You can plan ahead even with nobody available today. The target is bounded by the game's 300 roster slots. Setting it does not raise your army limit or create troops.
+
+- **On duty** counts defenders who have reached the town. **Returning** counts guards still on the road. **At flag** is the part of the watch close enough to contest the flag. A captain and barracks wardens are extra.
+- **Short** shows how many more regulars need an assignment. A target of 30 with 8 on duty and 2 on the road leaves 20 openings. New local classes stay on watch first. While your army is following you, free field recruits head to the nearest short post. Other towns keep their guards.
+- **Bring everyone** suspends the watch. **Send army home** restores it. **Auto** cancels the target, releases borrowed field soldiers and returns to the usual local watch.
+- In a shared town each captain sets a separate target. A guest can tap **+** repeatedly while the host is still sending a roster update. A reconnect restores the host's count for that captain. A single-player save keeps the target too.
+
 ### Recruit and train
 
 Safe towns draw volunteers from their population. Barracks and recent deliveries speed training. Check for low population, danger or a full roster when classes stall. Orchard towns favor archers and healers, forges train armored troops, raider towns field cavalry and orc towns can supply giants.
@@ -226,6 +235,10 @@ New Solo and shared campaigns have base roster limits of **40 → 80 → 150 →
 **Check the roster with Z after founding.** In a shared kingdom, the camp sends reinforcements. The panel shows the next arrivals, reserve stock and the effect of a damaged training camp. When you review a demolition, the preview shows the change in capacity if the last working training camp would be lost.
 
 In separate kingdoms, recruit in your own towns. Each ruler has a personal roster, training targets, honors and casualty warnings. A training camp favors ranged troops from Era II. It does not expand an independent kingdom's roster. The panel tells you whether you have an eligible slot after a loss. Your field army can still rally to a flag through **Tab → Army**.
+
+### Raise allies or heal once
+
+With the Eternal Crown, press **F** near graves. **Raise the fallen** adds undead allies who follow orders without using roster slots. **Release souls and heal once** restores missing health to you and nearby troops. Nine graves restore up to 135 HP per soldier and 288 HP per undead ally. Each grave grants one soul and can only be used once.
 
 ### Fall, regroup and win
 
@@ -280,10 +293,47 @@ Outside towns, clear guards and bring ground troops to a flag. Read the local de
 
 **B → Captain** lets you post an eligible companion to develop a town. A captain on duty can train a successor. Residents also start projects of their own after events such as an attack or the arrival of refugees. Check **B → Residents** for who began a project, who learned the trade and what still works when you recall a captain.
 
-- **Requests** — Meet residents on foot in a safe independent town or one you hold. Accept up to three jobs and track them with **P**. A supply run uses an item from your pack. Mark a missing signpost site with **F**. For road clearance, earn three personal kills after accepting. Return to the requester for coins, civilization points and affection.
+- **Requests** — Meet residents on foot in a safe town. Independent towns, your own towns and allied towns all welcome visitors. Accept up to three jobs and track them with **P**. A supply run uses an item from your pack. Mark a missing signpost site with **F**. For road clearance, earn three personal kills after accepting. Return to the requester for coins, civilization points and affection.
 - **Specialists** — Bring a stranded specialist the indicated local material and escort them to a safe town you hold. Welcome them there to add a resident and their craft.
 - **Relationships** — Talk to an eligible adult for up to 20 affection, offer a favorite gift for up to 35 or complete a request. Dating opens at 40 affection and a proposal at 75. Marriage is exclusive and permanent. A local spouse contributes a craft, a guild spouse brings regular income and royal households can send defenders and recruits.
 - **Family** — Return to a safe town you hold and open **B → Family**. A married captain can have or adopt up to two children, one arrival at a time. A child arrives in 20 simulation seconds and comes of age 90 seconds later. Use the same panel to appoint an adult child as governor or recall them. Each town has one governor. Governors use inherited skills and contribute prosperity and civilization while the town is safe.
+
+### Meet a farmer or another resident
+
+Open **B → Family → Townsfolk**. Press **X** to switch between townspeople and **Royals & guilds**. Use the arrows to browse settlements without moving your construction orders. A profile shows the person's age, trade, affection, favorite gift and what they would contribute after marriage. Settled specialists appear alongside residents.
+
+Choose **Visit** to mark a route. In the town, dismount and use **F** to talk, give a gift or finish a request. When affection reaches 40, start dating. At 75 you can propose, or give your partner time to ask. You can also start from a conversation in the square. Only eligible adults can marry.
+
+| Spouse's trade | Contribution | Where it goes |
+| --- | --- | --- |
+| Farmer | 1 Moonfruit every 30 seconds | Local store |
+| Smith | 1 Sunsteel every 30 seconds | Local store |
+| Trader | 2 coins every 30 seconds | Treasury |
+| Scout | 3 civilization points every 30 seconds | Your kingdom |
+| Healer | Up to 32 HP per ruler and 14 HP per soldier every 6 seconds | Injured allies within 330 units of the work town, excluding machines |
+
+Your spouse works in your capital or, if it falls, another town you hold. The clock pauses when you hold no town. A full store skips that delivery. Danger suspends production and income, while healers keep working. The **Family** panel shows the work town and actual lifetime contribution. A child can inherit the same trade.
+
+### Visit someone in an allied town
+
+In **Allied kingdoms**, either player can use **B → Family** to find an adult visitor. The profile shows their town, current affection and favorite gift. Choose **Visit**, follow the marker to the square, dismount and press **F** to talk. If you are already there, **Talk to** opens that person directly. The guild masters are Neri in Ashwick and Omar in Redwake. Both like Moonfruit.
+
+- Requests, gifts, affection and proposals belong to the visiting captain. A supply delivery takes the item from the visitor's pack and adds it to the receiving town. The visitor earns the quest reward.
+- The town's owner keeps control of construction, supplies, specialist assignments and appointments. Visiting a town grants no right to withdraw goods. A contested, occupied or besieged town must be safe again before a visit. Opposing rulers in **Rival kingdoms · PvP** cannot visit each other's towns.
+- Two players may get to know the same person. A marriage ends the competing courtship.
+
+### Compare marriage benefits
+
+Guild masters pay 5 coins every 30 seconds while you hold a town. A payment is skipped if the receiving town is under attack. Royals keep their house guards and reinforcements. Each court also offers one of four gifts. Each world deals out all four offers once. Both players see the same terms before proposing and the offers survive reloading.
+
+| Royal gift | Amount per delivery | Destination |
+| --- | --- | --- |
+| Gold | 8 coins | Treasury |
+| Building materials | 2 Heartwood and 2 Sunsteel | Pack |
+| Rare materials | 1 Drake scale and 1 Star metal | Pack |
+| Learning | 6 civilization points | Kingdom |
+
+The first gift arrives at the wedding. Later gifts arrive every 60 seconds of play. If your capital is under attack, the next gift waits. If you lose the capital, a remaining town can receive it. Only one gift can be waiting. **Family → Alliance details** shows your total. Existing royal marriages receive future gifts without a second wedding payout.
 
 ## Trade and raids
 
@@ -359,16 +409,18 @@ Playwright starts a [local game and signaling service](tests/serve.mjs) on ports
 [Campaign regression](.github/workflows/regression.yml) checks pull requests and branch pushes, excluding the generated `gh-pages` branch. A new commit to a pull request cancels the previous review run. Each test job uses the lockfile and the Node version in [`.nvmrc`](.nvmrc) with read-only repository access. [Publish game](.github/workflows/publish.yml) runs independently on upstream pushes. Check results stay visible even when a new build is already [live](#github-pages-releases).
 
 - **Build and simulation** runs the TypeScript check, bundles the production client, writes the third-party notices, stages the real client at two local paths and runs every `*.test.ts` file with two workers. These tests include the [first town and old fort](tests/kingdom-progression.test.ts) and separate rewards for the two rulers.
-- **Chromium 1–4** divide the browser suite across four runners. Each runner uses one worker, local signaling and a fresh browser profile. A failure in one group leaves the others running. Focused tests marked with `test.only` fail the check.
-- **Chromium launcher** starts the packaged game on loopback and runs the two launcher scenarios separately. They check room traffic, private files and reconnection after a socket drops. Test the Finder shortcut, real Wi-Fi and a second computer separately.
+- **Chromium 1–4** divide the browser suite across four runners. Each runner uses one worker, local signaling, a fresh browser profile and the game's Canvas renderer. This keeps software WebGL from delaying both players' inputs on a shared virtual CPU. A failure in one group leaves the others running. Focused tests marked with `test.only` fail the check.
+- **Chromium launcher** first runs the [renderer check](tests/renderer.spec.ts) with WebGL. The check samples the game image, moves the hero and verifies that the world still renders after a resize. The job then starts the packaged game on loopback and runs the two launcher scenarios separately. They check room traffic, private files and reconnection after a socket drops. Test the Finder shortcut, real Wi-Fi and a second computer separately.
 
 For a browser failure, open the failed job under **Actions** and find the test file and line. The run keeps available failure screenshots and page context for five days. To reproduce a regular browser group, install Chromium and run the command below with the group number from the job.
 
 ```sh
-npm run test:e2e -- --forbid-only --workers=1 --grep-invert 'mac-launcher\.spec\.ts' --shard=1/4
+PLAY_RENDERER=canvas npm run test:e2e -- --forbid-only --workers=1 --grep-invert 'mac-launcher\.spec\.ts' --shard=1/4
 ```
 
-To check the launcher locally, start `node scripts/lan.mjs --mac local --no-open --port 4312`. In another terminal run `PLAY_MAC=1 PLAY_URL=http://127.0.0.1:4312/ npm run test:e2e -- tests/mac-launcher.spec.ts`. Stop the server with **Ctrl+C** after the run.
+The renderer check also runs in the regular Canvas suite. To repeat the WebGL check, run `PLAY_RENDERER=webgl npm run test:e2e -- tests/renderer.spec.ts`. Leave `PLAY_RENDERER` unset for normal browser selection. This switch only affects Playwright.
+
+To check the launcher locally, start `node scripts/lan.mjs --mac local --no-open --port 4312`. In another terminal run `PLAY_RENDERER=canvas PLAY_MAC=1 PLAY_URL=http://127.0.0.1:4312/ npm run test:e2e -- tests/mac-launcher.spec.ts`. Stop the server with **Ctrl+C** after the run.
 
 ### Where to find regression coverage
 
@@ -381,7 +433,7 @@ To check the launcher locally, start `node scripts/lan.mjs --mac local --no-open
 | Materials and trade | [Collection crews](tests/supply-crews.test.ts), [outpost income](tests/site-yield.test.ts), [rewards and losses](tests/reward-changes.test.ts) | [Stock and navigation](tests/material-ledger.spec.ts), [caravan protection](tests/convoy.spec.ts), [foreign caravans](tests/highway.spec.ts), [notifications](tests/reward-ticker.spec.ts) |
 | Player progression | [Personal loot](tests/personal-loot.test.ts), [skills](tests/talents.test.ts), [replacement eligibility](tests/recruit-exchange.test.ts) | [Skill choices](tests/hero-talents.spec.ts), [choices after leveling](tests/lineage-picker.spec.ts), [full-army replacement](tests/recruit-exchange.spec.ts) |
 
-The two-player tests run a real host and guest in separate browser contexts. Some scenarios use a seeded local worker to reach a specific battle or town. Run those tests with the local Playwright server. A hosted build has no test setup hooks. To reproduce a simulation result on a laptop with a smaller worker pool, run `node --import tsx --test --test-concurrency=2 tests/*.test.ts`.
+The two-player tests run a real host and guest in separate browser contexts. Some scenarios use a seeded local worker to reach a specific battle or town. For events such as boarding a ferry, the test can hold a simulation frame while the guest reconnects, then resume the same game to verify the landing. Run those tests with the local Playwright server. A hosted build has no test setup hooks. To reproduce a simulation result on a laptop with a smaller worker pool, run `node --import tsx --test --test-concurrency=2 tests/*.test.ts`.
 
 ### Install, backup and touch checks
 
@@ -455,7 +507,7 @@ Share the link for the same build with both players. New pushes reuse the branch
 
 1. Keep **Settings → Pages → Deploy from a branch** set to `gh-pages` and `/ (root)`. The [publisher](scripts/publish-pages.mjs) checks this setting before writing. It uses GitHub's built-in token, with write access to repository contents and Pages limited to this job.
 2. A read-only job runs `npm ci` and `npm run build:client` to bundle the game and include its third-party notices. The publishing job downloads the artifact from the same run. All releases share a queue. Each job fetches the latest site, checks the source branch tip and skips an outdated release. It replaces only that game's client files and assets. Other previews, the older game directories and a custom domain file stay intact.
-3. The job pushes a regular commit to `gh-pages`, requests a Pages build and checks the live `release.json` and `index.html`. The summary records both the source commit and the publishing commit. If verification times out, check the Pages build log and the live release before retrying.
+3. The job pushes a regular commit to `gh-pages`. It reuses a Pages build for that exact site commit if GitHub already started one, or requests a build if needed. It then checks the live `release.json` and `index.html`. The summary records both the source commit and the publishing commit. If verification times out, check the Pages build log and the live release before retrying.
 
 **Check or retry a release**
 

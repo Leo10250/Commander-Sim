@@ -44,6 +44,11 @@ for (const cn of [false, true])
     const lang = cn ? 'zh' : 'en'
     await p.setViewportSize({ width: 1152, height: 720 })
     await check(p, 'title-' + lang)
+    if (!cn) {
+      // Exercise wider system font metrics even on machines with a narrow default face.
+      await p.locator('.game-title').evaluate((title) => { title.style.letterSpacing = '.08em' })
+      await check(p, 'title-wide-en')
+    }
     await act(p, 'help').click()
     for (const n of [0, 1, 2, 3]) {
       await p.locator('[data-manual="' + n + '"]').click()

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { MILESTONES } from '../src/game/content'
-import { act, fight, fixture, newPlayer, observe, pair, shot, state } from './players'
+import { act, clearSkillHover, fight, fixture, newPlayer, observe, pair, shot, state } from './players'
 
 async function centered(p:Page, count:number) {
   const dialog=p.locator('#lineage')
@@ -167,9 +167,14 @@ test('a shared expedition keeps C local and defers a new branch behind the guest
     await g.locator('#codeform button').click()
     await act(g,'ready').click()
     await act(h,'start').click()
-    for(const p of [h,g])await expect(p.locator('#road-goal')).toBeVisible()
-    const start=(await state(h)).tick
-    await expect.poll(async()=>(await state(h)).tick).toBeGreaterThan(start+4)
+    for(const p of [h,g]){
+      await expect(p.locator('#road-goal')).toBeVisible()
+      await clearSkillHover(p)
+    }
+    // Keep the large banners snapshot in the page while polling the live game.
+    const tick=()=>h.evaluate(()=>window.observedBattle.tick)
+    const start=await tick()
+    await expect.poll(tick).toBeGreaterThan(start+4)
     await h.keyboard.press('c')
     await centered(h,3)
     await expect(g.locator('#lineage')).toBeHidden()
@@ -182,10 +187,11 @@ test('a shared expedition keeps C local and defers a new branch behind the guest
     await expect(g.locator('#lineage')).toBeHidden()
     await act(g,'resume').click()
     await centered(g,2)
-    const before=(await state(h)).partner!.x
+    const guestX=()=>h.evaluate(()=>window.observedBattle.partner!.x)
+    const before=await guestX()
     await g.keyboard.down('d')
     try{
-      await expect.poll(async()=>(await state(h)).partner!.x).toBeGreaterThan(before+6)
+      await expect.poll(guestX).toBeGreaterThan(before+6)
     }finally{await g.keyboard.up('d')}
     await g.keyboard.press('Escape')
     await expect(g.locator('#lineage')).toBeHidden()

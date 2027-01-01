@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { pagesPath, stagePages } from './pages.mjs'
+import { ensurePagesBuild, pagesPath, stagePages } from './pages.mjs'
 
 const repo = 'Leo10250/Commander-Sim'
 const api = 'repos/' + repo
@@ -82,7 +82,8 @@ async function publish() {
   const siteGit = (...args) => run('git', args, site)
   const { release } = stagePages('dist/client', site, branch, sha)
   siteGit('add', '--all', '--', '.')
-  if (siteGit('diff', '--cached', '--name-only')) {
+  const pushed = Boolean(siteGit('diff', '--cached', '--name-only'))
+  if (pushed) {
     siteGit('-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
       'commit', '-m', 'Publish ' + sha.slice(0, 12) + ' to /' + path)
     if (tip(branch) !== sha) return summary('A newer push or branch deletion superseded this build.')
@@ -92,9 +93,11 @@ async function publish() {
   }
   const published = siteGit('rev-parse', 'HEAD')
   console.log('Pages commit', published, 'serves', sha, 'at', url)
-  // GITHUB_TOKEN pushes do not start a branch-based Pages build automatically.
-  // Re-request it even on a retry with an unchanged publishing tree.
-  gh('api', '--method', 'POST', api + '/pages/builds', '--silent')
+  await ensurePagesBuild(published, {
+    pushed,
+    latest: () => JSON.parse(gh('api', api + '/pages/builds/latest')),
+    request: () => gh('api', '--method', 'POST', api + '/pages/builds', '--silent'),
+  })
   await verify(url, release)
   summary('### [Play this build](' + url + ')\n\nSource `' + sha + '` · Pages `' + published + '`')
 }

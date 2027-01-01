@@ -64,7 +64,7 @@ import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas, figureScale, mountedDragon } from './basinArt'
 import { campaignScale, castPose, commanderPose, divingFigures, gait, troopPose, weaponPitch } from './fieldPose'
 import { BUILDINGS } from '../game/content'
-import { canBuild, choices, contain, wallOffsets } from '../game/map'
+import { hasCamp, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
 import { LegendMoments } from './legendMoments'
@@ -572,7 +572,7 @@ export class World {
       sprite.alpha = preview ? 0.34 : dist2(this.predicted, at) < 67 ** 2 ? 0.66 : 1
     }
     if (f.basin) {
-      for (const s of SIDES) if (canBuild(f.basin,s) && (f.basin.teams[s].era || f.basin.teams[s].legend)) house(CAMPS[s],'capital',s,1.77)
+      for (const s of SIDES) if (hasCamp(f.basin,s) && (f.basin.teams[s].era || f.basin.teams[s].legend)) house(CAMPS[s],'capital',s,1.77)
       for (const [i,v] of f.basin.sites.entries()) {
         const name = v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name
         if(frontier && (name==='ashwick'||name==='bramble'||name==='outpost'))continue
@@ -722,8 +722,7 @@ export class World {
       if(m.role==='cage' && m.prisoner?.slot!==undefined)captiveSlots.add(m.prisoner.slot)
     for (const s of SIDES) {
       const t = this.tents[s]
-      t.visible = !!f.size && !f.basin?.teams[s].era && !f.basin?.teams[s].legend &&
-        !(s===0 && f.basin?.journey?.founded===false)
+      t.visible = !!f.size && hasCamp(f.basin, s) && !f.basin?.teams[s].era && !f.basin?.teams[s].legend
       t.scale.set(z * 1.6)
       t.position.set(ox + CAMPS[s].x * z, oy + CAMPS[s].y * TILT * z)
       for (let i = 0; i < f.armies[s].length; i++) {

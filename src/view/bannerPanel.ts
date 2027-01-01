@@ -1,5 +1,6 @@
 import { headingHome, homeSummons, rosterSize, type BannerOrder, type BannerPost, type BannersView } from '../game/bannerRules'
 import { MILESTONES } from '../game/content'
+import { GROWTH_SLOTS } from '../game/muster'
 import { eraSeconds } from '../game/campaignTime'
 import { HOME_SHARE } from '../game/homeGuard'
 import type { Frame, Vec } from '../game/model'
@@ -158,16 +159,19 @@ function captainChoices(f:Frame,v:BannersView,p:BannerPost){
   return '<div class="banner-choice">'+hint+options.join('')+'</div>'
 }
 
-function garrison(p:BannerPost,name:string){
-  const n=p.minimum??0,max=p.capacity??0
-  const button=(next:number|'auto',text:string,label:string,disabled=false)=>
+function garrison(p:BannerPost,name:string,v:BannersView){
+  const n=p.minimum??0
+  const captain=p.captainSlot!==undefined&&v.homeSlots?.includes(p.captainSlot)
+  const short=p.manual?Math.max(0,n-p.stationed+Number(!!captain)):0
+  const button=(next:'more'|'less'|'auto',text:string,label:string,disabled=false)=>
     `<button type="button" data-banner="garrison/${p.town}/${next}" aria-label="${label} · ${name}" ${disabled?'disabled':''}>${text}</button>`
-  const caption=p.captain?say('Captain extra','队长另计'):say('Available ','可派 ')+max
+  const caption=v.all?say('Mobilized','全军出征'):short?say(short+' short','还缺 '+short+' 人'):
+    p.captain?say('Captain extra','队长另计'):say('Available ','可派 ')+(p.capacity??0)
   return `<div class="banner-watch">
-    <span>${say('Keep at least','至少留守')}<small>${caption}</small></span>
-    ${button(Math.min(max,n-1),'−',say('One fewer guard','减少守军'),n<=0)}
+    <span>${say('Garrison target','驻守目标')}<small${short&&!v.all?' class="short"':''}>${caption}</small></span>
+    ${button('less','−',say('One fewer guard','减少守军'),n<=0)}
     <b>${n}</b>
-    ${button(n+1,'+',say('One more guard','增加守军'),n>=max)}
+    ${button('more','+',say('One more guard','增加守军'),n>=GROWTH_SLOTS)}
     ${button('auto',say('Auto','自动'),say('Restore automatic watch','恢复自动留守'),!p.manual)}
   </div>`
 }
@@ -215,7 +219,7 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
       <button type="button" data-banner="${action}/${p.town}" ${v.mode||sent||free?'':'disabled'} aria-label="${label} · ${name}">${label}</button>
     </div>
     <div class="banner-distribution">${units.join(' · ')}</div>
-    ${p.town>=0?garrison(p,name):''}
+    ${p.town>=0?garrison(p,name,v):''}
     ${reason?`<div class="banner-policy">${reason}</div>`:''}
     ${p.town<0?'<div class="banner-training">'+say('Camp watch · ','王营留守 · ')+HOME_SHARE[f.basin!.teams[0].policy??1]+say('% · G to change in field','% · 战场按 G 切换')+'</div>':`
       <div class="banner-training ${p.paused?'stopped':''}"><i><i style="width:${Math.round(p.drill*100)}%"></i></i>${drill(p,f)}</div>
@@ -261,7 +265,9 @@ export class BannerPanel {
         case 'orders':return this.close()
         case 'army':return this.show()
         case 'rally':return this.aim()
-        case 'garrison':return this.send({action,town:Number(town),count:slot==='auto'?'auto':Number(slot)})
+        case 'garrison':
+          if(slot==='more'||slot==='less'||slot==='auto')this.send({action,town:Number(town),count:slot})
+          return
         case 'patrol':return this.send({action,town:Number(town)})
         case 'road':case 'column':case 'march':{
           const v=this.frame?.basin?.journey?.banners

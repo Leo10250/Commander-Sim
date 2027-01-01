@@ -2,7 +2,7 @@ import type { BasinView, Structure } from './content'
 import { atlas, iceFord, travelFactor } from './atlas'
 import { landmarks, landscapeVersion, terrainBlocked } from './landscape'
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Side, type Vec } from './model'
-import { buildingRadius, fortification, isWater, waypoint } from './map'
+import { buildingRadius, fortification, hasCamp, isWater, waypoint } from './map'
 import {
   edgeOf,
   flatDistance,
@@ -38,7 +38,7 @@ const BUCKETS = 100
 type Flow = { cost: Uint16Array; next: Uint8Array; buckets: number[][]; low: number; high: number }
 type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
 type Terrain = Pick<BasinView, 'buildings' | 'freeze'> & {
-  journey?: { walking?: { breaches: {y:number}[] } }
+  journey?: { founded?: boolean; realms?: boolean; walking?: { breaches: {y:number}[] } }
 }
 const terrain: Uint8Array[] = []
 let terrainSeed = ''
@@ -52,7 +52,8 @@ class Routes {
     this.limit = 40 + v.buildings.length
     const at = { x: 0, y: 0 }
     const season = Number(v.freeze)
-    const seed = atlas.seed + (v.journey ? '/'+landscapeVersion()+'/'+iceFord : '')
+    const home = hasCamp(v, 0)
+    const seed = atlas.seed + (v.journey ? '/'+landscapeVersion()+'/'+iceFord+'/'+Number(home) : '')
     if (terrainSeed !== seed) {
       terrainSeed = seed
       terrain.length = 0
@@ -67,7 +68,7 @@ class Routes {
           at.x > FIELD.width - 34 ||
           at.y > FIELD.height - 34 ||
           isWater(at, v.freeze) ||
-          CAMPS.some((c) => dist2(c, at) < 79 ** 2)
+          (home && dist2(CAMPS[0], at) < 79 ** 2) || dist2(CAMPS[1], at) < 79 ** 2
         )
           this.fees[i] = WALL
         else if (v.journey) {
@@ -243,7 +244,7 @@ export class Navigation {
     let sig = this.v.freeze ? 'i' : 'r',
       active = false
     if(this.v.journey){
-      sig+=':'+landscapeVersion()+'/'+iceFord
+      sig+=':'+landscapeVersion()+'/'+iceFord+'/'+Number(hasCamp(this.v, 0))
       for(const gap of this.v.journey.walking?.breaches??[])sig+='~'+gap.y
       if(sig!==this.groundKey){
         this.groundKey=sig

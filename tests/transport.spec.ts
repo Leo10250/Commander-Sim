@@ -168,10 +168,28 @@ test('a blur while charging clears held buttons, T and F without releasing an at
   await observe(h)
   await fight(h, g)
   const before = await state(h)
+  // Blur on the first observed windup frame. A round trip through Playwright
+  // can outlast the entire charge. Record the first transition so a completed
+  // light or heavy attack cannot pass just by returning to idle later.
+  await h.evaluate(() => {
+    let frame = window.observedBattle
+    let blurred = false
+    Object.defineProperty(window, 'observedBattle', {
+      get: () => frame,
+      set(next: typeof frame) {
+        frame = next
+        const act = frame.heroes[0].act
+        if (!blurred && act === 'windup') {
+          blurred = true
+          window.dispatchEvent(new Event('blur'))
+        } else if (blurred && act !== 'windup') {
+          document.body.dataset.afterBlur ??= act
+        }
+      },
+    })
+  })
   await h.keyboard.down('j')
-  await h.waitForFunction(() => window.observedBattle.heroes[0].act === 'windup')
-  await h.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await h.waitForTimeout(110)
+  await expect(h.locator('body')).toHaveAttribute('data-after-blur', 'idle')
   expect((await state(h)).heroes[0].act).toBe('idle')
   await h.keyboard.up('j')
   await h.keyboard.down('t')

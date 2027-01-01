@@ -759,7 +759,8 @@ export class Command {
   }
   private mobilize(order:BannerOrder){
     const pending=this.receipts.findLast(r=>!r.tactic)
-    if(pending&&!(this.f?.partner&&newMuster(order,pending.banners)))
+    const adjust=order.action==='garrison'&&pending?.banners?.action==='garrison'
+    if(pending&&!adjust&&!(this.f?.partner&&newMuster(order,pending.banners)))
       return this.tell(say('Waiting for the previous order','上一道军令仍在等待确认'))
     this.aim(false)
     this.bannerPanel?.waiting(true)
@@ -811,7 +812,7 @@ export class Command {
       if(!this.open||!v)return report(live||say('Order confirmed','军令已确认'))
       if(o.action==='garrison'){
         this.tell(o.count==='auto'?say('Automatic watch restored','已恢复自动留守'):
-          say('Keep at least '+o.count,'至少留守 '+o.count+' 人')+(f.partner?'':say(' · Tab to resume',' · Tab 继续')))
+          say('Target saved · Recruits fill vacancies','目标已保存 · 新兵会自动补位'))
         return
       }
       if(o.action==='patrol'){

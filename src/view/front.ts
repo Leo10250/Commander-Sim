@@ -1,4 +1,5 @@
 import { CAMPS, SIDES, TILT, dist2, type Frame, type Side, type Vec } from '../game/model'
+import { hasCamp } from '../game/map'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { visibility } from '../game/vision'
@@ -87,7 +88,7 @@ export class Front {
       const a=screen(at)
       g.drawImage(this.houses.get(key)!,a.x-55,a.y-96,110,122)
     }
-    for(const s of SIDES)house(CAMPS[s],'capital',s,v.teams[s].era)
+    for(const s of SIDES)if(hasCamp(v,s))house(CAMPS[s],'capital',s,v.teams[s].era)
     for(const town of v.frontier?.towns??[])if(inView(town)){
       const sight=visibility(f,0,town)
       if(!sight)continue

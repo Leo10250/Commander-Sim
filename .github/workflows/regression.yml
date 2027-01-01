@@ -39,6 +39,8 @@ jobs:
     name: Chromium (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      PLAY_RENDERER: canvas
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +60,11 @@ jobs:
         run: >-
           npm run test:e2e -- --forbid-only --workers=1
           --grep-invert 'mac-launcher\.spec\.ts' --shard=${{ matrix.suite }}/4
+      - name: Check the WebGL world and camera on the software GPU
+        if: matrix.suite == 'launcher'
+        env:
+          PLAY_RENDERER: webgl
+        run: npm run test:e2e -- --forbid-only --workers=1 tests/renderer.spec.ts
       - name: Test the launcher server and room reconnection
         if: matrix.suite == 'launcher'
         env:

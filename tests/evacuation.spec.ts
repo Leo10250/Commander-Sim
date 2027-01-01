@@ -113,6 +113,14 @@ function contested(game: Battle, s: 0 | 1, plot: Vec) {
       u.y = p.y + ((u.slot % 3) - 1) * 15
     }
   game.heroes[s].y = p.y
+  // Preserve the first published arrival while the client sends key-up.
+  // A delayed observation must not turn the walk into a run past the flag.
+  const advance = game.advance.bind(game)
+  game.advance = (...args) => {
+    const offset = (game.heroes[s].x - p.x) * (s ? -1 : 1)
+    if (game.tick % 2 === 0 && game.inputs[s].dx && offset > -28) return
+    advance(...args)
+  }
 }
 
 for (const s of [0, 1] as const)
@@ -135,8 +143,13 @@ for (const s of [0, 1] as const)
       expect(post.owner).toBe(e)
       expect(post.hp).toBe(0)
       await shot(defender, 'lost-' + s)
-      await invader.keyboard.press('1', { delay: 620 })
-      await expect.poll(async () => (await state(h)).basin!.teams[e].squads.every((q) => !q)).toBe(true)
+      await expect(invader.locator('[data-squad="1"]')).toBeVisible()
+      await invader.keyboard.down('1')
+      try {
+        await expect.poll(async () => (await state(h)).basin!.teams[e].squads.every((q) => !q)).toBe(true)
+      } finally {
+        await invader.keyboard.up('1')
+      }
       await defender.keyboard.press('1')
       const key = s ? 'a' : 'd'
       const target = lost.sites[s].x

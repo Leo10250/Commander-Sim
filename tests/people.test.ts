@@ -8,7 +8,9 @@ import { visibility } from '../src/game/vision'
 import { original } from '../src/game/landscape'
 import type { Vec } from '../src/game/model'
 import { advancePeople, peopleOrder } from '../src/game/people'
-import { adults, bond, nextRequest, treaties, type PeopleOrder } from '../src/game/peopleRules'
+import { adults, bond, guildGender, isRoyal, nextRequest, treaties, type PeopleOrder, type Royal } from '../src/game/peopleRules'
+import { royalGift } from '../src/game/royalGifts'
+import { rewardChanges } from '../src/view/rewardChanges'
 import { guestOrder } from '../src/game/adventureOrders'
 import { pack, unpackSolo, unpackExpedition } from '../src/game/wire'
 import { ADVENTURE_RANKS } from '../src/game/skillRules'
@@ -229,6 +231,94 @@ test('Courting is optional, proposals work in both directions, children inherit 
   assert.equal(child.points,2)
   assert.ok(act({action:'recall',child:0,town}))
   assert.ok(!act({action:'govern',child:0,town}))
+})
+
+test('The two guild leaders keep their identities and every court can offer each of four gifts',()=>{
+  const {b}=fixture()
+  const guilds=b.frontier!.towns.flatMap(t=>adults(t,[])).filter(r=>r.role==='guild')
+  assert.deepEqual(guilds.map(r=>[r.name,r.gender,guildGender(r.id)]).sort(),[
+    ['Neri','female','female'],['Omar','male','male'],
+  ])
+  const roles=Object.keys(treaties) as Royal[]
+  const gifts=['building','gold','learning','rare']
+  for(let seed=0;seed<128;seed++){
+    const offers=roles.map(role=>royalGift(seed,role))
+    assert.deepEqual([...offers].sort(),gifts)
+    assert.deepEqual(roles.map(role=>royalGift(seed,role)),offers)
+  }
+  for(const role of roles)assert.deepEqual([...new Set(Array.from({length:128},(_,i)=>royalGift(i,role)))].sort(),gifts)
+})
+
+for(const role of ['princess','prince','queen','king'] as const)
+  test(role+' pays the previewed wedding gift once, waits for a safe town and resumes after loading',async()=>{
+    const {b,j,g,t,save,date,act,claim,people,clock}=fixture()
+    const person=b.frontier!.towns.flatMap(t=>adults(t,[])).find(r=>r.role===role)!.id
+    claim()
+    date(person)
+    const kind=royalGift(b.worldSeed,role)
+    const wallet=()=>{
+      const pack=j.opening!.estate!.pack
+      return [j.wealth.crown.coins,b.teams[0].points,pack.timber??0,pack.steel??0,pack.scale??0,pack.scrap??0]
+    }
+    const initial=wallet(),expected={
+      gold:[8,0,0,0,0,0],learning:[0,6,0,0,0,0],
+      building:[0,0,2,2,0,0],rare:[0,0,0,0,1,1],
+    }[kind]
+    const received=()=>wallet().map((n,i)=>n-initial[i])
+    const frame=()=>unpackSolo(pack(g))
+    const before=frame()
+    assert.ok(act({action:'propose',person}))
+    const grant=people().family!.spouse!.grant!
+    assert.equal(grant.kind,kind)
+    assert.equal(grant.deliveries,1)
+    assert.deepEqual(received(),expected)
+    assert.equal(act({action:'propose',person}),false)
+    assert.deepEqual(received(),expected)
+    const rows=rewardChanges(before,frame(),0).filter(r=>r.source.startsWith('Wedding gift'))
+    assert.deepEqual(rows.map(r=>r.amount),expected.filter(Boolean))
+    clock(59)
+    assert.equal(grant.deliveries,1)
+    const data=await save!.write({intel:{},feed:{}})
+    const restored=(await CampaignSave.read(data)).save.battle
+    const own=restored.basin!.journey!.view.people!.family!.spouse!.grant!
+    assert.deepEqual(own,grant)
+    restored.tick+=60
+    advancePeople(restored.basin!)
+    assert.equal(own.deliveries,2)
+    assert.equal(own.kind,kind)
+    t.danger=true
+    clock(65)
+    assert.equal(grant.deliveries,1)
+    t.danger=false
+    const waiting=frame()
+    clock(1)
+    assert.equal(grant.deliveries,2)
+    assert.deepEqual(received(),expected.map(n=>2*n))
+    const gifts=rewardChanges(waiting,frame(),0).filter(r=>r.source.startsWith('Royal gift'))
+    assert.deepEqual(gifts.map(r=>r.amount),expected.filter(Boolean))
+    clock(1)
+    assert.equal(grant.deliveries,2)
+  })
+
+test('A guest royal gift uses the same offer on both screens and only the marrying ruler receives it',()=>{
+  const {g,j,b,people,claim,date,act}=fixture('peace')
+  const court=b.frontier!.towns.flatMap(t=>adults(t,[])).find(r=>isRoyal(r.role)&&royalGift(b.worldSeed,r.role)==='gold')!
+  const coins=j.wealth.crown.coins
+  g.asCaptain(1,()=>{
+    claim()
+    date(court.id)
+    const funds=j.wealth.crown.coins
+    assert.ok(act({action:'propose',person:court.id}))
+    assert.equal(j.wealth.crown.coins,funds+8)
+    assert.equal(people().family!.spouse?.grant?.kind,'gold')
+  })
+  assert.equal(j.wealth.crown.coins,coins)
+  assert.equal(people().family,undefined)
+  const [host,guest]=([0,1] as const).map(s=>g.asCaptain(s,()=>unpackExpedition(pack(g)).basin!))
+  assert.equal(host.worldSeed,guest.worldSeed)
+  assert.equal(royalGift(host.worldSeed!,court.role as Royal),'gold')
+  assert.equal(guest.journey!.people!.family!.spouse?.grant?.kind,'gold')
+  assert.equal(host.journey!.people!.family,undefined)
 })
 
 test('A guild proposal can be accepted. Guild shares pay only while a town is held.',()=>{

@@ -1,7 +1,7 @@
 import { captureReadout } from './capture'
 import { SHARES, type Assignment, type Share } from '../game/content'
 import { FERRY_SITE, crossingPlan } from '../game/ferry'
-import { PIERS } from '../game/map'
+import { hasCamp, PIERS } from '../game/map'
 import { previewMission, sameMission, type MissionPreview, type MissionRoute } from '../game/mission'
 import { frontier, hiddenGoal, revisit, scoutPreview } from '../exploration'
 import { visibility } from '../game/vision'
@@ -640,7 +640,7 @@ export class Overview {
       'camps',
       join(
         visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
-        say('Our camp ', '我方主营 ') + pct(f.camps[s] / CAMP_HP),
+        hasCamp(v, s) && say('Our camp ', '我方主营 ') + pct(f.camps[s] / CAMP_HP),
       ),
     )
     this.btn('hazard').hidden = !e

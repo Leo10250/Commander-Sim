@@ -68,20 +68,136 @@ test('A wild outpost can take free field soldiers and releases them on Auto',()=
   assert.equal(a.party,before)
 })
 
-test('Realms authenticate garrison orders, enforce live capacity and keep captains separate',()=>{
+test('A planned watch survives a save and keeps the next real class even with no soldiers free',async()=>{
+  const {a,post,units,save}=campaign()
+  const capacity=post().capacity!,target=capacity+6
+  const living=units.filter(u=>u.hp).map(u=>u.serial)
+  assert.ok(a.order({action:'garrison',town:1,count:target}))
+  assert.equal(post().minimum,target)
+  assert.equal(post().stationed,capacity)
+  assert.equal(post().guards,capacity)
+  assert.deepEqual(units.filter(u=>u.hp).map(u=>u.serial),living)
+  assert.ok(a.order({action:'call'}))
+  assert.equal(post().stationed,capacity)
+  const restored=(await CampaignSave.read(await save.write({intel:{},feed:{}}))).save.battle
+  const army=restored.basin!.journey!.banners!
+  const watch=()=>army.view!.posts.find(p=>p.town===1)!
+  army.refresh()
+  assert.equal(watch().minimum,target)
+  const seconds=watch().seconds
+  assert.ok(seconds>0&&!watch().paused)
+  const old=watch().slots.slice()
+  for(let i=0;i<(seconds+2)*60&&watch().slots.length===old.length;i++)restored.advance()
+  const batch=watch().slots.filter(i=>!old.includes(i))
+  assert.ok(batch.length>0)
+  assert.ok(batch.every(i=>army.stationed(restored.basin!.units(0)[i])))
+  assert.ok(army.order({action:'call'}))
+  assert.equal(watch().guards,capacity+batch.length)
+  assert.equal(watch().minimum,target)
+})
+
+test('Only free soldiers fill a planned vacancy, with an actual return march and no recruitment during total mobilization',()=>{
+  const {g,b,a,towns,post,units}=campaign()
+  const n=post().capacity!,j=b.journey!
+  const home=towns[1],other=towns[0]
+  assert.ok(a.order({action:'garrison',town:1,count:n+4}))
+  const before=post(0).slots.slice()
+  const join=()=>{
+    const slot=b.teams[0].muster!.entered
+    assert.ok(j.join(other,'pike'))
+    return units[slot]
+  }
+  const ordered=join(),recruit=join()
+  a.tactics.holdAt(ordered,other)
+  const advance=()=>{for(let i=0;i<60;i++)g.advance()}
+  advance()
+  assert.deepEqual(post(0).slots,before)
+  assert.equal(a.tactics.directive(ordered),'hold')
+  assert.ok(!a.posted(ordered))
+  assert.ok(a.stationed(recruit))
+  assert.ok(post().slots.includes(recruit.slot))
+  assert.equal(post().guards,n+1)
+  assert.equal(post().returning?.count,1)
+  assert.ok(dist2(recruit,home)>SITE_RADIUS**2)
+  assert.ok(a.order({action:'all'}))
+  const late=join()
+  advance()
+  assert.equal(post().stationed,0)
+  assert.ok(!a.posted(late))
+  assert.ok(a.order({action:'home'}))
+  advance()
+  assert.ok(a.stationed(late))
+  assert.equal(post().minimum,n+4)
+  assert.ok(a.order({action:'garrison',town:1,count:'auto'}))
+  advance()
+  assert.ok(!a.posted(recruit)&&!a.posted(late))
+  assert.equal(post().manual,false)
+})
+
+test('A new free recruit fills only the nearer of two outstanding requests',()=>{
+  const {b,a,g,towns,post,units}=campaign()
+  const j=b.journey!
+  for(const town of [1,0])assert.ok(a.order({action:'garrison',town,count:30}))
+  const count=post(1).stationed,other=post(0).stationed,slot=b.teams[0].muster!.entered
+  assert.ok(j.join(towns[0],'archer'))
+  g.tick+=60-g.tick%60
+  a.advance()
+  assert.equal(post(1).stationed,count)
+  assert.equal(post(0).stationed,other+1)
+  assert.ok(post(0).slots.includes(slot)&&!post(1).slots.includes(slot)&&a.stationed(units[slot]))
+  assert.equal(post(0).guards,other+1)
+})
+
+test('A guest can reserve future soldiers in a shared town without taking a single host recruit',()=>{
+  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
+    plans:[defaultPlan(),defaultPlan()]},true)
+  for(let i=0;i<6;i++)g.advance()
+  const b=g.basin!,j=b.journey!,a=j.banners!,town=b.frontier!.towns[1],units=b.units(0)
+  town.owner=b.sites[town.site].owner=0
+  const local=()=>a.view!.posts.find(p=>p.town===town.id)!
+  g.asCaptain(1,()=>assert.ok(a.order({action:'garrison',town:town.id,count:20})))
+  assert.equal(local().manual,false)
+  const draft=(id:0|1)=>g.asCaptain(id,()=>{
+    const slot=b.teams[0].muster!.entered
+    assert.ok(j.join(town,'shield'))
+    const u=units[slot]
+    u.captain=id
+    return u
+  })
+  const host=draft(0),guest=draft(1)
+  g.tick+=60-g.tick%60
+  a.advance()
+  assert.ok(!a.posted(host))
+  assert.ok(a.stationed(guest))
+  assert.ok(!local().slots.includes(guest.slot))
+  g.asCaptain(1,()=>{
+    assert.equal(local().minimum,20)
+    assert.ok(local().slots.includes(guest.slot))
+    assert.ok(local().slots.every(i=>units[i].captain===1))
+    assert.ok(a.order({action:'garrison',town:town.id,count:'auto'}))
+    assert.ok(!a.posted(guest))
+  })
+})
+
+test('Realms authenticate relative adjustments and bound targets by roster size, not current strength',()=>{
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms:'war',
     plans:[defaultPlan(),defaultPlan()]},true)
   const b=g.basin!,j=b.journey!,a=j.banners!,t=b.frontier!.towns[12]
   for(let i=0;i<6;i++)g.advance()
   Object.assign(g.captain(1),{x:t.x,y:t.y})
   const command=(count:unknown,town=t.id)=>guestOrder({type:'field',round:1,order:{banners:{action:'garrison',town,count}}},g)
-  assert.ok(command(1))
-  for(const bad of [-1,1.5,Infinity,9999,'2',null])assert.ok(!command(bad))
+  for(const value of ['more','less','auto',0,1,300])assert.ok(command(value))
+  for(const bad of [-1,1.5,Infinity,301,9999,'2','many',null])assert.ok(!command(bad))
   assert.ok(!command(1,-1))
   g.asCaptain(1,()=>{
     assert.ok(j.found(-1))
     a.refresh()
     assert.ok(!a.order({action:'garrison',town:t.id,count:9999}))
+    assert.ok(a.order({action:'garrison',town:t.id,count:300}))
+    assert.ok(a.order({action:'garrison',town:t.id,count:'more'}))
+    assert.equal(a.view!.posts.find(p=>p.town===t.id)?.minimum,300)
+    assert.ok(a.order({action:'garrison',town:t.id,count:'less'}))
+    assert.equal(a.view!.posts.find(p=>p.town===t.id)?.minimum,299)
     assert.ok(a.order({action:'garrison',town:t.id,count:1}))
     assert.equal(a.view!.posts.find(p=>p.town===t.id)?.minimum,1)
     assert.ok(a.view!.homeSlots!.every(i=>b.units(0)[i].captain===1))

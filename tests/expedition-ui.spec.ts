@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Battle } from '../src/game/battle'
-import { fight, fixture, observe, pair, shot, stage, state } from './players'
+import { fight, fixture, observe, pair, shot, stage, state, signalFixture } from './players'
 
 const office = (p: Page, act: string) => p.locator(`#office [data-office="${act}"]`)
 const info = (p: Page) => p.locator('#office .work-insight')
@@ -9,7 +9,7 @@ const tactical = (p: Page, code: string) => p.locator(`#tactical [data-tactic="$
 // Both armies start on opposite banks, each with one wagon on its own side.
 const seed = 44
 
-function prepare(game: Battle, race = false) {
+function prepare(game: Battle) {
   const b = game.basin!
   b.creatures = []
   for (const s of [0, 1] as const) {
@@ -31,7 +31,10 @@ function prepare(game: Battle, race = false) {
     }
     b.expeditions.preview(s)
   }
-  if (!race) return
+}
+
+function sendRaiders(game: Battle) {
+  const b = game.basin!
   for (const s of [0, 1] as const) {
     const target = b.sites[7 - s]
     const raiders = b.units(s).filter((u) => u.hp && !u.guard).slice(0, 10)
@@ -159,7 +162,10 @@ test('a lost race never confirms a different order from an open B or T preview',
   const { h, g } = await pair(browser, 100)
   try {
     await observe(h)
-    await fixture(h, `(${prepare.toString()})(battle, true)`, seed)
+    await fixture(h, `
+      (${prepare.toString()})(battle)
+      self.addEventListener('send-raiders', () => (${sendRaiders.toString()})(battle), { once: true })
+    `, seed)
     await fight(h, g)
     for (const p of [h, g]) {
       await p.keyboard.press('b')
@@ -167,6 +173,11 @@ test('a lost race never confirms a different order from an open B or T preview',
       await office(p, 'explore').click()
     }
     await office(g, 'moreSquads').click()
+    // Both previews must offer capture before rival troops enter the rings.
+    // Let the simulation resolve each capture while those previews stay open.
+    await expect(office(h, 'squad')).toContainText('Capture')
+    await expect(tactical(g, 'confirm')).toContainText('占领')
+    await signalFixture(h, 'send-raiders')
     await expect
       .poll(async () => (await state(h)).basin!.sites.slice(6, 8).map((site) => site.owner), {
         timeout: 12_000,

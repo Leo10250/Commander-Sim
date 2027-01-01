@@ -1,10 +1,17 @@
-import { expect, type Page, type Browser } from '@playwright/test'
+import { expect, type Page, type Browser, type Worker } from '@playwright/test'
 
 export const act = (p: Page, name: string) => p.locator('[data-act="' + name + '"]').first()
 export const setSize = (p: Page, n: number) => p.locator('[data-n="' + n + '"]').click()
 export const stage = (p: Page, phase: string) => expect(p.locator('#app')).toHaveAttribute('data-stage', phase)
 export const shot = async (p: Page, id: string) => {
   if (process.env.PLAY_SHOTS) await p.screenshot({ path: (process.env.PLAY_SHOT_DIR ?? '.local') + '/' + id + '.png' })
+}
+
+// A lobby click can leave the pointer over a skill when the HUD replaces it.
+// Its tooltip takes Escape first and can defer a civilization choice.
+export async function clearSkillHover(p: Page) {
+  await p.mouse.move(0, 0)
+  await expect(p.locator('#skill-info')).toBeHidden()
 }
 
 export async function newPlayer(browser: Browser, cn = false) {
@@ -79,6 +86,18 @@ export async function fixture(p: Page, setup: string, seed?: number) {
       ),
     })
   })
+}
+
+// Synchronize a staged event with the host's real Vite worker. Rendering a
+// second client can take longer than the event itself on a software renderer.
+export async function hostRunner(host: Page) {
+  const matches = (worker: Worker) => new URL(worker.url()).pathname === '/src/game/runner.ts'
+  return host.workers().find(matches) ?? host.waitForEvent('worker', { predicate: matches, timeout: 20_000 })
+}
+
+export async function signalFixture(host: Page, event: string, detail?: number) {
+  const worker = await hostRunner(host)
+  await worker.evaluate(({ name, detail }) => self.dispatchEvent(new CustomEvent(name, { detail })), { name: event, detail })
 }
 
 // Read real outgoing snapshots without a runtime debug interface. Do not

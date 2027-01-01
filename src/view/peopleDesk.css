@@ -9,12 +9,29 @@
 #road-modal .people-card .court-portrait {
   grid-row:1/span 2;align-self:center;width:96px;height:96px;image-rendering:pixelated
 }
+#road-modal .people-card .resident-portrait img {display:block;width:100%;height:100%;image-rendering:pixelated}
+#road-modal .family-heading {flex:none;gap:.4em}
+#road-modal .family-filter,#road-modal .family-place {display:flex;align-items:center;gap:.35em;max-width:100%}
+#field-orders #road-modal .town-desk .family-heading button {padding:.4em .8em;font-size:1em;gap:.5em}
+#field-orders #road-modal .town-desk .family-place button {width:2.7em;padding:0}
+#road-modal .family-place strong {min-width:6em;text-align:center}
+#road-modal .people-card .spouse-service {color:#ffdc8c;font-variant-numeric:tabular-nums}
+@container residents (max-width:539px) {
+  #road-modal .family-heading {justify-content:center}
+  #road-modal .family-filter {flex:1 0 auto}
+  #field-orders #road-modal .town-desk .family-filter button {flex:1 0 auto}
+}
+@media(max-width:760px),(pointer:coarse) {
+  #field-orders #road-modal .town-desk .family-heading button {min-height:44px}
+  #field-orders #road-modal .town-desk .family-place button {min-width:44px}
+}
 #road-modal .people-title {display:flex;gap:.3em 1em;flex-wrap:wrap;align-items:center;justify-content:space-between}
 #road-modal .people-title strong,.people-confirm strong {color:#ffdf99;font-weight:680;font-size:1.08em}
 #road-modal .people-title span {color:#8ee9d3;font-variant-numeric:tabular-nums}
 #road-modal .people-card small,#road-modal .people-help {display:block;margin-top:.3em;color:#b0c4dc;font-size:.94em}
 #road-modal .people-card .people-short {color:#ffbc8a;font-weight:650}
 #road-modal .marriage-benefit {margin-top:.38em;color:#a4efdc;font-weight:600}
+#road-modal .royal-gift {margin-top:.18em;color:#ffdc8c;font-variant-numeric:tabular-nums;font-weight:600}
 #road-modal .marriage-details {color:#c2d3e7;font-size:.95em;line-height:1.45}
 #road-modal .marriage-details summary {
   cursor:pointer;touch-action:manipulation;width:fit-content;max-width:100%;
@@ -88,6 +105,10 @@
 }
 @container residents (max-width:539px){
   #field-orders #road-modal .town-desk .resident-page .town-plans {--seats:3;--figure:48px}
+  #field-orders #road-modal .town-desk .family-page .town-plans:has([data-plan="3"]:last-child) {--seats:4}
+}
+@container residents (max-width:339px){
+  #field-orders #road-modal .town-desk .family-page .town-plans:has([data-plan="3"]:last-child) {--seats:2}
 }
 @container residents (max-width:420px){
   #road-modal .people-card .court-portrait {grid-row:1;width:72px;height:72px}

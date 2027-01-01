@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { MILESTONES } from '../src/game/content'
-import { act, fixture, newPlayer, observe, pair, setSize, shot, stage, state } from './players'
+import { act, fixture, newPlayer, observe, pair, setSize, shot, stage, state, signalFixture } from './players'
 
 const trial = (p: Page) => p.locator('[data-act=size][data-n=growth]')
 const card = (p: Page) => p.locator('#supply-info')
@@ -111,6 +111,10 @@ async function checkRoom(p: Page, width: number, height: number) {
       .map((el) => el.textContent),
   )
   expect(clipped, width + 'px').toEqual([])
+  const labels = await p.locator('.armory-options .pick span').evaluateAll((spans) =>
+    spans.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+  )
+  expect(labels, width + 'px').toEqual([])
 }
 
 test.describe('Private camp rooms on small screens', () => {
@@ -183,7 +187,8 @@ test('both seats choose a civilization and track growth, losses and replacements
     battle.tick=1165*60
     b.creatures=[]
     battle.camps[1]=1760
-    while(battle.tick<1175*60) battle.advance()
+    const lossTick = 1175*60
+    while(battle.tick<lossTick) battle.advance()
     for(const i of [0,1]){
       b.teams[i].points=${MILESTONES[1]}
       for(const u of b.units(i).slice(0,2+i)){u.hp=0;battle.fallen(u)}
@@ -198,11 +203,21 @@ test('both seats choose a civilization and track growth, losses and replacements
     }
     b.wild.schedule('blood',30,0)
     battle.advance()
+
+    // Stop at even ticks so both clients can inspect the same real snapshot.
+    // Resizing or reloading may take longer than an arrival's 2.5s receipt.
+    const advance = battle.advance.bind(battle)
+    let until = lossTick + 60
+    self.addEventListener('growth-through', e => { until = lossTick + e.detail*60 })
+    battle.advance = (...args) => {
+      if (battle.tick < until) advance(...args)
+    }
   `,
     127,
   )
   await act(h, 'start').click()
   for (const p of [h, g]) await stage(p, 'game')
+  const playThrough = (secondsAfterLoss: number) => signalFixture(h, 'growth-through', secondsAfterLoss)
   // Both players earn Era II in live play. Confirm different choices before
   // checking that the supply cards reflect each army's training.
   await Promise.all(
@@ -215,6 +230,11 @@ test('both seats choose a civilization and track growth, losses and replacements
         p === h ? 'industry' : 'savage',
       )
       await p.keyboard.press('Enter')
+    }),
+  )
+  await playThrough(4)
+  await Promise.all(
+    [h, g].map(async (p) => {
       await expect(p.locator('#lineage')).toBeHidden()
       await expect(p.locator('.global')).toContainText(p === h ? 'Horde 200' : '尸群 200')
     }),
@@ -247,6 +267,7 @@ test('both seats choose a civilization and track growth, losses and replacements
   await expect(card(g)).toContainText('阵亡 3')
   await g.keyboard.press('Escape')
   await expect(card(g)).toBeHidden()
+  await playThrough(6)
   await Promise.all([
     expect(h.locator('.team.blue .eta')).toHaveText(/^New \+3 · Wave \d+s$/),
     expect(g.locator('.team.blue .eta')).toHaveText(/^扩军 \+3 · 补员 \d+秒$/),
@@ -267,12 +288,14 @@ test('both seats choose a civilization and track growth, losses and replacements
   ])
   await shot(g, 'growth-rejoin-zh')
   // Slots reopen after 18s. No reserves should be spent until the 20s wave.
+  await playThrough(19)
   await expect
     .poll(async () => {
       const f = await state(h)
       return { eligible: f.basin!.teams.map((t) => t.muster!.eligible), reserves: f.reserves }
     })
     .toEqual({ eligible: [2, 3], reserves: [20, 20] })
+  await playThrough(21)
   await Promise.all([
     expect(h.locator('.team .eta')).toHaveText(['New +3 · Wave +2', 'New +3 · Wave +3']),
     expect(g.locator('.team .eta')).toHaveText(['扩军 +3 · 补员 +2', '扩军 +3 · 补员 +3']),
@@ -313,6 +336,7 @@ test('both seats choose a civilization and track growth, losses and replacements
     await expect(rows.locator('td')).toHaveText(p === h ? [...blue, ...red] : [...red, ...blue])
     await expect(act(p, 'again')).toBeInViewport()
   }
+  await playThrough(25)
   await Promise.all([recap(h), recap(g)])
   await both(h, g, 'recap')
   await g.reload()

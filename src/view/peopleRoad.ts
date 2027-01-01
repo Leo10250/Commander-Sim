@@ -1,10 +1,10 @@
 import type { Frame } from '../game/model'
 import { dist2 } from '../game/model'
-import { projectHelp } from '../game/settlementTypes'
+import { nearResidents, projectHelp } from '../game/settlementTypes'
 import { FIELD_REACH } from '../game/estateRules'
 import type { Deposit } from '../game/riches'
 import type { FrontierTown } from '../game/frontier'
-import { heldByDead } from './lessonTowns'
+import { foreignResidence, visitBlock } from '../game/residentVisits'
 import { adults, bond, nextRequest, progress, requestTarget, rescueTarget, specialists, stockFull, surveyTarget, type Request, type Specialist } from '../game/peopleRules'
 import { say } from '../i18n'
 import { townName } from './frontierText'
@@ -23,9 +23,22 @@ export function gatheringDelay(f:Frame,field:Deposit){
   if(wait>0)return say('Restocks in ','还有 ')+Math.ceil(wait/60)+say('s',' 秒补货')
 }
 export function meetingDelay(f:Frame,t:FrontierTown){
-  if(f.basin!.journey!.realms?.otherTowns.includes(t.id))return say('Another ruler holds this town','此城属于另一名领主')
-  if(t.owner===1||t.orcs||heldByDead(f,t))return say('Town occupied · Visit after liberation','城镇被占领 · 收复后拜访')
-  if(t.danger)return say('Under attack · Defend the town first','城镇遇袭 · 先守住城镇')
+  switch(visitBlock(f.basin!,t)){
+    case 'rival':return say('Rival town · Visits unavailable','敌方城镇 · 无法拜访')
+    case 'occupied':return say('Town occupied · Visit after liberation','城镇被占领 · 收复后拜访')
+    case 'danger':return say('Under attack · Defend the town first','城镇遇袭 · 先守住城镇')
+  }
+  const j=f.basin!.journey!
+  if(nearResidents(f.heroes[0],t,j.stewards)){
+    if(j.dragon.mounted)return say('Land your dragon to visit on foot','先让龙着陆，再步行拜访')
+    if(j.walking?.aboard)return say('Leave the Walking Citadel to visit on foot','先下行走巨城，再步行拜访')
+  }
+}
+export function canMeet(f:Frame,t:FrontierTown){
+  const h=f.heroes[0],j=f.basin!.journey!
+  return f.outcome===null&&h.hp>0&&!h.back&&h.slot===-1&&!j.pass?.expedition&&
+    !j.dragon.mounted&&!j.walking?.aboard&&j.harvest?.flight===undefined&&
+    nearResidents(h,t,j.stewards)&&!visitBlock(f.basin!,t)
 }
 
 function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
@@ -35,10 +48,15 @@ function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
   const count=progress(q,j.opening!.estate?.pack,h.kills),label=count+'/'+q.count
   const target=preview?collectTarget(q):requestTarget(q.person),title=task(q.stage)+' · '+name+' · '+label
   const request={person:q.person,good:q.good}
-  const town=townName(t),help=q.stage===0?projectHelp(t,person?.role==='local'?person.craft:undefined):undefined
+  const foreign=foreignResidence(b,t)
+  const town=townName(t),help=q.stage===0&&!foreign?projectHelp(t,person?.role==='local'?person.craft:undefined):undefined
   const story=town+' · '+payout(q.coins,q.points)+projectOutcome(help)
-  if(stockFull(q,j.wealth!.stores[q.town]))return {kind,target,title,place:t,radius:255,action:'residents',mark:name,request,
-    hint:say('Warehouse full · Use town stock first','仓库已满 · 先消耗库存'),story:town+' · '+goodName(q.good)+' 9/9'}
+  if(stockFull(q,j.wealth!.stores[q.town])){
+    const delay=meetingDelay(f,t)
+    return {kind,target,title,place:t,radius:255,action:delay?undefined:'residents',mark:name,request,
+      hint:delay??(foreign?say('Try delivering later','暂时无法交付，请稍后再来'):say('Warehouse full · Use town stock first','仓库已满 · 先消耗库存')),
+      story:foreign?story:town+' · '+goodName(q.good)+' 9/9'}
+  }
   if(count>=q.count){
     const delay=meetingDelay(f,t)
     const hint=preview?say('F · Talk to ','按 F 拜访 ')+name:say('F · Turn in to ','按 F 交给 ')+name
@@ -110,7 +128,7 @@ export function peopleTrail(f:Frame,target:string,source?:string):Tale|undefined
   }
   const ask=v.family?.dating?.person===id&&v.family.dating.proposal
   const delay=meetingDelay(f,t)
-  return {kind,target,title:who.name+' · '+title(who),place:t,radius:255,mark:townName(t),action:delay?undefined:'residents',
+  return {kind,target,title:who.name+' · '+title(who),place:t,radius:255,mark:townName(t),request:{person:id},action:delay?undefined:'residents',
     hint:delay??(ask?say('F · Reply to proposal','按 F 答复求婚'):say('F · Talk to ','按 F 拜访 ')+who.name),
     story:townName(t)+' · '+(ask?say('“Will you marry me?”','“你愿意和我结婚吗？”'):title(who))}
 }

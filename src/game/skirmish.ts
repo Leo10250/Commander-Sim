@@ -55,7 +55,7 @@ import {
   type Structure,
   type Zone,
 } from './content'
-import { activeTechnique, airborne, armedPost, buildingRadius, fortification, isWater, shotRange } from './map'
+import { activeTechnique, airborne, armedPost, buildingRadius, fortification, hasCamp, isWater, shotRange } from './map'
 import {
   strikeContact,
   contact,
@@ -557,7 +557,7 @@ export class Skirmish {
         // As with an army siege hit, the camp has its own budget and
         // protection check. It is never a wall in the splash loop.
         if (
-          affected(z, CAMPS[s], CAMP_RADIUS) &&
+          hasCamp(b, s) && affected(z, CAMPS[s], CAMP_RADIUS) &&
           (!(cleave || k === 'charge') || !this.blocked(origin, CAMPS[s], z.owner))
         ) {
           const before = g.camps[s]
@@ -883,7 +883,7 @@ export class Skirmish {
     const beyond = { x: h.x + dx * spec.reach, y: h.y + dy * spec.reach }
     const depth = (v: Vec) => dx * (v.x - h.x) + dy * (v.y - h.y)
     const front = (v: Vec, r: number) => shotFace(h, dx, dy, spec, v, r)
-    const campPoint = shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
+    const campPoint = !hasCamp(b, other) ? undefined : shot ? front(CAMPS[other], CAMP_RADIUS) : CAMPS[other]
     // A closed camp still stops a shaft. An exposed one accepts damage
     // only as the first contact, never as a free piercing siege hit.
     const barrier = shot && campPoint ? depth(campPoint) : Infinity
@@ -946,7 +946,7 @@ export class Skirmish {
     const target = hits.length ? point(hits[0]) : beyond
     const camp = shot
       ? !!campPoint && (!stop || depth(campPoint) < depth(stop)) && !this.blocked(h, campPoint, s)
-      : inShape(h, h.dir, CAMPS[other], structureSpec, CAMP_RADIUS) && !this.blocked(h, CAMPS[other], s)
+      : !!campPoint && inShape(h, h.dir, campPoint, structureSpec, CAMP_RADIUS) && !this.blocked(h, campPoint, s)
     if (shot && camp && hits.length) stop = campPoint
     const technique = move === 'light' ? readyJ(h, t, g.tick) : 0
     if (technique & 1) t.riposte = undefined

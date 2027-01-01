@@ -7,6 +7,7 @@ import { guardPost, homeAlarm, HOME_RADIUS, HOME_SHARE } from './homeGuard'
 import { isWater } from './map'
 import { CAMPS, FIELD, dist2, type Side, type Vec } from './model'
 import { TownDrill } from './townDrill'
+import { GROWTH_SLOTS } from './muster'
 import { FieldTactics } from './fieldTactics'
 import { sendFieldOrder, temporaryGoal } from './fieldCommand'
 import { advanceColumns, advanceSupport, dispatchPatrol, sendCompany, supplyBlocked } from './armySupport'
@@ -298,9 +299,52 @@ export class KingdomBanners implements BannersView {
     return this.b.units(0).filter(u=>u.hp&&this.mine(u)&&!this.busy(u)&&!this.posted(u)&&
       !TYPES[u.kind].air&&!TYPES[u.kind].major&&!this.tactics.directive(u)&&!friends?.some(c=>c.index===u.slot))
   }
-  private garrison(town:number,count:number|'auto'){
+  private lend(u:Infantry,town:number){
+    this.post(u,town)
+    this.postings.get(u)!.loan=true
+  }
+  // Local trainees already go straight to their post. Once per second,
+  // route newly available field recruits to the nearest unfilled watch.
+  // Never take guards from a different post or reverse a direct summons.
+  private fillWatches(){
+    if(this.all||!this.garrisons||this.b.game.heroes[0].order!=='follow')return
+    const vacancies=new Map<number,number>()
+    for(const key in this.garrisons){
+      const town=this.b.game.seatId?~Number(key):Number(key)
+      const n=this.garrisons[Number(key)]
+      if(n>0&&town>=0&&this.held(town))vacancies.set(town,n)
+    }
+    if(!vacancies.size)return
+    for(const [u,a] of this.postings){
+      const n=vacancies.get(a.town)
+      if(!n||!this.mine(u)||u.serial!==a.serial||!u.hp||a.called||this.busy(u)||
+        this.captains.get(a.town)?.index===u.slot||this.tactics.directive(u))continue
+      if(n===1)vacancies.delete(a.town)
+      else vacancies.set(a.town,n-1)
+      if(!vacancies.size)return
+    }
+    const towns=this.b.frontier!.towns
+    for(const u of this.spares()){
+      let id=-1,nearest=Infinity
+      for(const town of vacancies.keys()){
+        const d=dist2(towns[town],u)
+        if(d<nearest){id=town;nearest=d}
+      }
+      if(id<0)break
+      this.lend(u,id)
+      const n=vacancies.get(id)!
+      if(n===1)vacancies.delete(id)
+      else vacancies.set(id,n-1)
+    }
+  }
+  private garrison(town:number,change:Extract<BannerOrder,{action:'garrison'}>['count']){
     const local=this.view?.posts.find(p=>p.town===town)
-    if(town<0||!local||count!=='auto'&&(!Number.isInteger(count)||count<0||count>(local.capacity??0)))return false
+    if(town<0||!local)return false
+    // Resolve each press on the authority. A second press may arrive before
+    // the first roster snapshot, especially when a guest is setting a watch.
+    const goal=local.minimum??0
+    const count=change==='more'?Math.min(GROWTH_SLOTS,goal+1):change==='less'?Math.max(0,goal-1):change
+    if(count!=='auto'&&(!Number.isInteger(count)||count<0||count>GROWTH_SLOTS))return false
     this.restoreWatch()
     const key=this.key(town)
     if(count==='auto'){
@@ -314,10 +358,7 @@ export class KingdomBanners implements BannersView {
     const keep=count==='auto'?0:Math.max(0,count-native.length)
     for(const u of loans.slice(keep))this.postings.delete(u)
     const extra=this.spares().sort(near).slice(0,Math.max(0,keep-loans.length))
-    for(const u of extra){
-      this.post(u,town)
-      this.postings.get(u)!.loan=true
-    }
+    for(const u of extra)this.lend(u,town)
     const target=count==='auto'?Math.ceil((native.length+Number(localCaptain(local)!==undefined)+(local.deployed??0))*.2):count
     const candidates=native.concat(loans.slice(0,keep),extra)
     candidates.sort((a,c)=>Number(this.stationed(c))-Number(this.stationed(a))||near(a,c))
@@ -692,6 +733,10 @@ export class KingdomBanners implements BannersView {
     this.drill.advance()
     if(this.mode&&this.b.game.tick%60===0)this.releaseRelief()
     if (this.b.realms) this.b.game.asCaptain(1, () => this.drill.advance())
+    if(this.garrisons&&this.b.game.tick%60===0){
+      this.fillWatches()
+      if(this.b.game.partner)this.b.game.asCaptain(1,()=>this.fillWatches())
+    }
     this.refresh()
     if(!this.mode||(!this.posts.length&&!this.supply))return
     advanceColumns(this.b,this)
