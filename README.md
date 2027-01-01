@@ -144,6 +144,8 @@ These are the campaign controls on the main map. A panel uses its own shortcuts 
 
 **Auto-attack** targets nearby enemies ahead. You still steer and guard. In **Esc**, **Reduce motion** cuts particles and camera shake. **Compact HUD** shows extra skill details on hover or focus. In Solo, **Esc** and **Tab** pause play on the main map. The Frontier view stays live.
 
+**B → Kingdom** opens construction and repairs for all your holdings. Pick a site to see its buildings and their current durability. A shared warning appears once above the damaged buildings. On desktop, select a repair to see its details and actions alongside the list. Scroll anywhere on the panel, use **Page Up / Page Down**, or swipe on a phone.
+
 ## First town and crown
 
 ### A route through the opening
