@@ -15,7 +15,7 @@ import {
   type TeamView,
 } from './content'
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Unit, type Vec } from './model'
-import { captureNeeded, fortification, hasCamp, producer, snap, waypoint, isWater, BANK } from './map'
+import { captureNeeded, foreignHolding, fortification, hasCamp, producer, snap, waypoint, isWater, BANK } from './map'
 import { contact, edgeOf, intersects, solid } from './rampart'
 import { sealAt } from './stormRules'
 
@@ -48,15 +48,8 @@ export function sameGoal(expected: GoalReview, actual: GoalReview) {
 export function friendlySite(v: BasinView, s: Side, site: number, requireOwner = false) {
   if (v.sites[site].owner !== s) return false
   if (s) return true
-  if ('game' in v) {
-    const b = v as Basin
-    if (!b.realms || (!requireOwner && b.game.kingdoms !== 'war')) return true
-    const town = b.frontier!.towns.find(t => t.site === site)
-    return !town || b.realms.held(town)
-  }
-  const realms = v.journey?.realms
-  return !realms || (!requireOwner && realms.mode !== 'war') ||
-    !realms.otherTowns.some(i => v.frontier!.towns[i].site === site)
+  const mode = 'game' in v ? (v as Basin).game.kingdoms : v.journey?.realms?.mode
+  return (!requireOwner && mode !== 'war') || !foreignHolding(v,s,site)
 }
 
 export function friendlyPost(v: BasinView, s: Side, index: number) {

@@ -648,6 +648,8 @@ export class KingdomBanners implements BannersView {
       }
       const guard=prior?.guard
       if(!guard)continue
+      // A temporary patrol may outlive the alliance it was covering.
+      if(b.game.kingdoms==='war'&&b.realms?.otherObjective(guard))continue
       let slot=squads.indexOf(guard)
       if(slot<0){
         slot=squads.indexOf(null)

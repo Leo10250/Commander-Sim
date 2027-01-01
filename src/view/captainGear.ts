@@ -38,7 +38,7 @@ export function handoff(f:Frame,r:Legacy){
   const names=history.length?'<small class="kit-past">'+history.join(' → ')+'</small>':''
   const ability=effect(r.id)+(fieldBlade(r.id)?say(' · every 2s',' · 每 2 秒一次'):'')
   if(!held){
-    const call=nearby(f,r)?'<button data-kit="take-'+r.id+'-'+r.serial+'">'+say('Take back & equip','取回并装备')+'</button>':''
+    const call=nearby(f,r)?'<button class="ui-button primary" data-kit="take-'+r.id+'-'+r.serial+'">'+say('Take back & equip','取回并装备')+'</button>':''
     const state=active?ability+(call?'':say(' · Meet to recover',' · 会合后可取回')):
       r.holder==='ground'?say('Press F at the drop or send a squad.','到掉落处按 F，或派小队找回。'):say('Follow the relic on the map.','在地图上追踪这件装备。')
     return '<div class="kit-loan" role="status">'+names+'<small>'+state+'</small>'+call+'</div>'
@@ -53,7 +53,7 @@ export function handoff(f:Frame,r:Legacy){
   const buttons=candidates.map(o=>{
     const kind=f.armies[0][o.slot]?.kind
     const caption=[kind&&t(kind),o.merit!==undefined?t('merit')+' '+o.merit:''].filter(Boolean).join(' · ')
-    return '<button data-kit="give-'+r.id+'-'+o.serial+'"><span>'+
+    return '<button class="ui-button" data-kit="give-'+r.id+'-'+o.serial+'"><span>'+
       say('Entrust to ','托付给 ')+o.name+'<small>'+caption+'</small></span></button>'
   }).join('')
   return '<div class="kit-loan">'+names+'<small>'+say('Captain','队长')+' · '+ability+'</small><small>'+

@@ -98,6 +98,39 @@ test('A solo captain spends all eleven points, keeps the build through a campaig
   }finally{await p.close()}
 })
 
+test('A co-op level waits for danger to pass. A hit dismisses the automatic offer without spending the point',async({browser})=>{
+  test.skip(!!process.env.PLAY_URL,'Local combat checkpoint')
+  const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  try{
+    await fixture(h,`
+      self.addEventListener('level-in-combat',()=>battle.asCaptain(1,()=>{
+        b.deeds.achieve('quest',1)
+        b.deeds.achieve('quest',2)
+        battle.heroes[0].hurt=1.5
+      }))
+      self.addEventListener('hit-again',()=>{battle.partner.hurt=.5})
+    `,351)
+    await act(h,'expedition').click()
+    await act(g,'join').click()
+    await g.locator('#code').fill(await h.locator('#room-code').innerText())
+    await g.locator('#codeform button').click()
+    await act(g,'ready').click()
+    await act(h,'start').click()
+    await expect(g.locator('#road-goal')).toBeVisible()
+    await signalFixture(h,'level-in-combat')
+    const panel=g.locator('#armory.quick-skills')
+    await expect(g.locator('.talent-key')).toHaveText('+1')
+    await expect(panel).toBeHidden()
+    await expect(panel).toBeVisible()
+    await signalFixture(h,'hit-again')
+    await expect(panel).toBeHidden()
+    await expect(g.locator('.talent-key')).toHaveText('+1')
+    await g.keyboard.press('u')
+    await expect(g.locator('.tree-paths button:enabled')).toHaveCount(4)
+    await expect(h.locator('#armory')).toBeHidden()
+  }finally{await Promise.all([g.close(),h.close()])}
+})
+
 test.describe('skill choices on promotion', () => {
   test.use({ locale:'zh-CN', isMobile:true, hasTouch:true, viewport:{width:390,height:844} })
 

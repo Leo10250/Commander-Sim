@@ -20,7 +20,7 @@
 #field-orders #road-modal .workshop-page [data-locked=true] img {
   filter:grayscale(1) brightness(0) drop-shadow(0 0 1px #b4d2f4);opacity:.85
 }
-#field-orders #road-modal .training-grid [data-plan="0"]:not([data-locked=true]):not([aria-pressed=true]) {color:#ffdc93}
+#field-orders #road-modal .training-grid [data-plan="0"]:not([data-locked=true]):not([aria-pressed=true]) {color:var(--warm)}
 #field-orders #road-modal .workshop-page .town-preview {
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.52em;
   padding:.72em .85em;min-width:0;white-space:normal;overflow-wrap:anywhere
@@ -35,7 +35,7 @@
   grid-column:1/-1;padding:0
 }
 #field-orders #road-modal .training-compare .training-unit+.training-unit {
-  border-left:1px solid #ffffff28;padding:0 0 0 .8em
+  border-left:1px solid var(--hairline);padding:0 0 0 .8em
 }
 #field-orders #road-modal .training-compare .training-unit strong {
   display:flex;gap:.45em;align-items:center;font-size:1.04em;line-height:1.24;font-weight:650
@@ -44,7 +44,7 @@
   display:grid;min-width:0;gap:.12em
 }
 #field-orders #road-modal .training-compare .training-unit i {
-  font-size:.82em;font-weight:550;font-style:normal;color:#ffdc93
+  font-size:.82em;font-weight:550;font-style:normal;color:var(--warm)
 }
 #field-orders #road-modal .training-compare .training-unit+.training-unit i {color:var(--accent)}
 #field-orders #road-modal .training-compare .training-unit img {
@@ -57,7 +57,7 @@
 #field-orders #road-modal .training-compare .training-unit em {color:var(--accent)}
 #field-orders #road-modal .training-compare .training-unit em[data-short=true] {color:#ffc080}
 #field-orders #road-modal .workshop-page .training-note {
-  padding-top:.4em;border-top:1px solid #ffffff1c;color:#eef4ff
+  padding-top:.4em;border-top:1px solid var(--hairline);color:#eef4ff
 }
 @container workshop (max-width:630px) {
   #field-orders #road-modal .town-desk .training-grid [data-plan] {

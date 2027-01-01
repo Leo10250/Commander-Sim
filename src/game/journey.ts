@@ -1,3 +1,4 @@
+import { independentCity } from './cityStates'
 import { serviceRoll, type ServiceRow } from './soldierService'
 import type { RecruitReplacement } from './recruitExchange'
 import { peopleView, recordRoad } from './people'
@@ -388,7 +389,7 @@ export class Journey implements JourneyView {
     const b=this.b, h=b.game.heroes[0]
     if(town && town.owner===0 && (!b.realms || b.realms.held(town)))return
     const defenders=town && town.owner===0 && b.realms && b.game.kingdoms==='war'?b.realms.defenders(town):0
-    const guards=site>=0?b.wild.guardCount(site):town?.city&&town.owner===-1?town.city.guards:b.wilderness[town!.wild].guards
+    const guards=site>=0?b.wild.guardCount(site):independentCity(town)?town.city.guards:b.wilderness[town!.wild].guards
     const extra=town?(b.frontier!.horde?.guardCount(town.id)??0)+
       (this.guilds?.guarded(town)?this.guilds.garrison(town).length:0):0
     let pressure=site>=0?b.land.pressure(site):undefined
@@ -467,7 +468,7 @@ export class Journey implements JourneyView {
     // The journal can hear of a fight or an invitation, even when the
     // remembered town on the map has no up-to-date garrison count.
     return this.founded || this.pledged.length >= 2 ? [] : this.b.frontier!.towns
-      .filter(p => !p.city && p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
+      .filter(p => !independentCity(p) && p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
         this.b.frontier!.horde?.guarded(p.id) || this.guilds?.guarded(p)))
       .map(p => p.id)
   }
@@ -502,7 +503,7 @@ export class Journey implements JourneyView {
   }
 
   private offer(p: FrontierTown) {
-    if (p.city || p.owner !== -1 || this.unliving?.occupied(p)) return false
+    if (independentCity(p) || p.owner !== -1 || this.unliving?.occupied(p)) return false
     if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.road && !w.escort.saved && !w.escort.lost))
       return false
     if (this.defended.has(p.id) || (this.opening?.result==='lost' && this.opening.town===p.id)) return true

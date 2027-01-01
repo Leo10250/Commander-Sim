@@ -1,6 +1,7 @@
 import { atlas, configureWorld, travelFactor } from './atlas'
+import { fieldMarch, marching } from './troopMovement'
 import { adventureReturn } from './revival'
-import { advancePass, advancePasses } from './mountainPass'
+import { advancePass, advancePasses, syncPassRelations } from './mountainPass'
 import { advanceRoad } from './mountainRoad'
 import { updateDecision } from './sharedDecision'
 import { enemyKingdom, kingdomOf, enemySummons, rivalBuilding } from './kingdomCombat'
@@ -99,7 +100,7 @@ export class Battle {
   private partnerInput = neutral()
   private partnerMemory = memory()
   private otherStats?: CaptainStats
-  readonly kingdoms?: 'peace' | 'war'
+  kingdoms?: 'peace' | 'war'
   private get partnerStats() { return this.basin?.realms?.team(foe(this.seatId)) ?? this.otherStats }
   get partnerMastery() { return this.partnerStats?.mastery }
   get partnerCrown() { return this.partnerStats?.crown }
@@ -185,6 +186,28 @@ export class Battle {
   nearestHero(s: Side, at: Vec) {
     const h = this.heroes[s], other = this.partner
     return !s && other?.hp && (!h.hp || dist2(other, at) < dist2(h, at)) ? other : h
+  }
+
+  // The two countries and their original enlistment slots survive a change
+  // of relations. Recreating either country would also erase its history.
+  setKingdoms(mode: 'peace' | 'war'): boolean {
+    const b = this.basin
+    if (!b?.realms || !this.partner || this.visitingPartner || this.outcome !== null ||
+        (mode !== 'war' && mode !== 'peace')) return false
+    if (mode === this.kingdoms) return true
+    this.kingdoms = mode
+    if (mode === 'peace') {
+      // Discard both target locks in the same frame as the truce. Keep
+      // manual aim and movement so the new frame can reacquire AI targets.
+      this.mem[0].target = this.partnerMemory.target = -1
+      for (const h of [this.heroes[0], this.partner]) if (h.guide?.target) h.guide = undefined
+      b.fight.ceasefire()
+      b.journey!.unliving.guard.ceasefire()
+    }
+    b.realms.reconcileOrders()
+    syncPassRelations(b)
+    b.survey[0].refresh(b, 0)
+    return true
   }
 
   armyLeader(s: Side, u?: Infantry) {
@@ -743,7 +766,11 @@ export class Battle {
         this.basin?.constrain(h,h.side)
       }
     } else if (!committed) {
-      const step = (controlledSpeed(h) * movementFactor(h) * STEP * (this.basin ? travelFactor(h) : 1)) / Math.max(1, Math.hypot(dx, dy))
+      const magnitude = Math.hypot(dx, dy), terrain = this.basin ? travelFactor(h) : 1
+      let pace = controlledSpeed(h)
+      if (this.basin?.journey && !h.side && !h.back && h.slot < 0 && marching(magnitude))
+        pace = fieldMarch(this.basin, h, magnitude, pace, terrain)
+      const step = (pace * movementFactor(h) * STEP * terrain) / Math.max(1, magnitude)
       const mx=dx*step+m.knockX*.27,my=dy*step+m.knockY*.27
       const push=this.basin?Math.max(1,Math.ceil(Math.hypot(mx,my)/10)):1
       for(let i=0;i<push;i++){

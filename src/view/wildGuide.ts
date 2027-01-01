@@ -7,7 +7,9 @@ import { hasCamp, online } from '../game/map'
 import { say, join } from './insight'
 import { t } from '../i18n'
 import { chartTownColor, cityAnchor, mapText, townPin } from './mapPlayers'
-import { cityNews, cityStatus, knownTown, relations } from './citySigns'
+import { cityNews, knownTown, relations } from './citySigns'
+import { independentCity } from '../game/cityStates'
+import { captureReadout } from './capture'
 import { townName, townOwner } from './frontierText'
 import { playerColor, wildSeat } from './playerColors'
 import { kingdomBanner } from './townFlags'
@@ -104,9 +106,10 @@ export function wildReport(f:Frame,s:Side,i:number){
   const town=v.frontier?.towns.find(t=>t.city&&t.wild===i)
   if(town){
     if(!knownTown(f,town,s))return {label:say('Uncharted','未知区域'),benefit:'',note:''}
-    const independent=town.owner===-1
-    return {label:townName(town),benefit:independent?cityStatus(town,v.journey):
-      live?townOwner(town,v.journey):say('Last seen','上次探查'),note:cityNews(f,town)??''}
+    const free=independentCity(town)
+    const capture=!free&&live&&!s?captureReadout(f,town,true):undefined
+    return {label:townName(town),benefit:free||live||town.orcs?townOwner(town,v.journey):say('Last seen','上次探查'),
+      note:capture?join(capture.title,capture.note):cityNews(f,town)??''}
   }
   if (!live && d.owner===0 && v.journey?.realms)return {
     label:say('Last seen','上次探查'),benefit:say('Send scouts for news','派斥候获取消息'),note:''}

@@ -1,3 +1,4 @@
+import { mapFrame, finishMap } from './mapSurface'
 import { INFIRMARY, PASS_HEIGHT, PASS_ROAD, PASS_WIDTH, RIVER, SITES, type PassSite } from '../game/passRegion'
 import { TRAILS, type Trail } from '../game/passExplore'
 import type { PassBattle } from '../game/passBattle'
@@ -164,6 +165,7 @@ export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,
   const trade=owner===undefined ? mint : playerColor(owner).base
   g.save()
   g.translate(where.x,where.y)
+  const edge=mapFrame(g,w,h)
   g.imageSmoothingEnabled=true
   const e=p.explore
   const peace=!!p.peace,cart=p.peace&&mountainCart(p.peace)
@@ -403,8 +405,6 @@ export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,
   g.stroke();g.fill()
   g.lineWidth=1.4;g.strokeStyle='white';g.stroke()
   g.restore()
-  g.strokeStyle='#9bbdd4'
-  g.lineWidth=2
-  g.strokeRect(0,0,w,h)
+  finishMap(g,edge)
   g.restore()
 }

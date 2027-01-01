@@ -10,21 +10,21 @@ import './watchView.css'
 const markup=()=>`
   <div class="eyes-rival" role="status" hidden></div>
   <div class="eyes-heading">
-    <div class="eyes-title"><span class="eyes-live">● ${say('LIVE','实况')}</span><span data-eyes="name"></span></div>
-    <button data-lens="switch"></button>
+    <div class="eyes-title ui-card"><span class="eyes-live">● ${say('LIVE','实况')}</span><span data-eyes="name"></span></div>
+    <button class="ui-button" data-lens="switch"></button>
   </div>
-  <div class="eyes-actions">
-    <button data-lens="pin">${say('Pin','固定小窗')}</button>
-    <button data-lens="command"><span>${say('Command','指挥')}</span> <kbd>Tab</kbd></button>
-    <button data-lens="back">${say('Return to hero','返回角色')} <kbd>Esc</kbd></button>
+  <div class="eyes-actions ui-group">
+    <button class="ui-button" data-lens="pin">${say('Pin','固定小窗')}</button>
+    <button class="ui-button" data-lens="command"><span>${say('Command','指挥')}</span> <kbd class="ui-key">Tab</kbd></button>
+    <button class="ui-button primary" data-lens="back">${say('Return to hero','返回角色')} <kbd class="ui-key">Esc</kbd></button>
   </div>
   <div class="eyes-foot">
-    <button data-lens="relief" hidden></button>
-    <div class="eyes-event" role="status"></div>
-    <div class="eyes-bar">
-      <button data-lens="prev" aria-label="${say('Previous subject','上一个目标')}">◀</button>
+    <button class="ui-button" data-lens="relief" hidden></button>
+    <div class="eyes-event ui-card" role="status"></div>
+    <div class="eyes-bar ui-card">
+      <button class="ui-button" data-lens="prev" aria-label="${say('Previous subject','上一个目标')}">◀</button>
       <div class="eyes-status"><strong></strong><span></span><i></i></div>
-      <button data-lens="next" aria-label="${say('Next subject','下一个目标')}">▶</button>
+      <button class="ui-button" data-lens="next" aria-label="${say('Next subject','下一个目标')}">▶</button>
     </div>
     <small>${say('← →  Switch forces　·　Click an ally to follow　·　Wheel to zoom','← → 切换部队　·　点击友军跟随　·　滚轮缩放')}</small>
   </div>`

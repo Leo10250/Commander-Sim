@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { act, newPlayer, observe, shot, stage } from './players'
+import { act, bankTalents, newPlayer, observe, shot, stage } from './players'
 
 // The save graph needs the original identities from a pristine, seeded
 // world. Apply the checkpoint only after the real campaign was created.
@@ -157,6 +157,7 @@ test('Two allied kingdoms see the actual last blow, establish different sites an
     await expect(h.locator('.pass-card')).toContainText('The road to Frosthaven is open')
     await shot(h,'mountain-last-hit')
     for(const p of [h,g]){
+      await bankTalents(p)
       await p.locator('.pass-card [data-pass=return]').click()
       await expect(p.locator('.pass-card')).toContainText(p===h?'Where should the trading post stand?':'锻炉')
       await p.locator('.pass-card [data-pass="forge/'+(p===h?12:1)+'"]').click()

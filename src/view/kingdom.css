@@ -3,32 +3,33 @@
   grid-column: 1 / -1;
   display:grid;
   gap:.34em;
-  border-bottom:1px solid #45647a;
+  border-bottom:1px solid var(--hairline);
   padding:0 0 .46em;
 }
 #hud .guard-count, #hud .guard-mode {
   display:flex;align-items:center;gap:.55em;
-  color:#b9d6e8;font-size:.94em;font-weight:700
+  color:var(--soft);font:550 .94em/1.24 var(--ui);text-shadow:none
 }
-#hud .guard-count b {color:#8df3dd}
-#hud .guard-count kbd {position:static;background:#28435c;padding:0 .28em}
+#hud .guard-count b {color:var(--active-ink)}
+#hud .guard-count kbd {position:static;background:var(--tile);border:0;border-radius:var(--key-radius);box-shadow:none;padding:0 .28em}
 #hud .guard-count i {font-style:normal;margin-left:auto;color:#ffe197;font-size:.92em}
 #hud .guard-mode {gap:.26em}
 #app #hud .orders .garrison button {
   flex:1;line-height:1.05;padding:.4em .1em .32em;
   display:flex;gap:.18em;align-items:center;justify-content:center;
-  border:1px solid #425d77;background:#192e43;
-  color:#c2dae6;font-size:clamp(11px,.91vw,14px)
+  border:1px solid transparent;border-radius:var(--button-radius);background:var(--tile);
+  box-shadow:none;color:#dfedff;font-weight:600;font-size:clamp(11px,.91vw,14px);text-shadow:none
 }
-#app #hud .orders .garrison button small {font:inherit;color:#89b6d4;font-size:.94em}
+#app #hud .orders .garrison button small {font:inherit;color:var(--soft);font-size:.94em}
 #app #hud .orders .guard-mode button[aria-pressed=true] {
-  background:#194744;color:#bdfff0; border-color:#60d6bd;box-shadow:inset 0 -2px #61c7ae
+  background:var(--active);color:var(--active-ink);border-color:var(--active-line)
 }
 #app #hud .orders .guard-mode button[aria-pressed=true] small {color:#90f4d6}
-#app #hud .orders .garrison button:is(:hover,:focus-visible) {background:#36546c;border-color:#ffe49a;color:#ffefbe}
-#hud .rally-alarm:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:.3em;background:#472132;padding:.44em}
+#app #hud .orders .garrison button:hover:not([aria-pressed=true]) {background:var(--hover-tile)}
+#app #hud .orders .garrison button:focus-visible {outline:2px solid var(--active-line);outline-offset:-2px}
+#hud .rally-alarm:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:.3em;background:#472132;padding:.44em;border-radius:var(--tile-radius)}
 #hud .rally-alarm strong {grid-column:1/-1;color:#ffcca0;text-align:center}
-#app #hud .orders .rally-alarm button:enabled {background:#893e36;border-color:#ffbe8f;color:#fff1c7}
+#app #hud .orders .rally-alarm button:enabled {background:#893e36;border-color:transparent;color:#fff1c7;border-radius:var(--button-radius)}
 #app #hud #office[data-section=build] .work-rows {grid-template-columns:repeat(2,minmax(0,1fr))}
 #app #hud #office[data-section=build] .work-rows button {
   display:grid;grid-template-columns:3.7em minmax(0,1fr);grid-template-rows:1fr auto 1fr;

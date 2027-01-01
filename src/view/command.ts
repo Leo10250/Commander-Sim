@@ -21,6 +21,7 @@ import type { Destination } from '../game/content'
 import { canCall, fieldGoal, fieldRoster, type FieldGoal } from '../game/fieldCommand'
 import { townDestination } from '../game/selection'
 import { cityNews, cityStatus, relations } from './citySigns'
+import { independentCity } from '../game/cityStates'
 import { canLeap } from '../game/thunderstep'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
@@ -97,28 +98,28 @@ function reliefCount(f:Frame){
 
 function markup(live: boolean) {
   return `<div id="field-orders">
-    <button type="button" id="command-key" data-direct="open">
-      ${pennant(0)}<span>${say('Command','指挥')}<small></small></span><kbd>Tab</kbd>
+    <button type="button" class="ui-button" id="command-key" data-direct="open">
+      ${pennant(0)}<span>${say('Command','指挥')}<small></small></span><kbd class="ui-key">Tab</kbd>
     </button>
     <div id="command-view">
       <div class="command-surface"></div>
-      <header><b>${say('Command','指挥')}</b><span>${live ? say('Live','实时') : say('Paused','已暂停')}</span></header>
-      <button class="battle-key" data-direct="close">${icon('solo')}${live?say('Back to battle','返回战场'):say('Resume','继续战斗')}<kbd>Tab</kbd></button>
-      <nav>
-        <button data-direct="minus" aria-label="${say('Zoom out','缩小')}">−</button>
-        <button data-direct="plus" aria-label="${say('Zoom in','放大')}">+</button>
+      <header class="ui-card${live?' live':''}"><b>${say('Command','指挥')}</b><span>${live ? say('Live','实时') : say('Paused','已暂停')}</span></header>
+      <button class="battle-key ui-button primary" data-direct="close">${icon('solo')}${live?say('Back to battle','返回战场'):say('Resume','继续战斗')}<kbd class="ui-key">Tab</kbd></button>
+      <nav class="ui-group">
+        <button class="ui-button" data-direct="minus" aria-label="${say('Zoom out','缩小')}">−</button>
+        <button class="ui-button" data-direct="plus" aria-label="${say('Zoom in','放大')}">+</button>
       </nav>
       <div class="command-sites"></div>
-      <div class="company-pins">${[1,2,3].map(i=>`<button data-direct="${i}" style="--color:${inks[i]}" hidden>${pennant(i)}${i}</button>`).join('')}</div>
+      <div class="company-pins">${[1,2,3].map(i=>`<button class="ui-button" data-direct="${i}" style="--color:${inks[i]}" hidden>${pennant(i)}${i}</button>`).join('')}</div>
       <div class="command-strip">
-        <button data-direct="council" hidden>${crown}<span></span></button>
-        <div class="command-receipt" role="status"></div>
-        <div class="command-detail">
+        <button class="ui-button" data-direct="council" hidden>${crown}<span></span></button>
+        <div class="command-receipt ui-card" role="status"></div>
+        <div class="command-detail ui-card">
           <div class="selection-total">${icon('follow')}<strong></strong>${say('selected','人已选')}</div>
-          <button data-direct="half" title="${say('Select half of your available troops','选择一半可调动的士兵')}">${say('Select Half','选一半')}</button>
-          <button data-direct="all" title="${say('Select all available troops','选择所有可调动的士兵')}">${say('Select All','全选')}</button>
-          <button data-direct="recall">${say('Rejoin','归队')}<kbd>R</kbd></button>
-          <button data-direct="leap" hidden>${icon('bolt')}${say('Thunderstep','雷霆降临')}<kbd>Space</kbd></button>
+          <button class="ui-button" data-direct="half" title="${say('Select half of your available troops','选择一半可调动的士兵')}">${say('Select Half','选一半')}</button>
+          <button class="ui-button" data-direct="all" title="${say('Select all available troops','选择所有可调动的士兵')}">${say('Select All','全选')}</button>
+          <button class="ui-button" data-direct="recall">${say('Rejoin','归队')}<kbd class="ui-key">R</kbd></button>
+          <button class="ui-button" data-direct="leap" hidden>${icon('bolt')}${say('Thunderstep','雷霆降临')}<kbd class="ui-key">Space</kbd></button>
         </div>
         <div class="command-tips">${say('Drag to select  ·  Click to order  ·  WASD to pan  ·  Wheel to zoom','拖选士兵　·　点击下令　·　WASD 移动视角　·　滚轮缩放')}</div>
       </div>
@@ -126,11 +127,11 @@ function markup(live: boolean) {
     <section id="command-roster">
       <h3>${icon('people')}${say('Units & objectives','部队与任务')}</h3>
       <div id="war-orders" hidden></div>
-      <button data-direct="home" style="--color:${inks[0]}">
-        ${pennant(0)}<span><b></b><small></small></span><kbd>0</kbd>
+      <button class="ui-button" data-direct="home" style="--color:${inks[0]}">
+        ${pennant(0)}<span><b></b><small></small></span><kbd class="ui-key">0</kbd>
       </button>
-      <div id="companies">${[1,2,3].map(i=>`<button data-direct="${i}" style="--color:${inks[i]}" hidden>
-        ${pennant(i)}<span><b></b><small></small></span><kbd>${i}</kbd></button>`).join('')}</div>
+      <div id="companies">${[1,2,3].map(i=>`<button class="ui-button" data-direct="${i}" style="--color:${inks[i]}" hidden>
+        ${pennant(i)}<span><b></b><small></small></span><kbd class="ui-key">${i}</kbd></button>`).join('')}</div>
     </section>
   </div>`
 }
@@ -228,6 +229,7 @@ export class Command {
     this.follow.innerHTML='<b></b><small></small>'
     if(!ford){
       const link=this.armyLink=document.createElement('button')
+      link.className='ui-button'
       link.type='button'
       link.id='army-link'
       link.innerHTML=icon('horn')+'<b>'+say('Army','军队')+'</b><span></span><strong>›</strong>'
@@ -407,6 +409,7 @@ export class Command {
         for (let i=this.sites.length; i<targets.length; i++) {
           const p=targets[i]
           const button=document.createElement('button')
+          button.className='ui-button'
           button.dataset.site=String(i)
           button.onpointerenter=()=>{this.site=i}
           button.onpointerleave=()=>{this.site=-1}
@@ -416,6 +419,7 @@ export class Command {
           if('culture' in p&&p.city){
             const marker=document.createElement('span'),talk=document.createElement('button')
             marker.className='command-city'
+            talk.className='ui-button'
             talk.type='button'
             talk.dataset.negotiate=String(p.id)
             talk.textContent=say('Diplomacy','外交')
@@ -455,7 +459,8 @@ export class Command {
         const occupied=war?.lost.find(a=>dist2(p,v.frontier!.towns[a.town])<1)
         button.classList.toggle('under-attack',!!threatened||!!occupied)
         const rule='culture' in p?flagRequirement(v,p):marchRequirement(v,i,team.ground)
-        const action=relation?relation.state==='war'?say('At war · Attack','交战中 · 进攻'):
+        const action=city?.orcs?say('Orcs · Reclaim','兽人占领 · 收复'):
+          relation?relation.state==='war'?say('At war · Attack','交战中 · 进攻'):
           relation.state==='claim'?say('Claim · Stand by','索赔中 · 驻足'):say('Neutral · Stand by','中立 · 驻足'):
           threatened?(threatened.near?say('Under attack','遭到攻击'):say('Targeted','来袭目标')):occupied?say('Reclaim','收复'):council ? (v.journey!.envoy!.arrived?say('Coronation','加冕地点'):say('Meet the envoy','信使会合点')) :
           rule==='locked'?say('Found kingdom · P','先建国 · P'):rule==='peace'?say('Ally','盟友'):
@@ -696,6 +701,7 @@ export class Command {
     if (!f || this.open || (f.basin?.journey?.founded===false && !f.basin.journey.opening && !f.count[0]) || !this.pause(true)) return
     this.open=true
     this.hud.classList.add('directing')
+    this.find('#command-roster').classList.add('ui-sheet')
     if(!this.force)this.selected.clear()
     this.force?.close()
     this.tell('')
@@ -722,6 +728,7 @@ export class Command {
     this.site=-1
     this.keys.clear()
     this.hud.classList.remove('directing')
+    this.find('#command-roster').classList.remove('ui-sheet')
     this.pause(false)
   }
 
@@ -846,8 +853,8 @@ export class Command {
         goal.searching&&restores?say('Return after scouting','侦察后回原岗位'):
         call?say('Call '+call+' · Send '+(count+call),'召集 '+call+' · 派出 '+(count+call)):
         id?company(id)+' · '+say('Reinforce','增援'):campaign?task.mark:task.hint.split(' · ')[0]
-      return `<button data-direct="war/${i}" class="${campaign?'march':'defend'}" ${!count&&!call?'disabled':''}>
-        <span><b>${action}</b><small>${detail}</small></span>${!i?'<kbd>F</kbd>':''}</button>`
+      return `<button data-direct="war/${i}" class="ui-button ${campaign?'march':'defend'}" ${!count&&!call?'disabled':''}>
+        <span><b>${action}</b><small>${detail}</small></span>${!i?'<kbd class="ui-key">F</kbd>':''}</button>`
     }).join('')
     const html='<b>'+(this.objectives[0]?.defendTown!==undefined?(restores?say('Call reinforcements','召集援军'):say('Call the banners','召集各军')):
       count?say('Send selected · ','派遣选中士兵 · ')+count:say('Select troops for orders','选择士兵下令'))+'</b>'+buttons
@@ -909,7 +916,7 @@ export class Command {
     const summons=this.raised.size?[...this.raised]:undefined
     const undead=summons&&goal.mission!=='return'?this.force?.describe('undead',summons.length,
       goal.mission==='attack'||goal.mission==='siege'?'charge':'hold'):undefined
-    const city=this.f?.basin?.frontier?.towns.find(t=>t.city&&t.owner===-1&&dist2(t,goal)<1)
+    const city=this.f?.basin?.frontier?.towns.find(t=>independentCity(t)&&dist2(t,goal)<1)
     this.dispatch({slots:[...this.selected],goal,summons},{sent,undead,city:city&&townName(city)})
   }
   receive(result:FieldReply['result'],timedOut=false) {
@@ -1240,15 +1247,21 @@ export class Command {
       const p=screen(targets[i])
       const marker=button.parentElement!.classList.contains('command-city')?button.parentElement!:button
       marker.style.left=Math.round(p.x)+'px'
-      // Both city actions stay on screen when the camera frames a distant
-      // route. Avoid measuring a changing bilingual label on every frame.
-      if(marker!==button)marker.style.transform=p.x<0||p.x>innerWidth?'':
-        'translate(clamp('+Math.round(8-p.x)+'px,-50%,calc('+Math.round(innerWidth-p.x-8)+'px - 100%)),-100%)'
       const town=f.basin!.frontier?.towns.find(t=>dist2(t,targets[i])<1)
       const offset=town ? [124,124,160,160,192][town.rank] : 68
       let top=p.y-offset*z-8
       if(button.classList.contains('coronation') && p.y>=0 && p.y<innerHeight)
         top=Math.max(Math.min(p.y-14,132),top)
+      // Keep the upper-right zoom and resume controls clear. On a phone
+      // the detailed city label can take up the whole visible map margin.
+      // Clamp against the label's actual width without a layout read per frame.
+      const visible=p.x>=0&&p.x<=innerWidth&&p.y>=0&&p.y<=innerHeight
+      const corner=visible&&p.x>innerWidth-(innerWidth<600?136:212)&&top<138
+      if(corner)top=Math.max(108,p.y+Math.min(offset*z*.6,64)+12)
+      button.classList.toggle('below',corner)
+      const x=p.x<0?'-100%':p.x>innerWidth?'0':visible&&(marker!==button||corner)?
+        'clamp('+Math.round(8-p.x)+'px,-50%,calc('+Math.round(innerWidth-p.x-8)+'px - 100%))':'-50%'
+      marker.style.transform='translate('+x+','+(corner?'0':'-100%')+')'
       marker.style.top=Math.round(top)+'px'
     })
     const d=this.drag, p=this.hover, selection=dye?.base??inks[this.group()]

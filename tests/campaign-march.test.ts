@@ -200,7 +200,12 @@ test('Raised soldiers keep a named enemy building as their target until ownershi
     const m=dead.spawn('giant',point,0,true)
     b.survey[0].refresh(b,0)
     const goal={...at,site:-1,post:b.buildings.indexOf(barracks),mission:'siege' as const}
-    assert.equal(sendFieldOrder(b,0,[],goal,[m.id]),0)
+    if(mode==='peace'){
+      // A siege submitted after a truce must not displace the last order.
+      assert.equal(sendFieldOrder(b,0,[],goal,[m.id]),'blocked')
+      assert.equal(m.undead.command,undefined)
+      assert.equal(sendFieldOrder(b,0,[],{...goal,mission:'guard'},[m.id]),0)
+    }else assert.equal(sendFieldOrder(b,0,[],goal,[m.id]),0)
     const post=m.undead.command!.post!
     followContact(b,0,post)
     assert.equal(pursuit.get(post)===barracks,mode==='war')

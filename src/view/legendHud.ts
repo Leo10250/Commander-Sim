@@ -34,7 +34,7 @@ function choice(offer: RelicOffer, side: Side, primary: Family | null, planning:
   const paths = offer.choices.map((id, i) => {
     const { name, trait, power, effect } = details(id)
     const troop = LEGEND_TROOP[id]
-    return `<button type="button" data-awaken="${id}" data-legend="${id}">
+    return `<button class="ui-button" type="button" data-awaken="${id}" data-legend="${id}">
       <span class="legend-title">${crest(id)}<strong>${name}</strong></span>
       <span class="legend-unit">${miniFigure(troop, side)}<b>${t(troop)}</b><span>${trait}</span></span>
       <span class="legend-cast"><b>H · ${power}</b>${effect}</span>
@@ -42,7 +42,7 @@ function choice(offer: RelicOffer, side: Side, primary: Family | null, planning:
     </button>`
   })
   return `<header>${crest('relic')}<span>${planning ? say('Paused · ', '已暂停 · ') : ''}${source}<b>${say('Choose a relic', '选择奇珍')}</b></span>
-      <button type="button" data-relic="later">${say('Later', '稍后')} <kbd>H</kbd></button></header>
+      <button class="ui-button" type="button" data-relic="later">${say('Later', '稍后')} <kbd>H</kbd></button></header>
     <p>${say('One relic for any civilization · 20% elite troops', '任选一件 · 适用于所有文明 · 约 20% 专属兵')} · H ${cooldown()}</p>
     ${primary ? `<div class="relic-synergy"><b>${t(primary)} + ${synergyLabel(primary,zh)}</b> ${synergyText(primary,zh)}</div>` : ''}
     ${paths.join('')}`

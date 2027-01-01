@@ -1,3 +1,4 @@
+import { independentCity } from './cityStates'
 import { BANK } from './atlas'
 import type { Basin } from './basin'
 import type { Mob, Owner } from './content'
@@ -59,7 +60,7 @@ export function foreignWagon(w:Merchant,towns:readonly FrontierTown[]){
 // across further legs. Once a city falls its ordinary banner rules apply.
 export function independentSupplier(w:Merchant,towns:readonly FrontierTown[]){
   const town=towns[w.origin??w.from]
-  return town?.city&&town.owner===-1?town:undefined
+  return independentCity(town)?town:undefined
 }
 export function tradingWagon(v:PrincesView,w:Merchant,relicMerchant?:number){
   return w.from!==w.to && w.kind==='trade' && w.load===1 && !!w.good && w.good!=='quiver' &&
@@ -186,7 +187,7 @@ export class Princes {
     // An independent house takes local produce out, then physically
     // returns for the next load. No restock on the road or free imports.
     const home=w.city===undefined?undefined:this.towns[w.city]
-    const city=home?.city&&home.owner===-1?home:undefined
+    const city=independentCity(home)?home:undefined
     const returning=city&&city!==here
     const choices=this.destinations(here).filter(dest=>this.open(dest)&&
       (returning?dest===city:!routeEmbargoed(this.b,here,dest)))

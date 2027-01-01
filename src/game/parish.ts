@@ -1,3 +1,4 @@
+import { independentCity } from './cityStates'
 import { wardensHere } from './townDefense'
 import type { Bell, Dead, Grave } from './afterlife'
 import type { Basin } from './basin'
@@ -76,6 +77,7 @@ export class Parish {
     // Let the procession roam and take neutral ground. It can besiege a
     // new kingdom after a full day, with room between the Moon and a march.
     const choices=this.towns.filter(t=>{
+      if(independentCity(t))return false
       const realm=courts[b.realms?.owner(t)??0]
       return (t.id>=2 || realm.founded || realm.escort && t.id===1) && !courts.some(c=>c.seat===t.id) &&
         !(j.memory && (t.owner===0||t.id<2) && (!realm.founded ||

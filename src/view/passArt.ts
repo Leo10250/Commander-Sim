@@ -1,4 +1,4 @@
-import { isWinding, PARRY, type Frame, type Side, type Vec } from '../game/model'
+import { isWinding, PARRY, STEP, type Frame, type Side, type Vec } from '../game/model'
 import type { Worn } from '../game/treasures'
 import { CLINIC_RADIUS, SITES, facingHammer, warningCovers, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
 import { INFIRMARY } from '../game/passRegion'
@@ -24,6 +24,7 @@ import { kingdomFlag, localSeat, mountainSeat, partnerSeat, playerColor, townSea
 import { partnerMark } from './partnerArt'
 import { companyCloth, companyMark } from './companyArt'
 import { allyOpacity } from './crowdVisibility'
+import { dangerRim } from './groundRing'
 import { memorial, roadMarket, tradeLabels } from './passMarket'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
@@ -64,11 +65,62 @@ export function bar(g:Brush,u:PassActor,h:number,enemy:boolean,w=28){
 const pointerLift=(zoom:number,team:Attire|undefined,t:number)=>
   Math.max(26,(team?.legend?45:32)*zoom)+(t?4+2*Math.sin(t*5):3)
 
+// The other wearer's clock can differ from both the room and our clock.
+// Mark the actual, untilted blast footprint on both floors until a truce.
+export function rivalWarnings(g:Brush,p:PassBattle){
+  function casts(units:PassTroop[],hostile:boolean){
+    for(const u of units){
+      const q=u.cast
+      if(!q||!u.hp||q.impact<=p.tick)continue
+      const danger=hostile&&q.duel
+      const z=g.getTransform().a,time=(q.impact-p.tick)/(q.impact-q.at)
+      g.save()
+      if(q.kind==='beam'||q.kind==='charge'){
+        g.translate(q.x,q.y)
+        g.rotate(Math.atan2(q.to.y-q.y,q.to.x-q.x))
+        const length=Math.hypot(q.to.x-q.x,q.to.y-q.y)
+        g.fillStyle=danger?'#ff332040':'#7deeff20'
+        g.fillRect(0,-q.radius,length,q.radius*2)
+        g.strokeStyle=danger?'#ff593c':'#86e9fa'
+        g.lineWidth=2/z
+        g.strokeRect(0,-q.radius,length,q.radius*2)
+        g.restore()
+        if(q.kind==='beam')continue
+        g.save()
+      }
+      if(danger){
+        g.translate(q.to.x,q.to.y)
+        dangerRim(g,q.radius,z,1-time,(q.impact-p.tick)*STEP,q.kind==='dive')
+      }else{
+        circle(g,q.to,q.radius,2/z,'#85f4ff77')
+        circle(g,q.to,q.radius,3/z,'#a4fff7',-Math.PI/2,tau*(1-time)-Math.PI/2)
+      }
+      g.restore()
+    }
+  }
+  casts(p.troops,false)
+  if(p.companion)casts(p.companion.troops,p.companion.rival)
+  const gear=p.companion?.rival&&p.companion.hero?.gear
+  if(!gear||!gear.relics)return
+  for(const q of gear.relics.signs){
+    if(q.kind!=='meteor'||q.noDuel)continue
+    const left=q.at+q.wind-gear.tick
+    if(left<=0||left>q.wind)continue
+    g.save()
+    g.translate(q.to.x,q.to.y)
+    dangerRim(g,q.radius,g.getTransform().a,1-left/q.wind,left*STEP)
+    g.restore()
+  }
+}
+
 export function passMarks(g:Brush,p:PassBattle,f:Frame,reduced:boolean){
   const view=expeditionView(f,p),b=view.basin!,hero=view.heroes[0]
   const m=g.getTransform(),z=m.a
   const {skills,gear}=p.hero
   if(skills?.crown)crownEffects(g,hero,skills.crown,skills.now,z,reduced,1)
+  const rival=p.companion?.rival&&p.companion.hero?.gear
+  if(rival&&rival.relics&&(rival.relics.signs.length||rival.relics.towers.length))
+    carriedRelics(g,{...view,tick:rival.tick},{...rival.relics,signs:rival.relics.signs.filter(q=>!q.noDuel),earned:[]},reduced)
   if(gear?.relics)carriedRelics(g,{...view,tick:gear.tick},gear.relics,reduced)
   const x=hero.x*z+m.e,y=hero.y*z+m.f-pointerLift(z,b.teams[0],reduced?0:p.tick/60)
   const parry=p.warnings.some(w=>parryReady(w,p.tick)&&warningCovers(w,hero)&&facingHammer(p))
@@ -424,11 +476,11 @@ export function effect(g:Brush,f:PassEffect,tick:number,reduced=false){
     g.restore()
     return
   }
-  const color=f.enemy?'#ff723f':f.kind==='parry'?'#ffda50':f.kind==='heal'?'#32ffb0':'#89f8ff'
+  const color=f.enemy?'#ff723f':f.kind==='parry'?'#ffda50':f.kind==='heal'?'#32ffb0':f.attack==='shot'?'#fff2a8':'#89f8ff'
   g.save()
   g.globalAlpha=Math.min(1,2-2*q)
   if(f.kind==='arrow'){
-    const u=Math.max(0,q-.28)
+    const u=Math.max(0,q-(f.attack==='shot'?.85:.28))
     g.beginPath()
     g.moveTo(f.x+u*dx,f.y-12+u*dy)
     g.lineTo(f.x+q*dx,f.y-12+q*dy)
@@ -540,6 +592,7 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     circle(g,q.hold,26,3,'#167fa5')
   }
   for(const w of p.warnings)warning(g,w,p.tick,p.boss)
+  rivalWarnings(g,p)
   const b=p.boss
   if(b.active&&b.hp){
     if(b.open)circle(g,b,76,5,'#5cfff3')

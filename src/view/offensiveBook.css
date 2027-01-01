@@ -1,68 +1,68 @@
 /* One briefing, ordered to match the three colours on the map. */
-#paths .offensive-book {border-bottom:1px solid #55728c;margin-bottom:.85em;padding-bottom:.8em;font-weight:720}
+#paths .offensive-book {border-bottom:1px solid var(--hairline);margin-bottom:.85em;padding-bottom:.8em;font-weight:520;line-height:1.38}
 #paths .offensive-book p {margin:.35em 0 .55em;color:#e1ecfa}
-#paths .offensive-roles {display:grid;gap:.26em}
+#paths .offensive-roles {display:grid;gap:.42em}
 #paths .offensive-line {
-  display:flex;align-items:center;gap:.6em;padding:.32em .55em;border:1px solid #45627c;border-left:.22em solid var(--silk);
-  background:linear-gradient(105deg,color-mix(in srgb,var(--silk) 13%,#162137),#101d31)
+  display:flex;align-items:center;gap:.6em;padding:.62em .72em;border-radius:var(--tile-radius);
+  background:color-mix(in srgb,var(--silk) 8%,var(--tile))
 }
-#paths .offensive-line b {font-weight:900;color:var(--silk)}
+#paths .offensive-line b {font-weight:700;color:var(--silk)}
 #paths .offensive-book .offensive-line :is(img,.crown) {
   display:block;position:static;width:2em;height:auto;flex:none;border:0;margin:0
 }
-#paths .offensive-book small {display:block;color:#c4d9ee;font-size:.87em;line-height:1.22}
-#paths .offensive-line strong {flex:none;white-space:nowrap;color:white;font-weight:950;margin-left:auto;font-size:1.15em;font-variant-numeric:tabular-nums}
+#paths .offensive-book small {display:block;color:#c4d9ee;font-size:.92em;line-height:1.36}
+#paths .offensive-line strong {flex:none;white-space:nowrap;color:white;font-weight:700;margin-left:auto;font-size:1.15em;font-variant-numeric:tabular-nums}
 #paths .offensive-line>div {min-width:0}
-#paths .offensive-call {font-weight:850;color:#ffda85;margin-top:.6em}
-#paths .offensive-book .offensive-news {color:#ffa783;font-weight:850;margin:.55em 0 .3em}
+#paths .offensive-call {font-weight:700;color:#ffda85;margin-top:.6em}
+#paths .offensive-book .offensive-news {color:#ffa783;font-weight:700;margin:.55em 0 .3em}
 #paths .offensive-book button {
-  background:#1b344b;border:1px solid #56829f;color:#a5f6f1;font-weight:850;cursor:pointer;
-  padding:.24em .52em;text-align:left;line-height:1.2
+  background:var(--tile);border:1px solid var(--hairline);color:#dcecff;font-weight:700;cursor:pointer;
+  padding:.24em .52em;text-align:left;line-height:1.32
 }
 #paths .offensive-options {display:flex;gap:.46em;margin:.42em 0}
 #paths .offensive-options:empty {display:none}
 #paths .offensive-options button {flex:1;display:grid;align-content:start;gap:.27em;padding:.47em .55em;white-space:normal;min-width:0}
-#paths .offensive-options b {display:flex;align-items:center;gap:.38em;font-weight:900}
-#paths .offensive-options kbd {display:inline-block;background:#ffd678;color:#1c1a2a;font-weight:950;padding:.05em .32em;text-shadow:none}
-#paths .offensive-options [data-offensive=screen] {background:#3c2f40;border-color:#ecab63;color:#ffe599}
+#paths .offensive-options b {display:flex;align-items:center;gap:.38em;font-weight:700}
+#paths .offensive-options kbd {display:inline-block;background:#08142570;color:var(--soft);font-weight:700;padding:.05em .32em;text-shadow:none}
+#paths .offensive-options [data-offensive=screen] {background:#38404a;border-color:#ffcd7590;color:var(--warm)}
 #paths .tide-book .offensive-line .ico {width:1.7em;height:1.7em;flex:none;color:var(--silk)}
-#paths .tide-book button[aria-pressed=true] {background:#3c2f40;border-color:#ecab63;color:#ffe599;opacity:1}
-#paths .tide-book button[aria-pressed=true] small {color:#ffe599}
+#paths .tide-book button[aria-pressed=true] {background:var(--active);border-color:var(--active-line);color:var(--active-ink);opacity:1}
+#paths .tide-book button[aria-pressed=true] small {color:var(--active-ink)}
 #paths .tide-book .offensive-options button {min-width:0;overflow-wrap:anywhere}
 #paths .tide-book .offensive-options b {font-size:.93em}
 #paths .offensive-options .offensive-recall {background:#2c2435;border-color:#966078;color:#ffb79e}
 #paths .offensive-book button:disabled {opacity:.62;cursor:default}
-#paths .offensive-book button:enabled:is(:hover,:focus-visible) {background:#394d69;outline:2px solid #ffe48c;outline-offset:-1px}
+#paths .offensive-book button:enabled:is(:hover,:focus-visible) {background:var(--hover-tile);border-color:var(--active-line)}
 
 /* The ordinary objective gives up its space during a coordinated attack.
    Clicking a captain pins a camera without moving the player's camera. */
 #field-orders #offensive-lines {
   position:absolute;left:var(--gap);top:calc(var(--gap) + clamp(152px,11.3vw,180px));
   display:grid;width:clamp(250px,22vw,332px);max-width:36vw;
-  box-shadow:var(--raised);border:1px solid #63819c;font-size:clamp(13px,1.03vw,17px);
-  background:linear-gradient(110deg,#182e44fa,#0a162bf7);
+  font-family:var(--ui);border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);border:1px solid var(--hairline);font-size:clamp(13px,1.03vw,17px);
+  background:var(--hud-bg);
 }
 #field-orders #offensive-lines button {
   display:flex;align-items:center;justify-content:flex-start;gap:.4em;
-  font-weight:800;line-height:1.18;padding:.35em .6em;background:transparent;text-align:left;
-  color:#e8f3fd;border:none;border-left:3px solid var(--silk,#ffd578);font-variant-numeric:tabular-nums;
-  text-shadow:0 2px #101526;min-width:0;white-space:nowrap
+  font-weight:650;line-height:1.18;padding:.35em .6em;background:transparent;text-align:left;
+  color:#e8f3fd;border:0;border-radius:var(--button-radius);font-variant-numeric:tabular-nums;
+  box-shadow:none;text-shadow:none;min-width:0;white-space:nowrap
 }
 #field-orders #offensive-lines button[data-offensive-orders] {
   display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;
   gap:.28em .4em;background:#1c334e;padding:.44em .6em
 }
 #offensive-lines [data-offensive-orders] :is(span,kbd) {justify-self:end}
-#offensive-lines [data-offensive-orders] strong {color:#fff2c1;font-size:1.06em;font-weight:950}
+#offensive-lines [data-offensive-orders] strong {color:#fff2c1;font-size:1.06em;font-weight:700}
 #offensive-lines [data-offensive-orders] b {color:#ffda86;font-size:1.04em}
 #offensive-lines [data-offensive-orders] kbd {color:#ffe5a7;font-size:.89em}
 #field-orders #offensive-lines button[data-pin-company] {border-top:1px solid #415671;cursor:pointer}
-#offensive-lines [data-pin-company] b {color:var(--silk);font-weight:900}
+#offensive-lines [data-pin-company] b {color:var(--silk);font-weight:700}
 #offensive-lines [data-pin-company] img {height:1.34em;width:1.34em}
 #offensive-lines :is(strong,span) {overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #offensive-lines span {font-size:.9em}
 #offensive-lines i {color:#98eadf;margin-left:auto;font-style:normal;font-size:.89em}
-#field-orders #offensive-lines button[aria-pressed=true] {background:#16505c}
+#field-orders #offensive-lines button[aria-pressed=true] {background:var(--active);color:var(--active-ink)}
 #field-orders #offensive-lines button:enabled:is(:hover,:focus-visible) {outline:2px solid #ffe48c;outline-offset:-1px;background:#344f69}
 #hud:has(:is(#skill-info,#supply-info):not([hidden])) #offensive-lines {visibility:hidden}
 @media (max-width:1100px),(max-height:660px){

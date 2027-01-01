@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import type { MountainPass } from './mountainPass'
 import { dist2, foe, neutral, SIDES, type Input, type Side } from './model'
-import { shareTerrain, stepParties, type PassBattle } from './passBattle'
+import { setPassPeer, shareTerrain, stepParties, type PassBattle } from './passBattle'
 import { ascend, below, finishDepth, prepareDepth, resolveWatch, watchOrder } from './foundry'
 import { advanceLetters } from './passLetters'
 import { advanceRelief } from './passRelief'
@@ -11,6 +11,24 @@ type Visitor={seat:Side;s:MountainPass;p:PassBattle;input:Input}
 export function otherPass(b:Basin){
   const g=b.game
   return g.partner?g.asCaptain(foe(g.seatId),()=>b.journey!.pass):undefined
+}
+
+// A treaty can be signed between ticks, including while a commander reads
+// a local map. Do not advance the battle or consume a pending order here.
+export function syncPassRelations(b:Basin){
+  const g=b.game
+  if(!g.partner||!b.realms)return
+  const passes=SIDES.map(seat=>g.asCaptain(seat,()=>b.journey!.pass))
+  const war=g.kingdoms==='war'
+  for(const seat of SIDES){
+    const s=passes[seat],other=passes[foe(seat)]
+    if(!s?.expedition||s.expedition.outcome)continue
+    const field=other?.expedition&&!other.expedition.outcome?other.expedition:undefined
+    const mine=field&&other?below(other):undefined
+    setPassPeer(s.expedition,field,war,!!mine)
+    const room=below(s)
+    if(room)setPassPeer(room,mine,war)
+  }
 }
 
 // A ruler may still be at home, or may not even have founded a kingdom,

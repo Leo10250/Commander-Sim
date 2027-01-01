@@ -1,7 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { holdsTown } from './captainFront'
-import { orderSiege } from './captainSiege'
+import { inspectSiege, orderSiege } from './captainSiege'
 import type { MilitaryCompany } from './companies'
 import { dist2, type Vec } from './model'
 import { ground } from './raids'
@@ -71,16 +71,21 @@ function offer(b:Basin,v:RivalView,fixed?:Objectives){
     .sort((p,q)=>dist2(p,captain)-dist2(q,captain))[0]
   const main=fixed?towns[fixed.main]:known.filter(t=>t!==flank).sort((p,q)=>dist2(p,hero)-dist2(q,hero))[0]
   if(!main||!flank||!known.includes(main)||!known.includes(flank)||!s.towns.includes(flank.id))return
-  const {c,wing}=others.map(c=>({c,wing:readyWing(b,c)})).sort((p,q)=>q.wing.length-p.wing.length)[0]
+  const {c,wing:company}=others.map(c=>({c,wing:readyWing(b,c)})).sort((p,q)=>q.wing.length-p.wing.length)[0]
   if(!c.captain)return
-  const available=roster.filter(u=>mobile(b,u)&&!wing.includes(u))
-  const mainCount=Math.max(0,available.length-s.available)
+  // Budget all three columns together. A full siege may take 30, but
+  // launching two attacks only requires 12 + 12 + 6 mobile soldiers.
+  const total=roster.filter(u=>mobile(b,u)).length
+  const wing=company.slice(0,Math.max(6,total-(s.staged?12:24)))
+  const available=total-wing.length
+  const leadCount=s.staged?s.available:Math.min(s.available,Math.max(12,available-12))
+  const mainCount=Math.max(0,available-(s.staged?0:leadCount))
   const reason=s.reason==='squad'||b.teams[0].squads.filter(q=>!q).length<2?'squad':
     s.reason==='busy'||s.reason==='wounded'||!wing.length?'busy':
-    s.available<12||wing.length<6||mainCount<12?'few':undefined
+    leadCount<12||wing.length<6||mainCount<12?'few':undefined
   const view:Offensive={phase:'ready',trial:fixed?true:undefined,lead:lead.captain.name,support:c.captain.name,
     main:main.id,flank:flank.id,leadColor:lead.color,supportColor:c.color,mainCount,
-    leadCount:s.available,supportCount:wing.length,reason}
+    leadCount,supportCount:wing.length,reason}
   return {view,wing}
 }
 
@@ -149,10 +154,14 @@ export function orderOffensive(b:Basin,order:OffensiveOrder){
     return true
   }
   if(o.phase!=='ready'||j.operation?.reserve)return false
+  // Deaths, recalls and new duties can change the selection between
+  // the periodic preview and the click. Recheck before moving either wing.
+  if(v.siege?.active)return false
+  inspectSiege(b,v)
   const ready=offer(b,v,o.trial?o:undefined)
   if(!ready||ready.view.reason||ready.view.main!==o.main||ready.view.flank!==o.flank||
     ready.view.supportColor!==o.supportColor)return false
-  if(!orderSiege(b,{action:'siege',town:o.flank,wait:false}))return false
+  if(!orderSiege(b,{action:'siege',town:o.flank,wait:false},ready.view.leadCount))return false
   // Siege inspection excludes every soldier belonging to another company.
   const head=ready.wing[0],group=b.teams[0].squads.indexOf(null)+1
   const screen=interception(b,o)

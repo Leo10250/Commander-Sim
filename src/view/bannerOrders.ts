@@ -25,10 +25,10 @@ export function newMuster(order:BannerOrder,previous?:BannerOrder){
 export function mountBannerOrders(panel:HTMLElement){
   panel.innerHTML=`<div class="banner-counts"></div>
     <div class="banner-actions">
-      <button type="button" data-banner="call">${icon('horn')}<span><b></b><small></small></span></button>
-      <button type="button" data-banner="rally">${icon('hold')}<span></span></button>
-      <button type="button" data-banner="home"></button>
-      <button type="button" data-banner="all">${icon('charge')}<span><b></b><small></small></span></button>
+      <button class="ui-button primary" type="button" data-banner="call">${icon('horn')}<span><b></b><small></small></span></button>
+      <button class="ui-button" type="button" data-banner="rally">${icon('hold')}<span></span></button>
+      <button class="ui-button" type="button" data-banner="home"></button>
+      <button class="ui-button" type="button" data-banner="all">${icon('charge')}<span><b></b><small></small></span></button>
     </div>`
   const counts=panel.querySelector('.banner-counts')!
   const button=(key:string)=>panel.querySelector<HTMLButtonElement>('[data-banner="'+key+'"]')!

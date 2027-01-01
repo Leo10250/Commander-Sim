@@ -598,7 +598,8 @@ function validExpedition(s: Summary) {
     if (!fighter(hero,!side,field) || hero.side !== side || !Number.isInteger(hero.slot) ||
         (!side && !validProgress(hero,team)) ||
         hero.slot < -1 || hero.slot >= GROWTH_SLOTS || !team || !Array.isArray(team.squads) ||
-        !muster || (muster.expanded !== undefined && (muster.expanded !== true || side !== 0 || realm?.mode === 'war')) ||
+        // The roster layout is fixed at creation. Allied realms can later go to war.
+        !muster || (muster.expanded !== undefined && (muster.expanded !== true || side !== 0)) ||
         !Number.isInteger(muster.entered) || muster.entered < 0 || muster.entered > firstLimit(muster) ||
         !Number.isSafeInteger(muster.paid) || muster.paid < 0 || !validSiteYields(b,team,s.size,s.tick)) return false
   }

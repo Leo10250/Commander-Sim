@@ -1,15 +1,11 @@
 /* The two captains keep the same colours on both computers. */
-.entry[data-act=expedition] {
-  --edge:#77ddc9; --fill:#105553; --shine:#237c76; --base:#093238; --dip:#081d26
-}
-.entry[data-act=expedition] .ico { color:#94ffdf }
 .entries:has([data-act=expedition]) { width:clamp(300px,min(31vw,53vh),502px); gap:clamp(6px,1.2vh,14px) }
 .entries .entry[data-act=expedition] { font-size:clamp(16px,min(1.55vw,2.8vh),28px) }
 @media (max-height:740px) {
   .entries .entry { height:7.6vh; min-height:40px }
 }
 .seat-number {
-  display:inline-grid; place-items:center; flex:none; min-width:26px; border-radius:5px;
+  display:inline-grid; place-items:center; flex:none; min-width:26px; border-radius:var(--key-radius);
   color:#030c1b; font:800 13px/18px var(--ui); vertical-align:middle; letter-spacing:0
 }
 #room-role, #appearance-title, .coop-lobby .seat-name small {
@@ -18,27 +14,100 @@
 #room-role { margin-left:12px; font:550 14px/1.3 var(--ui); color:var(--soft); white-space:nowrap }
 #veil .two-seats .seat[aria-current=true] { background:var(--tile) }
 .coop-lobby { width:min(100%,555px) }
-.coop-lobby .head { background:linear-gradient(90deg,#203e6a,#19555b) }
+.coop-setup { display:contents }
 .coop-lobby .seat b { color:var(--light) }
 .coop-lobby .roomcode { flex-wrap:wrap }
 .coop-lobby #manual-copy { padding:6px 10px }
 .coop-lobby .status strong { user-select:all; color:#a8f5e6 }
-.coop-lobby .brief { background:linear-gradient(110deg,#251f3b,#0e203e); border:1px solid #385475 }
 .coop-lobby .brief b { font-size:18px }
 .kingdom-rules { display:grid; grid-template-columns:1.15fr 1fr; gap:8px }
-.coop-lobby .kingdom-rules .toggle {
-  min-height:44px; padding:6px 10px; gap:6px; background:#0d213c; border:1px solid #385475
+#veil :is(.kingdom-rules,.content) .toggle.ui-button {
+  min-height:44px; padding:6px 10px; gap:8px; border-radius:var(--tile-radius);
 }
-.kingdom-rules .toggle:disabled { opacity:1; cursor:default }
-.kingdom-rules .toggle[aria-checked=true] { color:#9bffe5; border-color:#4abcab }
-.kingdom-rules .toggle[data-act=friendlyFire][aria-checked=true] { color:#ffb290; border-color:#e88161 }
-.kingdom-rules .toggle[aria-checked=false]+.toggle { opacity:.55 }
-@media (max-width:480px) {
-  .kingdom-rules { grid-template-columns:1fr; gap:4px }
+#veil .kingdom-rules .toggle.ui-button:disabled,#veil .live-relations:disabled {
+  opacity:1; cursor:default; filter:none
 }
-.coop-keys { display:grid; gap:6px; text-align:left; color:#d9e8ff; font-size:15px }
-.coop-keys>div { display:flex; align-items:center; gap:3px; min-height:21px; justify-content:flex-end }
-.coop-keys span { width:calc(100% - 82px); margin-left:8px }
+#veil .kingdom-rules .toggle[aria-checked=false]+.toggle { opacity:.62 }
+#veil .kingdom-rules .toggle[aria-checked=true],#veil .live-relations[aria-checked=false] {
+  color:var(--active-ink); background:var(--active); border-color:var(--active-line)
+}
+#veil .kingdom-rules .toggle[aria-checked=true] b { color:inherit }
+#app #veil [data-act=friendlyFire][aria-checked=true] {
+  color:#ffd3c8; background:#482934; border-color:#fd9b85
+}
+#app #veil .toggle[data-act=friendlyFire][aria-checked=true] i { background:#ae4b48; border-color:#ffb39e }
+#app #veil .kingdom-rules .toggle:not(:disabled):hover,
+#app #veil .live-relations:not(:disabled):hover { filter:brightness(1.12) }
+#veil .war-review .war-title { font:650 21px/1.25 var(--ui); color:#ffb69f }
+#veil .war-review p { color:#d9e7f9; font:500 16px/1.5 var(--ui); text-wrap:pretty }
+#app #veil .war-review [data-act=confirmWar] { background:#68333e; color:#ffdfd6 }
+#app #veil .war-review [data-act=confirmWar]:hover { background:#854048 }
+.coop-guide { min-width:0 }
+.coop-guide summary {
+  display:flex; align-items:center; gap:9px; text-align:left; padding:6px 10px;
+  min-height:42px; color:#f1f6ff; background:var(--tile); font:600 14px/1.3 var(--ui);
+  list-style:none; cursor:pointer; border-radius:var(--button-radius)
+}
+.coop-guide summary::-webkit-details-marker { display:none }
+.coop-guide summary small { flex:1; font-size:13px }
+.coop-guide[open] summary small { display:none }
+.coop-guide summary::after {
+  content:''; flex:none; width:7px; height:7px; margin:0 4px 3px auto;
+  border:solid var(--soft); border-width:0 2px 2px 0; transform:rotate(45deg)
+}
+.coop-guide[open] summary::after { transform:rotate(225deg); margin-block:3px 0 }
+.coop-guide summary:focus-visible { outline:2px solid var(--active-ink); outline-offset:-2px }
+.coop-keys { display:grid; gap:6px; color:#dce9f8; text-align:left; font:500 14px/1.4 var(--ui) }
+.coop-keys>div { display:grid; align-items:baseline; grid-template-columns:44px 1fr; gap:10px }
+.coop-keys .ui-key {
+  justify-self:end; font-size:13px; background:var(--tile); color:var(--active-ink); padding:2px 6px
+}
+@media(min-width:481px) and (min-height:700px) {
+  .coop-guide[open] summary { display:none }
+}
+@media(max-width:480px),(max-height:699px) {
+  .coop-guide .coop-keys { margin-top:8px }
+  /* Keep Ready separate from the scrolling controls, so it cannot cover
+     the room rules or a focused control when the guide is expanded. */
+  #app #veil .panel.coop-lobby {
+    display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden
+  }
+  #veil .coop-lobby .content { padding:10px 12px; min-height:0 }
+  #veil .coop-lobby .room-side { min-height:0; gap:8px }
+  #veil .coop-lobby .coop-setup {
+    display:grid; gap:inherit; grid-template-columns:minmax(0,1fr);
+    min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    scroll-padding-block:4px
+  }
+  #app #veil .coop-setup button:focus-visible { outline-offset:-3px }
+  #veil .coop-lobby .go { flex:none }
+}
+@media(max-width:480px) {
+  #veil .coop-lobby .kingdom-rules { gap:6px; grid-template-columns:1.1fr 1fr }
+  #veil .coop-lobby .kingdom-rules .toggle { padding:6px 8px; gap:4px; min-width:0 }
+  #veil .coop-lobby .kingdom-rules b { font-size:14px; line-height:1.25 }
+  #app #veil .coop-lobby .kingdom-rules i { width:40px; height:24px }
+  #app #veil .coop-lobby .kingdom-rules i::after { width:16px }
+  #app #veil .coop-lobby .kingdom-rules [aria-checked=true] i::after { left:19px }
+}
+@media(max-width:379px),(max-height:620px) {
+  #veil .coop-lobby .content { padding:6px 8px }
+  #veil .coop-lobby .room-side { gap:6px }
+  #veil .coop-lobby .roomcode { padding:5px 8px; gap:6px }
+  #veil .coop-lobby .roomcode small { margin-bottom:0 }
+  #veil .coop-lobby .brief { padding:8px 10px }
+  #veil .coop-lobby .brief b { font-size:16px }
+  #veil .coop-lobby .arena-art { display:none }
+  #veil .coop-lobby .brief p,#veil .coop-lobby .status { font-size:13px; line-height:1.32 }
+  #veil .coop-lobby .two-seats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
+  #veil .coop-lobby .seat b { font-size:13px }
+  #veil .coop-lobby .seat-portrait { flex-basis:30px }
+  #veil .coop-lobby .seat-portrait img { width:30px }
+  #veil .coop-lobby .toggle { padding-block:0 }
+  #veil .coop-lobby .go .btn { min-height:44px; font-size:16px; padding-inline:6px }
+  #veil .coop-lobby .go:has(.status) { display:grid; grid-template-columns:1fr 1fr; gap:6px; align-items:center }
+  #veil .coop-lobby .go .status { margin:0; overflow-wrap:anywhere }
+}
 @media (max-height:780px) {
   .coop-lobby .content { padding:14px 18px }
   .coop-lobby .roomcode { padding-block:8px }

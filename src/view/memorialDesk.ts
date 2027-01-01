@@ -55,19 +55,19 @@ export class MemorialDesk {
     const visit=m.visited!==undefined
     const witness=w?w.name+' · '+roleName(w.craft):home
     const n=m.fallen.length
-    this.menu.innerHTML=`<section class="memory-stone" style="--silk:${companyHue(m.color)}">
+    this.menu.innerHTML=`<section class="memory-stone ui-sheet" style="--silk:${companyHue(m.color)}">
       <header><div><small>${home} · ${say('Day '+dayNumber(m.at),'第 '+dayNumber(m.at)+' 天')}</small>
       <h2 id="road-title">${say('In Their Memory','铭记英魂')}</h2></div>
-      <button data-road="close">${say('Leave','离开')}<kbd>Esc</kbd></button></header>
+      <button class="ui-button" data-road="close">${say('Leave','离开')}<kbd class="ui-key">Esc</kbd></button></header>
       <div class="memory-main">
         <div class="memory-witness">
           <img class="memory-portrait" src="${memorialPortrait(m.color,visit)}" alt="">
           <strong>${witness}</strong><p>${memoryLine(this.f,m)}</p>${letter(m)}
         </div>
-        <div class="memory-tablet">
+        <div class="memory-tablet ui-card">
           <h3>${name} · ${location}</h3>
           <div class="memory-count">${say(n+' fallen · '+m.survivors+(m.survivors===1?' soldier survived':' soldiers survived'),n+' 人阵亡 · '+m.survivors+' 名战士幸存')}</div>
-          <div class="memory-names">${m.fallen.map((r,i)=>`<button data-name="${i}" type="button">
+          <div class="memory-names">${m.fallen.map((r,i)=>`<button class="ui-button" data-name="${i}" type="button">
             ${miniFigure(r.role,0,false,this.f.basin!.teams[0].era)}
             <span>${r.name}<small>${r.captain?say('Captain','队长'):t(r.role)}</small></span>
             ${offering===r?'<b>✿</b>':''}</button>`).join('')}</div>
@@ -78,7 +78,7 @@ export class MemorialDesk {
       </div>
       <footer>${this.records.length>1?`<div class="memory-pages"><button data-turn="-1" aria-label="${say('Previous memorial','上一座纪念碑')}">‹</button> ${this.page+1} / ${this.records.length} <button data-turn="1" aria-label="${say('Next memorial','下一座纪念碑')}">›</button></div>`:''}
         <span>${visit?say('The town keeps their names.','他们的名字将长留于此。'):say('Choose one name · ← ↑ ↓ →','选择一位战友 · ← ↑ ↓ →')}</span>
-        <button data-road="confirm"></button></footer>
+        <button class="ui-button primary" data-road="confirm"></button></footer>
     </section>`
     this.select(offering?m.fallen.indexOf(offering):Math.max(0,m.fallen.findIndex(r=>r.serial===selected)))
   }
@@ -90,7 +90,7 @@ export class MemorialDesk {
       if(k===this.row)el.scrollIntoView({block:'nearest'})
     })
     const name=m.fallen[this.row].name
-    this.menu.querySelector('[data-road=confirm]')!.innerHTML='<kbd>F</kbd>'+(m.visited!==undefined?say('Leave','离开'):
+    this.menu.querySelector('[data-road=confirm]')!.innerHTML='<kbd class="ui-key">F</kbd>'+(m.visited!==undefined?say('Leave','离开'):
       say('Lay flowers for '+name,'为 '+name+' 献花'))
   }
   private turn(dir:number){

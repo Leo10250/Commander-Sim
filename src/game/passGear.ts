@@ -3,29 +3,46 @@ import { captainReach } from './captainBlades'
 import { pieces } from './relics'
 import type { Basin } from './basin'
 import { TYPES } from './content'
+import type { TroopCondition } from './troopCombat'
 import { onFloor } from './foundryMap'
 import { dist2, facing, type Strike, type Vec } from './model'
 import { echoPower, reflectedFan, type ForgottenView, type God, type Omen } from './forgotten'
 import { conducting, imprint, RelicPowers } from './relicPowers'
-import { damage, passTargets, type PassActor, type PassBattle, type PassHero, type PassFoe, type PassTroop } from './passBattle'
+import { damage, passCombatant, passTargets, type PassActor, type PassBattle, type PassHero, type PassFoe, type PassTroop } from './passBattle'
 import { bound } from './passCrossing'
 import { leaderSkills } from './passSkills'
 import { GearPowers, type GearTimers, type GearView } from './treasures'
 
 // Each room has its own tick counter, and the calendar at home advances at
 // half speed. A travelling clock keeps cooldowns attached to the wearer.
-type Relics={earned:God[];signs:(Omen & {next?:number})[];towers:ForgottenView['towers']}
+type Relics={earned:God[];signs:(Omen & {next?:number;noDuel?:true})[];towers:ForgottenView['towers']}
 export type PassGear=GearView & GearTimers & {tick:number;coins:number;relics?:Relics}
 
 // Keep the physical relic with the original roster entry while the home
 // battle is suspended. Only its effect and remaining delay travel.
-export function passTraining(b:Basin,u:Infantry){
+const timers=['struckAt','tendedAt','slowedUntil','inspiredUntil','coveredUntil'] as const
+export function troopTimers(u:TroopCondition,delta:number){
+  const out:TroopCondition={}
+  for(const k of timers)if(u[k]!==undefined)out[k]=u[k]+delta
+  return out
+}
+export function passTraining(b:Basin,u:Infantry,tick=0){
   const r=pieces(b.journey!.relic).find(r=>r.holder==='captain'&&r.serial===u.serial&&r.id!=='phoenix')
   return {
     speed:u.speed,
+    ...troopTimers(u,tick-b.game.tick),
+    ...(u.hp<TYPES[u.kind].hp&&u.struckAt===undefined?{struckAt:tick-1000}:{}),
+    ...(u.wait>0?{cooldown:Math.ceil(u.wait*60)}:{}),
+    ...(u.retiring>0?{retiring:Math.ceil(u.retiring*60)}:{}),
     ...(u.merit?{merit:u.merit}:{}),
     ...(r&&r.id!=='phoenix'?{loan:{id:r.id,wait:Math.max(0,r.ready-b.game.tick)}}:{}),
   }
+}
+
+export function restoreTraining(b:Basin,p:PassBattle,u:Infantry,r:PassTroop){
+  Object.assign(u,troopTimers(r,b.game.tick-p.tick))
+  u.wait=r.cooldown/60
+  u.retiring=(r.retiring??0)/60
 }
 
 export function mountGear(p:PassBattle,b:Basin){
@@ -81,11 +98,11 @@ class PassPowers extends GearPowers<PassActor>{
   }
   protected get now(){return this.view.tick}
   get timers(){return this.view}
-  private powers(view:Relics){
+  private powers(view:Relics,noDuel=false){
     return new RelicPowers<PassActor>({
       now:this.now,view,
       land:v=>{if(this.p.foundry)onFloor(v);else bound(v);return v},
-      targets:(at,r)=>this.enemies(at,r).filter(v=>'kind' in v||v===this.p.boss),
+      targets:(at,r)=>this.enemies(at,r).filter(v=>passCombatant(this.p,v)&&(!noDuel||!('slot' in v||'weapon' in v))),
       armored:v=>'kind' in v&&conducting((v as PassFoe).kind),
       hit:(v,_at,power)=>this.hit(v,power),
     })
@@ -101,9 +118,14 @@ class PassPowers extends GearPowers<PassActor>{
       }
     }else if(action==='horn'){
       if(v.earned.includes('architect'))spells.towers(h)
-      if(v.earned.includes('overlord'))spells.meteors(h)
+      if(v.earned.includes('overlord'))for(const q of spells.meteors(h)){
+        if(!this.p.companion?.rival)Object.assign(q,{noDuel:true})
+      }
     }else{
-      if(v.earned.includes('mirror'))spells.echo(h,imprint(action,h,s.style,s.crown?.blades,this.view.worn))
+      if(v.earned.includes('mirror')){
+        const q=spells.echo(h,imprint(action,h,s.style,s.crown?.blades,this.view.worn))
+        if(!this.p.companion?.rival)Object.assign(q,{noDuel:true})
+      }
       if(action==='rush'&&v.earned.includes('storm'))spells.storm(h)
     }
   }
@@ -118,12 +140,12 @@ class PassPowers extends GearPowers<PassActor>{
       if(q.kind==='decoy'&&q.next!==undefined&&this.now>=q.next&&this.now<q.at+q.live)q.next=spells.shadow(q)
       if(this.now!==q.at+q.wind)continue
       if(q.kind==='meteor'){
-        spells.impact(q)
-        for(const t of this.enemies(q.to,130))if(!('kind' in t)&&t!==this.p.boss)this.hit(t,410)
+        ;(q.noDuel?this.powers(v,true):spells).impact(q)
+        for(const t of this.enemies(q.to,130))if(!passCombatant(this.p,t))this.hit(t,410)
       }
       if(q.kind==='echo'){
         const fan=reflectedFan(q)
-        for(const f of passTargets(this.p))if('kind' in f||f===this.p.boss){
+        for(const f of passTargets(this.p))if(passCombatant(this.p,f)&&(!q.noDuel||!('slot' in f||'weapon' in f))){
           const power=echoPower(q,f,fan)
           if(power)this.hit(f,Math.round(power*.93))
         }
@@ -177,7 +199,7 @@ export function captainCast(p:PassBattle,u:PassTroop,enemies:PassActor[]){
   if(loan.wait>0&&--loan.wait>0)return
   if(p.tick%6||!gear||!p.hero.skills)return
   const reach=loan.id==='glacier'?340:loan.id==='sunfall'?349:captainReach[loan.id]
-  const target=enemies.filter(v=>v.hp&&('kind' in v||v===p.boss)&&dist2(u,v)<=reach**2)
+  const target=enemies.filter(v=>v.hp&&passCombatant(p,v)&&dist2(u,v)<=reach**2)
     .sort((a,b)=>dist2(a,u)-dist2(b,u))[0]
   if(!target)return
   loan.wait=120

@@ -2,7 +2,7 @@
 #field-orders #road-modal .supplies-page .town-info {white-space:pre-line;overflow-wrap:anywhere}
 .town-desk .trade-summary,.town-desk .trade-traffic>div {
   display:flex;align-items:center;justify-content:space-between;gap:.8em;
-  padding:.55em .8em;border-radius:10px;background:#0c1828;color:#d8e7f9;
+  padding:.55em .8em;border-radius:var(--tile-radius);background:#0c1828;color:#d8e7f9;
 }
 .town-desk .trade-summary strong {color:var(--accent)}
 .town-desk .trade-traffic {display:grid;gap:.4em;flex:none}
@@ -33,14 +33,14 @@
 .supply-tools>strong {font-size:.95em;color:var(--quiet);white-space:nowrap}
 .supply-tools>strong[data-short=true] {color:#ffca80}
 .supply-tools:has(.ledger-trip:not(:empty))>strong {display:none}
-.supply-row {background:#1b2a3d;border-radius:9px}
+.supply-row {background:var(--tile);border-radius:var(--button-radius)}
 .supply-row:has([aria-pressed=true]) {background:var(--active)}
 #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] {
   display:grid;grid-column:1/5;grid-template-columns:subgrid;min-height:2.7em;
   align-items:center;gap:0;padding:.18em 0;font-size:1em;background:transparent
 }
 #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware]:hover,
-#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide]:hover {background:#2b4058}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide]:hover {background:var(--hover-tile)}
 #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] .ware-name {
   display:flex;align-items:center;gap:.45em;padding-left:.55em;overflow-wrap:anywhere
 }
@@ -83,4 +83,5 @@
   #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide] {
     justify-content:center;flex-direction:column;align-items:flex-start;gap:.4em
   }
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide] span {text-wrap:balance;word-break:keep-all}
 }

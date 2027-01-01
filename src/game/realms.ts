@@ -1,8 +1,11 @@
+import { independentCity } from './cityStates'
 import { countWardens } from './townDefense'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Kind, Structure, TeamView } from './content'
 import type { FrontierTown } from './frontier'
+import { pursuit, temporaryGoal } from './fieldCommand'
+import { kingdomOf } from './kingdomCombat'
 import { Heart } from './heart'
 import type { Journey } from './journey'
 import { isWater } from './map'
@@ -97,6 +100,51 @@ export class Realms {
   private get towns() { return this.b.frontier!.towns }
   team(id: Side) { return this.teams[id] }
   teamFor(u: Infantry) { return u.side ? this.b.teams[1] : this.team(u.captain ?? 0) }
+  // A former ally's watch must not silently become a siege, nor should a
+  // peace agreement keep the two captains chasing one another through fog.
+  reconcileOrders() {
+    const b = this.b, g = b.game, peace = g.kingdoms === 'peace'
+    for (const seat of SIDES) g.asCaptain(seat, () => {
+      const other = foe(seat), hero = g.heroes[0], team = this.team(seat)
+      const theirs = (p: Vec) => kingdomOf(b, pursuit.get(p)) === other || this.otherObjective(p)
+      const call = b.fight.calls?.get(hero)
+      if (call && kingdomOf(b,call.target) === other) b.fight.calls!.delete(hero)
+      for (const [i,q] of team.squads.entries()) {
+        if (!q || q.mission === 'return' || q.scout || q.seal !== undefined) continue
+        if (!theirs(q)) continue
+        const helping = q.mission === 'guard' && q.reclaimTown === undefined
+        if (peace ? helping : !helping) continue
+        pursuit.delete(q)
+        if (q.banner && temporaryGoal(q,b) && this.j.banners) this.j.banners.finishOrder(q)
+        else {
+          if (team.sailing === i+1) team.sailing = team.ferry = 0
+          Object.assign(q, {mission:'return',state:'returning',x:hero.x,y:hero.y,site:-1,post:-1,changed:g.tick})
+        }
+        team.squadNews = {id:i+1, at:g.tick, event:'displaced'}
+      }
+      // One contact may be shared by all summons in the same order.
+      const cancelled = new Set<Vec>()
+      for (const m of this.j.unliving.view.allies) {
+        const order = m.undead.command
+        if (m.undead.captain !== seat || !order?.post || !theirs(order.post)) continue
+        if (order.order === (peace ? 'charge' : 'hold')) {
+          cancelled.add(order.post)
+          m.undead.command = {order:'follow'}
+        }
+      }
+      for (const point of cancelled) pursuit.delete(point)
+    })
+  }
+  otherObjective(p: Vec & {site?:number; post?:number}) {
+    const other = foe(this.id)
+    if (p.post !== undefined && p.post >= 0) {
+      const post = this.b.buildings[p.post]
+      return !!post && this.buildingOwner(post) === other
+    }
+    if (p.site !== undefined && p.site >= 0)
+      return this.b.sites[p.site]?.owner === 0 && this.siteOwner(p.site) === other
+    return this.towns.some(t => dist2(t,p) < 1 && this.owner(t) === other)
+  }
   mine(u: Infantry) { return !u.side && u.captain === this.id }
   private banner(t: FrontierTown) {
     return t.site >= 0 ? this.b.sites[t.site] : this.b.wilderness[t.wild]
@@ -207,7 +255,7 @@ export class Realms {
   canClaim(t: FrontierTown) {
     const b = this.b, banner = this.banner(t)
     // An independent city can fall only through the contested flag.
-    if (t.city && banner.owner===-1) return false
+    if (independentCity(t) && banner.owner===-1) return false
     if (banner.owner === 1 || this.j.unliving.occupied(t) ||
         (t.site >= 0 ? b.wild.guarded(t.site) : b.wilderness[t.wild].guards)) return false
     if (banner.owner === 0) {

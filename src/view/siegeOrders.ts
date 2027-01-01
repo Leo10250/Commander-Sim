@@ -132,8 +132,8 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
     ${miniFigure(team.plan.weapon,0,false,team.era,true,team.plan,team.mastery,team,b.journey!.hoard.worn,f.heroes[0].look,f.partner?localSeat(f):undefined)}
     <span><b>${say('You','你')} → ${target} · ${say(field+' troops',field+' 人')}</b>
       <small>${say('Ride south with S. Press 3 at the village to charge.','按 S 南下，到村口按 3 冲锋。')}</small></span></div>`:''
-  const towns=!a&&!s.trial&&s.towns.length>1?`<div class="siege-towns" role="group" aria-label="${say('Siege target','围攻目标')}">
-    ${s.towns.map(id=>`<button type="button" ${army?'data-banner="siegeTarget"':''} data-siege-town="${id}" aria-pressed="${id===town}">${postName(f,id)}</button>`).join('')}
+  const towns=!a&&!s.trial&&s.towns.length>1?`<div class="siege-towns ui-group" role="group" aria-label="${say('Siege target','围攻目标')}">
+    ${s.towns.map(id=>`<button class="ui-button" type="button" ${army?'data-banner="siegeTarget"':''} data-siege-town="${id}" aria-pressed="${id===town}">${postName(f,id)}</button>`).join('')}
   </div>`:''
   const unavailable=!a&&(b.journey!.standard?.fallen?say('Recover the banner so another soldier can lead.','拾回军旗，让幸存的士兵接任。'):blocked(s))
   const relief=a?.returning!==undefined?say('Enemy reinforcements are returning.','敌方援军正在回防。'):''
@@ -157,8 +157,9 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
     say('Send a detachment to break the walls and take the flag.','派出小队攻破城墙，夺取旗帜。'))
   const shift=!s.trial&&!a&&r.raider&&r.convoys?.some(c=>c.known&&onRoad(c))?4:0
   function order(mode:'wait'|'now'|'recall',key:number,title:string,copy:string){
-    return `<button type="button" data-siege="${mode}" data-town="${town}" aria-keyshortcuts="${key}" ${army?'data-banner="siege"':''}>
-      <kbd>${key}</kbd><span><b>${title}</b>${army?'':'<small>'+copy+'</small>'}</span></button>`
+    const primary=mode==='wait'||(mode==='now'&&(!wait||pending))
+    return `<button type="button" class="ui-button${primary?' primary':''}" data-siege="${mode}" data-town="${town}" aria-keyshortcuts="${key}" ${army?'data-banner="siege"':''}>
+      <kbd class="ui-key">${key}</kbd><span><b>${title}</b>${army?'':'<small>'+copy+'</small>'}</span></button>`
   }
   const waitFor=target?say('Wait for Rurik','等 Rurik 离城'):say('Wait for an opening','等待时机')
   const options=[
@@ -173,7 +174,7 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
     <div class="siege-leader${down?' siege-fallen':''}">${officer(f,a?.role??s.role)}<span><b>${leader}</b><small>${officers}</small></span></div>
     ${deputy&&deputy.slot!==a?.slot&&f.armies[0][deputy.slot]?.hp?secondInCommand(deputy,name,f,down):''}
     <div class="siege-hint">${retained?retained+' ':''}${hint}</div>
-    ${unavailable?'':'<div class="siege-actions">'+options+'</div>'}
+    ${unavailable?'':'<div class="siege-actions ui-group">'+options+'</div>'}
     ${result(f,s)}
   </div>`
 }

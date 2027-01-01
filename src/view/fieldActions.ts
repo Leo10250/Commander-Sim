@@ -22,6 +22,7 @@ import { nearArrows, teacher } from '../game/winterglass'
 import { say, t as unitName } from '../i18n'
 import { song } from './citadelText'
 import { otherTown, townName } from './frontierText'
+import { independentCity } from '../game/cityStates'
 import { blessing, godName, relicName } from './godNames'
 import { counter } from './godBook'
 import { godImage } from './godFigures'
@@ -194,7 +195,7 @@ export function fieldActions(f: Frame): FieldAction[] {
     {id:'citadel:patrol',label:say('Leave and send a rescue patrol','下城并派出救援队'),detail:patrol,message:rescue},
   ]
 
-  for(const t of b.frontier.towns)if(t.city&&t.owner===-1&&dist2(h,t)<240**2)
+  for(const t of b.frontier.towns)if(independentCity(t)&&dist2(h,t)<240**2)
     actions.push(...cityActions(f,t))
   if (!hireBlock(f)) for (const person of b.frontier.folk??[]) {
     if (person.role!=='wanderer' || !person.hp || (person.inviteUntil??0)<=f.tick ||

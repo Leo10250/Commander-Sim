@@ -303,7 +303,12 @@ for (const s of [0, 1] as const)
         expect(start.tower.worker).toBeGreaterThanOrEqual(0)
         expect(start.tower.progress).toBeLessThan(1)
         await player.keyboard.press('Escape')
-        await expect.poll(async () => (await read()).tower.progress, { timeout: 24000 }).toBe(1)
+        // Wire progress is rounded to three decimals. Wait for the same
+        // snapshot to show the finished building and the worker's release.
+        await expect.poll(async () => {
+          const { tower } = await read()
+          return { progress: tower.progress, worker: tower.worker }
+        }, { timeout: 24000 }).toEqual({ progress: 1, worker: -1 })
         const end = await read()
         expect(end.tower.hp).toBeGreaterThan(0)
         expect(end.tower.worker).toBe(-1)

@@ -24,7 +24,7 @@ export function crownProgress(c:CrownView) {
   return n+goal+say(!goal && n===1?' soul':' souls',' 魂')
 }
 
-const decline=()=>say('Esc to leave','Esc 离开')
+const decline=()=>say('Leave to decide later','离开可稍后决定')
 const room=(dead:UnlivingView)=>dead.ranks?Math.max(0,dead.ranks.limit-dead.ranks.used):Infinity
 export function armyPlaces(dead:UnlivingView){
   const r=dead.ranks
@@ -48,7 +48,7 @@ function throneChoice(f:Frame,dead:UnlivingView,mercy:boolean):FieldAction{
       '转为不死王庭，现有部队与今后新兵全部化为亡者。')
   const effect=mercy?say('This bearer renounces summoning for good. Keep your army, towns and workshops.',
     '持冠者永久放弃召唤，保留现有军队、城镇和工坊。'):costOfCrown(f)
-  return {label,detail,context:effect+'\n'+armyPlaces(dead)+' · '+decline(),confirm:label,
+  return {label,detail,context:[effect,armyPlaces(dead)].filter(Boolean).join('\n'),confirm:label,
     id:'rite:throne:'+mercy,message:{type:'rite',round:f.round,mercy,expect:'throne'}}
 }
 

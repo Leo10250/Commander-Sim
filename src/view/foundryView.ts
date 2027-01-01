@@ -1,15 +1,17 @@
 import { say } from '../i18n'
 import { forgeAction, watchCount } from '../game/foundry'
+import { mapFrame, finishMap } from './mapSurface'
 import { FLOOR, FORGE } from '../game/foundryMap'
 import { dist2, type Frame, type Vec } from '../game/model'
 import type { MountainPass } from '../game/mountainPass'
 import { SITES, type PassBattle } from '../game/passBattle'
 import { drawFoundry, drawGuardian } from './foundryArt'
 import { passGearFX } from './passGearArt'
-import { aura, companion, drawPass, drawPassRanks, effect, figure, warning } from './passArt'
+import { aura, companion, drawPass, drawPassRanks, effect, figure, rivalWarnings, warning } from './passArt'
 import type { Brush } from './art'
-import { localSeat, playerColor } from './playerColors'
-import { heroPin } from './mapPlayers'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+import { heroPin, otherPin } from './mapPlayers'
+import { passMarkerVisible } from './passActor'
 import { allyOpacity } from './crowdVisibility'
 
 export const foundryName=()=>say('Beneath the Mountain','群山之下')
@@ -52,7 +54,7 @@ export function foundryNotice(s:MountainPass){
   }
 }
 
-export function depthGoal(r:PassBattle){
+export function depthGoal(r:PassBattle,heading?:string){
   const f=r.foundry!
   const goal=f.ember?say('Return to your army','回到军队身边'):r.boss.active?say('Claim the living ember','夺取不灭余烬'):
     f.pump||f.chain?say('Enter the northern vault','进入北方密室'):say('Open the north gate','开启北门')
@@ -63,7 +65,7 @@ export function depthGoal(r:PassBattle){
     f.pump?say('Optional · Break the chain to the east','可选 · 前往东侧斩断锁链'):
     r.hero.y>2100?say('Head north to the junction · M for map','向北前往岔路口 · M 查看地图'):
     say('West · Heal and cool the vents<br>East · Break the Warden’s armor','西侧 · 救治同行者并冷却熔炉<br>东侧 · 击碎守卫护甲')
-  return '<em>'+foundryName()+'</em><b>'+goal+'</b><small>'+tip+'</small>'
+  return (heading??'<em>'+foundryName()+'</em>')+'<b>'+goal+'</b><small>'+tip+'</small>'
 }
 export function depthUse(r:PassBattle){
   const key=forgeAction(r)
@@ -81,12 +83,19 @@ export function drawDepth(g:Brush,r:PassBattle,view:Vec&{width:number;height:num
   g.imageSmoothingEnabled=false
   drawFoundry(g,view,time,r.foundry!)
   for(const w of r.warnings)warning(g,w,r.tick,r.boss)
-  const actors=[...r.troops,...r.foes].filter(u=>u.hp).sort((a,b)=>a.y-b.y)
-  const own=f.partner?localSeat(f):undefined,fade=allyOpacity(r.hero,undefined,1)
-  for(const u of actors)figure(g,u,time,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,own,fade)
+  rivalWarnings(g,r)
+  const peer=r.companion,other=partnerSeat(f),role=peer?.rival?'rival':'ally'
+  const remote=peer?.hero?.skills?{...team,...peer.hero.skills.team}:team
+  const actors=[...r.troops,...(peer?.troops??[]),...r.foes].filter(u=>u.hp).sort((a,b)=>a.y-b.y)
+  const own=f.partner?localSeat(f):undefined,fade=allyOpacity(r.hero,peer?.rival?other:undefined,1)
+  for(const u of actors){
+    const guest='slot' in u&&peer?.troops.includes(u)
+    figure(g,u,time,'slot' in u?u.slot:Math.round(u.home.x),guest?remote:team,undefined,guest?other:own,fade,guest?role:undefined)
+  }
   drawPassRanks(g,actors,r.hero)
   drawGuardian(g,r.boss,time,r.foundry!.chain)
-  for(const u of r.troops)if(u.hp)companion(g,u)
+  for(const u of actors)if('slot' in u&&u.name)companion(g,u)
+  if(peer?.hero?.hp)figure(g,peer.hero,time,0,remote,f.basin!.journey!.partnerWorn,other,fade,role)
   aura(g,r.hero,r.siege!,time)
   figure(g,r.hero,time,0,team,worn,own)
   passGearFX(g,r,!time)
@@ -102,12 +111,18 @@ export function mapFloor(g:Brush,f:Frame,r:PassBattle,width:number,x=0,y=0){
   const a=r.foundry!
   g.save()
   g.translate(x,y)
-  g.fillStyle='#090f21e8'
-  g.fillRect(0,0,width,3060*scale)
-  g.strokeStyle='#72a7c4'
-  g.strokeRect(0,0,width,3060*scale)
-  g.fillStyle='#58647e'
-  for(const q of FLOOR)g.fillRect(q.x*scale,q.y*scale,q.w*scale,q.h*scale)
+  const edge=mapFrame(g,width,3060*scale)
+  g.fillStyle=big?'#0a1727':'#0b1628f2'
+  g.fill(edge)
+  // Rooms and halls come from the collision map, including the two short
+  // connectors that let the player walk out of the central junction.
+  const floor=new Path2D()
+  for(const q of FLOOR)floor.roundRect(q.x*scale,q.y*scale,q.w*scale,q.h*scale,Math.min(15,scale*100))
+  g.strokeStyle=big?'#48637c':'#597288'
+  g.lineWidth=big?3:1.5
+  g.stroke(floor)
+  g.fillStyle='#2d445c'
+  g.fill(floor)
   function dot(v:Vec,color:string,radius:number){
     g.fillStyle=color
     g.beginPath()
@@ -123,18 +138,30 @@ export function mapFloor(g:Brush,f:Frame,r:PassBattle,width:number,x=0,y=0){
     const done=k==='gate'?a.chain||a.pump:k==='chain'||k==='pump'?a[k]:k==='entrance'
     dot(v,done?'#6ff4cc':k==='gate'?'#fe6569':'#ffcc5b',big?7:4)
     if(big){
-      g.font='800 17px Barlow, sans-serif'
+      g.font='600 18px system-ui, sans-serif'
       g.textAlign='center'
-      g.fillStyle='#fff4d8'
-      g.strokeStyle='#06162c'
-      g.lineWidth=4
-      g.strokeText(labels[k],v.x*scale,v.y*scale-13)
-      g.fillText(labels[k],v.x*scale,v.y*scale-13)
+      const label=labels[k],half=Math.ceil(g.measureText(label).width/2)+9
+      const x=Math.max(half+3,Math.min(width-half-3,v.x*scale))
+      const y=v.y*scale+(k==='entrance'?27:k==='lift'?26:-25)
+      g.beginPath()
+      g.roundRect(x-half,y-15,half*2,29,8)
+      g.fillStyle='#0e2136ef'
+      g.fill()
+      g.fillStyle=done?'#a1f8e0':'#f2f6fc'
+      g.fillText(label,x,y+6)
     }
   }
   const own=playerColor(localSeat(f)).base
   for(const u of r.troops)if(u.hp)dot(u,u.local?'#5ffbea':own,big?4:2)
+  const peer=r.companion
+  if(peer){
+    const color=playerColor(partnerSeat(f)).base
+    for(const u of peer.troops)if(u.hp&&passMarkerVisible(r,u))dot(u,color,big?4:2)
+    if(peer.hero?.hp&&passMarkerVisible(r,peer.hero))otherPin(g,f,
+      {x:peer.hero.x*scale,y:peer.hero.y*scale},{x:r.hero.x*scale,y:r.hero.y*scale},big?8:5)
+  }
   heroPin(g,r.hero.x*scale,r.hero.y*scale,own,big?7:4)
+  finishMap(g,edge)
   g.restore()
 }
 export function floorLabels(g:Brush,frame:Frame,r:PassBattle,z:number,w:number,h:number,label:(g:Brush,x:number,y:number,line:string,ink:string)=>void){
@@ -146,8 +173,8 @@ export function floorLabels(g:Brush,frame:Frame,r:PassBattle,z:number,w:number,h
     const done=(k==='pump'||k==='chain')&&f[k]
     label(g,Math.round(x),Math.round(y),labels[k]+(done?' ✓':''),done?'#8deed7':'#ffdc80')
   }
-  const width=Math.min(168,w*.16,h*.22)
-  mapFloor(g,frame,r,width,w-width-18,h-width*.885-54)
+  const narrow=w<=739&&w<h,width=narrow?Math.min(88,w*.23):Math.min(168,w*.16,h*.22)
+  mapFloor(g,frame,r,width,narrow?8:w-width-18,h-width*.885-(narrow?231:54))
 }
 
 // Render the actual paused or live battlefield, including the captain.

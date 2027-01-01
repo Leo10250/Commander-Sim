@@ -5,7 +5,6 @@ import {
   CAMP_HP,
   FIELD,
   HERO_HP,
-  ORDERS,
   SIDES,
   SOLDIER_HP,
   SIEGE_RADIUS,
@@ -60,6 +59,7 @@ import '../combat.css'
 import './passHotbar.css'
 import './touchTrials.css'
 import { icon } from './icons'
+import { orderButtons } from './orderButtons'
 import { song } from './citadelText'
 import { tactics } from '../tactics'
 import { listenForOrderPreview } from './orderCue'
@@ -164,8 +164,7 @@ export class Hud {
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
       ${size?supplyMarkup(side,me):''}${size&&side!==me?'<div id="field-intel"><strong></strong><i><b></b></i><span></span><small></small></div>':''}</div>`
-    const squad = ORDERS.map((o, i) => `<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
-      ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`).join('')
+    const squad = orderButtons({place:'field'})
     this.root.innerHTML = `<div class="scoreboard">
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
         ${size?'<section id="supply-info" class="plate" hidden></section>':''}

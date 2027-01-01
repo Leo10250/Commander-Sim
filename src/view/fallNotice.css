@@ -15,15 +15,15 @@
   position:absolute;top:var(--height);translate:0 -50%;
   left:calc(var(--safe-l) + 10px);right:calc(var(--safe-r) + 10px);
   display:flex;align-items:center;justify-content:center;gap:.8em;
-  text-shadow:0 2px 3px #120e23;opacity:1;
+  opacity:1;
 }
 #fall-notice > div::before {
-  content:"";position:absolute;z-index:-1;inset:-1.2em 0;
-  background:linear-gradient(90deg,transparent,#181423ef 22%,#211823f5 50%,#181423ef 78%,transparent);
-  width:min(100%,34em);margin:auto;mask-image:linear-gradient(transparent,#000 19% 81%,transparent)
+  content:"";position:absolute;z-index:-1;inset:-.65em 0;
+  background:#2e2031f5;border:1px solid var(--hairline);border-radius:var(--tile-radius);
+  box-shadow:var(--hud-shadow);width:min(100%,31em);margin:auto
 }
-#fall-notice svg {width:2.65em;height:2.65em;flex:none;filter:drop-shadow(0 3px 0 #140f22)}
-#fall-notice > div > div {display:grid;gap:.25em;max-width:calc(100% - 4em);text-wrap:balance}
+#fall-notice svg {width:2.65em;height:2.65em;flex:none;filter:drop-shadow(0 2px 3px #140f2266)}
+#fall-notice > div > div {display:grid;gap:.25em;max-width:min(25em,calc(100% - 5em));text-wrap:balance}
 #fall-notice strong {color:var(--accent);font-size:clamp(26px,2.25vw,38px);line-height:1.2;letter-spacing:.015em}
 #fall-notice strong:lang(zh) {letter-spacing:.065em}
 #fall-notice span:empty {display:none}
@@ -36,7 +36,7 @@
 #fall-notice[data-kind=returned] strong {font-size:1.13em;letter-spacing:0}
 #fall-notice[data-kind=returned] svg {display:none}
 #fall-notice[data-kind=returned] > div::before {
-  background:linear-gradient(90deg,transparent,#102337e8 28% 72%,transparent);width:min(100%,26em)
+  background:var(--hud-bg);width:min(100%,26em)
 }
 @media(max-width:600px),(max-height:570px) {
   #fall-notice {font-size:14px}
@@ -51,7 +51,7 @@
   }
   #app #fall-notice:not([hidden]) ~ #hud .score-stack .mission {display:none!important}
   #fall-notice > div > div {display:flex;align-items:baseline;gap:.75em}
-  #fall-notice > div::before {inset:-.75em 0;width:min(100%,43em)}
+  #fall-notice > div::before {inset:-.36em 0;width:min(100%,43em)}
   #fall-notice strong {font-size:18px;white-space:nowrap}
   #fall-notice svg {width:1.6em;height:1.6em}
 }
@@ -61,11 +61,6 @@
   #fall-notice[data-active]:has(~ #hud.basin-hud:not(.campaign) #news.urgent:not([hidden])) > div {
     left:calc(50% + 10dvh + var(--gap, 6px));
     top:max(50%,var(--height));
-  }
-}
-@media(max-width:480px) {
-  #fall-notice > div::before {
-    background:linear-gradient(90deg,transparent,#181423ed 12% 88%,transparent)
   }
 }
 @media(max-width:360px) {

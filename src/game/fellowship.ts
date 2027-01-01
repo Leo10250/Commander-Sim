@@ -1,4 +1,5 @@
 import { recordVictory } from './soldierService'
+import { trainedPace } from './troopMovement'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { hostileCreatures } from './cityWatch'
@@ -198,7 +199,7 @@ export class Fellowship {
       if (!u.hp) { this.recover(c, u); continue }
       // Restore the companion's own speed, including in saves made while
       // the old Follow order was applying a catch-up bonus.
-      u.speed = u.base * TYPES[u.kind].speed
+      u.speed = trainedPace(u.base, u.kind)
       if (u.duty || u.recovering || u.stun > 0 || b.fight.locked(u)) continue
       // In the living kingdom, appointment and local training are town
       // decisions. The old trials still promote the entire fellowship.

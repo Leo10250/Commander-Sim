@@ -42,8 +42,8 @@ export function weaponOffer(f:Summary,offer:WeaponOffer,icon:Icon){
   const trait=(id?:Blade)=>id?say(...traits[id]):say('None','无')
   const key=offer.id+'-'+offer.at
   return `<header><b>${say('New weapon','新武器')}</b>
-    <button data-kit="compare">${say('Details','详情')} · U → 1</button></header>
-    <table>
+    <button class="ui-button" data-kit="compare">${say('Details','详情')} · U → 1</button></header>
+    <div class="offer-stats"><table>
       <thead><tr><th scope="col">Lv. ${team.mastery+1}</th><th scope="col">${say('Current','当前')}</th><th scope="col">${say('New','新获得')}</th></tr></thead>
       <tbody>
         <tr class="gear-names"><th scope="row">${say('Weapon','武器')}</th><td>${heading(current)}</td><td>${heading(next)}</td></tr>
@@ -54,11 +54,11 @@ export function weaponOffer(f:Summary,offer:WeaponOffer,icon:Icon){
         <tr><th scope="row">${say('Effect','特效')}</th><td>${trait(current)}</td><td>${trait(next)}</td></tr>
         <tr><th scope="row">${say('Magic','法伤')}<small>${say('Tap / hold','轻击 / 蓄力')}</small></th><td>${magic(current)}</td><td>${magic(next)}</td></tr>
       </tbody>
-    </table>
+    </table></div>
     <small>${say('Unselected weapons stay in your bag.','未选择时自动存入背包。')}</small>
     <footer>
-      <button data-kit="pick-equip-${key}">${say('Equip','立即装备')}</button>
-      <button data-kit="pick-keep-${key}">${say('Keep current','保留当前')}</button>
-      <button data-kit="pick-later-${key}">${say('Pack for later','存入背包')}</button>
+      <button class="ui-button primary" data-kit="pick-equip-${key}">${say('Equip','立即装备')}</button>
+      <button class="ui-button" data-kit="pick-keep-${key}">${say('Keep current','保留当前')}</button>
+      <button class="ui-button" data-kit="pick-later-${key}">${say('Pack for later','存入背包')}</button>
     </footer>`
 }

@@ -10,6 +10,7 @@ import { join } from './insight'
 import { townName } from './frontierText'
 import { siegeInteraction } from './siegeTargets'
 import { relations } from './citySigns'
+import { independentCity } from '../game/cityStates'
 
 type Readout = { title:string; note:string; radius:number }
 
@@ -40,7 +41,7 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
   const wild=town && !site?v.wilderness?.[town.wild]:undefined
   if(!site&&!wild)return
   const owner=(site??wild)!.owner, realms=j.realms
-  if(town?.city&&owner===-1){
+  if(owner===-1&&independentCity(town)){
     // Trading or paying a claim is not a pledge. Capture starts only
     // once this particular realm is at war with the city.
     if(relations(town,j)?.state!=='war')return
@@ -55,6 +56,7 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
   }
   const rule=flagRequirement(v,target)
   if(owner===0 && !rule)return
+  const occupation=town?.city&&town.orcs?say('Orc occupation','兽人占领'):''
   const guards=flag?.guards??wild?.guards??0
   const guarded=guards>0 || !!site?.guarded
   const clear=guards?say('Defeat guards ×','击败守军 ×')+guards:
@@ -73,10 +75,11 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
     const other=rule==='transfer'
     const here=h.hp>0 && dist2(h,town)<=PLEDGE_RADIUS**2
     const ready=j.ready && j.town===town.id
-    const title=say('Commander ','统帅 ')+Number(here)+'/1'
+    const title=join(occupation,say('Commander ','统帅 ')+Number(here)+'/1')
     const escort=town.culture==='orchard' && v.frontier!.wagons.some(w=>w.from===town.id && w.escort &&
       !w.escort.road && !w.escort.saved && !w.escort.lost)
-    const note=ready?other?say('F · Capture','F 夺取'):realms?say('F · Claim','F 占领'):say('F · Accept pledge','F 接受效忠'):
+    const note=ready?other?say('F · Capture','F 夺取'):occupation?say('F · Reclaim','F 收复'):
+      realms?say('F · Claim','F 占领'):say('F · Accept pledge','F 接受效忠'):
       other && guards?say('Drive defenders away ×','击退附近守军 ×')+guards:
       guarded?clear:
       flag?.unsafe?say('Drive hostiles away from the flag','击退旗帜周围的敌人'):
@@ -89,6 +92,9 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
   }
 
   const pulse=flag?.pressure
+  // Once conquered, a city follows ordinary settlement rules. The
+  // occupation report can arrive before any company reaches the square.
+  if(!pulse&&occupation)return {title:occupation,note:guarded?clear:say('Clear the square · Hold for 2s','清场后守旗 2 秒'),radius}
   if(!pulse)return
   const {here,need,enemy,resisted,commander,disputed}=pulse
   const seat=realms?.captain??0
@@ -107,7 +113,7 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
   // when a large column pours onto a flag that only needs a few troops.
   const count=label+here+(here>need?say(' (min '+need+')','（至少 '+need+'）'):'/'+need)
   const note=join(count,enemy>0&&!resisted&&!guarded&&!disputed&&!theirs&&say('Guards ','守军 ')+enemy,action)
-  return {title,note,radius}
+  return {title:join(occupation,title),note,radius}
 }
 
 // The same flag can require a personal pledge, an automatic military

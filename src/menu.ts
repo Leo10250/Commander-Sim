@@ -55,9 +55,9 @@ export type Setup = ArmySetting & {
 }
 
 export const btn = (action: string, word: Word, primary = false, disabled = false) =>
-  `<button type="button" data-act="${action}" class="btn ${primary ? 'gold' : ''}" ${disabled ? 'disabled' : ''}><span>${t(word)}</span></button>`
+  `<button type="button" data-act="${action}" class="btn ui-button${primary ? ' gold primary' : ''}" ${disabled ? 'disabled' : ''}><span>${t(word)}</span></button>`
 export const small = (act: string, glyph: Glyph, word: Word) =>
-  `<button type="button" data-act="${act}" class="utility" aria-label="${t(word)}" title="${t(word)}">${icon(glyph)}</button>`
+  `<button type="button" data-act="${act}" class="utility ui-button" aria-label="${t(word)}" title="${t(word)}">${icon(glyph)}</button>`
 
 export function toolbar(audio: boolean) {
   const full = !!document.fullscreenElement
@@ -84,7 +84,7 @@ export function title(campaign='',expedition='') {
 
 export function panel(heading: Word, contents: string, exit = 'home', style = '', seat?: Side) {
   const role = seat === undefined ? '' : `<span id="room-role">${seatBadge(seat)}${t(seat ? 'guest' : 'host')}</span>`
-  return `<section class="panel ${style}" aria-labelledby="panel-heading${role ? ' room-role' : ''}" role="dialog" aria-modal="true">
+  return `<section class="panel ui-sheet ${style}" aria-labelledby="panel-heading${role ? ' room-role' : ''}" role="dialog" aria-modal="true">
    <div class="head"><h2 id="panel-heading">${t(heading)}</h2>${role}${exit ? small(exit, 'x', 'close') : ''}</div>
    <div class="content">${contents}</div></section>`
 }
@@ -102,7 +102,7 @@ export function joiner(code: string) {
     `<p>${t('enter')}</p><form id="codeform" autocomplete="off">
     <input name="code" id="code" maxlength="12" placeholder="– – – – – –" value="${code}" aria-label="${t('roomCode')}" spellcheck="false" autocapitalize="characters" inputmode="text">
     <p id="invalid" role="alert" hidden>${t('invalid')}</p>
-    <button type="submit" class="btn gold"><span>${t('join')}</span></button></form>`,
+    <button type="submit" class="btn gold ui-button primary"><span>${t('join')}</span></button></form>`,
   )
 }
 
@@ -216,7 +216,7 @@ function kingdomRules(s: Setup) {
   const war = s.kingdoms === 'war'
   const legacy = s.host && s.canSeparate === false
   const rule = (id: string, label: string, checked: boolean, disabled = false) =>
-    `<button type="button" class="toggle" data-act="${id}" role="switch" aria-checked="${checked}"
+    `<button type="button" class="toggle ui-button" data-act="${id}" role="switch" aria-checked="${checked}"
       ${!s.host || legacy || disabled ? 'disabled' : ''}><b>${label}</b><i aria-hidden="true"></i></button>`
   const title = war ? say('Rival kingdoms · PvP', '两国交战 · 玩家对战') :
     separate ? say('Allied kingdoms', '两国结盟') : say('Found a nation together', '一起建立王国')
@@ -276,7 +276,7 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       ).join('')}<button type="button" data-act="size" data-n="growth" aria-pressed="${!!s.growth}">${t('growthTrial')}</button></div></fieldset>`
     : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.growth ? t('growthTrial') : s.size || t('duel')}</strong></div>`
   const go = s.resumeTick !== undefined && (s.host || !s.ready)
-    ? `<button type="button" class="btn gold" data-act="${s.host?'start':'ready'}" ${s.host&&(!joined||!s.ready)?'disabled':''}>
+    ? `<button type="button" class="btn gold ui-button primary" data-act="${s.host?'start':'ready'}" ${s.host&&(!joined||!s.ready)?'disabled':''}>
         <span>${s.host?say('Resume together','一起继续征程'):say('Accept hero 2','确认接手 2P')}</span></button>`
     : s.host
     ? btn('start', s.expedition ? 'explore' : 'start', true, !s.solo && (!joined || !s.ready))
@@ -297,19 +297,22 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       ? say('On the same Wi-Fi, open this address and choose Join room.', '连接同一局域网，打开此网址并选择「加入房间」。') +
         '<br><strong>' + location.origin + '</strong>'
       : hint
+    const compact = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 480px), (max-height: 699px)').matches
     const brief = `
       ${kingdomRules(s)}
       ${s.protectedSave?`<p class="status">${say('A different co-op save is protected. Use Save now in the game menu to replace it.',
         '本机已有另一场双人征程。新开局会暂停自动保存，可在游戏菜单中手动覆盖。')}</p>`:''}
-      <div class="coop-keys">
-        <div><kbd>F</kbd><span>${say('Talk, accept pledges and build.', '交谈、接受效忠和建造。')}</span></div>
-        <div><kbd>U</kbd><span>${say('Equip your own loot. Each chest rewards its finder.', '更换个人装备。谁开启宝箱，谁获得奖励。')}</span></div>
-        <div><kbd>M</kbd><span>${say('Explore the shared map.', '打开共享地图。')}</span></div>
-        <div><kbd>Tab</kbd><span>${say('Command your army. Time keeps moving in menus.', '指挥军队。打开菜单时世界仍在运转。')}</span></div>
-      </div>`
+      <details class="coop-guide" ${compact?'':'open'}>
+        <summary>${say('Controls', '操作提示')}<small>${say('Menus don’t pause play.', '菜单不会暂停游戏。')}</small></summary>
+        <div class="coop-keys">
+          <div><kbd class="ui-key">F</kbd><span>${say('Talk, accept pledges and build.', '交谈、接受效忠和建造。')}</span></div>
+          <div><kbd class="ui-key">U</kbd><span>${say('Equip your own loot. Each chest rewards its finder.', '更换个人装备。谁开启宝箱，谁获得奖励。')}</span></div>
+          <div><kbd class="ui-key">M</kbd><span>${say('Explore the shared map.', '打开共享地图。')}</span></div>
+          <div><kbd class="ui-key">Tab</kbd><span>${say('Command your army. Time keeps moving in menus.', '指挥军队。打开菜单时世界仍在运转。')}</span></div>
+        </div>
+      </details>`
     return panel('expedition', `<div class="room-side">
-      ${seatInfo}${brief}
-      ${toggle('auto', auto)}
+      <div class="coop-setup">${seatInfo}${brief}${toggle('auto', auto)}</div>
       <div class="go">${invite ? `<p class="status" role="status">${invite}</p>` : ''}${go}</div>
     </div>`, 'home', 'lobby coop-lobby')
   }
@@ -344,7 +347,7 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
 }
 
 export function guide() {
-  const item = (label: string, key: Word) => `<div><dt><kbd>${label}</kbd></dt><dd>${t(key)}</dd></div>`
+  const item = (label: string, key: Word) => `<div><dt><kbd class="ui-key">${label}</kbd></dt><dd>${t(key)}</dd></div>`
   const row = (label: string, words: Word[]) =>
     `<article><h3>${label}</h3>${words.map((w) => `<p>${t(w)}</p>`).join('')}</article>`
   const entry = (image: string, label: string, short: string) =>
@@ -446,19 +449,40 @@ export function readGuide(button: HTMLButtonElement) {
   root.querySelector('.manual-body')?.scrollTo(0, 0)
 }
 
-export function pause(solo: boolean, settings: Settings, host: boolean, campaign='',towns=false, recent?: { fps:number; updates:number; ping:number }, seat?: Side) {
+function liveRelations(mode:NonNullable<ArmySetting['kingdoms']>,host:boolean) {
+  const war=mode==='war'
+  const title=say('Friendly fire','友军伤害')+' · '+(war?say('At war','交战中'):say('Allied','已结盟'))
+  const hint=host?(war?say('Turn off to stop attacks and town takeovers now.','关闭后立即停战，双方不能互伤或夺城。'):
+    say('Turn on to fight each other and take towns.','开启后可互相攻击，夺取对方的城镇。')):
+    (war?say('The host allows combat and town takeovers.','双方可互伤、夺城。仅房主能关闭。'):
+      say('Only the host can allow combat and town takeovers.','双方不能互伤或夺城。仅房主能开启。'))
+  return `<button type="button" class="toggle live-relations ui-button" data-act="friendlyFire" role="switch" aria-live="polite"
+    aria-checked="${war}" ${host?'':'disabled'}><span><b>${title}</b><small>${hint}</small></span><i aria-hidden="true"></i></button>`
+}
+
+export function confirmWar() {
+  return panel('menu',`<strong class="war-title">${say('Allow friendly fire?','开启友军伤害？')}</strong>
+    <p>${say('Both kingdoms can attack each other in the world and on expeditions. You can take each other’s towns. Allied visits stop until you make peace.',
+      '双方在主世界和远征中都能互相攻击，也能夺取对方的城镇。停战前无法拜访盟友。')}</p>
+    <button type="button" class="btn ui-button" data-act="confirmWar"><span>${say('Start war','确认开战')}</span></button>
+    ${btn('cancel','cancel',true)}`,'cancel','war-review',0)
+}
+
+export function pause(solo: boolean, settings: Settings, host: boolean, campaign='',towns=false, recent?: { fps:number; updates:number; ping:number }, seat?: Side, kingdoms?:ArmySetting['kingdoms']) {
   const source = host ? say('Local updates', '本地更新') : say('Network updates', '网络更新')
   const play = recent ? `<br><small class="play-rates">${say('Render', '画面')} ${recent.fps} FPS · ${source} ${recent.updates}${say('/s', ' 次/秒')}${recent.ping ? ' · ' + say('Ping', '延迟') + ' ' + recent.ping + ' ' + t('ms') : ''}</small>` : ''
   const links = btn('help', 'controls') + (host ? btn('change', solo ? 'changeSize' : 'backToLobby') : '')
   return panel(
     solo ? 'paused' : 'menu',
     `${solo ? '' : `<p class="status">${t('unpaused')}${play}</p>`}
+   ${!solo&&kingdoms?liveRelations(kingdoms,host):''}
+   ${btn('resume', 'resume', true)}${campaign}
+   ${seat===1?`<p class="status">${say(
+     'The host saves both heroes. Next time, join the new room they share with you.',
+     '双方进度由房主保存。下次请加入房主分享的新房间。')}</p>`:''}
    ${toggle('auto', settings.auto)}${towns?toggle('quietField',settings.quietField):''}${toggle('reduced', settings.reduced)}
    <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
    <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
-   ${btn('resume', 'resume', true)}${campaign}${seat===1?`<p class="status">${say(
-     'The host saves both heroes. Next time, join the new room they share with you.',
-     '双方进度由房主保存。下次请加入房主分享的新房间。')}</p>`:''}
    ${!solo&&campaign?`<div class="expedition-links">${links}</div>`:links}
    <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,
     'resume',

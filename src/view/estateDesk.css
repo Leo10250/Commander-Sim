@@ -1,47 +1,47 @@
 /* A stable sheet keeps the primary action in reach as the selection changes.
    Long lists scroll independently of the confirmation row. */
 #field-orders #road-modal .town-desk {
-  --surface:#1e2d40;--active:#233f4b;--accent:#95efda;--quiet:#afc1d7;
+  --surface:var(--tile);--accent:var(--active-ink);--quiet:var(--soft);
   font:500 clamp(14px,min(1.12vw,1.97vh),17px)/1.4 var(--ui);
   width:min(100%,1080px);height:min(760px,94dvh);max-height:100%;min-height:0;
-  padding:1.05em 1.25em .8em;gap:.75em;background:#121e2e;
-  border:1px solid #ffffff20;border-radius:20px;box-shadow:0 22px 76px #03091880;
+  padding:1.05em 1.25em .8em;gap:.75em;background:var(--sheet);
+  border:1px solid var(--hairline);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow);
   overflow:hidden;grid-template-columns:minmax(0,1fr)
 }
 #road-modal:has(.town-desk) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);background:#040d1d96}
-#road-modal .town-desk h2 {color:#f1f6ff;font-weight:700;font-size:1.5em}
+#road-modal .town-desk h2 {color:#f1f6ff;font-weight:700;font-size:1.5em;text-shadow:none}
 #road-modal .town-desk h2 svg {display:none}
 #field-orders #road-modal .town-desk button {
-  border:1px solid transparent;border-radius:10px;background:var(--surface);font-weight:580;
+  border:1px solid transparent;border-radius:var(--button-radius);background:var(--surface);font-weight:580;
   min-height:2.6em;box-shadow:none;line-height:1.32;white-space:normal;text-shadow:none
 }
-#field-orders #road-modal .town-desk button:hover {background:#30455e;filter:none}
+#field-orders #road-modal .town-desk button:where(:enabled):hover {background:var(--hover-tile);filter:none}
 #field-orders #road-modal .town-desk button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
-#field-orders #road-modal .town-desk button[aria-pressed=true] {border-color:#74d6c0;background:var(--active);color:var(--accent)}
+#field-orders #road-modal .town-desk button[aria-pressed=true] {border-color:var(--active-line);background:var(--active);color:var(--accent)}
 #field-orders #road-modal .town-desk kbd {
   border:0;background:#101d2c80;color:#bccfe3;box-shadow:none;padding:.16em .35em;
-  font:600 .82em var(--ui);border-radius:5px;min-width:1.6em;text-align:center
+  font:600 .82em var(--ui);border-radius:var(--key-radius);min-width:1.6em;text-align:center
 }
-#field-orders #road-modal .town-desk [data-desk=confirm] {background:#ffcd75;color:#1d232d;padding:.6em 1.08em;font-weight:700}
-#field-orders #road-modal .town-desk [data-desk=confirm]:hover {background:#ffda96}
+#field-orders #road-modal .town-desk [data-desk=confirm] {background:var(--warm);color:#1d232d;padding:.6em 1.08em;font-weight:700}
+#field-orders #road-modal .town-desk [data-desk=confirm]:enabled:hover {background:#ffda96}
 #field-orders #road-modal .town-desk [data-desk=confirm] kbd {color:#533600;background:#44290915}
 #field-orders #road-modal .town-layout {grid-template-columns:minmax(140px,20%) minmax(0,1fr);gap:1.12em}
 .town-layout :is(article,aside,nav) {overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#61768d transparent}
-#road-modal .town-layout aside {background:none;padding:0 1.1em 0 0;border-right:1px solid #ffffff19}
+#road-modal .town-layout aside {background:none;padding:0 1.1em 0 0;border-right:1px solid var(--hairline)}
 #road-modal .town-layout aside>strong {display:none}
 #field-orders #road-modal .town-layout aside [data-town] {padding:.82em .9em;gap:.25em}
 #field-orders #road-modal .town-layout aside [data-town]:not([aria-pressed=true],:hover) {background:transparent}
 #field-orders #road-modal .town-layout aside [data-town] span {gap:.3em}
-.town-desk .town-produce {font-size:.93em;color:#d1dfef;padding:.9em .35em;border-color:#ffffff1c}
+.town-desk .town-produce {font-size:.93em;color:#d1dfef;padding:.9em .35em;border-color:var(--hairline)}
 .town-desk .town-produce small,.town-desk .town-heading span,.town-desk .town-stock b {font-weight:500;color:var(--quiet)}
 .town-desk .town-heading {gap:.3em;font-size:.97em}
 .town-desk .town-heading strong {font-weight:650;color:#f3f8ff}
 .town-desk .town-stock {font-weight:550;gap:.15em .95em;padding:0;background:none;font-variant-numeric:tabular-nums}
 .town-desk .town-layout article {gap:.64em;padding-right:.2em}
-.town-desk .town-layout article>nav {flex-wrap:nowrap;gap:.18em;background:#0b1524;padding:.22em;border-radius:11px}
-#field-orders #road-modal .town-desk article>nav button {font-size:.95em;padding:.4em .18em;gap:.32em;white-space:nowrap;background:transparent;border:0;color:#afc2d7}
-#field-orders #road-modal .town-desk article>nav button:hover {color:#fff}
-#field-orders #road-modal .town-desk article>nav button[aria-pressed=true] {color:#fff;background:#30445c;border-radius:8px}
+.town-desk .town-layout article>nav {flex-wrap:nowrap;gap:.18em;background:#0b1524;padding:.22em;border-radius:var(--tile-radius)}
+#field-orders #road-modal .town-desk article>nav button {font-size:.95em;padding:.4em .18em;gap:.32em;white-space:nowrap;background:transparent;border:0;color:var(--soft)}
+#field-orders #road-modal .town-desk article>nav button:hover {color:#fff;background:var(--hover-tile)}
+#field-orders #road-modal .town-desk article>nav button[aria-pressed=true] {color:var(--active-ink);background:var(--active)}
 #field-orders #road-modal .town-desk .town-plans {gap:.7em;flex:none}
 #field-orders #road-modal .town-desk [data-plan] {font-size:1.02em;padding:.7em .8em;gap:.8em}
 #field-orders #road-modal .town-desk [data-plan] span {gap:.4em}
@@ -67,8 +67,8 @@
 .town-desk .farm-page .town-plans:has(.estate-icon) {grid-template-columns:repeat(2,minmax(0,1fr))}
 #field-orders #road-modal .town-desk .farm-page [data-plan]:has(.estate-icon) {grid-template-columns:2.1em minmax(0,1fr);position:relative;padding-right:1.55em}
 #field-orders #road-modal .town-desk .farm-page [data-plan]:has(.estate-icon) kbd {position:absolute;right:.5em;top:.5em}
-.town-desk .town-preview {flex:none;border:0;border-radius:12px;padding:.65em .9em;background:#0c1828;display:flex;gap:1em}
-.town-preview .town-site {border:0;border-radius:8px}
+.town-desk .town-preview {flex:none;border:0;border-radius:var(--tile-radius);padding:.65em .9em;background:#0c1828;display:flex;gap:1em}
+.town-preview .town-site {border:0;border-radius:var(--button-radius)}
 .town-preview :is(.town-info,.town-location) {font-size:.96em;color:#d8e7f9;font-weight:500;line-height:1.45}
 .town-preview .town-location {color:var(--accent)}
 .town-desk .town-preview:has(.town-site[hidden]):has(.town-info:empty) {display:none}
@@ -76,9 +76,9 @@
 .works-choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18em,100%),1fr));gap:.65em}
 #field-orders #road-modal .town-desk [data-branch],.town-desk .works-current {
   display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:.5em;align-items:center;
-  position:relative;text-align:left;padding:.5em .7em;border-radius:10px;background:var(--surface)
+  position:relative;text-align:left;padding:.5em .7em;border-radius:var(--tile-radius);background:var(--surface)
 }
-#field-orders #road-modal .town-desk [data-branch]:hover {background:#284054}
+#field-orders #road-modal .town-desk [data-branch]:hover {background:var(--hover-tile)}
 #field-orders #road-modal .town-desk [data-branch][aria-pressed=true] {background:var(--active)}
 #field-orders #road-modal .town-desk [data-branch] kbd {position:absolute;top:.5em;right:.5em}
 #road-modal .town-preview img[data-sprite] {width:100%;height:5.2em;object-fit:contain;image-rendering:pixelated}
@@ -98,7 +98,7 @@
 }
 @media(max-width:760px) {
   #road-modal:has(.town-desk) {padding:8px}
-  #field-orders #road-modal .town-desk {padding:1em;gap:.75em;border-radius:15px;height:min(750px,100%)}
+  #field-orders #road-modal .town-desk {padding:1em;gap:.75em;height:min(750px,100%)}
   #field-orders #road-modal .town-layout {grid-template-columns:minmax(0,1fr);gap:.8em}
   #road-modal .town-layout aside {padding:0;border:none;gap:.3em}
   #road-modal .town-layout article {padding:0;gap:.7em}
@@ -138,12 +138,12 @@
 #field-orders #road-modal .town-desk .farm-page [data-plan]:has([data-sprite]) em {grid-column:1/-1}
 #field-orders #road-modal .town-desk [data-branch] strong {padding-inline-end:1.35em}
 .town-desk .town-need,.town-desk .ledger-trip {display:flex;align-items:center;gap:.35em;flex-wrap:wrap}
-.town-desk .town-need {border-radius:10px;background:#0b1524;padding:.2em}
+.town-desk .town-need {border-radius:var(--tile-radius);background:#0b1524;padding:.2em}
 .town-desk .ledger-trip,.town-desk .crew-wait,.town-need .material-hint {color:var(--quiet);font-size:.92em}
 .town-desk .crew-wait,.town-need .material-hint {padding-inline:.5em}
 #field-orders #road-modal .town-desk .town-need [data-need] {background:transparent;color:#ffcf8a}
 #field-orders #road-modal .town-desk .town-links button {padding-inline:.75em}
-#field-orders #road-modal .town-desk [data-dispatch] {background:#23474b;color:var(--accent);font-weight:650}
+#field-orders #road-modal .town-desk [data-dispatch] {background:var(--active);color:var(--accent);font-weight:650}
 #field-orders #road-modal .town-desk [data-dispatch]:hover {background:#30585c}
 #field-orders #road-modal .town-desk footer:has(.town-need) {flex-wrap:wrap;gap:.45em}
 #field-orders #road-modal .town-desk footer:has(.town-need) .town-links {margin-right:auto}
@@ -197,6 +197,9 @@
 }
 @media(max-width:480px) {
   #field-orders #road-modal .town-desk {padding:.75em;gap:.45em}
+  #field-orders #road-modal .town-desk footer:has([data-queue=add]) .town-links {flex:0 1 auto}
+  #field-orders #road-modal .town-desk footer:has([data-queue=add]) button {padding-inline:.6em}
+  #field-orders #road-modal .town-desk footer:has([data-queue=add]) [data-desk=confirm] {font-size:1.04em;text-wrap:balance}
   #field-orders #road-modal .town-desk .town-stock {gap:.12em .72em}
   #field-orders #road-modal .town-desk .town-layout article>nav {grid-template-columns:repeat(4,minmax(0,1fr))}
   #field-orders #road-modal .town-desk .town-layout article>nav button {min-height:2.55em;padding-inline:.15em}

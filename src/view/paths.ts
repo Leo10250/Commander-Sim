@@ -180,17 +180,17 @@ export class Paths {
     host.insertAdjacentHTML('beforeend',`
       <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
-        <article>
+        <article class="ui-sheet">
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
-            <button id="paths-export" type="button" title="${say('Download a local JSON file for debugging','下载本地 JSON 文件，用于排查问题')}">${say('Export log','导出日志')}</button>
-            <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button>
-            <nav aria-label="${say('Journal pages','日志页面')}">
-              ${tabs().map(([page,id,key,name])=>`<button id="${id}-key" data-page="${page}" aria-keyshortcuts="${key}" hidden>${name} <kbd>${key}</kbd></button>`).join('')}
+            <button class="ui-button" id="paths-export" type="button" title="${say('Download a local JSON file for debugging','下载本地 JSON 文件，用于排查问题')}">${say('Export log','导出日志')}</button>
+            <button class="ui-button" id="paths-close">${say('Resume','继续')} <kbd class="ui-key">P</kbd></button>
+            <nav class="ui-group" aria-label="${say('Journal pages','日志页面')}">
+              ${tabs().map(([page,id,key,name])=>`<button class="ui-button" id="${id}-key" data-page="${page}" aria-keyshortcuts="${key}" hidden>${name} <kbd class="ui-key">${key}</kbd></button>`).join('')}
             </nav>
             <output hidden role="status"></output>
           </header>
           <div class="paths-body">
-            <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
+            <div class="paths-map ui-card"><canvas width="620" height="548"></canvas><div></div></div>
             <section></section>
             <div class="legion-record" hidden></div>
           </div>
@@ -587,6 +587,7 @@ export class Paths {
       button.hidden=!available[id]
       button.setAttribute('aria-pressed',String(to===id))
     }
+    this.book.querySelector('header nav')!.setAttribute('data-pages',String(Object.values(available).filter(Boolean).length))
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
     page.hidden=!this.record
     this.book.classList.toggle('company-page',!!this.record)

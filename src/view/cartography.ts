@@ -14,7 +14,7 @@ import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
 import { BANK, FROST, PIERS, fortification, hasCamp, producer } from '../game/map'
 import { onRoad } from '../game/ironConvoy'
-import { cityAlert, cityStatus, knownTown } from './citySigns'
+import { cityAlert, knownTown } from './citySigns'
 import { raidSites } from '../game/captainRaid'
 import type { RivalSource } from '../game/rivalEconomy'
 import {
@@ -34,7 +34,7 @@ import { edgeOf, solid } from '../game/rampart'
 import { type RouteChoice } from '../game/routes'
 import { t } from '../i18n'
 import { fieldName } from './expedition'
-import { councilTown, otherSiteColor, otherTown, townName } from './frontierText'
+import { councilTown, otherSiteColor, otherTown, townName, townOwner } from './frontierText'
 import { targetCorners } from './targetMarks'
 import { crownPin, squadSeat } from './standards'
 import { flagKey, playerPennant } from './townFlags'
@@ -755,7 +755,7 @@ export class CampaignMap {
       const pos=this.xy(point)
       this.labels.push({x:pos.x-42,y:pos.y-(pos.y+42<h?20:42),w:84,h:62})
     }
-    const label = selected ? townName(selected)+(selected.city&&selected.owner===-1?' · '+cityStatus(selected,v.journey):'') :
+    const label = selected ? townName(selected)+(selected.city&&selected.owner===-1?' · '+townOwner(selected,v.journey):'') :
       wild>=0 ? rankedName(places[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
@@ -780,7 +780,7 @@ export class CampaignMap {
     for(const town of v.frontier?.towns??[]){
       if(!town.city||town===selected||town===seat||!knownTown(f,town,s))continue
       const status=cityAlert(town,v.journey)
-      const name=townName(town)+(status?' · '+cityStatus(town,v.journey):'')
+      const name=townName(town)+(status||town.orcs?' · '+townOwner(town,v.journey):'')
       this.label(town,name,chartTownColor(f,town),20,'pin',cityAnchor(f,town,w,h))
     }
     for(const mark of assignments)if(mark!==assignment)

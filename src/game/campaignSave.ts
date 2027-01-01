@@ -83,17 +83,22 @@ export class CampaignSave {
   async write(client:ClientMemory,scope:SaveScope='solo'){
     const g=this.battle
     if(!g.soloGrowth||!g.basin?.journey?.opening||g.outcome!==null)throw new Error('Campaign ended')
-    if(!canSave(this.scenario,this.trial,scope)||g.basin.borderlands!==this.scenario.borderlands||
-      (scope==='expedition'?!expeditionMatches(g,this.scenario):!!g.partner))
+    // Diplomacy can change after the opening, but the two separate realms
+    // cannot become a shared kingdom. Capture the rule for this tick without
+    // mutating the seed configuration or relaxing agreement checks on load.
+    const scenario=this.scenario.kingdoms&&g.kingdoms&&this.scenario.kingdoms!==g.kingdoms
+      ? {...this.scenario,kingdoms:g.kingdoms}:this.scenario
+    if(!canSave(scenario,this.trial,scope)||g.basin.borderlands!==scenario.borderlands||
+      (scope==='expedition'?!expeditionMatches(g,scenario):!!g.partner))
       throw new Error('Wrong campaign mode')
     Object.assign(this.root.globals,campaignGlobals())
     this.root.client=client
     // Freeze one complete tick before yielding to the next worker turn.
     let graph:Graph
     try{graph=this.graph.capture(this.root)}finally{delete this.root.client}
-    const version=this.scenario.borderlands?borderlandsVersion:originalVersion
-    const data:File={version,scenario:this.scenario,round:g.round,trial:this.trial,tick:g.tick,expandedTowns:true,
-      expedition:this.scenario.expedition,graph}
+    const version=scenario.borderlands?borderlandsVersion:originalVersion
+    const data:File={version,scenario,round:g.round,trial:this.trial,tick:g.tick,expandedTowns:true,
+      expedition:scenario.expedition,graph}
     const bytes=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
     return new Response(bytes).arrayBuffer()
   }

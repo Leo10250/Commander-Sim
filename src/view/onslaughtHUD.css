@@ -1,9 +1,7 @@
 #hud:has(#onslaught) :is(#paths-key,#local-updates,#road-note,#road-goal,#road-log,#road-receipt,.world-panel .global){display:none!important}
 #onslaught{
   position:absolute;top:var(--gap);left:var(--gap);pointer-events:auto;
-  background:#101c31f5;color:#fff4ce;border:2px solid #52617b;
-  border-top-color:#ffd17b;box-shadow:0 0 0 2px #151628,0 4px 0 2px #10102485;
-  padding:9px 11px 11px;width:246px;font-size:14px;font-weight:700;text-align:left;
+  padding:9px 11px 11px;width:246px;font-size:14px;font-weight:600;text-align:left;
   font-variant-numeric:tabular-nums
 }
 #onslaught header,#onslaught div,#onslaught nav,#onslaught footer{display:flex;align-items:center;gap:5px;justify-content:space-between}
@@ -15,13 +13,10 @@
 #onslaught strong{color:#80caff}
 #onslaught em,#onslaught strong:last-child{color:#7af8cb;font-style:normal}
 #onslaught[data-danger=true] em,#onslaught strong:first-child{color:#ff9875}
-#field-orders #onslaught button{
-  flex:auto;min-width:0;min-height:28px;padding:3px 6px;border-radius:0;
-  font-size:14px;font-weight:800;background:#243554;border:1px solid #536889;
-  box-shadow:0 2px #090f22;color:#f1f5ff;cursor:pointer
+#field-orders #onslaught .ui-button {
+  flex:auto;min-width:0;min-height:30px;padding:3px 5px;border-radius:8px;
+  font-size:13px;font-weight:600;cursor:pointer
 }
-#field-orders #onslaught button:hover{border-color:#ffe896;background:#384f74}
-#field-orders #onslaught button[aria-pressed=true]{background:#ffcd74;color:#171833;text-shadow:none}
 @media(max-width:900px),(max-height:620px){
   #onslaught{transform:scale(.8);transform-origin:top left}
 }

@@ -1,7 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Dead } from './afterlife'
-import { cityEnemy, cityRelation } from './cityStates'
+import { cityEnemy, cityRelation, independentCity } from './cityStates'
 import { TYPES, type Mob, type Structure } from './content'
 import type { FrontierTown } from './frontier'
 import { kingdomOf } from './kingdomCombat'
@@ -43,7 +43,7 @@ export function hostileCreatures(b:Basin,s:Side,captain=b.game.seatId){
 }
 
 export function cityGuardCount(b:Basin,t:FrontierTown){
-  if(!t.city||t.owner!==-1)return 0
+  if(!independentCity(t))return 0
   return t.city.watch?roster(b,t).filter(inside).length:t.city.guards??strength(t)
 }
 
@@ -103,7 +103,7 @@ export function disbandWatch(b:Basin,t:FrontierTown){
   const city=t.city
   if(!city)return
   const men=roster(b,t)
-  if(t.owner!==-1){
+  if(!independentCity(t)){
     for(const m of men)b.wild.retireRoamer(m)
     delete city.watch
     city.guards=0
@@ -201,7 +201,7 @@ function expedition(b:Basin,t:FrontierTown,raid:CityRaid,men:Mob[],foes:Opponent
 
 export function advanceCityWatch(b:Basin,t:FrontierTown){
   const city=t.city
-  if(!city||t.owner!==-1)return
+  if(!city||!independentCity(t))return
   if(!city.watch)enlist(b,t)
   const v=city.watch!,now=b.game.tick
   if(v.stepped===now)return

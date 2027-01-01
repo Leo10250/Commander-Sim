@@ -4,7 +4,32 @@
   --active:#214849;--active-ink:#a8f4df;--active-line:#72ceb7;
   --ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   --sheet:#101d30;--tile:#20324a;--warm:#ffcd75;--soft:#b7c8dd;
+  --sheet-radius:18px;--tile-radius:12px;--button-radius:10px;--key-radius:5px;
+  --sheet-shadow:0 22px 76px #03091880;--hairline:#ffffff20;
+  --hud-bg:#102033ea;--hud-shadow:0 2px 8px #04102330;--hover-tile:#30455e;
 }
+/* Shared surfaces. Layout, density and data bindings belong to the caller. */
+.ui-sheet,.ui-card,.ui-button,.ui-key,.ui-group {
+  font-family:var(--ui);letter-spacing:normal;text-shadow:none;clip-path:none;
+}
+.ui-sheet,.ui-card {
+  color:#f1f6ff;border:1px solid var(--hairline);background:var(--sheet);
+  border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)
+}
+.ui-card {border-radius:var(--tile-radius);background:var(--hud-bg);box-shadow:var(--hud-shadow)}
+.ui-group {display:flex;align-items:stretch;gap:5px}
+.ui-button {
+  background:var(--tile);color:#f0f5ff;border:1px solid transparent;
+  box-shadow:none;border-radius:var(--button-radius);font-weight:600
+}
+.ui-button:is(:hover,:focus-visible):not(:disabled) {background:var(--hover-tile);filter:none}
+.ui-button:focus-visible {outline:2px solid var(--active-ink);outline-offset:-2px}
+.ui-button:is([aria-pressed=true],[aria-current=true]) {
+  background:var(--active);color:var(--active-ink);border-color:var(--active-line)
+}
+.ui-button.primary {color:#192336;background:var(--warm);font-weight:700}
+.ui-key {font:600 .83em var(--ui);background:#101d2c80;border:0;box-shadow:none;border-radius:var(--key-radius);color:#c5d3e5}
+.ui-button.primary .ui-key {color:#533600;background:#44290915}
 #title,#tools,#veil :is(.lobby,.head,.btn,.utility),#hud.adventuring #field-orders {font-family:var(--ui)}
 #landscape::before {background:linear-gradient(90deg,#031329de,#03132985 30%,#081b3c0a 63%)}
 #title {padding:0 0 0 clamp(24px,9vw,220px)}
@@ -41,7 +66,7 @@
 #title .help {text-shadow:none;color:#deebfa;font-weight:520;font-size:clamp(14px,1.09vw,17px);min-height:44px;margin:0;padding-inline:.55em;gap:.55em}
 #title .help .ico {color:inherit}
 #app #veil {background:#030d1e94}
-#veil .panel {background:var(--sheet);border:1px solid #ffffff1f;border-radius:18px;box-shadow:0 22px 76px #03091880}
+#veil .panel {background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)}
 #veil .panel .head {background:transparent;justify-content:flex-start;border-bottom:1px solid #ffffff15;padding:0 66px 0 1.5rem}
 #veil .panel .head h2 {color:#f2f6fc;font-weight:700;font-size:clamp(19px,1.55vw,26px)}
 #veil .lobby .content :is(.armory,.brief,.plan-note) {border:0;box-shadow:none;border-radius:12px;background:#1a2c42}
@@ -177,13 +202,13 @@
 /* Live combat has one neutral surface. Keep the original warnings, skill
    colours and hit indicators, including their reduced-motion variants. */
 #app #hud.adventuring {
-  --panel:#102033ea;--button:#203349;--edge:#ffffff21;
-  --raised:0 2px 8px #04102330;--steel:var(--button);--fire:var(--warm)
+  --panel:var(--hud-bg);--button:var(--tile);--edge:var(--hairline);
+  --raised:var(--hud-shadow);--steel:var(--button);--fire:var(--warm)
 }
-#app #hud.adventuring #field-orders {--raised:0 2px 8px #04102330}
+#app #hud.adventuring #field-orders {--raised:var(--hud-shadow)}
 #app #hud.adventuring :is(.era-panel,.world-time,.orders,.mini,.fighter,#road-log),
 #app #hud.adventuring #field-orders :is(#command-key,#realm-key,#paths-key,#road-note:not(.urgent),#road-goal:not(.invasion,.urgent)) {
-  border:1px solid var(--edge);background:var(--panel);box-shadow:var(--raised);border-radius:12px;
+  border:1px solid var(--edge);background:var(--panel);box-shadow:var(--raised);border-radius:var(--tile-radius);
   text-shadow:none
 }
 #app #hud.adventuring :is(.mini canvas,.fighter .meter,.progress-meter) {border-radius:5px;box-shadow:none}
@@ -218,10 +243,6 @@
   border:0;box-shadow:none;border-radius:5px;text-shadow:none
 }
 #app #hud.adventuring #field-orders :is(#realm-key,#command-key,#paths-key,#road-use):hover {background:#2a425a}
-#field-orders #road-modal>section:not(.town-desk,.council) {border-radius:17px;border:1px solid #ffffff21;background:var(--sheet);text-shadow:none}
-#field-orders #road-modal>section:not(.town-desk,.council) button {border-radius:9px}
-#field-orders #road-modal>section:not(.town-desk,.council) [data-option]:not([aria-pressed=true]) {border-color:transparent;background:#1a2d46}
-#field-orders #road-modal>section:not(.town-desk,.council) [data-option][aria-pressed=true] {border-color:#74d6c0;background:#233f4b;color:#aaf6e4}
 /* Combat actions stay identifiable even when the pointer is on the map.
    Allow longer names to use a second line inside the same hit target. */
 #app #hud .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) {
@@ -278,11 +299,6 @@
   outline:2px solid #a0f7e7
 }
 #app #hud.adventuring #field-orders #command-key::before {display:none}
-#app #hud.adventuring .orders #force-live button {box-shadow:none;border-radius:7px}
-#app #hud.adventuring .orders #force-live button:not([aria-pressed=true],[aria-expanded=true],:hover) {
-  background:var(--button);border-color:transparent
-}
-#app #hud.adventuring .orders #force-live b {border-radius:5px}
 #app #hud.adventuring.alone .mini {grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* A key cap alone gives touch players no indication of its action. */

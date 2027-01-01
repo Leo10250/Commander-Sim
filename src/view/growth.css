@@ -2,12 +2,9 @@
 .lobby .segments { grid-template-columns: repeat(4, minmax(40px, 1fr)) minmax(96px, 1.8fr) }
 .lobby .segments [data-n=growth] { font-size: 16px }
 .lobby .segments [data-n=growth][aria-pressed=false] {
-  --fill: #154457;
-  --edge: #77beb8;
-  --base: #0c2b3d;
-  color: #b1ffdf;
+  color:var(--active-ink);
 }
-.lobby .growth-rule b { display: block; color: #a7f6d3 }
+.lobby .growth-rule b { display:block;color:var(--active-ink) }
 @media (max-width: 400px) {
   .lobby .segments { grid-template-columns: repeat(4, 1fr) }
   .lobby .segments [data-n=growth] { grid-column: 1 / -1 }
@@ -44,38 +41,48 @@
 
 /* The two processes have separate headings, clocks and destinations. */
 #hud .development #supply-info:has(.growth-title) {
-  gap: .27em;
-  font-variant-numeric: tabular-nums;
+  gap:.35em;
+  background:var(--sheet);
+  border:1px solid var(--hairline);
+  border-radius:var(--sheet-radius);
+  box-shadow:var(--hud-shadow);
+  font:500 1em/1.34 var(--ui);
+  text-shadow:none;
+  font-variant-numeric:tabular-nums;
   scrollbar-width: thin;
 }
 #hud #supply-info .growth-title {
-  background: #102236;
+  background:var(--sheet);
+  border-color:var(--hairline);
+  color:#eef5ff;
   position: sticky;
   top: -.8em;
   z-index: 1;
 }
 #hud #supply-info .halt { color: #ffc19d; border: none; padding: 0 }
 #hud #supply-info :is(.first-arrivals, .replacements) {
-  padding: .24em .37em;
-  margin-top: .07em;
-  border-left: 3px solid;
-  border-bottom: none;
-  font-weight: 800;
+  padding: .42em .64em;
+  margin-top: .1em;
+  border-radius: var(--button-radius);
+  border: none;
+  font-weight: 650;
   font-size: 1em;
 }
 #hud #supply-info :is(.first-arrivals, .replacements) span { text-align: right }
-#hud #supply-info .first-arrivals { background: #153d42; color: #9cf7cf }
-#hud #supply-info .replacements { background: #203b56; color: #a5dcff }
+#hud #supply-info .first-arrivals {background:var(--active);color:var(--active-ink)}
+#hud #supply-info .replacements {background:var(--tile);color:#a5dcff}
+#hud #supply-info:has(.growth-title) p {color:var(--soft);border-color:var(--hairline)}
+#hud #supply-info:has(.growth-title) .stock {border-radius:var(--key-radius);overflow:hidden}
 
 /* Keep the end-of-round calculation above the timeline and rematch. */
 .growth-recap { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
 .growth-recap :is(td, th) { text-align: right; padding: .09em 0 }
-.growth-recap thead { color: #bad0de; border-bottom: 1px solid #36536b }
-.growth-recap th:first-child { text-align: left; color: #ffda88 }
+.growth-recap thead {color:var(--soft);border-bottom:1px solid var(--hairline)}
+.growth-recap th:first-child {text-align:left;color:var(--warm)}
 .growth-recap td:nth-child(3) { color: #a1f1d2 }
 .growth-recap td:nth-child(4) { color: #9bd8ff }
 .growth-recap td:nth-child(5) { color: #ffb69e }
-.growth-recap td:last-child { color: #fff5d6; font-weight: 800 }
+.growth-recap td:last-child { color: #fff5d6; font-weight: 650 }
 @media (max-width: 520px) {
   .growth-recap {
     display: grid;

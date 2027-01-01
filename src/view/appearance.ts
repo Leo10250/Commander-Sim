@@ -85,9 +85,10 @@ export function editLook(invite: string, expedition: boolean, initial: number, c
         ${colors ? `<i style="background:${colors[i]}"></i>` : name}</label>`).join('')}</div></fieldset>`
   }
   editor.id = 'appearance'
+  editor.className = 'ui-sheet'
   editor.setAttribute('aria-labelledby', 'appearance-title')
   editor.innerHTML = `<header><h2 id="appearance-title">${expedition ? seatBadge(invite ? 1 : 0) : ''}${say('Appearance', '角色外观')}</h2>
-    <button type="button">${say('Done', '完成')}</button></header>
+    <button type="button" class="ui-button primary">${say('Done', '完成')}</button></header>
     <div class="look-layout">
       <div class="look-preview">${figure(initial)}</div>
       <div class="look-options">${(Object.keys(options) as LookKey[]).map(group).join('')}</div>

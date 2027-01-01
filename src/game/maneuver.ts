@@ -1,4 +1,5 @@
 import { travelFactor } from './atlas'
+import { approachRate, commanderClearance, movementLimit, rearGuard, rearStation, troopSpeed } from './troopMovement'
 import { enemyKingdom, enemySummons, isSummon, rivalBuilding } from './kingdomCombat'
 import { cityHostiles } from './cityWatch'
 import { flyWithCompany } from './aerie'
@@ -6,7 +7,8 @@ import { breachGoal, breachTarget, campaignAssaults, captainFocus, flagDefenses,
 import { ramPower, roleRadius, steerTank } from './weapons'
 import { HOME_RADIUS, guardPost, homeAlarm } from './homeGuard'
 import { hornInterval } from './skillRules'
-import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
+import { attend,guardPulse,followThrough } from './specialists'
+import { aimedAttack, attackSeconds, canEngage, contactPower, pursuitRange, raider, siegeAttack, targetWeight, windupSeconds } from './troopCombat'
 import { majorIntent } from './majors'
 import { rotationGoal } from './rotation'
 import { marshalStation } from './marshal'
@@ -63,13 +65,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, at: Vec, short=fa
   const damage = spec.damage * b.arms.attack(u) * (technique === 'savage' && u.hp < spec.hp * 0.7 ? 1.28 : 1)
   const glow = technique === 'arcane'
   const kind = spec.attack
-  const big =
-    kind === 'charge' ||
-    kind === 'beam' ||
-    kind === 'dive' ||
-    kind === 'shell' ||
-    kind === 'spell' ||
-    kind === 'slam'
+  const big = aimedAttack(kind)
   const siege = mark && 'site' in mark
   u.swing = 0.24
   u.actionAt=g.tick
@@ -95,7 +91,7 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, at: Vec, short=fa
         u,
         to,
         radius,
-        kind === 'shell' ? 1.37 : 1.11,
+        windupSeconds(kind),
         Math.round(damage * (glow ? 1.15 : 1)),
         u,
       )
@@ -121,10 +117,8 @@ function hurt(b: Basin, u: Infantry, mark: Target | undefined, at: Vec, short=fa
       if (hp > 0 && !mark.hp && !mark.back) b.gain(s, u)
     }
   }
-  if (spec.job === 'raid' && u.kind !== 'hunter') u.retiring = 1.8
-  u.wait =
-    spec.period * ((u.inspiredUntil??0)>g.tick?.85:1) *
-    (u.kind==='furyAxe'&&u.hp<spec.hp*.65?.70:1) * (0.91 + b.random() * 0.2) * (h.buff > 0 ? hornInterval(t) : 1)
+  if (raider(u.kind)) u.retiring = 1.8
+  u.wait = attackSeconds(u,g.tick,b.random(),h.buff>0?hornInterval(t):1)
 }
 
 function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: number, back: boolean, summons: Mob[], wardens?:Traveller[], breach?: Structure, site?:number) {
@@ -132,11 +126,10 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
     e = foe(s),
     g = b.game,
     spec = TYPES[u.kind]
-  const raider = spec.job === 'raid' && u.kind !== 'hunter'
-  const siege = spec.attack === 'ram' || spec.attack === 'shell'
+  const siege = siegeAttack(spec.attack)
   const range = spec.reach
   const far = range >= 100
-  const distance = u.duty ? 32 : far ? range + 19 : raider ? 172 : siege ? 231 : 111
+  const distance = u.duty ? 32 : pursuitRange(u.kind)
   let mark: Target | undefined,
     best = Infinity
   const pick = (v: Target, d: number, bias = 1, radius = 0) => {
@@ -165,9 +158,8 @@ function select(b: Basin, u: Infantry, home: Vec, direct: boolean, defend: numbe
   }
   g.army.nearby(u, distance, (v, d) => {
     if (v.side === s && v.captain !== rival) return
-    if (!far && !spec.air && v.retiring <= 0 && TYPES[v.kind].air) return
-    const priority = raider && (isSupport(v.kind) || v.duty) ? 0.22 : siege ? 1.45 : 1
-    pick(v, d, priority*prey(u,v))
+    if (!canEngage(u.kind,v)) return
+    pick(v, d, targetWeight(u,v))
   }, rival === undefined ? e : undefined)
   if(wardens)for(const v of wardens)if(v.hp&&Math.abs(u.x-v.x)<=distance)pick(v,dist2(u,v))
   for (const m of summons) if (m.hp && Math.abs(u.x-m.x) <= distance) pick(m,dist2(u,m))
@@ -305,8 +297,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     if (u.stun > 0 || g.army.chops[s]?.slot === u.slot || b.fight.locked(u) || b.journey?.war.held(u) || b.journey?.sky.held(u)) continue
     const k = u.kind,
       spec = TYPES[k]
-    const raid = spec.job === 'raid' && k !== 'hunter'
-    const support = spec.job === 'support' || spec.attack === 'heal'
+    const raid = raider(k)
     const segment = u.group ? b.squadsFor(u)[u.group-1] : null
     const home = u.guard && !u.duty ? CAMPS[s] : null
     const post=s?rivalStation(b,u):b.journey?.banners?.target(u)
@@ -395,16 +386,13 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       } else {
         tx = group.center.x + u.formation.x
         ty = group.center.y + u.formation.y
-        if (support || u.kind === 'builder') {
+        if (rearGuard(k)) {
           // Stable, staggered rear arc instead of three compressed columns.
           // A position belongs to a slot even when its neighbors are reassigned.
-          const angle=((u.slot*.61803398875+.5)%1-.5)*2.54
-          const radius=(group.radius-(follow?21:32))*Math.sqrt(.12+.88*((u.slot*.41421356237+.35)%1))
-          const behind=radius*Math.cos(angle),
-            across=dir*radius*Math.sin(angle)
           const heading = follow ? group.direction : { x: dir, y: 0 }
-          tx = original.x - heading.x * behind - heading.y * across
-          ty = original.y - heading.y * behind + heading.x * across
+          const rear = rearStation(original, heading, group.radius, follow, u.slot, dir)
+          tx = rear.x
+          ty = rear.y
         }
       }
     } else if(waiting){
@@ -593,9 +581,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       u.group===counterGroup?counter?.phase:undefined)
     const speed=column==='march'||column==='battle'?
       (spec.attack==='ram'?154:144):
-      column==='muster'?u.speed*FORCED_MARCH:u.speed*(clear?march:1)
+      troopSpeed(u)*(column==='muster'?FORCED_MARCH:clear?march:1)
     const topSpeed = speed * (spec.air ? 1 : travelFactor(u))
-    const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
+    const pace = approachRate(d, topSpeed, g.tick, u.slowedUntil, !!u.duty)
     let vx = dx * pace,
       vy = dy * pace
     g.army.nearby(u, 26, (v, q) => {
@@ -607,14 +595,14 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     for (const h of g.fighters)
       if (h.hp && !spec.air) {
         const q = dist2(h, u),
-          r = h.side === s ? 28 : 17
+          r = h.side === s ? commanderClearance : 17
         if (q < r * r && q > 0) {
           const f = (r / Math.sqrt(q) - 1) * 10
           vx += (u.x - h.x) * f
           vy += (u.y - h.y) * f
         }
       }
-    const scale = topSpeed / Math.max(topSpeed, Math.hypot(vx, vy))
+    const scale = movementLimit(vx, vy, topSpeed)
     u.vx = vx * scale
     u.vy = vy * scale
     u.moving = u.vx * u.vx + u.vy * u.vy > 145

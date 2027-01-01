@@ -144,10 +144,12 @@ export class CampaignSession {
     try{
       const summary=describe(f)
       const orders=this.orders,requestId=++this.requestId
-      const {tick,data}=await request<SaveReply>(worker,{type:'saveCampaign',round:f.round,requestId,client,scope:this.scope},'campaignData')
-      if(!data||id!==this.id)throw new Error('Save interrupted')
+      const {tick,data,expedition}=await request<SaveReply>(worker,{type:'saveCampaign',round:f.round,requestId,client,scope:this.scope},'campaignData')
+      if(!data||id!==this.id||together!==(expedition!==undefined))throw new Error('Save interrupted')
       const info:SaveInfo={...summary,id,trial,tick,savedAt:Date.now(),manual}
-      if(together)info.expedition=f.basin!.journey!.realms?.mode??'shared'
+      // A host can change diplomacy and save before the next rendered frame.
+      // Only the worker knows which rule was frozen with these exact bytes.
+      if(together)info.expedition=expedition
       await this.store.write(info,data)
       if(id===this.id)this.savedOrders=orders
       this.info=info

@@ -178,8 +178,9 @@ export class TownDesk {
       const before=this.f.basin!.journey!.people?.family,after=f.basin!.journey!.people?.family
       const personal=(before?.serial??0)!==(after?.serial??0)
       const town=this.towns[this.index]?.id
-      const confirming=this.decision?.id==='people/submit'
-      if(!personal&&(town===undefined||this.decision&&!confirming||
+      const message=this.decision?.message
+      const confirming=message?.type==='people'&&message.order.action==='submit'?message.order.person:undefined
+      if(!personal&&(town===undefined||this.decision&&confirming===undefined||
         residentOffer(this.f,town,confirming)===residentOffer(f,town,confirming)))return
       const person=this.plans[this.selected]?.person
       const offset=this.host.querySelector('article')?.scrollTop
@@ -681,7 +682,7 @@ export class TownDesk {
       '<header><h2 id="road-title">'+icon('hold')+title+'</h2><button data-road="close">'+say('Back','返回')+' <kbd>Esc</kbd></button></header>'
     if(!t&&!this.visiting){
       this.plans=supplyPlans(f)
-      this.host.innerHTML=`<section class="town-desk">${head}
+      this.host.innerHTML=`<section class="town-desk ui-sheet">${head}
         <div class="town-layout market-pack"><article class="supplies-page">
           <div class="town-heading"><span>${say('Coins ','金币 ')+j.wealth!.crown.coins+' · '+say('Pack ','行囊 ')+volume(o.estate?.pack)}</span></div>
           ${this.planList()}<div class="town-preview" aria-live="polite"></div>${tradeHeader(f)}${tradeTraffic(f)}
@@ -751,7 +752,7 @@ export class TownDesk {
     if(layout){
       if(this.header!==head&&layout.previousElementSibling)layout.previousElementSibling.outerHTML=head
       layout.outerHTML=content
-    }else this.host.innerHTML=`<section class="town-desk">${head}${content}
+    }else this.host.innerHTML=`<section class="town-desk ui-sheet">${head}${content}
       <footer><span class="town-hint">${f.partner?say('Live · ← → Town · ','实时 · ← → 城镇 · '):this.visiting?say('Paused · Visiting · ','已暂停 · 拜访 · '):say('Paused · ← → Town · ','已暂停 · ← → 城镇 · ')}${hint}</span><span class="town-links"></span>${this.page==='supplies'?'<span class="ledger-crew"></span>':''}${residents?'':'<button data-desk="confirm"></button>'}</footer>
     </section>`
     this.header=head

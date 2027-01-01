@@ -1,12 +1,13 @@
 #field-orders #road-modal .construction-header {justify-content:start;gap:1em}
 #field-orders #road-modal .construction-header>div {
-  display:flex;gap:.18em;padding:3px;background:#0b1524;border-radius:11px
+  gap:.18em;padding:3px;background:#0b1524;border-radius:var(--tile-radius)
 }
 #field-orders #road-modal .town-desk .construction-header button {
   min-height:32px;padding:4px .9em;white-space:nowrap;font-size:.95em
 }
 #field-orders #road-modal .town-desk .construction-header [data-desk] {background:none;color:var(--quiet);border:none}
-#field-orders #road-modal .town-desk .construction-header [aria-pressed=true] {background:#30445c;color:#fff;border-radius:8px}
+#field-orders #road-modal .town-desk .construction-header [data-desk]:hover {background:var(--hover-tile);color:#fff}
+#field-orders #road-modal .town-desk .construction-header [aria-pressed=true] {background:var(--active);color:var(--active-ink)}
 #field-orders #road-modal .construction-header [data-road=close] {margin-left:auto}
 #field-orders #road-modal .kingdom-desk>:is(.town-layout,footer) {display:none}
 
@@ -77,17 +78,17 @@
 #app #hud #road-modal .kingdom-desk #office {
   position:static;grid-row:2/-1;width:auto;min-height:0;max-height:none;overflow:auto;
   background:none;padding:0;outline:none;border:none;box-shadow:none;font:inherit;gap:.75em;
-  --accent:#95efda;--muted:#afc1d7;scrollbar-width:thin
+  --accent:var(--active-ink);--muted:var(--soft);scrollbar-width:thin
 }
 #road-modal #office header>:is(svg,strong,[data-office=close]),#road-modal #office.kingdom-build .work-banner {display:none}
 #road-modal #office [data-art] img {width:100%;height:100%}
 #road-modal #office header button {font-size:1em;padding:.4em .8em}
-#road-modal #office .work-tabs {gap:.18em;padding:3px;background:#0b1524;border-radius:11px}
+#road-modal #office .work-tabs {gap:.18em;padding:3px;background:#0b1524;border-radius:var(--tile-radius)}
 #road-modal #office .work-tabs:has([data-office=local]) {grid-template-columns:1fr 1.5fr 1fr;order:-1}
 #road-modal #office .work-tabs:has([data-office=local]):has(.explore) {grid-template-columns:1fr 1.5fr 1fr 1fr}
 #road-modal #office header {order:-2}
 #field-orders #road-modal #office .work-tabs button {border:none;font-size:.95em}
-#field-orders #road-modal #office .work-tabs [aria-pressed=true] {background:#30445c;color:#fff;border-radius:8px}
+#field-orders #road-modal #office .work-tabs [aria-pressed=true] {background:var(--active);color:var(--active-ink)}
 #field-orders #road-modal #office .work-tabs button:not(:hover,[aria-pressed=true]) {background:none}
 #road-modal #office .work-sites {display:flex;gap:.45em;overflow-x:auto}
 #road-modal #office .work-sites button {flex:1 0 4.2em}
@@ -98,13 +99,13 @@
 #road-modal #office .work-destinations small {color:var(--muted)}
 #road-modal #office .work-bottom {margin-top:auto;flex:none;gap:.7em;min-height:0}
 #road-modal #office .work-insight {
-  padding:.75em .95em;gap:.22em;line-height:1.4;background:#0c1828;border-radius:12px;border:none
+  padding:.75em .95em;gap:.22em;line-height:1.4;background:#0c1828;border-radius:var(--tile-radius);border:none
 }
 #road-modal #office .work-insight strong {color:#f1f6ff;font-size:1.1em}
 #road-modal #office .work-links {order:0;justify-content:end;gap:.5em}
 #field-orders #road-modal #office .work-links button {padding-inline:.95em}
 #field-orders #road-modal #office .work-details button {
-  background:#ffcd75;color:#1d232d;font-weight:700;min-height:42px;padding:.55em 1.1em;justify-self:end
+  background:var(--warm);color:#1d232d;font-weight:700;min-height:42px;padding:.55em 1.1em;justify-self:end
 }
 #field-orders #road-modal #office .work-details button:enabled:hover {background:#ffda96}
 #field-orders #road-modal #office .work-details button.confirm {background:#ffa179}
@@ -219,7 +220,7 @@
     & .work-bottom {
       grid-area:4/3/6/-1;align-self:start;position:sticky;top:0;
       display:flex;flex-direction:column;margin:0;gap:.65em;
-      border:1px solid #ffffff17;background:#0c1828;padding:.8em;border-radius:13px;
+      border:1px solid var(--hairline);background:#0c1828;padding:.8em;border-radius:var(--tile-radius);
     }
     & .work-insight {padding:0;gap:.38em;line-height:1.38}
     & .work-insight strong {display:block}

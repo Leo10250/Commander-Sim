@@ -43,7 +43,7 @@ export function campaignContinue(meta?:SaveInfo,pending=false,problem=''){
   const story=together?expeditionLabel(meta.expedition):meta.story?escapeText(meta.story):summary
   const title=together?say('Continue co-op','继续双人征程'):say('Continue kingdom','继续征程')
   const saved=say(meta.manual?'Saved':'Autosaved',meta.manual?'已保存':'自动保存')+' · '+stamp(meta)
-  return `<button type="button" data-act="${together?'continueExpedition':'continueKingdom'}" class="campaign-continue" ${pending?'disabled aria-busy="true"':''}
+  return `<button type="button" data-act="${together?'continueExpedition':'continueKingdom'}" class="campaign-continue ui-button" ${pending?'disabled aria-busy="true"':''}
       title="${[progress(meta),summary,together?expeditionLabel(meta.expedition):meta.story&&story,saved].filter(Boolean).join('&#10;')}">
     ${art}
     <span class="campaign-record">
@@ -72,14 +72,14 @@ export function campaignPause(meta?:SaveInfo,pending=false,problem='',replacing=
     say('Autosave is off. Saving will replace this kingdom.','已暂停自动保存。手动保存将覆盖这个王国的存档。'):
     say('Autosaves every minute in this browser.','每分钟自动保存到此浏览器。')
   const disabled=pending?'disabled':''
-  return `<div class="campaign-save${protectedRun?' is-protected':''}">
+  return `<div class="campaign-save ui-card${protectedRun?' is-protected':''}">
     <div class="campaign-status" role="status" aria-atomic="true">
       <b>${meta&&!pending&&!protectedRun&&!problem?icon('check'):icon('book')}${label}</b>
       ${detail?`<span>${detail}</span>`:''}
     </div>
     <div class="campaign-save-actions">
-      <button type="button" data-act="${together?'saveExpedition':'saveKingdom'}" class="btn" ${disabled}><span>${say('Save now','立即保存')}</span></button>
-      <button type="button" data-act="${together?'saveExpeditionLeave':'saveLeave'}" class="btn" ${disabled}><span>${together&&reset?say('Save &amp; lobby','保存并返回大厅'):say('Save &amp; leave','保存并离开')}</span></button>
+      <button type="button" data-act="${together?'saveExpedition':'saveKingdom'}" class="btn ui-button" ${disabled}><span>${say('Save now','立即保存')}</span></button>
+      <button type="button" data-act="${together?'saveExpeditionLeave':'saveLeave'}" class="btn ui-button" ${disabled}><span>${together&&reset?say('Save &amp; lobby','保存并返回大厅'):say('Save &amp; leave','保存并离开')}</span></button>
     </div>
     ${problem?problemLine(problem):`<div class="campaign-hint">${hint}</div>`}
   </div>`

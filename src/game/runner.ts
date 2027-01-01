@@ -22,7 +22,7 @@ import type { Scenario, WorksOrder } from './content'
 import { sendFieldOrder, type FieldGoal } from './fieldCommand'
 import type { TacticalOrder } from './fieldTactics'
 import { thunderstep } from './thunderstep'
-import { neutral, STEP, type Army, type Frame, type Side } from './model'
+import { neutral, STEP, type Army, type Frame, type Kingdoms, type Side } from './model'
 import { cleanInput, pack, packSeats, unpackSolo } from './wire'
 import type { Find, Slot } from './treasures'
 
@@ -37,6 +37,7 @@ export type Control =
   | {type:'remember';round:number;id:string;serial:number}
   | {type:'pass';round:number;order:PassOrder}
   | {type:'mountainInput';round:number;cmd:import('./model').Input}
+  | { type:'setKingdoms'; round:number; mode:Kingdoms }
   | { type:'saveCampaign'; round:number; requestId:number; client:ClientMemory; scope?:SaveScope }
   | { type:'loadCampaign'; data:ArrayBuffer; preview?:true; scope?:SaveScope }
   | { type: 'adventure'; round: number; action: unknown }
@@ -77,20 +78,21 @@ export type FieldReply = {
   result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked' | 'banners' | 'tactic'
 }
 export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
-export type SaveReply={type:'campaignData';round:number;requestId:number;tick:number;data?:ArrayBuffer}
+export type SaveReply={type:'campaignData';round:number;requestId:number;tick:number;expedition?:Kingdoms|'shared';data?:ArrayBuffer}
 export type LoadReply={type:'loaded';round:number;tick:number;scenario:Scenario;trial?:Trial;client:ClientMemory;preview?:Frame}
 
 let campaignSave:CampaignSave|undefined
 
 async function saveCampaign({round,requestId,client,scope}:Extract<Control,{type:'saveCampaign'}>){
   const tick=battle?.tick??0
+  const expedition=battle?.partner?(battle.kingdoms??'shared'):undefined
   try{
     if(!campaignSave||!battle||battle.round!==round)throw new Error('No active kingdom')
     const writing=campaignSave.write(client,scope)
     // Do not charge the player simulation time spent taking the snapshot.
     prev=performance.now()
     const data=await writing
-    self.postMessage({type:'campaignData',round,requestId,tick,data} satisfies SaveReply,{transfer:[data]})
+    self.postMessage({type:'campaignData',round,requestId,tick,expedition,data} satisfies SaveReply,{transfer:[data]})
   }catch(error){
     console.error('Campaign save failed',error)
     self.postMessage({type:'campaignData',round,requestId,tick} satisfies SaveReply)
@@ -245,6 +247,11 @@ function handle(msg: Control, guest = false) {
       }
       break
     }
+    case 'setKingdoms':
+      // Host control, never admitted through the guest adventure channel.
+      // Both clients learn the rule from the same authoritative world frame.
+      if(!guest&&battle?.partner&&battle.round===msg.round&&battle.setKingdoms(msg.mode))send()
+      break
     case 'saveCampaign':
       if(!guest)void saveCampaign(msg)
       break

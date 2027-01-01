@@ -1,8 +1,16 @@
-#armory .kit-recipients {
-  display:flex;flex:1 0 100%;flex-wrap:wrap;gap:6px;max-height:10em;
-  overflow:auto;overscroll-behavior:contain;scrollbar-color:#526b88 #0b1a30
+#armory .kit-loan {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-shrink:0;
+  background:var(--sheet);padding:.78em .88em;border-radius:var(--tile-radius);
+  font-size:.95em;color:var(--active-ink)
 }
-#armory .kit-recipients button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
-#armory .kit-recipients small {font-size:.87em;color:#d4e8f6}
-#armory .kit-loan {flex-shrink:0}
-#armory .kit-loan [data-kit^=take-] {border-color:#74ceb9;color:#98f2d7}
+#armory .kit-loan>small {flex-basis:100%}
+#armory .kit-loan button {padding:.55em .76em;min-height:42px;white-space:normal;overflow-wrap:anywhere}
+#armory .kit-recipients {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr));
+  flex:1 0 100%;gap:7px;max-height:12em;margin-top:.2em;overflow:auto;
+  scrollbar-width:thin;scrollbar-color:#60768c transparent;overscroll-behavior:contain
+}
+#armory .kit-recipients button {color:var(--active-ink)}
+#armory .kit-recipients small {color:var(--soft)}
+#armory .kit-loan [data-kit^=take-] {color:#1d2634;margin-top:.38em}
+#armory .kit-loan [data-kit^=take-]:hover {background:#ffdc9f}

@@ -1,14 +1,14 @@
 #hud #build-launch button.build-ready {
-  background: #154446;
-  border-color: #7be6c5;
-  color: #c6ffeb;
+  background:var(--active);
+  border-color:var(--active-line);
+  color:var(--active-ink);
 }
 #hud[data-planning] .timer {
   color: #9cf4d3;
 }
 #hud[data-planning] #office .office-era {
-  color: #9cf4d3;
-  font-weight: 800;
+  color:var(--active-ink);
+  font-weight:650;
 }
 #hud[data-planning] :is(.orders,.guard-mode,.stick,[data-skill]) {
   opacity: .58;

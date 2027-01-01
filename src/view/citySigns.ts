@@ -1,4 +1,4 @@
-import { cityRelation } from '../game/cityStates'
+import { cityRelation, independentCity } from '../game/cityStates'
 import type { FrontierTown } from '../game/frontier'
 import type { Mob } from '../game/content'
 import type { JourneyView } from '../game/journey'
@@ -28,6 +28,7 @@ export function civicColor(t:FrontierTown,j?:JourneyView){
 }
 
 export function cityStatus(t:FrontierTown,j?:JourneyView){
+  if(!independentCity(t))return ''
   const state=cityAlert(t,j)
   return state==='war'?say('At war','交战中'):state==='claim'?say('Demand for payment','索赔中'):
     say('Independent city','独立城邦')
@@ -52,7 +53,7 @@ export function cityNews(f:Frame,t:FrontierTown){
 // whom the local commander can actually fight, even on a shared map.
 export function cityGuardTell(g:CanvasRenderingContext2D,f:Frame,m:Mob,x=m.x,y=m.y*TILT){
   const town=m.cityGuard===undefined?undefined:f.basin?.frontier?.towns[m.cityGuard]
-  if(!town?.city)return
+  if(!independentCity(town))return
   if(cityAlert(town,f.basin?.journey)!=='war')return cityStyle[town.city.kind].light
   g.save()
   g.translate(x,y)

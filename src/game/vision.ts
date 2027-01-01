@@ -319,6 +319,7 @@ export class FieldIntel {
           const seat=realms?.captain??0,terms=cityRelation(t,seat)
           last.city=freeCity(t.city.kind)
           last.city.guards=0
+          if(!terms)last.city.annexed=true
           if(terms&&!s)last.city.relations[seat]={...terms}
         }
         if(loss)return this.towns[t.id]={...last,owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc'}

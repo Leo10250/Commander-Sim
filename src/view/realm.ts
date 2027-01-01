@@ -1,6 +1,7 @@
 import { mapDeathPin } from './deathMark'
 import { captureReadout } from './capture'
-import { cityAlert, cityNews, cityStatus, knownTown } from './citySigns'
+import { cityAlert, cityNews, knownTown } from './citySigns'
+import { independentCity } from '../game/cityStates'
 import { SETTLEMENTS } from '../game/kingdom'
 import { settledProsperity } from '../game/campaignTime'
 import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
@@ -33,28 +34,28 @@ import { WatchView } from './watchView'
 const markup=()=>`
 <button id="realm-key" type="button" data-realm="watch">${icon('create')}<span>${say('Frontier','边境')}<small></small></span><kbd>N</kbd></button>
 <div id="realm-view">
-  <div class="realm-bar">
-    <button data-realm="prev" aria-label="${say('Previous town','上个城镇')}">${icon('arrow')}</button>
+  <div class="realm-bar ui-card">
+    <button class="ui-button" data-realm="prev" aria-label="${say('Previous town','上个城镇')}">${icon('arrow')}</button>
     <div class="town-title"><small></small><strong></strong></div>
-    <button data-realm="next" aria-label="${say('Next town','下个城镇')}">${icon('arrow')}</button>
-    <button data-realm="observe" hidden>${say('Watch army','观战')}</button>
+    <button class="ui-button" data-realm="next" aria-label="${say('Next town','下个城镇')}">${icon('arrow')}</button>
+    <button class="ui-button" data-realm="observe" hidden>${say('Watch army','观战')}</button>
   </div>
-  <button data-realm="back">${icon('solo')}${say('Back to battle','返回战场')} <kbd>N</kbd></button>
-  <div class="realm-map">
+  <button class="ui-button" data-realm="back">${icon('solo')}${say('Back to battle','返回战场')} <kbd class="ui-key">N</kbd></button>
+  <div class="realm-map ui-card">
     <span>${icon('create')}<b></b></span>
     <canvas width="424" height="370"></canvas>
-    <button data-realm="ride" hidden></button>
+    <button class="ui-button" data-realm="ride" hidden></button>
   </div>
   <section class="town-record">
     <div class="town-news" role="status"></div>
-    <div class="town-data">
+    <div class="town-data ui-card">
       <div>
         <div class="town-line"><b></b><span>${icon('people')}<i></i></span></div>
         <div class="town-meter"><div></div></div>
         <div class="town-gift"></div>
         <div class="town-masters"></div>
       </div>
-      <button data-realm="send">${icon('hold')}<span></span></button>
+      <button class="ui-button primary" data-realm="send">${icon('hold')}<span></span></button>
     </div>
     <div class="town-help">${say('← →  Visit towns      ·      Tab  Command      ·      Esc  Return','← →  巡视城镇　·　Tab 指挥　·　Esc 返回')}</div>
   </section>
@@ -68,7 +69,7 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   const other=otherTown(town,v.journey), home=town.owner===0&&!other
   const state=town.site>=0?v.sites[town.site]:v.wilderness![town.wild]
   const progress='raising' in state?state.progress:state.claim===-1?0:state.progress
-  if(town.city&&town.owner===-1)return cityNews(f,town)??''
+  if(independentCity(town))return cityNews(f,town)??''
   if(v.journey && visibility(f,0,town)<2)return say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息')
   const sighting=tuskerReport(v)
   if(sighting?.town.id===town.id && !sighting.pack.progress)
@@ -292,7 +293,7 @@ export class Realm {
   }
   private refresh() {
     const q=this.town(),f=this.frame!
-    const free=!!q.city&&q.owner===-1
+    const free=independentCity(q)
     const unseen=!!q.city&&!visibility(f,0,q)
     this.node('[data-realm=observe]').hidden=!f.friendlyLives||!f.count[0]
     const {towns,wagons}=f.basin!.frontier!
@@ -491,7 +492,7 @@ export class Realm {
           const seat=f.partner && visibility(f,0,town)===2 ? townSeat(town,j) : undefined
           const source=remembered||other?undefined:supplier(f,town)
           const supply=source&&(source.held||town.changed&&f.tick-town.changed<480)
-          const name=townName(town)+' · '+(capture?capture.title:town.city&&town.owner===-1?cityStatus(town,j):other?townOwner(town,j):
+          const name=townName(town)+' · '+(capture?capture.title:town.city&&town.owner===-1||other?townOwner(town,j):
             supply?rivalCaption(source,false,!!j?.conquest?.rival?.convoys):council?say('Coronation site','加冕地点'):
             near&&!remembered?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
           const h=town.city?Math.max(16,y-246*z-37):y-(town.rank<2?124:town.rank<4?158:192)*z-37

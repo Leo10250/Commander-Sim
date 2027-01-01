@@ -36,7 +36,7 @@ function choice(team:TeamView,id:Lineage,side:Side) {
   const troops = path ? [pair[0],majorFor(path)] : pair
   const attire={...team,phase:team.phase+1, primary:team.primary??family,path:path??team.path}
   const portraits = troops.map(k=>miniFigure(k,side,false,team.era,false,undefined,0,attire)).join('')
-  return `<button type="button" data-lineage="${id}" aria-pressed="false">
+  return `<button type="button" class="ui-button" data-lineage="${id}" aria-pressed="false">
     <span class="civ-pair">${portraits}</span>
     <b>${t(id)}</b>
     <span>${technique ? detail(technique) : join(...pair.map(k=>t(k)))}</span>
@@ -66,6 +66,7 @@ export class LineagePicker {
     layer.className='lineage-layer'
     this.panel=document.createElement('section')
     this.panel.id='lineage'
+    this.panel.className='ui-sheet'
     this.panel.hidden=true
     this.panel.tabIndex=-1
     this.panel.setAttribute('role','dialog')
@@ -208,15 +209,15 @@ export class LineagePicker {
       const label=join(say('Era ','时代 ')+stage(team.phase),team.primary?t(team.primary):kingdom,status)
       const rule=join(kingdom&&!team.phase&&say('Your oath stands','王国誓言不变'),say('Permanent this battle','本局锁定'),say('No plot required','不占地块'))
       this.panel.innerHTML=`<header><div><span>${label}</span><h2 id="lineage-title">${title}</h2></div>
-        <button type="button" data-civ="later">${say('Later','稍后选择')} <kbd>Esc</kbd></button></header>
+        <button type="button" class="ui-button" data-civ="later">${say('Later','稍后选择')} <kbd class="ui-key">Esc</kbd></button></header>
         <article>
           <div class="civ-options">${current.map(k=>choice(team,k,this.side)).join('')}</div>
           <div class="civ-preview" aria-live="polite"></div>
         </article>
         <footer>
-          <button type="button" data-office="open"><kbd>B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button>
+          <button type="button" class="ui-button" data-office="open"><kbd class="ui-key">B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button>
           <span>${rule}</span>
-          <button type="button" id="lineage-confirm" data-civ="confirm"></button>
+          <button type="button" class="ui-button primary" id="lineage-confirm" data-civ="confirm"></button>
         </footer>`
       this.describe(team)
     }

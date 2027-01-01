@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { MILESTONES } from '../src/game/content'
-import { act, clearSkillHover, fight, fixture, newPlayer, observe, pair, shot, state } from './players'
+import { act, bankTalents, clearSkillHover, fight, fixture, newPlayer, observe, pair, shot, state } from './players'
 
 async function centered(p:Page, count:number) {
   const dialog=p.locator('#lineage')
@@ -87,6 +87,7 @@ test('each unlock pauses once, previews before confirmation and preserves a defe
 
 test('a staged checkpoint keeps its controls and a restored pending branch opens once',async({page:p})=>{
   await p.goto('/?world=skadi')
+  await bankTalents(p)
   await act(p,'start').click()
   await expect(p.locator('#road-use')).toContainText('Mountain Pass')
   const dialog=p.locator('#lineage')
@@ -104,6 +105,7 @@ test('a staged checkpoint keeps its controls and a restored pending branch opens
   await centered(p,2)
   await p.keyboard.press('Escape')
   await p.setViewportSize({width:1280,height:760})
+  await expect(dialog).toBeHidden()
   await p.keyboard.press('Escape')
   await act(p,'saveLeave').click()
   await act(p,'continueKingdom').click()
@@ -111,7 +113,10 @@ test('a staged checkpoint keeps its controls and a restored pending branch opens
   await expect(dialog.locator('h2')).toHaveText('Choose a branch')
   await expect(dialog.locator('#lineage-confirm')).toBeDisabled()
   await p.keyboard.press('Escape')
-  await p.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  // A restored bank of points can open just after the branch closes.
+  // Clicking the game menu lets the talent handler dismiss that offer first.
+  await act(p,'pause').click()
   await act(p,'language').click()
   await act(p,'resume').click()
   await expect(p.locator('#lineage-toggle')).toContainText('选择进化分支')

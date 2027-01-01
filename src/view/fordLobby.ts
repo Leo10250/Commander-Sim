@@ -108,9 +108,9 @@ function crossing(outcome:Frame['outcome']){
 function panel(title:string,body:string,f?:Frame){
   const v=f?.basin!.ford!
   const strength=(s:Side)=>v?(Math.floor(v.score[s]*100)/100)+say('s','秒'):FORD_ARMY
-  return `<section class="panel ford-brief" aria-labelledby="panel-heading">
+  return `<section class="panel ford-brief ui-sheet" aria-labelledby="panel-heading" role="dialog" aria-modal="true">
     <header class="head"><h2 id="panel-heading">${title}</h2>
-      <button type="button" class="utility" data-act="home" aria-label="${t('home')}">${icon('x')}</button>
+      <button type="button" class="utility ui-button" data-act="home" aria-label="${t('home')}">${icon('x')}</button>
     </header>
     <img class="ford-panorama" alt="" draggable="false" src="${crossing(f?.outcome??null)}">
     <div class="ford-match">
@@ -122,7 +122,7 @@ function panel(title:string,body:string,f?:Frame){
   </section>`
 }
 
-const keys=(rows:string[][])=>'<div>'+rows.map(([key,label])=>`<span><kbd>${key}</kbd>${label}</span>`).join('')+'</div>'
+const keys=(rows:string[][])=>'<div>'+rows.map(([key,label])=>`<span><kbd class="ui-key">${key}</kbd>${label}</span>`).join('')+'</div>'
 
 export function fordLobby(){
   return panel(say('The Battle of Kingsford','王渡桥之战'),`
@@ -133,7 +133,7 @@ export function fordLobby(){
       ${keys([['WASD',say('Move','移动')],['J',t('attack')],['K',say('Guard','防守')],['Space',say('Dodge','闪避')],['R',say('Horn','号角')]])}
       ${keys([['1',t('follow')],['2',t('hold')],['3',say('Charge the bridge','冲上桥面')],['Tab',say('Command','指挥')]])}
     </div>
-    <button type="button" data-act="start" class="btn gold"><span>${t('start')}</span>${icon('charge')}</button>
+    <button type="button" data-act="start" class="btn gold ui-button primary"><span>${t('start')}</span>${icon('charge')}</button>
   `)
 }
 

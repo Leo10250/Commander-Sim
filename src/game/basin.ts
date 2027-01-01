@@ -1,4 +1,5 @@
 import { Kingdom } from './kingdom'
+import { trainedPace } from './troopMovement'
 import { requestPledge } from './sharedDecision'
 import { Realms } from './realms'
 import { Frontier } from './frontier'
@@ -469,7 +470,7 @@ export class Basin implements BasinView {
     u.trained = false
     u.guard=false
     u.group=0
-    u.speed = u.base * TYPES[u.kind].speed
+    u.speed = trainedPace(u.base, u.kind)
     u.hp = TYPES[u.kind].hp
     u.duty = undefined
     u.rotation = undefined
@@ -508,7 +509,7 @@ export class Basin implements BasinView {
     u.hp=Math.max(1,Math.floor(ratio*TYPES[k].hp+1e-9))
     u.fit={ratio,hp:u.hp}
     u.kind = k
-    u.speed = u.base * TYPES[k].speed
+    u.speed = trainedPace(u.base, k)
     u.wait = Math.max(0.4, u.wait)
     u.trained = true
     if (k === 'archer' && !this.teams[u.side].firstBow) this.teams[u.side].firstBow = this.game.tick

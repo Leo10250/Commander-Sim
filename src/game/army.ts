@@ -33,6 +33,7 @@ import {
 } from './model'
 import type { Rotation } from './rotation'
 import { Formation } from './formation'
+import { basePace, movementLimit, trainedPace } from './troopMovement'
 import { hasCamp } from './map'
 import { FOUNDERS, GROWTH_SLOTS } from './muster'
 import { HOME_RADIUS, staffHomeGuard } from './homeGuard'
@@ -184,7 +185,7 @@ export class Army {
           y: MID.y + sign(side) * (row * 32 + this.rand() * 6 + 14 * (column % 2)),
           hp: SOLDIER_HP,
           wait: this.rand() * 0.5,
-          speed: 66 + this.rand() * 16,
+          speed: basePace(this.rand()),
           rest: 0,
           swing: 0,
           hurt: 0,
@@ -199,7 +200,7 @@ export class Army {
           soldier.x = CAMPS[side].x + homeSign(side) * (136 - column * 24 - this.rand() * 6)
           soldier.y = CAMPS[side].y + row * 26 + 12 * (column % 2)
           soldier.hp = i < issued ? TYPES[soldier.kind].hp : 0
-          soldier.speed = soldier.base * TYPES[soldier.kind].speed
+          soldier.speed = trainedPace(soldier.base, soldier.kind)
           if (i >= issued) soldier.rest = 18
         }
         this.troops[side].push(soldier)
@@ -593,7 +594,7 @@ export class Army {
         const s = distance < 2 ? 0 : speed / Math.max(30, distance)
         const vx = dx * s + px,
           vy = dy * s + py
-        const scale = u.speed / Math.max(u.speed, Math.hypot(vx, vy))
+        const scale = movementLimit(vx, vy, u.speed)
         u.vx = vx * scale
         u.vy = vy * scale
         u.moving = u.vx * u.vx + u.vy * u.vy > 190

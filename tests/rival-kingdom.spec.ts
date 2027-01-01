@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { bankTalents } from './players'
 
 test('Marshal Vaska names the first battle in her challenge and remembers the defense in Rival',async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('/?world=marshal')
+  await bankTalents(page)
   await page.locator('[data-act=start]').first().click()
   const goal=page.locator('#road-goal'),profile=page.locator('.rival-book .marshal-page')
   await expect(goal).toContainText('Marshal Vaska')

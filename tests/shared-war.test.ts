@@ -19,7 +19,7 @@ const seatOrder=[1,0] as const
 
 // Coronations follow the normal order path, including the other ruler's
 // consent. Stage experienced troops to avoid waiting for two full careers.
-function commanders(kingdoms?:Kingdoms){
+function commanders(kingdoms?:Kingdoms,size=56){
   const scene:Scenario={seed:351,adventure:true,growth:true,opening:true,expedition:true,kingdoms,
     plans:[defaultPlan(),defaultPlan()],look:981,otherLook:756}
   const g=new Battle(40,1,scene,true),b=g.basin!,j=b.journey!,towns=b.frontier!.towns
@@ -51,8 +51,8 @@ function commanders(kingdoms?:Kingdoms){
     const team=b.teams[0],h=g.heroes[0]
     team.era=2
     const from=team.muster!.entered
-    for(let n=0;n<56;n++)assert.ok(j.join(h,n%6?'shield':'archer'))
-    const row=b.units(0).slice(from,from+56)
+    for(let n=0;n<size;n++)assert.ok(j.join(h,n%6?'shield':'archer'))
+    const row=b.units(0).slice(from,from+size)
     assert.ok(row.every(u=>u.captain===seat))
     j.legion.feat(row[0],'rush')
     const flag=j.legion.view!
@@ -117,6 +117,26 @@ for(const mode of [undefined,'peace','war'] as const){
       assert.equal(c.home,initialHome)
       assert.equal(c.joined,c.lost+c.members.length)
       assert.equal(c.honours.at(-1)!.battle,'pass')
+    })
+  })
+
+  test((mode??'shared')+' · a thirty-soldier offensive reserves 12 for each front and 6 for relief',()=>{
+    // In separate kingdoms, securing the starting towns supplied three volunteers.
+    const {g,b,j}=commanders(mode,mode?27:30)
+    g.withPartner(()=>{
+      const v=j.conquest!.rival!,o=v.offensive!
+      assert.deepEqual([o.mainCount,o.leadCount,o.supportCount,o.reason],[12,12,6,undefined])
+      const roster=b.units(0),last=roster.filter(u=>u.captain===1&&u.hp).at(-1)!
+      // A new guard order in the same second must not strand the main force.
+      last.guard=true
+      assert.equal(j.banners!.order({action:'offensive',plan:'screen',main:o.main,flank:o.flank}),false)
+      assert.ok(b.teams[0].squads.every(q=>!q))
+      last.guard=false
+      assert.ok(j.banners!.order({action:'offensive',plan:'screen',main:o.main,flank:o.flank}))
+      const op=j.operation!,columns=[op.main,v.siege!.active!.ranks,op.wing.ranks]
+      assert.deepEqual(columns.map(c=>c.length),[12,12,6])
+      assert.equal(new Set(columns.flat().map(m=>m.slot)).size,30)
+      assert.ok(columns.flat().every(m=>roster[m.slot].captain===1))
     })
   })
 

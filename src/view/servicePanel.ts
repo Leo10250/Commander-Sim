@@ -43,9 +43,9 @@ export class ServicePanel {
         <strong></strong>
         <div class="service-lines"></div>
         <div class="service-tools">
-          <button type="button" data-service="watch"></button>
-          <button type="button" data-service="locate">${say('Locate','定位')}</button>
-          <button type="button" data-service="captain"></button>
+          <button class="ui-button" type="button" data-service="watch"></button>
+          <button class="ui-button" type="button" data-service="locate">${say('Locate','定位')}</button>
+          <button class="ui-button" type="button" data-service="captain"></button>
         </div>
       </details>
       <details class="service-rescues"><summary></summary><div></div></details>`

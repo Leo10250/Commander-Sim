@@ -42,7 +42,7 @@ const engine=(u:Infantry)=>TYPES[u.kind].attack==='ram'||TYPES[u.kind].attack===
 
 // A standard bearer takes a single field company. Leave the player's
 // companions, garrisons, workers and previously dispatched squads alone.
-function inspect(b:Basin,v:RivalView){
+export function inspectSiege(b:Basin,v:RivalView){
   const j=b.journey!,army=j.banners!,flag=j.legion.view
   const roster=b.units(0),leader=flag&&roster[flag.captain]
   const prior=v.siege
@@ -99,7 +99,7 @@ export function stageSiege(b:Basin,target:number,diversion?:number,brothers=fals
   const v=b.journey!.conquest!.rival!,flag=b.journey!.legion.view!
   const leader=b.units(0)[flag.captain]
   v.siege={trial:true,target,diversion,brothers,name:flag.name,role:leader.kind,available:0,engines:0,towns:[],waitTowns:[]}
-  const {s,troops}=inspect(b,v)!
+  const {s,troops}=inspectSiege(b,v)!
   if(!s.reason&&!brothers)s.staged=sendDetachment(b,0,b.teams[0].squads.indexOf(null)+1,troops,leader,leader.slot)
   b.journey!.banners!.refresh()
 }
@@ -131,7 +131,7 @@ function finish(b:Basin,v:RivalView,event:SiegeEvent){
   delete s.active
   if(q&&!(event==='taken'&&beginOccupation(b,v,d,q)))b.journey!.banners!.resumeOrder(q)
   b.journey!.banners!.refresh()
-  inspect(b,v)
+  inspectSiege(b,v)
   return true
 }
 
@@ -147,7 +147,7 @@ function march(b:Basin,s:SiegeFront){
   report(b,s,'march')
 }
 
-export function orderSiege(b:Basin,o:SiegeOrder){
+export function orderSiege(b:Basin,o:SiegeOrder,limit=30){
   const v=b.journey?.conquest?.rival
   if(!v?.siege)return false
   const d=v.siege.active
@@ -161,8 +161,14 @@ export function orderSiege(b:Basin,o:SiegeOrder){
   }
   const defense=v.siege.occupation
   if(defense&&!defense.outcome)return false
-  const {s,troops}=inspect(b,v)!
-  if(s.reason||!(o.wait?s.waitTowns:s.towns).includes(o.town))return false
+  const {s,troops}=inspectSiege(b,v)!
+  if(s.reason||!(o.wait?s.waitTowns:s.towns).includes(o.town)||limit<12)return false
+  // A two-front attack keeps a separate main column. Never strip a
+  // previously dispatched group or count its deputy in two columns.
+  if(!s.staged&&troops.length>limit){
+    troops.length=limit
+    s.lieutenant=b.journey!.legion.deputy(troops)
+  }
   const leader=troops[0],point=xy(leader)
   const group=s.staged??sendDetachment(b,0,b.teams[0].squads.indexOf(null)+1,troops,point,leader.slot)
   delete s.staged
@@ -178,7 +184,7 @@ export function advanceSiege(b:Basin,v:RivalView){
   if(!b.journey?.banners||!b.frontier||v.trial&&!v.siege?.trial)return
   const now=b.game.tick,s=v.siege,d=s?.active
   if(!s||!d){
-    if(!s||now%30===0)inspect(b,v)
+    if(!s||now%30===0)inspectSiege(b,v)
     return
   }
   // Overworld orders pause during mountain expeditions.

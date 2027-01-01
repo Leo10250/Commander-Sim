@@ -6,6 +6,7 @@ import { townName } from './frontierText'
 import { itemName } from './treasureText'
 import { goodName } from './wealthNames'
 import type { Notice } from './roadReports'
+import { independentCity } from '../game/cityStates'
 
 export const roadCaptain=(f:Frame)=>f.basin?.journey?.realms?.captain??(f.visiting?1:0)
 const disputes=(f:Frame)=>f.basin?.journey?.wealth?.princes.disputes
@@ -20,7 +21,7 @@ export function embargoAdvice(f:Frame,id:number|Merchant){
   const town=typeof id==='number'?id:embargoedTown(f,id)
   if(town===undefined||!closedToYou(f,town))return
   const t=f.basin!.frontier!.towns[town]
-  return townName(t)+(t.city&&t.owner===-1?say(' · Negotiate peace in P → W.',' · 按 P → W 与城邦议和。'):
+  return townName(t)+(independentCity(t)?say(' · Negotiate peace in P → W.',' · 按 P → W 与城邦议和。'):
     say(' · Defeat the pursuers or wait for a truce.',' · 击败追兵或等待停战。'))
 }
 export const pendingClaim=(f:Frame,id?:number)=>disputes(f)?.find(d=>

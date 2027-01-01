@@ -98,7 +98,7 @@ let room: Room | undefined
 let look = 0, otherLook: number | undefined
 let side: Side = 0
 let stage: 'home' | 'join' | 'lobby' | 'game' | 'end' | 'error' = 'home'
-let overlay: 'menu' | 'help' | 'library' | 'leave' | 'reset' | null = null
+let overlay: 'menu' | 'help' | 'library' | 'leave' | 'reset' | 'hostWar' | null = null
 let error: Reason | 'graphics' | null = null
 let code = '',
   linked: LinkState = 'opening'
@@ -679,7 +679,8 @@ function draw() {
   } else if (overlay === 'library') body=library.menu(stage==='end'?frame?.basin?.teams[side]:undefined)
   else if (overlay === 'help') body = menu.guide()
   else if (overlay === 'leave' || overlay === 'reset') body = menu.confirmLeave(!room, overlay === 'reset',savePanel())
-  else if (overlay === 'menu') body = menu.pause(!room, settings, host(),savePanel(),!!frame?.basin?.journey?.opening,expedition ? recentPlay : undefined, seat)
+  else if (overlay === 'hostWar') body = menu.confirmWar()
+  else if (overlay === 'menu') body = menu.pause(!room, settings, host(),savePanel(),!!frame?.basin?.journey?.opening,expedition ? recentPlay : undefined, seat,expedition?kingdoms:undefined)
   else if (stage === 'join') body = menu.joiner(code)
   else if (stage === 'lobby') {
     if (room && (linked === 'opening' || awaitingRoom)) {
@@ -872,8 +873,11 @@ function present(data: ArrayBuffer, reconnect = data) {
   } catch {
     return
   }
+  // The number of kingdoms is fixed at launch. Their relationship can
+  // change on an authoritative frame, including the first one after rejoin.
+  const relation=f.basin?.journey?.realms?.mode
   if (f.round !== round || f.size !== size || f.growth !== growth ||
-      !!f.partner !== !!expedition || f.basin?.journey?.realms?.mode !== kingdoms || (frame && f.tick < frame.tick)) return
+      !!f.partner !== !!expedition || !!relation !== !!kingdoms || (frame && f.tick < frame.tick)) return
   if (expedition && !host()) f.visiting = true
   if (frame && frame.outcome !== null) {
     // Re-ack a retried terminal frame even after the debrief is open.
@@ -900,6 +904,17 @@ function present(data: ArrayBuffer, reconnect = data) {
     pass?.expedition?.outcome!==prior?.expedition?.outcome)controls.reset()
   fallNotice.update(f, side, frame)
   frame = f
+  if (relation && relation!==kingdoms) {
+    kingdoms=relation
+    if (overlay==='hostWar') overlay='menu'
+    if (overlay==='menu') {
+      const focused=document.activeElement?.getAttribute('data-act')==='friendlyFire'||!!document.querySelector('.war-review')
+      draw()
+      if(focused)veil.querySelector<HTMLButtonElement>('.live-relations')?.focus({preventScroll:true})
+    } else messageText(relation==='war'
+      ?say('At war · Friendly fire and town takeovers enabled','两国交战 · 现可互伤、夺城')
+      :say('Allied · Friendly fire and town takeovers off','两国结盟 · 已停止互伤和夺城'),4200)
+  }
   if (f.basin?.journey) journal.observe(f)
   mountain.update(f,settings.auto)
   if (f.outcome === null && (!room || linked === 'connected')) {
@@ -1188,7 +1203,11 @@ function message(msg: Message | ArrayBuffer) {
     case 'start':
       if((resumeTick!==undefined||msg.resumeTick!==undefined)&&
           (stage!=='lobby'||!ready||msg.resumeTick!==resumeTick||!sameMatch(msg)))return fail('version')
-      if ((inMatch() || (stage === 'lobby' && ready)) && !sameMatch(msg)) break
+      if ((inMatch() || (stage === 'lobby' && ready)) && !sameMatch(msg)) {
+        // A disconnected guest may have missed the final treaty update.
+        if (!inMatch() || !kingdoms || !msg.kingdoms || msg.round!==round || msg.countdown ||
+            !sameMatch({...msg,kingdoms})) break
+      }
       if (msg.round < round || (msg.round === round && (!inMatch() || msg.countdown > 0))) break
       if (!world) {
         pendingStart = {
@@ -1486,7 +1505,7 @@ function escape() {
     draw()
     return
   }
-  if (overlay === 'leave' || overlay === 'reset') {
+  if (overlay === 'leave' || overlay === 'reset' || overlay === 'hostWar') {
     overlay = 'menu'
     draw()
   } else if (overlay === 'help') {
@@ -1872,8 +1891,26 @@ document.addEventListener('click', (e) => {
     case 'reduced':
       toggle(act)
       break
+    case 'confirmWar':
     case 'kingdoms':
     case 'friendlyFire': {
+      if(stage==='game'){
+        if(!room?.host||!expedition||!kingdoms||!engine||frame?.outcome!==null||
+            linked!=='connected'||savingToLeave||act==='kingdoms')break
+        if(act==='confirmWar'){
+          if(overlay!=='hostWar'||kingdoms!=='peace')break
+          engineMessage({type:'setKingdoms',round,mode:'war'})
+        }else if(overlay==='menu'){
+          if(kingdoms==='war')engineMessage({type:'setKingdoms',round,mode:'peace'})
+          else{
+            overlay='hostWar'
+            draw()
+            veil.querySelector<HTMLButtonElement>('.war-review .btn[data-act=cancel]')?.focus()
+          }
+        }
+        break
+      }
+      if(act==='confirmWar')break
       if (!room?.host || stage !== 'lobby' || !expedition || waitingSave || !room.canSeparate || preparing) break
       if (act === 'kingdoms') kingdoms = kingdoms ? undefined : 'peace'
       else if (kingdoms) kingdoms = kingdoms === 'war' ? 'peace' : 'war'

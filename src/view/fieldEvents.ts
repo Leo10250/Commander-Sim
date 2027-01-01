@@ -2,6 +2,8 @@ import type { Frame } from '../game/model'
 import { say } from '../i18n'
 import { armyPlaces, crownProgress } from './crownChoices'
 import { itemIcon } from './treasureArt'
+import { icon } from './icons'
+import { traditionSeal } from './kingdomStories'
 import type { FieldAction } from './fieldActions'
 
 export type FieldGroup = {
@@ -34,8 +36,8 @@ export function fieldGroups(f:Frame,options:FieldAction[]){
       g.title=riteTitle(a)
       const dead=f.basin!.journey!.afterlife!,c=dead.crown
       const progress=c.stage?(a.remote?say('Rank ','阶位 '):say('Eternal Crown ','永恒王冠 '))+['','I','II','III','IV','V'][c.stage]+' · '+crownProgress(c)+'\n':''
-      const effect=m.expect==='throne'?say('The crown commands fallen souls. Choose once or leave it sealed with Esc.',
-          '王冠能号令亡魂。选择不可撤回，按 Esc 可暂时封存。'):
+      const effect=m.expect==='throne'?say('The Crown commands fallen souls. This choice is permanent. Leave to decide later.',
+          '王冠能号令亡魂。确认后无法更改，也可离开，稍后再决定。'):
         m.expect!=='crown'?c.path==='mercy'?say('Your vow allows you to free this bell.','你已立下安息之誓，可解放这座丧钟。'):
         m.convert?say('Both choices reclaim the bell. Binding permanently transforms your kingdom and army.',
           '两种选择都能收复丧钟。收服亡者将永久改变王国与军队。'):
@@ -62,10 +64,12 @@ export function fieldMenu(f:Frame,options:FieldAction[]){
   let slot=0
   const rows=groups.map(group=>{
     const buttons=group.items.map(a=>{
-      const i=slot++,art=a.art??(a.item?itemIcon(a.item):'')
+      const i=slot++,m=a.message
+      const art=a.art??(a.item?itemIcon(a.item):m?.type==='rite'?
+        (m.mercy?icon('heart'):traditionSeal('graveKnight')):'')
       const key=i<9?'<kbd>'+(i+1)+'</kbd>':''
-      if(single)return a.detail?`<div class="road-summary">${art}<span>${a.detail}</span></div>`:''
-      return `<button data-option="${i}" aria-pressed="false">${art}<span>${a.label}
+      if(single)return a.detail?`<div class="road-summary ui-card">${art}<span>${a.detail}</span></div>`:''
+      return `<button class="ui-button" data-option="${i}" aria-pressed="false">${art}<span>${a.label}
         ${a.detail?'<small>'+a.detail+'</small>':''}</span>${key}</button>`
     }).join('')
     if(!group.title)return buttons

@@ -2,7 +2,7 @@ import type { Basin } from './basin'
 import { passVictory } from './companies'
 import { departHome, returnHome } from './expeditionAway'
 import { joinPass, leavePass, openTrade, otherPass } from './passParties'
-export { advancePasses } from './passParties'
+export { advancePasses, syncPassRelations } from './passParties'
 import { advanceRivalEconomy } from './rivalEconomy'
 import type { Infantry } from './army'
 import type { FrontierTown } from './frontier'
@@ -11,7 +11,7 @@ import { machine, TYPES, type Kind } from './content'
 import { createPass, makePassTroop, orderPass, startSally, stepPass, type PassBattle } from './passBattle'
 import { SITES } from './passRegion'
 import { configureLeader, restoreLeader } from './passSkills'
-import { mountGear, passTraining, restoreGear } from './passGear'
+import { mountGear, passTraining, restoreGear, restoreTraining } from './passGear'
 import { advanceDepth, ascend, below, canDescend, descend, resolveWatch, type Descent, type WatchOrder } from './foundry'
 import { citadel, muster, musterHost, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
 import { advanceRelief, useDressings } from './passRelief'
@@ -252,6 +252,7 @@ function homecoming(b:Basin,s:MountainPass){
     }
     // Companions are carried back wounded. Their posts and names survive.
     u.hp=Math.max(1,Math.round(r.hp))
+    restoreTraining(b,p,u,r)
     Object.assign(u,ground(b,{x:h.x+Math.cos(i*2.4)*(52+Math.sqrt(i)*21),y:h.y+Math.sin(i*2.4)*(52+Math.sqrt(i)*21)}))
     living.add(r.slot)
     log.returned++

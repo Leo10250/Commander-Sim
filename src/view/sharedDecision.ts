@@ -4,6 +4,7 @@ import type { SharedDecision } from '../game/sharedDecision'
 import { say, zh } from '../i18n'
 import { homeland, royalOrder } from './foundingText'
 import { traditionName, townName } from './frontierText'
+import { traditionSeal } from './kingdomStories'
 import { localSeat } from './playerColors'
 import { flagPreview } from './townFlags'
 import './sharedDecision.css'
@@ -25,6 +26,7 @@ export class DecisionCard {
   private seen=''
   constructor(private root:HTMLElement,private send:(m:Control)=>void){
     this.box.id='co-rulers'
+    this.box.className='ui-sheet'
     this.box.setAttribute('aria-live','polite')
   }
   update(f:Frame){
@@ -43,17 +45,17 @@ export class DecisionCard {
       const horn=royalOrder(kind)
       const heading=traditionName(kind)
       const title=d.result?resultText(d.result):mine?say('Awaiting your co-ruler','等待另一位统帅同意'):say('Your co-ruler proposes','共同执政者提议')
-      const art=founded?`<img src="${flagPreview(d.flag,0,true)}" alt="${say('Shared flag','共同旗帜')}">`:''
+      const art=founded?`<img src="${flagPreview(d.flag,0,true)}" alt="${say('Shared flag','共同旗帜')}">`:traditionSeal('graveKnight')
       const costs=founded?townName(b.frontier!.towns[d.town])+' · '+homeland(kind):
-        say('Your shared culture and both armies become undead. Veterans keep their deeds. Summons use troop slots.',
-          '共同文化与双方军队都将转为不死。老兵保留战功，召唤亡军占用兵额。')
+        say('Both armies and your culture become undead permanently. Veterans keep their deeds. Summons use troop slots.',
+          '双方军队与文化永久转为不死。保留战功，召唤占用兵额。')
       const wait=mine&&(founded||d.expect!=='throne')?say('Stay here while your co-ruler decides.','请留在原地等待答复。'):''
       const ready=f.heroes[0].hp&&!f.heroes[0].back
-      this.box.innerHTML=`<header>${art}<div><small>${title}</small><strong>${heading}</strong></div><time></time></header>
-        ${d.result?'':`<p>${costs}</p><p><b>R · ${horn.name}</b> ${horn.effect}</p>
+      this.box.innerHTML=`<header>${art}<div><small>${title}</small><strong>${heading}</strong></div><time aria-live="off"></time></header>
+        ${d.result?'':`<div class="decision-terms"><p>${costs}</p><p><b>R · ${horn.name}</b> ${horn.effect}</p>
           <small>${wait||say('This changes the kingdom for both of you.','此决定将改变你们共同的王国。')}</small>
-          <footer><button data-vote="no">${mine?say('Withdraw','撤回'):say('Decline','拒绝')}</button>
-          ${mine?'':`<button data-vote="yes" ${ready?'':'disabled'}>${ready?say('Agree','同意'):say('Recover first','等待复苏')}</button>`}</footer>`}`
+          </div><footer class="ui-group"><button class="ui-button" data-vote="no">${mine?say('Withdraw','撤回'):say('Decline','拒绝')}</button>
+          ${mine?'':`<button class="ui-button primary" data-vote="yes" ${ready?'':'disabled'}>${ready?say('Agree','同意'):say('Recover first','等待复苏')}</button>`}</footer>`}`
       for(const btn of this.box.querySelectorAll<HTMLButtonElement>('button')){
         btn.onclick=()=>this.send({type:'vote',round:f.round,id:d.id,accept:btn.dataset.vote==='yes'})
       }

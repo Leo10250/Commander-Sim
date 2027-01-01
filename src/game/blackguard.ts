@@ -4,12 +4,13 @@ import { captainFocus, flagDefenses, nearestDefense, openBreach, type FocusTarge
 import { isTraveller } from './contact'
 import { pursuit } from './fieldCommand'
 import { TYPES, ranged, type Structure } from './content'
-import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { enemyKingdom, kingdomOf, rivalBuilding } from './kingdomCombat'
 import { cityHostiles, hostileGuard } from './cityWatch'
 import { buildingRadius, contain, fortification, waypoint } from './map'
 import { CAMPS, CAMP_RADIUS, FIELD, SIEGE_RADIUS, clamp, dist2, facing, type Order, type Vec } from './model'
 import { contact, edgeOf, intersects, solid, MAX_HALF_SPAN } from './rampart'
 import { watchRadius } from './townDefense'
+import { summonSpeed } from './troopMovement'
 import type { Unliving } from './unliving'
 import type { WarTarget } from './war'
 import type { Traveller } from './frontier'
@@ -19,7 +20,7 @@ type Opponent=WarTarget|Traveller
 export type Escort={focus?:Target; gap?:Structure; defenses?:Target[]}
 type Cast={
   cue:RiteCue; power:number; hp:number; target?:Target; grave?:Grave
-  campReach?:number
+  campReach?:number; truce?:true
   hit?:Set<Opponent>; standard?:Dead
 }
 type Mind={
@@ -52,6 +53,19 @@ export class Blackguard {
       this.minds.set(m,state)
     }
     return state
+  }
+
+  // A ghoul can have its hand on a specific soldier between the wind-up
+  // and the hit. Clear that reference as well as the next search target.
+  ceasefire(){
+    for(const m of this.u.view.allies){
+      const state=this.minds.get(m)
+      if(!state)continue
+      const former=m.undead.captain===1?0:1
+      if(kingdomOf(this.b,state.target)===former)delete state.target
+      if(kingdomOf(this.b,state.cast?.target)===former)this.interrupt(m)
+      else if(state.cast)state.cast.truce=true
+    }
   }
 
   interrupt(m:Dead){
@@ -126,9 +140,9 @@ export class Blackguard {
     m.undead.moving=true
   }
 
-  private enemies(m:Dead,p:Vec,r:number,visit:(v:Opponent,d:number)=>void){
+  private enemies(m:Dead,p:Vec,r:number,visit:(v:Opponent,d:number)=>void,cast?:Cast){
     const b=this.b,j=b.journey!,ally=m.undead.ally,horde=b.frontier?.horde
-    const rival=ally?enemyKingdom(b,m):undefined
+    const rival=ally&&!cast?.truce?enemyKingdom(b,m):undefined
     for(const h of b.game.fighters)if(h.hp>0&&!h.back&&(!ally||h.side||rival!==undefined&&b.game.ownerOf(h)===rival)&&dist2(h,p)<=r*r)visit(h,dist2(h,p))
     b.game.army.nearby(p,r,visit,ally?1:undefined)
     if(rival!==undefined){
@@ -211,6 +225,7 @@ export class Blackguard {
     m.undead.cast=this.now+wind
     s.ready=this.now+wind+rest
     const c:Cast={cue,power,hp:m.hp,target}
+    if(m.undead.ally&&this.b.game.kingdoms==='peace')c.truce=true
     s.cast=c
     return c
   }
@@ -284,7 +299,7 @@ export class Blackguard {
       if(hit.has(v))return
       hit.add(v)
       this.hit(m,v,c.power,10)
-    })
+    },c)
     if(!c.grave){
       const g=this.grave(m,q.radius)
       if(g){
@@ -362,7 +377,7 @@ export class Blackguard {
         m.hp=Math.min(m.max,m.hp+9)
         this.u.emit('siphon',body,m,0,29,21,d.ally)
       }else if(q.kind==='crush'&&'formation' in body)body.stun=Math.max(body.stun,.38)
-    })
+    },c)
   }
 
   private limbs(m:Dead){
@@ -484,8 +499,7 @@ export class Blackguard {
     if(s.cast){this.resolve(m,s,s.cast,station,order);return}
     const air=role==='dragon',kind=d.memory?.kind??'warrior'
     const archer=role==='revenant'&&ranged(kind)
-    const speed=air?167:role==='ghoul'?68+Math.abs(m.id%11):role==='giant'?62:
-      role==='knight'?114:role==='king'?94:82*TYPES[kind].speed
+    const speed=summonSpeed(m)
     const rush=(s.rush??0)>this.now
     const reach=air?368:archer?TYPES[kind].reach:role==='caller'?224:role==='king'?(rush?87:248):
       role==='knight'?66:role==='giant'?(d.rank===2?82:103):role==='ghoul'?34:TYPES[kind].attack==='heal'?36:TYPES[kind].reach+7

@@ -77,7 +77,7 @@ function townReport(f: Frame, s: Side, town: FrontierTown) {
 
 const mapTitle = () => say('Exploration map', '探索地图')
 const button = (name: string, label: string, key?: string) =>
-  `<button type="button" data-atlas="${name}">${key ? '<kbd>' + key + '</kbd>' : ''}<span>${label}</span></button>`
+  `<button type="button" class="ui-button" data-atlas="${name}">${key ? '<kbd class="ui-key">' + key + '</kbd>' : ''}<span>${label}</span></button>`
 export function mapLauncher() {
   return `<button id="chart-tip" data-atlas="open" hidden aria-controls="overview">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 9 12 0l3 9 9 3-9 3-3 9-3-9-9-3Z"/><path fill="#1b4051" d="m12 3 1.9 7 7 2h-9v9l-2-7-7-2h9Z"/></svg>
@@ -87,7 +87,7 @@ export function mapLauncher() {
 export function overviewMarkup() {
   return `<section id="overview" aria-label="${mapTitle()}" hidden>
     <header class="chart-head">
-      <h2><kbd>M</kbd><span class="chart-world">${mapTitle()}</span></h2>
+      <h2><kbd class="ui-key">M</kbd><span class="chart-world">${mapTitle()}</span></h2>
       <div><strong class="chart-clock"></strong><span class="chart-camps"></span></div>
       ${button('hazard', '', '!')}
       ${button('close', say('Back to battle', '返回战斗'), 'Esc')}

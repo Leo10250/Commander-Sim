@@ -1,42 +1,40 @@
 /* Use the ordinary objective slot. The invasion and road watch still
    have it whenever they take priority. */
 #field-orders #road-goal:has(.rival-head) {
-  justify-content:stretch;background:linear-gradient(120deg,#58293c,#1b2039 85%);
-  border-color:#e78a69;font-variant-numeric:tabular-nums
+  justify-content:stretch;background:#322337f5;border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);text-shadow:none;
+  border-color:#e78a695e;font-variant-numeric:tabular-nums
 }
 #field-orders #road-goal:has(.rival-head):hover {border-color:#ffde91;filter:brightness(1.16)}
 #field-orders #road-goal .rival-head {
   display:flex;align-items:center;justify-content:space-between;color:#ffb48c;gap:.5em;
   text-transform:uppercase;letter-spacing:.05em;font-size:.9em
 }
-#road-goal .rival-head kbd {background:#ffdd93;color:#281633;text-shadow:none;border-color:#fff6c5}
+#road-goal .rival-head kbd {background:#131d2e;color:var(--soft);text-shadow:none;border:0;border-radius:var(--key-radius)}
 #field-orders #road-goal .rival-head~.war-status {border-color:#925456;color:#ffdc95}
-#field-orders #paths #rival-key {color:#ffb793;border-color:#c77364;background:#442339}
-#field-orders #paths #rival-key[aria-pressed=true] {color:#291831;background:var(--fire)}
 #paths .rival-book {font-weight:650;line-height:1.25;font-variant-numeric:tabular-nums}
 #paths .officer-file {
-  background:linear-gradient(115deg,#572339,#261a33 64%,#1c2138);
-  padding:.7em .82em;border-bottom:2px solid #bc745e;
+  background:#322336;
+  padding:.7em .82em;border-bottom:1px solid var(--hairline);
 }
 #paths .officer-file>div:first-child {
   display:grid;grid-template-columns:4.15em minmax(0,1fr);gap:.8em;align-items:center
 }
 #paths .officer-file img {
   height:4.15em;object-fit:contain;background:linear-gradient(160deg,#c45149,#602439 65%,#301329);
-  border:1px solid #ffb67c;box-shadow:0 0 0 2px #150f21
+  border-radius:var(--button-radius);border:1px solid #ffc78748
 }
-#paths .officer-file strong {display:block;color:#ffdf99;font-size:1.24em;font-weight:900;line-height:1.1}
+#paths .officer-file strong {display:block;color:#ffdf99;font-size:1.24em;font-weight:700;line-height:1.1}
 #paths .officer-file small {display:block;color:#ffe8d7;font-size:.93em;margin-top:.27em}
 #paths .officer-read {
   display:grid;gap:.15em;padding:.42em .62em;margin-top:.6em;
-  font-size:.94em;background:#100f229c;border-left:3px solid #ffcb77;color:#fff0dc
+  font-size:.94em;background:#100f229c;border-radius:var(--button-radius);color:#fff0dc
 }
 #paths .officer-read b {color:#ffcf7b}
 #paths .officer-read[data-seen=true] {border-color:#8de6ff}
 #paths .officer-read[data-seen=true] b {color:#8de6ff}
 #paths .officer-read span {color:#d7e8fc}
 #paths .officer-log {margin:.55em .82em .65em;font-size:.92em}
-#paths .officer-log summary {cursor:pointer;color:#ffc593;font-weight:800;padding:.24em 0}
+#paths .officer-log summary {cursor:pointer;color:#ffc593;font-weight:650;padding:.24em 0}
 #paths .officer-log summary kbd {margin-left:.6em}
 #paths .officer-log summary:hover,#paths .officer-log summary:focus-visible {color:#fff1c4}
 #paths .officer-log>div {border-top:1px solid #44536a;padding:.38em 0;display:grid;gap:.18em}
@@ -45,30 +43,30 @@
 #paths .officer-log [data-result=seized] b {color:#8cebd6}
 #paths .officer-file+.rival-routes {margin-top:.55em}
 #paths .marshal-page {
-  padding:.75em .82em;background:linear-gradient(121deg,#632637,#2d192e 55%,#201b33);
-  border-bottom:2px solid #df9168
+  padding:.75em .82em;background:#352538;
+  border-bottom:1px solid var(--hairline)
 }
 #paths .marshal-profile {display:grid;grid-template-columns:4.7em 1fr;align-items:center;gap:.86em}
 #paths .marshal-profile svg {
   width:100%;background:linear-gradient(160deg,#9f3446,#341930);
-  box-shadow:0 0 0 2px #140f23,0 0 0 3px #dd9a57
+  border-radius:var(--tile-radius)
 }
 #paths .marshal-profile>div {display:grid;gap:.16em}
-#paths .marshal-profile strong {font-weight:900;font-size:1.38em;color:#ffde90}
+#paths .marshal-profile strong {font-weight:700;font-size:1.38em;color:#ffde90}
 #paths .marshal-profile small {color:#ffb598;letter-spacing:.052em;text-transform:uppercase}
 #paths .marshal-profile span {color:#fff2d9}
 #paths .marshal-tip {
-  background:#18172cab;border-left:3px solid #ffbc69;
+  background:#18172cab;border-radius:var(--button-radius);
   padding:.48em .72em;margin-top:.72em;color:#e9f4ff
 }
 #paths .marshal-tip b,#paths .marshal-caption {color:#ffe398}
 #paths .marshal-tip small {display:block;margin-top:.21em;font-size:.92em;color:#c3daee}
 #field-orders #paths [data-rival-track].marshal-route {
   grid-template-columns:1fr auto;width:100%;margin-top:.46em;color:#ffe2ac;
-  background:#331a2e;border-color:#c88b75
+  background:#482f40;border-color:var(--hairline)
 }
 #field-orders #paths [data-rival-track].marshal-route:is(.preview,:focus-visible,[aria-pressed=true]) {
-  background:#6a2a37;border-color:#ffcb75
+  background:var(--active);border-color:var(--active-line);color:var(--active-ink)
 }
 #paths .marshal-caption {margin:.82em 0 .44em;font-size:.94em}
 #paths .marshal-memory {border-top:1px solid #ffe4bd3a;padding:.36em 0}
@@ -78,18 +76,18 @@
 #paths .marshal-memory small {color:#c6dbed;font-size:.9em}
 #paths .rival-muster {
   display:grid;grid-template-columns:41% 1fr;align-items:center;gap:1em;
-  background:linear-gradient(115deg,#872f43,#402337 66%,#23192c);border-bottom:2px solid #db8e68
+  background:#352538;border-bottom:1px solid var(--hairline)
 }
 #paths .rival-muster img {height:100%;object-fit:cover;border:0}
 #paths .rival-muster>div {display:grid;gap:.21em;padding:.45em .4em .45em 0}
-#paths .rival-muster strong {font-size:1.32em;font-weight:900;color:#ffe1a4}
+#paths .rival-muster strong {font-size:1.32em;font-weight:700;color:#ffe1a4}
 #paths .rival-muster span {font-size:.9em;color:#ffcdba}
 #paths .rival-muster b {color:#ffefe0}
 #paths .rival-stores {display:grid;grid-template-columns:repeat(3,1fr);background:#1a2942}
 #paths .rival-stores div {padding:.52em .92em;color:#b8cce1;font-size:.94em}
 #paths .rival-stores div+div {border-left:1px solid #364b66}
 #paths .rival-stores span {display:block}
-#paths .rival-stores b {font-size:1.37em;color:var(--ink);font-weight:900}
+#paths .rival-stores b {font-size:1.37em;color:var(--ink);font-weight:700}
 #paths .rival-stores i {
   display:block;height:4px;margin-top:.28em;background:linear-gradient(to right,var(--ink) var(--fill),#40536b var(--fill))
 }
@@ -106,13 +104,13 @@
 #field-orders #paths [data-rival-track],#paths .rival-cut {
   display:grid;grid-template-columns:2.6em 1fr auto;gap:.72em;align-items:center;
   padding:.42em .65em;line-height:1.18;text-align:left;white-space:normal;
-  border:1px solid #405774;background:linear-gradient(105deg,#1e344e,#17263d)
+  border:1px solid transparent;background:var(--tile);border-radius:var(--tile-radius)
 }
 #field-orders #paths [data-rival-track]:is(.preview,:focus-visible) {
-  background:linear-gradient(110deg,#572c40,#1d2942);border-color:#ffa987
+  background:var(--hover-tile);border-color:var(--active-line)
 }
-#field-orders #paths [data-rival-track][aria-pressed=true] {border-color:#ffda82}
-#paths .rival-routes img {height:2.9em;object-fit:contain;border:0;filter:drop-shadow(0 3px #070f21a8)}
+#field-orders #paths [data-rival-track][aria-pressed=true] {background:var(--active);border-color:var(--active-line);color:var(--active-ink)}
+#paths .rival-routes img {height:2.9em;object-fit:contain;border:0;border-radius:var(--key-radius)}
 #paths .rival-routes span {display:grid;gap:.14em}
 #paths .rival-routes strong {font-size:1.06em;color:#fff0cf}
 #field-orders #paths .rival-routes small {font-size:.88em;font-weight:650;color:#c8dcf2}
@@ -122,16 +120,15 @@
 #paths .rival-cut img {filter:grayscale(1);opacity:.7}
 #field-orders #paths .rival-cut small+small {color:#92eed2}
 #field-orders #paths .rival-convoy[data-rival-track] {
-  background:linear-gradient(112deg,#492735,#1a263e);border-color:#a65e54;
-  border-left:3px solid #ea9162
+  background:#392c40;border-color:#ffba8355
 }
 #field-orders #paths .rival-convoy[data-rival-track]:is(.preview,:focus-visible,[aria-pressed=true]) {
-  background:linear-gradient(112deg,#692e3d,#252138);border-color:#ffd484
+  background:var(--active);border-color:var(--active-line);color:var(--active-ink)
 }
-#paths .rival-convoy b {background:#171730a8;padding:.28em .42em}
+#paths .rival-convoy b {background:#171730a8;padding:.28em .42em;border-radius:var(--key-radius)}
 #field-orders #paths .rival-convoy small+small {color:#ffde95}
 #paths .rival-result {
-  display:grid;gap:.15em;padding:.48em .78em;border-left:3px solid #db846c;
+  display:grid;gap:.15em;padding:.62em .76em;border-radius:var(--tile-radius);
   background:#352338
 }
 #paths .rival-result[data-state=captured] {background:#133336;border-color:#78e1bb}
@@ -139,8 +136,8 @@
 #paths .rival-book p {color:#ccddf1;font-size:.9em;margin:.62em 1em}
 #paths .raid-load {display:grid;grid-template-columns:minmax(0,1fr)}
 #paths .raid-orders {
-  padding:.45em .65em .55em;background:linear-gradient(110deg,#143747,#102337);
-  border:1px solid #42787d;border-left:3px solid #78dfc5
+  padding:.45em .65em .55em;background:#153040;
+  border-radius:var(--tile-radius)
 }
 #paths .raid-load .raid-orders {border-top:0}
 #paths .rival-routes .raid-lead {display:flex;gap:.72em;align-items:center}
@@ -152,15 +149,15 @@
 #field-orders #paths [data-raid] {
   display:flex;align-items:center;justify-content:center;flex:auto;gap:.6em;
   margin-top:.35em;white-space:normal;text-align:left;line-height:1.15;
-  padding:.37em .55em;background:#203951;color:#e6f3ff;border-color:#7995ad;
+  padding:.37em .55em;background:var(--tile);color:#e6f3ff;border-color:var(--hairline);
 }
 #field-orders #paths [data-raid] small {color:inherit;font-size:.85em;font-weight:650}
-#field-orders #paths [data-raid=standing] {background:var(--fire);color:#15243a;text-shadow:none;border-color:#ffdf91}
+#field-orders #paths [data-raid=standing] {background:var(--warm);color:#15243a;border-color:transparent}
 #field-orders #paths [data-raid=standing] kbd {background:#27334b;color:#ffe8ba;border-color:#27334b}
 #field-orders #paths [data-raid=crossing] {--bend:#ffdb72;--road:#452c27}
 #field-orders #paths [data-raid=downstream] {--bend:#75fff0;--road:#0d3843}
 #field-orders #paths :is([data-raid=crossing],[data-raid=downstream]) {
-  background:linear-gradient(115deg,var(--road),#152437);
+  background:color-mix(in srgb,var(--road) 66%,var(--sheet));
   color:var(--bend);border-color:var(--bend);flex:1 1 10em
 }
 #field-orders #paths :is([data-raid=crossing],[data-raid=downstream]) kbd {
@@ -171,7 +168,7 @@
   --road:#263340;--bend:#b6c7da;border-style:dashed;opacity:.82
 }
 #field-orders #paths [data-raid]:not([aria-keyshortcuts]) kbd {display:none}
-#field-orders #paths [data-raid]:is(:hover,:focus-visible):enabled {border-color:#fff2c4;filter:brightness(1.17)}
+#field-orders #paths [data-raid]:is(:hover,:focus-visible):enabled {border-color:var(--active-line)}
 #field-orders #paths [data-raid]:disabled {opacity:.55;cursor:default}
 #paths .rival-book p.raid-history {color:#9febd5}
 @media(max-width:930px),(max-height:660px){

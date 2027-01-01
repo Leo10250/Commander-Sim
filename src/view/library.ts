@@ -152,7 +152,7 @@ export class Library {
     // The most recent encounter may be several rows down, including after a language change.
     queueMicrotask(this.revealSelection)
     window.addEventListener('resize', this.revealSelection)
-    return `<section class="library reading" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
+    return `<section class="library reading ui-sheet" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
   }
   exitMenu() {
     window.removeEventListener('resize', this.revealSelection)

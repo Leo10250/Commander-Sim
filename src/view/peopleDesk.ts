@@ -32,10 +32,21 @@ function send(f:Frame,label:string,cmd:Command,context?:string):FieldAction{
 
 // Partners and merchants can change a quote without touching this
 // captain’s household. Ignore unrelated simulation ticks and animations.
-export function residentOffer(f:Frame,town:number,confirming=false){
+export function residentOffer(f:Frame,town:number,confirming?:number){
   const t=f.basin!.frontier!.towns[town],j=f.basin!.journey!,stock=j.wealth?.stores[town].stock
-  const foreign=foreignResidence(f.basin!,t),life=foreign?undefined:t.life,help=foreign?undefined:projectHelp(t)
-  return [canMeet(f,t),foreign,j.people?.otherSpouse,life?.backing,life?.projects.length,t.life?.residents.length,help?.kind,confirming?undefined:help?.seconds,
+  const foreign=foreignResidence(f.basin!,t),life=foreign?undefined:t.life
+  // While reviewing a delivery only changes to this resident's terms should
+  // interrupt confirmation. A passing wagon or another resident can wait.
+  if(confirming!==undefined){
+    const q=j.people?.family?.requests.find(q=>q.person===confirming&&q.town===town)
+    const r=j.people&&adults(t,j.people.specialists).find(r=>r.id===confirming)
+    if(!q||!r||q.stage!==0)return
+    const help=foreign?undefined:projectHelp(t,r.role==='local'?r.craft:undefined)
+    return [canMeet(f,t),q.good,q.count,q.offer,deliveryOffer(foreign,help),!help&&life?.backing,
+      stock?.[q.good]??0,j.opening?.estate?.pack[q.good]??0].join('/')
+  }
+  const help=foreign?undefined:projectHelp(t)
+  return [canMeet(f,t),foreign,j.people?.otherSpouse,life?.backing,life?.projects.length,t.life?.residents.length,help?.kind,help?.seconds,
     j.opening?.estate?.serial,...materials.map(g=>stock?.[g]),
     foreign?undefined:routeQuote(roadNeed(town,f.basin!.frontier!.wagons,j.opening?.estate?.crews,j.banners?.support)),
     j.people?.family?.requests.filter(q=>q.arrived).length].join('/')

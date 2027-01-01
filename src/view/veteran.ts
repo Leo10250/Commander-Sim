@@ -129,14 +129,14 @@ function unavailable(v:RoadVigil){
 export function veteranCouncil(f:Frame,v:RoadVigil){
   const town=townName(f.basin!.frontier!.towns[v.town])
   const choice=(id:string,key:string,label:string,detail:string,art:string,disabled=false)=>
-    '<button data-pass="'+id+'"'+(disabled?' disabled':'')+'>'+art+'<span><b>'+label+'</b><small>'+detail+'</small></span><kbd>'+key+'</kbd></button>'
+    '<button class="ui-button" data-pass="'+id+'"'+(disabled?' disabled':'')+'>'+art+'<span><b>'+label+'</b><small>'+detail+'</small></span><kbd class="ui-key">'+key+'</kbd></button>'
   const route=f.basin!.journey!.pass!.road
   const quote=v.fallen?say('The banner has fallen. The wagon needs a defender.','军旗已倒。商车还需要人保护。'):
     v.deed==='pass'&&route?.guest&&route.settled!==undefined?
       say('“I mapped the road that brought '+route.guest+' here. Let me keep it open.”','“'+route.guest+' 就是沿着我探出的路来的。让我去守住它。”'):
     v.deed==='pass'?say('“I mapped that road after the siege. I can stop them at the bend.”','“攻城后是我探的路。我能在转弯处拦住他们。”'):
     say('“The others know my banner. Give the word and they’ll follow me.”','“将士们认得我的旗。只等你下令，我就带他们出发。”')
-  return '<section class="veteran-council" role="dialog" aria-modal="true" aria-labelledby="veteran-name">'+
+  return '<section class="veteran-council ui-sheet" role="dialog" aria-modal="true" aria-labelledby="veteran-name">'+
     '<header>'+scene(f,v)+'<div><em>'+roadName()+' · '+town+'</em><h2 id="veteran-name">'+v.name+' · '+t(v.kind)+'</h2>'+
     '<small>'+history(f,v)+'</small><p>'+quote+'</p></div></header>'+
     '<p class="vigil-threat">'+icon('solo')+(v.occupied?blockade(v)+' · ':'')+say(v.foes+' rival soldiers threaten the wagon to '+town+'.',
@@ -149,6 +149,6 @@ export function veteranCouncil(f:Frame,v:RoadVigil){
       say('Lead your current force. No separate patrol sets out.','率领身边的部队出发，不另派巡逻队。'),icon('charge'))+
     choice('stay','3',say('Keep the army here','按兵不动'),
       say('Risk a blockade. The wagon waits until the road is clear.','商路可能受阻。道路恢复畅通前，商车会停运。'),icon('hold'))+
-    '</div><footer><button data-pass="cancel">'+say('Later','稍后决定')+'<kbd>Esc</kbd></button><small>'+
+    '</div><footer><button class="ui-button" data-pass="cancel">'+say('Later','稍后决定')+'<kbd class="ui-key">Esc</kbd></button><small>'+
     say('Paused · The raiders keep moving when you leave.','已暂停 · 离开后敌军将继续前进。')+'</small></footer></section>'
 }

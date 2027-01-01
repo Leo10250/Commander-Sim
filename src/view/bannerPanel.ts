@@ -66,7 +66,7 @@ function standingOrders(v:BannersView,captains:boolean){
   const reserve=v.posts.reduce((n,p)=>p.resting||p.reason==='danger'||p.reason==='blocked'?n:n+(p.reliefReserve??0),0)
   const tally=(label:string,n:number)=>'<div><b>'+n+'</b>'+label+'</div>'
   const option=(order:'call'|'home'|'all',glyph:'horn'|'people'|'charge',active:boolean,title:string,hint:string)=>
-    `<button type="button" data-banner="${order}" aria-pressed="${active}">
+    `<button class="ui-button" type="button" data-banner="${order}" aria-pressed="${active}">
       ${icon(glyph)}<span><b>${title}</b><small>${hint}</small></span>${active?icon('check'):''}
     </button>`
   return `<div class="banner-counts">
@@ -89,7 +89,7 @@ function standingOrders(v:BannersView,captains:boolean){
         say('Troops return home. Companions and your own recruits stay with you.','军队返回驻地。同伴和亲自招募的士兵仍跟随你。'))}
     ${option('all','charge',v.mode==='all',say('Bring everyone','全军随我'),
       say('Guards and captains join you. Their duties pause.','守军和队长也会随行，暂停驻地工作。'))}
-    <button type="button" data-banner="rally">${icon('hold')}
+    <button class="ui-button" type="button" data-banner="rally">${icon('hold')}
       ${v.rally?say('Move rally flag','移动集结旗'):say('Rally on map','地图集结')}
     </button>
   </div>`
@@ -137,7 +137,7 @@ function captainOrders(f:Frame,v:BannersView){
     const title=say('Captain ','队长 ')+p.captain+' · '+name
     const option=(order:StandingOrder)=>{
       const hint=stanceHint(order,away),label=stanceLabel(order)
-      return `<button type="button" data-banner="stance/${p.town}/${order}" aria-pressed="${current===order}"
+      return `<button class="ui-button" type="button" data-banner="stance/${p.town}/${order}" aria-pressed="${current===order}"
         aria-label="${label} · ${hint}" title="${hint}">${label}</button>`
     }
     let status=''
@@ -147,8 +147,8 @@ function captainOrders(f:Frame,v:BannersView){
       const foes=r.phase==='battle'&&r.foes?' · '+say(r.foes+(r.foes===1?' enemy':' enemies'),r.foes+' 名敌军'):''
       const q=f.basin!.teams[0].squads[r.group-1]
       const select=q?.ordered===r.ordered&&q.captain===r.slot&&q.mission==='guard'?
-        `<button type="button" data-banner="reliefSquad/${r.group}">${icon('globe')}${say('Select squad','选中小队')}</button>`:''
-      const recall=away?`<button type="button" data-banner="recallRelief/${p.town}"
+        `<button class="ui-button" type="button" data-banner="reliefSquad/${r.group}">${icon('globe')}${say('Select squad','选中小队')}</button>`:''
+      const recall=away?`<button class="ui-button" type="button" data-banner="recallRelief/${p.town}"
         title="${say('Return home once. Standing orders stay in effect.','本次返回驻地，常驻军令继续生效。')}">${say('Recall squad','召回小队')}</button>`:''
       status=`<div class="relief-progress">${reliefAction(r)} → ${target} · ${count}${foes}</div>
         <div class="raid-actions">${select}${recall}</div>`
@@ -191,7 +191,7 @@ function raids(f:Frame){
 
 function support(f:Frame,v:BannersView){
   if(!v.mode&&!v.support)return ''
-  const locate=(key:string)=>`<button type="button" data-banner="${key}">${icon('globe')}${say('Show on map','查看地图')}</button>`
+  const locate=(key:string)=>`<button class="ui-button" type="button" data-banner="${key}">${icon('globe')}${say('Show on map','查看地图')}</button>`
   const responses=f.basin!.journey!.conquest?.rival?.initiative?.active
   const roads=(v.support?.blocks??[]).map((r,i)=>{
     const name=postName(f,r.town)
@@ -203,7 +203,7 @@ function support(f:Frame,v:BannersView){
       <b>${icon('solo')}${say(name+' · Road blocked',name+' · 道路受阻')}</b>
       <div>${r.count+say(' waiting',' 人等待')} · ${status}</div>
       <div class="army-route-actions">
-        ${!r.patrol&&r.canPatrol?`<button type="button" data-banner="patrol/${r.town}">${patrol}</button>`:''}
+        ${!r.patrol&&r.canPatrol?`<button class="ui-button" type="button" data-banner="patrol/${r.town}">${patrol}</button>`:''}
         ${locate('road/'+i)}
       </div>
     </article>`
@@ -247,7 +247,7 @@ function captainChoices(f:Frame,v:BannersView,p:BannerPost){
       const summary=c.serving?say('Leave post','离开驻地'):hallName(c.companion.gift)
       const detail=c.blocked??(c.origin?c.origin+' → '+summary:summary)
       const owner=!f.partner?undefined:j.partnerCompany?.includes(c.companion.index)?partnerSeat(f):localSeat(f)
-      return `<button type="button" data-banner="appoint/${p.town}/${c.serving?-1:c.companion.index}" ${c.blocked?'disabled':''}>
+      return `<button class="ui-button" type="button" data-banner="appoint/${p.town}/${c.serving?-1:c.companion.index}" ${c.blocked?'disabled':''}>
         ${captainFigure(c.companion.gift,owner)}<span>${c.action}<small>${detail}</small></span>
       </button>`
     })
@@ -256,14 +256,14 @@ function captainChoices(f:Frame,v:BannersView,p:BannerPost){
   const options:string[]=[]
   const mine=f.basin!.journey!.company
   if(p.captain && (!mine || (p.captainSlot!==undefined && mine.includes(p.captainSlot)))){
-    options.push(`<button type="button" data-banner="appoint/${p.town}/-1">${say('Recall ','召回')+p.captain}</button>`)
+    options.push(`<button class="ui-button" type="button" data-banner="appoint/${p.town}/-1">${say('Recall ','召回')+p.captain}</button>`)
   }
   for(const c of f.basin!.frontier!.fellowship??[]){
     if(mine && !mine.includes(c.index))continue
     if(c.rank!==2||c.down||v.posts.some(post=>post.captainSlot===c.index))continue
     const u=f.armies[0][c.index]
     if(!u?.hp||u.group||u.busy||u.recovering)continue
-    options.push(`<button type="button" data-banner="appoint/${p.town}/${c.index}">${icon('people')}${c.name}</button>`)
+    options.push(`<button class="ui-button" type="button" data-banner="appoint/${p.town}/${c.index}">${icon('people')}${c.name}</button>`)
   }
   const hint=options.length?say('A captain stays here to lead these troops.','队长将留在本地，率领这里的部队。'):
     say('No free captain. Win fights with a companion and claim a town.','暂无空闲队长。与同伴赢得战斗，再取得城镇。')
@@ -275,7 +275,7 @@ function garrison(p:BannerPost,name:string,v:BannersView,otherCaptain=false){
   const captain=!otherCaptain&&p.captainSlot!==undefined&&v.homeSlots?.includes(p.captainSlot)
   const short=p.manual?Math.max(0,n-p.stationed+Number(!!captain)):0
   const button=(next:'more'|'less'|'auto',text:string,label:string,disabled=false)=>
-    `<button type="button" data-banner="garrison/${p.town}/${next}" aria-label="${label} · ${name}" ${disabled?'disabled':''}>${text}</button>`
+    `<button class="ui-button" type="button" data-banner="garrison/${p.town}/${next}" aria-label="${label} · ${name}" ${disabled?'disabled':''}>${text}</button>`
   const caption=v.all?say('Mobilized','全军出征'):short?say(short+' short','还缺 '+short+' 人'):
     p.captain&&!otherCaptain?say('Captain extra','队长另计'):say('Available ','可派 ')+(p.capacity??0)
   return `<div class="banner-watch">
@@ -334,17 +334,17 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
     <div class="banner-post">
       ${companyFigure(p.role==='outrider'?'horseBow':p.role,f.partner?localSeat(f):undefined)}
       <div><b>${name} · ${total}</b><div>${tradition}</div></div>
-      <button type="button" data-banner="${action}/${p.town}" ${v.mode||sent||free?'':'disabled'} aria-label="${label} · ${name}">${label}</button>
+      <button class="ui-button" type="button" data-banner="${action}/${p.town}" ${v.mode||sent||free?'':'disabled'} aria-label="${label} · ${name}">${label}</button>
     </div>
     <div class="banner-distribution">${units.join(' · ')}</div>
     ${p.town>=0?garrison(p,name,v,otherCaptain):''}
-    ${toggle?`<button type="button" data-banner="reinforce/${p.town}/${auto?'off':'on'}" aria-pressed="${auto}" aria-label="${name} · ${say('Send reinforcements','持续增援')}">
+    ${toggle?`<button class="ui-button" type="button" data-banner="reinforce/${p.town}/${auto?'off':'on'}" aria-pressed="${auto}" aria-label="${name} · ${say('Send reinforcements','持续增援')}">
       <span><b>${say('Send reinforcements','持续增援')}</b><small>${reason}</small></span>
       <strong>${auto?say('On','已开启'):say('Off','已关闭')}</strong>
     </button>`:reason?`<div class="banner-policy">${reason}</div>`:''}
     ${p.town<0?'<div class="banner-training">'+say('Camp watch · ','王营留守 · ')+HOME_SHARE[f.basin!.teams[0].policy??1]+say('% · G to change in field','% · 战场按 G 切换')+'</div>':`
       <div class="banner-training ${p.paused?'stopped':''}"><i><i style="width:${Math.round(p.drill*100)}%"></i></i>${drill(p,f)}</div>
-      <button type="button" data-banner="captains/${p.town}" ${otherCaptain?'disabled':''} aria-expanded="${picking}" aria-label="${say('Captain','队长')} · ${name}">
+      <button class="ui-button" type="button" data-banner="captains/${p.town}" ${otherCaptain?'disabled':''} aria-expanded="${picking}" aria-label="${say('Captain','队长')} · ${name}">
         ${icon('people')}<span>${p.captain?say('Captain ','队长 ')+p.captain:say('Assign a captain','任命队长')}
           ${otherCaptain?'<small>'+say('Your co-ruler commands this captain','此队长听命于队友，由对方调遣')+'</small>':duty?'<small>'+duty+'</small>':''}</span>${otherCaptain?'':icon('arrow')}
       </button>
@@ -368,10 +368,10 @@ export class BannerPanel {
     private locate:(point:Vec)=>void,private selectSquad:(group:number)=>void){
     const roster=root.querySelector('#command-roster')!
     this.tabs=document.createElement('nav')
-    this.tabs.className='banner-tabs'
+    this.tabs.className='banner-tabs ui-group'
     this.tabs.hidden=true
-    this.tabs.innerHTML=`<button type="button" data-banner="orders" aria-pressed="true">${icon('hold')}${say('Orders','军令')}</button>
-      <button type="button" data-banner="army" aria-pressed="false">${icon('follow')}${say('Army','军队')}<b></b></button>`
+    this.tabs.innerHTML=`<button class="ui-button" type="button" data-banner="orders" aria-pressed="true">${icon('hold')}${say('Orders','军令')}</button>
+      <button class="ui-button" type="button" data-banner="army" aria-pressed="false">${icon('follow')}${say('Army','军队')}<b></b></button>`
     this.panel=document.createElement('div')
     this.panel.id='banner-panel'
     this.list.className='banner-list'

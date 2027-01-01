@@ -7,6 +7,7 @@ import './campaignBackup.css'
 export function campaignBackup(saves: CampaignSession, imported: () => void) {
   const dialog = document.createElement('dialog')
   dialog.id = 'campaign-backup'
+  dialog.className = 'ui-sheet'
   dialog.setAttribute('aria-labelledby', 'backup-title')
   const current = saves.info
   const local = current
@@ -14,19 +15,19 @@ export function campaignBackup(saves: CampaignSession, imported: () => void) {
     : say('No local save yet', '本机暂无存档')
   const confirm = current ? say('Replace save', '确认覆盖') : say('Import save', '确认导入')
   dialog.innerHTML = `<header><h2 id="backup-title">${say('Local save', '本机存档')}</h2>
-    <button type="button" aria-label="${t('close')}">${icon('x')}</button></header>
+    <button type="button" class="ui-button" aria-label="${t('close')}">${icon('x')}</button></header>
     <section>
-      <div class="backup-current">${local}</div>
+      <div class="backup-current ui-card">${local}</div>
       <p>${say('Solo progress stays in this browser or app. Export a backup before switching devices or clearing site data.',
         '单人进度仅保存在当前浏览器或应用中。换设备或清理网站数据前，请先导出备份。')}</p>
       <div role="status" aria-atomic="true"></div>
-      <div class="backup-controls">
-        <a hidden>${say('Export backup', '导出备份')}</a>
-        <button type="button" data-backup="choose">${say('Import backup', '导入备份')}</button>
+      <div class="backup-controls ui-group">
+        <a class="ui-button" hidden>${say('Export backup', '导出备份')}</a>
+        <button type="button" class="ui-button" data-backup="choose">${say('Import backup', '导入备份')}</button>
       </div>
-      <div class="backup-controls" hidden>
-        <button type="button" data-backup="cancel">${t('cancel')}</button>
-        <button type="button" data-backup="confirm">${confirm}</button>
+      <div class="backup-controls ui-group" hidden>
+        <button type="button" class="ui-button" data-backup="cancel">${t('cancel')}</button>
+        <button type="button" class="ui-button primary" data-backup="confirm">${confirm}</button>
       </div>
       <input type="file" hidden>
     </section>`

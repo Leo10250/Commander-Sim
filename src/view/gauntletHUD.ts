@@ -72,10 +72,11 @@ export function updateGauntlet(hud:HTMLElement,s:Gauntlet,send:(action:PracticeA
   if(!panel){
     panel=document.createElement('section')
     panel.id='gauntlet'
+    panel.className='ui-card'
     panel.innerHTML=`<header><b></b><select aria-label="${say('Choose an attack','选择攻击')}"></select></header>
       <strong class="ally"></strong><strong class="gift"></strong><span></span>
-      <div><button data-step="-1">[ ${say('Prev','上一轮')}</button>
-      <button data-step="loop"></button><button data-step="1">${say('Next','下一轮')} ]</button></div>`
+      <div><button class="ui-button" data-step="-1">[ ${say('Prev','上一轮')}</button>
+      <button class="ui-button" data-step="loop"></button><button class="ui-button" data-step="1">${say('Next','下一轮')} ]</button></div>`
     panel.onpointerdown=e=>e.stopPropagation()
     const select=panel.querySelector('select')!
     select.onchange=()=>{

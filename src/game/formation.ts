@@ -1,20 +1,6 @@
 import { FIELD, clamp, dist2, guardRadius, sign, homeSign, type Fighter, type Side, type Vec } from './model'
 import type { Infantry } from './army'
-
-// A compact staggered formation leaves room for friendly units to pass the
-// player. The offsets stay in world space when the player changes direction,
-// so entire wings don't trade places every time the commander turns.
-function ranks(n: number) {
-  const points: Vec[] = []
-  const span = Math.ceil(Math.sqrt(n)) + 1
-  for (let i = -span; i <= span; i++)
-    for (let j = -span; j <= span; j++) {
-      const x = (j + (i & 1) * 0.5) * 25.5,
-        y = i * 22.5
-      if (x * x + y * y > 31 ** 2) points.push({ x, y })
-    }
-  return points.sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y).slice(0, n)
-}
+import { columnCenter, rankOffsets } from './troopMovement'
 
 export class Formation {
   radius: number
@@ -34,7 +20,7 @@ export class Formation {
     this.across = river ? 1 : sign(side)
     this.forward = river ? homeSign(side) : sign(side)
     this.direction = { x: this.forward, y: 0 }
-    this.slots = ranks(n)
+    this.slots = rankOffsets(n)
     this.radius = guardRadius(initial)
   }
 
@@ -141,11 +127,11 @@ export class Formation {
       this.direction.y += (dy / d - this.direction.y) * 0.24
     }
     this.previous = { x: goal.x, y: goal.y }
-    const radius = guardRadius(this.count) - 54
-    const trail = follow ? radius * 0.43 : 0
-    const padding = 34 + radius * 0.7
-    this.center.x = clamp(goal.x - this.direction.x * trail, padding, FIELD.width - padding)
-    this.center.y = clamp(goal.y - this.direction.y * trail, padding, FIELD.height - padding)
+    const radius = guardRadius(this.count)
+    const center = columnCenter(goal, this.direction, radius, follow)
+    const padding = 34 + (radius - 54) * 0.7
+    this.center.x = clamp(center.x, padding, FIELD.width - padding)
+    this.center.y = clamp(center.y, padding, FIELD.height - padding)
   }
 
   // Pursuit is bounded by the live commander or the fixed flag. A unit that

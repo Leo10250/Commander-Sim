@@ -1,4 +1,4 @@
-import { cityEnemy, takeCity, type CityKind } from './cityStates'
+import { cityEnemy, independentCity, takeCity, type CityKind } from './cityStates'
 import { siegeSeconds, wardensHere } from './townDefense'
 import { atlas, BANK, CROSSINGS, PIERS, stream } from './atlas'
 import { defendAerie, imprint } from './aerie'
@@ -428,7 +428,7 @@ export class Wilderness {
         this.awaken(b, i, spawn)
         continue
       }
-      const independent=p.city&&state.owner===-1?b.frontier?.towns.find(t=>t.wild===i):undefined
+      const independent=p.city&&state.owner===-1?b.frontier?.towns.find(t=>t.wild===i&&independentCity(t)):undefined
       if(independent&&independent.city!.guards>0){
         state.claim=-1
         state.progress=0

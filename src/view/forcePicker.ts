@@ -58,7 +58,7 @@ export class ForcePicker {
   constructor(hud:HTMLElement, root:HTMLElement, private pick:(scope:Force)=>void, order:(o:Order)=>void, seat?:Side) {
     const expedition=seat!==undefined
     if(expedition)this.labels.all=say('My army','我的军队')
-    const choice = (role:Role) => `<button type="button" data-force="${role}">
+    const choice = (role:Role) => `<button class="ui-button" type="button" data-force="${role}">
       ${role === 'all' ? icon('people') : companyFigure(figures[role],seat)}${expedition && role==='all' ? say('In field','出征部队') : this.labels[role]}<b></b></button>`
     const roles = FIELD_ROLES.map(choice).join('')+choice('undead')
     const companies = `<div class="force-companies" hidden><div class="force-list-heading">
@@ -67,11 +67,11 @@ export class ForcePicker {
     this.panel.hidden = true
     this.panel.innerHTML = `<div class="force-heading">${expedition?this.labels.all:say('Field army','出征部队')}<strong></strong></div>
       <div class="army-capacity"></div>
-      <button type="button" data-direct="muster" hidden>${icon('horn')}<span><strong></strong><small>${say('Recalls your squads too · Fewer defenders','同时召回你的小队，驻地守军减少')}</small></span></button>
+      <button class="ui-button" type="button" data-direct="muster" hidden>${icon('horn')}<span><strong></strong><small>${say('Recalls your squads too · Fewer defenders','同时召回你的小队，驻地守军减少')}</small></span></button>
       <div class="force-roles">${choice('all')}${roles}</div>
       ${companies}
       <div class="force-tactics">${ORDERS.map((o,i) =>
-        `<button type="button" data-tactic="${o}">${t(o)}<kbd>${i+1}</kbd></button>`).join('')}</div>
+        `<button class="ui-button" type="button" data-tactic="${o}">${t(o)}<kbd class="ui-key">${i+1}</kbd></button>`).join('')}</div>
       <details class="force-merit"><summary></summary>${rankRows()}</details>`
     this.ranks=this.panel.querySelector('.force-merit summary')!
     root.querySelector('#war-orders')!.before(this.panel)
@@ -81,14 +81,15 @@ export class ForcePicker {
 
     this.live.id = 'force-live'
     this.live.hidden = true
-    this.live.innerHTML = `<button type="button" data-force-menu aria-expanded="false" aria-controls="force-options">
+    this.live.innerHTML = `<button class="ui-button" type="button" data-force-menu aria-expanded="false" aria-controls="force-options">
         <strong></strong><b></b></button>
-      <button type="button" data-force="all" title="${this.labels.all}">${say('All','全选')}<kbd>0</kbd></button>
-      <div id="force-options" hidden>${companies}${roles}</div>`
+      <button class="ui-button" type="button" data-force="all" title="${this.labels.all}">${say('All','全选')}<kbd class="ui-key">0</kbd></button>
+      <div id="force-options" class="ui-sheet" hidden>${companies}${roles}</div>`
     hud.querySelector('.orders [data-order=follow]')!.before(this.live)
     this.toggle = this.live.querySelector('[data-force-menu]')!
     this.menu = this.live.querySelector('#force-options')!
     this.feedback.id='force-confirm'
+    this.feedback.className='ui-card'
     this.feedback.setAttribute('role','status')
     this.feedback.hidden=true
     this.live.append(this.feedback)
@@ -162,6 +163,7 @@ export class ForcePicker {
         rows = this.companyLists.map(list => {
           const button = document.createElement('button')
           button.type = 'button'
+          button.className = 'ui-button'
           button.dataset.force = 'company/'+color
           button.innerHTML = companyBadge(color)+'<span>'+companyName(color)+'<small></small></span><b></b>'
           button.onclick = () => { this.close(); this.pick(color) }

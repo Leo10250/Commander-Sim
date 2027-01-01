@@ -1,3 +1,4 @@
+import { danger } from './guidance'
 import {inCollection,pieces,type RelicId} from '../game/relics'
 import {handoff,handoffKey} from './captainGear'
 import type { Frame } from '../game/model'
@@ -75,6 +76,7 @@ export class Armory {
   private choiceKey=''
   lastPrompt=0
   skipInitial=false
+  private safeAfter=0
   readyForSkills?:()=>boolean
   private choices:HTMLElement
   private layout:HTMLElement
@@ -96,11 +98,11 @@ export class Armory {
     root.insertAdjacentHTML('beforeend',`
       <button type="button" id="kit-key" hidden data-kit="toggle"></button>
       <div id="kit-notice" role="status" hidden></div>
-      <aside id="weapon-offer" hidden aria-label="${say('New weapon','新武器')}" aria-live="polite"></aside>
+      <aside id="weapon-offer" class="ui-card" hidden aria-label="${say('New weapon','新武器')}" aria-live="polite"></aside>
       <section id="armory" hidden role="dialog" aria-label="${title}">
-        <article>
+        <article class="ui-sheet">
           <header><strong>${title}</strong><span>${expedition ? say('Battle continues','战斗继续') : say('Paused','已暂停')}</span>
-            <button data-kit="close">${say('Resume','继续')} <kbd>U</kbd></button></header>
+            <button class="ui-button" data-kit="close">${say('Resume','继续')} <kbd class="ui-key">U</kbd></button></header>
           <div class="skill-choices" hidden></div>
           <div class="kit-layout">
             <aside><div class="kit-land"><canvas></canvas><div class="kit-figure"></div></div>
@@ -210,6 +212,12 @@ export class Armory {
     if(!f||!h?.growth||!j||this.open||h.growth<=this.lastPrompt||pointsLeft(h)<1)return
     if(!h.hp||h.back||h.slot>=0||f.outcome!==null||b.teams[0].editing>=0||b.onslaught?.frozen||
         j.pass?.panel||j.pass?.expedition||j.hoard.offer||!this.readyForSkills?.())return
+    // Co-op keeps running while a menu is open. Save the point and leave
+    // movement and attack inputs alone until this captain has a quiet moment.
+    if(f.partner){
+      if(h.act!=='idle'||danger(f,0))this.safeAfter=f.tick+120
+      if(f.tick<this.safeAfter)return
+    }
     this.press('prompt')
   }
 
@@ -229,7 +237,7 @@ export class Armory {
     const recent=latest && latest.at!==this.openedAt && f.tick-latest.at<=285
     const relic=f.basin?.journey?.relic
     const h=f.heroes[0]
-    if(this.quick&&(!h.hp||h.back||h.slot>=0||f.outcome!==null||pointsLeft(h)<=0))this.close()
+    if(this.quick&&(!h.hp||h.back||h.slot>=0||f.outcome!==null||pointsLeft(h)<=0||f.partner&&h.hurt>0))this.close()
     this.pickup.toggleAttribute('hidden', !v.offer || this.open || !h.hp || !!h.back || h.slot>=0 || !!f.basin?.journey?.pass?.expedition)
     const signature=[v.offer?.id,v.offer?.at,v.pending?.join(','),h.look,h.growth,h.talents,h.battleMarks,
       !!h.hp,!!h.back,f.basin?.teams[0].renown,v.found.length,worn.weapon,worn.armor,worn.familiar,latest?.at,
@@ -274,7 +282,7 @@ export class Armory {
         this.panel.querySelector('article')!.scrollTop=0
       }else this.choices.replaceChildren()
       this.panel.querySelector('[data-kit=close]')!.innerHTML=this.quick?
-        say('Later','稍后')+' <kbd>Esc</kbd>':say('Resume','继续')+' <kbd>U</kbd>'
+        say('Later','稍后')+' <kbd class="ui-key">Esc</kbd>':say('Resume','继续')+' <kbd class="ui-key">U</kbd>'
       this.choiceKey=''
     }
     if(this.quick){
@@ -293,10 +301,10 @@ export class Armory {
       (worn.familiar?itemIcon(worn.familiar):'')
     this.panel.querySelector('.kit-tabs')!.innerHTML=slots.map((slot,i)=>{
       const id=worn[slot]
-      return `<button data-kit="${slot}" aria-pressed="${!this.tree&&tab===slot}">${tabArt(slot,id)}
-        <span><small>${slotName(slot)}${skillTab&&slot==='weapon'?' · Lv.'+(team.mastery+1):''}</small><b>${id?itemName(id):original(v,slot)}</b></span><kbd>${i+1}</kbd></button>`
-    }).join('')+(skillTab?`<button data-kit="talents" aria-pressed="${this.tree}"><i>${left?'+'+left:'✦'}</i>
-      <span><small>${say('Skills','技能树')}</small><b>${left?say('Points ','可用技能点 ')+left:say('View paths','查看流派')}</b></span><kbd>4</kbd></button>`:'')
+      return `<button class="ui-button" data-kit="${slot}" aria-pressed="${!this.tree&&tab===slot}">${tabArt(slot,id)}
+        <span><small>${slotName(slot)}${skillTab&&slot==='weapon'?' · Lv.'+(team.mastery+1):''}</small><b>${id?itemName(id):original(v,slot)}</b></span><kbd class="ui-key">${i+1}</kbd></button>`
+    }).join('')+(skillTab?`<button class="ui-button" data-kit="talents" aria-pressed="${this.tree}"><i>${left?'+'+left:'✦'}</i>
+      <span><small>${say('Skills','技能树')}</small><b>${left?say('Points ','可用技能点 ')+left:say('View paths','查看流派')}</b></span><kbd class="ui-key">4</kbd></button>`:'')
     if(this.tree){
       const offset=this.list.dataset.slot==='talents'?this.list.scrollTop:0
       this.list.dataset.slot='talents'
@@ -324,7 +332,7 @@ export class Armory {
       const r=id&&relic?inCollection(relic,id):undefined
       const away=r&&r.holder!=='you'
       const label=r?.holder==='courier'?say('In transit','运送中'):away?r.name||say('Dropped','已掉落'):equipped?say('Equipped','已装备'):say('Equip','装备')
-      return `<button ${away?'disabled':''} data-kit="${id??'starter'}" aria-pressed="${equipped}">
+      return `<button class="ui-button" ${away?'disabled':''} data-kit="${id??'starter'}" aria-pressed="${equipped}">
         ${tabArt(tab,id)}
         <span><b style="color:${id?light(id):'#dbeaff'}">${id?itemName(id):original(v,tab)}${pending?' · '+say('To review','待比较'):''}</b>
         ${stats?'<small class="kit-stats">'+stats+'</small>':''}

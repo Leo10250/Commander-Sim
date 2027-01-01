@@ -1,6 +1,6 @@
 import { advancePeople } from './people'
 import { stormStops } from './stormRules'
-import { cityEnemy, freeCity, type CityState } from './cityStates'
+import { cityEnemy, freeCity, independentCity, type CityState } from './cityStates'
 import { isEmbargoed } from './reprisals'
 import { advanceConvoys, finishConvoy, planEscort, startConvoy, type Convoy, type Protection } from './convoy'
 import { BANK, iceFord, stream } from './atlas'
@@ -309,7 +309,7 @@ export class Frontier {
     // counts as a siege. Families flee on contact, before the banner changes.
     for(const s of [0,1] as const) {
       if(owner===s || threat)continue
-      if(t.city&&owner===-1){
+      if(independentCity(t)){
         if(!s)threat=b.game.fighters.some(h=>!h.side&&h.hp&&cityEnemy(b,t.id,b.game.ownerOf(h))&&dist2(h,t)<225**2)
           ||b.units(0).some(u=>u.hp&&!u.away&&cityEnemy(b,t.id,u.captain??0)&&dist2(u,t)<225**2)
         continue

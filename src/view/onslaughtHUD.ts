@@ -10,10 +10,11 @@ export function updateOnslaught(hud:HTMLElement,f:Frame,toggle:(action:BattleSwi
   if(!panel){
     panel=document.createElement('section')
     panel.id='onslaught'
+    panel.className='ui-card'
     panel.innerHTML=`<header><b></b><em></em></header>
       <div><strong></strong><strong></strong><strong></strong></div>
-      <nav><button data-key="auto"></button><button data-key="simple"></button><button data-key="full"></button></nav>
-      <footer><button data-key="swap"></button><button data-key="slow"></button><button data-key="frozen"></button></footer>`
+      <nav><button class="ui-button" data-key="auto"></button><button class="ui-button" data-key="simple"></button><button class="ui-button" data-key="full"></button></nav>
+      <footer><button class="ui-button" data-key="swap"></button><button class="ui-button" data-key="slow"></button><button class="ui-button" data-key="frozen"></button></footer>`
     panel.onpointerdown=e=>e.stopPropagation()
     panel.onclick=e=>{
       const button=(e.target as Element).closest('button')

@@ -5,38 +5,38 @@
 #hud .wing-controls { display:flex; flex:1; gap:5px }
 #hud .wing-controls[hidden], #hud .hotbar [data-act=ride][hidden] { display:none }
 #hud .wing-controls span, #hud .fighter .hotbar [data-act=ride] {
-  background:#14304c;color:#98fcff;box-shadow:inset 0 0 0 1px #497d92;
+  background:var(--tile);color:var(--active-ink);border-radius:var(--button-radius);
   display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;
-  gap:5px;font-size:clamp(12px,1vw,16px);font-weight:800;padding:5px 6px;white-space:nowrap
+  gap:5px;font:600 clamp(12px,1vw,16px)/1.15 var(--ui);padding:5px 6px;white-space:nowrap
 }
 #hud .wing-controls .resting {opacity:.5}
 #hud .city-controls button {
   appearance:none; display:flex; align-items:center; justify-content:center; flex-direction:column; flex:1;
-  border:1px solid #578498; background:linear-gradient(#254763,#132f46); color:#a4fff4;
-  font-size:clamp(12px,1vw,16px); font-weight:800; gap:2px; pointer-events:auto; cursor:pointer;
+  border:1px solid transparent; border-radius:var(--button-radius); background:var(--tile); color:var(--active-ink);
+  font:600 clamp(12px,1vw,16px)/1.15 var(--ui); gap:2px; pointer-events:auto; cursor:pointer;
   padding:3px 5px; min-height:var(--skill-height)
 }
 #hud .city-controls button[hidden] {display:none}
-#hud .city-controls button[data-act] {border-color:#967349;color:#ffe29f}
-#hud .city-controls button:hover {background:#345879}
+#hud .city-controls button[data-act] {color:var(--warm)}
+#hud .city-controls button:hover {background:var(--hover-tile)}
 #hud .city-controls .ico {width:18px;height:18px;color:#ffe39e}
 #hud .fighter .hotbar [data-act=ride] {
-  border:1px solid #ffe291;background:linear-gradient(#3c545c,#153644);color:#ffdb77;
+  border:1px solid var(--hairline);background:var(--tile);color:var(--warm);
   flex:0 1 auto;min-width:3.7em;pointer-events:auto;cursor:pointer
 }
-#hud .fighter .hotbar [data-act=ride]:hover {background:#325776}
+#hud .fighter .hotbar [data-act=ride]:hover {background:var(--hover-tile)}
 #hud .skill[data-skill] {
   width:var(--skill-size); height:var(--skill-height); display:grid; grid-template-rows:1fr 1.13em 15px;
   padding:2px 2px 1px; align-items:center; justify-items:center; grid-template-columns:1fr; gap:1px;
-  font-size:clamp(12px,.94vw,15px); font-weight:800; line-height:1; color:#f2f6ff; isolation:isolate
+  font:600 clamp(12px,.94vw,15px)/1 var(--ui); border-radius:var(--button-radius); color:#f2f6ff; isolation:isolate
 }
 .skill-art { height:100%; width:100%; min-height:0; position:relative; display:grid; place-items:center }
 .skill-art .sigil, .skill-art[data-icon="drum"] svg { position:absolute; width:100%; height:100% }
-.skill .skill-name { white-space:nowrap; text-shadow:0 1px #030d24; z-index:1 }
-#hud .skill[data-skill].forgeheart { outline:2px solid #ffcb60; background:linear-gradient(#823b24,#392132); color:#ffe597 }
-#hud .skill[data-skill] kbd { position:static; translate:none; padding:0 4px; height:14px; font-size:11px; line-height:1 }
+.skill .skill-name { white-space:nowrap; z-index:1 }
+#hud .skill[data-skill].forgeheart { outline:1px solid var(--warm); background:#403735; color:#ffe597 }
+#hud .skill[data-skill] kbd { border:0; border-radius:var(--key-radius);box-shadow:none;position:static; translate:none; padding:0 4px; height:14px; font-size:11px; line-height:1 }
 #hud .skill[data-skill] b { top:9%; font-size:clamp(15px,1.22vw,18px); color:#fff; font-style:normal }
-#hud .skill[data-skill] i { position:absolute; top:-6px; right:-3px; font-style:normal; color:#ffe276; font-size:12px; padding:1px 3px; background:#181433; border:1px solid #f2bf53 }
+#hud .skill[data-skill] i { position:absolute; top:-6px; right:-3px; font-style:normal; color:#ffe276; font-size:12px; padding:1px 3px; background:#342939; border:1px solid #ffcc7373; border-radius:var(--key-radius) }
 .skill[data-skill] i:empty {display:none}
 #hud .skill[data-state=loaded],#hud .skill[data-state=boost] { border-color:#caa7ff; box-shadow:inset 0 0 8px #974fc1; animation:empower .42s ease-out }
 @keyframes empower { from { box-shadow:inset 0 0 20px #fff0b8 } }
@@ -44,22 +44,27 @@
 #hud .skill:is([data-state=tired],[data-state=locked]) b { color:#ffd5a3 }
 #hud .skill:is([data-state=locked],[data-state=charging]) { cursor:help }
 #hud .skill:is(.inspect,:focus-visible) { border-color:#fbd35e; outline:1px solid #fff3ac; outline-offset:0 }
-#hud .hotbar [data-act=inspect] { position:absolute; left:calc(100% + 8px); bottom:-1px; background:#122641f2; border:2px solid #718bab; display:grid; gap:4px; justify-items:center; padding:5px; color:#deedff }
+#hud .hotbar [data-act=inspect] { position:absolute; left:calc(100% + 8px); bottom:-1px; background:var(--hud-bg); border:1px solid var(--hairline); border-radius:var(--button-radius); display:grid; gap:4px; justify-items:center; padding:5px; color:#deedff }
 #hud .hotbar [data-act=inspect] .ico { width:16px; height:16px }
-#hud .hotbar [data-act=inspect][aria-pressed=true] {color:#ffdc73; border-color:#ffdc73}
+#hud .hotbar [data-act=inspect][aria-pressed=true] {color:var(--active-ink);border-color:var(--active-line);background:var(--active)}
 #hud .interactions,#skill-info { bottom:var(--strip) }
 #hud:has(#skill-info:not([hidden])) .interactions {visibility:hidden}
 #skill-info {
-  position:absolute; left:50%; translate:-50% 0; width:min(46vw,500px); background:#0a1a35f7; color:#e5eefb;
-  border:2px solid #94bbe3; outline:2px solid #08132a; box-shadow:0 5px 0 #050c2180;
-  padding:.68em 1em; font-weight:600; font-size:clamp(13px,1.08vw,16px); line-height:1.24; z-index:3
+  position:absolute; left:50%; translate:-50% 0; width:min(46vw,500px); color:#eff6ff;
+  background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--sheet-radius);
+  box-shadow:var(--hud-shadow);text-shadow:none;padding:.8em 1em;z-index:3;
+  font:500 clamp(13px,1.08vw,16px)/1.36 var(--ui)
 }
-#skill-info header {display:flex; align-items:center; justify-content:space-between; margin-bottom:.5em; padding-bottom:.38em; border-bottom:1px solid #405e88; color:#ffe198}
-#skill-info header strong {font-size:1.15em}
-#skill-info em {font-style:normal; color:#95f5ca; font-weight:700}
-#skill-info p {margin:.15em 0; font-size:1em; line-height:1.23}
-#skill-info p:nth-of-type(2),#skill-info p:nth-of-type(4) {font-weight:700;color:#ffedbf}
-#skill-info footer {font-size:.9em;color:#adbfdf; border-top:1px solid #3c5375;padding-top:.4em; margin-top:.52em}
+#skill-info header {
+  display:flex;align-items:center;justify-content:space-between;gap:.5em;flex-wrap:wrap;
+  margin-bottom:.5em;padding-bottom:.48em;border-bottom:1px solid var(--hairline)
+}
+#skill-info header strong {font-size:1.18em;font-weight:670}
+#skill-info header kbd {color:var(--soft);background:var(--tile);border-radius:var(--key-radius);border:0;box-shadow:none}
+#skill-info em {font-style:normal;color:var(--active-ink);font-weight:650}
+#skill-info p {margin:.2em 0;font-size:1em;line-height:1.32}
+#skill-info p:nth-of-type(2),#skill-info p:nth-of-type(4) {font-weight:600;color:#ffedbf}
+#skill-info footer {font-size:.9em;color:var(--soft);border-top:1px solid var(--hairline);padding-top:.44em;margin-top:.52em}
 @media (max-width:1100px),(max-height:745px) {
   #hud { --skill-size:clamp(40px,4.8vw,51px); --skill-height:60px; --strip:calc(var(--skill-height) + 24px + var(--gap)) }
   #hud .hotbar { padding:4px;gap:3px }
@@ -84,7 +89,7 @@
   gap:5px;
   padding-bottom:.48em;
   margin-bottom:.36em;
-  border-bottom:1px solid #4f687d;
+  border-bottom:1px solid var(--hairline);
   line-height:1.16;
   color:#e1effa;
 }
@@ -92,18 +97,18 @@
   position:relative;
   padding:3px 5px;
   min-height:40px;
-  background:#203a51;
-  border:1px solid #7191a5;
-  box-shadow:inset 0 2px #ffffff0c;
+  background:var(--tile);
+  border:1px solid transparent;
+  border-radius:var(--button-radius);
   color:#ddedfb;
   font:inherit;
-  font-weight:750;
+  font-weight:600;
   gap:4px;
 }
-#skill-info [data-bash=open] {color:#ffe1a1; background:#28465c}
+#skill-info [data-bash=open] {color:var(--active-ink);background:var(--active)}
 #skill-info .bash-nav {display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}
 #skill-info .bash-nav button:is([data-bash=prev],[data-bash=next]) {font-size:1.2em}
-#skill-info .bash-head {display:grid;align-content:center;justify-items:center;gap:2px;background:#0d1e30}
+#skill-info .bash-head {display:grid;align-content:center;justify-items:center;gap:2px;background:#0c1828;border-radius:var(--button-radius)}
 #skill-info .bash-apply {display:flex; align-items:center; justify-content:space-between; gap:5px}
 #skill-info .bash-head strong {color:#94f1d6}
 #skill-info .bash-head span,
@@ -117,37 +122,31 @@
   position:absolute;
   left:3px;
   top:1.5em;
-  color:#a4ffe5;
-  text-shadow:1px 1px #182b3c;
+  color:var(--active-ink);font-weight:700;
 }
 #skill-info .bash-options [aria-pressed=true] {
-  background:linear-gradient(#544631,#363436);
-  border-color:#fcd983;
-  color:#ffe3a9;
-  box-shadow:inset 0 -2px #ffcc68;
+  background:var(--active);
+  border-color:var(--active-line);
+  color:var(--active-ink);
 }
-#skill-info .bash-options [aria-pressed=true] svg {color:#ffcd64}
-#skill-info .bash-picker button:enabled:hover {filter:brightness(1.17)}
-#skill-info .bash-picker button:enabled:focus-visible {outline:2px solid #fff1ce;outline-offset:1px}
-#skill-info .bash-picker button:enabled:active {filter:brightness(.87)}
-#skill-info .bash-advice {font-weight:700; color:#ffdf9c}
+#skill-info .bash-options [aria-pressed=true] svg {color:var(--active-ink)}
+#skill-info .bash-picker button:enabled:hover {background:var(--hover-tile)}
+#skill-info .bash-picker button:enabled:focus-visible {outline:2px solid var(--active-ink);outline-offset:-2px}
+#skill-info .bash-advice {font-weight:600;color:var(--warm)}
 #skill-info .bash-apply span {text-wrap:balance}
 #hud.basin-hud #skill-info .bash-apply button {
   flex:0 0 58%;
   min-height:44px;
-  background:linear-gradient(#ffdf99,#eab861);
-  border-color:#ffdb83;
-  box-shadow:inset 0 2px #fff5,0 2px #8c5738;
-  color:#33251d;
+  background:var(--warm);
+  color:#1d2634;font-weight:700;
 }
-#skill-info .bash-apply kbd {padding:2px 4px; font:inherit}
+#hud.basin-hud #skill-info .bash-apply button:enabled:hover {background:#ffdc9f}
+#skill-info .bash-apply kbd {padding:2px 4px;font:inherit;color:inherit;border:0;border-radius:var(--key-radius);background:#35261217;box-shadow:none}
 #hud.basin-hud #skill-info .bash-apply button:disabled {
   filter:none;
   opacity:1;
-  color:#bdd3e3;
-  background:#172c3f;
-  border-color:#4d6c81;
-  box-shadow:none;
+  color:var(--soft);
+  background:var(--tile);
 }
 @media (max-width:1151px),(max-height:719px) {
   /* The I card replaces the F prompt. Leave the full order strip visible
@@ -163,4 +162,7 @@
 @media (max-height:595px) {
   #app #hud .development:has(#skill-info[data-pinned]:not([hidden])) .era-panel {display:none}
   #hud.basin-hud #skill-info[data-picker] header {margin-bottom:4px; padding-bottom:4px; gap:3px}
+}
+@media(max-height:405px) {
+  #skill-info .bash-options button {grid-template-rows:auto 2em auto;padding-block:1px}
 }

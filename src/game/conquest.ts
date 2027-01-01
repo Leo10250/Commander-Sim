@@ -37,7 +37,7 @@ export const homeCamp=-1
 export class Conquest {
   private rival:RivalCampaign
   readonly view:ConquestView={fronts:[],lost:[]}
-  private flags=new Map<number,Flag>()
+  private flags=new Map<number,Flag|'ally'>()
   private routes=new Map<number,number>()
   private sighted=false
   private open?:boolean
@@ -87,9 +87,9 @@ export class Conquest {
     if(next)for(const q of patrols)if(q)Object.assign(q,next)
     if(!next&&b.journey?.banners?.standingOrders)for(const q of patrols)if(q)b.journey.banners.finishOrder(q)
   }
-  private flag(t:FrontierTown):Flag {
+  private flag(t:FrontierTown):Flag|'ally' {
     return this.b.journey!.unliving.occupied(t)?'dead':t.orcs?'orc':holdsTown(this.b,t)?'ours':
-      t.owner===1||t.owner===0&&this.b.game.kingdoms==='war'?'rival':'free'
+      t.owner===1||t.owner===0&&this.b.game.kingdoms==='war'?'rival':t.owner===0?'ally':'free'
   }
   private get towns(){return this.b.frontier!.towns}
   private routesAt(t:FrontierTown){
@@ -106,10 +106,10 @@ export class Conquest {
   private witness(t:FrontierTown) {
     const b=this.b,prev=this.flags.get(t.id),wasOurs=prev==='ours'
     if(!wasOurs && !holdsTown(b,t) && !b.survey[0].live(t))return
-    const flag=this.flag(t)
+    const observed=this.flag(t),flag=observed==='ally'?'free':observed
     if(flag==='ours')this.routesAt(t)
-    if(prev===flag)return
-    this.flags.set(t.id,flag)
+    if(prev===observed)return
+    this.flags.set(t.id,observed)
     const lost=this.view.lost.find(q=>q.town===t.id)
     if(flag==='ours'){
       if(lost)this.view.lost.splice(this.view.lost.indexOf(lost),1)
@@ -117,6 +117,8 @@ export class Conquest {
     else if(wasOurs)this.view.lost.push({town:t.id,flag})
     // A first glimpse of a foreign flag doesn't prove a conquest.
     if(prev===undefined || (flag==='free'&&!wasOurs))return
+    // A new war with the other ruler does not itself change a flag.
+    if(prev==='ally'&&flag==='rival'&&t.owner===0)return
     if(flag==='dead' && b.journey!.reports.some(e=>e.kind==='moon' && e.state==='fallen' && e.town===t.id && e.at>=b.game.tick-6))return
     if(flag==='ours')companyVictory(b,'capture',t.id,t)
     b.journey!.report({kind:'territory',town:t.id,flag,home:wasOurs||!!lost||flag==='ours',

@@ -13,7 +13,7 @@ import type { Sound } from '../sound'
 import { drawPass,drawGate,drawPassForge,passZoom,passMarks,parryReady } from './passArt'
 import { cabin } from './passTerrain'
 import { paintTradeStall } from './mountainTradeArt'
-import { chapter,passCard,planName,reliefText } from './passCards'
+import { chapter,passCard,planName,raisedAtHome,reliefText } from './passCards'
 import { below,canDescend, type WatchOrder } from '../game/foundry'
 import { depthGoal,depthUse,drawDepth,floorLabels,foundryNotice,keeper,mapFloor,watchCamera,watchReport,watchTitle } from './foundryView'
 import { envelope,homeAction } from './passMail'
@@ -22,6 +22,7 @@ import { TRAILS, trails, trailNearby, present, type Trail } from '../game/passEx
 import { person, discovery, trailName, verb } from './passDiscover'
 import { residentPortrait } from './passWildArt'
 import './passScreen.css'
+import { orderButtons } from './orderButtons'
 import { PassMotion } from './passMotion'
 import { paintOrder, skadiNotice, skadiStatus } from './skadiOrders'
 
@@ -153,11 +154,13 @@ function nearbyAction(p:PassBattle){
   return passAction(p)??(p.village&&!p.siege?.plan&&(!p.sally||p.sally.won)&&!p.boss.active&&p.siege?.started===undefined&&dist2(p.hero,SITES.village)<350**2?'tova':undefined)
 }
 function label(g:CanvasRenderingContext2D,x:number,y:number,line:string,ink:string){
-  g.font='800 15px Barlow, sans-serif'
+  g.font='600 15px system-ui, sans-serif'
   g.textAlign='center'
   const w=Math.ceil(g.measureText(line).width/2)+9
   g.fillStyle='#08172bea'
-  g.fillRect(x-w,y-18,w*2,25)
+  g.beginPath()
+  g.roundRect(x-w,y-18,w*2,25,8)
+  g.fill()
   g.fillStyle=ink
   g.fillText(line,x,y)
 }
@@ -424,8 +427,8 @@ export class PassScreen {
         return [q.town,j.pledged.includes(q.town),t.owner,!!t.orcs]
       }),
       s.panel==='market'&&[road?.phase,road?.guest,road?.reserved,road?.stopped,j.convoyOfficers?.map(o=>[o.slot,o.serial,o.count])],
-      s.panel==='prepare'&&[road?.phase,road?.guest,s.lineup?.map(u=>u.slot),s.before?.map(q=>!!f.basin!.frontier!.towns[q.town].danger)],
-      s.panel==='route'&&[p?.siege?.built,p?.siege?.plan,p?.village,p?.outpost,p?.bridge],
+      s.panel==='prepare'&&[road?.phase,road?.guest,raisedAtHome(f),s.lineup?.map(u=>u.slot),s.before?.map(q=>!!f.basin!.frontier!.towns[q.town].danger)],
+      s.panel==='route'&&[p?.siege?.built,p?.siege?.plan,p?.village,p?.outpost,p?.bridge,p?.companion?.rival],
       s.panel==='news'&&[s.delay,s.letters?.length,p?.support?.phase]]:''
     const panel=[f.round,zh,s.panel,s.reading,p?.outcome,!!r].join('/')+'|'
     const signature=panel+change
@@ -465,6 +468,12 @@ export class PassScreen {
       this.hud.innerHTML=''
     }else if(f.partner&&p&&s.panel==='route'&&f.tick-this.chartTick>=8){
       this.chartTick=f.tick
+      const floor=this.card.querySelector<HTMLCanvasElement>('.floor-map')
+      if(floor&&r){
+        const g=floor.getContext('2d')!
+        g.clearRect(0,0,floor.width,floor.height)
+        mapFloor(g,f,r,floor.width)
+      }
       const chart=this.card.querySelector<HTMLCanvasElement>('canvas.trail-map')
       if(chart)surveyPass(chart.getContext('2d')!,f,p,this.north,{x:0,y:0},chart.width,true)
     }
@@ -498,7 +507,12 @@ export class PassScreen {
     // pointerdown and pointerup would silently swallow that order.
     const cell=(id:string,content:string)=>{
       let node=this.hud.querySelector<HTMLElement>('.pass-'+id)
-      if(!node){node=document.createElement('div');node.className='pass-'+id;this.hud.append(node)}
+      if(!node){
+        node=document.createElement('div')
+        node.className='pass-'+id
+        if(id!=='use'&&id!=='exit'&&id!=='relief')node.classList.add('ui-card')
+        this.hud.append(node)
+      }
       if(node.dataset.content!==content){node.innerHTML=content;node.dataset.content=content}
       node.hidden=!content
       return node
@@ -509,20 +523,23 @@ export class PassScreen {
       atCouncil?planName(p)+say(' · M to change plan',' · M 更改计划'):hint(p,site)
     const peer=p.companion
     const seen=peer?.hero?.hp&&passMarkerVisible(p,peer.hero)
-    const company=peer&&(seen||!peer.rival)?'<em style="color:'+playerColor(partnerSeat(f)).ink+'">◆ '+
-      (peer.rival?say('Rival nearby · PvP','敌国接近 · 可交战'):!peer.hero?say('Ally below','同伴在地下'):
-        peer.hero.hp?say('Ally · ','同伴 · ')+peer.troops.filter(u=>u.hp&&!u.below).length+say(' troops',' 人'):say('Ally wounded','同伴负伤'))+'</em>':
-      '<em>'+chapter()+'</em>'
-    cell('goal',(r?depthGoal(r):company+'<b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
+    const mode=j.realms?.mode
+    const relation=mode==='war'?(seen?say('Rival nearby · PvP','敌国接近 · 可交战'):say('At war · PvP on','两国交战 · 可互相攻击')):
+      !peer?say('Allied · PvP off','两国结盟 · 互伤关闭'):!peer.hero?say('Ally below','同伴在地下'):
+      !peer.hero.hp?say('Ally wounded','同伴负伤'):!peer.troops.some(u=>u.hp)?say('Ally alongside','同伴同行'):
+      say('Ally · ','同伴 · ')+peer.troops.filter(u=>u.hp).length+say(' troops',' 名随从')
+    const company=mode||peer?'<span class="pass-relation" style="color:'+playerColor(partnerSeat(f)).ink+'">◆ '+
+      (mode==='war'?'× ':'')+relation+'</span>':'<em>'+chapter()+'</em>'
+    cell('goal',(r?depthGoal(r,mode||peer?company:undefined):company+'<b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
     const unread=s.letters?.filter(l=>!l.read)??[],latest=unread.at(-1)
     const post=p.peace?'<button data-pass="news">'+say('Trade','贸易'):latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')
     cell('exit','<button data-pass="command">'+say('Command','指挥')+' <kbd>Tab</kbd></button>'+post+' <kbd>L</kbd></button><button data-pass="withdraw">'+(p.peace?say('Return home','返回王国'):r?say('Surface','返回地面'):say('Withdraw','撤回'))+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
     cell('tools','<button data-act="auto" aria-pressed="'+auto+'">'+say('Auto','自动')+' '+t(auto?'on':'off')+'</button><button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>')
-    const watch=cell('watch',r?'<button data-pass="command"><b></b><canvas class="watch-field" width="420" height="202"></canvas><small></small></button>':'')
+    const watch=cell('watch',r?'<button data-pass="command"><b></b><canvas class="watch-field" width="420" height="202"></canvas><small><span></span> <kbd>Tab</kbd></small></button>':'')
     if(r){
-      const title=watch.querySelector('b')!,report=watch.querySelector('small')!
-      const name=watchTitle(s),status=watchReport(s)+' · Tab'
+      const title=watch.querySelector('b')!,report=watch.querySelector('small span')!
+      const name=watchTitle(s),status=watchReport(s)
       if(title.textContent!==name)title.textContent=name
       if(report.textContent!==status)report.textContent=status
     }
@@ -559,7 +576,7 @@ export class PassScreen {
       '　'+(u.hp?Math.ceil(u.hp)+'/'+u.max:u.name?say('Wounded','负伤'):say('Fallen','阵亡'))+'</span>').join('')+
       (!r.foundry!.pump&&r.troops.some(u=>!u.hp&&u.name)?'<small>'+say('West pump · Treat wounds','西侧水泵 · 救治伤员')+'</small>':''):'')
     cell('army','<button data-pass="types" aria-expanded="'+this.choosing+'"><span>'+caption(pick)+'</span><kbd>C</kbd> ▴</button>'+
-      '<div>'+(['follow','hold','charge'] as const).map((o,i)=>'<button data-tactic="'+o+'" aria-pressed="'+(order===o)+'"><kbd>'+(i+1)+'</kbd> '+orderName(o)+'</button>').join('')+'</div>'+
+      '<div class="ui-group">'+orderButtons({place:'pass',current:!pick&&Object.keys(p.orders).length?'mixed':order})+'</div>'+
       (pick?'<button data-kind="">'+say('Select all','选择全军')+' <kbd>0</kbd></button>':
         Object.keys(p.orders).length?'<small>'+say('Next order applies to everyone','下一条命令将指挥全军')+'</small>':''))
     cell('types',this.choosing?[undefined,...kinds].map(k=>'<button data-kind="'+(k??'')+'" aria-pressed="'+(k===pick)+'">'+caption(k)+'<small>'+orderName(orders(k))+'</small></button>').join(''):'')

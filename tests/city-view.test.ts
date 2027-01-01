@@ -9,6 +9,10 @@ import { pack, unpackExpedition } from '../src/game/wire'
 import { CampaignMap, mapPoints } from '../src/view/cartography'
 import { cityAlert, knownTown, relations } from '../src/view/citySigns'
 import { cityAnchor } from '../src/view/mapPlayers'
+import { townColor, townName, townOwner, townRank } from '../src/view/frontierText'
+import { cityActions } from '../src/view/cityDiplomacy'
+import { captureReadout } from '../src/view/capture'
+import { wildReport } from '../src/view/wildGuide'
 
 function court(shared=false){
   const g=new Battle(40,1,{seed:351,borderlands:true,growth:true,adventure:true,opening:true,expedition:true,
@@ -48,6 +52,36 @@ for(const shared of [false,true])test((shared?'Co-rulers':'Independent kingdoms'
   assert.equal(host.alert,shared?'claim':undefined)
   assert.equal(host.town.city!.relations[1].known,false)
   assert.equal(t.city!.guards,8)
+})
+
+for(const shared of [true,false])test((shared?'Co-rulers':'Separate kingdoms')+' · Whitesail under orc occupation keeps its name but no longer negotiates',()=>{
+  const {g,b,t,view}=court(shared)
+  Object.assign(g.captain(0),{x:t.x,y:t.y})
+  b.survey[0].refresh(b,0)
+  advanceCities(b)
+  assert.equal(view(0).relation?.known,true)
+  takeCity(b,t)
+  b.journey!.founded=true
+  Object.assign(t,{owner:-1,orcs:true,changed:g.tick})
+  const square=b.wilderness[t.wild]
+  Object.assign(square,{owner:-1,guards:2,claim:-1,progress:0})
+  const {town,f,offers,relation}=view(0)
+  const j=f.basin!.journey!
+  assert.equal(townName(town),'Whitesail')
+  assert.match(townOwner(town,j),/Orc/)
+  assert.notEqual(townRank(town),'City-state')
+  assert.equal(townColor(town,j),townColor({...town,city:undefined},j))
+  assert.equal(relation,undefined)
+  assert.deepEqual(offers,[])
+  assert.deepEqual(cityActions(f,town),[])
+  const report=wildReport(f,0,t.wild)
+  assert.equal(report.label,'Whitesail')
+  assert.match(report.benefit,/Orc/)
+  assert.match(report.note,/Orc occupation.*Defeat guards ×2/)
+  square.guards=0
+  const open=view(0),capture=captureReadout(open.f,open.town)
+  assert.match(capture!.title,/Orc occupation/)
+  assert.match(capture!.note,shared?/Hold the ring/:/F · Reclaim/)
 })
 
 test('Both captains can occupy one city without hiding its crest or moving the map destination',()=>{

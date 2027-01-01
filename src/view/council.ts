@@ -167,14 +167,14 @@ export class Council {
       const {label,values}=this.fields[part],index=this.flag[part]
       const arrow=(step:number)=>{
         const name=step<0?say('Previous '+part,'上一个'+label):say('Next '+part,'下一个'+label)
-        return `<button type="button" data-step="${step}" aria-label="${name}" aria-controls="flag-${part}">${icon('arrow')}</button>`
+        return `<button class="ui-button" type="button" data-step="${step}" aria-label="${name}" aria-controls="flag-${part}">${icon('arrow')}</button>`
       }
       return `<div data-flag-part="${part}" role="group" aria-label="${label}">
         <span>${label}</span>${arrow(-1)}<output id="flag-${part}" data-index="${index}">${values[index]}</output>${arrow(1)}
       </div>`
     }).join('')
     return `<div class="flag-editor">
-      <div class="flag-head"><h3>${title}</h3><button type="button" data-council="random"><kbd>S</kbd>${say('Shuffle','随机')}</button></div>
+      <div class="flag-head"><h3>${title}</h3><button class="ui-button" type="button" data-council="random"><kbd>S</kbd>${say('Shuffle','随机')}</button></div>
       <div class="flag-preview"><img draggable="false" src="${flagPreview(this.flag,this.seat,this.shared)}" alt="${this.description()}"></div>
       <div class="flag-controls">${rows}</div>
       ${this.shared?`<small>${say('Both rulers must agree to this flag and tradition.','两人同意后才会采用这面旗帜和立国传统。')}</small>`:''}
@@ -186,7 +186,7 @@ export class Council {
     const proof=deedText(kind,available,town===undefined?'':townName(b.frontier!.towns[town]),!!j.realms)
     const recruit=!available?say('If chosen','立国兵种'):j.realms?say('Joins if space allows','有空位时加入'):
       founding.full?say('Future recruits','后续招募'):say('Joins your party','加入队伍')
-    return `<button class="oath-card" data-oath="${i}" data-kind="${kind}" aria-pressed="${i===this.selected}" ${this.reviewing?'disabled':''}>
+    return `<button class="oath-card ui-button" data-oath="${i}" data-kind="${kind}" aria-pressed="${i===this.selected}" ${this.reviewing?'disabled':''}>
       <span class="oath-scene" style="background-image:url(${councilScene(kind)})">${miniFigure(kind)}</span>
       <span class="oath-copy">
         <strong>${traditionName(kind)}</strong>
@@ -208,7 +208,7 @@ export class Council {
       say('You keep your soldiers, veterans and workshops.','保留现有士兵、老兵与工坊。')
     const learned=j.schools.length?say('Training retained · ','保留军学 · ')+j.schools.map(k=>t(k)).join(' · '):
       say('Your towns will favor the chosen recruit.','城镇将优先训练你所选择的兵种。')
-    const tabs=this.options.map((k,i)=>`<button data-oath="${i}" aria-pressed="${i===this.selected}" class="${this.eligible.includes(k)?'':'locked'}">
+    const tabs=this.options.map((k,i)=>`<button data-oath="${i}" aria-pressed="${i===this.selected}" class="ui-button${this.eligible.includes(k)?'':' locked'}">
       <kbd>${i+1}</kbd>${traditionSeal(k)}${traditionName(k)}${this.eligible.includes(k)?'':lock}</button>`).join('')
     const lead=yes?undefined:deedTrail(this.f,'deed/'+kind)
     const action=review?this.shared?say('Propose oath','提议立国'):say('Swear the oath','立誓建国'):lead?say('Track ','追踪')+lead.mark:say('Review oath','查看誓言')
@@ -219,18 +219,18 @@ export class Council {
         kind==='healer'?say('Protect fleeing families when an orchard town is raided.','果园村镇遭袭时，护送逃难的村民。'):
         kind==='fireDrake'?say('Travel and fight alongside your dragon.','与龙并肩战斗，同行成长。'):
           say('Return after this deed to take the oath.','完成此壮举后再回来立誓。')):
-      say('← → Compare · Choose one tradition','← → 比较 · 选择一种传统')
-    this.menu.innerHTML=`<section class="council" data-stage="${review?'oath':'compare'}">
+      '<span class="oath-keys">'+say('← → Compare · ','← → 比较 · ')+'</span>'+say('Choose one tradition','选择一种传统')
+    this.menu.innerHTML=`<section class="council ui-sheet" data-stage="${review?'oath':'compare'}">
       <header><div><small>${home} · ${say('Founding council','立国议会')}</small><h2 id="road-title">${question}</h2></div>
-        ${this.more&&!review?`<button data-council="nearby">${say('Nearby','附近')}<kbd>N</kbd></button>`:''}
-        <button data-road="close">${back}<kbd>Esc</kbd></button></header>
+        ${this.more&&!review?`<button class="ui-button" data-council="nearby">${say('Nearby','附近')}<kbd>N</kbd></button>`:''}
+        <button class="ui-button" data-road="close">${back}<kbd>Esc</kbd></button></header>
       <div class="council-body">
-      ${review?'':'<div class="oath-list">'+tabs+'</div>'}
+      ${review?'':'<div class="oath-list ui-group">'+tabs+'</div>'}
       <div class="oath-pair">${review?this.flagEditor()+this.card(this.selected):this.seats.map(i=>this.card(i)).join('')}</div>
       <div class="oath-keep"><b>${troops}</b><span>${learned}</span></div>
       ${review&&j.heart?.trial==='council'?raidLesson(kind):''}
       </div>
-      <footer><span>${note}</span>${yes||lead?`<button data-council="${yes?'confirm':'track'}"><kbd>F</kbd>${action}</button>`:''}</footer>
+      <footer><span>${note}</span>${yes||lead?`<button class="ui-button${yes?' primary':''}" data-council="${yes?'confirm':'track'}"><kbd>F</kbd>${action}</button>`:''}</footer>
     </section>`
     if(review){
       const root=this.menu.querySelector<HTMLElement>('.council')!

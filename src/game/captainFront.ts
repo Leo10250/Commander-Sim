@@ -45,7 +45,12 @@ export function ownsFighter(b:Basin,slot:number){
 export function campaignView(b:Basin){
   const source=b.journey!.conquest,invasion=source?.invasion
   const defender=invasion&&(invasion.defender??b.realms?.owner(b.frontier!.towns[invasion.town]))
-  const war=source&&defender!==undefined&&defender!==b.game.seatId?{...source,invasion:undefined}:source
+  let war=source&&defender!==undefined&&defender!==b.game.seatId?{...source,invasion:undefined}:source
+  if(war?.lost.length&&b.game.kingdoms==='peace'){
+    // Retain the history of a captured town, but do not offer a military
+    // reconquest of an ally's holding in the field journal.
+    war={...war,lost:war.lost.filter(q=>b.realms!.owner(b.frontier!.towns[q.town])===undefined)}
+  }
   const rival=war?.rival,a=rival?.initiative
   if(!b.game.partner||!war||!rival||!a)return war
   const ours=(r:{side:number;commander?:number})=>r.side===1||(r.commander??0)===b.game.seatId

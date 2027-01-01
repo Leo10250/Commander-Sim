@@ -40,7 +40,7 @@ function preparation(f:Frame,t:FrontierTown,q:TownQueue,reserved:boolean){
     const stop=crew?.loaded?say('Current load will arrive.','已取的货仍会送达。'):say('Changing the first job stops supply.','更换队首即停。')
     return `<div class="queue-supply"><div><strong>${say('Supplying','备料中')} · ${budget}</strong>
       <small class="${t.danger||plan.blocked?'queue-wait':''}">${status}</small><small>${stop}</small></div>
-      <button data-queue="stop" ${key}>${say('Stop supply','停止备料')}<kbd>Q</kbd></button></div>`
+      <button class="ui-button" data-queue="stop" ${key}>${say('Stop supply','停止备料')}<kbd class="ui-key">Q</kbd></button></div>`
   }
   if(reserved)return '<small class="queue-wait">'+supplyPauses().reserved+'</small>'
   const limit=supplyLimit(q.items,w.stores[t.id],w.crown.coins)
@@ -48,12 +48,12 @@ function preparation(f:Frame,t:FrontierTown,q:TownQueue,reserved:boolean){
   if(limit>6)options.push(limit)
   const caps=options.map(n=>{
     const label=say('Allow purchases up to '+n+(n===1?' coin':' coins'),'允许采购，总计最多 '+n+' 金币')
-    return `<button data-queue="buy" data-row="0" data-budget="${n}" aria-label="${label}" title="${label}">≤${n}</button>`
+    return `<button class="ui-button" data-queue="buy" data-row="0" data-budget="${n}" aria-label="${label}" title="${label}">≤${n}</button>`
   }).join('')
   return `<div class="queue-supply"><div><strong>${say('Supply this job','备齐材料')}</strong>
     <small>${say('Fetch matching queue shortages together, free sources first. Changing the first job stops supply.',
       '按队列同类缺口整批运送，优先免费采集。更换队首即停。')}</small></div>
-    <button data-queue="gather" ${key}>${say('Free only','只采集 · 免费')}<kbd>Q</kbd></button>
+    <button class="ui-button primary" data-queue="gather" ${key}>${say('Free only','只采集 · 免费')}<kbd class="ui-key">Q</kbd></button>
     ${limit?`<div class="queue-caps"><small>${say('Or allow purchases · Total coin cap','或允许采购 · 金币总上限')}</small>${caps}</div>`:
       '<small>'+say('Trade for coins to enable purchases.','先通过贸易赚取金币，即可允许采购。')+'</small>'}</div>`
 }
@@ -119,7 +119,7 @@ export function buildSchedule(f:Frame,t:FrontierTown,expanded=false){
     }
     delayed||=!!stop
     const button=(op:string,label:string,mark:string)=>
-      `<button data-queue="${op}" data-row="${i}" aria-label="${label} · ${title}" title="${label}">${mark}</button>`
+      `<button class="ui-button" data-queue="${op}" data-row="${i}" aria-label="${label} · ${title}" title="${label}">${mark}</button>`
     const supplies=say('Supplies','物资')
     const help=needed?`<button data-need="${needed}" aria-label="${supplies} · ${goodName(needed)}">${supplies}</button>${guideButton(f,needed,t.id)}`:''
     rows.push(`<div class="queue-row"><div><strong>${i+1}. ${title}</strong> <small>${cost.join(' · ')} · ${seconds(spec.seconds)}</small>
@@ -132,7 +132,7 @@ export function buildSchedule(f:Frame,t:FrontierTown,expanded=false){
   })
   const id='town-queue-'+t.id
   return `<div class="build-schedule"><div class="queue-summary">${summary}
-    <button data-queue="toggle" aria-expanded="${expanded}" aria-controls="${id}" aria-keyshortcuts="T">${say('Queue','队列')} ${count}<kbd>T</kbd></button></div>
+    <button class="ui-button" data-queue="toggle" aria-expanded="${expanded}" aria-controls="${id}" aria-keyshortcuts="T">${say('Queue','队列')} ${count}<kbd class="ui-key">T</kbd></button></div>
     <div class="queue-details" id="${id}" aria-live="polite">${rows.join('')}
       <small>${say('One crew per town. Queued jobs use local stores at start and resume automatically.',
         '每城一队工匠。排队项目开工时扣本城库存，条件满足后自动接续。')}</small></div></div>`

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { bankTalents } from './players'
 
 test('Noll asks for command and wins on the live road camera while the hero stays in Ashwick',async({page})=>{
   const errors:string[]=[]
@@ -33,6 +34,7 @@ test('Frosthaven remembers the passenger and the route across a save and a retur
   const key=(k:string)=>page.keyboard.press(k)
   const card=page.locator('.pass-card')
   await page.goto('/?world=frontier')
+  await bankTalents(page)
   await page.locator('[data-act=start]').first().click()
   await expect(page.locator('#road-use')).toContainText('Visit Frosthaven')
   await expect(page.locator('#survey')).toBeHidden()
@@ -129,6 +131,17 @@ test('Beneath the Mountain keeps the fighter strip, separates orders and resumes
   await key('e')
   await expect(page.locator('#hud [data-skill=rush]')).toHaveAttribute('data-state','cooling')
   await expect(page.locator('.pass-army')).toContainText('Companions')
+  // Both maps use the same controls, including the selected state.
+  const sharedOrders=page.locator('#hud .orders .army-order')
+  const mineOrders=page.locator('.pass-army .army-order')
+  await expect(sharedOrders).toHaveCount(3)
+  await expect(mineOrders).toHaveCount(3)
+  const labels=(buttons:typeof mineOrders)=>buttons.evaluateAll(rows=>rows.map(b=>b.getAttribute('aria-label')))
+  expect(await labels(mineOrders)).toEqual(await labels(sharedOrders))
+  await mineOrders.nth(1).click()
+  await expect(mineOrders.nth(1)).toHaveAttribute('aria-pressed','true')
+  await mineOrders.first().click()
+  await expect(mineOrders.first()).toHaveAttribute('aria-pressed','true')
   await key('Tab')
   await expect(card.locator('.watch-field')).toBeVisible()
   await key('d')
@@ -136,6 +149,12 @@ test('Beneath the Mountain keeps the fighter strip, separates orders and resumes
   await expect(watch).toContainText('Guarding mine')
   await key('m')
   await expect(card.locator('.floor-map')).toBeVisible()
+  const rounded=await card.locator('section').evaluate(node=>{
+    const style=getComputedStyle(node),button=getComputedStyle(node.querySelector('button')!)
+    return style.borderRadius===style.getPropertyValue('--sheet-radius').trim()&&
+      button.borderRadius===style.getPropertyValue('--button-radius').trim()&&parseFloat(button.borderRadius)>0
+  })
+  expect(rounded).toBe(true)
   await key('Escape')
   await expect(card).toBeHidden()
   await key('Escape')

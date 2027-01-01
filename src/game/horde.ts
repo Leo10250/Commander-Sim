@@ -1,3 +1,4 @@
+import { independentCity } from './cityStates'
 import { siegeSeconds } from './townDefense'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -150,7 +151,9 @@ export class Horde {
     for (const home of this.towns) {
       if (!occupied(b, home) || home.danger || home.population < 7 || this.rested[home.id] > now) continue
       for (const target of this.towns) {
-        if (target.orcs || b.journey?.unliving?.occupied(target) || this.bands.some(a => a.to === target.id)) continue
+        // A sovereign garrison is not an undefended village. After a
+        // conquest the new ruler must provide their own watch.
+        if (independentCity(target) || target.orcs || b.journey?.unliving?.occupied(target) || this.bands.some(a => a.to === target.id)) continue
         // The scripted first defense has its own expedition. Let the
         // settlement have a quiet season before it becomes a target again.
         if(b.journey?.memory && target.owner===0 && (!b.journey.founded ||

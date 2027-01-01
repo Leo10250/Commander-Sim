@@ -24,11 +24,11 @@ export function worksThumbnail(f: Frame, art: Parameters<typeof thumbnail>[0], s
 export function constructionHeader() {
   return `<header class="construction-header">
     <h2 id="road-title">${say('Build', '建设')}</h2>
-    <div role="group" aria-labelledby="road-title">
-      <button data-desk="town" aria-pressed="true">${say('Local', '本城')}<kbd>B</kbd></button>
-      <button data-desk="office" aria-pressed="false" title="${say('Choose a site, replace buildings or manage repairs', '跨区选址、改建和自动维修')}">${say('Army works', '跨区军务')}<kbd>R</kbd></button>
+    <div class="ui-group" role="group" aria-labelledby="road-title">
+      <button class="ui-button" data-desk="town" aria-pressed="true">${say('Local', '本城')}<kbd class="ui-key">B</kbd></button>
+      <button class="ui-button" data-desk="office" aria-pressed="false" title="${say('Choose a site, replace buildings or manage repairs', '跨区选址、改建和自动维修')}">${say('Army works', '跨区军务')}<kbd class="ui-key">R</kbd></button>
     </div>
-    <button data-road="close">${say('Back', '返回')} <kbd>Esc</kbd></button>
+    <button class="ui-button" data-road="close">${say('Back', '返回')} <kbd class="ui-key">Esc</kbd></button>
   </header>`
 }
 

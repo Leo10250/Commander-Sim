@@ -6,7 +6,8 @@ import { passTraining } from './passGear'
 import { makePassTroop, type PassBattle } from './passBattle'
 import { PASS_ROAD, SITES, type PassSupport } from './passRegion'
 import { TYPES, machine } from './content'
-import { dist2, type Vec } from './model'
+import { STEP, dist2, type Vec } from './model'
+import { movementLimit, troopSpeed } from './troopMovement'
 
 // Pick up graduates from the home clock, then exclude both travelers and
 // wagon escorts. Refreshing the posts alone would put them back on duty.
@@ -71,7 +72,7 @@ function dispatch(b:Basin,s:MountainPass){
   const army=b.journey!.banners!
   army.homeSlots=army.homeSlots.filter(i=>!source.slots.includes(i))
   delete s.delay
-  const speed=Math.min(...source.slots.map(slot=>b.units(0)[slot].speed))
+  const speed=Math.min(...source.slots.map(slot=>troopSpeed(b.units(0)[slot])))
   p.support={phase:'march',town:source.town,teacher,medicine:!!medicine,speed,
     ...SITES.camp,dir:0,departed:p.tick,eta:Math.ceil(distance/speed),
     crew:source.slots.map(slot=>{
@@ -91,7 +92,7 @@ function arrive(b:Basin,s:MountainPass,c:PassSupport){
     const u=b.units(0)[q.slot]
     if(!u.hp||u.serial!==q.serial||s.lineup!.some(r=>r.slot===u.slot))return false
     s.lineup!.push({slot:u.slot,serial:u.serial,kind:u.kind,town:c.town,field:false,guard:true})
-    p.troops.push(makePassTroop({slot:u.slot,kind:u.kind,hp:u.hp,max:Math.max(u.hp,TYPES[u.kind].hp),...passTraining(b,u)}, {x:q.x,y:q.y}))
+    p.troops.push(makePassTroop({slot:u.slot,kind:u.kind,hp:u.hp,max:Math.max(u.hp,TYPES[u.kind].hp),...passTraining(b,u,p.tick)}, {x:q.x,y:q.y}))
     return true
   })
   p.effects.push({kind:'heal',x:c.x,y:c.y,to:{x:c.x,y:c.y},at:p.tick,until:p.tick+54,radius:140,enemy:false})
@@ -108,7 +109,19 @@ export function advanceRelief(b:Basin,s:MountainPass){
   const d=Math.min(distance,(p.tick-c.departed)*speed/60)
   c.eta=Math.ceil((distance-d)/speed)
   position(c,d)
-  for(const [i,v] of c.crew.entries())position(v,d+(i<2?95:-82),i%2?-42:42)
+  for(const [i,v] of c.crew.entries()){
+    const {x,y}=v
+    position(v,d+(i<2?95:-82),i%2?-42:42)
+    // Rotating an offset at a road bend can move it an entire horse
+    // length. The escort walks to that spot rather than jumping there.
+    if(p.tick!==c.departed){
+      const dx=v.x-x,dy=v.y-y
+      const k=movementLimit(dx,dy,troopSpeed(b.units(0)[v.slot])*STEP)
+      v.x=x+dx*k
+      v.y=y+dy*k
+      if(dx||dy)v.dir=Math.atan2(dy,dx)
+    }
+  }
   if(d>=distance)arrive(b,s,c)
 }
 

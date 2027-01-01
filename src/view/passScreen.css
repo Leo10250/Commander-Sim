@@ -1,27 +1,50 @@
-#pass-screen { position:absolute; inset:0; z-index:3; pointer-events:none; color:#eff8ff; font:700 17px/1.24 Barlow,system-ui,sans-serif; font-variant-numeric:tabular-nums }
+#pass-screen {
+  position:absolute;inset:0;z-index:3;pointer-events:none;color:#eff5fc;
+  font:500 16px/1.32 var(--ui);font-variant-numeric:tabular-nums
+}
 #pass-screen.crossed {background:#233b56}
 #app:has(#pass-screen.crossed:not([hidden])) #toast {bottom:201px}
-#app:has(#pass-screen.crossed:not([hidden])) #hud { visibility:hidden }
-#pass-screen canvas { position:absolute; inset:0; image-rendering:pixelated }
-#pass-screen button { cursor:pointer; pointer-events:auto; border:1px solid #63839f; border-radius:0; color:#e1eeff; background:#10233d; padding:9px 12px; font:800 16px Barlow,system-ui,sans-serif }
-#pass-screen button:is(:hover,:focus-visible,[aria-pressed=true]), #pass-screen .pass-options button:first-child,
-#pass-screen .pass-use button { border-color:#ffc558; color:#ffdd87; background:#303c50; box-shadow:inset 0 -3px #d18c32 }
-#pass-screen button:hover { filter:brightness(1.25) }
-#pass-screen button kbd { color:#132643; background:#ffda79; font:900 15px Barlow,sans-serif; padding:1px 6px 2px }
-#pass-screen b { font-weight:900 }
-#pass-screen small { color:#bed4e6; font-size:15px; font-weight:700 }
-#pass-screen em { display:block; font:800 14px Barlow,sans-serif; color:#7ff1d8; letter-spacing:1.35px; text-transform:uppercase }
-.pass-card { pointer-events:auto; position:absolute; inset:0; background:#07162b99; display:flex; align-items:center; justify-content:center }
-.pass-card section,.pass-hud>div:not(.pass-use,.pass-exit) { box-shadow:0 0 0 3px #091429,0 5px 0 3px #07142b4d; background:linear-gradient(110deg,#192f49fa,#101d32fa); border:1px solid #7292ac }
-.pass-card section { width:min(610px,94vw); max-height:93vh; overflow:auto; padding:24px 27px; border-color:#ffd578 }
-.pass-card h2 { color:#ffdf90; margin:4px 0 0; font:900 clamp(25px,3vw,34px)/1.08 Barlow,sans-serif;text-shadow:0 3px #091426 }
-.pass-card p { margin:14px 0; color:#e1ebff; line-height:1.35 }
-.pass-card p b { color:#ffe09a }
-.pass-card .pass-caption { color:#bed4e6; font-size:15px }
-.pass-card .pass-insight { display:flex; align-items:center; gap:12px; background:#09333f; color:#c2e4ed; border:1px solid #378481; padding:10px 12px; margin:14px 0 }
-.pass-card .pass-insight b { color:#84f1d7 }
-.pass-card .pass-insight svg { width:24px; height:24px; color:#84f1d7; flex:none }
-.pass-card .pass-coop {display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; margin:12px 0; padding:10px 13px; line-height:1.4; background:#091a2e; border-left:3px solid #74cfe4; color:#dbeaff}
+#app:has(#pass-screen.crossed:not([hidden])) #hud {visibility:hidden}
+#pass-screen canvas {position:absolute;inset:0;image-rendering:pixelated}
+#pass-screen button {
+  pointer-events:auto;border-radius:var(--button-radius);padding:9px 12px;
+  font:600 16px/1.25 var(--ui)
+}
+#pass-screen button:not(.ui-button) {border:1px solid transparent;color:#e1eeff;background:var(--tile)}
+#pass-screen button:is(:hover,:focus-visible):not(:disabled) {background:var(--hover-tile);filter:none}
+#pass-screen button:focus-visible {outline:2px solid var(--active-ink);outline-offset:-2px}
+#pass-screen button:is([aria-pressed=true],[aria-expanded=true]) {
+  border-color:var(--active-line);color:var(--active-ink);background:var(--active)
+}
+#pass-screen button:disabled {color:var(--soft);cursor:default;opacity:.65}
+#pass-screen button kbd {font:600 .83em var(--ui);padding:.12em .38em;color:#c7d7e8}
+#pass-screen button[aria-pressed=true] kbd {color:var(--active-ink)}
+#pass-screen b {font-weight:650}
+#pass-screen small {color:var(--soft);font-size:15px;font-weight:500}
+#pass-screen em {display:block;font:600 14px/1.3 var(--ui);color:#95efda}
+.pass-card {pointer-events:auto;position:absolute;inset:0;background:#040d1d96;display:flex;align-items:center;justify-content:center}
+.pass-card section {
+  width:min(610px,94vw);max-height:93vh;overflow:auto;padding:22px 24px;
+  scrollbar-width:thin;scrollbar-color:#61768d transparent
+}
+.pass-card header {margin-bottom:14px}
+.pass-card h2 {color:#f2f6fc;margin:5px 0 0;font:700 clamp(23px,2.4vw,30px)/1.18 var(--ui)}
+.pass-card p {margin:14px 0;color:#e1ebff;line-height:1.4}
+.pass-card p b {color:#ffe09a}
+.pass-card .pass-caption {color:#c8d8e9;font-size:15px}
+.pass-card .pass-insight {display:flex;align-items:center;gap:12px;background:#1b3843;color:#c2e4ed;padding:10px 12px;margin:14px 0}
+.pass-card .pass-insight b {color:#95efda}
+.pass-card .pass-insight svg {width:24px;height:24px;color:#95efda;flex:none}
+.pass-card :is(.pass-insight,.pass-coop,.pass-current,.skadi-report,article,.watch-review,.trail-pages :is(article,button)) {
+  border-radius:var(--tile-radius)
+}
+#pass-screen .pass-card footer button:is([data-pass="resume"],[data-pass="cross"]),
+#pass-screen .pass-use button:not(:disabled) {background:var(--warm);color:#1d232d;font-weight:700}
+#pass-screen .pass-card footer button:is([data-pass="resume"],[data-pass="cross"]):hover,
+#pass-screen .pass-use button:not(:disabled):hover {background:#ffdb9a}
+#pass-screen .pass-card footer button:is([data-pass="resume"],[data-pass="cross"]) kbd,
+#pass-screen .pass-use button kbd {background:#44290915;color:#533600}
+.pass-card .pass-coop {display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin:12px 0;padding:10px 13px;line-height:1.4;background:#1a2d43;color:#dbeaff}
 .pass-card .pass-coop span {flex-basis:100%}
 .pass-card .escort-unavailable {color:#ffad9c}
 .pass-card .pass-forges svg {width:30px; height:30px; flex:none; color:#ffd578}
@@ -29,17 +52,19 @@
 .pass-card .pass-options,.pass-card .pass-notes,.pass-card .pass-forges {display:grid; gap:8px}
 .pass-card .pass-forges { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)) }
 #pass-screen .pass-card button { display:flex; align-items:center; text-align:left; gap:13px; padding:10px 14px }
-.pass-card button b { display:block; font-size:19px }
+.pass-card button b {display:block;font-size:17px}
+.pass-card button b+small {display:block;margin-top:3px;line-height:1.38}
 .pass-card img { width:42px; height:42px; object-fit:contain; image-rendering:pixelated }
 .pass-card kbd { margin-left:auto;flex:none }
-.pass-card footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:18px }
-.pass-card .pass-notes article { display:grid; grid-template-columns:1fr auto; background:#091a2e; border-left:3px solid #6be6cc; padding:11px 14px; gap:5px }
+.pass-card footer {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.pass-card footer button {flex-shrink:0;min-height:42px}
+.pass-card .pass-notes article {display:grid;grid-template-columns:1fr auto;background:#1a2d43;padding:11px 14px;gap:5px}
 .pass-card .pass-notes article small {grid-column:1/-1}
 .trail-talk {display:flex;align-items:center;gap:18px;margin-top:18px}
 .trail-talk p {font-size:18px}
-#pass-screen canvas.trail-portrait {position:static;width:96px;height:96px;flex:none;background:linear-gradient(#142338,#325164);border:1px solid #c19657;box-shadow:0 0 0 3px #0e172b}
+#pass-screen canvas.trail-portrait {position:static;width:96px;height:96px;flex:none;background:linear-gradient(#142338,#325164);border-radius:var(--tile-radius);border:1px solid var(--hairline)}
 .pass-card .trail-pages {display:grid;gap:7px;margin:14px 0}
-.pass-card .trail-pages :is(article,button) {background:#0d2036;border-left:3px solid #70dac9;padding:9px 14px}
+.pass-card .trail-pages :is(article,button) {background:#1a2d43;border:1px solid var(--hairline);padding:9px 14px}
 .pass-card .trail-pages :is(b,small) {display:block}
 .pass-card .trail-pages b {font-size:17px;color:#ffdf93}
 .pass-card .trail-pages button span+span {margin-left:auto;white-space:nowrap;color:#85e5d6}
@@ -53,19 +78,26 @@
 }
 .pass-hud>div { position:absolute; padding:11px 15px; }
 .pass-hud .pass-goal {top:20px; left:20px; max-width:min(30vw,340px)}
-.pass-hud .pass-goal b { font-size:22px; display:block; color:#ffdf89; margin:2px 0 }
+.pass-hud .pass-goal b {font-size:20px;display:block;color:#fff;margin:3px 0}
+.pass-hud .pass-relation {display:block;font:600 14px/1.2 var(--ui)}
 .pass-hud .pass-boss,.pass-hud .pass-warn,.pass-hud .pass-use,.pass-hud .pass-stats { left:50%; transform:translateX(-50%); text-align:center }
 .pass-hud .pass-boss { top:20px; width:min(34vw,430px); font-size:21px; color:#ffdf89 }
 #pass-screen .pass-hud .pass-warn {top:108px; width:max-content;max-width:45vw; padding:6px 13px; color:#ffdd84; border-color:#ffbe63;font-size:18px}
 #pass-screen .pass-hud .pass-boss:not([hidden])~.pass-warn {top:auto;bottom:133px}
 .pass-hud .pass-army {left:20px;bottom:20px}
+#pass-screen .pass-army .army-order {gap:5px;flex:1;border-radius:8px;white-space:nowrap}
+#pass-screen .pass-army .army-order svg {width:1.04em;height:1.04em;flex-shrink:0}
+#pass-screen .pass-army .army-order kbd {margin:0}
+@media(max-width:1150px),(pointer:coarse) {
+  #pass-screen .pass-army .army-order svg {display:none}
+}
 .pass-hud .pass-army em {margin-bottom:7px}
 #pass-screen .pass-army button {padding:7px}
 .pass-hud .pass-use {bottom:128px;padding:0}
-#pass-screen .pass-use button { font-size:20px; padding:11px 19px; box-shadow:0 0 0 4px #101d32 }
+#pass-screen .pass-use button { font-size:20px; padding:11px 19px; box-shadow:var(--hud-shadow) }
 .pass-hud .pass-exit { right:18px; top:18px; padding:0; display:flex; gap:5px }
 .pass-hud .pass-stats {bottom:20px; width:clamp(240px,25vw,340px)}
-.pass-meter { position:relative; margin:4px 0; font-size:15px; border:1px solid #7491a5; background:#09172c }
+.pass-meter {position:relative;margin:4px 0;font-size:15px;border-radius:var(--key-radius);overflow:hidden;background:#09172c}
 .pass-meter b { position:relative; color:#fff; text-shadow:0 1px 2px #091530 }
 .pass-meter i { position:absolute; left:0; top:0; bottom:0; background:#187961 }
 .pass-meter.red i { background:#b94441 }
@@ -92,7 +124,7 @@
   .pass-hud .pass-goal b {font-size:16px}
   .pass-hud .pass-stats {width:200px}
 }
-#pass-screen .pass-card canvas.trail-map {position:static;display:block;width:100%;margin-top:12px;border:1px solid #6489ac}
+#pass-screen .pass-card canvas.trail-map {position:static;display:block;width:100%;margin-top:12px;border:1px solid var(--hairline);border-radius:var(--tile-radius)}
 .pass-card section:has(.trail-map) {width:min(880px,94vw);display:grid;grid-template-columns:1.9fr 1fr;column-gap:22px}
 .pass-card section:has(.trail-map) :is(header,footer,.pass-caption) {grid-column:1/-1}
 .pass-card section:has(.trail-map) .pass-caption {grid-row:3}
@@ -101,7 +133,7 @@
 #pass-screen .pass-card section:has(.trail-map) .pass-options img {display:none}
 #pass-screen .pass-hud .pass-receipt {
   top:30px;left:50%;transform:translateX(-50%);width:max-content;max-width:34vw;
-  border-color:#69e7ce;background:linear-gradient(110deg,#133d49fa,#0c293efa);
+  border-color:#8ff2d83d;background:#173641f5;
   color:#abffe7;text-align:center;font-size:18px;line-height:1.3
 }
 #pass-screen .pass-hud .pass-relief {right:18px;top:72px;max-width:28vw;padding:0;box-shadow:none;background:none;border:0}
@@ -113,7 +145,7 @@
 .skadi-order {display:flex;align-items:center;gap:12px;padding-right:12px;font-size:16px;line-height:1.16}
 .skadi-order strong,.skadi-report strong {display:block;color:#ffab8f;font-weight:900}
 .skadi-order strong {margin-bottom:2px;letter-spacing:.5px}
-#pass-screen .skadi-order canvas {position:static;flex:none;width:64px;height:64px;border-right:1px solid #b85d59}
+#pass-screen .skadi-order canvas {position:static;flex:none;width:64px;height:64px;border-radius:var(--button-radius)}
 @media(max-width:1150px){
   .skadi-order {font-size:14px;gap:8px;padding:4px 7px 4px 4px}
   #pass-screen .skadi-order canvas {width:48px;height:48px}
@@ -123,7 +155,7 @@
 }
 #pass-screen .pass-hud .pass-relief button {display:block;margin:4px 0 0 auto;border-color:#69cfbd;color:#a4ffe0;font-size:15px}
 #pass-screen .pass-hud .pass-relief button:disabled {color:#bed4e6;cursor:default;border-color:#6f8caa}
-.pass-heart {border-top:1px solid #6c8198;padding-top:7px;margin-top:8px;color:#ffc164}
+.pass-heart {border-top:1px solid var(--hairline);padding-top:7px;margin-top:8px;color:#ffc164}
 .pass-heart span {float:right;letter-spacing:3px}
 .pass-heart small {display:block}
 .pass-heart.ready strong,.pass-heart.ready small:first-of-type {color:#ffe18e!important}
@@ -162,7 +194,7 @@
 #pass-screen .pass-receipt:has(button) {padding:0;border-color:#ffce6a}
 #pass-screen .pass-receipt button,#pass-screen .pass-unread {
   display:flex;align-items:center;gap:8px;color:#ffe399;border-color:#e5ae60;
-  background:linear-gradient(120deg,#503341,#24253e);font-weight:900
+  background:#3b303c;font-weight:650
 }
 #pass-screen .pass-receipt button {font-size:18px;padding:12px 15px}
 #pass-screen :is(.pass-receipt,.pass-unread,.pass-mail nav,.pass-archive) svg {width:24px;flex:none}
@@ -171,14 +203,14 @@
 .pass-mail {margin-top:14px}
 .pass-mail nav {display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px}
 #pass-screen .pass-mail nav button {gap:9px;padding:7px 12px}
-.pass-mail article {background:#ffe5af;color:#382638;display:grid;grid-template-columns:35% 1fr;border:2px solid #f8c675}
+.pass-mail article {background:#ffe5af;color:#382638;display:grid;grid-template-columns:35% 1fr;overflow:hidden}
 .pass-print {background:#402e47;color:#ffe89e;display:flex;flex-direction:column}
 .pass-print svg {display:block;width:100%;flex:auto;object-fit:cover;background:#2c2042}
 .pass-print div {padding:9px 13px;border-top:2px solid #edaf65;background:#36233c}
 .pass-print strong {display:block;font-weight:900;font-size:20px}
 .pass-print span {font-size:15px;color:#ffe2ce}
 .pass-page {align-self:center;padding:13px 18px}
-.pass-page h3 {margin:0;color:#522339;font:900 22px/1.1 Barlow,system-ui,sans-serif}
+.pass-page h3 {margin:0;color:#522339;font:700 22px/1.15 var(--ui)}
 .pass-page p {color:#3a2839;margin:7px 0 10px;line-height:1.26}
 .pass-page strong {display:block;border-top:1px solid #c59567;padding-top:7px;color:#73322a;font-size:16px;font-weight:900}
 .pass-duty {margin-top:10px;color:#cfddf0;font-size:16px}
@@ -205,18 +237,20 @@
 }
 
 /* Keep the same corners for map, army orders and the combat strip on both floors. */
-#pass-screen .pass-hud .pass-tools {bottom:12px;right:16px;display:flex;padding:0;gap:3px}
+#pass-screen .pass-hud .pass-tools {bottom:12px;right:16px;display:flex;padding:3px;gap:4px}
 #pass-screen .pass-tools button {padding:5px 7px;font-size:14px}
-#pass-screen .pass-exit [data-pass=command] {border-color:#ffd066;color:#ffdc87}
+#pass-screen .pass-exit button:not(.pass-unread) {background:var(--hud-bg);box-shadow:var(--hud-shadow);border-color:var(--hairline)}
+#pass-screen .pass-exit button:hover {background:var(--hover-tile)}
+#pass-screen .pass-exit [data-pass=command] {color:var(--warm)}
 #pass-screen .pass-hud .pass-watch {top:77px;right:18px;padding:0}
-#pass-screen .pass-watch button {width:clamp(196px,20vw,285px);padding:7px;display:grid;gap:5px;text-align:left}
-#pass-screen .pass-watch b {color:#ffdf8a}
+#pass-screen .pass-watch button {width:clamp(196px,20vw,285px);padding:9px;display:grid;gap:6px;text-align:left;background:transparent}
+#pass-screen .pass-watch b {color:#f2f6fc}
 #pass-screen .pass-watch small {color:#86f5d7}
 #pass-screen .pass-hud .pass-party {left:20px;bottom:136px;display:grid;padding:7px 11px;gap:4px;font-size:15px;color:#98f7e2}
 #pass-screen .pass-party .down {color:#ffa988}
 #pass-screen .pass-hud:has(.pass-types:not([hidden])) .pass-party {display:none}
-#pass-screen canvas.watch-field {position:static;display:block;width:100%;border:1px solid #618398;image-rendering:auto}
-#pass-screen .pass-card canvas.floor-map {position:static;display:block;width:min(100%,59vh);margin:14px auto 0}
+#pass-screen canvas.watch-field {position:static;display:block;width:100%;border-radius:8px;image-rendering:auto}
+#pass-screen .pass-card canvas.floor-map {position:static;display:block;width:min(100%,59vh);margin:14px auto 0;border-radius:var(--tile-radius);image-rendering:auto}
 #pass-screen .pass-card section:has(.pass-ranks) {width:min(770px,95vw)}
 #pass-screen .pass-card .pass-current {display:grid;gap:4px;padding:10px 12px;background:#0e3942;border-left:3px solid #6fe1cb;color:#fff1bf}
 #pass-screen .pass-card .siege-plans [aria-current=true] {border-color:#6fe1cb;background:#123940;color:#80ffe1;box-shadow:none}
@@ -228,7 +262,7 @@
 .pass-ranks {display:grid;gap:4px}
 .pass-rank {display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:5px;align-items:center}
 #pass-screen .pass-rank button {padding:6px 9px;gap:4px;justify-content:center}
-#pass-screen .pass-rank:first-child {border-bottom:1px solid #64809b;padding-bottom:7px;margin-bottom:4px;color:#87f7de}
+#pass-screen .pass-rank:first-child {border-bottom:1px solid var(--hairline);padding-bottom:7px;margin-bottom:4px;color:#87f7de}
 @media(max-width:1260px) {
   #pass-screen .pass-exit button {font-size:14px;padding:7px}
   #pass-screen .pass-hud .pass-watch {top:65px}
@@ -255,4 +289,31 @@
   #pass-screen .pass-card section:has(.pass-forges) footer small {flex-basis:100%}
   #pass-screen .pass-card .pass-notes article {grid-template-columns:1fr; overflow-wrap:anywhere}
   #pass-screen .pass-card .convoy-choice button {min-height:44px}
+}
+
+/* Keep the route button clear of the live mine camera. A narrow window
+   with a mouse needs the same room above the fighter strip as touch. */
+@media(max-width:739px) and (orientation:portrait) {
+  #app #pass-screen .pass-hud .pass-watch {top:104px;right:8px}
+  #app #pass-screen .pass-watch button {width:min(132px,34vw);font-size:13px;padding:5px}
+  #app #pass-screen .pass-hud:has(.pass-watch:not([hidden])) .pass-receipt {
+    top:165px;left:8px;transform:none;max-width:calc(100% - min(132px,34vw) - 32px);
+  }
+  #app #pass-screen .pass-hud .pass-boss {top:155px;left:8px;transform:none;width:53vw}
+  #app #pass-screen .pass-hud .pass-boss[hidden] ~ .pass-warn {top:155px;left:8px;transform:none;max-width:53vw}
+}
+@media(max-width:739px) and (orientation:portrait) and (pointer:fine) {
+  #pass-screen .pass-hud .pass-exit {top:8px;left:8px;right:8px;display:flex;flex-flow:row;max-width:none}
+  #pass-screen .pass-hud .pass-exit button {flex:1;padding:6px 3px}
+  #pass-screen .pass-hud .pass-exit kbd {display:none}
+  #pass-screen .pass-hud .pass-goal {top:55px;left:8px;max-width:calc(100% - 144px)}
+  #pass-screen .pass-hud .pass-tools {top:55px;bottom:auto;right:8px}
+  #pass-screen .pass-hud .pass-army {
+    left:auto;right:8px;bottom:calc(var(--fighter-top,120px) + 8px);width:calc(100% - 116px);
+  }
+  #pass-screen.crossed .pass-hud .pass-army div {display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+  #pass-screen .pass-hud .pass-types,#pass-screen .pass-hud .pass-party {
+    left:auto;right:8px;bottom:calc(var(--fighter-top,120px) + 124px);width:calc(100% - 116px);
+  }
+  #app #pass-screen.crossed .pass-hud .pass-use {bottom:calc(var(--fighter-top,120px) + 124px)}
 }

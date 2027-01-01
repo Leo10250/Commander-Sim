@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { act, clearSkillHover, fixture, newPlayer, shot, stage } from './players'
+import { act, bankTalents, clearSkillHover, fixture, newPlayer, shot, stage } from './players'
 
 // Battles with delayed orders need an actual field party. Normal new rooms
 // have no followers. Recruit through each captain's own command context.
@@ -86,8 +86,7 @@ test('after recruitment the captains retain independent orders across a guest re
   await Promise.all([g.close(),h.close()])
 })
 
-test('auto-attack stays on through Enter and live orders for both captains',async({browser})=>{
-  const h=await newPlayer(browser), g=await newPlayer(browser)
+async function observeInputs(h:Page){
   await h.evaluate(()=>{
     const send=Worker.prototype.postMessage
     Worker.prototype.postMessage=function(message, options?: StructuredSerializeOptions | Transferable[]){
@@ -96,6 +95,26 @@ test('auto-attack stays on through Enter and live orders for both captains',asyn
       Reflect.apply(send,this,[message,options])
     }
   })
+}
+
+// No recruits are needed for movement. Check the host actually receives
+// the replacement tab's input for player two, including the key release.
+async function guestWalk(h:Page,g:Page,key:'a'|'d'){
+  const input=(seat:number)=>h.evaluate(i=>JSON.parse(document.body.dataset['seat'+i]??'null'),seat)
+  await expect(g.locator('#road-goal')).toBeVisible()
+  await g.keyboard.down(key)
+  try{
+    await expect.poll(()=>input(1)).toMatchObject({dx:key==='d'?1:-1,dy:0})
+    expect(await input(0)).toMatchObject({dx:0,dy:0})
+  }finally{
+    await g.keyboard.up(key)
+  }
+  await expect.poll(()=>input(1)).toMatchObject({dx:0,dy:0})
+}
+
+test('auto-attack stays on through Enter and live orders for both captains',async({browser})=>{
+  const h=await newPlayer(browser), g=await newPlayer(browser)
+  await observeInputs(h)
   await embark(h,g)
   for(const [side,p] of [h,g].entries()){
     const button=p.locator('#hud [data-act=auto]')
@@ -241,6 +260,7 @@ test('guest keeps walking when the host is hidden and worker timers slow to 1 Hz
 
 test('guest can stop a charge before its reply arrives',async({browser})=>{
   const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  await startWithGuards(h)
   // Delay the guest's outbound traffic so both commands are in flight together.
   await g.evaluate(()=>{
     const send=RTCDataChannel.prototype.send
@@ -249,6 +269,7 @@ test('guest can stop a charge before its reply arrives',async({browser})=>{
     }
   })
   await embark(h,g)
+  await expect(g.locator('[data-force-menu] b')).toHaveText('1')
   await expect(g.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
   await g.keyboard.press('3')
   await g.waitForTimeout(100)
@@ -384,6 +405,7 @@ test('guest opens a chest and keeps her own weapon after reconnecting',async({br
 test('guest accepts the first pledge and commissions the town defenses',async({browser})=>{
   test.skip(!!process.env.PLAY_URL,'Local worker checkpoint')
   const h = await newPlayer(browser), g = await newPlayer(browser)
+  await bankTalents(g)
   await fixture(h,`
     for(let i=0;i<6;i++)battle.advance()
     const town=b.frontier.towns[0]
@@ -399,6 +421,7 @@ test('guest accepts the first pledge and commissions the town defenses',async({b
   await expect(g.locator('#road-goal')).toContainText('Build in Redwake')
   await expect(prompt).not.toContainText('Choose your first building')
   await g.locator('#town-key').click()
+  await g.locator('[data-desk=build]').click()
   // Live updates must leave an unchanged quote focused and clickable.
   const build = g.locator('[data-desk=confirm]'), timer = g.locator('.world-time .timer')
   await expect(build).toContainText('Build Watchtower')
@@ -536,6 +559,7 @@ test('guest convenes the council and founds one kingdom for both heroes',async({
 
 test('duplicating a guest tab transfers the seat once even when its last notice is lost',async({browser})=>{
   const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  await observeInputs(h)
   await embark(h,g)
   await h.evaluate(()=>{
     const send=RTCDataChannel.prototype.send as (this:RTCDataChannel,data:string|ArrayBuffer)=>void
@@ -556,20 +580,18 @@ test('duplicating a guest tab transfers the seat once even when its last notice 
   await stage(next,'game')
   await stage(g,'error')
   await expect(g.locator('#app')).toContainText('另一个标签页')
-  await next.keyboard.press('2')
-  await expect(next.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
-  await expect(h.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
+  await guestWalk(h,next,'d')
   await next.waitForTimeout(3100)
   await stage(next,'game')
   await stage(g,'error')
   await stage(h,'game')
-  await next.keyboard.press('1')
-  await expect(next.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
+  await guestWalk(h,next,'a')
   await Promise.all([h.close(),g.close(),next.close()])
 })
 
 test('a returning guest survives a missing host on the first signaling attempt after reload',async({browser})=>{
   const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  await observeInputs(h)
   await embark(h,g)
   await g.addInitScript(()=>{
     const send=WebSocket.prototype.send
@@ -588,7 +610,6 @@ test('a returning guest survives a missing host on the first signaling attempt a
   await expect(g.locator('#panel-heading')).toContainText('重连')
   await stage(g,'game')
   await stage(h,'game')
-  await g.keyboard.press('2')
-  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
+  await guestWalk(h,g,'d')
   await Promise.all([h.close(),g.close()])
 })

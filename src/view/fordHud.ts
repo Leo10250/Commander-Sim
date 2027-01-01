@@ -52,11 +52,11 @@ export function mountFordHud(hud:HTMLElement) {
   hud.classList.add('kingsford')
   const panel=document.createElement('section')
   panel.className='ford-status'
-  const team=(side:number)=>`<div class="ford-army">
+  const team=(side:number)=>`<div class="ford-army ui-card">
     <div>${icon('people')}<b></b>${side?say('Voss','沃斯'):say('You','我方')}<strong></strong></div>
     <div class="ford-meter"><i></i></div><small></small>
   </div>`
-  panel.innerHTML=team(0)+`<div class="ford-center"><header>${say('Kingsford','王渡桥')}<time></time></header>
+  panel.innerHTML=team(0)+`<div class="ford-center ui-card"><header>${say('Kingsford','王渡桥')}<time></time></header>
       <b></b><div><em></em>${say('in ring','圈内战力')}<em></em></div></div>`+team(1)+'<aside></aside>'
   hud.append(panel)
   hud.querySelector('#charge-hint')!.textContent=say('Send the main force to seize the bridge.','派主力夺取桥梁。')

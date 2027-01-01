@@ -16,6 +16,8 @@ export type CityRelation={
 }
 export type CityState={
   kind:CityKind
+  /** A former city-state keeps its skyline, even after it falls again. */
+  annexed?:true
   guards:number
   relations:Pair<CityRelation>
   watch?:import('./cityWatch').CityWatch
@@ -41,8 +43,11 @@ export function freeCity(kind:CityKind):CityState{
 }
 // The two captains share relation zero when they rule the same kingdom.
 // The city's residents keep their identity after the flag changes hands.
+export function independentCity(t:FrontierTown|undefined):t is FrontierTown & {city:CityState}{
+  return !!t?.city && !t.city.annexed && t.owner===-1 && !t.orcs
+}
 export function cityRelation(t:FrontierTown|undefined,realm:Side){
-  return t?.owner===-1?t.city?.relations[realm]:undefined
+  return independentCity(t)?t.city.relations[realm]:undefined
 }
 export function cityEnemy(b:Basin,town:number,captain:Side){
   return cityRelation(b.frontier?.towns[town],b.realms?captain:0)?.state==='war'
@@ -116,6 +121,7 @@ export function diplomacy(b:Basin,order:CityOrder){
 export function takeCity(b:Basin,t:FrontierTown){
   if(!t.city)return
   const actor=b.game.seatId
+  t.city.annexed=true
   t.owner=0
   t.changed=b.game.tick
   t.recruits=t.enlisted=0
@@ -133,13 +139,18 @@ export function advanceCities(b:Basin){
   if(!b.borderlands||!b.journey?.opening||b.game.tick%6)return
   const g=b.game
   for(const t of b.frontier!.towns){
-    if(!t.city||t.owner!==-1)continue
+    if(!t.city)continue
+    if(!independentCity(t)){
+      if(t.city.watch)disbandWatch(b,t)
+      t.city.annexed=true
+      continue
+    }
     advanceCityWatch(b,t)
     for(const realm of SIDES){
       if(realm&&!b.realms)break
       const r=t.city.relations[realm]
       if(!r.known){
-        const met=g.fighters.some(h=>!h.side&&h.hp&&!h.back&&(!b.realms||g.ownerOf(h)===realm)&&dist2(h,t)<540**2)||
+        const met=g.fighters.some(h=>!h.side&&h.hp&&!h.away&&!h.back&&(!b.realms||g.ownerOf(h)===realm)&&dist2(h,t)<540**2)||
           g.asCaptain(realm,()=>b.survey[0].live(t))
         if(met){
           r.known=true

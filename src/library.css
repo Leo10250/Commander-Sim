@@ -2,7 +2,13 @@
 #app[data-stage=end] #hud{visibility:hidden}
 /* Reference uses the same portrait and controls in the lobby and field.
    The live, narrow view never covers the fighting lane or stops combat. */
-.help-links{display:flex;justify-content:center;gap:1.15em}
+#title .title-wrap .game-title {text-shadow:0 3px 14px #04132985}
+#title .title-wrap .help-links {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;width:100%;
+  background:#0b1c33bf;border-radius:var(--tile-radius)
+}
+#title .help-links .help {filter:none;border-radius:var(--button-radius)}
+#title .help-links .help:is(:hover,:focus-visible) {background:var(--hover-tile);color:var(--active-ink);text-decoration:none}
 #hud #build-launch #book-key{color:#dce5f4;margin-left:auto}
 #hud #build-launch:has([data-office=upgrade]:not([hidden])){gap:.46em}
 #hud #build-launch:has([data-office=upgrade]:not([hidden])) #book-key{padding-inline:.35em}
@@ -13,21 +19,22 @@
 /* One collection, with a compact browser beside the battlefield. */
 .library {
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
-  color:#f2f6fc;background:var(--sheet);border:1px solid #ffffff21;border-radius:16px;
-  box-shadow:0 16px 44px #03091855;text-align:left;font:500 15px/1.4 var(--ui);
+  color:#f2f6fc;background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--sheet-radius);
+  box-shadow:var(--sheet-shadow);text-align:left;font:500 15px/1.4 var(--ui);
   font-variant-numeric:tabular-nums;min-width:0;min-height:0
 }
 .library :is(header,footer) {display:flex;gap:12px;align-items:center}
+.library.reading header {border-radius:var(--button-radius)}
 .library header h2 {font:700 1.45em/1.2 var(--ui);color:inherit;text-shadow:none;letter-spacing:0}
 .library header span {color:var(--soft)}
 .library header button {font:500 23px/1 var(--ui);width:40px;height:40px;margin-left:auto}
-.library button {background:var(--tile);border-radius:10px;line-height:1.25;color:#e2eefd}
+.library button {background:var(--tile);border-radius:var(--button-radius);line-height:1.25;color:#e2eefd}
 .library button[aria-pressed=true] {background:var(--active);color:var(--active-ink);box-shadow:inset 0 0 0 1.5px var(--active-line)}
 .library :is(button,.page-copy):focus-visible {outline:2px solid var(--active-line);outline-offset:-2px}
 .library footer {border-top:1px solid #ffffff1c;padding-top:.8em;color:var(--soft)}
 .library footer span:last-child {margin-left:auto}
 .library .book-keys {display:flex;align-items:center;gap:5px}
-.library kbd {border:0;border-radius:5px;font:600 13px var(--ui);padding:2px 5px;background:#21354d;color:#d6e5f6}
+.library kbd {border:0;border-radius:var(--key-radius);font:600 13px var(--ui);padding:2px 5px;background:var(--tile);color:#d6e5f6}
 
 .library .book-content {display:grid;gap:1em;min-height:0}
 .library :is(.book-grid,.page-copy) {
@@ -201,7 +208,7 @@
 .results .recap b{font-size:19px;color:#d5e5f2}
 .results .verdict{display:flex;justify-content:space-between;gap:1em;color:#ffdc93}
 .results .verdict span+span{color:#c4d8e4}
-.results .captain{display:grid;grid-template-columns:4.6em 1fr auto;gap:.26em .92em;align-items:center;background:linear-gradient(110deg,#2b3c58,#163456);border-left:3px solid #dcb474;text-align:left;padding:.85em 1.15em}
+.results .captain{display:grid;grid-template-columns:4.6em 1fr auto;gap:.26em .92em;align-items:center;background:var(--tile);border-radius:var(--tile-radius);text-align:left;padding:.85em 1.15em}
 .captain i{height:3.8em}
 .captain i img{image-rendering:pixelated;width:100%;height:100%;object-fit:contain}
 .captain div{display:grid;gap:.14em}
@@ -228,7 +235,7 @@
  #hud #build-launch:has([data-office=upgrade]:not([hidden])){gap:5px}
 }
 
-.results .turning{display:grid;gap:.38em;background:#0b1c30;border-left:3px solid #50a5ae;text-align:left;padding:.6em 1em;color:#d5e5ef;font-size:14px;line-height:1.25}
+.results .turning{display:grid;gap:.38em;background:#0b1729;border-radius:var(--tile-radius);text-align:left;padding:.6em 1em;color:#d5e5ef;font-size:14px;line-height:1.25}
 .results .turning header,.results .turning div{display:flex;align-items:baseline;gap:.65em}
 .results .turning :is(strong,div b){margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
 .results .turning header{color:#96ebcd}

@@ -13,17 +13,17 @@ import { siteSeat } from './playerColors'
 
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 export const place = (label: string, act: string, attr = '', cls = '') =>
-  `<button class="${cls}" type="button" data-office="${act}" ${attr}>${label}</button>`
+  `<button class="ui-button${cls?' '+cls:''}" type="button" data-office="${act}" ${attr}>${label}</button>`
 const tabs: Tab[] = ['build', 'service']
 
 export const buildingTools = () => `<nav id="build-launch" hidden>
  ${place(`<kbd>B</kbd>${mark}<span>${say('Build', '建造')}</span>`, 'open', 'aria-expanded="false" aria-controls="office"')}
  ${place('', 'upgrade', 'hidden')}
 </nav>
-<aside id="office" hidden aria-label="${say('Settlement works', '领地建设')}">
+<aside id="office" class="ui-sheet" hidden aria-label="${say('Settlement works', '领地建设')}">
  <header>${mark}<strong>${say('Works', '建设')}</strong><span class="office-era"></span>
  <div class="work-count"></div>${place('×', 'close', `aria-label="${say('Close', '关闭')}"`)}</header>
- <div class="work-policies"></div>
+ <div class="work-policies ui-group"></div>
  <div class="work-sites" aria-label="${say('Sites', '据点')}"></div>
  <div class="work-site"></div><div class="work-tabs"></div>
  <div class="work-banner"></div>

@@ -1,33 +1,36 @@
-/* The field stays live. Only the buttons receive pointer input. */
+/* The field stays live. On small screens the comparison can scroll while
+   the choices stay reachable and the captain stays in view. */
 #weapon-offer[hidden],#hud:is([data-planning],.directing,.conversing) #weapon-offer,
 #hud:has(#armory:not([hidden])) #weapon-offer {display:none}
 #weapon-offer {
   position:absolute;z-index:6;right:var(--gap);top:calc(var(--gap) + 100px);
-  width:min(356px,100% - 2 * var(--gap));padding:9px 12px 12px;
-  border-radius:12px;border:1px solid #637e98;background:#0b1b30f7;color:#eef6ff;
-  font:600 14px/1.22 var(--ui,system-ui,sans-serif);font-variant-numeric:tabular-nums;
-  box-shadow:0 6px 18px #0412225c;pointer-events:none
+  width:min(372px,100% - 2 * var(--gap));padding:10px 13px 13px;
+  background:var(--sheet);
+  font:550 14px/1.28 var(--ui);font-variant-numeric:tabular-nums;
+  pointer-events:none
 }
 #weapon-offer header {display:flex;justify-content:space-between;align-items:center;gap:8px}
-#weapon-offer header b {font-size:17px;color:#ffda88}
-#weapon-offer header button {color:#c4d6e9;padding:6px 4px}
-#weapon-offer table {width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
+#weapon-offer header b {font-size:17px;color:#f2f6ff;font-weight:680}
+#weapon-offer header button {color:var(--active-ink);padding:6px 10px;min-height:34px;pointer-events:auto}
+#weapon-offer table {width:100%;border-spacing:0;table-layout:fixed;text-align:center;margin-top:6px}
 #weapon-offer :is(th,td) {padding:3px 2px;overflow-wrap:anywhere}
 #weapon-offer tr>:first-child {text-align:left;width:26%;font-weight:500;color:#b9cde3}
-#weapon-offer tr>:last-child {background:#1b344b}
+#weapon-offer tr>:last-child {background:var(--tile)}
+#weapon-offer thead tr>:last-child {border-radius:var(--button-radius) var(--button-radius) 0 0}
+#weapon-offer tbody tr:last-child td:last-child {border-radius:0 0 var(--button-radius) var(--button-radius)}
 #weapon-offer thead th {color:#b9cde3;font-size:13px}
 #weapon-offer thead th:last-child,#weapon-offer .gear-names td:last-child {color:#ffdb8a}
-#weapon-offer .gear-names {border-bottom:1px solid #4a6580}
+#weapon-offer .gear-names>* {border-bottom:1px solid var(--hairline)}
 #weapon-offer .gear-names img {display:block;width:38px;height:38px;margin:auto;image-rendering:pixelated}
 #weapon-offer small {display:block;font-size:12px;font-weight:500;color:#bdd3ea;margin:4px auto 2px}
 #weapon-offer .better {color:#8af2ce}
 #weapon-offer .worse {color:#ffaca0}
 #weapon-offer footer {display:grid;grid-template-columns:.85fr 1.1fr 1.15fr;gap:6px;margin-top:9px}
 #weapon-offer footer button {
-  border-radius:8px;background:#233c58;color:#edf6ff;min-height:42px;
+  min-height:42px;
   font-weight:600;font-size:13px;padding:4px;pointer-events:auto
 }
-#weapon-offer footer button:first-child {background:#ffce75;color:#182332}
+#weapon-offer footer button.primary:hover {background:#ffdc9f}
 #weapon-offer button:focus-visible {outline-offset:0}
 @media(max-width:700px),(max-height:600px) {
   #weapon-offer {font-size:13px;padding:6px 9px 9px;width:min(322px,100% - 2 * var(--gap))}
@@ -45,7 +48,31 @@
   #weapon-offer small {margin:1px auto}
   #weapon-offer footer button {min-height:36px}
 }
-@media(max-height:320px) {
-  #weapon-offer {top:var(--gap);max-height:calc(100% - 2 * var(--gap));overflow:auto;pointer-events:auto}
-  #weapon-offer footer {position:sticky;bottom:0;background:#0b1b30}
+@media(max-width:850px) and (min-width:611px) {
+  #weapon-offer {width:min(340px,50% - 50px)}
+}
+@media(max-width:610px),(max-height:500px) {
+  #weapon-offer {
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+    top:calc(var(--gap) + 46px);max-height:calc(100% - 2 * var(--gap) - 46px)
+  }
+  #weapon-offer .offer-stats {
+    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    scrollbar-color:#66819b var(--sheet);pointer-events:auto
+  }
+  #weapon-offer :is(th,td) {padding:1px}
+  #weapon-offer small {margin:1px auto}
+}
+@media(max-width:610px) and (min-height:510px) {
+  #weapon-offer {
+    left:50%;translate:-50% 0;right:auto;width:min(360px,100% - 2 * var(--gap));
+    max-height:calc(50% - 92px - var(--gap));font-size:12px;line-height:1.18
+  }
+  #weapon-offer .gear-names img {display:inline-block;width:20px;height:20px;vertical-align:middle;margin-right:3px}
+}
+@media(max-width:610px) and (min-height:510px) and (max-height:670px) {
+  #weapon-offer {top:var(--gap);max-height:calc(50% - 46px - var(--gap))}
+}
+@media(max-height:345px) {
+  #weapon-offer {top:var(--gap);max-height:calc(100% - 2 * var(--gap))}
 }

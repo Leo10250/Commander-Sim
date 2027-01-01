@@ -3,7 +3,7 @@ import { actor, createPass, shareTerrain, stepPass, stepWatch, type PassBattle }
 import { awaken, citadel } from './passSiege'
 import { SITES } from './passRegion'
 import { FORGE } from './foundryMap'
-import { clearGearFX } from './passGear'
+import { clearGearFX, troopTimers } from './passGear'
 import type { MountainPass } from './mountainPass'
 
 type Wing='west'|'east'
@@ -101,6 +101,8 @@ export function descend(s:MountainPass,slot:number,shared?:Descent){
   clearGearFX(r.hero)
   r.troops.forEach((u,i)=>{
     if(u.friend)delete u.friend.cast
+    delete u.cast
+    Object.assign(u,troopTimers(u,r.tick-p.tick))
     Object.assign(u,{below:true,x:entry-50+i*53,y:2542,moving:false})
   })
   r.order='follow'
@@ -124,6 +126,8 @@ export function ascend(s:MountainPass){
   d.away.forEach((index,i)=>{
     const u=r.troops[i]
     delete u.below
+    delete u.cast
+    Object.assign(u,troopTimers(u,p.tick-r.tick))
     if(u.friend)delete u.friend.cast
     Object.assign(u,{x:x-49+i*45,y:y+45})
     p.troops.splice(index,0,u)

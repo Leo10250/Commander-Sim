@@ -6,7 +6,7 @@ import { center, commandsUnit, destination, friendlyPost, inSquad, living, membe
 import { hasCamp } from './map'
 import { enemyHeroes, enemyKingdom, enemySummons, enemyTroops, isSummon } from './kingdomCombat'
 import { cityHostiles, hostileGuard } from './cityWatch'
-import { cityRelation } from './cityStates'
+import { cityRelation, independentCity } from './cityStates'
 import { visibility } from './vision'
 
 // Call whole banners once per command. A detachment marching across the
@@ -92,7 +92,10 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     b.frontier?.towns.find(t=>t.wild>=0&&dist2(t,goal)<1):undefined
   // A co-ruler may have settled the claim or declared war while this
   // instruction was in flight. Keep the previous order until reviewed.
-  if(!s&&flag?.city&&flag.owner===-1&&townDestination(b,s,flag).mission!==goal.mission)
+  if(!s&&independentCity(flag)&&townDestination(b,s,flag).mission!==goal.mission)
+    return 'blocked' as const
+  if(!s&&b.realms&&goal.mission!=='return'&&b.realms.otherObjective(goal)&&
+      (b.game.kingdoms==='peace' ? goal.mission!=='guard' : goal.mission==='guard'))
     return 'blocked' as const
   if(goal.searching){
     const search=b.journey?.conquest?.search
@@ -157,7 +160,11 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   const target=goal.mission==='attack'&&goal.site<0&&goal.post<0&&dist2(goal,CAMPS[foe(s)])>1&&!flag?
     [...enemyHeroes(b,h),...enemyTroops(b,h),...b.creatures,...cityHostiles(b,s),...enemySummons(b,s,b.game.seatId)].find(u=>u.hp&&dist2(u,goal)<1):undefined
   if(raised.length){
-    const post={x:goal.x,y:goal.y},attack=goal.mission==='attack'||goal.mission==='siege'
+    // A friendly tower can be guarded at a point away from its centre.
+    // Keep its identity so a change of allegiance also recalls the dead.
+    const post = {x:goal.x, y:goal.y, ...(b.realms && goal.post>=0 ? {post:goal.post} : {}),
+      ...(b.realms && goal.site>=0 ? {site:goal.site} : {})}
+    const attack=goal.mission==='attack'||goal.mission==='siege'
     const structure=b.buildings[goal.post]
     if(attack&&structure?.hp&&!structure.vacant&&!friendlyPost(b,s,goal.post)&&dist2(structure,goal)<200**2)pursuit.set(post,structure)
     else if(target&&('side' in target||!target.militia?.friendly))pursuit.set(post,target)

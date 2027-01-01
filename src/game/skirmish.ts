@@ -1,4 +1,5 @@
 import { serviceDefense } from './merit'
+import { shellFalloff } from './troopCombat'
 import { callTarget, type FocusCall } from './breach'
 import type { Traveller } from './frontier'
 import { giantSlam, isBlockade, scatter } from './giants'
@@ -135,6 +136,11 @@ export class Skirmish {
   private guard: Pair<number> = [0, 0]
   constructor(b: Basin) {
     this.b = b
+  }
+  // A shot already over the battlefield can still hit the AI. Permanently
+  // withdraw its right to hit the other ruler, even across another toggle.
+  ceasefire() {
+    for (const hit of this.effects.values()) delete hit.rival
   }
   blocked(a: Vec, p: Vec, s: Side, ignore?: Structure, towerSite?: number) {
     if (this.b.journey && !airborne(a) && !airborne(p) && terrainBlocked(a,p)) return true
@@ -315,10 +321,12 @@ export class Skirmish {
       }
     // A missile can outlive its shooter. Keep its original target kingdom
     // even if the launcher dies or a tower changes hands before impact.
+    const parent = this.effects.get(from as Zone)
+    if (parent) zone.trail = (from as Zone).trail
     const captain = owner === 0 && b.realms
-      ? kingdomOf(b, from) ?? this.effects.get(from as Zone)?.captain
+      ? kingdomOf(b, from) ?? parent?.captain
       : undefined
-    const rival = captain !== undefined && b.game.kingdoms === 'war' ? foe(captain) : undefined
+    const rival = parent ? parent.rival : captain !== undefined && b.game.kingdoms === 'war' ? foe(captain) : undefined
     if (captain !== undefined) zone.captain = captain
     else if (owner === 0 && b.game.partner && !b.realms) {
       // Shared kingdoms still show each player's colours. A communal cast
@@ -345,7 +353,7 @@ export class Skirmish {
       dawnShield(this.b, s, p) ||
       (team.ward > 0 && dist2(p, owner === undefined ? this.b.game.nearestHero(s, p) : this.b.game.captain(owner)) < AURA_RADIUS ** 2) ||
       this.b.zones.some((z) => z.kind === 'ward' && z.owner === s &&
-        (owner === undefined || this.effects.get(z)?.rival !== owner) && affected(z, p))
+        (owner === undefined || this.b.game.kingdoms !== 'war' || this.effects.get(z)?.captain !== foe(owner)) && affected(z, p))
     )
   }
   defend(u: Infantry, power: number, from: Vec, melee = false, at: Vec & { dir: number } = u) {
@@ -486,7 +494,7 @@ export class Skirmish {
         // retains full structural power, with a smaller fringe hit on troops.
         const falloff = quake ? 1-.44*Math.min(1,Math.hypot(u.x-z.tx,u.y-z.ty)/z.radius) :
           k === 'shell' && z.owner !== -1
-            ? Math.max(0.19, 1 - (0.8 * Math.hypot(u.x - z.tx, u.y - z.ty)) / Math.max(1, z.radius))
+            ? shellFalloff(Math.hypot(u.x-z.tx,u.y-z.ty),z.radius)
             : 1
         const before = u.hp
         const killed = this.hurt(
@@ -573,7 +581,7 @@ export class Skirmish {
           if (b.wild.damage(m, p, z.owner, hit.arcaneTower, false, soldier, !launch) && soldier) soldier.merit += 2
           amount += before - m.hp
         }
-      for (const m of enemySummons(b, z.owner, hit.captain)) {
+      if (z.owner || hit.rival !== undefined) for (const m of enemySummons(b, z.owner, hit.captain)) {
         if (!m.hp || !hits(m)) continue
         const before = m.hp
         b.journey!.unliving.damage(m, p, origin)
@@ -636,8 +644,8 @@ export class Skirmish {
       }
       if (steering) steering.stun = actor.stun || undefined
       if (k === 'shell' && actor.kind === 'sunwing' && this.effects.size < 26)
-        this.warn('fire', actor.side, actor, { x: z.tx, y: z.ty }, 47, 1.7, 5)
-      if (k === 'spell') this.warn('ward', actor.side, origin, origin, 102, 4, 0)
+        this.warn('fire', actor.side, z, { x: z.tx, y: z.ty }, 47, 1.7, 5)
+      if (k === 'spell') this.warn('ward', actor.side, z, origin, 102, 4, 0)
       if (k === 'beam') actor.retiring = 1
     }
     if (k === 'shell' && z.trail === 'fireDrake' && this.effects.size < 23) {
@@ -645,7 +653,7 @@ export class Skirmish {
         this.warn('fire', z.owner, z, point, point.radius, i ? .8 : 1.48, i ? 3 : 4)
     }
     if (actor && 'id' in actor) b.wild.impact(actor, z)
-    if (k === 'dive') this.warn('fire', z.owner, origin, { x: z.tx, y: z.ty }, DIVE_FIRE.radius, DIVE_FIRE.duration, 7)
+    if (k === 'dive') this.warn('fire', z.owner, z, { x: z.tx, y: z.ty }, DIVE_FIRE.radius, DIVE_FIRE.duration, 7)
     if (k !== 'fire' && !launch) g.emit('siege', z.owner === -1 ? 0 : z.owner, { x: z.tx, y: z.ty })
   }
 

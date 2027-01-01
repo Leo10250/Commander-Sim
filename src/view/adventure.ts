@@ -60,13 +60,13 @@ const touch=globalThis.matchMedia?.('(pointer:coarse)')
 
 function pledge(f:Frame):Choice {
   const b=f.basin!,j=b.journey!,p=b.frontier!.towns[j.town],town=townName(p)
-  if(j.town===j.seat)return {id:'council',label:say('Convene the council','召集议会'),
+  if(j.town===j.seat&&p.owner===0)return {id:'council',label:say('Convene the council','召集议会'),
     detail:town+say(' · Compare founding traditions',' · 比较立国传统')}
   const message={type:'pledge' as const,round:f.round,town:j.town,banner:-1}
   if (j.realms) {
     const capture = j.realms.otherTowns.includes(p.id)
     return {id:'pledge',message,
-      label:capture ? say('Capture ','夺取')+town : say('Claim ','占领')+town,
+      label:(capture?say('Capture ','夺取'):p.city&&p.orcs?say('Reclaim ','收复'):say('Claim ','占领'))+town,
       detail:capture ? say('Transfer the town and its stores','接管城镇和物资') :
         say('Your towns','你的城镇')+' · '+(j.pledged.length+1),
       context:capture ? say('The other ruler loses this town, its workshops and its recruits.',
@@ -76,7 +76,7 @@ function pledge(f:Frame):Choice {
       confirm:say('Raise your flag','升起旗帜')}
   }
   const first=j.seat<0&&!j.opening!.project
-  const reclaim=j.opening?.town===p.id && j.opening.result==='lost'
+  const reclaim=p.city&&p.orcs||j.opening?.town===p.id && j.opening.result==='lost'
   const count=new Set([...j.pledged,p.id]).size
   return {id:'pledge',message,label:reclaim?say('Reclaim ','收复')+town:
       say(`Accept ${town}’s pledge`,`接受${town}的效忠`),
@@ -480,7 +480,9 @@ export class AdventureHud {
     if(this.goal.dataset.phase!==key)this.goal.dataset.phase=key
     const verdict=!!status&&(v?.phase==='held'||v?.phase==='lost')&&!covered&&!army
     this.vigil.classList.toggle('verdict',verdict)
-    const blocked=paused||covered||expanded||verdict
+    // A weapon comparison occupies the receipt space on compact screens.
+    // Hold ordinary reports in the feed while urgent field alerts stay live.
+    const blocked=paused||covered||expanded||verdict||!!j.hoard.offer
     const camp=j.conquest && j.peaceAt===undefined && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
     const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army,j.banners?.support,captains)
     const atStone=this.local.some(a=>a.id==='memorial')
@@ -609,8 +611,11 @@ export class AdventureHud {
           this.choose(say('Nearby','附近'),say('Choose an action','选择行动'),this.local)
         },choice=>{this.close();this.execute(choice)})
     } else if(action.id==='meet' && r) {
-      const cast=r.names.map(name=>name==='Aldric'?`${miniFigure('knight')} Aldric · ${say('Knight · Heals wounds','骑士 · 治疗伤员')}`:
-        `${miniFigure('horseBow')} Mara · ${say('Archer · Fires volleys','骑射手 · 齐射')}`).join('')
+      const cast=r.names.map(name=>{
+        const knight=name==='Aldric'
+        const role=knight?say('Knight · Heals wounds','骑士 · 治疗伤员'):say('Archer · Fires volleys','骑射手 · 齐射')
+        return `<div class="ui-card">${miniFigure(knight?'knight':'horseBow')}<span><b>${knight?'Aldric':'Mara'}</b><small>${role}</small></span></div>`
+      }).join('')
       this.choose(say('The guards of Redwake','赤帆营的护卫'),say('“You saved our families. Take us back to Redwake and we’ll fight for our home.”','“你救了我们的家人。带我们回赤帆营，我们会为家园而战。”'),
         [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}],cast)
     } else if(action.id==='farm'||action.id==='supplies') {
@@ -709,12 +714,18 @@ export class AdventureHud {
     this.hud.classList.add('conversing')
     this.menu.hidden=false
     this.menu.classList.toggle('road-warning',single&&!!options[0].warning)
-    this.menu.innerHTML=`<section><header><h2 id="road-title">${menu.title??title}</h2>
-      <button data-road="close">${this.previous?say('Back','返回'):say('Later','稍后')}<kbd>Esc</kbd></button></header>
-      ${portraits?'<div class="road-portraits">'+portraits+'</div>':''}${text&&!menu.title?'<p>'+text+'</p>':''}
-      ${rows}
-      <p class="road-context" aria-live="polite" hidden></p>
-      <footer>${this.f?.partner ? say('Live','实时') : say('Paused','已暂停')}${single?'':say(' · ↑ ↓ Select',' · ↑ ↓ 选择')}<button data-road="confirm"></button></footer></section>`
+    this.menu.innerHTML=`<section class="road-dialog ui-sheet">
+      <header><h2 id="road-title">${menu.title??title}</h2>
+        <button class="ui-button" data-road="close">${this.previous?say('Back','返回'):say('Later','稍后')}<kbd class="ui-key">Esc</kbd></button></header>
+      <div class="road-options">
+        ${portraits?'<div class="road-portraits">'+portraits+'</div>':''}${text&&!menu.title?'<p>'+text+'</p>':''}
+        ${rows}
+      </div>
+      <div class="road-decision">
+        <p class="road-context" aria-live="polite" hidden></p>
+        <footer><span>${this.f?.partner ? say('Live','实时') : say('Paused','已暂停')}${single?'':'<span class="road-keys">'+say(' · ↑ ↓ Select',' · ↑ ↓ 选择')+'</span>'}</span>
+          <button class="ui-button primary" data-road="confirm"></button></footer>
+      </div></section>`
     this.select(menu.initial)
   }
 
@@ -732,7 +743,7 @@ export class AdventureHud {
       const text=this.menu.querySelector(single?'.road-summary span':'[data-option="'+index+'"] small')
       if(text)text.textContent=next.detail??''
       if(single){
-        const context=this.menu.querySelector('section>p:not(.road-context)')
+        const context=this.menu.querySelector('.road-options>p')
         if(context)context.textContent=next.context??''
       }
       if(index===this.index&&(old.unavailable!==next.unavailable||next.context!==old.context))this.select(index)
@@ -751,18 +762,16 @@ export class AdventureHud {
       return
     }
     const context=this.menu.querySelector<HTMLElement>('.road-context')!
-    const event=buttons[index]?.closest('.road-event')
-    if(event)event.append(context)
-    else confirm.parentElement!.before(context)
+    // A long list may scroll, but the consequences stay with Confirm.
+    context.scrollTop=0
     context.hidden=!buttons.length || !choice.context
     context.textContent=choice.context??''
     const next=this.opensDetail(choice)
     context.classList.toggle('danger',!!choice.warning)
     const action=choice.id==='stock'?say('Choose unit','选择兵种'):next?say('Continue','继续'):choice.confirm??(
       this.options.length===1?choice.label:say('Confirm','确认'))
-    confirm.innerHTML='<kbd>F</kbd>'+action
+    confirm.innerHTML='<kbd class="ui-key">F</kbd>'+action
     buttons[index]?.scrollIntoView({block:'nearest'})
-    if(event&&!context.hidden)context.scrollIntoView({block:'nearest'})
   }
 
   private opensDetail(choice:Choice){

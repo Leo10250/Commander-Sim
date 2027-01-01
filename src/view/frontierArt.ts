@@ -9,6 +9,7 @@ import { playerColor, townSeat } from './playerColors'
 import { buildingTrim, drapery, flagEmblem, kingdomBanner, playerPennant, type BuildingTrim } from './townFlags'
 import { arms } from './royalArms'
 import { cityLights, citySkyline, cityStyle } from './cityArt'
+import { independentCity } from '../game/cityStates'
 
 type Lot = [x: number, y: number, rank: number]
 type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work' | 'blossom' | 'hammer' | 'sluice', x: number, y: number]
@@ -795,7 +796,7 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
     }
     return
   }
-  const city=s===-1&&t.city ? cityStyle[t.city.kind] : undefined
+  const city=independentCity(t) ? cityStyle[t.city.kind] : undefined
   // An older save can have an oath without a custom flag. Keep that crest
   // on the owner's cloth, even for the Ember Throne.
   const light = city?.light ?? (t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s])

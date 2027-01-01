@@ -58,6 +58,8 @@ async function checkVisit(p: Page) {
 }
 
 async function family(p: Page, name: string) {
+  // Spending a gift can grant a level just as the visitor panel closes.
+  await expect(p.locator('#armory.quick-skills')).toBeHidden()
   await p.keyboard.press('b')
   await p.locator('[data-desk=family]').click()
   await p.locator('.family-page [data-plan]').filter({hasText:name}).click()
