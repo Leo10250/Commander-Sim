@@ -356,7 +356,7 @@ Playwright starts a [local game and signaling service](tests/serve.mjs) on ports
 
 ### Automated regression checks
 
-[Campaign regression](.github/workflows/regression.yml) checks pull requests and branch pushes, excluding the generated `gh-pages` branch. A new commit to a pull request cancels the previous review run. Each test job uses the lockfile and the Node version in [`.nvmrc`](.nvmrc) with read-only repository access. [Publishing](#github-pages-releases) is a separate job that waits for every check.
+[Campaign regression](.github/workflows/regression.yml) checks pull requests and branch pushes, excluding the generated `gh-pages` branch. A new commit to a pull request cancels the previous review run. Each test job uses the lockfile and the Node version in [`.nvmrc`](.nvmrc) with read-only repository access. [Publish game](.github/workflows/publish.yml) runs independently on upstream pushes. Check results stay visible even when a new build is already [live](#github-pages-releases).
 
 - **Build and simulation** runs the TypeScript check, bundles the production client, writes the third-party notices, stages the real client at two local paths and runs every `*.test.ts` file with two workers. These tests include the [first town and old fort](tests/kingdom-progression.test.ts) and separate rewards for the two rulers.
 - **Chromium 1–4** divide the browser suite across four runners. Each runner uses one worker, local signaling and a fresh browser profile. A failure in one group leaves the others running. Focused tests marked with `test.only` fail the check.
@@ -438,7 +438,9 @@ To publish a build without either integration, set both switches before running 
 
 ### GitHub Pages releases
 
-After a push to a branch of `Leo10250/Commander-Sim` that contains the workflow, open **Actions → Campaign regression → Summary → Play this build**. The link appears after the game passes the checks and GitHub Pages serves the expected version. A merge counts as a push to the destination branch.
+**Play as soon as the build is ready.** A push to a branch of `Leo10250/Commander-Sim` containing [Publish game](.github/workflows/publish.yml) starts a release immediately. A merge counts as a push to the destination branch. Open **Actions → Publish game → Summary → Play this build**. The link appears after GitHub Pages serves that commit. Both the homepage and branch previews follow this rule.
+
+**Campaign regression** runs in parallel. Type errors, failing tests and cancelled checks do not block or undo a release. A live build can have gameplay bugs. If installation or bundling fails, the previous site remains in place. If publication fails after the site commit, check the live version before retrying.
 
 | Source | Destination under `https://leo10250.github.io/Commander-Sim/` |
 | --- | --- |
@@ -452,14 +454,14 @@ Share the link for the same build with both players. New pushes reuse the branch
 **How publishing works**
 
 1. Keep **Settings → Pages → Deploy from a branch** set to `gh-pages` and `/ (root)`. The [publisher](scripts/publish-pages.mjs) checks this setting before writing. It uses GitHub's built-in token, with write access to repository contents and Pages limited to this job.
-2. The job downloads the client that passed the build checks. All releases share a queue. Each job fetches the latest site, checks the source branch tip and skips an outdated release. It replaces only that game's client files and assets. Other previews, the older game directories and a custom domain file stay intact.
+2. A read-only job runs `npm ci` and `npm run build:client` to bundle the game and include its third-party notices. The publishing job downloads the artifact from the same run. All releases share a queue. Each job fetches the latest site, checks the source branch tip and skips an outdated release. It replaces only that game's client files and assets. Other previews, the older game directories and a custom domain file stay intact.
 3. The job pushes a regular commit to `gh-pages`, requests a Pages build and checks the live `release.json` and `index.html`. The summary records both the source commit and the publishing commit. If verification times out, check the Pages build log and the live release before retrying.
 
 **Check or retry a release**
 
-- Run `npm run build` followed by `node scripts/publish-pages.mjs check` to stage the client in a temporary directory without contacting GitHub.
-- To retry a push, use **Re-run all jobs** on that push's workflow run. From a clean upstream checkout at the pushed tip, `npm run deploy` uses the authenticated GitHub CLI to find the same run and retry it if it has finished. Local files stay on your computer.
-- To roll back, revert the source change on the affected branch and let the checks publish the new commit. A preview can be updated without changing the homepage.
+- Run `npm run build:client` followed by `node scripts/publish-pages.mjs check` to stage the client in a temporary directory without contacting GitHub. Use `npm run build` to include the TypeScript check.
+- To retry a push, use **Re-run all jobs** on that push's **Publish game** run. From a clean upstream checkout at the pushed tip, `npm run deploy` uses the authenticated GitHub CLI to find the same run and retry it if it has finished. Local files stay on your computer.
+- To roll back, revert the source change on the affected branch and push the revert to publish it. A preview can be updated without changing the homepage.
 
 Campaign backups remain local. Multiplayer shares the data needed to play the current match with the other participant. Share invitations only with people you intend to invite.
 

@@ -1,0 +1,66 @@
+name: Publish game
+
+on:
+  push:
+    branches-ignore:
+      - gh-pages
+
+permissions:
+  contents: read
+
+# A successful bundle can ship while the separate regression workflow runs.
+# Dependencies and build scripts only run with read access.
+jobs:
+  bundle:
+    name: Build the game for Pages
+    if: github.repository == 'Leo10250/Commander-Sim' && github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:client
+      - name: Save this commit's client for Pages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game-client
+          path: dist/client/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  publish:
+    name: Publish and verify GitHub Pages
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: write
+    # Each branch contributes to the same tree. Do not drop queued releases
+    # or cancel a publisher between the Git push and the Pages build request.
+    concurrency:
+      group: commander-sim-pages
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game-client
+          path: dist/client
+      - name: Publish the built client and check the live version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-pages.mjs publish
