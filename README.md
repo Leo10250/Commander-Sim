@@ -113,7 +113,7 @@ Use **F** at the gate to select a permanent forge town. At the gate or forge, op
 ### Disconnects and room changes
 
 - **No room found** — Check the code, make sure the host is still online and verify that both players are using the same room service. A full room has no spare seat. Ask the host to start another room.
-- **Guest loses connection** — When the host detects the break, the battle pauses and reserves the seat for 45 seconds. Let it reconnect. Reloading the original guest tab can recover the seat using that tab’s session storage. A duplicate can take over the seat. Continue in the active tab.
+- **Connection drops** — On LAN or over the internet, the host pauses the battle and holds the room for 10 minutes after detecting the break. Keep both tabs open while they reconnect. Each tab shows the time remaining since it detected the break. Reloading the original guest tab can recover the seat using that tab’s session storage. A duplicate can take over the seat. Continue in the active tab.
 - **Host leaves or reloads** — The host browser runs the world. The room has no host migration or multiplayer save. A deliberate exit by either player closes it for both. After expiry, start a fresh room.
 - **Wrong version or disabled rules** — Update both clients to the same revision and create a fresh room. This branch uses [protocol 39](src/game/delivery.ts). The original 8.8 build used 32. A guest lacking the separate-kingdom feature cannot join a room requiring it.
 - **Change rules** — The host can confirm **Esc → Back to room**. Both return to the lobby with the same code. Starting again creates a new world.

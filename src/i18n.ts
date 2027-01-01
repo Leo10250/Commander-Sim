@@ -103,9 +103,10 @@ export const phrases = {
   red: ['Red', '红方'],
   hostSize: ['The host sets the army size.', '房主可调整兵力。'],
   reconnect: ['Reconnecting…', '正在重连…'],
+  timeToReconnect: ['Time left to reconnect', '重连剩余时间'],
   holdRoom: [
-    'Battle paused. The seat stays reserved for 45 seconds.',
-    '战斗已暂停。房间将为断线的玩家保留 45 秒。',
+    'The room stays open for 10 minutes. Keep this tab open.',
+    '房间保留 10 分钟，请保持此页开启。',
   ],
   connection: ['Room unavailable', '无法连接房间'],
   network: [
@@ -119,8 +120,8 @@ export const phrases = {
     '找不到房间。请核对房间码，并确认房主仍在线。',
   ],
   expired: [
-    'The other player did not reconnect in time. Create a new room to play again.',
-    '对方未能及时重连。请创建新房间再次对战。',
+    'Time to reconnect ran out. Create a new room to play again.',
+    '重连超时，请创建新房间。',
   ],
   left: ['The other player left the room.', '对方已离开房间。'],
   version: [

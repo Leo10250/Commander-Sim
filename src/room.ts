@@ -2,7 +2,7 @@ import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
 import { FrameWindow, WorldQueue } from './game/frame-window'
 import { compressWorld, WorldReader, WorldWriter } from './game/expeditionFrames'
 import type { FieldReply } from './game/runner'
-import { validArmy, type ArmySetting, type Input } from './game/model'
+import { clock, validArmy, type ArmySetting, type Input } from './game/model'
 import { PROTOCOL, envelope, replaceable, type Packet } from './game/delivery'
 import { readPlan, type Loadout } from './game/content'
 import { MAX_PACKET } from './game/validate'
@@ -25,11 +25,13 @@ export type Message =
 
 type Hooks = {
   link: (state: LinkState, reason?: Reason) => void
+  countdown: (time: string) => void
   receive: (msg: Message | ArrayBuffer) => void
   guestSeen: (round: number, tick: number) => void
 }
 
 const VERSION = PROTOCOL
+const RECONNECT_MS = 10 * 60 * 1000
 function readSettings({ size, growth, coop, expedition, kingdoms, resumeTick }: LobbySettings & {coop?:unknown}) {
   if (resumeTick !== undefined && (!expedition || !Number.isSafeInteger(resumeTick) || resumeTick < 0)) return
   if (validArmy(size, growth, coop, expedition, kingdoms)) return { size, growth, expedition, kingdoms, resumeTick }
@@ -48,12 +50,26 @@ export function codeFrom(raw: string) {
 
 // Only a guest who reached the host should retry on reload. A mistyped code needs
 // immediate feedback, even after the player tries the same code again.
-export function savedSeat(code: string) {
+function storedSeat(code: string) {
   try {
-    return sessionStorage.getItem('alder-seat-' + code)
+    const key = 'alder-seat-' + code
+    const value = sessionStorage.getItem(key)
+    if (!value) return null
+    // Connected tabs and older builds store just the token. A tab that
+    // reloads during an outage must keep the original deadline.
+    const match = /^([A-Z2-9]{26})(?::(\d+))?$/.exec(value)
+    const until = Number(match?.[2] ?? 0)
+    const now = Date.now()
+    if (match && (!match[2] || (until > now && until <= now + RECONNECT_MS))) return { token: match[1], until }
+    sessionStorage.removeItem(key)
+    return null
   } catch {
     return null
   }
+}
+
+export function savedSeat(code: string) {
+  return storedSeat(code)?.token ?? null
 }
 
 function options(): PeerOptions {
@@ -117,10 +133,12 @@ export class Room {
   private lastPing = 0
   private tryAt = 0
   private retryAt = 0
+  private retryUntil: number
   private token: string
   private paired = false
   private returning: boolean
   private readonly guestId = 'alder-guest-' + generate(16)
+  private readonly signalToken = generate(26)
   private guestPeer?: string
   private ended = false
   private pulse: number
@@ -130,12 +148,37 @@ export class Room {
     this.hooks = hooks
     this.host = !code
     this.code = code || generate()
-    const saved = this.host ? null : savedSeat(this.code)
+    const saved = this.host ? null : storedSeat(this.code)
     this.returning = !!saved
-    this.token = this.host ? '' : saved || generate(26)
+    this.token = this.host ? '' : saved?.token || generate(26)
+    this.retryUntil = saved?.until ?? 0
+    if (!this.host) window.addEventListener('pagehide', this.leavingPage)
     this.hostId = 'alder-room-' + this.code
     this.pulse = window.setInterval(() => this.maintain(), 500)
-    queueMicrotask(() => this.open())
+    queueMicrotask(() => {
+      if (this.retryUntil) this.set('retrying')
+      this.open()
+    })
+  }
+
+  private saveSeat(until: number) {
+    try {
+      sessionStorage.setItem('alder-seat-' + this.code, this.token + (until ? ':' + until : ''))
+    } catch { /* storage is optional */ }
+  }
+
+  private leavingPage = () => {
+    if (this.returning) this.saveSeat(this.retryUntil || Date.now() + RECONNECT_MS)
+  }
+
+  get reconnectTime() {
+    return clock(Math.max(0, Math.ceil((this.retryUntil - Date.now()) / 1000))).padStart(5, '0')
+  }
+
+  private expired() {
+    if (!this.retryUntil || Date.now() < this.retryUntil) return false
+    this.fail('expired')
+    return true
   }
 
   private set(next: LinkState) {
@@ -145,17 +188,19 @@ export class Room {
   }
 
   private open() {
-    if (this.ended) return
+    if (this.ended || this.expired()) return
     if (!window.RTCPeerConnection) return this.fail('unsupported')
-    const peer = new Peer(this.host ? this.hostId : this.guestId, options())
+    // Reuse the signaling identity across new sockets, never the seat token.
+    this.tryAt = performance.now()
+    const peer = new Peer(this.host ? this.hostId : this.guestId, { ...options(), token: this.signalToken })
     this.peer = peer
     peer.on('open', () => {
-      if (this.ended || peer !== this.peer || this.channel) return
+      if (this.ended || peer !== this.peer || this.channel || this.expired()) return
       if (this.host && !this.paired) this.set('waiting')
       if (!this.host) this.dial()
     })
     peer.on('connection', (conn) => {
-      if (!this.host || this.ended || conn.label !== 'alder') {
+      if (!this.host || this.ended || peer !== this.peer || conn.label !== 'alder' || this.expired()) {
         conn.close()
         return
       }
@@ -187,7 +232,8 @@ export class Room {
       metadata: { v: VERSION },
     })
     if (!conn) {
-      this.fail('network')
+      if (this.paired || this.returning) this.lost()
+      else this.fail('network')
       return
     }
     this.channel = conn
@@ -200,7 +246,7 @@ export class Room {
       if (this.channel !== c) c.close()
     }, 11000)
     c.on('open', () => {
-      if (this.ended) {
+      if (this.ended || this.expired()) {
         c.close()
         return
       }
@@ -209,9 +255,7 @@ export class Room {
       // the token across a reload even if welcome never makes it back.
       if (!this.returning) {
         this.returning = true
-        try {
-          sessionStorage.setItem('alder-seat-' + this.code, this.token)
-        } catch { /* storage is optional */ }
+        this.saveSeat(0)
       }
       c.send(JSON.stringify({ type: 'hello', token: this.token, resuming: this.paired, v: VERSION, worldDelta: 1, kingdoms: 1 }))
     })
@@ -227,7 +271,8 @@ export class Room {
       if (this.channel === c) this.lost()
     })
     c.on('data', (data) => {
-      if (this.ended) return
+      // Background tabs can receive hello or welcome before their next pulse.
+      if (this.ended || this.expired()) return
       if (data instanceof ArrayBuffer) {
         if (!this.host && this.channel === c && this.state === 'connected' && data.byteLength < MAX_PACKET) {
           this.lastSeen = performance.now()
@@ -406,6 +451,8 @@ export class Room {
   }
 
   private accept() {
+    if (!this.host && this.retryUntil) this.saveSeat(0)
+    this.retryUntil = 0
     this.previous = undefined
     this.lastSeen = performance.now()
     this.paired = true
@@ -422,13 +469,16 @@ export class Room {
       this.fail('timeout')
       return
     }
-    if (this.state !== 'retrying') this.started = performance.now()
+    if (!this.retryUntil) {
+      this.retryUntil = Date.now() + RECONNECT_MS
+      if (!this.host) this.saveSeat(this.retryUntil)
+    }
     this.retryAt = performance.now() + 800
     this.set('retrying')
   }
 
   private maintain() {
-    if (this.ended) return
+    if (this.ended || this.expired()) return
     const now = performance.now()
     if (this.peer?.disconnected && !this.peer.destroyed && now > this.tryAt + 2500) {
       this.tryAt = now
@@ -457,13 +507,13 @@ export class Room {
       if (this.returning) this.lost()
       else this.fail(this.peer?.open ? 'timeout' : 'network')
     } else if (this.state === 'retrying') {
-      if (now - this.started > 45000) {
-        this.fail('expired')
-        return
-      }
+      this.hooks.countdown(this.reconnectTime)
       if (this.peer?.destroyed && now > this.retryAt) {
         this.retryAt = now + 2500
         this.open()
+      } else if (this.peer && !this.peer.open && !this.peer.disconnected && now - this.tryAt > 16000) {
+        // A socket can stay half-open without ever acknowledging our ID.
+        this.peer.disconnect()
       } else if (!this.host && now > this.retryAt) {
         if (this.channel && now - this.tryAt > 9000) {
           // A Wi-Fi change can leave the previous websocket half-open.
@@ -566,6 +616,7 @@ export class Room {
     this.ended = true
     this.packing.reset()
     if (!this.host) {
+      window.removeEventListener('pagehide', this.leavingPage)
       try {
         if (savedSeat(this.code) === this.token) sessionStorage.removeItem('alder-seat-' + this.code)
       } catch { /* private tab */ }
