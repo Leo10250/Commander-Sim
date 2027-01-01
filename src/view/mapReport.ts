@@ -78,6 +78,11 @@ function nearby(f: Frame, p: Vec, s: Side) {
       label = i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营')
     }
   }
+  const keep = v.frontier?.towns.find(t => t.royalCamp)
+  if (keep && visibility(f,s,keep) && dist2(p,keep) < best) {
+    best = dist2(p,keep)
+    label = townName(keep)
+  }
   return label && best < 650 ** 2 ? say('Near ' + label, '靠近' + label) : ''
 }
 

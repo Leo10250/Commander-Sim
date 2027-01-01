@@ -8,6 +8,20 @@ import { RoadFeed, Spotlight } from '../src/view/roadFeed'
 const payment:RoadRecord={id:1,at:50,kind:'escort',name:'Miko',town:2,closed:false,price:6,renown:6,gift:'moth',equipped:true,banked:true}
 const promotion:RoadRecord={id:2,at:50,kind:'promotion',rank:1,source:'escort',gain:6}
 
+test('The victory banner retires siege orders without replaying them on load',()=>{
+  const feed=new RoadFeed()
+  const siege:RoadRecord={id:2,at:60,kind:'siege',state:'sighted'}
+  const victory:RoadRecord={id:3,at:70,kind:'victory',town:7,freed:1}
+  assert.equal(feed.update(1,60,[payment,siege],false),siege)
+  assert.equal(feed.update(1,70,[victory],true),undefined)
+  assert.equal(feed.update(1,340,[],false),payment)
+  assert.deepEqual(feed.entries,[payment,siege,victory])
+  const resumed=new RoadFeed()
+  resumed.restore({...feed,pending:[victory,siege,payment]})
+  assert.equal(resumed.update(1,350,[],false),payment)
+  assert.deepEqual(resumed.entries,feed.entries)
+})
+
 const story=(id:number,event:MemoryReport['event']):RoadRecord=>({
   id,at:id*60,kind:'memory',town:1,name:'Mira',founder:'Aldric',population:21,event
 })

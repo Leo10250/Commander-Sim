@@ -161,3 +161,58 @@
   #armory header strong {font-size:18px}
   #armory header button {font-size:13px}
 }
+
+/* One actionable step per path while the player is on the field. */
+#armory.quick-skills {background:#050f1d8c;font-family:var(--ui);color:#ebf2fb}
+#armory.quick-skills article {
+  width:min(642px,100%);height:auto;padding:16px;gap:12px;overflow:auto;
+  border-radius:18px;border:1px solid #ffffff24;background:#121f30;
+  outline:none;box-shadow:0 16px 54px #030c1d77;overscroll-behavior:contain
+}
+#armory.quick-skills header {padding:0;border:0;gap:10px}
+#armory.quick-skills header strong {color:inherit;font-size:22px}
+#armory.quick-skills header span {color:#8edac9;font-size:13px}
+#armory.quick-skills button {
+  color:#e2edfb;border:1px solid transparent;border-radius:10px;background:#203348;
+  font:600 14px/1.25 var(--ui);gap:6px;padding:9px 12px;min-height:40px
+}
+#armory.quick-skills button:enabled:is(:focus-visible,:hover) {
+  background:#263f50;border-color:var(--path,#88dcc9)
+}
+#armory.quick-skills kbd {border:0;background:#0c1b2e;border-radius:4px;box-shadow:none}
+#armory .skill-choices {display:grid;gap:14px;min-width:0}
+#armory .pick-status {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:14px;color:#bbcadb;font-weight:500}
+#armory .pick-status b {color:#ffdc8a;font-size:16px}
+#armory .pick-paths {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#armory .pick-paths button {
+  display:grid;justify-items:start;align-content:start;grid-template-rows:auto auto 1fr;
+  text-align:left;padding:13px 10px;gap:8px;white-space:normal
+}
+#armory .pick-paths button:disabled {opacity:.6}
+#armory .pick-paths span {display:flex;align-items:center;gap:7px;color:var(--path);font-weight:600}
+#armory .pick-paths .sigil {width:24px;height:24px}
+#armory .pick-paths b {font-size:18px}
+#armory .pick-paths small {white-space:pre-line;font-size:13px;font-weight:500;line-height:1.35;color:#cddef1}
+#armory .skill-choices .view-tree {justify-self:end;background:#172a40;color:#9de5d6}
+@media(max-width:610px) {
+  #armory.quick-skills article {padding:12px}
+  #armory.quick-skills header strong {font-size:18px}
+  #armory.quick-skills header {gap:6px}
+  #armory.quick-skills button {min-height:44px;padding:8px}
+  #armory .pick-paths {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #armory .skill-choices .view-tree {justify-self:stretch}
+}
+@media(pointer:coarse) {
+  #armory.quick-skills kbd {display:none}
+}
+@media(max-height:450px) {
+  #armory.quick-skills article {gap:5px;padding:8px 12px}
+  #armory.quick-skills header strong {font-size:17px}
+  #armory .skill-choices {gap:6px}
+  #armory .pick-paths {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  #armory .pick-paths button {padding:7px 6px;gap:4px}
+  #armory .pick-paths .sigil {width:18px;height:18px}
+  #armory .pick-paths b {font-size:15px}
+  #armory .pick-paths small {font-size:12px}
+  #armory .skill-choices .view-tree {justify-self:end}
+}

@@ -501,7 +501,7 @@ export class Journey implements JourneyView {
     if (this.regalia.holder==='you') teach('spellblade')
     if (f.horde?.view.stolen) teach('demolisher')
     if ((!this.schools.includes('wolfRider') || this.founding&&!this.founding.deeds.wolfRider&&!this.founded) &&
-        b.wilderness.some((q,i)=>q.owner===0 && wildPlaces()[i].kind==='lair')){
+        b.wilderness.some((q,i)=>q.owner===0 && wildPlaces(b)[i].kind==='lair')){
       teach('wolfRider')
       this.earn('wolfRider')
     }

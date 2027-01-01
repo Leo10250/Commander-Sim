@@ -83,7 +83,7 @@ import { Effects } from './effects'
 import { armors } from '../game/treasures'
 import { partnerMark } from './partnerArt'
 import { localSeat, partnerSeat, townSeat, playerColor, postSeat, siteSeat } from './playerColors'
-import { soldierDye, type CompanyDye } from './companyArt'
+import { militiaDye, soldierDye, type CompanyDye } from './companyArt'
 import { GuestWalk, snapWalk } from './guestWalk'
 import { WorldClock, advanceWalk, continuousView, flightSurge, projectOrigin } from './worldMotion'
 import { controlledSpeed } from '../game/weapons'
@@ -505,7 +505,8 @@ export class World {
         g.translate(240,242)
         frontierFlags(g,town,f.tick,still,oath,bannerColors)
         if(town.owner===0 && !other && legion?.towns.includes(town.id))
-          legionTown(g,legion,town.rank,f.tick,still,f.partner?townSeat(town,f.basin?.journey):undefined)
+          legionTown(g,legion,town.rank,f.tick,still,
+            f.partner ? f.basin?.journey?.realms ? townSeat(town,f.basin.journey) : 'shared' : undefined)
         g.restore()
         Texture.from(g.canvas).source.update()
       }
@@ -519,7 +520,8 @@ export class World {
       if(!state || x < -extent || x>this.width+extent || y < -extent || y>this.height+extent || !visibility(f,this.side,p))continue
       const spent=state.owner!==-1
       if(tier>=2)landmark(wildGround(p.kind,spent),x,y,tier===4?2.9:2.35,.5)
-      landmark(wildArt(p.kind,spent),x,y,tier===4?2.8:1.92,.75,spent && p.kind!=='spring' ? 0x958b91 : 0xffffff)
+      const tint=!spent||p.kind==='spring' ? 0xffffff : p.kind==='cache' ? 0xc8bdbb : 0x958b91
+      landmark(wildArt(p.kind,spent),x,y,tier===4?2.8:1.92,.75,tint)
     }
     if(afterlife){
       for(const b of afterlife.bells){
@@ -681,13 +683,13 @@ export class World {
       const body = gear ?? (look !== undefined ? 'sword' : undefined)
       sprite.texture = body
         ? this.figures(body, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0,
-          wild ? undefined : at===partner ? allyAttire : f.basin?.teams[s],
+          wild || dye==='neutral' ? undefined : at===partner ? allyAttire : f.basin?.teams[s],
           hero && local ? at===partner ? allyWorn : journey?.hoard.worn : loan, frame, dye, look,
           hero||loan?weaponPitch(state,dir):0)
         : this.atlas(s, hero, state, flash, axe, local)
       // A red hit tint turns yellow uniforms orange. A neutral flash keeps
       // both companies recognisable in melee.
-      sprite.tint = flash && body ? typeof dye==='number' ? 0xc4c4c4 : 0xff9891 : queen ? 0xe593ff : 0xffffff
+      sprite.tint = flash && body ? typeof dye==='number'||dye==='shared' ? 0xc4c4c4 : 0xff9891 : queen ? 0xe593ff : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
@@ -833,7 +835,7 @@ export class World {
           const pose=motion?.pose ?? (m.hit>.09?'cut':!moving||reduced?'idle':frame<4?'walk':'stride')
           show(m,friendly?0:1,false,pose,m.dir,m.hit>.12,false,false,false,role,false,false,
             friendly?undefined:-1-m.id,frame,motion,
-            f.partner ? friendly ? townSeat(frontier.towns[town],journey) : 'enemy' : undefined)
+            militiaDye(f,m.militia))
           continue
         }
         const drummer = m.id===frontier?.horde?.drum ||

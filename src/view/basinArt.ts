@@ -148,7 +148,7 @@ export function basinAtlas() {
     }
     const x = (i % columns) * tile,
       y = Math.floor(i / columns) * tile
-    const palette = typeof dye === 'number' ? companyCloth[dye] : undefined
+    const palette = dye===undefined || dye==='enemy' ? undefined : companyCloth[dye]
     sheet.save()
     sheet.beginPath()
     sheet.rect(x, y, tile, tile)
@@ -169,7 +169,7 @@ export function basinAtlas() {
       sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame,look,pitch)
       sheet.restore()
       sheet.palette=undefined
-      if (dye !== undefined && !hero) companyMark(sheet,dye)
+      if (dye !== undefined && dye!=='neutral' && !hero) companyMark(sheet,dye)
     }
     sheet.restore()
     dirty.add(base)

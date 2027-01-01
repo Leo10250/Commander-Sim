@@ -2,7 +2,7 @@ import type { Basin } from './basin'
 import { TYPES } from './content'
 import { enemyHeroes, enemyKingdom, enemyTroops, rivalBuilding } from './kingdomCombat'
 import { terrainBlocked } from './landscape'
-import { armedPost, shotRange, waypoint } from './map'
+import { armedPost, hasCamp, shotRange, waypoint } from './map'
 import { bounds, CAMPS, CAMP_RADIUS, dist2, type Fighter, type Vec } from './model'
 import { CAMP_BOW_RANGE } from './perimeter'
 import { ground } from './raids'
@@ -71,7 +71,7 @@ export function adventureReturn(b: Basin, h: Fighter, bells: readonly Vec[] = []
   const safe = (p: Vec) => {
     if (p.x < edge.x || p.x > edge.right || p.y < edge.y || p.y > edge.bottom ||
         dist2(origin, p) <= 60 ** 2 || dist2(p, CAMPS[0]) < (CAMP_RADIUS + 7) ** 2 ||
-        dist2(p, CAMPS[1]) < CAMP_BOW_RANGE ** 2 || b.navigation.separated(CAMPS[0], p, 0) ||
+        (hasCamp(b,1) && dist2(p, CAMPS[1]) < CAMP_BOW_RANGE ** 2) || b.navigation.separated(CAMPS[0], p, 0) ||
         (major?.hp && dist2(major, p) < 34 ** 2) || unsafe.some(q => dist2(p, q.at) < q.radius ** 2)) return false
     if (heroes.some(u => u.hp && dist2(u, p) < 200 ** 2) ||
         troops.some(u => u.hp && dist2(u, p) < Math.max(200, TYPES[u.kind].reach + 20) ** 2) ||

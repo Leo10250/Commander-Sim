@@ -13,6 +13,7 @@ import {
 } from '../game/model'
 import { TYPES, isSupport } from '../game/content'
 import { CALL_RADIUS, canCall } from '../game/fieldCommand'
+import { hasCamp } from '../game/map'
 import { breachTarget } from '../game/breach'
 import { edgeOf } from '../game/rampart'
 import { SKILLS } from '../game/skillRules'
@@ -103,7 +104,7 @@ export function orderCue(g: Brush, f: Frame, s: Side, h: Fighter, z: number, qui
     g.lineTo(x - length * dx - dy * length * 0.7, y - length * dy + dx * length * 0.7)
   }
   g.beginPath()
-  if (key === 'charge' && !horn && !face) {
+  if (key === 'charge' && !horn && !face && hasCamp(f.basin, foe(s))) {
     const camp = CAMPS[foe(s)]
     const a = team.sightedAt===undefined ? (homeSign(s)>0 ? 0 : Math.PI) : Math.atan2((camp.y - h.y) * TILT, camp.x - h.x)
     for (let i = 0; i < 3; i++) {

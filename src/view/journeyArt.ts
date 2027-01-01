@@ -1,11 +1,14 @@
 import { Rectangle, Texture } from 'pixi.js'
+import type { Side } from '../game/model'
+import { buildingTrim } from './townFlags'
 import { canvas, oval, rect, stamp, random, type Brush } from './art'
 import { shaft } from './frontierPeople'
 import { npcFrame, type NpcPalette } from './npcArt'
 
 const ink = '#241d32', bone = '#fff6ce', amber = '#ffc74c'
 
-function gate() {
+function gate(owner: Side | 'shared') {
+  const trim = buildingTrim(0, owner === 'shared' ? 0 : owner, owner === 'shared')
   const g = canvas(144, 116)
   g.translate(72, 87)
   const rand = random(9081)
@@ -46,7 +49,7 @@ function gate() {
       stamp(g, [
         'kkkkkkkkkkkk', 'ktyyyyyyyytk', 'kysbbbbbbsyk', 'kybsbssbsbyk', 'kybsyyysbbyk',
         'kybbsssbbbyk', '.kybyyybbyk.', '.kybbbbbyyk.', '..kyybbbyk..', '...kyyyyk...', '....kkkk....',
-      ], 19, -29, { k: ink, t: '#bb784b', y: '#d3aa72', b: '#384b70', s: '#7299bb' })
+      ], 19, -29, { k: ink, t: '#bb784b', y: '#d3aa72', b: trim.dark, s: trim.base })
     } else {
       shaft(g, 29, -23, -5, 9, '#465052')
       shaft(g, 24, -14, 2, 7, '#465052')
@@ -64,15 +67,15 @@ function gate() {
     }
     g.restore()
   }
-  // The worn blue pennon marks the one intact tower.
+  // Each ruler has a separate refuge before the first pledge.
   shaft(g, -21, -44, -4, -35, '#b38450')
   oval(g, amber, -25, -79, 2, 2)
   for (let i = 0; i < 31; i++) {
     const y = -75 + Math.sin(i * .28) * 2
     const h = 17 - Math.max(0, i - 20) - (i % 7 === 0 ? 3 : 0)
-    rect(g, '#314563', i - 24, y, 1, h + 2)
-    rect(g, i < 9 || i > 20 ? '#7299bb' : '#4b73a9', i - 24, y + 1, 1, h)
-    rect(g, '#b7d7cc', i - 24, y + 1, 1, 1)
+    rect(g, ink, i - 24, y, 1, h + 2)
+    rect(g, i > 20 && owner === 'shared' ? trim.light : i < 9 || i > 20 ? trim.base : trim.dark, i - 24, y + 1, 1, h)
+    rect(g, trim.light, i - 24, y + 1, 1, 1)
   }
   stamp(g, ['....w....', 'w..www..w', 'wwwwwwwww', '.wwwwwww.', '.wwwwwww.', '.........', '.wwwwwww.'], -18, -69, { w: '#ffecbd' })
   const texture = Texture.from(g.canvas)
@@ -81,8 +84,8 @@ function gate() {
 }
 
 export function journeyAtlas() {
-  // Eleven costumes, each with eight gait frames, four idle frames and two attack poses.
-  const size = 72, cols = 13
+  // Fifteen costumes, each with eight gait frames, four idle frames and two attack poses.
+  const size = 72, cols = 15
   const g = canvas(size * cols, size * cols), source = Texture.from(g.canvas).source
   source.scaleMode = 'nearest'
   let n = 0
@@ -106,9 +109,13 @@ export function journeyAtlas() {
       follow: cell(g => npcFrame(g, kind, palette, 'follow', 4)),
     }
   }
-  const teams = (['gold','blue','red'] as const).map(palette => ({
+  const patrol = (palette: NpcPalette) => ({
     warden: frames('shield', palette), rider: frames('cavalry', palette),
-  }))
+  })
+  const teams = {
+    neutral: patrol('neutral'), red: patrol('red'), shared: patrol('shared'),
+    host: patrol('host'), guest: patrol('guest'),
+  }
   // Match Fellowship.enlist so the people at the cart keep their weapons when they join.
   const aldric = frames('knight', 'gold'), mara = frames('horseBow', 'gold')
   const wanderers = (['gold','jade','plum'] as const).map(palette => frames('mage', palette))
@@ -143,5 +150,7 @@ export function journeyAtlas() {
     rect(fill, color, 0, 0, 1, 1)
     return Texture.from(fill.canvas)
   }
-  return { teams, aldric, mara, wanderers, arc, bolt, pennant, glint, gate: gate(), health: bar(amber), track: bar(ink) }
+  const gates: Partial<Record<Side | 'shared', Texture>> = {}
+  return { teams, aldric, mara, wanderers, arc, bolt, pennant, glint,
+    gate: (owner: Side | 'shared') => gates[owner] ??= gate(owner), health: bar(amber), track: bar(ink) }
 }

@@ -1,7 +1,9 @@
 import { visibility } from '../game/vision'
-import { clamp, TILT, type Vec, type Frame } from '../game/model'
+import { clamp, TILT, type Vec, type Frame, type Side } from '../game/model'
 import type { Hoard, Magic } from '../game/treasures'
 import type { Brush } from './art'
+import { localSeat } from './playerColors'
+import { allyPulse } from './allyTell'
 import { itemArt, familiar, shine, light } from './treasureArt'
 
 const full=Math.PI*2
@@ -51,7 +53,7 @@ function unseal(g:Brush,gift:NonNullable<Hoard['latest']>,h:Vec,age:number,reduc
 
 // Each attack is painted from its simulation origin and the actual path
 // or blast radius captured at contact. No fresh targeting in the renderer.
-function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
+function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number,seat?:Side) {
   const {id,from,radius:r}=c, color=shine(id), pale=light(id)
   const span=id==='phoenix'||id==='gale'?48:id==='wasp'?14:r>60?31:21
   if(age>=span || age<0)return
@@ -137,7 +139,8 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
       }
       g.restore()
     }
-    if(id==='phoenix'){
+    if(id==='phoenix'&&!c.enemy)allyPulse(g,r*wave,tilt,seat)
+    else if(id==='phoenix'){
       g.beginPath();g.ellipse(0,0,r*wave,r*tilt*wave,0,0,full);beam()
     }
   }else if(id==='wasp'||id==='wisp'||id==='bat'||id==='moth'||id==='magpie'){
@@ -148,8 +151,10 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
     star(g,x*amount,dy*amount,8,color)
     if(id!=='wasp')star(g,x,dy,10*arch(t),pale)
   }else{
-    const pulse=r*wave
-    g.beginPath();g.ellipse(0,0,pulse,pulse*tilt,0,0,full);beam()
+    const pulse=r*wave, fire=id==='caldera'||id==='fox'
+    if(!fire&&id!=='drumling'){
+      g.beginPath();g.ellipse(0,0,pulse,pulse*tilt,0,0,full);beam()
+    }
     if(id==='mooncap'){
       for(let i=0;i<31;i++){
         const a=full*i/31,d=pulse*(i%2?.7:1)
@@ -162,10 +167,11 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
         g.beginPath();g.ellipse(0,-10*j,pulse*j/3,pulse*j/3*tilt,0,0,full);stroke(2,pale)
       }
     }else{
-      for(let j=0;j<16;j++){
-        const angle=full*j/16+t*.25
-        const x=Math.cos(angle)*pulse,y=Math.sin(angle)*pulse*tilt
-        const height=arch(t)*(j%3===0?54:32)
+      const count=fire?8:16, radius=fire?pulse*.82:pulse
+      for(let j=0;j<count;j++){
+        const angle=full*j/count+t*.25
+        const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius*tilt
+        const height=arch(t)*(j%3===0?54:32)*(fire?.65:1)
         if(id==='tide'){
           g.beginPath();g.arc(x,y-height*.4,10,angle,angle+3.8);beam()
         }else if(id==='ghost'){
@@ -173,18 +179,19 @@ function cast(g:Brush,c:Magic,age:number,reduced:boolean,tilt:number) {
           g.fillStyle=color+'75';g.fillRect(x-2,y-height,4,height)
         }else{
           const lean=(id==='thorn'?24:8)*Math.cos(angle)
-          g.beginPath();g.moveTo(x-8,y);g.lineTo(x+lean,y-height);g.lineTo(x+7,y)
-          g.fillStyle=color;g.fill()
+          g.beginPath();g.moveTo(x-(fire?4:8),y);g.lineTo(x+lean,y-height);g.lineTo(x+(fire?4:7),y)
+          g.fillStyle=fire?'#ffb534c9':color;g.fill()
           g.beginPath();g.moveTo(x,y);g.lineTo(x+lean,y-height*.7);stroke(3,pale)
-          if(id!=='thorn')star(g,x+lean,y-height-15*t,4,pale)
+          if(id!=='thorn')star(g,x+lean,y-height-15*t,fire?2:4,pale)
         }
       }
     }
+    if(fire||id==='drumling')allyPulse(g,pulse,tilt,seat)
   }
 }
 
 export function gearFX(g:Brush,v:Pick<Hoard,'casts'|'worn'|'spores'>,h:Vec,tick:number,
-  reduced:boolean,tilt:number,petX:number|undefined,visible:(point:Vec)=>boolean){
+  reduced:boolean,tilt:number,petX:number|undefined,visible:(point:Vec)=>boolean,seat?:Side){
   const pet=v.worn.familiar
   if(v.spores){
     const age=tick-v.spores.at
@@ -207,7 +214,7 @@ export function gearFX(g:Brush,v:Pick<Hoard,'casts'|'worn'|'spores'>,h:Vec,tick:
     if(c.id==='phoenix'&&!visible(c.from))continue
     g.save()
     g.translate(c.from.x-h.x,(c.from.y-h.y)*tilt)
-    cast(g,c,tick-c.at,reduced,tilt)
+    cast(g,c,tick-c.at,reduced,tilt,seat)
     g.restore()
   }
   if(pet && petX!==undefined){
@@ -237,7 +244,7 @@ export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:
   g.imageSmoothingEnabled=false
   g.translate(at.x,at.y);g.scale(z,z)
   const petX=h.hp&&!h.back&&h.slot<0?(team.asset&&team.assetSlot<0?-55:-37):undefined
-  gearFX(g,v,h,f.tick,reduced,TILT,petX,p=>visibility(f,0,p)===2)
+  gearFX(g,v,h,f.tick,reduced,TILT,petX,p=>visibility(f,0,p)===2,localSeat(f))
   if(v.latest)unseal(g,v.latest,h,f.tick-v.latest.at,reduced)
   g.restore()
 }

@@ -132,7 +132,7 @@ export class Realms {
   }
   markWild(index: number, id: Side) {
     this.wild.set(index, id)
-    if (wildPlaces()[index].kind === 'lair') this.b.game.asCaptain(id, () => this.j.earn('wolfRider'))
+    if (wildPlaces(this.b)[index].kind === 'lair') this.b.game.asCaptain(id, () => this.j.earn('wolfRider'))
   }
   view(): RealmView {
     const {issued,u} = this.intake()

@@ -222,15 +222,31 @@
 #field-orders #road-modal>section:not(.town-desk,.council) button {border-radius:9px}
 #field-orders #road-modal>section:not(.town-desk,.council) [data-option]:not([aria-pressed=true]) {border-color:transparent;background:#1a2d46}
 #field-orders #road-modal>section:not(.town-desk,.council) [data-option][aria-pressed=true] {border-color:#74d6c0;background:#233f4b;color:#aaf6e4}
-/* Keep full labels available on hover and on keyboard focus. */
+/* Combat actions stay identifiable even when the pointer is on the map.
+   Allow longer names to use a second line inside the same hit target. */
+#app #hud .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;
+  align-items:center;justify-items:center;gap:1px;padding-inline:1px
+}
+#app #hud .fighter :is(.skill-name,.legend-name,.inspect-name) {
+  font-size:clamp(11px,.96vw,15px);min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+  text-wrap:balance;line-height:1.1;text-align:center
+}
+#app #hud.adventuring .fighter .hotbar:not(:has(.wing-controls:not([hidden]))) [data-act=inspect] {
+  display:grid;padding-block:2px 1px
+}
+#app #hud.adventuring .fighter .hotbar [data-act=inspect] kbd {order:1}
+#app #hud.adventuring .fighter .hotbar .inspect-name {font-size:clamp(11px,.85vw,13px)}
+#app #hud .fighter .skill-art {overflow:hidden}
+#app #hud .fighter .skill[data-skill] b {font-size:clamp(12px,1.12vw,17px);top:5%}
+#hud:not(.adventuring) .inspect-name {display:none}
+@media(pointer:fine) and (max-width:1100px), (pointer:fine) and (max-height:745px) {
+  #app #hud.adventuring {--skill-height:60px}
+}
 @media(hover:hover) and (pointer:fine) {
-  #app.quiet-field #hud.adventuring .fighter:not(:hover,:focus-within) .skill[data-skill] {
-    height:clamp(40px,calc(var(--skill-height) - 19px),52px);grid-template-rows:1fr 14px
-  }
-  #app.quiet-field #hud.adventuring .fighter:not(:hover,:focus-within) .skill[data-skill] kbd {
+  #app.quiet-field #hud.adventuring .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) kbd {
     background:transparent;color:#c9d9eb;font-size:12px;height:14px;padding:0
   }
-  #app.quiet-field #hud.adventuring .fighter:not(:hover,:focus-within) .skill-name,
   #app.quiet-field #hud.adventuring #field-orders :is(#command-key,#realm-key):not(:hover,:focus-visible) small,
   #app.quiet-field #hud.adventuring #field-orders #road-goal:not(:hover,:focus-visible,.invasion,.urgent) .road-steps {display:none}
 }
@@ -365,19 +381,21 @@
   #app #hud.adventuring .mini :is(button.auto,#open-map,#squad-button) kbd,
   #app #hud.adventuring #kit-key kbd {display:none}
   #app #hud.adventuring .fighter .skill[data-skill] {
-    grid-template-rows:1fr 13px;grid-template-columns:minmax(0,1fr);height:46px;
+    height:46px;
     padding:2px 0 3px;aspect-ratio:auto;font-size:11px
   }
-  #app #hud.adventuring .fighter .skill-name {max-width:100%;font-size:10.5px;letter-spacing:-.02em}
+  #app #hud.adventuring .fighter :is(.skill-name,.legend-name,.inspect-name) {font-size:10.5px;letter-spacing:-.02em}
   #app #hud.adventuring .fighter {grid-template-columns:minmax(0,1fr)}
   #app #hud.adventuring .fighter .hotbar {min-width:0}
   #app #hud.adventuring .fighter .hotbar #legend-skill {
-    grid-template-rows:minmax(0,1fr) 13px;height:46px;font-size:11px;min-width:33px
+    height:46px;font-size:11px;min-width:33px
   }
   #app #hud.adventuring .fighter .hotbar #legend-skill kbd {display:none}
   #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:38px}
   #app #hud.adventuring .fighter .hotbar [data-skill=dash] {width:48px}
   #app #hud.adventuring .fighter .hotbar [data-skill=horn] {width:44px}
+  #app #hud.adventuring .fighter .hotbar :is(#legend-skill,[data-skill=rush]) {width:47px}
+  #app #hud.adventuring .fighter .skill[data-skill] i {font-size:10px;right:-2px;padding:1px 2px}
   #app #hud.adventuring .fighter .hotbar>button:not([hidden]) {flex-grow:1}
   #app #hud.adventuring .orders #force-live [data-force=all] {min-width:39px;justify-content:center}
   #app #hud.adventuring .fighter .hotbar [data-act=inspect] .ico {width:20px;height:20px}
@@ -525,10 +543,11 @@
   #app #hud.adventuring #field-orders:has(#town-key) #paths-key {left:auto;right:var(--gap);top:calc(var(--gap) + 46px)}
 }
 
+@media(pointer:coarse) and (min-width:375px) {
+  #app #hud.adventuring .fighter .hotbar :is(#legend-skill,[data-skill=rush]) {flex-shrink:.25}
+}
 @media(pointer:coarse) and (max-width:365px), (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
-  #app.quiet-field #hud.adventuring .fighter .skill[data-skill] {grid-template-rows:1fr;padding:4px;min-width:31px}
-  #app.quiet-field #hud.adventuring .fighter .skill-name {display:none}
-  #app.quiet-field #hud.adventuring .fighter .skill[data-skill] b {top:50%;translate:0 -50%}
+  #app #hud.adventuring .fighter .skill[data-skill] {min-width:31px}
   #app #hud.adventuring .fighter .hotbar {gap:2px}
   #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:33px}
 }

@@ -22,6 +22,18 @@ const kit = (id: Legend, s: Side) => ({
 })
 type Kit = ReturnType<typeof kit>
 
+// These materials also colour masonry and spells. Only the broad plates,
+// wings and mantles of fighters are dyed. Keep the element's bright trim.
+function battleKit(id:Legend,s:Side):Kit {
+  const p=kit(id,s)
+  if(id==='frost'||id==='storm'||id==='phoenix') {
+    p.d=p.b
+    p.m=p.c
+    p.h=p.l
+  }
+  return p
+}
+
 const skull = [
   '...#######...',
   '..#wwwwwwg#..',
@@ -403,17 +415,17 @@ export function legendaryBody(g: Brush, id: string, s: Side, pose: Pose, frame=0
   const step = pose === 'walk' || pose === 'cut' || pose === 'sprint'
   const cast = pose === 'lift' || pose === 'bash' || pose === 'cut'
   oval(g, '#1a132f66', 0, 0, 17, 4)
-  if (id === 'sunwing') sunwing(g, kit('phoenix', s), frame, cast)
-  else if (id === 'stormRay') ray(g, kit('storm', s), frame, cast)
-  else if (id === 'graveKnight') graveKnight(g, kit('grave', s), step, cast,frame,pose==='walk'||pose==='stride')
-  else frostGiant(g, kit('frost', s), step, cast,frame)
+  if (id === 'sunwing') sunwing(g, battleKit('phoenix', s), frame, cast)
+  else if (id === 'stormRay') ray(g, battleKit('storm', s), frame, cast)
+  else if (id === 'graveKnight') graveKnight(g, battleKit('grave', s), step, cast,frame,pose==='walk'||pose==='stride')
+  else frostGiant(g, battleKit('frost', s), step, cast,frame)
   return true
 }
 
 // The commander keeps weapons, armor and earned rank. Sigils sit above
 // the helm and the back piece fans away from the swing arc.
 export function legendMantle(g: Brush, id: Legend, s: Side, pose: Pose, hero: boolean) {
-  const p = kit(id, s)
+  const p = battleKit(id, s)
   const y = pose === 'walk' ? 1 : pose === 'lift' ? -1 : 0
   if (hero) {
     g.save()

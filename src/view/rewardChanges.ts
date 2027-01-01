@@ -45,7 +45,7 @@ export function roadReward(e:RoadRecord,f:Frame,add:Add) {
       }else if(e.result==='won')add(say('Frosthaven','霜港村'),say('Forgeheart','熔炉之心'),1)
       break
     case 'victory':
-      if(e.freed)add(say('Victory','战胜敌国'),say('Independent towns','独立城镇'),e.freed)
+      if(e.town===undefined&&e.freed)add(say('Victory','战胜敌国'),say('Independent towns','独立城镇'),e.freed)
       break
     case 'convoy':
       if(e.state==='lost')add(say('Wagon lost','货车被劫'),goodName(e.cargo),-e.amount)
@@ -334,7 +334,12 @@ export function rewardChanges(before:Frame,f:Frame,me:Side):RewardChange[] {
     }
   }
   for(const id of a.pledged)if(!b.pledged.includes(id))add(say('Territory','领地'),place(before,id),-1)
-  for(const id of b.pledged)if(!a.pledged.includes(id))add(say('Territory','领地'),place(f,id),1)
+  // The victory banner already names the captured keep and freed towns.
+  const victory=a.peaceAt===undefined&&b.peaceAt!==undefined
+  for(const id of b.pledged)if(!a.pledged.includes(id)){
+    if(victory&&f.basin?.frontier?.towns[id]?.royalCamp)continue
+    add(say('Territory','领地'),place(f,id),1)
+  }
   const equipment=say('Gear','装备')
   for(const id of b.hoard.found)if(!a.hoard.found.includes(id))add(gift?cache:escort??equipment,itemName(id),1)
   for(const id of a.hoard.found)if(!b.hoard.found.includes(id))add(equipment,itemName(id),-1)

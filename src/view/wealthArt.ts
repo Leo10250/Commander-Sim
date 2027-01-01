@@ -7,16 +7,18 @@ import {teacher,nearArrows} from '../game/winterglass'
 import {say} from '../i18n'
 import {canvas,rect,oval,stamp,type Brush} from './art'
 import {person} from './frontierPeople'
-import {npc} from './npcArt'
+import {npc,townLivery} from './npcArt'
 import {strideHeading} from './frontierMotion'
 import {townName} from './frontierText'
+import {buildingTrim,townTrim,type BuildingTrim} from './townFlags'
 import {chronicleGround} from './chronicleArt'
 import {heartGround} from './heartArt'
 import {rushGround,rushPaint,rushHint} from './goldrushArt'
 import {richesPaint,richesHint} from './richesArt'
 import {princesPaint,princesHint} from './princesArt'
 import {goodName,goodColor} from './wealthNames'
-import {wagonSeat} from './playerColors'
+import {wagonBanner} from './playerColors'
+import {companyPaint} from './companyArt'
 
 const ink='#201831',night='#252952',sun='#ffbd37',snow='#fffdd9',sky='#67faff',aqua='#138ddb',coral='#ff6c51'
 const {sin,cos,PI}=Math
@@ -88,7 +90,7 @@ function ice(g:Brush,y:number,t:number,quiet:boolean,life:number){
   }
   g.restore()
 }
-function spire(g:Brush,x:number,y:number,lit:boolean,t:number){
+function spire(g:Brush,x:number,y:number,lit:boolean,t:number,trim:BuildingTrim){
   g.save();g.translate(Math.round(x),Math.round(y*TILT))
   const color=lit?sun:'#807078'
   oval(g,'#18122b70',0,0,84,22)
@@ -108,8 +110,8 @@ function spire(g:Brush,x:number,y:number,lit:boolean,t:number){
     rect(g,ink,58,-134,5,40);rect(g,snow,60,-136,2,9)
     for(let i=0;i<9;i++){
       const dy=sin(t*.05-i*.8)*3
-      rect(g,'#c32c40',63+i*3,-129+dy,3,18-i)
-      rect(g,sun,63+i*3,-117+dy-i*.5,3,3)
+      rect(g,trim.base,63+i*3,-129+dy,3,18-i)
+      rect(g,trim.light,63+i*3,-117+dy-i*.5,3,3)
     }
     g.restore()
   }
@@ -126,13 +128,13 @@ function spire(g:Brush,x:number,y:number,lit:boolean,t:number){
   }
   g.restore()
 }
-function apprentice(g:Brush,t:Vec,time:number,learned:boolean){
+function apprentice(g:Brush,t:Vec,time:number,learned:boolean,trim:BuildingTrim){
   g.save()
   g.translate(Math.round(t.x-92),Math.round(t.y*TILT+79))
   g.scale(3,3)
-  const p={k:ink,y:sun,w:snow,b:aqua,s:'#94442f',a:learned?sky:coral,f:'#ffc490'}
-  stamp(g,['......kkk......','.....kayayk....','...kkwawawkk...','..kbbbbbbbbbk..','.kaawaawaawaak.',
-    'kkkkkkkkkkkkkkk','.ksk........ksk','.ksk..kkk...ksk','.ksk.kwwwk..ksk','.ksk.kwak.k.ksk',
+  const p={k:ink,y:sun,w:snow,b:trim.dark,s:'#94442f',a:trim.base,h:trim.light,f:learned?'#a2ffdf':coral}
+  stamp(g,['......kkk......','.....khfhfk....','...kkwawawkk...','..kbbbbbbbbbk..','.kaawaawaawaak.',
+    'kkkkkkkkkkkkkkk','.ksk........ksk','.ksk..kkk...ksk','.ksk.kwwwk..ksk','.ksk.kwfk.k.ksk',
     '.ksk.kwawk..ksk','.ksk..kkk...ksk','.kskkkkkkkkkksk','.kyssssssssssyk','.kkkkkkkkkkkkkk'], -8,-15,p)
   g.translate(-7,2)
   // The stall's three-pixel timbers shouldn't magnify the apprentice.
@@ -190,21 +192,25 @@ export class WealthGround extends Sprite {
     princesPaint(g,f,time,quiet,onScreen)
     for(const a of v.stores){
       const town=towns[a.town]
-      if((town.culture==='orchard'||a.teacher!==undefined)&&onScreen(town)&&visibility(f,0,town))apprentice(g,town,t,a.teacher!==undefined)
+      if((town.culture!=='orchard'&&a.teacher===undefined)||!onScreen(town))continue
+      const sight=visibility(f,0,town)
+      if(sight)apprentice(g,town,t,a.teacher!==undefined,sight===2?townTrim(town,f.basin!.journey):buildingTrim(-1))
     }
     const c=v.crown
-    if(c.gate&&onScreen(tower(towns[c.gate.town]))&&visibility(f,0,towns[c.gate.town])){
+    const sight=c.gate&&onScreen(tower(towns[c.gate.town]))&&visibility(f,0,towns[c.gate.town])
+    if(c.gate&&sight){
       const a=towns[c.gate.town],p=tower(a)
+      const trim=sight===2?townTrim(a,f.basin!.journey):buildingTrim(-1)
       const lit=c.gate.lit,age=lit===undefined?0:f.tick-lit
       if(lit!==undefined&&!quiet&&age<64){
         g.save()
         g.beginPath()
         g.rect(p.x-100,p.y*TILT-170*age/64,200,180*age/64+28)
         g.clip()
-        spire(g,p.x,p.y,true,t)
+        spire(g,p.x,p.y,true,t,trim)
         g.restore()
         for(let i=0;i<13;i++)star(g,p.x+73*sin(i*5+age*.05),p.y*TILT-age*2.8+12*cos(i*7+age*.2),6,sun)
-      }else spire(g,p.x,p.y,lit!==undefined&&a.owner===0,t)
+      }else spire(g,p.x,p.y,lit!==undefined&&a.owner===0,t,trim)
     }
     for(const rider of [c.patrol,c.expedition]){
       if(!rider||!onScreen(rider)||visibility(f,0,rider)!==2)continue
@@ -213,7 +219,7 @@ export class WealthGround extends Sprite {
       const aim=rider.shot&&f.tick-rider.shot.at<18?rider.shot:undefined
       const dir=aim?Math.atan2(aim.y-rider.y,aim.x-rider.x):rider.dir
       npc(g,patrol?'horseBow':'cavalry',{x:rider.x,y:rider.y*TILT,dir,moving,quiet,time:t,seed:rider.town,
-        palette:'blue',pose:!quiet&&aim?(f.tick-aim.at<7?'cut':'follow'):undefined})
+        palette:townLivery(f,rider.town),pose:!quiet&&aim?(f.tick-aim.at<7?'cut':'follow'):undefined})
       if(!patrol&&c.expedition?.load){
         const x=rider.x+(cos(dir)<0?13:-13),y=rider.y*TILT-20
         rect(g,ink,x-6,y-1,13,10)
@@ -317,10 +323,11 @@ export function wealthPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     const thief=b.journey!.road?.watch?.thief
     const at=w.load?wagonPosition(w,towns[w.to],f.tick):w.blue?b.creatures.find(m=>m.id===thief&&m.hp):undefined
     if(!at||visibility(f,0,at)!==2)continue
-    const owner=w.load?wagonSeat(f,w):undefined
+    const owner=w.load?wagonBanner(f,w):undefined
     const x=at.x,y=at.y*TILT-(w.blue?48:36),color=w.load?goodColor(w.cargo):coral
     if(w.blue){
       if(w.load){
+        const dye=companyPaint(owner??'neutral')
         g.save()
         g.translate(Math.round(x),Math.round(y+32))
         const face=Math.cos(w.dir)
@@ -330,7 +337,7 @@ export function wealthPaint(g:Brush,f:Frame,time:number,quiet:boolean){
           '.kabwwabwwwwawwbk..','kyyyyyyyyyyyyyyyyk.',
           'kaabbbbaaabbbbaabk.','kaabbbawwwabbbaabk.','kbbbbbbawabbbbbbbk.',
           'kyyyyyyyyyyyyyyyyk.','kkkkkkkkkkkkkkkkkk.',
-        ],-10,-9,{a:sky,w:snow,k:ink,y:sun,b:'#1256bd'})
+        ],-10,-9,{a:dye.light,w:snow,k:ink,y:sun,b:dye.base})
         g.restore()
       }
       g.save();g.translate(Math.round(x),Math.round(y+sin(t*.09)*4-(owner===undefined?0:14)));g.scale(2,2)

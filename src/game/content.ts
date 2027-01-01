@@ -558,6 +558,8 @@ export type Loot = Vec & {
   expires: number
 }
 export type Zone = Vec & {
+  // Both human captains use owner 0. Keep the caster’s seat after launch.
+  captain?: Side
   player?: boolean
   brake?: boolean
   trail?: Kind

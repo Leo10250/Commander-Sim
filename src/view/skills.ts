@@ -93,11 +93,10 @@ function label(id: Skill, h: Fighter, team?: TeamView) {
       return say('Horn', '号角')
     case 'rush':
       if (!h.back && team?.asset && team.assetSlot<0) {
-        if (team.spoils && team.spoils.length>1) return say('Rush','突进')+' ×'+team.spoils.length
-        if (team.research.loaded==='earthbreak')return say('Quake','地裂')
-        if (team.asset==='relic')return say('Spell','法术')
-        if (team.asset==='device')return say('Ward','结界')
-        if (team.asset==='emitter')return say('Beam','光束')
+        if (team.research.loaded === 'earthbreak') return say('Quake rush', '地裂突进')
+        if (team.asset === 'relic') return say('Spell rush', '法术突进')
+        if (team.asset === 'device') return say('Ward rush', '结界突进')
+        if (team.asset === 'emitter') return say('Beam rush', '光束突进')
       }
       return say('Rush', '突进')
     case 'bash':
@@ -145,7 +144,7 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
   if (!absent) {
     if (strike) corner = strike.corner
     else if ((id === 'horn' && h.buff) || extra) corner = '↑'
-    else if (loaded) corner = '×1'
+    else if (loaded) corner = '×' + (team.spoils?.length || 1)
     else if (id === 'block' && h.parry > 0) corner = '↻'
   }
 
@@ -756,7 +755,7 @@ export class SkillBar {
           !!team?.asset &&
           team.assetSlot < 0 &&
           !h.back &&
-          t(team.research.loaded ?? team.asset),
+          join(t(team.research.loaded ?? team.asset), state.corner),
         state.reason,
       )
       if (el.getAttribute('aria-label') !== desc) el.setAttribute('aria-label', desc)

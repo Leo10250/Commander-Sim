@@ -12,8 +12,8 @@ import { kinName, kinColor, stationed } from './kinNames'
 import { originalCraft, WORKSHOP_TICKS, workshopYard } from '../game/workshop'
 import { heldByDead } from './lessonTowns'
 import { say } from '../i18n'
-import { soldierDye } from './companyArt'
-import { playerColor, townSeat } from './playerColors'
+import { companyPaint, garrisonDye, soldierDye } from './companyArt'
+import { playerColor } from './playerColors'
 
 const { round, min, max, sin, cos, PI, abs }=Math, turn=PI*2, sides=[-1,1]
 const ink='#18132c',slate='#42426a',cream='#fff8d9',oak='#873d39',wood='#cc7741',gold='#ffd357'
@@ -644,10 +644,9 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   const rise=flight?round(18+5*sin(a)):0
   const {w,h}=kinSize[kind],radius=w*(flight?.24:.32)
   const age=f.tick-k.born,wind=k.cast?sat((f.tick-k.cast.at)/max(1,k.cast.wind)):0
-  const dye=!f.partner ? undefined : k.resident ? townSeat(f.basin?.frontier?.towns[k.town],f.basin?.journey)
-    : k.soldier!==undefined && k.side!==undefined ? soldierDye(f,k.side,k.soldier) : undefined
+  const dye=enemy ? 'enemy' : k.resident ? garrisonDye(f,k.town) : soldierDye(f,0,k.soldier!)??0
   const uniform=typeof dye==='number'?playerColor(dye):undefined
-  const color=uniform?.base??(enemy?red:k.resident?gold:mint)
+  const color=companyPaint(dye).base
   const ground=y*TILT,top=ground-rise
   pool(g,x,ground,radius,ink+'65',radius*.36)
   ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
@@ -659,7 +658,7 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   const struck=hit&&!quiet?round(2*cos(a*3)):0
   foreground(g,f.heroes[0],x+struck,top,w,h,b=>{
     drawKin(b,kind,quiet?0:tick,{face:actor.face,seed,quiet,
-      moving:!quiet&&moving,wind,attack,veteran:k.veteran,enemy,hit})
+      moving:!quiet&&moving,wind,attack,veteran:k.veteran,dye,hit})
   })
   if(hit&&!quiet)star(g,x+cos(a)*w*.26,top-h*.53,5,gold)
   if((k.shield??0)>f.tick||(k.ward??0)>f.tick){
@@ -681,7 +680,7 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
       for(let i=0;i<16;i++){
         const d=dy+2+sin(i*.29-a)*2
         rect(g,ink,dx-i-1,d-1,1,13-i*.38)
-        rect(g,uniform?.base??(enemy?red:'#3965fa'),dx-i,d,1,10-i*.38)
+        rect(g,color,dx-i,d,1,10-i*.38)
       }
       star(g,dx,dy,4,gold)
     }

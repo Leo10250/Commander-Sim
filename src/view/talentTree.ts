@@ -2,6 +2,7 @@ import type { Frame } from '../game/model'
 import { ADVENTURE_RANKS, strikePower } from '../game/skillRules'
 import { branches, canLearn, killsPerDeed, levelPower, pointsLeft, talentRank } from '../game/talents'
 import { say } from '../i18n'
+import { sigil } from './icons'
 import { deedCount, rankLabel } from './combatCard'
 
 const paths = () => ({
@@ -42,6 +43,31 @@ const paths = () => ({
     ],
   },
 })
+
+const badge = { blade:'attack', guard:'block', wind:'dash', banner:'horn' } as const
+
+// Each card is the next real step on that path. The full tree and quick
+// choice use the same step names, costs and compare-and-set command.
+export function talentChoices(f:Frame) {
+  const h=f.heroes[0], details=paths(), left=pointsLeft(h)
+  return `<div class="pick-status" role="status">
+    <b>${say(left===1?'1 point':left+' points','技能点 '+left)}</b>
+    <span>${say('Each choice is permanent.','选定后无法撤销。')}</span>
+  </div>
+  <div class="pick-paths">${branches.map(branch=>{
+    const path=details[branch], depth=talentRank(h,branch)
+    const step=path.steps[depth]
+    const from=h.talents??0
+    const enabled=step && canLearn(h,{type:'talent',round:f.round,branch,from})
+    return `<button type="button" style="--path:${path.color}" ${enabled?'class="learnable"':'disabled'}
+      data-kit="learn-${branch}-${from}-${depth}">
+      <span>${sigil(badge[branch])}${path.name}</span>
+      <b>${step?.[0]??say('Complete','已学满')}</b>
+      <small>${step?.[1]??''}</small>
+    </button>`
+  }).join('')}</div>
+  <button type="button" class="view-tree" data-kit="talents">${say('View skill tree','查看技能树')} <kbd>U</kbd></button>`
+}
 
 export function talentTree(f:Frame) {
   const h=f.heroes[0], team=f.basin!.teams[0], rank=team.mastery

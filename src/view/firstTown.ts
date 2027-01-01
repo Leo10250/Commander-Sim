@@ -5,12 +5,14 @@ import { visibility } from '../game/vision'
 import { crewPosition } from '../game/supplyCrews'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { buildingSprite, garden, height, homeland } from './estateArt'
+import { playerColor, townSeat } from './playerColors'
+import { buildingTrim } from './townFlags'
 export { projectArt } from './estateArt'
 import { person, shaft } from './frontierPeople'
 import { goodColor } from './wealthNames'
 
 const ink = '#1a1630', gold = '#ffbf4b', cream = '#fff2bb', timber = '#864238'
-const pal = { k: ink, g: gold, w: cream, b: '#2964d4', c: '#8bebff', r: '#ee433a' }
+const pal = { k: ink, g: gold, w: cream, r: '#ee433a' }
 
 export function firstTown(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, reduced: boolean, visualTick=f.tick) {
   const o = f.basin!.journey!.opening!, towns = f.basin!.frontier!.towns
@@ -36,7 +38,7 @@ export function firstTown(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number
     }
     g.restore()
   }
-  if (!o.works.length) return
+  if (!o.works.length && !o.estate?.farms.length) return
   // Stay with the band if the player intercepts it far from the town.
   if (o.raid && visibility(f, 0, o.raid) === 2) {
     const at = screen(o.raid)
@@ -150,6 +152,8 @@ function construction(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, re
   const tower = p.kind === 'tower', top = -height(p.kind,p.level), step = reduced ? 0 : Math.floor(f.tick/6) % 8
   const building = (p.paused ?? f.tick) < p.done
   const owned = t.owner === 0 && p.paused === undefined
+  const j = f.basin!.journey!, seat = townSeat(t,j)
+  const trim = buildingTrim(t.owner,seat,!!j.company && !j.realms)
   const job = p.job ?? (building ? p : undefined)
   const h = screen(f.heroes[0]), culture = homeland(f)
   g.save()
@@ -168,8 +172,8 @@ function construction(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, re
     const rise = Math.min(70, height(p.kind,target)+8)
     const y = Math.round(10-(rise+10)*progress)
     const row = 71+y
-    if (p.job) g.drawImage(buildingSprite(p.kind,p.level,culture),0,0,96,row,-48,-71,96,row)
-    g.drawImage(buildingSprite(p.kind,target,culture),0,row,96,84-row,-48,y,96,84-row)
+    if (p.job) g.drawImage(buildingSprite(p.kind,p.level,culture,trim),0,0,96,row,-48,-71,96,row)
+    g.drawImage(buildingSprite(p.kind,target,culture,trim),0,row,96,84-row,-48,y,96,84-row)
     if (p.kind === 'farm' && p.job) garden(g,p,reduced?0:f.tick)
     const span = tower ? (target === 'volley' ? 32 : 23) : (p.job ? 33 : 27)
     const deck = scaffold(g, span, rise, progress)
@@ -189,7 +193,7 @@ function construction(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, re
       }
     }
   } else {
-    g.drawImage(buildingSprite(p.kind,p.level,culture),-48,-71)
+    g.drawImage(buildingSprite(p.kind,p.level,culture,trim),-48,-71)
     if (p.kind === 'farm') garden(g,p,reduced?0:f.tick)
     g.restore()
     const elapsed = owned && !reduced ? completionAge(f,p) : finishTicks
@@ -200,7 +204,7 @@ function construction(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, re
       const lift = Math.max(0, 8-Math.floor(elapsed/2))
       shaft(g, 4, top+1, 0, -15, gold)
       stamp(g, ['kkkkkkkkkkkk','kccccbbbbbk.','kbbwwbbbkk..','kbbbbbbbbk..','kkkkkkkkkkk.'],
-        5, top-13+lift+(step&1), owned ? pal : { ...pal, b: pal.r, c: gold })
+        5, top-13+lift+(step&1), { ...pal, b:seat===undefined?trim.base:playerColor(seat).base, c:trim.light })
     }
     if (elapsed < finishTicks) {
       g.save()

@@ -19,7 +19,16 @@ const captainSilk=[0,1].map(seat=>{
   const p=playerColor(seat)
   return {...silk[0],d:p.dark,c:p.base,h:p.light}
 })
-const livery=(l:LegionView,seat?:Side)=>seat===undefined?silk[l.color]:captainSilk[seat]
+type BannerSeat=Side|'shared'
+const livery=(l:LegionView,seat?:BannerSeat)=>seat===undefined?silk[l.color]:captainSilk[seat==='shared'?0:seat]
+export function standardSeat(f:Frame,l:LegionView):Side|undefined {
+  if(!f.partner)return
+  if(l.carried)return f.basin?.journey?.partnerStandard ? partnerSeat(f) : localSeat(f)
+  if(l.fallen?.seat!==undefined)return l.fallen.seat
+  const slot=l.captain>=0?l.captain:l.members[0]
+  const dye=slot===undefined?undefined:soldierDye(f,0,slot)
+  return typeof dye==='number'?dye:0
+}
 const hue:Record<Drill,string>={iron:'#ffb237',root:'#62ff91',sky:'#61efff',mountain:'#ffa080',oath:'#fff1a2'}
 const both=[-1,1], tau=Math.PI*2
 const sat=(t:number)=>clamp(t,0,1)
@@ -100,9 +109,10 @@ export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,seat?:Sid
 // The first deed is the device on the field. Later honors hang as
 // jewels from its hem. Both the town copy and the original use this bolt.
 const bolts:({key:string;cloth:HTMLCanvasElement}|undefined)[]=[]
-function embroidery(l:LegionView,seat?:Side){
+function embroidery(l:LegionView,seat?:BannerSeat){
   const key=l.color+l.first+l.drills.join()+Math.min(l.previous.length,3)
-  const bolt=bolts[seat??2]
+  const index=seat==='shared'?3:seat??2
+  const bolt=bolts[index]
   if(bolt?.key===key)return bolt.cloth
   const g=canvas(44,33),p=livery(l,seat)
   for(let x=0;x<44;x++){
@@ -114,7 +124,8 @@ function embroidery(l:LegionView,seat?:Side){
       rect(g,ink,x,y-1,1,len+2)
       if(len<2 || x===0)continue
       const crease=x<3 || x===8 || x===24 || x===25 || x>29
-      rect(g,stripe?gold:crease?p.d:p.c,x,y,1,len)
+      const fabric=seat==='shared'&&s>0?captainSilk[1]:p
+      rect(g,stripe?gold:crease?fabric.d:fabric.c,x,y,1,len)
       rect(g,s<0?light:gold,x,s<0?y:y+len-2,1,2)
       if(len>5 && !stripe)rect(g,s<0?p.h:ink,x,s<0?y+2:y+len-3,1,1)
     }
@@ -138,7 +149,7 @@ function embroidery(l:LegionView,seat?:Side){
   for(let i=0;i<Math.min(l.previous.length,3);i++){
     stamp(g,['..#w','.#w.','#w..'],31+3*i,3,p)
   }
-  bolts[seat??2]={key,cloth:g.canvas}
+  bolts[index]={key,cloth:g.canvas}
   return g.canvas
 }
 
@@ -152,7 +163,7 @@ function glint(g:Brush,x:number,y:number,r:number,tone:string){
 // Ripples travel down the swallowtails. Assemble at native pixel scale so
 // fractional camera zoom can't cut hairline gaps through the fabric.
 let fabric:Brush|undefined
-export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=false,seat?:Side){
+export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=false,seat?:BannerSeat){
   const cloth=embroidery(l,seat),p=livery(l,seat)
   const pole=furled?43:63
   const q=fabric??=canvas(44,46)
@@ -185,12 +196,12 @@ export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=f
   if(!furled && time%104<12)glint(g,0,-pole-6,6,gold)
 }
 
-export function legionTown(g:Brush,l:LegionView,rank:number,tick:number,quiet:boolean,seat?:Side){
+export function legionTown(g:Brush,l:LegionView,rank:number,tick:number,quiet:boolean,seat?:BannerSeat){
   g.save()
   g.translate(-[35,47,60,74,84][rank],19+rank*5)
   oval(g,'#29183269',0,1,19,6)
   stamp(g,['..#############..','.#wwwwwwwwwwwwy#.','#ggggggggggggggg#','#bbbbbbyyybbbbbb#',
-    '#ddbbbywywbbbddd#','#ddddddgygdddddd#','#################'],-8,-6,silk[l.color])
+    '#ddbbbywywbbbddd#','#ddddddgygdddddd#','#################'],-8,-6,livery(l,seat))
   g.scale(1.14,1.14)
   standard(g,l,quiet?25:tick,1,false,seat)
   g.restore()
@@ -300,10 +311,7 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
   }
   const at=l.carried?carrier:l.fallen??carrier
   if(at){
-    const slot=l.captain>=0?l.captain:l.members[0]
-    const dye=!f.partner ? undefined : l.carried ? f.basin?.journey?.partnerStandard ? partnerSeat(f) : localSeat(f)
-      : slot===undefined ? 0 : soldierDye(f,0,slot)
-    const seat=typeof dye==='number'?dye:undefined
+    const seat=standardSeat(f,l)
     const p=screen(at)
     g.translate(Math.round(p.x),Math.round(p.y))
     g.scale(z,z)

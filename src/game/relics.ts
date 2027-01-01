@@ -263,7 +263,8 @@ export class Relics {
     u.hp=u.kind?TYPES[u.kind].hp:240
     if('formation' in u)u.coveredUntil=this.now+130
     else u.invuln=2
-    v.casts.push({id:'phoenix',from:xy(u),to:[],radius:205,at:this.now})
+    // A captured plate still animates in the same hoard as friendly gear.
+    v.casts.push({id:'phoenix',from:xy(u),to:[],radius:205,at:this.now,enemy:!!u.side})
     if(!u.side&&'formation' in u)for(const m of this.b.creatures)if(m.hp&&!m.militia?.friendly&&dist2(u,m)<205**2)
       this.b.wild.damage(m,195,0,true,false,u)
     this.b.game.emit('cleave',u.side,u)

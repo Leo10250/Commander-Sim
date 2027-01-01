@@ -3,7 +3,7 @@ import type { Basin } from './basin'
 import { enemyKingdom } from './kingdomCombat'
 import { machine, TYPES, type Kind, type Mob } from './content'
 import type { FrontierTown } from './frontier'
-import { dist2, facing, type Fighter, type Vec } from './model'
+import { dist2, facing, type Fighter, type Side, type Vec } from './model'
 
 export type Drill='iron'|'sky'|'root'|'mountain'|'oath'
 export type Deed='block'|'impale'|'rush'|'sky'|'giant'|'rescue'
@@ -13,7 +13,7 @@ export type LegionSpark=Vec & {
 }
 export type LegionView={
   captain:number; name:string; color:number; members:number[]; raised:number
-  drills:Drill[]; fallen?:Vec & {at:number}; towns:number[]; sparks:LegionSpark[]
+  drills:Drill[]; fallen?:Vec & {at:number;seat?:Side}; towns:number[]; sparks:LegionSpark[]
   carried?:boolean; origin?:number; first:Drill; previous:string[]; cause:Deed; sounded?:number
   story: {kind:LegionSpark['kind']|'stolen'|'returned'|'released'; at:number; name:string; drill?:Drill; town?:number}[]
 }
@@ -226,7 +226,8 @@ export class Legion {
     v.captain=-1
     v.previous.push(v.name)
     if(v.previous.length>6)v.previous.shift()
-    v.fallen={...at(u),at:this.now}
+    // Dead slots disappear from both company lists and can be reused.
+    v.fallen={...at(u),at:this.now,seat:u.captain}
     this.spark(u,'fall')
     this.bearer=undefined
   }

@@ -21,7 +21,7 @@ import { matriarch, STARFALL_RADIUS, WILD_ID } from '../game/wilderness'
 import { mapFog, fireMarks } from './mapFog'
 import { armyColor, cartPins, mapText, townPin } from './mapPlayers'
 import { squadSeat } from './standards'
-import { playerColor, postSeat, siteSeat } from './playerColors'
+import { alliedZone, playerColor, postSeat, siteSeat } from './playerColors'
 import { kingdomBanner } from './townFlags'
 import { otherSiteColor } from './frontierText'
 import { weatherMarks, watch } from './weather'
@@ -109,9 +109,9 @@ function drakeBreath(g: Brush, z: Zone, age: number, quiet: boolean, own: boolea
   }
 }
 
-function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, originVisible = true) {
-  const a = clamp(1 - z.left / z.total, 0, 1),
-    own = z.owner === side
+function threat(g: Brush, z: Zone, f: Frame, side: Side, scale: number, quiet: boolean, originVisible = true) {
+  const own = alliedZone(f,side,z)
+  const a = clamp(1 - z.left / z.total, 0, 1)
   g.save()
   g.scale(1, TILT)
   if (!own && z.kind === 'dive') {
@@ -196,7 +196,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   }
   const ongoing = z.kind === 'fire' || z.kind === 'trap'
   // Enemy footprints are composited last, including over allied fire.
-  if(own)allyTell(g,z,scale,quiet)
+  if(own)allyTell(g,z,scale,quiet,!!f.partner)
   else blastTell(g,z,scale,quiet)
   if (!ongoing && !lane(z)) {
     if (z.kind==='spell' && z.source===-1 && z.radius===STARFALL_RADIUS) {
@@ -373,11 +373,12 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   }
   for (const z of v.zones) if (z.kind === 'ward') {
     g.save()
-    if(compact&&z.owner!==me)g.globalAlpha*=.28
+    const own=alliedZone(f,me,z)
+    if(compact&&!own)g.globalAlpha*=.28
     g.scale(1, TILT)
-    wardTell(g, z, scale, z.owner === me, quiet, f.tick)
+    wardTell(g, z, scale, own, quiet, f.tick)
     g.restore()
-    if (z.owner === me && z.source === -1 && !z.trail) artifactCast(g,z,quiet)
+    if (own && z.source === -1 && !z.trail) artifactCast(g,z,quiet)
   }
   const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view) : undefined
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
@@ -887,14 +888,14 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   for (const z of v.zones) {
     if(z.kind!=='arrow'&&z.kind!=='shot')continue
     if(trails++>=limit)break
-    threat(g,z,me,scale,quiet)
+    threat(g,z,f,me,scale,quiet)
   }
   if(compact)g.globalAlpha=simple?.8:.58
   for(const z of v.zones) {
-    if(z.owner!==me||z.kind==='ward'||z.kind==='arrow'||z.kind==='shot')continue
+    if(!alliedZone(f,me,z)||z.kind==='ward'||z.kind==='arrow'||z.kind==='shot')continue
     if((v.onslaught||v.gauntlet?.pattern==='tower')&&z.kind==='towerShot')practiceGun(g,z,quiet,f.tick)
     if(simple)simpleTell(g,z,true,false,scale,quiet)
-    else threat(g,z,me,scale,quiet)
+    else threat(g,z,f,me,scale,quiet)
   }
   g.restore()
 }
@@ -915,7 +916,7 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
     // the same zone object so a later cast can't hide the earlier hit.
     const far:Zone[]=[], near:Zone[]=[]
     for(const z of v.zones){
-      if(z===first||z.owner===me||z.kind==='ward'||z.kind==='shot'||z.kind==='arrow')continue
+      if(z===first||alliedZone(f,me,z)||z.kind==='ward'||z.kind==='shot'||z.kind==='arrow')continue
       if(affected(z,f.heroes[me]))near.push(z)
       else far.push(z)
     }
@@ -923,7 +924,7 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
       if(z.kind==='towerShot')practiceGun(g,z,quiet,f.tick)
       if(simple)simpleTell(g,z,false,z===first,scale,quiet)
       else if(z.owner===-1&&z.kind==='slam'&&z.radius>=130)quakeTell(g,z,scale,quiet)
-      else threat(g,z,me,scale,quiet,visibility(f,me,z)===2)
+      else threat(g,z,f,me,scale,quiet,visibility(f,me,z)===2)
     }
     for(const list of [far,near]){
       list.sort((a,b)=>b.left-a.left)
@@ -941,7 +942,7 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
     return
   }
   for(const z of v.zones) {
-    if(z.owner===me||z.kind==='ward'||z.kind==='arrow'||z.kind==='shot'||isSpecial(z))continue
+    if(alliedZone(f,me,z)||z.kind==='ward'||z.kind==='arrow'||z.kind==='shot'||isSpecial(z))continue
     if((v.onslaught||v.gauntlet?.pattern==='tower')&&z.kind==='towerShot')
       practiceGun(g,z,quiet,f.tick)
     if(z.owner===-1 && z.kind==='slam' && z.radius>=130){
@@ -951,12 +952,12 @@ export function hostileWarnings(g: Brush, f: Frame, me: Side, scale: number, qui
     if (roofVolley(z)) {
       // A short-sighted column can see where arrows will land before
       // it sees the camp itself. Keep the uncharted origin hidden.
-      threat(g,z,me,scale,quiet,visibility(f,me,z)===2)
+      threat(g,z,f,me,scale,quiet,visibility(f,me,z)===2)
     } else {
-      threat(g,z,me,scale,quiet,z.kind!=='shell'||visibility(f,me,z)===2)
+      threat(g,z,f,me,scale,quiet,z.kind!=='shell'||visibility(f,me,z)===2)
     }
   }
-  for(const z of v.zones)if(z.owner!==me&&isSpecial(z))threat(g,z,me,scale,quiet)
+  for(const z of v.zones)if(!alliedZone(f,me,z)&&isSpecial(z))threat(g,z,f,me,scale,quiet)
   majorDetails(g,f,me,scale,quiet,text)
 }
 
@@ -1033,7 +1034,7 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
     if(!edge)dot(b,color,3)
     else if(solid(b)){
       g.beginPath();g.moveTo(edge.a.x*x,edge.a.y*y);g.lineTo(edge.b.x*x,edge.b.y*y)
-      g.strokeStyle=edge.gate&&b.owner===me&&!f.partner?'#9affcd':color
+      g.strokeStyle=seat===undefined ? team(b.owner) : color
       g.lineWidth=edge.gate?3:2;g.stroke()
     }
   }

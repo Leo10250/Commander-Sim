@@ -223,9 +223,7 @@ function mantle(g: Brush, side: Side, rank: number, pose: Pose) {
   const fast = pose === 'sprint' || pose === 'cut'
   const width = (rank === 1 ? 17 : rank === 2 ? 20 : 23) + (fast ? 2 : 0)
   const wave = pose === 'walk' ? 1.7 : pose === 'stride' ? 3.5 : fast ? 5 : 0
-  const base = rank === 1 ? colors[side] : '#de2947'
-  const fold = rank === 1 ? darks[side] : '#841c44'
-  const lip = rank === 1 ? lights[side] : '#ff774a'
+  const base = colors[side], fold = darks[side], lip = lights[side]
   for (let i = 0; i < width; i++) {
     const f = i / width, x = -4 - i
     const ripple = Math.sin(f * 7 - wave)
@@ -258,10 +256,11 @@ const CELL = 48
 // single image avoids gaps between adjacent pixels on a diagonal swing.
 const starters=new Map<string, HTMLCanvasElement>()
 function starter(g:Brush, gear:string, side:Side) {
-  const key=gear+side
+  const key=gear+(g.palette?.[colors[side]]??colors[side])+(g.palette?.[lights[side]]??lights[side])
   let sheet=starters.get(key)
   if(!sheet){
     const a=canvas(32,34)
+    a.palette=g.palette
     a.translate(16,26)
     const p={...steel,c:colors[side],l:lights[side]}
     if(gear==='spear'||gear==='hammer'){

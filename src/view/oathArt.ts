@@ -2,6 +2,7 @@ import type { Kind } from '../game/content'
 import type { FrontierTown } from '../game/frontier'
 import { oval, rect, stamp, type Brush } from './art'
 import { arms, hasCrest } from './royalArms'
+import type { BuildingTrim } from './townFlags'
 import type { Tradition as Oath } from '../game/founding'
 export type { Oath }
 
@@ -17,9 +18,7 @@ export function townOath(t: FrontierTown, founder?: Kind, opening=false): Oath |
 }
 
 const ink = '#231e34'
-export const oathShade = { wolfRider: '#152e57', healer: '#12423c', fireDrake: '#511e34', orcHunter:'#1a2235', pike:'#172a55' }
-const tile = { wolfRider: '#4595cd', healer: '#38bb71', fireDrake: '#f04a1d', orcHunter:'#7b8ba6', pike:'#508adb' }
-const plaster = { wolfRider: '#9cbed5', healer: '#ffe7a6', fireDrake: '#895562', orcHunter:'#b49882', pike:'#ffdf98' }
+const plaster = { wolfRider: '#c7d3d5', healer: '#ffe7a6', fireDrake: '#895562', orcHunter:'#b49882', pike:'#ffdf98' }
 
 // One half of each carved gable, mirrored at the ridge. Shape carries the
 // oath at map scale, even where a banner is lost in the crowd.
@@ -63,10 +62,11 @@ const gables = {
   ],
 }
 
-export function oathHouse(g: Brush, oath: Oath, high: boolean, hall = false, porch = false) {
-  const [roof, edge, emblem] = arms[oath], shade = oathShade[oath]
+export function oathHouse(g: Brush, oath: Oath, trim: BuildingTrim, high: boolean, hall = false, porch = false) {
+  const { dark:roof, base:tile, light:edge } = trim, emblem = arms[oath][2]
+  const shade = '#322236'
   const h = (high ? 21 : 13) + (porch ? 3 : 0)
-  const colors = { '#': ink, s: shade, r: roof, t: tile[oath], c: edge, g: '#ffbf32', w: '#fffad9', p: '#ff85ac' }
+  const colors = { '#': ink, s: shade, r: roof, t: tile, c: edge, g: '#ffbf32', w: '#fffad9', p: '#ff85ac' }
   if (hall) g.scale(2, 2)
   if (porch && oath === 'fireDrake') {
     stamp(g, ['#######', '#wgggt#', '#######', '.#rrr#.', '.#sst#.', '.#rrr#.', '.#sst#.', '.#rrr#.',
@@ -79,7 +79,7 @@ export function oathHouse(g: Brush, oath: Oath, high: boolean, hall = false, por
   for (const side of [-1, 1]) {
     rect(g, shade, side * 10 - 1, -h, 3, h)
     rect(g, roof, side * 10 - 1, -h, 2, h - 2)
-    rect(g, tile[oath], side * 10 - 1, -h + 3, 1, h - 7)
+    rect(g, tile, side * 10 - 1, -h + 3, 1, h - 7)
     rect(g, colors.g, side * 10 - 1, -4, 3, 1)
     for (let y = -9; y > -h; y -= 8) {
       rect(g, ink, side * 7 - 1, y, 3, 6)
@@ -114,21 +114,21 @@ export function oathHouse(g: Brush, oath: Oath, high: boolean, hall = false, por
 }
 
 // Mark both ends of the high street. The road itself stays open for units.
-export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
+export function oathGate(g: Brush, oath: Oath, trim: BuildingTrim, x: number, y: number) {
   g.save()
   g.translate(x, y)
   oval(g, '#291c3966', 0, 0, 14, 4)
   rect(g, ink, -3, -19, 7, 19)
   rect(g, '#8f5446', -2, -18, 4, 17)
   rect(g, '#d28146', -2, -15, 1, 13)
-  const grit = oath === 'healer' ? '#ffb4cb' : oath === 'wolfRider' ? '#def8ff' : oath==='fireDrake' ? '#eb752c' : arms[oath][1]
+  const grit = oath === 'healer' ? '#ffb4cb' : oath === 'wolfRider' ? '#edf6f0' : oath==='fireDrake' ? '#eb752c' : trim.light
   for (let i = 0; i < 18; i++) {
     const dx = i * 7 % 29 - 14, dy = i * 11 % 7 - 3
-    rect(g, i % 3 ? oathShade[oath] : grit, dx, dy, i % 3 ? 2 : 3, 1)
+    rect(g, i % 3 ? trim.dark : grit, dx, dy, i % 3 ? 2 : 3, 1)
   }
   if (oath === 'orcHunter' || oath === 'pike') {
-    const [roof,edge,crest]=arms[oath],shade=oathShade[oath]
-    const paint={'#':ink,w:'#fffce2',t:tile[oath],s:shade,r:roof,c:edge}
+    const { dark:shade, base:roof, light:edge }=trim, crest=arms[oath][2]
+    const paint={'#':ink,w:'#fffce2',t:edge,s:shade,r:roof,c:edge}
     if(oath==='orcHunter'){
       for(const side of [-1,1]){
         g.save()
@@ -142,12 +142,12 @@ export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
     rect(g,ink,-7,-22,15,18)
     rect(g,edge,-6,-21,13,16)
     rect(g,roof,-5,-20,11,14)
-    stamp(g,[...crest],-3,-18,{'#':edge})
+    stamp(g,[...crest],-3,-18,{'#':shade})
     for(const y of [-7,-4])rect(g,shade,-9,y,19,2)
   } else if (oath === 'healer') {
     for (const [u,v] of [[-7,-14],[6,-13],[8,-20],[-2,-22]]) {
-      oval(g, oathShade.healer, u, v, 9, 7)
-      oval(g, tile.healer, u, v - 2, 8, 5)
+      oval(g, '#12423c', u, v, 9, 7)
+      oval(g, '#38bb71', u, v - 2, 8, 5)
       oval(g, '#ed6799', u, v - 4, 8, 5)
       oval(g, '#ffb4c6', u - 1, v - 6, 6, 4)
       for (let i = 0; i < 12; i++) {
@@ -164,15 +164,15 @@ export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
         const offset = Math.abs(i), tips = Math.abs(i * i + tier) % 5
         const v = top + Math.round(offset * 1.15) + tips
         rect(g, ink, i, v - 1, 1, 11)
-        rect(g, oathShade.wolfRider, i, v, 1, 9)
-        rect(g, tile.wolfRider, i, v, 1, 7 - tips)
-        rect(g, i > 0 ? '#96dff7' : '#e1fcff', i, v, 1, 5 - tips)
+        rect(g, trim.dark, i, v, 1, 9)
+        rect(g, trim.base, i, v, 1, 7 - tips)
+        rect(g, i > 0 ? trim.light : '#f6fff9', i, v, 1, 5 - tips)
       }
     }
   } else {
     rect(g, ink, -6, -16, 13, 15)
-    rect(g, oathShade.fireDrake, -5, -16, 11, 13)
-    rect(g, tile.fireDrake, -2, -15, 5, 10)
+    rect(g, trim.dark, -5, -16, 11, 13)
+    rect(g, trim.base, -2, -15, 5, 10)
     rect(g, '#ffcd49', -1, -15, 3, 8)
     rect(g, ink, -8, -4, 17, 4)
     rect(g, '#b5543b', -7, -3, 15, 2)

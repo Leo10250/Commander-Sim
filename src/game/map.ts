@@ -36,9 +36,9 @@ export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded
 // The old starting square has no building until coronation. Independent
 // rulers keep their capitals in towns and never occupy the shared square.
 // The live simulation stores realms on the basin, snapshots on the journey.
-type CampState = { journey?: { founded?: boolean; realms?: unknown }; realms?: unknown }
+type CampState = { journey?: { founded?: boolean; realms?: unknown; peaceAt?: number }; realms?: unknown }
 export const hasCamp = (v: CampState | undefined, s: Side) =>
-  s !== 0 || (v?.journey?.founded !== false && !v?.realms && !v?.journey?.realms)
+  s === 1 ? v?.journey?.peaceAt === undefined : v?.journey?.founded !== false && !v?.realms && !v?.journey?.realms
 
 // Independent rulers recruit against their own town roster. The AI and
 // a shared human kingdom still draw from the camp and its reserve pool.

@@ -32,7 +32,7 @@ export type Worn = { weapon?:Blade; armor?:Suit; familiar?:Familiar }
 export type Slot = keyof Worn
 export const slots = ['weapon','armor','familiar'] as const
 export const slotOf = (id:Find): Slot => id in weapons ? 'weapon' : id in armors ? 'armor' : 'familiar'
-export type Magic = { id:Find; at:number; from:Vec; to:Vec[]; radius:number }
+export type Magic = { id:Find; at:number; from:Vec; to:Vec[]; radius:number; enemy?:boolean }
 export type Hoard = {
   original: { weapon: Weapon; armor: Armor }
   worn: Worn

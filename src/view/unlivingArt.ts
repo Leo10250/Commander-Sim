@@ -1,9 +1,10 @@
+import { effectColor, localSeat } from './playerColors'
 import { graveRole, type Bell, type Grave, type RiteCue, type UnlivingView } from '../game/afterlife'
 import { TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { dangerRim } from './groundRing'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
-import { deadFigure, diadem, funeralColors, hollowJaw, stroke } from './unlivingFigures'
+import { deadFigure, deadLivery, diadem, funeralColors, hollowJaw, stroke } from './unlivingFigures'
 
 const cache=new Map<string,HTMLCanvasElement>()
 const ink='#15132d',gold='#ffbc49',white='#fffae1',ice='#75faff',mint='#94ffbd',plum='#574668'
@@ -16,10 +17,11 @@ export function graveArt(p:Grave,tick:number){
   const mode=role==='dragon'?'dragon':role==='giant'?'giant':
     p.kind==='archer'||p.kind==='horseBow'||p.kind==='fireBow'?'bow':'blade'
   const claimed=p.claimed!==undefined
-  const frame=Math.floor(tick/9)%6,key=['grave',mode,hero,p.side,frame,claimed].join('/')
+  const dye=p.side===0?p.captain??0:p.side===1?'enemy':'neutral'
+  const frame=Math.floor(tick/9)%6,key=['grave',mode,hero,dye,frame,claimed].join('/')
   const old=cache.get(key)
   if(old)return old
-  const g=canvas(30,32),c=funeralColors(p.side===0)
+  const g=canvas(30,32),c=deadLivery(dye)
   g.translate(15,24)
   oval(g,'#241b386e',0,0,9,3)
   if(mode==='dragon'){
@@ -90,10 +92,11 @@ function lamp(g:Brush,c:Palette,x:number,y:number,a:number){
 export function necropolis(b:Bell,tick:number,still:boolean,blood=false){
   const root=b.id===0,rank=Math.min(b.level,3)
   const frame=still?0:Math.floor(tick/7)%8
-  const key=['bell',b.state,root,rank,frame,blood].join('/')
+  const dye=b.state==='bound'||b.state==='free'?b.captain??0:'enemy'
+  const key=['bell',b.state,dye,root,rank,frame,blood].join('/')
   const old=cache.get(key)
   if(old)return old
-  const g=canvas(236,232),a=frame*PI/4,rng=random(8301),c=funeralColors(b.state==='bound')
+  const g=canvas(236,232),a=frame*PI/4,rng=random(8301),c=deadLivery(dye)
   const free=b.state==='free',blight=b.state==='blight'
   g.translate(118,116)
   if(blood){
@@ -239,11 +242,13 @@ function ghost(g:Brush,x:number,y:number,color:string,glow=true){
   rect(g,white,x,y-4,2,2)
 }
 const sat=(x:number)=>clamp(x,0,1)
-function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
+function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,multiplayer:boolean,mouth?:Vec){
   const {kind:k,radius:r,ally}=q,t=tick-q.at
   const dx=q.tx-q.x,dy=(q.ty-q.y)*TILT
   const angle=Math.atan2(q.ty-q.y,dx),wind=t<q.wind,p=wind?t/q.wind:sat((t-q.wind)/Math.max(1,q.live))
-  const strong=ally?ice:mint,deep=ally?'#2695ff':'#14e09b',edge=ally?'#89ccff':'#ff8456'
+  const dye=multiplayer&&ally?effectColor(q.captain):undefined
+  const strong=ally?dye?.light??ice:mint,deep=ally?dye?.base??'#2695ff':'#14e09b'
+  const edge=ally?dye?.light??'#89ccff':'#ff8456'
   const pull=k==='siphon'||k==='bind'||k==='recall'||k==='purify'||k==='return'
   g.save()
   if(ally&&wind&&(k==='sweep'||k==='beam'||k==='grasp'||k==='volley'||k==='crush'))g.globalAlpha=.45
@@ -393,7 +398,7 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
         }
       }else{
         ring(g,0,0,r*(.32+.68*p),color,3)
-        if(k==='ward')ring(g,0,-12,Math.min(r,48),ice,2,PI,2*PI)
+        if(k==='ward')ring(g,0,-12,Math.min(r,48),strong,2,PI,2*PI)
         if(k==='crown'){
           g.save()
           g.translate(0,-62-p*39)
@@ -414,10 +419,10 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
   g.restore()
 }
 
-function vow(g:Brush,view:UnlivingView,hero:Vec,time:number,quiet:boolean,mounted:boolean){
+function vow(g:Brush,view:UnlivingView,hero:Vec,time:number,quiet:boolean,mounted:boolean,tint:string){
   const v=view.crown,keeper=v.freed>v.raised
   const a=quiet?0:time/21
-  const color=keeper?gold:ice
+  const color=keeper?gold:tint
   g.save()
   g.translate(hero.x,hero.y*TILT)
   if(v.whisper){
@@ -461,13 +466,13 @@ function vow(g:Brush,view:UnlivingView,hero:Vec,time:number,quiet:boolean,mounte
   g.translate(w.x,w.y*TILT)
   g.globalAlpha=.82*sat((w.until-time)/21)
   line(g,-u,-l,u,l,ink,8)
-  line(g,-u,-l,u,l,ice,4)
+  line(g,-u,-l,u,l,tint,4)
   for(let i=-10;i<=10;i++){
     const x=u*i/10,y=l*i/10
     const h=(quiet?1:sat((240-w.until+time-Math.abs(i))/10))*(27+cos(i)*7)
     line(g,x,y,x-4*cos(w.dir),y-h,ink,7)
     line(g,x,y,x-4*cos(w.dir),y-h,white,4)
-    if(!(i%2))ghost(g,x-4*cos(w.dir),y-h,ice)
+    if(!(i%2))ghost(g,x-4*cos(w.dir),y-h,tint)
   }
   g.restore()
 }
@@ -483,7 +488,8 @@ export function unlivingFX(g:Brush,f:Frame,side:Side,hero:Vec,ox:number,oy:numbe
   g.translate(ox,oy)
   g.scale(z,z)
   g.imageSmoothingEnabled=false
-  if(v.crown.stage&&f.heroes[0].hp&&f.heroes[0].slot<0)vow(g,v,hero,time,quiet,!!j.dragon.mounted)
+  if(v.crown.stage&&f.heroes[0].hp&&f.heroes[0].slot<0)
+    vow(g,v,hero,time,quiet,!!j.dragon.mounted,f.partner?effectColor(localSeat(f)).light:ice)
   if(v.relic&&seen(v.relic)){
     const p=v.relic
     g.save()
@@ -537,7 +543,7 @@ export function unlivingFX(g:Brush,f:Frame,side:Side,hero:Vec,ox:number,oy:numbe
     }
     g.save()
     g.translate(q.x,q.y*TILT)
-    ritual(g,q,time,quiet,mouth)
+    ritual(g,q,time,quiet,!!f.partner,mouth)
     g.restore()
   }
   g.restore()

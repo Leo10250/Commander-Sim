@@ -450,7 +450,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const range=intent?.short&&k==='tank'?114:spec.reach
     const close = mark
       ? dist2(u, aim!) <= (range + radius) ** 2
-      : advance && team.sightedAt!==undefined &&
+      : advance && !!g.camps[e] && team.sightedAt!==undefined &&
         !spec.air &&
         spec.attack !== 'heal' &&
         dist2(u, camp) < siegeReach ** 2 &&

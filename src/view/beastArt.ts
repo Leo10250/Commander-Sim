@@ -1,6 +1,6 @@
 import { carry, type Loan } from './treasureArt'
 import type { Side } from '../game/model'
-import { companyCloth } from './companyArt'
+import { companyCloth, type CompanyDye } from './companyArt'
 import { mountedLook } from './heroArt'
 import type { Attire } from './livery'
 import { barding, standard, uniform } from './regalia'
@@ -148,7 +148,7 @@ const seatX=14,seatY=28
 
 // Cache at the rider's native pixel pitch, independent of the mount and
 // camera scales. Only the cape phase, weapon, uniform and headgear change.
-function passenger(s:Side,frame:number,attack:boolean,role:Passenger,seat?:Side,look?:number){
+function passenger(s:Side,frame:number,attack:boolean,role:Passenger,seat?:CompanyDye,look?:number){
   const phase=frame&7
   const key=[role,s,phase,Number(attack),seat,look].join('/')
   const cached=passengers.get(key)
@@ -171,7 +171,7 @@ function passenger(s:Side,frame:number,attack:boolean,role:Passenger,seat?:Side,
   return g.canvas
 }
 
-export function dragonPassenger(g:Brush,s:Side,frame:number,attack:boolean,scale:number,role:Passenger,seat?:Side,look?:number){
+export function dragonPassenger(g:Brush,s:Side,frame:number,attack:boolean,scale:number,role:Passenger,seat?:CompanyDye,look?:number){
   const size=(role==='hero'?1.14:1)/scale
   g.save()
   g.scale(size,size)

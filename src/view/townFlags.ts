@@ -1,14 +1,28 @@
 import type { Side } from '../game/model'
 import type { JourneyView } from '../game/journey'
+import type { FrontierTown } from '../game/frontier'
 import type { FlagDesign } from '../game/flagDesign'
-import { canvas, rect, stamp, type Brush } from './art'
-import { kingdomFlag, playerColor } from './playerColors'
+import { canvas, colors, darks, lights, rect, stamp, type Brush } from './art'
+import { kingdomFlag, playerColor, townSeat } from './playerColors'
 
 // The masonry keeps its local materials. Use softer versions of the two
 // dyes for roof trim, tapestries and carpets so the high flag reads first.
 const blue = { base:'#436cc7', dark:'#263f86', light:'#99c8ef' }
-const yellow = { base:'#e7bf43', dark:'#8a6323', light:'#fff19c' }
+const yellow = { base:'#f6d934', dark:'#92750d', light:'#fff59c' }
 export const drapery = (seat: Side) => seat === 1 ? yellow : blue
+export type BuildingTrim = typeof blue
+const joint = { ...blue, light:playerColor(1).base }
+const enemy = { base:colors[1], dark:darks[1], light:lights[1] }
+const timber = { base:'#ad7549', dark:'#64453b', light:'#efd099' }
+
+// The physical player side is 0 on both clients, even for a rival kingdom.
+export function buildingTrim(owner:number, seat?:Side, shared=false):BuildingTrim {
+  if (owner !== 0) return owner === 1 ? enemy : timber
+  return shared ? joint : drapery(seat ?? 0)
+}
+export function townTrim(t:FrontierTown, j?:JourneyView) {
+  return buildingTrim(t.owner, townSeat(t,j), !!j?.company && !j.realms)
+}
 
 // The original flags still fly before founding and in older campaigns.
 export function playerPennant(g: Brush, x: number, y: number, seat: Side, w: number, h: number,

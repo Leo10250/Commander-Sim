@@ -4,6 +4,7 @@ import { CampaignSession, gameWorker, type Resumed } from './campaignSession'
 import { campaignContinue, campaignPause } from './view/campaignMenu'
 import { campaignBackup } from './view/campaignBackup'
 import { roadFeed } from './view/roadReports'
+import { JournalExport } from './view/journalExport'
 import '@fontsource/press-start-2p/latin-400.css'
 import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-700.css'
@@ -135,6 +136,7 @@ let lastFrameAt = 0
 // accepting a new world are independent clocks on the guest.
 let playSample: { since: number; draws: number; updates: number } | undefined
 let recentPlay: { fps: number; updates: number; ping: number } | undefined
+let journal = new JournalExport()
 const matchSettings = (): ArmySetting => ({ size, growth, expedition, kingdoms })
 const sameMatch = (a: ArmySetting, b = matchSettings()) =>
   a.size === b.size && a.growth === b.growth && a.expedition === b.expedition &&
@@ -691,8 +693,18 @@ function rebuildHud(restored = false) {
   // Language changes rebuild the HUD inside the same round. A new game
   // clears frame, so a choice dismissed in a previous game cannot leak in.
   const lastPrompt = frame && hud.lineage?.lastPrompt
+  const lastSkillPrompt = frame ? hud.armory?.lastPrompt : undefined
   hud.build(side, size, !room || !!expedition, !!expedition)
   command.mount(campaign(),trial==='ford',!!expedition)
+  if (command.paths) command.paths.onExport = () => {
+    if (!frame?.basin?.journey) return
+    try {
+      journal.download(frame,roadFeed.entries,room?.ping,recentPlay)
+      messageText(say('Log download started · No upload','已开始下载日志，未上传'))
+    } catch {
+      messageText(say('Could not download log','日志下载失败'))
+    }
+  }
   road.mount(hud.office)
   if (size) hud.watchPanels()
   if (hud.lineage) {
@@ -704,7 +716,16 @@ function rebuildHud(restored = false) {
       !command.paths?.open && !command.realm?.active && !controls.choosing && fallen.hidden
   }
   if (campaign()) {
-    if(hud.armory)hud.armory.learn=order=>engineMessage(order)
+    if(hud.armory){
+      const fallen=find('#fall-notice'), legends=find('#legend-choice')
+      hud.armory.lastPrompt=lastSkillPrompt??0
+      hud.armory.skipInitial=!frame&&!restored
+      hud.armory.learn=order=>engineMessage(order)
+      hud.armory.readyForSkills=()=>active()&&!waitingForArena&&!document.hidden&&!decision&&
+        !road.open&&!command.open&&!command.paths?.open&&!command.realm?.active&&!controls.choosing&&
+        !tactics.active&&!hud.sidebar&&!hud.overview?.open&&!library.open&&!hud.lineage?.open&&
+        !hud.celebrating&&fallen.hidden&&legends.hidden
+    }
     if(hud.armory)hud.armory.chooseWeapon=order=>engineMessage(order)
     if(hud.armory)hud.armory.bestow=(id,serial,action)=>engineMessage({type:'bestow',round,id,serial,action})
     hud.wear=(slot,item)=>engineMessage({type:'equip',round,slot,item})
@@ -831,6 +852,7 @@ function present(data: ArrayBuffer, reconnect = data) {
     pass?.expedition?.outcome!==prior?.expedition?.outcome)controls.reset()
   fallNotice.update(f, side, frame)
   frame = f
+  if (f.basin?.journey) journal.observe(f)
   mountain.update(f,settings.auto)
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
@@ -857,6 +879,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
   road.update(f,command.paths?.tracked)
+  hud.resolvePrompts(f,side)
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
@@ -948,6 +971,8 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   expedition = match.expedition
   kingdoms = match.kingdoms
   playSample = recentPlay = undefined
+  journal = new JournalExport()
+  roadFeed.reset()
   side = host() || expedition ? 0 : 1
   round = id
   outbox.reset(id)

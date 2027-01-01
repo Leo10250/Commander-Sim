@@ -1,3 +1,4 @@
+import { alliedZone } from './playerColors'
 import type { Loot, Site, Zone, Prize, Research } from '../game/content'
 import { SITE_RADIUS } from '../game/map'
 import { clamp, TILT, type Frame, type Side } from '../game/model'
@@ -270,7 +271,7 @@ export class ArtifactDelivery {
     const b=f.basin, old=this.recovering
     this.recovering=b?.loot.find(l=>l.owner===s)
     // Keep the impact anchored to the actual warning even across skipped frames.
-    const cast=live && b?.zones.find(z=>z.owner===s && z.source===-1 && !z.trail && wizardCast(z))
+    const cast=live && b?.zones.find(z=>alliedZone(f,s,z) && z.source===-1 && !z.trail && wizardCast(z))
     if (cast) this.spell={x:cast.tx, y:cast.ty, at:f.tick+Math.ceil(cast.left*60-1e-6)}
     else if (!live || !b || (this.spell && (f.tick<this.spell.at || f.tick>=this.spell.at+28))) this.spell=undefined
 

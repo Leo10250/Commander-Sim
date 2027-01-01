@@ -1,4 +1,4 @@
-import { deathPin } from './deathMark'
+import { mapDeathPin } from './deathMark'
 import { captureReadout } from './capture'
 import { SETTLEMENTS } from '../game/kingdom'
 import { settledProsperity } from '../game/campaignTime'
@@ -72,8 +72,12 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   }
   if(ceremony)return town.danger?say('Families taking shelter','居民避难中'):''
   if(other)return other==='war'?say('Clear the defenders · F at the flag','击退守军 · 到旗帜旁按 F'):say('At peace','和平共处')
+  // The victory banner covers the new city. Released towns changed hands
+  // on the same tick, but were not captured by the defeated army.
+  if(changed && changed===v.journey?.peaceAt && tick-changed<170)
+    return town.owner<0?say('Independent','独立'):''
   if(home && f.soloGrowth && town.wild>=0){
-    const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
+    const kind=wildPlaces(v)[town.wild].kind, trained=v.wilderness![town.wild].trained
     // Trained survives recapture. An old pledge must never promise a
     // second company or take credit for every recruit the town ever sent.
     if(trained<availableRecruits(f,kind) || (enlisted && tick-enlisted<135 && town.recruits===trained))
@@ -273,7 +277,7 @@ export class Realm {
     this.node('.town-meter div').style.width=rate+'%'
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
     const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
-      availableRecruits(f,wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
+      availableRecruits(f,wildPlaces(f.basin)[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
     this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
     const heart=f.basin!.journey?.heart
     const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
@@ -355,7 +359,7 @@ export class Realm {
       townPin(g,f,p,x(p),y(p),r)
     }
     const h0=f.heroes[0]
-    if (h0.lastDeath) deathPin(g, x(h0.lastDeath), y(h0.lastDeath), { x: x(h0), y: y(h0) })
+    mapDeathPin(g,f,0)
     const partner=chartPartner(f)
     if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(h0),y:y(h0)})
     heroPin(g,x(h0),y(h0),playerColor(localSeat(f)).base)
@@ -414,7 +418,7 @@ export class Realm {
         g.ellipse(x,y,radius*z,radius*z*TILT,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
         g.stroke()
       }
-      if(!paused&&!this.active && x>0 && x<innerWidth) {
+      if(!paused&&!this.active && x>0 && x<innerWidth && !(town.royalCamp && this.hud.classList.contains('celebrating'))) {
         // Leave room for the new roof and banners. A siege still interrupts.
         const j=f.basin.journey
         const remembered=j?.realms && visibility(f,0,town)!==2 && town.owner===0

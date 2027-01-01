@@ -1,3 +1,4 @@
+import { alliedZone } from './view/playerColors'
 import {TYPES, type Kind, type WorldEvent} from './game/content'
 import {affected} from './game/skirmish'
 import {SKILLS} from './game/skillRules'
@@ -1406,9 +1407,9 @@ export class Sound {
     if (f.basin) {
       const b = f.basin,
         team = b.teams[self]
-      const warning = b.zones.find(z=>z.owner!==self && z.trail&&TYPES[z.trail].major && z.kind===TYPES[z.trail].attack&&affected(z,me,110)) ?? b.zones.find(
+      const warning = b.zones.find(z=>!alliedZone(f,self,z) && z.trail&&TYPES[z.trail].major && z.kind===TYPES[z.trail].attack&&affected(z,me,110)) ?? b.zones.find(
         (z) =>
-          z.owner !== self &&
+          !alliedZone(f,self,z) &&
           z.total > 0.5 &&
           z.kind !== 'fire' &&
           z.kind !== 'ward' &&
@@ -1437,7 +1438,7 @@ export class Sound {
         const shot=b.zones.find(z=>!z.player&&z.trail&&z.total-z.left<=.09&&dist2(me,z)<295**2)
         if(shot){
           this.nextTroop=now+.27
-          const v=shot.owner===self?.13:.09
+          const v=alliedZone(f,self,shot)?.13:.09
           switch(shot.trail){
             case 'rifle': case 'gunner': case 'artillery':
               this.sweep(2600,160,.115,v,'noise')

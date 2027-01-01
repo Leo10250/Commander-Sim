@@ -561,7 +561,7 @@ export class Overview {
       this.introduced = false
     }
     const tip = this.root.querySelector<HTMLElement>('#chart-tip')
-    if (tip) tip.hidden = this.introduced || !f.basin || f.tick > 90 * 60 || f.outcome !== null
+    if (tip) tip.hidden = this.introduced || !f.basin || !hasCamp(f.basin, foe(this.side)) || f.tick > 90 * 60 || f.outcome !== null
     this.auto = auto
     this.lastFrame = f
     if (this.ticket && f.ack.last >= this.ticket) {
@@ -621,7 +621,7 @@ export class Overview {
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = town ? townName(town) : find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+    const target = town ? townName(town) : find>=0 ? wildName(wildPlaces(v)[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
       !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
     const failed = !!p.blocked || (charted && travel && !!route.risk)
@@ -639,7 +639,8 @@ export class Overview {
     this.write(
       'camps',
       join(
-        visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
+        !hasCamp(v,foe(s)) ? say('Rival defeated','敌国已败') :
+          visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
         hasCamp(v, s) && say('Our camp ', '我方主营 ') + pct(f.camps[s] / CAMP_HP),
       ),
     )

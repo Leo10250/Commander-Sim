@@ -569,12 +569,14 @@ function validExpedition(s: Summary) {
       )) return false
   if(j.founding?.flag!==undefined&&!validFlag(j.founding.flag))return false
   const realm = j.realms
+  if (!Array.isArray(b.zones) || b.zones.length > 64 || !b.zones.every(z => z && (z.captain === undefined ||
+      (z.owner === 0 && SIDES.includes(z.captain))))) return false
   if (realm !== undefined) {
     if(realm?.otherFlag!==undefined&&!validFlag(realm.otherFlag))return false
     const indexes = (a: number[], size: number) => Array.isArray(a) && a.length <= size &&
       a.every(i => Number.isInteger(i) && i >= 0 && i < size) && new Set(a).size === a.length
     const validSeat = (id: number) => Number.isInteger(id) && id >= -1 && id < towns.length
-    if (!realm || !['war','peace'].includes(realm.mode) || typeof realm.otherFounded !== 'boolean' ||
+    if (!realm || !SIDES.includes(realm.captain) || !['war','peace'].includes(realm.mode) || typeof realm.otherFounded !== 'boolean' ||
         !validSeat(realm.otherSeat) || !validSeat(j.seat) || !indexes(j.pledged, towns.length) ||
         !indexes(realm.otherTowns, towns.length) || realm.otherTowns.some(i => j.pledged.includes(i)) ||
         realm.otherSites!==undefined && !indexes(realm.otherSites, b.sites.length) ||
