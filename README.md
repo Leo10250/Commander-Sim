@@ -22,9 +22,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 **Campaign Integration Playtest — From Wanderer to King.** Begin a new kingdom alone or with a friend. Meet the people who will train your army, visit the two independent cities and take a company through Frosthaven. A co-ruler can stay home, join you later or lead a second front.
 
-Leo enjoyed leading one front while a captain handled another. His co-player liked farming, fulfilling requests and growing towns. In a crowded siege they struggled to see what still blocked capture. Check the marked defenses and the **F** prompt together.
+The two players enjoyed growing towns and exploring separately. On their latest shared map they rarely met a dangerous army. The rival capital fell at 49:42, before their mountain victory. The same town then held off four attacks from the same road.
 
-**Open question** — When one player stays to help a town and the other crosses the mountains, can both see how those choices changed the next battle? [Playtest notes in Chinese](docs/campaign-integration-playtest.zh-CN.md) · [Original design review](docs/coop-design-review.zh-CN.md)
+**Open question** — When you ride toward a second town, what makes you turn back to defend the first? Can a captain or a co-ruler who prepared the town give you a reason to keep riding? [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md) · [Original design review](docs/coop-design-review.zh-CN.md)
+
+**Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters and the epilogue. See [playable experiments](CAMPAIGN.md#playable-experiments) for checkpoints and [planned experiments](CAMPAIGN.md#planned-experiments) for upcoming features and playtest questions.
 
