@@ -3,13 +3,14 @@ import {
   TYPES, archerShare, duration, extraSlots, majorFor,
   type BasinView, type Building, type Plot, type Lineage, type Structure,
 } from '../game/content'
-import { departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
+import { foreignPlot, townRecruitment, departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
 import { towerText } from '../game/combinations'
 import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
 import { MID, clock, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
+import { producerImpact } from '../game/disruption'
 import { rosterLimit, GROWTH_SLOTS, campLevy } from '../game/muster'
 import { doctrine, census } from '../game/doctrine'
 import { careName, majorMode } from './aid'
@@ -33,7 +34,8 @@ export function siteName(view: BasinView, i: number) {
   return site.x < MID.x ? say('West outpost','西岸哨所') : say('East outpost','东岸哨所')
 }
 const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
-const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some(b=> b!==except && b.owner===s && b.kind===k && online(b))
+const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some((b,i)=>
+  b!==except && b.owner===s && b.kind===k && online(b) && !foreignPlot(v,s,b.site,i))
 export {waveMax}
 export function yardLimits(f:Frame, active:boolean, after?:boolean) {
   const { batch, reduced } = campLevy(!!f.basin?.journey?.memory)
@@ -46,6 +48,12 @@ export function yardLimits(f:Frame, active:boolean, after?:boolean) {
 export const perMinute=()=>say('/min','/分')
 export const rateChange=(size:number,from:number,to:number,short=false)=>
   (short?'':say('Recruitment ','征兵速度 '))+change(rate(size,from),rate(size,to))+(short?perMinute():say(' per min',' 人/分钟'))
+export const capChange = (before:number, after:number) =>
+  before === after ? '' : say('Army cap ', '兵力上限 ') + change(before, after)
+export function trainingStatus(f:Frame,s:Side) {
+  const v=f.basin!, team=v.teams[s], n=team.supply.active
+  return join(!townRecruitment(v,s) && rateChange(f.size,n,n), say('Army cap ','兵力上限 ')+team.cap)
+}
 export const thresholdText = (f:Frame, s:Side, i:number) => {
   const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
   const here = flag.inside?.[s] ?? 0
@@ -90,14 +98,15 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
     case 'barracks':
       return say('Nearby soldiers hit harder and take less damage','附近士兵攻防提升')
     case 'training':
+      if (townRecruitment(v,s)) return twice ? done : say('More ranged troops from Era II','时代 II 起增训远程兵')
       return join(rateChange(f.size,team.supply.active,team.supply.active+1,short),
-        !twice && !(!s && v.journey?.realms) && say('Army cap ','兵力上限 ')+change(team.cap,Math.min(GROWTH_SLOTS,base+extraSlots(base))))
+        !twice && capChange(team.cap, f.growth ? Math.min(GROWTH_SLOTS,base+extraSlots(base)) : base+extraSlots(base)))
     case 'range':
       return twice ? done : join(rangeShare(f,s), !short && (team.era<2?say('Train gradually from II','时代 II 起逐步训练'):say('Shifts melee training to ranged','逐步把近战训练名额转为远程')))
     case 'smith':
       return team.gear === 2 ? say('Masterwork equipped','已装备精良武具') : team.gear === 1 ?
         say('Masterwork weapons and armor','全军换装精良武具') : say('Equip weapons and armor','全军换装铠甲与武器')
-    case 'yard': return yardLimits(f, active, true)
+    case 'yard': return townRecruitment(v,s) ? say('Recruit in towns','在城镇招募') : yardLimits(f, active, true)
     case 'wall': return say('Blocks ground troops','阻挡地面部队')
     case 'gate': return say('Enclose this site','环绕据点筑墙')
     case 'tower': case 'bastion': case 'fort': case 'castle':
@@ -106,10 +115,13 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
     default: return detail(k)
   }
 }
-export const slotLabel=(site:number,era:number,n:number,fullHint=true)=>{
-  const limit=plotLimit(site,era), full=n>=limit
+// The keep allows only one watchtower, even after ordinary towns gain a second plot.
+export const workshopLimit=(v:BasinView,site:number,era:number)=>
+  v.sites[site]?.name==='keep'?1:plotLimit(site,era)
+export const slotLabel=(v:BasinView,site:number,era:number,n:number,fullHint=true)=>{
+  const limit=workshopLimit(v,site,era), full=n>=limit
   const count=say('Building slots ','建筑地块 ')+n+'/'+limit
-  return join(count,full&&say('Full','已满'),fullHint && (site>=0&&era<2 ?
+  return join(count,full&&say('Full','已满'),fullHint && v.sites[site]?.name!=='keep' && (site>=0&&era<2 ?
     say('Era III opens a second slot','时代 III 增至 2 个地块') :
     full?say('X beside a building to replace','在普通建筑旁按 X 改建'):limit-n===1?say('Last slot','仅剩 1 个名额'):''))
 }
@@ -189,7 +201,8 @@ export function preview(f:Frame,s:Side,p:Plot) {
   const travel=(k || salvage) && say('+ travel','+ 路程')
   const main = join(title, (k || salvage) && t('crewCost'), duration>0 && duration+t('sec'),travel)
   let result=k ? effect(f,s,k,true) : detail(a)
-  if(a==='mend' && target?.kind==='training' && online(target)) result=say('Already recruiting · Rate unchanged','训练营运作中 · 征兵速度不变')
+  if(a==='mend' && target?.kind==='training' && online(target)) result=townRecruitment(v,s)
+    ? trainingStatus(f,s) : say('Already recruiting · Rate unchanged','训练营运作中 · 征兵速度不变')
   let note = ''
   if(a==='gate'){
     const circle=layout(site,s)!
@@ -204,7 +217,7 @@ export function preview(f:Frame,s:Side,p:Plot) {
   } else if (k && ECONOMY.some(x=>x===a)) {
     const current=structuresAt(v,s,site).length
     note=old?join(say('Replace ','替换')+t(old.kind),online(old)&&lossText(f,s,old.kind,old),old.kind==='gate'&&say('Remove entire perimeter','拆除整圈城防'),say('X cancels','X 取消')):
-      join(siteName(v,site),slotLabel(site,team.era,current,false), !!v.empire && say('F · Review','F · 查看建造选项'))
+      join(siteName(v,site),slotLabel(v,site,team.era,current,false), !!v.empire && say('F · Review','F · 查看建造选项'))
   } else if (target) {
     note=join(siteName(v,site), (a==='mend'||a==='restart') && say('Health ','生命值 ')+change(Math.ceil(target.hp),target.max))
   }
@@ -241,11 +254,22 @@ export function lossText(f: Frame,s: Side,k:Building,except?:Structure) {
   if (['range','yard'].includes(k) && has(f.basin!,s,k,except)) return say('Backup online','仍有同类设施运作')
   switch(k) {
     case 'training': {
-      const team=f.basin!.teams[s], n=team.supply.active
-      return join(rateChange(f.size,n,Math.max(0,n-1)),n===1&&say('Smaller army cap','兵力上限降低'))
+      const v=f.basin!, team=v.teams[s], n=team.supply.active
+      // A live demolition preview and an already-applied loss refer to
+      // different frames. Never subtract another site from a loss receipt.
+      if (townRecruitment(v,s)) {
+        if (except && has(v,s,k,except)) return say('Backup online','备用训练营仍在运作')
+        return join(say('Army cap unchanged','兵力上限不变'),String(team.cap))
+      }
+      if (!except) return trainingStatus(f,s)
+      const loss=producerImpact(v,f.size,f.reserves[s],v.buildings.indexOf(except))
+      if (loss?.backup) return say('Backup online','备用训练营仍在运作')
+      if (!loss?.rate) return say('Recruitment unchanged','征兵速度不变')
+      return join(rateChange(f.size,n,n-1),
+        !!loss.cap && capChange(...loss.cap))
     }
     case 'range': return rangeShare(f,s,true)
-    case 'yard': return yardLimits(f, true, false)
+    case 'yard': return townRecruitment(f.basin!,s) ? say('Town recruitment unchanged','城镇招募不变') : yardLimits(f, true, false)
     case 'tower': case 'bastion': case 'fort': case 'castle': return say('Fire lost · Radius ','失去火力 · 射程 ')+shotRange(k)
     case 'smith': return has(f.basin!,s,k,except) ? say('Lose masterwork gear','失去精良武具') : say('Lose forged gear','失去锻造武具')
     case 'barracks': return say('Lose local protection','失去当地防护')

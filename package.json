@@ -13,7 +13,7 @@
     "lan": "node scripts/lan.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/notices.mjs",
-    "deploy": "npm run build && gh-pages -d dist/client --dest progression-v1 --add --nojekyll",
+    "deploy": "node scripts/publish-pages.mjs retry",
     "start": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
@@ -29,7 +29,6 @@
   "devDependencies": {
     "@playwright/test": "^1.56.0",
     "@types/node": "^22.18.0",
-    "gh-pages": "^6.3.0",
     "peer": "^1.0.2",
     "tsx": "^4.20.0",
     "typescript": "~5.9.3",

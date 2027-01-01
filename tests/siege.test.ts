@@ -1,28 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { economicPoint, isWater, structuresAt, choices } from '../src/game/map'
+import { SITE_RADIUS, buildingRadius, economicPoint, isWater, structuresAt, choices } from '../src/game/map'
 import { adopt } from '../src/game/lineage'
-import { layout, edgeOf, inside, solid, flatDistance, portal, segmentHP } from '../src/game/rampart'
-import { Button, CAMPS, neutral, SIDES, dist2, type Side } from '../src/game/model'
+import { WALL_BODY, layout, edgeOf, inside, solid, flatDistance, portal, segmentHP } from '../src/game/rampart'
+import { AXE, Button, CAMPS, neutral, SIDES, dist2, facing, inChop, type Side } from '../src/game/model'
 import { pack, unpack, cleanInput } from '../src/game/wire'
 import { MAX_PACKET } from '../src/game/validate'
 import { TYPES, ECONOMY, isProject } from '../src/game/content'
 
-function defended(s: Side = 0) {
+function defended(s: Side = 0, site: number = s) {
   const f = field(40, {}, 'merchant')
-  const { b, game, left, right, hero, rival } = f
+  const { b, game, left, right } = f
   b.creatures = []
   game.army.reserves = [0, 0]
   for (const u of [...left, ...right]) u.hp = 0
-  const circuit = layout(s, s)!
+  const circuit = layout(site, s)!
   const a = circuit.edges[0]
-  b.sites[s].owner = s
-  Object.assign(hero, { x: 212, y: 706 })
-  Object.assign(rival, { x: 3100, y: 742 })
-  const gate = b.land.add(s, s, 'gate', a, true)
+  if (site >= 0) b.sites[site].owner = s
+  const gate = b.land.add(s, site, 'gate', a, true)
   b.navigation.refresh()
   return { ...f, circuit, a, gate }
+}
+
+function defendedKeep() {
+  const f = defended(0, 2)
+  const north = f.circuit.edges[6]
+  const wall = f.b.buildings.find((p) => edgeOf(p) === north)!
+  return { ...f, north, wall }
 }
 
 for (const s of SIDES) {
@@ -171,7 +176,12 @@ test('seven simultaneous circuits fit a packet and unique indices cannot be forg
       const plan = layout(i, s)!
       b.land.add(s, i, 'gate', plan.edges[0], true)
       count += plan.edges.length
-      assert.equal(structuresAt(b, s, i).length, 1)
+      // Automatic defenses take no workshop slot, even with multiple gates.
+      assert.equal(structuresAt(b, s, i).length, 0)
+      const pad = choices(b, s).find((p) => p.target === i && p.action === 'tower')
+      assert(pad && inside(plan, pad))
+      const tower = b.land.add(s, i, 'tower', pad, true)
+      assert.deepEqual(structuresAt(b, s, i), [tower])
     }
   }
   const frame = pack(game)
@@ -187,19 +197,19 @@ test('seven simultaneous circuits fit a packet and unique indices cannot be forg
 })
 
 test('a closed keep cannot be contested or taken by a lone commander outside the north wall', () => {
-  const { b, hero, rival, left, right, tick, game } = field()
-  game.army.reserves = [0, 0]
-  b.creatures = []
-  for (const u of [...left, ...right]) u.hp = 0
-  const ring = layout(2, 0)!
-  b.sites[2].owner = 0
-  b.land.add(0, 2, 'gate', ring.edges[0], true)
-  Object.assign(hero, { x: 250, y: 700 })
-  Object.assign(rival, { x: 1602, y: 189 })
+  const { b, rival, circuit, tick, north, wall } = defendedKeep()
+  Object.assign(rival, portal(north, -1, WALL_BODY + 2))
   tick(370)
-  assert(!inside(ring, rival))
+  assert(!inside(circuit, rival))
+  assert(!isWater(rival, false) && dist2(rival, b.sites[2]) < SITE_RADIUS ** 2)
   assert(!b.sites[2].contested)
   assert.equal(b.sites[2].owner, 0)
+  // The same position really can take the flag once the wall falls.
+  b.land.hit(wall, 9999, 1)
+  tick(12)
+  assert(b.sites[2].contested)
+  tick(360)
+  assert.equal(b.sites[2].owner, 1)
 })
 test('a vehicle cannot push its own commander through the opposing gate', () => {
   const { b, rival, right, gate, circuit, input, tick } = defended()
@@ -219,10 +229,42 @@ test('an oblique commander shot strikes the intersected section and axe cleaves 
   assert(gate.hp < gate.max)
   Object.assign(hero, portal(side, 1, 25))
   Object.assign(right[3], portal(side, -1, 25), { hp: 48, wait: 0 })
-  Object.assign(rival, { order: 'charge', x: 3100, y: 760 })
+  Object.assign(rival, CAMPS[1], { order: 'charge' })
   tick(100)
   assert(b.blocked(right[3], hero, 1))
   assert.equal(hero.hp, 600)
+})
+test('a committed axe cleave checks the wall again at impact', () => {
+  for (const broken of [false, true]) {
+    const { game, b, hero, left, right, circuit, tick } = defended()
+    const side = circuit.edges[1]
+    const wall = b.buildings.find((p) => edgeOf(p) === side)!
+    const axe = right[3],
+      soldier = left[0]
+    Object.assign(hero, portal(side, 1, 25))
+    b.enlist(axe, portal(side, -1, 25))
+    b.enlist(soldier, portal(side, 1, 50))
+    assert.equal(axe.kind, 'axe')
+    axe.dir = facing(axe, hero)
+    assert(inChop(axe, axe.dir, hero) && inChop(axe, axe.dir, soldier))
+    // A closed wall prevents targeting, so start with a swing already in flight.
+    game.army.chops[1] = { slot: axe.slot, dir: axe.dir, time: AXE.wind - 0.01 }
+    if (broken) b.land.hit(wall, 9999, 1)
+    assert.equal(b.blocked(axe, hero, 1), !broken)
+    assert.equal(b.blocked(axe, soldier, 1), !broken)
+    const hp = hero.hp,
+      troopHp = soldier.hp
+    tick(2)
+    assert.equal(game.army.chops[1], null)
+    assert.equal(axe.actionAt, game.tick)
+    if (broken) {
+      assert.equal(hero.hp, hp - AXE.damage)
+      assert(soldier.hp < troopHp)
+    } else {
+      assert.equal(hero.hp, hp)
+      assert.equal(soldier.hp, troopHp)
+    }
+  }
 })
 test('a newly repaired gate stops a pending tank hit as well as the vehicle', () => {
   const { b, a, right, hero, tick, gate } = defended()
@@ -239,61 +281,91 @@ test('a newly repaired gate stops a pending tank hit as well as the vehicle', ()
   assert(u.x > gate.x)
 })
 test('worker repairs the center of the north wall of the keep from the far bank', () => {
-  const { b, hero, left, right, game, input, tick } = field()
-  b.creatures = []
-  for (const u of [...left, ...right]) u.hp = 0
-  game.army.reserves = [0, 0]
-  b.sites[2].owner = 0
-  b.land.add(0, 2, 'gate', layout(2, 0)!.edges[0], true)
-  const wall = b.buildings.find((w) => w.site === 2 && w.span === 6)!
+  const { b, hero, left, circuit, input, tick, north, wall } = defendedKeep()
+  // Wilderness guards can otherwise ambush the lone worker on the way from Ashwick.
+  for (const place of b.wilderness) place.guards = 0
   wall.hp -= 100
-  Object.assign(hero, { x: 1660, y: 233 })
-  Object.assign(left[0], { x: 905, y: 780, hp: 40 })
+  Object.assign(hero, portal(north, 1))
+  const worker = left[0]
+  b.enlist(worker, b.sites[0])
   tick(6)
   assert.equal(b.teams[0].focus?.action, 'mend')
+  assert.equal(b.teams[0].focus?.target, b.buildings.indexOf(wall))
   input({ interact: true })
-  tick(3200)
+  tick(6)
+  input({})
+  assert.equal(wall.worker, worker.slot)
+  assert(!inside(circuit, worker))
+  for (let i = 6; i < 3200 && wall.hp < wall.max; i++) tick()
   assert.equal(wall.hp, wall.max)
+  assert(inside(circuit, worker))
+  assert(dist2(worker, wall) <= (buildingRadius(wall.kind) + 30) ** 2)
 })
 
 test('edits after seven rings use the full building index range and bad gate previews are rejected', () => {
-  const { game, blue } = field(250)
+  const { game, blue, b } = field(250)
   assert(cleanInput({ ...neutral(), edit: 106 }))
   assert(
     cleanInput({ ...neutral(), interact: true, expect: { action: 'removePlot', target: 0, replaces: 106 } }),
   )
   assert.equal(cleanInput({ ...neutral(), edit: 160 }), null)
-  blue.focus = { action: 'gate', target: 3, x: 1660, y: 1550 }
+  blue.focus = { action: 'gate', target: 3, x: b.sites[3].x, y: b.sites[3].y }
   assert.throws(() => unpack(pack(game)), /Bad frame/)
+})
+
+function attackFlank(kind: 'warrior' | 'ram', scout: boolean) {
+  const f = defended(0, -1)
+  const { b, hero, rival, right, circuit, input, tick } = f
+  Object.assign(hero, portal(circuit.gates[1], 1, 65))
+  // Before discovery Charge searches along the captain's latitude.
+  // Scouting from the closed gate makes the actual camp the objective.
+  assert.equal(b.teams[1].sightedAt, undefined)
+  if (scout) Object.assign(rival, portal(circuit.edges[0], -1))
+  tick(12)
+  assert.equal(b.survey[1].live(CAMPS[0]), scout)
+  assert.equal(b.teams[1].sightedAt !== undefined, scout)
+
+  const flank = circuit.edges[1]
+  const face = b.buildings.find((p) => edgeOf(p) === flank)!
+  const start = portal(flank, -1, 135)
+  const u = right[0]
+  b.enlist(u, start)
+  u.row = 0
+  b.train(u, kind)
+  assert.equal(u.kind, kind)
+  assert(b.navigation.cuts(u, CAMPS[0], 1))
+  b.land.hit(face, 9999, 1)
+  b.navigation.refresh()
+  assert(!b.navigation.cuts(u, CAMPS[0], 1))
+  input({ order: 'charge' }, 1)
+  return { ...f, u, flank, face, start }
+}
+
+test('a visible breach does not steer Charge toward an undiscovered camp', () => {
+  const { b, u, face, start, rival, tick } = attackFlank('warrior', false)
+  // The captain is south of this approach, but the hidden camp is north.
+  assert(CAMPS[0].y < start.y && start.y < rival.y)
+  tick(30)
+  assert.equal(rival.order, 'charge')
+  assert(b.survey[1].live(face))
+  assert.equal(b.teams[1].sightedAt, undefined)
+  assert(u.x < start.x && u.y > start.y)
 })
 
 for (const kind of ['warrior', 'ram'] as const)
   test(kind + ' uses a broken flank instead of battering the next gate', () => {
-    const { b, game, hero, right, input, tick } = field()
-    const ring = layout(-1, 0)!
-    b.creatures = []
-    Object.assign(hero, { x: CAMPS[0].x, y: 1370 })
-    for (const v of b.units(0)) {
-      v.x = CAMPS[0].x
-      v.y += 430
-    }
-    b.land.add(0, -1, 'gate', ring.edges[0], true)
-    const face = b.buildings.find((p) => p.span === 1)!
-    b.land.hit(face, 9999, 1)
-    b.navigation.refresh()
-    const u = right[0]
-    Object.assign(u, portal(ring.edges[1], -1, 135), { wait: 0, row: 0 })
-    b.train(u, kind)
-    assert(!b.navigation.cuts(u, CAMPS[0], 1))
-    input({ order: 'charge' }, 1)
-    for (let i = 0; i < 350 && !inside(ring, u); i++) tick()
-    assert(inside(ring, u))
+    const { game, rival, circuit, gate, tick, u, flank } = attackFlank(kind, true)
+    for (let i = 0; i < 350 && !inside(circuit, u); i++) tick()
+    assert.equal(rival.order, 'charge')
+    assert(u.hp > 0 && inside(circuit, u))
+    assert(flatDistance(flank, u) < WALL_BODY ** 2)
+    assert.equal(gate.hp, gate.max)
     assert.equal(game.outcome, null)
   })
 
 test('all economic previews stay within the rampart through three global choices', () => {
   for (const s of SIDES)
-    for (const i of [-1, 0, 1, 4, 5]) {
+    for (const i of [-1, 0, 1, 2, 4, 5]) {
       const { b } = field()
       const ring = layout(i, s)!
       const t = b.teams[s]
@@ -302,13 +374,17 @@ test('all economic previews stay within the rampart through three global choices
       b.land.add(s, i, 'gate', ring.edges[0], true)
       const options = () => choices(b, s).filter(v => v.target === i && ECONOMY.some(k => k === v.action))
       const pads = options()
-      assert.equal(pads.length, ECONOMY.length - 1)
+      assert.deepEqual(
+        pads.map((p) => p.action).sort(),
+        i === 2 ? ['tower'] : ['barracks', 'smith', 'tower', 'training'],
+      )
       for (const pick of ['industry', 'alien', 'enchant'] as const) {
         assert(adopt(t, pick, 1))
         assert.deepEqual(options(), pads)
         assert(!choices(b, s).some(p => isProject(p.action)))
       }
       for (const p of pads) {
+        assert(!isWater(p, false))
         assert(inside(ring, p))
         assert(!ring.edges.some((e) => flatDistance(e, p) < 27 ** 2))
         assert(!pads.some((q) => p !== q && dist2(p, q) < 66 ** 2))

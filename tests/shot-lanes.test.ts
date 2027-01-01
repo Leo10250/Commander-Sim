@@ -1,10 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Button, CAMPS, CAMP_RADIUS, HERO_HP, SIDES, foe, sign, type Side } from '../src/game/model'
+import {
+  Button,
+  CAMPS,
+  CAMP_RADIUS,
+  HERO_HP,
+  SIDES,
+  SIEGE_RADIUS,
+  foe,
+  homeSign,
+  type Side,
+} from '../src/game/model'
 import { packSeats, unpack } from '../src/game/wire'
 import { field } from './fixture'
 
 type Weapon = 'bow' | 'archer' | 'rifle'
+const campDamage = { bow: 5, archer: 2, rifle: 3 }
 
 function lane(s: Side, weapon: Weapon, open = false) {
   const f = field(40, { weapon: 'bow' })
@@ -14,14 +25,18 @@ function lane(s: Side, weapon: Weapon, open = false) {
   const camp = CAMPS[enemy]
   const actor = game.heroes[s],
     defender = game.heroes[enemy]
-  const dir = s ? Math.PI : 0
-  const at = (offset: number) => ({ x: camp.x + sign(s) * offset, y: camp.y })
+  // Keep the garrison on the field to protect the camp, clear of the firing lane and Auto's cone.
+  for (const soldier of b.units(enemy)) soldier.y += 3 * SIEGE_RADIUS
+  const direction = -homeSign(enemy)
+  const dir = direction > 0 ? 0 : Math.PI
+  const at = (offset: number) => ({ x: camp.x + direction * offset, y: camp.y })
   const units = b.units(s)
-  Object.assign(actor, at(-135), { dir, weapon: 'bow' })
+  const origin = at(-SIEGE_RADIUS - 3)
+  Object.assign(actor, origin, { dir, weapon: 'bow' })
   Object.assign(defender, at(85))
   if (weapon !== 'bow') {
     b.train(units[0], weapon)
-    Object.assign(units[0], at(-135), { dir, wait: 0 })
+    Object.assign(units[0], origin, { dir, wait: 0 })
     game.hitHero(actor, defender, 9999, 0, 'heavy')
     tick()
     assert.equal(actor.kind, weapon)
@@ -40,36 +55,53 @@ for (const s of SIDES) {
         tick(12)
         assert.equal(game.exposed[enemy], open)
         assert.equal(defender.hp, HERO_HP)
-        const cost = { bow: 5, archer: 2, rifle: 3 }
-        assert.equal(hp - game.camps[enemy], open ? cost[weapon] : 0)
+        assert.equal(hp - game.camps[enemy], open ? campDamage[weapon] : 0)
         for (const frame of packSeats(game).map(unpack)) {
           const shot = frame.releases[0]
           assert.equal(shot.outcome, open ? 'hit' : 'block')
+          assert.equal(shot.amount, open ? campDamage[weapon] : 0)
           assert.equal(shot.endX, at(-CAMP_RADIUS).x)
         }
       }
     })
     test(`${weapon} Auto holds fire behind a protected camp, fires at an exposed one · ${s}`, () => {
       for (const open of [false, true]) {
-        const { game, actor, input, tick, enemy, defender } = lane(s, weapon, open)
+        const { game, actor, input, tick, enemy, defender, dir, at } = lane(s, weapon, open)
+        const hp = game.camps[enemy]
         tick(2)
         assert.equal(game.exposed[enemy], open)
         // Walking a possessed ground unit into the ring would open the camp.
-        actor.dir = s ? Math.PI : 0
+        actor.dir = dir
         input({ auto: true, aim: null }, s)
         tick()
         assert.equal(!!actor.guide?.target, open)
+        if (open) {
+          assert.equal(actor.guide?.x, CAMPS[enemy].x)
+          assert.equal(actor.guide?.y, CAMPS[enemy].y)
+        }
         tick(12)
         assert.equal(defender.hp, HERO_HP)
         assert.equal(game.releases.length, Number(open))
+        assert.equal(hp - game.camps[enemy], open ? campDamage[weapon] : 0)
+        if (!open) {
+          // The same defender becomes a legal target in front of the protected camp.
+          Object.assign(defender, at(-95))
+          tick(12)
+          assert.equal(game.exposed[enemy], false)
+          assert.equal(game.releases.length, 1)
+          assert(defender.hp < HERO_HP)
+          assert.equal(game.camps[enemy], hp)
+        }
       }
     })
   }
   test('heavy pierces the first soldier, stops at the camp and spends no extra siege damage · ' + s, () => {
-    const { game, b, actor, defender, at, enemy } = lane(s, 'bow')
+    const { game, b, actor, defender, at, enemy, tick } = lane(s, 'bow', true)
+    tick(2)
+    assert.equal(game.exposed[enemy], true)
     const soldier = b.units(enemy)[0]
-    Object.assign(soldier, at(-95))
-    game.exposed[enemy] = true
+    const contact = at(-95)
+    Object.assign(soldier, contact)
     const hp = game.camps[enemy],
       health = soldier.hp
     b.fight.strike(actor, 'heavy', 0)
@@ -77,7 +109,7 @@ for (const s of SIDES) {
     assert.equal(defender.hp, HERO_HP)
     assert.equal(game.camps[enemy], hp)
     const shot = game.releases[0]
-    assert.equal(shot.through?.length, 1)
+    assert.deepEqual(shot.through, [contact])
     assert.equal(shot.endX, at(-CAMP_RADIUS).x)
     assert.equal(shot.outcome, 'block')
   })

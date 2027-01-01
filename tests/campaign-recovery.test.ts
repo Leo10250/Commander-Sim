@@ -57,7 +57,9 @@ function setup(t:TestContext,failure?:'timeout'|'error'|'messageerror'|'incompat
       return tx
     },
   }
-  stub(t,'indexedDB',{open(){
+  const databases:string[]=[]
+  stub(t,'indexedDB',{open(name:string){
+    databases.push(name)
     const request={result:db,onsuccess:()=>{}}
     queueMicrotask(()=>request.onsuccess())
     return request
@@ -78,8 +80,31 @@ function setup(t:TestContext,failure?:'timeout'|'error'|'messageerror'|'incompat
       this.dispatchEvent(new MessageEvent('message',{data:{type:'loaded',tick,round:1}}))
     }
   })
-  return {session:new CampaignSession(),slots,terminated:()=>terminated,requests,writes}
+  return {session:new CampaignSession(),slots,terminated:()=>terminated,requests,writes,databases}
 }
+
+test('Only official Pages branch previews open separate campaign databases',async t=>{
+  const {session,databases}=setup(t)
+  await session.check()
+  assert.equal(databases.pop(),'commander-sim')
+
+  const root='https://leo10250.github.io/Commander-Sim/'
+  const page=new URL(root)
+  stub(t,'location',page)
+  async function check(path:string,expected='commander-sim'){
+    page.href=new URL(path,root).href
+    await new CampaignSession().check()
+    assert.equal(databases.pop(),expected,page.href)
+  }
+  const preview='branches/feature--unknown-world-integration/'
+  const name='commander-sim:branch:feature--unknown-world-integration'
+  await check(preview,name)
+  await check(preview+'index.html?world=frontier#join=ABC234',name)
+  await check('branches/other/','commander-sim:branch:other')
+  for(const path of ['', 'index.html', 'progression-v1/', 'unknown-world/', 'branches/', preview+'nested/',
+    '/other/'+preview, 'https://commander-sim-beta.vercel.app/Commander-Sim/'+preview,
+    'http://192.168.1.12:4212/Commander-Sim/'+preview])await check(path)
+})
 
 for(const failure of ['timeout','error','messageerror','incompatible','race'] as const){
   test('Keep the latest kingdom intact on '+failure,async t=>{

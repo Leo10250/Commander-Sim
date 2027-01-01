@@ -4,7 +4,7 @@ import type { BasinView, Dispatch, Site, TeamView } from '../game/content'
 import { activity, resumeAt } from '../game/activity'
 import { CAMPS, MID, dist2, homeBank, type Frame, type Side } from '../game/model'
 import { keyVillage, town } from '../game/map'
-import { riderLimit } from '../game/expedition'
+import { rescuedBy, riderLimit } from '../game/expedition'
 import { previewOrder, type TacticalPreview } from '../tactics'
 import { join, pct, say, siteName, thresholdText } from './insight'
 import { detail, t } from '../i18n'
@@ -64,7 +64,7 @@ export function homeMark(v: BasinView, s: Side) {
   if (team.household === 'market')
     return join(say('Market opened', '集市开张'), team.marketAt !== undefined && clock(team.marketAt))
   if (team.household === 'wagon') {
-    const families = v.sites.filter((p) => p.rescue?.side === s)
+    const families = v.sites.filter((p) => p.rescue && rescuedBy(v, s, p.rescue))
     const riders = families.reduce((n, p) => n + p.rescue!.riders.length, 0)
     return join(
       families.length === 1
@@ -97,12 +97,20 @@ function firstReward(f: Frame, s: Side, i: number) {
       facts: homeMark(v, s),
       record: v.sites
         .flatMap((p, j) =>
-          p.rescue?.side === s ? [join(fieldName(v, j), clock(p.rescue.at), veteran(p.rescue.veteran))] : [],
+          p.rescue && rescuedBy(v, s, p.rescue)
+            ? [join(fieldName(v, j), clock(p.rescue.at), veteran(p.rescue.veteran))]
+            : [],
         )
         .join(' · '),
     }
   const r = site.rescue
   if (r) {
+    if (r.side === s && !rescuedBy(v, s, r))
+      return {
+        benefit: say('Other kingdom rescued the family', '另一王国已救走一家人'),
+        facts: clock(r.at),
+        record: '',
+      }
     const n = r.riders.length
     const result = n ? n + say(' became cavalry', ' 人转训骑兵') : say('No eligible riders', '无人可转训骑兵')
     return {

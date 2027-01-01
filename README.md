@@ -223,6 +223,10 @@ Three workshop lessons in a specialty give its future recruits veteran training.
 
 New Solo and shared campaigns have base roster limits of **40 → 80 → 150 → 270** by era, with room for up to 300 through training. Co-rulers share this capacity. Separate allied kingdoms reach 135 each at Era IV and hostile kingdoms reach 125 each. Older Solo saves can retain a 250-slot base.
 
+**Check the roster with Z after founding.** In a shared kingdom, the camp sends reinforcements. The panel shows the next arrivals, reserve stock and the effect of a damaged training camp. When you review a demolition, the preview shows the change in capacity if the last working training camp would be lost.
+
+In separate kingdoms, recruit in your own towns. Each ruler has a personal roster, training targets, honors and casualty warnings. A training camp favors ranged troops from Era II. It does not expand an independent kingdom's roster. The panel tells you whether you have an eligible slot after a loss. Your field army can still rally to a flag through **Tab → Army**.
+
 ### Fall, regroup and win
 
 Before coronation in Solo and throughout two-player adventures, a fallen captain usually recovers after 2.5 seconds. The game searches for a safe landing near the fall and retries if needed. In a shared kingdom, a nearby partner can be a safe return point. After Solo coronation, you can control a nearby ground soldier for up to 30 seconds while recovering. **I** shows that soldier’s skills. Eternal Crown rebirth can override normal recovery.
@@ -310,7 +314,7 @@ A patrol, surviving guard or fleeing witness can report even a failed raid. Open
 
 ## Saving
 
-**Solo → Expanding army** with a random opening and the town checkpoints share one local campaign slot per browser profile and origin. Scheme, host and port all matter. `localhost`, `127.0.0.1` and a LAN address have separate storage. The world resumes at the saved moment.
+**Solo → Expanding army** with a random opening and the town checkpoints share one local campaign slot. The world resumes at the saved moment. Browser profile, scheme, host and port all matter. `localhost`, `127.0.0.1` and a LAN address have separate storage. On the official GitHub Pages site, each [branch preview](#github-pages-releases) has its own slot. The homepage and older links keep the original slot. Export a backup to move a campaign between versions.
 
 - Use **Esc → Save now** or **Save & leave**. Wait for confirmation. Choose **Continue kingdom** on the next visit.
 - The game autosaves every minute of play and keeps the previous save for recovery. Starting a different kingdom suspends autosaving until you confirm replacement. To try a checkpoint without replacing your campaign, leave without saving.
@@ -350,12 +354,41 @@ npm run test:e2e
 
 Playwright starts a [local game and signaling service](tests/serve.mjs) on ports 4252 and 4253. For a focused browser run, use `npm run test:e2e -- tests/expedition.spec.ts tests/kingdom-room.spec.ts tests/campaign-save.spec.ts`. For manual checks on one computer, run `npm run local` and open [the local room service](http://127.0.0.1:4210/) in two tabs. On macOS, **Play Co-op.command → 1** opens two local tabs.
 
+### Automated regression checks
+
+[Campaign regression](.github/workflows/regression.yml) checks pull requests and branch pushes, excluding the generated `gh-pages` branch. A new commit to a pull request cancels the previous review run. Each test job uses the lockfile and the Node version in [`.nvmrc`](.nvmrc) with read-only repository access. [Publishing](#github-pages-releases) is a separate job that waits for every check.
+
+- **Build and simulation** runs the TypeScript check, bundles the production client, writes the third-party notices, stages the real client at two local paths and runs every `*.test.ts` file with two workers. These tests include the [first town and old fort](tests/kingdom-progression.test.ts) and separate rewards for the two rulers.
+- **Chromium 1–4** divide the browser suite across four runners. Each runner uses one worker, local signaling and a fresh browser profile. A failure in one group leaves the others running. Focused tests marked with `test.only` fail the check.
+- **Chromium launcher** starts the packaged game on loopback and runs the two launcher scenarios separately. They check room traffic, private files and reconnection after a socket drops. Test the Finder shortcut, real Wi-Fi and a second computer separately.
+
+For a browser failure, open the failed job under **Actions** and find the test file and line. The run keeps available failure screenshots and page context for five days. To reproduce a regular browser group, install Chromium and run the command below with the group number from the job.
+
+```sh
+npm run test:e2e -- --forbid-only --workers=1 --grep-invert 'mac-launcher\.spec\.ts' --shard=1/4
+```
+
+To check the launcher locally, start `node scripts/lan.mjs --mac local --no-open --port 4312`. In another terminal run `PLAY_MAC=1 PLAY_URL=http://127.0.0.1:4312/ npm run test:e2e -- tests/mac-launcher.spec.ts`. Stop the server with **Ctrl+C** after the run.
+
+### Where to find regression coverage
+
+| Area | Simulation checks | Browser checks |
+| --- | --- | --- |
+| Pages and local saves | [Branch names, file replacement and site preservation](tests/pages.test.ts), [save isolation and recovery](tests/campaign-recovery.test.ts) | [Homepage and two previews, invitations, independent updates and offline restarts](tests/pages-scope.spec.ts) |
+| Shared and separate kingdoms | [Training and refits](tests/kingdom-doctrine.test.ts), [last stands and honors](tests/kingdom-honors.test.ts), [regroup thresholds](tests/kingdom-cohesion.test.ts), [raid receipts and horn rewards](tests/kingdom-disruption.test.ts) | [Consent, both councils, personal rosters and rejoining](tests/kingdom-room.spec.ts) |
+| Mounted movement and orders | [Guest movement](tests/guest-walk.test.ts), [mounted orders](tests/mounted-orders.test.ts), [summons](tests/summon-orders.test.ts) | [Host and guest movement, commands and reconnects](tests/expedition.spec.ts), [500 troops and six squads](tests/festival.spec.ts) |
+| Construction and recruitment | [Safety and automatic repairs](tests/maintenance.test.ts), [capture and demolition](tests/capture-regression.test.ts), [limits and reserve forecasts](tests/growth-ui.test.ts) | [Keep and replacement confirmation](tests/decisions.spec.ts), [town projects](tests/construction.spec.ts), [both recruitment streams](tests/growth-ui.spec.ts) |
+| Materials and trade | [Collection crews](tests/supply-crews.test.ts), [outpost income](tests/site-yield.test.ts), [rewards and losses](tests/reward-changes.test.ts) | [Stock and navigation](tests/material-ledger.spec.ts), [caravan protection](tests/convoy.spec.ts), [foreign caravans](tests/highway.spec.ts), [notifications](tests/reward-ticker.spec.ts) |
+| Player progression | [Personal loot](tests/personal-loot.test.ts), [skills](tests/talents.test.ts), [replacement eligibility](tests/recruit-exchange.test.ts) | [Skill choices](tests/hero-talents.spec.ts), [choices after leveling](tests/lineage-picker.spec.ts), [full-army replacement](tests/recruit-exchange.spec.ts) |
+
+The two-player tests run a real host and guest in separate browser contexts. Some scenarios use a seeded local worker to reach a specific battle or town. Run those tests with the local Playwright server. A hosted build has no test setup hooks. To reproduce a simulation result on a laptop with a smaller worker pool, run `node --import tsx --test --test-concurrency=2 tests/*.test.ts`.
+
 ### Install, backup and touch checks
 
 Run the focused Playwright suite in a disposable browser profile. It builds an isolated production client for the offline and update cases and uses simulated campaign data. It does not need a live deployment.
 
 ```sh
-npm run test:e2e -- tests/installed.spec.ts tests/campaign-backup.spec.ts tests/device-layout.spec.ts tests/touch-controls.spec.ts
+npm run test:e2e -- tests/installed.spec.ts tests/pages-scope.spec.ts tests/campaign-backup.spec.ts tests/device-layout.spec.ts tests/touch-controls.spec.ts
 ```
 
 See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) and [iPad](https://support.apple.com/en-ca/guide/ipad/ipad8f1f7a29/ipados) and WebKit's [safe-area guide](https://webkit.org/blog/7929/designing-websites-for-iphone-x/).
@@ -403,7 +436,30 @@ On hosted HTTPS builds, **Support T-Mao** opens [T-Mao's Stripe Payment Link](ht
 
 To publish a build without either integration, set both switches before running Vite. For example, in a POSIX shell run `VITE_WEB_ANALYTICS=0 VITE_SUPPORT_URL=off npm run build`. These settings are visible in the client bundle. Keep secrets, dashboard credentials and Stripe keys out of `VITE_` variables.
 
-For GitHub Pages, copy the **contents** of `dist/client/` to the chosen site directory and keep the relative paths intact. The existing `npm run deploy` command publishes to `progression-v1/` on the configured remote. Only run it from the intended publishing checkout. Opening or merging a pull request does not copy these files to the Pages branch.
+### GitHub Pages releases
+
+After a push to a branch of `Leo10250/Commander-Sim` that contains the workflow, open **Actions → Campaign regression → Summary → Play this build**. The link appears after the game passes the checks and GitHub Pages serves the expected version. A merge counts as a push to the destination branch.
+
+| Source | Destination under `https://leo10250.github.io/Commander-Sim/` |
+| --- | --- |
+| `main` | The project homepage at `/Commander-Sim/` |
+| `feature/unknown-world-integration` | `branches/feature--unknown-world-integration/` |
+| `balance` | `branches/balance/` |
+| Pull request, fork, manual check or deleted branch | Checks only. The published site stays as it was. |
+
+Share the link for the same build with both players. New pushes reuse the branch URL. Slashes become `--` for ordinary lowercase names. [The path generator](scripts/pages.mjs) adds a short hash for ambiguous, mixed-case, non-ASCII or unusually long names. Deleting a source branch leaves its last published preview in place.
+
+**How publishing works**
+
+1. Keep **Settings → Pages → Deploy from a branch** set to `gh-pages` and `/ (root)`. The [publisher](scripts/publish-pages.mjs) checks this setting before writing. It uses GitHub's built-in token, with write access to repository contents and Pages limited to this job.
+2. The job downloads the client that passed the build checks. All releases share a queue. Each job fetches the latest site, checks the source branch tip and skips an outdated release. It replaces only that game's client files and assets. Other previews, the older game directories and a custom domain file stay intact.
+3. The job pushes a regular commit to `gh-pages`, requests a Pages build and checks the live `release.json` and `index.html`. The summary records both the source commit and the publishing commit. If verification times out, check the Pages build log and the live release before retrying.
+
+**Check or retry a release**
+
+- Run `npm run build` followed by `node scripts/publish-pages.mjs check` to stage the client in a temporary directory without contacting GitHub.
+- To retry a push, use **Re-run all jobs** on that push's workflow run. From a clean upstream checkout at the pushed tip, `npm run deploy` uses the authenticated GitHub CLI to find the same run and retry it if it has finished. Local files stay on your computer.
+- To roll back, revert the source change on the affected branch and let the checks publish the new commit. A preview can be updated without changing the homepage.
 
 Campaign backups remain local. Multiplayer shares the data needed to play the current match with the other participant. Share invitations only with people you intend to invite.
 

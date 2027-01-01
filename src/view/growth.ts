@@ -1,5 +1,6 @@
+import { townRecruitment } from '../game/map'
 import { foe, reserveSize, type Frame, type Side } from '../game/model'
-import { rosterLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, FOUNDERS, OPENING } from '../game/muster'
+import { campLevy, rosterLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, FOUNDERS, OPENING } from '../game/muster'
 import { t } from '../i18n'
 import { join, say } from './insight'
 
@@ -34,6 +35,25 @@ export function growthRecap(f: Frame, me: Side) {
 const recent = (tick: number, at: number) => at > 0 && at <= tick && tick - at < 150
 const seconds = (n: number) => Math.ceil(n) + t('sec')
 
+// Independent rulers recruit locally. Only a shared or solo kingdom
+// starts a home levy and replacement clock at coronation.
+export function recruitmentHint(f: Frame, s: Side) {
+  const journey = f.basin?.journey
+  if (s || !journey) return ''
+  if (journey.realms) {
+    if (journey.realms.population >= journey.realms.limit) return say('At cap', '达到上限')
+    return journey.realms.canRecruit ? say('Recruit in towns', '在城镇招募') : say('No eligible slots', '暂无可用空位')
+  }
+  return journey.founded ? '' : say('Camp recruitment starts after coronation', '加冕后主营开始征兵')
+}
+
+export function nextArrival(f: Frame, s: Side) {
+  const m = f.basin!.teams[s].muster!, campaign = !!f.basin!.journey?.memory
+  // The worker publishes a frame before the first tick opens the levy clock.
+  const wait = m.opened ? musterDue(m, f.tick, campaign) : campLevy(campaign).period / 60
+  return seconds(wait)
+}
+
 // Preserve both receipts when the two clocks coincide. A split wave may
 // send some replacements to a forward flag. Only count local ones at home.
 export function homeArrivals(f: Frame, s: Side) {
@@ -51,18 +71,19 @@ export function growthStatus(f: Frame, s: Side) {
   const team = f.basin!.teams[s],
     m = team.muster!,
     q = team.supply
+  if (townRecruitment(f.basin!, s))
+    return { message: recruitmentHint(f, s), blocked: false, arrived: false }
   const first = recent(f.tick, m.at),
     paid = recent(f.tick, q.at)
   const blocked = (first && !m.sent) || (paid && !q.sent)
   const full = f.count[s] >= team.cap
-  const separate = !s && !!f.basin?.journey?.realms
-  const canGrow = m.entered < rosterLimit(team.era, m, separate)
+  const canGrow = m.entered < rosterLimit(team.era, m)
   const held = m.blocked === 'limit' ? say('At cap', '达到上限') : say('New held', '扩军受阻')
   const newText = first
     ? m.sent
       ? say('New +', '扩军 +') + m.sent
       : held
-    : canGrow && !full && say('New ', '扩军 ') + seconds(musterDue(m, f.tick, !!f.basin?.journey?.memory))
+    : canGrow && !full && (recruitmentHint(f, s) || say('New ', '扩军 ') + nextArrival(f, s))
   const waveText = paid
     ? q.sent
       ? say('Wave +', '补员 +') + q.sent
@@ -72,7 +93,7 @@ export function growthStatus(f: Frame, s: Side) {
   const fallback =
     f.count[s] > team.cap
       ? say('Over cap', '超过上限')
-      : m.entered === rosterLimit(3, m, separate)
+      : m.entered === rosterLimit(3, m)
         ? say('Growth complete', '扩军完毕')
         : canGrow
           ? say('At cap', '达到上限')

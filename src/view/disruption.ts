@@ -1,9 +1,9 @@
 import { t } from '../i18n'
 import { producerImpact, type RaidReceipt } from '../game/disruption'
 import { FULL_RECRUIT, waveMax } from '../game/economy'
-import { serviceDelay } from '../game/map'
+import { serviceDelay, townRecruitment } from '../game/map'
 import { reserveSize, type Frame, type Side } from '../game/model'
-import { join, lossText, perMinute, say, siteName } from './insight'
+import { capChange, join, lossText, perMinute, say, siteName } from './insight'
 
 const seconds = (ticks: number) => Math.max(0, Math.ceil(ticks / 60)) + t('sec')
 const change = ([from, to]: [number, number]) => from + '→' + to
@@ -17,7 +17,7 @@ export function impactText(f: Frame, post: number) {
   const s = p.owner,
     q = v.teams[s],
     x = producerImpact(v, f.size, f.reserves[s], post)
-  if (!x) return ''
+  if (!x || (townRecruitment(v,s) && (x.kind === 'training' || x.kind === 'yard'))) return ''
   if (x.backup) return say('Backup online', '备用设施仍运作')
   const next =
     x.paid && x.paidAt
@@ -37,6 +37,7 @@ export function impactText(f: Frame, post: number) {
   if (x.rate)
     return join(
       say('Recruitment ', '征募 ') + change(x.rate) + perMinute(),
+      !!x.cap && capChange(...x.cap),
       f.reserves[s] >= reserveSize(f.size) && say('Store full', '预备兵已满'),
       next,
     )
@@ -78,14 +79,21 @@ export function raidText(f: Frame, defender: Side, raid?: RaidReceipt) {
   const v = f.basin,
     r = raid ?? v?.teams[defender].raids?.[0]
   if (!v || !r) return ''
-  const raidBy = t(defender ? 'blue' : 'red') + (r.squad ? ' ' + r.squad : '') + say(' raid', '突袭')
+  // Both human rulers occupy side zero. Identify the attacking captain
+  // from the defender's seat instead of calling the other player the AI.
+  const realms = !defender && v.journey?.realms
+  const attacker = realms && realms.mode === 'war' && (r.source === 0 || r.razedBy === 0)
+    ? (realms.captain === 0 ? '2P' : '1P')
+    : t(defender ? 'blue' : 'red')
+  const raidBy = attacker + (r.squad ? ' ' + r.squad : '') + say(' raid', '突袭')
   const source =
     r.source === -1
       ? (r.creature ? t(r.creature) : say('World', '灾害')) + (r.razedAt !== undefined ? ' → ' + raidBy : '')
       : raidBy
   const duration = seconds((r.ended ?? f.tick) - r.at)
   const shortfall = (r.missed ?? 0) / FULL_RECRUIT
-  const effect =
+  const local = townRecruitment(v,defender)
+  const effect = local ? '' :
     r.kind === 'training'
       ? shortfall > 0
         ? say('Recruitment shortfall ', '少征募 ') + (shortfall < 0.01 ? '<0.01' : +shortfall.toFixed(2))
@@ -106,7 +114,7 @@ export function raidText(f: Frame, defender: Side, raid?: RaidReceipt) {
     say('Offline ', '停用 ') + duration,
     effect,
     recovery(f, r),
-    (r.kind === 'training' || r.kind === 'yard') &&
+    !local && (r.kind === 'training' || r.kind === 'yard') &&
       Number.isFinite(beat) &&
       say('Next wave ', '下波 ') + seconds(beat - f.tick),
   )

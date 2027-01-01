@@ -290,23 +290,33 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       <div class="go">${invite ? `<p class="status" role="status">${invite}</p>` : ''}${go}</div>
     </div>`, 'home', 'lobby coop-lobby')
   }
+  const tips = soloGrowth
+    ? `<p class="relic-hint">${say('WASD Move · Click Attack · F Interact · B Towns','WASD 移动 · 点击攻击 · F 互动 · B 城镇')}</p>`
+    : s.size
+      ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>`
+      : ''
+  const roomBattle = !s.solo && s.size > 0
+  const art = `<span class="arena-art">${s.size ? thumbnail('capital', 1, 2) : miniFigure('sword', 1, false, 0, true)}</span>`
+  const title = soloGrowth ? t('playtest') : join(t(s.size ? 'armyName' : 'duelName'), t('arena'))
+  const objective = t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')
+  const brief = roomBattle
+    ? `<details class="battle-tips"><summary class="brief">${art}
+        <span><b>${title}</b><small>${objective}</small></span>
+      </summary>${tips}</details>`
+    : `<div class="brief">${art}<div><b>${title}</b><p>${objective}</p>
+        ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div></div>`
   return panel(
     s.solo ? 'solo' : 'private',
     `<div class="room-side">${s.solo ? campaign : seatInfo}
-      <div class="brief"><span class="arena-art">${s.size ? thumbnail('capital', 1, 2) : miniFigure('sword', 1, false, 0, true)}</span>
-        <div><b>${soloGrowth ? t('playtest') : join(t(s.size ? 'armyName' : 'duelName'), t('arena'))}</b>
-        <p>${t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
-        ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
-      </div>
+      ${brief}
       <div class="setup-size">${controls}${soloGrowth ? `<p class="supply-rule growth-rule">${say('Choose an event to start with an army.','指定首个事件，可率军开局。')}</p>` : s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${soloGrowth ? `<p class="relic-hint">${say('WASD Move · Click Attack · F Interact · B Towns','WASD 移动 · 点击攻击 · F 互动 · B 城镇')}</p>` :
-        s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
+      ${roomBattle ? '' : tips}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
       ${go}</div></div>${s.size ? fieldPlan(s) : ''}`,
     'home',
-    s.size ? 'lobby basin-lobby' : 'lobby',
+    roomBattle ? 'lobby basin-lobby battle-room' : s.size ? 'lobby basin-lobby' : 'lobby',
   )
 }
 

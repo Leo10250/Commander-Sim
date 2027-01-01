@@ -402,6 +402,8 @@ export type MajorAction = typeof MAJOR_ACTIONS[number]
 export type Evacuation = { start: number; clear?: number }
 export type Rescue = {
   side: Side
+  /** The original recipient when two independent kingdoms share side zero. */
+  captain?: Side
   at: number
   riders: number[]
   nearby: number

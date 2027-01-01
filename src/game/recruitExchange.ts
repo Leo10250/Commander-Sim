@@ -45,10 +45,14 @@ export function recruitReplacements(b:Basin,role:Specialist):RecruitReplacement[
   const g=b.game,j=b.journey!,h=g.heroes[0],t=b.teams[0]
   if(b.realms?b.realms.canRecruit:t.muster!.entered<rosterLimit(t.era,t.muster))return
   if(j.pass?.expedition||j.sky.held(h)||j.war.held(h))return
+  // Protect the current leader between half-second tallies without
+  // publishing a new honor while building a player's offer.
+  const pendingCaptain=b.honoree(0)?.slot
   const ready=b.units(0).filter(u=>{
     if(u.side||g.partner&&u.captain!==g.seatId||!u.serial||!ordinary.includes(u.kind)||
        u.hp!==TYPES[u.kind].hp||seniority(u)||dist2(h,u)>420**2)return false
-    if(u.slot===h.slot||u.slot===g.partner?.slot||u.slot===t.captain||u.slot===j.legion.view?.captain||
+    if(u.slot===h.slot||u.slot===g.partner?.slot||u.slot===t.captain||u.slot===pendingCaptain||
+       u.slot===j.legion.view?.captain||
        b.companion(u)||j.guilds.member(u)||j.relics.tracksSoldier(u.serial))return false
     const order=j.banners?.tactics.directive(u)
     if(u.group||u.captive||reserved(b,u)||j.banners?.posted(u)||order&&order!=='follow'||

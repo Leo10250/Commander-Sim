@@ -7,6 +7,8 @@
  --line-metal:#405a70;
  --cardinal:#ff997c;
  --inset-panel:linear-gradient(160deg,#192f43,#102339 60%,#0e1d30);
+ /* The garrison and its alarm can each add rows to the live order strip. */
+ --orders-clearance:calc(var(--orders-height, 0px) + 2 * var(--gap));
 }
 #office,#build-launch {
   position:absolute;
@@ -38,7 +40,7 @@
   --work-border: #66869b;
   top:var(--gap);
   width:clamp(345px,30vw,446px);
-  max-height:calc(100dvh - var(--gap) - 122px);
+  max-height:calc(100dvh - var(--gap) - max(122px, var(--orders-clearance)));
   display:flex;
   flex-direction:column;
   gap:var(--office-gap);
@@ -293,7 +295,7 @@
 #office .sail-route i{width:5em;height:3.2em}
 
 @media (min-height:801px) and (min-width:1152px) {
-  #hud.basin-hud #office { --office-gap:6px;--card-size:5.8em;padding:10px;max-height:calc(100dvh - var(--gap) - 144px) }
+  #hud.basin-hud #office { --office-gap:6px;--card-size:5.8em;padding:10px;max-height:calc(100dvh - var(--gap) - max(144px, var(--orders-clearance))) }
   #office .work-sites [data-art] { height:2.4em }
   #office .work-rows [data-art] { height:3em;width:4em }
   #office .work-insight { padding:.6em .7em;gap:4px }
@@ -304,7 +306,10 @@
     --office-gap:3px;
     padding:4px;
     width:var(--compact-panel);
-    max-height:calc(100dvh - var(--gap) - var(--compact-floor));
+    max-height:calc(100dvh - var(--gap) - max(var(--compact-floor), var(--orders-clearance)));
+    /* A second alert or another wrapped label can leave less room than
+       the fixed buttons require, even with the lists at minimum height. */
+    overflow:auto;
     font-size:14px;
   }
   #office header { gap:3px }
@@ -318,7 +323,7 @@
   #office[data-mode=normal] .work-site :is(.hearth,.alarm) {display:block}
   #office .work-tabs:has(.explore) button {padding-inline:0}
   #office[data-section=explore] .work-rows button {grid-template-columns:2em minmax(0,1fr);padding:.14em;gap:2px}
-  #office .work-bottom { flex-shrink:1;min-height:128px }
+  #office .work-bottom { flex-shrink:1;min-height:104px }
   #office .work-rows [data-art] { height:1.7em }
   #office .work-insight { padding:.26em .42em }
 }
@@ -340,7 +345,7 @@
   #office .work-site:not(:has(.alarm,.hearth)) { max-height:42px }
   #office .work-banner:not(:has(button)) { display:none }
   #office .work-rows [data-art] { display:none }
-  #office .work-bottom { min-height:102px }
+  #office .work-bottom { min-height:74px }
   #office .work-insight { padding:0 4px;line-height:1.1;gap:1px }
   #office .work-rows button { min-height:44px }
   #office .work-links button { padding-inline:4px }
@@ -349,4 +354,52 @@
 }
 @media (max-height:540px) {
   #hud.basin-hud #office { --office-gap:1px;padding-block:3px }
+}
+
+/* Phones have no laptop panel or order-strip sizing. Use the safe HUD. */
+@media (max-width:739px) {
+  #app { --office-width:300px }
+  #hud.basin-hud:not(.campaign) #office {
+    width:min(var(--office-width),calc(100% - 2 * var(--gap)));
+    max-height:calc(100% - 2 * var(--gap));
+  }
+}
+
+/* The home alarm shares the left column with repairs. Keep the selected
+   row, the actions and the footer visible while the description scrolls. */
+@media (max-height:840px) {
+  #hud.basin-hud:has(.rally-alarm:not([hidden])) #office {
+    --office-gap:2px;
+    padding:4px;
+  }
+  #hud:has(.rally-alarm:not([hidden])) #office .work-sites [data-art] { display:none }
+  #hud:has(.rally-alarm:not([hidden])) #office .work-bottom { flex-shrink:1; min-height:90px }
+  #hud:has(.rally-alarm:not([hidden])) #office .work-insight { padding:.2em .4em }
+}
+
+/* On short laptop windows an attack adds two rows to the guard panel.
+   Keep the warning, all actions and the selected project available. */
+@media (min-width:740px) and (max-height:690px) {
+  #hud.basin-hud:not(.campaign):has(.rally-alarm:not([hidden])) #office {
+    --office-gap:1px;
+    padding-block:3px;
+  }
+  #hud:has(.rally-alarm:not([hidden])) #office :is(footer,.work-banner:not(:has(button))) { display:none }
+  #hud:has(.rally-alarm:not([hidden])) #office .work-bottom { min-height:78px }
+}
+@media (min-width:740px) and (max-height:639px) and (pointer:fine) {
+  #app #hud.basin-hud.constructing:not(.campaign):has(.rally-alarm:not([hidden])) {
+    & .orders .garrison { gap:2px; padding-bottom:2px }
+    & .orders .garrison button { min-height:30px }
+    & .orders .rally-alarm { gap:2px; padding:3px }
+    & .orders > button :is(.ico,.bowmark) { display:none }
+    & #office :is(header,.work-tabs,.work-site) button { min-height:30px }
+    & #office .work-site { gap:2px }
+    & #office :is(.work-site,.work-count,.work-links) button { padding-inline:2px }
+    & #office header .work-count button { white-space:nowrap }
+    & #office .work-policies button { min-height:36px; gap:0; padding-block:1px }
+    & #office .work-bottom { min-height:70px }
+    & #office .work-insight { padding-block:0 }
+    & #office .work-rows { min-height:46px }
+  }
 }

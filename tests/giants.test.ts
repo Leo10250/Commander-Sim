@@ -24,6 +24,7 @@ test('giants seize the crossing, resist interrupts and sweep both banks, then ex
     const u = b.units(s)[0]
     Object.assign(u, { x: m.x - sign(s) * 50, y: m.y, stun: 5 })
     b.wild.damage(m, 10, s, true, true)
+    assert.equal(m.max - m.hp, 6)
     assert.equal(b.fight.locked(m), true)
   }
   tick(118)
@@ -32,10 +33,27 @@ test('giants seize the crossing, resist interrupts and sweep both banks, then ex
     assert.ok(b.units(s)[0].hp)
   }
   for (const f of packSeats(game).map(unpack)) {
-    const mobs = f.basin!.creatures
-    for (const m of mobs) assert.ok(m.openUntil! > f.tick && m.openUntil! <= f.tick + GIANT_OPEN_TICKS)
+    // Other patrols can enter the map while the giants wind up.
+    for (const giant of giants) {
+      const m = f.basin!.creatures.find((mob) => mob.id === giant.id)
+      assert.ok(m && m.kind === 'colossus')
+      assert.equal(m.openUntil, giant.openUntil)
+      assert.ok(m.openUntil! > f.tick && m.openUntil! <= f.tick + GIANT_OPEN_TICKS)
+    }
     assert.ok(f.basin!.sites[2].contested)
   }
+  // The opening changes damage, then the stone armor returns.
+  const checkDamage = (expected: number) => {
+    for (const s of SIDES) {
+      const m = giants[s]
+      const hp = m.hp
+      b.wild.damage(m, 10, s, false, true)
+      assert.equal(hp - m.hp, expected)
+    }
+  }
+  checkDamage(18)
+  tick(GIANT_OPEN_TICKS)
+  checkDamage(6)
 })
 
 test('focused damage rewards both contributors on a clear, including across the wire', () => {

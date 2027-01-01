@@ -1,12 +1,17 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import type { Site, TeamView } from './content'
+import type { BasinView, Rescue, Site, TeamView } from './content'
 import { generation, seniority } from './doctrine'
 import { SITE_RADIUS, keyVillage } from './map'
 import { siteYield } from './siteYield'
-import { dist2, type Side } from './model'
+import { dist2, foe, type Side } from './model'
 
 export const riderLimit = (cohort: number) => Math.min(6, Math.ceil(cohort * 0.05))
+
+export function rescuedBy(v: BasinView, s: Side, r: Rescue) {
+  const realms = v.journey?.realms
+  return r.side === s && (s === 1 || !realms || r.captain === realms.captain)
+}
 
 // A wagon's rescue is public and happens only once. Candidates stay private.
 // The recipient survives occupation. Do not use a capture count or rescue
@@ -15,8 +20,13 @@ export class Expeditions {
   private fought = new Uint8Array(10)
   constructor(private b: Basin) {}
 
+  private guardBit(s: Side) {
+    // The guest needs a third bit only when ruling a separate kingdom.
+    return 1 << (!s && this.b.realms && this.b.game.seatId ? 2 : s)
+  }
+
   guardHit(site: number, s: Side) {
-    if (site >= 0 && this.b.sites[site]?.name === 'wagon') this.fought[site] |= 1 << s
+    if (site >= 0 && this.b.sites[site]?.name === 'wagon') this.fought[site] |= this.guardBit(s)
   }
 
   private volunteers(s: Side) {
@@ -68,12 +78,14 @@ export class Expeditions {
       t = this.b.teams[s]
     if (!site.spent || site.rescue || site.owner !== s || (site.name !== 'wagon' && site.name !== 'smithy'))
       return
+    const other = this.b.realms?.team(foe(this.b.game.seatId))
     if (site.name === 'smithy' && (this.b.teams.some(team => team.siteYields?.[i]?.refit) ||
-        this.b.realms?.team(this.b.game.seatId ? 0 : 1).siteYields?.[i]?.refit)) return
+        other?.siteYields?.[i]?.refit)) return
     const eligible = this.volunteers(s)
     const { group, kind, nearby, veteran } = this.select(s, site, eligible)
     for (const u of group) this.b.train(u, kind)
     for (const team of this.b.teams) if (team.candidates) delete team.candidates[i]
+    if (other?.candidates) delete other.candidates[i]
     if (site.name === 'smithy') {
       siteYield(t, i).refit = {
         at: this.b.game.tick,
@@ -84,11 +96,12 @@ export class Expeditions {
     }
     site.rescue = {
       side: s,
+      captain: !s && this.b.realms ? this.b.game.seatId : undefined,
       at: this.b.game.tick,
       riders: group.map((u) => u.serial),
       nearby,
       veteran,
-      fought: !!(this.fought[i] & (1 << s)),
+      fought: !!(this.fought[i] & this.guardBit(s)),
     }
     t.household = 'wagon'
     t.rescues += group.length

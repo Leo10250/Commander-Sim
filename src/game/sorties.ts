@@ -33,7 +33,9 @@ const rhythm:Record<Hybrid,[number,number,number,number]>={
 
 export class Sorties {
   private protection=new WeakMap<WarTarget,number>()
+  // Keep the solo windup in its original campaign save field.
   private concert?:Salvo
+  private pendingHorns?:{q:Salvo;captain:Side;links:number}[]
   private firstPiercing=false
   constructor(private b:Basin,private guilds:Diaspora){}
   private get v(){return this.guilds.view}
@@ -434,17 +436,32 @@ export class Sorties {
     }
     if(leaders.size>=4){
       v.united=this.now
-      this.concert=this.emit(pack[0].kind,'chorus',h,target,59,57,145+leaders.size*6,true)
+      const q=this.emit(pack[0].kind,'chorus',h,target,59,57,145+leaders.size*6,true)
+      // Both captains can sound a horn during the same windup. The shared
+      // view only shows the latest call, even if it just raised a shield.
+      if(this.b.game.partner){
+        this.pendingHorns??=[]
+        this.pendingHorns.push({q,captain:this.b.game.seatId,links:leaders.size})
+      }else this.concert=q
     }
   }
-  advance(){
-    const q=this.concert
-    if(!q||this.now<q.at+q.wind)return
-    this.concert=undefined
-    const victims=this.enemies(q.to,q.r,0)
-    for(const p of victims)this.hit(p,q,90+this.v.links*22,0)
+  private hornImpact(q:Salvo,links:number){
+    for(const p of this.enemies(q.to,q.r,0))this.hit(p,q,90+links*22,0)
     for(const post of this.b.buildings)if(post.hp&&post.owner===1&&dist2(post,q.to)<q.r*q.r)
       this.b.land.hit(post,365,0,q)
     // Leave the dead for medics, bells and hearses to fight over.
+  }
+  advance(){
+    const solo=this.concert
+    if(solo&&this.now>=solo.at+solo.wind){
+      this.concert=undefined
+      this.hornImpact(solo,this.v.links)
+    }
+    while(this.pendingHorns?.length){
+      const {q,captain,links}=this.pendingHorns[0]
+      if(this.now<q.at+q.wind)return
+      this.pendingHorns.shift()
+      this.b.game.asCaptain(captain,()=>this.hornImpact(q,links))
+    }
   }
 }

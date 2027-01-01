@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { landingTarget } from '../src/game/ferry'
-import { FIELD, type Vec } from '../src/game/model'
+import { configureWorld, PIERS } from '../src/game/atlas'
+import type { Battle } from '../src/game/battle'
+import { FIELD, homeBank, type Side, type Vec } from '../src/game/model'
 import { fight, fixture, observe, pair, shot, stage, state } from './players'
 
 const map = (p: Page) => p.locator('#overview')
+const openMap = (p: Page) => p.locator('#open-map')
 const act = (p: Page, name: string) => p.locator('[data-atlas="' + name + '"]')
 async function target(p: Page, point: Vec) {
   const canvas = map(p).locator('canvas')
@@ -13,11 +15,27 @@ async function target(p: Page, point: Vec) {
   })
 }
 
-async function fit(p: Page) {
+async function fit(p: Page, layout: 'desktop' | 'compact' = 'desktop') {
+  const chart = map(p)
+  // The compact map scrolls from the canvas to the order, with a sticky header.
+  const height = await chart.evaluate((el) => el.scrollHeight)
+  if (layout === 'compact') {
+    await expect(chart.locator('.chart-peek')).toBeHidden()
+    await expect(p.locator('#field')).toBeHidden()
+    await act(p, 'close').hover()
+    await p.mouse.wheel(0, -height)
+    await expect.poll(() => chart.evaluate((el) => el.scrollTop)).toBe(0)
+  }
+  await expect(chart.locator('canvas')).toBeInViewport({ ratio: 1 })
+  if (layout === 'compact') {
+    await p.mouse.wheel(0, height)
+    await expect.poll(() => chart.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await expect(act(p, 'close')).toBeInViewport({ ratio: 1 })
+  }
   await expect(act(p, 'send')).toBeInViewport({ ratio: 1 })
-  await expect(map(p).locator('canvas')).toBeInViewport({ ratio: 1 })
-  const errors = await map(p).evaluate((el) => {
+  const errors = await chart.evaluate((el, layout) => {
     const issues: string[] = []
+    if (el.scrollWidth > el.clientWidth + 1) issues.push('Map overflows horizontally')
     for (const node of el.querySelectorAll<HTMLElement>(
       'button, .chart-head, .chart-order, .chart-field, .chart-board, .chart-key, .chart-side, .chart-nav, .chart-squads, .chart-commit, .chart-route, .chart-manpower',
     )) {
@@ -35,6 +53,7 @@ async function fit(p: Page) {
             node.clientHeight,
         )
     }
+    if (layout === 'compact') return issues
     const a = el.querySelector('.chart-peek')!.getBoundingClientRect(),
       b = document.querySelector('#field')!.getBoundingClientRect()
     if (
@@ -43,7 +62,7 @@ async function fit(p: Page) {
     )
       issues.push('Inset camera missed the fighter')
     return issues
-  })
+  }, layout)
   expect(errors).toEqual([])
 }
 
@@ -67,7 +86,8 @@ test('M accepts live combat, disarms held commands, redirects and recalls with o
   const { h, g } = await pair(browser, 100)
   try {
     await observe(h)
-    await fixture(h, scene)
+    // The captain keeps the neutral outpost in view for the redirect.
+    await fixture(h, scene + `h.x=b.sites[4].x-360;h.y=b.sites[4].y`, 351)
     await fight(h, g)
     const groups = async () => (await state(h)).basin!.teams[0].squads
     const at = (await state(h)).basin!.sites
@@ -84,7 +104,8 @@ test('M accepts live combat, disarms held commands, redirects and recalls with o
     await h.keyboard.press('ArrowDown')
     await target(h, at[0])
     await expect(map(h).locator('.chart-mission')).toContainText('Defend')
-    await expect(map(h).locator('.chart-manpower')).toContainText('85')
+    // A quarter of the 100 soldiers stay home. The order takes 15% of the other 75.
+    await expect(map(h).locator('.chart-manpower')).toHaveText('11 leaving · 64 at main force · 11 ground')
     const x = (await state(h)).heroes[0].x
     await h.keyboard.down('d')
     await h.keyboard.press('Space')
@@ -96,7 +117,7 @@ test('M accepts live combat, disarms held commands, redirects and recalls with o
     await fit(h)
     await h.keyboard.press('Enter')
     await expect(map(h)).toBeHidden()
-    await expect.poll(async () => (await groups())[0]?.site).toBe(0)
+    await expect.poll(async () => (await groups())[0]).toMatchObject({ site: 0, start: 11 })
     await h.keyboard.down('f')
     await h.keyboard.press('m')
     await h.keyboard.up('f')
@@ -105,25 +126,28 @@ test('M accepts live combat, disarms held commands, redirects and recalls with o
     await target(h, at[4])
     await expect(act(h, 'send')).toContainText('Redirect')
     await h.keyboard.press('Enter')
+    await expect(map(h)).toBeHidden()
     await expect.poll(async () => (await groups())[0]?.site).toBe(4)
-    await act(h, 'open').click()
+    await openMap(h).click()
     await h.keyboard.press('1')
     await act(h, 'add').click()
-    await expect(act(h, 'send')).toContainText('Add ')
+    await expect(act(h, 'send')).toContainText('Add 10 troops')
     await act(h, 'send').click()
-    await expect.poll(async () => (await groups())[0]?.start ?? 0).toBeGreaterThan(15)
+    await expect(map(h)).toBeHidden()
+    await expect.poll(async () => (await groups())[0]?.start).toBe(21)
     await h.keyboard.press('m')
     await h.keyboard.press('1')
     await act(h, 'recall').click()
     await expect(act(h, 'send')).toContainText('Recall')
     await act(h, 'send').click()
-    await expect.poll(async () => (await groups())[0]?.mission ?? 'return').toBe('return')
-    await act(g, 'open').click()
+    await expect(map(h)).toBeHidden()
+    await expect.poll(async () => (await groups())[0]?.mission).toBe('return')
+    await openMap(g).click()
     await g.keyboard.press('g')
     await g.keyboard.press('ArrowRight')
     await g.keyboard.press('Escape')
     await expect(map(g)).toBeHidden()
-    await expect(act(g, 'open')).toBeFocused()
+    await expect(openMap(g)).toBeFocused()
     await g.keyboard.press('m')
     await g.evaluate(() => window.dispatchEvent(new Event('blur')))
     await expect(map(g)).toBeHidden()
@@ -222,10 +246,12 @@ for (const survive of [true, false])
           h,
           scene +
             `
+      b.sites[3].owner=0
       // 43 damage at the center. The two rows differ only in initial health.
       h.hp=${survive ? 54 : 40}
       b.fight.warn('shell',1,{x:h.x+200,y:h.y},h,48,4,18)
     `,
+          351,
         )
         await fight(h, g)
         await h.keyboard.press('m')
@@ -255,44 +281,80 @@ for (const survive of [true, false])
     },
   )
 
+function ferryScene(game: Battle, side: Side, pier: Vec, migration: boolean) {
+  const b = game.basin!
+  b.creatures = []
+  b.sites[3].owner = side
+  if (migration) b.wild.schedule('migration', 9, 1)
+  for (const s of [0, 1] as const) {
+    const hero = game.heroes[s]
+    b.sites[s].owner = s
+    if (!migration && s !== side) {
+      game.army.command(hero, 'hold', game.tick)
+      continue
+    }
+    // A migration lasts until defeated. Hold both approaches with archers
+    // while the captains review the warning out of combat.
+    const front = b.event?.points[s]
+    const at = front ? { x: front.x + (s ? -62 : 62), y: front.y - 80 } : pier
+    Object.assign(hero, at)
+    game.army.command(hero, 'hold', game.tick)
+    for (const [i, u] of b.units(s).filter((u) => u.hp && !u.guard).entries()) {
+      if (migration) b.train(u, 'archer')
+      u.x = at.x + (i % 9 - 4) * 16
+      u.y = at.y + (Math.floor(i / 9) - 4) * 16
+    }
+    const flag = b.sites[s === side ? 3 : s]
+    hero.x = flag.x
+    hero.y = flag.y
+  }
+  // Only a live sighting authorizes a ferry raid. Eight of the 75 mobile
+  // troops watch the far yard in slot 3, leaving 67 for the 15% detachment.
+  const yard = b.buildings.find((p) => p.owner !== side && p.kind === 'yard')!
+  const watch = { x: yard.x + (side ? 180 : -180), y: yard.y + 180 }
+  b.command(game.heroes[side], { ...game.inputs[side], dispatch: { ...watch, share: 10, slot: 3 } }, 0)
+  for (const [i, u] of b.units(side).filter((u) => u.group === 3).entries()) {
+    u.x = watch.x + i * 12
+    u.y = watch.y
+  }
+}
+
+async function ferry(h: Page, g: Page, side: Side, migration = false) {
+  // Opposite home banks with quiet piers away from roaming guards.
+  const seed = 118
+  configureWorld(seed)
+  const pier = PIERS[homeBank(side)]
+  await observe(h)
+  await fixture(h, `(${ferryScene.toString()})(battle, ${side}, ${JSON.stringify(pier)}, ${migration})`, seed)
+  await fight(h, g)
+  return pier
+}
+
 test('compact warning, route conflict, end of event and guest history survive reconnect', async ({
   browser,
 }) => {
   const { h, g } = await pair(browser, 100)
   try {
-    await observe(h)
-    await fixture(
-      h,
-      scene +
-        `
-      b.wild.schedule('migration',9,1)
-      b.sites[3].owner=0
-      for(const [i,u] of b.units(0).entries()){
-        u.x=1240+(i%10-5)*14;u.y=1550+(Math.floor(i/10)-5)*14
-      }
-      h.x=1240;h.y=1550;battle.army.command(h,'hold',battle.tick)
-      // Exercise real warning and resolution. Shorten only the active time.
-      b.event.duration=3
-    `,
-    )
-    await fight(h, g)
+    await ferry(h, g, 0, true)
     await h.setViewportSize({ width: 768, height: 480 })
     await h.keyboard.press('m')
     await act(h, 'pier').click()
     await expect(map(h).locator('.chart-way')).toContainText('may arrive first')
     await act(h, 'ferry').click()
     await act(h, 'more').click()
-    await fit(h)
+    await fit(h, 'compact')
     await shot(h, 'm-warning-en')
     await act(h, 'hazard').click()
     await expect(map(h).locator('.chart-warning')).toContainText('South')
-    await expect(map(h).locator('.chart-warning')).toContainText('dive circles')
+    await expect(map(h).locator('.chart-warning')).toContainText('Slay the dragons · Dodge their dives')
     await h.keyboard.press('Escape')
     await g.keyboard.press('m')
     await expect(act(g, 'hazard')).toContainText('巨龙迁徙')
     await act(g, 'hazard').click()
     await expect(map(g).locator('.chart-warning')).toContainText('东')
+    await expect.poll(async () => (await state(h)).basin!.event?.active).toBe(true)
     await expect(map(g).locator('.chart-recent')).toContainText('巨龙迁徙结束')
+    await expect(act(g, 'hazard')).toBeHidden()
     await g.reload()
     await stage(g, 'game')
     await g.keyboard.press('z')
@@ -308,27 +370,15 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
 }) => {
   const { h, g } = await pair(browser, 100)
   try {
-    await observe(h)
-    await fixture(
-      h,
-      scene +
-        `
-      b.sites[3].owner=1
-      g.x=2080;g.y=1550
-      battle.army.command(g,'hold',battle.tick)
-      for(const [i,u] of b.units(1).entries()){
-        u.x=2080+(i%10-5)*14;u.y=1550+(Math.floor(i/10)-5)*14
-      }
-    `,
-    )
-    await fight(h, g)
+    await ferry(h, g, 1)
     const team = async () => (await state(h)).basin!.teams[1]
-    await act(g, 'open').click()
+    await openMap(g).click()
     await act(g, 'pier').click()
     await expect(act(g, 'ferry')).toBeVisible()
     await expect(act(g, 'walk')).toHaveAttribute('aria-pressed', 'true')
     await expect(map(g).locator('.chart-effect')).toContainText('15→10')
-    const party = await map(g).locator('.chart-manpower').innerText()
+    const party = '出发 10 人 · 主力剩 57 人 · 地面兵 10'
+    await expect(map(g).locator('.chart-manpower')).toHaveText(party)
     await act(g, 'ferry').click()
     await expect(act(g, 'ferry')).toHaveAttribute('aria-pressed', 'true')
     await expect(map(g).locator('.chart-manpower')).toHaveText(party)
@@ -340,19 +390,20 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await g.setViewportSize({ width: 768, height: 480 })
     await expect(map(g).locator('.chart-squads')).toBeVisible()
     await shot(g, 'm-small-zh')
-    await fit(g)
+    await fit(g, 'compact')
     await act(g, 'send').click()
     await expect.poll(async () => (await team()).sailing).toBe(1)
     await expect(map(g)).toBeHidden()
     await expect.poll(async () => (await team()).ferry).toBeGreaterThan(0)
     const booked = (await team()).squads[0]!
-    expect(booked.start).toBe(15)
-    // Observe on the opposite seat. Only the issuing side sees the chosen
-    // producer during boarding, then the raid is public after landing.
+    expect(booked).toMatchObject({ mission: 'guard', start: 10 })
+    await expect(g.locator('#groups [data-squad="1"]')).toHaveAttribute('aria-label', /集结场/)
+    // The host snapshot omits the guest's chosen producer during boarding.
+    // After landing the squad order identifies the exact yard.
     expect(booked.landingTarget).toBeUndefined()
     expect(booked.landingSerial).toBeUndefined()
     const v = (await state(h)).basin!
-    const expected = landingTarget(v, 1, 1)
+    const expected = v.buildings.findIndex((p) => p.owner === 0 && p.kind === 'yard')
     expect(expected).toBeGreaterThanOrEqual(0)
     await g.reload()
     await stage(g, 'game')
@@ -364,6 +415,7 @@ test('M compares the same raid and restores a real crossing on a Chinese guest r
     await g.keyboard.press('m')
     await g.keyboard.press('1')
     await expect(act(g, 'send')).toBeDisabled()
+    await expect(map(g).locator('.chart-mission')).toContainText('集结场')
     await shot(g, 'm-landed-zh')
   } finally {
     await Promise.all([g.close(), h.close()])
@@ -375,33 +427,20 @@ test('the ferry shortcut reuses a pier guard and preserves its approved group wh
 }) => {
   const { h, g } = await pair(browser, 100)
   try {
-    await observe(h)
-    await fixture(
-      h,
-      scene +
-        `
-      b.sites[3].owner=0
-      h.x=1180;h.y=1470
-      battle.army.command(h,'hold',battle.tick)
-      for(const [i,u] of b.units(0).entries()){
-        u.x=1240+(i%10-5)*14;u.y=1550+(Math.floor(i/10)-5)*14
-      }
-    `,
-    )
-    await fight(h, g)
+    const pier = await ferry(h, g, 0)
     const mine = async () => (await state(h)).basin!.teams[0]
     await h.keyboard.press('m')
     await h.keyboard.press('2')
-    await target(h, { x: 1240, y: 1550 })
+    await target(h, pier)
     await expect(map(h).locator('#destination')).toHaveText('West pier')
     await h.keyboard.press('ArrowRight')
     await expect(map(h).locator('#destination')).toHaveText('East pier')
     await h.keyboard.press('ArrowLeft')
     await expect(map(h).locator('#destination')).toHaveText('West pier')
     await expect(map(h).locator('.chart-effect')).toContainText('guard here')
-    await expect(act(h, 'send')).toContainText('Send 15')
+    await expect(act(h, 'send')).toContainText('Send 10 troops')
     await h.keyboard.press('Enter')
-    await expect.poll(async () => (await mine()).squads[1]?.mission).toBe('guard')
+    await expect.poll(async () => (await mine()).squads[1]).toMatchObject({ mission: 'guard', start: 10 })
     await expect(map(h)).toBeHidden()
     await h.keyboard.press('m')
     await act(h, 'pier').click()
@@ -415,7 +454,7 @@ test('the ferry shortcut reuses a pier guard and preserves its approved group wh
     await act(h, 'send').click()
     await expect.poll(async () => (await mine()).sailing).toBe(2)
     await expect(map(h)).toBeHidden()
-    expect((await mine()).squads[1]?.start).toBe(15)
+    expect((await mine()).squads[1]?.start).toBe(10)
     expect((await mine()).squads[0]).toBeNull()
   } finally {
     await Promise.all([h.close(), g.close()])
@@ -431,16 +470,20 @@ test('a flag changing hands while M is open cannot redirect a reviewed order', a
       scene +
         `
       const flag=b.sites[4]
+      // Watch the flag without contesting its capture.
+      g.x=flag.x+380;g.y=flag.y
       h.x=flag.x;h.y=flag.y
       battle.army.command(h,'hold',battle.tick)
       for(const [i,u] of b.units(0).entries()){
         u.x=flag.x+(i%10-5)*12;u.y=flag.y+(Math.floor(i/10)-5)*12
       }
     `,
+      351,
     )
     await fight(h, g)
     await g.keyboard.press('m')
     await target(g, (await state(h)).basin!.sites[4])
+    await expect(map(g).locator('.chart-mission')).toContainText('占领')
     await expect(act(g, 'send')).toContainText('派出')
     await expect.poll(async () => (await state(h)).basin!.sites[4].owner).toBe(0)
     await expect(act(g, 'send')).toContainText('查看变更')

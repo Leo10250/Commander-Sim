@@ -4,6 +4,10 @@ import type { Battle } from '../src/game/battle'
 
 const button = (p: Page, key: string) => p.locator('#office [data-office="' + key + '"]').first()
 
+// Each camp, its village and its outpost share a bank on this map.
+// Both crews still have to travel to their remote jobs.
+const seed = 983
+
 // Existing infrastructure at home, village and outpost on both banks.
 // All later input comes from real controls with the simulation clock live.
 function damaged(game: Battle, automatic: boolean) {
@@ -11,6 +15,8 @@ function damaged(game: Battle, automatic: boolean) {
   b.creatures = []
   for (const s of [0, 1] as const) {
     const t = b.teams[s]
+    // Keep automatic tier changes separate from repairing the original posts.
+    b.land.request(s, { site: -1, raised: 0, slot: -1, serial: 0, action: 'upgradeOff' })
     if (t.maintenance.auto && (!automatic || !s))
       b.land.request(s, { site: -1, raised: 0, slot: -1, serial: 0, action: 'repairOff' })
     const e = s ? 0 : 1
@@ -24,8 +30,8 @@ function damaged(game: Battle, automatic: boolean) {
         b.land.add(
           s,
           i,
-          i < 4 ? 'tower' : 'barracks',
-          { x: site.x + (s ? -1 : 1) * (i < 4 ? 94 : -94), y: site.y + 112 },
+          i < 4 ? 'tower' : 'training',
+          { x: site.x + (s ? -1 : 1) * (i < 4 ? 94 : -94), y: site.y + (i < 4 ? 112 : 206) },
           true,
         ),
       )
@@ -46,16 +52,20 @@ for (const auto of [false, true]) {
       const { h, g } = await pair(browser, 100, true)
       try {
         await observe(h)
-        await fixture(h, '(' + damaged.toString() + ')(battle,' + auto + ')')
+        await fixture(h, '(' + damaged.toString() + ')(battle,' + auto + ')', seed)
         await fight(h, g)
         const manual = auto ? g : h,
           sweep = auto ? h : g
         const first = await state(h)
         const team = first.basin!.teams[0]
         expect(team.maintenance.auto).toBe(false)
-        const bounds = (await state(h)).heroes.map((p) => ({ x: p.x, y: p.y }))
+        expect(first.basin!.teams.map((t) => t.supply.active)).toEqual([0, 0])
+        const bounds = first.heroes.map((p) => ({ x: p.x, y: p.y }))
         await sweep.keyboard.press('b')
+        await expect(button(sweep, 'site/-1')).toHaveAttribute('aria-pressed', 'true')
+        await button(sweep, 'all').click()
         await expect(button(sweep, 'all')).toHaveAttribute('aria-pressed', 'true')
+        await expect(button(sweep, 'repairOn')).toHaveAttribute('aria-pressed', 'false')
         await expect(button(sweep, 'sweep')).toContainText('3')
         await shot(sweep, auto ? 'pass-start-en' : 'pass-start-zh')
         await button(sweep, 'sweep').click()
@@ -77,6 +87,7 @@ for (const auto of [false, true]) {
           await h.keyboard.press('f')
           await expect.poll(async () => (await state(h)).basin!.buildings[0].worker).toBeGreaterThanOrEqual(0)
           await h.keyboard.press('b')
+          await button(h, 'all').click()
           for (const slot of [4, 5]) {
             await button(h, 'pick/p' + slot).click()
             await expect(button(h, 'submit')).toBeEnabled()
@@ -113,7 +124,9 @@ for (const auto of [false, true]) {
         const end = await state(h)
         expect(end.basin!.buildings.filter((p) => p.scar)).toHaveLength(6)
         expect(end.basin!.teams.map((t) => t.supply.active)).toEqual([1, 1])
-        expect(end.basin!.buildings.map((p) => p.kind)).toEqual(first.basin!.buildings.map((p) => p.kind))
+        expect(end.basin!.buildings.map((p) => [p.kind, p.serial])).toEqual(
+          first.basin!.buildings.map((p) => [p.kind, p.serial]),
+        )
         console.log(
           'H complete',
           auto,
@@ -124,6 +137,11 @@ for (const auto of [false, true]) {
           [h, g].map(async (p, s) => {
             await p.keyboard.press('b')
             await expect(button(p, 'sweep')).toBeDisabled()
+            const automatic = s === 1 && auto
+            await expect(button(p, automatic ? 'repairOff' : 'repairOn')).toHaveAttribute(
+              'aria-pressed',
+              String(automatic),
+            )
             await shot(p, 'pass-' + (auto ? 'auto' : 'manual') + '-done-' + (s ? 'zh' : 'en'))
           }),
         )
@@ -169,7 +187,7 @@ for (const s of [0, 1] as const)
         enemy = s ? h : g
       try {
         await observe(h)
-        await fixture(h, '(' + raid.toString() + ')(battle,' + !!s + ')')
+        await fixture(h, '(' + raid.toString() + ')(battle,' + !!s + ')', seed)
         await fight(h, g)
         const read = async () => {
           const f = await state(h),
@@ -191,14 +209,13 @@ for (const s of [0, 1] as const)
         await shot(player, 'relief-battle-' + s)
         await expect.poll(async () => (await read()).tick).toBeGreaterThan(90)
         await player.keyboard.up('j')
-        await enemy.keyboard.up('k')
         await player.keyboard.press('q')
         await expect.poll(async () => (await read()).foes, { timeout: 10000 }).toBeLessThan(40)
         // A tower round pushes the intruder 14 units. Keep pressing the
         // attack via real movement, or the structure becomes safe again.
         const closeDistance = async () => {
           const { rival, tower } = await read()
-          return Math.abs(rival.x - tower.x)
+          return Math.hypot(rival.x - tower.x, rival.y - tower.y)
         }
         const advance = async () => {
           if ((await closeDistance()) < 148) return
@@ -212,10 +229,14 @@ for (const s of [0, 1] as const)
         }
         await advance()
         await expect.poll(async () => (await read()).tick).toBeGreaterThan(540)
+        // Drop guard to recover stamina, then shield the second advance.
+        // Staying exposed through both jobs would kill the raiding captain.
+        await enemy.keyboard.up('k')
         await advance()
         await expect
           .poll(async () => (await read()).fort.worker, { timeout: 30000 })
           .toBeGreaterThanOrEqual(0)
+        await enemy.keyboard.down('k')
         await expect(player.locator('#office')).toBeHidden()
         await shot(player, 'relief-crew-' + s)
         await advance()
@@ -225,7 +246,10 @@ for (const s of [0, 1] as const)
         expect(held.tower.worker).toBe(-1)
         expect(held.tower.hp).toBe(initial.tower.hp)
         expect(held.tower.clear).toBeGreaterThan(11)
+        expect(held.rival.slot).toBe(-1)
+        expect(held.rival.hp).toBeGreaterThan(0)
         expect(held.rival.hp).toBeLessThan(initial.rival.hp)
+        expect(await closeDistance()).toBeLessThan(180)
         expect(Math.abs(held.me.x - held.tower.x)).toBeGreaterThan(360)
         await shot(enemy, 'relief-raider-' + e)
         await player.keyboard.press('b')
@@ -233,14 +257,15 @@ for (const s of [0, 1] as const)
         await button(player, 'pick/tower').click()
         await button(player, 'submit').click()
         await button(player, 'replace').click()
-        await button(player, 'pick/range').click()
+        await button(player, 'pick/training').click()
         await button(player, 'submit').click()
         await expect(button(player, 'submit')).toContainText(s ? '确认' : 'Confirm')
         expect((await read()).tower.serial).toBe(held.tower.serial)
         await shot(player, 'relief-confirm-' + s)
         await button(player, 'submit').click()
-        await expect.poll(async () => (await read()).tower.kind).toBe('range')
+        await expect.poll(async () => (await read()).tower.kind).toBe('training')
         const start = await read()
+        await enemy.keyboard.up('k')
         expect(start.tower.serial).not.toBe(held.tower.serial)
         expect(start.tower.worker).toBeGreaterThanOrEqual(0)
         expect(start.tower.progress).toBeLessThan(1)
@@ -249,6 +274,9 @@ for (const s of [0, 1] as const)
         const end = await read()
         expect(end.tower.hp).toBeGreaterThan(0)
         expect(end.tower.worker).toBe(-1)
+        expect(end.tower.hp).toBe(end.tower.max)
+        expect(end.tower.serial).toBe(start.tower.serial)
+        await expect.poll(async () => (await state(h)).basin!.teams[s].supply.active).toBe(1)
         expect(Math.abs(end.me.x - end.tower.x)).toBeGreaterThan(360)
         await shot(enemy, 'relief-end-' + e)
         console.log(

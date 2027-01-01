@@ -1,3 +1,5 @@
+import { campaignSite } from './hosting'
+
 export type SaveInfo = {
   id: string
   savedAt: number
@@ -30,9 +32,19 @@ function valid(info: SaveInfo | undefined): info is SaveInfo {
 }
 
 const table = 'campaign'
+
+// Pages previews share an origin with the main game and its older releases.
+function databaseName() {
+  const page = globalThis.location
+  const root = campaignSite.pagesRoot + 'branches/'
+  if (page?.origin !== campaignSite.pagesOrigin || !page.pathname.startsWith(root)) return 'commander-sim'
+  const branch = /^([^/]+)\/(?:index\.html)?$/.exec(page.pathname.slice(root.length))?.[1]
+  return branch ? 'commander-sim:branch:' + branch : 'commander-sim'
+}
+
 function connect() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('commander-sim', 1)
+    const request = indexedDB.open(databaseName(), 1)
     request.onupgradeneeded = () => request.result.createObjectStore(table)
     request.onerror = () => reject(request.error)
     request.onblocked = () => {

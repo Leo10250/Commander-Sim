@@ -2,16 +2,18 @@ import assert from 'node:assert/strict'
 import { expand } from '../src/game/dense'
 import test from 'node:test'
 import { field } from './fixture'
-import { Button, CAMPS, MID, dist2, neutral, type Summary } from '../src/game/model'
-import { TYPES, isProject, type BasinView } from '../src/game/content'
+import { Button, CAMPS, MID, WAVE_PERIOD, dist2, neutral, type Summary } from '../src/game/model'
+import { MILESTONES, TYPES, isProject, type BasinView } from '../src/game/content'
 import { lineageOptions } from '../src/game/lineage'
-import { choices, economicPoint, eventPoints, FROST, isWater } from '../src/game/map'
+import { choices, economicPoint, eventPoints, FROST, isWater, SAFE_SECONDS, worksOrder } from '../src/game/map'
 import { validBasin } from '../src/game/validate'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
 test('three assignments and the main order stay independent through a round trip and short 1', () => {
   const { game,b,blue,hero,input,tick,left }=field(100)
   input({order:'hold'});tick(2)
+  const guards=left.filter(u=>u.guard)
+  assert.equal(guards.length,25)
   for(const [i,v] of [b.sites[3],b.sites[0],b.sites[2]].entries()){
     input({dispatch:{x:v.x,y:v.y,slot:i+1}})
     tick(2)
@@ -19,8 +21,13 @@ test('three assignments and the main order stay independent through a round trip
     assert.equal(blue.squads[i]?.state,'march')
   }
   const before=left.map(u=>u.group)
-  assert.deepEqual(blue.squads.map(q=>q?.left),[15,13,11])
+  // Each order takes 15% of the remaining field column (75, 64, 54).
+  const sizes=[11,10,8]
+  assert.deepEqual(blue.squads.map(q=>q?.left),sizes)
+  assert.deepEqual([1,2,3].map(id=>before.filter(group=>group===id).length),sizes)
+  assert(guards.every(u=>u.guard && !u.group))
   input({order:'follow'});tick(2)
+  assert.equal(hero.order,'follow')
   assert.deepEqual(left.map(u=>u.group),before)
   const frame=unpack(pack(game))
   assert.deepEqual(frame.armies[0].map(u=>u.group),before)
@@ -28,6 +35,7 @@ test('three assignments and the main order stay independent through a round trip
   input({order:'follow',recallAll:true});tick(2)
   assert(blue.squads.every(q=>q===null))
   assert(!left.some(u=>u.group))
+  assert(guards.every(u=>u.guard))
   assert.equal(cleanInput({...neutral(),dispatch:{slot:4,x:20,y:30}}),null)
   assert.equal(cleanInput({...neutral(),dispatch:true,order:'charge'}),null)
 })
@@ -155,26 +163,54 @@ test('an additional claim is blocked while the first is unfinished, with no free
 })
 
 test('after a Blood Moon, an escort moves an existing wave to an outpost and spends its one use', () => {
-  const { game, b, left, blue, tick, hero } = field()
+  const { game, b, left, blue, red, tick, hero } = field()
   b.creatures = []
   const site = b.sites[4]
   site.owner = 0
-  b.land.add(0, 0, 'barracks', { x: 845, y: 880 }, true)
-  b.wild.schedule('blood', 0)
-  tick(2)
-  b.wild.damage(b.creatures.find((m) => m.kind === 'zombie')!, 5, 0)
-  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
-  tick(120)
-  assert(blue.escort)
-  assert(blue.ward > 0)
-  assert.equal(game.army.reserves[0], 20)
+  // Start the replacement wave before the training camp opens eight extra slots.
   left[0].hp = 0
   game.fallen(left[0])
-  tick(1200)
-  assert.equal(game.army.count(hero), 40)
-  assert.equal(game.army.reserves[0], 19)
+  tick(2)
+  const pad = choices(b, 0).find(p => p.target === -1 && p.action === 'training')
+  assert(pad)
+  const training = b.land.add(0, -1, 'training', pad, true)
+  b.wild.schedule('blood', 0)
+  tick(2)
+  const zombie = b.creatures.find(m => m.kind === 'zombie')!
+  b.wild.damage(zombie, 5, 0)
+  b.wild.damage(zombie, 5, 1)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
+  assert(blue.ward > 0 && red.ward > 0)
+  assert(blue.escort && !red.escort, 'only the side with a working training camp earns an escort')
+  assert.equal(blue.cap, 48)
+  assert.equal(game.army.count(hero), 39)
+  assert.equal(game.army.reserves[0], 20)
+
+  // Half the first six paid arrivals go forward, including the oldest vacancy.
+  tick(WAVE_PERIOD * 60 - game.tick - 2)
+  assert.equal(blue.supply.sent, 0)
+  assert(blue.escort)
+  tick(2)
+  assert.equal(blue.supply.sent, 6)
+  assert.equal(blue.supply.forward, 3)
+  assert.equal(blue.supply.destination, 4)
+  assert.equal(game.army.count(hero), 45)
+  assert.equal(game.army.reserves[0], 14)
   assert(!blue.escort)
-  assert(dist2(left[0], site) < 140 ** 2)
+  assert(left[0].hp && dist2(left[0], site) < 140 ** 2)
+  assert.equal(left.filter(u => u.hp && dist2(u, site) < 140 ** 2).length, 3)
+
+  // The next wave fills the remaining slots at home without a second escort.
+  const waiting = left.filter(u => !u.hp)
+  assert.equal(waiting.length, 3)
+  tick(WAVE_PERIOD * 60)
+  assert.equal(blue.supply.sent, 3)
+  assert.equal(blue.supply.forward, 0)
+  assert.equal(blue.supply.destination, -1)
+  assert.equal(game.army.count(hero), 48)
+  assert.equal(game.army.reserves[0], 11)
+  assert(waiting.every(u => u.hp && dist2(u, training) < 140 ** 2))
 })
 
 test('an archer possession can aim and fire but grants no commander experience or free soldiers', () => {
@@ -230,24 +266,34 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   const { b, game, input, tick, left, hero, blue } = field(100)
   b.creatures = []
   const point = b.sites[4]
-  // Dispatch after the site has actually been explored. The new camps
-  // are too far back for the old 25 second walk from spawn.
-  for (const u of [hero, ...left]) {
-    u.x += point.x - CAMPS[0].x - 720
-    u.y += point.y - CAMPS[0].y
+  // March the field column into sight of the outpost, leaving sentries at home.
+  const offset = { x: point.x - hero.x - 480, y: point.y - hero.y }
+  for (const u of [hero, ...left.filter(u => u.hp && !u.guard)]) {
+    u.x += offset.x
+    u.y += offset.y
   }
   b.survey[0].refresh(b, 0)
+  assert(b.survey[0].live(point))
   input({ dispatch: point })
-  tick(60 * 25)
+  tick(2)
+  assert.equal(blue.squads[0]?.site, 4)
+  assert.equal(blue.squads[0]?.mission, 'capture')
+  tick(60 * 25 - 2)
   assert.equal(point.owner, 0)
+  assert.equal(blue.squads[0]?.mission, 'guard')
   const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
   assert(post)
   assert(!choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
   assert.equal(lineageOptions(blue).length, 0)
   input({ order: 'follow', recallAll:true })
   tick(2)
-  blue.points = 175
+  // Leave both upgrades and the later repair to the commander's F orders.
+  input({ works: worksOrder(b, -1, 'pauseWork') })
+  tick(2)
+  assert(blue.maintenance.paused)
+  blue.points = MILESTONES[1]
   tick(6)
+  assert.equal(blue.era, 1)
   assert(lineageOptions(blue).includes('industry'))
   assert(!choices(b, 0).some((p) => isProject(p.action)))
   // Arrive at the river-facing wall. Use real F inputs and wait for work.
@@ -256,30 +302,34 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   input({ interact: true })
   tick(4)
   assert.equal(post.upgrade, 'fort')
+  assert.equal(left[post.worker]?.duty, post)
   tick(60 * 12)
   assert.equal(post.kind, 'fort')
   assert.equal(b.buildings.filter((p) => p.site === 4 && p.kind === 'wall').length, 2)
+  assert(!choices(b, 0).some(p => p.target === b.buildings.indexOf(post) && p.action === 'castle'))
+  blue.points = MILESTONES[2]
+  tick(6)
+  assert.equal(blue.era, 2)
   Object.assign(hero, { x: post.x - 57, y: post.y })
   input({ interact: true })
   tick(4)
   assert.equal(post.upgrade, 'castle')
+  assert.equal(left[post.worker]?.duty, post)
   tick(60 * 20)
   assert.equal(post.kind, 'castle')
   b.land.hit(post, 500, 1)
   Object.assign(hero, { x: post.x - 68, y: post.y })
   input({ interact: true })
-  tick(60 * 12)
+  tick(2)
+  assert.equal(blue.note, 'unsafe')
+  tick(60 * SAFE_SECONDS - 2)
   assert.equal(post.hp,post.max-500)
   assert.equal(post.worker,-1)
   Object.assign(hero, { x: post.x - 68, y: post.y })
   input({ interact: true })
-  tick(60 * 20)
-  // The formation moved away during the truce. Allow the helper to
-  // actually walk back to the post, then perform the 14 s repair.
-  if(post.work!==undefined) {
-    assert(post.worker>=0 && post.hp===post.max-500)
-    tick(60*8)
-  }
+  tick(2)
+  assert.equal(left[post.worker]?.duty, post)
+  tick(60 * 20 - 2)
   assert.equal(post.hp, post.max)
   // Forward defenses cannot substitute for either outer post at home.
   b.land.hit(b.buildings[0], 9000, 1)

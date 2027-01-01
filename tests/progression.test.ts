@@ -9,6 +9,7 @@ import {
   LANDMARKS,
   MILESTONES,
   PATHS,
+  REWARDS,
   TECHNIQUES,
   TYPES,
   WEAPONS,
@@ -20,7 +21,8 @@ import {
 } from '../src/game/content'
 import { lineageOptions } from '../src/game/lineage'
 import { generation } from '../src/game/doctrine'
-import { activeTechnique, choices, online } from '../src/game/map'
+import { activeTechnique, choices, online, structuresAt, worksOrder } from '../src/game/map'
+import { RANKS } from '../src/game/skillRules'
 import { attackShape } from '../src/game/weapons'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
@@ -32,15 +34,22 @@ test('independent advances, no farming and no simultaneous global upgrade', () =
   b.award(0, 'commanderDown')
   b.award(1, 'defend', 2)
   b.award(1, 'defend', 2)
-  tick((MILESTONES[1] - 35) * 60 - 1)
+  assert.deepEqual([blue.points, red.points], [35, 10])
+  const lead = blue.points - red.points
+  const openingInterval = 3 * 60
+  tick((MILESTONES[1] - blue.points) * openingInterval - 1)
+  assert.equal(blue.points, MILESTONES[1] - 1)
   assert.equal(blue.era, 0)
   tick()
-  assert.deepEqual([blue.points, red.points], [MILESTONES[1], MILESTONES[1] - 25])
+  assert.deepEqual([blue.points, red.points], [MILESTONES[1], MILESTONES[1] - lead])
   assert.deepEqual([blue.era, red.era], [1, 0])
   assert.equal(blue.firstBow, 0)
-  tick(25 * 60)
+  tick(lead * openingInterval - 1)
+  assert.equal(red.points, MILESTONES[1] - 1)
+  assert.equal(red.era, 0)
+  tick()
   assert.equal(red.era, 1)
-  assert.equal(red.first - blue.first, 25 * 60)
+  assert.equal(red.first - blue.first, lead * openingInterval)
   assert(blue.firstBow > blue.first && blue.firstBow < red.first)
   assert.equal(game.army.reserves[0], 20)
   assert.equal(game.army.reserves[1], 20)
@@ -86,17 +95,53 @@ test('Global choice resolves even with every worker busy, with no pad or constru
   assert(left.some(u => generation(u.kind) === 1))
 })
 
+test('a branch reserves a crew in era III and deploys it when a build earns era IV', () => {
+  const { b, blue, left, tick, input } = field(40, {}, 'merchant')
+  // Keep the automatic fort upgrade from earning the last points first.
+  input({ works: worksOrder(b, -1, 'upgradeOff') })
+  blue.points = MILESTONES[3] - REWARDS.build
+  tick(8)
+  input({ lineage: 'industry' })
+  tick(2)
+  input({ lineage: 'modern' })
+  tick(12)
+  assert.equal(blue.era, 2)
+  assert.equal(blue.path, 'modern')
+  assert.deepEqual(lineageOptions(blue), [])
+  assert.equal(blue.major, -1)
+  const crew = left[blue.crew]
+  assert(crew?.hp && !TYPES[crew.kind].major)
+
+  input({ works: worksOrder(b, -1, 'barracks') })
+  tick(2)
+  const [barracks] = structuresAt(b, 0, -1)
+  assert.equal(barracks.kind, 'barracks')
+  assert(barracks.worker >= 0 && barracks.worker !== crew.slot)
+  tick(12 * 60)
+  assert(online(barracks))
+  assert.equal(blue.gain, 'build')
+  assert.equal(blue.points, MILESTONES[3])
+  assert.equal(blue.era, 3)
+  assert.equal(blue.major, crew.slot)
+  assert.equal(crew.kind, 'tank')
+  assert.deepEqual(lineageOptions(blue), ['enchant', 'ferocity'])
+})
+
 for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(path))) {
   test(path + ' with ' + secondary + ' trains one major, one limited secondary, and retains technology through a raid', () => {
     const { game, b, blue, left, tick, input } = field(40, {}, 'merchant')
-    blue.points = 280
+    blue.points = MILESTONES[3]
     tick(8)
+    assert.equal(blue.era, 3)
     assert.equal(blue.primary,null)
+    assert.equal(blue.major, -1)
     const primary = family(path)
     const borrowed = TECHNIQUES[FAMILIES.indexOf(secondary)]
     for(const [index,lineage] of ([primary, path, borrowed] as const).entries()) {
       assert(lineageOptions(blue).includes(lineage))
-      input({lineage})
+      const command = cleanInput({ ...neutral(), lineage })
+      assert(command)
+      input(command)
       tick(2)
       assert.equal(blue.phase,index+1)
       if(index < 2) assert(left.some(u => u.hp && generation(u.kind) === index + 1))
@@ -105,6 +150,7 @@ for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(
     assert.deepEqual(lineageOptions(blue),[])
     assert.equal(activeTechnique(b,0), secondary)
     const structures = b.buildings.filter((v) => v.owner === 0 && online(v))
+    assert(structures.length > 0)
     const count = (keys: readonly string[]) => structures.filter((v) => keys.includes(v.kind)).length
     assert.equal(blue.era, 3)
     assert.equal(blue.phase, 3)
@@ -117,10 +163,13 @@ for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(
     assert.equal(left.filter((u) => u.hp && TYPES[u.kind].major).length, 1)
     for (const building of structures) b.land.hit(building, 4000, 1)
     tick(12)
+    assert(structures.every((building) => !online(building)))
     assert.equal(blue.phase, 3)
     assert.equal(blue.era, 3)
     assert.equal(b.tech[0], 3)
     assert.equal(activeTechnique(b,0), secondary)
+    assert.equal(blue.major, major.slot)
+    assert(major.hp > 0)
     assert.equal(major.kind, majorFor(path))
     assert(!choices(b, 0).some((c) => LANDMARKS.some((key) => c.action === key)))
     assert.equal(game.army.reserves[0], 20)
@@ -189,26 +238,36 @@ test('the opponent can deny a recovery, and a salvaged relic only fires on one r
 })
 
 test('combat experience and horn are personal, no experience on a temporary soldier, rematch resets', () => {
-  const { b, game, blue, red, hero, input, tick } = field()
-  b.earn(hero, 8, 'parry')
-  assert.equal(blue.mastery, 1)
+  const { b, game, blue, red, hero, rival, input, tick } = field()
+  input({ held: Button.block })
+  tick()
+  assert.equal(game.hitHero(hero, rival, 10, 0, 'projectile'), 'parry')
+  assert.equal(blue.renown, 3)
+  assert.equal(blue.mastery, 0)
   assert.equal(blue.parries, 1)
+  assert.equal(blue.horn, 21)
   input({ press: Button.horn })
   tick()
   assert.equal(hero.buff, 0)
-  b.earn(hero, 25)
+  assert.equal(blue.horn, 21)
+  b.earn(hero, RANKS[0] - 3)
+  assert.equal(blue.mastery, 1)
+  assert.equal(blue.horn, 100)
+  b.earn(hero, RANKS[2] - RANKS[0])
   input({ press: Button.horn })
   tick()
   assert.equal(hero.buff, 6)
   assert.equal(blue.horn, 0)
   assert.equal(blue.mastery, 3)
   assert.equal(red.mastery, 0)
+  assert.equal(red.horn, 0)
   assert.equal(blue.points, 0)
   hero.hp = 0
   tick(2)
   assert(hero.slot >= 0)
   b.earn(hero, 20)
-  assert.equal(blue.renown, 33)
+  assert.equal(blue.renown, RANKS[2])
+  assert.equal(blue.horn, 0)
   tick(60 * RETURN_TIME)
   assert.equal(hero.slot, -1)
   assert.equal(hero.hp, HERO_HP)

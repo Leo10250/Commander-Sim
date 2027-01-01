@@ -1,10 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
 import { act, observe, pair, shot, fight, fixture, state } from './players'
 import { type Battle } from '../src/game/battle'
-import { MILESTONES } from '../src/game/content'
-import { type Vec } from '../src/game/model'
-import { layout as perimeter } from '../src/game/rampart'
+import { configureWorld } from '../src/game/atlas'
+import { ECONOMY, MILESTONES } from '../src/game/content'
+import { economicPoint } from '../src/game/map'
+import { CAMPS } from '../src/game/model'
+import { CAMP_BOW_RANGE } from '../src/game/perimeter'
 
+const oppositeBanks = 66
 const windows = [
   [1152, 720],
   [1280, 800],
@@ -22,6 +25,8 @@ const primary = [
   '#advance',
   '#warning',
   '#news',
+  '#fall-notice > div > div',
+  '#fall-notice:not([hidden]) ~ #reward-ticker > div',
   '.fighter',
   '.orders',
   '.mini',
@@ -58,6 +63,13 @@ async function layout(p: Page, id: string) {
           issues.push(name + ' out of view')
         if (el.scrollWidth > el.clientWidth + 3)
           issues.push(name + ' width +' + (el.scrollWidth - el.clientWidth))
+        if (name === '#office') {
+          for (const item of el.querySelectorAll<HTMLElement>('.work-bottom button, footer, .work-feedback')) {
+            const rect = item.getBoundingClientRect()
+            if (rect.height && (rect.top < r.top || rect.bottom > r.bottom || rect.left < r.left || rect.right > r.right))
+              issues.push(name + ' clips ' + (item.dataset.office ?? item.tagName))
+          }
+        }
         // This decision intentionally sits over the battlefield. Continue
         // checking the live controls behind it against one another.
         if (name === '#lineage') {
@@ -146,7 +158,7 @@ test('simultaneous world and personal progression inside a horde, across both zo
   await Promise.all([h.close(), g.close()])
 })
 
-function calamity(game: Battle, pegs: Vec[]) {
+function calamity(game: Battle, underAttack: boolean) {
   const b = game.basin!
   game.tick = 37000
   b.creatures = []
@@ -167,10 +179,12 @@ function calamity(game: Battle, pegs: Vec[]) {
       native: true,
       rally: s,
     })
+    // Keep the home alarm open during the initial compact skill inspection.
+    if (underAttack) t.alarmUntil = game.tick + 480
     Object.assign(h, { x: v.x, y: v.y, hp: 0 })
     game.army.command(h, 'hold', game.tick)
-    b.land.add(s, s, 'training', { x: v.x, y: v.y - 145 }, true)
-    b.land.add(s, s, 'barracks', pegs[s], true)
+    const training = b.land.add(s, s, 'training', { x: v.x, y: v.y - 145 }, true)
+    const barracks = b.land.add(s, s, 'barracks', { x: v.x + (v.x < b.sites[2].x ? -94 : 94), y: v.y + 112 }, true)
     for (const [i, a] of u.entries()) {
       if (a.hp)
         Object.assign(a, { x: v.x + 16 * ((i % 10) - 5), y: v.y + 19 * (Math.floor(i / 10) - 5), wait: 1 })
@@ -181,47 +195,88 @@ function calamity(game: Battle, pegs: Vec[]) {
     major.struckAt = game.tick - 3
     b.cohesion.critical(major)
     game.army.reserves[s] = 0
+    // Only one captain can still take their tank to a safe training camp.
+    b.land.hit(s ? training : barracks, 160, s ? 0 : 1)
   }
 }
 
-test('takeover, wounded major, recovery map and enemy production warning stay visible while building', async ({
-  browser,
-}) => {
-  const { h, g } = await pair(browser, 100)
-  await observe(h)
-  await swap(h, g)
-  await fixture(
-    h,
-    `(${calamity.toString()})(battle,[{x:b.sites[0].x-94,y:b.sites[0].y+112},{x:b.sites[1].x+94,y:b.sites[1].y+112}])
-    for(const s of [0,1]) b.land.hit(b.buildings.find(p=>p.owner===s&&p.kind==='barracks'),160,1-s)
- `,
-  )
-  await fight(h, g)
-  await expect.poll(async () => (await state(h)).heroes.every((q) => q.back > 0)).toBe(true)
-  await expect.poll(async () => (await state(h)).basin!.teams.every((q) => q.signals.critical > 0)).toBe(true)
-  await frames(h, g, 'risk')
-  for (const p of [h, g]) {
-    await p.keyboard.press('b')
-    await office(p, 'tab/build').click()
-    await expect(p.locator('#threatened')).toBeVisible()
-  }
-  await frames(h, g, 'risk-build')
-  for (const p of [h, g]) await p.locator('#threatened').click()
-  await frames(h, g, 'risk-service')
-  for (const p of [h, g]) {
-    await p.keyboard.press('Escape')
-    await p.keyboard.press('z')
-    await expect(p.locator('#supply-info')).toBeVisible()
-  }
-  await frames(h, g, 'risk-supply')
-  for (const p of [h, g]) {
-    await p.keyboard.press('Escape')
-    await p.keyboard.press('i')
-    await expect(p.locator('#skill-info')).toBeVisible()
-  }
-  await frames(h, g, 'risk-skill')
-  await Promise.all([h.close(), g.close()])
-})
+const shortView = { width: 768, height: 480 }
+for (const view of [
+  { label: 'risk', suffix: '' },
+  { label: 'risk-compact', suffix: ' on compact screens', zh: shortView, en: { width: 1024, height: 640 } },
+  { label: 'risk-alternate', suffix: ' with English at 768px and Chinese at 800px', zh: { width: 800, height: 600 }, en: shortView },
+]) {
+  const title = 'takeover, wounded major, recovery map and enemy production warning stay visible while building'
+  test(title + view.suffix, async ({ browser }) => {
+    const { h, g } = await pair(browser, 100)
+    await observe(h)
+    await swap(h, g)
+    const { label, zh, en } = view
+    const compact = !!(zh && en)
+    if (compact) {
+      await h.setViewportSize(zh)
+      await g.setViewportSize(en)
+    }
+    const both = (job: (p: Page, s: number) => Promise<void>) => Promise.all([h, g].map(job))
+    await fixture(h, `(${calamity.toString()})(battle, ${compact})`)
+    await fight(h, g)
+    await expect.poll(async () => (await state(h)).heroes.every((q) => q.back > 0)).toBe(true)
+    await expect.poll(async () => (await state(h)).basin!.teams.every((q) => q.signals.critical > 0)).toBe(true)
+    if (compact) {
+      await both(async (p) => {
+        await p.keyboard.press('i')
+        await expect(p.locator('#skill-info[data-pinned]')).toBeVisible()
+        await expect(p.locator('.rally-alarm')).toBeVisible()
+      })
+      await frames(h, g, label + '-alarm')
+      await both(async (p) => {
+        await expect(p.locator('.rally-alarm [data-guard="fortify"]')).toBeInViewport({ ratio: 1 })
+        await p.keyboard.press('Escape')
+      })
+    }
+    await frames(h, g, label)
+    await both(async (p, s) => {
+      await p.keyboard.press('b')
+      await office(p, 'tab/build').click()
+      await expect(p.locator('#threatened')).toBeVisible()
+      await expect(p.locator('#threatened')).toContainText(s ? 'Training Camp' : '兵营')
+      await expect(p.locator('#news.urgent')).toContainText(s ? 'Critical' : '濒危')
+      await expect(p.locator('#fall-notice [role=timer]:visible, #body-return:visible')).toBeVisible()
+      await expect(p.locator('.mini canvas')).toBeVisible()
+      await expect(p.locator('.guard-count')).toBeVisible()
+    })
+    await frames(h, g, label + '-build')
+    await both(async (p, s) => {
+      await p.locator('#threatened').click()
+      await expect(p.locator('#office[data-section=service] .work-details')).toContainText(s ? 'Training Camp' : '兵营')
+    })
+    await frames(h, g, label + '-service')
+    await both(async (p) => {
+      const insight = p.locator('#office .work-insight')
+      const remaining = () => insight.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+      for (let rest = await remaining(); rest > 1; rest = await remaining()) {
+        await p.keyboard.press('PageDown')
+        expect(await remaining()).toBeLessThan(rest)
+      }
+      await p.keyboard.press('Escape')
+      await p.keyboard.press('z')
+      await expect(p.locator('#supply-info')).toBeVisible()
+    })
+    await frames(h, g, label + '-supply')
+    await both(async (p, s) => {
+      const supply = p.locator('#supply-info')
+      await expect(supply).toContainText(s ? 'Active training camps' : '有效训练营')
+      await supply.press('End')
+      await expect(supply.locator('p:last-child')).toBeInViewport({ ratio: 0.98 })
+      await p.keyboard.press('Escape')
+      await p.keyboard.press('i')
+      await expect(p.locator('#skill-info')).toBeVisible()
+    })
+    await frames(h, g, label + '-skill')
+    await Promise.all([h.close(), g.close()])
+  })
+}
+
 test('both seats inspect and confirm replacement and removal remotely at capacity', async ({ browser }) => {
   const { h, g } = await pair(browser, 100)
   await observe(h)
@@ -243,14 +298,14 @@ test('both seats inspect and confirm replacement and removal remotely at capacit
   await both(async (p, s) => {
     await p.keyboard.press('b')
     await office(p, 'site/' + s).click()
-    await office(p, 'pick/range').click()
+    await office(p, 'pick/training').click()
     await expect(office(p, 'submit')).toBeDisabled()
   })
   await frames(h, g, 'full')
   await both(async (p, s) => {
     await office(p, 'pick/barracks').click()
     await office(p, 'submit').click()
-    await office(p, 'pick/' + (s ? 'removePlot' : 'range')).click()
+    await office(p, 'pick/' + (s ? 'removePlot' : 'training')).click()
     await office(p, 'submit').click()
     await expect(office(p, 'submit')).toContainText(s ? 'Confirm' : '确认')
   })
@@ -261,7 +316,7 @@ test('both seats inspect and confirm replacement and removal remotely at capacit
   await both(async (p) => {
     await office(p, 'submit').click()
   })
-  await expect.poll(read).toEqual(['range'])
+  await expect.poll(read).toEqual(['training'])
   await frames(h, g, 'replaced')
   await Promise.all([h.close(), g.close()])
 })
@@ -272,20 +327,29 @@ test('three gates have distinct compass bearings and maintenance never scrolls i
   const { h, g } = await pair(browser, 40)
   await observe(h)
   await swap(h, g)
-  const gates = [perimeter(-1, 0)!.edges[0], perimeter(-1, 1)!.edges[0]]
+  // Opposite riverbanks give each home a different inward-facing gate.
+  configureWorld(oppositeBanks)
+  const plots = ([0, 1] as const).map((s) =>
+    (['barracks', 'training'] as const).map((kind) => ({
+      kind,
+      point: economicPoint(CAMPS[s], ECONOMY.indexOf(kind), true, s),
+    })),
+  )
   await fixture(
     h,
     `
    b.creatures=[]
    for(const s of [0,1]) {
-     b.land.add(s,-1,'gate',${JSON.stringify(gates)}[s],true)
-     b.land.add(s,-1,'barracks',{x:s?3170:150,y:1250},true)
-     b.land.add(s,-1,'range',{x:s?3070:250,y:1250},true)
+     for (const {kind,point} of ${JSON.stringify(plots)}[s]) b.land.add(s,-1,kind,point,true)
+     b.teams[s].maintenance.improve=false
      b.teams[s].points=130
      b.teams[s].era=1
-     for(const wall of b.buildings) if(wall.owner===s&&wall.kind==='wall')b.land.hit(wall,80,1-s)
    }
+   // Let both kingdoms raise the actual perimeter before damaging it.
+   b.arms.step()
+   for(const wall of b.buildings) if(wall.kind==='wall') b.land.hit(wall,80,1-wall.owner)
  `,
+    oppositeBanks,
   )
   await fight(h, g)
   const both = async (job: (p: Page, s: number) => Promise<void>) => Promise.all([job(h, 0), job(g, 1)])
@@ -370,20 +434,30 @@ test('early home alert lets either seat send a guard without turning or recallin
   const { h, g } = await pair(browser, 100)
   await observe(h)
   await swap(h, g)
+  configureWorld(oppositeBanks)
   await fixture(
     h,
     `
   b.creatures=[]
+  const camps=${JSON.stringify(CAMPS)}
   for(const s of [0,1]){
     const p=battle.heroes[s]
-    p.y=1280
-    p.x=s?2310:1010
+    p.y=b.sites[s].y
+    p.x=b.sites[s].x
     battle.army.command(p,'charge',battle.tick)
-    const invaders=b.units(s).slice(0,12)
-    invaders.forEach((u,i)=>Object.assign(u,{x:(s?650:2670)+i%4*12,y:880+Math.floor(i/4)*14,stun:18}))
-    for(const u of b.units(s).slice(12))if(u.hp)Object.assign(u,{x:p.x+u.slot%12*9,y:p.y+u.slot%7*15})
+    // The yard can see a line of approaching troops beyond the bastion's volley.
+    const home=camps[1-s]
+    const yard=b.buildings.find(q=>q.owner===1-s&&q.kind==='yard')
+    const bearing=Math.atan2(yard.y-home.y,yard.x-home.x)
+    const invaders=b.units(s).filter(u=>u.hp&&!u.guard).slice(0,12)
+    for(const u of b.units(s))if(u.hp)Object.assign(u,{x:p.x+u.slot%12*9,y:p.y+u.slot%7*15})
+    invaders.forEach((u,i)=>{
+      const angle=bearing+(i-5.5)*.05, distance=${CAMP_BOW_RANGE + 30}
+      Object.assign(u,{x:home.x+distance*Math.cos(angle),y:home.y+distance*Math.sin(angle),stun:18})
+    })
   }
  `,
+    oppositeBanks,
   )
   await fight(h, g)
   await Promise.all(
@@ -467,6 +541,7 @@ test('damaged buildings offer both repair and safe replacement at a distance', a
  for(const s of [0,1]){
     b.sites[s].owner=s
     const point=b.sites[s]
+    b.teams[s].maintenance.auto=false
     const p=b.land.add(s,s,'barracks',{x:point.x+115,y:point.y-104},true)
     b.land.hit(p,240,s?0:1)
     b.teams[s].rally=s
@@ -489,7 +564,7 @@ test('damaged buildings offer both repair and safe replacement at a distance', a
   await Promise.all(
     [h, g].map(async (p, s) => {
       await office(p, 'replace').click()
-      await office(p, 'pick/range').click()
+      await office(p, 'pick/training').click()
       await p.keyboard.press('Enter')
       await expect(office(p, 'submit')).toContainText(s ? 'Confirm' : '确认')
       await p.keyboard.press('Escape')

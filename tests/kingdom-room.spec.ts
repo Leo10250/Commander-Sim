@@ -144,8 +144,24 @@ test('two rulers convene separate councils and keep both crowns after a reload',
     await expect(p.locator('#road-goal')).toContainText('Kingdom · 2 towns')
     if (p===g) await expect(h.locator('#road-goal')).toContainText('Return to')
   }
+  const checkRoster = async (p: typeof h, seat: 1 | 2) => {
+    await expect(p.locator('.team.blue .store-line')).toBeHidden()
+    await expect(p.locator('.team.blue .eta')).toHaveText('Recruit in towns')
+    await p.keyboard.press('z')
+    const card = p.locator('#supply-info')
+    await expect(card).toBeVisible()
+    await expect(card.locator('#growth-title')).toContainText(seat + 'P')
+    await expect(card).toContainText('Recruit in towns')
+    await expect(card).not.toContainText(/Yard down|Camp recruitment starts|Free at home|Next recruit in/)
+    await shot(p, 'separate-roster-' + seat)
+    await p.keyboard.press('Escape')
+    await expect(card).toBeHidden()
+  }
+  await checkRoster(h, 1)
+  await checkRoster(g, 2)
   await g.reload()
   await expect(g.locator('#road-goal')).toContainText('Kingdom · 2 towns')
+  await checkRoster(g, 2)
   await g.keyboard.press('Tab')
   await expect(g.locator('#command-view')).toBeVisible()
   await expect(g.locator('#command-view .command-receipt')).toContainText('1P flies blue flags')
@@ -191,4 +207,87 @@ test('PvP guest captures an undefended host town with F and keeps it on reconnec
   await expect(g.locator('#road-goal')).toContainText('1/2')
   await g.close()
   await h.close()
+})
+
+test('both captains can sound the horn together and keep their own nearby specialties and damage', async ({browser}) => {
+  test.skip(!!process.env.PLAY_URL, 'Local setup with two towns and separate invaders')
+  const h = await newPlayer(browser), g = await newPlayer(browser, true)
+  try {
+    // Observe the frames actually received on each screen. The other army's
+    // invader can be in fog, so identify each local target before either call.
+    for (const p of [h,g]) await p.evaluate(async () => {
+      const url = '/src/view/world.ts'
+      const {World}:typeof import('../src/view/world') = await import(url)
+      const accept = World.prototype.accept
+      let target: number | undefined
+      World.prototype.accept = function(frame) {
+        const v = frame.basin, guilds = v?.journey?.diaspora
+        if (v && guilds) {
+          const out = document.body.dataset
+          const enemy = v.creatures.find(m => target === undefined
+            ? m.kind === 'invader' && m.max === 500 && Math.hypot(m.x - frame.heroes[0].x, m.y - frame.heroes[0].y) < 450
+            : m.id === target)
+          if (enemy) {
+            target ??= enemy.id
+            if (frame.tick >= 12 && enemy.hp === 500 && v.teams[0].horn === 100)
+              out.hornReady = '1'
+            const strikes = guilds.salvos.filter(s => s.action === 'chorus')
+            if (strikes.length === 2 && strikes[1].at < strikes[0].at + strikes[0].wind && enemy.hp < enemy.max)
+              out.hornHit ??= [guilds.links, enemy.max - enemy.hp].join('/')
+          }
+        }
+        return accept.call(this,frame)
+      }
+    })
+    await fixture(h,`
+      b.creatures = []
+      const j = b.journey
+      for (const seat of [0,1]) battle.asCaptain(seat, () => {
+        const town = b.frontier.towns[seat ? 1 : 13], hero = battle.heroes[0]
+        Object.assign(hero,{x:town.x,y:town.y})
+        if (!j.found(-1) || !j.guilds.open(town)) throw Error('Missing workshop')
+        const enemy = b.wild.roamer('invader',{x:town.x+600,y:town.y},500)
+        Object.assign(hero,{x:enemy.x-305,y:enemy.y,dir:0})
+        const kinds = ['mercy','relic','thunder','garden','warden'].slice(0,4+seat)
+        for (const [i,kind] of kinds.entries()) {
+          if (!j.join({x:enemy.x-609,y:enemy.y+(i-2)*22},'shield')) throw Error('No recruit')
+          const u = b.units(0)[b.teams[0].muster.entered-1]
+          if (u.captain!==seat || !j.guilds.enlist(u,town,true,kind)) throw Error('Missing '+kind)
+        }
+        b.teams[0].horn=100
+      })
+      // Keep ordinary attacks out of the damage measurement.
+      for (const u of b.units(0)) if (u.hp) u.stun = 12
+    `,351)
+    await act(h,'expedition').click()
+    await act(h,'kingdoms').click()
+    const code = await h.locator('#room-code').innerText()
+    await act(g,'join').click()
+    await g.locator('#code').fill(code)
+    await g.locator('#codeform button').click()
+    await expect(g.locator('.coop-lobby #room-code')).toHaveText(code)
+    await act(g,'ready').click()
+    await act(h,'start').click()
+    for (const p of [h,g]) {
+      await stage(p,'game')
+      await expect(p.locator('#road-goal')).toBeVisible()
+    }
+    await Promise.all([h,g].map(async p => {
+      await expect(p.locator('body')).toHaveAttribute('data-horn-ready','1')
+      await p.keyboard.press('p')
+      await p.keyboard.press('a')
+      const hint = p.locator('#paths .kin-horn')
+      await expect(hint).toBeVisible()
+      await expect(p.locator('#paths [data-kin^="company/"]')).toHaveCount(p === h ? 4 : 5)
+      await expect(hint).toContainText(p === h ? '4 types nearby' : '附近有 5 种特殊兵种')
+      await p.keyboard.press('p')
+      await expect(hint).toBeHidden()
+    }))
+    await Promise.all([h.keyboard.press('r'), g.keyboard.press('r')])
+    await expect(h.locator('body')).toHaveAttribute('data-horn-hit','4/178')
+    await expect(g.locator('body')).toHaveAttribute('data-horn-hit','5/200')
+  } finally {
+    await g.close()
+    await h.close()
+  }
 })

@@ -1,7 +1,7 @@
 import { CAMPS, dist2, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { say, t, zh } from '../i18n'
-import { townName } from './frontierText'
+import { hasRuinedFort, townName } from './frontierText'
 import { siteName } from './insight'
 import { locality } from './regions'
 import { discontinuity } from './rewardChanges'
@@ -16,7 +16,7 @@ function landing(f: Frame, me: Side) {
   if (b.ford) return me ? say('Back on the east bank', '已在东岸复活') : say('Back on the west bank', '已在西岸复活')
   const town = b.frontier?.towns.find(u => dist2(h, u) <= 200 ** 2 && visibility(f, me, u))
   const site = b.sites.findIndex(u => dist2(h, u) <= 200 ** 2 && visibility(f, me, u))
-  const fort = b.journey && !b.journey.founded && dist2(h, b.journey.home) <= 220 ** 2
+  const fort = b.journey && hasRuinedFort(b.journey) && dist2(h, b.journey.home) <= 220 ** 2
   const near = town ? townName(town) : site >= 0 ? siteName(b, site) :
     fort ? say('the old fort', '旧要塞') : dist2(CAMPS[me], h) <= 220 ** 2 ? say('camp', '主营') : ''
   if (near) return say('Back near ' + near, '已在' + near + '附近复活')

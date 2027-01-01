@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
-import { defaultPlan, LEGEND_COOLDOWN, LEGENDS, LEGEND_TROOP, TYPES } from '../src/game/content'
+import { defaultPlan, LEGEND_COOLDOWN, LEGENDS, LEGEND_TROOP, MILESTONES, TYPES } from '../src/game/content'
 import { legalPayload } from '../src/game/delivery'
 import { neutral } from '../src/game/model'
+import { FIRST_BATCH, FIRST_PERIOD, FOUNDERS } from '../src/game/muster'
 import { cleanInput, pack, packSeats, unpack } from '../src/game/wire'
 import { field } from './fixture'
 
@@ -86,18 +87,33 @@ test('No timed discovery even in a featured event, both seat snapshots, AI and l
   run(1)
   const role = LEGEND_TROOP[key]
   const troops = () => b.units(0).filter((u) => u.kind === role && u.hp)
-  const initial = Math.round(b.units(0).filter(u => u.hp).length / 5)
-  assert.equal(troops().length, initial)
+  const living = () => game.army.count(game.heroes[0])
+  assert.equal(living(), FOUNDERS + FIRST_BATCH)
+  assert.equal(troops().length, 4)
   assert(troops().every((u) => u.hp <= TYPES[role].hp))
   game.input(0, { ...neutral(), invoke: true })
   run(1)
   const cast = game.tick
   game.input(0, { ...neutral(), invoke: true })
-  blue.points = 65
-  run(750)
+  blue.points = MILESTONES[1]
+  run(FIRST_PERIOD)
+  assert.equal(blue.era, 1)
   assert.equal(blue.legend?.ready, cast + LEGEND_COOLDOWN)
   assert.equal(blue.legend?.cast, cast)
   assert(red.legend && red.legend.id !== key)
-  assert(troops().length > initial)
-  for (const snap of packSeats(game)) assert.deepEqual(unpack(snap).basin!.teams[0].legend, blue.legend)
+  // The one-in-five quota rounds to four at both 19 and 22 soldiers.
+  assert.equal(living(), FOUNDERS + 2 * FIRST_BATCH)
+  assert.equal(troops().length, 4)
+
+  // The third batch reaches 25. The next half-second muster trains the fifth.
+  run(blue.muster!.opened + 3 * FIRST_PERIOD - game.tick)
+  assert.equal(living(), FOUNDERS + 3 * FIRST_BATCH)
+  assert.equal(troops().length, 4)
+  run(30)
+  assert.equal(troops().length, 5)
+  for (const snap of packSeats(game)) {
+    const frame = unpack(snap)
+    assert.deepEqual(frame.basin!.teams[0].legend, blue.legend)
+    assert.equal(frame.armies[0].filter((u) => u.kind === role && u.hp).length, 5)
+  }
 })

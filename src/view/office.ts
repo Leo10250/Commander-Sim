@@ -852,7 +852,8 @@ export class Office {
             '"',
         ),
       )
-    if (canReplace && actions.length < 2) actions.push(place(say('Replace', '改建'), 'replace'))
+    if (canReplace && actions.length < 2)
+      actions.push(place(v.sites[row.site]?.name === 'keep' ? t('removePlot') : say('Replace', '改建'), 'replace'))
     const worker =
       this.site !== ALL_SITES &&
       v.buildings.find((p) => p.owner === s && p.site === this.site && !p.vacant && occupied(p))

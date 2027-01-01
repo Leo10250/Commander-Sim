@@ -5,6 +5,7 @@ import { defaultPlan, kindIndex } from '../src/game/content'
 import { traditions } from '../src/game/founding'
 import { choices } from '../src/game/map'
 import { kingdomFlag } from '../src/view/playerColors'
+import { hasRuinedFort } from '../src/view/frontierText'
 import type { Kingdoms, Side } from '../src/game/model'
 import { wildPlaces } from '../src/game/wilderness'
 import { pack, unpackExpedition } from '../src/game/wire'
@@ -43,6 +44,20 @@ function world(kingdoms: Kingdoms) {
   tick(6)
   return {g,b,j,r,towns,tick,move,claim,found,frame}
 }
+
+for (const mode of ['peace','war'] as const) for (const seat of [0,1] as const)
+  test(`${mode} · the first pledged town replaces the ruined fort only on captain ${seat+1}'s map`, () => {
+    const {claim, frame, towns} = world(mode)
+    const before = frame(seat).basin!.journey!
+    assert.ok(hasRuinedFort(before))
+    assert.ok(claim(seat,1))
+    const town = towns[1], j = frame(seat).basin!.journey!
+    assert.equal(j.founded,false)
+    assert.equal(j.seat,town.id)
+    assert.deepEqual(j.home,{x:town.x,y:town.y})
+    assert.equal(hasRuinedFort(j),false)
+    assert.ok(hasRuinedFort(frame(seat ? 0 : 1).basin!.journey!))
+  })
 
 test('the guest can found first, earn a private charter and advance while the rival AI stays active', () => {
   const {g,b,j,r,found,frame,tick} = world('peace')
@@ -122,7 +137,8 @@ test('allies cannot take an empty town or spend its stores and its graduates joi
 })
 
 test('war requires clearing both ruler and garrison, then transfers the project and physical stock once', () => {
-  const {g,j,r,b,claim,move,tick,towns} = world('war')
+  const {g,j,r,b,claim,move,tick,towns,frame} = world('war')
+  const refuge = frame(0).basin!.journey!.home
   assert.ok(claim(0,1))
   const stock = j.wealth.stores[1], project = j.opening!
   assert.ok(project.build('tower',1))
@@ -135,6 +151,9 @@ test('war requires clearing both ruler and garrison, then transfers the project 
   assert.equal(r.owner(towns[1]),1)
   assert.equal(project.works.length,0)
   assert.equal(j.seat,-1)
+  assert.deepEqual(frame(0).basin!.journey!.home,refuge)
+  assert.ok(hasRuinedFort(frame(0).basin!.journey!))
+  assert.equal(hasRuinedFort(frame(1).basin!.journey!),false)
   assert.ok(!claim(1,1))
   assert.ok(!project.build('barracks',1))
   tick(420)
@@ -159,6 +178,7 @@ test('losing the last capital keeps its former ruler in play with a safe fallbac
   assert.equal(j.seat,-1)
   assert.equal(g.outcome,null)
   assert.equal(j.founded,true)
+  assert.equal(hasRuinedFort(frame(0).basin!.journey!),false)
   assert.ok(Number.isFinite(r.returnPoint().x))
   assert.deepEqual(frame(0).basin!.journey!.pledged,[])
   assert.deepEqual(frame(1).basin!.journey!.pledged,[1,3,12,13])

@@ -1,10 +1,11 @@
 import { type Frame, type Side } from '../game/model'
+import { rescuedBy } from '../game/expedition'
 import { wildPlaces } from '../game/wilderness'
 import { settlementRank } from '../game/kingdom'
 import { availableRecruits, rankedName, riskColor, wildRewardText } from './wildGuide'
 import { wildArt } from './wildArt'
 import { synergyLabel } from '../game/combinations'
-import { FAMILIES, TECHNIQUES, majorFor, type WorldEvent, type Kind } from '../game/content'
+import { FAMILIES, TECHNIQUES, majorFor, type BasinView, type Rescue, type WorldEvent, type Kind } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { t, detail, zh } from '../i18n'
 import { say, join, siteName } from './insight'
@@ -72,6 +73,21 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number, blood=false)
   block(0, 23, 32, 1, '#142137')
 }
 type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home' | 'relief'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
+export function wagonCard(v: BasinView, s: Side, claim: Rescue): Card | undefined {
+  if (!rescuedBy(v, s, claim)) return
+  const n = claim.riders.length
+  return {
+    kind: 'home',
+    stage: v.stage,
+    house: 'wagon',
+    title: n ? say('Family safe · ', '家人获救 · ') + n + say(' became riders', ' 人转训为骑兵')
+      : say('Family safe · No eligible riders', '家人获救 · 无合适骑兵人选'),
+    line: join(claim.fought && say('You fought the guards', '你参加了清剿'),
+      !!claim.veteran && say('Veteran №', '老兵 №') + claim.veteran,
+      say('New home at camp', '主营亮起新灯')),
+  }
+}
+
 const shifts = [
   () => say('Gather the army', '集结军队'),
   () => say('Watch both roads for raids', '留意南北两路的袭击'),
@@ -150,19 +166,10 @@ export class Signals {
             say('Walls raised · Keep building for a bastion', '城墙竣工 · 继续发展以解锁堡垒'),
         })
       }
-      const claim = site.rescue
-      if (!claim || claim.side !== this.s || last.sites[i]?.rescue) continue
-      const n = claim.riders.length
-      this.stack.push({
-        kind: 'home',
-        stage,
-        house: 'wagon',
-        title: n ? say('Family safe · ', '家人获救 · ') + n + say(' became riders', ' 人转训为骑兵')
-          : say('Family safe · No eligible riders', '家人获救 · 无合适骑兵人选'),
-        line: join(claim.fought && say('You fought the guards', '你参加了清剿'),
-          !!claim.veteran && say('Veteran №', '老兵 №') + claim.veteran,
-          say('New home at camp', '主营亮起新灯')),
-      })
+      if (site.rescue && !last.sites[i]?.rescue) {
+        const card = wagonCard(v, this.s, site.rescue)
+        if (card) this.stack.push(card)
+      }
     }
     if (team.marketAt !== undefined && last.teams[this.s].marketAt === undefined) {
       const i = team.squads.findIndex(q => q?.banner && q.site >= 0 &&

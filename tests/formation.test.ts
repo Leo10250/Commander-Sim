@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
-import { Button, dist2, neutral } from '../src/game/model'
+import { Button, dist2, neutral, type Vec } from '../src/game/model'
 import { legion } from '../src/game/stand'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
@@ -60,24 +60,27 @@ test('Cover the wagon to take the blows, win the pledge and give the refuge a li
   assert.equal(j.offers.includes(w.from),false)
   const start=front.towns[w.from]
   const before=h.hp
-  for(let i=0;i<630 && !w.escort!.saved;i++){
-    const d=Math.sqrt(dist2(h,w))
-    g.input(0,{...neutral(),dx:d>40?(w.x-h.x)/d:0,dy:d>40?(w.y-h.y)/d:0})
+  function approach(target:Vec){
+    const d=Math.sqrt(dist2(h,target))
+    g.input(0,{...neutral(),dx:d>40?(target.x-h.x)/d:0,dy:d>40?(target.y-h.y)/d:0})
     g.advance()
   }
+  for(let i=0;i<630 && !w.escort!.saved;i++)approach(w)
   assert.ok(w.escort!.helped && w.escort!.integrity>0 && dist2(w,start)>600**2)
   assert.ok(h.hp<before && h.hp>0)
   assert.ok(j.offers.includes(w.from))
   assert.equal(b.teams[0].horn,100)
   assert.ok(j.schools.includes('healer'))
   const dest=front.towns[w.to]
+  // Leave the ambush with the families. A fallen captain cannot receive a sanctuary heal.
+  for(let i=0;i<540 && !dest.sanctuary;i++)approach(dest)
   g.input(0,neutral())
-  for(let i=0;i<540 && !dest.sanctuary;i++)g.advance()
   assert.ok(dest.sanctuary && !front.wagons.includes(w))
   step(149-g.tick%150)
-  Object.assign(h,{x:dest.x,y:dest.y,hp:185})
+  assert.ok(h.hp>0 && !h.back && dist2(h,dest)<228**2)
+  const wounded=h.hp
   step(1)
-  assert.ok(h.hp>=249)
+  assert.equal(h.hp,wounded+64)
 })
 
 test('An unattended wagon is plundered. Recover the dropped medicine to earn a second chance',()=>{

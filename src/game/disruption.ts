@@ -9,11 +9,11 @@ import {
   type Structure,
 } from './content'
 import { FULL_RECRUIT, income, rate, waveMax } from './economy'
-import { online, producer, techLevel, workingTech } from './map'
+import { online, producer, techLevel, townRecruitment, workingTech } from './map'
 import { foe, reserveSize, WAVE_PERIOD, type Pair, type Side, type Vec } from './model'
 import { rosterLimit, FIRST_BATCH, FIRST_PERIOD, campLevy, paidSlot } from './muster'
 
-/** Both seats see the latest interruptions of this team's working producers.
+/** Each kingdom sees the latest interruptions of its working producers.
  * source is the side that opened the outage (-1 for world damage). More hits
  * may prolong it. An extension never starts a second meter or awards credit. */
 export type RaidReceipt = {
@@ -25,6 +25,8 @@ export type RaidReceipt = {
   creature?: Creature
   /** An enemy destroyed an already disabled producer. One shared interval. */
   razedAt?: number
+  /** In a war both human kingdoms use side zero. Distinguish the rival from the AI. */
+  razedBy?: 0
   at: number
   squad?: number
   ended?: number
@@ -104,8 +106,11 @@ export function producerImpact(
   if (kind === 'training') {
     const now = t.supply.active
     if (!now || (p.site >= 0 && v.sites[p.site]?.owner !== owner)) return impact
-    impact.rate = [rate(size, now), rate(size, now - 1)]
     if (reserves < reserveSize(size)) impact.score = now === 1 ? 3 : 1
+    // Independent captains recruit in towns against personal limits.
+    // Keep the AI's raid priority, but don't forecast the unused camp pool.
+    if (townRecruitment(v, owner)) return impact
+    impact.rate = [rate(size, now), rate(size, now - 1)]
     if (now === 1) impact.cap = [t.cap, t.muster ? rosterLimit(t.era, t.muster) : size]
   } else if (kind !== 'yard') {
     const level = techLevel(kind)
@@ -250,6 +255,10 @@ function forecast(b: Basin, s: Side, cache: Pair<Readiness | undefined>): Outloo
   return a
 }
 
+// A town can change ruler without changing sides or replacing its buildings.
+// Keep the original recipient private, including when a receipt falls off screen.
+const recipients = new WeakMap<RaidReceipt, Side>()
+
 export class DisruptionOffice {
   private cache: Pair<Readiness | undefined> = [undefined, undefined]
   private active: Pair<RaidReceipt[]> = [[], []]
@@ -257,8 +266,15 @@ export class DisruptionOffice {
   constructor(private b: Basin) {}
 
   private publish(s: Side, r: RaidReceipt) {
-    const t = this.b.teams[s]
+    const recipient = recipients.get(r)
+    const t = recipient === undefined ? this.b.teams[s] : this.b.realms!.team(recipient)
     t.raids = [r, ...(t.raids ?? []).filter((v) => v !== r)].slice(0, shown)
+  }
+
+  private current(s: Side, r: RaidReceipt) {
+    const p = this.b.buildings[r.post]
+    return isCurrent(p, r, s) &&
+      (s === 1 || !this.b.realms || this.b.realms.buildingOwner(p) === recipients.get(r))
   }
 
   open(p: Structure, source: Owner, from?: Vec, squad?: number) {
@@ -268,7 +284,7 @@ export class DisruptionOffice {
     // step. We only enter here if the producer was online at the hit.
     const active = this.active[p.owner]
     const previous = active.findIndex((r) => r.post === post)
-    if (previous >= 0) this.end(p.owner, previous, !isCurrent(p, active[previous], p.owner))
+    if (previous >= 0) this.end(p.owner, previous, !this.current(p.owner, active[previous]))
     const r: RaidReceipt = {
       post,
       serial: p.serial ?? 0,
@@ -277,6 +293,11 @@ export class DisruptionOffice {
       source,
       at: this.b.game.tick,
       ...(squad && { squad }),
+    }
+    if (p.owner === 0 && this.b.realms) {
+      const recipient = this.b.realms.buildingOwner(p)
+      if (recipient === undefined) return
+      recipients.set(r, recipient)
     }
     // A lingering actor may strike after a new warning has appeared.
     // Record only a known source. The current calendar is not evidence.
@@ -289,12 +310,13 @@ export class DisruptionOffice {
     this.publish(p.owner, r)
   }
 
-  razed(p: Structure) {
+  razed(p: Structure, attacker: Side) {
     const r = this.active[p.owner].find(
-      (x) => x.source === -1 && this.b.buildings[x.post] === p && isCurrent(p, x, p.owner),
+      (x) => x.source === -1 && this.b.buildings[x.post] === p && this.current(p.owner, x),
     )
     if (r && r.razedAt === undefined) {
       r.razedAt = this.b.game.tick
+      if (attacker === 0 && p.owner === 0) r.razedBy = attacker
       this.publish(p.owner, r)
     }
   }
@@ -306,7 +328,8 @@ export class DisruptionOffice {
    * outage order. Retire each record with its balance at recovery. */
   recruit(s: Side, mask: number) {
     const list = this.active[s]
-    if (!list.length) return
+    // Independent rulers don't spend the shared camp reserve on recruits.
+    if (!list.length || (s === 0 && this.b.realms)) return
     const { army, size } = this.b.game
     const q = this.b.teams[s].supply
     const free = (reserveSize(size) - army.reserves[s]) * FULL_RECRUIT - q.progress
@@ -366,7 +389,7 @@ export class DisruptionOffice {
     for (let i = list.length - 1; i >= 0; i--) {
       const r = list[i],
         p = buildings[r.post]
-      const displaced = !isCurrent(p, r, s)
+      const displaced = !this.current(s, r)
       if (displaced || online(p)) this.end(s, i, displaced)
     }
     teams[s].outlook = game.outcome === null ? forecast(this.b, s, this.cache) : undefined
@@ -410,6 +433,9 @@ export function validDisruption(v: BasinView, s: number, size: number, tick: num
   }
   if (t.raids === undefined) return true
   if (!Array.isArray(t.raids) || t.raids.length > shown) return false
+  const live = v as Basin
+  const mode = typeof live.snapshot === 'function' ? live.game?.kingdoms : v.journey?.realms?.mode
+  const war = s === 0 && !!v.journey && mode === 'war'
   for (const [i, r] of t.raids.entries()) {
     if (
       !r ||
@@ -418,10 +444,11 @@ export function validDisruption(v: BasinView, s: number, size: number, tick: num
       !integer(r.site, -1, 9) ||
       !BUILDINGS.includes(r.kind) ||
       !producer(r.kind) ||
-      (r.source !== -1 && r.source !== foe(s as Side)) ||
+      (r.source !== -1 && r.source !== foe(s as Side) && !(war && r.source === 0)) ||
       !integer(r.at, 0, tick) ||
       (r.creature !== undefined && (r.source !== -1 || !BEASTS.includes(r.creature))) ||
       (r.razedAt !== undefined && (r.source !== -1 || !integer(r.razedAt, r.at, r.ended ?? tick))) ||
+      (r.razedBy !== undefined && (!war || r.razedBy !== 0 || r.razedAt === undefined)) ||
       (r.squad !== undefined && (r.source === -1 || !integer(r.squad, 1, 3))) ||
       (r.ended !== undefined
         ? !integer(r.ended, r.at, tick)

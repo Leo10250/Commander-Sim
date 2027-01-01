@@ -29,7 +29,8 @@
 #fall-notice span:empty {display:none}
 .pass-card .pass-fall {display:inline-block;color:#ffb19e}
 @media(min-width:566px) {
-  #fall-notice[data-active] {--height:29%}
+  /* Make room for the two-line takeover under simultaneous combat alerts. */
+  #fall-notice[data-active] {--height:max(29%,calc(var(--score-bottom, 0px) + 2.5em))}
 }
 #fall-notice[data-kind=returned] {--accent:#abf5d5}
 #fall-notice[data-kind=returned] strong {font-size:1.13em;letter-spacing:0}
@@ -53,6 +54,14 @@
   #fall-notice > div::before {inset:-.75em 0;width:min(100%,43em)}
   #fall-notice strong {font-size:18px;white-space:nowrap}
   #fall-notice svg {width:1.6em;height:1.6em}
+}
+@media (min-width:740px) and (max-height:660px) {
+  /* A wounded major needs the centre above the fighter. Keep the takeover
+     in the gap between the world alerts and the minimap, clear of Works. */
+  #fall-notice[data-active]:has(~ #hud.basin-hud:not(.campaign) #news.urgent:not([hidden])) > div {
+    left:calc(50% + 10dvh + var(--gap, 6px));
+    top:max(50%,var(--height));
+  }
 }
 @media(max-width:480px) {
   #fall-notice > div::before {

@@ -1170,9 +1170,10 @@ export class Battle {
       // Keep squad previews consistent with losses, transfers and waves on
       // this very step, including a terminal step between flag samples.
       this.basin.teams[s].ground = this.basin.onGround(s)
-      if (this.basin.wandering(s)) continue
-      this.basin.disruption.settle(s)
-      if (!this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
+      const wandering = this.basin.wandering(s)
+      // The guest can already own working posts while the host is wandering.
+      if (!wandering || (s === 0 && this.basin.realms)) this.basin.disruption.settle(s)
+      if (!wandering && !this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
     }
   }
 

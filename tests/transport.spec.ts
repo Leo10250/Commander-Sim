@@ -64,13 +64,23 @@ test('an omitted terminal frame is retried, a prior rematch vote is never reused
     RTCDataChannel.prototype.send = function (this: RTCDataChannel, d: ArrayBuffer | string) {
       if (d instanceof ArrayBuffer) {
         const n = new DataView(d).getUint16(0)
-        const { outcome } = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 2, n)))
+        const { outcome, round, tick } = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 2, n)))
         if (outcome !== null) {
           document.body.dataset.finals = String(Number(document.body.dataset.finals || 0) + 1)
         }
         if (outcome !== null && document.body.dataset.holdResult === 'yes') return
         if (outcome !== null && skip) {
+          // Arm the guest's loss simulation before the first retry can arrive.
+          document.body.dataset.holdResult = 'yes'
           document.body.dataset.omitted = 'yes'
+          const received = (event: MessageEvent) => {
+            if (typeof event.data !== 'string') return
+            const receipt = JSON.parse(event.data)
+            if (receipt.type !== 'seen' || receipt.round !== round || receipt.tick !== tick) return
+            document.body.dataset.ackedAt = document.body.dataset.finals
+            this.removeEventListener('message', received)
+          }
+          this.addEventListener('message', received)
           skip = false
           return
         }
@@ -103,6 +113,9 @@ test('an omitted terminal frame is retried, a prior rematch vote is never reused
       await g.evaluate(() => {
         document.body.dataset.noAck = 'yes'
       })
+      await h.evaluate(() => {
+        delete document.body.dataset.holdResult
+      })
     } else {
       await stage(h, 'end')
       await stage(g, 'game')
@@ -122,12 +135,15 @@ test('an omitted terminal frame is retried, a prior rematch vote is never reused
       // must still trigger the receipt and then stop the host retry loop.
       const publications = async () => Number(await h.locator('body').getAttribute('data-finals'))
       const previous = await publications()
-      await expect.poll(publications, { timeout: 3000 }).toBeGreaterThan(previous)
+      await expect.poll(publications, { timeout: 3000 }).toBeGreaterThan(previous + 1)
+      await expect(h.locator('body')).not.toHaveAttribute('data-acked-at')
       await g.evaluate(() => {
         delete document.body.dataset.noAck
       })
-      await expect.poll(publications, { timeout: 3000 }).toBeGreaterThan(previous + 1)
-      const after = await publications()
+      // A retry is legal until the matching receipt reaches the host.
+      const host = h.locator('body')
+      await expect(host).toHaveAttribute('data-acked-at', /^\d+$/, { timeout: 3000 })
+      const after = Number(await host.getAttribute('data-acked-at'))
       await g.waitForTimeout(1300)
       expect(await publications()).toBe(after)
       await act(g, 'again').click()

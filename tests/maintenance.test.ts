@@ -2,23 +2,28 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
 import { CAMPS, dist2, foe, neutral, SIDES, type Side } from '../src/game/model'
-import { TYPES, type Structure, type WorksOrder } from '../src/game/content'
+import { MILESTONES, TYPES, type Structure, type WorksOrder } from '../src/game/content'
 import {
   choices,
   cancelProjectOrder,
   economicPoint,
   expectPlot,
   online,
+  padId,
   projectOrder,
   serviceDelay,
   worksOrder,
 } from '../src/game/map'
+import { SETTLEMENTS } from '../src/game/kingdom'
 import { layout, solid } from '../src/game/rampart'
 import { cleanInput, packSeats, unpack } from '../src/game/wire'
 import { validBasin } from '../src/game/validate'
 
-function prepared(s: Side = 0) {
-  const env = field(40, {}, 'merchant')
+// The default world has a den and a smithy. Seed 1 has both one-use rewards.
+const rewardSeed = 1
+
+function prepared(s: Side = 0, seed?: number) {
+  const env = field(40, {}, 'merchant', seed)
   const { b, input, game } = env
   const m = b.creatures[0]
   b.creatures = []
@@ -47,7 +52,13 @@ function prepared(s: Side = 0) {
 for (const s of SIDES) {
   test('one pass while off repairs three sites, never duplicates a laborer or a reward · ' + s, () => {
     const { b, game, seat, units, yard, fort, pass, injure, tick, place } = prepared(s)
-    const posts = [yard, fort, place(s), place(4 + s)]
+    const village = place(s),
+      outpost = place(4 + s)
+    const posts = [yard, fort, village, outpost]
+    // Set up a quiet route with troops marching between the two sites. The
+    // outpost otherwise awakens raiders while a lone worker is rebuilding.
+    for (const camp of b.wilderness) camp.guards = 0
+    Object.assign(game.heroes[s], { x: (village.x + outpost.x) / 2, y: (village.y + outpost.y) / 2 })
     posts.forEach((p, k) => injure(p, k === 1 ? 250 : 1e5))
     const count = b.buildings.length,
       marks = units.map((u) => u.merit)
@@ -155,8 +166,10 @@ for (const s of SIDES) {
 
 test('physical travel, non-stacking priorities, pause, resume, cancel and explicit work', () => {
   const { b, seat, tick, order, pass, place, injure, yard, units } = prepared()
-  const a = place(0),
-    c = place(4)
+  // Prioritize the nearer village. The distant outpost needs a longer
+  // march than the interval in which the paused queue is observed.
+  const a = place(4),
+    c = place(0)
   injure(yard)
   injure(a)
   tick(60)
@@ -173,11 +186,16 @@ test('physical travel, non-stacking priorities, pause, resume, cancel and explic
   tick(6)
   assert(c.worker >= 0)
   const u = units[c.worker]
-  assert(dist2(u, c) > 160 ** 2)
+  const distance = dist2(u, c)
+  assert(distance > 160 ** 2)
   assert.equal(c.work, 0)
   assert.equal(c.hp, 0)
   order('pauseWork')
-  tick(60 * 23)
+  tick(60)
+  assert.equal(u.duty, c)
+  assert(dist2(u, c) < distance)
+  assert.equal(c.work, 0)
+  tick(60 * 22)
   assert.equal(c.hp, c.max)
   assert.equal(yard.hp + a.hp, 0)
   order('cancelWork')
@@ -338,7 +356,10 @@ for (const s of SIDES)
     const p = b.land.add(s, -1, 'barracks', at, true)
     const attacker = game.heroes[foe(s)]
     const home = { x: attacker.x, y: attacker.y }
-    Object.assign(attacker, { x: p.x + (s ? 155 : -155), y: p.y })
+    // Keep a single helper at home and the hostile commander alive. A full
+    // home guard can displace the attacker or force a transfer far away.
+    for (const u of units.slice(1)) u.hp = 0
+    Object.assign(attacker, { x: p.x + (s ? 155 : -155), y: p.y, invuln: 30 })
     input({ order: 'hold' }, s)
     injure(p)
     tick(604)
@@ -349,10 +370,13 @@ for (const s of SIDES)
     assert.equal(option()?.blocked, 'unsafe')
     order('barracks')
     tick(60 * 8)
+    assert(attacker.hp && dist2(attacker, p) < 180 ** 2)
     assert(p.vacant && !b.has(s, 'barracks'))
     assert.equal(option()?.blocked, 'unsafe')
     Object.assign(attacker, home)
-    tick(60 * 12 + 8)
+    tick(60 * 12 - 2)
+    assert.equal(option()?.blocked, 'unsafe')
+    tick(10)
     assert.equal(option()?.blocked, undefined)
     for (const u of units) Object.assign(u, at)
     order('barracks')
@@ -360,20 +384,41 @@ for (const s of SIDES)
     assert(b.has(s, 'barracks'))
   })
 
-for (const s of SIDES)
+test('a safe first enclosure and tier improvement preserve the original circuit and damage', () => {
+  const { b, seat, tick, order, injure } = prepared()
+  b.land.add(0, -1, 'training', economicPoint(CAMPS[0], 3, true, 0), true)
+  seat.points = MILESTONES[1]
+  tick(60)
+  const walls = () => b.buildings.filter((p) => p.owner === 0 && p.span !== undefined && !p.vacant)
+  const gate = walls().find((p) => p.span === 0)!
+  assert.equal(walls().length, layout(-1, 0)!.edges.length)
+  assert.equal(gate.tier, 1)
+  const first = gate.serial
+  injure(gate, gate.max / 2)
+  seat.points = MILESTONES[2]
+  order('upgradeOn')
+  tick(60 * 11)
+  assert.equal(gate.tier, 1)
+  tick(60 * 5)
+  assert.equal(gate.tier, 2)
+  assert.equal(gate.hp, Math.ceil(gate.max / 2))
+  assert.equal(walls().find((p) => p.span === 0)?.serial, first)
+  assert.equal(walls().length, layout(-1, 0)!.edges.length)
+})
+
+for (const i of SIDES)
   for (const retake of [false, true])
-    test('a dismantled perimeter stays exposed through occupation · ' + s + ', retake=' + retake, () => {
-      const { b, game, tick, order, input, injure } = prepared(s)
-      const e = foe(s),
-        i = s,
-        site = b.sites[i],
-        defender = retake ? s : e,
+    test('a dismantled perimeter stays exposed through occupation · ' + i + ', retake=' + retake, () => {
+      // Only surrender dismantles an entire circuit. Exercise both villages
+      // and both directions of ownership change using the red army's surrender.
+      const { b, game, tick, order, input, injure } = prepared(1)
+      const site = b.sites[i],
+        defender = retake ? 1 : 0,
         challenger = foe(defender)
-      site.owner = s
-      const ring = layout(i, s)!,
-        gate = b.land.add(s, i, 'gate', ring.edges[0], true)
+      site.owner = 1
+      const ring = layout(i, 1)!,
+        gate = b.land.add(1, i, 'gate', ring.edges[0], true)
       const edge = ring.edges.filter((p) => !p.gate).sort((a, b) => dist2(gate, b) - dist2(gate, a))[0]
-      assert(dist2(edge, site) > 180 ** 2 && dist2(edge, gate) > 180 ** 2)
       for (const side of SIDES) {
         for (const u of b.units(side).slice(side === defender ? 1 : 0)) u.hp = 0
         input({ order: 'hold' }, side)
@@ -381,53 +426,86 @@ for (const s of SIDES)
       const worker = b.units(defender)[0]
       b.train(worker, 'builder')
       const h = game.heroes[challenger],
-        home = CAMPS[challenger]
-      Object.assign(h, { x: edge.x, y: edge.y, invuln: 90 })
+        home = { x: h.x, y: h.y }
+      // Outside the town growth check, inside the far wall's danger zone.
+      const offset = 150 / Math.sqrt(dist2(edge, site))
+      Object.assign(h, {
+        x: edge.x + (edge.x - site.x) * offset,
+        y: edge.y + (edge.y - site.y) * offset,
+        invuln: 90,
+      })
+      assert(dist2(h, site) > 345 ** 2 && dist2(h, gate) > 180 ** 2 && dist2(h, edge) < 180 ** 2)
       injure(gate)
       tick(600)
       order('removePlot', gate)
       tick(2)
+      assert.equal(b.teams[1].note, 'changedSite')
+      assert(!gate.vacant)
+      b.land.surrender()
       assert(gate.vacant)
-      b.land['occupy'](i, e)
+      b.land.occupy(i, 0)
       tick(450)
       if (retake) {
-        b.land['occupy'](i, s)
+        b.land.occupy(i, 1)
         tick(450)
       }
-      const blocked = () => choices(b, defender).find((q) => q.action === 'gate' && q.target === i)?.blocked
-      const place = () => input({ works: worksOrder(b, i, 'gate') }, defender)
-      Object.assign(worker, { x: gate.x + 34, y: gate.y })
-      assert.equal(blocked(), 'unsafe')
+      const blocked = () => b.teams[defender].maintenance.blocked?.[padId(i, 'gate')]
+      const walls = () => b.buildings.filter((p) => p.site === i && p.span !== undefined && !p.vacant)
+      assert.equal(site.owner, defender)
+      assert.equal(blocked(), 12)
       assert.equal(Object.keys(b.teams[challenger].maintenance.blocked ?? {}).length, 0)
-      place()
+      // A real workshop can finish safely on the other side of the village.
+      // Reaching wall rank must not bypass the demolished gate's safety clock.
+      Object.assign(worker, economicPoint(site, 0, false, defender))
+      input({ works: worksOrder(b, i, 'barracks') }, defender)
+      tick(2)
+      const post = b.buildings.find((p) => p.site === i && p.kind === 'barracks')!
+      assert.equal(worker.duty, post)
+      assert.equal(post.worker, worker.slot)
+      tick(60 * 6)
+      assert(online(post))
+      assert(!worker.duty)
+      site.prosperity = SETTLEMENTS[2] - 1
       tick(900)
-      assert(!b.buildings.some((p) => p.site === i && !p.vacant && p.kind === 'gate'))
-      assert.equal(blocked(), 'unsafe')
+      assert(site.prosperity >= SETTLEMENTS[2])
+      assert.equal(walls().length, 0)
+      assert.equal(blocked(), 12)
       Object.assign(h, home)
-      tick(725)
+      tick(60 * 12 - 2)
+      assert.equal(walls().length, 0)
+      assert(blocked())
+      tick(62)
       assert.equal(blocked(), undefined)
-      Object.assign(worker, { x: gate.x + 34, y: gate.y })
-      place()
-      tick(60 * 24)
-      assert(b.buildings.some((p) => p.site === i && p.kind === 'gate' && online(p)))
+      assert.equal(walls().length, ring.edges.length)
+      assert(walls().every((p) => p.owner === defender && online(p)))
+      assert(walls().some((p) => p.kind === 'gate' && p.span === 0 && p.serial !== gate.serial))
     })
 
 test('a borrowed soldier cannot retrain on a passive rescue and releases the job on transfer', () => {
-  const { b, game, tick, fort, injure, pass, units } = prepared()
+  const { b, game, tick, fort, injure, pass, units } = prepared(0, rewardSeed)
   const wagon = b.sites.findIndex((p) => p.name === 'wagon')
+  assert(wagon >= 0)
   for (const u of units.slice(7)) u.hp = 0
-  for (const v of units.slice(1, 7)) b.train(v, 'builder')
-  const worker = units[0]
+  // Keep the worker out of the home guard so only the live repair excludes
+  // this warrior from the rescue. A free warrior must still become a rider.
+  b.land.request(0, worksOrder(b, -1, 'expedition'))
+  for (const v of units.slice(2, 7)) b.train(v, 'builder')
+  const [worker, volunteer] = units
+  b.train(volunteer, 'warrior')
   b.train(worker, 'warrior')
   injure(fort, 260)
   pass()
   tick(710)
-  for (const v of units.slice(1, 7)) Object.assign(v, { x: 1150, y: 1450 })
+  const { x, y } = b.sites[wagon]
+  for (const v of units.slice(1, 7)) Object.assign(v, { x, y })
   Object.assign(worker, { x: fort.x, y: fort.y })
   tick(12)
   assert.equal(fort.worker, 0)
   assert.equal(worker.duty, fort)
-  b.land['occupy'](wagon, 0)
+  assert(!worker.guard)
+  b.land.occupy(wagon, 0)
+  assert.deepEqual(b.sites[wagon].rescue?.riders, [volunteer.serial])
+  assert.equal(volunteer.kind, 'cavalry')
   assert.equal(worker.kind, 'warrior')
   const previous = fort.work
   const h = game.heroes[0]
@@ -526,7 +604,7 @@ test('an attacked far wall and a creature at the far edge interrupt repairs acro
   const max = p.max,
     level = p.tier
   injure(p)
-  seat.points = 185
+  seat.points = MILESTONES[2]
   tick(60 * 12)
   assert(seat.era >= 2)
   order('mend', p)
@@ -588,9 +666,10 @@ test('host rejects same-step lethal interference after the work clock but before
 })
 
 test('a mine is for the next original, never consumed by a restoration', () => {
-  const { b, game, tick, order, injure, yard, units } = prepared()
+  const { b, game, tick, order, injure, yard, units } = prepared(0, rewardSeed)
   const mine = b.sites.findIndex((p) => p.name === 'mine')
-  b.land['occupy'](mine, 0)
+  assert(mine >= 0)
+  b.land.occupy(mine, 0)
   assert.equal(b.land['bonus'][0], 1)
   injure(yard)
   tick(720)
@@ -617,9 +696,9 @@ test('two destroyed works need independent restarts and cannot interrupt the civ
   injure(p)
   seat.points = 106
   seat.era = 1
-  order('range')
+  order('training')
   tick(6)
-  const q = b.buildings.find((p) => p.kind === 'range')!
+  const q = b.buildings.find((p) => p.kind === 'training')!
   const assigned = q.worker
   input({ lineage: 'industry' })
   tick(2)
@@ -646,6 +725,9 @@ test('two destroyed works need independent restarts and cannot interrupt the civ
     assert(!online(post))
     assert(!solid(post))
   }
+  assert.notEqual(p.worker, q.worker)
+  assert.equal(b.units(0)[p.worker].duty, p)
+  assert.equal(b.units(0)[q.worker].duty, q)
   tick(60 * 22)
   assert(online(p) && online(q))
   assert.equal(seat.phase, 1)
@@ -798,54 +880,76 @@ for (const s of SIDES)
   }
 
 for (const s of SIDES)
-  for (const replaced of [false, true]) {
+  for (const built of [false, true]) {
     test(
       'a planned gate cannot close a far breach over an attacker after ' +
-        (replaced ? 'demolition' : 'restart') +
+        (built ? 'demolition' : 'restart') +
         ' · ' +
         s,
       () => {
-        const { b, game, units, tick, order, injure, input } = prepared(s)
+        const { b, game, seat, units, tick, order, injure, input } = prepared(s)
         const plan = layout(-1, s)!
-        const root = b.land.add(s, -1, 'gate', plan.edges[0], replaced)
+        const root = b.land.add(s, -1, 'gate', plan.edges[0], built)
         const far = plan.edges.filter((e) => !e.gate).sort((a, c) => dist2(c, root) - dist2(a, root))[0]
+        const breach = b.buildings.find((p) => p.owner === s && p.span === far.index)
+        const workshop = built && b.land.add(s, -1, 'training', economicPoint(CAMPS[s], 3, true, s), true)
         const hostile = game.heroes[foe(s)],
           before = { x: hostile.x, y: hostile.y }
-        Object.assign(hostile, { x: far.x, y: far.y })
+        Object.assign(hostile, { x: far.x, y: far.y, invuln: 45 })
         for (const u of units) Object.assign(u, { x: root.x + (s ? 25 : -25), y: root.y })
         injure(root)
-        if (replaced) injure(b.buildings.find((p) => p.owner === s && p.span === far.index)!)
+        if (built) {
+          assert(breach)
+          injure(breach)
+        }
         input({ order: 'hold' }, s)
         input({ order: 'hold' }, foe(s))
         tick(60 * 13)
         assert(dist2(hostile, root) > 400 ** 2)
         assert.equal(root.clear, 12)
-        if (replaced) {
+        if (workshop) {
+          // The circuit itself is no longer an editable plot. Demolish
+          // the workshop beside the breach and request an actual repair.
           order('removePlot', root)
           tick(2)
-          assert(root.vacant)
-          order('gate')
+          assert(!root.vacant)
+          assert.equal(seat.note, 'changedSite')
+          assert(dist2(hostile, workshop) < 180 ** 2)
+          order('removePlot', workshop)
+          tick(2)
+          assert(workshop.vacant)
+          order('mend', root)
         } else order('restart', root)
+        tick(2)
+        assert.equal(seat.note, 'unsafe')
         tick(60 * 19)
         assert.equal(root.worker, -1)
-        if (replaced) {
-          assert.equal(choices(b, s).find((p) => p.action === 'gate' && p.target === -1)?.blocked, 'unsafe')
-          assert(!b.buildings.some((p) => p.owner === s && p.span === 0 && !p.vacant))
-        } else assert.equal(root.clear, 12)
-        assert(!b.buildings.some((p) => p.owner === s && p.span !== undefined && solid(p)))
+        assert.equal(root.clear, 12)
+        assert(!solid(root))
+        const standing = () => b.buildings.filter((p) => p.owner === s && p.span !== undefined && solid(p))
+        if (built) {
+          assert.equal(choices(b, s).find((p) => p.action === 'training' && p.target === -1)?.blocked, 'unsafe')
+          assert(breach && !solid(breach))
+          assert.equal(standing().length, plan.edges.length - 2)
+        } else assert.equal(standing().length, 0)
         Object.assign(hostile, before)
         for (const u of b.units(foe(s))) Object.assign(u, before)
         input({ order: 'hold' }, foe(s))
         tick(60 * 12 + 4)
-        if (replaced) order('gate')
-        else order('restart', root)
+        if (built) {
+          assert(breach)
+          order('mend', root)
+          tick(2)
+          assert(root.worker >= 0)
+          order('mend', breach)
+          tick(2)
+          assert(breach.worker >= 0 && breach.worker !== root.worker)
+          assert.equal(units[breach.worker].duty, breach)
+          assert.equal(units[root.worker].duty, root)
+        } else order('restart', root)
         tick(60 * 23)
-        const gate = b.buildings.find((p) => p.owner === s && p.span === 0 && !p.vacant)!
-        assert(solid(gate))
-        assert.equal(
-          b.buildings.filter((p) => p.owner === s && p.span !== undefined && solid(p)).length,
-          plan.edges.length,
-        )
+        assert(solid(root))
+        assert.equal(standing().length, plan.edges.length)
       },
     )
   }
@@ -920,21 +1024,32 @@ for (const s of SIDES)
       const { b, game, tick, seat, units, order, injure } = prepared(s)
       const p = b.land.add(s, -1, k, economicPoint(CAMPS[s], k === 'training' ? 3 : 0, true, s), true)
       tick(2)
-      const output = () => (k === 'training' ? seat.cap - game.size : seat.supply.active)
+      const output = () => (k === 'training' ? seat.cap - game.size : 1 - b.arms.armor(s, p))
       const full = output()
       assert(full > 0)
+      const supply = k === 'training' ? 1 : 0
+      assert.equal(seat.supply.active, supply)
       injure(p)
       tick(720)
       for (const u of units) Object.assign(u, { x: p.x, y: p.y })
       order('mend', p)
       for (let j = 0; j < 600 && !online(p); j++) {
         assert.equal(output(), 0)
+        assert.equal(seat.supply.active, 0)
         tick(2)
       }
       assert(online(p))
       assert.equal(seat.completion?.at, game.tick)
       assert.equal(output(), full)
+      assert.equal(seat.supply.active, supply)
+      assert.equal(b.arms.sheltered(s, p), k === 'barracks')
       const frame = unpack(packSeats(game)[foe(s)])
       const copy = frame.basin!.teams[s]
-      assert.equal(k === 'training' ? copy.cap - game.size : copy.supply.active, full)
+      assert.equal(copy.supply.active, supply)
+      if (k === 'training') assert.equal(copy.cap - game.size, full)
+      const restored = frame.basin!.buildings[b.buildings.indexOf(p)]
+      assert.equal(restored.kind, k)
+      assert.equal(restored.owner, s)
+      assert.equal(restored.hp, p.max)
+      assert(online(restored))
     })

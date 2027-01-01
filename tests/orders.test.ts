@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
-import { Button, CAMPS, CAMP_HP, HERO_HP, MARCH_SPEED, MID, ORDERS, RUN_SPEED, SIDES, SOLDIER_HP, dist2, foe, guardRadius,
-  neutral, sign, type Army, type Input, type Side, type Vec } from '../src/game/model'
+import { Button, CAMPS, CAMP_HP, HERO_HP, MARCH_SPEED, MID, ORDERS, RUN_SPEED, SIDES, SIEGE_RADIUS, SOLDIER_HP,
+  TROOP_SIEGE_DAMAGE, dist2, foe, guardRadius, neutral, sign, type Army, type Input, type Side, type Vec } from '../src/game/model'
 import { pack, unpack } from '../src/game/wire'
 
 function step(g:Battle, ticks:number) { for(let i=0;i<ticks;i++) g.advance() }
@@ -76,12 +76,15 @@ test('Follow intercepts an enemy beside the commander and then disengages on a r
 test('a follower swings at a unit in reach while walking out of an old battle',()=>{
   const g=quiet(40)
   const u=g.army.troops[0][0], v=g.army.troops[1][0]
-  Object.assign(u,{x:1300,y:600,wait:0})
-  Object.assign(v,{x:1324,y:600,hp:48,wait:10})
+  const hero=g.heroes[0]
+  // Keep the enemy behind the retreating soldier, in reach but outside collision pressure.
+  Object.assign(u,{x:MID.x,y:hero.y,wait:0})
+  Object.assign(v,{x:u.x+26,y:u.y,hp:SOLDIER_HP,wait:10})
+  const before=dist2(u,hero)
   command(g,{order:'follow'})
   step(g,2)
   assert(v.hp < SOLDIER_HP)
-  assert(u.x < 1300)
+  assert(u.moving && u.x < MID.x && dist2(u,hero) < before)
 })
 test('a commander dashing ahead cannot pull a follower through a defender',()=>{
   const g=quiet(40)
@@ -162,19 +165,42 @@ test('only soldiers inside a defended ring receive protection from troop strikes
   assert.equal(g.army.troops[0][1].hp,31)
   assert.equal(h.hp,HERO_HP)
 })
-test('Follow helps siege a camp when you lead the army into its perimeter',()=>{
-  const g=quiet(40)
-  g.heroes[0].x=CAMPS[1].x-100
-  command(g,{order:'follow'})
-  step(g,60*22)
+// Bound travel by the distance the lead soldier still has to walk to camp.
+function marchTicks(g:Battle) {
+  return Math.ceil(ranges(g,0,CAMPS[1])[0]*60/MARCH_SPEED)
+}
+function expectInfantryHit(g:Battle) {
+  const limit=marchTicks(g)
+  for(let i=0;i<limit && g.camps[1]===CAMP_HP;i++) g.advance()
   assert(g.camps[1]<CAMP_HP)
+  const attacking=g.army.troops[0].filter(u=>u.swing>0 && dist2(u,CAMPS[1])<SIEGE_RADIUS**2)
+  assert(attacking.length>0)
+  assert.equal(g.camps[1],CAMP_HP-attacking.length*TROOP_SIEGE_DAMAGE)
+}
+test('Follow helps siege a camp when you lead the army into its perimeter',()=>{
+  const g=quiet(40), hero=g.heroes[0], camp=CAMPS[1]
+  Object.assign(hero,{x:camp.x-SIEGE_RADIUS-10,y:camp.y})
+  command(g,{order:'follow'})
+  step(g,marchTicks(g))
+  assert(ranges(g,0,camp)[0]<SIEGE_RADIUS)
+  assert(dist2(hero,camp)>SIEGE_RADIUS**2)
+  assert.equal(g.camps[1],CAMP_HP)
+  command(g,{dx:1})
+  expectInfantryHit(g)
+  assert(dist2(hero,camp)<SIEGE_RADIUS**2)
 })
 test('Charge advances and attacks independently when the commander stays at home',()=>{
-  const g=quiet(40)
+  const g=quiet(40), hero=g.heroes[0]
+  const home={x:CAMPS[0].x+100,y:CAMPS[0].y}
+  Object.assign(hero,home)
+  command(g,{order:'hold'})
+  step(g,2)
+  assert.equal(hero.order,'hold')
   command(g,{order:'charge'})
   step(g,60*8)
   assert(g.army.troops[0].some(u=>u.x>MID.x))
-  assert(g.heroes[0].x<MID.x)
-  step(g,60*32)
-  assert(g.camps[1]<CAMP_HP)
+  assert(hero.x<MID.x)
+  assert.equal(g.camps[1],CAMP_HP)
+  expectInfantryHit(g)
+  assert.equal(dist2(hero,home),0)
 })

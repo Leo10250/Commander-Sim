@@ -14,12 +14,16 @@ async function frozen(p: Page) {
   return tick
 }
 
-test('solo planning pauses play and reserves each project until the player resumes', async ({ browser }) => {
-  const p = await newPlayer(browser)
+async function soloDrill(p: Page) {
   await act(p, 'solo').click()
   // A drill starts with the camp and crew already available.
   await p.selectOption('[data-pick=matchEvent]', 'blood')
   await observe(p)
+}
+
+test('solo planning pauses play and reserves each project until the player resumes', async ({ browser }) => {
+  const p = await newPlayer(browser)
+  await soloDrill(p)
   await fixture(p, `
     blue.era = 1
     blue.points = 106
@@ -80,29 +84,46 @@ test('solo planning pauses play and reserves each project until the player resum
 
 test('the build shortcut leads from a full camp to an empty settlement', async ({ browser }) => {
   const p = await newPlayer(browser, true)
-  await act(p, 'solo').click()
-  await observe(p)
+  await soloDrill(p)
   await fixture(p, `
-    b.sites[0].owner = 0
-    b.creatures = []
-    for (const kind of ['smith','training','tower']) b.land.add(0,-1,kind,h,true)
-  `)
-  await start(p)
-  await expect(p.locator('#build-launch .build-ready')).toBeVisible()
+    const v = b.sites[0]
+    v.owner = 0
+    b.creatures = b.creatures.filter(m => Math.hypot(m.x - v.x, m.y - v.y) > 350)
+    for (const action of ['smith', 'training', 'tower'])
+      b.land.request(0, { action, site: -1, raised: 0, slot: -1, serial: 0 })
+    for (let i = 0; i < 1200 && b.buildings.some(p => p.owner === 0 && p.progress < 1); i++) {
+      battle.advance(true)
+      battle.fx.length = 0
+    }
+  `, 351)
+  await start(p, /^0:1\d$/)
+  const launch = p.locator('#build-launch [data-office=open]')
+  await expect(launch).toBeVisible()
+  await expect(launch).toBeEnabled()
+  const buildings = (await state(p)).basin!.buildings.filter(b => b.owner === 0)
+  expect(buildings.filter(b => b.site === -1 && b.progress === 1).map(b => b.kind))
+    .toEqual(expect.arrayContaining(['smith', 'training', 'tower']))
+  expect(buildings.some(b => b.site === 0)).toBeFalsy()
   await p.keyboard.press('b')
-  await expect(p.locator('[data-office="site/0"]')).toHaveAttribute('aria-pressed', 'true')
+  const destination = p.locator('[data-office="place/0"]')
+  await expect(destination).toBeVisible()
+  await expect(destination).toHaveAttribute('aria-pressed', 'true')
   await expect(p.locator('.office-era')).toContainText('已暂停')
+  const planning = await frozen(p)
   await shot(p, 'planning-remote')
   await p.locator('[data-office="pick/smith"]').click()
+  await expect(destination).toHaveAttribute('aria-pressed', 'true')
+  await expect(p.locator('[data-office="place/-1"]')).toHaveCount(0)
   await p.locator('[data-office=submit]').click()
-  await expect.poll(async () => (await state(p)).basin?.buildings.some(b => b.site === 0 && b.kind === 'smith')).toBeTruthy()
+  await expect.poll(async () => (await state(p)).basin?.buildings.find(b =>
+    b.owner === 0 && b.site === 0 && b.kind === 'smith')?.worker).toBeGreaterThanOrEqual(0)
+  expect((await state(p)).tick).toBe(planning)
   await p.close()
 })
 
 test('F previews the nearby plot before committing a crew', async ({ browser }) => {
   const p = await newPlayer(browser)
-  await act(p, 'solo').click()
-  await observe(p)
+  await soloDrill(p)
   await fixture(p, `
     h.x -= (h.dir === 0 ? 1 : -1) * 230
     h.y += 426
@@ -121,8 +142,7 @@ test('F previews the nearby plot before committing a crew', async ({ browser }) 
 
 test('a real rival muster links the live map to paused defense at the threatened settlement', async ({ browser }) => {
   const p = await newPlayer(browser)
-  await act(p, 'solo').click()
-  await observe(p)
+  await soloDrill(p)
   await fixture(p, `
     const v = b.sites[0]
     b.creatures = b.creatures.filter(m => Math.hypot(m.x - v.x, m.y - v.y) > 350)
@@ -137,8 +157,13 @@ test('a real rival muster links the live map to paused defense at the threatened
   const alert = p.locator('#warning')
   await expect(alert).toContainText('Raid forming')
   await expect(alert).toHaveAttribute('data-office', 'protect/0')
+  const muster = await state(p)
+  expect(muster.basin?.empire?.raid).toMatchObject({ stage: 'muster', target: 0 })
+  expect(muster.basin?.empire?.raid?.count).toBeGreaterThan(0)
   await p.keyboard.press('m')
   await expect(p.locator('.chart-warning')).toContainText('gold flag')
+  const mapTick = (await state(p)).tick
+  await expect.poll(async () => (await state(p)).tick).toBeGreaterThan(mapTick + 6)
   await shot(p, 'empire-map')
   await p.keyboard.press('m')
   await alert.click()

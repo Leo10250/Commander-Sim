@@ -14,7 +14,6 @@ import {
   town,
   online,
   padId,
-  plotLimit,
   producer,
   structuresAt,
   structureHealth,
@@ -27,10 +26,11 @@ import {
   serviceDelay,
   serviceBlock,
   nextTier,
+  townRecruitment,
 } from '../game/map'
 import { layout, segmentHP } from '../game/rampart'
 import { t, detail } from '../i18n'
-import { effect, reusesWorker, join, pct, lossText, say } from './insight'
+import { effect, reusesWorker, join, pct, lossText, say, trainingStatus, workshopLimit } from './insight'
 
 // The All sites list and each site's service list expose the same row
 // identities, facts and orders. No second dispatch path for the overview.
@@ -182,14 +182,14 @@ export function description(f: Frame, s: Side, k: Building) {
   if (k === 'training') return say('More archers from Era II','时代 II 起增训弓手')
   if (k === 'smith') return say('Two forges unlock masterwork gear','两座锻造坊可解锁精良武具')
   if (k === 'gate') return say('Allies pass · Blocks enemies', '友军可过 · 阻挡敌人')
-  if (k === 'yard') return say('Wave limit', '每波上限')
+  if (k === 'yard') return townRecruitment(f.basin!,s) ? say('Recruit in towns','在城镇招募') : say('Wave limit', '每波上限')
   if (k === 'wall') return say('One section · Blocks both sides', '单段城墙 · 双方都无法通过')
   return detail(k)
 }
 function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
   if (k === 'barracks') return say('Nearby troops hit harder and take less damage','强化附近士兵的攻击与防御')
   if (k === 'tower') return say('Defend this settlement with volleys','齐射守护当地领地')
-  if (k === 'training') return say('Recruit soldiers and raise the army limit','持续招募，扩大军队')
+  if (k === 'training') return onlineOrFalse(old) ? trainingStatus(f, s) : effect(f, s, k, true)
   if (k === 'smith') {
     const gear = f.basin!.teams[s].gear ?? 0
     return gear >= 2 ? say('Masterwork gear equipped','已装备精良武具') : gear && !onlineOrFalse(old)
@@ -324,7 +324,7 @@ function services(f: Frame, s: Side, i: number) {
       const badge = standby || delay || (unavailable ? t('noCrew') : reason || queueName || t(action))
       const target = !online(p)
         ? benefit(f, s, p.kind, p)
-        : p.kind === 'training'
+        : p.kind === 'training' && !townRecruitment(v, s)
           ? say('Still recruiting', '仍在招募')
           : description(f, s, p.kind)
       rows.push({
@@ -450,7 +450,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
   const old = swap >= 0 ? v.buildings[swap] : undefined
   if (!own(v, s, i) || (site && !town(site))) return []
   const here = structuresAt(v, s, i),
-    full = here.length >= plotLimit(i, era)
+    full = here.length >= workshopLimit(v, i, era)
   const plots = sharedPlots ?? choices(v, s, false, swap)
   const common = blocker(f, s, i)
   const check = common || (!team.available && !reusesWorker(f, s, old) ? t('noCrew') : '')
@@ -512,7 +512,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
             ? say('Track worker', '查看施工')
             : say('View repairs', '查看修复')
           : canEdit
-            ? say('Replace or remove', '改建或拆除')
+            ? site?.name === 'keep' ? t('removePlot') : say('Replace or remove', '改建或拆除')
             : common || say('Unavailable', '暂不可用')
         : reason || (old ? say('Replace with ', '替换为') : say('Build ', '建造')) + t(k),
       task: !built && !reason ? make(k, swap) : undefined,

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Battle } from '../src/game/battle'
-import { defaultPlan, MILESTONES, TYPES } from '../src/game/content'
+import type { Battle } from '../src/game/battle'
+import { ARMY_DURATION, ECONOMY, MILESTONES, TYPES } from '../src/game/content'
 import { Formation } from '../src/game/formation'
-import { BRACE, SIDES, STEP, dist2, guardRadius, neutral, sign, type Side } from '../src/game/model'
+import { HOME_RADIUS } from '../src/game/homeGuard'
+import { adopt } from '../src/game/lineage'
+import { economicPoint, worksOrder } from '../src/game/map'
+import { BRACE, CAMPS, SIDES, STEP, dist2, guardRadius, homeSign, neutral, type Side } from '../src/game/model'
+import { FIRST_PERIOD, PREPARE_TICKS } from '../src/game/muster'
 import { rotateWounded, rotationGoal } from '../src/game/rotation'
 import { sendSquad } from '../src/game/squads'
 import type { Brush } from '../src/view/art'
@@ -12,39 +16,69 @@ import { Feedback } from '../src/view/feedback'
 import { listenForOrderPreview, orderCue } from '../src/view/orderCue'
 import { field } from './fixture'
 
-// Isolate formation changes from travel. Sample every preparation and release
-// beat, then clear the real pads by moving arrivals to a quiet drill field.
-function staged(s: Side, target: number, seed = 351) {
-  const game = new Battle(40, 1, { plans: [defaultPlan(), defaultPlan()], seed, growth: true })
-  const b = game.basin!, h = game.heroes[s], t = b.teams[s], units = b.units(s)
+const growing = (seed?: number) => field(40, {}, undefined, seed, true)
+
+// Move arrivals off the real pads, keeping the drill on the army's own bank.
+function assemble(game: Battle, s: Side) {
+  const h = game.heroes[s]
+  for (const u of game.basin!.units(s)) if (u.hp) {
+    u.x = h.x + homeSign(s) * (70 + (u.slot % 16) * 26)
+    u.y = h.y + 180 + Math.floor(u.slot / 16) * 26
+  }
+  game.army.refreshRoster(game.basin!)
+}
+
+function staged(s: Side, target: number, { seed, via }: { seed?: number; via?: number } = {}) {
+  const { game, b } = growing(seed)
+  const h = game.heroes[s], t = b.teams[s], units = b.units(s)
   const m = t.muster!
   b.creatures = []
-  function assemble() {
-    for (const u of units) if (u.hp) {
-      u.x = h.x + sign(s) * (70 + (u.slot % 16) * 26)
-      u.y = 520 + Math.floor(u.slot / 16) * 26
-    }
-    game.army.refreshRoster(b)
-  }
-  for (game.tick = 6000; ; game.tick += 120) {
-    assert(game.tick <= 31200)
-    t.points = game.tick / 60
+  // Start on a cohesion/recovery sample. Earn one point per second until
+  // the requested era, optionally filling a lower cap with a partial wave.
+  for (game.tick = 12; ; game.tick += PREPARE_TICKS) {
+    assert(game.tick < ARMY_DURATION * 60)
+    const goal = via && m.entered < via ? via : target
+    const era = goal <= 80 ? 1 : goal <= 150 ? 2 : 3
+    t.points = Math.min(Math.floor(game.tick / 60), MILESTONES[era])
     if (t.points >= MILESTONES[t.era + 1]) t.era++
-    if (b.muster!.settle(s)) assemble()
-    if (m.entered === target) break
+    if (b.muster!.settle(s)) assemble(game, s)
+    if (m.entered >= target) break
   }
+  assert.equal(m.entered, target)
+  assert.equal(game.army.count(h), target)
   const lose = (n: number) => {
     const victims = units.filter((u) => u.hp).slice(0, n)
     assert.equal(victims.length, n)
     for (const u of victims) assert(b.fight.hurt(u, 10000, game.heroes[1 - s]))
   }
-  return { game, b, h, t, m, units, assemble, lose }
+  return { game, b, h, t, m, units, lose }
 }
 
-test('the growth opening preserves both fixed 40 formations, orders, pace and reserve stock', () => {
-  const opening = new Battle(40, 1, { plans: [defaultPlan(), defaultPlan()], seed: 351, growth: true })
+test('growth opens with 16 and matches both fixed formations, orders, pace and reserve stock at 40', () => {
+  const { game: opening, b } = growing()
   const fixed = field().game
   assert.deepEqual(opening.army.reserves, [20, 20])
+  assert.deepEqual(opening.summary().count, [16, 16])
+  assert.deepEqual(fixed.summary().count, [40, 40])
+  for (let elapsed = 0; elapsed <= 8 * FIRST_PERIOD; elapsed += PREPARE_TICKS) {
+    opening.tick = elapsed + 1
+    for (const s of SIDES) if (b.muster!.settle(s)) assemble(opening, s)
+  }
+  assert.deepEqual(opening.summary().count, [40, 40])
+  // Start both drills from identical positions with no attack cooldown.
+  // Let each army staff its own sentries and compute its own formation.
+  fixed.tick = opening.tick
+  for (const g of [fixed, opening]) for (const s of SIDES) {
+    for (const u of g.army.troops[s]) if (u.hp) {
+      u.wait = 0
+      u.guard = false
+    }
+    assemble(g, s)
+    g.army.command(g.heroes[s], 'charge', g.tick)
+  }
+  // Arrival resets these optional career counters. A fresh unit may omit them.
+  const company = (g: Battle, s: Side) => g.army.troops[s].slice(0, 40)
+    .map(u => ({ victories: undefined, escorts: undefined, ...u }))
   for (const order of ['follow', 'hold', 'charge'] as const) {
     for (const s of SIDES) for (const g of [fixed, opening]) g.input(s, { ...neutral(), order })
     for (let i = 0; i < 40; i++) {
@@ -52,7 +86,9 @@ test('the growth opening preserves both fixed 40 formations, orders, pace and re
       opening.advance()
     }
     for (const s of SIDES) {
-      assert.deepEqual(opening.army.troops[s].slice(0, 40), fixed.army.troops[s].slice(0, 40))
+      assert.equal(fixed.heroes[s].order, order)
+      assert.equal(opening.heroes[s].order, order)
+      assert.deepEqual(company(opening, s), company(fixed, s))
       assert.equal(opening.army.reserves[s], 20)
       assert.equal(opening.army.count(opening.heroes[s]), 40)
     }
@@ -60,20 +96,20 @@ test('the growth opening preserves both fixed 40 formations, orders, pace and re
 })
 
 for (const s of SIDES) test('compaction follows a same-count swap and Charge uses the sparse live rows · ' + s, () => {
-  const { game, b, h, units, lose } = staged(s, 45)
-  const prior = units.slice(5, 45).map((u) => u.formation)
-  for (let i = 0; i < 4; i++) {
-    game.tick += 120
-    b.muster!.settle(s)
+  const { game, b, h, units, lose } = staged(s, 46)
+  const prior = units.slice(3, 46).map((u) => ({ ...u.formation }))
+  for (let elapsed = PREPARE_TICKS; elapsed < FIRST_PERIOD; elapsed += PREPARE_TICKS) {
+    game.tick += PREPARE_TICKS
+    assert.equal(b.muster!.settle(s), 0)
   }
-  lose(5)
-  game.tick += 120
-  assert.equal(b.muster!.settle(s), 5)
-  assert.equal(b.cohort(s), 50)
-  assert.equal(b.formationSize(s), 45)
+  lose(3)
+  game.tick += PREPARE_TICKS
+  assert.equal(b.muster!.settle(s), 3)
+  assert.equal(b.cohort(s), 49)
+  assert.equal(b.formationSize(s), 46)
   game.army.refreshRoster(b)
   const active = units.filter((u) => u.hp)
-  assert.deepEqual(active.slice(0, 40).map((u) => u.formation), prior)
+  assert.deepEqual(active.slice(0, 43).map((u) => u.formation), prior)
   const squared = (u: typeof units[number]) => u.formation.x ** 2 + u.formation.y ** 2
   assert.equal(new Set(units.map((u) => u.formation)).size, 300)
   assert(Math.max(...active.map(squared)) <= Math.min(...units.filter((u) => !u.hp).map(squared)))
@@ -82,16 +118,16 @@ for (const s of SIDES) test('compaction follows a same-count swap and Charge use
   line.start(h, copy)
   line.refresh(h, copy, b.formationSize(s))
   line.update(h, copy)
-  const r = guardRadius(45)
+  const r = guardRadius(46)
   assert.equal(line.radius, r)
-  assert.equal(line.center.x, h.x - sign(s) * (r - 54) * 0.43)
+  assert.equal(line.center.x, h.x - homeSign(s) * (r - 54) * 0.43)
   for (const follow of [false, true]) {
     const x = h.x + r + (follow ? 10 : 0)
     assert(line.canPursue({ x, y: h.y }, follow))
     assert(!line.canPursue({ x: x + 1, y: h.y }, follow))
   }
   game.army.command(h, 'charge', game.tick)
-  lose(9)
+  lose(10)
   game.advance()
   game.advance()
   assert.deepEqual(units.filter((u) => u.hp).map((u) => u.row),
@@ -99,23 +135,32 @@ for (const s of SIDES) test('compaction follows a same-count swap and Charge use
 })
 
 test('300 troops, training outage, control of slot 299 and handback keep the right width', () => {
-  const { b, game, units, h, t, m, assemble, lose } = staged(0, 250)
-  const training = b.land.add(0, -1, 'training', { x: 332, y: 523 }, true)
-  b.sites[0].owner = 0
-  b.land.add(0, -1, 'barracks', { x: 414, y: 510 }, true)
-  b.land.add(0, 0, 'barracks', b.sites[0], true)
-  // Real 40-base production and paid waves fund all fifty training positions.
-  for (let step = 0; m.paid < 50; step++, game.tick += 2) {
-    assert(game.tick < 72000)
-    if (step) b.supply.tick(0)
-    if (step % 60 === 0 && b.muster!.settle(0)) assemble()
+  const { b, game, units, h, t, m, lose } = staged(0, 85)
+  const pad = economicPoint(CAMPS[0], ECONOMY.indexOf('training'), true, 0)
+  const training = b.land.add(0, -1, 'training', pad, true)
+  // Start producing while first arrivals are still en route. The last
+  // free wave arrives just 30 seconds before a competitive battle ends.
+  t.era = 3
+  t.points = MILESTONES[3]
+  while (m.entered < 250 || m.paid < 50) {
+    game.tick += 2
+    assert(game.tick < ARMY_DURATION * 60)
+    b.supply.tick(0)
+    if ((game.tick - m.opened) % PREPARE_TICKS === 0 && b.muster!.settle(0)) assemble(game, 0)
   }
+  assert.equal(m.at - m.opened, 1170 * 60)
+  assert.equal(m.sent, 3)
+  assert.equal(t.supply.active, 1)
+  assert.equal(m.paid, 50)
   assert.equal(b.cohort(0), 250)
   assert.equal(b.formationSize(0), 300)
   assert.equal(game.army.reserves[0], 20 + t.supply.produced - 50)
   assert.deepEqual(units.map((u) => u.row), units.map((_, i) => i % 27 - 13))
   b.land.disable(training, 40)
+  game.tick += 2
+  b.supply.refresh(0)
   b.muster!.settle(0)
+  assert.equal(t.supply.active, 0)
   assert.equal(t.cap, 250)
   assert.equal(game.army.count(h), 300)
   lose(241)
@@ -178,8 +223,11 @@ test('a separate squad keeps its own guard ring when the main Hold expands', () 
   const guard = t.squads[0]!
   assert.equal(guard.mission, 'guard')
   const detached = units.find((u) => u.group === 1)!
-  const main = units.find((u) => u.hp && !u.group)!
-  for (const [u, center, radius] of [[detached, guard, 95], [main, h, guardRadius(100)]] as const) {
+  const main = units.find((u) => u.hp && !u.group && !u.guard)!
+  const sentry = units.find((u) => u.hp && u.guard)!
+  for (const [u, center, radius] of [
+    [detached, guard, 95], [main, h, guardRadius(100)], [sentry, CAMPS[0], HOME_RADIUS],
+  ] as const) {
     Object.assign(u, { x: center.x + radius, y: center.y })
     const start = u.hp
     game.army.hitTroop(game, u, 10)
@@ -207,11 +255,16 @@ test('the outer Hold line intercepts a target within the expanded ring and stops
 })
 
 test('retraining each half second follows cumulative entries through losses, separately by side', () => {
-  for (const [entered, budget] of [[40, 1], [80, 1], [85, 2], [160, 2], [165, 3], [240, 3], [245, 4], [250, 4]]) {
-    const { game, b, units, lose } = staged(1, entered)
+  // Filling 80 or 150 first lets real three-person waves reach the
+  // neighboring training thresholds without editing the roster counter.
+  for (const [entered, budget, via] of [
+    [40, 1], [80, 1], [82, 2], [85, 2], [160, 2], [161, 3, 80],
+    [165, 3, 150], [240, 3, 150], [241, 4], [245, 4, 80], [250, 4],
+  ]) {
+    const { game, b, units, lose } = staged(1, entered, { via })
     lose(entered - 40)
     assert.equal(b.cohort(1), entered)
-    assert.equal(b.cohort(0), 40)
+    assert.equal(b.cohort(0), 16)
     assert.equal(b.formationSize(1), 40)
     const trained = () => units.filter((u) => u.trained).length
     b.before()
@@ -251,28 +304,30 @@ test('local Charge shock and the rolling casualty warning scale with entries aft
 })
 
 for (const s of SIDES) test('wagon and workshop previews and actual refits stay capped at six · ' + s, () => {
-  const { game, b, t, h, units, lose } = staged(s, 120)
-  lose(97)
+  // At 121 first arrivals, five percent rounded up would be seven.
+  const { game, b, t, h, units, lose } = staged(s, 121, { seed: 12 }) // One wagon and one smithy on this map.
+  lose(98)
   h.hp = 0
   game.advance()
   assert(h.slot >= 0)
   const held = units[h.slot]
   const before = held.kind
-  const wagons = b.sites.filter((v) => v.name === 'wagon')
-  assert.equal(wagons.length, 2)
-  wagons[1].name = 'smithy'
-  for (const [index, site] of wagons.entries()) {
+  const wagon = b.sites.find(v => v.name === 'wagon')
+  const smithy = b.sites.find(v => v.name === 'smithy')
+  assert(wagon && smithy)
+  for (const [index, site] of [wagon, smithy].entries()) {
     const i = b.sites.indexOf(site)
     const kind = index ? 'shield' : 'cavalry'
-    b.expeditions.preview(s)
+    for (const side of SIDES) b.expeditions.preview(side)
     assert.equal(t.candidates![i]?.ready, 6)
-    assert.equal(b.teams[1 - s].candidates![i]?.ready, 2)
+    assert.equal(b.teams[1 - s].candidates![i]?.ready, 1)
     Object.assign(site, { spent: true, owner: s, raisedAt: game.tick })
     const serials = units.map((u) => u.serial)
     b.expeditions.convert(i, s)
     const changed = units.filter((u) => u.hp && u.kind === kind)
     assert.equal(changed.length, 6)
     if (!index) assert.deepEqual(new Set(site.rescue!.riders), new Set(changed.map((u) => u.serial)))
+    else assert.equal(t.siteYields?.[i]?.refit?.count, 6)
     assert.deepEqual(units.map((u) => u.serial), serials)
     assert.equal(held.kind, before)
     assert.equal(game.army.count(h), 23)
@@ -281,10 +336,11 @@ for (const s of SIDES) test('wagon and workshop previews and actual refits stay 
 })
 
 function opponent(living: number) {
-  const f = staged(1, 80, 120)
+  const f = staged(1, 80, { seed: 120 })
   f.lose(80 - living)
   f.t.available = false
-  f.game.army.command(f.h, 'charge', f.game.tick)
+  assert(adopt(f.t, 'industry', f.game.tick))
+  f.game.army.refreshRoster(f.b)
   const decide = () => {
     const cmd = neutral()
     f.b.botOrder(cmd)
@@ -294,43 +350,78 @@ function opponent(living: number) {
 }
 
 test('practice pays attention to the 49% send and 17% recall thresholds after growth', () => {
-  assert.equal(opponent(39).decide().dispatch, undefined)
-  const { b, h, t, game, lose, decide } = opponent(40)
+  // The separate recon order takes priority over the field detachment.
+  function afterRecon(living: number) {
+    const f = opponent(living)
+    const keep = f.b.sites.find(v => v.name === 'keep')!
+    Object.assign(f.h, { x: keep.x, y: keep.y })
+    f.b.survey[1].refresh(f.b, 1)
+    const scout = f.decide().dispatch
+    assert(scout && scout !== true && scout.scout && scout.slot === 2)
+    sendSquad(f.b, f.h, scout, 0)
+    assert.equal(f.t.squads[1]?.left, 3)
+    f.game.tick += 24
+    return f
+  }
+  assert.equal(afterRecon(39).decide().dispatch, undefined)
+  const { b, h, t, game, lose, decide } = afterRecon(40)
   const dispatch = decide().dispatch
-  assert(dispatch)
+  assert(dispatch && dispatch !== true && dispatch.slot === 1 && dispatch.share === 15)
   sendSquad(b, h, dispatch, 0)
-  assert.equal(t.squads[0]?.left, 6)
+  // Ten sentries and three scouts leave 27 eligible, so 15% sends four.
+  assert.equal(t.squads[0]?.left, 4)
+  assert.equal(b.units(1).filter(u => u.guard).length, 10)
   lose(26)
   game.tick += 24
   assert.equal(decide().recallAll, undefined)
   lose(1)
   game.tick += 24
+  assert(b.units(1).some(u => u.hp && u.group === 1))
   const recall = decide()
   assert.equal(recall.order, 'follow')
   assert(recall.recallAll)
   assert.equal(game.army.reserves[1], 20)
 })
 
-test('practice waits for over 60% of the cohort to be present before opting into upgrades', () => {
+test('practice keeps automatic upgrades and honors opt-out at and above 60% strength', () => {
   for (const n of [48, 49]) {
-    const { b, t, decide } = opponent(n)
-    b.land.add(1, -1, 'barracks', { x: 2784, y: 1170 }, true)
+    const { b, t, decide, game } = opponent(n)
+    const fort = b.buildings.find(p => p.owner === 1 && p.kind === 'bastion')!
+    b.land.add(1, -1, 'training', economicPoint(CAMPS[1], ECONOMY.indexOf('training'), true, 1), true)
     b.supply.refresh(1)
-    t.maintenance.available = true
-    assert.equal(decide().works?.action, n === 49 ? 'upgradeOn' : undefined)
+    assert.equal(t.supply.active, 1)
+    b.land.workforce(1)
+    assert(t.maintenance.available && t.maintenance.improve)
+    b.land.update()
+    assert.equal(fort.upgrade, 'fort')
+    assert.equal(b.units(1)[fort.worker].duty, fort)
+    b.land.request(1, worksOrder(b, -1, 'upgradeOff'))
     assert(!t.maintenance.improve)
+    // The Iron Court spends its next order on a tower.
+    const work = decide().works
+    assert(work && work.action === 'tower')
+    b.land.request(1, work)
+    assert(b.buildings.some(p => p.owner === 1 && p.kind === 'tower' && p.worker >= 0))
+    assert(!t.maintenance.improve)
+    assert.equal(game.army.count(game.heroes[1]), n)
   }
 })
 
 test('practice retreats under recent losses relative to the entire cohort in the current encounter', () => {
   const { game, h, b, lose, decide } = opponent(80)
+  // A sighted enemy capital puts the late-game AI on the offensive.
+  Object.assign(h, CAMPS[0])
+  b.survey[1].refresh(b, 1)
   Object.assign(h, { x: 1900, y: 500 })
   Object.assign(game.heroes[0], { x: 1790, y: 500 })
-  decide()
+  b.survey[1].refresh(b, 1)
+  game.army.command(h, 'charge', game.tick)
+  assert.equal(decide().order, undefined)
+  assert.equal(b.practice.state, 'siege')
   game.tick += 204
   lose(11)
   b.cohesion.update(1)
-  decide()
+  assert.equal(decide().order, undefined)
   assert(!b.practice.withdrawing)
   game.tick += 24
   lose(1)
@@ -341,7 +432,7 @@ test('practice retreats under recent losses relative to the entire cohort in the
 
 test('orders and field rings use the correct seat when one army has grown and the other has shrunk', () => {
   const { game, b } = staged(1, 100)
-  for (const u of b.units(0).slice(0, 31)) b.fight.hurt(u, 1000, game.heroes[1])
+  for (const u of b.units(0).slice(0, 7)) b.fight.hurt(u, 1000, game.heroes[1])
   for (const h of game.heroes) game.army.command(h, 'hold', game.tick)
   const f = { ...game.summary(), armies: game.army.troops }
   assert.deepEqual(f.count, [9, 100])
@@ -350,6 +441,7 @@ test('orders and field rings use the correct seat when one army has grown and th
     get: (_, method) => (...args: number[]) => {
       if (method === 'ellipse') rings.push(args[2])
       if (method === 'measureText') return { width: 60 }
+      if (method === 'createRadialGradient') return { addColorStop() {} }
     },
   })
   for (const s of SIDES) {
