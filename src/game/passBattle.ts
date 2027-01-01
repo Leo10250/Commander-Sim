@@ -1,5 +1,5 @@
 import { TYPES, type BashStyle, type Kind, type Weapon } from './content'
-import { Button, clamp, DASH, dist2, facing, isStrike, isWinding, movementFactor, MOVES, PARRY, STAMINA, STEP, type Input, type Order, type Strike, type Vec } from './model'
+import { Button, DASH, dist2, facing, isStrike, isWinding, MARCH_SPEED, movementFactor, MOVES, PARRY, RUN_SPEED, STAMINA, STEP, type Input, type Order, type Strike, type Vec } from './model'
 import { attackShape, controlledSpeed, inShape, segment } from './weapons'
 import { advanceRecovery, advanceTimers, change, controlActions, dashTravel } from './heroControl'
 import { cooldown, dashStats, hitLimit, recovery, SKILLS, strikePower } from './skillRules'
@@ -25,7 +25,7 @@ export { SITES, type PassSite } from './passRegion'
 export type PassLeader = { hp: number; max: number; stamina: number; cap: number; weapon: Weapon }
 export type PassSoldier = {
   slot: number; name?: string; kind: Kind; hp: number; max: number
-  merit?:number; loan?:{id:import('./treasures').Blade;wait:number}
+  speed?:number; merit?:number; loan?:{id:import('./treasures').Blade;wait:number}
 }
 export type PassActor = Vec & {
   below?:true
@@ -37,7 +37,7 @@ export type PassHero = PassActor & PassLeader & {
   guard: boolean; dash: number; dashWait: number; parry: number; invulnerable: number; travelDir?: number
 }
 export type PassTroop = PassActor & PassSoldier & {
-  kills: number; local?:true; friend?:Companion & {wait:number}; catchingUp?:true
+  kills: number; local?:true; friend?:Companion & {wait:number}; stun?:number
 }
 export type PassFoe = PassActor & { kind: Kind; site: PassSite; home: Vec; sortie?: true; detached?:true; marshal?:true; pack?:true; stun?:number }
 export type PassTower = PassActor & { site: 'west' | 'east' }
@@ -56,6 +56,9 @@ export type PassEffect = Vec & {
   at: number; until: number; to: Vec; radius: number; enemy: boolean
 }
 export type PassBattle = {
+  // Actors only. Each player retains their own input, orders, hold point,
+  // discoveries and inventory. Never nest a second room in a snapshot.
+  companion?:{hero?:PassHero;troops:PassTroop[];rival:boolean}
   peace?:import('./mountainRoad').MountainRoad
   foundry?:{pump:boolean;chain:boolean;ember:boolean}
   tick: number
@@ -346,6 +349,15 @@ function hurt(u: PassActor, power: number) {
 
 export function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassActor, strength: number) {
   if(!enemy.hp)return
+  if(p.companion?.hero===enemy){
+    if(p.companion.rival){
+      const rival={...p,hero:p.companion.hero,troops:p.companion.troops,
+        companion:{hero:p.hero,troops:p.troops,rival:true}}
+      guard(rival,from,strength)
+      if(!enemy.hp&&'kills' in from)from.kills++
+    }
+    return
+  }
   let amount = strength * (p.village ? 1.35 : 1)
   if(enemy===p.siege?.gate&&strength<500)amount*=.52
   if (enemy === p.ballista && from.x > enemy.x) amount *= 3
@@ -567,6 +579,12 @@ function assist(p:PassBattle,enemies:PassActor[],s:PassSkills,angle:number,keybo
   return facing(s,goal)
 }
 
+// Travelers keep their individual overworld pace. Local militia and parties
+// in older saves use the same range, deterministically, without consuming RNG.
+export function passSpeed(u:PassSoldier){
+  return u.speed??(66+16*((Math.abs(u.slot)*.61803398875+.5)%1))*TYPES[u.kind].speed
+}
+
 function lead(p: PassBattle, cmd: Input, enemies: PassActor[]) {
   const h = p.hero, s = leaderSkills(h), m = s.controls
   reset(h)
@@ -599,7 +617,15 @@ function lead(p: PassBattle, cmd: Input, enemies: PassActor[]) {
     const d=dashTravel(s.time), steps=Math.ceil(d/10)
     for(let i=0;i<steps;i++)move(h,s.dir,d/steps)
   } else {
-    const stride=controlledSpeed(s)*movementFactor(s)*STEP/Math.max(1,Math.hypot(cmd.dx,cmd.dy))
+    const magnitude=Math.hypot(cmd.dx,cmd.dy)
+    let pace=controlledSpeed(s)
+    // March with the slowest mobile company. Leave room to recover formation
+    // on bends without granting a hidden speed boost to a straggler.
+    if(magnitude && magnitude*RUN_SPEED<=MARCH_SPEED+.1){
+      for(const u of p.troops)if(u.hp && (p.orders[u.kind]?.order??p.order)!=='hold')
+        pace=Math.min(pace,passSpeed(u)*.9/magnitude)
+    }
+    const stride=pace*movementFactor(s)*STEP/Math.max(1,magnitude)
     const dx=cmd.dx*stride+m.knockX*.27, dy=cmd.dy*stride+m.knockY*.27
     if(dx||dy)move(h,Math.atan2(dy,dx),Math.hypot(dx,dy))
   }
@@ -713,6 +739,7 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     const u = p.troops[i]
     if (!u.hp) continue
     reset(u)
+    if(u.stun){u.stun--; continue}
     if(u.friend)castGift(p,u,allies,enemies)
     if(u.loan)captainCast(p,u,enemies)
     // Leave the player's feet clear when the commander turns through the
@@ -789,25 +816,14 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
       }
       if(u.below)onFloor(home)
       else bound(home)
-      // A marching pace per soldier, easing into the post and running to
-      // catch up after a dash. Using the slot keeps old saves deterministic.
+      // Ease into the post without accelerating to match a running hero.
       const distance = Math.sqrt(dist2(home,u))
-      const walk = (u.name ? 150 : 126 + 37*stride) * clamp(stats.speed, .8, 1.38)
-      let pace = Math.min(255, walk + Math.max(0, distance - 48)*.85)
-      // Like road companions, followers can fall behind and run to rejoin.
-      // Different start and stop distances prevent twitching at the edge
-      // and keep long straight marches from locking to the hero's speed.
-      if (order==='follow' && p.hero.moving && !nearby.length && !patient && !ranks && !stop) {
-        if (distance > 100 + 38*stride) u.catchingUp=true
-        if (distance < 66 + 27*stride) delete u.catchingUp
-        pace = u.catchingUp ? Math.max(228 + 21*stride,pace) : Math.min(167 + 22*stride,pace)
-      } else delete u.catchingUp
-      approach(u, home, pace * Math.min(1, distance / (32 + 30*stride)))
+      approach(u, home, passSpeed(u) * Math.min(1, distance / (32 + 30*stride)))
       continue
     }
     const range = Math.max(37, stats.reach) + (enemy === p.boss ? 48 : 6)
     if (!near(u, enemy, range)) {
-      approach(u, enemy, (order === 'charge' ? 180 : 156)*stats.speed)
+      approach(u, enemy, passSpeed(u))
       continue
     }
     u.dir = facing(u, enemy)
@@ -863,7 +879,7 @@ function skirt(u: PassActor, site: Vec) {
     u.x += Math.abs(Math.sin(u.dir)) * (dx < 0 ? -1.6 : 1.6)
 }
 
-function defenders(p: PassBattle, allies: PassActor[]) {
+function defenders(p: PassBattle, allies: PassActor[],other?:PassBattle) {
   for (const f of p.foes) if (f.hp) {
     const field=f.site==='gate'&&!f.detached
     const objective=field?siegeTarget(p,f):undefined
@@ -899,6 +915,7 @@ function defenders(p: PassBattle, allies: PassActor[]) {
     effect(p, ranged ? 'arrow' : 'slash', f, prey, giant ? 80 : 37, true)
     const power = (f.marshal?30:ranged ? p.ruins ? 5 : 7 : giant ? 17 : 9)*(p.siege?.mine ? .75 : 1)
     if (prey === p.hero) guard(p, f, power*2)
+    else if (prey===other?.hero)guard(other,f,power*2)
     else if(field&&prey!==p.siege!.engine)hurt(prey,power*.63)
     else hurt(prey, power)
   }
@@ -947,13 +964,13 @@ function towerFire(p: PassBattle, allies: PassActor[]) {
   }
 }
 
-function hammer(p: PassBattle) {
+function hammer(p: PassBattle,other?:PassBattle) {
   const b = p.boss
   reset(b)
   if (!b.active || !b.hp) return
   if (b.open) { b.open--; return }
   if (p.warnings.some(w => !w.source)) return
-  const h = p.hero
+  const h = other?.hero.hp&&(!p.hero.hp||dist2(b,other.hero)<dist2(b,p.hero))?other.hero:p.hero
   b.dir = facing(b, h)
   if (b.cooldown) {
     if (!near(b, h, 121) && near(p.foundry?FORGE.guardian:SITES.boss, h, 510)) approach(b, h, b.enraged ? 87 : 54)
@@ -983,30 +1000,32 @@ export function facingHammer(p:PassBattle){
   return Math.cos(p.hero.dir-facing(p.boss,p.hero))<-.05
 }
 
-function impacts(p: PassBattle) {
-  const b = p.boss, h = p.hero
+function impacts(p: PassBattle,parties:PassParty[]) {
+  const b = p.boss
   const hit = new Set<PassTroop>()
   for (const w of p.warnings) {
     if (w.impact !== p.tick) continue
     const strike = w.kind === 'sweep' || w.kind === 'slam'
-    const parried = strike && warningCovers(w,h) && h.parry && facingHammer(p)
+    const parried = strike && parties.find(({p,watch})=>!watch&&p.hero.hp&&warningCovers(w,p.hero)&&p.hero.parry&&facingHammer(p))?.p
     if (!w.source) {
       b.swing = 11
       b.cooldown = b.enraged ? 51 : 81
       if (parried || w.kind === 'slam') b.open = parried ? 240 : 162
     }
     if (parried) {
-      guard(p, b, 0)
-      damage(p, h, b, 320)
-      effect(p, 'parry', b, h, 232)
+      guard(parried, b, 0)
+      damage(parried, parried.hero, b, 320)
+      effect(parried, 'parry', b, parried.hero, 232)
       continue
     }
     effect(p, 'blast', w, w, w.radius, true)
     const power = p.ruins && !strike ? .7 : 1
-    if (warningCovers(w,h)) guard(p, w, (w.kind === 'tower' ? 40 : strike ? 99 : 64)*power)
-    for (const u of p.troops) if (u.hp && !hit.has(u) && warningCovers(w,u)) {
-      hit.add(u)
-      hurt(u, (w.kind === 'ballista' ? 21 : strike ? 15 : 8)*power)
+    for(const {p:party,watch} of parties){
+      if(!watch&&party.hero.hp&&warningCovers(w,party.hero))guard(party, w, (w.kind === 'tower' ? 40 : strike ? 99 : 64)*power)
+      for (const u of party.troops) if (u.hp && !hit.has(u) && warningCovers(w,u)) {
+        hit.add(u)
+        hurt(u, (w.kind === 'ballista' ? 21 : strike ? 15 : 8)*power)
+      }
     }
   }
   p.warnings = p.warnings.filter(w => w.impact > p.tick)
@@ -1041,42 +1060,106 @@ export function passTargets(p:PassBattle, active = p.siege?.started !== undefine
   if(!siege?.ridge&&!siege?.breach)for (const t of p.towers) if (t.hp) enemies.push(t)
   if(siege?.started !== undefined && siege.gate.hp)enemies.push(siege.gate)
   if (p.boss.active && p.boss.hp) enemies.push(p.boss)
+  if(p.companion?.rival){
+    if(p.companion.hero?.hp)enemies.push(p.companion.hero)
+    for(const u of p.companion.troops)if(u.hp)enemies.push(u)
+  }
   return enemies
 }
 
 export function stepPass(p: PassBattle, input: Input) {
   if (p.outcome) return
+  stepParties([{p,input}])
+}
+
+// The two captains see the same moving targets and terrain. Copy only the
+// regional state, so leaving the map never moves or adopts the other army.
+const terrain=['tick','foes','towers','boss','effects','warnings','ballista','outpost','bridge','ruins','pen','village',
+  'siege','sally','litAt','crossedAt','ruinsAt','freedAt','rescuedAt','foundry'] as const
+export function shareTerrain(from:PassBattle,to:PassBattle){
+  if(from===to)return
+  for(const key of terrain){
+    if(from[key]===undefined)delete to[key]
+    else (to as Record<typeof key,unknown>)[key]=from[key]
+  }
+}
+export type PassParty={p:PassBattle;input:Input;watch?:{at:Vec;order:Order}}
+
+// Advance each hero and command once, but tick the defending army, towers,
+// siege engine and boss only once. The winning strike belongs to the party
+// that actually dealt it, including a parry or one of their soldiers.
+export function stepParties(parties:PassParty[],war=false){
+  // Keep the engine with the commander's local militia, even when the
+  // second visitor is across the valley. Only combat initiative alternates.
+  const first=parties.find(a=>!a.watch&&a.p.troops.some(u=>u.local))??
+    parties.find(a=>!a.watch)??parties[0]
+  const {p}=first,second=parties.find(a=>a!==first)
+  const other=second&&!second.watch?second.p:undefined
   p.tick++
-  passGear(p)?.advance()
-  if (p.outcome) return
   p.effects = p.effects.filter(f => f.until > p.tick)
-  if (input.order) orderPass(p, input.order)
-  if (input.interact&&!p.foundry) interact(p)
-  const allies:PassActor[] = [p.hero, ...p.troops]
+  const turns=second&&p.tick%2?[parties[1],parties[0]]:parties
+  const allies:PassActor[]=[]
+  for(const party of parties){
+    const {p:q,input,watch}=party,partner=party===first?second:first
+    if(partner)q.companion={hero:partner.watch?undefined:partner.p.hero,troops:partner.p.troops,rival:war}
+    else delete q.companion
+    shareTerrain(p,q)
+    if(!watch){
+      allies.push(q.hero)
+      passGear(q)?.advance()
+      if(input.order)orderPass(q,input.order)
+      if(input.interact&&!q.foundry&&!q.outcome)interact(q)
+      shareTerrain(q,p)
+      if(q.outcome)return
+    }
+    allies.push(...q.troops)
+  }
   const siege=p.siege,field=siege?.started!==undefined
-  advanceSkadi(p)
+  advanceSkadi(p,parties.some(a=>a.watch))
   const active=field?p.foes:p.foes.filter(inField)
-  const enemies = passTargets(p,active)
-  lead(p, input, enemies)
-  army(p, allies, enemies)
-  if (p.outcome) return
-  if(siege)advanceSiege(p,damage)
+  for(const {p:q,input,watch} of turns){
+    shareTerrain(p,q)
+    const enemies=passTargets(q,active)
+    const friends=!war?allies:watch?q.troops:[q.hero,...q.troops]
+    if(watch){
+      const {at,order}=watch
+      const field={...q,hero:{...q.hero,...at,skills:undefined},orders:{},order,hold:at}
+      army(field,friends,enemies.filter(e=>e!==q.boss&&e!==q.ballista&&!q.towers.includes(e as PassTower)))
+      shareTerrain(field,q)
+    }else if(q.hero.hp){
+      lead(q,input,enemies)
+      army(q,friends,enemies)
+    }
+    shareTerrain(q,p)
+    if(q.outcome)return
+  }
+  if(siege&&!first.watch)advanceSiege(p,damage)
   if(field&&siege.engine?.hp&&siege.gate.hp)allies.push(siege.engine)
-  defenders(p, allies)
-  if(p.explore&&siege?.flank)springTraps(p)
-  if (p.tick % 2 === 0) spread([...p.troops, ...active],siege&&p.village&&p.troops.length>55?34:21)
-  bridgeFire(p, allies)
-  towerFire(p, allies)
-  hammer(p)
-  impacts(p)
+  defenders(p,allies,other)
+  for(const {p:q,watch} of parties)if(!watch&&q.explore&&siege?.flank)springTraps(q)
+  if(p.tick%2===0){
+    const troops=second?[...p.troops,...second.p.troops]:p.troops
+    spread([...troops,...active],siege&&p.village&&troops.length>55?34:21)
+  }
+  if(first.watch)p.warnings=p.warnings.filter(w=>w.impact>p.tick)
+  else{
+    bridgeFire(p, allies)
+    towerFire(p, allies)
+    hammer(p,other)
+    impacts(p,parties)
+  }
   clinic(p, allies)
   if (p.sally && !p.sally.won && !p.foes.some(f => f.sortie && f.hp)) {
     p.sally.won = p.tick
     effect(p, 'heal', SITES.village, SITES.village, 265)
   }
-  if(p.explore){
-    if(p.tick%10===0||input.interact)survey(p)
-    if(!p.hero.hp)rescue(p)
+  for(const {p:q,input,watch} of parties){
+    shareTerrain(p,q)
+    if(watch)continue
+    if(q.explore){
+      if(q.tick%10===0||input.interact)survey(q)
+      if(!q.hero.hp)rescue(q)
+    }
+    if(!q.hero.hp)q.outcome='lost'
   }
-  if (!p.hero.hp) p.outcome = 'lost'
 }

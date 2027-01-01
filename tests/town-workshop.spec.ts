@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test'
+import { fixture } from './players'
 
 test('Construction, recruitment and the field journal agree on the same town and choice',async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('/?army=teacher')
+  await fixture(page,`b.journey.guilds.view.observed=['ironwing']`)
   await page.locator('[data-act=start]').first().click()
   const key=(code:string)=>page.keyboard.press(code)
   await expect(page.locator('#road-use')).toBeVisible()

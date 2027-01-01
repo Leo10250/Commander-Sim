@@ -102,10 +102,21 @@
   position:absolute;left:var(--gap);top:calc(152px + var(--gap));max-width:min(28vw,340px);display:grid;gap:5px;
   pointer-events:none
 }
-#road-log small {
+#road-log > small {
   background:#0c1e32eb;box-shadow:0 2px #07122b99;color:#cef3f4;padding:6px 9px;
   border-left:3px solid #50d1c7;font-weight:700;line-height:1.3
 }
+#road-log .dispatch {
+  --ink:#7af2db;display:flex;align-items:center;gap:9px;padding:9px 12px 9px 8px;
+  background:#10233af5;border-left:3px solid var(--ink);box-shadow:0 2px #081326b0;
+  font-size:clamp(13px,1vw,16px);line-height:1.23
+}
+#road-log .dispatch[data-tone=gold] {--ink:#ffdb81}
+#road-log .dispatch[data-tone=danger] {--ink:#ffad85;background:#311e32f5}
+#road-log .dispatch img {width:2.45em;height:2.45em;object-fit:contain;image-rendering:pixelated}
+#road-log .dispatch span {display:grid;gap:3px}
+#road-log .dispatch b {color:var(--ink);font-weight:900}
+#road-log .dispatch small {color:#ebf6ff;font-size:.9em;font-weight:700}
 #road-receipt {
   --accent:#71ebce;--shade:#174143;
   position:absolute;top:calc(77px + var(--gap));left:50%;transform:translateX(-50%);max-width:min(38vw,520px);
@@ -241,6 +252,21 @@
   border-top:3px solid var(--alarm);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%)
 }
 #hud.invasion-live #field-orders #road-goal .war-crest .ico {width:2em;height:2em;margin-bottom:.28em}
+#hud.invasion-live #road-goal .marshal-crest {
+  clip-path:none;border:1px solid var(--alarm);
+  background:linear-gradient(150deg,#9a3444,#371a34 70%)
+}
+#road-goal .marshal-crest svg {width:100%;height:auto}
+#road-goal :is(.marshal-cue,.marshal-order) {display:none}
+#hud.invasion-live:not(.invasion-small) #field-orders #road-goal .marshal-cue {
+  grid-area:4/1/5/-1;justify-self:stretch;display:grid;gap:.22em;
+  margin-top:.24em;padding-top:.46em;border-top:1px solid #ffdaaf54;
+  color:#fff1da;font-size:.96em;line-height:1.22;white-space:normal
+}
+#hud.invasion-live #field-orders #road-goal .marshal-cue small {color:#d2e6fe;font-size:.95em}
+#road-goal .marshal-cue b {color:#ffdc85}
+#hud.invasion-small #road-goal .marshal-order {display:inline}
+#hud.invasion-small #road-goal .marshal-phase {display:none}
 #hud.invasion-live #road-goal .invasion-head {grid-area:1/2;gap:.6em;display:flex;font-size:.79em}
 #hud.invasion-live #road-goal .invasion-head b {margin-left:0;padding-left:.65em;border-left:1px solid #ffffff55;white-space:nowrap}
 #hud.invasion-live #field-orders #road-goal strong {grid-area:2/2;font-size:1.45em;line-height:1.05}
@@ -270,7 +296,7 @@
 #app #hud.adventuring.invasion-small #field-orders #road-receipt,
 #app #hud.adventuring.invasion-small.campaign .score-stack {top:calc(var(--notice-y) + clamp(68px,5.8vw,86px))}
 #app #hud.invasion-live #road-log {top:calc(158px + var(--gap))}
-#road-log.losses small:first-child {color:#ffe0b3;border-color:#ff9973;background:#492236f5}
+#road-log.losses > small:first-of-type {color:#ffe0b3;border-color:#ff9973;background:#492236f5}
 #app #hud.adventuring #field-orders #road-receipt.alarm,
 #app #hud.adventuring #field-orders #road-note.urgent {
   top:var(--notice-y);width:var(--rail);max-width:57vw;border:2px solid #ffad7c;

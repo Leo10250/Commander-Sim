@@ -5,6 +5,8 @@ import { Graveyards, ground, hazard, tier, vitality, tide, curseCap, BITE_SECOND
 import { threatSize } from './threat'
 import { Calendar, worldStage } from './calendar'
 import { dayPhase } from './campaignTime'
+import { atSeal, markStorm, releaseStorm } from './roadStorm'
+import { SEAL_RADIUS, SEAL_SECONDS, SEAL_STEPS } from './stormRules'
 import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
@@ -25,7 +27,7 @@ import { terrainBlocked } from './landscape'
 import { segment } from './weapons'
 import { Wilderness, wildId, type WildGuard } from './wilderness'
 
-const STEP = 1 / 30
+const STEP = 1 / SEAL_STEPS
 // A traveller has a persistent body and can be hit by the player, but
 // its route, objectives and lifespan are independent of seasonal raids.
 const TRAVELLER = -2
@@ -267,7 +269,12 @@ export class Encounters {
     if (!this.b.event) this.announce(this.clock.open(this.b.game.tick / 60, name, delay, route, true))
   }
   private announce(event: WorldEvent) {
-    event.points = this.graves.entries(this.b, event)
+    if(event.name==='storm'&&this.b.journey?.memory){
+      if(!markStorm(this.b,event)){
+        this.clock.cleared(this.b.game.tick/60)
+        return
+      }
+    }else event.points = this.graves.entries(this.b, event)
     this.b.event = event
   }
   private tide(s: Side, lane: number, count: number, extra = false) {
@@ -417,13 +424,20 @@ export class Encounters {
       const p = event.points[i]
       // A commander, allied detachment or the opposing army can help.
       // Defenders can break away from an eruption and resume the seal.
-      const present = SIDES.some(s => {
-        const h = b.game.heroes[s]
-        return (h.hp && dist2(h, p) <= 108 ** 2) ||
-          b.units(s).some(u => u.hp && !TYPES[u.kind].air && dist2(u, p) <= 108 ** 2)
-      })
+      const road=event.storm?.[i]
+      let present=false
+      if(road){
+        for(const seat of SIDES)if(atSeal(b,p,seat)){
+          road.worked[seat]++
+          present=true
+        }
+      }else{
+        present=b.game.fighters.some(h=>h.hp&&!h.away&&!h.back&&dist2(h,p)<=SEAL_RADIUS**2)||
+          SIDES.some(s=>b.units(s).some(u=>u.hp&&!u.away&&!u.captive&&
+            !TYPES[u.kind].air&&dist2(u,p)<=SEAL_RADIUS**2))
+      }
       if (!present) continue
-      hold[i] = Math.min(1, hold[i] + STEP / (merchant ? 2 : 4))
+      hold[i] = Math.min(1, hold[i] + STEP / (merchant ? 2 : SEAL_SECONDS))
       if (hold[i] < 1 - 1e-6) continue
       if (merchant) {
         hold.length = event.points.length = 0
@@ -431,6 +445,10 @@ export class Encounters {
       }
       event.points.splice(i, 1)
       hold.splice(i, 1)
+      if(road){
+        event.storm!.splice(i,1)
+        releaseStorm(b,road)
+      }
     }
     event.remaining = merchant && event.points.length ? 1 : event.points.length
   }
@@ -486,6 +504,18 @@ export class Encounters {
     }
     const event = b.event
     if (!event) return
+    // A campaign saved during a legacy, untimed storm has no route data.
+    // Keep its remaining progress and never recreate an already sealed point.
+    if(campaign&&event.name==='storm'&&!event.storm){
+      const old=event.hold
+      if(!markStorm(b,event)||old&&!old.length){this.finish();return}
+      if(old){
+        const left=Math.min(old.length,event.points.length)
+        event.points.length=event.storm!.length=left
+        event.hold=old.slice(0,left)
+        event.remaining=left
+      }
+    }
     if (!event.active) {
       event.left -= STEP
       if (event.left > 1e-6) return
@@ -503,6 +533,14 @@ export class Encounters {
       if (!cleared) event.left = event.name === 'freeze' ? 9 : 2
       event.left -= STEP
       if (event.left <= 1e-6) this.finish()
+      return
+    }
+    if(event.storm){
+      event.left-=STEP
+      if(event.left<=1e-6){
+        for(const route of event.storm)releaseStorm(b,route,true)
+        this.finish()
+      }
       return
     }
     event.left = event.duration
@@ -610,7 +648,7 @@ export class Encounters {
     m.hit = 0.16
     if (interrupt && m.undead)b.journey?.unliving.guard.interrupt(m as import('./afterlife').Dead)
     if (interrupt || !m.hp) {
-      if(!s&&amount>0&&soldier?.group)b.journey?.crossing.defend(m,soldier.group)
+      if(!s&&amount>0&&soldier?.group)b.journey?.crossing.defend(m,soldier)
       state.stun = 0.75
       state.strike = undefined
       b.fight.stop(m, true)

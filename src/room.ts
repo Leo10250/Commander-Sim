@@ -10,12 +10,15 @@ import { validLook } from './game/appearance'
 
 export type LinkState = 'opening' | 'waiting' | 'connected' | 'retrying' | 'error'
 export type Reason = 'network' | 'busy' | 'missing' | 'expired' | 'left' | 'version' | 'unsupported' | 'timeout' | 'replaced'
+// The guest approves the saved seats and rules on this lobby revision.
+// The checkpoint, its storage key and previous room credentials stay local.
+type LobbySettings = ArmySetting & { resumeTick?: number }
 export type Message =
-  | ({ type: 'lobby'; look: number } & ArmySetting)
+  | ({ type: 'lobby'; look: number; guestLook?: number } & LobbySettings)
   | { type: 'look'; look: number }
-  | ({ type: 'ready'; value: boolean; plan: Loadout; look: number } & ArmySetting)
+  | ({ type: 'ready'; value: boolean; plan: Loadout; look: number } & LobbySettings)
   | ({ type: 'again'; round: number } & ArmySetting)
-  | ({ type: 'start'; round: number; countdown: number } & ArmySetting)
+  | ({ type: 'start'; round: number; countdown: number } & LobbySettings)
   | ({ type: 'input' } & Packet)
   | { type: 'adventure'; round: number; action: unknown }
   | { type: 'fieldReply'; round: number; result: FieldReply['result'] }
@@ -27,8 +30,9 @@ type Hooks = {
 }
 
 const VERSION = PROTOCOL
-function readSettings({ size, growth, coop, expedition, kingdoms }: ArmySetting & {coop?:unknown}) {
-  if (validArmy(size, growth, coop, expedition, kingdoms)) return { size, growth, expedition, kingdoms }
+function readSettings({ size, growth, coop, expedition, kingdoms, resumeTick }: LobbySettings & {coop?:unknown}) {
+  if (resumeTick !== undefined && (!expedition || !Number.isSafeInteger(resumeTick) || resumeTick < 0)) return
+  if (validArmy(size, growth, coop, expedition, kingdoms)) return { size, growth, expedition, kingdoms, resumeTick }
 }
 
 const encoder = new TextEncoder()
@@ -230,7 +234,7 @@ export class Room {
           const reader = this.reader
           if (reader) {
             void reader.read(data).then(frame => {
-              if (frame && this.reader === reader && this.channel === c && this.state === 'connected')
+              if (frame && !this.ended && this.reader === reader && this.channel === c && this.state === 'connected')
                 this.hooks.receive(frame)
             })
           } else this.hooks.receive(data)
@@ -315,9 +319,11 @@ export class Room {
           break
         case 'lobby': {
           const settings = readSettings(msg)
-          if (!this.host && settings && validLook(msg.look) && this.nextPage(msg.revision)) {
+          if (!this.host && settings && validLook(msg.look) &&
+              (settings.resumeTick === undefined || validLook(msg.guestLook)) && this.nextPage(msg.revision)) {
             this.resetRound(0, false)
-            this.hooks.receive({ type: 'lobby', ...settings, look: msg.look })
+            this.hooks.receive({ type: 'lobby', ...settings, look: msg.look,
+              guestLook: settings.resumeTick === undefined ? undefined : msg.guestLook })
           }
           break
         }

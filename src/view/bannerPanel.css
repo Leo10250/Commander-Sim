@@ -176,6 +176,52 @@
 #banner-panel .banner-policy {margin-top:.24em;color:#ffdc9b;font-size:.92em}
 #banner-panel .army-road {background:linear-gradient(115deg,#492a37,#282339);border-color:#9f5d57;border-left-color:#ff9d74}
 #banner-panel .army-column {background:#142f49;border-left-color:var(--command-base,#70c7ff)}
+#banner-panel .captain-orders {
+  background:linear-gradient(110deg,#18394f,#102337);border-color:#476c86;border-left-color:#ffdb88
+}
+#banner-panel .relief-title {
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:.2em .5em;color:#ffdf9b
+}
+#banner-panel .relief-title span {margin-left:auto;color:#bcd7ed;font-size:.91em}
+#banner-panel .relief-progress {margin-top:.35em;color:#93f4d8}
+#banner-panel .relief-declined {margin-top:.35em;color:#ffbf94}
+#banner-panel .relief-hint {margin-top:.4em;color:#d2e8fc;font-size:.92em}
+#banner-panel .relief-orders {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:.55em}
+#app #hud.directing #command-roster #banner-panel .relief-orders button {
+  padding:.43em .22em;line-height:1.18;font-size:.93em;text-wrap:balance
+}
+#app #hud.directing #command-roster #banner-panel .relief-orders button[aria-pressed=true] {
+  --color:#90f8dd;background:#19474f;border-color:#71e4c7;box-shadow:inset 0 -3px #76eacc
+}
+#app #hud.directing #command-roster #banner-panel [data-banner^="recallRelief/"] {
+  --color:#ffdcad;background:#382e3e;border-color:#94665f
+}
+@media(max-width:450px) {
+  #banner-panel .relief-orders {grid-template-columns:1fr}
+}
+#banner-panel .raid-orders {
+  background:linear-gradient(110deg,#143747,#102337);border-color:#42787d;border-left-color:#78dfc5
+}
+#banner-panel .raid-destination {color:#ffdf94;font-size:.94em}
+#banner-panel .raid-lead {display:flex;align-items:center;gap:.5em;margin:.34em 0}
+#banner-panel .raid-lead img {width:2.6em;height:2.65em;object-fit:contain;image-rendering:pixelated}
+#banner-panel .raid-lead strong {color:#9dfce0}
+#banner-panel .raid-lead small {display:block;color:#d1ebfa;font-size:.91em}
+#banner-panel .raid-actions:not(:empty) {display:grid;grid-template-columns:1fr 1fr;gap:.36em;margin-top:.5em}
+#app #hud.directing #command-roster #banner-panel .raid-actions button {padding:.45em .35em}
+#app #hud.directing #command-roster #banner-panel .raid-actions button:only-child {grid-column:1/-1}
+#app #hud.directing #command-roster #banner-panel [data-raid=standing] {
+  --color:#15243a;background:var(--fire);border-color:#ffdf91;text-shadow:none
+}
+#banner-panel .raid-actions:has([data-raid=downstream]) [data-raid=standing] {grid-column:1/-1}
+#app #hud.directing #command-roster #banner-panel [data-raid=crossing]:enabled {
+  --color:#ffdb72;background:#423242;border-color:#d6a551
+}
+#app #hud.directing #command-roster #banner-panel [data-raid=downstream]:enabled {
+  --color:#75fff0;background:#173f49;border-color:#56caba
+}
+#app #hud.directing #command-roster #banner-panel [data-raid] kbd {margin-left:0}
+#app #hud.directing #command-roster #banner-panel [data-raid] small {text-wrap:balance}
 #banner-panel :is(.army-road,.army-column)>b {
   color:#ffbf94;display:flex;align-items:center;gap:.55em;margin-bottom:.26em;font-size:1.05em
 }
@@ -213,6 +259,15 @@
 .banner-watch span {flex:1;min-width:0}
 .banner-watch small {display:block;color:#abc9df;font-size:.86em}
 .banner-watch b {min-width:1.75em;text-align:center;color:#9ff1da}
+#app #hud.directing #command-roster #banner-panel [data-banner^="reinforce/"] {
+  width:100%;margin-top:.42em;text-align:left;justify-content:space-between;
+  padding:.45em .6em;background:#10223a;--color:#ccdeef;line-height:1.2
+}
+#banner-panel [data-banner^="reinforce/"] small {display:block;margin-top:.16em}
+#banner-panel [data-banner^="reinforce/"] strong {white-space:nowrap}
+#app #hud.directing #command-roster #banner-panel [data-banner^="reinforce/"][aria-pressed=true] {
+  --color:#9ff1da;background:#143b43;border-color:#57bfa5
+}
 #app #hud.directing #command-roster #banner-panel .banner-watch button {
   width:auto;min-height:34px;min-width:34px;padding:.38em;flex:none
 }

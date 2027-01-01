@@ -1,4 +1,6 @@
 import { campaignSite } from './hosting'
+import type { SaveScope } from './game/campaignSave'
+import type { Kingdoms } from './game/model'
 
 export type SaveInfo = {
   id: string
@@ -10,6 +12,7 @@ export type SaveInfo = {
   story?: string
   manual: boolean
   trial?: string
+  expedition?: 'shared' | Kingdoms
 }
 
 export class SaveError extends Error {
@@ -25,8 +28,10 @@ type Head = {
   previous?: SaveInfo
 }
 
-function valid(info: SaveInfo | undefined): info is SaveInfo {
+function valid(info: SaveInfo | undefined, scope: SaveScope): info is SaveInfo {
   return !!info && typeof info.id === 'string' && !!info.id && typeof info.manual === 'boolean' &&
+    (scope === 'solo' ? info.expedition === undefined : info.trial === undefined &&
+      (info.expedition === 'shared' || info.expedition === 'peace' || info.expedition === 'war')) &&
     [info.savedAt, info.tick, info.era, info.towns].every(n => Number.isSafeInteger(n) && n >= 0) &&
     [info.home, info.story, info.trial].every(s => s === undefined || typeof s === 'string')
 }
@@ -34,17 +39,18 @@ function valid(info: SaveInfo | undefined): info is SaveInfo {
 const table = 'campaign'
 
 // Pages previews share an origin with the main game and its older releases.
-function databaseName() {
+function databaseName(scope: SaveScope) {
+  const name = scope === 'solo' ? 'commander-sim' : 'commander-sim:expedition'
   const page = globalThis.location
   const root = campaignSite.pagesRoot + 'branches/'
-  if (page?.origin !== campaignSite.pagesOrigin || !page.pathname.startsWith(root)) return 'commander-sim'
+  if (page?.origin !== campaignSite.pagesOrigin || !page.pathname.startsWith(root)) return name
   const branch = /^([^/]+)\/(?:index\.html)?$/.exec(page.pathname.slice(root.length))?.[1]
-  return branch ? 'commander-sim:branch:' + branch : 'commander-sim'
+  return branch ? name + ':branch:' + branch : name
 }
 
-function connect() {
+function connect(scope: SaveScope) {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName(), 1)
+    const request = indexedDB.open(databaseName(scope), 1)
     request.onupgradeneeded = () => request.result.createObjectStore(table)
     request.onerror = () => reject(request.error)
     request.onblocked = () => {
@@ -58,10 +64,10 @@ function connect() {
 // Keep the header small so the title screen never has to load a world.
 // All requests are issued inside the transaction. Only report success
 // after the new bytes and the pointer to them have committed together.
-async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, head?: Head) => T) {
+async function access<T>(scope: SaveScope, mode: IDBTransactionMode, run: (store: IDBObjectStore, head?: Head) => T) {
   let db: IDBDatabase | undefined
   try {
-    db = await connect()
+    db = await connect(scope)
     const tx = db.transaction(table, mode, { durability: 'strict' })
     return await new Promise<T>((resolve, reject) => {
       let result: T
@@ -92,13 +98,14 @@ async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, 
 export class CampaignStore {
   private seen?: number
   private recovery?: number
+  constructor(private readonly scope: SaveScope = 'solo') {}
 
   async latest(): Promise<SaveInfo | undefined> {
-    const head = await access('readonly', (_, h) => h)
+    const head = await access(this.scope, 'readonly', (_, h) => h)
     this.seen = head?.revision ?? 0
     this.recovery = undefined
-    if (!head || valid(head.info)) return head?.info
-    if (valid(head.previous)) {
+    if (!head || valid(head.info, this.scope)) return head?.info
+    if (valid(head.previous, this.scope)) {
       this.recovery = head.revision
       return head.previous
     }
@@ -113,13 +120,13 @@ export class CampaignStore {
   }
 
   async read(previous = false, backup = false): Promise<{info: SaveInfo; data: ArrayBuffer} | undefined> {
-    const saved = await access('readonly', (store, head) => {
+    const saved = await access(this.scope, 'readonly', (store, head) => {
       if (!head || (previous && !head.previous)) return
       // Decoding happens outside IndexedDB. Another tab may already have
       // replaced the damaged slot while our first worker was reading it.
-      if ((previous || backup) && head.revision !== this.seen) throw new SaveError('conflict')
+      if ((previous || backup || this.scope === 'expedition') && head.revision !== this.seen) throw new SaveError('conflict')
       const info = previous ? head.previous : head.info
-      if (!valid(info)) throw new SaveError('corrupt')
+      if (!valid(info, this.scope)) throw new SaveError('corrupt')
       const bytes = store.get(previous ? 1 - head.slot : head.slot)
       return { info, bytes, revision: head.revision }
     })
@@ -134,8 +141,8 @@ export class CampaignStore {
   }
 
   async write(info: SaveInfo, data: ArrayBuffer, importing = false): Promise<void> {
-    if (!valid(info) || !(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
-    const revision = await access('readwrite', (store, head) => {
+    if (!valid(info, this.scope) || !(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
+    const revision = await access(this.scope, 'readwrite', (store, head) => {
       const before = head?.revision ?? 0
       const recovering = this.recovery === before
       const current = recovering ? head?.previous : head?.info
@@ -150,7 +157,7 @@ export class CampaignStore {
       // On recovery replace the damaged copy, never the last readable one.
       const slot = head && recovering ? head.slot : head?.slot === 0 ? 1 : 0
       // Keep the original until the first successful save of the imported run.
-      const previous = valid(current) && (importing || current.id === info.id) ? current : undefined
+      const previous = valid(current, this.scope) && (importing || current.id === info.id) ? current : undefined
       const next: Head = { slot, revision: before + 1, info, previous }
       store.put(data, slot)
       if (head && !previous) store.delete(1 - slot)

@@ -38,9 +38,10 @@ export function crossingPlan<U extends Unit>(
   const owned = (i: number) => s || (game?.partner
     ? game.army.troops[0][i].captain === game.seatId
     : !company || company.has(i))
+  // The active captain's banner can board even when the other captain is
+  // sailing under the same number. Filter the roster by seat below.
   const existing = team.squads.findIndex(
-    (q, slot) => q && q.mission === 'guard' && q.site < 0 && q.post < 0 && dist2(q, origin) < 100 ** 2 &&
-      (game?.kingdoms || !units.some((u, i) => u.hp && u.group === slot + 1 && !owned(i))),
+    q => q && q.mission === 'guard' && q.site < 0 && q.post < 0 && dist2(q, origin) < 100 ** 2,
   )
   const slot = existing < 0 ? team.squads.indexOf(null) : existing
   const eligible = units.filter(

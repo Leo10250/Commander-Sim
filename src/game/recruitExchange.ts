@@ -43,7 +43,7 @@ export function validReplacements(list:RecruitReplacement[],company:number[]){
 // same roster limits as Journey.join, including each realm's paid vacancies.
 export function recruitReplacements(b:Basin,role:Specialist):RecruitReplacement[]|undefined{
   const g=b.game,j=b.journey!,h=g.heroes[0],t=b.teams[0]
-  if(b.realms?b.realms.canRecruit:t.muster!.entered<rosterLimit(t.era,t.muster))return
+  if(b.realms?b.realms.canRecruit:j.unliving.vacancies()&&t.muster!.entered<rosterLimit(t.era,t.muster))return
   if(j.pass?.expedition||j.sky.held(h)||j.war.held(h))return
   // Protect the current leader between half-second tallies without
   // publishing a new honor while building a player's offer.

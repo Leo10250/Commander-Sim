@@ -1,69 +1,61 @@
 import { Texture } from 'pixi.js'
 import type { Kind } from '../game/content'
+import type { MilitaryCompany } from '../game/companies'
 import type { Drill, LegionSpark, LegionView } from '../game/legion'
 import { clamp, TILT, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush, type Pose } from './art'
 import { npc } from './npcArt'
-import { localSeat, partnerSeat, playerColor } from './playerColors'
-import { soldierDye } from './companyArt'
+import { playerColor } from './playerColors'
+import type { FieldStandard } from './legionStandards'
+import { fieldLabels, labelFits } from './fieldLabels'
+import { bearsSeal, vigilBadge } from './roadVigilArt'
+import { crest, silk } from './companyIdentity'
+import { label } from './standards'
+export { crest } from './companyIdentity'
 
 const ink='#201a35', brass='#ac552b', gold='#ffb831', light='#ffe184', white='#fffde4'
-const silk=[
-  ['#122350','#174dc1','#47c5ff'],
-  ['#092e3f','#078668','#5effc4'],
-  ['#51133a','#c52e53','#ff8c5f'],
-  ['#331856','#7125bd','#e89dff'],
-].map(([d,c,h])=>({'#':ink,b:brass,g:gold,y:light,w:white,d,c,h}))
 const captainSilk=[0,1].map(seat=>{
   const p=playerColor(seat)
   return {...silk[0],d:p.dark,c:p.base,h:p.light}
 })
-const livery=(l:LegionView,seat?:Side)=>seat===undefined?silk[l.color]:captainSilk[seat]
+const livery=(color:number,seat?:Side)=>seat===undefined?silk[color]:captainSilk[seat]
 const hue:Record<Drill,string>={iron:'#ffb237',root:'#62ff91',sky:'#61efff',mountain:'#ffa080',oath:'#fff1a2'}
 const both=[-1,1], tau=Math.PI*2
 const sat=(t:number)=>clamp(t,0,1)
-export const crest:Record<Drill,string[]>={
-  iron:[
-    'ww..wwwww..ww','ww..wwwww..ww','wwwwwwwwwwwww','yyyyyyyyyyyyy',
-    '.wwwwwwwwwww.','.wwww...wwww.','.wwy.....yww.','..gy.....yg..',
-    '...yg...gy...','....yyyyy....','......g......'
-  ],
-  root:[
-    '......w......','.....www.....','.ww..wyw..ww.','.www..y..www.',
-    '..yywwywwyy..','.....wyw.....','www...y...www','.yyww.y.wwyy.',
-    '...gyyyyyg...','.....ywy.....','...ggg.ggg...'
-  ],
-  sky:[
-    '......w......','w....www....w','www.wwwww.www','.yww..w..wwy.',
-    '.wwyw.w.wyww.','..ywy.w.ywy..','..wwy.y.yww..','...gy.y.yg...',
-    '.....ygy.....','....yy.yy....','....g...g....'
-  ],
-  mountain:[
-    '......w......','.....www.....','.....wyw.....','..w.ww.ww.w..',
-    '.wwwy...ywww.','.wy.w...w.yw.','wy..yw.wy..yw','w..yy...yy..w',
-    '.ggy..g..ygg.','....gyyyg....','......g......'
-  ],
-  oath:[
-    '......w......','.....www.....','.w...wyw...w.','.yw..wyw..wy.',
-    '.yy..wyw..yy.','..gy.wyw.yg..','..yg..w..gy..','...yyyyyyy...',
-    '..y..g.g..y..','......y......','.....gyg.....'
-  ],
+
+// The list of soldiers who know a drill includes comrades who have
+// moved on. Only today's roster wears the colours.
+export function companyRoll(l?:LegionView){
+  if(!l?.companies?.length)return
+  const roll=new Map<number,MilitaryCompany>()
+  for(const c of l.companies){
+    for(const m of c.members)roll.set(m.slot,c)
+    if(c.captain)roll.set(c.captain.slot,c)
+  }
+  return roll
 }
 
+const pins=[
+  ['w.w.w','wwwww','.y.y.','.ygy.'],
+  ['..w..','w.w.w','.yyy.','..g..'],
+  ['..w..','.w.w.','wy.yw','..g..'],
+  ['w.w.w','.www.','..y..','.g.g.'],
+]
 // Affix the collar and damaged enamel to the actual animated infantry
 // sprite, so a soldier dragged through smoke or lifted by a drake keeps it.
 const fittings=new Map<string,Texture>()
-export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,seat?:Side){
-  const captain=l.captain===slot
+export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,c?:MilitaryCompany,seat?:Side){
+  const captain=(c?c.captain?.slot:l.captain)===slot
+  const color=c?.color??l.color, heir=c?c.lineage.length>1:l.previous.length>0
   const shield=kind==='knight'||kind==='shield'||kind==='drakeGuard'||kind==='armored'
   const large=kind==='giant'
   const mounted=kind==='horseBow'||kind==='cavalry'||kind==='drakeKnight'||kind==='wolfRider'
   const up=pose==='guard'||pose==='lift', strike=pose==='cut'||pose==='bash'
-  const key=[l.color,seat,captain,large,mounted&&kind,shield&& (up?'up':strike?'cut':'down'),l.previous.length>0].join('/')
+  const key=[color,seat,!!c,captain,large,mounted&&kind,shield&& (up?'up':strike?'cut':'down'),heir].join('/')
   const ready=fittings.get(key)
   if(ready)return ready
-  const g=canvas(48,64),p=livery(l,seat)
+  const g=canvas(48,64),p=livery(color,seat)
   g.translate(24,48)
   if(large)g.scale(1.33,1.33)
   if(mounted)g.translate(kind==='horseBow'?-7:-4,kind==='wolfRider'?-10:kind==='drakeKnight'?-11:-15)
@@ -72,7 +64,11 @@ export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,seat?:Sid
     stamp(g,[
       'wwwwwy.yy','hccccd#bg','hcccy#bcc','cccywgbcd','dccygcccd','dcg#dccc.',
       '.ddbdccd.','..gdddd..','....g....',
-    ],(up?-5:strike?0:-6)-3,up?-12:-10,{...p,b:l.previous.length?gold:brass})
+    ],(up?-5:strike?0:-6)-3,up?-12:-10,{...p,b:heir?gold:brass})
+    if(c)stamp(g,pins[color],(up?-5:strike?0:-6)-2,up?-10:-8,p)
+  }else if(c){
+    stamp(g,['.#######.','#yyggggg#','#hcccccd#','#hcccccd#','#ccccccd#','#ccccccd#','.dddddd#.','..dhhd#..','...dd#...'],-12,-13,p)
+    stamp(g,pins[color],-10,-11,p)
   }else{
     stamp(g,['.#####..','#gyygg#.','#ghcdd#.','.cg###..','.dbb#...','..##....'],-11,-12,p)
   }
@@ -99,12 +95,17 @@ export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,seat?:Sid
 
 // The first deed is the device on the field. Later honors hang as
 // jewels from its hem. Both the town copy and the original use this bolt.
-const bolts:({key:string;cloth:HTMLCanvasElement}|undefined)[]=[]
-function embroidery(l:LegionView,seat?:Side){
-  const key=l.color+l.first+l.drills.join()+Math.min(l.previous.length,3)
-  const bolt=bolts[seat??2]
-  if(bolt?.key===key)return bolt.cloth
-  const g=canvas(44,33),p=livery(l,seat)
+const bolts=new Map<string,HTMLCanvasElement>()
+function embroidery(l:LegionView|MilitaryCompany,seat?:Side){
+  const first='first' in l?l.first:l.drill
+  const drills='drills' in l?l.drills:[first]
+  const company='previous' in l?l.companies?.find(c=>c.primary):l
+  const heirs=Math.min(3,company?company.lineage.length-1:'previous' in l?l.previous.length:0)
+  const wins=Math.min(3,'victories' in l?l.victories:l.companies?.find(c=>c.primary)?.victories??0)
+  const key=[l.color,seat,first,drills.join(),heirs,wins].join('/')
+  const cloth=bolts.get(key)
+  if(cloth)return cloth
+  const g=canvas(44,33),p=livery(l.color,seat)
   for(let x=0;x<44;x++){
     const cut=Math.max(0,x-30)
     const stripe=x===3 || x===29
@@ -121,7 +122,7 @@ function embroidery(l:LegionView,seat?:Side){
   }
   // Double the central embroidery vertically on selected rows to keep
   // the device readable against the folds at normal battle zoom.
-  const motif=crest[l.first]
+  const motif=crest[first]
   for(let r=0;r<17;r++){
     const row=motif[Math.floor(r*motif.length/17)]
     for(let x=0;x<row.length;x++){
@@ -132,13 +133,16 @@ function embroidery(l:LegionView,seat?:Side){
       rect(g,c==='w'?white:c==='g'?gold:light,i,5+r,2,1)
     }
   }
-  l.drills.forEach((d,i)=>{
+  drills.forEach((d,i)=>{
     stamp(g,['#gyg#','#ywy#','#ygy#','.#g#.','..#..'],4+i*5,27,{...p,y:hue[d]})
   })
-  for(let i=0;i<Math.min(l.previous.length,3);i++){
+  for(let i=0;i<heirs;i++){
     stamp(g,['..#w','.#w.','#w..'],31+3*i,3,p)
   }
-  bolts[seat??2]={key,cloth:g.canvas}
+  // White stitches for successors, gold studs for victories.
+  for(let i=0;i<wins;i++)stamp(g,['.y.','ywg','.g.'],30+3*i,20,p)
+  if(bolts.size>=64)bolts.clear()
+  bolts.set(key,g.canvas)
   return g.canvas
 }
 
@@ -152,8 +156,8 @@ function glint(g:Brush,x:number,y:number,r:number,tone:string){
 // Ripples travel down the swallowtails. Assemble at native pixel scale so
 // fractional camera zoom can't cut hairline gaps through the fabric.
 let fabric:Brush|undefined
-export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=false,seat?:Side){
-  const cloth=embroidery(l,seat),p=livery(l,seat)
+export function standard(g:Brush,l:LegionView|MilitaryCompany,time:number,raised:number,furled=false,seat?:Side){
+  const cloth=embroidery(l,seat),p=livery(l.color,seat)
   const pole=furled?43:63
   const q=fabric??=canvas(44,46)
   q.clearRect(0,0,44,46)
@@ -283,11 +287,22 @@ function spark(g:Brush,l:LegionView,c:LegionSpark,age:number,quiet:boolean){
   }
 }
 
-export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:number,clock:number,quiet:boolean,
-    carrier?:Vec,lift=0){
+export function legionFX(g:Brush,f:Frame,standardView:FieldStandard,screen:(p:Vec)=>Vec,z:number,clock:number,quiet:boolean,
+    lift?:(slot:number)=>number|undefined,watching=false){
+  const {legion:l,bearer,seat}=standardView
   const time=quiet?25:clock
   g.save()
   g.imageSmoothingEnabled=false
+  const deputy=l.lieutenant&&f.armies[0][l.lieutenant.slot]
+  if(deputy?.hp){
+    const at=screen(deputy)
+    g.save()
+    g.translate(Math.round(at.x),Math.round(at.y-42*z))
+    const scale=Math.max(1,z*1.5)
+    g.scale(scale,scale)
+    stamp(g,['###...###','#yy###yy#','.#yyyyy#.','##gyyyg##','#ww###ww#','.#wwwww#.','..#www#..','...###...'],-4,-8,silk[l.color])
+    g.restore()
+  }
   for(const c of l.sparks){
     const age=clock-c.at
     if(age<0 || age>=durations[c.kind] || visibility(f,0,c)!==2)continue
@@ -298,17 +313,25 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
     spark(g,l,c,age,quiet)
     g.restore()
   }
-  const at=l.carried?carrier:l.fallen??carrier
-  if(at){
-    const slot=l.captain>=0?l.captain:l.members[0]
-    const dye=!f.partner ? undefined : l.carried ? f.basin?.journey?.partnerStandard ? partnerSeat(f) : localSeat(f)
-      : slot===undefined ? 0 : soldierDye(f,0,slot)
-    const seat=typeof dye==='number'?dye:undefined
+  // Both cameras use the same cloth, pole, handoff animation and repairs.
+  // Only the founding standard can be carried by the hero for recovery.
+  const hero=f.heroes[0],focus=screen(hero),zoom=g.getTransform().a
+  const labels:Vec[]=[]
+  const flag=(banner:LegionView|MilitaryCompany,at:Vec,slot:number,raised:number,carried=false)=>{
+    const direction=banner===l&&standardView.mirror?-1:1
     const p=screen(at)
+    if(p.x < -74*z || p.y < -10*z || p.x>g.canvas.width/zoom+74*z || p.y>g.canvas.height/zoom+90*z)return
+    g.save()
+    // Lift a company's colours over the ranks. Keep the name steady while
+    // the cloth waves and leave the live inset free of full-size captions.
+    const roll='primary' in banner?banner:l.companies?.find(c=>c.primary)
+    const high=!!(lift&&roll?.captain&&!carried&&z>=.69)
+    const dx=direction*(p.x-focus.x)/z,dy=(p.y-focus.y)/z-(high?24:0)
+    if(hero.hp&&!carried&&dx>0&&dx<70&&dy>5&&dy<82)g.globalAlpha*=.45
     g.translate(Math.round(p.x),Math.round(p.y))
-    g.scale(z,z)
-    if(l.fallen && !l.carried){
-      const stage=quiet?1:sat((clock-l.fallen.at)/18)
+    g.scale(z*direction,z)
+    if(banner.fallen && !carried){
+      const stage=quiet?1:sat((clock-banner.fallen.at)/18)
       oval(g,'#3620377b',-4,0,23,7)
       if(!quiet)for(let i=0;i<8;i++){
         const t=(i*.191+time/84)%1
@@ -316,22 +339,61 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
       }
       g.save()
       g.rotate(-.47*stage)
-      standard(g,l,time*.62,1-.38*stage,true,seat)
+      standard(g,banner,time*.62,1-.38*stage,true,seat)
       g.restore()
       stamp(g,[
         '...##########..','..#wwwyyyyygg#.','.#wwgggggggggb#','#wyggyyyyyyyyg#',
         '#ygbb##########','#ygb#ww###www#.','#gg###########.','.#byg#b#b#bg#..','..##########...'
-      ],-5,-9,silk[l.color])
+      ],-5,-9,silk[banner.color])
       glint(g,-20,-43,quiet?5:5+Math.sin(time*.15)*2,gold)
     }else{
-      const rider=f.basin?.journey?.partnerStandard?f.partner:f.heroes[0]
-      const raising=quiet?1:sat((clock-l.raised)/26),step=(l.carried?rider:f.armies[0][l.captain])?.moving&&!quiet
+      const rider=carried?bearer
+        : hero.slot===slot?hero:f.partner?.slot===slot?f.partner:f.armies[0][slot]
+      const raising=quiet?1:sat((clock-raised)/26),step=rider?.moving&&!quiet
       const sway=step?Math.sin(time*.24):0
-      g.translate(-14,Math.round(sway-lift)-2)
+      g.translate(-14,Math.round(sway-(lift?.(slot)??0))-2)
+      if(high){
+        rect(g,ink,-2,-30,5,28)
+        rect(g,brass,-1,-30,3,28)
+        rect(g,light,-1,-30,1,28)
+        g.translate(0,-24)
+      }
       g.rotate(-.038+sway*.04)
-      standard(g,l,time,1-(1-raising)**3,false,seat)
-      stamp(g,['.#######..','#wyggbbg##','#ggbyyygg#','.####bbbb#','.....####.'],-2,-11,silk[l.color])
+      standard(g,banner,time,1-(1-raising)**3,false,seat)
+      const vigil=f.basin?.journey?.pass?.vigil
+      if(vigil&&vigil.slot===slot&&bearsSeal(vigil)&&!carried){
+        rect(g,ink,0,-64,26,5)
+        rect(g,gold,0,-63,25,3)
+        rect(g,light,1,-63,22,1)
+        g.drawImage(vigilBadge(),4,-61)
+      }
+      stamp(g,['.#######..','#wyggbbg##','#ggbyyygg#','.####bbbb#','.....####.'],-2,-11,livery(banner.color,seat))
+    }
+    g.restore()
+    if(!watching&&high&&roll?.captain){
+      const center={x:p.x-direction*34*z,y:p.y-(115+(lift?.(slot)??0))*z}
+      if(center.y>15&&!labels.some(q=>Math.abs(q.y-center.y)<30&&Math.abs(q.x-center.x)<80)){
+        const used=fieldLabels(g)
+        if(used){
+          g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
+          const half=Math.ceil(g.measureText(roll.captain.name).width/2)+10
+          const x=clamp(center.x,half+6,g.canvas.width/zoom-half-6)
+          if(!labelFits(used,{left:x-half,right:x+half,top:center.y-14,bottom:center.y+14}))return
+        }
+        labels.push(center)
+        label(g,center,roll.captain.name,livery(roll.color,seat).h)
+      }
     }
   }
+  for(const c of l.companies??[]){
+    if(c.primary||!c.members.length)continue
+    if(c.fallen){
+      if(visibility(f,0,c.fallen)===2)flag(c,c.fallen,-1,0)
+    }else if(c.captain){
+      const slot=c.captain.slot,unit=hero.slot===slot?hero:f.partner?.slot===slot?f.partner:f.armies[0][slot]
+      if(unit?.hp)flag(c,unit,slot,c.lineage.at(-1)?.since??c.founded)
+    }
+  }
+  if(bearer)flag(l,bearer,l.captain,l.raised,l.carried)
   g.restore()
 }

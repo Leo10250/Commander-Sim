@@ -284,10 +284,10 @@ function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean,
     line(g,j===0?gold:cream,20+j*3,-14-k*7,2*k,k*5)
   if(!quiet&&i===0)peal(g,tick-l.bell,6,-25)
   g.restore()
-  if(u.hp&&(tick-u.hurt<125||l.owner===1)){
+  if(u.hp&&u.hp<wolfHealth(i)){
     const x=Math.round(u.x),y=Math.round(u.y*TILT)-(i?34:45)
     rect(g,ink,x-16,y,32,5)
-    rect(g,l.owner===1?'#ff6454':mint,x-15,y+1,Math.ceil(30*u.hp/wolfHealth(i)),3)
+    rect(g,l.owner===1?'#ff6454':mint,x-15,y+1,Math.max(1,Math.floor(30*u.hp/wolfHealth(i))),3)
   }
 }
 export function wolfPaint(g:Brush,f:Frame,time:number,quiet:boolean){

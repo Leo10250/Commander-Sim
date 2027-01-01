@@ -6,7 +6,7 @@ import type { CrownView } from './eternalCrown'
 export type DeadRole='ghoul'|'revenant'|'knight'|'caller'|'king'|'giant'|'dragon'|'wagon'|'anchor'|'standard'
 export type Memory={
   id:number; kind:Kind; gear:number; side:Owner; name?:string; drill?:Drill; town?:number
-  color?:number; serial?:number; vesper?:boolean
+  color?:number; serial?:number; vesper?:boolean; captain?:Side
 }
 export type Grave=Memory & Vec & {at:number; claimed?:number}
 export function graveRole(g:Grave):DeadRole {
@@ -37,6 +37,8 @@ export type Rite='raise'|'burn'|'sever'|'recall'|'bite'|'bind'|'purify'|'return'
 export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number}
 export type UnlivingView={
   bells:Bell[]; graves:Grave[]; allies:Dead[]; cues:RiteCue[]; crown:CrownView
+  /** Snapshot of actual army capacity, irrespective of first-life slots. */
+  ranks?:{used:number;limit:number;summoned:number}
   king?:number; anchor?:number; anchorKnown:boolean; returns:number; rebirth?:number
   relic?:Vec; choice?:number; target?:number; hunt?:Vec
   moon?:import('./bloodMoon').MoonView

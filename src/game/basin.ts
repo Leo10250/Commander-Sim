@@ -1,4 +1,5 @@
 import { Kingdom } from './kingdom'
+import { requestPledge } from './sharedDecision'
 import { Realms } from './realms'
 import { Frontier } from './frontier'
 import { Journey } from './journey'
@@ -8,6 +9,7 @@ import { maxHealth } from './vitals'
 import { setIceFord } from './atlas'
 import { resetLandscape } from './landscape'
 import { staffHomeGuard } from './homeGuard'
+import { rivalStation } from './initiativeTypes'
 import { Survey } from './vision'
 import { adopt } from './lineage'
 import { Legacies } from './legacies'
@@ -350,10 +352,12 @@ export class Basin implements BasinView {
       this.journey?.harvesters.horn()
       this.journey?.gods.horn()
       this.journey?.guilds.horn()
-      this.journey?.civilization.dragons.horn()
-      this.journey?.civilization.wolves.horn()
-      this.journey?.civilization.court.horn()
-      this.journey?.civilization.gardens.horn()
+      if (!this.journey?.founding?.undying) {
+        this.journey?.civilization.dragons.horn()
+        this.journey?.civilization.wolves.horn()
+        this.journey?.civilization.court.horn()
+        this.journey?.civilization.gardens.horn()
+      }
       this.journey?.crossing.bells.horn()
       if(!this.journey?.unliving?.horn())this.journey?.legion.horn()
     }
@@ -370,6 +374,12 @@ export class Basin implements BasinView {
   }
   units(s: Side) {
     return this.game.army.troops[s]
+  }
+  // A squad number only has meaning together with its commander's seat.
+  // Looking the order up from a member works even outside input callbacks.
+  squadsFor(u:Pick<Infantry,'side'|'captain'>){
+    return !u.side&&this.game.partner&&(u.captain??0)!==this.game.seatId?
+      this.game.partnerSquads!:this.teams[u.side].squads
   }
   // Training, refits and casualty thresholds count the acting ruler's
   // issued slots, including fallen recruits. A shared kingdom pools them.
@@ -412,7 +422,7 @@ export class Basin implements BasinView {
           (b.kind === 'yard' || b.kind === 'bastion' || b.kind === 'fort' || b.kind === 'castle'),
       ) ||
       (h.hp > 0 && h.slot >= 0 && dist2(h, camp) < SIEGE_RADIUS ** 2) ||
-      this.units(enemy).some((u) => u.hp && !TYPES[u.kind].air && dist2(u, camp) < SIEGE_RADIUS ** 2)
+      this.units(enemy).some((u) => u.hp && !u.away && !TYPES[u.kind].air && dist2(u, camp) < SIEGE_RADIUS ** 2)
     )
   }
   waveLimit(s: Side) {
@@ -503,7 +513,7 @@ export class Basin implements BasinView {
     }
   }
   lost(u: Infantry): void {
-    if (!u.side && this.realms && !this.realms.mine(u) && u.captain !== undefined)
+    if (!u.side && this.game.partner && u.captain!==undefined && u.captain!==this.game.seatId)
       return this.game.asCaptain(u.captain, () => this.lost(u))
     this.journey?.unliving?.record(u)
     this.journey?.harvesters?.lost(u)
@@ -600,10 +610,14 @@ export class Basin implements BasinView {
 
   private recruits(s: Side) {
     const t = this.teams[s]
+    // The older road rehearsals use their original training mix. In Solo
+    // and the siege rehearsal, watchmen keep their assigned ground roles.
+    const rival=s?this.journey?.conquest?.rival:undefined
+    const preserveWatch=!!rival?.initiative&&(!rival.trial||rival.siege?.trial)
     return this.units(s).filter(u =>
       (s || !this.realms || this.realms.mine(u)) &&
       u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) && !this.journey?.guilds.member(u) &&
-      !(this.journey?.banners?.posted(u)&&u.trained) &&
+      !(preserveWatch&&rivalStation(this,u))&&!(this.journey?.banners?.posted(u)&&u.trained) &&
       (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
       u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&
@@ -632,7 +646,7 @@ export class Basin implements BasinView {
           const find=roadFind(this,h)
           if (find && find.kind===cmd.expect.action && find.id===cmd.expect.target) this.land.claim(s,find)
           else this.say(s,'changedSite')
-        } else if (!this.journey!.found(cmd.expect?.target)) this.say(s, 'changedSite')
+        } else if (!requestPledge(this,this.journey!.town,cmd.expect?.target)) this.say(s, 'changedSite')
         return
       }
       if (cmd.works || cmd.lineage || cmd.edit !== undefined) return this.say(s, 'choiceLocked')
@@ -752,6 +766,7 @@ export class Basin implements BasinView {
     if(this.journey){
       const {stand,grove,iron}=this.journey
       this.journey.legion.advance()
+      if(this.game.partner)this.game.withPartner(()=>this.journey!.legion.advance())
       stand.advance()
       grove.advance()
       iron.advance()
@@ -840,7 +855,7 @@ export class Basin implements BasinView {
       }
       t.pinned = 0
       updateSquads(this,s)
-      if (!s && this.realms) this.game.withPartner(() => updateSquads(this,0))
+      if (!s && this.game.partner) this.game.withPartner(() => updateSquads(this,0))
       const h=this.game.heroes[s]
       const lastStand = this.game.tick % 300 === 0 ? this.lastStandBySeat(s) : undefined
       for (const u of this.units(s))

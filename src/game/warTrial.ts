@@ -2,6 +2,7 @@ import {worldTrial,startWorld,startsTown,type WorldTrial} from './worldTrial'
 import { Kingsford } from './ford'
 import { startBanners, startCaptain } from './bannerTrial'
 import { startAssault } from './assaultTrial'
+import { startTitans } from './titanTrial'
 import { startSkyguard } from './skyguard'
 import { startGauntlet } from './gauntlet'
 import { startOnslaught } from './onslaught'
@@ -242,6 +243,10 @@ export function deployTrial(g:Battle,trial:Trial) {
   if(trial==='onslaught')return startOnslaught(b)
   if(trial==='gauntlet'||trial==='allies')return startGauntlet(b,trial==='allies')
   if(trial==='banners'&&j.opening)return startBanners(b)
+  if((trial==='titans'||trial==='titanSiege'||trial==='titanRelief')&&j.opening){
+    deployTrial(g,trial==='titanSiege'?'assault':'invasion')
+    return startTitans(b,trial)
+  }
   if(startsTown(trial)&&j.opening)return startCaptain(b,trial)
   if(trial==='invasion'&&j.opening){
     startBanners(b)

@@ -4,7 +4,7 @@ import { guestOrder } from '../src/game/adventureOrders'
 import { Battle } from '../src/game/battle'
 import { CampaignSave } from '../src/game/campaignSave'
 import { defaultPlan, type Scenario } from '../src/game/content'
-import { arms } from '../src/game/diaspora'
+import { arms, type Hybrid } from '../src/game/diaspora'
 import { volunteer } from '../src/game/frontierRule'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
 import { hireTarget, trainingOptions, trainingTarget } from '../src/game/workshop'
@@ -28,6 +28,7 @@ function field(){
   t.owner=0
   Object.assign(g.heroes[0],{x:t.x,y:t.y})
   const q=guilds.open(t)!
+  guilds.view.observed=Object.keys(arms) as Hybrid[]
   q.unit='warden'
   delete q.idle
   const frame=()=>unpackSolo(pack(g))
@@ -221,8 +222,9 @@ test('Missing materials lead to a gathering site and explain pack, reservation a
   assert.match(thunder().info,/Army full|部队已满/)
 })
 
-test('Old campaigns keep their chosen unit and immediately gain the full roster after reload',async()=>{
-  const {t,q,save}=field()
+test('Old campaigns keep earned training without gaining the unseen roster on reload',async()=>{
+  const {t,q,save,guilds}=field()
+  delete guilds.view.observed
   q.crafts=['dragon','stone','storm']
   q.unit='ironwing'
   delete q.origins
@@ -233,7 +235,11 @@ test('Old campaigns keep their chosen unit and immediately gain the full roster 
   const next=restored.battle.basin!.journey!.guilds
   const shop=next.house(t.id)!
   assert.equal(shop.unit,'ironwing')
-  assert.equal(trainingOptions(t,shop).length,11)
+  assert.deepEqual(next.observed(),['ironwing'])
+  assert.equal(trainingOptions(t,shop,next.observed()).length,0)
+  next.act(false,trainingTarget(shop,'blink'))
+  assert.equal(shop.unit,'ironwing')
+  next.observed().push('blink')
   next.act(false,trainingTarget(shop,'blink'))
   assert.equal(shop.unit,'blink')
   const again=(await CampaignSave.read(await restored.write(client))).save.battle.basin!.journey!.guilds
@@ -274,6 +280,7 @@ for(const id of [0,1] as const)test('Only ruler '+id+' may switch and hire remot
   const plans=()=>compareTraining(unpackExpedition(pack(g)),t,q)
   const other=id?0:1
   const role=q.unit==='thunder'?'blink':'thunder'
+  guilds.observed(id).push(role)
   const request=g.asCaptain(id,()=>plans().find(p=>p.training===role)!.action!.message!)
   assert.ok(request.type==='guilds'&&guestOrder(request,g))
   const before=q.unit

@@ -8,7 +8,7 @@ import { playerColor } from '../src/view/playerColors'
 function view(seat:Side,mode?:'peace'|'war'){
   return {
     visiting:!!seat, partner:{}, heroes:[{x:50,y:50}],
-    armies:[[{group:1},{group:mode?1:2}]],
+    armies:[[{group:1},{group:1}]],
     basin:{frontier:{towns:[]},journey:{
       partnerCompany:[seat?0:1], realms:mode?{mode,captain:seat}:undefined,
       banners:{posts:[{town:-1,stationed:3}],marching:0},
@@ -16,14 +16,11 @@ function view(seat:Side,mode?:'peace'|'war'){
   } as unknown as Frame
 }
 
-test('Both perspectives agree on the commander of a shared squad, even when a kingdom has its own numbering',()=>{
+test('Each commander flies their own flag above the same squad number, even in a shared kingdom',()=>{
   for(const seat of [0,1] as const){
-    const shared=view(seat)
-    assert.equal(squadSeat(shared,1),0)
-    assert.equal(squadSeat(shared,2),1)
-    for(const mode of ['peace','war'] as const){
+    for(const mode of [undefined,'peace','war'] as const){
       const f=view(seat,mode)
-      assert.equal(squadSeat(f,1),seat)
+      for(const squad of [1,2,3])assert.equal(squadSeat(f,squad),seat)
       for(const flags of [false,true]){
         const hint=otherCommandHint(f,flags)
         assert.match(hint,seat?/1P/:/2P/)

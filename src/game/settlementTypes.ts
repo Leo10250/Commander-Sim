@@ -43,6 +43,12 @@ export type SettlementLife={
 // An active project keeps its crew. A resident may otherwise sponsor
 // their own proposal for the next free plot. This is also the UI quote.
 export type ProjectHelp={kind:Calling;seconds:number}
+// Compare what the delivery will do, not the ticking construction clock.
+// A crew can take up to 45s off the remaining work on the quoted project.
+export type ProjectOffer='stock'|Calling|`advance/${Calling}`
+export function projectOffer(help?:ProjectHelp):ProjectOffer{
+  return !help?'stock':help.seconds?`advance/${help.kind}`:help.kind
+}
 export function projectHelp(t:FrontierTown,craft?:Calling):ProjectHelp|undefined{
   const l=t.life
   if(!l)return

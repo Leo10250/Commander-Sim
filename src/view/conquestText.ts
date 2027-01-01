@@ -9,6 +9,7 @@ import { company } from './standards'
 import type { Tale } from './trails'
 import { icon } from './icons'
 import { invasionCard, invasionGoal } from './invasion'
+import { rivalCard } from './rivalIntel'
 import { captainTask, hallName } from './stewardText'
 import { completed, districtName, duration, waitingFor } from './memoryText'
 import { MEMORY_SECONDS } from '../game/townMemory'
@@ -155,8 +156,20 @@ export function passTrail(f:Frame):Tale|undefined{
     if(f.partner&&(!j.pledged.includes(town.id)||town.orcs)){
       return {kind:'kingdom',target:'pass',place:town,radius:160,
         title:say('Reclaim ','夺回')+townName(town),mark:townName(town),
-        hint:say('The forge is occupied','锻炉已被占领'),
+        hint:s.tradeOnly?say('The trading post is occupied','商站已被占领'):say('The forge is occupied','锻炉已被占领'),
         story:say('Reclaim the town to resume travel and trade.','夺回城镇后可恢复旅行和贸易。')}
+    }
+    const watch=s.vigil
+    if(watch&&watch.phase!=='held'&&watch.cleared===undefined){
+      const blocked=watch.phase==='lost',offer=watch.phase==='offer'
+      const mark=say('Frosthaven road','霜港商路')
+      const hint=offer?say('F · Choose a defense','F · 选择防御方案'):
+        blocked?say('Drive the raiders off the road','赶走商路上的敌人'):
+        watch.order==='delegate'?watch.name+' · '+watch.left+'/'+watch.sent:
+        watch.order==='lead'?say('You lead the defense','亲自率军防守'):say('Wagon unguarded','商车无人保护')
+      return {kind:'kingdom',target:'pass',place:watch,radius:170,mark,hint,
+        title:blocked?say('Reopen the road','打通商路'):offer&&!watch.fallen?watch.name+say(' asks for command',' 请命出战'):mark,
+        story:say(watch.foes+' raiders threaten the wagon to '+townName(town)+'.',watch.foes+' 名敌兵威胁着通往'+townName(town)+'的商路。')+' '+hint}
     }
     if(road&&road.phase!=='waiting'&&(!road.trips||road.guest&&road.settled===undefined)){
       const arrival=road.phase==='return'||road.phase==='climb'
@@ -167,38 +180,33 @@ export function passTrail(f:Frame):Tale|undefined{
         hint:road.stopped?roadStatus(road):arrival?dist2(f.heroes[0],place)<140**2?
           say('F · Inspect the new stall','F · 查看新货摊'):say('Visit the new stall','前往新货摊'):
           say('Watch for the wagon flag','留意商车上的旗子'),
-        story:roadStatus(road)+say('. The wagon travels on its own. Visit Frosthaven again at the forge or pass.','。商车自行往返。可从锻炉或山隘重返霜港村。')}
+        story:roadStatus(road)+say('. The wagon travels on its own. Visit Frosthaven again from town or the pass.','。商车自行往返。可从城镇或山隘重返霜港村。')}
     }
     const h=f.heroes[0],gate=town.owner!==0||dist2(h,s.gate)<dist2(h,s.forge)
     const place=gate?s.gate:s.forge,radius=gate?PASS_REACH:145
     return {kind:'kingdom',target:'pass',action:'pass',place,radius,
-      mark:gate?say('Mountain pass','山隘'):say('Ancient forge','远古锻炉'),
+      mark:gate?say('Mountain pass','山隘'):s.tradeOnly?say('Trading post','商站'):say('Ancient forge','远古锻炉'),
       title:say('Frosthaven ↔ ','霜港村 ↔ ')+townName(town),
       hint:dist2(h,place)<=radius**2?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?
-        say('Dismount to visit Frosthaven','请先下坐骑再前往霜港村'):f.partner?say('F · Travel or trade','F · 旅行或贸易'):say('F · Visit Frosthaven','F · 重返霜港村'):
-        s.road?roadStatus(s.road):say('Visit the forge or pass','前往锻炉或山隘'),
-      story:(f.partner?say('Travel between the gate and forge. Liv delivers Sunsteel. Your forge trains armored infantry.',
-        '可在山隘与锻炉之间旅行。莉芙运送日钢，锻炉训练重甲步兵。'):say('Visit Frosthaven from the forge or pass. Liv runs the Sunsteel wagons. Your forge trains armored infantry.','从锻炉或山隘重返霜港村。莉芙负责日钢商路。锻炉可训练重甲步兵。'))+
+        say('Dismount to visit Frosthaven','请先下坐骑再前往霜港村'):say('F · Visit Frosthaven','F · 重返霜港村'):
+        s.road?roadStatus(s.road):say('Visit the town or pass','前往城镇或山隘'),
+      story:(s.tradeOnly?say('Visit Frosthaven from the trading post or pass. Liv runs the Sunsteel wagons.','从商站或山隘重返霜港村。莉芙负责日钢商路。'):
+        say('Visit Frosthaven from the forge or pass. Liv runs the Sunsteel wagons. Your forge trains armored infantry.','从锻炉或山隘重返霜港村。莉芙负责日钢商路。锻炉可训练重甲步兵。'))+
         (s.road?' '+roadStatus(s.road)+' · '+deliveryCount(s.road.deliveries):'')}
   }
   const near=dist2(s.gate,f.heroes[0])<=PASS_REACH**2
-  if(f.partner){
-    const d=s.defense
-    return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
-      title:d?.wave===2?say('The Last Forgemaster','最后的铸造大师'):say('Defend Frosthaven','保卫霜港村'),
-      mark:say('Mountain pass','山隘'),
-      hint:d?say('Wave ','第 ')+d.wave+say('/2 · Enemies left ','/2 波 · 剩余敌人 ')+d.guards.length:
-        !near?say('Travel to the mountain gate','前往山门'):
-        j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?say('Dismount at the gate','请先下坐骑'):
-        s.log?say('F · Choose a forge town','F · 选择锻炉城镇'):say('F · Light the beacon','F · 点燃烽火'),
-      story:say('Fight two waves at the gate, build the forge and trade with Frosthaven.',
-        '在山门抵御两波进攻，建造锻炉，开通霜港商路。')}
-  }
+  if(s.tradeOnly)return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
+    title:say('Trade with Frosthaven','与霜港村通商'),mark:say('Mountain pass','山隘'),
+    hint:near?say('F · Choose a trading post','F · 选择商站'):say('Go to the mountain gate','前往山门'),
+    story:say('The other kingdom won the forge. Choose a town to receive Sunsteel from Frosthaven.',
+      '另一王国赢得锻炉。你可以选择一座城镇，接收来自霜港村的日钢。')}
   return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
     title:say('Beyond the Mountain Pass','越过山隘'),mark:say('Mountain pass','山隘'),
     hint:near?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?say('Dismount at the gate','请先下坐骑'):
       say('F · Choose your expedition','F · 选择远征队'):say('Travel to the mountain gate','前往山门'),
-    story:s.foothold?say('Frosthaven is free. Regroup in the square, defeat the Last Forgemaster and bring the ancient forge home.',
+    story:j.realms?say('Both kingdoms can trade. The kingdom that lands the final blow on the Forgemaster wins Forgeheart and the ancient forge.',
+      '两国都可通商。对铸造大师打出最后一击的王国获得熔炉之心和远古锻炉。'):
+      s.foothold?say('Frosthaven is free. Regroup in the square, defeat the Last Forgemaster and bring the ancient forge home.',
       '霜港村已解放。在广场集结，击败最后的铸造大师，把远古锻炉带回家乡。'):
       say('Light the beacon, take the bridge and liberate Frosthaven. Your towns can send troops and medicine before you face the Last Forgemaster.',
       '点燃烽火，夺回大桥，解放霜港村。迎战最后的铸造大师之前，家乡可以派出援军与药车。')}
@@ -254,7 +262,10 @@ export function campaignGoal(f:Frame):Tale{
     }
   }
   const road=j.pass?.road
-  if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
+  const watch=j.pass?.vigil
+  if(watch&&watch.phase!=='held'&&watch.cleared===undefined){
+    if(!j.conquest?.invasion&&(watch.order==='lead'||watch.phase==='lost'))return passTrail(f)!
+  }else if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
     road&&road.phase!=='waiting'&&!road.trips&&!road.stopped:
     dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
   if(j.peaceAt!==undefined)return {kind:'kingdom',target:'peace',title:say('Rival defeated','敌国已败'),
@@ -290,11 +301,24 @@ export function posted(f:Frame,at:Vec){
   return i>=0?i+1:0
 }
 
+function formationName(f:Frame,id:number){
+  const q=f.basin!.teams[0].squads[id-1]
+  const response=f.basin!.journey?.conquest?.rival?.initiative?.active.find(r=>
+    !r.side&&r.group===id&&r.ordered===q?.ordered&&r.slot===q.captain)
+  return response?.name??company(id)
+}
+
 export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
   if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
   if(!path)return ''
+  if(path.target?.startsWith('partner-company/'))return '<span class="road-steps">'+say('Co-ruler · ','共治者 · ')+path.hint+
+    '</span><strong>'+path.title+'</strong><small>'+path.story+'</small>'
   if(path.target==='peace')return '<strong>'+path.title+'</strong><small>'+path.hint+'</small>'
+  if(path.target?.startsWith('memorial/'))return '<span class="road-steps">'+say('In Their Memory','铭记英魂')+
+    '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small><small class="war-status">'+path.status+'</small>'
+  const rival=j.conquest?.rival
+  if(rival&&(path.kind==='rival'||rival.trial&&path.target==='conquest'))return rivalCard(f,rival,path)
   if(path.target==='pass')return '<span class="road-steps">'+say('III · The Age of Exploration','第三章 · 探索时代')+
     '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small>'
   if(path.target==='connected')return '<span class="road-steps">'+say('A connected kingdom','王国相连')+'</span><strong>'+
@@ -324,7 +348,8 @@ export function campaignCard(f:Frame,path?:Tale){
     [say('Scout','侦察'),say('Breach','破防'),say('Destroy','摧毁')]
   const markers=steps.map((n,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${n}</i>`).join(icon('arrow'))
   const front=warFronts(f)[0],total=j.conquest!.fronts.length+j.conquest!.lost.length
-  const note=front?front.title+(total>1?' +'+(total-1):'')+' · '+(posted(f,front.place!)?company(posted(f,front.place!)):'Tab'):
+  const post=front&&posted(f,front.place!)
+  const note=front?front.title+(total>1?' +'+(total-1):'')+' · '+(post?formationName(f,post):'Tab'):
     local?say('B → Captain · Check on Ashwick','B → 队长 · 查看灰烬镇'):
     say('Home camp','我方主营')+' · '+f.camps[0]+' / '+CAMP_HP
   return `<span class="road-steps">${markers}</span><strong>${path.title}</strong><small>${path.hint||path.mark}</small>`+
@@ -348,7 +373,7 @@ export function battleAlert(f:Frame){
   if(!a)return
   const place=v.frontier!.towns[a.town]??CAMPS[0],id=posted(f,place)
   const title=flagName(a.foe)+(a.from===undefined?'':say(' from ','来自')+name(f,a.from))+' → '+name(f,a.town)
-  const detail=id?company(id)+say(' assigned · Tab to reinforce','已派出 · 按 Tab 增援'):
+  const detail=id?formationName(f,id)+say(' assigned · Tab to reinforce','已派出 · 按 Tab 增援'):
     a.town<0?say('Protect your camp or send a squad with Tab','保卫主营或按 Tab 派兵'):
     say('Hold the square or send a squad with Tab','守住广场或按 Tab 派兵')
   return {title,detail,art:icon('hold'),tone:danger,
@@ -366,7 +391,7 @@ export function warFronts(f:Frame):Tale[]{
     const reason=a.town<0?say('If this camp falls, you lose.','主营若失守，王国将灭亡。'):
       a.route!==undefined?say('Supply road at risk · ','补给道路告急 · ')+name(f,a.route)+' ↔ '+mark:say('Hold the square to keep the town.','守住广场，保住城镇。')
     const origin=a.from===undefined?foe:foe+say(' from ','来自')+name(f,a.from)
-    const order=id?company(id)+say(' assigned','已派出'):say('Tab · Send a squad','Tab · 派出小队')
+    const order=id?formationName(f,id)+say(' assigned','已派出'):say('Tab · Send a squad','Tab · 派出小队')
     list.push({kind:'front',target:'defend/'+a.town+'/'+a.foe,mark,place,radius:a.town<0?SIEGE_RADIUS:145,
       title:say('Defend ','保卫')+mark,hint:foe+' · '+order,
       story:origin+' → '+mark+'\n'+reason+'\n'+order})

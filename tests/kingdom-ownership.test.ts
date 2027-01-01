@@ -29,6 +29,7 @@ for (const id of [0,1] as const) {
     assert.ok(g.asCaptain(id,()=>j.found(-1)))
     move(other,town)
     const house = j.guilds.receive(town,'machine')!
+    j.guilds.observed(id).push(house.unit)
     house.established = 1
     const before = troop(id).length, theirs = troop(other).length
     g.asCaptain(other,()=>j.guilds.act(false))
@@ -48,7 +49,7 @@ for (const id of [0,1] as const) {
     b.creatures = b.creatures.filter(m=>dist2(m,bell)>300**2)
     move(id,bell)
     move(other,bell,-410)
-    assert.ok(g.asCaptain(id,()=>dead.rite(false,bell.id)))
+    assert.ok(g.asCaptain(id,()=>dead.rite(false,bell.id,undefined,true)))
     assert.equal(bell.captain,id)
     assert.equal(frame(id).afterlife!.crown.raised,3)
     assert.equal(frame(other).afterlife!.crown.raised,0)
@@ -129,6 +130,8 @@ for (const id of [0,1] as const) {
     dead.advance()
     assert.equal(frame(id).afterlife!.crown.stage,1)
     assert.equal(frame(other).afterlife!.crown.stage,0)
+    assert.equal(g.asCaptain(other,()=>dead.rite(false,'throne')),false)
+    assert.ok(g.asCaptain(id,()=>dead.rite(false,'throne')))
     move(other,h)
     const grave=dead.remember(h,'shield')
     assert.equal(g.asCaptain(other,()=>dead.rite(false,'crown')),false)
@@ -191,6 +194,7 @@ test('Only the guest can spend their own town supplies while ordering from afar'
   store.storm=2
   const prior=q.unit,before=troop(1).length
   const train=trainingTarget(q,'thunder')
+  j.guilds.observed(1).push('thunder')
   const valid=(target:string,lead=false)=>guestOrder({type:'guilds',round:g.round,lead,target},g)
   assert.equal(valid('guilds:lead:1',true),false)
   assert.equal(valid('guilds:send:1'),false)
@@ -221,6 +225,7 @@ test('In a shared kingdom a simultaneous hire goes to the first requester, even 
   b.land.occupy(town.site,0)
   town.owner=0
   const q=j.guilds.open(town)!
+  j.guilds.view.observed=[q.unit]
   Object.assign(g.captain(0),{x:town.x,y:town.y})
   Object.assign(g.captain(1),{x:town.x+700,y:town.y})
   const order=hireTarget(q,0)

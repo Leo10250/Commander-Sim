@@ -1,0 +1,22 @@
+#co-rulers {
+  position:absolute; z-index:32; right:var(--gap); top:50%; transform:translateY(-50%);
+  width:min(336px,calc(100% - 2 * var(--gap))); max-height:72%; overflow:auto;
+  color:#f3f6fa; background:#10223af7; border:2px solid #c8a05a; border-radius:8px;
+  padding:13px 15px; box-sizing:border-box; box-shadow:0 4px 0 #071222a8;
+  pointer-events:auto; font-size:15px; line-height:1.34;
+}
+#co-rulers header,#co-rulers footer {display:flex; align-items:center; gap:10px}
+#co-rulers header div {flex:1}
+#co-rulers img {width:60px; image-rendering:pixelated}
+#co-rulers small {color:var(--muted); font-size:13px}
+#co-rulers strong {display:block; font-size:20px}
+#co-rulers time,#co-rulers b {color:var(--gold)}
+#co-rulers p {margin:7px 0}
+#co-rulers footer {margin-top:9px}
+#co-rulers button {flex:1; min-height:42px; font-size:15px; color:#edf5ff; background:#213d5e; border:1px solid #708eaf; border-radius:5px}
+#co-rulers button[data-vote=yes] {background:var(--gold); color:var(--ink); border-color:#fff2b4}
+#co-rulers button:disabled {opacity:.66}
+#co-rulers button:is(:focus-visible,:hover) {outline:2px solid white}
+@media(max-width:600px) {
+  #co-rulers {top:17%; transform:none; max-height:56%; font-size:14px; padding:10px 12px}
+}

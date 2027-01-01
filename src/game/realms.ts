@@ -1,4 +1,4 @@
-import { wardensHere } from './townDefense'
+import { countWardens } from './townDefense'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Kind, Structure, TeamView } from './content'
@@ -19,6 +19,7 @@ export type RealmView = {
   otherPosts: number[]
   otherSites?: number[]
   otherFounded: boolean
+  otherUndying?: true
   otherFlag?: import('./flagDesign').FlagDesign
   otherSeat: number
   limit: number
@@ -105,6 +106,7 @@ export class Realms {
   }
   held(t: FrontierTown) { return this.owner(t) === this.id }
   founded(id: Side) { return id === this.id ? this.j.founded : this.other.founded }
+  undying(id: Side) { return (id === this.id ? this.j : this.other).founding?.undying }
   occupiedWild(index: number, id: Side) {
     const town = this.towns.find(t => t.wild === index)
     if (town) this.assign(town, id)
@@ -141,7 +143,8 @@ export class Realms {
       otherWild: this.b.wilderness.flatMap((p,i) =>
         p.owner === 0 && this.wildOwner(i) === foe(this.id) ? [i] : []),
       otherPosts: this.b.buildings.flatMap((p,i) => this.buildingOwner(p)===foe(this.id) ? [i] : []),
-      otherFounded: this.other.founded, otherFlag: this.other.founding?.flag, otherSeat: this.other.seat, limit: this.limit,
+      otherFounded: this.other.founded, otherUndying:this.other.founding?.undying,
+      otherFlag: this.other.founding?.flag, otherSeat: this.other.seat, limit: this.limit,
       population: this.population(), paid: this.replacements[this.id],
       entered: issued, canRecruit: !!u }
   }
@@ -171,7 +174,8 @@ export class Realms {
         casualty ??= u
     }
     const first = issued < this.limit && m.entered < firstLimit(m)
-    return {issued, first, u: first ? roster[m.entered] : casualty}
+    const full = this.j.unliving && !this.j.unliving.vacancies()
+    return {issued, first, u: full ? undefined : first ? roster[m.entered] : casualty}
   }
   recruit(p: Vec, kind: Kind) {
     this.lastRecruit = undefined
@@ -197,8 +201,8 @@ export class Realms {
   defenders(t: FrontierTown) {
     const rival=this.b.game.partner!
     let count=rival.hp && dist2(rival,t)<225**2 ? 1 : 0
-    for(const u of this.b.units(0))if(u.hp && !this.mine(u) && dist2(u,t)<225**2)count++
-    return count + Number(wardensHere(this.b,t,225))
+    for(const u of this.b.units(0))if(u.hp && !u.away && !this.mine(u) && dist2(u,t)<225**2)count++
+    return count + countWardens(this.b,t,225)
   }
   canClaim(t: FrontierTown) {
     const b = this.b, banner = this.banner(t)
@@ -227,6 +231,7 @@ export class Realms {
       if (!j.civilization.coronation(banner,flag)) return false
       j.founded = true
       j.foundedAt = b.game.tick
+      j.beginCampaign()
       j.envoy = undefined
       b.teams[0].available = true
       const oath = j.heart.coronation!.kind
@@ -274,6 +279,7 @@ export class Realms {
     t.orcs = false
     t.recruits = t.enlisted = 0
     this.b.game.asCaptain(id, () => {
+      this.j.legion.pledge(t)
       if (t.culture === 'orc') this.j.earn('orcHunter', t.id)
       if (t.culture === 'orchard') this.j.earn('healer', t.id)
       this.j.guilds.open(t)

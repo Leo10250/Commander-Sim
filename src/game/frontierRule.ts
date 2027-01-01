@@ -16,12 +16,12 @@ export const specialty = {
 
 // A local enlistment issues the same identities and consumes the same
 // vacancies as a home wave. A replacement needs a recovered slot and stock.
-export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) {
+export function volunteer(b: Basin, town: Pick<FrontierTown,'x'|'y'|'recruits'> & {id?:number}, s: Side, batch = false) {
   const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
   const realms = !s ? b.realms : undefined
-  if (realms && !realms.held(town)) return
+  if (realms && (town.id===undefined || b.frontier!.towns[town.id]!==town || !realms.held(b.frontier!.towns[town.id]))) return
   const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = rosterLimit(t.era, m)
-  if (!realms && army.count(h) >= cap) return
+  if (!realms && (s || !b.journey?.unliving ? army.count(h) >= cap : !b.journey.unliving.vacancies())) return
   const first = m.entered < base
   const u = first ? roster[m.entered] : army.reserves[s] > 0 && roster.find(v =>
     !v.hp && v.slot !== h.slot && (!batch || !b.companion(v)) && paidSlot(v.slot, m.entered, cap - base, m) &&
@@ -53,10 +53,9 @@ export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) 
 // Reinforce the actual company holding the square. If it marches
 // away, the next volunteers march to the commander's army instead.
 export function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
-  const squads = b.teams[u.side].squads
+  const squads = b.squadsFor(u)
   const group = receivingSquad(town, squads)
   if (!group) return
-  if (!u.side && b.game.partner && !b.realms && b.units(0).some(v=>v.group===group && v.captain!==u.captain)) return
   const q = squads[group - 1]!
   u.group = group
   q.start++
@@ -143,6 +142,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
     if (town.owner === -1 || town.population <= 0) continue
     if (tick % 180 === 0) defend(b, town, town.owner)
     if (b.realms && town.owner===0) continue // each town trains for its own captain
+    if (town.owner === 1 && b.journey?.conquest?.rival) continue
     const opening = town.owner === 0 && b.journey?.opening
     // The first volunteer keeps the pledge personal. Once crowned, TownDrill
     // issues the local classes, including the remaining stockade recruits.

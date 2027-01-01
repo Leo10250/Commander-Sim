@@ -225,10 +225,10 @@ export class Crossing {
   }
   // A quiet bridge and a saved shipment are different events. Require
   // actual company to stop or stun the cutter attacking this load.
-  defend(m:Mob,group:number){
+  defend(m:Mob,u:import('./army').Infantry){
     const fight=this.dispute,a=this.attacking,raid=this.view.watch
     if(!fight||!a||a.m!==m||!raid)return
-    const w=this.j.patrol.onDuty(group,raid.y)
+    const w=this.j.patrol.onDuty(u,raid.y)
     if(!w)return
     const {cart}=a
     if(!cart.load||cart.returning||cart.blue||dist2(m,cart)>140**2||this.b.wild.sheltered(m,cart))return
@@ -320,7 +320,7 @@ export class Crossing {
     cart.stopped=false
     cart.recoveredAt=this.now
     cart.recoveredAtBridge=p.yBridge
-    cart.recoveredByWatch=!!u?.group&&!!this.j.patrol.onDuty(u.group,p.yBridge)
+    cart.recoveredByWatch=!!u?.group&&!!this.j.patrol.onDuty(u,p.yBridge)
     if(crossedAt!==undefined)this.market(crossedAt,cart)
     this.b.earn(h,p.load,'beast')
     this.j.stand.emit('pledge',p,p,cart,0,58,18,90,0)

@@ -18,7 +18,7 @@ function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: num
   const { tick } = b.game
   const h = b.game.armyLeader(u.side, u),
     t = b.realms?.teamFor(u) ?? b.teams[u.side]
-  const q = u.group ? t.squads[u.group - 1] : null
+  const q = u.group ? b.squadsFor(u)[u.group - 1] : null
   const pin = !q && isSupport(u.kind) ? t.pin : null
   const post = q ?? pin ?? (h.order === 'follow' ? h : h.post)
   if (post) {
@@ -37,7 +37,7 @@ function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: num
 
 function reserved(b: Basin, u: Infantry) {
   const team = b.realms?.teamFor(u) ?? b.teams[u.side],
-    q = u.group ? team.squads[u.group - 1] : null
+    q = u.group ? b.squadsFor(u)[u.group - 1] : null
   return (
     u.duty ||
     u.guard ||
@@ -116,7 +116,7 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
     h = b.game.armyLeader(u.side, u)
   const spec = TYPES[u.kind]
   const support = isSupport(u.kind) || spec.attack === 'heal'
-  const q = u.group ? (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group - 1] : null
+  const q = u.group ? b.squadsFor(u)[u.group - 1] : null
   const anchor = q ?? (h.order === 'follow' ? h : h.post)
   const radius = anchor && !q ? guardRadius(b.formationSize(u.side)) : 0
   const offStation = anchor && dist2(u, anchor) > (q ? 130 : radius + 18) ** 2

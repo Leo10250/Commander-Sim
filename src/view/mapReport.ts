@@ -6,6 +6,8 @@ import { CAMP_HP, CAMPS, MID, dist2, foe, type Frame, type Side, type Vec } from
 import { t } from '../i18n'
 import { visibility } from '../game/vision'
 import { objectiveText } from './objectiveText'
+import { stormLink, stormTime } from './stormText'
+import { sealAt } from '../game/stormRules'
 import { townName } from './frontierText'
 import { impactText, raidText } from './disruption'
 import { aftermathText } from './aftermath'
@@ -83,6 +85,13 @@ function nearby(f: Frame, p: Vec, s: Side) {
 export function eventAdvice(f: Frame, s: Side, point: Vec) {
   const e = f.basin!.event
   if (!e) return ''
+  if(e.storm){
+    if(!e.storm.length)return stormTime(e)
+    const i=sealAt(e,point)
+    const roads=e.storm.filter((_,n)=>n!==i).map(r=>stormLink(f,r))
+    return join(roads.join(' · '),i<0&&stormTime(e),i<0?say('Click a lightning marker to send ground troops.',
+      '点击闪电标记可派地面兵封印。'):roads.length>0&&say('Click the storm above to switch roads.','点上方风暴切换商路。'))
+  }
   const moon=f.basin!.journey?.afterlife?.moon
   if(moon)return townName(f.basin!.frontier!.towns[moon.town])+' · '+
     say('Kill the dead or hold the square until dawn.','歼灭亡军，或守住广场直至黎明。')

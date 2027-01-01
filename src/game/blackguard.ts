@@ -1,27 +1,29 @@
 import type { Dead, Grave, Rite, RiteCue } from './afterlife'
 import type { Basin } from './basin'
-import { captainFocus, openBreach } from './breach'
+import { captainFocus, flagDefenses, nearestDefense, openBreach, type FocusTarget as Target } from './breach'
 import { isTraveller } from './contact'
 import { pursuit } from './fieldCommand'
 import { TYPES, ranged, type Structure } from './content'
+import { enemyKingdom, rivalBuilding } from './kingdomCombat'
 import { buildingRadius, contain, fortification, waypoint } from './map'
-import { FIELD, RUN_SPEED, clamp, dist2, facing, type Order, type Vec } from './model'
-import { escortPace, mountedSpeed } from './mountedOrders'
+import { CAMPS, CAMP_RADIUS, FIELD, SIEGE_RADIUS, clamp, dist2, facing, type Order, type Vec } from './model'
 import { contact, edgeOf, intersects, solid, MAX_HALF_SPAN } from './rampart'
 import { watchRadius } from './townDefense'
 import type { Unliving } from './unliving'
 import type { WarTarget } from './war'
+import type { Traveller } from './frontier'
 import { segment } from './weapons'
 
-type Target=WarTarget|Structure
-export type Escort={focus?:Target; gap?:Structure; mount:number}
+type Opponent=WarTarget|Traveller
+export type Escort={focus?:Target; gap?:Structure; defenses?:Target[]}
 type Cast={
   cue:RiteCue; power:number; hp:number; target?:Target; grave?:Grave
-  hit?:Set<WarTarget>; standard?:Dead
+  campReach?:number
+  hit?:Set<Opponent>; standard?:Dead
 }
 type Mind={
   ready:number; next:number; scan:number; beat:number
-  target?:WarTarget; cast?:Cast; rush?:number; rebuild?:Dead; weaving?:Dead
+  target?:Opponent; cast?:Cast; rush?:number; rebuild?:Dead; weaving?:Dead
 }
 
 const point=(p:Vec,dir:number,d:number)=>({x:p.x+Math.cos(dir)*d,y:p.y+Math.sin(dir)*d})
@@ -38,7 +40,10 @@ export class Blackguard {
   private minds=new WeakMap<Dead,Mind>()
   constructor(private b:Basin,private u:Unliving){}
   private get now(){return this.b.game.tick}
-  private kin(m:Dead){return m.undead.ally?this.u.view.allies:this.u.hostiles}
+  private kin(m:Dead){
+    if(!m.undead.ally)return this.u.hostiles
+    return this.b.realms?this.u.view.allies.filter(v=>v.undead.captain===m.undead.captain):this.u.view.allies
+  }
   private mind(m:Dead){
     let state=this.minds.get(m)
     if(!state){
@@ -76,6 +81,7 @@ export class Blackguard {
       if(caster)this.interrupt(caster)
       return false
     }
+    if(d.ally&&!this.b.game.asCaptain(d.captain??0,()=>this.u.vacancies()))return false
     let caller:Dead|undefined, gap=tether**2
     for(const v of this.kin(m)){
       if(v.undead.role!=='caller'||!awake(v)||dist2(v,m)>=gap||this.mind(v).weaving||
@@ -95,17 +101,19 @@ export class Blackguard {
     return true
   }
 
-  escort():Escort{
-    const b=this.b,h=b.game.heroes[0],target=captainFocus(b,h)
-    const focus=target&&!isTraveller(target)&&!('side' in target&&target.side===0)&&
-      !('site' in target&&target.owner===0)?target:undefined
-    return {focus,gap:openBreach(b,h),mount:mountedSpeed(b.journey)}
+  escort(post?:Vec):Escort{
+    const b=this.b,h=b.game.heroes[0]
+    if(post)return {defenses:flagDefenses(b,post,true)?.defenses}
+    return {focus:captainFocus(b,h),gap:openBreach(b,h),defenses:h.hp?flagDefenses(b,h)?.defenses:undefined}
   }
 
   private walk(m:Dead,to:Vec,speed:number,station?:Vec,bypass=false){
     const air=m.undead.role==='dragon'
     const nav=this.b.navigation
-    const p=air?to:station||bypass||m.undead.ally&&nav.cuts(m,to,0)?
+    // Share the long road, then steer to the individual slot. A tree
+    // blocking the last few steps must not redirect every rank to the hero.
+    const marching=station&&dist2(m,station)>345**2
+    const p=air?to:marching||bypass||m.undead.ally&&nav.cuts(m,to,0)?
       nav.walk(m,waypoint(m,to,this.b.freeze,this.b.journey?.walking?.breaches),0,station,bypass):nav.roam(m,to)
     const distance=Math.sqrt(dist2(m,p))
     if(distance<=2)return
@@ -117,10 +125,17 @@ export class Blackguard {
     m.undead.moving=true
   }
 
-  private enemies(m:Dead,p:Vec,r:number,visit:(v:WarTarget,d:number)=>void){
+  private enemies(m:Dead,p:Vec,r:number,visit:(v:Opponent,d:number)=>void){
     const b=this.b,j=b.journey!,ally=m.undead.ally,horde=b.frontier?.horde
-    for(const h of b.game.fighters)if(h.hp>0&&!h.back&&(!ally||h.side)&&dist2(h,p)<=r*r)visit(h,dist2(h,p))
+    const rival=ally?enemyKingdom(b,m):undefined
+    for(const h of b.game.fighters)if(h.hp>0&&!h.back&&(!ally||h.side||rival!==undefined&&b.game.ownerOf(h)===rival)&&dist2(h,p)<=r*r)visit(h,dist2(h,p))
     b.game.army.nearby(p,r,visit,ally?1:undefined)
+    if(rival!==undefined){
+      b.game.army.nearby(p,r,(u,d)=>{if(u.captain===rival)visit(u,d)},0)
+      for(const v of this.u.enemiesOf(m.undead.captain??0))if(dist2(v,p)<=r*r)visit(v,dist2(v,p))
+      for(const v of b.frontier?.view.folk??[])if(v.hp&&v.posted&&dist2(v,p)<=r*r&&
+        b.realms?.owner(b.frontier!.towns[v.home])===rival)visit(v,dist2(v,p))
+    }
     for(const v of b.creatures){
       if(!v.hp||Math.abs(v.x-p.x)>r||dist2(v,p)>r*r)continue
       if(v.undead&&!ally)continue
@@ -156,21 +171,28 @@ export class Blackguard {
   // ghost cannot keep shooting through a wall while the front rank stalls.
   private wall(m:Dead,to:Vec,reach:number){
     for(const w of this.b.plots.at(m,reach+MAX_HALF_SPAN,this.b.buildings)){
-      if(!solid(w)||!fortification(w.kind)||m.undead.ally&&w.owner===0)continue
+      if(!solid(w)||!fortification(w.kind)||m.undead.ally&&w.owner===0&&!rivalBuilding(this.b,w,enemyKingdom(this.b,m)))continue
       const edge=edgeOf(w),r=buildingRadius(w.kind)
       if(edge?intersects(edge,m,to,4):segment(w,m,to,r+4))return w
     }
   }
 
-  private hit(m:Dead,v:WarTarget,power:number,push=0,shot=false){
+  private hit(m:Dead,v:Opponent,power:number,push=0,shot=false){
     const b=this.b,hp=v.hp
     if(!hp)return false
+    if(isTraveller(v)){
+      const rival=enemyKingdom(b,m)
+      if(!v.posted||rival===undefined||b.realms?.owner(b.frontier!.towns[v.home])!==rival)return false
+      v.hp=Math.max(0,v.hp-Math.round(power*.62))
+      return v.hp<hp
+    }
     if('back' in v){
       const result=b.game.hitHero(v,m,power,Math.max(3,push),shot?'projectile':'special')
       if(result==='parry'&&!shot)b.wild.stagger(m)
       return result==='hit'
     }
     if('formation' in v)b.fight.hurt(v,power,m)
+    else if(v.undead?.ally)this.u.damage(v as Dead,power,m)
     else if(m.undead.ally)b.wild.damage(v,power,0,false,false,undefined,false)
     else b.wild.clash(v,power,m)
     if(hp<=v.hp)return false
@@ -232,7 +254,7 @@ export class Blackguard {
     }
   }
 
-  private grasp(m:Dead,v:WarTarget,power:number){
+  private grasp(m:Dead,v:Opponent,power:number){
     let pack=0
     for(const other of this.kin(m))
       if(awake(other)&&other.undead.role==='ghoul'&&dist2(v,other)<76**2)pack++
@@ -241,7 +263,7 @@ export class Blackguard {
       if(!m.undead.ally)this.u.bite(v,m)
       if(pack>=3)v.slowedUntil=Math.max(v.slowedUntil??0,this.now+65)
     }
-    if(pack>=3){
+    if(pack>=3&&!isTraveller(v)){
       this.b.journey!.sky.carry(v,point(v,facing(v,m),16))
       this.u.emit('grasp',m,v,0,23,23,m.undead.ally)
     }
@@ -268,7 +290,19 @@ export class Blackguard {
     }
   }
 
-  private resolve(m:Dead,s:Mind,c:Cast){
+  // The camp core has no Structure. Use the same exposure, visibility,
+  // ground and order checks as ordinary infantry, including at impact.
+  private siege(m:Dead,station?:Vec,order?:Order){
+    const b=this.b,g=b.game,d=m.undead,camp=CAMPS[1]
+    if(!d.ally||d.role==='dragon'||!g.exposed[1]||!g.camps[1]||b.teams[0].sightedAt===undefined||
+        b.journey?.peaceAt!==undefined||d.memory&&TYPES[d.memory.kind].attack==='heal')return false
+    if(order==='follow'){
+      if(!g.heroes[0].hp||dist2(g.heroes[0],camp)>SIEGE_RADIUS**2)return false
+    }else if(order!=='charge'||station&&dist2(station,camp)>1)return false
+    return dist2(m,camp)<=420**2&&!b.blocked(m,camp,0)
+  }
+
+  private resolve(m:Dead,s:Mind,c:Cast,station?:Vec,order?:Order){
     const {cue:q,target:v,power}=c, end=q.at+q.wind
     const d=m.undead
     if((q.kind==='raise'||q.kind==='build')&&m.hp<c.hp-21 ||
@@ -286,6 +320,11 @@ export class Blackguard {
     }
     delete s.cast
     delete d.cast
+    if(c.campReach!==undefined){
+      if(this.siege(m,station,order)&&dist2(m,CAMPS[1])<c.campReach**2)
+        this.b.game.campHit(1,power,m)
+      return
+    }
     if(q.kind==='build'){
       delete s.weaving
       return
@@ -302,7 +341,7 @@ export class Blackguard {
       return
     }
     if(v&&'site' in v){
-      if(v.hp&&(!d.ally||v.owner!==0))this.b.land.hit(v,power,d.ally?0:-1,m)
+      if(v.hp&&(!d.ally||v.owner!==0||rivalBuilding(this.b,v,enemyKingdom(this.b,m))))this.b.land.hit(v,power,d.ally?0:-1,m)
       return
     }
     if(q.kind==='grasp'){
@@ -330,6 +369,7 @@ export class Blackguard {
     }
     while((d.rank??0)<lost){
       d.rank=(d.rank??0)+1
+      if(d.ally&&(!this.u.crown.canSummon||!this.u.vacancies()))continue
       const p=point(m,m.dir+(d.rank===1?1:-1)*Math.PI/2,52)
       contain(p,this.b,d.ally?0:-1)
       const arm=this.u.spawn('ghoul',p,d.home,d.ally)
@@ -436,7 +476,7 @@ export class Blackguard {
       return
     }
     if(role==='giant')this.limbs(m)
-    if(s.cast){this.resolve(m,s,s.cast);return}
+    if(s.cast){this.resolve(m,s,s.cast,station,order);return}
     const air=role==='dragon',kind=d.memory?.kind??'warrior'
     const archer=role==='revenant'&&ranged(kind)
     const speed=air?167:role==='ghoul'?68+Math.abs(m.id%11):role==='giant'?62:
@@ -450,18 +490,31 @@ export class Blackguard {
     const aim=call?.hp&&(mark||dist2(m,this.b.game.heroes[0])<=400**2)?this.focusPoint(m,call):undefined
     const gap=escort?.gap
     let enemy=aim?call:catchUp?undefined:this.seek(m,s,air?440:ranker(m)?258:333,station)
+    if(!enemy&&station&&escort?.defenses?.length&&!mark&&dist2(m,station)<355**2)
+      enemy=nearestDefense(this.b,escort.defenses,m,0,air)
     if(gap&&enemy&&!aim&&!air&&this.b.navigation.cuts(m,spot(enemy,m),0))enemy=undefined
     const wall=!air&&!gap&&!aim&&this.wall(m,enemy?spot(enemy,m):goal,Math.max(82,reach))
     const v=wall||enemy, p=aim??(v?spot(v,m):goal)
     if(!catchUp&&this.support(m,s,v))return
+    if(!v&&this.siege(m,station,order)){
+      const camp=CAMPS[1],range=CAMP_RADIUS+reach-5
+      if(dist2(m,camp)>=range**2)this.walk(m,camp,speed)
+      else if(this.now>=s.ready){
+        const big=role==='giant'||role==='king'||TYPES[kind].attack==='shell'
+        const power=TYPES[kind].attack==='ram'?25:big?15:reach>100?4:7
+        this.start(m,s,big?'crush':reach>100?'volley':'sweep',camp,big?44:20,15,big?79:39,
+          power,archer?Math.round(TYPES[kind].period*47):49).campReach=range
+      }else m.dir=facing(m,camp)
+      return
+    }
     const distance=Math.sqrt(dist2(m,p))
-    const range=v&&'site' in v?(role==='giant'?92:42)+buildingRadius(v.kind):reach
+    const range=v&&'site' in v?(role==='giant'?92:archer?reach:42)+buildingRadius(v.kind):reach
     if(!v||distance>range){
       // Spread across the front instead of stacking on the same pixel.
-      const to=ranker(m)&&distance>68?point(p,m.id*2.4,Math.min(39,distance/3)):p
-      const march=order==='follow'&&!v?escortPace(escort?.mount??0,!!this.b.game.heroes[0].moving,catchUp):
-        catchUp?190:order==='charge'&&!v?RUN_SPEED:0
-      this.walk(m,to,Math.max(march,rush?speed*2.55:speed),v?undefined:station,!!gap)
+      const to=ranker(m)&&(v||order!=='follow')&&distance>68?point(p,m.id*2.4,Math.min(39,distance/3)):p
+      // Falling out of formation changes target selection, never speed.
+      // Combat rushes from a rally or drain remain temporary bonuses.
+      this.walk(m,to,rush?speed*2.55:speed,v?undefined:station,!!gap)
     }else if(this.now>=s.ready)this.attack(m,s,v,p)
     else if(!wall&&(air||archer||role==='caller')&&distance<range*.53){
       this.walk(m,point(m,facing(v,m)+(m.id%2 ? .52 : -.52),90),speed*.76)

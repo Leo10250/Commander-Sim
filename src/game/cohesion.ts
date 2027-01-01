@@ -14,8 +14,8 @@ export const signals = () => ({ recent: 0, losses: 0, warned: -1, critical: -1, 
  * delayed wave nor a change to the cap or current formation affects them.
  * Only a few timestamps and the endangered building go over the wire. */
 export class Cohesion {
-  // Two kingdoms can issue the same squad number. Losing a company must
-  // only shake soldiers in the kingdom which issued that particular order.
+  // Co-rulers share a casualty alarm and main army, but their numbered
+  // squads must rally independently even when they fight side by side.
   private readonly formations = new WeakMap<TeamView, {dead: Casualty[]; local: Rally[]}>()
   constructor(private b: Basin) {}
   private formation(team: TeamView) {
@@ -24,16 +24,27 @@ export class Cohesion {
       state = { dead: [], local: Array.from({ length: 4 }, empty) }
       this.formations.set(team, state)
     }
+    if(this.b.game.partner&&!this.b.realms)while(state.local.length<7)state.local.push(empty())
     return state
+  }
+  private orderId(u:Infantry){
+    return !u.side&&u.captain===1&&u.group&&this.b.game.partner&&!this.b.realms?u.group+3:u.group
+  }
+  private order(s:Side,i:number){
+    if(!i)return
+    if(!s&&this.b.game.partner&&!this.b.realms)
+      return this.b.squadsFor({side:0,captain:i>3?1:0})[(i-1)%3]
+    return this.b.teams[s].squads[i-1]
   }
   lost(u: Infantry) {
     const at = this.b.game.tick
     this.b.record[u.side].losses++
     // Expedition losses are reconciled together at the gate. They belong to
     // the campaign totals, but shouldn't trigger a local rout or a raid alert.
-    if (this.b.journey?.pass?.expedition) return
+    const pass=this.b.journey?.pass
+    if (!u.side&&pass?.expedition&&pass.lineup?.some(r=>r.slot===u.slot&&r.serial===u.serial)) return
     const team = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
-    this.formation(team).dead.push({ at, x: u.x, y: u.y, group: u.group })
+    this.formation(team).dead.push({ at, x: u.x, y: u.y, group: this.orderId(u) })
   }
   attacked(p: Structure) {
     if (!p.hp || !producer(p.kind)) return
@@ -60,7 +71,7 @@ export class Cohesion {
     if (a.critical < 0 || tick - a.critical > 25 * seconds) a.critical = tick
   }
   private unitOrder(s: Side, i: number) {
-    const q = this.b.teams[s].squads[i - 1]
+    const q = this.order(s,i)
     return i
       ? q && ['capture', 'attack', 'siege'].includes(q.mission)
         ? q.ordered
@@ -93,7 +104,8 @@ export class Cohesion {
       const building = this.b.buildings[a.risk]
       if (!building?.hp || building.owner !== s || building.vacant || tick - a.attack > 6 * seconds) a.risk = -1
     }
-    for (let i = 0; i <= 3; i++) {
+    const last=!s&&this.b.game.partner&&!this.b.realms?6:3
+    for (let i = 0; i <= last; i++) {
       const r = local[i]
       const ordered = this.unitOrder(s, i)
       if (ordered < 0 || tick - ordered < 90 || (!i && this.b.game.heroes[s].buff > 0)) {
@@ -104,7 +116,7 @@ export class Cohesion {
       if (tick < r.available || tick % 12 || a.recent < minimum) continue
       // A hot spot in the last 5 seconds. Orders issued since those casualties
       // take precedence, including a renewed Charge during the same engagement.
-      const share = i ? t.squads[i - 1]!.start * 0.29 : (cohort ?? this.b.cohort(s)) * 0.115
+      const share = i ? this.order(s,i)!.start * 0.29 : (cohort ?? this.b.cohort(s)) * 0.115
       const required = Math.max(minimum, Math.ceil(share))
       if (a.recent < required) continue
       let n = 0,
@@ -131,7 +143,7 @@ export class Cohesion {
   }
   shock(u: Infantry) {
     const team = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
-    const r = this.formation(team).local[u.group]
+    const r = this.formation(team).local[this.orderId(u)]
     return r && r.until > this.b.game.tick && dist2(r, u) <= 211 ** 2 ? r : undefined
   }
 }

@@ -22,6 +22,7 @@ import { reviewedDistance } from './reviewPositions'
 import { passage, routeKey, type Passage } from './routes'
 import { center, destination, estimate, picks, remainingColumn, reserved, reviewGoal, rosterDistance } from './selection'
 import { liveSight, visibility } from './vision'
+import { sealAt } from './stormRules'
 
 export type MissionRoute = MissionPlan['route']
 export type TacticalPreview = {
@@ -133,12 +134,14 @@ function project<U extends Unit>(
   const comparable = !!trip && !trip.reason
   const route = choice ?? (comparable ? 'walk' : 'land')
   const paired = route !== 'land'
+  const sealing=goal.mission==='guard'&&sealAt(v.event,goal)>=0
+  const unavailableAtSeal=(u:U)=>!!(u.kind&&TYPES[u.kind].air)||(busy?busy(u):!!u.busy)
   const additions = adding
     ? paired
       ? comparable
         ? trip.party
         : []
-      : picks(army, team, goal, size, busy, distance)
+      : picks(army, team, goal, size, sealing?unavailableAtSeal:busy, distance)
     : []
   const units = adding ? additions : assigned
   const origin = center(units, h)
@@ -166,7 +169,7 @@ function project<U extends Unit>(
     else if (goal.mission === 'raid' && (!post || !online(post) || post.vacant || post.owner === s))
       blocked = 'producer'
     else if (paired && !comparable) blocked = 'crossing'
-    else if (!units.length) blocked = 'empty'
+    else if (!units.length||sealing&&!ground) blocked = 'empty'
     if (!recall) {
       order.plan = {
         at: tick,

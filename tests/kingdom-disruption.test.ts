@@ -51,6 +51,7 @@ function expedition(kingdoms?: Kingdoms) {
   }
   const muster = (id: Side, town: typeof towns[number], target: Vec, count = 4) => game.asCaptain(id, () => {
     const company = ['mercy', 'relic', 'thunder', 'garden', 'warden'] as const
+    for(const role of company)if(!j.guilds.observed().includes(role))j.guilds.observed().push(role)
     for (const [i, kind] of company.slice(0, count).entries()) {
       assert(j.join({ x: target.x - 485, y: target.y + (i - 2) * 22 }, 'shield'))
       const unit = b.units(0)[b.teams[0].muster!.entered - 1]

@@ -26,14 +26,15 @@ export function partnerPin(g: Brush, x: number, y: number, radius = 8, seat: Sid
 export function partnerMark(
   g: Brush, ally: Fighter, me: Vec, ox: number, oy: number, z: number,
   width: number, height: number, masks?: readonly DOMRectReadOnly[], aboard = false,
-  mode?: Kingdoms, seat: Side = 1, mounted = false,
+  mode?: Kingdoms, seat: Side = 1, mounted = false, expeditionMax?: number,
 ) {
   let pointer: Vec | undefined
+  const tilt = expeditionMax===undefined ? TILT : 1
   const x = Math.round(ox + ally.x * z)
-  const y = Math.round(oy + ally.y * z * TILT)
+  const y = Math.round(oy + ally.y * z * tilt)
   const blocked = (px: number, py: number) => masks?.some(rect =>
     px > rect.left - 56 && px < rect.right + 56 && py > rect.top - 43 && py < rect.bottom + 23)
-  const maximum = ally.kind ? TYPES[ally.kind].hp : ally.back ? SOLDIER_HP : maxHealth(ally)
+  const maximum = expeditionMax ?? (ally.kind ? TYPES[ally.kind].hp : ally.back ? SOLDIER_HP : maxHealth(ally))
   const hp = clamp(ally.hp / maximum, 0, 1)
   const dye = playerColor(seat), accent = dye.base
   const onScreen = x > 28 && x < width - 28 && y > 70 && y < height - 12 && !blocked(x, y - 25)
@@ -53,7 +54,7 @@ export function partnerMark(
     // When the players line up vertically, an overhead bar on the lower
     // figure would cover the other player's face or chevron. A rider's
     // health also stays below the wings, clear of the dragon's belly.
-    const dy = (ally.y - me.y) * z * TILT
+    const dy = (ally.y - me.y) * z * tilt
     const below = mounted || Math.abs(ally.x - me.x) * z < 36 && dy >= -16 && dy < 95 * Math.max(1, z)
     const top = below ? 26 : -Math.max(31, Math.round(43 * z)) - 18
     partnerPin(g, 0, below ? top - 10 : top + 13, 6, seat)

@@ -50,7 +50,7 @@ export class TownDrill {
       Math.min(free - 8, (bar ? 6 : 4) - (this.schools.get(t.id)?.trained ?? 0))
     const size = this.j.memory ? this.j.founded ? 1 + Math.floor(t.rank / 2) : 1 :
       this.j.founded ? 2 + Math.floor(t.rank / 2) + Number(bar) : 2
-    return Math.max(0, Math.min(places, size, t.population - this.households))
+    return Math.max(0, Math.min(places, size, t.population - this.households, this.j.unliving.vacancies()))
   }
   paused(t: FrontierTown): 'danger'|'full'|'population'|'defense'|undefined {
     const o = this.j.opening!
@@ -72,7 +72,7 @@ export class TownDrill {
       if (!u) break
       // Town volunteers alternate between the two household armies.
       if (b.game.partner && !b.realms) u.captain = school.trained % 2 ? 1 : 0
-      const forge=j.pass?.forge
+      const forge=j.pass?.tradeOnly?undefined:j.pass?.forge
       // Shared companies already alternate by parity. Train in pairs so
       // both captains get heavy infantry and regular recruits.
       const heavy=b.game.partner&&!b.realms ? school.trained%4<2 : school.trained%2===0

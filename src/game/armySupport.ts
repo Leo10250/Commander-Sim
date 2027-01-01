@@ -5,6 +5,7 @@ import type { Basin } from './basin'
 import { machine, TYPES, type Dispatch, type Kind } from './content'
 import { dist2, type Vec } from './model'
 import { waypoint } from './map'
+import { besideRider } from './mountedOrders'
 import { center, disband } from './squads'
 import { temporaryGoal } from './fieldCommand'
 import { healHero } from './vitals'
@@ -20,7 +21,7 @@ export type SupportState = {
   packed:Record<number,number>
   trial?:boolean
 }
-const state=(a:KingdomBanners):SupportState=>a.supply??={trips:[],roads:[],packed:{}}
+const state=(a:KingdomBanners):SupportState=>a.supply??={trips:[],roads:[],packed:a.sharedPacking??{}}
 const member=(u:Infantry):Member=>({u,serial:u.serial})
 function composition(group:Infantry[]){
   const units:Partial<Record<Kind,number>>={}
@@ -68,7 +69,7 @@ function treat(b:Basin,at:Vec){
   const g=b.game,h=g.heroes[0]
   let healed=h.slot===-1&&dist2(h,at)<240**2?healHero(h,36):0
   g.army.nearby(at,240,u=>{
-    if(!u.hp||u.recovering||u.captive||machine(u.kind))return
+    if(!u.hp||u.away||u.recovering||u.captive||machine(u.kind)||b.game.kingdoms==='war'&&!b.realms!.mine(u))return
     const gain=Math.min(20,Math.max(0,TYPES[u.kind].hp-u.hp))
     u.hp+=gain
     healed+=gain
@@ -78,7 +79,7 @@ function treat(b:Basin,at:Vec){
 }
 
 export function sendCompany(b:Basin,a:KingdomBanners,town:number,slots:number[]){
-  if(!slots.length||!a.mode)return
+  if(!slots.length||!a.standingOrders)return
   const s=state(a),group=slots.map(i=>b.units(0)[i]),goal=a.rally??b.game.heroes[0]
   // A quick stand-down and new call can both happen on the same paused tick.
   for(const t of s.trips)t.members=t.members.filter(m=>!slots.includes(m.u.slot))
@@ -92,7 +93,7 @@ export function sendCompany(b:Basin,a:KingdomBanners,town:number,slots:number[])
 }
 function advanceMarch(b:Basin,a:KingdomBanners,t:March){
   const now=b.game.tick,v=t.view,goal=a.rally??b.game.heroes[0]
-  const post=a.posts.find(p=>p.town===v.town)
+  const post=a.commandPosts.find(p=>p.town===v.town)
   if(!post)return false
   let fallen=0
   const pending:Member[]=[]
@@ -100,7 +101,7 @@ function advanceMarch(b:Basin,a:KingdomBanners,t:March){
     const u=m.u
     if(!u.hp||m.serial!==u.serial){fallen++;continue}
     if(!a.posted(u)||a.stationed(u)||u.duty||u.captive||u.recovering||a.tactics.directive(u))continue
-    const diversion=b.teams[0].squads[u.group-1]
+    const diversion=b.squadsFor(u)[u.group-1]
     if(diversion){
       // A diverted reinforcement is still carrying its town's supplies.
       if(temporaryGoal(diversion))pending.push(m)
@@ -111,10 +112,15 @@ function advanceMarch(b:Basin,a:KingdomBanners,t:March){
       t.first??=now
     }else if(post.slots.includes(u.slot))pending.push(m)
   }
-  // Allow a few seconds for the tail of a long column. A straggler or
-  // an explicit tactical order must not delay the rest of the delivery.
+  // The patrol can precede its reserves by several seconds. If another
+  // soldier is within one second of joining at their own pace, give them
+  // that last second. A stalled or diverted tail never resets the clock.
   const reached=t.arrived.filter(m=>m.u.hp&&m.u.serial===m.serial).map(m=>m.u)
-  if(reached.length&&(!pending.length||now-t.first!>=5*60)){
+  const elapsed=now-(t.first??now)
+  const close=({u}:Member)=>!u.group&&(a.rally?
+    dist2(u,a.target(u)??a.rally)<(105+u.speed)**2:
+    besideRider(u,goal,b.freeze,206+u.speed,b.journey?.citadel?.view.breaches))
+  if(reached.length&&(!pending.length||elapsed>=6*60||elapsed>=5*60&&!pending.some(close))){
     const healed=v.medicine?treat(b,center(reached,goal)):undefined
     if(v.town===0&&a.supply?.trial)delete a.supply.trial
     b.journey!.report({kind:'reinforce',state:'joined',town:v.town,count:reached.length,
@@ -172,10 +178,14 @@ function volunteers(b:Basin,a:KingdomBanners,p:BannerPost){
     .sort((u,v)=>v.speed-u.speed).slice(0,Math.min(5,spare))
 }
 
+function roadCaptain(b:Basin,town:number){
+  return b.journey?.conquest?.rival?.initiative?.active.find(r=>!r.side&&r.crisis==='road'&&r.home===town)
+}
+
 export function dispatchPatrol(b:Basin,a:KingdomBanners,town:number){
-  const p=a.posts.find(p=>p.town===town)
+  const p=a.commandPosts.find(p=>p.town===town)
   const watch=a.supply?.roads.find(w=>w.view.town===town)
-  if(!p||!watch||watch.order||watch.quiet!==undefined||!a.reinforcing(town))return false
+  if(!p||!watch||watch.order||watch.quiet!==undefined||!a.reinforcing(town)||roadCaptain(b,town))return false
   const group=volunteers(b,a,p)
   if(!group.length)return false
   const v=watch.view,team=b.teams[0],index=team.squads.indexOf(null)
@@ -210,21 +220,31 @@ function release(b:Basin,w:Watch){
   delete w.site
   w.view.patrol=0
 }
+export function dropSupport(b:Basin,a:KingdomBanners,town:number){
+  const s=a.supply
+  if(!s)return
+  for(const w of s.roads)if(w.view.town===town)release(b,w)
+  s.roads=s.roads.filter(w=>w.view.town!==town)
+  s.trips=s.trips.filter(t=>t.view.town!==town)
+  publish(a,s)
+}
 function checkRoad(b:Basin,a:KingdomBanners,p:BannerPost,s:SupportState){
   const town=p.town,t=b.frontier!.towns[town]
   const spare=p.stationed-p.guards
+  const captain=roadCaptain(b,town)
   let w=s.roads.find(r=>r.view.town===town)
-  if(!t||(!spare&&!w?.order)||!a.reinforcing(town)||p.reason==='danger'||t.danger){
+  if(!t||(!spare&&!w?.order&&!captain)||!a.reinforcing(town)||p.reason==='danger'||t.danger){
     if(w)release(b,w)
     return
   }
-  const point=obstacle(b,t,a.rally??b.game.heroes[0],w?.site)
+  const point=obstacle(b,t,a.rally??b.game.heroes[0],w?.site??captain?.target)
   if(!w){
     if(!point)return
     w={view:{town,x:point.x,y:point.y,count:spare,patrol:0,canPatrol:false}}
     b.journey!.report({kind:'reinforce',state:'blocked',town,count:spare,units:{}})
   }
   const v=w.view
+  if(!w.order)v.patrol=captain?.left??0
   if(w.order){
     const squad=b.teams[0].squads.indexOf(w.order)+1
     const alive=w.fighters!.filter(m=>m.u.serial===m.serial&&m.u.hp)
@@ -251,7 +271,7 @@ function checkRoad(b:Basin,a:KingdomBanners,p:BannerPost,s:SupportState){
     if(w.order){w.order.x=point.x;w.order.y=point.y}
   }
   v.count=spare
-  v.patrolSize=!w.order&&point?volunteers(b,a,p).length:0
+  v.patrolSize=!w.order&&!captain&&point?volunteers(b,a,p).length:0
   v.canPatrol=v.patrolSize>0
   return w
 }
@@ -264,7 +284,8 @@ export function advanceColumns(b:Basin,a:KingdomBanners){
 }
 
 export function advanceSupport(b:Basin,a:KingdomBanners,paused=false){
-  if(!a.posts.length&&!a.supply)return
+  const posts=a.commandPosts
+  if(!posts.length&&!a.supply)return
   const s=state(a)
   if(s.trial&&!a.reinforcing(0))delete s.trial
   if(paused)s.trips=s.trips.filter(t=>{
@@ -273,9 +294,9 @@ export function advanceSupport(b:Basin,a:KingdomBanners,paused=false){
     locate(t.view,moving.filter(m=>!m.u.group).map(m=>m.u),a.rally??b.game.heroes[0])
     return true
   })
-  for(const w of s.roads)if(!a.posts.some(p=>p.town===w.view.town))release(b,w)
+  for(const w of s.roads)if(!posts.some(p=>p.town===w.view.town))release(b,w)
   const roads:Watch[]=[]
-  for(const p of a.posts){
+  for(const p of posts){
     const w=checkRoad(b,a,p,s)
     if(w)roads.push(w)
   }

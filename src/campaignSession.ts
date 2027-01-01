@@ -1,5 +1,5 @@
 import { CampaignStore, SaveError, type SaveInfo } from './campaignStore'
-import type { ClientMemory } from './game/campaignSave'
+import type { ClientMemory, SaveScope } from './game/campaignSave'
 import { MAX_BACKUP_BYTES } from './game/campaignImport'
 import type { Frame } from './game/model'
 import type { Control, LoadReply, SaveReply } from './game/runner'
@@ -83,7 +83,10 @@ export async function inspectBackup(file:Blob):Promise<Backup>{
 }
 
 export class CampaignSession {
-  private store=new CampaignStore()
+  private store:CampaignStore
+  constructor(readonly scope:SaveScope='solo'){
+    this.store=new CampaignStore(scope)
+  }
   private requestId=0
   private orders=0
   private savedOrders=0
@@ -101,7 +104,7 @@ export class CampaignSession {
   // queued ahead of the save before the worker sends a fresh frame.
   noteCommand(msg:Control){
     if(this.id&&'round' in msg&&msg.type!=='start'&&msg.type!=='saveCampaign'&&
-        msg.type!=='input'&&msg.type!=='mountainInput')this.orders++
+        msg.type!=='input'&&msg.type!=='mountainInput'&&msg.type!=='guestSeen')this.orders++
   }
   needsSave(tick:number){
     return !!this.id&&!this.replacing&&(this.unsavedOrders||this.info?.tick!==tick)
@@ -130,16 +133,21 @@ export class CampaignSession {
   async save(worker:Worker,f:Frame,trial:string|undefined,client:ClientMemory,manual:boolean){
     const id=this.id
     if(!id||this.loading||this.saving||!manual&&this.replacing||f.outcome!==null)return false
-    if(this.replacing&&!window.confirm(say('Replace the saved kingdom with this one?','确定要用当前王国覆盖原存档吗？')))return false
+    const together=this.scope==='expedition'
+    if(!!f.partner!==together||f.visiting)return false
+    if(this.replacing&&!window.confirm(together?
+      say('Replace the other two-player adventure saved on this device? Your solo save stays separate.','要覆盖本机的另一场双人征程吗？单人存档会保留。'):
+      say('Replace the saved kingdom with this one?','确定要用当前王国覆盖原存档吗？')))return false
     this.saving=true
     this.manual=manual
     this.next=f.tick+3600
     try{
       const summary=describe(f)
       const orders=this.orders,requestId=++this.requestId
-      const {tick,data}=await request<SaveReply>(worker,{type:'saveCampaign',round:f.round,requestId,client},'campaignData')
+      const {tick,data}=await request<SaveReply>(worker,{type:'saveCampaign',round:f.round,requestId,client,scope:this.scope},'campaignData')
       if(!data||id!==this.id)throw new Error('Save interrupted')
-      const info={...summary,id,trial,tick,savedAt:Date.now(),manual}
+      const info:SaveInfo={...summary,id,trial,tick,savedAt:Date.now(),manual}
+      if(together)info.expedition=f.basin!.journey!.realms?.mode??'shared'
       await this.store.write(info,data)
       if(id===this.id)this.savedOrders=orders
       this.info=info
@@ -159,7 +167,7 @@ export class CampaignSession {
   }
 
   async importBackup({info,data}:Backup){
-    if(this.loading||this.saving||this.id)throw new SaveError('conflict')
+    if(this.scope!=='solo'||this.loading||this.saving||this.id)throw new SaveError('conflict')
     this.loading=true
     try{
       await this.store.write(info,data,true)
@@ -179,8 +187,10 @@ export class CampaignSession {
           const saved=await this.store.read(previous)
           if(!saved)break
           worker=gameWorker()
-          const reply=await request<LoadReply>(worker,{type:'loadCampaign',data:saved.data},'loaded')
-          if(reply.tick!==saved.info.tick||reply.trial!==saved.info.trial)throw new SaveError('corrupt')
+          const reply=await request<LoadReply>(worker,{type:'loadCampaign',data:saved.data,scope:this.scope},'loaded')
+          const expedition=reply.scenario?.expedition?reply.scenario.kingdoms??'shared':undefined
+          if(reply.tick!==saved.info.tick||reply.trial!==saved.info.trial||expedition!==saved.info.expedition)
+            throw new SaveError('corrupt')
           this.info=saved.info
           return {worker,reply,info:saved.info,recovered:previous}
         }catch(error){
@@ -190,7 +200,17 @@ export class CampaignSession {
         }
       }
       throw new SaveError('corrupt')
-    }catch(error){this.problem=errorText(error)}
+    }catch(error){
+      this.problem=errorText(error)
+      // Another host tab may have replaced the adventure since the title
+      // was drawn. Refresh the displayed entry, but never open it on the
+      // click that referred to a different save.
+      if(this.scope==='expedition'&&error instanceof SaveError&&error.code==='conflict'){
+        this.problem=say('Another tab updated the co-op save. Check it before choosing Continue co-op again.',
+          '另一标签页已更新双人存档。请核对进度后，再选择「继续双人征程」。')
+        await this.check()
+      }
+    }
     finally{this.loading=false}
   }
 }

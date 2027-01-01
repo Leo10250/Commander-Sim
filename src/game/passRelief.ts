@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
 import type { MountainPass } from './mountainPass'
+import { departHome } from './expeditionAway'
 import { packForPass, supplyBlocked } from './armySupport'
 import { passTraining } from './passGear'
 import { makePassTroop, type PassBattle } from './passBattle'
@@ -31,7 +32,7 @@ function candidates(b:Basin,s:MountainPass){
     const watch=post.guards-Number(post.captainSlot!==undefined&&away.has(post.captainSlot))
     const slots=a.surplus(post).filter(i=>{
       const u=units[i]
-      return !away.has(i)&&!b.companion(u)&&!machine(u.kind)&&!TYPES[u.kind].major&&
+      return (!b.game.partner||u.captain===b.game.seatId)&&!u.captive&&!away.has(i)&&!b.companion(u)&&!machine(u.kind)&&!TYPES[u.kind].major&&
         !TYPES[u.kind].air&&dist2(u,home)<480**2
     }).slice(0,Math.max(0,Math.min(4,present-watch)))
     const healer=home.culture==='orchard'||home.life?.projects.some(t=>t.done!==undefined&&t.kind==='refuge')||
@@ -45,7 +46,6 @@ const road=PASS_ROAD.slice(1).map((to,i)=>{
   return {from,to,dir:Math.atan2(to.y-from.y,to.x-from.x),length:Math.sqrt(dist2(from,to))}
 })
 const distance=road.reduce((sum,q)=>sum+q.length,0)
-const speed=220
 function position(at:Vec&{dir:number},d:number,offset=0){
   for(const seg of road){
     if(d<=seg.length||seg===road.at(-1)){
@@ -71,17 +71,18 @@ function dispatch(b:Basin,s:MountainPass){
   const army=b.journey!.banners!
   army.homeSlots=army.homeSlots.filter(i=>!source.slots.includes(i))
   delete s.delay
-  p.support={phase:'march',town:source.town,teacher,medicine:!!medicine,
+  const speed=Math.min(...source.slots.map(slot=>b.units(0)[slot].speed))
+  p.support={phase:'march',town:source.town,teacher,medicine:!!medicine,speed,
     ...SITES.camp,dir:0,departed:p.tick,eta:Math.ceil(distance/speed),
     crew:source.slots.map(slot=>{
       const {kind,serial}=b.units(0)[slot]
       return {slot,kind,serial,...SITES.camp,dir:0}
     })}
+  departHome(b,s)
 }
 
-// The overworld battle is suspended. A traveler is still backed by the
-// original roster slot when the wagon reaches the square. Never copy a
-// soldier onto the pass twice, even across mid-march saves and withdrawal.
+// A traveler is still backed by the original roster slot at home. Never
+// copy a soldier onto the pass twice, even across saves and withdrawal.
 function arrive(b:Basin,s:MountainPass,c:PassSupport){
   const p=s.expedition!
   c.phase='arrived'
@@ -102,6 +103,8 @@ export function advanceRelief(b:Basin,s:MountainPass){
   if(!p.support&&(!s.delay||p.tick%120===0))dispatch(b,s)
   const c=p.support
   if(!c||c.phase==='arrived')return
+  // Keep the arrival time of a convoy already on the road in an older save.
+  const speed=c.speed??=distance/Math.max(1,c.eta+(p.tick-c.departed)/60)
   const d=Math.min(distance,(p.tick-c.departed)*speed/60)
   c.eta=Math.ceil((distance-d)/speed)
   position(c,d)

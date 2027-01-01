@@ -16,7 +16,11 @@
   width:100%;height:clamp(36px,6.8dvh,54px);object-fit:contain
 }
 #field-orders #road-modal .training-grid [data-plan] span {white-space:normal;overflow-wrap:anywhere}
-#field-orders #road-modal .training-grid [data-plan="0"]:not([aria-pressed=true]) {color:#ffdc93}
+#field-orders #road-modal .training-grid [data-locked=true]:not([aria-pressed=true]) {color:var(--quiet)}
+#field-orders #road-modal .workshop-page [data-locked=true] img {
+  filter:grayscale(1) brightness(0) drop-shadow(0 0 1px #b4d2f4);opacity:.85
+}
+#field-orders #road-modal .training-grid [data-plan="0"]:not([data-locked=true]):not([aria-pressed=true]) {color:#ffdc93}
 #field-orders #road-modal .workshop-page .town-preview {
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.52em;
   padding:.72em .85em;min-width:0;white-space:normal;overflow-wrap:anywhere

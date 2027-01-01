@@ -36,6 +36,7 @@ function retired(e:PastEvent){
 // identities, instructors, mastery, costs and ordinary trade records.
 export function migrateTraining(game:Battle){
   const b=game.basin!,j=b.journey!,guilds=j.guilds,v=guilds.view
+  guilds.restoreSightings()
   if(!Object.hasOwn(v,'wagons'))return
   for(const key of ['sources','offered','captain'])Reflect.deleteProperty(guilds,key)
   for(const key of ['wagons','trail','focus'])Reflect.deleteProperty(v,key)

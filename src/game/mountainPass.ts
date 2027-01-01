@@ -1,5 +1,9 @@
 import type { Basin } from './basin'
-import { advanceGate, defendGate, type GateDefense } from './passDefense'
+import { passVictory } from './companies'
+import { departHome, returnHome } from './expeditionAway'
+import { joinPass, leavePass, openTrade, otherPass } from './passParties'
+export { advancePasses } from './passParties'
+import { advanceRivalEconomy } from './rivalEconomy'
 import type { Infantry } from './army'
 import type { FrontierTown } from './frontier'
 import { dist2, type Order, type Vec } from './model'
@@ -18,13 +22,13 @@ import { plot } from './townWorks'
 import { maxHealth, maxStamina } from './vitals'
 import type { Calling } from './settlementTypes'
 import { advanceRoad, mountainRoad, startRoad, type MountainRoad } from './mountainRoad'
+import { decideVigil, type RoadVigil } from './roadVigil'
 
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
-export type PassOrder={shipment:'runa'|'ivar'|'trade';protection:import('./convoy').Protection}|'prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+export type PassOrder={shipment:'runa'|'ivar'|'trade';protection:import('./convoy').Protection}|'council'|'delegate'|'lead'|'stay'|'prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
   'command'|'descent'|'ascend'|{captain:number}|{watch:WatchOrder}|
   'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
-  'defend'|'toGate'|'toForge'|
   'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
 type Lineup={slot:number;serial:number;kind:Kind;name?:string;town?:number;field:boolean;guard:boolean}
 type TownRecord={
@@ -36,14 +40,15 @@ type TownRecord={
 export type TravelLog={
   started:number;before:TownRecord[];after:TownRecord[]
   outcome:'won'|'lost'|'retreat';took:number;returned:number;village:boolean
-  veteran?:{name:string;kind:Kind;kills:number}
+  veteran?:{name:string;kind:Kind;kills:number;slot?:number;serial?:number}
   aid?:{town:number;count:number;treated?:number}
   siege?:{locals:number;survivors:number;heart:number;built?:'ram'|'mortar';valleyLosses?:number;intercepted?:boolean}
 }
 export type MountainPass={
   gate:Vec;revealed:number;invited?:true
-  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'|'market'
+  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'|'market'|'veteran'
   road?:MountainRoad
+  vigil?:RoadVigil
   depth?:Descent; atMine?:true; atBeacon?:true
   scouting?:true; book?:FieldBook
   duty?:HomeDuty;letters?:HomeLetter[];reading?:number
@@ -54,7 +59,7 @@ export type MountainPass={
   lineup?:Lineup[];before?:TownRecord[];started?:number
   expedition?:PassBattle;log?:TravelLog
   forge?:Vec&{town:number;trained:number;built:number}
-  defense?:GateDefense;sharedCharge?:boolean
+  tradeOnly?:true
   charged?:boolean
 }
 
@@ -62,7 +67,6 @@ export function openPass(b:Basin){
   const j=b.journey!
   if(!j.memory||!j.founded)return
   if(j.pass){
-    if(b.game.partner&&j.pass.defense)advanceGate(b,j.pass)
     if(j.pass.forge&&!j.pass.road)j.pass.road=mountainRoad(b,j.pass)
     if(j.pass.staging&&dist2(b.game.heroes[0],j.pass.gate)>PASS_REACH**2)delete j.pass.staging
     if(!j.pass.invited&&!j.pass.log&&b.game.tick-j.pass.revealed>=120*60&&!j.conquest?.invasion){
@@ -74,6 +78,10 @@ export function openPass(b:Basin){
   const t=b.frontier!.towns[j.seat]??j.home
   const gate=ground(b,{x:t.x+310,y:t.y>1050?t.y-760:t.y+760})
   j.pass={gate,revealed:b.game.tick}
+  if(b.game.partner){
+    const other=otherPass(b)
+    if(other?.log?.outcome==='won'||other?.expedition?.outcome==='won')openTrade(b,j.pass)
+  }
 }
 export function canCross(b:Basin){
   const j=b.journey!,h=b.game.heroes[0]
@@ -86,6 +94,7 @@ function roster(b:Basin){
   const result:Lineup[]=[]
   army.refresh()
   for(const u of b.units(0)){
+    if(b.game.partner&&u.captain!==b.game.seatId)continue
     if(!u.hp||u.duty||u.captive||u.recovering||u.group||team.crew===u.slot||team.assetSlot===u.slot)continue
     const directive=army.tactics.directive(u)
     if(directive&&directive!=='follow')continue
@@ -116,6 +125,12 @@ function record(b:Basin):TownRecord[]{
 }
 function depart(b:Basin,s:MountainPass,choice:PassChoice){
   const h=b.game.heroes[0]
+  // The world keeps moving while a captain chooses. Only take soldiers
+  // who were offered and remain alive, available and under that captain.
+  if(b.game.partner){
+    const current=roster(b)
+    s.lineup=s.lineup!.filter(row=>current.some(u=>row.serial===u.serial&&row.slot===u.slot&&travels(u,choice)))
+  }
   s.lineup=s.lineup!.filter(u=>travels(u,choice))
   const army=b.journey!.banners!
   // Captains who cross cannot keep teaching at home. Do not overwrite
@@ -183,17 +198,22 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
   s.started=b.game.tick
   s.invited=true
   delete s.panel
+  if(b.game.partner){
+    joinPass(b,s)
+    departHome(b,s)
+  }
   b.game.release(0)
 }
 
 function homecoming(b:Basin,s:MountainPass){
+  returnHome(b,s)
   if(below(s))ascend(s)
   const p=s.expedition!,g=b.game,j=b.journey!,h=g.heroes[0]
   restoreLeader(p,b)
   restoreGear(p,b)
   delete s.depth
   finishLetters(b,s)
-  const won=p.outcome==='won'
+  const won=p.outcome==='won'&&!s.tradeOnly
   const regulars=p.troops.filter(u=>!u.local)
   const log:TravelLog={before:s.before!,after:record(b),started:s.started!,took:regulars.length,returned:0,
     outcome:p.outcome??'retreat',village:p.village}
@@ -249,11 +269,13 @@ function homecoming(b:Basin,s:MountainPass){
     const flag=j.legion.view
     if(flag&&living.has(flag.captain)){
       const u=b.units(0)[flag.captain]
-      log.veteran={name:flag.name,kind:u.kind,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
+      log.veteran={name:flag.name,kind:u.kind,slot:u.slot,serial:u.serial,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
     }
   }
+  if(won&&!p.peace)passVictory(b,living)
   if(!p.peace)s.log=log
   if(won)s.charged=true
+  if(b.game.partner)leavePass(b,s)
   if(p.peace)delete s.panel
   else s.panel='home'
   delete s.expedition
@@ -267,7 +289,7 @@ function homecoming(b:Basin,s:MountainPass){
   j.banners!.refresh()
   g.release(0)
   if(p.peace)return
-  j.report({kind:'pass',result:log.outcome,count:log.returned,losses:log.took-log.returned},
+  j.report({kind:'pass',result:s.tradeOnly?'trade':log.outcome,count:log.returned,losses:log.took-log.returned},
     won?b.deeds?.achieve('hunt','last-forgemaster',true):undefined)
 }
 
@@ -280,12 +302,12 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
     [[-315,181],[50,304],[-338,-140],[299,-239],[388,180],[-402,61]])
   const forge=s.forge={...(site??ground(b,{x:t.x+210,y:t.y+124})),town:t.id,trained:0,built:b.game.tick}
   s.road=mountainRoad(b,s)
-  if(s.log.village)b.frontier!.settlements[t.id].welcomeSmith()
+  if(s.log.village&&!s.tradeOnly)b.frontier!.settlements[t.id].welcomeSmith()
   // Travel home with exactly the survivors. Orders, including a captain's
   // distant posting, take over again as soon as they enter the square.
   const h=b.game.heroes[0]
   if(!b.game.partner)Object.assign(h,ground(b,{x:forge.x,y:forge.y+114}))
-  for(const [i,r] of (s.lineup??[]).entries()){
+  if(!b.game.partner)for(const [i,r] of (s.lineup??[]).entries()){
     const u=b.units(0)[r.slot]
     if(u.hp&&u.serial===r.serial)Object.assign(u,ground(b,{x:h.x+(i%9-4)*30,y:h.y+38+28*Math.floor(i/9)}))
   }
@@ -295,7 +317,7 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
   const army=j.banners!
   const refitted=new Set<number>()
   const post=army.posts.find(p=>p.town===t.id)
-  for(const slot of post?.slots??[]){
+  for(const slot of s.tradeOnly?[]:post?.slots??[]){
     const u=b.units(0)[slot]
     if(forge.trained>=2)break
     if(!u.hp||b.companion(u)||!army.stationed(u)||!['shield','pike','warrior','archer'].includes(u.kind))continue
@@ -305,37 +327,23 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
     b.train(u,'armored')
     forge.trained++
   }
-  j.report({kind:'pass',result:'forge',town:t.id,count:forge.trained,losses:0})
-  return true
-}
-
-// Multiplayer never opens a regional panel or borrows the other
-// captain's hero. Validate every choice again after the live menu closes.
-function gateOrder(b:Basin,s:MountainPass,order:PassOrder){
-  if(!canCross(b)||s.panel||s.expedition)return false
-  if(order==='defend')return defendGate(b,s)
-  const towns=b.frontier!.towns
-  if(typeof order==='object'&&order&&'forge' in order&&Number.isInteger(order.forge))
-    return establish(b,s,towns[order.forge])
-  if(!s.forge||!s.road)return false
-  const town=towns[s.forge.town]
-  if(!b.journey!.opening!.construction.held(town))return false
-  const delivery=typeof order==='object'&&order&&'shipment' in order?order:undefined
-  const task=delivery?.shipment??order
-  if(task==='trade'||task==='runa'||task==='ivar')
-    return startRoad(b,s.road,task==='runa'?'Runa':task==='ivar'?'Ivar':undefined,delivery?.protection)
-  if(order!=='toGate'&&order!=='toForge')return false
-  const h=b.game.heroes[0],toGate=order==='toGate'
-  if(town.danger||(toGate?dist2(h,s.forge)>=145**2:dist2(h,s.gate)>PASS_REACH**2))return false
-  const target=toGate?s.gate:s.forge
-  Object.assign(h,ground(b,{x:target.x,y:target.y+60}))
+  j.report({kind:'pass',result:s.tradeOnly?'post':'forge',town:t.id,count:forge.trained,losses:0})
   return true
 }
 
 export function passOrder(b:Basin,order:PassOrder){
   const s=b.journey?.pass
-  if(!s||b.game.outcome!==null)return false
-  if(b.game.partner)return gateOrder(b,s,order)
+  if(!s||!order||b.game.outcome!==null)return false
+  if(order==='council'&&!s.expedition&&!s.panel&&s.vigil?.phase==='offer'){
+    b.game.release(0)
+    s.panel='veteran'
+    return true
+  }
+  if(s.panel==='veteran'){
+    if(order!=='cancel'&&!(s.vigil&&(order==='delegate'||order==='lead'||order==='stay')&&decideVigil(b,s.vigil,order)))return false
+    delete s.panel
+    return true
+  }
   const r=below(s)
   if(r&&(typeof order==='string'&&!['ascend','command','withdraw','news','route','resume','return','request'].includes(order)||
     typeof order==='object'&&('track' in order||'forge' in order)))return false
@@ -383,7 +391,7 @@ export function passOrder(b:Basin,order:PassOrder){
     s.panel='descent'
     b.game.release(0)
   }else if(typeof order==='object'&&'captain' in order&&s.panel==='descent'&&s.expedition){
-    if(!descend(s,order.captain))return false
+    if(!descend(s,order.captain,otherPass(b)?.depth))return false
     delete s.panel
   }else if(order==='ascend'&&s.panel==='withdraw'&&r){
     ascend(s)
@@ -455,6 +463,8 @@ export function passOrder(b:Basin,order:PassOrder){
     s.panel='tova'
     b.game.release(0)
   }else if(order==='sally'&&(s.panel==='tova'||s.panel==='route')&&s.expedition&&startSally(s.expedition)){
+    const field=otherPass(b)?.expedition
+    if(field&&!field.outcome)field.sally=s.expedition.sally
     delete s.panel
   }else if((order==='withdraw'||order==='news'||order==='route'||order==='command')&&s.expedition&&
       (!s.panel||s.panel==='command'&&order==='news')&&!s.expedition.outcome){
@@ -476,7 +486,8 @@ export function passOrder(b:Basin,order:PassOrder){
   else if(s.panel==='home'&&s.reading===undefined){
     if(typeof order==='object'&&'forge' in order){
       if(!establish(b,s,b.frontier!.towns[order.forge]))return false
-    }else if(order!=='finish'||(s.log?.outcome==='won'&&s.log.after.length))return false
+    }else if(order!=='finish'||(!b.game.partner&&!s.forge&&s.log?.outcome==='won'&&s.log.after.length))return false
+    delete s.lineup
     delete s.panel
   }else return false
   return true
@@ -505,6 +516,7 @@ export function advancePass(b:Basin,s:MountainPass){
     g.tick++
     if(g.tick%6===0){
       b.frontier!.advanceTowns(b,true)
+      if(g.tick%60===0)advanceRivalEconomy(b,true)
       if(!p.peace)advanceLetters(b,s)
     }
   }

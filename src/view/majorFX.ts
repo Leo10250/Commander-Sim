@@ -5,7 +5,7 @@ import { affected } from '../game/skirmish'
 import { t } from '../i18n'
 import { lights, type Brush } from './art'
 import { say } from './insight'
-import { enemyHealth } from './enemyHealth'
+import { enemyHealth, wound } from './enemyHealth'
 
 const tau = Math.PI * 2,
   ink = '#11182f',
@@ -146,12 +146,13 @@ export function majorDetails(g: Brush, f: Frame, me: Side, scale: number, quiet:
     }
     const bar = dy + 6 / scale,
       width = 47 / scale
-    if (!own && f.soloGrowth) {
+    const wounded=wound(u.hp,TYPES[k].hp)!==undefined
+    if (wounded && !own && f.soloGrowth) {
       g.save()
       g.scale(1 / scale, 1 / scale)
       enemyHealth(g, 0, bar * scale, 47, hp)
       g.restore()
-    } else {
+    } else if(wounded) {
       g.fillStyle = ink
       g.fillRect(-width / 2 - 2 / scale, bar - 2 / scale, width + 4 / scale, 8 / scale)
       g.fillStyle = hp <= 0.2 ? red : u.recovering ? ice : color

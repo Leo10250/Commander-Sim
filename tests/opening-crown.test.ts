@@ -44,7 +44,9 @@ test('A battlefield restores the horn once and leaves the dead for a separate, e
   dead.advance()
   assert.equal(c.view.stage, 1)
   assert.equal(j.reports.filter(r => r.kind === 'crown').length, 1)
-  assert.ok(actions().some(a => a.id.startsWith('rite:')))
+  assert.deepEqual(actions().filter(a=>a.id.startsWith('rite:')).map(a=>a.id),['rite:throne:false','rite:throne:true'])
+  assert.equal(dead.rite(false),false)
+  assert.ok(dead.rite(false,'throne'))
   assert.ok(dead.rite(false))
   assert.equal(dead.view.allies.length, 1)
   assert.equal(graves.length, 4)
@@ -83,6 +85,7 @@ test('Grave Medic and Bell Knight assist heal first and share Crown limits on re
   assert.equal(graves.length, 3)
 
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   medic()
   assert.equal(allies[0].undead.memory?.id, soldier.id)
   assert.ok(graves.includes(captain))
@@ -92,12 +95,13 @@ test('Grave Medic and Bell Knight assist heal first and share Crown limits on re
 })
 
 test('Ghost Bell horn and passive crew require an earned Crown and share its rank and cooldown', () => {
-  const { g, h, j, c, graves, allies } = road()
+  const { g, h, j, c, dead, graves, allies } = road()
   j.citadel.trial('ossuary')
   j.citadel.horn()
   j.citadel.advance()
   assert.equal(allies.length, 0)
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   j.citadel.horn()
   assert.equal(allies.length, 1)
   j.citadel.advance()
@@ -113,6 +117,7 @@ test('Ghost Bell horn and passive crew require an earned Crown and share its ran
 test('Assistants cannot take a hearse claim, reach a remote grave or spend a high-rank wall on an empty cast', () => {
   const { h, dead, c, graves, allies } = road()
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   c.view.stage = 4
   dead.remember({x:h.x+450, y:h.y}, 'knight')
   dead.remember(h, 'axe').claimed = 3
@@ -134,6 +139,7 @@ test('Hostile raising still works. A stolen captain requires Soulbinder to answe
   knight.undead.broken = true
   assert.equal(dead.horn(), false)
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   assert.equal(dead.horn(), false)
   c.view.stage = 3
   c.view.cooldown = 10
@@ -147,6 +153,7 @@ test('Hostile raising still works. A stolen captain requires Soulbinder to answe
 test('Allied callers choose a reachable grave and spend the same cooldown as the commander', () => {
   const { g, h, dead, c, graves } = road()
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   const caller = dead.spawn('caller', h, 0, true)
   const named = dead.remember(h, 'knight', {name:'Rowan'})
   dead.remember({x:h.x+40, y:h.y}, 'archer')
@@ -162,6 +169,7 @@ test('Allied callers choose a reachable grave and spend the same cooldown as the
 test('Even the only available rite previews a named loss and can be declined without spending it',()=>{
   const {g,h,c,dead,graves}=road()
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   const captain=dead.remember(h,'pike',{name:'Rowan',side:0})
   const offers=()=>fieldActions(unpackSolo(pack(g))).filter(a=>a.message?.type==='rite')
   const [only,...others]=offers()
@@ -196,7 +204,7 @@ test('Bell previews show both rewards, keep the target and cost nothing until on
     const choices=fieldActions(frame).filter(a=>a.message?.type==='rite')
     assert.equal(choices.length,2)
     for(const [i,a] of choices.entries()){
-      assert.deepEqual(a.message,{type:'rite',round:g.round,expect:bell.id,mercy:!!i})
+      assert.deepEqual(a.message,{type:'rite',round:g.round,expect:bell.id,mercy:!!i,...(!i?{convert:true}:{})})
       assert.equal(a.confirm,a.label)
       assert.match(a.context!,/Esc/)
       assert.match(a.detail!,i?/\+5/:/\+1/)
@@ -209,7 +217,7 @@ test('Bell previews show both rewards, keep the target and cost nothing until on
     assert.doesNotMatch(freed().detail!,/Population|人口/)
     assert.equal(c.view.stage,0)
     assert.equal(town.population,before)
-    assert.ok(dead.rite(free,bell.id))
+    assert.ok(dead.rite(free,bell.id,undefined,!free))
     assert.equal(dead.rite(!free,bell.id),false)
     assert.equal(town.population,before+(free?5:1))
     assert.equal(allies.length,free?0:4)
@@ -236,12 +244,14 @@ test('Full horn hides and preserves a one-time refill, and a partial refill show
 test('The healing preview respects missing HP and the rank limit, then switches to wall-only orders',()=>{
   const {g,h,c,dead,graves}=road()
   c.take(h)
+  assert.ok(dead.rite(false,'throne'))
   c.view.stage=2
   h.hp=maxHealth(h)-7
   for(let i=0;i<6;i++)dead.remember(h,'pike')
   const offers=()=>fieldActions(unpackSolo(pack(g))).filter(a=>a.message?.type==='rite')
   const release=offers()[1]
-  assert.match(release.detail!,/\+7.*\+60.*\+128/)
+  assert.match(release.detail!,/\+7.*\+128/)
+  assert.doesNotMatch(release.detail!,/\+60/)
   assert.match(release.context!,/4.*2\.2/)
   assert.ok(dead.rite(true,'crown'))
   assert.equal(h.hp,maxHealth(h))

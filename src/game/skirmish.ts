@@ -2,7 +2,9 @@ import { serviceDefense } from './merit'
 import { callTarget, type FocusCall } from './breach'
 import type { Traveller } from './frontier'
 import { giantSlam, isBlockade, scatter } from './giants'
-import { enemyHeroes, enemyKingdom, enemyTroops, kingdomOf, rivalBuilding, rivalInRange } from './kingdomCombat'
+import { enemyHeroes, enemyKingdom, enemySummons, enemyTroops, isSummon, kingdomOf, rivalBuilding, rivalInRange } from './kingdomCombat'
+import { observeStrike } from './marshal'
+import { witnessKill } from './enemyCompanies'
 import { campVolley } from './perimeter'
 import { releaseBlades } from './crown'
 import { impact, isTraveller } from './contact'
@@ -360,7 +362,7 @@ export class Skirmish {
     return Math.max(1, Math.round(power))
   }
   hurt(u: Infantry, power: number, from: Vec, player = false): boolean {
-    if (!u.hp) return false
+    if (!u.hp || u.away) return false
     const b = this.b
     if (b.game.kingdoms && !u.side && u.captain !== undefined && u.captain !== b.game.seatId)
       return b.game.asCaptain(u.captain, () => this.hurt(u, power, from, player))
@@ -374,6 +376,7 @@ export class Skirmish {
     if(!u.side && b.journey)dmg=b.journey.legion.defend(u,dmg,from)
     if(dmg<=0)return false
     if(player&&dmg>=u.hp&&b.journey?.relics.rebirth(u))return false
+    if(u.side===1&&u.group===3)observeStrike(b,u,from)
     const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)
@@ -387,6 +390,7 @@ export class Skirmish {
         b.game.fallen(u)
       }
     }
+    if(!u.hp&&!u.side&&b.journey?.enemyCompanies)witnessKill(b,u,from)
     if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
     if ('kind' in from && from.kind === 'graveKnight' && 'hp' in from && typeof from.hp === 'number' && from.hp > 0) {
       from.hp = Math.min(TYPES.graveKnight.hp, from.hp + Math.max(0, Math.ceil((hp - u.hp) * 0.7)))
@@ -462,7 +466,7 @@ export class Skirmish {
       if (s === z.owner && hit.rival === undefined) continue
       for (const u of b.units(s)) {
         if (s === z.owner && u.captain !== hit.rival) continue
-        if (!u.hp || !hits(u)) continue
+        if (!u.hp || u.away || !hits(u)) continue
         if (k === 'beam' && z.owner === -1 && machine(u.kind)) {
           this.stop(u)
           u.stun = 6
@@ -546,12 +550,25 @@ export class Skirmish {
     }
     if (z.owner !== -1) {
       const soldier = actor && 'formation' in actor ? actor : undefined
+      if (z.owner || hit.rival !== undefined) for (const v of b.frontier?.view.folk ?? []) {
+        if (!v.posted || !v.hp || !hits(v)) continue
+        if (!z.owner && b.realms?.owner(b.frontier!.towns[v.home]) !== hit.rival) continue
+        const damage = Math.min(v.hp, Math.round(p))
+        v.hp -= damage
+        amount += damage
+      }
       for (const m of b.creatures)
         if (m.hp && hits(m)) {
           const before = m.hp
           if (b.wild.damage(m, p, z.owner, hit.arcaneTower, false, soldier, !launch) && soldier) soldier.merit += 2
           amount += before - m.hp
         }
+      for (const m of enemySummons(b, z.owner, hit.captain)) {
+        if (!m.hp || !hits(m)) continue
+        const before = m.hp
+        b.journey!.unliving.damage(m, p, origin)
+        amount += before - m.hp
+      }
       if (launch) {
         const s = foe(z.owner)
         // As with an army siege hit, the camp has its own budget and
@@ -627,8 +644,10 @@ export class Skirmish {
       g = b.game,
       e = foe(s)
     const clock = captain === 1 ? 2 : s
-    if (this.volley[clock] > g.tick) return
     const rival = captain !== undefined && g.kingdoms === 'war' ? foe(captain) : undefined
+    const m=s?b.journey?.conquest?.rival?.marshal:undefined
+    const line=m?.plan==='volley'?m.line:undefined
+    if ((line?line.nextVolley:this.volley[clock]) > g.tick) return
     let best = Infinity,
       caller: Infantry | undefined,
       victim: Vec | undefined
@@ -636,16 +655,20 @@ export class Skirmish {
       .units(s)
       .filter(
         (u) =>
-          u.hp &&
+          u.hp && !u.away &&
           u.kind === 'archer' &&
           (captain === undefined || u.captain === captain) &&
           (u.returnedUntil ?? 0) <= g.tick &&
           !u.recovering &&
           !u.duty &&
-          !u.group &&
+          (line?u.group===3:!u.group) &&
           u.stun <= 0,
       )
-    if (archers.length >= 2)
+    // A massed line can reach the stationary defenders behind the front
+    // rank. The normal warning fixes the landing point before impact.
+    const reach=line?325:260
+    const summons = enemySummons(b, s, captain)
+    if (archers.length >= (line?4:2))
       for (const u of archers) {
         let hero = g.nearestHero(e, u)
         if (rival !== undefined) {
@@ -653,16 +676,22 @@ export class Skirmish {
           if (other.hp && (!hero.hp || dist2(other, u) < dist2(hero, u))) hero = other
         }
         let target: Vec | undefined
-        if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u, hero, s)) target = hero
+        if (hero.hp && dist2(hero, u) < (reach+19) ** 2 && !this.blocked(u, hero, s)) target = hero
         else {
-          let nearest = 260 ** 2
-          g.army.nearby(u, 260, (v, d) => {
+          let nearest = reach ** 2
+          g.army.nearby(u, reach, (v, d) => {
             if ((v.side === e || (rival !== undefined && v.captain === rival)) &&
                 d < nearest && (TYPES[v.kind].air || !this.blocked(u, v, s))) {
               nearest = d
               target = v
             }
           })
+          for (const m of summons) {
+            if (m.hp && dist2(u,m) < nearest && !this.blocked(u,m,s)) {
+              target = m
+              nearest = dist2(u,m)
+            }
+          }
         }
         if (!target) continue
         const d = dist2(target, u) + (target === hero ? 0 : 220 ** 2)
@@ -673,7 +702,8 @@ export class Skirmish {
         }
       }
     if (caller && victim && this.warn('volley', s, caller, victim, 73, 1.12, 24, caller)) {
-      this.volley[clock] = g.tick + 451
+      if(line)line.nextVolley=g.tick+195
+      else this.volley[clock] = g.tick + 451
       for (const u of archers)
         if (dist2(u, caller) < 165 ** 2) {
           u.wait = Math.max(u.wait, 1.4)
@@ -681,7 +711,8 @@ export class Skirmish {
           u.dir = facing(u, victim)
           u.swing = 0.37
         }
-    } else this.volley[clock] = g.tick + 20
+    } else if(line)line.nextVolley=g.tick+12
+    else this.volley[clock] = g.tick + 20
   }
   // Elevated batteries and the keep fire a warned arc above the parapet,
   // like catapults. Ordinary arrows and firearms need direct line of sight.
@@ -742,7 +773,7 @@ export class Skirmish {
       const actor = hit.actor
       if (
         actor &&
-        (!actor.hp ||
+        (!actor.hp || 'formation' in actor && actor.away ||
           ('down' in actor && actor.down > 0) ||
           ('formation' in actor && actor.stun > 0 && z.kind !== 'charge'))
       ) {
@@ -763,7 +794,7 @@ export class Skirmish {
         const e = foe(z.owner)
         const rival = hit.rival
         const intruder = rival !== undefined &&
-          (affected(z, b.game.captain(rival)) || b.units(0).some(u => u.hp && u.captain === rival && affected(z, u)))
+          (affected(z, b.game.captain(rival)) || b.units(0).some(u => u.hp && !u.away && u.captain === rival && affected(z, u)))
         if (intruder || b.game.fighters.some(h => h.side === e && affected(z, h)) || b.game.army.closest(e, { x: z.tx, y: z.ty }, z.radius)) {
           this.impact(z, hit)
           z.left = 0
@@ -838,7 +869,7 @@ export class Skirmish {
     const inside = (v: Vec) => dist2(h, v) <= reach ** 2 && !this.blocked(h, v, s)
     let contact = false, earned = 0
     for (const u of enemyTroops(b, h)) {
-      if (!u.hp || (TYPES[u.kind].air && !u.retiring) || !inside(u)) continue
+      if (!u.hp || u.away || (TYPES[u.kind].air && !u.retiring) || !inside(u)) continue
       contact = true
       if (this.hurt(u, power, h, true)) {
         h.kills++
@@ -852,6 +883,11 @@ export class Skirmish {
         h.kills++
         if (m.kind !== 'zombie') earned++
       }
+    }
+    for (const m of enemySummons(b, s, kingdomOf(b,h))) {
+      if (!m.hp || m.kind === 'drake' || !inside(m)) continue
+      contact = true
+      if (b.journey!.unliving.damage(m, power, h)) h.kills++
     }
     for (const enemy of enemyHeroes(b, h)) if (enemy.hp && inside(enemy)) {
       contact = g.hitHero(enemy, h, Math.round(power * 0.65), 5, 'special') === 'hit' || contact
@@ -902,9 +938,10 @@ export class Skirmish {
         hits.push(v)
     }
     for (const u of enemyTroops(b, h))
-      if (u.hp && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush'))
+      if (u.hp && !u.away && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush'))
         hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
+    for (const m of enemySummons(b, s, kingdomOf(b,h))) if (m.hp && inRange(m, 7)) hits.push(m)
     for (const enemy of enemyHeroes(b, h)) if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
     const contactPoint = (post: Structure) => {
       const aim = strikeContact(post, h, h.dir, structureSpec.reach)
@@ -1031,7 +1068,7 @@ export class Skirmish {
         victim.hp=Math.max(0,victim.hp-power)
         if(!victim.hp)kills++
       } else if ('id' in victim) {
-        if (
+        if (isSummon(victim) ? b.journey!.unliving.damage(victim, power, h) :
           b.wild.damage(
             victim,
             power,
@@ -1061,7 +1098,8 @@ export class Skirmish {
         shot ? 'arrow' : move==='bash' ? 'shield' : move==='light' ? 'light' : 'heavy',
         { x:contactX, y:contactY })
       amount += Math.max(0, health - victim.hp)
-      if (kills > before && (!('kind' in victim) || victim.kind !== 'zombie')) earnedKills++
+      if (kills > before && (!('kind' in victim) || victim.kind !== 'zombie') &&
+          !('undead' in victim && victim.undead?.ally)) earnedKills++
       if (
         shot &&
         (move === 'light' ||

@@ -16,7 +16,7 @@ import { loose } from '../game/relics'
 import { GREETING_RADIUS } from '../game/roadfolk'
 import type { Control } from '../game/runner'
 import { closestPact } from '../game/travelers'
-import { controlsWorkshop, materialShortage, recruitWait } from './workshopTraining'
+import { controlsWorkshop, materialShortage, recruitWait, studied } from './workshopTraining'
 import { nearArrows, teacher } from '../game/winterglass'
 import { say, t as unitName } from '../i18n'
 import { song } from './citadelText'
@@ -142,14 +142,21 @@ function workshops(f: Frame, actions: FieldAction[]) {
   if(!q?.established)return
   const t=towns[q.town]
   if(t.danger)return
+  if(!studied(f,q.unit)){
+    const n=j.diaspora?.observed?.length??0
+    actions.push({id:'stock',spot:workshopYard(t),town:q.town,label:say('Recruit · ','募兵 · ')+n+'/12',
+      detail:townName(t)+' · '+(n?say('Select a known specialty','选择已见过的专兵'):say('Find patrols','查看巡逻线索')),
+      context:say('B → Recruit · Approach a soldier to unlock training.','B → 募兵 · 靠近专兵，亲眼见过后可改训。')})
+    return
+  }
   const need=materialShortage(f,q),blocked=hireBlock(f,true),wait=recruitWait(f,q)
   const spot=workshopYard(t),art=kinArt(q.unit),fee=workshopFee(f,q)
   if(j.opening){
     const detail=need?need.reserved?need.name+say(' reserved for the Sun Gate','已为太阳门预留'):
       say('Town needs 1 ','本城还缺 1 ')+need.name:blocked?hireReason(f,blocked):wait||fee
     actions.push({id:'stock',spot,art,town:q.town,label:say('Recruit · ','募兵 · ')+kinName(q.unit),
-      detail:townName(t)+' · '+detail,context:say('B → Recruit · Choose a unit or switch training for free.',
-        'B → 募兵 · 可招募当前兵种，也可免费改训。')})
+      detail:townName(t)+' · '+detail,context:say('B → Recruit · Recruit or switch to a known specialty for free.',
+        'B → 募兵 · 可招募当前兵种，也可免费改训已见过的专兵。')})
     return
   }
   // Standalone trials have no town desk.

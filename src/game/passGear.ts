@@ -22,6 +22,7 @@ export type PassGear=GearView & GearTimers & {tick:number;coins:number;relics?:R
 export function passTraining(b:Basin,u:Infantry){
   const r=pieces(b.journey!.relic).find(r=>r.holder==='captain'&&r.serial===u.serial&&r.id!=='phoenix')
   return {
+    speed:u.speed,
     ...(u.merit?{merit:u.merit}:{}),
     ...(r&&r.id!=='phoenix'?{loan:{id:r.id,wait:Math.max(0,r.ready-b.game.tick)}}:{}),
   }

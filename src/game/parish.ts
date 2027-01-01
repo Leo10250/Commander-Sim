@@ -70,12 +70,17 @@ export class Parish {
     return target
   }
   private road(root:Bell){
-    const j=this.b.journey!
+    const b=this.b,j=b.journey!
+    const kingdom=()=>({seat:j.seat,founded:j.founded,escort:j.escort,foundedAt:j.foundedAt,invasion:!!j.conquest?.invasion})
+    const courts=b.realms?[b.game.asCaptain(0,kingdom),b.game.asCaptain(1,kingdom)]:[kingdom()]
     // Let the procession roam and take neutral ground. It can besiege a
     // new kingdom after a full day, with room between the Moon and a march.
-    const choices=this.towns.filter(t=>(t.id>=2 || j.founded || j.escort && t.id===1) && t.id!==j.seat &&
-      !(j.memory && (t.owner===0||t.id<2) && (!j.founded ||
-        this.now-Math.max(t.changed,j.foundedAt)<DAY_SECONDS*60 || j.conquest?.invasion || this.v.moon)))
+    const choices=this.towns.filter(t=>{
+      const realm=courts[b.realms?.owner(t)??0]
+      return (t.id>=2 || realm.founded || realm.escort && t.id===1) && !courts.some(c=>c.seat===t.id) &&
+        !(j.memory && (t.owner===0||t.id<2) && (!realm.founded ||
+          this.now-Math.max(t.changed,realm.foundedAt)<DAY_SECONDS*60 || realm.invasion || this.v.moon))
+    })
       .map(t=>({p:t as Vec,town:t.id,wild:t.wild,weight:t.orcs?1.14:1}))
     for(const [i,p] of wildPlaces().entries())if(p.kind==='lair'||p.kind==='roost'||p.kind==='caldera')
       choices.push({p,town:-1,wild:i,weight:p.kind==='lair'?1.28:1.53})
@@ -95,7 +100,8 @@ export class Parish {
       if(town.site>=0){
         const site=b.sites[town.site]
         if(site.owner!==-1){
-          const former=b.teams[site.owner]
+          const owner=b.realms?.owner(town)
+          const former=owner===undefined?b.teams[site.owner]:b.realms!.team(owner)
           if(former.rally===town.site)former.rally=-1
           for(const post of b.buildings)if(post.site===town.site && post.hp && !post.vacant)b.land.hit(post,post.hp,-1,t)
         }
@@ -138,7 +144,7 @@ export class Parish {
       if(town && town.site>=0 && town.owner!==1)b.journey!.stand.raise(town,true,invader)
       if(t.wild!==undefined && t.wild>=0 && b.wilderness[t.wild].guards)b.wild.muster(t.wild)
       const here=(m:Vec)=>dist2(m,t)<177**2
-      const defended=town&&wardensHere(b,town,177)||b.game.heroes.some(h=>h.hp && !h.back && here(h)) ||
+      const defended=town&&wardensHere(b,town,177)||b.game.fighters.some(h=>h.hp && !h.back && !h.away && here(h)) ||
         b.game.army.closest(0,t,164)||b.game.army.closest(1,t,164)||
         b.journey!.stand.guards(t.town).length || this.v.allies.some(m=>m.hp&&here(m)) ||
         b.creatures.some(m=>!m.undead && m.hp && here(m)) || (b.wilderness[t.wild??-1]?.guards??0)>0
@@ -163,15 +169,22 @@ export class Parish {
       !this.u.hostiles.some(m=>dist2(m,t)<220**2 && fighter(m)))
   }
   take(t:Bell,free:boolean){
-    if(t!==this.choice())return false
+    if(t!==this.choice()||this.u.crown.path==='sealed')return false
     const b=this.b,j=b.journey!,town=this.towns[t.town],kind=free && !t.id?'warder':this.trade(t)
+    if(!free&&j.opening&&(!j.founding?.undying||this.u.crown.path==='mercy'))return false
     t.state=free?'free':'bound'
     if(b.game.partner)t.captain=b.game.seatId
     t.at=this.now
-    delete this.v.relic
+    if(!b.game.partner)delete this.v.relic
     for(const m of this.u.hostiles)if(m.undead.role==='wagon'&&m.undead.home===t.id)m.hp=0
     if(town){
-      if(town.site>=0)b.land.occupy(town.site,0)
+      // The bell already brings volunteers or a bound caller. A generic
+      // first-pledge shield must not spend the caller's last open place.
+      if(b.realms)j.opening?.pledgedVolunteers.add(town.id)
+      if(town.site>=0){
+        b.land.occupy(town.site,0)
+        b.realms?.occupiedSite(town.site,b.game.seatId)
+      }
       town.owner=0
       town.changed=this.now
       town.population+=free?5:1
@@ -194,10 +207,11 @@ export class Parish {
     this.store.delete(t.id)
     t.bones=0
     this.u.emit(free?'purify':'bind',t,t,0,110,206,true)
-    if(!free)this.u.spawn('caller',ring(t,7),t.id,true)
+    if(!free&&this.u.vacancies())this.u.spawn('caller',ring(t,7),t.id,true)
     for(const [i,k] of [kind,kind,free?'warder' as const:'graveKnight' as const].entries()){
+      if(!this.u.vacancies())break
       const p=ring(t,i,92)
-      if(free)j.join(p,k)
+      if(free){if(!j.join(p,k))break}
       else this.u.spawn(k==='graveKnight'?'knight':k==='fireDrake'?'dragon':'revenant',p,t.id,true,
         {id:-100-t.id*4-i,side:0,kind:k,gear:1})
       this.u.emit('raise',t,p,0,39,39,true)

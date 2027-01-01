@@ -46,28 +46,60 @@ test('F at the dock leaves the other captain’s waiting banner and its orders i
   const guard = { ...PIERS[0], mission: 'guard' as const, site: -1, post: -1 }
   for (const u of troops) if (u.hp) Object.assign(u, PIERS[u.captain ? 0 : 1])
   g.asCaptain(1, () => assert.equal(sendFieldOrder(b, 0, [2, 3], guard), 1))
-  const waiting = team.squads[0]!
+  const waiting = g.asCaptain(1,()=>team.squads[0]!)
   const f = frame()
   assert.equal(crossingPlan(f.basin!, 0, f.armies[0]).reason, 'empty')
   sail()
   assert.equal(team.sailing, 0)
-  assert.equal(team.squads[0], waiting)
+  assert.equal(team.squads[0],null)
+  assert.equal(g.asCaptain(1,()=>team.squads[0]),waiting)
 
   // Two captains at the same pier must keep separate groups.
   for (const u of troops.slice(0, 2)) Object.assign(u, PIERS[0])
-  assert.equal(sendFieldOrder(b, 0, [0, 1], guard), 2)
+  assert.equal(sendFieldOrder(b, 0, [0, 1], guard), 1)
   sail()
-  assert.equal(team.sailing, 2)
-  g.asCaptain(1, sail)
-  assert.equal(team.sailing, 2)
+  assert.equal(team.sailing, 1)
+  const host=team.squads[0]
+  g.asCaptain(1,()=>{
+    assert.equal(team.squads[0],waiting)
+    const f=frame(),units=f.armies[0]
+    const plan=crossingPlan(f.basin!,0,units)
+    assert.deepEqual(plan.party.map(u=>units.indexOf(u)),[2,3])
+    sail()
+    assert.equal(team.sailing,1)
+    assert.equal(team.squads[0]?.left,2)
+  })
+  assert.equal(team.squads[0],host)
   board()
-  assert.equal(team.squads[0], waiting)
   for (const u of troops.slice(0, 2)) assert(dist2(u, PIERS[1]) < 100 ** 2)
   for (const u of troops.slice(2, 4)) assert.equal(dist2(u, PIERS[0]), 0)
-  g.asCaptain(1, sail)
-  assert.equal(team.sailing, 1)
-  board()
+  g.asCaptain(1,()=>{
+    assert.equal(team.sailing,1)
+    assert.equal(team.ferry,0)
+    board()
+  })
   for (const u of troops.slice(2, 4)) assert(dist2(u, PIERS[1]) < 100 ** 2)
+})
+
+test('Both co-rulers can ferry banner one on the same simulation ticks',()=>{
+  const {g,b,team,troops,sail}=ferry()
+  // Leave both docks clear. Ordinary guards would contest the crossing
+  // on the first capture check, cancelling both departures.
+  b.creatures=[]
+  for(const u of b.units(1))u.hp=0
+  const guard={...PIERS[0],mission:'guard' as const,site:-1,post:-1}
+  const mobile=troops.filter(u=>u.hp)
+  for(const u of mobile)Object.assign(u,PIERS[0])
+  for(const seat of SIDES)g.asCaptain(seat,()=>{
+    assert.equal(sendFieldOrder(b,0,mobile.map(u=>u.slot),guard),1)
+    sail()
+    assert.equal(team.sailing,1)
+    assert.equal(team.squads[0]?.left,2)
+  })
+  for(let i=0;i<260&&(team.sailing||g.partnerSailing);i++)g.advance()
+  assert.equal(team.sailing,0)
+  assert.equal(g.partnerSailing,0)
+  for(const u of mobile)assert.ok(u.hp&&dist2(u,PIERS[1])<100**2,'failed to ferry slot '+u.slot)
 })
 
 for (const seat of SIDES) for (const key of ['B', 'M']) {
@@ -94,7 +126,8 @@ for (const seat of SIDES) for (const key of ['B', 'M']) {
       assert.equal(team.sailing, 1)
       assert.deepEqual(troops.filter(u => u.group === 1).map(u => u.slot), [mine.slot])
     })
-    board()
+    g.asCaptain(seat,board)
+    assert.ok(troops.some(u=>u.hp&&u.captain===seat&&dist2(u,PIERS[1])<100**2))
     for (const u of troops) if (u.hp && u.captain !== seat) assert.equal(dist2(u, PIERS[0]), 0)
   })
 }

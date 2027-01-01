@@ -6,10 +6,11 @@ import type { MountainPass } from '../game/mountainPass'
 import { SITES, type PassBattle } from '../game/passBattle'
 import { drawFoundry, drawGuardian } from './foundryArt'
 import { passGearFX } from './passGearArt'
-import { aura, companion, drawPass, effect, figure, warning } from './passArt'
+import { aura, companion, drawPass, drawPassRanks, effect, figure, warning } from './passArt'
 import type { Brush } from './art'
 import { localSeat, playerColor } from './playerColors'
 import { heroPin } from './mapPlayers'
+import { allyOpacity } from './crowdVisibility'
 
 export const foundryName=()=>say('Beneath the Mountain','群山之下')
 export const keeper=()=>say('The Crucible Warden','熔炉守卫')
@@ -81,11 +82,13 @@ export function drawDepth(g:Brush,r:PassBattle,view:Vec&{width:number;height:num
   drawFoundry(g,view,time,r.foundry!)
   for(const w of r.warnings)warning(g,w,r.tick,r.boss)
   const actors=[...r.troops,...r.foes].filter(u=>u.hp).sort((a,b)=>a.y-b.y)
-  for(const u of actors)figure(g,u,time,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,r.hero)
+  const own=f.partner?localSeat(f):undefined,fade=allyOpacity(r.hero,undefined,1)
+  for(const u of actors)figure(g,u,time,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,own,fade)
+  drawPassRanks(g,actors,r.hero)
   drawGuardian(g,r.boss,time,r.foundry!.chain)
   for(const u of r.troops)if(u.hp)companion(g,u)
   aura(g,r.hero,r.siege!,time)
-  figure(g,r.hero,time,0,team,worn)
+  figure(g,r.hero,time,0,team,worn,own)
   passGearFX(g,r,!time)
   for(const fx of r.effects)effect(g,fx,r.tick,!time)
 }

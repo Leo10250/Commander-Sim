@@ -361,6 +361,8 @@ export class Practice {
       tick = g.tick,
       cohort = b.cohort(1),
       t = b.teams[1]
+    // In the two-column field exercise Vaska has the entire reserve.
+    if(b.journey?.conquest?.rival?.marshal?.trial)return
     const seen=b.survey[1]
     const pressured = this.withdrawing || this.state === 'defend'
     const mustRecall =
@@ -439,7 +441,14 @@ export class Practice {
       this.builtAt = tick
       return
     }
-    if(!pressured && !t.squads[1] && tick>Math.max(3*sec,this.nextRecon) && b.strengths[1]>12 && !seen.known(enemy)) {
+    // Leave one order free while the watch covers a shipment. Existing
+    // patrols still finish their route, even if help has to wait for them.
+    const war=b.journey?.conquest?.rival,initiative=war?.initiative,officer=initiative?.officer
+    if(war?.tide?.phase==='rally')return
+    const standby=officer&&initiative?.watch?.[officer.slot]?.serial===officer.serial&&!initiative.active.some(r=>r.side)&&
+      (war?.convoys?.some(c=>c.state==='moving'||c.state==='contested')||
+       b.frontier?.towns.some(town=>town.owner===1&&town.danger))
+    if(!pressured && !t.squads[1] && !(standby&&t.squads[0]) && tick>Math.max(3*sec,this.nextRecon) && b.strengths[1]>12 && !seen.known(enemy)) {
       const aim=this.roadEnd(true)
       this.nextRecon=tick+(aim?this.dynasty.scout:3)*sec
       if(aim){cmd.dispatch={...aim,slot:2,scout:true,share:10,op:'create'}; return}
@@ -448,6 +457,7 @@ export class Practice {
     // the kingdom's field army has finished its expedition.
     if(b.journey?.conquest?.invasion)return
     const prior = t.squads[0]
+    if(prior?.convoy!==undefined||prior?.ironConvoy!==undefined||prior?.captain!==undefined||(!prior&&standby&&t.squads[1]))return
     if (prior && futileRaid(b, 1, prior)) {
       cmd.dispatch = { slot: 1, stamp: prior.ordered, op: 'recall', x: h.x, y: h.y }
       this.lastSquad = tick
@@ -465,7 +475,13 @@ export class Practice {
       // the frontier, even while the commander explores somewhere else.
       if (b.frontier && !warning && b.strengths[1]>=16) {
         const distance = (p:Vec) => Math.min(dist2(p,h),dist2(p,CAMPS[1]))
-        const target = b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 && this.inReach(q) &&
+        // Fill a shortage with a real expedition. A known, free forge
+        // can replace a lost one even when the capital is still safe.
+        const need=war&&(!war.sources.some(s=>s.held&&s.iron)?'forge':war.food<war.waveLimit?'orchard':undefined)
+        const supplier=need&&b.frontier.towns.filter(q=>q.culture===need&&q.owner===-1&&
+          !q.orcs&&seen.known(q)&&this.inReach(q)&&distance(q)<3000**2)
+          .sort((a,c)=>distance(a)-distance(c))[0]
+        const target = supplier??b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 && this.inReach(q) &&
           distance(q)<3000**2 && (q.culture!=='orc' || b.strengths[1]>=28))
           .sort((a,c)=>distance(a)-distance(c))[0]
         if (target) {

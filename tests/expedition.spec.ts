@@ -478,6 +478,12 @@ test('guest convenes the council and founds one kingdom for both heroes',async({
   await confirm.click()
   await shot(g,'world-council')
   await confirm.click()
+    await expect(g.locator('#co-rulers')).toContainText('Awaiting your co-ruler')
+    await expect(g.locator('#co-rulers [data-vote=yes]')).toHaveCount(0)
+    await expect(h.locator('#co-rulers')).toContainText('Recovery')
+    await expect(h.locator('[data-skill=horn] .skill-name')).not.toHaveText('Recovery')
+    await shot(h,'world-council-approval')
+    await h.locator('[data-vote=yes]').click()
   for(const p of [h,g]) {
     await expect(p.locator('[data-skill=horn] .skill-name')).toHaveText('Recovery')
     await expect(p.locator('#road-receipt')).toContainText('Orchard Crown founded')

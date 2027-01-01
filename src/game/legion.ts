@@ -4,9 +4,13 @@ import { enemyKingdom } from './kingdomCombat'
 import { machine, TYPES, type Kind, type Mob } from './content'
 import type { FrontierTown } from './frontier'
 import { dist2, facing, type Fighter, type Vec } from './model'
+import { advanceCompanies, companyOf, inheritCompany, leaveCompany, restoreMember, type MilitaryCompany } from './companies'
+import { advanceMemorials, rankName, type TownMemorial } from './memorial'
 
 export type Drill='iron'|'sky'|'root'|'mountain'|'oath'
 export type Deed='block'|'impale'|'rush'|'sky'|'giant'|'rescue'
+export type Lieutenant={slot:number;serial:number;name:string;role:Kind;merit:number;rescues:number;frosthaven?:boolean}
+export type FieldDecision='press'|'regroup'|'withdraw'
 export type LegionSpark=Vec & {
   at:number; kind:'rise'|'fall'|'heir'|'learn'|'teach'|'rally'|'last'|'anchor'
   drill?:Drill; dir?:number
@@ -15,7 +19,10 @@ export type LegionView={
   captain:number; name:string; color:number; members:number[]; raised:number
   drills:Drill[]; fallen?:Vec & {at:number}; towns:number[]; sparks:LegionSpark[]
   carried?:boolean; origin?:number; first:Drill; previous:string[]; cause:Deed; sounded?:number
-  story: {kind:LegionSpark['kind']|'stolen'|'returned'|'released'; at:number; name:string; drill?:Drill; town?:number}[]
+  lieutenant?:Lieutenant
+  companies?:MilitaryCompany[]
+  memorials?:TownMemorial[]
+  story: {kind:LegionSpark['kind']|'stolen'|'returned'|'released'; at:number; name:string; drill?:Drill; town?:number; mentor?:string; decision?:FieldDecision}[]
 }
 
 const at=(p:Vec)=>({x:p.x,y:p.y})
@@ -24,7 +31,7 @@ const front=(u:Infantry)=>['shield','armored','pike','knight','drakeGuard'].incl
 const drillOf:Record<Deed,Drill>={block:'iron',rush:'iron',impale:'iron',sky:'sky',rescue:'root',giant:'mountain'}
 const tradition:Partial<Record<Drill,Kind>>={iron:'pike',root:'healer',sky:'fireBow',mountain:'armored'}
 
-type Service={serial:number; from?:number; drills:Set<Drill>; blocks:number; sworn:boolean; next:number}
+type Service={serial:number; from?:number; drills:Set<Drill>; blocks:number; sworn:boolean; next:number; alongside?:number; name?:string; frosthaven?:boolean; former?:ReturnType<typeof leaveCompany>}
 type Pulse=Vec & {at:number; captain:Infantry; serial:number; hit:Set<object>}
 
 // A single company can split across several fronts. Ranks drilled by the
@@ -48,6 +55,9 @@ export class Legion {
   private get hero(){return this.b.game.heroes[0]}
   private get roster(){return this.b.units(0)}
   private get towns(){return this.b.frontier!.towns}
+  private visiting(u:Infantry){
+    return !u.side&&!!this.b.game.partner&&u.captain!==undefined&&u.captain!==this.b.game.seatId
+  }
 
   private life(u:Infantry){
     let r=this.service.get(u)
@@ -58,7 +68,7 @@ export class Legion {
     return r
   }
   private eligible(u:Infantry){
-    return !u.side && u.hp>0 && !u.captive && !u.recovering && !u.duty && !TYPES[u.kind].air &&
+    return !u.side && !this.visiting(u) && u.hp>0 && !u.captive && !u.recovering && !u.duty && !TYPES[u.kind].air &&
       !TYPES[u.kind].major && !machine(u.kind)
   }
   private nearby(p:Vec,r:number,group?:number){
@@ -79,13 +89,20 @@ export class Legion {
     v.story.push({kind,name,at:this.now})
     if(v.story.length>16)v.story.splice(1,1)
   }
-  rescued(u:Infantry,name:string){
+  rescued(u:Infantry,name:string):void{
+    if(this.visiting(u))return this.b.game.asCaptain(u.captain!,()=>this.b.journey!.legion.rescued(u,name))
     if(u.side)return
     this.remembrance(name,'returned')
     const v=this.view
     // Once the flag has passed to an heir, a rescued veteran serves under
     // them. An unclaimed banner still belongs to its original captain.
-    if(!v?.fallen||this.bearer||this.serial!==u.serial||v.name!==name)return
+    if(!v)return
+    const life=this.life(u)
+    if(life.former){
+      restoreMember(v,u,life.former)
+      delete life.former
+    }
+    if(!v.fallen||this.bearer||this.serial!==u.serial||v.name!==name)return
     this.bearer=u
     delete v.fallen
     delete v.carried
@@ -124,10 +141,16 @@ export class Legion {
     if(t.culture==='forge')this.school('iron')
     if(this.saved.has(t.id))this.school('root')
   }
-  enlist(u:Infantry,t:FrontierTown){
+  enlist(u:Infantry,t:FrontierTown):void{
     if(u.side)return
+    if(this.visiting(u))return this.b.game.asCaptain(u.captain!,()=>this.b.journey!.legion.enlist(u,t))
     const life=this.life(u)
-    life.from=t.id
+    if(this.view&&u.hp&&life.former){
+      restoreMember(this.view,u,life.former)
+      delete life.former
+    }
+    // Teaching in another town doesn't change a soldier's birthplace.
+    life.from??=t.id
     const school=this.schools.get(t.id)
     if(school){
       for(const d of school)life.drills.add(d)
@@ -139,7 +162,7 @@ export class Legion {
     if('id' in u)return !!u.militia?.friendly && this.towns[u.militia.town]?.owner===0 &&
       !!this.schools.get(u.militia.town)?.has(d)
     if(u.side)return false
-    const service=this.service.get(u)
+    const service=this.b.journey!.legionFor(u).service.get(u)
     return !!service && service.serial===u.serial && service.drills.has(d)
   }
   private swear(p:Infantry){
@@ -162,7 +185,8 @@ export class Legion {
     this.swear(u)
   }
 
-  feat(u:Infantry|Mob,deed:Deed){
+  feat(u:Infantry|Mob,deed:Deed):void{
+    if(!('id' in u)&&this.visiting(u))return this.b.game.asCaptain(u.captain!,()=>this.b.journey!.legion.feat(u,deed))
     if('id' in u || !this.eligible(u))return
     const service=this.life(u)
     if(deed==='block'){
@@ -199,6 +223,59 @@ export class Legion {
     }
     return choice
   }
+  trainCompany(u:Infantry,drill:Drill,name?:string){
+    const life=this.life(u)
+    life.sworn=true
+    life.drills.add(drill)
+    return life.name??=name??rankName(u.serial)
+  }
+  hometown(u:Infantry){return this.life(u).from}
+  officerName(u:Infantry){
+    const life=this.life(u),v=this.view!
+    if(life.name)return life.name
+    if(companyOf(v,u))return life.name=rankName(u.serial)
+    const seed=u.slot+this.b.worldSeed+this.heir
+    const used=new Set([v.name,v.lieutenant?.name,...v.previous,...(v.companies??[]).flatMap(c=>c.lineage.map(t=>t.name))])
+    for(let i=0;;i++){
+      const base=names[((seed+i)>>>0)%names.length],generation=Math.floor(i/names.length)
+      const name=generation?base+' '+(generation+1):base
+      if(!used.has(name))return life.name=name
+    }
+  }
+  // An officer is an existing soldier. Keep their name even if they
+  // temporarily leave this company. A replacement in the slot starts fresh.
+  deputy(troops:Infantry[]){
+    const v=this.view
+    if(!v)return
+    const prior=v.lieutenant
+    const veterans=troops.filter(u=>{
+      if(u===this.bearer||!this.eligible(u)||u.guard||u.slot===this.hero.slot)return false
+      if(companyOf(v,u)?.primary===false)return false
+      const life=this.life(u)
+      return life.sworn&&(u.merit>=3||u.rescues>0||u.stands>0||u.merit>0&&(life.alongside??0)>=60)
+    })
+    const members=veterans.filter(u=>companyOf(v,u)?.primary)
+    const pool=members.length?members:veterans
+    const u=this.candidate(pool,pool.find(u=>u.slot===prior?.slot&&u.serial===prior.serial))
+    if(!u)return
+    const life=this.life(u)
+    return {slot:u.slot,serial:u.serial,name:this.officerName(u),role:u.kind,merit:u.merit,rescues:u.rescues,frosthaven:life.frosthaven}
+  }
+  // Checkpoint history. Their fate from this point on belongs to combat.
+  stageVeteran(u:Infantry,name:string){
+    Object.assign(this.life(u),{name,frosthaven:true,sworn:true})
+    this.view!.lieutenant=this.deputy([u])
+    this.broken=true
+  }
+  inherit(u:Infantry,officer:Lieutenant,decision:FieldDecision,town?:number){
+    const v=this.view
+    if(!v?.fallen||v.carried||this.bearer||!this.eligible(u)||u.slot!==officer.slot||
+      u.serial!==officer.serial||dist2(u,v.fallen)>155**2)return false
+    const mentor=v.name
+    this.promote(u,true)
+    Object.assign(v.story.at(-1)!,{mentor,decision,town})
+    return true
+  }
   private promote(u:Infantry,heir:boolean){
     const v=this.view!
     this.bearer=u
@@ -208,21 +285,33 @@ export class Legion {
     v.captain=u.slot
     v.raised=this.now
     const seed=(this.b.worldSeed>>>0)+v.color*3+(this.life(u).from??0)
-    v.name=names[(seed+this.heir++*5)%names.length]
+    const name=names[(seed+this.heir++*5)%names.length]
+    v.name=v.companies?.length?this.officerName(u):this.life(u).name??name
     if(v.name===v.previous.at(-1))v.name=names[(names.indexOf(v.name)+1)%names.length]
     delete v.fallen
+    delete v.lieutenant
     u.merit+=4
     u.inspiredUntil=this.now+160
     this.swear(u)
     this.spark(u,heir?'heir':'rise',v.first)
+    if(heir)inheritCompany(this.b,v,u)
     // Inheriting the standard readies the horn, but never clears its cooldown.
     if(heir)this.b.game.asCaptain(u.captain??0,()=>{this.b.teams[0].horn=100})
   }
-  lost(u:Infantry){
+  lost(u:Infantry):void{
+    if(this.visiting(u))return this.b.game.asCaptain(u.captain!,()=>this.b.journey!.legion.lost(u))
     const v=this.view
     if(!v || u.side)return
+    const service=this.service.get(u)
+    const former=leaveCompany(this.b,v,u,service?.serial===u.serial?service.name:undefined)
+    if(former)this.life(u).former=former
     if(v.members.includes(u.slot))v.members=v.members.filter(s=>s!==u.slot)
+    if(v.lieutenant?.slot===u.slot&&v.lieutenant.serial===u.serial)delete v.lieutenant
     if(this.bearer!==u || this.serial!==u.serial)return
+    this.dropBanner(u)
+  }
+  private dropBanner(u:Vec){
+    const v=this.view!
     v.captain=-1
     v.previous.push(v.name)
     if(v.previous.length>6)v.previous.shift()
@@ -232,7 +321,7 @@ export class Legion {
   }
   private succession(){
     const v=this.view!,flag=v.fallen!,age=this.now-flag.at
-    const h=this.carrier??this.b.game.nearestHero(0,flag)
+    const h=this.carrier??(this.b.realms?this.hero:this.b.game.nearestHero(0,flag))
     // Catch a player who dashes through the standard before the handoff.
     // Walk the standard out of a rout yourself, or leave it for a nearby
     // survivor. No hero teleport and no remote replacement at the barracks.
@@ -245,7 +334,10 @@ export class Legion {
       delete v.carried
     }
     if(age<48 || !v.carried && age<216)return
-    const heir=this.candidate(this.nearby(flag,v.carried?210:155))
+    const nearby=this.nearby(flag,v.carried?210:155).filter(u=>companyOf(v,u)?.primary!==false)
+    const veterans=nearby.filter(u=>companyOf(v,u)?.primary)
+    const row=veterans.length?veterans:nearby
+    const heir=this.candidate(row,row.find(u=>u.slot===v.lieutenant?.slot&&u.serial===v.lieutenant.serial))
     if(!heir)return
     delete v.carried
     this.carrier=undefined
@@ -270,10 +362,11 @@ export class Legion {
   // A trained rank digs in against a second impact. A giant planted beside
   // the shields can absorb the first one too.
   anchored(u:Infantry){
-    const a=this.brace.get(u)
+    const a=this.b.journey!.legionFor(u).brace.get(u)
     return !u.side && a?.serial===u.serial && a.until>this.now
   }
-  defend(u:Infantry,damage:number,from:Vec){
+  defend(u:Infantry,damage:number,from:Vec):number{
+    if(this.visiting(u))return this.b.game.asCaptain(u.captain!,()=>this.b.journey!.legion.defend(u,damage,from))
     const v=this.view
     if(u.side || !damage)return damage
     const heavy='kind' in from && (from.kind==='giant'||from.kind==='colossus'||
@@ -383,6 +476,12 @@ export class Legion {
     if(this.pulse)this.echoes(this.pulse)
     while(v.sparks.length && this.now-v.sparks[0].at>180)v.sparks.shift()
     if(this.now%6)return
+    advanceCompanies(this.b,v)
+    advanceMemorials(this.b,v)
+    if(this.bearer&&this.bearer.serial!==this.serial){
+      const fallen=v.companies?.find(c=>c.primary)?.fallen
+      this.dropBanner(fallen??this.bearer)
+    }
     const c=this.bearer
     if(!c){
       if(v.fallen)this.succession()
@@ -394,6 +493,18 @@ export class Legion {
     if(c.captive)return
     if(this.now%30===0){
       this.swear(c)
+      const rank=this.nearby(c,243,c.group)
+      for(const u of rank)if(u!==c){
+        const record=this.life(u)
+        record.alongside=(record.alongside??0)+1
+      }
+      // A mission has one chain of command. Never announce another
+      // lieutenant mid-operation after the first one took the banner.
+      const rival=this.b.journey!.conquest?.rival,order=rival?.siege?.active??rival?.raid
+      const prior=v.lieutenant,deputy=prior&&this.roster[prior.slot]
+      if(order&&order.slot===c.slot&&order.serial===c.serial)v.lieutenant=order.lieutenant
+      else if(!prior||!deputy||deputy.serial!==prior.serial||!this.eligible(deputy)||deputy.group!==c.group)
+        v.lieutenant=this.deputy(rank)
       this.teach(c)
     }
   }

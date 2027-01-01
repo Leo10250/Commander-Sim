@@ -2,10 +2,11 @@ import type { Kind } from '../game/content'
 import type { Tradition } from '../game/founding'
 
 export function hasCrest(kind?:Kind, opening=true):kind is Tradition{
-  return kind==='wolfRider'||kind==='healer'||kind==='fireDrake'||opening&&(kind==='orcHunter'||kind==='pike')
+  return kind==='wolfRider'||kind==='healer'||kind==='fireDrake'||opening&&(kind==='orcHunter'||kind==='pike'||kind==='graveKnight')
 }
 
 export const arms = {
+  graveKnight:['#493469','#8dffe1',['..#.#..','#.###.#','#######','.#...#.','.#.#.#.','..###..','..#.#..']],
   pike:['#22428c','#8cdeff',['#.#.#.#','###.###','.#.#.#.','.#####.','.##.##.','.##.##.','###.###']],
   healer:['#117352','#a6ffba',['..#.#..','...#...','#..#..#','##.#.##','.#####.','..###..','...#...']],
   armored:['#9d2e4b','#ffcc71',['...#...','..###..','..#.#..','.#...#.','##.#.##','..###..','#######']],

@@ -1,4 +1,5 @@
 import type { Craft, Hybrid, Kin, Workshop } from '../game/diaspora'
+import { fieldLabels, labelFits, originalMasks, quietLabel } from './fieldLabels'
 import type { Salvo } from '../game/sorties'
 import type { FrontierTown } from '../game/frontier'
 import { TYPES } from '../game/content'
@@ -8,12 +9,15 @@ import { type Brush, canvas, oval, rect, stamp } from './art'
 import { person } from './frontierPeople'
 import {strideHeading} from './frontierMotion'
 import { drawKin, kinSize } from './kinFigures'
+import { isUndying, soulLight } from './basinArt'
 import { kinName, kinColor, stationed } from './kinNames'
 import { originalCraft, WORKSHOP_TICKS, workshopYard } from '../game/workshop'
 import { heldByDead } from './lessonTowns'
 import { say } from '../i18n'
 import { soldierDye } from './companyArt'
+import { wound } from './enemyHealth'
 import { playerColor, townSeat } from './playerColors'
+import type { allyOpacity } from './crowdVisibility'
 
 const { round, min, max, sin, cos, PI, abs }=Math, turn=PI*2, sides=[-1,1]
 const ink='#18132c',slate='#42426a',cream='#fff8d9',oak='#873d39',wood='#cc7741',gold='#ffd357'
@@ -583,31 +587,51 @@ export function emberArmor(g:Brush,tick:number){
   star(g,13+(tick%45)*.39,-16,round(2+sin(tick*.16)),mint)
 }
 
-type Label={x:number;y:number;name:string;color:string;priority:number;hp?:number}
+type Label={x:number;y:number;name:string;color:string;priority:number;hp?:number;ambient?:boolean}
 type Box=Vec&{w:number;h:number}
 function badges(g:Brush,labels:Label[],z:number,used:Box[]){
   const k=1/z
   const names=new Set<string>()
-  g.save();g.font='800 14px Barlow,"Microsoft YaHei",sans-serif';g.textAlign='center'
+  const tr=g.getTransform(),reserved=fieldLabels(g)??[],original=originalMasks(g)
+  const font='800 14px Barlow,"Microsoft YaHei",sans-serif'
+  g.save();g.font=font;g.textAlign='center'
   g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#10152a'
-  for(const {x,y,name,color,hp,priority} of labels.sort((a,b)=>b.priority-a.priority)){
+  for(const {x,y,name,color,hp,priority,ambient} of labels.sort((a,b)=>b.priority-a.priority)){
     const width=round(g.measureText(name).width/2)+6
     const block={x,y:y-11*k,w:(width+4)*k,h:12*k}
+    // Project into the same screen space as road, hero and town signs.
+    const cx=(x+tr.e/tr.a)*z,cy=(y+tr.f/tr.d)*z
+    const box={left:cx-width,right:cx+width,top:cy-21,bottom:cy+5}
     const room=z>=.55&&name&&(!names.has(name)||priority>=4)&&
-      !used.some(p=>abs(x-p.x)<block.w+p.w&&abs(block.y-p.y)<block.h+p.h)
+      !used.some(p=>abs(x-p.x)<block.w+p.w&&abs(block.y-p.y)<block.h+p.h)&&(!!original||labelFits(reserved,box))
+    if(room&&!original&&ambient&&hp===undefined){
+      quietLabel(g,box,()=>{
+        g.save()
+        g.font=font;g.textAlign='center';g.textBaseline='alphabetic'
+        g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#10152a'
+        g.strokeText(name,round(cx),round(cy)-6)
+        g.fillStyle=color;g.fillText(name,round(cx),round(cy)-6)
+        g.restore()
+      })
+      names.add(name)
+      continue
+    }
     g.save();g.translate(round(x),round(y));g.scale(k,k)
     if(room){
       used.push(block)
+      reserved.push(box)
       names.add(name)
       g.strokeText(name,0,-6)
       g.fillStyle=color;g.fillText(name,0,-6)
     }
-    if(hp!==undefined){
-      const w=room?width*2:30
+    const track={left:cx-15,right:cx+15,top:cy-1,bottom:cy+5}
+    if(hp!==undefined&&(room||labelFits(reserved,track))){
+      if(!room)reserved.push(track)
+      const w=room?width*2:30,filled=max(1,Math.floor((w-2)*hp))
       rect(g,ink,-w/2,-1,w,6)
       rect(g,'#58223b',1-w/2,0,w-2,4)
-      rect(g,color,1-w/2,0,max(1,(w-2)*hp),4)
-      rect(g,cream+'8a',1-w/2,0,max(1,(w-2)*hp),1)
+      rect(g,color,1-w/2,0,filled,4)
+      rect(g,cream+'8a',1-w/2,0,filled,1)
     }
     g.restore()
   }
@@ -635,7 +659,8 @@ function foreground(g:Brush,h:Vec,x:number,y:number,w:number,height:number,paint
 }
 
 type Figure=Vec&{member:Kin;moving:boolean;attack:boolean;face:number;hp:number;hit:boolean}
-function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boolean,labels:Label[],used:Box[]){
+type Opacity=ReturnType<typeof allyOpacity>
+function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boolean,labels:Label[],used:Box[],crowd?:Opacity,dense=false){
   const {member:k,x,y,moving,attack,hit,hp}=actor
   const kind=k.kind,c=tint(kind),enemy=k.side!==0&&!k.resident
   const seed=k.guard??k.soldier??k.resident?.id??0
@@ -649,8 +674,16 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   const uniform=typeof dye==='number'?playerColor(dye):undefined
   const color=uniform?.base??(enemy?red:k.resident?gold:mint)
   const ground=y*TILT,top=ground-rise
+  g.save()
+  if(crowd&&!enemy)g.globalAlpha*=Math.max(hit?.65:0,crowd(actor,dye,radius,h,rise))
   pool(g,x,ground,radius,ink+'65',radius*.36)
-  ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
+  if(enemy||!dense)ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
+  else if(uniform){
+    // A two-colour foot marker keeps ownership visible without a net
+    // of bright overlapping rings across the commander's weapon.
+    rect(g,ink,x-3,ground+2,7,5)
+    rect(g,color,x-2,ground+3,5,3)
+  }
   if(moving&&!quiet&&!flight)for(let i=0;i<3;i++){
     const q=(a*.26+i*.33)%1
     pool(g,x-21*q*cos(actor.face),ground-17*q*sin(actor.face)-q*7,2+q*3,'#ffe0a875',2)
@@ -660,6 +693,10 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   foreground(g,f.heroes[0],x+struck,top,w,h,b=>{
     drawKin(b,kind,quiet?0:tick,{face:actor.face,seed,quiet,
       moving:!quiet&&moving,wind,attack,veteran:k.veteran,enemy,hit})
+    if(k.side===0&&k.soldier!==undefined&&isUndying(f,0,k.soldier)){
+      b.translate(round(10-w*.28),round(10-h*.64))
+      soulLight(b,quiet?4:Math.floor(tick/6)%8)
+    }
   })
   if(hit&&!quiet)star(g,x+cos(a)*w*.26,top-h*.53,5,gold)
   if((k.shield??0)>f.tick||(k.ward??0)>f.tick){
@@ -690,13 +727,16 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
     const army=f.basin!.journey!.banners
     const role=k.resident?say('Town guard','城镇守卫'):unit&&age<204?
       stationed(unit.group??0,!army?.all&&army?.detached.includes(k.soldier!)):''
-    if(focus||hp<.9||k.resident)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
+    const injured=wound(hp,1)
+    if(focus||injured!==undefined||k.resident)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
       name:k.officer??(role?kinName(k.kind)+' · '+role:focus?kinName(k.kind):''),
-      color:uniform?.ink??(enemy?red:k.veteran||k.resident?gold:c),hp:enemy||hp<.9?hp:undefined})
+      color:uniform?.ink??(enemy?red:k.veteran||k.resident?gold:c),hp:injured,
+      ambient:age>=204&&!k.cast&&!k.officer})
   }
+  g.restore()
 }
 
-export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean){
+export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean,crowd?:Opacity){
   const b=f.basin,j=b?.journey,v=j?.diaspora,l=b?.frontier
   if(!b||!v||!j||!l)return
   const tr=g.getTransform()
@@ -714,15 +754,17 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     foreground(g,h,p.x,y,160,88,d=>workshop(d,q,t,f.tick,quiet||unsafe?0:a+q.town,unsafe))
     used.push({x:p.x,y:y-24,w:32,h:30})
     if(z>.55&&dist2(t,h)<337**2&&!t.danger){
-      const name=q.established?kinName(q.unit)+say(' workshop','工坊'):
+      const name=f.basin!.journey!.opening&&!v.observed?.includes(q.unit)?say('Workshop','工坊'):
+        q.established?kinName(q.unit)+say(' workshop','工坊'):
         (unsafe?say('Blocked · ','暂停 · '):say('Building · ','建造中 · '))+kinName(q.unit)
-      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs||t.owner===1?red:gold})
+      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs||t.owner===1?red:gold,
+        ambient:!!q.established&&f.tick-q.established>=240})
     }
   }
   for(const q of v.salvos){
     if(visible(q,274)||visible(q.to,274))salvo(g,q,f.tick,a)
   }
-  workshopUnits(g,f,tick,quiet,visible,z,labels,used)
+  workshopUnits(g,f,tick,quiet,visible,z,labels,used,crowd)
   badges(g,labels,z,used)
   g.restore()
 }
@@ -730,9 +772,24 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
 // The squad camera uses the very same living specialist, including recruits
 // at local workshops and guard posts, without the main view's nameplates.
 export function workshopUnits(g:Brush,f:Frame,tick:number,quiet:boolean,visible:(p:Vec)=>boolean,
-  z=0,labels:Label[]=[],used:Box[]=[]){
+  z=0,labels:Label[]=[],used:Box[]=[],crowd?:Opacity){
   const b=f.basin!,j=b.journey!,v=j.diaspora!,actors:Figure[]=[]
   const ships=j.harvest?.machines
+  // Neutral patrols use the army's actual portraits but have no health bar
+  // or target marker. Keep labels in the shared collision pass.
+  for(const p of v.patrols??[]){
+    if(!visible(p))continue
+    const {w,h}=kinSize[p.role],top=p.y*TILT-(p.role==='skyaxe'||p.role==='ironwing'?18:0)
+    pool(g,p.x,p.y*TILT,w*.25,ink+'65',w*.09)
+    ring(g,p.x,p.y*TILT,w*.27,gold+'bc',1.6,w*.11)
+    foreground(g,f.heroes[0],p.x,top,w,h,d=>drawKin(d,p.role,quiet?0:tick,{face:p.face,quiet,moving:!quiet}))
+    if(z>.4){
+      const known=v.observed?.includes(p.role)
+      used.push({x:p.x,y:top-h*.5,w:w*.36,h:h*.45})
+      labels.push({x:p.x,y:top-h-4,priority:known?1:3,ambient:!!known,color:gold,
+        name:known?kinName(p.role)+say(' · Patrol',' · 巡逻'):say('Patrol · Approach','巡逻专兵 · 靠近观察')})
+    }
+  }
   for(const k of v.members){
     if(k.guard!==undefined||k.resident){
       const m=k.resident??b.creatures.find(p=>p.id===k.guard)
@@ -747,5 +804,5 @@ export function workshopUnits(g:Brush,f:Frame,tick:number,quiet:boolean,visible:
       actors.push({x:u.x,y:u.y,member:k,moving:u.moving,attack:u.swing>0,face:u.dir,hp:u.hp/TYPES[u.kind].hp,hit:u.hurt>.07})
     }
   }
-  for(const actor of actors.sort((a,b)=>a.y-b.y))drawTroop(g,actor,f,z,tick,quiet,labels,used)
+  for(const actor of actors.sort((a,b)=>a.y-b.y))drawTroop(g,actor,f,z,tick,quiet,labels,used,crowd,actors.length>=8)
 }

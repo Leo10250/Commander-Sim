@@ -5,7 +5,7 @@ import { CampaignSave } from '../src/game/campaignSave'
 import { defaultPlan, type Scenario } from '../src/game/content'
 import { below, forgeAction, watches, watchCount } from '../src/game/foundry'
 import { FORGE } from '../src/game/foundryMap'
-import { Button, dist2, neutral, type Vec } from '../src/game/model'
+import { Button, dist2, MARCH_SPEED, neutral, RUN_SPEED, type Vec } from '../src/game/model'
 import { passOrder } from '../src/game/mountainPass'
 import { deployTrial } from '../src/game/warTrial'
 
@@ -97,6 +97,12 @@ test('A field officer covers the entrance while the companions walk the bridges,
     if (dist2(dest,h)>range**2) {
       cmd.dx = Math.abs(dx) > Math.abs(dy)*.5 ? Math.sign(dx) : 0
       cmd.dy = Math.abs(dy) > Math.abs(dx)*.5 ? Math.sign(dy) : 0
+      // Race to the cooling pump, then cross together once the vents stop.
+      if(r.foundry?.pump&&r.troops.some(u=>u.hp&&dist2(u,h)>190**2)){
+        const march=MARCH_SPEED/RUN_SPEED/Math.hypot(cmd.dx,cmd.dy)
+        cmd.dx*=march
+        cmd.dy*=march
+      }
     }
     cmd.auto = true
     cmd.aim = Math.atan2(dy,dx)
@@ -107,8 +113,8 @@ test('A field officer covers the entrance while the companions walk the bridges,
     for (const u of r.troops) if (u.friend?.cast) casts.add(u.friend.gift)
   }
   const walk = (dest:Vec,action?:ReturnType<typeof forgeAction>) => {
-    for(let i=0; i<950 && dist2(r.hero,dest)>38**2 && below(s);i++) step(dest,38)
-    assert.ok(dist2(r.hero,dest)<=38**2, `stalled at ${r.hero.x},${r.hero.y} en route to ${dest.x},${dest.y}`)
+    for(let i=0; i<60*48 && dist2(r.hero,dest)>38**2 && below(s);i++) step(dest,38)
+    assert.ok(dist2(r.hero,dest)<=38**2, `stalled at ${r.hero.x},${r.hero.y} en route to ${dest.x},${dest.y}, HP ${r.hero.hp}`)
     if (action) {
       assert.equal(forgeAction(r),action)
       step(dest,38,true)

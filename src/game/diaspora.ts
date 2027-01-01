@@ -9,7 +9,8 @@ import { wildPlaces } from './wilderness'
 import { Sorties, type Salvo } from './sorties'
 import { volunteer, joinCompany } from './frontierRule'
 import { needs } from './wealth'
-import { hireTarget, invention, localCraft, originalCraft, receivingSquad, trainingOptions, trainingTarget, WORKSHOP_TICKS, workshopYard } from './workshop'
+import { hireTarget, invention, localCraft, originalCraft, patrolAt, patrolPosts, receivingSquad, trainingOptions,
+  trainingTarget, WORKSHOP_TICKS, workshopYard, type Patrol } from './workshop'
 import type { HireIssue } from './roadRecord'
 import type { ArmyTrial } from './warTrial'
 export { invention } from './workshop'
@@ -37,6 +38,7 @@ export type Kin={
 }
 export type DiasporaView={
   houses:Workshop[]; members:Kin[]; salvos:Salvo[]
+  observed?:Hybrid[];patrols?:Patrol[]
   last?:{what:'arrived'|'trained'|'mastered'|'called'|'discovered'|'ember'|'full'|'revived'|'chorus'|'march'|'rally';at:number;town:number;kind?:Hybrid;name?:string}
   armored?:number; discovered:boolean; chorus?:number; united?:number; links:number; nearby?:number
 }
@@ -53,6 +55,7 @@ export class Diaspora {
   private posts=new Map<number,Kin>()
   private responses?:Partial<Record<Side,HornResponse>>
   private nearbyKinds?:Set<Hybrid>
+  private otherObserved?:Hybrid[]
   constructor(private b:Basin){this.sorties=new Sorties(b,this)}
   private get towns(){return this.b.frontier!.towns}
   private get now(){return this.b.game.tick}
@@ -63,6 +66,68 @@ export class Diaspora {
   }
   house(id:number){return this.view.houses.find(q=>q.town===id)}
   private local(p:Vec,r=432){return this.hero.hp && !this.hero.back && dist2(p,this.hero)<r*r}
+  // A co-ruler shares discoveries. Independent rulers share the physical
+  // workshop and its veterans, never the right to order a new specialty.
+  observed(id=this.b.game.seatId){
+    return this.b.realms&&id?(this.otherObserved??=[]):(this.view.observed??=[])
+  }
+  private learned(t:FrontierTown,role:Hybrid){
+    return !this.j.opening||t.owner!==0||this.observed(this.b.realms?.owner(t)).includes(role)
+  }
+  // Old saves have no observation list. Only recover actual service and
+  // training records, not every default recipe on an unstaffed plot.
+  restoreSightings(){
+    if(!this.j.opening||this.view.observed||this.otherObserved)return
+    for(const q of this.view.houses){
+      const t=this.towns[q.town]
+      if(t.owner!==0)continue
+      const known=this.observed(this.b.realms?.owner(t))
+      const history=Object.keys(q.mastery??{}) as Hybrid[]
+      for(const role of [q.unit,...q.taught??[],...history]){
+        if((!q.idle||this.lessons(q,role)>0)&&!known.includes(role))known.push(role)
+      }
+    }
+    for(const k of this.view.members){
+      if(k.side!==0||k.soldier===undefined)continue
+      const u=this.b.units(0)[k.soldier]
+      if(!u?.hp||u.serial!==k.serial)continue
+      const known=this.observed(u.captain??0)
+      if(!known.includes(k.kind))known.push(k.kind)
+    }
+  }
+  private patrols(){
+    const b=this.b,j=this.j,patrols:Patrol[]=[]
+    for(const post of patrolPosts(j.wealth.riches.fields,j.unliving.view.bells)){
+      const p=patrolAt(post,this.now)
+      if(!b.survey[0].live(p))continue
+      // A real garrison, expedition or company takes precedence when present.
+      if(this.view.members.some(k=>{
+        if(k.kind!==p.role)return false
+        const u=this.body(k)
+        return u&&dist2(u,p)<275**2
+      }))continue
+      ground(b,p)
+      if(b.survey[0].live(p))patrols.push(p)
+    }
+    return patrols
+  }
+  private observe(){
+    const b=this.b,j=this.j,known=this.observed()
+    if(known.length===Object.keys(arms).length||j.pass?.expedition)return
+    const other=b.realms?undefined:b.game.partner
+    const see=(kind:Hybrid,p:Vec)=>{
+      if(known.includes(kind)||!b.survey[0].live(p))return
+      if(!this.local(p)&&!(other?.hp&&!other.back&&dist2(other,p)<432**2))return
+      known.push(kind)
+      j.report({kind:'sighting',role:kind})
+    }
+    for(const k of this.view.members){
+      if(known.includes(k.kind))continue
+      const p=this.body(k)
+      if(p)see(k.kind,p)
+    }
+    for(const p of this.patrols())see(p.role,p)
+  }
   private note(what:NonNullable<DiasporaView['last']>['what'],town:number,kind?:Hybrid){
     this.view.last={what,town,kind,at:this.now}
   }
@@ -101,6 +166,7 @@ export class Diaspora {
       q.idle=true
     }
     q.established ||= this.now||1
+    if(!this.learned(t,q.unit))q.idle=true
     q.known=this.view.discovered=true
     return q
   }
@@ -190,6 +256,7 @@ export class Diaspora {
     if(this.member(u)||t.owner!==u.side||this.owner(t)!==u.side)return
     // Automatic levies and deliberate hires use the very same selection.
     const design=kind??q.unit
+    if(!this.learned(t,design))return
     const resident=this.view.members.find(k=>k.town===t.id&&k.resident?.hp&&k.kind===design)
     const charged=!resident&&!kind&&q.made>=2
     if(charged&&!this.j.nations?.outfit(t.id,design))return
@@ -243,7 +310,7 @@ export class Diaspora {
     if(t.owner===-1||this.owner(t)!==t.owner)return
     if(!t.owner && this.b.realms && !this.b.realms.held(t))return
     const q=this.house(t.id)
-    if(!q?.established||q.made>=2&&!this.j.nations?.canOutfit(t.id,q.unit))return
+    if(!q?.established||!this.learned(t,q.unit)||q.made>=2&&!this.j.nations?.canOutfit(t.id,q.unit))return
     const u=volunteer(this.b,t,t.owner)
     if(!u)return
     if(manual&&!u.side&&this.b.game.partner)u.captain=this.b.game.seatId
@@ -390,7 +457,7 @@ export class Diaspora {
     if(t.owner===0&&j.opening||!q.established||this.now<q.next)return
     const stationed=this.view.members.filter(k=>k.town===q.town&&k.kind===q.unit&&k.march===undefined)
     if(t.owner!==-1){
-      if(stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
+      if(!(t.owner===1 && j.conquest?.rival) && stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
     }else if(t.site>=0&&t.owner===-1&&!t.orcs&&!q.made){
       this.patrol(q,t)
     }else if(t.owner===-1 && (t.orcs||t.culture==='raider') && q.made<3 &&
@@ -466,11 +533,13 @@ export class Diaspora {
     if(train){
       const role=trainingOptions(t,q).find(k=>trainingTarget(q,k)===target)
       if(!role)return changed('training')
+      if(!this.learned(t,role))return changed('unseen')
       const previous=q.unit
       this.selectTraining(q,role)
       j.report({kind:'lesson',step:'switched',town:t.id,role,previous,craft:this.training(q,role)})
       return
     }
+    if(!this.learned(t,q.unit))return changed('unseen')
     if(!h.hp||h.back)return j.report({kind:'changed',issue:'wounded'})
     if(h.slot!==-1||j.harvest.flight!==undefined||j.dragon.mounted||j.walking.aboard)
       return j.report({kind:'changed',issue:'foot'})
@@ -481,7 +550,7 @@ export class Diaspora {
       if(!recruit){
         this.note('full',t.id,q.unit)
         if(b.realms)return changed(b.realms.canRecruit?'space':'company')
-        if(b.game.army.count(h)>=b.fieldLimit(0))return changed('company')
+        if(!this.j.unliving.vacancies())return changed('company')
         if(b.teams[0].muster!.entered>=rosterLimit(b.teams[0].era,b.teams[0].muster)){
           if(!b.game.army.reserves[0])return changed('reserves')
           if(!b.teams[0].muster!.eligible)return changed('recover')
@@ -505,12 +574,13 @@ export class Diaspora {
   }
   snapshot():DiasporaView{
     const v=this.view,game=this.b.game
-    if(!game.partner)return v
+    const discoveries=this.j.opening?{observed:this.observed(),patrols:this.patrols()}:undefined
+    if(!game.partner)return discoveries?{...v,...discoveries}:v
     // Both screens draw all troops and salvos. Only the viewing captain's
     // company can answer their horn, including in a shared kingdom.
     const own=this.responses?.[game.seatId]
     const nearby=this.nearby(this.nearbyKinds??=new Set<Hybrid>())
-    return {...v,nearby,links:own?.links??0,chorus:own?.chorus,united:own?.united,
+    return {...v,...discoveries,nearby,links:own?.links??0,chorus:own?.chorus,united:own?.united,
       last:v.last?.what==='chorus'?own?.last:v.last}
   }
   horn(){
@@ -550,7 +620,7 @@ export class Diaspora {
     const groups=new Map<import('./content').Dispatch,Kin[]>(),roster=this.b.units(0)
     for(const k of this.view.members){
       if(k.side!==0||k.soldier===undefined)continue
-      const u=roster[k.soldier],order=(this.b.realms?.teamFor(u) ?? this.b.teams[0]).squads[u.group-1]
+      const u=roster[k.soldier],order=this.b.squadsFor(u)[u.group-1]
       if(!order||order.scout||order.mission==='return'||!this.body(k)||u.captive||u.recovering||u.duty)continue
       const company=groups.get(order)??[]
       company.push(k)
@@ -588,7 +658,11 @@ export class Diaspora {
     const v=this.view
     if(v.salvos.length)v.salvos=v.salvos.filter(c=>this.now<c.at+c.wind+c.live)
     if(this.now%12===0){
-      if(this.j.opening)for(const t of this.towns)if(t.owner===0)this.open(t)
+      if(this.j.opening){
+        this.observe()
+        if(this.b.realms)this.b.game.asCaptain(1,()=>this.observe())
+        for(const t of this.towns)if(t.owner===0)this.open(t)
+      }
       this.inherit()
       for(const q of v.houses){
         const owner=this.b.realms?.owner(this.towns[q.town])

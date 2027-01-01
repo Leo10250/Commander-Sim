@@ -1,5 +1,6 @@
 import type { Company } from '../game/bannerRules'
 import { FIELD, type Frame, type Vec } from '../game/model'
+import { vigilMarks } from './roadVigilArt'
 
 // Use the displayed feet on every render, including between simulation
 // updates. A town may send another party before the first one arrives.
@@ -15,6 +16,7 @@ export function companyCenter(units:(Vec&{hp:number})[],c:Company){
 // The overview and the minimap use the same route symbols. Draw before
 // the player's pin so a departing group never hides the hero.
 export function reinforcementMarks(g:CanvasRenderingContext2D,f:Frame,w:number,h:number){
+  vigilMarks(g,f,w,h)
   const a=f.basin?.journey?.banners
   if(!a?.mode||!a.support||f.outcome!==null)return
   g.save()

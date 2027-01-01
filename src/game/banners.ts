@@ -1,4 +1,10 @@
 import type { Infantry } from './army'
+import { orderCaptainRaid, recallCaptainRaid } from './captainRaid'
+import { orderSiege } from './captainSiege'
+import { orderOffensive, recallOffensive } from './offensive'
+import { orderTide, regroupAtFlag } from './tide'
+import { orderInitiative, recallRelief } from './initiative'
+import { RELIEF_RESERVE } from './initiativeTypes'
 import type { Basin } from './basin'
 import type { BannerOrder, BannerPost, BannersView } from './bannerRules'
 import type { Companion } from './fellowship'
@@ -9,13 +15,13 @@ import { CAMPS, FIELD, dist2, type Side, type Vec } from './model'
 import { TownDrill } from './townDrill'
 import { FieldTactics } from './fieldTactics'
 import { sendFieldOrder, temporaryGoal } from './fieldCommand'
-import { advanceColumns, advanceSupport, dispatchPatrol, sendCompany, supplyBlocked } from './armySupport'
+import { advanceColumns, advanceSupport, dispatchPatrol, dropSupport, sendCompany, supplyBlocked } from './armySupport'
 import { hasAlarm } from './kingdom'
 import { invading } from './rivalCampaign'
 import { center, disband, membersOf } from './squads'
 import { countGuard, townPost, watchRadius } from './townDefense'
 import { rivalInRange } from './kingdomCombat'
-import { besideRider } from './mountedOrders'
+import { besideRider, summonSlot } from './mountedOrders'
 
 // The soldier keeps a posting even while serving a field order. The posting
 // belongs to this person, never the next recruit issued the same roster slot.
@@ -53,13 +59,31 @@ export class KingdomBanners implements BannersView {
   rally?:Vec
   private otherAll=false
   private otherRally?:Vec
+  // Shared towns train both armies. Each ruler has a different roster,
+  // assembly clock, route, and destination, even at the very same gate.
+  private personal?:BannersView
+  private otherPersonal?:BannersView
+  private otherSupport?:BannersView['support']
+  private otherSupply?:import('./armySupport').SupportState
+  private otherResting?:Record<number,boolean>
+  private otherAssembling?:Record<number,number>
   private summonsHome?:Partial<Record<Side,true>>
   swapOrders(){
-    const {all,rally}=this
+    const {all,rally,personal,support,supply,resting,assembling}=this
     this.all=this.otherAll
     this.rally=this.otherRally
+    this.personal=this.otherPersonal
+    this.support=this.otherSupport
+    this.supply=this.otherSupply
+    this.resting=this.otherResting
+    this.assembling=this.otherAssembling
     this.otherAll=all
     this.otherRally=rally
+    this.otherPersonal=personal
+    this.otherSupport=support
+    this.otherSupply=supply
+    this.otherResting=resting
+    this.otherAssembling=assembling
   }
   private flagFor(u:Infantry){return this.mine(u)?this.rally:this.otherRally}
   private mine(u:Infantry){return !this.b.game.partner || u.captain===this.b.game.seatId}
@@ -87,6 +111,7 @@ export class KingdomBanners implements BannersView {
   private previous=new Map<number,number>()
   readonly drill:TownDrill
   private hundred=false
+  private guestHundred?:boolean
   constructor(private b:Basin){
     this.drill=new TownDrill(b)
     this.tactics=new FieldTactics(b)
@@ -96,7 +121,7 @@ export class KingdomBanners implements BannersView {
     const dead=this.b.journey!.unliving
     if(!dead.view.allies.length)return view
     const h=this.b.game.heroes[0],home=this.summonPost()
-    let count=0,marching=0,deployed=0
+    let count=0,marching=0,deployed=0,following=0
     for(const m of dead.view.allies)if(dead.mobile(m)){
       count++
       const cmd=m.undead.command
@@ -105,8 +130,9 @@ export class KingdomBanners implements BannersView {
         continue
       }
       const goal=home??(cmd?h:this.rally??h)
-      if(m.undead.role==='dragon'?dist2(m,goal)>watchRadius**2:
-          !besideRider(m,goal,this.b.freeze,watchRadius,this.b.journey?.walking?.breaches))marching++
+      const reach=goal===h?Math.max(watchRadius,summonSlot(following++).radius+24):watchRadius
+      if(m.undead.role==='dragon'?dist2(m,goal)>reach**2:
+          !besideRider(m,goal,this.b.freeze,reach,this.b.journey?.walking?.breaches))marching++
     }
     if(count){
       view.summons={count,home:!!home,returning:home?marching:0}
@@ -124,56 +150,89 @@ export class KingdomBanners implements BannersView {
   // town is held. Bound callers and a partner's dead stay out of it.
   private get canCommand(){return this.posts.length>0||this.b.journey!.unliving.hasMobile}
 
+  // A view read (including the guest's network snapshot) must never
+  // advance an assembly timer, release a patrol or change an order.
+  get commandPosts(){return this.b.game.partner?(this.personal??this.personalView()).posts:this.posts}
+  // A shared clinic still packs just one set of dressings per cooldown.
+  get sharedPacking(){return this.b.realms?undefined:this.otherSupply?.packed}
+
   get view():BannersView|undefined{
     if(!this.canCommand)return
     const {posts,detached,party,assigned,available,marching,joined,active,all,rally,note,mode,support}=this
-    if(this.b.game.partner){
-      // The buildings and training clock are national. Only offer the troops
-      // this captain can actually call, release, or order into the field.
-      const units=this.b.units(0), own=(i:number)=>this.mine(units[i])
-      const view=empty()
-      view.posts=posts.filter(p=>!this.b.realms || this.held(p.town)).map(p=>{
-        const slots=p.slots.filter(own)
-        const home=p.town<0 ? CAMPS[0] : this.b.frontier!.towns[p.town]
-        const local:BannerPost={...p,slots,stationed:0,marching:0,joined:0,deployed:0,center:xy(home),returning:undefined,atFlag:0}
-        let x=0,y=0
-        for(const i of slots){
-          const u=units[i],a=this.postings.get(u)!
-          if(!a.called){
-            local.stationed++
-            countGuard(this.b,local,u,home)
-          }
-          else if(a.delivered)local.joined++
-          else {local.marching++;x+=u.x;y+=u.y}
-        }
-        if(local.marching)local.center={x:x/local.marching,y:y/local.marching}
-        if(local.returning){
-          local.returning.x/=local.returning.count
-          local.returning.y/=local.returning.count
-        }
-        view.joined+=local.joined
-        view.marching+=local.marching
-        return local
-      })
-      for(const u of units)if(u.hp && this.mine(u)){
-        const post=this.postings.get(u)
-        const local=post && view.posts.find(p=>p.town===post.town)
-        if(local?.slots.includes(u.slot))continue
-        if(!post&&!this.busy(u))view.party++
-        else {
-          view.assigned++
-          if(local&&post?.called){local.deployed=(local.deployed??0)+1;view.active=true}
-        }
-      }
-      const spare=this.spares().length
-      for(const p of view.posts){
-        this.setWatch(p,spare)
-        view.available+=p.stationed-p.guards
-      }
-      view.active ||= view.marching+view.joined>0
-      return this.withSummons({...view,all,rally,note,detached:detached.filter(own),homeSlots:this.homeSlots.filter(own)})
-    }
+    if(this.b.game.partner)return this.withSummons({...(this.personal??this.personalView()),all,rally,support,
+      note:note&&(!this.b.realms||this.held(note.town))?note:undefined})
     return this.withSummons({posts,detached,homeSlots:this.homeSlots,party,assigned,available,marching,joined,active,all,rally,note,mode:posts.length?mode:undefined,support})
+  }
+
+  // Legacy expedition saves have no per-seat snapshots. Project their
+  // current postings immediately, even before the first simulation tick.
+  private personalView(alarms?:Set<number>){
+    // The buildings and training clock are national. Only offer the troops
+    // this captain can actually call, release, or order into the field.
+    const units=this.b.units(0), own=(i:number)=>this.mine(units[i])
+    const view=empty(),destination=this.rally??this.b.game.heroes[0]
+    let assembled=0
+    view.posts=this.posts.filter(p=>!this.b.realms || this.held(p.town)).map(p=>{
+      const slots=p.slots.filter(own)
+      const home=p.town<0 ? CAMPS[0] : this.b.frontier!.towns[p.town]
+      const local:BannerPost={...p,slots,stationed:0,marching:0,joined:0,deployed:0,center:xy(home),returning:undefined,atFlag:0}
+      let x=0,y=0,arrived=0
+      for(const i of slots){
+        const u=units[i],a=this.postings.get(u)!
+        if(!a.called){
+          local.stationed++
+          countGuard(this.b,local,u,home)
+        }
+        else if(a.delivered)local.joined++
+        else {local.marching++;x+=u.x;y+=u.y}
+        if(a.called&&dist2(u,destination)<260**2)arrived++
+      }
+      if(local.marching)local.center={x:x/local.marching,y:y/local.marching}
+      if(local.returning){
+        local.returning.x/=local.returning.count
+        local.returning.y/=local.returning.count
+      }
+      view.joined+=local.joined
+      view.marching+=local.marching
+      assembled+=arrived
+      if(alarms)this.trackArrival(local,arrived)
+      return local
+    })
+    for(const u of units)if(u.hp && this.mine(u)){
+      const post=this.postings.get(u)
+      const local=post && view.posts.find(p=>p.town===post.town)
+      if(local?.slots.includes(u.slot))continue
+      if(!post&&!this.busy(u)){
+        view.party++
+        if(dist2(u,destination)<260**2)assembled++
+      }
+      else {
+        view.assigned++
+        if(local&&!this.unavailableForDuty(u)&&(post?.called||u.group)){
+          local.deployed=(local.deployed??0)+1
+          if(post?.called)view.active=true
+        }
+      }
+    }
+    const spare=view.posts.length?this.spares().length:0
+    for(const p of view.posts){
+      this.setWatch(p,spare)
+      if(p.town>=0){
+        if(alarms)this.prepare(p,alarms.has(p.town))
+        else p.resting=this.resting?.[p.town]??true
+      }
+      view.available+=p.stationed-p.guards
+    }
+    view.active ||= view.marching+view.joined>0
+    view.detached=this.detached.filter(own)
+    view.homeSlots=this.homeSlots.filter(own)
+    if(!alarms)return view
+    this.personal=view
+    if(this.b.realms)this.trackArmy(assembled,view.active)
+    if(!view.posts.length)this.all=false
+    if(!view.active&&this.rally&&!view.posts.some(p=>p.resting===false)&&!this.b.journey!.unliving.hasMobile)
+      this.rally=undefined
+    return view
   }
 
   private get defended(){
@@ -189,8 +248,10 @@ export class KingdomBanners implements BannersView {
     if(this.policy==='auto')return this.defended?'lead':'party'
     return this.policy??(this.active?'lead':'party')
   }
+  get standingOrders(){return !!this.mode||!!this.b.game.partner}
 
   reinforcing(town:number){
+    if(this.b.game.partner)return !this.all&&town>=0&&this.resting?.[town]===false&&this.held(town)
     return this.mode==='lead'?this.resting?.[town]!==true:
       this.mode==='party'&&this.resting?.[town]===false
   }
@@ -222,6 +283,25 @@ export class KingdomBanners implements BannersView {
     if(kind!=='lost')this.b.journey!.report({kind:'muster',state:kind,town,count,
       captain:this.captains.get(town)?.name,flag:!!this.rally})
   }
+  private trackArmy(assembled:number,active:boolean){
+    const guest=this.b.realms&&this.b.game.seatId===1
+    if(!active||assembled<100||(guest?this.guestHundred:this.hundred))return
+    if(guest)this.guestHundred=true
+    else this.hundred=true
+    this.announce('army',-1,assembled)
+  }
+  // Each player may rally the same town's troops separately. Reserve
+  // key -1 for the host camp and -2 for the guest camp.
+  private arrivalKey(town:number){return this.b.game.seatId?-3-town:town}
+  private trackArrival(p:BannerPost,arrived:number){
+    const n=p.marching+p.joined
+    if(this.mode||!n)return
+    const key=this.arrivalKey(p.town),old=this.previous.get(key)??0,threshold=Math.ceil(n*.75)
+    // Supply columns send their own delivery report, with cargo and losses.
+    if(arrived>=threshold&&old<threshold&&!this.support?.columns.some(c=>c.town===p.town))
+      this.announce('arrived',p.town,arrived)
+    this.previous.set(key,Math.max(arrived,old))
+  }
 
   trained(town:number,count:number){
     if(!count||this.mode)return
@@ -236,6 +316,8 @@ export class KingdomBanners implements BannersView {
   target(u:Infantry){
     if(u.side||u.group||u.duty||u.recovering)return
     if(this.tactics.directive(u))return this.tactics.target(u)
+    const v=this.b.journey?.pass?.vigil
+    if(v?.meeting&&v.phase==='offer'&&u.slot===v.slot&&u.serial===v.serial)return v.meeting
     const p=this.postings.get(u)
     if(p?.serial===u.serial)return p.target
   }
@@ -426,9 +508,15 @@ export class KingdomBanners implements BannersView {
 
   // A clock belongs to a post, not a particular recruit. A second recruit
   // can complete a column earlier. Danger resets the assembly clock.
+  private readyAtHome(p:BannerPost){
+    const a=this.b.journey?.conquest?.rival?.initiative
+    return a&&p.captainSlot!==undefined&&this.mine(this.b.units(0)[p.captainSlot])&&a.orders[p.town]!=='hold'&&
+      !a.active.some(r=>!r.side&&r.home===p.town)?RELIEF_RESERVE:0
+  }
   private prepare(p:BannerPost,alarm:boolean){
-    const id=p.town,free=p.stationed-p.guards
-    p.resting=this.resting?.[id]
+    p.reliefReserve=Math.min(p.stationed-p.guards,this.readyAtHome(p))
+    const id=p.town,free=p.stationed-p.guards-p.reliefReserve
+    p.resting=this.resting?.[id]??(this.b.game.partner?true:undefined)
     if(this.threatened(id,alarm))p.reason='danger'
     else if(this.reinforcing(id)&&supplyBlocked(this,id))p.reason='blocked'
     else if(this.b.journey?.pass?.staging&&id===1)p.reason='orders'
@@ -437,7 +525,8 @@ export class KingdomBanners implements BannersView {
       if(!this.rally&&(!h.hp||h.order!=='follow'))p.reason='orders'
       else{
         const now=this.b.game.tick,duration=free>1?12:18
-        const cleared=this.posts.find(post=>post.town===id)?.reason==='blocked'
+        const old=this.b.game.partner?this.personal?.posts:this.posts
+        const cleared=old?.find(post=>post.town===id)?.reason==='blocked'
         const timers=this.assembling??={}
         const start=timers[id]??=cleared?now-(duration-2)*60:now
         p.reason='gathering'
@@ -455,20 +544,22 @@ export class KingdomBanners implements BannersView {
     let watch=p.guards-Number(captain!==undefined&&this.homeSlots.includes(captain))
     for(const slot of p.slots){
       const u=units[slot],a=this.postings.get(u)!
-      if(slot===p.captainSlot||a.called||this.busy(u)||this.tactics.directive(u))continue
+      if(!this.mine(u)||slot===p.captainSlot||a.called||this.busy(u)||this.tactics.directive(u))continue
       if(watch>0){watch--;continue}
       slots.push(slot)
     }
     return slots
   }
   reserves(){
-    return this.posts.filter(p=>!p.resting&&p.reason!=='danger'&&!supplyBlocked(this,p.town))
+    // The co-op toggle is only for routine reinforcements. A deliberate
+    // emergency call can still borrow one's own surplus from a quiet town.
+    return this.commandPosts.filter(p=>(!p.resting||this.b.game.partner)&&p.reason!=='danger'&&!supplyBlocked(this,p.town))
       .flatMap(p=>this.surplus(p))
   }
   mobilize(units:Infantry[]){
     for(const u of units){
       const a=this.postings.get(u)
-      if(!a||a.serial!==u.serial)continue
+      if(!a||a.serial!==u.serial||!this.mine(u))continue
       a.called=true
       a.delivered=false
       delete a.staging
@@ -485,17 +576,24 @@ export class KingdomBanners implements BannersView {
   // A temporary objective masks each soldier's stance while u.group is
   // active. Keep the original assignment across a second emergency too.
   borrow(u:Infantry){
-    const prior=this.b.teams[0].squads[u.group-1]
+    const prior=this.b.squadsFor(u)[u.group-1]
     const saved=this.interrupted??=new WeakMap()
     if(prior&&temporaryGoal(prior)&&saved.get(u)?.serial===u.serial)return
     const guard=prior?.mission==='guard'&&!temporaryGoal(prior)&&prior.roadPatrol===undefined?prior:undefined
     saved.set(u,{serial:u.serial,called:this.postings.get(u)?.called,guard})
   }
+  // A search or pursuit can finish on the world tick. Match the dispatch
+  // itself; both rulers can be fighting under their first banner at once.
+  finishOrder(q:Dispatch){
+    const b=this.b
+    if(b.game.partnerSquads?.includes(q))b.game.withPartner(()=>this.resumeOrder(q))
+    else this.resumeOrder(q)
+  }
   resumeOrder(q:Dispatch){
     const b=this.b,squads=b.teams[0].squads,id=squads.indexOf(q)+1
     if(!id)return
     const returning=new Set<Dispatch>()
-    const group=b.units(0).filter(u=>u.group===id&&u.hp)
+    const group=b.units(0).filter(u=>u.group===id&&u.hp&&this.mine(u))
     disband(b,0,id)
     for(const u of group){
       const prior=this.interrupted?.get(u),a=this.postings.get(u)
@@ -545,9 +643,9 @@ export class KingdomBanners implements BannersView {
 
   // Automatic arrivals must not reissue Follow or recall a detachment.
   // Only change the postings of the actual soldiers leaving the gate.
-  private depart(p:BannerPost){
+  private depart(p:BannerPost,automatic=false){
     if(!this.reinforcing(p.town)||p.reason==='danger'||supplyBlocked(this,p.town))return false
-    const slots=this.surplus(p)
+    const slots=this.surplus(p).slice(automatic?this.readyAtHome(p):0)
     if(!slots.length)return false
     this.mobilize(slots.map(i=>this.b.units(0)[i]))
     if(this.assembling)delete this.assembling[p.town]
@@ -559,17 +657,43 @@ export class KingdomBanners implements BannersView {
   // on the explicit all-in order. Neither order creates or teleports a body.
   order(order:BannerOrder){
     this.refresh()
-    if(!this.canCommand)return false
+    if(!this.commandPosts.length&&!this.b.journey!.unliving.hasMobile)return false
     const {action}=order
+    if(action==='offensive')return orderOffensive(this.b,order)
+    if(action==='tide')return order.regroup?regroupAtFlag(this.b,order.town):orderTide(this.b,order.town)
+    if(action==='stance'||action==='recallRelief')return orderInitiative(this.b,order)
+    if(action==='siege'||action==='recallSiege'||action==='recallGuard'){
+      const accepted=orderSiege(this.b,order)
+      if(accepted)this.refresh()
+      return accepted
+    }
+    if(action==='raid'||action==='recallRaid'){
+      const accepted=action==='raid'?orderCaptainRaid(this.b,order.wagon,order.standing,order.bend):recallCaptainRaid(this.b)
+      if(accepted)this.refresh()
+      return accepted
+    }
     if(action==='captain'){
       if(!this.appoint(order.town,order.slot))return false
+      recallRelief(this.b,order.town)
       this.refresh()
       this.b.journey?.stewardService?.appoint(order.town,order.slot)
       return true
     }
     const town='town' in order?order.town:undefined
-    if(town!==undefined&&!this.held(town))return false
+    if(town!==undefined&&(!this.held(town)||!this.commandPosts.some(p=>p.town===town)))return false
     if(action==='garrison')return this.garrison(order.town,order.count)
+    if(action==='reinforce'){
+      if(!this.b.game.partner||order.town<0||typeof order.enabled!=='boolean')return false
+      if(order.enabled){
+        this.restoreWatch()
+        const local=this.resting??={}
+        local[order.town]=false
+      }else if(this.resting)delete this.resting[order.town]
+      this.refresh()
+      advanceSupport(this.b,this,true)
+      this.refresh()
+      return true
+    }
     if(action==='patrol'){
       if(!this.reinforcing(order.town)||!dispatchPatrol(this.b,this,order.town))return false
       this.refresh()
@@ -596,6 +720,10 @@ export class KingdomBanners implements BannersView {
       else if(this.summonsHome)delete this.summonsHome[seat]
     }
     if(action!=='all')this.restoreWatch()
+    if(this.b.game.partner&&(action==='home'||action==='all')){
+      if(town===undefined)this.resting=undefined
+      else if(this.resting)delete this.resting[town]
+    }
     // Calling the dead before founding must leave future town policy on auto.
     if(this.mode&&this.posts.length){
       if(town!==undefined){
@@ -609,6 +737,13 @@ export class KingdomBanners implements BannersView {
       }
     }
     if(action==='all'){
+      recallOffensive(this.b)
+      orderTide(this.b,-1)
+      recallRelief(this.b)
+      recallCaptainRaid(this.b)
+      orderSiege(this.b,{action:'recallSiege'})
+      const guard=this.b.journey?.conquest?.rival?.siege?.occupation
+      if(guard&&!guard.outcome)orderSiege(this.b,{action:'recallGuard',at:guard.at})
       this.tactics.clear()
       this.b.recall(0)
       this.b.teams[0].pin=null
@@ -641,7 +776,7 @@ export class KingdomBanners implements BannersView {
         u.rotation=undefined
         u.guard=false
       }
-      this.previous.delete(p.town)
+      this.previous.delete(this.arrivalKey(p.town))
     }
     if(action==='home'){
       this.regroup(town,true)
@@ -653,7 +788,7 @@ export class KingdomBanners implements BannersView {
       this.b.game.commandArmy(this.b.game.heroes[0],'follow')
     }
     this.refresh()
-    if(this.mode&&(action==='home'||action==='all')){
+    if((this.mode&&(action==='home'||action==='all'))||(this.b.game.partner&&this.supply)){
       advanceSupport(this.b,this,true)
       this.refresh()
     }
@@ -674,7 +809,7 @@ export class KingdomBanners implements BannersView {
       this.tactics.clear()
       const troops=this.b.units(0)
       const groups=new Set(returning.map(i=>troops[i].group))
-      for(const u of troops)if(u.hp&&!this.posted(u)&&groups.has(u.group))returning.push(u.slot)
+      for(const u of troops)if(u.hp&&this.mine(u)&&!this.posted(u)&&groups.has(u.group))returning.push(u.slot)
     }
     if(returning.length)sendFieldOrder(this.b,0,returning,{mission:'return',site:-1,post:-1,x:0,y:0})
   }
@@ -690,10 +825,19 @@ export class KingdomBanners implements BannersView {
   }
   advance(){
     this.drill.advance()
-    if(this.mode&&this.b.game.tick%60===0)this.releaseRelief()
+    if(this.standingOrders&&this.b.game.tick%60===0){
+      this.releaseRelief()
+      if(this.b.game.partner)this.b.game.withPartner(()=>this.releaseRelief())
+    }
     if (this.b.realms) this.b.game.asCaptain(1, () => this.drill.advance())
     this.refresh()
-    if(!this.mode||(!this.posts.length&&!this.supply))return
+    this.advanceDispatch()
+    if(this.b.game.partner&&(this.otherResting||this.otherSupply))
+      this.b.game.withPartner(()=>this.advanceDispatch())
+  }
+  private advanceDispatch(){
+    if(!this.standingOrders)return
+    if(!this.supply&&(!this.commandPosts.length||this.b.game.partner&&!this.resting))return
     advanceColumns(this.b,this)
     if(this.b.game.tick%60)return
     const wasBlocked=this.support?.blocks.length
@@ -702,13 +846,25 @@ export class KingdomBanners implements BannersView {
     // the road reopens, before any column steps off this second.
     if(wasBlocked||this.support?.blocks.length)this.refresh()
     let sent=false
-    for(const p of this.posts)if(p.departIn===0&&this.depart(p))sent=true
+    for(const p of this.commandPosts)if(p.departIn===0&&this.depart(p,true))sent=true
     if(sent)this.refresh()
+  }
+  // In war a town can pass directly to the other player without ever
+  // disappearing from the combined list. A recapture must start fresh.
+  private releasePosts(){
+    for(const {town} of this.commandPosts)if(!this.held(town)){
+      this.previous.delete(this.arrivalKey(town))
+      if(this.resting)delete this.resting[town]
+      if(this.assembling)delete this.assembling[town]
+      if(this.garrisons)delete this.garrisons[this.key(town)]
+      dropSupport(this.b,this,town)
+    }
   }
   refresh(){
     this.restorePolicy()
     const b=this.b, h=b.game.heroes[0], f=b.frontier!,units=b.units(0)
     const next=empty(),posts=new Map<number,BannerPost>()
+    const alarms=b.game.partner?new Set<number>():undefined
     for(const t of f.towns)if(b.realms ? b.realms.owner(t)!==undefined : this.held(t.id)){
       const record = () => posts.set(t.id,{town:t.id,role:this.drill.role(t),slots:[],stationed:0,guards:0,marching:0,joined:0,
         center:xy(t),drill:this.drill.progress(t),nextBatch:this.drill.batch(t),
@@ -727,6 +883,11 @@ export class KingdomBanners implements BannersView {
       }
       p.captainSlot=c.index
       p.captain=c.name
+    }
+    if(b.game.partner){
+      if(this.personal?.posts.some(p=>!this.held(p.town)))this.releasePosts()
+      if(this.otherPersonal?.posts.some(p=>!posts.has(p.town)||b.realms&&this.held(p.town)))
+        b.game.withPartner(()=>this.releasePosts())
     }
     for(const p of this.posts)if(!posts.has(p.town)){
       this.announced.delete(p.town)
@@ -781,23 +942,32 @@ export class KingdomBanners implements BannersView {
     }
     const spare=b.game.partner||!posts.size?0:this.spares().length
     const gaps=b.journey?.citadel?.view.breaches
-    let flagIndex=0
-    const called=[...posts.values()].reduce((n,p)=>n+p.slots.filter(i=>this.postings.get(units[i])!.called).length,0)
-    const width=Math.ceil(Math.sqrt(called))
+    const flagIndex=[0,0],called=[0,0]
+    for(const p of posts.values())for(const i of p.slots){
+      const u=units[i]
+      if(this.postings.get(u)!.called)called[u.captain??0]++
+    }
+    const widths=called.map(n=>Math.ceil(Math.sqrt(n)))
     for(const p of posts.values()){
       const home=p.center
       const homeCount=p.slots.filter(i=>!this.postings.get(units[i])!.called).length
-      const threat=homeCount?homeAlarm(b,0,home,p.town<0?HOME_RADIUS:360):undefined
+      // The caller can be looking at a different map. Only the defenders'
+      // own vision decides whether their town is safe to send a column.
+      const owner=b.realms?.owner(f.towns[p.town])
+      const check=()=>homeAlarm(b,0,home,p.town<0?HOME_RADIUS:360)
+      const threat=!homeCount?undefined:owner===undefined?check():b.game.asCaptain(owner,check)
       const alarm=homeCount&&b.realms&&p.town>=0?rivalInRange(b,f.towns[p.town],360,threat):threat
+      if(alarm)alarms?.add(p.town)
       let x=0,y=0,arrived=0
       for(const i of p.slots){
         const u=units[i],a=this.postings.get(u)!
         if(a.called){
           const h=b.game.armyLeader(0,u),rally=this.flagFor(u)
           if(rally){
-            const n=flagIndex++,line=Math.min(width,called-Math.floor(n/width)*width)
+            const seat=u.captain??0,n=flagIndex[seat]++,width=widths[seat]
+            const line=Math.min(width,called[seat]-Math.floor(n/width)*width)
             a.target={x:rally.x+(n%width-(line-1)/2)*27,
-              y:rally.y+(Math.floor(n/width)-(Math.ceil(called/width)-1)/2)*26}
+              y:rally.y+(Math.floor(n/width)-(Math.ceil(called[seat]/width)-1)/2)*26}
             b.constrain(a.target,0)
           }
           const goal=a.target??h
@@ -814,8 +984,10 @@ export class KingdomBanners implements BannersView {
           const n=p.stationed++,row=Math.floor(n/8)
           const columns=Math.min(8,homeCount-row*8)
           const hall=i===p.captainSlot&&b.journey?.stewards?.find(s=>s.town===p.town)
-          if(a.staging&&(b.game.tick>=a.staging.until||!this.reinforcing(p.town)||this.threatened(p.town,!!alarm)||
-              !this.rally&&(!h.hp||h.order!=='follow')))delete a.staging
+          if(a.staging){
+            const stop=()=>!this.reinforcing(p.town)||this.threatened(p.town,!!alarm)||!this.rally&&(!h.hp||h.order!=='follow')
+            if(b.game.tick>=a.staging.until||(this.mine(u)?stop():b.game.asCaptain(u.captain!,stop)))delete a.staging
+          }
           a.target=p.town<0?(alarm?guardPost(u,alarm,home):
             {x:home.x+(n%8-(columns-1)/2)*27,y:home.y+170+row*26}):
             a.staging??(hall&&!alarm?hallPost(home,hall):townPost(n,homeCount,home,alarm))
@@ -824,7 +996,6 @@ export class KingdomBanners implements BannersView {
         }
         if(a.target)next.detached.push(i)
       }
-      const n=p.marching+p.joined
       if(p.marching)p.center={x:x/p.marching,y:y/p.marching}
       if(p.returning){
         p.returning.x/=p.returning.count
@@ -836,9 +1007,7 @@ export class KingdomBanners implements BannersView {
       next.marching+=p.marching
       next.joined+=p.joined
       assembled+=arrived
-      if(!this.mode&&n&&arrived>=Math.ceil(n*.75)&&(this.previous.get(p.town)??0)<Math.ceil(n*.75))
-        this.announce('arrived',p.town,arrived)
-      this.previous.set(p.town,Math.max(arrived,this.previous.get(p.town)??0))
+      if(!b.game.partner)this.trackArrival(p,arrived)
     }
     this.posts=[...posts.values()]
     if(!this.posts.length)this.all=this.otherAll=false
@@ -851,10 +1020,10 @@ export class KingdomBanners implements BannersView {
     this.joined=next.joined
     this.marching=next.marching
     this.active=this.joined+this.marching>0||dispatched
-    if(!this.active&&(!this.mode||!this.posts.length)&&this.rally&&!b.journey!.unliving.hasMobile)this.rally=undefined
-    if(!this.hundred&&assembled>=100&&this.active){
-      this.hundred=true
-      this.announce('army',-1,assembled)
-    }
+    if(alarms){
+      this.personalView(alarms)
+      b.game.withPartner(()=>this.personalView(alarms))
+    }else if(!this.active&&(!this.mode||!this.posts.length)&&this.rally&&!b.journey!.unliving.hasMobile)this.rally=undefined
+    if(!b.realms)this.trackArmy(assembled,this.active)
   }
 }

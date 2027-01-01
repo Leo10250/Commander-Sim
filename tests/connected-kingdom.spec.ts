@@ -14,7 +14,7 @@ test('A connected kingdom explains all three orders and sends real patrols',asyn
   await expect(button('call')).toHaveAttribute('aria-pressed','true')
   await expect(button('call')).toContainText('Send reinforcements')
   await expect(button('home')).toContainText('Keep troops home')
-  await expect(button('home')).toContainText('Companions')
+  await expect(button('home')).toContainText('Captains keep their orders')
   await expect(button('all')).toContainText('Bring everyone')
   await button('road/0').click()
   await button('patrol/0').click()

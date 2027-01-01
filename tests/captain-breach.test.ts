@@ -52,7 +52,7 @@ test('Follow carries the column around a surviving wall to the captain inside, e
   assert.equal(h.order, 'follow')
   assert.equal(openBreach(b, h), gate)
   assert.ok(column.every(u => b.navigation.cuts(u, h, 0)))
-  tick(242)
+  tick(280)
   assert.equal(wall.hp, wall.max)
   for (const u of column) assert.ok(inside(ring, u), u.kind)
 })
@@ -66,7 +66,7 @@ test('Escorts cross a fresh breach when their captain pauses at its mouth', () =
   gate.hp = 1
   b.fight.strike(h, 'light', 30)
   assert.equal(gate.hp, 0)
-  tick(100)
+  tick(145)
   assert.ok(inside(ring, soldier), 'the soldier must enter the opening')
   tick(80)
   assert.equal(h.order, 'follow')

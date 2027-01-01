@@ -25,11 +25,13 @@ export function councilTown(v?: BasinView) {
 
 export function realmName(j:JourneyView) {
   const founder=j.heart?.coronation?.kind
+  if(j.founding?.undying)return traditionName('graveKnight')
   if(j.opening)return founder?traditionName(founder):say('Your towns','你的城镇')
   return crownName(founder??j.schools[0])
 }
 export function traditionName(kind:JourneyView['schools'][number]) {
   switch (kind) {
+    case 'graveKnight':return say('Undying Court','不死王庭')
     case 'orcHunter':return say('Iron Clans','铁血部落')
     case 'healer':return say('Orchard Crown','繁花王庭')
     case 'wolfRider':return say('Wolf Kingdom','狼骑王国')
@@ -40,6 +42,7 @@ export function traditionName(kind:JourneyView['schools'][number]) {
 }
 export function districtName(kind:JourneyView['schools'][number]) {
   switch (kind) {
+    case 'graveKnight':return say('Hall of Night','永夜之殿')
     case 'orcHunter':return say('Hunter Hall','猎人大厅')
     case 'healer':return say('Medicine Garden','医圃')
     case 'wolfRider':return say('Wolf Lodge','狼舍')

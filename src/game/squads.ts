@@ -6,10 +6,11 @@ import { startCrossing } from './ferry'
 import { flagRequirement } from './flagRules'
 import { captureNeeded, snap, isWater, BANK, SITE_RADIUS } from './map'
 import { retreatAt, verifyMission } from './mission'
+import { sealAt } from './stormRules'
 import { MID, CAMPS, dist2, foe, type Fighter, type Side } from './model'
 import { intercepted } from './perimeter'
 import { contact } from './rampart'
-import { center, destination, friendlyPost, friendlySite, inSquad, living, membersOf, picks, reserved, reviewGoal, sameGoal, scoutParty } from './selection'
+import { center, commandsUnit, destination, friendlyPost, friendlySite, inSquad, living, membersOf, picks, reserved, reviewGoal, sameGoal, scoutParty } from './selection'
 
 export { center, destination, estimate, membersOf, picks, reserved, reviewGoal } from './selection'
 
@@ -22,7 +23,7 @@ function report(b: Basin, s: Side, id: number, event: SquadNews['event']) {
   if (event === 'returned' && last?.id === id) {
     const age = tick - last.at
     if ((last.event === 'raided' || last.event === 'sacked') && age <= 290) return
-    if (['cleared', 'overrun', 'displaced'].includes(last.event) && age <= 195) return
+    if (['cleared', 'overrun', 'displaced', 'roadOpen'].includes(last.event) && age <= 195) return
   }
   if (event === 'engaged' && team.squadNews && tick - team.squadNews.at < 300) return
   team.squadNews = { id, event, at: tick }
@@ -44,8 +45,7 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   if (id < 1 || id > 3) return
   const q = t.squads[id - 1],
     op = order.op ?? 'send'
-  const owned = (u:Infantry) => s || !b.game.partner || u.captain === b.game.seatId
-  if (q && !b.realms && units.some(u=>u.group===id && !owned(u))) return
+  const owned = (u:Infantry) => commandsUnit(b,u)
   if (order.stamp !== undefined && q?.ordered !== order.stamp) {
     b.say(s, 'noSquad')
     return
@@ -107,6 +107,7 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   } else {
     t.squads[id - 1] = {
       ...goal,
+      ...(order.plan&&goal.mission==='guard'&&sealAt(b.event,goal)>=0&&{seal:b.event!.serial}),
       ...(order.scout && {scout:true}),
       postSerial: b.buildings[goal.post]?.serial,
       left: members.length,
@@ -131,6 +132,20 @@ function phase(q: Dispatch, state: Dispatch['state'], tick: number) {
 // successful return only after a survivor reaches the commander.
 export const rejoined = new WeakSet<Dispatch>()
 
+// The two human armies share side zero. A march to a contested wild flag
+// isn't over while a defender could still prevent the handover.
+function rivalForce(b: Basin, q: Dispatch) {
+  const realm = b.realms!, rival = foe(b.game.seatId)
+  const town = b.frontier?.towns.find(t => t.wild >= 0 && dist2(q, t) < 1 && realm.owner(t) === rival)
+  if (town && realm.defenders(town)) return true
+  const radius = town ? 225 : 143
+  if (b.journey?.unliving.enemiesOf(b.game.seatId).some(m => dist2(m, q) <= radius ** 2)) return true
+  if (town) return false
+  const partner = b.game.captain(rival)
+  return (partner.hp && dist2(partner, q) <= radius ** 2) ||
+    b.units(0).some(u => u.hp && !u.away && u.captain === rival && dist2(u, q) <= radius ** 2)
+}
+
 export function updateSquads(b: Basin, s: Side) {
   const t = b.teams[s],
     tick = b.game.tick
@@ -138,7 +153,12 @@ export function updateSquads(b: Basin, s: Side) {
     const q = t.squads[i]
     if (!q) continue
     const id = i + 1
-    const h = b.game.armyLeader(s, !s && b.game.partner ? b.units(s).find(u=>inSquad(b, u, id)) : undefined)
+    if(q.seal!==undefined&&(b.event?.serial!==q.seal||sealAt(b.event,q)<0)){
+      delete q.seal
+      q.mission='return'
+      report(b,s,id,'roadOpen')
+    }
+    const h = b.game.armyLeader(s)
     const defeated=q.banner&&followContact(b,s,q)
     let bearer: Infantry | undefined
     let n = 0,
@@ -236,23 +256,21 @@ export function updateSquads(b: Basin, s: Side) {
     if (fighting) q.changed = tick
     const active = fighting || (q.state === 'combat' && tick - q.changed < 96)
     const army=!s&&q.banner?b.journey?.banners:undefined
-    if ((army?.mode&&defeated)||(
+    if ((army?.standingOrders&&defeated)||(
       q.mission === 'attack' &&
       q.site < 0 &&
       q.post < 0 &&
-      (!army?.mode||!pursuit.has(q)) &&
-      dist2(q, CAMPS[foe(s)]) > (army?.mode?1:140 ** 2) &&
+      (!army?.standingOrders||!pursuit.has(q)) &&
+      dist2(q, CAMPS[foe(s)]) > (army?.standingOrders?1:140 ** 2) &&
       near >= n / 2 &&
       !active &&
       !b.game.army.closest(foe(s), q, 143) &&
-      (s || b.game.kingdoms !== 'war' ||
-        ((!b.game.partner!.hp || dist2(b.game.partner!, q) > 143 ** 2) &&
-        !b.units(0).some(u => u.hp && !b.realms!.mine(u) && dist2(u, q) < 143 ** 2))) &&
-      (army?.mode&&!b.game.heroes[foe(s)].hp||dist2(b.game.heroes[foe(s)], q) > 143 ** 2)
+      (s || b.game.kingdoms !== 'war' || !rivalForce(b, q)) &&
+      (army?.standingOrders&&!b.game.heroes[foe(s)].hp||dist2(b.game.heroes[foe(s)], q) > 143 ** 2)
     )) {
       report(b, s, id, 'secured')
-      if(army?.mode){
-        army.resumeOrder(q)
+      if(army?.standingOrders){
+        army.finishOrder(q)
         continue
       }
       q.mission = 'guard'

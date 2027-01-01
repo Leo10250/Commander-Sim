@@ -28,6 +28,8 @@ export function specialistSkill(role:Specialist){
 // an eligible replacement. Independent kingdoms use their own roster.
 export function hireBlock(f:Frame,workshop=false):HireIssue|undefined{
   const b=f.basin!, r=b.journey!.realms, team=b.teams[0]
+  const ranks=b.journey!.afterlife?.ranks
+  if(ranks&&ranks.used>=ranks.limit)return 'company'
   if(r)return r.canRecruit?undefined:'company'
   if(workshop&&f.count[0]>=team.cap)return 'company'
   const m=team.muster
@@ -39,6 +41,10 @@ export function hireBlock(f:Frame,workshop=false):HireIssue|undefined{
 
 export function hireReason(f:Frame,issue:HireIssue){
   const b=f.basin!, team=b.teams[0], r=b.journey!.realms
+  const ranks=b.journey!.afterlife?.ranks
+  if(issue==='company'&&ranks?.summoned&&ranks.used>=ranks.limit)
+    return say('Army full · '+ranks.summoned+' summoned. Wait for a vacancy.',
+      '兵额已满，含召唤亡军 '+ranks.summoned+' 人，等有空位后再来。')
   switch(issue){
     case 'roster':return !b.journey!.founded&&b.journey!.memory?
       say('New recruit slots used. Found a kingdom and advance an era.','新兵名额已用完，建国并进入下一时代后再来。'):team.era<3?
@@ -52,6 +58,7 @@ export function hireReason(f:Frame,issue:HireIssue){
     case 'space':return say('No clear space. Move troops away from the square.','没有出兵空间，移开广场上的部队再试。')
     case 'supplies':return say('Supplies missing or reserved. Check B → Recruit.','物资不足或已预留，按 B → 募兵查看。')
     case 'training':return say('Town under attack or training changed. Check B → Recruit.','城镇遇袭或兵种已变，按 B → 募兵重新选择。')
+    case 'unseen':return say('Find this soldier first. B → Recruit shows where to look.','尚未见过这类专兵。按 B → 募兵查看出没地点。')
     case 'town':return say('Choose a safe town you control.','请选择安全的己方城镇。')
     case 'changed':return say('Training or squad changed. Check B → Recruit.','兵种或接收小队已变，按 B → 募兵重新查看。')
     case 'cooldown':return say('Recruiting is on cooldown. Check B → Recruit.','招募冷却中，按 B → 募兵查看剩余时间。')

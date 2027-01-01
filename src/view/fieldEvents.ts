@@ -1,6 +1,6 @@
 import type { Frame } from '../game/model'
 import { say } from '../i18n'
-import { crownProgress } from './crownChoices'
+import { armyPlaces, crownProgress } from './crownChoices'
 import { itemIcon } from './treasureArt'
 import type { FieldAction } from './fieldActions'
 
@@ -15,6 +15,7 @@ export const isRite=(a:FieldAction)=>a.message?.type==='rite'
 
 export function riteTitle(a:FieldAction){
   if(a.message?.type!=='rite')return ''
+  if(a.message.expect==='throne')return say('The Eternal Crown','永恒王冠的抉择')
   if(a.message.expect!=='crown')return say('The Black Bell','丧钟的归属')
   return a.remote?say('Eternal Crown','永恒王冠'):say('Souls on the battlefield','战场上的亡魂')
 }
@@ -31,14 +32,21 @@ export function fieldGroups(f:Frame,options:FieldAction[]){
     const a=g.items[0], m=a.message
     if(m?.type==='rite'){
       g.title=riteTitle(a)
-      const c=f.basin!.journey!.afterlife!.crown
+      const dead=f.basin!.journey!.afterlife!,c=dead.crown
       const progress=c.stage?(a.remote?say('Rank ','阶位 '):say('Eternal Crown ','永恒王冠 '))+['','I','II','III','IV','V'][c.stage]+' · '+crownProgress(c)+'\n':''
-      const effect=m.expect!=='crown'?
-        say('Choose once. Both retake the bell and keep your allegiance.','只能选一次。两种选择都收复丧钟，阵营不变。'):
-        a.remote?say('No graves in reach. Both cast a wall and share a cooldown.','附近没有遗骸。两种仪式都会升起骨墙，共用冷却。'):
+      const effect=m.expect==='throne'?say('The crown commands fallen souls. Choose once or leave it sealed with Esc.',
+          '王冠能号令亡魂。选择不可撤回，按 Esc 可暂时封存。'):
+        m.expect!=='crown'?c.path==='mercy'?say('Your vow allows you to free this bell.','你已立下安息之誓，可解放这座丧钟。'):
+        m.convert?say('Both choices reclaim the bell. Binding permanently transforms your kingdom and army.',
+          '两种选择都能收复丧钟。收服亡者将永久改变王国与军队。'):
+        say('Reclaim this bell. Choose its fate once.','收复丧钟，决定此地的归属。'):
+        c.path==='mercy'?say('You renounced summoning. Release souls to heal and gain strength.','已放弃召唤。安息仪式可治疗友军、提升王冠。'):
+        a.remote?say('No graves in reach. A wall shares the Crown cooldown.','附近没有遗骸。骨墙与王冠仪式共用冷却。'):
+        dead.ranks&&dead.ranks.used>=dead.ranks.limit?armyPlaces(dead)+say(' · Army full. Grow your army limit or wait for a vacancy to summon.',
+          ' · 兵额已满。提升兵力上限或等到有空位再召唤。'):
         g.items.length===1?say('Only release is available at this rank. It spends the grave and empowers the Crown.',
           '当前阶位只能让这些亡魂安息，消耗遗骸并提升王冠。'):
-        say('Each grave can be used once. Both rites empower the Crown without changing sides.','每具遗骸只能用一次。两种仪式都提升王冠，阵营不变。')
+        say('Each grave can be used once. Both rites empower the Crown.','每具遗骸只能用一次，两种仪式都能提升王冠。')
       g.intro=progress+effect
     }
   }

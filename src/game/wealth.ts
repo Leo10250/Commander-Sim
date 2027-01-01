@@ -49,8 +49,12 @@ export function spend(q:Exchange,g:Good){
 // Blue quivers have their own escort. A town keeps its final workshop or
 // construction input, even between the arrival and the next simulation tick.
 export function exportable(q:Exchange,g:Good,house?:Workshop,protectedWorks=false){
-  return g!=='quiver' && !(g==='glass' && q.teacher!==undefined) &&
-    stock(q,g)>Number(protectedWorks || !!house && !house.idle && needs[house.unit]===g)
+  return exportableUnits(q,g,house,protectedWorks)>0
+}
+export function exportableUnits(q:Exchange,g:Good,house?:Workshop,protectedWorks=false){
+  if(g==='quiver'||g==='glass'&&q.teacher!==undefined)return 0
+  const keep=protectedWorks||!!house&&!house.idle&&needs[house.unit]===g
+  return Math.max(0,stock(q,g)-Number(keep))
 }
 
 // Physical custody and learned skills are deliberately separate. The same

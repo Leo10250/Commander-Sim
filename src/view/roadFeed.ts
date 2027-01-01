@@ -1,6 +1,7 @@
 import type { RoadRecord } from '../game/roadRecord'
 import type { InvasionReport } from '../game/rivalCampaign'
 import type { ArmySupport } from '../game/bannerRules'
+import type { Initiative, InitiativeReport } from '../game/initiativeTypes'
 
 const routine=(e:RoadRecord)=>e.kind==='forage'||e.kind==='contract'||e.kind==='volunteer'||e.kind==='build'||e.kind==='horn'||
   e.kind==='muster'&&(e.state==='trained'||e.state==='arrived')||
@@ -37,11 +38,56 @@ function currentNotice(e:{kind:string;step?:string;hireIssue?:string}){
   return e.kind!=='teacher'&&(e.kind!=='lesson'||e.step==='switched')&&e.hireIssue!=='teacher'
 }
 
+// The old iron wagons used the same kind as friendly caravans. Only
+// the iron wagons had an event field. The queue and diary can share a row.
+function restoreConvoy(e:{kind:string}){
+  if(e.kind==='convoy'&&'event' in e)e.kind='ironConvoy'
+}
+
+type Dispatch=Extract<RoadRecord,{kind:'initiative'|'captainRaid'|'ironConvoy'|'captainSiege'}>
+const officer=(e:Dispatch)=>e.kind==='ironConvoy'?e.raider?.name:e.name
+const departure=(e:Dispatch)=>e.event==='sent'||e.event==='sighted'||e.event==='declined'||
+  e.kind==='captainSiege'&&['waiting','march','breach','capture','retreat'].includes(e.event)
+
+function siegeEcho(e:RoadRecord,s:Extract<RoadRecord,{kind:'captainSiege'}>){
+  if(Math.abs(e.at-s.at)>120)return false
+  if(e.kind==='initiative')return e.side===1&&e.event==='sighted'&&e.name===s.rival&&
+    (s.event==='march'&&(e.town===s.diversion||s.diversion===undefined&&e.crisis==='convoy')||
+      s.event==='returning'&&e.town===s.town)
+  return s.event==='taken'&&(e.kind==='territory'&&e.flag==='ours'||e.kind==='rivalSupply'&&!e.held)&&e.town===s.town
+}
+
+// The captain can be wounded a moment before the garrison wins. Update
+// their dispatch with the actual outcome instead of announcing it twice.
+function sameResult(e:RoadRecord,r:InitiativeReport){
+  if(r.side||!('town' in e)||r.town!==e.town||Math.abs(e.at-r.at)>180)return false
+  const left=r.event==='wounded'||r.event==='withdraw'
+  if(r.crisis==='road')return e.kind==='reinforce'&&e.state==='clear'&&(left||r.event==='held')
+  return e.kind==='front'&&e.state==='held'&&(left||r.event==='held')||
+    e.kind==='territory'&&e.flag!=='ours'&&(left||r.event==='lost')
+}
+
+// A plea for help only makes sense until the next order or result. Never
+// queue it behind old rewards, or replay it once the fight has ended.
+export function captainAlarm(tick:number,reports:readonly RoadRecord[]){
+  for(let i=reports.length-1;i>=0;i--){
+    const e=reports[i]
+    if(tick-e.at>=360)break
+    if(e.kind==='captainSiege'&&(e.event==='danger'||e.event==='returning')&&
+      !reports.some(r=>r.id>e.id&&r.kind==='captainSiege'&&r.name===e.name))return e
+    if((e.kind==='initiative'&&!e.side||e.kind==='captainRaid')&&e.event==='danger'&&
+      !reports.some(r=>r.id>e.id&&(r.kind==='initiative'&&!r.side||r.kind==='captainRaid'||r.kind==='ironConvoy')&&
+        officer(r)===e.name))return e
+  }
+}
+
 // A worker frame is a sliding window, not the history. Keep notices for the
 // whole adventure, including when a menu, a warning or a later event intervenes.
 export class RoadFeed {
   readonly entries:RoadRecord[]=[]
   private pending:RoadRecord[]=[]
+  private side:Dispatch[]=[]
+  private sideUntil=0
   private round=-1
   private tick=0
   private remaining=0
@@ -51,7 +97,11 @@ export class RoadFeed {
   routine?:RoadRecord
   restore(snapshot:object){
     const {teachers:_,entries=[],...state}=snapshot as {teachers?:unknown;entries?:RoadRecord[]}
-    Object.assign(this,state,{entries:entries.filter(currentNotice)})
+    Object.assign(this,new RoadFeed(),state,{entries:entries.filter(currentNotice)})
+    this.entries.forEach(restoreConvoy)
+    this.pending.forEach(restoreConvoy)
+    this.side.forEach(restoreConvoy)
+    if(this.routine)restoreConvoy(this.routine)
     const active=this.pending[0]
     this.pending=this.pending.filter(currentNotice)
     if(active!==this.pending[0]){
@@ -60,6 +110,58 @@ export class RoadFeed {
     }
     if(this.routine&&!currentNotice(this.routine))this.routine=undefined
   }
+  get dispatch(){return this.side[0]}
+  consequence(r:InitiativeReport):'held'|'lost'|undefined{
+    if(r.side||r.event!=='wounded'&&r.event!=='withdraw')return
+    for(let i=this.entries.length-1;i>=0;i--){
+      const e=this.entries[i]
+      if(e.at<r.at-180)break
+      if(sameResult(e,r))return e.kind==='territory'?'lost':'held'
+    }
+  }
+  private dispatchReport(e:Dispatch){
+    const first=this.dispatch
+    // A patrol can arrive before its departure makes it on screen. Keep
+    // results from earlier fights but drop superseded orders and sightings.
+    this.side=this.side.filter(old=>officer(old)!==officer(e)||!departure(old)&&old.event!=='missing')
+    if(first!==this.dispatch)this.sideUntil=0
+    if(e.event==='danger'||e.event==='contact')return
+    this.side.push(e)
+  }
+  killingCompany(e:Extract<RoadRecord,{kind:'captainSiege'}>){
+    if(e.event!=='rally'&&e.event!=='fallen')return
+    // The killing blow is immediate. The siege learns of it on the
+    // following update. Keep both records but display one field alert.
+    for(let i=this.entries.length-1;i>=0;i--){
+      const r=this.entries[i]
+      if(e.at-r.at>12)break
+      if(r.kind==='enemyCompany'&&r.event==='slain'&&r.town===e.town&&r.victim===e.name&&r.at<=e.at)return r
+    }
+  }
+  private siegeReport(e:Extract<RoadRecord,{kind:'captainSiege'}>){
+    const prior=this.dispatch,first=this.pending[0]
+    const kill=this.killingCompany(e)
+    this.side=this.side.filter(r=>!(r.kind==='captainSiege'&&(r.name===e.name||r.name===e.predecessor))&&
+      !(r.kind==='initiative'&&r.side===1&&r.name===e.rival&&(r.town===e.diversion||siegeEcho(r,e))))
+    // A flag can change hands a fraction of a second after the officer
+    // takes over. Leave their decision readable while the map updates.
+    const handoff=first?.kind==='captainSiege'&&first.event==='succeeded'&&first.town===e.town&&
+      first.name===e.name&&e.at-first.at<180&&(e.event==='taken'||e.event==='withdraw')
+    // A launch that follows a confirmed diversion deserves the center.
+    // Once the gate falls, don't replay the march over the final report.
+    this.pending=this.pending.filter(r=>r!==kill&&!siegeEcho(r,e)&&
+      !(r.kind==='captainSiege'&&r.town===e.town&&(r.event==='march'||r.event==='rally'||
+        r.event==='succeeded'&&!(handoff&&r===first)&&['taken','withdraw','fallen','recalled','overridden','closed'].includes(e.event))))
+    if(handoff){
+      this.pending.splice(1,0,e)
+      this.remaining=180-(e.at-first.at)
+    }else if(e.event==='taken'||e.event==='withdraw'||e.event==='fallen'||e.event==='march'&&e.rival||
+      e.event==='rally'||e.event==='succeeded')
+      this.pending.unshift(e)
+    else if(e.event!=='danger'&&e.event!=='returning')this.side.unshift(e)
+    if(this.dispatch!==prior)this.sideUntil=0
+    if(this.pending[0]!==first)this.remaining=0
+  }
   // Preserve individual destinations in history while grouping nearby
   // enlistments from one town into a single line in the field.
   get levies(){
@@ -67,11 +169,13 @@ export class RoadFeed {
     if(!last || !isLevy(last))return []
     return this.entries.filter(isLevy).filter(e=>e.town===last.town&&last.at-e.at<600)
   }
-  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport,support?:ArmySupport) {
+  update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport,support?:ArmySupport,captains?:Initiative) {
     if(this.round!==round || tick<this.tick) {
       this.entries.length=0
       this.trips.clear()
       this.pending=[]
+      this.side=[]
+      this.sideUntil=0
       this.remaining=this.last=0
       this.routine=undefined
       this.round=round
@@ -101,6 +205,13 @@ export class RoadFeed {
         this.remaining=0
         continue
       }
+      if(event.kind==='memorial'&&event.event==='remembered'){
+        // The response to a personal tribute belongs to this moment.
+        this.pending=this.pending.filter(e=>!(e.kind==='memorial'&&e.town===event.town&&e.color===event.color&&e.battle===event.battle))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
       if(event.kind==='request'&&event.state!=='accepted'){
         const active=this.pending[0]
         this.pending=this.pending.filter(e=>e.kind!=='request'||e.person!==event.person)
@@ -109,6 +220,13 @@ export class RoadFeed {
       }
       if(event.kind==='lesson'){
         this.pending=this.pending.filter(e=>!(e.kind==='lesson'&&e.town===event.town))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='tide'){
+        if(event.event==='follow'||event.event==='post'||event.event==='scouted')continue
+        this.pending=this.pending.filter(e=>e.kind!=='tide'&&e.kind!=='rivalDraft')
         this.pending.unshift(event)
         this.remaining=0
         continue
@@ -124,6 +242,16 @@ export class RoadFeed {
         if(event.state==='released'||event.state==='guard'||event.state==='ride')this.routine=event
         else{
           this.pending=this.pending.filter(e=>e.kind!=='convoy'||e.town!==event.town||e.cargo!==event.cargo)
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      if(event.kind==='offensive'){
+        // The two fronts stay visible on the HUD. Superseded movements
+        // belong in history, never replayed on top of the final result.
+        this.pending=this.pending.filter(r=>r.kind!=='offensive')
+        if(event.event==='end'||event.event==='joined'||event.event==='blocked'||event.event==='repelled'){
           this.pending.unshift(event)
           this.remaining=0
         }
@@ -147,6 +275,121 @@ export class RoadFeed {
       if(event.kind==='gear'&&event.offered||event.kind==='forage'&&!event.full||event.kind==='market'||event.kind==='caravanTrade'||
           event.kind==='supplyCrew'&&(event.phase==='delivered'||event.phase==='loaded'&&event.paid>0)||
           event.kind==='farm'&&['pick','raise','feed','eggs','sell','meal'].includes(event.task))continue
+      if(event.kind==='enemyCompany'){
+        // The dossier keeps every observation. Interrupt play only for
+        // a personal loss or the return of a recognized standard.
+        if(event.event==='slain'||event.event==='returned'){
+          this.pending=this.pending.filter(e=>e.kind!=='enemyCompany'||e.color!==event.color)
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      if(event.kind==='occupation'){
+        // Keep every step in history, but never replay a stale march
+        // or battle alarm over the outcome after leaving fullscreen.
+        const finished=['lost','held','withdrew','secured'].includes(event.event)
+        this.pending=this.pending.filter(r=>r.kind==='occupation'?r.town!==event.town:
+          !(finished&&r.kind==='enemyCompany'&&r.town===event.town))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='company'||event.kind==='memorial'){
+        this.pending.push(event)
+        continue
+      }
+      if(event.kind==='captainSiege'){
+        this.siegeReport(event)
+        continue
+      }
+      if((event.kind==='territory'||event.kind==='rivalSupply'||event.kind==='initiative')&&
+        records.some(r=>r.kind==='captainSiege'&&siegeEcho(event,r)))continue
+      if(event.kind==='initiative'){
+        this.dispatchReport(event)
+        if(!event.side){
+          const first=this.pending[0]
+          this.pending=this.pending.filter(e=>!sameResult(e,event))
+          if(first!==this.pending[0])this.remaining=0
+        }
+        continue
+      }
+      if((event.kind==='front'||event.kind==='reinforce')&&
+        records.some(e=>e.kind==='initiative'&&sameResult(event,e)))continue
+      // A town can be clear of its attackers while the captain is still
+      // chasing stragglers. Wait for the squad’s own count of survivors.
+      if((event.kind==='front'&&event.state==='held'||event.kind==='reinforce'&&event.state==='clear')&&
+        captains?.active.some(r=>!r.side&&r.town===event.town&&r.phase==='battle'&&
+          r.crisis===(event.kind==='front'?'town':'road')))continue
+      // Vaska speaks directly in the timed invasion banner. Never replay
+      // an old challenge over the next attack after that banner shrinks.
+      if(event.kind==='marshalMarch'||event.kind==='marshalBreak'||event.kind==='marshalResult')continue
+      // A change of flag and its immediate military consequence belong
+      // together. The history still records both, including any lost road.
+      if(event.kind==='territory'&&event.flag==='ours'&&records.some(r=>
+        r.kind==='rivalSupply'&&!r.held&&r.town===event.town&&r.at===event.at))continue
+      if(event.kind==='captainRaid'||event.kind==='ironConvoy'&&event.raider){
+        const first=this.pending[0]
+        this.pending=this.pending.filter(e=>e.kind!=='captainRaid'||e.event!=='danger'&&e.event!=='rally')
+        if(event.kind==='captainRaid'&&(event.event==='rally'||event.event==='succeeded')){
+          this.pending.unshift(event)
+          this.remaining=0
+          continue
+        }
+        if(captains){
+          this.dispatchReport(event)
+          this.pending=this.pending.filter(e=>!(e.kind==='ironConvoy'&&e.town===event.town&&e.event==='sighted'))
+          if(first!==this.pending[0])this.remaining=0
+          continue
+        }
+        if(first!==this.pending[0])this.remaining=0
+      }
+      if(event.kind==='captainRaid'){
+        if(event.event==='fallen'||event.event==='withdraw'||event.event==='sent'||event.event==='defend'||event.event==='danger'){
+          this.pending.unshift(event)
+          this.remaining=0
+        }else this.pending.push(event)
+        continue
+      }
+      if(event.kind==='ironConvoy'){
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>!(e.kind==='ironConvoy'&&e.town===event.town&&e.event==='sighted'))
+        if(active!==this.pending[0])this.remaining=0
+        if(event.event==='captured'){
+          this.pending.unshift(event)
+          this.remaining=0
+        }else if(event.event==='sighted'&&!(captains&&records.some(r=>r.kind==='captainRaid'&&
+          r.town===event.town&&r.event==='sent'&&r.at>=event.at)))this.pending.push(event)
+        continue
+      }
+      if(event.kind==='rivalSupply'||event.kind==='rivalDraft'){
+        if(event.kind==='rivalSupply'&&event.held&&!event.iron)continue
+        if(event.kind==='rivalDraft'&&event.denied===undefined&&this.dispatch?.kind==='captainSiege'){
+          this.routine=event
+          continue
+        }
+        // Keep the payoff of a raid visible if a new forge changes hands
+        // during the draft. Older routine estimates may be superseded.
+        this.pending=this.pending.filter(e=>(e.kind!=='rivalDraft'||e.denied!==undefined)&&
+          !(event.kind==='rivalSupply'&&e.kind==='rivalSupply'&&e.town===event.town))
+        const head=this.pending[0]
+        if(head?.kind==='ironConvoy'&&head.event==='captured'||head?.kind==='rivalDraft'&&head.denied!==undefined)
+          this.pending.splice(1,0,event)
+        else{
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      // The live battle card already shows the decision and result. Keep
+      // both in history and announce the wagon when it actually arrives.
+      if(event.kind==='vigil'){
+        if(event.event==='cleared'||event.event==='delivery'){
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
       if(event.kind==='mountainRoad'){
         // A long visit can cover several legs. Keep every leg in history
         // and skip stale departure notices when the rider comes home.
@@ -219,6 +462,7 @@ export class RoadFeed {
         this.pending=this.pending.filter(e=>!(e.kind==='settlement'||e.kind==='defenseReward'||e.kind==='pledge')||e.town!==event.town)
         if(active!==this.pending[0])this.remaining=0
         if(this.routine?.kind==='settlement'&&this.routine.town===event.town)this.routine=undefined
+        if(event.kind==='territory'&&records.some(e=>e.kind==='initiative'&&sameResult(event,e)))continue
       }
       if(event.kind==='memory'){
         if(['sent','delivered','lost'].includes(event.event)){
@@ -312,9 +556,9 @@ export class RoadFeed {
           this.remaining=0
         }
       }
-      else if(event.kind==='firstRite'){
-        // Explain the unlock before its first use even if both occur in one frame.
-        const index=this.pending.findIndex(e=>e.kind==='crown')
+      else if(event.kind==='firstRite'||event.kind==='immortal'){
+        // A picker, an oath and a grave can all arrive in the same frame.
+        const index=this.pending.findLastIndex(e=>e.kind==='crown'||e.kind==='immortal')
         this.pending.splice(index+1,0,event)
         if(index<0)this.remaining=0
       }
@@ -337,6 +581,11 @@ export class RoadFeed {
         this.remaining=0
       }else this.pending.push(event)
     }
+    if(this.dispatch&&this.sideUntil&&this.sideUntil<=tick){
+      this.side.shift()
+      this.sideUntil=0
+    }
+    if(this.dispatch&&!this.sideUntil)this.sideUntil=tick+(departure(this.dispatch)?240:360)
     // Standing orders can change while another alert covers the road.
     // Retire obsolete instructions even if a column simply went home.
     if(support){
@@ -358,8 +607,8 @@ export class RoadFeed {
     }
     const event=this.pending[0]
     if(!event || blocked)return
-    const long=event.kind==='steward'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
-    if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth'||event.kind==='mountainRoad')?360:235
+    const long=event.kind==='steward'||event.kind==='captainSiege'&&event.event!=='march'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
+    if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth'||event.kind==='mountainRoad'||event.kind==='vigil'||event.kind==='ironConvoy'||event.kind==='rivalDraft'&&event.denied!==undefined)?360:235
     return event
   }
 }

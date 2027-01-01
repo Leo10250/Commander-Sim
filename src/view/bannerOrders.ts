@@ -1,6 +1,16 @@
 import { fieldSummons, headingHome, homeSummons, type BannerOrder, type BannersView } from '../game/bannerRules'
+import type { Frame } from '../game/model'
 import { say } from '../i18n'
 import { icon } from './icons'
+
+// A shared kingdom has one recruitment limit, even though each command
+// panel selects only that captain's soldiers and mobile summons.
+export function armyCapacity(f:Frame){
+  const j=f.basin?.journey,ranks=j?.afterlife?.ranks
+  if(!ranks||!j?.opening||(!ranks.summoned&&!j.founding?.undying))return ''
+  const label=f.partner&&!j.realms?say('Shared army','王国共用兵额'):say('Army capacity','兵额')
+  return label+' '+ranks.used+'/'+ranks.limit+' · '+say('Includes '+ranks.summoned+' summoned','含召唤亡军 '+ranks.summoned+' 人')
+}
 
 // These two orders need no coordinates, roster snapshot or selected slots.
 // A different explicit order can follow on the same reliable room channel.
@@ -52,14 +62,17 @@ export function mountBannerOrders(panel:HTMLElement){
       guard?say('Only guards remain at home','驻地只剩守军'):say('Waiting for trained troops','等待新兵完成训练'))
     enable(rally,!!(v.available||away||v.summons))
     write(flag,v.rally?say('Move rally flag','移动集结旗'):say('Rally on map','地图集结'))
-    enable(home,!!(v.active||v.all||summoned))
-    write(home,early?say('Return to camp','返回营地'):say('Send army home','全军归驻地'))
+    const reinforcing=live&&v.posts.some(p=>p.resting===false)
+    enable(home,!!(v.active||v.all||summoned||reinforcing))
+    write(home,early?say('Return to camp','返回营地'):
+      reinforcing?say('Send home · Stop reinforcements','归驻地 · 停止增援'):say('Send army home','全军归驻地'))
     const hide=early&&!v.assigned
     if(all.hidden!==hide)all.hidden=hide
     enable(all,!v.all&&!!(stationed||v.assigned||v.rally))
     write(allTitle,v.all?say('Everyone called','全军已召集'):say('Bring everyone','全军随我'))
     write(allHint,early?say('Recall squads too.','同时召回小队。'):
-      captains?say('Includes captains and guards. Captain duties pause.','包括队长和守军，队长暂时停工。'):
+      captains?say('Your guards and captains join. Captain duties pause.','包括你的守军和队长，队长暂时停工。'):
+      live?say('Recalls your squads and guards. Fewer defenders.','召回你的小队和守军，驻地防御减弱。'):
       say('Recalls squads and guards. Posts left exposed.','召回小队和守军，驻地将失去防御。'))
   }
 }
@@ -68,11 +81,13 @@ export function mountBannerOrders(panel:HTMLElement){
 // Let the counters show the actual march instead of quoting old numbers.
 export function liveBannerReceipt(o:BannerOrder){
   switch(o.action){
+    case 'reinforce':return o.enabled?say('Spare troops will march when safe. Guards stay here.','驻地安全时持续派出援军，守军留守。'):
+      say('Reinforcements off · Call troops manually','持续增援已关闭 · 仍可手动召集')
     case 'call':return o.town===undefined?say('Banners called · Your troops will join you','已发出召集令 · 你的部队向你会合'):
       say('This post has been called','已召集该驻地部队')
     case 'home':return o.town===undefined?say('Your army is returning to its posts','已下令让你的军队返回驻地'):
       say('These troops are returning to their post','已下令返回该驻地')
-    case 'all':return say('All your troops called · Posts exposed','你的全军已出征 · 驻地失去防御')
+    case 'all':return say('All your troops called · Fewer defenders','你的全军已出征 · 驻地防御减弱')
     case 'rally':return say('Rally flag set','已设置集结旗')
   }
 }

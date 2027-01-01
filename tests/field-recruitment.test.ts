@@ -119,6 +119,7 @@ test('A nearby town opens recruitment once, and a lost supply blocks a stale hir
   Object.assign(h,{x:town.x,y:town.y})
   const q=j.guilds.open(town)!
   q.unit='mercy'
+  j.guilds.view.observed=['mercy']
   q.made=2
   j.nations.view.stores[town.id].stock.fruit=1
   const snapshot=frame()

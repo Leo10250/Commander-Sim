@@ -1,9 +1,10 @@
 import type { Kind, Weapon } from './content'
-import { materials, type Pack, type Ware } from './estateRules'
-import type { Exchange } from './wealth'
-import type { FrontierTown } from './frontier'
+import { materials, type Pack, type SupplyCrew, type Ware } from './estateRules'
+import type { Exchange, Good } from './wealth'
+import type { FrontierTown, FrontierWagon } from './frontier'
+import type { ArmySupport } from './bannerRules'
 import type { Deposit } from './riches'
-import type { Calling, ProjectHelp } from './settlementTypes'
+import { callings, projectHelp, projectOffer, type Calling, type ProjectHelp, type ProjectOffer } from './settlementTypes'
 import { dist2, type Side } from './model'
 
 // Only the adults on this roster can be courted. Children, players and
@@ -37,9 +38,25 @@ export const isRoyal=(role:Role):role is Royal=>Object.hasOwn(treaties,role)
 export type Relief={town:number;at:number;until:number;sorties:number;damage:number;healed:number}
 export type Spouse={person:Adult;since:number;worked:number;service:number;relief?:Relief}
 export const envoyPost=(t:FrontierTown,seat:Side)=>({x:t.x+(seat?106:-106),y:t.y+72})
+export type RoadNeed={kind:'patrol'}|{kind:'crew';cargo:Ware}|{kind:'wagon';cargo:Good;from:number}
+// Only offer a rescue when a real route is in trouble. A replacement
+// delivery along that route also keeps the promise if the first load is lost.
+export function roadNeed(town:number,wagons:readonly FrontierWagon[],crews?:readonly SupplyCrew[],support?:ArmySupport):RoadNeed|undefined{
+  const w=wagons.find(w=>w.to===town&&w.requested&&!w.returning&&w.load&&w.cargo&&
+    w.convoy?.raid&&!w.convoy.raid.ended&&!w.convoy.lost)
+  if(w)return {kind:'wagon',from:w.from,cargo:w.cargo!}
+  const c=crews?.find(c=>c.town===town&&(c.paused!==undefined||c.full))
+  if(c)return {kind:'crew',cargo:c.good}
+  if(support?.blocks.some(block=>block.town===town))return {kind:'patrol'}
+}
+export function routeQuote(need?:RoadNeed){
+  return !need?'hunt':need.kind==='patrol'?'patrol':need.kind==='crew'?'crew/'+need.cargo:'wagon/'+need.from+'/'+need.cargo
+}
 export type Request = {
   person:number; town:number; stage:number; field:number; good:Ware; count:number; coins:number; points:number
   baseline:number; surveyed?:true; notified?:true; need?:'refugees'|'repairs'|'reserve'
+  offer?:ProjectOffer
+  road?:RoadNeed; arrived?:true
 }
 export type Bond = {favor:number; done:number; visit?:number; gift?:number}
 export type Child = {
@@ -110,7 +127,7 @@ export function camps(fields:readonly Deposit[]):Specialist[]{
 // town with empty food stores and refugees needs fruit first. Otherwise
 // a trade breaks ties between equally scarce supplies. Lock the choice
 // on acceptance so a passing merchant cannot rewrite the errand.
-export function nextRequest(who:Adult,stage:number,fields:readonly Deposit[],town:FrontierTown,kills:number,store:Exchange):Request|undefined {
+export function nextRequest(who:Adult,stage:number,fields:readonly Deposit[],town:FrontierTown,kills:number,store:Exchange,needRoad?:RoadNeed):Request|undefined {
   if(stage>=3)return
   const desired=favorite[who.craft]
   const need=(good:Ware)=>{
@@ -124,14 +141,17 @@ export function nextRequest(who:Adult,stage:number,fields:readonly Deposit[],tow
   if(!options.length)return
   const rank=(i:number)=>dist2(fields[i],town)+(stage===0?need(fields[i].good)*1e10:0)
   const field=options.reduce((a,b)=>rank(a)<=rank(b)?a:b)
-  const good=stage===0?fields[field].good:desired
+  const good=stage===2?desired:fields[field].good
   const cause=need(good)
-  return {person:who.id,town:town.id,stage,field,good,count:stage===2?3:1,
+  const road=stage===2?needRoad:undefined
+  return {person:who.id,town:town.id,stage,field,good,count:stage===2&&!road?3:1,road,
+    offer:stage===0?projectOffer(projectHelp(town,who.role==='local'?who.craft:undefined)):undefined,
     need:stage?undefined:cause===-2?'refugees':cause===-1?'repairs':'reserve',
     coins:[4,6,8][stage],points:[3,5,8][stage],baseline:kills}
 }
 export const stockFull=(q:Request,store:Exchange)=>q.stage===0&&(store.stock[q.good]??0)>=9
 export function progress(q:Request,pack:Pack|undefined,kills:number){
+  if(q.road)return Number(!!q.arrived)
   return Math.min(q.count,q.stage===0?pack?.[q.good]??0:q.stage===1?Number(!!q.surveyed):Math.max(0,kills-q.baseline))
 }
 export const specialtyPeriod:Record<Calling,number>={watch:30,refuge:6,forge:30,harvest:30,market:30}
@@ -143,8 +163,9 @@ export const governorCraft=(c:Child):Calling=>({
 export const isRequestOrder=(order:PeopleOrder)=>order.action==='accept'||order.action==='submit'||order.action==='abandon'
 export const personalActions=['accept','submit','abandon','survey','visit','gift','date','propose','yes','decline','separate'] as const
 export type PeopleOrder=(
-  | {action:'accept';person:number;good?:Ware}
-  | {action:Exclude<typeof personalActions[number],'accept'>;person:number}
+  | {action:'accept';person:number;good?:Ware;offer?:ProjectOffer;route?:string}
+  | {action:'submit';person:number;offer?:ProjectOffer}
+  | {action:Exclude<typeof personalActions[number],'accept'|'submit'>;person:number}
   | {action:'birth'|'adopt';town:number}
   | {action:'govern'|'recall';child:number;town:number}
   | {action:'free';specialist:number}
@@ -155,7 +176,13 @@ export function validPeopleOrder(o:PeopleOrder,towns:number){
   const keys=Object.keys(o).length
   const id=(n:number,limit:number)=>Number.isInteger(n)&&n>=0&&n<limit
   switch(o.action){
-    case 'accept':return id(o.person,towns*100)&&(keys===3||keys===4&&materials.some(g=>g===o.good))
+    case 'accept':case 'submit':{
+      if(!id(o.person,towns*100))return false
+      const good=o.action==='accept'&&materials.some(g=>g===o.good)
+      const offer=o.offer==='stock'||callings.some(c=>o.offer===c||o.offer==='advance/'+c)
+      const route=o.action==='accept'&&typeof o.route==='string'&&/^(hunt|patrol|crew\/[a-z]+|wagon\/\d+\/[a-z]+)$/.test(o.route)&&o.route.length<32
+      return keys===3+Number(good)+Number(offer)+Number(route)
+    }
     case 'birth':case 'adopt':return keys===3&&id(o.town,towns)
     case 'govern':case 'recall':return keys===4&&id(o.town,towns)&&id(o.child,MAX_CHILDREN)
     case 'free':case 'welcome':return keys===(o.action==='free'?3:4)&&id(o.specialist,specialists.length)&&(o.action==='free'||id(o.town,towns))
@@ -164,6 +191,6 @@ export function validPeopleOrder(o:PeopleOrder,towns:number){
 }
 
 export type PeopleNews=
-  | {kind:'request';state:'accepted'|'ready'|'paid'|'abandoned';town:number;person:number;name:string;stage:number;coins:number;points:number;good?:Ware;count:number;favor?:number;stock?:number;help?:ProjectHelp;prosperity?:number}
+  | {kind:'request';state:'accepted'|'ready'|'paid'|'abandoned';town:number;person:number;name:string;stage:number;coins:number;points:number;good?:Ware;road?:RoadNeed;count:number;favor?:number;stock?:number;help?:ProjectHelp;prosperity?:number}
   | {kind:'family';state:'visit'|'gift'|'dating'|'proposal'|'declined'|'married'|'expecting'|'born'|'adult'|'govern'|'recall'|'retinue'|'relief';town?:number;name:string;damage?:number;healed?:number;favor?:number;good?:Ware;troop?:Kind;role?:Role;adopted?:boolean}
   | {kind:'rescueTalent';state:'freed'|'settled';specialist:number;town?:number;coins:number;points:number;good?:Ware}

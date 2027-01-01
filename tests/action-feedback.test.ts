@@ -79,8 +79,8 @@ test('Guest receives a private rejection once, including paused frames. Ambient 
     assert.ok(guestOrder(order,g))
     assert.ok(!guestOrder({...order,graves:Array(17).fill(4)},g))
     assert.ok(!guestOrder({...order,graves:[0.5]},g))
-    j.afterlife.crown.stage=2
-    j.afterlife.crown.cooldown=g.tick+90
+    j.civilization.becomeUndying()
+    Object.assign(j.unliving.crown.view,{stage:2,path:'undying',cooldown:g.tick+90})
     const issue=attemptFieldAction(b,order)
     assert.equal(issue,'cooldown')
     j.report({kind:'crown'})

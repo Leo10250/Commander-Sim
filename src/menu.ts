@@ -33,6 +33,9 @@ import { dragonStart } from './view/dragonTrials'
 import { library, libraryTitle } from './view/library'
 import { releaseLinks } from './view/release'
 import { guidance } from './view/guidance'
+import { expeditionLabel } from './view/campaignMenu'
+import { dayNumber } from './game/campaignTime'
+import './view/expeditionSave.css'
 import { icon, sigil, type Glyph } from './view/icons'
 
 export type Settings = { auto: boolean; reduced: boolean; audio: boolean; quietField:boolean }
@@ -42,6 +45,8 @@ export type Setup = ArmySetting & {
   solo: boolean
   host: boolean
   canSeparate?: boolean
+  resumeTick?: number
+  protectedSave?: boolean
   look?: number
   otherLook?: number
   code: string
@@ -61,14 +66,14 @@ export function toolbar(audio: boolean) {
   ${document.fullscreenEnabled ? small('screen', full ? 'windowed' : 'fullscreen', full ? 'windowed' : 'fullscreen') : ''}`
 }
 
-export function title(campaign='') {
+export function title(campaign='',expedition='') {
   const entry = (
     id: 'create' | 'join' | 'solo' | 'expedition',
   ) => `<button type="button" class="btn entry ${id === 'solo' ? 'gold' : ''}" data-act="${id}">
     ${icon(id === 'expedition' ? 'follow' : id)}<span>${t(id)}</span>${icon('arrow')}</button>`
   return `<div class="title-wrap">
     <h1 class="game-title">${t('title')}</h1>
-    <nav class="entries">${campaign}${entry('solo')}${entry('expedition')}${entry('join')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
+    <nav class="entries">${campaign}${entry('solo')}${expedition}${entry('expedition')}${entry('join')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
       '<button type="button" class="btn entry" data-act="ford">'+icon('solo')+'<span>'+say('Kingsford · 120 vs 120','王渡桥 · 120 对 120')+'</span>'+icon('arrow')+'</button>':''}${entry('create')}</nav>
     <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
     <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button>
@@ -194,6 +199,19 @@ export function warLobby(trial:Trial,campaign='') {
 }
 
 function kingdomRules(s: Setup) {
+  if (s.resumeTick !== undefined) {
+    const day = dayNumber(s.resumeTick)
+    const seats = s.host
+      ? say('You keep hero 1. Invite a trusted friend to take over hero 2 and their lands.',
+        '你继续扮演 1P。邀请信任的同伴接手 2P 的角色和领地。')
+      : say('Continue as hero 2 with the saved gear, army and lands. The host keeps the save.',
+        '你将接手 2P 的角色、装备、军队和领地。存档保存在房主设备上。')
+    return `<div class="brief resume-expedition">
+      <span class="arena-art">${thumbnail('capital', 1, 2)}</span>
+      <div><b>${expeditionLabel(s.kingdoms)} · ${say('Day '+day,'第 '+day+' 天')} · ${clock(Math.floor(s.resumeTick/60))}</b>
+        <p>${seats}</p></div>
+    </div>`
+  }
   const separate = !!s.kingdoms
   const war = s.kingdoms === 'war'
   const legacy = s.host && s.canSeparate === false
@@ -231,12 +249,12 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
     const status = h || joined ? (me ? 'you' : together && s.kingdoms !== 'war' ? 'partner' : 'opponent') : 'waiting'
     const index = h ? 0 : 1
     const mark = together ? seatBadge(index) : t(h ? 'blue' : 'red') + ' ·'
-    const editable = me && (s.host || !s.ready)
+    const editable = me && s.resumeTick === undefined && (s.host || !s.ready)
     const portrait = seatFigure(h, !!together, me ? s.look : s.otherLook)
     const name = editable ? say('Your look', '我的外观') + icon('arrow') : t(status)
     const content = `<span class="seat-portrait">${portrait}</span>
       <span class="seat-name"><b>${name}</b><small>${mark} ${t(label)}</small></span>
-      ${h || s.ready ? '<span class="seat-ready" title="' + t('ready') + '">' + icon('check') + '</span>' : ''}`
+      ${(h ? s.resumeTick === undefined : s.ready) ? '<span class="seat-ready" title="' + t('ready') + '">' + icon('check') + '</span>' : ''}`
     const color = playerColor(index)
     const dye = together ? ` style="--team:${color.base};--light:${color.ink}"${me ? ' aria-current="true"' : ''}` : ''
     const attrs = `class="seat ${h ? 'blue' : 'red'}"${dye}`
@@ -257,7 +275,10 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
           `<button type="button" data-act="size" data-n="${n}" aria-pressed="${!s.growth && n === s.size}">${n || t('duel')}</button>`,
       ).join('')}<button type="button" data-act="size" data-n="growth" aria-pressed="${!!s.growth}">${t('growthTrial')}</button></div></fieldset>`
     : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.growth ? t('growthTrial') : s.size || t('duel')}</strong></div>`
-  const go = s.host
+  const go = s.resumeTick !== undefined && (s.host || !s.ready)
+    ? `<button type="button" class="btn gold" data-act="${s.host?'start':'ready'}" ${s.host&&(!joined||!s.ready)?'disabled':''}>
+        <span>${s.host?say('Resume together','一起继续征程'):say('Accept hero 2','确认接手 2P')}</span></button>`
+    : s.host
     ? btn('start', s.expedition ? 'explore' : 'start', true, !s.solo && (!joined || !s.ready))
     : btn('ready', s.ready ? 'unready' : 'readyUp', !s.ready)
   const hint = s.solo
@@ -278,6 +299,8 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       : hint
     const brief = `
       ${kingdomRules(s)}
+      ${s.protectedSave?`<p class="status">${say('A different co-op save is protected. Use Save now in the game menu to replace it.',
+        '本机已有另一场双人征程。新开局会暂停自动保存，可在游戏菜单中手动覆盖。')}</p>`:''}
       <div class="coop-keys">
         <div><kbd>F</kbd><span>${say('Talk, accept pledges and build.', '交谈、接受效忠和建造。')}</span></div>
         <div><kbd>U</kbd><span>${say('Equip your own loot. Each chest rewards its finder.', '更换个人装备。谁开启宝箱，谁获得奖励。')}</span></div>
@@ -426,14 +449,17 @@ export function readGuide(button: HTMLButtonElement) {
 export function pause(solo: boolean, settings: Settings, host: boolean, campaign='',towns=false, recent?: { fps:number; updates:number; ping:number }, seat?: Side) {
   const source = host ? say('Local updates', '本地更新') : say('Network updates', '网络更新')
   const play = recent ? `<br><small class="play-rates">${say('Render', '画面')} ${recent.fps} FPS · ${source} ${recent.updates}${say('/s', ' 次/秒')}${recent.ping ? ' · ' + say('Ping', '延迟') + ' ' + recent.ping + ' ' + t('ms') : ''}</small>` : ''
+  const links = btn('help', 'controls') + (host ? btn('change', solo ? 'changeSize' : 'backToLobby') : '')
   return panel(
     solo ? 'paused' : 'menu',
     `${solo ? '' : `<p class="status">${t('unpaused')}${play}</p>`}
    ${toggle('auto', settings.auto)}${towns?toggle('quietField',settings.quietField):''}${toggle('reduced', settings.reduced)}
    <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
    <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
-   ${btn('resume', 'resume', true)}${solo ? campaign : ''}${btn('help', 'controls')}
-   ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
+   ${btn('resume', 'resume', true)}${campaign}${seat===1?`<p class="status">${say(
+     'The host saves both heroes. Next time, join the new room they share with you.',
+     '双方进度由房主保存。下次请加入房主分享的新房间。')}</p>`:''}
+   ${!solo&&campaign?`<div class="expedition-links">${links}</div>`:links}
    <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,
     'resume',
     '',
@@ -442,9 +468,10 @@ export function pause(solo: boolean, settings: Settings, host: boolean, campaign
 }
 
 export function confirmLeave(solo: boolean, reset: boolean, campaign='') {
-  if (solo && campaign) return panel(
+  if (campaign) return panel(
     'confirmLeave',
-    `<p>${say('Save before leaving your kingdom?', '离开前要保存王国进度吗？')}</p>
+    `<p>${solo?say('Save before leaving your kingdom?', '离开前要保存王国进度吗？'):
+      say('This ends the adventure for both players. Save both heroes first?', '本次双人征程即将结束。先保存双方进度吗？')}</p>
     ${campaign}${btn('cancel', 'cancel', true)}
     <button type="button" class="link" data-act="${reset?'endRound':'home'}">${reset?
       say('Change setup without saving','不保存，调整设置'):say('Leave without saving','不保存，直接离开')}</button>`,

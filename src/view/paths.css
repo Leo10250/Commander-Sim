@@ -25,7 +25,9 @@
   background:radial-gradient(#0a102968,#060d21de);color:#e3efff;line-height:1.18;overflow:auto;
   padding:14px;backdrop-filter:blur(2px);text-shadow:0 2px #101628;
 }
-#paths article {
+/* Only the journal shell fills the window. Company and enemy records are
+   individual articles inside the scrolling column. */
+#paths > article {
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;padding:0;
   width:min(1130px,100%,162vh);height:min(890px,100%,calc(52vw + 13em));font-size:clamp(14px,min(1.43vw,2.21vh),18px);
   background:linear-gradient(137deg,#223950,#101e34 42%,#192b43);
@@ -42,6 +44,7 @@
 #paths #gods-key,#paths #gods-track {color:#ffe8ac;border:1px solid #e6b868}
 #paths #army-key,#paths #army-track {color:#ffb6cc;border:1px solid #d789a8}
 #paths header nav {display:flex;flex-wrap:wrap;gap:.4em;flex:0 0 100%}
+#paths header output {flex:0 0 100%;color:#ffe398;line-height:1.25;font-weight:750}
 #field-orders #paths header nav button {font-size:.9em;padding:.5em .72em;gap:.4em}
 #field-orders #paths header nav button[aria-pressed=true] {
   background:var(--fire);color:#142337;border-color:#ffdd80;text-shadow:none;box-shadow:inset 0 -2px #bf722f
@@ -62,7 +65,7 @@
 #paths .growth-path .next {color:#ffde90;background:#483933}
 #paths .growth-path .locked {color:#a9bdd7}
 #paths .growth-path p {font-size:.9em;color:#dce9fb;margin:.6em 0}
-#paths .legion-record {height:0;min-height:100%;overflow:auto;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
+#paths .legion-record {height:0;min-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:#101d31;border:1px solid #577082;scrollbar-color:#ae9463 #182a43}
 #paths .legion-record img {display:block;width:100%;image-rendering:pixelated;border-bottom:2px solid #eba859}
 #paths .roll {padding:.85em 1.05em;font-weight:600;font-size:.95em;line-height:1.28}
 #paths .roll strong {display:block;color:#ffde8d;font-weight:900;font-size:1.45em}
@@ -170,8 +173,8 @@
 .paths-map {position:relative;background:#0b192c;display:grid;grid-template-rows:minmax(0,1fr) auto;outline:1px solid #547589;box-shadow:0 0 0 4px #080f21}
 .paths-map canvas {display:block;width:100%;height:100%;object-fit:contain;cursor:var(--field-pointer)}
 .paths-map div {font-weight:700;padding:.55em;text-align:center;font-size:.88em;color:#c1ddea}
-#paths section {display:grid;gap:7px;grid-auto-rows:1fr;overflow:auto}
-#paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"],[data-count="9"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
+#paths section {display:grid;gap:7px;grid-auto-rows:1fr;overflow:auto;overscroll-behavior:contain}
+#paths section:not([data-count="1"],[data-count="2"],[data-count="3"],[data-count="4"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
 #paths section[data-count="1"], #paths section[data-count="2"] {display:flex;flex-direction:column}
 #paths section figure {margin:0;display:flex;flex-direction:column;flex:1;justify-content:end;min-height:8em;background:#121c32;border:1px solid #4d667d}
 #paths section figure svg {display:block;width:100%;height:0;flex:1}
@@ -212,7 +215,7 @@
   #paths #gods-track {margin-top:.45em}
   #field-orders #paths-key {top:calc(var(--gap) + 64px);min-height:35px;font-size:13px}
   #field-orders #paths [data-route] {grid-template-columns:2em 1fr;gap:.2em .5em}
-  #paths article {width:100%}
+  #paths > article {width:100%}
   .paths-body {grid-template-columns:44% minmax(0,1fr);padding:.72em;gap:.72em}
   #field-orders #paths header nav button {font-size:.92em;padding:.45em .6em}
   #field-orders #paths header nav kbd {display:none}
@@ -221,13 +224,26 @@
   #field-orders #paths-key {top:calc(var(--gap) + 104px)}
   #field-orders #paths-key small,#paths article header small {display:none}
   #paths article header b {margin-right:auto;font-size:1.1em}
-  #paths article {height:100%}
+  #paths > article {height:100%}
   #paths article header,#paths article footer {gap:.4em;padding:.45em .65em}
   #field-orders #paths header nav button {padding:.42em .46em}
 }
 @media(max-width:700px) and (orientation:portrait), (max-width:540px){
   .paths-body {grid-template-columns:minmax(0,1fr);grid-template-rows:30% minmax(0,1fr)}
   #paths article header .ico {display:none}
+  #field-orders #paths section[data-count] [data-route] {grid-template-columns:2em minmax(0,1fr);gap:.35em .6em;padding:.66em;overflow-wrap:anywhere}
+  #field-orders #paths [data-route] b {grid-area:3/2;justify-self:start}
+  #field-orders #paths [data-route] strong {max-width:100%}
+  #paths .growth-path div {grid-template-columns:3em minmax(0,1fr)}
+  #paths .growth-path div small {grid-column:2}
+  #paths .paths-map div {padding:.3em .5em;font-size:.85em}
+  #paths .road-history {padding:.65em}
+  #paths .siege-actions {flex-direction:column}
+}
+@media(pointer:coarse){
+  #field-orders #paths header nav button {min-height:36px}
+  #paths .legion-record :is(summary,button) {min-height:38px}
+  #paths .legion-record summary {align-content:center}
 }
 @media(max-height:530px){
   #paths {padding:7px}
@@ -235,11 +251,28 @@
   #paths article header {padding:.34em .68em}
   #paths .paths-body {padding:.62em;gap:.62em}
 }
+@media(max-width:540px) and (max-height:700px) {
+  #paths.company-page>article>footer {display:none}
+}
 #field-orders #paths .memory-turn {display:flex;align-items:center;justify-content:space-between;color:#ffdc8d;font-size:.87em;margin:0 0 4px;gap:5px}
 #field-orders #paths .memory-turn button {font-size:inherit;padding:5px 12px;background:#192b41;border:1px solid #5f788a;color:#e9f5ff}
 #paths section:has(.memory-turn) {grid-auto-rows:min-content;overflow-y:auto}
 #paths section:has(.story-book,.watch-book) {display:block;height:0;min-height:100%;overflow:auto;scrollbar-color:#ad956b #162039}
 #paths section:has(.story-book,.watch-book)>* {width:100%;box-sizing:border-box;margin-bottom:7px}
+#paths section:has(.trail-filter) {height:0;min-height:100%;overflow:auto;scroll-padding-top:3.4em;grid-auto-rows:min-content}
+#paths .trail-filter {display:flex;gap:.35em;position:sticky;top:0;z-index:1;background:#0c1b2e;padding:.2em 0 .32em;border-bottom:1px solid #486782}
+#field-orders #paths .trail-filter button {flex:1;display:flex;align-items:center;justify-content:center;gap:.45em;padding:.42em .5em;
+  font-size:.94em;line-height:1.2;font-weight:800;color:#c4d9ee;background:#13283e;border:1px solid #486782}
+#field-orders #paths .trail-filter button b {font-variant-numeric:tabular-nums}
+#field-orders #paths .trail-filter button:is(:hover,:focus-visible) {border-color:#ffda89;color:white}
+#field-orders #paths .trail-filter button[aria-pressed=true] {background:#243f51;border-color:#6ac8bb;color:#9ef4d9}
+#field-orders #paths .trail-filter button[data-trails=past][aria-pressed=true] {background:#383646;border-color:#d6ad75;color:#ffe2a8}
+#paths .trails-clear {padding:.9em;color:#d2e3ee;line-height:1.46;margin:0;background:#122942;border-left:3px solid #7dd5c6}
+@media(pointer:coarse){
+  #field-orders #paths .trail-filter button {min-height:44px}
+  #paths .trail-filter kbd {display:none}
+  #paths section:has(.trail-filter) {scroll-padding-top:56px}
+}
 #paths .watch-book {background:linear-gradient(120deg,#17434d,#152738 74%);border:1px solid #e2b36b;color:#ffdf98}
 #paths .watch-tip {display:flex;align-items:center;gap:.75em;padding:.65em .9em;line-height:1.4;font-size:.9em;color:#e3f2f0}
 #paths .watch-tip b {color:#ffdd98}

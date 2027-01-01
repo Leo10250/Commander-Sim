@@ -356,7 +356,7 @@ export type Owner = Side | -1
 export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' | 'unsafe' | 'repairFirst' }
 export const MISSIONS=['capture','guard','attack','raid','siege','return'] as const
 export const SQUAD_STATES=['march','combat','capturing','garrison','returning','regroup','short'] as const
-export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered'] as const
+export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered','roadOpen'] as const
 export const SHARES=[10,15,30,50] as const
 export type Share=typeof SHARES[number]
 export type Mission=typeof MISSIONS[number]
@@ -375,7 +375,10 @@ export type MissionPlan = {
 }
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  /** A temporary guard order at an announced storm seal. */
+  seal?:number
   convoy?:number
+  ironConvoy?:number
   roadPatrol?:number
   searching?:true
   /** A temporary defense or recapture, distinct from a permanent map garrison. */
@@ -604,8 +607,9 @@ export type WorldEvent = {
   name: EventName
   serial: number
   stage: number
-  // The warning counts down. Once active, the event persists until the
-  // last objective falls. Only then does left count the short aftermath.
+  // The warning counts down. Road storms also count down their active
+  // phase. Other events keep their objectives until players resolve them.
+  storm?:import('./stormRules').StormRoad[]
   startedAt?: number
   remaining?: number
   hold?: number[]

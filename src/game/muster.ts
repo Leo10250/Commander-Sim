@@ -98,7 +98,7 @@ export class MusterOffice {
     const b = this.b, t = b.teams[0], m = t.muster!, roster = b.units(0)
     const hero = b.game.heroes[0], cap = b.fieldLimit(0), base = rosterLimit(t.era, m)
     const wounded = b.frontier?.view.fellowship?.filter(c => !roster[c.index].hp && c.index !== hero.slot).length ?? 0
-    if (b.game.army.count(hero) + wounded >= cap) return
+    if (b.journey?.unliving ? !b.journey.unliving.vacancies() : b.game.army.count(hero) + wounded >= cap) return
     const first = m.entered < base
     const u = first ? roster[m.entered] : roster.find(v =>
       !v.hp && v.slot !== hero.slot && !b.companion(v) && paidSlot(v.slot, m.entered, cap - base, m))
@@ -204,7 +204,17 @@ export class MusterOffice {
     const t = this.b.teams[s],
       m = t.muster!
     t.cap = this.b.fieldLimit(s)
-    let space = Math.max(0, t.cap - army.count(game.heroes[s]))
+    let space = !s && this.b.journey?.unliving ? this.b.journey.unliving.vacancies() :
+      Math.max(0, t.cap - army.count(game.heroes[s]))
+    // Keep aging vacancies and earning replacement stock. The kingdom
+    // now pays for home and local levies together on its own draft day.
+    const rival = s === 1 && this.b.journey?.conquest?.rival
+    if (rival) {
+      this.vacancies(s, m, space)
+      army.wave[s] = Math.max(0, rival.next - tick) / 60
+      this.b.strengths[s] = m.entered + m.paid - m.losses
+      return 0
+    }
     const due = this.waveAt[s] && tick >= this.waveAt[s] && outcome === null
     const wave = due ? { waiting: [] as Infantry[], reserved: [] as Vec[], ready: 0 } : undefined
     const enrolled = outcome === null && prepareBatch(m, t.era, tick, !!this.b.journey?.memory) ? this.first(s, m, space, wave?.reserved) : 0

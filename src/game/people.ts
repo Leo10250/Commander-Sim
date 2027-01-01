@@ -4,7 +4,7 @@ import type { Deposit } from './riches'
 import { FIELD_REACH, type Ware } from './estateRules'
 import { TYPES, machine } from './content'
 import { SIDES, dist2, foe, type Side } from './model'
-import { nearResidents, type Calling, type ProjectHelp } from './settlementTypes'
+import { nearResidents, projectHelp, projectOffer, type Calling, type ProjectHelp } from './settlementTypes'
 import { royalRelief } from './royalPacts'
 import { supplyLocal } from './settlementService'
 import { SETTLEMENTS } from './kingdom'
@@ -12,7 +12,7 @@ import { maxHealth } from './vitals'
 import {
   ADULT_AGE, BIRTH_TICKS, DATING_FAVOR, FAVOR_REWARD, GIFT_TICKS, MARRY_FAVOR, MAX_CHILDREN,
   MAX_REQUESTS, PROPOSAL_TICKS, VISIT_TICKS, adults, bond, camps, childAge, familyNames, favorite,
-  governorCraft, governorIncome, household, nextRequest, progress, specialists, specialtyPeriod, stockFull,
+  governorCraft, governorIncome, household, nextRequest, progress, roadNeed, routeQuote, specialists, specialtyPeriod, stockFull,
   validPeopleOrder, type Adult, type Household, type PeopleBook, type PeopleOrder, type PeopleView,
   type Request, type Specialist,
 } from './peopleRules'
@@ -69,8 +69,26 @@ function requestNews(b:Basin,q:Request,who:Adult,state:'accepted'|'ready'|'paid'
   const paid=state==='paid',coins=paid?q.coins:0,points=paid?q.points:0
   b.journey!.report({kind:'request',state,town:q.town,person:who.id,name:who.name,stage:q.stage,coins,points,favor,prosperity,help,
     stock:q.stage===0?b.journey!.wealth.stores[q.town].stock[q.good]??0:undefined,
-    good:q.stage===0?q.good:undefined,count:q.count},
+    good:q.stage===0?q.good:undefined,road:q.road,count:q.count},
     paid?reward(b,'resident/'+q.person+'/'+q.stage,coins,points):undefined)
+}
+// Keep the actual arrival on the request, even after the journal rolls
+// over. In a shared kingdom either ruler can help the same shipment home.
+export function recordRoad(b:Basin,e:Extract<import('./roadRecord').RoadEvent,{kind:'shipment'|'supplyCrew'|'reinforce'}>){
+  const book=b.journey?.peopleBook
+  if(!book)return
+  for(const seat of SIDES){
+    if(b.realms&&seat!==b.game.seatId)continue
+    const a=book.families[seat]
+    if(!a)continue
+    for(const q of a.requests){
+      const r=q.road
+      if(q.arrived||!r||q.town!==e.town)continue
+      if(r.kind==='crew'&&e.kind==='supplyCrew'&&e.phase==='delivered'&&r.cargo===e.good||
+         r.kind==='wagon'&&e.kind==='shipment'&&e.state==='delivered'&&r.cargo===e.cargo&&r.from===e.from||
+         r.kind==='patrol'&&e.kind==='reinforce'&&e.state==='clear')q.arrived=true
+    }
+  }
 }
 function converse(b:Basin,book:PeopleBook,a:Household,cmd:Extract<PeopleOrder,{person:number}>) {
   const j=b.journey!,g=b.game,now=g.tick,h=g.heroes[0],fields=j.nations.riches.view.fields
@@ -106,8 +124,11 @@ function converse(b:Basin,book:PeopleBook,a:Household,cmd:Extract<PeopleOrder,{p
   switch(cmd.action){
     case 'accept':{
       if(q||a.requests.length>=MAX_REQUESTS)return false
-      const job=nextRequest(r,heart.done,fields,t,h.kills,j.wealth.stores[town])
+      const road=heart.done===2?roadNeed(town,b.frontier!.wagons,j.opening!.estate?.crews,j.banners?.support):undefined
+      const job=nextRequest(r,heart.done,fields,t,h.kills,j.wealth.stores[town],road)
       if(!job||cmd.good!==undefined&&(job.stage!==0||cmd.good!==job.good))return false
+      if(cmd.offer!==undefined&&cmd.offer!==job.offer)return false
+      if(cmd.route!==undefined&&(job.stage!==2||cmd.route!==routeQuote(job.road)))return false
       a.requests.push(job)
       if(ready(b,job))job.notified=true
       requestNews(b,job,r,'accepted')
@@ -115,13 +136,16 @@ function converse(b:Basin,book:PeopleBook,a:Household,cmd:Extract<PeopleOrder,{p
     }
     case 'submit':{
       if(!q||q.stage!==heart.done||!ready(b,q))return false
+      if(q.stage!==0&&cmd.offer!==undefined)return false
       let help:ProjectHelp|undefined
       if(q.stage===0){
-        // A trader or another player may have filled the last slot since
-        // the conversation opened. Leave the pack and the request intact.
+        // Each captain has a personal serial, but the town is shared. Check
+        // the last offer the player saw before spending anything.
+        const craft=r.role==='local'?r.craft:undefined
+        if((cmd.offer??q.offer)!==projectOffer(projectHelp(t,craft)))return false
         if(!take(b,q.good,q.count))return false
         supplyLocal(b,t,q.good)
-        help=b.frontier!.settlements[town].supplies(name,q.good,r.role==='local'?r.craft:undefined)
+        help=b.frontier!.settlements[town].supplies(name,q.good,craft)
       }
       a.requests.splice(a.requests.indexOf(q),1)
       const increase=Math.min(FAVOR_REWARD,100-heart.favor)

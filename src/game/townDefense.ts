@@ -33,9 +33,15 @@ export function countGuard(b:Basin,p:BannerPost,u:Infantry,home:Vec){
   }
 }
 
+export function countWardens(b:Basin,t:FrontierTown,radius=watchRadius){
+  let count=0
+  for(const u of b.frontier?.view.folk??[])if(u.posted&&u.hp&&u.home===t.id&&
+    dist2(u,t)<=radius**2&&!b.navigation.cuts(u,t,0))count++
+  return count
+}
+
 export function wardensHere(b:Basin,t:FrontierTown,radius=watchRadius){
-  return b.frontier?.view.folk?.some(u=>u.posted&&u.hp&&u.home===t.id&&
-    dist2(u,t)<=radius**2&&!b.navigation.cuts(u,t,0))??false
+  return countWardens(b,t,radius)>0
 }
 
 // Completed buildings slow occupation after the square has fallen.

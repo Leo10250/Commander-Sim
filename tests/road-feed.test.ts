@@ -224,6 +224,21 @@ test('Restoring an old feed drops obsolete routes without losing escorts or appr
   assert.equal(feed.update(1,651,[],false),switched)
 })
 
+test('Restored iron wagons stay separate from friendly caravans in the diary and both HUD queues',()=>{
+  const feed=new RoadFeed()
+  const iron={id:1,at:60,kind:'convoy',town:3,to:4,event:'sighted',iron:3}
+  const friendly={id:2,at:80,kind:'convoy',town:3,from:0,state:'guard',cargo:'steel'}
+  feed.restore({round:1,tick:80,last:2,remaining:120,entries:[iron,friendly],pending:[{...iron}],
+    side:[{...iron}],routine:friendly})
+  assert.deepEqual(feed.entries.map(e=>e.kind),['ironConvoy','convoy'])
+  assert.equal(feed.dispatch?.kind,'ironConvoy')
+  assert.equal(feed.update(1,81,[],false)?.kind,'ironConvoy')
+  assert.equal(feed.routine?.kind,'convoy')
+  feed.restore({round:1,tick:80,last:2,entries:[friendly],pending:[]})
+  assert.equal(feed.dispatch,undefined)
+  assert.equal(feed.routine,undefined)
+})
+
 test('After founding, recent levies group by training town and retain each destination',()=>{
   const feed=new RoadFeed()
   const guard:RoadRecord={id:1,at:50,kind:'levy',town:1,role:'pike',squad:2}

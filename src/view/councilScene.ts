@@ -4,6 +4,7 @@ import {arms} from './royalArms'
 
 const views=new Map<Tradition,string>()
 const colors={
+  graveKnight:['#1c203f','#91fadd','#486680','#493469','#16122d'],
   orcHunter:['#632e52','#ff8950','#a14744','#582f43','#251f39'],
   healer:['#365285','#ffbb9a','#bf647d','#714162','#23254b'],
   wolfRider:['#1b285b','#92f4ed','#347daa','#294274','#141c3e'],

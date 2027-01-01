@@ -62,11 +62,11 @@ export function improvement(f:Frame,t:FrontierTown,p:Improvement,pick?:Upgrade) 
   if(!upgrades.length)return {html:'<div class="works-final">'+say('Fully upgraded','已达最高等级')+' · '+benefit(p.level!)+'</div>'}
   const id=upgrades.length===1?upgrades[0]:pick
   const rows=upgrades.map((key,i)=>{
-    const spec=specs[key],{cost,blocked,missing}=quote(f,t,spec.cost)
+    const spec=specs[key],{cost,blocked,missing,deficit}=quote(f,t,spec.cost)
     const body=projectArt(p.kind,key,culture)+'<span><strong>'+upgradeName(key)+' · '+levelTag(key)+'</strong><small>'+
       benefitLines(key).join('</small><small>')+'</small><em>'+cost+' · '+seconds(spec.seconds)+'</em>'+
       (blocked?'<small class="needs">'+blocked+'</small>':'')+'</span>'
-    return {key,blocked,missing,card:upgrades.length===1?'<div class="works-current">'+body+'</div>':
+    return {key,blocked,missing,deficit,card:upgrades.length===1?'<div class="works-current">'+body+'</div>':
       '<button data-branch="'+key+'" aria-pressed="'+(key===id)+'">'+body+'<kbd>'+(i?'X':'Z')+'</kbd></button>'}
   })
   const row=rows.find(r=>r.key===id)
@@ -74,7 +74,7 @@ export function improvement(f:Frame,t:FrontierTown,p:Improvement,pick?:Upgrade) 
     '<div class="works-choices">'+rows.map(r=>r.card).join('')+'</div>'
   const action=row&&!row.blocked?orderAction(f,say('Upgrade to ','升级为')+upgradeName(row.key),
     {action:'upgrade',town:t.id,target:row.key}):undefined
-  return {html,action,missing:row?.missing[0],shortages:row?.missing}
+  return {html,action,missing:row?.missing[0],shortages:row?.missing,deficit:row?.deficit}
 }
 
 export function farmPlans(f:Frame,t:FrontierTown):Plan[]{
@@ -156,9 +156,9 @@ export function supplyPlans(f:Frame,t?:FrontierTown,_focus?:Ware,project?:Price)
   }
   for(const g of wares){
     const inStore=q?stock(q,g):0,held=pack[g]??0
-    const need=materialNeed(f,g,t,deficit[g]),missing=!!need.status
+    const need=materialNeed(f,g,t,deficit[g]),missing=need.missing
     const guide=materialGuide(f,g,need.local?t?.id:undefined),shop=seller(f,g,town)
-    const supply={held,stored:t?inStore:undefined,guide}
+    const supply={held,stored:t?inStore:undefined,guide,preview:deficit[g]}
     const actions:FieldAction[]=guide.action?[guide.action]:[]
     const packUse=t&&need.local&&held?say('Deposit your pack at ','把行囊里的物资存入')+townName(t)+
       say(' to replenish the store.','的仓库。'):bagUse(g)

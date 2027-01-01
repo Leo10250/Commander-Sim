@@ -1,7 +1,9 @@
 import { captureReadout } from './capture'
+import { compactSiege, siegeDefenders, siegeGuide, type SiegeMark } from './siegeTargets'
 import { siteProduction } from './siteYield'
 import { worldTarget } from './targetMarks'
 import { BANNER_RADIUS } from '../game/kingdom'
+import { fieldLabels, priorityLabel } from './fieldLabels'
 import type { WarMotion } from './warArt'
 import { awaken, recovery, artifactCast } from './ancient'
 import { rescuedBy } from '../game/expedition'
@@ -25,12 +27,13 @@ import { playerColor, postSeat, siteSeat } from './playerColors'
 import { kingdomBanner } from './townFlags'
 import { otherSiteColor } from './frontierText'
 import { weatherMarks, watch } from './weather'
+import { stormMap } from './stormArt'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Mob, type Owner, type Zone } from '../game/content'
 import { EnemyRanks, enemyHealth } from './enemyHealth'
-import { CAMPS, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
-import { armedPost, canBuild, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel, townRecruitment } from '../game/map'
+import { CAMPS, CAMP_HP, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
+import { armedPost, canBuild, fortification, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel, townRecruitment } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, siteName, thresholdText } from './insight'
@@ -265,11 +268,50 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   if (own && z.source===-1 && !z.trail) artifactCast(g,z,quiet)
 }
 
-type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[]; enemyFeet?: readonly Vec[]; motions?: ReadonlyMap<number,WarMotion> }
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[]; enemyFeet?: readonly Vec[]; motions?: ReadonlyMap<number,WarMotion>; original?:boolean }
 
 export function markHeight(hero: Fighter, scale: number) {
   const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
   return Math.max(26, (tall ? 45 : 32) * scale)
+}
+
+function capturePanel(g:Brush, view:FieldBounds, at:Vec, z:number, dy:number, title:string,
+    note:string, color:string, progress:number) {
+  if(view.inset||!fieldLabels(g))return false
+  const x=view.ox+at.x*z,y=view.oy+at.y*TILT*z
+  const heading='800 15px Barlow,"Microsoft YaHei",sans-serif'
+  const caption='700 13px Barlow,"Microsoft YaHei",sans-serif'
+  g.save()
+  g.font=heading
+  const nameWidth=g.measureText(title).width
+  g.font=caption
+  const half=Math.ceil(Math.max(nameWidth,g.measureText(note).width)/2)+12
+  g.restore()
+  if(half*2+12>view.w||x<0||x>view.w||y<0||y>view.h)return false
+  const cx=Math.round(clamp(x,half+6,view.w-half-6))
+  const high=Math.round(y+dy*z-40)
+  const height=progress?50:45
+  for(const top of [high,high-52,high+52,Math.round(y+42)]){
+    if(top<5||top+height>view.h-5)continue
+    const box={left:cx-half,right:cx+half,top,bottom:top+height}
+    if(priorityLabel(g,box,()=>{
+      g.save()
+      g.fillStyle='#0b1a30f5'
+      g.fillRect(box.left,top,half*2,height)
+      g.fillStyle=color
+      g.fillRect(box.left,top,half*2,2)
+      g.font=heading;g.textAlign='center';g.textBaseline='middle'
+      g.fillText(title,cx,top+14)
+      g.fillStyle='#fff5d2';g.font=caption
+      g.fillText(note,cx,top+33)
+      if(progress){
+        g.fillStyle='#35445a';g.fillRect(box.left+3,top+44,half*2-6,4)
+        g.fillStyle=color;g.fillRect(box.left+3,top+44,Math.max(1,(half*2-6)*progress),4)
+      }
+      g.restore()
+    }))return true
+  }
+  return false
 }
 
 // Names sit in screen pixels even when zoomed. Cull whole words at the
@@ -330,6 +372,7 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
       }
       yy = line - base
       names.push({x,top:line-19,bottom:line+19,half})
+      fieldLabels(g)?.push({left:x-half,right:x+half,top:line-size-2,bottom:line+4})
     }
     // Align the baseline after projecting both the actor and camera.
     const xx = Math.round(x)-x
@@ -346,6 +389,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   const v = f.basin
   if (!v) return
   const simple=v.onslaught?.mode==='simple',compact=simple||v.onslaught?.focus
+  const original=view?.original??false
   const works=canBuild(v,me)
   const h = f.heroes[me]
   const opponent=f.heroes[foe(me)]
@@ -368,18 +412,21 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.save()
     const center=view?.heroes[me]??h
     g.scale(1,TILT)
-    wardTell(g,{tx:center.x,ty:center.y,radius:AURA_RADIUS},scale,true,quiet,f.tick)
+    wardTell(g,{tx:center.x,ty:center.y,radius:AURA_RADIUS},scale,true,quiet,f.tick,original)
     g.restore()
   }
   for (const z of v.zones) if (z.kind === 'ward') {
     g.save()
     if(compact&&z.owner!==me)g.globalAlpha*=.28
     g.scale(1, TILT)
-    wardTell(g, z, scale, z.owner === me, quiet, f.tick)
+    wardTell(g, z, scale, z.owner === me, quiet, f.tick, original)
     g.restore()
     if (z.owner === me && z.source === -1 && !z.trail) artifactCast(g,z,quiet)
   }
-  const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view) : undefined
+  const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view, TILT, original) : undefined
+  const specialists=[new Set<number>(),new Set<number>()]
+  for(const k of v.journey?.diaspora?.members??[])if(k.soldier!==undefined&&k.side!==undefined)
+    specialists[k.side].add(k.soldier)
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
     // Keep the labels on the rear side of the gate, away from the march.
@@ -502,8 +549,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const output=nearby && seen && !fighting && !nearAsset(p)?siteProduction(f,me,i):undefined
     const name=p.name==='wagon'?siteName(v,i):t(p.name)
     if(capture){
-      text(p,dy,join(name,capture.title),color,15)
-      text(p,dy-20/scale,capture.note,'#fff5d2',13)
+      const title=join(name,capture.title)
+      if(!view || !capturePanel(g,view,p,scale,dy,title,capture.note,color,p.progress)){
+        text(p,dy,title,color,15)
+        text(p,dy-20/scale,capture.note,'#fff5d2',13)
+      }
       if(output && !p.progress)text(p,dy-40/scale,output.rate,gold,13)
       continue
     }
@@ -532,8 +582,19 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       text(p, dy-20/scale, label, '#fff5d2', 13)
     }
   }
+  const siege=view&&!original&&v.journey?siegeGuide(f,me):undefined
+  const defenses:SiegeMark[]=view&&!original&&!me?siegeDefenders(f):[]
+  const realms=v.journey?.realms
+  if(siege){
+    const enemy=foe(me)
+    defenses.push({at:siege.camp,dy:-[108,129,125,146][v.teams[enemy].era],hp:f.camps[enemy],max:CAMP_HP,
+      name:view&&compactSiege(view.w,view.h)?siege.status:t('camp'),
+      color:siege.exposed?'#ff5a54':'#53bff1',priority:true,shielded:!siege.exposed})
+  }
   for (const [index,p] of v.buildings.entries()) {
     if (p.vacant) continue
+    const other=me===0 && !!realms?.otherPosts.includes(index)
+    if((other||p.owner!==me)&&visibility(f,me,p)!==2)continue
     const close=dist2(focus,p)<294**2
     if (!p.hp) {
       if (!works && p.owner===me) continue
@@ -581,7 +642,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.restore()
     }
     const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
-    if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || close))))
+    const hostile=p.owner!==me || (other && realms?.mode==='war')
+    const priority=!!siege?.targets.includes(p)
+    const defense=view && !original && hostile && p.progress>=1 &&
+      (fortification(p.kind)||p.kind==='tower'||p.kind==='yard')
+    if (!priority && !nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || close))))
       text(p, dy, label, dye?.ink ?? paint(p.owner), 14)
     if (service===p&&p.beds) {
       const hue=p.beds.closed?'#ffb58f':'#95ffd4'
@@ -599,7 +664,10 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.fillStyle=hue;g.fillRect(-7,-19,14,4);g.fillRect(-2,-24,4,14)
       g.restore()
     }
-    if (busy || p.hp < p.max || p.down > 0) {
+    if(defense){
+      defenses.push({at:p,dy:dy+7,hp:p.hp,max:p.max,color:dye?.base??'#ff5a54',wall:p.kind==='wall',
+        name:priority?say('Outer ','外防 · ')+t(p.kind):undefined,priority})
+    }else if (busy || p.hp < p.max || p.down > 0) {
       bar(p, dy + 7, busy ? p.work??p.progress : p.hp / p.max, busy ? gold : dye?.base ?? colors[p.owner])
     }
     if (busy && p.worker >= 0 && p.owner === me) {
@@ -650,12 +718,12 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     for(let i=0;i<f.armies[s].length;i++){
       const unit=f.armies[s][i], at=i===bearer.slot?bearer:unit
       if(!at.hp)continue
-      if (ranks && !v.ford && s !== me && i !== bearer.slot && unit.kind && i !== t1.major && visibility(f,me,unit) === 2) {
+      if (ranks && !v.ford && (!original||s!==me) && i!==bearer.slot && unit.kind && i!==t1.major &&
+          !specialists[s].has(i) && visibility(f,me,unit)===2) {
         const type = TYPES[unit.kind]
-        const tall = type.air || ['cavalry','horseBow','wolfRider','drakeKnight','giant','frostColossus'].includes(unit.kind)
-        const lift = unit.kind==='dragon' ? 70 : unit.kind==='fireDrake'||unit.kind==='scout' ? 46 : tall ? 38 : f.chops[s]?.slot === i ? 44 : 29
+        const foot=s===me?unit:view?.enemyFeet?.[i]
         if(!compact||(unit.hp<type.hp*.35&&dist2(unit,h)>145**2))
-          ranks.add(view?.enemyFeet?.[i] ?? unit, lift, unit.hp / type.hp)
+          ranks.unit(f,me,s,i,foot??unit)
       }
       if (unit.offline) text(at, 18, t('disable'), violet, 12)
       if(unit.covered && !compact) {
@@ -665,14 +733,16 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
         g.lineWidth=2
         g.stroke()
       }
-      if(unit.veteran&&unit.kind&&!TYPES[unit.kind].major&&scale>=.65&&!compact) {
+      if(unit.veteran&&unit.kind&&!TYPES[unit.kind].major&&!specialists[s].has(i)&&scale>=.65&&!compact) {
         const x=at.x-9, y=at.y*TILT-(TYPES[unit.kind].air?27:15)
+        if(!original&&dist2(at,h)<58**2)continue
         for(let n=0;n<unit.veteran;n++) {
           g.fillStyle=ink
-          g.fillRect(x-4,y-3-3*n,8,5)
+          g.fillRect(x-3,y-3-4*n,6,5)
           g.fillStyle=gold
-          g.fillRect(x-3,y-2-3*n,6,2)
-          g.fillRect(x-1,y-1-3*n,2,2)
+          g.fillRect(x-2,y-2-4*n,1,2)
+          g.fillRect(x+1,y-2-4*n,1,2)
+          g.fillRect(x-1,y-1-4*n,2,2)
         }
       }
     }
@@ -864,15 +934,20 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (elite && !(p.kind==='drake' && p.id>=WILD_ID) && !v.creatures.some(m=>m.id<p.id&&p.kind===m.kind&&Math.abs(m.x-p.x)*scale<97&&Math.abs(m.y-p.y)*scale<28)) text(p, -lift - (ranks ? 12 / scale : 9), t(p.kind), violet)
     if (ranks) {
       if (elite) life(p, -lift - 5 / scale, 44, violet)
-      else ranks.add(p, (p.kind === 'wolf' ? 19 : 23) + (view?.motions?.get(-2-p.id)?.lift??0), p.hp / p.max)
+      else ranks.add(p, (p.kind === 'wolf' ? 19 : 23) + (view?.motions?.get(-2-p.id)?.lift??0), p.hp / p.max,
+        p.militia?.friendly?'#56e6c5':undefined)
       continue
     }
     if (p.kind === 'zombie' && (p.hp === p.max || p.hit <= 0)) continue
-    if (p.kind !== 'guard' || p.hp < p.max)
+    if (elite || p.hp < p.max)
       bar(p, elite ? -lift : -25, p.hp / p.max, violet, elite ? 52 : 21)
-    else text(p, -24, '◆', violet, 12)
+    else if(p.kind==='guard')text(p, -24, '◆', violet, 12)
   }
-  ranks?.draw(g)
+  if(ranks)for(const guard of v.journey?.militia??[]){
+    if(guard.hp&&guard.hp<guard.max&&visibility(f,me,guard)===2)
+      ranks.add(guard,29,guard.hp/guard.max,guard.militia?.friendly?'#56e6c5':undefined)
+  }
+  ranks?.draw(g, h.hp ? view?.heroes[me] ?? h : undefined)
   for (const id of new Set(v.creatures.filter(m => visibility(f,me,m) === 2).map((m) => m.mark))) {
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)
@@ -897,6 +972,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     else threat(g,z,me,scale,quiet)
   }
   g.restore()
+  return {defenses,siege,nearby:!view?.inset&&!!siege&&dist2(h,siege.camp)<540**2}
 }
 
 const practicePosts:Partial<Record<Side,HTMLCanvasElement>>={}
@@ -1074,7 +1150,8 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
       g.strokeStyle = seat===undefined ? own : playerColor(seat).base
       g.stroke()
     }
-  if (v.event) {
+  if(v.event?.name==='storm')stormMap(g,v.event,x,y)
+  else if (v.event) {
     watch(g,v,v.event,x,y)
     if (v.event.active) for (const point of v.event.points) {
       g.save()

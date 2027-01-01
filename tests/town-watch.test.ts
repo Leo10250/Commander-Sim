@@ -32,6 +32,8 @@ test('A custom watch survives mobilization and saves, without manufacturing troo
   assert.equal(post().returning?.count,3)
   assert.equal(post().atFlag??0,0)
   for(let tick=0;tick<325;tick++)g.advance()
+  assert.ok(post().returning?.count,'a garrison cannot sprint home on a summons')
+  for(let tick=0;tick<440;tick++)g.advance()
   assert.equal(post().returning,undefined)
   assert.ok(post().atFlag!>=2)
   assert.ok(post().slots.filter(i=>a.stationed(units[i])).every(i=>dist2(units[i],home)<=SITE_RADIUS**2))

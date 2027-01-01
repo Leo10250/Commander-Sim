@@ -2,13 +2,29 @@ import { BANK } from './atlas'
 import { FLIGHT_SPEED } from './dragonRider'
 import type { JourneyView } from './journey'
 import { isWater } from './map'
-import { MID, RUN_SPEED, dist2, type Vec } from './model'
+import { MID, dist2, type Vec } from './model'
 
-// All free escorts match the captain on the march. Leave unit-specific
-// combat speeds, terrain and path finding to the caller.
-export function escortPace(mount:number, moving:boolean, catchingUp:boolean){
-  const speed=Math.max(RUN_SPEED,mount)
-  return catchingUp?speed*1.45:moving?speed*(mount?1.08:1.1):0
+// Fill the rear arc in pairs, then widen the next rank by two places.
+// The same captain's first few troops always keep the same slots as the
+// company grows. Aiming without walking never rotates the formation.
+const followers: (Vec & { radius: number })[] = []
+export function summonSlot(index: number) {
+  if (followers[index]) return followers[index]
+  let row = 0, seats = 8, position = index
+  while (position >= seats) {
+    position -= seats
+    seats += 2
+    row++
+  }
+  const angle = ((position >> 1) + .5) * Math.PI / seats * (position % 2 ? -1 : 1)
+  const radius = 84 + 26 * row
+  return followers[index] = { x: -Math.cos(angle)*radius, y: Math.sin(angle)*radius, radius }
+}
+export function summonStation(center: Vec, direction: Vec, index: number) {
+  const slot = summonSlot(index)
+  const length = Math.hypot(direction.x,direction.y)
+  const x = length ? direction.x / length : 1, y = length ? direction.y / length : 0
+  return { x:center.x + x*slot.x - y*slot.y, y:center.y + x*slot.y + y*slot.x }
 }
 
 // These views already account for which commander is in the saddle.

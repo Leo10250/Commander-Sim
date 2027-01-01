@@ -191,10 +191,12 @@ test('The company can draw defenders out of Redwake on a paid trade run, even wh
   assert.equal(attackers.length,2)
   assert.ok(guards.guards<=2)
   assert.ok(distance(m)<160)
+  assert.ok(m.ambushed)
   for (let i=0; i<1800 && m.contract!==undefined; i++) {
-    // The escort reaches the promised gate during a siege.
+    // Close the gap to fight off the two thieves. The companions now
+    // march at their own pace and can still be catching up to the cart.
     f.towns[m.to].danger=true
-    walk(m)
+    walk(m,m.ambushed?25:42)
   }
   assert.equal(m.contract,undefined)
   assert.equal(market.news?.kind,'turned')

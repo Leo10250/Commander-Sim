@@ -5,20 +5,17 @@ import type { Workshop, Hybrid, Kin } from '../game/diaspora'
 import { WORKSHOP_TICKS, hireTarget, receivingSquad } from '../game/workshop'
 import { say } from '../i18n'
 import { otherTown, townName, townOwner } from './frontierText'
-import { kinColor, kinName, kinSkill, stationed, teamwork } from './kinNames'
+import { kinColor, kinName, kinSkill, revivalStage as crownStage, stationed, teamwork } from './kinNames'
 import { kinPortrait } from './kinFigures'
 import { heldByDead as occupied } from './lessonTowns'
 import { hireBlock, hireReason } from './recruitment'
-import { controlsWorkshop, materialShortage, recruitWait, trainingTerms } from './workshopTraining'
+import { controlsWorkshop, materialShortage, recruitWait, studied, trainingClue, trainingTerms } from './workshopTraining'
 import type { Tale } from './trails'
 
 const title=()=>say('The Impossible Army','不可能的军团')
 const specialists=()=>say('Hybrid troops','混合兵')
 const recruit=()=>say('B → Recruit','B → 募兵')
-function crownStage(f:Frame){
-  const j=f.basin!.journey!
-  return j.opening?j.afterlife?.crown.stage??0:undefined
-}
+const school=(f:Frame,unit:Hybrid)=>studied(f,unit)?kinName(unit):say('Unknown specialty','未见专兵')
 const townKey=(i:number)=>'workshop/'+i
 const seconds=(ticks:number)=>Math.ceil(ticks/60)+say('s',' 秒')
 const ready=(f:Frame,q:Workshop)=>q.established?0:Math.max(1,q.arrived+WORKSHOP_TICKS-f.tick)
@@ -67,6 +64,7 @@ function routes(f:Frame,includeArmy=false){
 function shopHint(f:Frame,t:FrontierTown,q:Workshop,inBook=false){
   if(f.basin?.journey?.realms?.otherTowns.includes(t.id))return say('Only the town’s ruler can recruit here','仅限本城领主招募')
   if(occupied(f,t))return say('Free the town from the dead','解放亡灵占据的城镇')
+  if(!studied(f,q.unit))return recruit()+' · '+trainingClue(f,q.unit).description
   if(t.owner!==0||t.orcs)return t.orcs||t.owner===1?say('Take the town to recruit here','攻下城镇即可招募'):
     f.basin!.journey!.offers.includes(t.id)?say('F at the flag · Accept the pledge','旗帜旁按 F · 接受效忠'):say('Win the town’s allegiance','赢得城镇效忠')
   if(t.danger)return say('Defend the workshop','守住工坊')
@@ -97,16 +95,16 @@ export function kinTrail(f:Frame,pinned?:string):Omit<Tale,'kind'>{
     }
   }
   if(!route)return {title:specialists(),mark:specialists(),hint:'',status:say('No target','暂无目标'),
-    story:say('Secure a town to recruit hybrid troops.','控制城镇后即可招募混合兵。')}
+    story:say('Find a specialist and secure a town to train recruits.','找到专兵，再在己方城镇训练新兵。')}
   const {shop:q,company,town:t,unit}=route
   const city=townName(t),who=kinName(unit)
   const base={place:route.at,target:route.key}
   if(company)return {...base,title:who,mark:who,hint:say(`${company.length} in your army`,`军中 ${company.length} 人`),
     story:who+' × '+company.length+' · '+kinSkill(unit,crownStage(f))}
   const canAct=q.established&&!t.danger&&controlsWorkshop(f,t)
-  return {...base,title:who+' · '+city,mark:city,radius:188,hint:shopHint(f,t,q),
+  return {...base,title:school(f,unit)+' · '+city,mark:city,radius:188,hint:shopHint(f,t,q),
     action:canAct?f.basin!.journey!.opening?'stock':hireTarget(q,squad(f,t)):undefined,
-    story:city+' · '+workshopState(f,q,t)+' · '+kinSkill(unit,crownStage(f))}
+    story:city+' · '+workshopState(f,q,t)+' · '+(studied(f,unit)?kinSkill(unit,crownStage(f)):trainingClue(f,unit).info)}
 }
 
 export function kinHint(f:Frame){
@@ -135,16 +133,16 @@ export function kinHint(f:Frame){
     }
   }
   const shop=v.houses.find(q=>q.known&&dist2(h,towns[q.town])<188**2&&controlsWorkshop(f,towns[q.town]))
-  if(shop)return [kinName(shop.unit),shopHint(f,towns[shop.town],shop)]
+  if(shop)return [school(f,shop.unit),shopHint(f,towns[shop.town],shop)]
   const rival=v.houses.find(q=>q.known&&towns[q.town].orcs&&dist2(towns[q.town],h)<510**2)
   if(rival){
     const raid=rival.expedition
     if(raid&&!raid.won&&v.members.some(k=>k.town===rival.town&&k.march===raid.to))
       return [raid.name+' → '+townName(towns[raid.to]),say('Follow their banner','跟随敌军旗帜')]
-    if(!rival.established)return [kinName(rival.unit),workshopState(f,rival,towns[rival.town])]
+    if(!rival.established)return [school(f,rival.unit),workshopState(f,rival,towns[rival.town])]
   }
   if(recent?.kind && (recent.what==='trained'||recent.what==='discovered'))
-    return [kinName(recent.kind),say('P → A  View troops','P → A  查看兵种')]
+    return [school(f,recent.kind),say('P → A  View troops','P → A  查看兵种')]
 }
 
 export function kinHorn(f:Frame){
@@ -169,12 +167,12 @@ function workshopNotes(f:Frame,q:Workshop,t:FrontierTown){
   const j=f.basin!.journey!,raid=q.expedition
   const campaign=raid?'<p>'+raid.name+(raid.won?say(' seized ',' 攻占了 '):say(' marched on ',' 出征 '))+townName(f.basin!.frontier!.towns[raid.to])+'</p>':''
   const owned=controlsWorkshop(f,t)
-  const cost=owned&&q.established?'<p>'+trainingTerms(f,q)+'</p>':''
+  const cost=owned&&q.established&&studied(f,q.unit)?'<p>'+trainingTerms(f,q)+'</p>':''
   const hint=shopHint(f,t,q,true)
-  const switchHint=owned&&j.opening?recruit()+' · '+
-    say('Choose from 12 units. Switching is free and affects new recruits only.',
-      '可选 12 种兵。免费改训，只影响新兵。'):''
-  const guards=owned?j.diaspora!.members.filter(k=>k.town===t.id&&k.resident?.hp).map(k=>kinName(k.kind)):[]
+  const switchHint=owned&&j.opening?recruit()+' · '+(j.diaspora?.observed?.length??0)+'/12 · '+
+    say('Meet troops to unlock training. Free switches affect new recruits only.',
+      '亲眼见过后可免费改训，只影响新兵。'):''
+  const guards=owned?j.diaspora!.members.filter(k=>k.town===t.id&&k.resident?.hp).map(k=>school(f,k.kind)):[]
   return `<p class="kin-action">${hint}</p>${cost}
     ${switchHint?'<p>'+switchHint+'</p>':''}${campaign}
     ${guards.length?'<p>'+say('Town guard · ','城镇守卫 · ')+guards.join(' · ')+'</p>':''}`
@@ -187,11 +185,12 @@ export function kinRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
     <span>${current&&list.length>1?'← '+(list.indexOf(current)+1)+' / '+list.length+' →':''}</span></div>`
   if(!current){page.innerHTML=head+'<div class="roll">'+path.story+'</div>';return}
   const {town:t,unit,shop:q,company}=current
+  const clue=q&&!studied(f,unit)?trainingClue(f,unit):undefined
   const city=townName(t),ink=kinColor[unit]
   const tabs=list.filter(r=>!r.company).map(r=>{
     const place=townName(r.town)
     return `<button data-kin="${r.key}" style="--kin:${kinColor[r.unit]}" aria-pressed="${r===current}" title="${place}">
-      <strong>${place}</strong><small>${kinName(r.unit)}</small></button>`
+      <strong>${place}</strong><small>${school(f,r.unit)}</small></button>`
   }).join('')
   const rosters=list.filter(r=>r.company!==undefined)
   const soldiers=rosters.map(r=>`<button data-kin="${r.key}" style="--kin:${kinColor[r.unit]}" aria-pressed="${r===current}"
@@ -219,10 +218,12 @@ export function kinRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
     ${soldiers?'<div class="kin-members">'+soldiers+'</div>':''}
     <div class="kin-target">${banner}<button id="army-track"><kbd>${index>=0&&index<9?index+1:'F'}</kbd> ${track}</button></div>
     <div class="kin-profile" style="--kin:${ink}">
-      <div class="kin-portrait"></div><div><b>${state}</b><strong>${kinName(unit)}</strong>${kinSkill(unit,crownStage(f))}</div>
+      <div class="kin-portrait"></div><div><b>${state}</b><strong>${clue?.status??kinName(unit)}</strong>${clue?.description??kinSkill(unit,crownStage(f))}</div>
     </div>
     <div class="kin-body">${details}</div>`+horn
-  page.querySelector('.kin-portrait')!.append(kinPortrait(unit))
+  const portrait=page.querySelector<HTMLElement>('.kin-portrait')!
+  if(clue)portrait.style.filter='brightness(0) drop-shadow(0 0 1px #c7e5fa)'
+  portrait.append(kinPortrait(unit))
   page.querySelectorAll<HTMLCanvasElement>('.kin-members canvas').forEach((el,i)=>el.getContext('2d')!.drawImage(kinPortrait(rosters[i].unit),0,0))
   const tabsBox=page.querySelector<HTMLElement>('.kin-list')!,active=tabsBox.querySelector<HTMLElement>('[aria-pressed=true]')
   tabsBox.scrollTop=active?Math.min(active.offsetTop,Math.max(scroll,active.offsetTop+active.offsetHeight-tabsBox.clientHeight)):scroll

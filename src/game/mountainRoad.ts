@@ -7,14 +7,17 @@ import { linkRoad, roadPoint } from './kingsRoad'
 import { PASS_ROAD } from './passRegion'
 import { ground } from './raids'
 import { plot } from './townWorks'
+import { protectedDelivery } from './roadVigil'
+import { stormStops } from './stormRules'
 
 export type Guest='Runa'|'Ivar'
 export type MountainRoad={
+  storm?:true
   convoy?:Convoy; bannerSeat?:Side
   town:number; leader:string; veteran?:true; stall:Vec; path:Vec[]; length:number
   phase:'waiting'|'toGate'|'home'|'return'|'climb'|'rest'
   progress:number; trips:number; deliveries:number; cargo?:Good; marketGood?:Good
-  guest?:Guest; reserved?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'
+  guest?:Guest; reserved?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'|'raid'
   event?:{report:MountainReport;at:number}
 }
 type RoadNews='opened'|'arrived'|'market'|'houses'|'blocked'|'resumed'|'loaded'
@@ -64,7 +67,7 @@ export function mountainRoad(b:Basin,s:MountainPass):MountainRoad{
 
 const speed=(r:MountainRoad)=>(r.veteran?200:160)/60
 function position(r:MountainRoad,path:Vec[],distance:number,reverse:boolean,offset:number){
-  const d=Math.min(distance,Math.max(0,r.progress+(r.stopped||r.convoy?.paused?0:offset*speed(r))))
+  const d=Math.min(distance,Math.max(0,r.progress+(r.stopped||r.storm||r.convoy?.paused?0:offset*speed(r))))
   const q=roadPoint(path,reverse?distance-d:d)
   if(reverse)q.dir+=Math.PI
   return q
@@ -89,7 +92,11 @@ export function startRoad(b:Basin,r:MountainRoad,guest?:Guest,protection?:Protec
   // confirm the same invitation before the next network frame.
   if(guest&&(b.realms?.otherRoad?.guest===guest||
     b.frontier!.towns.some(t=>t.life?.residents.some(p=>p.name===guest))))return false
-  const plan=planEscort(b,protection)
+  // A visiting captain is absent from the home map, not dead. A ride
+  // order from the live market returns that same hero to meet the cart.
+  const visit=b.journey!.pass?.expedition
+  const plan=protection==='ride'&&b.game.heroes[0].away&&visit?.peace===r&&visit.hero.hp&&!visit.outcome?
+    {ride:true as const}:planEscort(b,protection)
   if(!plan)return false
   r.convoy=startConvoy(b,{from:MOUNTAIN_SOURCE,town:r.town,cargo:'steel'},r.path[0],plan)
   r.bannerSeat=r.convoy.owner
@@ -112,6 +119,7 @@ function unload(b:Basin,r:MountainRoad){
     finishConvoy(b,r.convoy,true,r.stall)
     delete r.convoy
   }
+  protectedDelivery(b,r.deliveries)
   const newcomer=r.settled===undefined?r.guest:undefined
   if(newcomer){
     if(f.settlements[t.id].welcomeHighlander(newcomer))r.settled=b.game.tick
@@ -129,11 +137,21 @@ function unload(b:Basin,r:MountainRoad){
 export function advanceRoad(b:Basin,r:MountainRoad){
   if(r.phase==='waiting')return
   const t=b.frontier!.towns[r.town],j=b.journey!
-  const stop=!j.opening!.construction.held(t)?'occupied':t.danger?'danger':j.nations.crown.closed(t.id)?'closed':undefined
+  if((r.phase==='home'||r.phase==='return')&&stormStops(b.event,MOUNTAIN_SOURCE,r.town)){
+    r.storm=true
+    return
+  }
+  if(r.storm)delete r.storm
+  // A loaded wagon can descend to the gate, but waits there until the
+  // road is safe. Never lose a passenger or collect a second shipment.
+  const v=j.pass?.vigil
+  const intercepted=v&&v.phase!=='held'&&v.cleared===undefined&&r.phase==='home'
+  const stop=!j.opening!.construction.held(t)?'occupied':t.danger?'danger':
+    j.nations.crown.closed(t.id)?'closed':intercepted?'raid':undefined
   if(stop!==r.stopped){
-    const wasStopped=!!r.stopped
+    const previous=r.stopped
     r.stopped=stop
-    if(!stop||!wasStopped)announce(b,r,stop?'blocked':'resumed')
+    if(stop!=='raid'&&previous!=='raid'&&(!stop||!previous))announce(b,r,stop?'blocked':'resumed')
   }
   if(stop||r.convoy?.paused||r.phase==='home'&&j.pass?.expedition&&r.convoy?.raid&&!r.convoy.raid.ended)return
   const phase=r.phase

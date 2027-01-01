@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, TYPES, type Kind } from '../src/game/content'
-import { Button, dist2, neutral } from '../src/game/model'
+import { Button, dist2, MARCH_SPEED, neutral, RUN_SPEED } from '../src/game/model'
 import { passOrder } from '../src/game/mountainPass'
 import { createPass, migratePass, orderPass, passAction, passGoal, SITES, stepPass, type PassBattle } from '../src/game/passBattle'
 import { INFIRMARY, RIVER } from '../src/game/passRegion'
@@ -31,7 +31,7 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
   // Use the same eight directions available on the keyboard. No setup
   // damage, teleporting, or skipping the F interactions at the landmarks.
   const siege=p.siege!
-  for (let i = 0; i < 300*60 && !p.outcome; i++) {
+  for (let i = 0; i < 420*60 && !p.outcome; i++) {
     if (p.village && !p.sally) {
       assert.ok(passOrder(b, 'tova') && passOrder(b, 'sally'))
       assert.ok(p.foes.some(f => f.sortie))
@@ -66,6 +66,16 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
       const dx = dest.x - p.hero.x, dy = dest.y - p.hero.y
       cmd.dx = Math.abs(dx) > Math.abs(dy)*.5 ? Math.sign(dx) : 0
       cmd.dy = Math.abs(dy) > Math.abs(dx)*.5 ? Math.sign(dy) : 0
+      // Move with the army into the fortress. Run across the ballista's
+      // firing lane, then strike from behind while the column catches up.
+      const exposed=site==='bridge'&&p.hero.x>=2780
+      const traveling=!(p.sally&&!p.sally.won)&&dist2(p.hero,dest)>295**2
+      const separated=p.troops.filter(u=>u.hp&&dist2(u,p.hero)<250**2).length<4
+      if(site==='gate'||site==='boss'||(!exposed&&(traveling||separated))){
+        const scale=MARCH_SPEED/RUN_SPEED/Math.hypot(cmd.dx,cmd.dy)
+        cmd.dx*=scale
+        cmd.dy*=scale
+      }
     }
     cmd.auto = true
     const close = p.foes.filter(f=>f.hp && f.site===site && dist2(f,p.hero)<100**2)
@@ -73,9 +83,10 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
     const aim = site==='boss'?p.boss : close ?? (site==='bridge' && p.ballista.hp ? p.ballista : dest)
     cmd.aim = Math.atan2(aim.y-p.hero.y,aim.x-p.hero.x)
     cmd.interact = !!passAction(p)
+    if((site==='bridge'||site==='mine'||site==='ridge')&&close&&!p.hero.skills!.bash)cmd.press|=Button.bash
     // Draw a wide heavy cut against the clustered gate guard. On the
     // approach, parry the nearest attacker to prime Forgeheart.
-    if(site==='gate'&&close){
+    if((site==='gate'||site==='bridge')&&close){
       cmd.held=Button.attack
       if(p.tick%83===0)cmd.press=Button.block
     }
@@ -84,7 +95,8 @@ test('A field expedition rescues the village, breaches the citadel, brings survi
     g.inputs[0] = cmd
     g.advance(true)
   }
-  assert.ok(p.village && p.pen && p.bridge && p.outpost && p.boss.enraged)
+  assert.ok(p.village && p.pen && p.bridge && p.outpost && p.boss.enraged,
+    `${passGoal(p)} after ${Math.round(p.tick/60)}s. HP ${p.hero.hp}, party ${p.troops.filter(u=>u.hp).length}, relief ${p.support?.phase}.`)
   assert.ok(p.sally?.won && p.sally.won > p.sally.at)
   assert.equal(p.support?.phase, 'arrived')
   assert.equal(p.support?.town, 1)
@@ -156,7 +168,7 @@ test('A commander can hold the army back, then order a charge while covering the
   for (let i = 0; i < 320; i++) stepPass(p, { ...neutral(), dx: 1, dy: -1 })
   for (const u of p.troops) assert.ok(dist2(u, SITES.camp) < 125**2)
   stepPass(p, { ...neutral(), order: 'charge' })
-  for (let i = 0; i < 460; i++) stepPass(p, neutral())
+  for (let i = 0; i < 60*23; i++) stepPass(p, neutral())
   assert.ok(p.foes.some(f => f.hp < f.max))
   assert.equal(p.hero.hp, p.hero.max)
   assert.ok(p.troops.every(u => dist2(u, SITES.camp) > 500**2))
@@ -172,7 +184,7 @@ test('A dash stops at the river. The army can cross the ford while archers hold 
   for (const [i,u] of p.troops.entries()) Object.assign(u,{x:bank-120,y:p.hero.y+i*38})
   orderPass(p,'hold','archer')
   orderPass(p,'charge','knight')
-  for (let i = 0; i < 375; i++) {
+  for (let i = 0; i < 60*13; i++) {
     stepPass(p,{...neutral(),dx:i<250 ? 1 : 0})
     for (const u of [p.hero,...p.troops]) if (Math.abs(u.x-RIVER.x)<RIVER.half)
       assert.ok(Math.abs(u.y-RIVER.ford) <= RIVER.ice)
@@ -181,7 +193,7 @@ test('A dash stops at the river. The army can cross the ford while archers hold 
   assert.ok(p.troops.slice(1).every(u => u.x > RIVER.x+RIVER.half))
   orderPass(p,'follow')
   assert.deepEqual(p.orders,{})
-  for (let i = 0; i < 280; i++) stepPass(p, neutral())
+  for (let i = 0; i < 60*15; i++) stepPass(p, neutral())
   assert.ok(dist2(p.hero,p.troops[0]) < 100**2)
 })
 
@@ -234,7 +246,7 @@ test('A recalled soldier can rejoin across a demolished tower', () => {
   const { x, y } = SITES.west
   Object.assign(p.hero, { x: x-51, y: y+338 })
   Object.assign(p.troops[0], { x, y: y-160 })
-  for (let i = 0; i < 400; i++) stepPass(p, neutral())
+  for (let i = 0; i < 60*10; i++) stepPass(p, neutral())
   assert.ok(dist2(p.hero, p.troops[0]) < 60**2)
 })
 

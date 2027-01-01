@@ -1,4 +1,4 @@
-import { dist2, isWinding, PARRY, type Frame, type Vec } from '../game/model'
+import { isWinding, PARRY, type Frame, type Side, type Vec } from '../game/model'
 import type { Worn } from '../game/treasures'
 import { CLINIC_RADIUS, SITES, facingHammer, warningCovers, type PassActor, type PassBattle, type PassBoss, type PassEffect, type PassFoe, type PassHero, type PassTroop, type PassWarning } from '../game/passBattle'
 import { INFIRMARY } from '../game/passRegion'
@@ -8,10 +8,11 @@ import { figureScale, mountedDragon, outlined, sprite } from './basinArt'
 import { commanderPose, gait, troopPose, weaponPitch } from './fieldPose'
 import { chargeTrail, cleaveArc, commanderPointer, commanderRing } from './fieldMarks'
 import { bodyMotion } from './hitArt'
+import { EnemyRanks, wound } from './enemyHealth'
 import { bashFootprint, readyMarks } from './masteryArt'
 import { oathBadge } from './oathBadge'
 import { companionBadge, companionCast } from './fellowshipArt'
-import { expeditionView } from './passActor'
+import { expeditionView, passMarkerVisible } from './passActor'
 import { playerAim } from './playerAim'
 import { gather, weaponArc } from './weaponArc'
 import { rallyBurst } from './supportArt'
@@ -19,7 +20,10 @@ import type { Attire } from './livery'
 import { uniform } from './regalia'
 import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
 import { drawMountainCart } from './mountainTradeArt'
-import { kingdomFlag, mountainSeat, townSeat } from './playerColors'
+import { kingdomFlag, localSeat, mountainSeat, partnerSeat, playerColor, townSeat } from './playerColors'
+import { partnerMark } from './partnerArt'
+import { companyCloth, companyMark } from './companyArt'
+import { allyOpacity } from './crowdVisibility'
 import { memorial, roadMarket, tradeLabels } from './passMarket'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
@@ -72,6 +76,12 @@ export function passMarks(g:Brush,p:PassBattle,f:Frame,reduced:boolean){
   g.save()
   g.resetTransform()
   const screen=(u:Vec)=>({x:u.x*z+m.e,y:u.y*z+m.f})
+  const other=p.companion?.hero
+  if(other?.hp&&f.partner&&passMarkerVisible(p,other)){
+    const remote={...f.partner,x:other.x,y:other.y,hp:other.hp}
+    partnerMark(g,remote,p.hero,m.e,m.f,z,g.canvas.width,g.canvas.height,
+      undefined,false,b.journey?.realms?.mode,partnerSeat(f),false,other.max)
+  }
   for(const u of p.troops){
     if(!u.hp||!u.name)continue
     const c=u.friend??b.frontier?.fellowship?.find(c=>c.index===u.slot)
@@ -84,7 +94,8 @@ export function passMarks(g:Brush,p:PassBattle,f:Frame,reduced:boolean){
   g.restore()
 }
 
-export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Attire,worn?:Worn,focus?:Vec){
+export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,team?:Attire,worn?:Worn,
+  seat?:Side,fade?:ReturnType<typeof allyOpacity>,remote?:'ally'|'rival'){
   const enemy='site' in u,hero='weapon' in u
   if(hero)worn=u.gear?.worn??worn
   const actor=hero&&u.skills?{...u.skills,x:u.x,y:u.y,dir:u.dir,moving:u.moving}:undefined
@@ -97,7 +108,8 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
     troopPose(u.swing/60,moving,phase)
   const pitch=hero?weaponPitch(pose,u.dir,1):0
   const leader=enemy&&u.marshal,local='local' in u&&u.local
-  const key=[kind,pose,pitch,hero,enemy,leader,local,phase,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
+  const dye=seat===undefined||enemy||local?undefined:playerColor(seat)
+  const key=[kind,pose,pitch,hero,enemy,leader,local,phase,dye?.seat,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
     hero&&outfit?.mastery,hero&&outfit?.plan.armor,hero&&worn?.weapon,hero&&worn?.armor,actor?.look,hero&&outfit?.adventurer].join('/')
   let cell=pieces.get(key)
   if(!cell){
@@ -106,12 +118,14 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
     if(leader)marshal(f,pose,phase,false)
     if(local)stamp(f,['kkk...','kakk..','kaawk.','kawwak','kaawk.','kakk..','kkk...','kk....','kk....','kk....','kk....'],-10,-23,
       {k:ink,a:'#30debf',w:'#eaffff'})
+    if(dye)f.palette=companyCloth[dye.seat]
     sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase,actor?.look,pitch)
+    if(dye&&!hero)companyMark(f,dye.seat)
     if(leader)marshal(f,pose,phase,true)
     if(hero){
       const marked=canvas(80,80)
       marked.translate(40,60)
-      outlined(marked,f,rim??=canvas(80,80))
+      outlined(marked,f,rim??=canvas(80,80),dye?.base)
       cell=marked.canvas
     }else cell=f.canvas
     if(pieces.size>720)pieces.clear()
@@ -134,7 +148,8 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
   }
   g.save()
   g.imageSmoothingEnabled=false
-  if(focus&&dist2(focus,u)<36**2)g.globalAlpha*=.6
+  // Ease allies behind the commander without fading an attacker mid-swing.
+  if(fade&&!enemy&&remote!=='rival')g.globalAlpha*=fade(u,seat,11*scale,30*scale)
   g.translate(x,y)
   if(t&&actor){
     const motion={x:0,y:0,rotation:0}
@@ -166,19 +181,38 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
   g.drawImage(cell,-40,-60)
   g.restore()
   if(hero){
-    const m=g.getTransform()
-    g.save()
-    g.translate(x,y)
-    commanderRing(g,m.a)
-    g.resetTransform()
-    const top=pointerLift(m.d,team,t)
-    commanderPointer(g,Math.round(x*m.a+m.e),Math.round(y*m.d+m.f-top))
-    g.restore()
+    if(!remote){
+      const m=g.getTransform()
+      g.save()
+      g.translate(x,y)
+      commanderRing(g,m.a,dye?.base)
+      g.resetTransform()
+      const top=pointerLift(m.d,team,t)
+      commanderPointer(g,Math.round(x*m.a+m.e),Math.round(y*m.d+m.f-top),dye)
+      g.restore()
+    }
     if(u.guard)circle(g,u,23,u.parry?4.5:2.8,u.parry?'#fff8ce':'#91f3ff',u.dir-1.2,u.dir+1.2)
-  }else if(!leader&&(enemy&&u.site!=='gate'||u.hp<u.max)){
+  }else if(!enemy&&wound(u.hp,u.max)!==undefined){
     const tall=big||kind==='cavalry'||kind==='horseBow'||kind==='wolfRider'
-    bar(g,u,tall?45:32,enemy,big?36:22)
+    bar(g,u,tall?45:32,remote==='rival',big?36:22)
   }
+}
+
+// The pass and the mine draw feet without the overworld's vertical tilt.
+// Keep Skadi's host quiet until wounded, and major foes individually legible.
+export function drawPassRanks(g:Brush,crowd:(PassTroop|PassFoe)[],player?:Vec){
+  const {a:z,e:ox,f:oy}=g.getTransform()
+  const ranks=new EnemyRanks(z,{ox,oy,w:g.canvas.width,h:g.canvas.height},1)
+  for(const u of crowd){
+    if(!('site' in u)||u.marshal||wound(u.hp,u.max)===undefined)continue
+    if(u.kind==='frostColossus'){
+      bar(g,u,45,true,36)
+      continue
+    }
+    const tall=u.kind==='cavalry'||u.kind==='horseBow'||u.kind==='wolfRider'
+    ranks.add(u,tall?38:29,u.hp/u.max)
+  }
+  ranks.draw(g,player)
 }
 
 // Labels stay in screen pixels, as they do on the road. Round the final
@@ -511,9 +545,13 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     if(b.open)circle(g,b,76,5,'#5cfff3')
     else circle(g,b,76,6,'#ffa852',b.dir-1.72,b.dir+1.72)
   }
-  const crowd=[...p.troops,...p.foes].filter(u=>u.hp&&visible(u)).sort((a,b)=>a.y-b.y)
+  const own=f?.partner?localSeat(f):undefined,other=f?.partner?partnerSeat(f):undefined
+  const peer=p.companion,remote=peer?.rival?'rival':'ally'
+  const guests=peer&&new Set(peer.troops)
+  const fade=hideHero?undefined:allyOpacity(p.hero,peer?.rival?other:undefined,1)
+  const crowd=[...p.troops,...(peer?.troops??[]),...p.foes].filter(u=>u.hp&&!u.below&&visible(u)).sort((a,b)=>a.y-b.y)
   if(relief?.phase==='march')for(const u of relief.crew)if(visible(u)){
-    figure(g,{...u,hp:1,max:1,kills:0,moving:true,hurt:0,swing:0,cooldown:0},t,u.slot,team)
+    figure(g,{...u,hp:1,max:1,kills:0,moving:true,hurt:0,swing:0,cooldown:0},t,u.slot,team,undefined,own,fade)
   }
   const wind=p.warnings.find(w=>!w.source&&w.kind!=='tower'&&w.kind!=='ballista')
   const boss=()=>{if(!road)at(b,g=>master(g,b,wind?(p.tick-wind.at)/(wind.impact-wind.at):0,t))}
@@ -542,12 +580,14 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     if(rolling&&u.y>machine!.y){drawEngine();rolling=false}
     if(cart&&u.y>cart.y){drawCart(cart);cart=undefined}
     if(trade&&u.y>caravan!.y){drawTrade();trade=false}
-    figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,hideHero?undefined:p.hero)
+    const guest='slot' in u&&guests?.has(u)
+    figure(g,u,t,'slot' in u?u.slot:Math.round(u.home.x),team,undefined,guest?other:own,fade,guest?remote:undefined)
   }
   if(!placed)boss()
   if(rolling)drawEngine()
   if(cart)drawCart(cart)
   if(trade)drawTrade()
+  drawPassRanks(g,crowd,hideHero?undefined:p.hero)
   if(road)tradeLabels(g,road,caravan)
   if(s?.command)drawSkadiOrders(g,p)
   for(const u of crowd)if('slot' in u&&u.name)companion(g,u)
@@ -560,9 +600,13 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
     g.fillText(say('Skadi','斯卡蒂'),x,y+16)
     bar(g,u,48,true,76)
   }
+  if(peer?.hero?.hp&&visible(peer.hero)){
+    const kit=team&&peer.hero.skills?{...team,...peer.hero.skills.team}:team
+    figure(g,peer.hero,t,0,kit,f?.basin?.journey?.partnerWorn,other,fade,remote)
+  }
   if(!hideHero){
     if(s?.heart)aura(g,p.hero,s,t)
-    figure(g,p.hero,t,0,team,worn)
+    figure(g,p.hero,t,0,team,worn,own)
     passGearFX(g,p,!t)
   }
   for(const f of p.effects)effect(g,f,p.tick,!t)

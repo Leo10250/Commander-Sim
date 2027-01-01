@@ -1,7 +1,11 @@
 import type { LegacyLayout } from './campaignV1'
 import { Conquest } from './conquest'
+import { Charters } from './charters'
 import { Empire } from './empire'
+import { EternalCrown } from './eternalCrown'
+import { Formation } from './formation'
 import { Gatekeeper } from './giants'
+import { WorkQueue } from './maintenance'
 import { Navigation } from './navigation'
 import { RivalCampaign } from './rivalCampaign'
 import { RivalLevy } from './rivalLevy'
@@ -12,13 +16,16 @@ import { RouteAtlas } from './routes'
 // them. Reuse those same instances on load. Only a few controllers can first
 // appear later in play. Never resolve a constructor or run code from a save.
 const late=[Conquest,Empire,Gatekeeper,RivalCampaign,RivalLevy,Navigation,RouteAtlas,Pursuit]
+// The host instances were already seeded in v1/v2 and keep their original
+// "service" tags. Only the guest's lazily-created instances need factories.
+const guestServices=[Formation,WorkQueue,EternalCrown,Charters]
 const buffers=[Uint8Array,Uint16Array,Uint32Array,Int8Array,Int16Array,Int32Array,Float32Array,Float64Array]
 type Value=number|string|boolean|null|[number]
 type Row=[number,string,Value[]]
 export type Graph={anchors:number;rows:Row[]}
 const special=[undefined,Infinity,-Infinity,NaN,-0]
 const fields=(o:object)=>o instanceof RouteAtlas?[]:o instanceof Navigation?['v']:Object.keys(o)
-function tag(o:object){
+function tag(o:object,seeded=true){
   if(Array.isArray(o))return 'list'
   if(typeof o==='function')return 'callback'
   if(o instanceof Map)return 'map'
@@ -29,11 +36,15 @@ function tag(o:object){
   if(proto===Object.prototype)return 'object'
   if(proto===null)return 'dict'
   if(ArrayBuffer.isView(o))return 'data'+buffers.findIndex(c=>c.prototype===proto)
+  if(!seeded){
+    const guest=guestServices.findIndex(c=>c.prototype===proto)
+    if(guest>=0)return 'guest'+guest
+  }
   const k=late.findIndex(c=>c.prototype===proto)
   return k<0?'service':'late'+k
 }
 
-function allocate(kind:string,size:number):object{
+function allocate(kind:string,size:number,expedition:boolean):object{
   switch(kind){
     case 'object':return {}
     case 'dict':return Object.create(null)
@@ -44,6 +55,7 @@ function allocate(kind:string,size:number):object{
     case 'weakSet':return new WeakSet()
   }
   if(kind.startsWith('late'))return Object.create(late[Number(kind.slice(4))].prototype)
+  if(expedition&&kind.startsWith('guest'))return Object.create(guestServices[Number(kind.slice(5))].prototype)
   if(kind.startsWith('data'))return new buffers[Number(kind.slice(4))](size)
   throw new Error('Missing campaign service')
 }
@@ -100,7 +112,7 @@ export class CampaignGraph {
     let i=0
     while(i<queue.length){
       for(;i<queue.length;i++){
-        const obj=queue[i],kind=tag(obj),anchor=this.ids.get(obj)??-1,values:Value[]=[]
+        const obj=queue[i],anchor=this.ids.get(obj)??-1,kind=tag(obj,anchor>=0),values:Value[]=[]
         if(anchor<0&&(kind==='callback'||kind==='service'))throw new Error('Unregistered service '+obj.constructor.name)
         rows.push([anchor,kind,values])
         if(obj instanceof WeakMap||obj instanceof WeakSet)weak.push({set:obj,values,cursor:0})
@@ -130,13 +142,13 @@ export class CampaignGraph {
     return {anchors:this.anchors,rows}
   }
 
-  static restore<T extends object>(seed:T,data:Graph,legacy?:LegacyLayout):T{
+  static restore<T extends object>(seed:T,data:Graph,legacy?:LegacyLayout,expedition=false):T{
     const anchors:object[]=[]
     new CampaignGraph(seed,anchors,legacy)
     if(anchors.length!==data.anchors||data.rows[0]?.[0]!==0)throw new Error('Incompatible campaign layout')
     const used=new Set<number>()
     const all=data.rows.map(([anchor,kind,values])=>{
-      if(anchor===-1)return allocate(kind,values.length)
+      if(anchor===-1)return allocate(kind,values.length,expedition)
       const target=anchors[anchor]
       if(!target||used.has(anchor)||tag(target)!==kind)throw new Error('Campaign object mismatch')
       used.add(anchor)

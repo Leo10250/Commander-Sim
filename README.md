@@ -20,18 +20,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.8 · A New Frontier**
+**Local Solo · 9.15 — The Turning of the Tide.** [Hold Westforge and Sunder](http://127.0.0.1:5319/?world=tide). Leo liked leading one front while his captains handled the other. Now Bryn’s survivors are regrouping at Bramble. Try **3 · Ride with me** and pin Noll’s view. On a second run, send Iris north and ride there yourself. Can you see why the rival changes targets and still get back in time?
 
-Leo’s feedback was that you should recognize the places and people you fought for, see what changed while you were away and understand the lasting effect of a choice.
+**Separate co-op playtest · 8.8 with [#4](https://github.com/Leo10250/Commander-Sim/pull/4) and [#5](https://github.com/Leo10250/Commander-Sim/pull/5).** Both players felt a big improvement. Managing territory, taking requests, gathering materials, farming and upgrading buildings gave one player a reason to stay in town.
 
-1. Run `npm run kingdom` and open [A New Frontier](http://127.0.0.1:5319/?world=frontier). Start the checkpoint and press **F → 1** at Ashwick’s forge. In a regular Solo campaign, win the siege and choose a home for the ancient forge first.
-2. Press **F** to meet Liv in Frosthaven. Invite **Runa** the smith or **Ivar** the grower to settle permanently in your forge town. There’s one place. Send goods alone to defer the invitation until the wagon loads again.
-3. Choose **Return home** and follow the blue pennant. Check **B → Residents** after the wagon arrives. A delivery brings one Sunsteel or one coin if the store is full. Runa produces Sunsteel and Ivar grows Moonfruit.
-4. Revisit through the gate or forge. The first round trip opens a market in Frosthaven. The second adds homes. If the wagon stops, check for danger, occupation or an embargo at the forge town.
+**Open question** — Can the other player feel those choices on the battlefield? What keeps working when both ride out together? [Design review in Chinese](docs/coop-design-review.zh-CN.md)
 
-**Open question.** When you return to Frosthaven, can you tell what your own kingdom contributed to the village?
-
-The [campaign roadmap](CAMPAIGN.md) records all five chapters, the proposed epilogue, previous experiments and open decisions. Its 4–6 hour campaign is a design goal. The live two-player version of the pass has its own [gate battle](#frosthaven-with-two-players).
+The [campaign roadmap](CAMPAIGN.md) tracks all five chapters and the epilogue. See [playable experiments](CAMPAIGN.md#playable-experiments) for checkpoints and [planned experiments](CAMPAIGN.md#planned-experiments) for upcoming features and playtest questions.
 
 ## Play locally
 

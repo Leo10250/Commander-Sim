@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, TYPES, type Kind } from '../src/game/content'
-import { Button, CD, DASH, dist2, MOVES, neutral, STAMINA } from '../src/game/model'
-import { createPass, orderPass, stepPass, type PassBattle } from '../src/game/passBattle'
+import { Button, CD, DASH, dist2, MARCH_SPEED, MOVES, neutral, RUN_SPEED, STAMINA } from '../src/game/model'
+import { createPass, orderPass, passSpeed, stepPass, type PassBattle } from '../src/game/passBattle'
 import { configureLeader, restoreLeader } from '../src/game/passSkills'
 import { SKILLS } from '../src/game/skillRules'
 
@@ -59,12 +59,32 @@ test('The column trails a moving commander, then the rear guard catches up indep
   assert.ok(p.troops.filter((u,i)=>Math.abs(u.x-p.hero.x-formation[i])>8).length>=3)
   assert.ok(p.troops[0].x<p.hero.x)
   const previous = p.troops.map(u=>u.x)
-  wait(p,180)
+  wait(p,60*21)
   assert.ok(p.troops.some((u,i)=>u.x-previous[i]>40))
   assert.ok(p.troops.every(u=>dist2(u,p.hero)>23**2 && dist2(u,p.hero)<130**2))
   for(let i=0;i<90;i++) stepPass(p,{...neutral(),dx:-1,aim:0})
-  wait(p,180)
+  wait(p,60*6)
   assert.ok(p.troops.slice(-2).every(u=>u.x>p.hero.x))
+})
+
+test('Soldiers keep their pace over a long recall. March lets even the slowest rank follow',()=>{
+  for(const kind of ['cavalry','warrior','armored'] as const){
+    const p=party(kind),u=p.troops[0]
+    p.hero.x+=700
+    const from={x:u.x,y:u.y}
+    wait(p,60)
+    assert.ok(Math.abs(Math.sqrt(dist2(u,from))-passSpeed(u))<.1)
+    assert.ok(passSpeed(u)<RUN_SPEED)
+  }
+  const p=party('warrior','archer','knight'),start=p.hero.x
+  p.troops[2].speed=50
+  for(let i=0;i<60*10;i++)stepPass(p,{...neutral(),dx:MARCH_SPEED/RUN_SPEED})
+  assert.ok(Math.abs(p.hero.x-start-450)<.1)
+  assert.ok(p.troops.every(u=>dist2(u,p.hero)<175**2))
+  orderPass(p,'hold','knight')
+  const from=p.hero.x
+  for(let i=0;i<60;i++)stepPass(p,{...neutral(),dx:MARCH_SPEED/RUN_SPEED})
+  assert.ok(p.hero.x>from+55)
 })
 
 test('A frontal parry stops the attacker, a sustained block costs stamina and a rear hit lands', () => {
@@ -133,13 +153,13 @@ test('A healer holds when ordered, then crosses the formation to tend a separate
   wait(p,140)
   assert.equal(patient.hp,10)
   orderPass(p,'follow','healer')
-  wait(p,115)
+  wait(p,170)
   assert.equal(patient.hp,10+TYPES.healer.damage)
   assert.ok(medic.cooldown && medic.x>x+90 && dist2(patient,medic)<TYPES.healer.reach**2)
   // In combat the healer moves to the safe side of the patient.
   const foe = p.foes[0]
   Object.assign(foe,{x:x+216,y,home:{x:x+216,y},cooldown:240})
-  wait(p,82)
+  wait(p,120)
   assert.ok(medic.x>patient.x)
 })
 

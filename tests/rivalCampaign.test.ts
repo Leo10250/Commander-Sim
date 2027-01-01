@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
+import { DAY_SECONDS } from '../src/game/campaignTime'
 import { defaultPlan } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
 import { fieldForce } from '../src/game/fieldRoles'
-import { dist2 } from '../src/game/model'
+import { CAMPS, dist2, SIDES, type Side } from '../src/game/model'
+import { RivalLevy } from '../src/game/rivalLevy'
 import { deployTrial } from '../src/game/warTrial'
-import { pack, unpackSolo } from '../src/game/wire'
+import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
 
 // Both checkpoints send the rival to a guarded forge. On 352 its bastion
 // stands alone. On 351 a ring of walls and gates also protects the flag.
@@ -59,19 +61,23 @@ test('The rival musters existing troops and crosses the map to capture a real to
   assert.equal(q.mission,'return')
 })
 
-test('Defend brings distant soldiers to the same open forge in time to save it',()=>{
+test('Defend plants a storm banner at the open forge while distant troops fight through the road',()=>{
   const {b,war,army,target,attackers,advance,deploy}=campaign(openForge)
   const nearby=()=>b.units(0).filter(u=>u.hp&&dist2(u,target)<500**2)
-  const local=nearby().length
+  const local=new Set(nearby().map(u=>u.serial))
   assert.equal(deploy(),1)
-  assert.ok(b.teams[0].squads[0]!.left>=100)
-  // Track the deployed lives so new recruits and the original watch cannot
-  // stand in for a relief column that never actually reached the town.
+  const squad=b.teams[0].squads[0]!
+  assert.ok(squad.left>=100)
+  // This long route crosses a black bell and a saucer nest. With normal
+  // marching speeds it is the flag and its first bearers that buy time.
   const sent=new Set(b.units(0).filter(u=>u.hp&&u.group===1&&dist2(u,target)>=500**2).map(u=>u.serial))
   advance(50,()=>attackers().filter(u=>dist2(u,target)<600**2).length>=100)
-  const arrived=nearby().filter(u=>sent.has(u.serial))
-  assert.ok(arrived.length>local&&arrived.length*2>sent.size)
+  assert.ok(squad.banner?.planted)
+  assert.ok(nearby().some(u=>u.group===1&&local.has(u.serial)))
   advance(40,()=>war.invasion?.stage==='repelled')
+  assert.ok(squad.banner?.strike?.chain.length)
+  assert.ok(b.buildings.some(p=>p.site===target.site&&p.kind==='bastion'&&p.hp))
+  advance(15,()=>nearby().some(u=>sent.has(u.serial)))
   assert.equal(target.owner,0)
   assert.ok(!war.lost.some(t=>t.town===target.id))
   assert.ok(army.posts.some(p=>p.town===target.id))
@@ -97,14 +103,21 @@ test('Defend calls the banners once, preserves the watch, and lets the same town
   const ready=army.available
   const watch=army.posts.reduce((n,p)=>n+p.guards,0)
   const before=b.units(0).map(u=>[u.x,u.y,u.serial])
+  const nearby=()=>b.units(0).filter(u=>u.hp&&dist2(u,target)<500**2)
+  const local=nearby().length
   assert.equal(deploy(),1)
+  // This shorter road lets the relief column arrive ahead of the enemy.
+  // Count only the original departing lives, never recruits or the watch.
+  const sent=new Set(b.units(0).filter(u=>u.hp&&u.group===1&&dist2(u,target)>=500**2).map(u=>u.serial))
   army.refresh()
   assert.equal(deploy(),'blocked')
   assert.deepEqual(b.units(0).map(u=>[u.x,u.y,u.serial]),before)
   assert.equal(army.homeSlots.length,watch)
   assert.ok(b.teams[0].squads[0]!.left>=ready&&ready>=100)
   advance(50,()=>attackers().filter(u=>dist2(u,target)<600**2).length>=100)
-  assert.ok(b.units(0).filter(u=>u.hp&&dist2(u,target)<500**2).length>=100)
+  assert.ok(nearby().length>=100)
+  const arrived=nearby().filter(u=>sent.has(u.serial))
+  assert.ok(arrived.length>local&&arrived.length*2>sent.size)
   advance(40,()=>war.invasion?.stage==='repelled')
   assert.equal(target.owner,0)
   assert.equal(war.lost.some(t=>t.town===target.id),false)
@@ -119,4 +132,45 @@ test('Overrunning the assembly point breaks the muster before the expedition can
   b.land.occupy(home.site,0)
   advance(1,()=>war.invasion?.stage==='withdraw')
   assert.equal(q.mission,'return')
+})
+
+for(const kingdoms of ['peace','war'] as const)test(kingdoms+' · a guest coronation starts one invasion clock and warns only the defending realm',()=>{
+  for(const both of [false,true]){
+    const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
+      plans:[defaultPlan(),defaultPlan()]},true)
+    const b=g.basin!,j=b.journey!
+    for(let i=0;i<6;i++)g.advance()
+    const sites=b.frontier!.towns.filter(t=>t.site>=0&&!t.orcs)
+      .sort((a,c)=>dist2(CAMPS[1],a)-dist2(CAMPS[1],c))
+    const homes=[sites[0],sites.at(-1)!]
+    for(const seat of SIDES)g.asCaptain(seat,()=>{
+      const t=homes[seat]
+      b.land.occupy(t.site,0)
+      b.realms!.occupiedSite(t.site,seat)
+      t.danger=false
+      j.seat=t.id
+    })
+    const crown=()=>{j.founded=true;j.foundedAt=g.tick;j.beginCampaign()}
+    g.asCaptain(1,crown)
+    if(both)crown()
+    new RivalLevy(b).seed(100)
+    g.tick=2*DAY_SECONDS*60
+    j.advance()
+    // The nearer host's town becomes a valid objective only once crowned.
+    const defender=both?0:1,other=both?1:0
+    const chart=(seat:Side)=>g.asCaptain(seat,()=>unpackExpedition(pack(g)).basin!.journey!.conquest)
+    const raid=chart(defender)!.invasion!
+    assert.equal(raid.town,homes[defender].id)
+    assert.equal(raid.defender,defender)
+    assert.equal(raid.stage,'muster')
+    assert.equal(raid.count,b.units(1).filter(u=>u.hp&&u.group===3).length)
+    if(!both)crown()
+    g.tick+=6
+    j.advance()
+    assert.equal(chart(other)?.invasion,undefined)
+    assert.ok(!chart(other)?.fronts.some(q=>q.town===raid.town))
+    assert.ok(chart(defender)?.fronts.some(q=>q.town===raid.town))
+    assert.equal(chart(defender)?.invasion?.since,raid.since)
+    assert.equal(g.seatId,0)
+  }
 })

@@ -6,17 +6,25 @@ import type { Good } from './wealth'
 
 // Store outcomes when they happen, before the next action can overwrite a
 // merchant's news or an ally changes assignment. Localize only at display time.
-export type HireIssue='camp'|'company'|'roster'|'reserves'|'recover'|'space'|'supplies'|'town'|'changed'|'cooldown'|'training'
+export type HireIssue='camp'|'company'|'roster'|'reserves'|'recover'|'space'|'supplies'|'town'|'changed'|'cooldown'|'training'|'unseen'
 export type RoadEvent =
+  | import('./stormRules').StormReport
   | {kind:'victory';freed:number}
   | import('./peopleRules').PeopleNews
   | import('./estateRules').EstateNews
+  | import('./tide').TideReport
+  | import('./offensive').OffensiveReport
+  | import('./memorial').MemorialReport
+  | import('./occupation').OccupationReport
+  | import('./companies').CompanyReport
+  | import('./rivalEconomy').RivalReport
+  | import('./roadVigil').VigilReport
   | import('./mountainRoad').MountainReport
   | import('./convoy').ConvoyReport
   | import('./highwayRules').RaidRecord
   | import('./highwayRules').DisputeRecord
   | {kind:'passSighted'}
-  | {kind:'pass';result:'won'|'lost'|'retreat'|'forge';town?:number;count:number;losses:number}
+  | {kind:'pass';result:'won'|'lost'|'retreat'|'forge'|'post'|'trade';town?:number;count:number;losses:number}
   | {kind:'townGrowth';town:number;rank:number}
   | import('./townMemory').MemoryReport
   | import('./settlementTypes').SettlementReport
@@ -30,6 +38,7 @@ export type RoadEvent =
   | {kind:'ally'; name:string}
   | {kind:'missed'}
   | {kind:'crown';origin?:'king'|'bound'|'free'}
+  | {kind:'immortal';converted:boolean;troops:number}
   | {kind:'firstRite';mercy:boolean;assisted:boolean;count:number}
   | {kind:'changed';hireIssue?:HireIssue;issue?:import('./actionFeedback').ActionIssue;good?:Good}
   | {kind:'specialist';role:import('./goldrush').Specialist;replaced?:Kind}
@@ -52,6 +61,7 @@ export type RoadEvent =
   | {kind:'defense'; town:number; result:'lost'|'saved'|'reclaimed'|'safe'|'intercepted'; reward?:Kind; project:ProjectKind; contribution:number}
   | {kind:'hire'; town:number; role:Hybrid; squad:number; cost?:Good; name?:string; craft?:Craft; auto?:boolean; posted?:boolean}
   | {kind:'lesson'; step:'switched'; town:number; role:Hybrid; craft:Craft; previous:Hybrid}
+  | {kind:'sighting';role:Hybrid}
   | {kind:'piercing'; town:number; hits:number; name?:string}
   | {kind:'gear'; items:Find[]; stored:boolean; offered?:boolean; entrustedTo?:string}
   | {kind:'deed'; oath:Kind; town?:number}

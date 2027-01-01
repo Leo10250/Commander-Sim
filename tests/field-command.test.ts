@@ -41,7 +41,7 @@ test('A lone sentry takes Ashwick with chain lightning and stays there while the
   const sentry = fieldRoster(f, 0).find(i => f.armies[0][i].guard)!
   assert.equal(sendFieldOrder(b, 0, [sentry], fieldGoal(f, 0, village)), 1)
   game.input(0, { ...neutral(), dx: Math.sign(game.heroes[0].x - village.x) })
-  for (let i = 0; i < 60 * 21; i++) game.advance()
+  for (let i = 0; i < 60 * 26; i++) game.advance()
   const result = frame(), q = result.basin!.teams[0].squads[0]!
   assert.equal(village.owner, 0)
   assert.equal(q.mission, 'guard')

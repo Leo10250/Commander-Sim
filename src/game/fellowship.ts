@@ -195,11 +195,9 @@ export class Fellowship {
       const u = b.units(0)[c.index]
       if (c.cast && now - c.cast.at > 60) delete c.cast
       if (!u.hp) { this.recover(c, u); continue }
-      const h = b.game.armyLeader(0,u)
-      // A small band can run together. A posted guard or a detached company
-      // keeps its own marching speed even if its captain is far from home.
-      const following = h.order === 'follow' && !u.group && !u.guard && !u.duty && !u.recovering && !b.journey?.banners?.target(u)
-      u.speed = following ? (dist2(h, u) > 112 ** 2 ? 255 : 150) : u.base * TYPES[u.kind].speed
+      // Restore the companion's own speed, including in saves made while
+      // the old Follow order was applying a catch-up bonus.
+      u.speed = u.base * TYPES[u.kind].speed
       if (u.duty || u.recovering || u.stun > 0 || b.fight.locked(u)) continue
       // In the living kingdom, appointment and local training are town
       // decisions. The old trials still promote the entire fellowship.

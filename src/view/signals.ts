@@ -212,7 +212,9 @@ export class Signals {
           stage,
           event: e,
           title: join(e.active ? say('Underway', '事件爆发') : say('Incoming', '预警'), t(e.name)),
-          line:e.name==='giants' ? e.active
+          line:e.storm?e.active?say('Trade paused · M → lightning · Hold 4s for Stormstone','商车暂缓 · 按 M 点闪电，驻守 4 秒得雷石'):
+            say('Trade still open · M → lightning to prepare','商路仍可通行 · 按 M 点闪电，提前派兵'):
+            e.name==='giants' ? e.active
             ? say('Dodge the slam, then flank together', '避开重砸，两军从侧面反击')
             : say('1 Regroup · Pull back from the bridge', '按 1 集结 · 撤离中央桥')
             : e.name==='blood' && e.active

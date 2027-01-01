@@ -30,6 +30,7 @@ import './roadJournal.css'
 
 import {arms} from './royalArms'
 import {markHeight} from './basinFX'
+import {fieldLabels,labelFits,originalMasks,quietLabel} from './fieldLabels'
 import {firstTown} from './firstTown'
 import {goodName} from './wealthNames'
 import {orchardNames} from './orchardCrownArt'
@@ -272,32 +273,14 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   heraldry(g,f,screen,z,reduced)
   patrolArt(g,f,screen,z,reduced)
   bellArt(g,f,screen,z,reduced)
-  const used:(Vec & {half?:number})[]=[]
-  // Keep names of nearby companions clear of the crown and oath crest.
-  if(!watching && j.founded && h.hp && !h.back && h.slot===-1){
+  const used=fieldLabels(g)??[]
+  const local:(Vec & {half?:number})[]|undefined=originalMasks(g)?[]:undefined
+  if(local&&!watching&&j.founded&&h.hp&&!h.back&&h.slot===-1){
     const p=screen(h),lift=Math.max(markHeight(h,z),v.teams[0].legend?45*z:0)
-    used.push({x:p.x,y:p.y-lift-23},{x:p.x,y:p.y-lift-5})
+    local.push({x:p.x,y:p.y-lift-23},{x:p.x,y:p.y-lift-5})
   }
-  function name(at:Vec,text:string,color:string,offset=44,sign=false,lesson=false){
-    const p=screen(at)
-    // A fractional camera pan mustn't alternate two adjacent labels
-    // between overlapping and clear. Round only the finished layout.
-    let x=p.x,y=p.y-offset*z
-    if(x<14||x>innerWidth-14)return
-    const half=Math.ceil(g.measureText(text).width/2)+6
-    // Riding into a town from the far gate often puts the classroom
-    // under the day clock. Move its single sign down by the front step.
-    if(lesson){
-      x=Math.min(innerWidth-half-6,Math.max(half+6,x))
-      if(y<100)y=p.y+34*z+12
-    }
-    if(y<45||y>innerHeight-12)return
-    if(sign&&(x-half<4||x+half>innerWidth-4))return
-    for(let i=0;used.some(u=>Math.abs(u.x-x)<half+(u.half??32) && Math.abs(u.y-y)<(sign?23:18));i++){
-      if(i>=3||y<63)return
-      y-=18
-    }
-    used.push({x,y,half})
+  const font='800 14px Barlow, "Microsoft YaHei", sans-serif'
+  function paint(x:number,y:number,half:number,text:string,color:string,sign:boolean){
     x=Math.round(x)
     y=Math.round(y)
     if(sign){
@@ -310,8 +293,53 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     g.strokeStyle='#10152a';g.strokeText(text,x,y)
     g.fillStyle=color;g.fillText(text,x,y)
   }
+  function ambient(at:Vec,text:string,color:string,offset=44,sign=false){
+    name(at,text,color,offset,sign,'quiet')
+  }
+  function name(at:Vec,text:string,color:string,offset=44,sign=false,mode?:'lesson'|'quiet'){
+    const p=screen(at)
+    // A fractional camera pan mustn't alternate two adjacent labels
+    // between overlapping and clear. Round only the finished layout.
+    let x=p.x,y=p.y-offset*z
+    if(x<14||x>innerWidth-14)return
+    const half=Math.ceil(g.measureText(text).width/2)+6
+    // Riding into a town from the far gate often puts the classroom
+    // under the day clock. Move its single sign down by the front step.
+    if(mode==='lesson'){
+      x=Math.min(innerWidth-half-6,Math.max(half+6,x))
+      if(y<100)y=p.y+34*z+12
+    }
+    if(y<45||y>innerHeight-12)return
+    if((sign||!local&&mode==='quiet')&&(x-half<4||x+half>innerWidth-4))return
+    if(local){
+      for(let i=0;local.some(u=>Math.abs(u.x-x)<half+(u.half??32)&&Math.abs(u.y-y)<(sign?23:18));i++){
+        if(i>=3||y<63)return
+        y-=18
+      }
+      local.push({x,y,half})
+      paint(x,y,half,text,color,sign)
+      return
+    }
+    const box={left:x-half,right:x+half,top:y-15,bottom:y+(sign?6:4)}
+    if(mode==='quiet'){
+      quietLabel(g,box,()=>{
+        g.save()
+        g.font=font;g.textAlign='center';g.textBaseline='alphabetic'
+        paint(x,y,half,text,color,sign)
+        g.restore()
+      })
+      return
+    }
+    for(let i=0;!labelFits(used,box);i++){
+      if(i>=3||y<69)return
+      y-=24;box.top-=24;box.bottom-=24
+    }
+    used.push(box)
+    paint(x,y,half,text,color,sign)
+  }
   g.save()
-  g.font='800 14px Barlow, "Microsoft YaHei", sans-serif';g.textAlign='center'
+  g.font=font;g.textAlign='center'
+  if(!local)g.textBaseline='alphabetic'
   const contract=j.wealth?.princes.merchants.find(w=>w.contract!==undefined)
   if(contract){
     const cue=escortCue(contract,v.creatures)
@@ -321,7 +349,8 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       g.translate(Math.round(at.x),Math.round(at.y))
       const half=cargoRibbon(g,cue.state,cue.action,reduced?0:f.tick,at.pointer,at.below)
       g.restore()
-      for(const dy of [-13,13,at.below?-24:24])used.push({x:at.x,y:at.y+dy,half})
+      if(local)for(const dy of [-13,13,at.below?-24:24])local.push({x:at.x,y:at.y+dy,half})
+      else used.push({left:at.x-half,right:at.x+half,top:at.y-34,bottom:at.y+34})
     }
   }
   if(j.founded)for(const house of j.road?.bells??[]){
@@ -335,11 +364,6 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   if(bandit!==undefined){
     const m=v.creatures.find(p=>p.id===bandit&&p.hp)
     if(m&&visibility(f,0,m)===2)name(m,raid!.thief!==undefined?say('Stolen cargo','失窃货物'):say('Plundering!','劫掠中！'),'#ffc664',58)
-  }
-  const defense=j.pass?.defense
-  if(defense?.wave===2){
-    const boss=v.creatures.find(m=>m.hp&&m.kind==='chief'&&defense.guards.includes(m.id))
-    if(boss&&visibility(f,0,boss)===2)name(boss,say('The Last Forgemaster','最后的铸造大师'),'#ffe588',84)
   }
   deadSigns(g,f,screen,z,name)
   if(watching && j.discoveries.includes('drum')){
@@ -379,7 +403,8 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       if(visibility(f,0,d)!==2||!watching&&dist2(d,h)>range**2)continue
       const title=(building?say('Building ','建设中 · '):fresh?say('New · ','新建 · '):'')+districtName(d.kind)
       const height=building?56:d.kind==='sanctuary'?128:d.kind==='homes'?116:96
-      name(d,title,fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',height,true)
+      const show=fresh||building?name:ambient
+      show(d,title,fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',height,true)
     }
   }
   // One sign tells the story of this building. Let the first service
@@ -408,7 +433,8 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const title=line?successionSign(line,town.life,workName(work.kind),town.danger||town.life.pause==='occupied'||town.population<5):
       work.lead.name+' · '+status+workName(work.kind)
     const lift=building?80+26*Math.floor(3*work.seconds/work.total):work.kind==='refuge'?100:136
-    name(work,title,line?.inherited!==undefined?'#abffe2':line||fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',lift,true,!!line)
+    const mode=line?'lesson':fresh||building?undefined:'quiet'
+    name(work,title,line?.inherited!==undefined?'#abffe2':line||fresh?'#ffdf84':building?'#fee5b0':'#b3ffe1',lift,true,mode)
   }
   if(z>.56)for(const hall of j.stewards??[]){
     if(!hall.line||hall.state==='lost'||(!watching&&dist2(h,hall)>660**2)||visibility(f,0,hall)!==2)continue
@@ -416,33 +442,38 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     if(!life)continue
     const title=successionSign(hall.line,life,hallName(hall.gift),hall.state!=='working',
       hall.slot===undefined?undefined:hall.name)
-    name(hall,title,hall.line.inherited!==undefined?'#abffe2':'#ffdf84',hall.gift==='storm'?133:122,true,true)
+    name(hall,title,hall.line.inherited!==undefined?'#abffe2':'#ffdf84',hall.gift==='storm'?133:122,true,'lesson')
   }
-  if(z>=.65 && j.wealth)rushNames(f,name)
+  if(z>=.65 && j.wealth)rushNames(f,name,ambient)
   if(z>.72){
     for(const p of t.towns)if(p.salvage && visibility(f,0,p.salvage)===2)
       name(p.salvage,say('Medicine','药箱'),'#a7ffbc',46)
     const l=j.standard
     if(l?.fallen && !l.carried && visibility(f,0,l.fallen)===2)
       name(l.fallen,say('Recover banner','夺回军旗'),'#ffe997',61)
-    else if(l && l.captain>=0 && f.armies[0][l.captain]?.hp)
-      name(f.armies[0][l.captain],l.name,'#ffe997',85)
+    else if(l && l.captain>=0 && f.armies[0][l.captain]?.hp){
+      const vigil=j.pass?.vigil
+      const keeper=vigil?.keeper&&vigil.point&&vigil.slot===l.captain
+      name(f.armies[0][l.captain],l.name+(keeper?say(' · Keeper of the Pass',' · 守隘者'):''),'#ffe997',85,keeper)
+    }
     for(const [k,who] of Object.entries(t.comrades??{})){
       const u=f.armies[0][+k]
       if(u?.hp && (!j.founded || f.tick-j.foundedAt<300 || f.count[0]<16))name(u,who,'#89f5ff',u.kind==='horseBow'?52:36)
     }
-    for(const u of t.folk??[])if(u.hp && u.name && (u.role!=='rider' || !j.founded) && visibility(f,0,u)===2)
-      name(u,u.name,u.role==='wanderer'?'#ffe298':'#fff2b2',u.role==='rider'||u.name==='Mara'?52:36)
+    for(const u of t.folk??[])if(u.hp && u.name && (u.role!=='rider' || !j.founded) && visibility(f,0,u)===2){
+      const show=u.role==='wanderer'||!j.founded?name:ambient
+      show(u,u.name,u.role==='wanderer'?'#ffe298':'#fff2b2',u.role==='rider'||u.name==='Mara'?52:36)
+    }
     for(const hall of j.stewards??[]){
       if(hall.line||hall.state==='lost'||dist2(h,hall)>440**2||visibility(f,0,hall)!==2)continue
       const local=memory?.town===hall.town&&hall.gift==='oath'?memory:undefined
       const steward=hall.slot===undefined?local?.successor:hall.name
       const title=(steward?steward+' · ':'')+hallName(hall.gift)
-      name(hall,title,local?.successor?'#abffe2':'#fff2ad',hall.gift==='storm'?133:122,!!local)
+      ambient(hall,title,local?.successor?'#abffe2':'#fff2ad',hall.gift==='storm'?133:122,!!local)
       const resident=local?.successor??local?.apprentice
       if(local&&resident&&resident!=='Mira'&&local.reason!=='danger'&&local.reason!=='lost'&&
         (hall.slot!==undefined||dist2(h,hall)<130**2))
-        name({x:hall.x-48,y:hall.y+36},resident+(local.successor?say(' · Physician',' · 医师'):say(' · Apprentice',' · 学徒')),'#a9ffe2',32)
+        ambient({x:hall.x-48,y:hall.y+36},resident+(local.successor?say(' · Physician',' · 医师'):say(' · Apprentice',' · 学徒')),'#a9ffe2',32)
     }
     // The same screen-space labels as the party. Never bake these into
     // a zoomed cart or rider, where the text can dwarf the player.
@@ -464,12 +495,13 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
         w.name+(w.good&&dist2(h,w)<360**2?' · '+goodName(w.good):'')
       const mast=wagonSeat(f,w)===undefined?(w.tier>=2?76:66)+(w.hiring?21:0):84
       const height=Math.max(mast,hitchLift(w.dir)*(w.tier===3?125:85))
-      name(w,title,danger?'#ff9581':'#ffe298',height)
+      if(danger)name(w,title,'#ff9581',height)
+      else ambient(w,title,'#ffe298',height)
     }
     if(j.heart){
       orchardNames(f,name)
       wolfNames(f,name)
-      heartNames(f,reduced,name)
+      heartNames(f,reduced,name,ambient)
     }
     if(hasRuinedFort(j) && visibility(f,0,j.home))name(j.home,say('Ruined fort','旧要塞'),'#a2eaff',92)
     for(const w of t.wagons)if(w.escort && visibility(f,0,w)===2){

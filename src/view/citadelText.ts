@@ -20,7 +20,7 @@ export function tradition(c:Style,opening:boolean){
     machine:say('Lock onto nearby enemies for a triple volley.','锁定附近敌人，连续齐射三轮。'),
     orc:say('Send three quakes rolling forward.','朝前方连续掀起三道地震。'),
     dragon:say('Scorch a widening path ahead with dragonfire.','向前喷吐龙焰，烧出一条渐宽的火路。'),
-    spirit:opening?say('Raise nearby dead. Requires the Eternal Crown and shares its cooldown.','唤起附近亡者。需要永恒王冠，与王冠共享冷却时间。'):
+    spirit:opening?say('Embrace the Eternal Crown to raise nearby dead. Uses army space and shares the Crown’s cooldown.','接受永恒王冠后可唤起附近亡者。占用兵额，与王冠共用冷却。'):
       say('Raise a warband from the graves around you.','从身边的坟墓中唤起一支战团。')
   }[c]
 }

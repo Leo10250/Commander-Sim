@@ -5,14 +5,16 @@ import { goodName } from './wealthNames'
 export const frosthaven=()=>say('Frosthaven','霜港村')
 export const deliveryCount=(n:number)=>n+say(n===1?' delivery':' deliveries',' 次送达')
 export function roadStatus(r:MountainRoad){
-  if(r.stopped==='occupied')return say('Trade paused · Reclaim the forge town','商路暂停 · 夺回锻炉所在的城镇')
-  if(r.stopped==='danger')return say('Trade paused · Defend the forge town','商路暂停 · 保卫锻炉所在的城镇')
+  if(r.storm)return say('Storm delay · M → lightning to reopen the road','风暴暂缓运输 · 按 M 点闪电，派兵封印')
+  if(r.stopped==='raid')return say('Sunsteel waiting at the gate · Drive off the raiders','日钢商车在隘口等候 · 击退劫掠者')
+  if(r.stopped==='occupied')return say('Trade paused · Reclaim the destination town','商路暂停 · 夺回收货城镇')
+  if(r.stopped==='danger')return say('Trade paused · Defend the destination town','商路暂停 · 保卫收货城镇')
   if(r.stopped==='closed')return say('Trade paused · Waiting for markets to reopen','商路暂停 · 等待市场重开')
   const guest=r.guest&&r.settled===undefined?r.guest+' · ':''
   switch(r.phase){
     case 'waiting':return say('Meet Liv · Open the trade route','找莉芙开通商路')
     case 'toGate':return guest+say('Sunsteel crossing the pass','日钢正在运下山')
-    case 'home':return guest+say('Sunsteel nearing the forge','日钢即将送达锻炉')
+    case 'home':return guest+say('Sunsteel nearing town','日钢即将送达城镇')
     case 'return':case 'climb':return (r.cargo?goodName(r.cargo):say('Builders','工匠'))+say(' bound for Frosthaven','正在前往霜港村')
     case 'rest':return say('Loading Sunsteel · Next trip in ','正在装载日钢 · 距发车 ')+Math.ceil((layover-r.progress)/60)+'s'
   }
@@ -36,7 +38,7 @@ export function roadNews(e:MountainReport,town:string){
       detail:(e.name?say('+1 resident · ','居民 +1 · '):'')+(e.sold?say('Stores full · +1 coin','库存已满 · 金币 +1'):say('+1 Sunsteel','日钢 +1')),
       extra:cargo+' → '+frosthaven()}
     case 'market':return {title:say('Frosthaven market opened','霜港市集开张'),detail:cargo+say(' arrived. The next trip builds homes.','抵达。下次往返后将建造新居。')}
-    case 'houses':return {title:say('New homes in Frosthaven','霜港村增添新居'),detail:say('Visit the village from the forge or mountain pass.','从锻炉或山隘重返村庄。')}
+    case 'houses':return {title:say('New homes in Frosthaven','霜港村增添新居'),detail:say('Visit the village from town or the mountain pass.','从城镇或山隘重返村庄。')}
     case 'blocked':return {title:say('Mountain trade paused','山地贸易暂停'),detail:town+say(' · Wagons wait for safe, open markets.',' · 商车等候市场安全重开。')}
     case 'resumed':return {title:say('Mountain trade resumed','山地贸易恢复'),detail:frosthaven()+' ↔ '+town}
   }

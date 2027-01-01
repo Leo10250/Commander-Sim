@@ -1,4 +1,4 @@
-import { buildSpec, type BuildItem, type QueueOrder } from '../game/buildQueue'
+import { buildSpec, supplyLimit, type BuildItem, type QueueOrder, type TownQueue } from '../game/buildQueue'
 import { materials, type Material } from '../game/estateRules'
 import { tribute } from '../game/charters'
 import type { Frame, Vec } from '../game/model'
@@ -8,7 +8,9 @@ import { say } from '../i18n'
 import type { FieldAction } from './fieldActions'
 import { building } from './roadReports'
 import { goodName } from './wealthNames'
-import { upgradeName } from './estateText'
+import { supplyPauses, upgradeName } from './estateText'
+import { crewProgress } from './supplyCrewDesk'
+import { incoming } from '../game/supplyCrews'
 import { seconds } from './estatePlans'
 import { guideButton } from './materialGuide'
 
@@ -16,12 +18,44 @@ function name(item:BuildItem){
   return item.target?upgradeName(item.target):item.kind==='farm'?say('Farm','农庄'):building(item.kind)
 }
 
-export function queueAction(f:Frame,town:number,item:BuildItem,action:QueueOrder['action'],grant?:Vec):FieldAction{
+export function queueAction(f:Frame,town:number,item:BuildItem,action:QueueOrder['action'],grant?:Vec,budget?:number):FieldAction{
   const revision=f.basin!.journey!.opening!.queue?.towns[town]?.revision??0
   const order:QueueOrder={town,revision,action,kind:item.kind,target:item.target}
   if(grant)order.grant={x:grant.x,y:grant.y}
-  const label=grant?say('Build and keep planning','开工并继续安排'):say('Queue ','加入队列 · ')+name(item)
+  if(action==='buy')order.budget=budget
+  const label=grant?say('Build and keep planning','开工并继续安排'):
+    action==='stop'?say('Stop gathering','停止备料'):
+    action==='gather'||action==='buy'?say('Supply ','备齐材料 · ')+name(item):say('Queue ','加入队列 · ')+name(item)
   return {id:'townQueue',label,message:{type:'townQueue',round:f.round,order}}
+}
+
+function preparation(f:Frame,t:FrontierTown,q:TownQueue,reserved:boolean){
+  const plan=q.supply,j=f.basin!.journey!,w=j.wealth!
+  const key='data-row="0" aria-keyshortcuts="Q"'
+  if(plan){
+    const crew=j.opening!.estate?.crews?.find(c=>c.town===t.id&&!c.full)
+    const status=t.danger?say('Defend the town to resume','守住城镇后继续'):
+      plan.blocked?supplyPauses()[plan.blocked]:crew?crewProgress(crew,f.tick):say('Checking sources','正在寻找产地')
+    const budget=plan.budget?say('Coins spent ','已花金币 ')+plan.spent+' / '+plan.budget:say('Free only','仅免费采集')
+    const stop=crew?.loaded?say('Current load will arrive.','已取的货仍会送达。'):say('Changing the first job stops supply.','更换队首即停。')
+    return `<div class="queue-supply"><div><strong>${say('Supplying','备料中')} · ${budget}</strong>
+      <small class="${t.danger||plan.blocked?'queue-wait':''}">${status}</small><small>${stop}</small></div>
+      <button data-queue="stop" ${key}>${say('Stop supply','停止备料')}<kbd>Q</kbd></button></div>`
+  }
+  if(reserved)return '<small class="queue-wait">'+supplyPauses().reserved+'</small>'
+  const limit=supplyLimit(q.items,w.stores[t.id],w.crown.coins)
+  const options=Array.from({length:Math.min(6,limit)},(_,i)=>i+1)
+  if(limit>6)options.push(limit)
+  const caps=options.map(n=>{
+    const label=say('Allow purchases up to '+n+(n===1?' coin':' coins'),'允许采购，总计最多 '+n+' 金币')
+    return `<button data-queue="buy" data-row="0" data-budget="${n}" aria-label="${label}" title="${label}">≤${n}</button>`
+  }).join('')
+  return `<div class="queue-supply"><div><strong>${say('Supply this job','备齐材料')}</strong>
+    <small>${say('Fetch matching queue shortages together, free sources first. Changing the first job stops supply.',
+      '按队列同类缺口整批运送，优先免费采集。更换队首即停。')}</small></div>
+    <button data-queue="gather" ${key}>${say('Free only','只采集 · 免费')}<kbd>Q</kbd></button>
+    ${limit?`<div class="queue-caps"><small>${say('Or allow purchases · Total coin cap','或允许采购 · 金币总上限')}</small>${caps}</div>`:
+      '<small>'+say('Trade for coins to enable purchases.','先通过贸易赚取金币，即可允许采购。')+'</small>'}</div>`
 }
 
 // Project the queue against today's stores, counting each item only once.
@@ -46,31 +80,41 @@ export function buildSchedule(f:Frame,t:FrontierTown,expanded=false){
     if(paused)rows.push('<small class="queue-wait">'+say('Defend the town to resume.','先守住城镇，再继续施工。')+'</small>')
   }
   const gate=w.crown.gate,held=(g:Material)=>gate?.town===t.id&&gate.lit===undefined&&tribute.some(k=>k===g)
-  const available={timber:0,steel:0,fruit:0}
-  for(const g of materials)available[g]=held(g)?0:stock(w.stores[t.id],g)
+  const available={timber:0,steel:0,fruit:0},inbound={...available}
+  for(const g of materials){
+    available[g]=held(g)?0:stock(w.stores[t.id],g)
+    inbound[g]=held(g)?0:incoming(f.basin!.frontier!.wagons,o.estate,t.id,g,w)
+  }
   q?.items.forEach((item,i)=>{
     const spec=buildSpec(item),title=name(item)
-    const missing:string[]=[],cost:string[]=[]
+    const missing:string[]=[],cost:string[]=[],onRoad:string[]=[]
     let needed:Material|undefined
     for(const g of materials){
       const n=spec.cost[g]
       if(!n)continue
       cost.push(goodName(g)+' ×'+n)
       const short=n-available[g]
-      if(short>0){
+      const arriving=Math.min(Math.max(0,short),inbound[g])
+      if(arriving){
+        inbound[g]-=arriving
+        onRoad.push(goodName(g)+' ×'+arriving)
+      }
+      if(short>arriving){
         needed??=g
-        missing.push(goodName(g)+' ×'+short+(held(g)?say(' reserved for Sun Gate','（太阳门预留）'):''))
+        missing.push(goodName(g)+' ×'+(short-arriving)+(held(g)?say(' reserved for Sun Gate','（太阳门预留）'):''))
       }
       available[g]=Math.max(0,-short)
     }
     eta+=spec.seconds
+    const status=[missing.length?say('Need ','还缺 ')+missing.join(' · '):'',
+      onRoad.length?say('Incoming · ','在途 · ')+onRoad.join(' · '):''].filter(Boolean).join(' · ')
     const stop=i===0&&!o.project?say('Build the capital defense first','先在首城修建防御工事'):
-      i===0&&t.danger?say('Under attack','城镇遇袭'):i===0&&q.noPlot&&!missing.length?say('No open plot','没有空地'):
-      missing.length?say('Need ','还缺 ')+missing.join(' · '):''
-    const state=stop?(!i&&!active?say('Paused · ','暂停 · '):'')+stop:delayed?say('Waiting','等候前项'):
+      i===0&&t.danger?say('Under attack','城镇遇袭'):i===0&&q.noPlot&&!status?say('No open plot','没有空地'):status
+    const state=stop?(!i&&!active&&!q.supply?say('Paused · ','暂停 · '):'')+stop:delayed?say('Waiting','等候前项'):
       say('Done in ~','约 ')+seconds(eta)+say('','后完成')
     if(!i){
-      const next=active?say('Next · ','下一项 · ')+title+(stop?' · '+stop:''):title+' · '+state
+      const next=q.supply?title+' · '+(t.danger?stop:q.supply.blocked?supplyPauses()[q.supply.blocked]:say('Supplying','备料中')):
+        active?say('Next · ','下一项 · ')+title+(stop?' · '+stop:''):title+' · '+state
       summary+=`<small class="queue-next${stop?' queue-wait':''}">${next}</small>`
     }
     delayed||=!!stop
@@ -84,6 +128,7 @@ export function buildSchedule(f:Frame,t:FrontierTown,expanded=false){
       ${i>0?button('up',say('Move up','上移'),'↑'):''}
       ${i+1<q.items.length?button('down',say('Move down','下移'),'↓'):''}
       ${button('cancel',say('Cancel','取消'),say('Cancel','取消'))}</div>`)
+    if(!i&&o.project&&(needed||q.supply))rows.push(preparation(f,t,q,materials.some(g=>spec.cost[g]&&held(g))))
   })
   const id='town-queue-'+t.id
   return `<div class="build-schedule"><div class="queue-summary">${summary}

@@ -11,6 +11,7 @@ async function workshop(page:Page,missing=false){
     t.owner=0
     Object.assign(h,{x:t.x,y:t.y,invuln:3000})
     const q=j.guilds.open(t)
+    j.guilds.view.observed=['warden','thunder']
     delete q.idle
     Object.assign(q,{unit:'warden',lessons:1,mastery:{thunder:3},next:99999,made:2})
     Object.assign(j.nations.view.stores[t.id].stock,{timber:2,storm:1})

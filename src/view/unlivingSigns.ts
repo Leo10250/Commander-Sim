@@ -3,7 +3,9 @@ import { dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from './insight'
 import { townName } from './frontierText'
-import { crownProgress } from './crownChoices'
+import { armyPlaces, crownProgress } from './crownChoices'
+import { wound } from './enemyHealth'
+import { fieldLabels, labelFits } from './fieldLabels'
 
 const crownName=()=>say('Eternal Crown','永恒王冠')
 const black=()=>say('Black Bell','丧钟')
@@ -11,12 +13,18 @@ const soulRank=(s:number)=>[
   crownName(),say('Whisperer','低语者'),say('Gravekeeper','守墓人'),say('Soulbinder','缚魂者'),
   say('Deathlord','死亡领主'),say('Immortal Sovereign','永生君王')
 ][s]
-const options=(f:Frame)=>f.basin?.journey?.opening ?
+const options=(f:Frame)=>f.basin?.journey?.afterlife?.crown.path==='mercy'?
+  say('F  Free the living','F  解放居民'):f.basin?.journey?.opening ?
   say('F  Bind the dead or free the living','F  收服亡者或解放居民') :
   say('2  Bind the dead    3  Free the living','2  收服亡者    3  解放居民')
-const cast=(f:Frame)=>f.basin?.journey?.opening ?
-  say('F  Raise or release nearby souls','F  唤起或安息附近亡魂') :
-  say('2   Raise    3   Release & heal','2   唤起    3   安息并治疗')
+const cast=(f:Frame)=>{
+  const a=f.basin?.journey?.afterlife
+  if(!f.basin?.journey?.opening)return say('2   Raise    3   Release & heal','2   唤起    3   安息并治疗')
+  if(a?.crown.path==='sealed')return say('F  Choose the Crown’s fate','F  决定王冠的归属')
+  if(a?.crown.path==='mercy')return say('F  Release souls to heal','F  安息并治疗')
+  if(a?.ranks&&a.ranks.used>=a.ranks.limit)return armyPlaces(a)+say(' · Full · F to heal',' · 已满，按 F 可安息治疗')
+  return say('F  Raise or release nearby souls','F  唤起或安息附近亡魂')
+}
 const seconds=(n:number)=>Math.max(0,Math.ceil(n/60))+'s'
 
 export function crownLine(f:Frame){
@@ -26,9 +34,12 @@ export function crownLine(f:Frame){
   const local=b.creatures.filter(m=>m.undead && m.hp && near(m))
   const knight=local.find(m=>m.undead!.role==='knight' && m.undead!.memory?.name && !m.undead!.memory.side)
   const n=a.last
-  const recall=b.journey?.opening && c.stage<3?say('Reach Soulbinder to recall your captain','升至缚魂者后可唤回队长'):
+  const recall=c.path==='mercy'?say('Your vow forbids recalling the dead','安息之誓禁止召回亡者'):
+    a.ranks&&a.ranks.used>=a.ranks.limit?say('Wait for a vacant army slot','兵额已满，有空位后可唤回'):
+    b.journey?.opening && c.stage<3?say('Reach Soulbinder to recall your captain','升至缚魂者后可唤回队长'):
     b.journey?.opening && c.cooldown>f.tick?crownName()+'  '+seconds(c.cooldown-f.tick):
     say('R   Call your captain home','R   唤回你的队长')
+  if(c.path==='sealed')return [crownName(),cast(f)]
   if(a.choice!==undefined)return [say('The bell is yours','丧钟已归你所有'),options(f)]
   if(knight)return [knight.undead!.memory!.name!+'  ·  '+say('Death knight','死亡骑士'),knight.undead!.broken?
     recall:say('Break the black standard first','先击碎黑旗，再吹响号角')]
@@ -47,8 +58,8 @@ export function crownLine(f:Frame){
       case 'undying':return [say('Death returned you home','死而复生'),say('Sanctuary rests for 60s','圣所需要休息 60 秒')]
       case 'taken':return [black(),say('Retake the square to decide its fate','夺回广场，决定城镇的命运')]
       case 'giant':return [say('A giant rises','骸骨巨人崛起'),say('Break its arms to stop the hammer','打断双臂，阻止重击')]
-      case 'freed':return [say('Sanctuary · Warders','圣所 · 守卫'),say('The living fight for you','幸存者加入了你的队伍')]
-      case 'bound':return [say('Bound · Grave knights','收服 · 亡魂骑士'),say('The dead march at your side','亡者将随你征战')]
+      case 'freed':return [say('Sanctuary · Warders','圣所 · 守卫'),say('The bell now clears unnamed graves','丧钟将持续净化无名遗骸')]
+      case 'bound':return [say('Bound · Grave knights','收服 · 亡魂骑士'),armyPlaces(a)]
       case 'unbound':return [say('No answering souls','没有回应的灵魂'),say('Veterans need rank III · Beasts IV','队长需要 III 阶 · 巨兽 IV 阶')]
       case 'moon':return [say('Blood moon','血月'),say('The black coaches ride faster','灵车加速，亡军出征')]
       case 'risen':return [say('The Hollow King returns','空心王重生'),say('Break his anchor at the bell','击破丧钟旁的命匣')]
@@ -82,10 +93,17 @@ export function unliving(f:Frame){
   const key=f.basin!.journey!.opening?say('F at graves','遗骸旁按 F'):say('2 / 3 at graves','遗骸旁按 2 或 3')
   const next=c.stage===5?say('Hold a bell for rebirth every 60s.','守住丧钟可重生，冷却 60 秒。'):
     c.stage===4?say('Reach 20 souls and hold a bell for rebirth.','集齐 20 魂并守住丧钟即可重生。'):
+    c.path==='mercy'?say('Stronger rites protect more allies.','升阶能守护更多友军。'):
     say('Higher ranks can raise stronger allies.','升阶后可唤起更强的亡者。')
-  const story=c.stage?key+say(' · Raise allies or release souls to heal. Both grant one soul per grave. ','，唤起亡者或安息并治疗。两种仪式每具遗骸都得 1 魂。')+next:
-    say('Follow a black hearse. Claim a Black Bell or take the Hollow King’s Eternal Crown to raise the dead. Break his anchor to stop his return.','跟随灵车，夺取丧钟或拾取空心王的永恒王冠，即可唤起亡者。摧毁命匣，阻止他重生。')
-  const hint=a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options(f):a.anchorKnown && a.anchor!==undefined?
+  const story=c.path==='sealed'?say('Press F to transform your kingdom and army or renounce summoning. Esc leaves the Crown sealed.',
+    '按 F 选择将王国与军队转为不死文明，或放弃召唤，让亡者安息。按 Esc 可暂时封存王冠。'):
+    c.path==='mercy'?key+say(' · Release souls to heal, gaining one soul per grave. You renounced summoning. ',
+      '，安息并治疗，每具遗骸获得 1 魂。你已放弃召唤。')+next:
+    c.stage?key+say(' · Raise allies or release souls to heal. Each grave grants one soul. ',
+      '，唤起亡者或安息并治疗，每具遗骸获得 1 魂。')+next+' '+armyPlaces(a):
+    say('Follow a black hearse. Reclaim a Black Bell or take the Hollow King’s crown to decide the fate of the dead. Break his anchor to stop his return.',
+      '跟随灵车，夺取丧钟或拾取空心王的永恒王冠，决定亡者的命运。摧毁命匣，阻止他重生。')
+  const hint=c.path==='sealed'?cast(f):a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options(f):a.anchorKnown && a.anchor!==undefined?
     say('Break the anchor','打碎命匣'):say('Hunt the Hollow King','追猎空心王')
   return {title,story,mark,hint,place:target,radius:89,status:c.stage?crownProgress(c):say('On the road','寻找灵车')}
 }
@@ -102,11 +120,17 @@ export function deadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const lift=(d.shattered?30:height[k])+4
     const w=boss?87:k==='ghoul'?20:k==='revenant'?26:46,x=Math.round(p.x-w/2),y=Math.round(p.y-lift*z)
     if(x<-95||x>innerWidth+80||y<-20||y>innerHeight+50)continue
-    if(d.ally && m.hp===m.max && !d.memory?.name && !boss)continue
+    const fullBoss=!d.ally&&(boss||k==='anchor')
+    const wounded=wound(m.hp,m.max)
+    if(!fullBoss&&wounded===undefined&&d.ally&&!d.memory?.name&&!boss)continue
     const ink=d.ally?'#86fff1':k==='anchor'?'#dd99ff':'#ffab92'
-    g.fillStyle='#170f28';g.fillRect(x-2,y-2,w+4,boss?9:7)
-    g.fillStyle=d.ally?'#37dbc0':k==='anchor'?'#b672fc':'#fc5666'
-    g.fillRect(x,y,Math.ceil(w*m.hp/m.max),boss?5:3)
+    const used=fieldLabels(g),box={left:x-2,right:x+w+2,top:y-2,bottom:y+7}
+    if(fullBoss||(wounded!==undefined&&(!used||labelFits(used,box)))){
+      used?.push(box)
+      g.fillStyle='#170f28';g.fillRect(x-2,y-2,w+4,boss?9:7)
+      g.fillStyle=d.ally?'#37dbc0':k==='anchor'?'#b672fc':'#fc5666'
+      g.fillRect(x,y,Math.max(1,Math.floor(w*(wounded??1))),boss?5:3)
+    }
     if(z<.67)continue
     const title=k==='king'?say('Hollow King','空心王')+' '+['','I','II','III'][d.rank??1]:
       k==='giant'?say('Bone giant','骸骨巨人'):k==='dragon'?d.shattered?say('Rebuilding','重组中'):d.memory?.vesper?say('Hollow Vesper','空骸维斯帕'):say('Bone wyrm','骨龙'):

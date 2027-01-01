@@ -41,7 +41,8 @@ export function roadReward(e:RoadRecord,f:Frame,add:Add) {
       if(e.result==='forge'){
         add(town,say('Ancient forge','远古锻炉'),1)
         add(town,say('Refitted','换装重甲'),e.count)
-      }else if(e.result==='won')add(say('Frosthaven','霜港村'),say('Forgeheart','熔炉之心'),1)
+      }else if(e.result==='post')add(town,say('Trading post','商站'),1)
+      else if(e.result==='won')add(say('Frosthaven','霜港村'),say('Forgeheart','熔炉之心'),1)
       break
     case 'victory':
       if(e.freed)add(say('Victory','战胜敌国'),say('Independent towns','独立城镇'),e.freed)

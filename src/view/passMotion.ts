@@ -50,6 +50,12 @@ export class PassMotion {
         return before?.site===u.site&&before.kind===u.kind?track(u,before):u
       })
       const hero=track(p.hero,previous.hero)
+      const peer=p.companion,prior=previous.companion
+      const companion=peer&&prior?{
+        ...peer,
+        hero:peer.hero&&track(peer.hero,prior.hero),
+        troops:peer.troops.map((u,i)=>prior.troops[i]?.slot===u.slot?track(u,prior.troops[i]):u)
+      }:peer
       const boss=track(p.boss,previous.boss)
       let siege=p.siege
       const command=siege?.command
@@ -63,7 +69,7 @@ export class PassMotion {
         this.cartFrom=previous.peace.progress
         peace={...peace}
       }
-      if(this.moving.length||this.cartFrom!==undefined)this.view={...p,hero,boss,troops,foes,siege,peace}
+      if(this.moving.length||this.cartFrom!==undefined)this.view={...p,hero,boss,troops,foes,siege,peace,companion}
     }
     if(!this.view)return p
     const alpha=clamp((now-this.started)/this.duration,0,1)

@@ -17,13 +17,20 @@ export function townOath(t: FrontierTown, founder?: Kind, opening=false): Oath |
 }
 
 const ink = '#231e34'
-export const oathShade = { wolfRider: '#152e57', healer: '#12423c', fireDrake: '#511e34', orcHunter:'#1a2235', pike:'#172a55' }
-const tile = { wolfRider: '#4595cd', healer: '#38bb71', fireDrake: '#f04a1d', orcHunter:'#7b8ba6', pike:'#508adb' }
-const plaster = { wolfRider: '#9cbed5', healer: '#ffe7a6', fireDrake: '#895562', orcHunter:'#b49882', pike:'#ffdf98' }
+export const oathShade = { graveKnight:'#281c42', wolfRider: '#152e57', healer: '#12423c', fireDrake: '#511e34', orcHunter:'#1a2235', pike:'#172a55' }
+const tile = { graveKnight:'#8f76b4', wolfRider: '#4595cd', healer: '#38bb71', fireDrake: '#f04a1d', orcHunter:'#7b8ba6', pike:'#508adb' }
+const plaster = { graveKnight:'#c3c2dc', wolfRider: '#9cbed5', healer: '#ffe7a6', fireDrake: '#895562', orcHunter:'#b49882', pike:'#ffdf98' }
 
 // One half of each carved gable, mirrored at the ridge. Shape carries the
 // oath at map scale, even where a banner is lost in the crowd.
 const gables = {
+  graveKnight:[
+    '...........c....','..........#w#...','..........#c#...','##.......#trt#..',
+    'w#.......#rrs#..','tc#......#rts#..','rt#.....#ctrtc#.','rtc#...#trrrrs#.',
+    'srtc###ttrstss#.','rsttrrrrssctrs#.','srttttrrrcwcrs#.',
+    'rssrrtttrrctrs#.','trrssrrrrrrsss#.','tttrrssttrrtrrt#','rrtttrrrrstttrr#',
+    'ssrrttttttttttr#','ccccccccccccccc#','######ctc######.','......#c#.......',
+  ],
   // The hunters bind overlapping iron plates between a pair of tusks.
   orcHunter: [
     '............##..', '...........#w#..', '##........#ww#..', 'wg#......#wwt#..',
@@ -126,7 +133,7 @@ export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
     const dx = i * 7 % 29 - 14, dy = i * 11 % 7 - 3
     rect(g, i % 3 ? oathShade[oath] : grit, dx, dy, i % 3 ? 2 : 3, 1)
   }
-  if (oath === 'orcHunter' || oath === 'pike') {
+  if (oath === 'orcHunter' || oath === 'pike' || oath === 'graveKnight') {
     const [roof,edge,crest]=arms[oath],shade=oathShade[oath]
     const paint={'#':ink,w:'#fffce2',t:tile[oath],s:shade,r:roof,c:edge}
     if(oath==='orcHunter'){
@@ -136,6 +143,8 @@ export function oathGate(g: Brush, oath: Oath, x: number, y: number) {
         stamp(g,['......##','.....#w#','....#ww#','...#wwt#','..#wwt#.','.#wwts#.','#wwtt#..','#ccts#..','#rrs#...'],2,-30,paint)
         g.restore()
       }
+    }else if(oath==='graveKnight'){
+      stamp(g,['......c......','..c..#w#..c..','.#w#.#c#.#w#.','.#c##tct##c#.','.#trrtrtrrt#.','.#rtttrtttr#.','.#ccccccccc#.'], -6,-28,paint)
     }else{
       stamp(g,['###..###..###','#w#..#w#..#w#','#ct##ctt##ct#','#rrrrrrrrrrr#','#sssssssssss#'], -6,-26,paint)
     }

@@ -52,7 +52,8 @@ test('a field order brings a company around a ridge without crossing the rock fa
     assert(j.join({ x: rock.x + (i % 4 - 1.5) * 22, y: rock.y - 121 - Math.floor(i / 4) * 24 }, 'pike'))
   const troops = b.units(0).slice(0, 8)
   sendFieldOrder(b, 0, troops.map(u => u.slot), { ...to, mission: 'guard', post: -1, site: -1 })
-  for (let i = 0; i < 430; i++) {
+  // A dispatched pike company now walks the detour at its own pace.
+  for (let i = 0; i < 820; i++) {
     g.advance()
     assert(troops.every(u => !obstaclesNear(u, 0).length))
   }

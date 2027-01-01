@@ -373,7 +373,8 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (t.pin !== null && !point(t.pin)) ||
       !list(t.squads,3) || t.squads.length!==3 ||
       !t.squads.every(q=>q===null||(point(q)&&q.banner===undefined&&point(q.center)&&
-        (q.scout===undefined||q.scout===true)&&MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
+        (q.scout===undefined||q.scout===true)&&q.seal===undefined&&
+        MISSIONS.includes(q.mission)&&SQUAD_STATES.includes(q.state)&&
         integer(q.site,-1,9)&&integer(q.post,-1,v.buildings.length-1)&&
         (q.landingTarget===undefined||integer(q.landingTarget,-1,v.buildings.length-1))&&
         (q.landingSerial===undefined||integer(q.landingSerial,1,1_000_000))&&
@@ -407,6 +408,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
       (v.event.remaining !== undefined && (!v.event.active || !integer(v.event.remaining,0,300))) ||
       (v.event.hold !== undefined && (!v.event.active || !['storm','eruption','merchant'].includes(v.event.name) ||
         !list(v.event.hold,2) || v.event.hold.length !== v.event.points.length || !v.event.hold.every(n => number(n,0,1)))) ||
+      v.event.storm!==undefined||
       !number(v.event.left,0,v.event.active?v.event.duration:v.event.warning) ||
       typeof v.event.active !== 'boolean' ||
       !integer(v.event.route, 0, 1))

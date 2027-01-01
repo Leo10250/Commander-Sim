@@ -6,10 +6,12 @@ import { visibility } from '../game/vision'
 import { say } from '../i18n'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { draftHorse, seated, shaft, teamPose, wagon, wagonScale, type peopleAtlas } from './frontierPeople'
+import { fieldLabels, labelFits, originalMasks } from './fieldLabels'
 import type { Draw } from './frontierLife'
 import { wagonCanvas, wagonCloth, wagonFlagKey } from './playerWagon'
 import { townName } from './frontierText'
 import { goodColor, goodName } from './wealthNames'
+import { vigilCaption, vigilObjective } from './roadVigilArt'
 
 const ink='#211932', gold='#ffc645', white='#ffffe5', oak='#7f4032', amber='#dd8540'
 const ice='#93feff', blue='#2873c8', deep='#213c78'
@@ -96,10 +98,7 @@ export function drawMountainCart(g:Brush,road:MountainRoad,dir:number,travel:num
 }
 
 let stall:Texture|undefined
-function tradeStall(){
-  if(stall)return stall
-  const g=canvas(64,64)
-  g.translate(32,48)
+export function paintTradeStall(g:Brush){
   oval(g,'#38244166',0,1,30,9)
   oval(g,'#da984f',0,1,28,7)
   peaks(g,-15,-19)
@@ -126,6 +125,12 @@ function tradeStall(){
     rect(g,i%2?white:deep,x,-17,6,4)
     rect(g,i%2?gold:ice,x,-17,6,1)
   }
+}
+function tradeStall(){
+  if(stall)return stall
+  const g=canvas(64,64)
+  g.translate(32,48)
+  paintTradeStall(g)
   stall=Texture.from(g.canvas)
   stall.source.scaleMode='nearest'
   return stall
@@ -134,19 +139,19 @@ function tradeStall(){
 export function drawTradeStall(road:MountainRoad,tick:number,x:number,y:number,z:number,quiet:boolean,
   a:ReturnType<typeof peopleAtlas>,draw:Draw){
   draw(tradeStall(),x,y,z*2)
-  if(road.stopped||z<.46)return
+  if(road.stopped&&road.stopped!=='raid'||z<.46)return
   const frame=quiet?0:Math.floor(tick/7)%8
   const migrant=road.settled!==undefined&&road.guest
   draw(a.actor(migrant==='Runa'?'smith':migrant==='Ivar'?'farmer':'grocer','greet',frame),x+24*z,y+12*z,z,1,true)
 }
 
-export function tradeLabels(g:Brush,f:Frame,me:Side,ox:number,oy:number,z:number,cart?:Vec,
-  masks?:readonly DOMRectReadOnly[]){
-  const road=f.basin?.journey?.pass?.road
-  if(!road||(!cart&&!road.deliveries)||z<.46)return
+export function tradeLabels(g:Brush,f:Frame,me:Side,ox:number,oy:number,z:number,cart?:Vec){
+  const pass=f.basin?.journey?.pass,road=pass?.road,vigil=pass?.vigil
+  if(!road||(!cart&&!road.deliveries&&!vigil)||z<.46)return
   const dpr=g.getTransform().a,width=g.canvas.width/dpr,height=g.canvas.height/dpr
-  const reserved:Pick<DOMRectReadOnly,'left'|'right'|'top'|'bottom'>[]=[...masks??[]]
-  for(const h of f.heroes)if(h.hp){
+  const original=originalMasks(g)
+  const reserved=fieldLabels(g)??[...original??[]]
+  if(original)for(const h of f.heroes)if(h.hp){
     const x=ox+h.x*z,y=oy+h.y*TILT*z
     reserved.push({left:x-40,right:x+40,top:y-48*z-25,bottom:y+18*z})
   }
@@ -154,8 +159,9 @@ export function tradeLabels(g:Brush,f:Frame,me:Side,ox:number,oy:number,z:number
   g.font='800 14px Barlow, "Microsoft YaHei", sans-serif'
   g.textAlign='center'
   g.textBaseline='alphabetic'
-  function tag(q:Vec,lift:number,below:number,title:string){
-    const x=Math.round(ox+q.x*z),base=Math.round(oy+q.y*TILT*z)
+  function tag(q:Vec,lift:number,below:number,title:string,accent=road?.stopped?gold:ice){
+    let x=ox+q.x*z,base=oy+q.y*TILT*z
+    if(original){x=Math.round(x);base=Math.round(base)}
     if(x<0||x>width||base<0||base>height||visibility(f,me,q)!==2)return
     const half=Math.ceil(g.measureText(title).width/2)+8
     const left=x-half,right=x+half
@@ -164,25 +170,31 @@ export function tradeLabels(g:Brush,f:Frame,me:Side,ox:number,oy:number,z:number
     // pennant is beneath a panel, try a line below the wheels instead.
     for(const top of [base-Math.round(lift*z)-26,base+Math.round(below*z)+5]){
       const bottom=top+22
-      if(top<3||bottom>height-3||reserved.some(r=>
-        left<r.right+3&&right>r.left-3&&top<r.bottom+3&&bottom>r.top-3))continue
-      reserved.push({left,right,top,bottom})
+      const box={left,right,top,bottom}
+      if(top<3||bottom>height-3||!labelFits(reserved,box))continue
+      reserved.push(box)
       rect(g,'#0d2339f2',left,top,half*2,21)
-      rect(g,road?.stopped?gold:ice,left,bottom-2,half*2,2)
+      rect(g,accent,left,bottom-2,half*2,2)
       g.fillStyle=white
-      g.fillText(title,x,top+15)
+      g.fillText(title,Math.round(x),Math.round(top)+15)
       return
     }
   }
+  const ambush=vigilObjective(f)
+  if(ambush&&ambush.phase!=='offer')tag(ambush,112,26,vigilCaption(ambush),ambush.phase==='march'?gold:'#ff916b')
   if(cart){
     const guest=passenger(road)
     const target=supplies(road)?say('Frosthaven','霜港村'):townName(f.basin!.frontier!.towns[road.town])
     const load=(guest?guest+' · ':'')+cargoName(road)
-    tag(cart,78,46,load+(road.stopped?say(' · Paused',' · 暂停'):' → '+target))
+    const blocked=road.stopped==='raid'
+    tag(cart,78,46,load+(road.storm?say(' · Storm delay',' · 风暴暂缓'):blocked?say(' · Road blocked',' · 商路受阻'):
+      road.stopped?say(' · Paused',' · 暂停'):' → '+target),blocked?'#ff916b':undefined)
   }
   if(road.deliveries){
-    const resident=!road.stopped&&road.settled!==undefined&&road.guest
+    const resident=(!road.stopped||road.stopped==='raid')&&road.settled!==undefined&&road.guest
     tag(road.stall,92,18,(resident?resident+' · ':'')+say('Frosthaven stall','霜港货摊'))
+    if(vigil?.keeper)tag({x:road.stall.x+75,y:road.stall.y},108,18,
+      say(vigil.name+'’s standard',vigil.name+' 的战旗'),gold)
   }
   g.restore()
 }

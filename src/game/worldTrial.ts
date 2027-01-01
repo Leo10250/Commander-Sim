@@ -7,12 +7,15 @@ import {trunk} from './kingsRoad'
 import {wildPlaces} from './wilderness'
 
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
-const passStarts=['pass','frosthaven','letters','frozen','explore','beneath','skadi','frontier'] as const
+const passStarts=['pass','frosthaven','letters','frozen','explore','beneath','skadi','frontier','history'] as const
 export const startsPass=(trial:string):trial is typeof passStarts[number]=>passStarts.some(t=>t===trial)
-export const townStarts=['aldric','ashwick','homecoming','settlements','apprentices','connected',...passStarts] as const
+const rivalStarts=['westforge','convoy','captains','marshal','initiative','rurik','diversion','standard','brothers','remembrance','eyes','price','stags','offensive','tide'] as const
+export type RivalStart=typeof rivalStarts[number]
+export const startsRival=(trial:string):trial is RivalStart=>rivalStarts.some(t=>t===trial)
+export const townStarts=['aldric','ashwick','homecoming','settlements','apprentices','connected',...passStarts,...rivalStarts] as const
 export type TownStart=typeof townStarts[number]
 export const startsTown=(trial?:string):trial is TownStart=>townStarts.some(t=>t===trial)
-export const campaignStarts=['invasion','assault','banners','fronts','bloodMoon','rescue','veyr','breach','skyguard','gauntlet','allies','onslaught',...townStarts] as const
+export const campaignStarts=['invasion','assault','titans','titanSiege','titanRelief','banners','fronts','bloodMoon','rescue','veyr','breach','skyguard','gauntlet','allies','onslaught',...townStarts] as const
 export const campaignTrial=(id:string|null):id is typeof campaignStarts[number]=>campaignStarts.some(k=>k===id)
 export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'|typeof campaignStarts[number]
 export const worldTrial=(id:string|null):id is WorldTrial=>campaignTrial(id)||id==='courier'||id==='succession'||worldStarts.some(k=>k===id)

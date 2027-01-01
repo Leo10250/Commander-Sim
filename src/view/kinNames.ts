@@ -1,5 +1,6 @@
 import { say } from '../i18n'
 import type { Hybrid } from '../game/diaspora'
+import type { Frame } from '../game/model'
 import { assists } from '../game/sorties'
 
 export const stationed=(group:number,posted=false)=>group?say('Squad '+group,'小队 '+group):
@@ -19,10 +20,14 @@ const types:Record<Hybrid,[string,string,string,string,string]>={
   bolt:['Sun Gunner','烈日炮手','#ffd676','Focuses sunlight into a searing blast.','汇聚日光，灼烧目标区域。']
 }
 export const kinName=(kind:Hybrid)=>say(types[kind][0],types[kind][1])
+export function revivalStage(f:Frame){
+  const j=f.basin!.journey!,c=j.afterlife?.crown
+  return j.opening?c?.path==='undying'&&j.founding?.undying?c.stage:0:undefined
+}
 export function kinSkill(kind:Hybrid,crownStage?:number){
   if(kind==='mercy'&&crownStage!==undefined)return crownStage
-    ?say('Heals allies or uses your Crown to raise one fallen ally.','治疗友军，或借王冠之力唤回一名阵亡战友。')
-    :say('Heals allies. The Eternal Crown unlocks revival.','治疗友军。获得永恒王冠后可唤回战友。')
+    ?say('Heals allies or raises a fallen ally if there is a free army slot.','治疗友军，有空余兵额时可借王冠唤回一名战友。')
+    :say('Heals allies. Revival requires the Undying path and a free army slot.','治疗友军。接受王冠的不死之力且有空余兵额时可唤回战友。')
   return say(types[kind][3],types[kind][4])
 }
 export function teamwork(kind:Hybrid,crownStage?:number){

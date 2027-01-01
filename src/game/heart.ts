@@ -215,6 +215,19 @@ export class Heart {
     })):bannerSites(t,invites.length,this.b)
     v.delegates=sites.map((p,i)=>({...p,kind:invites[i],at:v.delegates.find(a=>a.kind===invites[i])?.at??this.now}))
   }
+  // The oath is a property of this realm, never of the shared town. Existing
+  // schools keep their teachers and apprentices but lose their royal privileges.
+  becomeUndying(){
+    const j=this.j,f=j.founding
+    if(!f||f.undying)return
+    f.undying=true
+    if(!j.schools.includes('graveKnight'))j.schools.push('graveKnight')
+    if(!j.founded){this.gather();return}
+    const seat=this.f.towns[j.seat]
+    this.view.coronation={kind:'graveKnight',at:this.now,town:j.seat}
+    for(const home of this.view.homes)if(home.owner===0)home.capital=false
+    if(seat?.owner===0&&(!this.b.realms||this.b.realms.held(seat)))this.build(seat,'graveKnight',true)
+  }
   coronation(expected?:number,flag?:import('./flagDesign').FlagDesign){
     const j=this.j
     this.gather()

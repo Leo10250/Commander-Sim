@@ -45,16 +45,17 @@ export function settleVictory(b:Basin){
     t.changed=g.tick
     freed++
   }
-  if(j.conquest){
-    delete j.conquest.invasion
-    delete j.conquest.search
-  }
   const announce=()=>{
+    if(j.conquest){
+      delete j.conquest.invasion
+      delete j.conquest.search
+    }
     const h=g.heroes[0]
     if(h.order==='charge')g.commandArmy(h,'follow')
     for(const q of b.teams[0].squads)if(q?.mission==='attack'&&dist2(q,CAMPS[1])<160**2)q.mission='return'
-    j.report({kind:'victory',freed})
+    // A shared journal mirrors victory, but each ruler has separate orders.
+    if(!g.visitingPartner||b.realms)j.report({kind:'victory',freed})
   }
   announce()
-  if(b.realms)g.withPartner(announce)
+  if(g.partner)g.withPartner(announce)
 }

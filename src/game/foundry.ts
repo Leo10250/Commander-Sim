@@ -1,5 +1,5 @@
-import { dist2, type Input, type Vec } from './model'
-import { actor, createPass, stepPass, stepWatch, type PassBattle } from './passBattle'
+import { dist2, type Input, type Order, type Vec } from './model'
+import { actor, createPass, shareTerrain, stepPass, stepWatch, type PassBattle } from './passBattle'
 import { awaken, citadel } from './passSiege'
 import { SITES } from './passRegion'
 import { FORGE } from './foundryMap'
@@ -78,12 +78,16 @@ function sortie(p:PassBattle,d:Descent,side:Wing){
   }
 }
 
-export function descend(s:MountainPass,slot:number){
+export function descend(s:MountainPass,slot:number,shared?:Descent){
   const p=s.expedition!
   const chosen=watches(p).find(w=>w.leader.slot===slot)
   if(!canDescend(p)||!chosen||s.depth?.away)return false
   const {leader,party}=chosen
   const d:Descent=s.depth??={room:chamber(p),captain:slot,waves:{},order:'intercept'}
+  if(shared&&(shared.away||shared.room.tick>=d.room.tick)){
+    shareTerrain(shared.room,d.room)
+    d.waves=shared.waves
+  }
   d.captain=slot
   d.name=leader.name
   const r=d.room
@@ -92,15 +96,16 @@ export function descend(s:MountainPass,slot:number){
   d.away=p.troops.flatMap((u,i)=>party.includes(u)?[i]:[])
   r.troops=p.troops.filter(u=>party.includes(u))
   p.troops=p.troops.filter(u=>!party.includes(u))
-  r.hero={...p.hero,x:1800,y:2490,dir:-Math.PI/2,below:true}
+  const entry=shared?.away&&dist2(shared.room.hero,{x:1800,y:2490})<90**2?1890:1800
+  r.hero={...p.hero,x:entry,y:2490,dir:-Math.PI/2,below:true}
   clearGearFX(r.hero)
   r.troops.forEach((u,i)=>{
     if(u.friend)delete u.friend.cast
-    Object.assign(u,{below:true,x:1750+i*53,y:2542,moving:false})
+    Object.assign(u,{below:true,x:entry-50+i*53,y:2542,moving:false})
   })
   r.order='follow'
   r.orders={}
-  r.siege={...citadel(),heart:p.siege!.heart,charged:p.siege!.charged,embers:p.siege!.embers}
+  if(!shared?.away)r.siege={...citadel(),heart:p.siege!.heart,charged:p.siege!.charged,embers:p.siege!.embers}
   sortie(p,d,'west')
   d.notice={key:'intro',at:p.tick}
   return true
@@ -125,9 +130,11 @@ export function ascend(s:MountainPass){
   })
   r.troops=[]
   delete d.away
+  delete r.companion
   r.effects=[]
   r.warnings=[]
-  r.boss.active=false
+  // A partner may still be fighting the guardian downstairs.
+  r.boss={...r.boss,active:false}
   delete r.outcome
   const siege=p.siege!
   siege.charged=r.siege!.charged
@@ -152,7 +159,7 @@ export function watchCount(p:PassBattle){
   return p.foes.filter(f=>f.hp&&f.sortie&&(f.site==='west'||f.site==='east')).length
 }
 
-function watch(p:PassBattle,d:Descent){
+export function watchOrder(p:PassBattle,d:Descent):{at:Vec;order:Order}{
   const captain=p.troops.find(u=>u.slot===d.captain)
   const intercept=d.order==='intercept'&&captain?.hp
   const target={...SITES.mine}
@@ -164,7 +171,7 @@ function watch(p:PassBattle,d:Descent){
       target.y+=Math.sin(a)*330
     }
   }
-  stepWatch(p,target,intercept?'charge':'follow')
+  return {at:target,order:intercept?'charge':'follow'}
 }
 
 export function resolveWatch(p:PassBattle,d:Descent){
@@ -179,11 +186,19 @@ export function resolveWatch(p:PassBattle,d:Descent){
 }
 
 export function advanceDepth(s:MountainPass,input:Input){
-  const p=s.expedition!,d=s.depth!,r=d.room,f=r.foundry!
-  watch(p,d)
+  const p=s.expedition!,d=s.depth!,r=d.room
+  const {at,order}=watchOrder(p,d)
+  stepWatch(p,at,order)
   resolveWatch(p,d)
+  if(!prepareDepth(s,input))return
+  stepPass(r,input)
+  finishDepth(s)
+}
+
+export function prepareDepth(s:MountainPass,input:Input){
+  const p=s.expedition!,d=s.depth!,r=d.room,f=r.foundry!
   const action=input.interact&&forgeAction(r)
-  if(action==='entrance'||action==='lift'){ascend(s);return}
+  if(action==='entrance'||action==='lift'){ascend(s);return false}
   if(action){
     if(action==='guardian'){
       r.boss.active=true
@@ -192,7 +207,7 @@ export function advanceDepth(s:MountainPass,input:Input){
       f[action]=true
       sortie(p,d,'east')
       if(action==='pump'){
-        r.warnings=r.warnings.filter(w=>w.source!=='vent')
+        for(let i=r.warnings.length-1;i>=0;i--)if(r.warnings[i].source==='vent')r.warnings.splice(i,1)
         for(const [i,u] of [r.hero,...r.troops].entries()){
           if(!u.hp){
             // Companions are carried wounded. A single dose of spring
@@ -215,10 +230,14 @@ export function advanceDepth(s:MountainPass,input:Input){
     const {x,y}=r.hero
     r.warnings.push({kind:'volley',source:'vent',x,y,dir:0,arc:Math.PI*2,radius:96,at:r.tick,impact:r.tick+83})
   }
-  stepPass(r,input)
+  return true
+}
+
+export function finishDepth(s:MountainPass){
+  const p=s.expedition!,d=s.depth!,r=d.room,f=r.foundry!
   if(!f.pump&&!f.chain)for(const u of [r.hero,...r.troops])u.y=Math.max(u.y,FORGE.gate.y+32)
   if(!r.hero.hp){ascend(s);return}
-  if(!r.boss.hp&&!f.ember){
+  if(!r.boss.hp&&(!f.ember||r.outcome||r.foes.length)){
     delete r.outcome
     r.boss.active=false
     r.boss.open=0

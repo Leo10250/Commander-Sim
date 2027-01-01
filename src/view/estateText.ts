@@ -1,4 +1,4 @@
-import { care, RESCUE_THRESHOLD, routineCare, towerStats, wardens, type Upgrade, type EstateNews } from '../game/estateRules'
+import { care, RESCUE_THRESHOLD, routineCare, towerStats, wardens, type Upgrade, type EstateNews, type SupplyPause } from '../game/estateRules'
 import { say } from '../i18n'
 import { goodName } from './wealthNames'
 
@@ -39,16 +39,31 @@ export function benefitLines(id:Upgrade):string[]{
   }
 }
 export const benefit=(id:Upgrade)=>benefitLines(id).join(' · ')
+export function supplyPauses():Record<SupplyPause,string>{
+  return {
+    bridge:say('Route blocked · Repair the bridge to resume','道路中断，修好桥梁后继续'),
+    reserved:say('Reserved for the Sun Gate · Light it first','物资已预留，先点亮太阳门'),
+    budget:say('Over budget · Scout or stop and raise the cap','超过预算，探索免费来源或停止后提高上限'),
+    coins:say('Treasury low · Trade for coins or gather by hand','国库不足，先贸易赚取金币或手动采集'),
+    unknown:say('Scout a source or deposit supplies in town','暂无来源，探索产地或回城交存物资'),
+    embargo:say('Trade blocked · Lift the embargo or gather by hand','贸易受阻，解除禁运或手动采集'),
+    incoming:say('Already on the road · Waiting for delivery','已有物资在途，等待入库'),
+  }
+}
 export function estateNotice(e:EstateNews,town:string){
   switch(e.kind){
     case 'caravanTrade':return {title:e.name+' · '+say('Caravan','商会马车'),
       detail:goodName(e.good)+(e.sold?' −1 · +':' +1 · −')+e.price+say(e.price===1?' coin':' coins',' 金币')}
     case 'supplyCrew':{
-      const name=goodName(e.good)
-      const detail={sent:say('Crew sent','已派人出发'),loaded:e.paid?say('Purchased · −'+e.paid+' coins','已买到 · 金币 −'+e.paid):say('Collected · Returning','已采集，正在运回'),
-        delivered:say('Stores +1','库存 +1'),failed:say('Source unavailable · No charge','未能取到，未扣款'),
+      const name=goodName(e.good)+(e.count?' ×'+e.count:'')
+      const detail={...supplyPauses(),
+        sent:say('Crew sent','已派人出发'),loaded:e.paid?say('Purchased · −'+e.paid+' coins','已买到 · 金币 −'+e.paid):say('Collected · Returning','已采集，正在运回'),
+        delivered:say('Stores +','库存 +')+(e.count??1),failed:say('Source unavailable · No charge','未能取到，未扣款'),
+        lost:say('Town lost · Restart supply after recapture','城镇易主，收复后可重新安排备料'),
         full:say('Stores full · Waiting to unload','库存已满，等待入库')}[e.phase]
-      return {title:town+' · '+name,detail}
+      const rest=e.remaining?say(' · Still need ×',' · 仍缺 ×')+e.remaining+
+        (e.phase==='delivered'||e.phase==='failed'?say(' · B → Supplies',' · B → 物资查看来源'):''):''
+      return {title:town+' · '+name,detail:detail+rest}
     }
     case 'defenseReward':return {title:town+say(' defended','守住了'),detail:say('+'+e.points+' civilization points','文明点 +'+e.points)}
     case 'forage':return {

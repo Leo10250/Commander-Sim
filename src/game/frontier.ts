@@ -1,4 +1,5 @@
 import { advancePeople } from './people'
+import { stormStops } from './stormRules'
 import { advanceConvoys, finishConvoy, planEscort, startConvoy, type Convoy, type Protection } from './convoy'
 import { BANK, iceFord, stream } from './atlas'
 import type { Infantry } from './army'
@@ -32,6 +33,7 @@ export type FrontierTown = Vec & {
   sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {
+  storm?:true
   convoy?:Convoy; requestedBy?:Side; bannerSeat?:Side
   requested?:boolean
   from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
@@ -82,7 +84,7 @@ const speed = {trade:83,settlers:74,refugees:115}
 // tracking camera interpolate to the current tick along that same route.
 export function wagonPosition(w:FrontierWagon,to:FrontierTown,tick:number) {
   const near = Math.sqrt(dist2(w, to))
-  const ahead = w.stopped||w.convoy?.paused?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
+  const ahead = w.stopped||w.storm||w.convoy?.paused?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
   return {x:w.x+Math.cos(w.dir)*ahead,y:w.y+Math.sin(w.dir)*ahead-(w.lift??0)/TILT,near,ahead}
 }
 function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:number,journey:boolean,progress=0):FrontierWagon {
@@ -363,6 +365,8 @@ export class Frontier {
       const rescue=w.escort
       if(rescue && !rescue.saved && !rescue.lost)this.escort(b,w,from,dest)
       if(w.convoy?.lost){w.load=0;wagons.splice(i,1);continue}
+      if(w.kind==='trade'&&stormStops(b.event,w.from,w.to)){w.storm=true;continue}
+      if(w.storm)delete w.storm
       if(w.stopped||w.convoy?.paused)continue
       let step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {

@@ -9,6 +9,8 @@ import { shaft } from './frontierPeople'
 type Colors={stone:string;edge:string;wood:string;roof:string;tile:string;light:string;trim:string;sign:string[]}
 const ink='#16192c', fire='#ffb843', cream='#fff1bb'
 const palettes:Record<Tradition,Colors>={
+  graveKnight:{stone:'#c3c2dc',edge:'#75708e',wood:'#4d4565',roof:'#302347',tile:'#67477e',light:'#a28ccf',trim:'#8dffe1',
+    sign:['g.g.g','ggggg','.ggg.','g.g.g','.ggg.']},
   pike:{stone:'#e8d7b6',edge:'#a88978',wood:'#84473e',roof:'#13376c',tile:'#296bce',light:'#88daff',trim:'#ffd268',
     sign:['g...g','gg.gg','ggggg','.ggg.','.ggg.']},
   orcHunter:{stone:'#ad9382',edge:'#645465',wood:'#67413c',roof:'#55192e',tile:'#ad3434',light:'#ff8460',trim:'#ffc765',
@@ -22,6 +24,7 @@ const palettes:Record<Tradition,Colors>={
 }
 export function homeland(f:Frame):Tradition {
   const j=f.basin!.journey!,oath=j.heart?.coronation?.kind
+  if(j.founding?.undying)return 'graveKnight'
   if(oath&&Object.hasOwn(palettes,oath))return oath as Tradition
   const c=f.basin!.frontier!.towns[j.seat]?.culture
   return c==='orc'?'orcHunter':c==='orchard'?'healer':c==='raider'?'wolfRider':'pike'
