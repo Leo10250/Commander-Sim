@@ -1,4 +1,5 @@
 import { setHudAttribute } from './hudAttributes'
+import { markAlarm } from './fieldReports'
 import { mapDeathPin } from './deathMark'
 import {
   CAMPS,
@@ -84,6 +85,7 @@ function capacity(meter: HTMLElement, max: number, limit: number, unit: number) 
 }
 
 export class Hud {
+  reports?:import('./fieldReports').FieldReports
   private root: HTMLElement
   private rewards: RewardTicker
   private victory?:VictoryBanner
@@ -524,6 +526,8 @@ export class Hud {
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap, f, me, this.office?.marker)
+        const alert=this.reports?.marker
+        if(alert)markAlarm(minimap,alert,minimap.canvas.width/FIELD.width,minimap.canvas.height/FIELD.height,true)
       }
     }
   }

@@ -44,7 +44,7 @@ export class JournalExport {
   private view?:JournalHistory
   private seen=0
   private live=false
-  private panel?:{startTick:number;openings:number;firstTick?:number;lastTick?:number}
+  private panel?:{startTick:number;openings:number;firstTick?:number;lastTick?:number;field?:import('./fieldReports').FieldReports['changes']}
 
   private sample(f:Frame):Minute {
     const j=f.basin!.journey!,h=f.heroes[0],m=j.banners,tick=f.tick
@@ -56,7 +56,7 @@ export class JournalExport {
     return {tick,players:player?[player]:[]}
   }
 
-  observe(f: Frame,viewOnly=true,live=false) {
+  observe(f: Frame,viewOnly=true,live=false,changes?:import('./fieldReports').FieldReports['changes']) {
     const v = f.basin, j = v?.journey, h = f.heroes[0], tick = f.tick
     if(tick<this.last){
       this.view=undefined
@@ -68,6 +68,7 @@ export class JournalExport {
     }
     if(!v||!j)return
     this.panel??={startTick:tick,openings:0}
+    if(changes?.length)this.panel.field=[...this.panel.field??[],...changes].slice(-96)
     if(live&&!this.live){
       this.panel.openings++
       this.panel.firstTick??=tick

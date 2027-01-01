@@ -1171,7 +1171,7 @@ export class Command {
       fellowshipArt(g,f,screen,z,reduced)
       if(!this.open&&!this.realm?.watch.subject)roadSigns(g,f,screen,z,reduced,!!this.realm?.active,visualTick)
       if(this.open)this.paths?.commandRoute(g,f,screen,z)
-      else if(!this.realm?.active)this.paths?.guide(g,f,screen,z,reduced)
+      else if(!this.realm?.active)this.paths?.guide(g,f,screen,z,reduced,this.front?.fields.tracked)
       if(!this.open && !this.realm?.active)duelCue(g,f,screen)
       const siege=f.basin.journey.conquest&&siegeGuide(f)
       if(siege){

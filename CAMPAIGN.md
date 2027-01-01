@@ -1,8 +1,8 @@
 # Commander Sim · Campaign roadmap
 
-**Playable locally · IV.5.3 — The rival marches.** Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
+**Playable locally · IV.5.4 — What is at risk?** Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
-**Playtest question** — Can a rival force a decision about defending home while a second company still has time to form, fight and meet that rival again? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
+**Playtest question** — Can either ruler spot a threatened town and decide whether to intercept, send help or trust its defenses? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -23,7 +23,17 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 ## Playable experiments
 
+### IV.5.4 · What is at risk?
+
+**Local playtest.** Leo could leave most raids to the town, rarely saw the fight and lost track of the current objective. Use `?world=fronts` to try the warning without a captain. Click **Track**, press **M** and look for the town and any visible approach. The [field camera](src/view/fieldReports.ts) can show a witnessed clash or a threatened disaster site. Each player can pin or dismiss it independently. Temporary tracking leaves the journal selection intact. The crown shows the actual five steps in solo and shared play, three for separate kingdoms.
+
+**Ordinary campaigns.** Finish the first building to test a real [orc retaliation](src/game/horde.ts). Later raiders can use recent sightings of defenders. Stockades can join forces at a rendezvous, leaving fewer defenders at home. [Hostile city-states](src/game/cityWatch.ts) size their sorties against fortifications and keep a reserve. An attack can be called off. A late intervention can still surprise the attackers. No automatic diversion to a wagon is implemented. Scripted rehearsals retain their staged starting forces.
+
+**Question for play.** Can one ruler intercept a column while the other finishes a quest? Which investment lets both rulers leave town, and what could they lose if they misjudge the warning? [Test conditions and remaining questions](docs/campaign-recovery.zh-CN.md)
+
 ### IV.5.3 · The rival marches
+
+Previous playable checkpoint `a95dbd1`.
 
 **Local playtest.** In the last shared campaign, even a lone traveller rarely saw the rival army. The [king](src/game/practice.ts) now protects supply towns and regroups between expeditions. When the rear is safe, look for the king alongside the marshal. [A failed expedition](src/game/rivalCampaign.ts) can try again after two levy periods if there is a paid army ready. Keep the opening truce, real travel, wounded veterans, home defense and the full pause after a conquest.
 
@@ -39,7 +49,7 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 **Local diagnostics, unchanged balance.** Follow an ordinary journey through the first two towns, coronation, rival campaigns and the mountain crossing. Compare solo, co-rulers travelling apart, co-rulers fighting together and separate kingdoms. The host records recruitment, mobilization checks, column stages, individual rosters in a shared kingdom and changes of scene. A guest exports their own view. History follows local saves from the first recorded tick. Run `node scripts/review-journal.mjs game.json` to summarize a download.
 
-**Next experiments under consideration.** Examine the visible consequences of defending a town, captain progression and the aftermath of victory. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
+**Next experiments under consideration.** [IV.5.5](#planned-experiments) would test factions growing and conquering one another beyond the player’s sight. Town defenses, captain progression and the aftermath of victory remain open. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
 
 The original **Unknown World** builds established the foundations. Build 1 clarified the first town and early rewards. Build 2 connected teachers, workshops and recruitment. Build 3 gave the council a civilization choice at coronation. Build 4 brought enemy expansion, world threats and conquest into focus.
 
@@ -340,6 +350,14 @@ Leo wants an opponent that can grow independently, suffer lasting losses and for
 ## Planned experiments
 
 This is the working sequence after **9.15**. The [playable list](#playable-experiments) records what exists. Each proposal below gets a playthrough before the next one starts. Keep the same people, towns, roads and companies across experiments so a loss in one battle matters in the next.
+
+### IV.5.5 · Who inherits the battlefield? (proposed)
+
+**Factions beyond sight.** Let armies contest territory and recover without a player nearby. Start with the undead, orcs and the rival kingdom. A captured settlement should help its new owner mount the next attack. Other factions can reclaim it. Keep city-state diplomacy meaningful. Leave room for a different power to dominate each campaign.
+
+**First test.** Give a hostile summoner a real escort that stays with it. Separately test larger cart loads, then let an occupied bell send surplus troops to the front. Track each raised soldier back to a casualty. Compare the next battle with and without an interception. Keep the player’s Eternal Crown and troop limit unchanged.
+
+**Later test.** Could a Blood Moon drive several offensives from surviving bells and recent battlefields, including against other kingdoms? Compare stronger opening forces, multiple fronts and retreating survivors separately. Can prior defenses protect a town while the hero or a rival ruler strikes at the source? [Proposed rules and checks](docs/campaign-recovery.zh-CN.md)
 
 ### Full campaign playtest before Chapter V
 

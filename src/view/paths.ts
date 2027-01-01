@@ -1117,9 +1117,9 @@ export class Paths {
     }
     g.restore()
   }
-  guide(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
+  guide(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,alarm?:import('./fieldReports').FieldReport) {
     if(f.basin?.gauntlet)return
-    const trail=this.tracked, h=f.heroes[0]
+    const trail:Tale|undefined=alarm?{kind:'front',title:alarm.title,mark:alarm.title,hint:alarm.detail,story:'',place:alarm.destination}:this.tracked, h=f.heroes[0]
     if(!h.hp || this.open)return
     const basin=f.basin!, local=roadTarget(f), plot=basin.teams[0].focus
     if(local && (!plot || dist2(plot,local)>20**2)){
@@ -1177,7 +1177,14 @@ export class Paths {
     }
     const bearing=Math.atan2((step.y-h.y)*TILT,step.x-h.x),lift=reduced?0:Math.sin(f.tick/13)*4
     // Animate the arrow without bobbing the text beneath it.
-    const pt=screen(h),x=pt.x+Math.cos(bearing)*150,y=pt.y+Math.sin(bearing)*130
+    const pt=screen(h)
+    let x=pt.x+Math.cos(bearing)*150,y=pt.y+Math.sin(bearing)*130
+    if(alarm){
+      const aim=screen(step),dx=aim.x-pt.x,dy=aim.y-pt.y
+      const edge=Math.min(1,(dx>0?innerWidth-96-pt.x:pt.x-96)/Math.max(1,Math.abs(dx)),
+        (dy>0?innerHeight-170-pt.y:pt.y-175)/Math.max(1,Math.abs(dy)))
+      if(edge>0&&edge<1){x=pt.x+dx*edge;y=pt.y+dy*edge}
+    }
     g.save();g.translate(Math.round(x),Math.round(y));g.rotate(bearing);g.translate(lift,0)
     g.fillStyle=ink;g.strokeStyle='#0e1629';g.lineWidth=4;g.lineJoin='round'
     g.beginPath();g.moveTo(15,0);g.lineTo(-9,-11);g.lineTo(-4,0);g.lineTo(-9,11);g.closePath();g.stroke();g.fill()
@@ -1187,4 +1194,5 @@ export class Paths {
   get tracked() {
     return this.tracker.tracked
   }
+  get objective(){return this.tracker.objective}
 }

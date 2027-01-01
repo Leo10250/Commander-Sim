@@ -169,6 +169,7 @@ const set = (el: Element, value: string) => {
 const reviewLabel = () => say('Review changes', '查看变更')
 
 export class Overview {
+  reports?:import('./fieldReports').FieldReports
   onDiplomacy?:(town:number)=>void
   private box: HTMLElement
   private map: CampaignMap
@@ -286,7 +287,12 @@ export class Overview {
     this.resize.observe(this.node('.chart-peek'))
     this.resize.observe(this.box)
     this.resize.observe(this.node('canvas'))
-    if (!this.resume || !this.selection) {
+    if(this.reports?.tracked){
+      this.resume=this.scout=false
+      this.selection=undefined
+      this.more=!f.basin.teams[this.side].squads.includes(null)
+      this.pick(this.reports.tracked.destination)
+    } else if (!this.resume || !this.selection) {
       this.more = !f.basin.teams[this.side].squads.includes(null)
       this.selection = undefined
       this.pick(suggestedTarget(f, this.side))
@@ -805,7 +811,7 @@ export class Overview {
               ? say('Arrows move marker', '方向键移动标记')
               : say('Click or ← → to aim', '点击或用 ← → 选目标'))),
     )
-    const pctSeen = this.map.draw(f, p, r, ageChanged)
+    const pctSeen = this.map.draw(f, p, r, ageChanged,this.reports?.marker)
     if (pctSeen !== undefined) this.write('progress', pctSeen + say('% explored', '% 已探索'))
   }
 }

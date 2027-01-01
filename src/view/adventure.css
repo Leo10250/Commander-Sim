@@ -134,6 +134,39 @@
 #road-receipt b {font-weight:700;font-size:1.2em;line-height:1.18;text-shadow:none}
 #road-receipt small {font-size:.92em;font-weight:500;color:#e7f5ff;line-height:1.23;white-space:pre-line}
 #road-receipt small+small {font-size:.86em;color:#b9d3e6}
+#app #hud.adventuring #field-orders #road-receipt.alarm:has([data-track-alarm]) {
+  padding:0;width:max-content;max-width:min(44vw,570px);border-radius:var(--tile-radius);border:1px solid #ffcc973d;box-shadow:var(--hud-shadow)
+}
+#app #hud.adventuring #field-orders #road-receipt button[data-track-alarm] {
+  display:flex;align-items:center;gap:.7em;pointer-events:auto;padding:.56em .76em;cursor:pointer;margin:0;width:100%;
+  color:inherit;font:inherit;text-align:left;background:transparent;border:0;border-radius:inherit
+}
+#road-receipt [data-track-alarm] i {color:#ffb787}
+#road-receipt [data-track-alarm] em {margin-left:auto}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {anchor-name:--army-alert}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt:has([data-track-alarm]) {
+  position-anchor:--army-alert;top:calc(var(--notice-y) + 112px);top:calc(anchor(bottom) + 5px)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt [data-track-alarm] :is(i,small) {display:none}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt [data-track-alarm] b {font-size:1em}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt button[data-track-alarm] {padding:.27em .58em}
+#road-receipt [data-track-alarm] em {
+  white-space:nowrap;background:#ffffff1c;border-radius:var(--button-radius);font-size:.86em;font-weight:600;
+  padding:.42em .54em;color:#ffdfb0;font-style:normal
+}
+#road-receipt [data-track-alarm][aria-pressed=true] em {background:#234e50;color:#94ffe4}
+#road-receipt [data-track-alarm]:is(:hover,:focus-visible) {outline:2px solid #ffcf96}
+#road-objective {
+  position:absolute;left:var(--gap);top:calc(var(--gap) + clamp(152px,11.3vw,180px));max-width:26vw;padding:8px 12px;
+  background:var(--hud-bg);border:1px solid var(--hairline);border-radius:var(--tile-radius);
+  display:grid;gap:3px;text-align:left;color:#fff6e5;box-shadow:var(--hud-shadow)
+}
+#road-objective i {font-size:.8em;color:#ffda86;font-style:normal}
+#road-objective small {color:#d5eafa}
+#hud.adventuring:not(.invasion-live) #road-goal.invasion:not([hidden]) ~ #road-objective {
+  position-anchor:--side-alarm;top:calc(var(--gap) + 310px);top:calc(anchor(bottom) + 5px)
+}
+#hud.adventuring:not(.invasion-live) #road-goal.invasion {anchor-name:--side-alarm}
 @media(prefers-reduced-motion:no-preference) {
   #road-receipt:not([hidden]) span {animation:road-arrive .22s ease-out both}
 }
@@ -389,11 +422,11 @@
   border-radius:var(--tile-radius);background:#472635f5;box-shadow:var(--hud-shadow);font-size:clamp(14px,1.16vw,18px)
 }
 #app #hud.adventuring #field-orders #road-receipt.alarm b {font-size:1.35em;color:#fff0cb}
-#app #hud.adventuring #field-orders #road-receipt.alarm button {
+#app #hud.adventuring #field-orders #road-receipt.alarm button[data-office] {
   pointer-events:auto;margin-left:auto;padding:.4em .65em;font-weight:700;
   color:#23182a;background:var(--warm);border:0;border-radius:var(--button-radius)
 }
-#app #hud.adventuring #field-orders #road-receipt.alarm button:hover {background:#fff3c2}
+#app #hud.adventuring #field-orders #road-receipt.alarm button[data-office]:hover {background:#fff3c2}
 @media(max-width:1000px),(max-height:660px){
   #hud.adventuring {--rail:clamp(365px,41vw,430px)}
   #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {

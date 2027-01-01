@@ -48,6 +48,7 @@ import { icon } from './icons'
 import { building, dispatchNotice, levySummary, notice, noticeBody, roadFeed } from './roadReports'
 import { realmGoal, type Tale } from './trails'
 import { coronationProgress } from './coronation'
+import { bearing, type FieldReports } from './fieldReports'
 import { claimChoices } from './highwayChoices'
 import { caravanPrompt } from './merchantChoices'
 import { offensiveHud } from './offensiveBook'
@@ -224,6 +225,8 @@ function put(el:HTMLElement, html:string) {
 }
 
 export class AdventureHud {
+  reports?:FieldReports
+  private objective!:HTMLButtonElement
   private f?:Frame
   private route?:Tale
   private local:Choice[]=[]
@@ -274,6 +277,7 @@ export class AdventureHud {
     if (!root) return
     root.insertAdjacentHTML('beforeend',`<div id="road-hud" hidden>
       <button id="road-goal" data-road="journal"></button>
+      <button id="road-objective" hidden></button>
       <button id="town-key" data-office="open" aria-controls="road-modal"><kbd>B</kbd>${say('Build','建设')}</button>
       <aside id="offensive-lines" hidden></aside>
       <button id="road-vigil" hidden></button>
@@ -291,6 +295,12 @@ export class AdventureHud {
     this.menu=root.querySelector('#road-modal')!
     this.log=root.querySelector('#road-log')!
     this.report=root.querySelector('#road-receipt')!
+    this.objective=root.querySelector('#road-objective')!
+    this.objective.onclick=()=>this.execute({id:'journal',label:''})
+    this.report.onclick=e=>{
+      const key=(e.target as Element).closest<HTMLElement>('[data-track-alarm]')?.dataset.trackAlarm
+      if(key)this.reports?.track(key)
+    }
     this.members=this.hud.querySelector('#road-members')!
     this.nav=root.querySelector('#road-nav')!
     // Movement and live co-op can replace the prompt under a finger. Do not
@@ -332,7 +342,7 @@ export class AdventureHud {
     }
   }
 
-  update(f:Frame,path?:Tale) {
+  update(f:Frame,path?:Tale,objective?:Tale) {
     this.route=path
     const b=f.basin,j=b?.journey,o=j?.opening
     if(!b || !j || !this.goal) return
@@ -408,7 +418,8 @@ export class AdventureHud {
       this.goal.hidden=!!(priority||status||showOperation||showTide)
       this.goal.classList.remove('urgent')
       const war=j.realms.mode==='war'
-      const head=war?say('PvP on','玩家对战开启'):say('Allied kingdoms','结盟王国')
+      const relation=war?say('PvP on','玩家对战开启'):say('Allied kingdoms','结盟王国')
+      const head=j.founded?relation:coronationProgress(j).title+' · '+relation
       const route=path?.kind==='people'||path?.kind==='kingdom'&&!j.founded?path:realmGoal(f)
       const h=f.heroes[0],target=route.place
       const direction=target ? ['→','↘','↓','↙','←','↖','↑','↗'][
@@ -422,6 +433,12 @@ export class AdventureHud {
         !path.urgent?path.hint||path.mark:path.kind==='escort'?path.mark:
           say('Protect the square · Prevent occupation','守住广场，阻止敌军占领')
       put(this.goal,`<span class="road-steps">${markers}</span><strong>${path.title}</strong>${journal}${hint?'<small>'+hint+'</small>':''}`)
+    }
+    const task=objective??path
+    this.objective.hidden=!task||!(this.goal.hidden||army||path?.urgent&&task!==path)
+    if(task&&!this.objective.hidden){
+      const progress=j.founded?'':coronationProgress(j).title
+      put(this.objective,(progress?'<i>'+progress+'</i>':'')+'<strong>'+task.title+'</strong><small>'+(task.hint||task.mark)+'</small>')
     }
     const names=fellowship?.filter(c=>!j.company || j.company.includes(c.index)).slice(0,3)??[]
     this.members.toggleAttribute('hidden',!names.length||j.founded)
@@ -489,7 +506,11 @@ export class AdventureHud {
     const tribute=event?.kind==='memorial'&&event.event==='remembered'
     const noticeNow=event?notice(f,event):undefined
     const quiet=atStone&&path?.action==='memorial'&&!tribute&&noticeNow?.tone!=='danger'
-    const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:quiet?undefined:noticeNow)
+    const alert=this.reports?.alert
+    const showAlert=alert&&!paused&&!threat&&!home&&!alarm&&!f.exposed[0]&&
+      (!noticeNow||urgent||!!warning||!!this.reports?.current)&&(!urgent||!!o.raid)
+    const note=showAlert?{title:alert.title,detail:alert.detail,tone:'danger' as const,art:icon('hold')}:
+      warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:quiet?undefined:noticeNow)
     this.report.classList.toggle('tribute',!!tribute&&atStone&&!covered)
     if(tribute&&atStone&&!covered)this.prompt.hidden=true
     this.hud.classList.toggle('notice-open',covered||expanded||!!note||verdict)
@@ -497,9 +518,27 @@ export class AdventureHud {
     if(note){
       const tone=note.tone??''
       if(this.report.dataset.tone!==tone)this.report.dataset.tone=tone
-      this.report.classList.toggle('alarm',covered||event?.kind==='reinforce'&&event.state==='blocked')
+      this.report.classList.toggle('alarm',!!showAlert||covered||event?.kind==='reinforce'&&event.state==='blocked')
       const defend=home&&warning?'<button data-office="protect">'+say('Defend','回防')+'</button>':''
-      put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>'+defend)
+      if(showAlert){
+        const tracked=this.reports?.tracked?.key===alert.key
+        // Keep the hit target stable while the distance or attacker count changes.
+        put(this.report,'<button data-track-alarm="'+alert.key+'"><i>'+icon('hold')+'</i><span><b></b><small></small></span><em></em></button>')
+        const btn=this.report.querySelector('button')!
+        const set=(tag:string,value:string)=>{
+          const el=btn.querySelector(tag)!
+          if(el.textContent!==value)el.textContent=value
+        }
+        const direction=bearing(f.heroes[0],alert.destination)
+        set('b',center&&alert.key==='rival/'+army?.town?direction:alert.title+' · '+direction)
+        const front=j.conquest?.fronts.find(a=>a.town===alert.town&&a.route!==undefined&&alert.key.startsWith(a.foe+'/'))
+        const route=front?.route===undefined||alert.town===undefined||alert.town<0?'':' · '+townName(towns[front.route])+' ↔ '+townName(towns[alert.town])
+        set('small',alert.detail+route)
+        set('em',this.reports?.replayable(alert.key)?say('Live ↗','重看实况 ↗'):
+          tracked?say('✓ M Map','✓ M 地图'):say('Track ↗','追踪 ↗'))
+        btn.title=tracked?say('M · Open map. Click again to stop tracking.','按 M 打开地图，再点取消追踪'):say('Track on the map','在地图上追踪')
+        btn.setAttribute('aria-pressed',String(tracked))
+      }else put(this.report,'<i>'+(note.art??icon(note.tone==='danger'?'x':'check'))+'</i><span>'+noticeBody(note)+'</span>'+defend)
     }
     const recent=roadFeed.routine
     const rest=recovery(f)

@@ -10,9 +10,10 @@ import { terrainBlocked } from './landscape'
 import { MID, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
 import { contact } from './rampart'
+import { musterSize, publicDefenses, spottedGuard, type Scouting } from './raidStrength'
 
 export type HordeView = {
-  packs: (Vec & { from: number; to: number; count: number; progress: number; fighting: boolean })[]
+  packs: (Vec & { from: number; to: number; count: number; progress: number; fighting: boolean; contact?:Vec; gathering?:boolean })[]
   mountain?: number
   drum?: number
   drumsAt?: Vec
@@ -22,7 +23,8 @@ export type HordeView = {
   crush?: Vec & {at:number}
 }
 type Warrior = { body: Mob; ready: number }
-type Band = { from: number; to: number; warriors: Warrior[]; hold: number; engaged: number }
+type Band = { from: number; to: number; warriors: Warrior[]; hold: number; engaged: number
+  clash?:Vec & {at:number}; rendezvous?:Vec & {until:number} }
 type Tusker = Warrior & { drummer: Mob; band: Band; impact?: Vec & {at:number} }
 type Victim = Fighter | Infantry | Mob | Traveller
 const seconds = 60, siege = 6 * seconds
@@ -68,6 +70,8 @@ export class Horde {
   private nextMarch = 23 * seconds
   private rested: number[]
   private nextGuard: number[]
+  // Lazily allocated so the initial identity table matches IV.5.3 saves.
+  private sightings?:Record<number,Scouting>
   private volleys = new WeakMap<Mob, number>()
 
   constructor(b: Basin) {
@@ -184,7 +188,10 @@ export class Horde {
         if (score < best) { best = score; from = home; to = target }
       }
     }
-    if (from && to)this.send(b,from,to,dawn)
+    if (from && to){
+      if(!dawn&&b.journey?.memory&&to.owner!==-1)this.plan(b,from,to)
+      else this.send(b,from,to,dawn)
+    }
   }
 
   // Commit a real expedition when the first hall opens. If another band
@@ -196,26 +203,57 @@ export class Horde {
     const source = this.towns.filter(t => occupied(b, t) && !t.danger && t.population >= 7)
       .sort((a, c) => cost(a) - cost(c))[0]
     if (!source) return
-    this.send(b, source, town, false, [], 5)
+    // Scripted rehearsals pre-resolve this encounter to stock a later
+    // battle. Keep that withdrawal fixed. Ordinary campaigns have town life.
+    if(b.journey?.memory)this.plan(b,source,town)
+    else this.send(b,source,town,false,[],5)
     this.report(b.game.tick)
   }
 
-  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false,escort:Mob[]=[],limit=7){
+  private plan(b:Basin,from:FrontierTown,to:FrontierTown){
+    const now=b.game.tick, distance=(p:Vec)=>Math.sqrt(dist2(p,to))
+    const wanted=musterSize(now,to,publicDefenses(b,to),this.sightings?.[to.id])
+    const available=(p:FrontierTown)=>Math.min(7+p.rank,p.population-3)+
+      Math.min(2,Math.max(0,(this.bands.find(a=>a.to===p.id&&a.from===p.id)?.warriors.length??0)-1))
+    const neighbors=this.towns.filter(p=>p!==from&&occupied(b,p)&&!p.danger&&p.population>=7&&
+      this.rested[p.id]<=now&&distance(p)<=distance(from)+1900&&(p.x<MID.x)===(from.x<MID.x))
+      .sort((a,c)=>distance(a)-distance(c)).slice(0,2)
+    const camps=[from,...neighbors]
+    // A hopeless siege can leave the road quiet. The opening then credits
+    // the peaceful defense just like a campaign with no surviving outpost.
+    if(camps.reduce((n,p)=>n+available(p),0)<wanted*.6&&wanted>11)return
+    const group:Band[]=[]
+    let need=wanted
+    for(const camp of camps){
+      if(need<=0)break
+      const party=this.send(b,camp,to,false,[],Math.min(available(camp),Math.max(3,need)))
+      group.push(this.bands[this.bands.length-1])
+      need-=party.length
+    }
+    if(group.length>1){
+      const scale=Math.min(.66,540/Math.max(1,distance(from)))
+      const point=ground(b,{x:to.x+(from.x-to.x)*scale,y:to.y+(from.y-to.y)*scale})
+      const until=now+Math.min(48,Math.ceil(Math.max(...group.map(a=>distance(this.towns[a.from])))/115)+4)*seconds
+      for(const a of group)a.rendezvous={...point,until}
+    }
+  }
+
+  send(b:Basin,from:FrontierTown,to:FrontierTown,dawn=false,escort:Mob[]=[],limit=Math.min(7,5+from.rank)){
     const now=b.game.tick
     const warriors: Warrior[] = []
     // Leave a chief at the stockade. Draw the rest from its guards, a
     // previous expedition, then residents willing to take up an axe.
     if (from.culture === 'orc') {
       const guards = b.wild.muster(from.wild).filter(m => m.kind === 'invader' && b.wild.free(m))
-      for (const m of guards.slice(0, 2)) {
+      for (const m of guards.slice(0, Math.min(2,limit))) {
         b.wild.march(m)
         warriors.push({ body: m, ready: now })
       }
     }
     const home = this.bands.find(a => a.from === from.id && a.to === from.id)
     if (home && home.warriors.length > 1)
-      warriors.push(...home.warriors.splice(1, 2))
-    const count = Math.min(limit, 5 + from.rank)
+      warriors.push(...home.warriors.splice(1, Math.min(2,limit-warriors.length)))
+    const count = limit
     while (warriors.length < count && from.population > 3) {
       const chief = warriors.length === count - 1
       const body = b.wild.roamer(chief ? 'chief' : 'invader', from,
@@ -389,8 +427,12 @@ export class Horde {
     this.rested[t.id] = now + 32 * seconds
     // Survivors keep the square. Kill them before fresh guards arrive.
     b.journey?.guilds?.occupy(t,band.warriors.map(w=>w.body))
-    band.from = band.to
-    band.hold = 0
+    // An allied column arriving later reinforces the captured square.
+    for(const a of this.bands)if(a.to===band.to){
+      a.from=a.to
+      a.hold=0
+      delete a.rendezvous
+    }
   }
 
   private fight(b: Basin, w: Warrior, target: Victim) {
@@ -459,6 +501,12 @@ export class Horde {
 
   private act(b: Basin, a: Band) {
     const t = this.towns[a.to], home = a.from === a.to, now = b.game.tick
+    if(!home&&a.rendezvous&&(now>=a.rendezvous.until||this.bands.every(other=>
+      other.to!==a.to||!other.rendezvous||other.warriors.some(w=>w.body.hp&&dist2(w.body,other.rendezvous!)<144**2)))){
+      for(const other of this.bands)if(other.to===a.to)delete other.rendezvous
+    }
+    if(!home&&now%60===0&&a.warriors.some(w=>w.body.hp&&dist2(w.body,t)<385**2))
+      (this.sightings??={})[t.id]={guards:spottedGuard(b,t),at:now,owner:t.owner}
     const beast = this.tusker?.band===a && this.tusker.drummer.hp ? this.tusker.body : undefined
     const defenders = t.wild >= 0 && !t.orcs ? b.wild.militia(t.wild) : []
     const foes: Victim[] = [...defenders,...(b.journey?.stand.defenders(t.id)??[]), ...b.game.fighters, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
@@ -474,6 +522,7 @@ export class Horde {
       guard.hit = .14
       b.fight.warn('arrow', -1, guard, victim, 0, .18, 0)
       b.wild.clash(victim, 27 + t.rank * 4)
+      a.clash={x:victim.x,y:victim.y,at:now}
       this.volleys.set(guard, now + 65)
       a.engaged = now
     }
@@ -481,6 +530,7 @@ export class Horde {
     for (const [i, w] of a.warriors.entries()) {
       const m = w.body
       if (!b.wild.free(m) || m.hybrid&&b.journey?.guilds.casting(m)) continue
+      if(m.hit>0)a.clash={x:m.x,y:m.y,at:now}
       // Keep a visible front line as the band closes around one defender.
       for (let j = 0; j < i; j++) {
         const other = a.warriors[j].body
@@ -510,6 +560,7 @@ export class Horde {
         a.engaged=now
         continue
       }
+      const ready=w.ready
       if (obstacle) this.siege(b, w, obstacle)
       else if (target) this.fight(b, w, target)
       else if (!home && beast && dist2(beast,t)>200**2 && dist2(m,beast)<400**2) {
@@ -519,15 +570,17 @@ export class Horde {
       else {
         const angle = i * 2.4 + (home ? now / 211 : 0)
         const radius = home ? 69 : 24 + i * 6
-        march(b, m, { x: t.x + Math.cos(angle) * radius, y: t.y + Math.sin(angle) * radius },
+        const goal=a.rendezvous??t
+        march(b, m, { x: goal.x + Math.cos(angle) * radius, y: goal.y + Math.sin(angle) * radius },
           home ? 66 : 115)
         continue
       }
       a.engaged = now
+      if(w.ready!==ready)a.clash={x:m.x,y:m.y,at:now}
     }
     if (home) return
     const present = a.warriors.some(w => w.body.hp && dist2(w.body, t) < 108 ** 2)
-    const defended = foes.some(v => v.hp && dist2(v, t) < 169 ** 2)
+    const defended = foes.some(v => v.hp && (!isTraveller(v)||v.role!=='wanderer'||v.target&&now-v.hit<60) && dist2(v, t) < 169 ** 2)
     a.hold = present && !defended ? a.hold + 36/siegeSeconds(b,t,6) : Math.max(0, a.hold - 12)
     if (a.hold >= siege) this.capture(b, t, a)
   }
@@ -553,6 +606,8 @@ export class Horde {
       }
       if (count) this.view.packs.push({
         from: a.from, to: a.to, x: x / count, y: y / count, count,
+        gathering:a.rendezvous?true:undefined,
+        contact:a.clash&&tick-a.clash.at<100?{x:a.clash.x,y:a.clash.y}:undefined,
         progress: a.hold / siege, fighting: a.engaged >= 0 && tick - a.engaged < 75,
       })
     }

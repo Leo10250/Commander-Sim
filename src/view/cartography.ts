@@ -1,4 +1,5 @@
 import { mapDeathPin, deathColor, deathLabel } from './deathMark'
+import { markAlarm } from './fieldReports'
 import { stormHit, stormMap } from './stormArt'
 import { type BasinView, type Destination, type Site } from '../game/content'
 import type { FlagDesign } from '../game/flagDesign'
@@ -530,7 +531,7 @@ export class CampaignMap {
       g.fillText('!', x, y)
     }
   }
-  draw(f: Frame, p: MissionPreview, r: RouteChoice, stale: boolean) {
+  draw(f: Frame, p: MissionPreview, r: RouteChoice, stale: boolean, alarm?:import('./fieldReports').FieldReport) {
     const w = this.el.clientWidth,
       h = this.el.clientHeight
     if (!w || !h) return
@@ -883,6 +884,7 @@ export class CampaignMap {
       if (b.kind === 'yard' && b.hp && q.post !== index && visibility(f,s,b) === 2 && !visibility(f,s,CAMPS[b.owner]))
         this.label(b, t(b.kind), paint(b.owner,f.partner ? postSeat(v,index) : undefined), 12)
     if(v.event?.name==='storm')stormMap(g,v.event,w/FIELD.width,h/FIELD.height,p.goal)
+    if(alarm)markAlarm(g,alarm,w/FIELD.width,h/FIELD.height)
     return explored
   }
 }

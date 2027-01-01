@@ -268,8 +268,7 @@
   #app.quiet-field #hud.adventuring .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) kbd {
     background:transparent;color:#c9d9eb;font-size:12px;height:14px;padding:0
   }
-  #app.quiet-field #hud.adventuring #field-orders :is(#command-key,#realm-key):not(:hover,:focus-visible) small,
-  #app.quiet-field #hud.adventuring #field-orders #road-goal:not(:hover,:focus-visible,.invasion,.urgent) .road-steps {display:none}
+  #app.quiet-field #hud.adventuring #field-orders :is(#command-key,#realm-key):not(:hover,:focus-visible) small {display:none}
 }
 #app #hud.adventuring #field-orders #road-receipt:not(.alarm) {
   background:#102033f5;border:1px solid #ffffff24;border-radius:12px;box-shadow:var(--raised);text-shadow:none
@@ -466,7 +465,6 @@
   #app #hud.adventuring #field-orders #road-goal:not(.invasion) {
     width:max-content;max-width:calc(100% - 2 * var(--gap) - 86px);min-width:0;top:calc(var(--gap) + 46px)
   }
-  #app #hud.adventuring #field-orders #road-goal:not(.invasion) .road-steps {display:none}
   #app #hud.adventuring #field-orders #paths-key {font-size:12px;max-width:82px}
   #app #hud.adventuring #field-orders #paths-key i {display:none}
   #app #hud.adventuring #kit-key {
@@ -505,7 +503,6 @@
     left:var(--gap);min-width:0;width:max-content;max-width:min(26%,205px);padding:7px 9px;font-size:12px
   }
   #app #hud.adventuring:not(.roaming) #field-orders #road-goal:not(.invasion) {top:calc(var(--gap) + 90px)}
-  #app #hud.adventuring #field-orders #road-goal .road-steps {display:none}
   #app #hud.adventuring #field-orders #road-use {max-width:min(38%,335px);width:max-content}
   #app #hud.adventuring:is(.roaming,.mobilizing) .orders {
     left:calc(var(--gap) + 97px);right:auto;bottom:var(--gap);width:170px;gap:3px
@@ -541,7 +538,6 @@
   #app #hud.adventuring .orders :is(#army-link,#force-live button) {min-height:32px}
   #app #hud.adventuring .orders #army-link span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #app #hud.adventuring .orders #force-options {max-height:calc(100% + 45px)}
-  #app #hud.adventuring #field-orders #road-goal:not(.invasion) small:not(.war-status) {display:none}
   #app #hud.adventuring #field-orders #road-receipt,
   #app #hud.adventuring #field-orders #road-receipt.alarm,
   #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {

@@ -33,6 +33,7 @@ import { drawIronCart } from './convoyArt'
 import { raidAction, raidingCaptain, roadCaptain, vigilBadge, waitingCaptain } from './roadVigilArt'
 import { InitiativeFront, siegeCaptain } from './initiativeFront'
 import { WatchTarget } from './watchTarget'
+import { FieldReports } from './fieldReports'
 import type { Realm } from './realm'
 import { companyRoll, legionFX, legionKit } from './legionArt'
 import { fieldStandards } from './legionStandards'
@@ -50,7 +51,9 @@ export class Front {
   private colors?:number
   private reports=new InitiativeFront()
   private scene?:ReturnType<InitiativeFront['update']>
-  get liveReport(){return !!this.scene&&!this.panel.hidden}
+  readonly fields=new FieldReports()
+  onMap?:()=>void
+  get liveReport(){return !!(this.scene||this.fields.current)&&!this.panel.hidden}
   private panel=document.createElement('div')
   private action=document.createElement('small')
   private sighting=document.createElement('small')
@@ -85,21 +88,30 @@ export class Front {
     dismiss.setAttribute('aria-label',dismiss.title)
     dismiss.textContent='×'
     dismiss.onclick=()=>{
+      if(this.fields.current){
+        this.fields.dismiss()
+        this.button.hidden=this.panel.hidden=true
+        return
+      }
       this.dismissed=this.frame?.basin?.journey?.conquest?.rival?.siege?.occupation?.at
       this.reports.dismiss()
       this.realm.watch.pinned=undefined
       this.panel.hidden=true
     }
     const bar=document.createElement('nav'),watch=document.createElement('button'),command=this.command
+    this.watchButton=watch
     watch.textContent=say('Watch','观战')
     command.textContent=say('Command','指挥')
     command.onclick=()=>{
+      const report=this.fields.current
+      if(report)return this.realm.commandAt(report.contact??report.destination)
       const w=this.follow()
       this.reports.dismiss()
       if(w)this.realm.commandWatch(w)
       else focus(this.id)
     }
     this.pin.onclick=()=>{
+      if(this.fields.current)return this.fields.pin()
       if(this.realm.watch.pinned)dismiss.click()
       else this.realm.watch.pinned=this.follow()
     }
@@ -108,6 +120,12 @@ export class Front {
     this.button.append(this.caption,this.g.canvas,this.action,this.sighting)
     this.map.after(this.button,this.panel)
     watch.onclick=this.button.onclick=()=>{
+      const report=this.fields.current
+      if(report){
+        if(this.fields.tracked?.key!==report.key)this.fields.track(report.key)
+        this.onMap?.()
+        return
+      }
       const w=this.follow()
       if(w)this.realm.observe(w)
       else focus(this.id)
@@ -118,6 +136,7 @@ export class Front {
     })
   }
 
+  private watchButton:HTMLButtonElement
   update(f:Frame, open:boolean) {
     this.frame=f
     const team=f.basin!.teams[0], tick=f.tick
@@ -139,34 +158,50 @@ export class Front {
     const o=f.basin!.journey?.conquest?.rival?.siege?.occupation
     const town=o&&f.basin!.frontier!.towns[o.town]
     // Give the player time to pin the defense before the first blow.
-    const show=o&&town&&!o.recalled&&o.at!==this.dismissed&&!this.hover&&!open&&
+    const show=o&&town&&!o.recalled&&o.at!==this.dismissed&&!this.hover&&!open&&!this.fields.pinned&&
       !this.realm.watch.pinned&&dist2(town,f.heroes[0])>470**2&&
       (o.ended!==undefined?tick-o.ended<5*60:o.counter?.phase==='march'||o.counter?.phase==='battle')
     if(!show)this.defense=undefined
     else if(this.defense?.round===f.round&&this.defense.color===o.color)this.defense.update(f)
     else this.defense=WatchTarget.standard(f,o.color)
     const pin=this.realm.watch.pinned??this.defense
-    this.scene=this.reports.update(f,raid,open||!!pin||!!this.hover||!!live)
+    const blocked=open||!!pin||(!this.fields.pinned&&(!!this.hover||!!live))
+    const field=this.fields.update(f,blocked)
+    this.scene=this.reports.update(f,raid,blocked||!!field)
     const report=this.scene,after=this.reports.aftermath
-    const panel=!open&&!!(pin||after||report||(!this.hover&&live))
-    this.id=open?0:pin?pin.group:after?0:this.hover||live||report?.captain.group||index+1
+    const panel=!open&&!!(field||pin||after||report||(!this.hover&&live))
+    this.id=open||field?0:pin?pin.group:after?0:this.hover||live||report?.captain.group||index+1
     this.panel.hidden=!panel
     if(panel!==(this.button.parentElement===this.panel)){
       if(panel)this.panel.prepend(this.button)
       else this.map.after(this.button)
     }
     if(panel){
-      const text=this.realm.watch.pinned?say('Unpin','取消固定'):say('Pin','固定')
+      const text=this.realm.watch.pinned||field&&this.fields.pinned?say('Unpin','取消固定'):say('Pin','固定')
+      const label=field?say('Map','地图'):say('Watch','观战')
+      if(this.watchButton.textContent!==label){
+        this.watchButton.textContent=label
+        this.button.title=field?label:say('Watch in fullscreen','全屏观战')
+      }
       if(this.pin.textContent!==text)this.pin.textContent=text
       const action=pin?.partner?say('Support','支援'):say('Command','指挥')
       if(this.command.textContent!==action)this.command.textContent=action
-      this.panel.classList.toggle('pinned',!!pin)
+      this.panel.classList.toggle('pinned',!!pin||!!field&&this.fields.pinned)
     }
     // Preserve the bottom progress strip even on shorter displays.
     this.g.canvas.style.objectPosition=report?.siege?'center bottom':''
     const q=team.squads[this.id-1]
     if(!q) this.id=0
     this.button.hidden=!this.id&&!panel
+    if(field){
+      this.colors=undefined
+      const title=say('LIVE · ','实况 · ')+field.title
+      if(this.caption.textContent!==title)this.caption.textContent=title
+      if(this.action.textContent!==field.detail)this.action.textContent=field.detail
+      this.sighting.textContent=''
+      this.button.style.setProperty('--front','#ffb086')
+      return
+    }
     if(panel&&(pin||after)){
       const color=pin?pin.color:after!.color
       const status=(this.defense?say('DEFENSE','守城'):pin?.partner?say('ALLY','队友'):pin?say('PINNED','已固定'):say('RESULT','战果'))+' · '+(pin?.name??after!.name)
@@ -219,13 +254,14 @@ export class Front {
     if(this.button.hidden)return
     const pin=this.realm.watch.pinned??this.defense,after=this.reports.aftermath
     const v=f.basin!, q=v.teams[0].squads[this.id-1]
-    if(!q&&!pin&&!after) return
+    const field=this.fields.current
+    if(!q&&!pin&&!after&&!field)return
     const raid=raidingCaptain(f,this.id),siege=siegeCaptain(f,this.id)
     const captain=this.scene?.captain??siege??raid??waitingCaptain(f,this.id)??roadCaptain(f,this.id)
     const wagon=raid&&v.journey?.conquest?.rival?.convoys?.find(c=>c.id===raid.wagon&&onRoad(c)&&visibility(f,0,c)===2)
     const cart=wagon&&convoyPosition(wagon,f.tick)
     const fallen=captain&&'handoff' in captain&&typeof captain.handoff==='number'
-    const g=this.g, lead=pin?(pin.slot===undefined?pin.point:f.armies[0][pin.slot]):after?after.point:
+    const g=this.g, lead=field?field.contact:pin?(pin.slot===undefined?pin.point:f.armies[0][pin.slot]):after?after.point:
       captain?fallen?captain.point:f.armies[0][captain.slot]:q?.banner?.planted!==undefined ? q : q?.center
     if(!lead)return
     // Frame the encounter around the allied captain. Only bring a rival
@@ -233,9 +269,9 @@ export class Front {
     const enemy=this.scene?.rivalSlot===undefined?undefined:f.armies[1][this.scene.rivalSlot]
     const rival=enemy?.hp && visibility(f,0,enemy)===2 ? enemy : undefined
     const objective=this.scene?.siege?.focus
-    const target=pin?undefined:objective??rival??cart
+    const target=pin||field?undefined:objective??rival??cart
     const encounter=this.scene?.lesson && rival && dist2(lead,rival)<380**2
-    const z=siege||after ? .55 : encounter ? .6 : raid || this.scene || pin ? .75 : 1, w=352/z,h=184/z
+    const z=field?.contact ? .66 : siege||after ? .55 : encounter ? .6 : raid || this.scene || pin ? .75 : 1, w=352/z,h=184/z
     const weight=encounter ? .5 : target ? Math.min(.5,(siege?138:88)/Math.max(1,Math.sqrt(dist2(lead,target)))) : 0
     const p=target?{x:lead.x+(target.x-lead.x)*weight,y:lead.y+(target.y-lead.y)*weight}:lead
     const left=w/2-p.x, top=(encounter||siege?106:91)/z-p.y*TILT

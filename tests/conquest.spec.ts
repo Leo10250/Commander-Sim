@@ -28,6 +28,41 @@ test('Send a squad to protect Ashwick, then track the same front in the journal'
   await expect(goal.locator('strong')).toHaveText('Defend Ashwick')
 })
 
+test('a raid tracks the destination, opens a witnessed report and keeps the original objective',async({page})=>{
+  const errors:string[]=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await play(page,'fronts')
+  const banner=page.locator('[data-track-alarm="orc/1"]')
+  await expect(banner).toContainText('Defend Ashwick')
+  const live=page.locator('#initiative-front')
+  await expect(live).toBeHidden()
+  await banner.click()
+  await expect(banner).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('m')
+  await expect(page.locator('.chart-detail:visible')).toContainText('Ashwick')
+  await page.keyboard.press('Escape')
+  await expect(live).toBeVisible({timeout:30000})
+  await expect(live).toContainText('LIVE · Defend Ashwick')
+  await live.getByRole('button',{name:'Pin',exact:true}).click()
+  await expect(live).toHaveClass(/pinned/)
+  await live.getByRole('button',{name:'Dismiss live report'}).click()
+  await expect(live).toBeHidden()
+  await expect(banner).toContainText('Live')
+  await banner.click()
+  await expect(live).toBeVisible()
+  await expect(page.locator('#road-goal strong')).toContainText('Find the rival camp')
+  expect(errors).toEqual([])
+})
+
+test('the compact field keeps coronation progress visible without hovering',async({page})=>{
+  await page.setViewportSize({width:960,height:600})
+  await play(page,'rescue')
+  await page.mouse.move(600,300)
+  const step=page.locator('#road-goal .road-steps')
+  await expect(step).toBeVisible()
+  await expect(step).toContainText('0/5')
+})
+
 test('A Blood Moon warning offers a real defense order on a small screen',async({page})=>{
   await page.setViewportSize({width:960,height:600})
   await play(page,'bloodMoon')

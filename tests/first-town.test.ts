@@ -34,7 +34,8 @@ test('Redwake sends one volunteer. Two barracks wardens guard the square without
   const view = unpackSolo(pack(g)).basin!.journey!.opening!
   assert.equal(view.project?.kind, 'barracks')
   assert.equal(view.raid?.to, t.id)
-  assert.equal(view.raid?.count, 5)
+  assert.equal(view.raid?.count, 8)
+  assert.equal(view.raid?.count,b.creatures.filter(m=>m.hp&&w.horde!.destination(m)===t.id).length)
   assert.ok(w.towns[view.raid!.from].orcs)
   assert.equal(w.view.folk!.filter(u => u.posted && u.home === t.id && u.hp).length, 2)
   assert.equal(b.wilderness[t.wild].trained, 1)

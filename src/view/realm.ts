@@ -187,6 +187,7 @@ export class Realm {
     this.watch.open(f,target)
   }
   commandWatch(w:WatchTarget){this.focus(w.point,w.partner?0:w.group,w.partner)}
+  commandAt(p:Vec){this.focus(p,0)}
   note(value:string) {
     if(this.watch.subject)return this.watch.note(value)
     this.hint=value

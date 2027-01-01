@@ -120,7 +120,8 @@ export class Opening implements OpeningView {
     // An expedition already on the road counts even when intercepted
     // during construction. Don't replace it with a second attack.
     if (!this.spottedRaid && this.now >= p.done) horde.retaliate(this.b, t)
-    const band = horde.packs.find(a => a.to === t.id)
+    const columns=horde.packs.filter(a=>a.to===t.id)
+    const band=columns.sort((a,c)=>dist2(a,t)-dist2(c,t))[0]
     if (!band) {
       delete this.raid
       if (this.now < p.done) return
@@ -138,6 +139,6 @@ export class Opening implements OpeningView {
     // a peaceful town from sending its envoy indefinitely.
     const at = this.raid?.at ?? this.now
     if (this.now - at >= 100 * 60 && !t.danger && dist2(band,t)>600**2) this.secured(p, 'safe')
-    else this.raid = { ...band, at, fighting: band.fighting && close }
+    else this.raid = { ...band, at, count:columns.reduce((n,p)=>n+p.count,0), fighting: band.fighting && close }
   }
 }

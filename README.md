@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.3 · The rival marches** is playable locally. In a normal campaign the rival king gathers troops around supply towns, rides with the marshal when home is safe and can regroup after a defeat. The army still needs real recruits and food. Use **P → Export log** to review its campaigns.
+**IV.5.4 · What is at risk?** is playable locally in solo, shared and separate kingdoms. Leo found raids easy to ignore, hard to locate and rarely worth watching. The current objective and coronation progress now stay in view. Click a warning to track the destination, then press **M** to see the approach. Distant fighting and disasters can open a live view when someone can see the danger.
 
-In the [last shared playtest](docs/campaign-integration-playtest.zh-CN.md), the rival capital fell at 49:42. Both rulers spent much of the journey apart and barely saw the enemy. The [road hunts](src/game/roadHunts.ts) from IV.5.2 remain active on the expanded map.
+In an ordinary campaign, finish the first town building. Orcs can now call on nearby stockades and meet on the road. Try intercepting one column or trusting the town to hold. For a quick test of the warning and camera, open `?world=fronts` on the local server.
 
-**Next question** — When the rival's banner appears, do you intercept the column, send a captain, or trust your defenses and cut its supply line? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Question for play.** Can you tell when to leave your own quest to help, and when your preparations have bought you the freedom to keep going? IV.5.5 remains a proposal for factions growing and conquering beyond your sight. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

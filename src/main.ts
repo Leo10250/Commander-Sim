@@ -770,6 +770,9 @@ function rebuildHud(restored = false) {
   command.mount(campaign(),trial==='ford',!!expedition)
   if(hud.overview&&command.paths)hud.overview.onDiplomacy=town=>command.paths?.diplomacy(town)
   if (command.paths) command.paths.onExport = exportJournal
+  if(command.front)command.front.onMap=openMap
+  hud.reports=road.reports=command.front?.fields
+  if(hud.overview)hud.overview.reports=hud.reports
   road.mount(hud.office)
   if(titanDemo(trial)&&world)showDemoView(hudRoot,world.battlefieldView)
   if (size) hud.watchPanels()
@@ -807,7 +810,7 @@ function rebuildHud(restored = false) {
   if (frame) {
     hud.render(frame, room?.ping ?? 0, settings.auto)
     command.update(frame)
-    road.update(frame,command.paths?.tracked)
+    road.update(frame,command.paths?.tracked,command.paths?.objective)
     mountain.update(frame,settings.auto)
     if(frame.basin?.onslaught)updateOnslaught(hudRoot,frame,toggle=>engineMessage({type:'onslaught',round,toggle}))
   }
@@ -959,14 +962,14 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
-  if (f.basin?.journey) journal.observe(f,!host()||!!trial,command.front?.liveReport)
+  if (f.basin?.journey) journal.observe(f,!host()||!!trial,command.front?.liveReport,command.front?.fields.changes)
   if(waitingForBriefing){
     waitingForBriefing=false
     const rival=f.basin?.journey?.conquest?.rival
     if(rival?.initiative?.rematchTrial||rival?.siege?.trial||rival?.tide?.trial)command.paths?.show()
     if(!command.paths?.open)countdown(0)
   }
-  road.update(f,command.paths?.tracked)
+  road.update(f,command.paths?.tracked,command.paths?.objective)
   coRulers.update(f)
   if(!f.basin?.journey?.decision)hud.resolvePrompts(f,side)
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)

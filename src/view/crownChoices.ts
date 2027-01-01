@@ -24,7 +24,7 @@ export function crownProgress(c:CrownView) {
   return n+goal+say(!goal && n===1?' soul':' souls',' 魂')
 }
 
-const decline=()=>say('Leave to decide later','离开可稍后决定')
+const decline=()=>say('Esc · Decide later','Esc · 稍后决定')
 const room=(dead:UnlivingView)=>dead.ranks?Math.max(0,dead.ranks.limit-dead.ranks.used):Infinity
 export function armyPlaces(dead:UnlivingView){
   const r=dead.ranks

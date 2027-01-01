@@ -9,6 +9,7 @@ import { contain } from './map'
 import { dist2, facing, type Fighter, type Side, type Vec } from './model'
 import { ground } from './raids'
 import { contact } from './rampart'
+import { publicDefenses } from './raidStrength'
 
 type Opponent=Fighter|Infantry|Dead|Structure
 export type CityRaid=Vec & {
@@ -82,9 +83,11 @@ function sortie(b:Basin,t:FrontierTown,realm:Side,since:number,men:Mob[]){
   const v=t.city!.watch!,now=b.game.tick
   if(v.answered[realm]===since||now-since<20*60||v.raids.some(a=>a.realm===realm))return
   v.answered[realm]=since
-  const home=men.filter(inside),count=Math.min(t.city!.kind==='citadel'?4:3,home.length-2)
-  if(count<2)return
+  const home=men.filter(inside)
   const target=b.frontier!.towns.filter(p=>owns(b,p,realm)).sort((a,c)=>dist2(a,t)-dist2(c,t))[0]
+  const demand=(t.city!.kind==='citadel'?4:3)+(target?publicDefenses(b,target):0)
+  const count=Math.min(demand,home.length-2)
+  if(count<2||count<demand*.6)return
   const dest=target??b.game.captain(realm)
   home.sort((a,c)=>dist2(a,dest)-dist2(c,dest))
   for(const m of home.slice(0,count))m.cityRaid=realm

@@ -8,6 +8,7 @@ import { merchantEmbargo } from './highwayStatus'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
 import { chosen } from '../game/heart'
 import { dist2, type Frame, type Vec } from '../game/model'
+import { visibility } from '../game/vision'
 import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
 import { councilTown, realmName, townName, traditionName, districtName } from './frontierText'
 import { foundingDeeds, traditions } from '../game/founding'
@@ -119,10 +120,10 @@ function firstSteps(f:Frame):Entry | undefined {
     }
     if (raid) {
       const origin=towns[raid.from]
-      const from=origin?townName(origin):say('the frontier','边境')
+      const from=origin&&visibility(f,0,origin)?townName(origin):say('the frontier','边境')
       return {
         title:say('Defend ','保卫')+mark, mark:raid.fighting?mark:say('Orc raiders','兽人袭击队'),
-        place:raid.fighting?town:raid, radius:90, urgent:true,
+        place:raid.fighting||visibility(f,0,raid)!==2?town:raid, radius:90, urgent:true,
         hint:say(`${raid.count} from ${from} · `,`${from} 的 ${raid.count} 名袭击者 · `)+(raid.fighting?say('Hold the square','守住广场'):say('Intercept or hold town','拦截或守城')),
         story:say(`Orcs from ${from} can take ${mark} if they hold the square. Cut them off on the road or fight beside your new building.`,
           `${from} 的兽人若占领广场，${mark} 就会失守。在路上拦截，或依托新建筑迎战。`)
@@ -501,6 +502,7 @@ export class TrailTracker {
     return this.contract??this.pin??this.defense??this.home
   }
   get pinned(){return this.pin?.target}
+  get objective(){return this.contract??this.pin??this.home}
   pages(f:Frame){return tales(f,this.pinned,this.home?.target,this.pin?.request?.source)}
   selected(path:Tale){
     return this.pin?.kind===path.kind && this.pin.target===path.target
