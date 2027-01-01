@@ -1,5 +1,32 @@
 import { expect, test } from '@playwright/test'
 
+test('Noll asks for command and wins on the live road camera while the hero stays in Ashwick',async({page})=>{
+  const errors:string[]=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.goto('/?world=history')
+  await page.locator('[data-act=start]').first().click()
+  await expect(page.locator('#road-use')).toContainText('Noll asks for command')
+  await page.keyboard.press('f')
+  const council=page.locator('.veteran-council')
+  await expect(council).toContainText('7 kills')
+  await expect(council.locator('[data-pass=delegate]')).toContainText('20 soldiers')
+  await page.keyboard.press('Escape')
+  const watch=page.locator('#road-vigil')
+  await watch.click()
+  await expect(council).toBeVisible()
+  await page.keyboard.press('1')
+  await expect(council).toBeHidden()
+  await expect(watch).toContainText('20/20')
+  await expect(page.locator('#companies')).toContainText('Noll')
+  await expect(page.locator('#front:visible')).toContainText('Noll',{timeout:50000})
+  await expect(watch).toContainText('Keeper of the Pass',{timeout:30000})
+  await expect(page.locator('#companies button:visible')).toHaveCount(0)
+  await page.keyboard.press('p')
+  await page.keyboard.press('l')
+  await expect(page.locator('.legion-record')).toContainText('Noll earned the title Keeper of the Pass')
+  expect(errors).toEqual([])
+})
+
 test('Frosthaven remembers the passenger and the route across a save and a return home',async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))

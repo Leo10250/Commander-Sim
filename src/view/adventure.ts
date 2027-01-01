@@ -2,13 +2,14 @@ import { TYPES } from '../game/content'
 import { PASS_REACH } from '../game/mountainPass'
 import { LETTER_REACH } from '../game/passLetters'
 import { deliveryCount, roadStatus } from './mountainRoadText'
+import { veteranOffer, veteranPrompt, veteranStatus } from './veteran'
 import { atCaptainPost } from '../game/stewards'
 import { Council } from './council'
 import { moonAlert } from './moonText'
 import { battleAlert, campaignCard } from './conquestText'
 import { invading } from '../game/rivalCampaign'
 import { capture } from './invasion'
-import { Spotlight } from './roadFeed'
+import { captainAlarm, Spotlight } from './roadFeed'
 import { roadFind } from '../game/map'
 import { CAMPS, dist2, type Frame } from '../game/model'
 import { visibility } from '../game/vision'
@@ -25,7 +26,7 @@ import { captainTask, hallName } from './stewardText'
 import './townDesk.css'
 import { townName } from './frontierText'
 import { icon } from './icons'
-import { building, levySummary, notice, noticeBody, roadFeed } from './roadReports'
+import { building, dispatchNotice, levySummary, notice, noticeBody, roadFeed } from './roadReports'
 import type { Tale } from './trails'
 import { itemIcon } from './treasureArt'
 import './adventure.css'
@@ -147,6 +148,8 @@ export class AdventureHud {
   private index=0
   private goal!:HTMLElement
   private prompt!:HTMLButtonElement
+  private vigil!:HTMLButtonElement
+  private deferred=false
   private members!:HTMLElement
   private report!:HTMLElement
   private menu!:HTMLElement
@@ -160,12 +163,14 @@ export class AdventureHud {
 
   mount() {
     this.f=undefined
+    this.deferred=false
     this.hud.classList.remove('adventuring','notice-open','invasion-live','invasion-small')
     this.spotlight=new Spotlight()
     const root=this.hud.querySelector('#field-orders')
     if (!root) return
     root.insertAdjacentHTML('beforeend',`<div id="road-hud" hidden>
       <button id="road-goal" data-road="journal"></button>
+      <button id="road-vigil" hidden></button>
       <button id="road-use" hidden></button>
       <aside id="road-log" hidden></aside>
       <aside id="road-receipt" role="status" hidden></aside>
@@ -174,6 +179,7 @@ export class AdventureHud {
     this.hud.querySelector('.orders')!.insertAdjacentHTML('afterbegin','<div id="road-members" hidden></div>')
     root.querySelector('#command-roster')!.insertAdjacentHTML('beforeend','<div id="road-nav" hidden></div>')
     this.goal=root.querySelector('#road-goal')!
+    this.vigil=root.querySelector('#road-vigil')!
     this.prompt=root.querySelector('#road-use')!
     this.menu=root.querySelector('#road-modal')!
     this.log=root.querySelector('#road-log')!
@@ -181,6 +187,10 @@ export class AdventureHud {
     this.members=this.hud.querySelector('#road-members')!
     this.nav=root.querySelector('#road-nav')!
     this.prompt.onclick=()=>this.interact()
+    this.vigil.onclick=()=>{
+      const f=this.f!,v=f.basin!.journey!.pass?.vigil
+      this.execute(v?.phase==='offer'?veteranOffer(f,v):{id:'journal',label:''})
+    }
     this.goal.onclick=()=>this.execute({id:this.goal.dataset.road!,label:''})
     this.nav.onclick=e=>{
       const id=(e.target as Element).closest('button')?.dataset.road
@@ -206,14 +216,24 @@ export class AdventureHud {
     this.goal.parentElement!.hidden=false
     this.f=f
     if(b.gauntlet){
-      this.goal.hidden=this.prompt.hidden=this.members.hidden=true
+      this.goal.hidden=this.prompt.hidden=this.members.hidden=this.vigil.hidden=true
       return
     }
     const {local,remote}=nearby(f,path)
-    this.local=local
+    const v=j.pass?.vigil
+    if(v?.phase!=='offer')this.deferred=false
+    else if(j.pass?.panel==='veteran')this.deferred=true
+    // The first F always hears the veteran. After Esc, the offer waits
+    // alongside nearby actions, leaving the ordinary pickup key intact.
+    const offer=v?.phase==='offer'?veteranOffer(f,v):undefined
+    const priority=offer&&!this.deferred
+    if(offer&&this.deferred&&local.length)local.push(offer)
+    this.local=priority?[offer]:local
     this.remote=remote
-    this.prompt.hidden=!local.length
-    if(local.length&&j.walking?.aboard){
+    this.prompt.hidden=!this.local.length
+    this.prompt.classList.toggle('veteran',!!priority)
+    if(priority)put(this.prompt,veteranPrompt(offer))
+    else if(local.length&&j.walking?.aboard){
       put(this.prompt,`<kbd>F</kbd><span>${say('Citadel orders','巨城指令')}<small>${say('Leave or send a rescue patrol','下城或派出救援队')}</small></span>`)
     }else if(local.length) {
       const first=local[0]
@@ -222,8 +242,16 @@ export class AdventureHud {
       put(this.prompt,`<kbd>F</kbd><span>${first.label}${detail?'<small>'+detail+'</small>':''}</span>${more}`)
     }
     const army=j.conquest?.invasion
-    this.goal.hidden=(!path&&!army) || (j.founded&&!j.conquest)
-    const action=army?'command':'journal'
+    const status=v&&!priority?veteranStatus(f,v,!!local.length):''
+    this.vigil.hidden=!status
+    if(status&&v){
+      if(this.vigil.dataset.phase!==v.phase)this.vigil.dataset.phase=v.phase
+      put(this.vigil,status)
+    }
+    this.goal.hidden=(!army&&(!path||!!status||!!priority)) || (j.founded&&!j.conquest)
+    const marshal=j.conquest?.rival?.marshal
+    const danger=!!(army&&capture(f,army))
+    const action=army&&(!marshal?.trial||danger)?'command':'journal'
     if(this.goal.dataset.road!==action)this.goal.dataset.road=action
     this.goal.classList.toggle('invasion',!!army)
     this.goal.classList.toggle('held',!!army&&!invading(army)&&army.stage!=='captured')
@@ -268,26 +296,29 @@ export class AdventureHud {
     // flag. A live army stays on screen between phase announcements.
     const threat=!!this.hud.querySelector('#road-note.urgent:not([hidden])')
     const home=this.hud.querySelector<HTMLElement>('#warning.danger[data-office="protect"]:not([hidden])')
-    const danger=!!(army&&capture(f,army))
     const urgent=!!path?.urgent&&!threat&&!danger
     const moon=moonAlert(f)
+    const captains=j.conquest?.rival?.initiative
+    const alarm=captains&&captainAlarm(f.tick,j.reports??[])
     const warning=threat?undefined:
       home&&!f.exposed[0]?{title:say('Defend your camp','保卫主营'),detail:home.textContent??'',tone:'danger' as const,art:icon('hold')}:
-      danger&&!f.exposed[0]?undefined:battleAlert(f)??moon
+      danger&&!f.exposed[0]?undefined:alarm&&!f.exposed[0]?notice(f,alarm):battleAlert(f)??moon
     const covered=threat||!!warning||urgent
     const paused=this.open||this.hud.classList.contains('directing')
-    const key=army?[army.town,army.stage,army.since,Number(danger)].join('/'):''
+    const key=army?[army.town,army.stage,army.since,Number(danger),Number(!!marshal?.broken)].join('/'):''
     const expanded=this.spotlight.update(f.round,f.tick,key,covered||paused)||danger
     const center=!!army&&!covered
     this.hud.classList.toggle('invasion-live',center)
     this.hud.classList.toggle('invasion-small',center&&!expanded)
     this.goal.classList.toggle('falling',danger)
     if(this.goal.dataset.phase!==key)this.goal.dataset.phase=key
-    const blocked=paused||covered||expanded
+    const verdict=!!status&&(v?.phase==='held'||v?.phase==='lost')&&!covered&&!army
+    this.vigil.classList.toggle('verdict',verdict)
+    const blocked=paused||covered||expanded||verdict
     const camp=j.conquest && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
-    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army,j.banners?.support)
+    const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army,j.banners?.support,captains)
     const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
-    this.hud.classList.toggle('notice-open',covered||expanded||!!note)
+    this.hud.classList.toggle('notice-open',covered||expanded||!!note||verdict)
     this.report.hidden=!note
     if(note){
       this.report.dataset.tone=note.tone??''
@@ -303,16 +334,26 @@ export class AdventureHud {
     const summary=routine&&levySummary()
     const update=summary&&recent&&'town' in recent&&recent.town!==undefined&&towns[recent.town]?
       townName(towns[recent.town])+' · '+summary:routine?routine.title+' · '+routine.detail:''
-    const lines=[losses||update,rest].filter(Boolean)
-    this.log.hidden=!lines.length
-    if(lines.length)put(this.log,lines.map(line=>'<small>'+line+'</small>').join(''))
+    const dispatch=!paused&&roadFeed.dispatch?dispatchNotice(f,roadFeed.dispatch):undefined
+    const lines=[losses||(!dispatch&&update),rest].filter(Boolean)
+    this.log.hidden=!dispatch&&(!lines.length||!!(status&&army))
+    if(!this.log.hidden){
+      const card=dispatch?`<div class="dispatch" data-tone="${dispatch.tone??''}">${dispatch.art??''}<span>${noticeBody(dispatch)}</span></div>`:''
+      put(this.log,card+lines.map(line=>'<small>'+line+'</small>').join(''))
+    }
     if (f.outcome!==null) this.close()
   }
 
   interact(fallback=true) {
     if(this.open) return false
     if(!this.local.length) {
-      if (!fallback || !this.remote.length) return false
+      if (!fallback) return false
+      const v=this.f?.basin?.journey?.pass?.vigil
+      if(v?.phase==='offer'){
+        this.execute(veteranOffer(this.f!,v))
+        return true
+      }
+      if (!this.remote.length) return false
       this.choose(say('Field orders','战场指令'),say('Choose an order','选择指令'),this.remote)
       return true
     }

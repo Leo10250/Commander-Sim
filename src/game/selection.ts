@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
+import { rivalStation } from './initiativeTypes'
 import {
   TYPES,
   isSupport,
@@ -88,7 +89,7 @@ export function destination(
 export function reserved(b: Basin, u: Infantry) {
   const t = b.teams[u.side]
   return !!(
-    (!u.side && b.journey?.banners?.stationed(u)) ||
+    (u.side ? rivalStation(b,u) : b.journey?.banners?.stationed(u)) ||
     u.duty ||
     u.guard ||
     u.recovering ||

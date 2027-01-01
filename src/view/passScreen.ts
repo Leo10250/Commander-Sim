@@ -341,7 +341,7 @@ export class PassScreen {
       }
       const match=key==='Escape'?'Esc':key.replace(/^(Digit|Numpad|Key)/,'')
       const pick=Array.from(this.card.querySelectorAll('button')).find(e=>e.querySelector('kbd')?.textContent===match)
-      if(pick&&!repeat)this.execute(pick.dataset.pass!)
+      if(pick&&!pick.disabled&&!repeat)this.execute(pick.dataset.pass!)
       if(key==='Escape'&&!pick)return false
       return key!=='Enter'&&key!=='Tab'
     }

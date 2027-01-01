@@ -5,6 +5,7 @@ import { goodName } from './wealthNames'
 export const frosthaven=()=>say('Frosthaven','霜港村')
 export const deliveryCount=(n:number)=>n+say(n===1?' delivery':' deliveries',' 次送达')
 export function roadStatus(r:MountainRoad){
+  if(r.stopped==='raid')return say('Sunsteel waiting at the gate · Drive off the raiders','日钢商车在隘口等候 · 击退劫掠者')
   if(r.stopped==='occupied')return say('Trade paused · Reclaim the forge town','商路暂停 · 夺回锻炉所在的城镇')
   if(r.stopped==='danger')return say('Trade paused · Defend the forge town','商路暂停 · 保卫锻炉所在的城镇')
   if(r.stopped==='closed')return say('Trade paused · Waiting for markets to reopen','商路暂停 · 等待市场重开')

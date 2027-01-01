@@ -1,5 +1,6 @@
 import type { Destination } from '../game/content'
 import { waypoint } from '../game/map'
+import { fieldLabels } from './fieldLabels'
 import { clamp, type Frame, type Vec } from '../game/model'
 import { say } from './insight'
 
@@ -138,7 +139,9 @@ export function label(g: Brush, p: Vec, text: string, color: string, distance?: 
   const advance = digits ? Math.ceil(g.measureText('0').width) : 0
   const title = digits ? text+' · ' : text
   const w = Math.ceil((g.measureText(title).width+Math.max(3,digits.length)*advance)/2) + 10
-  g.translate(Math.round(clamp(p.x, w+6, innerWidth-w-6)), Math.round(p.y))
+  const x=clamp(p.x,w+6,innerWidth-w-6)
+  fieldLabels(g)?.push({left:x-w,right:x+w,top:p.y-14,bottom:p.y+14})
+  g.translate(Math.round(x), Math.round(p.y))
   g.fillStyle = '#07142bf2'
   g.fillRect(-w,-14,w*2,28)
   g.fillStyle = color

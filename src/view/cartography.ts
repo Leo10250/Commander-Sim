@@ -2,12 +2,15 @@ import { type BasinView, type Destination, type Site } from '../game/content'
 import { kinColor } from './kinNames'
 import { godColor } from './godNames'
 import { visibility } from '../game/vision'
+import { rivalSighting } from './initiativeFront'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
 import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
+import { onRoad } from '../game/ironConvoy'
+import type { RivalSource } from '../game/rivalEconomy'
 import { BANK, FROST, PIERS, fortification, producer } from '../game/map'
 import {
   CAMPS,
@@ -34,6 +37,11 @@ import { LAND_SCALE, apron, terrain } from './terrain'
 import { sectors } from './territory'
 import { raidAmber, raidHit, raidMarks, raidRed } from './raidMap'
 import { reinforcementMarks } from './reinforcementMap'
+import { bearsSeal, raidAction, raidingCaptain, vigilCaption, vigilObjective, vigilPin } from './roadVigilArt'
+import { rivalBadge, rivalCaption } from './rivalArt'
+import { convoyPin, convoyRoute } from './convoyArt'
+import { marshalPin, visibleMarshal } from './marshalArt'
+import { cargo } from './convoyIntel'
 
 const ink = '#091829',
   gold = '#ffdb72',
@@ -166,11 +174,12 @@ export class CampaignMap {
     g.fillRect(-n, -n, 2 * n, 2 * n)
     g.restore()
   }
-  private label(p: Vec, name: string, color: string, offset: number, force = false) {
+  private label(p: Vec, name: string, color: string, offset: number, force = false, source?: RivalSource) {
     const g = this.g,
       { x, y } = this.xy(p),
-      w = Math.ceil(g.measureText(name).width) + 10,
-      h = 20
+      badge = source ? 22 : 0,
+      w = Math.ceil(g.measureText(name).width) + 10 + badge,
+      h = source ? 24 : 20
     const x0 = clamp(Math.round(x - w / 2), 2, this.w - w - 2)
     for (const y0 of [y + offset, y - offset - h, y + offset + h + 2, y - offset - 2 * h - 2]) {
       if (y0 < 1 || y0 + h >= this.h) continue
@@ -186,9 +195,16 @@ export class CampaignMap {
       g.fillRect(x0, y0, w, h)
       g.fillStyle = color
       g.fillRect(x0, y0, 3, h)
-      g.fillText(name, x0 + Math.floor(w / 2) + 1, y0 + 10)
-      break
+      g.fillText(name, x0 + Math.floor((w + badge) / 2) + 1, y0 + h / 2)
+      if(source){
+        g.save()
+        g.translate(x0+14,y0+12)
+        rivalBadge(g,source)
+        g.restore()
+      }
+      return true
     }
+    return false
   }
   private ground(f: Frame) {
     const v = f.basin!
@@ -398,6 +414,10 @@ export class CampaignMap {
     }
     this.labels = []
     const explored = this.ground(f)
+    const convoys = s || f.outcome !== null ? [] :
+      v.journey?.conquest?.rival?.convoys?.filter(c => c.known && onRoad(c)) ?? []
+    const project = (point: Vec) => this.xy(point)
+    for (const c of convoys) convoyRoute(g, c, project, v.teams[0].sightedAt !== undefined)
     const k = clamp(Math.round(w / 27), 22, 48)
     for (const i of SIDES) {
       const a = this.xy(CAMPS[i])
@@ -494,13 +514,24 @@ export class CampaignMap {
     }
     for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
     if(!s)reinforcementMarks(g,f,w,h)
+    for (const c of convoys) {
+      convoyPin(g, c, project)
+      const { x, y } = project(c)
+      this.labels.push({ x: x - 14, y: y - 12, w: 28, h: 24 })
+    }
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
       if (!b.hp || (i !== s && visibility(f,s,b) !== 2)) continue
       this.marker(b, paint(i), 8, true)
       this.marker(b, i === s ? '#ffffb5' : ink, 4, true)
     }
-    const raid = raidMarks(g, f, s, w, h)
+    const marshal=!s&&visibleMarshal(f)
+    const pin=marshal?project(marshal.rider):undefined
+    const raid = raidMarks(g, f, s, w, h, false, pin)
+    if(pin){
+      marshalPin(g,pin)
+      this.labels.push({x:pin.x-11,y:pin.y-11,w:22,h:24})
+    }
     g.beginPath()
     g.arc(a.x, a.y, Math.max(11, k * 0.44), 0, Math.PI * 2)
     g.lineWidth = 6
@@ -518,6 +549,7 @@ export class CampaignMap {
     const fire = chartFire(f, s, q)
     const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
     const selected = chartTown(v, q.site, wild)
+    const sources = s ? [] : v.journey?.conquest?.rival?.sources.filter(r=>r.known&&r.held) ?? []
     for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
       if(!visibility(f,s,p))continue
       const spot=this.xy(p)
@@ -536,17 +568,68 @@ export class CampaignMap {
       crownPin(g, pos)
       this.labels.push({x:pos.x-13,y:pos.y-(pos.y<30?12:29),w:26,h:41})
     }
-    this.label(q, label, seat && selected===seat ? gold : selected ? townColor(selected) : g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
+    const supplier=sources.find(r=>r.town===selected?.id)
+    if(supplier)this.label(q,label+' · '+rivalCaption(supplier,true),paint(1),Math.ceil(k*.5)+2,true,supplier)
+    else this.label(q, label, seat && selected===seat ? gold : selected ? townColor(selected) : g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
     if (seat && selected!==seat) this.label(seat, townName(seat), gold, 16)
     // A producer can be only one house away from a flag. Give the
     // selection ring priority over the secondary location captions.
     const margin = Math.max(11, k * 0.44) + 3
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
+    const leader=!s&&raidingCaptain(f)
+    if(marshal&&!this.label(marshal.rider,marshal.caption,raidRed,16))
+      this.label(marshal.rider,marshal.name,raidRed,16)
+    if(leader){
+      const pin=vigilPin(project(leader.point)),goal=project(leader.target)
+      this.labels.push(pin,{x:goal.x-10,y:goal.y-10,w:20,h:20})
+      const status=leader.name+' · '+leader.left+'/'+leader.sent
+      if(!this.label(leader.point,status+' · '+raidAction(leader),gold,16))
+        this.label(leader.point,status,gold,16)
+    }
+    if(!s)for(const r of v.journey?.conquest?.rival?.initiative?.active??[]){
+      if(r.side){
+        const sight=rivalSighting(f,r)
+        if(sight)this.label(sight.point,sight.label,raidRed,16)
+      }else{
+        const squad=team.squads[r.group-1]
+        if(squad?.captain===r.slot&&squad.ordered===r.ordered)
+          this.label(r.point,r.name+' · '+r.left+'/'+r.sent,gold,16)
+      }
+    }
+    for (const c of convoys) {
+      const load = cargo(c)
+      const eta = Math.ceil(c.eta)
+      const status = c.state === 'contested' ? say('Under attack', '受袭') : say(eta + 's', eta + '秒')
+      if (!this.label(c, load + ' · ' + status, raidRed, 17)) this.label(c, load, raidRed, 17)
+    }
+    if(leader&&(leader.phase==='march'||leader.phase==='ambush')&&dist2(project(leader.point),project(leader.target))>50**2)
+      this.label(leader.target,say('Ambush point','伏击点'),gold,14)
+    const ambush=!s&&vigilObjective(f)
+    if(ambush){
+      const pos=this.xy(ambush)
+      this.labels.push({x:pos.x-19,y:pos.y-19,w:38,h:38})
+      if(ambush.point&&bearsSeal(ambush))this.labels.push(vigilPin(this.xy(ambush.point)))
+      this.label(ambush,vigilCaption(ambush),ambush.phase==='march'||ambush.phase==='offer'?gold:raidRed,23)
+    }
     if (raid) {
       const dy = Math.max(24, Math.round(k * .7) + 2)
       this.label(raid.objective, raid.stage === 'battle' ? say('Under attack', '正遭突袭') :
         say('Raid target', '突袭目标'), raidRed, dy)
       if (raid.origin) this.label(raid.origin, say('Raid base', '突袭据点'), raidAmber, dy)
+    }
+    // Keep one caption per reported supplier. Try the name alone on a
+    // crowded chart, then just the device. Never reveal nearby defenders.
+    for(const source of sources){
+      const town=v.frontier?.towns[source.town]
+      if(!town||town===selected)continue
+      const name=townName(town)
+      if(this.label(town,name+' · '+rivalCaption(source,true),paint(1),16,false,source))continue
+      if(this.label(town,name,paint(1),16,false,source))continue
+      const {x,y}=this.xy(town)
+      g.save()
+      g.translate(x,y)
+      rivalBadge(g,source)
+      g.restore()
     }
     for (const i of SIDES) {
       if (dist2(q, CAMPS[i]) < 1 || !visibility(f,s,CAMPS[i])) continue
@@ -558,7 +641,8 @@ export class CampaignMap {
       )
     }
     for (const town of v.frontier?.towns ?? [])
-      if (town !== selected && town !== seat && visibility(f,s,town)) this.label(town, townName(town), townColor(town), 16)
+      if (town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id))
+        this.label(town, townName(town), townColor(town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
       if (!seen || q.site === i || chartTown(v, i, -1) || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue

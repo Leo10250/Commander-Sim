@@ -47,6 +47,10 @@ export class FieldTactics{
   issue({tactic,slots,whole}:TacticalOrder){
     const b=this.b, g=b.game, h=g.heroes[0], army=b.journey!.banners!
     const picked=new Set(slots)
+    const rival=b.journey!.conquest?.rival,raid=rival?.raid??rival?.stagedRaid
+    if(whole)for(const order of [raid,...rival?.initiative?.active.filter(r=>!r.side)??[]])
+      if(order&&b.teams[0].squads[order.group-1]?.ordered===order.ordered)
+        for(const u of order.ranks)if(b.units(0)[u.slot].group===order.group)picked.delete(u.slot)
     const home=new Set(army.homeSlots)
     const troops=b.units(0).filter(u=>picked.has(u.slot)&&!home.has(u.slot)&&u.hp&&!u.duty&&!u.captive&&!u.recovering)
     const result=sendFieldOrder(b,0,troops.map(u=>u.slot),

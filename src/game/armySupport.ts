@@ -172,10 +172,14 @@ function volunteers(b:Basin,a:KingdomBanners,p:BannerPost){
     .sort((u,v)=>v.speed-u.speed).slice(0,Math.min(5,spare))
 }
 
+function roadCaptain(b:Basin,town:number){
+  return b.journey?.conquest?.rival?.initiative?.active.find(r=>!r.side&&r.crisis==='road'&&r.home===town)
+}
+
 export function dispatchPatrol(b:Basin,a:KingdomBanners,town:number){
   const p=a.posts.find(p=>p.town===town)
   const watch=a.supply?.roads.find(w=>w.view.town===town)
-  if(!p||!watch||watch.order||watch.quiet!==undefined||!a.reinforcing(town))return false
+  if(!p||!watch||watch.order||watch.quiet!==undefined||!a.reinforcing(town)||roadCaptain(b,town))return false
   const group=volunteers(b,a,p)
   if(!group.length)return false
   const v=watch.view,team=b.teams[0],index=team.squads.indexOf(null)
@@ -213,18 +217,20 @@ function release(b:Basin,w:Watch){
 function checkRoad(b:Basin,a:KingdomBanners,p:BannerPost,s:SupportState){
   const town=p.town,t=b.frontier!.towns[town]
   const spare=p.stationed-p.guards
+  const captain=roadCaptain(b,town)
   let w=s.roads.find(r=>r.view.town===town)
-  if(!t||(!spare&&!w?.order)||!a.reinforcing(town)||p.reason==='danger'||t.danger){
+  if(!t||(!spare&&!w?.order&&!captain)||!a.reinforcing(town)||p.reason==='danger'||t.danger){
     if(w)release(b,w)
     return
   }
-  const point=obstacle(b,t,a.rally??b.game.heroes[0],w?.site)
+  const point=obstacle(b,t,a.rally??b.game.heroes[0],w?.site??captain?.target)
   if(!w){
     if(!point)return
     w={view:{town,x:point.x,y:point.y,count:spare,patrol:0,canPatrol:false}}
     b.journey!.report({kind:'reinforce',state:'blocked',town,count:spare,units:{}})
   }
   const v=w.view
+  if(!w.order)v.patrol=captain?.left??0
   if(w.order){
     const squad=b.teams[0].squads.indexOf(w.order)+1
     const alive=w.fighters!.filter(m=>m.u.serial===m.serial&&m.u.hp)
@@ -251,7 +257,7 @@ function checkRoad(b:Basin,a:KingdomBanners,p:BannerPost,s:SupportState){
     if(w.order){w.order.x=point.x;w.order.y=point.y}
   }
   v.count=spare
-  v.patrolSize=!w.order&&point?volunteers(b,a,p).length:0
+  v.patrolSize=!w.order&&!captain&&point?volunteers(b,a,p).length:0
   v.canPatrol=v.patrolSize>0
   return w
 }

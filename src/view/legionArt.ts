@@ -5,6 +5,7 @@ import { clamp, TILT, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush, type Pose } from './art'
 import { npc } from './npcArt'
+import { bearsSeal, vigilBadge } from './roadVigilArt'
 
 const ink='#201a35', brass='#ac552b', gold='#ffb831', light='#ffe184', white='#fffde4'
 const silk=[
@@ -317,6 +318,13 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
       g.translate(-14,Math.round(sway-lift)-2)
       g.rotate(-.038+sway*.04)
       standard(g,l,time,1-(1-raising)**3)
+      const vigil=f.basin?.journey?.pass?.vigil
+      if(vigil&&vigil.slot===l.captain&&bearsSeal(vigil)&&!l.carried){
+        rect(g,ink,0,-64,26,5)
+        rect(g,gold,0,-63,25,3)
+        rect(g,light,1,-63,22,1)
+        g.drawImage(vigilBadge(),4,-61)
+      }
       stamp(g,['.#######..','#wyggbbg##','#ggbyyygg#','.####bbbb#','.....####.'],-2,-11,silk[l.color])
     }
   }

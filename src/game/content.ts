@@ -375,6 +375,7 @@ export type MissionPlan = {
 }
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  convoy?:number
   roadPatrol?:number
   searching?:true
   /** A temporary defense or recapture, distinct from a permanent map garrison. */

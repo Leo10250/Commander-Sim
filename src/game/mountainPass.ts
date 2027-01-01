@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { advanceRivalEconomy } from './rivalEconomy'
 import type { Infantry } from './army'
 import type { FrontierTown } from './frontier'
 import { dist2, type Order, type Vec } from './model'
@@ -17,10 +18,11 @@ import { plot } from './townWorks'
 import { maxHealth, maxStamina } from './vitals'
 import type { Calling } from './settlementTypes'
 import { advanceRoad, mountainRoad, startRoad, type MountainRoad } from './mountainRoad'
+import { decideVigil, type RoadVigil } from './roadVigil'
 
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
-export type PassOrder='prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+export type PassOrder='council'|'delegate'|'lead'|'stay'|'prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
   'command'|'descent'|'ascend'|{captain:number}|{watch:WatchOrder}|
   'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
   'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
@@ -34,14 +36,15 @@ type TownRecord={
 export type TravelLog={
   started:number;before:TownRecord[];after:TownRecord[]
   outcome:'won'|'lost'|'retreat';took:number;returned:number;village:boolean
-  veteran?:{name:string;kind:Kind;kills:number}
+  veteran?:{name:string;kind:Kind;kills:number;slot?:number;serial?:number}
   aid?:{town:number;count:number;treated?:number}
   siege?:{locals:number;survivors:number;heart:number;built?:'ram'|'mortar';valleyLosses?:number;intercepted?:boolean}
 }
 export type MountainPass={
   gate:Vec;revealed:number;invited?:true
-  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'|'market'
+  panel?:'prepare'|'withdraw'|'news'|'home'|'route'|'tova'|'archive'|'encounter'|'notes'|'command'|'descent'|'market'|'veteran'
   road?:MountainRoad
+  vigil?:RoadVigil
   depth?:Descent; atMine?:true; atBeacon?:true
   scouting?:true; book?:FieldBook
   duty?:HomeDuty;letters?:HomeLetter[];reading?:number
@@ -245,7 +248,7 @@ function homecoming(b:Basin,s:MountainPass){
     const flag=j.legion.view
     if(flag&&living.has(flag.captain)){
       const u=b.units(0)[flag.captain]
-      log.veteran={name:flag.name,kind:u.kind,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
+      log.veteran={name:flag.name,kind:u.kind,slot:u.slot,serial:u.serial,kills:p.troops.find(r=>r.slot===u.slot)!.kills}
     }
   }
   if(!p.peace)s.log=log
@@ -304,6 +307,16 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
 export function passOrder(b:Basin,order:PassOrder){
   const s=b.journey?.pass
   if(!s||b.game.outcome!==null)return false
+  if(order==='council'&&!s.expedition&&!s.panel&&s.vigil?.phase==='offer'){
+    b.game.release(0)
+    s.panel='veteran'
+    return true
+  }
+  if(s.panel==='veteran'){
+    if(order!=='cancel'&&!(s.vigil&&(order==='delegate'||order==='lead'||order==='stay')&&decideVigil(b,s.vigil,order)))return false
+    delete s.panel
+    return true
+  }
   const r=below(s)
   if(r&&(typeof order==='string'&&!['ascend','command','withdraw','news','route','resume','return','request'].includes(order)||
     typeof order==='object'&&('track' in order||'forge' in order)))return false
@@ -469,6 +482,7 @@ export function advancePass(b:Basin,s:MountainPass){
     g.tick++
     if(g.tick%6===0){
       b.frontier!.advanceTowns(b,true)
+      if(g.tick%60===0)advanceRivalEconomy(b,true)
       if(!p.peace)advanceLetters(b,s)
     }
   }

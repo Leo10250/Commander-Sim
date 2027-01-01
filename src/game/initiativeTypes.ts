@@ -1,0 +1,67 @@
+import type { Kind } from './content'
+import type { Side, Vec } from './model'
+import type { Infantry } from './army'
+import type { Basin } from './basin'
+
+export const RELIEF_RESERVE=5
+export type StandingOrder='hold'|'protect'|'initiative'
+export type Crisis='town'|'convoy'|'road'
+export type ResponseEvent='sent'|'contact'|'danger'|'held'|'lost'|'withdraw'|'recalled'|'overridden'|'wounded'|'declined'|'sighted'|'missing'
+export type ResponseReason='watch'|'busy'|'late'|'outnumbered'|'home'|'orders'|'safe'
+export type ResponseOption={
+  side:Side; name:string; home:number; town:number; crisis:Crisis; target:Vec
+  units:Infantry[]; foes:number; allies:number; order:StandingOrder
+  wagon?:number; group:number; reason?:ResponseReason
+}
+export type InitiativeReport={
+  kind:'initiative'
+  event:ResponseEvent
+  side:Side
+  name:string
+  role:Kind
+  home:number
+  town:number
+  crisis:Crisis
+  at:number
+  sent:number
+  left:number
+  foes?:number
+  eta?:number
+  reason?:ResponseReason
+  assisted?:boolean
+  lastSeenAt?:number
+  reassigned?:number
+}
+export type Response=Omit<InitiativeReport,'kind'|'event'|'at'> & {
+  slot:number; serial:number
+  group:number; ordered:number
+  ranks:{slot:number;serial:number}[]
+  phase:'march'|'battle'|'return'
+  point:Vec; target:Vec
+  wagon?:number
+  contact?:number; warned?:number
+  seen?:number; lastSeen?:Vec
+  lastContact?:number
+  missing?:boolean
+  returning?:number
+  paused?:number
+}
+export type Initiative={
+  trial?:boolean
+  watch?:Record<number,{serial:number;town:number;target:Vec}>
+  officer?:{slot:number;serial:number;index:number}
+  orders:Record<number,StandingOrder>
+  active:Response[]
+  history:InitiativeReport[]
+  cooldown:Record<string,number>
+  next?:number
+  updated?:number
+}
+
+// Read the posting from both movement and recruitment without importing
+// the command loop. Temporary orders suspend it, a reused slot loses it.
+export function rivalStation(b:Basin,u:Infantry){
+  if(!u.side||u.group||u.duty||u.guard)return
+  const p=b.journey?.conquest?.rival?.initiative?.watch?.[u.slot]
+  if(p?.serial===u.serial&&b.frontier?.towns[p.town]?.owner===1)return p.target
+}

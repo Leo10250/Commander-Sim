@@ -1,4 +1,4 @@
-import {campaignStarts,campaignTrial,startsPass,startsTown,worldStarts,type WorldTrial} from '../game/worldTrial'
+import {campaignStarts,campaignTrial,startsPass,startsRival,startsTown,worldStarts,type WorldTrial} from '../game/worldTrial'
 import {say} from '../i18n'
 import {canvas,oval,random,rect,stamp} from './art'
 import {sprite} from './basinArt'
@@ -7,9 +7,12 @@ import {wardTell} from './wardTell'
 import {wield} from './treasureArt'
 import {cargoRibbon} from './cargoArt'
 import {draftHorse,shaft,wagon} from './frontierPeople'
+import {drawIronCart} from './convoyArt'
+import {drawMarshalKit} from './marshalArt'
+import { demoViews, titanBattles, titanDemo } from './titanDemo'
 import {masterPortrait} from './passArt'
 import {drawSkadiPortrait} from './skadiArt'
-import {drawPassForge,pine as snowPine} from './passTerrain'
+import {drawPassForge,flag,pine as snowPine} from './passTerrain'
 
 const covers=new Map<WorldTrial,string>()
 function scene(mode:WorldTrial){
@@ -18,7 +21,7 @@ function scene(mode:WorldTrial){
   const g=canvas(392,96),rand=random(334)
   const ink='#11122b',light='#ffffd4'
   const dark=['five','lost','bones','echoes','veyr','bloodMoon'].includes(mode)
-  const hot=['highway','freeport','sunbird','patrol','fronts','skyguard','gauntlet','onslaught'].includes(mode)
+  const hot=startsRival(mode)||titanDemo(mode)||['highway','freeport','sunbird','patrol','fronts','skyguard','gauntlet','onslaught'].includes(mode)
   const [sky,haze,mist,far,pine,stream,sun]=dark?['#131436','#50589e','#f7999c','#593e7d','#242449','#405599','#71ffcd']:
     hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
       ['#1c2760','#438acd','#ffda94','#7869a7','#253657','#3269a4','#83edff']
@@ -66,13 +69,30 @@ function scene(mode:WorldTrial){
       g.restore()
     }
     g.save()
-    if(mode==='frontier'){
-      g.translate(250,83)
-      g.scale(1.75,1.75)
+    if(mode==='frontier'||mode==='history'){
+      const history=mode==='history',scale=history?1.2:1.75
+      g.save()
+      g.translate(history?204:250,83)
+      g.scale(scale,scale)
       shaft(g,0,-10,46,0,'#c06739')
       wagon(g,'trade',1,0,true,'smith')
       g.translate(46,0)
       draftHorse(g,3,0)
+      g.restore()
+      if(history){
+        g.save()
+        g.translate(281,82)
+        g.scale(-1.8,1.8)
+        flag(g,0,0,.5,true)
+        g.restore()
+        for(const [x,y,s] of [[376,75,-1.28],[345,84,-1.68],[288,89,2.2]]){
+          g.save()
+          g.translate(x,y)
+          g.scale(s,Math.abs(s))
+          sprite(g,s>0?'knight':'cavalry',s>0?0:1,s>0?'guard':'walk',false,false,2)
+          g.restore()
+        }
+      }
     }else if(mode==='skadi'){
       for(const [x,y] of [[339,75],[325,85],[226,77],[201,85]]){
         g.save()
@@ -213,6 +233,111 @@ function scene(mode:WorldTrial){
     const ht=rand()*62+19
     for(let j=0;j<ht;j++)rect(g,ink,x-j*.13,80-ht+j,1+j*.26,1)
   }
+  if(startsRival(mode)){
+    rect(g,ink,0,68,392,28)
+    for(let i=0;i<75;i++)rect(g,'#81485f',rand()*392,70+rand()*25,rand()*14+3,1)
+    g.save()
+    if(mode==='initiative'){
+      // Two captains ride in from opposite sides of the iron road.
+      g.translate(199,83)
+      g.scale(-1.2,1.2)
+      drawIronCart(g)
+    }else if(mode==='marshal'){
+      // The same raven standard stands out on the approaching column.
+      g.translate(231,85)
+      g.scale(-1.4,1.4)
+      g.save()
+      sprite(g,'cavalry',1,'idle',false,false,1)
+      g.restore()
+      drawMarshalKit(g)
+    }else if(mode==='captains'){
+      // Noll meets the wagon on the left while the main army closes on the eastern gate.
+      g.translate(151,79)
+      g.scale(-1.16,1.16)
+      drawIronCart(g)
+      g.restore()
+      g.save()
+      g.translate(239,75)
+      g.scale(.48,.48)
+      drawPassForge(g,.6)
+      g.scale(2.65,2.65)
+      flag(g,0,0,.4,false)
+    }else if(mode==='convoy'){
+      g.translate(214,83)
+      g.scale(-1.48,1.48)
+      drawIronCart(g)
+    }else{
+      g.translate(198,70)
+      g.scale(.48,.48)
+      drawPassForge(g,.6)
+    }
+    g.restore()
+    for(const s of [0,1] as const){
+      g.save()
+      g.translate(s?392:0,0)
+      if(s)g.scale(-1,1)
+      if(mode==='convoy')g.scale(.78,1)
+      if(mode==='marshal'&&s)g.scale(.68,.78)
+      g.save()
+      g.translate(mode==='captains'?35:mode==='initiative'?48:66,73)
+      g.scale(1.52,1.52)
+      flag(g,0,0,.4,!s||mode==='captains')
+      g.restore()
+      const ranks=mode==='initiative'?
+        [['pike',21,75,1.42],['archer',47,73,1.24],['shield',74,76,1.42],['cavalry',108,89,2.16]] as const:
+        [['pike',21,75,1.42],['archer',47,73,1.24],['shield',80,76,1.42],
+          ['pike',110,74,1.56],['cavalry',54,88,1.82],['knight',137,88,2.04]] as const
+      for(const [kind,x,y,scale] of ranks){
+        if(mode==='captains'&&(kind==='pike'||kind==='shield'))continue
+        g.save()
+        g.translate(mode==='captains'?(kind==='knight'?68:kind==='cavalry'?19:37):x,y)
+        g.scale(scale,scale)
+        sprite(g,kind,mode==='captains'?0:s,kind==='knight'?'guard':'walk',false,false,2)
+        g.restore()
+      }
+      g.restore()
+    }
+    for(let i=0;i<58;i++)rect(g,i%3?sun:light,135+rand()*122,rand()*93,1,2)
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
+  if(titanDemo(mode)){
+    const siege=mode==='titanSiege'
+    if(siege){
+      for(const x of [170,207]){
+        rect(g,ink,x,31,16,55)
+        for(let i=0;i<3;i++)rect(g,ink,x+6*i,27,4,5)
+        for(let y=37;y<70;y+=12)rect(g,sun,x+6,y,3,6)
+      }
+      rect(g,ink,182,40,28,12)
+      rect(g,'#ba3142',190,41,12,18)
+      rect(g,light,195,44,2,11)
+      rect(g,light,192,47,8,2)
+    }
+    for(const s of [0,1] as const){
+      const dir=s?-1:1
+      for(let i=0;i<15;i++){
+        const x=196-dir*(32+i%8*22),y=77+Math.floor(i/8)*12+rand()*4
+        g.save()
+        g.translate(x,y)
+        g.scale(dir,1)
+        sprite(g,i%3===2?'archer':i%2?'shield':'pike',s,i%2?'guard':'walk',false,false,2)
+        g.restore()
+      }
+      for(const [kind,dx,y,size] of [['dragon',104,53,1.22],['cavalry',142,93,1.35],
+        [s?'giant':'frostColossus',54,94,1.62]] as const){
+        g.save()
+        g.translate(196-dir*dx,y)
+        g.scale(dir*size,size)
+        sprite(g,kind,s,kind==='cavalry'?'walk':'lift',false,false,2)
+        g.restore()
+      }
+    }
+    const uri=g.canvas.toDataURL()
+    covers.set(mode,uri)
+    return uri
+  }
   if(mode==='onslaught'){
     for(const s of [0,1] as const){
       const sign=s?-1:1
@@ -312,6 +437,15 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    titanRelief:[say('Reinforcements','援军抵达'),say('Hold the line while nine shield soldiers march in from the lower left. Once they reach the blue flag, press 3 to counterattack.','坚守阵地，等待九名盾兵从左下方赶来。他们抵达蓝旗后，按 3 发起反击。')],
+    titans:[say('Hold Westforge','守住西炉城'),say('The rival army approaches from the right. Hold the line against their giants, then send your cavalry through to the archers. Watch for the dragons overhead.','敌军正从右侧逼近。先挡住巨人，再派骑兵突袭弓箭手。留意空中的巨龙。')],
+    titanSiege:[say('Break the gate','攻破敌门'),say('Your giants and dragons face a fortified camp. Charge the gate on the right, follow the first breach and keep soldiers inside the inner ring to break the shield.','率领巨人和巨龙攻打右侧的敌营。冲向城门，跟着先锋穿过缺口，让士兵留在内圈，破除护盾。')],
+    captains:[say('Captains at War','分兵作战'),say('Press P → Rival → 1 to send Noll’s 16 soldiers after Westforge’s iron wagons. Ride west with A and let your rams breach Bramble’s gate. Watch Noll on M or recall him with P → Rival → 3.','按 P → 敌情 → 1，派 Noll 率 16 人持续伏击西炉城的铁料车队。按 A 率主力向西，让攻城锤撞开荆棘村东门。按 M 查看 Noll 的战况，按 P → 敌情 → 3 召回。')],
+    initiative:[say('Captains Take Initiative','临机决断'),say('Ride west with A to besiege Bramble. Noll is ambushing an iron convoy while orcs march on Redwake. Watch which captains send help and who arrives in time.','按 A 率主力向西围攻荆棘村。Noll 正在伏击铁料车队，兽人也正逼近赤帆营。留意双方队长的调兵决定，看看谁能及时赶到。')],
+    marshal:[say('An Enemy With a Name','宿敌之名'),say('Marshal Vaska approaches Ashwick from the east. Hold the road with 2 or charge with 3. Look for her raven banner. When she returns, open P → Rival to see what she learned.','瓦斯卡元帅正从东边逼近灰木村。按 2 据守道路，或按 3 冲锋。认准她的渡鸦战旗。她再次来袭时，按 P → 敌情，看看她如何应对你的战术。')],
+    convoy:[say('The War on the Roads','商路争夺战'),say('Westforge’s iron convoy can equip three knights. Ride east with D, defeat the escort and stay by the wagon for three seconds. Or let it pass. Press P to check the next draft.','西炉城这车铁料能装备三名骑士。按 D 向东上路，击败护卫，再守在车旁三秒。也可以按兵不动，放车队过去。按 P 查看下一批征兵计划。')],
+    westforge:[say('The Rival Kingdom','敌对王国'),say('Westforge arms the rival army. Ride south with S and hold the flag circle with your troops for six seconds to cut off its iron. Or let the knights muster and defend Ashwick. Press P to see the next draft.','西炉城为敌军供应铁料。按 S 南下，率军守住旗圈六秒，切断铁料供应。也可以等敌方骑士集结，回防灰木村。按 P 查看下一批征兵计划。')],
+    history:[say('The People Who Made History','书写历史的人们'),say('Noll fought beside you at the Frozen Citadel and mapped the road that brought Runa to Ashwick. Raiders are coming for the next wagon. Press F to hear his plan.','Noll 曾与你并肩攻打冰封要塞。Runa 沿着他勘察的山路来到灰木村安家。敌军正逼近下一辆商车，按 F 听听他的计划。')],
     frontier:[say('A New Frontier','新的边疆'),say('Skadi has fallen. Tova has lit the forge in Ashwick. Press F → 1 to revisit Frosthaven, then F to meet Liv and send the first wagon home.','斯卡蒂已败，托瓦在灰木村点燃了锻炉。按 F → 1 重返霜港村，再按 F 与莉芙交谈，送出第一辆商车。')],
     skadi:[say('A Worthy Adversary','棋逢对手'),say('Press F → 1 to start at the beacon. Skadi is sending riders to the bridge. Press M to follow their march. Fight them here or slip across by ferry.','按 F → 1 从烽火台出发。斯卡蒂正派狼骑赶往大桥。按 M 查看行军路线，迎击狼骑或从南边渡河。')],
     beneath:[say('Beneath the Mountain','群山之下'),say('Press F → 1 at the pass to join Aldric and Mara at Ember Mine. Press F again to choose who guards the entrance while you explore below. Tab opens Command on either side.','在山门按 F → 1 与奥尔德里克和玛拉前往余烬矿场。再按 F 决定谁率军守住矿口，谁陪你深入地下。地上地下都可以按 Tab 指挥。')],
@@ -357,6 +491,14 @@ export function worldLobby(mode:WorldTrial){
     echoes:[say('Rumors','旅人传闻'),say('Meet a passing witness. Open P to follow the report southwest. Press F at the burned cart and follow the tracks.','听过路人讲述见闻。按 P 追踪西南方的现场，靠近烧毁的车按 F 搜寻，顺着脚印追去。')]
   }
   const [name,tip]=scenes[mode]
+  if(titanDemo(mode))return '<div class="segments titan-modes">'+
+    titanBattles.map(key=>'<button data-act="trial" data-trial="'+key+'" aria-pressed="'+(key===mode)+'">'+scenes[key][0]+'</button>').join('')+
+    '</div><img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+say('Clash of Titans','巨兽之战')+' · '+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · J attack · 1 Follow · 2 Hold · 3 Charge · Tab command','WASD 移动 · J 攻击 · 1 跟随 · 2 坚守 · 3 冲锋 · Tab 指挥')+'</p>'+demoViews()
+  if(startsRival(mode))return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
+    '<div class="brief"><div><b>'+say('Chapter IV · ','第四章 · ')+name+'</b><p>'+tip+'</p></div></div>'+
+    '<p>'+say('WASD move · J attack · R horn · M map · P rival','WASD 移动 · J 攻击 · R 号角 · M 地图 · P 敌国')+'</p>'
   if(startsPass(mode))return '<img alt="" class="dragon-scene" src="'+scene(mode)+'">'+
     '<div class="brief"><div><b>'+say('Chapter III · ','第三章 · ')+name+'</b><p>'+tip+'</p></div></div>'+
     '<p>'+say('WASD move · F interact · J attack · K guard · 1–3 orders','WASD 移动 · F 互动 · J 攻击 · K 格挡 · 1–3 军令')+'</p>'

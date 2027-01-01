@@ -15,7 +15,7 @@ export const specialty = {
 
 // A local enlistment issues the same identities and consumes the same
 // vacancies as a home wave. A replacement needs a recovered slot and stock.
-export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) {
+export function volunteer(b: Basin, town: Pick<FrontierTown,'x'|'y'|'recruits'>, s: Side, batch = false) {
   const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
   const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = baseLimit(t.era)
   if (army.count(h) >= cap) return
@@ -131,6 +131,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
   for (const town of towns) {
     if (town.owner === -1 || town.population <= 0) continue
     if (tick % 180 === 0) defend(b, town, town.owner)
+    if (town.owner === 1 && b.journey?.conquest?.rival) continue
     const opening = town.owner === 0 && b.journey?.opening
     // The first volunteer keeps the pledge personal. Once crowned, TownDrill
     // issues the local classes, including the remaining stockade recruits.

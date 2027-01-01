@@ -10,12 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.8 · A New Frontier.** Return to liberated Frosthaven and open a trade route to the town where you built the ancient forge.
+**Playable now · 9.5 — Captains Take Initiative.** [Lead the siege of Bramble](http://127.0.0.1:5319/?world=initiative). Ride west with **A**, then press **3** near the gate to charge. Aldric can leave Ashwick to defend Redwake. Noll has orders to raid an iron wagon, and Rurik can lead the forge guard to its rescue.
 
-- **Leo’s feedback** — You should recognize the places and people you fought for, see what changed while you were away and understand the lasting effect of a choice.
-- **Try it** — Run `npm run kingdom` and open [A New Frontier](http://127.0.0.1:5319/?world=frontier). Press **F → 1** at Ashwick’s forge, then **F** to meet Liv. In Solo, win the siege and choose a forge town first.
-- **Follow the blue pennant** — Invite Runa or Ivar to settle permanently, or send goods alone. Choose **Return home** to see the wagon arrive. Check **B → Residents** in the forge town. Come back through the forge or gate after two round trips to see what the village built.
-- **Open question** — When you return to Frosthaven, can you tell what your own kingdom contributed to the village?
+Leo wants to trust his captains without missing the moments when they need him. Watch the short live views above the minimap or click one to pause on that squad. Check **P → History** afterward. For a second run, set Aldric to **Tab → Army → Hold your post** before he reaches Redwake.
+
+**Open question** — Could you keep leading the siege and still tell which captain needed help, what each risked and how the other battles ended?
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
 

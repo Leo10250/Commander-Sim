@@ -358,7 +358,7 @@ export function rushPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   }
 }
 
-export function rushNames(f:Frame,name:(at:Vec,text:string,color:string,offset:number)=>void){
+export function rushNames(f:Frame,name:(at:Vec,text:string,color:string,offset:number)=>void,ambient=name){
   const v=f.basin?.journey?.wealth?.rush
   if(!v)return
   for(const c of v.crews){
@@ -367,6 +367,7 @@ export function rushNames(f:Frame,name:(at:Vec,text:string,color:string,offset:n
     const home=f.basin!.frontier!.towns[c.home]
     const message=c.hostile?(c.load?say('Stolen cargo','被劫货物'):say('Plunderer','劫掠者')):
       c.working!==undefined?say('Mining','采集中'):c.load&&home&&visibility(f,0,home)?'→ '+townName(home):c.name
-    name(c,message,c.hostile?'#ff9160':c.load?ore[s.kind]:white,c.hostile?62:37)
+    const show=c.hostile?name:ambient
+    show(c,message,c.hostile?'#ff9160':c.load?ore[s.kind]:white,c.hostile?62:37)
   }
 }

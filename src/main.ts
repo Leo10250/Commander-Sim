@@ -34,6 +34,7 @@ import { ARMIES, FIELD, dist2, neutral, type Army, type Frame, type Input, type 
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply } from './game/runner'
 import {campaignTrial,startsTown,worldTrial} from './game/worldTrial'
+import { demoView, selectView, showDemoView, titanDemo } from './view/titanDemo'
 import {encounter} from './view/worldRelics'
 import {chosen,heartTrial} from './game/heart'
 import {wealthTrial} from './game/wealth'
@@ -201,6 +202,11 @@ const road = new AdventureHud(hudRoot, open=>{
 })
 const mountain=new PassScreen(find('#pass-screen'),order=>engineMessage({type:'pass',round,order}),
   order=>order?controls.send(0,order):controls.action({interact:true}),sound)
+function toggleDemoView(){
+  if(!world||!titanDemo(trial))return
+  world.battlefieldView=selectView()
+  showDemoView(hudRoot,world.battlefieldView)
+}
 const controls = new Controls(field, {
   active: () => active() && !decision && !road.open && !command.open && !command.realm?.active && !command.paths?.open,
   planning: () => (!!decision || road.open || command.open || !!command.realm?.active || !!command.paths?.open) && active(),
@@ -257,6 +263,10 @@ const controls = new Controls(field, {
         return true
       }
       if(['KeyB','KeyG','KeyC','KeyN','KeyF','KeyZ','KeyV','KeyX','KeyL','Digit4','Numpad4'].includes(key))return true
+    }
+    if(titanDemo(trial)&&key==='Backslash'&&world){
+      if(!repeat)toggleDemoView()
+      return true
     }
     if(frame?.basin?.onslaught && ['BracketLeft','BracketRight','Backslash'].includes(key)){
       if(!repeat)engineMessage({type:'onslaught',round,toggle:key==='Backslash'?'frozen':key==='BracketLeft'?'swap':'slow'})
@@ -608,6 +618,7 @@ function rebuildHud() {
   hud.build(side, size, !room)
   command.mount(!room && !!growth,trial==='ford')
   road.mount()
+  if(titanDemo(trial)&&world)showDemoView(hudRoot,world.battlefieldView)
   if (!room && growth) {
     if(hud.armory)hud.armory.bestow=(id,serial)=>engineMessage({type:'bestow',round,id,serial})
     hud.wear=(slot,item)=>engineMessage({type:'equip',round,slot,item})
@@ -812,8 +823,10 @@ function run(n: Army, id: number, ms: number, expand: true | undefined,restored?
   library.begin()
   sound.reset()
   world.reset(side, !size)
+  world.battlefieldView=titanDemo(trial)?demoView():'fixed'
   if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
   if(trial==='onslaught')world.zoomBy(.025)
+  else if(titanDemo(trial))world.zoomBy(-.21)
   else if(startsTown(trial))world.zoomBy(.12)
   else if(trial==='allies')world.zoomBy(.34)
   else if(trial==='skyguard'||trial==='gauntlet')world.zoomBy(.48)
@@ -1428,11 +1441,21 @@ document.addEventListener('click', (e) => {
         engineMessage({type:'ride',round})
       }
       break
+    case 'rank-view':
+      if(titanDemo(trial)&&stage==='lobby'){
+        selectView(el.dataset.view)
+        draw()
+      }else if(active()){
+        el.blur()
+        toggleDemoView()
+      }
+      break
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
         const key=trial && worldTrial(trial)?'world':trial && heartTrial(trial)?'heart':trial && wealthTrial(trial)?'wealth':trial && roadTrial(trial)?'road':trial && armyTrial(trial)?'army':trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
-        history.replaceState({},'',location.pathname+'?'+key+'='+trial)
+        const ranks=titanDemo(trial)?'&ranks='+demoView():''
+        history.replaceState({},'',location.pathname+'?'+key+'='+trial+ranks)
         draw()
       }
       break

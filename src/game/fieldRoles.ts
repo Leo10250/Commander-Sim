@@ -20,10 +20,16 @@ export function fieldRole(k: Kind): FieldRole {
 
 // A banner marching to the commander or a rally flag is already in the
 // field. A homeward column belongs to its town even before it gets there.
-export function fieldForce(f: Frame): number[] {
+export function fieldForce(f: Frame, includeRaid=false): number[] {
   if (!f.basin) return []
   const journey = f.basin.journey, banners = journey?.banners
   const excluded = new Set(banners?.homeSlots ?? banners?.detached)
+  // Follow, Hold and Charge apply to the main front. Direct selection
+  // of the captain's own squad can still replace the standing order.
+  const rival=journey?.conquest?.rival,raid=rival?.raid??rival?.stagedRaid
+  if(!includeRaid)for(const order of [raid,...rival?.initiative?.active.filter(r=>!r.side)??[]])
+    if(order&&f.basin.teams[0].squads[order.group-1]?.ordered===order.ordered)
+      for(const {slot} of order.ranks)if(f.armies[0][slot]?.group===order.group)excluded.add(slot)
   // The wire's busy bit also covers a stun or a strike in progress. A
   // soldier can finish either while accepting the next order.
   const unavailable = journey?.unavailable

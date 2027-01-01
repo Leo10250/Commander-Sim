@@ -1,4 +1,6 @@
 import type {Decree} from '../game/charters'
+import type { BannerOrder } from '../game/bannerRules'
+import { onRoad } from '../game/ironConvoy'
 import {wealthBook,wealthMap} from './wealthBook'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
@@ -22,13 +24,22 @@ import { kinRecord, kinTrail } from './kinBook'
 import { royalSeal, storyBook, storySeal, storyTitle, unreadStory } from './kingdomStories'
 import {watchBook,watchSeal} from './patrolBook'
 import {roadHistory} from './roadReports'
+import { raidMarks, vigilObjective } from './roadVigilArt'
+import { convoyPin, convoyRoute } from './convoyArt'
+import { convoyId } from './convoyIntel'
+import { rivalBook } from './rivalBook'
+import { raidOrder } from './raidOrders'
+import { rivalId } from './rivalIntel'
+import { rivalBadge } from './rivalArt'
 import './paths.css'
+import './rivalBook.css'
 
-const colors={front:'#ff9977',deed:'#ffd58c',supply:'#ffe382',escort:'#76ebe4',rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
-const symbols={front:2,deed:3,supply:9,escort:9,rumor:9,dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
+const colors={rival:'#ffad83',front:'#ff9977',deed:'#ffd58c',supply:'#ffe382',escort:'#76ebe4',rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
+const symbols={rival:8,front:2,deed:3,supply:9,escort:9,rumor:9,dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
 const tabs=()=>[
   ['trails','trails','T',say('Trails','线索')],
   ['history','history','Y',say('History','历程')],
+  ['rival','rival','R',say('Rival','敌情')],
   ['wealth','wealth','W',say('Trade','商路')],
   ['army','army','A',say('Workshops','工坊')],
   ['gods','gods','O',say('Gods','诸神')],
@@ -83,6 +94,7 @@ export class Paths {
   private book:HTMLElement
   private trigger:HTMLButtonElement
   private list:Tale[]=[]
+  private rivals:Tale[]=[]
   private tracker=new TrailTracker()
   private escortAbove=false
   private get chosen(){return this.list.findIndex(t=>t.kind===this.tracked?.kind&&(t.kind!=='front'||t.target===this.tracked.target))}
@@ -109,7 +121,8 @@ export class Paths {
     Object.assign(this.tracker,tracker)
     Object.assign(this,progress)
   }
-  constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
+  constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void,
+    private mobilize:(order:BannerOrder)=>void) {
     host.insertAdjacentHTML('beforeend',`
       <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
@@ -136,6 +149,12 @@ export class Paths {
       if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
+      else if(btn?.dataset.raid){
+        // Field orders must reach the worker before the journal unpauses.
+        this.mobilize(raidOrder(btn))
+        this.close()
+      }
+      else if(btn?.hasAttribute('data-rival-track'))this.choose(Number(btn.dataset.rivalTrack))
       else if(btn?.dataset.kin)this.showKin(btn.dataset.kin)
       else if(btn?.id==='army-track')this.choose(this.list.findIndex(t=>t.kind==='army'))
       else if(btn?.dataset.god)this.showGod(btn.dataset.god)
@@ -216,7 +235,7 @@ export class Paths {
     const history=this.f.basin!.journey!.history
     this.cover=(unreadStory(history,this.readAt)??history?.chapters?.[0])?.id
     this.fill()
-    this.page()
+    this.page(this.f.basin!.journey!.conquest?.rival?.trial||this.tracked?.kind==='rival'?'rival':'trails')
     this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
     this.readAt=this.f.tick
     this.read=this.f.basin!.journey!.discoveries.length
@@ -228,12 +247,14 @@ export class Paths {
     if(!this.open)return
     this.open=false
     this.browsing=undefined
+    this.record=undefined
     this.hud.classList.remove('reading')
     this.book.hidden=true
     this.pause(false)
   }
   // Browsing a shrine or workshop previews the route before it's pinned.
   private get pages(){
+    if(this.record==='rival')return this.rivals
     const preview=this.browsing
     if(!preview)return this.list
     return this.list.map(t=>t.kind===preview.kind?preview:t)
@@ -271,7 +292,7 @@ export class Paths {
     const fleet=this.list.findIndex(t=>t.kind==='harvest')
     const temples=this.list.some(t=>t.kind==='gods')
     const crafts=this.list.some(t=>t.kind==='army')
-    const available:Record<Page,boolean>={trails:true,history:!!j.opening,wealth:!!j.wealth,
+    const available:Record<Page,boolean>={trails:true,history:!!j.opening,rival:!!j.conquest?.rival,wealth:!!j.wealth,
       legion:!!l,walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
     if(!available[to])return
     this.browsing=undefined
@@ -286,6 +307,13 @@ export class Paths {
     this.book.classList.toggle('company-page',!!this.record)
     if(this.record==='history'){
       page.innerHTML=roadHistory(f)
+    }else if(this.record==='rival'){
+      this.rivals=rivalBook(page,f,this.pinned)
+      for(const btn of page.querySelectorAll<HTMLButtonElement>('[data-rival-track]')){
+        const row=btn.closest<HTMLElement>('.raid-load')??btn
+        row.onpointerenter=()=>this.preview(Number(btn.dataset.rivalTrack))
+        row.onpointerleave=()=>this.preview(-1)
+      }
     }else if(this.record==='wealth'){
       wealthBook(page,f)
     }else if(this.record==='army'){
@@ -318,6 +346,20 @@ export class Paths {
     if(tab)return this.page(tab[0])
     if(key==='Escape'&&this.record)return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
+    if(this.record==='rival'){
+      if(/^(Digit|Numpad)[123]$/.test(key)){
+        this.book.querySelector<HTMLButtonElement>(`[data-raid][aria-keyshortcuts="${key.slice(-1)}"]`)?.click()
+        return
+      }
+      if(key==='Enter'||key==='KeyF')return this.choose(this.active)
+      if((key==='ArrowDown'||key==='ArrowUp'||key==='Tab')&&this.rivals.length){
+        const n=this.rivals.length
+        this.preview((this.active+(key==='ArrowUp'?-1:1)+n)%n)
+        const target=this.book.querySelector(`[data-rival-track="${this.active}"]`)
+        if(target)(target.closest('.raid-load')??target).scrollIntoView({block:'nearest'})
+        return
+      }
+    }
     if(this.record==='gods'||this.record==='army'){
       if(key==='ArrowLeft'||key==='ArrowRight'){
         const tabs=[...this.book.querySelectorAll<HTMLButtonElement>('[data-god],[data-kin]')]
@@ -337,7 +379,7 @@ export class Paths {
     }
     if(/^(Digit|Numpad)[1-9]$/.test(key)){
       const i=Number(key.slice(-1))-1
-      if(!this.record||this.list[i]?.kind===this.record)return this.choose(i)
+      if(!this.record||this.record!=='rival'&&this.list[i]?.kind===this.record)return this.choose(i)
     }
     if(this.record){
       const page=this.book.querySelector<HTMLElement>('.legion-record')!
@@ -389,6 +431,7 @@ export class Paths {
   }
   private get active() {
     if(this.hover>=0)return this.hover
+    if(this.record==='rival')return Math.max(0,this.rivals.findIndex(p=>this.tracker.selected(p)))
     if(this.record&&this.record!=='legion'&&this.record!=='history')return this.list.findIndex(t=>t.kind===this.record)
     if(this.chosen>=0)return this.chosen
     return this.list[0]?.place?0:-1
@@ -401,6 +444,23 @@ export class Paths {
     el.style.color=path?colors[path.kind]:''
     el.textContent=path?[path.mark,path.hint||path.status].filter(Boolean).join('   ·   '):say('Your travels','旅途足迹')
     if(this.record==='wealth')el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
+    if(this.record==='rival'){
+      const raid=this.f!.basin!.journey!.conquest?.rival?.raid
+      if(!path)el.textContent=say('No known enemy suppliers','暂无已知敌军补给地')
+      if(path?.target?.startsWith('rival/convoy/'))el.textContent=raid?say(
+        `Gold · ${raid.name}   /   Red · Convoy   /   Blue · You`,`金色 · ${raid.name}   /   红色 · 车队   /   蓝色 · 你`):say(
+        'Gold · Your route to the wagon     /     Red · Convoy route','金色 · 你的拦截路线     /     红色 · 车队路线')
+      for(const btn of this.book.querySelectorAll<HTMLElement>('[data-rival-track]'))
+        btn.classList.toggle('preview',Number(btn.dataset.rivalTrack)===this.active)
+      const loads=this.book.querySelectorAll<HTMLElement>('.raid-load')
+      for(const load of loads){
+        const active=loads.length===1||!!load.querySelector('.preview')
+        for(const order of load.querySelectorAll<HTMLButtonElement>('[data-raid]')){
+          if(active&&!order.disabled)order.setAttribute('aria-keyshortcuts',order.dataset.raid==='standing'?'1':'2')
+          else order.removeAttribute('aria-keyshortcuts')
+        }
+      }
+    }
     for (const btn of this.book.querySelectorAll<HTMLElement>('[data-route]'))
       btn.classList.toggle('preview',Number(btn.dataset.route)===this.active)
     this.painted=false
@@ -467,6 +527,12 @@ export class Paths {
       this.painted=true
       return
     }
+    const pages=this.pages
+    const carts=j.conquest?.rival?.convoys?.filter(c=>c.known&&onRoad(c)&&pages.some(p=>p.target===convoyId(c)))??[]
+    // The intercepted manifest identifies the wagon and its route. Keep
+    // the ordinary fog on the road, the towns and their defenders.
+    const project=(p:Vec)=>({x:x(p),y:y(p)})
+    for(const c of carts)convoyRoute(g,c,project,v.teams[0].sightedAt!==undefined)
     for(const p of v.frontier!.towns)if(visibility(f,0,p)){
       g.fillStyle='#101b2c';g.fillRect(x(p)-6,y(p)-6,12,12)
       g.fillStyle=townColor(p);g.fillRect(x(p)-4,y(p)-4,8,8)
@@ -481,19 +547,22 @@ export class Paths {
       g.fillRect(px-1,py-7,2,14)
     }
     // Reserve room for the other markers before labeling a close chase.
-    const pages=this.pages
     const pins=pages.flatMap(path=>path.place?[{x:x(path.place),y:y(path.place)}]:[])
     pins.push({x:x(hero),y:y(hero)})
+    const raid=this.record==='rival'?j.conquest?.rival?.raid:undefined
+    if(raid)pins.push(project(raid.point),project(raid.target))
     const active=this.active
     const dest=pages[active]?.place
+    const chase=carts.find(c=>convoyId(c)===pages[active]?.target)
     if(dest) {
       const via=road(hero,dest,v.freeze,v.journey?.walking?.breaches)
+      const ink=chase?(raid?'#87e4ff':'#fff6be'):colors[pages[active].kind]
       g.beginPath()
       g.moveTo(x(hero),y(hero))
       for(const p of via.slice(1))g.lineTo(x(p),y(p))
       g.lineJoin='round';g.lineWidth=6;g.strokeStyle='#081225cc';g.stroke()
-      g.setLineDash([7,5]);g.lineWidth=3;g.strokeStyle=colors[pages[active].kind];g.stroke();g.setLineDash([])
-      g.fillStyle=colors[pages[active].kind]
+      g.setLineDash([7,5]);g.lineWidth=3;g.strokeStyle=ink;g.stroke();g.setLineDash([])
+      g.fillStyle=ink
       for(const p of via.slice(1,-1))g.fillRect(x(p)-3,y(p)-3,6,6)
     }
     const used:Vec[]=[]
@@ -512,6 +581,8 @@ export class Paths {
     }
     const r=j.regalia
     if(dest)caption(dest,pages[active].mark,colors[pages[active].kind])
+    if(raid)caption(raid.point,raid.name,'#ffe08a')
+    if(chase&&chase.to<0&&v.teams[0].sightedAt!==undefined)caption(chase.path.at(-1)!,say('Rival camp','敌方主营'),colors.rival)
     const watch=j.posting?.watch
     if(watch&&visibility(f,0,watch)){
       const px=x(watch),py=y(watch),color=watch.ended===undefined?'#8cffe0':'#e7bc95'
@@ -538,6 +609,7 @@ export class Paths {
     const entries=[...pages.entries()].sort(([a],[b])=>Number(a===active)-Number(b===active))
     for(const [i,{place:p,mark,kind}] of entries)if(p) {
       const ink=colors[kind],px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
+      const cart=carts.find(c=>convoyId(c)===pages[i].target)
       g.save()
       g.translate(px,py)
       if(i===active){
@@ -545,16 +617,23 @@ export class Paths {
         g.beginPath();g.arc(0,0,26,0,Math.PI*2);g.stroke()
       } else if(dest)g.globalAlpha=.78
       g.fillStyle='#0a1428';g.strokeStyle=ink;g.lineWidth=2
-      g.beginPath();g.arc(0,0,21,0,Math.PI*2);g.fill();g.stroke()
-      g.scale(1.25,1.25);g.translate(-12,-12)
-      for(const {path,c} of this.ink[symbols[kind]]){g.fillStyle=c;g.fill(path)}
+      g.beginPath();g.arc(0,0,cart?16:21,0,Math.PI*2);g.fill();g.stroke()
+      g.scale(1.25,1.25)
+      const source=kind==='rival'&&j.conquest?.rival?.sources.find(s=>s.known&&rivalId(s)===pages[i].target)
+      if(cart)convoyPin(g,cart,()=>({x:0,y:0}))
+      else if(source)rivalBadge(g,source)
+      else{
+        g.translate(-12,-12)
+        for(const {path,c} of this.ink[symbols[kind]]){g.fillStyle=c;g.fill(path)}
+      }
       g.restore()
       if(i!==active)caption(p,mark,ink)
     }
     const banner=j.standard
     const site=banner && (banner.fallen??f.armies[0][banner.captain])
     const onTrail=banner&&site&&this.list.some(t=>t.kind==='harvest'&&t.place&&dist2(t.place,site)<30**2)
-    if(banner && site && !onTrail){
+    if(raid)raidMarks(g,raid,w,h)
+    else if(banner && site && !onTrail){
       const px=x(site),py=y(site)
       const c=banner.fallen?'#ff9d7e':'#ffdf75'
       g.fillStyle='#14223c';g.fillRect(px-2,py-27,5,26);g.fillRect(px,py-27,21,16)
@@ -602,12 +681,21 @@ export class Paths {
     if(f.basin?.gauntlet)return
     const trail=this.tracked, h=f.heroes[0]
     if(!trail?.place || !h.hp || this.open)return
+    // Keep a chosen detour. The automatic enemy-camp arrow would point
+    // away from the very road the captain is asking us to defend.
+    if(trail.target==='conquest'&&!this.tracker.pinned&&(vigilObjective(f)||f.basin?.journey?.conquest?.rival?.trial))return
     const basin=f.basin!,ink=colors[trail.kind]
     const cart=trail.kind==='escort' ? basin.journey?.wealth?.princes.merchants.find(m=>trail.target==='merchant/'+m.id) : undefined
     const cue=cart?.contract===undefined?undefined:escortCue(cart,basin.creatures)
     // Use the same interpolated position as the badge at the edge of view.
     const p=cue?.target??cart??trail.place
     const via=road(h,p,basin.freeze,basin.journey?.walking?.breaches), step=via[1]
+    // Once the wagon is in view its own pennant, escort count and
+    // capture ring take over from the off-screen arrow.
+    if(trail.target?.startsWith('rival/convoy/')&&step===p&&z>=.46&&visibility(f,0,p)===2){
+      const at=screen(p)
+      if(at.x>50&&at.x<innerWidth-50&&at.y>80*z&&at.y<innerHeight-85)return
+    }
     if(trail.kind==='escort'){
       if(!cart)return
       const q=screen(p),pt=screen(h)

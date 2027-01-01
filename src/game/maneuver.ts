@@ -7,6 +7,8 @@ import { hornInterval } from './skillRules'
 import { attend,guardPulse,prey,contactPower,followThrough } from './specialists'
 import { majorIntent } from './majors'
 import { rotationGoal } from './rotation'
+import { marshalStation } from './marshal'
+import { rivalStation } from './initiativeTypes'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Formation } from './formation'
@@ -190,7 +192,15 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   // hidden camp coordinates are used to steer a search party.
   const ford=b.kingsford
   const nearby = !ford && g.growth && charging && hero.hp > 0 ? breachTarget(b,s,hero) : undefined
-  const invasion=s?b.journey?.conquest?.invasion:undefined
+  const war=b.journey?.conquest
+  const invasion=s?war?.invasion:undefined
+  const marshal=war?.rival?.marshal
+  const approaching=marshal?.hits&&(war?.invasion?.stage==='march'||war?.invasion?.stage==='battle')
+  // A countercharge meets the visible attacking ranks first. Otherwise
+  // Charge fans out toward the distant capital and misses the column.
+  const intercept=!s&&approaching&&charging&&!nearby&&b.units(1)
+    .filter(u=>u.hp&&u.group===3&&dist2(u,hero)<980**2&&b.survey[0].live(u))
+    .sort((a,c)=>dist2(a,hero)-dist2(c,hero))[0]
   const screen=invasion?.stage==='battle'&&g.tick-invasion.since<60*18&&
     b.units(s).some(v=>v.hp&&v.group===3&&TYPES[v.kind].attack==='ram')
   const assaults = (!s||invasion) && g.soloGrowth && b.journey?.opening && !ford ?
@@ -211,7 +221,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   }
   const fronts:(Infantry|undefined)[]=[]
   for(const v of b.units(s)){
-    if(!v.hp || v.duty || v.guard || b.journey?.banners?.target(v) || TYPES[v.kind].job!=='line')continue
+    if(!v.hp || v.duty || v.guard || (s?rivalStation(b,v):b.journey?.banners?.target(v)) || TYPES[v.kind].job!=='line')continue
     const prev=fronts[v.group]
     if(!prev||dist2(v,objective)<dist2(prev,objective))fronts[v.group]=v
   }
@@ -239,17 +249,18 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const support = spec.job === 'support' || spec.attack === 'heal'
     const segment = u.group ? team.squads[u.group-1] : null
     const home = u.guard && !u.duty ? CAMPS[s] : null
-    const post=b.journey?.banners?.target(u)
+    const post=s?rivalStation(b,u):b.journey?.banners?.target(u)
     const attacking=push || !!tactics?.charges(u)
     const follow=hero.order==='follow' && !attacking
     const pin = !post && !u.guard && !segment && isSupport(k) ? team.pin : null
     const relief=ford?.relief(u)
-    const focus = u.duty ?? segment ?? home ?? post ?? pin
+    const stationOrder=s&&marshal?marshalStation(marshal,u,g.tick):undefined
+    const focus = u.duty ?? stationOrder ?? segment ?? home ?? post ?? pin
     const advance =
       (!focus && (attacking||nearCamp||!!relief)) ||
       !!(segment && segment.mission==='attack' && dist2(segment, camp) < SIEGE_RADIUS ** 2)
     const original = hero.post ?? hero
-    const campaign = segment || (!focus && attacking) ? assaults?.[u.group] : undefined
+    const campaign = !stationOrder&&(segment || (!focus && attacking)) ? assaults?.[u.group] : undefined
     const entryPlan = campaign?.entry
     const outside = entryPlan && !spec.air && !inside(entryPlan.ring,u)
     // Don't send a hundred foot soldiers into the same tower volley.
@@ -298,6 +309,9 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
           tx = entry.x
           ty = entry.y
         }
+      } else if (advance && intercept && dist2(u,intercept)<800**2) {
+        tx=intercept.x
+        ty=intercept.y
       } else if (advance) {
         const d = Math.abs(u.x - objective.x)
         const widening = clamp((d - 140) / 560, 0, 1)
@@ -327,14 +341,17 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       const post = guardPost(u, alarm)
       tx = post.x
       ty = post.y
-    } else if (!u.duty && !post && !outside) {
+    } else if (!u.duty && !post && !outside && !stationOrder) {
       const a = u.slot * 2.4,
         r = pin ? Math.sqrt(u.slot % 38) * 14 : 18 + (u.slot % 4) * 14
       tx += dir * Math.cos(a) * r
       ty += Math.sin(a) * r
     }
     const closeToLine = dist2(u, active) < (home ? HOME_RADIUS : post ? 190 : focus ? 112 : group.radius + 24) ** 2
-    const recall = segment?.mission==='return' || (!advance && !closeToLine) || !!u.duty
+    // A guard dispatch normally pushes past incidental enemies en route.
+    // Vaska's line has orders to fight through the opposing army.
+    const engage=s&&approaching&&u.group===3&&!outside&&!waiting
+    const recall = segment?.mission==='return' || (!advance && !closeToLine && !engage) || !!u.duty
     let mark: Target | undefined
     // Spend the wide search only when a ranged unit is about to shoot. A
     // pinned crew remains on its own anchor even as the main army charges.
@@ -347,7 +364,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       // just before attacking, and react immediately to a changed order.
       const cached = marks.get(u)
       if ((cached && u.wait <= 0) || (g.tick / 2 + u.slot) % 3 === 0 || hero.orderTick + 2 >= g.tick) {
-        mark = select(b, u, active, advance || !!outside, home ? HOME_RADIUS : post ? 255 : focus ? 125 : hold, recall, assault, campaign?.site)
+        mark = select(b, u, active, advance || !!outside || !!engage, home ? HOME_RADIUS : post ? 255 : focus ? 125 : hold, recall, assault, campaign?.site)
         if (mark) marks.set(u, mark)
         else marks.delete(u)
       } else if (cached?.hp) mark = cached
@@ -380,7 +397,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
         (spec.attack === 'shell' || !b.blocked(u, camp, s))
     if (mark && !close && !pin && !u.duty && intent?.fire!==false) {
       const may =
-        advance || mark===assault || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
+        advance || (engage&&(!stationOrder||dist2(mark,stationOrder)<105**2)) ||
+        mark===assault || !!(segment&&segment.mission!=='return'&&segment.post>=0&&mark===b.buildings[segment.post]) ||
         (segment && dist2(mark, segment) < 132 ** 2) ||
         (!segment && !recall && (home ? dist2(mark, home) <= HOME_RADIUS ** 2 : post ? dist2(mark,post)<255**2 : group.canPursue(mark, follow)))
       if (may && segment?.mission!=='return') {
@@ -449,7 +467,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     // Recon travels fast on clear ground. Incoming hits break the sprint
     // long enough for pursuers and a second volley to matter.
     const clear = u.struckAt === undefined || g.tick - u.struckAt > 120
-    const march = relief ? 1.55 : segment?.scout ? 2.55 : (segment?.banner || post) && !closeToLine ? 2.1 : 1
+    const march = relief ? 1.55 : segment?.scout ? 2.55 :
+      (segment?.banner || segment?.convoy!==undefined&&!mark || post) && !closeToLine ? 2.1 : 1
     // Keep horse, foot and siege engines together on the long march.
     // Contact frees each soldier to fight at their usual speed.
     const column=invasion&&u.group===3&&clear&&!mark&&!closeToLine

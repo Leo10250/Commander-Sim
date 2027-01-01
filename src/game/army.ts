@@ -211,6 +211,11 @@ export class Army {
   hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
     const post = world.heroes[victim.side].post
     const party = victim.group ? world.basin?.teams[victim.side].squads[victim.group-1] : null
+    const marshal=victim.side===1&&victim.group===3?world.basin?.journey?.conquest?.rival?.marshal:undefined
+    // Pikes planted on Vaska's line get the same brace as Hold. Luring
+    // them out of formation or chasing off the marshal removes the brace.
+    const pikes=marshal?.plan==='brace'&&marshal.line&&victim.kind==='pike'&&
+      dist2(victim,marshal.line.anchor)<135**2
     const braced = victim.guard
       ? dist2(victim, CAMPS[victim.side]) <= HOME_RADIUS ** 2
       : party
@@ -218,7 +223,7 @@ export class Army {
         : post && dist2(victim, post) <= (world.basin?.game.growth
             ? guardRadius(world.basin.formationSize(victim.side))
             : this.formations[victim.side].radius) ** 2
-    const hit = braced ? damage * BRACE : damage
+    const hit = braced || pikes ? damage * BRACE : damage
     const remaining = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
     if (!remaining && world.basin?.journey?.relics.rebirth(victim)) return
     victim.hp = remaining

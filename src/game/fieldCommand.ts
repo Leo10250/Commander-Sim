@@ -107,13 +107,13 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   // selection across their town must not silently interrupt their work.
   const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t) &&
     (!temporary||(!u.duty&&!u.captive&&!u.recovering)) &&
-    (s || goal.mission === 'return' || !b.journey?.banners?.captainHome(u)))
+    (s || goal.mission === 'return' || t.squads[u.group-1]?.captain===u.slot || !b.journey?.banners?.captainHome(u)))
   if (!chosen.length) return 'empty' as const
 
   // Reuse a banner at this destination, or the first whole company in
   // the selection. Splitting off a few troops needs an unused banner.
   const sources = new Set(chosen.map(u => u.group).filter(Boolean))
-  const matching = t.squads.findIndex(q => q?.banner && q.reliefTown===reliefTown && q.searching===goal.searching &&
+  const matching = t.squads.findIndex(q => q?.banner && q.captain===undefined && q.reliefTown===reliefTown && q.searching===goal.searching &&
     q.reclaimTown===goal.reclaimTown && q.mission===goal.mission && q.site === goal.site && q.post === goal.post &&
     dist2(q, goal) < 36 ** 2)
   let id = 0

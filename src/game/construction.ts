@@ -1,4 +1,5 @@
 import { staffHomeGuard } from './homeGuard'
+import { rivalStation } from './initiativeTypes'
 import { hasAlarm } from './kingdom'
 import { WorkQueue } from './maintenance'
 import { SiteSafety } from './siteSafety'
@@ -275,7 +276,7 @@ export class Construction {
       t = b.teams[s]
     // A sentry can lend a hand at home. During an alarm it must be free
     // to intercept, and a stalled job mustn't recall a distant expedition.
-    if (b.companion(u) || (u.guard && !home)) return false
+    if (b.companion(u) || (u.guard && !home) || rivalStation(b,u)) return false
     if (home && hasAlarm(t, b.game.tick) &&
         (u.guard || automatic || dist2(u, CAMPS[s]) > 630 ** 2)) return false
     return (

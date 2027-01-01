@@ -16,6 +16,7 @@ export type Invasion={
   since:number
 }
 export type ConquestView={
+  rival?:import('./rivalEconomy').RivalView
   search?:Vec
   invasion?:InvasionReport
   fronts:Invasion[]
@@ -161,9 +162,13 @@ export class Conquest {
     }
     const raid=b.practice.empire?.report.raid
     const rivals=[g.heroes[1],...b.units(1)].filter(u=>u.hp&&seen.live(u))
+    const column=j.pass?.vigil?.raid
+    const raiders=column&&b.teams[1].squads[column.group-1]?.ordered===column.ordered?column.group:undefined
     for(const id of [homeCamp,...j.pledged]){
       const t=this.towns[id],p=t??CAMPS[0]
-      const close=rivals.some(u=>dist2(u,p)<445**2)
+      // A column bound for the road can skirt several towns. Only report
+      // a second fight if it enters the town's actual danger radius.
+      const close=rivals.some(u=>dist2(u,p)<(t&&raiders&&'group' in u&&u.group===raiders?225:445)**2)
       const heading=raid && raid.count>0 && ['muster','march','battle'].includes(raid.stage) &&
         (id===homeCamp?raid.target===-1:t.site>=0&&raid.target===t.site)
       if(close||heading||(invading(invasion)&&invasion?.town===id))

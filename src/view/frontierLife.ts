@@ -1,6 +1,7 @@
 import { Container, Sprite, type Texture } from 'pixi.js'
 import { wagonPosition, type FrontierTown, type FrontierWagon, type Traveller } from '../game/frontier'
 import type { homeCart, MountainRoad } from '../game/mountainRoad'
+import { convoyPosition, onRoad, type IronConvoy } from '../game/ironConvoy'
 import { TILT, clamp, dist2, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { peopleAtlas, teamPose, wagonScale, type Job } from './frontierPeople'
@@ -11,6 +12,9 @@ import { drawDistrict, drawRelief } from './memoryArt'
 import { drawLocalWork } from './settlementArt'
 import { drawLetterSite } from './homecomingArt'
 import { drawTradeStall, mountainWagon } from './mountainTradeArt'
+import { vigilSite } from './roadVigilArt'
+import { rivalPost } from './rivalArt'
+import { convoyTravel, ironWagon } from './convoyArt'
 
 type Sheet = ReturnType<typeof peopleAtlas>
 type Adventure = ReturnType<typeof journeyAtlas>
@@ -151,22 +155,24 @@ function residents(t: FrontierTown, tick: number, px: number, py: number, z: num
   }
 }
 
-function caravan(w: FrontierWagon | MountainRoad, dir: number, travel: number, alpha: number, tick: number,
+function caravan(w: FrontierWagon | MountainRoad | IronConvoy, dir: number, travel: number, alpha: number, tick: number,
   x: number, y: number, z: number, quiet: boolean, a: Sheet, draw: Draw, art?: Adventure) {
   const dx = Math.cos(dir), dy = Math.sin(dir)
   const size = wagonScale
-  const { view, flip, stride, angle, hx: tx, hy: ty } = teamPose(dir, travel / size, !quiet && !w.stopped)
+  const moving = !quiet && ('state' in w ? w.state === 'moving' : !w.stopped)
+  const { view, flip, stride, angle, hx: tx, hy: ty } = teamPose(dir, travel / size, moving)
   const team = a.teams[view + 1]
   const scale = z * size
   const hx = tx * scale, hy = ty * scale
-  if (!quiet && !w.stopped && z > .48) for (let i = 0; i < 4; i++) {
+  if (moving && z > .48) for (let i = 0; i < 4; i++) {
     const u = ((tick + i * 9) % 36) / 36
     const spread = (i % 2 ? -1 : 1) * z * 8
     draw(a.dust, x - hx * u - spread * dy, y - hy * u + spread * dx - u * z * 7,
       z * (.8 + u), alpha * (1 - u) * .82)
   }
   draw(a.shaft, x + hx * .5, y + hy * .5 - 10 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
-  const bed = 'phase' in w ? mountainWagon(w, view, stride) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
+  const bed = 'state' in w ? ironWagon(view, stride) : 'phase' in w ? mountainWagon(w, view, stride) :
+    team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
   const cart = () => draw(bed, x, y, scale, alpha, flip)
   if (hy >= 0) cart()
   draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
@@ -283,6 +289,16 @@ export class FrontierLife extends Container {
     }
     const pass=journey?.pass
     const road=pass?.road
+    const vigil=pass?.vigil
+    if(vigil&&vigil.phase!=='offer'&&vigil.cleared===undefined){
+      const memorial=vigil.phase==='held'
+      const site=memorial?road?.stall:vigil
+      if(site){
+        const x=ox+(site.x+(memorial?75:0))*z,y=oy+(site.y*TILT-(memorial?0:28))*z
+        if(visible(x,y,115*z)&&visibility(f,me,site)===2)
+          this.draw(vigilSite(vigil,clock*.06,quiet),x,y,z*2)
+      }
+    }
     if(road?.deliveries){
       const x=ox+road.stall.x*z,y=oy+road.stall.y*TILT*z
       if(visible(x,y,100*z)&&visibility(f,me,road.stall)===2)
@@ -313,6 +329,21 @@ export class FrontierLife extends Container {
       const x = ox + t.x * z, y = oy + t.y * TILT * z
       if (visible(x, y, 310 * z) && visibility(f, me, t) === 2)
         residents(t, clock * .06, x, y, z, quiet, a, this.draw)
+    }
+    // The storehouse sits beside the east gate, clear of the capture ring.
+    // A report can mark a town on the chart but cannot light it in the field.
+    if(!me)for(const source of journey?.conquest?.rival?.sources??[]){
+      const town=world.towns[source.town]
+      if(!town||!source.known||!source.held||visibility(f,me,town)!==2)continue
+      const x=ox+(town.x+222)*z,y=oy+(town.y*TILT+8)*z
+      if(!visible(x,y,118*z))continue
+      this.draw(rivalPost(source),x,y,z*2)
+      if(!source.secure||!source.sent||source.at===undefined||quiet)continue
+      for(let i=0;i<8;i++){
+        const u=(clock*.06-source.at-i*5)/54
+        if(u<0||u>=1)continue
+        this.draw(a.spark,x+Math.sin(i*3.7)*(22+u*34)*z,y-(20+u*108)*z,z*1.5,1-u)
+      }
     }
     if (journey && art) {
       const age = f.tick - journey.foundedAt
@@ -360,6 +391,21 @@ export class FrontierLife extends Container {
       const x=ox+wagon.x*z,y=oy+wagon.y*TILT*z
       if(visible(x,y,94*z)&&visibility(f,me,wagon)===2)
         caravan(road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,this.draw)
+    }
+    if (!me) for (const cart of journey?.conquest?.rival?.convoys ?? []) {
+      const c = convoyPosition(cart, f.tick)
+      const x = ox + c.x * z, y = oy + c.y * TILT * z
+      if (!visible(x, y, 98 * z) || visibility(f, me, c) !== 2) continue
+      if (onRoad(c)) {
+        caravan(c, c.dir, convoyTravel(c), 1, clock * .06, x, y, z, quiet || f.tick < c.depart, a, this.draw)
+      } else if (!quiet && c.state === 'captured' && f.tick - c.at < 84) {
+        for (let i = 0; i < 12; i++) {
+          const u = (clock * .06 - c.at - i * 2) / 60
+          if (u < 0 || u >= 1) continue
+          this.draw(a.spark, x + (i % 2 ? 1 : -1) * (24 + i * 7) * u * z,
+            y - (25 + Math.sin(Math.PI * u) * (44 + i % 4 * 12)) * z, z * 1.6, 1 - u)
+        }
+      }
     }
     const cart=memory?.cart
     if(cart&&visibility(f,me,cart)===2){

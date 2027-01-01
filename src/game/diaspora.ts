@@ -508,7 +508,8 @@ export class Diaspora {
       // Until the crown can levy specialists the player hires them in
       // person. A workshop changing craft mustn't grant a new free pair.
       const hiring=t.owner===0 && j.opening && !j.founded
-      if(!hiring && stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
+      if(!hiring && !(t.owner===1 && this.b.journey?.conquest?.rival) &&
+        stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
     }else if(t.site>=0&&t.owner===-1&&!t.orcs&&!q.made){
       this.patrol(q,t)
     }else if(t.owner===-1 && (t.orcs||t.culture==='raider') && q.made<3 &&

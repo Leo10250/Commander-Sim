@@ -14,7 +14,11 @@ import { distance, road } from './trails'
 import './realm.css'
 import { tuskerReport, visibility } from '../game/vision'
 import { mapFog } from './mapFog'
+import { vigilMarks } from './roadVigilArt'
+import { rivalCaption } from './rivalArt'
+import { sourceGoods } from './rivalIntel'
 import { citadelLayout, townLabelX } from './citadelLayout'
+import { fieldLabels, labelFits, originalMasks } from './fieldLabels'
 import { wildPlaces } from '../game/wilderness'
 import { availableRecruits, wildRewardText } from './wildGuide'
 
@@ -47,6 +51,9 @@ const markup=()=>`
   </section>
 </div>`
 
+const supplier=(f:Frame,town:FrontierTown)=>
+  f.basin?.journey?.conquest?.rival?.sources.find(s=>s.known&&s.town===town.id)
+
 function headline(f:Frame,town:FrontierTown,ceremony=false) {
   const {tick}=f, v=f.basin!, {changed,built,enlisted,arrived}=town
   const home=town.owner===0
@@ -60,6 +67,11 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   if(pack)return say('Orc siege','兽人围攻')+'  ·  '+pack.count+say(' raiders',' 名战士')+(pack.progress?'  ·  '+Math.round(pack.progress*100)+'%':'')
   if(town.orcs && progress<=0)return town.culture==='orc'?say('Orc stronghold · Trains warbands','兽人据点 · 招募战团'):say('Occupied by the orcs','被兽人占领')
   if(progress>0)return say('Taking the square','争夺广场')+'  '+Math.floor(100*progress)+'%'
+  const source=supplier(f,town)
+  if(source?.held&&source.sent&&source.at!==undefined&&tick-source.at<260){
+    const armored=source.armored?say(` · ${source.armored} armored`,` · 重甲兵 ${source.armored} 人`):''
+    return say(`${source.sent} marched out`,`${source.sent} 人出征`)+armored
+  }
   if(town.danger && tick-changed>120){
     const fleeing=v.frontier!.wagons.find(w=>w.kind==='refugees' && w.from===town.id)
     return fleeing ? say('Families fleeing to ','居民逃往')+townName(v.frontier!.towns[fleeing.to]) :
@@ -266,7 +278,9 @@ export class Realm {
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
     const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
       availableRecruits(f,wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
-    this.set('.town-gift',join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
+    const source=supplier(f,q)
+    this.set('.town-gift',source?.held?join(say('Rival draft','敌军征兵'),sourceGoods(source,!!f.basin?.journey?.conquest?.rival?.convoys)):
+      join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
     const heart=f.basin!.journey?.heart
     const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
       const craft=a.lantern?say('Lantern Wolves','提灯狼骑'):
@@ -349,6 +363,7 @@ export class Realm {
       g.fillStyle=c
       g.fillRect(x(p)-r,y(p)-r,r*2,r*2)
     }
+    vigilMarks(g,f,w,h)
     const h0=f.heroes[0]
     g.fillStyle='#fff'
     g.beginPath();g.arc(x(h0),y(h0),6,0,Math.PI*2);g.fill()
@@ -377,6 +392,9 @@ export class Realm {
     const giant=f.basin.journey?.walking
     const city=giant?.hp&&visibility(f,0,giant)===2?
       citadelLayout(ox+giant.x*z,oy+giant.y*TILT*z,z,ox+f.heroes[0].x*z,innerWidth,innerHeight):undefined
+    const used=fieldLabels(g)??[],original=originalMasks(g)
+    if(city)used.push({left:city.cx-city.width/2,right:city.cx+city.width/2,
+      top:city.cy-city.height/2,bottom:city.cy+city.height/2})
     for(const town of f.basin.frontier.towns) {
       if(!visibility(f,0,town))continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
@@ -400,19 +418,35 @@ export class Realm {
           // Avoid "Redwake · Citadel / Occupied by the orcs" on top of
           // an allied giant. Identify the settlement and flag explicitly.
           const near=city&&Math.abs(x-city.x)<city.radius+180&&Math.abs(y-city.y)<310*z
-          const name=townName(town)+' · '+(council?say('Coronation site','加冕地点'):
+          const source=supplier(f,town)
+          const supply=source&&(source.held||town.changed&&f.tick-town.changed<480)
+          const name=townName(town)+' · '+(supply?rivalCaption(source,false,!!j?.conquest?.rival?.convoys):council?say('Coronation site','加冕地点'):
             near?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
           const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
-          let tx=x
-          if(city){
-            g.save()
-            g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
-            const half=Math.ceil(Math.max(g.measureText(name).width,z>.8?g.measureText(news).width:0)/2)+10
-            g.restore()
-            tx=townLabelX(city,x,h,half,innerWidth)
+          g.save()
+          g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
+          const title=Math.ceil(g.measureText(name).width/2)+10
+          const sub=news&&z>.8?Math.ceil(g.measureText(news).width/2)+10:0
+          g.restore()
+          // Keep the name anchored to the roof. If only the second line
+          // is crowded, skip routine details. Give a warning both lines.
+          const urgent=town.danger||progress>0||supply||council||town.changed&&f.tick-town.changed<170
+          const half=Math.max(title,sub)
+          let spot:Vec|undefined,detail=false
+          if(original){
+            spot={x:city?townLabelX(city,x,h,half,innerWidth):x,y:h}
+            detail=!!sub
+          }else for(const ty of urgent?[h,h-62]:[h]){
+            const tx=clamp(city?townLabelX(city,x,ty,half,innerWidth):x,half+6,innerWidth-half-6)
+            if(ty<14||!labelFits(used,{left:tx-title,right:tx+title,top:ty-14,bottom:ty+14}))continue
+            detail=!!sub&&labelFits(used,{left:tx-sub,right:tx+sub,top:ty+14,bottom:ty+42})
+            if(!spot||detail)spot={x:tx,y:ty}
+            if(!sub||detail)break
           }
-          label(g,{x:tx,y:h},name,council?'#ffde71':townColor(town))
-          if(news&&z>.8)label(g,{x:tx,y:h+28},news,'#f0e7cf')
+          if(spot){
+            label(g,spot,name,source?.held?'#ff9d83':council?'#ffde71':townColor(town))
+            if(detail)label(g,{x:spot.x,y:spot.y+28},news,'#f0e7cf')
+          }
         }
       }
       if(!reduced && town.wild<0 && town.changed && f.tick-town.changed<129) {

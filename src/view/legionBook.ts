@@ -1,10 +1,12 @@
-import type { Drill, LegionView } from '../game/legion'
+import type { Deed, Drill, LegionView } from '../game/legion'
 import { dist2, type Frame } from '../game/model'
 import { say } from './insight'
 import { townName } from './frontierText'
 import { sprite } from './basinArt'
 import { canvas, oval, rect, random } from './art'
 import { crest, standard } from './legionArt'
+import { initiativeNotice } from './initiativeText'
+import { roadFeed } from './roadReports'
 
 const drills=()=>({
   iron:[say('Iron Hedge','铁枪林'),say('Braced pikes sweep through charging ranks.','枪兵在盾后横扫，截断敌人的冲锋。')],
@@ -82,13 +84,14 @@ function companyScene(f:Frame,l:LegionView){
 const icon=(d:Drill)=>'<svg viewBox="0 0 13 11" shape-rendering="crispEdges" aria-hidden="true">'+
   crest[d].map((row,y)=>row.split('').map((c,x)=>c==='.'?'':'<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+(c==='w'?'#fff8ce':c==='y'?'currentColor':'#ffbe4e')+'"/>').join('')).join('')+'</svg>'
 
-export function chronicle(f:Frame,l:LegionView){
-  const towns=f.basin!.frontier!.towns
-  const deeds={
+export const bannerDeed=(cause:Deed)=>({
     impale:say('broke a charge','击退冲锋'),block:say('caught the blows on a shield','举盾迎击'),
     rush:say('led the countercharge','率部反冲锋'),sky:say('struck a diving dragon','击中俯冲的飞龙'),
     giant:say('stood against a giant','迎战巨兽'),rescue:say('carried a soldier to safety','从战场救回伤兵')
-  }
+})[cause]
+
+export function chronicle(f:Frame,l:LegionView){
+  const towns=f.basin!.frontier!.towns
   const lore=drills()
   const master=l.fallen?l.name+say(' fell',' 阵亡'):say('Captain ','队长 ')+l.name
   const hand=l.fallen?say('Recover the banner. A nearby survivor can inherit it.','拾起军旗，交给幸存的战友。'):
@@ -96,7 +99,7 @@ export function chronicle(f:Frame,l:LegionView){
     say('Bring the captain home in peacetime to teach the next recruits.','带队长回到安全的城镇，向新兵传授战法。')
   const story=l.story.map(e=>{
     switch(e.kind){
-      case 'rise':return e.name+' '+deeds[l.cause]+say(' and raised the banner.','，升起军旗。')
+      case 'rise':return e.name+' '+bannerDeed(l.cause)+say(' and raised the banner.','，升起军旗。')
       case 'fall':return e.name+say(' fell in battle.',' 战死沙场。')
       case 'stolen':return e.name+say(' returned under the black standard.',' 在黑旗下复生。')
       case 'returned':return e.name+say(' answered the call and rides with us again.',' 响应召唤，再次与我们并肩作战。')
@@ -107,6 +110,25 @@ export function chronicle(f:Frame,l:LegionView){
       case 'learn':return say('Learned ','习得')+lore[e.drill!][0]
     }
   }).filter(Boolean).reverse()
+  const v=f.basin!.journey?.pass?.vigil
+  if(v?.ended!==undefined&&v.sent){
+    const deed=v.keeper?say(v.name+' earned the title Keeper of the Pass, defending Frosthaven’s trade without you.',
+      v.name+' 独自率军守住霜港商道，获封「守隘者」。'):
+      v.fallen?say(v.name+' fell on the Frosthaven road.',v.name+' 在霜港商道上阵亡。'):
+      v.phase==='lost'?say(v.name+' led the watch when the road fell.',v.name+' 领兵迎战，商道失守。'):
+      say(v.name+' led the watch on the Frosthaven road.',v.name+' 率军守卫霜港商道。')
+    story.unshift(deed+say(' '+v.left+' of '+v.sent+' survived.',' 出战 '+v.sent+' 人，生还 '+v.left+' 人。'))
+  }
+  const rival=f.basin!.journey?.conquest?.rival
+  const raids=rival?.raidHistory
+  if(raids)story.unshift(say(`${raids.name} · Road raids · ${raids.victories} independent victories, ${raids.iron} iron seized, ${raids.losses} fallen. Enemy drafts lost ${raids.denied} knights.`,
+    `${raids.name} · 商道伏击 · 独立获胜 ${raids.victories} 次，缴获 ${raids.iron} 铁料，阵亡 ${raids.losses} 人。敌军少征 ${raids.denied} 名骑士。`))
+  const relief=rival?.initiative?.history.filter(e=>!e.side&&
+    ['held','lost','withdraw','recalled','overridden','wounded'].includes(e.event)).reverse()
+  if(relief?.length)story.unshift(...relief.map(e=>{
+    const n=initiativeNotice(f,e,roadFeed.consequence(e))
+    return [n.title,n.detail,n.extra].filter(Boolean).join(' · ')
+  }))
   return `<img src="${companyScene(f,l)}" alt=""><div class="roll">
     <strong>${title(l)}</strong><b>${master} · ${l.members.length} ${say('sworn','名近卫')}</b>
     <p>${hand}</p>

@@ -409,25 +409,31 @@ function pupil(a:Hearth,clock:number){
   const u=.5+.45*cos(clock*.016),way=a.path[0]
   return {x:a.x+(way.x-a.x)*u,y:a.y+(way.y-a.y)*u+23}
 }
-export function heartNames(f:Frame,quiet:boolean,name:(p:Vec,text:string,color:string,height:number)=>void){
+export function heartNames(f:Frame,quiet:boolean,name:(p:Vec,text:string,color:string,height:number)=>void,ambient=name){
   const b=f.basin!,v=b.journey!.heart!,hero=f.heroes[0]
   for(const a of v.homes){
     if(b.journey!.opening&&a.capital&&a.owner===0&&visibility(f,0,a)===2&&
       (dist2(hero,a)<360**2||f.tick-b.journey!.foundedAt<390)){
       const height=a.kind==='healer'?119:a.kind==='fireDrake'?208:169
-      name(a,districtName(a.kind),armsOf(a.kind)[1],height)
+      const show=f.tick-b.journey!.foundedAt<390?name:ambient
+      show(a,districtName(a.kind),armsOf(a.kind)[1],height)
     }
     if(!a.student||visibility(f,0,a)!==2)continue
-    if(dist2(hero,a)<172**2||a.trained!==undefined&&f.tick-a.trained<180)
-      name(pupil(a,quiet?0:f.tick),a.student,light,32)
+    const fresh=a.trained!==undefined&&f.tick-a.trained<180
+    if(dist2(hero,a)<172**2||fresh){
+      const show=fresh?name:ambient
+      show(pupil(a,quiet?0:f.tick),a.student,light,32)
+    }
   }
   for(const a of v.fletchers){
     const town=b.frontier!.towns[a.town]
     if(visibility(f,0,town)===2&&dist2(hero,town)<450**2)
-      name({x:town.x-94,y:town.y+97},a.name,ice,61)
+      ambient({x:town.x-94,y:town.y+97},a.name,ice,61)
   }
-  for(const a of v.travelers)if(visibility(f,0,a)===2)
-    name(a,a.name,'#ffe298',a.stranded===undefined?68:38)
+  for(const a of v.travelers)if(visibility(f,0,a)===2){
+    const show=a.stranded===undefined?ambient:name
+    show(a,a.name,'#ffe298',a.stranded===undefined?68:38)
+  }
 }
 export function heartPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const b=f.basin!,j=b.journey!,v=j.heart!,hero=f.heroes[0],clock=quiet?0:time

@@ -4,6 +4,7 @@ import { dist2,type Frame } from '../game/model'
 import { dayNumber } from '../game/campaignTime'
 import { townName,townRank } from './frontierText'
 import { roadDetails } from './mountainRoadText'
+import { veteranCouncil } from './veteran'
 import { workName } from './settlementText'
 import { hallName } from './stewardText'
 import { miniFigure } from './basinArt'
@@ -179,6 +180,7 @@ function commandCard(f:Frame,s:MountainPass){
     choice('resume','Tab',say('Resume','继续'))+choice('news','L',p.peace?say('Trade & home','贸易与家园'):say('Letters & relief','家书与援军'),home))
 }
 export function passCard(f:Frame,s:MountainPass){
+  if(s.panel==='veteran'&&s.vigil)return veteranCouncil(f,s.vigil)
   if(s.panel==='prepare')return depart(f,s)
   if(s.road&&s.expedition){
     const road=s.road,town=townName(f.basin!.frontier!.towns[road.town])

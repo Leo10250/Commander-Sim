@@ -267,14 +267,18 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
   // Equipment goals use actual survivors. The training budget follows first
   // arrivals even after losses or a training ground outage.
   const count = onChoice ? candidates.length : Math.max(1, Math.ceil(b.cohort(s) / 80))
-  const available = candidates.filter((u) => !u.swing && (onChoice || u.wait < 0.6) && u.slot !== t.crew && u.retiring <= 0)
+  // The foundries pay for the rival's heavy infantry on draft day. A
+  // routine drill must preserve those knights and cannot mint free ones.
+  const foundries = s === 1 && b.journey?.conquest?.rival
+  const forged = (kind:Kind) => foundries && (kind==='knight'||kind==='armored')
+  const available = candidates.filter((u) => !forged(u.kind) && !u.swing && (onChoice || u.wait < 0.6) && u.slot !== t.crew && u.retiring <= 0)
   for (let n = 0; n < count; n++) {
     const deficit = Array.from(plan, ([role, want]) => ({
       role,
       want,
       missing: want - (existing.get(role) ?? 0),
     }))
-      .filter((d) => d.missing > 0 && (!onChoice || generation(d.role) > 0))
+      .filter((d) => !forged(d.role) && d.missing > 0 && (!onChoice || generation(d.role) > 0))
       .sort((a, c) => {
         const score = (d: typeof a) =>
           (fieldRams && d.role === 'ram' ? 8 : 0) +

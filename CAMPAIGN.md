@@ -1,6 +1,8 @@
 # Commander Sim · Campaign roadmap
 
-**Current playtest · Chapter III — The Age of Exploration · Experiment 8.8 — A New Frontier.** After victory, revisit Frosthaven and connect it to the town you chose for the forge. Follow the first shipment and look for changes at both ends of the road. The [README](README.md#current-experiment) has the latest local starting point and controls. This file keeps the campaign direction, experiment history and open decisions together.
+**Playable now · 9.5 — Captains Take Initiative.** [Besiege Bramble](http://127.0.0.1:5319/?world=initiative) while two captains decide whether to risk their garrisons. Watch the ambush on the Westforge road and the defense of Redwake from the field.
+
+**Proposed next · [9.6 — Know Your Enemy](#planned-chapter-iv-experiments).** What would make you recognize the same rival officer in a later battle?
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -12,8 +14,8 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 | --- | ---: | ---: | --- | --- |
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
 | II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
-| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | **Active.** Defeat Skadi, awaken Forgeheart and turn the mountain pass into a lasting connection between two communities. |
-| IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Large battles, garrisons and invasions work. Rival recruitment [still tracks player strength](src/game/rivalLevy.ts). Independent economies and alliances remain open. |
+| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | Playable through 8.8. Defeat Skadi, awaken Forgeheart and open a permanent trade route. **7.3** tests what happens to the people who made the crossing. |
+| IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Playable through **9.5**. The rival [raises troops](src/game/rivalEconomy.ts) and escorts [iron wagons](src/game/ironConvoy.ts). Your [captain](src/game/captainRaid.ts) can raid a route independently. [Marshal Vaska](src/game/marshal.ts) remembers battles. [Local captains](src/game/initiative.ts) respond to crises on both sides. [9.6–9.7](#planned-chapter-iv-experiments) explore longer rivalries and coordinated campaigns. |
 | V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | Proposed. [Solo still ends when a camp falls](src/game/battle.ts). |
 | Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Proposed. Continuing in the resulting world remains open. |
 
@@ -36,6 +38,7 @@ The numbered experiments below form a separate series. Append the query to the d
 | 7.1b · Who takes over? | Follow an apprentice in a resident-run refuge and another in a captain’s archery yard. Return after the handoffs. | `?world=apprentices` |
 | 7.1c · Save and return | Leave while a pupil is learning. Resume the same campaign, see the handoff, save again and return. | Solo or `?world=apprentices` |
 | 7.2 · A connected kingdom | Watch real soldiers bring aid from one town. Send a patrol to reopen the way from another. | Solo or `?world=connected` |
+| **7.3 · The People Who Made History** | Let a veteran protect the Frosthaven road while you lead elsewhere. | Solo after 8.8 or [The People Who Made History](http://127.0.0.1:5319/?world=history) |
 | 8.1 · Beyond the Mountain Pass | Take your soldiers beyond the kingdom, defeat the Last Forgemaster and decide which town inherits the forge. | [Original starting roster](http://127.0.0.1:5319/?world=pass) on the current map |
 | 8.2 · The Liberation of Frosthaven | Choose a crossing, rescue the smiths and open a supply road to your new forward base. | Solo after coronation or [Frosthaven](http://127.0.0.1:5319/?world=frosthaven) |
 | 8.3 · The Kingdom Behind You | Leave captains in charge, read their letters and find the travelers they protected when you get home. | Solo after coronation or [The Kingdom Behind You](http://127.0.0.1:5319/?world=letters) |
@@ -43,9 +46,138 @@ The numbered experiments below form a separate series. Append the query to the d
 | 8.5 · A Land Worth Exploring | Discover routes, listen to local stories and decide which leads are worth following. | Solo on a new crossing or [A Land Worth Exploring](http://127.0.0.1:5319/?world=explore) |
 | 8.6 · Beneath the Mountain | Take companions below Ember Mine and trust a captain with the army above. | Secure the mine before the siege or [Beneath the Mountain](http://127.0.0.1:5319/?world=beneath) |
 | 8.7 · A Worthy Adversary | Draw Skadi’s soldiers away from the gate and cut her arrow supply before the siege. | Solo on a new crossing or [A Worthy Adversary](http://127.0.0.1:5319/?world=skadi) |
-| **8.8 · A New Frontier** | Open a trade route, welcome a new resident and revisit a growing Frosthaven. | Solo after placing the ancient forge or [A New Frontier](http://127.0.0.1:5319/?world=frontier) |
+| 8.8 · A New Frontier | Open a trade route, welcome a new resident and revisit a growing Frosthaven. | Solo after placing the ancient forge or [A New Frontier](http://127.0.0.1:5319/?world=frontier) |
+| **9.1 · The Rival Kingdom** | Trace enemy knights to a forge, cut its iron supply and face the army the rival can still afford. | Solo after coronation or [The Rival Kingdom](http://127.0.0.1:5319/?world=westforge) |
+| **9.2 · The War on the Roads** | Ambush a guarded iron shipment and see how many knights the rival can field. | Solo after coronation or [The War on the Roads](http://127.0.0.1:5319/?world=convoy) |
+| **9.3 · Captains at War** | Entrust a supply route to a veteran while you besiege another settlement. | Solo with a living standard bearer and a known convoy or [Captains at War](http://127.0.0.1:5319/?world=captains) |
+| **9.4 · An Enemy With a Name** | Recognize a returning rival and counter what she learned from fighting you. | Solo during a rival invasion or [An Enemy With a Name](http://127.0.0.1:5319/?world=marshal) |
+| **9.5 · Captains Take Initiative** | Keep leading your siege while two distant fights unfold and decide when to take over. | Solo after coronation or [Captains Take Initiative](http://127.0.0.1:5319/?world=initiative) |
 
-## Current test · 8.8 — A New Frontier
+## Current test · 9.5 — Captains Take Initiative
+
+Leo wants both kingdoms to handle trouble on their own while he leads the main army. The [checkpoint](http://127.0.0.1:5319/?world=initiative) starts east of Bramble with an ambush already ordered. The captains decide how to respond once the world starts moving.
+
+1. **Lead the siege.** Ride west with **A** for about three seconds. Press **3** to charge the east gate. Keep your rams alive. Follow, Hold and Charge affect the main army while the two distant squads keep their assignments.
+2. **Watch the road.** Noll and 15 soldiers are after an iron wagon. Rurik can leave Westforge with part of its guard. Only rescuers who reach the wagon can interrupt its capture. A saved shipment still has to reach its depot to pay for knights.
+3. **Watch Redwake.** Six sentries face an orc column. Aldric can lead up to 16 from Ashwick, including himself. He must leave a watch, and he can turn back if home comes under attack. Try **Tab → Army → Hold your post** early on a second run and compare who controls Redwake afterward.
+
+### Standing orders in Solo
+
+After coronation, appoint a town captain and use **Tab → Army**. A standing order belongs to the post. The panel shows who stayed home, who marched and why a captain declined a call.
+
+| Order | What changes |
+| --- | --- |
+| Hold your post | Recall the relief squad, defend home and report nearby threats. |
+| Protect the region (default) | Help nearby friendly towns. Keep up to five extra soldiers available when sending automatic reinforcements. A manual call can still take these volunteers. |
+| Take initiative | Also clear a blockade on this town’s reinforcement route. Raiding enemy shipments still requires a separate order for a veteran. |
+
+**Try a road patrol.** In [A Connected Kingdom](http://127.0.0.1:5319/?world=connected), Mara starts on **Hold your post** so the original manual patrol remains available. Switch her to **Take initiative** in **Tab → Army** and watch her lead a patrol from Redwake. The road can reopen without a second order.
+
+Both sides [weigh alarms, distance, available squads and visible opposition](src/game/initiative.ts). The [rival watch](src/game/rivalRelief.ts) comes from real soldiers at a supplier. A convoy escort, a rescue and an invasion cannot spend the same troops. Each kingdom can run one local response at a time alongside existing operations. Wounds, losses and travel time matter. Survivors resume their posts unless they received newer orders. Calling everyone takes priority over local duties.
+
+### Following a distant fight
+
+- **Stay in the field.** Side notices announce departures and results. A [live view](src/view/initiativeFront.ts) above the minimap shows one fight for about five seconds. Town defense takes priority. Scouts report a rival’s last sighting when contact breaks.
+- **Intervene.** A captain in danger can call for help above the battle. Click the live view to pause on the squad, or dismiss it with **×**. In **Tab → Army**, select the squad for new orders or recall it without changing the post’s standing order.
+- **Look back.** **P → History** keeps [dispatches and results](src/view/roadFeed.ts). **P → Legion** includes recent relief actions. Saves preserve the officers, orders, participants and their duties. Mountain expeditions still suspend overworld battles and wagons.
+
+**Playtest question** — Could you stay at Bramble, explain why each captain acted and recognize the moment a fight needed your help?
+
+## 9.4 — An Enemy With a Name
+
+**Crowded battles.** Troops in the field, in the pass and underground keep their normal size. Leo found that identical reinforcements could look stronger than troops already fighting. The campaign keeps depth ordering, subtle fading around the player, clearer health indicators and quieter spell effects. Combat spacing stays unchanged so soldiers can still mass against one wall or boss.
+
+**Clash of Titans.** [Hold Westforge](http://127.0.0.1:5319/?world=titans), [Break the gate](http://127.0.0.1:5319/?world=titanSiege) and [Reinforcements](http://127.0.0.1:5319/?world=titanRelief) each field more than a hundred troops per side. In the last scenario, watch nine shield soldiers march from the lower left into the fighting. Press `\` to compare the updated campaign visuals with the original layering, labels and effects. Both views preserve the same soldier sizes, orders and combat rules.
+
+Leo wants a rival commander who remembers earlier battles. In the [checkpoint](http://127.0.0.1:5319/?world=marshal), Marshal Vaska approaches Ashwick from the east with 24 soldiers. Repel the first attack and she calls up to 40 survivors and reserves about 12 seconds later. Losing the town ends the exercise early. **P → Rival** pauses the fight and shows her orders, the town, her losses and what she remembers.
+
+| First encounter | Vaska’s response | Try on the return march |
+| --- | --- | --- |
+| **2 Hold** and defend the road | She masses archers and orders volleys against the line. | Leave the marked ground and close the distance. |
+| **3 Charge** and meet her column, then **1 Follow** to regroup | Pikes brace in front of her bowmen. | Hold back, shoot from range or go around the line. |
+| **1 Follow** and let archers land most of the opening hits | One wing sweeps around toward the archers’ position. | Move the bows once she commits and screen them with infantry. |
+
+**What she can learn.** Vaska judges the first ten seconds of hits on her column. Soldiers under Hold or Charge demonstrate that order. Otherwise she sees ranged attacks, a sortie on the road or a defense close to town. A battle without contact teaches her nothing. The journal keeps past engagements. Her next plan comes from the most recent one she could read.
+
+**Counterplay.** The raven banner identifies her mounted command post when it comes into view. Reach it yourself or get troops close to make her withdraw. Her soldiers continue toward the flag. The opening maneuver also ends after 12 seconds if it runs its course. You can drive Vaska away, but she can survive to lead another campaign.
+
+**In Solo**, the [regular invasion](src/game/rivalCampaign.ts) still needs a safe season, provisions and available soldiers. Vaska drills troops at muster and commits to her plan before marching. The next attack can hit a different settlement. Saving preserves her memories, the current exchange and any maneuver in progress. Earlier checkpoints retain their original rules.
+
+**Playtest question** — Could you tell what Vaska had learned from your last encounter, and did that change how you led the next fight?
+
+## 9.3 — Captains at War
+
+Leo wants to lead the main army elsewhere and see Noll win an ambush on his own. The [checkpoint](http://127.0.0.1:5319/?world=captains) puts 66 soldiers with you east of Bramble and 16 with Noll near Westforge. The first iron wagon is already moving.
+
+1. **Delegate.** Press **P** to pause on the Rival page. **1** assigns Noll to raid successive shipments on the Westforge–Sunder road. **2** orders just one interception. You can also let the wagon through. The Rival page and **Tab → Army** both show the commitment and let you recall the detachment.
+2. **Lead the main army.** Ride west with **A** for about three seconds. Stop outside the east gate and press **3** to charge. Let your rams breach the walls, then push through to take the flag. Follow, Hold and Charge leave the raiders on assignment. Selecting their squad directly lets you intervene.
+3. **Watch the other front.** Look for Noll’s battle above the minimap. **M** shows his location and interception point. His troops have to reach the road, fight the escort and hold the wagon under the same rules as a personal raid. The report names the captain and survivors. A raid you help win counts separately from an independent victory.
+4. **See what changed.** Check **P → Rival** after the first draft at about 45 seconds. The result accounts for stored iron and the number of soldiers actually raised. Compare the next escort with Noll’s remaining troops. **P → History** records decisions and **P → Legion** shows his record. Press **3** in the Rival journal to recall him.
+
+**In Solo**, the living standard bearer can lead one detachment after coronation. Choose a known wagon in **P → Rival**. The order needs a free squad and 6–16 available field soldiers including the captain. Town guards, companions and soldiers already committed to other tasks stay put. The original Westforge and personal convoy checkpoints keep their own rules.
+
+**Judgment and recovery.** A captain on standing orders can pass up a stronger escort, wait for another load or withdraw under heavy losses. A threat to the nearby home post can draw the detachment back to defend it. A closed route ends the assignment. Surviving soldiers resume prior duties after release. Direct orders and a full mobilization take priority. Saving preserves the detachment and live fight. Mountain expeditions still pause overworld combat and wagons.
+
+**Playtest question** — Were you invested in Noll’s battle while you fought at Bramble? Did you understand why he attacked, waited or withdrew, and when would you recall him?
+
+## 9.2 — The War on the Roads
+
+Leo wants a smaller force to change a coming battle without having to take a settlement. The [checkpoint](http://127.0.0.1:5319/?world=convoy) begins just west of the bridge. The first wagon is already on the road from Westforge to Sunder. The rival owns both towns.
+
+1. **Read the road.** Press **P** for the Rival page. The red line shows the wagon’s route and gold shows your approach. The forecast compares the next draft with and without the shipment. **M** also shows the moving wagon.
+2. **Intercept.** Ride east with **D** for about three seconds and stop on the road. Lead your 18 soldiers against the eight escorts. You or your ground troops can stop the wagon. Defeat or draw away the nearby guards and hold the circle for three uninterrupted seconds. Leaving lets the wagon move again.
+3. **Check the result.** The nearest friendly town with storage space receives one Sunsteel automatically. Look for Ashwick in the reward banner. At about 45 seconds, check **P → Rival** for the actual draft and **P → History** for the raid. Leave the wagon alone on a second run. Expect three new knights if it arrives and none if intercepted. The rival can still raise other soldiers.
+4. **Watch the response.** A raided forge requests up to twelve escorts for its next load, up from eight. Those soldiers come from the rival’s actual roster. They cannot march in an invasion while on escort duty. Survivors return to service when the journey ends.
+
+**In Solo**, after coronation, secure rival forges send iron along the existing roads to another holding or the rival camp. Track a reported wagon in **P → Rival**. A forge can send one load per draft and must account for the previous wagon first. Iron enters storage on arrival. Banked iron can cover a loss, and a late wagon can only help a later draft. Taking the forge stops future loads. Taking the destination denies the cargo already on the road. Food still comes from the regular collection.
+
+**Save and resume** preserves the wagon, escort, capture progress and draft. Overworld combat and wagon movement pause while you explore the mountain pass. Drafts can still use stored iron. The original [9.1 checkpoint](http://127.0.0.1:5319/?world=westforge) keeps its direct supply rule for comparison.
+
+**Playtest question** — Did you understand what changed in the enemy army, and would you rather intercept another wagon or commit your army to taking Westforge?
+
+## 9.1 — The Rival Kingdom
+
+Leo wants an opponent that can grow independently, suffer lasting losses and force a choice about where to fight. The [Westforge checkpoint](http://127.0.0.1:5319/?world=westforge) starts with 68 rival soldiers, an orchard at Bramble, riders at Sunder and iron at Westforge. Compare two openings.
+
+1. **Watch the buildup.** Press **P** to pause on the Rival page. Inspect the forecast and each known town’s contribution. Resume with **P**. Leave the forge alone and check the first draft at 20 seconds. The next one comes 45 seconds later. From then on the rival can muster an invasion. Use **M** to read the map and **Tab** to rally a defense.
+2. **Take the forge.** Select Westforge in the report or use **↑ / ↓** and **Enter**. Ride south with **S**, defeat the guards and hold the flag with enough ground troops for six seconds. Fighting can interrupt production even before capture. Compare the knights in the first draft, watch for another forge and check which town the army targets. A counterattack can put the iron back in enemy hands.
+
+**In Solo**, **P → Rival** opens after coronation. Every minute [the rival](src/game/rivalEconomy.ts) collects supplies from secure towns and recruits from their populations and its camp. A captured town needs 20 seconds to settle. Towns keep at least eight residents. Each recruit costs one provision and a knight also costs one iron. Older stock remains usable. The rival’s era, holdings, population and eligible roster slots limit recruitment. Losing territory can halt expansion while veterans keep fighting. Scouts can identify a supplier without revealing its garrison. **P → History** records key supply changes and draft milestones.
+
+**Campaign timing.** The [invasion](src/game/rivalCampaign.ts) still waits for daylight, the rival’s first era advance, day three and at least one day since coronation. It needs at least 24 available attackers after leaving a reserve. One provision pays for up to eight marching soldiers. Losses come out of the standing army. During a mountain expedition the home clock continues to run at half speed. Drafts continue while overworld battles pause. Saving preserves stocks, timing and any committed army. Earlier crowned saves start their first ledger on the next update. The original staged battle drills retain their own pacing.
+
+**Playtest question** — Can you explain why the next force changed, and did that knowledge make you defend a town or attack a supplier you would otherwise have ignored?
+
+## Planned Chapter IV experiments
+
+These are proposals to revisit after playing **9.5**. The next question is how much a captain should learn from surviving a battle.
+
+### 9.6 — Know Your Enemy
+
+Give several rival captains names and persistent histories. Build on Noll’s record in **7.3** and Vaska’s memory in **9.4**. Let experience influence judgment within the same standing orders. For example, a rival who lost two wagons to Noll might patrol the crossing on the next shipment. Show the event that explains the change.
+
+**Playtest question** — Did recognizing a returning captain change where you attacked or whom you trusted to respond?
+
+### 9.7 — A War on Many Fronts
+
+Test coordinated offensives, diversions and independent sieges. Each kingdom’s commanders share a finite pool of soldiers. Drawing a relief force away from a fortress should create a real opening for a second army. Give both kingdoms the opportunity to exploit it.
+
+**Playtest question** — Could you set a strategy across several fronts, lead one battle personally and understand what your captains achieved elsewhere?
+
+## 7.3 — The People Who Made History
+
+Leo wants to see a veteran he fought alongside win a battle in his absence. In the [checkpoint](http://127.0.0.1:5319/?world=history), Noll is a knight with seven kills at the Frozen Citadel. His survey helped Runa reach Ashwick. The first round trip opened the market. Now 16 rivals are marching to cut off the next shipment.
+
+1. **Hear the proposal.** Press **F** to pause and meet the veteran. **Esc** puts the decision off while the enemy keeps marching. The offer shows the soldier’s past deed, how many troops are available and what is at stake.
+2. **Trust Noll.** Choose **1** and keep exploring the overworld. Twenty soldiers including Noll leave your ranks. Watch the crest on **M** or the live camera over the minimap during a distant interception. The captain rallies scattered soldiers, holds the road and moves out to meet nearby enemies. A veteran who knows the pass can intercept farther out. The captain withdraws the watch if only a quarter of it remains.
+3. **See the consequences.** Look for the battle result, surviving troops resuming duty, the standard beside the forge town’s stall and the actual Sunsteel delivery. An independent victory earns the living captain **Keeper of the Pass**. Check **P → Legion** for the story. You can save during the march or fight and resume with the same people and orders.
+4. **Try the other orders.** Choose **2** to ride to the marked stretch with your current force or **3** to leave it unguarded. You can still intervene. After 12 uncontested seconds on the road, the raiders establish a blockade. The loaded wagon waits at the gate. Drive the occupying soldiers off to release it. The original defeat remains in the record.
+
+**In Solo**, [the raid](src/game/roadVigil.ts) can happen once, during a loading stop after a completed round trip. It needs a living standard bearer and at least six available rivals. If the siege veteran has fallen or missed the expedition, the current bearer brings their own history. The rival sends up to 16 soldiers from its existing roster. Delegation requires a free squad and 6–20 available soldiers including the captain. Companions, guards at home and troops committed to other tasks keep their jobs. Entering the mountain region still suspends overworld combat.
+
+**Playtest question.** Would you trust this soldier with another front? Can you remember what they did and recognize what their victory protected?
+
+## 8.8 — A New Frontier
 
 Leo wants to see what a victory changed long after the fighting ends. The forge town and Frosthaven now share a [trade route](src/game/mountainRoad.ts). The checkpoint starts beside Tova’s forge in Ashwick. In Solo, beat the Last Forgemaster and choose the forge town. An existing kingdom with a forge can visit immediately.
 
@@ -179,8 +311,8 @@ Leo wants to lead an expedition and come back to a kingdom that grew in his abse
 | Goal | Evidence so far | What remains to prove |
 | --- | --- | --- |
 | Extend equipment and civilization interactions | Distinct weapons, workshops and cultural knowledge. **8.1** pairs Forgeheart with a forge in one town. | Do you change your tactics and choose a town deliberately? |
-| Develop recognizable enemy champions | Rival armies threaten your territory. In **8.7** Skadi reacts to your route and tactics across the pass. | Can you recognize a returning opponent and explain what defeating them changed? |
-| Deepen companion histories and leadership | Appointments, local successors and a returning veteran in **8.1** | Can a veteran earn command through a deed you remember and win a battle in your absence? |
+| Develop recognizable enemy champions | In **8.7** Skadi reacts to your route through the pass. In **9.4** Vaska remembers how you fought and returns with a counter. | Does the rivalry stay interesting across a longer campaign? |
+| Deepen companion histories and leadership | Appointments, local successors, a returning veteran in **8.1** and independent field command in **7.3** | Does the veteran’s first victory change whom you trust in the next war? |
 | Make economic consequences visible | **7.1** links local events to buildings and services. **7.2** sends soldiers and medicine into the field. **8.8** connects the forge town’s exports to growth in Frosthaven. | Can you recognize a town’s contribution and feel its loss elsewhere? |
 | Introduce legendary awakening adventures | Overworld encounters and relics | Can a hard-earned transformation change how you approach the next war? |
 
@@ -206,7 +338,7 @@ Leo wants to return to the same kingdom across sessions. [Campaign saves](src/ga
 
 ### Decisions after the playtest
 
-The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and became playable in **8.8**. The pass now remembers one veteran and one household can move south. After the playtest, decide whether to deepen those relationships in **7.3 · The people who made history** or explore how rival kingdoms compete for trade routes in **Chapter IV**.
+The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and became playable in **8.8**. **7.3** connects the veteran and that road in one battle. **9.1** opens Chapter IV with the rival’s own recruitment and supply decisions. **9.2** tests iron convoys, **9.3** adds standing orders to raid a route, **9.4** introduces a returning enemy commander and **9.5** lets local captains answer alarms. [Future experiments](#planned-chapter-iv-experiments) explore longer rivalries and independent sieges. Food wagons and alliances remain open decisions.
 
 ## Keeping the plan coherent
 

@@ -9,6 +9,7 @@ import { company } from './standards'
 import type { Tale } from './trails'
 import { icon } from './icons'
 import { invasionCard, invasionGoal } from './invasion'
+import { rivalCard } from './rivalIntel'
 import { captainTask, hallName } from './stewardText'
 import { completed, districtName, duration, waitingFor } from './memoryText'
 import { MEMORY_SECONDS } from '../game/townMemory'
@@ -152,6 +153,18 @@ export function passTrail(f:Frame):Tale|undefined{
   if(s.forge){
     const town=v.frontier!.towns[s.forge.town]
     const road=s.road
+    const watch=s.vigil
+    if(watch&&watch.phase!=='held'&&watch.cleared===undefined){
+      const blocked=watch.phase==='lost',offer=watch.phase==='offer'
+      const mark=say('Frosthaven road','霜港商路')
+      const hint=offer?say('F · Choose a defense','F · 选择防御方案'):
+        blocked?say('Drive the raiders off the road','赶走商路上的敌人'):
+        watch.order==='delegate'?watch.name+' · '+watch.left+'/'+watch.sent:
+        watch.order==='lead'?say('You lead the defense','亲自率军防守'):say('Wagon unguarded','商车无人保护')
+      return {kind:'kingdom',target:'pass',place:watch,radius:170,mark,hint,
+        title:blocked?say('Reopen the road','打通商路'):offer&&!watch.fallen?watch.name+say(' asks for command',' 请命出战'):mark,
+        story:say(watch.foes+' raiders threaten the wagon to '+townName(town)+'.',watch.foes+' 名敌兵威胁着通往'+townName(town)+'的商路。')+' '+hint}
+    }
     if(road&&road.phase!=='waiting'&&(!road.trips||road.guest&&road.settled===undefined)){
       const arrival=road.phase==='return'||road.phase==='climb'
       const place=road.stopped?town:road.stall
@@ -235,7 +248,10 @@ export function campaignGoal(f:Frame):Tale{
     }
   }
   const road=j.pass?.road
-  if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
+  const watch=j.pass?.vigil
+  if(watch&&watch.phase!=='held'&&watch.cleared===undefined){
+    if(!j.conquest?.invasion&&(watch.order==='lead'||watch.phase==='lost'))return passTrail(f)!
+  }else if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
     road&&road.phase!=='waiting'&&!road.trips&&!road.stopped:
     dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
   const win=say('Destroy the rival camp to win. Lose your home camp and the kingdom falls.',
@@ -268,10 +284,19 @@ export function posted(f:Frame,at:Vec){
   return i>=0?i+1:0
 }
 
+function formationName(f:Frame,id:number){
+  const q=f.basin!.teams[0].squads[id-1]
+  const response=f.basin!.journey?.conquest?.rival?.initiative?.active.find(r=>
+    !r.side&&r.group===id&&r.ordered===q?.ordered&&r.slot===q.captain)
+  return response?.name??company(id)
+}
+
 export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
   if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
   if(!path)return ''
+  const rival=j.conquest?.rival
+  if(rival&&(path.kind==='rival'||rival.trial&&path.target==='conquest'))return rivalCard(f,rival,path)
   if(path.target==='pass')return '<span class="road-steps">'+say('III · The Age of Exploration','第三章 · 探索时代')+
     '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small>'
   if(path.target==='connected')return '<span class="road-steps">'+say('A connected kingdom','王国相连')+'</span><strong>'+
@@ -301,7 +326,8 @@ export function campaignCard(f:Frame,path?:Tale){
     [say('Scout','侦察'),say('Breach','破防'),say('Destroy','摧毁')]
   const markers=steps.map((n,i)=>`<i class="${i===stage?'now':i<stage?'done':''}">${n}</i>`).join(icon('arrow'))
   const front=warFronts(f)[0],total=j.conquest!.fronts.length+j.conquest!.lost.length
-  const note=front?front.title+(total>1?' +'+(total-1):'')+' · '+(posted(f,front.place!)?company(posted(f,front.place!)):'Tab'):
+  const post=front&&posted(f,front.place!)
+  const note=front?front.title+(total>1?' +'+(total-1):'')+' · '+(post?formationName(f,post):'Tab'):
     local?say('B → Captain · Check on Ashwick','B → 队长 · 查看灰烬镇'):
     say('Home camp','我方主营')+' · '+f.camps[0]+' / '+CAMP_HP
   return `<span class="road-steps">${markers}</span><strong>${path.title}</strong><small>${path.hint||path.mark}</small>`+
@@ -325,7 +351,7 @@ export function battleAlert(f:Frame){
   if(!a)return
   const place=v.frontier!.towns[a.town]??CAMPS[0],id=posted(f,place)
   const title=flagName(a.foe)+(a.from===undefined?'':say(' from ','来自')+name(f,a.from))+' → '+name(f,a.town)
-  const detail=id?company(id)+say(' assigned · Tab to reinforce','已派出 · 按 Tab 增援'):
+  const detail=id?formationName(f,id)+say(' assigned · Tab to reinforce','已派出 · 按 Tab 增援'):
     a.town<0?say('Protect your camp or send a squad with Tab','保卫主营或按 Tab 派兵'):
     say('Hold the square or send a squad with Tab','守住广场或按 Tab 派兵')
   return {title,detail,art:icon('hold'),tone:danger,
@@ -343,7 +369,7 @@ export function warFronts(f:Frame):Tale[]{
     const reason=a.town<0?say('If this camp falls, you lose.','主营若失守，王国将灭亡。'):
       a.route!==undefined?say('Supply road at risk · ','补给道路告急 · ')+name(f,a.route)+' ↔ '+mark:say('Hold the square to keep the town.','守住广场，保住城镇。')
     const origin=a.from===undefined?foe:foe+say(' from ','来自')+name(f,a.from)
-    const order=id?company(id)+say(' assigned','已派出'):say('Tab · Send a squad','Tab · 派出小队')
+    const order=id?formationName(f,id)+say(' assigned','已派出'):say('Tab · Send a squad','Tab · 派出小队')
     list.push({kind:'front',target:'defend/'+a.town+'/'+a.foe,mark,place,radius:a.town<0?SIEGE_RADIUS:145,
       title:say('Defend ','保卫')+mark,hint:foe+' · '+order,
       story:origin+' → '+mark+'\n'+reason+'\n'+order})

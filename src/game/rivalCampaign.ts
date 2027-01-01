@@ -2,11 +2,13 @@ import type { Basin } from './basin'
 import { DAY_SECONDS, dayPhase, warSeason } from './campaignTime'
 import type { Infantry } from './army'
 import { TYPES, type Dispatch } from './content'
-import { CAMPS, clamp, dist2, type Vec } from './model'
+import { CAMPS, dist2, type Vec } from './model'
 import { hasAlarm } from './kingdom'
 import { center } from './selection'
 import { disband } from './squads'
 import { RivalLevy } from './rivalLevy'
+import { rivalRanks } from './rivalEconomy'
+import { advanceMarshal, drillMarshal, finishMarshal, musterMarshal } from './marshal'
 
 export type InvasionReport = {
   town:number
@@ -35,51 +37,56 @@ export class RivalCampaign {
   private source=-1
   private last=-1
   private quota=0
+  private previousTick?:number
   constructor(private b:Basin){
     this.levy=new RivalLevy(b)
-  }
-
-  private ranks(){
-    const b=this.b,t=b.teams[1]
-    return b.units(1).filter(u=>u.hp&&!u.duty&&!u.recovering&&!u.captive&&
-      u.slot!==t.crew&&u.slot!==t.assetSlot&&!TYPES[u.kind].major&&(!u.group||u.group===SLOT||u.group===1))
   }
 
   private mobilize(){
     const b=this.b, team=b.teams[1], now=b.game.tick
     if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
-    const j=b.journey!
-    // Give the first era change its own day before a kingdom-wide offensive.
-    if(j.memory && (!b.teams[0].era || !warSeason(now,j.foundedAt) ||
+    const j=b.journey!,v=j.conquest?.rival,exercise=v?.marshal?.trial?v.marshal:undefined
+    if(!b.game.heroes[1].hp)return
+    // The rehearsal starts two drafts before the first march. Solo still
+    // observes the existing quiet season and avoids overlapping crises.
+    if(exercise){
+      if(exercise.bouts&&(!exercise.rematch||now<exercise.rematch))return
+    }else if(v?.trial){
+      if(v.wave<2)return
+    }else if(j.memory && (!team.era || !warSeason(now,j.foundedAt) ||
       dayPhase(now)>=2 || j.afterlife.moon || b.frontier!.towns.some(t=>t.owner===0&&t.danger)))return
-    // Match the kingdom, including its garrisons. Switching the player's
-    // selected force or sending the army home cannot shrink an expedition.
-    const strength=b.strengths[0]
-    if(strength<32||!b.game.heroes[1].hp)return
-    const quota=clamp(Math.round(strength*.82),28,158)
-    if(this.ranks().length-this.levy.reserve<Math.ceil(quota*.74))return
+    const quota=exercise?Math.min(v!.mobilize,exercise.bouts?40:24):v?v.mobilize:this.levy.rehearsalQuota
+    if(!quota||rivalRanks(b).length-this.levy.reserve<Math.ceil(quota*.74))return
     const towns=b.frontier!.towns
     const held=towns.filter(t=>t.owner===0&&!t.orcs&&!b.journey!.unliving.occupied(t))
     if(!held.length)return
-    const forts=towns.filter(t=>t.owner===1&&!t.orcs)
+    const forts=towns.filter(t=>t.owner===1&&!t.orcs&&!j.unliving.occupied(t)&&!t.danger)
     const closest=(p:Vec)=>forts.reduce<Vec>((a,c)=>dist2(c,p)<dist2(a,p)?c:a,CAMPS[1])
-    const score=(t:typeof towns[number])=>Math.sqrt(dist2(t,closest(t)))+(t.id===this.last?2300:0)-t.rank*90
-    const target=held.sort((a,c)=>score(a)-score(c))[0]
-    const base=closest(target)
+    const lostForge=(id:number)=>v?.sources.some(s=>s.town===id&&!s.held&&s.iron)
+    const score=(t:typeof towns[number])=>Math.sqrt(dist2(t,closest(t)))+(t.id===this.last?2300:0)
+      -t.rank*90-(lostForge(t.id)?1800:0)
+    const target=exercise?held.find(t=>t.id===exercise.home):held.sort((a,c)=>score(a)-score(c))[0]
+    if(!target)return
+    const base=exercise?.base??closest(target)
     this.source=forts.find(t=>t===base)?.id??-1
     this.quota=quota
+    if(v){
+      v.food-=Math.ceil(quota/8)
+      v.launching=true
+      musterMarshal(b,v,target.id,base)
+    }
     // Fold the frontier patrol into the muster. Recon and crews stay out.
-    if(team.squads[0])disband(b,1,1)
+    if(team.squads[0]&&team.squads[0].convoy===undefined&&team.squads[0].captain===undefined)disband(b,1,1)
     this.column=team.squads[SLOT-1]={
       ...point(base),mission:'guard',site:-1,post:-1,
       ordered:now,changed:now,state:'march',start:0,left:0,center:point(base)
     }
-    this.report={town:target.id,stage:'muster',start:0,count:0,since:now,ready:now+18*SECOND}
+    this.report={town:target.id,stage:'muster',start:0,count:0,since:now,ready:now+(exercise?4:18)*SECOND}
     this.reinforce()
   }
 
   private reinforce(){
-    const q=this.column!,r=this.report!,eligible=this.ranks()
+    const q=this.column!,r=this.report!,eligible=rivalRanks(this.b)
     const current=eligible.filter(u=>u.group===SLOT)
     const needed=Math.min(this.quota,eligible.length-this.levy.reserve)-current.length
     if(needed<=0)return
@@ -118,6 +125,11 @@ export class RivalCampaign {
     delete r.center
     this.last=r.town
     this.next=now+(this.b.journey?.memory?DAY_SECONDS-90:stage==='captured'?85:65)*SECOND
+    const v=this.b.journey?.conquest?.rival,m=v?.marshal
+    if(m){
+      finishMarshal(this.b,m,r,stage)
+      if(m.rematch)this.next=m.rematch
+    }
     if(this.b.teams[1].squads[SLOT-1]===q){
       if(stage==='captured'){
         // A real occupation force stays behind. Survivors march back to
@@ -133,14 +145,30 @@ export class RivalCampaign {
       q.mission='return'
       q.site=-1
       Object.assign(q,point(this.b.game.heroes[1]))
+      if(m?.trial)disband(this.b,1,SLOT)
     }
     this.column=undefined
+    if(v)v.launching=false
   }
 
   advance(){
     const b=this.b,now=b.game.tick,team=b.teams[1]
     this.levy.advance()
-    const r=this.report,q=this.column
+    const r=this.report,q=this.column,m=b.journey?.conquest?.rival?.marshal
+    // While exploring the pass, towns keep working but field movement
+    // pauses. Don't time out a column for time it could not move.
+    if(r&&q&&this.previousTick!==undefined&&now-this.previousTick>6){
+      const away=now-this.previousTick-6
+      r.since+=away
+      r.ready+=away
+      if(m?.line){
+        m.line.at+=away
+        m.line.nextVolley+=away
+      }
+      if(m?.hits?.since!==undefined)m.hits.since+=away
+    }
+    this.previousTick=now
+    if(m)advanceMarshal(b,m,r,q?.center)
     if(!r||!q){
       if(r&&now-r.since>=10*SECOND)this.report=undefined
       const old=team.squads[SLOT-1]
@@ -152,7 +180,7 @@ export class RivalCampaign {
     const troops=b.units(1).filter(u=>u.group===SLOT&&u.hp)
     r.count=troops.length
     if(target.owner===1)this.finish('captured')
-    else if(team.squads[SLOT-1]!==q||!r.count||r.count<=.22*r.start)this.finish('repelled')
+    else if(team.squads[SLOT-1]!==q||!r.count||r.count<=(m?.trial ? .35 : .22)*r.start)this.finish('repelled')
     else if(target.owner!==0||q.mission==='return'||b.game.exposed[1])this.finish('withdraw')
     else if(r.stage==='muster'){
       if((this.source>=0&&b.frontier!.towns[this.source].owner!==1)||now-r.since>65*SECOND)this.finish('withdraw')
@@ -162,6 +190,7 @@ export class RivalCampaign {
         if(now>=r.ready&&gathered>=Math.ceil(r.count*.72)){
           if(target.site>=0&&b.buildings.some(p=>p.site===target.site&&p.owner===0&&p.span!==undefined&&p.hp))
             this.engines(troops)
+          if(m)drillMarshal(b,m,troops)
           r.stage='march'
           r.since=now
           Object.assign(q,point(target),{site:target.site,mission:target.site>=0?'attack':'guard',

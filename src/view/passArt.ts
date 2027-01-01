@@ -8,6 +8,7 @@ import { figureScale, mountedDragon, outlined, sprite } from './basinArt'
 import { commanderPose, gait, troopPose } from './fieldPose'
 import { chargeTrail, cleaveArc, commanderPointer, commanderRing } from './fieldMarks'
 import { bodyMotion } from './hitArt'
+import { EnemyRanks } from './enemyHealth'
 import { bashFootprint, readyMarks } from './masteryArt'
 import { oathBadge } from './oathBadge'
 import { companionBadge, companionCast } from './fellowshipArt'
@@ -132,7 +133,11 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
   }
   g.save()
   g.imageSmoothingEnabled=false
-  if(focus&&dist2(focus,u)<36**2)g.globalAlpha*=.6
+  // Ease allies behind the commander without fading an attacker mid-swing.
+  if(focus&&!enemy){
+    const distance=dist2(focus,u)
+    if(distance<54**2)g.globalAlpha*=Math.max(.44,(Math.sqrt(distance)-4)/50)
+  }
   g.translate(x,y)
   if(t&&actor){
     const motion={x:0,y:0,rotation:0}
@@ -173,10 +178,27 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
     commanderPointer(g,Math.round(x*m.a+m.e),Math.round(y*m.d+m.f-top))
     g.restore()
     if(u.guard)circle(g,u,23,u.parry?4.5:2.8,u.parry?'#fff8ce':'#91f3ff',u.dir-1.2,u.dir+1.2)
-  }else if(!leader&&(enemy&&u.site!=='gate'||u.hp<u.max)){
+  }else if(!enemy&&u.hp<u.max){
     const tall=big||kind==='cavalry'||kind==='horseBow'||kind==='wolfRider'
-    bar(g,u,tall?45:32,enemy,big?36:22)
+    bar(g,u,tall?45:32,false,big?36:22)
   }
+}
+
+// The pass and the mine draw feet without the overworld's vertical tilt.
+// Keep Skadi's host quiet until wounded, and major foes individually legible.
+export function drawPassRanks(g:Brush,crowd:(PassTroop|PassFoe)[],player?:Vec){
+  const {a:z,e:ox,f:oy}=g.getTransform()
+  const ranks=new EnemyRanks(z,{ox,oy,w:g.canvas.width,h:g.canvas.height},1)
+  for(const u of crowd){
+    if(!('site' in u)||u.marshal||u.site==='gate'&&u.hp===u.max)continue
+    if(u.kind==='frostColossus'){
+      bar(g,u,45,true,36)
+      continue
+    }
+    const tall=u.kind==='cavalry'||u.kind==='horseBow'||u.kind==='wolfRider'
+    ranks.add(u,tall?38:29,u.hp/u.max)
+  }
+  ranks.draw(g,player)
 }
 
 // Labels stay in screen pixels, as they do on the road. Round the final
@@ -538,6 +560,7 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   if(rolling)drawEngine()
   if(cart)drawCart(cart)
   if(trade)drawTrade()
+  drawPassRanks(g,crowd,hideHero?undefined:p.hero)
   if(road)tradeLabels(g,road,caravan)
   if(s?.command)drawSkadiOrders(g,p)
   for(const u of crowd)if('slot' in u&&u.name)companion(g,u)

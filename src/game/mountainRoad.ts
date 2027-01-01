@@ -6,13 +6,14 @@ import { linkRoad, roadPoint } from './kingsRoad'
 import { PASS_ROAD } from './passRegion'
 import { ground } from './raids'
 import { plot } from './townWorks'
+import { protectedDelivery } from './roadVigil'
 
 export type Guest='Runa'|'Ivar'
 export type MountainRoad={
   town:number; leader:string; veteran?:true; stall:Vec; path:Vec[]; length:number
   phase:'waiting'|'toGate'|'home'|'return'|'climb'|'rest'
   progress:number; trips:number; deliveries:number; cargo?:Good; marketGood?:Good
-  guest?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'
+  guest?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'|'raid'
   event?:{report:MountainReport;at:number}
 }
 type RoadNews='opened'|'arrived'|'market'|'houses'|'blocked'|'resumed'|'loaded'
@@ -98,6 +99,7 @@ function unload(b:Basin,r:MountainRoad){
   f.settlements[t.id].mountainDelivery()
   t.lastTrade=t.arrived=b.game.tick
   r.deliveries++
+  protectedDelivery(b,r.deliveries)
   const newcomer=r.settled===undefined?r.guest:undefined
   if(newcomer&&f.settlements[t.id].welcomeHighlander(newcomer))r.settled=b.game.tick
   // Preserve the final local good and respect workshop and building reservations.
@@ -112,11 +114,16 @@ function unload(b:Basin,r:MountainRoad){
 export function advanceRoad(b:Basin,r:MountainRoad){
   if(r.phase==='waiting')return
   const t=b.frontier!.towns[r.town],j=b.journey!
-  const stop=!j.opening!.construction.held(t)?'occupied':t.danger?'danger':j.nations.crown.closed(t.id)?'closed':undefined
+  // A loaded wagon can descend to the gate, but waits there until the
+  // road is safe. Never lose a passenger or collect a second shipment.
+  const v=j.pass?.vigil
+  const intercepted=v&&v.phase!=='held'&&v.cleared===undefined&&r.phase==='home'
+  const stop=!j.opening!.construction.held(t)?'occupied':t.danger?'danger':
+    j.nations.crown.closed(t.id)?'closed':intercepted?'raid':undefined
   if(stop!==r.stopped){
-    const wasStopped=!!r.stopped
+    const previous=r.stopped
     r.stopped=stop
-    if(!stop||!wasStopped)announce(b,r,stop?'blocked':'resumed')
+    if(stop!=='raid'&&previous!=='raid'&&(!stop||!previous))announce(b,r,stop?'blocked':'resumed')
   }
   if(stop)return
   const phase=r.phase

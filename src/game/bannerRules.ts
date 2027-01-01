@@ -38,6 +38,7 @@ export type BannerPost = {
   center:Vec
   captain?:string
   captainSlot?:number
+  reliefReserve?:number
   drill:number // fraction to next local batch
   nextBatch:number
   seconds:number // seconds to next batch
@@ -63,6 +64,10 @@ export type BannersView = {
   note?:{at:number;town:number;kind:'trained'|'arrived'|'lost'|'ready'|'army';count:number}
 }
 export type BannerOrder =
+  | {action:'stance';town:number;order:import('./initiativeTypes').StandingOrder}
+  | {action:'recallRelief';town:number}
+  | {action:'raid';wagon:number;standing:boolean}
+  | {action:'recallRaid'}
   | {action:'patrol';town:number}
   | {action:'call'|'home';town?:number}
   | {action:'all'}

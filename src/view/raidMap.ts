@@ -41,7 +41,7 @@ export function raidHit(f: Frame, me: Side, at: Vec, w: number, h: number) {
 
 // Keep the center clear for the flag, current selection and squad numbers.
 // The pennant and crossed blades distinguish source and target without color.
-export function raidMarks(g: CanvasRenderingContext2D, f: Frame, me: Side, w: number, h: number, mini = false) {
+export function raidMarks(g: CanvasRenderingContext2D, f: Frame, me: Side, w: number, h: number, mini = false, commanderPin?: Vec) {
   const raid = raidLocations(f, me)
   const town=invasionTarget(f,me)
   if (!raid&&!town) return
@@ -98,10 +98,14 @@ export function raidMarks(g: CanvasRenderingContext2D, f: Frame, me: Side, w: nu
         g.moveTo(x,y);g.lineTo(tx,ty)
         g.strokeStyle=ink;g.lineWidth=5;g.stroke()
         g.strokeStyle=raidRed;g.lineWidth=3;g.setLineDash([6,4]);g.stroke()
-        g.translate(x,y)
-        g.fillStyle=ink;g.fillRect(-8,-11,17,21)
-        g.fillStyle='#ff685f';g.fillRect(-6,-9,13,12)
-        g.fillStyle='#ffe0ac';g.fillRect(-6,-9,2,17);g.fillRect(-1,-5,5,4)
+        // One column, one standard. Restore its scout marker if Vaska
+        // falls out of sight or rides away from the column.
+        if(!commanderPin||Math.hypot(commanderPin.x-x,commanderPin.y-y)>24){
+          g.translate(x,y)
+          g.fillStyle=ink;g.fillRect(-8,-11,17,21)
+          g.fillStyle='#ff685f';g.fillRect(-6,-9,13,12)
+          g.fillStyle='#ffe0ac';g.fillRect(-6,-9,2,17);g.fillRect(-1,-5,5,4)
+        }
         g.restore()
       }
     }

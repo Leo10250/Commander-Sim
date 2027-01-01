@@ -1,4 +1,5 @@
 import { waypoint } from '../game/map'
+import { onRoad } from '../game/ironConvoy'
 import { escortEstimate } from './deedText'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
 import { chosen } from '../game/heart'
@@ -19,6 +20,8 @@ import { goodName } from './wealthNames'
 import { itemName } from './treasureText'
 import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
+import { convoyTrail } from './convoyIntel'
+import { rivalTrail } from './rivalIntel'
 import { escortCue } from './escort'
 
 type Entry = {
@@ -33,7 +36,7 @@ type Entry = {
   action?: string
   urgent?: boolean
 }
-export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | Discovery }
+export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | 'rival' | Discovery }
 
 // Use the same river crossing on the map and on foot. A destination on
 // another bridge can require leaving the river, then approaching it again.
@@ -374,11 +377,13 @@ export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
   const story=account(f,pinned)
   const cart=escort(f)
   const supply=supplyTrail(f,pinned)
+  const rival=rivalTrail(f,pinned)
   const deed=deedTrail(f,pinned)
   const pass=passTrail(f),main=kingdom(f,home)
   return [
     { kind:'kingdom', ...main },
     ...warFronts(f),
+    ...(rival?[rival]:[]),
     ...(pass&&main.target!=='pass'?[pass]:[]),
     ...(deed?[deed]:[]),
     ...(cart?[cart]:[]),
@@ -396,6 +401,7 @@ export class TrailTracker {
   private returnTo?:string
   private contract?:Tale
   private lastReport=0
+  private raidShown=false
   private pin?:Tale
   private recover?:'dragon'|'blades'
   get tracked(){
@@ -443,6 +449,22 @@ export class TrailTracker {
     // previous pin. An unsigned offer never replaces a player's route.
     this.contract=cart?.action?undefined:cart
     this.defense=invasionGoal(f)
+    // Start the raid checkpoint facing the first wagon. Once the player
+    // changes that pin, neither a new shipment nor a reload replaces it.
+    const rival=j.conquest?.rival
+    if(rival?.captainTrial&&!this.raidShown){
+      if(!rival.stagedRaid){
+        this.raidShown=true
+        const town=f.basin!.frontier!.towns.find(t=>t.site===1)
+        if(town)this.pin??=rivalTrail(f,'rival/'+town.id)
+      }
+    }else if(rival?.raidTrial&&!this.raidShown){
+      const cart=rival.convoys?.find(c=>c.known&&onRoad(c))
+      if(cart){
+        this.raidShown=true
+        this.pin??=convoyTrail(f,cart)
+      }
+    }
     if(this.pin||this.contract)this.returnTo??=this.home?.target
     const lead=j.opening?.trialLead
     this.home=lead&&opening?{kind:lead,...stories[lead](f)}:
@@ -456,7 +478,7 @@ export class TrailTracker {
     if(!this.pin)return
     const {kind,target}=this.pin
     const path:Tale|undefined=target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
-      kind==='front'?warFronts(f).find(p=>p.target===target):
+      kind==='front'?warFronts(f).find(p=>p.target===target):kind==='rival'?rivalTrail(f,target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):
       j.discoveries.includes(kind)?{kind,...stories[kind](f,target)}:undefined
     if(!path?.place) {

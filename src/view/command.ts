@@ -1,7 +1,8 @@
 import { CAMPS, FIELD, MID, SIEGE_RADIUS, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { fordArt } from './fordArt'
 import { bannerArt } from './bannerArt'
-import { BannerPanel, armySummary } from './bannerPanel'
+import { BannerPanel, armySummary, reliefAction, stanceLabel } from './bannerPanel'
+import { postName } from './reinforcementText'
 import { ForcePicker } from './forcePicker'
 import { fieldForce, fieldRole, type FieldRole } from '../game/fieldRoles'
 import { ORDERS, type Order } from '../game/model'
@@ -23,6 +24,7 @@ import { councilTown, townName } from './frontierText'
 import type { FrontierTown } from '../game/frontier'
 import { apron } from './terrain'
 import { company, inks, label, lightning, pennant, ring, standard, trail } from './standards'
+import { raidAction, raidingCaptain, roadCaptain, waitingCaptain } from './roadVigilArt'
 import './command.css'
 import { RoadJournal, roadSigns } from './roadJournal'
 import { regaliaArt } from './regaliaArt'
@@ -202,10 +204,10 @@ export class Command {
         this.aim(false)
         this.focus(point)
         this.tell(say('Drag to pan · Wheel to zoom · Tab to resume','拖动平移 · 滚轮缩放 · Tab 继续'))
-      })
+      },group=>this.action(String(group)))
       this.journal=new RoadJournal(this.hud,this.root)
       this.front = new Front(this.hud, id=>this.launch(id))
-      this.paths=new Paths(this.hud,this.root,this.pause,()=>this.realm?.untrack())
+      this.paths=new Paths(this.hud,this.root,this.pause,()=>this.realm?.untrack(),o=>this.mobilize(o))
       this.realm = new Realm(this.hud,this.root,()=>this.pause(true,true),
         town=>this.expedition(town),town=>{this.launch();this.focus(town)},this.paths)
     }
@@ -289,7 +291,7 @@ export class Command {
     }
     if (f.outcome!==null) this.close()
     if (this.open) {
-      this.slots = this.force?this.field:fieldRoster(f,0)
+      this.slots = this.force?fieldForce(f,true):fieldRoster(f,0)
       for (const i of this.selected) if (!this.slots.includes(i)) this.selected.delete(i)
       const main=this.find('[data-direct=home]'), h=f.heroes[0]
       write(main.querySelector('b')!,say('Main force','主力')+' · '+this.column().length)
@@ -349,15 +351,24 @@ export class Command {
       const ready=!v.ford && v.journey?.leap!==false && canLeap(f.heroes[0],q)
       const town=q.mission==='guard' && v.frontier?.towns.find(t=>dist2(q,t)<118**2)
       const patrol=q.roadPatrol===undefined?undefined:v.frontier?.towns[q.roadPatrol]
-      const mission=patrol?say('Patrol','巡逻'):(q.scout||q.searching)&&q.mission!=='return'?say('Scout','侦察'):town && town.owner!==0 ?
+      const captain=roadCaptain(f,i+1),raid=raidingCaptain(f,i+1),standby=waitingCaptain(f,i+1)
+      const relief=v.journey?.conquest?.rival?.initiative?.active.find(r=>r.side===0&&r.group===i+1&&r.ordered===q.ordered&&r.slot===q.captain&&q.mission==='guard')
+      const name=relief?.name??raid?.name??standby?.name??captain?.name??company(i+1)
+      const mission=relief?reliefAction(relief):standby?say('Awaiting orders','待命'):raid?raidAction(raid):
+        captain?say('Guard','守卫'):patrol?say('Patrol','巡逻'):(q.scout||q.searching)&&q.mission!=='return'?say('Scout','侦察'):town && town.owner!==0 ?
         v.journey?.founded===false?say('Rally','集结'):missionName('capture') : missionName(q.mission)
-      const target=patrol?townName(patrol):(v.ford && fordTarget(q))??squadTarget(f,0,q)
+      const target=relief?postName(f,relief.phase==='return'?relief.home:relief.town):
+        standby?say('P → Rival','P → 敌情'):raid?townName(v.frontier!.towns[raid.from]):
+        captain?say('Pass','山隘'):patrol?townName(patrol):(v.ford && fordTarget(q))??squadTarget(f,0,q)
       button.classList.toggle('fighting',q.state==='combat')
       button.classList.toggle('charged',ready)
-      button.title=[company(i+1),squadState(q.state),mission,target].join(' · ')
+      button.title=[name,squadState(q.state),mission,target].join(' · ')
       if(ready)button.title+=say(' · Thunderstep ready',' · 可雷霆降临')
-      write(button.querySelector('b')!,company(i+1)+' · '+q.left)
-      write(button.querySelector('small')!,v.ford?target+' · '+squadState(q.state):mission+' → '+target)
+      const squad=relief??raid
+      write(button.querySelector('b')!,name+' · '+(squad?squad.left+'/'+squad.sent:q.left))
+      const raidDetail=raid?.phase==='battle'?say(raid.foes+(raid.foes===1?' guard':' guards'),raid.foes+' 名护卫'):target
+      write(button.querySelector('small')!,standby?target:raid?mission+(raid.phase==='return'?'':' · '+raidDetail):
+        v.ford?target+' · '+squadState(q.state):mission+' → '+target)
       this.pins[i].title=button.title
     })
     this.root.classList.toggle('deployed',deployed)
@@ -371,7 +382,7 @@ export class Command {
   // track reinforcements and casualties. A box selection keeps its members.
   private syncSelection(){
     if(this.scope==='custom'){
-      const available=new Set(this.field)
+      const available=new Set(fieldForce(this.f!,true))
       for(const i of this.selected)if(!available.has(i))this.selected.delete(i)
     }else{
       this.selected.clear()
@@ -691,6 +702,17 @@ export class Command {
     if(this.bannerOrder){
       const o=this.bannerOrder,v=f.basin?.journey?.banners
       this.bannerOrder=undefined
+      if(o.action==='raid'||o.action==='recallRaid'){
+        const ok=result==='banners'
+        const msg=!ok?say('Orders changed · Check the convoy and captain','军情有变 · 请查看车队与队长状态'):
+          o.action==='recallRaid'?say('Raid ended · Survivors resume their duties','结束袭击 · 幸存者恢复原任务'):
+          o.standing?say('Captain assigned to raid this route','队长将持续伏击此路车队'):
+          say('Captain assigned to one interception','队长将拦截本次车队')
+        if(ok)this.chime(false)
+        if(this.open)this.tell(msg+say(' · Tab to resume',' · Tab 继续'))
+        else if(!ok)this.realm?.note(msg)
+        return
+      }
       if(!this.open||!this.armyOpen)return
       if(result!=='banners'||!v){
         this.tell(o.action==='rally'?say('Choose dry land inside the map · Try again','请在地图内选择陆地，重新集结'):
@@ -699,6 +721,11 @@ export class Command {
         return
       }
       this.chime(false)
+      if(o.action==='stance'||o.action==='recallRelief'){
+        const message=o.action==='stance'?stanceLabel(o.order):say('Squad recalled · Standing orders unchanged','已召回小队 · 常驻军令不变')
+        this.tell(postName(f,o.town)+' · '+message+say(' · Tab to resume',' · Tab 继续'))
+        return
+      }
       if(o.action==='patrol'){
         const road=v.support?.blocks.find(b=>b.town===o.town)
         if(road)this.focus(road)
@@ -818,7 +845,7 @@ export class Command {
     if('culture' in goal)return {x,y,site:-1,post:-1,mission:'guard'}
     return {x,y,site,post:-1,mission:owner===0?'guard':owner===1?'attack':'capture'}
   }
-  draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,now:number,reduced:boolean,visualTick=f.tick) {
+  draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,now:number,reduced:boolean,visualTick=f.tick,original=false) {
     const screen = (p:Vec)=>({x:ox+p.x*z,y:oy+p.y*TILT*z})
     const guided=f.basin?.onslaught&&f.basin.onslaught.mode!=='full'
     if(guided&&!this.open&&!this.realm?.active)return
@@ -840,7 +867,7 @@ export class Command {
       traditions(g,f,screen,z,reduced)
       wildheartArt(g,f,screen,z,reduced,visualTick)
       dragonFX(g,f,screen,z,reduced,visualTick)
-      if(!guided)formationFX(g,f,screen,z,reduced)
+      if(original && !guided)formationFX(g,f,screen,z,reduced)
       regaliaArt(g,f,screen,z,reduced)
       fellowshipArt(g,f,screen,z,reduced)
       if(!this.open)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)

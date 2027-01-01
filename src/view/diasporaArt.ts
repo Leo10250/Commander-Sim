@@ -1,4 +1,5 @@
 import type { Caravan, Craft, Hybrid, Kin, Workshop } from '../game/diaspora'
+import { fieldLabels, labelFits, originalMasks, quietLabel } from './fieldLabels'
 import type { Salvo } from '../game/sorties'
 import type { FrontierTown } from '../game/frontier'
 import { TYPES } from '../game/content'
@@ -693,26 +694,45 @@ export function emberArmor(g:Brush,tick:number){
   star(g,13+(tick%45)*.39,-16,round(2+sin(tick*.16)),mint)
 }
 
-type Label={x:number;y:number;name:string;color:string;priority:number;hp?:number}
+type Label={x:number;y:number;name:string;color:string;priority:number;hp?:number;ambient?:boolean}
 type Box=Vec&{w:number;h:number}
 function badges(g:Brush,labels:Label[],z:number,used:Box[]){
   const k=1/z
   const names=new Set<string>()
-  g.save();g.font='800 14px Barlow,"Microsoft YaHei",sans-serif';g.textAlign='center'
+  const tr=g.getTransform(),reserved=fieldLabels(g)??[],original=originalMasks(g)
+  const font='800 14px Barlow,"Microsoft YaHei",sans-serif'
+  g.save();g.font=font;g.textAlign='center'
   g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#10152a'
-  for(const {x,y,name,color,hp,priority} of labels.sort((a,b)=>b.priority-a.priority)){
+  for(const {x,y,name,color,hp,priority,ambient} of labels.sort((a,b)=>b.priority-a.priority)){
     const width=round(g.measureText(name).width/2)+6
     const block={x,y:y-11*k,w:(width+4)*k,h:12*k}
+    // Project into the same screen space as road, hero and town signs.
+    const cx=(x+tr.e/tr.a)*z,cy=(y+tr.f/tr.d)*z
+    const box={left:cx-width,right:cx+width,top:cy-21,bottom:cy+5}
     const room=z>=.55&&name&&(!names.has(name)||priority>=4)&&
-      !used.some(p=>abs(x-p.x)<block.w+p.w&&abs(block.y-p.y)<block.h+p.h)
+      !used.some(p=>abs(x-p.x)<block.w+p.w&&abs(block.y-p.y)<block.h+p.h)&&(!!original||labelFits(reserved,box))
+    if(room&&!original&&ambient&&hp===undefined){
+      quietLabel(g,box,()=>{
+        g.save()
+        g.font=font;g.textAlign='center';g.textBaseline='alphabetic'
+        g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#10152a'
+        g.strokeText(name,round(cx),round(cy)-6)
+        g.fillStyle=color;g.fillText(name,round(cx),round(cy)-6)
+        g.restore()
+      })
+      names.add(name)
+      continue
+    }
     g.save();g.translate(round(x),round(y));g.scale(k,k)
     if(room){
       used.push(block)
+      reserved.push(box)
       names.add(name)
       g.strokeText(name,0,-6)
       g.fillStyle=color;g.fillText(name,0,-6)
     }
     if(hp!==undefined){
+      if(!room)reserved.push({left:cx-15,right:cx+15,top:cy-1,bottom:cy+5})
       const w=room?width*2:30
       rect(g,ink,-w/2,-1,w,6)
       rect(g,'#58223b',1-w/2,0,w-2,4)
@@ -799,7 +819,8 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
       stationed(unit.group??0,!army?.all&&army?.detached.includes(k.soldier!)):''
     if(focus||hp<.9||k.resident)labels.push({x,y:t-(k.veteran?10:1),priority:enemy?3:age<204?2:1,
       name:k.officer??(role?kinName(k.kind)+' · '+role:focus?kinName(k.kind):''),
-      color:enemy?red:k.veteran||k.resident?gold:c,hp:enemy||hp<.9?hp:undefined})
+      color:enemy?red:k.veteran||k.resident?gold:c,hp:enemy||hp<.9?hp:undefined,
+      ambient:age>=204&&!k.cast&&!k.officer})
   }
 }
 
@@ -842,7 +863,8 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     if(z>.55&&dist2(t,h)<337**2&&!t.danger){
       const name=q.established?kinName(q.unit)+say(' workshop','工坊'):
         (unsafe?say('Blocked · ','暂停 · '):say('Building · ','建造中 · '))+kinName(q.unit)
-      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs||t.owner===1?red:gold})
+      labels.push({x:p.x,y:y+38,priority:4,name,color:t.owner===0?mint:t.orcs||t.owner===1?red:gold,
+        ambient:!!q.established&&f.tick-q.established>=240})
     }
   }
   for(const w of v.wagons){
@@ -852,7 +874,7 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
     used.push({x:w.x,y:y-24,w:26,h:25})
     if(w.hit!==undefined&&f.tick-w.hit<18)burst(g,w.x,y-21,35,(f.tick-w.hit)/18,red,8)
     const name=(w.leader?w.leader+' · ':'')+teacherName(w.craft)
-    labels.push({x:w.x,y:y-59,name,priority:5,
+    labels.push({x:w.x,y:y-59,name,priority:5,ambient:!w.held&&!w.guided&&!w.waiting&&!w.rescued,
       color:w.held?red:w.waiting?gold:w.guided||w.rescued?mint:cargo[w.craft],hp:w.hp<130?w.hp/130:undefined})
   }
   for(const q of v.salvos){

@@ -1,4 +1,5 @@
 import { BANNER_RADIUS } from '../game/kingdom'
+import { fieldLabels } from './fieldLabels'
 import type { WarMotion } from './warArt'
 import { awaken, recovery, artifactCast } from './ancient'
 import { expeditionWork } from './recoveryArt'
@@ -256,7 +257,7 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
   if (own && z.source===-1 && !z.trail) artifactCast(g,z,quiet)
 }
 
-type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[]; enemyFeet?: readonly Vec[]; motions?: ReadonlyMap<number,WarMotion> }
+type FieldBounds = { ox:number; oy:number; w:number; h:number; sidebar:boolean; inset?:boolean; heroes: readonly Fighter[]; masks?: readonly DOMRectReadOnly[]; enemyFeet?: readonly Vec[]; motions?: ReadonlyMap<number,WarMotion>; original?:boolean }
 
 export function markHeight(hero: Fighter, scale: number) {
   const tall = hero.kind && (TYPES[hero.kind].major || hero.kind==='horseBow' || hero.kind==='drakeKnight')
@@ -321,6 +322,7 @@ function fieldText(g: Brush, scale: number, view?:FieldBounds) {
       }
       yy = line - base
       names.push({x,top:line-19,bottom:line+19,half})
+      fieldLabels(g)?.push({left:x-half,right:x+half,top:line-size-2,bottom:line+4})
     }
     // Align the baseline after projecting both the actor and camera.
     const xx = Math.round(x)-x
@@ -337,6 +339,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   const v = f.basin
   if (!v) return
   const simple=v.onslaught?.mode==='simple',compact=simple||v.onslaught?.focus
+  const original=view?.original??false
   const works=canBuild(v,me)
   const h = f.heroes[me]
   const opponent=f.heroes[foe(me)]
@@ -359,18 +362,18 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.save()
     const center=view?.heroes[me]??h
     g.scale(1,TILT)
-    wardTell(g,{tx:center.x,ty:center.y,radius:AURA_RADIUS},scale,true,quiet,f.tick)
+    wardTell(g,{tx:center.x,ty:center.y,radius:AURA_RADIUS},scale,true,quiet,f.tick,original)
     g.restore()
   }
   for (const z of v.zones) if (z.kind === 'ward') {
     g.save()
     if(compact&&z.owner!==me)g.globalAlpha*=.28
     g.scale(1, TILT)
-    wardTell(g, z, scale, z.owner === me, quiet, f.tick)
+    wardTell(g, z, scale, z.owner === me, quiet, f.tick, original)
     g.restore()
     if (z.owner === me && z.source === -1 && !z.trail) artifactCast(g,z,quiet)
   }
-  const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view) : undefined
+  const ranks = f.soloGrowth && view ? new EnemyRanks(scale, view, TILT, original) : undefined
   const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
     // Keep the labels on the rear side of the gate, away from the march.
@@ -621,8 +624,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
         const type = TYPES[unit.kind]
         const tall = type.air || ['cavalry','horseBow','wolfRider','drakeKnight','giant','frostColossus'].includes(unit.kind)
         const lift = unit.kind==='dragon' ? 70 : unit.kind==='fireDrake'||unit.kind==='scout' ? 46 : tall ? 38 : f.chops[s]?.slot === i ? 44 : 29
+        const foot=view?.enemyFeet?.[i]
         if(!compact||(unit.hp<type.hp*.35&&dist2(unit,h)>145**2))
-          ranks.add(view?.enemyFeet?.[i] ?? unit, lift, unit.hp / type.hp)
+          ranks.add(foot ?? unit, lift, unit.hp / type.hp)
       }
       if (unit.offline) text(at, 18, t('disable'), violet, 12)
       if(unit.covered && !compact) {
@@ -843,7 +847,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       bar(p, elite ? -lift : -25, p.hp / p.max, violet, elite ? 52 : 21)
     else text(p, -24, '◆', violet, 12)
   }
-  ranks?.draw(g)
+  ranks?.draw(g, h.hp ? view?.heroes[me] ?? h : undefined)
   for (const id of new Set(v.creatures.filter(m => visibility(f,me,m) === 2).map((m) => m.mark))) {
     const target = v.buildings[id]
     if (target?.hp && target.owner === me) text(target, -92, '! ' + t('breached'), violet, 13)

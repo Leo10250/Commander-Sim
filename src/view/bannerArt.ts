@@ -1,5 +1,6 @@
 import type { BannerPost } from '../game/bannerRules'
 import { companyCenter } from './reinforcementMap'
+import { fieldLabels } from './fieldLabels'
 import { TYPES, type Kind } from '../game/content'
 import { CAMPS, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { say } from '../i18n'
@@ -72,6 +73,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
       cy>14&&cy<innerHeight-17&&!reserved.some(p=>Math.abs(p.x-x)<half+p.w+4&&Math.abs(p.y-cy)<p.h+16))
     if(y===undefined)return
     reserved.push({x,y,w:half,h:16})
+    fieldLabels(g)?.push({left:x-half,right:x+half,top:y-16,bottom:y+16})
     g.save()
     g.translate(Math.round(x)-half,Math.round(y))
     rect(g,ink,5,-12,half*2-5,25)

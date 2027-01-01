@@ -1,4 +1,7 @@
 import type { Infantry } from './army'
+import { orderCaptainRaid, recallCaptainRaid } from './captainRaid'
+import { orderInitiative, recallRelief } from './initiative'
+import { RELIEF_RESERVE } from './initiativeTypes'
 import type { Basin } from './basin'
 import type { BannerOrder, BannerPost, BannersView } from './bannerRules'
 import type { Companion } from './fellowship'
@@ -126,6 +129,8 @@ export class KingdomBanners implements BannersView {
   target(u:Infantry){
     if(u.side||u.group||u.duty||u.recovering)return
     if(this.tactics.directive(u))return this.tactics.target(u)
+    const v=this.b.journey?.pass?.vigil
+    if(v?.meeting&&v.phase==='offer'&&u.slot===v.slot&&u.serial===v.serial)return v.meeting
     const p=this.postings.get(u)
     if(p?.serial===u.serial)return p.target
   }
@@ -237,8 +242,14 @@ export class KingdomBanners implements BannersView {
 
   // A clock belongs to a post, not a particular recruit. A second recruit
   // can complete a column earlier. Danger resets the assembly clock.
+  private readyAtHome(p:BannerPost){
+    const a=this.b.journey?.conquest?.rival?.initiative
+    return a&&p.captainSlot!==undefined&&a.orders[p.town]!=='hold'&&
+      !a.active.some(r=>!r.side&&r.home===p.town)?RELIEF_RESERVE:0
+  }
   private prepare(p:BannerPost,alarm:boolean){
-    const id=p.town,free=p.stationed-p.guards
+    p.reliefReserve=Math.min(p.stationed-p.guards,this.readyAtHome(p))
+    const id=p.town,free=p.stationed-p.guards-p.reliefReserve
     p.resting=this.resting?.[id]
     if(this.threatened(id,alarm))p.reason='danger'
     else if(this.reinforcing(id)&&supplyBlocked(this,id))p.reason='blocked'
@@ -355,9 +366,9 @@ export class KingdomBanners implements BannersView {
 
   // Automatic arrivals must not reissue Follow or recall a detachment.
   // Only change the postings of the actual soldiers leaving the gate.
-  private depart(p:BannerPost){
+  private depart(p:BannerPost,automatic=false){
     if(!this.reinforcing(p.town)||p.reason==='danger'||supplyBlocked(this,p.town))return false
-    const slots=this.surplus(p)
+    const slots=this.surplus(p).slice(automatic?this.readyAtHome(p):0)
     if(!slots.length)return false
     this.mobilize(slots.map(i=>this.b.units(0)[i]))
     if(this.assembling)delete this.assembling[p.town]
@@ -371,8 +382,15 @@ export class KingdomBanners implements BannersView {
     this.refresh()
     if(!this.posts.length)return false
     const {action}=order
+    if(action==='stance'||action==='recallRelief')return orderInitiative(this.b,order)
+    if(action==='raid'||action==='recallRaid'){
+      const accepted=action==='raid'?orderCaptainRaid(this.b,order.wagon,order.standing):recallCaptainRaid(this.b)
+      if(accepted)this.refresh()
+      return accepted
+    }
     if(action==='captain'){
       if(!this.appoint(order.town,order.slot))return false
+      recallRelief(this.b,order.town)
       this.refresh()
       this.b.journey?.stewardService?.appoint(order.town,order.slot)
       return true
@@ -407,6 +425,8 @@ export class KingdomBanners implements BannersView {
       }
     }
     if(action==='all'){
+      recallRelief(this.b)
+      recallCaptainRaid(this.b)
       this.tactics.clear()
       this.b.recall(0)
       this.b.teams[0].pin=null
@@ -497,7 +517,7 @@ export class KingdomBanners implements BannersView {
     // the road reopens, before any column steps off this second.
     if(wasBlocked||this.support?.blocks.length)this.refresh()
     let sent=false
-    for(const p of this.posts)if(p.departIn===0&&this.depart(p))sent=true
+    for(const p of this.posts)if(p.departIn===0&&this.depart(p,true))sent=true
     if(sent)this.refresh()
   }
   refresh(){

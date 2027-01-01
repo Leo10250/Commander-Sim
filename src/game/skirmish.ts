@@ -1,4 +1,5 @@
 import { giantSlam, isBlockade, scatter } from './giants'
+import { observeStrike } from './marshal'
 import { campVolley } from './perimeter'
 import { releaseBlades } from './crown'
 import { impact } from './contact'
@@ -341,6 +342,7 @@ export class Skirmish {
     if(!u.side && b.journey)dmg=b.journey.legion.defend(u,dmg,from)
     if(dmg<=0)return false
     if(player&&dmg>=u.hp&&b.journey?.relics.rebirth(u))return false
+    if(u.side===1&&u.group===3)observeStrike(b,u,from)
     const hp = u.hp, before = hp / TYPES[u.kind].hp
     u.struckAt = b.game.tick
     if (u.recovering) b.recovery.release(u)
@@ -582,7 +584,9 @@ export class Skirmish {
     const b = this.b,
       g = b.game,
       e = foe(s)
-    if (this.volley[s] > g.tick) return
+    const m=s?b.journey?.conquest?.rival?.marshal:undefined
+    const line=m?.plan==='volley'?m.line:undefined
+    if ((line?line.nextVolley:this.volley[s]) > g.tick) return
     const hero = g.heroes[e]
     let best = Infinity,
       caller: Infantry | undefined,
@@ -596,16 +600,19 @@ export class Skirmish {
           (u.returnedUntil ?? 0) <= g.tick &&
           !u.recovering &&
           !u.duty &&
-          !u.group &&
+          (line?u.group===3:!u.group) &&
           u.stun <= 0,
       )
-    if (archers.length >= 2)
+    // A massed line can reach the stationary defenders behind the front
+    // rank. The normal warning fixes the landing point before impact.
+    const reach=line?325:260
+    if (archers.length >= (line?4:2))
       for (const u of archers) {
         let target: Vec | undefined
-        if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u, hero, s)) target = hero
+        if (hero.hp && dist2(hero, u) < (reach+19) ** 2 && !this.blocked(u, hero, s)) target = hero
         else {
-          let nearest = 260 ** 2
-          g.army.nearby(u, 260, (v, d) => {
+          let nearest = reach ** 2
+          g.army.nearby(u, reach, (v, d) => {
             if (v.side === e && d < nearest && (TYPES[v.kind].air || !this.blocked(u, v, s))) {
               nearest = d
               target = v
@@ -621,7 +628,8 @@ export class Skirmish {
         }
       }
     if (caller && victim && this.warn('volley', s, caller, victim, 73, 1.12, 24, caller)) {
-      this.volley[s] = g.tick + 451
+      if(line)line.nextVolley=g.tick+195
+      else this.volley[s] = g.tick + 451
       for (const u of archers)
         if (dist2(u, caller) < 165 ** 2) {
           u.wait = Math.max(u.wait, 1.4)
@@ -629,7 +637,8 @@ export class Skirmish {
           u.dir = facing(u, victim)
           u.swing = 0.37
         }
-    } else this.volley[s] = g.tick + 20
+    } else if(line)line.nextVolley=g.tick+12
+    else this.volley[s] = g.tick + 20
   }
   // Elevated batteries and the keep fire a warned arc above the parapet,
   // like catapults. Ordinary arrows and firearms need direct line of sight.
