@@ -142,7 +142,9 @@ These are the campaign controls on the main map. A panel uses its own shortcuts 
 | **H** · **V** · **L** · **Y** | Choose or use a relic, review a discovery, open the Chronicle, mount or land your grown dragon. |
 | Wheel or **− / =** | Zoom. During a squad preview these adjust squad size. |
 
-**Auto-attack** targets nearby enemies ahead. You still steer and guard. In **Esc**, **Reduce motion** cuts particles and camera shake. **Compact HUD** shows extra skill details on hover or focus. In Solo, **Esc** and **Tab** pause play on the main map. The Frontier view stays live.
+**Auto-attack** targets nearby enemies ahead. You still steer and guard. In **Esc**, **Reduce motion** cuts particles and camera shake. **Compact HUD** keeps skill names visible while you aim. A count on **E** shows how many enhanced rushes remain. The name tells you what the next one does. Hover for details or use **I** and the arrow keys. On touchscreens, tap the book beside your skills. In Solo, **Esc** and **Tab** pause play on the main map. The Frontier view stays live.
+
+**Level up** to earn a skill point. A centered panel offers the next skill on each of four paths. Pick a skill to learn it permanently, press **U** to see the whole tree, or choose **Later** to keep your points. The portrait shows unspent points. Solo pauses for your choice. In co-op each captain chooses independently while the battle continues.
 
 ## First town and crown
 
@@ -181,7 +183,7 @@ Choose **Review oath** to design the flag. Use **↑ / ↓** to move between row
 
 ### Personal growth and civilization
 
-Rescues, defenses, strongholds and other deeds raise your rank. Every four qualifying enemy defeats also earn a deed. Each rank grants a permanent skill point. Use **U → 4** to invest in Blade, Guard, Wind or Banner. Use **U → 1 / 2 / 3** for weapons, armor and familiars. Compare a find’s damage, reach and speed before equipping it. A weapon you set aside is available for review in **U**.
+Rescues, defenses, strongholds and other deeds raise your rank. Every four qualifying enemy defeats also earn a deed. Each rank grants a permanent skill point. Choose from Blade, Guard, Wind and Banner when the panel opens. Use **U → 4** to inspect the whole tree later. Use **U → 1 / 2 / 3** for weapons, armor and familiars. Compare a find’s damage, reach and speed before equipping it. A weapon you set aside is available for review in **U**.
 
 At Rank 4, wait five seconds out of combat and open **I → Q style**. Compare Shield bash styles with **↑ / ↓** and apply one with **Enter**.
 
@@ -244,7 +246,7 @@ With the Eternal Crown, press **F** near graves. **Raise the fallen** adds undea
 
 Before coronation in Solo and throughout two-player adventures, a fallen captain usually recovers after 2.5 seconds. The game searches for a safe landing near the fall and retries if needed. In a shared kingdom, a nearby partner can be a safe return point. After Solo coronation, you can control a nearby ground soldier for up to 30 seconds while recovering. **I** shows that soldier’s skills. Eternal Crown rebirth can override normal recovery.
 
-Scout the rival camp and bring ground troops into its ring to expose it. In this branch’s campaign, destroying the AI camp while your side survives disbands the rival army and makes its settlements independent. You can [keep playing](tests/peace.test.ts), including hunting monsters, trading and contesting territory with a rival player. Losing your own camp can still end the campaign.
+Scout the rival camp and bring ground troops into its ring to expose it. When you destroy the AI camp and survive, both players see a victory banner. The site becomes **King’s Keep**, a working town in your kingdom. With separate kingdoms, the captain whose forces land the finishing blow claims it. The rival army disbands and its other settlements become independent. You can [keep playing](tests/peace.test.ts), including hunting monsters, trading and contesting territory with a rival player. Losing your own camp can still end the campaign.
 
 ## Towns and supplies
 
@@ -371,6 +373,8 @@ A patrol, surviving guard or fleeing witness can report even a failed raid. Open
 - If another tab saved more recently, reopen the kingdom. If saving fails, stay in the game and check site storage and free space. Clearing site data erases the local save.
 - Multiplayer, drills, standalone battles and battle showcases stay separate from this slot.
 
+New campaigns and campaigns saved after this update use format **v3**. This build also reads v1 and v2 saves. If you won against the rival camp before updating, loading that victory restores King’s Keep without replaying the celebration. Older builds cannot open a v3 save. Keep an exported backup of an older campaign if you plan to go back.
+
 ### Back up or transfer a campaign
 
 1. On the original device, finish saving and return to the title screen. Open **Local save → Export backup**. Keep the downloaded `commander-sim-YYYY-MM-DDTHH-MM-SS.gz` file intact.
@@ -381,6 +385,22 @@ A patrol, surviving guard or fleeing witness can report even a failed raid. Open
 Backups stay on the device. There is no account or automatic synchronization. Different browsers, home-screen installations, devices and hostnames may use separate storage. The importer checks the format and campaign before committing a replacement. It accepts compatible solo campaign files up to 8 MiB compressed and 24 MiB expanded. It refuses a damaged file, an unsupported save or an overwrite based on stale information from another tab.
 
 When a save exists, the game can ask the browser to keep its storage persistent. The browser may decline. For storage errors, keep the original file, free some space and retry. Never clear site data as the first troubleshooting step.
+
+### Share a diagnostic log
+
+Open **P → Export log** soon after a problem. The browser downloads `commander-sim-journal-<tick>.json` on your device. On a phone, use the browser’s download or save dialog. You can continue playing after exporting.
+
+| Included | How it helps |
+| --- | --- |
+| Build, mode, world seed, seat and game tick | Identify the version and point in the campaign |
+| Hero, equipment, army and town information | Check the active skills, order and ownership state |
+| Up to 100 structured journal entries | Review recent events in play order |
+| Up to 48 nearby effects from the past 90 seconds of game time | Identify casts from equipment, the undead and nearby attackers |
+| Ping and available performance samples in a room | Compare a connection issue with a rendering slowdown |
+
+The export stays local until you share it. It excludes the room code, reconnect credentials, IP addresses, player names and saved world data. Review the file before attaching it to a report. A log can reveal campaign progress and the map seed. Use **Export backup** if you want to resume play on another device.
+
+For a co-op issue, export on both computers and include what each captain saw. Mention which player hosted, whether you used the LAN launcher or the online site, and what you were doing just before the problem.
 
 ## Performance and limits
 

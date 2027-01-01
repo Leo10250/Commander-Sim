@@ -41,11 +41,14 @@ test('Flight, breath and fallen dragon portraits fit their tiles and share stabl
   const poses = new Set<HTMLCanvasElement>()
   for (let i = 0; i < 36; i++) {
     const frame = i / 3
-    for (const [friendly, young] of [[true,false], [false,false], [true,true]]) {
+    for (const [friendly, young, seat] of [
+      [true,false,undefined], [false,false,undefined], [true,true,undefined],
+      [true,false,0], [true,false,1], [true,true,0], [true,true,1],
+    ] as const) {
       if ((!friendly || young) && i % 3) continue
       const draw = (open: boolean) => {
-        const tile = dragon(friendly,frame,open,false,young)
-        assert.equal(tile, dragon(friendly,frame + 12,open,false,young))
+        const tile = dragon(friendly,frame,open,false,young,seat)
+        assert.equal(tile, dragon(friendly,frame + 12,open,false,young,seat))
         assert.ok(!poses.has(tile))
         poses.add(tile)
         return tile as unknown as ReturnType<typeof document.createElement>
@@ -59,4 +62,11 @@ test('Flight, breath and fallen dragon portraits fit their tiles and share stabl
   const fallen = dragon(false,0,false,true)
   assert.ok(!poses.has(fallen))
   assert.equal(fallen, dragon(false,11,false,true))
+  for (const seat of [0,1] as const) {
+    assert.equal(fallen,dragon(false,0,false,true,false,seat))
+    assert.equal(dragon(false,0,false),dragon(false,0,false,false,false,seat))
+    const down=dragon(true,0,false,true,false,seat)
+    assert.ok(!poses.has(down) && down!==fallen)
+    poses.add(down)
+  }
 })

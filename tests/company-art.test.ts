@@ -7,7 +7,9 @@ import { SIDES, type Fighter, type Frame } from '../src/game/model'
 import { pack, unpackExpedition } from '../src/game/wire'
 import { colors, type Brush } from '../src/view/art'
 import { basinAtlas } from '../src/view/basinArt'
-import { soldierDye } from '../src/view/companyArt'
+import { companyPaint, militiaDye, soldierDye } from '../src/view/companyArt'
+import { drawKin } from '../src/view/kinFigures'
+import { standardSeat } from '../src/view/legionArt'
 import { saddle } from '../src/view/dragonNest'
 import { commanderPointer, commanderRing } from '../src/view/fieldMarks'
 import { dragon } from '../src/view/greatDragon'
@@ -28,9 +30,32 @@ for (const kingdoms of [undefined,'peace','war'] as const) {
       assert.equal(partnerSeat(f),1-viewer)
       for(const u of troops)assert.equal(soldierDye(f,0,u.slot),u.captain)
       assert.equal(soldierDye(f,1,0),'enemy')
+      const town=f.basin!.frontier!.towns[0],guard={town:town.id,slot:0,friendly:true}
+      town.owner=-1
+      assert.equal(militiaDye(f,guard),'neutral')
+      assert.equal(militiaDye(f,{...guard,friendly:false}),'enemy')
+      town.owner=0
+      if(kingdoms)f.basin!.journey!.realms!.otherTowns=viewer?[]:[town.id]
+      assert.equal(militiaDye(f,guard),kingdoms?1:'shared')
     }
   })
 }
+
+test('A dropped standard keeps the fallen captain’s seat after the last soldier dies',()=>{
+  const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
+    plans:[defaultPlan(),defaultPlan()],kingdoms:'war'},true)
+  const b=game.basin!,l=b.journey!.legion,crew=b.units(0).filter(u=>u.hp&&u.captain===1)
+  for(const u of crew)Object.assign(u,{x:400,y:400,duty:undefined})
+  l.feat(crew[0],'rush')
+  assert.ok(l.view)
+  for(const u of crew)game.fallen(Object.assign(u,{hp:0}))
+  for(const viewer of SIDES){
+    const f=game.asCaptain(viewer,()=>unpackExpedition(pack(game)))
+    const flag=f.basin!.journey!.standard!
+    assert.equal(flag.captain,-1)
+    assert.equal(standardSeat(f,flag),1)
+  }
+})
 
 // Capture the paint calls and atlas cache reuse without GPU or browser state.
 class Paint {
@@ -93,6 +118,22 @@ test('Seat zero is coloured, cache keys separate captains, and solo keeps its ow
   sheet.clearRect()
   assert.ok(unit(0)!==unit(1))
   assert.equal(sheet.fills.length,0)
+  for(const dye of [0,1,'neutral','enemy','shared'] as const){
+    const base=companyPaint(dye).base
+    for(const k of ['frostColossus','stormRay','cavalry','wolfRider','spear'] as const){
+      sheet.clearRect()
+      atlas(k,dye==='enemy'?1:0,k==='spear','idle',false,false,0,undefined,undefined,0,dye)
+      assert.ok(sheet.fills.includes(base),k+' '+dye)
+      if(dye!==0&&dye!=='shared')assert.ok(!sheet.fills.some(c=>[blue,colors[0],'#5199e4','#395dc7'].includes(c)))
+      if(dye==='shared')assert.ok(sheet.fills.includes(yellow))
+    }
+    for(const k of ['ironwing','skyaxe','thunder','ironwolf','mercy'] as const){
+      const g=new Paint()
+      drawKin(g as unknown as Brush,k,0,{dye,quiet:true})
+      assert.ok(g.fills.includes(base),k+' '+dye)
+      if(dye!==0&&dye!=='shared')assert.ok(!g.fills.some(c=>[blue,'#3056e1','#2c8fc9','#2fc7ff'].includes(c)))
+    }
+  }
   atlas.flush()
 })
 

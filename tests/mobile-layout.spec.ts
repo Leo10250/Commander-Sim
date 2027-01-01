@@ -92,6 +92,7 @@ for (const world of ['frontier', 'invasion']) test('town controls and battle not
         document.documentElement.style.setProperty('--safe-' + key, insets[i] + 'px')
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     })
+    await expect(skills.locator('.skill-name:visible')).toHaveCount(6)
     await shot(page, world + '-phone-' + width)
     const discovery = width > height && width < 740 ? ',#advance[data-kind=home]' : ''
     await clearOfOtherControls(page, '#command-key,#realm-key,#paths-key,#road-goal,#road-use,.world-time,.stick,.orders,.fighter,.hudtools,.mini,#reward-ticker>div,#road-receipt' + discovery)

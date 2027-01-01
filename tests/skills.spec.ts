@@ -9,6 +9,7 @@ async function inspect(p: Page, tag: string) {
   const skills = p.locator('.skill-name')
   await expect(skills).toHaveCount(6)
   for (const s of await skills.all()) {
+    await expect(s).toBeVisible()
     await expect(s).not.toBeEmpty()
     expect(await s.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
   }
@@ -123,4 +124,45 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   await expect(tip(g)).toBeVisible()
   await shot(g, 'v1-return-guest')
   await Promise.all([h.close(), g.close()])
+})
+
+test.describe('compact combat HUD',()=>{
+  test.use({locale:'zh-CN',viewport:{width:1280,height:720}})
+
+  test('aiming on the field leaves all current actions named, including an enhanced rush and relic',async({page})=>{
+    test.skip(!!process.env.PLAY_URL,'Local campaign checkpoint')
+    await fixture(page,`
+      for(let i=0;i<32;i++)b.deeds.achieve('quest',i)
+      blue.legend={id:'phoenix',since:1,ready:1,cast:1,x:h.x,y:h.y}
+      blue.asset='relic'
+      blue.assetSlot=-1
+    `,351)
+    await page.goto('./')
+    await act(page,'solo').click()
+    await act(page,'start').click()
+    await expect(page.locator('#road-goal')).toBeVisible()
+    await page.mouse.move(10,10)
+    const bar=page.locator('#app.quiet-field .fighter .hotbar')
+    const names=bar.locator('.skill-name:visible,.legend-name:visible,.inspect-name:visible')
+    await expect(names).toHaveText(['攻击','格挡','旋风斩','盾击','法术突进','号角','破晓之火','说明'])
+    await expect(bar.locator('kbd:visible')).toHaveText(['J','K','空格','Q','E','R','H','I'])
+    await expect(button(page,'rush').locator('i')).toHaveText('×1')
+    for(const width of [1600,1280,960]){
+      await page.setViewportSize({width,height:720})
+      await expect(names).toHaveCount(8)
+      expect(await names.evaluateAll(labels=>labels.every(label=>{
+        const text=document.createRange()
+        text.selectNodeContents(label)
+        const rect=text.getBoundingClientRect(), box=label.closest('button')!.getBoundingClientRect()
+        return rect.width>0&&rect.left>=box.left-1&&rect.right<=box.right+1&&rect.bottom<=box.bottom+1
+      }))).toBe(true)
+      const before=await bar.boundingBox()
+      await button(page,'rush').hover()
+      await expect(tip(page)).toContainText('法师遗物')
+      await page.mouse.move(10,10)
+      await expect(tip(page)).toBeHidden()
+      expect(await bar.boundingBox()).toEqual(before)
+    }
+    await shot(page,'compact-all-actions')
+  })
 })
