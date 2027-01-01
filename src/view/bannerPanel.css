@@ -212,11 +212,26 @@
 }
 .banner-watch span {flex:1;min-width:0}
 .banner-watch small {display:block;color:#abc9df;font-size:.86em}
-.banner-watch b {min-width:1.75em;text-align:center;color:#9ff1da}
+.banner-watch small.short {color:#ffda8f}
+.banner-watch b {min-width:2em;font-variant-numeric:tabular-nums;text-align:center;color:#9ff1da}
 #app #hud.directing #command-roster #banner-panel .banner-watch button {
   width:auto;min-height:34px;min-width:34px;padding:.38em;flex:none
 }
 @media(max-width:600px) {
   #hud.directing #field-orders.banner-open:has(.standing-orders) {--roster-width:min(315px,78vw)}
   #hud.directing #field-orders.banner-open .banner-watch {gap:.22em}
+}
+/* Reserve a horizontal status line beneath narrow rosters. Keep the
+   controls still when the acknowledgement arrives during repeated taps. */
+@media(max-width:520px) {
+  #app #hud.directing #field-orders.banner-open #command-roster {
+    max-height:calc(100% - 3 * var(--gap) - 4.4em);
+  }
+  #app #hud.directing #field-orders.banner-open #command-view .command-strip {
+    width:calc(100% - 2 * var(--gap));max-width:none;
+    left:var(--gap);right:auto;transform:none;pointer-events:none;
+  }
+  #app #hud.directing #field-orders.banner-open .command-receipt {
+    max-width:100%;font-size:1em;line-height:1.2;text-wrap:balance;
+  }
 }

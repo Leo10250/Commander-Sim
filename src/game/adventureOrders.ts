@@ -52,7 +52,7 @@ function fieldOrder(order: Extract<Control, {type:'field'}>['order'], game: Batt
       case 'call': case 'home': case 'all': return true
       case 'rally': return point(o.point)
       case 'garrison': return index(o.town,b.frontier!.towns.length) &&
-        (o.count==='auto'||index(o.count,GROWTH_SLOTS+1))
+        (o.count==='auto'||o.count==='more'||o.count==='less'||index(o.count,GROWTH_SLOTS+1))
       case 'captain': return Number.isInteger(o.town) && (o.slot === -1 || index(o.slot,GROWTH_SLOTS))
       default: return false
     }
