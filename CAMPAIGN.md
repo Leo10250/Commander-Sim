@@ -1,8 +1,8 @@
 # Commander Sim · Campaign roadmap
 
-**Playable now · 9.15 — The Turning of the Tide.** [Hold Westforge and Sunder](http://127.0.0.1:5319/?world=tide) as the Iron Hawks regroup at Bramble. [Playable experiments](#playable-experiments) · [Planned experiments and intended features](#planned-experiments)
+**Playable now · Campaign Integration Playtest — From Wanderer to King.** Start an ordinary Solo or two-player campaign. The local 7.3 and 9.1–9.15 experiments are now part of the co-op world through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
-**Playtest question** — Can either side recover from a major defeat through decisions I can see and influence? Does a hard-won victory still matter after that recovery?
+**Playtest question** — Does a second company, a real two-front war and an enemy recovery emerge on a normal journey? Can the captain who stayed home recognize their contribution when the other returns? [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -10,16 +10,16 @@
 
 The long-term aim is a **4–6 hour campaign across multiple sessions**, with the option to keep playing afterward. These ranges describe the intended experience. Players can travel early, linger or rush ahead. Chapters describe new capabilities. The simulation’s days and eras run on their own clock.
 
-**Parallel playtest · Chapters I–III, 8.8 with [#4](https://github.com/Leo10250/Commander-Sim/pull/4) and [#5](https://github.com/Leo10250/Commander-Sim/pull/5).** Leo and his co-player both felt a big improvement. She especially enjoyed running territory, taking requests, gathering, farming and upgrading buildings. The [review](docs/coop-design-review.zh-CN.md) asks whether the commander can recognize her contribution at the front and whether both can leave town together. Co-op has a two-wave Frosthaven defense and play continues after the AI falls, but the world lasts only for the session. The table below tracks the local Solo experiments separately.
+**Current scope.** Both playtesters liked the changes in [#4](https://github.com/Leo10250/Commander-Sim/pull/4) and [#5](https://github.com/Leo10250/Commander-Sim/pull/5), especially the ability to run a town while another player explores. The [original review](docs/coop-design-review.zh-CN.md) records that build. The host can now save both captains. Either can cross the mountains, descend into the mine, return home or launch an offensive on their own schedule. Old saves keep their geography.
 
 | Chapter | Elapsed time | Force | What changes for the player | Where we stand |
 | --- | ---: | ---: | --- | --- |
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
 | II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
-| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | Playable through 8.8. Defeat Skadi, awaken Forgeheart and open a permanent trade route. **7.3** tests what happens to the people who made the crossing. |
+| III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | Playable through **8.8**, including the two-player crossing and **7.3** homecoming. Visit independent cities on new maps, learn specialties by sight and choose what to do with the Eternal Crown. |
 | IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Playable through **9.15**. The rival [raises troops](src/game/rivalEconomy.ts) and escorts [iron wagons](src/game/ironConvoy.ts). [Local captains](src/game/initiative.ts) respond to threats and [learn from ambushes](src/game/rivalry.ts). Lead a diversion while a veteran [besieges a supplier](src/game/captainSiege.ts). [Vaska](src/game/rivalCampaign.ts) can exploit a town her scouts saw empty out. Veterans on both sides can [take command](src/game/fieldSuccession.ts) under fire. Your [companies](src/game/companies.ts) remember who led them. Their [home towns](src/game/memorial.ts) remember the fallen. [Watch](src/view/watchView.ts) a distant battle through the handoff. A victorious company can [rebuild and defend a captured town](src/game/occupation.ts). [Enemy companies](src/game/enemyCompanies.ts) keep their standards through changes of command. Lead [two simultaneous attacks](src/game/offensive.ts) and decide where to commit your support company. The rival can [regroup and counterattack](src/game/tide.ts) after losing both towns. |
-| V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | Proposed. [Solo still ends when a camp falls](src/game/battle.ts). |
-| Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Proposed. Continuing in the resulting world remains open. |
+| V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | The final crisis remains proposed. Capturing the rival camp creates King’s Keep. Losing your own camp can still end the campaign. |
+| Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Continued play after defeating the AI is available in Solo and co-op. A dedicated epilogue remains open. |
 
 ## Playable experiments
 
@@ -65,7 +65,13 @@ The numbered experiments below form a separate series. Append the query to the d
 | **9.14 · The Great Offensive** | Lead the main army, trust a captain with a second siege and send another to intercept relief or reinforce you. | Solo · P → Legion with two companies and two known rival towns or [The Great Offensive](http://127.0.0.1:5319/?world=offensive) |
 | **9.15 · The Turning of the Tide** | Pursue a retreating rival, protect both gains or regroup after losing a flag. | Solo after two rapid captures or [The Turning of the Tide](http://127.0.0.1:5319/?world=tide) |
 
-## Current test · 9.15 — The Turning of the Tide
+## Current test · Campaign Integration Playtest — From Wanderer to King
+
+Start alone. Rescue someone, take a pledge and see who keeps the home front running as you travel. Try returning to the same world across sessions. In co-op, split the work and compare what each player saw. The host can save the campaign and invite the other captain back. A change of treaty in separate kingdoms does not restart the world.
+
+Record how a company earns a second standard, which rival towns remain worth fighting over and whether each command explains its limits. Compare a natural campaign with the staged experiments below. Track what the rival actually achieves while you are away, including failures to expand. The playtest carries no new experiment number.
+
+## Previous test · 9.15 — The Turning of the Tide
 
 [Play the aftermath](http://127.0.0.1:5319/?world=tide) in Solo. This checkpoint starts with both flags won. It stages the survivors so you can try different responses from the same position. [9.14](http://127.0.0.1:5319/?world=offensive) still begins before the two attacks.
 

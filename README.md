@@ -6,7 +6,7 @@
 
 Commander Sim is a browser sandbox RPG. Rescue a handful of followers, earn a town’s allegiance and grow into a ruler who can command several fronts while fighting on one of them. **Solo vs AI → Expanding army** starts the campaign. **Unknown World Co-op** lets two players share a kingdom, rule as allies or fight for the same towns.
 
-This branch builds on Leo’s **A New Frontier** playtest at `61bc50eb1af6c19e26a2b5228fc0c73ade73f159`. It brings two captains into that world and expands town construction, supply routes, troop training, households and caravan warfare. Solo keeps a local campaign save. Two-player rooms last for the session.
+This branch brings the 7.3 and 9.1–9.15 campaign experiments into the co-op world. A new campaign starts with no followers. Find your first companions on the road. Solo and hosted co-op campaigns have separate local saves.
 
 [First town and crown](#first-town-and-crown) · [Armies](#armies) · [Towns and supplies](#towns-and-supplies) · [Residents and family](#residents-and-family) · [Trade and raids](#trade-and-raids) · [Saving](#saving) · [Testing](#testing)
 
@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Local Solo · 9.15 — The Turning of the Tide.** [Hold Westforge and Sunder](http://127.0.0.1:5319/?world=tide). Leo liked leading one front while his captains handled the other. Now Bryn’s survivors are regrouping at Bramble. Try **3 · Ride with me** and pin Noll’s view. On a second run, send Iris north and ride there yourself. Can you see why the rival changes targets and still get back in time?
+**Campaign Integration Playtest — From Wanderer to King.** Begin a new kingdom alone or with a friend. Meet the people who will train your army, visit the two independent cities and take a company through Frosthaven. A co-ruler can stay home, join you later or lead a second front.
 
-**Separate co-op playtest · 8.8 with [#4](https://github.com/Leo10250/Commander-Sim/pull/4) and [#5](https://github.com/Leo10250/Commander-Sim/pull/5).** Both players felt a big improvement. Managing territory, taking requests, gathering materials, farming and upgrading buildings gave one player a reason to stay in town.
+Leo enjoyed leading one front while a captain handled another. His co-player liked farming, fulfilling requests and growing towns. In a crowded siege they struggled to see what still blocked capture. Check the marked defenses and the **F** prompt together.
 
-**Open question** — Can the other player feel those choices on the battlefield? What keeps working when both ride out together? [Design review in Chinese](docs/coop-design-review.zh-CN.md)
+**Open question** — When one player stays to help a town and the other crosses the mountains, can both see how those choices changed the next battle? [Playtest notes in Chinese](docs/campaign-integration-playtest.zh-CN.md) · [Original design review](docs/coop-design-review.zh-CN.md)
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters and the epilogue. See [playable experiments](CAMPAIGN.md#playable-experiments) for checkpoints and [planned experiments](CAMPAIGN.md#planned-experiments) for upcoming features and playtest questions.
 
@@ -92,7 +92,7 @@ The standard build uses PeerJS for introductions and STUN to find a direct WebRT
 2. **Guest** — Open the invite and submit the prefilled form, or choose **Join room** and enter the six characters. Codes ignore case, spaces and hyphens. They exclude I, O, 0 and 1.
 3. **Both** — Pick **Your look** to change the portrait, hair and clothing. The changes are cosmetic. Each player can set **Auto-attack** independently.
 4. **Host** — Set the rules below. **Guest** — Verify the settings and choose **Ready up**. A rule change clears readiness. Use **Cancel ready** to edit your appearance again.
-5. **Host** — Choose **Start exploring**. Each captain starts with a shield guard and an archer. Try **2** on one computer and **1** on the other to see the two companies respond separately.
+5. **Host** — Choose **Start exploring**. Each captain starts on foot with no escorts. Rescue travelers or earn a settlement’s support to recruit your own soldiers.
 
 | Separate kingdoms | Friendly fire | How you play |
 | --- | --- | --- |
@@ -102,21 +102,23 @@ The standard build uses PeerJS for introductions and STUN to find a direct WebRT
 
 The rival AI remains active in all three modes. **1P is blue, 2P is yellow and the AI is red** on both screens. On the map, a white rim marks you and a diamond marks the other captain. A hostile captain can disappear into fog.
 
-Each captain keeps their own orders, gear, pack, talents and family. A unique chest rewards its finder once. The captain who frees the Walking Citadel pilots it. Each captain earns their own Eternal Crown powers and directs their own raised troops. In a shared kingdom, one player can defend the square while the other scouts the second town. Coordinate before spending shared stock or swearing the oath.
+Each captain keeps their own orders, gear, pack, talents and family. A unique chest rewards its finder once. The captain who frees the Walking Citadel pilots it. Co-rulers both confirm the founding oath and a conversion to the Undying Court. Independent kingdoms make those decisions separately.
+
+In separate kingdoms the host can change **Esc → Friendly fire** during play. Read the consequences and confirm to declare war. Switch it off to make peace immediately. This changes the treaty, including town takeovers, allied visits and combat underground. Existing armies, training limits and territorial ownership carry over. A guest can see the rule. Co-rulers always remain on the same side.
 
 ### Frosthaven with two players
 
-After founding, approach your gate on foot and choose **F → Defend Frosthaven → Light the beacon**. Fight two waves on the main map, including the Forgemaster. Both armies can help. In separate kingdoms, the ruler claiming victory must contribute personally or through their troops.
+After founding, follow the pass in your journal and press **F** at the gate. Choose who crosses and who stays. The players can enter separately, take the bridge or ferry, free the smiths, explore the mine and besiege the citadel. **Tab** directs the troops on your current floor. While underground, assign a captain to guard the entrance or intercept attackers above. Press **M** for the local map. The main world keeps running in co-op.
 
-Use **F** at the gate to select a permanent forge town. At the gate or forge, open the Sunsteel route or invite an available settler. Each passenger can settle only once across the world. When the town is safe you can travel between the two ends with your hero alone. Play Solo for the full crossing, underground expedition and siege.
+Co-rulers share a victory and a forge. In separate kingdoms, the finishing blow against the Forgemaster determines who holds the forge and Forgeheart. Both kingdoms can open trade. A passenger can settle only once. Allied captains cannot hurt each other. Enemies can fight on the road and in the mine.
 
 ### Disconnects and room changes
 
 - **No room found** — Check the code, make sure the host is still online and verify that both players are using the same room service. A full room has no spare seat. Ask the host to start another room.
 - **Connection drops** — On LAN or over the internet, the host pauses the battle and holds the room for 10 minutes after detecting the break. Keep both tabs open while they reconnect. Each tab shows the time remaining since it detected the break. Reloading the original guest tab can recover the seat using that tab’s session storage. A duplicate can take over the seat. Continue in the active tab.
-- **Host leaves or reloads** — The host browser runs the world. The room has no host migration or multiplayer save. A deliberate exit by either player closes it for both. After expiry, start a fresh room.
-- **Wrong version or disabled rules** — Update both clients to the same revision and create a fresh room. This branch uses [protocol 39](src/game/delivery.ts). The original 8.8 build used 32. A guest lacking the separate-kingdom feature cannot join a room requiring it.
-- **Change rules** — The host can confirm **Esc → Back to room**. Both return to the lobby with the same code. Starting again creates a new world.
+- **Host leaves or reloads** — The host browser runs the world. There is no host migration. Save both heroes from **Esc**, including during the reconnect countdown. To resume, the host opens the saved co-op campaign and invites the other captain to a new room.
+- **Wrong version or disabled rules** — Install the same build on both devices. This branch uses [protocol 41](src/game/delivery.ts). A lobby change clears the guest’s readiness.
+- **Change the number of kingdoms** — Return to the lobby with **Esc → Back to room**. Starting again creates a new world. Changing the treaty alone does not require a restart.
 
 ## Controls
 
@@ -131,7 +133,7 @@ These are the campaign controls on the main map. A panel uses its own shortcuts 
 | **F** · **Esc** | Interact with the highlighted target, review choices and confirm. Esc backs out or opens the game menu. |
 | **0** · **1** · **2** · **3** | Select your field army, follow, hold here, charge. Orders apply to the selected troops. |
 | **Tab** · **T** | Open Command or issue a quick squad order. |
-| **M** · **N** · **P** | Exploration map, live Frontier view, journal. In the journal use **T** for Trails, **Y** for History, **W** for Trade and **A** for Hybrid troops. |
+| **M** · **N** · **P** | Exploration map, live Frontier view, journal. In the journal use **T** for active trails, **G** on that page for archived clues, **Y** for History, **W** for Trade and **L** for Legion. |
 | **B** · **U** · **I** | Manage towns, equip gear and spend skill points, inspect the skills of your current character. |
 | **C** · **G** · **Z** | Choose an available civilization advance, cycle the home guard policy, inspect recruitment and reserves. |
 | **H** · **V** · **L** · **Y** | Choose or use a relic, review a discovery, open the Chronicle, mount or land your grown dragon. |
@@ -139,9 +141,9 @@ These are the campaign controls on the main map. A panel uses its own shortcuts 
 
 **Auto-attack** targets nearby enemies ahead. You still steer and guard. In **Esc**, **Reduce motion** cuts particles and camera shake. **Compact HUD** keeps skill names visible while you aim. A count on **E** shows how many enhanced rushes remain. The name tells you what the next one does. Hover for details or use **I** and the arrow keys. On touchscreens, tap the book beside your skills. In Solo, **Esc** and **Tab** pause play on the main map. The Frontier view stays live.
 
-**Level up** to earn a skill point. A centered panel offers the next skill on each of four paths. Pick a skill to learn it permanently, press **U** to see the whole tree, or choose **Later** to keep your points. The portrait shows unspent points. Solo pauses for your choice. In co-op each captain chooses independently while the battle continues.
+**Level up** to earn a skill point. Pick a skill, press **U** to see all four paths or choose **Later**. Your portrait shows unspent points. Solo pauses for the choice. Co-op waits for a break in combat before offering the panel. A hit dismisses the automatic offer and you can spend the point in **U**.
 
-**B → Kingdom** opens construction and repairs for all your holdings. Pick a site to see its buildings and their current durability. A shared warning appears once above the damaged buildings. On desktop, select a repair to see its details and actions alongside the list. Scroll anywhere on the panel, use **Page Up / Page Down**, or swipe on a phone.
+**B → Build** shows the selected town’s facilities and any military construction available there. Civilian projects draw on local supplies. Military sites use their own construction and repair rules. **Kingdom** keeps the full list for other locations, including camps without town stores. Check durability, choose a repair or use automatic repairs. Scroll the panel with the mouse, **Page Up / Page Down** or a swipe.
 
 ## First town and crown
 
@@ -158,7 +160,7 @@ In Solo or a shared kingdom, follow the opening trail to the council.
 
 ### Swear an oath and design a flag
 
-Press **F** in the capital square. Compare two traditions at a time. The council shows the deed behind each, its district, favored recruit and **R** command. You can track a locked deed and come back. The oath is permanent. You keep your existing soldiers, training and workshops.
+Press **F** in the capital square. Compare two traditions at a time. The council shows the deed behind each, its district, favored recruit and **R** command. You can track a locked deed and come back. A co-ruler must agree to the same choice. An oath keeps your existing soldiers, training and workshops. Accepting the Eternal Crown later replaces the original culture.
 
 | Tradition | What earns it | What changes |
 | --- | --- | --- |
@@ -200,8 +202,11 @@ Open **Tab** and drag a box around soldiers, then click a destination or target.
 
 - **Infantry** can hold a gate while **Ranged** troops fire behind them. Use **Cavalry** to reach exposed targets, **Siege** to break defenses and **Support** to keep the line alive. **Undead** selects your mobile summons.
 - **0 → 1** regroups the field army and leaves posted troops on duty. Use **2** to hold a choke point and **3** to charge. In Solo, **4** pins or releases fire support.
-- **T** previews a detachment. Hold, aim and release for a quick order, or tap, choose a target and confirm with **Enter**. Use **1–3** to select one of three squad slots during the preview. Sending troops into unknown ground sends scouts.
-- **Tab → Army** offers **Call the banners** to bring available troops while leaving guards, **Rally on map** to gather on dry land and **Send army home** to restore postings. **Bring everyone** recalls guards and captains too, exposing posts and pausing captain duties. Check blocked reinforcement routes here and dispatch a patrol if available.
+- **T** previews a detachment. Hold, aim and release for a quick order, or tap, choose a target and confirm with **Enter**. Use **1–3** to select one of your three squad slots. Each co-ruler commands three squads and draws on the shared national roster. Sending troops into unknown ground sends scouts.
+- **Tab → Army** offers **Call the banners** to bring available troops while leaving guards, **Rally on map** to gather on dry land and **Send army home** to restore postings. **Bring everyone** recalls guards and captains too, exposing posts and pausing captain duties. Units travel at their own speed. Use **Shift** to march with the column.
+- **P → Legion** shows each company’s home, leadership and record. Recover a fallen standard to rebuild. When the original home is lost, nearby soldiers from the new bearer’s home can join until the original home is free. Only the founding captain orders the company. Co-rulers can watch and send help.
+- A two-front attack needs two known rival objectives, two companies, two free squad slots, twelve mobile soldiers on each front and six for support. The siege reserves soldiers for your column. Choose whether the other captain intercepts relief or reinforces you.
+- At a hostile flag, check **F** for the next obstacle. Marked buildings retain their own health bars. Clear the defending force, break the required structures, then follow the occupation prompt.
 
 ### Set a garrison target
 
@@ -216,7 +221,7 @@ Open **Tab → Army** and find the town. Tap **+** or **−** to change the numb
 
 Safe towns draw volunteers from their population. Barracks and recent deliveries speed training. Check for low population, danger or a full roster when classes stall. Orchard towns favor archers and healers, forges train armored troops, raider towns field cavalry and orc towns can supply giants.
 
-Use **B → Recruit** from the field or **F** by a workshop. Compare all 12 specialties. **Switch to** changes future training for free and preserves lesson progress and the 13-second hiring cooldown. Confirm **Recruit** separately while on foot. Recruits appear at the town and can join a squad there. A town’s first two workshop recruits are free. Later hires normally use one listed material from that town’s store.
+Use **B → Recruit** from the field or **F** by a workshop. Learn specialties by seeing those troops in the world. The workshop hints where to look. Owning a town alone does not teach all twelve. Once discovered, **Switch to** changes future training for free and preserves lesson progress and the 13-second hiring cooldown. Confirm **Recruit** separately on foot. A town’s first two workshop recruits are free. Later hires normally use one listed material from its store.
 
 | Nearby pair | Materials in the same order | Combined effect |
 | --- | --- | --- |
@@ -229,15 +234,15 @@ Use **B → Recruit** from the field or **F** by a workshop. Compare all 12 spec
 
 Three workshop lessons in a specialty give its future recruits veteran training. Individual service also earns merit. Regular soldiers reach **Veteran** at 4 merit and **Elite** at 10. At a full roster, some field offers let you permanently replace a listed healthy regular. Check the name and use **Esc** to keep them.
 
-New Solo and shared campaigns have base roster limits of **40 → 80 → 150 → 270** by era, with room for up to 300 through training. Co-rulers share this capacity. Separate allied kingdoms reach 135 each at Era IV and hostile kingdoms reach 125 each. Older Solo saves can retain a 250-slot base.
+New Solo and shared campaigns have base roster limits of **40 → 80 → 150 → 270** by era, with room for up to 300 through training. Co-rulers share this capacity. Separate kingdoms that start allied reach 135 each at Era IV and those that start at war reach 125 each. Changing the treaty preserves the original limits. Older Solo saves can retain a 250-slot base.
 
 **Check the roster with Z after founding.** In a shared kingdom, the camp sends reinforcements. The panel shows the next arrivals, reserve stock and the effect of a damaged training camp. When you review a demolition, the preview shows the change in capacity if the last working training camp would be lost.
 
 In separate kingdoms, recruit in your own towns. Each ruler has a personal roster, training targets, honors and casualty warnings. A training camp favors ranged troops from Era II. It does not expand an independent kingdom's roster. The panel tells you whether you have an eligible slot after a loss. Your field army can still rally to a flag through **Tab → Army**.
 
-### Raise allies or heal once
+### The Eternal Crown
 
-With the Eternal Crown, press **F** near graves. **Raise the fallen** adds undead allies who follow orders without using roster slots. **Release souls and heal once** restores missing health to you and nearby troops. Nine graves restore up to 135 HP per soldier and 288 HP per undead ally. Each grave grants one soul and can only be used once.
+Examine the Crown before accepting its power. You can let the dead rest. Embracing the Undying Court replaces the kingdom’s culture and converts its army. Co-rulers must both agree. Raised allies use the same roster limit as other troops. At a grave, **F** explains which rites are available and the cost of each. A soul can only be used once. Summoned troops stay in the main world during a mountain expedition.
 
 ### Fall, regroup and win
 
@@ -285,8 +290,8 @@ Outside towns, clear guards and bring ground troops to a flag. Read the local de
 
 1. **Gather or buy.** Press **F** on foot near trees for Heartwood, rocks for Sunsteel or a resource field for local goods. Check a market for the quoted price.
 2. **Deposit locally.** **Deposit supplies** transfers what fits. Direct building orders can draw on your pack near the square or farm. Queued work and workshop recruitment need goods in the correct town. Keep a resident’s delivery item in your pack until handoff.
-3. **Send a crew.** **Send crew** fetches one free unit from an explored source. **Send buyer** charges the quoted price at pickup. Each town can run one such trip at a time. Danger, a lost flag or a broken crossing can interrupt it. A full store leaves the load waiting.
-4. **Request a wagon.** For an eligible building or workshop shortage, **Request ×1** sends for an available unit from a linked supplier. Choose protection for the journey.
+3. **Send a crew.** The quote covers the missing quantity and shows what the crew can fetch, the total price and any remaining gap. The buyer pays at pickup. Only one such trip can run per town. Danger, a lost flag or a broken crossing can interrupt it. A full store leaves the load waiting.
+4. **Request a wagon.** For an eligible building or workshop shortage, check the available quantity from a linked supplier and choose protection for the journey.
 
 ## Residents and family
 
@@ -336,6 +341,12 @@ The first gift arrives at the wedding. Later gifts arrive every 60 seconds of pl
 
 ## Trade and raids
 
+### Independent cities and road storms
+
+New campaigns have a larger map with Whitesail and Coppergate. Find a city and open **P → Trade** or approach it on foot and use **F**. Raiding its caravan can provoke a demand for compensation, followed by war if you refuse, miss the deadline or attack again. Either co-ruler can declare war and both share the consequences. Separate realms have their own relations. Defeat the city watch and hold the square to annex a city, or negotiate a truce before it falls.
+
+The lightning marker on **M** points to an active trade route at risk. A warning precedes the transport hold. You or your ground troops can hold a seal for four seconds to reopen that route early and earn Thunderstone. A neglected storm eventually clears on its own.
+
 ### Set a trade policy
 
 Use **P → Trade** or **W** inside Supplies. Founding adds six coins. A qualifying incoming shipment earns one coin, or three in your chartered town. Local specialties are Moonfruit from orchard towns, Sunsteel from forges, Thunderstone from raiders and Heartwood from orc towns.
@@ -368,9 +379,9 @@ A patrol, surviving guard or fleeing witness can report even a failed raid. Open
 - Use **Esc → Save now** or **Save & leave**. Wait for confirmation. Choose **Continue kingdom** on the next visit.
 - The game autosaves every minute of play and keeps the previous save for recovery. Starting a different kingdom suspends autosaving until you confirm replacement. To try a checkpoint without replacing your campaign, leave without saving.
 - If another tab saved more recently, reopen the kingdom. If saving fails, stay in the game and check site storage and free space. Clearing site data erases the local save.
-- Multiplayer, drills, standalone battles and battle showcases stay separate from this slot.
+- The host has a separate co-op save containing both captains, their treaty and the world. After saving, use **Continue co-op** and invite your partner again. Drills and standalone battles do not use a campaign slot.
 
-New campaigns and campaigns saved after this update use format **v3**. This build also reads v1 and v2 saves. If you won against the rival camp before updating, loading that victory restores King’s Keep without replaying the celebration. Older builds cannot open a v3 save. Keep an exported backup of an older campaign if you plan to go back.
+Old campaigns retain their original dimensions. This build reads formats v1–v3, saves classic maps as v3 and uses v4 for the larger map. Loading a previous victory restores King’s Keep without replaying the celebration. Keep an exported Solo backup before returning to an older version.
 
 ### Back up or transfer a campaign
 
@@ -467,7 +478,7 @@ For a device check, rotate between portrait and landscape in Safari and in the i
 ### A short playtest for this branch
 
 1. Start a shared kingdom. Send the guest to open a chest, order **Hold** and reload the guest tab. Check that the same hero, equipment and orders return. Have the host keep moving while the guest opens **B**.
-2. Return to the room. Enable separate kingdoms, have the guest ready up, then change **Friendly fire**. Check that the guest must accept the new rules. Try claiming a defended town, then a cleared one.
+2. Enable separate kingdoms in the lobby, ready up and change **Friendly fire**. The guest must accept updated lobby settings. After launch, declare war in **Esc**, try capturing a defended flag, then make peace. Check both screens, save and rejoin.
 3. Queue a project with a missing material. Fetch it, watch the crew start and follow the next shipment. Compare the store after a successful defense with one after a raid.
 4. In a separate Solo profile, save during a delivery or apprenticeship. Continue at the same address. Check the wagon, people, queue and flag. Return to Frosthaven and revisit the playtest question.
 
