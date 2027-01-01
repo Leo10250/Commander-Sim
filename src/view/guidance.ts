@@ -1,3 +1,5 @@
+import { captureReadout, requirementText } from './capture'
+import { marchRequirement } from '../game/flagRules'
 import { recoveryCrew, reservedMajor } from '../game/discoveries'
 import { isSupport, type Site } from '../game/content'
 import { lineageOptions } from '../game/lineage'
@@ -121,10 +123,17 @@ class Guidance {
     const near = closest(h, v.sites.filter(p=>town(p) && p.owner!==s && dist2(h,p)<(SITE_RADIUS+41)**2))
     const first=near??closest(h,v.sites.filter((p,i)=>p.owner!==s && keyVillage(p) && ((team.surveyed??0)&(1<<i))))
     if(first && allow('village')) {
+      if(!s && v.journey){
+        const site=v.sites.indexOf(first)
+        const live=captureReadout(f,site,true)
+        if(live)return offer('village',live.note,first)
+        const rule=marchRequirement(v,site,team.ground)
+        if(rule)return offer('village',requirementText(rule),first)
+      }
       const inside=first.inside?.[s]??0
       const text=near?(first.guarded?say('Defeat the guards','击败守卫'):first.contested?say('Clear enemy defenders','消灭守军'):
         team.ground && inside<captureNeeded(team.ground)?say('Bring troops inside the ring','带兵进入占领圈'):say('Stay inside the ring','守住占领圈')):
-        join(say('Lead your troops to ','带兵占领')+t(first.name), f.tick<900&&say('WASD move · O auto','WASD 移动 · O 自动攻击'))
+        join(say('Lead your troops to ','带兵占领')+t(first.name), f.tick<900&&say('WASD to move','WASD 移动'))
       return offer('village',text,first)
     }
     if (villages.length && allow('build') && team.available && !team.completion) {

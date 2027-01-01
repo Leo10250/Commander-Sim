@@ -8,6 +8,8 @@ import type { WildGuard } from './wilderness'
 
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import type { FocusTarget } from './breach'
+import { enemyKingdom } from './kingdomCombat'
 import type { Mob } from './content'
 import type { Fighter, Vec } from './model'
 
@@ -138,11 +140,12 @@ export class War {
   }
 
   private turn(style:Style,self:WarActor,member:{place:number;slot:number},life:object,home:Vec,
-      pack:WarActor[],targets:WarTarget[],move:(to:Vec,speed:number)=>void) {
+      pack:WarActor[],targets:WarTarget[],move:(to:Vec,speed:number)=>void,preferred?:FocusTarget) {
     const b=this.b,now=b.game.tick,wild='id' in self
     const source=wild?-2-self.id:self.slot
     let target:WarTarget|undefined,nearest=Infinity
     for(const v of targets){
+      if(preferred===v){target=v;break}
       const d=dist2(v,self)
       if(d<nearest){target=v;nearest=d}
     }
@@ -173,7 +176,7 @@ export class War {
     const consider=(v:WarTarget)=>{
       if(v.hp && grounded(v) && this.clear(self,v))targets.push(v)
     }
-    for(const h of b.game.heroes)if(dist2(h,home)<=reach**2)consider(h)
+    for(const h of b.game.fighters)if(dist2(h,home)<=reach**2)consider(h)
     b.game.army.nearby(home,reach,consider)
     for(const m of b.creatures)if(m.undead && dist2(m,home)<reach**2)consider(m)
     const pack=targets.length||style==='stockade' ? b.wild.militia(guard.place) : []
@@ -183,7 +186,7 @@ export class War {
     })
   }
 
-  recruit(u:Infantry,anchor:Vec,march:boolean,leaving:boolean,radius:number){
+  recruit(u:Infantry,anchor:Vec,march:boolean,leaving:boolean,radius:number,preferred?:FocusTarget){
     const style=school(u)
     if(!style)return false
     const b=this.b,m=this.member(u,style)
@@ -194,15 +197,25 @@ export class War {
     const home=march ? {x:u.x,y:u.y} : anchor
     const targets:WarTarget[]=[]
     const consider=(v:WarTarget)=>{
+      // Leave demolition to the normal weapon strike. These special
+      // maneuvers can only target a live body, never a section of wall.
+      if(preferred && ('site' in preferred || 'home' in preferred))return
       if (!v.hp || dist2(v,home)>radius**2 || dist2(v,u)>340**2 || !grounded(v))return
       if(this.clear(u,v))targets.push(v)
     }
     consider(b.game.heroes[1])
     b.game.army.nearby(u,340,consider,1)
+    const rival = enemyKingdom(b, u)
+    if (rival !== undefined) {
+      consider(b.game.captain(rival))
+      b.game.army.nearby(u, 340, v => {
+        if (v.captain === rival) consider(v)
+      }, 0)
+    }
     for(const mob of b.targets.at(u,340,b.creatures))consider(mob)
     const pack:WarActor[]=[]
     if(targets.length)b.game.army.nearby(u,370,v=>{
-      if(v.kind===u.kind && v.group===u.group && !v.guard && !v.duty && this.member(v,style).place===m.place)pack.push(v)
+        if(v.kind===u.kind && v.group===u.group && v.captain===u.captain && !v.guard && !v.duty && this.member(v,style).place===m.place)pack.push(v)
     },0)
     if(!pack.includes(u))pack.push(u)
     return this.turn(style,u,m,m.life,home,pack,targets,(to,speed)=>{
@@ -213,6 +226,6 @@ export class War {
       u.dir=Math.atan2(dy,dx)
       u.vx=dx*scale;u.vy=dy*scale
       u.moving=true
-    })
+    },preferred)
   }
 }

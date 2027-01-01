@@ -1,8 +1,8 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { TYPES, type Structure } from './content'
+import { TYPES, type Structure, type TeamView } from './content'
 import { producer } from './map'
-import { dist2, type Pair, type Side, type Vec } from './model'
+import { dist2, type Side, type Vec } from './model'
 
 type Casualty = Vec & { at: number; group: number }
 type Rally = Vec & { until: number; available: number }
@@ -14,20 +14,32 @@ export const signals = () => ({ recent: 0, losses: 0, warned: -1, critical: -1, 
  * delayed wave nor a change to the cap or current formation affects them.
  * Only a few timestamps and the endangered building go over the wire. */
 export class Cohesion {
-  private readonly dead: Pair<Casualty[]> = [[], []]
-  private readonly local: Pair<Rally[]> = [Array.from({ length: 4 }, empty), Array.from({ length: 4 }, empty)]
+  // Two kingdoms can issue the same squad number. Losing a company must
+  // only shake soldiers in the kingdom which issued that particular order.
+  private readonly formations = new WeakMap<TeamView, {dead: Casualty[]; local: Rally[]}>()
   constructor(private b: Basin) {}
+  private formation(team: TeamView) {
+    let state = this.formations.get(team)
+    if (!state) {
+      state = { dead: [], local: Array.from({ length: 4 }, empty) }
+      this.formations.set(team, state)
+    }
+    return state
+  }
   lost(u: Infantry) {
     const at = this.b.game.tick
     this.b.record[u.side].losses++
     // Expedition losses are reconciled together at the gate. They belong to
     // the campaign totals, but shouldn't trigger a local rout or a raid alert.
     if (this.b.journey?.pass?.expedition) return
-    this.dead[u.side].push({ at, x: u.x, y: u.y, group: u.group })
+    const team = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
+    this.formation(team).dead.push({ at, x: u.x, y: u.y, group: u.group })
   }
   attacked(p: Structure) {
     if (!p.hp || !producer(p.kind)) return
-    const a = this.b.teams[p.owner].signals
+    const realms = this.b.realms
+    const owner = realms && !p.owner ? realms.buildingOwner(p) : undefined
+    const a = (realms && owner !== undefined ? realms.team(owner) : this.b.teams[p.owner]).signals
     const tick = this.b.game.tick
     const prior = this.b.buildings[a.risk]
     if (
@@ -43,7 +55,7 @@ export class Cohesion {
   }
   critical(u: Infantry) {
     if (!u.hp || !TYPES[u.kind].major || u.hp > TYPES[u.kind].hp * 0.2) return
-    const a = this.b.teams[u.side].signals,
+    const a = (this.b.realms?.teamFor(u) ?? this.b.teams[u.side]).signals,
       tick = this.b.game.tick
     if (a.critical < 0 || tick - a.critical > 25 * seconds) a.critical = tick
   }
@@ -58,11 +70,15 @@ export class Cohesion {
         : -1
   }
   update(s: Side) {
+    this.updateTeam(s)
+    if (s === 0 && this.b.realms) this.b.game.withPartner(() => this.updateTeam(0))
+  }
+  private updateTeam(s: Side) {
     const { tick } = this.b.game,
       cohort = this.b.cohort(s),
       t = this.b.teams[s],
       a = t.signals
-    const recent = this.dead[s]
+    const {dead: recent, local} = this.formation(t)
     while (recent.length && recent[0].at <= tick - 15 * seconds) recent.shift()
     a.recent = recent.length
     if (
@@ -78,7 +94,7 @@ export class Cohesion {
       if (!building?.hp || building.owner !== s || building.vacant || tick - a.attack > 6 * seconds) a.risk = -1
     }
     for (let i = 0; i <= 3; i++) {
-      const r = this.local[s][i]
+      const r = local[i]
       const ordered = this.unitOrder(s, i)
       if (ordered < 0 || tick - ordered < 90 || (!i && this.b.game.heroes[s].buff > 0)) {
         r.until = 0
@@ -110,10 +126,12 @@ export class Cohesion {
       r.available = tick + 20 * seconds
     }
     t.regrouping =
-      this.local[s][0].until > tick && this.b.units(s).some((u) => u.hp && !u.group && !u.duty && this.shock(u))
+      local[0].until > tick && this.b.units(s).some((u) => u.hp && !u.group && !u.duty &&
+        (s || !this.b.realms || this.b.realms.mine(u)) && this.shock(u))
   }
   shock(u: Infantry) {
-    const r = this.local[u.side][u.group]
+    const team = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
+    const r = this.formation(team).local[u.group]
     return r && r.until > this.b.game.tick && dist2(r, u) <= 211 ** 2 ? r : undefined
   }
 }

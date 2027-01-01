@@ -1,7 +1,7 @@
 import { atlas, BANK, CROSSINGS, crossingWidth, inWoods, layRoads, PIERS, stream, type Trail } from './atlas'
 import type { FrontierTown, FrontierWagon } from './frontier'
 import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
-import { layout } from './rampart'
+import { gateApproach, layout, roadBend } from './rampart'
 
 type Trunk = {
   from:number; to:number; bridge:number; alternate:number
@@ -169,7 +169,10 @@ function survey(towns:FrontierTown[]) {
   }
 }
 
-export function installKingsRoad(towns:FrontierTown[],links:number[][]) {
+export function installKingsRoad(towns:FrontierTown[],links:number[][],expandedTowns=false) {
+  // Legacy adventures keep their schools outside the original gates. A
+  // campaign on the same seed shares the roads, but uses the outer walls.
+  atlas.expandedTowns=expandedTowns
   if(generation===atlas.sites)return
   generation=atlas.sites
   crossing=undefined
@@ -188,9 +191,11 @@ export function installKingsRoad(towns:FrontierTown[],links:number[][]) {
     if(Math.abs(to.x-p.x)<387)dir=(p.x+to.x)/2<MID.x?1:-1
     const clear=Math.min(FIELD.width-p.x,p.x,Math.abs(p.x-MID.x)-BANK)
     if(clear<297)dir=p.x<297||p.x>MID.x&&p.x<MID.x+400?1:-1
-    const gate=town.site<0?undefined:layout(town.site,0)?.gates.find(q=>(q.x-p.x)*dir>0)
+    // Survey from the old market entrance. The next knot is the outer
+    // gate. Moving this origin would reroll roads and saved landmark IDs.
+    const gate=town.site<0?undefined:layout(town.site,0,false)?.gates.find(q=>(q.x-p.x)*dir>0)
     const g=gate?{x:gate.x,y:gate.y}:{x:p.x+dir*183,y:p.y}
-    return [p,g,{x:g.x+dir*(gate?112:56),y:g.y}]
+    return [p,g,{x:g.x+dir*(gate?gateApproach:56),y:g.y}]
   }
   function bankRoad(a:Vec,b:Vec,shore=false) {
     const start=entry(a,b),end=shore?[b]:entry(b,a)
@@ -199,7 +204,7 @@ export function installKingsRoad(towns:FrontierTown[],links:number[][]) {
     // rampart instead of forcing every wagon through a square corner.
     const turn=(approach:Vec[],next:Vec)=>{
       if(approach.length<3)return
-      const tip=approach.pop()!,before=mix(tip,approach.at(-1)!,.36),after=mix(tip,next,.42)
+      const tip=approach.pop()!,before=mix(tip,approach.at(-1)!,roadBend),after=mix(tip,next,.42)
       approach.push(before,mix(tip,mix(before,after,.5),.5),after)
     }
     turn(start,arc[1])

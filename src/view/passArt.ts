@@ -5,7 +5,7 @@ import { INFIRMARY } from '../game/passRegion'
 import { mountainCart } from '../game/mountainRoad'
 import { canvas, rect, oval, stamp, type Brush, type Pose } from './art'
 import { figureScale, mountedDragon, outlined, sprite } from './basinArt'
-import { commanderPose, gait, troopPose } from './fieldPose'
+import { commanderPose, gait, troopPose, weaponPitch } from './fieldPose'
 import { chargeTrail, cleaveArc, commanderPointer, commanderRing } from './fieldMarks'
 import { bodyMotion } from './hitArt'
 import { bashFootprint, readyMarks } from './masteryArt'
@@ -19,6 +19,7 @@ import type { Attire } from './livery'
 import { uniform } from './regalia'
 import { brazier, camp, drawPassGround, glow, habitation, tower } from './passTerrain'
 import { drawMountainCart } from './mountainTradeArt'
+import { kingdomFlag, mountainSeat, townSeat } from './playerColors'
 import { memorial, roadMarket, tradeLabels } from './passMarket'
 import { ballista, frosthaven, pen, ruins, supply } from './frosthavenArt'
 import { aura, engine, forgeEffect, gatehouse, marshal, mine, signal, silentTower, standard } from './citadelArt'
@@ -94,9 +95,10 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
   const pose:Pose=actor?commanderPose(actor,t*1000):
     hero&&u.dash?'sprint':hero&&u.guard?'guard':u.hurt>=6?'recoil':
     troopPose(u.swing/60,moving,phase)
+  const pitch=hero?weaponPitch(pose,u.dir,1):0
   const leader=enemy&&u.marshal,local='local' in u&&u.local
-  const key=[kind,pose,hero,enemy,leader,local,phase,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
-    hero&&outfit?.mastery,hero&&outfit?.plan.armor,hero&&worn?.weapon,hero&&worn?.armor].join('/')
+  const key=[kind,pose,pitch,hero,enemy,leader,local,phase,uniform(outfit),outfit?.gear,outfit?.era,outfit?.legend?.id,
+    hero&&outfit?.mastery,hero&&outfit?.plan.armor,hero&&worn?.weapon,hero&&worn?.armor,actor?.look,hero&&outfit?.adventurer].join('/')
   let cell=pieces.get(key)
   if(!cell){
     const f=canvas(80,80)
@@ -104,7 +106,7 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
     if(leader)marshal(f,pose,phase,false)
     if(local)stamp(f,['kkk...','kakk..','kaawk.','kawwak','kaawk.','kakk..','kkk...','kk....','kk....','kk....','kk....'],-10,-23,
       {k:ink,a:'#30debf',w:'#eaffff'})
-    sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase)
+    sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase,actor?.look,pitch)
     if(leader)marshal(f,pose,phase,true)
     if(hero){
       const marked=canvas(80,80)
@@ -327,17 +329,20 @@ export function warning(g:Brush,w:PassWarning,tick:number,boss:Vec=SITES.boss){
   if(w.kind==='sweep')g.moveTo(w.x,w.y)
   g.arc(w.x,w.y,w.radius,a,b)
   g.closePath()
-  g.fillStyle=ready?'#ffcf3977':'#e5253948'
+  g.fillStyle=ready?'#ffcf3916':'#e525390d'
   g.fill()
-  g.strokeStyle=ready?'#ffef8b':'#a91d32'
-  g.lineWidth=4
+  g.strokeStyle=ink
+  g.lineWidth=5
   g.stroke()
-  circle(g,w,w.radius*q,5,ready?'#fffcd2':'#ff6943',a,b)
+  g.strokeStyle=ready?'#ffef8b':'#ff3934'
+  g.lineWidth=3
+  g.stroke()
+  circle(g,w,w.radius-1,1.6,ready?'#fffcd2':'#ffbe53',a,a+(b-a)*q)
   if(!strike){
     // Steam rises from the marked floor. The Warden's own volleys
     // launch from its current position, even after it has given chase.
     if(w.source==='vent'){
-      glow(g,w.x,w.y,20+q*40,'#ff6316f0')
+      glow(g,w.x,w.y,14+q*26,'#ff631645')
       for(let i=-2;i<=2;i++){
         const rise=(q*3+i*.41+1)%1
         rect(g,'#ffce72',w.x+i*8,w.y-rise*(12+q*37),3,4+q*5)
@@ -422,7 +427,7 @@ export function effect(g:Brush,f:PassEffect,tick:number,reduced=false){
   g.restore()
 }
 
-export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,worn?:Worn,hideHero=false){
+export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,worn?:Worn,hideHero=false,f?:Frame){
   const {x,y,width,height}=view
   const visible=(v:Vec,r=170)=>v.x>x-r&&v.x<x+width+r&&v.y>y-r&&v.y<y+height+r
   // Assemble animated landmarks on a native pixel grid. A scaled canvas
@@ -480,7 +485,10 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   },true)
   drawWild(at,p,t)
   const relief=p.support
-  if(relief&&(relief.crew.length||relief.medicine))at(relief,g=>supply(g,relief,t))
+  if(relief&&(relief.crew.length||relief.medicine)){
+    const seat=townSeat(f?.basin?.frontier?.towns[relief.town],f?.basin?.journey)
+    at(relief,g=>supply(g,relief,t,seat,seat===undefined?undefined:kingdomFlag(f?.basin?.journey,seat)))
+  }
   for(const u of p.towers)at(u,g=>{
     if(road||u.hp&&(s?.ridge||s?.breach!==undefined))return silentTower(g,t)
     tower(g,t,u.hp,u.hurt)
@@ -517,7 +525,9 @@ export function drawPass(g:Brush,p:PassBattle,view:View,t:number,team?:Attire,wo
   const drawTrade=()=>{
     if(!road||!caravan)return
     const docked=road.phase==='waiting'||road.phase==='rest'
-    at(caravan,g=>drawMountainCart(g,road,docked?Math.PI:caravan.dir,road.progress/2,docked||!t))
+    const seat=f&&mountainSeat(f,road)
+    at(caravan,g=>drawMountainCart(g,road,docked?Math.PI:caravan.dir,road.progress/2,docked||!t,
+      seat,seat===undefined?undefined:kingdomFlag(f?.basin?.journey,seat)))
   }
   let trade=caravan&&visible(caravan)
   const drawEngine=()=>{

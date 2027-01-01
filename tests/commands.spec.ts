@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { fieldClash } from './practiceStart'
+import { MID } from '../src/game/model'
+import { fieldClash, fieldClashSeed } from './practiceStart'
 import { newPlayer, act, setSize, pair, observe, state, fight, fixture, shot } from './players'
 
 test('live orders and personal casualty and production signals on both clients', async ({ browser }) => {
@@ -48,7 +49,7 @@ test('practice commander returns from a real withdrawal, heals and hits the line
   test.setTimeout(85000)
   const p = await newPlayer(browser, true)
   await observe(p)
-  await fixture(p, `(${fieldClash.toString()})(battle)`)
+  await fixture(p, `(${fieldClash.toString()})(battle)`, fieldClashSeed)
   await act(p, 'solo').click()
   await setSize(p, 40)
   await act(p, 'start').click()
@@ -67,7 +68,7 @@ test('practice commander returns from a real withdrawal, heals and hits the line
   const unit = await opponent()
   expect(unit.back).toBe(0)
   await p.keyboard.press('r')
-  await p.keyboard.press('o')
+  await p.locator('#hud [data-act=auto]').click()
   await expect.poll(async () => (await state(p)).count[0], { timeout: 7500 }).toBeLessThan(29)
   await shot(p, 'v1-counter-zh')
   await p.close()
@@ -78,19 +79,22 @@ test('50% support at the riverbank stays in the Hold ring and advances on an exp
 }) => {
   const { h, g } = await pair(browser, 100)
   await observe(h)
+  // This seed has opposite camps and a clear approach to the central bridge.
+  // Leave home guards at camp so their return march cannot trigger a wild encounter.
   await fixture(
     h,
     `
    b.creatures=[]
    for (const s of [0,1]){
      const u=battle.heroes[s],toward=s?-1:1
-     Object.assign(u,{x:1660-toward*75,y:s?1252:596})
+     Object.assign(u,{x:b.sites[2].x-toward*75,y:${MID.y}-toward*330})
      for (const x of b.units(s))if(x.hp){
-       Object.assign(x,{x:u.x-toward*(20+x.slot%13*17),y:u.y-95+Math.floor(x.slot/13)*16})
+       if(!x.guard)Object.assign(x,{x:u.x-toward*(20+x.slot%13*17),y:u.y-95+Math.floor(x.slot/13)*16})
        if(x.slot<50)b.train(x,'archer')
      }
    }
  `,
+    66,
   )
   await fight(h, g)
   await Promise.all([h.keyboard.press('2'), g.keyboard.press('2')])

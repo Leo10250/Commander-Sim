@@ -1,0 +1,438 @@
+/* The backdrop and game canvas are full bleed. Only inset interactive surfaces.
+   Safari supplies zero for edges it has already protected. */
+:root {
+  -webkit-text-size-adjust:100%;
+  --view-top:0px;
+  --view-bottom:0px;
+}
+#app {position:relative}
+#app #hud {
+  inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+#app #toast {
+  bottom:calc(var(--safe-b) + 7%);
+  max-width:calc(100% - var(--safe-l) - var(--safe-r) - 20px);
+  width:max-content;
+  text-align:center;
+}
+#app #title {
+  inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  scroll-padding-block:12px;
+}
+#title .help-links {flex-wrap:wrap;gap:4px 12px}
+#title .help {padding-inline:2px}
+#title .help-links:has(>:nth-child(3)) .help .ico {display:none}
+#app #veil {
+  top:var(--view-top);bottom:var(--view-bottom);
+  overflow:hidden;
+  /* A keyboard or panned window can already obscure the unsafe edge. */
+  --menu-top:max(0px,calc(var(--safe-t) - var(--view-top)));
+  --menu-bottom:max(0px,calc(var(--safe-b) - var(--view-bottom)));
+}
+#app #veil .panel {
+  max-height:100%;overflow-y:auto;overscroll-behavior:contain;
+  scroll-padding-block:64px 12px;
+}
+#app #veil .panel .head {
+  position:sticky;top:0;z-index:3;
+  background:var(--sheet);box-shadow:0 -10px var(--sheet);
+}
+#app #tools {top:calc(max(var(--safe-t),var(--view-top)) + 14px)}
+@media (min-width:861px) and (min-height:720px) {
+  #app #veil:not(:has(.library)) {
+    padding:calc(var(--menu-top) + 68px) calc(var(--safe-r) + 16px)
+            calc(var(--menu-bottom) + 14px) calc(var(--safe-l) + 16px)
+  }
+}
+@media (max-width:860px),(max-height:719px) {
+  #app #tools {top:calc(max(var(--safe-t),var(--view-top)) + 8px)}
+  #app #veil:not(:has(.library)) {
+    padding:calc(var(--menu-top) + 58px) calc(var(--safe-r) + 10px)
+            calc(var(--menu-bottom) + 10px) calc(var(--safe-l) + 10px)
+  }
+  #app #veil .lobby select {font-size:16px}
+  #app #veil .lobby .pick {min-width:0}
+}
+@media (max-width:700px),(max-height:580px) {
+  /* Reserve the toolbar outside the scrollport, even after rotating mid-scroll. */
+  #app #title {
+    top:calc(var(--safe-t) + 54px);padding:0 clamp(12px,5vw,24px);
+    justify-content:center;
+  }
+  #app #title .title-wrap {padding-block:12px 14px;min-width:0}
+  #title .game-title {font-size:clamp(27px,8.8vw,36px)}
+}
+@media (min-width:520px) and (max-height:580px) {
+  #app #title .title-wrap {width:min(100%,660px);max-width:none}
+  #app #title .entries {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #title .entries>:last-child:nth-child(odd) {grid-column:1/-1}
+  #app #title .entries .entry {padding:0 10px;gap:7px;font-size:15px}
+  #title .game-title,#title .game-title:lang(zh) {margin:0 0 10px;font-size:27px}
+  #title .entries .campaign-continue {padding:4px 8px}
+  #title .campaign-record strong {font-size:16px}
+  #title .campaign-continue img {width:36px;height:36px}
+}
+@media (max-width:370px) {
+  #title .help-links {gap:4px;justify-content:space-between}
+  #title .help {font-size:13px}
+  #app #veil .lobby .armory-options .pick {grid-template-columns:minmax(0,1fr);gap:5px}
+}
+
+/* The room code and Join action fit side by side above a landscape keyboard.
+   Measure the actual visible height so the toolbar returns on dismissal. */
+#app[data-stage=join] #veil {container:join / size}
+@container join (height < 255px) {
+  #app #veil .panel .content {padding:8px;gap:6px}
+  #app #veil .panel .content>p {font-size:14px}
+  #app #veil #codeform {grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  #app #veil #codeform .btn {grid-area:1/2;min-height:44px;font-size:16px;padding-inline:12px}
+  #app #veil #code {padding:6px;font-size:18px}
+  #app #veil #invalid {grid-column:1/-1}
+}
+@container join (height < 160px) {
+  #app #veil .panel .content>p {display:none}
+  #app #veil .panel {display:flex;align-items:flex-start}
+  #app #veil .panel .head {padding:0;min-width:46px;border:0;top:8px;box-shadow:none}
+  #app #veil .panel .head .utility {right:0}
+  #app #veil #panel-heading {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #app #veil .panel .content {flex:auto;min-width:0}
+}
+@media (orientation:portrait) and (min-width:701px) {
+  #app #title {padding-inline:24px}
+  #landscape::before {background:linear-gradient(#06122442,#08172da8 65%)}
+  #title .game-title {text-shadow:0 2px 12px #04173299}
+}
+@media (min-width:520px) and (max-width:650px) and (max-height:580px) {
+  #app #title .entries .entry {grid-template-columns:auto 1fr;font-size:14px}
+  #app #title .entries .arrow {display:none}
+}
+
+/* Swipes starting on a list item should scroll its sheet. Keep press-and-hold
+   and drag controls on the field independent of the browser's gestures. */
+#app #hud :is(#road-modal,#office,#overview,#armory,#paths,#command-roster,
+              #skill-info,#choices,#lineage,#legend-choice,#force-options,#field-book) button {
+  touch-action:manipulation;
+}
+#app #hud :is(#road-modal,#armory) {
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+}
+#app #hud #road-modal>section:not(.town-desk,.council) {
+  max-height:100%;max-width:100%;min-width:0;overscroll-behavior:contain;
+  scroll-padding-block:8px 60px;
+}
+#app #hud #armory article {max-width:calc(100% - 16px);max-height:calc(100% - 16px)}
+#app #hud #command-view :is(.company-pins,.command-sites) {
+  /* Projection coordinates refer to the full-bleed canvas. */
+  position:absolute;top:calc(-1 * var(--safe-t));left:calc(-1 * var(--safe-l));pointer-events:none;
+}
+@media (pointer:coarse) {
+  #app #hud .hudtools .utility {width:40px;height:40px}
+  #app #hud .mini kbd,#app #hud:not(.campaign) .hotbar kbd {display:none}
+  #app #hud:not(.campaign) .hotbar .skill[data-skill] {
+    min-width:0;grid-template-rows:minmax(0,1fr) 13px;grid-template-columns:minmax(0,1fr);
+    height:46px;font-size:10.5px;padding:2px 0;aspect-ratio:auto;
+  }
+  #app #hud:not(.campaign) .hotbar [data-act=inspect] {
+    position:relative;inset:auto;min-width:36px;display:flex;align-self:stretch;
+  }
+  #app #hud:not(.campaign) #skill-info[data-pinned] {
+    overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;font-size:14px;
+  }
+  #app #hud:not(.basin-hud) #skill-info[data-pinned] {
+    top:var(--gap);bottom:auto;max-height:calc(100% - var(--strip) - var(--gap));
+    width:min(440px,calc(100% - 2 * var(--gap)));
+  }
+  #app #hud:not(.basin-hud) .stick {left:var(--gap);bottom:var(--gap);width:88px;height:88px}
+  #app #hud:not(.basin-hud) .scoreboard {
+    max-width:calc(100% - 64px);left:calc(50% - 24px);translate:-50% 0;
+  }
+  #app #hud:not(.basin-hud) .hotbar {
+    left:auto;right:var(--gap);translate:none;width:min(438px,calc(100% - 104px));
+  }
+  #app #hud:not(.basin-hud) .hotbar .skill {flex:1}
+  #app #hud:not(.basin-hud) .hotbar .auto {min-width:60px;border-radius:4px;padding:2px}
+}
+@media (pointer:coarse) and (max-width:510px) {
+  #app #hud:not(.basin-hud) .stick {bottom:calc(var(--gap) + 66px)}
+  #app #hud:not(.basin-hud) .hotbar {width:calc(100% - 2 * var(--gap))}
+  #app #hud:not(.basin-hud) .scoreboard .team .side-row {font-size:12px}
+  #app #hud:not(.basin-hud) .scoreboard .timer {font-size:9px;width:46px}
+  #app #hud:not(.basin-hud) .scoreboard .side-row .ico {display:none}
+}
+@media (pointer:coarse) and (max-width:365px) {
+  #app #hud:not(.basin-hud) .scoreboard .team .side-row {display:grid;justify-content:center}
+  #app #hud:not(.basin-hud) .player {top:80px}
+  #app #hud:not(.basin-hud) .scoreboard .team .side-row span {justify-content:center}
+}
+
+/* The map and building shortcuts must remain available when there is no
+   room for a minimap. Auto-attack is also available in the pause menu. */
+@media (pointer:coarse) and (max-width:739px) {
+  #app #hud:is(.adventuring,.basin-hud:not(.campaign)):not([data-planning]) .mini {
+    display:flex;right:auto;left:var(--gap);bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 106px);
+    width:44px;min-width:0;padding:0;border:0;border-radius:9px;
+  }
+  #app #hud.basin-hud:is(.adventuring,:not(.campaign)) .mini>:not(#open-map) {display:none}
+  #app #hud.basin-hud:is(.adventuring,:not(.campaign)) .mini #open-map {font-size:13px;width:100%;min-height:40px;border-radius:9px}
+  #app #hud.basin-hud:is(.adventuring,:not(.campaign)):not(.roaming,.studying,.reading-now,.constructing,.conversing,[data-planning])
+    .development:not(:has(#skill-info:not([hidden]),#supply-info:not([hidden]),#lineage-toggle:not([hidden]))) {
+    display:block;top:auto;left:calc(var(--gap) + 47px);width:48px;
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 106px);
+  }
+  #app #hud.basin-hud:is(.adventuring,:not(.campaign)) .development:not(:has(#skill-info:not([hidden]),#supply-info:not([hidden])))>:not(#build-launch,#lineage-toggle),
+  #app #hud:is(.adventuring,:not(.campaign)) .development #build-launch>:not([data-office=open]),
+  #app #hud:is(.adventuring,:not(.campaign)) .development #build-launch :is(kbd,svg) {display:none}
+  #app #hud:is(.adventuring,:not(.campaign)) .development #build-launch {margin:0}
+  #app #hud:is(.adventuring,:not(.campaign)) .development #build-launch [data-office=open] {
+    width:48px;padding:0;min-height:40px;font-size:13px;border-radius:9px;
+  }
+}
+@media (pointer:coarse) and (max-width:620px) and (orientation:portrait) {
+  #app {--action-floor:calc(var(--fighter-top,120px) + max(138px,var(--orders-height,0px)) + 16px)}
+  #app #hud.adventuring .interactions:not(.choosing) {bottom:calc(var(--action-floor) - var(--safe-b))}
+  #app #hud.adventuring #field-orders #road-use {max-height:88px;overflow-y:auto}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) and (max-width:739px) {
+  #app #hud:is(.adventuring,.basin-hud:not(.campaign)):not([data-planning]) .mini {
+    left:calc(var(--gap) + 90px);bottom:var(--gap);
+  }
+  #app #hud.basin-hud:is(.adventuring,:not(.campaign)):not(.roaming,.studying,.reading-now,.constructing,.conversing,[data-planning])
+    .development:not(:has(#skill-info:not([hidden]),#supply-info:not([hidden]),#lineage-toggle:not([hidden]))) {
+    left:calc(var(--gap) + 88px);bottom:calc(var(--gap) + 44px);
+  }
+  #app #hud.adventuring.alone .fighter {left:auto;right:var(--gap);translate:none}
+  #app #hud.adventuring:not(.alone) #field-orders #road-use {
+    left:auto;right:var(--gap);transform:none;max-width:52%;font-size:13px;
+  }
+  #app #hud.adventuring .interactions:not(.choosing) {
+    left:auto;right:var(--gap);translate:none;bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 6px);
+    max-width:40%;width:max-content;
+  }
+  #app #hud.adventuring .interactions #survey kbd {display:none}
+}
+@media (pointer:coarse) and (min-width:740px) and (max-height:540px) {
+  #app #hud.adventuring:not(.alone) {--map-width:clamp(90px,calc(100% - 606px),144px)}
+  #app #hud.adventuring:not(.alone) .mini {
+    width:var(--map-width);grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  #app #hud.adventuring:not(.alone) .mini .auto {display:none}
+  #app #hud.adventuring:not(.alone) .fighter {width:min(354px,calc(100% - 289px - var(--map-width)))}
+  #app #hud.adventuring:not(.alone) #field-orders #road-use {
+    left:calc(50% + 64px);max-width:calc(100% - 438px);font-size:14px;
+  }
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    max-width:calc(100% - 382px);left:calc(50% + 33px);
+  }
+}
+@media (pointer:coarse) and (min-width:740px) and (max-width:860px) and (min-height:541px) {
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    max-width:calc(100% - 362px);left:calc(50% + 46px);
+  }
+}
+
+/* Fixed armies have a two-team score and a guard row in place of the
+   campaign's quest buttons. Give the left thumb its own space. */
+@media (pointer:coarse) and (max-width:739px),
+       (pointer:coarse) and (max-height:540px) {
+  #app #hud.basin-hud:not(.campaign) {--gap:6px}
+  #app #hud.basin-hud:not(.campaign) .score-stack {
+    display:flex;flex-direction:column;position:absolute;left:var(--gap);
+    top:var(--gap);width:min(58%,298px);translate:none;
+  }
+  #app #hud.basin-hud:not(.campaign) .score-stack .scoreboard {
+    position:relative;inset:auto;translate:none;width:100%;gap:5px;padding:5px;
+  }
+  #app #hud.basin-hud:not(.campaign) .score-stack :is(.supply,.mission,#field-intel:not(.incoming) small),
+  #app #hud.basin-hud:not(.campaign) .orders :is(.bowmark,.order-status,kbd),
+  #app #hud.basin-hud:not(.campaign) #chart-tip {display:none}
+  #app #hud.basin-hud:not(.campaign) .world-panel {
+    right:calc(46px + var(--gap));top:var(--gap);width:clamp(92px,23%,166px);
+  }
+  #app #hud.basin-hud:not(.campaign) .world-time {
+    flex-direction:column;gap:2px;padding:5px 3px;font-size:11px;
+  }
+  #app #hud.basin-hud:not(.campaign) .world-time .timer {margin:0;font:650 14px/1 var(--ui)}
+  #app #hud.basin-hud:not(.campaign) .fighter {
+    grid-template-columns:minmax(0,1fr);padding:4px;gap:4px;
+    width:min(330px,calc(100% - 2 * var(--gap)));
+  }
+  #app #hud.basin-hud:not(.campaign) .fighter .hotbar {gap:3px}
+  #app #hud.basin-hud:not(.campaign) .hotbar .skill[data-skill] {flex:1 1 0}
+  #app #hud.basin-hud:not(.campaign) .orders {
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px;
+  }
+  #app #hud.basin-hud:not(.campaign) .orders button {
+    min-height:35px;min-width:0;padding:2px 0;font-size:11px;line-height:1.1;
+  }
+  #app #hud.basin-hud:not(.campaign) .interactions:not(.choosing) {
+    width:max-content;translate:-50% 0;max-width:calc(100% - 2 * var(--gap));left:50%;
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 158px);
+  }
+  #app #hud.basin-hud:not(.campaign) .interactions #survey {min-height:38px}
+}
+@media (pointer:coarse) and (max-width:739px) and (orientation:portrait) {
+  #app #hud.basin-hud:not(.campaign) .score-stack {width:calc(100% - 60px)}
+  #app #hud.basin-hud:not(.campaign) .world-panel {right:var(--gap);top:90px}
+  #app #hud.basin-hud:not(.campaign) .fighter {left:50%}
+  #app #hud.basin-hud:not(.campaign) :is(.orders,.stick) {
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 8px)
+  }
+  #app #hud.basin-hud:not(.campaign) .orders {
+    left:auto;right:var(--gap);width:min(240px,calc(100% - 116px))
+  }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  #app #hud.basin-hud:not(.campaign) .stick {width:82px;height:82px;bottom:var(--gap)}
+  #app #hud.basin-hud:not(.campaign) .fighter {
+    left:auto;right:var(--gap);translate:none;width:min(340px,calc(100% - 186px));
+  }
+  #app #hud.basin-hud:not(.campaign) .orders {
+    left:var(--gap);right:auto;width:170px;bottom:calc(var(--gap) + 90px);
+  }
+  #app #hud.basin-hud:not(.campaign) .orders .guard-mode button {font-size:10.5px}
+  #app #hud.basin-hud:not(.campaign) .interactions:not(.choosing) {
+    left:auto;right:var(--gap);translate:none;max-width:calc(100% - 184px);
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 6px)
+  }
+}
+@media (pointer:coarse) and (min-width:740px) and (max-height:540px) {
+  #app #hud.basin-hud:not(.campaign) .score-stack {
+    left:calc(var(--gap) + 198px);width:calc(100% - 2 * var(--gap) - 415px);
+  }
+  #app #hud.basin-hud:not(.campaign) .score-stack .team .era-row {display:none}
+  #app #hud.basin-hud:not(.campaign) .development:not(:has(#skill-info:not([hidden]))) {
+    max-width:190px;
+  }
+  #app #hud.basin-hud:not(.campaign) .era-panel {max-width:100%}
+  #app #hud.basin-hud:not(.campaign) .development :is(.lesson,#local-updates,#era-next,kbd) {display:none}
+  #app #hud.basin-hud:not(.campaign) .orders {left:calc(var(--gap) + 90px);width:180px;bottom:var(--gap)}
+  #app #hud.basin-hud:not(.campaign) .fighter {
+    left:282px;right:auto;width:min(355px,calc(100% - 355px));
+  }
+  #app #hud.basin-hud:not(.campaign) .mini {width:60px;grid-template-columns:1fr}
+  #app #hud.basin-hud:not(.campaign) .mini :is(canvas,.auto) {display:none}
+  #app #hud.basin-hud:not(.campaign) .mini #squad-button {min-height:40px}
+  #app #hud.basin-hud:not(.campaign) .interactions:not(.choosing) {right:18%}
+}
+
+/* The pass canvas has a separate overlay, but movement and combat still
+   use the main HUD. Inset the overlay once and share the measured hotbar. */
+#pass-screen>canvas {width:100%;height:100%}
+#pass-screen .pass-card {
+  padding:calc(var(--safe-t) + 10px) calc(var(--safe-r) + 10px)
+          calc(var(--safe-b) + 10px) calc(var(--safe-l) + 10px);
+}
+#pass-screen .pass-card>section {max-height:100%;max-width:100%;min-width:0;overscroll-behavior:contain}
+#pass-screen .pass-hud {
+  position:absolute;inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+@media (pointer:coarse) {
+  #app:has(#pass-screen.crossed:not([hidden]) .pass-hud:not([hidden])) #hud .stick {
+    visibility:visible;
+  }
+  #app:has(#pass-screen.crossed:not([hidden]) .pass-hud:not([hidden])) #hud .fighter {
+    left:50%;right:auto;translate:-50% 0;
+  }
+  #pass-screen :is(.pass-card,.pass-hud) kbd {display:none}
+  #pass-screen .pass-hud .pass-army div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+  #pass-screen .pass-hud .pass-army {left:8px;bottom:110px;width:200px;padding:4px}
+  #pass-screen .pass-hud .pass-army button {min-width:0;min-height:36px;padding:3px;font-size:13px}
+  #pass-screen .pass-hud .pass-exit {
+    top:8px;right:8px;display:flex;flex-direction:row;max-width:none;gap:4px;
+  }
+  #pass-screen .pass-hud .pass-tools {bottom:8px;right:8px}
+  #pass-screen .pass-hud :is(.pass-exit,.pass-tools) button {min-height:40px;font-size:14px;padding:5px 8px}
+  #pass-screen .pass-hud .pass-goal {top:8px;left:8px;padding:7px}
+  #pass-screen .pass-hud .pass-goal em {display:none}
+  #pass-screen .pass-hud .pass-use {width:max-content;max-width:65%}
+  #pass-screen .pass-hud .pass-use button {font-size:15px;min-height:42px;padding:6px 9px}
+  #app #pass-screen.crossed .pass-hud .pass-use {bottom:calc(var(--fighter-top,115px) - var(--safe-b) + 10px)}
+}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:739px) {
+  #pass-screen .pass-hud .pass-exit {left:8px}
+  #pass-screen .pass-hud .pass-exit button {flex:auto;font-size:13px;padding-inline:3px}
+  #pass-screen .pass-hud .pass-goal {top:55px;max-width:calc(100% - 144px)}
+  #pass-screen .pass-hud .pass-goal b {font-size:15px}
+  #pass-screen .pass-hud .pass-tools {top:55px;bottom:auto}
+  #pass-screen .pass-hud .pass-army {
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 8px);
+    right:8px;left:auto;width:calc(100% - 116px);
+  }
+  #pass-screen .pass-hud .pass-types {
+    width:calc(100% - 16px);left:8px;bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 124px);
+    max-height:40%;z-index:2;
+  }
+  #app #pass-screen.crossed .pass-hud .pass-use {
+    bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 124px);
+  }
+  #pass-screen .pass-hud .pass-receipt {top:145px;left:50%;max-width:90%}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  #app:has(#pass-screen.crossed:not([hidden]) .pass-hud:not([hidden])) #hud .fighter {
+    left:auto;right:6px;translate:none;width:min(328px,calc(100% - 184px));
+  }
+  #pass-screen .pass-hud .pass-army {width:162px;bottom:105px}
+  #pass-screen .pass-hud .pass-army button {font-size:12px}
+  #pass-screen .pass-hud .pass-goal {max-width:min(31%,245px)}
+  #pass-screen .pass-hud .pass-tools {top:54px;bottom:auto}
+  #pass-screen .pass-hud .pass-types {
+    left:8px;bottom:105px;max-height:calc(100% - 115px);width:min(260px,42%);z-index:2;
+  }
+  #pass-screen .pass-hud .pass-exit button {padding-inline:6px}
+  #app #pass-screen.crossed .pass-hud .pass-use {
+    right:8px;left:auto;transform:none;max-width:50%;
+  }
+}
+
+/* World map and frontier inspection share the safe HUD rectangle. */
+@media (max-width:739px),(max-height:540px) {
+  #app:has(#hud.mapping) #field {visibility:hidden}
+  #app #hud #overview {
+    display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;
+    background:#0a1929;padding:7px;scroll-padding-top:66px;
+  }
+  #overview .chart-head {
+    position:sticky;top:0;z-index:1;box-shadow:0 -8px #0a1929;gap:4px;
+  }
+  #overview .chart-head h2 {font-size:15px}
+  #overview .chart-head>div,#overview .chart-peek,#overview kbd {display:none}
+  #overview .chart-board {flex:none;grid-template-rows:auto auto auto}
+  #overview .chart-field {grid-template-rows:clamp(170px,45dvh,415px) auto}
+  #overview .chart-nav,#overview .chart-route>div {flex-wrap:wrap}
+  #overview .chart-side {display:block;flex:none}
+  #overview .chart-order {grid-template-columns:minmax(0,1fr);gap:10px}
+  #overview .chart-plan {border:none;padding:0}
+  #overview .chart-plan,#overview .chart-route {text-align:center}
+  #app #hud #command-view .battle-key {min-height:40px}
+  #app #hud #command-view .battle-key kbd,#app #hud #command-view header {display:none}
+  #app #hud #command-view nav button {min-width:38px;min-height:38px}
+  #app #hud.directing #field-orders.banner-open {--roster-width:min(326px,calc(100% - 106px))}
+  #app #hud.directing #field-orders:not(.banner-open) #command-roster {
+    width:min(245px,calc(100% - 106px));padding:6px;
+  }
+  #app #hud.directing #command-roster #force-picker button {
+    min-height:38px;white-space:normal;line-height:1.18;padding:3px;
+  }
+  #app #hud.directing #command-view .command-strip {
+    left:auto;right:var(--gap);transform:none;max-width:max(88px,calc(100% - 265px));
+  }
+  #app #hud.directing :is(.command-tips,#command-roster kbd) {display:none}
+  #app #hud #command-roster #force-picker :is(img,.ico) {display:none}
+  #app:has(#hud:is(.directing,.watching,.mapping,.conversing,[data-planning])) #reward-ticker {
+    top:calc(var(--safe-t) + 74px);bottom:auto;
+  }
+  #app:has(#hud:is(.directing,.watching,.mapping,.conversing,[data-planning])) #reward-ticker [data-ambient] {
+    display:none;
+  }
+  #realm-view .realm-bar {
+    left:var(--gap);right:calc(84px + var(--gap));transform:none;
+    gap:4px;max-width:350px;justify-content:space-between;
+  }
+  #realm-view .town-title {min-width:0}
+  #realm-view .town-title strong {font-size:1.2em}
+  #realm-view button kbd {display:none}
+  #realm-view [data-realm=back] {width:76px;font-size:13px}
+  #realm-view .town-record {width:min(100% - 2 * var(--gap),510px)}
+  #realm-view .town-data {white-space:normal;flex-wrap:wrap}
+  #realm-view .town-data>div,#realm-view [data-realm=send] {flex:1 0 auto;max-width:100%}
+}

@@ -23,7 +23,7 @@ export function crossingHint(f:Frame){
   if(!v||!h.hp||j.walking?.aboard||j.dragon.mounted||j.harvest?.flight!==undefined)return
   const road=trunk(),cue=v.event
   if(cue&&f.tick-cue.at<184&&dist2(h,{x:MID.x,y:cue.y})<520**2){
-    if(cue.kind==='wood')return [say('Timber needed','需要木材'),say('Bring a builder or fell a tree with Q','带来工匠或用 Q 砍树')]
+    if(cue.kind==='wood')return [say('Timber needed','需要木材'),j.opening?say('Bring a builder or press F by a tree','带来工匠或在树旁按 F 伐木'):say('Bring a builder or fell a tree with Q','带来工匠或用 Q 砍树')]
     if(cue.kind==='market')return [say('Wayside market','路边集市'),say('Wagons bring food for the wounded','马车送来食物，供伤员疗伤')]
     if(cue.kind==='loot'&&v.watch?.thief!==undefined)return [say('Wagon plundered','马车被劫'),say('Bring down the thief!','追上劫匪！')]
     if(cue.kind==='mend')return j.walking?.breaches.some(g=>g.y===cue.y)?
@@ -46,8 +46,17 @@ export function crossingHint(f:Frame){
   const last=v.felled.at(-1)
   if(v.timber&&last&&f.tick-last.at<148&&original(last.id)&&dist2(h,original(last.id))<253**2)
     return [say('Timber collected','已获得木材'),say('F   Repair a broken bridge','在断桥旁按 F 修桥')]
-  if(!v.timber&&h.slot===-1&&obstaclesNear(h,74).some(p=>p.kind==='tree'))
-    return [say('Timber','木材'),say('Face the trunk · Q to fell','面向树干 · Q 砍树')]
+  if(h.slot===-1&&h.hp&&!h.back&&!j.dragon.mounted&&!j.walking?.aboard&&j.harvest?.flight===undefined){
+    const near=obstaclesNear(h,74)
+    if(near.some(p=>p.kind==='tree'))
+      return [v.timber?say('Heartwood','心木'):say('Timber','木材'),j.opening?say('F · Chop heartwood','F · 伐木'):say('Face the trunk · Q to fell','面向树干 · Q 砍树')]
+    const rock=near.find(p=>p.kind==='rock')
+    if(rock&&j.opening){
+      const left=(j.opening.estate?.rocks[rock.id]??0)-f.tick
+      return [say('Sunsteel','日钢'),left>0?say('Ready in '+Math.ceil(left/60)+'s',Math.ceil(left/60)+' 秒后可采'):
+        say('F · Mine Sunsteel','F · 采矿')]
+    }
+  }
 }
 
 // Render in world coordinates after the units, before the fog and HUD.

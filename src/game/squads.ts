@@ -3,12 +3,13 @@ import type { Infantry } from './army'
 import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } from './content'
 import { followContact, pursuit, stormBanner } from './fieldCommand'
 import { startCrossing } from './ferry'
-import { captureNeeded, snap, isWater, BANK } from './map'
+import { flagRequirement } from './flagRules'
+import { captureNeeded, snap, isWater, BANK, SITE_RADIUS } from './map'
 import { retreatAt, verifyMission } from './mission'
 import { MID, CAMPS, dist2, foe, type Fighter, type Side } from './model'
 import { intercepted } from './perimeter'
 import { contact } from './rampart'
-import { center, destination, living, membersOf, picks, reserved, reviewGoal, sameGoal, scoutParty } from './selection'
+import { center, destination, friendlyPost, friendlySite, inSquad, living, membersOf, picks, reserved, reviewGoal, sameGoal, scoutParty } from './selection'
 
 export { center, destination, estimate, membersOf, picks, reserved, reviewGoal } from './selection'
 
@@ -31,7 +32,7 @@ export function disband(b: Basin, s: Side, id: number) {
   const team = b.teams[s]
   if (team.sailing === id) team.ferry = team.sailing = 0
   team.squads[id - 1] = null
-  for (const u of b.units(s)) if (u.group === id) u.group = 0
+  for (const u of b.units(s)) if (inSquad(b, u, id)) u.group = 0
 }
 
 export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: number) {
@@ -43,6 +44,8 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
   if (id < 1 || id > 3) return
   const q = t.squads[id - 1],
     op = order.op ?? 'send'
+  const owned = (u:Infantry) => s || !b.game.partner || u.captain === b.game.seatId
+  if (q && !b.realms && units.some(u=>u.group===id && !owned(u))) return
   if (order.stamp !== undefined && q?.ordered !== order.stamp) {
     b.say(s, 'noSquad')
     return
@@ -81,9 +84,9 @@ export function sendSquad(b: Basin, h: Fighter, cmd: Assignment | true, angle: n
     startCrossing(b, s, checked.pier, checked.distance)
     return
   }
-  const additions = order.scout ? scoutParty(units, t, order, u => reserved(b, u)) : checked?.additions ?? (
+  const additions = order.scout ? scoutParty(units, t, order, u => !owned(u) || reserved(b, u)) : checked?.additions.filter(owned) ?? (
     !q || op === 'reinforce'
-      ? picks(units, t, op === 'reinforce' ? q! : goal, order.share ?? 15, (u) => reserved(b, u))
+      ? picks(units, t, op === 'reinforce' ? q! : goal, order.share ?? 15, (u) => !owned(u) || reserved(b, u))
       : [])
   if (!additions.length && (!q || op === 'reinforce')) {
     b.say(s, 'noSquad')
@@ -130,12 +133,12 @@ export const rejoined = new WeakSet<Dispatch>()
 
 export function updateSquads(b: Basin, s: Side) {
   const t = b.teams[s],
-    h = b.game.heroes[s],
     tick = b.game.tick
   for (let i = 0; i < 3; i++) {
     const q = t.squads[i]
     if (!q) continue
     const id = i + 1
+    const h = b.game.armyLeader(s, !s && b.game.partner ? b.units(s).find(u=>inSquad(b, u, id)) : undefined)
     const defeated=q.banner&&followContact(b,s,q)
     let bearer: Infantry | undefined
     let n = 0,
@@ -143,10 +146,11 @@ export function updateSquads(b: Basin, s: Side) {
       y = 0,
       near = 0,
       ground = 0,
+      inside = false,
       repelled = false,
       fighting = false
     for (const u of b.units(s)) {
-      if (u.group !== id) continue
+      if (!inSquad(b, u, id)) continue
       const body = living(u, h)
       if (!body) {
         u.group = 0
@@ -160,8 +164,9 @@ export function updateSquads(b: Basin, s: Side) {
       if (q.scout && q.mission !== 'return' && !repelled)
         repelled = body.hurt > 0 || intercepted(b, s, body)
       if (!TYPES[u.kind].air) ground++
-      if (dist2(body, q) < 112 ** 2) {
+      if (q.site>=0 ? dist2(body,q)<=SITE_RADIUS**2 : dist2(body,q)<112**2) {
         near++
+        if (q.site>=0 && !inside && !TYPES[u.kind].air && !b.navigation.cuts(body,q,s)) inside=true
         if (q.banner && !bearer && u.hp && !b.navigation.cuts(u, q, s)) bearer = u
       }
       if (body.hurt > 0 || u.swing > 0) fighting = true
@@ -186,8 +191,7 @@ export function updateSquads(b: Basin, s: Side) {
         p.vacant ||
         (q.postSerial !== undefined && q.postSerial !== p.serial) ||
         dist2(q, contact(p, q)) > 4 ** 2 ||
-        (p.owner === s && q.mission !== 'guard') ||
-        (p.owner !== s && q.mission === 'guard'))
+        (friendlyPost(b, s, q.post) !== (q.mission === 'guard')))
     ) {
       const raid = q.mission === 'raid'
       const done = !p?.hp && (raid || q.mission === 'siege')
@@ -197,10 +201,11 @@ export function updateSquads(b: Basin, s: Side) {
       if (t.squadNews?.id !== id || !['raided','sacked'].includes(t.squadNews.event) || tick - t.squadNews.at > 60)
         report(b, s, id, done ? 'cleared' : 'displaced')
     }
-    if (site && site.owner === s && q.mission !== 'guard') {
+    const friendly = site && friendlySite(b, s, q.site)
+    if (friendly && q.mission !== 'guard') {
       q.mission = 'guard'
       report(b, s, id, 'secured')
-    } else if (site && site.owner !== s && q.mission === 'guard') {
+    } else if (site && !friendly && q.mission === 'guard') {
       q.mission = site.owner === -1 ? 'capture' : 'attack'
       report(b, s, id, 'displaced')
     }
@@ -240,6 +245,9 @@ export function updateSquads(b: Basin, s: Side) {
       near >= n / 2 &&
       !active &&
       !b.game.army.closest(foe(s), q, 143) &&
+      (s || b.game.kingdoms !== 'war' ||
+        ((!b.game.partner!.hp || dist2(b.game.partner!, q) > 143 ** 2) &&
+        !b.units(0).some(u => u.hp && !b.realms!.mine(u) && dist2(u, q) < 143 ** 2))) &&
       (army?.mode&&!b.game.heroes[foe(s)].hp||dist2(b.game.heroes[foe(s)], q) > 143 ** 2)
     )) {
       report(b, s, id, 'secured')
@@ -251,11 +259,18 @@ export function updateSquads(b: Basin, s: Side) {
     }
     const regrouping =
       (q.mission === 'capture' || q.mission === 'siege' || q.mission === 'attack') &&
-      b.units(s).some((u) => u.hp && u.group === id && b.cohesion.shock(u))
-    const short = site && site.owner !== s && near && ground < (q.banner ? 1 : captureNeeded(t.ground))
+      b.units(s).some((u) => u.hp && inSquad(b, u, id) && b.cohesion.shock(u))
+    // A fading meter, a commander or a different company may be at
+    // this flag. Credit this march only while it actually helps raise it.
+    const pulse = !s && site ? b.land.pressure(q.site) : undefined
+    const manual = site && !s && !friendly && (flagRequirement(b,q.site) || pulse?.commander)
+    const short = site && !friendly && !manual && near && ground < (q.banner ? 1 : pulse?.need ?? captureNeeded(t.ground))
+    const taking = site?.raising === s && inside && !manual && !site.guarded &&
+      (!pulse || (!pulse.resisted && !pulse.disputed && pulse.here>=pulse.need)) &&
+      (s || !b.realms || b.land.claimant(q.site)===b.game.seatId)
     phase(
       q,
-      site?.raising === s && near
+      taking
         ? 'capturing'
         : regrouping
           ? 'regroup'
@@ -263,7 +278,7 @@ export function updateSquads(b: Basin, s: Side) {
             ? 'combat'
             : short
               ? 'short'
-              : near >= n * 0.45 && q.mission === 'guard'
+              : near >= n * 0.45 && (q.mission === 'guard' || manual)
                 ? 'garrison'
                 : 'march',
       tick,

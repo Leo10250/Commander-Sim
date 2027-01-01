@@ -17,6 +17,7 @@ import { join, say } from './insight'
 import { commitment } from './releaseAim'
 
 const seconds = (n: number) => Number(n.toFixed(3)) + t('sec')
+import { levelPower } from '../game/talents'
 export const timeLeft = (n: number) => Math.ceil(n * 10) / 10 + t('sec')
 export const dashEcho = (h: Fighter, tick: number) =>
   !h.back && h.hp > 0 && h.echoUntil !== undefined ? Math.max(0, h.echoUntil - tick) / 60 : 0
@@ -259,6 +260,10 @@ export function dashName(rank: Pick<TeamView, 'mastery' | 'adventurer'>) {
 }
 
 export function dashPerk(mastery: number, adventurer = false) {
+  if(adventurer && mastery>4){
+    const extra=staminaCap(mastery)-staminaCap(mastery-1)
+    return extra?'+'+extra+say(' stamina',' 体力'):say('Weapon +','武器 +')+mastery*levelPower+'%'
+  }
   if (adventurer && mastery === 2)
     return '+' + (staminaCap(2) - staminaCap(1)) + say(' stamina', ' 体力')
   return dashName({ mastery, adventurer: adventurer || undefined })
@@ -323,8 +328,8 @@ export function rankDetails(team: TeamView) {
     return [
       join(rankLabel(rank), rankProgress(team)),
       rank < ADVENTURE_RANKS.length && say(
-        'Earn a deed for each new rescue, escort route, camp cleared, boss slain, town claimed or battle won.',
-        '救援旅人、护送商队、清剿营地、击败首领、收服城镇或赢得战役，每个新目标可获 1 点功绩。',
+        'Earn deeds from quests, rescue, escort, loot, towns and every 4 foes. U opens your skills.',
+        '任务、救援、护送、开箱、收城或每击败 4 名敌人可获功绩。按 U 学技能。',
       ),
       rank > 0 && join(
         healthCap(rank) + say(' HP', ' 生命'), staminaCap(rank) + say(' stamina', ' 体力'),
@@ -346,7 +351,7 @@ export function rankDetails(team: TeamView) {
 
 export function promotionLine(level: number, team: TeamView) {
   if (team.adventurer)
-    return join('+' + (healthCap(level) - healthCap(level - 1)) + say(' HP', ' 生命'), dashPerk(level, true))
+    return join('+' + (healthCap(level) - healthCap(level - 1)) + say(' HP', ' 生命'), say('Skill +1 · U','技能点 +1 · U'))
   const trigger = cause(team.promotions?.[level - 1])
   return (trigger || rankLabel(level)) + ' ↑ ' + dashPerk(level)
 }

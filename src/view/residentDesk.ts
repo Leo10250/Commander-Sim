@@ -1,3 +1,5 @@
+import { adults } from '../game/peopleRules'
+import { conversation } from './peopleDesk'
 import { dayNumber } from '../game/campaignTime'
 import type { FrontierTown } from '../game/frontier'
 import type { Frame } from '../game/model'
@@ -83,9 +85,10 @@ export function lessonView(t:FrontierTown,line:Succession,hall?:StewardView){
 
 function civicWork(f:Frame,t:FrontierTown,kind:Calling,work?:LocalWork){
   const ready=work?.done!==undefined
-  const tag=!work?say('Local idea','居民设想'):ready?say('Opened ','落成于')+day(work.done!):
+  const backed=!work&&t.life?.backing===kind
+  const tag=backed?say('Next project','优先建设'):!work?say('Local idea','居民设想'):ready?say('Opened ','落成于')+day(work.done!):
     pauseText(t.life!.pause)||say('Building · ','建造中 · ')+duration(work.total-work.seconds)+say(' left','')
-  const cause=work?(work.line?work.lead.name+' · ':'')+reasonText(f,work.reason):
+  const cause=backed?(t.life!.projects.length?say('The next plot opens two days after the first building.','首个项目落成两天后，居民才能筹建第二个项目。'):say('Requires peace, a free crew, a plot and five residents.','需要城镇安全、至少 5 名居民、空地和施工队。')):work?(work.line?work.lead.name+' · ':'')+reasonText(f,work.reason):
     say('Residents decide what to build. No captain needed.','由居民自行决定建设项目，无需任命队长。')
   const effect=needsBanner(t,kind)?say('Under a kingdom’s banner · ','归属王国后 · '):
     ready?'':work?say('Once open · ','完工后 · '):say('If built · ','若建成 · ')
@@ -157,7 +160,7 @@ export function residentPlans(f:Frame,t:FrontierTown):Plan[]{
   const halls=f.basin!.journey!.stewards?.filter(v=>v.town===t.id&&v.line)??[]
   const focus=residentFocus(t,f.heroes[0],halls)
   const places:Place[]=[...projects,...halls]
-  return residents.map(r=>{
+  const original=residents.map(r=>{
     const priority=(p:Place)=>p===(focus.hall??focus.work)&&r.name===focus.resident.name?4:
       p.line?.heir.name===r.name?3:p.line?.mentor===r.name?2:'lead' in p&&p.lead.name===r.name?1:0
     const mine=places.filter(p=>priority(p)>0).sort((a,b)=>priority(b)-priority(a))
@@ -169,6 +172,14 @@ export function residentPlans(f:Frame,t:FrontierTown):Plan[]{
       priority:place?priority(place):focus.resident.name===r.name?4:r.highland?1:0,
       preview:(mine.length?mine.map(p=>residentPreview(f,t,r,p)).join(''):residentPreview(f,t,r))+
         (r.highland?highlandWork(t,r):'')}
+  })
+  const v=f.basin!.journey!.people
+  if(!v)return original.sort((a,b)=>b.priority-a.priority)
+  return adults(t,v.specialists).map(r=>{
+    const local=original.find(q=>q.label===r.name)
+    const p=conversation(f,t,r,local)
+    p.priority=Math.max(p.priority,local?.priority??0)
+    return p
   }).sort((a,b)=>b.priority-a.priority)
 }
 
@@ -177,6 +188,8 @@ function moment(f:Frame,t:FrontierTown,e:LocalMoment){
   const from=source?say(' from ',' · 来自')+source:''
   const work=e.gift?hallName(e.gift):e.kind&&workName(e.kind)
   switch(e.event){
+    case 'supplied':return e.name+say(' received ',' 收到')+goodName(e.good!)+' ×1'+
+      (e.kind?' · '+workName(e.kind)+(e.count?say(' advanced ',' 工期缩短 ')+e.count+say('s',' 秒'):say(' prioritized',' 优先建设')):'')
     case 'settled':return say(n+(n===1?' settler':' settlers')+' arrived','迁入 '+n+' 名新居民')+from
     case 'hosted':return say('Sheltered '+n+(n===1?' refugee':' refugees'),'收容 '+n+' 名难民')+from
     case 'defended':return reasonText(f,{why:'defenses',count:n})

@@ -39,6 +39,8 @@ import { basic, extraSlots, TYPES, type Kind } from './content'
 
 export interface Infantry extends Unit {
   side: Side
+  /** Expedition seat. Both companies belong to the same nation (side 0). */
+  captain?: Side
   slot: number
   kind: Kind
   base: number
@@ -58,6 +60,8 @@ export interface Infantry extends Unit {
   leaders: number
   rescues: number
   stands: number
+  victories?: number
+  escorts?: number
   group:number
   trained: boolean
   duty?: Vec
@@ -117,6 +121,8 @@ export class Army {
   private link: Int16Array
   private pushes?: Float32Array
   private formations: Pair<Formation>
+  private guestFormation?: Formation
+  private companies: Pair<Infantry[]> = [[], []]
   private seed = 27183
 
   constructor(size: number, basin = false, growth = false, adventure = false) {
@@ -200,22 +206,54 @@ export class Army {
     return this.seed / 4294967296
   }
 
-  command(hero: Fighter, order: Order, tick: number) {
+  command(hero: Fighter, order: Order, tick: number, captain?: Side) {
     const changed = hero.order !== order
     hero.order = order
     hero.orderTick = tick
     hero.post = order === 'hold' ? { x: hero.x, y: hero.y } : null
-    if (changed && order !== 'charge') this.formations[hero.side].start(hero, this.troops[hero.side])
+    if (changed && order !== 'charge') {
+      if (captain === undefined) this.formations[hero.side].start(hero, this.troops[hero.side])
+      else this.companyFormation(captain).start(hero, this.companies[captain])
+    }
+  }
+
+  private companyFormation(id: Side) {
+    if (!id) return this.formations[0]
+    return this.guestFormation ??= new Formation(GROWTH_SLOTS, 0, 0, true)
+  }
+
+  // Each captain needs a separate center, facing and set of formation offsets.
+  // Rebuild the cached slot ranking only when a soldier changes company.
+  private company(b: Basin, move: boolean) {
+    const id = b.game.seatId, h = b.game.heroes[0]
+    const group = this.companyFormation(id)
+    const troops = this.companies[id]
+    let n = 0, changed = false, living = 0
+    for (const u of this.troops[0]) if (u.captain === id) {
+      if (troops[n] !== u) changed = true
+      troops[n++] = u
+      if (u.hp && !u.group && !b.journey?.banners?.target(u)) living++
+    }
+    if (changed || n !== troops.length) {
+      troops.length = n
+      group.assign(troops)
+    }
+    group.refresh(h, troops, Math.max(1,living))
+    if (!move) return
+    if (h.order !== 'charge') group.update(h, troops)
+    this.advanceAxe(0, h, b.game.heroes[1], b.game)
+    b.maneuver(0, group)
   }
 
   hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
-    const post = world.heroes[victim.side].post
-    const party = victim.group ? world.basin?.teams[victim.side].squads[victim.group-1] : null
+    const post = (world.basin?.game.armyLeader(victim.side,victim) ?? world.heroes[victim.side]).post
+    const team = world.basin?.realms?.teamFor(victim) ?? world.basin?.teams[victim.side]
+    const party = victim.group ? team?.squads[victim.group-1] : null
     const braced = victim.guard
       ? dist2(victim, CAMPS[victim.side]) <= HOME_RADIUS ** 2
       : party
         ? party.mission === 'guard' && dist2(victim, party) <= 95 ** 2
-        : post && dist2(victim, post) <= (world.basin?.game.growth
+        : world.basin?.journey?.banners?.braced(victim) || post && dist2(victim, post) <= (world.basin?.game.growth
             ? guardRadius(world.basin.formationSize(victim.side))
             : this.formations[victim.side].radius) ** 2
     const hit = braced ? damage * BRACE : damage
@@ -329,7 +367,12 @@ export class Army {
     this.linkGrid()
     for (const s of SIDES) {
       staffHomeGuard(basin, s)
-      this.formations[s].refresh(basin.game.heroes[s], this.troops[s], basin.formationSize(s))
+      if (!s && basin.game.partner) {
+        this.company(basin, false)
+        basin.game.withPartner(() => this.company(basin, false))
+        continue
+      }
+      this.formations[s].refresh(basin.game.armyLeader(s), this.troops[s], basin.formationSize(s))
     }
   }
 
@@ -365,7 +408,12 @@ export class Army {
       // exchange in favor of the host.
       const first: Side = basin.game.tick % 4 ? basin.first : foe(basin.first)
       for (const side of [first, foe(first)]) {
-        const h = world.heroes[side]
+        if (!side && basin.game.partner) {
+          this.company(basin, true)
+          basin.game.withPartner(() => this.company(basin, true))
+          continue
+        }
+        const h = basin.game.armyLeader(side)
         const group = this.formations[side]
         if (basin.game.growth) group.refresh(h, this.troops[side], basin.formationSize(side))
         if (h.order !== 'charge') group.update(h, this.troops[side])
@@ -583,8 +631,10 @@ export class Army {
   private advanceAxe(side: Side, hero: Fighter, enemy: Fighter, world: ArmyWorld) {
     const chop = this.chops[side]
     const units = this.troops[side]
+    const captain = !side && world.basin?.game.partner ? world.basin.game.seatId : undefined
     if (chop) {
       const u = units[chop.slot]
+      if (captain !== undefined && u.captain !== captain) return
       if (!u.hp || u.stun > 0) {
         this.chops[side] = null
         return
@@ -606,10 +656,11 @@ export class Army {
       }
       return
     }
-    this.nextChop[side] -= STRIDE
+    if (!captain) this.nextChop[side] -= STRIDE
     if (this.nextChop[side] > 0 || enemy.back || !enemy.hp) return
     if (world.basin?.fight.busy(foe(side))) return
-    const field = hero.order === 'charge' || this.formations[side].canPursue(enemy, hero.order === 'follow')
+    const formation = captain === undefined ? this.formations[side] : this.companyFormation(captain)
+    const field = hero.order === 'charge' || formation.canPursue(enemy, hero.order === 'follow')
     const home = !!world.basin && dist2(enemy, CAMPS[side]) <= HOME_RADIUS ** 2
     if (!field && !home) return
     if ((isWinding(hero) || hero.act === 'windup') && dist2(hero, enemy) < 180 ** 2) return
@@ -617,6 +668,7 @@ export class Army {
     let chosen: Infantry | undefined
     for (const u of units) {
       if (
+        (captain !== undefined && u.captain !== captain) ||
         !u.hp ||
         !(u.guard ? home : field) ||
         (world.basin ? u.kind !== 'axe' || u.recovering || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||

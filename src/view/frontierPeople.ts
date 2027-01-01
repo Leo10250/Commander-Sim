@@ -71,9 +71,11 @@ export function person(g: Brush, job: Job, pose: Pose|'fly', frame: number, tool
   ], -3,-11)
   draw([
     '...kkkkkkkk..','..kbbmmmmmbk.','.kbbmmmmmmmbk','kdbbbbbbfffbk',
-    'kdbbbffffffkk','kdbffkffkffk.','kdfffkffkffk.','.kbbfffffefk.',
-    '..kbbfffffk..','...kkkkkkk...',
-  ], -6,-20)
+    'kdbbbfffffffk','kdbffefffffek','kdeffkkffkkfk','kffefwkffwkfk',
+    '.kbeffffffefk','..kbefffffek.','...kkkkkkkk..',
+  ], -6,-21)
+  // Match the field sprites' eye line and highlights. Keep each trade's
+  // hat and tool readable above the shared shoulder and boot grid.
   if (job === 'baker') {
     draw(['..kkk.kkkk.kkk..','.kwwwkwwwwkwwwk.','kwwwwwwwwwwwwwik','kiwwwwwwwwwwwiik',
       '.kiwwiwwwwiwiik.','..kiiiiiiiiiik..','..kwwwwwwwwwik..','...kkkkkkkkkk...'], -8,-25)

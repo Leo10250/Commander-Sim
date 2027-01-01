@@ -36,7 +36,7 @@ test('a moving guest orders a remote build, two clients upgrade and an owned fer
   await fight(h, g)
   await h.keyboard.press('f')
   await expect(act(h, 'auto')).toHaveAttribute('aria-pressed', 'false')
-  await h.keyboard.press('o')
+  await h.locator('#hud [data-act=auto]').click()
   await expect(act(h, 'auto')).toHaveAttribute('aria-pressed', 'true')
   await g.keyboard.press('f')
   await expect(act(g, 'auto')).toHaveAttribute('aria-pressed', 'true')

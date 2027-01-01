@@ -1,4 +1,4 @@
-/* Keep the teacher, the target and the resulting soldier in one view. */
+/* Show the assignment alongside the unit profile. */
 #paths .kin-target {
   display:flex; align-items:center; justify-content:space-between; gap:.5em;
   padding:.48em .72em; margin-top:.6em; background:#21334e;
@@ -6,13 +6,10 @@
 }
 #paths .kin-target #army-track {margin:0 0 0 auto; flex:none; padding:.5em .65em}
 #paths .kin-target span {display:block; color:#bfd7eb; font-size:.94em}
-#paths .kin-rider {display:flex; align-items:center; gap:.6em; min-width:0}
-#paths .kin-rider strong,#paths .kin-school b {display:block; color:#ffdf99; font-weight:850}
-#paths .legion-record .kin-rider img {width:3.6em; border:0}
+#paths .kin-school b {display:block; color:#ffdf99; font-weight:850}
 #paths .kin-target + .kin-profile {margin-top:0; padding-block:.35em}
 #paths .kin-profile .kin-portrait canvas {height:7em}
 #paths .kin-body h4 {font-size:1em; color:#ffde9b; margin:.7em 0 .28em}
-#paths .kin-body .kin-enemy {color:#ffb089; font-weight:800}
 #paths .kin-facts {display:grid; gap:.15em}
 #paths .kin-facts div {
   display:flex; justify-content:space-between; align-items:baseline; gap:1em;

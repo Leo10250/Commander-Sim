@@ -4,7 +4,7 @@ import { DAY_SECONDS, PHASE_SECONDS } from './campaignTime'
 import { localEncounter } from './calendar'
 import type { WorldEvent } from './content'
 import type { FrontierTown } from './frontier'
-import { dist2, facing } from './model'
+import { dist2, facing, type Side } from './model'
 import type { Unliving } from './unliving'
 
 export type MoonReport = {
@@ -34,6 +34,7 @@ export class BloodMoon {
   private bell?:Bell
   private silent = false
   private source?:Bell
+  private defender?:Side
   constructor(private b:Basin,private u:Unliving){}
   private get now(){return this.b.game.tick}
   private get towns(){return this.b.frontier!.towns}
@@ -57,6 +58,11 @@ export class BloodMoon {
 
   warn(delay=14,at?:number){
     const j=this.b.journey!,v=this.v
+    const {game,realms}=this.b
+    if(realms && !j.founded && game.seatId===0 && realms.founded(1)){
+      game.asCaptain(1,()=>this.warn(delay,at))
+      return
+    }
     if(!j.founded || v.moon || this.now<this.next || (at===undefined && this.now-j.foundedAt<firstWarning))return
     if(j.memory && at===undefined){
       // Give the player a full stretch of daylight after coronation. A
@@ -72,16 +78,18 @@ export class BloodMoon {
       this.first=false
       return
     }
-    const target=this.towns.filter(t=>this.held(t) && !v.bells.some(p=>p.town===t.id) &&
+    const target=this.towns.filter(t=>this.held(t) && (!realms || realms.founded(realms.owner(t)??game.seatId)) &&
+      !v.bells.some(p=>p.town===t.id) &&
       (at!==undefined?t.id===at:!t.danger && !this.b.frontier!.horde?.packs.some(p=>p.to===t.id)))
       .sort((a,b)=>Number(a.id===j.seat)-Number(b.id===j.seat)||dist2(j.home,a)-dist2(j.home,b))[0]
     if(!target)return
+    this.defender=realms?.owner(target)
     this.source=sources.sort((a,b)=>dist2(a,target)-dist2(b,target))[0]
     this.silent=false
     this.first=false
     const rises=this.now+delay*60
     v.moon={town:target.id,at:this.now,rises,ends:rises+night,remaining:0,siege:0}
-    j.report({kind:'moon',state:'warning',town:target.id})
+    game.asCaptain(this.defender??game.seatId,()=>j.report({kind:'moon',state:'warning',town:target.id}))
   }
 
   private rise(t:FrontierTown,source:Bell){
@@ -130,10 +138,18 @@ export class BloodMoon {
     delete v.blood
     delete this.bell
     delete this.source
+    delete this.defender
   }
 
   advance(){
     const b=this.b,j=b.journey!,v=this.v,q=v.moon
+    // Both kingdoms are blue. Keep the warning, siege and award with
+    // the threatened town even when the world tick starts on the host.
+    const seat=q ? this.defender : !j.founded && b.realms?.founded(1) ? 1 : undefined
+    if(seat!==undefined && seat!==b.game.seatId){
+      b.game.asCaptain(seat,()=>this.advance())
+      return
+    }
     if(!q){
       // The first defense must finish before this can become a decision.
       // An unattended market can last indefinitely. Don't let it block
@@ -144,7 +160,7 @@ export class BloodMoon {
       return
     }
     const t=this.towns[q.town]
-    if(!this.held(t))return this.finish('withdrawn')
+    if(!this.held(t)||b.realms&&!b.realms.held(t))return this.finish('withdrawn')
     if(!v.bells.some(p=>p.state==='black'))return this.finish('silent')
     if(this.source?.state!=='black')return this.finish('withdrawn')
     if(this.now<q.rises)return

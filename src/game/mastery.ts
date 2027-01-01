@@ -1,5 +1,6 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import { enemyHeroes, enemyKingdom, enemyTroops, rivalBuilding } from './kingdomCombat'
 import { TYPES, type TeamView } from './content'
 import {
   bounds,
@@ -83,17 +84,18 @@ export function rallyShape(h: Fighter) {
 
 export function clearContact(b: Basin, h: Fighter, victim: Infantry) {
   const enemy = foe(h.side)
-  const commander = b.game.heroes[enemy]
+  const rival = enemyKingdom(b, h)
   if (
     CAMPS.some((p) => dist2(victim, p) <= CAMP_RADIUS ** 2 || segment(p, h, victim, CAMP_RADIUS)) ||
-    (commander.hp && segment(commander, h, victim, 14)) ||
+    enemyHeroes(b, h).some(commander => commander.hp && segment(commander, h, victim, 14)) ||
     b.fight.blocked(h, victim, h.side)
   )
     return false
   for (const p of b.buildings)
-    if (p.hp && p.owner === enemy && p.span === undefined && segment(p, h, victim, buildingRadius(p.kind)))
+    if (p.hp && (p.owner === enemy || rivalBuilding(b, p, rival)) &&
+        p.span === undefined && segment(p, h, victim, buildingRadius(p.kind)))
       return false
-  for (const u of b.units(enemy))
+  for (const u of enemyTroops(b, h))
     if (
       u !== victim &&
       u.hp &&
@@ -117,7 +119,7 @@ export function rallyTarget(
   if (shape.lane) return next && ordinary(next, h) && clearContact(b, h, next) ? next : undefined
   let chosen: Infantry | undefined
   let nearest = Infinity
-  for (const u of b.units(foe(h.side))) {
+  for (const u of enemyTroops(b, h)) {
     if (!u.hp || direct.includes(u) || !ordinary(u, h)) continue
     const d = dist2(h, u)
     if (d >= nearest || !inShape(h, h.dir, u, shape, 4) || !clearContact(b, h, u)) continue

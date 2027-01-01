@@ -1,17 +1,24 @@
 import type {Infantry} from './army'
 import type {Basin} from './basin'
-import {TYPES,type Mob} from './content'
+import {TYPES,machine,type Mob} from './content'
+import { captainStrike, type CaptainBlade } from './captainBlades'
+import { enemyKingdom } from './kingdomCombat'
+import { seniority } from './merit'
 import type {Companion} from './fellowship'
 import type {FrontierTown} from './frontier'
-import {MID,dist2,facing,type Fighter,type Vec} from './model'
+import {MID,dist2,facing,type Fighter,type Side,type Vec} from './model'
 import type {Merchant} from './princes'
 import {ground} from './raids'
-import {slotOf,type Find} from './treasures'
+import {slotOf,weapons,type Blade,type Find} from './treasures'
 import {segment} from './weapons'
+import { reviewed } from './weaponChoice'
 import {wildPlaces} from './wilderness'
 import type {WorldTrial} from './worldTrial'
 
-export type RelicId='glacier'|'sunfall'|'phoenix'
+export type RelicId=Blade|'phoenix'
+export const transferable=(id:unknown):id is RelicId=>id==='phoenix'||typeof id==='string'&&Object.hasOwn(weapons,id)
+export const fieldBlade=(id:RelicId):id is CaptainBlade=>id!=='glacier'&&id!=='sunfall'&&id!=='phoenix'
+export const handoffRange=246
 type Holder='vault'|'you'|'ground'|'courier'|'enemy'|'hunter'|'merchant'|'raider'|'captain'|'fallen'|'medic'|'hearse'|'knight'|'ally'
 type Past={holder:Holder;name:string;at:number}
 export type Legacy=Past & Vec & {
@@ -20,12 +27,18 @@ export type Legacy=Past & Vec & {
   draw?:{at:number;ends:Vec[];ang:number};shot?:{at:number;source:Vec;ends:Vec[]}
   ready:number;transfer?:Vec
 }
-type Officer={name:string;slot:number;serial:number;companion:boolean}
-export type RelicView={bow:Legacy;sword:Legacy;plate:Legacy;officers:Officer[];trial?:WorldTrial;seeker?:number}
+type Officer={name:string;slot:number;serial:number;companion:boolean;merit?:number}
+export type RelicView={bow:Legacy;sword:Legacy;plate:Legacy;loans?:Legacy[];officers:Officer[];trial?:WorldTrial;seeker?:number}
 type Body=Infantry|Mob|Fighter
 const xy=(p:Vec)=>({x:p.x,y:p.y})
 const empty=(id:RelicId):Legacy=>({id,holder:'vault',at:0,x:0,y:0,name:'',past:[],ready:0})
-export const pieces=(v:RelicView)=>[v.bow,v.sword,v.plate]
+export const pieces=(v:RelicView)=>[v.bow,v.sword,v.plate,...(v.loans??[])]
+// Unloaned finds (including pre-upgrade saves) still belong to the bag.
+// Start tracking a physical bearer only on the first successful transfer.
+export function inCollection(v:RelicView,id:Find){
+  if(!transferable(id))return
+  return pieces(v).find(a=>a.id===id)??{...empty(id),holder:'you' as const}
+}
 export const loose=(v:RelicView,p:Vec)=>pieces(v).find(a=>a.holder==='ground'&&dist2(p,a)<94**2)
 const friendly=(r:Legacy)=>r.holder==='captain'||r.holder==='ally'
 
@@ -34,6 +47,9 @@ const friendly=(r:Legacy)=>r.holder==='captain'||r.holder==='ally'
 export class Relics {
   readonly view:RelicView={bow:empty('glacier'),sword:empty('sunfall'),plate:empty('phoenix'),officers:[]}
   private readonly objects=pieces(this.view)
+  // A relic keeps its owner while a courier brings it back or an officer
+  // carries it. Losing the bearer must not make its original owner ambiguous.
+  private owners=new Map<RelicId,Side>()
   private missing=new Map<number,Companion>()
   private seeker?:Mob
   private lair?:Vec
@@ -47,6 +63,29 @@ export class Relics {
   private get f(){return this.b.frontier!}
   private get merchants(){return this.j.wealth.princes.merchants}
   private item(id:Find){return this.objects.find(r=>r.id===id)}
+  accessible(id:RelicId,seat=this.b.game.seatId){
+    const owner=this.owners.get(id)
+    return owner===undefined || seat===owner
+  }
+  bearer(id:RelicId){
+    if(this.item(id)?.holder==='you')return this.b.game.captain(this.owners.get(id)??0)
+  }
+  tracksSoldier(serial:number){return this.objects.some(r=>r.serial===serial)}
+  armedCaptains(){
+    const armed=new Map<number,string>()
+    for(const r of this.objects){
+      if(r.holder==='captain'&&r.id!=='phoenix'&&r.serial!==undefined)armed.set(r.serial,r.name)
+    }
+    return armed
+  }
+  snapshot():RelicView{
+    if(!this.b.game.partner)return this.view
+    const local=(r:Legacy)=>!this.accessible(r.id)&&(r.holder==='you'||r.holder==='ground')?empty(r.id):r
+    const {bow,sword,plate}=this.view
+    return {...this.view,bow:local(bow),sword:local(sword),plate:local(plate),
+      loans:this.view.loans?.map(local),
+      officers:this.j.hoard.found.some(transferable)?this.eligibleOfficers():[]}
+  }
   away(id:Find){
     const r=this.item(id)
     return !!r&&r.holder!=='you'&&r.holder!=='vault'
@@ -57,6 +96,7 @@ export class Relics {
     if(old!=='vault'&&dist2(p,r)<265**2)r.transfer=xy(r)
     else delete r.transfer
     if(old==='you'&&this.j.hoard.worn[slotOf(r.id)]===r.id)this.j.treasures.equip(slotOf(r.id),null)
+    if(old==='you'&&r.id!=='phoenix')reviewed(this.j.hoard,r.id)
     if(old==='you'&&this.j.hoard.latest?.items.includes(r.id))delete this.j.hoard.latest
     if(r.name&&r.name!==name||old==='you'||old==='enemy') {
       if(r.past.at(-1)?.name!==r.name||r.past.at(-1)?.holder!==old)r.past.push({name:r.name,holder:old,at:r.at})
@@ -76,7 +116,10 @@ export class Relics {
   }
   acquired(id:Find,p:Vec){
     const r=this.item(id)
-    if(r)this.change(r,'you',p,'')
+    if(!this.b.game.partner&&transferable(id))this.view.officers=this.eligibleOfficers()
+    if(!r)return
+    if(this.b.game.partner)this.owners.set(r.id,this.b.game.seatId)
+    this.change(r,'you',p,'')
   }
   // A rival's roster can reuse the same serial as one of our companions.
   // Track the actual life, including a soldier under direct control.
@@ -100,44 +143,65 @@ export class Relics {
     return true
   }
   use(){
-    const h=this.hero,r=loose(this.view,h)
+    const h=this.hero,r=loose(this.snapshot(),h)
     if(!r||!h.hp||h.back||h.slot>=0)return false
     this.j.treasures.recover(r.id,xy(r))
     return true
   }
   entrust(u:Infantry,name:string,r=this.view.bow){
+    if(this.b.game.partner){
+      if(!this.accessible(r.id)||(u.captain??0)!==this.b.game.seatId)return
+      this.owners.set(r.id,this.b.game.seatId)
+    }
     if(r.holder==='vault')this.j.treasures.withdraw(r.id)
     r.serial=u.serial
     this.change(r,'captain',u,name)
-    this.officers()
+    this.view.officers=this.eligibleOfficers()
   }
-  private officers(){
+  private eligibleOfficers(){
     const b=this.b,j=this.j,v=j.legion.view,h=this.hero
     const out:Officer[]=[]
     if(h.hp&&!h.back&&h.slot<0)for(const u of b.units(0)){
-      if(!u.hp||u.captive||u.recovering||u.duty||!u.serial||dist2(h,u)>246**2||TYPES[u.kind].major||u.kind==='graveKnight')continue
+      if(b.game.partner&&(u.captain??0)!==b.game.seatId)continue
+      if(!u.hp||u.captive||u.recovering||u.duty||!u.serial||dist2(h,u)>handoffRange**2||TYPES[u.kind].major||u.kind==='graveKnight')continue
       const companion=this.f.view.comrades?.[u.slot]
       const name=companion??(v?.captain===u.slot?v.name:j.guilds.member(u)?.officer)??
-        this.objects.find(q=>q.holder==='captain'&&q.serial===u.serial)?.name
-      if(name)out.push({slot:u.slot,name,serial:u.serial,companion:!!companion})
+        this.objects.find(q=>q.holder==='captain'&&q.serial===u.serial)?.name??
+        (seniority(u)===2&&!machine(u.kind)&&!TYPES[u.kind].air?'№'+u.serial:undefined)
+      if(name)out.push({slot:u.slot,name,serial:u.serial,companion:!!companion,merit:u.merit})
     }
-    this.view.officers=out
+    return out
   }
-  exchange(id:RelicId,serial:number){
-    const r=this.item(id),h=this.hero
-    if(!r||!h.hp||h.back||h.slot>=0)return
-    if(friendly(r)&&r.serial===serial&&dist2(h,r)<=246**2){
-      this.j.treasures.recover(id,xy(r))
-    }else if(r.holder==='you'){
-      this.officers()
-      const pick=this.view.officers.find(q=>q.serial===serial)
-      if(!pick||this.objects.some(q=>q.serial===serial&&slotOf(q.id)===slotOf(id)))return
-      this.entrust(this.b.units(0)[pick.slot],pick.name,r)
+  exchange(id:RelicId,serial:number,action?:'lend'|'recover'){
+    const h=this.hero,game=this.b.game
+    if(!transferable(id)||!this.accessible(id)||!h.hp||h.back||h.slot>=0||this.j.pass?.expedition)return
+    let r=this.item(id)
+    if(r&&friendly(r)){
+      if(action==='lend'||r.serial!==serial)return
+      const bearer=r.holder==='ally'?this.j.afterlife.allies.find(m=>m.id===r!.mob):
+        this.b.units(0).find(u=>u.serial===serial&&(!game.partner||(u.captain??0)===game.seatId))
+      if(!bearer?.hp||('formation' in bearer&&bearer.captive)||dist2(h,bearer)>handoffRange**2)return
+      this.j.treasures.recover(id,xy(bearer))
+      return
     }
+    if(action==='recover'||!this.j.hoard.found.includes(id)||r&&r.holder!=='you')return
+    const pick=this.eligibleOfficers().find(q=>q.serial===serial)
+    if(!pick||this.objects.some(q=>q.holder==='captain'&&q.serial===serial&&slotOf(q.id)===slotOf(id)))return
+    if(!r){
+      if(!fieldBlade(id))return
+      r={...empty(id),...xy(h),holder:'you'}
+      this.objects.push(r)
+      ;(this.view.loans??=[]).push(r)
+    }
+    this.entrust(this.b.units(0)[pick.slot],pick.name,r)
+    this.j.report({kind:'gear',items:[id],stored:false,entrustedTo:pick.name})
   }
   loss(u:Infantry){
     for(const r of this.objects){
-      if(u.side?r.enemy?.serial===u.serial&&r.enemy.slot===u.slot:r.holder==='courier'&&r.serial===u.serial)
+      // Field weapons drop immediately. Only the three ancient relics follow
+      // a dead companion into the existing recovery / black cart storyline.
+      if(u.side?r.enemy?.serial===u.serial&&r.enemy.slot===u.slot:
+          r.serial===u.serial&&(r.holder==='courier'||r.holder==='captain'&&fieldBlade(r.id)))
         this.change(r,'ground',u,'')
     }
     if(u.side)return
@@ -171,6 +235,7 @@ export class Relics {
       this.change(r,'captain',body)
       return body
     }
+    if(fieldBlade(r.id)){this.change(r,'ground',r,'');return}
     const soul=(m:Mob)=>m.hp&&m.undead?.memory?.side===0&&m.undead.memory.serial===s
     const spirit=j.afterlife.allies.find(soul)??b.creatures.find(soul)
     if(spirit){
@@ -189,7 +254,7 @@ export class Relics {
     this.change(r,'ground',r,'')
   }
   rebirth(u:Infantry|Fighter){
-    const plate=this.view.plate,v=this.j.hoard
+    const plate=this.view.plate,v=this.j.treasures.forSeat(this.owners.get('phoenix')??0)
     if(this.now<v.rebirth)return false
     if(u.side){
       if(this.rival(plate)!==u)return false
@@ -281,9 +346,15 @@ export class Relics {
     const take=(v:Body)=>{
       if(v.hp&&dist2(v,p)<=range**2&&!b.blocked(p,v,ally?0:1))out.push(v)
     }
-    const s=ally?1:0,h=b.game.heroes[s]
-    if(!h.back)take(h)
+    const s=ally?1:0
+    for(const h of b.game.fighters)if(h.side===s&&!h.back)take(h)
     b.game.army.nearby(p,range,u=>{if(!u.captive&&!u.recovering)take(u)},s)
+    const rival=ally?enemyKingdom(b,this.hero):undefined
+    if(rival!==undefined){
+      const h=b.game.captain(rival)
+      if(!h.back)take(h)
+      b.game.army.nearby(p,range,u=>{if(u.captain===rival&&!u.captive&&!u.recovering)take(u)},0)
+    }
     if(ally)for(const q of b.creatures){
       if(!q.militia?.friendly&&!q.undead?.ally&&q!==p&&q.id!==this.j.dragon.mother&&
          !(q.id===b.frontier?.view.horde?.mountain&&b.frontier?.view.horde.drum===undefined))take(q)
@@ -296,6 +367,11 @@ export class Relics {
     if('id' in body?(!body.undead?.ally&&!this.b.wild.free(body))||body.undead?.pause&&body.undead.pause>this.now:
       'formation' in body?body.captive||body.stun>0||body.recovering:false){
       delete r.draw
+      return
+    }
+    if(fieldBlade(r.id)){
+      if(this.now%6||'id' in body||r.holder!=='captain')return
+      if(captainStrike(this.b,body,r.id,this.fighters(body,true,414)))r.ready=this.now+120
       return
     }
     const bow=r.id==='glacier',ally=friendly(r),range=bow?404:245,wind=bow?42:33
@@ -330,16 +406,17 @@ export class Relics {
   // A company can bring home a prize without taking it as a loan.
   // They carry it on the march. Only the player can decide to arm them.
   private fetch(r:Legacy){
-    const h=this.hero
+    const h=this.owners.has(r.id)?this.hero:this.b.game.nearestHero(0,r)
     if(this.now-r.at<30||this.now%6||dist2(h,r)<245**2)return
     const b=this.b
-    const band=b.units(0).filter(u=>u.hp&&u.group&&!u.captive&&!u.duty&&!u.recovering&&
+    const band=b.units(0).filter(u=>u.hp&&u.group&&this.accessible(r.id,u.captain??0)&&!u.captive&&!u.duty&&!u.recovering&&
       !TYPES[u.kind].major&&dist2(u,r)<104**2&&!b.blocked(u,r,0))
     if(!band.length)return
     const bearer=band.find(u=>this.objects.some(a=>a.holder==='captain'&&a.serial===u.serial))??band[0]
     this.carry(r,bearer)
   }
   private carry(r:Legacy,bearer:Infantry){
+    if(this.b.game.partner)this.owners.set(r.id,bearer.captain??0)
     const v=this.j.legion.view
     const name=this.f.view.comrades?.[bearer.slot]??(v?.captain===bearer.slot?v.name:undefined)
     this.change(r,'courier',bearer,name??'')
@@ -388,7 +465,12 @@ export class Relics {
   advance(){
     if(!this.quiet&&!this.view.trial&&!this.sought&&this.now>=1200)this.seek()
     if(this.seeker)this.expedition()
-    for(const r of this.objects)this.update(r)
-    if(this.now%12===0&&this.objects.some(r=>r.holder==='you'||friendly(r)))this.officers()
+    for(const r of this.objects){
+      const owner=this.owners.get(r.id)
+      if(owner===undefined)this.update(r)
+      else this.b.game.asCaptain(owner,()=>this.update(r))
+    }
+    if(!this.b.game.partner&&this.now%12===0&&this.j.hoard.found.some(transferable))
+      this.view.officers=this.eligibleOfficers()
   }
 }

@@ -5,6 +5,8 @@ import type {Hearth} from '../game/heart'
 import {say} from '../i18n'
 import {rect,oval,stamp,type Brush} from './art'
 import {dragon} from './wildheartArt'
+import {wingMuzzle} from './dragonPose'
+import {dangerRim} from './groundRing'
 import {dragonPassenger} from './beastArt'
 import {person} from './frontierPeople'
 import {strideHeading} from './frontierMotion'
@@ -17,6 +19,7 @@ const ink='#201631',shadow='#28142d65',slate='#49405b',clay='#86404a',brick='#b6
   gold='#ffb528',light='#fff4b1',fire='#ff5926',pearl='#fffde2',ice='#73faff'
 const palette={k:ink,s:slate,d:clay,b:brick,r:red,y:gold,w:light,f:fire,p:pearl,c:ice}
 const hue=(w:Wing)=>w.gear==='skyforge'?ice:w.gear==='infernal'?'#bdff66':gold
+const wingSize=(w:Wing)=>w.gear==='saddle'?1.33:1.52
 function spark(g:Brush,x:number,y:number,c:string){
   rect(g,c,x-2,y,5,1);rect(g,c,x,y-2,1,5);rect(g,pearl,x,y,1,1)
 }
@@ -200,16 +203,17 @@ function nursery(g:Brush,h:Hearth,k:Keeper,t:number,quiet:boolean){
   }
 }
 
-function warning(g:Brush,p:Vec,r:number,age:number,c:string){
-  g.save();g.translate(p.x,p.y*TILT);g.scale(1,TILT)
-  g.globalAlpha=.2
-  oval(g,c,0,0,r,r)
-  g.globalAlpha=.95
-  for(let i=0;i<49;i++){
-    const a=i*2*PI/49+age*.015
-    rect(g,c,cos(a)*r,sin(a)*r,6,5)
-    const q=r*(1-age/54)
-    if(i%3===0)rect(g,light,cos(a)*q,sin(a)*q,4,4)
+function warning(g:Brush,p:Vec,r:number,age:number,w:Wing){
+  g.save()
+  g.translate(p.x,p.y*TILT)
+  g.scale(1,TILT)
+  if(w.owner===1)dangerRim(g,r,1,age/54,(54-age)/60,true)
+  else {
+    const c=hue(w)
+    for(let i=0;i<48;i++){
+      const a=i*2*PI/48
+      rect(g,i/48<age/54?light:c,cos(a)*r-2,sin(a)*r-2,5,4)
+    }
   }
   g.restore()
 }
@@ -235,13 +239,13 @@ export function emberGround(g:Brush,f:Frame,time:number,quiet:boolean){
       for(let n=0;n<7;n++)oval(g,shadow,x+d*(21+n*7),y-3-n*3,9,10+7*cos(t*.21))
     }
     const z=w.fire
-    if(z&&f.tick-z.at<54&&visibility(f,0,z)===2)warning(g,z,z.radius,f.tick-z.at,w.owner===1?red:hue(w))
+    if(z&&f.tick-z.at<54&&visibility(f,0,z)===2)warning(g,z,z.radius,f.tick-z.at,w)
   }
 }
 
 function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
   const resting=w.resting,dir=cos(w.dir)<0?-1:1
-  const size=w.gear==='saddle'?1.33:1.52
+  const size=wingSize(w)
   const pose=resting?6:Math.floor(t/3)%12
   const x=w.x,y=w.y*TILT-w.alt
   g.save();g.translate(round(x),round(y))
@@ -281,7 +285,7 @@ function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
 
 function breath(g:Brush,w:Wing,z:Vec & {radius:number},age:number,t:number,beam=true){
   const c=w.gear==='skyforge'?ice:gold,outer=w.gear==='skyforge'?'#159ad9':fire
-  const x=w.x+(cos(w.dir)<0?-51:51),y=w.y*TILT-w.alt-41
+  const {x,y}=wingMuzzle({x:w.x,y:w.y*TILT},cos(w.dir)<0?-1:1,1,{scale:wingSize(w),height:w.alt,tilt:0})
   const dx=z.x-x,dy=z.y*TILT-y
   if(age<34){
     spark(g,x,y,light)

@@ -1,4 +1,7 @@
+import { siegeSeconds, wardensHere } from './townDefense'
+import { siteChangedHands } from './siteYield'
 import { staffHomeGuard } from './homeGuard'
+import { enemyKingdom, rivalBuilding } from './kingdomCombat'
 import { hasAlarm } from './kingdom'
 import { WorkQueue } from './maintenance'
 import { SiteSafety } from './siteSafety'
@@ -13,6 +16,7 @@ import {
 } from './discoveries'
 import { startCrossing, updateCrossing } from './ferry'
 import { attachment, layout, segmentHP } from './rampart'
+import { REWARDS } from './content'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { CAMPS, MID, SIDES, dist2, foe, homeBank, type Side, type Vec } from './model'
@@ -55,6 +59,7 @@ import {
   producer,
   captureNeeded,
   choices,
+  foreignPlot,
   wallOffsets,
   structuresAt,
   plotLimit,
@@ -64,22 +69,51 @@ import {
 
 const STEP = 1 / 30
 
+// Derived alongside the flag tick. Keep transient UI samples out of save
+// graphs. A detached company can also report the flag it is holding.
+export type FlagPressure = {
+  here:number; need:number; commander?:boolean
+  enemy:number; resisted:boolean; disputed?:boolean
+}
+const pressure=new WeakMap<Vec,FlagPressure[]>()
+
 export class Construction {
+  pressure(id:number) { return pressure.get(this.b.sites[id])?.[this.b.realms?this.b.game.seatId:0] }
+  claimant(id:number) { return this.advancing.get(id) }
   private b: Basin
   private owners = new Map<Structure | Loot, Infantry>()
   readonly safety: SiteSafety
-  private queue: WorkQueue
+  private hostQueue: WorkQueue
+  private guestQueue?: WorkQueue
+  private claims = new WeakMap<Loot, Side>()
   private finishing: Structure[] = []
   private closing: Structure[] = []
   private nextId = 0
-  private bonus = [0, 0]
+  private bonus = [0, 0, 0]
   private disarmed = new Set<number>()
   private disputed = new Set<number>()
+  private advancing = new Map<number, Side>()
   private projectNo = 0
   constructor(b: Basin) {
     this.b = b
     this.safety = new SiteSafety(b)
-    this.queue = new WorkQueue(b)
+    this.hostQueue = new WorkQueue(b, 0)
+  }
+
+  private jobs(captain: Side) {
+    return captain ? (this.guestQueue ??= new WorkQueue(this.b, 1)) : this.hostQueue
+  }
+  private get queue() {
+    return this.jobs(this.b.realms ? this.b.game.seatId : 0)
+  }
+  private queueFor(p: Structure) {
+    return this.jobs(this.b.realms?.buildingOwner(p) ?? 0)
+  }
+  private grantBonus(s: Side) {
+    this.bonus[!s && this.b.realms && this.b.game.seatId ? 2 : s] = 1
+  }
+  recovering(l: Loot, s: Side) {
+    return l.owner === s && (!!s || !this.b.realms || (this.claims.get(l) ?? 0) === this.b.game.seatId)
   }
 
   add(s: Side, site: number, kind: Building, p: Vec, built = false, replace?: number, section?: number) {
@@ -103,6 +137,7 @@ export class Construction {
       upgrade: null,
     }
     this.safety.built(project)
+    this.b.realms?.built(project)
     const plots = this.b.buildings
     const ordinary = ECONOMY.some((k) => k === kind)
     const index =
@@ -171,8 +206,8 @@ export class Construction {
       ...(offer ? { offer } : {}),
     })
   }
-  hit(b: Structure, power: number, attacker: Owner, from?: Vec) {
-    if (!b.hp || attacker === b.owner) return
+  hit(b: Structure, power: number, attacker: Owner, from?: Vec, rival = enemyKingdom(this.b, from)) {
+    if (!b.hp || (attacker === b.owner && !rivalBuilding(this.b, b, rival))) return
     const side = b.owner
     if (
       attacker === -1 &&
@@ -201,7 +236,7 @@ export class Construction {
       if (wasWhole && b.hp < b.max) b.work = undefined
       this.safety.hit(b)
       this.safety.warn(b.owner, b.site)
-      this.queue.damaged(b, wasWhole)
+      this.queueFor(b).damaged(b, wasWhole)
       if (b.upgrade) this.suspend(b)
     }
     if (b.hp) {
@@ -210,7 +245,7 @@ export class Construction {
     }
     let squad: number | undefined
     if (producing && attacker !== -1 && from) {
-      const team = this.b.teams[attacker],
+      const team = rival !== undefined && this.b.realms ? this.b.realms.team(foe(rival)) : this.b.teams[attacker],
         hero = this.b.game.heroes[attacker]
       const source = from === hero && hero.slot >= 0 ? this.b.units(attacker)[hero.slot] : from
       const id = 'group' in source && typeof source.group === 'number' ? source.group : 0
@@ -270,6 +305,7 @@ export class Construction {
   // Explicit commands can reclaim a borrowed hand. A native operator,
   // party member or possessed body is never a spare worker.
   available(u: Infantry, releasing?: Structure, automatic = false, operator = false, home = releasing?.site === -1) {
+    if (!u.side && this.b.realms && !this.b.realms.mine(u)) return false
     const b = this.b,
       s = u.side,
       t = b.teams[s]
@@ -352,6 +388,7 @@ export class Construction {
       .some(
         (u) =>
           u !== worker &&
+          (s || !this.b.realms || this.b.realms.mine(u)) &&
           u.hp > 0 &&
           !u.duty &&
           !u.recovering &&
@@ -371,8 +408,9 @@ export class Construction {
   private suspend(p: Structure) {
     this.release(p)
     const interrupted = p.upgrade !== p.kind && p.hp < p.max
-    if (this.queue.owns(p) || interrupted) {
-      this.queue.release(p)
+    const queue = this.queueFor(p)
+    if (queue.owns(p) || interrupted) {
+      queue.release(p)
       p.upgrade = null
       p.stalled = undefined
       if (interrupted) p.work = undefined
@@ -385,6 +423,7 @@ export class Construction {
     let worker = this.owners.get(p)
     if (
       !worker?.hp ||
+      (!s && this.b.realms && !this.b.realms.mine(worker)) ||
       worker.duty !== p ||
       worker.group ||
       worker.kind === reward ||
@@ -459,10 +498,21 @@ export class Construction {
   }
   claim(s: Side, l: Loot, study = false) {
     const t = this.b.teams[s]
+    // A captain picks up a handheld spell immediately. It never reserves
+    // the nation's salvage crew or checks the other captain's distance.
+    if (!s && this.b.game.partner && !study && !salvageRole(l)) {
+      if (l.owner!==-1 || l.expires<=0) return this.b.say(s,'missedFind')
+      l.owner=s
+      l.expires=0
+      const spoils=t.spoils??=[]
+      spoils.push(l.kind)
+      this.b.say(s,'recovered',l.kind)
+      return
+    }
     if (
       l.owner !== -1 ||
       t.asset !== null ||
-      this.b.loot.some((a) => a.owner === s) ||
+      this.b.loot.some((a) => this.recovering(a, s)) ||
       (!study && t.major >= 0 && reservedMajor(l))
     ) {
       this.b.say(s, 'full')
@@ -482,6 +532,7 @@ export class Construction {
       return
     }
     l.owner = s
+    if (!s && this.b.realms) this.claims.set(l, this.b.game.seatId)
     if (study && l.offer) l.offer.studying = true
     this.work(l, s)
     this.b.say(s, study ? 'finding' : 'recovering', l.kind)
@@ -508,6 +559,9 @@ export class Construction {
     this.b.say(s, l.offer?.studying ? 'uncovered' : 'recovered', l.kind)
     this.release(l)
     l.expires = 0
+  }
+  surrender(){
+    for(const post of this.b.buildings)if(post.owner===1&&!post.vacant)this.remove(post)
   }
   private remove(b: Structure) {
     this.safety.removed(b)
@@ -619,7 +673,7 @@ export class Construction {
       }
       return this.queue.policy(s, action)
     }
-    if (o.site >= 0 && (!site || site.owner !== s)) return fail()
+    if (o.site >= 0 && (!site || site.owner !== s || foreignPlot(b,s,o.site))) return fail()
     const service = serviceAction(action)
     if (action === 'sail') {
       const post = landingTarget(b, s, homeBank(s))
@@ -627,6 +681,7 @@ export class Construction {
     } else if (o.slot >= 0) {
       const p = b.buildings[o.slot]
       if (!p || p.owner !== s || p.vacant || p.site !== o.site || p.serial !== o.serial) return fail()
+      if (foreignPlot(b,s,o.site,o.slot)) return fail()
       if (action === 'skipWork' || action === 'prioritize')
         return this.queue.change(s, o.slot, action, o.purpose)
     } else if (o.slot !== -1 || o.serial !== 0 || service || action === 'removePlot') return fail()
@@ -845,7 +900,7 @@ export class Construction {
     }
     if (!town(site) && site.name !== 'ferry' && !site.spent) {
       site.spent = true
-      if (site.name === 'mine') this.bonus[s] = 1
+      if (site.name === 'mine') this.grantBonus(s)
       if (site.name === 'ruins' || site.name === 'shrine') b.legacies.offer(s, 'ruins')
       if (site.name === 'ruins') this.drop('device', site, found('lostArts', 1 << s, b.game.tick))
       if (site.name === 'den') this.drop('egg', site)
@@ -854,58 +909,126 @@ export class Construction {
         t.research.blood = t.research.until = 0
       }
       if (site.name === 'wagon' || site.name === 'smithy') b.expeditions.convert(i, s)
-      b.earn(b.game.heroes[s], 3, site.name === 'wagon' ? 'wagon' : 'discovery')
+      b.earn(b.game.nearestHero(s,site), 3, site.name === 'wagon' ? 'wagon' : 'discovery')
     }
+    siteChangedHands(b, i, s)
     b.say(s, 'siteReward')
   }
   private flags() {
     const b = this.b,
       game = b.game
     const ground = SIDES.map((s) => (b.teams[s].ground = b.onGround(s)))
+    const realms = b.realms
+    const armies = [0,0]
+    if (realms) for (const u of b.units(0))
+      if (u.hp && !TYPES[u.kind].air) armies[u.captain ?? 0]++
     for (const [id, v] of b.sites.entries()) {
       const n = [0, 0]
+      let onWatch=false
+      const troops = [0,0], needs = armies.map(captureNeeded), leaders = [false,false]
       const threshold = SIDES.map((s) => captureNeeded(ground[s]))
       // The edge of a capture circle can extend beyond the keep. A unit
       // outside a sealed wall cannot raise or dispute a flag through it.
       const reachesFlag = (p: Vec, s: Side) => !b.navigation.cuts(p, v, s)
-      game.army.nearby(v, SITE_RADIUS, (u) => {
-        if (TYPES[u.kind].air || !reachesFlag(u, u.side)) return
+      const countSoldier=(u:Infantry)=>{
+        if (TYPES[u.kind].air) return
         n[u.side]++
+        if(!u.side&&b.journey?.banners?.guardTown(u)?.site===id)onWatch=true
         // A field company carries authority to claim its own flag, even if
         // the home army has grown while these soldiers were on the road.
-        const q = b.teams[u.side].squads[u.group - 1]
+        const q = (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group - 1]
         if (q?.banner && q.site === id) threshold[u.side] = 1
+        if (realms && !u.side) {
+          const seat = u.captain ?? 0
+          troops[seat]++
+          if (q?.banner && q.site === id) needs[seat] = 1
+        }
+      }
+      game.army.nearby(v,SITE_RADIUS,u=>{
+        if(reachesFlag(u,u.side))countSoldier(u)
       })
-      const present = game.heroes.map(
-        (h) => !!(h.hp && h.slot < 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, h.side)),
-      )
-      for (const s of SIDES) {
-        const h = game.heroes[s]
-        if (h.hp && h.slot >= 0 && dist2(v, h) < SITE_RADIUS ** 2 && reachesFlag(h, s)) n[s]++
+      const present = [false, false]
+      for (const h of game.fighters) {
+        if (!h.hp || dist2(v, h) > SITE_RADIUS ** 2 || !reachesFlag(h, h.side)) continue
+        // During a takeover the original body is absent from the grid.
+        // The soldier keeps its company banner at the fighter's position.
+        if (h.slot >= 0) countSoldier(b.units(h.side)[h.slot])
+        else {
+          present[h.side] = true
+          if (realms && !h.side) leaders[game.ownerOf(h)] = true
+        }
       }
       v.inside = [n[0], n[1]]
       const press = SIDES.map((s) => !b.wandering(s) && (n[s] >= threshold[s] || (!ground[s] && present[s])))
+      // A field army can conquer AI territory for its own absent ruler.
+      // Neither player's unrelated troops raise the other's required size.
+      let claimant: Side | undefined, disputed = false
+      if (realms) {
+        const eligible = SIDES.filter(seat => realms.founded(seat) &&
+          (troops[seat] >= needs[seat] || (!armies[seat] && leaders[seat])))
+        disputed = eligible.length > 1 && game.kingdoms === 'war'
+        if (eligible.length === 1) claimant = eligible[0]
+        else if (eligible.length && game.kingdoms === 'peace')
+          claimant = this.advancing.get(id) ?? (troops[1] > troops[0] ? 1 : 0)
+        press[0] = claimant !== undefined
+      }
       const resist = SIDES.map((s) => present[s] || n[s] >= Math.ceil(threshold[s] * 0.65))
+      const town=v.owner===0&&press[1]?b.frontier?.towns.find(t=>t.site===id):undefined
+      // A standing watch defends its own flag even when the ruler's field
+      // army grows. The attacker must actually dislodge those sentries.
+      if(town&&(onWatch||wardensHere(b,town,SITE_RADIUS)))resist[0]=true
+      if (b.journey && (n[0] || game.fighters.some(h => !h.side && h.hp && dist2(h,v)<268**2))) {
+        const enemy=n[1]+Number(present[1]), resisted=resist[1]
+        pressure.set(v,realms?SIDES.map(seat=>({
+          here:armies[seat]?troops[seat]:Number(leaders[seat]), need:needs[seat],
+          commander:!armies[seat], enemy, resisted, disputed,
+        })):[{here:ground[0]?n[0]:Number(present[0]), need:threshold[0], commander:!ground[0], enemy, resisted}])
+      } else pressure.delete(v)
       const guard = b.wild.guarded(id)
       v.guarded = guard
-      const taking: Owner = press[0] && !resist[1] ? 0 : press[1] && !resist[0] ? 1 : -1
+      // A captain explicitly accepts a neutral settlement's pledge with F.
+      // Military occupation of the AI's territory still follows flag rules.
+      const pledge = b.realms && v.owner === -1 && b.frontier!.towns.some(t => t.site === id)
+      const taking: Owner = press[0] && !pledge && !resist[1] ? 0 : press[1] && !resist[0] ? 1 : -1
       v.contested = guard || (v.owner === -1 ? resist[0] && resist[1] : resist[foe(v.owner)])
       if (v.owner !== -1 && press[foe(v.owner)]) this.disputed.add(id)
       if (!guard && taking !== -1 && taking !== v.owner) {
-        if (v.raising !== taking) {
+        if (v.raising !== taking || (!taking && this.advancing.get(id) !== claimant)) {
           v.raising = taking
           v.progress = 0
+          if (!taking && claimant !== undefined) this.advancing.set(id,claimant)
+          else this.advancing.delete(id)
         }
-        v.progress += 0.1 / 6
+        v.progress += 0.1 / (town?siegeSeconds(b,town,6):6)
         if (v.progress >= 1 - 1e-6) {
           this.disputed.delete(id)
-          this.occupy(id, taking)
+          this.advancing.delete(id)
+          if (!taking && realms && claimant !== undefined) {
+            const ruler = claimant
+            game.asCaptain(ruler, () => {
+              this.occupy(id,0)
+              realms.occupiedSite(id,ruler)
+            })
+          } else this.occupy(id, taking)
         }
       } else {
-        if (!v.contested && v.owner !== -1 && resist[v.owner] && this.disputed.delete(id))
-          b.award(v.owner, 'defend', id)
+        if (!v.contested && v.owner !== -1 && resist[v.owner] && this.disputed.delete(id)) {
+          const owner=v.owner
+          const defense=()=>{
+            if(b.award(owner,'defend',id)&&owner===0&&b.journey?.opening){
+              const town=b.frontier!.towns.find(t=>t.site===id)
+              if(town)b.journey.report({kind:'defenseReward',town:town.id,points:REWARDS.defend})
+            }
+          }
+          const captain=owner===0?realms?.siteOwner(id):undefined
+          if(captain!==undefined)game.asCaptain(captain,defense)
+          else defense()
+        }
         v.progress = Math.max(0, v.progress - 0.027)
-        if (!v.progress) v.raising = -1
+        if (!v.progress) {
+          v.raising = -1
+          this.advancing.delete(id)
+        }
       }
     }
   }
@@ -940,7 +1063,15 @@ export class Construction {
   // Movement, a dying hand, and the last siege hit can all occur on the
   // tick that would close a breach. Decide completion after those steps.
   after() {
+    this.finishJobs(false)
+    if (this.b.realms && (this.finishing.length || this.closing.length))
+      this.b.game.asCaptain(1, () => this.finishJobs(true))
+    this.finishing.length = 0
+    this.closing.length = 0
+  }
+  private finishJobs(guest: boolean) {
     for (const p of this.finishing) {
+      if ((this.b.realms?.buildingOwner(p) === 1) !== guest) continue
       if (!p.upgrade || (p.work ?? 0) < 1) continue
       const worker = this.owners.get(p)
       if (
@@ -958,16 +1089,15 @@ export class Construction {
       }
       this.finish(p)
     }
-    this.finishing.length = 0
     for (const p of this.closing) {
       if (!p.hp || p.vacant) continue
+      if ((this.b.realms?.buildingOwner(p) === 1) !== guest) continue
       const u = this.owners.get(p)
-      if (!u?.hp || u.duty !== p || !this.safety.safe(p)) {
+      if (!u?.hp || u.duty !== p || (!p.owner && this.b.realms && !this.b.realms.mine(u)) || !this.safety.safe(p)) {
         this.release(p)
         p.stalled = true
       } else this.finish(p)
     }
-    this.closing.length = 0
   }
   update() {
     const b = this.b
@@ -975,9 +1105,17 @@ export class Construction {
     for (const s of SIDES) {
       updateCrossing(b, s)
     }
+    if (b.realms?.team(1).sailing) b.game.withPartner(() => updateCrossing(b, 0))
     this.safety.update()
+    this.advanceJobs(false)
+    if (b.realms) b.game.asCaptain(1, () => this.advanceJobs(true))
+    b.loot = b.loot.filter((l) => l.expires > 0)
+  }
+  private advanceJobs(guest: boolean) {
+    const b = this.b
     for (const p of b.buildings) {
-      if (p.vacant) continue
+      if (p.vacant || (!p.down && !p.upgrade && (!p.hp || p.progress === 1))) continue
+      if ((b.realms?.buildingOwner(p) === 1) !== guest) continue
       if (p.down > 0) {
         if (p.upgrade) this.suspend(p)
         p.down = p.down <= STEP + 1e-8 ? 0 : p.down - STEP
@@ -1012,8 +1150,9 @@ export class Construction {
       const effort = this.work(p, p.owner)
       p.stalled = !effort || undefined
       if (!effort) continue
-      const bonus = this.bonus[p.owner] ? 0.5 : 0
-      if (bonus) this.bonus[p.owner]--
+      const index = guest ? 2 : p.owner
+      const bonus = this.bonus[index] ? 0.5 : 0
+      if (bonus) this.bonus[index]--
       p.progress = Math.min(1, p.progress + (STEP * effort) / buildTime(p.kind) + bonus)
       if (p.progress === 1) {
         if (rebuild) {
@@ -1023,6 +1162,7 @@ export class Construction {
       }
     }
     for (const l of b.loot) {
+      if ((l.owner === 0 && this.claims.get(l) === 1) !== guest) continue
       l.expires -= STEP
       if (l.expires <= 0) {
         this.release(l)
@@ -1041,8 +1181,7 @@ export class Construction {
       } else l.progress += (this.work(l, l.owner) * STEP) / RECOVERY_TIME
       if (l.progress >= 1) this.recover(l, l.owner)
     }
-    b.loot = b.loot.filter((l) => l.expires > 0)
     // Give explicitly requested and in-progress original work first call.
-    if (b.game.tick % 6 === 0) for (const s of SIDES) if (!b.wandering(s)) this.batch(s)
+    if (b.game.tick % 6 === 0) for (const s of SIDES) if ((!guest || !s) && !b.wandering(s)) this.batch(s)
   }
 }

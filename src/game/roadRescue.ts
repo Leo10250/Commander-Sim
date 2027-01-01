@@ -44,7 +44,7 @@ export class RoadRescue {
     if(this.pursuit?.hunter===m)return this.pursuit.wagon
   }
   attack(m:Mob,w:FrontierWagon,move:(to:Vec,speed:number)=>void){
-    const chase=this.pursuit,e=w.escort,b=this.b,now=b.game.tick,h=b.game.heroes[0]
+    const chase=this.pursuit,e=w.escort,b=this.b,now=b.game.tick,h=b.game.nearestHero(0,m)
     if(!chase||chase.hunter!==m||chase.wagon!==w||!e||e.saved||e.lost)return false
     // A stun, missed turn, blocked path or a defender cutting in breaks
     // the wind-up. A guard in reach draws the raider into normal combat.

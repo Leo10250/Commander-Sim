@@ -1,7 +1,8 @@
+import { finishConvoy, planEscort, startConvoy, type Convoy, type Protection } from './convoy'
 import type { Basin } from './basin'
 import type { MountainPass } from './mountainPass'
 import { MOUNTAIN_SOURCE, type Good } from './wealth'
-import { dist2, type Vec } from './model'
+import { dist2, type Side, type Vec } from './model'
 import { linkRoad, roadPoint } from './kingsRoad'
 import { PASS_ROAD } from './passRegion'
 import { ground } from './raids'
@@ -9,10 +10,11 @@ import { plot } from './townWorks'
 
 export type Guest='Runa'|'Ivar'
 export type MountainRoad={
+  convoy?:Convoy; bannerSeat?:Side
   town:number; leader:string; veteran?:true; stall:Vec; path:Vec[]; length:number
   phase:'waiting'|'toGate'|'home'|'return'|'climb'|'rest'
   progress:number; trips:number; deliveries:number; cargo?:Good; marketGood?:Good
-  guest?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'
+  guest?:Guest; reserved?:Guest; settled?:number; stopped?:'danger'|'occupied'|'closed'
   event?:{report:MountainReport;at:number}
 }
 type RoadNews='opened'|'arrived'|'market'|'houses'|'blocked'|'resumed'|'loaded'
@@ -62,7 +64,7 @@ export function mountainRoad(b:Basin,s:MountainPass):MountainRoad{
 
 const speed=(r:MountainRoad)=>(r.veteran?200:160)/60
 function position(r:MountainRoad,path:Vec[],distance:number,reverse:boolean,offset:number){
-  const d=Math.min(distance,Math.max(0,r.progress+(r.stopped?0:offset*speed(r))))
+  const d=Math.min(distance,Math.max(0,r.progress+(r.stopped||r.convoy?.paused?0:offset*speed(r))))
   const q=roadPoint(path,reverse?distance-d:d)
   if(reverse)q.dir+=Math.PI
   return q
@@ -80,9 +82,17 @@ function announce(b:Basin,r:MountainRoad,event:RoadNews,name?:Guest,sold?:boolea
   r.event={report:{...report},at:b.game.tick}
   b.journey!.report(report)
 }
-export function startRoad(b:Basin,r:MountainRoad,guest?:Guest){
+export function startRoad(b:Basin,r:MountainRoad,guest?:Guest,protection?:Protection){
   if(r.phase!=='waiting'&&r.phase!=='rest'||r.guest)return false
   if(r.phase==='rest'&&!guest)return false
+  // The passenger leaves Frosthaven only once, even if both rulers
+  // confirm the same invitation before the next network frame.
+  if(guest&&(b.realms?.otherRoad?.guest===guest||
+    b.frontier!.towns.some(t=>t.life?.residents.some(p=>p.name===guest))))return false
+  const plan=planEscort(b,protection)
+  if(!plan)return false
+  r.convoy=startConvoy(b,{from:MOUNTAIN_SOURCE,town:r.town,cargo:'steel'},r.path[0],plan)
+  r.bannerSeat=r.convoy.owner
   r.guest=guest
   r.phase='toGate'
   r.progress=0
@@ -98,13 +108,20 @@ function unload(b:Basin,r:MountainRoad){
   f.settlements[t.id].mountainDelivery()
   t.lastTrade=t.arrived=b.game.tick
   r.deliveries++
+  if(r.convoy){
+    finishConvoy(b,r.convoy,true,r.stall)
+    delete r.convoy
+  }
   const newcomer=r.settled===undefined?r.guest:undefined
-  if(newcomer&&f.settlements[t.id].welcomeHighlander(newcomer))r.settled=b.game.tick
+  if(newcomer){
+    if(f.settlements[t.id].welcomeHighlander(newcomer))r.settled=b.game.tick
+    else delete r.guest
+  }
   // Preserve the final local good and respect workshop and building reservations.
   if(store.specialty!=='steel'&&(store.stock[store.specialty]??0)>1)
     r.cargo=n.take(t.id,undefined,store.specialty)
   r.phase='return'
-  if(r.deliveries===1||newcomer)announce(b,r,'arrived',newcomer,sold)
+  if(r.deliveries===1||newcomer)announce(b,r,'arrived',newcomer&&r.guest,sold)
 }
 
 // A single cart travels through both maps. Progress is distance except
@@ -118,14 +135,18 @@ export function advanceRoad(b:Basin,r:MountainRoad){
     r.stopped=stop
     if(!stop||!wasStopped)announce(b,r,stop?'blocked':'resumed')
   }
-  if(stop)return
+  if(stop||r.convoy?.paused||r.phase==='home'&&j.pass?.expedition&&r.convoy?.raid&&!r.convoy.raid.ended)return
   const phase=r.phase
   r.progress+=phase==='rest'?1:speed(r)
   const leg=phase==='rest'?layover:phase==='toGate'||phase==='climb'?climb:r.length
   if(r.progress<leg)return
   r.progress=0
   switch(phase){
-    case 'rest':r.phase='toGate';break
+    case 'rest':
+      r.phase='toGate'
+      r.convoy=startConvoy(b,{from:MOUNTAIN_SOURCE,town:r.town,cargo:'steel'},r.path[0],{})
+      r.bannerSeat=r.convoy.owner
+      break
     case 'toGate':
       r.path=homePath(b,r.town,r.stall)
       r.length=length(r.path)

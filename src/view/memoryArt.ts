@@ -1,5 +1,8 @@
 import { Texture } from 'pixi.js'
 import type { District, ReliefCart } from '../game/townMemory'
+import type { FlagDesign } from '../game/flagDesign'
+import type { Side } from '../game/model'
+import { wagonClothTexture } from './playerWagon'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import type { Draw } from './frontierLife'
 import { shaft, teamPose, wagonScale, type peopleAtlas } from './frontierPeople'
@@ -240,14 +243,18 @@ export function drawDistrict(d:District,tick:number,x:number,y:number,z:number,a
 }
 
 // Keep the relief wagon on the same gait and axle clock as regular trade.
-export function drawRelief(cart:ReliefCart,x:number,y:number,z:number,quiet:boolean,a:Sheet,draw:Draw){
+export function drawRelief(cart:ReliefCart,x:number,y:number,z:number,quiet:boolean,a:Sheet,draw:Draw,seat?:Side,flag?:FlagDesign){
   const travel=wheelTravel(cart)??0
   const {view,flip,stride,angle,hx,hy}=teamPose(cart.dir,travel/wagonScale,!quiet)
   const scale=z*wagonScale,team=a.teams[view+1]
   draw(a.shaft,x+hx*scale*.5,y+(hy*.5-10)*scale,scale,1,false,angle,Math.hypot(hx,hy)*scale/48)
   const cargo=()=>{
     draw(team.empty[stride],x,y,scale,1,flip)
-    draw(texture('medic'+view,g=>{
+    draw(texture((seat===undefined?'medic':'coveredMedic')+view,g=>{
+      if(seat!==undefined&&view){
+        g.translate(-3,0)
+        g.scale(.66,1)
+      }
       const cx=view?-3:-5
       rect(g,ink,cx-10,-23,21,11)
       oval(g,ink,cx,-23,10,9)
@@ -261,11 +268,13 @@ export function drawRelief(cart:ReliefCart,x:number,y:number,z:number,quiet:bool
       }
       rect(g,gold,cx-9,-15,19,2)
       stamp(g,cross,cx-3,-26,colors)
+      if(seat!==undefined)return
       shaft(g,cx-3,-32,0,-7,gold)
       rect(g,ink,cx-12,-42,11,9)
       rect(g,teal,cx-11,-41,9,7)
       stamp(g,cross,cx-10,-41,colors)
     },64),x,y-(stride%4===2?scale:0),scale,1,flip)
+    if(seat!==undefined)draw(wagonClothTexture(seat,view,'tall',flag,flip),x,y-(stride%4===2?scale:0),scale,1,flip)
   }
   if(hy>=0)cargo()
   draw(team.horse[stride],x+hx*scale,y+hy*scale,scale,1,flip)

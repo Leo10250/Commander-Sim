@@ -117,6 +117,10 @@ export class Ember {
     for(const m of b.creatures)if(threats || m.id!==this.v.mother)add(m)
     b.game.army.nearby(h,reach,add,1)
     add(b.game.heroes[1])
+    if (b.game.kingdoms==='war' && b.game.partner) {
+      add(b.game.partner)
+      b.game.army.nearby(h,reach,u=>{ if ((u.captain??0)!==b.game.seatId) add(u) },0)
+    }
     return list
   }
 
@@ -130,7 +134,7 @@ export class Ember {
     const target=nearby[0]
     if(this.small){
       // Real skirmishes and keeping wounded friends safe leave an imprint.
-      if(h.hp<maxHealth(h)*.6 || this.b.frontier?.towns.some(t=>t.owner===0 && dist2(t,h)<280**2))this.guardian++
+      if(h.hp<maxHealth(h)*.6 || this.b.frontier?.towns.some(t=>t.owner===0 && (!this.b.realms || this.b.realms.held(t)) && dist2(t,h)<280**2))this.guardian++
       else if(list.length>=3)this.tempest++
       w.dir=facing(w,target)
       v.breath={x:target.x,y:target.y,radius:71,at:now}

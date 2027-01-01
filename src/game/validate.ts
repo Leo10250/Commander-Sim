@@ -2,6 +2,7 @@ import { COLS, ROWS } from './vision'
 import { keyVillage, town } from './map'
 import { earnedRank, SKILLS } from './skillRules'
 import { riderLimit } from './expedition'
+import { siteOutput } from './siteYield'
 import {tokens,recruits,spent,entitled} from './discoveries'
 import {edgeOf,segmentHP,layout} from './rampart'
 import { FULL_RECRUIT, productionCeiling, waveMax, type Recruitment } from './economy'
@@ -67,6 +68,29 @@ function validEvacuation(a: Evacuation | undefined, tick: number) {
     (a.clear === undefined || integer(a.clear, a.start, tick)))
 }
 
+export function validSiteYields(v: BasinView, t: TeamView, n: number, tick: number) {
+  if (t.siteYields === undefined) return true
+  if (!t.siteYields || typeof t.siteYields !== 'object' || Array.isArray(t.siteYields)) return false
+  const towns = v.frontier?.towns.length ?? 0
+  for (const [key, row] of Object.entries(t.siteYields)) {
+    const p = v.sites[+key], output = p && siteOutput(p.name)
+    if (String(+key) !== key || !row || !output || !p.spent || (!row.refit && !row.work)) return false
+    const { refit, work } = row
+    if (refit !== undefined && (!refit || p.name !== 'smithy' || !integer(refit.at, 0, tick) ||
+        !integer(refit.count, 0, riderLimit(t.muster?.entered ?? n)) ||
+        (refit.already !== undefined && (refit.already !== true || refit.count !== 0)))) return false
+    if (work === undefined) continue
+    const coin = output.good === 'coins'
+    if (!work || !v.journey || t !== v.teams[0] || p.owner !== 0 || work.raisedAt !== p.raisedAt ||
+        !integer(work.updated, p.raisedAt ?? 0, tick) || !integer(work.worked, 0, output.period) ||
+        (work.town !== undefined && (coin || !integer(work.town, 0, towns - 1))) ||
+        (work.full !== undefined && (coin || work.full !== true || work.town !== undefined)) ||
+        (work.last !== undefined && (!work.last || !integer(work.last.at, p.raisedAt ?? 0, work.updated) ||
+          (coin ? work.last.town !== undefined : !integer(work.last.town!, 0, towns - 1))))) return false
+  }
+  return true
+}
+
 function validExpeditions(v: BasinView, n: number, tick: number) {
   const riders = [0, 0]
   let wagon = false, received = 0
@@ -90,7 +114,7 @@ function validExpeditions(v: BasinView, n: number, tick: number) {
   }
   for (const s of SIDES) {
     const t = v.teams[s]
-    if (!t || t.rescues < riders[s] || !validEvacuation(t.evacuation, tick) ||
+    if (!t || !validSiteYields(v, t, n, tick) || t.rescues < riders[s] || !validEvacuation(t.evacuation, tick) ||
         t.household !== (received & (1 << s) ? 'wagon' : t.marketAt !== undefined ? 'market' : undefined) ||
         (t.marketAt !== undefined && (wagon || !integer(t.marketAt, 0, tick)))) return false
     const c = t.candidates
@@ -137,7 +161,7 @@ function validMuster(t: TeamView, tick: number) {
   const seats = Math.floor(tick / (WAVE_PERIOD * 60)) * waveMax(OPENING, true)
   if (
     !m ||
-    !integer(m.entered, FOUNDERS, base) ||
+    m.expanded !== undefined || !integer(m.entered, FOUNDERS, base) ||
     !integer(m.opened, 0, tick) ||
     !integer(m.paid, 0, Math.min(stock, seats)) ||
     !integer(m.losses, 0, m.entered + m.paid) ||

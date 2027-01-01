@@ -24,20 +24,20 @@ export function gather(g:Brush,h:Fighter,crown:boolean,reduced:boolean,tilt=TILT
     g.restore()
   }
   g.save()
-  g.translate(h.x,h.y*tilt-8)
+  g.translate(h.x,h.y*tilt-(bow?12:8))
   g.scale(1,tilt);g.rotate(h.dir)
   g.globalAlpha=.28+p*.72
-  g.translate(bow?16:5,0)
+  g.translate(bow?10:5,0)
   for(let i=0;i<7;i++){
     const t=reduced?.62:(p*1.8+i*.413)%1
-    const a=i*2.4, r=12+(1-t)*34
+    const a=i*2.4, r=bow?6+(1-t)*21:12+(1-t)*34
     g.fillStyle=i%2?paper:rim
     g.fillRect(Math.round(Math.cos(a)*r),Math.round(Math.sin(a)*r),2+p,2+p)
   }
   if(p>.46){
-    const k=2+(p-.46)*15
-    g.fillStyle=rim;g.fillRect(16-k,-1,2*k,3);g.fillRect(15,-k,3,2*k)
-    g.fillStyle=paper;g.fillRect(14,-2,5,5)
+    const x=bow?7:16,k=2+(p-.46)*(bow?7:15)
+    g.fillStyle=rim;g.fillRect(x-k,-1,2*k,3);g.fillRect(x-1,-k,3,2*k)
+    g.fillStyle=paper;g.fillRect(x-2,-2,5,5)
   }
   g.restore()
 }

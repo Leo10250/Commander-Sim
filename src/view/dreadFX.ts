@@ -3,7 +3,7 @@ import type { Zone } from '../game/content'
 import { type Brush, rect, stamp } from './art'
 import { say } from './insight'
 import { GIANT_OPEN_TICKS } from '../game/giants'
-import { blastEdge } from './blastTell'
+import { dangerRim } from './groundRing'
 
 const tau = 2 * Math.PI,
   ink = '#251329',
@@ -20,25 +20,23 @@ function ring(g: Brush, r: number, tone: string, w: number, start = 0, end = tau
   g.stroke()
 }
 
-// A huge quake can reach past a full roll. Cracks grow inward between
-// the boulders, leaving the centre open for the hero and shorter warnings.
+// Short, branching fractures on the inner lip identify a quake without
+// crossing the area in which the player is choosing an escape route.
 export function quakeTell(g: Brush, z: Zone, scale: number, quiet: boolean) {
   const t=clamp(1-z.left/z.total,0,1), r=z.radius
   g.save()
   g.translate(z.tx,z.ty*TILT)
   g.scale(1,TILT)
-  blastEdge(g,0,0,r,t,z.left)
-  const step=Math.max(1.5/scale,r/54)
-  for(let i=0;i<12;i++){
+  dangerRim(g,r,scale,t,z.left)
+  const step=Math.min(1.65/scale,r/65)
+  g.scale(step,step)
+  for(let i=0;i<8;i++){
     g.save()
-    g.rotate(i*tau/12)
-    g.translate(r*.84,0)
-    g.scale(step,step)
-    const lit=z.left<=.3||i%3<t*3
-    stamp(g,['...kkkkk...','..kwwgggk..','.kwggggbrk.','kkgggbbbrkk','kggbbbrrrbk','kkkbbbrkkk.','...kkk.....'],-6,-4,
-      {k:ink,w:lit?'#fffbdc':bone,g:lit?'#ffb053':'#b85d49',b:'#793532',r:'#46182b'})
-    for(let j=4;j<(i%3===0?30:17)*(quiet?1:.54+.46*t);j++){
-      const bend=Math.round(3*Math.sin(j*.6+i))
+    g.rotate((i+.5)*tau/8)
+    g.translate(r/step-2,0)
+    const lit=z.left<=.3||i%2<t*2
+    for(let j=0;j<12*(quiet?1:.5+.5*t);j++){
+      const bend=Math.round(2*Math.sin(j*.72))
       rect(g,ink,-j,bend-1,3,3)
       rect(g,lit?bone:ember,-j,bend,2,1)
     }

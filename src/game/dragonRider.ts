@@ -18,6 +18,7 @@ export class DragonRider {
 
   toggle(){
     const {b,v}=this,h=b.game.heroes[0],sky=b.journey!.sky,w=v.ally
+    if(b.game.seatId!==b.journey!.roost.owner)return
     if(!w||v.stage!=='grown'||!h.hp||h.back||h.slot>=0||sky.held(h))return
     if(v.mounted){this.land();return}
     sky.cancel(w)
@@ -33,7 +34,7 @@ export class DragonRider {
 
   land(){
     const {b,v}=this,h=b.game.heroes[0]
-    if(!v.mounted)return
+    if(!v.mounted||b.game.seatId!==b.journey!.roost.owner)return
     delete v.mounted
     delete v.jet
     delete v.boost
@@ -45,6 +46,7 @@ export class DragonRider {
 
   control(h:Fighter,cmd:Input){
     const {b,v}=this,now=b.game.tick,w=v.ally!,sky=b.journey!.sky
+    if(!v.mounted||h!==b.game.captain(b.journey!.roost.owner))return
     const move=Math.hypot(cmd.dx,cmd.dy)
     const dir=move?Math.atan2(cmd.dy,cmd.dx):h.dir
     const aim=cmd.aim??dir

@@ -3,6 +3,7 @@ import type { Kind } from '../game/content'
 import { online } from '../game/map'
 import { settlementRank } from '../game/kingdom'
 import { lights, oval, rect, type Brush } from './art'
+import { worldTarget } from './targetMarks'
 import { Ascension } from './ascension'
 import { WildDepartures } from './wildDepartures'
 import { guidance, danger } from './guidance'
@@ -150,7 +151,7 @@ export class Feedback {
       const lift = quiet ? 0 : Math.min(1, age * 2.6)
       g.save()
       g.globalAlpha = Math.min(1, (1 - age) * 4)
-      ring(b, 35 + 26 * lift, color)
+      worldTarget(g, b, scale, 39, f.tick, quiet, color)
       if (!quiet && !nearDanger && lift < 1) {
         for (let i = 0; i < 12; i++) {
           const angle = i * tau / 12
@@ -276,7 +277,7 @@ export class Feedback {
       if (site.owner === -1) continue
       const rising = site.raisedAt && site.raisedAt > this.firstTick && f.tick - site.raisedAt < 95
       if (rising || (promoted && site.owner === s)) {
-        ring(site, 48, gold)
+        if (!this.bursts.some(b => dist2(b, site) < 1)) worldTarget(g, site, scale, 47, f.tick, quiet)
         dust(site, -44, gold, 7)
       }
     }

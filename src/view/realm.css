@@ -61,7 +61,7 @@
   flex-direction:column; align-items:stretch; gap:6px; width:min(19vw,230px);
   position:absolute; bottom:var(--gap); left:var(--gap); padding:6px; font-size:.96em;
 }
-.realm-map canvas { display:block; width:100%; height:auto; cursor:crosshair }
+.realm-map canvas { display:block; width:100%; height:auto; cursor:var(--field-pointer) }
 #realm-view [data-realm=ride] { color:#b6edff; padding:5px 1px; font-size:.91em; min-height:32px }
 #realm-view [data-realm=ride].fleeing { color:#ffe7a5; border-color:#d4a862 }
 .realm-map span { display:flex; gap:7px; justify-content:center; align-items:center; color:#8eeeff }

@@ -1,7 +1,8 @@
-import { rushPrizes, type RushCrew, type RushSite } from '../game/goldrush'
+import { rushHands, rushPrizes, rushReward, type RushCrew, type RushSite } from '../game/goldrush'
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
-import { say } from '../i18n'
+import { say, t } from '../i18n'
+import { hireBlock, hireReason } from './recruitment'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { townName } from './frontierText'
 import { itemName } from './treasureText'
@@ -26,7 +27,7 @@ export function rushHint(f:Frame){
     if(cue.kind==='taken')return [title,say('Thief! Recover the stolen shipment','追上劫匪，夺回货物')]
     if(cue.kind==='saved')return [title,say('The driver has the cargo back','货物已交还车夫')]
     if(cue.kind==='town')return [title,say('The miners have built a city','矿工们建起了一座新城')]
-    if(cue.kind==='claim')return [title,say('Claim secured · Defend the dig','已占领 · 守护矿场')]
+    if(cue.kind==='claim')return [title,say('Reward collected · Guard the miners','已领取奖励 · 保护矿工')]
     if(cue.kind==='deliver')return [title,say('Cargo delivered to the market','货物抵达集市')]
     if(cue.kind==='full')return [title,say('Your company is full','部队已满')]
     if(cue.kind==='hired')return [title,say('A local specialist joins you','当地精锐加入了队伍')]
@@ -38,14 +39,20 @@ export function rushHint(f:Frame){
   }
   const name=rushName(near),close=dist2(h,near)<137**2
   const key=j.opening?'F':'Enter'
-  if(!near.claimed){
+  if(rushReward(near,f.basin!.teams[0].horn,j.hoard.found)){
     if(!close)return [name,say('Reach the glowing heart','靠近发光核心')]
     const prize=rushPrizes[near.kind]
     return [name,key+'   '+(j.hoard.found.includes(prize)?say('Refill the horn','补满号角'):itemName(prize))]
   }
+  if(!near.claimed&&near.stage<2)return
+  if(near.stage<2)return [name,say('Build city · ','建城采掘 ')+near.cut+'/3'+say(' · Guard the miners',' · 保护矿工')]
   if(near.stage===2&&near.hired===undefined&&close){
-    const hand=near.kind==='wreck'?say('gunner','火枪手'):near.kind==='giant'?say('giant','巨人'):say('fire drake','火龙')
-    return [name,key+say('   Recruit a ','   招募')+hand]
+    if(near.captain!==undefined&&near.captain!==j.realms?.captain)
+      return [name,say('Only the captain who claimed the camp can recruit here.','仅领取矿场奖励的领主可在此招募。')]
+    const issue=hireBlock(f)
+    if(issue&&j.replacements?.length)return [name,key+say('   Choose a replacement','   选择替换')]
+    if(issue)return [name,hireReason(f,issue)]
+    return [name,key+say('   Recruit ','   招募')+t(rushHands[near.kind])]
   }
   if(near.stock)return [name,near.stock+say(' loads left · Guard the miners',' 车资源 · 保护矿工')]
 }

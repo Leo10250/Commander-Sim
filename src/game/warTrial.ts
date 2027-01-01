@@ -259,7 +259,7 @@ export function deployTrial(g:Battle,trial:Trial) {
   if(trial==='veyr')return j.hunt.trial()
   if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='breach') && j.opening){
     // Local playtest checkpoint. Resolve the first raid through the normal
-    // town and combat rules, leaving the wagon and the next order untouched.
+    // town and combat rules, leaving the next recruitment order untouched.
     const f=b.frontier!,t=f.towns[0],h=g.heroes[0]
     const advance=(n:number)=>{for(let i=0;i<n;i++)g.advance()}
     advance(6)
@@ -287,14 +287,7 @@ export function deployTrial(g:Battle,trial:Trial) {
       orchard.orcs=false
       if(trial==='council')j.heart.trial=trial
       j.founding!.progress=1
-      // Suri has left the square in this rehearsal. Keep the east road
-      // readable when the council dismisses and the assault begins.
-      const teacher=j.guilds.view.wagons.find(w=>w.waiting)
-      if(teacher){
-        teacher.waiting=false
-        teacher.rescued=true
-        Object.assign(teacher,{x:t.x-250,y:t.y-200})
-      }
+      j.guilds.open(orchard)
       j.earn('healer',orchard.id)
       j.earn('orcHunter',t.id)
       j.envoy={x:t.x-50,y:t.y-45,from:orchard.id,arrived:true}
@@ -336,6 +329,9 @@ export function deployTrial(g:Battle,trial:Trial) {
         }else{
           const origin=f.towns.filter(q=>q.orcs&&q.population>6).sort((a,c)=>dist2(a,orchard)-dist2(c,orchard))[0]
           if(origin){
+            // The expanded gate now holds off a village raid unaided.
+            // Stage a town-sized assault for this two-front exercise.
+            if(origin.rank<2)origin.rank=2
             f.horde!.send(b,origin,orchard)
             // The scouts rode through the staging town before returning.
             Object.assign(h,{x:origin.x,y:origin.y})

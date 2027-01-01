@@ -10,7 +10,7 @@ const workOf=(site:Place):Calling=>'gift' in site?site.gift==='oath'?'refuge':'w
 const interests:Record<Reason['why'],Calling[]>={
   defenses:['refuge','forge','watch'], wounded:['refuge','harvest'], refugees:['refuge','harvest','watch'],
   settlers:['harvest','market'], arms:['forge','watch'], trade:['market','forge'], peace:['harvest','market'],
-  service:[], captain:[],
+  service:[], captain:[], supplies:[],
 }
 type Memory={at:number;reason:Reason}
 

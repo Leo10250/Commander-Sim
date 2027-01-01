@@ -1,10 +1,12 @@
 import { Texture } from 'pixi.js'
 import type { Kind } from '../game/content'
 import type { Drill, LegionSpark, LegionView } from '../game/legion'
-import { clamp, TILT, type Frame, type Vec } from '../game/model'
+import { clamp, TILT, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush, type Pose } from './art'
 import { npc } from './npcArt'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+import { soldierDye } from './companyArt'
 
 const ink='#201a35', brass='#ac552b', gold='#ffb831', light='#ffe184', white='#fffde4'
 const silk=[
@@ -13,6 +15,11 @@ const silk=[
   ['#51133a','#c52e53','#ff8c5f'],
   ['#331856','#7125bd','#e89dff'],
 ].map(([d,c,h])=>({'#':ink,b:brass,g:gold,y:light,w:white,d,c,h}))
+const captainSilk=[0,1].map(seat=>{
+  const p=playerColor(seat)
+  return {...silk[0],d:p.dark,c:p.base,h:p.light}
+})
+const livery=(l:LegionView,seat?:Side)=>seat===undefined?silk[l.color]:captainSilk[seat]
 const hue:Record<Drill,string>={iron:'#ffb237',root:'#62ff91',sky:'#61efff',mountain:'#ffa080',oath:'#fff1a2'}
 const both=[-1,1], tau=Math.PI*2
 const sat=(t:number)=>clamp(t,0,1)
@@ -47,16 +54,16 @@ export const crest:Record<Drill,string[]>={
 // Affix the collar and damaged enamel to the actual animated infantry
 // sprite, so a soldier dragged through smoke or lifted by a drake keeps it.
 const fittings=new Map<string,Texture>()
-export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose){
+export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose,seat?:Side){
   const captain=l.captain===slot
   const shield=kind==='knight'||kind==='shield'||kind==='drakeGuard'||kind==='armored'
   const large=kind==='giant'
   const mounted=kind==='horseBow'||kind==='cavalry'||kind==='drakeKnight'||kind==='wolfRider'
   const up=pose==='guard'||pose==='lift', strike=pose==='cut'||pose==='bash'
-  const key=[l.color,captain,large,mounted&&kind,shield&& (up?'up':strike?'cut':'down'),l.previous.length>0].join('/')
+  const key=[l.color,seat,captain,large,mounted&&kind,shield&& (up?'up':strike?'cut':'down'),l.previous.length>0].join('/')
   const ready=fittings.get(key)
   if(ready)return ready
-  const g=canvas(48,64),p=silk[l.color]
+  const g=canvas(48,64),p=livery(l,seat)
   g.translate(24,48)
   if(large)g.scale(1.33,1.33)
   if(mounted)g.translate(kind==='horseBow'?-7:-4,kind==='wolfRider'?-10:kind==='drakeKnight'?-11:-15)
@@ -92,11 +99,12 @@ export function legionKit(l:LegionView,slot:number,kind:Kind,pose:Pose){
 
 // The first deed is the device on the field. Later honors hang as
 // jewels from its hem. Both the town copy and the original use this bolt.
-let bolt:{key:string;cloth:HTMLCanvasElement}|undefined
-function embroidery(l:LegionView){
+const bolts:({key:string;cloth:HTMLCanvasElement}|undefined)[]=[]
+function embroidery(l:LegionView,seat?:Side){
   const key=l.color+l.first+l.drills.join()+Math.min(l.previous.length,3)
+  const bolt=bolts[seat??2]
   if(bolt?.key===key)return bolt.cloth
-  const g=canvas(44,33),p=silk[l.color]
+  const g=canvas(44,33),p=livery(l,seat)
   for(let x=0;x<44;x++){
     const cut=Math.max(0,x-30)
     const stripe=x===3 || x===29
@@ -130,7 +138,7 @@ function embroidery(l:LegionView){
   for(let i=0;i<Math.min(l.previous.length,3);i++){
     stamp(g,['..#w','.#w.','#w..'],31+3*i,3,p)
   }
-  bolt={key,cloth:g.canvas}
+  bolts[seat??2]={key,cloth:g.canvas}
   return g.canvas
 }
 
@@ -144,8 +152,8 @@ function glint(g:Brush,x:number,y:number,r:number,tone:string){
 // Ripples travel down the swallowtails. Assemble at native pixel scale so
 // fractional camera zoom can't cut hairline gaps through the fabric.
 let fabric:Brush|undefined
-export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=false){
-  const cloth=embroidery(l),p=silk[l.color]
+export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=false,seat?:Side){
+  const cloth=embroidery(l,seat),p=livery(l,seat)
   const pole=furled?43:63
   const q=fabric??=canvas(44,46)
   q.clearRect(0,0,44,46)
@@ -177,14 +185,14 @@ export function standard(g:Brush,l:LegionView,time:number,raised:number,furled=f
   if(!furled && time%104<12)glint(g,0,-pole-6,6,gold)
 }
 
-export function legionTown(g:Brush,l:LegionView,rank:number,tick:number,quiet:boolean){
+export function legionTown(g:Brush,l:LegionView,rank:number,tick:number,quiet:boolean,seat?:Side){
   g.save()
   g.translate(-[35,47,60,74,84][rank],19+rank*5)
   oval(g,'#29183269',0,1,19,6)
   stamp(g,['..#############..','.#wwwwwwwwwwwwy#.','#ggggggggggggggg#','#bbbbbbyyybbbbbb#',
     '#ddbbbywywbbbddd#','#ddddddgygdddddd#','#################'],-8,-6,silk[l.color])
   g.scale(1.14,1.14)
-  standard(g,l,quiet?25:tick,1)
+  standard(g,l,quiet?25:tick,1,false,seat)
   g.restore()
 }
 
@@ -292,6 +300,10 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
   }
   const at=l.carried?carrier:l.fallen??carrier
   if(at){
+    const slot=l.captain>=0?l.captain:l.members[0]
+    const dye=!f.partner ? undefined : l.carried ? f.basin?.journey?.partnerStandard ? partnerSeat(f) : localSeat(f)
+      : slot===undefined ? 0 : soldierDye(f,0,slot)
+    const seat=typeof dye==='number'?dye:undefined
     const p=screen(at)
     g.translate(Math.round(p.x),Math.round(p.y))
     g.scale(z,z)
@@ -304,7 +316,7 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
       }
       g.save()
       g.rotate(-.47*stage)
-      standard(g,l,time*.62,1-.38*stage,true)
+      standard(g,l,time*.62,1-.38*stage,true,seat)
       g.restore()
       stamp(g,[
         '...##########..','..#wwwyyyyygg#.','.#wwgggggggggb#','#wyggyyyyyyyyg#',
@@ -312,11 +324,12 @@ export function legionFX(g:Brush,f:Frame,l:LegionView,screen:(p:Vec)=>Vec,z:numb
       ],-5,-9,silk[l.color])
       glint(g,-20,-43,quiet?5:5+Math.sin(time*.15)*2,gold)
     }else{
-      const raising=quiet?1:sat((clock-l.raised)/26),step=(l.carried?f.heroes[0]:f.armies[0][l.captain])?.moving&&!quiet
+      const rider=f.basin?.journey?.partnerStandard?f.partner:f.heroes[0]
+      const raising=quiet?1:sat((clock-l.raised)/26),step=(l.carried?rider:f.armies[0][l.captain])?.moving&&!quiet
       const sway=step?Math.sin(time*.24):0
       g.translate(-14,Math.round(sway-lift)-2)
       g.rotate(-.038+sway*.04)
-      standard(g,l,time,1-(1-raising)**3)
+      standard(g,l,time,1-(1-raising)**3,false,seat)
       stamp(g,['.#######..','#wyggbbg##','#ggbyyygg#','.####bbbb#','.....####.'],-2,-11,silk[l.color])
     }
   }

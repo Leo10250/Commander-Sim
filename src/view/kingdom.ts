@@ -1,3 +1,4 @@
+import { setHudAttribute } from './hudAttributes'
 import type { Site } from '../game/content'
 import { GUARD_ORDERS } from '../game/content'
 import { HOME_RADIUS, HOME_SHARE } from '../game/homeGuard'
@@ -66,9 +67,9 @@ export class KingdomPanel {
     const disabled = !h.hp || t.editing >= 0
     for (const [i, button] of this.modes.entries()) {
       button.disabled = disabled
-      button.setAttribute('aria-pressed', String(mode === i))
+      setHudAttribute(button, 'aria-pressed', String(mode === i))
     }
-    this.alarm.hidden = !hasAlarm(t, f.tick) && !t.returningAt
+    this.alarm.toggleAttribute('hidden', !hasAlarm(t, f.tick) && !t.returningAt)
     if (this.alarm.hidden) return
     const rest = Math.ceil(((t.returnReady ?? 0) - f.tick) / 60)
     const channel = Math.ceil(((t.returningAt ?? 0) - f.tick) / 60)

@@ -152,6 +152,12 @@ export function passTrail(f:Frame):Tale|undefined{
   if(s.forge){
     const town=v.frontier!.towns[s.forge.town]
     const road=s.road
+    if(f.partner&&(!j.pledged.includes(town.id)||town.orcs)){
+      return {kind:'kingdom',target:'pass',place:town,radius:160,
+        title:say('Reclaim ','夺回')+townName(town),mark:townName(town),
+        hint:say('The forge is occupied','锻炉已被占领'),
+        story:say('Reclaim the town to resume travel and trade.','夺回城镇后可恢复旅行和贸易。')}
+    }
     if(road&&road.phase!=='waiting'&&(!road.trips||road.guest&&road.settled===undefined)){
       const arrival=road.phase==='return'||road.phase==='climb'
       const place=road.stopped?town:road.stall
@@ -160,7 +166,7 @@ export function passTrail(f:Frame):Tale|undefined{
         title:passenger+townName(town)+say(' · Trading post',' · 商站'),mark:townName(town),
         hint:road.stopped?roadStatus(road):arrival?dist2(f.heroes[0],place)<140**2?
           say('F · Inspect the new stall','F · 查看新货摊'):say('Visit the new stall','前往新货摊'):
-          say('Watch for the blue pennant','留意蓝色三角旗'),
+          say('Watch for the wagon flag','留意商车上的旗子'),
         story:roadStatus(road)+say('. The wagon travels on its own. Visit Frosthaven again at the forge or pass.','。商车自行往返。可从锻炉或山隘重返霜港村。')}
     }
     const h=f.heroes[0],gate=town.owner!==0||dist2(h,s.gate)<dist2(h,s.forge)
@@ -169,12 +175,25 @@ export function passTrail(f:Frame):Tale|undefined{
       mark:gate?say('Mountain pass','山隘'):say('Ancient forge','远古锻炉'),
       title:say('Frosthaven ↔ ','霜港村 ↔ ')+townName(town),
       hint:dist2(h,place)<=radius**2?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?
-        say('Dismount to visit Frosthaven','请先下坐骑再前往霜港村'):say('F · Visit Frosthaven','F · 重返霜港村'):
+        say('Dismount to visit Frosthaven','请先下坐骑再前往霜港村'):f.partner?say('F · Travel or trade','F · 旅行或贸易'):say('F · Visit Frosthaven','F · 重返霜港村'):
         s.road?roadStatus(s.road):say('Visit the forge or pass','前往锻炉或山隘'),
-      story:say('Visit Frosthaven from the forge or pass. Liv runs the Sunsteel wagons. Your forge trains armored infantry.','从锻炉或山隘重返霜港村。莉芙负责日钢商路。锻炉可训练重甲步兵。')+
+      story:(f.partner?say('Travel between the gate and forge. Liv delivers Sunsteel. Your forge trains armored infantry.',
+        '可在山隘与锻炉之间旅行。莉芙运送日钢，锻炉训练重甲步兵。'):say('Visit Frosthaven from the forge or pass. Liv runs the Sunsteel wagons. Your forge trains armored infantry.','从锻炉或山隘重返霜港村。莉芙负责日钢商路。锻炉可训练重甲步兵。'))+
         (s.road?' '+roadStatus(s.road)+' · '+deliveryCount(s.road.deliveries):'')}
   }
   const near=dist2(s.gate,f.heroes[0])<=PASS_REACH**2
+  if(f.partner){
+    const d=s.defense
+    return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
+      title:d?.wave===2?say('The Last Forgemaster','最后的铸造大师'):say('Defend Frosthaven','保卫霜港村'),
+      mark:say('Mountain pass','山隘'),
+      hint:d?say('Wave ','第 ')+d.wave+say('/2 · Enemies left ','/2 波 · 剩余敌人 ')+d.guards.length:
+        !near?say('Travel to the mountain gate','前往山门'):
+        j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?say('Dismount at the gate','请先下坐骑'):
+        s.log?say('F · Choose a forge town','F · 选择锻炉城镇'):say('F · Light the beacon','F · 点燃烽火'),
+      story:say('Fight two waves at the gate, build the forge and trade with Frosthaven.',
+        '在山门抵御两波进攻，建造锻炉，开通霜港商路。')}
+  }
   return {kind:'kingdom',target:'pass',action:'pass',place:s.gate,radius:PASS_REACH,
     title:say('Beyond the Mountain Pass','越过山隘'),mark:say('Mountain pass','山隘'),
     hint:near?j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined?say('Dismount at the gate','请先下坐骑'):
@@ -238,8 +257,11 @@ export function campaignGoal(f:Frame):Tale{
   if(j.pass&&!j.conquest?.invasion&&(j.pass.forge?f.tick-j.pass.forge.built<30*60||
     road&&road.phase!=='waiting'&&!road.trips&&!road.stopped:
     dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
-  const win=say('Destroy the rival camp to win. Lose your home camp and the kingdom falls.',
-    '摧毁敌方主营即可获胜。若我方主营被毁，王国就会灭亡。')
+  if(j.peaceAt!==undefined)return {kind:'kingdom',target:'peace',title:say('Rival defeated','敌国已败'),
+    mark:say('Kingdom','王国'),hint:say('B · Manage towns','B · 管理城镇'),
+    story:say('Former rival towns are independent. Your kingdom can keep growing.','敌国城镇已独立，可以继续探索和经营。')}
+  const win=say('Defeat the rival camp to end the war. Protect your home camp.',
+    '摧毁敌营后可继续经营。守住我方主营。')
   const base={kind:'kingdom' as const,target:'conquest',status:say('War for the kingdom','王国战争')}
   if(!known){
     const market=!!visibility(f,0,v.sites[1])
@@ -272,6 +294,7 @@ export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
   if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
   if(!path)return ''
+  if(path.target==='peace')return '<strong>'+path.title+'</strong><small>'+path.hint+'</small>'
   if(path.target==='pass')return '<span class="road-steps">'+say('III · The Age of Exploration','第三章 · 探索时代')+
     '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small>'
   if(path.target==='connected')return '<span class="road-steps">'+say('A connected kingdom','王国相连')+'</span><strong>'+

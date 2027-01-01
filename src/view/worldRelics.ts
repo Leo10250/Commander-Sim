@@ -1,3 +1,6 @@
+import type { Blade } from '../game/treasures'
+import { footBearer } from './footArt'
+import { mountedBearer } from './beastArt'
 import {TILT,dist2,type Frame,type Vec} from '../game/model'
 import {loose,pieces,type Legacy} from '../game/relics'
 import {patron} from '../game/princes'
@@ -110,7 +113,42 @@ function volley(g:Brush,f:Frame,r:Legacy,quiet:boolean,wind:boolean){
     g.restore()
   }
 }
-export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
+// Follow the interpolated actor used by the atlas. A loan replaces the
+// ordinary weapon on that body, even when the player takes over its slot.
+export function relicBearers(f:Frame,drawn:Frame){
+  const v=f.basin?.journey?.relic
+  if(!v)return
+  const byBody=new Map<Vec,{weapon:Blade;aim?:number;released?:boolean}>()
+  const byBlade=new Map<Blade,Vec & {dir:number;kind?:string}>()
+  for(const r of pieces(v)){
+    if(r.id==='phoenix')continue
+    let body
+    if(r.holder==='captain'||r.holder==='enemy'){
+      const side=r.holder==='captain'?0:1
+      // The officer list is limited to handoff range. Farther away use
+      // the bearer position in the simulation snapshot, before smoothing.
+      const slot=side?r.enemy?.slot:v.officers.find(o=>o.serial===r.serial)?.slot??
+        f.armies[0].findIndex(u=>u.hp&&dist2(u,r)<1)
+      if(slot===undefined||slot<0)continue
+      body=drawn.heroes[side].slot===slot?drawn.heroes[side]:drawn.armies[side][slot]
+    }else if(r.holder==='raider'||r.holder==='hunter'){
+      body=drawn.basin?.creatures.find(m=>m.id===r.mob)
+    }else if(r.holder==='ally'||r.holder==='knight'){
+      const group=r.holder==='ally'?drawn.basin?.journey?.afterlife?.allies:drawn.basin?.creatures
+      body=group?.find(m=>m.id===r.mob&&m.undead?.role==='knight')
+    }
+    if(!body?.hp||!body.kind||byBody.has(body))continue
+    if(r.holder!=='ally'&&r.holder!=='knight'&&!footBearer(body.kind)&&!mountedBearer(body.kind))continue
+    const shot=r.shot&&f.tick-r.shot.at<9?r.shot:undefined
+    const end=shot?.ends[Math.floor(shot.ends.length/2)]
+    const aim=r.draw?.ang??(shot&&end?atan2(end.y-shot.source.y,end.x-shot.source.x):undefined)
+    byBody.set(body,{weapon:r.id,aim,released:!!shot})
+    byBlade.set(r.id,body)
+  }
+  return {byBody,byBlade}
+}
+
+export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean,held?:ReturnType<typeof relicBearers>){
   const v=f.basin!.journey!.relic!,h=f.heroes[0],t=quiet?0:time
   if(v.seeker!==undefined&&v.bow.holder==='vault'){
     const m=f.basin!.creatures.find(q=>q.id===v.seeker)
@@ -123,7 +161,8 @@ export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
     const age=f.tick-r.at,c=r.tainted?mint:shine(r.id)
     const stacked=(r.holder==='ground'||r.holder==='courier'||r.holder==='enemy')&&
       relics.slice(0,index).filter(a=>a.holder===r.holder&&dist2(a,r)<32**2).length||0
-    const x=round(r.x)+stacked*28,y=round(r.y*TILT)
+    const body=r.id==='phoenix'?undefined:held?.byBlade.get(r.id)
+    const x=round(body?.x??r.x)+stacked*28,y=round((body?.y??r.y)*TILT)
     if(age<47&&!quiet&&r.transfer){
       const k=age/47
       g.save();g.translate(x+(r.transfer.x-x)*(1-k),y+(r.transfer.y-r.y)*TILT*(1-k)-40-85*sin(PI*k))
@@ -151,24 +190,28 @@ export function relicArt(g:Brush,f:Frame,time:number,quiet:boolean){
       oval(g,ink,x,y,29,10);oval(g,c,x,y,27,9);oval(g,ink,x,y,23,7)
       for(let i=0;i<14;i++)rect(g,c+'4d',x+i*4-27,y-80+(i*27+t*1.2)%77,2,17)
     }
-    const dir=u?.ang??(x>h.x?PI:0)
+    const dir=u?.ang??body?.dir??(x>h.x?PI:0)
     const d=cos(dir)>0?1:-1
-    const lift=high?74:floor?37:bearer?25:47
-    g.translate(x+(bearer?d*(metal?-12:19):0),y-lift+(bearer?0:round(sin(t*.09)*4)))
-    const glow=g.createRadialGradient(0,0,1,0,0,34)
-    glow.addColorStop(0,c+'bc');glow.addColorStop(1,c+'00')
-    g.fillStyle=glow;g.fillRect(-34,-34,68,68)
-    const scale=high?1.1:floor?1.78:metal?.9:1.35
+    const mounted=body?.kind&&(mountedBearer(body.kind)||r.holder==='ally'||r.holder==='knight')
+    const lift=high?74:floor?37:bearer?(metal?25:mounted?23:11):47
+    g.translate(x+(bearer?d*(metal?-12:mounted?5:10):0),y-lift+(bearer?0:round(sin(t*.09)*4)))
+    const radius=bearer&&!metal?16:34
+    const glow=g.createRadialGradient(0,0,1,0,0,radius)
+    glow.addColorStop(0,c+(body?'58':'bc'));glow.addColorStop(1,c+'00')
+    g.fillStyle=glow;g.fillRect(-radius,-radius,radius*2,radius*2)
+    const scale=high?1.1:floor?1.78:metal?.9:bearer?.8:1.35
     g.scale(d*scale,scale)
     if(r.tainted||u||floor)for(let i=0;i<8;i++)
       star(g,cos(i*5+t*.043)*18,18-((i*13+t*.7)%44),i%3?1:2,i%2?white:c)
     if(bearer&&r.id!=='phoenix'){
-      if(u)g.rotate(atan2(sin(dir)*TILT,Math.abs(cos(dir))))
-      if(r.id==='sunfall')g.rotate(u?-.65:.6)
-      wield(g,r.id,u?'lift':'idle')
+      if(!body){
+        if(u)g.rotate(atan2(sin(dir)*TILT,Math.abs(cos(dir))))
+        if(r.id!=='glacier')g.rotate(u?-.65:.6)
+        wield(g,r.id,u?'lift':'idle')
+      }
     }else itemArt(g,r.id)
     g.restore()
-    if(!delivery&&metal&&v.sword.serial&&r.serial===v.sword.serial)continue
+    if(!delivery&&metal&&r.serial&&relics.some(a=>a!==r&&a.serial===r.serial&&a.holder===r.holder))continue
     if(floor||dist2(h,r)<545**2||age<100){
       const name=delivery?'◆ '+itemName(r.id):floor||r.holder==='enemy'?itemName(r.id):r.name
       if(name)mark(g,r,(high?106:floor?83:bearer?90:76)+stacked*24,name,c)

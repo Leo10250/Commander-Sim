@@ -93,7 +93,7 @@ export function service(team: TeamView, tech: number) {
 }
 export const modernization = [0, 0.35, 0.65, 0.85] as const
 export const graduated = [0, 0, 0.42, 0.63] as const
-export const seniority = (u: { merit: number }) => (u.merit >= 10 ? 2 : u.merit >= 4 ? 1 : 0)
+export { seniority } from './merit'
 export const protectedSlot = (t: TeamView, i: number) => t.assetSlot === i || t.major === i
 export function census(f: Frame, s: Side) {
   const v = f.basin!,

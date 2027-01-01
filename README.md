@@ -1,28 +1,414 @@
 # Commander Sim
 
-**Start with a handful of followers. Grow into a ruler whose armies can fight on several fronts while you personally lead one of them.**
+[Simplified Chinese](README.zh-CN.md) · [Play locally](#play-locally) · [Install and update](#install-and-update) · [Two players](#two-players) · [Controls](#controls) · [Campaign roadmap](CAMPAIGN.md)
 
-Imagine living inside a world like *WorldBox*. A village you once saved becomes a walled city. A soldier who survived a dragon attack one day leads its defense. The world keeps making stories while you're somewhere else.
+## Summary
 
-The heart of the game is a single-player sandbox RPG. You fight as one person, give your armies objectives, and shape how your civilization grows. Soldiers and towns handle the details. As you gain power, you should see it in your gear, your followers, the landscape and what you can trust others to do.
+Commander Sim is a browser sandbox RPG. Rescue a handful of followers, earn a town’s allegiance and grow into a ruler who can command several fronts while fighting on one of them. **Solo vs AI → Expanding army** starts the campaign. **Unknown World Co-op** lets two players share a kingdom, rule as allies or fight for the same towns.
 
-Leave room for surprises. A sword found in a chest could change how you fight. An alien invasion could turn yesterday's rival into your only ally.
+This branch builds on Leo’s **A New Frontier** playtest at `61bc50eb1af6c19e26a2b5228fc0c73ade73f159`. It brings two captains into that world and expands town construction, supply routes, troop training, households and caravan warfare. Solo keeps a local campaign save. Two-player rooms last for the session.
+
+[First town and crown](#first-town-and-crown) · [Armies](#armies) · [Towns and supplies](#towns-and-supplies) · [Residents and family](#residents-and-family) · [Trade and raids](#trade-and-raids) · [Saving](#saving) · [Testing](#testing)
+
+## Creative direction
+
+Imagine living inside a world like *WorldBox*. A village you once saved becomes a walled city. A soldier who survived a dragon attack one day leads its defense. The world keeps making stories while you’re somewhere else.
+
+The heart of the game is a single-player sandbox RPG. You fight as one person, give your armies objectives and shape how your civilization grows. Soldiers and towns handle the details. As you gain power, you should see it in your gear, your followers, the landscape and what you can trust others to do.
+
+Leave room for surprises. A sword found in a chest could change how you fight. An alien invasion could turn yesterday’s rival into your only ally.
 
 ## Current experiment
 
-**Chapter III · The Age of Exploration — Experiment 8.8 · A New Frontier.** Return to liberated Frosthaven and open a trade route to the town where you built the ancient forge.
+**Chapter III · The Age of Exploration — Experiment 8.8 · A New Frontier**
 
-- **Leo’s feedback** — You should recognize the places and people you fought for, see what changed while you were away and understand the lasting effect of a choice.
-- **Try it** — Run `npm run kingdom` and open [A New Frontier](http://127.0.0.1:5319/?world=frontier). Press **F → 1** at Ashwick’s forge, then **F** to meet Liv. In Solo, win the siege and choose a forge town first.
-- **Follow the blue pennant** — Invite Runa or Ivar to settle permanently, or send goods alone. Choose **Return home** to see the wagon arrive. Check **B → Residents** in the forge town. Come back through the forge or gate after two round trips to see what the village built.
-- **Open question** — When you return to Frosthaven, can you tell what your own kingdom contributed to the village?
+Leo’s feedback was that you should recognize the places and people you fought for, see what changed while you were away and understand the lasting effect of a choice.
 
-The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
+1. Run `npm run kingdom` and open [A New Frontier](http://127.0.0.1:5319/?world=frontier). Start the checkpoint and press **F → 1** at Ashwick’s forge. In a regular Solo campaign, win the siege and choose a home for the ancient forge first.
+2. Press **F** to meet Liv in Frosthaven. Invite **Runa** the smith or **Ivar** the grower to settle permanently in your forge town. There’s one place. Send goods alone to defer the invitation until the wagon loads again.
+3. Choose **Return home** and follow the blue pennant. Check **B → Residents** after the wagon arrives. A delivery brings one Sunsteel or one coin if the store is full. Runa produces Sunsteel and Ivar grows Moonfruit.
+4. Revisit through the gate or forge. The first round trip opens a market in Frosthaven. The second adds homes. If the wagon stops, check for danger, occupation or an embargo at the forge town.
+
+**Open question.** When you return to Frosthaven, can you tell what your own kingdom contributed to the village?
+
+The [campaign roadmap](CAMPAIGN.md) records all five chapters, the proposed epilogue, previous experiments and open decisions. Its 4–6 hour campaign is a design goal. The live two-player version of the pass has its own [gate battle](#frosthaven-with-two-players).
 
 ## Play locally
 
-Use Node.js 22.12 or newer. Run `npm ci` on first setup, then `npm run dev` and open the local URL Vite prints. Pick **Solo vs AI → Expanding army → Start battle**.
+Play with a keyboard and mouse on desktop or the on-screen controls on a phone or tablet. For a source checkout, install Node.js 22.12 or newer. [The project version](.nvmrc) is 22.23.3. From the folder containing [package.json](package.json), run the following commands on first setup.
 
-For repeat visits use `npm run kingdom` at `http://127.0.0.1:5319/`. Solo’s expanding army campaign and the town checkpoints share one local save in that browser profile at that address. The game autosaves every minute of play and keeps the preceding save for recovery. Starting another run protects the existing kingdom until you confirm a replacement. Use **Esc → Save & leave** before closing the browser. Clearing site data erases the save. Multiplayer, drills and battle showcases stay separate.
+```sh
+npm ci
+npm run kingdom
+```
 
-[简体中文](README.zh-CN.md) · [How we prototype](AGENTS.md) · [Historical guides and playtests](archive/README.md)
+Open [the local game](http://127.0.0.1:5319/). Use the globe to switch languages. Keep the terminal open while you play. On later visits, run `npm run kingdom` again and use the same browser profile and address.
+
+- **Campaign** — Choose **Solo vs AI → Expanding army**, leave **First event** on **Random**, then choose **Start battle**. A specific opening event starts a practice encounter with troops.
+- **Two captains** — Follow [Two players](#two-players) to explore the campaign together.
+- **Short battles** — Solo and **Host PvP room** offer a one-life duel or a camp assault with 40, 100 or 250 soldiers per side. The PvP room also offers **Expanding army** as a competitive battle. Duels compare commander health at 10 minutes. Army battles compare camp health at 20 minutes. Destroying the target earlier wins.
+- **Development** — `npm run dev` prints a Vite URL. Append a [checkpoint query](CAMPAIGN.md#playable-experiments) there or use the fixed address above. Saving a town checkpoint can replace your campaign.
+
+## Install and update
+
+A production build can run in a browser tab or as an installed web app. Open the same HTTPS address each time. The installation stays on that address, including a path such as `/campaign/`. Use a stable address for regular play.
+
+| Device | Install | Controls |
+| --- | --- | --- |
+| iPhone or iPad | In Safari, open **Share → Add to Home Screen**. Enable **Open as Web App** if offered, then tap **Add**. | Use the left stick to move. Tap a nearby action, a skill or the map. You can rotate the display while playing. |
+| Android | In a browser that supports installation, open the browser menu and choose **Install app** or **Add to Home screen**. | Keep one thumb on the stick and use the other for actions. While riding a dragon, hold the fire control to breathe fire. |
+| Desktop | Use the browser's install action when available. A normal tab also works. | See [Controls](#controls) for movement, combat, orders and menus. |
+
+### Offline play
+
+1. Load the production build online once. Leave the page open while the browser downloads the game files.
+2. Start a solo game. After the files are cached, you can reopen the game offline and continue a [saved kingdom](#saving).
+3. Reconnect to play online, refresh the game files or check for updates. A LAN match needs the local host and a working local network.
+
+Browsers allow service workers over HTTPS or a trusted local origin such as `http://127.0.0.1`. A plain HTTP address on another computer is useful for LAN play but generally cannot install the offline worker. The development server does not install one. Browser policies and available storage can also limit installation. Export important saves before clearing site data.
+
+### Versions
+
+The title screen shows a release number and a short build ID. Compare both players' IDs when troubleshooting a room. A fresh online launch asks the host for the latest game. Resuming the app or reconnecting at the idle title screen checks for a new build. Use **Check for updates** to check manually. A pending check cannot restart a battle, close a lobby or interrupt an open save dialog.
+
+Updates leave campaign data in the browser. If a download fails, the previous completed offline cache remains available. The worker covers only this game's app shell and static assets. It leaves signaling, invitations, authentication, analytics and external links outside the cache.
+
+## Two players
+
+Use one browser on each computer. **Only the host needs the game files for LAN play.** Both players need the same build and room service. Agree on the kingdom rules before starting. The world keeps moving while either player reads menus, including **Esc**.
+
+### Same Wi-Fi or Ethernet
+
+1. Connect both computers to the same trusted private network. On the host, complete `npm ci` once. Run `npm run lan`, double-click **Play Co-op.cmd** on Windows or open **Play Co-op.command** on macOS and select **2**.
+2. Wait for the build. Open the **exact HTTP address printed by the host** on both computers, including its port, normally 4212. The Mac launcher can choose another free port. Keep the host’s terminal and browser tab open.
+3. [Create and join the room](#create-and-join-the-room). This launcher serves the game and room service on the same private address. The guest needs only a browser. Stop serving with **Ctrl+C** after the session.
+
+If the address fails on the second computer, check that both devices can reach each other. Guest Wi-Fi may isolate clients. For a machine with several adapters, choose the private interface listed by the launcher with `npm run lan -- --host <private-ip>`. For a busy port, try `npm run lan -- --port 4312`. Use the newly printed address.
+
+### Over the internet
+
+Open the same hosted HTTPS build on both computers. Alternatively, each player can run **the same revision** locally with `npm ci` and `npm run kingdom`, then open their own [local game](http://127.0.0.1:5319/). Use the six-character code when the addresses differ. A link to the host’s loopback address only works if the guest is serving the game there too.
+
+The standard build uses PeerJS for introductions and STUN to find a direct WebRTC path. Game traffic runs between browsers. The LAN launcher and `npm run local` use isolated room services. Their codes stay on those services. The standard build has no TURN relay, so some network pairs cannot connect even with a valid code. Try another network if the connection times out.
+
+### Create and join the room
+
+1. **Host** — Choose **Unknown World Co-op**. Share **Copy invite link** or the **Room code** privately. Use **Host PvP room** for a standalone duel or camp battle.
+2. **Guest** — Open the invite and submit the prefilled form, or choose **Join room** and enter the six characters. Codes ignore case, spaces and hyphens. They exclude I, O, 0 and 1.
+3. **Both** — Pick **Your look** to change the portrait, hair and clothing. The changes are cosmetic. Each player can set **Auto-attack** independently.
+4. **Host** — Set the rules below. **Guest** — Verify the settings and choose **Ready up**. A rule change clears readiness. Use **Cancel ready** to edit your appearance again.
+5. **Host** — Choose **Start exploring**. Each captain starts with a shield guard and an archer. Try **2** on one computer and **1** on the other to see the two companies respond separately.
+
+| Separate kingdoms | Friendly fire | How you play |
+| --- | --- | --- |
+| Off | Unavailable | Found one nation together. Share towns, stores, treasury, construction queues, civilization and a common roster limit. |
+| On | Off | Build independent allied kingdoms. Each ruler controls their territory, workshops, treasury, council and progression. Allies cannot harm each other or take each other’s towns. |
+| On | On | Build rival kingdoms. Attack the other hero, troops and defenses. Clear the captain, soldiers and wardens from a town, then press **F** at its flag to capture it. The buildings, farms and stores change hands. |
+
+The rival AI remains active in all three modes. **1P is blue, 2P is yellow and the AI is red** on both screens. On the map, a white rim marks you and a diamond marks the other captain. A hostile captain can disappear into fog.
+
+Each captain keeps their own orders, gear, pack, talents and family. A unique chest rewards its finder once. The captain who frees the Walking Citadel pilots it. Each captain earns their own Eternal Crown powers and directs their own raised troops. In a shared kingdom, one player can defend the square while the other scouts the second town. Coordinate before spending shared stock or swearing the oath.
+
+### Frosthaven with two players
+
+After founding, approach your gate on foot and choose **F → Defend Frosthaven → Light the beacon**. Fight two waves on the main map, including the Forgemaster. Both armies can help. In separate kingdoms, the ruler claiming victory must contribute personally or through their troops.
+
+Use **F** at the gate to select a permanent forge town. At the gate or forge, open the Sunsteel route or invite an available settler. Each passenger can settle only once across the world. When the town is safe you can travel between the two ends with your hero alone. Play Solo for the full crossing, underground expedition and siege.
+
+### Disconnects and room changes
+
+- **No room found** — Check the code, make sure the host is still online and verify that both players are using the same room service. A full room has no spare seat. Ask the host to start another room.
+- **Guest loses connection** — When the host detects the break, the battle pauses and reserves the seat for 45 seconds. Let it reconnect. Reloading the original guest tab can recover the seat using that tab’s session storage. A duplicate can take over the seat. Continue in the active tab.
+- **Host leaves or reloads** — The host browser runs the world. The room has no host migration or multiplayer save. A deliberate exit by either player closes it for both. After expiry, start a fresh room.
+- **Wrong version or disabled rules** — Update both clients to the same revision and create a fresh room. This branch uses [protocol 38](src/game/delivery.ts). The original 8.8 build used 32. A guest lacking the separate-kingdom feature cannot join a room requiring it.
+- **Change rules** — The host can confirm **Esc → Back to room**. Both return to the lobby with the same code. Starting again creates a new world.
+
+## Controls
+
+These are the campaign controls on the main map. A panel uses its own shortcuts while open. Check **How to play** on the title screen for camp battles and duels.
+
+| Keys or mouse | Action |
+| --- | --- |
+| **WASD** or arrows · **Shift** | Move and face. Hold Shift to march at infantry pace. |
+| Mouse · left click or **J** | Aim independently and attack. Hold for a heavy attack as commander. J and K return to keyboard aim. |
+| Right click or **K** · **Space** | Guard forward or parry just before impact. Space dodges through units. |
+| **Q** · **E** · **R** | Shield bash, armored rush, battle horn. Bash interrupts a heavy swing. Dodge sideways out of a rush lane. Fight to charge the horn. |
+| **F** · **Esc** | Interact with the highlighted target, review choices and confirm. Esc backs out or opens the game menu. |
+| **0** · **1** · **2** · **3** | Select your field army, follow, hold here, charge. Orders apply to the selected troops. |
+| **Tab** · **T** | Open Command or issue a quick squad order. |
+| **M** · **N** · **P** | Exploration map, live Frontier view, journal. In the journal use **T** for Trails, **Y** for History, **W** for Trade and **A** for Hybrid troops. |
+| **B** · **U** · **I** | Manage towns, equip gear and spend skill points, inspect the skills of your current character. |
+| **C** · **G** · **Z** | Choose an available civilization advance, cycle the home guard policy, inspect recruitment and reserves. |
+| **H** · **V** · **L** · **Y** | Choose or use a relic, review a discovery, open the Chronicle, mount or land your grown dragon. |
+| Wheel or **− / =** | Zoom. During a squad preview these adjust squad size. |
+
+**Auto-attack** targets nearby enemies ahead. You still steer and guard. In **Esc**, **Reduce motion** cuts particles and camera shake. **Compact HUD** shows extra skill details on hover or focus. In Solo, **Esc** and **Tab** pause play on the main map. The Frontier view stays live.
+
+## First town and crown
+
+### A route through the opening
+
+In Solo or a shared kingdom, follow the opening trail to the council.
+
+1. **Help the families on the road.** Fight the orcs before they overwhelm the guards. Approach the survivors and press **F → Form a party**. Aldric heals wounds and Mara fires volleys. If you miss the rescue, you can still clear Redwake and earn a home.
+2. **Clear the square.** Follow the trail in **P**, defeat the defenders and approach the flag on foot. Accept the town’s pledge and choose **Raise your flag**. Some towns need a rescue or a defense before they’ll pledge.
+3. **Build and defend.** Open **B → Build**. The capital funds one defense in six seconds. A Watchtower covers the square, Barracks post two wardens and an Infirmary heals nearby allies every three seconds. Intercept the raiders or fight at the flag. If the town falls, retake it to resume work.
+4. **Hold two towns.** Win the opening defense and keep both towns safe until the envoy reaches the capital. Check **P → Road to the crown** for missing steps. If the envoy stalls, check both flags and the crossing.
+
+**In separate kingdoms**, each ruler claims safe squares with **F**. Your own second town calls the council immediately. Return to your capital on foot. Its square must be safe.
+
+### Swear an oath and design a flag
+
+Press **F** in the capital square. Compare two traditions at a time. The council shows the deed behind each, its district, favored recruit and **R** command. You can track a locked deed and come back. The oath is permanent. You keep your existing soldiers, training and workshops.
+
+| Tradition | What earns it | What changes |
+| --- | --- | --- |
+| Free Towns | Reach the council with no special tradition unlocked | Town Watch uses Sunsteel. The horn speeds up attacks for six seconds. |
+| Iron Clans | Liberate an orc-held town, or claim an orc clan town in separate kingdoms | Hunter Hall defends the gate. Pursuit marks a wounded target for hunters. |
+| Orchard Crown | Escort orchard families to safety, or claim an orchard town in separate kingdoms | Medicine Garden uses Moonfruit. Recovery shields you and calls nearby healers to help allies. |
+| Wolf Kingdom | Clear and claim a wolf den | Wolf Lodge packs guard wagons. Hunt calls nearby packs off the roads. |
+| Ember Throne | Raise a dragon to adulthood | Dragon Roost helps wagons cross broken bridges. Skycall orders three diving strikes. |
+
+Choose **Review oath** to design the flag. Use **↑ / ↓** to move between rows, **← / →** to preview options, or **S** to shuffle. There are **3 shapes × 4 patterns × 6 emblems = 72 designs**.
+
+- **Shape** offers Square, Pointed and Swallowtail.
+- **Pattern** offers Solid, Diagonal, Stripe and Border.
+- **Emblem** offers Crown, Sword, Star, Wings, Shield and Flame.
+
+**Swear the oath** confirms the tradition and design. Colors follow ownership. In a shared kingdom the first captain to swear sets the blue-and-yellow flag for both players. Separate rulers design their own. Look for your flag in town and on your wagons.
+
+**Practice the horn.** At the council checkpoint (`?heart=council`), an enemy giant arrives from the east three seconds after the oath. Press **R** to use the order you just chose. Iron Clans hunters focus on the wounded giant. Orchard Crown gives you a shield and calls nearby healers to restore allies. This timed attack is part of the practice scenario.
+
+### Personal growth and civilization
+
+Rescues, defenses, strongholds and other deeds raise your rank. Every four qualifying enemy defeats also earn a deed. Each rank grants a permanent skill point. Use **U → 4** to invest in Blade, Guard, Wind or Banner. Use **U → 1 / 2 / 3** for weapons, armor and familiars. Compare a find’s damage, reach and speed before equipping it. A weapon you set aside is available for review in **U**.
+
+At Rank 4, wait five seconds out of combat and open **I → Q style**. Compare Shield bash styles with **↑ / ↓** and apply one with **Enter**.
+
+Your kingdom advances on its own clock. One day lasts eight simulation minutes. After founding, open **C** when you meet both requirements. Your founding oath stays in effect.
+
+| Next era | Total civilization points | Time in current era | Choice |
+| --- | --- | --- | --- |
+| II | 85 | 8 minutes | Industry, Arcane or Savage |
+| III | 195 | 12 minutes | A branch of your civilization |
+| IV | 335 | 20 minutes | A technique from another civilization |
+
+## Armies
+
+### Give orders on several fronts
+
+Open **Tab** and drag a box around soldiers, then click a destination or target. Pan with movement keys. Press **R** in Command to rejoin selected troops. Choose a role to include incoming reinforcements of that type, or keep a box selection for a specific group.
+
+- **Infantry** can hold a gate while **Ranged** troops fire behind them. Use **Cavalry** to reach exposed targets, **Siege** to break defenses and **Support** to keep the line alive. **Undead** selects your mobile summons.
+- **0 → 1** regroups the field army and leaves posted troops on duty. Use **2** to hold a choke point and **3** to charge. In Solo, **4** pins or releases fire support.
+- **T** previews a detachment. Hold, aim and release for a quick order, or tap, choose a target and confirm with **Enter**. Use **1–3** to select one of three squad slots during the preview. Sending troops into unknown ground sends scouts.
+- **Tab → Army** offers **Call the banners** to bring available troops while leaving guards, **Rally on map** to gather on dry land and **Send army home** to restore postings. **Bring everyone** recalls guards and captains too, exposing posts and pausing captain duties. Check blocked reinforcement routes here and dispatch a patrol if available.
+
+### Recruit and train
+
+Safe towns draw volunteers from their population. Barracks and recent deliveries speed training. Check for low population, danger or a full roster when classes stall. Orchard towns favor archers and healers, forges train armored troops, raider towns field cavalry and orc towns can supply giants.
+
+Use **B → Recruit** from the field or **F** by a workshop. Compare all 12 specialties. **Switch to** changes future training for free and preserves lesson progress and the 13-second hiring cooldown. Confirm **Recruit** separately while on foot. Recruits appear at the town and can join a squad there. A town’s first two workshop recruits are free. Later hires normally use one listed material from that town’s store.
+
+| Nearby pair | Materials in the same order | Combined effect |
+| --- | --- | --- |
+| Orc Dragonrider + Forgewing | Drake scales + Star metal | A railgun fires through the axe target. |
+| Ironwolf Knight + Stormfang | Sunsteel + Thunderstone | Lightning erupts from a charge. |
+| Bell Knight + Grave Medic | Heartwood + Moonfruit | The bell heals nearby allies. The Eternal Crown unlocks revival. |
+| Siege Giant + Sun Gunner | Sunsteel + Star metal | Sunfire hits the giant’s landing point. |
+| Grove Titan + Rampart Guard | Glowspores + Heartwood | A shield protects allies among the roots. |
+| Rift Outrider + Mirrorblade | Star metal + Frostglass | A twin strikes where the rider began the blink. |
+
+Three workshop lessons in a specialty give its future recruits veteran training. Individual service also earns merit. Regular soldiers reach **Veteran** at 4 merit and **Elite** at 10. At a full roster, some field offers let you permanently replace a listed healthy regular. Check the name and use **Esc** to keep them.
+
+New Solo and shared campaigns have base roster limits of **40 → 80 → 150 → 270** by era, with room for up to 300 through training. Co-rulers share this capacity. Separate allied kingdoms reach 135 each at Era IV and hostile kingdoms reach 125 each. Older Solo saves can retain a 250-slot base.
+
+### Fall, regroup and win
+
+Before coronation in Solo and throughout two-player adventures, a fallen captain usually recovers after 2.5 seconds. The game searches for a safe landing near the fall and retries if needed. In a shared kingdom, a nearby partner can be a safe return point. After Solo coronation, you can control a nearby ground soldier for up to 30 seconds while recovering. **I** shows that soldier’s skills. Eternal Crown rebirth can override normal recovery.
+
+Scout the rival camp and bring ground troops into its ring to expose it. In this branch’s campaign, destroying the AI camp while your side survives disbands the rival army and makes its settlements independent. You can [keep playing](tests/peace.test.ts), including hunting monsters, trading and contesting territory with a rival player. Losing your own camp can still end the campaign.
+
+## Towns and supplies
+
+Open **B**. Use **← / →** to switch towns, **↑ / ↓** to choose an entry and **F** or **Enter** to confirm. The shortcuts inside this panel are **B** Build, **G** Farm, **S** Supplies, **A** Recruit, **C** Captain, **V** Residents and **H** Family.
+
+### Build a town that can defend itself
+
+Each town has one construction crew. In Build or Farm, press **Q** to queue work and **T** to review, reorder or cancel pending jobs. Each plot can have one pending order. The crew takes supplies from the town store when work starts. A shortage at the front blocks later jobs. Move an affordable job up or arrange a delivery.
+
+| Project | Usual first cost | Permanent choice after Tier II |
+| --- | --- | --- |
+| Watchtower | 1 Heartwood | Eagle eye for powerful long shots or Volley tower for up to three targets |
+| Barracks | 1 Sunsteel | Iron guard for tougher wardens or Vanguard for more frequent reinforcements |
+| Infirmary | 1 Moonfruit | Sanctuary for wider coverage or Trauma ward for badly wounded troops |
+| Farm | 1 Heartwood | Orchard for double harvests or Henhouse for faster egg production |
+
+Use **Z / X** to compare branches. Residents sow and harvest greens or Moonfruit automatically. Add a coop and they’ll also feed hens and collect eggs. Sell eggs for two coins each or eat an omelet in town using one egg and one green to recover health.
+
+### Read growth and territory
+
+Use **N** to inspect a town. Send a scout to refresh a last-seen report. Work, trade, requests and governors build prosperity. Danger pauses the safety clock. Each promotion starts a fresh wait.
+
+| Promotion | Total prosperity | Safe time at current rank |
+| --- | --- | --- |
+| Hamlet or wild Camp → Village | 50 | 6 minutes |
+| Village → Town | 135 | 8 minutes |
+| Town → City | 270 | 12 minutes |
+| City → Citadel | 460 | 20 minutes |
+
+Outside towns, clear guards and bring ground troops to a flag. Read the local defender count and capture progress before leaving. A first capture may grant a reward or retrain troops. Holding a productive site also creates recurring supplies.
+
+- Every **45 seconds**, a Field smithy produces Sunsteel, a Mine produces Frostglass, an Ancient shrine produces Thunderstone and a Prison wagon earns one coin.
+- Every **90 seconds**, Ruins produce Star metal and a Beast den produces Drake scales.
+- A contested site pauses production. Changing hands resets it. One load can wait for coronation or a safe town with space. Materials go to the nearest eligible store and coins enter the treasury.
+
+### Fix a shortage
+
+**B → Supplies** compares your pack with that town’s store, needs, prices and sources. Stores hold nine units of each good. The pack stacks eight material types. **Guide** can mark a known source, supplier or return route.
+
+1. **Gather or buy.** Press **F** on foot near trees for Heartwood, rocks for Sunsteel or a resource field for local goods. Check a market for the quoted price.
+2. **Deposit locally.** **Deposit supplies** transfers what fits. Direct building orders can draw on your pack near the square or farm. Queued work and workshop recruitment need goods in the correct town. Keep a resident’s delivery item in your pack until handoff.
+3. **Send a crew.** **Send crew** fetches one free unit from an explored source. **Send buyer** charges the quoted price at pickup. Each town can run one such trip at a time. Danger, a lost flag or a broken crossing can interrupt it. A full store leaves the load waiting.
+4. **Request a wagon.** For an eligible building or workshop shortage, **Request ×1** sends for an available unit from a linked supplier. Choose protection for the journey.
+
+## Residents and family
+
+**B → Captain** lets you post an eligible companion to develop a town. A captain on duty can train a successor. Residents also start projects of their own after events such as an attack or the arrival of refugees. Check **B → Residents** for who began a project, who learned the trade and what still works when you recall a captain.
+
+- **Requests** — Meet residents on foot in a safe independent town or one you hold. Accept up to three jobs and track them with **P**. A supply run uses an item from your pack. Mark a missing signpost site with **F**. For road clearance, earn three personal kills after accepting. Return to the requester for coins, civilization points and affection.
+- **Specialists** — Bring a stranded specialist the indicated local material and escort them to a safe town you hold. Welcome them there to add a resident and their craft.
+- **Relationships** — Talk to an eligible adult for up to 20 affection, offer a favorite gift for up to 35 or complete a request. Dating opens at 40 affection and a proposal at 75. Marriage is exclusive and permanent. A local spouse contributes a craft, a guild spouse brings regular income and royal households can send defenders and recruits.
+- **Family** — Return to a safe town you hold and open **B → Family**. A married captain can have or adopt up to two children, one arrival at a time. A child arrives in 20 simulation seconds and comes of age 90 seconds later. Use the same panel to appoint an adult child as governor or recall them. Each town has one governor. Governors use inherited skills and contribute prosperity and civilization while the town is safe.
+
+## Trade and raids
+
+### Set a trade policy
+
+Use **P → Trade** or **W** inside Supplies. Founding adds six coins. A qualifying incoming shipment earns one coin, or three in your chartered town. Local specialties are Moonfruit from orchard towns, Sunsteel from forges, Thunderstone from raiders and Heartwood from orc towns.
+
+- **Charter** boosts one town’s local output from one unit every 15 seconds to two every five seconds, subject to storage, danger and occupation.
+- **Patrol** assigns a rider to a town’s traffic. **Embargo** closes trade with a town and **Reopen** restores it.
+- **Expedition · 3** spends three coins up front to fetch a needed good. Another buyer can take the stock first.
+- **Build Sun Gate** reserves Sunsteel, Heartwood and Thunderstone until the town has one of each. Check these reservations if a project or workshop seems unable to use available stock.
+
+### Protect your own shipments
+
+For a requested wagon or a Frosthaven shipment, choose **Send unguarded**, **Ride with the wagon** or an available officer with a detachment. A personal escort pays **two coins** if you meet the wagon within 30 seconds, stay beside it for at least 75% of the distance on the home map and arrive together. Meet a Frosthaven wagon at the pass.
+
+AI raiders need three uninterrupted seconds at an unprotected cart. Hold them off for ten seconds of contact to force a retreat. Your soldiers or a co-ruler can save the cargo. Only the assigned rider earns the fee.
+
+### Meet a passing caravan
+
+Approach on foot and press **F**. Available actions depend on the load and its current commitments.
+
+- **Trade** — Buy a spare unit at the supplier’s price plus one coin, or sell the offered basic material for one coin. Each consignment allows one purchase and one sale across both captains. Either deal protects that load from raids.
+- **Accept escort** — Stay close with your hero or your troops, fight ambushes and recover stolen goods before departure. This merchant contract can award civilization points, a deed or a companion.
+- **Raid → Attack caravan** — Confirm the attack on an eligible foreign wagon. Defeat its guards and stay on foot near the cart to collect the cargo within 30 seconds. The preview shows the material, coins and possible treasure. Domestic and protected loads are ineligible.
+
+A patrol, surviving guard or fleeing witness can report even a failed raid. Open **F → Compensation** and pay within 60 seconds or choose **Refuse and fight**. Refusal, expiry or another reported raid against the same town within two minutes of settlement can bring a personal embargo and pursuers. Defeat them or wait 90 seconds for a truce.
+
+## Saving
+
+**Solo → Expanding army** with a random opening and the town checkpoints share one local campaign slot per browser profile and origin. Scheme, host and port all matter. `localhost`, `127.0.0.1` and a LAN address have separate storage. The world resumes at the saved moment.
+
+- Use **Esc → Save now** or **Save & leave**. Wait for confirmation. Choose **Continue kingdom** on the next visit.
+- The game autosaves every minute of play and keeps the previous save for recovery. Starting a different kingdom suspends autosaving until you confirm replacement. To try a checkpoint without replacing your campaign, leave without saving.
+- If another tab saved more recently, reopen the kingdom. If saving fails, stay in the game and check site storage and free space. Clearing site data erases the local save.
+- Multiplayer, drills, standalone battles and battle showcases stay separate from this slot.
+
+### Back up or transfer a campaign
+
+1. On the original device, finish saving and return to the title screen. Open **Local save → Export backup**. Keep the downloaded `commander-sim-YYYY-MM-DDTHH-MM-SS.gz` file intact.
+2. On the destination device or in the installed app, choose **Local save → Import backup**. Pick the file and review the campaign summary.
+3. Choose **Import save** for an empty slot or **Replace save** for an occupied slot. You can cancel before writing. Export the destination's old campaign first if you want to keep it indefinitely.
+4. Choose **Continue kingdom**. Check the town and last saved progress before discarding the backup.
+
+Backups stay on the device. There is no account or automatic synchronization. Different browsers, home-screen installations, devices and hostnames may use separate storage. The importer checks the format and campaign before committing a replacement. It accepts compatible solo campaign files up to 8 MiB compressed and 24 MiB expanded. It refuses a damaged file, an unsupported save or an overwrite based on stale information from another tab.
+
+When a save exists, the game can ask the browser to keep its storage persistent. The browser may decline. For storage errors, keep the original file, free some space and retry. Never clear site data as the first troubleshooting step.
+
+## Performance and limits
+
+In a two-player campaign, open **Esc** after playing for a few seconds. **Render** measures browser frames per second. **Local updates** on the host and **Network updates** on the guest measure incoming world snapshots. **Ping** shows round-trip latency.
+
+The [simulation](src/game/runner.ts) targets 60 ticks per second. The [guest update rate](src/game/frame-window.ts) adapts between targets of 15 and 30 snapshots per second. The host compresses changes and drops stale pending updates. A hidden host tab can still serve the guest, but browser throttling, sleep, large battles and network congestion can slow play. Keep the host awake and in the foreground for the most consistent results.
+
+If rendering slows, try **Reduce motion** and close other demanding tabs. If rendering is steady but guest updates fall, check the host’s local updates and ping. For a repeatable report, include the mode, army sizes, browser versions, both update rates and whether the host was in the background. Leave out room codes and private addresses.
+
+## Testing
+
+From a checkout with dependencies installed, run the simulation tests and production build, then install Chromium for the browser suite.
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright starts a [local game and signaling service](tests/serve.mjs) on ports 4252 and 4253. For a focused browser run, use `npm run test:e2e -- tests/expedition.spec.ts tests/kingdom-room.spec.ts tests/campaign-save.spec.ts`. For manual checks on one computer, run `npm run local` and open [the local room service](http://127.0.0.1:4210/) in two tabs. On macOS, **Play Co-op.command → 1** opens two local tabs.
+
+### Install, backup and touch checks
+
+Run the focused Playwright suite in a disposable browser profile. It builds an isolated production client for the offline and update cases and uses simulated campaign data. It does not need a live deployment.
+
+```sh
+npm run test:e2e -- tests/installed.spec.ts tests/campaign-backup.spec.ts tests/device-layout.spec.ts tests/touch-controls.spec.ts
+```
+
+See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) and [iPad](https://support.apple.com/en-ca/guide/ipad/ipad8f1f7a29/ipados) and WebKit's [safe-area guide](https://webkit.org/blog/7929/designing-websites-for-iphone-x/).
+
+For a device check, rotate between portrait and landscape in Safari and in the installed app. Check the top controls, the bottom row in the council, the keyboard in **Join**, two-finger dragon movement and the last action in **Local save**. Test a cold offline launch and a return to the title screen after an update.
+
+### A short playtest for this branch
+
+1. Start a shared kingdom. Send the guest to open a chest, order **Hold** and reload the guest tab. Check that the same hero, equipment and orders return. Have the host keep moving while the guest opens **B**.
+2. Return to the room. Enable separate kingdoms, have the guest ready up, then change **Friendly fire**. Check that the guest must accept the new rules. Try claiming a defended town, then a cleared one.
+3. Queue a project with a missing material. Fetch it, watch the crew start and follow the next shipment. Compare the store after a successful defense with one after a raid.
+4. In a separate Solo profile, save during a delivery or apprenticeship. Continue at the same address. Check the wagon, people, queue and flag. Return to Frosthaven and revisit the playtest question.
+
+A local two-tab test covers lobby and game behavior. Check two computers on the intended network separately to verify connectivity and responsiveness.
+
+[How we prototype](AGENTS.md) · [Multiplayer port notes](MULTIPLAYER-PORT.md) · [Historical guides and playtests](archive/README.md)
+
+## Hosting and privacy
+
+Run `npm run build` and serve `dist/client/` over HTTPS. Keep `index.html`, `release.json` and `sw.js` revalidatable. The bundle uses relative paths. Do not redirect missing assets, service-worker scripts or update metadata to a login document with an HTTP 200 response.
+
+### Who sees page views
+
+The public defaults live in [`src/hosting.ts`](src/hosting.ts). A normal launch can send an aggregate page view on two sites.
+
+| Site | What the game sends |
+| --- | --- |
+| [The author's GitHub Pages site](https://leo10250.github.io/Commander-Sim/) and its subdirectories | One fixed launch message to a separate [measurement page](https://tongze-analytics.vercel.app/commander-sim.html) operated by T-Mao. Vercel Web Analytics counts visits to that single path. The game supplies no referrer, room code, page URL, query string, player name or campaign data to the measurement page. |
+| `https://commander-sim-beta.vercel.app` | A page view through that deployment's own Vercel Web Analytics endpoint. The game removes the query string and fragment from the reported page URL. |
+
+GitHub Pages serves static files. It does not run the Vercel endpoint. The game loads the small measurement page in an isolated frame and sends it a fixed message. The receiver checks the parent origin and accepts the message once. The dashboard reports the two sites separately. The Pages report starts when the maintainer publishes the updated bundle. Previous traffic cannot be recovered. These are visits, not counts of games, players in a room or completed campaigns.
+
+Both integrations skip offline launches, local room servers and browsers that signal Do Not Track or Global Privacy Control. Content blockers may also prevent a view from being recorded. The game does not submit gameplay events to analytics. See [Vercel's Web Analytics privacy information](https://vercel.com/docs/analytics/privacy-policy) for how requests are processed.
+
+### Support and deployment settings
+
+On hosted HTTPS builds, **Support T-Mao** opens [T-Mao's Stripe Payment Link](https://buy.stripe.com/4gM3cwekGgA8cdj72K8IU00) in a new tab. Support is voluntary. It grants no items, advantages or access. The game does not embed checkout or handle payment details.
+
+| Build-time setting | Effect |
+| --- | --- |
+| `VITE_WEB_ANALYTICS=0` | Disable analytics, including on both configured sites. Other hosts have no analytics by default. |
+| `VITE_WEB_ANALYTICS=1` | On your own Vercel HTTPS deployment, use its own Web Analytics endpoint. Enable Web Analytics on that project first. The registered Pages site keeps its separate receiver. |
+| `VITE_SUPPORT_URL=off` | Hide the support link. |
+| `VITE_SUPPORT_URL=https://buy.stripe.com/…` | Substitute a public Stripe Payment Link. Other origins are rejected. |
+
+To publish a build without either integration, set both switches before running Vite. For example, in a POSIX shell run `VITE_WEB_ANALYTICS=0 VITE_SUPPORT_URL=off npm run build`. These settings are visible in the client bundle. Keep secrets, dashboard credentials and Stripe keys out of `VITE_` variables.
+
+For GitHub Pages, copy the **contents** of `dist/client/` to the chosen site directory and keep the relative paths intact. The existing `npm run deploy` command publishes to `progression-v1/` on the configured remote. Only run it from the intended publishing checkout. Opening or merging a pull request does not copy these files to the Pages branch.
+
+Campaign backups remain local. Multiplayer shares the data needed to play the current match with the other participant. Share invitations only with people you intend to invite.
+
+## Credits and rights
+
+[Commander Sim](https://github.com/Leo10250/Commander-Sim) was created by Leo10250. This contribution builds on the Unknown World campaign and the two-player co-op branch. The original project, new contributions and third-party assets remain the property of their respective rights holders.
+
+**All rights reserved by the respective rights holders, except where separate licenses or applicable terms grant permission.** This contribution does not change the upstream licensing terms. The production build includes dependency and font licenses in `THIRD-PARTY-NOTICES.txt`, assembled by [the notices script](scripts/notices.mjs).

@@ -30,7 +30,7 @@ test('old plans keep gear only and lessons support skip, disable, language and r
   await expect(act(p,'guidance')).toHaveAttribute('aria-checked','true')
   await act(p,'resume').click()
   await expect(p.locator('.lesson')).toContainText('带兵占领')
-  await p.keyboard.press('o')
+  await p.locator('#hud [data-act=auto]').click()
   await expect(act(p,'auto')).toHaveAttribute('aria-pressed','true')
 })
 

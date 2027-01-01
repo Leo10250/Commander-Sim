@@ -168,7 +168,7 @@
 .paths-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);padding:1em;gap:1em}
 .paths-body>* {min-height:0;min-width:0}
 .paths-map {position:relative;background:#0b192c;display:grid;grid-template-rows:minmax(0,1fr) auto;outline:1px solid #547589;box-shadow:0 0 0 4px #080f21}
-.paths-map canvas {display:block;width:100%;height:100%;object-fit:contain;cursor:crosshair}
+.paths-map canvas {display:block;width:100%;height:100%;object-fit:contain;cursor:var(--field-pointer)}
 .paths-map div {font-weight:700;padding:.55em;text-align:center;font-size:.88em;color:#c1ddea}
 #paths section {display:grid;gap:7px;grid-auto-rows:1fr;overflow:auto}
 #paths section:is([data-count="5"],[data-count="6"],[data-count="7"],[data-count="8"],[data-count="9"]) {height:0;min-height:100%;overflow:auto;grid-auto-rows:min-content;scrollbar-color:#ae9463 #182a43}
@@ -273,3 +273,9 @@
 #paths .story-book summary:hover {background:#633c2b}
 #paths .story-book summary kbd {float:right}
 #paths .story-book details .story-entry {border-top:1px solid #866046;font-size:.9em;background:#201a2d}
+
+#paths .crown-progress,#paths .crown-checks {display:flex;flex-wrap:wrap;font-style:normal}
+#paths .crown-progress {color:#ffdf93;font-weight:800;margin-top:.55em}
+#paths .crown-checks {gap:.24em .85em;margin:.32em 0 .46em}
+#paths .crown-checks i {font-style:normal}
+#paths .crown-checks .done {color:#90efd3}

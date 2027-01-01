@@ -1,4 +1,7 @@
 import type { PassBattle } from '../game/passBattle'
+import type { Side } from '../game/model'
+import type { FlagDesign } from '../game/flagDesign'
+import { wagonCloth } from './playerWagon'
 import { INFIRMARY, SITES, type PassSupport } from '../game/passRegion'
 import { oval, rect, stamp, type Brush } from './art'
 import { draftHorse, person, shaft, teamPose, wagon, type Job } from './frontierPeople'
@@ -405,15 +408,20 @@ export function ballista(g:Brush,p:PassBattle,t:number){
   g.restore()
 }
 
-export function supply(g:Brush,a:PassSupport,t:number){
+export function supply(g:Brush,a:PassSupport,t:number,seat?:Side,design?:FlagDesign){
   const march=a.phase==='march'
   const {hx,hy,view,stride,flip}=teamPose(a.dir,t*58,march&&t>0)
   const cart=()=>{
     g.save()
     if(flip)g.scale(-1,1)
-    flag(g,-14,-9,t,true)
+    if(seat===undefined)flag(g,-14,-9,t,true)
     wagon(g,'trade',stride,view,march&&!a.medicine,'grocer')
+    if(seat!==undefined){
+      g.translate(0,stride%4===2?-1:0)
+      wagonCloth(g,seat,view,'tall',design,flip)
+    }
     if(a.medicine&&a.usedAt===undefined){
+      if(seat!==undefined&&view)g.scale(.66,1)
       rect(g,ink,-15,-30,21,16)
       rect(g,'#168778',-14,-29,19,14)
       rect(g,snow,-10,-24,11,4)

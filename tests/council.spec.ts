@@ -37,6 +37,10 @@ for(const [oath,order,result] of [
   await key('Enter')
   await expect(action).toContainText('Swear the oath')
   await expect(dialog).toContainText('Found the Orchard Crown?')
+  const lesson=dialog.locator('.oath-trial')
+  await expect(lesson).toContainText('An enemy giant attacks from the east 3s after founding')
+  await expect(lesson).toContainText('Sound the Recovery horn. Gain a shield.')
+  await expect(lesson.locator('kbd')).toHaveText('R')
   await key('Escape')
   await expect(action).toContainText('Review oath')
   if(orchard){
@@ -46,6 +50,7 @@ for(const [oath,order,result] of [
   }else{
     await key('1')
     await key('f')
+    await expect(lesson).toContainText('Sound the Pursuit horn. Hunters focus fire on the wounded giant for 4s.')
     await key('Enter')
   }
   await expect(dialog).toBeHidden()
@@ -62,4 +67,96 @@ for(const [oath,order,result] of [
   await expect(history).toContainText('joined your party')
   await expect(history).toContainText(result)
   expect(errors).toEqual([])
+})
+
+test('changing traditions keeps the flag draft and only the final oath sends it',async({page})=>{
+  const {kindIndex}=await import('../src/game/content')
+  const key=(code:string)=>page.keyboard.press(code)
+  const oath=page.locator('.council[data-stage=oath]')
+  const preview=oath.locator('.flag-preview img')
+  const row=(part:string)=>oath.locator('[data-flag-part="'+part+'"]')
+  const value=async(part:string)=>Number(await row(part).locator('output').getAttribute('data-index'))
+  const design=async()=>({shape:await value('shape'),pattern:await value('pattern'),emblem:await value('emblem')})
+  await page.goto('/?heart=council')
+  await page.locator('[data-act=start]').first().click()
+  await expect(page.locator('#road-use')).toContainText('Convene the council')
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage
+    const pledges:unknown[]=[]
+    Worker.prototype.postMessage=function(message,options?:StructuredSerializeOptions|Transferable[]){
+      if(message?.type==='pledge'){
+        pledges.push({banner:message.banner,flag:message.flag})
+        document.body.dataset.pledges=JSON.stringify(pledges)
+      }
+      Reflect.apply(send,this,[message,options])
+    }
+  })
+  const pledges=()=>page.evaluate(()=>JSON.parse(document.body.dataset.pledges??'[]'))
+  await key('f')
+  await key('f')
+  await expect(preview).toHaveAttribute('src',/^data:image\/png;base64,/)
+  const original=await design(),image=await preview.getAttribute('src')
+  await key('ArrowRight')
+  await expect(row('shape').locator('output')).toHaveAttribute('data-index',String((original.shape+1)%3))
+  await expect(preview).not.toHaveAttribute('src',image!)
+  await key('ArrowDown')
+  await key('ArrowLeft')
+  await expect(row('pattern').locator('output')).toHaveAttribute('data-index',String((original.pattern+3)%4))
+  const next=row('emblem').locator('button[data-step="1"]')
+  await next.click()
+  await expect(row('emblem').locator('output')).toHaveAttribute('data-index',String((original.emblem+1)%6))
+  for(const code of ['Enter','Space']){
+    await next.focus()
+    await key(code)
+    await expect(oath).toBeVisible()
+  }
+  const before=await design()
+  await oath.locator('[data-council=random]').click()
+  const draft=await design(),art=await preview.getAttribute('src')
+  expect(draft).not.toEqual(before)
+  await key('Escape')
+  await expect(page.locator('.council[data-stage=compare]')).toBeVisible()
+  await page.locator('.oath-card[data-kind=healer]').click()
+  await key('f')
+  await expect(oath).toContainText('Found the Orchard Crown?')
+  expect(await design()).toEqual(draft)
+  await expect(preview).toHaveAttribute('src',art!)
+  expect(await pledges()).toEqual([])
+  await key('f')
+  await expect(page.locator('#road-receipt')).toContainText('Orchard Crown founded')
+  expect(await pledges()).toEqual([{banner:kindIndex.healer,flag:draft}])
+})
+
+test.describe('phone council',()=>{
+  test.use({hasTouch:true,isMobile:true,locale:'zh-CN',viewport:{width:320,height:568}})
+  test('flag controls remain reachable by touch after rotation',async({page})=>{
+    await page.goto('/?heart=council')
+    await page.locator('[data-act=start]').first().tap()
+    const prompt=page.locator('#road-use')
+    await expect(prompt).toContainText('召集议会')
+    await prompt.tap()
+    await page.locator('[data-council=confirm]').tap()
+    const oath=page.locator('.council[data-stage=oath]')
+    const back=oath.locator('header [data-road=close]')
+    const confirm=oath.locator('footer [data-council=confirm]')
+    await expect(confirm).toContainText('立誓建国')
+    for(const viewport of [{width:320,height:568},{width:844,height:390}]){
+      await page.setViewportSize(viewport)
+      for(const part of ['shape','pattern','emblem']){
+        const row=oath.locator('[data-flag-part="'+part+'"]')
+        const output=row.locator('output')
+        const initial=await output.getAttribute('data-index')
+        await row.locator('button[data-step="-1"]').tap()
+        await expect(output).not.toHaveAttribute('data-index',initial!)
+        await row.locator('button[data-step="1"]').tap()
+        await expect(output).toHaveAttribute('data-index',initial!)
+      }
+      await oath.locator('[data-council=random]').tap()
+      await expect(back).toBeInViewport({ratio:.99})
+      await expect(confirm).toBeInViewport({ratio:.99})
+      expect(await oath.locator('.council-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy()
+    }
+    await back.tap()
+    await expect(page.locator('.council[data-stage=compare]')).toBeVisible()
+  })
 })

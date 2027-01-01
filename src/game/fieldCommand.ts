@@ -1,8 +1,9 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { TYPES, type Destination, type Dispatch, type Mob, type TeamView } from './content'
+import { TYPES, type Destination, type Dispatch, type Mob, type Structure, type TeamView } from './content'
 import { CAMPS, dist2, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
-import { center, destination, living, membersOf } from './selection'
+import { center, destination, inSquad, living, membersOf } from './selection'
+import { enemyHeroes, enemyKingdom, enemyTroops } from './kingdomCombat'
 import { visibility } from './vision'
 
 // Call whole banners once per command. A detachment marching across the
@@ -25,7 +26,7 @@ export function fieldRoster(f: Frame, s: Side) {
   const keepers = !s && j?.stewards ? j.banners?.posts.map(p => p.captainSlot)
     .filter(i => i !== undefined && j.banners?.homeSlots?.includes(i)) : undefined
   f.armies[s].forEach((u, i) => {
-    if (selectable(u, i, f.basin!.teams[s]) && !keepers?.includes(i)) slots.push(i)
+    if (selectable(u, i, f.basin!.teams[s]) && !keepers?.includes(i) && (!j?.company||s||j.company.includes(i))) slots.push(i)
   })
   return slots
 }
@@ -37,8 +38,16 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
   if (h.hp && dist2(at, h) < 35 ** 2)
     return { x: h.x, y: h.y, mission: 'return', site: -1, post: -1 }
   const market = v.frontier?.towns.find(t=>t.wild>=0 && dist2(t,at)<118**2 && visibility(f,s,t))
-  if(market)return {x:market.x,y:market.y,mission:'guard',site:-1,post:-1}
+  const rival = !s && v.journey?.realms?.mode === 'war' ? v.journey.realms : undefined
+  if(market)return {
+    x:market.x, y:market.y, site:-1, post:-1,
+    mission:rival?.otherTowns.includes(market.id) ? 'attack' : 'guard',
+  }
   const threats = [f.heroes[e], ...f.armies[e], ...v.creatures]
+  if (rival && f.partner) {
+    threats.push(f.partner)
+    for (const slot of v.journey!.partnerCompany ?? []) threats.push(f.armies[s][slot])
+  }
   const goal = destination(v, s, h, threats, at, false, p => !!visibility(f, s, p))
   // A company holds the ruins after a successful assault. The older
   // commerce raid has a different purpose and automatically goes home.
@@ -47,19 +56,23 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
 }
 
 type Threat = Infantry | Fighter | Mob
-export const pursuit = new WeakMap<Dispatch, Threat>()
+export const pursuit = new WeakMap<Vec, Threat | Structure>()
 
 // A clicked opponent can run. Break pursuit at the last known position
 // instead of following it through fog or chasing a replacement soldier.
-export function followContact(b: Basin, s: Side, q: Dispatch) {
+export function followContact(b: Basin, s: Side, q: Vec) {
   const target = pursuit.get(q)
   if (!target) return
   if (!target.hp || !b.survey[s].live(target)) {
     pursuit.delete(q)
     return !target.hp
   }
-  q.x = target.x
-  q.y = target.y
+  if('site' in target){
+    if(target.owner===s||target.vacant)pursuit.delete(q)
+  }else{
+    q.x = target.x
+    q.y = target.y
+  }
 }
 
 export type FieldGoal=Destination & {searching?:true; defendTown?:number; reliefTown?:number; reclaimTown?:number}
@@ -69,7 +82,7 @@ export function temporaryGoal(q:FieldGoal){
   return !!q.searching||q.reliefTown!==undefined||q.reclaimTown!==undefined||
     (q.mission==='attack'&&q.site<0&&q.post<0&&dist2(q,CAMPS[1])>1)
 }
-export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal) {
+export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal, summons?:number[]) {
   const t = b.teams[s], units = b.units(s), h = b.game.heroes[s], tick = b.game.tick
   if(goal.searching){
     const search=b.journey?.conquest?.search
@@ -81,10 +94,11 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   let reliefTown:number|undefined
   if(defend!==undefined){
     const attack=war?.invasion
-    const town=defend===-1?CAMPS[0]:b.frontier?.towns[defend]
+    const site=b.frontier?.towns[defend]
+    const town=defend===-1?CAMPS[0]:site
     const invasion=attack?.town===defend&&['muster','march','battle'].includes(attack.stage)
     if(s||!army||(goal.defendTown!==undefined&&(army.active||!invasion))||
-      (!invasion&&!war?.fronts.some(a=>a.town===defend))||!town||('owner' in town&&town.owner!==0)||
+      (!invasion&&!war?.fronts.some(a=>a.town===defend))||!town||(site&&(site.owner!==0||!!b.realms&&!b.realms.held(site)))||
       goal.mission!=='guard'||dist2(town,goal)>1)return 'blocked' as const
     if(army.mode){
       // Borrow the reserves for this emergency without changing the
@@ -98,6 +112,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
       for(const p of army.posts)for(const i of p.slots)if(!watch.has(i))requested.add(i)
     }
   }
+  const owned = (u: Infantry) => s || !b.game.partner || u.captain === b.game.seatId
   if(goal.reclaimTown!==undefined){
     const town=b.frontier?.towns[goal.reclaimTown]
     if(s||!army?.mode||!town||dist2(town,goal)>1||!war?.lost.some(q=>q.town===town.id))return 'blocked' as const
@@ -105,29 +120,44 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   const temporary=!s&&army?.mode&&(reliefTown!==undefined||temporaryGoal(goal))
   // A town captain can be recalled or summoned with everyone. A box
   // selection across their town must not silently interrupt their work.
-  const chosen = units.filter(u => requested.has(u.slot) && selectable(u, u.slot, t) &&
+  const chosen = units.filter(u => requested.has(u.slot) && owned(u) && selectable(u, u.slot, t) &&
     (!temporary||(!u.duty&&!u.captive&&!u.recovering)) &&
     (s || goal.mission === 'return' || !b.journey?.banners?.captainHome(u)))
-  if (!chosen.length) return 'empty' as const
+  const raised=!s&&army?j!.unliving.selected(summons):[]
+  if (!chosen.length&&!raised.length) return 'empty' as const
 
   // Reuse a banner at this destination, or the first whole company in
   // the selection. Splitting off a few troops needs an unused banner.
   const sources = new Set(chosen.map(u => u.group).filter(Boolean))
-  const matching = t.squads.findIndex(q => q?.banner && q.reliefTown===reliefTown && q.searching===goal.searching &&
+  const matching = t.squads.findIndex((q,i) => q?.banner && q.reliefTown===reliefTown && q.searching===goal.searching &&
     q.reclaimTown===goal.reclaimTown && q.mission===goal.mission && q.site === goal.site && q.post === goal.post &&
-    dist2(q, goal) < 36 ** 2)
+    dist2(q, goal) < 36 ** 2 && (b.realms || !units.some(u=>u.group===i+1 && !owned(u))))
   let id = 0
-  if (goal.mission !== 'return') {
+  if (chosen.length && goal.mission !== 'return') {
     const selected = new Set(chosen)
     const whole = [...sources].find(i => !units.some(u =>
-      u.group === i && !selected.has(u) && living(u, h)))
+      inSquad(b,u,i) && !selected.has(u) && living(u, h)))
     id = matching >= 0 ? matching + 1 : whole ?? t.squads.indexOf(null) + 1
     if (!id) return 'full' as const
   }
 
+  // A summons has no slot and consumes no squad banner. Wait until any
+  // ordinary squad is admitted so that a rejected mixed order is atomic.
+  const target=goal.mission==='attack'&&goal.site<0&&goal.post<0&&dist2(goal,CAMPS[foe(s)])>1?
+    [...enemyHeroes(b,h),...enemyTroops(b,h),...b.creatures].find(u=>u.hp&&dist2(u,goal)<1):undefined
+  if(raised.length){
+    const post={x:goal.x,y:goal.y},attack=goal.mission==='attack'||goal.mission==='siege'
+    const structure=b.buildings[goal.post]
+    if(attack&&structure?.hp&&structure.owner!==s&&dist2(structure,goal)<200**2)pursuit.set(post,structure)
+    else if(target&&('side' in target?target.side!==s:!target.militia?.friendly&&!target.undead?.ally))pursuit.set(post,target)
+    for(const m of raised)m.undead.command=goal.mission==='return'?{order:'follow'}:{order:attack?'charge':'hold',post}
+  }
   for (const u of chosen) {
     if(temporary)army!.borrow(u)
-    else if(!s)army?.tactics.forget(u)
+    else if(!s){
+      if(id)army?.callSelected(u)
+      army?.tactics.forget(u)
+    }
     if (u.duty) b.land.releaseSoldier(u)
     if (u.recovering) b.recovery.release(u)
     u.guard = false
@@ -143,7 +173,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     const rest = membersOf(b, s, i)
     if (!rest.length) {
       t.squads[i - 1] = null
-      for (const u of units) if (u.group === i) u.group = 0
+      for (const u of units) if (inSquad(b, u, i)) u.group = 0
     } else {
       q.left = q.start = rest.length
       q.center = center(rest, h)
@@ -163,11 +193,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     q.reliefTown=reliefTown
     b.journey!.banners!.mobilize(chosen)
   }
-  const e = foe(s)
-  if (q.mission === 'attack' && q.site < 0 && q.post < 0 && dist2(q, CAMPS[e]) > 1) {
-    const target = [b.game.heroes[e], ...b.units(e), ...b.creatures].find(u => u.hp && dist2(u, q) < 1)
-    if (target) pursuit.set(q, target)
-  }
+  if(target)pursuit.set(q,target)
   t.squads[id - 1] = q
   if(s===0&&!temporary)j?.patrol?.order(q,id)
   t.squadNews = { id, event: 'ordered', at: tick }
@@ -190,10 +216,15 @@ export function stormBanner(b: Basin, s: Side, q: Dispatch, bearer?: Infantry) {
   }
   consider(b.game.heroes[e])
   b.game.army.nearby(q, 245, consider, e)
+  const rival = enemyKingdom(b, bearer)
+  if (rival !== undefined) {
+    consider(b.game.captain(rival))
+    b.game.army.nearby(q, 245, u => { if (u.captain === rival) consider(u) }, s)
+  }
   for (const m of b.targets.at(q, 245, b.creatures)) consider(m)
   if (!targets.length) return
 
-  const chain: Vec[] = [], origin = { x: q.x, y: q.y, side: s }
+  const chain: Vec[] = [], origin = rival === undefined ? { x: q.x, y: q.y, side: s } : bearer
   for (let i = 0; targets.length && i < Math.min(8, 3 + q.left); i++) {
     const from = chain.at(-1) ?? origin
     const u = targets.reduce((a, c) => dist2(a, from) < dist2(c, from) ? a : c)

@@ -4,7 +4,7 @@ import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { readyJ } from '../src/game/mastery'
 import { Button, HERO_HP, neutral } from '../src/game/model'
-import { styleBlock } from '../src/game/skillRules'
+import { ADVENTURE_RANKS, maxDeeds, styleBlock } from '../src/game/skillRules'
 import { fieldHealth, maxHealth, maxStamina } from '../src/game/vitals'
 import { pack, unpack, unpackSolo } from '../src/game/wire'
 import { RoadFeed } from '../src/view/roadFeed'
@@ -54,11 +54,11 @@ test('A shared victory counts even when a traveler lands the last blow. A distan
   assert.equal(team.renown,1)
 })
 
-test('Five stages survive a full Solo frame and only unlock their own controls',()=>{
-  for(const [rank,total] of [0,2,4,7,10].entries()){
+test('Twelve stages survive a full Solo frame and only unlock their own controls',()=>{
+  for(const [rank,total] of [0,...ADVENTURE_RANKS].entries()){
     const {b,g,h,team,deeds}=start()
     for(let i=0;i<total;i++)deeds.achieve('hunt',i)
-    if(total===10)deeds.achieve('tradeRun','0-1')
+    if(total===maxDeeds)deeds.achieve('tradeRun','0-1')
     const packet=pack(g),frame=unpackSolo(packet)
     assert.throws(()=>unpack(packet))
     const hero=frame.heroes[0],view=frame.basin!.teams[0]
@@ -66,7 +66,7 @@ test('Five stages survive a full Solo frame and only unlock their own controls',
     assert.equal(view.promotions?.length??0,rank)
     assert.equal(maxHealth(hero),320+40*rank)
     assert.equal(fieldHealth(hero),160+20*rank)
-    assert.equal(maxStamina(hero),rank<2?100:125)
+    assert.equal(maxStamina(hero),[100,100,125,125,125,150,150,150,175,175,175,200][rank])
     assert.equal(styleBlock(h,team,g.tick),rank<3?'rank':undefined)
     team.horn=100
     b.horn(h)

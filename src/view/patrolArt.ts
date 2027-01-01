@@ -5,6 +5,7 @@ import type {Frame, Vec} from '../game/model'
 import type {Watch} from '../game/patrol'
 import {visibility} from '../game/vision'
 import {oval, rect, stamp, type Brush} from './art'
+import {wagonSeat} from './playerColors'
 import {abandonedChest,brokenWheel,crew,memorial,protectedCrate,scene,shelter,trading} from './bridgeLife'
 
 const colors={
@@ -217,9 +218,12 @@ export function patrolArt(g:Brush,f:Frame,screen:Screen,z:number,reduced:boolean
     g.translate(Math.round(p.x),Math.round(p.y))
     g.scale((Math.cos(wagon.dir)<=-.48?-1:1)*1.42*z,1.42*z)
     g.globalAlpha*=Math.min(1,spot.near/45)
+    g.save()
+    if(wagonSeat(f,wagon)!==undefined)g.scale(-1,1)
     rect(g,colors['#'],-13,-37,3,26)
     rect(g,colors.g,-12,-37,1,25)
     stamp(g,pennon,-23,-37+step,wagon.recoveredByWatch?colors:merchant)
+    g.restore()
     stamp(g,chest,-11,-26,colors)
     sparkle(g,-3,-29+step)
     if(wagon.recoveredByWatch)crew(g,-20,3,t,!wagon.stopped,reduced)

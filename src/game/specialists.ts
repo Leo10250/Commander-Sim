@@ -1,4 +1,6 @@
+import { servicePower } from './merit'
 import type { Basin } from './basin'
+import { enemyKingdom } from './kingdomCombat'
 import type { Infantry } from './army'
 import { FIELD_HEAL_WINDOW, TYPES, machine, isSupport } from './content'
 import { dist2, facing, type Vec } from './model'
@@ -14,7 +16,7 @@ export function patient(b: Basin, u: Infantry, origin:Vec=u, dir?:number) {
   g.army.nearby(origin, spec.reach, (v, d) => {
     const body = TYPES[v.kind]
     if (
-      v.side !== u.side ||
+      v.side !== u.side || (b.game.kingdoms === 'war' && v.captain !== u.captain) ||
       v === u ||
       body.major ||
       v.hp >= body.hp ||
@@ -35,7 +37,7 @@ export function patient(b: Basin, u: Infantry, origin:Vec=u, dir?:number) {
 
 export function treat(b:Basin,u:Infantry,v:Infantry) {
   const before=v.hp, now=b.game.tick, spec=TYPES[u.kind]
-  v.hp = Math.min(TYPES[v.kind].hp, v.hp + spec.damage)
+  v.hp = Math.min(TYPES[v.kind].hp, v.hp + Math.round(spec.damage * servicePower(u)))
   v.tendedAt = now
   if (u.kind === 'shaman') v.inspiredUntil = now + 102
   if (u.kind === 'priest') v.slowedUntil = 0
@@ -69,7 +71,7 @@ export function guardPulse(b: Basin, u: Infantry) {
     if (
       count >= 4 ||
       !v.hp ||
-      v.side !== u.side ||
+      v.side !== u.side || (b.game.kingdoms === 'war' && v.captain !== u.captain) ||
       v === u ||
       !v.struckAt ||
       tick - v.struckAt > 276 ||
@@ -136,12 +138,13 @@ export function followThrough(b: Basin, u: Infantry, v: Infantry, hit: number,
   const far = k === 'spitter' || k === 'tempest' || k === 'stormRay' || k === 'fireBow' || k === 'gunner'
   const reach = k === 'stormRay' ? 90 : k === 'scout' ? 48 : k === 'tempest' || k === 'spellblade' ? 43 : k === 'giant' ? 38 : 30
   let best = reach ** 2
+  const rival = enemyKingdom(b, u)
   b.game.army.nearby(v, reach, (a, d) => {
     if (
       a === v ||
       control?.direct.includes(a) ||
       !a.hp ||
-      a.side === u.side ||
+      (a.side === u.side && (rival === undefined || a.captain !== rival)) ||
       d > best ||
       (!far && TYPES[a.kind].air) ||
       (!far && k !== 'scout' && dist2(u, a) > (TYPES[k].reach + 23) ** 2) ||

@@ -33,7 +33,7 @@ function footprint(g: Brush, length: number, radius: number, round: boolean, lit
   layer(-1, ink)
   layer(0, ember)
   layer(1, '#a30f2b')
-  layer(2, hot ? '#e721237d' : '#c50c2368')
+  layer(2, hot ? '#e7212314' : '#c50c230b')
   // Keep the whole lane dangerous. Only the edge and the weapon charge up.
   if (hot) {
     for (const side of [-radius, radius-1]) rect(g, ivory, 0, side, length, 1)
@@ -44,7 +44,7 @@ function footprint(g: Brush, length: number, radius: number, round: boolean, lit
 // The two tread belts end in a riveted steel plough. Each link ignites
 // when the charge reaches it, leaving a dark outer track for contrast.
 function tank(g: Brush, n: number, r: number, lit: number, hot: boolean) {
-  const depth = Math.min(5, Math.floor(r*.34))
+  const depth = Math.min(3, Math.floor(r*.27))
   for (const s of [-1, 1]) {
     g.save()
     g.scale(1,s)
@@ -73,10 +73,9 @@ function tank(g: Brush, n: number, r: number, lit: number, hot: boolean) {
 // even when a unit is standing directly over the bright scanning point.
 function beam(g: Brush, n: number, r: number, lit: number, hot: boolean, quiet: boolean) {
   const core = hot ? '#fffadd' : '#94eeff'
-  rect(g, '#56257696', 1, -r+2, n-2, 2*r-4)
-  rect(g, '#420e58', 1, -2, n-2, 4)
-  rect(g, '#f065ee', 1, -1, n-2, 2)
-  rect(g, core, 0, -1, lit, 2)
+  rect(g, '#420e58', 1, -1, n-2, 3)
+  rect(g, '#f065ee', 1, 0, n-2, 1)
+  rect(g, core, 0, 0, lit, 1)
   for (const side of [-1,1]) {
     g.save()
     g.scale(1,side)
@@ -96,9 +95,9 @@ function beam(g: Brush, n: number, r: number, lit: number, hot: boolean, quiet: 
 function bolt(g: Brush, n: number, r: number, lit: number, hot: boolean) {
   // The broadhead stays at the endpoint. Light travels along the shaft.
   if (n < 14) return
-  rect(g, ink, 2, -2, n-8, 4)
-  rect(g, '#fa8029', 2, -1, n-8, 2)
-  rect(g, ivory, 2, -1, Math.min(n-8,lit), 2)
+  rect(g, ink, 2, -1, n-8, 3)
+  rect(g, '#fa8029', 2, 0, n-8, 1)
+  rect(g, ivory, 2, 0, Math.min(n-8,lit), 1)
   for (const side of [-1,1]) {
     g.save()
     g.scale(1,side)

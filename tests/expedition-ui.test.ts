@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
 import { pack, unpack } from '../src/game/wire'
-import { CAMPS, type Side } from '../src/game/model'
+import { CAMPS, SIDES, type Side } from '../src/game/model'
 import { alarm, EVACUATE, QUIET, RETURN } from '../src/game/activity'
 import { riderLimit } from '../src/game/expedition'
 import { tactics, previewOrder, sameObjective, suggestedTarget } from '../src/tactics'
@@ -18,13 +18,19 @@ import {
   reward,
 } from '../src/view/expedition'
 
-function scene() {
-  const battle = field(100)
+function scene(seed = 44) {
+  const battle = field(100, {}, undefined, seed)
   const { game, b, tick } = battle
   b.creatures = []
-  b.sites[6].name = b.sites[7].name = 'wagon'
-  b.sites[8].name = b.sites[9].name = 'den'
   tick(24)
+  // Survey all four leads, ending with each side's own resource site in sight.
+  for (const s of SIDES) {
+    for (const i of [8, 9, 7 - s, 6 + s]) {
+      const { x, y } = b.sites[i]
+      Object.assign(game.heroes[s], { x, y: y + 180 })
+      b.survey[s].refresh(b, s)
+    }
+  }
   const frame = (s: Side = 0) => unpack(pack(game, s))
   return { ...battle, frame }
 }
@@ -33,21 +39,27 @@ test('the B expedition uses T eligibility, with a private volunteer preview and 
   const { frame, b, blue } = scene()
   const site = b.sites[6]
   const f = frame(),
-    v = f.basin!
+    v = f.basin!,
+    rival = frame(1).basin!
   assert.deepEqual(leads(v, 0), [6, 7, 8, 9])
-  assert.deepEqual(leads(v, 1), [7, 6, 9, 8])
+  assert.deepEqual(leads(rival, 1), [7, 6, 9, 8])
+  assert.deepEqual(leads(v, 1), [])
+  assert.deepEqual(leads(rival, 0), [])
   assert.equal(v.teams[1].candidates, undefined)
-  assert.equal(frame(1).basin!.teams[0].candidates, undefined)
+  assert.equal(rival.teams[0].candidates, undefined)
   const n = riderLimit(f.size)
   assert.deepEqual(v.teams[0].candidates?.[6], { ready: n, nearby: 0 })
   assert.match(reward(f, 0, 6).facts, /5 eligible.*0 here.*5 elsewhere/)
   assert.match(comparison(v, 0, 6), /Ashwick.*Forward waves/)
-  assert.match(comparison(v, 1, 7), /Bramble.*Forward waves/)
-  assert.match(comparison(v, 1, 1), /East.*wagon/)
+  assert.match(comparison(rival, 1, 7), /Bramble.*Forward waves/)
+  assert.match(comparison(rival, 1, 1), /East.*wagon/)
   const a = assignment(f, 0, 6)
   assert.deepEqual(a.job, previewOrder(f, 0, site, 1).order)
-  assert.equal(a.p?.units.length, 15)
-  assert.equal(a.p?.remaining, 85)
+  const guards = f.armies[0].filter(u => u.hp && u.guard)
+  assert.equal(guards.length, 25)
+  assert(a.p && a.p.units.every(u => !u.guard))
+  assert.equal(a.p.units.length, 11) // 15% of the 75 mobile soldiers.
+  assert.equal(a.p.remaining, 64)
   assert.equal(a.job?.review?.mission, 'capture')
   assert.equal(a.job?.share, 15)
   assert.ok(a.p?.eta)
@@ -80,12 +92,35 @@ test('an empty rider list still brings the family home, a map without a wagon ma
   Object.assign(site, { owner: 0, spent: true, raisedAt: b.game.tick })
   b.expeditions.convert(6, 0)
   assert.match(reward(frame(), 0, -1).facts, /Family safe.*No eligible riders/)
-  const market = scene()
-  market.b.sites[6].name = market.b.sites[7].name = 'smithy'
+  const market = scene(351)
   assert.match(reward(market.frame(1), 1, 1).facts, /First village opens a market/)
   market.b.sites[1].owner = 1
   market.b.expeditions.village(market.b.sites[1], 1)
   assert.match(homeMark(market.frame(1).basin!, 1), /Market opened/)
+})
+
+test('discovering a wagon does not turn a held scouting order into a capture', () => {
+  const { game, b, hero } = field(100, {}, undefined, 44)
+  const site = b.sites[6]
+  const unseen = unpack(pack(game))
+  assert.deepEqual(leads(unseen.basin!, 0), [])
+  tactics.clear()
+  tactics.refresh(unseen, 0)
+  tactics.begin(site)
+  const scout = tactics.preview!.order
+  assert.equal(scout.scout, true)
+  assert.equal(scout.review, undefined)
+  Object.assign(hero, { x: site.x, y: site.y + 180 })
+  b.survey[0].refresh(b, 0)
+  const seen = unpack(pack(game))
+  assert.deepEqual(leads(seen.basin!, 0), [6])
+  tactics.refresh(seen, 0)
+  assert.equal(tactics.blocked, 'changed')
+  assert.equal(tactics.release(), undefined)
+  assert.equal(tactics.commit(), undefined)
+  tactics.key('Digit1')
+  assert.equal(tactics.commit()?.review?.mission, 'capture')
+  tactics.clear()
 })
 
 test('a reviewed flag that changes hands cannot turn a held release into an attack', () => {

@@ -1,0 +1,45 @@
+/* The two captains keep the same colours on both computers. */
+.entry[data-act=expedition] {
+  --edge:#77ddc9; --fill:#105553; --shine:#237c76; --base:#093238; --dip:#081d26
+}
+.entry[data-act=expedition] .ico { color:#94ffdf }
+.entries:has([data-act=expedition]) { width:clamp(300px,min(31vw,53vh),502px); gap:clamp(6px,1.2vh,14px) }
+.entries .entry[data-act=expedition] { font-size:clamp(16px,min(1.55vw,2.8vh),28px) }
+@media (max-height:740px) {
+  .entries .entry { height:7.6vh; min-height:40px }
+}
+.seat-number {
+  display:inline-grid; place-items:center; flex:none; min-width:26px; border-radius:5px;
+  color:#030c1b; font:800 13px/18px var(--ui); vertical-align:middle; letter-spacing:0
+}
+#room-role, #appearance-title, .coop-lobby .seat-name small {
+  display:flex; align-items:center; gap:6px
+}
+#room-role { margin-left:12px; font:550 14px/1.3 var(--ui); color:var(--soft); white-space:nowrap }
+#veil .two-seats .seat[aria-current=true] { background:var(--tile) }
+.coop-lobby { width:min(100%,555px) }
+.coop-lobby .head { background:linear-gradient(90deg,#203e6a,#19555b) }
+.coop-lobby .seat b { color:var(--light) }
+.coop-lobby .roomcode { flex-wrap:wrap }
+.coop-lobby #manual-copy { padding:6px 10px }
+.coop-lobby .status strong { user-select:all; color:#a8f5e6 }
+.coop-lobby .brief { background:linear-gradient(110deg,#251f3b,#0e203e); border:1px solid #385475 }
+.coop-lobby .brief b { font-size:18px }
+.kingdom-rules { display:grid; grid-template-columns:1.15fr 1fr; gap:8px }
+.coop-lobby .kingdom-rules .toggle {
+  min-height:44px; padding:6px 10px; gap:6px; background:#0d213c; border:1px solid #385475
+}
+.kingdom-rules .toggle:disabled { opacity:1; cursor:default }
+.kingdom-rules .toggle[aria-checked=true] { color:#9bffe5; border-color:#4abcab }
+.kingdom-rules .toggle[data-act=friendlyFire][aria-checked=true] { color:#ffb290; border-color:#e88161 }
+.kingdom-rules .toggle[aria-checked=false]+.toggle { opacity:.55 }
+@media (max-width:480px) {
+  .kingdom-rules { grid-template-columns:1fr; gap:4px }
+}
+.coop-keys { display:grid; gap:6px; text-align:left; color:#d9e8ff; font-size:15px }
+.coop-keys>div { display:flex; align-items:center; gap:3px; min-height:21px; justify-content:flex-end }
+.coop-keys span { width:calc(100% - 82px); margin-left:8px }
+@media (max-height:780px) {
+  .coop-lobby .content { padding:14px 18px }
+  .coop-lobby .roomcode { padding-block:8px }
+}

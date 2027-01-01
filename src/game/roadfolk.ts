@@ -1,7 +1,9 @@
 import type { Basin } from './basin'
-import type { Mob } from './content'
+import type { Infantry } from './army'
+import { enemyKingdom } from './kingdomCombat'
+import { TYPES, type Mob } from './content'
 import type { Frontier, FrontierTown, FrontierWagon, Traveller } from './frontier'
-import { dist2, facing, FIELD, MID, clamp, type Side, type Vec } from './model'
+import { dist2, facing, FIELD, MID, clamp, type Fighter, type Side, type Vec } from './model'
 import { wildPlaces } from './wilderness'
 import { stream } from './atlas'
 import { Fellowship } from './fellowship'
@@ -119,15 +121,20 @@ export class Roadfolk {
   }
   // These wardens defend their own gate even when the party rides away.
   // They never consume an army slot or become a detachment on recall.
-  postWardens(t:FrontierTown,p:Vec){
-    const count=this.folk.filter(u=>u.posted&&u.home===t.id&&u.hp).length
-    for(let i=count;i<2;i++){
-      const guard=this.actor('warden',around(p,i*Math.PI,24),t.id,'')
+  postWardens(t:FrontierTown,p:Vec,limit=2,hp=225){
+    const watch=this.folk.filter(u=>u.posted&&u.home===t.id&&u.hp)
+    for(const u of watch)if(u.max<hp){
+      u.hp+=hp-u.max
+      u.max=hp
+    }
+    const count=watch.length
+    for(let i=count;i<limit;i++){
+      const guard=this.actor('warden',around(p,i*2*Math.PI/limit,limit>2?38:24),t.id,'')
       guard.posted=true
       guard.side=0
-      guard.hp=guard.max=225
+      guard.hp=guard.max=hp
     }
-    return Math.max(0,2-count)
+    return Math.max(0,limit-count)
   }
   cache(_p:Vec) {
     return this.fellowship.cache()
@@ -177,7 +184,7 @@ export class Roadfolk {
     return true
   }
   private approach(r:Rescue){
-    const scout=this.scout!,b=this.b,h=b.game.heroes[0],w=this.flight
+    const scout=this.scout!,b=this.b,w=this.flight,h=b.game.nearestHero(0,w)
     if(r.phase==='scout'){
       r.x=scout.x;r.y=scout.y
       if(!scout.hp || dist2(h,w)<310**2 || this.band.some(m=>m.hp<m.max) || b.game.tick>=5400){
@@ -185,10 +192,11 @@ export class Roadfolk {
         if(scout.hp){this.band.push(scout);r.foes.push(scout.id)}
         this.helped.delete(scout)
       } else {
-        if(h.hp && b.wild.free(scout) && (dist2(h,scout)<174**2 || scout.hp<scout.max)){
-          scout.dir=facing(scout,h)
-          if(dist2(h,scout)>52**2||b.wild.sheltered(scout,h))walk(scout,b.navigation.roam(scout,h),12)
-          else if(b.game.tick%72===0){scout.hit=.2;b.game.hitHero(h,scout,32,4)}
+        const target=b.game.nearestHero(0,scout)
+        if(target.hp && b.wild.free(scout) && (dist2(target,scout)<174**2 || scout.hp<scout.max)){
+          scout.dir=facing(scout,target)
+          if(dist2(target,scout)>52**2||b.wild.sheltered(scout,target))walk(scout,b.navigation.roam(scout,target),12)
+          else if(b.game.tick%72===0){scout.hit=.2;b.game.hitHero(target,scout,32,4)}
         }
         return
       }
@@ -213,14 +221,15 @@ export class Roadfolk {
   }
   private skirmish() {
     const {b,frontier:f,flight:w}=this
-    const h=b.game.heroes[0],tick=b.game.tick
+    const h=b.game.nearestHero(0,w),tick=b.game.tick
     const guards=this.escort.filter(g=>g.hp>0)
     let thief=false
     for(const [i,m] of this.band.entries()){
       if(!b.wild.free(m))continue
       const guard=guards.length?guards[i%guards.length]:undefined
       const rival=b.game.heroes[1]
-      const hero=h.hp && dist2(h,m)<99**2?h:rival.hp && dist2(rival,m)<99**2?rival:undefined
+      const defender=b.game.nearestHero(0,m)
+      const hero=defender.hp && dist2(defender,m)<99**2?defender:rival.hp && dist2(rival,m)<99**2?rival:undefined
       const mark=hero??guard??w
       m.dir=facing(m,mark)
       if(dist2(mark,m)>54**2||b.wild.sheltered(m,mark))walk(m,b.navigation.roam(m,mark),10)
@@ -278,7 +287,7 @@ export class Roadfolk {
     }
     if(u.role==='wanderer'){
       if(u.inviteUntil){
-        const h=b.game.heroes[0]
+        const h=b.game.nearestHero(0,u)
         if(h.hp && dist2(u,h)<380**2){
           u.dir=facing(u,h)
           if(dist2(u,h)>82**2)u.moving=walk(u,b.navigation.roam(u,h),10)
@@ -302,19 +311,51 @@ export class Roadfolk {
     }else{
       u.side=t.owner
       const cycle=tick/310+u.id*2.4
-      const patrol=around(t,cycle,u.role==='rider'?208:105)
+      const patrol=around(t,cycle,u.posted?73:u.role==='rider'?208:105)
       u.moving=walk(u,patrol,u.role==='rider'?13:8)
       if(!t.danger && tick%60===0)u.hp=Math.min(u.max,u.hp+6)
     }
   }
+  private defend(u:Traveller){
+    const b=this.b,t=this.frontier.towns[u.home],rival=enemyKingdom(b,t)
+    let enemy:Infantry|Fighter|undefined,distance=300**2
+    const consider=(p:Infantry|Fighter)=>{
+      if(!p.hp||dist2(p,t)>242**2||dist2(p,u)>=distance||b.fight.blocked(u,p,0))return
+      if('formation' in p&&(p.captive||p.recovering||TYPES[p.kind].air))return
+      enemy=p
+      distance=dist2(p,u)
+    }
+    consider(b.game.heroes[1])
+    if(rival!==undefined)consider(b.game.captain(rival))
+    b.game.army.nearby(t,242,p=>{
+      if(p.side||rival!==undefined&&p.captain===rival)consider(p)
+    },rival===undefined?1:undefined)
+    if(!enemy)return false
+    const target=enemy
+    u.dir=facing(u,target)
+    if(distance>155**2){
+      u.moving=walk(u,b.navigation.roam(u,around(t,facing(t,target),92)),12)
+    }else if(b.game.tick-u.hit>=66){
+      u.hit=b.game.tick
+      u.target={x:target.x,y:target.y}
+      b.fight.tracer('arrow',0,u,target)
+      if('formation' in target)b.fight.hurt(target,13,u)
+      else b.game.hitHero(target,u,21,3,'projectile')
+    }
+    return true
+  }
   private fight(u:Traveller){
+    if(u.posted&&this.defend(u))return
     const {b}=this, tick=b.game.tick
     const guard=u.role==='guard', roving=u.role==='wanderer'
+    const raids=u.side!==0&&b.journey?.nations.princes.view.raids
     let d=(roving?295:guard?205:230)**2,mark:Mob|undefined
     for(const m of guard?this.band:b.creatures) {
       if(!m.hp)continue
+      // Independent patrols witness robberies without hunting the messenger.
+      if(raids&&raids.some(r=>r.witness===m.id||r.guards.includes(m.id)))continue
       if(this.frontier.view.rescue?.phase==='scout' && (this.band.includes(m)||this.scout===m))continue
-      if(u.posted&&dist2(m,this.frontier.towns[u.home])>205**2)continue
+      if(u.posted&&(m.undead?.ally||m.militia?.friendly||dist2(m,this.frontier.towns[u.home])>205**2))continue
       const r=dist2(m,u)
       if(r<d){d=r;mark=m}
     }
@@ -374,7 +415,8 @@ export class Roadfolk {
       }
       if(m.hp && b.creatures.includes(m))continue
       this.helped.delete(m)
-      if(side!==0 || m.hp || !b.game.heroes[0].hp || dist2(m,b.game.heroes[0])>380**2)continue
+      const hero=b.game.nearestHero(0,m)
+      if(side!==0 || m.hp || !hero.hp || dist2(m,hero)>380**2)continue
       this.fellowship.victory(m,elite)
       if(b.journey?.opening){
         if(r?.phase!=='company' && b.journey.seat<0)continue

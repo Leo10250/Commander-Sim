@@ -1,12 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="45" height="45" viewBox="0 0 45 45" shape-rendering="crispEdges">
-  <g id="arrow">
-    <path fill="#0a1228" d="M18 0h9v4h5v8h-4v3h-3v2h-5v-2h-3v-3h-4V4h5z"/>
-    <path fill="#ffe237" d="M20 2h5v4h5v4h-4v3h-2v2h-3v-2h-2v-3h-4V6h5z"/>
-    <path fill="#fff" d="M20 2h5v4h-5zM15 6h15v2H15z"/>
-  </g>
-  <use href="#arrow" transform="rotate(90 22.5 22.5)"/>
-  <use href="#arrow" transform="rotate(180 22.5 22.5)"/>
-  <use href="#arrow" transform="rotate(270 22.5 22.5)"/>
-  <path fill="#0a1228" d="M19 19h7v7h-7z"/>
-  <path fill="#fff" d="M21 21h3v3h-3z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="36" viewBox="0 0 32 36">
+  <path fill="#061124" fill-opacity=".35" d="M4 5 27 23 17 24 22 34 15 36 10 25 3 32Z"/>
+  <path fill="#fff" stroke="#0e1726" stroke-width="2.6" stroke-linejoin="round" d="M3 3 26 20 16 21 21.5 31 15.5 33.7 10.5 23 3 30Z"/>
+  <path fill="#ffd45d" d="M5.7 11.3 15.5 18.8 11 19.1 5.7 24.2Z"/>
 </svg>

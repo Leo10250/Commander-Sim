@@ -7,10 +7,10 @@ import { rect, type Brush } from './art'
 import { postName } from './reinforcementText'
 import { ring, standard, trail, type Project } from './standards'
 import { invading } from '../game/rivalCampaign'
+import { localSeat, playerColor } from './playerColors'
 
 const ink='#07152d', gold='#ffcf6c', sky='#83daff', white='#fff6cf'
-// The same embroidered device travels with the town's column. The blue
-// cloth always indicates allegiance, even when two cultures train together.
+// Keep the town's device visible above the captain's stripe or stripes.
 const devices={
   block: ['..###..','..###..','..###..','..###..','.......','..###..','..###..'],
   rival: ['#.....#','##...##','.##.##.','...#...', '.##.##.','.#...#.','#.....#'],
@@ -29,7 +29,7 @@ function crest(k:Kind){
   return devices.shield
 }
 
-function pennant(g:Brush,rows:string[],edge:string){
+function pennant(g:Brush,rows:string[],edge:string,dye?:ReturnType<typeof playerColor>){
   const rival=rows===devices.rival||rows===devices.block
   // Square pixels on the overlay stay legible at the widest command zoom.
   rect(g,ink,-2,-14,28,5)
@@ -37,20 +37,30 @@ function pennant(g:Brush,rows:string[],edge:string){
   rect(g,white,0,-13,3,2)
   rect(g,white,21,-13,3,2)
   for(let i=0;i<12;i++){
-    const h=22+Math.min(i,11-i)
+    const h=dye?.seat?28-Math.min(i,11-i):22+Math.min(i,11-i)
     rect(g,ink,i*2,-10,2,h)
     if(!i||i===11)continue
     rect(g,edge,i*2,-10,2,h-2)
-    if(i>1&&i<10)rect(g,rival?'#aa283a':i===2?'#16408d':'#2156bb',i*2,-9,2,h-5)
+    if(i>1&&i<10)rect(g,dye?.base??(rival?'#aa283a':i===2?'#16408d':'#2156bb'),i*2,-9,2,h-5)
   }
   for(let i=0;i<rows.length;i++)for(let j=0;j<rows[i].length;j++)
-    if(rows[i][j]==='#')rect(g,white,5+j*2,-7+i*2,2,2)
+    if(rows[i][j]==='#')rect(g,dye?.seat?dye.edge:white,5+j*2,-7+i*2,2,2)
+  if(dye){
+    rect(g,dye.edge,5,7,14,5)
+    if(dye.seat){
+      rect(g,white,7,8,3,3)
+      rect(g,white,14,8,3,3)
+    }else rect(g,white,10,8,4,3)
+  }
 }
 
 export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolean,command:boolean){
   const b=f.basin,a=b?.journey?.banners
   if(!a||!b?.frontier)return
   const towns=b.frontier.towns
+  // The roster snapshot has already been filtered to the viewer's troops,
+  // including at posts where two captains share the same town.
+  const own=f.partner?playerColor(localSeat(f)):undefined
   const target=a.rally??f.heroes[0]
   const hero=screen(f.heroes[0])
   const now=reduced?0:performance.now()
@@ -67,6 +77,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
     const half=Math.ceil((37+width+(title?g.measureText(title).width+9:0))/2)
     const x=at.x
     const danger=device===devices.rival||device===devices.block
+    const dye=danger?undefined:own
     const offsets=danger?[0,34,-34,68,-68,102,-102]:[0,34,-34]
     const y=offsets.map(offset=>at.y+offset).find(cy=>
       cy>14&&cy<innerHeight-17&&!reserved.some(p=>Math.abs(p.x-x)<half+p.w+4&&Math.abs(p.y-cy)<p.h+16))
@@ -76,15 +87,15 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
     g.translate(Math.round(x)-half,Math.round(y))
     rect(g,ink,5,-12,half*2-5,25)
     rect(g,danger?'#542134':'#183252',23,-10,half*2-25,20)
-    rect(g,edge,23,-11,half*2-24,1)
+    rect(g,dye?.base??edge,23,-11,half*2-24,dye?2:1)
     if(progress!==undefined){
       rect(g,ink,23,8,half*2-24,4)
       rect(g,'#7effd9',23,8,(half*2-24)*progress,3)
     }
-    pennant(g,device,edge)
+    pennant(g,device,dye?.light??edge,dye)
     g.fillStyle='#e4f3ff'
     if(title)g.fillText(title,29,-1)
-    g.fillStyle=edge
+    g.fillStyle=dye?.ink??edge
     g.fillText(count,half*2-width-6,-1)
     g.restore()
   }
@@ -94,7 +105,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
   // left behind. Use the same river crossing preview as ordinary squads.
   if(command){
     for(const p of a.posts)if(p.marching&&!grouped(p)&&dist2(p.center,target)>105**2)
-      trail(g,f,p.center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,sky,now)
+      trail(g,f,p.center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,own?.base??sky,now)
     const invasion=b.journey?.conquest?.invasion
     if(invasion&&invading(invasion)){
       const town=towns[invasion.town],p=screen(town),red='#ff9c82'
@@ -114,7 +125,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
   }
   if(support){
     for(const block of support.blocks){
-      const at=screen(block),tint=block.patrol?gold:'#ff9c82'
+      const at=screen(block),tint=block.patrol?own?.base??gold:'#ff9c82'
       ring(g,at,Math.max(18,65*z),tint)
       const label=block.patrol?say('Patrol','巡逻队'):say('Road blocked','道路受阻')
       const amount=block.patrol||(command&&block.count?say(block.count+' waiting',block.count+' 人待命'):'')
@@ -128,7 +139,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
       const center=companyCenter(f.armies[0],c)
       if(!center||dist2(center,target)<94**2)continue
       const at=screen(center),edge=c.medicine?'#7effd9':gold
-      if(command)trail(g,f,center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,edge,now)
+      if(command)trail(g,f,center,{x:target.x,y:target.y,site:-1,post:-1,mission:'guard'},screen,own?.base??edge,now)
       const lead=Object.keys(c.units)[0] as Kind|undefined
       const device=c.medicine?devices.medic:lead?crest(lead):devices.shield
       tag({x:at.x,y:at.y-Math.max(47,z*65)},postName(f,c.town)+' »',c.count,device,edge)
@@ -153,8 +164,8 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
   }
   if(a.rally){
     const p=screen(a.rally)
-    ring(g,p,Math.max(21,54*z),gold)
-    if(dist2(p,hero)>65**2)standard(g,p,0,now,true)
+    ring(g,p,Math.max(21,54*z),own?.base??gold)
+    if(dist2(p,hero)>65**2)standard(g,p,0,now,true,own?.seat)
     tag({x:p.x,y:p.y+Math.max(29,45*z+14)},say('At rally','已集结'),a.joined,devices.crown,gold)
   }
   // Collapsing the companies to a single tally at the rally point keeps
@@ -170,7 +181,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
     const base=p.town<0?CAMPS[0]:towns[p.town]
     if(p.returning){
       const start=screen(p.returning)
-      if(command)trail(g,f,p.returning,{x:base.x,y:base.y,site:-1,post:-1,mission:'guard'},screen,sky,now)
+      if(command)trail(g,f,p.returning,{x:base.x,y:base.y,site:-1,post:-1,mission:'guard'},screen,own?.base??sky,now)
       tag({x:start.x,y:start.y-Math.max(47,z*65)},'→ '+name(p),p.returning.count,crest(p.role),sky)
     }
     const at=screen({x:base.x,y:base.y+170})

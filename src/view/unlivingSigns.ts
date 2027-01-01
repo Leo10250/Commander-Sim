@@ -3,6 +3,7 @@ import { dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from './insight'
 import { townName } from './frontierText'
+import { crownProgress } from './crownChoices'
 
 const crownName=()=>say('Eternal Crown','永恒王冠')
 const black=()=>say('Black Bell','丧钟')
@@ -64,7 +65,7 @@ export function crownLine(f:Frame){
   if(home && !home.id && a.hunt)return [say('The last hunt','终猎'),say('P   Follow the king beyond the bell','P   追踪远征途中的空心王')]
   if(home)return [black(),say('Clear the square to claim the bell','清除守军，夺回丧钟')]
   if(c.stage && (local.length || c.whisper && near(c.whisper))){
-    const progress=c.stage===5?'':(' · '+(c.freed+c.raised)+'/'+[0,1,5,12,20][c.stage])
+    const progress=' · '+crownProgress(c)
     return [soulRank(c.stage)+progress,c.cooldown>f.tick?crownName()+'  '+seconds(c.cooldown-f.tick):cast(f)]
   }
 }
@@ -75,16 +76,18 @@ export function unliving(f:Frame){
   const sighted=f.basin!.creatures.filter(m=>m.hp && m.undead && visibility(f,0,m)===2)
   const king=sighted.find(m=>a.king===m.id)??a.hunt
   const target=a.relic??(a.anchorKnown && a.anchor!==undefined?a.bells[0]:king??nearest??sighted[0])
-  const title=c.stage?crownName()+' · '+soulRank(c.stage):say('Kingdoms of the Unliving','不死诸国')
+  const title=c.stage?crownName()+' · '+soulRank(c.stage)+' · '+crownProgress(c):say('Kingdoms of the Unliving','不死诸国')
   const mark=a.relic?crownName():target===a.bells[0]&&a.anchor!==undefined?say('Soul anchor','命匣'):
     target && target===king?say('Hollow King','空心王'):target && target===nearest?black():say('The Unliving','不死者')
-  const story=c.stage?(c.freed+c.raised)+(f.basin!.journey!.opening ?
-    say(' souls. Press F by graves to raise the dead or release them to heal. Secure a bell and 20 souls for rebirth.',' 魂。靠近墓地按 F 唤起亡者或安息并治疗。收复丧钟并集齐 20 魂即可重生。') :
-    say(' souls. 2 raises the fallen, 3 releases them to heal. Secure a bell and 20 souls for rebirth.',' 魂。按 2 唤起亡者，按 3 安息并治疗。收复丧钟并集齐 20 魂即可重生。')):
+  const key=f.basin!.journey!.opening?say('F at graves','遗骸旁按 F'):say('2 / 3 at graves','遗骸旁按 2 或 3')
+  const next=c.stage===5?say('Hold a bell for rebirth every 60s.','守住丧钟可重生，冷却 60 秒。'):
+    c.stage===4?say('Reach 20 souls and hold a bell for rebirth.','集齐 20 魂并守住丧钟即可重生。'):
+    say('Higher ranks can raise stronger allies.','升阶后可唤起更强的亡者。')
+  const story=c.stage?key+say(' · Raise allies or release souls to heal. Both grant one soul per grave. ','，唤起亡者或安息并治疗。两种仪式每具遗骸都得 1 魂。')+next:
     say('Follow a black hearse. Claim a Black Bell or take the Hollow King’s Eternal Crown to raise the dead. Break his anchor to stop his return.','跟随灵车，夺取丧钟或拾取空心王的永恒王冠，即可唤起亡者。摧毁命匣，阻止他重生。')
   const hint=a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options(f):a.anchorKnown && a.anchor!==undefined?
     say('Break the anchor','打碎命匣'):say('Hunt the Hollow King','追猎空心王')
-  return {title,story,mark,hint,place:target,radius:89,status:c.stage?(c.raised+c.freed)+say(' souls',' 魂'):say('On the road','寻找灵车')}
+  return {title,story,mark,hint,place:target,radius:89,status:c.stage?crownProgress(c):say('On the road','寻找灵车')}
 }
 
 const height:Record<DeadRole,number>={ghoul:20,revenant:29,knight:44,wagon:43,standard:52,anchor:56,caller:43,king:80,giant:107,dragon:105}

@@ -5,8 +5,12 @@ export type Vec = { x: number; y: number }
 export type Pair<T> = [T, T]
 export const ARMIES = [0, 40, 100, 250] as const
 export type Army = (typeof ARMIES)[number]
-export type ArmySetting = { size: Army; growth?: true }
-export function validArmy(size: Army, growth: unknown) {
+export type Kingdoms = 'peace' | 'war'
+export type ArmySetting = { size: Army; growth?: true; expedition?: true; kingdoms?: Kingdoms }
+export function validArmy(size: Army, growth: unknown, legacy?: unknown, expedition?: unknown, kingdoms?: unknown) {
+  if (kingdoms !== undefined && (expedition !== true || (kingdoms !== 'peace' && kingdoms !== 'war'))) return false
+  if (expedition !== undefined) return expedition === true && growth === true && size === 40 && legacy === undefined
+  if (legacy !== undefined) return false
   return ARMIES.includes(size) && (growth === undefined || (growth === true && size === 40))
 }
 export const STEP = 1 / 60
@@ -122,8 +126,11 @@ export function inChop(a: Vec, angle: number, b: Vec) {
 export type Fighter = Vec & {
   life: number
   side: Side
-  /** Personal rank on the solo road. Other modes keep their original vitals. */
+  /** Personal campaign progress remains with the captain on either seat. */
   growth?: number
+  talents?: number
+  battleMarks?: number
+  look?: number
   hp: number
   stamina: number
   act: Action
@@ -147,6 +154,7 @@ export type Fighter = Vec & {
   post: Vec | null
   kills: number
   downs: number
+  lastDeath?: Vec
   hurt: number
   chain: number
   weapon?: Weapon
@@ -239,6 +247,7 @@ export type Contact = Vec & {
   hard?: boolean
 }
 export type Summary = {
+  partner?: Fighter
   contacts?: Contact[]
   protocol: number
   ack: import('./delivery').Acknowledgement
@@ -258,7 +267,7 @@ export type Summary = {
   releases: Release[]
   fx: Effect[]
 }
-export type Frame = Summary & { armies: Pair<Unit[]>; soloGrowth?: true }
+export type Frame = Summary & { armies: Pair<Unit[]>; soloGrowth?: true; visiting?: true }
 export const clock = (seconds: number) =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds) % 60).padStart(2, '0')
 

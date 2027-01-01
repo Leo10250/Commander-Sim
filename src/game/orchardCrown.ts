@@ -657,7 +657,7 @@ export class OrchardCrown {
     const side=this.j.heart.trial==='refuge'?1:-1
     const p={x:MID.x+side*bank(h)*(BANK+54),y:road.bridge+185}
     if(this.j.join(p,'knight')){
-      const u=this.b.units(0)[this.b.teams[0].muster!.entered-1]
+      const u=this.b.realms?.lastRecruit ?? this.b.units(0)[this.b.teams[0].muster!.entered-1]
       u.hp=0
       u.merit=4
       this.b.game.fallen(u)

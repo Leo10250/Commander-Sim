@@ -1,8 +1,22 @@
 import type { Basin } from './basin'
-import type { DeedSource } from './content'
-import { dist2, type Vec } from './model'
-import { ADVENTURE_RANKS } from './skillRules'
+import type { DeedSource, TeamView } from './content'
+import { validLook } from './appearance'
+import { dist2, type Fighter, type Vec } from './model'
+import { ADVENTURE_RANKS, adventureRank, maxDeeds } from './skillRules'
+import { killsPerDeed, validBuild } from './talents'
 import { healthCap, staminaCap } from './vitals'
+
+// The active seat also has a ledger. The remote captain exposes their
+// level but never their private quest log or inventory.
+export function validProgress(h: Fighter, team?: TeamView) {
+  if (h.look !== undefined && !validLook(h.look)) return false
+  if (h.growth === undefined) return h.talents === undefined && h.battleMarks === undefined && !team
+  if (!Number.isInteger(h.growth) || h.growth < 0 || h.growth > ADVENTURE_RANKS.length || !validBuild(h)) return false
+  if (h.battleMarks !== undefined && (!Number.isInteger(h.battleMarks) || h.battleMarks < 0 ||
+      h.battleMarks > maxDeeds * killsPerDeed)) return false
+  return !team || team.adventurer === true && team.mastery === h.growth && Number.isInteger(team.renown) &&
+    team.renown >= 0 && team.renown <= maxDeeds && adventureRank(team.renown) === team.mastery
+}
 
 /** Personal, once-per-world accomplishments. Combat still fills the horn independently. */
 export class HeroGrowth {
@@ -22,7 +36,7 @@ export class HeroGrowth {
 
   private id(source: DeedSource, key: string | number) {
     // A rival army can break on the same tick as the town defense resolves.
-    return (source === 'victory' ? 'defense' : source) + ':' + key
+    return (this.b.game.seatId?'guest:':'')+(source === 'victory' ? 'defense' : source) + ':' + key
   }
 
   private present(place: Vec) {
@@ -31,20 +45,41 @@ export class HeroGrowth {
   }
 
   defend(town: number, place: Vec, fieldBattle=false) {
-    if (this.present(place)) return this.achieve(fieldBattle?'victory':'defense',town,!fieldBattle)
+    const game=this.b.game
+    const source=fieldBattle?'victory':'defense'
+    if(game.partner&&!this.b.realms)game.withPartner(()=>{
+      if(this.present(place))this.achieve(source,town)
+    })
+    if (this.present(place)) return this.achieve(source,town,!fieldBattle)
   }
 
   // Someone else can land the last blow. Count the party's recent involvement
   // at this camp, even if their individual opponent died first.
   engage(site: number) {
-    this.contested.set(site,this.b.game.tick)
+    this.contested.set(this.b.game.seatId?-site-1:site,this.b.game.tick)
   }
 
   cleared(site: number, place: Vec) {
-    const at=this.contested.get(site)
-    this.contested.delete(site)
-    if (at!==undefined && this.b.game.tick-at<60*10 && this.present(place))
-      this.achieve('stronghold',site)
+    const game=this.b.game
+    const reward=()=>{
+      const key=game.seatId?-site-1:site,at=this.contested.get(key)
+      this.contested.delete(key)
+      if(at!==undefined&&game.tick-at<60*10&&this.present(place))this.achieve('stronghold',site)
+    }
+    reward()
+    if(game.partner)game.withPartner(reward)
+  }
+
+  // Only a real defeat earns progress. Respawning guards have a stable ID,
+  // troop replacements have a new service serial, and both are seat-private.
+  vanquish(kind: 'mob' | 'soldier', serial: number) {
+    const h = this.b.game.heroes[0]
+    const mark = 'defeat:' + this.b.game.seatId + ':' + kind + ':' + serial
+    if (!h.hp || h.back || h.slot !== -1 || h.growth === undefined ||
+        h.growth >= ADVENTURE_RANKS.length || this.completed.has(mark)) return
+    this.completed.add(mark)
+    h.battleMarks = (h.battleMarks ?? 0) + 1
+    if (h.battleMarks % killsPerDeed === 0) this.achieve('battle', h.battleMarks)
   }
 
   // When the original reward already has a receipt, append progress there.

@@ -1,7 +1,10 @@
+import { carry, type Loan } from './treasureArt'
 import type { Side } from '../game/model'
+import { companyCloth } from './companyArt'
+import { mountedLook } from './heroArt'
 import type { Attire } from './livery'
 import { barding, standard, uniform } from './regalia'
-import { colors, darks, lights, oval, rect, stamp, type Brush, type Cloth, type Pose } from './art'
+import { canvas, colors, darks, lights, oval, rect, stamp, type Brush, type Cloth, type Pose } from './art'
 
 const ink='#161730', ivory='#fff7cc', gold='#ffb13d', steel='#89acc7'
 const coats={
@@ -70,7 +73,10 @@ function spark(g:Brush,x:number,y:number,c:string){
   rect(g,ivory,x-1,y-1,3,3)
 }
 
-function rider(g:Brush,id:Beast,p:Paint,k:Motion){
+export function mountedBearer(id:string){
+  return id==='horseBow'||id==='cavalry'||id==='wolfRider'||id==='drakeKnight'
+}
+function rider(g:Brush,id:Beast,p:Paint,k:Motion,loan?:Loan){
   const archer=id==='horseBow', wolf=id==='wolfRider', scale=id==='drakeKnight'
   const {hit,wind,dx,t}=k
   const x=(archer?-6:-3)+Math.round(dx*.6)
@@ -84,7 +90,7 @@ function rider(g:Brush,id:Beast,p:Paint,k:Motion){
   }
   stamp(g,['.##.','.#ts','#ssu','#sst','#tt#','##..'],x-1,-2,p)
   // Spear and the hooked glaive swing down into the space over the mount's snout.
-  if(!archer && !wolf){
+  if(!archer && !wolf && !loan){
     const tipX=hit?22:wind?5:scale?14:17, tipY=hit?-14:wind?-23:-20
     const tip=hit?['...##...','###uu##.','sgugsg##','###uu##.','...##...']:
       scale?['.......##','......#ww','...###wga','..#ggwwag','..#gwwag#','.#wwagg#.','#gagg##..','.#gg#....','..##.....']:
@@ -105,7 +111,11 @@ function rider(g:Brush,id:Beast,p:Paint,k:Motion){
   ]:[
     '...######...','..#uussst#..','.#usssttss#.','#slccccclsg#','#tt########.','#ts#gg##gg#.','.#t#ssstst#.','.##tsttst#..','..#######...',
   ],x-5,-15,p)
-  if(wolf) {
+  if(loan){
+    const X=x+(loan.id==='glacier'?10:7),Y=-8
+    joint(g,p.d,x+1,-5,X,Y,2)
+    carry(g,loan.id,loan.pose,loan.pitch,X,Y)
+  }else if(wolf) {
     const X=hit?16:wind?-11:-13,Y=hit?-11:wind?-23:-15
     joint(g,gold,x-2,-1,X,Y,2)
     stamp(g,['...###...#..','..#uuu###u#.','.#usstgsuw#.', '#ussstgsssu#','#ttt#sgsssu#','.###.#tsstu#','......#ttsu#','.......####.'],X-5,Y-4,p)
@@ -132,20 +142,41 @@ function rider(g:Brush,id:Beast,p:Paint,k:Motion){
   }
 }
 
-// A dragon changes size with age and equipment. Its rider stays at the
-// cavalry's pixel pitch, attached to the moving saddle.
-export function dragonPassenger(g:Brush,s:Side,frame:number,attack:boolean,scale:number,role:'knight'|'orc'|'hero'){
+type Passenger='knight'|'orc'|'hero'
+const passengers=new Map<string,HTMLCanvasElement>()
+const seatX=14,seatY=28
+
+// Cache at the rider's native pixel pitch, independent of the mount and
+// camera scales. Only the cape phase, weapon, uniform and headgear change.
+function passenger(s:Side,frame:number,attack:boolean,role:Passenger,seat?:Side,look?:number){
+  const phase=frame&7
+  const key=[role,s,phase,Number(attack),seat,look].join('/')
+  const cached=passengers.get(key)
+  if(cached)return cached
+  const pad=seat===undefined?0:4
+  const g=canvas(48+pad,32)
+  if(seat!==undefined)g.palette=companyCloth[seat]
+  g.translate(seatX+3+pad,seatY-2)
   const p=palette('drakeKnight',s,false,0)
-  g.save()
-  const size=(role==='hero'?1.14:1)/scale
-  g.scale(size,size)
-  g.translate(3,-2)
-  rider(g,'drakeKnight',p,motion(attack?'cut':'idle',frame))
-  if(role==='hero')stamp(g,['#...#...#','wg.wgw.gw','wgggwgggw','.gggrggg.','.#######.'],-7,-20,p)
+  rider(g,'drakeKnight',p,motion(attack?'cut':'idle',phase))
+  if(role==='hero'&&seat!==undefined){
+    g.translate(attack?-1:-3,6)
+    mountedLook(g,look??0)
+  }else if(role==='hero')stamp(g,['#...#...#','wg.wgw.gw','wgggwgggw','.gggrggg.','.#######.'],-7,-20,p)
   if(role==='orc')stamp(g,[
     '.#..........#','.#f########f#','#gfggggggggfg#','.hff##ff##ffh.',
     '..f#rr##rr#f..','..#ffhffhff#..','..#wf####fw#..','...#wwffww#...','....######....',
   ],attack?-8:-10,-14,{...p,f:'#86ba4d',h:'#b7e85a'})
+  passengers.set(key,g.canvas)
+  return g.canvas
+}
+
+export function dragonPassenger(g:Brush,s:Side,frame:number,attack:boolean,scale:number,role:Passenger,seat?:Side,look?:number){
+  const size=(role==='hero'?1.14:1)/scale
+  g.save()
+  g.scale(size,size)
+  g.imageSmoothingEnabled=false
+  g.drawImage(passenger(s,frame,attack,role,seat,look),-seatX-(seat===undefined?0:4),-seatY)
   g.restore()
 }
 
@@ -167,7 +198,7 @@ function legs(g:Brush,p:Paint,k:Motion,span:number,y:number,width:number,hoof:bo
   }
 }
 
-function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:PackGear) {
+function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:PackGear,loan?:Loan) {
   const horse=id==='cavalry'||id==='horseBow'
   const drake=id==='drakeKnight', boar=id==='beast', cat=id==='ravager', hart=id==='regenerator'
   const huge=id==='behemoth',wolf=id==='wolf'||id==='wolfRider'
@@ -179,14 +210,22 @@ function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:Pa
   legs(g,p,k,width-4,y+3,huge?5:horse||hart?2:3,horse||hart,leap)
   g.translate(dx,y)
   const sway=Math.round(Math.sin(t)*2)
-  if(drake||cat){
-    const curl=drake?3:-7
-    joint(g,p.b,-8,0,-17,curl,drake?5:2)
-    joint(g,p.m,-17,curl,-24,curl+sway-4,drake?3:1)
-    if(cat){
-      for(let i=0;i<4;i++)rect(g,p.a,-12-i*3,-3-i*2,1,2)
-    }
-    stamp(g,drake?['..w..#...','..g..gh..','#gggggm#.','.##mmm##.','...###...']:['.###.','#ggh#','#mmb#','.###.'],-26,curl+sway-7,p)
+  if(drake){
+    const tip=sway-1
+    joint(g,p.b,-8,0,-16,2,5)
+    joint(g,p.b,-16,2,-23,tip,3)
+    line(g,p.m,-14,1,-22,tip,2)
+    line(g,p.h,-15,0,-22,tip-1)
+    stamp(g,[
+      '.#..........','.#w#..##....','.#ag##ha#...','#ahmmhmmb...',
+      '.#gbbmmb....', '..##bbb#....','....###.....',
+    ],-27,tip-3,p)
+    stamp(g,['.....#....','.#..#g#...','.#g#ghh##.','#hmhmmhmh#','.bmmhmmmm.','..bbmmmb..','.....bb...'],-18,-5,p)
+  }else if(cat){
+    joint(g,p.b,-8,0,-17,-7,2)
+    joint(g,p.m,-17,-7,-24,sway-11,1)
+    for(let i=0;i<4;i++)rect(g,p.a,-12-i*3,-3-i*2,1,2)
+    stamp(g,['.###.','#ggh#','#mmb#','.###.'],-26,sway-14,p)
   }else if(wolf||horse){
     const hide=horse?p.a:p.m
     joint(g,hide,-8,-2,-15,horse?-1:2,4)
@@ -244,18 +283,37 @@ function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:Pa
       rect(g,ivory,18,neck+1+open,1,2)
     }
   }else if(drake){
-    for(let i=0;i<5;i++)stamp(g,['..#..','.#g#.','.#ah#','#ghh#','hmmm.'],-15+4*i,-8+(i===0?3:0),p)
-    stamp(g,['#hmmhmmh#','mmhmmhmm#','hmmhmmhmb','bhmmhmmhb','.bhmmhmm#','..bbbbbb.'],0,-4,p)
     const Y=-10+hit*2-wind*2
-    joint(g,p.m,7,-1,12,Y+3,7)
-    stamp(g,['..#hm..','.#hgm..','#ghmmmg','..hmmag','.mmmag#','..mag#.','..ag#..'],6,Y+3,p)
+    // A low, swept-back crest leaves room for the hooked glaive.
+    joint(g,p.b,8,-1,12,Y+2,7)
+    line(g,p.m,7,-3,11,Y+1,6)
+    line(g,p.h,6,-3,10,Y+1,1)
     stamp(g,[
-      '#........#.........','#w#......#w#.......','.#wg##...#hg#......','..#agh###hgh###....',
-      '.###hmhhhhhmmmh#...','#waaahmm###mmhmh##.', '.##hgmm#wg##mmhhmm#','...#hmh####hhhm##m#',
-      '..#mhmhmhwwwwwww###','..#mmh#ww##w###w#..','..#hmh#wrrrrrrr#...','..#bmh#rrrrr###....',
-    ],6,Y-6,p)
-    const jaw=Y+5+hit*3
-    joint(g,p.g,11,Y+4,20,jaw,2)
+      '...##.##....','..#ag#ag#...','.#aghhghm#..','#ghmmmmmhm..',
+      'hmmmbmmmbm..','mbmmhhmhmmh.','mmhmmmbbmhm.','bmmmbmhmmmb.',
+      '.bbmmmmbmmb.','..bbbbbgaag.','...bbbggggb.','....bbbbb#..',
+    ],0,-6,p)
+    for(let i=0;i<3;i++)stamp(g,['...aag#','.gaag#.','bgggb#.','bbbbb..'],7+i*2,1+Math.round((Y+1)*i/3),p)
+    const jaw=Y+4+hit*3
+    joint(g,p.b,12,Y+1,16,jaw,3)
+    if(hit)line(g,p.r,14,Y+3,19,jaw-1,2)
+    stamp(g,['..#w###w##.','.#gaaaaag#.', '#mgggggg#..','#bbbbb##...','.#####.....'],13,jaw-1,p)
+    stamp(g,[
+      '##.....##.............',
+      '#w##...#w##...........',
+      '.#wa###.#wg##.........',
+      '..#waag##gahh##.......',
+      '...#ggghhhhmmmh#......',
+      '##..#hmmahhaahhm#..#..',
+      '#wa#hmm####mhahmh##w#.',
+      '.#aghmb#wa###mmhhhag#.',
+      '..#mmhhb#aag#mhmmmmm#.',
+      '.#bhhmmmb###hmhmm##m#.',
+      '#ahmmmbbmmmgggaaaaag#.',
+      '#gbb#bmmmggaww##aw##..',
+      '##.#bbbbb##.w#..w#....',
+      '....#####...#...#.....',
+    ],5,Y-8,p)
     if(hit)stamp(g,['.....w..','..w.gw.g','.#gwawgg','grrarrr.','..r.r...'],19,Y+2,p)
   }else if(boar||huge){
     const X=huge?9:7,Y=(huge?-10:-7)+wind*3-hit*2
@@ -327,11 +385,11 @@ function quadruped(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side,pack?:Pa
   if(drake)stamp(g,['..w...','.wgw..','#ggag#','.aga..','..a...'],-7,-4,p)
   if(horse||drake||id==='wolfRider'){
     g.translate(-1,-bulk+1)
-    rider(g,id,p,k)
+    rider(g,id,p,k,loan)
   }
 }
 
-function brood(g:Brush,p:Paint,k:Motion){
+function brood(g:Brush,p:Paint,k:Motion,tier:number){
   for(let i=0;i<3;i++){
     const cycle=k.t+i*2
     const jump=(k.move||k.hit)?Math.max(0,Math.sin(cycle))*5:0
@@ -339,11 +397,12 @@ function brood(g:Brush,p:Paint,k:Motion){
     const y=i===1?-14:i===0?-9:-5
     oval(g,'#14204266',x,y+4,6,2)
     stamp(g,['#.......#...','#m#..###h#..','.#h##hmmhm#.','#hmcccllcm#.','#mbdd#wa#a##','.##mm#wwww#.','..#bm####..','.#m##.#b#..','.#h...#h#..'],x-4,y-5-Math.round(jump),p)
+    if(tier)stamp(g,['.###.','#uus#','#std#','.##..'],x-3,y-4-Math.round(jump),p)
     if(k.hit)rect(g,p.r,x+3,y+1-jump,5,1)
   }
 }
 
-function viper(g:Brush,p:Paint,k:Motion){
+function viper(g:Brush,p:Paint,k:Motion,tier:number){
   const {hit,wind,t,dx}=k
   const sway=Math.round(Math.sin(t)*2)
   oval(g,'#16204066',0,0,14,3)
@@ -366,6 +425,7 @@ function viper(g:Brush,p:Paint,k:Motion){
       '#mclcggcda#.','#hmccwcdam#.','#hmccdcam#..','#mmdcamh#...',
       '#bhcamh#....','.bhmah#.....','..bhh#......','..###.......',
     ],3+flare,-6,p)
+    if(tier)stamp(g,['..####.','.#uuus#','#usstd#','#stdd#.','.###...'],7+flare,-6,p)
     g.restore()
   }
   stamp(g,['..#######....','.#hhmmhhm##..','#hhmmhm#mmh#.','#hmm#a#a##hh#','#mmmb###mmmm#','.#bm######m##','..##w#ar#w##.','...#w#rr#w#..','...##mmmm#...','....#####....'],headX-4,headY-6,p)
@@ -490,17 +550,17 @@ function brute(g:Brush,id:Beast,p:Paint,k:Motion,tier:number,s:Side){
   if(tier)barding(g,tier,s,-11,-5)
 }
 
-export function beastArt(g:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth,pack?:PackGear):boolean{
+export function beastArt(g:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth,pack?:PackGear,loan?:Loan):boolean{
   if(!Object.hasOwn(coats,id))return false
   const kind=id as Beast, tier=neutral?0:team?.gear??0
   const p=palette(kind,s,neutral,tier), k=motion(pose,frame)
   if(cloth) { p.c=cloth.main; p.d=cloth.shade; p.l=cloth.highlight }
   if(pack) [p.b,p.m,p.h]=pelts[pack.coat]
   g.save()
-  if(id==='swarm')brood(g,p,k)
-  else if(id==='spitter')viper(g,p,k)
+  if(id==='swarm')brood(g,p,k,tier)
+  else if(id==='spitter')viper(g,p,k,tier)
   else if(id==='mutant'||id==='troll'||id==='titan')brute(g,kind,p,k,tier,s)
-  else quadruped(g,kind,p,k,tier,s,pack)
+  else quadruped(g,kind,p,k,tier,s,pack,loan)
   g.restore()
   if(!neutral && (id==='troll'||id==='titan'||id==='behemoth'||id==='beast')){
     standard(g,s,era,uniform(team),id==='beast'?-16:-22,id==='titan'?-41:id==='troll'?-35:id==='beast'?-25:-33)

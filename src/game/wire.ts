@@ -1,11 +1,12 @@
 import { configureWorld, atlas } from './atlas'
 import { isLineage } from './lineage'
 import { SKILLS } from './skillRules'
+import { validProgress } from './heroGrowth'
+import { maxHealth, maxStamina } from './vitals'
 import {
   FIELD,
   validArmy,
   CAMP_HP,
-  HERO_HP,
   ORDERS,
   SIDES,
   WAVE_PERIOD,
@@ -24,11 +25,14 @@ import { PROTOCOL, validAck } from './delivery'
 import type { Battle } from './battle'
 import { seniority } from './doctrine'
 import { reserved } from './selection'
+import { validReplacements } from './recruitExchange'
+import { validFlag } from './flagDesign'
 import { recordPositions } from './reviewPositions'
 import { ARMY_DURATION, MISSIONS, BASH_STYLES, LEGENDS, DISCOVERIES, WORKS, SHARES, ACTIONS, isProject, KINDS, TYPES, WEAPONS, basic, duration, extraSlots, kindIndex, machine } from './content'
 import { compact,expand } from './dense'
-import { MAX_BUILDINGS, MAX_PACKET, validBasin } from './validate'
-import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, OPENING, type MusterView } from './muster'
+import { MAX_BUILDINGS, MAX_PACKET, validBasin, validSiteYields } from './validate'
+import { MAX_WORLD_FRAME } from './expeditionFrames'
+import { baseLimit, firstLimit, FIRST_LIMIT, GROWTH_SLOTS, OPENING, type MusterView } from './muster'
 import { FULL_RECRUIT, productionCeiling } from './economy'
 import { online } from './map'
 
@@ -148,7 +152,7 @@ export function cleanInput(v: Partial<Input> | null | undefined, soloGrowth = fa
   }
 }
 
-function fighter(h: Fighter) {
+function fighter(h: Fighter, expedition = false) {
   return (
     !!h &&
     Number.isInteger(h.life) && h.life >= 0 && h.life <= ARMY_DURATION * 60 &&
@@ -178,16 +182,19 @@ function fighter(h: Fighter) {
       h.invuln,
       h.chain,
     ].every(Number.isFinite) &&
-    h.growth === undefined && h.hp >= 0 &&
-    h.hp <= HERO_HP && h.parry>=0 && h.parry<=1 &&
+    (expedition ? h.growth !== undefined : h.growth === undefined) && validProgress(h) &&
+    h.hp >= 0 && h.hp <= maxHealth(h) && h.parry>=0 && h.parry<=1 &&
     Math.abs(h.dir) <= Math.PI + 0.001 &&
     h.stamina >= 0 &&
-    h.stamina <= 100 &&
+    h.stamina <= maxStamina(h) &&
     h.back >= 0 &&
     h.x >= 0 &&
     h.x <= FIELD.width &&
     h.y >= 0 &&
     h.y <= FIELD.height &&
+    (h.lastDeath === undefined || (!!h.lastDeath &&
+      Number.isFinite(h.lastDeath.x) && h.lastDeath.x >= 0 && h.lastDeath.x <= FIELD.width &&
+      Number.isFinite(h.lastDeath.y) && h.lastDeath.y >= 0 && h.lastDeath.y <= FIELD.height)) &&
     (h.weapon === undefined || WEAPONS.includes(h.weapon)) &&
     (h.kind === undefined || (KINDS.includes(h.kind) && !TYPES[h.kind].air && h.hp<=TYPES[h.kind].hp && h.back>0 && h.slot>=0 && !h.weapon)) &&
     (h.kind!==undefined || (h.reload===undefined && h.stun===undefined && h.wind===undefined && h.failure===undefined)) &&
@@ -210,14 +217,14 @@ const bytes = (s: Summary) => (s.basin ? 10 : 8)
 // keep the complete bonus range, including during a training outage. No
 // bitmap or previous packet is needed for a reconnect or a skipped frame.
 const issued = (m: MusterView, slot: number) =>
-  slot >= 0 && slot < GROWTH_SLOTS && (slot < m.entered || (slot >= FIRST_LIMIT && m.paid > 0))
+  slot >= 0 && slot < GROWTH_SLOTS && (slot < m.entered || (slot >= firstLimit(m) && m.paid > 0))
 
 function rosterBytes(s: Summary) {
   if (!s.growth) return bytes(s) * 2 * slots(s)
   let count = 0
   for (const t of s.basin!.teams) {
     const m = t.muster!
-    count += m.entered + (m.paid ? GROWTH_SLOTS - FIRST_LIMIT : 0)
+    count += m.entered + (m.paid ? GROWTH_SLOTS - firstLimit(m) : 0)
   }
   return bytes(s) * count
 }
@@ -246,12 +253,12 @@ function reconciled(s: Summary, side: Side) {
 }
 
 function valid(s: Summary) {
-  if (s?.contacts !== undefined) return false
+  if (s?.contacts !== undefined || s?.partner !== undefined) return false
   if (
     !s ||
     s.protocol !== PROTOCOL ||
     !validAck(s.ack, s.tick) ||
-    !validArmy(s.size, s.growth) ||
+    !validArmy(s.size, s.growth) || 'coop' in s ||
     !Number.isSafeInteger(s.round) ||
     !Number.isSafeInteger(s.tick) ||
     s.tick < 0 ||
@@ -349,20 +356,21 @@ function valid(s: Summary) {
 // Never mutate live teams and never consume the effect queue a second time.
 function forSeat(info:Summary, seat:Side):Summary {
   const b=info.basin
-  if(!b)return info
   const enemy=seat===0?1:0
+  let heroes=info.heroes
+  const hidden=heroes[enemy]
+  if(hidden.guide||hidden.failure||hidden.lastDeath){
+    heroes=[...heroes]
+    heroes[enemy]={...hidden,guide:undefined,failure:undefined,lastDeath:undefined}
+  }
+  if(!b)return heroes===info.heroes ? info : {...info,heroes}
   const teams:typeof b.teams=[...b.teams]
   const t=teams[enemy]
   teams[enemy]={...t,policy:undefined,alarmUntil:undefined,returningAt:undefined,returnReady:undefined,explored:undefined,fires:undefined,surveyed:undefined,sightedAt:undefined,candidates:undefined,onlyHelper:undefined,focus:null,editing:-1,note:null,action:null,noteAt:0,commitAt:0,pending:undefined,
-    maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
+    siteYields:undefined,maintenance:{available:false,auto:false,improve:false,paused:false,queue:{}},
     squads:t.squads.map(q=>q?{...q,landingTarget:undefined,landingSerial:undefined}:null)}
-  let heroes=info.heroes
-  const hidden=heroes[enemy]
-  if(hidden.guide||hidden.failure){
-    heroes=[...heroes]
-    heroes[enemy]={...hidden,guide:undefined,failure:undefined}
-  }
-  return {...info, heroes, basin:{...b,teams}}
+  const partner=info.partner?.lastDeath ? {...info.partner,lastDeath:undefined} : info.partner
+  return {...info, heroes, partner, basin:{...b,teams}}
 }
 
 function json(value: unknown) {
@@ -379,10 +387,10 @@ function pairedHeaders(info: Summary, guestAck: Summary['ack']) {
   const prefix='{"protocol":'+protocol+',"ack":'
   const header=',"round":'+round+',"tick":'+tick+',"size":'+size+',"heroes":'
   const tail=','+json(rest).slice(1)
-  const shared=heroes.some(h=>h.guide||h.failure)?undefined:json(heroes)
+  const shared=heroes.some(h=>h.guide||h.failure||h.lastDeath)?undefined:json(heroes)
   if(!basin){
-    const common=header+(shared??json(heroes))+tail
-    return [prefix+json(ack)+common,prefix+json(guestAck)+common]
+    const common=(s:Side)=>header+(shared??json(forSeat(info,s).heroes))+tail
+    return [prefix+json(ack)+common(0),prefix+json(guestAck)+common(1)]
   }
   const {teams: _teams,...map}=basin
   const fields=','+json(map).slice(1)+header
@@ -437,7 +445,7 @@ function units(game: Battle, info: Summary, encoded?: string) {
         view.setUint8(i + 8, kindIndex[u.kind] | (u.trained ? 128 : 0))
         view.setUint8(
           i + 9,
-          u.group |
+          (!side && game.basin?.realms && !game.basin.realms.mine(u) ? 0 : u.group) |
             (u.hp && reserved(game.basin!, u) ? 4 : 0) |
             (seniority(u) << 3) |
             ((u.coveredUntil ?? 0) > game.tick ? 32 : 0) |
@@ -451,9 +459,9 @@ function units(game: Battle, info: Summary, encoded?: string) {
   return { data, start }
 }
 
-export function pack(game: Battle, seat: Side = 0): ArrayBuffer {
-  const info = game.summary()
-  info.ack = game.seats[seat].ack
+export function pack(game: Battle, seat: Side = 0, summary?: Summary): ArrayBuffer {
+  const info = summary ?? game.summary()
+  if (!summary) info.ack = game.seats[seat].ack
   return units(game, forSeat(info, seat)).data
 }
 
@@ -529,21 +537,93 @@ export function unpackSolo(data: ArrayBuffer): Frame {
   return decodeFrame(data, true)
 }
 
-function decodeFrame(data: ArrayBuffer, soloGrowth: boolean): Frame {
+// A living world has no PvP round deadline or fixed starting roster. The
+// negotiated mode, both friendly captains and the generated map are required
+// before changing terrain or using any counts to read the binary roster.
+function validExpedition(s: Summary) {
+  const b = s?.basin
+  const j = b?.journey
+  const towns = b?.frontier?.towns
+  if (!s || s.protocol !== PROTOCOL || s.size !== OPENING || s.growth !== true ||
+      'coop' in s || !Number.isSafeInteger(s.round) || s.round < 1 ||
+      !Number.isSafeInteger(s.tick) || s.tick < 0 || !validAck(s.ack, s.tick) ||
+      ![null, 'draw', 0, 1].includes(s.outcome) ||
+      !s.partner || s.partner.side !== 0 || !fighter(s.partner,true) ||
+      !b || !j?.opening || !Number.isInteger(b.worldSeed) || b.worldSeed! < 0 || b.worldSeed! > 0xffffffff ||
+      !Array.isArray(towns) || !towns.length || towns.length > 64 ||
+      !towns.every((t, id) => t?.id === id && Number.isFinite(t.x) && Number.isFinite(t.y)) ||
+      !Array.isArray(j.pledged) || !Array.isArray(j.hoard?.found) || !j.hoard.worn ||
+      ![j.company,j.partnerCompany].every(a => Array.isArray(a) && a.length<=GROWTH_SLOTS &&
+        a.every(i=>Number.isInteger(i) && i>=0 && i<GROWTH_SLOTS)) ||
+      j.replacements!==undefined&&!validReplacements(j.replacements,j.company!) ||
+      !j.partnerWorn || j.partnerMastery !== s.partner.growth || !Number.isInteger(s.partner.slot) ||
+      s.partner.slot < -1 || s.partner.slot >= GROWTH_SLOTS ||
+      typeof j.founded !== 'boolean' || typeof j.ready !== 'boolean' ||
+      !Array.isArray(b.sites) || b.sites.length !== 10 ||
+      !Array.isArray(b.wilderness) || b.wilderness.length > 50 ||
+      !Array.isArray(b.creatures) || b.creatures.length > 400 ||
+      !Array.isArray(b.buildings) || b.buildings.length > MAX_BUILDINGS ||
+      !Array.isArray(s.fx) || s.fx.length > 96 || !Array.isArray(s.releases) ||
+      ![s.heroes, s.chops, s.camps, s.count, s.reserves, s.wave, s.exposed, b.teams].every(
+        pair => Array.isArray(pair) && pair.length === 2,
+      )) return false
+  if(j.founding?.flag!==undefined&&!validFlag(j.founding.flag))return false
+  const realm = j.realms
+  if (realm !== undefined) {
+    if(realm?.otherFlag!==undefined&&!validFlag(realm.otherFlag))return false
+    const indexes = (a: number[], size: number) => Array.isArray(a) && a.length <= size &&
+      a.every(i => Number.isInteger(i) && i >= 0 && i < size) && new Set(a).size === a.length
+    const validSeat = (id: number) => Number.isInteger(id) && id >= -1 && id < towns.length
+    if (!realm || !['war','peace'].includes(realm.mode) || typeof realm.otherFounded !== 'boolean' ||
+        !validSeat(realm.otherSeat) || !validSeat(j.seat) || !indexes(j.pledged, towns.length) ||
+        !indexes(realm.otherTowns, towns.length) || realm.otherTowns.some(i => j.pledged.includes(i)) ||
+        realm.otherSites!==undefined && !indexes(realm.otherSites, b.sites.length) ||
+        !indexes(realm.otherPosts, b.buildings.length) || !indexes(realm.otherWild, b.wilderness.length) ||
+        !Number.isInteger(realm.limit) || realm.limit < 1 || realm.limit > firstLimit(b.teams[0]?.muster) / 2 ||
+        !Number.isInteger(realm.entered) || realm.entered < 0 || realm.entered > firstLimit(b.teams[0]?.muster) / 2 ||
+        !Number.isSafeInteger(realm.paid) || realm.paid < 0 ||
+        realm.population !== j.company!.length || realm.population > realm.entered) return false
+  }
+  for (const side of SIDES) {
+    const hero = s.heroes[side]
+    const team = b.teams[side]
+    const muster = team?.muster
+    if (!fighter(hero,!side) || hero.side !== side || !Number.isInteger(hero.slot) ||
+        (!side && !validProgress(hero,team)) ||
+        hero.slot < -1 || hero.slot >= GROWTH_SLOTS || !team || !Array.isArray(team.squads) ||
+        !muster || (muster.expanded !== undefined && (muster.expanded !== true || side !== 0 || realm?.mode === 'war')) ||
+        !Number.isInteger(muster.entered) || muster.entered < 0 || muster.entered > firstLimit(muster) ||
+        !Number.isSafeInteger(muster.paid) || muster.paid < 0 || !validSiteYields(b,team,s.size,s.tick)) return false
+  }
+  return true
+}
+
+export function unpackExpedition(data: ArrayBuffer): Frame {
+  if (data.byteLength > MAX_WORLD_FRAME) throw new Error('Bad world size')
+  return decodeFrame(data, true, true)
+}
+
+function decodeFrame(data: ArrayBuffer, soloGrowth: boolean, expedition = false): Frame {
   if (data.byteLength < 3 || (!soloGrowth && data.byteLength >= MAX_PACKET)) throw new Error('Bad frame size')
   const view = new DataView(data)
   const offset=soloGrowth && !view.getUint16(0) ? 6 : 2
   const length = offset===6 ? view.getUint32(2) : view.getUint16(0)
   if (!length || length + offset > data.byteLength) throw new Error('Bad frame size')
-  const s: Summary = expand(JSON.parse(decode.decode(new Uint8Array(data, offset, length))))
+  const raw = decode.decode(new Uint8Array(data, offset, length))
+  // The worker sends game identifiers, never markup or escaped user text.
+  if (expedition && /[<>\\]|"(__proto__|constructor|prototype)"\s*:/.test(raw))
+    throw new Error('Bad world strings')
+  const s: Summary = expand(JSON.parse(raw))
+  if (expedition && !validExpedition(s)) throw new Error('Bad world frame')
   // Rampart validation must use the same seeded geometry on both seats.
-  const seed=s?.basin?.worldSeed, previous=atlas.seed
-  if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff) configureWorld(seed)
+  const seed=s?.basin?.worldSeed, previous=atlas.seed, expanded=atlas.expandedTowns
+  if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
+    configureWorld(seed,soloGrowth && !!s.basin?.journey?.opening)
   // Local orders can change a roster between ticks. The peer schema assumes
   // a settled tick and bounds all timestamps and event IDs to one round.
   const accepted = soloGrowth ? s?.growth === true && !!s.basin : valid(s)
   if (!accepted || data.byteLength !== length + offset + rosterBytes(s)) {
-    if (atlas.seed !== previous) configureWorld(previous)
+    if (atlas.seed !== previous || atlas.expandedTowns !== expanded) configureWorld(previous,expanded)
     throw new Error('Bad frame')
   }
   const armies: Pair<Unit[]> = [[], []]
@@ -563,31 +643,37 @@ function decodeFrame(data: ArrayBuffer, soloGrowth: boolean): Frame {
       if ((group && (duty & 128)) || (duty & 24) === 24 || (group && !s.basin!.teams[side].squads[group - 1]))
         throw new Error('Bad soldier assignment')
       if (!kind) throw new Error('Bad soldier type')
-      armies[side].push({
-        ...(s.basin
-          ? {
-              kind,
-              group,
-              veteran: (duty >> 3) & 3,
-              covered: !!(duty & 32),
-              recovering: !!(duty & 64),
-              guard: !!(duty & 128),
-              busy: !!(duty & 4),
-              trained: !!(job & 128),
-            }
-          : {}),
-        x: view.getUint16(i) / 4,
-        y: view.getUint16(i + 2) / 4,
-        dir: (view.getInt8(i + 4) / 127) * Math.PI,
-        hp: view.getUint8(i + 5),
-        swing: (view.getUint8(i + 6) & 127) / 255,
-        ...(view.getUint8(i + 6) & 128 ? { offline: true } : {}),
-        hurt: (flags & 127) / 255,
-        moving: !!(flags & 128),
-      })
+      const x = view.getUint16(i) / 4, y = view.getUint16(i + 2) / 4
+      const dir = (view.getInt8(i + 4) / 127) * Math.PI, hp = view.getUint8(i + 5)
+      const action = view.getUint8(i + 6), swing = (action & 127) / 255
+      const hurt = (flags & 127) / 255, moving = !!(flags & 128)
+      const unit: Unit = s.basin ? {
+        kind,
+        group,
+        veteran: (duty >> 3) & 3,
+        covered: !!(duty & 32),
+        recovering: !!(duty & 64),
+        guard: !!(duty & 128),
+        busy: !!(duty & 4),
+        trained: !!(job & 128),
+        x, y, dir, hp, swing, hurt, moving,
+      } : { x, y, dir, hp, swing, hurt, moving }
+      if (action & 128) unit.offline = true
+      armies[side].push(unit)
       i += bytes(s)
     }
   }
   if (s.growth && !soloGrowth && !growthRoster(s, armies)) throw new Error('Bad growth roster')
+  // The binary rows cover both human companies. From here on, counters and
+  // roster limits describe only the company controlled on this screen.
+  const journey = s.basin?.journey
+  if (soloGrowth && journey?.realms && s.basin) {
+    const human = s.basin.teams[0]
+    human.cap = journey.realms.limit
+    s.count[0] = journey.realms.population
+    const {entered, paid, population} = journey.realms
+    human.muster = {...human.muster!, entered, paid, losses: entered + paid - population}
+    human.ground = journey.company!.filter(i => !TYPES[armies[0][i].kind!]?.air).length
+  }
   return { ...s, armies, soloGrowth: soloGrowth || undefined }
 }

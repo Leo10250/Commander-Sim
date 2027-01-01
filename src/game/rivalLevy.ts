@@ -67,7 +67,7 @@ export class RivalLevy {
 
   advance() {
     const b = this.b, g = b.game, now = g.tick
-    if (now < this.next || !b.journey?.opening || !b.journey.founded || b.kingsford || g.outcome !== null) return
+    if (!g.camps[1] || now < this.next || !b.journey?.opening || !b.journey.founded || b.kingsford || g.outcome !== null) return
     this.next = now + (b.journey.memory ? 30 * 60 : interval)
     const t = b.teams[1], m = t.muster!
     if (g.exposed[1] || hasAlarm(t, now) || activity(t.evacuation, now) !== 'productive') return

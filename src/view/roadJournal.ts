@@ -38,6 +38,8 @@ import {strideHeading} from './frontierMotion'
 import {npc} from './npcArt'
 import {rushNames} from './goldrushArt'
 import {cargoAnchor,cargoRibbon,hitchLift} from './cargoArt'
+import {townSeat,wagonSeat} from './playerColors'
+import {drapery,kingdomBanner,playerPennant} from './townFlags'
 import {escortCue} from './escort'
 
 // A town keeps its original buildings. Hang the company's colours by
@@ -46,34 +48,45 @@ function heraldry(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:numbe
   const j=f.basin!.journey!, towns=f.basin!.frontier!.towns
   const armsKey=(j.heart?.coronation?.kind??(j.opening?undefined:j.schools[0])) as keyof typeof arms
   const seal=arms[armsKey]
-  if(!seal || !j.pledged.length)return
-  const [silk,trim,motif]=seal
-  for(const i of j.pledged){
-    const town=towns[i], p=screen(town)
-    if(visibility(f,0,town)!==2)continue
+  if(!seal && !j.founding?.flag && !j.realms?.otherFlag)return
+  for(const town of towns){
+    if(town.owner!==0 || visibility(f,0,town)!==2)continue
+    const p=screen(town), i=town.id
     if(p.x < -330*z || p.x>innerWidth+330*z || p.y < -230*z || p.y>innerHeight+230*z)continue
+    const banner=kingdomBanner(j,townSeat(town,j))
+    if(!banner?.design && (!seal || !j.pledged.includes(i)))continue
     g.save()
     g.translate(Math.round(p.x-109*z),Math.round(p.y+87*z))
     g.scale(z*1.52,z*1.52)
     const ink='#141629'
-    g.fillStyle=ink;g.fillRect(-2,-56,5,56);g.fillRect(-13,-51,27,4)
-    g.fillStyle='#f3a84e';g.fillRect(0,-55,2,55);g.fillRect(-12,-50,25,2)
+    g.fillStyle=ink;g.fillRect(-2,-56,5,56)
+    g.fillStyle='#f3a84e';g.fillRect(0,-55,2,55)
     g.fillStyle='#fff4b0';g.fillRect(-1,-55,4,4)
+    if(banner?.design){
+      playerPennant(g,3,-49,banner.dye.seat,32,19,reduced?0:f.tick/60+i,banner.shared,banner.design)
+      g.restore()
+      continue
+    }
+    const [,trim,motif]=seal
+    const cloth=banner && drapery(banner.dye.seat)
+    g.fillStyle=ink;g.fillRect(-13,-51,27,4)
+    g.fillStyle='#f3a84e';g.fillRect(-12,-50,25,2)
     const a=reduced?0:Math.sin(f.tick/15+i)
     for(let x=-9;x<=9;x++){
       const dy=Math.round(a*(x+9)/11)
       g.fillStyle=ink;g.fillRect(x,-48+dy,1,32-Math.abs(x))
-      g.fillStyle=trim;g.fillRect(x,-47+dy,1,30-Math.abs(x))
-      if(Math.abs(x)<8){g.fillStyle=silk;g.fillRect(x,-46+dy,1,26-Math.abs(x))}
+      g.fillStyle=cloth?.dark??trim;g.fillRect(x,-47+dy,1,30-Math.abs(x))
+      if(Math.abs(x)<8){g.fillStyle=cloth?.base??seal[0];g.fillRect(x,-46+dy,1,26-Math.abs(x))}
     }
     for(let y=0;y<7;y++)for(let x=0;x<7;x++)if(motif[y][x]==='#'){
-      g.fillStyle=y<3?'#fffbdb':trim
+      g.fillStyle=cloth ? cloth.dark : y<3?'#fffbdb':trim
       g.fillRect(x*2-7,y*2-43+Math.round(a*(x+1)/6),2,2)
     }
     g.restore()
   }
   const age=f.tick-j.foundedAt
-  if(!j.founded || age>170 || !f.heroes[0].hp)return
+  if(!j.founded || age>170 || !f.heroes[0].hp || !seal || !j.pledged.length)return
+  const silk=seal[0]
   const p=screen(f.heroes[0])
   g.save()
   g.globalAlpha=Math.min(1,(170-age)/35)
@@ -159,23 +172,24 @@ function journal(f:Frame, trail?:string[],story?:string[],post?:string[]){
   if(legion)return legion
   const shelter=towns.find(t=>t.sanctuary && t.owner!==1 && !t.orcs && dist2(t,f.heroes[0])<235**2)
   if(shelter)return [say('Refugee sanctuary','难民医馆'),say('The families heal your army','获救的村民为部队疗伤')]
-  if(q?.stolen && q.mountain!==undefined && !q.crush && !f.heroes[0].horn && f.tick-q.stolen<330)return [say('You stole the war drum','夺取战鼓'),say('R calls Old Mountain · Dodge!','R 召唤巨象 · 快闪避！')]
+  if(q?.stolen && !j.partnerDrum && q.mountain!==undefined && !q.crush && !f.heroes[0].horn && f.tick-q.stolen<330)return [say('You stole the war drum','夺取战鼓'),say('R calls Old Mountain · Dodge!','R 召唤巨象 · 快闪避！')]
   if(q?.spoils && dist2(q.spoils,f.heroes[0])<412**2)return [say('The drums fall silent','鼓声渐息'),say('Run over the drum to steal it','走近夺取战鼓')]
-  if(d.stage==='carried')return [say('Dragon egg','龙蛋')+'  ·  '+Math.floor(d.heat*100)+'%',say('Keep moving · Fire warms it faster','持续奔跑 · 龙焰加速孵化')]
+  if(!d.partnerOwned && d.stage==='carried')return [say('Dragon egg','龙蛋')+'  ·  '+Math.floor(d.heat*100)+'%',say('Keep moving · Fire warms it faster','持续奔跑 · 龙焰加速孵化')]
   if(d.changed && f.tick-d.changed<285){
+    if(d.partnerOwned)return [d.ally?say('Ember','烬翼'):say('Dragon egg','龙蛋'),say('Claimed by the other kingdom','已由另一王国获得')]
     if(d.stage==='hatched')return [say('Ember has hatched','烬翼破壳了'),d.warden?say('R calls Vesper to your side','按 R 召唤维斯帕助战'):say('Travel and fight together','一同旅行、战斗')]
-    if(d.stage==='grown')return [say('Ember takes flight','烬翼展翅'),(j.opening?'F':'Y')+say(' to ride · Hold click for fire',' 骑乘 · 长按喷火')]
+    if(d.stage==='grown')return [say('Ember takes flight','烬翼展翅'),say('F nearby to ride · Hold click for fire','靠近按 F 骑乘 · 长按喷火')]
     if(d.stage==='lost' && !trail)return [say('Your egg was dropped','龙蛋掉落'),say('P   Find the egg','P   找回龙蛋')]
   }
   if(j.discoveries.includes('blades') && r.at && f.tick-r.at<265){
-    if(r.holder==='you')return [say('Crown of Blades','万剑王冠'),say('Tap J to fire · Hold for a fan','轻按 J 发射 · 长按扇形齐射')]
+    if(r.holder==='you' && !j.partnerCrown)return [say('Crown of Blades','万剑王冠'),say('Tap J to fire · Hold for a fan','轻按 J 发射 · 长按扇形齐射')]
     if(r.holder==='rival' && !trail)return [say('Nyx took the Crown','妮克丝夺取了王冠'),say('P   Track the new bearer','P   追踪新主人')]
     if(r.holder==='ground' && (!trail || dist2(f.heroes[0],r)<410**2))return [say('The Crown has fallen','王冠掉落'),
       dist2(f.heroes[0],r)<410**2?say('Run over it to take it','走近拾取王冠'):say('P   Find the Crown','P   寻找王冠')]
   }
   if(!trail && j.discoveredAt && f.tick-j.discoveredAt<180){
     const id=j.discoveries.at(-1)
-    if(id==='army')return [say('Teachers & workshops','教师与工坊'),say('P → A  Compare destinations','P → A  比较目的地')]
+    if(id==='army')return [say('Hybrid troops','混合兵'),say('P → A  View troops and towns','P → A  查看兵种和城镇')]
     if(id==='gods')return [say('The Forgotten Gods','被遗忘的诸神'),say('P → O  Shrines and relics','P → O  神殿与圣物')]
     const name=id==='harvest'?say('The Harvesters','收割者'):id==='walking'?say('Walking Citadel','行走巨城'):id==='unliving'?say('Kingdoms of the Unliving','不死诸国'):id==='dragon'?say('The stolen sun','偷来的太阳'):id==='blades'?say('Crown of Blades','万剑王冠'):say('Drums of the Mountain','巨山战鼓')
     return [name,say('P   New trail in your journal','P   日志中有新线索')]
@@ -209,7 +223,7 @@ function journal(f:Frame, trail?:string[],story?:string[],post?:string[]){
   if(j.envoy)return [j.envoy.arrived?say('The council awaits','议会等候中'):say('An envoy rides out','信使启程'),say('Meet at ','会合于')+townName(towns[j.seat])+say(' · P for directions',' · 按 P 指引')]
   if(!j.opening&&j.pledged.length>=2 && !j.schools.length)return [say('Two towns, one banner','两城同心'),say('P   Find a way to defend them','P   寻找守卫城镇的方法')]
   if(j.seat>=0)return [say('Lord of ','领主 · ')+townName(towns[j.seat]),say('Unite a second town · P','联合第二座城镇 · P')]
-  if(d.stage==='hatched')return [say('Ember','烬翼')+' · '+Math.floor(d.growth*100)+'%',say('Travel and fight to raise your dragon','一同战斗和旅行养育幼龙')]
+  if(!d.partnerOwned && d.stage==='hatched')return [say('Ember','烬翼')+' · '+Math.floor(d.growth*100)+'%',say('Travel and fight to raise your dragon','一同战斗和旅行养育幼龙')]
   if(j.escort && dist2(towns[1],f.heroes[0])<280**2)return [say('A home for the refugees','难民的家园'),say('Win back Redwake · P to track','收复赤帆营 · P 追踪')]
   return [j.followers?j.followers+say(' companions',' 名同伴'):say('Lone adventurer','孤身冒险者'),say('P   Explore the frontier','P   探索边境')]
 }
@@ -232,7 +246,7 @@ export class RoadJournal {
     this.hud.classList.toggle('roaming',!j.founded)
     this.hud.classList.toggle('alone',!j.founded && !j.followers && !(j.opening && f.basin!.frontier?.fellowship?.length))
     this.hud.classList.toggle('oath',j.ready)
-    this.card.hidden=!line
+    this.card.toggleAttribute('hidden', !line)
     if(!line)return
     this.card.classList.toggle('raised',j.founded)
     this.card.classList.toggle('story',line===story)
@@ -252,8 +266,8 @@ export class RoadJournal {
   }
 }
 
-export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,watching:boolean) {
-  if(f.basin?.journey?.opening)firstTown(g,f,screen,z,reduced)
+export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,watching:boolean,visualTick=f.tick) {
+  if(f.basin?.journey?.opening)firstTown(g,f,screen,z,reduced,visualTick)
   const v=f.basin!,j=v.journey!, t=v.frontier!, h=f.heroes[0]
   heraldry(g,f,screen,z,reduced)
   patrolArt(g,f,screen,z,reduced)
@@ -301,7 +315,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
   const contract=j.wealth?.princes.merchants.find(w=>w.contract!==undefined)
   if(contract){
     const cue=escortCue(contract,v.creatures)
-    const at=visibility(f,0,cue.target)===2&&cargoAnchor(cue,screen(cue.target),screen(h),z)
+    const at=visibility(f,0,cue.target)===2&&cargoAnchor(cue,screen(cue.target),screen(h),z,wagonSeat(f,contract)!==undefined)
     if(at){
       g.save()
       g.translate(Math.round(at.x),Math.round(at.y))
@@ -322,6 +336,11 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     const m=v.creatures.find(p=>p.id===bandit&&p.hp)
     if(m&&visibility(f,0,m)===2)name(m,raid!.thief!==undefined?say('Stolen cargo','失窃货物'):say('Plundering!','劫掠中！'),'#ffc664',58)
   }
+  const defense=j.pass?.defense
+  if(defense?.wave===2){
+    const boss=v.creatures.find(m=>m.hp&&m.kind==='chief'&&defense.guards.includes(m.id))
+    if(boss&&visibility(f,0,boss)===2)name(boss,say('The Last Forgemaster','最后的铸造大师'),'#ffe588',84)
+  }
   deadSigns(g,f,screen,z,name)
   if(watching && j.discoveries.includes('drum')){
     for(const m of v.creatures){
@@ -329,46 +348,14 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       if(m.id===t.horde?.drum)name(m,say('War drummer','战鼓手'),'#ffcb8a',43)
     }
   }
-  // A runner can be a screen away before the last spark reaches them.
-  // Keep the exact gains with the hero, independent of the pinned story.
+  // The ticker shows the chest's exact resource gains. Keep the names of
+  // healed and revived companions near the hero without repeating the payout.
   const gift=j.supplies
   if (gift && !watching && f.tick-gift.at>=66 && f.tick-gift.at<214) {
-    const age=f.tick-gift.at-66, p=screen(h)
-    const y=Math.round(p.y-Math.max(74,61*z)-(reduced?10:Math.min(21,age*.62)))
-    const rows=[
-      gift.hp ? [say('HP +','生命 +')+gift.hp,'#8fffc6'] : undefined,
-      gift.horn ? [say('Horn +','号角 +')+gift.horn,'#99eaff'] : undefined,
-      [say('Civilization +','文明 +')+gift.points,'#ffdf76'],
-    ].filter((r):r is string[]=>!!r)
     const aid=[]
     if (gift.healed.length) aid.push(say('Healed ','治愈 ')+gift.healed.join(' · '))
     if (gift.revived.length) aid.push(say('Revived ','救起 ')+gift.revived.join(' · '))
-    g.save()
-    g.globalAlpha=Math.min(1,(148-age)/26)
-    g.font='900 17px Barlow,"Microsoft YaHei",sans-serif'
-    g.lineWidth=4.5;g.lineJoin='round';g.strokeStyle='#111835'
-    const widths=rows.map(([label])=>g.measureText(label).width+15)
-    const span=widths.reduce((a,b)=>a+b,0)
-    const center=Math.round(Math.max(span/2,Math.min(innerWidth-span/2,p.x)))
-    let x=center-span/2
-    for(const [i,[label,color]] of rows.entries()) {
-      const rise=reduced?0:Math.max(0,13-(age-i*6)*.8)
-      if (reduced || age>=i*6) {
-        g.fillStyle=color
-        const cx=Math.round(x+widths[i]/2),cy=Math.round(y+rise)
-        g.strokeText(label,cx,cy)
-        g.fillText(label,cx,cy)
-      }
-      x+=widths[i]
-    }
-    g.font='800 14px Barlow,"Microsoft YaHei",sans-serif'
-    g.fillStyle='#c6fff2'
-    for(const [i,label] of aid.entries()) {
-      g.strokeText(label,center,y-21-i*19)
-      g.fillText(label,center,y-21-i*19)
-    }
-    g.restore()
-    for(let i=0;i<=aid.length;i++) used.push({x:center,y:y-i*20})
+    for(const [i,label] of aid.entries())name(h,label,'#c6fff2',90+i*20,true)
   }
   const memory=j.memory
   if(memory&&z>.56){
@@ -469,13 +456,14 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       name(u,(u.pact===undefined?'':'◆ ')+title,u.pact===undefined?'#ffdf83':'#81ffda',height)
     }
     for(const w of t.wagons)if(w.requested&&w.cargo&&visibility(f,0,w)===2)
-      name(w,goodName(w.cargo)+' → '+townName(t.towns[w.to]),'#ffe88e',64)
+      name(w,goodName(w.cargo)+' → '+townName(t.towns[w.to]),'#ffe88e',wagonSeat(f,w)===undefined?64:84)
     for(const w of j.wealth?.princes.merchants??[]){
       if(w===contract||w.wait||visibility(f,0,w)!==2)continue
       const danger=w.grab||(!w.good&&w.robbed!==undefined&&f.tick-w.robbed<700)
       const title=danger?(w.good?say('Under attack!','商车遇袭！'):say('Stolen cargo!','货物被劫！')):
         w.name+(w.good&&dist2(h,w)<360**2?' · '+goodName(w.good):'')
-      const height=Math.max((w.tier>=2?76:66)+(w.hiring?21:0),hitchLift(w.dir)*(w.tier===3?125:85))
+      const mast=wagonSeat(f,w)===undefined?(w.tier>=2?76:66)+(w.hiring?21:0):84
+      const height=Math.max(mast,hitchLift(w.dir)*(w.tier===3?125:85))
       name(w,title,danger?'#ff9581':'#ffe298',height)
     }
     if(j.heart){

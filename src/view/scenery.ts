@@ -3,6 +3,10 @@ import { greatSeal, spires } from './legendArt'
 import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
+import { playerColor } from './playerColors'
+import type { Side } from '../game/model'
+import { drapery, flagKey } from './townFlags'
+import type { FlagDesign } from '../game/flagDesign'
 import { districtKind, facade, masonry } from './cityKit'
 import { crown } from './siegeArt'
 import { Texture } from 'pixi.js'
@@ -371,12 +375,17 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
   }
 }
 
-export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend) {
+export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend,
+  dye?: ReturnType<typeof playerColor>, shared = false, design?: FlagDesign) {
   // Extra room for the palace wings with the same 77/98 vertical anchor.
   const large = k === 'capital' && (era >= 2 || !!legend)
   const g = large ? canvas(116, 126) : canvas(88, 98)
   g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
+  if (dye && !neutral) {
+    const trim = drapery(dye.seat)
+    g.palette = { [colors[s]]: trim.base, [darks[s]]: trim.dark, [lights[s]]: trim.light }
+  }
   if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='citadel'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
     const small = k==='tower'||k==='fort'||k==='bastion'
     spires(g,legend,s===0?0:1,era,k==='capital',small)
@@ -390,30 +399,32 @@ export function illustration(k: House, s: number, era = 0, style: Family | Path 
   )
   if(legend && !neutral && k==='capital')greatSeal(g,legend,s===0?0:1,era)
   if (!neutral && k !== 'wall' && k !== 'rubble' && k !== 'scaffold' && BUILDINGS.some((v) => v === k))
-    flag(g, s===0 ? 20 : -20, -14, s === 0 ? 0 : 1, 1, 24,era)
+    flag(g, s===0 ? 20 : -20, -14, s === 0 ? 0 : 1, 1, 24,era,dye,shared,design)
   return g.canvas
 }
 const samples=new Map<string,string>()
 // Give each button the exact silhouette it has in the world.
-export function thumbnail(k:House,s:number,era:number,style:Family|Path|null=null){
-  const key=k+'/'+s+'/'+era+'/'+style
+export function thumbnail(k:House,s:number,era:number,style:Family|Path|null=null,seat?:Side|'shared',design?:FlagDesign){
+  const key=k+'/'+s+'/'+era+'/'+style+'/'+seat+flagKey(design)
   let src=samples.get(key)
   if(!src){
-    const image=illustration(k,s,era,style)
+    const owner=seat==='shared'?0:seat
+    const image=illustration(k,s,era,style,undefined,owner===undefined?undefined:playerColor(owner),seat==='shared',design)
     if (k==='tower' && s>=0) {
       const g=image.getContext('2d')!
       const type=districtKind(era,style)
       const family=type==='wood'||type==='stone'?null:type==='alien'?'industry':type
       g.translate(0,-35)
-      crown(g,s===0?0:1,family,era,s===0?-.2:-Math.PI+.2,0,0,true)
+      crown(g,s===0?0:1,family,era,s===0?-.2:-Math.PI+.2,0,0,true,owner)
     }
     src=image.toDataURL()
     samples.set(key,src)
   }
   return `<img draggable="false" alt="" src="${src}">`
 }
-export function artFor(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend) {
-  const tex = Texture.from(illustration(k, s, era, style, legend))
+export function artFor(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend,
+  dye?: ReturnType<typeof playerColor>, shared = false, design?: FlagDesign) {
+  const tex = Texture.from(illustration(k, s, era, style, legend, dye, shared, design))
   tex.source.scaleMode = 'nearest'
   return tex
 }

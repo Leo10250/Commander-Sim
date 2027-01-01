@@ -33,6 +33,7 @@ import { counter, join, say } from './insight'
 import { careName } from './aid'
 import { details } from './legendDetails'
 import { findInfo } from './finds'
+import { siteRate } from './siteYield'
 
 type Pair = readonly [string, string]
 const local = (p: Pair) => p[zh ? 1 : 0]
@@ -191,7 +192,7 @@ const extra: Partial<Record<Kind, Pair>> = {
   tank: ['F on a wreck recovers one captured tank.', '也可到残骸旁按 F，一次性回收坦克。'],
   orc: ['F on survivors recruits one orc.', '也可在幸存者旁按 F，招募一名兽人。'],
   cavalry: ['Or free a prison wagon to retrain a few early troops.', '或首次解救囚车，提前转训少量士兵。'],
-  shield: ['Or seize a workshop to retrain a few early troops.', '或首次占领工坊，提前转训少量士兵。'],
+  shield: ['Or be first to capture a field smithy to retrain early troops.', '或首次占领野外铁匠铺，提前转训少量士兵。'],
   fireDrake: ['V can turn a dragon egg into one drake.', '击败龙后，也可按 V 用龙蛋研究一名火翼龙。'],
   furyAxe: ['V can recruit one after defeating an orc chief.', '击败兽人酋长后，也可按 V 招募一名。'],
   repairDrone: ['V at a newly captured ruin can restore one.', '首次占领遗迹后，也可按 V 复原一架。'],
@@ -350,8 +351,8 @@ function building(k: Exclude<Building, Project>): Entry {
 }
 const land: Record<SiteName | 'camp', Pair> = {
   camp: [
-    'Your army’s home. Destroy the rival camp to win. Solo Expanding army has no time limit.',
-    '军队的家园。摧毁敌方主营获胜。单人扩军模式不限时。',
+    'Defend your camp. The campaign has no time limit and continues after you destroy the AI camp.',
+    '守住自己的主营。战役不限时，攻破敌国主营后可继续玩。',
   ],
   ashwick: [
     'Forward rally, construction and safe return. Gains a second ordinary slot in III.',
@@ -377,10 +378,10 @@ const land: Record<SiteName | 'camp', Pair> = {
       's after gathering.',
     '绕后突袭对岸生产设施。集结后 ' + FERRY_TIME + ' 秒渡河，最多 ' + seats + ' 名士兵。',
   ],
-  mine: ['Adds half a bar to a construction project.', '为一项新建工程增加一半进度。'],
+  mine: ['First capture starts your next new building half done.', '首占后，下一项新建工程从一半进度开始。'],
   smithy: [
-    'Retrains up to six eligible early soldiers as shield guards.',
-    '让最多六名符合条件的基础兵转训为盾兵。',
+    'First capture retrains up to six eligible early troops as shield guards.',
+    '首占可将最多六名符合条件的基础兵转训为盾兵。',
   ],
   shrine: ['First capture reveals a civilization relic and gives a 30s ward.', '首占可发现文明奇珍，并获得 30 秒结界。'],
   wagon: ['The first rescue brings a family home. Up to six free early troops become cavalry, even away from the wagon.', '首占者营救一家人。最多六名空闲基础兵转训为骑兵，可以不在现场。'],
@@ -388,17 +389,18 @@ const land: Record<SiteName | 'camp', Pair> = {
     'First capture reveals a civilization relic. F salvages a ward for your next rush. V can exchange that device for a repair drone.',
     '首占可发现文明奇珍。F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
   ],
-  den: ['Recover a single egg with F. Requires a free major slot.', '按 F 回收一枚龙蛋，需要空闲主力名额。'],
+  den: ['First capture yields one egg. Press F with a free major slot.', '首占掉落一枚龙蛋，主力名额空闲时按 F 回收。'],
 }
 function place(k: SiteName | 'camp'): Entry {
   const ferry = k === 'ferry',
     camp = k === 'camp'
-  const rare = ['wagon', 'ruins', 'den', 'mine', 'smithy', 'shrine'].includes(k)
+  const output = camp ? undefined : siteRate(k)
+  const income = output ? say('Campaign only · ' + output.rate + ' while held.', '战役限定 · 占领后' + output.rate + '。') : ''
   const capture = say('Hold with ground troops for 6s.', '带地面兵守旗 6 秒。')
   return {
     era: null,
-    source: camp ? universal() : rare ? say('One-time site', '一次性据点') : say('Territory', '领地'),
-    effect: local(land[k]),
+    source: camp ? universal() : output ? say('Field site', '野外据点') : say('Territory', '领地'),
+    effect: local(land[k]) + (income ? ' ' + income : ''),
     response: camp
       ? say(
           'Keep ground troops in the ring and protect both outer posts.',
@@ -409,8 +411,8 @@ function place(k: SiteName | 'camp'): Entry {
             'Contest the flag to cancel a crossing or guard the landing.',
             '争夺渡口可中断渡河，或在对岸拦截。',
           )
-        : rare
-          ? say('Clear its guards and claim the first capture.', '清除守卫，抢先占领。')
+        : output
+          ? say('Clear the guards. Contest the flag to pause campaign production.', '清除守卫。战役中，争夺旗帜可暂停产出。')
           : say('Contest the flag with ground troops.', '派地面部队争夺旗点。'),
     obtain: camp
       ? say(

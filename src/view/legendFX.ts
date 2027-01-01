@@ -56,8 +56,8 @@ function relic(g: Brush, f: Frame, side: Side, l: Legacy, scale: number, quiet: 
     g.stroke()
   }
   const radiusColor = dawn ? '#ffbc32' : storm ? '#50ffe4' : frost ? '#c4f6ff' : '#d88fff'
-  ring(r, p.d, 7, 0.72)
-  g.globalAlpha = 0.13 * fade
+  ring(r, p.d, 5, 0.85)
+  g.globalAlpha = 0.04 * fade
   g.fillStyle = p.m
   g.fill()
   ring(r, radiusColor, 3, 0.95)
@@ -214,7 +214,7 @@ function bombard(g: Brush, r: number, t: number, quiet: boolean, scale: number) 
   if (t >= 0) {
     g.beginPath()
     g.arc(0, 0, r * (quiet ? 1 : 1 - (1 - after) ** 4), 0, tau)
-    g.fillStyle = '#ff5a332e'
+    g.fillStyle = '#ff5a330f'
     g.fill()
     g.lineWidth = 10 * (1 - after)
     g.strokeStyle = hot

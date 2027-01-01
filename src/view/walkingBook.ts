@@ -5,11 +5,18 @@ import { say, t } from '../i18n'
 import { townName } from './frontierText'
 import { banner, walkingPortrait } from './walkingRealmArt'
 import { citadelDuty, citadelTitle, song, tradition } from './citadelText'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+
+const partnerOrders=()=>say('Your partner freed the citadel and commands its crew. You can escort it and protect the families aboard.',
+  '队友解放了巨城，负责指挥守军。你可以沿途护卫，保护城上的居民。')
+const rivalOrders=()=>say('The rival player freed the citadel. Only they can board and command it.',
+  '敌对玩家解放了巨城。只有对方可以登城并指挥守军。')
 
 export function walkingTrail(f:Frame){
   const b=f.basin!,v=b.journey!.walking!
   const board=b.journey!.opening?'F':'4'
-  const title=citadelTitle(v)
+  const rival=v.partnerOwned && b.journey!.realms?.mode==='war'
+  const title=citadelTitle(v,rival)
   if(!v.hp)return {title,mark:title,status:say('Fallen','已倒下'),hint:'',
     story:v.escorted?say(`The city fell. ${v.escorted} people found new homes along its road.`,`巨城已经倒下，沿途有 ${v.escorted} 人因它安家。`):
       say('Where the city stood, only its footprints remain.','巨城已倒，只留下深深的脚印。')}
@@ -18,6 +25,7 @@ export function walkingTrail(f:Frame){
       `击碎脚镣，趁巨人跪地时按 ${board} 登城。也可以击碎两道脚镣解放巨城。`),
     hint:v.knee?board+say('  Board while it kneels','  趁巨人跪地登城'):say('Aim at the shackles','瞄准脚镣')}
   // The route is a rendezvous on foot, then follows the actual evacuees.
+  if(rival)return {title,mark:title,story:rivalOrders(),hint:citadelDuty(v,board,true)}
   const near=v.aboard||dist2(v,f.heroes[0])<360**2
   if(v.families?.waiting){
     const q=v.families,t=b.frontier!.towns[q.from]
@@ -26,6 +34,9 @@ export function walkingTrail(f:Frame){
       hint:say('Guard the ramp','保护登城的居民')}
   }
   const town=v.families&&b.frontier!.towns[v.families.to]
+  if(v.partnerOwned)return {title,mark:title,place:v,radius:152,
+    story:town?say(`Escort the citadel to ${townName(town)} with your partner.`,`与队友一起护送巨城前往${townName(town)}。`):partnerOrders(),
+    hint:citadelDuty(v)}
   if(v.roaming){
     const near=dist2(v,f.heroes[0])<=152**2
     const recall=b.journey!.opening?(near?'F':'Tab'):'5'
@@ -66,8 +77,10 @@ export function walkingRecord(page:HTMLElement,f:Frame,index:number,tracked:bool
   const live=v.crew.filter(p=>p.hp>0)
   const voyage=v.families
   const board=j.opening?'F':'4'
+  const rival=v.partnerOwned && j.realms?.mode==='war'
   const controls=!v.hp?'':!v.ally?say(`Break a chain and press <kbd>${board}</kbd> by its feet before it rises. Save both arms for throwing boulders.`,
     `击碎一道脚镣，趁巨人跪地时在脚边按 <kbd>${board}</kbd> 登城。保住双臂，日后就能投掷巨石。`):
+    rival?rivalOrders():v.partnerOwned?partnerOrders():
     `<kbd>${board}</kbd> ${say('Board / leave','登城或下城')}　${j.opening?'·':'<kbd>5</kbd>'} ${say('Rescue / recall','救援或召回')}<br>
       <kbd>WASD</kbd> ${say('Steer','掌舵')}　<kbd>J</kbd> ${v.arms.some(Boolean)?say('Boulder','投石'):say('Quake','震地')}　<kbd>Q</kbd> ${say('Stomp','践踏')}
       ${v.arms.some(Boolean)?say('<br><kbd>K</kbd> Fling a nearby foe. In the woods, swing a tree if no one is in reach.','<br><kbd>K</kbd> 抓起近处的敌人投出。林中无人可抓时，拔树横扫。'):''}`
@@ -82,25 +95,25 @@ export function walkingRecord(page:HTMLElement,f:Frame,index:number,tracked:bool
   page.innerHTML=`<div class="walk-keep">
     <div class="walk-print"></div>
     <div class="walk-condition">
-      <strong>${citadelTitle(v)}</strong>
-      ${v.hp?`<small style="color:${v.ally?'#8efcf6':'#ffac87'}">${citadelDuty(v,board)}</small>`:''}
+      <strong>${citadelTitle(v,rival)}</strong>
+      ${v.hp?`<small style="color:${v.partnerOwned?playerColor(partnerSeat(f)).ink:v.ally?playerColor(localSeat(f)).ink:'#ffac87'}">${citadelDuty(v,board,rival)}</small>`:''}
       ${gauge(say('City','城体'),v.hp,v.max)}
       ${v.arms.map((hp,i)=>gauge(i?say('Right arm','右臂'):say('Left arm','左臂'),hp,armHP)).join('')}
       ${v.ally||!v.hp?'':v.legs.map((hp,i)=>gauge(i?say('Right chain','右脚镣'):say('Left chain','左脚镣'),hp,chainHP)).join('')}
     </div></div>
     <div class="roll walk-log">
-      ${v.hp?`<button id="walk-track"><kbd>${index+1}</kbd> ${tracked?say('Untrack','取消追踪'):say('Track','追踪')}</button>`:''}
+      ${v.hp&&!rival?`<button id="walk-track"><kbd>${index+1}</kbd> ${tracked?say('Untrack','取消追踪'):say('Track','追踪')}</button>`:''}
       ${controls?`<div class="cry">${controls}</div>`:''}
-      ${v.hp&&v.ally?`<p><b>${banner(v.culture)} · R ${song(v.culture)}</b>　${tradition(v.culture,!!j.opening)}</p>`:''}
+      ${v.hp&&v.ally?`<p><b>${banner(v.culture)} · ${v.partnerOwned?'':'R '}${song(v.culture)}</b>　${tradition(v.culture,!!j.opening)}</p>`:''}
       ${v.hp?`<h4>${say('Crew','守军')} · ${live.length} / 7</h4>
         <div class="walk-crew">${v.crew.map(p=>gauge(t(p.kind),p.hp,TYPES[p.kind].hp)).join('')}</div>
-        ${v.ally?`<p>${say('Dock at an allied town to recruit crew. They can change the rooftops and horn power. The blue crest always means the citadel is yours.','停靠友方城镇可补充守军。新守军会改变屋顶和号角能力。蓝色纹章表示巨城始终归你。')}</p>`:''}`:''}
+        ${v.ally&&!rival?`<p>${say('Allied towns supply new crew. They can change the rooftops and horn power. The crest shows who controls the citadel.','友方城镇可补充守军。新守军会改变屋顶和号角能力。纹章颜色表示巨城归属。')}</p>`:''}`:''}
       <h4>${say('Refuges','庇护所')} · ${v.escorted} ${say('rescued','人获救')}</h4>
       ${voyage?`<p>${voyage.load} ${say('aboard','人登城')} · ${townName(towns[voyage.from])} → ${townName(towns[voyage.to])}</p>`:''}
       ${voyage?.waiting?`<p>${say(`Hold the gate for ${voyage.waiting} more people.`,`守住城门，还有 ${voyage.waiting} 人在等候。`)}</p>`:''}
       ${log}
-      <p>${refuges.length?say('Return when the town is safe. The families heal you and repair the giant.','待城镇安全后再来，获救的居民会为你疗伤、修复巨人。'):
-        !v.hp?say('The refuge road ends here.','救援之路止于此。'):say('Stop by a refugee wagon or an allied town under siege. Families climb aboard and build a refuge at their destination.','停靠难民车队或被围困的己方城镇，居民会登城，在目的地建立庇护所。')}</p>
+      <p>${refuges.length?say('When the town is safe, the families heal the captain who freed the citadel and repair the giant.','待城镇安全后，获救的居民会为解放巨城的统帅疗伤、修复巨人。'):
+        !v.hp?say('The refuge road ends here.','救援之路止于此。'):say('Families board near refugee wagons or allied towns under siege and build a refuge at their destination.','靠近难民车队或被围困的己方城镇时，居民会登城，在目的地建立庇护所。')}</p>
     </div>`
   page.querySelector('.walk-print')!.append(walkingPortrait(f.tick,v,!v.ally))
 }

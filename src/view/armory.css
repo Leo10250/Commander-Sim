@@ -54,6 +54,16 @@
 #armory .kit-tabs button[aria-pressed=true] {border-color:#ffdc82;background:#353445;box-shadow:inset 3px 0 #ffbf4d}
 #armory .kit-inventory button[aria-pressed=true] {border-color:#61cabc;background:#123a47}
 #armory .kit-inventory .kit-stats {display:block;color:#ffdf92;font-variant-numeric:tabular-nums;margin:.25em 0}
+#armory .kit-inventory>button>span {flex:1;min-width:0;overflow-wrap:anywhere}
+#armory .kit-layout .kit-comparison {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11em),1fr));
+  gap:3px 14px;margin-top:4px;color:#caddf0
+}
+#armory .kit-layout .kit-comparison>span {display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 5px}
+#armory .kit-comparison strong {white-space:nowrap;color:#fff4dc}
+#armory .kit-comparison .better {color:#82f1cb}
+#armory .kit-comparison .worse {color:#ffaea2}
+#armory .kit-inventory:is([data-slot=weapon],[data-slot=armor]) h3 {flex-wrap:wrap;gap:4px 10px}
 #armory :is(kbd,em) {margin-left:auto;flex:none}
 #armory em {font-size:14px;font-style:normal;color:#ffdc82}
 #armory button[aria-pressed=true] em {color:#7bf9d2}
@@ -99,3 +109,55 @@
 #armory .kit-loan small {flex-basis:100%}
 #armory .kit-loan button {font-size:15px;color:#ffdc86;padding:6px 12px;border-color:#957444}
 #armory .kit-past {color:#83ecf6}
+
+#hud .fighter .hero-badge {position:relative}
+#hud .fighter[data-adventurer] .hero-badge i,
+#app #hud .hero-badge button[hidden],#armory footer[hidden] {display:none!important}
+#app #hud .hero-badge .talent-key {
+  position:absolute;inset:-2px;display:flex;align-items:flex-start;justify-content:flex-end;
+  z-index:1;background:transparent;box-shadow:none;padding:0;border:0;pointer-events:auto;
+  color:#ffe89d;font-size:15px;line-height:1;font-weight:900;cursor:pointer;
+  text-shadow:-2px -1px 1px #091533,1px 2px 1px #091533,0 0 4px #091533
+}
+#app #hud .hero-badge .talent-key:is(:hover,:focus-visible) {outline:2px solid #ffe89d}
+#armory .kit-layout aside {overflow:auto}
+#armory.talent-tree article {padding-bottom:14px}
+#armory.talent-tree h3 {padding-bottom:4px}
+#armory .tree-stats {font-size:15px;color:#b3daff}
+#armory .tree-hint {font-size:14px;color:#d3dfef;line-height:1.3}
+#armory .tree-hint b {color:#ffda85}
+#armory .tree-paths {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;flex:1}
+#armory .tree-paths section {display:grid;grid-template-rows:auto repeat(4,minmax(72px,1fr));gap:9px}
+#armory .tree-paths strong {text-align:center;color:var(--path);font-size:15px;padding-top:4px}
+#armory .tree-paths button {
+  position:relative;flex-direction:column;align-items:center;justify-content:center;
+  padding:5px;gap:4px;text-align:center;font-size:16px;line-height:1.25;white-space:normal;
+  background:#182a41;color:#eef6ff;opacity:1
+}
+#armory .tree-paths small {font-size:13px;color:inherit;font-weight:500;white-space:pre-line}
+#armory .tree-paths button::before {
+  content:'';height:9px;position:absolute;bottom:100%;width:2px;background:currentColor
+}
+#armory .tree-paths button.learnable {border-color:var(--path);background:#2c4056;color:var(--path);cursor:pointer}
+#armory .tree-paths button.learnable:is(:hover,:focus-visible) {outline:2px solid var(--path);background:#324965}
+#armory .tree-paths button.learned {color:var(--path);border-color:transparent;background:#13263c}
+#armory .tree-paths button.locked {color:#a3b4c9;border-color:#2a4159;background:#0e2035}
+#armory .kit-tabs button[data-kit=talents] i {color:#ffda85;font-weight:900}
+@media(max-width:780px) {
+  #armory .tree-paths {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #armory.talent-tree h3 {font-size:16px;gap:5px;flex-wrap:wrap}
+  #armory .tree-paths button {font-size:14px}
+  #armory .tree-paths strong,#armory .tree-paths small {font-size:12px}
+}
+@media(max-width:520px) {
+  #armory .kit-land canvas {object-fit:cover;object-position:50% 80%}
+  #armory .kit-figure img:first-child {max-width:95%}
+  #armory .tree-stats {font-size:13px}
+  #armory .kit-tabs button {display:flex;flex-wrap:wrap}
+  #armory .kit-tabs button i {display:none}
+  #armory .tree-paths {gap:4px}
+  #armory .tree-paths button {padding-inline:1px;overflow-wrap:anywhere}
+  #armory .kit-inventory {padding-inline:5px}
+  #armory header strong {font-size:18px}
+  #armory header button {font-size:13px}
+}

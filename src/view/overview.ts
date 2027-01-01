@@ -1,3 +1,4 @@
+import { captureReadout } from './capture'
 import { SHARES, type Assignment, type Share } from '../game/content'
 import { FERRY_SITE, crossingPlan } from '../game/ferry'
 import { PIERS } from '../game/map'
@@ -14,7 +15,9 @@ import type { FrontierTown } from '../game/frontier'
 import { wildAt, wildName, wildReport } from './wildGuide'
 import { chartFire, lit } from './mapFog'
 import { CampaignMap, chartTown, mapPoints, nearestPoint, targetLabel } from './cartography'
-import { cultureName, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
+import { armyColor } from './mapPlayers'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+import { cultureName, otherTown, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
 import { objective } from './expedition'
 import { raidText } from './disruption'
 import { danger } from './guidance'
@@ -37,8 +40,16 @@ import { missionOutcome, squadComposition, squadState } from './squadHud'
 import './overview.css'
 
 function townReport(f: Frame, s: Side, town: FrontierTown) {
+  if (f.basin?.journey?.realms && visibility(f,s,town)!==2) return {
+    label: join(townRank(town), town.population + say(' residents', ' 人')),
+    benefit: cultureName(town),
+    note: say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息'),
+  }
+  const capture=!s?captureReadout(f,town,true):undefined
   const outpost = f.basin!.wilderness?.[town.wild]
-  const claim = !outpost ? objective(f, s, town.site) :
+  const other = otherTown(town,f.basin?.journey)
+  const claim = other==='war'?say('Clear the defenders · F at the flag','击退守军 · 到旗帜旁按 F'):
+    other==='peace'?say('At peace','和平共处'):!outpost ? objective(f, s, town.site) :
     outpost.claim >= 0 ? (outpost.claim === s ? say('Our claim ', '我方占领 ') : say('Enemy claim ', '敌方占领 ')) + pct(outpost.progress) :
     town.owner === s ? '' : join(
       outpost.guards > 0 && outpost.guards + say(' guards', ' 名守卫'),
@@ -47,8 +58,8 @@ function townReport(f: Frame, s: Side, town: FrontierTown) {
   return {
     label: join(townOwner(town,f.basin?.journey), townRank(town), town.population + say(' residents', ' 人')),
     benefit: join(cultureName(town), townRole(town) + say(' recruits', '增援'), townTrait(town)),
-    note: f.basin?.journey?.founded===false && town.owner===-1 ?
-      say('Win their pledge · F in a secured square','赢得效忠 · 在安全的广场按 F') :
+    note: f.basin?.journey && visibility(f,s,town)!==2 ? say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息') :
+      capture?join(capture.title,capture.note):
       claim || (town.danger ? say('Recruitment paused during battle', '交战时暂停征募') :
       town.recruits + say(' trained here', ' 人已在此受训')),
   }
@@ -74,7 +85,14 @@ export function overviewMarkup() {
     <div class="chart-board">
       <div class="chart-field">
         <canvas tabindex="0" role="application" aria-label="${say('Battle map. Arrows change destination. Enter confirms.', '战场地图。方向键切换目标，回车确认。')}" aria-describedby="destination"></canvas>
-        <div class="chart-key"><strong class="chart-progress"></strong><b class="memory"></b>${say('Last seen', '曾探索')}<b class="mine"></b><span class="chart-friend"></span><b class="theirs"></b><span class="chart-enemy"></span><b class="contested"></b>${say('Contested', '争夺中')}</div>
+        <div class="chart-key">
+          <strong class="chart-progress"></strong>
+          <span><b class="memory"></b>${say('Last seen', '曾探索')}</span>
+          <span><b class="mine"></b><span class="chart-friend"></span></span>
+          <span hidden><b class="partner"></b><span class="chart-partner"></span></span>
+          <span><b class="theirs"></b><span class="chart-enemy"></span></span>
+          <span><b class="contested"></b>${say('Contested', '争夺中')}</span>
+        </div>
       </div>
       <div class="chart-nav">
         ${button('scout', say('Scout', '侦察'), 'R')}
@@ -160,7 +178,7 @@ export class Overview {
   private ticket = 0
   private issuing = false
   private feedback = ''
-  private pointer?: { id: number; at: EventTarget | null; review: MissionPreview }
+  private pointer?: { id: number; at: EventTarget | null; review: MissionPreview; releasedTouch?: boolean }
   constructor(
     private root: HTMLElement,
     private side: Side,
@@ -174,16 +192,24 @@ export class Overview {
           ? { id: e.pointerId, review: this.reviewed, at: (e.target as Element).closest('button,canvas') }
           : undefined
     })
+    this.box.addEventListener('pointerup', (e) => {
+      // WebKit can follow a touch with a compatibility mouse click carrying
+      // a different pointer ID. Only accept it after the original tap ends.
+      const pointer = this.pointer
+      if (pointer && e.isPrimary && e.pointerType === 'touch' && pointer.id === e.pointerId)
+        pointer.releasedTouch = pointer.at === (e.target as Element).closest('button,canvas')
+    })
     this.box.addEventListener('pointercancel', () => (this.pointer = undefined))
     this.box.addEventListener('click', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('button,canvas')
-      if (!this.open || !el || !this.lastFrame || (e.detail > 0 && el !== this.pointer?.at)) return
-      if (
-        e.detail > 0 &&
-        (this.reviewed !== this.pointer?.review || ('pointerId' in e && e.pointerId !== this.pointer?.id))
-      )
-        return
+      const pointer = this.pointer
       this.pointer = undefined
+      if (!this.open || !el || !this.lastFrame) return
+      if (e.detail > 0) {
+        if (!pointer || el !== pointer.at || this.reviewed !== pointer.review) return
+        if ('pointerId' in e && e.pointerId !== pointer.id &&
+            !(pointer.releasedTouch && e.pointerType === 'mouse')) return
+      }
       if (el instanceof HTMLCanvasElement) {
         const point = this.map.locate(e, this.lastFrame)
         const h = this.lastFrame.heroes[this.side]
@@ -221,6 +247,11 @@ export class Overview {
     if (!this.open) return
     const r = this.node('.chart-peek').getBoundingClientRect()
     const field = document.getElementById('field')!
+    if (!r.width || !r.height) {
+      field.style.removeProperty('transform')
+      this.draw()
+      return
+    }
     field.style.transform =
       'translate(' +
       Math.round(r.x + r.width / 2 - innerWidth / 2) +
@@ -233,6 +264,7 @@ export class Overview {
     const f = this.lastFrame
     if (!f?.basin || this.open || f.outcome !== null) return
     this.box.hidden = false
+    this.box.scrollTop = 0
     this.introduced = true
     this.write('world', worldName(zh))
     this.root.classList.add('mapping')
@@ -570,7 +602,7 @@ export class Overview {
     const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)], f.tick)
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
     const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
-    const town = chartTown(v, p.goal.site, find)
+    const town = seen ? chartTown(v, p.goal.site, find) : undefined
     const report = town ? townReport(f, s, town) : find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
       label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
       benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
@@ -629,10 +661,19 @@ export class Overview {
         say('Intercept the raiders before they arrive', '在敌军抵达前拦截'),
     )
     this.write('warning', join(alert, eventAdvice(f, s, c.at)))
-    this.write('friend', say('Us ', '我方 ') + f.count[s])
+    this.write('friend', f.partner ? (localSeat(f)+1)+'P · '+say('You ', '你 ')+(v.journey?.company?.length ?? 0) :
+      say('Us ', '我方 ') + f.count[s])
+    this.node('.chart-partner').parentElement!.hidden = !f.partner
+    this.node('.chart-key').classList.toggle('duo', !!f.partner)
+    if (f.partner) {
+      const atWar = v.journey?.realms?.mode === 'war'
+      this.write('partner', (partnerSeat(f)+1)+'P · '+(atWar ? say('× Rival','× 敌对') :
+        v.journey?.realms ? say('Peace','和平') : say('Ally','队友')))
+      this.node('.chart-key .partner').style.backgroundColor = playerColor(partnerSeat(f)).base
+    }
     this.write('enemy', say('In sight ', '视野内敌军 ') + f.armies[foe(s)].filter(u=>u.hp && visibility(f,s,u)===2).length)
-    this.node('.chart-friend').previousElementSibling!.setAttribute('data-side', String(s))
-    this.node('.chart-enemy').previousElementSibling!.setAttribute('data-side', String(foe(s)))
+    this.node('.chart-key .mine').style.backgroundColor = armyColor(f,s)
+    this.node('.chart-key .theirs').style.backgroundColor = armyColor(f,foe(s))
     this.write('fighter span', fighterText(f, s))
     this.write(
       'fighter b',

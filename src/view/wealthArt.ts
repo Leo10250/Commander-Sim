@@ -16,6 +16,7 @@ import {rushGround,rushPaint,rushHint} from './goldrushArt'
 import {richesPaint,richesHint} from './richesArt'
 import {princesPaint,princesHint} from './princesArt'
 import {goodName,goodColor} from './wealthNames'
+import {wagonSeat} from './playerColors'
 
 const ink='#201831',night='#252952',sun='#ffbd37',snow='#fffdd9',sky='#67faff',aqua='#138ddb',coral='#ff6c51'
 const {sin,cos,PI}=Math
@@ -39,7 +40,7 @@ export function wealthHint(f:Frame):string[]|undefined{
       key+(south?say('   Spend arrows to freeze river ↓','   消耗冰箭冻结下游 ↓'):say('   Spend arrows to freeze river ↑','   消耗冰箭冻结上游 ↑'))]
   }
   const blue=wagons.find(w=>w.blue&&dist2(h,w)<535**2)
-  if(blue&&blue.load)return [townName(towns[blue.to])+' · '+goodName('quiver'),say('Guard the blue wagon','守护蓝色马车')]
+  if(blue&&blue.load)return [townName(towns[blue.to])+' · '+goodName('quiver'),say('Guard the quiver wagon','守护运箭的马车')]
   if(q.convoy?.stolen&&(blue||dist2(h,q.convoy)<580**2))return [say('Winterglass stolen','冰箭被劫'),say('Hunt the thief · P → W','追上劫匪 · P → W')]
   const lamp=c.event
   if(lamp&&f.tick-lamp.at<165&&(lamp.kind==='failed'||lamp.kind==='return'))
@@ -141,36 +142,58 @@ function apprentice(g:Brush,t:Vec,time:number,learned:boolean){
 }
 export class WealthGround extends Sprite {
   private paper?:Brush
+  private painted?:{ox:number;oy:number;scale:number;tick:number;quiet:boolean;round:number}
   update(f:Frame,ox:number,oy:number,z:number,width:number,height:number,time:number,quiet:boolean){
     const v=f.basin?.journey?.wealth
     this.visible=!!v
-    if(!v)return
+    if(!v){
+      this.painted=undefined
+      return
+    }
     // Draw people at the same resolution as the army. Shrinking this layer
     // to 1280px erased faces and narrow legs on wider screens.
-    const w=Math.ceil(width),h=Math.ceil(height)
+    // A guest gets about 15 new views per second. Between them, slide the
+    // existing ground art with the camera. The extra border covers a pan.
+    const pad=f.partner?32:0
+    const w=Math.ceil(width)+pad*2,h=Math.ceil(height)+pad*2
     if(!this.paper||this.paper.canvas.width!==w||this.paper.canvas.height!==h){
       if(this.paper)this.texture.destroy(true)
+      this.painted=undefined
       this.paper=canvas(w,h)
       this.texture=Texture.from(this.paper.canvas)
       this.texture.source.scaleMode='nearest'
+    }
+    const old=this.painted
+    if(pad && old && old.tick===f.tick && old.round===f.round && old.quiet===quiet &&
+        old.scale===z && Math.abs(ox-old.ox)<=pad && Math.abs(oy-old.oy)<=pad){
+      this.position.set(ox-old.ox-pad,oy-old.oy-pad)
+      return
+    }
+    this.painted=pad?{ox,oy,scale:z,tick:f.tick,quiet,round:f.round}:undefined
+    this.position.set(-pad,-pad)
+    ox+=pad
+    oy+=pad
+    const onScreen=(p:Vec)=>{
+      const x=ox+p.x*z,y=oy+p.y*TILT*z, margin=220*z
+      return x>=-margin && x<=w+margin && y>=-margin && y<=h+margin
     }
     const g=this.paper,t=quiet?0:time,towns=f.basin!.frontier!.towns
     g.clearRect(0,0,w,h)
     g.save()
     g.setTransform(z,0,0,z,ox,oy)
     if(f.basin!.journey!.history)chronicleGround(g,f,time,quiet)
-    if(f.basin!.journey!.heart)heartGround(g,f,time,quiet)
+    if(f.basin!.journey!.heart)heartGround(g,f,time,quiet,onScreen)
     const q=v.frost.ice
     if(q)ice(g,q.y,f.tick-q.at,quiet,q.until-f.tick)
     richesPaint(g,f,time,quiet)
     rushGround(g,f,time,quiet)
-    princesPaint(g,f,time,quiet)
+    princesPaint(g,f,time,quiet,onScreen)
     for(const a of v.stores){
       const town=towns[a.town]
-      if((town.culture==='orchard'||a.teacher!==undefined)&&visibility(f,0,town))apprentice(g,town,t,a.teacher!==undefined)
+      if((town.culture==='orchard'||a.teacher!==undefined)&&onScreen(town)&&visibility(f,0,town))apprentice(g,town,t,a.teacher!==undefined)
     }
     const c=v.crown
-    if(c.gate&&visibility(f,0,towns[c.gate.town])){
+    if(c.gate&&onScreen(tower(towns[c.gate.town]))&&visibility(f,0,towns[c.gate.town])){
       const a=towns[c.gate.town],p=tower(a)
       const lit=c.gate.lit,age=lit===undefined?0:f.tick-lit
       if(lit!==undefined&&!quiet&&age<64){
@@ -184,7 +207,7 @@ export class WealthGround extends Sprite {
       }else spire(g,p.x,p.y,lit!==undefined&&a.owner===0,t)
     }
     for(const rider of [c.patrol,c.expedition]){
-      if(!rider||visibility(f,0,rider)!==2)continue
+      if(!rider||!onScreen(rider)||visibility(f,0,rider)!==2)continue
       const patrol=rider===c.patrol
       const moving=strideHeading(rider)!==undefined
       const aim=rider.shot&&f.tick-rider.shot.at<18?rider.shot:undefined
@@ -294,6 +317,7 @@ export function wealthPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     const thief=b.journey!.road?.watch?.thief
     const at=w.load?wagonPosition(w,towns[w.to],f.tick):w.blue?b.creatures.find(m=>m.id===thief&&m.hp):undefined
     if(!at||visibility(f,0,at)!==2)continue
+    const owner=w.load?wagonSeat(f,w):undefined
     const x=at.x,y=at.y*TILT-(w.blue?48:36),color=w.load?goodColor(w.cargo):coral
     if(w.blue){
       if(w.load){
@@ -309,10 +333,16 @@ export function wealthPaint(g:Brush,f:Frame,time:number,quiet:boolean){
         ],-10,-9,{a:sky,w:snow,k:ink,y:sun,b:'#1256bd'})
         g.restore()
       }
-      g.save();g.translate(Math.round(x),Math.round(y+sin(t*.09)*4));g.scale(2,2)
+      g.save();g.translate(Math.round(x),Math.round(y+sin(t*.09)*4-(owner===undefined?0:14)));g.scale(2,2)
       stamp(g,['......w......','..w..waw..w..','.waw.waw.waw.','..a...a...a..','..w..kwk..w..','..kw.kwk.wk..','...wk.w.kw...','...kyyyyyk...','...kbbaabk...','....kbabk....','....kyyyk....','.....kkk.....'],-6,-12,{a:color,w:snow,k:ink,y:sun,b:aqua})
       for(let i=0;i<4;i++)star(g,cos(i*2+t*.04)*13,-((t*.31+i*6)%23),2,color)
       g.restore()
+    }else if(owner!==undefined){
+      // Put the identifying cargo on the bed, below the owner's stripes.
+      const face=cos(w.dir),endOn=Math.abs(face)<.52
+      const cx=x+(endOn?-7:face<0?10:-10),cy=at.y*TILT-26,r=endOn?7:10
+      rect(g,ink,cx-r,cy-5,r*2+1,13);rect(g,color,cx-r+2,cy-3,r*2-3,9)
+      rect(g,night,cx-4,cy-3,2,9);rect(g,night,cx+4,cy-3,2,9);rect(g,snow,cx-2,cy-1,4,4)
     }else{
       rect(g,ink,x-10,y-5,21,13);rect(g,color,x-8,y-3,17,9)
       rect(g,night,x-4,y-3,2,9);rect(g,night,x+4,y-3,2,9);rect(g,snow,x-2,y-1,4,4)

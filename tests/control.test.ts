@@ -15,10 +15,12 @@ import {
   type Release,
 } from '../src/game/model'
 import { PROTOCOL, legalPayload, type Packet } from '../src/game/delivery'
+import { RANKS } from '../src/game/skillRules'
 import { cleanInput, pack, packSeats, unpack } from '../src/game/wire'
 import { bodyAction, controlledSpeed, ramPower } from '../src/game/weapons'
 
-const start = { x: 1200, y: 930 }
+// Open ground on seed 377 keeps the movement checks free of trail and woodland modifiers.
+const start = { x: 1100, y: 930 }
 const place = (d: number, above = 0) => ({ x: start.x + d, y: start.y - above })
 
 function takeover(kind: Kind, wait = 0, stun = 0) {
@@ -29,12 +31,13 @@ function takeover(kind: Kind, wait = 0, stun = 0) {
   game.army.command(rival, 'hold', 0)
   const u = left[0]
   b.train(u, kind)
-  Object.assign(u, start, { wait, merit: 3, stun })
+  // Takeover inherits the soldier's bearing. The test lane runs east regardless of the home bank.
+  Object.assign(u, start, { dir: 0, wait, merit: 3, stun })
   b.train(left[2], 'scout')
   Object.assign(left[2], place(-6), { stun: 9 })
   Object.assign(hero, place(-6))
   Object.assign(rival, place(380))
-  Object.assign(blue, { mastery: 3, renown: 38, horn: 100 })
+  Object.assign(blue, { mastery: 3, renown: RANKS[2], horn: 100 })
   game.hitHero(hero, rival, 9000, 0, 'heavy')
   tick()
   assert.equal(hero.back, RETURN_TIME)
@@ -91,7 +94,7 @@ test('all ground soldiers use their real primary action with a live slot and no 
       assert.equal(e.serial, u.serial)
       assert.equal(e.kind, kind)
       assert.equal(e.tick, game.tick)
-      assert.equal(blue.renown, 38)
+      assert.equal(blue.renown, RANKS[2])
       assert.equal(e.x, hero.x)
       assert.equal(e.y, hero.y)
       assert.equal(hero.reload, u.wait)
@@ -322,7 +325,6 @@ test('aim validation and same-tick mouse up keep one clamped world click, with n
     const forged = { ...request, ...extra }
     assert(!legalPayload(forged, cleanInput(forged), 0))
   }
-  assert.equal(PROTOCOL, 29)
   const deliver = (cmd: Input, sample: number) => {
     const packet: Packet = { cmd, round: 1, life: hero.life, tick: game.tick, sample, id: 0 }
     return game.receive(0, packet, cleanInput(cmd))
@@ -337,6 +339,7 @@ test('aim validation and same-tick mouse up keep one clamped world click, with n
   assert.equal(game.releases.length, 1)
   assert(!deliver(request, 1))
   const frames = packSeats(game).map(unpack)
+  assert.deepEqual(frames.map((frame) => frame.protocol), [PROTOCOL, PROTOCOL])
   assert.deepEqual(frames[0].releases, frames[1].releases)
   assert.deepEqual(frames[1].basin!.zones, frames[0].basin!.zones)
   tick(RELEASE_TICKS)
@@ -420,7 +423,7 @@ test('no free major strikes on cancel, dodge, guard, handback or repeated death.
     assert.equal(game.releases[0].variant, 'impact')
     assert.equal(game.releases[0].serial, initial)
     assert.equal(game.releases[0].slot, action.slot)
-    assert.equal(blue.renown, 38)
+    assert.equal(blue.renown, RANKS[2])
     assert.equal(hero.kills, 0)
     if (mode === 'new') assert.equal(u.merit, 0)
     if (mode === 'dead' || mode === 'new') assert.equal(hero.reload, 0)
@@ -981,7 +984,9 @@ test('a controlled machine can guard or evade a disable. An immobilized pike can
   const lane = () => f.b.fight.stopLine(place(100), place(-60), 1)
   assert(Math.abs(lane().x - place(-60).x) < 0.01)
   f.tick(121)
-  assert(lane().x > start.x)
+  assert(lane().x > start.x, 'A recovered pike should stop a frontal charge')
+  f.hero.dir = Math.PI
+  assert(Math.abs(lane().x - place(-60).x) < 0.01, 'A pike cannot brace against a charge from behind')
 })
 
 test('no extra snapshot of a cancelled area on the exact publication tick of the handback', () => {

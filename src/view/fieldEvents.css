@@ -1,0 +1,14 @@
+#road-modal .road-event {
+  display:grid;gap:.46em;min-width:0;padding:.7em;
+  background:#0d2035;border:1px solid #477287;border-left:3px solid #82d7cb
+}
+#road-modal .road-event>strong {font-size:1.1em;color:#9af0df}
+#road-modal .road-event>p {font-size:.98em;line-height:1.4;margin:0 0 .18em}
+#road-modal .road-event .road-context {overflow-wrap:anywhere;scroll-margin-bottom:4.5em}
+#field-orders #road-modal .road-event [data-option] {min-width:0;text-align:left;scroll-margin-bottom:4.5em}
+#field-orders #road-modal .road-event [data-option] span {white-space:normal;overflow-wrap:anywhere}
+#field-orders #road-modal [data-road=confirm]:disabled {background:#284159;border-color:#496b82;color:#c6d6e6;cursor:default}
+@media(max-height:620px),(max-width:540px){
+  #road-modal .road-event {padding:.45em;gap:.35em}
+  #field-orders #road-modal .road-event [data-option] {padding:.45em .55em;font-size:1em;gap:.4em}
+}

@@ -1,11 +1,12 @@
 import type { Basin } from './basin'
+import { enemyKingdom, rivalInRange } from './kingdomCombat'
 import type { Infantry } from './army'
 import { legion } from './stand'
 import { TYPES, type Kind } from './content'
 import type { FrontierTown } from './frontier'
 import { dist2, foe, type Side } from './model'
 import { healHero } from './vitals'
-import { baseLimit, paidSlot } from './muster'
+import { rosterLimit, paidSlot } from './muster'
 import { wildPlaces, wildRecruits } from './wilderness'
 import { receivingSquad } from './workshop'
 
@@ -17,13 +18,15 @@ export const specialty = {
 // vacancies as a home wave. A replacement needs a recovered slot and stock.
 export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) {
   const { army, heroes, tick } = b.game, h = heroes[s], t = b.teams[s]
-  const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = baseLimit(t.era)
-  if (army.count(h) >= cap) return
+  const realms = !s ? b.realms : undefined
+  if (realms && !realms.held(town)) return
+  const roster = b.units(s), m = t.muster!, cap = b.fieldLimit(s), base = rosterLimit(t.era, m)
+  if (!realms && army.count(h) >= cap) return
   const first = m.entered < base
   const u = first ? roster[m.entered] : army.reserves[s] > 0 && roster.find(v =>
-    !v.hp && v.slot !== h.slot && (!batch || !b.companion(v)) && paidSlot(v.slot, m.entered, cap - base) &&
+    !v.hp && v.slot !== h.slot && (!batch || !b.companion(v)) && paidSlot(v.slot, m.entered, cap - base, m) &&
     v.vacantUntil !== undefined && v.vacantUntil <= tick)
-  if (!u) return
+  if (!realms && !u) return
   for (let i = 0; i < (batch ? 48 : 16); i++) {
     const a = (i + town.recruits) * 2.4
     const radius = 82 + Math.floor(i / 16) * 34
@@ -31,6 +34,8 @@ export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) 
     // The search grid won't contain the rest of this class until the next tick.
     if (batch ? roster.some(v => v.hp && dist2(v,p) < 18 ** 2) : army.closest(s,p,18)) continue
     if ((h.hp && dist2(h, p) < 18 ** 2) || !b.supply.clear(s, p)) continue
+    if (realms) return realms.recruit(p, 'shield')
+    if (!u) return
     if (first) {
       m.entered++
       m.staged = Math.min(m.staged, base - m.entered)
@@ -40,6 +45,7 @@ export function volunteer(b: Basin, town: FrontierTown, s: Side, batch = false) 
       m.paid++
       b.arrive(u, 0, p)
     }
+    if (!s && b.game.partner) u.captain = b.game.claimant(town)
     return u
   }
 }
@@ -50,6 +56,7 @@ export function joinCompany(b: Basin, town: FrontierTown, u: Infantry) {
   const squads = b.teams[u.side].squads
   const group = receivingSquad(town, squads)
   if (!group) return
+  if (!u.side && b.game.partner && !b.realms && b.units(0).some(v=>v.group===group && v.captain!==u.captain)) return
   const q = squads[group - 1]!
   u.group = group
   q.start++
@@ -107,18 +114,22 @@ function recruit(b: Basin, town: FrontierTown, s: Side) {
 // even after the last company moves on. Siege warnings are real, dodgeable
 // attacks and use the same damage resolution as the troops and towers.
 function defend(b: Basin, town: FrontierTown, s: Side) {
-  const { heroes, army } = b.game, rank = town.rank
+  const { fighters, army } = b.game, rank = town.rank
   if (town.culture === 'orchard') {
-    const h = heroes[s]
-    if (h.hp && !h.back && dist2(h, town) < 270 ** 2) healHero(h, 24 + rank * 8)
+    const rival = enemyKingdom(b, town)
+    for (const h of fighters) if (h.side === s && h.hp && !h.back &&
+        b.game.ownerOf(h) !== rival && dist2(h, town) < 270 ** 2)
+      healHero(h, 24 + rank * 8)
     army.nearby(town, 270, u => {
+      if (rival !== undefined && u.captain === rival) return
       u.hp = Math.min(TYPES[u.kind].hp, u.hp + 8 + rank * 2)
     }, s)
     return
   }
-  const e = foe(s), enemy = heroes[e], reach = 255 + 24 * rank
-  const mark = enemy.hp && dist2(enemy, town) < reach ** 2 ? enemy :
+  const e = foe(s), enemy = b.game.nearestHero(e, town), reach = 255 + 24 * rank
+  const threat = enemy.hp && dist2(enemy, town) < reach ** 2 ? enemy :
     army.closest(e, town, reach) ?? b.creatures.find(m => m.hp && dist2(m, town) < reach ** 2)
+  const mark = rivalInRange(b, town, reach, threat)
   if (!mark) return
   if (town.culture === 'orc') b.fight.warn('slam', s, town, mark, 105, .96, 58 + rank * 8)
   else if (town.culture === 'raider') b.fight.warn('volley', s, town, mark, 80, .63, 36 + rank * 6)
@@ -131,6 +142,7 @@ export function advanceRule(b: Basin, towns: FrontierTown[]) {
   for (const town of towns) {
     if (town.owner === -1 || town.population <= 0) continue
     if (tick % 180 === 0) defend(b, town, town.owner)
+    if (b.realms && town.owner===0) continue // each town trains for its own captain
     const opening = town.owner === 0 && b.journey?.opening
     // The first volunteer keeps the pledge personal. Once crowned, TownDrill
     // issues the local classes, including the remaining stockade recruits.

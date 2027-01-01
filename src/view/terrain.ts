@@ -3,7 +3,11 @@ import { atlas } from '../game/atlas'
 import { palette } from './regions'
 import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
-import { canvas, colors, darks, lights, oval, random, rect, type Brush } from './art'
+import { canvas, colors, darks, lights, oval, random, rect, type Brush, type FillBrush } from './art'
+import { paintGround } from './terrainPixels'
+import type { playerColor } from './playerColors'
+import type { FlagDesign } from '../game/flagDesign'
+import { playerPennant } from './townFlags'
 
 // Include scenery underneath the HUD at the furthest zoom. Play bounds
 // and navigation remain the same. The smaller duel keeps its original pad.
@@ -47,7 +51,7 @@ function tree(g: Brush, x: number, y: number, r: () => number) {
   }
 }
 
-function rock(g: Brush, x: number, y: number, r: () => number) {
+function rock(g: FillBrush, x: number, y: number, r: () => number) {
   const d = 3 + Math.floor(r() * 4)
   oval(g, '#3b572c77', x - 2, y, d + 1, d / 2)
   oval(g, '#545f54', x, y - 1, d, d * 0.67)
@@ -55,11 +59,16 @@ function rock(g: Brush, x: number, y: number, r: () => number) {
   rect(g, '#c5cba3', x, y - d + 1, d - 1, 2)
 }
 
-export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36, era = 2) {
+export function flag(g: Brush, x: number, y: number, side: Side, t: number, height = 36, era = 2,
+  dye?: ReturnType<typeof playerColor>, shared = false, design?: FlagDesign) {
   const dir = side ? -1 : 1
   rect(g, '#332b25', x - 1, y - height, 3, height)
   rect(g, '#d6a856', x, y - height, 1, height)
   rect(g, '#ffc454', x - 1, y - height - 2, 3, 4)
+  if (dye) {
+    playerPennant(g, x + 2, y - height + 3, dye.seat, 21, 13, t, shared, design)
+    return
+  }
   for (let i = 1; i <= 19; i++) {
     const yy = y - height + 3 + Math.round(Math.sin(i / 4 - t * 4) * 1.5)
     const tail = i < 14 ? 0 : 1 + (i - 14) / 2
@@ -119,20 +128,10 @@ export function pavilion(g: Brush, s: Side) {
   }
 }
 
-// The overview samples the same painted ground that backs the battlefield.
-// Sharing the texture source avoids a second large terrain at map open.
-let basinSurface: HTMLCanvasElement | undefined
-let paintedSeed = -1, paintedRoads=false
-export function terrain(duel: boolean) {
-  if (!duel && paintedSeed === atlas.seed && paintedRoads===hasLandscape() && basinSurface) return basinSurface
-  const colors = duel ? green : ground[atlas.biome]
+function groundDetails(g: FillBrush, duel: boolean, colors: string[]) {
   const r = random(duel ? 837 : atlas.seed ^ 0xbee701)
   const k = LAND_SCALE
   const pad=apron(duel)
-  const width = (FIELD.width + 2 * pad.x) / k,
-    height = (FIELD.height * TILT + 2 * pad.y) / k
-  const g = canvas(width, height)
-  rect(g, colors[0], 0, 0, width + 2, height + 2)
   const left = (x: number) => Math.round((x + pad.x) / k)
   const top = (y: number) => Math.round((y * TILT + pad.y) / k)
   const b = bounds(duel)
@@ -224,6 +223,25 @@ export function terrain(duel: boolean) {
       }
     }
   }
+  return { r, x0, x1, y0, y1, w, h, mx }
+}
+
+// The overview samples the same painted ground that backs the battlefield.
+// Sharing the texture source avoids a second large terrain at map open.
+let basinSurface: HTMLCanvasElement | undefined
+let paintedSeed = -1, paintedRoads=false
+export function terrain(duel: boolean) {
+  if (!duel && paintedSeed === atlas.seed && paintedRoads===hasLandscape() && basinSurface) return basinSurface
+  const colors = duel ? green : ground[atlas.biome]
+  const pad = apron(duel)
+  const width = (FIELD.width + 2 * pad.x) / LAND_SCALE,
+    height = (FIELD.height * TILT + 2 * pad.y) / LAND_SCALE
+  const g = canvas(width, height)
+  // A duel paints only a tiny central ring. Skip the full map buffer.
+  if (duel) rect(g, colors[0], 0, 0, width + 2, height + 2)
+  const { r, x0, x1, y0, y1, w, h, mx } = duel
+    ? groundDetails(g, duel, colors)
+    : paintGround(g, colors[0], brush => groundDetails(brush, duel, colors))
   // The treeline and fence sit outside the playable area. Nothing can hide a
   // fighter or silently catch a dash in the middle of the field.
   // A full field can have 6,000 boundary trees. Stamp seeded silhouettes

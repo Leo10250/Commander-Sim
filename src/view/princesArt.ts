@@ -1,7 +1,9 @@
 import {wheelTravel} from './frontierMotion'
 import {crossingWidth} from '../game/atlas'
-import {dist2,TILT,type Frame,type Vec} from '../game/model'
+import {dist2,TILT,type Frame,type Side,type Vec} from '../game/model'
 import type { Culture } from '../game/frontier'
+import type { FlagDesign } from '../game/flagDesign'
+import type {RaidView} from '../game/highwayRules'
 import {harborName,patron,port,type Harbor,type Merchant} from '../game/princes'
 import {visibility} from '../game/vision'
 import {say} from '../i18n'
@@ -13,7 +15,12 @@ import {townName} from './frontierText'
 import {itemName} from './treasureText'
 import {goodName,goodColor} from './wealthNames'
 import {offerFlag} from './cargoArt'
+import {guildCanopy,guildFlag,strongbox} from './caravanArt'
+import {foreignCaravan,raidTarget} from './caravanStatus'
+import {kingdomFlag,playerColor,wagonSeat} from './playerColors'
+import {wagonCloth} from './playerWagon'
 import {escortCue} from './escort'
+import {messengerBadge,raidPennant} from './raidArt'
 
 const ink='#231836',gold='#ffba39',light='#fff498',bronze='#b2522d',ivory='#fff6dc',ruby='#c92548'
 const jade='#039480',night='#253255',ice='#72fff9',wood='#713645',rose='#f87586'
@@ -24,9 +31,34 @@ const {sin,cos,PI}=Math
 const cityTitle=(p:Harbor)=>say(harborName[p.rank],['','浮码头','花灯埠','金穹商都','万旗之城'][p.rank])
 const rankName=(w:Merchant)=>[say('Peddler','行商'),say('Trader','商人'),say('Magnate','巨商'),say('Prince','商王')][w.tier]
 
+function messenger(f:Frame,r:RaidView){
+  if(r.witness===undefined||r.spotted)return
+  return f.basin!.creatures.find(m=>m.id===r.witness&&m.hp>0&&visibility(f,0,m)===2)
+}
+
+function guardCount(f:Frame,r:RaidView){
+  if(!r.guards.length)return 0
+  let count=0
+  for(const m of f.basin!.creatures)
+    if(m.hp>0&&r.guards.includes(m.id)&&visibility(f,0,m)===2)count++
+  return count
+}
+
 export function princesHint(f:Frame){
   const j=f.basin?.journey,v=j?.wealth?.princes,h=f.heroes[0]
   if(!j||!v||!h.hp||h.back||h.slot!==-1||j.walking?.aboard||j.dragon.mounted||j.harvest?.flight!==undefined)return
+  if(v.raids)for(const raid of v.raids){
+    if(j.realms&&raid.captain!==j.realms.captain)continue
+    const w=!raid.looted&&v.merchants.find(w=>w.id===raid.merchant&&dist2(w,h)<482**2&&visibility(f,0,w)===2)
+    const runner=messenger(f,raid),pursuit=runner&&dist2(runner,h)<482**2
+    if(!w&&!pursuit)continue
+    const count=w?guardCount(f,raid):0
+    const title=w?w.name:say('Caravan raid','劫掠商车')
+    const guards=count?' · '+count+say(count===1?' guard':' guards',' 名护卫'):''
+    const action=pursuit?say('Stop the messenger!','拦住报信者！'):
+      count?say('Fight off the guards','击退护卫'):say('Approach the wagon for the cargo','靠近商车拿走货物')
+    return [title+guards,action]
+  }
   const p=port(v,h),q=v.news
   const key=j.opening?'F':say('Enter','回车')
   if(q&&f.tick-q.at<155&&dist2(q,h)<445**2){
@@ -43,7 +75,7 @@ export function princesHint(f:Frame){
       case 'blocked':return [who,say('All gates shut · Contract cancelled','商路封锁 · 护送中止')]
     }
   }
-  if(p&&p.rank>=3&&!p.gift&&p.owner!==1)return [cityTitle(p),key+say('   Receive the guild’s gift','   领取商会礼物')]
+  if(p&&p.rank>=3&&!p.gift&&p.owner!==1&&(f.basin!.teams[0].horn<100||!j.hoard.found.includes('tide')))return [cityTitle(p),key+say('   Receive the guild’s gift','   领取商会礼物')]
   if(p&&p.rank>=2&&p.owner!==0&&j.founded){
     const occupied=f.armies[1].some(u=>u.hp>0&&dist2(u,p)<190**2)
     return [cityTitle(p),occupied?say('Drive enemies off the quay','击退码头上的敌人'):key+say('   Raise your banner','   升起王旗')]
@@ -369,8 +401,9 @@ function elephant(g:Brush,frame:number,c:string,view:number){
 }
 
 const coachScale=1.34
-function coach(g:Brush,w:Merchant,t:number,frame:number,view:number){
-  const c=palette[w.id], cargo=w.good?goodColor(w.good):wood
+type Livery='local'|'foreign'|'target'|Side
+function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Livery,defenders?:number,design?:FlagDesign,flip=false){
+  const c=typeof livery==='number'?playerColor(livery).base:palette[w.id], cargo=w.good?goodColor(w.good):wood
   wagon(g,'trade',frame,view,false,false)
   g.save()
   g.translate(0,frame%4===2?-1:0)
@@ -387,31 +420,40 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number){
       rect(g,cargo,x,y,3,4)
       rect(g,ivory,x,y,2,1)
     }
-    for(const x of [back+1,back+width-3]){
+    if(livery!=='target')for(const x of [back+1,back+width-3]){
       rect(g,gold,x,-23,2,9)
       rect(g,light,x,-23,1,7)
     }
   }
   const canopy=w.tier>=2
   const flag=canopy?-50:-42
+  const hiring=w.hiring&&!w.wait&&w.good
+  if(typeof livery==='number')wagonCloth(g,livery,view,defenders!==undefined||hiring?'signal':'ordinary',design,flip)
   g.save()
   g.translate(back,0)
-  if(view<0&&w.contract===undefined)g.scale(-1,1)
-  if(w.contract!==undefined){
+  // Fly the alarm outwards, clear of the guards beside the hitch.
+  if(defenders!==undefined||(view<0||livery!=='local')&&w.contract===undefined)g.scale(-1,1)
+  if(defenders!==undefined){
+    raidPennant(g,flag,t,defenders)
+  }else if(w.contract!==undefined){
     // Tie the contract colours to the rail. The order above it stays
     // upright, regardless of the carriage's heading or camera zoom.
     plate(g,0,-14,span,4,'#2254b0')
     rect(g,gold,0,-14,span,1)
     for(const x of [1,span-4])rect(g,light,x,-13,3,3)
-  }else if(w.hiring && !w.wait && w.good){
+  }else if(hiring){
     g.translate(0,flag-11)
     offerFlag(g,t)
-  }else{
+  }else if(livery==='foreign'||livery==='target'){
+    guildFlag(g,flag,t,w.id,c)
+  }else if(livery==='local'){
     banner(g,0,flag,c,t,14)
     rect(g,wood,-1,flag+17,2,-flag-29)
   }
   g.restore()
-  if(canopy){
+  if(livery==='foreign'||livery==='target'){
+    guildCanopy(g,w.id,c,!!view,canopy)
+  }else if(livery==='local'&&canopy){
     // Ribs, scalloped eaves and a shadow under the supplier's striped silk.
     const ribs=view?6:8, edge=back-1
     rect(g,ink,edge-1,-36,4*ribs+2,9)
@@ -425,15 +467,19 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number){
     rect(g,light,edge+1,-36,4*ribs-2,1)
   }
   seated(g,traders[w.id],view?5:9,-13,Math.floor(t/9)+w.id,1/coachScale)
+  if(livery==='target')strongbox(g,!!view)
   g.restore()
 }
 
-function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
+function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:number){
   const moving=!w.wait&&!w.stopped
   const towns=f.basin!.frontier!.towns
   const travel=(wheelTravel(w)??Math.sqrt(dist2(w,towns[w.from])))/coachScale
   const {view,flip,stride,hx,hy}=teamPose(w.dir,travel,moving&&!quiet,w.tier===3)
-  const shooter=w.guards.findIndex(hp=>hp>0)
+  // During a raid the field already renders the individual combatants.
+  const raided=defenders!==undefined
+  const livery:Livery=raidTarget(f,w)?'target':foreignCaravan(f,w)?'foreign':wagonSeat(f,w)??'local'
+  const shooter=raided?-1:w.guards.findIndex(hp=>hp>0)
   const age=w.shot?f.tick-w.shot.at:Infinity
   const dx=cos(w.dir),dy=sin(w.dir)
   let source:Vec=w
@@ -443,19 +489,23 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
       // Keep the archer clear of the canopy, and leave the middle of
       // the road open for the harness. The formation turns with the team.
       const along=i===1?36:-34, across=i===2?-42:38
-      const x=dx*along-dy*across, offset=dy*along+dx*across
-      const y=offset<0?offset-Math.max(0,31-Math.abs(x))*.84:offset
+      const side=dx*along-dy*across,offset=dy*along+dx*across
+      // Give the rear guard room to pass behind the forked pennant.
+      const spread=livery!=='local'&&(typeof livery==='number'||w.contract===undefined)&&along<0&&offset<0?
+        Math.min(1,-offset/30,Math.abs(side)/20):0
+      const x=side*(1+spread)
+      const y=offset<0?offset*(1+.65*spread)-Math.max(0,31-Math.abs(x))*.84:offset
       if((y>0)!==inFront)continue
       const aim=shooter===i&&age<20?w.shot:undefined
       if(aim)source={x:w.x+x,y:w.y+y}
       const dir=aim?Math.atan2(aim.y-source.y,aim.x-source.x):w.dir
       npc(g,i===0?'archer':'pike',{x,y:y*TILT,dir,moving:moving&&!aim,time:t,seed:13*w.id+i,
-        palette:'trade',quiet,pose:!quiet&&aim?(age<8?'cut':'follow'):undefined})
+        palette:livery==='foreign'||livery==='target'?'gold':'trade',quiet,pose:!quiet&&aim?(age<8?'cut':'follow'):undefined})
     }
   }
   g.save()
   g.translate(Math.round(w.x),Math.round(w.y*TILT))
-  guards(false)
+  if(!raided)guards(false)
   g.save()
   g.scale(coachScale,coachScale)
   // Draw the hitch behind both bodies. When headed south the horse
@@ -464,18 +514,19 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
   const cart=()=>{
     g.save()
     if(flip)g.scale(-1,1)
-    coach(g,w,t,stride,view)
+    const design=typeof livery==='number'?kingdomFlag(f.basin?.journey,livery):undefined
+    coach(g,w,t,stride,view,livery,defenders,design,flip)
     g.restore()
   }
   if(hy>=0)cart()
   g.save()
   g.translate(Math.round(hx),Math.round(hy))
   if(flip)g.scale(-1,1)
-  if(w.tier===3)elephant(g,stride,palette[w.id],view)
+  if(w.tier===3)elephant(g,stride,typeof livery==='number'?playerColor(livery).base:palette[w.id],view)
   else draftHorse(g,stride,view)
   g.restore()
   if(hy<0)cart()
-  if(w.grab&&w.good&&shooter<0){
+  if(!raided&&w.grab&&w.good&&shooter<0){
     // The knot visibly unwinds while the raider cuts the harness.
     const loose=Math.max(0,Math.ceil(12*(1-(f.tick-w.grab.at)/164)))
     for(let i=0;i<loose;i++){
@@ -486,8 +537,9 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
     spark(g,hx*(loose+6)/18,hy*(loose+6)/18-10,t%8<4?rose:light)
   }
   g.restore()
-  guards(true)
+  if(!raided)guards(true)
   g.restore()
+  if(raided)return
   if(w.shot)shot(g,source,w.shot,f)
   if(w.contract===undefined&&w.thief!==undefined&&w.robbed!==undefined&&f.tick-w.robbed<800){
     const m=f.basin?.creatures.find(m=>m.id===w.thief)
@@ -495,14 +547,28 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean){
   }
 }
 
-export function princesPaint(g:Brush,f:Frame,time:number,quiet:boolean){
+export function princesPaint(g:Brush,f:Frame,time:number,quiet:boolean,onScreen:(p:Vec)=>boolean){
   const v=f.basin?.journey?.wealth?.princes
   if(!v)return
   const t=quiet?0:time
   g.save()
   g.imageSmoothingEnabled=false
-  for(const p of v.markets)if(visibility(f,0,p)===2)portPaint(g,p,t,f,quiet)
-  for(const w of v.merchants)if(visibility(f,0,w)===2)caravan(g,w,t,f,quiet)
+  for(const p of v.markets)
+    if((onScreen(p)||(p.shot && f.tick-p.shot.at<=15))&&visibility(f,0,p)===2)portPaint(g,p,t,f,quiet)
+  for(const w of v.merchants){
+    // Include arrows and their destination even while the cart is offscreen.
+    if((!onScreen(w)&&!(w.shot&&f.tick-w.shot.at<=15))||visibility(f,0,w)!==2)continue
+    const raid=v.raids?.find(r=>r.merchant===w.id&&!r.looted)
+    caravan(g,w,t,f,quiet,raid?guardCount(f,raid):undefined)
+  }
+  // The cart may already be gone. Only a live sighting of the messenger
+  // can put a marker on the road, even if the wagon is still in view.
+  if(v.raids)for(const raid of v.raids){
+    const runner=messenger(f,raid)
+    if(!runner||!onScreen(runner))continue
+    const wagon=v.merchants.find(w=>w.id===raid.merchant&&onScreen(w)&&visibility(f,0,w)===2)
+    messengerBadge(g,runner,t,wagon)
+  }
   const event=v.news
   if(event&&visibility(f,0,event)===2){
     const age=f.tick-event.at

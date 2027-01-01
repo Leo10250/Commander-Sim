@@ -1,7 +1,7 @@
 /* Leave only the regular company badges on the unpaused field. */
 #app #hud.directing #field-orders.banner-open :is(.command-sites,.company-pins) {display:none}
 #hud.directing .banner-open .command-surface {cursor:grab}
-#hud.directing .banner-open.aiming .command-surface {cursor:crosshair}
+#hud.directing .banner-open.aiming .command-surface {cursor:var(--field-pointer)}
 #hud.directing .banner-open.aiming .command-receipt {border:1px solid #ffd573;background:#142740}
 #app #hud :is(.banner-tabs,#banner-panel)[hidden],
 #app #hud:not(.directing) :is(.banner-tabs,#banner-panel),
@@ -15,7 +15,7 @@
   justify-content:center;gap:.32em;padding:.54em .1em;
   border:1px solid var(--line);background:#132942
 }
-#app #hud.directing #command-roster .banner-tabs [data-banner=army] {--color:#8df0cd}
+#app #hud.directing #command-roster .banner-tabs [data-banner=army] {--color:var(--command-ink,#8df0cd)}
 #app #hud.directing #command-roster .banner-tabs button:is([aria-pressed=true],:hover,:focus-visible) {
   --color:var(--golden);border-color:var(--golden);background:linear-gradient(#454642,#38374a)
 }
@@ -38,6 +38,8 @@
   max-width:calc(100% - var(--roster-width) - 4 * var(--gap));
   white-space:normal;text-align:center
 }
+/* A lone hero can already issue orders to raised allies. */
+#app #hud.adventuring.alone.directing #field-orders.banner-open .command-strip {display:grid}
 
 #banner-panel {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.55em;min-height:0}
 .banner-counts {
@@ -69,6 +71,7 @@
 }
 #banner-panel button .ico {flex:none}
 #banner-panel .banner-actions :is([data-banner=all],[data-banner=call]) .ico {width:1.6em;height:1.6em}
+#app #hud.directing #command-roster #banner-panel[aria-busy=true] button:not(:disabled) {cursor:progress}
 #app #hud.directing #command-roster #banner-panel button:is(:hover,:focus-visible):not(:disabled) {
   border-color:var(--color);filter:brightness(1.15);box-shadow:inset 0 0 0 1px var(--color)
 }
@@ -84,10 +87,11 @@
   padding:.5em .62em;line-height:1.2;border-left:3px solid #71d4b7
 }
 .banner-list article+article {margin-top:.5em}
-.banner-list article[data-post="-1"] {border-left-color:var(--golden)}
+.banner-list article[data-post] {border-left-color:var(--command-base,#71d4b7)}
+.banner-list article[data-post="-1"] {border-left-color:var(--command-base,var(--golden))}
 .banner-post {display:flex;align-items:center;gap:.62em}
 .banner-post>div {min-width:0;overflow-wrap:anywhere;color:#b5d5ec;font-size:.94em}
-.banner-post b {display:block;font-size:1.15em;color:#ffdf9b;font-weight:900}
+.banner-post b {display:block;font-size:1.15em;color:var(--command-ink,#ffdf9b);font-weight:900}
 .banner-post img {width:2.55em;height:2.55em;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 2px #0c1830)}
 #app #hud.directing #command-roster #banner-panel .banner-post button {
   --color:#90f0d1;margin-left:auto;white-space:nowrap;flex-shrink:0;border-color:#489789;font-size:.95em
@@ -131,7 +135,7 @@
 }
 #app #hud.mobilizing .orders>#army-link {
   display:flex;flex-direction:row;grid-column:1/-1;align-items:center;gap:.42em;padding:.38em .65em;min-width:0;
-  background:linear-gradient(#314c61,#1a314c);border:1px solid #7da6bc;color:#ffdf8a;line-height:1.15
+  background:linear-gradient(#314c61,#1a314c);border:1px solid var(--command-base,#7da6bc);color:var(--command-ink,#ffdf8a);line-height:1.15
 }
 #app #hud.mobilizing .orders>#army-link:hover {border-color:#ffdf8a;background:#365371}
 #app #hud.mobilizing .orders>#army-link .ico {height:1.3em;width:1.3em}
@@ -171,11 +175,11 @@
 }
 #banner-panel .banner-policy {margin-top:.24em;color:#ffdc9b;font-size:.92em}
 #banner-panel .army-road {background:linear-gradient(115deg,#492a37,#282339);border-color:#9f5d57;border-left-color:#ff9d74}
-#banner-panel .army-column {background:#142f49;border-left-color:#70c7ff}
+#banner-panel .army-column {background:#142f49;border-left-color:var(--command-base,#70c7ff)}
 #banner-panel :is(.army-road,.army-column)>b {
   color:#ffbf94;display:flex;align-items:center;gap:.55em;margin-bottom:.26em;font-size:1.05em
 }
-#banner-panel .army-column>b {color:#95deff}
+#banner-panel .army-column>b {color:var(--command-ink,#95deff)}
 #banner-panel .army-column em {margin-left:auto;font-style:normal;font-size:.9em}
 #banner-panel .army-route-actions {
   display:flex;align-items:center;gap:.55em;margin-top:.4em;
@@ -202,3 +206,17 @@
   #banner-panel:has(.standing-orders) .banner-list {overflow:visible}
 }
 
+.banner-watch {
+  display:flex;align-items:center;gap:.35em;margin-top:.45em;
+  border-block:1px solid #ffffff20;padding:.4em 0;color:#d8f5ed;
+}
+.banner-watch span {flex:1;min-width:0}
+.banner-watch small {display:block;color:#abc9df;font-size:.86em}
+.banner-watch b {min-width:1.75em;text-align:center;color:#9ff1da}
+#app #hud.directing #command-roster #banner-panel .banner-watch button {
+  width:auto;min-height:34px;min-width:34px;padding:.38em;flex:none
+}
+@media(max-width:600px) {
+  #hud.directing #field-orders.banner-open:has(.standing-orders) {--roster-width:min(315px,78vw)}
+  #hud.directing #field-orders.banner-open .banner-watch {gap:.22em}
+}

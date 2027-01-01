@@ -131,7 +131,7 @@ test('500 troops, two eras of specialists, six squads and Blood Moon while break
     .toEqual([3, 3])
   await expect(g.locator('#groups button:visible')).toHaveCount(3)
   await expect(g.locator('.global')).toContainText('血月')
-  await h.keyboard.press('o')
+  await h.locator('#hud [data-act=auto]').click()
   await Promise.all([h.keyboard.press('3'), g.keyboard.press('3')])
   await images('full')
   await expect.poll(async () => (await state(h)).basin!.event?.active).toBe(true)

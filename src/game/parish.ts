@@ -1,3 +1,4 @@
+import { wardensHere } from './townDefense'
 import type { Bell, Dead, Grave } from './afterlife'
 import type { Basin } from './basin'
 import { DAY_SECONDS, PHASE_SECONDS } from './campaignTime'
@@ -137,7 +138,7 @@ export class Parish {
       if(town && town.site>=0 && town.owner!==1)b.journey!.stand.raise(town,true,invader)
       if(t.wild!==undefined && t.wild>=0 && b.wilderness[t.wild].guards)b.wild.muster(t.wild)
       const here=(m:Vec)=>dist2(m,t)<177**2
-      const defended=b.game.heroes.some(h=>h.hp && !h.back && here(h)) ||
+      const defended=town&&wardensHere(b,town,177)||b.game.heroes.some(h=>h.hp && !h.back && here(h)) ||
         b.game.army.closest(0,t,164)||b.game.army.closest(1,t,164)||
         b.journey!.stand.guards(t.town).length || this.v.allies.some(m=>m.hp&&here(m)) ||
         b.creatures.some(m=>!m.undead && m.hp && here(m)) || (b.wilderness[t.wild??-1]?.guards??0)>0
@@ -165,8 +166,8 @@ export class Parish {
     if(t!==this.choice())return false
     const b=this.b,j=b.journey!,town=this.towns[t.town],kind=free && !t.id?'warder':this.trade(t)
     t.state=free?'free':'bound'
+    if(b.game.partner)t.captain=b.game.seatId
     t.at=this.now
-    delete this.v.choice
     delete this.v.relic
     for(const m of this.u.hostiles)if(m.undead.role==='wagon'&&m.undead.home===t.id)m.hp=0
     if(town){
@@ -180,6 +181,7 @@ export class Parish {
     const wild=b.wilderness[t.wild??-1]
     if(wild){
       wild.owner=0;wild.at=this.now;wild.claim=-1;wild.progress=1
+      b.realms?.occupiedWild(t.wild!,b.game.seatId)
       b.teams[0].captures++
       b.award(0,'capture',b.sites.length+t.wild!)
     }

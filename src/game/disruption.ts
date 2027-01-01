@@ -11,7 +11,7 @@ import {
 import { FULL_RECRUIT, income, rate, waveMax } from './economy'
 import { online, producer, techLevel, workingTech } from './map'
 import { foe, reserveSize, WAVE_PERIOD, type Pair, type Side, type Vec } from './model'
-import { baseLimit, FIRST_BATCH, FIRST_PERIOD, campLevy, paidSlot } from './muster'
+import { rosterLimit, FIRST_BATCH, FIRST_PERIOD, campLevy, paidSlot } from './muster'
 
 /** Both seats see the latest interruptions of this team's working producers.
  * source is the side that opened the outage (-1 for world damage). More hits
@@ -106,7 +106,7 @@ export function producerImpact(
     if (!now || (p.site >= 0 && v.sites[p.site]?.owner !== owner)) return impact
     impact.rate = [rate(size, now), rate(size, now - 1)]
     if (reserves < reserveSize(size)) impact.score = now === 1 ? 3 : 1
-    if (now === 1) impact.cap = [t.cap, t.muster ? baseLimit(t.era) : size]
+    if (now === 1) impact.cap = [t.cap, t.muster ? rosterLimit(t.era, t.muster) : size]
   } else if (kind !== 'yard') {
     const level = techLevel(kind)
     impact.score = level ? (workingTech(v, owner) >= level ? 4 : 0) : 2
@@ -187,7 +187,7 @@ function census(b: Basin, s: Side, base: number, span: number, cache: Pair<Readi
       continue
     }
     if (!span || u.slot === slot) continue
-    const eligible = m ? paidSlot(u.slot, m.entered, t.cap - base) : u.slot < t.cap
+    const eligible = m ? paidSlot(u.slot, m.entered, t.cap - base, m) : u.slot < t.cap
     if ((u.vacantUntil ?? 0) > at) {
       if (!m || eligible || u.serial) recent++
       // Unissued training slots age only as long as those positions are
@@ -205,7 +205,7 @@ function forecast(b: Basin, s: Side, cache: Pair<Readiness | undefined>): Outloo
   const { tick, army, size } = b.game
   const t = b.teams[s],
     m = t.muster
-  const base = m ? baseLimit(t.era) : size
+  const base = m ? rosterLimit(t.era, t.muster) : size
   const advance = m && m.opened && m.entered < base
   const span = Math.round(army.wave[s] * 60)
   if (!span && !advance) {

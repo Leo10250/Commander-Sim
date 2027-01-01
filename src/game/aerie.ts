@@ -3,7 +3,7 @@ import type { Basin } from './basin'
 import { machine, ranged, TYPES, type Mob, type Structure } from './content'
 import type { SkyCue } from './dragonFlight'
 import { pinnedBy } from './hunt'
-import { FIELD, SIDES, clamp, dist2, facing, type Fighter, type Vec } from './model'
+import { FIELD, clamp, dist2, facing, type Fighter, type Vec } from './model'
 import { ground } from './raids'
 
 type Wing = Mob | Infantry
@@ -136,7 +136,7 @@ function pass(b:Basin,d:Wing,f:Flight,a:Pass,queen:boolean) {
   }
   if (age<c.live)return
   f.pass=undefined
-  if(post?.hp && dist2(post,end)<90**2)b.land.hit(post,38,-1,d)
+  if(post?.hp && dist2(post,end)<90**2)b.land.hit(post,38,ally?d.side:-1,d)
   if(c.kind==='strafe'||c.kind==='sweep')return
   if (c.kind==='fall' && prey?.hp && (!('serial' in prey)||a.serial===prey.serial) &&
       dist2(prey,end)<50**2 && !sky.held(prey) && !b.fight.locked(prey)) {
@@ -215,7 +215,7 @@ function hunt(b:Basin,d:Wing,f:Flight,home:Vec,reach:number,queen=false,preferre
     b.game.army.nearby(d,335,consider,1)
     for(const m of b.targets.at(d,335,b.creatures))if(dist2(d,m)<=335**2)consider(m)
   } else {
-    for(const side of SIDES)consider(b.game.heroes[side])
+    for(const h of b.game.fighters)consider(h)
     b.game.army.nearby(home,reach,consider)
     for(const m of b.creatures)if(m.undead)consider(m)
   }
@@ -250,7 +250,7 @@ export function migration(b:Basin,d:Mob,mark?:Target) {
   return hunt(b,d,f,d,400,false,mark)
 }
 
-export function flyWithCompany(b:Basin,d:Infantry,anchor:Vec,march:boolean,leaving:boolean,radius:number) {
+export function flyWithCompany(b:Basin,d:Infantry,anchor:Vec,march:boolean,leaving:boolean,radius:number,preferred?:Target) {
   const f=memory(d,d.slot%2)
   if (leaving || f.group!==undefined && f.group!==d.group ||
       !march && dist2(d,anchor)>(radius+157)**2) {
@@ -261,5 +261,5 @@ export function flyWithCompany(b:Basin,d:Infantry,anchor:Vec,march:boolean,leavi
     return false
   }
   f.group=d.group
-  return hunt(b,d,f,march ? d : anchor,radius)
+  return hunt(b,d,f,march ? d : anchor,radius,false,preferred)
 }

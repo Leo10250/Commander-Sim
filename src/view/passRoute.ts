@@ -3,7 +3,8 @@ import { TRAILS, type Trail } from '../game/passExplore'
 import type { PassBattle } from '../game/passBattle'
 import { passGoal } from '../game/passBattle'
 import { mountainCart } from '../game/mountainRoad'
-import { dist2, type Vec } from '../game/model'
+import { dist2, type Frame, type Vec } from '../game/model'
+import { localSeat, mountainSeat, playerColor } from './playerColors'
 import { say } from '../i18n'
 import { trailName } from './passDiscover'
 import { orderIcon, skadiMarkers } from './skadiArt'
@@ -154,8 +155,11 @@ const tags:Partial<Record<Place,[number,number]>>={
 }
 
 // One surveyed landscape for the corner map and the route planning table.
-export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number,large=false){
+export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,w:number,large=false){
   const z=w/PASS_WIDTH,h=PASS_HEIGHT*z,ink='#07172c',gold='#ffdb79',mint='#66ffda'
+  const company=playerColor(localSeat(f)),ally=company.base
+  const owner=p.peace&&mountainSeat(f,p.peace)
+  const trade=owner===undefined ? mint : playerColor(owner).base
   g.save()
   g.translate(where.x,where.y)
   g.imageSmoothingEnabled=true
@@ -203,7 +207,7 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
       const active=to===highlight&&(!approach||from===approach)
       road(path??[location[from],location[to]],active?gold:open?mint:clue(to)?'#859eaf':'#c3d9ed',open)
     }
-    if(peace)road([...PASS_ROAD,s.village],mint,true)
+    if(peace)road([...PASS_ROAD,s.village],trade,true)
   }else{
     road(PASS_ROAD,p.bridge?mint:north?'#eeecdd':gold,p.bridge)
     road([s.outpost,s.ruins,s.ford,{x:3730,y:RIVER.ford},{x:3980,y:2810},s.bridge],north&&!p.bridge?gold:'#e0f2fd')
@@ -254,7 +258,7 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     g.fillStyle=c
     g.fillRect(x-r,y-r,2*r,2*r)
   }
-  const ally='#62baff',hostile='#ff6e60',engine='#70f2e9',skadi='#ff3960'
+  const hostile='#ff6e60',engine='#70f2e9',skadi='#ff3960'
   const battle=p.siege&&p.village
   const intel=!e||e.seen.gate||e.hints.gate
   const marshal=battle&&intel?p.foes.find(u=>u.hp&&u.marshal):undefined
@@ -343,7 +347,7 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     if(large){
       const entries:[string,string,boolean][]=[[ally,say('Your army','远征军'),false]]
       if(battle&&(!e||p.troops.some(u=>u.local)))entries.push([mint,say('Militia','民兵'),false])
-      if(peace)entries.push([mint,say('Trade road','商路'),false])
+      if(peace)entries.push([trade,say('Trade road','商路'),false])
       else entries.push([hostile,say('Enemy','敌军'),false])
       if(machine?.hp)entries.push([engine,machine.kind==='ram'?say('Ram','攻城锤'):say('Mortar','臼炮'),true])
       if(marshal)entries.push([skadi,say('Skadi','斯卡蒂'),true])
@@ -373,8 +377,8 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
     g.restore()
   }
   if(cart){
-    if(large)caption(cart,say('Caravan','商队'),mint,[0,-44])
-    point(cart,mint,large?10:5)
+    if(large)caption(cart,say('Caravan','商队'),owner===undefined?mint:playerColor(owner).ink,[0,-44])
+    point(cart,trade,large?10:5)
     point(cart,ink,large?7:3)
     point(cart,gold,large?4:2)
   }
@@ -382,12 +386,13 @@ export function surveyPass(g:Brush,p:PassBattle,north:boolean,where:Vec,w:number
   g.translate(Math.round(p.hero.x*z),Math.round(p.hero.y*z))
   g.rotate(p.hero.dir)
   g.scale(large?1.8:1,large?1.8:1)
-  g.fillStyle='white'
+  g.fillStyle=ally
   g.strokeStyle=ink
-  g.lineWidth=2
+  g.lineWidth=4
   g.beginPath()
   g.moveTo(9,0);g.lineTo(-6,6);g.lineTo(-3,0);g.lineTo(-6,-6);g.closePath()
   g.stroke();g.fill()
+  g.lineWidth=1.4;g.strokeStyle='white';g.stroke()
   g.restore()
   g.strokeStyle='#9bbdd4'
   g.lineWidth=2

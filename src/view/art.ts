@@ -1,23 +1,38 @@
 import { Rectangle, Texture } from 'pixi.js'
 import type { Side } from '../game/model'
 
-export function canvas(w: number, h: number) {
+export function canvas(w: number, h: number, options?:CanvasRenderingContext2DSettings): Brush {
   const sheet = document.createElement('canvas')
   sheet.width = Math.round(w)
   sheet.height = Math.round(h)
-  const g = sheet.getContext('2d')!
+  const g = sheet.getContext('2d',options)!
   g.imageSmoothingEnabled = false
   return g
 }
 
-export type Brush = CanvasRenderingContext2D
-export function rect(g: Brush, c: string, x: number, y: number, w: number, h: number) {
-  g.fillStyle = c
+export type Brush = CanvasRenderingContext2D & { palette?: Readonly<Record<string,string>> }
+export type FillBrush = Pick<Brush, 'fillStyle' | 'fillRect' | 'palette'>
+
+// Bake small, reusable lights in software. First-time GPU gradient
+// compilation can otherwise stall the whole viewport during a fight.
+export function glowTile(radius:number,inner:number,stops:[number,string][]):Brush {
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=radius*2
+  const g=sheet.getContext('2d',{willReadFrequently:true})!
+  const light=g.createRadialGradient(radius,radius,inner,radius,radius,radius)
+  for(const [offset,color] of stops)light.addColorStop(offset,color)
+  g.fillStyle=light
+  g.fillRect(0,0,sheet.width,sheet.height)
+  return g
+}
+
+export function rect(g: FillBrush, c: string, x: number, y: number, w: number, h: number) {
+  g.fillStyle = g.palette?.[c] ?? c
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
 }
 
-export function oval(g: Brush, c: string, x: number, y: number, rx: number, ry: number) {
-  g.fillStyle = c
+export function oval(g: FillBrush, c: string, x: number, y: number, rx: number, ry: number) {
+  g.fillStyle = g.palette?.[c] ?? c
   for (let i = -Math.floor(ry); i <= ry; i++) {
     const d = Math.round(rx * Math.sqrt(Math.max(0, 1 - (i / ry) ** 2)))
     g.fillRect(Math.round(x) - d, Math.round(y) + i, 2 * d + 1, 1)
@@ -340,7 +355,8 @@ export function drawKnight(
   g.save()
   // Bows and firearms stay level during wind-up. Use the same poses in the
   // atlas for those weapons, but draw a taut string or a shouldered stock.
-  if (bow || gun) g.translate(lift ? 8 : pose === 'follow' ? 4 : 6, lift ? -9 : -7)
+  if (bow && custom) g.translate(lift ? 12 : 10, lift ? -10 : -9)
+  else if (bow || gun) g.translate(lift ? 8 : pose === 'follow' ? 4 : 6, lift ? -9 : -7)
   else g.translate(lift ? 0 : 6, lift ? -14 : -7)
   const starterBlade=hero&&!custom&&!issue&&['sword','greatsword','axes','spear','hammer'].includes(gear)
   const rotation = starterBlade && gear==='spear' && (lift || attack || pose==='follow')
@@ -361,8 +377,12 @@ export function drawKnight(
   g.rotate(rotation)
   const metal = issue ? forged(issue) : undefined
   if (custom) {
-    if (bow) { g.rotate(-rotation); g.translate(8,-5); g.scale(.86,.83) }
-    else g.translate(2,-1)
+    if (bow) {
+      g.rotate(-rotation)
+      rect(g,p['#'],-7,-1,7,4)
+      rect(g,p.c,-6,0,6,2)
+    }
+    g.scale(.84,.84)
     custom(g)
   } else if (starterBlade) starter(g,gear,side)
   else if (bow) {

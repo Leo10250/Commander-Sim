@@ -6,6 +6,10 @@ import { say, t } from '../i18n'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { sprite } from './basinArt'
 import { gait } from './fieldPose'
+import { Pixels, anchor, paints, fleet, foundry, royal, type Paint } from './harvestPixels'
+import { forge, relay, yard } from './harvestForge'
+import { cage, harvester, mother } from './harvestFleet'
+import { drone, probe, sentinel, walker, wyrm } from './harvestUnits'
 
 const names:Record<Hardware,[string,string]>={
   mother:['Mothership','母舰'],probe:['Probe','侦察眼'],sentinel:['Sentinel','哨卫'],
@@ -18,10 +22,6 @@ const {round,sin,cos,PI,abs}=Math,tau=2*PI,signs=[-1,1]
 const sat=(u:number)=>clamp(u,0,1)
 const black='#120e27',navy='#252340',metal='#464769',steel='#888ea9',shine='#d6dfdf'
 const white='#fffdd8',gold='#ffda67',red='#ff6949',mint='#51ffda'
-const fleet={shade:'#271c59',base:'#5e449f',rim:'#957afd',lamp:'#60ffd3',trim:'#ff56b6'}
-const foundry={shade:'#602942',base:'#b4432c',rim:'#f27b27',lamp:'#fff071',trim:'#ffad34'}
-const royal={shade:'#173064',base:'#245ace',rim:'#58b4ff',lamp:'#91ffff',trim:'#ffd253'}
-type Paint=typeof fleet
 type Pose=Pick<Machine,'role'|'ally'|'prisoner'|'loaded'|'ruptured'|'cast'|'leg'|'drake'|'learned'> & {origin?:Machine['origin']}
 const paint=(m:Pose)=>m.ally?royal:
   (m.origin?m.origin==='forge':['forge','relay','walker','drone','wyrm','yard'].includes(m.role))?foundry:fleet
@@ -52,20 +52,6 @@ function panel(g:Brush,x:number,y:number,w:number,h:number,c=metal,l=steel,d=nav
   rect(g,l,x+1,y,w-3,1)
   rect(g,l,x,y+1,1,h-3)
   if(w>=12){rect(g,shine,x+2,y+2,2,1);rect(g,d,x+w-5,y+h-5,2,2)}
-}
-function arm(g:Brush,x:number,y:number,u:number,v:number,w=7){
-  line(g,black,w,x,y,u,v)
-  line(g,metal,w-2,x,y,u,v)
-  line(g,steel,2,x-1,y-1,u-1,v-1)
-}
-function gem(g:Brush,x:number,y:number,w:number,h:number,p:Paint){
-  for(let j=-h;j<=h;j++){
-    const a=round(w*(1-abs(j)/h))
-    rect(g,black,x-a-1,y+j,2*a+3,1)
-    rect(g,p.trim,x-a,y+j,2*a+1,1)
-    rect(g,p.lamp,x-a,y+j,a+1,1)
-    if(j<=1)rect(g,white,x,y+j,1,1)
-  }
 }
 // The prison shares its floor with the battlefield. The central bay,
 // loading bays and return pad align with the live pods, not a menu.
@@ -116,153 +102,8 @@ function rotor(g:Brush,x:number,y:number,r:number,a:number,p:Paint){
   oval(g,p.trim,x,y,r*.42,r*.42)
   if(r>=10)glint(g,x,y,p.lamp)
 }
-function disc(g:Brush,x:number,y:number,r:number,h:number,c:string,l:string,s:string){
-  oval(g,black,x,y,r+1,h+1)
-  oval(g,s,x,y,r,h)
-  oval(g,c,x-1,y-1,r-1,h-1)
-  oval(g,l,x-2,y-2,r-3,Math.max(1,h-3))
-  oval(g,c,x+1,y,h===4?r-3:r-2,Math.max(1,h-3))
-}
-function visitor(g:Brush,x:number,y:number,p:Paint,a:number){
-  g.save();g.translate(x,y)
-  for(const i of [-2,-1,1,2]){
-    const u=i*6+sin(a+i)*2
-    line(g,black,5,i*2,4,u,12)
-    line(g,p.base,3,i*2,4,u,12)
-    rect(g,p.trim,u-1,10,2,2)
-  }
-  oval(g,black,0,-1,12,11)
-  oval(g,p.shade,0,-1,11,10)
-  oval(g,p.base,-1,-2,10,9)
-  oval(g,p.rim,-2,-4,8,7)
-  for(const s of signs){
-    oval(g,black,5*s,1,5,4)
-    const r=sin(a*.6)>.985?1:3
-    oval(g,p.lamp,5*s,1,3,r);rect(g,black,5*s+sin(a),-1,1,r+1)
-  }
-  gem(g,0,-6,3,4,p)
-  g.restore()
-}
-
-// The great saucer carries an entire court. Its lower drum turns in the
-// opposite direction from the lit observation windows above it.
-function ship(g:Brush,p:Paint,a:number,big:boolean,charge:number){
-  const r=big?74:34,b=big?-45:-22
-  if(big){
-    for(const s of signs){
-      arm(g,s*40,-49,s*55,-74,9)
-      arm(g,s*55,-74,s*45,-88,6)
-      gem(g,s*45,-89+sin(a)*3,6,10,p)
-      glint(g,s*45,-93+sin(a)*3,p.lamp)
-      for(let i=0;i<3;i++){
-        const x=s*(24+i*14),end=-4-i*4+sin(a+i)*4
-        line(g,black,9,x,-42,x-s*7,end-5)
-        line(g,p.base,6,x,-42,x-s*7,end-5)
-        line(g,p.rim,2,x-2,-42,x-s*7-2,end-5)
-        gem(g,x-s*7,end-6,4,7,p)
-      }
-    }
-    disc(g,0,-26,52,15,p.base,p.rim,p.shade)
-  }else for(const s of signs){
-    const u=round(15+charge*9)
-    arm(g,s*21,-22,s*u,-9)
-    line(g,black,6,s*u,-9,s*(u-6),-2)
-    line(g,p.trim,3,s*u,-9,s*(u-6),-2)
-  }
-  const y=big?-19:-10
-  disc(g,0,y,big?34:14,big?11:6,p.base,p.rim,p.shade)
-  oval(g,black,0,y+3,big?24:10,big?7:4)
-  oval(g,p.trim,0,y+3,big?20:8,big?5:3)
-  oval(g,p.lamp,0,y+3,big?12:5,big?4:2)
-  glint(g,0,y+3,white,round(3+charge*6))
-  disc(g,0,b,r,big?18:9,p.shade,p.base,black)
-  const n=big?28:15
-  for(let i=0;i<n;i++){
-    const q=a*.43+i*tau/n
-    if(sin(q)<0)continue
-    const x=cos(q)*(r-3),d=sin(q)*(big?14:7)
-    rect(g,i%3===0?p.trim:p.lamp,x-2,b+d,big?6:3,big?3:2)
-  }
-  disc(g,0,b-(big?7:4),r-1,big?17:9,p.base,p.rim,black)
-  disc(g,0,b-(big?10:5),r-(big?15:6),big?14:7,p.shade,p.rim,p.base)
-  if(big){
-    for(const d of signs)visitor(g,34*d,b-15,p,a+d)
-    oval(g,black,0,b-22,32,27)
-    oval(g,p.lamp,0,b-22,31,26)
-    oval(g,p.shade,0,b-22,29,25)
-    oval(g,p.base,-2,b-25,26,21)
-    oval(g,black,0,b-20,22,20)
-    visitor(g,0,b-23,p,a)
-    for(const d of signs){
-      line(g,p.rim,2,d*9,b-29,d*15,b-35)
-      glint(g,d*15,b-35,p.lamp,2)
-    }
-    oval(g,white,-15,b-40,5,2)
-    glint(g,-21,b-35,p.lamp,4)
-    disc(g,0,b-2,44,8,p.shade,p.base,black)
-    for(let i=0;i<19;i++){
-      const q=i*tau/19-a*.6
-      if(sin(q)>0)rect(g,i%3===0?p.lamp:p.trim,cos(q)*42-2,b-4+sin(q)*6,4,2)
-    }
-    gem(g,0,b+1,9,12,p)
-  }else{
-    oval(g,black,0,b-10,16,13);oval(g,p.lamp,0,b-10,15,12)
-    oval(g,p.shade,0,b-10,14,11)
-    visitor(g,0,b-10,p,a)
-    oval(g,white,-7,b-17,3,1)
-    disc(g,0,b-1,19,5,p.base,p.rim,p.shade)
-    for(const s of signs)rect(g,p.lamp,s*11-3,b-1,6,2)
-  }
-}
-function probe(g:Brush,p:Paint,a:number,charge:number){
-  for(const d of signs){
-    const x=round((15+charge*3)*d)
-    arm(g,x,-16,6*d,-19,5)
-    line(g,black,5,x,-14,x+d*2,-26+sin(a)*3)
-    line(g,p.rim,3,x,-14,x+d*2,-26+sin(a)*3)
-    gem(g,x,-12,3,6,p)
-  }
-  disc(g,0,-17,12,12,p.base,p.rim,p.shade)
-  oval(g,black,2,-17,9,9)
-  oval(g,p.lamp,3,-17,7,7)
-  oval(g,p.base,4,-17,5,5)
-  oval(g,black,5,-17+sin(a),3,4)
-  glint(g,2,-20,white,1+round(charge*4))
-  for(const d of signs)rect(g,p.trim,d*4-1,-6,3,3)
-}
-function sentinel(g:Brush,p:Paint,a:number,charge:number){
-  for(const s of signs){
-    const dx=s*9+sin(a)*2
-    arm(g,0,-21,dx,-5)
-    panel(g,dx-4,-9,9,9,p.base,p.rim,p.shade)
-    rect(g,p.lamp,dx-2,-4,5,2)
-    arm(g,-3,-26,-17,-33+s*5)
-    line(g,black,6,-17,-33+s*5,-24,-36+s*10)
-    line(g,p.trim,3,-17,-33+s*5,-24,-36+s*10)
-  }
-  panel(g,-11,-34,21,17,p.base,p.rim,p.shade)
-  gem(g,0,-22,5,7,p)
-  arm(g,0,-37,-7,-50,6)
-  gem(g,-8,-49,4,6,p)
-  disc(g,0,-37,14,10,p.base,p.rim,p.shade)
-  rect(g,black,-5,-40,19,7)
-  line(g,p.lamp,2,-3,-38,11,-36)
-  rect(g,white,9,-38,2,2)
-  arm(g,0,-27,15,-21)
-  panel(g,10,-26,15,10,p.base,p.rim,p.shade)
-  panel(g,21,-27,6,12,steel,shine,p.shade)
-  glint(g,26,-21,p.lamp,2+round(charge*5))
-  panel(g,-15,-30,12,13,p.base,p.rim,p.shade)
-  gem(g,-9,-23,4,5,p)
-}
 let figure:Brush|undefined
 function cell(g:Brush,p:Paint,a:number,m:Pose,tick:number,quiet:boolean){
-  disc(g,0,-7,26,7,metal,p.rim,p.shade)
-  panel(g,-19,-50,38,39,p.shade,p.base,black)
-  for(const d of signs){
-    panel(g,d*22-4,-48,8,37,p.base,p.rim,p.shade)
-    rect(g,p.lamp,d*22-2,-43,2,24)
-  }
   const k=m.prisoner?.kind
   if(k){
     const body=figure??=canvas(76,68)
@@ -271,281 +112,57 @@ function cell(g:Brush,p:Paint,a:number,m:Pose,tick:number,quiet:boolean){
     body.translate(38,53)
     sprite(body,k,0,'idle',false,false,0,undefined,undefined,gait(k,m.prisoner?.from??0,tick*1000/60,false,quiet))
     body.restore()
-    const n=['fireDrake','dragon','ufo','tank'].includes(k) ? .72 : 1
-    g.drawImage(body.canvas,-38*n,-53*n-15+round(sin(a)*2),76*n,68*n)
+    const n=['fireDrake','dragon','ufo','tank'].includes(k) ? .6 : 1
+    g.save()
+    g.beginPath();g.rect(-17,-45,34,30);g.clip()
+    g.drawImage(body.canvas,-38*n,-53*n-16+round(sin(a)*2),76*n,68*n)
+    g.restore()
   }
-  for(let i=-1;i<=1;i++){
-    rect(g,p.trim+'3d',i*12-1,-47,3,36)
-    rect(g,white+'5c',i*12,-47,1,36)
+  for(const d of signs){
+    rect(g,p.lamp+'35',d*11-1,-45,3,31)
+    rect(g,white+'52',d*11,-45,1,31)
   }
-  const y=-28+sin(a*.8)*15
-  rect(g,p.lamp+'74',-17,y,34,2)
-  disc(g,0,-51,26,8,p.base,p.rim,p.shade)
-  gem(g,0,-57,5,7,p)
-  panel(g,-7,-15,15,13,p.base,p.rim,p.shade)
-  stamp(g,['..www..','.w...w.','.w...w.','wwwwwww','www.www','www.www','wwwwwww'],-3,-13,{w:p.lamp})
+  const y=-30+sin(a*.8)*13
+  rect(g,p.lamp+'74',-16,y,33,2)
 }
-
-
-function stack(g:Brush,x:number,y:number,p:Paint,a:number){
-  panel(g,x-6,y,13,41,p.base,p.rim,p.shade)
-  for(let j=0;j<3;j++){
-    panel(g,x-8,y-3+j*14,17,6)
-    rect(g,p.trim,x-6,y-2+j*14,12,1)
-  }
-  rect(g,p.lamp,x-6,y-4,13,2)
-  for(let i=0;i<7;i++){
-    const d=(i/7+a*.13)%1
-    oval(g,i%2?navy+'bb':metal+'cc',x+round(d*d*15),y-7-20*d,4+d*4,4+d*3)
-    rect(g,p.trim,x+sin(i+a)*4,y-4-24*d,2,2)
-  }
-}
-function press(g:Brush,p:Paint,a:number,building:boolean,level:number){
-  for(const s of signs){
-    stack(g,s*42,-82,p,s+a+3)
-    if(level>=2)stack(g,s*26,-89,p,a+1+s)
-    panel(g,s*42-20,-53,41,47,p.base,p.rim,p.shade)
-    panel(g,s*42-23,-37,47,12)
-    for(let j=0;j<6;j++){
-      const x=s*42-20+j*7
-      line(g,j%2?black:p.trim,4,x,-29,x+4,-34)
-    }
-    for(let j=0;j<3;j++)rect(g,black,s*42-9+j*8,-50,5,10)
-  }
-  panel(g,-62,-13,125,12)
-  for(let i=0;i<15;i++){
-    const x=-56+(i*8+a*6)%116
-    rect(g,black,x,-11,4,7)
-    rect(g,steel,x,-10,2,4)
-  }
-  for(const s of signs){
-    rotor(g,s*45,-17,10,a*s,p)
-    const x=s*(56+round(6*sin(a*.62))),y=-62+round(5*sin(a))
-    const u=s*(building?31:48),v=building?-47+round(11*cos(a*3)):-44
-    arm(g,s*51,-25,x,y,11)
-    arm(g,x,y,u,v-7,10)
-    rotor(g,x,y,6,a,p)
-    panel(g,u-5,v-10,11,11,p.base,p.rim,p.shade)
-    rect(g,p.lamp,u-4,v,8,3)
-    if(building)glint(g,u,v+4,p.lamp,4)
-  }
-  panel(g,-30,-68,61,64,p.base,p.rim,p.shade)
-  panel(g,-23,-48,47,42,black,steel,p.shade)
-  for(let i=-9;i<=9;i++){
-    const h=round(18-abs(i)*.9+sin(a*3+i*.79)*5)
-    rect(g,p.base,i*2,-12-h,2,h)
-    rect(g,p.trim,i*2,-12-h*.67,2,h*.67)
-    rect(g,p.lamp,i*2,-12-h*.44,2,h*.44)
-  }
-  for(let i=-2;i<=2;i++)rect(g,black,i*8-1,-46,3,34)
-  // Cam-driven ram behind the furnace port.
-  const y=-37+round(building?(1+sin(a*3))*7:2*sin(a*.73))
-  panel(g,-21,y,42,6)
-  rect(g,p.trim,-19,y+5,38,2)
-  panel(g,-33,-10,66,9,p.base,p.rim,p.shade)
-  rotor(g,0,-63,23,a*.53,p)
-  oval(g,p.lamp,0,-63,10,10)
-  oval(g,p.trim,0,-62,7,7)
-  oval(g,white,0,-64,4,4)
-  for(const s of signs){
-    line(g,black,8,s*13,-75,s*15,-93)
-    line(g,p.trim,5,s*13,-75,s*15,-93)
-    rect(g,shine,s*15-2,-94,4,4)
-  }
-  if(level>=3)gem(g,0,-96+sin(a)*3,7,12,p)
-  for(let i=-1;i<=1;i++)rect(g,level>=i+2?p.lamp:black,i*7-2,-8,5,4)
-}
-function yard(g:Brush,p:Paint,a:number,active:boolean){
-  stack(g,-34,-58,p,a)
-  panel(g,-52,-21,104,18,p.base,p.rim,p.shade)
-  for(const s of signs){
-    panel(g,s*39-6,-60,12,50)
-    rotor(g,s*36,-10,9,s*a,p)
-    line(g,p.trim,4,s*39,-35,s*39,-48)
-  }
-  panel(g,-49,-68,98,12,p.base,p.rim,p.shade)
-  for(let i=0;i<8;i++)line(g,i%2?gold:black,5,i*11-42,-65,i*11-36,-60)
-  panel(g,-25,-36,49,22,black,steel,p.shade)
-  const x=round(21*sin(a)),y=active?round(-29+6*sin(a*3)):-46
-  arm(g,x,-58,x+1,y,7)
-  rotor(g,x,-62,7,a,p)
-  if(active)glint(g,x,y+3,p.lamp,9)
-  for(let i=0;i<6;i++)rect(g,p.lamp,-20+i*7,-24,4,6+4*sin(i+a*2))
-}
-function relay(g:Brush,p:Paint,a:number){
-  panel(g,-16,-11,33,10)
-  panel(g,-11,-28,23,19,p.base,p.rim,p.shade)
-  rect(g,black,-7,-24,14,11)
-  for(let j=-1;j<=1;j++)rect(g,p.trim,j*4-1,-23,2,9)
-  for(let j=0;j<3;j++)disc(g,0,-26-j*5,15-j,4,p.base,p.trim,p.shade)
-  for(const s of signs){
-    arm(g,10*s,-27,16*s,-44)
-    arm(g,16*s,-44,11*s,-56)
-    panel(g,s*11-3,-60,7,8,p.base,p.rim,p.shade)
-    line(g,p.lamp,1,11*s,-56,s*5,-49+sin(a)*4)
-  }
-  gem(g,0,-48+sin(a)*3,7,11,p)
-  glint(g,-2,-50+sin(a)*3,white,round(3+sin(a*2)))
-}
-function collector(g:Brush,p:Paint,a:number,loaded:boolean){
-  for(const s of signs){
-    const u=loaded?6:10
-    arm(g,7*s,-16,12*s,-6,5)
-    line(g,black,5,12*s,-6,u*s,0)
-    line(g,p.trim,2,12*s,-6,u*s,0)
-    rect(g,p.lamp,11*s-1,-9,3,3)
-    panel(g,14*s-4,-22,9,10,p.base,p.rim,p.shade)
-    rect(g,p.lamp,14*s-2,-14,4,3)
-    rect(g,steel,14*s-1,-27,3,6)
-    const r=round(3+abs(cos(a*4))*5)
-    rect(g,black,14*s-r,-26,2*r,3)
-    rect(g,p.trim,14*s-r+1,-26,2*r-2,1)
-    rect(g,p.lamp,14*s-r,-25,3,1)
-  }
-  panel(g,-10,-23,21,13,p.base,p.rim,p.shade)
-  rect(g,black,-6,-21,15,7)
-  rect(g,p.lamp,round(1+sin(a)*3),-20,5,4)
-  rect(g,steel,-1,-29,3,6)
-  glint(g,0,-29,p.lamp,2)
-}
-function crawler(g:Brush,p:Paint,a:number,charge:number,broken:boolean){
-  for(const s of signs)for(const rank of [0,1]){
-    const gait=sin(a*2+s*PI*.5+rank*PI),dx=round(gait*4)
-    const x=s*(32-rank*15)+dx,y=round(-4-Math.max(0,cos(a*2+s*PI*.5+rank*PI))*4)
-    const k=s*(31-14*rank),d=-26+round(2*gait)
-    arm(g,10*s,-21,k,d,9)
-    arm(g,k,d,x,y,7)
-    panel(g,x-6,y-3,13,7,p.base,p.rim,p.shade)
-    panel(g,k-5,d-5,11,11,p.base,p.rim,p.shade)
-    rect(g,p.lamp,k-3,d-2,6,3)
-    rect(g,steel,x-4,y-2,3,3)
-    rect(g,steel,x+1,y-2,3,3)
-  }
-  const y=-37+round(sin(a*2))
-  panel(g,-23,y,46,21)
-  panel(g,-18,y-8,35,21,p.base,p.rim,p.shade)
-  for(let i=-2;i<=2;i++){
-    rect(g,black,i*6-2,y-3,4,9)
-    rect(g,p.trim,i*6-1,y-2,2,5)
-    line(g,black,2,i*6-2,y+14,i*6+1,y+10)
-    line(g,p.trim,2,i*6+1,y+14,i*6+4,y+10)
-  }
-  if(!broken){
-    panel(g,-9,y-14,22,10)
-    arm(g,8,y-8,33,y-13+8*charge,10)
-    panel(g,29,y-19+8*charge,11,14,p.base,p.trim,p.shade)
-    rect(g,p.lamp,38,y-17+8*charge,3,8)
-    glint(g,40,y-13+8*charge,p.lamp,2+round(charge*6))
-  }else{
-    for(let i=0;i<8;i++){
-      const n=(i/8+a*.26)%1
-      rect(g,i%2?p.lamp:p.trim,cos(i)*9+n*6,y-5-24*n,3,3)
-    }
-    line(g,black,4,10,y-8,2,y+6)
-    line(g,red,2,10,y-8,2,y+6)
-  }
-  rotor(g,-13,y+3,9,a*.8,p)
-  disc(g,11,y+7,11,9,p.base,p.rim,p.shade)
-  oval(g,black,13,y+7,7,6)
-  oval(g,broken?red:p.lamp,14,y+7,5,4)
-  rect(g,white,14,y+5,2,2)
-}
-function wyrm(g:Brush,p:Paint,a:number,charge:number){
-  // A single chain of articulated steel vertebrae. Each wing is a fan of
-  // blades, with the second hinge one beat behind the shoulder.
-  const beat=round(11*sin(a)),y=-24+round(sin(a)*3)
-  for(const layer of [1,0]){
-    const u=layer?11:-9,v=y-29+beat-layer*8
-    const tip=u-34,d=v-6+round(sin(a-.72)*11)
-    arm(g,3,y,u,v,7);arm(g,u,v,tip,d,7)
-    // Copper ribs retract independently, revealing a luminous web.
-    for(let edge=1;edge>=0;edge--)for(let i=0;i<32;i++){
-      const x=u-i,j=v+(d-v)*(i/34)
-      const height=9+(1+cos(i*.59))*3+sin(i*.104)*12-beat*.27
-      if(edge)line(g,black,4,x,j,x-10,j+height)
-      else line(g,layer?p.shade:p.base,3,x,j+1,x-10,j+height-1)
-    }
-    for(let i=0;i<4;i++){
-      const x=u-10*i,j=v+(d-v)*(10*i/34)
-      const height=17+sin(i*1.04)*12-beat*.27
-      line(g,black,4,x,j,x-10,j+height)
-      line(g,layer?p.base:p.trim,2,x,j,x-10,j+height)
-      rect(g,p.lamp,x-11,j+height-2,3,3)
-    }
-    line(g,black,6,u,v,tip,d)
-    line(g,p.rim,4,u,v,tip,d)
-    line(g,p.trim,1,u,v-1,tip,d-1)
-    rotor(g,u,v,5,a,p)
-  }
-  for(let i=0;i<12;i++){
-    const x=-58+i*7,d=y+9+sin(a+i*.54)*5-i*1.1-Math.max(0,i-8)*4,r=Math.min(8,3+i)
-    line(g,black,4,x,d-3,x-4,d-r-4)
-    line(g,p.trim,2,x,d-3,x-4,d-r-4)
-    disc(g,x,d,r,r,p.base,p.rim,p.shade)
-    rect(g,black,x-2,d,5,4)
-    rect(g,p.lamp,x-1,d,3,2)
-  }
-  for(const i of [-1,1]){
-    const x=i*11,d=y+5+sin(a+i)*3
-    arm(g,x,d,x-7,d+9,6)
-    for(const k of [0,3])line(g,p.trim,2,x-8+k,d+9,x-4+k,d+14)
-  }
-  const tip=round(y-19+sin(a+.4)*4)
-  for(const i of [0,10]){
-    line(g,black,7,27+i,tip-4,16+i,tip-22)
-    line(g,p.trim,4,27+i,tip-4,16+i,tip-22)
-    line(g,white,1,25+i,tip-6,15+i,tip-22)
-  }
-  panel(g,21,tip-11,24,21,p.base,p.rim,p.shade)
-  panel(g,38,tip-2,19,9,p.base,p.rim,p.shade)
-  rect(g,black,51,tip,3,2)
-  line(g,black,7,32,tip+6,52,tip+12+charge*6)
-  line(g,p.trim,4,32,tip+6,52,tip+12+charge*6)
-  for(let i=0;i<4;i++)rect(g,white,40+i*4,tip+6,2,3)
-  line(g,black,7,29,tip-7,42,tip-3)
-  line(g,p.lamp,3,32,tip-6,41,tip-3)
-  glint(g,54,tip+8,p.lamp,2+round(charge*5))
-}
-
 // Reuse one integer-resolution buffer for all machines. Fractional world
 // zoom only scales the completed sprite, keeping the outlines closed.
-const anchor=148
+let pixels:Pixels|undefined
 let buffer:Brush|undefined
 function hull(m:Pose,tick:number,a:number,level=1,quiet=false){
   const g=buffer??=canvas(192,168)
-  g.clearRect(0,0,192,168)
-  g.save()
-  g.translate(96,anchor)
   const p=paint(m),c=m.cast
   const charge=c?sat((tick-c.at)/Math.max(1,c.wind)):0
-  switch(m.role){
-    case 'mother':ship(g,p,a,true,charge);break
-    case 'harvester':ship(g,p,a,false,charge);break
-    case 'probe':probe(g,p,a,charge);break
-    case 'sentinel':sentinel(g,p,a,charge);break
-    case 'cage':cell(g,p,a,m,tick,quiet);break
-    case 'forge':press(g,p,a,c?.kind==='build',level);break
-    case 'yard':yard(g,p,a,c?.kind==='build');break
-    case 'relay':relay(g,p,a);break
-    case 'walker':crawler(g,p,a,charge,m.ruptured!==undefined);break
-    case 'drone':collector(g,p,a,!!m.loaded);break
-    case 'wyrm':
-      if(m.drake){
-        g.save();g.scale(1.45,1.45)
-        sprite(g,'fireDrake',0,'idle',false,false,0,undefined,undefined,round(a*2)%8)
-        g.restore()
-      }else wyrm(g,p,a,charge)
-      break
+  if(m.role==='wyrm'&&m.drake){
+    g.clearRect(0,0,192,168)
+    g.save()
+    g.translate(96,anchor)
+    g.scale(1.45,1.45)
+    sprite(g,'fireDrake',0,'idle',false,false,0,undefined,undefined,round(a*2)%8)
+    g.restore()
+  }else{
+    const b=pixels??=new Pixels(),ink=paints.get(p)!
+    b.clear()
+    switch(m.role){
+      case 'mother':mother(b,ink,a,charge);break
+      case 'harvester':harvester(b,ink,a,charge);break
+      case 'probe':probe(b,ink,a,charge);break
+      case 'sentinel':sentinel(b,ink,a,charge,m.learned);break
+      case 'cage':cage(b,ink);break
+      case 'forge':forge(b,ink,a,c?.kind==='build',level);break
+      case 'yard':yard(b,ink,a,c?.kind==='build');break
+      case 'relay':relay(b,ink,a);break
+      case 'walker':walker(b,ink,a,charge,m.ruptured!==undefined);break
+      case 'drone':drone(b,ink,a,!!m.loaded);break
+      case 'wyrm':wyrm(b,ink,a,charge);break
+    }
+    g.putImageData(b.image,0,0)
   }
-  if(m.learned && m.role==='sentinel'){
-    const heal=m.learned==='repair'
-    const c=heal?mint:gold
-    panel(g,-7,-37,15,15,black,c,navy)
-    stamp(g,heal?['..g..','..g..','ggggg','..g..','..g..']:['ggggg','g...g','g...g','.g.g.','..g..'],-2,-32,{g:c})
-    if(heal)glint(g,0,-28,mint,4)
-  }
+  g.save()
+  g.translate(96,anchor)
+  if(m.role==='cage')cell(g,p,a,m,tick,quiet)
   if(m.ally){
-    const y=-sizes[m.role].h*.45
+    const y=m.role==='drone'?-26:m.role==='sentinel'?-13:-sizes[m.role].h*.45
     stamp(g,['.ww...ww.','.ggw.wgg.','..ggwgg..','...ggg...','....g....'],-5,y,{w:white,g:gold})
   }
   g.restore()
@@ -595,7 +212,7 @@ function sparks(g:Brush,x:number,y:number,r:number,u:number,c:string,n=10){
   }
 }
 function target(g:Brush,x:number,y:number,r:number,c:string,t:number,a:number){
-  wash(g,x,y,r,c+'24')
+  wash(g,x,y,r,c+'09')
   ring(g,x,y,r,black+'82',5)
   ring(g,x,y,r,c,2)
   ring(g,x,y,r,white,3,r*TILT,tau*t)
@@ -626,13 +243,13 @@ function machineTarget(g:Brush,kind:keyof typeof machineSigns,x:number,y:number,
     const b=canvas(81,81),lock=kind==='lock'
     const accent=lock?fleet.trim:kind==='pulse'?fleet.rim:kind==='reflect'?'#73cdff':'#ff9c37'
     b.translate(40,40)
-    oval(b,lock?'#96176666':'#ce132e64',0,0,32,32)
+    oval(b,lock?'#9617660f':'#ce132e0e',0,0,32,32)
     // A quarter of the timer is present on every side, even when an
     // incoming walker or the ship itself obscures an entire quadrant.
-    for(const [width,color] of [[5,black],[3,'#e12a33']] as const){
+    for(const [width,color] of [[4,black],[2,'#e12a33']] as const){
       for(let i=0;i<48;i++){
         const a=i*tau/48,d=(i+1)*tau/48
-        const c=width===3&&i%12<beat?(hot?white:accent):color
+        const c=width===2&&i%12<beat?(hot?white:accent):color
         line(b,c,width,32*cos(a),32*sin(a),32*cos(d),32*sin(d))
       }
     }
@@ -674,7 +291,7 @@ function tractor(g:Brush,x:number,y:number,u:number,v:number,t:number,a:number){
   g.rotate(Math.atan2(y-v,x-u))
   for(let i=0;i<d;i+=3){
     const h=round(7+(1-i/d)*(6+7*t))
-    rect(g,'#d939ba53',i,-h,3,h*2)
+    rect(g,'#d939ba16',i,-h,3,h*2)
     for(const s of signs)rect(g,fleet.trim,i,h*s-1,3,2)
   }
   for(let j=0;j<3;j++){

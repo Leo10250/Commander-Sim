@@ -1,0 +1,125 @@
+#field-orders #road-modal .construction-header {justify-content:start;gap:1em}
+#field-orders #road-modal .construction-header>div {
+  display:flex;gap:.18em;padding:3px;background:#0b1524;border-radius:11px
+}
+#field-orders #road-modal .town-desk .construction-header button {
+  min-height:32px;padding:4px .9em;white-space:nowrap;font-size:.95em
+}
+#field-orders #road-modal .town-desk .construction-header [data-desk] {background:none;color:var(--quiet);border:none}
+#field-orders #road-modal .town-desk .construction-header [aria-pressed=true] {background:#30445c;color:#fff;border-radius:8px}
+#field-orders #road-modal .construction-header [data-road=close] {margin-left:auto}
+#field-orders #road-modal .kingdom-desk>:is(.town-layout,footer) {display:none}
+
+#app #hud #road-modal .kingdom-desk #office {
+  position:static;grid-row:2/-1;width:auto;min-height:0;max-height:none;overflow:auto;
+  background:none;padding:0;outline:none;border:none;box-shadow:none;font:inherit;gap:.75em;
+  --accent:#95efda;--muted:#afc1d7;scrollbar-width:thin
+}
+#road-modal #office header>:is(svg,strong,[data-office=close]),#road-modal #office.kingdom-build .work-banner {display:none}
+#road-modal #office [data-art] img {width:100%;height:100%}
+#road-modal #office header button {font-size:1em;padding:.4em .8em}
+#road-modal #office .work-tabs {gap:.18em;padding:3px;background:#0b1524;border-radius:11px}
+#road-modal #office .work-tabs:has([data-office=local]) {grid-template-columns:1fr 1.5fr 1fr;order:-1}
+#road-modal #office .work-tabs:has([data-office=local]):has(.explore) {grid-template-columns:1fr 1.5fr 1fr 1fr}
+#road-modal #office header {order:-2}
+#field-orders #road-modal #office .work-tabs button {border:none;font-size:.95em}
+#field-orders #road-modal #office .work-tabs [aria-pressed=true] {background:#30445c;color:#fff;border-radius:8px}
+#field-orders #road-modal #office .work-tabs button:not(:hover,[aria-pressed=true]) {background:none}
+#road-modal #office .work-sites {display:flex;gap:.45em;overflow-x:auto}
+#road-modal #office .work-sites button {flex:1 0 4.2em}
+#road-modal #office .work-rows {max-height:none;gap:.65em}
+#field-orders #road-modal #office .work-rows [aria-pressed=true] :is(em,small) {color:var(--accent)}
+#road-modal #office .work-destinations {gap:.55em}
+#road-modal #office .work-destinations strong {color:#e8f1fa}
+#road-modal #office .work-destinations small {color:var(--muted)}
+#road-modal #office .work-bottom {margin-top:auto;flex:none;gap:.7em;min-height:0}
+#road-modal #office .work-insight {
+  padding:.75em .95em;gap:.22em;line-height:1.4;background:#0c1828;border-radius:12px;border:none
+}
+#road-modal #office .work-insight strong {color:#f1f6ff;font-size:1.1em}
+#road-modal #office .work-links {order:0;justify-content:end;gap:.5em}
+#field-orders #road-modal #office .work-links button {padding-inline:.95em}
+#field-orders #road-modal #office .work-details button {
+  background:#ffcd75;color:#1d232d;font-weight:700;min-height:42px;padding:.55em 1.1em;justify-self:end
+}
+#field-orders #road-modal #office .work-details button:enabled:hover {background:#ffda96}
+#field-orders #road-modal #office .work-details button.confirm {background:#ffa179}
+#field-orders #road-modal #office button:disabled {color:var(--quiet);background:#1b2b40;box-shadow:none;cursor:default}
+#field-orders #road-modal #office :is(footer,.work-feedback) {
+  min-height:0;margin:0;padding:0;justify-content:start;position:static;font-size:.93em
+}
+#road-modal #office .work-feedback {text-align:left}
+/* Locate temporarily clears the map while keeping the current order open. */
+#road-modal:has(.kingdom-desk .work-feedback button) {background:none;align-items:end}
+#field-orders #road-modal .kingdom-desk:has(.work-feedback button) {
+  width:auto;height:auto;padding:.55em;display:block
+}
+#road-modal .kingdom-desk:has(.work-feedback button)>header,
+#road-modal #office:has(.work-feedback button)>:not(.work-feedback) {display:none}
+#field-orders #road-modal #office .work-feedback button {padding:.6em .95em}
+@media(min-width:761px) {
+  #field-orders #road-modal .town-desk .construction-header button {height:32px}
+  #app #hud #road-modal #office[data-section=build] .work-rows {
+    grid-template-columns:repeat(4,minmax(0,1fr));min-height:min(10em,21vh)
+  }
+  #app #hud #road-modal #office[data-section=build] .work-rows button {
+    display:flex;align-items:center;gap:.25em;padding:.65em;min-height:0
+  }
+  #app #hud #road-modal #office[data-section=build] .work-rows [data-art] {
+    width:6.8em;height:clamp(54px,11vh,100px)
+  }
+  #app #hud #road-modal #office[data-section=build] .work-rows span {font-size:1.12em;font-weight:650}
+  #app #hud #road-modal #office[data-section=build] .work-rows em {display:none}
+  #app #hud #road-modal #office[data-section=build] .work-rows small {align-self:center}
+}
+@media(max-width:760px) {
+  #field-orders #road-modal .construction-header {gap:.55em}
+  #field-orders #road-modal .construction-header h2 {font-size:1.2em}
+  #field-orders #road-modal .town-desk .construction-header button {padding-inline:.72em;min-height:38px}
+  #field-orders #road-modal #office button {min-height:42px}
+  #field-orders #road-modal #office .work-tabs button {padding:.4em .3em}
+  #road-modal #office .work-bottom {display:flex;flex-direction:column}
+  #road-modal #office .work-links {justify-content:stretch}
+  #road-modal #office .work-links button {flex:1}
+  #road-modal #office .work-policies {display:grid;grid-template-columns:1fr 1fr}
+  #road-modal #office footer {display:none}
+  #road-modal #office .work-rows {min-height:8.9em}
+  #app #hud #road-modal #office[data-section=build] .work-rows button {padding:.4em;min-height:5em}
+  #app #hud #road-modal #office[data-section=build] .work-rows [data-art] {width:3.4em}
+}
+@media(max-height:650px) {
+  #app #hud #road-modal .kingdom-desk #office {gap:.45em}
+  #field-orders #road-modal #office .work-insight {padding:.55em .7em;gap:.1em}
+  #road-modal #office .work-rows {flex:none;min-height:0;max-height:38vh}
+  #road-modal #office .work-bottom {gap:.45em}
+  #road-modal #office footer {display:none}
+}
+@media(max-width:760px) and (max-height:650px) {
+  #field-orders #road-modal #office header button {min-height:35px;padding:.2em .55em}
+  #field-orders #road-modal #office .work-insight {font-size:.94em}
+  #app #hud #road-modal #office[data-section=build] .work-rows button {
+    display:flex;flex-direction:column;justify-content:center;gap:.25em;min-height:3.7em
+  }
+  #app #hud #road-modal #office[data-section=build] .work-rows [data-art] {display:none}
+  #app #hud #road-modal #office[data-section=build] .work-rows small {align-self:center}
+  #road-modal #office .work-bottom {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #field-orders #road-modal #office .work-links button {padding-inline:.4em}
+  #road-modal #office .work-links:has(button+button) {grid-column:1/-1}
+  #road-modal #office .work-bottom:has(.work-links button+button) .work-details button {grid-column:1/-1}
+}
+@media(min-width:700px) and (max-height:530px) {
+  #app #hud #road-modal .kingdom-desk #office.kingdom-build {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(19em,40%);
+    grid-template-rows:auto auto auto auto auto;align-content:start
+  }
+  #road-modal #office.kingdom-build :is(header,.work-tabs,.work-feedback) {grid-column:1/-1}
+  #app #hud #road-modal #office.kingdom-build .work-rows {
+    grid-template-columns:1fr 1fr;grid-column:1;min-height:0;gap:.38em
+  }
+  #app #hud #road-modal #office.kingdom-build .work-rows button {
+    display:flex;flex-direction:row;min-height:42px;padding:.22em;gap:.5em
+  }
+  #app #hud #road-modal #office.kingdom-build .work-rows [data-art] {display:none}
+  #road-modal #office.kingdom-build .work-bottom {grid-area:3/2/5/3;margin-top:0;display:grid}
+  #road-modal #office.kingdom-build .work-destinations {margin:0}
+}

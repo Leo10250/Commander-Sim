@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { act, fight, fixture, observe, pair, shot, stage, state } from './players'
+import { RANKS } from '../src/game/skillRules'
 
+// Both staged fights take place on open ground, clear of camps and wild guards.
+const openGround = 0
 const rankIV = `
   b.creatures=[]
   for (const s of [0,1]) {
     battle.army.command(battle.heroes[s], 'hold', battle.tick)
-    Object.assign(b.teams[s],{mastery:3,renown:92,horn:100,asset:'device',assetSlot:-1})
+    Object.assign(b.teams[s],{mastery:3,renown:${RANKS[2]},horn:100,asset:'device',assetSlot:-1})
   }
 `
 const skill = (p: Page, id: string) => p.locator('[data-skill=' + id + ']')
@@ -139,6 +142,7 @@ test.describe('Bash review', () => {
         Object.assign(h,{x:1170,y:800})
         Object.assign(g,{x:1430,y:800,hp:10})
       `,
+        openGround,
       )
       await fight(h, g)
       await keyboardQ(g)
@@ -149,7 +153,7 @@ test.describe('Bash review', () => {
       await choose(g, 'sweep').click()
       await expect(choose(g, 'sweep')).toHaveAttribute('aria-pressed', 'true')
       const life = (await state(h)).heroes[1].life
-      await h.keyboard.press('o')
+      await h.locator('#hud [data-act=auto]').click()
       await h.keyboard.down('d')
       try {
         await expect.poll(async () => (await state(h)).heroes[1].back, { timeout: 8000 }).toBeGreaterThan(0)
@@ -188,7 +192,7 @@ for (const rally of [false, true]) {
         `
       b.creatures=[]
       battle.army.command(g,'hold',battle.tick)
-      ${rally ? 'Object.assign(red,{mastery:3,renown:92,horn:100})' : 'b.earn(g,3)'}
+      ${rally ? `Object.assign(red,{mastery:3,renown:${RANKS[2]},horn:100})` : `red.renown=${RANKS[0] - 3}`}
       red.plan.weapon='spear'
       blue.plan.weapon='bow'
       Object.assign(g,{x:1355,y:800,dir:Math.PI,weapon:'spear'})
@@ -201,6 +205,7 @@ for (const rally of [false, true]) {
         Object.assign(b.units(0)[i],{kind:'cavalry',hp:67,x:1210,y:800+y,formation:{x:110,y}})
       }
     `,
+        openGround,
       )
       await fight(h, g)
       await expect(inspect(g)).toBeHidden()

@@ -232,7 +232,7 @@
 .basin-hud .skill:disabled { opacity:.82 }
 .basin-hud .skill[data-skill=horn] b { font-size:15px }
 .basin-hud .mini { width:var(--map); padding:5px; display:grid; gap:5px }
-.basin-hud .mini canvas { pointer-events:auto; cursor:crosshair }
+.basin-hud .mini canvas { pointer-events:auto; cursor:var(--field-pointer) }
 .mini .skill.auto,.squad-tools button { flex-direction:row; gap:8px; min-width:0; width:100%; padding:3px 6px; font-size:.98em; justify-content:center; line-height:1 }
 .mini .auto kbd { position:static; translate:none; padding:2px 5px }
 .mini .auto strong { font-size:1.06em }

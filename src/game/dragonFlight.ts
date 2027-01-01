@@ -3,6 +3,7 @@ import type { Mob } from './content'
 import type { Infantry } from './army'
 import { FIELD, clamp, dist2, type Fighter, type Vec } from './model'
 import { contain } from './map'
+import { enemyKingdom } from './kingdomCombat'
 
 export type SkyKind='strafe'|'snatch'|'fall'|'slam'|'gust'|'sweep'|'tail'|'stagger'|'roar'|'spark'|'molt'|'rescue'|'ride'|'burst'|'soar'|'hoard'|'breath'
 export type SkyCue=Vec & {
@@ -68,10 +69,14 @@ export class DragonFlight {
       hit.add(v)
       return true
     }
-    for(const h of b.game.heroes)if((!ally||h.side) && touched(h))b.game.hitHero(h,actor,damage,12,'special')
+    const rival=ally ? enemyKingdom(b,actor===b.journey?.roost.view.ally || actor===b.journey?.roost.view.warden
+      ? b.game.captain(b.journey!.roost.owner) : actor) : undefined
+    for(const h of b.game.fighters)if((!ally||h.side||b.game.ownerOf(h)===rival) && touched(h))
+      b.game.hitHero(h,actor,damage,12,'special')
     b.game.army.nearby(at,radius,u=>{
+      if(ally && !u.side && (u.captain??0)!==rival)return
       if(touched(u))b.fight.hurt(u,ally?damage:Math.round(damage*.45),actor)
-    },ally?1:undefined)
+    },ally && rival===undefined?1:undefined)
     for(const m of b.creatures){
       if((ally?m.id===b.journey?.dragon.mother:m.kind==='drake') || !touched(m))continue
       if(ally)b.wild.damage(m,damage,0,false,false,'formation' in actor?actor as Infantry:undefined)

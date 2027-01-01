@@ -1,0 +1,17 @@
+/* Share the normal skill row so flying never covers the battlefield. */
+@media (pointer:coarse) {
+  #hud .fighter .wing-controls { gap:4px; min-width:0 }
+  #hud .fighter .wing-controls button {
+    flex:1 1 0; min-width:0; min-height:46px; padding:3px 1px;
+    border-radius:8px; font-size:clamp(11px,1.6vw,14px); line-height:1.1;
+    font-weight:800; text-wrap:balance; -webkit-touch-callout:none
+  }
+  #hud .fighter .dragon-controls button {
+    background:#213f54; color:#acfff1; border:1px solid #497d92
+  }
+  #hud .fighter .dragon-controls [data-deck=attack] {
+    flex-grow:1.25; color:#ffdf91; border-color:#af8550
+  }
+  #hud .fighter .dragon-controls button:active { background:#376680 }
+  #hud .fighter .hotbar :is(.city-controls, [data-act=ride]) kbd { display:none }
+}

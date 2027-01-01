@@ -1,15 +1,17 @@
 import type { RelicId } from './relics'
+import { acceptsChoice, choiceTicks, offerWeapon, reviewed, type WeaponDecision, type WeaponOffer } from './weaponChoice'
 import type { Infantry } from './army'
 import { stream } from './atlas'
 import { region, type Region } from './regions'
 import { wildPlaces } from './wilderness'
 import type { Basin } from './basin'
 import { TYPES, type Armor, type Mob, type Weapon } from './content'
-import { dist2, type Fighter, type Strike, type Vec } from './model'
+import { dist2, type Fighter, type Side, type Strike, type Vec } from './model'
 import { segment } from './weapons'
 import { impact } from './contact'
 import { healAmount, maxHealth, maxStamina } from './vitals'
 import { roadPower } from './roadCombat'
+import { enemyKingdom } from './kingdomCombat'
 
 // A find inherits one tested stance. The power belongs to the actual
 // object, so a starter bow never gets the frost fan by accident.
@@ -35,6 +37,8 @@ export type Hoard = {
   original: { weapon: Weapon; armor: Armor }
   worn: Worn
   found: Find[]
+  offer?:WeaponOffer
+  pending?:Blade[]
   origins?:Partial<Record<Find,Region>>
   spores?:Vec & {at:number}
   latest?: Vec & { at:number; items:Find[]; stored?:boolean }
@@ -51,9 +55,11 @@ const forward = (h:Vec & {dir:number}, angle:number, range:number) =>
 const magic:Record<Blade,number> = {
   glacier:45, sunfall:65, vein:71, conduit:63, caldera:92, harvest:45, vortex:50,
 }
-export function bladeBonus(id:Blade, heavy:boolean, road:boolean) {
+export function bladeBonus(id:Blade, heavy:boolean, road:boolean, rank = 0) {
   const power = road ? (heavy ? .18 : .08) : (heavy ? 1.8 : 1)
-  return Math.round(magic[id]*power)
+  const base = Math.round(magic[id]*power)
+  // Even a four-point enchantment improves at every weapon level.
+  return road ? base + rank * Math.max(1, Math.round(base * .2)) : base
 }
 
 // Keep the original adventure trials intact. Hero healing is expressed on
@@ -83,7 +89,7 @@ const provenance:Record<Find,Region>={
 }
 
 
-export type GearView=Pick<Hoard,'worn'|'casts'|'rebirth'|'spores'|'latest'>
+export type GearView=Pick<Hoard,'worn'|'casts'|'rebirth'|'spores'|'latest'|'offer'>
 export type GearTimers={petAt:number;guardAt:number;dashArmorAt:number}
 type Wearer=Vec & {hp:number;dir:number;slot?:number;back?:number}
 
@@ -106,7 +112,7 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
   protected abstract loot(points:number):void
   protected get petX(){return -37}
   private get kit(){return this.stats.growth===undefined?classicEffects:roadEffects}
-  private heal(life:number){
+  protected heal(life:number){
     const h=this.hero
     h.hp=Math.min(maxHealth(this.stats),h.hp+healAmount(this.stats,life))
   }
@@ -142,7 +148,7 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
     }
     if(!id)return
     const road=this.stats.growth!==undefined, heavy=move==='heavy'
-    const damage=bladeBonus(id,heavy,road)
+    const damage=bladeBonus(id,heavy,road,this.stats.growth)
     if(id==='glacier'||id==='sunfall'){
       const range=id==='glacier'?341:heavy?350:235
       const arrows=id==='sunfall' || (road&&!heavy) ? [0] :
@@ -217,6 +223,7 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
   advance() {
     const v=this.view, h=this.hero, kit=this.kit
     if(v.latest && this.now-v.latest.at>=300)delete v.latest
+    if(v.offer && this.now-v.offer.at>=choiceTicks)delete v.offer
     if(v.casts.length)v.casts=v.casts.filter(c=>this.now-c.at<50)
     if(v.spores&&this.now-v.spores.at>=48){
       const p=v.spores
@@ -264,18 +271,39 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
 }
 
 export class Treasures extends GearPowers<Victim> {
-  readonly view: Hoard
+  view: Hoard
+  private other?:Hoard
+  private otherTimers?:GearTimers
+  forSeat(seat:Side){return seat===this.b.game.seatId?this.view:this.other!}
+  claimed(id:Find){return this.view.found.includes(id)||!!this.other?.found.includes(id)}
+  override advance(){
+    super.advance()
+    if(this.b.game.partner)this.b.game.withPartner(()=>super.advance())
+  }
+  addPartner(){
+    this.other={original:{...this.view.original},worn:{},found:[],casts:[],rebirth:0}
+  }
+  swapWearer(){
+    if(!this.other)return
+    const previous=this.view
+    this.view=this.other
+    this.other=previous
+  }
   revision=0
   private vaults=new Map<number,Find[]>()
   private origins=new Map<Find,Region>()
   petAt=0
   guardAt=0
   dashArmorAt=0
-  get timers():GearTimers{return this}
+  get timers():GearTimers{
+    return this.b.game.seatId ? this.otherTimers??={petAt:0,guardAt:0,dashArmorAt:0} : this
+  }
   constructor(private b:Basin) {
     super()
     const {weapon,armor}=b.teams[0].plan
-    this.view={ original:{weapon,armor}, worn:{}, found:[], casts:[], rebirth:0 }
+    const bag=():Hoard=>({ original:{weapon,armor}, worn:{}, found:[], casts:[], rebirth:0 })
+    this.view=bag()
+
     // Bury each original in a physical cache. Use the most appropriate
     // region still available, reserving a single weapon for the home road.
     const roll=stream(b.worldSeed ^ 0x53be29)
@@ -311,18 +339,41 @@ export class Treasures extends GearPowers<Victim> {
     }
   }
   cache(i:number):readonly Find[]{return this.vaults.get(i)??[]}
-  private give(chest:Vec,items:Find[],equip=true,announce=true){
+  private give(chest:Vec,items:Find[],equip=true,announce=true,issued=false){
     if(!items.length)return
-    if(announce)this.b.journey?.report({kind:'gear',items:[...items],stored:!equip})
     const v=this.view
-    if(!equip&&v.latest?.stored&&v.latest.at===this.now)v.latest.items.push(...items)
-    else v.latest={ ...pos(chest), at:this.now, items, stored:!equip }
+    // Preserve scripted loadouts and direct returns. A mixed chest can
+    // equip its familiar while leaving the new blade in the bag.
+    const held:Find[]=[], stored:Find[]=[]
+    for(const item of items){
+      if(!issued && this.b.deeds && item in weapons){
+        if(!v.found.includes(item)){
+          offerWeapon(v,item as Blade,this.now)
+          stored.push(item)
+          continue
+        }
+        // A returning loan must not displace the blade used in its absence.
+        if(v.worn.weapon && v.worn.weapon!==item){
+          stored.push(item)
+          continue
+        }
+      }
+      if(equip)held.push(item)
+      else stored.push(item)
+    }
+    if(announce){
+      if(held.length)this.b.journey?.report({kind:'gear',items:held,stored:false})
+      if(stored.length)this.b.journey?.report({kind:'gear',items:stored,stored:true,
+        offered:v.offer && stored.includes(v.offer.id) || undefined})
+    }
+    if(!held.length&&v.latest?.stored&&v.latest.at===this.now)v.latest.items.push(...items)
+    else v.latest={ ...pos(chest), at:this.now, items:[...items], stored:!held.length }
     v.origins??={}
     for(const item of items){
       if(!v.found.includes(item))v.found.push(item)
       this.b.journey?.relics?.acquired(item,chest)
       v.origins[item]??=this.origins.get(item)??region(chest.x,chest.y)
-      if(equip)this.equip(slotOf(item),item)
+      if(held.includes(item))this.equip(slotOf(item),item)
     }
   }
   private separate(items:Find[]){
@@ -346,15 +397,23 @@ export class Treasures extends GearPowers<Victim> {
     return true
   }
   recover(id:RelicId,p:Vec,equip=true){
-    if(this.b.journey?.relics.away(id))this.give(p,[id],equip)
+    const relics=this.b.journey?.relics
+    if(relics?.away(id)&&relics.accessible(id))this.give(p,[id],equip)
   }
   award(id:Find,p:Vec,announce=true){
-    if(this.view.found.includes(id)||this.b.journey?.relics?.away(id))return false
+    if(this.claimed(id)||this.b.journey?.relics?.away(id))return false
     this.separate([id])
-    this.give(p,[id],true,announce)
+    const game=this.b.game
+    // Trial and checkpoint equipment granted before the first tick is
+    // the initial loadout. A chest opened at spawn is still a discovery.
+    game.asCaptain(game.claimant(p),()=>this.give(p,[id],true,announce,this.now===0))
     return true
   }
   plunder(chest:Vec){
+    const game=this.b.game
+    game.asCaptain(game.claimant(chest),()=>this.collectHoard(chest))
+  }
+  private collectHoard(chest:Vec){
     const available=[...this.vaults.values()].flat(),items:Find[]=[]
     for(const kind of slots){
       const matches=available.filter(id=>slotOf(id)===kind)
@@ -367,13 +426,23 @@ export class Treasures extends GearPowers<Victim> {
     h.hp=maxHealth(h)
     this.b.teams[0].horn=100
   }
+  finderSeat(finder:Infantry|Fighter):Side {
+    if(finder.side || !this.b.game.partner)return 0
+    return 'formation' in finder ? finder.captain ?? 0 : this.b.game.ownerOf(finder)
+  }
   open(chest:Vec,finder:Infantry|Fighter=this.hero){
+    this.b.game.asCaptain(this.finderSeat(finder),()=>this.collectChest(chest,finder))
+  }
+  private collectChest(chest:Vec,finder:Infantry|Fighter){
     const index=wildPlaces().findIndex(p=>p.kind==='cache'&&p.x===chest.x&&p.y===chest.y)
     const batch=this.vaults.get(index)
     if(!batch)return
     this.vaults.delete(index)
     this.revision++
-    if(finder===this.hero)return this.give(chest,batch)
+    if(finder===this.hero){
+      if(batch.length)this.b.deeds?.achieve('cache',index)
+      return this.give(chest,batch)
+    }
     const ordinary:Find[]=[]
     for(const id of batch){
       if(this.b.journey!.relics.secure(id,finder,chest))this.origins.set(id,region(chest.x,chest.y))
@@ -382,17 +451,31 @@ export class Treasures extends GearPowers<Victim> {
     if(finder.side===0)this.give(chest,ordinary,false)
     else if(ordinary.length)this.vaults.set(index,ordinary)
   }
+  chooseWeapon(m:WeaponDecision){
+    const v=this.view,h=this.hero
+    if(m.round!==this.b.game.round || !acceptsChoice(v,m,this.now) ||
+      !h.hp || h.back || h.slot>=0 || this.b.journey?.pass?.expedition ||
+      this.b.journey?.relics.away(m.id))return false
+    if(m.action==='equip')this.equip('weapon',m.id)
+    else if(m.action==='keep')reviewed(v,m.id)
+    else delete v.offer
+    return true
+  }
   equip(slot:Slot,item:Find|null) {
     const v=this.view
     if(item&&this.b.journey?.relics?.away(item))return
     if(!slots.includes(slot) || (item!==null && (!v.found.includes(item) || slotOf(item)!==slot)))return
+    if(slot==='weapon'){
+      delete v.offer
+      if(item)reviewed(v,item as Blade)
+    }
     if(item===null) delete v.worn[slot]
     else v.worn={...v.worn,[slot]:item}
     const plan=this.b.teams[0].plan
     const weapon=v.worn.weapon ? weapons[v.worn.weapon] : v.original.weapon
     const armor=v.worn.armor ? armors[v.worn.armor] : v.original.armor
     this.b.teams[0].plan={ ...plan, weapon, armor }
-    if(!this.hero.back && this.hero.slot<0) this.hero.weapon=weapon
+    if (!this.hero.back && this.hero.slot < 0) this.hero.weapon = weapon
   }
 
   protected get hero(){return this.b.game.heroes[0]}
@@ -405,6 +488,13 @@ export class Treasures extends GearPowers<Victim> {
     for(const m of b.creatures)gather(m)
     b.game.army.nearby(center,radius,gather,1)
     gather(b.game.heroes[1])
+    const rival = enemyKingdom(b, this.hero)
+    if (rival !== undefined) {
+      gather(b.game.captain(rival))
+      b.game.army.nearby(center, radius, u => {
+        if (u.captain === rival) gather(u)
+      }, 0)
+    }
     return out.sort((a,b)=>dist2(a,center)-dist2(b,center))
   }
   protected hit(v:Victim,damage:number,stun=false,push=0) {
@@ -425,7 +515,7 @@ export class Treasures extends GearPowers<Victim> {
     if(!v.hp)h.kills++
     else if(push && !('act' in v)){
       if(('id' in v && v.max<900)||('formation' in v && !TYPES[v.kind].major)){
-        this.knock(v,push,()=>b.constrain(v,'id' in v ? 0 : 1))
+        this.knock(v,push,()=>b.constrain(v,'id' in v ? 0 : v.side))
       }
     }
     impact(b,h,v,hp,'blade')
@@ -437,7 +527,7 @@ export class Treasures extends GearPowers<Victim> {
   protected aid(center:Vec,radius:number,hp:number,spores:boolean){
     const helped:Vec[]=[]
     this.b.game.army.nearby(center,radius,u=>{
-      if(!u.hp || (spores&&u.recovering) || u.hp>=TYPES[u.kind].hp)return
+      if(!u.hp || (this.b.realms&&u.captain!==this.b.game.seatId) || (spores&&u.recovering) || u.hp>=TYPES[u.kind].hp)return
       u.hp=Math.min(TYPES[u.kind].hp,u.hp+hp)
       helped.push(u)
     },0)

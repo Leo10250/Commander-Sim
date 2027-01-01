@@ -27,8 +27,10 @@ function prepared(s: Side = 0) {
     units = b.units(s)
   const order = (action: WorksOrder['action'], p?: Structure) =>
     input({ works: worksOrder(b, p?.site ?? -1, action, p ? b.buildings.indexOf(p) : -1) }, s)
-  b.land.request(s, worksOrder(b, -1, 'repairOff'))
-  b.land.request(foe(s), worksOrder(b, -1, 'repairOff'))
+  for (const side of SIDES) {
+    b.land.request(side, worksOrder(b, -1, 'repairOff'))
+    b.land.request(side, worksOrder(b, -1, 'upgradeOff'))
+  }
   assert(!seat.maintenance.auto && !seat.maintenance.improve)
   const yard = b.buildings.find((p) => p.owner === s && p.kind === 'yard')!
   const fort = b.buildings.find((p) => p.owner === s && p.kind === 'bastion')!

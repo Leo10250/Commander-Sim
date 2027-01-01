@@ -1,5 +1,5 @@
 import { chainHP, type WalkingView } from '../game/walkingRealm'
-import { TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
+import { TILT, clamp, dist2, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { npc } from './npcArt'
@@ -8,6 +8,7 @@ import { gait } from './fieldPose'
 import { say } from '../i18n'
 import { townName } from './frontierText'
 import { citadelTitle, citadelDuty } from './citadelText'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
 import { citadelLayout } from './citadelLayout'
 
 const {cos,sin,PI,round}=Math,tau=2*PI
@@ -28,9 +29,13 @@ const tincture:Record<Style,string[]>={
 const enemy=['#68203c','#a0203c','#ff443d','#ffce58']
 // The upper town wears the crew's colours. The pennants, armour, visor
 // and shield always show the giant's allegiance, even with a raider crew.
-const herald=(v:WalkingView)=>v.ally?tincture.stone:enemy
-function crest(g:Brush,ally:boolean){
-  const p=ally?tincture.stone:enemy
+const banners=[0,1].map(seat=>{
+  const c=playerColor(seat)
+  return [c.dark,c.base,c.light,c.ink]
+})
+const herald=(v:WalkingView,seat?:Side)=>!v.ally?enemy:seat===undefined?tincture.stone:banners[seat]
+function crest(g:Brush,ally:boolean,seat?:Side){
+  const p=!ally?enemy:seat===undefined?tincture.stone:banners[seat]
   rect(g,ink,-10,-10,21,16)
   rect(g,p[3],-9,-9,19,14)
   rect(g,p[1],-8,-8,17,13)
@@ -96,7 +101,7 @@ function pennant(g:Brush,x:number,y:number,p:string[],phase:number,tall=false){
     if(i===5||i===6)rect(g,gold,u,d+2,1,4)
   }
 }
-function mason(g:Brush,x:number,y:number,style:Style,p:string[],phase:number,j:number){
+function mason(g:Brush,x:number,y:number,style:Style,p:string[],phase:number,j:number,seat?:Side){
   const side=j!==0,w=side?17:22,h=side?18:27
   g.save();g.translate(x,y)
   slab(g,-w/2,-h,w,h,ash,light,shade)
@@ -147,13 +152,13 @@ function mason(g:Brush,x:number,y:number,style:Style,p:string[],phase:number,j:n
       rect(g,p[3],cos(d)*9,-h-11+sin(d)*5,2,2)
     }
   }
-  const flag=p===enemy?enemy:tincture.stone
+  const flag=p===enemy?enemy:seat===undefined?tincture.stone:banners[seat]
   if(!side)pennant(g,0,-h-12,flag,phase,true)
   else pennant(g,round(j*7),-h-3,flag,phase)
   g.restore()
 }
-type DeckRole=WalkingView['crew'][number]['kind']|'hero'|'child'
-function crewman(g:Brush,x:number,y:number,p:string[],role:DeckRole,tick:number,seed:number,firing=false,boarding=false){
+type DeckRole=WalkingView['crew'][number]['kind']|'hero'|'partner'|'child'
+function crewman(g:Brush,x:number,y:number,p:string[],role:DeckRole,tick:number,seed:number,firing=false,boarding=false,seat?:Side){
   g.save()
   g.translate(round(x),round(y))
   const moving=boarding&&tick!==0
@@ -164,26 +169,28 @@ function crewman(g:Brush,x:number,y:number,p:string[],role:DeckRole,tick:number,
       gait('builder',seed,tick*1000/60,moving,!tick))
   }else{
     // Leave mounts on the road. Deck hands retain their weapons and livery.
-    const soldier=role==='hero'||role==='graveKnight'?'knight':role==='outrider'?'rifle':role
-    const scale=boarding?1:role==='hero'?.69:.53
+    const pilot=role==='hero'||role==='partner'
+    const soldier=pilot||role==='graveKnight'?'knight':role==='outrider'?'rifle':role
+    const scale=boarding?1:pilot?.69:.53
     npc(g,soldier,{x:0,y:0,dir:0,time:tick,moving,seed,quiet:!tick,scale,
-      palette:p===enemy?'red':role==='graveKnight'?'plum':'blue',pose:firing?'cut':undefined})
+      palette:p===enemy?'red':seat!==undefined?seat?'guest':'host':role==='graveKnight'?'plum':'blue',pose:firing?'cut':undefined})
     if(firing)glint(g,10,-7,white)
-    if(role==='hero'){
+    if(pilot){
       const top=boarding?-32:-22
-      stamp(g,['k..k..k','kgkwkgk','kggwggk','.kkkkk.'],-3,top,{k:ink,g:gold,w:white})
-      for(let i=0;i<4;i++)rect(g,gold,i-3,top-6+i,7-i*2,1)
+      const color=seat===undefined?gold:playerColor(seat).base
+      stamp(g,['k..k..k','kgkwkgk','kggwggk','.kkkkk.'],-3,top,{k:ink,g:color,w:white})
+      for(let i=0;i<4;i++)rect(g,color,i-3,top-6+i,7-i*2,1)
     }
   }
   g.restore()
 }
-function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,drop:number){
+function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,drop:number,seat?:Side){
   const style=v?.culture??'stone'
   for(const j of [-1,1,0]){
     const u=j*31
     const collapse=Math.round(drop*drop*(j?39:65))
     if(j===0 && style==='orchard')canopy(g,u,28+collapse,.84)
-    if(!j||v?.crew[j+1]?.hp!==0)mason(g,u+round(drop*j*17),64-(j?0:4)+collapse,style,p,a+j,j)
+    if(!j||v?.crew[j+1]?.hp!==0)mason(g,u+round(drop*j*17),64-(j?0:4)+collapse,style,p,a+j,j,seat)
     else for(let k=0;k<5;k++)boulder(g,u-11+k*5,63-k%2*5,5)
   }
   for(const s of [-1,1]){
@@ -198,12 +205,11 @@ function deck(g:Brush,v:WalkingView|undefined,p:string[],a:number,tick:number,dr
   for(let i=0;i<7;i++){
     const x=(i-3)*13
     const n=v?.crew[i]
-    if(n?.hp || !v?.crew.length)crewman(g,x,66,p,n?.kind??'archer',a?tick:0,i,n?.fired!==undefined && tick-n.fired<18)
+    if(n?.hp || !v?.crew.length)crewman(g,x,66,p,n?.kind??'archer',a?tick:0,i,n?.fired!==undefined && tick-n.fired<18,false,seat)
   }
   const boarded=v?.pilot??-1000
-  if(!v?.aboard || tick-boarded>33){
-    if(v?.aboard)crewman(g,0,56,p,'hero',a?tick:0,8)
-  }
+  if((v?.aboard||v?.partnerAboard) && tick-boarded>33)
+    crewman(g,0,56,p,v.partnerAboard?'partner':'hero',a?tick:0,8,false,false,seat)
   // With each household the two shoulders grow a little farther out.
   // The new roofs keep the colours of the town that sent the families.
   if(v?.families && tick-v.families.boarding>=38){
@@ -328,8 +334,8 @@ function face(g:Brush,p:string[],a:number){
 }
 
 
-function citadel(g:Brush,tick:number,v?:WalkingView,quiet=false){
-  const p=v?herald(v):tincture.stone
+function citadel(g:Brush,tick:number,v?:WalkingView,quiet=false,seat?:Side){
+  const p=v?herald(v,seat):tincture.stone
   const a=quiet?0:tick*.072
   const gait=!quiet && v?.moving && !v.knee?sin(tick*PI/24):0
   const drop=v?.fall===undefined?0:sat((tick-v.fall)/83)
@@ -347,8 +353,8 @@ function citadel(g:Brush,tick:number,v?:WalkingView,quiet=false){
   slab(g,-26,110,52,16,stone,light,ash)
   slab(g,-27,117,54,8,brass,gold,iron)
   for(let j=-3;j<=3;j++)rect(g,iron,j*7-1,120,3,2)
-  g.save();g.translate(0,126);crest(g,!!v?.ally);g.restore()
-  deck(g,v,v?.ally?tincture[v.culture]:p,a,tick,drop)
+  g.save();g.translate(0,126);crest(g,!!v?.ally,seat);g.restore()
+  deck(g,v,v?.ally?tincture[v.culture]:p,a,tick,drop,seat)
   for(const s of [-1,1]){
     const i=s<0?0:1
     const swing=v?.cues.find(c=>c.seat===i && (c.kind==='throw'||c.kind==='club'||c.kind==='cast'))
@@ -395,8 +401,10 @@ export function walkingHint(f:Frame):string[]|undefined{
   const crew=v.crew.filter(p=>p.hp).length
   const crown=f.basin?.journey?.afterlife?.crown
   const town=v.families && f.basin?.frontier?.towns[v.families.to]
+  if(v.partnerOwned && f.basin?.journey?.realms?.mode==='war')return [citadelTitle(v,true),citadelDuty(v,board,true)]
   if(v.families?.waiting)return [say(`${v.families.load} aboard · ${v.families.waiting} waiting`,`已登城 ${v.families.load} 人 · 等候 ${v.families.waiting} 人`),
     v.aboard?(f.basin?.journey?.opening?say('Hold the gate · F  Auto rescue','守住城门 · F  自动救援'):say('Hold the gate · 5  Auto rescue','守住城门 · 5  自动救援')):say('Defend the boarding ramp','保护登城的居民')]
+  if(v.partnerOwned)return town?[citadelTitle(v),say('Escort to ','护送至')+townName(town)]:undefined
   const route=town?say(`${v.families!.load} refugees to ${townName(town)}`,`${v.families!.load} 名难民 → ${townName(town)}`):
     v.trail && dist2(v,v.trail)>78**2?say('Approach to take refugees aboard','靠近接应难民'):
     v.saved!==undefined&&f.tick-v.saved<200?say('Families settled','难民已安置'):
@@ -424,14 +432,17 @@ export function walkingHint(f:Frame):string[]|undefined{
     (v.roaming?say('Recall','召回'):say('Rescue','救援'))]
 }
 
-function marker(g:Brush,v:WalkingView,f:Frame,z:number){
+function marker(g:Brush,v:WalkingView,f:Frame,z:number,seat?:Side){
   const {a,e,f:ty}=g.getTransform(),dpr=a/z
   const x=v.x*z+e/dpr,y=v.y*TILT*z+ty/dpr
   if(x<-110*z||x>innerWidth+110*z||y<0||y>innerHeight+245*z)return
   const board=f.basin?.journey?.opening?'F':'4'
   const {cx,cy,width,height}=citadelLayout(x,y,z,f.heroes[0].x*z+e/dpr,innerWidth,innerHeight)
-  const title=citadelTitle(v)+(v.ally?' · '+v.crew.filter(q=>q.hp>0).length+'/7 '+say('crew','守军'):'')
-  const col=v.ally?'#8efcf6':'#ffab80'
+  const mode=f.basin?.journey?.realms?.mode
+  const rival=v.partnerOwned && mode==='war'
+  const title=citadelTitle(v,rival)+(v.ally?' · '+v.crew.filter(q=>q.hp>0).length+'/7 '+say('crew','守军'):'')
+  const dye=seat===undefined?undefined:playerColor(seat)
+  const col=dye?.ink??(v.ally?'#8efcf6':'#ffab80')
   g.save()
   g.setTransform(dpr,0,0,dpr,0,0)
   if(Math.abs(cx-x)>width/2){
@@ -445,13 +456,13 @@ function marker(g:Brush,v:WalkingView,f:Frame,z:number){
   rect(g,col,0,0,width,height)
   rect(g,v.ally?'#102545':'#421c30',1,1,width-2,height-2)
   rect(g,iron,1,height-5,width-2,4)
-  rect(g,col,1,height-5,(width-2)*sat(v.hp/v.max),4)
-  g.save();g.translate(18,22);g.scale(1.3,1.3);crest(g,v.ally);g.restore()
+  rect(g,dye?.base??col,1,height-5,(width-2)*sat(v.hp/v.max),4)
+  g.save();g.translate(18,22);g.scale(1.3,1.3);crest(g,v.ally,seat);g.restore()
   g.textAlign='left';g.textBaseline='middle'
   g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
   g.fillStyle=col;g.fillText(title,38,13,width-44)
   g.font='700 14px Barlow, "Microsoft YaHei", sans-serif'
-  g.fillStyle='#f1f5ff';g.fillText(citadelDuty(v,board),38,31,width-44)
+  g.fillStyle='#f1f5ff';g.fillText(citadelDuty(v,board,rival),38,31,width-44)
   g.restore()
 }
 
@@ -460,7 +471,7 @@ function wave(g:Brush,p:Vec,r:number,color:string,w=2,fill=false){
   g.beginPath()
   g.ellipse(p.x,p.y*TILT,r,r*TILT,0,0,tau)
   if(fill){
-    g.fillStyle=color+'33'
+    g.fillStyle=color+'0b'
     g.fill()
   }
   g.lineWidth=w
@@ -481,8 +492,8 @@ function aftershock(g:Brush,p:Vec,r:number,t:number,c:string,quiet:boolean){
   }
   g.restore()
 }
-function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
-  const p=herald(v)
+function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean,seat?:Side){
+  const p=herald(v,seat)
   const ramp=v.families?.last!==undefined && v.cues.find(c=>c.kind==='ferry'&&c.passengers&&!c.landing)
   if(ramp&&v.hp){
     const x=v.x+(ramp.from.x<v.x?-1:1)*63,y=v.y*TILT-144
@@ -503,7 +514,9 @@ function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
     if(n<wind && big){
       const warn=kind==='fall'?enemy[2]:col
       wave(g,to,r,warn,3,true)
-      wave(g,to,r*aim,white)
+      g.beginPath()
+      g.ellipse(to.x,to.y*TILT,r,r*TILT,0,-PI/2,-PI/2+tau*aim)
+      g.lineWidth=1.5;g.strokeStyle=white;g.stroke()
       if(kind==='fall'){
         g.beginPath();g.moveTo(from.x,from.y*TILT);g.lineTo(to.x,to.y*TILT)
         g.lineWidth=5;g.strokeStyle=warn;g.stroke()
@@ -541,7 +554,7 @@ function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
       }
     }
     if(kind==='ferry'||kind==='sail'){
-      const boarding=kind==='sail'?v.aboard:!c.landing
+      const boarding=kind==='sail'?v.aboard||v.partnerAboard:!c.landing
       const count=kind==='ferry'&&c.seat===undefined?r:1
       const end=boarding?v:to
       for(let i=0;i<count;i++){
@@ -554,8 +567,8 @@ function signs(g:Brush,v:WalkingView,tick:number,quiet:boolean){
         g.save()
         g.translate(round(x),round(y))
         if(end.x<from.x)g.scale(-1,1)
-        const role=kind==='sail'?'hero':c.seat===undefined?'child':v.crew[c.seat]?.kind??'archer'
-        crewman(g,0,0,c.passengers?tincture[c.passengers]:p,role,quiet?0:tick,i,false,true)
+        const role=kind==='sail'?(v.partnerOwned?'partner':'hero'):c.seat===undefined?'child':v.crew[c.seat]?.kind??'archer'
+        crewman(g,0,0,c.passengers?tincture[c.passengers]:p,role,quiet?0:tick,i,false,true,seat)
         g.restore()
       }
     }
@@ -565,7 +578,8 @@ let scratch:Brush|undefined
 export function walkingPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean){
   const v=f.basin?.journey?.walking
   if(!v || visibility(f,0,v)!==2)return
-  const p=herald(v),x=v.x,y=v.y*TILT
+  const seat=f.partner&&v.ally?v.partnerOwned?partnerSeat(f):localSeat(f):undefined
+  const p=herald(v,seat),x=v.x,y=v.y*TILT
   const t=v.fall===undefined?0:sat((f.tick-v.fall)/83)
   const side=cos(v.dir)>0?1:-1
   g.save()
@@ -574,7 +588,7 @@ export function walkingPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
   if(t<1){
     const art=scratch??=canvas(192,168)
     art.clearRect(0,0,192,168)
-    citadel(art,f.tick,v,quiet)
+    citadel(art,f.tick,v,quiet,seat)
     g.save()
     g.translate(x,y)
     if(t)g.rotate(side*1.43*t*t)
@@ -614,7 +628,7 @@ export function walkingPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean)
     pennant(g,0,0,p,f.tick*.043,true)
     g.restore()
   }
-  signs(g,v,f.tick,quiet)
-  if(v.hp)marker(g,v,f,z)
+  signs(g,v,f.tick,quiet,seat)
+  if(v.hp)marker(g,v,f,z,seat)
   g.restore()
 }

@@ -1,16 +1,16 @@
 import type { Companion } from '../game/fellowship'
-import type { Frame } from '../game/model'
+import type { Frame, Side } from '../game/model'
 import type { StewardView } from '../game/stewards'
 import type { TownMemory } from '../game/townMemory'
 import { say } from '../i18n'
-import { miniFigure } from './basinArt'
+import { companyFigure } from './basinArt'
 import { townName } from './frontierText'
 import { duration } from './memoryText'
 
 type Gift = StewardView['gift']
 
-export function captainFigure(gift: Gift) {
-  return miniFigure(gift === 'oath' ? 'knight' : gift === 'volley' ? 'horseBow' : 'mage')
+export function captainFigure(gift: Gift, seat?:Side) {
+  return companyFigure(gift === 'oath' ? 'knight' : gift === 'volley' ? 'horseBow' : 'mage',seat)
 }
 
 export function hallName(gift: Gift) {

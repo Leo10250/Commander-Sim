@@ -1,6 +1,7 @@
 import { facingHammer,passAction,SITES,warningCovers,type PassAction,type PassBattle,type PassSite } from '../game/passBattle'
 import { INFIRMARY, PASS_HEIGHT, PASS_WIDTH, RIVER } from '../game/passRegion'
 import { objective,sites,cleared,siteName,peaceName,surveyPass } from './passRoute'
+import { localSeat, playerColor } from './playerColors'
 import { roadNews, roadStatus } from './mountainRoadText'
 import { townName } from './frontierText'
 import type { Kind } from '../game/content'
@@ -152,7 +153,7 @@ function label(g:CanvasRenderingContext2D,x:number,y:number,line:string,ink:stri
   g.fillStyle=ink
   g.fillText(line,x,y)
 }
-function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:number,height:number,z:number,north:boolean,offset:number){
+function guidance(g:CanvasRenderingContext2D,f:Frame,p:PassBattle,site:PassSite,width:number,height:number,z:number,north:boolean,offset:number){
   const e=p.explore
   const target=e?.track??site
   const show=!e||e.guided||e.track||e.road||p.siege?.started!==undefined||p.sally&&!p.sally.won
@@ -218,7 +219,7 @@ function guidance(g:CanvasRenderingContext2D,p:PassBattle,site:PassSite,width:nu
       label(g,a,b+33,name+' · '+Math.ceil(Math.hypot(dx,dy-offset)/z/10),ink)
   }
   const w=Math.min(184,width*.183)
-  surveyPass(g,p,north,{x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-54)},w)
+  surveyPass(g,f,p,north,{x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-54)},w)
   if(p.village&&!e){
     const x=Math.round(width/2+(INFIRMARY.x-p.hero.x)*z),y=Math.round(height/2+(INFIRMARY.y-p.hero.y-112)*z+offset)
     if(x>60&&x<width-70&&y>112&&y<height-140)label(g,x,y,say('Clinic','医馆'),'#97fbd1')
@@ -321,6 +322,19 @@ export class PassScreen {
   private execute(id:string){
     this.choosing=false
     this.sound.click()
+    if(id.startsWith('protect/')){
+      for(const button of this.card.querySelectorAll<HTMLButtonElement>('[data-pass^="protect/"]'))
+        button.setAttribute('aria-pressed',String(button.dataset.pass===id))
+      return
+    }
+    if(id==='runa'||id==='ivar'||id==='trade'){
+      const choice=this.card.querySelector<HTMLButtonElement>('.convoy-choice [aria-pressed=true]')?.dataset.pass
+      if(choice){
+        const [,slot,serial]=choice.split('/')
+        this.notify({shipment:id,protection:slot==='none'||slot==='ride'?slot:{slot:+slot,serial:+serial}})
+        return
+      }
+    }
     if(id.startsWith('order/')){
       const [,order,kind]=id.split('/')
       this.selected=kind as Kind||undefined
@@ -392,9 +406,9 @@ export class PassScreen {
       this.card.innerHTML=card?passCard(f,s):''
       this.viewed=-1
       const floor=this.card.querySelector<HTMLCanvasElement>('.floor-map')
-      if(floor&&r)mapFloor(floor.getContext('2d')!,r,floor.width)
+      if(floor&&r)mapFloor(floor.getContext('2d')!,f,r,floor.width)
       const chart=this.card.querySelector<HTMLCanvasElement>('canvas.trail-map')
-      if(chart&&p)surveyPass(chart.getContext('2d')!,p,this.north,{x:0,y:0},chart.width,true)
+      if(chart&&p)surveyPass(chart.getContext('2d')!,f,p,this.north,{x:0,y:0},chart.width,true)
       const portrait=this.card.querySelector<HTMLCanvasElement>('canvas.trail-portrait')
       if(portrait){
         const g=portrait.getContext('2d')!
@@ -448,7 +462,7 @@ export class PassScreen {
     const post=p.peace?'<button data-pass="news">'+say('Trade','贸易'):latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')
     cell('exit','<button data-pass="command">'+say('Command','指挥')+' <kbd>Tab</kbd></button>'+post+' <kbd>L</kbd></button><button data-pass="withdraw">'+(p.peace?say('Return home','返回王国'):r?say('Surface','返回地面'):say('Withdraw','撤回'))+'</button><button data-act="pause" aria-label="'+say('Expedition menu','远征菜单')+'">Esc</button>')
-    cell('tools','<button data-act="auto" aria-pressed="'+auto+'">'+say('Auto','自动')+' '+t(auto?'on':'off')+' <kbd>O</kbd></button><button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>')
+    cell('tools','<button data-act="auto" aria-pressed="'+auto+'">'+say('Auto','自动')+' '+t(auto?'on':'off')+'</button><button data-pass="route">'+say('Map','地图')+' <kbd>M</kbd></button>')
     const watch=cell('watch',r?'<button data-pass="command"><b></b><canvas class="watch-field" width="420" height="202"></canvas><small></small></button>':'')
     if(r){
       const title=watch.querySelector('b')!,report=watch.querySelector('small')!
@@ -518,17 +532,17 @@ export class PassScreen {
     g.scale(z,z)
     g.translate(-view.x,-view.y)
     if(r)drawDepth(g,p,view,reduced?0:p.tick/60,f)
-    else drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],f.basin!.journey!.hoard.worn)
+    else drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],f.basin!.journey!.hoard.worn,false,f)
     passMarks(g,p,f,reduced)
     if(this.selected)for(const u of p.troops)if(u.hp&&u.kind===this.selected){
       g.beginPath()
       g.ellipse(Math.round(u.x),Math.round(u.y),19,8,0,0,Math.PI*2)
       g.lineWidth=5;g.strokeStyle='#131d35';g.stroke()
-      g.lineWidth=2;g.strokeStyle='#ffdb76';g.stroke()
+      g.lineWidth=2;g.strokeStyle=playerColor(localSeat(f)).base;g.stroke()
     }
     g.restore()
     if(this.hud.hidden)return
-    if(r)floorLabels(g,p,z,width,height,label)
-    else guidance(g,p,objective(p,this.north),width,height,z,this.north,this.offset)
+    if(r)floorLabels(g,f,p,z,width,height,label)
+    else guidance(g,f,p,objective(p,this.north),width,height,z,this.north,this.offset)
   }
 }

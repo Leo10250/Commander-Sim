@@ -155,7 +155,7 @@ export function bashFootprint(g: Brush, style: BashStyle, own: boolean, scale: n
   g.moveTo(0, 0)
   g.arc(0, 0, r, -a, a)
   g.closePath()
-  g.fillStyle = own ? '#226cff22' : '#f42f1d46'
+  g.fillStyle = own ? '#226cff0b' : '#f42f1d11'
   g.fill()
   if(own){
     playerBash(g,r,a,style,windup)

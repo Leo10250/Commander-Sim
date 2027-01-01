@@ -1,10 +1,24 @@
 import type { Basin } from './basin'
 import { machine, TYPES } from './content'
 import type { FrontierTown } from './frontier'
-import { dist2, foe, type Vec } from './model'
+import { dist2, foe, type Fighter, type Side, type Vec } from './model'
 import type { Calling, LocalWork, Succession } from './settlementTypes'
 import { healHero } from './vitals'
 import { stock, type Good } from './wealth'
+
+// Town clocks run once in the shared world. Use the current ruler's
+// treasury, construction records and journal even when the host is idle.
+export function asTownOwner(b:Basin,t:FrontierTown,work:()=>void){
+  const owner=b.realms?.owner(t)
+  if(owner===undefined)work()
+  else b.game.asCaptain(owner,work)
+}
+
+export function healTownHeroes(b:Basin,amount:number,near:(h:Fighter)=>boolean,side:Side=0){
+  const {heroes,partner}=b.game
+  const aid=(h:Fighter)=>h.slot===-1&&near(h)?healHero(h,amount):0
+  return aid(heroes[side])+(side===0&&partner&&!b.realms?aid(partner):0)
+}
 
 export function supplyLocal(b:Basin,t:FrontierTown,good:Good){
   const j=b.journey!,store=j.wealth.stores[t.id]
@@ -41,10 +55,9 @@ function provide(b:Basin,t:FrontierTown,p:Vec,kind:Calling,elapsed:number,delive
   }
   if(kind==='refuge'){
     if(s===-1 || elapsed<(legacy?12:6)*60)return 0
-    const hero=g.heroes[s]
-    let restored=hero.slot===-1&&dist2(t,hero)<320**2?healHero(hero,18):0
+    let restored=healTownHeroes(b,18,h=>dist2(t,h)<320**2,s)
     g.army.nearby(t,320,u=>{
-      if(!u.hp || u.captive || u.recovering || machine(u.kind))return
+      if(!u.hp || u.captive || u.recovering || machine(u.kind) || s===0&&b.realms&&!b.realms.mine(u))return
       const amount=Math.min(12,Math.max(0,TYPES[u.kind].hp-u.hp))
       restored+=amount
       u.hp+=amount

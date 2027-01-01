@@ -23,6 +23,8 @@ function depart(armor:Suit,relics=false) {
     b.teams[0].horn=100
   }
   for(const item of ['glacier',armor,'moth'] as const)gear.award(item,g.heroes[0])
+  assert.equal(gear.view.offer?.id,'glacier')
+  assert.ok(gear.chooseWeapon({...gear.view.offer!,type:'weaponChoice',round:g.round,action:'equip'}))
   assert.ok(passOrder(b,'prepare')&&passOrder(b,'field'))
   const p=s.expedition!
   const slot=watches(p)[0].leader.slot
@@ -104,4 +106,33 @@ test('A saved Phoenix return keeps its remaining cooldown across the slower home
   const home=b.journey!.treasures
   assert.equal(home.view.rebirth,resumed.battle.tick+3500)
   assert.equal(home.struck(999),999)
+})
+
+test('A decorated soldier keeps a loaned weapon in the pass without copying it onto the leader',()=>{
+  const scenario:Scenario={growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()],seed:351}
+  const g=new Battle(40,1,scenario,true)
+  deployTrial(g,'beneath')
+  const b=g.basin!,j=b.journey!,h=g.heroes[0]
+  assert.ok(passOrder(b,'prepare'))
+  j.treasures.award('conduit',h)
+  const candidates=j.pass!.lineup!.filter(row=>row.field).map(row=>b.units(0)[row.slot])
+  const u=candidates.find(candidate=>{
+    Object.assign(candidate,{merit:10,x:h.x+30,y:h.y})
+    j.relics.exchange('conduit',candidate.serial,'lend')
+    return j.relic.loans?.some(r=>r.serial===candidate.serial)
+  })
+  assert.ok(u,JSON.stringify({found:j.hoard.found,officers:j.relic.officers,first:candidates[0]}))
+  assert.ok(passOrder(b,'field'))
+  const p=j.pass!.expedition!,troop=p.troops.find(v=>v.slot===u.slot)!
+  assert.equal(troop.merit,10)
+  assert.equal(troop.loan?.id,'conduit')
+  assert.notEqual(p.hero.gear!.worn.weapon,'conduit')
+  const foe=p.foes[0]
+  Object.assign(foe,{hp:1000,max:1000,x:troop.x+64,y:troop.y,cooldown:100,site:'outpost'})
+  p.tick=5
+  troop.loan!.wait=0
+  stepPass(p,neutral())
+  assert.ok(p.hero.gear!.casts.some(c=>c.id==='conduit'))
+  assert.ok(foe.hp<1000)
+  assert.equal(troop.loan!.wait,120)
 })
