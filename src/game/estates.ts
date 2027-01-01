@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { advancePreparations } from './buildQueue'
 import { isEmbargoed } from './reprisals'
 import { dist2, facing, type Vec } from './model'
 import { obstaclesNear } from './landscape'
@@ -19,7 +20,7 @@ import {
 
 // Created after the save graph's seed pass. Saves made before this feature
 // have no estate, and keep the same service IDs, world seed and town plots.
-function estate(b:Basin):Estate {
+export function estate(b:Basin):Estate {
   return b.journey!.opening!.estate??={pack:{},farms:[],rocks:{},serial:0}
 }
 const held=(b:Basin,t:FrontierTown)=>b.journey!.opening!.construction.held(t)
@@ -259,6 +260,8 @@ function tendFarm(b:Basin,t:FrontierTown,p:Farm) {
 
 // Opening advances every six simulation ticks. Never catch up with wall time.
 export function advanceFarms(b:Basin,a:Estate) {
+  const queue=b.journey!.opening!.queue
+  if(queue)advancePreparations(b,a,queue)
   if(a.crews?.length)advanceCrews(b,a)
   const now=b.game.tick
   for(const p of a.farms){

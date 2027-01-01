@@ -67,6 +67,7 @@ export interface Infantry extends Unit {
   trained: boolean
   duty?: Vec
   captive?: boolean
+  away?: true
   rotation?: Rotation
   retiring: number
   vx: number
@@ -223,6 +224,10 @@ export class Army {
     return this.guestFormation ??= new Formation(GROWTH_SLOTS, 0, 0, true)
   }
 
+  marchDirection(id: Side) {
+    return this.companyFormation(id).direction
+  }
+
   // Each captain needs a separate center, facing and set of formation offsets.
   // Rebuild the cached slot ranking only when a soldier changes company.
   private company(b: Basin, move: boolean) {
@@ -230,7 +235,7 @@ export class Army {
     const group = this.companyFormation(id)
     const troops = this.companies[id]
     let n = 0, changed = false, living = 0
-    for (const u of this.troops[0]) if (u.captain === id) {
+    for (const u of this.troops[0]) if (u.captain === id && !u.away) {
       if (troops[n] !== u) changed = true
       troops[n++] = u
       if (u.hp && !u.group && !b.journey?.banners?.target(u)) living++
@@ -247,9 +252,14 @@ export class Army {
   }
 
   hitTroop(world: ArmyWorld, victim: Infantry, damage: number) {
+    if (victim.away) return
     const post = (world.basin?.game.armyLeader(victim.side,victim) ?? world.heroes[victim.side]).post
-    const team = world.basin?.realms?.teamFor(victim) ?? world.basin?.teams[victim.side]
-    const party = victim.group ? team?.squads[victim.group-1] : null
+    const party = victim.group ? world.basin?.squadsFor(victim)[victim.group-1] : null
+    const marshal=victim.side===1&&victim.group===3?world.basin?.journey?.conquest?.rival?.marshal:undefined
+    // Pikes planted on Vaska's line get the same brace as Hold. Luring
+    // them out of formation or chasing off the marshal removes the brace.
+    const pikes=marshal?.plan==='brace'&&marshal.line&&victim.kind==='pike'&&
+      dist2(victim,marshal.line.anchor)<135**2
     const braced = victim.guard
       ? dist2(victim, CAMPS[victim.side]) <= HOME_RADIUS ** 2
       : party
@@ -257,7 +267,7 @@ export class Army {
         : world.basin?.journey?.banners?.braced(victim) || post && dist2(victim, post) <= (world.basin?.game.growth
             ? guardRadius(world.basin.formationSize(victim.side))
             : this.formations[victim.side].radius) ** 2
-    const hit = braced ? damage * BRACE : damage
+    const hit = braced || pikes ? damage * BRACE : damage
     const remaining = Math.max(0, Math.round((victim.hp - hit) * 10) / 10)
     if (!remaining && world.basin?.journey?.relics.rebirth(victim)) return
     victim.hp = remaining
@@ -276,7 +286,7 @@ export class Army {
       for (let k = row * COLS + lo; k <= row * COLS + hi; k++) {
         for (let i = cells[k]; i >= first; i = this.link[i]) {
           const u = this.all[i]
-          if (!u.hp) continue
+          if (!u.hp || u.away) continue
           const dx = u.x - at.x, dy = u.y - at.y
           const d = dx * dx + dy * dy
           if (d <= radius * radius) visit(u, d)
@@ -638,7 +648,7 @@ export class Army {
     if (chop) {
       const u = units[chop.slot]
       if (captain !== undefined && u.captain !== captain) return
-      if (!u.hp || u.stun > 0) {
+      if (!u.hp || u.away || u.stun > 0) {
         this.chops[side] = null
         return
       }
@@ -650,7 +660,7 @@ export class Army {
         u.wait = 0.95
         world.chop(foe(side), u, inChop(u, chop.dir, enemy) && !world.basin?.fight.blocked(u,enemy,side))
         for (const defender of this.troops[foe(side)]) {
-          if (!defender.hp || !inChop(u, chop.dir, defender) || world.basin?.fight.blocked(u,defender,side)) continue
+          if (!defender.hp || defender.away || !inChop(u, chop.dir, defender) || world.basin?.fight.blocked(u,defender,side)) continue
           if (world.basin) {
             if (TYPES[defender.kind].air && defender.retiring<=0)continue
             if (world.basin.fight.hurt(defender,28,u))u.merit++
@@ -672,7 +682,7 @@ export class Army {
     for (const u of units) {
       if (
         (captain !== undefined && u.captain !== captain) ||
-        !u.hp ||
+        !u.hp || u.away ||
         !(u.guard ? home : field) ||
         (world.basin ? u.kind !== 'axe' || u.recovering || u.duty || world.basin.fight.locked(u) : !carriesAxe(u.slot)) ||
         u.stun > 0 ||

@@ -18,6 +18,12 @@
 }
 #force-picker,#force-live {font-variant-numeric:tabular-nums;display:grid;gap:5px}
 #force-picker {padding-block:.25em 0}
+#command-roster .army-capacity:empty {display:none}
+#command-roster .army-capacity {
+  padding:.43em .55em;background:#102b39;color:#a6f3d4;
+  border-left:3px solid #83d9ba;line-height:1.28;font-size:.94em;font-weight:700
+}
+#banner-panel .army-capacity {margin-bottom:.5em}
 #app #hud #command-roster #force-picker [data-direct=muster] {
   --color:#ffdd88;gap:.6em;white-space:normal;text-align:left;border-color:#9c8055
 }
@@ -25,13 +31,19 @@
 #app #hud #command-roster #force-picker [data-direct=muster] small {
   max-width:none;line-height:1.25;color:#d8e6f2
 }
-.force-heading {
+.force-heading,.force-list-heading {
   display:flex;justify-content:space-between;align-items:baseline;
   color:var(--command-ink,#ffe298);font-weight:900;line-height:1.3
 }
-.force-heading strong {font-size:.9em;color:#bcd7eb}
+.force-heading strong,.force-list-heading strong {font-size:.9em;color:#bcd7eb}
 .force-roles,.force-tactics {display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .force-tactics {grid-template-columns:repeat(3,minmax(0,1fr))}
+.force-companies:not([hidden]) {grid-column:1/-1;display:grid;gap:3px}
+.force-list-heading {padding:.2em .15em 0}
+#app #hud .force-companies button small:not(:empty) {
+  display:block;line-height:1.25;font-size:.9em;color:var(--command-ink,#ffe297);font-weight:600
+}
+#companies .company-badge {width:25px;height:25px;flex:none;image-rendering:pixelated}
 
 #app #hud #command-roster #force-picker button,
 #app #hud #force-live button {
@@ -81,6 +93,9 @@
   gap:.4em;min-height:2.45em;font-size:clamp(12px,.96vw,15px);padding:.28em .5em
 }
 #app #hud #force-live [data-force-menu] {--color:var(--command-ink,#ffe297)}
+#app #hud #force-live [data-force-menu] strong,
+#app #hud .force-companies button span {white-space:normal;min-width:0;text-align:left}
+#app #hud #force-live [data-force-menu]::after {flex:none}
 #force-live [data-force-menu]::after {
   content:'';border:solid currentColor;border-width:2px 2px 0 0;
   margin:.24em .12em 0;width:.48em;height:.48em;transform:rotate(-45deg)
@@ -91,6 +106,11 @@
   max-height:50vh;overflow-y:auto;overscroll-behavior:contain;
   background:#08172d;border:1px solid #7696b1;padding:5px;box-shadow:var(--raised)
 }
+#force-options:has(.force-companies:not([hidden])) {
+  min-width:min(90vw,21em);grid-template-columns:repeat(2,minmax(0,1fr));
+  scrollbar-width:thin;scrollbar-color:#597999 #10233b
+}
+#force-options:has(.force-companies:not([hidden])) > button:last-child {grid-column:1/-1}
 @media(max-height:660px) {
   #app #hud #command-roster #force-picker button {min-height:2.42em}
   #app #hud #command-roster #force-picker [data-tactic] {padding-block:.28em}

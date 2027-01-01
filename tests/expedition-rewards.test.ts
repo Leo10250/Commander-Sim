@@ -102,7 +102,8 @@ for(const [mode,id] of [['solo',0],['host',0],['guest',1]] as const){
     }
     const [guard,heir]=b.units(0).filter(u=>u.hp&&(u.captain??0)===id)
     j.legion.feat(guard,'rush')
-    const v=j.legion.view!
+    const v=g.asCaptain(id,()=>j.legion.view!)
+    if(partner)assert.equal(g.asCaptain(other,()=>j.legion.view),undefined)
     assert.equal(v.captain,guard.slot)
     g.fallen(Object.assign(guard,{hp:0}))
     Object.assign(h,{x:v.fallen!.x,y:v.fallen!.y})
@@ -110,7 +111,9 @@ for(const [mode,id] of [['solo',0],['host',0],['guest',1]] as const){
     assert.ok(v.carried && v.fallen)
     assert.ok(!frame(id).basin!.journey!.partnerStandard)
     if(partner){
-      assert.ok(frame(other).basin!.journey!.partnerStandard)
+      const ally=frame(other).basin!.journey!
+      assert.ok(ally.partnerLegion?.carried)
+      assert.ok(!ally.partnerStandard&&!ally.carryingPartnerStandard)
       Object.assign(partner,{x:h.x,y:h.y})
     }
     h.x+=280

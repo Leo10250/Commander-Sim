@@ -71,7 +71,7 @@ export class Guardians {
     if(!u.hp || j.sky.held(u) || j.war.held(u) || b.fight.locked(u))return false
     if('id' in u)return u.militia?.friendly ? this.stand.friends.includes(u) : b.wild.free(u)
     return !u.duty && !u.recovering && b.game.army.chops[u.side]?.slot!==u.slot &&
-      (!u.group || (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group-1]?.mission!=='return')
+      (!u.group || b.squadsFor(u)[u.group-1]?.mission!=='return')
   }
 
   private hostiles(p:Vec,s:Owner,r:number,fn:(v:Body)=>void){

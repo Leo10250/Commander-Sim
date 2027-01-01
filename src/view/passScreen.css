@@ -21,6 +21,11 @@
 .pass-card .pass-insight { display:flex; align-items:center; gap:12px; background:#09333f; color:#c2e4ed; border:1px solid #378481; padding:10px 12px; margin:14px 0 }
 .pass-card .pass-insight b { color:#84f1d7 }
 .pass-card .pass-insight svg { width:24px; height:24px; color:#84f1d7; flex:none }
+.pass-card .pass-coop {display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; margin:12px 0; padding:10px 13px; line-height:1.4; background:#091a2e; border-left:3px solid #74cfe4; color:#dbeaff}
+.pass-card .pass-coop span {flex-basis:100%}
+.pass-card .escort-unavailable {color:#ffad9c}
+.pass-card .pass-forges svg {width:30px; height:30px; flex:none; color:#ffd578}
+.pass-card section:has(.pass-forges) footer small {flex:1}
 .pass-card .pass-options,.pass-card .pass-notes,.pass-card .pass-forges {display:grid; gap:8px}
 .pass-card .pass-forges { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)) }
 #pass-screen .pass-card button { display:flex; align-items:center; text-align:left; gap:13px; padding:10px 14px }
@@ -244,3 +249,10 @@
 }
 .pass-card .convoy-choice {display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:12px 0 6px}
 #pass-screen .pass-card .convoy-choice button {gap:6px; padding:8px 10px}
+@media(max-width:600px) {
+  #pass-screen .pass-card section {padding:14px; max-height:94dvh; overscroll-behavior:contain}
+  #pass-screen .pass-card footer {flex-wrap:wrap; gap:8px}
+  #pass-screen .pass-card section:has(.pass-forges) footer small {flex-basis:100%}
+  #pass-screen .pass-card .pass-notes article {grid-template-columns:1fr; overflow-wrap:anywhere}
+  #pass-screen .pass-card .convoy-choice button {min-height:44px}
+}

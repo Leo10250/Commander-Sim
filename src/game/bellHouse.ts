@@ -91,8 +91,8 @@ export class BellHouses{
     if(h)this.depart(h,u)
   }
   private posted(h:BellHouse,w:Watch,u:Infantry){
-    return this.j.patrol.onDuty(w.id,h.bridge)===w&&u.group===w.id&&
-      !!u.hp&&!u.captive&&!u.recovering&&!machine(u.kind)&&this.hero.slot!==u.slot&&dist2(w,u)<560**2
+    return this.j.patrol.onDuty(u,h.bridge)===w&&
+      !!u.hp&&!u.away&&!u.captive&&!u.recovering&&!machine(u.kind)&&this.b.game.armyLeader(0,u).slot!==u.slot&&dist2(w,u)<560**2
   }
   private listen(h:BellHouse){
     if(!this.j.founded||h.hostile||!h.stores||h.stage===1||h.lit!==undefined&&this.now-h.lit<360)return
@@ -150,7 +150,7 @@ export class BellHouses{
       if(hp<=0)return
       p.hp+=hp
       healed+=hp
-      if(e.watch&&'group' in p&&p.group===e.watch.id)watchHelped=true
+      if(e.watch&&'group' in p&&j.patrol.onDuty(p,h.bridge)===e.watch)watchHelped=true
     }
     for(const hero of b.game.fighters)if(!hero.side&&hero.hp&&!hero.back&&hero.slot===-1)help(hero)
     for(const u of b.units(0))if(u.hp&&!u.captive&&!u.recovering&&this.hero.slot!==u.slot&&!machine(u.kind))help(u)

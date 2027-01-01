@@ -1,5 +1,9 @@
-import type { Fighter, Frame } from '../game/model'
+import { dist2, type Fighter, type Frame, type Vec } from '../game/model'
 import type { PassBattle } from '../game/passBattle'
+
+// Hostile expedition markers end at the same radius as the survey fog.
+// Physical attackers and their telegraphs still draw when in the viewport.
+export const passMarkerVisible=(p:PassBattle,at:Vec)=>!p.companion?.rival||dist2(p.hero,at)<=585**2
 
 // The combat strip and in-world emblems follow the same fighter. Only their
 // presentation changes clocks. Keep home orders, equipment and time intact.

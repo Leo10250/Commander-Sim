@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { BannerPost, BannersView } from '../src/game/bannerRules'
-import { liveBannerReceipt, mountBannerOrders, newMuster } from '../src/view/bannerOrders'
+import { armyCapacity, liveBannerReceipt, mountBannerOrders, newMuster } from '../src/view/bannerOrders'
+import type { Frame } from '../src/game/model'
 import { say } from '../src/i18n'
 
 // An innerHTML replacement invalidates every old click target. The count
@@ -89,4 +90,21 @@ test('A live change of course can follow a pending order without duplicating it'
   assert.equal(newMuster({action:'call'},{action:'call',town:0}),true)
   assert.equal(newMuster({action:'home',town:0},{action:'call'}),false)
   assert.equal(newMuster({action:'all'},{action:'call'}),false)
+})
+
+test('Auto-reinforce is a post policy with a distinct receipt, not an immediate muster',()=>{
+  const start={action:'reinforce',town:0,enabled:true} as const
+  assert.ok(liveBannerReceipt(start))
+  assert.notEqual(liveBannerReceipt(start),liveBannerReceipt({...start,enabled:false}))
+  assert.notEqual(liveBannerReceipt(start),liveBannerReceipt({action:'call',town:0}))
+  assert.equal(newMuster(start,{action:'home'}),false)
+})
+
+test('The shared army limit includes summoned guards without changing the field selection',()=>{
+  const ranks={used:19,limit:20,summoned:4}
+  const f={partner:{},basin:{journey:{opening:{},afterlife:{ranks}}}} as unknown as Frame
+  assert.ok(armyCapacity(f).includes(say('Shared army','王国共用兵额')))
+  assert.match(armyCapacity(f),/19\/20.*4/)
+  ranks.summoned=0
+  assert.equal(armyCapacity(f),'')
 })

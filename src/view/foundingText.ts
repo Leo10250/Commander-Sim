@@ -6,6 +6,10 @@ import {say} from '../i18n'
 // The comparison, oath, R tooltip and journal describe the same command.
 export function royalOrder(kind:Kind){
   switch(kind){
+    case 'graveKnight':return {
+      name:say('Soul call','还魂'),
+      effect:say('Restore 32 HP to nearby soldiers and summons of the Undying Court.','附近的不死士兵与召唤亡军恢复 32 点生命。'),
+      tip:say('Regroup wounded soldiers and sound R.','集结受伤的亡军，按 R。')}
     case 'orcHunter':return {
       name:say('Pursuit','追猎'),
       effect:say('Mark the weakest wounded foe nearby. Hunters fire for 4s and hit harder below half health.','标记附近伤势最重的敌人。猎手连射 4 秒，对半血以下敌人伤害更高。'),
@@ -31,11 +35,13 @@ export function royalOrder(kind:Kind){
 
 export function currentOrder(f:Frame,side:Side){
   const j=f.basin?.journey,kind=j?.heart?.coronation?.kind
+  if(side===0&&j?.founding?.undying)return royalOrder('graveKnight')
   if(side===0&&j?.opening&&j.founded&&kind)return royalOrder(kind)
 }
 
 export function homeland(kind:Tradition){
   switch(kind){
+    case 'graveKnight':return say('All soldiers rise as undead. Summons share the army limit.','所有新兵都以亡者之身参战，召唤也占用兵额。')
     case 'orcHunter':return say('Sunsteel fuels a crushing defense at the gate.','日钢驱动城门重击，粉碎来敌。')
     case 'healer':return say('Moonfruit supplies medicine for the roads.','用月果制药，救治沿途伤员。')
     case 'wolfRider':return say('Packs guard wagons and hunt giants.','狼群守护商车，猎杀巨人。')
@@ -45,6 +51,7 @@ export function homeland(kind:Tradition){
 }
 
 export function deedText(kind:Kind,earned:boolean,town='',split=false){
+  if(kind==='graveKnight')return say('Accepted the Eternal Crown','已接受永恒王冠')
   // Separate kingdoms can earn the charter by raising a flag, even if
   // another captain did the fighting or no refugee wagon ever set out.
   if(split){

@@ -1,0 +1,9 @@
+/* Keep both room exits accessible once the host has a save panel. */
+.expedition-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+.expedition-links .btn { padding-inline: 6px }
+@media (max-height: 860px) {
+  #app #veil .panel:has(.expedition-links) .content { gap: 6px; padding-block: 10px }
+  #app #veil .panel:has(.expedition-links) .btn { min-height: 44px }
+  #app #veil .panel:has(.expedition-links) .head { min-height: 48px }
+  #app #veil .panel:has(.expedition-links) .campaign-save { gap: 5px; padding-block: 8px }
+}

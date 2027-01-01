@@ -2,6 +2,7 @@ import { siegeSeconds, wardensHere } from './townDefense'
 import { siteChangedHands } from './siteYield'
 import { staffHomeGuard } from './homeGuard'
 import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { rivalStation } from './initiativeTypes'
 import { hasAlarm } from './kingdom'
 import { WorkQueue } from './maintenance'
 import { SiteSafety } from './siteSafety'
@@ -317,7 +318,7 @@ export class Construction {
       t = b.teams[s]
     // A sentry can lend a hand at home. During an alarm it must be free
     // to intercept, and a stalled job mustn't recall a distant expedition.
-    if (b.companion(u) || (u.guard && !home)) return false
+    if (b.companion(u) || (u.guard && !home) || rivalStation(b,u)) return false
     if (home && hasAlarm(t, b.game.tick) &&
         (u.guard || automatic || dist2(u, CAMPS[s]) > 630 ** 2)) return false
     return (
@@ -771,6 +772,16 @@ export class Construction {
     b.say(s, 'working', key)
   }
 
+  // Local masons can spend delivered supplies on a single ruined strongpoint.
+  // Never finish a player's project or close a breach under fire.
+  restoreStrongpoint(p:Structure){
+    if(p.owner!==0||p.site<0||p.progress!==1||p.hp===p.max||p.vacant||p.down||
+      (p.upgrade&&!(p.upgrade===p.kind&&this.queue.owns(p)))||
+      this.b.sites[p.site].owner!==0||this.b.sites[p.site].contested||!this.safety.safe(p))return false
+    p.upgrade=p.kind
+    this.finish(p)
+    return true
+  }
   private finish(b: Structure) {
     const s = b.owner,
       t = this.b.teams[s]
@@ -944,7 +955,7 @@ export class Construction {
         if(!u.side&&b.journey?.banners?.guardTown(u)?.site===id)onWatch=true
         // A field company carries authority to claim its own flag, even if
         // the home army has grown while these soldiers were on the road.
-        const q = (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group - 1]
+        const q = b.squadsFor(u)[u.group - 1]
         if (q?.banner && q.site === id) threshold[u.side] = 1
         if (realms && !u.side) {
           const seat = u.captain ?? 0
@@ -1113,7 +1124,7 @@ export class Construction {
     for (const s of SIDES) {
       updateCrossing(b, s)
     }
-    if (b.realms?.team(1).sailing) b.game.withPartner(() => updateCrossing(b, 0))
+    if (b.game.partnerSailing) b.game.withPartner(() => updateCrossing(b, 0))
     this.safety.update()
     this.advanceJobs(false)
     if (b.realms) b.game.asCaptain(1, () => this.advanceJobs(true))

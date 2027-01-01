@@ -6,6 +6,7 @@ import { STARFALL_RADIUS } from '../game/wilderness'
 import { say } from '../i18n'
 import { boundPose } from './releaseAim'
 import type { Brush } from './art'
+import { fieldLabels } from './fieldLabels'
 
 export function strikeTiming(h:Fighter,style?:BashStyle){
   const drawing=h.act==='windup'&&!h.back&&h.time>=CHARGE_PREVIEW
@@ -111,6 +112,7 @@ export function drawCue(g:Brush,cue:Cue,x:number,feet:number,offset:number,
   // keeping the commander's feet and overhead chevron unobstructed.
   const above=offset<0 ? feet-top>=60 : bottom-feet<35 && feet-top>=60
   const y=clamp(feet+(above?-1:1)*Math.abs(offset),top,bottom)
+  fieldLabels(g)?.push({left:x-span,right:x+span,top:y-14,bottom:y+19})
   g.translate(Math.round(x),Math.round(y))
   g.fillStyle='#25132cf5'
   g.fillRect(-half,-13,2*half,total?31:26)

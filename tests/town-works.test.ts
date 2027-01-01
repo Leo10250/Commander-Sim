@@ -124,6 +124,7 @@ test('Requested freight spends only the selected load and enables a project on a
 test('A workshop can order its own material before a paid build is available. Arrival does not hire a soldier.', () => {
   const { b, j, w, t, advance, store, market } = town()
   const q = j.guilds.house(t.id)!
+  j.guilds.view.observed=['ironwolf']
   j.guilds.act(false, trainingTarget(q,'ironwolf'))
   const source = w.towns[1], ships = market.view.stores[source.id]
   source.danger = false
@@ -149,6 +150,7 @@ test('A workshop can order its own material before a paid build is available. Ar
 test('The town keeps every scrap delivery until the selected Forgewing is actually hired', () => {
   const { j, t, store, market } = town()
   const q = j.guilds.house(t.id)!
+  j.guilds.view.observed=['ironwing']
   j.guilds.act(false, trainingTarget(q,'ironwing'))
   q.made = 2
   delete store.stock.scrap

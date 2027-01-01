@@ -67,6 +67,40 @@
   font-size:13px; color:var(--front); font-weight:800; background:#071a30f0;
 }
 #hud.commanding #front { display:none!important }
+#app #hud.campaign .mini>#front :is(small,b) { display:none }
+/* A captain's live dispatch leaves the minimap and its controls usable. */
+#initiative-front {
+  position:absolute; right:0; bottom:calc(100% + 10px); width:clamp(208px,17vw,258px);
+  background:#0d192b; box-shadow:0 0 0 4px #081322,0 5px 12px #05142366;
+}
+#app #hud.campaign .mini #initiative-front #front {
+  height:auto; padding:0 0 5px; text-align:left; line-height:1.24; white-space:normal;
+}
+#app #hud.campaign .mini #initiative-front #front canvas {
+  display:block; width:100%; height:auto; max-height:13vh; object-fit:cover;
+}
+#initiative-front #front span {
+  position:static; display:block; padding:5px 30px 5px 7px; font-size:14px; background:#172c42;
+}
+#initiative-front #front small {
+  display:block; font-size:13px; font-weight:700; padding:3px 6px 0; color:#f5faff;
+}
+#initiative-front #front small+small { color:#ffb292 }
+#initiative-front #front small:empty { display:none }
+#initiative-front #front b {
+  position:absolute; top:30px; left:3px; background:#08192de6; color:#96f9da;
+  font-size:12px; padding:1px 4px;
+}
+#app #hud.campaign .mini #initiative-front>button:last-child {
+  position:absolute; right:0; top:0; min-width:27px; min-height:27px; padding:0;
+  font-size:20px; background:#223e55; color:#f8f4d6; line-height:1;
+}
+#app #hud.campaign .mini #initiative-front>button:last-child:is(:hover,:focus-visible) { background:#694346 }
+#app #hud.campaign .mini #initiative-front nav{display:flex;gap:3px;padding:6px 4px 4px}
+#app #hud.campaign .mini #initiative-front nav button{flex:1 0 auto;font-size:13px;min-height:28px;padding:3px;color:#dfefff;background:#213a54;border:1px solid #59738d}
+#app #hud.campaign .mini #initiative-front nav button:first-child{color:#9efae7;border-color:#5bb5b4}
+#app #hud.campaign .mini #initiative-front nav button:is(:hover,:focus-visible){color:#ffdf82;border-color:#ffdf82}
+#initiative-front .company-badge{width:16px;height:16px;margin-right:4px}
 #app #hud.campaign .fighter { padding:5px 6px; gap:5px }
 #app #hud.campaign .score-stack { top:calc(66px + var(--gap)) }
 #app #hud.campaign:has(.deployed) .score-stack { top:calc(121px + var(--gap)) }
@@ -238,4 +272,65 @@
   .selection-total { padding:0 5px }
   .command-detail button { min-height:30px }
   .command-tips { white-space:normal; text-align:center; max-width:90vw }
+}
+
+/* Keep the orders, garrisons and second camera on the campaign HUD's
+   surfaces. Retain the owner's colours on unit badges and callouts. */
+#app #hud.adventuring.directing #field-orders #command-roster,
+#app #hud.adventuring #initiative-front {
+  background:var(--sheet);border:1px solid var(--edge);border-radius:12px;
+  box-shadow:var(--raised);text-shadow:none
+}
+#app #hud.adventuring #field-orders #command-roster button,
+#app #hud.adventuring #command-view :is(.battle-key,nav button,.command-receipt,.command-detail) {
+  border-radius:8px;box-shadow:none;font-weight:600;text-shadow:none
+}
+#app #hud.adventuring #field-orders #command-roster :is(small,.banner-distribution,.banner-training,.siege-hint,.relief-hint){
+  font-weight:500;line-height:1.32
+}
+#app #hud.adventuring #command-roster :is(.banner-counts,.army-capacity,.banner-choice,.siege-leader,article,.siege-orders,.banner-tabs b,.force-roles b,.force-companies b){
+  border-radius:7px
+}
+#app #hud.adventuring #field-orders #command-roster :is(.banner-tabs,.force-roles,.force-companies,.force-tactics) button[aria-pressed=true] {
+  --color:var(--active-ink);background:var(--active);border-color:var(--active-line)
+}
+#app #hud.adventuring #field-orders #command-roster :is(.force-roles,.force-companies,.force-tactics) button[aria-pressed=true] :is(b,kbd){
+  background:var(--active-ink);border-color:transparent
+}
+@media(pointer:coarse) {
+  #app #hud.adventuring.directing #field-orders #command-roster :is(#banner-panel,.banner-tabs) button {
+    min-height:38px
+  }
+}
+@media(max-width:600px){
+  /* A map margin only wide enough for zoom controls produces one character
+     per line in Chinese. Reserve a horizontal receipt under the roster. */
+  #app #hud.adventuring.directing #field-orders #command-view .command-strip {
+    inset:auto var(--gap) var(--gap);max-width:none;transform:none;gap:4px;
+    text-align:center;white-space:normal;pointer-events:none
+  }
+  #app #hud.adventuring.directing #command-view .command-strip button {pointer-events:auto}
+  #app #hud.adventuring.directing #field-orders #command-view .command-receipt {
+    width:100%;font-size:13px;padding:.5em .64em;text-wrap:balance;line-height:1.32
+  }
+  #app #hud.adventuring.directing #field-orders #command-roster {
+    max-height:calc(100% - 2 * var(--gap) - 62px)
+  }
+  #app #hud.adventuring.directing #field-orders:not(.banner-open) #command-roster:has(#force-picker:not([hidden])) {
+    width:min(54vw,240px)
+  }
+  #app #hud.adventuring.directing #field-orders #command-view .command-tips {display:none}
+}
+@media(pointer:coarse) and (max-width:739px){
+  #app #hud.adventuring:not(.directing) #companies button.tracked-inset {display:none}
+  /* On phones the small map becomes a single button. A camera the player
+     explicitly pinned must stay visible, anchored to the map's left edge. */
+  #app #hud.adventuring.basin-hud .mini #initiative-front.pinned:not([hidden]){
+    display:block;left:0;right:auto;width:min(184px,47vw);bottom:calc(100% + 8px)
+  }
+  #app #hud.adventuring .mini #initiative-front #front canvas {max-height:10dvh}
+  #app #hud.adventuring .mini #initiative-front #front span {font-size:12px;padding-right:34px}
+  #app #hud.adventuring .mini #initiative-front #front small {font-size:12px;line-height:1.24}
+  #app #hud.adventuring .mini #initiative-front nav button {min-height:36px;min-width:0;white-space:normal;font-size:12px;flex:1 1 auto}
+  #app #hud.adventuring .mini #initiative-front>button:last-child {min-width:32px;min-height:32px}
 }

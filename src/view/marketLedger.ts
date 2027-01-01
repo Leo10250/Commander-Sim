@@ -1,4 +1,5 @@
-import { buildSpec } from '../game/buildQueue'
+import { queuedUnits } from '../game/buildCosts'
+import { incoming } from '../game/supplyCrews'
 import { tribute } from '../game/charters'
 import { materials, wares, type Ware } from '../game/estateRules'
 import type { FrontierTown } from '../game/frontier'
@@ -56,15 +57,18 @@ export function shortage(f:Frame,t:FrontierTown,g:Ware){
 
 // Only committed jobs draw down one combined balance. They start from
 // the town's own stores, even if a ruler with a loaded pack is in the square.
+function onTheWay(f:Frame,t:FrontierTown,g:Ware){
+  const b=f.basin!,j=b.journey!
+  return t.owner===0&&!otherTown(t,j)?incoming(b.frontier!.wagons,j.opening!.estate,t.id,g,j.wealth!):0
+}
 export function queuedMaterials(f:Frame,t:FrontierTown,g:Ware){
-  const j=f.basin!.journey!,material=materials.find(k=>k===g)
-  if(!material||t.owner!==0||otherTown(t,j))return
+  const j=f.basin!.journey!
+  if(t.owner!==0||otherTown(t,j))return
   const jobs=j.opening!.queue?.towns[t.id]?.items
-  if(!jobs?.length)return
-  const total=jobs.reduce((n,item)=>n+(buildSpec(item).cost[material]??0),0)
+  const total=queuedUnits(jobs,g)
   if(!total)return
   const local=reserved(f,t.id,g)?0:stock(j.wealth!.stores[t.id],g)
-  return {total,missing:Math.max(0,total-local)}
+  return {total,missing:Math.max(0,total-local-onTheWay(f,t,g))}
 }
 
 // A single carried unit can only be submitted once. Survey and combat
@@ -75,20 +79,23 @@ export function materialNeed(f:Frame,g:Ware,t?:FrontierTown,project=0){
   const total=requests.reduce((n,q)=>n+q.count,0),personal=Math.max(0,total-held)
   const key=t&&townDemand(f,t,g),demand=demandName(key)
   const queued=t&&queuedMaterials(f,t,g)?.missing
+  const pending=t?onTheWay(f,t,g):0
+  project=Math.max(0,project-pending)
   // The selected plan might already be queued. Only the queue is cumulative,
   // while the preview and the next hire are independent uses of that stock.
-  const local=Math.max(project,queued??0,Number(!!demand))
+  const local=Math.max(project,queued??0,Number(!!demand&&!pending))
   const reasons:string[]=[]
   const need=(reason:string,n:number)=>reason+say(' · Need ×',' · 缺 ')+n
   if(queued&&queued>=project)reasons.push(need(say('Queue','队列'),queued))
   else if(project)reasons.push(need(say('Project','项目'),project))
-  if(demand&&(key!=='construction'||!queued&&!project))reasons.push(need(demand,1))
+  if(demand&&!pending&&(key!=='construction'||!queued&&!project))reasons.push(need(demand,1))
   if(personal)reasons.push(need(say('Requests','委托'),personal))
+  if(pending)reasons.push(say('Incoming ×','在途 ×')+pending)
   const personalNote=total?say('Requests · Pack ','居民委托 · 行囊 ')+held+'/'+total+' · '+
     requests.map(q=>townName(f.basin!.frontier!.towns[q.town])+' ×'+q.count).join(' / '):''
   const preview=project&&queued?need(say('Selected project alone','仅所选项目'),project):''
   const note=[personalNote,preview].filter(Boolean).join('\n')
-  return {local,demand,status:reasons.join(' / '),note}
+  return {local,demand,status:reasons.join(' / '),note,missing:!!(local||personal)}
 }
 
 export function outputLine(f:Frame,t:FrontierTown){
@@ -101,7 +108,7 @@ export function outputLine(f:Frame,t:FrontierTown){
 
 export function townTradeSummary(f:Frame,t:FrontierTown){
   const missing=wares.flatMap(g=>{
-    const count=queuedMaterials(f,t,g)?.missing||Number(!!shortage(f,t,g))
+    const count=queuedMaterials(f,t,g)?.missing||Number(!!shortage(f,t,g)&&!onTheWay(f,t,g))
     return count?[goodName(g)+' ×'+count]:[]
   })
   return outputLine(f,t)+(missing.length?say(' · Need ',' · 缺 ')+missing.join(' · '):'')

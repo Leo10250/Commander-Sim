@@ -5,6 +5,7 @@ import { canBuild } from '../game/map'
 import { say } from '../i18n'
 import { preview } from './insight'
 import { goodName } from './wealthNames'
+import { captureInteraction } from './capture'
 
 export function actionHint(issue:ActionIssue,good?:Good):string{
   switch(issue){
@@ -62,6 +63,9 @@ export function actionHint(issue:ActionIssue,good?:Good):string{
     case 'cooldown':return say('Crown cooling down. Wait for the next rite.','王冠冷却中，稍后再举行仪式。')
     case 'graves':return say('Graves changed. Approach eligible remains and press F again.','遗骸已变，请靠近可用遗骸再按 F。')
     case 'crown':return say('Requires the Eternal Crown. Retake a Black Bell.','需要永恒王冠，先收复丧钟。')
+    case 'crownChoice':return say('Crown choice changed. Press F to see your current rites.','王冠的归属已变，按 F 重新查看当前可用仪式。')
+    case 'mercy':return say('You renounced summoning. Press F by a grave to release souls and heal.','你已放弃召唤。在遗骸旁按 F 让亡者安息并治疗。')
+    case 'armyFull':return say('Army full. Summons use army slots. Increase your limit or wait for a vacancy.','兵额已满，召唤也占兵额。请提升兵力上限或等到有空位再召唤。')
     case 'trade':return say('No trade available. Approach a merchant or market.','暂无可用交易，请靠近商人或市场。')
     case 'port':return say('Port offer changed. Return to the harbor and check for guards.','商港条件已变，请靠近港口查看守军。')
     case 'ice':return say('Ice crossing unavailable. Check the river and quiver wagon.','暂时无法冻结河道，请查看河面和冰箭车。')
@@ -73,6 +77,8 @@ export function interactionHint(f:Frame,side:Side){
   const b=f.basin!,h=f.heroes[side]
   if(!h.hp||h.back)return actionHint('wounded')
   if(h.slot!==-1)return actionHint('foot')
+  const capture=!side&&captureInteraction(f)
+  if(capture)return capture
   const plot=b.teams[side].focus
   if(plot&&canBuild(b,side)){
     const hint=preview(f,side,plot)
@@ -90,6 +96,12 @@ export function freshFailure(previous:Frame|undefined,current:Frame) {
   const last=before.at(-1)?.id??0
   for(let i=after.length-1;i>=0&&after[i].id>last;i--){
     const r=after[i]
-    if(r.kind==='changed'&&r.issue)return actionHint(r.issue,r.good)
+    if(r.kind==='changed'&&r.issue){
+      if(r.issue==='pledge'||r.issue==='guards'){
+        const status=captureInteraction(current)
+        if(status)return status
+      }
+      return actionHint(r.issue,r.good)
+    }
   }
 }

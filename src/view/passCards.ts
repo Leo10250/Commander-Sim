@@ -2,9 +2,11 @@ import { say,t } from '../i18n'
 import { travels,type MountainPass,type PassChoice,type TravelLog } from '../game/mountainPass'
 import { dist2,type Frame } from '../game/model'
 import { dayNumber } from '../game/campaignTime'
+import { HIGHLAND_WORK_SECONDS } from '../game/settlementTypes'
 import { townName,townRank } from './frontierText'
 import { escortOffer } from './convoyText'
 import { roadDetails } from './mountainRoadText'
+import { veteranCouncil } from './veteran'
 import { workName } from './settlementText'
 import { hallName } from './stewardText'
 import { miniFigure } from './basinArt'
@@ -18,6 +20,7 @@ import { canVisit, trailNearby } from '../game/passExplore'
 import { description, fieldNotes, person, trailName } from './passDiscover'
 import { below, watches } from '../game/foundry'
 import { armyCount, foundryName, officer, watchReport, watchTitle } from './foundryView'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
 
 export const chapter=()=>say('III  ·  The Age of Exploration','第三章  ·  探索时代')
 const choice=(id:string,key:string,label:string,detail='',art='')=>
@@ -26,6 +29,20 @@ const choice=(id:string,key:string,label:string,detail='',art='')=>
 const close=(id:string)=>choice(id,'Esc',say('Go back','返回'))
 const card=(title:string,body:string,foot:string)=>'<section role="dialog" aria-modal="true"><header><em>'+
   chapter()+'</em><h2>'+title+'</h2></header>'+body+'<footer>'+foot+'</footer></section>'
+
+const live=(f:Frame)=>f.partner?say('Live · The battle continues','实时 · 战斗仍在继续'):say('Paused','已暂停')
+const march=()=>say('Hold Shift to march with your troops. Running leaves slow units behind.','按住 Shift 随队行军。奔跑会甩开慢兵。')
+function crossing(f:Frame,peace=false){
+  if(!f.partner)return ''
+  const mode=f.basin!.journey!.realms?.mode
+  const relation=mode==='war'?say('Rival · PvP on','敌国 · 可互相攻击'):mode?say('Ally','盟国'):say('Co-ruler','共治者')
+  const rules=peace?say('You can enter and return separately. The kingdom stays live.','可各自往返，王国仍在运转。'):
+    mode?say('Both kingdoms can trade. The final blow against the Forgemaster wins the ancient forge and Forgeheart for your kingdom.',
+      '两国均可通商。对铸造大师打出最后一击的王国获得远古锻炉和熔炉之心。'):
+      say('You share progress and the forge. Take your own troops and return independently.','共享远征进度和锻炉。各自率领自己的部队，可独立进出。')
+  return `<div class="pass-coop"><b style="color:${playerColor(localSeat(f)).ink}">● ${say('You','你')}</b>
+    <b style="color:${playerColor(partnerSeat(f)).ink}">◆ ${relation}</b><span>${rules}</span></div>`
+}
 
 function depart(f:Frame,s:MountainPass){
   const lineup=s.lineup!,towns=f.basin!.frontier!.towns
@@ -38,17 +55,18 @@ function depart(f:Frame,s:MountainPass){
   }
   const left=s.before!.map(town=>{
     const t=towns[town.town]
-    const guards=lineup.filter(u=>u.town===town.town&&u.guard&&dist2(f.armies[0][u.slot],t)<480**2)
+    const guards=lineup.filter(u=>u.town===town.town&&u.guard&&f.armies[0][u.slot]&&dist2(f.armies[0][u.slot],t)<480**2)
     const captain=guards.find(u=>u.name===town.captain)?.name
     return '<b>'+townName(t)+'</b> '+guards.length+say(' guarding',' 守军')+
       (captain?' · '+captain:'')+(t.danger?say(' · Under attack',' · 遭到袭击'):'')
   })
   if(s.road){
     const town=townName(towns[s.road.town])
-    return card(say('A New Frontier','新的边疆'),roadDetails(s.road,town)+
+    return card(say('A New Frontier','新的边疆'),roadDetails(s.road,town)+crossing(f,true)+
+      (s.tradeOnly?'<div class="pass-insight">'+icon('hold')+'<span>'+say('Your trading post receives Sunsteel. The other kingdom holds the forge.','商站可接收日钢。锻炉由另一王国持有。')+'</span></div>':
       '<div class="pass-insight">'+miniFigure('armored')+'<span><b>'+town+say(' · Armored recruits trained · ',' · 已训练重甲兵 · ')+s.forge!.trained+
-      '</b><br>'+say('Every other regular recruit wears heavy armor. Perfect guard with K, then strike with J to unleash Forgeheart.','每两名普通新兵就有一名换上重甲。按 K 完美格挡，再按 J 释放熔炉之心。')+'</span></div>'+
-      '<p>'+say('The pass is safe. Meet Liv in the square. Your towns keep growing at half speed.','山隘已安全。到广场找莉芙。王国内的城镇将以半速发展。')+'</p>'+
+      '</b><br>'+say('Every other regular recruit wears heavy armor. Perfect guard with K, then strike with J to unleash Forgeheart.','每两名普通新兵就有一名换上重甲。按 K 完美格挡，再按 J 释放熔炉之心。')+'</span></div>')+
+      '<p>'+(f.partner?say('Meet Liv in the square.','到广场找莉芙。'):say('The pass is safe. Meet Liv in the square. Your towns keep growing at half speed.','山隘已安全。到广场找莉芙。王国内的城镇将以半速发展。'))+'</p>'+
       '<div class="pass-options">'+
       make('field','1',say('Take nearby troops','带上身边部队'),say('Leave captains and guards at their posts.','守军与队长留守。'),miniFigure('shield'))+
       make('friends','2',names.length?say('Take nearby companions','只带身边伙伴'):say('Travel alone','独自出发'),names.join(' · ')||say('All troops stay home.','部队留守。'),miniFigure('horseBow'))+
@@ -65,9 +83,11 @@ function depart(f:Frame,s:MountainPass){
       s.foothold?say('Regroup in liberated Frosthaven. Speak to Tova with F to muster the village militia and plan your siege.','部队将在解放的霜港村集结。按 F 与托瓦交谈，召集民兵，准备攻城。'):
       s.scouting?say('The smiths of Frosthaven are prisoners across the river. The beacon road leads northeast. Follow it or strike out on your own. M opens your map and field notes.','霜港村的铁匠被关在河对岸。烽火大道通往东北，也可以自行探路。按 M 查看地图和笔记。'):
       say('The smiths are prisoners. Light the beacon, take the bridge and free Frosthaven to open a supply road from home.','铁匠们被俘了。点燃烽火、夺下大桥并解放霜港村，开通来自家乡的补给线。'))+'</p>'+
-    (left.length?'<div class="pass-insight">'+icon('hold')+'<span>'+left.join('　')+'</span></div>':'')+
+    crossing(f)+(left.length?'<div class="pass-insight">'+icon('hold')+'<span>'+left.join('　')+'</span></div>':'')+
     '<p class="pass-caption">'+(letters&&!s.foothold?say('The beacon also guides fleeing families. Leave guards to protect them and read letters with L. ','烽火也会为难民指路。留下守军保护他们，按 L 阅读家书。'):'')+
-      say('Towns grow at half speed. Major battles pause. Fallen soldiers are lost. Wounded companions come home.','城镇以半速发展，大战暂停。士兵阵亡后无法复活，受伤的伙伴会随你回家。')+'</p>'+
+      (f.partner?say('Your kingdom stays live. Fallen soldiers are lost. Wounded companions come home.','王国仍在运转。士兵阵亡后无法复活，受伤的伙伴会随你回家。'):
+        say('Towns grow at half speed. Major battles pause. Fallen soldiers are lost. Wounded companions come home.','城镇以半速发展，大战暂停。士兵阵亡后无法复活，受伤的伙伴会随你回家。'))+
+      (lineup.length?'<br>'+march():'')+'</p>'+
     '<div class="pass-options">'+
     make('field','1',say('Take nearby troops','带上身边部队'),say('Leave the watch and captains on duty.','守军与队长留守。')+
       (names.length?say(' Joining you · ',' 同行 · ')+names.join(', '):''),miniFigure('shield'))+
@@ -78,7 +98,8 @@ function depart(f:Frame,s:MountainPass){
 }
 function record(f:Frame,log:Pick<TravelLog,'before'|'after'>){
   return log.after.map(q=>{
-    const v=f.basin!.frontier!.towns[q.town],b=log.before.find(t=>t.town===q.town)!
+    const v=f.basin!.frontier!.towns[q.town],b=log.before.find(t=>t.town===q.town)
+    if(!b)return '<article><b>'+townName(v)+'</b><span>'+say('New territory','新领地')+'</span></article>'
     const notes:string[]=[]
     if(q.stage>b.stage&&q.captain&&q.hall)notes.push(q.captain+say(' expanded the ',' 扩建了')+hallName(q.hall))
     else if(q.remaining!==undefined&&q.hall&&q.remaining!==b.remaining)
@@ -175,7 +196,8 @@ function commandCard(f:Frame,s:MountainPass){
     '<button aria-pressed="'+(d.order===o)+'" data-pass="watch/'+o+'">'+(i?say('Hold the entrance','坚守矿口'):say('Intercept raiders','主动迎击'))+'<kbd>'+(i?'D':'A')+'</kbd></button>').join(''):
     say('Survivors hold the entrance.','幸存者正在坚守入口。'))+'</div></div>':''
   return card(say('Command','指挥')+' · '+(r?say('Ember Mine','余烬矿场'):say('Army','军队')+' '+armyCount(p)),camera+
-    '<p class="pass-caption">'+(r?say('Below · Orders for companions only','地下 · 仅指挥同行者'):say('Select an order for everyone or for one unit type.','可对全军或单个兵种下令。'))+'</p>'+
+    '<p class="pass-caption">'+(r?say('Below · Orders for companions only','地下 · 仅指挥同行者'):f.partner?say('Live · These orders affect only your troops.','战斗仍在继续 · 只指挥自己的部队。'):say('Select an order for everyone or for one unit type.','可对全军或单个兵种下令。'))+
+      (!r&&armyCount(p)?'<br>'+march():'')+'</p>'+
     '<div class="pass-ranks">'+orders+'</div>',
     choice('resume','Tab',say('Resume','继续'))+choice('news','L',p.peace?say('Trade & home','贸易与家园'):say('Letters & relief','家书与援军'),home))
 }
@@ -190,6 +212,7 @@ function escorts(f:Frame){
     '选护航后返回王国接车。遇劫可能损失 1 份日钢。')+' '+escortOffer()+'</small>'
 }
 export function passCard(f:Frame,s:MountainPass){
+  if(s.panel==='veteran'&&s.vigil)return veteranCouncil(f,s.vigil)
   if(s.panel==='prepare')return depart(f,s)
   if(s.road&&s.expedition){
     const road=s.road,town=townName(f.basin!.frontier!.towns[road.town])
@@ -197,6 +220,8 @@ export function passCard(f:Frame,s:MountainPass){
     const returnHome=choice('return','F',say('Return home','返回王国'))
     if(s.panel==='market'){
       const canInvite=!road.guest&&(road.phase==='waiting'||road.phase==='rest')
+      const available=(name:string)=>road.reserved!==name&&!f.basin!.frontier!.towns.some(t=>t.life?.residents.some(r=>r.name===name))
+      const runa=available('Runa'),ivar=available('Ivar')
       const intro=canInvite?say('“We can spare one pair of hands. Who would you welcome in '+town+'?”','“我们能派一个人去帮忙。你希望谁在'+town+'定居？”'):
         road.trips>=2?say('“See the lights in those new windows? We used to board them up when the riders came.”','“看见新窗里的灯火了吗？以前狼骑兵来时，我们都得把窗户钉死。”'):
         road.trips?say('“I bought my first loaf here today. The baker wants to build a house beside the square.”','“我今天在这里买了第一块面包。面包师想在广场旁盖间房子。”'):
@@ -204,11 +229,12 @@ export function passCard(f:Frame,s:MountainPass){
       return card(say('Liv · Frosthaven market','莉芙 · 霜港市集'),'<p>'+intro+'</p>'+
         '<div class="pass-insight">'+icon('hold')+'<span>'+say('Each wagon delivers 1 Sunsteel to '+town+' or earns 1 coin if full. It brings back spare local goods or builders.',
         '商车每次为'+town+'送去 1 份日钢，库存已满则获得 1 金币。返程带回多余特产或工匠。')+'</span></div>'+
-        (canInvite&&!f.partner?escorts(f):'')+
-        (canInvite?'<p>'+say('Invite one permanent resident. They work every 3 peaceful minutes while the town has storage space.','只能邀请一人永久定居。和平时每 3 分钟生产一次，仓满则暂停。')+'</p>'+
+        (canInvite&&(runa||ivar||road.phase==='waiting')?escorts(f):'')+
+        (canInvite?'<p>'+(runa||ivar?say('Invite one permanent resident. They work every '+HIGHLAND_WORK_SECONDS/60+' peaceful minutes while the town has storage space.','只能邀请一人永久定居。和平时每 '+HIGHLAND_WORK_SECONDS/60+' 分钟生产一次，仓满则暂停。'):
+          say('Both residents have already left. Trade can continue.','两位居民都已离开，商路仍可运转。'))+'</p>'+
           '<div class="pass-options">'+
-          choice('runa','1',say('Invite Runa · Smith','邀请 Runa · 铁匠'),say('+1 Sunsteel for weapons and armor','日钢 +1 · 打造武器和盔甲'))+
-          choice('ivar','2',say('Invite Ivar · Grower','邀请 Ivar · 果农'),say('+1 Moonfruit for your town','月果 +1 · 补充城镇物资'))+
+          (runa?choice('runa','1',say('Invite Runa · Smith','邀请 Runa · 铁匠'),say('+1 Sunsteel for weapons and armor','日钢 +1 · 打造武器和盔甲')):'')+
+          (ivar?choice('ivar','2',say('Invite Ivar · Grower','邀请 Ivar · 果农'),say('+1 Moonfruit for your town','月果 +1 · 补充城镇物资')):'')+
           (road.phase==='waiting'?choice('trade','3',say('Send goods only','只送货物'),say('Invite someone later while the wagon loads here.','日后可在商车回村装货时邀请。')):'')+
           '</div>':roadDetails(road,town)+(!road.guest?'<p>'+say('You can invite a resident when the wagon is loading here again.','商车回村装货时可以邀请一位居民。')+'</p>':'')),
         back+returnHome)
@@ -216,7 +242,7 @@ export function passCard(f:Frame,s:MountainPass){
     if(s.panel==='news')return card(say('Trade & home','贸易与家园'),roadDetails(road,town)+
       (s.letters?.length?mail(f,s):'')+'<div class="pass-notes">'+record(f,{before:s.before!,after:s.news!})+'</div>',back)
     if(s.panel==='withdraw')return card(say('Return to your kingdom?','返回王国？'),roadDetails(road,town)+
-      '<p>'+say('Your troops return with you. Visit again from the ancient forge or mountain pass.','部队将随你回家。从远古锻炉或山隘可以再次来访。')+'</p>',back+returnHome)
+      '<p>'+say('Your troops return with you. Visit again from town or the mountain pass.','部队将随你回家。从城镇或山隘可以再次来访。')+'</p>',back+returnHome)
   }
   if(s.panel==='command')return commandCard(f,s)
   if(s.panel==='descent'){
@@ -266,7 +292,8 @@ export function passCard(f:Frame,s:MountainPass){
       choice('north','2',say('Flank across the ice','冰面包抄'),say('Find the ward in the ruins. Cross the ice and strike the ballista from behind.','在遗迹找到冰盾，过冰面绕后攻击弩炮。'),miniFigure('archer'))+
       (e&&(e.hints.ferry||e.seen.ferry)?choice('track/ferry','3',e.track==='ferry'?say('Stop tracking ferry','取消追踪渡口'):say('Find the rope ferry','寻找绳渡口'),say('Follow the lanterns. The ferry carries troops but no supply wagons.','跟随灯笼前进。渡船可运送士兵，补给车无法通过。')):'')+'</div>':''
     return card(say('Mountain pass','山隘'),'<div><canvas class="trail-map" width="1080" height="702"></canvas>'+skadiReport(p)+'</div>'+
-      '<p class="pass-caption">'+say('White · You　 Gold · Objective　 Green · Friendly','白色 · 你　 金色 · 目标　 绿色 · 友方')+
+      '<p class="pass-caption">'+(f.partner?say('White arrow · You　 Diamond · Other player　 Gold · Objective','白边箭头 · 你　菱形 · 另一玩家　金色 · 目标'):
+        say('White · You　 Gold · Objective　 Green · Friendly','白色 · 你　 金色 · 目标　 绿色 · 友方'))+
       (e?say('　? · Rumor','　? · 传闻'):'')+'</p>'+options+
       (siege?.started!==undefined?'<p><b>'+say('Citadel gate','要塞大门')+' · '+Math.ceil(100*siege.gate.hp/siege.gate.max)+'%</b><br>'+
         (siege.fallen?say('Skadi fell. Use J near the gate or the Forgemaster to unleash Forgeheart.','斯卡蒂已倒下。靠近城门或铸造大师，按 J 释放熔炉之心。'):
@@ -277,7 +304,7 @@ export function passCard(f:Frame,s:MountainPass){
           !options?'<p>'+reliefText(f,s)+'</p>':''),
       choice('resume','Esc',say('Resume','继续'))+(e?
         (siege?.started===undefined?choice('guide','G',e.track||e.road?say('Track main objective','追踪主线'):e.guided?say('Hide guide arrow','关闭指引箭头'):say('Show guide arrow','显示指引箭头')):'')+
-        choice('notes','N',say('Field notes','探索笔记')):'<small>'+say('Paused','已暂停')+'</small>'))
+        choice('notes','N',say('Field notes','探索笔记')):'<small>'+live(f)+'</small>'))
   }
   if(s.panel==='tova'){
     const p=s.expedition!
@@ -299,6 +326,7 @@ export function passCard(f:Frame,s:MountainPass){
       '<div class="pass-insight">'+miniFigure('armored')+'<span>'+say('Smiths · +35% damage until you leave the pass','铁匠援助 · 远征期间伤害 +35%')+'</span></div>'+
       (available?'<p>'+say('“Ring the bell and the garrisons will come down both roads. Beat them here and their towers will fire half as often.”','“敲钟会把两座塔的守军引下山。在这里击败他们，塔的射速就会减半。”')+'</p>'+
         choice('sally','1',say('Ring the bell · Defend the square','敲钟 · 保卫广场'),say('Optional battle now · Enemies approach on two roads','可选战斗 · 敌军将从两路来袭')):
+        f.basin!.journey!.realms?crossing(f):
         '<p>'+say('When the Last Forgemaster falls, I’ll bring the forge to a town of your choosing.','铸造大师倒下后，我会把锻炉带到你选的城镇。')+'</p>'),
       choice('resume','Esc',say('Leave the smithy','离开铁匠铺')))
   }
@@ -312,20 +340,23 @@ export function passCard(f:Frame,s:MountainPass){
     '<div class="pass-insight">'+icon('hold')+'<span>'+reliefText(f,s)+'</span></div>'+
     (s.delay==='home'?choice('request','F',say('Request one relief column','请求一支援军'),say('Keep the town watch and existing orders.','保留守军及现有命令。')):'')+
     '<div class="pass-notes">'+record(f,{before:s.before!,after:s.news!})+'</div>',
-    choice('resume','Esc',say('Continue exploring','继续探索'))+'<small>'+say('Paused','已暂停')+'</small>')
+    choice('resume','Esc',say('Continue exploring','继续探索'))+'<small>'+live(f)+'</small>')
   if(s.panel==='withdraw')return card(say('Leave the pass?','撤出山隘？'),
-    '<p>'+say('Survivors will keep their wounds. The fortress will regroup before your next attempt.','幸存者的伤势将保留。下次远征前堡垒守军会重整旗鼓。')+
+    '<p>'+(f.partner?say('You and your own survivors return, wounds and all. The other commander may keep fighting.','你和自己的幸存者会带伤回家。另一位指挥官可继续战斗。'):
+      say('Survivors will keep their wounds. The fortress will regroup before your next attempt.','幸存者的伤势将保留。下次远征前堡垒守军会重整旗鼓。'))+
       (s.expedition!.village&&(s.expedition!.explore||s.expedition!.bridge&&s.expedition!.outpost)?say(' Frosthaven stays free. Your next expedition starts there.',' 霜港村将保持自由，下次远征从这里开始。'):'')+
       (s.expedition!.siege?.built?say(' Tova will rebuild your engine.','托瓦会重造攻城器械。'):'')+
-      (s.expedition!.siege?.heart?say(' Only victory over the Forgemaster lets you take Forgeheart home.','战胜铸造大师才能将熔炉之心带回家。'):'')+'</p>',
+      (s.expedition!.siege?.heart&&!f.basin!.journey!.realms?say(' Only victory over the Forgemaster lets you take Forgeheart home.','战胜铸造大师才能将熔炉之心带回家。'):'')+'</p>'+crossing(f),
     choice('resume','Esc',say('Keep exploring','继续探索'))+choice('return','F',say('Return home','返回王国')))
   if(s.panel==='home'){
     const log=s.log!,v=log.veteran,won=log.outcome==='won'
     const days=say('Day ','第 ')+dayNumber(f.tick)+say('  ·  ',' 天  ·  ')+
       Math.floor((f.tick-log.started)/3600)+say('m ',' 分 ')+Math.floor((f.tick-log.started)/60)%60+say('s at home',' 秒过去了')
-    const towns=f.basin!.frontier!.towns
-    return card(say('Welcome home','欢迎回家'),
-      '<p>'+days+'　'+log.returned+'/'+log.took+say(' soldiers returned',' 士兵归来')+'</p>'+
+    const towns=f.basin!.frontier!.towns,j=f.basin!.journey!
+    const options=won&&!s.forge?log.after.filter(q=>!f.partner||j.pledged.includes(q.town)&&towns[q.town].owner===0&&!towns[q.town].orcs):[]
+    const home=!!(log.took||log.before.length)
+    return card(home?say('Welcome home','欢迎回家'):say('The mountain road is open','山道已通'),
+      (home?'<p>'+days+'　'+log.returned+'/'+log.took+say(' soldiers returned',' 士兵归来')+'</p>':'')+
       (log.siege?'<p class="pass-caption">'+log.siege.survivors+'/'+log.siege.locals+say(' militia survived and stayed in Frosthaven.',' 名民兵幸存，留守霜港村。')+
         (log.siege.built&&!won?say(' Your secured sites will supply the next siege.','已夺取的据点会支援下次攻城。'):'')+'</p>':'')+
       (log.siege?.valleyLosses!==undefined?'<p class="pass-caption">'+say('Skadi lost '+log.siege.valleyLosses+' guards before the siege.','攻城前，斯卡蒂损失了 '+log.siege.valleyLosses+' 名守军。')+
@@ -335,17 +366,25 @@ export function passCard(f:Frame,s:MountainPass){
       (v?'<div class="pass-insight">'+miniFigure(v.kind)+'<span><b>'+v.name+'</b> · '+say('Veteran of the pass','山隘老兵')+
         ' · '+t(v.kind)+' · '+v.kills+say(' kills',' 击杀')+'</span></div>':'')+
       returnMail(f,s)+'<div class="pass-notes">'+record(f,log)+'</div>'+
-      (won&&log.after.length?'<p><b>'+(log.village?say('Where should Tova build the ancient forge?','让托瓦在哪里建造远古锻炉？'):say('Who should learn ancient forging?','把远古锻造术传给谁？'))+
-        '</b><br>'+say('One town can refit up to two guards now and train every other regular recruit as armored infantry.','选择一座城镇。最多两名守军立即换上重甲，之后每两名普通新兵中有一人成为重甲步兵。')+
-        '</p><div class="pass-forges">'+log.after.map((q,i)=>choice('forge/'+q.town,String(i+1),townName(towns[q.town]),'',miniFigure('armored'))).join('')+'</div>':''),
-      won&&log.after.length?'<small>'+say('Your choice permanently links this town to Frosthaven. Visit the forge to open trade.','所选城镇将永久连通霜港村。前往锻炉可开通商路。')+'</small>':
+      (options.length?'<p><b>'+(s.tradeOnly?say('Where should the trading post stand?','在哪里建立商站？'):
+        log.village?say('Where should Tova build the ancient forge?','让托瓦在哪里建造远古锻炉？'):say('Who should learn ancient forging?','把远古锻造术传给谁？'))+
+        '</b><br>'+(s.tradeOnly?say('The other kingdom won the forge and Forgeheart. You can still trade for Sunsteel with Frosthaven.','另一王国获得了锻炉和熔炉之心。你仍可与霜港村通商，运回日钢。'):
+          say('One town can refit up to two guards now and train every other regular recruit as armored infantry.','选择一座城镇。最多两名守军立即换上重甲，之后每两名普通新兵中有一人成为重甲步兵。'))+
+        '</p><div class="pass-forges">'+options.map((q,i)=>choice('forge/'+q.town,String(i+1),townName(towns[q.town]),'',s.tradeOnly?icon('hold'):miniFigure('armored'))).join('')+'</div>':
+        won?'<p>'+(s.forge?townName(towns[s.forge.town])+say(' now holds the ancient forge. Visit it to open trade.','已建成远古锻炉。前往那里可开通商路。'):
+          say('Secure a town, then return to the mountain pass to choose a site.','守住一座城镇后，回到山隘选择地点。'))+'</p>':''),
+      options.length?'<small>'+(s.tradeOnly?say('Your choice is permanent. Visit the post to open trade.','商站选址永久生效。前往商站可开通商路。'):
+        say('Your choice permanently links this town to Frosthaven. Visit the forge to open trade.','所选城镇将永久连通霜港村。前往锻炉可开通商路。'))+'</small>'+
+        (f.partner?choice('finish','F',say('Decide later','稍后再定'),say('Return to the pass to choose','回到山隘即可选址')):''):
         choice('finish','F',say('Back to the kingdom','返回王国')))
   }
   const p=s.expedition!,won=p.outcome==='won'
   const title=won?say('The Last Forgemaster falls','最后的铸造大师倒下了'):
     !p.hero.hp?'<span class="pass-fall">'+t('youDied')+'</span>':say('The expedition fell back','远征失利')
   return card(title,
-    (won?'<div class="pass-insight">'+icon('hold')+'<span><b>'+say('Forgeheart · Yours to keep','熔炉之心 · 永久获得')+
+    (won&&s.tradeOnly?'<div class="pass-insight">'+icon('hold')+'<span><b>'+say('The road to Frosthaven is open','霜港商路已通')+
+      '</b><br>'+say('The other kingdom landed the final blow and took the forge and Forgeheart. Return to build a trading post for Sunsteel.','另一王国打出最后一击，获得锻炉和熔炉之心。回家后可建立商站，运回日钢。')+'</span></div>':
+      won?'<div class="pass-insight">'+icon('hold')+'<span><b>'+say('Forgeheart · Yours to keep','熔炉之心 · 永久获得')+
       '</b><br>'+say('Your next strike releases a shockwave. Time a perfect guard with K to charge it again.','下一击释放冲击波。按 K 完美格挡可再次充能。')+'</span></div>'+
       '<p>'+(p.village?say('Tova, the smith you freed in Frosthaven, offers to build an ancient forge in your kingdom.','你在霜港村救出的铁匠托瓦愿在你的王国建造远古锻炉。'):
         say('You recovered the designs for an ancient forge. Take them home to teach a settlement.','你找到了远古锻炉的图纸，带回王国传授给一座城镇。'))+'</p>':

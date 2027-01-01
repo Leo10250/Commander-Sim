@@ -5,6 +5,7 @@ import type { BasinView, EventName, WorldEvent } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { PHASE_SECONDS } from '../game/campaignTime'
 import { canvas, glowTile, type Brush } from './art'
+import { stormField } from './stormArt'
 
 const light: Record<EventName, [number, number, string]> = {
   blood: [0x69031d, 0.48, '#ff866a'],
@@ -331,7 +332,7 @@ export function portrait(el: HTMLCanvasElement, e: WorldEvent) {
 
 // The ring is placed in world space at the true occupation radius. Its
 // four sections show the same shared progress to approaching armies.
-function beacon(g: Brush, e: WorldEvent, i: number, time: number) {
+function beacon(g: Brush, e: WorldEvent, i: number) {
   const p=e.points[i], progress=e.hold![i], color=omen(e)
   g.save()
   g.translate(Math.round(p.x),Math.round(p.y*TILT))
@@ -363,29 +364,7 @@ function beacon(g: Brush, e: WorldEvent, i: number, time: number) {
     g.rotate(Math.PI/6)
   }
   g.restore()
-  if(e.name==='storm') {
-    const lift = Math.round(4*Math.sin(time*2))
-    g.fillStyle='#182044'
-    g.fillRect(-20,-9,40,14)
-    g.fillRect(-13,-16,26,8)
-    g.fillStyle=color
-    g.fillRect(-16,-6,32,3)
-    g.translate(0,-40+lift)
-    for(let j=-4;j<=4;j++){
-      const width=18-Math.abs(j)*4
-      g.fillStyle='#183464'
-      g.fillRect(-width-2,j*5-2,width*2+4,8)
-      g.fillStyle=j<0?'#83d8ff':'#3974de'
-      g.fillRect(-width,j*5,width*2,5)
-      g.fillStyle='#eefaff'
-      g.fillRect(-width,j*5,width,4)
-    }
-    for(let j=0;j<10;j++){
-      const x=Math.round(29*Math.cos(time*1.8+j*3.8)), y=22-((j*11+time*32)%53)
-      g.fillStyle=color
-      g.fillRect(x,y,3,7)
-    }
-  } else if(e.name==='merchant'){
+  if(e.name==='merchant'){
     // The cache at the center remains accessible after the visit.
     g.translate(0,-36)
     g.fillStyle='#472b21'
@@ -407,8 +386,9 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
   const color = omen(e)
   const time = quiet ? 0 : f.tick / 60
   g.save()
-  if (e.hold) for (let i=0;i<e.points.length;i++) beacon(g,e,i,time)
-  if (!e.active || e.name === 'eruption' || (!e.hold && f.tick-(e.startedAt??0)<120))
+  if (e.name==='storm')stormField(g,e,z)
+  else if (e.hold) for (let i=0;i<e.points.length;i++) beacon(g,e,i)
+  if (e.name!=='storm'&&(!e.active || e.name === 'eruption' || (!e.hold && f.tick-(e.startedAt??0)<120)))
     for (const p of e.points) {
       const x = p.x,
         y = p.y * TILT

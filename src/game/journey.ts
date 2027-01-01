@@ -1,6 +1,7 @@
 import { serviceRoll, type ServiceRow } from './soldierService'
 import type { RecruitReplacement } from './recruitExchange'
-import { peopleView } from './people'
+import { peopleView, recordRoad } from './people'
+import { decisionView, type SharedDecision } from './sharedDecision'
 import type { PeopleBook, PeopleView } from './peopleRules'
 import { convoyOfficers, type ConvoyOfficer } from './convoy'
 import {Officer} from './officer'
@@ -10,6 +11,7 @@ import { Stewards, type StewardView } from './stewards'
 import type { TownMemory } from './townMemory'
 import type { BannersView } from './bannerRules'
 import { Conquest, type ConquestView } from './conquest'
+import { campaignView, exchangeFront, type CaptainFront } from './captainFront'
 import { Opening, type OpeningView } from './opening'
 import type { Founding, Tradition } from './founding'
 import { validFlag, type FlagDesign } from './flagDesign'
@@ -62,14 +64,18 @@ export type JourneyView = {
   memory?:TownMemory
   stewards?: StewardView[]
   captainTrial?: true
+  decision?:SharedDecision
   realms?: import('./realms').RealmView
   company?: number[]
   partnerCompany?: number[]
+  partnerScouts?: number[]
+  partnerLegion?:import('./legion').LegionView
   partnerWorn?: Hoard['worn']
   partnerMastery?: number
   partnerCrown?: import('./crown').Crown
   partnerDrum?: boolean
   partnerStandard?: boolean
+  carryingPartnerStandard?: boolean
   banners?: BannersView
   unavailable?:number[]
   stances?:Record<number,import('./model').Order>
@@ -129,6 +135,10 @@ const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
 export class Journey implements JourneyView {
   peaceAt?:number
   peopleBook?:PeopleBook
+  // Never publish the actual enemy roll. RivalView carries sightings only.
+  enemyCompanies?:import('./enemyCompanies').EnemyCompany[]
+  operation?:import('./offensive').Operation
+  recovery?:import('./tide').Recovery
   pass?:MountainPass
   readonly stewardService?: Stewards
   get stewards(){return this.stewardService?.view}
@@ -136,15 +146,33 @@ export class Journey implements JourneyView {
   captainTrial?: true
   readonly banners?:KingdomBanners
   private campaign?: Conquest
-  get conquest(){return this.campaign?.view}
+  private otherCampaign?:Conquest
+  private firstRuler?:import('./model').Side
+  private otherFront?:CaptainFront
+  get conquest(){return (this.b.game.visitingPartner&&this.otherCampaign||this.campaign)?.view}
+  get partnerCommitted(){
+    return !!(this.otherFront?.offensive?.phase==='active'||this.otherFront?.operation?.reserve||
+      this.otherFront?.siege?.occupation?.counter&&!this.otherFront.siege.occupation.outcome)
+  }
+  beginCampaign(){
+    if(this.campaign)return
+    const b=this.b,g=b.game
+    if(!b.realms){this.campaign=new Conquest(b);return}
+    this.firstRuler=g.seatId
+    this.campaign=g.asCaptain(0,()=>new Conquest(b))
+    this.otherCampaign=g.asCaptain(1,()=>new Conquest(b))
+  }
   opening?: Opening
   founding?: Founding
   private sequence=0
   reports:RoadRecord[]=[]
   private partnerReports?:RoadRecord[]
+  private partnerPass?:MountainPass
+  private secondLegion?:Legion
   private secondEstate?:import('./estateRules').Estate
   preparePartner(){
     this.treasures.addPartner()
+    this.secondLegion=new Legion(this.b)
     const rocks={},farms:import('./estateRules').Farm[]=[]
     const crews:import('./estateRules').SupplyCrew[]=[]
     this.opening!.estate={rocks,farms,crews,pack:{},serial:0}
@@ -154,11 +182,30 @@ export class Journey implements JourneyView {
     else this.secondEstate={rocks,farms,crews,pack:{},serial:0}
   }
   swapJournals(){
-    // The forge belongs to the kingdom. A parry charges only its owner.
-    if(this.pass?.sharedCharge!==undefined&&!this.b.realms){
-      const charge=this.pass.charged
-      this.pass.charged=this.pass.sharedCharge
-      this.pass.sharedCharge=!!charge
+    if(this.secondLegion){
+      const active=this.legion
+      this.legion=this.secondLegion
+      this.secondLegion=active
+    }
+    const war=this.conquest?.rival
+    if(war){
+      if(this.otherCampaign){
+        this.campaign!.view.rival=war
+        this.otherCampaign.view.rival=war
+      }
+      exchangeFront(this.b,war,this.otherFront??={})
+    }
+    // A shared realm has one forge, one wagon and one gate. The travellers,
+    // roster, charge, exploration and active menus belong to each captain.
+    if(!this.b.realms&&this.pass){
+      const s=this.pass,next=this.partnerPass??{gate:s.gate,revealed:s.revealed}
+      if(s.forge&&s.road&&!next.forge){
+        next.forge=s.forge
+        next.road=s.road
+      }
+      if(s.invited)next.invited=true
+      this.pass=next
+      this.partnerPass=s
     }
     if(this.secondEstate){
       const active=this.opening!.estate!
@@ -173,18 +220,28 @@ export class Journey implements JourneyView {
   }
   report(event:RoadEvent,credit?:number){
     if(!this.opening)return
+    if(event.kind==='shipment'||event.kind==='supplyCrew'||event.kind==='reinforce')recordRoad(this.b,event)
     const entry={...event,id:++this.sequence,at:this.b.game.tick,credit}
     this.reports.push(entry)
     if(this.reports.length>20)this.reports.shift()
-    if(this.b.game.partner&&!this.b.realms&&!['promotion','milestone','gear','guards','ally','escort','failed','contract','robbery','reprisal','changed','specialist','missed','duel','horn','crown','firstRite','forage','market','caravanTrade','request','family','rescueTalent'].includes(event.kind)){
+    // The red army and the intelligence on it belong to one world.
+    // Local deployments, individual rewards and civic decisions do not.
+    const news=event.kind==='rivalDraft'||event.kind==='rivalSupply'||event.kind==='enemyCompany'||
+      event.kind==='marshalMarch'||event.kind==='marshalBreak'||event.kind==='marshalResult'||
+      (event.kind==='initiative'&&event.side===1)||
+      (event.kind==='tide'&&!['post','follow','regroup'].includes(event.event))
+    if(this.b.game.partner&&(!this.b.realms||news)&&!(event.kind==='immortal'&&!event.converted)&&
+      !(event.kind==='pass'&&event.result!=='forge'&&event.result!=='post')&&
+      !['promotion','milestone','gear','guards','ally','escort','failed','contract','robbery','reprisal','changed','specialist','missed','duel','horn','crown','firstRite','forage','market','caravanTrade','request','family','rescueTalent','reinforce'].includes(event.kind)){
       const other=this.partnerReports??=[]
-      other.push(credit?{...entry,credit:undefined}:entry)
+      other.push(this.b.realms&&entry.kind==='tide'?{...entry,support:undefined,credit:undefined}:
+        credit?{...entry,credit:undefined}:entry)
       if(other.length>20)other.shift()
     }
   }
   earn(oath:Tradition,town?:number){
     const v=this.founding
-    if(!v||this.founded||oath==='pike'||v.deeds[oath])return
+    if(!v||v.undying||this.founded||oath==='pike'||v.deeds[oath])return
     v.deeds[oath]={at:this.b.game.tick,town}
     this.report({kind:'deed',oath,town})
     if(this.envoy?.arrived)this.civilization.gather()
@@ -255,7 +312,10 @@ export class Journey implements JourneyView {
   readonly stand: Stand
   readonly iron: IronLine
   readonly grove: Guardians
-  readonly legion: Legion
+  legion: Legion
+  legionFor(u:{captain?:import('./model').Side}){
+    return this.secondLegion&&u.captain!==undefined&&u.captain!==this.b.game.seatId?this.secondLegion:this.legion
+  }
   constructor(private b: Basin, opening = false, staged = false) {
     if (opening) {
       this.opening = new Opening(b)
@@ -365,27 +425,33 @@ export class Journey implements JourneyView {
       if(report)companyFlags.push(report)
     }
     const g=this.b.game
-    const company:number[]=[], partnerCompany:number[]=[]
+    const company:number[]=[], partnerCompany:number[]=[],partnerScouts:number[]=[]
     const reserved=this.b.realms?.otherRoad?.guest
-    const pass=reserved&&this.pass?.road?{...this.pass,road:{...this.pass.road,reserved}}:this.pass
-    if (g.partner) for(const u of this.b.units(0)) if(u.hp)
+    const pass=reserved&&this.pass?.road?{...this.pass,road:{...this.pass.road,reserved},
+      ...(this.pass.expedition?.peace&&{expedition:{...this.pass.expedition,peace:{...this.pass.expedition.peace,reserved}}})}:this.pass
+    if (g.partner) for(const u of this.b.units(0)) if(u.hp){
       ((u.captain??0)===g.seatId ? company : partnerCompany).push(u.slot)
+      if(!this.b.realms&&!u.away&&u.group&&(u.captain??0)!==g.seatId&&g.partnerSquads?.[u.group-1]?.scout)
+        partnerScouts.push(u.slot)
+    }
     return { founded, foundedAt, followers:g.partner ? company.length : followers, home, town, ready, leap, seat, envoy, schools, escort, opening:this.opening?.view,
       realms:this.b.realms?.view(),peaceAt:this.peaceAt,localFlag,companyFlags:companyFlags.length?companyFlags:undefined,
       people:peopleView(this.b),
       service:this.opening?serviceRoll(this.b):undefined,
       replacements:this.nations.rush.replacements,
       convoyOfficers:this.opening&&this.seat>=0?convoyOfficers(this.b):undefined,
-      ...(g.partner && {company, partnerCompany, partnerMastery:g.partnerMastery,
+      ...(g.partner && {company, partnerCompany,partnerScouts:partnerScouts.length?partnerScouts:undefined, decision:decisionView(this.b),partnerMastery:g.partnerMastery,
         partnerCrown:g.partnerCrown, partnerDrum:this.b.frontier?.horde?.drummer===g.partner,
         partnerStandard:this.legion.carrier===g.partner,
+        carryingPartnerStandard:!this.b.realms&&this.secondLegion?.carrier===g.heroes[0],
+        partnerLegion:this.b.realms?undefined:this.secondLegion?.view,
         partnerWorn:this.treasures.forSeat(g.seatId ? 0 : 1).worn}),
-      founding:this.founding,conquest:this.conquest,banners:this.banners?.view,pass,
+      founding:this.founding,conquest:this.founded?campaignView(this.b):undefined,banners:this.banners?.view,pass,
       stewards:this.stewards,memory:this.memory,captainTrial:this.captainTrial,
       unavailable:this.banners?.unavailable,stances:this.banners?.tactics.view,
       reports:this.opening?this.reports:undefined,
       pledged, offers, prospects, dens, regalia, dragon, discoveries, discoveredAt, supplies, hoard:this.hoard, road:this.road, wealth:this.wealth, heart:this.heart,
-      history:this.history,wanderers:this.wanderers,relic:this.relic,posting:this.patrol.view,
+      history:this.history,wanderers:this.wanderers,relic:this.relic,posting:this.patrol.snapshot(),
       skyCues:this.sky.cues.length?this.sky.cues:undefined,
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
@@ -484,6 +550,16 @@ export class Journey implements JourneyView {
     this.hunt.advance()
     if (b.realms) {
       b.realms.advance()
+      // The first coronation starts one rival clock, even if the guest
+      // founded first. Each ruler keeps a separate chart of fronts and losses.
+      if(this.firstRuler!==undefined&&this.otherCampaign&&this.campaign){
+        const first=this.firstRuler,primary=first?this.otherCampaign:this.campaign
+        const second=first?this.campaign:this.otherCampaign
+        b.game.asCaptain(first,()=>primary.advance())
+        b.game.asCaptain(first?0:1,()=>{
+          if(this.founded)second.advance(false,primary.view.invasion)
+        })
+      }
       for (const seat of [0,1] as const) b.game.asCaptain(seat,()=>{
         if(this.founded)openPass(b)
         this.discover()
@@ -533,7 +609,7 @@ export class Journey implements JourneyView {
     if(lost)delete this.envoy
     if(v){
       const team=b.teams[0]
-      v.full=team.muster!.entered>=rosterLimit(team.era,team.muster)
+      v.full=team.muster!.entered>=rosterLimit(team.era,team.muster)||!this.unliving.vacancies()
       if(!this.envoy)v.progress=0
       if(lost){
         v.blocked='occupied'
@@ -598,6 +674,7 @@ export class Journey implements JourneyView {
   // The first volunteers keep their identities when the kingdom is born.
   join(p: Vec, kind: Kind) {
     const b = this.b, t = b.teams[0], m = t.muster!
+    if (this.unliving && !this.unliving.vacancies()) return false
     if (b.realms) return !!b.realms.recruit(p,kind)
     if (m.entered >= rosterLimit(t.era,m)) return false
     const u = b.units(0)[m.entered++]
@@ -695,7 +772,7 @@ export class Journey implements JourneyView {
     // The oath's first volunteer has priority over the camp guards. A
     // full roster keeps every veteran, and the receipt claims no new hire.
     if(this.opening){
-      this.campaign=new Conquest(b)
+      this.beginCampaign()
       const joined=this.join({x:h.x+55,y:h.y-35},oath)
       this.report({kind:'founded',town:town.id,oath,recruit:joined?oath:undefined},this.b.deeds?.achieve('kingdom',0,true))
     }

@@ -64,7 +64,7 @@ export function armyLobby(trial:ArmyTrial){
     heirs:say('Rowan','罗温'),forgewing:say('Forgewing','铸翼'),convergence:say('Convergence','万军合鸣')
   }
   const [title,tip]={
-    teacher:[say('Recruits for Redwake','赤帆营募兵'),say('The watchtower held. Open B → Recruit to choose from 12 units. You can switch training and recruit from anywhere.','箭塔守住了城镇。按 B → 募兵，从 12 种兵中挑选，可远程改训和招募。')],
+    teacher:[say('Recruits for Redwake','赤帆营募兵'),say('The watchtower held. Open B → Recruit for patrol clues. Meet a specialist to unlock training and recruitment from anywhere.','箭塔守住了城镇。按 B → 募兵查看巡逻线索，亲眼见过专兵后，即可远程改训和招募。')],
     road:[say('Ironwolf Knights','铁狼骑士'),say('Clear the road east to the forge. Press 9 in town to recruit an Ironwolf Knight.','向东清理道路，进城后按 9 招募铁狼骑士。')],
     witness:[say('The dragonriders muster','龙骑士集结'),say('Watch the riders gather at the stockade. Keep your distance and follow their captain to the next town.','观察龙骑士在营寨集结。保持距离，跟随队长前往下一座城镇。')],
     skyaxe:[say('The stockade has wings','长出翅膀的寨子'),say('Dodge the dragonriders’ burning axes, clear the square to the east and seize their workshop.','躲开龙骑士的燃烧飞斧，肃清东边寨中的守军，夺取他们的工坊。')],

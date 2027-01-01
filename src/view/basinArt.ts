@@ -1,11 +1,11 @@
 import { Rectangle, Texture } from 'pixi.js'
 import { heroPixels } from './heroArt'
 import { WEAPONS } from '../game/content'
-import { companyCloth, companyMark, type CompanyDye } from './companyArt'
+import { companyCloth, companyMark, soldierDye, type CompanyDye } from './companyArt'
 import { playerColor } from './playerColors'
 import type { Worn } from '../game/treasures'
 import { suit, wield } from './treasureArt'
-import type { Side } from '../game/model'
+import type { Frame, Side } from '../game/model'
 import type { Creature, Kind, Weapon,TeamView,Loadout } from '../game/content'
 import {livery,type Attire} from './livery'
 import { skyDragon } from './skyDragon'
@@ -21,6 +21,29 @@ type Variant = 'mountedDragon' | 'warDrummer' | 'raiderBow'
 export type Figure = Kind | Creature | Weapon | Variant
 const ink = '#171835'
 const size = 72
+
+export function isUndying(f:Frame,side:Side,slot:number) {
+  const j=f.basin?.journey
+  if(side!==0||!j)return false
+  if(j.realms&&soldierDye(f,side,slot)!==j.realms.captain)return !!j.realms.otherUndying
+  return !!j.founding?.undying
+}
+
+// Keep each veteran's weapons and silhouette. Bone, cold steel and a drifting
+// wisp mark their new allegiance. Co-op colours stay on the coat and boots.
+const burialCloth={
+  [colors[0]]:'#634d93',[darks[0]]:'#302447',[lights[0]]:'#8dffe1',
+  '#ffcb86':'#ecfff7','#bd6b46':'#83abbe','#9dce44':'#cdf6e7','#528232':'#65768e',
+  '#f2b36e':'#8590b1','#ffce47':'#84ffda','#f3ffff':'#d0fff3',
+}
+export function soulLight(g:Brush,frame:number){
+  const y=-10-Math.abs(frame-4)
+  rect(g,'#483566',-13,y,5,5)
+  rect(g,'#52ccb8',-12,y-1,3,5)
+  rect(g,'#c4fff3',-11,y+1,2,2)
+  rect(g,'#81efda',-11,y-3,1,2)
+  rect(g,'#8dffe1',-14,y-5,1,1)
+}
 
 export function figureScale(id?:Figure,duel=false) {
   return id==='colossus' ? giantScale : id==='caller' ? callerScale
@@ -134,10 +157,11 @@ export function basinAtlas() {
   const body=canvas(tile,tile),rim=canvas(tile,tile)
   const dirty = new Set<Texture>()
   function figure(id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false,
-    era=-1,team?:TeamView,worn?:Worn,frame=0,dye?:CompanyDye,look?:number,pitch=0) {
+    era=-1,team?:TeamView,worn?:Worn,frame=0,dye?:CompanyDye,look?:number,pitch=0,undying=false) {
     const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
       + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '/' + (team?.gear ?? 0)) + (team?.legend?.id ?? '')
       + (worn ? '/' + worn.weapon + '/' + worn.armor : '') + '/' + frame + '/' + (dye ?? '') + (pitch ? '/pitch'+pitch : '') + (hero ? '/' + (look ?? (team?.adventurer ? 0 : '')) : '')
+      + (undying ? '/undying' : '')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -148,7 +172,8 @@ export function basinAtlas() {
     }
     const x = (i % columns) * tile,
       y = Math.floor(i / columns) * tile
-    const palette = typeof dye === 'number' ? companyCloth[dye] : undefined
+    const cloth = typeof dye === 'number' ? companyCloth[dye] : undefined
+    const palette = undying ? {...burialCloth,...cloth} : cloth
     sheet.save()
     sheet.beginPath()
     sheet.rect(x, y, tile, tile)
@@ -161,12 +186,14 @@ export function basinAtlas() {
       body.palette=palette
       body.translate(tile/2,tile*3/4)
       sprite(body,id,side,pose,hero,neutral,era,team,worn,frame,look,pitch)
+      if(undying)soulLight(body,frame)
       body.restore()
       outlined(sheet,body,rim,typeof dye === 'number' ? playerColor(dye).base : undefined)
     } else {
       sheet.palette=palette
       sheet.save()
       sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame,look,pitch)
+      if(undying)soulLight(sheet,frame)
       sheet.restore()
       sheet.palette=undefined
       if (dye !== undefined && !hero) companyMark(sheet,dye)

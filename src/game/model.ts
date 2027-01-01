@@ -124,6 +124,8 @@ export function inChop(a: Vec, angle: number, b: Vec) {
 }
 
 export type Fighter = Vec & {
+  /** On the far side of the pass. The expedition owns health and inputs. */
+  away?: true
   life: number
   side: Side
   /** Personal campaign progress remains with the captain on either seat. */
@@ -248,6 +250,8 @@ export type Contact = Vec & {
 }
 export type Summary = {
   partner?: Fighter
+  /** Life IDs for the local campaign camera. A replacement can reuse a slot. */
+  friendlyLives?: number[]
   contacts?: Contact[]
   protocol: number
   ack: import('./delivery').Acknowledgement

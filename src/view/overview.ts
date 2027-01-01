@@ -21,6 +21,8 @@ import { cultureName, otherTown, townName, townOwner, townRank, townRole, townTr
 import { objective } from './expedition'
 import { raidText } from './disruption'
 import { danger } from './guidance'
+import { sealAt } from '../game/stormRules'
+import { stormLink, stormOrder, stormTime } from './stormText'
 import { battleClock, join, pct, say, siteName } from './insight'
 import { dayNumber } from '../game/campaignTime'
 import { raidLocations } from './raidMap'
@@ -213,7 +215,8 @@ export class Overview {
       if (el instanceof HTMLCanvasElement) {
         const point = this.map.locate(e, this.lastFrame)
         const h = this.lastFrame.heroes[this.side]
-        if (this.selection?.slot && h.hp && dist2(h, point) < 33 ** 2 && this.squad()) this.change('recall')
+        if (sealAt(this.lastFrame.basin!.event,point)>=0)this.pick(point)
+        else if (this.selection?.slot && h.hp && dist2(h, point) < 33 ** 2 && this.squad()) this.change('recall')
         else this.pick(point)
       } else if (el.dataset.atlas) this.press(el.dataset.atlas)
     })
@@ -303,6 +306,10 @@ export class Overview {
   private preview() {
     const c = this.selection!, f = this.lastFrame!, s = this.side
     const aiming = c.op === 'send' && !c.inspect
+    // A public seal is an exact guard destination, even beyond the fog.
+    // No other structures or units on its road are revealed by this order.
+    if(aiming&&!this.scout&&sealAt(f.basin!.event,c.at)>=0)
+      return previewMission(f,s,c.at,c.slot,c.share,c.op,c.route)
     if (aiming && (this.scout || !visibility(f, s, c.at))) return scoutPreview(f, s, c.at, c.slot)
     const p = previewMission(f, s, c.at, c.slot, c.share, c.op, c.route)
     if (aiming && hiddenGoal(f, s, p)) return scoutPreview(f, s, c.at, c.slot)
@@ -318,6 +325,7 @@ export class Overview {
   }
   private pick(at: Vec, keepGround = false) {
     const old = this.selection
+    if(sealAt(this.lastFrame!.basin!.event,at)>=0)this.scout=false
     this.selection = { at: { x: at.x, y: at.y }, slot: old?.slot, op: 'send', share: old?.share ?? 15 }
     if (!keepGround) this.ground = false
     this.resetReview()
@@ -597,13 +605,15 @@ export class Overview {
     const ageChanged = this.stale
     const scout = !!p.order.scout
     const seen = visibility(f, s, p.goal)
-    const distant = seen < 2 && !scout && p.goal.mission !== 'return'
+    const seal=scout||p.goal.mission!=='guard'?-1:sealAt(e,p.goal)
+    const storm=seal>=0?e!.storm![seal]:undefined
+    const distant = !storm && seen < 2 && !scout && p.goal.mission !== 'return'
     const charted = !scout && !!p.order.plan && !distant
     const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)], f.tick)
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
     const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
     const town = seen ? chartTown(v, p.goal.site, find) : undefined
-    const report = town ? townReport(f, s, town) : find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
+    const report = storm?stormOrder(f,e!,seal):town ? townReport(f, s, town) : find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
       label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
       benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
       note: say('Both armies can light this beacon independently.', '双方均可独立点燃。')
@@ -621,7 +631,7 @@ export class Overview {
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = town ? townName(town) : find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+    const target = storm?stormLink(f,storm):town ? townName(town) : find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
       !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
     const failed = !!p.blocked || (charted && travel && !!route.risk)
@@ -644,12 +654,14 @@ export class Overview {
       ),
     )
     this.btn('hazard').hidden = !e
+    this.box.dataset.storm=String(e?.name==='storm')
+    set(this.node('[data-atlas="hazard"] kbd'),e?.name==='storm'?'ϟ':'!')
     if (e)
       this.label(
         'hazard',
         join(
           t(e.name),
-          e.active && !v.journey?.afterlife?.moon ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
+          e.storm?stormTime(e):e.active && !v.journey?.afterlife?.moon ? say('Until cleared', '持续到解决') : Math.ceil(e.left) + t('sec'),
         ),
       )
     const raid = raidLocations(f, s)
@@ -728,7 +740,7 @@ export class Overview {
       'ending',
       inspecting
         ? say('Pick a new destination, reinforce or recall', '选择新目标、增援或召回')
-        : missionOutcome(p),
+        : storm?say('Hold 4s · Returns on reopening','驻守 4 秒 · 通路后自动返回'):missionOutcome(p),
     )
     this.write('way', scout ? say('10% of free troops · Wide vision', '空闲士兵的 10% · 广阔视野') :
       distant ? say('Last known location','上次发现的位置') :
@@ -751,7 +763,7 @@ export class Overview {
     this.label(
       'send',
       ageChanged ? reviewLabel() : inspecting ? say('Pick a target', '选择目标') :
-        scout ? say('Send scouts', '派出侦察队') : commitment(p),
+        storm?say('Seal road','派兵封印'):scout ? say('Send scouts', '派出侦察队') : commitment(p),
     )
     this.btn('send').disabled = !!this.ticket || (!ageChanged && (failed || inspecting))
     this.box.dataset.issue = String(ageChanged || failed || p.needed > p.ground)
@@ -760,7 +772,7 @@ export class Overview {
       this.feedback ||
         (ageChanged
           ? say('Orders changed · Review first', '状态已变，请重新查看')
-          : blockage(p) ||
+          : storm&&p.blocked==='empty'?say('No free ground troops. Go to the bolt yourself.','没有空闲地面兵，可亲自前往闪电处。'):blockage(p) ||
             (charted && travel && route.risk) ||
             (this.ground
               ? say('Arrows move marker', '方向键移动标记')

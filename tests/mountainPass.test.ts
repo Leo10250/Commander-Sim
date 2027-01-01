@@ -128,7 +128,8 @@ test('A beacon links the watch to the lodge. The letters and the people survive 
   const ash=home.frontier!.towns[1],priorRefugees=ash.life!.refugees
   q.village=q.pen=q.bridge=true
   run(game,60*46)
-  assert.equal(q.support?.phase,'arrived')
+  assert.equal(q.support?.phase,'march')
+  assert.ok(q.support.eta>0)
   assert.equal(pass.letters!.length,1)
   const pop=ash.population
   run(game,60*2)
@@ -209,6 +210,7 @@ test('The column crosses the saved road exactly once and its medicine cannot res
   run(g,400)
   const wagon=p.support!
   assert.equal(wagon.phase,'march')
+  assert.equal(wagon.speed,Math.min(...wagon.crew.map(q=>b.units(0)[q.slot].speed)))
   assert.equal(wagon.town,1)
   assert.ok(wagon.medicine&&wagon.crew.length)
   const post=b.journey!.banners!.posts.find(q=>q.town===1)!
@@ -220,8 +222,11 @@ test('The column crosses the saved road exactly once and its medicine cannot res
   const game=resumed.battle,home=game.basin!,pass=home.journey!.pass!,q=pass.expedition!
   assert.deepEqual(q.support,wagon)
   assert.ok(passOrder(home,'resume'))
-  run(game,60*28)
+  run(game,60*(wagon.eta-1))
+  assert.equal(q.support?.phase,'march')
+  run(game,60*2)
   assert.equal(q.support?.phase,'arrived')
+  assert.ok(q.troops.slice(n).every(u=>u.speed===home.units(0)[u.slot].speed))
   assert.equal(q.troops.length,n+wagon.crew.length)
   assert.equal(pass.lineup!.length,new Set(q.troops.map(r=>r.slot)).size)
   const lost=q.troops[n],hurt=q.troops[n+1]

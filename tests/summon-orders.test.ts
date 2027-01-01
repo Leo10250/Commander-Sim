@@ -25,6 +25,7 @@ function campaign(mode:'solo'|'expedition'|'peace'='expedition'){
   const raise=(id:Side)=>g.asCaptain(id,()=>{
     const h=g.captain(id)
     dead.crown.take(h)
+    if(dead.crown.path==='sealed')assert.ok(dead.rite(false,'throne',undefined,undefined,true))
     dead.remember(h,'shield')
     assert.ok(dead.rite(false,'crown'))
     return dead.view.allies.at(-1)!
@@ -63,7 +64,7 @@ test('binding the root bell gives only its captain orders before either kingdom 
   delete dead.view.king
   move(1,bell)
   g.asCaptain(1,()=>{
-    assert.ok(dead.parish.take(bell,false))
+    assert.ok(dead.rite(false,bell.id,undefined,true))
     assert.ok(army.order({action:'home'}))
     assert.deepEqual(army.summonPost(),b.realms!.returnPoint())
     assert.equal(army.view!.summons!.count,3)
@@ -144,7 +145,7 @@ test('a solo undead detachment obeys Charge, Hold and Follow without redirecting
   g.commandArmy(h,'hold')
   const order=(tactic:'charge'|'hold'|'follow')=>army.tactics.issue({whole:false,tactic,slots:[],summons:[m.id]})
   assert.equal(order('charge'),'tactic')
-  step(72)
+  step(145)
   assert.ok((m.x-h.x)*homeSign(0)>240)
   assert.ok(dist2(other,h)<175**2)
   assert.equal(order('hold'),'tactic')
@@ -153,7 +154,7 @@ test('a solo undead detachment obeys Charge, Hold and Follow without redirecting
   step(180)
   assert.ok(dist2(m,at)<175**2)
   assert.equal(order('follow'),'tactic')
-  step(200)
+  step(375)
   assert.ok(dist2(m,h)<175**2)
   assert.equal(h.order,'hold')
   assert.ok(dist2(other,at)<175**2)
@@ -190,7 +191,7 @@ for(const mode of ['expedition','peace'] as const)test(mode+' map selection and 
     assert.deepEqual(view[0].undead.command,{order:'hold',post:{x:goal.x,y:goal.y}})
   })
   for(const m of [host,caller,foe])assert.equal(m.undead.command,undefined)
-  step(200)
+  step(375)
   assert.ok(dist2(guest,goal)<175**2)
   assert.ok(dist2(host,h)<175**2)
   assert.ok(dist2(caller,bell)<20**2)
@@ -201,11 +202,11 @@ for(const mode of ['expedition','peace'] as const)test(mode+' map selection and 
     assert.equal(sendFieldOrder(b,0,[],goal,[guest.id]),'empty')
     assert.ok(army.order({action:'call'}))
   })
-  step(180)
+  step(375)
   assert.ok(dist2(guest,h)<175**2)
 })
 
-test('the flying guest’s undead keep up on land, wait at the bank and cross at a bridge',()=>{
+test('the flying guest outpaces their undead, who wait at the bank and cross at a bridge',()=>{
   const {g,j,b,army,step,move,raise}=campaign('peace')
   const wing=j.roost.view
   move(1,wing.egg)
@@ -221,16 +222,18 @@ test('the flying guest’s undead keep up on land, wait at the bank and cross at
     assert.equal(army.tactics.issue({whole:false,tactic:'follow',slots:[],summons:[m.id]}),'tactic')
   })
   h.moving=true
+  const start={x:m.x,y:m.y}
   for(let i=0;i<120;i++){h.x+=FLIGHT_SPEED/30;step(1)}
-  assert.ok(besideRider(m,h,b.freeze))
+  assert.ok(!besideRider(m,h,b.freeze))
+  assert.ok(dist2(start,m)<(4*100)**2,'a raised shield cannot match flight speed')
   h.moving=false
   h.x=MID.x+5
-  step(110)
+  step(825)
   assert.ok(m.x<MID.x&&!isWater(m,b.freeze)&&dist2(m,h)<225**2)
   h.x=MID.x+BANK+85
   assert.equal(g.asCaptain(1,()=>army.view!.summons!.count),1)
   let bridge=false
-  for(let i=0;i<195;i++){
+  for(let i=0;i<470;i++){
     step(1)
     if(Math.abs(m.x-MID.x)<BANK-4)bridge=true
     assert.ok(!isWater(m,b.freeze))

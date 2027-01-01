@@ -4,6 +4,7 @@ import { MILESTONES, type Kind } from './content'
 import { specialty, volunteer } from './frontierRule'
 import { hasAlarm } from './kingdom'
 import { baseLimit, FIRST_LIMIT } from './muster'
+import { advanceRivalEconomy } from './rivalEconomy'
 
 const interval = 6 * 60
 const ranks: Kind[] = [
@@ -11,19 +12,26 @@ const ranks: Kind[] = [
   'horseBow','knight','ram','pike','archer','cavalry','catapult','shield',
 ]
 
-// The kingdom can call up fresh cohorts faster once it has a crowned
-// opponent. Casualties still age and draw from the regular reserve economy.
+// Keep the original short battle rehearsals at their authored scale.
+// Campaign levies are raised by the kingdom's settlements instead.
 export class RivalLevy {
   private next: number
   constructor(private b: Basin) {
     this.next = b.game.tick + interval
   }
   get target() {
-    const g = this.b.game
-    const strength = g.army.count(g.heroes[0])
+    const g=this.b.game
+    if(this.b.journey?.memory)return this.b.journey.conquest?.rival?.capacity??this.b.fieldLimit(1)
+    // Staged drills rehearse the original matched battle, including
+    // late losses that change how many replacements the drill provides.
+    const strength=g.army.count(g.heroes[0])
     return Math.min(FIRST_LIMIT, Math.max(40, Math.ceil((strength + 2) / 5) * 5))
   }
-  get reserve() { return Math.ceil(this.target * .15) }
+  get rehearsalQuota(){
+    const strength=this.b.strengths[0]
+    return strength<32?0:Math.min(158,Math.max(28,Math.round(strength*.82)))
+  }
+  get reserve() { return this.b.journey?.conquest?.rival?.reserve ?? Math.ceil(this.target * .15) }
 
   private yard(count: number) {
     const b = this.b, t = b.teams[1], m = t.muster!, units = b.units(1)
@@ -67,8 +75,10 @@ export class RivalLevy {
 
   advance() {
     const b = this.b, g = b.game, now = g.tick
-    if (!g.camps[1] || now < this.next || !b.journey?.opening || !b.journey.founded || b.kingsford || g.outcome !== null) return
-    this.next = now + (b.journey.memory ? 30 * 60 : interval)
+    if (!g.camps[1] || g.outcome !== null) return
+    if (b.journey?.memory) return advanceRivalEconomy(b)
+    if (now < this.next || !b.journey?.opening || !b.journey.founded || b.kingsford) return
+    this.next = now + interval
     const t = b.teams[1], m = t.muster!
     if (g.exposed[1] || hasAlarm(t, now) || activity(t.evacuation, now) !== 'productive') return
     const target = this.target, missing = target - g.army.count(g.heroes[1])
@@ -83,7 +93,7 @@ export class RivalLevy {
     // replenish at a just-captured square while fighting over it.
     for (const town of b.frontier!.towns) {
       if (raised >= Math.min(9, missing) || m.entered >= limit) break
-      if (town.owner !== 1 || town.danger || town.population <= (b.journey.memory ? 8 : 6) || now - town.changed < 20 * 60) continue
+      if (town.owner !== 1 || town.danger || town.population <= 6 || now - town.changed < 20 * 60) continue
       const u = volunteer(b, town, 1, true)
       if (!u) continue
       b.train(u, specialty[town.culture])

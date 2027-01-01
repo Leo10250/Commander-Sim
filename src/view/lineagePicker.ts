@@ -48,7 +48,7 @@ function choice(team:TeamView,id:Lineage,side:Side) {
 export class LineagePicker {
   planning?: (open: boolean) => void
   ready = () => true
-  skipInitial = false
+  skipInitial:boolean|'checkpoint' = false
   lastPrompt?: Lineage
   private panel:HTMLElement
   private launcher:HTMLButtonElement
@@ -178,7 +178,8 @@ export class LineagePicker {
     const current=!basin.ford && canBuild(basin,this.side) ? lineageOptions(team) : []
     // Fresh checkpoints can start several eras in. Only an actual unlock
     // or a restored save should interrupt play, never a staged starting roster.
-    if(!this.team && this.skipInitial && !team.advanceAt && !team.chosenAt)this.lastPrompt=current[0]
+    if(!this.team && this.skipInitial && (this.skipInitial==='checkpoint'||!team.advanceAt&&!team.chosenAt))
+      this.lastPrompt=current[0]
     this.team=team
     const hero=frame.heroes[this.side], pass=basin.journey?.pass
     if(!current.length || frame.outcome!==null || !hero.hp || hero.back || hero.slot>=0 ||

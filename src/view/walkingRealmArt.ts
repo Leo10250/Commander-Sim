@@ -399,7 +399,7 @@ export function walkingHint(f:Frame):string[]|undefined{
     return [citadelTitle(v),say(`Strike a chain at its feet, then board with ${board}`,`击碎脚镣，按 ${board} 登城`)]
   }
   const crew=v.crew.filter(p=>p.hp).length
-  const crown=f.basin?.journey?.afterlife?.crown
+  const dead=f.basin?.journey?.afterlife,crown=dead?.crown,ranks=dead?.ranks
   const town=v.families && f.basin?.frontier?.towns[v.families.to]
   if(v.partnerOwned && f.basin?.journey?.realms?.mode==='war')return [citadelTitle(v,true),citadelDuty(v,board,true)]
   if(v.families?.waiting)return [say(`${v.families.load} aboard · ${v.families.waiting} waiting`,`已登城 ${v.families.load} 人 · 等候 ${v.families.waiting} 人`),
@@ -415,7 +415,10 @@ export function walkingHint(f:Frame):string[]|undefined{
       v.saved!==undefined&&f.tick-v.saved<200?say('Their refuge repairs the giant','回访庇护所可修复巨人'):
       !v.arms.every(Boolean)?v.culture==='forge'?say('Sound the horn to reforge lost arms','吹响号角，重铸双臂'):
         say('A forge can rebuild lost arms','前往锻炉重铸断臂'):
-      v.culture==='spirit' && f.basin?.journey?.opening && !crown?.stage?say('Find the Eternal Crown to raise the dead','获得永恒王冠后可唤起亡者'):
+      v.culture==='spirit' && f.basin?.journey?.opening && !crown?.stage?say('Find and embrace the Eternal Crown first','先找到并接受永恒王冠'):
+      v.culture==='spirit' && crown?.path==='mercy'?say('Rest chosen · Recruit another crew in town','已选安息 · 可停靠城镇更换守军'):
+      v.culture==='spirit' && crown?.path==='sealed'?say('Disembark to decide the Crown’s fate','下城后决定是否接受永恒王冠'):
+      v.culture==='spirit' && ranks && ranks.used>=ranks.limit?say('Army full · Raising needs an open place','兵额已满 · 需空余兵额才能唤魂'):
       v.culture==='spirit' && f.basin?.journey?.opening && crown && crown.cooldown>f.tick?say('Eternal Crown recharging','永恒王冠冷却中'):
       v.culture==='spirit'?say('Sound the horn among graves','在墓地间吹响号角'):
       v.culture==='dragon'?say('Aim the horn at their ranks','朝敌阵吹响号角'):

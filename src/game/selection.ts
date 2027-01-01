@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
+import { rivalStation } from './initiativeTypes'
 import {
   TYPES,
   isSupport,
@@ -14,6 +15,7 @@ import {
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Unit, type Vec } from './model'
 import { captureNeeded, fortification, producer, snap, waypoint, isWater, BANK } from './map'
 import { contact, edgeOf, intersects, solid } from './rampart'
+import { sealAt } from './stormRules'
 
 // A point can resolve to an entirely different order after a flag changes
 // hands. The host always resolves identity and computes membership itself.
@@ -25,7 +27,7 @@ export function reviewGoal(v: BasinView, goal: Destination): GoalReview {
     site,
     post,
     raised: v.sites[site >= 0 ? site : (target?.site ?? -1)]?.raisedAt ?? 0,
-    serial: target?.serial ?? 0,
+    serial: target?.serial ?? (site<0&&mission==='guard'&&sealAt(v.event,goal)>=0?v.event!.serial:0),
   }
 }
 
@@ -77,6 +79,8 @@ export function destination(
   known?: (p: Vec) => boolean,
 ): Destination {
   pointer = { x: clamp(pointer.x, 34, FIELD.width - 34), y: clamp(pointer.y, 34, FIELD.height - 34) }
+  const seal=sealAt(v.event,pointer)
+  if(seal>=0)return {...v.event!.points[seal],mission:'guard',site:-1,post:-1}
   let best = Infinity
   let target: Destination | undefined
   const consider = (p: Vec, mission: Mission, radius: number, site = -1, post = -1) => {
@@ -117,7 +121,8 @@ export function destination(
 export function reserved(b: Basin, u: Infantry) {
   const t = b.realms?.teamFor(u) ?? b.teams[u.side]
   return !!(
-    (!u.side && b.journey?.banners?.stationed(u)) ||
+    u.away ||
+    (u.side ? rivalStation(b,u) : b.journey?.banners?.stationed(u)) ||
     u.duty ||
     u.guard ||
     u.recovering ||
@@ -257,10 +262,14 @@ export function living(u: Infantry, h: Fighter): Infantry | Fighter | undefined 
   return u.hp ? u : h.slot === u.slot && h.hp ? h : undefined
 }
 
-// In separate kingdoms each ruler can have a squad 1, 2 and 3. Membership
-// belongs to the active kingdom even though both companies use blue slots.
+// Both co-rulers and independent rulers have their own three banners. The
+// army index is shared, so a banner number alone never identifies a unit.
+export function commandsUnit(b:Basin,u:Infantry) {
+  return u.side===1 || !b.game.partner || u.captain===b.game.seatId
+}
+
 export function inSquad(b: Basin, u: Infantry, id: number) {
-  return u.group === id && (u.side === 1 || !b.realms || b.realms.mine(u))
+  return u.group === id && commandsUnit(b,u)
 }
 
 export function membersOf(b: Basin, s: Side, id: number) {

@@ -40,6 +40,7 @@ const reports: Record<SquadNews['event'], [string, string]> = {
   raided: ['Training camp down', '已摧毁训练营'],
   sacked: ['Destroyed', '已摧毁'],
   cleared: ['Target gone', '目标已消失'],
+  roadOpen: ['Storm lifted · Returning', '商路风暴解除，正在归队'],
   displaced: ['Orders updated', '任务已调整'],
   returned: ['Back in formation', '已归队'],
   overrun: ['Falling back', '损失过重，归队'],

@@ -436,7 +436,7 @@ function units(game: Battle, info: Summary, encoded?: string) {
         positions[index + 1] = y
       }
       view.setInt8(i + 4, Math.round((u.dir / Math.PI) * 127))
-      view.setUint8(i + 5, Math.ceil(u.hp))
+      view.setUint8(i + 5, u.away?0:Math.ceil(u.hp))
       // Swings last at most 0.37s, leaving the high bit for a disabled vehicle.
       const offline = info.basin && machine(u.kind) && u.stun > 0.85
       view.setUint8(i + 6, Math.min(127, Math.round(u.swing * 255)) | (offline ? 128 : 0))
@@ -445,7 +445,7 @@ function units(game: Battle, info: Summary, encoded?: string) {
         view.setUint8(i + 8, kindIndex[u.kind] | (u.trained ? 128 : 0))
         view.setUint8(
           i + 9,
-          (!side && game.basin?.realms && !game.basin.realms.mine(u) ? 0 : u.group) |
+          (!side && game.partner && (u.captain??0)!==game.seatId ? 0 : u.group) |
             (u.hp && reserved(game.basin!, u) ? 4 : 0) |
             (seniority(u) << 3) |
             ((u.coveredUntil ?? 0) > game.tick ? 32 : 0) |

@@ -1,8 +1,10 @@
 import { configureWorld, travelFactor } from './atlas'
 import { adventureReturn } from './revival'
-import { advancePass } from './mountainPass'
+import { advancePass, advancePasses } from './mountainPass'
 import { advanceRoad } from './mountainRoad'
-import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { updateDecision } from './sharedDecision'
+import { enemyKingdom, enemySummons, rivalBuilding } from './kingdomCombat'
+import { advanceVigil, vigilInterval } from './roadVigil'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
@@ -74,6 +76,7 @@ import {
 // remain a single authoritative kingdom even inside nested combat callbacks.
 const personal = [
   'plan','renown','mastery','promotions','horn','riposte','rallyStrike',
+  'squads','squadNews','sailing','ferry',
   'bashStyle','styleAt','rageUntil','parries','note','noteAt','action','spoils','crown',
 ] as const
 type CaptainStats = Pick<TeamView, typeof personal[number]>
@@ -99,6 +102,8 @@ export class Battle {
   private get partnerStats() { return this.basin?.realms?.team(foe(this.seatId)) ?? this.otherStats }
   get partnerMastery() { return this.partnerStats?.mastery }
   get partnerCrown() { return this.partnerStats?.crown }
+  get partnerSquads() { return this.partnerStats?.squads }
+  get partnerSailing() { return this.partnerStats?.sailing }
   private actor?: Side
   private guestActive = false
   get visitingPartner() { return this.guestActive }
@@ -163,17 +168,14 @@ export class Battle {
       this.fighters = [...this.heroes, this.partner]
       const team = this.basin.teams[0]
       this.otherStats = {plan:{...team.plan},renown:0,mastery:0,horn:0,rageUntil:0,
+        squads:[null,null,null],squadNews:null,sailing:0,ferry:0,
         parries:0,note:null,noteAt:0,action:null}
       this.constrain(this.partner)
       const j = this.basin.journey
       if (this.kingdoms) this.basin.splitKingdoms()
       j.preparePartner()
-      for (const id of SIDES) this.asCaptain(id, () => {
-        const hero = this.heroes[0]
-        const dy = id ? 32 : -32
-        j.join({x:hero.x+40, y:hero.y+dy},'shield')
-        j.join({x:hero.x-40, y:hero.y+dy},'archer')
-      })
+      // The second captain is a real person. Both start without followers,
+      // just as in the solo campaign, and earn their first allies in play.
       this.basin.survey[0].refresh(this.basin, 0)
     }
   }
@@ -372,7 +374,7 @@ export class Battle {
         } else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
         const pass=this.basin?.journey?.pass
-        if(pass?.log?.outcome==='won'&&!def.side&&def.slot<0&&hostile)pass.charged=true
+        if(pass?.log?.outcome==='won'&&!pass.tradeOnly&&!def.side&&def.slot<0&&hostile)pass.charged=true
         return 'parry' as const
       }
       const price = strike ? STAMINA.guard : Math.min(STAMINA.guard, SKILLS.guardLimit - m.blockSpent)
@@ -612,11 +614,15 @@ export class Battle {
       if (rival !== undefined) {
         const enemy = this.captain(rival)
         if (enemy.hp) consider(enemy, 1003)
+        for(const v of this.basin.frontier?.view.folk??[])
+          if(v.posted&&v.hp&&this.basin.realms?.owner(this.basin.frontier!.towns[v.home])===rival)
+            consider(v,30000+v.id,4)
         for (const u of this.army.troops[0])
-          if (u.captain === rival && u.hp && (crown || !TYPES[u.kind].air || shape.lane || u.retiring > 0))
+          if (u.captain === rival && u.hp && !u.away && (crown || !TYPES[u.kind].air || shape.lane || u.retiring > 0))
             consider(u, 4000 + u.slot)
       }
       for (const m of this.basin.creatures) if (m.hp) consider(m, 10000 + m.id, 6)
+      for (const m of enemySummons(this.basin,h.side,this.seatId)) if (m.hp) consider(m, 20000 + m.id, 6)
       for (const [i, b] of this.basin.buildings.entries())
         if (b.hp && (b.owner === other || rivalBuilding(this.basin, b, rival)))
           consider(b, 2000 + i, b.span===undefined?buildingRadius(b.kind):WALL_FACE)
@@ -1039,6 +1045,7 @@ export class Battle {
   }
 
   private stepControls(s: Side) {
+    if(!s&&this.heroes[0].away)return
     const cmd = this.inputs[s]
     this.control(this.heroes[s], cmd)
     cmd.press = 0
@@ -1055,6 +1062,7 @@ export class Battle {
 
   private stepStrike(s: Side) {
     const h = this.heroes[s]
+    if(h.away)return
     if (h.act === 'dash' && h.time >= SKILLS.dodgeTime && h.time - STEP < SKILLS.dodgeTime) {
       this.basin?.fight.dashSlash(h)
       if (!s) this.basin?.journey?.treasures.dodge()
@@ -1066,6 +1074,7 @@ export class Battle {
 
   private stepLife(s: Side) {
     const h = this.heroes[s]
+    if(h.away)return false
     if (!this.size) {
       if (!h.hp) {
         change(h, 'dead')
@@ -1093,12 +1102,20 @@ export class Battle {
   advance(solo = this.solo) {
     if (this.outcome !== null) return
     const pass=this.basin?.journey?.pass
-    if(pass?.expedition||pass?.panel)return advancePass(this.basin!,pass)
-    if(pass?.road)advanceRoad(this.basin!,pass.road)
+    if(!this.partner&&(pass?.expedition||pass?.panel))return advancePass(this.basin!,pass)
+    if(pass?.road){
+      if(this.tick%vigilInterval===0)advanceVigil(this.basin!,pass)
+      advanceRoad(this.basin!,pass.road)
+    }
     const otherRoad=this.basin?.realms?.otherRoad
-    if(otherRoad)this.withPartner(()=>advanceRoad(this.basin!,otherRoad))
+    if(otherRoad)this.withPartner(()=>{
+      if(this.tick%vigilInterval===0)advanceVigil(this.basin!,this.basin!.journey!.pass!)
+      advanceRoad(this.basin!,otherRoad)
+    })
     this.solo = solo
     this.tick++
+    if(this.partner)updateDecision(this.basin!)
+    if(this.partner&&(this.heroes[0].away||this.partner.away))advancePasses(this.basin!)
     this.feed.expire(this.tick)
     if (this.basin) for (const t of this.basin.teams) expireJ(t, this.tick)
     if (solo && this.basin?.journey?.peaceAt===undefined && !this.basin?.gauntlet && !this.basin?.onslaught) this.bot()
@@ -1179,12 +1196,16 @@ export class Battle {
     }
   }
 
+  friendlyLives(){
+    return this.army.troops[0].map(u=>this.basin?.realms&&!this.basin.realms.mine(u)?0:u.serial)
+  }
   summary(): Summary {
     const count = (s: Side) => this.army.count(this.heroes[s])
     return {
       protocol: PROTOCOL,
       ack: this.seats[0].ack,
       basin: this.basin?.snapshot(),
+      ...(this.soloGrowth&&this.basin?.journey?{friendlyLives:this.friendlyLives()}:{}),
       round: this.round,
       tick: this.tick,
       size: this.size,

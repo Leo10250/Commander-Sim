@@ -7,8 +7,9 @@ import { Blackguard, type Escort } from './blackguard'
 import { BloodMoon } from './bloodMoon'
 import { EternalCrown, riteTargets } from './eternalCrown'
 import { machine, TYPES, type Bite, type Kind, type Mob } from './content'
-import { CAMPS, FIELD, MID, clamp, dist2, facing, homeSign, type Vec } from './model'
-import { bankMeeting } from './mountedOrders'
+import { CAMPS, FIELD, MID, clamp, dist2, facing, homeSign, type Side, type Vec } from './model'
+import { bankMeeting, summonStation } from './mountedOrders'
+import { watchRadius } from './townDefense'
 import { isWater } from './map'
 import { inside, layout } from './rampart'
 import { breachGoal, breachTarget } from './breach'
@@ -59,6 +60,33 @@ export class Unliving {
     return mobileDead(m,this.view.bells,this.b.game.seatId)
   }
   get hasMobile(){return this.view.allies.some(m=>this.mobile(m))}
+  /** A summoned guard still occupies one army place while stationed at a bell.
+   * Never compare this number to the lifetime first-enlistment counter. */
+  ranks(){
+    const b=this.b,r=b.realms,h=b.game.heroes[0],roster=b.units(0)
+    const summoned=this.view.allies.reduce((n,m)=>n+Number(m.hp>0&&(!r||(m.undead.captain??0)===b.game.seatId)),0)
+    const ordinary=r?r.population()+Number(h.hp>0&&h.slot>=0):b.game.army.count(h)
+    const reserved=b.frontier?.view.fellowship?.filter(c=>{
+      const unit=roster[c.index]
+      return unit&&!unit.hp&&unit.slot!==h.slot&&(!r||r.mine(unit))
+    }).length??0
+    return {used:ordinary+reserved+summoned,limit:r?.limit??b.fieldLimit(0),summoned}
+  }
+  vacancies(){
+    const {used,limit}=this.ranks()
+    return Math.max(0,limit-used)
+  }
+  enemiesOf(owner:Side){
+    return this.b.game.kingdoms==='war'?this.view.allies.filter(m=>m.hp>0&&(m.undead.captain??0)!==owner):[]
+  }
+  damage(m:Dead,power:number,source:Vec){
+    if(!m.hp||!m.undead.ally||power<=0)return false
+    this.b.wild.clash(m,power,source)
+    return !m.hp
+  }
+  converted(u:Infantry){
+    return !u.side&&!!(this.b.realms?this.b.realms.undying(u.captain??0):this.b.journey?.founding?.undying)
+  }
   selected(ids?:number[]){
     if(!ids?.length||this.b.journey!.banners?.summonPost())return []
     const picked=new Set(ids)
@@ -147,7 +175,7 @@ export class Unliving {
     return g
   }
   record(u:Infantry){
-    if(this.fallen.get(u)===u.serial || machine(u.kind) || u.kind==='graveKnight')return
+    if(this.fallen.get(u)===u.serial || machine(u.kind))return
     const entrusted=this.b.journey?.relics?.loss(u)
     if(this.b.companion(u)&&!entrusted)return
     this.fallen.set(u,u.serial)
@@ -156,7 +184,10 @@ export class Unliving {
     const v=b.journey!.legion.view, captain=!u.side && v?.captain===u.slot?v:undefined
     const k=b.journey!.guilds?.member(u)
     const officer=k?.officer?b.journey!.guilds.memory(k):undefined
-    const g=this.remember(u,u.kind,{name:entrusted??captain?.name??officer?.name,drill:captain?.drills[0]??officer?.drill??(entrusted?'sky':undefined),
+    const name=entrusted??captain?.name??officer?.name
+    // Ordinary undead crumble. Named veterans still leave their one memory.
+    if((this.converted(u)||u.kind==='graveKnight')&&!name)return
+    const g=this.remember(u,u.kind,{name,captain:u.captain,drill:captain?.drills[0]??officer?.drill??(entrusted?'sky':undefined),
       town:k?.town,color:captain?.color,
       serial:u.serial,side:u.side,gear:b.teams[u.side].gear??0})
     if(q?.bell!==undefined)this.raise(g,g,false,q.bell)
@@ -184,21 +215,21 @@ export class Unliving {
     const m=this.spawn(role,p,home,ally,g)
     this.emit('raise',m,m,0,45,role==='dragon'?83:39,ally)
     if(g.name && !g.vesper){
-      this.b.journey!.legion.remembrance(g.name,ally?'returned':'stolen')
+      this.b.journey!.legionFor(g).remembrance(g.name,ally?'returned':'stolen')
       if(!ally)this.news('stolen',g.name)
     }
     return m
   }
   bite(u:Infantry,m:Dead){
     const b=this.b
-    if(!u.hp || b.companion(u) || machine(u.kind) || TYPES[u.kind].major || TYPES[u.kind].air ||
+    if(!u.hp || this.converted(u) || b.companion(u) || machine(u.kind) || TYPES[u.kind].major || TYPES[u.kind].air ||
       b.bites.some(v=>v.side===u.side&&v.slot===u.slot) || b.fight.ward(u.side,u))return
     b.bites.push({side:u.side,slot:u.slot,by:m.id,bell:m.undead.home,left:8})
     this.emit('bite',m,u,0,47,25)
     if(!u.side && dist2(u,this.hero)<450**2)this.news('bite')
   }
   cured(u:Infantry,q:Bite){
-    if(!u?.hp || u.recovering || this.b.units(q.side).some(v=>v.hp && TYPES[v.kind].attack==='heal' && dist2(u,v)<104**2) ||
+    if(!u?.hp || this.converted(u) || u.recovering || this.b.units(q.side).some(v=>v.hp && TYPES[v.kind].attack==='heal' && dist2(u,v)<104**2) ||
       this.view.bells.some(t=>t.state==='free' && dist2(t,u)<216**2) ||
       this.b.journey!.stand.friends.some(m=>m.hp && m.militia && localTroop(this.b.frontier!.towns[m.militia.town],m.militia.slot)==='healer' && dist2(m,u)<125**2)){
       if(u?.hp)this.emit('purify',u,u,0,35,26,true)
@@ -269,8 +300,22 @@ export class Unliving {
     this.emit('fall',m,m,0,d.role==='king'?104:32,d.role==='king'?125:m.max>300?71:26,d.ally)
   }
   horn(){
+    const b=this.b
+    if(b.journey?.founding?.undying){
+      const h=this.hero
+      this.emit('ward',h,h,0,55,340,true)
+      b.game.army.nearby(h,340,u=>{
+        if(!u.hp||!this.converted(u)||b.realms&&!b.realms.mine(u))return
+        u.hp=Math.min(TYPES[u.kind].hp,u.hp+32)
+      },0)
+      for(const a of this.view.allies){
+        if(!a.hp||dist2(h,a)>340**2||b.realms&&(a.undead.captain??0)!==b.game.seatId)continue
+        a.hp=Math.min(a.max,a.hp+32)
+      }
+    }
     const k=this.hostiles.find(m=>m.undead.role==='knight' && m.undead.memory?.name &&
-      m.undead.memory.side===0 && dist2(m,this.hero)<=360**2)
+      m.undead.memory.side===0 && (!b.realms||(m.undead.memory.captain??0)===b.game.seatId) &&
+      dist2(m,this.hero)<=360**2)
     if(!k)return false
     if(!k.undead.broken){
       this.emit('recall',this.hero,k,0,45,51,true)
@@ -284,7 +329,7 @@ export class Unliving {
     k.hp=0
     this.memorial.add(k)
     this.emit('recall',this.hero,sworn,0,69,85,true)
-    if(k.undead.memory?.name)this.b.journey!.legion.remembrance(k.undead.memory.name,'returned')
+    if(k.undead.memory?.name)this.b.journey!.legionFor(k.undead.memory).remembrance(k.undead.memory.name,'returned')
     this.news('soul',k.undead.memory?.name)
     return true
   }
@@ -346,10 +391,37 @@ export class Unliving {
   }
   // The bell state is shared, but the offer depends on the viewing captain.
   snapshot():UnlivingView {
-    return {...this.view,crown:this.crown.view,choice:this.parish.choice()?.id}
+    const crown=this.crown
+    const current=crown.view.path===crown.path?crown.view:{...crown.view,path:crown.path}
+    return {...this.view,crown:current,choice:this.parish.choice()?.id,ranks:this.ranks()}
   }
-  rite(mercy:boolean,expect?:number|'crown',graves?:number[]){
+  requiresConsent(mercy:boolean,expect?:number|'crown'|'throne',convert?:boolean){
+    const b=this.b
+    if(!b.game.partner||b.realms||!b.journey?.opening||b.journey.founding?.undying||mercy||
+      !this.hero.hp||this.hero.back)return false
+    if(expect==='throne')return this.crown.path==='sealed'
+    return convert===true&&typeof expect==='number'&&this.parish.choice()?.id===expect&&!this.crown.view.stage
+  }
+  private decide(mercy:boolean){
+    const j=this.b.journey!,v=this.crown.view
+    v.path=mercy?'mercy':'undying'
+    if(!mercy){
+      j.civilization.becomeUndying()
+      this.emit('crown',this.hero,this.hero,0,102,198,true)
+    }else this.emit('purify',this.hero,this.hero,0,90,152,true)
+    const ranks=this.ranks()
+    j.report({kind:'immortal',converted:!mercy,troops:ranks.used-ranks.summoned})
+  }
+  rite(mercy:boolean,expect?:number|'crown'|'throne',graves?:number[],convert?:boolean,approved=false){
     if(!this.hero.hp || this.hero.back)return false
+    const b=this.b,j=b.journey!,c=this.crown
+    if(!approved&&this.requiresConsent(mercy,expect,convert))return false
+    if(expect==='throne'){
+      if(c.path!=='sealed'||graves||convert||!j.founding)return false
+      this.decide(mercy)
+      return true
+    }
+    if(c.path==='sealed')return false
     const bell=this.parish.choice()
     // A partner can resolve the bell while this captain has the menu open.
     if(expect!==undefined && expect!==(bell?.id??'crown'))return false
@@ -357,11 +429,18 @@ export class Unliving {
     // bodies. Never silently substitute another grave, even on a wall cast.
     if(graves){
       if(bell)return false
-      const current=riteTargets(this.view.graves,this.hero,this.crown.view.stage,mercy)
+      const current=riteTargets(this.view.graves,this.hero,c.view.stage,mercy,this.vacancies(),b.realms?b.game.seatId:undefined)
       if(graves.length!==current.length || current.some(g=>!graves.includes(g.id)))return false
     }
-    if(bell)return this.parish.take(bell,mercy)
-    return this.crown.cast(mercy)
+    if(bell){
+      // The conversion is committed only after rechecking this exact bell.
+      // Normal bell orders can never silently become a permanent decision.
+      const transforms=!!j.opening&&!mercy&&!j.founding?.undying
+      if(transforms!==!!convert||transforms&&(expect!==bell.id||!!c.view.stage||!j.founding))return false
+      if(transforms)this.decide(false)
+      return this.parish.take(bell,mercy)
+    }
+    return !convert&&c.cast(mercy)
   }
   private ruler(host:Dead[]){
     const v=this.view,root=v.bells[0],king=host.find(m=>m.id===v.king)
@@ -407,7 +486,8 @@ export class Unliving {
     }
     if(v.relic){
       const relic=v.relic
-      const finder=game.fighters.filter(h=>!h.side&&h.hp&&!h.back&&dist2(h,relic)<87**2)
+      const finder=game.fighters.filter(h=>!h.side&&h.hp&&!h.back&&dist2(h,relic)<87**2&&
+          !(game.ownerOf(h)===1?this.secondCrown:this.firstCrown)?.view.stage)
         .sort((a,b)=>dist2(a,relic)-dist2(b,relic))[0]
       if(finder){
         game.asCaptain(game.ownerOf(finder),()=>this.crown.take(relic))
@@ -436,6 +516,8 @@ export class Unliving {
     // One destination per commander. Charging scouts advance along the
     // current latitude until they see a gate or discover the rival camp.
     const charges:Vec[]=[],escorts:Escort[]=[]
+    const sieges=new Map<Vec,Escort>()
+    const followers=[0,0]
     for(const m of v.allies){
       if(!m.hp){
         if(!this.guard.fatal(m))this.death(m)
@@ -451,7 +533,12 @@ export class Unliving {
         if(cmd?.order==='charge'&&cmd.post)followContact(this.b,0,cmd.post)
         const post=army?.summonPost()??(cmd?cmd.post:army?.rally??h.post)
         const order=cmd?.order??(post?'hold':h.order)
-        const escort=post?undefined:escorts[game.seatId]??=this.guard.escort()
+        let escort:Escort|undefined
+        if(!post)escort=escorts[game.seatId]??=this.guard.escort()
+        else if(order==='charge'){
+          escort=sieges.get(post)
+          if(!escort)sieges.set(post,escort=this.guard.escort(post))
+        }
         let station=post??undefined
         if(!station&&order==='follow')station=h
         if(station&&m.undead.role!=='dragon'&&isWater(station,this.b.freeze))station=bankMeeting(m,station)
@@ -461,12 +548,25 @@ export class Unliving {
             this.b.teams[0].sightedAt!==undefined?CAMPS[1]:{x:homeSign(0)<0?535:FIELD.width-535,y:h.y}
         }
         const center=station??charges[game.seatId]??h
-        const goal=offset(center,m.id*2.4,51+(m.id%6)*14)
+        const following=order==='follow'&&!post
+        const goal=following ? summonStation(center,game.army.marchDirection(game.seatId),followers[game.seatId]++) :
+          offset(center,m.id*2.4,51+(m.id%6)*14)
         if(m.undead.role!=='dragon'){
           this.b.constrain(goal,0)
           const gap=escort?.gap,ring=gap&&layout(gap.site,gap.owner)
-          if(ring&&inside(ring,center)!==inside(ring,goal))Object.assign(goal,xy(center))
+          // Fold the rear ranks through a breach without sending them
+          // back outside or putting the whole formation on the captain.
+          if(ring){
+            const entered=inside(ring,center)
+            for(let i=0;i<3&&inside(ring,goal)!==entered;i++){
+              goal.x=(goal.x+center.x)/2
+              goal.y=(goal.y+center.y)/2
+            }
+            if(inside(ring,goal)!==entered)Object.assign(goal,xy(center))
+          }
         }
+        // Large rear ranks defend their own place in the formation.
+        if(following&&dist2(goal,center)>watchRadius**2)station=goal
         this.guard.act(m,goal,station,order,escort)
       })
     }

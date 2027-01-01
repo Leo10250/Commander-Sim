@@ -7,6 +7,8 @@ import { visibility } from '../game/vision'
 import { CLAIM_RADIUS } from '../game/wilderness'
 import { say } from '../i18n'
 import { join } from './insight'
+import { townName } from './frontierText'
+import { siegeInteraction } from './siegeTargets'
 
 type Readout = { title:string; note:string; radius:number }
 
@@ -62,7 +64,8 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
       !w.escort.road && !w.escort.saved && !w.escort.lost)
     const note=ready?other?say('F · Capture','F 夺取'):realms?say('F · Claim','F 占领'):say('F · Accept pledge','F 接受效忠'):
       other && guards?say('Drive defenders away ×','击退附近守军 ×')+guards:
-      guarded || flag?.unsafe?clear:
+      guarded?clear:
+      flag?.unsafe?say('Drive hostiles away from the flag','击退旗帜周围的敌人'):
       !flag?requirementText(rule):
       !realms && !j.offers.includes(town.id)?escort?say('Save the wagon','救援马车'):town.culture==='forge'?say('Defend here or bring the crown','协助守城或带来王冠'):say('Earn a pledge · Help defend','协助守城，赢得效忠'):
       j.walking?.aboard || j.dragon.mounted || j.harvest?.flight!==undefined?say('Dismount at the flag','在旗旁落地'):
@@ -86,6 +89,25 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
     disputed?say('Rival in ring','对方也在争夺'):theirs?say('Other player claiming','对方正在占领'):
     short>0?site&&!commander?say('Bring '+short+' more','还差 '+short+' 人'):say('Enter ring','进入圈内'):
     say('Hold the ring','守住占领圈')
-  const note=join(label+here+'/'+need,!resisted && !guarded && !disputed && !theirs && say('Guards ','守军 ')+enemy,action)
+  const note=join(label+here+'/'+need,enemy>0&&!resisted&&!guarded&&!disputed&&!theirs&&say('Guards ','守军 ')+enemy,action)
   return {title,note,radius}
+}
+
+// The same flag can require a personal pledge, an automatic military
+// occupation, or no action at all. Read the acting captain's live flag
+// instead of a route's last objective, even when the player has pressed F.
+export function captureInteraction(f:Frame) {
+  const v=f.basin,j=v?.journey,flag=j?.localFlag
+  if(!v||!j||f.heroes[0].back)return
+  if(!flag)return siegeInteraction(f)
+  const town=flag.town===undefined?undefined:v.frontier?.towns[flag.town]
+  if(town&&j.ready&&j.town===town.id)return
+  const target=town??flag.site
+  const status=captureReadout(f,target)
+  if(!status)return siegeInteraction(f)
+  const name=town?townName(town):say('Flag','旗帜')
+  const manual=flagRequirement(v,target)
+  const automatic=!manual&&status.radius>0
+  const guide=automatic?say('Automatic capture · no F needed','自动占领，无需按 F'):undefined
+  return join(name,guide,status.title,status.note)
 }

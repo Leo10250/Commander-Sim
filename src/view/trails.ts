@@ -2,6 +2,7 @@ import { peopleRoutes, peopleTarget, peopleTrail, visitTarget } from './peopleRo
 import { requestTarget, rescueTarget } from '../game/peopleRules'
 import type { Ware } from '../game/estateRules'
 import { waypoint } from '../game/map'
+import { onRoad } from '../game/ironConvoy'
 import { escortEstimate } from './deedText'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
 import { chosen } from '../game/heart'
@@ -17,11 +18,16 @@ import { harvestTrail } from './harvestBook'
 import { godTrail } from './godBook'
 import { kinTrail } from './kinBook'
 import { supplyTrail } from './supplyRoutes'
+import { supportRoutes } from './legionSupport'
 import { GREETING_RADIUS } from '../game/roadfolk'
 import { goodName } from './wealthNames'
 import { itemName } from './treasureText'
 import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
+import { convoyTrail } from './convoyIntel'
+import { rivalTrail } from './rivalIntel'
+import { tideRoutes } from './tideBook'
+import { memorialTrails } from './memorialText'
 import { escortCue } from './escort'
 
 const touch = globalThis.matchMedia?.('(pointer:coarse)')
@@ -39,7 +45,24 @@ type Entry = {
   request?: {person:number;good?:Ware;source?:string}
   urgent?: boolean
 }
-export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | 'people' | Discovery }
+export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | 'people' | 'rival' | Discovery }
+
+// The journal groups the current facts, never a saved "completed" flag.
+// A dropped relic or a renewed attack must reappear on the next update.
+// Several unfinished stories (heating an egg, searching for a shrine or
+// choosing what to do with the Crown) have no map pin yet.
+export function pastTrail(f:Frame,path:Tale){
+  const j=f.basin!.journey!
+  if(path.place||path.urgent)return false
+  switch(path.kind){
+    case 'kingdom':return j.founded&&(!path.target||path.target==='peace')
+    case 'dragon':return !!j.dragon.partnerOwned||j.dragon.stage==='grown'
+    case 'gods':return !!j.forgotten?.shrines.some(s=>s.kind==='overlord'&&s.earned!==undefined)
+    case 'blades':case 'drum':case 'harvest':case 'walking':return true
+    case 'unliving':return j.afterlife?.crown.stage===5&&j.afterlife.crown.path!=='sealed'&&j.afterlife.choice===undefined
+    default:return false
+  }
+}
 
 // Use the same river crossing on the map and on foot. A destination on
 // another bridge can require leaving the river, then approaching it again.
@@ -438,11 +461,15 @@ export function tales(f:Frame, pinned?:string, home=pinned, source?:string):Tale
   const story=account(f,pinned)
   const cart=escort(f)
   const supply=supplyTrail(f,pinned)
+  const rival=rivalTrail(f,pinned)
   const deed=deedTrail(f,pinned)
   const pass=passTrail(f),main=kingdom(f,home)
   return [
     { kind:'kingdom', ...main },
     ...warFronts(f),
+    ...supportRoutes(f).filter(route=>route.target===pinned),
+    ...memorialTrails(f),
+    ...(rival?[rival]:[]),
     ...(pass&&main.target!=='pass'?[pass]:[]),
     ...(deed?[deed]:[]),
     ...(cart?[cart]:[]),
@@ -461,6 +488,9 @@ export class TrailTracker {
   private returnTo?:string
   private contract?:Tale
   private lastReport=0
+  private raidShown=false
+  private lastOffensive?:number
+  private memorialShown=false
   private pin?:Tale
   private recover?:'dragon'|'blades'
   get tracked(){
@@ -517,6 +547,47 @@ export class TrailTracker {
     // previous pin. An unsigned offer never replaces a player's route.
     this.contract=cart?.action?undefined:cart
     this.defense=invasionGoal(f)
+    // Start the raid checkpoint facing the first wagon. Once the player
+    // changes that pin, neither a new shipment nor a reload replaces it.
+    const rival=j.conquest?.rival
+    const siege=rival?.siege
+    const operation=rival?.offensive
+    if(operation?.phase==='active'&&operation.started!==this.lastOffensive){
+      this.lastOffensive=operation.started
+      // A partner's campaign must not replace the route I chose.
+      if(!f.partner||!this.pin||this.pin.kind==='rival')this.pin=rivalTrail(f,'rival/'+operation.main)
+    }
+    if(operation?.phase==='active'&&operation.mainTaken&&!operation.flankTaken&&!operation.flankEnded&&this.pin?.target==='rival/'+operation.main)
+      this.pin=rivalTrail(f,'rival/'+operation.flank)
+    if(!operation&&siege?.remembrance&&!siege.active&&!this.memorialShown&&
+      (!siege.occupation||siege.occupation.ended!==undefined&&f.tick-siege.occupation.ended>=12*60)){
+      const m=memorialTrails(f)[0]
+      if(m){
+        this.memorialShown=true
+        if(!this.pin||this.pin.target==='rival/'+siege.target)this.pin=m
+      }
+    }
+    if(rival?.tide?.trial&&!this.raidShown){
+      this.raidShown=true
+    }else if(operation?.trial&&!this.raidShown){
+      this.raidShown=true
+      this.pin??=rivalTrail(f,'rival/'+operation.main)
+    }else if(rival?.siege?.trial&&(rival.siege.diversion!==undefined||rival.siege.brothers)&&!this.raidShown){
+      this.raidShown=true
+      this.pin??=rivalTrail(f,'rival/'+(rival.siege.diversion??rival.siege.target))
+    }else if(rival?.captainTrial&&!rival.initiative?.rematchTrial&&!this.raidShown){
+      if(!rival.stagedRaid){
+        this.raidShown=true
+        const town=f.basin!.frontier!.towns.find(t=>t.site===1)
+        if(town)this.pin??=rivalTrail(f,'rival/'+town.id)
+      }
+    }else if(rival?.raidTrial&&!this.raidShown){
+      const cart=rival.convoys?.find(c=>c.known&&onRoad(c))
+      if(cart){
+        this.raidShown=true
+        this.pin??=convoyTrail(f,cart)
+      }
+    }
     if(this.pin||this.contract)this.returnTo??=this.home?.target
     const lead=j.opening?.trialLead
     this.home=lead&&opening?{kind:lead,...stories[lead](f)}:
@@ -529,8 +600,12 @@ export class TrailTracker {
     }
     if(!this.pin)return
     const {kind,target}=this.pin
-    const path:Tale|undefined=target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
-      kind==='people'?peopleTrail(f,target??'',this.pin.request?.source):kind==='front'?warFronts(f).find(p=>p.target===target):
+    const path:Tale|undefined=target?.startsWith('partner-company/')?supportRoutes(f).find(p=>p.target===target):
+      target?.startsWith('tide/')?
+      (rival?.tide&&rival.tide.ended===undefined?tideRoutes(f,rival.tide).find(p=>p.target===target):undefined):
+      target?.startsWith('memorial/')?memorialTrails(f).find(p=>p.target===target):
+      target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
+      kind==='people'?peopleTrail(f,target??'',this.pin.request?.source):kind==='front'?warFronts(f).find(p=>p.target===target):kind==='rival'?rivalTrail(f,target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):
       j.discoveries.includes(kind)?{kind,...stories[kind](f,target)}:undefined
     if(!path?.place) {

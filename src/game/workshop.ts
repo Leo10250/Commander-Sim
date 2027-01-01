@@ -1,7 +1,9 @@
 import type { Dispatch } from './content'
 import type { Craft, Hybrid, Workshop } from './diaspora'
 import type { FrontierTown } from './frontier'
-import { TILT, dist2 } from './model'
+import type { Deposit } from './riches'
+import { CAMPS, TILT, dist2, type Vec } from './model'
+import { wildPlaces } from './wilderness'
 
 export const WORKSHOP_TICKS=390
 
@@ -24,8 +26,7 @@ export function invention(t:FrontierTown,crafts:Craft[]):Hybrid{
   return c==='orc'?'steam':c==='raider'?'blink':'bolt'
 }
 
-// Every town can train every specialty. The local starting unit uses
-// goods already produced in town. Neither choice changes the free quota.
+// Local tools determine the default equipment, not the captain's knowledge.
 export const localCraft={forge:'wolf',orchard:'spirit',orc:'stone',raider:'storm'} as const
 const traditions={
   skyaxe:'dragon',ironwolf:'wolf',mercy:'spirit',blink:'alien',ironwing:'dragon',
@@ -34,9 +35,49 @@ const traditions={
 } as const satisfies Record<Hybrid,Craft>
 const roles=Object.keys(traditions) as Hybrid[]
 
-export function trainingOptions(t:FrontierTown,q:Workshop){
+export function trainingOptions(t:FrontierTown,q:Workshop,observed?:readonly Hybrid[]){
   if(t.owner!==0||t.id!==q.town)return []
-  return roles.filter(role=>role!==q.unit)
+  return roles.filter(role=>role!==q.unit&&(!observed||observed.includes(role)))
+}
+
+// Every specialty has a permanent route in its native habitat, even if
+// the last rival company of its kind dies before the player arrives.
+// Geography alone determines the routes. No soldier, encounter, RNG or
+// campaign-graph slots are consumed by an unarmed travelling patrol.
+export type Habitat='roost'|'lair'|'spring'|'camp'|'caldera'|'stockade'|'bell'|'fruit'|'steel'|'storm'|'glass'|'timber'|'cache'
+export type PatrolPost=Vec & {role:Hybrid;habitat:Habitat;phase:number}
+export type Patrol=Vec & {role:Hybrid;face:number}
+const habitats:Record<Hybrid,Habitat>={
+  skyaxe:'roost',ironwolf:'lair',mercy:'spring',blink:'camp',ironwing:'caldera',steam:'stockade',
+  relic:'bell',warden:'timber',garden:'fruit',thunder:'storm',glass:'glass',bolt:'steel'
+}
+const posts=new WeakMap<Deposit[],PatrolPost[]>()
+export function patrolPosts(fields:Deposit[],bells:readonly Vec[]){
+  const cached=posts.get(fields)
+  if(cached)return cached
+  const places=wildPlaces()
+  const result:PatrolPost[]=[]
+  for(const [i,role] of roles.entries()){
+    let habitat=habitats[role]
+    let choices:readonly Vec[]=habitat==='bell'?bells:
+      [...places.filter(p=>p.kind===habitat),...fields.filter(p=>p.good===habitat)]
+    if(!choices.length){
+      habitat='cache'
+      choices=places.filter(p=>p.kind==='cache')
+    }
+    // Prefer a clear stretch outside the starting camp. Spread encounters
+    // out so two adjacent deposits do not reveal a whole line-up at once.
+    const ranked=[...choices].sort((p,q)=>dist2(p,CAMPS[0])-dist2(q,CAMPS[0]))
+    const dest=ranked.find(p=>dist2(p,CAMPS[0])>750**2&&result.every(a=>dist2(a,p)>910**2))??
+      ranked.find(p=>result.every(a=>dist2(a,p)>260**2))??ranked[0]
+    result.push({role,habitat,x:dest.x,y:dest.y,phase:i*2.4})
+  }
+  posts.set(fields,result)
+  return result
+}
+export function patrolAt(p:PatrolPost,tick:number):Patrol{
+  const angle=p.phase+tick/92
+  return {role:p.role,x:p.x+56*Math.cos(angle),y:p.y+56*Math.sin(angle),face:angle+Math.PI/2}
 }
 
 export function originalCraft(t:FrontierTown,q:Workshop,role:Hybrid){

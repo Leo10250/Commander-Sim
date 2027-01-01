@@ -1,7 +1,8 @@
 import { facingHammer,passAction,SITES,warningCovers,type PassAction,type PassBattle,type PassSite } from '../game/passBattle'
 import { INFIRMARY, PASS_HEIGHT, PASS_WIDTH, RIVER } from '../game/passRegion'
 import { objective,sites,cleared,siteName,peaceName,surveyPass } from './passRoute'
-import { localSeat, playerColor } from './playerColors'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+import { passMarkerVisible } from './passActor'
 import { roadNews, roadStatus } from './mountainRoadText'
 import { townName } from './frontierText'
 import type { Kind } from '../game/content'
@@ -10,6 +11,8 @@ import { clamp,dist2,type Frame,type Order } from '../game/model'
 import { say,zh,t } from '../i18n'
 import type { Sound } from '../sound'
 import { drawPass,drawGate,drawPassForge,passZoom,passMarks,parryReady } from './passArt'
+import { cabin } from './passTerrain'
+import { paintTradeStall } from './mountainTradeArt'
 import { chapter,passCard,planName,reliefText } from './passCards'
 import { below,canDescend, type WatchOrder } from '../game/foundry'
 import { depthGoal,depthUse,drawDepth,floorLabels,foundryNotice,keeper,mapFloor,watchCamera,watchReport,watchTitle } from './foundryView'
@@ -23,8 +26,8 @@ import { PassMotion } from './passMotion'
 import { paintOrder, skadiNotice, skadiStatus } from './skadiOrders'
 
 const markers=new Map<string,HTMLCanvasElement>()
-export function passMarker(forge:boolean,time:number){
-  const id=Number(forge)+'/'+time
+export function passMarker(forge:boolean,time:number,tradeOnly=false){
+  const id=(forge&&tradeOnly?'post':Number(forge))+'/'+time
   let el=markers.get(id)
   if(!el){
     el=document.createElement('canvas')
@@ -32,7 +35,12 @@ export function passMarker(forge:boolean,time:number){
     el.height=200
     const g=el.getContext('2d')!
     g.translate(101,174)
-    if(forge)drawPassForge(g,time)
+    if(forge&&tradeOnly){
+      g.scale(2,2)
+      cabin(g,-8,-8,time,true,'#397ca2')
+      g.translate(12,2)
+      paintTradeStall(g)
+    }else if(forge)drawPassForge(g,time)
     else drawGate(g,time)
     markers.set(id,el)
   }
@@ -154,6 +162,8 @@ function label(g:CanvasRenderingContext2D,x:number,y:number,line:string,ink:stri
   g.fillText(line,x,y)
 }
 function guidance(g:CanvasRenderingContext2D,f:Frame,p:PassBattle,site:PassSite,width:number,height:number,z:number,north:boolean,offset:number){
+  const w=Math.min(184,width*.183)
+  const map={x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-54)}
   const e=p.explore
   const target=e?.track??site
   const show=!e||e.guided||e.track||e.road||p.siege?.started!==undefined||p.sally&&!p.sally.won
@@ -199,8 +209,9 @@ function guidance(g:CanvasRenderingContext2D,f:Frame,p:PassBattle,site:PassSite,
     }
   }
   function arrow(dx:number,dy:number,name:string,ink:string){
-      const r=Math.min((width*.5-146)/Math.abs(dx),(height*.5-(dy>0?193:142))/Math.abs(dy),.94)
-      const a=Math.round(width/2+r*dx),b=Math.round(height/2+r*dy)
+      const r=Math.min(Math.max(width*.24,width*.5-146)/Math.abs(dx),Math.max(height*.19,height*.5-(dy>0?193:142))/Math.abs(dy),.94)
+      const a=Math.round(width/2+r*dx)
+      const b=Math.min(Math.round(height/2+r*dy),a+20>map.x?map.y-23:Infinity)
       g.save()
       g.translate(a,b)
       g.rotate(Math.atan2(dy,dx))
@@ -216,10 +227,13 @@ function guidance(g:CanvasRenderingContext2D,f:Frame,p:PassBattle,site:PassSite,
       g.stroke()
       g.fill()
       g.restore()
-      label(g,a,b+33,name+' · '+Math.ceil(Math.hypot(dx,dy-offset)/z/10),ink)
+      const text=name+' · '+Math.ceil(Math.hypot(dx,dy-offset)/z/10)
+      g.font='800 15px Barlow, sans-serif'
+      const half=Math.ceil(g.measureText(text).width/2)+12
+      const x=clamp(a,half,width-half)
+      label(g,x,x+half>=map.x&&b+45>=map.y?b-20:b+33,text,ink)
   }
-  const w=Math.min(184,width*.183)
-  surveyPass(g,f,p,north,{x:Math.round(width-w-20),y:Math.round(height-w*PASS_HEIGHT/PASS_WIDTH-54)},w)
+  surveyPass(g,f,p,north,map,w)
   if(p.village&&!e){
     const x=Math.round(width/2+(INFIRMARY.x-p.hero.x)*z),y=Math.round(height/2+(INFIRMARY.y-p.hero.y-112)*z+offset)
     if(x>60&&x<width-70&&y>112&&y<height-140)label(g,x,y,say('Clinic','医馆'),'#97fbd1')
@@ -281,6 +295,7 @@ export class PassScreen {
   private hud=document.createElement('div')
   private card=document.createElement('div')
   private signature=''
+  private chartTick=-1
   private last?:PassBattle
   private selected?:Kind
   private choosing=false
@@ -325,6 +340,8 @@ export class PassScreen {
     if(id.startsWith('protect/')){
       for(const button of this.card.querySelectorAll<HTMLButtonElement>('[data-pass^="protect/"]'))
         button.setAttribute('aria-pressed',String(button.dataset.pass===id))
+      this.card.querySelector('.escort-unavailable')?.remove()
+      for(const button of this.card.querySelectorAll<HTMLButtonElement>('.pass-options button'))button.disabled=false
       return
     }
     if(id==='runa'||id==='ivar'||id==='trade'){
@@ -355,7 +372,7 @@ export class PassScreen {
       }
       const match=key==='Escape'?'Esc':key.replace(/^(Digit|Numpad|Key)/,'')
       const pick=Array.from(this.card.querySelectorAll('button')).find(e=>e.querySelector('kbd')?.textContent===match)
-      if(pick&&!repeat)this.execute(pick.dataset.pass!)
+      if(pick&&!pick.disabled&&!repeat)this.execute(pick.dataset.pass!)
       if(key==='Escape'&&!pick)return false
       return key!=='Enter'&&key!=='Tab'
     }
@@ -400,11 +417,40 @@ export class PassScreen {
     const card=!!s.panel||!!p?.outcome
     this.north=!!s.north
     this.card.hidden=!card
-    const signature=[f.round,zh,s.panel,s.reading,p?.outcome,!!r].join('/')
+    const j=f.basin!.journey!,road=s.road
+    const change=f.partner&&card?[j.realms?.mode,s.tradeOnly,s.forge?.town,
+      s.panel==='home'&&s.log?.after.map(q=>{
+        const t=f.basin!.frontier!.towns[q.town]
+        return [q.town,j.pledged.includes(q.town),t.owner,!!t.orcs]
+      }),
+      s.panel==='market'&&[road?.phase,road?.guest,road?.reserved,road?.stopped,j.convoyOfficers?.map(o=>[o.slot,o.serial,o.count])],
+      s.panel==='prepare'&&[road?.phase,road?.guest,s.lineup?.map(u=>u.slot),s.before?.map(q=>!!f.basin!.frontier!.towns[q.town].danger)],
+      s.panel==='route'&&[p?.siege?.built,p?.siege?.plan,p?.village,p?.outpost,p?.bridge],
+      s.panel==='news'&&[s.delay,s.letters?.length,p?.support?.phase]]:''
+    const panel=[f.round,zh,s.panel,s.reading,p?.outcome,!!r].join('/')+'|'
+    const signature=panel+change
     if(signature!==this.signature){
+      const same=this.signature.startsWith(panel)
+      const previous=same&&this.card.querySelector('section')
+      const escort=previous&&previous.querySelector<HTMLButtonElement>('.convoy-choice [aria-pressed=true]')?.dataset.pass
+      const reconfirm=previous&&previous.querySelector('.escort-unavailable')
+      const scroll=previous&&previous.scrollTop
       this.signature=signature
       this.card.innerHTML=card?passCard(f,s):''
       this.viewed=-1
+      this.chartTick=f.tick
+      const choices=this.card.querySelector('.convoy-choice')
+      if(choices&&(escort||reconfirm)){
+        const buttons=Array.from(choices.querySelectorAll<HTMLButtonElement>('button'))
+        const available=buttons.some(b=>b.dataset.pass===escort)
+        for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.pass===escort))
+        if(!available){
+          choices.insertAdjacentHTML('afterend','<p role="alert" class="escort-unavailable">'+
+            say('That officer is no longer available. Choose an escort again.','这位军官已无法出发，请重新选择护航方式。')+'</p>')
+          for(const button of this.card.querySelectorAll<HTMLButtonElement>('.pass-options button'))button.disabled=true
+        }
+      }
+      if(scroll)this.card.querySelector('section')!.scrollTop=scroll
       const floor=this.card.querySelector<HTMLCanvasElement>('.floor-map')
       if(floor&&r)mapFloor(floor.getContext('2d')!,f,r,floor.width)
       const chart=this.card.querySelector<HTMLCanvasElement>('canvas.trail-map')
@@ -417,6 +463,10 @@ export class PassScreen {
         residentPortrait(g,portrait.dataset.resident as 'edda'|'sella'|'orrin')
       }
       this.hud.innerHTML=''
+    }else if(f.partner&&p&&s.panel==='route'&&f.tick-this.chartTick>=8){
+      this.chartTick=f.tick
+      const chart=this.card.querySelector<HTMLCanvasElement>('canvas.trail-map')
+      if(chart)surveyPass(chart.getContext('2d')!,f,p,this.north,{x:0,y:0},chart.width,true)
     }
     if(!p){this.last=undefined;return}
     if(!!this.last?.foundry!==!!r){this.last=undefined;this.selected=undefined;this.choosing=false;this.sound.bell()}
@@ -457,7 +507,13 @@ export class PassScreen {
     const atCouncil=!r&&siege?.plan&&siege.started===undefined&&dist2(p.hero,SITES.village)<380**2
     const objectiveText=action==='descent'?say('Explore below with companions, or march on the citadel.','带同行者深入地下，或继续进军要塞。'):
       atCouncil?planName(p)+say(' · M to change plan',' · M 更改计划'):hint(p,site)
-    cell('goal',(r?depthGoal(r):'<em>'+chapter()+'</em><b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
+    const peer=p.companion
+    const seen=peer?.hero?.hp&&passMarkerVisible(p,peer.hero)
+    const company=peer&&(seen||!peer.rival)?'<em style="color:'+playerColor(partnerSeat(f)).ink+'">◆ '+
+      (peer.rival?say('Rival nearby · PvP','敌国接近 · 可交战'):!peer.hero?say('Ally below','同伴在地下'):
+        peer.hero.hp?say('Ally · ','同伴 · ')+peer.troops.filter(u=>u.hp&&!u.below).length+say(' troops',' 人'):say('Ally wounded','同伴负伤'))+'</em>':
+      '<em>'+chapter()+'</em>'
+    cell('goal',(r?depthGoal(r):company+'<b>'+goal(p,site)+'</b><small>'+objectiveText+'</small>')+forgeState(p)+(r?'':skadiStatus(p)))
     const unread=s.letters?.filter(l=>!l.read)??[],latest=unread.at(-1)
     const post=p.peace?'<button data-pass="news">'+say('Trade','贸易'):latest?'<button class="pass-unread" data-pass="news">'+envelope+unread.length:s.letters?.length?
       '<button data-pass="news">'+say('Letters','家书'):'<button data-pass="news">'+say('Home','家乡')

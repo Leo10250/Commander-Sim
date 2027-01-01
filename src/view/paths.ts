@@ -1,12 +1,15 @@
 import { deathPin } from './deathMark'
 import type {Decree} from '../game/charters'
+import type { BannerOrder } from '../game/bannerRules'
+import { onRoad } from '../game/ironConvoy'
+import { raidSites } from '../game/captainRaid'
 import {wealthBook,wealthMap} from './wealthBook'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
 import { realmName, townName } from './frontierText'
-import { account, kingdom, TrailTracker, road, distance, type Tale } from './trails'
+import { account, kingdom, pastTrail, TrailTracker, road, distance, type Tale } from './trails'
 import { badge, glyphs } from './trailBadges'
 import { icon } from './icons'
 import { say } from './insight'
@@ -20,6 +23,9 @@ import { escortCue } from './escort'
 import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
 import { chronicle } from './legionBook'
+import { companyHue } from './companyIdentity'
+import { sharedLegion, supportRoutes } from './legionSupport'
+import { offensiveBlock } from './offensiveBook'
 import { walkingRecord } from './walkingBook'
 import { harvestRecord } from './harvestBook'
 import { godRecord, godTrail } from './godBook'
@@ -28,13 +34,27 @@ import { royalSeal, storyBook, storySeal, storyTitle, unreadStory } from './king
 import {watchBook,watchSeal} from './patrolBook'
 import {roadHistory} from './roadReports'
 import { coronationChecklist } from './coronation'
+import { raidMarks, vigilObjective } from './roadVigilArt'
+import { convoyPin, convoyRoute } from './convoyArt'
+import { convoyId } from './convoyIntel'
+import { diversionMarks, rematchMarks } from './cartography'
+import { rivalBook } from './rivalBook'
+import { raidOrder } from './raidOrders'
+import { siegeOrder, siegeOrders } from './siegeOrders'
+import { rivalId, rivalTrail } from './rivalIntel'
+import { rivalBadge } from './rivalArt'
+import { currentTide, tideRoutes, tideBook, tideDebrief } from './tideBook'
 import './paths.css'
+import './rivalBook.css'
+import './companyBook.css'
+import './offensiveBook.css'
 
-const colors={people:'#9be5bc',front:'#ff9977',deed:'#ffd58c',supply:'#ffe382',escort:'#76ebe4',rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
-const symbols={people:9,front:2,deed:3,supply:9,escort:9,rumor:9,dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
+const colors={rival:'#ffad83',people:'#9be5bc',front:'#ff9977',deed:'#ffd58c',supply:'#ffe382',escort:'#76ebe4',rumor:'#ffdc8d',dragon:'#ffab67',blades:'#c9aeff',drum:'#fc8081',kingdom:'#8cebd4',unliving:'#bcabff',walking:'#d8f68a',harvest:'#8ceeff',gods:'#ffcc83',army:'#ffacc6'}
+const symbols={rival:8,people:9,front:2,deed:3,supply:9,escort:9,rumor:9,dragon:0,blades:1,drum:2,kingdom:3,unliving:4,walking:5,harvest:6,gods:7,army:8}
 const tabs=()=>[
   ['trails','trails','T',say('Trails','线索')],
   ['history','history','Y',say('History','历程')],
+  ['rival','rival','R',say('Rival','敌情')],
   ['wealth','wealth','W',say('Trade','商路')],
   ['army','army','A',say('Hybrid troops','混合兵')],
   ['gods','gods','O',say('Gods','诸神')],
@@ -89,6 +109,21 @@ function targetSize(p: Vec) {
   return 25
 }
 
+// A second commander can change a mission while a finger is down. A
+// launch, a redirect and a dismissal can all occupy the same button.
+function orderContext(f:Frame){
+  const r=f.basin!.journey!.conquest?.rival,o=r?.offensive,t=r?.tide,s=r?.siege
+  return JSON.stringify([
+    o?.main,o?.flank,o?.phase,o?.plan,o?.started,o?.reason,o?.lead,o?.support,
+    o?.phase==='ready'||t&&t.ended===undefined?f.basin!.teams[0].squads.filter(q=>!q).length:undefined,
+    t?.towns.map(id=>f.basin!.journey!.pledged.includes(id)),
+    t?.since,t?.phase,t?.post,t?.regrouped,t?.supportColor,
+    s?.active?.town,s?.active?.phase,s?.active?.name,s?.occupation?.at,s?.occupation?.outcome,
+    r?.raid?.wagon,r?.raid?.name,r?.raider?.name,r?.raider?.reason,
+    r?.convoys?.filter(c=>c.known&&onRoad(c)).map(c=>c.id)
+  ])
+}
+
 export class Paths {
   onTrade?:(cmd:Decree,id:number)=>void
   open=false
@@ -96,9 +131,14 @@ export class Paths {
   private book:HTMLElement
   private trigger:HTMLButtonElement
   private list:Tale[]=[]
+  private clues:Tale[]=[]
+  private past=false
+  private cluesAt=0
+  private clueState=''
+  private rivals:Tale[]=[]
   private tracker=new TrailTracker()
   private escortAbove=false
-  private get chosen(){return this.list.findIndex(t=>t.kind===this.tracked?.kind&&(t.kind!=='front'&&t.kind!=='people'||t.target===this.tracked.target))}
+  private get chosen(){return (this.record?this.list:this.clues).findIndex(t=>t.kind===this.tracked?.kind&&t.target===this.tracked.target)}
   private get pinned(){return this.tracker.pinned}
   private hover=-1
   private readRumor=-1
@@ -110,9 +150,15 @@ export class Paths {
   private readWorkshops=0
   private bannerAt=-1
   private record?:Exclude<Page,'trails'>
+  private peerBook=false
+  private attackReady=false
   private browsing?:Tale
   private ink=glyphs()
   private painted=false
+  private ordersAt=0
+  private context=''
+  private lastOrders=''
+  private messageTimer?:number
   bookmark(){
     const {tracker,read,readAt,readRumor,readShrines,readWorkshops,bannerAt}=this
     return {tracker,read,readAt,readRumor,readShrines,readWorkshops,bannerAt}
@@ -123,7 +169,8 @@ export class Paths {
     if(this.tracker.pinned?.startsWith('caravan/'))this.tracker.clear()
     Object.assign(this,progress)
   }
-  constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void) {
+  constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void,
+    private mobilize:(order:BannerOrder)=>void,observe:(color:number,slot?:number)=>void) {
     host.insertAdjacentHTML('beforeend',`
       <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
@@ -133,6 +180,7 @@ export class Paths {
             <nav aria-label="${say('Journal pages','日志页面')}">
               ${tabs().map(([page,id,key,name])=>`<button id="${id}-key" data-page="${page}" aria-keyshortcuts="${key}" hidden>${name} <kbd>${key}</kbd></button>`).join('')}
             </nav>
+            <output hidden role="status"></output>
           </header>
           <div class="paths-body">
             <div class="paths-map"><canvas width="620" height="548"></canvas><div></div></div>
@@ -147,9 +195,52 @@ export class Paths {
     this.trigger.onclick=()=>{this.trigger.blur();this.show()}
     this.book.onclick=e=>{
       const btn=(e.target as Element).closest('button')
+      if(btn?.disabled)return
+      if(btn?.matches('[data-siege],[data-raid],[data-tide],[data-offensive]')&&this.f?.partner&&this.context!==orderContext(this.f)){
+        const offer=btn.dataset.offensive&&this.f.basin!.journey!.conquest?.rival?.offensive
+        this.refreshOrders(true)
+        this.notify((offer&&offensiveBlock(this.f,offer))||say('Orders changed. Review the current mission and choose again.','军令已变，请核对最新战况后重新选择。'))
+        return
+      }
       if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
+      else if(btn?.dataset.trails)this.switchTrails(btn.dataset.trails==='past')
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
+      else if(btn?.dataset.legionOwner)this.switchLegion(btn.dataset.legionOwner==='partner')
+      else if(btn?.dataset.support){
+        const route=this.pages.findIndex(p=>p.target===btn.dataset.support)
+        if(route>=0&&this.peerBook)this.choose(route)
+        else this.notify(say('The company has left the field. Check the roster for news.','战团已离开战场，请查看名册。'))
+      }
+      else if(btn?.hasAttribute('data-company-ride'))this.close()
+      else if(btn?.dataset.tide!==undefined){
+        this.mobilize({action:'tide',town:Number(btn.dataset.tide),regroup:btn.hasAttribute('data-regroup')})
+        this.close()
+      }
+      else if(btn?.dataset.offensive){
+        const o=this.f?.basin?.journey?.conquest?.rival?.offensive,plan=btn.dataset.offensive
+        if(o&&(plan==='screen'||plan==='reinforce'||plan==='cancel')){
+          this.mobilize({action:'offensive',main:o.main,flank:o.flank,plan})
+          this.close()
+        }
+      }
+      else if(btn?.dataset.observe!==undefined){
+        if(btn.dataset.siege)this.mobilize(siegeOrder(btn))
+        this.close()
+        observe(Number(btn.dataset.observe),btn.dataset.soldier===undefined?undefined:Number(btn.dataset.soldier))
+      }
+      else if(btn?.dataset.siegeTown){
+        const town=Number(btn.dataset.siegeTown)
+        btn.closest('.siege-orders')!.outerHTML=siegeOrders(this.f!,'journal',town)
+        this.lastOrders=''
+        this.preview(this.rivals.findIndex(r=>r.target==='rival/'+town))
+      }
+      else if(btn?.dataset.raid||btn?.dataset.siege){
+        // Field orders must reach the worker before the journal unpauses.
+        this.mobilize(btn.dataset.siege?siegeOrder(btn):raidOrder(btn))
+        this.close()
+      }
+      else if(btn?.hasAttribute('data-rival-track'))this.choose(Number(btn.dataset.rivalTrack))
       else if(btn?.dataset.kin)this.showKin(btn.dataset.kin)
       else if(btn?.id==='army-track')this.choose(this.list.findIndex(t=>t.kind==='army'))
       else if(btn?.dataset.god)this.showGod(btn.dataset.god)
@@ -184,9 +275,18 @@ export class Paths {
     const section=this.book.querySelector('section')!
     section.onpointermove=e=>{
       const btn=(e.target as Element).closest('button')
-      if(btn && Number(btn.dataset.route)!==this.hover)this.preview(Number(btn.dataset.route))
+      if(btn?.dataset.route!==undefined&&Number(btn.dataset.route)!==this.hover)this.preview(Number(btn.dataset.route))
     }
     section.onpointerleave=()=>this.preview(-1)
+  }
+  notify(message:string){
+    if(!this.open)return false
+    const note=this.book.querySelector('output')!
+    window.clearTimeout(this.messageTimer)
+    note.textContent=message
+    note.hidden=!message
+    this.messageTimer=window.setTimeout(()=>{note.hidden=true},4500)
+    return true
   }
   update(f:Frame) {
     if(this.f!==f&&this.open&&this.record==='wealth'){
@@ -201,15 +301,23 @@ export class Paths {
     this.trigger.hidden=false
     const j=f.basin!.journey!
     this.tracker.update(f)
+    if(this.open&&f.partner&&!this.book.matches(':active')){
+      this.updateAttack(f)
+      if(!this.record&&f.tick-this.cluesAt>=30)this.refreshClues(f)
+      if((this.record==='rival'||this.record==='legion')&&
+        (f.tick-this.ordersAt>=30||this.context!==orderContext(f)))this.refreshOrders(true)
+    }
     // Co-op keeps running under the book. Refresh the first row without
     // reordering the other routes or stealing their number keys.
-    if(this.open&&f.partner&&before?.opening&&!before.founded&&this.list[0]?.kind==='kingdom'){
+    if(this.open&&!this.record&&f.partner&&before?.opening&&!before.founded&&this.list[0]?.kind==='kingdom'){
       const previous=this.list[0],tracked=this.tracker.tracked
       const next=tracked?.kind==='kingdom'?tracked:kingdom(f,previous.target)
       const changed=j.founded||j.seat!==before.seat||j.pledged.join()!==before.pledged.join()||
         j.opening?.result!==before.opening.result||j.envoy?.arrived!==before.envoy?.arrived||
         next.title!==previous.title||next.story!==previous.story||next.target!==previous.target
       this.list[0]={...next,kind:'kingdom'}
+      const i=this.clues.indexOf(previous)
+      if(i>=0)this.clues[i]=this.list[0]
       if(changed){
         const section=this.book.querySelector('section')!,top=section.scrollTop
         this.fill()
@@ -244,13 +352,18 @@ export class Paths {
   show() {
     if(!this.f || this.open || !this.pause(true))return
     this.open=true
+    this.past=false
     this.book.hidden=false
     this.hud.classList.add('reading')
     this.list=this.tracker.pages(this.f)
     const history=this.f.basin!.journey!.history
     this.cover=(unreadStory(history,this.readAt)??history?.chapters?.[0])?.id
+    this.updateAttack(this.f)
     this.fill()
-    this.page()
+    const rival=this.f.basin!.journey!.conquest?.rival
+    const operation=rival?.offensive
+    const orders=operation&&(operation.trial||operation.phase==='active'||this.f.tick-(operation.ended??-Infinity)<12*60)
+    this.page(currentTide(this.f)||rival?.tide?.trial||orders||rival?.siege?.brothers?'legion':rival?.trial||rival?.initiative?.rematchTrial||rival?.siege?.trial||this.tracked?.kind==='rival'?'rival':'trails')
     this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
     this.readAt=this.f.tick
     this.read=this.f.basin!.journey!.discoveries.length
@@ -262,18 +375,38 @@ export class Paths {
     if(!this.open)return
     this.open=false
     this.browsing=undefined
+    this.record=undefined
+    this.peerBook=false
+    this.lastOrders=''
+    window.clearTimeout(this.messageTimer)
+    this.book.querySelector('output')!.hidden=true
     this.hud.classList.remove('reading')
     this.book.hidden=true
     this.pause(false)
   }
   // Browsing a shrine or workshop previews the route before it's pinned.
   private get pages(){
+    if(this.record==='rival')return this.rivals
+    if(this.peerBook&&this.f)return supportRoutes(this.f)
+    const j=this.f?.basin?.journey
+    const tide=j?.conquest?.rival?.tide
+    if(this.record==='legion'&&tide&&tide.ended===undefined)return tideRoutes(this.f!,tide)
+    if(this.record==='legion'&&j?.standard?.companies?.length){
+      const op=j.conquest?.rival?.offensive
+      if(op&&op.phase!=='ended')return [op.main,op.flank].flatMap(id=>rivalTrail(this.f!,'rival/'+id)??[])
+      // Keep map clicks and the route caption tied to the one visible mission.
+      if(this.tracked?.target?.startsWith('memorial/'))return this.list.filter(t=>t.target===this.tracked?.target)
+      const s=j.conquest?.rival?.siege
+      const target=s?.active?.town??(s?.brothers&&!s.last?s.target:undefined)
+      return target===undefined?[]:this.list.filter(t=>t.target==='rival/'+target)
+    }
     const preview=this.browsing
-    if(!preview)return this.list
-    return this.list.map(t=>t.kind===preview.kind?preview:t)
+    const list=this.record?this.list:this.clues
+    if(!preview)return list
+    return list.map(t=>t.kind===preview.kind?preview:t)
   }
   private turn(step:number){
-    const f=this.f!,reports=f.basin!.journey!.history!.heard,i=this.list.findIndex(t=>t.kind==='rumor')
+    const f=this.f!,reports=f.basin!.journey!.history!.heard,i=this.clues.findIndex(t=>t.kind==='rumor')
     if(i<0||reports.length<2)return
     const at=reports.findIndex(r=>'rumor'+r.id===this.pages[i].target)
     const next=reports[(at+reports.length+step)%reports.length]
@@ -299,17 +432,94 @@ export class Paths {
     kinRecord(page,f,this.browsing,i,this.chosen===i&&this.pinned===this.browsing.target)
     this.preview(-1)
   }
+  // The journal is live in co-op. Keep the selected town, route, expanded
+  // histories and scroll position while the armies move underneath it.
+  private switchLegion(peer:boolean){
+    if(this.record!=='legion'||!this.f)return
+    const own=this.f.basin!.journey!.standard||tideDebrief(this.f)
+    if(peer?!sharedLegion(this.f):!own)return
+    this.peerBook=peer
+    this.refreshOrders()
+    this.book.querySelector<HTMLElement>('.legion-record')!.scrollTop=0
+    this.preview(-1)
+  }
+  private refreshOrders(live=false){
+    const f=this.f!,j=f.basin!.journey!,l=j.standard,tide=tideDebrief(f)
+    const partner=sharedLegion(f)
+    const page=this.book.querySelector<HTMLElement>('.legion-record')!
+    if(this.record==='rival'&&!j.conquest?.rival||this.record==='legion'&&!l&&!tide&&!partner){
+      this.page()
+      this.notify(say('This mission has ended. See History for the outcome.','任务已结束，可在「历程」中查看结果。'))
+      return
+    }
+    this.ordersAt=f.tick
+    this.context=f.partner?orderContext(f):''
+    const target=live?this.pages[this.hover]?.target:undefined
+    let html:string
+    if(this.record==='rival'){
+      const selected=live?page.querySelector<HTMLElement>('[data-siege-town][aria-pressed=true]')?.dataset.siegeTown:undefined
+      const report=rivalBook(f,this.pinned,selected===undefined?undefined:Number(selected))
+      this.rivals=report.routes
+      html=report.html
+    }else{
+      this.peerBook=!!partner&&(this.peerBook||!l&&!tide)
+      const toggle=partner&&(l||tide)?`<div class="legion-owner" role="group" aria-label="${say('Commander','指挥官')}">
+        <button data-legion-owner="local" aria-pressed="${!this.peerBook}" style="--flag:${playerColor(localSeat(f)).ink}">${say('My legion','我的军团')}</button>
+        <button data-legion-owner="partner" aria-pressed="${this.peerBook}" style="--flag:${playerColor(partnerSeat(f)).ink}">${say('Co-ruler’s legion','共治者军团')}</button>
+      </div>`:''
+      if(this.peerBook)html=toggle+chronicle(f,partner!,true,this.pinned)
+      else{
+        this.bannerAt=l?.story.at(-1)?.at??-1
+        this.trigger.classList.remove('unread')
+        html=toggle+(tide&&!l?.companies?.length?'<div class="company-book">'+tideBook(f,tide)+'</div>':'')+(l?chronicle(f,l):'')
+      }
+    }
+    if(live&&this.lastOrders===html)return
+    this.lastOrders=html
+    const scroll=page.scrollTop
+    const expanded=new Set([...page.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d=>d.dataset.entry))
+    page.innerHTML=html
+    for(const btn of page.querySelectorAll<HTMLButtonElement>('[data-rival-track]')){
+      const row=btn.closest<HTMLElement>('.raid-load')??btn
+      row.onpointerenter=()=>this.preview(Number(btn.dataset.rivalTrack))
+      row.onpointerleave=()=>this.preview(-1)
+    }
+    for(const btn of page.querySelectorAll<HTMLButtonElement>('[data-support]')){
+      btn.onpointerenter=()=>this.preview(this.pages.findIndex(p=>p.target===btn.dataset.support))
+      btn.onpointerleave=()=>this.preview(-1)
+    }
+    if(live){
+      for(const d of page.querySelectorAll<HTMLDetailsElement>('details[data-entry]'))d.open=expanded.has(d.dataset.entry)
+      page.scrollTop=scroll
+      this.preview(target?this.pages.findIndex(t=>t.target===target):-1)
+    }
+  }
+  // Ordinary campaigns can unlock this while the players are reading.
+  // Offer it on the existing tab without taking over another pinned task.
+  private updateAttack(f:Frame){
+    const j=f.basin!.journey!,o=j.conquest?.rival?.offensive
+    const ready=!!(o?.phase==='ready'&&!o.trial&&j.standard?.companies?.length&&!tideDebrief(f)&&!offensiveBlock(f,o))
+    if(ready===this.attackReady)return
+    this.attackReady=ready
+    const button=this.book.querySelector<HTMLButtonElement>('#roll-key')!
+    if(ready)button.hidden=false
+    button.firstChild!.textContent=(ready?say('Legion · Attack ready','军团战史 · 可两路进攻'):say('Legion','军团战史'))+' '
+  }
   private page(to:Page='trails'){
     const f=this.f!,j=f.basin!.journey!,l=j.standard
+    const returning=to==='trails'&&!!this.record
+    if(returning&&f.partner)this.list=this.tracker.pages(f)
     const index=this.list.findIndex(t=>t.kind==='walking')
     const fleet=this.list.findIndex(t=>t.kind==='harvest')
     const temples=this.list.some(t=>t.kind==='gods')
     const crafts=this.list.some(t=>t.kind==='army')
-    const available:Record<Page,boolean>={trails:true,history:!!j.opening,wealth:!!j.wealth,
-      legion:!!l,walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
+    const available:Record<Page,boolean>={trails:true,history:!!j.opening,rival:!!j.conquest?.rival,wealth:!!j.wealth,
+      legion:!!l||!!sharedLegion(f)||!!tideDebrief(f),walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
     if(!available[to])return
+    if(to!=='legion'||this.record!==to||this.attackReady)this.peerBook=to==='legion'&&!this.attackReady&&!!this.pinned?.startsWith('partner-company/')
     this.browsing=undefined
     this.record=to==='trails'?undefined:to
+    if(returning)this.fill()
     for(const button of this.book.querySelectorAll<HTMLButtonElement>('[data-page]')){
       const id=button.dataset.page as Page
       button.hidden=!available[id]
@@ -320,6 +530,8 @@ export class Paths {
     this.book.classList.toggle('company-page',!!this.record)
     if(this.record==='history'){
       page.innerHTML=roadHistory(f)
+    }else if(this.record==='rival'||this.record==='legion'){
+      this.refreshOrders()
     }else if(this.record==='wealth'){
       wealthBook(page,f)
     }else if(this.record==='army'){
@@ -330,20 +542,20 @@ export class Paths {
       harvestRecord(page,f,fleet,this.chosen===fleet)
     }else if(this.record==='walking'){
       walkingRecord(page,f,index,this.chosen===index)
-    }else if(this.record==='legion'&&l){
-      this.bannerAt=l.story.at(-1)?.at??-1
-      this.trigger.classList.remove('unread')
-      page.innerHTML=chronicle(f,l)
     }
     page.scrollTop=0
     this.preview(-1)
   }
   key(key:string) {
-    if(!this.record&&(key==='KeyD'||key==='KeyS')){
-      const details=this.book.querySelector<HTMLDetailsElement>(key==='KeyD'?'.watch-book details':'.story-book details')
+    if(!this.record&&key==='KeyG'&&this.book.querySelector('[data-trails]'))return this.switchTrails(!this.past)
+    if(!this.record&&(key==='KeyD'||key==='KeyS')||this.record==='rival'&&key==='KeyD'){
+      if(!this.record&&this.past)this.switchTrails(false)
+      const selector=this.record==='rival'?'.officer-log':key==='KeyD'?'.watch-book details':'.story-book details'
+      const details=this.book.querySelector<HTMLDetailsElement>(selector)
       if(details){
         details.open=!details.open
-        if(details.open)details.scrollIntoView({block:'start'})
+        if(this.record==='rival')details.scrollIntoView({block:'nearest'})
+        else if(details.open)details.scrollIntoView({block:'start'})
         else details.parentElement!.scrollIntoView({block:'start'})
       }
       return
@@ -352,6 +564,28 @@ export class Paths {
     if(tab)return this.page(tab[0])
     if(key==='Escape'&&this.record)return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
+    if(this.record==='legion'&&(key==='ArrowLeft'||key==='ArrowRight')&&this.book.querySelector('[data-legion-owner]'))
+      return this.switchLegion(key==='ArrowRight')
+    if(this.peerBook&&/^(Digit|Numpad)[1-4]$/.test(key))return this.choose(Number(key.slice(-1))-1)
+    if(this.record==='legion'&&/^(Digit|Numpad)[123]$/.test(key)){
+      const choice=this.book.querySelector<HTMLButtonElement>('[data-company-choice="'+key.slice(-1)+'"]')
+      if(choice)return choice.click()
+    }
+    if(this.record==='rival'){
+      if(/^(Digit|Numpad)[1-6]$/.test(key)){
+        const orders=this.book.querySelectorAll<HTMLButtonElement>(`:is([data-raid],[data-siege])[aria-keyshortcuts="${key.slice(-1)}"]`)
+        if(orders.length===1)orders[0].click()
+        return
+      }
+      if(key==='Enter'||key==='KeyF')return this.choose(this.active)
+      if((key==='ArrowDown'||key==='ArrowUp'||key==='Tab')&&this.rivals.length){
+        const n=this.rivals.length
+        this.preview((this.active+(key==='ArrowUp'?-1:1)+n)%n)
+        const target=this.book.querySelector(`[data-rival-track="${this.active}"]`)
+        if(target)(target.closest('.raid-load')??target).scrollIntoView({block:'nearest'})
+        return
+      }
+    }
     if(this.record==='gods'||this.record==='army'){
       if(key==='ArrowLeft'||key==='ArrowRight'){
         const tabs=[...this.book.querySelectorAll<HTMLButtonElement>('[data-god],[data-kin]')]
@@ -371,7 +605,8 @@ export class Paths {
     }
     if(/^(Digit|Numpad)[1-9]$/.test(key)){
       const i=Number(key.slice(-1))-1
-      if(!this.record||this.list[i]?.kind===this.record)return this.choose(i)
+      if(!this.record)return this.choose(this.routeIndices()[i]??-1)
+      if(this.record!=='rival'&&this.list[i]?.kind===this.record)return this.choose(i)
     }
     if(this.record){
       const page=this.book.querySelector<HTMLElement>('.legion-record')!
@@ -388,7 +623,7 @@ export class Paths {
       return this.turn(key==='ArrowLeft'?-1:1)
     if(key==='ArrowDown'||key==='ArrowUp'||key==='Tab'){
       const step=key==='ArrowUp'?-1:1
-      const indices=this.list.flatMap((t,i)=>t.place?[i]:[])
+      const indices=this.routeIndices()
       if(!indices.length)return
       const current=indices.indexOf(this.hover>=0?this.hover:this.chosen)
       const i=indices[current<0 ? (step>0?0:indices.length-1) : (current+step+indices.length)%indices.length]
@@ -411,21 +646,41 @@ export class Paths {
   get drummer(){return this.tracked?.kind==='drum'}
   followDrum() {
     if(!this.f)return
-    this.list=this.tracker.pages(this.f)
-    this.choose(this.list.findIndex(t=>t.kind==='drum'))
+    const path=this.tracker.pages(this.f).find(t=>t.kind==='drum')
+    if(!path?.place)return
+    this.untrack()
+    this.tracker.select(path)
+    this.close()
   }
   private choose(i:number) {
-    const path=this.pages[i]
+    let path=this.pages[i]
     if(!path?.place)return
+    if(!this.record&&this.f?.partner&&path.kind!=='rumor'){
+      const current=this.tracker.pages(this.f).find(p=>p.kind===path.kind&&p.target===path.target)
+      if(!current?.place||current.action!==path.action){
+        this.refreshClues(this.f)
+        this.notify(say('This lead changed. Pick a current destination.','线索已经变化，请重新选择要追踪的地点。'))
+        return
+      }
+      path=current
+    }
     this.untrack()
     this.tracker.select(path)
     this.close()
   }
   private get active() {
     if(this.hover>=0)return this.hover
+    if(this.peerBook)return this.pages.length?Math.max(0,this.pages.findIndex(route=>route.target===this.pinned)):-1
+    if(this.record==='legion'&&this.f&&(this.f.basin?.journey?.standard?.companies?.length||currentTide(this.f)))return this.pages.length?0:-1
+    if(this.record==='rival'){
+      const pinned=this.rivals.findIndex(p=>this.tracker.selected(p))
+      if(pinned>=0)return pinned
+      const diversion=this.f?.basin?.journey?.conquest?.rival?.siege?.diversion
+      return diversion===undefined?0:Math.max(0,this.rivals.findIndex(p=>p.target==='rival/'+diversion))
+    }
     if(this.record&&this.record!=='legion'&&this.record!=='history')return this.list.findIndex(t=>t.kind===this.record)
     if(this.chosen>=0)return this.chosen
-    return this.list[0]?.place?0:-1
+    return this.pages.findIndex(p=>p.place)
   }
   private preview(i:number) {
     const pages=this.pages
@@ -434,10 +689,76 @@ export class Paths {
     const el=this.book.querySelector<HTMLElement>('.paths-map div')!
     el.style.color=path?colors[path.kind]:''
     el.textContent=path?[path.mark,path.hint||path.status].filter(Boolean).join('   ·   '):say('Your travels','旅途足迹')
+    if(!this.record&&this.past)el.textContent=say('Past leads · No new route selected','过往线索 · 不改变当前追踪')
+    if(!path&&this.record==='legion'&&this.f?.basin?.journey?.standard?.companies?.length)
+      el.textContent=say('Company standards   ·   White diamond marks your position','战团军旗   ·   白色菱形是你的位置')
+    if(!path&&this.peerBook)el.textContent=this.f?.basin?.journey?.carryingPartnerStandard?
+      say('Keep the banner until a co-ruler soldier arrives','守住军旗，等待队友的士兵到来'):
+      say('No co-ruler company in the field','王国地图上暂无共治者的战团')
     if(this.record==='wealth')el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
+    if(this.record==='rival'){
+      const rival=this.f!.basin!.journey!.conquest?.rival
+      const raid=rival?.raid
+      if(!path)el.textContent=say('No known enemy suppliers','暂无已知敌军补给地')
+      if(path?.target?.startsWith('rival/convoy/'))el.textContent=raid?say(
+        `Gold · ${raid.name}   /   Red · Convoy   /   Blue · You`,`金色 · ${raid.name}   /   红色 · 车队   /   蓝色 · 你`):say(
+        'Gold · Your route to the wagon     /     Red · Convoy route','金色 · 你的拦截路线     /     红色 · 车队路线')
+      const convoy=rival?.convoys?.find(c=>c.known&&onRoad(c)&&convoyId(c)===path?.target)
+      const plan=!raid&&rival&&!rival.siege?.active&&convoy?raidSites(rival,convoy):undefined
+      if(plan?.crossing||plan?.downstream)el.textContent=[
+        plan.crossing&&say('Gold × Old bend','金色 × 旧弯道'),
+        plan.downstream&&say('Cyan » Downstream','青色 » 下游'),say('Red · Convoy','红色 · 车队')
+      ].filter(Boolean).join('   /   ')
+      for(const btn of this.book.querySelectorAll<HTMLElement>('[data-rival-track]'))
+        btn.classList.toggle('preview',Number(btn.dataset.rivalTrack)===this.active)
+      const loads=this.book.querySelectorAll<HTMLElement>('.raid-load')
+      for(const load of loads){
+        const active=loads.length===1||!!load.querySelector('.preview')
+        for(const order of load.querySelectorAll<HTMLButtonElement>('[data-raid]')){
+          if(active&&!order.disabled&&order.dataset.raidKey)order.setAttribute('aria-keyshortcuts',order.dataset.raidKey)
+          else order.removeAttribute('aria-keyshortcuts')
+        }
+      }
+    }
     for (const btn of this.book.querySelectorAll<HTMLElement>('[data-route]'))
       btn.classList.toggle('preview',Number(btn.dataset.route)===this.active)
     this.painted=false
+  }
+  private routeIndices(){
+    return this.pages.flatMap((path,i)=>path.place?[i]:[])
+  }
+  private switchTrails(past:boolean){
+    if(this.record||this.past===past)return
+    this.past=past
+    this.browsing=undefined
+    this.fill()
+    this.preview(-1)
+  }
+  private trailState(f:Frame,list:Tale[]){
+    return JSON.stringify(list.map(p=>{
+      const past=pastTrail(f,p)
+      return [p.kind,p.target,p.action,!!p.place,past,p.mark,p.kind!=='rumor'&&p.title,
+        !p.place&&!past&&p.status,!p.place&&p.story]
+    }))
+  }
+  private refreshClues(f:Frame){
+    this.cluesAt=f.tick
+    const next=this.tracker.pages(f)
+    if(this.trailState(f,next)===this.clueState){
+      // Follow moving wagons and people on the map without disturbing
+      // the row under the cursor or resetting the reader's scroll.
+      this.list=next
+      this.clues=next.filter(path=>pastTrail(f,path)===this.past)
+      return
+    }
+    const old=this.pages[this.hover]
+    const section=this.book.querySelector('section')!,scroll=section.scrollTop
+    const open=[...section.querySelectorAll('details')].map(d=>d.open)
+    this.list=next
+    this.fill()
+    section.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i])
+    section.scrollTop=scroll
+    this.preview(old?this.pages.findIndex(p=>p.kind===old.kind&&p.target===old.target):-1)
   }
   private fill() {
     const f=this.f!,v=f.basin!,j=v.journey!
@@ -446,10 +767,22 @@ export class Paths {
       j.followers || (j.opening && companions.length)?say('Party leader','队长'):say('Wanderer','旅人')
     this.book.querySelector('header small')!.textContent=role+'   ·   '+(f.partner ? say('Live','实时') : say('Paused','已暂停'))
     const section=this.book.querySelector('section')!
-    section.dataset.count=String(Math.min(9,this.list.length+(j.history&&j.history.heard.length>1?1:0)))
+    const active:Tale[]=[],past:Tale[]=[]
+    for(const path of this.list)(pastTrail(f,path)?past:active).push(path)
+    if(!past.length)this.past=false
+    this.clues=this.past?past:active
+    this.cluesAt=f.tick
+    this.clueState=this.trailState(f,this.list)
+    section.dataset.count=String(Math.min(9,this.clues.length+(!this.past&&j.history&&j.history.heard.length>1?1:0)))
     section.scrollTop=0
-    const dispatches=watchBook(f),stories=storyBook(f,this.cover)
+    const dispatches=this.past?'':watchBook(f),stories=this.past?'':storyBook(f,this.cover)
     const news=j.posting?.watch?dispatches+stories:stories+dispatches
+    const group=(past:boolean,label:string,count:number)=>`<button type="button" data-trails="${past?'past':'active'}"
+      aria-pressed="${past===this.past}"${past===this.past?'':' aria-keyshortcuts="G"'}>${label} <b>${count}</b>${past===this.past?'':' <kbd>G</kbd>'}</button>`
+    const switcher=!past.length?'':`<div class="trail-filter" role="group" aria-label="${say('Filter leads','筛选线索')}">
+      ${group(false,say('In progress','进行中'),active.length)}${group(true,say('Past','过往'),past.length)}
+    </div>`
+    const indices=this.routeIndices()
     const routes=this.pages.map((path,i)=>{
       const reports=j.history?.heard??[]
       const pages=path.kind==='rumor'&&reports.length>1?
@@ -463,10 +796,12 @@ export class Paths {
       const status=selected&&path.place?
         (j.opening&&(path.kind==='kingdom'||(path.kind==='escort'&&!path.action))?say('Active','当前'):say('Untrack','取消')):
         this.tracker.selected(path)?say('Paused','暂停中'):d!==undefined?say('Track','追踪')+' · '+d:path.status??''
-      return `<button style="--ink:${colors[path.kind]}" data-route="${i}" data-story="${path.kind}" ${path.place?'':'disabled'} aria-pressed="${selected}">
-        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${description}${progress}</small></span><b>${path.place&&i<9?'<kbd>'+(i+1)+'</kbd> ':''}${status}</b></button>${pages}`
+      const key=indices.indexOf(i)+1,shortcut=key>0&&key<10
+      return `<button style="--ink:${colors[path.kind]}" data-route="${i}" data-story="${path.kind}" ${path.place?'':'disabled'} aria-pressed="${selected}"${shortcut?' aria-keyshortcuts="'+key+'"':''}>
+        ${badge(symbols[path.kind])}<span><strong>${path.title}</strong><small>${description}${progress}</small></span><b>${shortcut?'<kbd>'+key+'</kbd> ':''}${status}</b></button>${pages}`
     }).join('')
-    section.innerHTML=(j.opening?routes+news:news+routes)+(this.list.length<=2?frontispiece():'')
+    const empty=routes?'':'<p class="trails-clear">'+say('No open leads. Explore the roads or speak to the townsfolk.','暂无进行中的线索。去路上探索，或找城镇居民聊聊。')+'</p>'
+    section.innerHTML=switcher+empty+routes+news+(!this.past&&this.clues.length<=2&&!news?frontispiece():'')
     this.book.querySelector('footer div')!.innerHTML=companions.length?companions.map(c=>{
       const gift=c.gift==='oath'?say('Healing ward','治疗结界'):c.gift==='volley'?say('Arrow rain','箭雨'):say('Chain lightning','连锁闪电')
       const u=f.armies[0][c.index], controlled=f.heroes[0].slot===c.index
@@ -505,6 +840,15 @@ export class Paths {
       this.painted=true
       return
     }
+    const pages=this.pages
+    const companyMap=this.record==='legion'&&!this.peerBook&&j.standard?.companies?.length
+    const tide=this.record==='legion'&&!this.peerBook?currentTide(f):undefined
+    const operation=!tide&&companyMap&&j.conquest?.rival?.offensive?.phase!=='ended'?j.conquest?.rival?.offensive:undefined
+    const carts=j.conquest?.rival?.convoys?.filter(c=>c.known&&onRoad(c)&&pages.some(p=>p.target===convoyId(c)))??[]
+    // The intercepted manifest identifies the wagon and its route. Keep
+    // the ordinary fog on the road, the towns and their defenders.
+    const project=(p:Vec)=>({x:x(p),y:y(p)})
+    for(const c of carts)convoyRoute(g,c,project,v.teams[0].sightedAt!==undefined)
     const own=playerColor(localSeat(f)).base
     const partner=chartPartner(f)
     cartPins(g,f,w,h,'chart')
@@ -520,27 +864,52 @@ export class Paths {
       g.fillRect(px-1,py-7,2,14)
     }
     // Reserve room for the other markers before labeling a close chase.
-    const pages=this.pages
     const pins=pages.flatMap(path=>path.place?[{x:x(path.place),y:y(path.place)}]:[])
     pins.push({x:x(hero),y:y(hero)})
     if (partner) pins.push({ x: x(partner), y: y(partner) })
+    const raid=this.record==='rival'?j.conquest?.rival?.raid:undefined
+    if(raid)pins.push(project(raid.point),project(raid.target))
     const active=this.active
     const dest=pages[active]?.place
-    if(dest) {
-      const via=road(hero,dest,v.freeze,v.journey?.walking?.breaches)
+    const chase=carts.find(c=>convoyId(c)===pages[active]?.target)
+    const route=(from:Vec,to:Vec,ink:string)=>{
+      const via=road(from,to,v.freeze,v.journey?.walking?.breaches)
       g.beginPath()
-      g.moveTo(x(hero),y(hero))
+      g.moveTo(x(from),y(from))
       for(const p of via.slice(1))g.lineTo(x(p),y(p))
       g.lineJoin='round';g.lineWidth=6;g.strokeStyle='#081225cc';g.stroke()
-      const routeColor=f.partner?own:colors[pages[active].kind]
-      g.setLineDash([7,5]);g.lineWidth=3;g.strokeStyle=routeColor;g.stroke();g.setLineDash([])
-      g.fillStyle=routeColor
+      g.setLineDash([7,5]);g.lineWidth=3;g.strokeStyle=ink;g.stroke();g.setLineDash([])
+      g.fillStyle=ink
       for(const p of via.slice(1,-1))g.fillRect(x(p)-3,y(p)-3,6,6)
     }
+    if(tide&&tide.ended===undefined){
+      const base=v.frontier!.towns[tide.base]
+      for(const id of tide.towns){
+        if(tide.target===undefined||tide.target===id)route(base,v.frontier!.towns[id],tide.target===id?'#ff805a':'#c47864')
+      }
+      const captain=j.standard?.companies?.find(c=>c.color===tide.supportColor)?.captain
+      if(captain&&tide.post!==undefined&&tide.post>=0)route(f.armies[0][captain.slot],v.frontier!.towns[tide.post],companyHue(tide.supportColor!))
+      if(dest&&this.hover>=0)route(hero,dest,'#ffdb78')
+    }else if(operation){
+      const main=v.frontier!.towns[operation.main],flank=v.frontier!.towns[operation.flank]
+      if(!operation.mainTaken)route(hero,main,'#ffdb78')
+      for(const c of j.standard!.companies!){
+        if(!c.captain)continue
+        const unit=f.armies[0][c.captain.slot]
+        if(!unit?.hp)continue
+        pins.push(project(unit))
+        if(c.color===operation.leadColor&&!operation.flankEnded)route(unit,flank,companyHue(c.color))
+        if(c.color===operation.supportColor&&operation.phase==='active'){
+          const formation=v.teams[0].squads.find(q=>q?.captain===c.captain!.slot)
+          if(formation)route(unit,formation,companyHue(c.color))
+        }
+      }
+    }else if(dest)route(hero,dest,chase?(raid?'#87e4ff':'#fff6be'):f.partner?own:colors[pages[active].kind])
     const used:Vec[]=[]
     const caption=(at:Vec,text:string,ink:string)=>{
       const px=clamp(x(at),60,w-60),py=y(at)
       const positions=[[0,-39],[0,39],[75,0],[-75,0],[0,70],[0,-70]]
+      if(companyMap)positions.push([-75,43],[-75,-43],[75,43],[75,-43],[0,98],[0,-98])
       for(const [dx,dy] of positions){
         const xx=clamp(px+dx,60,w-60),yy=py+dy
         if(yy<15||yy>h-15 || pins.some(q=>Math.abs(q.x-xx)<68 && Math.abs(q.y-yy)<36) ||
@@ -552,7 +921,18 @@ export class Paths {
       }
     }
     const r=j.regalia
-    if(dest)caption(dest,pages[active].mark,colors[pages[active].kind])
+    if(this.record==='rival'&&!j.conquest?.rival?.siege?.active){
+      const marks=rematchMarks(g,f,project)
+      for(const mark of marks)pins.push(project(mark.point))
+      for(const mark of marks)caption(mark.point,mark.label,mark.color)
+    }
+    const fronts=this.record==='rival'?diversionMarks(g,f,project):[]
+    for(const mark of fronts)pins.push(project(mark.point))
+    for(const mark of fronts)caption(mark.point,mark.label,mark.color)
+    const pageInk=(i:number)=>pages[i].target?.startsWith('tide/')&&pages[i].kind==='front'?'#88e7d3':colors[pages[i].kind]
+    if(dest&&!fronts.some(m=>dist2(m.point,dest)<1))caption(dest,pages[active].mark,pageInk(active))
+    if(raid)caption(raid.point,raid.name,'#ffe08a')
+    if(chase&&chase.to<0&&v.teams[0].sightedAt!==undefined)caption(chase.path.at(-1)!,say('Rival camp','敌方主营'),colors.rival)
     const watch=j.posting?.watch
     if(watch&&visibility(f,0,watch)){
       const px=x(watch),py=y(watch),color=watch.ended===undefined?'#8cffe0':'#e7bc95'
@@ -578,28 +958,49 @@ export class Paths {
     if(e && !e.arrived)caption(e,say('Envoy','信使'),'#fff4ac')
     const entries=[...pages.entries()].sort(([a],[b])=>Number(a===active)-Number(b===active))
     for(const [i,{place:p,mark,kind}] of entries)if(p) {
-      const ink=colors[kind],px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
+      if(fronts.some(m=>dist2(m.point,p)<1))continue
+      const ink=pageInk(i),px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
+      const cart=carts.find(c=>convoyId(c)===pages[i].target)
       g.save()
       g.translate(px,py)
       if(i===active)targetCorners(g,0,0,24,24,f.partner?own:undefined)
       else if(dest)g.globalAlpha=.78
       g.fillStyle='#0a1428';g.strokeStyle=ink;g.lineWidth=2
-      g.beginPath();g.arc(0,0,21,0,Math.PI*2);g.fill();g.stroke()
-      g.scale(1.25,1.25);g.translate(-12,-12)
-      for(const {path,c} of this.ink[symbols[kind]]){g.fillStyle=c;g.fill(path)}
+      g.beginPath();g.arc(0,0,cart?16:21,0,Math.PI*2);g.fill();g.stroke()
+      g.scale(1.25,1.25)
+      const source=kind==='rival'&&j.conquest?.rival?.sources.find(s=>s.known&&rivalId(s)===pages[i].target)
+      if(cart)convoyPin(g,cart,()=>({x:0,y:0}))
+      else if(source)rivalBadge(g,source)
+      else{
+        g.translate(-12,-12)
+        for(const {path,c} of this.ink[symbols[kind]]){g.fillStyle=c;g.fill(path)}
+      }
       g.restore()
       if(i!==active)caption(p,mark,ink)
     }
-    const banner=j.standard
+    // On the partner page the live support routes already mark each
+    // company, which may be using the same colours as our own standards.
+    const banner=this.peerBook?undefined:j.standard
     const site=banner && (banner.fallen??f.armies[0][banner.captain])
     const onTrail=banner&&site&&this.list.some(t=>t.kind==='harvest'&&t.place&&dist2(t.place,site)<30**2)
-    if(banner && site && !onTrail && (!j.realms || visibility(f,0,site)===2)){
+    if(raid)raidMarks(g,raid,w,h)
+    else if(this.record==='legion'&&banner?.companies?.length){
+      for(const roll of banner.companies){
+        const p=roll.primary?site:roll.fallen??(roll.captain&&f.armies[0][roll.captain.slot])
+        if(!p||!roll.members.length||j.realms&&visibility(f,0,p)!==2)continue
+        const px=x(p),py=y(p),c=companyHue(roll.color)
+        g.fillStyle='#14223c';g.fillRect(px-2,py-22,5,22);g.fillRect(px,py-22,17,13)
+        g.fillStyle=c;g.fillRect(px,py-20,2,19);g.fillRect(px+2,py-20,13,9)
+        caption(p,roll.primary&&j.partnerStandard?say('Carried by co-ruler','队友护旗中'):roll.captain?.name??say('Fallen banner','遗落军旗'),c)
+      }
+    }
+    else if(banner && site && !onTrail&&(!j.realms||visibility(f,0,site)===2)&&!(this.record==='rival'&&j.conquest?.rival?.siege?.active)){
       const px=x(site),py=y(site)
       const other=j.partnerStandard||j.partnerCompany?.includes(banner.captain)
       const c=banner.fallen?'#ff9d7e':f.partner?playerColor(other?partnerSeat(f):localSeat(f)).base:'#ffdf75'
       g.fillStyle='#14223c';g.fillRect(px-2,py-27,5,26);g.fillRect(px,py-27,21,16)
       g.fillStyle=c;g.fillRect(px,py-25,2,23);g.fillRect(px+2,py-25,17,12)
-      caption(site,banner.fallen?say('Fallen banner','遗落军旗'):banner.name,c)
+      caption(site,j.partnerStandard?say('Carried by co-ruler','队友护旗中'):banner.fallen?say('Fallen banner','遗落军旗'):banner.name,c)
     }
     if (hero.lastDeath) deathPin(g, x(hero.lastDeath), y(hero.lastDeath), { x: x(hero), y: y(hero) })
     if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(hero),y:y(hero)})
@@ -649,12 +1050,21 @@ export class Paths {
         targetMark(g,at.x,at.y,targetSize(local)*z,f.tick,reduced)
     }
     if(!trail?.place)return
+    // Keep a chosen detour. The automatic enemy-camp arrow would point
+    // away from the very road the captain is asking us to defend.
+    if(trail.target==='conquest'&&!this.tracker.pinned&&(vigilObjective(f)||f.basin?.journey?.conquest?.rival?.trial))return
     const ink=colors[trail.kind]
     const cart=trail.kind==='escort' ? basin.journey?.wealth?.princes.merchants.find(m=>trail.target==='merchant/'+m.id) : undefined
     const cue=cart?.contract===undefined?undefined:escortCue(cart,basin.creatures)
     // Use the same interpolated position as the badge at the edge of view.
     const p=cue?.target??cart??trail.place
     const via=road(h,p,basin.freeze,basin.journey?.walking?.breaches), step=via[1]
+    // Once the wagon is in view its own pennant, escort count and
+    // capture ring take over from the off-screen arrow.
+    if(trail.target?.startsWith('rival/convoy/')&&step===p&&z>=.46&&visibility(f,0,p)===2){
+      const at=screen(p)
+      if(at.x>50&&at.x<innerWidth-50&&at.y>80*z&&at.y<innerHeight-85)return
+    }
     if(trail.kind==='escort'){
       if(!cart)return
       const q=screen(p),pt=screen(h)

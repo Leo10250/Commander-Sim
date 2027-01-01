@@ -212,10 +212,21 @@ test('Mara can win Sunfall, but it arrives only when her actual company comes ba
   assert.equal(sword.holder,'courier')
   assert.equal(sword.serial,bow.serial)
   assert.ok(!j.hoard.found.includes('sunfall'))
-  const slots=b.units(0).filter(u=>u.group===1).map(u=>u.slot)
+  const company=b.units(0).filter(u=>u.group===1)
+  const mara=company.find(u=>u.serial===sword.serial)!
+  assert.ok(mara)
+  const start=Math.sqrt(dist2(mara,h))
+  const slowest=Math.min(...company.map(u=>u.speed))
+  const deadline=Math.ceil((start/slowest+2)*60)
   const before=j.hoard.worn.weapon
-  sendFieldOrder(b,0,slots,{x:h.x,y:h.y,mission:'return',site:-1,post:-1})
+  sendFieldOrder(b,0,company.map(u=>u.slot),{x:h.x,y:h.y,mission:'return',site:-1,post:-1})
+  // A real recall moves the company at marching speed. The relic must
+  // still be in Mara's hands while she is outside the handoff radius.
   step(180)
+  assert.ok(dist2(mara,h)>121**2&&dist2(mara,h)<start**2)
+  assert.equal(sword.holder,'courier')
+  for(let i=180;i<deadline&&sword.holder==='courier';i++)step(1)
+  assert.ok(dist2(mara,h)<=121**2)
   assert.equal(sword.holder,'you')
   assert.ok(j.hoard.found.includes('sunfall'))
   assert.equal(j.hoard.worn.weapon,before)

@@ -23,6 +23,7 @@ function road(coop=false){
 test('Rites stay together among unrelated actions and preview their distinct, exact targets',()=>{
   const {u,h,frame}=road()
   u.crown.take(h)
+  assert.ok(u.rite(false,'throne'))
   const named=u.remember(h,'pike',{name:'Rowan'})
   const f=frame(), lone=fieldGroups(f,fieldActions(f).filter(isRite))
   assert.equal(lone.length,1)
@@ -60,6 +61,7 @@ test('Rites stay together among unrelated actions and preview their distinct, ex
 test('A stale rite cannot consume a replacement grave or turn an empty wall into a summon',()=>{
   const {u,h}=road()
   u.crown.take(h)
+  assert.ok(u.rite(false,'throne'))
   const old=u.remember(h,'pike')
   u.bury(old)
   const next=u.remember(h,'pike')
@@ -85,7 +87,7 @@ test('Bell choice, unlock source and next rank agree with the chosen branch',()=
     assert.equal(group.items.length,2)
     assert.match(group.items[0].detail!,/summoner|召唤师/)
     assert.match(group.items[1].context!,/unnamed|无名/)
-    assert.equal(u.rite(mercy,bell.id),true)
+    assert.equal(u.rite(mercy,bell.id,undefined,!mercy),true)
     const event=j.reports.find(r=>r.kind==='crown')
     assert.ok(event?.kind==='crown')
     assert.equal(event.origin,mercy?'free':'bound')
@@ -100,6 +102,7 @@ test('A shared kingdom only announces the unlock and first rite to their owner',
   g.asCaptain(1,()=>{
     const h=g.heroes[0]
     u.crown.take(h)
+    assert.ok(u.rite(false,'throne',undefined,undefined,true))
     const grave=u.remember(h,'archer')
     assert.ok(u.rite(true,'crown',[grave.id]))
     g.tick=u.crown.view.cooldown
@@ -109,7 +112,9 @@ test('A shared kingdom only announces the unlock and first rite to their owner',
     const feed=new RoadFeed(),f=frame(),records=f.basin!.journey!.reports!
     const first=feed.update(g.round,g.tick,records,false)
     assert.ok(first?.kind==='crown'&&first.origin==='king')
-    const next=feed.update(g.round,g.tick+361,records,false)
+    const choice=feed.update(g.round,g.tick+361,records,false)
+    assert.equal(choice?.kind,'immortal')
+    const next=feed.update(g.round,g.tick+722,records,false)
     assert.ok(next?.kind==='firstRite'&&next.mercy&&!next.assisted)
     assert.match(notice(f,next).extra!,/No undead|没有亡者/)
     assert.match(crownProgress(u.crown.view),/2\/5/)
@@ -121,6 +126,7 @@ test('A shared kingdom only announces the unlock and first rite to their owner',
 test('An automatic first raising names the ally action, and the empty wall spends no souls',()=>{
   const {u,j,h,frame,g}=road()
   u.crown.take(h)
+  assert.ok(u.rite(false,'throne'))
   u.crown.view.stage=4
   assert.ok(u.rite(false,'crown',[]))
   assert.ok(!j.reports.some(e=>e.kind==='firstRite'))
@@ -139,6 +145,7 @@ test('One recruit entry shows the Forgewing shortage and opens the town roster',
   Object.assign(h,{x:t.x,y:t.y})
   const q=j.guilds.open(t)!
   q.unit='ironwing'
+  j.guilds.view.observed=['ironwing']
   q.made=2
   delete j.nations.view.stores[t.id].stock.scrap
   const actions=fieldActions(frame())

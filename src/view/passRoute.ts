@@ -4,7 +4,9 @@ import type { PassBattle } from '../game/passBattle'
 import { passGoal } from '../game/passBattle'
 import { mountainCart } from '../game/mountainRoad'
 import { dist2, type Frame, type Vec } from '../game/model'
-import { localSeat, mountainSeat, playerColor } from './playerColors'
+import { localSeat, mountainSeat, partnerSeat, playerColor } from './playerColors'
+import { otherPin } from './mapPlayers'
+import { passMarkerVisible } from './passActor'
 import { say } from '../i18n'
 import { trailName } from './passDiscover'
 import { orderIcon, skadiMarkers } from './skadiArt'
@@ -269,10 +271,15 @@ export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,
     const visible=e?(u.pack?e.seen.lake:u.site==='gate'?intel:e.seen[u.site]):u.sortie||battle&&u.x>RIVER.x+RIVER.half
     if(visible||u.detached)point(u,hostile,large?3:1)
   }
-  if(e||!large||battle)for(const u of p.troops)if(u.hp)point(u,u.local?mint:ally,large?3:1)
+  const group=p.companion,other=playerColor(partnerSeat(f)),peer=group?.hero
+  const seen=peer?.hp&&passMarkerVisible(p,peer)?peer:undefined
+  if(e||!large||battle||group){
+    if(group)for(const u of group.troops)if(u.hp&&!u.below&&passMarkerVisible(p,u))point(u,other.base,large?3:1)
+    for(const u of p.troops)if(u.hp&&!u.below)point(u,u.local?mint:ally,large?3:1)
+  }
   const marks=peace?places.filter(k=>k!=='west'&&k!=='east'&&k!=='line'):e?places:sites
   if(large){
-    for(const v of [p.hero,marshal,machine,p.village?INFIRMARY:undefined,p.support,cart,...marks.filter(known).map(k=>location[k])])if(v)
+    for(const v of [p.hero,seen,marshal,machine,p.village?INFIRMARY:undefined,p.support,cart,...marks.filter(known).map(k=>location[k])])if(v)
       labels.push({x:v.x*z,y:v.y*z,half:17})
     for(const {at} of orders)labels.push({x:at.x*z,y:at.y*z,half:17})
   }
@@ -346,12 +353,13 @@ export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,
     }
     if(large){
       const entries:[string,string,boolean][]=[[ally,say('Your army','远征军'),false]]
+      if(group)entries.push([other.base,group.rival?say('Rival player','敌对玩家'):say('Partner','队友'),true])
       if(battle&&(!e||p.troops.some(u=>u.local)))entries.push([mint,say('Militia','民兵'),false])
       if(peace)entries.push([trade,say('Trade road','商路'),false])
       else entries.push([hostile,say('Enemy','敌军'),false])
       if(machine?.hp)entries.push([engine,machine.kind==='ram'?say('Ram','攻城锤'):say('Mortar','臼炮'),true])
       if(marshal)entries.push([skadi,say('Skadi','斯卡蒂'),true])
-      g.font='800 24px Barlow,sans-serif'
+      g.font='800 '+(entries.length>5?20:24)+'px Barlow,sans-serif'
       const size=entries.reduce((n,[,name])=>n+g.measureText(name).width+69,0)
       g.fillStyle=ink
       g.fillRect(w-size-16,h-71,size,52)
@@ -382,6 +390,7 @@ export function surveyPass(g:Brush,f:Frame,p:PassBattle,north:boolean,where:Vec,
     point(cart,ink,large?7:3)
     point(cart,gold,large?4:2)
   }
+  if(seen)otherPin(g,f,{x:seen.x*z,y:seen.y*z},{x:p.hero.x*z,y:p.hero.y*z},large?12:6)
   g.save()
   g.translate(Math.round(p.hero.x*z),Math.round(p.hero.y*z))
   g.rotate(p.hero.dir)

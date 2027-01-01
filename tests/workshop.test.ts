@@ -21,13 +21,15 @@ function field() {
   return { g, b, j, guilds, home, forge, advance, square, save }
 }
 
-test('First pledge opens every specialty with no construction or travel, and keeps the normal volunteer', () => {
+test('The first pledge opens a workshop and enlists its volunteer without teaching any new specialty', () => {
   const { b, j, guilds, home, advance, square } = field()
   advance(6)
   square(home)
   for(const m of b.wild.militia(home.wild))b.wild.damage(m,3000,0,true,true)
   j.win(home)
+  const known=[...guilds.observed()]
   assert.ok(j.found())
+  assert.deepEqual(guilds.observed(),known)
   advance(12)
   const q=guilds.house(home.id)!
   assert.ok(q.established&&q.known&&!j.opening!.project)
@@ -35,16 +37,21 @@ test('First pledge opens every specialty with no construction or travel, and kee
   assert.equal(q.made,0)
   assert.equal(j.followers,1)
   assert.equal('wagons' in guilds.view,false)
-  for(const role of Object.keys(arms) as Hybrid[]){
-    assert.deepEqual([q.unit,...trainingOptions(home,q)].sort(),Object.keys(arms).sort())
-    if(role!==q.unit)guilds.act(false,trainingTarget(q,role))
-    assert.equal(q.unit,role)
+  const current=q.unit
+  assert.ok(guilds.observed().length<12)
+  for(const role of trainingOptions(home,q)){
+    if(guilds.observed().includes(role))continue
+    guilds.act(false,trainingTarget(q,role))
+    assert.equal(q.unit,current)
+    const event=j.reports.at(-1)
+    assert.ok(event?.kind==='changed'&&event.hireIssue==='unseen')
   }
   assert.equal(q.made,0)
 })
 
 test('All twelve designs train real units and share exactly two free hires, then use local goods',()=>{
   const {g,b,j,guilds,forge}=field()
+  guilds.view.observed=Object.keys(arms) as Hybrid[]
   b.land.occupy(forge.site,0)
   forge.owner=0
   const q=guilds.open(forge)!,store=j.wealth.stores[forge.id]
@@ -66,6 +73,7 @@ test('All twelve designs train real units and share exactly two free hires, then
 
 test('Remote orders use only the selected town, even with a closer town and stale duplicate requests',()=>{
   const {g,b,j,guilds,home,forge,square}=field()
+  guilds.view.observed=['ironwing']
   b.wilderness[home.wild].owner=home.owner=0
   home.orcs=false
   b.land.occupy(forge.site,0)
@@ -151,6 +159,7 @@ test('A squad order invalidates an old hire preview. Only the confirmed workshop
   b.land.occupy(forge.site, 0)
   forge.owner = 0
   const q = guilds.receive(forge, 'spirit', 'Mara')
+  guilds.view.observed=['mercy']
   q.established = -100
   q.made = 2
   const supply = j.nations.view.stores[forge.id].stock
@@ -178,6 +187,7 @@ test('First piercing fire reports actual targets once and retains the original i
   b.land.occupy(forge.site, 0)
   forge.owner = 0
   const q = guilds.receive(forge, 'dragon', 'Suri')
+  guilds.view.observed=['ironwing']
   q.established = -100
   guilds.receive(forge, 'wolf', 'Edda')
   guilds.receive(forge, 'storm', 'Nora')

@@ -624,9 +624,11 @@ function badge(g:Brush,m:Machine,z:number,show:boolean,used:Box[],tick:number){
     g.restore()
     return
   }
-  rect(g,black,-width/2-1,-2,width+2,core?8:6)
-  rect(g,navy,-width/2,0,width,core?4:2)
-  rect(g,m.ally?mint:captive?gold:'#ff6748',-width/2,0,Math.max(1,width*m.hp/m.max),core?4:2)
+  if(core||m.hp<m.max){
+    rect(g,black,-width/2-1,-2,width+2,core?8:6)
+    rect(g,navy,-width/2,0,width,core?4:2)
+    rect(g,m.ally?mint:captive?gold:'#ff6748',-width/2,0,Math.max(1,Math.floor(width*m.hp/m.max)),core?4:2)
+  }
   g.restore()
 }
 export function harvestPaint(g:Brush,f:Frame,z:number,time:number,quiet:boolean){

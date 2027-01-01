@@ -1,3 +1,5 @@
+import { companyVictory } from './companies'
+import { holdsTown } from './captainFront'
 import type { Basin } from './basin'
 import type { FrontierTown } from './frontier'
 import { CAMPS, FIELD, clamp, dist2, type Vec } from './model'
@@ -16,6 +18,7 @@ export type Invasion={
   since:number
 }
 export type ConquestView={
+  rival?:import('./rivalEconomy').RivalView
   search?:Vec
   invasion?:InvasionReport
   fronts:Invasion[]
@@ -42,7 +45,7 @@ export class Conquest {
 
   constructor(private b:Basin){
     this.rival=new RivalCampaign(b)
-    for(const t of b.frontier!.towns)if(t.owner===0||b.survey[0].live(t))this.flags.set(t.id,this.flag(t))
+    for(const t of b.frontier!.towns)if(holdsTown(b,t)||b.survey[0].live(t))this.flags.set(t.id,this.flag(t))
     this.recon()
   }
   // The council knows the rival's market road. Only the arrival of eyes
@@ -56,7 +59,7 @@ export class Conquest {
       for(const q of patrols)if(q){
         const army=b.journey?.banners
         delete q.searching
-        if(army?.mode){army.resumeOrder(q);continue}
+        if(army?.standingOrders){army.finishOrder(q);continue}
         // Staged battle drills still hold at the sighting.
         q.x=q.center.x
         q.y=q.center.y
@@ -82,10 +85,11 @@ export class Conquest {
     }
     v.search=next
     if(next)for(const q of patrols)if(q)Object.assign(q,next)
-    if(!next&&b.journey?.banners?.mode)for(const q of patrols)if(q)b.journey.banners.resumeOrder(q)
+    if(!next&&b.journey?.banners?.standingOrders)for(const q of patrols)if(q)b.journey.banners.finishOrder(q)
   }
   private flag(t:FrontierTown):Flag {
-    return this.b.journey!.unliving.occupied(t)?'dead':t.orcs?'orc':t.owner===0?'ours':t.owner===1?'rival':'free'
+    return this.b.journey!.unliving.occupied(t)?'dead':t.orcs?'orc':holdsTown(this.b,t)?'ours':
+      t.owner===1||t.owner===0&&this.b.game.kingdoms==='war'?'rival':'free'
   }
   private get towns(){return this.b.frontier!.towns}
   private routesAt(t:FrontierTown){
@@ -101,7 +105,7 @@ export class Conquest {
   }
   private witness(t:FrontierTown) {
     const b=this.b,prev=this.flags.get(t.id),wasOurs=prev==='ours'
-    if(!wasOurs && t.owner!==0 && !b.survey[0].live(t))return
+    if(!wasOurs && !holdsTown(b,t) && !b.survey[0].live(t))return
     const flag=this.flag(t)
     if(flag==='ours')this.routesAt(t)
     if(prev===flag)return
@@ -114,14 +118,15 @@ export class Conquest {
     // A first glimpse of a foreign flag doesn't prove a conquest.
     if(prev===undefined || (flag==='free'&&!wasOurs))return
     if(flag==='dead' && b.journey!.reports.some(e=>e.kind==='moon' && e.state==='fallen' && e.town===t.id && e.at>=b.game.tick-6))return
+    if(flag==='ours')companyVictory(b,'capture',t.id,t)
     b.journey!.report({kind:'territory',town:t.id,flag,home:wasOurs||!!lost||flag==='ours',
       route:wasOurs?this.routes.get(t.id):undefined})
   }
 
-  advance(){
+  advance(driveRival=true,currentInvasion?:InvasionReport){
     const b=this.b,j=b.journey!,g=b.game,now=g.tick,seen=b.survey[0],f=b.frontier!
     const peace=j.peaceAt!==undefined
-    const invasion=this.view.invasion=peace?undefined:this.rival.advance()
+    const invasion=this.view.invasion=peace?undefined:driveRival?this.rival.advance():currentInvasion
     if(!peace)this.recon()
     for(const t of this.towns)this.witness(t)
     if(!peace&&b.teams[0].sightedAt!==undefined && seen.live(CAMPS[1])){
@@ -158,13 +163,17 @@ export class Conquest {
       const town=this.towns[pack.to]
       // Riders report the destination of an incoming band, never its
       // coordinates outside vision or an uncharted staging town.
-      if(town.owner===0 && pack.count)alarm(town.id,'orc',dist2(pack,town)<410**2,this.towns[pack.from])
+      if(holdsTown(b,town) && pack.count)alarm(town.id,'orc',dist2(pack,town)<410**2,this.towns[pack.from])
     }
     const raid=b.practice.empire?.report.raid
     const rivals=[g.heroes[1],...b.units(1)].filter(u=>u.hp&&seen.live(u))
-    for(const id of [homeCamp,...j.pledged]){
+    const column=j.pass?.vigil?.raid
+    const raiders=column&&b.teams[1].squads[column.group-1]?.ordered===column.ordered?column.group:undefined
+    for(const id of b.realms?j.pledged:[homeCamp,...j.pledged]){
       const t=this.towns[id],p=t??CAMPS[0]
-      const close=rivals.some(u=>dist2(u,p)<445**2)
+      // A column bound for the road can skirt several towns. Only report
+      // a second fight if it enters the town's actual danger radius.
+      const close=rivals.some(u=>dist2(u,p)<(t&&raiders&&'group' in u&&u.group===raiders?225:445)**2)
       const heading=raid && raid.count>0 && ['muster','march','battle'].includes(raid.stage) &&
         (id===homeCamp?raid.target===-1:t.site>=0&&raid.target===t.site)
       if(close||heading||(invading(invasion)&&invasion?.town===id))
@@ -177,10 +186,11 @@ export class Conquest {
     }
     for(const old of previous){
       const t=this.towns[old.town]
-      if(t && t.owner!==0 || current.some(a=>a.town===old.town&&a.foe===old.foe))continue
+      if(t && !holdsTown(b,t) || current.some(a=>a.town===old.town&&a.foe===old.foe))continue
       // A passing scout is not a battle. The Moon records its own result.
       if(old.engaged===undefined || old.foe==='dead' || now-old.since<120)continue
       const squad=b.teams[0].squads.findIndex(q=>q&&q.left&&station(t??CAMPS[0],q)&&dist2(q.center,t??CAMPS[0])<420**2)
+      companyVictory(b,'defense',old.town,t??CAMPS[0])
       j.report({kind:'front',state:'held',town:old.town,foe:old.foe,squad:squad>=0?squad+1:undefined},
         b.deeds?.defend(old.town,t??CAMPS[0]))
     }

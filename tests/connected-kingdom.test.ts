@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { advanceColumns } from '../src/game/armySupport'
 import { Battle } from '../src/game/battle'
 import { CampaignSave } from '../src/game/campaignSave'
 import { defaultPlan, type Scenario } from '../src/game/content'
@@ -68,4 +69,31 @@ test('Standing down cancels a real patrol and an incoming delivery immediately, 
   assert.ok(army.order({action:'call'}))
   assert.ok(!army.support!.columns.some(c=>c.medicine))
   assert.equal(army.support!.blocks[0].town,0)
+})
+
+test('a nearby straggler gets one extra second, without holding up the delivery indefinitely',()=>{
+  for(const near of [false,true]){
+    const {g,army}=connected()
+    run(g,250)
+    const b=g.basin!,hero=g.heroes[0],trip=army.supply!.trips.find(t=>t.view.town===1)!
+    const members=trip.members.map(m=>m.u),tail=members.at(-1)!
+    assert.ok(members.length>1)
+    for(const u of members)Object.assign(u,{x:hero.x,y:hero.y})
+    tail.x+=206+tail.speed*(near?.5:2)
+    army.refresh()
+    advanceColumns(b,army)
+    assert.equal(trip.first,g.tick)
+    const joined=()=>b.journey!.reports.filter(e=>e.kind==='reinforce'&&e.state==='joined'&&e.town===1)
+    // Hold the last rider in place to model a roadblock.
+    g.tick+=5*60
+    advanceColumns(b,army)
+    assert.equal(joined().length,near?0:1)
+    g.tick+=60
+    advanceColumns(b,army)
+    assert.equal(joined().length,1)
+    const receipt=joined()[0]
+    assert.ok(receipt.kind==='reinforce')
+    assert.equal(receipt.count,members.length-1)
+    assert.ok(!army.arrived(tail))
+  }
 })

@@ -364,7 +364,7 @@ export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     g.restore()
     if(z?.dive&&age<110)fireRun(g,f,w,z,age,t)
     else if(z&&age<97)breath(g,w,z,age,t)
-    if(w.hp<wingLife(w)||w.owner===1)hp(g,w.x,w.y*TILT-w.alt+8,w.hp/wingLife(w),w.owner===1)
+    if(w.hp<wingLife(w))hp(g,w.x,w.y*TILT-w.alt+8,w.hp/wingLife(w),w.owner===1)
     if(w.called!==undefined&&!quiet){
       const color=hue(w)
       for(let i=0;i<7;i++){

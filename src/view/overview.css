@@ -145,6 +145,18 @@
   background: #452531;
   border-color: #f7ae87;
 }
+#overview[data-storm='true'] .chart-head [data-atlas='hazard'] {
+  color: #c6f5ff;
+  background: #123f6c;
+  border-color: #70dbff;
+}
+#overview[data-storm='true'] [data-atlas='hazard'] kbd {
+  color: #f1fbff;
+  background: #1b6eae;
+}
+#overview[data-storm='true'] .chart-warning {
+  color: #95e4ff;
+}
 #overview [data-atlas='close'] {
   margin-left: auto;
 }

@@ -384,6 +384,46 @@ for(const mode of ['shared','peace','war'] as const)test(mode+' guests have indi
   assert.ok(!j.reports.some(e=>e.kind==='rescueTalent'))
 })
 
+for(const mode of ['shared','peace','war'] as const)test(mode+' · an outdated town priority never spends another captain’s supplies',()=>{
+  const {g,b,j,t,claim,stock,move,act,people}=fixture(mode)
+  if(mode==='shared')claim()
+  else assert.equal(t.owner,-1)
+  const store=j.wealth.stores[t.id]
+  store.stock={}
+  const locals=adults(t,[]),farmer=locals.find(r=>r.craft==='harvest'&&r.role==='local')!
+  const smith=locals.find(r=>r.craft==='forge'&&r.role==='local')!
+  stock()
+  assert.ok(act({action:'accept',person:farmer.id,offer:'harvest'}))
+  const person=smith.id
+  g.asCaptain(1,()=>{
+    move(t);stock()
+    assert.ok(act({action:'accept',person,offer:'forge'}))
+    assert.equal(people().family!.requests[0].offer,'forge')
+  })
+  assert.ok(act({action:'submit',person:farmer.id,offer:'harvest'}))
+  assert.equal(t.life!.backing,'harvest')
+  g.asCaptain(1,()=>{
+    const a=people().family!,q=a.requests[0],bag=j.opening!.estate!.pack
+    const n=bag[q.good]!,coins=j.wealth.crown.coins
+    assert.equal(act({action:'submit',person,offer:'forge'}),false)
+    assert.equal(act({action:'submit',person}),false)
+    assert.equal(guestOrder({type:'people',round:g.round,order:{action:'submit',person,offer:'invalid',serial:1}},g),false)
+    assert.equal(a.serial,1)
+    assert.equal(bag[q.good],n)
+    assert.equal(j.wealth.crown.coins,coins)
+    assert.equal(a.requests.length,1)
+    const trail=peopleTrail(unpackExpedition(pack(g)),'request/'+person)
+    assert.match(trail!.story!,/Plans changed|建设计划已变/)
+    assert.match(trail!.story!,/Stock only|仅补库存/)
+    assert.ok(act({action:'submit',person,offer:'stock'}))
+    assert.equal(bag[q.good],n-1)
+    assert.equal(j.wealth.crown.coins,coins+q.coins)
+    assert.equal(peopleOrder(b,{action:'submit',person,offer:'stock',serial:1}),false)
+  })
+  assert.equal(t.life!.backing,'harvest')
+  assert.deepEqual(t.life!.history.filter(e=>e.event==='supplied').map(e=>e.kind),['harvest',undefined])
+})
+
 test('A marriage ends competing courtship without blocking ordinary requests for that visitor',()=>{
   const {g,act,date,people,princess}=fixture('shared')
   const person=princess.id
@@ -402,6 +442,30 @@ test('A marriage ends competing courtship without blocking ordinary requests for
     assert.ok(act({action:'accept',person}))
     assert.ok(act({action:'submit',person}))
   })
+})
+
+test('A genuine supply blockage accepts a crew delivery, never a kill or a different cargo',()=>{
+  const {g,j,t,people,act,stock,claim,clock}=fixture('shared')
+  claim()
+  const person=adults(t,[])[0].id
+  const estate=stock()
+  assert.ok(act({action:'visit',person}))
+  people().family!.bonds[person].done=2
+  estate.crews=[{town:t.id,captain:0,from:{x:t.x,y:t.y},to:{x:500,y:400},source:'field',
+    id:2,price:0,start:0,done:90,good:'steel',full:true,loaded:true}]
+  assert.equal(act({action:'accept',person,route:'hunt'}),false)
+  assert.ok(act({action:'accept',person,route:'crew/steel'}))
+  const q=people().family!.requests[0]
+  assert.equal(q.count,1)
+  g.heroes[0].kills+=5
+  j.report({kind:'supplyCrew',town:t.id,good:'steel',phase:'loaded',paid:0})
+  j.report({kind:'supplyCrew',town:t.id,good:'timber',phase:'delivered',paid:0})
+  assert.equal(act({action:'submit',person}),false)
+  g.asCaptain(1,()=>j.report({kind:'supplyCrew',town:t.id,good:'steel',phase:'delivered',paid:0}))
+  clock(1)
+  assert.equal(q.arrived,true)
+  assert.equal(q.notified,true)
+  assert.ok(act({action:'submit',person}))
 })
 
 test('A short town requests a real missing material and keeps a fixed order while caravans move',()=>{

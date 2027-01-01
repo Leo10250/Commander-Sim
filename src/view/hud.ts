@@ -94,9 +94,13 @@ export class Hud {
   // Read the layout only after a panel or the viewport changes size.
   // The canvas and all fixed HUD panels share CSS pixel coordinates.
   watchPanels() {
-    const panels = this.root.querySelectorAll<HTMLElement>(
-      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage',
-    )
+    const panels = Array.from(this.root.querySelectorAll<HTMLElement>(
+      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage, '+
+      '#command-key, #realm-key, #paths-key, #lineage-toggle, #build-launch, #town-key, '+
+      '#road-goal, #road-use, #road-receipt, #road-log, #road-vigil, #offensive-lines',
+    ))
+    const toast=this.root.parentElement?.querySelector<HTMLElement>('#toast')
+    if(toast)panels.push(toast)
     // The campaign is mounted after the basic HUD. Measure live rows only
     // on resize so wrapping text and changing the army cannot cover a tap.
     const rows = this.root.querySelectorAll<HTMLElement>('#road-use, #road-goal, .orders')

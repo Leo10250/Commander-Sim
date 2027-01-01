@@ -87,6 +87,28 @@ test('A stale officer cannot spend goods. The named party travels, fights and re
   assert.equal(saved.raid?.contact,210)
 })
 
+test('A wagon waits for a marching squad, then departs if the route stays blocked',()=>{
+  const {b,f,mara,step}=world()
+  assert.ok(f.request(0,1,'steel',b,mara))
+  const cart=f.wagons.find(w=>w.requested)!
+  const c=cart.convoy!,q=b.teams[0].squads[0]!
+  Object.assign(q.center,{x:cart.x,y:cart.y})
+  step()
+  assert.equal(c.wait,undefined)
+  assert.ok(!c.paused)
+  q.center.x-=140
+  step()
+  assert.ok(c.paused)
+  q.center.x+=80
+  step()
+  assert.ok(!c.paused)
+  q.center.x-=180
+  for(let i=0;i<60;i++)step()
+  assert.ok(c.paused)
+  step()
+  assert.ok(!c.paused,'an unreachable escort must not freeze the trade route')
+})
+
 test('The rider has to reach the wagon and hold off real raiders. Victory prevents another sortie',()=>{
   const {b,g,f,attack,step}=world()
   assert.ok(f.request(0,1,'steel',b,'ride'))

@@ -341,7 +341,7 @@ export class Sorties {
 
   fight(k:Kin,u:Body,t:FrontierTown){
     const m='formation' in u
-    const squad=m&&u.group?(this.b.realms?.teamFor(u) ?? this.b.teams[u.side]).squads[u.group-1]:undefined
+    const squad=m&&u.group?this.b.squadsFor(u)[u.group-1]:undefined
     const hero=m?this.b.game.armyLeader(u.side,u):undefined
     const returning=squad?.mission==='return'||squad?.scout||
       (m&&!squad&&!u.guard&&hero?.order==='follow'&&dist2(u,hero)>395**2)

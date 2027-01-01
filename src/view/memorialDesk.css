@@ -1,0 +1,49 @@
+#app #hud.adventuring #field-orders #road-receipt.tribute {
+  top:auto;bottom:calc(var(--gap) + clamp(124px,17vh,178px));--accent:#ffde98;--shade:#493344
+}
+#field-orders #road-modal .memory-stone {
+  width:min(94vw,790px);padding:20px 24px;gap:14px;max-height:94vh;
+  background:radial-gradient(ellipse at 12% 38%,#423044,transparent 47%),linear-gradient(115deg,#182539,#101c30);
+  border-color:#deb675;box-shadow:inset 0 0 0 3px #131728,0 14px 46px #050a22ae
+}
+#road-modal .memory-stone header {padding-bottom:12px;border-bottom:1px solid #8a795e}
+#road-modal .memory-stone header small {color:#bcd7df;font-weight:750}
+#road-modal .memory-main {display:grid;grid-template-columns:38fr 62fr;gap:20px;align-items:start}
+#road-modal .memory-witness {color:#efcd95}
+#road-modal .memory-witness strong {font-size:1.08em;color:#ffdc97}
+#road-modal .memory-witness p {font-size:.98em;line-height:1.4;font-weight:600;margin-top:5px}
+#road-modal .memory-witness .memory-note {border-top:1px solid #ffffff30;padding-top:10px;color:#c1e6ea;margin-bottom:0}
+#road-modal .memory-stone img.memory-portrait {display:block;height:clamp(94px,18vh,166px);width:100%;margin-bottom:8px}
+#road-modal .memory-tablet {background:#101a2de6;padding:12px 14px;border:1px solid #576681;border-top:3px solid var(--silk)}
+#road-modal .memory-tablet h3 {font-size:1.17em;font-weight:900;color:var(--silk);margin:0}
+#road-modal .memory-count {font-size:.94em;font-weight:700;color:#cbddef;margin:4px 0 10px}
+#road-modal .memory-names {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:48vh;overflow:auto;scrollbar-color:#ae9463 #182a43}
+#field-orders #road-modal .memory-names button {
+  display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:7px;
+  font-size:1em;padding:4px 6px;background:#1b2b40;color:#e1e9fb;border:1px solid transparent;line-height:1.16
+}
+#field-orders #road-modal .memory-names button:is(:hover,:focus-visible,[aria-pressed=true]) {background:#334459;border-color:#ffd68b;color:#ffe098}
+#field-orders #road-modal .memory-names img {width:2.3em;height:2.3em;flex:none}
+#field-orders #road-modal .memory-names small {display:block;color:#b7cbe2;font-size:.83em;white-space:normal}
+#road-modal .memory-flowers {color:#ffe098;font-weight:750;margin-top:9px}
+#road-modal .memory-pages {display:flex;gap:6px;align-items:center}
+#road-modal .memory-pages button {padding:.25em .6em}
+#road-modal .memory-tablet,#road-modal .memory-witness,#road-modal .memory-names button span {min-width:0;overflow-wrap:anywhere}
+#road-modal .memory-stone footer {flex-wrap:wrap}
+#road-modal .memory-stone footer>span {flex:1 1 120px}
+#road-modal .memory-stone footer [data-road=confirm] {margin-left:auto}
+@media(pointer:coarse) {
+  #field-orders #road-modal .memory-stone button {min-width:44px;min-height:44px}
+}
+@media (max-width:740px),(max-height:650px) {
+  #field-orders #road-modal .memory-stone {padding:10px 13px;gap:8px;font-size:13px}
+  #road-modal .memory-main {gap:10px}
+}
+@media (max-width:560px) {
+  #road-modal .memory-main {grid-template-columns:1fr}
+  #road-modal .memory-stone img.memory-portrait {float:left;width:90px;margin-right:8px}
+  #road-modal .memory-tablet {padding:9px}
+  #field-orders #road-modal .memory-names img {width:1.8em;height:1.8em}
+  #road-modal .memory-stone footer>span {display:none}
+  #road-modal .memory-names {max-height:40dvh}
+}

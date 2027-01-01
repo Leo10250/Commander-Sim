@@ -1,11 +1,13 @@
 import { validQueueOrder } from './buildQueue'
 import type { Battle } from './battle'
 import type { Control } from './runner'
-import { MISSIONS } from './content'
+import { KINDS, MISSIONS } from './content'
+import { trails } from './passExplore'
 import { FIELD, ORDERS, type Vec } from './model'
 import { GROWTH_SLOTS } from './muster'
 import { goods } from './wealth'
 import { farmTasks, materials, specs, wares } from './estateRules'
+import { validLoad } from './supplyCrews'
 import { original } from './landscape'
 import { projectKinds } from './townWorks'
 import { slots } from './treasures'
@@ -38,18 +40,35 @@ function fieldOrder(order: Extract<Control, {type:'field'}>['order'], game: Batt
     if ('leap' in order || 'banners' in order) return false
     // A dispatch copies its destination into the live squad. Only admit map fields.
     const g = order.goal
+    const town=(id:number)=>index(id,b.frontier!.towns.length)
+    const home=(id:number)=>town(id)||id===-1&&!b.realms
     return point(g) && MISSIONS.includes(g.mission) &&
-      Object.keys(g).every(k => ['x','y','site','post','mission','searching','defendTown'].includes(k)) &&
+      Object.keys(g).every(k => ['x','y','site','post','mission','searching','defendTown','reliefTown','reclaimTown'].includes(k)) &&
       (g.searching === undefined || g.searching === true) &&
-      (g.defendTown === undefined || index(g.defendTown, b.frontier!.towns.length)) &&
+      (g.defendTown === undefined || home(g.defendTown)&&(!g.searching&&g.mission==='guard')) &&
+      (g.reliefTown === undefined || home(g.reliefTown)&&!g.searching&&g.mission==='guard'&&
+        (g.defendTown===undefined||g.defendTown===g.reliefTown)) &&
+      (g.reclaimTown === undefined || town(g.reclaimTown)&&!g.searching&&g.defendTown===undefined&&g.reliefTown===undefined) &&
       (g.site === -1 || index(g.site, b.sites.length)) && (g.post === -1 || index(g.post, b.buildings.length))
   }
   if ('banners' in order) {
     const o = order.banners
     if (!o || typeof o !== 'object') return false
     if ('town' in o && o.town !== undefined && o.town !== -1 && !index(o.town,b.frontier!.towns.length)) return false
+    const validTown=(t:number)=>index(t,b.frontier!.towns.length)
     switch (o.action) {
       case 'call': case 'home': case 'all': return true
+      case 'reinforce':return validTown(o.town)&&typeof o.enabled==='boolean'
+      case 'patrol': case 'recallRelief':return validTown(o.town)
+      case 'tide':return (validTown(o.town)||o.town===-1&&!o.regroup)&&(o.regroup===undefined||typeof o.regroup==='boolean')
+      case 'stance':return validTown(o.town)&&['hold','protect','initiative'].includes(o.order)
+      case 'raid':return Number.isSafeInteger(o.wagon)&&o.wagon>=0&&typeof o.standing==='boolean'&&
+        (o.bend===undefined||o.bend==='crossing'||o.bend==='downstream')
+      case 'recallRaid': case 'recallSiege':return true
+      case 'recallGuard':return Number.isSafeInteger(o.at)&&o.at>=0&&o.at<=game.tick
+      case 'siege':return validTown(o.town)&&typeof o.wait==='boolean'
+      case 'offensive':return validTown(o.main)&&validTown(o.flank)&&o.main!==o.flank&&
+        ['screen','reinforce','cancel'].includes(o.plan)
       case 'rally': return point(o.point)
       case 'garrison': return index(o.town,b.frontier!.towns.length) &&
         (o.count==='auto'||o.count==='more'||o.count==='less'||index(o.count,GROWTH_SLOTS+1))
@@ -73,11 +92,28 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
     case 'people': return validPeopleOrder(m.order,b.frontier!.towns.length)
     case 'pass': {
       const o=m.order
-      if(typeof o==='string')return ['defend','toGate','toForge','trade','runa','ivar'].includes(o)
+      if(typeof o==='string')return [
+        'prepare','visit','market','runa','ivar','trade','cancel','field','friends','all','ram','mortar','assault',
+        'withdraw','news','route','resume','return','finish','command','descent','ascend','meet','accept','notes',
+        'guide','supplyRoad','medicine','request','north','road','tova','sally','council','delegate','lead','stay',
+      ].includes(o)
       if(!o||typeof o!=='object'||Array.isArray(o))return false
       if('forge' in o)return Object.keys(o).length===1&&town(o.forge)
+      if('captain' in o)return Object.keys(o).length===1&&Number.isInteger(o.captain)&&
+        (o.captain>=-1&&o.captain<GROWTH_SLOTS||index(o.captain-1000,24))
+      if('watch' in o)return Object.keys(o).length===1&&['intercept','defend'].includes(o.watch)
+      if('letter' in o)return Object.keys(o).length===1&&Number.isSafeInteger(o.letter)&&o.letter>=0
+      if('track' in o)return Object.keys(o).length===1&&trails.includes(o.track)
+      if('order' in o)return Object.keys(o).every(k=>k==='order'||k==='kind')&&
+        ORDERS.includes(o.order)&&(o.kind===undefined||KINDS.includes(o.kind))
       return 'shipment' in o&&Object.keys(o).length===2&&
         ['trade','runa','ivar'].includes(o.shipment)&&protection(o.protection)
+    }
+    case 'mountainInput': {
+      const c=m.cmd
+      return !!c&&typeof c==='object'&&!Array.isArray(c)&&[c.dx,c.dy].every(n=>Number.isFinite(n)&&Math.abs(n)<=1)&&
+        (c.aim===null||Number.isFinite(c.aim))&&index(c.held,64)&&index(c.press,64)&&typeof c.auto==='boolean'&&
+        (c.order===undefined||ORDERS.includes(c.order))&&(c.interact===undefined||typeof c.interact==='boolean')
     }
     case 'highway': {
       const o=m.order
@@ -104,7 +140,8 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
           o.good!==o.cargo&&materials.some(g=>g===o.good)&&o.price===1
       }
       if(o.action==='dispatch'){
-        if(Object.keys(o).length!==7||!wares.includes(o.good)||!Number.isSafeInteger(o.price))return false
+        if(Object.keys(o).length!==(o.load===undefined?7:8)||!wares.includes(o.good)||!Number.isSafeInteger(o.price)||
+          o.load!==undefined&&(!materials.some(g=>g===o.good)||!validLoad(o.load)))return false
         if(o.source==='market')return town(o.id)&&o.id!==o.town&&o.price>0&&o.price<=3
         if(o.price!==0)return false
         if(o.source==='field')return index(o.id,j.nations.riches.view.fields.length)
@@ -117,6 +154,7 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
       return o.action==='place'||o.action==='deposit'
     }
     case 'field': return fieldOrder(m.order,game)
+    case 'vote':return !b.realms&&Number.isSafeInteger(m.id)&&m.id>0&&typeof m.accept==='boolean'
     case 'pledge': return town(m.town) && Number.isInteger(m.banner) &&
       (m.flag===undefined||m.banner>=0&&validFlag(m.flag))
     case 'commission':
@@ -143,8 +181,8 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
     case 'decree': return town(m.town) && ['guard','charter','embargo','sponsor','wonder'].includes(m.decree)
     case 'guilds': return m.lead===false && typeof m.target==='string' && m.target.length<=100 &&
       /^guilds:(?:train|recruit):[0-9]+:/.test(m.target) && town(Number(m.target.split(':',3)[2]))
-    case 'rite': return typeof m.mercy === 'boolean' &&
-      (m.expect === undefined || m.expect === 'crown' || Number.isSafeInteger(m.expect)) &&
+    case 'rite': return typeof m.mercy === 'boolean' && (m.convert===undefined||typeof m.convert==='boolean') &&
+      (m.expect === undefined || m.expect === 'crown' || m.expect==='throne'|| Number.isSafeInteger(m.expect)) &&
       (m.graves===undefined || Array.isArray(m.graves)&&m.graves.length<=16&&m.graves.every(Number.isSafeInteger))
     case 'citadel': return m.alt === true ? m.expect === 'patrol' || m.expect === 'recall' :
       m.alt === false && (m.expect === 'board' || m.expect === 'leave')

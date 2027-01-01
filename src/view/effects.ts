@@ -35,6 +35,8 @@ import { wardBadge } from './wardTell'
 import { healingBadge, healingHere, protectedHere, rallyBurst } from './supportArt'
 import { oathBadge } from './oathBadge'
 import { fieldDetails, hostileWarnings, markHeight } from './basinFX'
+import { siegeHealth } from './siegeTargets'
+import { visibility } from '../game/vision'
 import { enemyHealth } from './enemyHealth'
 import { ReleaseLayer } from './releaseArt'
 import { bashFootprint, readyMarks } from './masteryArt'
@@ -280,6 +282,7 @@ export class Effects {
     enemyFeet?: readonly Vec[],
     motions?: ReadonlyMap<number,WarMotion>,
     backdrop?:()=>void,
+    original=false,
   ) {
     const g = this.g
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -289,6 +292,10 @@ export class Effects {
     const trial=f.basin?.onslaught
     const guided=trial&&trial.mode!=='full'
     const focus=trial?.focus||trial?.mode==='simple'
+    // Long pikes and volleys belong below hostile warnings and the
+    // commander's silhouette, even when the whole army braces at once.
+    if(!original&&!guided&&!inset && f.basin?.journey?.stands?.length)
+      formationFX(g,f,p=>({x:ox+p.x*scale,y:oy+p.y*scale*TILT}),scale,reduced)
     if(guided){
       // Formation art normally goes above the combat layer. A thorn wall
       // or a bow volley must never cover the hero or the dodge clock here.
@@ -361,6 +368,9 @@ export class Effects {
           g.stroke()
           g.setLineDash([])
           // The flag stays planted in world space until the next order.
+          // Its pole otherwise runs through the hero's face on Hold.
+          const player = heroes[me]
+          if (!original && player.hp) g.globalAlpha *= clamp(dist2(player,post)/52**2,.15,1)
           g.beginPath()
           g.ellipse(0, 0, 12, 6, 0, 0, tau)
           g.fillStyle = '#152238bd'
@@ -385,8 +395,8 @@ export class Effects {
           g.restore()
         }
       }
+    const field=fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset,heroes,masks,enemyFeet,motions,original})
     if (f.basin) {
-      fieldDetails(g, f, me, scale, now, reduced, locate, {ox,oy,w,h,sidebar,inset,heroes,masks,enemyFeet,motions})
       const actor = heroes[me]
       // Auto can retain an aim point at the victim's pre-push position.
       const spent = actor.guide && actor.slot === -1 && f.releases.some(
@@ -439,8 +449,8 @@ export class Effects {
       // Leave the sprite readable even when it stands in two danger areas.
       g.globalCompositeOperation = 'destination-out'
       g.beginPath()
-      const spotlight=guided&&side===me
-      g.ellipse(0, -10, spotlight?17:10, spotlight?20:13, 0, 0, tau)
+      const spotlight=side===me && (original ? guided : !!f.size)
+      g.ellipse(0, spotlight&&!original?-15:-10, spotlight?17:10, spotlight?20:13, 0, 0, tau)
       g.fillStyle = spotlight?'#000':'#000c'
       g.fill()
       g.globalCompositeOperation = 'source-over'
@@ -513,9 +523,13 @@ export class Effects {
         }
       }
     }
+    // Give dodge prompts first choice. Hit points can move above the
+    // warning, but the commander's escape timing should never jump.
+    if(field?.defenses.length)siegeHealth(g,field.defenses,scale,{ox,oy,w,h,masks},field.nearby)
     if (f.size)
       for (const s of SIDES) {
         if (!hasCamp(f.basin, s)) continue
+        if(s!==me && (field?.siege || (f.basin?.journey && visibility(f,me,CAMPS[s])!==2)))continue
         const x = ox + CAMPS[s].x * scale,
           y = oy + (CAMPS[s].y * TILT - [125,147,156,185][f.basin?.teams[s].era??0]) * scale
         g.fillStyle = ink

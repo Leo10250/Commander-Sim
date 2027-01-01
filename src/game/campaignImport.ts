@@ -56,18 +56,20 @@ function fields(record: object, names: string[]) {
 
 export function checkBackupClient({intel, feed, journal}: ClientMemory) {
   fields(intel, ['sites', 'wild', 'posts', 'towns', 'lastSeed', 'round'])
-  fields(feed, ['entries', 'pending', 'round', 'tick', 'remaining', 'last', 'interrupted', 'trips', 'routine', 'teachers'])
+  fields(feed, ['entries', 'pending', 'side', 'sideUntil', 'round', 'tick', 'remaining', 'last', 'interrupted', 'trips', 'routine', 'teachers'])
   for (const [key, value] of Object.entries(intel)) {
     if (!['lastSeed', 'round'].includes(key) && !Array.isArray(value)) invalid()
   }
   for (const [key, value] of Object.entries(feed)) {
     if (key === 'trips' && !(value instanceof Set)) invalid()
-    if (['entries', 'pending'].includes(key) &&
+    if (key === 'sideUntil' && !Number.isFinite(value)) invalid()
+    if (['entries', 'pending', 'side'].includes(key) &&
         (!Array.isArray(value) || value.some(entry => typeof entry?.kind !== 'string'))) invalid()
   }
   if (journal !== undefined) {
     fields(journal, ['tracker', 'read', 'readAt', 'readRumor', 'readShrines', 'readWorkshops', 'bannerAt'])
-    fields(journal.tracker, ['home', 'defense', 'returnTo', 'contract', 'lastReport', 'pin', 'recover'])
+    fields(journal.tracker, ['home', 'defense', 'returnTo', 'contract', 'lastReport', 'raidShown', 'lastOffensive',
+      'memorialShown', 'pin', 'recover'])
     const pin = Reflect.get(journal.tracker, 'pin')
     if (pin?.target !== undefined && typeof pin.target !== 'string') invalid()
   }

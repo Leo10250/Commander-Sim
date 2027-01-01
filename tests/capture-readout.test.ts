@@ -12,7 +12,8 @@ import type { Kingdoms, Side, Vec } from '../src/game/model'
 import { FieldIntel } from '../src/game/vision'
 import { CLAIM_RADIUS } from '../src/game/wilderness'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
-import { captureReadout } from '../src/view/capture'
+import { captureInteraction, captureReadout } from '../src/view/capture'
+import { interactionHint } from '../src/view/actionFeedback'
 
 function world(kingdoms?:Kingdoms){
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,
@@ -62,6 +63,7 @@ test('a founded kingdom needs ground soldiers at a site, not the commander or fl
   pulse()
   assert.equal(read(1)!.radius,SITE_RADIUS)
   assert.match(read(1)!.note,/Ground 0\/1.*Bring 1 more/)
+  assert.match(interactionHint(frameOf(game),0),/Automatic capture.*Ground 0\/1.*Bring 1 more/)
   move(soldier,t)
   pulse()
   assert.match(read(1)!.note,/Ground 1\/1.*Hold/)
@@ -69,6 +71,28 @@ test('a founded kingdom needs ground soldiers at a site, not the commander or fl
   move(game.heroes[1],t)
   pulse()
   assert.match(read(1)!.note,/Drive off ×1/)
+  assert.match(captureInteraction(frameOf(game))!,/Drive off ×1/)
+})
+
+const frameOf=(game:Battle)=>unpackSolo(pack(game))
+
+test('F distinguishes blocked transfers, a clear flag and an allied town for each ruler',()=>{
+  for(const mode of ['peace','war'] as const){
+    const {game,j,towns,move,frame}=world(mode)
+    const t=towns[1]
+    move(game.captain(0),t)
+    assert.ok(j.found(-1))
+    move(game.captain(1),t)
+    assert.match(interactionHint(frame(1),0),mode==='peace'?/Cannot capture/:/Drive defenders away ×2/)
+    move(game.captain(0),t,400)
+    if(mode==='war'){
+      // The free volunteer stays behind when the ruler rides away.
+      assert.match(interactionHint(frame(1),0),/Drive defenders away ×1/)
+      move(game.basin!.units(0).find(u=>u.hp&&u.captain===0&&Math.hypot(u.x-t.x,u.y-t.y)<100)!,t,410)
+      assert.equal(captureInteraction(frame(1)),undefined)
+      assert.ok(game.asCaptain(1,()=>j.found(-1)))
+    }else assert.match(interactionHint(frame(1),0),/Cannot capture/)
+  }
 })
 
 test('two realms must claim neutral towns by hand, with peace and war changing transfers',()=>{

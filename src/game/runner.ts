@@ -2,18 +2,20 @@ import { queueOrder, type QueueOrder } from './buildQueue'
 import type { Decision, Packet } from './delivery'
 import { attemptFieldAction, explainOrder, type ActionIssue } from './actionFeedback'
 import { peopleOrder } from './people'
+import { answerDecision, requestConversion, requestPledge } from './sharedDecision'
 import { isRequestOrder } from './peopleRules'
 import { startRaid } from './highway'
 import { settleDispute } from './reprisals'
 import { estateOrder } from './estates'
 import { Battle } from './battle'
 import { learn, type Learn } from './talents'
+import { remember } from './memorial'
 import { passOrder, type PassOrder } from './mountainPass'
 import { guestOrder } from './adventureOrders'
 import { GuestCadence } from './frame-window'
 import { deployTrial, type Trial } from './warTrial'
 import { startsTown } from './worldTrial'
-import { CampaignSave, canSave, DamagedCampaign, type ClientMemory } from './campaignSave'
+import { CampaignSave, canSave, DamagedCampaign, type ClientMemory, type SaveScope } from './campaignSave'
 import { choosePattern, type PracticeAction } from './gauntlet'
 import type { Scenario, WorksOrder } from './content'
 import { sendFieldOrder, type FieldGoal } from './fieldCommand'
@@ -30,10 +32,11 @@ export type Control =
   | {type:'highway';round:number;order:import('./highwayRules').HighwayOrder}
   | import('./weaponChoice').WeaponDecision
   | {type:'estate';round:number;order:import('./estateRules').EstateOrder}
+  | {type:'remember';round:number;id:string;serial:number}
   | {type:'pass';round:number;order:PassOrder}
   | {type:'mountainInput';round:number;cmd:import('./model').Input}
-  | { type:'saveCampaign'; round:number; requestId:number; client:ClientMemory }
-  | { type:'loadCampaign'; data:ArrayBuffer; preview?:true }
+  | { type:'saveCampaign'; round:number; requestId:number; client:ClientMemory; scope?:SaveScope }
+  | { type:'loadCampaign'; data:ArrayBuffer; preview?:true; scope?:SaveScope }
   | { type: 'adventure'; round: number; action: unknown }
   | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial }
   | ({ type: 'input'; side: Side } & Packet)
@@ -54,9 +57,10 @@ export type Control =
   | { type:'commission'; round:number; town:number; kind:import('./opening').ProjectKind; cost?:import('./wealth').Good; site:import('./model').Vec }
   | { type:'shipment'; round:number; town:number; from:number; cargo:import('./wealth').Good; protection?:import('./convoy').Protection }
   | { type: 'pledge'; round:number; town:number; banner:number; flag?:import('./flagDesign').FlagDesign }
+  | { type: 'vote'; round:number; id:number; accept:boolean }
   | { type: 'escort'; round:number; merchant:number; town:number; cargo:import('./wealth').Good }
   | { type:'decree'; round:number; decree:import('./charters').Decree; town:number }
-  | { type:'rite'; round:number; mercy:boolean; expect?:number|'crown'; graves?:number[] }
+  | { type:'rite'; round:number; mercy:boolean; expect?:number|'crown'|'throne'; graves?:number[];convert?:boolean }
   | { type:'citadel'; round:number; alt:boolean; expect?:import('./walkingRealm').CitadelOrder }
   | { type:'guilds'; round:number; lead:boolean; target?:string }
   | { type:'gods'; round:number; intent?:string }
@@ -76,11 +80,11 @@ export type LoadReply={type:'loaded';round:number;tick:number;scenario:Scenario;
 
 let campaignSave:CampaignSave|undefined
 
-async function saveCampaign({round,requestId,client}:Extract<Control,{type:'saveCampaign'}>){
+async function saveCampaign({round,requestId,client,scope}:Extract<Control,{type:'saveCampaign'}>){
   const tick=battle?.tick??0
   try{
     if(!campaignSave||!battle||battle.round!==round)throw new Error('No active kingdom')
-    const writing=campaignSave.write(client)
+    const writing=campaignSave.write(client,scope)
     // Do not charge the player simulation time spent taking the snapshot.
     prev=performance.now()
     const data=await writing
@@ -93,13 +97,18 @@ async function saveCampaign({round,requestId,client}:Extract<Control,{type:'save
 
 // Always import in a fresh worker. A failed load cannot mutate the running
 // game or leave terrain or controller state in the recovery attempt.
-async function loadCampaign(data:ArrayBuffer,preview=false){
+async function loadCampaign({data,preview,scope}:Extract<Control,{type:'loadCampaign'}>){
   try{
-    const {save,client}=await CampaignSave.read(data,preview)
+    const {save,client}=await CampaignSave.read(data,preview,scope)
     battle=save.battle
     paused=solo=true
     campaignSave=save
-    battle.clearHeld(0)
+    if(battle.partner){
+      // A new room has new clients. Never replay pending key presses,
+      // construction requests or held movement from either old connection.
+      battle.release(0)
+      battle.releasePartner()
+    }else battle.clearHeld(0)
     const {round,tick}=battle
     // Imports must also produce a real playable frame. Do all of this in
     // the disposable worker, without touching the active map or local save.
@@ -150,6 +159,7 @@ function send(force = true) {
     const remote = game.withPartner(() => {
       const guest = view ? {
         ...view, heroes:game.heroes, partner:game.partner, ack:game.seats[0].ack, basin:game.basin!.snapshot(),
+        friendlyLives:game.kingdoms?game.friendlyLives():view.friendlyLives,
       } : game.summary()
       if (guestEffects.length) guest.fx = guestEffects.concat(guest.fx).slice(-96)
       if (guestContacts.length) guest.contacts = guestContacts.concat(guest.contacts ?? [])
@@ -185,8 +195,10 @@ self.onmessage = ({ data }: MessageEvent<Control>) => {
   // A background browser can throttle the host's interval to 1 Hz. The
   // guest's existing movement heartbeat also wakes the same monotonic clock.
   // Only elapsed host time can advance the game, never the number of packets.
-  if (battle?.partner && data.type === 'input' && data.side === 1) advanceClock()
-  if (battle?.partner && data.type !== 'start' && data.type !== 'adventure')
+  if (battle?.partner && (data.type === 'input' && data.side === 1 ||
+      data.type==='adventure'&&(data.action as {type?:string}|null)?.type==='mountainInput'))advanceClock()
+  // A checkpoint must not capture the temporary actor used for player orders.
+  if (battle?.partner && data.type !== 'start' && data.type !== 'adventure' && data.type !== 'saveCampaign')
     battle.acting(() => handle(data))
   else handle(data)
 }
@@ -198,7 +210,8 @@ function handle(msg: Control, guest = false) {
       if (!game?.partner || paused || game.outcome !== null || game.round !== msg.round) return
       const action = msg.action
       const admitted=guestOrder(action, game)
-      if (!admitted || !game.partner.hp || game.partner.back) {
+      if (!admitted || (game.partner.away?!(action.type==='pass'||action.type==='mountainInput'):
+          !game.partner.hp || !!game.partner.back)) {
         if (action && typeof action==='object' && 'type' in action && action.type === 'field')
           self.postMessage({type:'field', round:game.round, guest:true, result:'blocked'} satisfies FieldReply)
         else if(admitted)game.asCaptain(1,()=>game.basin!.journey!.report({kind:'changed',issue:'wounded'}))
@@ -226,15 +239,15 @@ function handle(msg: Control, guest = false) {
         const {dx,dy,aim,held,press,order,interact,auto}=msg.cmd
         // Coalesce held state, keeping each edge until the next region step.
         battle.inputs[0]={dx,dy,aim,held,auto,press:c.press|press,order:order??c.order,interact:interact||c.interact}
-        last[0]=performance.now()
+        last[guest?1:0]=performance.now()
       }
       break
     }
     case 'saveCampaign':
-      void saveCampaign(msg)
+      if(!guest)void saveCampaign(msg)
       break
     case 'loadCampaign':
-      if(!battle)void loadCampaign(msg.data,msg.preview)
+      if(!battle)void loadCampaign(msg)
       break
     case 'start': {
       // Staged battle labs supply their own ranks, equipment and health pools.
@@ -242,7 +255,7 @@ function handle(msg: Control, guest = false) {
       battle = new Battle(msg.size, msg.round, campaign ? msg.scenario : {...msg.scenario, staged:true}, msg.solo)
       hidden = false
       solo = msg.solo
-      campaignSave=solo&&!battle.partner&&canSave(msg.scenario,msg.trial)?
+      campaignSave=solo&&canSave(msg.scenario,msg.trial,battle.partner?'expedition':'solo')?
         new CampaignSave(battle,msg.scenario,startsTown(msg.trial)?msg.trial:undefined):undefined
       trialStep = undefined
       if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) {
@@ -280,7 +293,7 @@ function handle(msg: Control, guest = false) {
       break
     }
     case 'input': {
-      if (!battle || paused || battle.basin?.journey?.pass?.expedition) return
+      if (!battle || paused || (battle.partner?battle.captain(msg.side).away:battle.basin?.journey?.pass?.expedition)) return
       const cmd = cleanInput(msg.cmd, solo && battle.growth)
       const accepted = battle.partner && msg.side === 1
         ? battle.receivePartner(msg,cmd)
@@ -332,6 +345,11 @@ function handle(msg: Control, guest = false) {
       self.postMessage({ type: 'works', round: msg.round, id: msg.id, result } satisfies WorksReply)
       break
     }
+    case 'remember': {
+      if(solo&&paused&&battle?.basin&&battle.round===msg.round&&battle.outcome===null&&
+        remember(battle.basin,msg.id,msg.serial))send()
+      break
+    }
     case 'field': {
       const action = msg.order
       if (!solo || !battle?.basin || (!paused && !battle.partner && !('tactic' in action)) || !battle.growth || battle.outcome !== null || battle.round !== msg.round) return
@@ -381,6 +399,10 @@ function handle(msg: Control, guest = false) {
         if (!battle.partner) send()
       }
       break
+    case 'vote':
+      if(battle?.partner&&!paused&&battle.outcome===null&&battle.round===msg.round)
+        answerDecision(battle.basin!,msg.id,msg.accept)
+      break
     case 'greet':
     case 'invite':
     case 'escort':
@@ -393,7 +415,7 @@ function handle(msg: Control, guest = false) {
         const done=msg.type==='greet' ? b.frontier?.roadsfolk?.acceptEscort() :
           msg.type==='invite' ? b.frontier?.roadsfolk?.invite(msg.actor) :
           msg.type==='escort' ? j.nations.princes.sign(msg.merchant,msg.town,msg.cargo) :
-          msg.type==='pledge' ? j.town===msg.town && j.found(msg.banner,msg.flag) :
+          msg.type==='pledge' ? requestPledge(b,msg.town,msg.banner,msg.flag) :
           msg.type==='shipment' ? b.frontier?.request(msg.from,msg.town,msg.cargo,b,msg.protection) :
           j.opening.offers.some(o=>o.kind===msg.kind && o.town===msg.town && !o.reason &&
             o.cost===msg.cost && o.site.x===msg.site.x && o.site.y===msg.site.y) && j.opening.build(msg.kind,msg.town)
@@ -450,7 +472,8 @@ function handle(msg: Control, guest = false) {
     case 'ride':
       if(solo&&!paused&&battle?.basin?.journey&&battle.outcome===null&&battle.round===msg.round){
         const j=battle.basin.journey
-        const issue=attemptFieldAction(battle.basin,msg)
+        const proposed=msg.type==='rite'?requestConversion(battle.basin,msg):undefined
+        const issue=proposed===undefined?attemptFieldAction(battle.basin,msg):proposed?undefined:'changed'
         if(issue){
           if(j.opening)j.report({kind:'changed',issue})
           else self.postMessage({type:'actionIssue',round:msg.round,issue} satisfies ActionReply)
@@ -480,10 +503,10 @@ function advanceClock() {
   while (lag >= STEP && battle.outcome === null) {
     lag -= STEP
     const s=battle.basin?.journey?.pass
-    if(s?.panel||s?.expedition?.outcome)continue
+    if(!battle.partner&&(s?.panel||s?.expedition?.outcome))continue
     battle.advance(solo)
     trialStep?.()
-    if (s?.expedition ? s.expedition.tick%2===0||!!s.expedition.outcome : battle.tick % 2 === 0 || battle.outcome !== null) due = true
+    if (!battle.partner&&s?.expedition ? s.expedition.tick%2===0||!!s.expedition.outcome : battle.tick % 2 === 0 || battle.outcome !== null) due = true
   }
   if (due) send(false)
 }

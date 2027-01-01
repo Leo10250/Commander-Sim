@@ -87,7 +87,7 @@ function stationed(b: Basin, u: Infantry) {
   if (u.guard) return dist2(u, CAMPS[u.side]) <= HOME_RADIUS ** 2
   const h = b.game.armyLeader(u.side,u),
     team = b.realms?.teamFor(u) ?? b.teams[u.side]
-  const order = u.group ? team.squads[u.group - 1] : undefined
+  const order = u.group ? b.squadsFor(u)[u.group - 1] : undefined
   if (order) return order.mission === 'guard' && dist2(u, order) <= 95 ** 2
   if (team.pin && TYPES[u.kind].job === 'support') return dist2(u, team.pin) <= 110 ** 2
   if (h.order === 'charge' || (h.order === 'follow' && (!h.hp || h.moving))) return false

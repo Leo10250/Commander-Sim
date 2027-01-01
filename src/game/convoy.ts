@@ -8,6 +8,7 @@ import { seniority } from './merit'
 import { homeCart } from './mountainRoad'
 import { center, reserved } from './selection'
 import { MOUNTAIN_SOURCE, type Good } from './wealth'
+import { stormStops } from './stormRules'
 
 export type Protection='none'|'ride'|{slot:number;serial:number}
 export type ConvoyOfficer={slot:number;serial:number;name:string;kind:Kind;count:number}
@@ -18,7 +19,7 @@ export type ConvoyReport=Route&{
 }
 export type Convoy=Route&{
   id:number;owner:Side;ride?:true;name?:string;leaderSerial?:number
-  wait?:number;paused?:boolean;lost?:true;closed?:true;escort?:EscortProgress
+  wait?:number;regroup?:number;paused?:boolean;lost?:true;closed?:true;escort?:EscortProgress
   raid?:{source:number;start:number;contact:number;grab:number;ended?:true}
 }
 type Plan={ride?:true;name?:string;guards?:Infantry[]}
@@ -26,7 +27,7 @@ type Trip={c:Convoy;cart?:Vec;gate:Vec;path:Vec[]}
 const RAIDER=2
 const near=(p:Vec,q:Vec,r:number)=>dist2(p,q)<=r*r
 const move=(q:Dispatch,p:Vec)=>{q.x=p.x;q.y=p.y}
-const ready=(u:Infantry)=>u.hp&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kind].air&&
+const ready=(u:Infantry)=>u.hp&&!u.away&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kind].air&&
   !TYPES[u.kind].major&&!machine(u.kind)
 
 // Companions, the standard bearer and elites entrusted with a weapon can
@@ -34,7 +35,7 @@ const ready=(u:Infantry)=>u.hp&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kin
 // their orders. The worker computes the roster again before spending stock.
 function companies(b:Basin) {
   const leaders=new Map<number,string>()
-  if(!b.teams[0].squads.includes(null))return []
+  if(!b.squadsFor({side:0,captain:b.game.seatId}).includes(null))return []
   const j=b.journey!,flag=j.legion.view
   if(flag&&flag.captain>=0)leaders.set(flag.captain,flag.name)
   for(const c of b.frontier!.view.fellowship??[])if(!c.down)leaders.set(c.index,c.name)
@@ -80,7 +81,7 @@ function deploy(b:Basin,c:Convoy,s:Side,id:number,troops:Infantry[],target:Vec){
     u.rotation=undefined
     u.group=id
   }
-  b.teams[s].squads[id-1]={mission:'guard',site:-1,post:-1,x:target.x,y:target.y,convoy:c.id,
+  b.squadsFor({side:s,captain:c.owner})[id-1]={mission:'guard',site:-1,post:-1,x:target.x,y:target.y,convoy:c.id,
     captain:s?undefined:troops[0].slot,left:troops.length,start:troops.length,
     center:center(troops,target),state:'march',ordered:now,changed:now}
 }
@@ -92,7 +93,7 @@ export function startConvoy(b:Basin,route:Route,start:Vec,plan:Plan){
     c.name=plan.name
     c.leaderSerial=plan.guards[0].serial
     c.wait=30*60
-    deploy(b,c,0,b.teams[0].squads.indexOf(null)+1,plan.guards,start)
+    deploy(b,c,0,b.squadsFor(plan.guards[0]).indexOf(null)+1,plan.guards,start)
     news(b,c,'guard',plan.guards.length)
   }else if(plan.ride){
     c.ride=true
@@ -104,8 +105,8 @@ export function startConvoy(b:Basin,route:Route,start:Vec,plan:Plan){
 }
 
 function company(b:Basin,c:Convoy,s:Side){
-  const t=s?b.teams[1]:b.realms?.team(c.owner)??b.teams[0]
-  return t.squads.find(q=>q?.convoy===c.id&&q.mission==='guard')
+  // The trade clock runs once, often while the other ruler is active.
+  return b.squadsFor({side:s,captain:c.owner}).find(q=>q?.convoy===c.id&&q.mission==='guard')
 }
 function recall(b:Basin,c:Convoy,s:Side){
   const q=company(b,c,s)
@@ -133,7 +134,7 @@ export function finishConvoy(b:Basin,c:Convoy,delivered:boolean,destination?:Vec
     const q=company(b,c,0)
     const leader=q?.captain===undefined?undefined:b.units(0)[q.captain]
     if(leader?.hp && leader.serial===c.leaderSerial && leader.group &&
-      (b.realms?.team(c.owner)??b.teams[0]).squads[leader.group-1]===q)
+      (!b.game.partner||leader.captain===c.owner)&&b.squadsFor(leader)[leader.group-1]===q)
       leader.escorts=(leader.escorts??0)+1
     repelled(b,c)
   }
@@ -200,6 +201,13 @@ function advance(b:Basin,{c,cart,gate}:Trip){
     if(arrived)delete c.wait
     else {c.wait-=6;c.paused=true}
   }
+  // A fast wagon waits briefly for its actual guards instead of accelerating
+  // the soldiers. A blocked or detached squad cannot strand the load forever.
+  if(cart&&q&&c.wait===undefined&&!near(cart,b.frontier!.towns[c.town],100)){
+    if(near(q.center,cart,85))delete c.regroup
+    else if(!near(q.center,cart,130))c.regroup??=6*60
+    if(c.regroup){c.regroup-=6;c.paused=true}
+  }
   if(cart&&c.escort&&c.wait===undefined)recordEscort(c.escort,cart,rider(b,c,cart))
   const attack=c.raid
   if(!attack||attack.ended)return
@@ -240,12 +248,14 @@ export function advanceConvoys(b:Basin){
     if(!w.load||w.returning){
       finishConvoy(b,c,false)
       delete w.convoy
-    }else if(!w.stopped)trips.push({c,cart:w,gate:w,path:linkRoad(c.from,c.town,j.walking.breaches)})
+    }else if(!w.stopped&&!stormStops(b.event,w.from,w.to))
+      trips.push({c,cart:w,gate:w,path:linkRoad(c.from,c.town,j.walking.breaches)})
   }
   // Both sovereign routes share the same raiding force. A local attack
   // pauses the escort in place until the square is safe again.
   const roads=[j.pass?.road,b.realms?.otherRoad]
   for(const r of roads)if(r?.convoy){
+    if(r.phase==='home'&&stormStops(b.event,MOUNTAIN_SOURCE,r.town))continue
     if(r.stopped==='danger')continue
     if(r.stopped){
       finishConvoy(b,r.convoy,false)

@@ -537,13 +537,13 @@ export class WalkingRealm {
   }
 
 
-  private owns(u:Infantry){return !this.b.game.partner || (u.captain??0)===this.owner}
+  private owns(u:Infantry){return !this.b.game.partner || (u.captain??0)===(this.owner??0)}
 
   // A driver can let a detached company take the reins instead. Keep the
   // same dispatch until it is actually recalled, lost or superseded nearby.
   private company(){
-    const b=this.b,v=this.view,s=b.teams[0].squads
-    const c=b.journey!.legion.view?.captain
+    const b=this.b,v=this.view,s=b.squadsFor({side:0,captain:this.owner})
+    const flag=b.journey!.legionFor({captain:this.owner}).view,c=flag?.captain
     const officer=c!==undefined && c>=0 ? b.units(0)[c] : undefined
     const mine=(i:number)=>!b.game.partner || b.units(0).some(u=>u.hp && u.group===i+1 && this.owns(u))
     const q=s[this.activeSquad]
@@ -557,7 +557,7 @@ export class WalkingRealm {
     }
     const cell=s[this.activeSquad]
     v.squad=cell?this.activeSquad+1:undefined
-    v.captain=officer?.hp && this.owns(officer) && officer.group===(v.squad??0) && dist2(v,officer)<380**2?b.journey!.legion.view!.name:undefined
+    v.captain=officer?.hp && this.owns(officer) && officer.group===(v.squad??0) && dist2(v,officer)<380**2?flag!.name:undefined
     return cell?.center??this.h
   }
 

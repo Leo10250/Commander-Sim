@@ -6,6 +6,19 @@ import {arms,hasCrest} from './royalArms'
 // The gold point of the ordinary player marker is still the aiming reference.
 // The crest above it stays the same size at every zoom level.
 export const crests={
+  graveKnight:[
+    '.....#.....',
+    '##..#g#..##',
+    '#a###a###a#',
+    '#saagagaas#',
+    '.#wwwwwww#.',
+    '.#wsswssw#.',
+    '.#waawaaw#.',
+    '..#wwsww#..',
+    '..#wswsw#..',
+    '...#www#...',
+    '....###....',
+  ],
   orcHunter:[
     '#####.#####',
     '#wwa###aww#',
@@ -73,6 +86,7 @@ export const crests={
   ],
 }
 const wings={
+  graveKnight:['......##','...###a#','.##aaw#.','#aass#..','#ss##...','###.....'],
   orcHunter:['##......','#w#####.','#aawww##','.##asss#','...####.'],
   pike:['..######','##wwaws#','#aaass#.','.##ss#..','...##...'],
   wolfRider:['...#####','###waa##','#waass#.', '.##ssa##','...####.'],

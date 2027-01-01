@@ -1,5 +1,5 @@
 import type { Frame } from '../game/model'
-import { dist2 } from '../game/model'
+import { MID, dist2 } from '../game/model'
 import { nearResidents, projectHelp } from '../game/settlementTypes'
 import { FIELD_REACH } from '../game/estateRules'
 import type { Deposit } from '../game/riches'
@@ -9,7 +9,7 @@ import { adults, bond, nextRequest, progress, requestTarget, rescueTarget, speci
 import { say } from '../i18n'
 import { townName } from './frontierText'
 import { goodName } from './wealthNames'
-import { occupation, payout, projectOutcome, task, title } from './peopleText'
+import { occupation, payout, projectPreview, roadTask, task, title } from './peopleText'
 import { requestSupply } from './supplyRoutes'
 import type { Tale } from './trails'
 
@@ -46,11 +46,11 @@ function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
   const person=adults(t,j.people!.specialists).find(n=>n.id===q.person)
   const name=person?.name??townName(t)
   const count=progress(q,j.opening!.estate?.pack,h.kills),label=count+'/'+q.count
-  const target=preview?collectTarget(q):requestTarget(q.person),title=task(q.stage)+' · '+name+' · '+label
+  const target=preview?collectTarget(q):requestTarget(q.person),title=task(q.stage,q.road)+' · '+name+' · '+label
   const request={person:q.person,good:q.good}
   const foreign=foreignResidence(b,t)
   const town=townName(t),help=q.stage===0&&!foreign?projectHelp(t,person?.role==='local'?person.craft:undefined):undefined
-  const story=town+' · '+payout(q.coins,q.points)+projectOutcome(help)
+  const story=town+' · '+payout(q.coins,q.points)+(q.stage===0?projectPreview(q,help,t.life?.backing,foreign):'')
   if(stockFull(q,j.wealth!.stores[q.town])){
     const delay=meetingDelay(f,t)
     return {kind,target,title,place:t,radius:255,action:delay?undefined:'residents',mark:name,request,
@@ -74,10 +74,30 @@ function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
   }
   const field=j.wealth!.riches.fields[q.field],place={x:field.x,y:field.y}
   if(q.stage===1)return {kind,target,title,place,radius:FIELD_REACH,action:surveyTarget(q.person),mark:task(q.stage),
-    hint:say('F · Mark the work site','按 F 标记采集点'),story:say('Inspect the missing signpost, then return. ','调查路标后返回。')+story}
+    hint:say('F · Mark the work site','按 F 标记采集点'),story:goodName(field.good)+say(' · Mark the site and report back. ',' · 到场标记后返回。')+story}
+  const route=q.road
+  if(route){
+    const trail={kind,target,title,radius:150,mark:task(q.stage,route),story:roadTask(route)+' '+story} as const
+    if(route.kind==='patrol'){
+      const block=j.banners?.support?.blocks.find(v=>v.town===q.town)
+      return {...trail,place:block??t,hint:block?block.canPatrol?say('Tab → Army · Dispatch patrol','Tab → 军队 · 派出巡逻队'):
+        say('Clear the blockade','消灭拦路敌人'):say('Reinforcements recalled · Resume or abandon in town','援军已撤回 · 恢复增援或回城放弃')}
+    }
+    if(route.kind==='crew'){
+      const c=j.opening?.estate?.crews?.find(v=>v.town===q.town&&v.good===route.cargo)
+      const bridge=c&&!c.full&&j.walking?.breaches.some(v=>v.y===c.bridge)?c.bridge:undefined
+      return {...trail,place:bridge===undefined?t:{x:MID.x,y:bridge},hint:bridge!==undefined?
+        say('Repair the crossing or wait for it to reopen','修桥或等候恢复通行'):c?.full?say('Use some town stock first','仓满 · 先用掉部分库存'):
+        c?say('Wait for the crew to unload','等待采集队卸货'):say('B → Supplies · Send another crew','B → 物资 · 重新派出采集队')}
+    }
+    const w=b.frontier!.wagons.find(w=>w.requested&&!w.returning&&w.from===route.from&&w.to===q.town&&w.cargo===route.cargo)
+    const from=b.frontier!.towns[route.from]
+    return {...trail,place:w??t,hint:w?say('Protect the wagon until it arrives','护送商车进城'):
+      say('Request another shipment from ','重新从此地调货 · ')+townName(from)}
+  }
   const enemies=b.creatures.filter(m=>m.hp&&!m.undead?.ally&&!m.militia?.friendly)
   const enemy=enemies.reduce<typeof enemies[number]|undefined>((a,c)=>!a||dist2(h,c)<dist2(h,a)?c:a,undefined)
-  return {kind,target,title,place:enemy?{x:enemy.x,y:enemy.y}:place,radius:70,mark:task(q.stage),
+  return {kind,target,title,place:enemy?{x:enemy.x,y:enemy.y}:undefined,radius:70,mark:task(q.stage),
     hint:say('Defeat enemies in person · ','亲手击败敌人 · ')+label,
     story:say('Defeat three enemies anywhere, then return. ','在任意地点击败 3 名敌人后返回。')+story}
 }
@@ -118,7 +138,7 @@ export function peopleTrail(f:Frame,target:string,source?:string):Tale|undefined
   const who=adults(t,v.specialists).find(r=>r.id===id)
   if(!who)return
   if(target.startsWith('collectFor/')){
-    const q=nextRequest(who,bond(v.family,id).done,j.wealth!.riches.fields,t,f.heroes[0].kills,j.wealth!.stores[t.id])
+    const q=nextRequest(who,bond(v.family,id).done,j.wealth!.riches.fields,t,f.heroes[0].kills,j.wealth!.stores[t.id],undefined,foreignResidence(b,t))
     if(q?.stage===0&&collectTarget(q)===target)return requestTrail(f,q,source,true)
     // An unaccepted offer can change as deliveries arrive. Don't switch the
     // player to a different item or turn the preview into a real request.

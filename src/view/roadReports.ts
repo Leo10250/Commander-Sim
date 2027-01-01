@@ -1,6 +1,10 @@
 import type { Frame } from '../game/model'
 import type { Kind } from '../game/content'
 import type { RoadRecord } from '../game/roadRecord'
+import { occupationNotice } from './occupationText'
+import { stormReport } from './stormText'
+import { convoySpoils } from './convoyIntel'
+import { enemyNotice } from './enemyBook'
 import type { ProjectKind } from '../game/opening'
 import { ESCORT_SHARE } from '../game/escortPay'
 import { highwayNews } from './highwayStatus'
@@ -9,6 +13,7 @@ import { ADVENTURE_RANKS } from '../game/skillRules'
 import { healthCap, staminaCap } from '../game/vitals'
 import { say,t } from '../i18n'
 import { miniFigure } from './basinArt'
+import { companyBadge,companyName } from './companyIdentity'
 import { dashPerk,rankLabel,sourceName } from './combatCard'
 import { homeland, projectArt } from './estateArt'
 import { districtName,townName,townRank,traditionName } from './frontierText'
@@ -21,7 +26,7 @@ import { deedText,royalOrder } from './foundingText'
 import { traditionSeal } from './kingdomStories'
 import { crown, icon } from './icons'
 import { hornUse } from './crownChoices'
-import { kinName,kinSkill,stationed } from './kinNames'
+import { kinName,kinSkill,revivalStage,stationed } from './kinNames'
 import { kinArt } from './kinFigures'
 import { blessing, godName, relicName } from './godNames'
 import { godImage } from './godFigures'
@@ -38,6 +43,10 @@ import { roadNews } from './mountainRoadText'
 import { citadelNotice } from './citadelText'
 import { moonNotice } from './moonText'
 import { warNotice } from './conquestText'
+import { marshalNotice } from './marshalText'
+import { initiativeNotice } from './initiativeText'
+import { siegeNotice } from './siegeReports'
+import { bendName } from './raidOrders'
 import { captainFigure, hallName, hallPurpose, hallTraining } from './stewardText'
 import type { CaptainReport } from '../game/stewards'
 
@@ -57,6 +66,16 @@ export function notice(f:Frame,e:RoadRecord):Notice {
   }
   if(e.credit) n.detail+=say(' · +1 deed',' · +1 功绩')+' ('+deedStep(e.credit)+')'
   return n
+}
+
+// Only the field copy counts down. The journal keeps the captain's original
+// estimate, even if other dispatches delayed this one on screen.
+export function dispatchNotice(f:Frame,e:RoadRecord):Notice {
+  if(e.kind==='initiative'&&e.event==='sent'&&e.eta!==undefined){
+    const eta=Math.max(1,e.eta-Math.floor((f.tick-e.at)/60))
+    return notice(f,{...e,eta})
+  }
+  return notice(f,e)
 }
 
 function reinforcement(f:Frame,e:Extract<RoadRecord,{kind:'reinforce'}>):Notice{
@@ -131,24 +150,209 @@ function outcome(f:Frame,e:RoadRecord):Notice {
   const renown=say(' renown',' 声望')
   const adventurer=f.basin?.teams[0].adventurer
   switch(e.kind){
+    case 'roadStorm':return {...stormReport(f,e),tone:e.reward===undefined?undefined:'gold',art:icon('hold')}
     case 'robbery':case 'reprisal':return highwayNews(f,e,town)
     case 'request':case 'family':case 'rescueTalent':return peopleNews(e,town)
     case 'defenseReward':return {...estateNotice(e,town),title:say('Defended ','成功保卫')+town,tone:'gold',art:icon('hold')}
-    case 'supplyCrew':return {...estateNotice(e,town),tone:e.phase==='failed'||e.phase==='full'?'danger':'gold'}
+    case 'supplyCrew':return {...estateNotice(e,town),tone:['sent','loaded','delivered'].includes(e.phase)?'gold':'danger'}
     case 'caravanTrade':case 'market':case 'upgrade':case 'farm':case 'forage':
       return {...estateNotice(e,town),tone:e.kind==='forage'&&e.full?'danger':'gold'}
+    case 'tide':{
+      const art=miniFigure('knight',1),who=e.captain??say('Rival army','敌军')
+      const base=townName(f.basin!.frontier!.towns[e.base])
+      const strength=say(e.veterans+' veterans + '+e.recruits+' recruits',e.veterans+' 名老兵 + '+e.recruits+' 名新兵')
+      switch(e.event){
+        case 'rally':return {art,title:say('Rivals regroup at ','敌军重整于')+base,
+          detail:say('Guard both flags or strike before they march.','守住两城，或在敌人出发前突袭集结地。')}
+        case 'draft':return {art,title:say(base+' sends '+e.recruits+' recruits',base+' 派出 '+e.recruits+' 名新兵'),
+          detail:who+' · '+strength}
+        case 'scouted':return {art,title:say('Enemy scouts at ','敌方侦察兵抵达')+town,detail:say('They saw your defenses.','敌人已探明守军部署。')}
+        case 'post':return {art:icon('hold'),title:e.support+say(' → Guard ',' → 守卫')+town,detail:say('P → Legion · Change orders','P → 军团战史 · 调整军令')}
+        case 'follow':return {art:icon('charge'),title:e.support+say(' rides with you',' 随你出征'),detail:say('Support company recalled','支援战团已召回')}
+        case 'march':return {art,tone:'danger',title:say(who+' marches on '+town,who+' 进攻'+town),
+          detail:strength+say(' · '+e.cost+' provisions spent',' · 消耗 '+e.cost+' 份粮草'),extra:say('P → Legion · Send help','P → 军团战史 · 派援军')}
+        case 'battle':return {art,tone:'danger',title:say('Defend ','保卫')+town,detail:say(who+' reached the flag with '+e.count+' troops.',who+' 已率 '+e.count+' 人抵达城外。')}
+        case 'held':return {art:icon('hold'),tone:'gold',title:town+say(' held',' 守住了'),detail:say('The counterattack broke. '+e.count+' rivals survived.','反攻已被击退，敌方有 '+e.count+' 人幸存。')}
+        case 'retaken':return {art,tone:'danger',title:town+say(' fell',' 失守'),detail:say('P → Legion · Rally the survivors','P → 军团战史 · 重新集结幸存者')}
+        case 'regroup':return {art:icon('hold'),title:say('Regroup at ','集结于')+town,detail:say('Ride to the flag. Press 1 to lead the survivors.','前往军旗，按 1 率领幸存者。')}
+        case 'withdraw':return {art,title:say('Rivals withdrew','敌军撤退'),detail:who+' · '+town}
+        case 'broken':return {art:icon('charge'),tone:'gold',title:say('Rally broken at ','集结失败 · ')+base,
+          detail:e.blocked==='food'?say('Too little food to march.','粮草不足，无法出征。'):e.blocked==='base'?
+            say('The rally point was cut off.','集结地已被切断。'):say('Too few soldiers made it back.','归队的士兵太少。')}
+      }
+      break
+    }
+    case 'offensive':{
+      const main=townName(f.basin!.frontier!.towns[e.main]),flank=townName(f.basin!.frontier!.towns[e.flank])
+      const art=companyBadge(e.supportColor),name=e.support
+      const orders=e.plan==='screen'?say(name+' will intercept enemy relief.',name+' 将拦截敌方援军。'):
+        say(name+' will reinforce you at '+main+'.',name+' 将赶往'+main+'支援你。')
+      switch(e.event){
+        case 'launch':return {art,title:say('Lead the attack on ','率军攻打')+main,detail:e.lead+' → '+flank,extra:orders}
+        case 'redirect':return {art,title:say('Orders changed','已更改军令'),detail:orders}
+        case 'spotted':return {art,tone:'danger',title:say('Enemy relief spotted','发现敌军援兵'),detail:say('Marching on ','正前往')+town}
+        case 'blocked':return {art,title:say(name+' intercepted the column',name+' 截住了援军'),detail:say('Fighting on the road to ','正在通往此地的路上交战 · ')+town}
+        case 'arrived':return {art,tone:'danger',title:say('Enemy relief reached ','敌方援军抵达')+town,detail:say('Watch the flag.','小心军旗。')}
+        case 'repelled':return {art,tone:'gold',title:say('Enemy relief driven back','敌方援军已被击退'),detail:say('Road to ','通往此地的道路 · ')+town}
+        case 'joined':return {art,title:say(name+' reached '+main,name+' 已赶到'+main),
+          detail:say(e.joined+' troops reached your line',e.joined+' 名战士抵达主力阵地')}
+        case 'lost':return {art,tone:'danger',title:say('Support company lost','支援战团覆没'),detail:say('No troops left under '+name,name+' 麾下已无人幸存')}
+        case 'flag':return {art,title:say('Your army took ','主力已占领')+main,detail:say('Hold the flag','守住军旗')}
+        case 'end':return {art,tone:e.result==='victory'?'gold':e.result==='defeat'?'danger':undefined,
+          title:e.result==='victory'?say('Both towns taken','两城皆克'):e.result==='cancelled'?say('Offensive called off','已取消攻势'):
+            e.result==='partial'?say('One town taken','攻下一城'):say('Offensive repelled','攻势受挫'),
+          detail:main+(e.mainTaken?' ✓':' —')+' · '+flank+(e.flankTaken?' ✓':' —'),
+          extra:e.interceptedBy?say(e.interceptedBy+' fought the reserve for '+e.engagedSeconds+'s.',e.interceptedBy+' 与敌军援兵交战 '+e.engagedSeconds+' 秒。'):
+            e.joined?say(e.joined+' troops reached your line.',e.joined+' 名战士抵达主力阵地。'):say('P → History · Battle reports','P → 历程 · 战报')}
+      }
+    }
+    case 'occupation':return occupationNotice(f,e)
+    case 'enemyCompany':return enemyNotice(f,e)
+    case 'memorial':{
+      const name=companyName(e.color),art=companyBadge(e.color)
+      const fallen=e.captain?(e.count>1?say(e.captain+' and '+(e.count-1)+' others',e.captain+' 和另外 '+(e.count-1)+' 人'):e.captain):
+        say(e.count+' fallen',e.count+' 位阵亡者')
+      const place=e.battle<0?say('On the road','行军途中'):townName(f.basin!.frontier!.towns[e.battle])
+      return e.event==='raised'?{art,title:town+say(' remembers','的思念'),detail:fallen+' · '+place,
+        extra:say('Visit the '+name+' memorial in '+town+'.','回到'+town+'，探访'+name+'纪念碑。')}:
+        {art,title:say('Flowers for ','献花 · ')+(e.honored??fallen),detail:e.witness?
+          say('“I’ll keep them fresh.” — '+e.witness,'“花谢了，我会换上新的。” —— '+e.witness):name+' · '+town}
+    }
+    case 'marshalMarch':
+    case 'marshalBreak':
+    case 'marshalResult':return marshalNotice(f,e)
+    case 'initiative':return {...initiativeNotice(f,e,roadFeed.consequence(e)),art:miniFigure(e.role,e.side)}
+    case 'company':{
+      const name=companyName(e.color),art=companyBadge(e.color)
+      if(e.event==='lost')return {art,tone:'danger',title:name+say(' fell',' 全军覆没'),
+        detail:say('No survivors. Their record remains in the Legion.','无人幸存。军团战史将铭记他们。')}
+      const title=e.event==='formed'?say(e.name+' raised the '+name,e.name+' 组建了'+name):
+        say(e.name+' now leads the '+name,e.name+' 接掌'+name)
+      return {art,title,tone:'gold',detail:(e.previous?e.previous+' → '+e.name:town)+' · '+e.size+say(' troops',' 人'),
+        extra:say('All troops → '+name+' · P → Legion', '全军 → '+name+' · P → 军团战史')}
+    }
+    case 'captainSiege':{
+      const news=siegeNotice(f,e),kill=roadFeed.killingCompany(e)
+      if(kill){
+        const {title,art}=enemyNotice(f,kill)
+        return {...news,title,art,extra:town+(news.extra?' · '+news.extra:'')}
+      }
+      return {...news,art:e.company===undefined?miniFigure(e.role):companyBadge(e.company)}
+    }
+    case 'captainRaid':{
+      const art=e.company===undefined?miniFigure(e.role):companyBadge(e.company),name=e.name
+      const count=say(e.left+' of '+e.sent+' still serving',e.sent+' 人出战，仍有 '+e.left+' 人')
+      const returns=say((e.sent-e.left)+' lost · '+e.left+' returning','损失 '+(e.sent-e.left)+' 人 · '+e.left+' 人归队')
+      const route=town+say(' road','商道')
+      switch(e.event){
+        case 'rally':return {art,tone:'danger',title:say(name+' fell on the road',name+' 在路上倒下'),detail:route+say(' · Rallying at the banner',' · 正向军旗集结')}
+        case 'succeeded':return {art,tone:'gold',title:say(name+' took command',name+' 接过指挥权'),
+          detail:e.company!==undefined?companyName(e.company)+' · '+e.predecessor+' → '+name+' · '+route:
+            say('Raised '+e.predecessor+'’s banner on the '+route+'.','在'+route+'举起了 '+e.predecessor+' 的军旗。'),
+          extra:e.decision==='withdraw'?say('Leading the survivors home','率领幸存者回家'):
+            e.decision==='regroup'?say('Regrouping before the next strike','重整阵型，准备再战'):say('Continuing the raid','继续伏击')}
+        case 'sent':return {art,title:name+say(' · '+e.sent+' riding out',' · 率 '+e.sent+' 人出击'),
+          detail:(e.bend?bendName(e.bend)+' · ':'')+route+say(' · '+e.foes+' guards',' · '+e.foes+' 名护卫'),
+          extra:e.standing?say('Raiding this route until recalled · M to watch','持续伏击，直到召回 · M 查看'):say('Intercepting one wagon · M to watch','仅拦截一辆车 · M 查看')}
+        case 'recalled':return {art,title:name+say(' recalled',' 已召回'),detail:route+' · '+returns}
+        case 'danger':return {art,tone:'danger',title:name+say(' needs help',' 急需支援'),
+          detail:e.relief?say(e.relief+' reinforced the wagon · '+e.left+' vs '+e.foes,
+            e.relief+' 增援车队 · 我军 '+e.left+' 人，敌军 '+e.foes+' 人'):route+' · '+count,
+          extra:say('Tab → Command · P → Rival → 3 to recall','Tab → 指挥 · P → 敌情 → 3 召回')}
+        case 'withdraw':return {art,tone:'danger',title:name+say(' withdrew from the road',' 撤出商道'),
+          detail:route+' · '+returns,extra:say('Raid ended to save the survivors.','为保全余部，伏击已结束。')}
+        case 'fallen':return {art,tone:'danger',title:name+say(' fell in battle',' 战死沙场'),detail:route+' · '+returns}
+        case 'missed':return {art,title:name+say(' could not catch the wagon',' 未能赶上车队'),detail:route,
+          extra:e.standing?say('Waiting for the next shipment.','等待下一辆车。'):returns}
+        case 'claimed':return {art,title:say('The other kingdom took the wagon','另一王国已截获铁料车'),detail:name+' · '+route,
+          extra:e.standing?say('Waiting for the next shipment.','等待下一辆车。'):returns}
+        case 'avoided':return {art,title:name+say(' let the wagon pass',' 放过了车队'),
+          detail:say(e.left+' against '+e.foes+' guards · Waiting for better odds',e.left+' 人面对 '+e.foes+' 名护卫 · 等待良机')}
+        case 'closed':return {art,title:name+say(' · Supply route closed',' · 补给线已关闭'),detail:route+' · '+returns}
+        case 'defend':return {art,tone:'danger',title:name+say(' broke off the raid',' 中止伏击'),detail:say('Returning to defend home','回师防守家园'),extra:count}
+        case 'overridden':return {art,title:name+say(' · Raid ended',' · 伏击结束'),detail:say('New orders take priority.','已改为执行新命令。')}
+      }
+    }
+    case 'ironConvoy':{
+      const art=miniFigure('knight',1)
+      const dest=e.to<0?say('Rival camp','敌方主营'):townName(f.basin!.frontier!.towns[e.to])
+      const route=town+' → '+dest
+      const load=e.iron+say(' iron',' 铁料')
+      if(e.event==='sighted')return {art,tone:'danger',title:say('Iron convoy spotted','发现敌方铁料车队'),
+        detail:route+' · '+load,extra:say('P → Rival · Track the wagon and ambush its guards','P → 敌情 · 追踪车队，伏击护卫')}
+      const r=e.raider
+      if(e.event==='captured')return {art,tone:'gold',title:!r?say('Convoy seized','成功劫车'):
+        (r.assisted?(f.partner&&!f.basin?.journey?.realms?say('A ruler and ','君主与'):say('You and ','你与')):'')+r.name+say(' seized the convoy',' 成功劫车')+' · '+r.left+'/'+r.sent,
+        detail:town+' · '+say(load+' seized','截获 '+load)+convoySpoils(f,e),
+        extra:e.denied?say('Next draft · Expect '+e.denied+(e.denied===1?' fewer knight':' fewer knights'),'预计敌军下轮少征 '+e.denied+' 名骑士'):
+          say('Next draft unchanged · P → Rival','下轮征兵不变 · P → 敌情')}
+      return {art,title:e.event==='lost'?say('Depot lost · Cargo abandoned','卸货地失守 · 货物遗失'):say('Rival iron delivered','敌方铁料送达'),
+        detail:route+' · '+load}
+    }
+    case 'rivalDraft':return {art:miniFigure(e.armored?'knight':'pike',1),tone:e.denied?'gold':'danger',
+      title:say('Rival army · '+e.army+' troops','敌军现有 '+e.army+' 人'),
+      detail:say(e.count+(e.count===1?' recruit':' recruits')+' joined · '+e.armored+(e.armored===1?' knight':' knights'),
+        '本轮征兵 '+e.count+' 人，其中骑士 '+e.armored+' 人。'),
+      extra:e.denied?say((e.captain?e.captain+'’s':'The')+' ambush cost them '+e.denied+(e.denied===1?' knight':' knights'),
+        (e.captain?e.captain+'的':'此次')+'伏击让敌军少征了 '+e.denied+' 名骑士'):
+        e.denied===0?say('The raid left this draft unchanged','此次劫车未影响本轮征兵'):
+        town?say('Iron from '+town+' · P → Rival','铁料来自'+town+' · P → 敌情'):
+        say('P → Rival · Inspect their supplies','P → 敌情 · 查看敌军补给')}
+    case 'rivalSupply':{
+      const trade=e.iron?say(e.iron+' iron',e.iron+' 铁料'):say(e.food+' provisions',e.food+' 粮草')
+      return {art:miniFigure(e.iron?'knight':'archer',1),tone:e.held?'danger':'gold',
+        title:town+(e.held?say(' · Rivals took the flag',' · 敌军已占领'):say(' · Rival supply cut',' · 敌军补给已切断')),
+        detail:e.iron&&f.basin?.journey?.conquest?.rival?.convoys?
+          (e.held?say('Once secure, this forge can send '+trade+' per wagon.','局势稳定后，每车可运送 '+trade+'。'):
+            say('New shipments stopped. Wagons on the road keep moving.','停止发车。已出发的车队仍会前进。')):
+          e.held?say('Once secure, this town can send '+trade+' per draft.','局势稳定后，每轮可供给敌军 '+trade+'。'):
+          say('The rival loses '+trade+' per draft.','敌军每轮少获 '+trade+'。'),
+        extra:!e.held&&e.iron?say('Stored iron left · '+e.stock+'  /  P → Rival','敌军库存铁料 '+e.stock+' · P → 敌情'):
+          say('P → Rival · Scout their next draft','P → 敌情 · 查看下轮征兵计划')}
+    }
+    case 'vigil':{
+      const art=miniFigure(e.role)
+      const losses=e.sent-e.left
+      const survivors=e.sent?say(e.left+' of '+e.sent+' survived · '+losses+' fallen',e.sent+' 人出战，'+e.left+' 人生还 · '+losses+' 人阵亡'):undefined
+      switch(e.event){
+        case 'sent':return {art,title:say(e.name+' took command',e.name+' 领兵出征'),
+          detail:say(e.sent+' soldiers sent to meet '+e.foes+' raiders on the Frosthaven road.',
+            '率 '+e.sent+' 人前往霜港商道，迎击 '+e.foes+' 名劫掠者。')}
+        case 'held':return {art,tone:'gold',title:e.keeper?say(e.name+' · Keeper of the Pass',e.name+' · 守隘者'):
+          say('The mountain road held','山道守住了'),
+          detail:e.keeper?say(e.name+' drove off the raiders without you.',e.name+' 独自领军击退了敌人。'):
+            e.fallen&&e.sent?say(e.name+' fell defending the road.',e.name+' 在守卫山道时阵亡。'):
+            e.assisted&&e.sent?say('You joined '+e.name+' on the road.','你和 '+e.name+' 并肩守住了商道。'):
+            say('The raiders withdrew. The way to '+town+' is open.','敌军已撤离，通往'+town+'的商道重开。'),extra:survivors}
+        case 'lost':return {art,tone:'danger',title:say('Frosthaven cut off','霜港商路中断'),
+          detail:say('Drive the raiders off the mountain road to restore trade with '+town+'.','击退山道上的劫掠者，恢复与'+town+'的贸易。'),extra:survivors}
+        case 'cleared':return {art:icon('hold'),tone:'gold',title:say('Blockade broken','封锁已解除'),
+          detail:say('The Sunsteel wagon can travel to '+town+' again.','日钢商车可继续前往'+town+'。')}
+        case 'delivery':return {art:e.keeper?art:icon('hold'),tone:'gold',title:say('Sunsteel reached '+town,'日钢已送达'+town),
+          detail:e.keeper?say(e.name+' kept the road open. The wagon arrived safely.',e.name+' 守住了商道，商车平安抵达。'):
+            say('The first shipment since the raid arrived safely.','遇袭后的首批货物已安全抵达。')}
+      }
+    }
     case 'mountainRoad':return {art:icon('hold'),tone:e.event==='blocked'?'danger':'gold',...roadNews(e,town)}
     case 'passSighted':return {art:icon('hold'),tone:'gold',title:say('A fire in the mountains','山中的火光'),
       detail:say('Scouts saw smoke rising from a frozen fortress. The mountain pass is open.','斥候发现冰封堡垒升起浓烟。通往北方的山隘已开放。'),
       extra:say('P · Track Beyond the Mountain Pass','P · 追踪「越过山隘」')}
-    case 'pass':return e.result==='forge'?{art:icon('hold'),tone:'gold',
+    case 'pass':return e.result==='trade'?{art:icon('hold'),tone:'gold',
+      title:say('Frosthaven welcomes traders','霜港村开放通商'),
+      detail:say('The other kingdom landed the final blow and won the forge and Forgeheart.','另一王国打出最后一击，获得锻炉和熔炉之心。'),
+      extra:say('F at the pass · Choose a town to trade for Sunsteel','在山隘按 F · 选择一座城镇，设商站运回日钢')}:
+      e.result==='post'?{art:icon('hold'),tone:'gold',
+      title:town+say(' · Trading post',' · 商站'),
+      detail:say('Sunsteel route to Frosthaven unlocked.','已解锁通往霜港村的日钢商路。'),
+      extra:say('F at the post or pass · Meet Liv in Frosthaven','在商站或山隘按 F · 去霜港村找莉芙')}:
+      e.result==='forge'?{art:icon('hold'),tone:'gold',
       title:town+say(' · Ancient forge',' · 远古锻炉'),
       detail:say('Local soldiers refitted in heavy armor · ','已换装重甲的士兵 · ')+e.count,
-      extra:f.partner?say('F at the forge or pass · Travel or trade','在锻炉或山隘按 F · 旅行或贸易'):say('F at the forge or pass · Visit Frosthaven to open trade','在锻炉或山隘按 F · 重返霜港村开通商路')}:
+      extra:say('F at the forge or pass · Visit Frosthaven to open trade','在锻炉或山隘按 F · 重返霜港村开通商路')}:
       {art:icon('hold'),tone:'gold',title:say('Beyond the Mountain Pass','越过山隘'),
         detail:e.result==='won'?say('Forgeheart · Perfect guard empowers your next strike.','熔炉之心 · 完美格挡强化下一击。'):
           e.result==='lost'?say('Defeated · Regroup and try again.','战败 · 重整旗鼓再出发。'):say('Withdrew from the pass','撤出山隘'),
-        extra:f.partner?say('F at the gate · Choose a forge town','在山门按 F · 选择锻炉城镇'):e.count+say(' came home · ',' 人归来 · ')+e.losses+say(' fell',' 人阵亡')}
+        extra:e.count+say(' came home · ',' 人归来 · ')+e.losses+say(' fell',' 人阵亡')}
     case 'settlement':{
       if(e.line){
         const line=e.line,{mentor,heir,uses}=line
@@ -209,7 +413,13 @@ function outcome(f:Frame,e:RoadRecord):Notice {
       if(e.state==='army')return {title:say('A hundred under your banner','百人之师'),tone:'gold',art:icon('horn'),
         detail:e.count+say(' soldiers assembled',' 名士兵已集结'),extra:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}
       if(e.state==='arrived')return {title:heading+say(' has arrived',' 已抵达'),tone:'gold',art:icon('hold'),
-        detail:e.count+(e.flag?say(' soldiers at the rally flag',' 人已抵达集结点'):say(' soldiers joined you in the field',' 人已与你会合'))}
+        detail:e.count+(e.flag?say(' soldiers at the rally flag',' 人已抵达集结点'):
+          f.partner&&!f.basin?.journey?.realms?say(' soldiers reached their commander',' 人已与各自的统帅会合'):
+          say(' soldiers joined you in the field',' 人已与你会合'))}
+      const post=f.basin?.journey?.banners?.posts.find(p=>p.town===e.town)
+      if(f.partner&&post?.resting===false)return {title:heading+say(' · Training complete',' · 训练完成'),art:icon('people'),
+        detail:say('Surplus troops march when the road is safe.','驻地与道路安全后，富余兵力将自动出发。'),
+        extra:say('Army → Check reinforcements','军队 → 查看增援进度')}
       if(f.basin?.journey?.banners?.mode)return {title:heading+say(' · Training complete',' · 训练完成'),art:icon('people'),
         detail:say(e.count+(e.count===1?' new soldier':' new soldiers'),e.count+' 名新兵'),
         extra:say('Tab → Army · Send reinforcements','Tab → 军队 · 持续增援')}
@@ -250,17 +460,30 @@ function outcome(f:Frame,e:RoadRecord):Notice {
       const source=e.origin==='king'?say('Recovered from the Hollow King','拾取空心王遗落的王冠'):
         e.origin==='free'?say('Freed the living at a Black Bell','在丧钟旁解放居民'):
         e.origin==='bound'?say('Bound the dead at a Black Bell','在丧钟旁收服亡者'):''
+      if(e.origin==='king')return {title:say('Eternal Crown recovered','获得永恒王冠'),tone:'gold',art:crown,
+        detail:source,
+        extra:f.basin?.journey?.afterlife?.crown.path==='sealed'?
+          say('Press F to choose the Undying Court or let the fallen rest.','按 F 选择转为不死王庭，或让亡者安息。'):
+          say('P → Trails for Crown progress.','按 P 在「线索」查看王冠进度。')}
       return {title:say('Eternal Crown unlocked','已解锁永恒王冠'),tone:'gold',art:crown,
-        detail:(source?source+' · ':'')+say('F at graves to raise allies or release souls for a single heal.','靠近遗骸按 F，唤起亡者参战或安息并治疗一次。'),
-        extra:say('Both earn 1 soul per grave. P → Trails for progress.','两种仪式每具遗骸都得 1 魂。按 P 在「线索」查看进度。')}
+        detail:(source?source+' · ':'')+say('1 soul per grave','每具遗骸获得 1 魂'),
+        extra:(e.origin==='free'&&!f.basin?.journey?.founding?.undying?
+          say('Keep your tradition and forgo summoning. F at graves for a single heal.','保留原传统，永久放弃召唤。在遗骸旁按 F 安息并治疗一次。'):
+          say('F at graves to summon or heal once. Summons use army slots.','在遗骸旁按 F 召唤或安息治疗一次。召唤占用兵额。'))+say(' P → Trails','P → 线索')}
     }
+    case 'immortal':return {title:e.converted?say('The Undying Court','不死王庭'):say('Vow of Rest','安息之誓'),tone:'gold',art:crown,
+      detail:e.converted?say(e.troops+' soldiers transformed. New recruits rise as undead.',
+        e.troops+' 名士兵已化为亡者，此后新兵都将加入亡军。'):
+        say('You kept your tradition and renounced summoning.','你保留了原有传统，永久放弃召唤亡军。'),
+      extra:e.converted?say('R restores the undead. Press F at graves to fill vacant army slots.','按 R 修复亡军。在遗骸旁按 F 召唤，需有空余兵额。'):
+        say('Press F at graves to heal and strengthen the Crown.','在遗骸旁按 F 安息并治疗，提升王冠阶位。')}
     case 'firstRite':return {title:say('Eternal Crown · ','永恒王冠 · ')+
       (e.mercy?say('Souls released','亡者安息'):e.assisted?say('Ally raised the dead','友军自动唤起亡者'):say('Fallen raised','唤起亡者')),
       tone:'gold',art:crown,
       detail:(e.mercy?say('Healed once','一次性治疗'):say('Undead allies +','亡军 +')+e.count)+
         say(' · Souls +',' · 王冠魂数 +')+e.count,
-      extra:e.mercy?say('No undead joined. You can choose again at other graves.','本次没有亡者入队。遇到其他遗骸时可重新选择。'):
-        say('Undead follow orders and take no army slots. You can still release other souls.','亡军听从军令，不占名额。仍可让其他亡魂安息。')}
+      extra:e.mercy?say('No undead joined. Each grave can be used only once.','没有亡者入队，每具遗骸只能使用一次。'):
+        say('Undead follow orders and each use one army slot. You can still release souls.','亡军听从军令，每名占用一个兵额。仍可让其他亡魂安息。')}
     case 'promotion':{
       if(e.deeds){
         const rank=e.rank
@@ -339,7 +562,7 @@ function outcome(f:Frame,e:RoadRecord):Notice {
     case 'convoy':{
       const cargo=goodName(e.cargo)+' ×'+e.amount
       const title=cargo+' → '+town,share=e.share??0
-      const forge=e.from<0||e.cargo==='steel'&&f.basin!.journey?.pass?.forge?.town===e.town
+      const forge=!f.basin!.journey?.pass?.tradeOnly&&(e.from<0||e.cargo==='steel'&&f.basin!.journey?.pass?.forge?.town===e.town)
       const source=e.source!==undefined&&e.source>=0?townName(f.basin!.frontier!.towns[e.source]):say('Enemy camp','敌军大营')
       switch(e.state){
         case 'ride':return {title,detail:e.from<0?say('Meet the wagon at the pass.','到山口接应商车。'):
@@ -371,9 +594,14 @@ function outcome(f:Frame,e:RoadRecord):Notice {
       tone:e.state==='lost'||e.state==='returned'?'danger':undefined}
     case 'hire':return {title:kinName(e.role)+' → '+stationed(e.squad,e.posted),art:kinArt(e.role),
       detail:town+say(' workshop','工坊')+(e.name?' · '+e.name:'')+(e.cost?' · −1 '+goodName(e.cost):''),
-      extra:kinSkill(e.role,f.basin!.journey!.afterlife?.crown.stage??0)}
+      extra:kinSkill(e.role,revivalStage(f))}
+    case 'sighting':return {title:say('New specialty · ','新见闻 · ')+kinName(e.role),art:kinArt(e.role),tone:'gold',
+      detail:kinSkill(e.role,revivalStage(f)),
+      extra:f.basin!.journey!.opening?.offers.length?
+        say('B → Recruit · Your workshops can now train this unit.','B → 募兵 · 你的工坊现在可以训练这类专兵。'):
+        say('Secure a town, then open B → Recruit.','取得城镇后按 B → 募兵，即可训练这类专兵。')}
     case 'lesson':return {title:town+say(' now trains ','改训')+kinName(e.role),art:kinArt(e.role),
-      detail:kinSkill(e.role,f.basin!.journey!.afterlife?.crown.stage??0),
+      detail:kinSkill(e.role,revivalStage(f)),
       extra:say('Free switch. Current soldiers and recruitment cooldown unchanged.','免费改训，现役士兵和招募冷却不变。')}
     case 'piercing':return {title:town+say(' · Forgewing fired',' · 铸翼龙开火'),art:kinArt('ironwing'),tone:'gold',
       detail:say('Railgun · ','电磁炮 · ')+e.hits+say(' hit in a line. Draw enemies into a column.',' 个目标被贯穿。将敌人引成一列。')}
@@ -439,10 +667,17 @@ export function roadHistory(f:Frame){
       return '<div class="'+state+'"><b>'+cost+'</b><span>'+dashPerk(i+1,true)+'</span><small>'+
         healthCap(i+1)+say(' HP',' 生命')+' · '+staminaCap(i+1)+say(' stamina',' 体力')+'</small></div>'
     }).join('')+'<p>'+say('Earn a deed for a rescue, a new escort route, a cleared camp, a boss, a town pledge, a defense or founding your kingdom.','救援、开辟护送路线、清剿据点、击败首领、获得城镇效忠、守城或建国均可获得功绩。')+'</p></div>':''
-  const rows=roadFeed.entries.slice().reverse().map(e=>{
-    const n=e.kind==='reinforce'?reinforcement(f,e):notice(f,e)
+  const entries=roadFeed.entries.slice().reverse()
+  const row=(e:RoadRecord)=>{
+    const n=e.kind==='reinforce'?reinforcement(f,e):e.kind==='captainSiege'?siegeNotice(f,e,true):notice(f,e)
     return '<div class="road-entry" data-tone="'+(n.tone??'')+'"><time>'+time(e.at)+'</time><span>'+noticeBody(n)+'</span></div>'
-  })
-  return '<div class="road-history">'+path+'<strong>'+say('Journey history','旅途记录')+'</strong>'+
+  }
+  const rival=f.basin!.journey?.conquest?.rival,tide=rival?.tide
+  const report=tide?entries.filter(e=>e.kind==='tide'||tide.trial&&e.kind==='enemyCompany'):
+    rival?.siege?.trial?entries.filter(e=>e.kind==='captainSiege'||e.kind==='occupation'||e.kind==='enemyCompany'||e.kind==='offensive'):[]
+  const title=tide?say('Counteroffensive','反攻战报'):say('Siege report','攻城战报')
+  const timeline=report.length?'<strong>'+title+'</strong>'+report.map(row).join(''):''
+  const rows=entries.filter(e=>!report.includes(e)).map(row)
+  return '<div class="road-history">'+timeline+path+'<strong>'+say('Journey history','旅途记录')+'</strong>'+
     (rows.join('')||'<p>'+say('Your allies, rewards and decisions will appear here.','在此回顾旅伴、奖励与决定。')+'</p>')+'</div>'
 }

@@ -32,16 +32,31 @@
 .town-desk .queue-row .material-hint {flex:0 1 10em;color:var(--quiet);font-size:.9em}
 #field-orders #road-modal .town-desk .queue-row button {flex:none;min-width:2.65em;padding:.4em .65em}
 #field-orders #road-modal .town-desk .queue-row [data-guide] {color:var(--accent)}
+.town-desk .queue-supply,.town-desk .queue-caps {display:flex;align-items:center;gap:.42em;flex-wrap:wrap}
+.town-desk .queue-supply {padding:.55em .65em;background:#10283a;border-left:3px solid var(--accent)}
+.town-desk .queue-supply>div:first-child {flex:1 1 14em;min-width:0;line-height:1.35}
+.town-desk .queue-supply strong {color:var(--accent)}
+.town-desk .queue-supply small {display:block}
+.town-desk .queue-caps {flex:1 0 100%;border-top:1px solid #ffffff1c;padding-top:.42em}
+.town-desk .queue-caps small {margin-right:auto}
+#field-orders #road-modal .town-desk .queue-supply button {min-height:42px;min-width:42px;padding:.4em .64em;gap:.4em}
+#field-orders #road-modal .town-desk .queue-caps button {padding-inline:.4em;color:var(--warm);font-variant-numeric:tabular-nums}
 @container (max-width:560px){
   .town-desk .queue-summary .crew-job+.queue-next {display:none}
   .town-desk .build-schedule .queue-row {gap:.3em;flex-wrap:wrap}
   .town-desk .queue-row>div,.town-desk .queue-row .material-hint {flex-basis:100%}
   #field-orders #road-modal .town-desk .queue-row button {min-width:42px;min-height:42px;flex:1 auto;padding-inline:.4em}
+  .town-desk .queue-caps small {flex-basis:100%}
+  #field-orders #road-modal .town-desk .queue-supply button {flex:1 auto}
 }
 @container (max-width:390px){
   .town-desk .build-schedule :is(.queue-summary,.crew-job) {gap:.4em}
   .town-desk .queue-summary {padding-left:.5em}
   .town-desk .queue-summary .crew-action {display:none}
+}
+@container (max-width:343px){
+  .town-desk .queue-caps:has([data-budget="5"]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .town-desk .queue-caps small {grid-column:1/-1}
 }
 @media(max-width:760px){
   #field-orders #road-modal .town-desk [data-queue=toggle] {min-height:42px;padding-inline:.6em}

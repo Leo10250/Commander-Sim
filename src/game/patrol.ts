@@ -1,16 +1,17 @@
+import type {Infantry} from './army'
 import type {Basin} from './basin'
 import {CROSSINGS} from './atlas'
 import {TYPES,type Dispatch} from './content'
 import type {FrontierWagon} from './frontier'
 import {sendFieldOrder} from './fieldCommand'
-import {dist2,MID,type Vec} from './model'
+import {dist2,MID,type Side,type Vec} from './model'
 
 type Duty='march'|'hold'|'escort'|'answer'|'chase'|'recover'|'carry'|'relieved'|'lost'
 export type PatrolEvent='ordered'|'escort'|'chase'|'recover'|'carry'|'hold'|'wound'|'relief'|'lost'|
   'arrive'|'plunder'|'saved'|'recovered'|'quiver'|'escaped'|'peace'|'trade'|'returned'|'witness'|'survivors'|'bell'
 export type DispatchNote={kind:PatrolEvent;at:number;en:string;zh:string}
 export type Watch=Vec & {
-  id:number;captain:number;since:number;duty:Duty;changed:number;men:number;start:number
+  id:number;captain:number;owner?:Side;since:number;duty:Duty;changed:number;men:number;start:number
   wounded?:number;returned?:number;families?:number;conclusion?:'saved'|'recovered'|'escaped'
   safe?:number;visits:number;ended?:number;survivors?:number;notes:DispatchNote[]
   casualties?:number;raided?:number;rescuedAt?:number;recoveredAt?:number
@@ -51,6 +52,21 @@ export class Patrol {
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
   private get frontier(){return this.b.frontier!}
+  // There is one Mara and one physical crossing. A watch keeps its original
+  // captain's orders even while Mara is wounded or a roster slot is reused.
+  private get owner(){
+    if(!this.b.game.partner)return 0
+    const w=this.view.watch
+    if(w?.owner!==undefined&&w.ended===undefined)return w.owner
+    const m=this.frontier.view.fellowship?.find(a=>a.name==='Mara')
+    return m?this.b.units(0)[m.index].captain??0:0
+  }
+  snapshot(){
+    if(this.owner===this.b.game.seatId)return this.view
+  }
+  private member(w:Watch,u:Infantry|undefined){
+    return !!u&&!u.side&&u.group===w.id&&(!this.b.game.partner||(u.captain??0)===(w.owner??this.owner))
+  }
   private get mara(){
     const j=this.b.journey!
     // Bridge command used to rely on the whole party's automatic promotion.
@@ -81,9 +97,9 @@ export class Patrol {
     if(!m||!h.hp||h.back||h.slot!==-1||!this.squad.includes(null))return
     const troops=this.b.units(0),c=troops[m.index]
     const army=this.b.journey?.stewards&&this.b.journey.banners
-    if(!c?.hp||c.group||c.guard||c.duty||c.captive||c.recovering||m.down||army?.stationed(c))return
+    if(!c?.hp||c.away||c.group||c.guard||c.duty||c.captive||c.recovering||m.down||army?.stationed(c))return
     if(this.b.game.partner&&c.captain!==this.b.game.seatId)return
-    const others=troops.filter(u=>u.hp&&close(u,c,580)&&!u.group&&!u.guard&&!u.duty&&!u.captive&&!u.recovering&&
+    const others=troops.filter(u=>u.hp&&!u.away&&close(u,c,580)&&!u.group&&!u.guard&&!u.duty&&!u.captive&&!u.recovering&&
       (!this.b.game.partner||u.captain===c.captain)&&!people?.[u.slot]&&!army?.stationed(u)&&u.slot!==team.assetSlot&&u.slot!==team.crew&&!TYPES[u.kind].air&&!TYPES[u.kind].major)
       .sort((a,b)=>dist2(a,c)-dist2(b,c)).slice(0,5)
     if(others.length)return [m.index,...others.map(u=>u.slot)]
@@ -100,20 +116,21 @@ export class Patrol {
     return slots
   }
   dispatch(intent?:string){
+    if(this.owner!==this.b.game.seatId)return false
     const slots=this.refresh(),post=this.view.offer
     if(!post||!slots||intent!==undefined&&intent!=='watch:'+post.y+':'+post.count)return false
     const result=sendFieldOrder(this.b,0,slots,{...point(post),mission:'guard',site:-1,post:-1})
     return typeof result==='number'&&this.view.watch?.id===result
   }
-  onDuty(group:number,y:number){
-    const w=this.view.watch,q=this.squad[group-1]
-    if(w&&w.id===group&&w.y===y&&w.ended===undefined&&q&&q===this.orderRef&&q.mission==='guard'&&q.captain===w.captain)return w
+  onDuty(u:Infantry,y:number){
+    const w=this.view.watch,q=this.b.squadsFor(u)[u.group-1]
+    if(w&&this.member(w,u)&&w.y===y&&w.ended===undefined&&q&&q===this.orderRef&&q.mission==='guard'&&q.captain===w.captain)return w
   }
   order(q:Dispatch,id:number){
     const m=this.mara
     if(!m||q.mission!=='guard'||q.site>=0||q.post>=0)return
     const c=this.b.units(0)[m.index],y=this.nearest(q,235)
-    if(!c.hp||c.group!==id||c.captive||m.down||y===undefined)return
+    if(!c.hp||c.away||c.group!==id||this.b.squadsFor(c)[id-1]!==q||c.captive||m.down||y===undefined)return
     const old=this.view.watch
     q.captain=m.index
     this.orderRef=q
@@ -130,7 +147,7 @@ export class Patrol {
     this.nextLook=0
     this.roster.clear()
     this.lastOutcome=this.road.outcome?.at??-1
-    this.view.watch={...bridge(y),captain:m.index,id,since:this.now,duty:'march',changed:this.now,
+    this.view.watch={...bridge(y),captain:m.index,...(this.b.game.partner&&{owner:this.b.game.seatId}),id,since:this.now,duty:'march',changed:this.now,
       start:q.left,men:q.left,visits:0,notes:[]}
     const sites=this.view.sites??=[]
     const previous=sites.findIndex(s=>s.y===y)
@@ -157,7 +174,7 @@ export class Patrol {
   private deliver(w:Watch,q:Dispatch){
     const cargo=this.road.cargo
     if(!cargo?.cart||cargo.yBridge!==w.y||cargo.carrier===undefined||
-      this.b.units(0)[cargo.carrier]?.group!==w.id)return false
+      !this.member(w,this.b.units(0)[cargo.carrier]))return false
     this.cargoSeen=true
     if(this.move(w,q,'carry',cargo.cart))this.note('carry',
       'A guard picked up the chest and set out for the waiting wagon.','一名守卫拾起宝箱，向等候的马车赶去。')
@@ -170,14 +187,14 @@ export class Patrol {
       if(u.serial!==serial||(!u.hp&&this.hero.slot!==slot)){
         w.casualties=(w.casualties??0)+1
         this.roster.delete(slot)
-      }else if(!active||u.group!==w.id)this.roster.delete(slot)
+      }else if(!active||!this.member(w,u))this.roster.delete(slot)
     }
-    if(active)for(const u of troops)if(u.hp&&u.group===w.id)this.roster.set(u.slot,u.serial)
+    if(active)for(const u of troops)if(u.hp&&this.member(w,u))this.roster.set(u.slot,u.serial)
   }
   private decide(w:Watch,q:Dispatch){
     const b=this.b,c=b.units(0)[w.captain],v=this.road
     const seen=(p:Vec)=>b.survey[0].live(p)&&close(p,w,1250)&&
-      (close(c,p,580)||b.units(0).some(u=>u.hp&&u.group===w.id&&close(u,p,340)))
+      (close(c,p,580)||b.units(0).some(u=>u.hp&&this.member(w,u)&&close(u,p,340)))
     const crossing=b.journey!.crossing
     if(!this.started&&this.now>=this.nextLook&&close(c,w,570)){
       this.started=crossing.patrol(w.y)
@@ -276,7 +293,7 @@ export class Patrol {
       if(o.kind==='saved')this.note('saved','The watch stopped a raider at the wagon. The cargo crossed intact.','守卫击退了劫匪，货物完好过桥。')
       if(o.kind==='recovered'){
         w.recoveredAt=o.at
-        const yours=o.slot!==undefined&&o.slot>=0&&this.b.units(0)[o.slot]?.group===w.id
+        const yours=o.slot!==undefined&&o.slot>=0&&this.member(w,this.b.units(0)[o.slot])
         this.note('recovered',yours?'A guard brought the chest back to the wagon.':'The stolen cargo was returned to the wagon.',
           yours?'守卫队员将宝箱送回了马车。':'失窃的货物已送回马车。')
       }
@@ -299,6 +316,11 @@ export class Patrol {
   }
   advance(){
     if(this.now%6)return
+    const g=this.b.game
+    if(g.partner&&this.owner!==g.seatId)return g.withPartner(()=>this.tick())
+    this.tick()
+  }
+  private tick(){
     const hero=this.hero
     if(hero.hp&&!hero.back)for(const site of this.view.sites??[]){
       if(!close(hero,site,780))this.away.add(site)
@@ -322,7 +344,7 @@ export class Patrol {
     this.countLosses(w,!!ordered)
     w.men=ordered?q.left:0
     if(ordered)w.start=Math.max(w.start,q.start)
-    const present=c.hp&&c.group===w.id&&c.serial===this.serial
+    const present=c.hp&&this.member(w,c)&&c.serial===this.serial
     if(!w.wounded&&!present&&!c.hp&&hero.slot!==w.captain){
       w.wounded=this.now
       this.note('wound',w.men?'Mara fell. The survivors kept her last orders.':'Mara fell at the crossing.',

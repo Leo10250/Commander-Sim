@@ -5,7 +5,8 @@ import { Button, FIELD, neutral, type Input } from './model'
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
 // Garrison steps run on the host. Older hosts only accept absolute counts.
-export const PROTOCOL = 39
+// Also require the integrated expedition, trade and resident quote rules.
+export const PROTOCOL = 40
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'

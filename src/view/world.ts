@@ -3,6 +3,9 @@ import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
 import { homeCart } from '../game/mountainRoad'
 import { tradeLabels } from './mountainTradeArt'
+import { beginFieldLabels, finishFieldLabels } from './fieldLabels'
+import { convoyLabels } from './convoyArt'
+import { marshalKit, marshalLabel, visibleMarshal, visibleOfficer } from './marshalArt'
 import { installKingsRoad } from '../game/kingsRoad'
 import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
 import {setIceFord} from '../game/atlas'
@@ -18,7 +21,10 @@ import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wil
 import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
-import { legionFX, legionKit, legionTown } from './legionArt'
+import { companyRoll, legionFX, legionKit, legionTown } from './legionArt'
+import { fieldStandards } from './legionStandards'
+import { enemyKit, enemyRoll, enemyStandards } from './enemyHeraldry'
+import { drawMemorials } from './memorialArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { diasporaPaint } from './diasporaArt'
 import { forgottenPaint } from './forgottenArt'
@@ -61,9 +67,11 @@ import {
 import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './art'
 import { focusStrength } from './battleGuide'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
-import { basinAtlas, figureScale, mountedDragon } from './basinArt'
+import { basinAtlas, figureScale, isUndying, mountedDragon } from './basinArt'
+import { allyOpacity, deadSilhouette } from './crowdVisibility'
+import type { BattlefieldView } from './titanDemo'
 import { campaignScale, castPose, commanderPose, divingFigures, gait, troopPose, weaponPitch } from './fieldPose'
-import { BUILDINGS } from '../game/content'
+import { BUILDINGS, type Mob } from '../game/content'
 import { hasCamp, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
 import { Feedback } from './feedback'
@@ -108,6 +116,7 @@ export class World {
   private residents = new FrontierLife()
   private motion = new FrontierMotion()
   private enemyFeet: Vec[] = []
+  battlefieldView: BattlefieldView = 'fixed'
   private banners:{paper:ReturnType<typeof canvas>; town?:number; still?:boolean}[]=[]
   private bannerFrame?:Frame
   private ramparts=new Ramparts()
@@ -379,7 +388,7 @@ export class World {
     const delay = Math.max(0, Math.min(0.095, latency / 1000) + .005 + offset/1000)
     this.follow(f,cmd,dt,Math.min(dt*rate,remaining/1000),delay,sidebar,inset,now)
     this.last = now
-    const free = command?.open ? command.view(dt) : command?.realm?.eye()
+    const free = command?.open ? command.view(dt) : command?.realm?.eye(f,dt)
     const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
     const eye = free ?? this.cam
@@ -448,7 +457,7 @@ export class World {
       if(!q)continue
       const x=ox+q.x*z,y=oy+q.y*z*TILT
       if(x>-150&&x<this.width+150&&y>-80&&y<this.height+200&&visibility(f,this.side,q)){
-        marker.texture=Texture.from(passMarker(forge,reduced?0:Math.floor(f.tick/6)%10/10))
+        marker.texture=Texture.from(passMarker(forge,reduced?0:Math.floor(f.tick/6)%10/10,pass?.tradeOnly))
         marker.texture.source.scaleMode='nearest'
         marker.anchor.set(.5,174/200)
         marker.position.set(Math.round(x),Math.round(y))
@@ -469,9 +478,11 @@ export class World {
           landmark(brokenSpan(gap.until?Math.max(0,480-(gap.until-f.tick)*4):f.tick-gap.at,reduced),ox+p.x*z,oy+p.y*TILT*z,2,.5)
       }
     }
-    const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
+    const frontier=f.basin?.frontier
+    const flags=fieldStandards(visual)
+    const roll=companyRoll(flags.own?.legion),peerRoll=companyRoll(flags.peer?.legion)
+    const enemy=this.side===0?enemyRoll(f):undefined
     const afterlife=drawn.basin?.journey?.afterlife
-    let carrier:Vec|undefined
     let banner=0
     if(this.bannerFrame!==f){
       this.bannerFrame=f
@@ -504,8 +515,13 @@ export class World {
         g.save()
         g.translate(240,242)
         frontierFlags(g,town,f.tick,still,oath,bannerColors)
-        if(town.owner===0 && !other && legion?.towns.includes(town.id))
-          legionTown(g,legion,town.rank,f.tick,still,f.partner?townSeat(town,f.basin?.journey):undefined)
+        if(town.owner===0 && !other)for(const flag of [flags.own,flags.peer]){
+          if(!flag?.legion.towns.includes(town.id))continue
+          g.save()
+          if(flag.seat===1&&!f.basin?.journey?.realms)g.scale(-1,1)
+          legionTown(g,flag.legion,town.rank,f.tick,still,flag.seat)
+          g.restore()
+        }
         g.restore()
         Texture.from(g.canvas).source.update()
       }
@@ -646,6 +662,9 @@ export class World {
       plan:{...blue.plan, armor:allyWorn.armor?armors[allyWorn.armor]:journey.hoard.original.armor},
     } : undefined
     const held=relicBearers(f,visual)
+    const original = this.battlefieldView === 'original'
+    const crowd = !original && !guided && !free && f.basin
+      ? allyOpacity(heroes[this.side],mode==='war'?partnerSeat(f):undefined) : undefined
     const show = (
       at: Vec,
       s: Side,
@@ -663,6 +682,7 @@ export class World {
       frame=0,
       motion?:WarMotion,
       dye:CompanyDye | undefined = local && f.partner ? at===partner ? partnerSeat(f) : localSeat(f) : undefined,
+      undying=false,
     ) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
@@ -683,7 +703,7 @@ export class World {
         ? this.figures(body, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0,
           wild ? undefined : at===partner ? allyAttire : f.basin?.teams[s],
           hero && local ? at===partner ? allyWorn : journey?.hoard.worn : loan, frame, dye, look,
-          hero||loan?weaponPitch(state,dir):0)
+          hero||loan?weaponPitch(state,dir):0,undying)
         : this.atlas(s, hero, state, flash, axe, local)
       // A red hit tint turns yellow uniforms orange. A neutral flash keeps
       // both companies recognisable in melee.
@@ -694,6 +714,10 @@ export class World {
       if(guided&&!hero&&!local){
         const d=Math.hypot(at.x-f.heroes[this.side].x,at.y-f.heroes[this.side].y)
         sprite.alpha*=d<58?.44-.06*shade:d<128?.88-.23*shade:1-.10*shade
+      } else if (crowd && !hero && !local && !wild && s===this.side) {
+        const wing = gear==='dragon' || gear==='mountedDragon'
+        const alpha = crowd(at,dye,(wing?25:11)*size,(wing?42:30)*size,motion?.lift)
+        sprite.alpha = flash ? Math.max(.65,alpha) : alpha
       }
       if(hitId!==undefined)this.hitArt.recoil(hitId,sprite,z,now,reduced)
       if(motion){
@@ -720,7 +744,13 @@ export class World {
     const captiveSlots=new Set<number>()
     for(const m of f.basin?.journey?.harvest?.machines??[])
       if(m.role==='cage' && m.prisoner?.slot!==undefined)captiveSlots.add(m.prisoner.slot)
+    // Sort only drawing references by interpolated feet. Simulation slots
+    // still identify targets, attack tells, attached equipment and hit effects.
+    const ranks: ({ y:number; s:Side; i:number; badge:boolean } | { y:number; mob:Mob })[]=[]
     for (const s of SIDES) {
+      // Sample guard emblems by roster order, independent of the camera
+      // and depth order. A lone guard always keeps theirs.
+      const guards: Vec[] = []
       const t = this.tents[s]
       t.visible = !!f.size && hasCamp(f.basin, s) && !f.basin?.teams[s].era && !f.basin?.teams[s].legend
       t.scale.set(z * 1.6)
@@ -729,28 +759,96 @@ export class World {
         const u = f.armies[s][i]
         if(!s&&captiveSlots.has(i))continue
         if (!u.hp) continue
+        const p = drawn.armies[s][i]
+        if (f.soloGrowth && s !== this.side) {
+          const motion = motions?.get(soldierId(s,i))
+          this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
+        }
+        if(guildSlots.has(soldierId(s,i)))continue
+        // Keep nearby offscreen guards in the badge selection as we pan.
+        const x=ox+p.x*z,y=oy+p.y*z*TILT,pad=180*z
+        if (x < -pad || y < -pad || x>this.width+pad || y>this.height+pad) continue
+        const badge=!!u.guard && (original || !guards.some(v=>dist2(v,p)<65**2))
+        if(badge)guards.push(p)
+        ranks.push({y:p.y,s,i,badge})
+      }
+    }
+    const militia=drawn.basin?.journey?.militia
+    const creatures=drawn.basin?.creatures??[]
+    const actors=militia||afterlife?[...creatures,...(militia??[]),...(afterlife?.allies??[])]:creatures
+    // Before the readability pass, armies painted in roster order and
+    // town militia painted later, alongside the other local actors.
+    if(!original){
+      for(const m of actors){
+        // Summons sort with their comrades instead of painting a second
+        // army over every hostile monster and its attack animation.
+        if(m.hp && (m.undead?.ally || (frontier && m.militia && (!m.militia.friendly || sight(f,0,m)===2))))
+          ranks.push({y:m.y,mob:m})
+      }
+      ranks.sort((a,b)=>a.y-b.y)
+    }
+    const showDead=(m:Mob)=>{
+      if(!m.undead)return
+      const x=ox+m.x*z,y=oy+m.y*TILT*z
+      if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)return
+      const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
+      const size=deadScale(k)
+      const loan=held?.byBody.get(m)
+      const direction=loan?.aim??(d.moving?strideHeading(m)??m.dir:m.dir)
+      const pose:Pose=loan?.aim===undefined?'idle':loan.released?(loan.weapon==='glacier'?'follow':'cut'):'lift'
+      const body=nextSprite()
+      const art=deadFigure(k,clock*.06,d,m.id*7,reduced,loan&&{
+        id:loan.weapon,pose,pitch:weaponPitch(pose,direction),
+      },!!f.partner)
+      body.texture=Texture.from(art)
+      body.texture.source.scaleMode='nearest'
+      const lift=reduced?1:clamp((clock*.06-d.born+4)/19,.2,1)
+      body.position.set(Math.round(x),Math.round(y+(1-lift)*12*z))
+      body.scale.set((Math.cos(direction)<0?-1:1)*z*size,z*size)
+      const opacity=d.ally&&crowd ? crowd(m,d.captain,...deadSilhouette[k]) :
+        big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1
+      body.alpha=lift*(d.ally&&m.hit>.12?Math.max(.65,opacity):opacity)
+      body.tint=m.hit>.12?f.partner&&d.ally?0xc4c4c4:0xff998e:0xffffff
+      if(!d.ally)this.hitArt.recoil(-1-m.id,body,z,now,reduced)
+    }
+    const showMilitia=(m:Mob)=>{
+      if(!m.militia || !frontier)return
+      const {town,slot,friendly}=m.militia
+      const role=localTroop(frontier.towns[town],slot)
+      const moving=this.motion.walking(m.id,f.tick)??true
+      const motion=motions?.get(-2-m.id)
+      const frame=gait(role,m.id,clock,moving,reduced)
+      const pose=motion?.pose ?? (m.hit>.09?'cut':!moving||reduced?'idle':frame<4?'walk':'stride')
+      show(m,friendly?0:1,false,pose,m.dir,m.hit>.12,false,false,false,role,false,false,
+        friendly?undefined:-1-m.id,frame,motion,
+        f.partner ? friendly ? townSeat(frontier.towns[town],journey) : 'enemy' : undefined)
+    }
+    for (const rank of ranks) {
+      if ('mob' in rank) {
+        if(rank.mob.undead)showDead(rank.mob)
+        else showMilitia(rank.mob)
+      } else {
+        const {s,i}=rank
+        const u=f.armies[s][i]
+        const p=drawn.armies[s][i]
+        const motion=motions?.get(soldierId(s,i))
         const casting = f.basin?.zones.find(q => q.owner === s && q.source === i && !(q.player && q.kind === 'shell'))
         const raised = i === f.chops[s]?.slot
-        const p = drawn.armies[s][i]
-        const motion = motions?.get(soldierId(s,i))
-        if (f.soloGrowth && s !== this.side)
-          this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
-        if(guildSlots.has(soldierId(s,i)))continue
         const figure = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
         const frame = gait(figure,i+s*13,clock,!!u.moving,reduced)
         const action = motion?.pose ?? (raised ? 'lift' : casting && castPose(casting))
         const state:Pose = action ?? troopPose(u.swing,!!u.moving&&!reduced,frame)
-        // The captain is drawn on top. Fading an entire walking column made
-        // every shield and helmet translucent, even with no overlap.
         const facing = !action&&!u.swing&&u.moving?strideHeading(p)??u.dir:u.dir
         const tech = f.basin?.teams[s]
         const mounted = mountedDragon(u.kind,i,tech)
+        const faded = original && !action && dist2(p,this.predicted)<36**2
         const dye = soldierDye(f,s,i)
+        const undying = isUndying(f,s,i)
         if(tech?.major===i){
           // Keep both majors above common ranks, below the two players.
           const pose=tech.majorState.mode==='exposed'?'recoil':state
           majors.push(()=>show(p,s,false,pose,facing,u.hurt>.07,
-             false,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame,undefined,dye))
+             faded,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame,undefined,dye,undying))
           continue
         }
         const body=show(
@@ -760,19 +858,27 @@ export class World {
           state,
           facing,
           u.hurt > 0.07,
-          false,
+          faded,
           carriesAxe(i),
           false,
           mounted ? 'mountedDragon' : figure,
           false,
-          u.guard,
+          rank.badge,
           s===1?i:undefined,
-          frame,motion,dye,
+          frame,motion,dye,undying,
         )
-        if(s===0 && legion && body && (i===legion.captain || legion.members.includes(i))){
-          if(i===legion.captain)carrier=p
+        const peer=flags.peer&&dye===flags.peer.seat
+        const legion=(peer?flags.peer:flags.own)?.legion
+        const roster=peer?peerRoll:roll
+        const regiment=s===0?roster?.get(i):undefined
+        const mark=s===1?enemy?.get(i):undefined
+        let insignia:Texture|undefined
+        if(s===0 && legion && body && (i===legion.captain || (roster?regiment:legion.members.includes(i)))){
+          insignia=legionKit(legion,i,figure,state,regiment,typeof dye==='number'?dye:undefined)
+        }else if(body&&mark)insignia=enemyKit(mark,figure,state)
+        if(body&&insignia){
           const kit=nextSprite()
-          kit.texture=legionKit(legion,i,figure,state,typeof dye==='number'?dye:undefined)
+          kit.texture=insignia
           kit.tint=body.tint
           kit.alpha=body.alpha
           kit.rotation=body.rotation
@@ -795,47 +901,20 @@ export class World {
         body.alpha=Math.abs(beast.x-this.predicted.x)<82&&this.predicted.y<beast.y&&this.predicted.y>beast.y-170?.58:1
         body.tint=beast.hit>.11?0xff9980:0xffffff
       }
-      const militia=drawn.basin.journey?.militia
-      const actors=militia||afterlife?[...drawn.basin.creatures,...(militia??[]),...(afterlife?.allies??[])]:drawn.basin.creatures
       for (const m of actors) {
         if (!m.hp || m.hybrid || m.divinity || m.hardware || m.citadel || m.id===mountain || m.id===drawn.basin.journey?.regalia.mob || m.id===drawn.basin.journey?.dragon.mother) continue
+        if(m.militia && frontier){
+          if(original && (!m.militia.friendly || sight(f,0,m)===2))showMilitia(m)
+          continue
+        }
         if(m.undead){
-          const x=ox+m.x*z,y=oy+m.y*TILT*z
-          if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
-          const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
-          const size=deadScale(k)
-          const loan=held?.byBody.get(m)
-          const direction=loan?.aim??(d.moving?strideHeading(m)??m.dir:m.dir)
-          const pose:Pose=loan?.aim===undefined?'idle':loan.released?(loan.weapon==='glacier'?'follow':'cut'):'lift'
-          const body=nextSprite()
-          const art=deadFigure(k,clock*.06,d,m.id*7,reduced,loan&&{
-            id:loan.weapon,pose,pitch:weaponPitch(pose,direction),
-          },!!f.partner)
-          body.texture=Texture.from(art)
-          body.texture.source.scaleMode='nearest'
-          const lift=reduced?1:clamp((clock*.06-d.born+4)/19,.2,1)
-          body.position.set(Math.round(x),Math.round(y+(1-lift)*12*z))
-          body.scale.set((Math.cos(direction)<0?-1:1)*z*size,z*size)
-          body.alpha=lift*(big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1)
-          body.tint=m.hit>.12?f.partner&&d.ally?0xc4c4c4:0xff998e:0xffffff
-          if(!d.ally)this.hitArt.recoil(-1-m.id,body,z,now,reduced)
+          if(original || !m.undead.ally)showDead(m)
           continue
         }
         const casting = drawn.basin.zones.find((q) => q.source === -m.id - 2)
         const giant=m.kind==='colossus'
         const moving = this.motion.walking(m.id,f.tick) ?? true
         const motion = motions?.get(-2-m.id)
-        if(m.militia && frontier){
-          const {town,slot,friendly}=m.militia
-          if(friendly && sight(f,0,m)!==2)continue
-          const role=localTroop(frontier.towns[town],slot)
-          const frame=gait(role,m.id,clock,moving,reduced)
-          const pose=motion?.pose ?? (m.hit>.09?'cut':!moving||reduced?'idle':frame<4?'walk':'stride')
-          show(m,friendly?0:1,false,pose,m.dir,m.hit>.12,false,false,false,role,false,false,
-            friendly?undefined:-1-m.id,frame,motion,
-            f.partner ? friendly ? townSeat(frontier.towns[town],journey) : 'enemy' : undefined)
-          continue
-        }
         const drummer = m.id===frontier?.horde?.drum ||
           (drawn.basin.journey && m.kind==='invader' && m.id>=WILD_ID && m.id%5===4)
         const frame = drummer && !reduced ? motion?.beat ?? Math.floor((f.tick%54)*8/54) : gait(m.kind,m.id,clock,moving,reduced)
@@ -861,6 +940,22 @@ export class World {
       }
     }
     for(const draw of majors)draw()
+    const marshal=!this.side&&visibleMarshal(f,visual)
+    if(marshal){
+      const rider=marshal.rider, moving=rider.moving&&!reduced
+      const frame=gait('cavalry',0,clock,moving,reduced)
+      const body=show(rider,1,false,troopPose(0,moving,frame),rider.left?Math.PI:0,false,
+        dist2(rider,this.predicted)<36**2,false,false,'cavalry',false,false,undefined,frame)
+      if(body){
+        const kit=nextSprite()
+        kit.texture=marshalKit(frame)
+        kit.tint=body.tint
+        kit.alpha=body.alpha
+        kit.scale.copyFrom(body.scale)
+        const bob=moving?Math.round(-Math.sin(frame*Math.PI/2)):Number(frame>=5)
+        kit.position.set(body.x,Math.round(body.y+bob*body.scale.y))
+      }
+    }
     if (partner?.hp && !journey?.walking?.partnerAboard && !journey?.dragon.partnerMounted) {
       show(partner, 0, !partner.back, commanderPose(partner, clock), partner.dir, partner.hurt > .09,
         partner.invuln > 0 && partner.act !== 'dash', carriesAxe(partner.slot), true,
@@ -892,6 +987,14 @@ export class World {
     this.figures.flush()
     this.app.render()
     const focus=trial?.focus||trial?.mode==='simple'
+    if(command && !inset){
+      const labels=beginFieldLabels(this.overlay,masks,original)
+      if(!original)for(const h of partner?[...heroes,partner]:heroes)if(h.hp){
+        const x=ox+h.x*z,y=oy+h.y*TILT*z
+        const half=Math.max(38,26*z)
+        labels.push({left:x-half,right:x+half,top:y-54*z-22,bottom:y+20*z})
+      }
+    }
     const fieldArt=()=>{
       if(!command)return
       this.overlay.save()
@@ -911,7 +1014,7 @@ export class World {
         walkingPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.harvest)harvestPaint(g,drawn,z,clock*.06,reduced)
         if(drawn.basin.journey.forgotten)forgottenPaint(g,drawn,z,clock*.06,reduced)
-        if(drawn.basin.journey.diaspora)diasporaPaint(g,drawn,z,clock*.06,reduced)
+        if(drawn.basin.journey.diaspora)diasporaPaint(g,visual,z,clock*.06,reduced,crowd)
         if(drawn.basin.journey.heart)heartPaint(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.history)chronicleArt(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.wanderers)travelersArt(g,drawn,clock*.06,reduced)
@@ -919,23 +1022,35 @@ export class World {
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
-      if(legion){
-        if(legion.carried)carrier=journey?.partnerStandard?partner:heroes[0]
-        else if(legion.captain>=0 && heroes[0].slot===legion.captain)carrier=heroes[0]
+      if(!this.side&&flags.own?.legion.memorials?.length)
+        drawMemorials(this.overlay,visual,ox,oy,z,reduced,!inset&&!free)
+      if(enemy?.size)enemyStandards(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
+        visual,slot=>motions?.get(soldierId(1,slot))?.lift)
+      for(const flag of [flags.own,flags.peer]){
+        if(!flag)continue
         // Keep the enemy's casting pose visible behind our own colours.
-        const bearer=carrier
+        const {bearer,legion}=flag
+        this.overlay.save()
         if(afterlife&&bearer&&!legion.fallen&&drawn.basin!.creatures.some(m=>
           m.hp&&m.undead&&m.undead.role!=='ghoul'&&m.undead.role!=='revenant'&&
           Math.abs(m.x-bearer.x+34)<47&&Math.abs(m.y-bearer.y+15)<56))this.overlay.globalAlpha=.36
-        legionFX(this.overlay,drawn,legion,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
-          carrier,motions?.get(legion.captain)?.lift)
-        this.overlay.globalAlpha=1
+        legionFX(this.overlay,visual,flag,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
+          slot=>motions?.get(slot)?.lift,!!command?.realm?.watch.subject)
+        this.overlay.restore()
       }
       if(f.basin?.journey)this.legends.draw(this.overlay,visual,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
-      if(pass?.forge&&!inset&&!free)tradeLabels(this.overlay,visual,this.side,ox,oy,z,wagon,masks)
+      if(!inset&&!free){
+        if(original && pass?.forge)tradeLabels(this.overlay,visual,this.side,ox,oy,z,wagon)
+        if(!original && marshal)marshalLabel(this.overlay,marshal,ox,oy,z)
+        if(!this.side)convoyLabels(this.overlay,visual,ox,oy,z)
+        if(original && marshal)marshalLabel(this.overlay,marshal,ox,oy,z)
+        const officer=!this.side&&visibleOfficer(f,visual)
+        if(officer)marshalLabel(this.overlay,officer,ox,oy,z)
+        if(!original && pass?.forge)tradeLabels(this.overlay,visual,this.side,ox,oy,z,wagon)
+      }
       this.overlay.restore()
     }
-    this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined)
+    this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined,original)
     if(!guided)fieldArt()
     this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
     const localHero = heroes[this.side]
@@ -950,8 +1065,9 @@ export class World {
     if(command && !inset) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)
-      command.draw(this.overlay,visual,ox,oy,z,now,reduced,clock*.06)
+      command.draw(this.overlay,visual,ox,oy,z,now,reduced,clock*.06,original)
       command.realm?.draw(this.overlay,visual,ox,oy,z,this.floor.texture.source.resource,reduced)
+      finishFieldLabels(this.overlay)
       command.paths?.map(visual,this.floor.texture.source.resource)
       this.overlay.restore()
       command.front?.draw(visual,this.floor.texture.source.resource,this.figures,this.shroud,reduced,clock)

@@ -16,6 +16,7 @@ export type ActionIssue=NonNullable<TownOffer['reason']>
   | 'control'|'quote'|'source'|'coins'|'market'|'deposit'|'farm'|'people'|'square'|'plan'
   | 'challenge'|'watch'|'shrine'|'guide'|'bridge'|'fuse'|'mending'|'timber'|'relic'|'travelers'|'history'
   | 'machine'|'relay'|'citadel'|'ride'|'bell'|'cooldown'|'graves'|'crown'|'trade'|'port'|'ice'|'teach'
+  | 'armyFull'|'crownChoice'|'mercy'
 
 type FieldOrder=Extract<Control,{type:'barter'|'watch'|'challenge'|'crossing'|'encounter'|'gods'|'harvest'|'citadel'|'rite'|'ride'}>
 type TownOrder=Extract<Control,{type:'people'|'estate'|'greet'|'invite'|'pledge'|'escort'|'shipment'|'commission'}>
@@ -72,10 +73,13 @@ export function attemptFieldAction(b:Basin,m:FieldOrder):ActionIssue|undefined {
       break
     }
     case 'rite':{
-      if(j.unliving.rite(m.mercy,m.expect,m.graves))return
+      if(j.unliving.rite(m.mercy,m.expect,m.graves,m.convert))return
       const v=j.unliving.snapshot()
+      if(v.crown.path==='sealed'||m.expect==='throne')return 'crownChoice'
+      if(!m.mercy&&v.crown.path==='mercy')return 'mercy'
       if(typeof m.expect==='number'||v.choice!==undefined)return 'bell'
       if(!v.crown.stage)return 'crown'
+      if(!m.mercy&&!j.unliving.vacancies())return 'armyFull'
       return v.crown.cooldown>g.tick?'cooldown':'graves'
     }
     case 'barter':{
@@ -119,7 +123,7 @@ export function explainOrder(b:Basin,m:TownOrder):Failure {
     case 'greet':
     case 'invite':{
       const team=b.teams[0],muster=team.muster!
-      if(b.realms?!b.realms.canRecruit:muster.entered>=rosterLimit(team.era,muster))
+      if(b.realms?!b.realms.canRecruit:!j.unliving.vacancies()||muster.entered>=rosterLimit(team.era,muster))
         return {kind:'changed',hireIssue:b.realms?'company':'roster'}
       return fail(m.type==='greet'?'guards':'invite')
     }

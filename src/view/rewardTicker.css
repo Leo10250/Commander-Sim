@@ -15,8 +15,13 @@
   user-select:none;
 }
 #hud[hidden] + #reward-ticker,
+#app #hud:is(.reading,.reading-now) + #reward-ticker,
+#app:has(#overview:not([hidden])) #reward-ticker,
 #app:has(#veil:not([hidden])) #reward-ticker,
 #app:has(#hud.adventuring #skill-info[data-pinned]) #reward-ticker {display:none}
+/* Passive income has no connection to the dialog's current action. Keep
+   purchase receipts visible without stacking the farms over the controls. */
+#hud:is(.directing,.conversing,[data-planning]) + #reward-ticker [data-ambient] {display:none}
 #reward-ticker > div {
   --accent:#8af4c7;
   display:flex;

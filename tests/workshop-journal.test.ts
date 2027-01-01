@@ -15,6 +15,7 @@ function trip(){
   b.land.occupy(forge.site,0)
   forge.owner=0
   const shop=j.guilds.open(forge)!
+  j.guilds.view.observed=['ironwolf','ironwing']
   const frame=()=>unpackSolo(pack(g))
   return {g,j,shop,forge,frame,pin:'workshop/'+forge.id}
 }

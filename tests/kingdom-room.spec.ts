@@ -67,7 +67,9 @@ test('two rulers at one workshop only see their own recruitment and Eternal Crow
     battle.asCaptain(1,()=>{
       if(!j.found(-1))throw Error('Missing pledge')
       j.guilds.open(town)
+      j.guilds.observed().push('ironwing')
       j.unliving.crown.take(town)
+      if(!j.unliving.rite(false,'throne'))throw Error('Missing crown choice')
       j.unliving.remember(town,'shield')
     })
   `,351)
@@ -93,6 +95,7 @@ test('two rulers at one workshop only see their own recruitment and Eternal Crow
   await expect(g.locator('[data-training]')).toHaveCount(12)
   await expect(h.locator('[data-training]')).toHaveCount(0)
   await g.locator('[data-training=ironwing]').click()
+  await expect(g.locator('.training-note')).toContainText('Undying')
   const order=g.locator('[data-desk=confirm]')
   await expect(order).toContainText('Switch to Forgewing')
   await order.click()
@@ -254,6 +257,7 @@ test('both captains can sound the horn together and keep their own nearby specia
         const enemy = b.wild.roamer('invader',{x:town.x+600,y:town.y},500)
         Object.assign(hero,{x:enemy.x-305,y:enemy.y,dir:0})
         const kinds = ['mercy','relic','thunder','garden','warden'].slice(0,4+seat)
+        j.guilds.observed().push(...kinds)
         for (const [i,kind] of kinds.entries()) {
           if (!j.join({x:enemy.x-609,y:enemy.y+(i-2)*22},'shield')) throw Error('No recruit')
           const u = b.units(0)[b.teams[0].muster.entered-1]

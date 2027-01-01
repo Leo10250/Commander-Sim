@@ -1,6 +1,6 @@
 import type { Zone } from '../game/content'
 import { TILT } from '../game/model'
-import { canvas, rect, stamp, type Brush } from './art'
+import { canvas, oval, rect, stamp, type Brush } from './art'
 
 const mint = {
   k: '#132439', d: '#075360', s: '#0d9589', m: '#2ee4ae',
@@ -43,13 +43,18 @@ const barred = [
 // Bake each fixed spell radius once. The foot of the wall stays on the
 // gameplay boundary. Only the stone and motes rise above the ground.
 const walls = new Map<number, HTMLCanvasElement>()
-function battlements(r: number, b: number, own: boolean) {
-  const key = own ? r : -r
+function battlements(r: number, b: number, own: boolean, original: boolean) {
+  // Changing views mid-spell must also switch the cached ground fill.
+  const key = (own ? 1 : -1) * (r * 2 + Number(original))
   const saved = walls.get(key)
   if (saved) return saved
   const p = own ? mint : rival
   const g = canvas(2 * r + 9, 2 * b + 21)
   g.translate(r + 4, b + 10)
+  if (original) {
+    oval(g, own ? '#007f895c' : '#39274652', 0, 0, r, b)
+    oval(g, own ? '#4afdd82e' : '#80678328', 0, 0, r - 3, b - 3)
+  }
   for (const side of [-1, 1]) {
     // Walk the projected edge in screen columns. Join the steep sections
     // at the two ends so no daylight shows through the wall.
@@ -83,9 +88,9 @@ function battlements(r: number, b: number, own: boolean) {
   return g.canvas
 }
 
-export function wardTell(g: Brush, z: Pick<Zone,'tx'|'ty'|'radius'>, scale: number, own: boolean, quiet: boolean, tick: number) {
+export function wardTell(g: Brush, z: Pick<Zone,'tx'|'ty'|'radius'>, scale: number, own: boolean, quiet: boolean, tick: number, original=false) {
   const r = Math.max(16, Math.round(z.radius / 2)), b = Math.round(r * TILT)
-  const sprite = battlements(r, b, own)
+  const sprite = battlements(r, b, own, original)
   g.save()
   g.translate(z.tx, z.ty)
   g.scale(z.radius / r, z.radius / b)

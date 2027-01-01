@@ -17,6 +17,6 @@ export const PASS_ROAD=[SITES.camp,SITES.outpost,{x:2960,y:RIVER.bridge},SITES.b
 export type PassEscort=Vec&{dir:number;slot:number;serial:number;kind:Kind}
 export type PassSupport=Vec&{
   phase:'march'|'arrived';town:number;teacher?:string;medicine:boolean
-  crew:PassEscort[];dir:number;departed:number;eta:number;arrived?:number
+  crew:PassEscort[];dir:number;departed:number;eta:number;arrived?:number;speed?:number
   treated?:number;usedAt?:number
 }

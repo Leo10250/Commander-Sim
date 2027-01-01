@@ -8,6 +8,7 @@ import {thumbnail} from './scenery'
 import { portrait,omen } from './weather'
 import { objectiveText } from './objectiveText'
 import { moonPanel } from './moonText'
+import { stormNotice } from './stormText'
 import { BITE_SECONDS, tide, tier } from '../game/raids'
 import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
@@ -86,6 +87,7 @@ export function eventNotice(f: Frame, s: Side) {
   const bearing = point ? Math.round(Math.atan2(point.y-h.y, point.x-h.x) * 4/Math.PI) : 0
   const direction = point ? dist2(point,h) <= 108**2 ? '◎' : ['→','↘','↓','↙','←','↖','↑','↗'][(bearing + 8)%8] : ''
   if(v.journey?.afterlife?.moon)return moonPanel(f,direction)
+  if(ev.storm)return stormNotice(f,ev,ev.points.indexOf(point),direction)
   const countdown = Math.ceil(ev.left) + t('sec')
   const location = ev.name === 'giants' ? say('Mid bridge', '中央桥') :
     ev.name === 'boss' || ev.name === 'freeze' ? say('River', '河道') :

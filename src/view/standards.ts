@@ -3,6 +3,7 @@ import { waypoint } from '../game/map'
 import { clamp, type Frame, type Side, type Vec } from '../game/model'
 import { localSeat, partnerSeat, playerColor } from './playerColors'
 import { playerPennant } from './townFlags'
+import { fieldLabels } from './fieldLabels'
 import { say } from './insight'
 
 type Brush = CanvasRenderingContext2D
@@ -13,13 +14,10 @@ export const company = (i: number) => [
   say('Column','主力'), say('Osprey','鱼鹰'), say('Fox','赤狐'), say('Viper','蝰蛇'),
 ][i]
 
-// A shared kingdom has one set of squad numbers. Separate kingdoms
-// each have their own set, so the same number may belong to both players.
-export function squadSeat(f:Frame,id:number):Side|undefined {
-  if(!f.partner)return
-  const j=f.basin?.journey
-  if(id>0&&!j?.realms&&j?.partnerCompany?.some(i=>f.armies[0][i]?.group===id))return partnerSeat(f)
-  return localSeat(f)
+// Every squad on this command map belongs to the local ruler. Even
+// co-rulers can use the same number for two simultaneous assignments.
+export function squadSeat(f:Frame,_id:number):Side|undefined {
+  return f.partner?localSeat(f):undefined
 }
 
 export function otherCommandHint(f:Frame,flags=false) {
@@ -196,7 +194,9 @@ export function label(g: Brush, p: Vec, text: string, color: string, distance?: 
   const title = digits ? text+' · ' : text
   const extra = seat === undefined ? 0 : 28
   const w = Math.ceil((extra+g.measureText(title).width+Math.max(3,digits.length)*advance)/2) + 10
-  g.translate(Math.round(clamp(p.x, w+6, innerWidth-w-6)), Math.round(p.y))
+  const x=clamp(p.x,w+6,innerWidth-w-6)
+  fieldLabels(g)?.push({left:x-w,right:x+w,top:p.y-14,bottom:p.y+14})
+  g.translate(Math.round(x), Math.round(p.y))
   g.fillStyle = '#07142bf2'
   g.fillRect(-w,-14,w*2,28)
   g.fillStyle = seat === undefined ? color : playerColor(seat === 'shared' ? 0 : seat).base

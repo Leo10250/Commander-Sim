@@ -180,9 +180,12 @@ export class FrontierMotion {
     // A road report samples the obstruction once a second. Ease its marker
     // independently without moving the destination of a patrol order.
     const support=j.banners?.support
-    const banners=j.banners?.mode&&support?.blocks.length?{...j.banners,support:{...support,
+    const banners=j.banners&&support?.blocks.length?{...j.banners,support:{...support,
       blocks:support.blocks.map(b=>follow('block/'+b.town,b,false,18))}}:j.banners
     const journey = { ...j, heart, dragon, regalia, envoy, militia, afterlife, walking, harvest, diaspora, wealth, wanderers, road, memory, banners }
+    const war=j.conquest,rival=war?.rival,marshal=rival?.marshal
+    if(war&&rival&&marshal?.rider)journey.conquest={...war,rival:{...rival,
+      marshal:{...marshal,rider:follow('Vaska',marshal.rider)}}}
     this.view = { ...f, armies, basin: { ...v, frontier, creatures, journey } }
   }
 

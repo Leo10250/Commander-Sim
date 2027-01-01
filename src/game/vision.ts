@@ -82,11 +82,13 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
     illuminate(a,post,post.kind==='tower' && post.progress===1?572:285)
   // A column can have hundreds of soldiers sharing the same footprint.
   const seen=new Set<number>()
+  const partnerScouts=!s&&!sim&&v.journey?.partnerScouts?new Set(v.journey.partnerScouts):undefined
   const company=realms && new Set(v.journey?.company ?? sim?.units(0).filter(u=>u.hp && sim.realms!.mine(u)).map(u=>u.slot))
   for(let i=0;i<units.length;i++){
     const u=units[i]
-    if(!u.hp || (company && !company.has(i)))continue
-    const scout=u.kind==='scout'||!!(u.group && t.squads[u.group-1]?.scout)
+    if(!u.hp || 'away' in u&&u.away || (company && !company.has(i)))continue
+    const scout=u.kind==='scout'||partnerScouts?.has(i)||
+      !!(u.group && (sim?sim.squadsFor(sim.units(s)[i]):t.squads)[u.group-1]?.scout)
     const key=index(u)+(scout?N:0)
     if(seen.has(key))continue
     seen.add(key)

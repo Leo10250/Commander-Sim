@@ -2,7 +2,8 @@ import { graveRole, type Bell, type Grave } from './afterlife'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Mob } from './content'
-import { dist2, type Fighter, type Vec } from './model'
+import { enemyKingdom, isSummon } from './kingdomCombat'
+import { dist2, type Fighter, type Side, type Vec } from './model'
 import { healHero, maxHealth, maxStamina } from './vitals'
 import { ground } from './raids'
 import { adventureReturn } from './revival'
@@ -12,6 +13,7 @@ type Stage=0|1|2|3|4|5
 type Wall=Vec & {dir:number; until:number}
 export type CrownView={
   stage:Stage; since:number; raised:number; freed:number; cooldown:number; nextLife:number
+  path?:'sealed'|'mercy'|'undying'
   sanctuary?:number; whisper?:Vec; wall?:Wall
 }
 
@@ -24,21 +26,23 @@ function beast(g:Grave){
 const reach=[0,260,315,400,440,540]
 const choir=[0,1,4,7,11,16]
 export const crownGoals=[0,1,5,12,20] as const
-export function eligibleGrave(g:Grave,h:Vec,s:Stage,mercy:boolean){
+export function eligibleGrave(g:Grave,h:Vec,s:Stage,mercy:boolean,owner?:Side){
+  if(g.name&&g.side===0&&owner!==undefined&&g.captain!==undefined&&g.captain!==owner)return false
   return s>0 && dist2(g,h)<=reach[s]**2 && (mercy || (!beast(g) || s>=4) && (!g.name || s>=3))
 }
 
 // The preview and manual cast must agree about named graves and the rank limit.
-export function riteTargets(graves:readonly Grave[],h:Vec,s:Stage,mercy:boolean){
-  return graves.filter(g=>eligibleGrave(g,h,s,mercy))
+export function riteTargets(graves:readonly Grave[],h:Vec,s:Stage,mercy:boolean,places=Infinity,owner?:Side){
+  return graves.filter(g=>eligibleGrave(g,h,s,mercy,owner))
     .sort((a,b)=>Number(!!b.name)-Number(!!a.name) || Number(beast(b))-Number(beast(a)) ||
-      dist2(h,a)-dist2(h,b)).slice(0,choir[s])
+      dist2(h,a)-dist2(h,b)).slice(0,mercy?choir[s]:Math.min(choir[s],places))
 }
 export const riteCooldown=(stage:Stage)=>stage>=4?300:130
 export const riteHealing=(count:number)=>({hero:36*count,troop:15*count,undead:32*count})
 
-// Both paths spend the *same* bodies the enemy can steal. The town that
-// taught you mercy can shelter the very knights you raised on another road.
+// Rank belongs to the bearer. The transformation belongs to the kingdom.
+// Older campaign saves have no path. Keep the earned rank and all veterans
+// but wait for an explicit decision before allowing the next summoning.
 export class EternalCrown {
   readonly view:CrownView={stage:0,since:0,raised:0,freed:0,cooldown:0,nextLife:0}
   private struck=new WeakSet<Infantry|Mob>()
@@ -47,9 +51,21 @@ export class EternalCrown {
   constructor(private b:Basin,private dead:Unliving){}
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
+  private get owner(){return this.b.realms?this.b.game.seatId:undefined}
+  get path(){
+    if(!this.b.journey?.opening)return
+    if(this.view.stage&&this.view.path!=='mercy'&&this.b.journey.founding?.undying)return 'undying'
+    return this.view.path??(this.view.stage?'sealed':undefined)
+  }
+  get canSummon(){
+    return !this.b.journey?.opening||this.path==='undying'&&!!this.b.journey.founding?.undying
+  }
 
   take(p:Vec,origin:'king'|'bound'|'free'='king'){
     if(this.view.stage)return
+    if(this.b.journey?.opening){
+      this.view.path=this.b.journey.founding?.undying?'undying':origin==='free'?'mercy':'sealed'
+    }
     this.dead.view.discovered=true
     this.dead.emit('bind',p,this.hero,0,60,54,true)
     this.grow()
@@ -112,12 +128,13 @@ export class EternalCrown {
   }
 
   private get ready(){
-    return this.view.stage>0 && !!this.hero.hp && !this.hero.back && this.now>=this.view.cooldown
+    return this.view.stage>0 && this.path!=='sealed' && !!this.hero.hp && !this.hero.back && this.now>=this.view.cooldown
   }
 
   // An assistant can only reach the graves its commander could raise now.
   canRaise(g:Grave){
-    return !this.b.journey?.opening || this.ready && eligibleGrave(g,this.hero,this.view.stage,false)
+    return this.canSummon && (!this.b.journey?.opening ||
+      this.ready && eligibleGrave(g,this.hero,this.view.stage,false,this.owner)) && this.dead.vacancies()>0
   }
 
   assist(graves:Grave[],limit:number,home:number){
@@ -135,6 +152,7 @@ export class EternalCrown {
 
   // A stolen captain is already walking, so there is no grave to consume twice.
   recall(){
+    if(!this.canSummon || !this.dead.vacancies())return false
     if(!this.b.journey?.opening)return true
     if(!this.ready || this.view.stage<3)return false
     this.finishRite()
@@ -145,15 +163,18 @@ export class EternalCrown {
 
   private invoke(mercy:boolean,assist?:{graves:Grave[];limit:number}){
     const h=this.hero,v=this.view,s=v.stage
-    if(!this.ready)return false
-    const graves=assist?assist.graves.filter(g=>eligibleGrave(g,h,s,mercy) && g.claimed===undefined):
-      riteTargets(this.dead.view.graves,h,s,mercy)
-    const limit=Math.min(choir[s],assist?.limit??Infinity)
+    if(!this.ready || !mercy&&!this.canSummon)return false
+    const graves=assist?assist.graves.filter(g=>eligibleGrave(g,h,s,mercy,this.owner) && g.claimed===undefined):
+      riteTargets(this.dead.view.graves,h,s,mercy,Infinity,this.owner)
+    const limit=Math.min(choir[s],assist?.limit??Infinity,mercy?Infinity:this.dead.vacancies())
+    // At rank IV a wall may be raised deliberately on empty ground. A
+    // failed summon at a full roster must never spend that cooldown instead.
+    if(!limit&&(graves.length||assist))return false
     let count=0,knighted=false
     for(const grave of graves){
       if(mercy){
         if(!this.dead.bury(grave))continue
-        if(grave.name)this.b.journey!.legion.remembrance(grave.name,'released')
+        if(grave.name)this.b.journey!.legionFor(grave).remembrance(grave.name,'released')
         this.dead.emit('purify',grave,h,0,40,44,true)
       }else{
         const knight=this.dead.raise(grave,point(grave),true,v.sanctuary??-1)
@@ -199,7 +220,7 @@ export class EternalCrown {
     this.dead.emit('ward',h,h,0,84,r,true)
     b.game.army.nearby(h,r,u=>{
       if(b.realms&&!b.realms.mine(u))return
-      u.hp=Math.min(TYPES[u.kind].hp,u.hp+heal.troop)
+      u.hp=Math.min(TYPES[u.kind].hp,u.hp+(this.dead.converted(u)?heal.undead:heal.troop))
       if(s>=2)b.journey!.grove.cover(u)
     },0)
     for(const a of this.dead.view.allies){
@@ -207,23 +228,24 @@ export class EternalCrown {
       if(a.hp && dist2(h,a)<=r*r)a.hp=Math.min(a.max,a.hp+heal.undead)
     }
     if(s<3)return
-    for(const m of this.dead.hostiles){
+    for(const m of [...this.dead.hostiles,...this.dead.enemiesOf(b.game.seatId)]){
       if(!m.hp || dist2(m,h)>r*r || b.blocked(h,m,0))continue
       this.dead.emit('beam',h,m,0,22,22,true)
-      if(b.wild.damage(m,35+count*12,0,true,true))h.kills++
+      const power=35+count*12
+      if(isSummon(m)?this.dead.damage(m,power,h):b.wild.damage(m,power,0,true,true))h.kills++
     }
   }
 
   // Stop a column at the broad side, leaving both ends open to a flank.
   // Repeated contact holds an attacker, but only the first impact hurts.
   private barrier(w:Wall){
-    const b=this.b,c=Math.cos(w.dir),s=Math.sin(w.dir)
+    const b=this.b,c=Math.cos(w.dir),s=Math.sin(w.dir),rival=enemyKingdom(b,this.hero)
     const touch=(u:Infantry|Mob)=>{
       if(!u.hp || ('id' in u?u.militia?.friendly || u.kind==='drake' || u.kind==='saucer':
         TYPES[u.kind].air))return
       if('id' in u){
         const role=u.undead?.role,horde=b.frontier?.horde
-        if(role==='anchor' || role==='standard' || role==='dragon' || u.undead?.ally ||
+        if(role==='anchor' || role==='standard' || role==='dragon' || isSummon(u)&&(u.undead.captain??0)!==rival ||
           u.id===horde?.mountain && horde.drum===undefined)return
       }
       const dx=u.x-w.x,dy=u.y-w.y,d=dx*c+dy*s
@@ -234,10 +256,16 @@ export class EternalCrown {
       if(this.struck.has(u))return
       this.struck.add(u)
       this.dead.emit('shock',w,u,0,20,32,true)
-      if('id' in u?b.wild.damage(u,96,0,true,true):b.fight.hurt(u,54,w,true))this.hero.kills++
+      const killed='id' in u?(isSummon(u)?this.dead.damage(u,96,this.hero):b.wild.damage(u,96,0,true,true)):
+        b.fight.hurt(u,54,w,true)
+      if(killed)this.hero.kills++
     }
     for(const m of b.creatures)touch(m)
     b.game.army.nearby(w,175,touch,1)
+    if(rival!==undefined){
+      for(const m of this.dead.enemiesOf(b.game.seatId))touch(m)
+      b.game.army.nearby(w,175,u=>{if(u.captain===rival)touch(u)},0)
+    }
   }
 
   advance(){
@@ -254,7 +282,7 @@ export class EternalCrown {
 
   rebirth(h:Fighter){
     const v=this.view
-    if(h.side || h.hp>0 || h.slot>=0 || v.stage<5 || this.now<v.nextLife)return false
+    if(h.side || h.hp>0 || h.slot>=0 || v.stage<5 || this.path==='sealed' || this.now<v.nextLife)return false
     const bell=this.home()
     if(!bell)return false
     const others=this.dead.view.bells.filter(b=>b!==bell && this.holds(b))

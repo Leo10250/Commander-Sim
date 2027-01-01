@@ -1,20 +1,20 @@
 import type { FrontierTown } from '../game/frontier'
-import { FIELD_REACH } from '../game/estateRules'
+import { FIELD_REACH, materials } from '../game/estateRules'
 import { GIFT_SECONDS, royalGift } from '../game/royalGifts'
 import { dist2, type Frame, type Vec } from '../game/model'
 import { projectHelp } from '../game/settlementTypes'
 import { foreignResidence,visitBlock } from '../game/residentVisits'
 import {
   ADULT_AGE,DATING_FAVOR,FAVOR_REWARD,GIFT_TICKS,GROW_TICKS,MARRY_FAVOR,MAX_CHILDREN,MAX_REQUESTS,
-  PROPOSAL_TICKS,VISIT_TICKS,adults,bond,childAge,favorite,governorCraft,governorIncome,isRoyal,nextRequest,
-  progress,requestTarget,specialists,stockFull,surveyTarget,type Adult,type PeopleOrder,type Request,
+  PROPOSAL_TICKS,VISIT_TICKS,adults,bond,childAge,deliveryOffer,favorite,governorCraft,governorIncome,isRoyal,nextRequest,
+  progress,requestTarget,roadNeed,routeQuote,specialists,stockFull,surveyTarget,type Adult,type PeopleOrder,type Request,
 } from '../game/peopleRules'
 import { say,t as unit } from '../i18n'
 import type { FieldAction } from './fieldActions'
 import type { Plan } from './townDesk'
 import { townName } from './frontierText'
 import { goodName } from './wealthNames'
-import { introduction,marriage,marriageDetails,occupation,payout,projectOutcome,proposal,requestLine,rescueLine,royalGiftLabel,royalHouse,service,task,title } from './peopleText'
+import { introduction,marriage,marriageDetails,occupation,payout,projectPreview,proposal,requestLine,rescueLine,royalGiftLabel,royalHouse,service,task,title } from './peopleText'
 import { guildPortrait,peoplePortrait,royalPortrait } from './peopleArt'
 import { workerPortrait } from './settlementArt'
 import { canMeet,collectTarget,gatheringDelay,meetingDelay,visitTarget } from './peopleRoad'
@@ -30,6 +30,16 @@ function send(f:Frame,label:string,cmd:Command,context?:string):FieldAction{
     ...(context?{context,confirm:label}:{})}
 }
 
+// Partners and merchants can change a quote without touching this
+// captain’s household. Ignore unrelated simulation ticks and animations.
+export function residentOffer(f:Frame,town:number,confirming=false){
+  const t=f.basin!.frontier!.towns[town],j=f.basin!.journey!,stock=j.wealth?.stores[town].stock
+  const foreign=foreignResidence(f.basin!,t),life=foreign?undefined:t.life,help=foreign?undefined:projectHelp(t)
+  return [canMeet(f,t),foreign,j.people?.otherSpouse,life?.backing,life?.projects.length,t.life?.residents.length,help?.kind,confirming?undefined:help?.seconds,
+    j.opening?.estate?.serial,...materials.map(g=>stock?.[g]),
+    foreign?undefined:routeQuote(roadNeed(town,f.basin!.frontier!.wagons,j.opening?.estate?.crews,j.banners?.support)),
+    j.people?.family?.requests.filter(q=>q.arrived).length].join('/')
+}
 type Encounter=FieldAction & {spot:Vec}
 export function encounterPeople(f:Frame):Encounter[]{
   const b=f.basin!,j=b.journey!,v=j.people,h=f.heroes[0]
@@ -89,36 +99,48 @@ function card(heading:string,summary:string,body:string,actions:string,portrait=
 function quest(f:Frame,t:FrontierTown,r:Adult,q:Request,active:boolean,button:Button){
   const j=f.basin!.journey!,a=j.people!.family,person=r.id,inside=canMeet(f,t),foreign=foreignResidence(f.basin!,t)
   const n=progress(q,j.opening!.estate?.pack,f.heroes[0].kills),ready=n>=q.count
-  const status=q.stage===0?goodName(q.good):q.stage===1?say('Mark with F','到场按 F 标记'):say('Personal kills','亲手击败敌人')
+  const status=q.stage===0?goodName(q.good):q.stage===1?say('Mark with F','到场按 F 标记'):
+    q.road?q.road.kind==='patrol'?say('Road clear','道路畅通'):say('Delivered','到货'):say('Personal kills','亲手击败敌人')
   const have=j.opening!.estate?.pack[q.good]??0
   const cost=q.stage!==0?status+' · '+n+'/'+q.count:
     (ready?status:'<b class="people-short">'+say('Missing ','还缺')+status+' ×'+(q.count-have)+'</b>')+
     say(' · Pack ',' · 行囊 ')+have+'/'+q.count
   const full=(a?.requests.length??0)>=MAX_REQUESTS,store=j.wealth!.stores[t.id]
   const blocked=stockFull(q,store),goods=q.stage===0?q.good:undefined
+  const help=goods&&!foreign?projectHelp(t,r.role==='local'?r.craft:undefined):undefined
+  const offer=goods?deliveryOffer(foreign,help):undefined
+  const changed=offer!==q.offer
+  let supply=''
+  if(goods){
+    const count=store.stock[goods]??0
+    if(blocked)supply=foreign?say('Keep the goods and return later.','物资仍在行囊中，稍后再来。'):
+      say('Use some of the town’s stock or abandon this request. You keep the goods.','可先用掉库存，或放弃委托。物资仍在行囊中。')
+    else supply=goodName(goods)+(foreign?'':say(' in town ',' 城内库存 ')+count+'/9 → '+(count+1)+'/9')+
+      projectPreview(q,help,t.life?.backing,foreign)
+  }
   const source=goods&&!ready&&!blocked?requestSupply(f,goods):undefined
   const find=()=>source?.path?button({id:'people/findSupply',label:source.label,track:active?requestTarget(person):collectTarget(q)}):''
   let action=''
   if(active){
     if(blocked)action+=button({id:'submit',label:foreign?say('Try again later','暂时无法交付'):say('Warehouse full','仓库已满')},true)
     else if(source)action+=find()
-    else if(ready&&inside)action+=button(send(f,say('Turn in','提交委托'),{action:'submit',person}))
+    else if(ready&&inside){
+      const submit=send(f,say('Turn in','提交委托'),{action:'submit',person,...(offer?{offer}:{})})
+      if(changed){
+        submit.label=say('Review change','核对变更')
+        submit.context=supply+'<br>'+say('Spend ','仍交付 ')+goodName(q.good)+' ×'+q.count+say('? The reward is unchanged.','？委托报酬不变。')
+        submit.confirm=say('Turn in anyway','仍然交付')
+      }
+      action+=button(submit)
+    }
     else action+=button(track(requestTarget(person),ready?say('Return to ','回到')+townName(t):say('Track','追踪委托')))
     action+=button(send(f,say('Abandon','放弃'),{action:'abandon',person},say('You can accept this request again.','放弃后可重新接取。')))
   }else if(!inside)action+=button(track(visitTarget(person),say('Visit ','前往拜访 ')+r.name))
-  else action+=button(send(f,full?say('Finish another request first','已有 3 个委托'):say('Accept request','接受委托'),{action:'accept',person,...(goods?{good:goods}:{})}),full)
+  else action+=button(send(f,full?say('Finish another request first','已有 3 个委托'):say('Accept request','接受委托'),
+    {action:'accept',person,...(goods?{good:goods,offer}:q.stage===2?{route:routeQuote(q.road)}:{})}),full)
   if(!active)action+=find()
   const increase=Math.min(FAVOR_REWARD,100-bond(a,person).favor)
-  let supply=''
-  if(goods&&foreign)supply=blocked?say('Keep the goods and return later.','物资仍在行囊中，稍后再来。'):
-    say('Deliver from your pack to the allied town.','从你的行囊交付给盟友城镇。')
-  else if(goods){
-    const help=projectHelp(t,r.role==='local'?r.craft:undefined),count=store.stock[goods]??0
-    supply=blocked?say('Use some of the town’s stock or abandon this request. You keep the goods.',
-      '可先用掉库存，或放弃委托。物资仍在行囊中。'):goodName(goods)+say(' in town ',' 城内库存 ')+count+
-      '/9 → '+(count+1)+'/9'+projectOutcome(help)+(help&&!help.seconds?say(' · Fixed on delivery',' · 交付后不能改选'):'')
-  }
-  return card(task(q.stage)+(active?say(' · Accepted',' · 已接取'):''),cost,
+  return card(task(q.stage,q.road)+(active?say(' · Accepted',' · 已接取'):''),cost,
     '“'+requestLine(q,r)+'”'+(source&&!source.path?'<small class="people-short">'+source.label+'</small>':'')+
     (supply?'<small>'+supply+'</small>':'')+'<small>'+payout(q.coins,q.points)+(increase?say(' · Affection +',' · 好感 +')+increase:'')+'</small>',action)
 }
@@ -209,17 +231,18 @@ function romance(f:Frame,t:FrontierTown,r:Adult,button:Button,travel?:()=>string
 
 export function conversation(f:Frame,t:FrontierTown,r:Adult,original?:Plan){
   const j=f.basin!.journey!,v=j.people!,a=v.family,person=r.id,heart=bond(a,person)
-  const current=a?.requests.find(q=>q.person===person),q=current??nextRequest(r,heart.done,j.wealth!.riches.fields,t,f.heroes[0].kills,j.wealth!.stores[t.id])
+  const foreign=foreignResidence(f.basin!,t),idle=foreign?say('No requests','暂无委托'):say('Well stocked','库存充足')
+  const road=heart.done===2&&!foreign?roadNeed(t.id,f.basin!.frontier!.wagons,j.opening?.estate?.crews,j.banners?.support):undefined
+  const current=a?.requests.find(q=>q.person===person),q=current??nextRequest(r,heart.done,j.wealth!.riches.fields,t,f.heroes[0].kills,j.wealth!.stores[t.id],road,foreign)
   const ready=current&&!stockFull(current,j.wealth!.stores[t.id])&&progress(current,j.opening?.estate?.pack,f.heroes[0].kills)>=current.count
   const ask=a?.dating?.person===person&&a.dating.proposal
-  const foreign=foreignResidence(f.basin!,t),idle=foreign?say('No requests','暂无委托'):say('Well stocked','库存充足')
   const links:FieldAction[]=[],button=buttons(links)
   let body=''
   if(ask)body+=romance(f,t,r,button)
   if(q)body+=quest(f,t,r,q,!!current,button)
   else if(heart.done===0)body+=card(idle,'',foreign?say('“Please check back later.”','“过段时间再来看看吧。”'):
     say('“No supplies needed right now. Please check back later.”','“暂时不缺物资，过段时间再来看看吧。”'),'')
-  else body+=card(say('Requests complete','委托已完成'),'3/3',say('“The crew made it home. Thank you.”','“大家都平安回来了。谢谢。”'),'')
+  else body+=card(say('Requests complete','委托已完成'),'3/3',say('“You’ve done so much for us. Thank you.”','“你帮了我们不少忙。谢谢。”'),'')
   if(!ask)body+=romance(f,t,r,button)
   const expert=v.specialists.find(p=>p.town===t.id&&t.id*100+80+p.id===person)
   if(expert&&!foreign)body+=card(title(r),service(r.craft,expert.service),occupation(r.craft),'')

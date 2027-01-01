@@ -51,3 +51,20 @@ export function soloLayout(game:Battle){
 }
 
 export type LegacyLayout=ReturnType<typeof soloLayout>
+
+// Local 9.x used “convoy” for the rival's iron wagon. Newer builds also
+// have ordinary merchant convoys. Migrate their distinct payloads only.
+export function migrateIronConvoys(game:Battle){
+  const b=game.basin!,j=b.journey!
+  for(const wagon of j.conquest?.rival?.convoys??[]){
+    const escort=b.teams[1].squads[wagon.group-1]
+    if(wagon.group>0&&escort?.convoy===wagon.id){
+      escort.ironConvoy=wagon.id
+      delete escort.convoy
+    }
+  }
+  for(const report of j.reports){
+    if(report.kind==='convoy'&&'iron' in report&&'denied' in report&&'event' in report)
+      Reflect.set(report,'kind','ironConvoy')
+  }
+}

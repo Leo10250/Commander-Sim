@@ -1,0 +1,20 @@
+#paths .enemy-file,.eyes-view .eyes-rival {
+  background:linear-gradient(108deg,#392337f7,#151d34f7);color:#ffebc6;
+  border:1px solid #9a6557;border-left:4px solid #ff966d;font-weight:750
+}
+#paths .enemy-file {margin:.5em 0;padding:.55em .72em;line-height:1.25}
+#paths .enemy-file div,.eyes-view .eyes-rival:not([hidden]) {display:flex;align-items:center;gap:.55em}
+#paths .enemy-file strong,.eyes-view .eyes-rival b {font-size:1.1em;color:#ffae81;font-weight:950}
+#paths .enemy-file span {margin-left:auto;font-size:.87em;color:#ebc7c1}
+#paths .enemy-file p {margin:.26em 0;color:#daebff;font-size:.91em}
+#paths .enemy-file details {border-top:1px solid #ffdbb528;margin-top:.34em;padding-top:.3em;font-size:.89em}
+#paths .enemy-file summary {cursor:pointer;color:#ffcf8f}
+#paths .legion-record img.enemy-badge,.eyes-view .eyes-rival img {width:2.15em;height:2.15em;flex:none;border:none}
+.eyes-view .eyes-rival {
+  position:absolute;left:50%;transform:translateX(-50%);top:var(--gap);pointer-events:none;
+  padding:.4em .8em;line-height:1.14;box-shadow:var(--raised);white-space:nowrap
+}
+.eyes-view .eyes-rival span {display:block;font-size:.91em;margin-top:.15em}
+@media (max-width:1320px){.eyes-view .eyes-rival{top:calc(var(--gap) + 54px)}}
+@media (max-width:970px){.eyes-view .eyes-rival{left:var(--gap);transform:none;font-size:.85em}}
+@media (max-width:740px){.eyes-view .eyes-rival{left:50%;transform:translateX(-50%);top:calc(var(--gap) + 108px)}}

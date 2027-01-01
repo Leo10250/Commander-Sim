@@ -83,9 +83,12 @@ export type Farm=Vec & Improvement & {
   greens:number
   eggs:number
 }
+// Orders predating project loads still mean one unit, even after a reload.
+export type SupplyLoad={count:number;goal:number;queued?:true}
 export type DispatchOrder={
   action:'dispatch';serial:number;town:number;good:Ware
   source:'tree'|'rock'|'field'|'market';id:number;price:number
+  load?:SupplyLoad
 }
 export type MerchantTradeOrder={
   action:'caravanBuy'|'caravanSell';serial:number;merchant:number;voyage:number
@@ -94,7 +97,12 @@ export type MerchantTradeOrder={
 export type SupplyCrew=Omit<DispatchOrder,'action'|'serial'> & {
   captain:Side;from:Vec;to:Vec;bridge?:number
   start:number;done:number;paused?:number;loaded?:true;full?:true
+  project?:true
+  extras?:{source:'tree'|'rock'|'field';id:number}[]
+  remainder?:number
+  unloaded?:number
 }
+export type SupplyPause='bridge'|'reserved'|'budget'|'coins'|'unknown'|'embargo'|'incoming'
 export type Estate={
   pack:Pack
   farms:Farm[]
@@ -119,7 +127,7 @@ export type EstateOrder=(
 ) & {serial:number}
 export type EstateNews=
   | {kind:'caravanTrade';name:string;town:number;good:Ware;price:number;sold:boolean}
-  | {kind:'supplyCrew';town:number;good:Ware;phase:'sent'|'loaded'|'failed'|'full'|'delivered';paid:number}
+  | {kind:'supplyCrew';town:number;good:Ware;phase:'sent'|'loaded'|'failed'|'full'|'delivered'|'lost'|SupplyPause;paid:number;count?:number;remaining?:number}
   | {kind:'forage';good:Ware;count:number;full?:boolean}
   | {kind:'market';town:number;good?:Ware;count:number;paid:number}
   | {kind:'farm';town:number;task:FarmTask|'place'|'ready'|'pick'|'raise'|'feed'|'eggs';amount:number;crop?:Crop}

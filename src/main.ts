@@ -1,5 +1,6 @@
 import { FieldIntel } from './game/vision'
 import { PassScreen } from './view/passScreen'
+import { DecisionCard } from './view/sharedDecision'
 import { CampaignSession, gameWorker, type Resumed } from './campaignSession'
 import { campaignContinue, campaignPause } from './view/campaignMenu'
 import { campaignBackup } from './view/campaignBackup'
@@ -26,6 +27,7 @@ import './view/lineage.css'
 import './view/planning.css'
 import './view/kingdom.css'
 import './view/workshops.css'
+import './view/enemyBook.css'
 import { readGuide } from './menu'
 import { library } from './view/library'
 import {tactics} from './tactics'
@@ -33,10 +35,12 @@ import { defaultPlan, EVENTS, migratePlan, readPlan, type EventName } from './ga
 import { canBuild, expectPlot, nearEdit, roadFind } from './game/map'
 import { preview } from './view/insight'
 import { actionHint, freshFailure, interactionHint } from './view/actionFeedback'
+import { captureInteraction } from './view/capture'
 import { ARMIES, FIELD, dist2, neutral, type Army, type ArmySetting, type Frame, type Input, type Order, type Side } from './game/model'
 import { Outbox, type Packet } from './game/delivery'
 import type { Control, FieldReply, WorksReply, GuestFrame } from './game/runner'
-import {campaignTrial,startsTown,worldTrial} from './game/worldTrial'
+import {campaignTrial,startsRival,startsTown,worldTrial} from './game/worldTrial'
+import { demoView, selectView, showDemoView, titanDemo } from './view/titanDemo'
 import {encounter} from './view/worldRelics'
 import {chosen,heartTrial} from './game/heart'
 import {wealthTrial} from './game/wealth'
@@ -85,6 +89,7 @@ const sound = new Sound()
 const outbox = new Outbox()
 const hud = new Hud(hudRoot)
 const fallNotice = new FallNotice(hudRoot)
+const coRulers = new DecisionCard(hudRoot,engineMessage)
 let world: World | undefined
 let boot: Promise<void> | undefined
 let engine: Worker | undefined
@@ -107,11 +112,20 @@ let plan = savedPlan(),
   opponentPlan = defaultPlan()
 save('plan', JSON.stringify(plan))
 const intel = new FieldIntel()
-const saves = new CampaignSession()
+const soloSaves = new CampaignSession()
+const expeditionSaves = new CampaignSession('expedition')
+let saves = soloSaves
 let openingSave=false
+// Only the host owns the paused worker. Both lobby pages see the same
+// timestamp and saved portraits, and both must vote on this revision.
+let waitingSave:Resumed|undefined
+let resumeTick:number|undefined
+let retrySave=false
+let savingToLeave=false
 let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 let waitingForArena=false
+let waitingForBriefing=false
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
       (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='ford'||id==='den'||id==='camp'||id==='stockade'||id==='company'||
@@ -228,6 +242,11 @@ const road = new AdventureHud(hudRoot, open=>{
 const mountain=new PassScreen(find('#pass-screen'),order=>engineMessage({type:'pass',round,order}),
   order=>order?controls.send(0,order):controls.action({interact:true}),sound)
 const planningLive = () => (!!decision || road.open || command.open || !!command.realm?.active || !!command.paths?.open) && active()
+function toggleDemoView(){
+  if(!world||!titanDemo(trial))return
+  world.battlefieldView=selectView()
+  showDemoView(hudRoot,world.battlefieldView)
+}
 const controls = new Controls(field, {
   // Live co-op continues while the guest reads the journal or gives orders.
   idleHeartbeat: () => {
@@ -296,6 +315,10 @@ const controls = new Controls(field, {
       }
       if(['KeyB','KeyG','KeyC','KeyN','KeyF','KeyZ','KeyV','KeyX','KeyL','Digit4','Numpad4'].includes(key))return true
     }
+    if(titanDemo(trial)&&key==='Backslash'&&world){
+      if(!repeat)toggleDemoView()
+      return true
+    }
     if(frame?.basin?.onslaught && ['BracketLeft','BracketRight','Backslash'].includes(key)){
       if(!repeat)engineMessage({type:'onslaught',round,toggle:key==='Backslash'?'frozen':key==='BracketLeft'?'swap':'slow'})
       return true
@@ -309,7 +332,14 @@ const controls = new Controls(field, {
       if(!repeat)command.pick('all')
       return true
     }
-    if(adventure && key==='KeyF' && !hud.overview?.open && (repeat || road.interact(!review())))return true
+    if(adventure && key==='KeyF' && !hud.overview?.open) {
+      if(repeat)return true
+      const expect=review(), capture=!expect&&captureInteraction(frame!)
+      // A distant order must not steal F from a contested flag. Local
+      // pickups, town conversations and a valid pledge still take priority.
+      if(road.interact(!expect&&!capture))return true
+      if(capture&&active()){messageText(capture,3900);return true}
+    }
     if(key==='KeyB' && !hud.overview?.open && !hud.office?.open && townDeskAvailable()){
       if(!repeat)road.towns(false)
       return true
@@ -606,8 +636,15 @@ function draw() {
   titleRoot.hidden = !main
   find('#landscape').hidden = battle
   const current=()=>!room?campaignContinue(saves.info,saves.loading,saves.problem):''
-  const savePanel=()=>saves.id?campaignPause(saves.info,saves.saving,saves.problem,saves.replacing):''
-  if (main) titleRoot.innerHTML = menu.title(current())
+  const savePanel=()=>saves.id?campaignPause(saves.info,saves.saving,saves.problem,saves.replacing,
+    saves===expeditionSaves,overlay==='reset'):''
+  if (main) {
+    const {info,loading,problem}=expeditionSaves
+    // A damaged header has no title card to carry its warning. Keep it
+    // visible beside co-op without duplicating a browser-wide storage error.
+    const warning=problem&&problem!==soloSaves.problem?say('Co-op save · ','双人存档 · ')+problem:''
+    titleRoot.innerHTML = menu.title(current(),campaignContinue(info,!!info&&loading,warning))
+  }
   tools.hidden = battle && !overlay && stage !== 'end' && linked !== 'retrying'
   toolbar()
   // Until the host sends its first page, a guest has no confirmed game mode.
@@ -622,10 +659,16 @@ function draw() {
       error === 'graphics' ? 'alert' : 'connection',
       `<p>${t(error)}</p>${retry ? menu.btn('retry', 'retry', true) : ''}${menu.btn('home', 'home', !retry)}`,
     )
+  } else if (linked === 'error' && room && error) {
+    body = menu.panel('connection',
+      `<p>${t(error)} ${say('The world is paused. Save both heroes before closing this room.',
+        '世界已暂停。关闭房间前可以保存双方进度。')}</p>${savePanel()}
+       <button class="link" data-act="home">${say('Leave without saving','不保存，直接离开')}</button>`,
+      '', '', seat)
   } else if (linked === 'retrying' && room) {
     body = menu.panel(
       'reconnect',
-      `<div class="loader"></div><p>${t('holdRoom')}</p>${menu.btn('home', 'leave')}`,
+      `<div class="loader"></div><p>${t('holdRoom')}</p>${savePanel()}${menu.btn('home', 'leave')}`,
       '',
       '',
       seat,
@@ -647,7 +690,8 @@ function draw() {
     } else {
       body = trial && !room ? menu.warLobby(trial,startsTown(trial)?current():'') : menu.lobby(
         { plan, drill, host: host(), solo: !room, code: room?.code || '', ...matchSettings(), ready, linked,
-          canSeparate: room?.canSeparate, look, otherLook },
+          canSeparate: room?.canSeparate, look, otherLook, resumeTick,
+          protectedSave: !!room?.host && !waitingSave && !!expeditionSaves.info },
         settings.auto,current(),
       )
     }
@@ -693,10 +737,13 @@ function rebuildHud(restored = false) {
   hud.build(side, size, !room || !!expedition, !!expedition)
   command.mount(campaign(),trial==='ford',!!expedition)
   road.mount(hud.office)
+  if(titanDemo(trial)&&world)showDemoView(hudRoot,world.battlefieldView)
   if (size) hud.watchPanels()
   if (hud.lineage) {
     const fallen = find('#fall-notice')
-    hud.lineage.skipInitial = !frame && !restored
+    // Rival checkpoints simulate a coronation and an era before the first
+    // visible frame. Keep the choice available in C without interrupting play.
+    hud.lineage.skipInitial = !frame && !restored && (trial&&startsRival(trial)?'checkpoint':true)
     hud.lineage.lastPrompt = lastPrompt
     hud.lineage.ready = () => active() && !waitingForArena && !document.hidden &&
       (!decision || decision === 'lineage') && !road.open && !command.open &&
@@ -855,12 +902,19 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
+  if(waitingForBriefing){
+    waitingForBriefing=false
+    const rival=f.basin?.journey?.conquest?.rival
+    if(rival?.initiative?.rematchTrial||rival?.siege?.trial||rival?.tide?.trial)command.paths?.show()
+    if(!command.paths?.open)countdown(0)
+  }
   road.update(f,command.paths?.tracked)
+  coRulers.update(f)
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   sound.frame(f, side)
-  if(!room&&f.outcome===null&&f.tick>=saves.next&&!saves.replacing)void saveKingdom(false)
+  if(saves.id&&f.outcome===null&&f.tick>=saves.next&&!saves.replacing)void saveKingdom(false)
   if (f.outcome !== null) {
     finalPacket = reconnect
     controls.reset()
@@ -882,9 +936,9 @@ document.addEventListener('visibilitychange',hostVisibility)
 
 function setupWorker(restored?:Worker) {
   if (engine&&!restored) return
-  engine = restored??gameWorker()
+  const worker=engine=restored??gameWorker()
   engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply | GuestFrame | import('./game/runner').ActionReply | import('./game/runner').SaveReply>) => {
-    if (stage !== 'game') return
+    if (engine!==worker||stage !== 'game') return
     if ('type' in data) {
       if (data.type==='campaignData' || data.round !== round || !campaign()) return
       if (data.type === 'actionIssue') {
@@ -908,7 +962,7 @@ function setupWorker(restored?:Worker) {
     present(local,remote)
     room?.send(remote,remote === finalPacket,frame?.tick)
   }
-  engine.onerror = () => fail('graphics')
+  engine.onerror = () => {if(engine===worker)fail('graphics')}
 }
 
 function clearCountdown() {
@@ -952,7 +1006,8 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   outbox.reset(id)
   size = match.size
   growth = match.growth
-  saves.start(!room&&!!growth&&!drill&&(!trial||startsTown(trial)),restored)
+  saves=room?.host&&expedition?expeditionSaves:soloSaves
+  saves.start(saves===expeditionSaves||!room&&!!growth&&!drill&&(!trial||startsTown(trial)),restored)
   frame = undefined
   finalPacket = undefined
   overlay = null
@@ -963,8 +1018,10 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   sound.reset()
   fallNotice.reset()
   world.reset(side, !size)
+  world.battlefieldView=titanDemo(trial)?demoView():'fixed'
   if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
   if(trial==='onslaught')world.zoomBy(.025)
+  else if(titanDemo(trial))world.zoomBy(-.21)
   else if(startsTown(trial))world.zoomBy(.12)
   else if(trial==='allies')world.zoomBy(.34)
   else if(trial==='skyguard'||trial==='gauntlet')world.zoomBy(.48)
@@ -981,8 +1038,11 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   }
   draw()
   if(restored){
+    room?.send({type:'start',...matchSettings(),round,countdown:ms,resumeTick})
     setupWorker(restored.worker)
+    waitingSave=undefined
     engineMessage({type:'sync'})
+    hostVisibility()
   }else if (host()) {
     setupWorker()
     room?.send({ type: 'start', ...matchSettings(), round, countdown: ms })
@@ -1014,8 +1074,12 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
       drill=undefined
     }
   }
-  waitingForArena=!room&&(campaign()||trial==='gauntlet'||trial==='allies'||trial==='onslaught')
-  if(!waitingForArena)countdown(ms)
+  resumeTick=undefined
+  // Read the plan on the worker's first paused frame. Closing the journal
+  // or giving a captain an order starts the battle.
+  waitingForBriefing=!room&&!restored&&(trial==='rurik'||trial==='diversion'||trial==='standard'||trial==='brothers'||trial==='remembrance'||trial==='eyes'||trial==='price'||trial==='stags'||trial==='offensive'||trial==='tide')
+  waitingForArena=!room&&!waitingForBriefing&&(campaign()||trial==='gauntlet'||trial==='allies'||trial==='onslaught')
+  if(!waitingForArena&&!waitingForBriefing)countdown(ms)
   loop = requestAnimationFrame(animate)
 }
 
@@ -1036,7 +1100,10 @@ async function begin() {
     }
     // Adventures show actionable prompts on the first frame. A hidden
     // countdown here swallowed the first F or Tab on a fast load.
-    run(matchSettings(), round + 1, campaign() && !drill ? 0 : room ? 3000 : 1300)
+    if(waitingSave){
+      if(!room||!expedition||resumeTick!==waitingSave.reply.tick)return
+      run(matchSettings(),waitingSave.reply.round,0,waitingSave)
+    }else run(matchSettings(), round + 1, campaign() && !drill ? 0 : room ? 3000 : 1300)
   } catch {
     fail('graphics')
   }
@@ -1065,18 +1132,21 @@ function message(msg: Message | ArrayBuffer) {
         kingdoms = msg.kingdoms
         ready = false
         otherLook = msg.look
-        room!.send({ type: 'look', look })
+        resumeTick = msg.resumeTick
+        if(resumeTick!==undefined)look=msg.guestLook!
+        else room!.send({ type: 'look', look })
         draw()
       }
       break
     case 'look':
-      if (stage === 'lobby' && (!host() || !ready) && msg.look !== otherLook) {
+      if (stage === 'lobby' && resumeTick===undefined && (!host() || !ready) && msg.look !== otherLook) {
         otherLook = msg.look
         updatePortrait(!host(), !!expedition, otherLook)
       }
       break
     case 'ready':
-      if (stage === 'lobby' && sameMatch(msg)) {
+      if (stage === 'lobby' && sameMatch(msg) && msg.resumeTick===resumeTick &&
+          (resumeTick===undefined||msg.look===otherLook)) {
         otherLook = msg.look
         opponentPlan = msg.plan
         ready = msg.value
@@ -1085,6 +1155,8 @@ function message(msg: Message | ArrayBuffer) {
       }
       break
     case 'start':
+      if((resumeTick!==undefined||msg.resumeTick!==undefined)&&
+          (stage!=='lobby'||!ready||msg.resumeTick!==resumeTick||!sameMatch(msg)))return fail('version')
       if ((inMatch() || (stage === 'lobby' && ready)) && !sameMatch(msg)) break
       if (msg.round < round || (msg.round === round && (!inMatch() || msg.countdown > 0))) break
       if (!world) {
@@ -1144,6 +1216,17 @@ function message(msg: Message | ArrayBuffer) {
 function onLink(status: LinkState, reason?: Reason) {
   linked = status
   if (status === 'error') {
+    // The guest closing their tab must not destroy the host's last minute
+    // of work. Keep the paused world until the host can save or discard it.
+    if(room?.host&&expedition&&stage==='game'&&frame?.outcome===null&&engine){
+      error=reason||'network'
+      controls.reset()
+      clearCountdown()
+      overlay=null
+      engineMessage({type:'pause',paused:true})
+      draw()
+      return
+    }
     fail(reason || 'network')
     return
   }
@@ -1159,7 +1242,8 @@ function onLink(status: LinkState, reason?: Reason) {
   } else if (status === 'connected') {
     sound.bell()
     if (host()) {
-      if (stage === 'lobby') room!.send({ type: 'lobby', look, ...matchSettings() })
+      if (stage === 'lobby') room!.send({ type: 'lobby', look, ...matchSettings(),resumeTick,
+        guestLook: waitingSave ? otherLook : undefined })
       if (inMatch()) {
         room!.send({ type: 'start', ...matchSettings(), round, countdown: 0 })
         if (frame && frame.outcome !== null) {
@@ -1168,7 +1252,7 @@ function onLink(status: LinkState, reason?: Reason) {
           if (again) room!.send({ type: 'again', round, ...matchSettings() })
         } else {
           engineMessage({ type: 'sync' })
-          engineMessage({ type: 'pause', paused: false })
+          if(!savingToLeave)engineMessage({ type: 'pause', paused: false })
         }
       }
     }
@@ -1179,6 +1263,10 @@ function onLink(status: LinkState, reason?: Reason) {
 function closeRound() {
   mountain.reset()
   saves.start(false)
+  saves=soloSaves
+  waitingSave?.worker.terminate()
+  waitingSave=resumeTick=undefined
+  savingToLeave=false
   clearTimeout(endTimer)
   clearCountdown()
   cancelAnimationFrame(loop)
@@ -1210,6 +1298,7 @@ function stop() {
 }
 
 function fail(reason: Reason | 'graphics') {
+  retrySave=!!waitingSave
   stop()
   error = reason
   stage = 'error'
@@ -1225,7 +1314,7 @@ function home() {
   draw()
 }
 
-function setup(mode: 'solo' | 'create' | 'join' | 'expedition', invite = '') {
+function setup(mode: 'solo' | 'create' | 'join' | 'expedition', invite = '', restored?:Resumed) {
   const rejoining = invite && history.state?.expedition === invite && savedSeat(invite)
   stop()
   code = invite
@@ -1243,6 +1332,14 @@ function setup(mode: 'solo' | 'create' | 'join' | 'expedition', invite = '') {
     if (invite) history.replaceState(rejoining ? { expedition: invite } : {}, '', '#join=' + invite)
     look = initialLook(invite)
     otherLook = undefined
+    if(restored){
+      waitingSave=restored
+      const {scenario,tick}=restored.reply
+      kingdoms=scenario.kingdoms
+      look=scenario.look!
+      otherLook=scenario.otherLook
+      resumeTick=tick
+    }
     room = new Room(invite || null, {
       link: onLink, receive: message,
       guestSeen(id, tick) {
@@ -1279,44 +1376,55 @@ async function readyUp() {
     if (!size ) world!.prepare(true)
   }
   ready = !ready
-  room!.send({ type: 'ready', ...matchSettings(), value: ready, plan, look })
+  room!.send({ type: 'ready', ...matchSettings(), value: ready, plan, look, resumeTick })
   draw()
 }
 
 async function saveKingdom(manual:boolean,leave=false){
-  if(!engine||!frame||room||!saves.id||saves.saving||!manual&&saves.replacing)return
-  const worker=engine
+  if(!engine||!frame||!host()||!saves.id||saves.saving||!manual&&saves.replacing)return
+  const worker=engine,backToLobby=!!room&&overlay==='reset'
+  // An ordinary save is live. Freeze only for the final checkpoint so
+  // neither player can commit a new action while the file is compressing.
+  savingToLeave=!!room&&leave
+  if(savingToLeave)engineMessage({type:'pause',paused:true})
   const saving=saves.save(worker,frame,trial,{intel,feed:roadFeed,journal:command.paths?.bookmark()},manual)
-  if(overlay&&saves.saving)draw()
+  if((overlay||room&&linked!=='connected')&&saves.saving)draw()
   const done=await saving
   if(engine!==worker||stage!=='game')return
+  if(savingToLeave&&!done&&linked==='connected')engineMessage({type:'pause',paused:false})
+  savingToLeave=false
+  if(done&&leave&&backToLobby&&linked==='connected'){toLobby();return}
   if(done&&leave){home();return}
-  if(done&&manual)overlay='menu'
-  if(overlay)draw()
+  if(done&&manual&&(!room||linked==='connected'))overlay='menu'
+  if(overlay||room&&linked!=='connected')draw()
   else if(!done&&saves.problem)messageText(saves.problem)
   // The tab may have hidden while the previous snapshot was compressing.
   if(done&&document.hidden&&saves.unsavedOrders)void saveKingdom(false)
 }
 
-async function continueKingdom(){
-  if(room||openingSave||preparing||saves.loading||!saves.info||(stage!=='lobby'&&stage!=='home'))return
+async function continueKingdom(session=soloSaves){
+  if(room||openingSave||preparing||session.loading||session.saving||!session.info||(stage!=='lobby'&&stage!=='home'))return
   openingSave=true
-  const opening=saves.open()
+  const opening=session.open()
   draw()
   const restored=await opening
   if(!restored){openingSave=false;draw();return}
   try{
     await loadWorld()
-    if(room||inMatch()){restored.worker.terminate();return}
-    stop()
+    if(room||stage!=='home'&&stage!=='lobby'){restored.worker.terminate();return}
     const {reply}=restored
-    plan=reply.scenario.plans[0]
     trial=reply.trial
     drill=undefined
     nextWorksId=0
-    run({size:40,growth:true},reply.round,0,restored)
+    if(session===expeditionSaves){
+      setup('expedition','',restored)
+    }else{
+      stop()
+      plan=reply.scenario.plans[0]
+      run({size:40,growth:true},reply.round,0,restored)
+    }
     if(restored.recovered)messageText(say('Restored the previous save. The newest one could not be read.','最新存档无法读取，已恢复上一份存档。'))
-    else messageText(say('Kingdom restored','王国进度已恢复'))
+    else if(session===soloSaves)messageText(say('Kingdom restored','王国进度已恢复'))
   }catch{
     restored.worker.terminate()
     fail('graphics')
@@ -1573,6 +1681,9 @@ document.addEventListener('click', (e) => {
     case 'continueKingdom':
       void continueKingdom()
       break
+    case 'continueExpedition':
+      if(stage==='home')void continueKingdom(expeditionSaves)
+      break
     case 'checkUpdate':
       if (stage==='home') void checkUpdate(true)
       break
@@ -1584,7 +1695,11 @@ document.addEventListener('click', (e) => {
       break
     case 'saveKingdom':
     case 'saveLeave':
-      void saveKingdom(true,act==='saveLeave')
+      if(!room)void saveKingdom(true,act==='saveLeave')
+      break
+    case 'saveExpedition':
+    case 'saveExpeditionLeave':
+      if(room?.host&&expedition)void saveKingdom(true,act==='saveExpeditionLeave')
       break
     case 'skipTip':
       guidance.skip()
@@ -1610,7 +1725,7 @@ document.addEventListener('click', (e) => {
       const expect=e.detail ? reviewed : review()
       reviewed=undefined
       if(expect)controls.action({interact:true,expect})
-      else if(active()&&frame?.basin?.journey)messageText(interactionHint(frame,side))
+      else if(active()&&frame?.basin?.journey)messageText(interactionHint(frame,side),3500)
       break
     }
     case 'join':
@@ -1631,11 +1746,21 @@ document.addEventListener('click', (e) => {
         engineMessage({type:'ride',round})
       }
       break
+    case 'rank-view':
+      if(titanDemo(trial)&&stage==='lobby'){
+        selectView(el.dataset.view)
+        draw()
+      }else if(active()){
+        el.blur()
+        toggleDemoView()
+      }
+      break
     case 'trial':
       if(trial && stage==='lobby'){
         trial=chooseTrial(el.dataset.trial??null)
         const key=trial && worldTrial(trial)?'world':trial && heartTrial(trial)?'heart':trial && wealthTrial(trial)?'wealth':trial && roadTrial(trial)?'road':trial && armyTrial(trial)?'army':trial && godTrial(trial)?'gods':trial && harvestTrial(trial)?'harvest':trial && walkingTrial(trial)?'walking':trial && deadTrial(trial)?'unliving':trial && formationTrial(trial)?'formation':new URLSearchParams(location.search).has('dragon')?'dragon':'war'
-        history.replaceState({},'',location.pathname+'?'+key+'='+trial)
+        const ranks=titanDemo(trial)?'&ranks='+demoView():''
+        history.replaceState({},'',location.pathname+'?'+key+'='+trial+ranks)
         draw()
       }
       break
@@ -1662,7 +1787,10 @@ document.addEventListener('click', (e) => {
       if (host()) toLobby()
       break
     case 'retry':
-      if (code) {
+      if(retrySave){
+        home()
+        void continueKingdom(expeditionSaves)
+      }else if (code) {
         stage = 'join'
         draw()
       } else setup(expedition ? 'expedition' : 'create')
@@ -1689,7 +1817,7 @@ document.addEventListener('click', (e) => {
       resume()
       break
     case 'appearance':
-      if (room && stage === 'lobby' && !preparing && (host() || !ready)) {
+      if (room && stage === 'lobby' && resumeTick===undefined && !preparing && (host() || !ready)) {
         editLook(host() ? '' : room.code, !!expedition, look, value => {
           look = value
           updatePortrait(host(), !!expedition, look, plan)
@@ -1711,7 +1839,7 @@ document.addEventListener('click', (e) => {
       break
     case 'kingdoms':
     case 'friendlyFire': {
-      if (!room?.host || stage !== 'lobby' || !expedition || !room.canSeparate || preparing) break
+      if (!room?.host || stage !== 'lobby' || !expedition || waitingSave || !room.canSeparate || preparing) break
       if (act === 'kingdoms') kingdoms = kingdoms ? undefined : 'peace'
       else if (kingdoms) kingdoms = kingdoms === 'war' ? 'peace' : 'war'
       else break
@@ -1768,6 +1896,7 @@ document.addEventListener('visibilitychange',()=>{
     void saveKingdom(false)
 })
 void saves.check().then(()=>{if(!room&&(stage==='home'||stage==='lobby'))draw()})
+void expeditionSaves.check().then(()=>{if(stage==='home'||stage==='lobby'&&room?.host)draw()})
 const params = new URLSearchParams(location.search)
 const growthPreview = (import.meta.env.DEV || import.meta.env.MODE==='war') && !location.hash && params.get('world')==='growth'
 trial = !location.hash ? chooseTrial(params.get('world')??params.get('heart')??params.get('wealth')??params.get('road')??params.get('army')??params.get('gods')??params.get('harvest')??params.get('walking')??params.get('unliving')??params.get('formation')??params.get('dragon')??params.get('war')) : undefined
@@ -1779,4 +1908,4 @@ else {
 
 startWebAnalytics()
 startUpdates(()=>stage==='home'&&!room&&!overlay&&!preparing&&!engine&&!openingSave&&
-  !saves.loading&&!saves.saving&&!document.querySelector('dialog[open]'))
+  !saves.loading&&!saves.saving&&!expeditionSaves.loading&&!expeditionSaves.saving&&!document.querySelector('dialog[open]'))

@@ -1,4 +1,4 @@
-import { isRoyal, specialists, specialtyPeriod, treaties, type Adult, type PeopleNews, type Request, type Role, type RoyalGift } from '../game/peopleRules'
+import { deliveryOffer, isRoyal, specialists, specialtyPeriod, treaties, type Adult, type PeopleNews, type Request, type RoadNeed, type Role, type RoyalGift } from '../game/peopleRules'
 import { royalGifts } from '../game/royalGifts'
 import type { Calling, ProjectHelp } from '../game/settlementTypes'
 import { say, t } from '../i18n'
@@ -137,14 +137,12 @@ export function rescueLine(role:Role){
 }
 export function requestLine(q:Request,r:Adult){
   const name=goodName(q.good)
-  if(q.stage===1){
-    if(r.role==='guild')return say('The convoy took the wrong fork again. Mark the work site for the drivers.','商队又走岔了，能帮车夫标出采集点吗？')
-    if(r.craft==='refuge')return say('My stretcher bearers need the shortest route to the work site. Mark it for them.','担架队得抄近路去采集点，帮他们标个位置吧。')
-    if(r.craft==='forge')return say('We found a broken trail post. Mark the work site and I’ll forge a new one.','捡到一截断路标。你去采集点标个位置，我来重新做一块。')
-    return say('Someone took down the trail signs. Can you mark a safe path out to the work site?','有人拔走了路标。能替我去采集点认认路吗？')
-  }
-  if(q.stage===2)return say('The crew is ready. Drive off three enemies before I send anyone out.',
-    '人手齐了。你先击退三个敌人，我再让大家出发。')
+  if(q.stage===1)return q.surveyed?say('You found the site. Show me where to look.','找到采集点了？指给我看看。'):
+    say('Can you mark the '+name+' site on the map? No need to bring any back.','能帮我在地图上标出'+name+'的采集点吗？不用带货回来。')
+  if(q.arrived)return say('The road is open again. Thank you.','路上又有了好消息。谢谢你。')
+  if(q.road)return roadTask(q.road)
+  if(q.stage===2)return say('I’ll pay a bounty for three enemies you defeat yourself, anywhere.',
+    '有份悬赏，亲手击败 3 名敌人就能领，地点不限。')
   if(q.need==='refugees')return say('We had no fruit for the families who fled here. Bring a crate for them.','逃难的人家刚落脚，粮仓就空了。能带一份月果来吗？')
   if(q.need==='repairs')return say('We used the last timber fixing the gate. Can you replace it?','上次守城用完了修门的木材，能帮忙补上一份吗？')
   if(q.good==='fruit')return say('We’re short of food. Can you bring some Moonfruit?','城里口粮不够了，能送一份月果来吗？')
@@ -162,16 +160,33 @@ export function projectOutcome(help?:ProjectHelp){
   if(help.seconds)return ' · '+workName(help.kind)+say(' advances ',' 工期缩短 ')+help.seconds+say('s',' 秒')
   return say(' · Prioritize ',' · 优先建设')+workName(help.kind)
 }
-export function task(stage:number){
-  return [say('Supply run','送物资'),say('Missing signposts','找回路标'),say('Clear the road','清理道路')][stage]
+export function projectPreview(q:Request,help?:ProjectHelp,backing?:Calling,foreign=false){
+  const changed=deliveryOffer(foreign,help)!==q.offer?say(' · Plans changed',' · 建设计划已变'):''
+  if(foreign)return changed+say(' · Deliver from your pack to the allied town. This does not change its building plans.',
+    ' · 从你的行囊交付给盟友城镇。不改变对方的建设计划。')
+  if(!help)return changed+(backing?' · '+workName(backing)+say(' has priority','已获优先权'):'')+
+    say(' · Stock only',' · 仅补库存')
+  if(help.seconds)return changed+' · '+workName(help.kind)+say(' up to '+help.seconds+'s sooner',' 最多提前 '+help.seconds+' 秒')
+  return changed+projectOutcome(help)+say(' · Fixed on delivery',' · 交付后不能改选')
+}
+export function roadTask(r:RoadNeed){
+  if(r.kind==='patrol')return say('Clear the road for our reinforcements yourself or send a patrol.','援军受阻，请亲自解围或派巡逻队打通道路。')
+  const cargo=goodName(r.cargo)
+  return r.kind==='crew'?say('Our crew is waiting. Help a load of '+cargo+' reach the storehouse.','采集队在等。请帮他们把一份'+cargo+'送进仓库。'):
+    say('Help the wagon bring '+cargo+' here. A replacement load on that route counts too.','请护送'+cargo+'商车到城。同一路线补送到货也算。')
+}
+export function task(stage:number,road?:RoadNeed){
+  if(road)return road.kind==='patrol'?say('Clear the road','援军解围'):road.kind==='crew'?
+    say('Bring the crew home','接应采集队'):say('Protect a shipment','接应商车')
+  return [say('Supply run','送物资'),say('Survey a site','勘察采集点'),say('Hunting bounty','讨伐悬赏')][stage]
 }
 export const payout=(coins:number,points:number)=>'+'+coins+say(' coins · +',' 金币 · +')+points+say(' civilization',' 文明点')
 
 export function peopleNews(e:PeopleNews,town:string):Notice {
   const tone='gold',home=say('B → Family','B → 家庭')
   if(e.kind==='request'){
-    const title=e.name+' · '+task(e.stage)
-    const next=e.good?goodName(e.good)+' ×'+e.count:e.stage===1?say('F at the marked work site','在标记的采集点按 F'):say('Defeat three enemies','亲手击败 3 名敌人')
+    const title=e.name+' · '+task(e.stage,e.road)
+    const next=e.road?roadTask(e.road):e.good?goodName(e.good)+' ×'+e.count:e.stage===1?say('F at the marked work site','在标记的采集点按 F'):say('Defeat three enemies yourself, anywhere','在任意地点亲手击败 3 名敌人')
     switch(e.state){
       case 'accepted':return {title,detail:next+say(' · P to track',' · 按 P 追踪'),extra:say('Return to ','返回')+town+say(' to collect your reward.','找委托人交付。')}
       case 'ready':return {title,detail:town+say(' · F to turn in to ',' · 按 F 交给 ')+e.name,tone}
@@ -179,7 +194,7 @@ export function peopleNews(e:PeopleNews,town:string):Notice {
       case 'paid':{
         const stock=e.good&&e.stock!==undefined?goodName(e.good)+' '+e.stock+'/9':''
         const growth=e.prosperity?say('Prosperity +','繁荣 +')+e.prosperity:''
-        const extra=[town,stock,growth].filter(Boolean).join(' · ')+projectOutcome(e.help)
+        const extra=[town,e.road?task(e.stage,e.road)+' ✓':'',stock,growth].filter(Boolean).join(' · ')+projectOutcome(e.help)
         return {title:say('Completed · ','已交付 · ')+e.name,detail:payout(e.coins,e.points)+
           (e.favor?say(' · Affection +',' · 好感 +')+e.favor:''),tone,extra}
       }

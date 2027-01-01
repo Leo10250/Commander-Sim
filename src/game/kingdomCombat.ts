@@ -1,6 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import type { Structure } from './content'
+import type { Dead } from './afterlife'
+import type { Mob, Structure } from './content'
 import type { FrontierTown } from './frontier'
 import { dist2, foe, type Fighter, type Side, type Vec } from './model'
 
@@ -11,6 +12,10 @@ export function kingdomOf(b: Basin, source?: Vec): Side | undefined {
   if (!b.realms || !source) return
   if (source === game.heroes[0]) return game.seatId
   if (source === game.partner) return foe(game.seatId)
+  if ('undead' in source) {
+    const d = (source as Mob).undead
+    if (d?.ally) return d.captain ?? 0
+  }
   if ('formation' in source) {
     const soldier = source as Infantry
     if (soldier.side === 0) return soldier.captain
@@ -30,10 +35,29 @@ export function enemyKingdom(b: Basin, source?: Vec): Side | undefined {
   if (owner !== undefined) return foe(owner)
 }
 
+export function isSummon(m: Mob): m is Dead {
+  return !!m.undead?.ally
+}
+
+// Raised allies live outside the wilderness index. A delayed strike must
+// use the captain at launch, even if the other seat is active at impact.
+export function enemySummons(b: Basin, side: Side, captain?: Side): Dead[] {
+  const dead = b.journey?.unliving
+  if (!dead) return []
+  if (side === 1) return dead.view.allies
+  return captain !== undefined && b.game.kingdoms === 'war' ? dead.enemiesOf(captain) : []
+}
+
 export function rivalInRange(b: Basin, post: Structure | FrontierTown, radius: number, mark?: Vec) {
   const rival = enemyKingdom(b, post)
-  if (rival === undefined) return mark
   let best = mark ? dist2(mark, post) : radius ** 2
+  if (post.owner !== -1) for (const m of enemySummons(b, post.owner, kingdomOf(b, post))) {
+    if (m.hp && dist2(m, post) < best) {
+      mark = m
+      best = dist2(m, post)
+    }
+  }
+  if (rival === undefined) return mark
   const hero = b.game.captain(rival)
   if (hero.hp && dist2(hero, post) < best) {
     mark = hero
@@ -56,7 +80,7 @@ export function enemyTroops(b: Basin, hero: Fighter) {
   const rival = enemyKingdom(b, hero)
   const troops = b.units(foe(hero.side))
   if (rival === undefined) return troops
-  return troops.concat(b.units(0).filter(u => u.hp && u.captain === rival))
+  return troops.concat(b.units(0).filter(u => u.hp && !u.away && u.captain === rival))
 }
 
 export function enemyHeroes(b: Basin, hero: Fighter) {

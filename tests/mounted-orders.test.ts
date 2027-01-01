@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BANK, CROSSINGS } from '../src/game/atlas'
+import { BANK, CROSSINGS, travelFactor } from '../src/game/atlas'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
@@ -20,7 +20,7 @@ function ride(){
   return {g,h,b,j,a,units,step}
 }
 
-test('A mounted Follow recalls real field units across an intact bridge, then catches up even after a burst',()=>{
+test('Mounted Follow sends each infantryman over a real bridge at marching speed, even after a burst',()=>{
   const {g,h,b,a,units,step}=ride()
   const slots=units.map(u=>u.slot)
   const y=CROSSINGS[3]+215 // the central causeway is clear of the wild patrol
@@ -35,13 +35,19 @@ test('A mounted Follow recalls real field units across an intact bridge, then ca
   assert.deepEqual(units.map(u=>[u.serial,u.x,u.y]),before)
   assert.ok(units.every(u=>u.group===0))
   const crossings=new Set<number>()
-  for(let i=0;i<156;i++){
-    if(i===90)g.input(0,neutral())
+  for(let i=0;i<1100;i++){
+    if(i===90){
+      assert.ok(units.every(u=>!besideRider(u,h,b.freeze)))
+      g.input(0,neutral())
+    }
+    const limits=units.map(u=>u.speed*travelFactor(u))
     step(2)
-    for(const u of units){
+    for(const [index,u] of units.entries()){
+      assert.ok(Math.hypot(u.vx,u.vy)<=limits[index]+1e-6)
       assert.ok(!isWater(u,b.freeze))
       if(Math.abs(u.x-MID.x)<BANK-4)crossings.add(u.slot)
     }
+    if(i>90&&units.every(u=>besideRider(u,h,b.freeze)))break
   }
   assert.equal(crossings.size,4)
   assert.ok(units.every(u=>u.hp&&besideRider(u,h,b.freeze)))
@@ -61,7 +67,7 @@ test('A banner does not count the opposite bank or a distant rider as joined',()
   assert.ok(a.order({action:'all'}))
   assert.equal(a.joined,0)
   assert.equal(a.marching,4)
-  step(220)
+  step(360)
   assert.equal(a.joined,4)
   assert.ok(units.every(u=>u.x>MID.x&&u.hp))
   Object.assign(h,{x:h.x+1200})
@@ -79,11 +85,11 @@ test('A hovering dragon lets infantry wait on their own bank until the rider com
   Object.assign(h,{x:MID.x+5,y})
   assert.ok(isWater(h,b.freeze))
   for(const u of units)Object.assign(u,{x:MID.x-BANK-180,y})
-  step(150)
+  step(370)
   assert.ok(units.every(u=>u.hp&&dist2(u,h)<210**2&&u.x<MID.x&&!isWater(u,b.freeze)))
 })
 
-test('The walking citadel also keeps its foot company on the march',()=>{
+test('The walking citadel can outpace its foot soldiers, who regroup when it stops',()=>{
   const {g,h,j,b,a,units,step}=ride()
   j.roost.rider.toggle()
   assert.ok(!j.dragon.mounted)
@@ -96,6 +102,9 @@ test('The walking citadel also keeps its foot company on the march',()=>{
   g.input(0,{...neutral(),dx:1})
   step(220)
   assert.ok(j.walking.aboard&&h.x>start+225)
+  assert.ok(units.every(u=>!besideRider(u,h,b.freeze)))
+  g.input(0,neutral())
+  step(870)
   assert.ok(units.every(u=>u.hp&&besideRider(u,h,b.freeze)))
 })
 
@@ -111,6 +120,7 @@ test('A guest flying Ember can summon only their own escorts',()=>{
   wing.growth=1
   j.roost.advance()
   const party=b.units(0).filter(u=>u.hp)
+  b.creatures=[]
   Object.assign(guest,{x:MID.x-1650,y:CROSSINGS[3]+215})
   for(const u of party)if(u.captain)Object.assign(u,{x:guest.x-180,y:guest.y+u.slot*18})
   g.asCaptain(1,()=>{
@@ -121,5 +131,8 @@ test('A guest flying Ember can summon only their own escorts',()=>{
   })
   assert.ok(!j.dragon.mounted)
   for(let tick=0;tick<165;tick++)g.advance()
-  for(const u of party)assert.ok(besideRider(u,u.captain?guest:host,b.freeze))
+  for(const u of party)assert.equal(besideRider(u,u.captain?guest:host,b.freeze),!u.captain)
+  g.asCaptain(1,()=>g.input(0,neutral()))
+  for(let tick=0;tick<1540&&!party.every(u=>besideRider(u,u.captain?guest:host,b.freeze));tick++)g.advance()
+  for(const u of party)assert.ok(u.hp&&besideRider(u,u.captain?guest:host,b.freeze))
 })

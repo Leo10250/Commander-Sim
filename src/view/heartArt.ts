@@ -144,7 +144,8 @@ function silk(g:Brush,k:Kind,x:number,y:number,clock:number,selected=false){
 function hall(g:Brush,a:Hearth,time:number,load:number){
   const [d,c]=armsOf(a.kind)
   const sky=a.kind==='fireBow',mountain=a.kind==='armored',blade=a.kind==='spellblade',clan=a.kind==='orcHunter',gun=a.kind==='demolisher'
-  const height=sky?35:blade?29:mountain?15:22
+  const night=a.kind==='graveKnight'
+  const height=sky?35:blade?29:night?27:mountain?15:22
   g.save()
   g.translate(round(a.x),round(a.y*TILT))
   g.scale(3,3)
@@ -152,7 +153,7 @@ function hall(g:Brush,a:Hearth,time:number,load:number){
   for(let side=-1;side<=1;side+=2){
     g.save()
     g.scale(side,1)
-    const tower=mountain||sky?height+5:height-4
+    const tower=mountain||sky||night?height+5:height-4
     rect(g,ink,12,-tower,9,tower)
     rect(g,stone,13,-tower+1,7,tower-2)
     for(let i=0;i<3;i++)rect(g,ink,11+i*4,-tower-2,3,4)
@@ -168,10 +169,22 @@ function hall(g:Brush,a:Hearth,time:number,load:number){
       rect(g,rust,15,-tower-10,4,12)
       for(let i=0;i<4;i++)oval(g,'#ffe3bd88',17+sin(i+time*.01)*3,-tower-12-((time*.07+i*5)%15),2,2)
     }
+    if(night){
+      // Twin spires and cold flames repeat the seal above the gate.
+      for(let i=0;i<5;i++){
+        rect(g,ink,11+i,-tower-2*i-3,11-2*i,4)
+        rect(g,d,12+i,-tower-2*i-2,9-2*i,2)
+      }
+      const flicker=round(sin(time*.11+side))
+      oval(g,c+'38',16,-tower-14,5,5)
+      rect(g,c,15,-tower-16+flicker,3,5-flicker)
+      rect(g,light,16,-tower-14,1,3)
+      rect(g,c,17+flicker,-tower-19+flicker,1,2)
+    }
     g.restore()
   }
   rect(g,ink,-14,-height,29,height+1)
-  rect(g,'#bb8860',-13,-height+2,27,height-3)
+  rect(g,night?stone:'#bb8860',-13,-height+2,27,height-3)
   for(let i=0;i<7;i++){
     const w=mountain?13:4+i*2
     rect(g,ink,-w-1,-height-11+i*2,w*2+3,4)
@@ -180,12 +193,12 @@ function hall(g:Brush,a:Hearth,time:number,load:number){
   }
   for(const x of [-12,9]){
     rect(g,ink,x,-height+5,4,height-5)
-    rect(g,gold,x+1,-height+6,2,height-8)
+    rect(g,night?c:gold,x+1,-height+6,2,height-8)
   }
   rect(g,ink,-6,-13,13,13)
   rect(g,d,-5,-11,11,10)
   rect(g,ink,-2,-8,5,8)
-  if(clan||a.kind==='pike'){
+  if(clan||night||a.kind==='pike'){
     // Reinforced lintel and a lamp on each post. The tiny lights beneath
     // the seal still count actual charges remaining in the hall.
     rect(g,ink,-6,-23,13,10)
@@ -410,25 +423,31 @@ function pupil(a:Hearth,clock:number){
   const u=.5+.45*cos(clock*.016),way=a.path[0]
   return {x:a.x+(way.x-a.x)*u,y:a.y+(way.y-a.y)*u+23}
 }
-export function heartNames(f:Frame,quiet:boolean,name:(p:Vec,text:string,color:string,height:number)=>void){
+export function heartNames(f:Frame,quiet:boolean,name:(p:Vec,text:string,color:string,height:number)=>void,ambient=name){
   const b=f.basin!,v=b.journey!.heart!,hero=f.heroes[0]
   for(const a of v.homes){
     if(b.journey!.opening&&a.capital&&a.owner===0&&visibility(f,0,a)===2&&
       (dist2(hero,a)<360**2||f.tick-b.journey!.foundedAt<390)){
       const height=a.kind==='healer'?119:a.kind==='fireDrake'?208:169
-      name(a,districtName(a.kind),armsOf(a.kind)[1],height)
+      const show=f.tick-b.journey!.foundedAt<390?name:ambient
+      show(a,districtName(a.kind),armsOf(a.kind)[1],height)
     }
     if(!a.student||visibility(f,0,a)!==2)continue
-    if(dist2(hero,a)<172**2||a.trained!==undefined&&f.tick-a.trained<180)
-      name(pupil(a,quiet?0:f.tick),a.student,light,32)
+    const fresh=a.trained!==undefined&&f.tick-a.trained<180
+    if(dist2(hero,a)<172**2||fresh){
+      const show=fresh?name:ambient
+      show(pupil(a,quiet?0:f.tick),a.student,light,32)
+    }
   }
   for(const a of v.fletchers){
     const town=b.frontier!.towns[a.town]
     if(visibility(f,0,town)===2&&dist2(hero,town)<450**2)
-      name({x:town.x-94,y:town.y+97},a.name,ice,61)
+      ambient({x:town.x-94,y:town.y+97},a.name,ice,61)
   }
-  for(const a of v.travelers)if(visibility(f,0,a)===2)
-    name(a,a.name,'#ffe298',a.stranded===undefined?68:38)
+  for(const a of v.travelers)if(visibility(f,0,a)===2){
+    const show=a.stranded===undefined?ambient:name
+    show(a,a.name,'#ffe298',a.stranded===undefined?68:38)
+  }
 }
 export function heartPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const b=f.basin!,j=b.journey!,v=j.heart!,hero=f.heroes[0],clock=quiet?0:time

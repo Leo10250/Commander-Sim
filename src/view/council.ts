@@ -57,11 +57,12 @@ export class Council {
     this.flag=draft&&draft.round===f.round&&draft.seat===this.seat&&draft.shared===this.shared?
       draft.flag:defaultFlag(this.seat,this.shared)
     this.eligible=traditions(j.founding!)
-    this.options=[...this.eligible,...foundingDeeds.filter(k=>!this.eligible.includes(k))]
+    this.options=j.founding?.undying?this.eligible:[...this.eligible,...foundingDeeds.filter(k=>!this.eligible.includes(k))]
+    if(j.founding?.undying)this.reviewing=true
     this.render()
   }
   back(){
-    if(!this.reviewing)return this.leave()
+    if(!this.reviewing||this.options.length===1)return this.leave()
     this.reviewing=false
     this.render()
   }
@@ -176,7 +177,7 @@ export class Council {
       <div class="flag-head"><h3>${title}</h3><button type="button" data-council="random"><kbd>S</kbd>${say('Shuffle','随机')}</button></div>
       <div class="flag-preview"><img draggable="false" src="${flagPreview(this.flag,this.seat,this.shared)}" alt="${this.description()}"></div>
       <div class="flag-controls">${rows}</div>
-      ${this.shared?`<small>${say('The first player to swear chooses the flag for both.','两人共用先立誓者的旗帜。')}</small>`:''}
+      ${this.shared?`<small>${say('Both rulers must agree to this flag and tradition.','两人同意后才会采用这面旗帜和立国传统。')}</small>`:''}
     </div>`
   }
   private card(i:number){
@@ -210,9 +211,10 @@ export class Council {
     const tabs=this.options.map((k,i)=>`<button data-oath="${i}" aria-pressed="${i===this.selected}" class="${this.eligible.includes(k)?'':'locked'}">
       <kbd>${i+1}</kbd>${traditionSeal(k)}${traditionName(k)}${this.eligible.includes(k)?'':lock}</button>`).join('')
     const lead=yes?undefined:deedTrail(this.f,'deed/'+kind)
-    const action=review?say('Swear the oath','立誓建国'):lead?say('Track ','追踪')+lead.mark:say('Review oath','查看誓言')
-    const back=review?say('Back','返回'):say('Leave','离开')
-    const note=review?say('Your founding tradition is permanent.','立国传统一经选定，无法更改。'):
+    const action=review?this.shared?say('Propose oath','提议立国'):say('Swear the oath','立誓建国'):lead?say('Track ','追踪')+lead.mark:say('Review oath','查看誓言')
+    const back=review&&this.options.length>1?say('Back','返回'):say('Leave','离开')
+    const note=review&&this.shared?say('Stay by the council until your co-ruler agrees. This choice binds both armies.','请留在议会旁等候同意。立国传统会影响双方的军队。'):
+      review?say('Your founding tradition is permanent.','立国传统一经选定，无法更改。'):
       !yes?(lead?say('Leave to earn this tradition. You can return.','离开并完成壮举后再回来立誓。'):
         kind==='healer'?say('Protect fleeing families when an orchard town is raided.','果园村镇遭袭时，护送逃难的村民。'):
         kind==='fireDrake'?say('Travel and fight alongside your dragon.','与龙并肩战斗，同行成长。'):
