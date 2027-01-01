@@ -1,3 +1,4 @@
+import { setHudAttribute } from './hudAttributes'
 import { details as legendDetails } from './legendDetails'
 import { findButton } from './finds'
 import { aftermathText } from './aftermath'
@@ -12,7 +13,7 @@ import { giantHealth } from '../game/giants'
 import { threatSize } from '../game/threat'
 import { localEncounter } from '../game/calendar'
 import { dayNumber, eraSeconds } from '../game/campaignTime'
-import { baseLimit } from '../game/muster'
+import { GROWTH_SLOTS, rosterLimit } from '../game/muster'
 import { ECONOMY, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type TeamView } from '../game/content'
 import { lineageOptions } from '../game/lineage'
 import { canBuild,nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
@@ -196,24 +197,25 @@ export class Progress {
     const box=this.element('#survey'), v=f.basin!, s=this.me, h=f.heroes[s]
     const edit=this.element('[data-act=edit]')
     if (!canBuild(v,s)) {
-      box.hidden=edit.hidden=true
+      edit.toggleAttribute('hidden', true)
+      box.toggleAttribute('hidden', true)
       return
     }
     const team=v.teams[s], focus=team.focus, editing=team.editing
     const index=editing>=0 ? editing : nearEdit(v,s,h)
-    edit.hidden=index<0 || !h.hp
+    edit.toggleAttribute('hidden', index<0 || !h.hp)
     if(!edit.hidden) {
       const current=v.buildings[index]
       this.put('[data-act=edit] span',editing>=0 ? join(t(current.kind),say('F here to remove or at a new plot to replace · X cancels','原地按 F 拆除，移至新地块按 F 改建 · X 取消')):
         join(t(current.kind),say('Replace or demolish','改建或拆除')))
     }
-    if (!h.hp || (danger(f,s)&&editing<0)) { box.hidden=true;return }
+    if (!h.hp || (danger(f,s)&&editing<0)) { box.toggleAttribute('hidden', true);return }
     const plots=choices(v,s).filter(p=>ECONOMY.some(k=>k===p.action))
     const closest=plots.filter(p=>dist2(p,h)<245**2).sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
     const building=v.buildings.filter(p=>!p.vacant&&p.owner===s&&dist2(p,h)<154**2&&ECONOMY.some(k=>k===p.kind)).sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
     const nearby=v.sites.findIndex(p=>town(p)&&p.owner===s&&dist2(p,h)<200**2)
     const site=index>=0 ? v.buildings[index].site : nearby>=0?nearby:closest?.target??building?.site??(dist2(h,CAMPS[s])<225**2?-1:undefined)
-    if (site===undefined) { box.hidden=true;return }
+    if (site===undefined) { box.toggleAttribute('hidden', true);return }
     const occupied=structuresAt(v,s,site)
     const full=occupied.length>=plotLimit(site,team.era)
     const closing=site>=0&&v.sites[site].contested
@@ -228,11 +230,11 @@ export class Progress {
     // on the plot, with its full keyboard path, and keep the square clear.
     const towns=v.journey?.stewards && v.journey.opening?.offers.length
     if(towns && !service && editing<0 && v.frontier?.towns.some(t=>t.owner===s && dist2(t,h)<310**2)){
-      box.hidden=true
+      box.toggleAttribute('hidden', true)
       return
     }
     const html=`<kbd>${towns?'B → R':'B'}</kbd><b>${header}</b><small>${tip}</small>`
-    box.dataset.office='near/'+site
+    setHudAttribute(box, 'data-office', 'near/'+site)
     if(box.dataset.content!==html) {box.innerHTML=html;box.dataset.content=html}
     box.hidden=false
   }
@@ -241,22 +243,25 @@ export class Progress {
     const siege = this.breach.update(f,s)
     const works=canBuild(v,s)
     const opening=works && f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
-    this.put('.mission span',siege ?? (team.sightedAt!==undefined ? winText() : opening ?
+    this.put('.mission span',v.journey?.peaceAt!==undefined?say('Rival defeated','敌国已败'):siege ?? (team.sightedAt!==undefined ? winText() : opening ?
       say('B · Build / G · Home guard','B · 建造 / G · 调整驻军') :
       say('Explore the fog · Find the enemy camp','探索迷雾 · 寻找敌方主营')))
     const old=this.previous?.basin, last=old?.teams[s], other=old?.teams[e]
     if(!last || f.tick<(this.previous?.tick??0)) this.lastInitial=f.tick
     const era=team.era, ceil=MILESTONES[era+1], floor=MILESTONES[era]
     this.root.classList.toggle('in-combat',danger(f,s))
-    this.root.dataset.era=String(era)
+    setHudAttribute(this.root, 'data-era', String(era))
     if(!last||era!==last.era)this.element('.era-medal').innerHTML=thumbnail('capital',s,era)
     this.put('#era-name',progressText(v,s))
     const campaign=!!v.journey?.memory
     const wait=campaign && ceil ? eraSeconds(team,f.tick) : 0
     const target=ceil && join(say('Earn ','积累 ')+ceil+say(' points',' 点'),
       wait>0 && say('Reach ','达到 ')+clock(f.tick/60+wait),
-      say('Army cap ','兵力上限 ')+baseLimit(era+1))
-    this.element('.era-panel').title=campaign && target ? target : ''
+      say('Army cap ','兵力上限 ')+rosterLimit(era+1,team.muster,!!v.journey?.realms))
+    const finalCap = team.muster?.expanded && era === 3 && (v.journey?.realms
+      ? say('Per ruler ', '每人上限 ') + team.cap
+      : say('Base cap ', '基础上限 ') + rosterLimit(3,team.muster) + say(' · With training ', ' · 训练营上限 ') + GROWTH_SLOTS)
+    setHudAttribute(this.element('.era-panel'), 'title', finalCap || (campaign && target ? target : ''))
     const waiting=wait>0 && team.points>=ceil
     this.put('#points',campaign && !v.journey!.founded && ceil && team.points>=ceil && !wait ? say('Earn the crown','先加冕') :
       waiting ? ['II','III','IV'][era]+say(' in ',' 还需 ')+clock(wait) :
@@ -273,7 +278,7 @@ export class Progress {
     const loot=v.loot.find(l=>l.owner===s)
     const work=building ? join(building.span !== undefined && '№' + (building.span + 1), workText(f,building)) : loot ? join(t(loot.offer?.studying?loot.offer.kind:loot.kind),pct(loot.progress),loot.worker>=0?t('recovering'):t('noWorkers')) : ''
     this.put('#project',works ? work : '',true)
-    this.element('#project').dataset.office=building?'near/'+building.site+'/service/'+v.buildings.indexOf(building):'open'
+    setHudAttribute(this.element('#project'), 'data-office', building?'near/'+building.site+'/service/'+v.buildings.indexOf(building):'open')
     const show=team.phase>0&&(fresh(f.tick,team.advanceAt,720) || fresh(f.tick,team.chosenAt??0,720))
     const roll=show&&census(f,s)
     this.put('#modernizing',roll&&roll.total?join(say('Specialists','已转训的专属兵种'),
@@ -293,12 +298,12 @@ export class Progress {
       lost?say(`Heavy losses · ${a.losses} in 15s · 1 regroups the main force`,`战损严重 · 15 秒损失 ${a.losses} 人 · 按 1 集结主力`):''
     const interrupted=team.aid.interrupt>=0&&f.tick-team.aid.interrupt<180 && team.aid.interrupt>this.lastInitial
     const message=!works||alert||endangered||interrupted||v.event&&!localEncounter(v.event.name)||this.root.classList.contains('constructing')?'':guidance.suggest(f,s)
-    this.element('.lesson').hidden=!message
+    this.element('.lesson').toggleAttribute('hidden', !message)
     this.put('.lesson span',message)
     this.put('#stage',join(campaign?say('Day ','第 ')+dayNumber(f.tick)+say('',' 天'):say('World ','世界 ')+(v.stage+1),
       !v.journey?.afterlife?.moon&&t(worldNames[v.stage])))
     const ev=v.event, announcement=eventNotice(f,s)
-    this.element('.global').hidden=!ev
+    this.element('.global').toggleAttribute('hidden', !ev)
     if(ev && announcement) {
       const panel=this.element('.global')
       const minor=localEncounter(ev.name)
@@ -327,12 +332,12 @@ export class Progress {
     const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     const crossing=enemy.squads[enemy.sailing-1]
     const raid=crossing&&join(say('Enemy at the ferry','敌军渡河'),enemy.ferry?Math.ceil(enemy.ferry)+t('sec'):say('Gathering','集结中'),say('Contest flag','争夺渡口'))
-    this.element('#threatened').dataset.office=threatened?'near/'+threatened.site+'/service/'+v.buildings.indexOf(threatened):raid?'near/3':'supply'
+    setHudAttribute(this.element('#threatened'), 'data-office', threatened?'near/'+threatened.site+'/service/'+v.buildings.indexOf(threatened):raid?'near/3':'supply')
     const lava=threatened&&ev?.name==='eruption'&&ev.active&&ev.points.some(p=>dist2(p,threatened)<210**2)
     this.put('#threatened',!works?'':threatened?join('! '+siteName(v,threatened.site),t(threatened.kind),threatened.down>0?t('disabled'):pct(threatened.hp/threatened.max),
         lava?say('Avoid lava','避开熔岩'):say('Defend','速援')):raid?raid:rally?join(siteName(v,team.rally),say('Unsafe · Z routes','受阻 · Z 看改道')):'',true)
     const nextPoint=works && team.focus
-    this.element('.context').hidden=!nextPoint || !h.hp
+    this.element('.context').toggleAttribute('hidden', !nextPoint || !h.hp)
     if(nextPoint) {
       const hint=preview(f,s,nextPoint)
       const plan=nextPoint.action==='gate'?layout(nextPoint.target,s):null
@@ -353,7 +358,7 @@ export class Progress {
     }
     this.compare(f)
     const continuous=last&&other&&f.tick-(this.previous?.tick??0)<90
-    const muster = f.growth && era > 0 && say('Army cap ','兵力上限 ') + team.cap
+    const muster = finalCap || (f.growth && era > 0 && say('Army cap ','兵力上限 ') + team.cap)
     this.signals.update(f,this.previous,join(unlocks(era,f.growth),muster,!!available&&say('C · Choose your path','C · 选择文明路线')))
     const unit=enemy.major>=0&&f.armies[e][enemy.major]?.kind
     const report = continuous && team.sightedAt!==undefined && join(enemy.era>other.era&&progressText(v,e),
@@ -373,7 +378,7 @@ export class Progress {
       this.resultUntil=f.tick+216
     }
     const delta=team.supply.change
-    if (!delta || !fresh(f.tick,delta.at,148)) this.element('.team.'+(s?'red':'blue')+' .rate').classList.remove('flash')
+    if (!delta || !fresh(f.tick,delta.at,148)) this.element('.team.'+(s?'red':'blue')+' .rate').classList.toggle('flash', false)
     if(continuous && delta && delta.at>this.lastInitial && delta.at!==last.supply.change?.at) {
       const place=delta.site===-2?say('Multiple sites','多处据点'):siteName(v,delta.site)
       const effect=delta.to<delta.from ? say('Training camp offline','训练营停产') : say('Training camp active','训练营投产')
@@ -402,7 +407,8 @@ export class Progress {
       this.resultUntil=f.tick+245
     }
     let notice=''
-    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn','rankUp'].includes(team.note)) {
+    if (team.note && fresh(f.tick,team.noteAt,170) && team.noteAt>this.lastInitial && !['nextEra','bonus','repaired','readyTech','earnedHorn','rankUp'].includes(team.note) &&
+        !(team.note==='siteReward' && team.siteYields && Object.values(team.siteYields).some(r=>r?.refit?.at===team.noteAt))) {
       const extra=team.action
       const lost=BUILDINGS.find(k=>k===extra)
       notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))

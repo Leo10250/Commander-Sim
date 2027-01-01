@@ -15,6 +15,7 @@ import {
   type Share,
 } from './content'
 import { FERRY_SITE } from './ferry'
+import { marchRequirement, type FlagRequirement } from './flagRules'
 import { captureNeeded, online, waypoint } from './map'
 import { FIELD, clamp, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
 import { reviewedDistance } from './reviewPositions'
@@ -32,6 +33,7 @@ export type TacticalPreview = {
   size: Share
   ground: number
   needed: number
+  requirement?: FlagRequirement
   remaining: number
   eta?: number
   op: Assignment['op']
@@ -100,7 +102,12 @@ function project<U extends Unit>(
   op: Assignment['op'] = 'send',
   choice?: MissionRoute,
 ) {
-  const team = v.teams[s]
+  // A host shares blue slots across both kingdoms. Use the same company
+  // size during selection as the projected client, including ranged picks.
+  const base = v.teams[s]
+  const team = !s && 'game' in v && (v as Basin).realms
+    ? {...base,ground:army.reduce((n,u)=>n+Number(u.hp>0 && !!u.kind && !TYPES[u.kind].air),0)}
+    : base
   const free = team.squads.indexOf(null)
   const unavailable = id == null && free < 0
   id ??= free < 0 ? 1 : free + 1
@@ -174,6 +181,8 @@ function project<U extends Unit>(
       }
     }
   }
+  const taking = goal.site >= 0 && goal.mission !== 'guard'
+  const requirement = taking && !s ? marchRequirement(v,goal.site,team.ground) : undefined
   const preview: MissionPreview = {
     id,
     goal,
@@ -182,7 +191,8 @@ function project<U extends Unit>(
     corner: waypoint(origin, goal, v.freeze, v.journey?.walking?.breaches),
     size,
     ground,
-    needed: goal.site >= 0 && goal.mission !== 'guard' ? captureNeeded(team.ground) : 0,
+    needed: !taking || requirement ? 0 : op==='reinforce' && old?.banner ? 1 : captureNeeded(team.ground),
+    ...(requirement && {requirement}),
     remaining,
     eta: strategic ? undefined : estimate(origin, goal, units, v, s),
     op,
@@ -195,14 +205,22 @@ function project<U extends Unit>(
   return { preview, additions }
 }
 
+// Preserve the real slot indices used by partyKey, crew locks and ferry plans.
+// Only hide another kingdom's soldiers in the tactical roster.
+function companyRoster<U extends Unit>(army: U[], owns: (u: U, slot: number) => boolean) {
+  return army.map((u, i) => u.hp && !owns(u, i) ? { ...u, hp: 0, group: 0, guard: false } : u)
+}
+
 function roster(f: Frame, s: Side): Roster<Unit> {
+  const journey = f.basin?.journey
+  const own = s === 0 && journey?.realms && new Set(journey.company)
   return {
     v: f.basin!,
     tick: f.tick,
     s,
     h: f.heroes[s],
-    count: f.count[s],
-    army: f.armies[s],
+    count: own ? own.size : f.count[s],
+    army: own ? companyRoster(f.armies[s], (_, i) => own.has(i)) : f.armies[s],
     enemies: f.armies[foe(s)],
     visible: (p) => visibility(f, s, p) === 2,
   }
@@ -217,14 +235,16 @@ export function previewMission(f: Frame, s: Side, ...args: Options): MissionPrev
 function host(b: Basin, s: Side, at: number, ...args: Options) {
   const h = b.game.heroes[s],
     distance = reviewedDistance(b.game, s, at)
+  const realms = s === 0 ? b.realms : undefined
+  const army = realms ? companyRoster(b.units(s), u => realms.mine(u)) : b.units(s)
   const result = project<Infantry>(
     {
       v: b,
       tick: b.game.tick,
       s,
       h,
-      count: b.game.army.count(h),
-      army: b.units(s),
+      count: realms ? army.filter(u => u.hp).length : b.game.army.count(h),
+      army,
       enemies: b.units(foe(s)),
       visible: liveSight(b, s),
       busy: (u) => reserved(b, u),

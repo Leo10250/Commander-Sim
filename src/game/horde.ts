@@ -1,7 +1,9 @@
+import { siegeSeconds } from './townDefense'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
 import { TYPES, type Mob, type Structure } from './content'
 import type { FrontierTown, FrontierWagon, Traveller } from './frontier'
+import { isTraveller } from './contact'
 import { fortification } from './map'
 import { terrainBlocked } from './landscape'
 import { MID, dist2, facing, type Fighter, type Vec } from './model'
@@ -61,6 +63,7 @@ export class Horde {
   private readonly towns: FrontierTown[]
   private readonly bands: Band[] = []
   private tusker?: Tusker
+  drummer?: Fighter
   private nextMarch = 23 * seconds
   private rested: number[]
   private nextGuard: number[]
@@ -76,12 +79,14 @@ export class Horde {
     this.report(b.game.tick)
   }
 
-  guarded(id: number) {
+  guardCount(id: number) {
     const t = this.towns[id]
-    if (this.tusker?.drummer.hp && this.tusker.body.hp && dist2(this.tusker.body,t)<230**2) return true
-    return this.bands.some(a => a.to === id &&
-      a.warriors.some(w => w.body.hp && dist2(w.body, t) < 235 ** 2))
+    let n = this.tusker?.drummer.hp && this.tusker.body.hp && dist2(this.tusker.body,t)<230**2 ? 1 : 0
+    for (const a of this.bands) if (a.to === id)
+      for (const w of a.warriors) if (w.body.hp && dist2(w.body,t)<235**2) n++
+    return n
   }
+  guarded(id: number) { return this.guardCount(id)>0 }
   attacking(id: number) {
     return !this.towns[id].orcs && this.guarded(id)
   }
@@ -95,21 +100,25 @@ export class Horde {
     const band=this.bands.find(a=>a.to===id && a.from!==id)
     return band?.warriors.filter(w=>w.body.hp && w.body.kind!=='chief').slice(0,2).map(w=>w.body.id)??[]
   }
-  beat(at: Vec) {
-    if (this.tusker?.body.hp && this.view.stolen) this.view.charge = { x:at.x, y:at.y }
+  beat(at: Fighter) {
+    if (this.tusker?.body.hp && this.drummer === at) this.view.charge = { x:at.x, y:at.y }
   }
 
   // The drum marks one patch of ground. A charge can break a garrison,
   // including its own escort, but the caller has to get out of the way.
   private stampede(b:Basin, body:Mob) {
-    const v=this.view, t=b.teams[0], h=b.game.heroes[0], now=b.game.tick
-    if (v.spoils && h.hp && !h.back && dist2(v.spoils,h)<86**2) {
-      delete v.spoils
-      v.stolen=now
-      t.horn=100
-      h.horn=0
+    const v=this.view, now=b.game.tick
+    if (v.spoils) {
+      const h=b.game.nearestHero(0,v.spoils)
+      if (h.hp && !h.back && dist2(v.spoils,h)<86**2) {
+        delete v.spoils
+        v.stolen=now
+        this.drummer=h
+        h.horn=0
+      }
     }
-    if (v.stolen && !h.horn) t.horn=100
+    const caller=this.drummer
+    if (caller && !caller.horn) b.game.asCaptain(b.game.ownerOf(caller),()=>{b.teams[0].horn=100})
     if (v.crush && now-v.crush.at>54) delete v.crush
     const p=v.charge
     if (!p) return false
@@ -275,12 +284,12 @@ export class Horde {
         }
       }
       const impact=this.view.crush
-      if (impact && now>=impact.at && now-impact.at<6) {
+      if (this.drummer && impact && now>=impact.at && now-impact.at<6) b.game.asCaptain(b.game.ownerOf(this.drummer),()=>{
         for (const mob of b.creatures)
           if (mob!==m && mob.hp && dist2(mob,impact)<212**2) b.wild.damage(mob,520,0,true,true)
         for (const wall of b.buildings)
           if (wall.hp && wall.owner===1 && dist2(wall,impact)<212**2) b.land.hit(wall,630,0,m)
-      }
+      })
       if (this.stampede(b,m)) return
       if (b.wild.free(m) && dist2(m,refuge) > 117 ** 2) march(b,m,refuge,118)
       return
@@ -315,7 +324,7 @@ export class Horde {
       const consider = (p: Vec) => {
         if (dist2(m,p)<d) { d=dist2(m,p); target=p }
       }
-      for (const u of [...folk,...guards,...b.game.heroes]) if (u.hp) consider(u)
+      for (const u of [...folk,...guards,...b.game.fighters]) if (u.hp) consider(u)
       b.game.army.nearby(m,161,u=>{if (u.hp && !TYPES[u.kind].air) consider(u)})
       for (const wall of b.buildings) if (wall.hp && !wall.vacant && fortification(wall.kind))
         consider(contact(wall,m))
@@ -390,13 +399,13 @@ export class Horde {
     if (w.ready > now || b.wild.sheltered(m, target)) return
     m.dir = facing(m, target)
     const damage = chief ? 53 : 28
-    if (chief && 'side' in target && !('role' in target)) {
+    if (chief && 'side' in target && !isTraveller(target)) {
       w.ready = now + (b.fight.warn('slam', -1, m, target, 85, .79, 40, m) ? 143 : 12)
       return
     }
     w.ready = now + (chief ? 84 : 59)
     m.hit = .18
-    if ('role' in target) target.hp = Math.max(0, target.hp - damage)
+    if (isTraveller(target)) target.hp = Math.max(0, target.hp - damage)
     else if ('formation' in target) b.fight.hurt(target, damage, m)
     else if ('back' in target) {
       if (b.game.hitHero(target, m, damage + 8, 6) === 'parry') w.ready += 57
@@ -449,7 +458,7 @@ export class Horde {
     const t = this.towns[a.to], home = a.from === a.to, now = b.game.tick
     const beast = this.tusker?.band===a && this.tusker.drummer.hp ? this.tusker.body : undefined
     const defenders = t.wild >= 0 && !t.orcs ? b.wild.militia(t.wild) : []
-    const foes: Victim[] = [...defenders,...(b.journey?.stand.defenders(t.id)??[]), ...b.game.heroes, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
+    const foes: Victim[] = [...defenders,...(b.journey?.stand.defenders(t.id)??[]), ...b.game.fighters, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
     for (const h of b.game.heroes)
       for (const u of b.units(h.side)) if (u.hp && !TYPES[u.kind].air) foes.push(u)
     // Local archers can thin the pack before it reaches the square.
@@ -516,7 +525,7 @@ export class Horde {
     if (home) return
     const present = a.warriors.some(w => w.body.hp && dist2(w.body, t) < 108 ** 2)
     const defended = foes.some(v => v.hp && dist2(v, t) < 169 ** 2)
-    a.hold = present && !defended ? a.hold + 6 : Math.max(0, a.hold - 12)
+    a.hold = present && !defended ? a.hold + 36/siegeSeconds(b,t,6) : Math.max(0, a.hold - 12)
     if (a.hold >= siege) this.capture(b, t, a)
   }
 

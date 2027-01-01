@@ -1,0 +1,68 @@
+.town-desk .build-schedule {
+  flex:none;container-type:inline-size;border-radius:10px;background:#0c1828;font-variant-numeric:tabular-nums;
+}
+.town-desk .build-schedule :is(.queue-summary,.crew-job,.queue-row) {display:flex;align-items:center;gap:.65em}
+.town-desk .queue-summary {
+  padding-left:.8em;white-space:nowrap;position:sticky;top:0;z-index:1;background:inherit;border-radius:inherit
+}
+.town-desk .queue-summary :is(strong,.queue-next) {overflow:hidden;text-overflow:ellipsis}
+.town-desk .queue-summary .crew-job {flex:1;min-width:0;color:var(--accent)}
+.town-desk .queue-summary .crew-job+.queue-next {max-width:40%}
+.town-desk .build-schedule progress {min-width:2em;width:0;flex:1;height:.55em;accent-color:var(--accent)}
+.town-desk .build-schedule small {color:var(--quiet);font-size:.9em}
+.town-desk .build-schedule .queue-wait {color:#ffcb91}
+#field-orders #road-modal .town-desk [data-queue=toggle] {
+  flex:none;margin-left:auto;min-height:34px;padding:.25em .8em;white-space:nowrap;gap:.55em
+}
+#field-orders #road-modal .town-desk [data-queue=toggle]::after {
+  content:'';width:.45em;height:.45em;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.1em) rotate(45deg)
+}
+#field-orders #road-modal .town-desk [data-queue=toggle][aria-expanded=true]::after {transform:translateY(.1em) rotate(225deg)}
+.town-desk .queue-details {display:none}
+.town-desk .build-schedule:has([data-queue=toggle][aria-expanded=true]) .queue-details {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.6em;padding:.7em .8em
+}
+#field-orders #road-modal .town-desk article:has([data-queue=toggle][aria-expanded=true])>:is(.town-plans,.town-preview),
+#field-orders #road-modal .town-desk:has([data-queue=toggle][aria-expanded=true])>footer {display:none}
+.town-desk .queue-row {border-top:1px solid #ffffff1c;padding-top:.34em}
+.town-desk .queue-row:first-child {border:0;padding-top:0}
+.town-desk .queue-row>div {min-width:0;flex:1;overflow-wrap:anywhere}
+.town-desk .queue-row small:last-child {display:block;color:var(--accent)}
+.town-desk .queue-row small.queue-wait {color:#ffcb91}
+.town-desk .queue-row .material-hint {flex:0 1 10em;color:var(--quiet);font-size:.9em}
+#field-orders #road-modal .town-desk .queue-row button {flex:none;min-width:2.65em;padding:.4em .65em}
+#field-orders #road-modal .town-desk .queue-row [data-guide] {color:var(--accent)}
+@container (max-width:560px){
+  .town-desk .queue-summary .crew-job+.queue-next {display:none}
+  .town-desk .build-schedule .queue-row {gap:.3em;flex-wrap:wrap}
+  .town-desk .queue-row>div,.town-desk .queue-row .material-hint {flex-basis:100%}
+  #field-orders #road-modal .town-desk .queue-row button {min-width:42px;min-height:42px;flex:1 auto;padding-inline:.4em}
+}
+@container (max-width:390px){
+  .town-desk .build-schedule :is(.queue-summary,.crew-job) {gap:.4em}
+  .town-desk .queue-summary {padding-left:.5em}
+  .town-desk .queue-summary .crew-action {display:none}
+}
+@media(max-width:760px){
+  #field-orders #road-modal .town-desk [data-queue=toggle] {min-height:42px;padding-inline:.6em}
+}
+
+/* Before coronation, the royal construction launcher is still locked. */
+#app #hud:not(.adventuring.roaming) #field-orders #town-key,
+#app #hud:has(#gauntlet,#onslaught) #field-orders #town-key {display:none}
+#app #hud.adventuring.roaming #road-goal {anchor-name:--town-goal}
+#app #hud.adventuring.roaming #field-orders #town-key {
+  position:absolute;left:var(--gap);top:calc(100px + var(--gap));position-anchor:--town-goal;
+  top:calc(anchor(bottom, 100px) + 6px);min-height:38px;gap:.55em;
+  background:var(--panel);color:var(--warm);font-size:14px;font-weight:650;
+  padding:.45em .75em;border:1px solid var(--edge);border-radius:10px;box-shadow:var(--raised)
+}
+#app #hud.adventuring.roaming #field-orders #town-key:hover {background:#2a425a}
+@media(min-width:621px){
+  #app #hud.adventuring.roaming #field-orders:has(#town-key) #paths-key {left:calc(var(--gap) + 108px)}
+}
+@media(max-width:620px){
+  #app #hud.adventuring.roaming #field-orders #town-key {
+    top:calc(144px + var(--gap));top:calc(anchor(bottom, 144px) + 5px);min-height:40px
+  }
+}

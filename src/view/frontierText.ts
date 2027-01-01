@@ -4,6 +4,7 @@ import { specialty } from '../game/frontierRule'
 import { MID } from '../game/model'
 import type { BasinView } from '../game/content'
 import { say, t, zh } from '../i18n'
+import { playerColor, siteSeat, townSeat } from './playerColors'
 
 export const ceremonyTicks=215
 
@@ -82,6 +83,17 @@ export const townTrait=(p:FrontierTown)=>({
 })[p.culture]
 export const townRole=(p:FrontierTown)=>p.culture==='forge'?say('Iron Legion','钢铁军团'):
   p.culture==='orchard'?say('Guardians','荆棘卫队'):t(specialty[p.culture])
-export const townColor=(p:FrontierTown)=>p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
+export const otherTown=(p:FrontierTown,j?:JourneyView)=>
+  p.owner===0 && j?.realms?.otherTowns.includes(p.id) ? j.realms.mode : undefined
+export function otherSiteColor(v:BasinView,site:number) {
+  if(!v.journey?.company && !v.journey?.realms)return
+  const seat=siteSeat(v,site)
+  if(seat!==undefined)return playerColor(seat).base
+}
+export function townColor(p:FrontierTown,j?:JourneyView) {
+  const seat=j?.company||j?.realms ? townSeat(p,j) : undefined
+  return seat!==undefined?playerColor(seat).ink:p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
+}
 export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.orcs?say('Orc horde','兽人部落'):p.owner===-1?say('Independent','独立'):
+  otherTown(p,j)?j?.realms?.mode==='war'?say('Rival player','敌对玩家'):say('Partner kingdom','友方王国'):
   p.owner===0?(j?realmName(j):say('Your kingdom','你的王国')):j?.heart?crownName(j.heart.rival):say('Rival empire','敌方帝国')

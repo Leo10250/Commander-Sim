@@ -1,14 +1,16 @@
-import { headingHome, rosterSize, type BannerOrder, type BannerPost, type BannersView } from '../game/bannerRules'
+import { headingHome, homeSummons, rosterSize, type BannerOrder, type BannerPost, type BannersView } from '../game/bannerRules'
 import { MILESTONES } from '../game/content'
 import { eraSeconds } from '../game/campaignTime'
 import { HOME_SHARE } from '../game/homeGuard'
 import type { Frame, Vec } from '../game/model'
 import { say } from '../i18n'
-import { miniFigure } from './basinArt'
+import { companyFigure } from './basinArt'
+import { localSeat, partnerSeat } from './playerColors'
 import { postName, supplyNote, unitSummary } from './reinforcementText'
 import { icon } from './icons'
 import { candidates, captainFigure, captainTask, hallName } from './stewardText'
 import { duration } from './memoryText'
+import { mountBannerOrders } from './bannerOrders'
 import './bannerPanel.css'
 
 function drill(p:BannerPost,f:Frame){
@@ -27,12 +29,14 @@ function drill(p:BannerPost,f:Frame){
 
 export function armySummary(v:BannersView){
   if(v.support?.blocks.some(r=>!r.patrol))return say('Road blocked','道路受阻')
+  if(!v.posts.length&&v.joined&&!v.rally&&!v.marching)return v.joined+say(' joined',' 人会合')
   const returning=headingHome(v)
-  const home=v.posts.reduce((n,p)=>n+p.stationed,0)
-  if(!v.mode)return v.all?say('All called','全军已召集'):
+  const home=v.posts.reduce((n,p)=>n+p.stationed,homeSummons(v))
+  const ready=v.available+homeSummons(v)
+  if(!v.mode)return v.marching?v.marching+say(' on the way',' 人行军中'):v.all?say('All called','全军已召集'):
     returning?returning+say(' returning',' 人回防中'):
     v.rally?v.joined+say(' at flag',' 人驻旗'):home+say(' home',' 人驻守')+
-      (v.available?' · '+v.available+say(' ready',' 人待命'):'')
+      (ready?' · '+ready+say(' ready',' 人待命'):'')
   if(returning)return returning+say(' returning',' 人回防中')
   if(v.marching)return v.marching+say(' on the way',' 人行军中')
   if(v.support?.blocks.length)return say('Patrol out','巡逻中')
@@ -44,7 +48,7 @@ export function armySummary(v:BannersView){
 
 function standingOrders(v:BannersView){
   const returning=headingHome(v)
-  const home=v.posts.reduce((n,p)=>n+p.stationed,0)-returning
+  const home=v.posts.reduce((n,p)=>n+p.stationed,homeSummons(v))-returning
   const local=v.posts.filter(p=>v.mode==='lead'?p.resting===true:p.resting===false).length
   const tally=(label:string,n:number)=>'<div><b>'+n+'</b>'+label+'</div>'
   const option=(order:'call'|'home'|'all',glyph:'horn'|'people'|'charge',active:boolean,title:string,hint:string)=>
@@ -116,40 +120,6 @@ function support(f:Frame,v:BannersView){
   return roads.join('')+groups.join('')
 }
 
-function commands(v:BannersView,captains:boolean){
-  if(v.mode)return standingOrders(v)
-  const away=v.marching+v.joined+v.posts.reduce((n,p)=>n+(p.deployed??0),0)
-  const returning=headingHome(v)
-  const home=v.posts.reduce((n,p)=>n+p.stationed,0)
-  const guard=v.posts.reduce((n,p)=>n+p.guards,0)
-  const callHint=v.available||v.rally?say('Join you · ','向你会合 · ')+guard+say(guard===1?' stays on guard':' stay on guard',' 人留守'):
-    away?say('All available soldiers called','可用部队均已召集'):
-    guard?say('Only guards remain at home','驻地只剩守军'):say('Waiting for trained troops','等待新兵完成训练')
-  const tally=(label:string,n:number)=>'<div><b>'+n+'</b>'+label+'</div>'
-  return `<div class="banner-counts">
-    ${tally(say('With you','同行'),v.party)}
-    ${tally(say('Home','留守'),home-returning)}
-    ${tally(say('Marching','行军'),v.marching+returning)}
-    ${tally(v.rally?say('At flag','驻旗'):say('Joined','会合'),v.joined)}
-    ${tally(say('Assigned','另有任务'),v.assigned)}
-  </div>
-  <div class="banner-actions">
-    <button type="button" data-banner="call" ${v.available||v.rally?'':'disabled'}>
-      ${icon('horn')}<span><b>${say('Call the banners','召集各军')}${v.available?' · +'+v.available:''}</b>
-      <small>${callHint}</small></span>
-    </button>
-    <button type="button" data-banner="rally" ${v.available||away?'':'disabled'}>
-      ${icon('hold')}${v.rally?say('Move rally flag','移动集结旗'):say('Rally on map','地图集结')}
-    </button>
-    <button type="button" data-banner="home" ${v.active||v.all?'':'disabled'}>${say('Send army home','全军归驻地')}</button>
-    <button type="button" data-banner="all" ${v.all||!(home||v.assigned||v.rally)?'disabled':''}>
-      ${icon('charge')}<span><b>${v.all?say('Everyone called','全军已召集'):say('Bring everyone','全军随我')}</b>
-      <small>${captains?say('Includes captains and guards. Captain duties pause.','包括队长和守军，队长暂时停工。'):
-        say('Recalls squads and guards. Posts left exposed.','召回小队和守军，驻地将失去防御。')}</small></span>
-    </button>
-  </div>`
-}
-
 function captainChoices(f:Frame,v:BannersView,p:BannerPost){
   const j=f.basin!.journey!
   if(j.stewards){
@@ -164,17 +134,20 @@ function captainChoices(f:Frame,v:BannersView,p:BannerPost){
     const options=choices.map(c=>{
       const summary=c.serving?say('Leave post','离开驻地'):hallName(c.companion.gift)
       const detail=c.blocked??(c.origin?c.origin+' → '+summary:summary)
+      const owner=!f.partner?undefined:j.partnerCompany?.includes(c.companion.index)?partnerSeat(f):localSeat(f)
       return `<button type="button" data-banner="appoint/${p.town}/${c.serving?-1:c.companion.index}" ${c.blocked?'disabled':''}>
-        ${captainFigure(c.companion.gift)}<span>${c.action}<small>${detail}</small></span>
+        ${captainFigure(c.companion.gift,owner)}<span>${c.action}<small>${detail}</small></span>
       </button>`
     })
     return '<div class="banner-choice steward-choice">'+hint+options.join('')+'</div>'
   }
   const options:string[]=[]
-  if(p.captain){
+  const mine=f.basin!.journey!.company
+  if(p.captain && (!mine || (p.captainSlot!==undefined && mine.includes(p.captainSlot)))){
     options.push(`<button type="button" data-banner="appoint/${p.town}/-1">${say('Recall ','召回')+p.captain}</button>`)
   }
   for(const c of f.basin!.frontier!.fellowship??[]){
+    if(mine && !mine.includes(c.index))continue
     if(c.rank!==2||c.down||v.posts.some(post=>post.captainSlot===c.index))continue
     const u=f.armies[0][c.index]
     if(!u?.hp||u.group||u.busy||u.recovering)continue
@@ -183,6 +156,20 @@ function captainChoices(f:Frame,v:BannersView,p:BannerPost){
   const hint=options.length?say('A captain stays here to lead these troops.','队长将留在本地，率领这里的部队。'):
     say('No free captain. Win fights with a companion and claim a town.','暂无空闲队长。与同伴赢得战斗，再取得城镇。')
   return '<div class="banner-choice">'+hint+options.join('')+'</div>'
+}
+
+function garrison(p:BannerPost,name:string){
+  const n=p.minimum??0,max=p.capacity??0
+  const button=(next:number|'auto',text:string,label:string,disabled=false)=>
+    `<button type="button" data-banner="garrison/${p.town}/${next}" aria-label="${label} · ${name}" ${disabled?'disabled':''}>${text}</button>`
+  const caption=p.captain?say('Captain extra','队长另计'):say('Available ','可派 ')+max
+  return `<div class="banner-watch">
+    <span>${say('Keep at least','至少留守')}<small>${caption}</small></span>
+    ${button(Math.min(max,n-1),'−',say('One fewer guard','减少守军'),n<=0)}
+    <b>${n}</b>
+    ${button(n+1,'+',say('One more guard','增加守军'),n>=max)}
+    ${button('auto',say('Auto','自动'),say('Restore automatic watch','恢复自动留守'),!p.manual)}
+  </div>`
 }
 
 function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
@@ -198,9 +185,14 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
   const free=Math.max(0,p.stationed-p.guards)
   const sent=p.joined+p.marching+(p.deployed??0)
   const total=sent+p.stationed
-  const units=p.returning?
-    [(p.stationed-p.returning.count)+say(' home',' 人驻守'),p.returning.count+say(' returning',' 人回防中')]:
-    [p.guards+say(p.guards===1?' guard':' guards',' 名守军')]
+  const otherCaptain=p.captainSlot!==undefined && f.basin!.journey!.partnerCompany?.includes(p.captainSlot)
+  const here=p.stationed-(p.returning?.count??0)
+  const units=[say(here+' on duty','在岗 '+here),say((p.returning?.count??0)+' returning','回城中 '+(p.returning?.count??0))]
+  if(p.town>=0){
+    units.push(say((p.atFlag??0)+' at flag','旗内 '+(p.atFlag??0)))
+    const wardens=f.basin!.frontier!.folk?.filter(u=>u.posted&&u.hp&&u.home===p.town).length
+    if(wardens)units.push(say(wardens+' wardens','兵营卫士 '+wardens))
+  }
   if(free&&!p.returning)units.push(free+(p.reason==='blocked'||p.reason==='danger'?say(' held back',' 人待命'):say(' ready',' 人待命')))
   if(p.marching)units.push(p.marching+say(' marching',' 人行军'))
   if(p.deployed)units.push(p.deployed+say(' deployed',' 人出征'))
@@ -218,15 +210,16 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
     v.rally?say('Reinforcements go to the flag','自动增援至集结旗'):say('Reinforcements join you','自动增援至身边')
   return `<article data-post="${p.town}">
     <div class="banner-post">
-      ${miniFigure(p.role==='outrider'?'horseBow':p.role)}
+      ${companyFigure(p.role==='outrider'?'horseBow':p.role,f.partner?localSeat(f):undefined)}
       <div><b>${name} · ${total}</b><div>${tradition}</div></div>
       <button type="button" data-banner="${action}/${p.town}" ${v.mode||sent||free?'':'disabled'} aria-label="${label} · ${name}">${label}</button>
     </div>
-    ${total?'<div class="banner-distribution">'+units.join(' · ')+'</div>':''}
+    <div class="banner-distribution">${units.join(' · ')}</div>
+    ${p.town>=0?garrison(p,name):''}
     ${reason?`<div class="banner-policy">${reason}</div>`:''}
     ${p.town<0?'<div class="banner-training">'+say('Camp watch · ','王营留守 · ')+HOME_SHARE[f.basin!.teams[0].policy??1]+say('% · G to change in field','% · 战场按 G 切换')+'</div>':`
       <div class="banner-training ${p.paused?'stopped':''}"><i><i style="width:${Math.round(p.drill*100)}%"></i></i>${drill(p,f)}</div>
-      <button type="button" data-banner="captains/${p.town}" aria-expanded="${picking}" aria-label="${say('Captain','队长')} · ${name}">
+      <button type="button" data-banner="captains/${p.town}" ${otherCaptain?'disabled':''} aria-expanded="${picking}" aria-label="${say('Captain','队长')} · ${name}">
         ${icon('people')}<span>${p.captain?say('Captain ','队长 ')+p.captain:say('Assign a captain','任命队长')}
           ${duty?'<small>'+duty+'</small>':''}</span>${icon('arrow')}
       </button>
@@ -241,6 +234,9 @@ export class BannerPanel {
   private panel:HTMLElement
   private frame?:Frame
   private picking?:number
+  private orders?:ReturnType<typeof mountBannerOrders>
+  private standing=''
+  private list=document.createElement('div')
   private html=''
   constructor(private root:HTMLElement,private send:(o:BannerOrder)=>void,private aim:()=>void,private changed:(army:boolean)=>void,
     private locate:(point:Vec)=>void){
@@ -252,6 +248,7 @@ export class BannerPanel {
       <button type="button" data-banner="army" aria-pressed="false">${icon('follow')}${say('Army','军队')}<b></b></button>`
     this.panel=document.createElement('div')
     this.panel.id='banner-panel'
+    this.list.className='banner-list'
     this.panel.hidden=true
     roster.prepend(this.tabs,this.panel)
     this.tabs.onclick=this.panel.onclick=e=>{
@@ -264,6 +261,7 @@ export class BannerPanel {
         case 'orders':return this.close()
         case 'army':return this.show()
         case 'rally':return this.aim()
+        case 'garrison':return this.send({action,town:Number(town),count:slot==='auto'?'auto':Number(slot)})
         case 'patrol':return this.send({action,town:Number(town)})
         case 'road':case 'column':case 'march':{
           const v=this.frame?.basin?.journey?.banners
@@ -303,7 +301,7 @@ export class BannerPanel {
     if(count.textContent!==total)count.textContent=total
     if(this.frame===f)return
     this.frame=f
-    if(!this.panel.hidden)this.draw()
+    if(!this.panel.hidden)this.draw(!!f.partner)
   }
 
   private select(active:boolean){
@@ -315,26 +313,53 @@ export class BannerPanel {
     if(changed)this.changed(active)
   }
 
+  waiting(on:boolean){
+    if(on)this.panel.setAttribute('aria-busy','true')
+    else this.panel.removeAttribute('aria-busy')
+  }
   close(){
     this.picking=undefined
     this.select(false)
+  }
+  review(town:number,slot:number){
+    const post=this.frame?.basin?.journey?.banners?.posts.find(p=>p.town===town)
+    if(!post||town<0)return
+    this.picking=town
+    this.show()
+    const choice=this.panel.querySelector<HTMLButtonElement>('[data-banner="appoint/'+town+'/'+slot+'"]')
+    choice?.focus({preventScroll:true})
+    ;(choice??this.panel.querySelector('.banner-choice'))?.scrollIntoView({block:'nearest'})
   }
   show(){
     if(!this.frame)return
     this.select(true)
     this.draw()
-    const list=this.panel.querySelector('.banner-list')
-    if(list)list.scrollTop=0
+    this.list.scrollTop=0
   }
-  private draw(){
+  private draw(liveUpdate=false){
     const f=this.frame!,v=f.basin!.journey!.banners!
     const body=v.posts.length?
       v.posts.map(p=>company(f,v,p,p.town===this.picking)).join(''):
-      '<p>'+say('Earn a town’s trust to raise soldiers there.','赢得城镇的信任，在当地招募部队。')+'</p>'
-    const html=commands(v,!!f.basin!.journey!.stewards&&v.posts.some(p=>!!p.captain))+'<div class="banner-list">'+support(f,v)+body+'</div>'
-    if(html===this.html)return
-    const scroll=this.panel.querySelector('.banner-list')?.scrollTop??0
-    this.panel.innerHTML=this.html=html
-    this.panel.querySelector('.banner-list')!.scrollTop=scroll
+      v.summons?'':'<p>'+say('Earn a town’s trust to raise soldiers there.','赢得城镇的信任，在当地招募部队。')+'</p>'
+    if(v.mode){
+      const standing=standingOrders(v)
+      if(standing!==this.standing){
+        this.orders=undefined
+        this.panel.innerHTML=this.standing=standing
+        this.panel.append(this.list)
+      }
+    }else{
+      if(!this.orders){
+        this.standing=''
+        this.orders=mountBannerOrders(this.panel)
+        this.panel.append(this.list)
+      }
+      this.orders(v,!!f.basin!.journey!.stewards&&v.posts.some(p=>!!p.captain),!!f.partner)
+    }
+    const html=support(f,v)+body
+    if(html===this.html||liveUpdate&&this.list.querySelector('button:active'))return
+    const scroll=this.list.scrollTop
+    this.list.innerHTML=this.html=html
+    this.list.scrollTop=scroll
   }
 }

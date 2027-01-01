@@ -1,5 +1,5 @@
 import { TYPES, type BashStyle, type Zone } from '../game/content'
-import { AXE, CHARGE_PREVIEW, CHARGE_TIME, MOVES, STAMINA, foe, inChop, isStrike, isWinding, type Fighter, type Frame, type Side } from '../game/model'
+import { AXE, CHARGE_PREVIEW, CHARGE_TIME, MOVES, STAMINA, clamp, foe, inChop, isStrike, isWinding, type Fighter, type Frame, type Side } from '../game/model'
 import { affected } from '../game/skirmish'
 import { attackShape, inShape } from '../game/weapons'
 import { STARFALL_RADIUS } from '../game/wilderness'
@@ -87,16 +87,31 @@ export function escapeCue(f:Frame,me:Side):Cue|undefined{
 }
 
 // Parallel countdowns run in from both ends. No timing bar on live fire.
-export function drawCue(g:Brush,cue:Cue,x:number,y:number,direction=''){
+export function drawCue(g:Brush,cue:Cue,x:number,feet:number,offset:number,
+  width:number,height:number,masks?:readonly DOMRectReadOnly[],direction=''){
   const {name,left,total,ready}=cue
   const hot=left<=.3, key=(direction?direction+' + ':'')+say('Space','空格')
   g.save()
-  g.translate(Math.round(x),Math.round(y))
   g.font='900 14px Barlow,"Microsoft YaHei",sans-serif'
   g.textAlign='center'
   g.textBaseline='middle'
   const keyWidth=ready?Math.ceil(g.measureText(key).width)+13:0
   const half=Math.ceil((g.measureText(name).width+keyWidth+20)/2)
+  // The countdown extends 18px below its centre. Reserve the side arrows
+  // before the final beat too, so the cue won't jump when they appear.
+  const span=half+24
+  x=clamp(x,span,width-span)
+  let top=21, bottom=height-26
+  if(masks)for(const panel of masks){
+    if(panel.left>=x+span||panel.right<=x-span)continue
+    if(panel.top>=feet)bottom=Math.min(bottom,panel.top-26)
+    else if(panel.bottom<=feet)top=Math.max(top,panel.bottom+21)
+  }
+  // Prefer the side opposite a marked roll. Move closer on short screens,
+  // keeping the commander's feet and overhead chevron unobstructed.
+  const above=offset<0 ? feet-top>=60 : bottom-feet<35 && feet-top>=60
+  const y=clamp(feet+(above?-1:1)*Math.abs(offset),top,bottom)
+  g.translate(Math.round(x),Math.round(y))
   g.fillStyle='#25132cf5'
   g.fillRect(-half,-13,2*half,total?31:26)
   g.fillStyle=hot?'#fffada':'#ff6240'

@@ -7,7 +7,7 @@ import { BLADE_REACH, bladeFan } from './crown'
 import type { WarTarget } from './war'
 import type { Infantry } from './army'
 import { TYPES } from './content'
-import { CAMPS, FIELD, MID, dist2, facing, type Strike, type Vec } from './model'
+import { CAMPS, FIELD, MID, dist2, facing, type Side, type Strike, type Vec } from './model'
 import { healHero } from './vitals'
 import { attackShape, inShape, segment } from './weapons'
 import { ground } from './raids'
@@ -23,12 +23,12 @@ export type Divine=God|'pillar'|'illusion'
 type Imprint={move:Strike; weapon:Weapon; style?:BashStyle; blades?:number; worn?:Worn}
 export type Shrine=Vec & Partial<Imprint> & {
   kind:God; seen:boolean; id?:number; loot?:Vec; earned?:number; woke?:number
-  stagger?:number; phase?:number
+  stagger?:number; phase?:number; captain?:Side; partnerOwned?:boolean
 }
 type Power='echo'|'rise'|'rebuild'|'thunder'|'bolt'|'crack'|'eclipse'|'wake'|'ascend'|'fall'|'shatter'|'meteor'|'veil'|'bind'|'release'|'decoy'|'guide'
 export type Omen=Vec & Partial<Imprint> & {
   kind:Power; god:God; at:number; wind:number; live:number; to:Vec; radius:number; ally:boolean
-  dir?:number; source?:'wall'|'ruin'|'pillar'
+  dir?:number; source?:'wall'|'ruin'|'pillar'; captain?:Side
 }
 export const echoWidth=(q:Omen)=>q.move==='heavy'?46:21
 export function reflectedFan(q:Omen){
@@ -44,7 +44,7 @@ export function echoPower(q:Omen,p:Vec,fan=reflectedFan(q)){
   return (contact?spec.damage:0)+(blade?((q.move==='heavy'?245:86)+(q.blades!-3)*12):0)
 }
 export type ForgottenView={
-  shrines:Shrine[]; signs:Omen[]; rods:Vec[]; towers:(Vec&{until:number})[]
+  shrines:Shrine[]; signs:Omen[]; rods:Vec[]; towers:(Vec&{until:number;captain?:Side})[]
   puppets:{slot:number;until:number}[]; scars:(Vec&{radius:number;until:number})[]
   trail?:Vec; focus?:God; guide?:Shrine; discovered:boolean
 }
@@ -84,7 +84,18 @@ export class Forgotten {
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
   private shrine(kind:God){return this.view.shrines.find(q=>q.kind===kind)!}
-  private worn(kind:God){return this.shrine(kind).earned!==undefined}
+  private worn(kind:God){
+    const s=this.shrine(kind)
+    return s.earned!==undefined && (s.captain===undefined||s.captain===this.b.game.seatId)
+  }
+  snapshot():ForgottenView {
+    if(!this.b.game.partner)return this.view
+    // The five seals unlock the final encounter together. Only the
+    // captain who awakened each shrine can collect and wield its power.
+    const shrines=this.view.shrines.map(s=>s.captain!==undefined && s.captain!==this.b.game.seatId
+      ? {...s,partnerOwned:true} : s)
+    return {...this.view,shrines}
+  }
   private get onFoot(){
     const h=this.hero,j=this.b.journey!
     // A shove from a revenant uses the same motion flag as a dragon
@@ -127,6 +138,7 @@ export class Forgotten {
 
   private sign(kind:Power,god:God,from:Vec,to:Vec,wind:number,live:number,radius:number,ally=false){
     const q:Omen={...xy(from),kind,god,at:this.now,wind,live,to:xy(to),radius,ally}
+    if(ally&&this.b.game.partner)q.captain=this.b.game.seatId
     this.view.signs.push(q)
     return q
   }
@@ -141,6 +153,7 @@ export class Forgotten {
     m.divinity=s.kind
     m.dir=facing(m,this.hero)
     s.woke=this.now
+    if(this.b.game.partner)s.captain=this.b.game.seatId
     s.id=m.id
     s.seen=this.view.discovered=true
     if(s.kind==='mirror')Object.assign(s,this.kit('heavy'))
@@ -151,14 +164,19 @@ export class Forgotten {
     }
   }
 
-  act(){
-    if(!this.onFoot)return
+  act(intent?:string):'foot'|'shrine'|'guide'|undefined{
+    if(!this.onFoot)return 'foot'
     const h=this.hero,v=this.view
     const s=v.shrines.find(s=>s.earned===undefined&&s.woke===undefined&&dist2(h,s)<270**2)
     if(s && (s.kind!=='overlord'||complete(v))){
+      if(intent!==undefined && intent!=='gods:'+s.kind)return 'shrine'
       this.wake(s)
       this.track()
-    }else if(this.now>=this.lastGuide+60)this.bearing()
+      return
+    }
+    if(intent!==undefined&&intent!=='gods:seek'||!v.guide)return 'shrine'
+    if(this.now<this.lastGuide+60)return 'guide'
+    this.bearing()
   }
 
   private bearing(after=this.now){
@@ -183,6 +201,7 @@ export class Forgotten {
   private claim(s:Shrine){
     const p=s.loot!,h=this.hero,v=this.view
     s.earned=this.now
+    if(this.b.game.partner)s.captain=this.b.game.seatId
     delete s.loot
     // A melee kill can put the relic directly under the player. Let
     // the silhouette break apart before the power flies to its owner.
@@ -262,7 +281,7 @@ export class Forgotten {
       if('formation' in v && v.captive)return
       targets.push(v)
     }
-    for(const h of b.game.heroes)if((!ally||h.side)&&!h.back&&(h.side||j.harvest.flight===undefined))visit(h)
+    for(const h of b.game.fighters)if((!ally||h.side)&&!h.back&&(h!==this.hero||j.harvest.flight===undefined))visit(h)
     b.game.army.nearby(center,r,visit,ally?1:undefined)
     const horde=b.frontier?.horde
     for(const m of b.creatures){
@@ -301,6 +320,8 @@ export class Forgotten {
   private get relics(){
     return new RelicPowers<WarTarget>({
       now:this.now,view:this.view,armored:armor,land:p=>ground(this.b,p),
+      captain:this.b.game.partner?this.b.game.seatId:undefined,
+      act:(seat,hit)=>this.b.game.asCaptain(seat,hit),
       targets:(p,r)=>this.victims(p,r,true),hit:(v,p,power)=>this.hit(v,p,power,true),
     })
   }
@@ -604,7 +625,7 @@ export class Forgotten {
   private shadows(){
     for(const [q,next] of this.doubles){
       if(this.now>=q.at+q.live){this.doubles.delete(q);continue}
-      if(this.now>=next)this.doubles.set(q,this.relics.shadow(q))
+      if(this.now>=next)this.b.game.asCaptain(q.captain??0,()=>this.doubles.set(q,this.relics.shadow(q)))
     }
   }
 
@@ -654,7 +675,8 @@ export class Forgotten {
       // stone on friendly fortifications in the same patch of ground.
       this.relics.towers(h)
       for(const w of this.b.buildings){
-        if(!w.hp||w.owner!==0||dist2(w,h)>306**2)continue
+        if(!w.hp||w.owner!==0||dist2(w,h)>306**2||
+           (this.b.realms&&this.b.realms.buildingOwner(w)!==this.b.game.seatId))continue
         w.hp=Math.min(w.max,w.hp+210)
         this.sign('bolt','architect',h,w,0,38,0,true)
       }
@@ -708,7 +730,9 @@ export class Forgotten {
     if(v.signs.length)v.signs=v.signs.filter(q=>this.now<=q.at+q.wind+q.live)
     for(const [q,cast] of this.pending)if(this.now>=q.at+q.wind){
       this.pending.delete(q)
-      if(q.ally||this.watchers.get(q.god)?.body.hp)this.impact(q,cast)
+      const hit=()=>this.impact(q,cast)
+      if(q.ally)this.b.game.asCaptain(q.captain??0,hit)
+      else if(this.watchers.get(q.god)?.body.hp)hit()
     }
     if(this.threads.size)this.puppets()
     if(this.doubles.size)this.shadows()
@@ -727,10 +751,12 @@ export class Forgotten {
     if(v.towers.length)this.relics.defend()
     for(const s of v.shrines){
       if(s.earned!==undefined)continue
-      if(h.hp&&!h.back){
-        const d=dist2(h,s)
-        if(d<450**2)s.seen=v.discovered=true
-        if(s.loot&&this.onFoot&&dist2(h,s.loot)<60**2)this.claim(s)
+      const explorer=this.b.game.nearestHero(0,s)
+      if(explorer.hp&&!explorer.back&&dist2(explorer,s)<450**2)s.seen=v.discovered=true
+      if(s.loot){
+        const game=this.b.game
+        const finder=s.captain===undefined?game.nearestHero(0,s.loot):game.captain(s.captain)
+        if(dist2(finder,s.loot)<60**2)game.asCaptain(game.ownerOf(finder),()=>{if(this.onFoot)this.claim(s)})
       }
       const w=this.watchers.get(s.kind)
       if(!w?.body.hp)continue

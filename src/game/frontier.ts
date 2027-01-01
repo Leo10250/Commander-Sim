@@ -1,11 +1,16 @@
+import { advancePeople } from './people'
+import { advanceConvoys, finishConvoy, planEscort, startConvoy, type Convoy, type Protection } from './convoy'
 import { BANK, iceFord, stream } from './atlas'
+import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Mob, type Owner } from './content'
 import { advanceRule } from './frontierRule'
 import { SETTLEMENTS } from './kingdom'
 import { growSettlement, settledProsperity } from './campaignTime'
 import { Settlement } from './settlements'
-import { CAMPS, MID, TILT, dist2, facing, type Vec } from './model'
+import { asTownOwner } from './settlementService'
+import { advanceSiteYields } from './siteYield'
+import { CAMPS, MID, SIDES, TILT, dist2, facing, type Side, type Vec } from './model'
 import { healHero, maxHealth } from './vitals'
 import { wildPlaces } from './wilderness'
 import { Horde, type HordeView } from './horde'
@@ -27,6 +32,7 @@ export type FrontierTown = Vec & {
   sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {
+  convoy?:Convoy; requestedBy?:Side; bannerSeat?:Side
   requested?:boolean
   from:number; to:number; kind:'trade'|'settlers'|'refugees'; dir:number; load:number
   flight?:boolean; stopped?:boolean; ford?:number
@@ -76,7 +82,7 @@ const speed = {trade:83,settlers:74,refugees:115}
 // tracking camera interpolate to the current tick along that same route.
 export function wagonPosition(w:FrontierWagon,to:FrontierTown,tick:number) {
   const near = Math.sqrt(dist2(w, to))
-  const ahead = w.stopped?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
+  const ahead = w.stopped||w.convoy?.paused?0:Math.min(near, speed[w.kind] * (tick % 6) / 60)
   return {x:w.x+Math.cos(w.dir)*ahead,y:w.y+Math.sin(w.dir)*ahead-(w.lift??0)/TILT,near,ahead}
 }
 function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:number,journey:boolean,progress=0):FrontierWagon {
@@ -89,6 +95,8 @@ function cart(a:FrontierTown,b:FrontierTown,kind:FrontierWagon['kind'],load:numb
 // This is an economy of actual travellers. Lost trade holds back construction.
 // Evacuees move between the very same populations that grow and staff towns.
 export class Frontier {
+  convoyNumber?:number
+  nextRaid?:number
   readonly view:FrontierView
   readonly settlements:Settlement[]=[]
   horde?:Horde
@@ -98,16 +106,24 @@ export class Frontier {
   get roads() {return this.view.roads}
   // A town order reserves one real load on an existing road. It enters
   // normal traffic and can still be robbed, delayed or turned back.
-  request(from:number, to:number, cargo:import('./wealth').Good, b:Basin) {
+  request(from:number, to:number, cargo:import('./wealth').Good, b:Basin, protection?:Protection) {
     const j=b.journey, a=this.towns[from], t=this.towns[to]
-    if (!j?.opening || !a || !t || a===t || !j.opening.construction.held(t) || a.owner===1 ||
+    const plan=j?.opening&&planEscort(b,protection)
+    if (!plan || !j?.opening || !a || !t || a===t || !j.opening.construction.held(t) || a.owner===1 ||
+        (b.realms && a.owner===0 && !b.realms.held(a)) ||
         a.orcs || t.orcs || t.danger || a.danger || j.unliving.occupied(a) || j.unliving.occupied(t) ||
         !this.roads.some(pair=>pair.includes(from)&&pair.includes(to)) ||
         !(j.nations.needsOutfit(to,cargo) || j.opening.offers.some(q=>q.town===to && q.cost===cargo && q.reason==='stock')) ||
         this.wagons.some(w=>w.requested && !w.returning && w.to===to && w.load && w.cargo===cargo) ||
         !j.nations.take(from,to,cargo)) return false
-    this.wagons.push({...cart(a,t,'trade',1,true),requested:true,cargo})
+    const w:FrontierWagon=cart(a,t,'trade',1,true)
+    w.cargo=cargo
+    w.requested=true
+    w.requestedBy=b.game.seatId
+    w.bannerSeat=b.game.seatId
+    this.wagons.push(w)
     j.report({kind:'shipment',town:to,from,cargo,state:'sent'})
+    w.convoy=startConvoy(b,{from,town:to,cargo},w,plan)
     return true
   }
   private neighbors:FrontierTown[][]
@@ -140,7 +156,7 @@ export class Frontier {
     const [port,orchard]=towns
     if(first && (port.x<MID.x)===(orchard.x<MID.x) && (b.journey||dist2(port,orchard)<2950**2) &&
        !links.some(([a,c])=>a===0&&c===1))links.push([0,1])
-    if(b.journey)installKingsRoad(towns,links)
+    if(b.journey)installKingsRoad(towns,links,!!b.journey.opening)
     const wagons=links.map(([a,c],i)=>cart(towns[c],towns[a],'trade',1,!!b.journey,i===0 ? .75 : .22+.6*roll()))
     const trunkRoad=b.journey&&trunk()
     if(trunkRoad){
@@ -220,6 +236,7 @@ export class Frontier {
       if(owner!==-1)t.orcs=false
       t.changed=tick
       t.recruits=t.enlisted=0
+      if(owner===0)b.journey?.guilds.open(t)
     }
     const raid=!!b.journey && t.culture==='orchard' && !t.orcs && t.owner!==1 &&
       this.horde?.packs.find(a=>a.to===t.id && dist2(a,t)<648**2)
@@ -228,8 +245,8 @@ export class Frontier {
     // counts as a siege. Families flee on contact, before the banner changes.
     for(const s of [0,1] as const) {
       if(owner===s || threat)continue
-      if(s===0 && owner===-1 && !t.orcs && b.wandering(s))continue
-      const h=b.game.heroes[s]
+      if(s===0 && owner===-1 && !t.orcs && (b.realms || b.wandering(s)))continue
+      const h=b.game.nearestHero(s,t)
       if((h.hp && dist2(h,t)<225**2) || b.game.army.closest(s,t,225)) threat=true
     }
     if(owner>=0 && b.creatures.some(m=>m.hp && dist2(m,t)<200**2)) threat=true
@@ -257,23 +274,28 @@ export class Frontier {
 
   // A company can break the ambush even after coronation. Only blows
   // against the hunters assigned to this very wagon count.
-  intercept(m:Mob){
+  private interceptors=new WeakMap<FrontierWagon,number>()
+  intercept(m:Mob,captain:Side){
     for(const w of this.wagons){
       const e=w.escort
       if(!e||e.saved||e.lost||!e.hunters.includes(m.id))continue
-      if(e.road?dist2(m,w)<420**2:dist2(m,this.towns[w.from])>170**2)e.intercepted=true
+      if(e.road?dist2(m,w)<420**2:dist2(m,this.towns[w.from])>170**2){
+        e.intercepted=true
+        this.interceptors.set(w,(this.interceptors.get(w)??0)|(1<<captain))
+      }
     }
   }
 
   // Families travel the entire trade route. The ambush ends when the
   // wagon clears the fighting, even on a long road across the map.
   private escort(b:Basin,w:FrontierWagon,from:FrontierTown,dest:FrontierTown){
-    const rescue=w.escort!,tick=b.game.tick,h=b.game.heroes[0]
+    const rescue=w.escort!,tick=b.game.tick,h=b.game.nearestHero(0,w)
     const start=rescue.leg??from,onRoad=dist2(w,start)>150**2
     const nearby=(u:Vec)=>dist2(u,w)<136**2&&(!rescue.road||!b.blocked(u,w,0))
     const close=h.hp&&!h.back&&nearby(h)
     if(onRoad && close)rescue.close+=6
-    const guarded=onRoad&&b.units(0).some(u=>u.group&&u.hp&&!u.captive&&!u.recovering&&nearby(u))
+    const guard=(u:Infantry)=>u.group&&u.hp&&!u.captive&&!u.recovering&&nearby(u)
+    const guarded=onRoad&&b.units(0).some(guard)
     if(guarded)rescue.guardTicks=(rescue.guardTicks??0)+6
     // Wagons already on the road don't need the loading delay at the gate.
     w.stopped=(!rescue.road&&(!rescue.leg||w.stopped)&&tick-rescue.at<156)||tick-rescue.hit<39
@@ -299,11 +321,21 @@ export class Frontier {
     j.win(from)
     j.legion.evacuated(from)
     j.stand.emit('pledge',w,w,w,0,60,16,110,0)
-    b.teams[0].horn=100
+    // The town pledges to the kingdom. Refill the horns of the captains
+    // who escorted the wagon, sent guards or broke the ambush.
+    const clearedBy=cleared ? this.interceptors.get(w)??0 : 0
+    for(const id of SIDES){
+      if(id && !b.game.partner)continue
+      const hero=b.game.captain(id)
+      const accompanied=rescue.close>=90 && hero.hp && !hero.back && nearby(hero)
+      const posted=(rescue.guardTicks??0)>=90 && b.units(0).some(u=>(u.captain??0)===id && guard(u))
+      if(!b.game.partner || accompanied || posted || (clearedBy & (1<<id)))
+        b.game.asCaptain(id,()=>{b.teams[0].horn=100})
+    }
   }
 
   private refuge(b:Basin,t:FrontierTown) {
-    const h=b.game.heroes[0],cache=t.salvage
+    const cache=t.salvage,h=b.game.nearestHero(0,cache??t)
     if(cache && h.hp && dist2(h,cache)<68**2 && !b.creatures.some(m=>m.hp && dist2(m,cache)<106**2)){
       delete t.salvage
       b.journey!.win(t)
@@ -311,8 +343,8 @@ export class Frontier {
     }
     if(!t.sanctuary || t.orcs || t.owner===1 || b.game.tick%150)return
     let healed=false
-    if(h.hp && h.hp<maxHealth(h) && dist2(h,t)<228**2){
-      healHero(h,64)
+    for(const hero of b.game.fighters)if(!hero.side && hero.hp && hero.hp<maxHealth(hero) && dist2(hero,t)<228**2){
+      healHero(hero,64)
       healed=true
     }
     b.game.army.nearby(t,228,u=>{
@@ -325,11 +357,13 @@ export class Frontier {
 
   private traffic(b:Basin) {
     const {towns,wagons,roads}=this.view, tick=b.game.tick
+    if(b.journey)advanceConvoys(b)
     for(let i=wagons.length-1;i>=0;i--) {
       const w=wagons[i], dest=towns[w.to], from=towns[w.from]
       const rescue=w.escort
       if(rescue && !rescue.saved && !rescue.lost)this.escort(b,w,from,dest)
-      if(w.stopped)continue
+      if(w.convoy?.lost){w.load=0;wagons.splice(i,1);continue}
+      if(w.stopped||w.convoy?.paused)continue
       let step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {
         if(advanceWagon(w,step,b.journey?.walking?.breaches))continue
@@ -353,9 +387,14 @@ export class Frontier {
       }
       if(w.kind==='trade') {
         const open=!dest.danger && (dest.owner===from.owner || dest.owner<0 || from.owner<0)
-        if(b.journey?.nations&&!b.journey.nations.arrive(w,dest,open)){
+        const accepted=!b.journey?.nations||b.journey.nations.arrive(w,dest,open)
+        if(w.convoy){
+          finishConvoy(b,w.convoy,accepted,dest)
+          delete w.convoy
+        }
+        if(!accepted){
           if(w.requested && w.returning && w.cargo){
-            b.journey.report({kind:'shipment',town:dest.id,from:from.id,cargo:w.cargo,state:'returned'})
+            b.game.asCaptain(w.requestedBy??0,()=>b.journey!.report({kind:'shipment',town:dest.id,from:from.id,cargo:w.cargo!,state:'returned'}))
             w.requested=false
           }
           continue
@@ -380,7 +419,7 @@ export class Frontier {
         if(w.flight){
           // The opening fight rescues the escort. The families earn a
           // voice at the council only if the hero sees them into safety.
-          const h=b.game.heroes[0]
+          const h=b.game.nearestHero(0,dest)
           if(this.view.rescue?.phase==='escort' && h.hp && !h.back && dist2(h,dest)<=230**2 &&
             dest.culture==='orchard' && !dest.orcs && dest.owner!==1 && !b.journey?.unliving.occupied(dest))
             b.journey?.earn('healer',dest.id)
@@ -423,6 +462,7 @@ export class Frontier {
       if(!settle&&markets&&!cargo)continue
       if(settle)from.population-=3
       const w=cart(from,to,settle?'settlers':'trade',settle?3:1+from.rank,!!b.journey)
+      if(from.owner===0)w.bannerSeat=b.realms?.owner(from)??0
       if(cargo)w.cargo=cargo
       if(settle && b.journey?.guilds.house(from.id)?.established)w.manifest=b.journey.guilds.manifest(from)
       wagons.push(w)
@@ -476,14 +516,16 @@ export class Frontier {
   }
 
   advanceTowns(b: Basin,away:boolean){
+    advanceSiteYields(b)
     const {towns}=this.view
-    if(b.game.tick%60===0)for(const t of towns)this.grow(b,t)
+    if(b.game.tick%60===0)for(const t of towns)asTownOwner(b,t,()=>this.grow(b,t))
     if(away)b.journey!.banners!.drill.advance()
     else{
       advanceRule(b,towns)
       b.journey?.banners?.advance()
     }
+    advancePeople(b)
     b.journey?.stewardService?.advance()
-    if(b.journey?.memory)for(const town of this.settlements)town.advance()
+    if(b.journey?.memory)for(const town of this.settlements)asTownOwner(b,town.town,()=>town.advance())
   }
 }

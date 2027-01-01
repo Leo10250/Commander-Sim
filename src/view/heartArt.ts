@@ -217,11 +217,12 @@ function lane(g:Brush,path:Vec[]){
     }
   }
 }
-export function heartGround(g:Brush,f:Frame,time:number,quiet:boolean){
+export function heartGround(g:Brush,f:Frame,time:number,quiet:boolean,onScreen:(p:Vec)=>boolean){
   const v=f.basin!.journey!.heart!,clock=quiet?0:time
   for(const a of v.homes){
     if(visibility(f,0,a)!==2)continue
     lane(g,a.path)
+    if(!onScreen(a))continue
     const h=v.court.halls.find(x=>x.town===a.town&&x.kind===a.kind)
     if(h)hall(g,a,clock,h.load)
   }

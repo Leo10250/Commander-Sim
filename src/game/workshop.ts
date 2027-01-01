@@ -1,15 +1,14 @@
 import type { Dispatch } from './content'
-import type { Caravan, Craft, Hybrid, Workshop } from './diaspora'
+import type { Craft, Hybrid, Workshop } from './diaspora'
 import type { FrontierTown } from './frontier'
-import { MID, TILT, dist2 } from './model'
+import { TILT, dist2 } from './model'
 
 export const WORKSHOP_TICKS=390
 
-// The destination preview and the actual intake must run the same recipe.
+// Independent settlements and old training records still use local recipes.
 export function invention(t:FrontierTown,crafts:Craft[]):Hybrid{
   const has=(k:Craft)=>crafts.includes(k),c=t.culture
-  // A forge already supplies the metalwork. A cargo of storm crystals
-  // arriving during the journey must not turn the promised dragon into a wolf.
+  // A forge already supplies the metalwork.
   if(has('dragon') && (c==='forge'||has('machine')))return 'ironwing'
   if(has('machine') && has('spirit'))return 'relic'
   if(has('wolf') && has('storm'))return 'thunder'
@@ -25,46 +24,43 @@ export function invention(t:FrontierTown,crafts:Craft[]):Hybrid{
   return c==='orc'?'steam':c==='raider'?'blink':'bolt'
 }
 
-export function previewLesson(t:FrontierTown,craft:Craft,q?:Workshop){
-  const known=q?.crafts.includes(craft)??false
-  const role=known?q!.unit:invention(t,[craft,...(q?.crafts??[])])
-  return {role,previous:q?.unit,known,hostile:!!t.orcs||t.owner===1}
+// Every town can train every specialty. The local starting unit uses
+// goods already produced in town. Neither choice changes the free quota.
+export const localCraft={forge:'wolf',orchard:'spirit',orc:'stone',raider:'storm'} as const
+const traditions={
+  skyaxe:'dragon',ironwolf:'wolf',mercy:'spirit',blink:'alien',ironwing:'dragon',
+  steam:'giant',relic:'spirit',warden:'stone',garden:'stone',thunder:'storm',
+  glass:'mirror',bolt:'machine'
+} as const satisfies Record<Hybrid,Craft>
+const roles=Object.keys(traditions) as Hybrid[]
+
+export function trainingOptions(t:FrontierTown,q:Workshop){
+  if(t.owner!==0||t.id!==q.town)return []
+  return roles.filter(role=>role!==q.unit)
 }
 
-// An escort can change the destination at any square. Keep the original
-// road available even if the hero happens to be beside another workshop.
-function destination(dest:FrontierTown,craft:Craft,q?:Workshop){
-  const {role,previous,known,hostile}=previewLesson(dest,craft,q)
-  return [dest.id,dest.owner,+hostile,role,previous,+known].join(':')
+export function originalCraft(t:FrontierTown,q:Workshop,role:Hybrid){
+  const known=q.origins?.[role]
+  if(known)return known
+  // A new town has one tradition. Recover earlier instructors in old
+  // campaigns by checking the original recipes in chronological order.
+  if(q.crafts.length===1)return invention(t,q.crafts)===role?q.crafts[0]:traditions[role]
+  for(let i=q.crafts.length-1;i>=0;i--){
+    if(invention(t,q.crafts.slice(i))===role)return q.crafts[i]
+  }
+  return traditions[role]
 }
 
-export function teacherTarget(w:Caravan,dest:FrontierTown,q?:Workshop){
-  return ['guilds','send',w.id,destination(dest,w.craft,q)].join(':')
-}
-
-export function coachTarget(q:Workshop,to:FrontierTown,school?:Workshop){
-  const craft=q.crafts[0]
-  return ['guilds','master',q.town,q.unit,q.made,craft,destination(to,craft,school)].join(':')
-}
+// A switch can be ordered from Towns. Bind it to the exact school, current
+// production and hire quote so a stale co-op screen cannot retarget it.
+export const trainingTarget=(q:Workshop,role:Hybrid)=>
+  ['guilds','train',q.town,q.established,q.unit,q.made,role].join(':')
 
 export const hireTarget=(q:Workshop,squad:number)=>['guilds','recruit',q.town,q.unit,q.made,squad].join(':')
 
 export function receivingSquad(t:FrontierTown,squads:(Dispatch|null)[]){
-  return 1+squads.findIndex(q=>q && !q.scout && q.mission!=='return' &&
+  return 1+squads.findIndex(q=>q && !q.scout && !q.convoy && q.mission!=='return' &&
     dist2(q,t)<118**2 && dist2(q.center,t)<175**2)
-}
-
-// A civilian sent from home prefers a peaceful destination on this bank
-// where bringing a new craft actually changes the class being trained.
-export function teacherRoute(towns:FrontierTown[], houses:Workshop[], from:FrontierTown,
-  craft:Craft, occupied:(t:FrontierTown)=>boolean){
-  const score=(t:FrontierTown)=>{
-    const {role,previous,known,hostile}=previewLesson(t,craft,houses.find(q=>q.town===t.id))
-    return (dist2(t,from)+840**2)*(t.owner===0?.54:1)*
-      ((t.x<MID.x)===(from.x<MID.x)?1:2.8)*(known?32:role===previous?6:1)*
-      (hostile?1000:t.danger?5:1)
-  }
-  return towns.filter(t=>t.id!==from.id&&!occupied(t)).sort((a,b)=>score(a)-score(b))[0]
 }
 
 // The south-west road belongs to the refugee quarter. Keep the hall and

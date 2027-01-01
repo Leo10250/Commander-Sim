@@ -2,6 +2,7 @@ import { clamp, dist2, TILT, type Frame, type Side } from '../game/model'
 import type { WildPlace, WildState } from '../game/wilderness'
 import { colors, darks, lights, rect, stamp, type Brush } from './art'
 import { dragon } from './wildheartArt'
+import { type kingdomBanner, playerPennant } from './townFlags'
 
 const ink='#221935', light='#fffbd4', mint='#71ffe3', gold='#ffbd40'
 const unit=(n:number)=>clamp(n,0,1)
@@ -117,13 +118,13 @@ export function wildActivation(g:Brush,f:Frame,s:Side,p:WildPlace,d:WildState,re
 
 // Claimed dens and nests keep a small standard even after the last
 // departure. The big activation effects and progress label can retire.
-export function wildStandard(g:Brush,p:WildPlace,s:Side,tick:number) {
+export function wildStandard(g:Brush,p:WildPlace,s:Side,tick:number,banner?:ReturnType<typeof kingdomBanner>) {
   const den=p.kind==='lair'
   if(!den && p.kind!=='roost' && p.kind!=='caldera') return
   g.save()
   g.translate(p.x,p.y*TILT)
   if(den)for(const eye of [-1,1]){
-    rect(g,lights[s],eye*9-5,-20,10,7)
+    rect(g,banner?.dye.light??lights[s],eye*9-5,-20,10,7)
     rect(g,light,eye*9-4,-19,8,4)
   }
   g.translate(p.kind==='caldera'?78:den?45:52,0)
@@ -131,6 +132,11 @@ export function wildStandard(g:Brush,p:WildPlace,s:Side,tick:number) {
   rect(g,ink,-1,-34,3,36)
   rect(g,gold,0,-33,1,35)
   stamp(g,['..k..','.kwk.','kwggk','.kgk.','..k..'],-2,-37,{k:ink,w:light,g:gold})
+  if(banner){
+    playerPennant(g,2,-31,banner.dye.seat,17,12,tick/40,banner.shared,banner.design)
+    g.restore()
+    return
+  }
   for(let i=0;i<17;i++){
     const y=-31+Math.round(Math.sin(i*.33-tick/10)*i*.1)
     const h=12-Math.floor(i/2)

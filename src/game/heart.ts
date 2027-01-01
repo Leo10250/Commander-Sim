@@ -13,6 +13,7 @@ import {Court,crafts,type CourtView} from './court'
 import type {Good} from './wealth'
 import {traditions} from './founding'
 import {labels} from '../lexicon'
+import {schoolLane,townPlots,urbanPlot} from './townLots'
 
 export const heartStarts=['oaths','mira','assembly','wolf','refuge','ember','lantern','hunt','sanctuary','skycall','pilgrim','pupil','exile','rival','council'] as const
 export type HeartTrial=typeof heartStarts[number]
@@ -96,9 +97,13 @@ export function outskirts(t:FrontierTown,kind:Kind,b:Basin,homes:Hearth[]){
     }
   }
   const best=choices.sort((a,c)=>a.cost-c.cost)[0]
-  if(best&&best.cost<3000)return best
   const door={x:t.x+(t.x<MID.x?-230:230),y:t.y+160}
-  return {door,path:[point(t),door]}
+  const branch=best&&best.cost<3000?best:{door,path:[point(t),door]}
+  if(t.site>=0&&b.journey?.opening){
+    const lot=urbanPlot(b,t,'school',townPlots(b,t))
+    if(lot)schoolLane(t,branch.path,lot)
+  }
+  return branch
 }
 
 export class Heart {
@@ -210,7 +215,7 @@ export class Heart {
     })):bannerSites(t,invites.length,this.b)
     v.delegates=sites.map((p,i)=>({...p,kind:invites[i],at:v.delegates.find(a=>a.kind===invites[i])?.at??this.now}))
   }
-  coronation(expected?:number){
+  coronation(expected?:number,flag?:import('./flagDesign').FlagDesign){
     const j=this.j
     this.gather()
     const picked=j.founding?traditions(j.founding).find(k=>kindIndex[k]===expected):
@@ -218,6 +223,7 @@ export class Heart {
     if(!picked||expected!==undefined&&expected!==kindIndex[picked])return false
     if(j.founding){
       if(!j.ready||j.town!==j.seat)return false
+      if(flag)j.founding.flag={...flag}
       this.b.game.heroes[0].horn=0
     }else{
       // Legacy encounters choose a school by standing beside its banner.
@@ -226,7 +232,14 @@ export class Heart {
     }
     this.view.coronation={kind:picked,at:this.now,town:j.seat}
     const home=this.build(this.f.towns[j.seat],picked,true)
-    if(j.founding||main.includes(picked))this.b.teams[0].horn=100
+    if(j.founding||main.includes(picked)){
+      this.b.teams[0].horn=100
+      // The founding celebration unlocks the national horn for both captains.
+      if (this.b.game.partner && !this.b.realms) this.b.game.withPartner(()=>{
+        this.b.game.heroes[0].horn=0
+        this.b.teams[0].horn=100
+      })
+    }
     this.b.game.emit('horn',0,home)
     this.view.delegates.length=0
     return true
@@ -234,6 +247,7 @@ export class Heart {
   private settle(){
     const j=this.j,homes=this.view.homes
     for(const t of this.f.towns){
+      if(this.b.realms && (t.owner===0 ? !this.b.realms.held(t) : this.b.game.visitingPartner))continue
       if(t.owner<0||t.danger||t.orcs||j.unliving.occupied(t)||t.owner===0&&!j.founded)continue
       const local=homes.filter(a=>a.town===t.id)
       if(local.length>=2||this.view.travelers.some(a=>a.to===t.id&&a.kind!=='glass')||
@@ -403,7 +417,7 @@ export class Heart {
       this.passengers()
       for(const a of v.homes){
         const t=this.f.towns[a.town]
-        a.owner=t.owner
+        a.owner=this.b.realms && t.owner===0 && !this.b.realms.held(t) ? -1 : t.owner
         if(a.deeds>=(this.taught.get(a)??0)+2&&!a.student){
           a.student=this.name(a.town+this.now)
           a.trained=this.now
@@ -416,7 +430,8 @@ export class Heart {
     }
     const active=v.homes.filter(a=>{
       const t=this.f.towns[a.town]
-      return !t.orcs&&!this.j.unliving.occupied(t)&&t.population>0
+      return (!this.b.realms || t.owner !== 0 || this.b.realms.held(t)) &&
+        !t.orcs&&!this.j.unliving.occupied(t)&&t.population>0
     })
     this.wolves.advance(active.filter(a=>a.kind==='wolfRider'))
     this.dragons.advance(active.filter(a=>a.kind==='fireDrake'))

@@ -1,11 +1,15 @@
 import { oval, rect, stamp, type Brush } from './art'
 import { dragonPassenger } from './beastArt'
 import type { WildheartView } from '../game/wildheart'
+import type { Side } from '../game/model'
+import { playerColor } from './playerColors'
 import { say } from './insight'
 
 const ink='#221832',sun='#ffcd44',ivory='#fffac2'
-export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounted:boolean,scale=1.91,attack=false){
-  const a=temper==='guardian'?'#ff9d46':temper==='tempest'?'#bb8dff':'#67ffa9'
+export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounted:boolean,scale=1.91,attack=false,
+  seat?:Side,look?:number){
+  const dye=seat===undefined?undefined:playerColor(seat)
+  const a=dye?.base??(temper==='guardian'?'#ff9d46':temper==='tempest'?'#bb8dff':'#67ffa9')
   g.save()
   g.translate(-3,-24)
   oval(g,ink,0,3,9,4)
@@ -15,11 +19,13 @@ export function saddle(g:Brush,time:number,temper:WildheartView['temper'],mounte
   }
   for(let i=0;i<16;i++){
     const y=Math.round(3*Math.sin(i*.36+time*.15))+(mounted?-7:0)
-    rect(g,ink,-5-i,y,2,6-i/6)
-    rect(g,i<3?sun:a,-5-i,y+1,2,4-i/6)
+    const height=(dye?9:6)-i/6
+    rect(g,ink,-5-i,y,2,height)
+    rect(g,i<3?sun:a,-5-i,y+1,2,height-2)
+    if(dye)rect(g,dye.light,-5-i,y+1,2,1)
   }
   if(mounted){
-    dragonPassenger(g,0,Math.floor(time/4)&7,attack,scale,'hero')
+    dragonPassenger(g,0,Math.floor(time/4)&7,attack,scale,'hero',seat,look)
   }
   g.restore()
 }

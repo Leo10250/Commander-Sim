@@ -1,3 +1,4 @@
+import { deathMark } from './deathMark'
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
 import { homeCart } from '../game/mountainRoad'
@@ -7,7 +8,7 @@ import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
 import {setIceFord} from '../game/atlas'
 import {chronicleArt} from './chronicleArt'
 import {travelersArt} from './travelersArt'
-import {relicArt} from './worldRelics'
+import {relicArt,relicBearers} from './worldRelics'
 import {heartPaint} from './heartArt'
 import {WealthGround,wealthPaint} from './wealthArt'
 import { crossingPaint } from './crossingFX'
@@ -28,7 +29,7 @@ import { footprint, brokenSpan } from './giantTracks'
 import { graveArt, necropolis, unlivingFX } from './unlivingArt'
 import { localTroop } from '../game/stand'
 import { visibility as sight } from '../game/vision'
-import { BURST_SPEED, FLIGHT_SPEED } from '../game/dragonRider'
+import { FLIGHT_SPEED } from '../game/dragonRider'
 import { visibility } from '../game/vision'
 import { settlementRank } from '../game/kingdom'
 import { wildArt, wildGround } from './wildArt'
@@ -61,7 +62,7 @@ import { canvas, colors, darks, guardEmblem, knightAtlas, type Pose } from './ar
 import { focusStrength } from './battleGuide'
 import { apron, LAND_SCALE, pavilion, terrain } from './terrain'
 import { basinAtlas, figureScale, mountedDragon } from './basinArt'
-import { campaignScale, castPose, commanderPose, divingFigures, gait, troopPose } from './fieldPose'
+import { campaignScale, castPose, commanderPose, divingFigures, gait, troopPose, weaponPitch } from './fieldPose'
 import { BUILDINGS } from '../game/content'
 import { canBuild, choices, contain, wallOffsets } from '../game/map'
 import { artFor, buildingArt } from './scenery'
@@ -71,20 +72,29 @@ import { HitArt, bodyMotion } from './hitArt'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
 import { FrontierLife } from './frontierLife'
-import { FrontierMotion, followAxis, sampleTime, soldierPosition, strideHeading } from './frontierMotion'
+import { FrontierMotion, followAxis, soldierPosition, strideHeading } from './frontierMotion'
 import { walkingCity } from './walkingCity'
-import { frontierArt, frontierFlags } from './frontierArt'
+import { frontierArt, frontierFlags, townBanner, townMemory } from './frontierArt'
+import { flagKey, kingdomBanner } from './townFlags'
+import { otherTown } from './frontierText'
 import { townOath } from './oathArt'
 import { theme } from './homestead'
 import { Effects } from './effects'
+import { armors } from '../game/treasures'
+import { partnerMark } from './partnerArt'
+import { localSeat, partnerSeat, townSeat, playerColor, postSeat, siteSeat } from './playerColors'
+import { soldierDye, type CompanyDye } from './companyArt'
+import { GuestWalk, snapWalk } from './guestWalk'
+import { WorldClock, advanceWalk, continuousView, flightSurge, projectOrigin } from './worldMotion'
 import { controlledSpeed } from '../game/weapons'
 import { boundPose, type BodyLock } from './releaseAim'
 
 // Two reusable pennants keep a policy change from duplicating every pose
 // on the figure atlas. The same battlement hangs over the barracks door.
-function guardBadge(side: Side) {
+function guardBadge(side: Side, player=false) {
   const g = canvas(13, 13)
-  guardEmblem(g, colors[side], darks[side])
+  const dye = player ? playerColor(side) : undefined
+  guardEmblem(g, dye?.base ?? colors[side], dye?.shade ?? darks[side])
   const badge = Texture.from(g.canvas)
   badge.source.scaleMode = 'nearest'
   return badge
@@ -98,7 +108,8 @@ export class World {
   private residents = new FrontierLife()
   private motion = new FrontierMotion()
   private enemyFeet: Vec[] = []
-  private banners:ReturnType<typeof canvas>[]=[]
+  private banners:{paper:ReturnType<typeof canvas>; town?:number; still?:boolean}[]=[]
+  private bannerFrame?:Frame
   private ramparts=new Ramparts()
   private overlay = canvas(1, 1)
   private feedback = new Feedback()
@@ -108,7 +119,8 @@ export class World {
   private atlas!: ReturnType<typeof knightAtlas>
   private tents: Sprite[] = []
   private figures = basinAtlas()
-  private badges = SIDES.map(guardBadge)
+  private badges = SIDES.map(s => guardBadge(s))
+  private companyBadges = SIDES.map(s => guardBadge(s, true))
   private props = new Container()
   private landmarks = new Container()
   private passSites = [new Sprite(),new Sprite()]
@@ -122,12 +134,12 @@ export class World {
   private previous?: Frame
   private locks: Pair<BodyLock> = [undefined,undefined]
   private current?: Frame
-  private at = 0
+  private clock = new WorldClock()
   private last = 0
-  private animation = 0
   private inspecting?:Vec
   private cam = { x: MID.x, y: MID.y }
   private predicted = { x: 0, y: 0 }
+  readonly guestWalk = new GuestWalk()
   private side: Side = 0
   private scale = 1
   private zoom = 1
@@ -197,7 +209,8 @@ export class World {
   reset(side: Side, duel: boolean) {
     if(duel){resetLandscape();this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
-    this.at = this.last = this.animation = this.zoomTime = 0
+    this.guestWalk.reset()
+    this.last = this.zoomTime = 0
     this.effects.clear()
     this.legends.clear()
     this.hitArt.clear()
@@ -239,8 +252,8 @@ export class World {
 
   point(x: number, y: number) {
     return {
-      x: this.cam.x + (x - this.width / 2) / this.scale,
-      y: this.cam.y + (y - this.height / 2) / this.scale / TILT,
+      x: (x - Math.round(this.width / 2 - this.cam.x * this.scale)) / this.scale,
+      y: (y - Math.round(this.height / 2 - this.cam.y * this.scale * TILT)) / this.scale / TILT,
     }
   }
   aim(x: number, y: number) {
@@ -258,7 +271,7 @@ export class World {
       resetLandscape()
       if(highway&&f.basin.frontier){
         wildPlaces()
-        installKingsRoad(f.basin.frontier.towns,f.basin.frontier.roads)
+        installKingsRoad(f.basin.frontier.towns,f.basin.frontier.roads,!!f.basin.journey?.opening)
         raiseLandscape(highway.clearings)
       }
       this.prepare(false)
@@ -266,18 +279,19 @@ export class World {
     }
     const now = performance.now()
     const h = f.heroes[this.side]
-    if (!this.current || this.current.heroes[this.side].life !== h.life ||
-      f.basin?.journey?.pass?.forge&&!this.current.basin?.journey?.pass?.forge) {
+    const prior = continuousView(f,this.current,this.side) ? this.current : undefined
+    if (!prior) {
+      this.last = 0
+      this.guestWalk.reset()
       this.predicted = { x: h.x, y: h.y }
       this.cam = { ...this.predicted }
     }
+    if(f.visiting)this.guestWalk.accept(f.ack,f.tick,now)
     if(highway)for(const o of highway.felled)fell(o.id)
     this.feedback.accept(f,this.current,this.side)
-    const elapsed = this.current?.round === f.round ? f.tick-this.current.tick : 0
-    this.at = sampleTime(this.at, elapsed, now)
-    if (!this.current || this.current.round !== f.round || elapsed < 0) this.animation = 0
-    this.motion.accept(f,this.current,this.at)
-    this.previous = this.current
+    const at = this.clock.accept(f,prior,now)
+    this.motion.accept(f,prior,at)
+    this.previous = prior
     this.current = f
     for (const s of SIDES) this.locks[s] = boundPose(f,s)
     this.effects.add(f, this.side, now)
@@ -285,7 +299,7 @@ export class World {
     return this.legends.add(f,now)
   }
 
-  private follow(f: Frame, cmd: Input, dt: number, delay: number, sidebar:boolean, inset:boolean) {
+  private follow(f: Frame, cmd: Input, dt: number, step: number, delay: number, sidebar:boolean, inset:boolean, now:number) {
     const h = f.heroes[this.side]
     const p = this.predicted
     const startX = p.x, startY = p.y
@@ -293,36 +307,28 @@ export class World {
     const flying=wing && wing.mounted
     const aboard=!this.side && f.basin?.journey?.walking?.aboard
     const lifted=!this.side && f.basin?.journey?.harvest?.flight!==undefined
-    const speed = lifted ? 0 : aboard ? 149 : flying ? ((wing.boost??0)>f.tick?BURST_SPEED:FLIGHT_SPEED)
+    const speed = lifted ? 0 : aboard ? 149 : flying ? FLIGHT_SPEED
       : controlledSpeed(h) * movementFactor(h) * (f.basin ? travelFactor(h) : 1)
-    const mag = Math.max(1, Math.hypot(cmd.dx, cmd.dy))
-    let vx = (cmd.dx / mag) * speed,
-      vy = (cmd.dy / mag) * speed
-    // A dragon's surge locks its bearing even if the player releases
-    // movement or aims the fire jet elsewhere during the burst.
-    if (flying && (wing.boost ?? 0) > f.tick) {
-      const prev = this.previous?.heroes[this.side]
-      const angle = wing.jet && prev && dist2(prev,h) > 0 ? Math.atan2(h.y-prev.y,h.x-prev.x) : h.dir
-      vx = Math.cos(angle) * speed
-      vy = Math.sin(angle) * speed
-    }
-    const dx = h.x + vx * delay,
-      dy = h.y + vy * delay
-    if (f.basin?.onslaught?.frozen || this.locks[this.side] || dist2(h, p) > 145 ** 2 || h.act === 'dash' || (!flying && h.hurt > 0) || f.outcome !== null) {
+    const length = Math.hypot(cmd.dx, cmd.dy)
+    const mag = flying ? length || 1 : Math.max(1, length)
+    const vx = cmd.dx / mag * speed, vy = cmd.dy / mag * speed
+    const surge = flying ? flightSurge(f,this.previous?.heroes[0]) : undefined
+    const snap = snapWalk(h,p,f.visiting,!!flying)
+    if (!this.last || f.basin?.onslaught?.frozen || this.locks[this.side] || f.outcome !== null ||
+        snap) {
       p.x = h.x
       p.y = h.y
+    } else if (f.visiting) {
+      this.guestWalk.step(p,h,speed,now,dt,vx,vy,!!flying,surge)
     } else {
-      const ease = 1 - Math.exp(-dt * 22)
-      p.x += vx * dt
-      p.y += vy * dt
-      p.x += (dx - p.x) * ease
-      p.y += (dy - p.y) * ease
+      advanceWalk(p,h,step,delay,vx,vy,surge)
     }
-    if(f.basin && !flying && !aboard && !lifted && !onFootbridge({...p,act:h.act,slot:h.slot} as Fighter,f.basin.journey?.road))contain(p,f.basin,this.side)
+    if(f.basin && !flying && !lifted && (aboard || !onFootbridge({...p,act:h.act,slot:h.slot} as Fighter,f.basin.journey?.road)))contain(p,f.basin,this.side)
     const duel = f.size === 0
     const box = bounds(duel)
-    p.x = clamp(p.x, box.x, box.right)
-    p.y = clamp(p.y, box.y, box.bottom)
+    const margin = flying || aboard ? 1 : 0
+    p.x = clamp(p.x, box.x + margin, box.right - margin)
+    p.y = clamp(p.y, box.y + margin, box.bottom - margin)
     // The live overview exposes a clipped window on these same canvases.
     // Keep the controlled body in its centre, without touching saved zoom.
     if (inset) {
@@ -354,8 +360,9 @@ export class World {
       x:p.x+clamp((MID.x-p.x)*.87,-this.width*.26/this.scale,this.width*.26/this.scale),
       y:p.y+clamp((MID.y-p.y)*.62,-this.height*.17/this.scale,this.height*.17/this.scale)
     }:p)
-    const x = this.last ? followAxis(this.cam.x,target.x,target===p?p.x-startX:0,dt) : target.x
-    const y = this.last ? followAxis(this.cam.y,target.y,target===p?p.y-startY:0,dt) : target.y
+    const direct = flying ? .55 : .25
+    const x = this.last ? followAxis(this.cam.x,target.x,target===p?p.x-startX:0,dt,direct) : target.x
+    const y = this.last ? followAxis(this.cam.y,target.y,target===p?p.y-startY:0,dt,direct) : target.y
     this.cam.x = clamp(x, box.x + left, box.right - right)
     this.cam.y = clamp(y, box.y + top, box.bottom - bottom)
   }
@@ -365,46 +372,50 @@ export class World {
     if (!f) return
     if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
     const prior = this.previous
-    const dt = clamp((now - this.last) / 1000, 0, 0.06)
+    const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.06) : 0
     this.zoomAt(now)
-    const offset = clamp(now - this.at, -12, 45)
-    const age = Math.max(0, now - this.at)
-    // The worker sends fewer snapshots than the display paints. Correct
-    // against a moving target, not the same stale position on every paint.
-    this.follow(f, cmd, dt, Math.min(0.095, latency / 1000) + 0.014 + offset/1000,sidebar,inset)
+    const {time:clock,offset,alpha,rate,remaining} = this.clock.read(now)
+    const age = Math.max(0, offset)
+    const delay = Math.max(0, Math.min(0.095, latency / 1000) + .005 + offset/1000)
+    this.follow(f,cmd,dt,Math.min(dt*rate,remaining/1000),delay,sidebar,inset,now)
     this.last = now
-    const alpha = prior ? clamp(age / Math.max(12, ((f.tick - prior.tick) * 1000) / 60), 0, 1) : 1
+    const free = command?.open ? command.view(dt) : command?.realm?.eye()
+    const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
+    const z = free?.z ?? this.scale
+    const eye = free ?? this.cam
+    const {ox,oy,residual} = projectOrigin(this.width/2 - eye.x*z + shake, this.height/2 - eye.y*TILT*z + shake*.42, z)
     const heroes = f.heroes.map((h, s) => {
       const before = prior?.heroes[s]
       const pos = s === this.side ? this.predicted : before?.life === h.life && before.slot === h.slot
         ? soldierPosition(h,before,alpha) : h
+      const x = pos.x + residual.x, y = pos.y + residual.y
       const mounted = !s && f.basin?.journey?.dragon.mounted
+      if (f.visiting && s===this.side && !mounted && h.act==='idle' && h.hp && !h.back && !this.locks[this.side]){
+        const moving=!!(cmd.dx||cmd.dy)
+        const dir=cmd.aim??(moving?Math.atan2(cmd.dy,cmd.dx):h.dir)
+        return {...h,x,y,dir,moving}
+      }
       const dir = s === this.side && !mounted && cmd.aim !== null && !isStrike(h.act) && h.act !== 'dash' ? cmd.aim : h.dir
-      return { ...h, x: pos.x, y: pos.y, dir: this.locks[s as Side]?.dir ?? dir }
+      return { ...h, x, y, dir: this.locks[s as Side]?.dir ?? dir }
     }) as [Fighter, Fighter]
-    const walking = this.motion.draw(f,now,alpha,heroes[0])
+    const other = f.partner, before = prior?.partner
+    const match = other && before && before.life===other.life && before.slot===other.slot
+    const feet = other?.hp ? soldierPosition(other,match?before:undefined,alpha) : undefined
+    const partner = other && feet ? {...other,x:feet.x+residual.x,y:feet.y+residual.y} : undefined
+    const walking = this.motion.draw(f,clock,alpha,heroes[0],partner,residual)
     const drawn = reduced ? walking : divingFigures(walking)
     // Share the same projected bodies with the mounted dragon, guidance
     // and map. Keep simulation frames intact for input and combat tells.
-    const visual = {...drawn, heroes}
-    const clock = this.animation = Math.max(this.animation, f.tick*1000/60 + offset)
+    const visual = {...drawn, heroes, partner:partner??other}
     const motions = formationMotions(f,clock*.06,reduced,skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced)))
-    const free = command?.open ? command.view(dt) : command?.realm?.eye()
-    const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
-    const z = free?.z ?? this.scale
     const trial=f.basin?.onslaught
     const guided=trial&&trial.mode!=='full'
     const shade=focusStrength(f)
-    const eye = free ?? this.cam
-    // Snap pixel art only after projection. Rounding the camera and the
-    // sprite separately causes a one-pixel flutter even at constant speed.
-    const ox = this.width / 2 - eye.x * z + shake
-    const oy = this.height / 2 - eye.y * TILT * z + shake * 0.42
     if (visible && f.basin && !inset) library.observe(f,this.side,{ox,oy,z,width:this.width,height:this.height})
     this.floor.tint=dusk(f.basin?.event)
     this.floor.scale.set(LAND_SCALE * z)
     const pad=apron(!f.size)
-    this.floor.position.set(ox - pad.x * z, oy - pad.y * z)
+    this.floor.position.set(ox - Math.round(pad.x * z), oy - Math.round(pad.y * z))
     this.districts.update(f,this.side,ox,oy,z,this.width,this.height,reduced)
     this.trade.update(drawn,ox,oy,z,this.width,this.height,clock*.06,reduced)
     const pass=f.basin?.journey?.pass
@@ -462,25 +473,42 @@ export class World {
     const afterlife=drawn.basin?.journey?.afterlife
     let carrier:Vec|undefined
     let banner=0
+    if(this.bannerFrame!==f){
+      this.bannerFrame=f
+      for(const slot of this.banners)slot.town=undefined
+    }
     if(frontier)for(const town of frontier.towns){
       const sight=visibility(f,this.side,town)
       if(!sight)continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(x < -350*z || x>this.width+350*z || y < -290*z || y>this.height+290*z)continue
       const still=reduced||sight<2
-      const oath=sight===2?townOath(town,f.basin?.journey?.heart?.coronation?.kind,!!f.basin?.journey?.opening):undefined
+      if(sight<2 && town.owner===0 && f.basin?.journey?.realms){
+        landmark(townMemory(town),x,y,1,.5)
+        continue
+      }
+      const other=otherTown(town,f.basin?.journey)
+      const bannerColors=townBanner(town,f.basin?.journey)
+      const oath=sight===2&&!other?townOath(town,f.basin?.journey?.heart?.coronation?.kind,!!f.basin?.journey?.opening):undefined
       const bell=afterlife?.bells.find(b=>b.town===town.id&&(b.known||visibility(f,this.side,town)===2))
       const tint=bell?.state==='black'?0x8995cb:bell?.state==='blight'?0xadd8bc:0xffffff
-      landmark(frontierArt(town,f.tick,still,oath),x,y,1,.5,tint)
-      const g=this.banners[banner]??=canvas(480,484)
-      banner++
-      g.clearRect(0,0,480,484)
-      g.save()
-      g.translate(240,242)
-      frontierFlags(g,town,f.tick,still,oath)
-      if(town.owner===0 && legion?.towns.includes(town.id))legionTown(g,legion,town.rank,f.tick,still)
-      g.restore()
-      Texture.from(g.canvas).source.update()
+      landmark(frontierArt(town,f.tick,still,oath,bannerColors),x,y,1,.5,tint)
+      // Flags animate on simulation ticks. Camera interpolation only moves
+      // the texture, unless the pan puts a different town in this slot.
+      const slot=this.banners[banner++]??={paper:canvas(480,484)}
+      const g=slot.paper
+      if(slot.town!==town.id || slot.still!==still){
+        slot.town=town.id
+        slot.still=still
+        g.clearRect(0,0,480,484)
+        g.save()
+        g.translate(240,242)
+        frontierFlags(g,town,f.tick,still,oath,bannerColors)
+        if(town.owner===0 && !other && legion?.towns.includes(town.id))
+          legionTown(g,legion,town.rank,f.tick,still,f.partner?townSeat(town,f.basin?.journey):undefined)
+        g.restore()
+        Texture.from(g.canvas).source.update()
+      }
       landmark(g.canvas,x,y,1,.5)
     }
     if (f.basin?.wilderness) for(const [i,p] of wildPlaces().entries()){
@@ -512,7 +540,7 @@ export class World {
     let props = 0
     const house = (
       at: Vec, name: Parameters<typeof artFor>[0], s: number, scale: number, preview = false, disabled = false,
-      localEra?: number,
+      localEra?: number, seat?: Side,
     ) => {
       const float = name==='observatory'&&!preview&&!reduced? Math.sin(f.tick/31)*2:0
       const x = ox + at.x * z,
@@ -521,10 +549,13 @@ export class World {
       const era = localEra ?? (f.basin && s>=0 ? f.basin.teams[s as Side].era : 0)
       const style = s >= 0 && f.basin ? theme(f.basin.teams[s as Side]) : null
       const legend = s >= 0 ? f.basin?.teams[s as Side].legend?.id : undefined
-      const key = name + s + '/' + era + (style ?? '') + (legend ?? '')
+      const banner = s===0 ? kingdomBanner(f.basin?.journey, seat ?? (preview ? localSeat(f) : 0)) : undefined
+      const shared = banner?.shared && (!preview || !!banner.design)
+      const key = name + s + '/' + era + (style ?? '') + (legend ?? '') + (banner?.dye.base ?? '') +
+        (shared ? 'shared' : '') + flagKey(banner?.design)
       let tex = this.propsArt.get(key)
       if (!tex) {
-        tex = artFor(name, s, era, style, legend)
+        tex = artFor(name, s, era, style, legend, banner?.dye, shared, banner?.design)
         this.propsArt.set(key, tex)
       }
       let sprite = this.props.children[props++] as Sprite | undefined
@@ -542,21 +573,24 @@ export class World {
     }
     if (f.basin) {
       for (const s of SIDES) if (canBuild(f.basin,s) && (f.basin.teams[s].era || f.basin.teams[s].legend)) house(CAMPS[s],'capital',s,1.77)
-      for (const v of f.basin.sites) {
+      for (const [i,v] of f.basin.sites.entries()) {
         const name = v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name
         if(frontier && (name==='ashwick'||name==='bramble'||name==='outpost'))continue
-        if (v.owner !== -1 && (name === 'ashwick' || name === 'bramble' || name === 'outpost')) {
+        const owner=f.basin.journey?.realms && v.owner===0 && visibility(f,this.side,v)!==2 ? -1 : v.owner
+        const seat=f.partner && owner===0 ? siteSeat(f.basin,i) : undefined
+        if (owner !== -1 && (name === 'ashwick' || name === 'bramble' || name === 'outpost')) {
           const rank = settlementRank(v)
-          house(v, rank === 4 ? 'citadel' : name, v.owner, 1.29, false, false, Math.min(3, rank))
-        } else house(v, name, v.owner, name === 'keep' ? 1.62 : 1.29)
+          house(v, rank === 4 ? 'citadel' : name, owner, 1.29, false, false, Math.min(3, rank), seat)
+        } else house(v, name, owner, name === 'keep' ? 1.62 : 1.29, false, false, undefined, seat)
       }
       // Draw the two short wings behind their armed structure. They share a
       // courtyard, so a wall does not get a podium over the tower's door.
       for (let layer = 0; layer < 2; layer++) {
-        for (const b of f.basin.buildings) {
+        for (const [i,b] of f.basin.buildings.entries()) {
           if (b.vacant || b.span !== undefined || (b.kind === 'wall') !== (layer === 0)) continue
           const disabled = !b.hp || b.down > 0
-          house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53, false, disabled)
+          house(b, buildingArt(b), b.owner, b.kind === 'wall' ? 1.99 : 1.53, false, disabled, undefined,
+            f.partner ? postSeat(f.basin,i) : undefined)
           if (disabled) house(b, 'closed', b.owner, 1.53)
           else if (b.scar && b.progress === 1 && b.hp === b.max) house(b, 'scar', b.owner, 1.53)
         }
@@ -604,6 +638,14 @@ export class World {
         c.mob?-1:f.basin!.teams[1].era,c.mob?undefined:f.basin!.teams[1])
       return body
     })
+    const mode = f.basin?.journey?.realms?.mode
+    const journey=f.basin?.journey, allyWorn=journey?.partnerWorn
+    const blue=f.basin?.teams[0]
+    const allyAttire=partner && blue && journey && allyWorn ? {
+      ...blue, mastery:journey.partnerMastery??0,
+      plan:{...blue.plan, armor:allyWorn.armor?armors[allyWorn.armor]:journey.hoard.original.armor},
+    } : undefined
+    const held=relicBearers(f,visual)
     const show = (
       at: Vec,
       s: Side,
@@ -620,6 +662,7 @@ export class World {
       hitId?:number,
       frame=0,
       motion?:WarMotion,
+      dye:CompanyDye | undefined = local && f.partner ? at===partner ? partnerSeat(f) : localSeat(f) : undefined,
     ) => {
       const x = ox + at.x * z,
         y = oy + at.y * z * TILT
@@ -629,11 +672,22 @@ export class World {
       const extent = 36*unitScale
       if (x < -extent || y < -extent || x > this.width + extent || y > this.height + 54*unitScale) return
       const sprite = nextSprite()
-      sprite.texture = gear
-        ? this.figures(gear, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0, wild ? undefined : f.basin?.teams[s],
-          hero && local ? f.basin?.journey?.hoard.worn : undefined, frame)
+      const loan=held?.byBody.get(at)
+      if(loan?.aim!==undefined){
+        dir=loan.aim
+        state=loan.released?(loan.weapon==='glacier'?'follow':'cut'):'lift'
+      }
+      const look = hero ? (at === partner ? partner?.look : heroes[s].look) : undefined
+      const body = gear ?? (look !== undefined ? 'sword' : undefined)
+      sprite.texture = body
+        ? this.figures(body, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0,
+          wild ? undefined : at===partner ? allyAttire : f.basin?.teams[s],
+          hero && local ? at===partner ? allyWorn : journey?.hoard.worn : loan, frame, dye, look,
+          hero||loan?weaponPitch(state,dir):0)
         : this.atlas(s, hero, state, flash, axe, local)
-      sprite.tint = flash && gear ? 0xff9891 : queen ? 0xe593ff : 0xffffff
+      // A red hit tint turns yellow uniforms orange. A neutral flash keeps
+      // both companies recognisable in melee.
+      sprite.tint = flash && body ? typeof dye==='number' ? 0xc4c4c4 : 0xff9891 : queen ? 0xe593ff : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
@@ -647,10 +701,10 @@ export class World {
         sprite.rotation+=motion.tilt??0
         sprite.alpha*=motion.fade??1
       }
-      if(hero && !reduced && f.basin)bodyMotion(heroes[s],sprite,z,Math.min(age/1000,.032))
+      if(hero && !reduced && f.basin)bodyMotion(at === partner ? partner : heroes[s],sprite,z,Math.min(age/1000,.032))
       if (guard) {
         const badge = nextSprite()
-        badge.texture = this.badges[s]
+        badge.texture = typeof dye === 'number' ? this.companyBadges[dye] : this.badges[s]
         badge.tint = 0xffffff
         badge.alpha = sprite.alpha
         badge.position.set(Math.round(x - 12 * sprite.scale.x), Math.round(y - 13 * unitScale))
@@ -683,17 +737,21 @@ export class World {
         if (f.soloGrowth && s !== this.side)
           this.enemyFeet[i] = motion?.lift ? {x:p.x,y:p.y-motion.lift/TILT} : p
         if(guildSlots.has(soldierId(s,i)))continue
-        const kind = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
-        const frame = gait(kind,i+s*13,clock,!!u.moving,reduced)
+        const figure = u.kind ?? (carriesAxe(i) ? 'axe' : 'warrior')
+        const frame = gait(figure,i+s*13,clock,!!u.moving,reduced)
         const action = motion?.pose ?? (raised ? 'lift' : casting && castPose(casting))
         const state:Pose = action ?? troopPose(u.swing,!!u.moving&&!reduced,frame)
+        // The captain is drawn on top. Fading an entire walking column made
+        // every shield and helmet translucent, even with no overlap.
+        const facing = !action&&!u.swing&&u.moving?strideHeading(p)??u.dir:u.dir
         const tech = f.basin?.teams[s]
         const mounted = mountedDragon(u.kind,i,tech)
+        const dye = soldierDye(f,s,i)
         if(tech?.major===i){
           // Keep both majors above common ranks, below the two players.
           const pose=tech.majorState.mode==='exposed'?'recoil':state
-          majors.push(()=>show(p,s,false,pose,u.dir,u.hurt>.07,
-             !action && dist2(p,this.predicted)<36**2,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame))
+          majors.push(()=>show(p,s,false,pose,facing,u.hurt>.07,
+             false,false,false,mounted?'mountedDragon':u.kind,false,u.guard,undefined,frame,undefined,dye))
           continue
         }
         const body=show(
@@ -701,21 +759,21 @@ export class World {
           s,
           false,
           state,
-          u.dir,
+          facing,
           u.hurt > 0.07,
-          !action && dist2(p, this.predicted) < 36 ** 2,
+          false,
           carriesAxe(i),
           false,
-          mounted ? 'mountedDragon' : kind,
+          mounted ? 'mountedDragon' : figure,
           false,
           u.guard,
           s===1?i:undefined,
-          frame,motion,
+          frame,motion,dye,
         )
         if(s===0 && legion && body && (i===legion.captain || legion.members.includes(i))){
           if(i===legion.captain)carrier=p
           const kit=nextSprite()
-          kit.texture=legionKit(legion,i,kind,state)
+          kit.texture=legionKit(legion,i,figure,state,typeof dye==='number'?dye:undefined)
           kit.tint=body.tint
           kit.alpha=body.alpha
           kit.rotation=body.rotation
@@ -747,16 +805,20 @@ export class World {
           if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)continue
           const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
           const size=deadScale(k)
-          const direction=d.moving?strideHeading(m)??m.dir:m.dir
+          const loan=held?.byBody.get(m)
+          const direction=loan?.aim??(d.moving?strideHeading(m)??m.dir:m.dir)
+          const pose:Pose=loan?.aim===undefined?'idle':loan.released?(loan.weapon==='glacier'?'follow':'cut'):'lift'
           const body=nextSprite()
-          const art=deadFigure(k,clock*.06,d,m.id*7,reduced)
+          const art=deadFigure(k,clock*.06,d,m.id*7,reduced,loan&&{
+            id:loan.weapon,pose,pitch:weaponPitch(pose,direction),
+          },!!f.partner)
           body.texture=Texture.from(art)
           body.texture.source.scaleMode='nearest'
           const lift=reduced?1:clamp((clock*.06-d.born+4)/19,.2,1)
           body.position.set(Math.round(x),Math.round(y+(1-lift)*12*z))
           body.scale.set((Math.cos(direction)<0?-1:1)*z*size,z*size)
           body.alpha=lift*(big&&Math.abs(m.x-this.predicted.x)<65&&this.predicted.y>m.y-125&&this.predicted.y<m.y+5?.64:1)
-          body.tint=m.hit>.12?0xff998e:0xffffff
+          body.tint=m.hit>.12?f.partner&&d.ally?0xc4c4c4:0xff998e:0xffffff
           if(!d.ally)this.hitArt.recoil(-1-m.id,body,z,now,reduced)
           continue
         }
@@ -771,7 +833,8 @@ export class World {
           const frame=gait(role,m.id,clock,moving,reduced)
           const pose=motion?.pose ?? (m.hit>.09?'cut':!moving||reduced?'idle':frame<4?'walk':'stride')
           show(m,friendly?0:1,false,pose,m.dir,m.hit>.12,false,false,false,role,false,false,
-            friendly?undefined:-1-m.id,frame,motion)
+            friendly?undefined:-1-m.id,frame,motion,
+            f.partner ? friendly ? townSeat(frontier.towns[town],journey) : 'enemy' : undefined)
           continue
         }
         const drummer = m.id===frontier?.horde?.drum ||
@@ -799,11 +862,16 @@ export class World {
       }
     }
     for(const draw of majors)draw()
+    if (partner?.hp && !journey?.walking?.partnerAboard && !journey?.dragon.partnerMounted) {
+      show(partner, 0, !partner.back, commanderPose(partner, clock), partner.dir, partner.hurt > .09,
+        partner.invuln > 0 && partner.act !== 'dash', carriesAxe(partner.slot), true,
+        partner.kind ?? (partner.back ? carriesAxe(partner.slot) ? 'axe' : 'warrior' : partner.weapon))
+    }
     for (const s of [foe(this.side), this.side]) {
       const h = heroes[s]
       const lock = this.locks[s]
       const state = lock ? lock.state === 'preparing' ? 'lift' : 'recoil' :
-        h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':commanderPose(h, now)
+        h.act==='idle'&&h.order==='charge'&&h.orderTick&&f.tick-h.orderTick<27?'lift':commanderPose(h, clock)
       if (h.hp && !(s===0 && (f.basin?.journey?.dragon.mounted || f.basin?.journey?.walking?.aboard)))
         show(
           h,
@@ -822,6 +890,7 @@ export class World {
         )
     }
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
+    this.figures.flush()
     this.app.render()
     const focus=trial?.focus||trial?.mode==='simple'
     const fieldArt=()=>{
@@ -847,12 +916,13 @@ export class World {
         if(drawn.basin.journey.heart)heartPaint(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.history)chronicleArt(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.wanderers)travelersArt(g,drawn,clock*.06,reduced)
-        if(drawn.basin.journey.relic)relicArt(g,drawn,clock*.06,reduced)
+        if(drawn.basin.journey.relic)relicArt(g,drawn,clock*.06,reduced,held)
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
       if(legion){
-        if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]
+        if(legion.carried)carrier=journey?.partnerStandard?partner:heroes[0]
+        else if(legion.captain>=0 && heroes[0].slot===legion.captain)carrier=heroes[0]
         // Keep the enemy's casting pose visible behind our own colours.
         const bearer=carrier
         if(afterlife&&bearer&&!legion.fallen&&drawn.basin!.creatures.some(m=>
@@ -869,6 +939,15 @@ export class World {
     this.effects.draw(now, drawn, this.side, heroes, z, ox, oy, this.dpr, this.width, this.height, reduced, text, this.locks, sidebar, this.inspecting, inset || !!free, masks, this.enemyFeet, motions,guided?fieldArt:undefined)
     if(!guided)fieldArt()
     this.shroud.draw(this.overlay,f,this.side,ox,oy,z,this.dpr)
+    const localHero = heroes[this.side]
+    if (!inset && (localHero.lastDeath || (partner && !free))) {
+      this.overlay.save()
+      this.overlay.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+      const pointer = partner && !free ? partnerMark(this.overlay, partner, heroes[0], ox, oy, z,
+        this.width, this.height, masks, journey?.walking?.partnerAboard, mode, partnerSeat(f), journey?.dragon.partnerMounted) : undefined
+      if (localHero.lastDeath) deathMark(this.overlay, localHero, ox, oy, z, this.width, this.height, masks, !!free, pointer)
+      this.overlay.restore()
+    }
     if(command && !inset) {
       this.overlay.save()
       this.overlay.setTransform(this.dpr,0,0,this.dpr,0,0)

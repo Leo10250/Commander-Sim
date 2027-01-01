@@ -1,12 +1,13 @@
 import { resumeAt } from '../game/activity'
 import { aidDetail } from './aid'
+import { rankRows } from './merit'
 import { raidText } from './disruption'
 import { aftermathText } from './aftermath'
 import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
 import { clock, reserveSize, REPLACEMENT_DELAY, WAVE_PERIOD, type Frame, type Side, SIDES } from '../game/model'
-import { baseLimit, campLevy, FIRST_LIMIT, musterDue, FOUNDERS } from '../game/muster'
+import { rosterLimit, campLevy, musterDue, FOUNDERS } from '../game/muster'
 import { t } from '../i18n'
 import { join, pct, perMinute, say, siteName, waveMax } from './insight'
 
@@ -29,8 +30,9 @@ const lastAt = (tick: number) => say('Last ', '上次 ') + clock(tick / 60)
 
 function growthHeader(f: Frame, s: Side, yard: boolean) {
   const team = f.basin!.teams[s], m = team.muster!
-  const base = baseLimit(team.era), bonus = team.cap - base
-  const unused = FIRST_LIMIT - m.entered, unlocked = base - m.entered
+  const separate = !s && !!f.basin?.journey?.realms
+  const base = rosterLimit(team.era, m, separate), bonus = team.cap - base
+  const unused = rosterLimit(3, m, separate) - m.entered, unlocked = base - m.entered
   const campaign=!!f.basin?.journey?.memory
   const { batch, reduced, period }=campLevy(campaign)
   const maximum = yard ? batch : reduced
@@ -190,7 +192,7 @@ export class SupplyCard {
       ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}
       ${roster ? ' <section class="composition">' + roster + '</section>' : ''}
       ${row(say('On assignment', '执行任务中') + ' ' + roll.unavailable, say('Veterans', '老兵') + ' ' + roll.veterans)}
-      <p>${say('Merit · 4 veteran / 10 elite · No combat bonus', '战功 · 4 点晋升老兵 / 10 点晋升精锐 · 无战力加成')}</p>
+      ${rankRows()}
       ${s === this.me ? '<p>' + aidDetail(f, s) + '</p>' : ''}`
     if (html !== this.cache) {
       this.el.innerHTML = html

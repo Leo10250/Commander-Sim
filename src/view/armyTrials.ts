@@ -59,16 +59,16 @@ function panorama(trial:ArmyTrial){
 
 export function armyLobby(trial:ArmyTrial){
   const names:Record<ArmyTrial,string>={
-    teacher:say('Teacher','教师'),
-    road:say('Caravan','商队'),witness:say('Witness','旁观者'),skyaxe:say('Skyaxes','飞斧'),wolves:say('Stormfang','雷牙'),
+    teacher:say('Recruit','募兵'),
+    road:say('Ironwolf','铁狼'),witness:say('Witness','旁观者'),skyaxe:say('Skyaxes','飞斧'),wolves:say('Stormfang','雷牙'),
     heirs:say('Rowan','罗温'),forgewing:say('Forgewing','铸翼'),convergence:say('Convergence','万军合鸣')
   }
   const [title,tip]={
-    teacher:[say('The Dragon Tamer at Redwake','赤帆营的驯龙师'),say('The watchtower held. Press F by Suri’s wagon to decide who learns Dragon Taming. Open Towns in Tab to commission another defense.','箭塔守住了城镇。在 Suri 的马车旁按 F 决定谁来学习驯龙术。按 Tab 打开城镇，委托建造另一座防御建筑。')],
-    road:[say('The last wolf keepers','最后的驯狼人'),say('Press 9 to repair the wagon. Escort it east to the smiths and watch the first Ironwolf Knight ride out.','按 9 修复马车，护送驯狼人向东抵达铁匠铺，见证第一位铁狼骑士出征。')],
-    witness:[say('The enemy learns to fly in steel','敌人的铁甲龙军'),say('Watch the engineer reach the stockade. Stay clear as the riders muster and follow their captain to the next town. Or take the wagon with 0.','观察工程师进入兽人营寨。保持距离，等龙骑兵集结后跟随队长出征。也可按 0 拦下马车。')],
+    teacher:[say('Recruits for Redwake','赤帆营募兵'),say('The watchtower held. Open B → Recruit to choose from 12 units. You can switch training and recruit from anywhere.','箭塔守住了城镇。按 B → 募兵，从 12 种兵中挑选，可远程改训和招募。')],
+    road:[say('Ironwolf Knights','铁狼骑士'),say('Clear the road east to the forge. Press 9 in town to recruit an Ironwolf Knight.','向东清理道路，进城后按 9 招募铁狼骑士。')],
+    witness:[say('The dragonriders muster','龙骑士集结'),say('Watch the riders gather at the stockade. Keep your distance and follow their captain to the next town.','观察龙骑士在营寨集结。保持距离，跟随队长前往下一座城镇。')],
     skyaxe:[say('The stockade has wings','长出翅膀的寨子'),say('Dodge the dragonriders’ burning axes, clear the square to the east and seize their workshop.','躲开龙骑士的燃烧飞斧，肃清东边寨中的守军，夺取他们的工坊。')],
-    wolves:[say('Two breeds, one pack','双狼同袍'),say('Press 9 beside the storm wagon. Wait for a Stormfang to join your Ironwolves, then charge south together.','在唤雷者的车旁按 9。等雷牙狼骑加入铁狼骑士，一同向南冲锋。')],
+    wolves:[say('Two breeds, one pack','双狼同袍'),say('Keep Stormfang close to your Ironwolves. Charge together to unleash lightning.','让雷牙狼骑靠近铁狼骑士，一同冲锋引发闪电。')],
     heirs:[say('A captain’s second life','队长再临'),say('Rowan has fallen. Protect the Grave Medic until the captain answers the bell, then rally with R.','罗温已战死。守住引魂医师，等队长循钟声归来，再按 R 吹响号角。')],
     forgewing:[say('Steel for Ember','龙披铁甲'),say('Bring Ember to the Sun Forge smiths. Line up a column of enemies and press R. Her railgun targets the biggest threat.','带烬翼靠近烈日工匠。将敌人引成一列，按 R 让电磁炮瞄准最强敌人。')],
     convergence:[say('One horn, twelve voices','一声号角，十二军团'),say('Face the Sun Forge. Sound R while the companies are together. Four different kinds can call down a joint strike. You have twelve.','面朝烈日熔炉，趁各军集结时按 R。四种兵种即可发动联合打击，这次有十二种。')]
@@ -77,5 +77,5 @@ export function armyLobby(trial:ArmyTrial){
   return `<div class="segments">${tabs}</div>
     <img class="dragon-scene" src="${panorama(trial)}" alt="">
     <div class="brief"><div><b>${title}</b><p>${tip}</p></div></div>
-    <p>${say('WASD move · Click attack · R war horn · P then A for workshops','WASD 移动 · 点击攻击 · R 号角 · P 后按 A 查看工坊')}</p>`
+    <p>${say('WASD move · Click attack · R war horn · P then A for troops','WASD 移动 · 点击攻击 · R 号角 · P 后按 A 查看兵种')}</p>`
 }

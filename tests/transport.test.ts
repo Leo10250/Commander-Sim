@@ -4,7 +4,7 @@ import { Battle } from '../src/game/battle'
 import { field } from './fixture'
 import { Button, neutral, type Input } from '../src/game/model'
 import { PROTOCOL, type Packet } from '../src/game/delivery'
-import { FrameWindow } from '../src/game/frame-window'
+import { FrameWindow, GuestCadence, WorldQueue } from '../src/game/frame-window'
 import { MAX_PACKET } from '../src/game/validate'
 import { cleanInput, pack, packSeats, unpack } from '../src/game/wire'
 
@@ -146,18 +146,127 @@ for (const side of [0, 1] as const) {
   })
 }
 
+test('guest updates speed up only on distinct fast echoes and back off when the link stalls', () => {
+  const cadence = new GuestCadence()
+  const echo = (tick: number, sent: number, delay: number) => {
+    cadence.published(tick, sent)
+    cadence.received(tick, sent + delay)
+    return cadence.interval(sent + delay)
+  }
+  assert.equal(cadence.interval(0), 4)
+  // A quick ping with 40 ms of serialization still cannot sustain 30 Hz.
+  for (let i = 0; i < 20; i++) assert.equal(echo(i*4, i*67, 40), 4)
+  for (let i = 0; i < 10; i++) {
+    cadence.received(76, 1340 + i) // same guest picture, multiple commands
+    cadence.received(77, 1340 + i) // never published
+  }
+  assert.equal(cadence.interval(1350), 4)
+  for (let i = 0; i < 5; i++) assert.equal(echo(80 + i*4, 1400 + i*67, 20), 4)
+  assert.equal(echo(100, 1735, 20), 2)
+  assert.equal(echo(102, 1768, 42), 2)
+  assert.equal(echo(104, 1801, 115), 4)
+  // Don't oscillate when the queue drains after falling back.
+  for (let i = 0; i < 74; i++) assert.equal(echo(112 + i*4, 1920 + i*67, 16), 4)
+  for (let i = 0; i < 6; i++) echo(412 + i*4, 6950 + i*67, 16)
+  assert.equal(cadence.interval(7310), 2)
+  assert.equal(cadence.interval(7500), 4)
+})
+
+test('validated guest receipts measure the link before the next input heartbeat', () => {
+  const frames = new FrameWindow(), cadence = new GuestCadence()
+  frames.reset(3)
+  for (let i = 1; i <= 6; i++) {
+    const tick = i * 4, now = i * 67
+    cadence.published(tick, now)
+    assert(frames.admit(tick, 3200, 0, now))
+    assert(!frames.seen(2, tick))
+    assert(!frames.seen(3, tick + 4))
+    assert(frames.seen(3, tick))
+    cadence.received(tick, now + 24)
+    assert(!frames.seen(3, tick))
+    cadence.received(tick, now + 55)
+    assert.equal(cadence.interval(now + 55), i === 6 ? 2 : 4)
+  }
+})
+
+function pendingCompression() {
+  let finish!: () => void
+  const ready = new Promise<void>(resolve => { finish = resolve })
+  return { ready, finish }
+}
+
+test('busy compression starts only the newest waiting snapshot as soon as it can', async () => {
+  const queue = new WorldQueue(), pending = pendingCompression()
+  const started: number[] = [], sent: number[] = []
+  const send = (tick: number) => queue.send(false, async current => {
+    started.push(tick)
+    if (tick === 2) await pending.ready
+    if (current()) sent.push(tick)
+  })
+  const first = send(2)
+  await send(4)
+  await send(6)
+  assert.deepEqual(started, [2])
+  pending.finish()
+  await first
+  assert.deepEqual(started, [2, 6])
+  assert.deepEqual(sent, [2, 6])
+})
+
+test('a terminal result supersedes both pending and running compression', async () => {
+  const queue = new WorldQueue(), pending = pendingCompression()
+  const sent: number[] = []
+  const first = queue.send(false, async current => {
+    await pending.ready
+    if (current()) sent.push(2)
+  })
+  await queue.send(false, async () => { assert.fail('obsolete queued world') })
+  await queue.send(true, async current => {
+    await queue.send(false, async () => { assert.fail('world queued after terminal') })
+    if (current()) sent.push(6)
+  })
+  pending.finish()
+  await first
+  assert.deepEqual(sent, [6])
+})
+
+test('a reconnect on the same tick cannot publish stale work or clear the new queue', async () => {
+  const queue = new WorldQueue(), before = pendingCompression(), after = pendingCompression()
+  const sent: string[] = []
+  const old = queue.send(false, async current => {
+    await before.ready
+    if (current()) sent.push('old')
+  })
+  await queue.send(false, async () => { assert.fail('old waiting world') })
+  queue.reset()
+  const fresh = queue.send(false, async current => {
+    await after.ready
+    if (current()) sent.push('resume')
+  })
+  await queue.send(false, async current => { if (current()) sent.push('next') })
+  before.finish()
+  await old
+  assert.deepEqual(sent, [])
+  after.finish()
+  await fresh
+  assert.deepEqual(sent, ['resume', 'next'])
+})
+
 test('full snapshots retain at most four unacknowledged frames and still probe after app drops', () => {
   const x = new FrameWindow()
   x.reset(5)
   for (const i of [2, 4, 6, 8]) assert(x.admit(i, 13000, 0, i))
+  assert(x.saturated(10))
   assert(!x.admit(10, 13000, 0, 10))
   x.seen(6, 6)
   x.seen(5, 10)
   assert(!x.admit(12, 13000, 0, 12))
   x.seen(5, 4)
+  assert(!x.saturated(14))
   assert(x.admit(14, 13000, 0, 14))
   assert(x.admit(16, 13000, 0, 16))
   assert(!x.admit(18, 13000, 0, 18))
+  assert(!x.saturated(516))
   assert(x.admit(20, 13000, 0, 516))
   assert(!x.admit(22, 13000, 0, 518))
   x.reset(6)

@@ -5,7 +5,7 @@ import type {Hearth} from './heart'
 import {linkRoad,placeWagon,roadLength,roadPoint} from './kingsRoad'
 import {BANK,travelFactor} from './atlas'
 import {obstaclesNear} from './landscape'
-import {dist2,facing,FIELD,MID,type Vec} from './model'
+import {dist2,facing,FIELD,MID,type Fighter,type Vec} from './model'
 import { healHero, maxHealth } from './vitals'
 import {ground} from './raids'
 import type {Merchant} from './princes'
@@ -15,7 +15,7 @@ type Party='Yara'|'Garrick'
 type Rider=Vec & {dir:number;moving:boolean;hit:number;hp:number}
 export type Pathfinder=Rider & {
   name:Party;home:number;hpMax:number;escort:Rider[];kills:number;saved:number
-  duty:'escort'|'help'|'patrol'|'build'|'fallen'|'hunt';pact?:number;gift?:boolean
+  duty:'escort'|'help'|'patrol'|'build'|'fallen'|'hunt';pact?:number;gift?:boolean;captain?:0|1
   target?:Vec;raised?:number;aid?:number;fell?:number
 }
 export type March=Vec & {
@@ -35,7 +35,7 @@ export function closestPact(v:TravelersView,h:Vec){
   return v.parties.filter(p=>p.hp&&p.pact===undefined&&dist2(p,h)<129**2).sort((a,b)=>dist2(a,h)-dist2(b,h))[0]
 }
 
-type Intent={convoy?:FrontierWagon;families:number;reach?:number;target?:Mob;refit:number;patrol?:Vec;aidUntil:number}
+type Intent={convoy?:FrontierWagon;families:number;reach?:number;target?:Mob;refit:number;patrol?:Vec;patient?:Fighter;aidUntil:number}
 
 // A caravan belongs to Frontier. The escort can lose it to an ambush,
 // diversion or a walking city. Only a real arrival can found the March.
@@ -263,39 +263,49 @@ export class Travelers {
     this.j.chronicle.tell(u,u.name+' fell on the road. The company broke apart.',u.name+' 战死在路边，队伍溃散了。')
   }
   private dispatch(u:Pathfinder,a:Intent){
-    const h=this.h,now=this.now
-    const pact=u.pact!==undefined
-    if(h.hp&&h.slot<0&&!h.back&&h.hp<maxHealth(h)*.5&&now-(u.aid??-3000)>1820&&
-      dist2(u,h)<(pact?3200:u.name==='Garrick'?860:340)**2)a.aidUntil=now+600
+    const now=this.now
+    // Keep riding to the same wounded captain even if the other crosses our path.
+    if(a.patient&&(now>=a.aidUntil||!a.patient.hp||a.patient.back||a.patient.slot>=0||a.patient.hp>=maxHealth(a.patient)))
+      delete a.patient
+    if(now-(u.aid??-3000)>1820){
+      const range=u.pact!==undefined?3200:u.name==='Garrick'?860:340
+      const urgent=(h:Fighter)=>h.hp<maxHealth(h)*.5&&dist2(u,h)<range**2
+      a.patient??=this.b.game.fighters
+        .filter(h=>!h.side&&h.hp&&!h.back&&h.slot<0&&urgent(h)&&
+          (u.captain===undefined||u.captain===this.b.game.ownerOf(h)))
+        .sort((c,d)=>c.hp-d.hp||dist2(c,u)-dist2(d,u))[0]
+      if(a.patient&&urgent(a.patient))a.aidUntil=now+600
+    }
     if(!a.convoy&&!a.families&&u.raised===undefined){
       const w=this.f.wagons.find(v=>!v.flight&&v.kind!=='trade'&&v.load>0&&dist2(v,u)<645**2&&
         !this.view.parties.some(p=>this.jobs.get(p)?.convoy===v)&&this.free(this.f.towns[v.to]))
       if(w)a.convoy=w
     }
-    const call=a.aidUntil>now
-    const mark=call?h:a.convoy??u
+    const mark=a.patient??a.convoy??u
     const threat=this.b.creatures.filter(m=>dist2(m,mark)<315**2&&this.enemies(u,m))
       .sort((c,d)=>dist2(mark,c)-dist2(mark,d))[0]
     a.target=threat
   }
   private advanceParty(u:Pathfinder){
-    const a=this.jobs.get(u)!,now=this.now,h=this.h
+    const a=this.jobs.get(u)!,now=this.now
     u.moving=false
     this.arrive(u,a)
     const town=this.f.towns[u.home]
     if(now%12===0)this.dispatch(u,a)
-    const attack=a.target?.hp?a.target:undefined
-    if(a.aidUntil>now&&h.hp&&!h.back&&h.slot<0){
+    const attack=a.target?.hp?a.target:undefined,h=a.patient
+    if(h&&a.aidUntil>now&&h.hp&&!h.back&&h.slot<0){
       u.duty='help'
       if(dist2(u,h)>82**2)this.walk(u,h,291)
       else{
+        delete a.patient
         a.aidUntil=0
         if(h.hp<maxHealth(h)){
           u.aid=now
           healHero(h,235)
           h.invuln=Math.max(h.invuln,1.8)
           this.j.stand.emit('mend',u,u,h,0,55,16,122,0)
-          this.j.chronicle.tell(u,u.name+' rode into the fray to save you.',u.name+' 冲进战场救了你。')
+          this.b.game.asCaptain(this.b.game.ownerOf(h),()=>
+            this.j.chronicle.tell(u,u.name+' rode into the fray to save you.',u.name+' 冲进战场救了你。'))
         }
       }
     }else if(attack){
@@ -437,6 +447,10 @@ export class Travelers {
     const p=closestPact(this.view,this.h)
     if(!p||!this.h.hp||this.h.back)return false
     p.pact=this.now
+    if(this.b.game.partner){
+      p.captain=this.b.game.seatId
+      delete this.jobs.get(p)!.patient
+    }
     const rider=p.escort.find(s=>s.hp&&dist2(s,p)<215**2)
     if(rider&&this.j.join(rider,p.name==='Yara'?'wolfRider':'knight')){
       p.gift=true

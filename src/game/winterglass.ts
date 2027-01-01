@@ -72,13 +72,13 @@ export class Winterglass {
     this.view.stores.push({town:t.id,from,thief:id,at:this.now})
   }
   teach(){
-    if(this.j.relic.bow.holder==='you')this.visit(this.h)
+    if(this.j.relic.bow.holder==='you')return this.visit(this.h)
   }
   // A merchant or a field captain can show the original to an orchard
   // workshop too. The bow leaves with the visitor. Only the pattern stays.
   visit(bearer:Vec){
     const t=teacher(bearer,this.f.towns)
-    if(!t||this.j.unliving.occupied(t))return
+    if(!t||this.j.unliving.occupied(t)||this.b.realms&&t.owner===0&&!this.b.realms.held(t))return
     const q=this.stores[t.id]
     if(q.teacher!==undefined)return
     q.teacher=this.now
@@ -90,6 +90,7 @@ export class Winterglass {
     }
     if(bearer!==this.h)this.j.chronicle.tell(t,'Winterglass passed through the orchard. Its fletcher learned to make frost arrows.','冰川长弓路过果园，制箭师学会了制作冰箭。')
     this.dispatch(t)
+    return true
   }
   // A delivered blue quiver can still be fired in defence until the
   // rescue team reaches the bank. No ammunition is reserved at dispatch.
@@ -127,6 +128,8 @@ export class Winterglass {
   divert(){
     const y=this.j.road.log,w=nearArrows(this.h,this.f.wagons,y)
     if(!w||y===undefined||this.view.ice)return false
+    const dest=this.f.towns[w.to]
+    if(this.b.realms&&dest.owner===0&&!this.b.realms.held(dest))return false
     this.f.wagons.splice(this.f.wagons.indexOf(w),1)
     const home=this.f.towns[w.to],sign=Math.sign(home.x-MID.x)
     const load=Math.min(5,Math.max(0,home.population-2))
@@ -144,13 +147,13 @@ export class Winterglass {
     return true
   }
   private fire(c:Cache){
-    const b=this.b,t=this.f.towns[c.town],h=this.h
+    const b=this.b,t=this.f.towns[c.town]
     if(t.orcs||this.j.unliving.occupied(t))return false
     const enemy=t.owner===1||c.thief!==undefined&&t.owner!==0
     const origin=(c.thief!==undefined&&b.creatures.find(m=>m.hp&&m.id===c.thief))||t
     const targets:Vec[]=[]
     if(enemy){
-      if(h.hp&&!h.back&&dist2(h,origin)<415**2){
+      for(const h of b.game.fighters)if(!h.side&&h.hp&&!h.back&&dist2(h,origin)<415**2){
         targets.push(point(h))
         b.game.hitHero(h,origin,70,6,'projectile')
       }

@@ -1,3 +1,6 @@
+import { captureReadout } from './capture'
+import { siteProduction } from './siteYield'
+import { worldTarget } from './targetMarks'
 import { BANNER_RADIUS } from '../game/kingdom'
 import type { WarMotion } from './warArt'
 import { awaken, recovery, artifactCast } from './ancient'
@@ -15,6 +18,11 @@ import { visibility } from '../game/vision'
 import { wildMarks } from './wildGuide'
 import { matriarch, STARFALL_RADIUS, WILD_ID } from '../game/wilderness'
 import { mapFog, fireMarks } from './mapFog'
+import { armyColor, cartPins, mapText, townPin } from './mapPlayers'
+import { squadSeat } from './standards'
+import { playerColor, postSeat, siteSeat } from './playerColors'
+import { kingdomBanner } from './townFlags'
+import { otherSiteColor } from './frontierText'
 import { weatherMarks, watch } from './weather'
 import { discoverable } from '../game/discoveries'
 import {leaving,landingPost} from '../game/ferry'
@@ -24,7 +32,7 @@ import { CAMPS, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, typ
 import { armedPost, canBuild, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
-import { buildingAt, join, say, thresholdText } from './insight'
+import { buildingAt, join, say, siteName, thresholdText } from './insight'
 import { homeArrivals } from './growth'
 import { danger as combatDanger } from './guidance'
 import { edgeOf, layout, solid } from '../game/rampart'
@@ -111,8 +119,8 @@ function threat(g: Brush, z: Zone, side: Side, scale: number, quiet: boolean, or
     return
   }
   if (!own && (z.kind==='fire'||z.kind==='trap'||lane(z))) {
-    if(z.kind==='fire')burningGround(g,z,quiet)
-    else if(z.kind==='trap')trapTell(g,z)
+    if(z.kind==='fire')burningGround(g,z,quiet,scale)
+    else if(z.kind==='trap')trapTell(g,z,scale)
     else laneTell(g,z,scale,quiet)
     g.restore()
     return
@@ -352,7 +360,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const x=view.ox+p.x*scale,y=view.oy+p.y*TILT*scale,extent=margin*scale
     return x>=-extent&&y>=-extent&&x<=view.w+extent&&y<=view.h+extent
   },now,me)
-  const text=fieldText(g,scale,view)
+  const text=fieldText(g,scale,view && f.partner ? {...view, heroes:[...view.heroes, f.partner]} : view)
   // Even an allied ward only reduces damage. Put protection under every
   // hazard, regardless of the order in which the spells were cast.
   if(v.teams[me].ward>0&&h.hp>0){
@@ -431,9 +439,12 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const lit = ancient && (!!p.progress || (p.raisedAt !== undefined && p.owner !== -1 && f.tick-p.raisedAt < 84))
     const recovering = (ancient || p.name==='den') && v.loot.some(l=>l.x===p.x && l.y===p.y)
     const seen=visibility(f,me,p)===2
+    if(!seen && v.journey?.realms && p.owner===0)continue
     if (lit && seen) awaken(g,p,f.tick,quiet)
     const working=!ancient && seen && expeditionWork(g,p,f.tick,quiet)
-    const color = rare ? gold : paint(p.owner)
+    const banner=kingdomBanner(v.journey,siteSeat(v,i))
+    const dye=banner?.dye
+    const color = rare ? gold : dye?.ink ?? paint(p.owner)
     const era=p.owner===-1?0:v.teams[p.owner].era
     const town=p.name==='ashwick'||p.name==='bramble'||p.name==='outpost'
     if(v.frontier && town)continue
@@ -451,7 +462,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.save()
     g.setLineDash([9, 8])
     g.lineWidth = 2 / scale
-    ring(p, SITE_RADIUS, nearby ? color : color + 'a8')
+    const perimeter = dye?.base ?? color
+    ring(p, SITE_RADIUS, nearby ? perimeter : perimeter + 'a8')
     if (rare && !lit) {
       g.save()
       translate(g, p)
@@ -468,8 +480,11 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (p.progress) {
       g.lineWidth = 4 / scale
       g.setLineDash([])
-      ring(p, SITE_RADIUS, team(p.raising), p.progress)
-      if (!ancient && !working) bar(p, dy + 10, p.progress, paint(p.raising), 81)
+      const j=v.journey
+      const claim=j?.localFlag?.site===i ? j.localFlag : j?.companyFlags?.find(q=>q.site===i)
+      const raising=f.partner && p.raising===0 && claim?.claimant!==undefined ? playerColor(claim.claimant) : undefined
+      ring(p, SITE_RADIUS, raising?.base ?? team(p.raising), p.progress)
+      if (!ancient && !working) bar(p, dy + 10, p.progress, raising?.ink ?? paint(p.raising), 81)
     }
     if (owned) {
       translate(g, p)
@@ -477,20 +492,35 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       if (f.heroes.some(actor=>actor.hp&&Math.abs(p.x+32-actor.x)<38&&Math.abs((p.y-actor.y)*TILT-16)<47))
         g.globalAlpha=.34
       const height=!quiet && p.raisedAt ? 17+19*clamp((f.tick-p.raisedAt)/46,0,1) : 36
-      flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era)
+      flag(g, 0, 0, p.owner as Side, quiet ? 0 : now / 1000, height,v.teams[p.owner as Side].era,dye,
+        banner?.shared,banner?.design)
     }
     g.restore()
     if (recovering && !p.progress && !p.contested) continue
+    const capture=!me && seen && nearby?captureReadout(f,i):undefined
+    const output=nearby && seen && !fighting && !nearAsset(p)?siteProduction(f,me,i):undefined
+    const name=p.name==='wagon'?siteName(v,i):t(p.name)
+    if(capture){
+      text(p,dy,join(name,capture.title),color,15)
+      text(p,dy-20/scale,capture.note,'#fff5d2',13)
+      if(output && !p.progress)text(p,dy-40/scale,output.rate,gold,13)
+      continue
+    }
     const title =
       (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
-      t(p.name) + (town && owned ? ' · ' + settlementText(p) : '') +
+      name + (town && owned ? ' · ' + settlementText(p) : '') +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
     if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)
+    if(output && friendly) {
+      text(p,dy-20/scale,output.status ? join(output.product, output.status) : output.rate,'#fff5d2',13)
+      continue
+    }
     if (!fighting && nearby && (!friendly || p.contested)) {
       const reason=p.guarded ? say('Defeat guards','清除守卫') : p.contested&&p.raising!==me ? t('contested') :
         p.raising===me ? say('Hold the ring','守住占领圈') : ''
-      text(p, dy-20/scale, join(thresholdText(f,me,i),reason || lead(v,me,i)),'#fff5d2',13)
-      if (reason && !p.progress && !nearAsset(p)) text(p,dy-38/scale,lead(v,me,i),gold,13)
+      const benefit=output?.rate ?? lead(v,me,i)
+      text(p, dy-20/scale, join(thresholdText(f,me,i),reason || benefit),'#fff5d2',13)
+      if (reason && !p.progress && !nearAsset(p)) text(p,dy-38/scale,benefit,gold,13)
     } else if(nearby && friendly && !fighting && !nearAsset(p)) {
       const a = activity(p.evacuation, f.tick)
       const ready = resumeAt(p.evacuation)
@@ -501,7 +531,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       text(p, dy-20/scale, label, '#fff5d2', 13)
     }
   }
-  for (const p of v.buildings) {
+  for (const [index,p] of v.buildings.entries()) {
     if (p.vacant) continue
     const close=dist2(focus,p)<294**2
     if (!p.hp) {
@@ -516,6 +546,8 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       continue
     }
     const age=v.teams[p.owner].era
+    const seat=f.partner ? postSeat(v,index) : undefined
+    const dye=seat===undefined ? undefined : playerColor(seat)
     const skyline=techLevel(p.kind)?[76,92,108,123][age]:[71,84,103,119][age]
     const dy = armedPost(p) ? -deck(p,age)-39-13/scale :
       p.kind === 'castle' ? -103 : p.kind === 'wall' ? -50 :
@@ -549,7 +581,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     }
     const label = p.down > 0 ? t('disable') + ' ' + Math.ceil(p.down) + t('sec') : t(p.upgrade ?? p.kind)
     if (!nearAsset(p) && !fighting && (busy || (p.kind !== 'wall' && (p.site < 0 || close))))
-      text(p, dy, label, paint(p.owner), 14)
+      text(p, dy, label, dye?.ink ?? paint(p.owner), 14)
     if (service===p&&p.beds) {
       const hue=p.beds.closed?'#ffb58f':'#95ffd4'
       g.save()
@@ -567,7 +599,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       g.restore()
     }
     if (busy || p.hp < p.max || p.down > 0) {
-      bar(p, dy + 7, busy ? p.work??p.progress : p.hp / p.max, busy ? gold : colors[p.owner])
+      bar(p, dy + 7, busy ? p.work??p.progress : p.hp / p.max, busy ? gold : dye?.base ?? colors[p.owner])
     }
     if (busy && p.worker >= 0 && p.owner === me) {
       const u = f.armies[me][p.worker]
@@ -581,7 +613,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     if (view && (Math.abs(view.ox+p.x*scale-view.w/2)>view.w/2+96*scale ||
         Math.abs(view.oy+p.y*TILT*scale-view.h/2)>view.h/2+206*scale)) continue
     const dy=-recovery(g,p,f.tick,quiet)
-    const eligible=discoverable(v,me,f.tick,p)
+    const eligible=!f.partner && discoverable(v,me,f.tick,p)
     const name=t(p.offer?.studying?p.offer.kind:p.kind)
     const label=p.personal ? join(name,say('Stay close','留在附近')) :
       find===p ? join('F · '+name,eligible && 'V · '+t(p.offer!.kind)) :
@@ -644,24 +676,27 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       }
     }
     const pin=t1.pin
-    const spots:([Vec|null,string])[]=[[pin,'4 · '+t1.pinned]]
+    const fallback=s===me ? gold : lights[s]
+    const spots:([Vec|null,string,Side?])[]=[[pin,'4 · '+t1.pinned,s===0 && pin ? squadSeat(f,4) : undefined]]
     for(const [i,q] of t1.squads.entries())if(q){
       if(f.soloGrowth && q.banner) continue
-      if(s===me)spots.push([q, (i+1)+' · '+q.left])
-      if(dist2(q.center,q)>145**2 || s!==me)text(q.center,-30,'⚑ '+(i+1),s===me?gold:lights[s],13)
+      const seat=s===0 ? squadSeat(f,i+1) : undefined
+      if(s===me)spots.push([q, (i+1)+' · '+q.left,seat])
+      if(dist2(q.center,q)>145**2 || s!==me)text(q.center,-30,'⚑ '+(i+1),seat===undefined ? fallback : playerColor(seat).ink,13)
     }
-    for (const [spot, label] of spots) {
+    for (const [spot, label, seat] of spots) {
       if (!spot) continue
+      const dye=seat===undefined ? undefined : playerColor(seat)
       g.save()
       translate(g, spot)
       g.lineWidth = 2 / scale
-      g.strokeStyle = s === me ? gold : lights[s]
+      g.strokeStyle = dye?.base ?? fallback
       g.beginPath()
       g.ellipse(0, 0, 22, 9, 0, 0, tau)
       g.stroke()
-      flag(g, 0, 0, s, quiet ? 0 : now / 1000, 41)
+      flag(g, 0, 0, s, quiet ? 0 : now / 1000, 41,2,dye)
       g.restore()
-      text(spot, v.sites.some((p) => dist2(spot, p) < 66 ** 2) ? 57 : -47, label, s === me ? gold : lights[s])
+      text(spot, v.sites.some((p) => dist2(spot, p) < 66 ** 2) ? 57 : -47, label, dye?.ink ?? fallback)
     }
   }
   const aim=tactics.preview
@@ -676,10 +711,9 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     g.lineTo(aim.corner.x,aim.corner.y*TILT)
     g.lineTo(a.x,a.y*TILT)
     g.stroke()
-    g.beginPath()
-    g.ellipse(a.x,a.y*TILT,a.site>=0?116:62,(a.site>=0?116:62)*TILT,0,0,tau)
-    g.stroke()
+    if(a.site>=0)ring(a,SITE_RADIUS,gold)
     g.setLineDash([])
+    worldTarget(g,a,scale,a.site>=0?54:27,f.tick,quiet)
     translate(g,a)
     g.scale(1/scale,1/scale)
     if(a.site>=0||a.post>=0)g.translate(50,10)
@@ -749,13 +783,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     }
     g.restore()
   }
-  if(locate){
-    g.save()
-    g.lineWidth=3/scale
-    g.setLineDash([12/scale,6/scale])
-    ring(locate,49,gold)
-    g.restore()
-  }
+  if(locate)worldTarget(g,locate,scale,43,f.tick,quiet)
   if(works&&!locate&&local.focus) {
     const point=local.focus
     const k=buildingAt(v,point)
@@ -763,7 +791,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
     const highlight=project ? v.buildings[point.target] : undefined
     g.save()
     g.lineWidth=2.2/scale
-    ring(point,k?buildingRadius(k):29,gold)
+    worldTarget(g,point,scale,k?buildingRadius(k)+4:26,f.tick,quiet)
     if(k && ['tower','bastion','fort','castle','barracks'].includes(k)) {
       g.setLineDash([10,6])
       ring(point,k === 'barracks' ? BANNER_RADIUS : shotRange(k),'#fff2aa')
@@ -935,6 +963,7 @@ type BuildingName = Parameters<typeof techLevel>[0]
 
 export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) {
   const v = f.basin!
+  const own = f.partner ? armyColor(f,me) : gold
   const dot = (p: Vec, color: string, r: number) => {
     const a = p.x * x,
       b = p.y * y
@@ -954,23 +983,25 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
     const p = v.sites[site]
     if (visibility(f, me, p) !== 2 || (p.owner === -1 && !p.progress)) continue
     const contested = p.contested || p.progress > 0
+    const color = otherSiteColor(v,site) ?? team(p.owner)
     g.beginPath()
     for (const v of outline) g.lineTo(v.x * x, v.y * y)
     g.closePath()
     if (p.owner !== -1) {
-      g.fillStyle = team(p.owner) + '36'
+      g.fillStyle = color + '36'
       g.fill()
     }
     g.lineWidth = contested ? 2 : 1.25
     g.setLineDash(contested ? [4, 3] : [])
-    g.strokeStyle = contested ? gold : team(p.owner) + 'a6'
+    g.strokeStyle = contested ? gold : color + 'a6'
     g.stroke()
   }
   g.restore()
   mapFog(g, f, me, g.canvas.width, g.canvas.height, true)
   fireMarks(g, f, me, g.canvas.width, g.canvas.height, true)
   wildMarks(g,f,me,g.canvas.width,g.canvas.height,true)
-  for (const p of v.sites) {
+  if (!me) cartPins(g,f,g.canvas.width,g.canvas.height,'mini')
+  for (const [site,p] of v.sites.entries()) {
     const state = visibility(f, me, p)
     if (!state) continue
     if (state === 1) {
@@ -987,28 +1018,38 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
     } else if (p.name === 'wagon' && !p.spent) {
       dot(p, gold, 8)
       dot(p, ink, 4)
-    } else dot(p, team(p.owner), p.name === 'outpost' ? 4 : 5.5)
+    } else {
+      const town = f.partner && v.frontier?.towns.find(t => t.site === site)
+      if (town) townPin(g,f,town,Math.round(p.x*x),Math.round(p.y*y),5)
+      else dot(p, otherSiteColor(v,site) ?? team(p.owner), p.name === 'outpost' ? 4 : 5.5)
+    }
   }
-  for (const b of v.buildings){
+  for (const [index,b] of v.buildings.entries()){
     if(!b.hp || b.vacant || visibility(f,me,b)!==2) continue
     const edge=edgeOf(b)
-    if(!edge)dot(b,paint(b.owner),3)
+    const seat=f.partner ? postSeat(v,index) : undefined
+    const color=seat===undefined ? paint(b.owner) : playerColor(seat).base
+    if(!edge)dot(b,color,3)
     else if(solid(b)){
       g.beginPath();g.moveTo(edge.a.x*x,edge.a.y*y);g.lineTo(edge.b.x*x,edge.b.y*y)
-      g.strokeStyle=edge.gate&&b.owner===me?'#9affcd':paint(b.owner)
+      g.strokeStyle=edge.gate&&b.owner===me&&!f.partner?'#9affcd':color
       g.lineWidth=edge.gate?3:2;g.stroke()
     }
   }
-  for (const m of v.creatures) if (m.kind !== 'guard' && visibility(f,me,m) === 2) dot(m, violet, 2.3)
+  for (const m of v.creatures) if (visibility(f,me,m) === 2) {
+    if (f.partner && m.undead?.ally) dot(m,playerColor(m.undead.captain??0).base,2.3)
+    else if (m.kind !== 'guard') dot(m,violet,2.3)
+  }
   for (const p of v.loot) if (visibility(f,me,p) === 2) dot(p, p.offer && p.owner===-1 ? violet: gold, 4)
   for (const id of new Set(v.creatures.map((m) => m.mark)))
     if (v.buildings[id]?.owner === me) dot(v.buildings[id], danger, 4)
   const s = v.teams[me]
   const route=(start:Vec,target:Vec,id:number,preview=false,corner?:Vec,scouting=false)=>{
-    const accent = scouting ? '#7cffe5' : gold
+    const seat = preview ? undefined : squadSeat(f,id)
+    const accent = seat!==undefined ? playerColor(seat).base : scouting ? '#7cffe5' : own
     g.save()
     const x1=target.x*x,y1=target.y*y
-    g.strokeStyle=preview?'#fff9a8':accent
+    g.strokeStyle=preview&&!f.partner?'#fff9a8':accent
     g.lineWidth=preview?4:2.5
     g.setLineDash([6,5])
     g.beginPath();g.moveTo(start.x*x,start.y*y)
@@ -1016,7 +1057,7 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
     g.lineTo(x1,y1);g.stroke()
     g.setLineDash([])
     g.fillStyle=ink;g.beginPath();g.arc(x1,y1,preview?17:14,0,tau);g.fill();g.stroke()
-    g.fillStyle=accent;g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
+    g.fillStyle=mapText(accent);g.textAlign='center';g.font='bold 20px Barlow,sans-serif'
     g.fillText(String(id),x1,y1+7)
     g.restore()
   }
@@ -1025,10 +1066,11 @@ export function miniDetails(g: Brush, f: Frame, x: number, y: number, me: Side) 
   if(aim)route(aim.origin,aim.goal,aim.id,true,aim.corner)
   for (const p of [s.pin])
     if (p) {
+      const seat=squadSeat(f,4)
       g.beginPath()
       g.arc(p.x * x, p.y * y, 11, 0, tau)
       g.lineWidth = 2.6
-      g.strokeStyle = gold
+      g.strokeStyle = seat===undefined ? own : playerColor(seat).base
       g.stroke()
     }
   if (v.event) {
@@ -1057,7 +1099,8 @@ export function ferryMarks(g: Brush,f:Frame,x:number,y:number,me:Side){
     const a=PIERS[leaving(q)],d=PIERS[foe(leaving(q))],dir=Math.sign(d.x-a.x)
     const target=landingPost(v,s,q)
     g.save()
-    const line=s===me?gold:'#ff8168'
+    const seat=s===me ? squadSeat(f,t.sailing) : undefined
+    const line=seat!==undefined ? playerColor(seat).base : s===me ? gold : '#ff8168'
     if(s===me&&target?.hp&&!target.vacant&&target.owner!==s){
       g.strokeStyle=line;g.lineWidth=2.5;g.setLineDash([5,5])
       g.beginPath();g.moveTo(d.x*x,d.y*y);g.lineTo(target.x*x,target.y*y);g.stroke()

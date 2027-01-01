@@ -1,0 +1,91 @@
+/* Standalone trials use the campaign controls without the town HUD.
+   The measured fighter offset already includes the bottom safe area. */
+@media (pointer:coarse) {
+  #app #hud.campaign:not(.adventuring) {
+    --trial-floor:calc(var(--fighter-top,120px) - var(--safe-b,0px) + 8px)
+  }
+  #app #hud.campaign:not(.adventuring) :is(.fighter,.orders,.mini,#command-key,#realm-key,#paths-key,#road-use) kbd,
+  #app #hud.campaign:not(.adventuring) #command-key::before { display:none }
+  #app #hud.campaign:not(.adventuring) #road-use {
+    bottom:var(--trial-floor); min-height:44px; border-radius:9px; padding:6px 12px
+  }
+  #app #hud.campaign:not(.adventuring) .fighter {
+    grid-template-columns:minmax(0,1fr); width:min(360px,calc(100% - 2 * var(--gap)))
+  }
+  #app #hud.campaign:not(.adventuring) .fighter .hotbar { gap:3px; min-width:0 }
+  #app #hud.campaign:not(.adventuring) .fighter .skill[data-skill] {
+    flex:1; min-width:0; height:46px; grid-template-rows:1fr 13px;
+    aspect-ratio:auto; padding:2px 0; font-size:11px; border-radius:7px
+  }
+  #app #hud.campaign:not(.adventuring) .fighter .hotbar [data-act=inspect] { min-width:36px }
+  #app #hud.campaign:not(.adventuring) .orders [data-order=follow] { justify-content:center }
+  #app #hud.campaign:not(.adventuring) .orders .order-status { display:none!important }
+  #app #hud.campaign:not(.adventuring) .development:has(#skill-info[data-pinned]) {
+    display:block!important; z-index:10; top:var(--gap); left:var(--gap);
+    width:min(390px,calc(100% - 2 * var(--gap))); max-width:none; max-height:none
+  }
+  #app #hud.campaign:not(.adventuring) .development:has(#skill-info[data-pinned]) > :not(#skill-info) { display:none }
+  #app #hud.campaign:not(.adventuring) .development #skill-info[data-pinned] {
+    position:static; translate:none; width:100%; border-radius:9px; overflow-y:auto;
+    max-height:calc(100dvh - var(--safe-t) - var(--fighter-top,120px) - 18px); pointer-events:auto
+  }
+}
+
+@media (pointer:coarse) and (max-width:760px) {
+  #app #hud.campaign:not(.adventuring) { --gap:7px }
+  #app #hud.campaign:not(.adventuring) #field-orders :is(#command-key,#realm-key,#paths-key) {
+    top:var(--gap); transform:none; min-height:40px; padding:4px; font-size:12px; border-radius:8px
+  }
+  #app #hud.campaign:not(.adventuring) #field-orders :is(#command-key,#realm-key,#paths-key) :is(small,i) { display:none }
+  #app #hud.campaign:not(.adventuring) #field-orders #command-key { left:var(--gap); width:27% }
+  #app #hud.campaign:not(.adventuring) #field-orders #realm-key { left:calc(27% + var(--gap) + 5px); width:23% }
+  #app #hud.campaign:not(.adventuring) #field-orders #paths-key { left:auto; right:calc(var(--gap) + 50px); width:24% }
+  #app #hud.campaign:not(.adventuring) #field-orders #paths-key.story-ready span { font-size:inherit }
+  #app #hud.campaign.alone:not(.adventuring) #field-orders #realm-key { left:var(--gap) }
+  #app #hud.campaign:not(.adventuring) .world-panel {
+    top:calc(var(--gap) + 48px); right:var(--gap); width:min(41%,172px)
+  }
+  #app #hud.campaign:not(.adventuring) #road-note:not(.raised) { top:calc(var(--gap) + 48px); max-width:52% }
+  #app #hud.campaign:not(.adventuring) .orders { width:min(188px,calc(100% - 115px)) }
+  #app #hud.campaign:not(.adventuring) #road-use { left:auto; right:var(--gap); transform:none; max-width:calc(100% - 115px) }
+}
+@media (pointer:coarse) and (max-width:760px) and (orientation:portrait) {
+  #app #hud.campaign:not(.adventuring) .fighter { left:50% }
+  #app #hud.campaign:not(.adventuring) :is(.stick,.orders) { bottom:var(--trial-floor) }
+  #app #hud.campaign:not(.adventuring) #road-use { bottom:calc(var(--trial-floor) + var(--orders-height,54px) + 7px) }
+}
+@media (pointer:coarse) and (max-width:1000px) and (orientation:landscape) {
+  #app #hud.campaign:not(.adventuring) .stick { bottom:var(--gap) }
+  #app #hud.campaign:not(.adventuring) .orders { bottom:max(calc(var(--gap) + 99px),var(--trial-floor)); left:var(--gap); right:auto; width:136px }
+  #app #hud.campaign:not(.adventuring) .fighter { left:calc(var(--gap) + 104px); translate:none; width:min(360px,calc(100% - 300px)) }
+  #app #hud.campaign:not(.adventuring) #road-use { max-width:46% }
+}
+@media (pointer:coarse) and (max-width:760px) and (orientation:landscape) {
+  #app #hud.campaign:not(.adventuring) .fighter { left:auto; right:var(--gap); width:min(360px,calc(100% - 115px)) }
+  #app #hud.campaign:not(.adventuring) #road-use { max-width:57% }
+}
+
+/* Kingsford keeps three live orders instead of one Follow button. */
+@media (pointer:coarse) and (max-width:1000px) {
+  #app #hud.campaign.kingsford #field-orders #command-key {
+    left:var(--gap); width:66px; padding:2px; min-height:40px; font-size:12px
+  }
+  #app #hud.campaign.kingsford #command-key span { display:block }
+  #app #hud.campaign.kingsford #command-key :is(small,.banner-art),
+  #app #hud.campaign.kingsford .orders > button[data-order] kbd { display:none }
+  #app #hud.basin-hud.campaign.kingsford .orders {
+    width:min(196px,calc(100% - 116px)); gap:3px; padding:3px
+  }
+  #app #hud.campaign.kingsford .orders > button[data-order] { min-height:40px; font-size:11px; padding:2px }
+  #app #hud.kingsford .ford-status {
+    width:min(550px,calc(100% - 148px)); left:calc(50% + 13px); font-size:11px;
+    grid-template-columns:minmax(0,1fr) minmax(74px,30%) minmax(0,1fr)
+  }
+  #app #hud.kingsford .ford-status aside { white-space:normal; padding:4px; text-wrap:balance }
+}
+@media (pointer:coarse) and (max-width:540px) {
+  #app #hud.kingsford .ford-status .ford-army > div:first-child,
+  #app #hud.kingsford .ford-status .ford-center header { flex-direction:column; gap:2px }
+  #app #hud.kingsford .ford-army strong { margin:0 }
+  #app #hud.kingsford .ford-army small { display:none }
+}

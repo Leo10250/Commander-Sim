@@ -102,6 +102,34 @@ const outpost: Corner[] = [
   [1275, 925],
   [1404, 952],
 ]
+// Adventure towns need room for workshops, local trades and the ruler's
+// projects. Keep all eleven span IDs (including both gates) and stay in
+// the 390-unit clearing. Each gate sits on the first straight waypoint
+// outside the old gate. The established trade routes don't have to move.
+export const gateApproach = 112
+export const roadBend = .36
+function outerTown(inner: Circuit) {
+  const { center, site, gates } = inner
+  const dir = center.x > MID.x ? -1 : 1
+  const outward = gateApproach * (1-roadBend)
+  const [front, rear] = gates
+  const right = dir*(front.x-center.x) + outward
+  const left = dir*(rear.x-center.x) - outward
+  const y = front.y-center.y
+  // The outpost's rear gate has always been span 6, the village's 5.
+  const points: Corner[] = rear.index === 6 ? [
+    [right,-76,'gate'], [right,76],
+    [238,255], [115,345], [-115,345], [-238,255],
+    [left,76,'gate'], [left,-76],
+    [-180,-315], [0,-365], [180,-315],
+  ] : [
+    [right,y-76,'gate'], [right,y+76],
+    [180,315], [0,365], [-180,315],
+    [left,76,'gate'], [left,-76],
+    [-238,-255], [-115,-345], [115,-345], [238,-255],
+  ]
+  return circuit(site, center, points.map(([x,y,role]):Corner => [center.x+dir*x,center.y+y,role]))
+}
 // The keep sits on a bridge. Its two banks must be reachable from the road.
 // Do not put a work point in the river or obstruct the flanking fords.
 const keep: Corner[] = [
@@ -120,6 +148,7 @@ const keep: Corner[] = [
 let surveyed = -1
 const homelands: Circuit[] = []
 const towns: (Circuit | null)[] = []
+const outer: Circuit[] = []
 function survey() {
   surveyed = atlas.seed
   const build = (id: number, anchor: Vec, shape: Corner[], x0: number, y0: number) => {
@@ -132,15 +161,18 @@ function survey() {
     homelands[s] = build(-1, CAMPS[s], camp, 210, 930)
     towns[s] = build(s, atlas.sites[s], village, 905, 780)
     towns[4+s] = build(4+s, atlas.sites[4+s], outpost, 1200, 1150)
+    outer[s] = outerTown(towns[s]!)
+    outer[4+s] = outerTown(towns[4+s]!)
   }
   towns[2] = build(2, atlas.sites[2], keep, 1660, 285)
   towns[3] = null
 }
 survey()
 export const MAX_HALF_SPAN =
-  1 + Math.ceil(Math.max(...[...homelands, ...towns].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
-export function layout(site: number, s: Side) {
+  1 + Math.ceil(Math.max(...[...homelands, ...towns, ...outer].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
+export function layout(site: number, s: Side, expanded = atlas.expandedTowns) {
   if (surveyed !== atlas.seed) survey()
+  if (expanded && outer[site]) return outer[site]
   return site === -1 ? homelands[s] : (towns[site] ?? null)
 }
 export function entrance(p: Vec, home: boolean, s: Side) {

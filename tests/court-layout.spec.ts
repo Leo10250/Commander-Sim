@@ -1,0 +1,100 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { act, shot } from './players'
+
+async function checkWidth(pane:Locator){
+  const clipped=await pane.evaluate(root=>{
+    const items=[root,...root.querySelectorAll('.town-plans,[data-plan],[data-plan] span,.resident-preview,.people-card,.people-actions button,.marriage-details,summary')]
+    return items.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.textContent])
+  })
+  expect(clipped).toEqual([])
+}
+
+for(const locale of ['en-US','zh-CN'])test.describe('Family · '+locale,()=>{
+  test.use({locale,viewport:{width:1024,height:722}})
+  test('All six visitors fit, and selecting a royal shows the same portrait during conversation',async({page})=>{
+    test.skip(!!process.env.PLAY_URL,'Local campaign checkpoint')
+    await page.goto('/?world=settlements')
+    await act(page,'start').click()
+    await expect(page.locator('#road-use')).toBeVisible()
+    await page.keyboard.press('b')
+    await page.locator('.town-desk [data-town]').filter({hasText:/Ashwick|灰木村/}).click()
+    await page.keyboard.press('h')
+    const pane=page.locator('.family-page'),plans=pane.locator('[data-plan]')
+    const portrait=page.locator('.resident-preview .court-portrait')
+    await expect(plans).toHaveCount(6)
+    await expect(plans.locator('img[data-portrait]')).toHaveCount(6)
+    await expect(plans.last()).toBeInViewport({ratio:1})
+    const rows=()=>plans.evaluateAll(items=>new Set(items.map(el=>el.getBoundingClientRect().top)).size)
+    expect(await rows()).toBe(1)
+    await page.keyboard.press('6')
+    await expect(plans.last()).toHaveAttribute('aria-pressed','true')
+    const cn=locale==='zh-CN'
+    const benefits=cn?{Neri:'金币',Omar:'金币',Valen:'骑士',Cedric:'装甲步兵',Ysolde:'救治守军',Lyra:'弓骑兵'}:
+      {Neri:'coins',Omar:'coins',Valen:'knights',Cedric:'armored infantry',Ysolde:'heals your defenders',Lyra:'horse archers'}
+    const details=pane.locator('details.marriage-details'),summary=details.locator('summary')
+    for(const [name,benefit] of Object.entries(benefits)){
+      const seat=plans.filter({hasText:name})
+      await seat.click()
+      await expect(seat).toHaveAttribute('aria-pressed','true')
+      await expect(pane.locator('.people-title')).toContainText(name)
+      const role=await seat.locator('img').getAttribute('data-portrait')
+      if(role==='guild')await expect(portrait).toHaveCount(0)
+      else{
+        await expect(portrait).toHaveAttribute('data-portrait',role!)
+        await expect(portrait).toBeInViewport({ratio:1})
+        await expect.poll(()=>portrait.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        expect(await portrait.evaluate(el=>el.clientWidth)).toBeGreaterThan(await seat.locator('img').evaluate(el=>el.clientWidth))
+      }
+      await checkWidth(pane)
+      expect(await pane.evaluate(el=>el.scrollHeight-el.clientHeight),name).toBeLessThanOrEqual(1)
+      await expect(pane.locator('.marriage-benefit')).toContainText(benefit)
+      await expect(pane.locator('.marriage-benefit')).not.toContainText(/\d/)
+      await expect(details).toHaveJSProperty('open',false)
+      await summary.click()
+      await expect(details).toHaveJSProperty('open',true)
+      await expect(details).toContainText(role==='guild'?/5 coins every 30 seconds|30 秒给你 5 金币/:/45 seconds|45 秒/)
+      await expect(seat).toHaveAttribute('aria-pressed','true')
+      await checkWidth(pane)
+      await summary.press('Enter')
+      await expect(details).toHaveJSProperty('open',false)
+    }
+    const lyra=await portrait.getAttribute('src')
+    const visit=pane.locator('[data-visit]')
+    await expect(visit).toBeInViewport({ratio:1})
+    await shot(page,'court-'+locale+'-1024')
+    for(const [width,height] of [[390,844],[844,390],[320,568]]){
+      await page.setViewportSize({width,height})
+      await checkWidth(pane)
+      if(width<480)expect(await rows()).toBe(2)
+      await plans.last().click()
+      await expect(plans.last()).toHaveAttribute('aria-pressed','true')
+      await plans.filter({hasText:'Ysolde'}).click()
+      await summary.click()
+      await expect(details).toContainText(cn?'32 点生命':'32 HP')
+      await checkWidth(pane)
+      const lastLine=details.locator('div').last()
+      await lastLine.scrollIntoViewIfNeeded()
+      await expect(lastLine).toBeInViewport({ratio:1})
+      await shot(page,'court-benefit-'+locale+'-'+width)
+      await plans.filter({hasText:'Lyra'}).click()
+      await expect(details).toHaveJSProperty('open',false)
+      await visit.scrollIntoViewIfNeeded()
+      await expect(visit).toBeInViewport({ratio:1})
+      await shot(page,'court-'+locale+'-'+width)
+    }
+    await visit.click()
+    const dialogue=page.locator('.resident-page')
+    await expect(dialogue.locator('[data-plan][aria-pressed=true]')).toContainText('Lyra')
+    await expect(portrait).toHaveAttribute('src',lyra!)
+    await expect(dialogue.locator('[data-person-action=visit]')).toBeEnabled()
+    const info=dialogue.locator('.marriage-details summary')
+    await info.press('Space')
+    await expect(dialogue.locator('.marriage-details')).toHaveJSProperty('open',true)
+    await checkWidth(dialogue)
+    await info.click()
+    await checkWidth(dialogue)
+    await page.setViewportSize({width:1024,height:722})
+    await checkWidth(dialogue)
+    await shot(page,'court-'+locale+'-dialogue')
+  })
+})

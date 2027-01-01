@@ -1,0 +1,25 @@
+import { expect,test } from '@playwright/test'
+import { shot } from './players'
+
+test('Tab shows actual veteran counts and rank benefits for the selected troops',async({page})=>{
+  await page.setViewportSize({width:960,height:600})
+  await page.goto('/?world=assault')
+  await page.locator('[data-act=start]').first().click()
+  await expect(page.locator('[data-force-menu]')).toBeVisible()
+  await page.keyboard.press('Tab')
+  const summary=page.locator('.force-merit summary')
+  await expect(summary).toHaveText(/Merit · Veteran \d+ · Elite \d+/)
+  await summary.click()
+  const ranks=page.locator('.force-merit div')
+  await expect(ranks.first()).toContainText('4 Merit')
+  await expect(ranks.first()).toContainText('+10% · Damage taken −5%')
+  await expect(ranks.last()).toContainText('10 Merit')
+  await expect(ranks.last()).toContainText('+20% · Damage taken −10%')
+  await ranks.last().scrollIntoViewIfNeeded()
+  await expect(ranks.last()).toBeInViewport()
+  await shot(page,'merit-tiers')
+  await page.locator('#force-picker [data-force=ranged]').click()
+  await expect(ranks.last()).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('#force-picker')).toBeHidden()
+})

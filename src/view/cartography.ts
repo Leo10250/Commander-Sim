@@ -1,4 +1,6 @@
+import { deathPin, deathColor, deathLabel } from './deathMark'
 import { type BasinView, type Destination, type Site } from '../game/content'
+import type { FlagDesign } from '../game/flagDesign'
 import { kinColor } from './kinNames'
 import { godColor } from './godNames'
 import { visibility } from '../game/vision'
@@ -26,9 +28,13 @@ import { edgeOf, solid } from '../game/rampart'
 import { type RouteChoice } from '../game/routes'
 import { t } from '../i18n'
 import { fieldName } from './expedition'
-import { councilTown, townColor, townName } from './frontierText'
-import { crownPin } from './standards'
-import { say } from './insight'
+import { councilTown, otherSiteColor, otherTown, townName } from './frontierText'
+import { targetCorners } from './targetMarks'
+import { crownPin, squadSeat } from './standards'
+import { flagKey, playerPennant } from './townFlags'
+import { kingdomFlag, localSeat, partnerSeat, playerColor, postSeat, siteSeat, townSeat } from './playerColors'
+import { armyColor, armyPips, cartPins, chartPartner, chartTownColor, enemyMapColor, heroPin, mapText, otherPin } from './mapPlayers'
+import { say, siteName } from './insight'
 import { illustration } from './scenery'
 import { LAND_SCALE, apron, terrain } from './terrain'
 import { sectors } from './territory'
@@ -38,7 +44,8 @@ import { reinforcementMarks } from './reinforcementMap'
 const ink = '#091829',
   gold = '#ffdb72',
   cyan = '#75fff0'
-const paint = (s: number) => (s === -1 ? '#f4e2b8' : s === 0 ? '#70caff' : '#ff897a')
+const paint = (s: number, seat?: Side) =>
+  seat !== undefined ? playerColor(seat).base : s === -1 ? '#f4e2b8' : s === 0 ? '#70caff' : enemyMapColor
 // A sentry can lock an otherwise quiet flag. Reserve hatching for a
 // claim in progress, an enemy assault, or troops contesting the sentry.
 const disputed = (p: Site) => p.progress > 0 || (p.contested && (!p.guarded || !!p.inside?.some(Boolean)))
@@ -119,11 +126,11 @@ export class CampaignMap {
       return {x:hit.x,y:hit.y}
     return at
   }
-  private icon(kind: Stamp, s: number, era: number) {
-    const key = kind + '/' + s + '/' + era
+  private icon(kind: Stamp, s: number, era: number, seat?: Side, shared = false, design?: FlagDesign) {
+    const key = kind + '/' + s + '/' + era + '/' + seat + '/' + shared + flagKey(design)
     let icon = this.icons.get(key)
     if (!icon) {
-      icon = illustration(kind, s, era)
+      icon = illustration(kind, s, era, null, undefined, seat === undefined ? undefined : playerColor(seat), shared, design)
       this.icons.set(key, icon)
     }
     return icon
@@ -186,6 +193,7 @@ export class CampaignMap {
       g.fillRect(x0, y0, w, h)
       g.fillStyle = color
       g.fillRect(x0, y0, 3, h)
+      g.fillStyle = mapText(color)
       g.fillText(name, x0 + Math.floor(w / 2) + 1, y0 + 10)
       break
     }
@@ -212,7 +220,7 @@ export class CampaignMap {
       const a = v.sites[site]
       if (visibility(f,this.me,a) !== 2) continue
       const hot = disputed(a)
-      const c = paint(a.owner)
+      const c = otherSiteColor(v,site) ?? paint(a.owner)
       this.path(outline)
       g.closePath()
       if (a.owner >= 0) {
@@ -240,6 +248,11 @@ export class CampaignMap {
       g.strokeStyle = hot ? gold : a.owner < 0 ? '#183b4280' : c
       g.setLineDash(hot ? [5, 4] : a.owner < 0 ? [4, 5] : [])
       g.stroke()
+      if (!hot && a.owner===0 && f.partner && !v.journey?.realms) {
+        g.setLineDash([5,5])
+        g.strokeStyle=playerColor(1).base
+        g.stroke()
+      }
     }
     g.setLineDash([])
     if (v.freeze) {
@@ -251,7 +264,7 @@ export class CampaignMap {
       g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y)
     }
     const explored = mapFog(g, f, this.me, this.w, this.h)
-    for (const p of v.buildings) {
+    for (const [index,p] of v.buildings.entries()) {
       if (visibility(f,this.me,p) !== 2) continue
       const wall = edgeOf(p)
       if (!wall || !solid(p)) continue
@@ -260,7 +273,8 @@ export class CampaignMap {
       g.strokeStyle = ink
       g.stroke()
       g.lineWidth = 3
-      g.strokeStyle = wall.gate ? gold : paint(p.owner)
+      g.strokeStyle = wall.gate && !f.partner ? gold : paint(p.owner, f.partner ? postSeat(v,index) : undefined)
+      if (wall.gate && f.partner) g.lineWidth = 4
       g.stroke()
     }
     return explored
@@ -276,12 +290,19 @@ export class CampaignMap {
       for (const dx of [-6, 3]) g.fillRect(x + dx - pad, y - 1 - pad, 3 + 2 * pad, 7 + 2 * pad)
     }
   }
-  // A forked pennant for home, a point for the opponent. Ownership is
-  // legible with the two army hues desaturated, including a red guest.
-  private flag({ x, y }: Vec, ours: boolean) {
+  // Match the pennants flying over the towns. The marker below still
+  // carries the captain's colour when a kingdom chooses its own arms.
+  private flag({ x, y }: Vec, ours: boolean, color: string, seat?: Side, shared = false, design?: FlagDesign) {
     const g = this.g
     g.save()
     g.translate(x + 7, y - 10)
+    if (seat !== undefined) {
+      g.fillStyle = ink
+      g.fillRect(-2,-15,3,20)
+      playerPennant(g,1,-14,seat,17,11,0,shared,design)
+      g.restore()
+      return
+    }
     g.beginPath()
     g.moveTo(0, 4)
     g.lineTo(0, -10)
@@ -294,7 +315,7 @@ export class CampaignMap {
     g.lineWidth = 2
     g.strokeStyle = ink
     g.stroke()
-    g.fillStyle = paint(ours ? this.me : foe(this.me))
+    g.fillStyle = color
     g.fill()
     g.restore()
   }
@@ -314,6 +335,10 @@ export class CampaignMap {
     }
     for (const m of v.creatures) {
       if (!m.hp || m.divinity || m.hardware || m.citadel || m.kind === 'guard' && !m.undead && !m.hybrid || visibility(f,this.me,m) !== 2) continue
+      if(f.partner && m.undead?.ally){
+        this.marker(m,playerColor(m.undead.captain??0).base,3,true)
+        continue
+      }
       if(m.hybrid){
         this.marker(m,'#ff6353',4,true)
         continue
@@ -326,7 +351,6 @@ export class CampaignMap {
     }
     const schools=v.journey?.diaspora
     if(schools?.discovered){
-      for(const w of schools.wagons)if(w.known)this.marker(w,w.guided?'#7affee':'#ffd772',5,true)
       for(const q of schools.houses){
         const p=v.frontier?.towns[q.town]
         if(p&&q.known)this.marker({x:p.x,y:p.y-83},kinColor[q.unit],5,true)
@@ -339,15 +363,17 @@ export class CampaignMap {
     }
     const harvest=v.journey?.harvest
     if(harvest?.discovered)for(const m of harvest.machines){
-      if(!m.hp||!m.ally&&visibility(f,this.me,m)!==2)continue
+      if(!m.hp||(!m.ally||harvest.partnerForge)&&visibility(f,this.me,m)!==2)continue
       const big=m.role==='mother'||m.role==='forge'||m.role==='yard'
       if(!big&&m.role!=='harvester'&&m.role!=='cage'&&!m.ally)continue
-      this.marker(m,m.ally?'#76dfff':m.role==='cage'?'#fff2af':m.origin==='fleet'?'#ef83f4':'#ff9757',big?8:4,true)
+      const allied=f.partner&&m.origin==='forge'?playerColor(harvest.partnerForge?partnerSeat(f):localSeat(f)).base:'#76dfff'
+      this.marker(m,m.ally?allied:m.role==='cage'?'#fff2af':m.origin==='fleet'?'#ef83f4':'#ff9757',big?8:4,true)
     }
     const city=v.journey?.walking
-    if(city?.discovered && city.hp && (city.ally || visibility(f,this.me,city)===2)){
+    if(city?.discovered && city.hp && (city.ally && !city.partnerOwned || visibility(f,this.me,city)===2)){
       const {x,y}=this.xy(city)
-      this.marker(city,city.ally?'#8cfff4':'#ff7959',9,true)
+      const allied=f.partner?playerColor(city.partnerOwned?partnerSeat(f):localSeat(f)).base:'#8cfff4'
+      this.marker(city,city.ally?allied:'#ff7959',9,true)
       for(const x0 of [-4,2]){
         g.fillStyle=ink
         g.fillRect(x+x0-1,y+3,5,5)
@@ -357,6 +383,8 @@ export class CampaignMap {
     }
     for(const t of v.journey?.afterlife?.bells??[])if(t.known){
       this.marker(t,t.state==='free'?'#ffe198':t.state==='bound'?'#76fff5':'#bd98ff',7,true)
+      if(f.partner && t.captain!==undefined && visibility(f,this.me,t)===2)
+        this.marker(t,playerColor(t.captain).base,4,true)
     }
     for (const p of v.event?.points ?? []) {
       const { x, y } = this.xy(p)
@@ -398,6 +426,11 @@ export class CampaignMap {
     }
     this.labels = []
     const explored = this.ground(f)
+    const mode = v.journey?.realms?.mode, shared = !!f.partner && !mode
+    const flags = [kingdomFlag(v.journey,0), kingdomFlag(v.journey,1)]
+    const pennants = !!f.partner || !!flags[0]
+    const accent = playerColor(partnerSeat(f)).base
+    const own = armyColor(f,s)
     const k = clamp(Math.round(w / 27), 22, 48)
     for (const i of SIDES) {
       const a = this.xy(CAMPS[i])
@@ -405,36 +438,34 @@ export class CampaignMap {
       if (seen) {
         g.save()
         if (seen === 1) g.globalAlpha = .62
-        g.drawImage(this.icon('capital', i, seen === 2 ? v.teams[i].era : 0), a.x - k * 0.7, a.y - k * 0.9, k * 1.4, k * 1.5)
+        const seat = !i && pennants && seen === 2 ? 0 : undefined
+        const design = seat === undefined ? undefined : flags[seat]
+        g.drawImage(this.icon('capital', i, seen === 2 ? v.teams[i].era : 0, seat, shared, design),
+          a.x - k * 0.7, a.y - k * 0.9, k * 1.4, k * 1.5)
         g.restore()
       }
-      for (const u of f.armies[i]) {
-        if (!u.hp || (i !== s && visibility(f,s,u) !== 2)) continue
-        const a = this.xy(u),
-          size = u.group && i === s ? 4 : 3
-        g.fillStyle = ink
-        g.fillRect(a.x - 2, a.y - 2, size + 1, size + 1)
-        g.fillStyle = paint(i)
-        g.fillRect(a.x - 1, a.y - 1, size - 1, size - 1)
-      }
+      armyPips(g,f,s,i,w,h)
     }
-    for (const b of v.buildings) {
+    for (const [index,b] of v.buildings.entries()) {
       if (b.vacant || b.kind === 'wall' || b.kind === 'gate' || visibility(f,s,b) !== 2) continue
       const a = this.xy(b),
         n = clamp(k * 0.5, 13, 29)
       if (!b.hp) this.marker(b, '#a69989', 3)
       else {
+        const seat = pennants ? postSeat(v,index) : undefined
+        const design = seat === undefined ? undefined : flags[seat]
         g.drawImage(
-          this.icon(b.progress < 1 ? 'scaffold' : b.kind, b.owner, v.teams[b.owner].era),
+          this.icon(b.progress < 1 ? 'scaffold' : b.kind, b.owner, v.teams[b.owner].era, seat, shared, design),
           a.x - n / 2,
           a.y - n * 0.74,
           n,
           n,
         )
-        this.marker(b, b.down > 0 ? '#ffdc6b' : paint(b.owner), b.kind === 'yard' ? 5 : 3, b.kind === 'yard')
+        this.marker(b, paint(b.owner,seat), b.kind === 'yard' ? 5 : 3, b.kind === 'yard')
+        if (b.down > 0) this.marker(b,'#ffdc6b',2)
       }
     }
-    for (const b of v.sites) {
+    for (const [site,b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
       if (!seen) continue
       const a = this.xy(b)
@@ -445,28 +476,41 @@ export class CampaignMap {
         g.drawImage(this.icon(b.name, banner ? b.owner : -1, banner ? 2 : 0), a.x - k / 2, a.y - k * .78, k, k * 1.1)
         g.restore()
         this.marker(b, banner ? paint(b.owner) : '#a1c1cf', 4, !banner)
-        if (banner) this.flag(a, false)
+        if (banner) this.flag(a, false, paint(b.owner))
         continue
       }
+      const seat = pennants ? siteSeat(v,site) : undefined
+      const design = seat === undefined ? undefined : flags[seat]
       g.drawImage(
         this.icon(
           b.name === 'wagon' && b.spent ? 'releasedWagon' : b.name,
           b.owner,
           b.owner === -1 ? 0 : v.teams[b.owner].era,
+          seat,
+          shared,
+          design,
         ),
         a.x - k / 2,
         a.y - k * 0.78,
         k,
         k * 1.1,
       )
-      this.marker(b, paint(b.owner), 4, b.owner < 0)
-      if (b.owner >= 0) this.flag(a, b.owner === s)
+      const color = paint(b.owner,seat)
+      const ours = b.owner === s && (!mode || seat === localSeat(f))
+      this.marker(b, color, 4, b.owner < 0)
+      if (b.owner >= 0) this.flag(a, ours, color, seat, shared && ours, design)
     }
     for (const l of v.loot) if (visibility(f,s,l) === 2) this.marker(l, '#ffc564', 3, true)
     fireMarks(g, f, s, w, h)
     wildMarks(g,f,s,w,h)
-    for (const town of v.frontier?.towns ?? [])
-      if (town.wild >= 0 && town.owner >= 0 && visibility(f,s,town)) this.flag(this.xy(town), town.owner === s)
+    if (!s) cartPins(g,f,w,h,'chart')
+    for (const town of v.frontier?.towns ?? []) {
+      if (town.wild < 0 || town.owner < 0 || visibility(f,s,town) !== 2) continue
+      const other = otherTown(town,v.journey)
+      const seat=pennants ? townSeat(town,v.journey) : undefined
+      const design = seat === undefined ? undefined : flags[seat]
+      this.flag(this.xy(town), town.owner === s && !other, chartTownColor(f,town), seat, shared && town.owner === s, design)
+    }
     this.dangers(f)
     const q = p.goal,
       boat = p.route === 'ferry',
@@ -475,14 +519,16 @@ export class CampaignMap {
     for (const [j, d] of team.squads.entries())
       if (d) {
         const c = this.xy(d.center)
+        const seat = squadSeat(f,j+1)
         if (d.scout) this.line([d.center, d], cyan, false)
-        this.marker(d.center, d.scout ? cyan : paint(s), 9)
-        g.fillStyle = ink
+        this.marker(d.center, seat!==undefined ? playerColor(seat).base : d.scout ? cyan : own, 9)
+        g.fillStyle = seat===0 ? '#fff' : ink
         g.fillText(String(j + 1), c.x, c.y)
       }
     if (!stale && p.units.length) {
-      if (p.order.scout || !p.order.plan) this.line([p.origin, q], p.order.scout ? cyan : gold)
-      else this.line(r.walk.points, gold, !boat)
+      const march = f.partner ? own : gold
+      if (p.order.scout || !p.order.plan) this.line([p.origin, q], p.order.scout ? cyan : march)
+      else this.line(r.walk.points, march, !boat)
       if (r.ferry && p.passage) {
         this.line(
           [...r.ferry.gather.points, PIERS[p.passage.pier], r.ferry.landing, ...r.ferry.onward.points],
@@ -490,34 +536,46 @@ export class CampaignMap {
           boat,
         )
       }
-      this.marker(p.origin, boat ? cyan : gold, 4)
+      this.marker(p.origin, boat ? cyan : march, 4)
     }
     for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
     if(!s)reinforcementMarks(g,f,w,h)
+    const death = f.heroes[s].lastDeath
+    if (death) {
+      const point = this.xy(death)
+      deathPin(g, point.x, point.y, this.xy(f.heroes[s]))
+      this.label(death, deathLabel(), deathColor, -32)
+    }
+    const partner = chartPartner(f)
+    if (partner) {
+      const point = this.xy(partner)
+      otherPin(g, f, point, this.xy(f.heroes[s]), 11)
+      this.label(partner, (partnerSeat(f)+1)+'P · '+(mode==='war'?say('Rival player','敌对玩家'):say('Partner', '队友')), accent, -32)
+    }
     for (const i of [foe(s), s]) {
       const b = f.heroes[i]
       if (!b.hp || (i !== s && visibility(f,s,b) !== 2)) continue
+      if (i === s && f.partner) {
+        const {x,y} = this.xy(b)
+        heroPin(g,x,y,own,9)
+        continue
+      }
       this.marker(b, paint(i), 8, true)
       this.marker(b, i === s ? '#ffffb5' : ink, 4, true)
     }
     const raid = raidMarks(g, f, s, w, h)
-    g.beginPath()
-    g.arc(a.x, a.y, Math.max(11, k * 0.44), 0, Math.PI * 2)
-    g.lineWidth = 6
-    g.strokeStyle = ink
-    g.stroke()
-    g.lineWidth = 3
-    g.strokeStyle = stale ? '#ff907c' : boat || p.order.scout ? cyan : gold
-    g.stroke()
+    const margin = Math.ceil(Math.max(11, k * 0.44)) + 3
+    const targetColor = stale ? '#ff907c' : boat || p.order.scout ? cyan : f.partner ? own : gold
+    targetCorners(g, a.x, a.y, margin, margin, targetColor)
     if (p.order.scout) {
       g.fillStyle = ink
-      g.fill()
+      g.fillRect(a.x-8, a.y-9, 16, 18)
       g.fillStyle = cyan
       g.fillText('?', a.x, a.y + 1)
     }
     const fire = chartFire(f, s, q)
     const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
-    const selected = chartTown(v, q.site, wild)
+    const selected = visibility(f,s,q) ? chartTown(v, q.site, wild) : undefined
     for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
       if(!visibility(f,s,p))continue
       const spot=this.xy(p)
@@ -536,11 +594,10 @@ export class CampaignMap {
       crownPin(g, pos)
       this.labels.push({x:pos.x-13,y:pos.y-(pos.y<30?12:29),w:26,h:41})
     }
-    this.label(q, label, seat && selected===seat ? gold : selected ? townColor(selected) : g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
-    if (seat && selected!==seat) this.label(seat, townName(seat), gold, 16)
+    this.label(q, label, selected ? chartTownColor(f,selected) : targetColor, Math.ceil(k * 0.5) + 2, true)
+    if (seat && selected!==seat) this.label(seat, townName(seat), chartTownColor(f,seat), 16)
     // A producer can be only one house away from a flag. Give the
-    // selection ring priority over the secondary location captions.
-    const margin = Math.max(11, k * 0.44) + 3
+    // selected position priority over the secondary location captions.
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
     if (raid) {
       const dy = Math.max(24, Math.round(k * .7) + 2)
@@ -553,19 +610,19 @@ export class CampaignMap {
       this.label(
         CAMPS[i],
         i === s ? say('Our camp', '我方主营') : say('Enemy camp', '敌方主营'),
-        paint(i),
+        !i && f.partner ? playerColor(0).base : armyColor(f,i),
         Math.round(k * 0.62),
       )
     }
     for (const town of v.frontier?.towns ?? [])
-      if (town !== selected && town !== seat && visibility(f,s,town)) this.label(town, townName(town), townColor(town), 16)
+      if (town !== selected && town !== seat && visibility(f,s,town)) this.label(town, townName(town), chartTownColor(f,town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
       if (!seen || q.site === i || chartTown(v, i, -1) || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue
       this.label(
         b,
-        w >= 830 ? fieldName(v, i) : t(b.name),
-        seen === 1 ? '#adc4d7' : disputed(b) ? gold : paint(b.owner),
+        w >= 830 ? fieldName(v, i) : b.name === 'wagon' ? siteName(v, i) : t(b.name),
+        seen === 1 ? '#adc4d7' : disputed(b) ? gold : otherSiteColor(v,i) ?? paint(b.owner),
         Math.round(k * 0.36),
       )
     }
@@ -578,9 +635,9 @@ export class CampaignMap {
     if (!f.basin?.frontier && w >= 640) for (const [i, beacon] of watchfires().entries())
       if (i !== fire && visibility(f,s,beacon))
         this.label(beacon, say('Watchfire', '烽火台'), lit(f,s,i) ? cyan : gold, 11)
-    for (const b of v.buildings)
-      if (b.kind === 'yard' && b.hp && q.post !== v.buildings.indexOf(b) && visibility(f,s,b) === 2 && !visibility(f,s,CAMPS[b.owner]))
-        this.label(b, t(b.kind), paint(b.owner), 12)
+    for (const [index,b] of v.buildings.entries())
+      if (b.kind === 'yard' && b.hp && q.post !== index && visibility(f,s,b) === 2 && !visibility(f,s,CAMPS[b.owner]))
+        this.label(b, t(b.kind), paint(b.owner,f.partner ? postSeat(v,index) : undefined), 12)
     return explored
   }
 }

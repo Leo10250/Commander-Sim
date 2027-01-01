@@ -8,8 +8,9 @@ import { BANK, CROSSINGS, crossingWidth, inWoods, stream } from './atlas'
 import { aroundAllies, contain, waypoint } from './map'
 import { ground } from './raids'
 import { contact } from './rampart'
+import { enemyKingdom, rivalBuilding } from './kingdomCombat'
 import { wildPlaces } from './wilderness'
-import { Button, CAMPS, FIELD, MID, clamp, dist2, facing, type Fighter, type Input, type Vec } from './model'
+import { Button, CAMPS, FIELD, MID, clamp, dist2, facing, type Fighter, type Input, type Side, type Vec } from './model'
 import { healHero, maxHealth } from './vitals'
 
 type Shelter = {
@@ -38,6 +39,7 @@ type Blow={kind:'stomp'|'throw'|'cast'|'club'|'fall'|'bolt'|'mend'|'sail'|'break
   victim?:number; breakKind?:'chain'|'arm'|'collapse'; passengers?:Culture; landing?:boolean}
 export type WalkingView=Vec & {
   hp:number; max:number; dir:number; moving:boolean; ally:boolean; aboard:boolean; discovered:boolean
+  partnerOwned?:boolean; partnerAboard?:boolean
   trail?:Vec; legs:[number,number]; arms:[number,number]; fall?:number; knee?:number; struck?:number
   culture:People; crew:Passenger[]; escorted:number; families?:Evacuation; refuges:Shelter[]; pilot?:number; rescued?:number
   captain?:string; squad?:number; roaming:boolean; saved?:number; cues:Blow[]
@@ -66,6 +68,10 @@ export class WalkingRealm {
     escorted:0,roaming:false,cues:[],wounds:0}
   private body!:Mob
   private chains:Mob[]=[]
+  private chainDamage:[number,number]=[0,0]
+  private liberator?:Side
+  private owner?:Side
+  get partnerOwned(){return this.owner!==undefined && this.owner!==this.b.game.seatId}
   private next=0
   private swing=0
   private barrage=0
@@ -139,11 +145,23 @@ export class WalkingRealm {
       !(m.id===this.b.frontier?.horde?.mountain && this.b.frontier.horde.drum===undefined)))
   }
 
-  damage(m:Mob,amount:number,from:Vec,interrupt:boolean){
+  damage(m:Mob,amount:number,from:Vec,interrupt:boolean,attacker?:Side){
     if(amount<=0)return 0
     const v=this.view
     v.struck=this.now
-    if(m!==this.body)return amount*(interrupt?2.5:1)
+    if(m!==this.body){
+      const hit=amount*(interrupt?2.5:1)
+      // Count actual damage to the two chains, capped at their remaining HP.
+      // A passing archer can't steal the rescue with one stray arrow. For
+      // equal contributions, attack order breaks the tie before mob cleanup.
+      const damage=Math.min(m.hp,Math.round(hit))
+      if(attacker!==undefined && damage>0){
+        this.chainDamage[attacker]+=damage
+        if(this.liberator===undefined || this.chainDamage[attacker]>=this.chainDamage[this.liberator])
+          this.liberator=attacker
+      }
+      return hit
+    }
     const i=from.x>m.x?1:0
     if(v.arms[i]>0){
       v.arms[i]=Math.max(0,v.arms[i]-Math.round(amount))
@@ -175,12 +193,15 @@ export class WalkingRealm {
     if(!this.body.hp){this.collapse();return}
     v.knee=this.now||1
     this.next=this.now+329
-    if(!v.legs[0]&&!v.legs[1])this.free()
+    // If other factions broke both chains, let either captain claim the helm.
+    if(!v.legs[0]&&!v.legs[1] && (!this.b.game.partner || this.liberator!==undefined))this.free()
   }
 
   private free(boarding=false){
     const v=this.view
     if(v.ally || !this.body.hp)return
+    const game=this.b.game
+    this.owner=boarding ? game.seatId : this.liberator??game.seatId
     v.ally=true
     v.discovered=true
     v.hp=this.body.hp
@@ -192,7 +213,7 @@ export class WalkingRealm {
     this.cancel()
     this.next=this.now
     this.cue('rise',v,v,0,90,146)
-    this.b.teams[0].horn=100
+    game.asCaptain(this.owner,()=>{this.b.teams[0].horn=100})
     this.quietUntil=this.now
     if(!boarding)this.announceHelm('freed')
   }
@@ -223,7 +244,7 @@ export class WalkingRealm {
       delete v.families
     }
     if(v.ally)for(const [i,p] of v.crew.entries())if(p.hp && this.b.journey!.join(ray(v,Math.PI+i*.3,88),p.kind)){
-      const soldier=this.b.units(0)[this.b.teams[0].muster!.entered-1]
+      const soldier=this.b.realms?.lastRecruit ?? this.b.units(0)[this.b.teams[0].muster!.entered-1]
       soldier.hp=p.hp
       p.hp=0
     }
@@ -239,6 +260,7 @@ export class WalkingRealm {
     h.invuln=Math.max(h.invuln,.64)
   }
   act(alt:boolean,expect?:CitadelOrder){
+    if(this.partnerOwned)return false
     const v=this.view,h=this.h
     const order=alt?v.roaming?'recall':'patrol':v.aboard?'leave':'board'
     if(expect && expect!==order)return false
@@ -309,7 +331,7 @@ export class WalkingRealm {
 
   control(h:Fighter,cmd:Input){
     const v=this.view
-    if(!v.aboard)return false
+    if(!v.aboard || h!==this.h || this.partnerOwned)return false
     if(!v.hp || !h.hp || h.back || h.slot!==-1 || this.b.journey!.dragon.mounted){
       v.aboard=false
       return false
@@ -349,6 +371,7 @@ export class WalkingRealm {
   // disable the city on its shoulders. An empty keep has no answer.
   horn(){
     const v=this.view, b=this.b, j=b.journey!
+    if(this.partnerOwned)return
     const hands=v.crew.filter(p=>p.hp>0)
     if(!v.aboard || !v.hp || !hands.length)return
     const n=hands.length,dir=this.h.dir
@@ -359,6 +382,7 @@ export class WalkingRealm {
       j.unliving.crown.assist(graves,n+2,-1)
     }else if(v.culture==='orchard'){
       b.game.army.nearby(v,318,u=>{
+        if(b.game.kingdoms && !this.owns(u))return
         u.hp=Math.min(TYPES[u.kind].hp,u.hp+28*n)
         j.grove.cover(u)
         this.cue('mend',v,u,0,35,24)
@@ -374,7 +398,7 @@ export class WalkingRealm {
     }else if(v.culture==='orc'){
       for(let i=0;i<3;i++)this.cast('stomp',ray(v,dir,i*142),12+i*16,151,51+11*n)
     }else if(v.culture==='raider'){
-      const soldiers=b.units(0).filter(u=>u.hp && !TYPES[u.kind].major && !j.sky.held(u) &&
+      const soldiers=b.units(0).filter(u=>u.hp && this.owns(u) && !TYPES[u.kind].major && !j.sky.held(u) &&
         !b.fight.locked(u) && dist2(u,v)<147**2)
       for(let i=0;i<n;i++){
         const u=ray(v,dir+(i-(n-1)*.5)*.38,178)
@@ -416,11 +440,14 @@ export class WalkingRealm {
       }else if('formation' in m)b.fight.hurt(m,Math.round(power*.58),v)
       else b.game.hitHero(m,v,Math.round(power*.72),18,'special')
     }
-    for(const h of b.game.heroes)if(all || !v.ally || h.side)hurt(h)
-    b.game.army.nearby(p,r,hurt,all || !v.ally?undefined:1)
+    const rival=v.ally && !all ? enemyKingdom(b,this.h) : undefined
+    for(const h of b.game.fighters)if(all || !v.ally || h.side || b.game.ownerOf(h)===rival)hurt(h)
+    b.game.army.nearby(p,r,u=>{
+      if(all || !v.ally || u.side || (u.captain??0)===rival)hurt(u)
+    })
     for(const m of b.creatures)hurt(m)
-    for(const s of b.buildings)if(s.hp && !s.vacant && (all||!v.ally||s.owner===1)&&dist2(p,contact(s,p))<(r+24)**2)
-      b.land.hit(s,power*3,v.ally&&!all?0:-1,v)
+    for(const s of b.buildings)if(s.hp && !s.vacant && (all||!v.ally||s.owner===1||rivalBuilding(b,s,rival))&&dist2(p,contact(s,p))<(r+24)**2)
+      b.land.hit(s,power*3,v.ally&&!all?0:-1,v,rival)
     if(flame)b.journey!.unliving.burn(p,r)
     // The wide fortified causeways hold. A direct hit cuts a timber span
     // until its carpenters have replaced the missing middle section.
@@ -477,7 +504,8 @@ export class WalkingRealm {
     if('id' in u)return !u.divinity&&!u.hardware&&(!u.undead||u.undead.role==='ghoul'||u.undead.role==='revenant')
       && ['zombie','guard','invader','raider','wolf'].includes(u.kind)
     if('formation' in u)return !TYPES[u.kind].major && !TYPES[u.kind].air && TYPES[u.kind].hp<200
-    return !u.invuln && u.act!=='dash' && !j.dragon.mounted
+    const riding=j.roost.view.mounted && u===b.game.captain(j.roost.owner)
+    return !u.invuln && u.act!=='dash' && !riding
   }
 
   private closest(r:number,grab=false){
@@ -488,8 +516,9 @@ export class WalkingRealm {
       const score=dist2(v,u)
       if(score<d){best=u;d=score}
     }
-    for(const h of b.game.heroes)if((v.ally?h.side===1:true) && !h.back)look(h)
-    b.game.army.nearby(v,r,look,v.ally?1:undefined)
+    const rival=v.ally?enemyKingdom(b,this.h):undefined
+    for(const h of b.game.fighters)if((!v.ally || h.side || b.game.ownerOf(h)===rival) && !h.back)look(h)
+    b.game.army.nearby(v,r,u=>{if(!v.ally || u.side || (u.captain??0)===rival)look(u)})
     for(const m of b.creatures)look(m)
     return best
   }
@@ -508,24 +537,27 @@ export class WalkingRealm {
   }
 
 
+  private owns(u:Infantry){return !this.b.game.partner || (u.captain??0)===this.owner}
+
   // A driver can let a detached company take the reins instead. Keep the
   // same dispatch until it is actually recalled, lost or superseded nearby.
   private company(){
     const b=this.b,v=this.view,s=b.teams[0].squads
     const c=b.journey!.legion.view?.captain
     const officer=c!==undefined && c>=0 ? b.units(0)[c] : undefined
+    const mine=(i:number)=>!b.game.partner || b.units(0).some(u=>u.hp && u.group===i+1 && this.owns(u))
     const q=s[this.activeSquad]
-    if(!q || !q.left || q.mission==='return')this.activeSquad=-1
+    if(!q || !q.left || q.mission==='return' || !mine(this.activeSquad))this.activeSquad=-1
     for(let i=0;i<s.length;i++){
       const d=s[i]
-      if(!d || d.mission==='return' || d.scout || d.ordered<=this.lastOrder)continue
+      if(!d || d.mission==='return' || d.scout || d.ordered<=this.lastOrder || !mine(i))continue
       if(dist2(v,d.center)>315**2 && dist2(v,this.h)>242**2)continue
       this.lastOrder=d.ordered
       this.activeSquad=i
     }
     const cell=s[this.activeSquad]
     v.squad=cell?this.activeSquad+1:undefined
-    v.captain=officer?.hp && officer.group===(v.squad??0) && dist2(v,officer)<380**2?b.journey!.legion.view!.name:undefined
+    v.captain=officer?.hp && this.owns(officer) && officer.group===(v.squad??0) && dist2(v,officer)<380**2?b.journey!.legion.view!.name:undefined
     return cell?.center??this.h
   }
 
@@ -535,8 +567,8 @@ export class WalkingRealm {
     const b=this.b,j=b.journey!
     const sworn=j.unliving.view.bells.find(q=>q.town===t.id && q.state==='bound')
     if(sworn)people='spirit'
-    else if(b.units(0).some(u=>u.hp && dist2(u,t)<236**2 && (u.kind==='tank'||u.kind==='gunner'||u.kind==='laser')))people='machine'
-    else if(j.dragon.stage==='grown' && j.dragon.ally && dist2(j.dragon.ally,t)<250**2)people='dragon'
+    else if(b.units(0).some(u=>u.hp && (!b.realms || this.owns(u)) && dist2(u,t)<236**2 && (u.kind==='tank'||u.kind==='gunner'||u.kind==='laser')))people='machine'
+    else if(j.dragon.stage==='grown' && !j.dragon.partnerOwned && j.dragon.ally && dist2(j.dragon.ally,t)<250**2)people='dragon'
     const gear:Record<People,Kind>={forge:'rifle',orchard:'healer',orc:'orcHunter',raider:'outrider',
       machine:'gunner',spirit:'graveKnight',dragon:'fireBow',stone:'archer'}
     if(this.repair>this.now)return
@@ -578,7 +610,7 @@ export class WalkingRealm {
         for(const i of [0,1])if(v.arms[i]>0)v.arms[i]=Math.min(armHP,v.arms[i]+16)
       }
       if(v.culture==='orchard'||v.crew.some(p=>p.hp && p.kind==='healer')){
-        const hurt=b.units(0).find(u=>u.hp && u.hp<TYPES[u.kind].hp && dist2(u,v)<222**2)
+        const hurt=b.units(0).find(u=>u.hp && (!b.realms || this.owns(u)) && u.hp<TYPES[u.kind].hp && dist2(u,v)<222**2)
         if(hurt){
           hurt.hp=Math.min(TYPES[hurt.kind].hp,hurt.hp+(v.culture==='orchard'?37:12))
           this.cue('mend',v,hurt,0,30,24,1)
@@ -665,14 +697,17 @@ export class WalkingRealm {
     }
   }
 
+  private homeTown(t:FrontierTown){
+    return this.b.realms ? this.b.realms.held(t) : t.owner===0
+  }
   private haven(t:FrontierTown){
-    return !t.danger && !t.orcs && t.owner!==1 && !this.b.journey!.unliving.occupied(t)
+    return !t.danger && !t.orcs && (t.owner===-1 || this.homeTown(t)) && !this.b.journey!.unliving.occupied(t)
   }
   // Only the households that actually reach the ramp travel with the
   // giant. Leave early and the rest still live in the besieged town.
   private embark(q:Evacuation){
     const v=this.view,t=this.towns[q.from]
-    if(!q.waiting || !t.population || t.owner!==0 || dist2(v,t)>181**2 || this.b.journey!.unliving.occupied(t)){
+    if(!q.waiting || !t.population || !this.homeTown(t) || dist2(v,t)>181**2 || this.b.journey!.unliving.occupied(t)){
       delete q.waiting
       return
     }
@@ -747,7 +782,7 @@ export class WalkingRealm {
       return dest
     }
     if(this.now<this.quietUntil)return
-    const village=this.towns.filter(t=>t.danger && t.owner===0 && t.population>0 &&
+    const village=this.towns.filter(t=>t.danger && this.homeTown(t) && t.population>0 &&
       !b.journey!.unliving.occupied(t) && (v.roaming || v.aboard && dist2(t,v)<148**2))
       .sort((a,c)=>dist2(a,v)-dist2(c,v))[0]
     if(village && dist2(village,v)<148**2)return this.village(village)
@@ -772,7 +807,7 @@ export class WalkingRealm {
     const route=this.refuge()
     v.trail=point(route??v)
     if(this.now%30===0){
-      const home=this.towns.find(t=>t.owner===0 && this.haven(t) && dist2(t,v)<183**2)
+      const home=this.towns.find(t=>this.homeTown(t) && this.haven(t) && dist2(t,v)<183**2)
       if(home)this.enlist(home)
     }
     if(v.aboard){
@@ -786,8 +821,25 @@ export class WalkingRealm {
   }
 
   advance(){
+    const v=this.view,game=this.b.game
+    if(!v.ally && v.fall===undefined){
+      if(!this.body.hp){this.collapse();return}
+      v.hp=this.body.hp
+      for(const [i,m] of this.chains.entries()){
+        if(!m.hp){
+          if(v.legs[i])this.death(m)
+        }else v.legs[i]=m.hp
+      }
+    }
+    // The city keeps its captain while on patrol, including delayed attacks
+    // and any surviving crew who enlist when the city falls.
+    if(game.partner && this.owner!==undefined)game.asCaptain(this.owner,()=>this.update())
+    else this.update()
+  }
+
+  private update(){
     this.aid()
-    const v=this.view,h=this.h
+    const v=this.view,h=this.b.game.nearestHero(0,v)
     for(let i=v.breaches.length-1;i>=0;i--){
       const gap=v.breaches[i]
       if(this.now>=(gap.until??gap.at+repairTicks))v.breaches.splice(i,1)
@@ -806,15 +858,6 @@ export class WalkingRealm {
     if(!v.discovered && h.hp && !h.back && dist2(h,v)<486**2){
       v.discovered=true;v.trail=point(v)
     }
-    if(!v.ally){
-      if(!this.body.hp){this.collapse();return}
-      v.hp=this.body.hp
-      for(const [i,m] of this.chains.entries()){
-        if(!m.hp){
-          if(v.legs[i])this.death(m)
-        }else v.legs[i]=m.hp
-      }
-    }
     this.resolve()
     if(!v.discovered)return
     const foe=this.closest(v.ally?381:323)
@@ -823,7 +866,7 @@ export class WalkingRealm {
       this.crew(foe)
     }else{
       v.moving=false
-      if(v.knee && this.now-v.knee>320)delete v.knee
+      if(v.knee && v.legs.some(Boolean) && this.now-v.knee>320)delete v.knee
       if(!v.knee){
         if(foe && dist2(this.home,foe)<412**2){
           const d=dist2(v,foe)

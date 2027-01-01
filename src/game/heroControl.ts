@@ -1,6 +1,7 @@
 import type { TeamView } from './content'
 import { Button, CHARGE_TIME, DASH, HERO_HP, MID, MOVES, STAMINA, STEP, facing, isStrike, isWinding, movementFactor, sign,
   type Action, type Fighter, type Input, type Side, type Vec } from './model'
+import { dashCost } from './talents'
 import { SKILLS, canEcho, cooldown, recovery } from './skillRules'
 import { bodyAction, steerTank } from './weapons'
 
@@ -178,7 +179,7 @@ export function controlActions(h:Fighter, m:Memory, cmd:Input, controls:Controls
     if (m.defense === Button.dash && (!h.dash || h.echoUntil !== undefined)) {
       m.defense = 0
       const echo = h.echoUntil !== undefined
-      if (echo || controls.spend(STAMINA.dash)) {
+      if (echo || controls.spend(dashCost(h))) {
         const rank = h.back ? 0 : team?.mastery ?? 0
         h.echoUntil = !echo && !h.back && team && canEcho(team) ? tick + SKILLS.echoTicks : undefined
         if(h.kind!=='tank')h.dir = m.dashHeading
@@ -187,7 +188,7 @@ export function controlActions(h:Fighter, m:Memory, cmd:Input, controls:Controls
         h.invuln = Math.max(h.invuln, SKILLS.evade)
         change(h, 'dash')
         // Trail tiers follow the dash technique. Endurance adds stamina alone.
-        controls.dash(team?.adventurer && rank >= 2 ? rank-1 : rank)
+        controls.dash(team?.adventurer && rank >= 2 ? Math.min(3,rank-1) : rank)
       }
     } else if (m.attack & Button.bash && !h.bash) {
       m.attack = 0
@@ -203,11 +204,11 @@ export function controlActions(h:Fighter, m:Memory, cmd:Input, controls:Controls
     } else if (h.act === 'idle' && (m.attack & Button.attack || held & Button.attack || m.turnTo!==undefined)) {
       if (!body || (!h.reload && !h.turning && m.retry<=tick)) {
         m.attack = 0
+        m.automatic=false
         if(body){
           if(h.kind!=='tank')h.dir=m.attackAim?.aim??angle
           m.turnTo=undefined
           m.aimed=cmd.ground??m.attackAim?.ground
-          m.automatic=false
           h.guide=body(m.aimed)
         }
         m.attackAim=undefined
@@ -224,6 +225,7 @@ export function controlActions(h:Fighter, m:Memory, cmd:Input, controls:Controls
       } else {
         const target = controls.autoAim(angle, cmd.aim === null)
         if (target !== null) {
+          m.automatic=true
           if (cmd.aim === null) h.dir = target
           light(h,m)
         }

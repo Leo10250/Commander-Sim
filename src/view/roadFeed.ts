@@ -2,7 +2,7 @@ import type { RoadRecord } from '../game/roadRecord'
 import type { InvasionReport } from '../game/rivalCampaign'
 import type { ArmySupport } from '../game/bannerRules'
 
-const routine=(e:RoadRecord)=>e.kind==='contract'||e.kind==='volunteer'||e.kind==='build'||e.kind==='horn'||
+const routine=(e:RoadRecord)=>e.kind==='forage'||e.kind==='contract'||e.kind==='volunteer'||e.kind==='build'||e.kind==='horn'||
   e.kind==='muster'&&(e.state==='trained'||e.state==='arrived')||
   e.kind==='territory'&&!e.home ||
   e.kind==='levy'||(e.kind==='hire'&&e.auto)||(e.kind==='shipment'&&e.state==='delivered'&&!e.role)||
@@ -31,6 +31,12 @@ export class Spotlight {
 export const isLevy=(e:RoadRecord):e is Extract<RoadRecord,{kind:'levy'|'hire'}> =>
   e.kind==='levy'||(e.kind==='hire'&&!!e.auto)
 
+// Older saves include route notices in both the diary and the HUD queue.
+// Keep training switches, resident apprenticeships and trade deliveries.
+function currentNotice(e:{kind:string;step?:string;hireIssue?:string}){
+  return e.kind!=='teacher'&&(e.kind!=='lesson'||e.step==='switched')&&e.hireIssue!=='teacher'
+}
+
 // A worker frame is a sliding window, not the history. Keep notices for the
 // whole adventure, including when a menu, a warning or a later event intervenes.
 export class RoadFeed {
@@ -41,9 +47,19 @@ export class RoadFeed {
   private remaining=0
   private last=0
   private interrupted=false
-  private teachers=new Set<number>()
   private trips=new Set<string>()
   routine?:RoadRecord
+  restore(snapshot:object){
+    const {teachers:_,entries=[],...state}=snapshot as {teachers?:unknown;entries?:RoadRecord[]}
+    Object.assign(this,state,{entries:entries.filter(currentNotice)})
+    const active=this.pending[0]
+    this.pending=this.pending.filter(currentNotice)
+    if(active!==this.pending[0]){
+      this.remaining=0
+      this.interrupted=true
+    }
+    if(this.routine&&!currentNotice(this.routine))this.routine=undefined
+  }
   // Preserve individual destinations in history while grouping nearby
   // enlistments from one town into a single line in the field.
   get levies(){
@@ -54,7 +70,6 @@ export class RoadFeed {
   update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport,support?:ArmySupport) {
     if(this.round!==round || tick<this.tick) {
       this.entries.length=0
-      this.teachers.clear()
       this.trips.clear()
       this.pending=[]
       this.remaining=this.last=0
@@ -74,6 +89,64 @@ export class RoadFeed {
       if(event.id<=this.last)continue
       this.last=event.id
       this.entries.push(event)
+      // Direct refusals use the live status toast, including during a siege.
+      // Preserve their journal entries without interrupting story notices.
+      if(event.kind==='changed'&&event.issue)continue
+      // A demand for compensation has a deadline. Keep the journal complete
+      // but never ask for payment again after a settlement or declaration.
+      if(event.kind==='reprisal'||event.kind==='robbery'){
+        this.pending=this.pending.filter(e=>!((e.kind==='reprisal'||e.kind==='robbery')&&
+          e.name===event.name&&e.town===event.town&&(e.kind==='robbery'||event.kind==='reprisal')))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='request'&&event.state!=='accepted'){
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>e.kind!=='request'||e.person!==event.person)
+        if(active!==this.pending[0])this.remaining=0
+        if(event.state==='paid')continue
+      }
+      if(event.kind==='lesson'){
+        this.pending=this.pending.filter(e=>!(e.kind==='lesson'&&e.town===event.town))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='specialist'||event.kind==='hire'&&!event.auto||event.kind==='changed'&&event.hireIssue){
+        // Keep the receipt next to the action, even during a burst of town news.
+        this.pending=this.pending.filter(e=>!(e.kind==='changed'&&e.hireIssue))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='convoy'){
+        if(event.state==='released'||event.state==='guard'||event.state==='ride')this.routine=event
+        else{
+          this.pending=this.pending.filter(e=>e.kind!=='convoy'||e.town!==event.town||e.cargo!==event.cargo)
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      // A first defense can earn a flag award and resolve a raid in one
+      // update. Keep both in history and show only the more specific result.
+      if(event.kind==='defenseReward'){
+        if(invasion?.town===event.town||records.some(e=>'town' in e&&e.town===event.town&&
+          Math.abs(e.at-event.at)<360&&(e.kind==='defense'||e.kind==='front'&&e.state==='held')))continue
+      }
+      if(event.kind==='defense'||event.kind==='front'&&event.state==='held'){
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>!((e.kind==='defenseReward'||event.kind==='defense'&&
+          (e.kind==='defense'||e.kind==='pledge'))&&e.town===event.town))
+        if(active!==this.pending[0])this.remaining=0
+        if(this.routine?.kind==='build'&&this.routine.town===event.town)this.routine=undefined
+      }
+      // Settled transactions have an itemized ticker. Keep the full receipt
+      // in history, and reserve this channel for prompts and story details.
+      if(event.kind==='gear'&&event.offered||event.kind==='forage'&&!event.full||event.kind==='market'||event.kind==='caravanTrade'||
+          event.kind==='supplyCrew'&&(event.phase==='delivered'||event.phase==='loaded'&&event.paid>0)||
+          event.kind==='farm'&&['pick','raise','feed','eggs','sell','meal'].includes(event.task))continue
       if(event.kind==='mountainRoad'){
         // A long visit can cover several legs. Keep every leg in history
         // and skip stale departure notices when the rider comes home.
@@ -143,7 +216,7 @@ export class RoadFeed {
       if(event.kind==='territory'&&event.flag!=='ours'||event.kind==='moon'&&event.state==='fallen'){
         // Don't announce the benefits of a town after it fell during an alert.
         const active=this.pending[0]
-        this.pending=this.pending.filter(e=>e.kind!=='settlement'||e.town!==event.town)
+        this.pending=this.pending.filter(e=>!(e.kind==='settlement'||e.kind==='defenseReward'||e.kind==='pledge')||e.town!==event.town)
         if(active!==this.pending[0])this.remaining=0
         if(this.routine?.kind==='settlement'&&this.routine.town===event.town)this.routine=undefined
       }
@@ -223,30 +296,34 @@ export class RoadFeed {
         const active=this.pending[0]
         this.pending=this.pending.filter(e=>{
           if(event.kind==='envoy')return e.kind!=='envoy'||e.state==='recalled'
-          if(event.kind==='founded')return !(e.kind==='envoy'||e.kind==='deed'||e.kind==='pledge'||e.kind==='lesson'&&e.step==='offered')
+          if(event.kind==='founded')return !(e.kind==='envoy'||e.kind==='deed'||e.kind==='pledge')
           if(e.kind==='founded'&&active===e&&this.remaining>0&&event.at-e.at>=150)return false
           return e.kind!==event.kind
         })
         if(this.routine?.kind==='envoy')this.routine=undefined
         if(this.pending[0]!==active)this.remaining=0
       }
-      if(event.kind==='teacher' && event.wagon!==undefined)this.teachers.add(event.wagon)
-      // Keep every step in history. The field only needs the current
-      // order when a wagon is sent on immediately after agreeing to guide.
-      if((event.kind==='teacher'||event.kind==='lesson') && event.wagon!==undefined){
-        const active=this.pending[0]
-        this.pending=this.pending.filter(e=>!((e.kind==='teacher'||e.kind==='lesson'&&
-          ['offered','ambushed','held','diverted'].includes(e.step)) && e.wagon===event.wagon))
-        if(this.pending[0]!==active)this.remaining=0
+      if(event.kind==='defense'||event.kind==='defenseReward'||event.kind==='pledge'){
+        // Resolve the flag as soon as the danger banner clears. Preserve
+        // other receipts, especially an oath just sworn by the co-ruler.
+        if(this.pending[0]?.kind==='founded')this.pending.splice(1,0,event)
+        else {
+          this.pending.unshift(event)
+          this.remaining=0
+        }
       }
-      const ambient=event.kind==='lesson'&&event.step!=='offered'&&
-        (event.wagon===undefined||!this.teachers.has(event.wagon))
-      if(event.kind==='promotion' && event.deeds){
+      else if(event.kind==='firstRite'){
+        // Explain the unlock before its first use even if both occur in one frame.
+        const index=this.pending.findIndex(e=>e.kind==='crown')
+        this.pending.splice(index+1,0,event)
+        if(index<0)this.remaining=0
+      }
+      else if(event.kind==='crown'||event.kind==='promotion' && event.deeds){
         // Give an earned ability its own readable window, even during a burst of loot.
         this.pending.unshift(event)
         this.remaining=0
       }
-      else if(routine(event)||ambient)this.routine=event
+      else if(routine(event))this.routine=event
       else if(this.pending[0]?.kind==='founded'&&(event.kind==='pursuit'||event.kind==='recovery')){
         // A reflexive horn press shouldn't cover the first recruit.
         this.pending.splice(1,0,event)

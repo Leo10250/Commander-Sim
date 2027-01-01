@@ -1,0 +1,60 @@
+import type { Basin } from './basin'
+import { CAMPS, dist2 } from './model'
+
+// Defeating the royal army ends its war, not the simulation. Its settlements
+// become independent, so two rulers can't accidentally inherit the same town.
+// Unrelated monsters, escorts, ruins and player-to-player diplomacy stay live.
+export function settleVictory(b:Basin){
+  const j=b.journey!, g=b.game
+  if(j.peaceAt!==undefined)return
+  j.peaceAt=g.tick
+  const army=b.teams[1], red=g.heroes[1]
+  Object.assign(red,{hp:0,back:0,slot:-1,act:'dead',moving:false,stamina:0})
+  delete red.kind
+  delete red.reload
+  delete red.turning
+  delete red.wind
+  delete red.stun
+  delete red.failure
+  delete red.guide
+  army.squads.fill(null)
+  army.available=false
+  army.ground=0
+  g.army.reserves[1]=0
+  g.exposed[1]=false
+  b.land.surrender()
+  for(const u of b.units(1)){
+    u.hp=0
+    u.group=0
+    u.guard=false
+  }
+  for(let i=b.zones.length-1;i>=0;i--)if(b.zones[i].owner===1)b.zones.splice(i,1)
+  for(const flag of b.sites){
+    if(flag.owner===1)flag.owner=-1
+    if(flag.raising===1){flag.raising=-1;flag.progress=0}
+    flag.contested=false
+    if(flag.inside)flag.inside[1]=0
+  }
+  for(const place of b.wilderness){
+    if(place.owner===1)place.owner=-1
+    if(place.claim===1){place.claim=-1;place.progress=0}
+  }
+  let freed=0
+  for(const t of b.frontier!.towns)if(t.owner===1){
+    t.owner=-1
+    t.changed=g.tick
+    freed++
+  }
+  if(j.conquest){
+    delete j.conquest.invasion
+    delete j.conquest.search
+  }
+  const announce=()=>{
+    const h=g.heroes[0]
+    if(h.order==='charge')g.commandArmy(h,'follow')
+    for(const q of b.teams[0].squads)if(q?.mission==='attack'&&dist2(q,CAMPS[1])<160**2)q.mission='return'
+    j.report({kind:'victory',freed})
+  }
+  announce()
+  if(b.realms)g.withPartner(announce)
+}

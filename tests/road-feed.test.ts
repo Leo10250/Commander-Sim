@@ -197,15 +197,31 @@ test('Routine entries never overwrite a pending reward. A new game starts empty.
   assert.equal(feed.routine,undefined)
 })
 
-test('A teacher sent ahead replaces her following notice, while the diary keeps both orders',()=>{
+test('Changing the same town twice replaces its pending notice, preserving both choices in the diary',()=>{
   const feed=new RoadFeed()
-  const guide:RoadRecord={id:1,at:100,kind:'teacher',town:2,craft:'dragon',name:'Suri',wagon:3,guiding:true}
-  const ambient:RoadRecord={id:2,at:120,kind:'lesson',town:1,role:'mercy',craft:'spirit',step:'ready'}
-  const sent:RoadRecord={...guide,id:3,at:135,guiding:false}
-  assert.equal(feed.update(1,100,[guide],false),guide)
-  assert.equal(feed.update(1,140,[guide,ambient,sent],false),sent)
-  assert.equal(feed.routine,ambient)
-  assert.deepEqual(feed.entries,[guide,ambient,sent])
+  const first:RoadRecord={id:1,at:100,kind:'lesson',step:'switched',town:2,role:'ironwolf',previous:'blink',craft:'wolf'}
+  const other:RoadRecord={...first,id:2,at:120,town:1}
+  const last:RoadRecord={...first,id:3,at:135,role:'ironwing',previous:'ironwolf',craft:'dragon'}
+  assert.equal(feed.update(1,100,[first],false),first)
+  assert.equal(feed.update(1,140,[first,other,last],false),last)
+  assert.equal(feed.update(1,380,[],false),other)
+  assert.equal(feed.update(1,620,[],false),undefined)
+  assert.deepEqual(feed.entries,[first,other,last])
+})
+
+test('Restoring an old feed drops obsolete routes without losing escorts or apprenticeships',()=>{
+  const feed=new RoadFeed(),lesson=pupil(3,'lesson')
+  const teacher={id:4,at:200,kind:'teacher',town:2,wagon:3}
+  const old={id:5,at:220,kind:'lesson',step:'ready',town:2}
+  const changed={id:6,at:240,kind:'changed',hireIssue:'teacher'}
+  const switched:RoadRecord={id:7,at:260,kind:'lesson',step:'switched',town:2,role:'ironwolf',previous:'blink',craft:'wolf'}
+  feed.restore({round:1,tick:280,remaining:50,last:7,teachers:new Set([3]),routine:old,
+    entries:[payment,lesson,teacher,old,changed,switched],pending:[teacher,payment,old,changed,switched]})
+  assert.deepEqual(feed.entries,[payment,lesson,switched])
+  assert.equal(feed.routine,undefined)
+  assert.ok(!('teachers' in feed))
+  assert.equal(feed.update(1,290,[],false),payment)
+  assert.equal(feed.update(1,651,[],false),switched)
 })
 
 test('After founding, recent levies group by training town and retain each destination',()=>{

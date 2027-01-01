@@ -1,9 +1,13 @@
 import { BANK } from './atlas'
 import type { Basin } from './basin'
 import type { Mob, Owner } from './content'
+import type { Ware } from './estateRules'
 import type { Culture, FrontierTown, FrontierWagon } from './frontier'
+import { advanceRaids } from './highway'
+import type { Dispute, RaidView } from './highwayRules'
 import { advanceWagon, placeWagon, roadLength, trunk } from './kingsRoad'
-import { MID, dist2, facing, type Vec } from './model'
+import { MID, dist2, facing, type Side, type Vec } from './model'
+import { advanceDisputes } from './reprisals'
 import type { Find } from './treasures'
 import type { Good } from './wealth'
 import { raiderCamp, withdraw, type Raider } from './raiders'
@@ -12,19 +16,25 @@ export type Merchant = FrontierWagon & {
   id:number; name:string; tier:0|1|2|3; purse:number; sales:number; guards:number[]
   good?:Good; wait:number; contract?:number; robbed?:number; thief?:number; underFire?:number
   hiring?:boolean
+  voyage?:number; origin?:number; domestic?:boolean; challenged?:boolean
+  // One spare parcel per material. Its value is the actual source town.
+  spares?:Partial<Record<Ware,number>>
+  traded?:{bought?:true;sold?:true}
   ambushed?:boolean; unguarded?:boolean
   quote?:{price:number; gift?:Find; deed?:boolean}
   shot?:Vec & {at:number}; grab?:{id:number;at:number}; known?:boolean
 }
 export type Harbor = Vec & {
   rank:1|2|3|4; owner:Owner; voyages:number; quarters:Culture[]; built:number; tribute:number
-  claimed?:number; gift?:boolean; shot?:Vec & {at:number}; known?:boolean; toll?:number
+  claimed?:number; gift?:boolean; shot?:Vec & {at:number}; known?:boolean; toll?:number; captain?:Side
 }
 export type PrincesView={
   merchants:Merchant[]; markets:Harbor[]; city?:Harbor
+  raids?:RaidView[]; disputes?:Dispute[]
   news?:Vec & {at:number;kind:'pledge'|'gift'|'charter'|'loss'|'paid'|'rescued'|'fled'|'blocked'|'turned';name?:string;find?:Find}
 }
 type Journey = {
+  signer?: Side
   sortie?:number
   paid:number; accompanied:number; origin:number; crossed?:number; avoid?:number; dangerUntil:number
   robbers:Raider[]; thief?:{body:Mob;good:Good;from:number}
@@ -35,8 +45,26 @@ const by=(p:Vec)=>(a:Vec,b:Vec)=>dist2(p,a)-dist2(p,b)
 const houses=['Darya','Kestrel','Miko','Jin','Laleh']
 const keepsakes:Find[]=['fox','wasp','moth','drumling','wisp']
 export const harborName=['','Jetty','Lantern Wharf','Gold Meridian','City of Ten Thousand Flags']
+// A refused load may cross several towns before a sale. Protect the original
+// supplier as well as the last port and never intercept a commissioned load.
+export function foreignWagon(w:Merchant,towns:readonly FrontierTown[]){
+  const source=towns[w.origin??w.from],from=towns[w.from]
+  return !!source && !!from && !w.domestic && w.bannerSeat===undefined && from.owner!==0 && source.owner!==0
+}
+export function tradingWagon(v:PrincesView,w:Merchant,relicMerchant?:number){
+  return w.from!==w.to && w.kind==='trade' && w.load===1 && !!w.good && w.good!=='quiver' &&
+    !w.wait && !w.stopped && !w.returning && !w.hiring && !w.challenged &&
+    !w.requested && w.requestedBy===undefined && !w.convoy && !w.escort && !w.blue && !w.manifest &&
+    !w.grab && w.thief===undefined && w.underFire===undefined && w.id!==relicMerchant &&
+    v.merchants[w.id]?.id===w.id && !v.raids?.some(r=>r.merchant===w.id)
+}
+export function raidWagon(v:PrincesView,w:Merchant,towns:readonly FrontierTown[],relicMerchant?:number){
+  return !w.traded && w.contract===undefined && !!towns[w.to] && foreignWagon(w,towns) && tradingWagon(v,w,relicMerchant)
+}
+export const raidCoins=(w:Merchant)=>4+2*w.tier+Math.min(8,w.purse)
+export const raidGift=(w:Merchant)=>w.guards.some(hp=>hp>0)?w.quote?.gift:undefined
 export function patron(v:PrincesView,h:Vec){
-  return v.merchants.filter(w=>w.good && !w.wait && dist2(h,w)<156**2)
+  return v.merchants.filter(w=>w.good && !w.wait && !w.challenged && dist2(h,w)<156**2)
     .sort((a,b)=>Number(!!b.hiring)-Number(!!a.hiring)||by(h)(a,b))[0]
 }
 export function port(v:PrincesView,h:Vec){
@@ -79,6 +107,37 @@ export class Princes {
     return this.b.frontier!.roads.filter(pair=>pair.includes(here.id))
       .map(([a,b])=>this.towns[a===here.id?b:a])
   }
+  // Old saves store the original supplier only on the private itinerary.
+  origin(w:Merchant){return w.origin??this.trips[w.id].origin}
+  private loadSpare(w:Merchant,from:number,to:number,good?:Good){
+    if(!this.b.journey!.opening||!good||good==='quiver'||w.spares?.[good]!==undefined)return
+    const n=this.bourse,store=n.view.stores[from]
+    // Keep one unit locally. For the town's specialty, leave a regular export
+    // (including the Frosthaven return trip) after empty carts here load up.
+    const keep=good===store.specialty?2+this.view.merchants.filter(m=>
+      m!==w&&m.to===from&&m.wait&&!m.load).length:1
+    if((store.stock[good]??0)<=keep)return
+    const supplier=this.b.realms?.owner(this.towns[from])??0
+    if(this.b.game.asCaptain(supplier,()=>n.take(from,to,good))){
+      w.spares??={}
+      w.spares[good]=from
+    }
+  }
+  private leaveHiring(w:Merchant){
+    delete w.hiring
+    w.stopped=false
+    w.wait=0
+    if(this.open(this.towns[w.from]))this.loadSpare(w,w.from,w.to,w.good)
+  }
+  private dispatch(w:Merchant,t:Journey){
+    w.voyage=(w.voyage??0)+1
+    w.origin=t.origin
+    const supplier=this.towns[t.origin]
+    if(supplier.owner===0){
+      w.domestic=true
+      w.bannerSeat??=this.b.realms?.owner(supplier)??0
+    }
+  }
   // Miko reserves a single ordinary load in Ashwick. If the player rides
   // straight to Redwake, she takes the same road on her own.
   private recruiting(w:Merchant) {
@@ -93,14 +152,13 @@ export class Princes {
       w.good=cargo
       w.load=1
       w.stopped=true
+      this.dispatch(w,this.trips[w.id])
       placeWagon(w,0)
     }
     if(r?.phase==='company')w.wait=0
     if(!r || r.phase==='missed' || this.b.journey!.seat>=0 ||
-        (r.joined!==undefined && (this.tick-r.joined>1800 || dist2(this.hero,w)>425**2))) {
-      delete w.hiring
-      w.stopped=false
-      w.wait=0
+        (r.joined!==undefined && (this.tick-r.joined>1800 || dist2(this.b.game.nearestHero(0,w),w)>425**2))) {
+      this.leaveHiring(w)
       return false
     }
     return true
@@ -135,8 +193,15 @@ export class Princes {
     }
     const dest=choices.sort((a,b)=>score(b)-score(a))[0]
     if(!w.good&&this.open(here)){
+      // Rerouting a rejected load keeps the original stock and both players'
+      // purchases. Only a new consignment reopens the till.
+      delete w.traded
       w.good=this.bourse.take(here.id,dest.id)
+      this.loadSpare(w,here.id,dest.id,w.good)
       t.origin=here.id
+      delete w.challenged
+      delete w.domestic
+      delete w.bannerSeat
     }
     w.from=here.id
     w.to=dest.id
@@ -145,10 +210,12 @@ export class Princes {
     w.wait=0
     t.accompanied=0
     t.crossed=undefined
+    this.dispatch(w,t)
     placeWagon(w,0)
   }
   private fail(w:Merchant,reason:'blocked'|'lost'|'distance'|'fallen'){
-    if(w.contract!==undefined)this.b.journey!.report({kind:'failed',name:w.name,town:w.to,reason})
+    if(w.contract!==undefined)this.b.game.asCaptain(this.trips[w.id].signer??0,()=>
+      this.b.journey!.report({kind:'failed',name:w.name,town:w.to,reason}))
   }
   private price(id:number,good:Good){
     return 3+this.bourse.want(id,good)+(this.bourse.crown.view.charter===id?2:0)
@@ -158,6 +225,9 @@ export class Princes {
   }
   private payEscort(w:Merchant,t:Journey,price:number,closed=false){
     if(w.contract===undefined)return
+    this.b.game.asCaptain(t.signer??0,()=>this.settleContract(w,t,price,closed))
+  }
+  private settleContract(w:Merchant,t:Journey,price:number,closed:boolean){
     if(t.accompanied>=96&&this.protected(w)){
       const gift=t.paid===0?keepsakes[w.id]:undefined
       const j=this.b.journey!, before=this.b.teams[0].renown
@@ -221,7 +291,12 @@ export class Princes {
     w.load=0
   }
   private protected(w:Merchant){
-    return !!(this.hero.hp&&!this.hero.back&&dist2(this.hero,w)<336**2||this.b.game.army.closest(0,w,226))
+    const signer=this.trips[w.id].signer??0,game=this.b.game,escort=game.captain(signer)
+    if(escort.hp&&!escort.back&&dist2(escort,w)<336**2)return true
+    if(!game.partner)return !!game.army.closest(0,w,226)
+    let guarded=false
+    game.army.nearby(w,226,u=>{if(u.captain===signer)guarded=true},0)
+    return guarded
   }
 
   // The camp has to spend a real defender. Away from this road the same
@@ -337,6 +412,7 @@ export class Princes {
     })
     // Knockback breaks the thief's grip, but the cart is still in danger.
     // Keep the warning steady until the attackers fall or leave the road.
+    if(!t.robbers.length)delete w.underFire
     if(w.contract!==undefined && t.robbers.some(({body,refuge})=>
       body.hp && refuge===undefined && dist2(body,w)<240**2))w.ambushed=true
     else delete w.ambushed
@@ -369,12 +445,14 @@ export class Princes {
     }
     if(q.owner!==-1){
       const tax=2+q.rank
-      this.b.teams[q.owner].points+=tax
       q.tribute+=tax
       if(q.owner===0){
-        this.bourse.crown.view.coins++
+        this.b.game.asCaptain(q.captain??0,()=>{
+          this.b.teams[0].points+=tax
+          this.bourse.crown.view.coins++
+        })
         q.toll=this.tick
-      }
+      }else this.b.teams[1].points+=tax
     }
     if(!this.view.city||this.view.city.voyages<q.voyages)this.view.city=q
   }
@@ -385,10 +463,11 @@ export class Princes {
       if(b.survey[0].live(q))q.known=true
       if(q.rank<2)continue
       const invader=b.game.army.closest(1,q,139)
-      if(invader&&!b.game.army.closest(0,q,190)&&dist2(this.hero,q)>202**2&&q.owner!==1){
+      if(invader&&!b.game.army.closest(0,q,190)&&dist2(b.game.nearestHero(0,q),q)>202**2&&q.owner!==1){
         q.claimed??=this.tick
         if(this.tick-q.claimed>=200){
           q.owner=1
+          delete q.captain
           q.claimed=this.tick
         }
       }else if(q.owner!==1)delete q.claimed
@@ -410,11 +489,13 @@ export class Princes {
       }
     }
   }
-  act():boolean{
+  act(intent?:string):boolean{
     const b=this.b,h=this.hero
     if(!h.hp||h.back||h.slot!==-1)return false
     const p=port(this.view,h)
-    if(p&&p.rank>=3&&!p.gift&&p.owner!==1){
+    if(p&&p.rank>=3&&!p.gift&&p.owner!==1&&(b.teams[0].horn<100||!b.journey!.hoard.found.includes('tide'))&&
+        (p.captain===undefined||p.captain===b.game.seatId)){
+      if(intent!==undefined&&intent!=='barter:gift:'+this.view.markets.indexOf(p))return false
       p.gift=true
       const gift:Find='tide'
       this.news('gift',p,undefined,b.journey!.treasures.award(gift,p)?gift:undefined)
@@ -423,26 +504,28 @@ export class Princes {
       return true
     }
     if(p&&p.rank>=2&&b.journey!.founded&&p.owner!==0&&!b.game.army.closest(1,p,190)){
+      if(intent!==undefined&&intent!=='barter:port:'+this.view.markets.indexOf(p))return false
       p.owner=0
+      if(b.realms)p.captain=b.game.seatId
       p.claimed=this.tick
       b.game.signal(p,'pledge')
       this.news('charter',p)
       return true
     }
     const w=patron(this.view,h)
-    return !!w && this.sign(w.id,w.to,w.good)
+    return !!w && (intent===undefined||intent==='barter:escort:'+w.id) && this.sign(w.id,w.to,w.good)
   }
   sign(id:number,town:number,cargo?:Good){
     const b=this.b,h=this.hero,j=b.journey!,w=this.view.merchants[id]
     if(!h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking.aboard||j.harvest.flight!==undefined||
-      !w||w.wait||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
+      !w||w.wait||w.challenged||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
       this.view.merchants.some(m=>m.contract!==undefined))return false
     w.contract=this.tick
+    this.trips[w.id].signer=b.game.seatId
     delete w.unguarded
     j.report({kind:'contract',name:w.name,town:w.to,cargo:w.good})
     if(w.hiring) {
-      delete w.hiring
-      w.stopped=false
+      this.leaveHiring(w)
       this.trips[w.id].sortie=this.tick+420
     }
     this.trips[w.id].accompanied=0
@@ -451,17 +534,24 @@ export class Princes {
     return true
   }
   advance(){
+    advanceRaids(this.b)
+    advanceDisputes(this.b)
     if(!this.view.merchants.length)return
     const b=this.b,road=trunk()!
     if(this.tick%12===0)this.quays()
     for(const w of this.view.merchants){
+      if(this.view.raids?.some(r=>r.merchant===w.id))continue
       const t=this.trips[w.id]
+      // A later Winterglass handoff must always reopen the escort offer.
+      if(w.challenged && b.journey!.relics.view.bow.merchant===w.id)delete w.challenged
+      if(w.good && w.origin===undefined)w.origin=t.origin
       const waiting=w.hiring&&this.recruiting(w)
-      if(b.journey!.opening&&w.good&&w.contract===undefined&&!w.wait&&dist2(this.hero,w)<200**2){
+      const near=b.game.nearestHero(0,w)
+      if(b.journey!.opening&&w.good&&!w.challenged&&w.contract===undefined&&!w.wait&&dist2(near,w)<200**2){
         const gift=keepsakes[w.id],j=b.journey!
         w.quote={price:this.open(this.towns[w.to])?this.price(w.to,w.good):3,
           deed:b.deeds?.available('tradeRun',this.route(w)),
-          gift:!t.paid&&!j.hoard.found.includes(gift)&&!j.relics.away(gift)?gift:undefined}
+          gift:!t.paid&&!j.treasures.claimed(gift)&&!j.relics.away(gift)?gift:undefined}
       }else delete w.quote
       if(waiting)continue
       if(t.sortie!==undefined && this.tick>=t.sortie) {
@@ -500,6 +590,7 @@ export class Princes {
       const t=this.trips[id]
       Object.assign(w,{from:from.id,to:home.id,purse:id?7:2,load:1,wait:0,good:id?'steel':'timber'})
       t.origin=from.id
+      this.dispatch(w,t)
       placeWagon(w,Math.max(0,length-(id?1050:368)))
       if(!id)this.hunt(w,t,home,true)
     }
@@ -519,6 +610,7 @@ export class Princes {
     w.load=1
     w.good=city?'steel':'spores'
     t.origin=w.from
+    this.dispatch(w,t)
     placeWagon(w,city?road.mid-274:road.length-1120)
     if(city){
       const j=this.b.journey!

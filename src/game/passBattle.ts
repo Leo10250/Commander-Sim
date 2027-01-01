@@ -1,10 +1,12 @@
 import { TYPES, type BashStyle, type Kind, type Weapon } from './content'
-import { Button, CD, clamp, DASH, dist2, facing, isStrike, isWinding, movementFactor, MOVES, PARRY, STAMINA, STEP, type Input, type Order, type Strike, type Vec } from './model'
+import { Button, clamp, DASH, dist2, facing, isStrike, isWinding, movementFactor, MOVES, PARRY, STAMINA, STEP, type Input, type Order, type Strike, type Vec } from './model'
 import { attackShape, controlledSpeed, inShape, segment } from './weapons'
 import { advanceRecovery, advanceTimers, change, controlActions, dashTravel } from './heroControl'
-import { hitLimit, recovery, SKILLS, strikePower } from './skillRules'
+import { cooldown, dashStats, hitLimit, recovery, SKILLS, strikePower } from './skillRules'
+import { hornAid, hornCharge, hornHeal, parryHeal, protection } from './talents'
 import { leaderSkills, type PassSkills } from './passSkills'
-import { passGear, type PassGear } from './passGear'
+import { serviceDefense, servicePower } from './merit'
+import { captainCast, passGear, type PassGear } from './passGear'
 import { BLADE_REACH, bladeVolley } from './crown'
 import type { Companion } from './fellowship'
 import { giftDelay, giftPath, giftRange, wardPower } from './companionGifts'
@@ -21,7 +23,10 @@ export { SITES, type PassSite } from './passRegion'
 // The pass is its own 60 Hz playfield. All positions, cooldowns and warnings
 // are data, so a save taken during a hammer swing can replay the same strike.
 export type PassLeader = { hp: number; max: number; stamina: number; cap: number; weapon: Weapon }
-export type PassSoldier = { slot: number; name?: string; kind: Kind; hp: number; max: number }
+export type PassSoldier = {
+  slot: number; name?: string; kind: Kind; hp: number; max: number
+  merit?:number; loan?:{id:import('./treasures').Blade;wait:number}
+}
 export type PassActor = Vec & {
   below?:true
   hp: number; max: number; dir: number; moving: boolean; swing: number; hurt: number; cooldown: number
@@ -334,6 +339,7 @@ function approach(u: PassActor, goal: Vec, speed: number) {
 }
 
 function hurt(u: PassActor, power: number) {
+  if ('kills' in u) power *= serviceDefense(u as PassTroop)
   u.hp = Math.max(0, u.hp - Math.round(power))
   u.hurt = 9
 }
@@ -390,7 +396,7 @@ export function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassAct
 }
 
 function earnHorn(h: PassHero, points: number) {
-  if (h.skills) h.skills.charge = Math.min(100, h.skills.charge + points*7)
+  if (h.skills) h.skills.charge = Math.min(100, h.skills.charge + points*hornCharge(h.skills))
 }
 
 function guard(p: PassBattle, from: Vec, power: number) {
@@ -411,6 +417,7 @@ function guard(p: PassBattle, from: Vec, power: number) {
       s.parry = SKILLS.parryLock
       s.invuln = SKILLS.counterGrace
       earnHorn(h, 3)
+      h.hp = Math.min(h.max, h.hp + parryHeal(s))
       h.stamina = Math.min(h.cap,h.stamina + STAMINA.parry)
       if (s.team.mastery) s.riposte = s.now + SKILLS.riposteTime*60
       effect(p, 'parry', h, from, 120)
@@ -433,7 +440,7 @@ function guard(p: PassBattle, from: Vec, power: number) {
     s.parry=.25
     h.guard=false
   }
-  const incoming = Math.round(power * s.armor)
+  const incoming = Math.round(power * s.armor * protection(s, h.hp))
   const amount = passGear(p)?.struck(incoming) ?? incoming
   if (!amount) return
   hurt(h, amount)
@@ -448,25 +455,27 @@ function guard(p: PassBattle, from: Vec, power: number) {
 function horn(p: PassBattle, s: PassSkills) {
   passGear(p)?.castRelic('horn')
   s.charge = 0
-  s.horn = CD.horn
+  s.horn = cooldown('horn',s)
   s.buff = SKILLS.hornDuration
   if (s.cleave === 2) s.rallyStrike = s.now + SKILLS.hornDuration * 60
   effect(p, 'parry', p.hero, p.hero, SKILLS.hornRadius, false, 'horn')
-  if (s.team.plan.specialty !== 'warlord') return
+  p.hero.hp = Math.min(p.hero.max, p.hero.hp + hornHeal(s))
+  const aid = hornAid(s) + (s.team.plan.specialty === 'warlord' ? SKILLS.hornHeal : 0)
+  if (!aid) return
   for (const u of p.troops) {
     if (!u.hp || u.hp >= u.max || TYPES[u.kind].major || !near(u,p.hero,SKILLS.hornRadius)) continue
-    u.hp = Math.min(u.max, u.hp + SKILLS.hornHeal)
+    u.hp = Math.min(u.max, u.hp + aid)
     effect(p, 'heal', p.hero, u, 23)
   }
 }
 
 function cleave(p: PassBattle, enemies: PassActor[], whirlwind: boolean) {
-  const radius = whirlwind ? SKILLS.whirlwindReach : SKILLS.slashReach
+  const {reach:radius, power} = dashStats(leaderSkills(p.hero),whirlwind)
   effect(p, 'blast', p.hero, offset(p.hero, p.hero.dir, radius), radius, false, whirlwind ? 'whirlwind' : 'cleave')
   let earned = 0
   for (const f of enemies) {
     if (!f.hp || (!('kind' in f) && f !== p.boss) || !near(p.hero, f, radius)) continue
-    damage(p, p.hero, f, whirlwind ? SKILLS.whirlwindPower : SKILLS.slashPower)
+    damage(p, p.hero, f, power)
     earned ||= 1
     if (!f.hp) earned++
   }
@@ -630,7 +639,7 @@ function tend(p: PassBattle, u: PassTroop, allies: PassActor[], leash: number) {
   }
   if (!patient) return
   if (!u.cooldown && near(u, patient, stats.reach)) {
-    patient.hp = Math.min(patient.max, patient.hp + stats.damage)
+    patient.hp = Math.min(patient.max, patient.hp + Math.round(stats.damage * servicePower(u)))
     u.cooldown = Math.round(stats.period*60 * (p.hero.skills?.buff ? p.hero.skills.interval : 1))
     u.swing = 11
     if (patient !== u) u.dir = facing(u, patient)
@@ -705,6 +714,7 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     if (!u.hp) continue
     reset(u)
     if(u.friend)castGift(p,u,allies,enemies)
+    if(u.loan)captainCast(p,u,enemies)
     // Leave the player's feet clear when the commander turns through the
     // column. Push only the soldier, never change the player's input.
     if (near(u, p.hero, 28)) {
@@ -806,7 +816,7 @@ function army(p: PassBattle, allies: PassActor[], enemies: PassActor[]) {
     u.swing = 11
     effect(p, ranged ? 'arrow' : 'slash', u, enemy, ranged ? 12 : 32)
     const siege = stats.attack === 'shell' || stats.attack === 'ram'
-    const power = stats.damage * (u.name ? 1.5 : 1)
+    const power = stats.damage * servicePower(u) * (u.name ? 1.5 : 1)
     damage(p, u, enemy, siege && (enemy === p.ballista || enemy===p.siege?.gate || p.towers.some(t => t === enemy)) ? power*6 : power)
   }
 }

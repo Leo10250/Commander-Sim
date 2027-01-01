@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, TYPES } from '../src/game/content'
 import { SIDES, type Summary } from '../src/game/model'
-import { paidSlot } from '../src/game/muster'
+import { FIRST_BATCH, FOUNDERS, paidSlot } from '../src/game/muster'
 import { pack, packSeats, unpack } from '../src/game/wire'
 
 function setup() {
@@ -15,7 +15,7 @@ function setup() {
     team.points = 100
     do game.advance()
     while (!team.muster!.at && game.tick < 1200)
-    assert.equal(team.muster!.entered, 45)
+    assert.equal(team.muster!.entered, FOUNDERS + FIRST_BATCH)
   }
   return { game, b, team, beat }
 }
@@ -40,7 +40,7 @@ function edited(data: ArrayBuffer, fn: (s: Summary, body: Uint8Array) => void) {
 test('sparse paired frames reconstruct stable indices on an asymmetric first and paid wave', () => {
   const { game, b, beat } = setup()
   const start = pack(game)
-  assert.equal(parts(start).body.byteLength, 80 * 10)
+  assert.equal(parts(start).body.byteLength, 2 * FOUNDERS * 10)
   assert.equal(paidSlot(-1, 40, 0), false)
   assert.equal(paidSlot(300, 250, 100), false)
   assert.throws(() => unpack(start.slice(0, -1)))
@@ -78,7 +78,7 @@ test('reject mixed fixed/growth settings, impossible balances and contradictory 
   const { game, beat } = setup()
   beat()
   const packet = pack(game)
-  assert.equal(unpack(packet).count[0], 45)
+  assert.equal(unpack(packet).count[0], FOUNDERS + FIRST_BATCH)
   const reject = (edit: (s: Summary) => void) =>
     assert.throws(() => unpack(edited(packet, edit)), /Bad/, edit.toString())
   reject((s) => s.protocol--)
@@ -92,8 +92,9 @@ test('reject mixed fixed/growth settings, impossible balances and contradictory 
   reject((s) => s.reserves[0]--)
   reject((s) => s.count[1]++)
   for (const invalid of [
-    { entered: 46 },
-    { entered: 44, losses: -1 },
+    { expanded: true },
+    { entered: FOUNDERS + FIRST_BATCH + 1 },
+    { entered: FOUNDERS + FIRST_BATCH - 1, losses: -1 },
     { losses: 1 },
     { paid: 1 },
     { eligible: 1 },

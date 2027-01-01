@@ -60,12 +60,14 @@ import { forecast } from './workForecast'
 import { raidLocations } from './raidMap'
 import { theme } from './homestead'
 import { thumbnail } from './scenery'
+import { showKingdom } from './construction'
 import { t } from '../i18n'
 
 export { buildingTools } from './workCards'
 export type FieldCommand = Pick<Input, 'works' | 'dispatch' | 'discover'>
 type Task = FieldCommand | undefined
 type Mode = 'normal' | 'protect' | 'manage' | 'upgrade' | 'explore'
+type ConstructionDesk = { element: HTMLElement; leave: () => void }
 const available = (n: number) => say('Upgrade', '升级') + ' ↑ ' + n
 const jobKey = (job: Task) => (job ? JSON.stringify(job) : '')
 const siteTag = (f: Frame, i: number) => siteName(f.basin!, i)
@@ -92,6 +94,8 @@ const regions = [
 
 export class Office {
   planning?: (open: boolean) => void
+  constructionDesk?: (site: number) => ConstructionDesk | undefined
+  private desk?: ConstructionDesk
   private destination?: { key: string; site: number }
   private box: HTMLElement
   private hub: HTMLElement
@@ -145,6 +149,14 @@ export class Office {
   }
   get open() {
     return !this.box.hidden
+  }
+  get embedded() {
+    return !!this.desk
+  }
+  kingdom(site?: number) {
+    if (!this.f || this.open) return
+    this.go(ALL_SITES, 'build')
+    if (site !== undefined && site >= 0) this.press('place/' + site)
   }
   get marker(): Vec | undefined {
     if (!this.open || !this.f) return
@@ -246,7 +258,11 @@ export class Office {
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'false')
     this.root.classList.remove('constructing')
     this.reset()
-    this.planning?.(false)
+    if (this.desk) {
+      showKingdom(this.desk.element, false)
+      this.desk = undefined
+      this.root.append(this.box)
+    } else this.planning?.(false)
     return true
   }
   private go(i: number, tab: Tab = i === ALL_SITES && this.f?.soloGrowth ? 'service' : 'build', subject = '', mode: Mode = 'normal') {
@@ -262,6 +278,15 @@ export class Office {
         ? 'protect'
         : mode
     if (mode === 'protect') this.shortcut = 'squad'
+    // Owned plots and repairs opened from the field use the same desk as B.
+    // The desk owns the pause. This Office keeps its existing receipt ticket.
+    if (!this.open && this.mode === 'normal' && this.f.basin!.journey?.opening) {
+      this.desk = this.constructionDesk?.(i)
+      if (this.desk) {
+        showKingdom(this.desk.element, true)
+        this.desk.element.append(this.box)
+      }
+    }
     this.box.hidden = false
     this.resume = false
     this.hub.querySelector('button[data-office=open] span')!.textContent = say('Build', this.f.soloGrowth ? '建设' : '建造')
@@ -269,7 +294,7 @@ export class Office {
     this.hub.firstElementChild!.setAttribute('aria-expanded', 'true')
     this.draw()
     this.reveal()
-    if (!this.ticket || typeof this.ticket !== 'number') this.planning?.(true)
+    if (!this.embedded && (!this.ticket || typeof this.ticket !== 'number')) this.planning?.(true)
   }
   show(i?: number, tab?: Tab) {
     if (!this.f) return
@@ -360,6 +385,10 @@ export class Office {
       return true
     }
     if (!this.open || !this.f) return false
+    if (this.embedded && this.locating) {
+      if (!repeat && ['Escape', 'Enter', 'NumpadEnter'].includes(code)) this.press('locate')
+      return true
+    }
     if (code === 'Escape') {
       if (this.locating) this.close()
       else if (this.confirm) {
@@ -371,6 +400,7 @@ export class Office {
       return true
     }
     if (['KeyF', 'KeyI', 'KeyT', 'KeyX', 'KeyZ', 'KeyL', 'KeyM'].includes(code)) {
+      if (this.embedded) return true
       this.close()
       return false
     }
@@ -558,7 +588,8 @@ export class Office {
       if (i === ALL_SITES || team.editing >= 0 || (this.mode !== 'protect' && this.mode !== 'explore')) return
       const duty = assignment(f, s, i)
       if (what === 'moreSquads') {
-        this.close()
+        if (this.desk) this.desk.leave()
+        else this.close()
         tactics.inspect(duty.point, duty.id || undefined)
         return
       }
@@ -619,7 +650,7 @@ export class Office {
     }
     // The minimap, context buttons and hotkeys all use this snapshot.
     // Withhold it until the office exists, including while a lord owns land.
-    this.hub.hidden = !canBuild(f.basin!, this.s)
+    this.hub.toggleAttribute('hidden', !canBuild(f.basin!, this.s))
     if (this.hub.hidden) {
       this.close()
       this.f = undefined
@@ -633,17 +664,16 @@ export class Office {
       this.ticket = 0
       this.lastFeedback = result && result !== 'ok' ? t(result) : say('Order received', '已收到命令')
       this.feedbackUntil = f.tick + 145
-      if (this.open) this.planning?.(true)
+      if (this.open && !this.embedded) this.planning?.(true)
     } else if (!(this.open && this.planning) && this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
     const n = v.teams[s].maintenance.improve ? 0 : upgrades(v, s).length
     const btn = this.hub.querySelector<HTMLButtonElement>('[data-office=upgrade]')!
-    btn.hidden = !n
+    btn.hidden = !n || !!v.journey?.opening
     if (n && btn.textContent !== available(n)) btn.textContent = available(n)
     if (f.soloGrowth) {
       const label = this.hub.querySelector('button[data-office=open] span')!
-      const title = v.journey?.stewards && v.journey.opening?.offers.length && !this.open
-        ? say('Towns', '城镇') : say('Build', '建设')
+      const title = say('Build', '建设')
       if (label.textContent !== title) label.textContent = title
     }
     if (this.open) this.draw()
@@ -651,7 +681,9 @@ export class Office {
   private feedback() {
     const locating = this.locating
     const message = locating
-      ? say('Esc · Follow your fighter', 'Esc · 回到角色')
+      ? this.embedded
+        ? place(say('Back to construction', '返回建设') + ' <kbd>Esc</kbd>', 'locate')
+        : say('Esc · Follow your fighter', 'Esc · 回到角色')
       : this.ticket || this.f!.tick < this.feedbackUntil
         ? this.lastFeedback
         : ''
@@ -700,7 +732,9 @@ export class Office {
     const posts = upgrades(v, s),
       managing = this.mode === 'manage'
     const { count, policies, support } = queues(f, s, all && !managing, managing, busy)
-    this.patch('office-era', this.planning && (!busy || typeof this.ticket !== 'number') ? say('Paused · ', '已暂停 · ') + eraLabel(era) : eraLabel(era))
+    const clock = this.embedded && f.partner ? say('Live · ', '实时 · ') :
+      this.planning && !f.partner && (!busy || typeof this.ticket !== 'number') ? say('Paused · ', '已暂停 · ') : ''
+    this.patch('office-era', clock + eraLabel(era))
     this.patch('work-count', count)
     this.patch('work-policies', kingdom ? '' : policies)
     this.patch('work-sites', kingdom ? '' : sites(f, s, i, towns, posts))
@@ -725,9 +759,11 @@ export class Office {
       this.patch(
         'work-banner',
         this.mode === 'explore'
-          ? site.spent
-            ? say('Flag control · Reward already claimed', '仍可争夺旗帜 · 奖励已领取')
-            : say('First capture gets the reward', '首次占领可领取奖励')
+          ? v.journey
+            ? say('Production pauses while contested', '争夺时暂停产出')
+            : site.spent
+              ? say('Flag control · Reward already claimed', '仍可争夺旗帜 · 奖励已领取')
+              : say('First capture gets the reward', '首次占领可领取奖励')
           : '',
       )
       if (expedition) return this.expedition()
@@ -906,7 +942,7 @@ export class Office {
       v = f.basin!,
       team = v.teams[s]
     const duty = assignment(f, s, i)
-    const { benefit, facts, record } = reward(f, s, i)
+    const { benefit, facts, record, production } = reward(f, s, i)
     const state = objective(f, s, i)
     const locked = !!this.ticket || team.editing >= 0
     const camp = i < 0
@@ -933,7 +969,7 @@ export class Office {
       '<span class="expedition-benefit">' +
       benefit +
       '</span>' +
-      [history, facts, record, comparison(v, s, i), main]
+      [production, history, facts, record, comparison(v, s, i), main]
         .filter(Boolean)
         .map((line) => '<span>' + line + '</span>')
         .join('')
@@ -971,7 +1007,7 @@ export class Office {
       target && producer(target.kind) && online(target) && target.owner !== s && !target.vacant
         ? target
         : null
-    const n = plan.party.length
+    const n = q?.left ?? plan.party.length
     const trip = team.ferry
       ? say('Boarding ', '登船 ') + Math.ceil(team.ferry) + t('sec')
       : q

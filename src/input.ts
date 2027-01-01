@@ -14,11 +14,11 @@ import {
 
 type Bindings = {
   active: () => boolean
+  idleHeartbeat?: () => void
   planning: () => boolean
   counting: () => boolean
   auto: () => boolean
   fieldOrder?:(order:Order)=>boolean
-  toggleAuto: () => void
   escape: () => void
   panelKey:(key:string,repeat?:boolean,backwards?:boolean)=>boolean
   closePanels:()=>void
@@ -79,6 +79,9 @@ export class Controls {
       // pointer attacks and the regular control heartbeat are suspended.
       if (bindings.planning()) {
         if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+        // Let the disclosure toggle without confirming the town's current order.
+        if ((e.key === 'Enter' || e.code === 'Space') && e.target instanceof HTMLElement &&
+            e.target.matches('#road-modal details > summary')) return
         if (bindings.panelKey(e.code, e.repeat, e.shiftKey) ||
             (e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) e.preventDefault()
         return
@@ -167,8 +170,6 @@ export class Controls {
       } else if (key==='KeyX' && !e.repeat) {
         e.preventDefault()
         bindings.edit()
-      } else if (key === 'KeyO' && !e.repeat) {
-        bindings.toggleAuto()
       } else if (orderKey && !e.repeat) {
         const order = ORDERS[Number(key.at(-1)) - 1]
         if(this.interactKey==='up')this.giveOrder(order)
@@ -214,13 +215,19 @@ export class Controls {
       const action = target.closest<HTMLElement>('[data-skill],[data-deck]')
       if (action && action.getAttribute('aria-disabled')!=='true') {
         e.preventDefault()
-        if (e.pointerType === 'touch') this.mouse = undefined
+        if (e.pointerType === 'touch') {
+          this.mouse = undefined
+          // A live cooldown or skill icon can replace the original touch target.
+          if (e.isTrusted) action.setPointerCapture(e.pointerId)
+        }
         this.down('skill' + e.pointerId, Button[(action.dataset.skill??action.dataset.deck) as keyof typeof Button])
         return
       }
       const stick = target.closest<HTMLElement>('.stick')
       if (stick) {
         e.preventDefault()
+        if (this.stick) return
+        if (e.pointerType === 'touch' && e.isTrusted) stick.setPointerCapture(e.pointerId)
         const bounds = stick.getBoundingClientRect()
         this.stick = {
           id: e.pointerId,
@@ -273,22 +280,27 @@ export class Controls {
     }
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
+    window.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerType === 'touch' && (this.stick?.id === e.pointerId ||
+          this.buttons.has('skill' + e.pointerId) || this.recallPointer === e.pointerId)) release(e)
+    })
     window.addEventListener('mouseup', (e) => {
       if (this.buttons.delete('mouse' + e.button)) this.send()
     })
-    window.addEventListener('blur', () => {
+    const interrupt = () => {
       this.reset()
       bindings.blur()
-    })
+    }
+    window.addEventListener('blur', interrupt)
+    window.addEventListener('pagehide', interrupt)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        this.reset()
-        bindings.blur()
-      }
+      if (document.hidden) interrupt()
     })
     // Send edges immediately and a heartbeat for aim, movement and stale input expiry.
     window.setInterval(() => {
-      if (bindings.active() && !document.hidden) this.send()
+      if (document.hidden) return
+      if (bindings.active()) this.send()
+      else bindings.idleHeartbeat?.()
     }, 1000 / 30)
   }
 

@@ -1,5 +1,5 @@
 import { TYPES, type Kind, type Mob, type Owner } from './content'
-import type { Vec } from './model'
+import type { Order, Side, Vec } from './model'
 import type { Drill } from './legion'
 import type { CrownView } from './eternalCrown'
 
@@ -17,14 +17,21 @@ export function graveRole(g:Grave):DeadRole {
   return g.gear || TYPES[k].hp>=60 || TYPES[k].reach>90?'revenant':'ghoul'
 }
 export type DeadMark={
-  role:DeadRole; home:number; ally:boolean; born:number; memory?:Memory
+  role:DeadRole; home:number; ally:boolean; born:number; memory?:Memory; captain?:Side
   rank?:number; moving?:boolean; cast?:number; shattered?:number; cargo?:number; broken?:boolean
   leader?:number; pause?:number
+  command?:{order:Order;post?:Vec}
 }
 export type Dead=Mob & {undead:DeadMark}
 export type Bell=Vec & {
   id:number; town:number; state:'blight'|'black'|'free'|'bound'; at:number
-  level:number; souls:number; bones:number; known:boolean; siege?:number; wild?:number
+  level:number; souls:number; bones:number; known:boolean; siege?:number; wild?:number; captain?:Side
+}
+export function boundCaller(m:Dead,bells:Bell[]){
+  if(m.undead.role==='caller')return bells.find(t=>t.id===m.undead.home&&t.state==='bound')
+}
+export function mobileDead(m:Dead,bells:Bell[],seat:Side){
+  return m.hp>0&&m.undead.ally&&(m.undead.captain??0)===seat&&!boundCaller(m,bells)
 }
 export type Rite='raise'|'burn'|'sever'|'recall'|'bite'|'bind'|'purify'|'return'|'claim'|'siphon'|'crush'|'beam'|'volley'|'call'|'sweep'|'grasp'|'build'|'fall'|'curse'|'ward'|'crown'|'shock'
 export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number}

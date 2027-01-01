@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { advanceGate, defendGate, type GateDefense } from './passDefense'
 import type { Infantry } from './army'
 import type { FrontierTown } from './frontier'
 import { dist2, type Order, type Vec } from './model'
@@ -6,7 +7,7 @@ import { machine, TYPES, type Kind } from './content'
 import { createPass, makePassTroop, orderPass, startSally, stepPass, type PassBattle } from './passBattle'
 import { SITES } from './passRegion'
 import { configureLeader, restoreLeader } from './passSkills'
-import { mountGear, restoreGear } from './passGear'
+import { mountGear, passTraining, restoreGear } from './passGear'
 import { advanceDepth, ascend, below, canDescend, descend, resolveWatch, type Descent, type WatchOrder } from './foundry'
 import { citadel, muster, musterHost, planSiege, type ExpeditionWorks, type SiegePlan } from './passSiege'
 import { advanceRelief, useDressings } from './passRelief'
@@ -20,9 +21,10 @@ import { advanceRoad, mountainRoad, startRoad, type MountainRoad } from './mount
 
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
-export type PassOrder='prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
+export type PassOrder={shipment:'runa'|'ivar'|'trade';protection:import('./convoy').Protection}|'prepare'|'visit'|'market'|'runa'|'ivar'|'trade'|'cancel'|PassChoice|SiegePlan|'withdraw'|'news'|'route'|'resume'|'return'|'finish'|
   'command'|'descent'|'ascend'|{captain:number}|{watch:WatchOrder}|
   'meet'|'accept'|'notes'|'guide'|'supplyRoad'|{track:Trail}|
+  'defend'|'toGate'|'toForge'|
   'medicine'|'request'|'north'|'road'|'tova'|'sally'|{forge:number}|{letter:number}|{order:Order;kind?:Kind}
 type Lineup={slot:number;serial:number;kind:Kind;name?:string;town?:number;field:boolean;guard:boolean}
 type TownRecord={
@@ -52,6 +54,7 @@ export type MountainPass={
   lineup?:Lineup[];before?:TownRecord[];started?:number
   expedition?:PassBattle;log?:TravelLog
   forge?:Vec&{town:number;trained:number;built:number}
+  defense?:GateDefense;sharedCharge?:boolean
   charged?:boolean
 }
 
@@ -59,6 +62,7 @@ export function openPass(b:Basin){
   const j=b.journey!
   if(!j.memory||!j.founded)return
   if(j.pass){
+    if(b.game.partner&&j.pass.defense)advanceGate(b,j.pass)
     if(j.pass.forge&&!j.pass.road)j.pass.road=mountainRoad(b,j.pass)
     if(j.pass.staging&&dist2(b.game.heroes[0],j.pass.gate)>PASS_REACH**2)delete j.pass.staging
     if(!j.pass.invited&&!j.pass.log&&b.game.tick-j.pass.revealed>=120*60&&!j.conquest?.invasion){
@@ -122,7 +126,7 @@ function depart(b:Basin,s:MountainPass,choice:PassChoice){
   if(choice==='friends')s.companionsOnly=true
   const troops=s.lineup.map(({slot,name})=>{
     const {kind,hp}=b.units(0)[slot]
-    return {slot,name,kind,hp,max:Math.max(hp,TYPES[kind].hp)}
+    return {slot,name,kind,hp,max:Math.max(hp,TYPES[kind].hp),...passTraining(b,b.units(0)[slot])}
   })
   s.expedition=createPass({hp:h.hp,max:maxHealth(h),stamina:h.stamina,cap:maxStamina(h),
     weapon:h.weapon??b.teams[0].plan.weapon},troops)
@@ -280,7 +284,7 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
   // Travel home with exactly the survivors. Orders, including a captain's
   // distant posting, take over again as soon as they enter the square.
   const h=b.game.heroes[0]
-  Object.assign(h,ground(b,{x:forge.x,y:forge.y+114}))
+  if(!b.game.partner)Object.assign(h,ground(b,{x:forge.x,y:forge.y+114}))
   for(const [i,r] of (s.lineup??[]).entries()){
     const u=b.units(0)[r.slot]
     if(u.hp&&u.serial===r.serial)Object.assign(u,ground(b,{x:h.x+(i%9-4)*30,y:h.y+38+28*Math.floor(i/9)}))
@@ -289,11 +293,15 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
   b.game.army.refreshRoster(b)
   b.survey[0].refresh(b,0)
   const army=j.banners!
+  const refitted=new Set<number>()
   const post=army.posts.find(p=>p.town===t.id)
   for(const slot of post?.slots??[]){
     const u=b.units(0)[slot]
     if(forge.trained>=2)break
     if(!u.hp||b.companion(u)||!army.stationed(u)||!['shield','pike','warrior','archer'].includes(u.kind))continue
+    if(b.realms&&!b.realms.mine(u))continue
+    if(b.game.partner&&!b.realms&&refitted.has(u.captain??0))continue
+    refitted.add(u.captain??0)
     b.train(u,'armored')
     forge.trained++
   }
@@ -301,9 +309,33 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
   return true
 }
 
+// Multiplayer never opens a regional panel or borrows the other
+// captain's hero. Validate every choice again after the live menu closes.
+function gateOrder(b:Basin,s:MountainPass,order:PassOrder){
+  if(!canCross(b)||s.panel||s.expedition)return false
+  if(order==='defend')return defendGate(b,s)
+  const towns=b.frontier!.towns
+  if(typeof order==='object'&&order&&'forge' in order&&Number.isInteger(order.forge))
+    return establish(b,s,towns[order.forge])
+  if(!s.forge||!s.road)return false
+  const town=towns[s.forge.town]
+  if(!b.journey!.opening!.construction.held(town))return false
+  const delivery=typeof order==='object'&&order&&'shipment' in order?order:undefined
+  const task=delivery?.shipment??order
+  if(task==='trade'||task==='runa'||task==='ivar')
+    return startRoad(b,s.road,task==='runa'?'Runa':task==='ivar'?'Ivar':undefined,delivery?.protection)
+  if(order!=='toGate'&&order!=='toForge')return false
+  const h=b.game.heroes[0],toGate=order==='toGate'
+  if(town.danger||(toGate?dist2(h,s.forge)>=145**2:dist2(h,s.gate)>PASS_REACH**2))return false
+  const target=toGate?s.gate:s.forge
+  Object.assign(h,ground(b,{x:target.x,y:target.y+60}))
+  return true
+}
+
 export function passOrder(b:Basin,order:PassOrder){
   const s=b.journey?.pass
   if(!s||b.game.outcome!==null)return false
+  if(b.game.partner)return gateOrder(b,s,order)
   const r=below(s)
   if(r&&(typeof order==='string'&&!['ascend','command','withdraw','news','route','resume','return','request'].includes(order)||
     typeof order==='object'&&('track' in order||'forge' in order)))return false
@@ -340,9 +372,13 @@ export function passOrder(b:Basin,order:PassOrder){
   }else if(order==='market'&&!s.panel&&s.expedition?.peace&&dist2(s.expedition.hero,SITES.village)<=215**2){
     s.panel='market'
     b.game.release(0)
-  }else if((order==='runa'||order==='ivar'||order==='trade')&&s.panel==='market'&&s.expedition?.peace){
-    if(!startRoad(b,s.expedition.peace,order==='runa'?'Runa':order==='ivar'?'Ivar':undefined))return false
-    delete s.panel
+  }else if((order==='runa'||order==='ivar'||order==='trade'||typeof order==='object'&&'shipment' in order)&&
+      s.panel==='market'&&s.expedition?.peace){
+    const task=typeof order==='object'?order.shipment:order
+    const protection=typeof order==='object'?order.protection:'none'
+    if(!startRoad(b,s.expedition.peace,task==='runa'?'Runa':task==='ivar'?'Ivar':undefined,protection))return false
+    if(protection!=='none')homecoming(b,s)
+    else delete s.panel
   }else if(order==='descent'&&s.expedition&&!s.panel&&canDescend(s.expedition)){
     s.panel='descent'
     b.game.release(0)

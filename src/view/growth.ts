@@ -1,5 +1,5 @@
 import { foe, reserveSize, type Frame, type Side } from '../game/model'
-import { baseLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, FOUNDERS, OPENING } from '../game/muster'
+import { rosterLimit, FIRST_LIMIT, GROWTH_SLOTS, musterDue, FOUNDERS, OPENING } from '../game/muster'
 import { t } from '../i18n'
 import { join, say } from './insight'
 
@@ -55,7 +55,8 @@ export function growthStatus(f: Frame, s: Side) {
     paid = recent(f.tick, q.at)
   const blocked = (first && !m.sent) || (paid && !q.sent)
   const full = f.count[s] >= team.cap
-  const canGrow = m.entered < baseLimit(team.era)
+  const separate = !s && !!f.basin?.journey?.realms
+  const canGrow = m.entered < rosterLimit(team.era, m, separate)
   const held = m.blocked === 'limit' ? say('At cap', '达到上限') : say('New held', '扩军受阻')
   const newText = first
     ? m.sent
@@ -71,7 +72,7 @@ export function growthStatus(f: Frame, s: Side) {
   const fallback =
     f.count[s] > team.cap
       ? say('Over cap', '超过上限')
-      : m.entered === FIRST_LIMIT
+      : m.entered === rosterLimit(3, m, separate)
         ? say('Growth complete', '扩军完毕')
         : canGrow
           ? say('At cap', '达到上限')

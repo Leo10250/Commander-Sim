@@ -1,4 +1,4 @@
-import { oval, rect, stamp, type Brush, type Pose } from './art'
+import { colors, darks, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 import type { Side } from '../game/model'
 
 type Point=[number,number]
@@ -15,6 +15,9 @@ const skins={
 
 // Pixel strokes and filled sails use the same integer joints even at the
 // bottom of a wingbeat. No canvas rotation or resampling at atlas size.
+function between([x,y]:Point,[u,v]:Point,t:number):Point {
+  return [Math.round(x+(u-x)*t),Math.round(y+(v-y)*t)]
+}
 function line(g:Brush,c:string,[x,y]:Point,[u,v]:Point,width=1) {
   const n=Math.max(1,Math.abs(u-x),Math.abs(v-y)), pad=width>>1
   for(let i=0;i<=n;i++)rect(g,c,x+(u-x)*i/n-pad,y+(v-y)*i/n-pad,width,width)
@@ -36,172 +39,241 @@ function fill(g:Brush,c:string,p:Point[]) {
 export function skyDragon(g:Brush,id:string,s:Side,pose:Pose,frame:number,era:number,tier:number) {
   const wild=id==='drake', fire=id==='fireDrake', wyvern=id==='scout', rider=id==='mountedDragon'||wyvern
   const major=!wild&&!fire&&!wyvern
-  const [dark,mid,scale,glint,web,membrane,vein]=wild?skins.wild:fire?s?skins.ember:skins.coal:
+  const [dark,mid,scale,glint,web,sail,rib]=wild?skins.wild:fire?s?skins.ember:skins.coal:
     wyvern?s?skins.violet:skins.reef:s?skins.ruby:skins.sapphire
-  const tint=s?'#ff5059':'#1785ff',light=s?'#ffc185':'#81f6ff'
-  const p={'#':outline,d:dark,m:mid,c:scale,l:glint,b:brass,w:bone,h:'#b35128',f:'#ff5920',a:tint,t:light}
+  const dye=wild||s?undefined:g.palette
+  const membrane=dye?.[darks[0]]??sail,vein=dye?.[colors[0]]??rib
+  const tint=s?'#ff5059':dye?.[colors[0]]??'#1785ff',light=s?'#ffc185':dye?.[lights[0]]??'#81f6ff'
+  const p={'#':outline,d:dark,m:mid,c:scale,l:glint,b:brass,w:bone,h:'#af522c',r:'#711730',f:'#ff5920',a:tint,t:light}
   const beat=frame*Math.PI/4
   const hurt=pose==='recoil', wind=pose==='lift', bite=pose==='cut'||pose==='bash', run=pose==='sprint'
-  const drop=hurt?1:run?.38:(1-Math.cos(beat))*.5
+  const drop=hurt ? 1 : run ? .38 : (1-Math.cos(beat))*.5
   const y= -18 + Math.round(1.8*Math.sin(beat+.4)) + (hurt?6:wind?-2:bite?2:0)
   const hx=bite?12:wind?7:wyvern?12:fire?8:10, hy=y-(hurt?4:wind?14:bite?4:wyvern?4:fire?7:9)+Math.round(Math.sin(beat-.55))
   const shoot=fire||wild
   oval(g,'#17233352',0,0,17-Math.round(drop*3),4)
   oval(g,'#1723333a',0,0,10,2)
 
-  // The rear wing beats on the far side of the back. The nearer wing
-  // sweeps toward the viewer and the fingers trail the wrist.
+  // Fingers trail the wrist. Each web curves back between its two ribs
+  // with a darker fold near the body and light catching the edge.
+  const lag=run ? .48 : drop-.13*Math.sin(beat)
   const wing=(far:boolean)=>{
-    const shoulder:Point=far?[1,y-3]:[-5,y-2]
-    const f=drop, sweep=Math.round((wyvern?10:6)*f), bend=Math.round((fire?17:22)*f)
-    const wrist:Point=far?[1+sweep,y-19+Math.round(14*f)]:[-7-sweep,y-19+bend]
-    const lag=run?15:Math.round(31*drop-4*Math.sin(beat))
-    const tip=(x:number,up:number,down:number):Point=>[x,Math.round(y-up+(up+down)*lag/31)]
+    const shoulder:Point=far?[2,y-3]:[-3,y-1]
+    const elbow:Point=far?[-1,y-10+Math.round(9*drop)]:[-10,y-10+Math.round(12*drop)]
+    const wrist:Point=far?[1+Math.round(6*drop),y-20+Math.round(16*drop)]:
+      [-7-Math.round((wyvern?10:6)*drop),y-(wyvern?18:20)+Math.round((fire?18:22)*drop)]
+    const tip=(x:number,up:number,dx:number,down:number):Point=>
+      [x+Math.round(dx*lag),y+Math.round((up+down)*lag-up)]
     const ends:Point[]=far?[
-      tip(9,24,-5),tip(12,14,-4),tip(11,8,0),[9,y+1],shoulder,
+      tip(9,27,2,-4),tip(11,17,2,0),tip(9,8,0,2),shoulder,
     ]:wyvern?[
-      tip(-32,16,12),tip(-25,8,11),tip(-17,0,15),[-8,y+2],shoulder,
+      tip(-32,15,0,8),tip(-25,5,1,14),tip(-17,-2,3,16),shoulder,
     ]:fire?[
-      tip(-16,24,11),tip(-23,16,14),tip(-22,8,15),tip(-15,0,12),[-8,y+4],shoulder,
+      tip(-23,24,-4,7),tip(-25,13,2,14),tip(-21,4,4,16),tip(-14,-1,4,13),shoulder,
     ]:[
-      tip(-26,23,5),tip(-29,15,13),tip(-25,6,18),tip(-16,0,16),[-9,y+4],shoulder,
+      tip(-30,20,-1,7),tip(-27,11,2,14),tip(-23,3,5,17),tip(-15,-1,5,15),shoulder,
     ]
+    const lead=ends[0], arch=between(wrist,lead,.45)
+    arch[1]-=Math.round((far?1:5)*(1-drop))
+    fill(g,far?web:membrane,[lead,arch,wrist])
+    fill(g,web,[wrist,elbow,shoulder])
     for(let j=1;j<ends.length;j++){
       const a=ends[j-1],b=ends[j]
-      const ix=Math.round((a[0]*2+b[0]*2+wrist[0])/5),iy=Math.round((a[1]*2+b[1]*2+wrist[1])/5)
-      const notch:Point=[ix,iy]
-      fill(g,far?web:membrane,[wrist,a,notch,b])
-      fill(g,far?dark:web,[wrist,notch,b])
-      if(!far&&j<4)line(g,vein,[ix,iy-1],a)
-      if(!far)fill(g,vein,[wrist,a,[ix-2,iy]])
-      line(g,outline,a,notch);line(g,outline,notch,b)
+      const cut=between(between(a,b,.55),wrist,j===ends.length-1 ? .08 : .18)
+      fill(g,membrane,[wrist,a,cut,b])
+      fill(g,web,[wrist,between(a,cut,far ? .35 : .86),cut,b])
+      if(!far)fill(g,vein,[between(wrist,a,.25),a,between(a,cut,.7)])
+      line(g,outline,a,cut);line(g,outline,cut,b)
     }
-    ends.forEach((pt,i)=>{
-      const spine=i===0||i===ends.length-1
-      line(g,outline,wrist,pt,spine?4:2)
-      line(g,far?mid:scale,wrist,pt,spine?2:1)
-      if(spine)line(g,far?scale:wild?bone:glint,[wrist[0],wrist[1]-1],[pt[0],pt[1]-1])
-      if(!far&&i<4)rect(g,bone,pt[0]-1,pt[1]-1,2,2)
-      if(wild&&!far&&i<3)stamp(g,['..#..','.##..','#hw#.','.#bh#','..##.'],pt[0]-3,pt[1]-4,p)
-      if(fire&&!far&&i<3){
-        const flicker=(frame+i)%3
-        rect(g,'#ff5912',pt[0]-1,pt[1]-3-flicker,2,3+flicker)
-        rect(g,bone,pt[0],pt[1]-2,1,3)
+    for(let j=1;j<ends.length-1;j++){
+      const end=ends[j]
+      line(g,outline,wrist,end,2)
+      line(g,far?dark:mid,wrist,end)
+      if(!far)line(g,scale,between(wrist,end,.58),end)
+    }
+    const knuckle=between(wrist,arch,.55)
+    if(!far)knuckle[1]-=Math.round(1.5*(1-drop))
+    fill(g,web,[wrist,knuckle,arch])
+    const bones=[lead,arch,knuckle,wrist,elbow,shoulder]
+    for(const width of [4,2,1]){
+      const tone=width===4 ? outline : width===2 ? (far?mid:scale) : (far?scale:glint)
+      for(let i=1;i<bones.length;i++){
+        const [x1,y1]=bones[i-1],[x2,y2]=bones[i],dy=width===1?-1:0
+        line(g,tone,[x1,y1+dy],[x2,y2+dy],width)
       }
-    })
+    }
+    if(far)return
     const [x,v]=wrist
-    stamp(g,['..##.','.#w#.', '#wb#.','#bc##','.##m#'],x-2,v-4,p)
+    stamp(g,['...##','..#w#','.#wb#','#lbh#','#ccm#','.dm#.'],x-2,v-5,p)
+    for(let i=0;i<ends.length-1;i++){
+      const [u,z]=ends[i]
+      if(fire){
+        stamp(g,[(frame+i)%2?'..b..':'.f...','..bf.','.fwb.','.fbf.','..#..'],u-2,z-4,p)
+      }else if(wild||!i){
+        stamp(g,['##..','#wb#','.#h#'],u-1,z-1,p)
+      }
+    }
   }
   wing(true)
 
-  // The tail counterbalances the head, with motion delayed toward its tip.
+  // Draw a tapering tail in columns. Delay the curl towards the tip.
   const tail=(n:number):Point=>{
     const t=n/22
-    const curl=wyvern?Math.sin(t*5)*10:fire?Math.sin(t*3.4)*9:Math.sin(t*4.2)*7
+    const curl=wyvern?Math.sin(t*4.7)*8:fire?Math.sin(t*3.4)*8:Math.sin(t*3.9)*6
     return [-6-n,y+Math.round(3+curl+t*4*Math.sin(beat-4*t))]
   }
   for(const edge of [true,false])for(let n=0;n<=22;n++){
-    const [x,v]=tail(n), r=4-Math.round(n*3/22)
-    oval(g,edge?outline:mid,x,v,r+Number(edge),r+Number(edge))
-    if(!edge){
-      rect(g,scale,x-1,v-r,2,1)
-      if(n%4===1)rect(g,brass,x,v-r-2,2,2)
+    const [x,v]=tail(n), r=5-Math.round(n*4/22)
+    if(edge)rect(g,outline,x-1,v-r-1,3,2*r+3)
+    else{
+      rect(g,dark,x,v-r,1,2*r+1)
+      rect(g,mid,x,v-r,1,Math.round(1.5*r))
+      rect(g,scale,x,v-r,1,1+(r>>1))
+      if(n%4===1)stamp(g,['##.','#b#','.hc'],x-1,v-r-2,p)
     }
   }
   const [tx,ty]=tail(22)
-  stamp(g,wyvern?['.####...','#httt##.','#t#..#t#','.#...#a#','.....#a#','....#am#','....#am#']:shoot?['..w...','..wb..','.#fbb.','#bfwb#','#fbwf#','.#ff#.','..##..']:
-    ['#......','##...#.','#wb##b#','#bbhl#.','.#bcm#.','..###..'],tx-2,ty-4,p)
+  stamp(g,wyvern?[
+    '...####.','..#tttt#','.#tt####','#ta#....','#ta##...','.#aat##.','..#mma#.',
+  ]:shoot?[
+    '..b.....','..wb..f.','..fwbf..','f#bwwb#.','#fbwwbf#','.#ffbf#.','..##hh#.',
+  ]:[
+    '#.......','##...#..','#w###b#.','.#bwwb#.','.#hbbc##','..##cmmd','....##d#',
+  ],tx-4,ty-5,p)
 
   function claw(x:number,back:boolean,far:boolean){
     const v=y+(far?3:5),dx=back?-3:bite?4:0
-    const a:Point=[x,v-2],b:Point=[x+(back?2:-1)+dx,v+3]
-    const tip:Point=[x+(back?-3:1)+dx,v+(wind?4:bite?9:7)-Number(far)]
+    const tuck=wind||bite?0:Math.round(Math.sin(beat+(back?0:.6)))
+    const root:Point=[x,v-3],elbow:Point=[x+(back?1:-3)+dx,v+2]
+    const tip:Point=[x+(back?-3:1)+dx-tuck,v+(wind?4:bite?9:7)-Number(far)-tuck]
     for(const edge of [true,false]){
-      const tone=edge?outline:far?dark:scale
-      line(g,tone,a,b,edge?5:3);line(g,tone,b,tip,edge?4:2)
+      const tone=edge?outline:far?dark:mid
+      line(g,tone,root,elbow,edge?6:4)
+      line(g,tone,elbow,tip,edge?4:2)
     }
-    stamp(g,['.####.','#mmmd#','#w#w#w','.##.#.'],tip[0]-2,tip[1]-1,p)
+    if(!far){
+      stamp(g,['.ccc.','clllc','cclcc','mmmcm','ddmm.'],x-3,v-4,p)
+      line(g,scale,elbow,tip)
+    }
+    stamp(g,[
+      '.####..','#mccm##','#dmmbb#','.#wb#w#','.#b#.#.','..#....',
+    ],tip[0]-2,tip[1]-2,far?{...p,c:mid,m:dark,b:p.h,w:brass}:p)
   }
-  claw(-4,true,true)
-  if(!wyvern)claw(7,false,true)
-  oval(g,outline,0,y,12,8)
-  oval(g,mid,0,y,11,7)
-  oval(g,scale,1,y-2,10,4)
-  oval(g,'#cb7035',1,y+3,8,3)
-  rect(g,brass,-6,y+2,13,2)
-  for(let i=-5;i<9;i+=3)rect(g,'#974131',i,y+3,1,3)
-  const neck=(i:number):Point=>[Math.round(6+(hx+3)*i/14),Math.round(y+(hy-y)*i/14-2*Math.sin(i*.23))]
-  for(const edge of [true,false])for(let i=0;i<=14;i++){
-    const [x,v]=neck(i)
-    oval(g,edge?outline:scale,x,v,edge?6:5,edge?6:5)
-    if(!edge){
-      rect(g,i%3===0?'#c0592b':brass,x+1,v+2,3,4)
-      rect(g,glint,x-2,v-4,2,2)
+  claw(0,true,true)
+  if(!wyvern)claw(11,false,true)
+  stamp(g,[
+    '.......##########......',
+    '.....##llcccccllc##....',
+    '...##cllccmcccccclc#...',
+    '..#ccllcmcllcccccccm#..',
+    '.#mcclccccccmmcclccmm#.',
+    '.mccmccmmcccmcccccmmm#.',
+    '.mmmmmcmmmccmmmmmmmmm#.',
+    '.dmmmmmmcmmmmmmmmdddm#.',
+    '..ddddmmmmmmdmdddbbbh#.',
+    '...ddddddddhhbbhbbwwh#.',
+    '....#hbbhbbbhwbbhbbh#..',
+    '.....#hhbhbbhbbhhbh#...',
+    '......##hhhbhhhh###....',
+    '........########.......',
+  ],-11,y-6,p)
+  // Keep the plated underside on the outside of the neck bend.
+  const neck=(t:number):Point=>[
+    Math.round(4+hx*t),
+    Math.round(y+(hy-y+1)*t-2*Math.sin(t*Math.PI)),
+  ]
+  for(const edge of [true,false])for(let i=0;i<=6;i++){
+    const [x,v]=neck(i/6),r=i<2?6:5
+    oval(g,edge?outline:mid,x,v,r+Number(edge),r+Number(edge))
+    if(!edge)oval(g,scale,x-1,v-1,r-1,r-1)
+  }
+  const glow=wind||bite?bone:frame<4?brass:'#ff7521'
+  const plates=fire?{...p,b:glow,h:'#bb3518',w:glow}:p
+  for(let i=0;i<=5;i++){
+    const [x,v]=neck(i/6)
+    stamp(g,['.hhhhh#','hbbbwb#','bbwwb#.','hbbbh#.','..###..'],x,v+2,plates)
+    if(i%2===1){
+      stamp(g,['##..','#b#.','.#hc','..#c'],x-6,v-7,p)
+      stamp(g,['.ll','clm','mm.'],x-3,v-2,p)
     }
   }
-  for(let i=0;i<3;i++){
-    const [x,v]=neck(i*3+2)
-    stamp(g,['#...','#b#.','.#hc','..#m'],x-6,v-7,p)
-    rect(g,i%2?mid:dark,x-1,v,2,1)
-    rect(g,glint,x,v-1,2,1)
-  }
-  if(fire){
-    const glow=wind||bite?'#fffbac':frame<4?'#ffbd2c':'#ff7521'
-    for(let i=0;i<4;i++){
-      rect(g,'#a52629',6+i,y+6-i*3,6,3)
-      rect(g,glow,7+i,y+6-i*3,5,2)
-    }
-  }
-  if(!wyvern)claw(6,false,false)
+  if(!wyvern)claw(4,false,false)
   claw(-7,true,false)
   wing(false)
-  // One strong silhouette cue per species: the storm lance and pilot,
-  // the great dragon's crown, or a burning frill and furnace throat.
   if(rider) {
     const base=y-5
     if(!bite){
-      line(g,outline,[0,base],[19,base-12],3)
-      line(g,brass,[0,base],[19,base-12])
-      stamp(g,['...#ttw#','..#ttw#.','.#tww#..','#ww##...'],16,base-15,p)
+      // Keep the raised lance clear of the horns when the head lifts.
+      const reach=wind?3:13
+      line(g,outline,[0,base],[reach,base-19],3)
+      line(g,brass,[0,base],[reach,base-19])
+      stamp(g,['....##','...#w#','..#tw#','.#ttw#','.#aw#.','#at#..','.#b#..'],reach-2,base-24,p)
     }
     stamp(g,[
-      '...#####......','..#wwbbb##....','.#bbbbh#tt#...','#b#..#ttta#...','....#waaaa#...',
-      '....#ddddd##..','....#wt#tt#...','.....#ddb#....','...##baab##...','..#ttbaatab#..',
-      '.#taabbbaab#..','#aa##dddb##...','###..#bba#....','.....#ddd#....',
-    ],-9,base-13,p)
+      '....#####.....','..##wwbbb##...','.#bbbh#wwtt#..','#bh###wttaa#..',
+      '##...#taaad##.','.....#wwwwww#.','.....#md####..','.....#mdb#t#..',
+      '....##ddbb##..','..##atbbaab##.','.#ttabwwbaaab#','#aadabbhb#bh#.',
+      '###.#dddb###..','....#mmbba#...','....##ddd##...',
+    ],-10,base-14,p)
   }
   if(!wild) {
     stamp(g,['.#####.','#ttaat#','#aabba#','.aadad#','..#dd#.','...##..'],0,y-3,p)
     if(tier||era>=2)stamp(g,['..#..','.#w#.','#wbw#','.#b#.','..#..'],2,y-4,p)
+    if(tier)stamp(g,['.####.','#wtat#','#tbaa#','.#ah#.','..##..'],-4,y-3,p)
+    if(tier>1)stamp(g,['#.......','#w##....','.#wb####','..#bbbw#','...#bh#.','....##..'],-7,y-7,p)
   }
   const open=bite||wind
   g.save()
   g.translate(hx,hy)
-  if(shoot){
-    stamp(g,['#....#....','##...##...','#b#..#w#..','.#fh##b#..','..#fbbhf#.','.##hffhm#.','#bbfhmmmmm','.#hffmmmmm'], -6,-10,p)
-  }
-  stamp(g,['.#########.....','#mmbbbdddd###..','.#bbwwbbbwwbb#.','..#hhbbbhhh##..','...########....'],4,open?6:3,p)
-  if(open){
-    rect(g,outline,6,3,10,4)
-    rect(g,'#ff5125',7,4,9,3)
-    rect(g,bone,8,4,6,2)
-    if(bite&&shoot)stamp(g,['....#f.','..bbf..','bfwwbff','bbwbff.','hffbf..'],12,3,p)
-  }
+  // Far horn, articulated jaw and the cheek behind the near brow.
   stamp(g,[
-    '#........#..........','##...#..#w#.........','#wb###b#wb#.........',
-    '.#wbbhbbbh###.......','..#hhhcllclc#.......','.##mclllllcmm##.....',
-    '#mmccddmcccccll###..','.#mcdd##dmmcccccll#.', '#mmmd#wwb#mcmm##cc#.',
-    '.#dmm##bb#mccmmmmd#.', '#mcmmm####dddddd##..','.#dmcccmm##w##w#....',
-    '..##mmdd#..#..#.....','....###.............',
-  ],-2,-7,p)
-  if(wild) {
-    stamp(g,['#.....#...','##....##..','.#w#..#w#.','.#hw###hw#','..#hwb#bh#','...#hbbhh#','....#hhcc#','.....#cccm'],-5,-14,p)
-    stamp(g,['...###..','..#hb#..','.#bh##..','#bh##...','####....'],1,4,p)
+    '#.........','##........','.#w##.....','.#bww##...','..#bbww##.',
+    '...#hbbb#.','....#hbh#.','.....#hm#.',
+  ],wild?-1:1,wild?-13:-12,p)
+  if(open) {
+    stamp(g,[
+      '############.', '#hfffrhhhhd#.', '#hffffrrrhd#.', '.#hfffffffh#.',
+      '.#mwbbbwwwb#.', '..#mmcbbbh#..', '...##dmhh#...', '.....####....',
+    ],5,2,p)
+    if(shoot)stamp(g,['....b....','..fwwwbf.','bbwwwwwbf','fbbbbbf..','..ff.....'],11,3,p)
+  } else stamp(g,[
+    '.############.', '#mcwbwwwwwbb#.', '.#mmcbbbbbb##.','..#mmwwwwwb#..','...##hhhhh#...','.....#####....',
+  ],4,2,p)
+  stamp(g,[
+    '.......######.........',
+    '...####lllllc##.......',
+    '....#cclccclllc#...##.',
+    '##..#mmclllcccm#..#w#.',
+    '#l##cmmccccllcc###wb#.',
+    '.#clccm######ccllllcc#',
+    '..#mclcc#wwbb#ccc##mc#',
+    '..#mcclcm#bw#mcmmmmm#.',
+    '.#mcclccmd##dm######..',
+    '#clcmmmccmm##ww##w#...',
+    '##ddmmmmmdd#.#b#.#....',
+    '..#mmd####....#.......',
+    '.####.................',
+  ],-4,-6,p)
+  if(wyvern)stamp(g,[
+    '###.........','.#t###......','..#ttt####..','...#taattt##',
+    '....#daaaac#','.....##dmmc#',
+  ],-7,-8,p)
+  else if(fire)stamp(g,[
+    '...b.....f...','...#b....fb..','#..#wb...#b..','#b.#fb#..#w#.',
+    '.#wwffb##fb#.','..#hbbbfbbh#.','..#mhfffhmcc#','.#ffhmmccclc#',
+  ],-5,-11,p)
+  else {
+    stamp(g,[
+      '#..........','##.........','.#w#.......','.#ww##.....',
+      '..#bww###..','...#bbwww##','....#hbbbc#','.....##hmm#',
+    ],-5,wild?-11:-10,p)
+    if(major)stamp(g,[
+      '....#....','...#w#...','#..#b#.##','#b#wb##b#',
+      '.#bwtbb#.','.#hbbbh#.','..#####..',
+    ],4,-12,p)
+    if(wild)stamp(g,['...###..','..#wb#..','.#bh##..','#bh##...','####....'],0,3,p)
   }
-  if(fire)stamp(g,['...#...#..','..#f#.#b#.','.#bf#.#wb#','#fwf##wf#.','#bbfbbfh#.','.#hfhhhm#.','..#hmmmmm.','...#mcmm..'],-4,-11,p)
-  if(major)stamp(g,['..#...#...#','..##.#w#.##','..#b#wbw#b#','..#bbbtbbb#','..#hbbbbbh#','...#######.'],0,-10,p)
-  if(wyvern)stamp(g,['#..##.....','#t#tt#....','.#aata###.','..#tttaaa#','...#tt###.','....##....'],-4,-8,p)
-  if(hurt)rect(g,outline,4,1,4,2)
+  if(hurt)rect(g,outline,4,0,5,2)
   if(wind&&shoot){
     rect(g,'#ff602a',16,2,5,5)
     rect(g,bone,17,1,2,6)
@@ -210,8 +282,9 @@ export function skyDragon(g:Brush,id:string,s:Side,pose:Pose,frame:number,era:nu
   g.restore()
   if(rider&&bite){
     // Keep the lance in front of the drake's muzzle at full extension.
-    line(g,outline,[0,y-5],[29,y+1],4)
-    line(g,brass,[0,y-5],[29,y+1],2)
+    line(g,outline,[0,y-2],[29,y+1],3)
+    line(g,brass,[0,y-2],[29,y+1])
+    stamp(g,['###...','#at##.','.#tw##','.#bbh#','..###.'],-2,y-5,p)
     stamp(g,['#t#........','#h########.','#ttwwwwwwt#','#taatttt##.','#t######...'],23,y-1,p)
   }
 }

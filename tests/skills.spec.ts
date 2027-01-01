@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { pair, fixture, fight, shot, stage, act, setSize } from './players'
+import { RANKS } from '../src/game/skillRules'
 
 const button = (p: Page, id: string) => p.locator('[data-skill=' + id + ']')
 const tip = (p: Page) => p.locator('#skill-info')
@@ -71,8 +72,8 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
     h,
     `
     b.creatures=[]
-    Object.assign(blue,{mastery:3,renown:92,horn:100,asset:'emitter',assetSlot:-1})
-    Object.assign(red,{mastery:3,renown:92,horn:100,asset:'device',assetSlot:-1})
+    Object.assign(blue,{mastery:3,renown:${RANKS[2]},horn:100,asset:'emitter',assetSlot:-1})
+    Object.assign(red,{mastery:3,renown:${RANKS[2]},horn:100,asset:'device',assetSlot:-1})
     Object.assign(red.plan,{specialty:'ranger',weapon:'bow'})
     g.weapon='bow'
     setTimeout(()=>battle.hitHero(g,h,9000,0,"heavy"),14000)

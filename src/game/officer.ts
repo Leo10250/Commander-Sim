@@ -15,17 +15,19 @@ export class Officer {
   private learned=new WeakMap<Infantry,{serial:number;ready:number}>()
   constructor(private b:Basin){}
   advance(){
-    const b=this.b,now=b.game.tick,j=b.journey!,team=b.teams[0],hero=b.game.heroes[0]
-    if(now%6||!team.squads.some(Boolean))return
+    const b=this.b,now=b.game.tick,j=b.journey!
+    if(now%6)return
     for(const relic of pieces(j.relic)){
       if(relic.holder!=='captain')continue
       const captain=b.units(0).find(u=>u.serial===relic.serial)
-      if(!captain||!ready(captain)||!captain.group||captain.stun>0||j.war.held(captain)||
+      if(!captain||!ready(captain)||!captain.group)continue
+      const hero=b.game.armyLeader(0,captain),team=b.realms?.teamFor(captain) ?? b.teams[0]
+      if(captain.stun>0||j.war.held(captain)||
         j.sky.held(captain)||j.grove.held(captain)||hero.hp&&dist2(hero,captain)<360**2)continue
       const party=team.squads[captain.group-1],last=this.learned.get(captain)
       if(!party||party.scout||party.mission==='return'||(this.called.get(party)??0)>now||
         last?.serial===captain.serial&&last.ready>now)continue
-      const rank=b.units(0).filter(u=>u.group===captain.group&&ready(u)&&!TYPES[u.kind].air&&
+      const rank=b.units(0).filter(u=>u.group===captain.group&&(!b.realms||u.captain===captain.captain)&&ready(u)&&!TYPES[u.kind].air&&
         !machine(u.kind)&&dist2(u,captain)<201**2&&!b.blocked(captain,u,0))
       if(rank.length<2)continue
       const wounded=rank.filter(u=>condition(u)<.45).sort((a,c)=>condition(a)-condition(c))

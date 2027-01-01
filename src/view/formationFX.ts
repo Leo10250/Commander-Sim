@@ -2,7 +2,7 @@ import { clamp, TILT, type Frame, type Vec } from '../game/model'
 import { LEAF_BREAK } from '../game/guardians'
 import type { StandCue } from '../game/stand'
 import { CELL, visibility } from '../game/vision'
-import { canvas, oval, rect, stamp, type Brush } from './art'
+import { canvas, glowTile, oval, rect, stamp, type Brush } from './art'
 import type { WarMotion } from './warArt'
 
 const dark='#241833', cream='#fff6c5', gold='#ffbf46', mint='#adffae', green='#23875b', leaf='#67db48'
@@ -265,7 +265,7 @@ function arrow(g:Brush,p:Paint,c:StandCue,d:Vec,age:number,quiet:boolean){
     if(!leafShot){
       g.beginPath()
       g.arc(0,0,r,0,tau)
-      g.fillStyle=p.mid+'22'
+      g.fillStyle=p.mid+'0a'
       g.fill()
       g.setLineDash([5,7])
       g.lineWidth=2
@@ -273,7 +273,7 @@ function arrow(g:Brush,p:Paint,c:StandCue,d:Vec,age:number,quiet:boolean){
       g.stroke()
       for(let i=0;i<4;i++){
         g.rotate(Math.PI/2)
-        const n=quiet?9:5+(1-t)*12
+        const n=r*.76+(quiet?0:(1-t)*r*.12)
         rect(g,dark,n,-2,9,5)
         rect(g,edge,n+1,-1,7,3)
         rect(g,cream,n+1,-1,3,2)
@@ -374,11 +374,23 @@ const rose=[
   '..####...'
 ]
 
+// A single wall has dozens of rotating spurs. Rasterize each design once
+// and animate the complete stamps, including the growth and retreat.
+const leaves=new Map<string[],HTMLCanvasElement>()
+function foliage(rows:string[]){
+  const ready=leaves.get(rows)
+  if(ready)return ready
+  const g=canvas(rows[0].length,rows.length)
+  stamp(g,rows,0,0,flora)
+  leaves.set(rows,g.canvas)
+  return g.canvas
+}
+
 function sprig(g:Brush,x:number,y:number,s:number,flower=false){
   g.save()
   g.translate(Math.round(x),Math.round(y))
   g.scale(s,Math.abs(s))
-  stamp(g,flower?rose:bud,-1,-6,flora)
+  g.drawImage(foliage(flower?rose:bud),-1,-6)
   g.restore()
 }
 
@@ -432,7 +444,7 @@ function hedge(g:Brush,d:Vec,age:number,c:StandCue,quiet:boolean){
     g.translate(x,y)
     g.rotate(flip*.22)
     g.scale(flip*1.6,h)
-    stamp(g,thorn,-4,-10,flora)
+    g.drawImage(foliage(thorn),-4,-10)
     g.restore()
     if(k>.63){
       sprig(g,x,y-5,-flip*1.24)
@@ -445,6 +457,7 @@ function hedge(g:Brush,d:Vec,age:number,c:StandCue,quiet:boolean){
   }
 }
 
+let healingLight:HTMLCanvasElement|undefined
 function bloom(g:Brush,c:StandCue,t:number,quiet:boolean){
   const rad=c.radius
   const progress=quiet?.66:1-(1-t)**3
@@ -457,12 +470,8 @@ function bloom(g:Brush,c:StandCue,t:number,quiet:boolean){
     rect(g,mint,x-3,y,6,2)
     if(i%3===0)sprig(g,x,y,Math.cos(a)>0?1:-1)
   }
-  const glow=g.createRadialGradient(0,-12,0,0,-12,rad)
-  glow.addColorStop(0,'#fffaac70')
-  glow.addColorStop(.57,'#60fa8055')
-  glow.addColorStop(1,'#64ef7a00')
-  g.fillStyle=glow
-  g.fillRect(-rad,-rad-12,rad*2,rad*2)
+  healingLight??=glowTile(rad,0,[[0,'#60fa8000'],[.68,'#60fa8000'],[.87,'#60fa8033'],[1,'#64ef7a00']]).canvas
+  g.drawImage(healingLight,-rad,-rad-12,rad*2,rad*2)
   for(let j=0;j<5;j++){
     const u=quiet?.6:unit(t*1.3-(j%3)*.13)
     const x=j?Math.cos(j*4.7)*r*.78:0,y=j?Math.sin(j*4.7)*r*TILT*.68-42*u:-22-30*u
@@ -594,6 +603,11 @@ export function formationFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced
     if(!visible && !far)continue
     const origin=screen(base)
     const d={x:c.tx-base.x,y:(c.ty-base.y)*TILT}
+    if(k==='thorns'){
+      const pad=48*z
+      if(origin.x+Math.max(0,d.x*z)<-pad || origin.x+Math.min(0,d.x*z)>g.canvas.width+pad ||
+         origin.y+Math.max(0,d.y*z)<-pad || origin.y+Math.min(0,d.y*z)>g.canvas.height+pad)continue
+    }
     const dir=Math.atan2((c.ty-c.y)*TILT,c.tx-c.x)
     const p=colors[c.ally+1]
     const t=unit(age/c.live)

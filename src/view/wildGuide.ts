@@ -1,13 +1,16 @@
 import { CAMP_BOW_RANGE } from '../game/perimeter'
 import { healingField } from './supportArt'
-import { wildPlaces, wildTier, wildRecruits, wildReward, starfallCount, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
+import { wildPlaces, wildTier, wildRecruits, wildReward, localStarfall, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { online } from '../game/map'
 import { say, join } from './insight'
 import { t } from '../i18n'
-import { townColor } from './frontierText'
+import { chartTownColor, mapText, townPin } from './mapPlayers'
+import { playerColor, wildSeat } from './playerColors'
+import { kingdomBanner } from './townFlags'
 import { wildArt } from './wildArt'
+import { glowTile } from './art'
 import { wildActivation, wildStandard } from './wildActivation'
 import { bladeBeacon, crownEffects, crownName, crownReward } from './crown'
 
@@ -75,13 +78,29 @@ function campRisk(f:Frame,s:Side){
   const post=f.basin!.buildings.find(b=>b.owner===e&&b.site<0&&['bastion','fort','castle'].includes(b.kind))
   return !post||visibility(f,s,post)<2||online(post)
 }
-const color=(p:WildPlace, d:WildState, s:Side, live:boolean)=>
-  d.owner>=0 ? d.owner===s ? jade : '#f9a696' : guarded(p.kind,d,live)?riskColor(p.kind):p.kind==='spring'?jade:amber
+function color(f:Frame,i:number,p:WildPlace,d:WildState,s:Side,live:boolean){
+  if(f.partner && d.owner===0){
+    if(!live && f.basin?.journey?.realms)return '#9db6c0'
+    const seat=wildSeat(f.basin!,i)
+    if(seat!==undefined)return playerColor(seat).base
+  }
+  return d.owner>=0 ? d.owner===s ? jade : '#f9a696' : guarded(p.kind,d,live)?riskColor(p.kind):p.kind==='spring'?jade:amber
+}
+function otherClaim(f:Frame,s:Side,i:number){
+  const v=f.basin, realms=v?.journey?.realms
+  if(!s && v?.wilderness?.[i]?.owner===0 && realms?.otherWild.includes(i))return realms.mode
+}
 
 export function wildReport(f:Frame,s:Side,i:number){
   const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
+  const other=live && otherClaim(f,s,i)
+  if (!live && d.owner===0 && v.journey?.realms)return {
+    label:say('Last seen','上次探查'),benefit:say('Send scouts for news','派斥候获取消息'),note:''}
+  if(other)return {
+    label:other==='war'?say('Rival player','敌对玩家'):say('Partner kingdom','友方王国'),
+    benefit:p.kind==='spring'?say('Heals only its owner’s forces','只为所属王国的部队疗伤'):say('Already claimed','已被领取'), note:''}
   if (p.kind==='cache' && d.owner===1 && live && v.journey?.wealth?.riches.caches.some(q=>q.wild===i))return {
     label:say('Raided chest','遭劫的宝箱'),benefit:say('Gear left behind','剩余装备'),note:say('Walk into the circle','进入光圈')}
   if (p.kind==='cache' && v.journey)return {
@@ -98,7 +117,7 @@ export function wildReport(f:Frame,s:Side,i:number){
     label:d.owner===s ? say('Claimed by you','我方已领取') : say('Claimed by rival','敌方已领取'),
     benefit:d.owner!==s ? say('The reward is gone.','奖励已被夺走。') : wildRewardText(f,s,p.kind,d.trained,false),
     note:d.owner===s && p.kind==='caldera' ?
-      say('Each horn calls up to ','每次吹响号角最多召唤 ')+starfallCount(v.wilderness,s)+say(' meteors.',' 颗陨星。') : '',
+      say('Each horn calls up to ','每次吹响号角最多召唤 ')+localStarfall(v,s)+say(' meteors.',' 颗陨星。') : '',
   }
   const armed=guarded(p.kind,d,live)
   const counter=v.journey && armed && (
@@ -145,7 +164,7 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
     const d=v.wilderness[i], seen=visibility(f,s,p)
     if(!seen||!d)continue
     const town=v.frontier?.towns.find(t=>t.wild===i)
-    const live=seen===2,c=town ? townColor(town) : color(p,d,s,live)
+    const live=seen===2,c=town ? chartTownColor(f,town) : color(f,i,p,d,s,live)
     const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
     g.save()
     if(guarded(p.kind,d,live)){
@@ -158,10 +177,7 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
     }
     if(town && mini){
       const r=town.rank>=3 ? 5 : 4
-      g.fillStyle=ink
-      g.fillRect(x-r-1,y-r-1,2*r+2,2*r+2)
-      g.fillStyle=c
-      g.fillRect(x-r,y-r,2*r,2*r)
+      townPin(g,f,town,x,y,r)
       g.restore()
       continue
     }
@@ -187,6 +203,19 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
   g.restore()
 }
 
+// A new site can come into sight mid-stride. Bake each glow on a small
+// software canvas so the overlay only needs its usual image pipeline.
+const glows=new Map<string,HTMLCanvasElement>()
+function siteGlow(n:number,c:string){
+  const key=n+c
+  let tile=glows.get(key)
+  if(!tile){
+    tile=glowTile(n,2,[[0,c+'41'],[1,c+'00']]).canvas
+    glows.set(key,tile)
+  }
+  return tile
+}
+
 // Rings show the actual reach of ambushes. A guarded site never displays
 // a capture countdown before the last defender falls.
 export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,reduced:boolean,ox:number,oy:number,w:number,h:number){
@@ -205,11 +234,14 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     const seen=visibility(f,s,p), d=v.wilderness[i]
     if(v.frontier && (p.kind==='camp'||p.kind==='stockade'))continue
     if(!seen||!d)continue
-    const live=seen===2, c=color(p,d,s,live)
+    const other=otherClaim(f,s,i)
+    const live=seen===2, c=color(f,i,p,d,s,live)
     const armed=guarded(p.kind,d,live)
     const spent=d.owner!==-1
-    const recruits=p.kind in wildReward && d.owner===s && f.soloGrowth && s===0
-    if(recruits && live)wildStandard(g,p,s,reduced?0:f.tick)
+    const recruits=!other && p.kind in wildReward && d.owner===s && f.soloGrowth && s===0
+    if(live && (recruits || other)){
+      wildStandard(g,p,s,reduced?0:f.tick,kingdomBanner(v.journey,wildSeat(v,i)))
+    }
     if(spent && p.kind!=='spring' && !(recruits && d.trained<availableRecruits(f,p.kind)) && f.tick-d.at>186)continue
     const radius=spent && p.kind==='spring'?SPRING_RADIUS:CLAIM_RADIUS
     if(armed){
@@ -238,18 +270,18 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
         g.restore()
       }
     }
-    if(p.kind==='spring'&&d.owner===s)healingField(g,p,radius,f.tick,reduced)
+    if(p.kind==='spring'&&d.owner===s&&!other)healingField(g,p,radius,f.tick,reduced)
     else{
       g.setLineDash([7,6])
       ring(g,p,radius,1,TILT,c+'d4',1.8/z)
       g.setLineDash([])
     }
     const ritual=p.kind==='cache' || p.kind==='spring' || p.kind==='roost' || p.kind==='caldera'
-    if(!ritual && d.progress && !spent)ring(g,p,radius,1,TILT,d.claim===s?jade:danger,5/z,d.progress)
+    if(live && !ritual && d.progress && !spent)ring(g,p,radius,1,TILT,d.claim===s?jade:danger,5/z,d.progress)
     if(!live)continue
     g.save()
     g.translate(p.x,p.y*TILT)
-    if(ritual && !(p.kind==='cache' && f.soloGrowth && !v.journey))
+    if(ritual && !other && !(p.kind==='cache' && f.soloGrowth && !v.journey))
       wildActivation(g,f,s,p,d,reduced)
     if (p.kind === 'cache' && f.soloGrowth && s === 0 && (!spent || d.owner === s)) {
       if (!spent && !v.journey) bladeBeacon(g, !!v.teams[s].crown, clock, z)
@@ -274,11 +306,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     }
     if(!spent || p.kind==='spring'){
       const n=p.kind==='cache'?42:84
-      const glow=g.createRadialGradient(0,-n/2,2,0,-n/2,n)
-      glow.addColorStop(0,c+'41')
-      glow.addColorStop(1,c+'00')
-      g.fillStyle=glow
-      g.fillRect(-n,-n*1.5,n*2,n*2)
+      g.drawImage(siteGlow(n,c),-n,-n*1.5)
       for(let a=0;a<8;a++){
         const dx=Math.round(Math.cos(i+a*1.9+clock*.74)*(n-5))
         const dy=Math.round(6-((a*47+clock*32)%(n+18)))
@@ -302,13 +330,15 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     g.textAlign='center'
     const seat=v.journey?.founded===false && (p.kind==='stockade'||p.kind==='camp')
     const claim=seat ? say('Win the square','夺取广场'):p.kind==='cache' ? say('Hold 1s','驻留 1 秒'):say('Hold 2s','驻留 2 秒')
-    const label=join(armed?rankedName(p.kind):wildName(p.kind),recruits ? wildRewardText(f,s,p.kind,d.trained) : spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
+    const label=join(armed?rankedName(p.kind):wildName(p.kind),other ? other==='war'?say('Rival player','敌对玩家'):say('Partner kingdom','友方王国'):
+      recruits ? wildRewardText(f,s,p.kind,d.trained) : spent?(d.owner===s?say('Yours','我方'):say('Enemy','敌方')):
       armed?join(riskName(p.kind),d.guards+say(' left',' 名守卫')):claim)
     const size=Math.ceil(g.measureText(label).width)+16
     g.fillStyle=ink+'ee'
     g.fillRect(-size/2,-13,size,23)
     g.fillStyle=c
     g.fillRect(-size/2,-13,3,23)
+    g.fillStyle=mapText(c)
     g.fillText(label,0,3)
     if(!spent && dist2(p,f.heroes[s])<410**2){
       const t=v.teams[s]
@@ -324,5 +354,6 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
   }
   const crown = v.teams[s].crown
   if (crown && f.soloGrowth) crownEffects(g, f.heroes[s], crown, f.tick, z, reduced)
+  if (f.partner && v.journey?.partnerCrown) crownEffects(g, f.partner, v.journey.partnerCrown, f.tick, z, reduced)
   g.restore()
 }

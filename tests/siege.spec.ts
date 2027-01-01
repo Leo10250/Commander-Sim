@@ -57,7 +57,7 @@ test('hostile guest dash stops, a direct weapon opens a gap and the owner rebuil
   )
   await fight(h, g)
   const gate = async () => (await state(h)).basin!.buildings.find((q) => q.span === 0)!
-  await g.keyboard.press('o')
+  await g.locator('#hud [data-act=auto]').click()
   expect((await gate()).hp).toBe(68)
   await g.keyboard.down('a')
   await g.keyboard.press('Space')

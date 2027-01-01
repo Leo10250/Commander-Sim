@@ -134,7 +134,12 @@ test('A tower shoots from its plot, falls to an unopposed siege and returns afte
   for (const m of raiders()) Object.assign(m, { x: t.x, y: t.y })
   advance(24)
   assert.ok(b.zones.some(z => z.kind === 'towerShot' && z.x === plot.x && z.y === plot.y))
-  advance(540)
+  // A fortified tower can now defeat a normal unattended raid. Keep this
+  // siege supplied until the flag actually falls, then exercise recovery.
+  for(let i=0;i<240 && !o.result;i++){
+    for(const m of raiders())m.hp=m.max
+    advance(6)
+  }
   assert.equal(o.view.result, 'lost')
   assert.equal(o.view.outcome, 'lost')
   assert.ok(t.orcs)

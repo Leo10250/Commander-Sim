@@ -44,6 +44,11 @@ export function fordOrders(f:Frame,slots:number[],selected:Set<number>,goals:Fie
 
 const suffix=()=>say('s','秒')
 export function mountFordHud(hud:HTMLElement) {
+  const touch=matchMedia('(pointer: coarse)').matches
+  const opening=touch?say('Tap Charge to take the bridge or Command to split your forces.','点“冲锋”夺桥，或点“指挥”分兵。'):
+    say('3  Charge the bridge    ·    Tab  Split your forces','3  冲上桥面    ·    Tab  分兵指挥')
+  const horn=touch?say('Tap Horn to heal nearby troops','点“号角”治疗附近的士兵'):
+    say('R  Sound the horn to heal nearby troops','R  吹响号角，治疗附近的士兵')
   hud.classList.add('kingsford')
   const panel=document.createElement('section')
   panel.className='ford-status'
@@ -85,8 +90,8 @@ export function mountFordHud(hud:HTMLElement) {
     }
     set(tip,h.back>0?say('Commander returns in ','统帅归来倒计时 ')+Math.ceil(h.back)+suffix():
       h.buff>0?say('Horn sounded · Troops attack faster','号角吹响 · 全军加速攻击')+' · '+Math.ceil(h.buff)+suffix():
-      !h.orderTick && sec<12?say('3  Charge the bridge    ·    Tab  Split your forces','3  冲上桥面    ·    Tab  分兵指挥'):
+      !h.orderTick && sec<12?opening:
       sec<6?say('Fight inside the ring to help your army hold it','身处圈内，协助部队控桥'):
-      v.general[0]&&!h.horn&&b.teams[0].horn>=100?say('R  Sound the horn to heal nearby troops','R  吹响号角，治疗附近的士兵'):'')
+      v.general[0]&&!h.horn&&b.teams[0].horn>=100?horn:'')
   }
 }

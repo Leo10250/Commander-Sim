@@ -49,8 +49,8 @@ test('A claim, local recruitment and transporting scales are separate rewards',(
   until(()=>s.sold===1,12)
   assert.equal(j.nations.view.stores[c.home].last?.good,'scale')
   assert.equal(c.load,undefined)
-  until(()=>!!s.taught,12)
-  assert.ok(j.guilds.view.wagons.some(w=>w.to===c.home&&w.craft==='dragon'))
+  assert.equal('wagons'in j.guilds.view,false)
+  assert.ok(j.nations.view.stores[c.home].stock.scale)
 })
 
 test('Losing the camp leaves scrap with the thief. Killing him restores it to the original cart',()=>{

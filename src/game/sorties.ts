@@ -69,7 +69,7 @@ export class Sorties {
       return b.creatures.filter(m=>m.hp&&dist2(m,p)<r*r&&
         (m.undead&&!m.undead.ally||m.hardware||b.frontier?.horde?.destination(m)===k.town))
     }
-    for(const h of b.game.heroes)if(h.side!==side&&h.hp&&!h.back&&dist2(h,p)<r*r&&
+    for(const h of b.game.fighters)if(h.side!==side&&h.hp&&!h.back&&dist2(h,p)<r*r&&
       (h.side||this.j.harvest.flight===undefined))result.push(h)
     b.game.army.nearby(p,r,u=>{if(u.hp&&!u.captive)result.push(u)},side===undefined?undefined:side===0?1:0)
     if(march!==undefined){
@@ -339,8 +339,8 @@ export class Sorties {
 
   fight(k:Kin,u:Body,t:FrontierTown){
     const m='formation' in u
-    const squad=m&&u.group?this.b.teams[u.side].squads[u.group-1]:undefined
-    const hero=m?this.b.game.heroes[u.side]:undefined
+    const squad=m&&u.group?(this.b.realms?.teamFor(u) ?? this.b.teams[u.side]).squads[u.group-1]:undefined
+    const hero=m?this.b.game.armyLeader(u.side,u):undefined
     const returning=squad?.mission==='return'||squad?.scout||
       (m&&!squad&&!u.guard&&hero?.order==='follow'&&dist2(u,hero)>395**2)
     if(m&&(returning||u.duty||u.captive||u.recovering||u.stun>0||this.b.fight.locked(u)||

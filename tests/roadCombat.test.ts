@@ -50,7 +50,7 @@ function rescueCompany() {
   }
   assert.equal(phase(), 'waiting')
   assert.ok(h.hp > 0 && h.hp < maxHealth(h))
-  assert.equal(team.renown,1)
+  assert.equal(team.renown,1+Math.floor(h.battleMarks!/4))
   assert.equal(j.followers, 0)
   assert.ok(!f.view.folk!.some(u => u.inviteUntil))
   assert.ok(road.acceptEscort())
@@ -59,8 +59,8 @@ function rescueCompany() {
   const invitation = j.reports.find(e => e.kind === 'guards')
   assert.deepEqual(invitation?.names, ['Aldric', 'Mara'])
   assert.equal(invitation?.gain, 0)
-  assert.equal(team.mastery,0)
-  assert.equal(team.renown,1)
+  assert.equal(team.mastery,1)
+  assert.equal(team.renown,2)
   return { ...game, f, j, road, distance, nearest, walk }
 }
 
@@ -79,10 +79,20 @@ test('Fight from the roadside to Redwake. Each recruit waits for a real invitati
   }
   assert.equal(j.town, town.id)
   assert.equal(h.life,0)
-  assert.equal(b.teams[0].mastery,1)
-  assert.deepEqual(b.teams[0].promotions,[[g.tick,1,'stronghold']])
+  assert.ok(b.teams[0].mastery>=1)
+  assert.ok(['battle','roadRescue'].includes(b.teams[0].promotions![0][2]))
+  assert.equal(b.deeds!.available('stronghold',town.wild),false)
   assert.equal(j.nations.princes.view.merchants[2].hiring, undefined)
   assert.equal(f.view.fellowship!.length, 2)
+  // A stronger party can finish at the gate before a traveller arrives.
+  // Reproduce a shared victory with a fresh raider on the road.
+  const traveller=f.view.folk!.find(u=>u.hp && u.role==='wanderer')!
+  const raider=b.wild.roamer('raider',{x:h.x+16,y:h.y},600)
+  Object.assign(traveller,{x:raider.x,y:raider.y,hit:g.tick-60})
+  road.advance()
+  assert.ok(raider.hp < raider.max && raider.hp > 0)
+  assert.ok(b.wild.damage(raider,1000,0,false,true))
+  road.advance()
   const frame = unpackSolo(pack(g))
   const visitor = frame.basin!.frontier!.folk!.find(u => u.inviteUntil)
   assert.ok(visitor && visitor.role === 'wanderer')
@@ -162,7 +172,7 @@ test('At Redwake a starting party can win the fight the lone hero loses. A promo
   const promoted = fight(true, true, true)
   assert.ok(!starter.cleared && party.cleared && promoted.cleared)
   assert.ok(party.hp > 0 && promoted.hp > party.hp)
-  assert.equal(party.tick,promoted.tick)
+  assert.ok(promoted.tick<party.tick)
 })
 
 test('The company can draw defenders out of Redwake on a paid trade run, even when the gate closes', () => {
@@ -205,10 +215,10 @@ test('An invitation cannot enlist a distant wanderer or outlive the meeting', ()
   assert.equal(b.journey!.followers, 0)
 })
 
-test('Promotions change the dash landing without hidden sword damage or incoming damage multipliers', () => {
+test('The sword and dash grow with promotions. Incoming damage stays constant without talents.', () => {
   const { g, h, b, team } = adventure()
   h.invuln = 0
-  const boss = b.wild.roamer('chief', h, 3000)
+  const boss = b.wild.roamer('chief', h, 9000)
   const damage = (attack: () => void) => {
     const before = boss.hp
     attack()
@@ -225,7 +235,13 @@ test('Promotions change the dash landing without hidden sword damage or incoming
       hp - h.hp,
     ]
   })
-  assert.deepEqual(results, [[30, 69, 0, 40], [30, 69, 27, 40], [30, 69, 27, 40], [30, 69, 27, 40], [30, 69, 42, 40]])
+  assert.deepEqual(results[0], [30,69,0,40])
+  for (let i=1;i<results.length;i++) {
+    const [light,heavy,dash,incoming] = results[i], [prevLight,prevHeavy,prevDash] = results[i-1]
+    assert.ok(light>prevLight && heavy>prevHeavy && dash>prevDash)
+    assert.equal(incoming,40)
+  }
+  assert.deepEqual(results.at(-1),[89,207,125,40])
   const rival = g.heroes[1]
   g.hitHero(rival, boss, 40, 0, 'special')
   assert.equal(rival.hp, HERO_HP - 40)

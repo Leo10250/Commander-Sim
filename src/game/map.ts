@@ -32,11 +32,30 @@ export const AT_HOME = -1
 // A pledge can put a settlement under the player's flag before coronation.
 // Only a ruler can commission works there or at the future capital.
 export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded !== false
+
+// Live orders and the two projected construction menus must agree even
+// though both human rulers use the blue side of the battlefield.
+export function foreignPlot(v: BasinView, s: Side, site: number, slot?: number) {
+  if (s) return false
+  const realms = (v as import('./basin').Basin).realms
+  if (realms) {
+    const t = site >= 0 && v.frontier?.towns.find(t => t.site === site)
+    if (t && !realms.held(t)) return true
+    const p = slot !== undefined && v.buildings[slot]
+    return !!p && realms.buildingOwner(p) !== (v as import('./basin').Basin).game.seatId
+  }
+  const other = v.journey?.realms
+  return !!other && ((site >= 0 && other.otherTowns.some(i => v.frontier?.towns[i]?.site === site)) ||
+    (slot !== undefined && other.otherPosts.includes(slot)))
+}
 // Give the pledge and the council first refusal on F. A traveler may
 // recover a physical drop without ever getting access to building plots.
 export function roadFind(v:BasinView, h:Fighter) {
-  if (!h.hp || h.back || canBuild(v,h.side) || v.journey?.ready) return
-  return v.loot.filter(l=>l.owner===-1 && l.expires>0 && dist2(h,l)<USE**2)
+  if (!h.hp || h.back || v.journey?.ready) return
+  const founded=canBuild(v,h.side)
+  if (founded && !v.journey?.company) return
+  return v.loot.filter(l=>l.owner===-1 && l.expires>0 && dist2(h,l)<USE**2 &&
+    (!founded || l.kind==='relic' || l.kind==='emitter' || l.kind==='device'))
     .sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
 }
 export const opposite = (x: number, s: Side) => (s ? FIELD.width - x : x)
@@ -364,7 +383,7 @@ export function structuresAt(view:BasinView,s:Side,site:number) {
 }
 export function editable(view:BasinView,s:Side,i:number) {
   const b=view.buildings[i]
-  return canBuild(view,s) && !!b && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
+  return canBuild(view,s) && !!b && !foreignPlot(view,s,b.site,i) && !attachment(b) && b.owner===s && !b.vacant && b.down<=0 &&
     WORKSHOPS.some(k=>k===b.kind) && (b.site<0 || (view.sites[b.site].owner===s && !view.sites[b.site].contested))
 }
 export function nearEdit(view:BasinView,s:Side,p:Vec) {
@@ -441,6 +460,7 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     result.push({ action, x: p.x, y: p.y, target, blocked })
   for (const [id, b] of view.buildings.entries()) {
     if(b.owner!==s || b.vacant || b.upgrade || (b.site>=0&&view.sites[b.site]?.owner!==s))continue
+    if (foreignPlot(view,s,b.site,id)) continue
     if(canRestore(b)) here('mend',b,id,serviceBlock(view,s,b,'mend'))
     if(!b.hp && b.progress<1) here('restart',b,id,serviceBlock(view,s,b,'restart'))
     const tier=nextTier(b)
@@ -450,6 +470,7 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     const home = i < 0
     const site = view.sites[i]
     if (!home && (site.owner !== s || site.contested)) continue
+    if (foreignPlot(view,s,i)) continue
     if (!home && site.name === 'ferry') {
       // The captured flag also launches a raid from our home bank. Players
       // can still walk to either pier to choose a specific direction.
@@ -474,6 +495,8 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
       }
     }
   }
+  const land = (view as import('./basin').Basin).land
+  const recovering = view.loot.some(l => land ? land.recovering(l, s) : l.owner === s)
   for (const l of view.loot) {
     if (l.owner !== -1) {
       if (l.owner !== s) here('cancelClaim', l, l.id)
@@ -484,7 +507,7 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
       l.kind,
       l,
       l.id,
-      team.asset || view.loot.some((b) => b.owner === s) || (large && team.major >= 0) ? 'full' : undefined,
+      team.asset || recovering || (large && team.major >= 0) ? 'full' : undefined,
     )
   }
   return replace>=0 ? result.filter(p=>p.replaces===replace) : result

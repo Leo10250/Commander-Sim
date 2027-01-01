@@ -1,5 +1,6 @@
 import { TYPES, type Kind } from './content'
 import { fieldRoster } from './fieldCommand'
+import { mobileDead } from './afterlife'
 import type { Frame } from './model'
 
 export const FIELD_ROLES = ['infantry', 'cavalry', 'ranged', 'siege', 'support'] as const
@@ -32,4 +33,13 @@ export function fieldForce(f: Frame): number[] {
     const u = f.armies[0][i]
     return !excluded.has(i) && !u.guard && !u.recovering && (unavailable !== undefined || !u.busy)
   })
+}
+
+// Summons have stable mob IDs, never infantry slots. The two players see
+// the same allies, but only a summoner's own field troops can be selected.
+export function fieldDead(f:Frame){
+  const j=f.basin?.journey,dead=j?.afterlife
+  if(!dead||j?.banners?.summons?.home)return []
+  const seat=j?.realms?.captain??(f.visiting?1:0)
+  return dead.allies.filter(m=>mobileDead(m,dead.bells,seat))
 }

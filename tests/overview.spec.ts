@@ -143,11 +143,13 @@ test('keyboard missions respect a pinned rear, three slots, a held recall and po
       h,
       scene +
         `
-      for(const u of b.units(0).slice(0,17))b.train(u,'archer')
+      for(const u of b.units(0).filter(u=>u.hp&&!u.guard).slice(0,17))b.train(u,'archer')
     `,
+      351,
     )
     await fight(h, g)
     const mine = async () => (await state(h)).basin!.teams[0]
+    await expect(h.locator('[data-order=hold]')).toBeVisible()
     await h.keyboard.press('4')
     await expect.poll(async () => (await mine()).pinned).toBeGreaterThanOrEqual(17)
     const pinned = (await mine()).pinned
@@ -193,6 +195,8 @@ test('keyboard missions respect a pinned rear, three slots, a held recall and po
     expect(preserved.some((q) => q?.mission === 'return')).toBe(false)
     await h.keyboard.press('3')
     await expect(act(h, 'send')).toBeDisabled()
+    await h.keyboard.press('Tab')
+    await expect(act(h, 'scout')).toBeFocused()
     await h.keyboard.press('Tab')
     await expect(act(h, 'previous')).toBeFocused()
     await h.keyboard.press('Enter')

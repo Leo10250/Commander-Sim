@@ -36,6 +36,9 @@ export const needs:Record<Hybrid,Good>={
   mercy:'fruit',garden:'spores',relic:'timber',glass:'glass',bolt:'scrap',warden:'timber'
 }
 const specialty={forge:'steel',raider:'storm',orc:'timber',orchard:'fruit'} as const
+export const STORE_LIMIT=9
+const normalOutput={period:900,units:1},charterOutput={period:300,units:2}
+export const localOutput=(chartered:boolean)=>chartered?charterOutput:normalOutput
 export const stock=(q:Exchange,g:Good)=>q.stock[g]??0
 export function spend(q:Exchange,g:Good){
   if(!stock(q,g))return false
@@ -47,7 +50,7 @@ export function spend(q:Exchange,g:Good){
 // construction input, even between the arrival and the next simulation tick.
 export function exportable(q:Exchange,g:Good,house?:Workshop,protectedWorks=false){
   return g!=='quiver' && !(g==='glass' && q.teacher!==undefined) &&
-    stock(q,g)>Number(protectedWorks || !!house && needs[house.unit]===g)
+    stock(q,g)>Number(protectedWorks || !!house && !house.idle && needs[house.unit]===g)
 }
 
 // Physical custody and learned skills are deliberately separate. The same
@@ -58,13 +61,18 @@ export class Nations {
   readonly princes:Princes
   readonly rush:GoldRush
   readonly frost:Winterglass
-  readonly crown:Charters
+  private readonly hostCrown: Charters
+  private guestCrown?: Charters
+  get crown() {
+    if (this.b.realms && this.b.game.visitingPartner) return this.guestCrown ??= new Charters(this.b)
+    return this.hostCrown
+  }
   constructor(private b:Basin){
     this.riches=new Riches(b)
     this.princes=new Princes(b)
     this.rush=new GoldRush(b)
     this.frost=new Winterglass(b)
-    this.crown=new Charters(b)
+    this.hostCrown=new Charters(b)
     this.view={
       stores:this.towns.map(t=>({town:t.id,stock:{[specialty[t.culture]]:4},specialty:specialty[t.culture],exports:0})),
       riches:this.riches.view,princes:this.princes.view,rush:this.rush.view,frost:this.frost.view,crown:this.crown.view,
@@ -93,7 +101,7 @@ export class Nations {
     if(q.teacher!==undefined&&g==='glass'&&!stock(q,g))return 5
     if(!stock(q,g)&&(this.j.civilization?.needs(id,g)||this.j.opening?.construction.needs(id,g)))return 5
     const house=this.j.guilds.house(id)
-    const key=house&&needs[house.unit]===g
+    const key=house&&!house.idle&&needs[house.unit]===g
     const demand=key?5:q.specialty===g?1:town.culture==='forge'&&['scale','scrap','steel'].includes(g)?4:3
     return Math.min(5,Math.max(1,demand+Number(this.crown.view.charter===id)-stock(q,g)))
   }
@@ -120,6 +128,9 @@ export class Nations {
   deliver(id:number,g:Good,from:number):Hybrid|undefined{
     const t=this.towns[id],q=this.view.stores[id]
     if(!q)return
+    const captain=this.b.realms?.owner(t)
+    if(captain!==undefined && captain!==this.b.game.seatId)
+      return this.b.game.asCaptain(captain,()=>this.deliver(id,g,from))
     q.last={at:this.now,good:g,from}
     if(from!==MOUNTAIN_SOURCE)this.b.frontier!.settlements[id]?.delivery(from,g)
     if(g==='quiver'){
@@ -127,12 +138,13 @@ export class Nations {
       return
     }
     const arriving=from!==id && !stock(q,g)
-    q.stock[g]=Math.min(9,stock(q,g)+1)
+    q.stock[g]=Math.min(STORE_LIMIT,stock(q,g)+1)
     if(t.owner===0&&from!==id)this.crown.receive(t,g,from)
     if(this.crown.needs(id,g))return
     if(g==='fruit'&&t.danger&&t.owner!==-1){
       this.b.game.army.nearby(t,230,u=>{
-        if(u.hp&&!u.recovering&&u.side===t.owner)u.hp+=Math.min(35,Math.max(0,TYPES[u.kind].hp-u.hp))
+        if(u.hp&&!u.recovering&&u.side===t.owner&&(captain===undefined||u.captain===captain))
+          u.hp+=Math.min(35,Math.max(0,TYPES[u.kind].hp-u.hp))
       })
       spend(q,'fruit')
       this.j.stand.emit('mend',t,t,t,0,38,15,198,t.owner)
@@ -140,15 +152,16 @@ export class Nations {
     // Count actual stock after any emergency use. Report each delivery
     // here, before a same-tick shipment can overwrite the exchange's last.
     if(arriving&&stock(q,g))this.j.opening?.construction.supplied(id,g,from)
-    // A recovered part still needs a workshop and a living tradition.
     const k=this.j.guilds.house(id)
-    if(!k||!k.established||this.j.unliving.occupied(t))return
-    // Save the first missing load for the advertised recruit. For example,
-    // a forge with Dragon Taming can otherwise consume its last scrap
-    // learning Engineering, only to offer the very same Forgewing.
-    if(arriving&&this.j.opening&&t.owner===0&&k.made>=2&&needs[k.unit]===g&&stock(q,g)){
-      if(from>=0)this.j.report({kind:'shipment',town:id,from,cargo:g,state:'delivered',role:k.unit})
-      return k.unit
+    if(!k?.established||this.j.unliving.occupied(t))return
+    // Materials in a player's town are only consumed by an actual order.
+    // A delivery can fill a shortage, never retrain the town on arrival.
+    if(this.j.opening&&t.owner===0){
+      if(arriving&&k.made>=2&&needs[k.unit]===g&&stock(q,g)){
+        if(from>=0)this.j.report({kind:'shipment',town:id,from,cargo:g,state:'delivered',role:k.unit})
+        return k.unit
+      }
+      return
     }
     const craft=g==='scrap'&&k.crafts.includes('dragon')?'machine':
       g==='scale'&&k.crafts.includes('machine')?'dragon':
@@ -173,7 +186,9 @@ export class Nations {
   }
   // Refused wagons return by their road. An occupied home holds the cart
   // outside its gates until they reopen, without creating a second load.
-  arrive(w:FrontierWagon,t:FrontierTown,open:boolean){
+  arrive(w:FrontierWagon,t:FrontierTown,open:boolean):boolean{
+    if(w.requested&&w.requestedBy!==undefined&&this.b.realms&&w.requestedBy!==this.b.game.seatId)
+      return this.b.game.asCaptain(w.requestedBy,()=>this.arrive(w,t,open))
     if(w.kind!=='trade'||!w.load||!w.cargo)return true
     if(w.returning){
       if(t.danger||this.j.unliving.occupied(t))return false
@@ -205,26 +220,35 @@ export class Nations {
     this.rush.advance()
     this.princes.advance()
     this.crown.advance()
+    if (this.b.realms) this.b.game.asCaptain(1,()=>this.crown.advance())
     this.frost.advance()
-    if(!this.now||this.now%300)return
+    if(!this.now||this.now%charterOutput.period)return
     for(const q of this.view.stores){
       const t=this.towns[q.town]
       if(t.danger||this.j.unliving.occupied(t))continue
       // Local produce keeps short routes alive while imported luxuries
       // depend on a real source. A charter puts more hands to work here.
       const g=q.specialty
-      if(this.crown.view.charter===q.town||this.now%900===0){
-        q.stock[g]=Math.min(9,stock(q,g)+(this.crown.view.charter===q.town?2:1))
+      const crown=this.b.realms?.owner(t)===1 ? this.guestCrown : this.hostCrown
+      const {period,units}=localOutput(crown?.view.charter===q.town)
+      if(this.now%period===0){
+        q.stock[g]=Math.min(STORE_LIMIT,stock(q,g)+units)
       }
     }
   }
-  act(){
+  act(target?:string){
     const h=this.b.game.heroes[0]
+    // A confirmed hire must never collect another prize or spend an ice quiver
+    // if the player has moved or the other captain just claimed the camp.
+    if(target!==undefined){
+      if(this.j.dragon.mounted||!this.rush.act(target))this.j.report({kind:'changed',hireIssue:'camp'})
+      return
+    }
     if(!h.hp||h.back||h.slot!==-1||this.j.dragon.mounted||this.j.walking.aboard||this.j.harvest.flight!==undefined)return
     if(this.frost.divert()||this.rush.act()||this.princes.act())return
     this.frost.teach()
   }
-  decree(cmd:Decree,id:number){this.crown.order(cmd,id)}
+  decree(cmd:Decree,id:number){return this.crown.order(cmd,id)}
   trial(mode:WealthTrial){
     this.view.trial=mode
     if(mode==='dragon'||mode==='salvage')this.rush.trial(mode)

@@ -5,7 +5,7 @@ import { advanceWagon, placeWagon, roadLength } from './kingsRoad'
 import { dist2, type Vec } from './model'
 import type { StewardView } from './stewards'
 import { plot } from './townWorks'
-import { healHero } from './vitals'
+import { healTownHeroes } from './settlementService'
 import { stock } from './wealth'
 
 export type District = Vec & { kind:'homes'|'orchard'|'sanctuary'; start:number; done?:number }
@@ -107,10 +107,9 @@ export class TownLife {
   }
 
   private aid(p:Vec,radius:number,power:number){
-    const g=this.b.game,h=g.heroes[0]
-    let hp=h.slot===-1 && dist2(h,p)<radius**2?healHero(h,power):0
-    g.army.nearby(p,radius,u=>{
-      if(!u.hp || u.captive || u.recovering || machine(u.kind))return
+    let hp=healTownHeroes(this.b,power,h=>dist2(h,p)<radius**2)
+    this.b.game.army.nearby(p,radius,u=>{
+      if(!u.hp || u.captive || u.recovering || machine(u.kind) || this.b.realms&&!this.b.realms.mine(u))return
       const gain=Math.min(power,Math.max(0,TYPES[u.kind].hp-u.hp))
       u.hp+=gain
       hp+=gain

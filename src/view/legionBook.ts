@@ -25,6 +25,7 @@ export function legionNews(f:Frame){
   const j=f.basin?.journey,l=j?.standard
   if(!l)return
   if(l.fallen){
+    if(j?.partnerStandard)return [title(l),say('Your partner carries the banner','队友正扛着军旗')]
     if(l.carried)return [say('You carry the banner','你正扛着军旗'),say('Find a soldier to raise it','靠近一名士兵传下军旗')]
     if(dist2(l.fallen,f.heroes[0])<540**2)
       return [l.name+say(' fell',' 阵亡'),say('Run to the fallen banner','上前拾起军旗')]

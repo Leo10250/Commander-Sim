@@ -18,7 +18,7 @@ export class BreachHint {
   update(f: Frame, s: Side) {
     const h = f.heroes[s], v = f.basin!
     const p = f.growth && h.hp && breachTarget(v, s, h)
-    this.button.hidden = !p
+    this.button.toggleAttribute('hidden', !p)
     if (!p) return
     const charging = h.order === 'charge'
     const bearing = Math.round(Math.atan2(p.y - h.y, p.x - h.x) * 4 / Math.PI)

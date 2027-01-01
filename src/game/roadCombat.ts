@@ -3,8 +3,8 @@ import type { FrontierTown } from './frontier'
 import { STEP, dist2, type Fighter } from './model'
 import { fieldHealth, healAmount, maxHealth } from './vitals'
 
-// Adventure promotions grant health and moves. Scripted trials retain their
-// original outgoing and incoming multipliers for their staged encounters.
+// Apply the opening multiplier before the weapon's level and skill bonuses.
+// Scripted trials keep their original promotion curves.
 export const adventurePower = 0.55
 const power = [0.55, 0.8, 1, 1.25]
 const threat = [1.9, 1.6, 1.3, 1]
@@ -20,6 +20,7 @@ export function nearestRefuge(b: Basin, h: Fighter) {
   const guests = (j.escort || frontier.view.rescue?.phase === 'missed') && j.heart.mira.arrived !== undefined
   let nearest: FrontierTown | undefined
   for (const t of frontier.towns) {
+    if (b.realms && !b.realms.held(t)) continue
     if (t.owner !== 0 && !(guests && t.site === 0)) continue
     if (t.danger || t.orcs || t.owner === 1 || j.unliving.occupied(t)) continue
     if (!nearest || dist2(h, t) < dist2(h, nearest)) nearest = t

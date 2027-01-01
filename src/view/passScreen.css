@@ -242,3 +242,5 @@
 @media(max-height:630px) {
   #pass-screen .pass-watch canvas {display:none}
 }
+.pass-card .convoy-choice {display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:12px 0 6px}
+#pass-screen .pass-card .convoy-choice button {gap:6px; padding:8px 10px}

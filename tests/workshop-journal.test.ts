@@ -3,86 +3,85 @@ import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { pack, unpackSolo } from '../src/game/wire'
-import type { Caravan, Workshop } from '../src/game/diaspora'
-import { teacherTarget } from '../src/game/workshop'
+import { hireTarget, trainingTarget } from '../src/game/workshop'
 import { FieldIntel, visibility } from '../src/game/vision'
-import { kinName, lessonName } from '../src/view/kinNames'
-import { kinTrail } from '../src/view/kinBook'
-import { lessonTowns, trainingLine } from '../src/view/lessonTowns'
+import { kinName } from '../src/view/kinNames'
+import { kinHint, kinTrail } from '../src/view/kinBook'
+import { goodName } from '../src/view/wealthNames'
 
 function trip(){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]},true)
-  const f=unpackSolo(pack(g)),b=f.basin!,v=b.journey!.diaspora!,towns=b.frontier!.towns
-  const forge=towns.find(t=>t.culture==='forge')!,orchard=towns[1]
-  orchard.owner=0
-  v.houses=[]
-  const w:Caravan={id:123,x:towns[0].x,y:towns[0].y,craft:'dragon',leader:'Suri',from:0,to:forge.id,
-    at:f.tick,waiting:true,known:true,hp:130,rescued:false,dir:0,halt:0}
-  v.wagons=[w]
-  return {f,v,w,forge,orchard}
+  const b=g.basin!,j=b.journey!,forge=b.frontier!.towns.find(t=>t.site===4)!
+  b.land.occupy(forge.site,0)
+  forge.owner=0
+  const shop=j.guilds.open(forge)!
+  const frame=()=>unpackSolo(pack(g))
+  return {g,j,shop,forge,frame,pin:'workshop/'+forge.id}
 }
 
-test('A known teacher reports a hostile destination through fog without scouting the square',()=>{
-  const {f,w}=trip()
-  const towns=f.basin!.frontier!.towns
-  const remote=towns.find(t=>!visibility(f,0,t))!
-  w.to=remote.id
+test('The journal tracks a town across a remote switch and opens the same roster during cooldown',()=>{
+  const {j,shop,frame,pin,forge}=trip()
+  const first=kinTrail(frame(),pin)
+  assert.equal(first.target,pin)
+  assert.equal(first.action,'stock')
+  assert.ok(first.title.includes(kinName(shop.unit)))
+  assert.match(first.hint,/B → /)
+  shop.call=120
+  j.guilds.act(false,trainingTarget(shop,'ironwing'))
+  const f=frame(),next=kinTrail(f,pin)
+  assert.equal(next.place,f.basin!.frontier!.towns[forge.id])
+  assert.equal(next.target,first.target)
+  assert.equal(next.action,'stock')
+  assert.ok(next.title.includes(kinName('ironwing')))
+  assert.match(next.hint,/2s|2 秒/)
+})
+
+test('Only a safe town under your control offers recruitment and reports your material shortage',()=>{
+  const {frame,pin,shop,g,j,forge}=trip()
+  shop.unit='ironwing'
+  shop.made=2
+  delete j.nations.view.stores[forge.id].stock.scrap
+  Object.assign(g.heroes[0],{x:forge.x,y:forge.y})
+  const f=frame(),t=f.basin!.frontier!.towns[forge.id]
+  const hint=kinTrail(f,pin).hint
+  assert.ok(hint.includes(goodName('scrap')))
+  assert.deepEqual(kinHint(f),[kinName('ironwing'),hint])
+  t.danger=true
+  assert.equal(kinTrail(f,pin).action,undefined)
+  t.danger=false
+  t.owner=1
+  const enemy=kinTrail(f,pin)
+  assert.equal(enemy.action,undefined)
+  assert.ok(!enemy.hint.includes(goodName('scrap')))
+})
+
+test('A deployed unit keeps its own profile after a switch and stays out of the other ruler’s roster',()=>{
+  const {frame,shop,j}=trip()
+  const pin='company/'+shop.unit
+  j.guilds.act(false,hireTarget(shop,0))
+  j.guilds.act(false,trainingTarget(shop,'ironwing'))
+  const f=frame(),v=f.basin!.journey!
+  const troop=kinTrail(f,pin)
+  assert.equal(troop.target,pin)
+  assert.ok(troop.title.includes(kinName('ironwolf')))
+  assert.equal(shop.unit,'ironwing')
+  v.company=[]
+  assert.equal(kinTrail(f,pin).place,undefined)
+})
+
+test('Retired wagon pins cannot reveal an unseen destination or redirect to a different town',()=>{
+  const {frame,pin}=trip()
+  const f=frame(),b=f.basin!
+  const remote=b.frontier!.towns.find(t=>!visibility(f,0,t))!
   remote.owner=1
   remote.orcs=true
-  const target=teacherTarget(w,remote)
   new FieldIntel().project(f,0)
-  const projected=f.basin!.frontier!.towns[w.to]
-  assert.equal(teacherTarget(w,projected),target)
+  const projected=b.frontier!.towns[remote.id]
   assert.equal(visibility(f,0,projected),0)
+  assert.equal(projected.owner,-1)
   assert.equal(projected.population,0)
-})
-
-test('Tracking a lesson previews local training without rerouting the teacher',()=>{
-  const {f,w,forge,orchard}=trip()
-  assert.equal(kinTrail(f).place,w)
-  assert.equal(lessonTowns(f,w)[0],forge)
-  assert.ok(!lessonTowns(f,w).some(t=>t.id===w.from))
-  w.waiting=false
-  w.guided=w.rescued=true
-  const planned=kinTrail(f)
-  assert.equal(planned.place,forge)
-  assert.ok(planned.story.includes(kinName('ironwing')))
-  const town='caravan/'+w.id+'/'+orchard.id
-  const other=kinTrail(f,town)
-  assert.equal(other.place,orchard)
-  assert.ok(other.story.includes(kinName('skyaxe')))
-  assert.equal(other.action,teacherTarget(w,orchard))
-  assert.equal(w.to,forge.id)
-  w.hit=f.tick
-  assert.equal(kinTrail(f,town).place,w)
-  delete w.hit
-  assert.equal(kinTrail(f,town).place,orchard)
-  w.guided=false
-  assert.equal(kinTrail(f,town).place,w)
-  assert.equal(kinTrail(f,town).target,planned.target)
-})
-
-test('Only the wagon that actually arrived hands its pin to the workshop',()=>{
-  const {f,v,w,forge}=trip()
-  const pin=kinTrail(f).target
-  const shop:Workshop={town:forge.id,crafts:['dragon'],unit:'ironwing',arrived:15,established:0,known:true,
-    owner:forge.owner,made:0,lessons:0,next:0,routes:[{at:15,craft:'dragon',wagon:w.id+1}]}
-  v.houses=[shop]
-  v.wagons=[]
-  assert.equal(kinTrail(f,pin).place,undefined)
-  shop.routes!.push({at:20,craft:'dragon',wagon:w.id})
-  const arrival=kinTrail(f,pin)
-  assert.equal(arrival.place,forge)
-  assert.equal(arrival.target,'workshop/'+forge.id)
-})
-
-test('A craft arriving later does not take credit for an earlier combination',()=>{
-  const {orchard}=trip()
-  const shop:Workshop={town:orchard.id,crafts:['wolf','machine','dragon'],unit:'ironwing',arrived:15,
-    established:40,known:true,owner:0,made:0,lessons:0,next:0}
-  const line=trainingLine(orchard,shop,'stone')
-  assert.ok(line.includes(lessonName('machine')))
-  assert.ok(line.includes(lessonName('dragon')))
-  assert.ok(!line.includes(lessonName('wolf')))
-  assert.ok(!line.includes(lessonName('stone')))
+  assert.equal(kinTrail(f,'caravan/3/'+remote.id).place,undefined)
+  assert.equal(kinTrail(f,'workshop/'+remote.id).place,undefined)
+  assert.equal(kinTrail(f,pin).target,pin)
+  assert.ok(!('wagons' in b.journey!.diaspora!))
 })

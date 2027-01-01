@@ -120,10 +120,11 @@ export class Conquest {
 
   advance(){
     const b=this.b,j=b.journey!,g=b.game,now=g.tick,seen=b.survey[0],f=b.frontier!
-    const invasion=this.view.invasion=this.rival.advance()
-    this.recon()
+    const peace=j.peaceAt!==undefined
+    const invasion=this.view.invasion=peace?undefined:this.rival.advance()
+    if(!peace)this.recon()
     for(const t of this.towns)this.witness(t)
-    if(b.teams[0].sightedAt!==undefined && seen.live(CAMPS[1])){
+    if(!peace&&b.teams[0].sightedAt!==undefined && seen.live(CAMPS[1])){
       if(!this.sighted){
         this.sighted=true
         this.open=g.exposed[1]

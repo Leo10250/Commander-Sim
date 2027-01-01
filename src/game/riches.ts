@@ -8,6 +8,23 @@ import { region, type Region } from './regions'
 import { wildPlaces } from './wilderness'
 import type { Good } from './wealth'
 
+// Keep the original deposit selection and RNG sequence. Only the public
+// drop-off moves. It uses the same street as before, just beyond the gate.
+export function fieldGates(fields:Deposit[],towns:FrontierTown[]){
+  for(const field of fields){
+    const t=towns[field.town]
+    if(t.site<0)continue
+    const g=layout(t.site,0)?.gates.find(p=>(p.x-t.x)*(field.gate.x-t.x)>0)
+    if(!g)continue
+    const gate={x:g.x-28*g.nx,y:g.y-28*g.ny}
+    if(terrainBlocked(gate,field,12))continue
+    const remaining=Math.min(1,Math.sqrt(dist2(field.worker,field)/dist2(field.gate,field)))
+    field.worker.x+=(gate.x-field.gate.x)*remaining
+    field.worker.y+=(gate.y-field.gate.y)*remaining
+    Object.assign(field.gate,gate)
+  }
+}
+
 export const harvest = {
   vale:'timber', badlands:'steel', taiga:'glass', orchard:'fruit', fen:'spores', copper:'storm',
 } as const satisfies Record<Region,Good>
@@ -15,7 +32,7 @@ export type Raw = typeof harvest[Region]
 export type Deposit = Vec & {
   town:number; good:Raw
   worker:Vec; gate:Vec; load:boolean; returning:boolean; wait:number
-  sealed?:number; freed?:number; via?:Vec; crossed?:boolean
+  pickedUntil?:number; sealed?:number; freed?:number; via?:Vec; crossed?:boolean
 }
 export type RichesView = {
   fields:Deposit[]
@@ -38,7 +55,7 @@ export class Riches {
     const fields=this.view.fields
     const options:Deposit[]=[]
     for(const t of this.towns){
-      const gates=t.site<0?undefined:layout(t.site,0)?.gates
+      const gates=t.site<0?undefined:layout(t.site,0,false)?.gates
       const start=rng()*Math.PI*2
       for(let i=0;i<72;i++){
         const a=start+i*2.4,r=395+rng()*430
@@ -80,6 +97,7 @@ export class Riches {
     }
     this.markCaches()
     this.frozenMine()
+    fieldGates(fields,this.towns)
   }
   // The Winterglass chest may hold a mine under its spell. The first
   // miner is trapped inside the crystal until someone breaks the seal.
@@ -118,7 +136,7 @@ export class Riches {
     }
   }
   private markCaches(){
-    const guide=!this.guided&&this.j.relic.bow.holder==='you'
+    const guide=!this.guided&&this.j.relics.bearer('glacier')
     if(this.revision===this.j.treasures.revision&&!guide)return
     this.revision=this.j.treasures.revision
     const v=this.view
@@ -130,9 +148,8 @@ export class Riches {
     })
     if(guide){
       this.guided=true
-      const h=this.b.game.heroes[0]
       const orchard=this.towns.filter(t=>t.culture==='orchard'&&!t.orcs&&t.owner!==1&&!this.j.unliving.occupied(t))
-        .sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
+        .sort((a,b)=>dist2(guide,a)-dist2(guide,b))[0]
       if(orchard)v.fletcher={town:orchard.id,until:this.now+2400}
     }
   }
@@ -175,7 +192,7 @@ export class Riches {
   advance(){
     this.markCaches()
     const guide=this.view.fletcher
-    if(guide&&(this.j.relic.bow.holder!=='you'||this.now>=guide.until||this.j.wealth.stores[guide.town]?.teacher!==undefined))
+    if(guide&&(!this.j.relics.bearer('glacier')||this.now>=guide.until||this.j.wealth.stores[guide.town]?.teacher!==undefined))
       delete this.view.fletcher
     for(const s of this.view.fields)this.work(s,this.towns[s.town])
   }

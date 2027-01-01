@@ -1,28 +1,7 @@
 import { say } from '../i18n'
-import type { Hybrid, Craft } from '../game/diaspora'
+import type { Hybrid } from '../game/diaspora'
 import { assists } from '../game/sorties'
 
-const cultures:Record<Craft,[string,string]>={
-  machine:['Sun Forge','烈日熔炉'],dragon:['Dragon tamers','驯龙师'],alien:['Star pilots','星舟领航员'],
-  stone:['Stone masons','磐石工匠'],storm:['Storm callers','唤雷者'],mirror:['Mirror smiths','铸镜师'],
-  wolf:['Wolf keepers','驯狼人'],spirit:['Bell keepers','守钟人'],giant:['Citadel crew','巨城居民']
-}
-export const craftName=(kind:Craft)=>say(...cultures[kind])
-// The same craft appears as a person in the square, a lesson at the
-// destination and a military specialty once the workshop opens.
-const teachers:Record<Craft,[string,string,string,string]>={
-  machine:['Sun Engineer','烈日工程师','Sun Engineering','烈日工程'],
-  dragon:['Dragon Tamer','驯龙师','Dragon Taming','驯龙术'],
-  alien:['Star Pilot','星舟领航员','Star Piloting','星舟领航术'],
-  stone:['Stone Mason','磐石工匠','Stone Masonry','磐石工艺'],
-  storm:['Storm Caller','唤雷者','Storm Calling','唤雷术'],
-  mirror:['Mirror Smith','铸镜师','Mirror Smithing','铸镜术'],
-  wolf:['Wolf Keeper','驯狼人','Wolf Keeping','驯狼术'],
-  spirit:['Bell Keeper','守钟人','Bell Keeping','守钟术'],
-  giant:['Citadel Builder','巨城工匠','Citadel Building','巨城建造术']
-}
-export const teacherName=(craft:Craft)=>say(teachers[craft][0],teachers[craft][1])
-export const lessonName=(craft:Craft)=>say(teachers[craft][2],teachers[craft][3])
 export const stationed=(group:number,posted=false)=>group?say('Squad '+group,'小队 '+group):
   posted?say('Garrison','驻军'):say('Party','队伍')
 const types:Record<Hybrid,[string,string,string,string,string]>={

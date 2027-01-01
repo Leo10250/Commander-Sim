@@ -1,14 +1,20 @@
 import type { Dead, Grave, Rite, RiteCue } from './afterlife'
 import type { Basin } from './basin'
+import { captainFocus, openBreach } from './breach'
+import { isTraveller } from './contact'
+import { pursuit } from './fieldCommand'
 import { TYPES, ranged, type Structure } from './content'
-import { buildingRadius, contain, fortification } from './map'
-import { FIELD, clamp, dist2, facing, type Vec } from './model'
+import { buildingRadius, contain, fortification, waypoint } from './map'
+import { FIELD, RUN_SPEED, clamp, dist2, facing, type Order, type Vec } from './model'
+import { escortPace, mountedSpeed } from './mountedOrders'
 import { contact, edgeOf, intersects, solid, MAX_HALF_SPAN } from './rampart'
+import { watchRadius } from './townDefense'
 import type { Unliving } from './unliving'
 import type { WarTarget } from './war'
 import { segment } from './weapons'
 
 type Target=WarTarget|Structure
+export type Escort={focus?:Target; gap?:Structure; mount:number}
 type Cast={
   cue:RiteCue; power:number; hp:number; target?:Target; grave?:Grave
   hit?:Set<WarTarget>; standard?:Dead
@@ -89,8 +95,18 @@ export class Blackguard {
     return true
   }
 
-  private walk(m:Dead,to:Vec,speed:number){
-    const air=m.undead.role==='dragon', p=air?to:this.b.navigation.roam(m,to)
+  escort():Escort{
+    const b=this.b,h=b.game.heroes[0],target=captainFocus(b,h)
+    const focus=target&&!isTraveller(target)&&!('side' in target&&target.side===0)&&
+      !('site' in target&&target.owner===0)?target:undefined
+    return {focus,gap:openBreach(b,h),mount:mountedSpeed(b.journey)}
+  }
+
+  private walk(m:Dead,to:Vec,speed:number,station?:Vec,bypass=false){
+    const air=m.undead.role==='dragon'
+    const nav=this.b.navigation
+    const p=air?to:station||bypass||m.undead.ally&&nav.cuts(m,to,0)?
+      nav.walk(m,waypoint(m,to,this.b.freeze,this.b.journey?.walking?.breaches),0,station,bypass):nav.roam(m,to)
     const distance=Math.sqrt(dist2(m,p))
     if(distance<=2)return
     m.dir=facing(m,p)
@@ -103,7 +119,7 @@ export class Blackguard {
 
   private enemies(m:Dead,p:Vec,r:number,visit:(v:WarTarget,d:number)=>void){
     const b=this.b,j=b.journey!,ally=m.undead.ally,horde=b.frontier?.horde
-    for(const h of b.game.heroes)if(h.hp>0&&!h.back&&(!ally||h.side)&&dist2(h,p)<=r*r)visit(h,dist2(h,p))
+    for(const h of b.game.fighters)if(h.hp>0&&!h.back&&(!ally||h.side)&&dist2(h,p)<=r*r)visit(h,dist2(h,p))
     b.game.army.nearby(p,r,visit,ally?1:undefined)
     for(const v of b.creatures){
       if(!v.hp||Math.abs(v.x-p.x)>r||dist2(v,p)>r*r)continue
@@ -121,12 +137,14 @@ export class Blackguard {
     }
   }
 
-  private seek(m:Dead,s:Mind,r:number){
-    if(s.scan>this.now&&(!s.target||s.target.hp>0&&dist2(m,s.target)<(r+48)**2))return s.target
+  private seek(m:Dead,s:Mind,r:number,station?:Vec){
+    if(s.scan>this.now&&(!s.target||s.target.hp>0&&dist2(m,s.target)<(r+48)**2&&
+        (!station||dist2(station,s.target)<=watchRadius**2)))return s.target
     s.scan=this.now+8+Math.abs(m.id%5)
     let best=Infinity
     delete s.target
     this.enemies(m,m,r,(v,d)=>{
+      if(station&&dist2(station,v)>watchRadius**2)return
       const hurt='formation' in v&&v.hp<TYPES[v.kind].hp*.6
       const weight=m.undead.role==='ghoul'&&hurt ? .47 : 'back' in v ? .87 : 1
       if(d*weight<best){best=d*weight;s.target=v}
@@ -356,8 +374,17 @@ export class Blackguard {
     return false
   }
 
-  private attack(m:Dead,s:Mind,v:Target){
-    const d=m.undead,p=spot(v,m),dir=facing(m,p), distance=Math.sqrt(dist2(m,p))
+  private focusPoint(m:Dead,v:Target){
+    const post='site' in v?v:undefined
+    const p=spot(v,m)
+    if(dist2(m,p)>400**2)return
+    if(!this.b.fight.blocked(m,p,0,post))return p
+    // The adjacent wall can cover a shared corner. Recheck line of sight
+    // to the selected section itself, and use the same point for the blow.
+    if(post?.span!==undefined&&dist2(m,post)<=400**2&&!this.b.fight.blocked(m,post,0,post))return post
+  }
+  private attack(m:Dead,s:Mind,v:Target,p:Vec){
+    const d=m.undead,dir=facing(m,p), distance=Math.sqrt(dist2(m,p))
     const rushing=(s.rush??0)>this.now
     if('site' in v){
       const big=d.role==='giant'||d.role==='king'
@@ -387,7 +414,7 @@ export class Blackguard {
     }
   }
 
-  act(m:Dead,goal:Vec){
+  act(m:Dead,goal:Vec,station?:Vec,order?:Order,escort?:Escort){
     const d=m.undead,role=d.role,s=this.mind(m),j=this.b.journey!
     d.moving=false
     if(!m.hp)return
@@ -417,18 +444,25 @@ export class Blackguard {
     const rush=(s.rush??0)>this.now
     const reach=air?368:archer?TYPES[kind].reach:role==='caller'?224:role==='king'?(rush?87:248):
       role==='knight'?66:role==='giant'?(d.rank===2?82:103):role==='ghoul'?34:TYPES[kind].attack==='heal'?36:TYPES[kind].reach+7
-    const catchUp=d.ally&&dist2(m,goal)>530**2
-    const enemy=catchUp?undefined:this.seek(m,s,air?440:ranker(m)?258:333)
-    const wall=!air&&this.wall(m,enemy??goal,Math.max(82,reach))
-    const v=wall||enemy, p=v?spot(v,m):goal
+    const catchUp=d.ally&&(station?dist2(m,station)>watchRadius**2:order!=='charge'&&dist2(m,goal)>530**2)
+    const mark=d.command?.post&&pursuit.get(d.command.post)
+    const call=mark??escort?.focus
+    const aim=call?.hp&&(mark||dist2(m,this.b.game.heroes[0])<=400**2)?this.focusPoint(m,call):undefined
+    const gap=escort?.gap
+    let enemy=aim?call:catchUp?undefined:this.seek(m,s,air?440:ranker(m)?258:333,station)
+    if(gap&&enemy&&!aim&&!air&&this.b.navigation.cuts(m,spot(enemy,m),0))enemy=undefined
+    const wall=!air&&!gap&&!aim&&this.wall(m,enemy?spot(enemy,m):goal,Math.max(82,reach))
+    const v=wall||enemy, p=aim??(v?spot(v,m):goal)
     if(!catchUp&&this.support(m,s,v))return
     const distance=Math.sqrt(dist2(m,p))
-    const range=wall?(role==='giant'?92:42)+buildingRadius(wall.kind):reach
+    const range=v&&'site' in v?(role==='giant'?92:42)+buildingRadius(v.kind):reach
     if(!v||distance>range){
       // Spread across the front instead of stacking on the same pixel.
       const to=ranker(m)&&distance>68?point(p,m.id*2.4,Math.min(39,distance/3)):p
-      this.walk(m,to,catchUp?Math.max(190,speed):rush?speed*2.55:speed)
-    }else if(this.now>=s.ready)this.attack(m,s,v)
+      const march=order==='follow'&&!v?escortPace(escort?.mount??0,!!this.b.game.heroes[0].moving,catchUp):
+        catchUp?190:order==='charge'&&!v?RUN_SPEED:0
+      this.walk(m,to,Math.max(march,rush?speed*2.55:speed),v?undefined:station,!!gap)
+    }else if(this.now>=s.ready)this.attack(m,s,v,p)
     else if(!wall&&(air||archer||role==='caller')&&distance<range*.53){
       this.walk(m,point(m,facing(v,m)+(m.id%2 ? .52 : -.52),90),speed*.76)
       m.dir=facing(m,v)

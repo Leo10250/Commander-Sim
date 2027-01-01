@@ -5,7 +5,7 @@ import { frontierRank, type FrontierTown } from './frontier'
 import { SETTLEMENTS } from './kingdom'
 import { dist2, type Vec } from './model'
 import { plot } from './townWorks'
-import { healHero } from './vitals'
+import { asTownOwner, healTownHeroes } from './settlementService'
 import { MEMORY_SECONDS, TownLife } from './townMemory'
 import type { Succession } from './settlementTypes'
 
@@ -194,10 +194,9 @@ export class Stewards {
     const b=this.b,g=b.game
     office.nextService=this.now+30
     if(v.gift==='oath'){
-      const h=g.heroes[0]
-      let healed=!h.back&&h.slot===-1&&atCaptainPost(h,t,v) ? healHero(h,48) : 0
+      let healed=healTownHeroes(b,48,h=>atCaptainPost(h,t,v))
       g.army.nearby(t,Math.max(310,Math.sqrt(dist2(t,v))+150),u=>{
-        if(!u.hp || u.recovering || !atCaptainPost(u,t,v))return
+        if(!u.hp || u.recovering || b.realms&&!b.realms.mine(u) || !atCaptainPost(u,t,v))return
         const gain=Math.min(TYPES[u.kind].hp-u.hp,18)
         if(gain>0){u.hp+=gain;healed+=gain}
       },0)
@@ -250,16 +249,17 @@ export class Stewards {
   // The frontier ticks every six frames. Travel, injuries and field orders
   // suspend work without wiping the settlement's established improvements.
   advance(){
-    for(const v of this.view){
-      const office=this.offices.get(v)!,t=this.b.frontier!.towns[v.town],p=this.post(t.id)
+    const towns=this.b.frontier!.towns
+    for(const v of this.view)asTownOwner(this.b,towns[v.town],()=>{
+      const office=this.offices.get(v)!,t=towns[v.town],p=this.post(t.id)
       if(!p || !this.j.opening!.construction.held(t)){
         if(v.state!=='lost')this.vacate(v,true)
-        continue
+        return
       }
       if(v.slot===undefined || p.captainSlot!==v.slot){
         if(v.state!=='vacant')this.vacate(v)
         this.cover(v,t,office)
-        continue
+        return
       }
       const u=this.b.units(0)[v.slot]
       v.state=!u.hp?'wounded':!this.j.banners!.homeSlots.includes(v.slot)?'away':
@@ -285,7 +285,8 @@ export class Stewards {
         this.service(v,t,office)
       else if(v.state!=='working'&&v.state!=='defending')this.cover(v,t,office)
       if(!this.townLife || v.town!==this.townLife.view.town || !this.townLife.view.lodge && v.gift!=='oath')this.visit(v,t,office)
-    }
-    this.townLife?.advance(this.view)
+    })
+    const life=this.townLife
+    if(life)asTownOwner(this.b,towns[life.view.town],()=>life.advance(this.view))
   }
 }

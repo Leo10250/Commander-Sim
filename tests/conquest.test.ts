@@ -107,6 +107,16 @@ test('The commander alone cannot breach a defended camp. A ground soldier opens 
     assert.equal(g.exposed[side],true)
     g.campHit(side,20000,unit)
     g.advance()
-    assert.equal(g.outcome,enemy)
+    if(side===0)assert.equal(g.outcome,enemy)
+    else {
+      assert.equal(g.outcome,null)
+      assert.equal(b.journey!.peaceAt,g.tick)
+      const victory=g.tick
+      for(let n=0;n<180;n++)g.advance()
+      assert.equal(g.tick,victory+180)
+      assert.equal(b.journey!.reports.filter(e=>e.kind==='victory').length,1)
+      assert.equal(b.journey!.conquest!.invasion,undefined)
+      assert.ok(!b.units(1).some(u=>u.hp))
+    }
   }
 })

@@ -2,7 +2,7 @@ import { inWoods, stream } from './atlas'
 import { Ember } from './ember'
 import type { Basin } from './basin'
 
-import { CAMPS, FIELD, MID, clamp, dist2, type Vec } from './model'
+import { CAMPS, FIELD, MID, clamp, dist2, type Side, type Vec } from './model'
 import { Vesper } from './vesper'
 import { DragonRider } from './dragonRider'
 import { wildPlaces } from './wilderness'
@@ -23,6 +23,8 @@ export type WildheartView = {
   hunting: boolean
   temper?: 'hunter'|'guardian'|'tempest'
   mounted?: boolean
+  partnerOwned?: boolean
+  partnerMounted?: boolean
   boarded?: number
   boost?: number
   jet?: Vec & {at:number}
@@ -61,6 +63,16 @@ export class Wildheart {
   private ember: Ember
   readonly rider: DragonRider
   private last: Vec
+  private keeper?: Side
+  get owner() { return this.keeper ?? 0 }
+
+  snapshot(): WildheartView {
+    const game = this.b.game, v = this.view
+    if (!game.kingdoms) return game.visitingPartner && v.mounted ? { ...v, mounted: false, partnerMounted: true } : v
+    if (v.stage === 'nest' || v.stage === 'lost') return v
+    if (this.owner === game.seatId) return { ...v, partnerOwned: false }
+    return { ...v, partnerOwned: true, partnerMounted: v.mounted, mounted: false }
+  }
 
   constructor(private b: Basin, crown: Vec) {
     const nest = roost(b, crown)
@@ -78,18 +90,39 @@ export class Wildheart {
     this.view.changed = this.b.game.tick
   }
 
-  call(){this.mother.call()}
+  call(){
+    if (!this.b.game.kingdoms || this.owner === this.b.game.seatId) this.mother.call()
+  }
 
   advance() {
+    const game = this.b.game, v = this.view
+    if (!game.kingdoms) return this.update()
+    // Only the loose egg can change hands. Once hatched, Ember follows
+    // the same captain through death, respawn and reconnect.
+    if (v.stage === 'nest' || v.stage === 'lost') {
+      const finder = game.nearestHero(0, v.egg)
+      if (finder.hp && !finder.back && dist2(finder, v.egg) < 68 ** 2) {
+        this.keeper = game.ownerOf(finder)
+        this.last = position(finder)
+      }
+    }
+    if (this.keeper === undefined) this.update()
+    else game.asCaptain(this.keeper, () => this.update())
+  }
+
+  private update() {
     const { b, view: v } = this, h = b.game.heroes[0]
     const stride = h.hp ? Math.min(99, Math.sqrt(dist2(this.last, h))) : 0
     this.last = position(h)
-    if ((v.stage === 'nest' || v.stage === 'lost') && h.hp && dist2(h, v.egg) < 68 ** 2) {
+    if ((v.stage === 'nest' || v.stage === 'lost') && h.hp && (!b.game.kingdoms || this.keeper !== undefined) && dist2(h, v.egg) < 68 ** 2) {
       this.change('carried')
       b.game.signal(h, 'egg')
     }
     if (v.stage === 'carried') {
-      if (!h.hp) this.change('lost')
+      if (!h.hp) {
+        this.change('lost')
+        this.keeper = undefined
+      }
       else {
         v.egg = position(h)
         v.heat += stride / 3700

@@ -13,14 +13,26 @@ import { visibility } from './game/vision'
 import { ReleaseCursor, shotStyle } from './view/releaseFeed'
 import type { Defeat } from './view/legendMoments'
 
+// Optional output selection is not declared in this project's DOM types.
+type SilentSink = { type: 'none' }
+type OutputContext = AudioContext & {
+  readonly sinkId?: string | SilentSink
+  setSinkId?(id: string): Promise<void>
+}
+
 // Short, procedural combat cues. No external audio files or music are required.
 export class Sound {
   private on=true
   get enabled(){return this.on}
   set enabled(value:boolean){
     this.on=value
-    if(this.master&&this.ctx)this.master.gain.setTargetAtTime(value?.42:0,this.ctx.currentTime,.008)
+    if (!this.master || !this.ctx) return
+    const level = value ? 0.42 : 0
+    if (this.connecting) this.master.gain.value = level
+    else this.master.gain.setTargetAtTime(level, this.ctx.currentTime, .008)
   }
+  private connecting = false
+  private directOutput = false
   private ctx?: AudioContext
   private master?: GainNode
   private noise?: AudioBuffer
@@ -60,17 +72,46 @@ export class Sound {
   }
 
   unlock() {
-    if (!this.enabled || !window.AudioContext) return
-    if (!this.ctx) {
-      const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }))
-      this.master = c.createGain()
-      this.master.gain.value = 0.42
-      this.master.connect(c.destination)
-      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
-      const channel = this.noise.getChannelData(0)
+    if (!this.enabled || !window.AudioContext || this.connecting) return
+    if (!this.ctx || this.ctx.state === 'closed') void this.open()
+    else if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
+  }
+
+  private async open() {
+    // Opening the default device in the constructor can block the first input
+    // for hundreds of milliseconds. Create the context inside the gesture,
+    // then connect the default device asynchronously where supported.
+    const options: AudioContextOptions & { sinkId?: SilentSink } = { latencyHint: 'interactive' }
+    let c: OutputContext | undefined
+    try {
+      if (!this.directOutput && 'setSinkId' in window.AudioContext.prototype) options.sinkId = { type: 'none' }
+      c = new window.AudioContext(options)
+      const master = c.createGain()
+      master.gain.value = 0.42
+      master.connect(c.destination)
+      const noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
+      const channel = noise.getChannelData(0)
       for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1
+      this.master = master
+      this.noise = noise
+      this.ctx = c
+      if (typeof c.sinkId === 'object' && c.sinkId?.type === 'none' && c.setSinkId) {
+        // Keep the first click queued while the output device comes online.
+        this.connecting = true
+        await c.suspend()
+        await c.setSinkId('')
+      }
+      if (c.state === 'suspended') void c.resume().catch(() => {})
+    } catch {
+      // Audio is optional. Retry the normal device on the next gesture.
+      this.directOutput = true
+      this.ctx = undefined
+      this.master = undefined
+      this.noise = undefined
+      void c?.close().catch(() => {})
+    } finally {
+      this.connecting = false
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
   }
 
   private sweep(

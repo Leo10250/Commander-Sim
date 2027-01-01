@@ -32,6 +32,10 @@ export type BannerPost = {
   stationed:number // orders to stay or return home, including guards
   returning?:Vec & {count:number} // subset still outside the home perimeter
   guards:number // reserved for town/camp defense by a normal call
+  atFlag?:number // actual ground troops in the capture circle
+  minimum?:number // normal call leaves this many regulars, captain additional
+  manual?:boolean
+  capacity?:number // own local soldiers plus unassigned regulars
   marching:number // on their way to join or rally
   joined:number // reached commander or rallied at the flag
   deployed?:number // on separate battlefield orders, counted in assigned
@@ -53,6 +57,7 @@ export type BannersView = {
   party:number
   assigned:number // detachments and unavailable
   available:number // additional troops for a standard call
+  summons?:{count:number;home:boolean;returning:number;deployed?:number} // deployed summons are also counted in assigned
   marching:number
   joined:number
   rally?:Vec
@@ -63,11 +68,14 @@ export type BannersView = {
   note?:{at:number;town:number;kind:'trained'|'arrived'|'lost'|'ready'|'army';count:number}
 }
 export type BannerOrder =
+  | {action:'garrison';town:number;count:number|'auto'}
   | {action:'patrol';town:number}
   | {action:'call'|'home';town?:number}
   | {action:'all'}
   | {action:'rally';point:Vec}
   | {action:'captain';town:number;slot:number} // -1 to return the captain to the party
 
-export const rosterSize=(v:BannersView)=>v.party+v.assigned+v.posts.reduce((n,p)=>n+p.slots.length,0)
-export const headingHome=(v:BannersView)=>v.posts.reduce((n,p)=>n+(p.returning?.count??0),0)
+export const fieldSummons=(v?:BannersView)=>v?.summons&&!v.summons.home?v.summons.count:0
+export const homeSummons=(v:BannersView)=>v.summons?.home?v.summons.count:0
+export const rosterSize=(v:BannersView)=>v.party+v.assigned+(v.summons?.count??0)-(v.summons?.deployed??0)+v.posts.reduce((n,p)=>n+p.slots.length,0)
+export const headingHome=(v:BannersView)=>v.posts.reduce((n,p)=>n+(p.returning?.count??0),v.summons?.returning??0)

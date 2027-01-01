@@ -17,6 +17,7 @@ import { sec } from './routeText'
 export function commandName(p: MissionPreview) {
   if (p.order.op === 'reinforce') return say('Reinforce', '增援')
   if (p.order.op === 'recall') return say('Recall', '召回')
+  if (p.requirement) return say('Rally','集结')
   if (p.goal.site >= 0 && p.goal.mission !== 'guard') return say('Capture', '占领')
   if (
     p.goal.site < 0 &&
@@ -113,7 +114,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     const bonus = reward(f, s, q.site)
     return {
       label: join(
-        ownerText(site, s),
+        ownerText(f, s, q.site),
         objective(f, s, q.site),
         localActivity(f, s, q.site),
         site.inside &&
@@ -128,7 +129,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
           ? site.owner === s
             ? say('B · Ferry to guard the landing. Scout enemy production to raid it.', '按 B 选择渡口可派兵驻守对岸。侦察敌方兵源建筑后可突袭。')
             : say('Take the flag to unlock Ferry raid', '占领渡口后可派队渡河突袭')
-          : '',
+          : bonus.production,
     }
   }
   if (b && visibility(f, s, b)) {
@@ -163,7 +164,9 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
         benefit:
           s === i
             ? say('The bastion lets your camp fire volleys in every direction.', '堡垒可让主营向四周齐射。')
-            : say('Breach the camp or destroy its bastion to silence volleys. Destroy the camp to win.', '突入主营或摧毁堡垒可阻止齐射，摧毁主营获胜。'),
+            : v.journey?.opening
+              ? say('Breach the camp or destroy its bastion to stop volleys. The campaign continues after this camp falls.', '突入主营或摧毁堡垒可阻止齐射。攻破敌国主营后可继续玩。')
+              : say('Breach the camp or destroy its bastion to silence volleys. Destroy the camp to win.', '突入主营或摧毁堡垒可阻止齐射，摧毁主营获胜。'),
         note: '',
       }
   if (q.mission === 'return')

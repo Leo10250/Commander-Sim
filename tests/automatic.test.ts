@@ -22,6 +22,10 @@ function play(s: Side = 0) {
     { game, b, tick, input } = f
   b.creatures = []
   game.army.reserves = [0, 0]
+  for (const side of SIDES) {
+    assert(b.teams[side].maintenance.improve)
+    b.land.request(side, worksOrder(b, -1, 'upgradeOff'))
+  }
   const seat = b.teams[s],
     m = seat.maintenance,
     troops = b.units(s)

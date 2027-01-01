@@ -8,6 +8,15 @@ export function campaignScale(width:number,height:number,zoom=.95) {
   return Math.max(width/1220,height/790)*zoom
 }
 
+// Five projected attack angles, mirrored with the sprite. Keep continuous
+// pointer coordinates out of the texture cache and out of hit detection.
+export function weaponPitch(pose:Pose,dir:number,tilt=TILT){
+  if(pose!=='lift'&&pose!=='cut'&&pose!=='follow')return 0
+  const angle=Math.atan2(Math.sin(dir)*tilt,Math.abs(Math.cos(dir)))
+  const step=Math.PI/4
+  return Math.round(angle/step)*step
+}
+
 export function commanderPose(h: Fighter, now: number): Pose {
   switch (h.act) {
     case 'stagger':

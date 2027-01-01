@@ -6,8 +6,15 @@ import type { Good } from './wealth'
 
 // Store outcomes when they happen, before the next action can overwrite a
 // merchant's news or an ally changes assignment. Localize only at display time.
+export type HireIssue='camp'|'company'|'roster'|'reserves'|'recover'|'space'|'supplies'|'town'|'changed'|'cooldown'|'training'
 export type RoadEvent =
+  | {kind:'victory';freed:number}
+  | import('./peopleRules').PeopleNews
+  | import('./estateRules').EstateNews
   | import('./mountainRoad').MountainReport
+  | import('./convoy').ConvoyReport
+  | import('./highwayRules').RaidRecord
+  | import('./highwayRules').DisputeRecord
   | {kind:'passSighted'}
   | {kind:'pass';result:'won'|'lost'|'retreat'|'forge';town?:number;count:number;losses:number}
   | {kind:'townGrowth';town:number;rank:number}
@@ -21,7 +28,11 @@ export type RoadEvent =
   | {kind:'duel'; relic:'blades'}
   | {kind:'duel'; relic:import('./forgotten').God; healed:number}
   | {kind:'ally'; name:string}
-  | {kind:'missed'|'crown'|'changed'}
+  | {kind:'missed'}
+  | {kind:'crown';origin?:'king'|'bound'|'free'}
+  | {kind:'firstRite';mercy:boolean;assisted:boolean;count:number}
+  | {kind:'changed';hireIssue?:HireIssue;issue?:import('./actionFeedback').ActionIssue;good?:Good}
+  | {kind:'specialist';role:import('./goldrush').Specialist;replaced?:Kind}
   | {kind:'horn'; crown:boolean}
   | {kind:'promotion'; rank:number; source:RenownSource; gain:number; deeds?:number}
   | {kind:'milestone'; source:DeedSource; total:number}
@@ -40,10 +51,9 @@ export type RoadEvent =
   | {kind:'shipment'; town:number; from:number; cargo:Good; state:'sent'|'returned'|'lost'|'delivered'; role?:Hybrid}
   | {kind:'defense'; town:number; result:'lost'|'saved'|'reclaimed'|'safe'|'intercepted'; reward?:Kind; project:ProjectKind; contribution:number}
   | {kind:'hire'; town:number; role:Hybrid; squad:number; cost?:Good; name?:string; craft?:Craft; auto?:boolean; posted?:boolean}
-  | {kind:'teacher'; town:number; craft:Craft; guiding:boolean; name?:string; role?:Hybrid; wagon?:number}
-  | {kind:'lesson'; step:'offered'|'arrived'|'ready'|'lost'|'ambushed'|'diverted'|'held'; town:number; role:Hybrid; craft:Craft; name?:string; previous?:Hybrid; hostile?:boolean; known?:boolean; from?:number; wagon?:number}
+  | {kind:'lesson'; step:'switched'; town:number; role:Hybrid; craft:Craft; previous:Hybrid}
   | {kind:'piercing'; town:number; hits:number; name?:string}
-  | {kind:'gear'; items:Find[]; stored:boolean}
+  | {kind:'gear'; items:Find[]; stored:boolean; offered?:boolean; entrustedTo?:string}
   | {kind:'deed'; oath:Kind; town?:number}
   | {kind:'councilChanged'}
   | {kind:'envoy'; town:number; from:number; state:'sent'|'recalled'|'arrived'}

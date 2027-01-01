@@ -1,5 +1,6 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import { enemyKingdom } from './kingdomCombat'
 import { TYPES, isSupport } from './content'
 import { CAMPS, dist2, foe, guardRadius, homeSign, type Vec } from './model'
 
@@ -14,9 +15,9 @@ export type Rotation = Vec & {
 // No speed, health or range changes. A movement target is short lived and
 // clamped to the Hold area. Friendly posts let us regroup a little longer.
 function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: number, frames: number) {
-  const { tick, heroes } = b.game
-  const h = heroes[u.side],
-    t = b.teams[u.side]
+  const { tick } = b.game
+  const h = b.game.armyLeader(u.side, u),
+    t = b.realms?.teamFor(u) ?? b.teams[u.side]
   const q = u.group ? t.squads[u.group - 1] : null
   const pin = !q && isSupport(u.kind) ? t.pin : null
   const post = q ?? pin ?? (h.order === 'follow' ? h : h.post)
@@ -35,7 +36,7 @@ function assign(b: Basin, u: Infantry, task: Rotation['task'], x: number, y: num
 }
 
 function reserved(b: Basin, u: Infantry) {
-  const team = b.teams[u.side],
+  const team = b.realms?.teamFor(u) ?? b.teams[u.side],
     q = u.group ? team.squads[u.group - 1] : null
   return (
     u.duty ||
@@ -58,8 +59,8 @@ function protectedGround(b: Basin, u: Infantry) {
 // on the ground, not HP, gear or orders.
 export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
   if (reserved(b, u) || (['ram', 'shell'].includes(TYPES[u.kind].attack) && !TYPES[u.kind].major)) return
-  const { tick, army, heroes } = b.game
-  const h = heroes[u.side]
+  const { tick, army } = b.game
+  const h = b.game.armyLeader(u.side, u)
   if (!u.group && h.order === 'charge' && tick - h.orderTick < 55) return
   if (u.rotation?.task === 'withdraw' && u.rotation.until > tick) return
   const dx = u.x - from.x,
@@ -76,6 +77,7 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
       ally.duty ||
       ally.guard ||
       ally.group !== u.group ||
+      ally.captain !== u.captain ||
       ally.stun > 0 ||
       TYPES[ally.kind].job !== 'line' ||
       TYPES[ally.kind].major ||
@@ -111,10 +113,10 @@ export function rotateWounded(b: Basin, u: Infantry, from: Vec) {
 // their own explicit anchors. Reissuing Charge takes priority immediately.
 export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: boolean): Vec | undefined {
   const { tick, heroes, army } = b.game,
-    h = heroes[u.side]
+    h = b.game.armyLeader(u.side, u)
   const spec = TYPES[u.kind]
   const support = isSupport(u.kind) || spec.attack === 'heal'
-  const q = u.group ? b.teams[u.side].squads[u.group - 1] : null
+  const q = u.group ? (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group - 1] : null
   const anchor = q ?? (h.order === 'follow' ? h : h.post)
   const radius = anchor && !q ? guardRadius(b.formationSize(u.side)) : 0
   const offStation = anchor && dist2(u, anchor) > (q ? 130 : radius + 18) ** 2
@@ -151,11 +153,13 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
     cover: Infantry | undefined,
     gap = Infinity
   const strength = u.hp / spec.hp
+  const rival = enemyKingdom(b, u)
   army.nearby(u, 115, (v, d) => {
     if (v === u || TYPES[v.kind].air) return
-    if (v.side === u.side) {
+    if (v.side === u.side && (rival === undefined || v.captain !== rival)) {
       if (!v.duty) friends++
-      if (v.group === u.group && !v.duty && TYPES[v.kind].job === 'line' && v.hp > TYPES[v.kind].hp * 0.4) {
+      if (v.group === u.group && (!b.realms || v.captain === u.captain) && !v.duty &&
+          TYPES[v.kind].job === 'line' && v.hp > TYPES[v.kind].hp * 0.4) {
         if (d < 82 ** 2) screen++
         if (v.hp >= TYPES[v.kind].hp * 0.72 && d < gap) {
           cover = v
@@ -169,8 +173,8 @@ export function rotationGoal(b: Basin, u: Infantry, advance: boolean, recall: bo
       nearest = Math.min(nearest, d)
     }
   })
-  const opponent = heroes[foe(u.side)]
-  if (opponent.hp && dist2(u, opponent) < 95 ** 2) {
+  const opponents = rival === undefined ? [heroes[foe(u.side)]] : [heroes[1], b.game.captain(rival)]
+  for (const opponent of opponents) if (opponent.hp && dist2(u, opponent) < 95 ** 2) {
     x += opponent.x
     y += opponent.y
     enemies++

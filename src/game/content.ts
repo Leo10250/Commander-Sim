@@ -1,5 +1,5 @@
 import type { Recruitment } from './economy'
-import type { Pair, Side, Vec } from './model'
+import type { Kingdoms, Pair, Side, Vec } from './model'
 
 // Identity and balanced choices shared by the worker and both renderers. The
 // short numeric index of a troop in this table is part of the wire protocol.
@@ -24,7 +24,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true; staged?: true }
+export type Scenario = { plans: Pair<Loadout>; look?: number; otherLook?: number; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true; staged?: true; expedition?: true; kingdoms?: Kingdoms }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -375,6 +375,7 @@ export type MissionPlan = {
 }
 export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  convoy?:number
   roadPatrol?:number
   searching?:true
   /** A temporary defense or recapture, distinct from a permanent map garrison. */
@@ -410,7 +411,7 @@ export type Rescue = {
 export const BASH_STYLES = ['standard', 'sweep', 'thrust'] as const
 export type BashStyle = (typeof BASH_STYLES)[number]
 export const RENOWN_SOURCES = ['strike','parry','commander','rescue','wagon','discovery','boss','beast','sentry','escort'] as const
-export type DeedSource = 'roadRescue' | 'tradeRun' | 'stronghold' | 'hunt' | 'defense' | 'victory' | 'settlement' | 'kingdom'
+export type DeedSource = 'quest' | 'battle' | 'cache' | 'roadRescue' | 'tradeRun' | 'stronghold' | 'hunt' | 'defense' | 'victory' | 'settlement' | 'kingdom'
 export type RenownSource = (typeof RENOWN_SOURCES)[number] | DeedSource
 export type Promotion = [at: number, gain: number, source: RenownSource]
 
@@ -431,6 +432,7 @@ export type TeamView = {
   household?: 'wagon' | 'market'
   marketAt?: number
   candidates?: Partial<Record<number, { ready: number; nearby: number; veteran?: number }>>
+  siteYields?: Partial<Record<number, import('./siteYield').SiteYield>>
   plan: Loadout
   era: number
   points: number
@@ -470,6 +472,8 @@ export type TeamView = {
   legend?: Legacy
   ward: number
   asset: Prize | null
+  /** Field pickups carried by this expedition captain, in Rush order. */
+  spoils?: Prize[]
   assetSlot: number
   major: number
   majorState:{mode:MajorAction;deployed:number;impact:number;openUntil:number;strike?:{from:Vec;to:Vec;radius:number}}

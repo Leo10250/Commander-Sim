@@ -4,11 +4,13 @@ import { attackShape } from './game/weapons'
 import { armoring, recoverRate } from './game/skillRules'
 import { thumbnail } from './view/scenery'
 import { miniFigure } from './view/basinArt'
+import { seatBadge, seatFigure } from './view/appearance'
+import { playerColor } from './view/playerColors'
 import { join, say, pct, rateChange, siteName } from './view/insight'
 import { seniority } from './game/doctrine'
 import { eraName } from './view/reference'
 import { growthRecap, growthRule } from './view/growth'
-import { CAMP_HP, ARMIES, clock, type Army, type Frame, type Side } from './game/model'
+import { CAMP_HP, ARMIES, clock, type ArmySetting, type Frame, type Side } from './game/model'
 import { ARMORS, CLASSES, EVENTS, WEAPONS, duration, type Loadout, type EventName } from './game/content'
 import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
@@ -29,17 +31,19 @@ import { unlivingLobby } from './view/unlivingTrials'
 import { formationStart } from './view/formationTrials'
 import { dragonStart } from './view/dragonTrials'
 import { library, libraryTitle } from './view/library'
+import { releaseLinks } from './view/release'
 import { guidance } from './view/guidance'
-import { icon, crown, sigil, type Glyph } from './view/icons'
+import { icon, sigil, type Glyph } from './view/icons'
 
-export type Settings = { auto: boolean; reduced: boolean; audio: boolean }
-export type Setup = {
+export type Settings = { auto: boolean; reduced: boolean; audio: boolean; quietField:boolean }
+export type Setup = ArmySetting & {
   plan: Loadout
   drill?: EventName | 'intro' | 'crisis'
   solo: boolean
   host: boolean
-  size: Army
-  growth?: true
+  canSeparate?: boolean
+  look?: number
+  otherLook?: number
   code: string
   ready: boolean
   linked: LinkState
@@ -59,31 +63,31 @@ export function toolbar(audio: boolean) {
 
 export function title(campaign='') {
   const entry = (
-    id: 'create' | 'join' | 'solo',
+    id: 'create' | 'join' | 'solo' | 'expedition',
   ) => `<button type="button" class="btn entry ${id === 'solo' ? 'gold' : ''}" data-act="${id}">
-    ${icon(id)}<span>${t(id)}</span>${icon('arrow')}</button>`
+    ${icon(id === 'expedition' ? 'follow' : id)}<span>${t(id)}</span>${icon('arrow')}</button>`
   return `<div class="title-wrap">
-    <h1 class="logo" aria-label="${t('title')}">${crown}
-      ${zh ? '<strong class="cn">军团统帅</strong>' : '<strong>COMMANDER</strong><em><i></i>SIM<i></i></em>'}
-    </h1>
-    <div class="playtest-name"><i></i> ${t('playtest')} <i></i></div>
-    <nav class="entries">${campaign}${entry('solo')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
-      '<button type="button" class="btn entry" data-act="ford">'+icon('solo')+'<span>'+say('Kingsford · 120 vs 120','王渡桥 · 120 对 120')+'</span>'+icon('arrow')+'</button>':''}${entry('create')}${entry('join')}</nav>
+    <h1 class="game-title">${t('title')}</h1>
+    <nav class="entries">${campaign}${entry('solo')}${entry('expedition')}${entry('join')}${import.meta.env.DEV||import.meta.env.MODE==='war'?
+      '<button type="button" class="btn entry" data-act="ford">'+icon('solo')+'<span>'+say('Kingsford · 120 vs 120','王渡桥 · 120 对 120')+'</span>'+icon('arrow')+'</button>':''}${entry('create')}</nav>
     <div class="help-links"><button type="button" data-act="help" class="help">${icon('solo')}${t('controls')}</button>
-    <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button></div>
+    <button type="button" data-act="library" class="help">${icon('book')}${libraryTitle()}</button>
+    <button type="button" data-act="localSave" class="help">${icon('copy')}${say('Local save','本机存档')}</button></div>
+    ${releaseLinks()}
   </div>`
 }
 
-export function panel(heading: Word, contents: string, exit = 'home', style = '') {
-  return `<section class="panel ${style}" aria-labelledby="panel-heading" role="dialog" aria-modal="true">
-   <div class="head"><h2 id="panel-heading">${t(heading)}</h2>${exit ? small(exit, 'x', 'close') : ''}</div>
+export function panel(heading: Word, contents: string, exit = 'home', style = '', seat?: Side) {
+  const role = seat === undefined ? '' : `<span id="room-role">${seatBadge(seat)}${t(seat ? 'guest' : 'host')}</span>`
+  return `<section class="panel ${style}" aria-labelledby="panel-heading${role ? ' room-role' : ''}" role="dialog" aria-modal="true">
+   <div class="head"><h2 id="panel-heading">${t(heading)}</h2>${role}${exit ? small(exit, 'x', 'close') : ''}</div>
    <div class="content">${contents}</div></section>`
 }
 
-export function toggle(id: 'auto' | 'reduced', checked: boolean) {
+export function toggle(id: 'auto' | 'reduced' | 'quietField', checked: boolean) {
   return `<button type="button" class="toggle" data-act="${id}" role="switch" aria-checked="${checked}">
-    <span><b>${t(id)}${id === 'auto' ? ' <kbd>O</kbd>' : ''}</b>
-    <small>${t(id === 'auto' ? 'autoHelp' : 'reducedHelp')}</small></span>
+    <span><b>${t(id)}</b>
+    <small>${t(id === 'auto' ? 'autoHelp' : id==='quietField' ? 'quietFieldHelp' : 'reducedHelp')}</small></span>
     <i aria-hidden="true"></i></button>`
 }
 
@@ -121,7 +125,7 @@ function fieldPlan(s: Setup) {
   } as const
   return `<section class="loadout ${s.host ? 'blue' : 'red'}">
     <div class="armory">
-      <div class="mannequin" aria-hidden="true"><div></div>${miniFigure(weapon, side, false, 0, true, plan)}</div>
+      <div class="mannequin" aria-hidden="true"><div></div>${s.solo ? miniFigure(weapon, side, false, 0, true, plan) : seatFigure(s.host, false, s.look, plan)}</div>
       <div class="profile">
         <h3>${s.solo && s.growth && !s.drill?say('Adventurer equipment','冒险者装备'):t('outfit')}</h3>
         <div class="kit-stats">${metric(say('Light hit', '轻击伤害'), Math.round(base.damage))}${metric(say('Reach', '攻击距离'), base.reach)}${metric(say('Recovery', '收招'), rate + t('sec'))}</div>
@@ -132,7 +136,7 @@ function fieldPlan(s: Setup) {
      <div>${sigil('block')}<div>${pick('armor', ARMORS, armor, locked)}<small>${join(detail(armor), take !== 0 && say('Damage taken ', '受到伤害 ') + (take > 0 ? '+' : '') + take + '%')}</small></div></div>
      <div>${sigil(skill[specialty])}<div>${pick('specialty', CLASSES, specialty, locked)}<small>${detail(specialty)}</small></div></div>
     </div>
-    <div class="plan-note"><div aria-hidden="true">${miniFigure('knight', side)}${miniFigure('mage', side)}${miniFigure('orc', side)}</div><span>${t('choiceTip')}</span></div>
+    ${s.solo&&s.growth&&!s.drill?'':'<div class="plan-note"><span>'+t('choiceTip')+'</span></div>'}
    </section>`
 }
 
@@ -189,16 +193,56 @@ export function warLobby(trial:Trial,campaign='') {
     ${btn('start','start',true)}`,'home','lobby war-lobby')
 }
 
+function kingdomRules(s: Setup) {
+  const separate = !!s.kingdoms
+  const war = s.kingdoms === 'war'
+  const legacy = s.host && s.canSeparate === false
+  const rule = (id: string, label: string, checked: boolean, disabled = false) =>
+    `<button type="button" class="toggle" data-act="${id}" role="switch" aria-checked="${checked}"
+      ${!s.host || legacy || disabled ? 'disabled' : ''}><b>${label}</b><i aria-hidden="true"></i></button>`
+  const title = war ? say('Rival kingdoms · PvP', '两国交战 · 玩家对战') :
+    separate ? say('Allied kingdoms', '两国结盟') : say('Found a nation together', '一起建立王国')
+  const description = war
+    ? say('Found your own kingdom. You can fight each other, attack armies and capture each other’s towns.',
+      '各自立国。双方可以互相攻击、消灭对方的军队、夺取对方的城镇。')
+    : separate
+      ? say('Build your own kingdoms and fight the AI together. Your armies and towns are safe from each other.',
+        '各自立国，携手对抗电脑势力。双方不能互相攻击或抢占对方的城镇。')
+      : say('You each start with a shield guard and an archer. Win two towns and found one nation.',
+        '双方各带一名盾兵和一名弓手。争取两座城镇，一起立国。')
+  return `<div class="kingdom-rules">
+      ${rule('kingdoms', say('Separate kingdoms', '各自立国'), separate)}
+      ${rule('friendlyFire', say('Friendly fire', '友军伤害'), war, !separate)}
+    </div>
+    ${legacy ? `<p class="status">${t('version')}</p>` : ''}
+    <div class="brief">
+      <span class="arena-art">${thumbnail('capital', 1, 2)}</span>
+      <div><b>${title}</b><p>${description}</p></div>
+    </div>`
+}
+
 export function lobby(s: Setup, auto: boolean, campaign='') {
   const joined = s.linked === 'connected'
+  const together = s.expedition
   const soloGrowth = s.solo && s.growth && !s.drill
   const seat = (h: boolean) => {
     const me = h === s.host
     const label = h ? 'host' : 'guest'
-    const status = h || joined ? (me ? 'you' : 'opponent') : 'waiting'
-    return `<div class="seat ${h ? 'blue' : 'red'}"><span class="seat-portrait">${miniFigure('warrior', h ? 0 : 1)}</span>
-      <div><b>${t(status)}</b><small>${t(h ? 'blue' : 'red')} · ${t(label)}</small></div>
-      ${h || s.ready ? '<span class="seat-ready" title="' + t('ready') + '">' + icon('check') + '</span>' : '<i></i>'}</div>`
+    const status = h || joined ? (me ? 'you' : together && s.kingdoms !== 'war' ? 'partner' : 'opponent') : 'waiting'
+    const index = h ? 0 : 1
+    const mark = together ? seatBadge(index) : t(h ? 'blue' : 'red') + ' ·'
+    const editable = me && (s.host || !s.ready)
+    const portrait = seatFigure(h, !!together, me ? s.look : s.otherLook)
+    const name = editable ? say('Your look', '我的外观') + icon('arrow') : t(status)
+    const content = `<span class="seat-portrait">${portrait}</span>
+      <span class="seat-name"><b>${name}</b><small>${mark} ${t(label)}</small></span>
+      ${h || s.ready ? '<span class="seat-ready" title="' + t('ready') + '">' + icon('check') + '</span>' : ''}`
+    const color = playerColor(index)
+    const dye = together ? ` style="--team:${color.base};--light:${color.ink}"${me ? ' aria-current="true"' : ''}` : ''
+    const attrs = `class="seat ${h ? 'blue' : 'red'}"${dye}`
+    return editable
+      ? `<button type="button" ${attrs} data-act="appearance" aria-haspopup="dialog">${content}</button>`
+      : `<div ${attrs}>${content}</div>`
   }
   const seatInfo = s.solo
     ? ''
@@ -214,7 +258,7 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       ).join('')}<button type="button" data-act="size" data-n="growth" aria-pressed="${!!s.growth}">${t('growthTrial')}</button></div></fieldset>`
     : `<div class="fixed-size"><b>${t('size')}</b><strong>${s.growth ? t('growthTrial') : s.size || t('duel')}</strong></div>`
   const go = s.host
-    ? btn('start', 'start', true, !s.solo && (!joined || !s.ready))
+    ? btn('start', s.expedition ? 'explore' : 'start', true, !s.solo && (!joined || !s.ready))
     : btn('ready', s.ready ? 'unready' : 'readyUp', !s.ready)
   const hint = s.solo
     ? ''
@@ -222,11 +266,30 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
       ? !joined
         ? t('share')
         : !s.ready
-          ? t('waitReady')
+          ? t(together ? 'waitPartner' : 'waitReady')
           : ''
       : s.ready
         ? t('waitHost')
-        : t('hostSize')
+        : together ? '' : t('hostSize')
+  if (together) {
+    const invite = document.querySelector('meta[name="commander-lan"]') && location.hostname !== '127.0.0.1' && s.host && !joined
+      ? say('On the same Wi-Fi, open this address and choose Join room.', '连接同一局域网，打开此网址并选择「加入房间」。') +
+        '<br><strong>' + location.origin + '</strong>'
+      : hint
+    const brief = `
+      ${kingdomRules(s)}
+      <div class="coop-keys">
+        <div><kbd>F</kbd><span>${say('Talk, accept pledges and build.', '交谈、接受效忠和建造。')}</span></div>
+        <div><kbd>U</kbd><span>${say('Equip your own loot. Each chest rewards its finder.', '更换个人装备。谁开启宝箱，谁获得奖励。')}</span></div>
+        <div><kbd>M</kbd><span>${say('Explore the shared map.', '打开共享地图。')}</span></div>
+        <div><kbd>Tab</kbd><span>${say('Command your army. Time keeps moving in menus.', '指挥军队。打开菜单时世界仍在运转。')}</span></div>
+      </div>`
+    return panel('expedition', `<div class="room-side">
+      ${seatInfo}${brief}
+      ${toggle('auto', auto)}
+      <div class="go">${invite ? `<p class="status" role="status">${invite}</p>` : ''}${go}</div>
+    </div>`, 'home', 'lobby coop-lobby')
+  }
   return panel(
     s.solo ? 'solo' : 'private',
     `<div class="room-side">${s.solo ? campaign : seatInfo}
@@ -235,9 +298,9 @@ export function lobby(s: Setup, auto: boolean, campaign='') {
         <p>${t(soloGrowth ? 'objectiveSoloGrowth' : s.size ? 'objectiveArmy' : 'objectiveDuel')}</p>
         ${s.size ? '' : `<p>${t('tipDuel')}</p>`}</div>
       </div>
-      <div class="setup-size">${controls}${soloGrowth ? `<p class="supply-rule growth-rule"><b>${say('Start alone · Form a company · Unite the frontier','孤身启程 · 结交伙伴 · 统一边境')}</b>${say('Choose a specific first event to start with an army.','指定首个事件即可率军开局。')}</p>` : s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
+      <div class="setup-size">${controls}${soloGrowth ? `<p class="supply-rule growth-rule">${say('Choose an event to start with an army.','指定首个事件，可率军开局。')}</p>` : s.growth ? growthRule() : s.size ? `<p class="supply-rule">${supplyText(s.size)}</p>` : ''}</div>
       ${s.solo && s.size ? `<div class="drill">${pick('matchEvent', ['randomEvent', 'crisis', 'giants', 'blood', 'intro', ...EVENTS.filter(k=>k!=='blood'&&k!=='giants')], s.drill ?? 'randomEvent')}</div>` : ''}
-      ${soloGrowth ? `<p class="relic-hint"><b>◆ ${say('WASD to move. Click to strike.', 'WASD 移动，点击攻击。')}</b> ${t('fieldCommandTip')}</p>` :
+      ${soloGrowth ? `<p class="relic-hint">${say('WASD Move · Click Attack · F Interact · B Towns','WASD 移动 · 点击攻击 · F 互动 · B 城镇')}</p>` :
         s.size ? `<p class="relic-hint"><b>◆ ${say('Living Kingdoms', '生长的王国')}</b> ${say('B builds your kingdom. G sets the home guard. M sends scouts. Look for relics in ruins and dragon territory. Crises persist until resolved.', '按 B 建造，G 分配守军，M 派斥候。遗迹、圣坛和巨龙领地可获得奇珍。危机持续至解决。')}</p>` : ''}
       ${toggle('auto', auto)}
       <div class="go">${hint ? `<p class="status" role="status">${hint}</p>` : ''}
@@ -269,7 +332,6 @@ export function guide() {
         item('R', 'hornInfo'),
         item('F', 'adventureUse'),
         item('I', 'inspectSkills'),
-        item('O', 'auto'),
         item(t('scroll') + ' / ±', 'zoom'),
         item('Esc', 'menu'),
       ],
@@ -351,17 +413,21 @@ export function readGuide(button: HTMLButtonElement) {
   root.querySelector('.manual-body')?.scrollTo(0, 0)
 }
 
-export function pause(solo: boolean, settings: Settings, host: boolean, campaign='') {
+export function pause(solo: boolean, settings: Settings, host: boolean, campaign='',towns=false, recent?: { fps:number; updates:number; ping:number }, seat?: Side) {
+  const source = host ? say('Local updates', '本地更新') : say('Network updates', '网络更新')
+  const play = recent ? `<br><small class="play-rates">${say('Render', '画面')} ${recent.fps} FPS · ${source} ${recent.updates}${say('/s', ' 次/秒')}${recent.ping ? ' · ' + say('Ping', '延迟') + ' ' + recent.ping + ' ' + t('ms') : ''}</small>` : ''
   return panel(
     solo ? 'paused' : 'menu',
-    `${solo ? '' : `<p class="status">${t('unpaused')}</p>`}
-   ${toggle('auto', settings.auto)}${toggle('reduced', settings.reduced)}
+    `${solo ? '' : `<p class="status">${t('unpaused')}${play}</p>`}
+   ${toggle('auto', settings.auto)}${towns?toggle('quietField',settings.quietField):''}${toggle('reduced', settings.reduced)}
    <div class="tip-controls"><button class="link" data-act="guidance" role="switch" aria-checked="${guidance.enabled}">${t('guidance')} · ${t(guidance.enabled ? 'on' : 'off')}</button>
    <button class="link" data-act="resetTips">${t('resetTips')}</button></div>
    ${btn('resume', 'resume', true)}${solo ? campaign : ''}${btn('help', 'controls')}
    ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
    <button type="button" class="link" data-act="leave">${t('leaveGame')}</button>`,
     'resume',
+    '',
+    seat,
   )
 }
 
@@ -482,9 +548,10 @@ export function results(f: Frame, side: Side, solo: boolean, again: boolean, oth
             : 'defeatDuel'
   const stat = (text: Word, n: number | string) => `<div><b>${n}</b><small>${t(text)}</small></div>`
   const team = f.basin?.teams[side]
+  const recap = t(detail)
   return panel(
     result,
-    `<p>${t(detail)}</p>
+    `<p>${recap}</p>
     ${
       team
         ? `<div class="verdict"><span>${join(eraName(team.era), team.phase >= 2 && team.path ? t(team.path) : team.phase >= 1 && team.primary ? t(team.primary) : '')}</span>
@@ -502,10 +569,11 @@ export function results(f: Frame, side: Side, solo: boolean, again: boolean, oth
         : ''
     }
     <div class="result-actions">
-    ${btn('again', solo ? 'againSolo' : again ? 'awaitAgain' : other ? 'accept' : 'again', true, again)}
+    ${btn('again', solo ? 'againSolo' : again ? (f.partner ? 'waitPartner' : 'awaitAgain') : other ? 'accept' : 'again', true, again)}
     ${host ? btn('change', solo ? 'changeSize' : 'backToLobby') : ''}
     </div><button class="link" data-act="home">${t(solo ? 'home' : 'leave')}</button>`,
     '',
     'results ' + result,
+    f.partner ? (host ? 0 : 1) : undefined,
   )
 }

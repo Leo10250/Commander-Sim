@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { act, observe, pair, shot, fight, fixture, state } from './players'
 import { type Battle } from '../src/game/battle'
+import { MILESTONES } from '../src/game/content'
 import { type Vec } from '../src/game/model'
 import { layout as perimeter } from '../src/game/rampart'
 
@@ -57,8 +58,15 @@ async function layout(p: Page, id: string) {
           issues.push(name + ' out of view')
         if (el.scrollWidth > el.clientWidth + 3)
           issues.push(name + ' width +' + (el.scrollWidth - el.clientWidth))
+        // This decision intentionally sits over the battlefield. Continue
+        // checking the live controls behind it against one another.
+        if (name === '#lineage') {
+          if (Math.abs(r.left + r.width / 2 - cx) > 1 || Math.abs(r.top + r.height / 2 - cy) > 1)
+            issues.push(name + ' off center')
+          continue
+        }
         for (const b of boxes.slice(i + 1))
-          if (!el.contains(b.el) && !b.el.contains(el) && overlaps(r, b.r))
+          if (b.name !== '#lineage' && !el.contains(b.el) && !b.el.contains(el) && overlaps(r, b.r))
             issues.push(name + ' covers ' + b.name)
         const distance = Math.hypot(
           Math.max(0, r.left - cx, cx - r.right),
@@ -106,7 +114,7 @@ test('simultaneous world and personal progression inside a horde, across both zo
    battle.tick=237*60
    b.creatures=[]
    for (const [s,t] of b.teams.entries()){
-     t.era=1;t.points=159
+     t.era=1;t.points=${MILESTONES[2]-1}
      b.sites[s].owner=s
      b.land.add(s,s,'barracks',{x:b.sites[s].x,y:b.sites[s].y+112},true)
      const enemy=s===0?1:0

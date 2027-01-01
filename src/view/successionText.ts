@@ -41,6 +41,7 @@ function meeting(f:Frame,line:Succession){
       say('We met unloading the wagons.','我们在卸货时认识了。')
     case 'peace':return say('Peace gave us time to work together.','安稳下来后，我们有机会一起干活了。')
     case 'captain':return say('We met when you named a captain.','你任命队长那天，我们认识了。')
+    case 'supplies':return say('We met unloading the supplies.','我们在搬运物资时认识了。')
     case 'service':return say('We met on duty here.','我们是在这里当值时认识的。')
   }
 }

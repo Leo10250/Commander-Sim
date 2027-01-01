@@ -2,12 +2,17 @@ import { stream } from './atlas'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Bell, Dead, DeadRole, Grave, Memory, Rite, RiteCue, UnlivingView } from './afterlife'
-import { graveRole } from './afterlife'
-import { Blackguard } from './blackguard'
+import { boundCaller, graveRole, mobileDead } from './afterlife'
+import { Blackguard, type Escort } from './blackguard'
 import { BloodMoon } from './bloodMoon'
-import { EternalCrown } from './eternalCrown'
+import { EternalCrown, riteTargets } from './eternalCrown'
 import { machine, TYPES, type Bite, type Kind, type Mob } from './content'
-import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
+import { CAMPS, FIELD, MID, clamp, dist2, facing, homeSign, type Vec } from './model'
+import { bankMeeting } from './mountedOrders'
+import { isWater } from './map'
+import { inside, layout } from './rampart'
+import { breachGoal, breachTarget } from './breach'
+import { followContact } from './fieldCommand'
 import { ground } from './raids'
 import { localTroop } from './stand'
 import { wildPlaces } from './wilderness'
@@ -24,7 +29,11 @@ type Haul={load:Grave[]; next:number; stop?:Grave}
 // still be saved until the cart reaches it. Cargo exists only on that cart.
 export class Unliving {
   readonly guard:Blackguard
-  readonly crown:EternalCrown
+  private readonly firstCrown:EternalCrown
+  private secondCrown?:EternalCrown
+  get crown(){
+    return this.b.game.visitingPartner ? this.secondCrown??=new EternalCrown(this.b,this) : this.firstCrown
+  }
   readonly parish:Parish
   readonly eclipse:BloodMoon
   readonly view:UnlivingView
@@ -38,7 +47,7 @@ export class Unliving {
   private newsUntil=0
   constructor(private b:Basin){
     this.guard=new Blackguard(b,this)
-    this.crown=new EternalCrown(b,this)
+    this.firstCrown=new EternalCrown(b,this)
     this.view={bells:[],graves:[],allies:[],cues:[],crown:this.crown.view,anchorKnown:false,returns:0,discovered:false}
     this.parish=new Parish(b,this)
     this.eclipse=new BloodMoon(b,this)
@@ -46,6 +55,18 @@ export class Unliving {
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
   get hostiles(){return this.b.creatures.filter((m):m is Dead=>!!m.hp && !!m.undead)}
+  mobile(m:Dead){
+    return mobileDead(m,this.view.bells,this.b.game.seatId)
+  }
+  get hasMobile(){return this.view.allies.some(m=>this.mobile(m))}
+  selected(ids?:number[]){
+    if(!ids?.length||this.b.journey!.banners?.summonPost())return []
+    const picked=new Set(ids)
+    return this.view.allies.filter(m=>picked.has(m.id)&&this.mobile(m))
+  }
+  regroup(){
+    for(const m of this.view.allies)if(this.mobile(m))delete m.undead.command
+  }
   occupied(p:Vec){return this.view.bells.some(t=>t.state==='black' && dist2(p,t)<2**2)}
   threat(p:Vec){
     return this.view.bells.some(t=>dist2(p,t)<2**2 && (t.state==='black' ||
@@ -101,7 +122,10 @@ export class Unliving {
       role==='anchor'||role==='wagon'||role==='standard'?'guard':'zombie'
     const base:Mob=ally?{...pos,id:++this.oath,dir:0,kind,hp:life,max:life,mark:-1,hit:0}:this.b.wild.roamer(kind,pos,life)
     const m:Dead=Object.assign(base,{undead:{role,home,ally,born:this.now,memory}})
-    if(ally)this.view.allies.push(m)
+    if(ally){
+      if(this.b.game.partner)m.undead.captain=this.b.game.seatId
+      this.view.allies.push(m)
+    }
     else if(role==='king')this.view.king=m.id
     else if(role==='anchor')this.view.anchor=m.id
     else if(role==='wagon')this.cargo.set(m.id,{load:[],next:0})
@@ -195,7 +219,7 @@ export class Unliving {
       }
       return
     }
-    const nearby=dist2(m,this.hero)<640**2
+    const nearby=dist2(m,b.game.nearestHero(0,m))<640**2
     if(d.role==='wagon'){
       const w=this.cargo.get(m.id)
       for(const [i,g] of (w?.load??[]).entries()){
@@ -220,13 +244,16 @@ export class Unliving {
       if(knight){
         knight.undead.broken=true
         this.guard.interrupt(knight)
-        if(knight.undead.memory?.name && nearby){this.b.teams[0].horn=100;this.news('hear',knight.undead.memory.name)}
+        if(knight.undead.memory?.name && nearby){
+          b.game.asCaptain(b.wild.lastAttacker(m)??b.game.claimant(m),()=>{b.teams[0].horn=100})
+          this.news('hear',knight.undead.memory.name)
+        }
       }
     }
     if(d.role==='king'){
       delete v.king
       this.retreat=false
-      if(!v.crown.stage && !v.relic)v.relic=xy(m)
+      if(!this.firstCrown.view.stage && !this.secondCrown?.view.stage && !v.relic)v.relic=xy(m)
       if(v.anchor!==undefined){
         v.rebirth=this.now+60*29
         this.emit('return',m,v.bells[0],0,123,80)
@@ -317,9 +344,22 @@ export class Unliving {
       w.next=this.now+119
     }else w.next=this.now+30
   }
-  rite(mercy:boolean){
+  // The bell state is shared, but the offer depends on the viewing captain.
+  snapshot():UnlivingView {
+    return {...this.view,crown:this.crown.view,choice:this.parish.choice()?.id}
+  }
+  rite(mercy:boolean,expect?:number|'crown',graves?:number[]){
     if(!this.hero.hp || this.hero.back)return false
     const bell=this.parish.choice()
+    // A partner can resolve the bell while this captain has the menu open.
+    if(expect!==undefined && expect!==(bell?.id??'crown'))return false
+    // A live partner, a hearse or a summoner may have spent the previewed
+    // bodies. Never silently substitute another grave, even on a wall cast.
+    if(graves){
+      if(bell)return false
+      const current=riteTargets(this.view.graves,this.hero,this.crown.view.stage,mercy)
+      if(graves.length!==current.length || current.some(g=>!graves.includes(g.id)))return false
+    }
     if(bell)return this.parish.take(bell,mercy)
     return this.crown.cast(mercy)
   }
@@ -350,25 +390,32 @@ export class Unliving {
     if(v.anchor===undefined)this.retreat=false
   }
   advance(){
-    const v=this.view,h=this.hero,host=this.hostiles,root=v.bells[0]
+    const v=this.view,game=this.b.game,host=this.hostiles,root=v.bells[0]
     if(this.b.journey?.opening)this.eclipse.advance()
     if(!root)return
     v.cues=v.cues.filter(q=>this.now<q.at+q.wind+q.live)
     if(v.blood && this.now>=v.blood)delete v.blood
-    if(h.hp && !h.back){
-      for(const t of v.bells)if(!t.known && dist2(h,t)<462**2){
+    for(const explorer of this.b.game.fighters)if(!explorer.side && explorer.hp && !explorer.back){
+      for(const t of v.bells)if(!t.known && dist2(explorer,t)<462**2){
         t.known=true
         if(!t.id)v.anchorKnown=true
       }
-      if(!v.discovered && (host.some(m=>dist2(h,m)<427**2) || v.bells.some(t=>t.known))){
+      if(!v.discovered && (host.some(m=>dist2(explorer,m)<427**2) || v.bells.some(t=>t.known))){
         v.discovered=true
         this.news('found')
       }
-      if(v.relic && dist2(h,v.relic)<87**2){this.crown.take(v.relic);delete v.relic}
+    }
+    if(v.relic){
+      const relic=v.relic
+      const finder=game.fighters.filter(h=>!h.side&&h.hp&&!h.back&&dist2(h,relic)<87**2)
+        .sort((a,b)=>dist2(a,relic)-dist2(b,relic))[0]
+      if(finder){
+        game.asCaptain(game.ownerOf(finder),()=>this.crown.take(relic))
+        delete v.relic
+      }
     }
     this.ruler(host)
     this.parish.advance(host)
-    v.choice=this.parish.choice()?.id
     for(const m of host){
       if(!m.hp)continue
       const d=m.undead,t=v.bells.find(q=>q.id===d.home)??root
@@ -386,16 +433,45 @@ export class Unliving {
       }
       this.guard.act(m,goal)
     }
+    // One destination per commander. Charging scouts advance along the
+    // current latitude until they see a gate or discover the rival camp.
+    const charges:Vec[]=[],escorts:Escort[]=[]
     for(const m of v.allies){
       if(!m.hp){
         if(!this.guard.fatal(m))this.death(m)
         continue
       }
       m.hit=Math.max(0,m.hit-1/30)
-      const home=v.bells.find(t=>t.id===m.undead.home && t.state==='bound')
-      this.guard.act(m,home && m.undead.role==='caller'?home:offset(h,m.id*2.4,51+(m.id%6)*14))
+      // A caller can itself raise more soldiers or earn kill rewards. Run
+      // the entire turn for its summoner, even after that player moves away.
+      game.asCaptain(m.undead.captain??0,()=>{
+        const bell=boundCaller(m,v.bells)
+        if(bell)return this.guard.act(m,bell,bell)
+        const j=this.b.journey!,army=j.banners,h=this.hero,cmd=m.undead.command
+        if(cmd?.order==='charge'&&cmd.post)followContact(this.b,0,cmd.post)
+        const post=army?.summonPost()??(cmd?cmd.post:army?.rally??h.post)
+        const order=cmd?.order??(post?'hold':h.order)
+        const escort=post?undefined:escorts[game.seatId]??=this.guard.escort()
+        let station=post??undefined
+        if(!station&&order==='follow')station=h
+        if(station&&m.undead.role!=='dragon'&&isWater(station,this.b.freeze))station=bankMeeting(m,station)
+        if(!station&&order==='charge'&&!charges[game.seatId]){
+          const gate=escort?.gap??breachTarget(this.b,0,h)
+          charges[game.seatId]=j.peaceAt!==undefined?h:gate?breachGoal(this.b,0,gate,true):
+            this.b.teams[0].sightedAt!==undefined?CAMPS[1]:{x:homeSign(0)<0?535:FIELD.width-535,y:h.y}
+        }
+        const center=station??charges[game.seatId]??h
+        const goal=offset(center,m.id*2.4,51+(m.id%6)*14)
+        if(m.undead.role!=='dragon'){
+          this.b.constrain(goal,0)
+          const gap=escort?.gap,ring=gap&&layout(gap.site,gap.owner)
+          if(ring&&inside(ring,center)!==inside(ring,goal))Object.assign(goal,xy(center))
+        }
+        this.guard.act(m,goal,station,order,escort)
+      })
     }
     v.allies=v.allies.filter(m=>m.hp)
     this.crown.advance()
+    if(this.secondCrown?.view.stage)game.asCaptain(1,()=>this.crown.advance())
   }
 }

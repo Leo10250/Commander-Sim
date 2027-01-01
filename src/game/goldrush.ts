@@ -8,11 +8,12 @@ import { wildPlaces } from './wilderness'
 import { ground } from './raids'
 import { obstaclesNear } from './landscape'
 import { CAMPS, FIELD, MID, dist2, facing, type Vec } from './model'
+import { exchangeRecruit, recruitReplacements } from './recruitExchange'
 
 type Vein='dragon'|'wreck'|'giant'
 export type RushSite=Vec & {
   id:number; at:number; kind:Vein; stock:number; stage:0|1|2; claimed:boolean; known:boolean
-  cut:number; sold:number; changed:number; master?:number; taught?:boolean; hired?:number
+  cut:number; sold:number; changed:number; hired?:number; captain?:0|1
 }
 export type RushCrew=Vec & {
   id:number; site:number; home:number; name:string; dir:number; load?:Good; working?:number
@@ -24,12 +25,25 @@ export type RushView={
 }
 const goods={dragon:'scale',giant:'storm',wreck:'scrap'} as const
 export const rushPrizes={dragon:'phoenix',giant:'caldera',wreck:'wasp'} as const
-const hands:Record<Vein,Kind>={dragon:'fireDrake',giant:'giant',wreck:'gunner'}
-export function rushOffer(view:RushView,h:Vec){
-  return view.sites.filter(q=>dist2(h,q)<137**2&&(!q.claimed||q.stage===2&&q.hired===undefined))
-    .sort((a,b)=>dist2(a,h)-dist2(b,h))[0]
+export const rushHands={dragon:'fireDrake',giant:'giant',wreck:'gunner'} as const satisfies Record<Vein,Kind>
+export type Specialist=typeof rushHands[Vein]
+export const rushTarget=(s:RushSite,hire=s.claimed)=>(hire?'barter:hire:':'barter:claim:')+s.id
+// A duplicate relic can only fill the horn. Keep that reward for later
+// without blocking the camp's specialist or hiding a different nearby offer.
+export const rushReward=(s:RushSite,horn:number,found:readonly string[])=>
+  !s.claimed&&(horn<100||!found.includes(rushPrizes[s.kind]))
+export function rushOffer(view:RushView,h:Vec,captain:0|1|undefined,horn:number,found:readonly string[]){
+  let nearest:RushSite|undefined,range=137**2
+  for(const q of view.sites){
+    const d=dist2(h,q)
+    if(d<range&&(rushReward(q,horn,found)||q.stage===2&&q.hired===undefined&&
+       (q.captain===undefined||captain===q.captain))){
+      nearest=q
+      range=d
+    }
+  }
+  return nearest
 }
-const lore={dragon:'dragon',giant:'giant',wreck:'alien'} as const
 const names=['Iris','Tarn','Vika','Flint','Oona','Rook','Bram','Ilya','Anka','Kite','Edda','Rin','Tor','Voss','Kora']
 const point=(p:Vec)=>({x:p.x,y:p.y})
 const offset=(p:Vec,dx:number,dy:number)=>({x:p.x+dx,y:p.y+dy})
@@ -37,7 +51,7 @@ const opposite=(p:Vec,t:Vec)=>(p.x<MID.x)!==(t.x<MID.x)
 const cost=(p:Vec,t:Vec)=>dist2(p,t)*(opposite(p,t)?3:1)
 
 // The carcass is finite. A shipment lives in one place at a time, even
-// if the carrier is killed between towns. Knowledge travels separately.
+// if the carrier is killed between towns.
 export class GoldRush {
   readonly view:RushView={sites:[],crews:[]}
   private serial=0
@@ -50,7 +64,7 @@ export class GoldRush {
   private get j(){return this.b.journey!}
   private get towns(){return this.b.frontier!.towns}
   private note(kind:NonNullable<RushView['last']>['kind'],s:RushSite,p:Vec=s){
-    if(dist2(this.h,p)<540**2)this.view.last={kind,at:this.now,site:s.id,...point(p)}
+    if(dist2(this.b.game.nearestHero(0,p),p)<540**2)this.view.last={kind,at:this.now,site:s.id,...point(p)}
   }
 
   // An old wreck is already being dismantled on the frontier when the
@@ -101,7 +115,7 @@ export class GoldRush {
   }
   private open(p:Vec,kind:Vein,historic=false){
     const s:RushSite={...ground(this.b,point(p)),id:++this.serial,kind,at:this.now,stock:6,cut:0,sold:0,
-      known:dist2(this.h,p)<500**2,stage:0,claimed:false,changed:this.now}
+      known:dist2(this.b.game.nearestHero(0,p),p)<500**2,stage:0,claimed:false,changed:this.now}
     this.view.sites.push(s)
     this.dispatch(s,historic)
     return s
@@ -137,24 +151,48 @@ export class GoldRush {
     this.thieves.set(c.id,{body,guard})
   }
 
+  private offer(){
+    const h=this.h
+    if(!h.hp||h.back||h.slot!==-1||this.j.walking.aboard||this.j.harvest.flight!==undefined||this.j.dragon.mounted)return
+    const horn=this.b.teams[0].horn,found=this.j.hoard.found
+    const s=rushOffer(this.view,h,this.b.game.seatId,horn,found)
+    if(s)return {s,claim:rushReward(s,horn,found)}
+  }
+  get replacements(){
+    const offer=this.offer()
+    if(offer&&!offer.claim)return recruitReplacements(this.b,rushHands[offer.s.kind])
+  }
+
   // A claim takes one artifact, never the village's entire supply.
   // The master of a settled camp also offers an actual specialist.
-  act(){
-    const h=this.h
-    if(!h.hp||h.back||h.slot!==-1||this.j.walking.aboard||this.j.harvest.flight!==undefined)return false
-    const s=rushOffer(this.view,h)
-    if(!s)return false
-    if(!s.claimed){
+  act(target?:string){
+    const offer=this.offer()
+    if(!offer)return false
+    const {s,claim}=offer,h=this.h
+    if(claim){
+      if(target!==undefined&&target!==rushTarget(s,false))return false
       s.known=s.claimed=true
+      if(this.b.realms)s.captain=this.b.game.seatId
       if(!this.j.treasures.award(rushPrizes[s.kind],s))this.b.teams[0].horn=100
       this.b.earn(h,4,'beast')
       this.j.stand.emit('pledge',h,s,h,0,48,28,105,0)
       this.note('claim',s)
-    }else if(this.j.join(offset(s,25,66),hands[s.kind])){
-      s.hired=this.now
-      this.j.stand.emit('pledge',h,s,h,0,48,28,105,0)
-      this.note('hired',s)
-    }else this.note('full',s)
+      return true
+    }
+    const p=offset(s,25,66),role=rushHands[s.kind]
+    let replaced:Kind|undefined
+    if(target!==undefined&&target!==rushTarget(s,true)){
+      replaced=exchangeRecruit(this.b,s.id,role,target,p)
+      if(!replaced)return false
+    }else if(!this.j.join(p,role)){
+      this.note('full',s)
+      this.j.report({kind:'changed',hireIssue:this.b.realms?'company':'roster'})
+      return true
+    }
+    s.hired=this.now
+    this.j.stand.emit('pledge',h,s,h,0,48,28,105,0)
+    this.note('hired',s)
+    this.j.report({kind:'specialist',role,replaced})
     return true
   }
   private move(c:RushCrew,p:Vec,speed:number,body?:Mob){
@@ -170,7 +208,6 @@ export class GoldRush {
     this.j.nations.deliver(t.id,c.load!,-1)
     delete c.load
     s.sold++
-    if(s.master===undefined)s.master=t.id
     t.prosperity+=5
     this.note('deliver',s,t)
   }
@@ -223,8 +260,9 @@ export class GoldRush {
         const driver=gang.victim!
         Object.assign(driver,point(m),{load:c.load,pause:this.now+18,robbed:false})
         if(!this.view.crews.includes(driver))this.view.crews.push(driver)
-        if(dist2(this.h,m)<520**2){
-          b.earn(this.h,3,'beast')
+        const rescuer=b.game.nearestHero(0,m)
+        if(dist2(rescuer,m)<520**2){
+          b.earn(rescuer,3,'beast')
           this.j.stand.emit('pledge',m,m,driver,0,56,22,90,0)
         }
         this.note('saved',s,m)
@@ -268,14 +306,7 @@ export class GoldRush {
   }
   advance(){
     if(this.now%2)return
-    for(const s of this.view.sites){
-      if(!s.known&&this.b.survey[0].live(s))s.known=true
-      if(s.stage===2&&s.master!==undefined&&!s.taught){
-        const sponsor=this.towns[s.master]
-        const master=this.j.guilds.send(s,lore[s.kind],s.master,undefined,names[sponsor.id%names.length])
-        if(master)s.taught=true
-      }
-    }
+    for(const s of this.view.sites)if(!s.known&&this.b.survey[0].live(s))s.known=true
     for(let i=this.view.crews.length-1;i>=0;i--){
       const c=this.view.crews[i],s=this.view.sites.find(p=>p.id===c.site)!
       if(!(c.hostile?this.plunder(s,c):this.prospect(s,c)))this.view.crews.splice(i,1)

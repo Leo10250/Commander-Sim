@@ -3,7 +3,8 @@ import { LEGEND_DURATION, LEGEND_RADIUS } from '../game/legendCombat'
 import { dist2, TILT, type Frame, type Side, type Vec } from '../game/model'
 import { affected } from '../game/skirmish'
 import { SPRING_RADIUS, wildPlaces } from '../game/wilderness'
-import { canvas, oval, rect, stamp, type Brush } from './art'
+import { canvas, rect, stamp, type Brush } from './art'
+import { groundRim } from './groundRing'
 
 const leaf={k:'#122f35',d:'#086842',g:'#1fc961',l:'#a3ff64',h:'#e8ffac',w:'#fffde7'}
 const heart=[
@@ -29,57 +30,41 @@ const bloom=[
   '...klllk...',
   '....kkk....',
 ]
-const sprout=['..ll...hl','..hgl.llg','...gglgd.','....dg...']
+// The two healing sites share a quiet mint rim. Bake the crosses onto
+// the approaches so a crowd at the well never hides both signs.
 const gardens=new Map<number,HTMLCanvasElement>()
-// Only two healing radii exist. Paint the stepped edge and the vine once.
-function garland(r:number,b:number){
+function garland(r:number){
   const saved=gardens.get(r)
   if(saved)return saved
-  const g=canvas(r*2+21,b*2+21)
-  g.translate(r+10,b+10)
-  oval(g,'#13a53548',0,0,r,b)
-  oval(g,'#c3fe5520',0,0,r-5,b-5)
-  for(let i=0;i<2;i++)for(let j=0;j<r*8;j++){
-    const a=Math.PI*j/(4*r)
-    const x=Math.cos(a)*r,y=Math.sin(a)*b
-    if(!i)rect(g,leaf.k,x-1,y-1,4,4)
-    else {
-      rect(g,leaf.g,x,y,2,2)
-      rect(g,leaf.l,x,y,2,1)
-    }
-  }
-  for(let j=0;j<32;j++){
-    const a=Math.PI*j/16
-    const x=Math.round(Math.cos(a)*r),y=Math.round(Math.sin(a)*b)
-    if(j%8===0){
-      oval(g,leaf.k,x,y,8,8)
-      oval(g,leaf.d,x,y,7,7)
-      stamp(g,bloom,x-5,y-6,leaf)
-    }else if(j%2===0){
-      stamp(g,sprout,x-5,y-3,leaf)
-      rect(g,leaf.h,x,y-4,2,2)
-    }else rect(g,leaf.w,x,y,2,2)
+  const b=Math.round(r*TILT), g=canvas(r*2+29,b*2+29)
+  g.translate(r+14.5,b+14.5)
+  g.save()
+  g.scale(1,TILT)
+  groundRim(g,r,1,'#104937','#62ffac','#0ddd8336')
+  g.restore()
+  g.scale(2,2)
+  for(const side of [-1,1]){
+    stamp(g,bloom,side*r/2-5,-5,leaf)
+    stamp(g,bloom,-5,side*b/2-5,leaf)
   }
   gardens.set(r,g.canvas)
   return g.canvas
 }
 
 export function healingField(g:Brush,p:Vec,radius:number,tick:number,quiet:boolean){
-  const r=Math.round(radius/2.5),b=Math.round(r*TILT)
+  const rim=garland(radius)
   g.save()
-  g.translate(Math.round(p.x),Math.round(p.y*TILT))
-  g.scale(radius/r,radius*TILT/b)
+  g.translate(p.x,p.y*TILT)
   g.imageSmoothingEnabled=false
-  g.drawImage(garland(r,b),-r-10.5,-b-10.5)
-  const opacity=g.globalAlpha
-  for(let i=0;i<10;i++){
-    const a=Math.PI*(i+.5)/5, t=quiet?.45:(tick/106+i*.39)%1
-    const x=r*.72*Math.cos(a), y=b*.77*Math.sin(a)-t*9
-    g.globalAlpha=opacity*Math.sin(Math.PI*t)
-    if(i%3===1)stamp(g,heart,x-4,y-4,leaf)
-    else{
-      rect(g,leaf.d,x-2,y-1,5,3);rect(g,leaf.d,x-1,y-2,3,5)
-      rect(g,leaf.w,x-2,y,5,1);rect(g,leaf.w,x,y-2,1,5)
+  g.drawImage(rim,-rim.width/2,-rim.height/2)
+  if(!quiet){
+    const alpha=g.globalAlpha
+    for(let i=0;i<8;i++){
+      const a=Math.PI*(i+.5)/4, t=(tick/106+i*.39)%1
+      const x=(radius-9)*Math.cos(a),y=(radius-9)*TILT*Math.sin(a)-t*10
+      g.globalAlpha=alpha*Math.sin(Math.PI*t)
+      rect(g,leaf.h,x-3,y-1,7,2)
+      rect(g,leaf.w,x-1,y-3,2,7)
     }
   }
   g.restore()

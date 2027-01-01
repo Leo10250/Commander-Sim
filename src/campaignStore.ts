@@ -11,7 +11,7 @@ export type SaveInfo = {
 }
 
 export class SaveError extends Error {
-  constructor(readonly code: 'protected' | 'conflict' | 'unavailable' | 'quota' | 'corrupt') {
+  constructor(readonly code: 'protected' | 'conflict' | 'unavailable' | 'quota' | 'corrupt' | 'interrupted') {
     super(code)
   }
 }
@@ -84,14 +84,28 @@ export class CampaignStore {
   async latest(): Promise<SaveInfo | undefined> {
     const head = await access('readonly', (_, h) => h)
     this.seen = head?.revision ?? 0
+    this.recovery = undefined
     if (!head || valid(head.info)) return head?.info
-    if (valid(head.previous)) return head.previous
+    if (valid(head.previous)) {
+      this.recovery = head.revision
+      return head.previous
+    }
+    this.seen = undefined
     throw new SaveError('corrupt')
   }
 
-  async read(previous = false): Promise<{info: SaveInfo; data: ArrayBuffer} | undefined> {
+  // A download must describe exactly the slot shown, including after recovery.
+  // Never advance the caller's revision merely because the player exported it.
+  backup() {
+    return this.read(this.recovery !== undefined, true)
+  }
+
+  async read(previous = false, backup = false): Promise<{info: SaveInfo; data: ArrayBuffer} | undefined> {
     const saved = await access('readonly', (store, head) => {
       if (!head || (previous && !head.previous)) return
+      // Decoding happens outside IndexedDB. Another tab may already have
+      // replaced the damaged slot while our first worker was reading it.
+      if ((previous || backup) && head.revision !== this.seen) throw new SaveError('conflict')
       const info = previous ? head.previous : head.info
       if (!valid(info)) throw new SaveError('corrupt')
       const bytes = store.get(previous ? 1 - head.slot : head.slot)
@@ -100,12 +114,14 @@ export class CampaignStore {
     if (!saved) return
     const data = saved.bytes.result
     if (!(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
-    this.seen = saved.revision
-    this.recovery = previous ? saved.revision : undefined
+    if (!backup) {
+      this.seen = saved.revision
+      this.recovery = previous ? saved.revision : undefined
+    }
     return { info: saved.info, data }
   }
 
-  async write(info: SaveInfo, data: ArrayBuffer): Promise<void> {
+  async write(info: SaveInfo, data: ArrayBuffer, importing = false): Promise<void> {
     if (!valid(info) || !(data instanceof ArrayBuffer) || !data.byteLength) throw new SaveError('corrupt')
     const revision = await access('readwrite', (store, head) => {
       const before = head?.revision ?? 0
@@ -121,7 +137,8 @@ export class CampaignStore {
 
       // On recovery replace the damaged copy, never the last readable one.
       const slot = head && recovering ? head.slot : head?.slot === 0 ? 1 : 0
-      const previous = valid(current) && current.id === info.id ? current : undefined
+      // Keep the original until the first successful save of the imported run.
+      const previous = valid(current) && (importing || current.id === info.id) ? current : undefined
       const next: Head = { slot, revision: before + 1, info, previous }
       store.put(data, slot)
       if (head && !previous) store.delete(1 - slot)

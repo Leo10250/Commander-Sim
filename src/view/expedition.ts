@@ -1,3 +1,5 @@
+import { captureReadout, requirementText } from './capture'
+import { visibility } from '../game/vision'
 import type { BasinView, Dispatch, Site, TeamView } from '../game/content'
 import { activity, resumeAt } from '../game/activity'
 import { CAMPS, MID, dist2, homeBank, type Frame, type Side } from '../game/model'
@@ -6,6 +8,7 @@ import { riderLimit } from '../game/expedition'
 import { previewOrder, type TacticalPreview } from '../tactics'
 import { join, pct, say, siteName, thresholdText } from './insight'
 import { detail, t } from '../i18n'
+import { otherRuler, siteProduction } from './siteYield'
 
 export const isLead = (p?: Site) => !!p && !town(p) && p.name !== 'ferry'
 export function leads(v: BasinView, s: Side) {
@@ -19,8 +22,12 @@ export const fieldName = (v: BasinView, i: number) => {
   if (!isLead(v.sites[i])) return siteName(v, i)
   return (v.sites[i].x < MID.x ? say('West ', '西岸') : say('East ', '东岸')) + siteName(v, i)
 }
-export const ownerText = (site: Site, s: Side) =>
-  site.owner === s ? say('Ours', '我方') : site.owner < 0 ? say('Neutral', '中立') : say('Enemy', '敌方')
+export function ownerText(f: Frame, s: Side, i: number) {
+  const v = f.basin!, site = v.sites[i]
+  if (v.journey && visibility(f, s, site) !== 2) return say('Last seen', '上次探查')
+  if (otherRuler(v, i)) return say('Other kingdom', '另一王国')
+  return site.owner === s ? say('Ours', '我方') : site.owner < 0 ? say('Neutral', '中立') : say('Enemy', '敌方')
+}
 const veteran = (id?: number) => (id === undefined ? '' : t('veteran') + ' №' + id)
 const clock = (tick: number) =>
   Math.floor(tick / 3600) + ':' + String(Math.floor(tick / 60) % 60).padStart(2, '0')
@@ -69,9 +76,18 @@ export function homeMark(v: BasinView, s: Side) {
   return ''
 }
 
-// Keep possession, the one-time recipient and the local candidate preview
-// separate. A recapture changes only the first of these.
 export function reward(f: Frame, s: Side, i: number) {
+  const v = f.basin!
+  if (v.journey && isLead(v.sites[i]) && visibility(f, s, v.sites[i]) !== 2)
+    return { benefit: '', facts: '', record: '', production: '' }
+  const first = firstReward(f, s, i)
+  const production = siteProduction(f, s, i)?.detail ?? ''
+  if (production && !v.sites[i].spent) first.benefit = join(say('First capture', '首占'), first.benefit)
+  return { ...first, production }
+}
+
+// Recapture transfers production, never the original training or rescue.
+function firstReward(f: Frame, s: Side, i: number) {
   const v = f.basin!,
     team = v.teams[s],
     site = v.sites[i]
@@ -102,12 +118,23 @@ export function reward(f: Frame, s: Side, i: number) {
         veteran(r.veteran),
         r.fought && say('Commander fought', '统帅参战'),
       ),
-      record: join(!!n && '№' + r.riders.join(' · №'), say('Reward claimed', '奖励已领取')),
+      record: join(!!n && '№' + r.riders.join(' · №'), !v.journey && say('Reward claimed', '奖励已领取')),
     }
   }
+  const refit = team.siteYields?.[i]?.refit
+  if (site.name === 'smithy' && refit)
+    return {
+      benefit: join(say('First capture', '首占'), refit.count
+        ? say('Shield guards +', '转训盾兵 +') + refit.count
+        : refit.already ? say('All eligible troops were already guards', '符合条件的士兵已是盾兵')
+          : say('No eligible troops', '当时没有可转训的士兵')),
+      facts: clock(refit.at),
+      record: '',
+    }
   if (site.spent)
     return {
-      benefit: say('Reward claimed · Flag can still change hands', '奖励已领取 · 仍可争夺旗帜'),
+      benefit: v.journey ? say('First reward claimed', '首占奖励已领取') :
+        say('Reward claimed · Flag can still change hands', '奖励已领取 · 仍可争夺旗帜'),
       facts: '',
       record: '',
     }
@@ -189,6 +216,9 @@ export function comparison(v: BasinView, s: Side, i: number) {
 export function objective(f: Frame, s: Side, i: number) {
   const site = f.basin!.sites[i]
   if (!site) return ''
+  if(f.basin!.journey && visibility(f,s,site)!==2)return say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息')
+  const capture=!s?captureReadout(f,i,true):undefined
+  if(capture)return join(capture.title,capture.note)
   const claim =
     site.raising >= 0 && site.progress > 0
       ? (site.raising === s ? say('Our claim ', '我方占领 ') : say('Enemy claim ', '敌方占领 ')) +
@@ -227,7 +257,7 @@ export function assignment(f: Frame, s: Side, i: number) {
       ? say('Recall ', '召回 ') + count
       : !job
         ? say('No free troops', '暂无闲兵')
-        : join(defend ? say('Defend', '防守') : say('Capture', '占领'), String(p!.units.length))
+        : join(p!.requirement ? say('Rally','集结') : defend ? say('Defend', '防守') : say('Capture', '占领'), String(p!.units.length))
   return { job, caption, count, state: squad?.state, squad, id, p, point }
 }
 export type Expedition = ReturnType<typeof assignment>
@@ -261,7 +291,7 @@ export function assignmentLine(d: Expedition) {
     t('squad') + ' ' + d.id,
     travel(p),
     p.remaining + say(' stay', ' 人留下'),
-    p.ground < p.needed
+    p.requirement ? requirementText(p.requirement) : p.ground < p.needed
       ? say('Short ', '差 ') + (p.needed - p.ground) + say(' ground', ' 名地面兵')
       : p.goal.mission === 'guard'
         ? say('Guard until recalled', '驻守至召回')

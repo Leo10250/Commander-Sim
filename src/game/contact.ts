@@ -1,7 +1,12 @@
 import type { Infantry } from './army'
+import type { Traveller } from './frontier'
 import type { Basin } from './basin'
 import { TYPES, type Mob } from './content'
 import { facing, type Contact, type Fighter, type Vec } from './model'
+
+// Alien machines also have a role. Their damage must pass through the
+// creature combat rules for shields, reflected arrows and destruction.
+export const isTraveller=(body:Vec):body is Traveller=>'role' in body && 'home' in body && !('kind' in body)
 
 // Preserve the struck body and point before corpse cleanup or knockback.
 // Only direct player hits get this treatment, never the army's volleys.

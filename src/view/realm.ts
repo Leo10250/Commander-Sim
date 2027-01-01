@@ -1,3 +1,5 @@
+import { deathPin } from './deathMark'
+import { captureReadout } from './capture'
 import { SETTLEMENTS } from '../game/kingdom'
 import { settledProsperity } from '../game/campaignTime'
 import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
@@ -7,7 +9,9 @@ import { t as unitName } from '../i18n'
 import { say, join } from './insight'
 import { icon } from './icons'
 import { company, crownPin, label } from './standards'
-import { ceremonyTicks, councilTown, cultureName, townColor, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
+import { localSeat, playerColor, townSeat } from './playerColors'
+import { cartPins, chartPartner, chartTownColor, enemyMapColor, heroPin, mapText, otherPin, strokeRoad, townPin } from './mapPlayers'
+import { ceremonyTicks, councilTown, cultureName, otherTown, townColor, townName, townOwner, townRank, townRole, townTrait } from './frontierText'
 import { apron, LAND_SCALE } from './terrain'
 import type { Paths } from './paths'
 import { distance, road } from './trails'
@@ -15,7 +19,8 @@ import './realm.css'
 import { tuskerReport, visibility } from '../game/vision'
 import { mapFog } from './mapFog'
 import { citadelLayout, townLabelX } from './citadelLayout'
-import { wildPlaces } from '../game/wilderness'
+import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
+import { SITE_RADIUS } from '../game/map'
 import { availableRecruits, wildRewardText } from './wildGuide'
 
 const markup=()=>`
@@ -49,7 +54,7 @@ const markup=()=>`
 
 function headline(f:Frame,town:FrontierTown,ceremony=false) {
   const {tick}=f, v=f.basin!, {changed,built,enlisted,arrived}=town
-  const home=town.owner===0
+  const other=otherTown(town,v.journey), home=town.owner===0&&!other
   const state=town.site>=0?v.sites[town.site]:v.wilderness![town.wild]
   const progress='raising' in state?state.progress:state.claim===-1?0:state.progress
   if(v.journey && visibility(f,0,town)<2)return say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息')
@@ -66,6 +71,7 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
       say('Under attack · Construction halted','交战中 · 暂停建设')
   }
   if(ceremony)return town.danger?say('Families taking shelter','居民避难中'):''
+  if(other)return other==='war'?say('Clear the defenders · F at the flag','击退守军 · 到旗帜旁按 F'):say('At peace','和平共处')
   if(home && f.soloGrowth && town.wild>=0){
     const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
     // Trained survives recapture. An old pledge must never promise a
@@ -225,7 +231,7 @@ export class Realm {
       }
       this.ids.push(...rest)
     }
-    const count=v.towns.filter(t=>t.owner===0).length
+    const count=f.basin?.journey?.pledged.length ?? v.towns.filter(t=>t.owner===0).length
     const march=tuskerReport(f.basin!)
     if(march)this.alarm=march.town.id
     this.node('#realm-key').classList.toggle('war-bell',this.alarm!==undefined)
@@ -252,11 +258,13 @@ export class Realm {
       this.set('[data-realm=ride]',this.ride?say('Skip to town','跳至城镇'):who+' → '+townName(towns[w.to]))
       button.classList.toggle('fleeing',w.kind==='refugees')
     }
-    const color=townColor(q)
+    const remembered=f.basin?.journey?.realms && visibility(f,0,q)!==2
+    const color=mapText(chartTownColor(f,q))
     this.host.style.setProperty('--realm',color)
     this.set('.town-title strong',this.ride?townName(towns[this.ride.from])+' → '+townName(q):townName(q))
     const council=councilTown(f.basin)===q
-    this.set('.town-title small',this.ride?say('On the road','在路上'):join(council?say('Coronation site','加冕地点'):townOwner(q,f.basin?.journey),cultureName(q)))
+    this.set('.town-title small',this.ride?say('On the road','在路上'):join(remembered?say('Last seen','上次探查'):
+      council?say('Coronation site','加冕地点'):townOwner(q,f.basin?.journey),cultureName(q)))
     this.set('.town-line i',q.population+say(' residents',' 人'))
     const next=SETTLEMENTS[q.rank+1], start=SETTLEMENTS[q.rank]
     const wealth=f.basin?.journey?.memory?settledProsperity(q):q.prosperity
@@ -282,7 +290,8 @@ export class Realm {
     if(fletcher&&visibility(f,0,q)===2)masters.push(say('Winterglass','冰箭')+' · '+fletcher.name)
     this.set('.town-masters',masters.join('   /   '))
     const journey=this.ride?.kind==='refugees'?this.ride.load+say(' residents seeking shelter',' 位居民正在寻找避难所'):''
-    this.set('.town-news',this.hint && f.tick<this.until?this.hint:journey||headline(f,q))
+    const capture=captureReadout(f,q,true)
+    this.set('.town-news',this.hint && f.tick<this.until?this.hint:journey||(capture?join(capture.title,capture.note):headline(f,q)))
     const action=this.node('[data-realm=send]') as HTMLButtonElement
     const dest=f.basin!.teams[0].squads.some(s=>s && s.mission!=='return' && dist2(s,q)<118**2)
     const drummer=tuskerReport(f.basin!)?.town.id===q.id
@@ -291,7 +300,8 @@ export class Realm {
     this.set('[data-realm=send] span',this.tracking?
       tracked?say('Stop tracking','取消追踪'):drummer?say('Track drummer','追踪鼓手'):say('Track town','追踪城镇'):
       !this.ready?say('No free troops','暂无空闲士兵'):
-      (f.basin?.journey?.founded===false?say('Send party','派出队伍'):q.owner===0||dest?say('Reinforce','增援'):say('Conquer','征服'))+' · '+this.ready)
+      (remembered||f.basin?.journey?.founded===false?say('Send party','派出队伍'):otherTown(q,f.basin?.journey)==='war'?
+        say('Attack','进攻'):q.owner===0||dest?say('Reinforce','增援'):say('Conquer','征服'))+' · '+this.ready)
     action.disabled=!this.ready && !this.tracking
   }
   eye(){
@@ -310,7 +320,7 @@ export class Realm {
     if(this.lastMap>=0 && f.tick-this.lastMap<7)return
     this.lastMap=f.tick
     const g=this.g, a=apron(false), w=g.canvas.width,h=g.canvas.height
-    const {towns,roads,wagons}=f.basin!.frontier!
+    const {towns,roads}=f.basin!.frontier!
     const x=(p:Vec)=>Math.round(p.x*w/FIELD.width)
     const y=(p:Vec)=>Math.round(p.y*h/FIELD.height)
     g.drawImage(land,a.x/LAND_SCALE,a.y/LAND_SCALE,FIELD.width/LAND_SCALE,FIELD.height*TILT/LAND_SCALE,0,0,w,h)
@@ -321,20 +331,18 @@ export class Realm {
     for(const [i,j] of roads) {
       if(!this.ids.includes(i)||!this.ids.includes(j))continue
       const p=towns[i],q=towns[j]
-      g.strokeStyle=p.owner===q.owner && p.owner>=0?townColor(p):'#e8d8a386'
       g.beginPath()
       const track=f.basin?.journey && linkRoad(i,j,f.basin.journey.walking?.breaches)
       g.moveTo(x(p),y(p))
       if(track?.length)for(const point of track)g.lineTo(x(point),y(point))
       else g.lineTo(x(q),y(q))
-      g.stroke()
+      strokeRoad(g,f,p,q,'#e8d8a386')
     }
-    g.fillStyle='#fff8bd'
-    for(const w of wagons)g.fillRect(x(w)-2,y(w)-2,5,5)
+    cartPins(g,f,w,h,'realm')
     for(const p of towns) {
       if(!this.ids.includes(p.id))continue
       const r=6+p.rank
-      const c=townColor(p)
+      const c=chartTownColor(f,p)
       if(p.owner!==-1){
         g.fillStyle=c+'55'
         g.beginPath();g.arc(x(p),y(p),26+p.rank*3,0,Math.PI*2);g.fill()
@@ -344,14 +352,13 @@ export class Realm {
         g.lineWidth=4
         g.strokeRect(x(p)-14,y(p)-14,28,28)
       }
-      g.fillStyle='#101a2e'
-      g.fillRect(x(p)-r-2,y(p)-r-2,r*2+4,r*2+4)
-      g.fillStyle=c
-      g.fillRect(x(p)-r,y(p)-r,r*2,r*2)
+      townPin(g,f,p,x(p),y(p),r)
     }
     const h0=f.heroes[0]
-    g.fillStyle='#fff'
-    g.beginPath();g.arc(x(h0),y(h0),6,0,Math.PI*2);g.fill()
+    if (h0.lastDeath) deathPin(g, x(h0.lastDeath), y(h0.lastDeath), { x: x(h0), y: y(h0) })
+    const partner=chartPartner(f)
+    if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(h0),y:y(h0)})
+    heroPin(g,x(h0),y(h0),playerColor(localSeat(f)).base)
     const seat=councilTown(f.basin)
     if(seat)crownPin(g,{x:x(seat),y:y(seat)},1.35)
   }
@@ -367,11 +374,13 @@ export class Realm {
         const via=road(hero,town,f.basin.freeze,f.basin.journey?.walking?.breaches), p=via[1]
         const a=Math.atan2((p.y-hero.y)*TILT,p.x-hero.x)
         const x=ox+hero.x*z+Math.cos(a)*144,y=oy+hero.y*TILT*z+Math.sin(a)*125
-        const color='#92f5ed'
+        const color=chartTownColor(f,town)
+        const seat=f.partner && visibility(f,0,town)===2 ? townSeat(town,f.basin.journey) : undefined
         g.save();g.translate(Math.round(x),Math.round(y));g.rotate(a)
         g.fillStyle=color;g.strokeStyle='#1b1628';g.lineWidth=3
         g.beginPath();g.moveTo(14,0);g.lineTo(-8,9);g.lineTo(-4,0);g.lineTo(-8,-9);g.closePath();g.stroke();g.fill();g.restore()
-        label(g,{x,y:y+29},townName(town),color,distance(via))
+        label(g,{x,y:y+29},townName(town),mapText(color),distance(via),
+          seat===undefined ? undefined : f.basin.journey?.realms ? seat : 'shared')
       }
     }
     const giant=f.basin.journey?.walking
@@ -382,47 +391,66 @@ export class Realm {
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(x < -60 || x>innerWidth+60 || y < -145 || y>innerHeight+220)continue
       const state=town.site>=0?f.basin.sites[town.site]:f.basin.wilderness![town.wild]
-      const progress='raising' in state?state.progress:state.claim<0?0:state.progress
-      if(progress>0) {
-        g.lineWidth=4
-        g.strokeStyle='#ffe69e'
+      const capture=captureReadout(f,town)
+      const progress=visibility(f,0,town)<2?0:'raising' in state?state.progress:state.claim<0?0:state.progress
+      if(capture?.radius && !paused && !this.active) {
+        g.save()
+        g.setLineDash([8,7])
+        g.lineWidth=2
+        g.strokeStyle=f.partner ? playerColor(localSeat(f)).base+'d9' : '#ffe69ed9'
         g.beginPath()
-        g.ellipse(x,y,116*z,116*z*TILT,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
+        g.ellipse(x,y,capture.radius*z,capture.radius*z*TILT,0,0,2*Math.PI)
+        g.stroke()
+        g.restore()
+      }
+      if(progress>0) {
+        const radius=town.site>=0?SITE_RADIUS:CLAIM_RADIUS
+        const j=f.basin.journey
+        const flag=j?.localFlag?.town===town.id ? j.localFlag : j?.companyFlags?.find(v=>v.town===town.id)
+        const side='raising' in state?state.raising:state.claim
+        g.lineWidth=4
+        g.strokeStyle=side===1 ? enemyMapColor : flag?.claimant!==undefined ? playerColor(flag.claimant).base : '#ffe69e'
+        g.beginPath()
+        g.ellipse(x,y,radius*z,radius*z*TILT,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
         g.stroke()
       }
       if(!paused&&!this.active && x>0 && x<innerWidth) {
         // Leave room for the new roof and banners. A siege still interrupts.
         const j=f.basin.journey
-        const ceremony=!!j?.opening&&j.heart?.coronation?.town===town.id&&town.owner===0&&f.tick-j.foundedAt<ceremonyTicks
-        const news=headline(f,town,ceremony)
+        const remembered=j?.realms && visibility(f,0,town)!==2 && town.owner===0
+        const other=remembered ? undefined : otherTown(town,j)
+        const ceremony=!other&&!!j?.opening&&j.heart?.coronation?.town===town.id&&town.owner===0&&f.tick-j.foundedAt<ceremonyTicks
+        const news=capture?.note??headline(f,town,ceremony)
         if(!ceremony||news){
           const council=councilTown(f.basin)===town
           // Avoid "Redwake · Citadel / Occupied by the orcs" on top of
           // an allied giant. Identify the settlement and flag explicitly.
           const near=city&&Math.abs(x-city.x)<city.radius+180&&Math.abs(y-city.y)<310*z
-          const name=townName(town)+' · '+(council?say('Coronation site','加冕地点'):
-            near?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
+          const seat=f.partner && visibility(f,0,town)===2 ? townSeat(town,j) : undefined
+          const name=townName(town)+' · '+(capture?capture.title:other?townOwner(town,j):council?say('Coronation site','加冕地点'):
+            near&&!remembered?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
           const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
           let tx=x
           if(city){
             g.save()
             g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
-            const half=Math.ceil(Math.max(g.measureText(name).width,z>.8?g.measureText(news).width:0)/2)+10
+            const half=Math.ceil(Math.max(g.measureText(name).width+(seat===undefined?0:28),z>.8||capture?g.measureText(news).width:0)/2)+10
             g.restore()
             tx=townLabelX(city,x,h,half,innerWidth)
           }
-          label(g,{x:tx,y:h},name,council?'#ffde71':townColor(town))
-          if(news&&z>.8)label(g,{x:tx,y:h+28},news,'#f0e7cf')
+          label(g,{x:tx,y:h},name,remembered?'#9db6c0':council?'#ffde71':townColor(town,j),undefined,
+            seat===undefined ? undefined : j?.realms ? seat : 'shared')
+          if(news&&(z>.8||capture))label(g,{x:tx,y:h+28},news,'#f0e7cf')
         }
       }
-      if(!reduced && town.wild<0 && town.changed && f.tick-town.changed<129) {
+      if(!reduced && town.wild<0 && town.changed && f.tick-town.changed<129 && visibility(f,0,town)===2) {
         const age=(f.tick-town.changed)/129
         g.save()
         g.globalAlpha=Math.min(1,2-2*age)
         for(let i=0;i<76;i++){
           const a=i*2.4, speed=65+i*17%145
           const px=x+Math.cos(a)*speed*age*z,py=y+z*(Math.sin(a)*31-335*age+306*age*age-(i%5)*8)
-          g.fillStyle=i%3===0?'#fff3bd':i%3===1?townColor(town):'#ffbf41'
+          g.fillStyle=i%3===0?'#fff3bd':i%3===1?townColor(town,f.basin.journey):'#ffbf41'
           g.fillRect(Math.round(px),Math.round(py),Math.max(2,3*z),Math.max(2,(i%3+2)*z))
         }
         g.restore()

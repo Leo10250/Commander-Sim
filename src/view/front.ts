@@ -1,4 +1,4 @@
-import { CAMPS, SIDES, TILT, dist2, type Frame, type Vec } from '../game/model'
+import { CAMPS, SIDES, TILT, dist2, type Frame, type Side, type Vec } from '../game/model'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { visibility } from '../game/vision'
@@ -6,13 +6,15 @@ import type { basinAtlas } from './basinArt'
 import { illustration, buildingArt } from './scenery'
 import { apron, LAND_SCALE } from './terrain'
 import { wildArt } from './wildArt'
-import { company, inks, standard } from './standards'
+import { company, inks, squadSeat, standard } from './standards'
 import { drawStorm } from './stormBanner'
 import type { Shroud } from './shroud'
 import { canvas } from './art'
 import { squadState } from './squadHud'
 import { say } from './insight'
-import { frontierArt, frontierFlags } from './frontierArt'
+import { frontierArt, frontierFlags, townBanner, townMemory } from './frontierArt'
+import { flagKey, kingdomBanner } from './townFlags'
+import { otherTown } from './frontierText'
 import { townOath } from './oathArt'
 import { strideHeading } from './frontierMotion'
 import { gait } from './fieldPose'
@@ -20,6 +22,8 @@ import { workshopUnits } from './diasporaArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { wolfPaint } from './wolfCrownArt'
 import { localTroop } from '../game/stand'
+import { soldierDye } from './companyArt'
+import { localSeat, partnerSeat, townSeat, playerColor, postSeat, siteSeat } from './playerColors'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -57,9 +61,10 @@ export class Front {
     this.id=open ? 0 : this.hover || index+1
     const q=team.squads[this.id-1]
     if(!q) this.id=0
-    this.button.hidden=!this.id
+    this.button.toggleAttribute('hidden', !this.id)
     if(!q) return
-    this.button.style.setProperty('--front',inks[this.id])
+    const seat=squadSeat(f,this.id)
+    this.button.style.setProperty('--front',seat===undefined?inks[this.id]:playerColor(seat).ink)
     const status=company(this.id)+' · '+squadState(q.state)
     if(this.caption.textContent!==status) this.caption.textContent=status
   }
@@ -74,10 +79,11 @@ export class Front {
     const pad=apron(false)
     g.drawImage(land,(p.x-176+pad.x)/LAND_SCALE,(p.y*TILT-91+pad.y)/LAND_SCALE,
       352/LAND_SCALE,184/LAND_SCALE,0,0,352,184)
-    const house=(at:Vec, kind:Parameters<typeof illustration>[0], s:number, era:number)=>{
+    const house=(at:Vec, kind:Parameters<typeof illustration>[0], s:number, era:number, seat:Side=0)=>{
       if(!inView(at))return
-      const key=kind+'/'+s+'/'+era
-      if(!this.houses.has(key))this.houses.set(key,illustration(kind,s,era))
+      const banner=s===0 ? kingdomBanner(v.journey,seat) : undefined
+      const key=kind+'/'+s+'/'+era+(banner?.dye.base??'')+(banner?.shared?'shared':'')+flagKey(banner?.design)
+      if(!this.houses.has(key))this.houses.set(key,illustration(kind,s,era,null,undefined,banner?.dye,banner?.shared,banner?.design))
       const a=screen(at)
       g.drawImage(this.houses.get(key)!,a.x-55,a.y-96,110,122)
     }
@@ -85,20 +91,29 @@ export class Front {
     for(const town of v.frontier?.towns??[])if(inView(town)){
       const sight=visibility(f,0,town)
       if(!sight)continue
-      const oath=sight===2?townOath(town,v.journey?.heart?.coronation?.kind,!!v.journey?.opening):undefined
-      const at=screen(town), art=frontierArt(town,f.tick,reduced||sight<2,oath)
+      const at=screen(town)
+      if(sight<2 && town.owner===0 && v.journey?.realms){
+        const art=townMemory(town)
+        g.drawImage(art,at.x-art.width/2,at.y-art.height/2)
+        continue
+      }
+      const other=otherTown(town,v.journey)
+      const oath=sight===2&&!other?townOath(town,v.journey?.heart?.coronation?.kind,!!v.journey?.opening):undefined
+      const banner=townBanner(town,v.journey)
+      const art=frontierArt(town,f.tick,reduced||sight<2,oath,banner)
       g.save()
       g.translate(at.x,at.y)
       g.drawImage(art,-art.width/2,-art.height/2)
-      frontierFlags(g,town,f.tick,reduced||sight<2,oath)
+      frontierFlags(g,town,f.tick,reduced||sight<2,oath,banner)
       g.restore()
     }
     for(const [i,site] of v.sites.entries()) {
       if(v.frontier?.towns.some(t=>t.site===i))continue
       const rank=settlementRank(site)
-      house(site,rank===4?'citadel':site.name,site.owner,Math.min(3,rank))
+      const owner=v.journey?.realms && site.owner===0 && visibility(f,0,site)!==2 ? -1 : site.owner
+      house(site,rank===4?'citadel':site.name,owner,Math.min(3,rank),owner===0 ? siteSeat(v,i) : undefined)
     }
-    for(const post of v.buildings) if(!post.vacant)house(post,buildingArt(post),post.owner,v.teams[post.owner].era)
+    for(const [i,post] of v.buildings.entries()) if(!post.vacant)house(post,buildingArt(post),post.owner,v.teams[post.owner].era,postSeat(v,i))
     for(const [i,w] of wildPlaces().entries())if(inView(w) && visibility(f,0,w)) {
       if(v.frontier && (w.kind==='camp'||w.kind==='stockade'))continue
       const a=screen(w)
@@ -122,16 +137,23 @@ export class Front {
         const move = !reduced && u.moving
         const frame=gait(u.kind,i+s*13,clock,move,reduced)
         const pose=u.swing>0?(u.swing>.11?'cut':'follow'):move?(frame<4?'walk':'stride'):'idle'
-        body(u,figure(u.kind,s,false,pose,false,false,team.era,team,undefined,frame),u.dir)
+        body(u,figure(u.kind,s,false,pose,false,false,team.era,team,undefined,frame,soldierDye(f,s,i)),u.dir)
       }
       const h=f.heroes[s]
-      if(h.hp && inView(h))body(h,figure(h.kind??h.weapon??team.plan.weapon,s,!h.back,'idle',false,s===0,team.era,team),h.dir)
+      const captain=s===0 && f.partner
+      if(h.hp && inView(h))body(h,figure(h.kind??h.weapon??team.plan.weapon,s,!h.back,'idle',false,s===0,team.era,team,
+        captain&&!h.back?j?.hoard.worn:undefined,0,captain?localSeat(f):undefined,captain?h.look:undefined),h.dir)
+    }
+    if(f.partner?.hp && inView(f.partner)){
+      const h=f.partner,team=v.teams[0]
+      body(h,figure(h.kind??h.weapon??team.plan.weapon,0,!h.back,'idle',false,true,team.era,
+        {...team,mastery:j?.partnerMastery??0},h.back?undefined:j?.partnerWorn,0,partnerSeat(f),h.look),h.dir)
     }
     for(const group of [v.creatures,j?.militia,j?.afterlife?.allies])for(const m of group??[]){
       if(!m.hp||!inView(m)||m.hybrid||visibility(f,0,m)!==2)continue
       const heading=strideHeading(m)
       if(m.undead){
-        const mark=m.undead,scale=deadScale(mark.role),art=deadFigure(mark.role,clock*.06,mark,m.id*7,reduced)
+        const mark=m.undead,scale=deadScale(mark.role),art=deadFigure(mark.role,clock*.06,mark,m.id*7,reduced,undefined,!!f.partner)
         const a=screen(m),dir=mark.moving?heading??m.dir:m.dir
         g.save()
         g.translate(a.x,a.y)
@@ -144,14 +166,15 @@ export class Front {
       const kind=guard&&town?localTroop(town,guard.slot):m.kind
       const moving=!reduced&&heading!==undefined,frame=gait(kind,m.id,clock,moving,reduced)
       const pose=m.hit?'recoil':moving?(frame<4?'walk':'stride'):'idle'
-      body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame),m.dir)
+      const dye=f.partner && guard && town ? guard.friendly ? townSeat(town,j) : 'enemy' : undefined
+      body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame,dye),m.dir)
     }
     g.save()
     g.translate(left,top)
     if(j?.diaspora)workshopUnits(g,f,clock*.06,reduced,u=>inView(u)&&visibility(f,0,u)===2)
     if(j?.heart)wolfPaint(g,f,clock*.06,reduced)
     g.restore()
-    if(q.banner?.planted!==undefined)standard(g,{x:176+(q.site>=0?54:0),y:91},this.id,reduced?0:f.tick*16,true)
+    if(q.banner?.planted!==undefined)standard(g,{x:176+(q.site>=0?54:0),y:91},this.id,reduced?0:f.tick*16,true,squadSeat(f,this.id))
     drawStorm(g,f,0,left,top,1,reduced)
     fog.draw(g,f,0,left,top,1,1)
   }

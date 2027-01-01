@@ -2,7 +2,7 @@ import { stream } from './atlas'
 import type { Basin } from './basin'
 import type { Mob } from './content'
 import { BLADE_REACH, bladeFan, type Crown } from './crown'
-import { FIELD, MID, TILT, clamp, dist2, facing, type Vec } from './model'
+import { FIELD, MID, TILT, clamp, dist2, facing, type Side, type Vec } from './model'
 import { ground } from './raids'
 import { segment } from './weapons'
 import { wildPlaces } from './wilderness'
@@ -67,6 +67,7 @@ export class Regalia {
   readonly view: RegaliaView
   private seat: Vec
   private bearer?: Mob
+  private wearer: Side = 0
   private shot = 0
   private next = 0
   private grazed = new WeakMap<Vec, number>()
@@ -102,7 +103,7 @@ export class Regalia {
   private drop() {
     const { view: v, b } = this
     if (v.holder === 'rival') delete v.rivalPosition
-    if (v.holder === 'you') delete b.teams[0].crown
+    if (v.holder === 'you') b.game.asCaptain(this.wearer, () => delete b.teams[0].crown)
     v.at = b.game.tick
     v.holder = 'ground'
     v.name = ''
@@ -112,12 +113,15 @@ export class Regalia {
   }
 
   private claim() {
-    const { view: v, b } = this, h = b.game.heroes[0], n = v.rivalPosition, now = b.game.tick
+    const { view: v, b } = this, h = b.game.nearestHero(0,v), n = v.rivalPosition, now = b.game.tick
     if (h.hp && !h.back && dist2(h,v) < 66**2 && !b.wild.sheltered(h,v)) {
       v.holder = 'you'
       v.at = now
-      b.teams[0].crown = { ...point(v), at: now, blades: 3 }
-      b.journey!.report({kind:'duel',relic:'blades'})
+      this.wearer = b.game.ownerOf(h)
+      b.game.asCaptain(this.wearer, () => {
+        b.teams[0].crown = { ...point(v), at: now, blades: 3 }
+        b.journey!.report({kind:'duel',relic:'blades'})
+      })
       Object.assign(v,point(h))
       b.game.signal(h, 'blades')
     } else if (n && now >= v.at + 78 && dist2(n,v) < 40**2 && !b.wild.sheltered(n,v)) {
@@ -182,10 +186,12 @@ export class Regalia {
         damage(24)
       }
     }
-    for (const h of b.game.heroes) if (h.hp) strike(h, power => {
+    for (const h of b.game.fighters) if (h.hp) strike(h, power => {
       if (b.game.hitHero(h,m,power,9,'projectile') === 'parry' && launch) {
         v.reflected = { ...point(h), at: now }
-        b.wild.damage(m,reflection,h.side,true,true)
+        const reflect = () => b.wild.damage(m,reflection,h.side,true,true)
+        if (!h.side && b.game.partner) b.game.asCaptain(b.game.ownerOf(h),reflect)
+        else reflect()
       }
     })
     b.game.army.nearby(m,BLADE_REACH,u => strike(u, power => b.fight.hurt(u,Math.ceil(power*(duel ? .23 : .48)),m)))
@@ -219,11 +225,12 @@ export class Regalia {
   }
 
   advance() {
-    const { b, view: v } = this, h = b.game.heroes[0]
+    const { b, view: v } = this
     if (v.holder === 'you') {
+      const h = b.game.captain(this.wearer)
       // On succession the hero's coordinates may already be those of an
       // infantryman across the map. Leave the relic on the last battlefield.
-      if (!h.back || b.wandering(0)) Object.assign(v, point(h))
+      if (!h.back || b.game.partner || b.wandering(0)) Object.assign(v, point(h))
       if (!h.hp || h.back) this.drop()
     }
     if (this.bearer) {

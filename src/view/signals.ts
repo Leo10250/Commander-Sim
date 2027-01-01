@@ -15,7 +15,7 @@ import { miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
 import { canLeap } from '../game/thunderstep'
 import { company } from './standards'
-import { townName, townTrait, townRole } from './frontierText'
+import { otherTown, townName, townTrait, townRole } from './frontierText'
 
 export const sky = (stage: number) => t(worldNames[stage])
 export function phaseIcon(canvas: HTMLCanvasElement, stage: number, blood=false) {
@@ -221,8 +221,10 @@ export class Signals {
     for(const [i,d] of (v.wilderness??[]).entries()){
       const p=wildPlaces()[i]
       if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
+      if(!this.s && v.journey?.realms?.otherWild.includes(i))continue
       const town=v.frontier?.towns.find(t=>t.wild===i)
       if(town){
+        if(otherTown(town,v.journey))continue
         const waiting=f.soloGrowth && this.s===0 ? availableRecruits(f,p.kind)-(last.wilderness?.[i]?.trained??0) : 0
         this.stack.unshift({kind:'home',stage,color:'#8fe6ff',image:'<img alt="" src="'+wildArt(p.kind).toDataURL()+'">',
           title:townName(town)+say(' pledged to you','向你效忠'),
@@ -278,7 +280,7 @@ export class Signals {
       ][rank]
       this.stack.unshift({
         kind:'rank',stage,title:join(say('Commander ','统帅晋升 ')+['I','II','III','IV'][rank],ability),
-        image:miniFigure(team.plan.weapon,this.s,false,team.era,true,team.plan,rank,team),
+        image:miniFigure(team.plan.weapon,this.s,false,team.era,true,team.plan,rank,team,this.s ? undefined : f.basin?.journey?.hoard.worn,f.heroes[this.s].look),
         line:hint,color:'#ffda70'
       })
     }
@@ -296,7 +298,8 @@ export class Signals {
       this.end=f.tick
       this.stack.unshift({
         kind:'civilization',stage,title:join(say('Unlocked','已解锁'),name),
-        image:miniFigure(technique ? team.plan.weapon : unit,this.s,false,team.era,!!technique,team.plan,team.mastery,team),
+        image:miniFigure(technique ? team.plan.weapon : unit,this.s,false,team.era,!!technique,team.plan,team.mastery,team,
+          technique&&!this.s?f.basin?.journey?.hoard.worn:undefined,technique?f.heroes[this.s].look:undefined),
         line:join(line,bonus),color:['#ffc071','#7dfcf4','#ff9c76'][i],
       })
     }

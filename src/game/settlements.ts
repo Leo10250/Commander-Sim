@@ -6,7 +6,7 @@ import { dist2, foe } from './model'
 import { stream } from './atlas'
 import { serveTown, supplyLocal } from './settlementService'
 import { SuccessionSchool } from './succession'
-import { callings, HIGHLAND_WORK_SECONDS, nearResidents, type Calling, type LocalMoment, type LocalWork, type Reason, type Resident,
+import { callings, HIGHLAND_WORK_SECONDS, nearResidents, projectHelp, type Calling, type LocalMoment, type LocalWork, type Reason, type Resident,
   type SettlementLife, type SettlementReport } from './settlementTypes'
 import { plot } from './townWorks'
 import { MOUNTAIN_SOURCE, type Good } from './wealth'
@@ -221,8 +221,28 @@ export class Settlement {
     }
   }
 
+  // Pack deliveries are not caravan arrivals. Do not count them towards
+  // trade, markets or shipments. Construction still uses normal site,
+  // population, peace, second-project and crew checks.
+  supplies(name:string,good:Good,craft?:Calling){
+    const l=this.life,help=projectHelp(this.town,craft)
+    if(help){
+      if(help.seconds)l.projects.find(p=>p.done===undefined)!.seconds+=help.seconds
+      else{
+        l.backing=help.kind
+        this.buildingAge=Math.max(this.buildingAge,(l.projects.length?65:this.first)-15)
+      }
+    }
+    this.remember({event:'supplied',name,good,kind:help?.kind,count:help?.seconds})
+    return help
+  }
+
   private choose(){
     const q=this.local,l=this.life,t=this.town
+    if(l.backing){
+      const reason:Reason={why:'supplies',count:1,helped:true}
+      return {kind:l.backing,reason}
+    }
     const choices:{kind:Calling;reason:Reason;score:number}[]=[]
     const consider=(kind:Calling,why:Reason['why'],count:number,pressure:number)=>{
       if(l.projects.some(p=>p.kind===kind))return
@@ -295,6 +315,7 @@ export class Settlement {
     if(!site)return
     const project={...site,kind,lead,reason,start:now,seconds:0,total:150+this.first%61,uses:0}
     l.projects.push(project)
+    delete l.backing
     this.remember({event:'started',kind,name:lead.name})
     this.report('started',project)
   }

@@ -5,9 +5,8 @@ import { canBuild, plotLimit, structuresAt } from '../game/map'
 import type { Frame, Side } from '../game/model'
 import { detail, t, zh } from '../i18n'
 import { miniFigure } from './basinArt'
-import { join, say } from './insight'
+import { counter, join, say } from './insight'
 import { details } from './legendDetails'
-import type { LegendHud } from './legendHud'
 import { realmName } from './frontierText'
 
 const founding: Record<Family,[Kind,Kind]> = {
@@ -17,7 +16,6 @@ const branches: Record<Path,[Kind,Kind]> = {
   modern:['gunner','artillery'], alien:['alienGuard','interceptor'], magic:['spellblade','tempest'],
   mythic:['drakeKnight','fireDrake'], horde:['furyAxe','wolfRider'], monster:['ravager','behemoth'],
 }
-const colors = ['#ffca72','#7ae7ff','#ff916e']
 const heading = (phase:number) => [
   say('Choose a civilization','选择文明'), say('Choose a branch','选择进化分支'), say('Borrow a technique','选择辅修科技'),
 ][phase]
@@ -38,7 +36,7 @@ function choice(team:TeamView,id:Lineage,side:Side) {
   const troops = path ? [pair[0],majorFor(path)] : pair
   const attire={...team,phase:team.phase+1, primary:team.primary??family,path:path??team.path}
   const portraits = troops.map(k=>miniFigure(k,side,false,team.era,false,undefined,0,attire)).join('')
-  return `<button type="button" data-lineage="${id}" aria-pressed="false" style="--banner:${colors[FAMILIES.indexOf(family)]}">
+  return `<button type="button" data-lineage="${id}" aria-pressed="false">
     <span class="civ-pair">${portraits}</span>
     <b>${t(id)}</b>
     <span>${technique ? detail(technique) : join(...pair.map(k=>t(k)))}</span>
@@ -49,53 +47,71 @@ function choice(team:TeamView,id:Lineage,side:Side) {
 
 export class LineagePicker {
   planning?: (open: boolean) => void
+  ready = () => true
+  skipInitial = false
+  lastPrompt?: Lineage
   private panel:HTMLElement
   private launcher:HTMLButtonElement
   private relic:HTMLElement
   private options:readonly Lineage[]=[]
   private selected?:Lineage
-  private expanded=false
   private keyframe=''
   private team?:TeamView
-  private appliedAt=-1
   constructor(root:HTMLElement,private side:Side,private apply:(id:Lineage)=>void){
     this.launcher=root.querySelector('#lineage-toggle')!
     this.launcher.dataset.civ='toggle'
+    this.launcher.setAttribute('aria-haspopup','dialog')
+    this.launcher.setAttribute('aria-expanded','false')
+    const layer=document.createElement('div')
+    layer.className='lineage-layer'
     this.panel=document.createElement('section')
     this.panel.id='lineage'
     this.panel.hidden=true
+    this.panel.tabIndex=-1
+    this.panel.setAttribute('role','dialog')
     this.panel.setAttribute('aria-labelledby','lineage-title')
-    root.append(this.panel)
+    layer.append(this.panel)
+    root.append(layer)
     this.relic=root.querySelector('#legend-choice')!
   }
   get available(){return !!this.options.length}
+  get open(){return !this.panel.hidden}
   toggle(){
     if(!this.available)return
-    this.expanded=this.panel.hidden
-    if (!this.expanded || this.planning) this.display(this.expanded)
+    this.display(!this.open)
   }
   close() {
-    this.expanded = false
     this.display(false)
   }
-  key(key:string,repeat=false){
+  key(key:string,repeat=false,backwards=false){
     if(this.panel.hidden)return false
     if(key==='Escape') {
-      this.toggle()
+      if(!repeat)this.close()
       return true
     }
-    if(key==='BracketLeft'||key==='BracketRight'){
+    if(key==='Tab' && this.planning){
+      const buttons=[...this.panel.querySelectorAll<HTMLButtonElement>('button:enabled')]
+      const index=buttons.findIndex(button=>button===document.activeElement)
+      const next=backwards ? (index<=0?buttons.length-1:index-1) : (index+1)%buttons.length
+      buttons[next].focus()
+      return true
+    }
+    if(key==='BracketLeft'||key==='BracketRight'||(this.planning&&(key==='ArrowLeft'||key==='ArrowRight'))){
       if(!repeat){
-        const offset=key==='BracketRight'?1:-1
+        const offset=key.endsWith('Right')?1:-1
         const index=this.options.findIndex(k=>k===this.selected)
         const next=index<0 ? (offset>0?0:this.options.length-1) : (index+offset+this.options.length)%this.options.length
+        this.panel.focus({preventScroll:true})
         this.preview(this.options[next])
       }
       return true
     }
-    // A held Enter cannot spend the next choice during a catch-up.
-    if((key==='Enter'||key==='NumpadEnter')&&this.selected&&!(document.activeElement instanceof HTMLButtonElement)){
-      if(!repeat)this.confirm()
+    // Tabbed buttons keep native activation. Held keys never activate the
+    // next decision, even if several eras were earned before choosing.
+    if(key==='Enter'||key==='NumpadEnter'){
+      if(repeat)return true
+      if(document.activeElement instanceof HTMLButtonElement)return false
+      this.confirm()
       return true
     }
     return false
@@ -105,35 +121,39 @@ export class LineagePicker {
     if(this.panel.hidden||!id||!this.team)return
     this.selected=id
     this.describe(this.team)
-    this.panel.querySelector('#lineage-confirm')!.scrollIntoView({block:'nearest'})
+    this.panel.querySelector('.civ-preview')!.scrollIntoView({block:'nearest'})
   }
   confirm(){
     if(this.panel.hidden||!this.selected||!this.options.includes(this.selected))return
     this.apply(this.selected)
+    this.close()
   }
   private display(open:boolean){
-    if(this.panel.hidden!==open&&this.launcher.hidden===(open||!this.available))return
+    const hideLauncher=open||!this.available
+    if(this.launcher.hidden!==hideLauncher)this.launcher.hidden=hideLauncher
+    if(this.open===open)return
     this.panel.hidden=!open
-    this.launcher.hidden=open||!this.available
     this.launcher.setAttribute('aria-expanded',String(open))
     this.planning?.(open)
+    if(open){
+      this.lastPrompt=this.options[0]
+      this.panel.setAttribute('aria-modal',String(!!this.planning))
+      this.panel.focus({preventScroll:true})
+    }
   }
   private describe(team:TeamView){
     const id=this.selected
     const adopt=this.panel.querySelector<HTMLButtonElement>('#lineage-confirm')!
     const result=this.panel.querySelector<HTMLElement>('.civ-preview')!
     for(const card of this.panel.querySelectorAll<HTMLButtonElement>('[data-lineage]')){
-      const picked=card.dataset.lineage===id
-      card.setAttribute('aria-pressed',String(picked))
-      if(picked)this.panel.style.setProperty('--chosen',card.style.getPropertyValue('--banner'))
+      card.setAttribute('aria-pressed',String(card.dataset.lineage===id))
     }
     adopt.disabled=!id
     if(!id){
-      this.panel.style.removeProperty('--chosen')
       result.textContent=team.phase===0?say('Preview your army, towers and relic power.','选择后预览军队、箭塔与奇珍技能。'):
         team.phase===1?say('Preview a branch and its Era IV champion.','选择后预览分支及时代 IV 主力。'):
         say('Choose an extra bonus. Keep your branch.','额外获得一项加成，保留已有分支。')
-      adopt.textContent=say('Select an option above','请先选择')
+      adopt.textContent=say('Select an option','请先选择')
       return
     }
     adopt.textContent=team.phase===0?say('Adopt '+t(id),'确立'+t(id)+'文明'):
@@ -148,18 +168,22 @@ export class LineagePicker {
         <span>H · ${power} + ${synergyLabel(family,zh)}</span><span>${synergyText(family,zh)}</span>`
     }else if(path){
       result.innerHTML=`<b>${t(team.primary!)} → ${t(path)}</b>
-        <span>${say('Era IV champion','时代 IV 主力')} · ${t(majorFor(path))}</span><span>${detail(majorFor(path))}</span>`
+        <span>${counter(path)}</span><span>${say('Era IV champion','时代 IV 主力')} · ${t(majorFor(path))}</span>`
     }else{
-      result.innerHTML=`<b>${join(t(team.primary!),t(team.path!),'+ '+t(id))}</b><span>${detail(id)}</span>`
+      result.innerHTML=`<b>${join(t(team.primary!),t(team.path!),'+ '+t(id))}</b><span>${counter(id)}</span>`
     }
   }
-  update(frame:Frame,busy:boolean,legend?:LegendHud){
+  update(frame:Frame,busy:boolean){
     const basin=frame.basin!,team=basin.teams[this.side]
-    const current=canBuild(basin,this.side) ? lineageOptions(team) : []
+    const current=!basin.ford && canBuild(basin,this.side) ? lineageOptions(team) : []
+    // Fresh checkpoints can start several eras in. Only an actual unlock
+    // or a restored save should interrupt play, never a staged starting roster.
+    if(!this.team && this.skipInitial && !team.advanceAt && !team.chosenAt)this.lastPrompt=current[0]
     this.team=team
-    if(!current.length){
+    const hero=frame.heroes[this.side], pass=basin.journey?.pass
+    if(!current.length || frame.outcome!==null || !hero.hp || hero.back || hero.slot>=0 ||
+       team.editing>=0 || basin.onslaught?.frozen || pass?.panel || pass?.expedition || basin.journey?.hoard.offer){
       this.options=[]
-      this.expanded=false
       this.selected=undefined
       this.keyframe=''
       this.display(false)
@@ -168,33 +192,34 @@ export class LineagePicker {
     const change=this.options[0]!==current[0]
     this.options=current
     if(change){
-      this.expanded=!this.planning
       this.selected=undefined
-      if(team.chosenAt!==undefined)this.appliedAt=team.chosenAt
-      // If a previous discovery was left open, C gets its own prompt.
-      // The unspent relic remains on the hotbar until claimed with H.
-      if(!this.planning && team.relic && frame.tick-team.relic.since>60)legend?.close()
+      // A partner may have spent this shared choice while it was open.
+      this.close()
     }
     const kingdom=!this.side&&basin.journey?.founded?realmName(basin.journey):undefined
-    const title=kingdom&&!team.phase?say('Military path','军事路线'):heading(team.phase)
+    const title=heading(team.phase)
     const used=structuresAt(basin,this.side,-1).length
     const key=join(current[0],team.legend?.id??'',String(team.era),String(used),kingdom??'')
     if(this.keyframe!==key){
       this.keyframe=key
-      this.launcher.innerHTML=`<kbd>C</kbd> ${title}<span>◆</span>`
-      this.panel.innerHTML=`<header><span>${this.planning ? say('Paused · ', '已暂停 · ') : ''}${stage(team.phase)} · ${team.primary?t(team.primary):kingdom??say('Civilization','文明')}</span>
-        <button type="button" data-office="open"><kbd>B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button></header>
-        <div class="civ-title"><b id="lineage-title">${title}</b>
-        <button type="button" data-civ="later">${say('Later','稍后')} <kbd>C</kbd></button></div>
-        <p>${kingdom&&!team.phase?say('Your oath stands. Choose how your army and towers develop.','王国誓言不变。选择军队与箭塔的发展方向。'):say('Pick one for this battle · No plot required',team.phase?'二选一 · 本局锁定 · 不占地块':'三选一 · 本局锁定 · 不占地块')}</p>
-        ${current.map(k=>choice(team,k,this.side)).join('')}
-        <div class="civ-preview" aria-live="polite"></div>
-        <button type="button" id="lineage-confirm" data-civ="confirm"></button>`
+      this.launcher.innerHTML=`<kbd>C</kbd> ${title}`
+      const status=this.planning?say('Paused','已暂停'):say('Battle continues','战斗继续')
+      const label=join(say('Era ','时代 ')+stage(team.phase),team.primary?t(team.primary):kingdom,status)
+      const rule=join(kingdom&&!team.phase&&say('Your oath stands','王国誓言不变'),say('Permanent this battle','本局锁定'),say('No plot required','不占地块'))
+      this.panel.innerHTML=`<header><div><span>${label}</span><h2 id="lineage-title">${title}</h2></div>
+        <button type="button" data-civ="later">${say('Later','稍后选择')} <kbd>Esc</kbd></button></header>
+        <article>
+          <div class="civ-options">${current.map(k=>choice(team,k,this.side)).join('')}</div>
+          <div class="civ-preview" aria-live="polite"></div>
+        </article>
+        <footer>
+          <button type="button" data-office="open"><kbd>B</kbd> ${say('Build','建造')} ${used}/${plotLimit(-1,team.era)}</button>
+          <span>${rule}</span>
+          <button type="button" id="lineage-confirm" data-civ="confirm"></button>
+        </footer>`
       this.describe(team)
-      if(change)this.panel.scrollTop=0
     }
-    // A short moment to see the new troops before showing the next step.
-    const ready = !!this.planning || this.appliedAt < 0 || frame.tick - this.appliedAt >= 75
-    this.display(this.expanded && !busy && this.relic.hidden && ready)
+    if(!this.open && this.lastPrompt===current[0])return
+    this.display(!busy && this.relic.hidden && this.ready())
   }
 }

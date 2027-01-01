@@ -173,3 +173,24 @@ test('Both armies interpolate at the same pace and retain authoritative feet acr
     }
   }
 })
+
+test('A visiting pilot and both types of mount use the same displayed position without moving the host snapshot',()=>{
+  const motion=new FrontierMotion(), f=adventure(), j=f.basin!.journey!
+  f.partner={...f.heroes[0],x:260,y:315,dir:1}
+  const pilot={...f.partner,x:275.5,y:301.25,dir:2}
+  const original={...j.dragon.ally!}
+  j.dragon.partnerMounted=true
+  motion.accept(f,undefined,0)
+  const wing=motion.draw(f,25,.5,f.heroes[0],pilot).basin!.journey!.dragon.ally!
+  assert.deepEqual(wing,{x:pilot.x,y:pilot.y,dir:pilot.dir})
+  assert.deepEqual(j.dragon.ally,original)
+  delete j.dragon.partnerMounted
+  j.walking!.partnerAboard=true
+  const before=j.walking!.x
+  motion.accept(f,undefined,33)
+  const city=motion.draw(f,50,.5,f.heroes[0],pilot).basin!.journey!.walking!
+  assert.equal(city.x,pilot.x)
+  assert.equal(city.y,pilot.y)
+  assert.equal(j.walking!.x,before)
+  assert.equal(f.partner.x,260)
+})

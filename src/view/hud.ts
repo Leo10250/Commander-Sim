@@ -1,3 +1,5 @@
+import { setHudAttribute } from './hudAttributes'
+import { deathPin } from './deathMark'
 import {
   CAMPS,
   CAMP_HP,
@@ -14,6 +16,8 @@ import {
   type Frame,
   type Side,
 } from '../game/model'
+import { armyColor, armyPips, chartPartner, heroPin, otherPin } from './mapPlayers'
+import { playerColor } from './playerColors'
 import { guardMarkup, KingdomPanel } from './kingdom'
 import { rival } from '../game/rivals'
 import { breachTarget } from '../game/breach'
@@ -29,6 +33,7 @@ import { ferryMarks, miniDetails, progressText } from './basinFX'
 import { raidMarks } from './raidMap'
 import { reinforcementMarks } from './reinforcementMap'
 import { councilTown } from './frontierText'
+import { targetCorners } from './targetMarks'
 import { crownPin } from './standards'
 import {library,libraryTitle} from './library'
 import { Finds, findMarkup } from './finds'
@@ -47,17 +52,20 @@ import { supplyMarkup,SupplyCard } from './supply'
 import { growthStatus } from './growth'
 import './growth.css'
 import { SkillBar,skillMarkup } from './skills'
+import { dragonControls } from './dragonControls'
 import { CombatPortrait, portraitMarkup } from './combatPortrait'
 import { below } from '../game/foundry'
 import { expeditionView } from './passActor'
 import '../combat.css'
 import './passHotbar.css'
+import './touchTrials.css'
 import { icon } from './icons'
 import { song } from './citadelText'
 import { tactics } from '../tactics'
 import { listenForOrderPreview } from './orderCue'
 import { SquadHud,squadMarkup } from './squadHud'
 import { small } from '../menu'
+import { RewardTicker } from './rewardTicker'
 
 const team = (side: Side) => (side === 0 ? 'blue' : 'red')
 const text = (el: HTMLElement, value: string) => {
@@ -76,6 +84,7 @@ function capacity(meter: HTMLElement, max: number, limit: number, unit: number) 
 
 export class Hud {
   private root: HTMLElement
+  private rewards: RewardTicker
   private progress?: Progress
   private panels:HTMLElement[]=[]
   private slow?: HTMLElement
@@ -84,12 +93,21 @@ export class Hud {
 
   // Read the layout only after a panel or the viewport changes size.
   // The canvas and all fixed HUD panels share CSS pixel coordinates.
-  private watchPanels() {
+  watchPanels() {
     const panels = this.root.querySelectorAll<HTMLElement>(
       '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage',
     )
+    // The campaign is mounted after the basic HUD. Measure live rows only
+    // on resize so wrapping text and changing the army cannot cover a tap.
+    const rows = this.root.querySelectorAll<HTMLElement>('#road-use, #road-goal, .orders')
+    const score = this.root.querySelector<HTMLElement>('.score-stack')
     const observer = new ResizeObserver(() => {
       if (this.maskObserver !== observer) return
+      const app=this.root.parentElement
+      const board = this.root.querySelector('.ford-status') ?? score
+      if (board) app?.style.setProperty('--score-bottom', Math.ceil(board.getBoundingClientRect().bottom) + 'px')
+      for (const row of rows)
+        app?.style.setProperty('--'+(row.id || 'orders')+'-height', row.offsetHeight+'px')
       this.masks = Array.from(panels, el => {
         const box=el.getBoundingClientRect()
         if(box.height && el.classList.contains('fighter'))
@@ -100,6 +118,7 @@ export class Hud {
     this.maskObserver = observer
     observer.observe(this.root)
     panels.forEach(el => observer.observe(el))
+    rows.forEach(el => observer.observe(el))
   }
   connection(delayed: boolean) {
     if (this.slow && this.slow.hidden === delayed) this.slow.hidden = !delayed
@@ -118,22 +137,28 @@ export class Hud {
   private update: (f: Frame, ping: number, auto: boolean) => void = () => {}
   constructor(root: HTMLElement) {
     this.root = root
+    this.rewards = new RewardTicker(root)
   }
 
-  build(me: Side, size: number, solo: boolean) {
+  build(me: Side, armySize: number, solo: boolean, expedition = false) {
+    this.rewards.reset()
+    const size = armySize
     this.maskObserver?.disconnect()
     this.maskObserver = undefined
+    this.root.parentElement?.style.removeProperty('--score-bottom')
     this.masks = []
     this.overview?.close()
     tactics.clear()
     const automatic = `<button class="skill auto" data-act="auto" title="${t('autoHelp')}">
-      <kbd>O</kbd><span>${t('auto')}</span><strong></strong></button>`
+      <span>${t('auto')}</span><strong></strong></button>`
     const teamBar = (side: Side) => `<div class="team ${team(side)}">
       <div class="side-row"><b>${t(team(side))} · ${t(me === side ? 'you' : solo ? 'bot' : 'opponent')}</b>
         <span>${icon(size ? 'people' : 'heart')}<strong class="count"></strong>${size ? '<small class="capacity"></small>' : ''}</span></div>
       <div class="meter" title="${t(size ? 'camp' : 'hp')}"><i></i></div>
       ${size ? '<div class="era-row"><strong></strong><small></small></div>' : ''}
       ${size?supplyMarkup(side,me):''}${size&&side!==me?'<div id="field-intel"><strong></strong><i><b></b></i><span></span><small></small></div>':''}</div>`
+    const squad = ORDERS.map((o, i) => `<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
+      ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`).join('')
     this.root.innerHTML = `<div class="scoreboard">
         ${teamBar(0)}${size ? '<i class="score-divider"></i>' : `<div class="timer" aria-label="${t('time')}">10:00</div>`}${teamBar(1)}
         ${size?'<section id="supply-info" class="plate" hidden></section>':''}
@@ -147,12 +172,7 @@ export class Hud {
       </div>
       <div class="hotbar">
         ${skillMarkup(!!size)}
-        <div class="wing-controls" hidden>
-          <span>${say('Breathe fire','喷火')}<kbd>${say('Hold click','长按鼠标')}</kbd></span>
-          <span id="wing-gust">${say('Wingbeat','振翅')}<kbd>Q</kbd></span>
-          <span id="wing-dash">${say('Surge','加速')}<kbd>${say('Space','空格')}</kbd></span>
-          <span id="wing-call"><strong></strong><kbd>R</kbd></span>
-        </div>
+        ${dragonControls()}
         <div class="wing-controls city-controls" hidden>
           <button type="button" data-deck="attack">${icon('boulder')}<strong></strong><kbd>J</kbd></button>
           <button type="button" data-deck="block" title="${say('Fling a nearby enemy or swing a tree in the woods','抓起身边的敌人掷出，或在林中挥动树干')}">${icon('fling')}<strong>${say('Fling','抓投')}</strong><kbd>K</kbd></button>
@@ -167,10 +187,7 @@ export class Hud {
       </div>
       ${
         size
-          ? `<div class="orders" role="group" aria-label="${t('orders')}">${guardMarkup()}${ORDERS.map(
-              (o, i) => `<button data-order="${o}" aria-label="${t(o)}" aria-describedby="${o}-hint">
-        ${icon(o)}<span>${t(o)}</span><kbd>${i + 1}</kbd><span role="tooltip" class="order-hint" id="${o}-hint">${t(`${o}Info`)}</span></button>`,
-            ).join('')}
+          ? `<div class="orders" role="group" aria-label="${t('orders')}">${guardMarkup()}${squad}
         <button class="pin" data-act="pin" aria-pressed="false"><span class="bowmark">➹</span><span class="pin-name">${t('pin')}</span><kbd>4</kbd><span role="tooltip" class="order-hint">${t('pinTip')}</span></button>
         <div class="order-status"></div><div id="ordered" role="status" hidden></div></div>
         ${progressMarkup()}${buildingTools()}${findMarkup()}<aside id="field-book" class="library" aria-label="${libraryTitle()}" hidden></aside>
@@ -204,7 +221,7 @@ export class Hud {
     this.finds=size?new Finds(this.root,me,discover=>this.issue?.({discover})):undefined
     this.office=size?new Office(this.root,me,cmd=>this.issue?.(cmd)):undefined
     this.overview=size?new Overview(this.root,me,dispatch=>this.issue?.({dispatch})):undefined
-    this.armory=size&&solo?new Armory(this.root,(slot,id)=>this.wear?.(slot,id)):undefined
+    this.armory=size&&solo?new Armory(this.root,(slot,id)=>this.wear?.(slot,id),expedition):undefined
     this.progress=size?new Progress(this.root,me):undefined
     const timer = find('.timer')
     const bars = SIDES.map((s) => find('.team.' + team(s) + ' .meter i'))
@@ -225,7 +242,6 @@ export class Hud {
     this.skills=new SkillBar(this.root,me,style=>this.issue?.({style}))
     this.legends=size?new LegendHud(this.root, me, cmd=>this.issue?.(cmd)):undefined
     this.lineage=size?new LineagePicker(this.root, me, lineage=>this.issue?.({lineage})):undefined
-    if (size) this.watchPanels()
     const era = size
       ? SIDES.map((s) => {
           const el = find('.team.' + team(s) + ' .era-row')
@@ -257,15 +273,16 @@ export class Hud {
     const status = find('.order-status'),
       confirmation = find('#ordered')
     const kingdom = size ? new KingdomPanel(this.root) : undefined
-    const wing=find('.wing-controls'), ride=find('[data-act=ride]'), rideText=find('[data-act=ride] strong')
+    const wing=find('.dragon-controls'), ride=find('[data-act=ride]'), rideText=find('[data-act=ride] strong')
     const gust=find('#wing-gust'),dash=find('#wing-dash'),wingCall=find('#wing-call'),callName=find('#wing-call strong')
-    const deck=find('.city-controls'),rock=find('[data-deck=attack] strong'),stomp=find('[data-deck=bash]')
-    const fling=find('[data-deck=block]'),anthem=find('[data-deck=horn]'),anthemName=find('[data-deck=horn] strong')
+    const deck=find('.city-controls'),rock=find('.city-controls [data-deck=attack] strong'),stomp=find('.city-controls [data-deck=bash]')
+    const fling=find('.city-controls [data-deck=block]'),anthem=find('.city-controls [data-deck=horn]'),anthemName=find('.city-controls [data-deck=horn] strong')
     let orderTick = -1
     const minimap = this.root.querySelector<HTMLCanvasElement>('.mini canvas')?.getContext('2d')
     let lastTick = -10
     let homeDanger = false
     this.update = (f, ping, auto) => {
+      this.rewards.update(f,me)
       this.armory?.update(f)
       const pass = !me ? f.basin?.journey?.pass : undefined
       const expedition = pass && (below(pass) ?? pass.expedition)
@@ -277,10 +294,11 @@ export class Hud {
       const energy = expedition?.hero.cap ?? maxStamina(h)
       const view = f.basin,
         local = view?.teams[me]
+      const armySize = view?.journey?.company?.length ?? f.count[me]
       text(timer, battleClock(f))
       for (const s of SIDES) {
         width(bars[s], size ? f.camps[s] / CAMP_HP : f.heroes[s].hp / HERO_HP)
-        text(counts[s], String(size ? f.count[s] : Math.ceil(f.heroes[s].hp)))
+        text(counts[s], String(size ? s===me?armySize:f.count[s] : Math.ceil(f.heroes[s].hp)))
         bars[s].classList.toggle('exposed', f.exposed[s])
         if (supply) {
           const bar = supply[s]
@@ -331,6 +349,7 @@ export class Hud {
           era[s].points.classList.toggle('breach',!!cause)
         }
         if(intel) {
+          intel.parentElement!.hidden=view.journey?.peaceAt!==undefined
           const known=local.sightedAt!==undefined
           const dynasty = solo ? rival(view.worldSeed ?? 0) : null
           if (dynasty) text(intel.parentElement!.querySelector('.side-row b')!, dynasty.name[zh ? 1 : 0])
@@ -359,14 +378,14 @@ export class Hud {
         this.office?.update(f)
         this.overview?.update(f,auto)
         this.finds?.update(f)
-        pin.setAttribute('aria-pressed', String(!!local.pin))
+        setHudAttribute(pin, 'aria-pressed', String(!!local.pin))
         text(pinName, local.pin ? t('unpin') : t('pin'))
         parties?.update(f,me)
       }
       portrait?.update(combat, me, auto)
       const walker=view?.journey?.walking
       const ship=!expedition&&walker?.aboard?walker:undefined
-      deck.hidden=!ship
+      deck.toggleAttribute('hidden', !ship)
       const growing = local?.adventurer && !ship && !h.back && h.slot < 0
       if (growing && player.dataset.vitals !== String(local.mastery)) {
         player.dataset.vitals = String(local.mastery)
@@ -399,9 +418,10 @@ export class Hud {
       this.skills?.update(combat,expedition)
       const dragon=f.basin?.journey?.dragon
       const flying=!expedition&&!!dragon?.mounted
-      ride.hidden=!!ship || !h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown'
-      wing.hidden=!flying
-      if(!ride.hidden)text(rideText,flying?say('Land','落地'):say('Ride','骑乘'))
+      ride.toggleAttribute('hidden', !!expedition || !!ship || !h.hp || !!h.back || h.slot>=0 || dragon?.stage!=='grown' ||
+        !dragon.ally || !!(dragon.partnerOwned ?? f.visiting) || flying || dist2(h,dragon.ally)<=152**2)
+      wing.toggleAttribute('hidden', !flying)
+      if(!ride.hidden)text(rideText,say('Ride','骑乘'))
       if(flying){
         gust.classList.toggle('resting',h.bash>0)
         dash.classList.toggle('resting',h.dash>0)
@@ -411,11 +431,11 @@ export class Hud {
       }
       const panelBusy=this.sidebar || !!this.overview?.open || tactics.active
       this.legends?.update(f, panelBusy)
-      this.lineage?.update(f,panelBusy,this.legends)
-      autoButton.setAttribute('aria-pressed', String(auto))
+      this.lineage?.update(f,panelBusy)
+      setHudAttribute(autoButton, 'aria-pressed', String(auto))
       text(autoText, (size?say('Auto ','自动 '):'')+ t(auto ? 'on' : 'off'))
-      autoButton.setAttribute('aria-label',t('auto')+' '+t(auto?'on':'off'))
-      if(size)autoButton.title=t('autoHelp')
+      setHudAttribute(autoButton, 'aria-label', t('auto')+' '+t(auto?'on':'off'))
+      if(size) setHudAttribute(autoButton, 'title', t('autoHelp'))
       const wall = f.growth && view && h.hp && h.order === 'charge' && breachTarget(view, me, h)
       const breach = wall && (wall.hp ? say('Breaching defenses','攻破城防') : say('Pushing through','突入城内'))
       if (size && orderTick !== h.orderTick) {
@@ -423,7 +443,7 @@ export class Hud {
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
         text(
           confirmation,
-          view?.ford && h.order==='charge' ? say('Charge the bridge!','冲上桥面！') : breach || (h.order==='charge'&&local?.sightedAt!==undefined?
+          view?.ford && h.order==='charge' ? say('Charge the bridge!','冲上桥面！') : breach || (h.order==='charge'&&view?.journey?.peaceAt===undefined&&local?.sightedAt!==undefined?
             say('Charge the rival camp!','冲向敌方主营！'):t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent')),
         )
       }
@@ -435,12 +455,12 @@ export class Hud {
             : h.order === 'follow'
               ? 'following'
               : 'advancing'
-        text(status, view?.ford ? '' : breach || t(f.count[me] ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+        text(status, view?.ford ? '' : breach || t(armySize ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
-      confirmation.hidden = !size || !f.count[me] || orderTick <= 0 || f.tick - orderTick >= 132
-      if (size) status.hidden=!confirmation.hidden
+      confirmation.toggleAttribute('hidden', !size || !armySize || orderTick <= 0 || f.tick - orderTick >= 132)
+      if (size) status.toggleAttribute('hidden', !confirmation.hidden)
       if(view?.ford){
-        alert.hidden=true
+        alert.toggleAttribute('hidden', true)
         return
       }
       const attacking = f.exposed[enemy] && dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2
@@ -476,14 +496,14 @@ export class Hud {
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
-      alert.hidden = !notice
+      alert.toggleAttribute('hidden', !notice)
       text(alert, notice)
       alert.classList.toggle('danger', danger || risk >= 0 || !!raid)
       if (danger) alert.dataset.office='protect'
       else if (officeReady && risk >= 0) alert.dataset.office='protect/' + risk
       else if (raid) alert.dataset.office='protect/' + view!.empire!.raid!.target
       else delete alert.dataset.office
-      ;(alert as HTMLButtonElement).disabled=!officeReady || (!danger && risk < 0 && !raid)
+      alert.toggleAttribute('disabled', !officeReady || (!danger && risk < 0 && !raid))
       if (minimap && f.tick - lastTick >= 5) {
         lastTick = f.tick
         drawMap(minimap, f, me, this.office?.marker)
@@ -504,19 +524,21 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   g.fillStyle = '#f7d69055'
   g.fillRect(0, 82, 352, 20)
   if (f.basin) miniDetails(g, f, X, Y, me)
+  const own = armyColor(f,me)
   for (const s of SIDES) {
-    g.fillStyle = s ? '#ff735d' : '#69bdff'
-    for (const u of f.armies[s]) {
-      if (u.hp && (!f.basin || s === me || visibility(f, me, u) === 2)) g.fillRect(Math.round(u.x * X) - 2, Math.round(u.y * Y) - 2, 4, 4)
-    }
+    armyPips(g,f,me,s,g.canvas.width,g.canvas.height,true)
     const c = CAMPS[s]
     if(!s && f.basin?.journey?.founded===false)continue
-    const state = f.basin && s !== me ? visibility(f, me, c) : 2
+    const state = f.basin && (s !== me || f.basin.journey?.realms) ? visibility(f, me, c) : 2
     if (!state) continue
-    if (state === 1) g.fillStyle = '#a28988'
+    g.fillStyle = state === 1 ? '#a28988' : f.partner && !s ? playerColor(0).base : armyColor(f,s)
     g.strokeStyle = state === 2 && f.exposed[s] ? '#ffe337' : '#101729'
     g.lineWidth = 3
     g.fillRect(c.x * X - 10, c.y * Y - 10, 20, 20)
+    if (!s && f.partner && !f.basin?.journey?.realms) {
+      g.fillStyle = playerColor(1).base
+      g.fillRect(c.x * X, c.y * Y - 10, 10, 20)
+    }
     g.strokeRect(c.x * X - 10, c.y * Y - 10, 20, 20)
   }
   if(f.basin) ferryMarks(g,f,X,Y,me)
@@ -524,7 +546,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   if (post) {
     const x = post.x * X,
       y = post.y * Y
-    g.strokeStyle = '#ffe785'
+    g.strokeStyle = f.partner ? own : '#ffe785'
     g.lineWidth = 3
     g.beginPath()
     g.arc(x, y, guardRadius(f.growth ? f.count[me] : f.size) * X, 0, Math.PI * 2)
@@ -532,16 +554,24 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.fillStyle = '#131e30'
     g.fillRect(x - 3, y - 32, 7, 33)
     g.fillRect(x, y - 32, 23, 17)
-    g.fillStyle = '#ffe36e'
+    g.fillStyle = f.partner ? own : '#ffe36e'
     g.fillRect(x - 1, y - 30, 3, 30)
     g.fillRect(x + 1, y - 30, 20, 13)
   }
   if(!me)reinforcementMarks(g,f,g.canvas.width,g.canvas.height)
+  const hero = f.heroes[me], death = hero.lastDeath
+  if (death) deathPin(g, death.x * X, death.y * Y, { x: hero.x * X, y: hero.y * Y })
+  const partner = chartPartner(f)
+  if (partner) otherPin(g,f,{x:partner.x * X,y:partner.y * Y},{x:hero.x * X,y:hero.y * Y},11)
   for (const s of [foe(me), me]) {
     const h = f.heroes[s]
     if (!h.hp || (f.basin && s !== me && visibility(f,me,h) !== 2)) continue
     const x = h.x * X,
       y = h.y * Y
+    if (s === me && f.partner) {
+      heroPin(g,x,y,own,9)
+      continue
+    }
     g.beginPath()
     g.moveTo(x, y - 12)
     g.lineTo(x + 10, y)
@@ -559,18 +589,6 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   if (seat) crownPin(g, { x: seat.x * X, y: seat.y * Y }, 1.25)
   if(selected && (!f.basin || visibility(f,me,selected))){
     const x=Math.round(selected.x*X),y=Math.round(selected.y*Y)
-    g.save()
-    g.translate(x,y)
-    for(let i=0;i<4;i++){
-      g.rotate(Math.PI/2)
-      for(const [w,c] of [[7,'#121b31'],[3,'#ffea89']] as const){
-        g.strokeStyle=c
-        g.lineWidth=w
-        g.beginPath()
-        g.moveTo(5,14);g.lineTo(14,14);g.lineTo(14,5)
-        g.stroke()
-      }
-    }
-    g.restore()
+    targetCorners(g,x,y,16,16,f.partner ? own : undefined)
   }
 }

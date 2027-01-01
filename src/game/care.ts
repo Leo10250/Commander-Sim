@@ -4,6 +4,7 @@ import { TYPES, machine, type BasinView, type Structure, type Building, type Kin
 import { online } from './map'
 import { CAMPS, dist2, foe, guardRadius } from './model'
 import { HOME_RADIUS } from './homeGuard'
+import { enemyKingdom } from './kingdomCombat'
 
 export const CARE = {
   delay: 8,
@@ -84,8 +85,8 @@ export function licensed(view: BasinView, p: Structure) {
 }
 function stationed(b: Basin, u: Infantry) {
   if (u.guard) return dist2(u, CAMPS[u.side]) <= HOME_RADIUS ** 2
-  const h = b.game.heroes[u.side],
-    team = b.teams[u.side]
+  const h = b.game.armyLeader(u.side,u),
+    team = b.realms?.teamFor(u) ?? b.teams[u.side]
   const order = u.group ? team.squads[u.group - 1] : undefined
   if (order) return order.mission === 'guard' && dist2(u, order) <= 95 ** 2
   if (team.pin && TYPES[u.kind].job === 'support') return dist2(u, team.pin) <= 110 ** 2
@@ -93,7 +94,7 @@ function stationed(b: Basin, u: Infantry) {
   return dist2(u, h.post ?? h) <= (guardRadius(b.formationSize(u.side)) + 1) ** 2
 }
 function ready(b: Basin, u: Infantry) {
-  const t = b.teams[u.side]
+  const t = b.realms?.teamFor(u) ?? b.teams[u.side]
   return (
     u.hp > 0 &&
     u.hp < TYPES[u.kind].hp &&
@@ -130,7 +131,7 @@ export class Recovery {
     const major = TYPES[u.kind].major,
       index = w.index
     const s = u.side,
-      team = this.b.teams[s],
+      team = this.b.realms?.teamFor(u) ?? this.b.teams[s],
       beds = w.post.beds
     if (beds) {
       if (major) beds.major = false
@@ -144,15 +145,23 @@ export class Recovery {
     this.active.delete(u)
     u.recovering = false
   }
+  private serves(u: Infantry, p: Structure) {
+    return u.side === p.owner && (u.side === 1 || !this.b.realms || this.b.realms.buildingOwner(p) === u.captain)
+  }
   private clear(p: Structure) {
     if (!licensed(this.b, p) || this.b.game.tick - (this.attacked.get(p) ?? -1000) < 180) return false
     const other = foe(p.owner),
       h = this.b.game.heroes[other]
     if (h.hp && dist2(h, p) < 170 ** 2) return false
+    const rival = enemyKingdom(this.b, p)
+    if (rival !== undefined) {
+      const enemy = this.b.game.captain(rival)
+      if (enemy.hp && dist2(enemy, p) < 170 ** 2) return false
+    }
     if (this.b.creatures.some((m) => m.hp && dist2(m, p) < 156 ** 2)) return false
     let danger = false
     this.b.game.army.nearby(p, 164, (u) => {
-      if (u.side === other && u.hp) danger = true
+      if (u.hp && (u.side === other || (rival !== undefined && u.captain === rival))) danger = true
     })
     return !danger
   }
@@ -160,9 +169,14 @@ export class Recovery {
     const other = foe(u.side),
       h = this.b.game.heroes[other]
     if (h.hp && dist2(u, h) < 103 ** 2) return false
+    const rival = enemyKingdom(this.b, u)
+    if (rival !== undefined) {
+      const enemy = this.b.game.captain(rival)
+      if (enemy.hp && dist2(u, enemy) < 103 ** 2) return false
+    }
     let threat = false
     this.b.game.army.nearby(u, 95, (v) => {
-      if (v.side === other && v.hp) threat = true
+      if (v.hp && (v.side === other || (rival !== undefined && v.captain === rival))) threat = true
     })
     return !threat && !this.b.creatures.some((m) => m.hp && dist2(m, u) < 95 ** 2)
   }
@@ -188,7 +202,7 @@ export class Recovery {
     for (const [u, w] of this.active) {
       const p = w.post
       if (
-        u.side !== p.owner ||
+        !this.serves(u, p) ||
         b.buildings[w.index] !== p ||
         !p.beds ||
         p.beds.closed ||
@@ -205,7 +219,8 @@ export class Recovery {
       const hp = u.hp
       u.hp = Math.min(role.hp, u.hp + role.hp * (role.major ? CARE.majorRate : CARE.rate) * 0.2)
       if (u.hp > role.hp - 1e-7) u.hp = role.hp
-      b.teams[u.side].aid.restored += u.hp - hp
+      const team = b.realms?.teamFor(u) ?? b.teams[u.side]
+      team.aid.restored += u.hp - hp
       if (u.hp >= role.hp) this.release(u)
     }
     for (const p of this.facilities) {
@@ -214,7 +229,7 @@ export class Recovery {
       const list: Infantry[] = []
       b.game.army.nearby(p, CARE.range, (u, d) => {
         if (
-          u.side !== p.owner ||
+          !this.serves(u, p) ||
           u.recovering ||
           !u.hp ||
           d > CARE.range ** 2 ||
@@ -231,7 +246,7 @@ export class Recovery {
         if (special ? beds.major : beds.regular >= CARE.ordinary) continue
         if (!this.patientSafe(u) || b.fight.blocked(p, u, u.side)) continue
         const index = b.buildings.indexOf(p)
-        const t = b.teams[u.side]
+        const t = b.realms?.teamFor(u) ?? b.teams[u.side]
         if (special) {
           beds.major = true
           t.aid.post = index
@@ -240,9 +255,8 @@ export class Recovery {
         this.active.set(u, { index, post: p })
       }
     }
-    for (const s of [0, 1] as const) {
-      const t = b.teams[s]
-      const u = b.units(s)[t.major]
+    for (const t of b.realms ? [...b.teams, b.realms.team(1)] : b.teams) {
+      const u = b.units(t === b.teams[1] ? 1 : 0)[t.major]
       t.aid.wait = u?.hp && u.hp < TYPES[u.kind].hp ? Math.ceil(careDelay(tick, u) / 60) : 0
     }
   }

@@ -1,3 +1,4 @@
+import { activeRank } from './talents'
 import { MOVES, RUN_SPEED, RUSH_WIDTH, dist2, type Fighter, type Strike, type Vec } from './model'
 import { TYPES, type Kind, type TeamView, type BashStyle } from './content'
 
@@ -30,8 +31,8 @@ export const roleRadius = (kind: Kind, arcane = false) => {
   }
 }
 export const isLob = (kind: Kind) => TYPES[kind].attack === 'shell' || TYPES[kind].attack === 'spell'
-export function controlledSpeed(h: Pick<Fighter, 'back' | 'kind'>) {
-  return RUN_SPEED * (h.back ? 0.84 * (h.kind ? TYPES[h.kind].speed : 1) : 1)
+export function controlledSpeed(h: Pick<Fighter, 'back' | 'kind' | 'growth' | 'talents'>) {
+  return RUN_SPEED * (h.back ? 0.84 * (h.kind ? TYPES[h.kind].speed : 1) : activeRank(h,'wind') >= 1 ? 1.18 : 1)
 }
 
 // Base figures are also used on the skill card. The caller checks that a
@@ -84,7 +85,7 @@ export function bodyAction(kind: Kind, team?: TeamView, powered = false, hp = TY
 }
 
 export function attackShape(
-  h: Pick<Fighter, 'back' | 'kind' | 'weapon'>,
+  h: Pick<Fighter, 'back' | 'kind' | 'weapon' | 'growth' | 'talents'>,
   move: Strike,
   style: BashStyle = 'standard',
 ) {
@@ -135,6 +136,7 @@ export function attackShape(
       spec.damage *= 0.84
       break
   }
+  if (activeRank(h,'blade') >= 3) spec.reach = Math.round(spec.reach * 1.2)
   return spec
 }
 

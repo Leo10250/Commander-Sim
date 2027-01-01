@@ -7,6 +7,8 @@ import { attackShape } from './weapons'
 type Actor=Vec & {dir:number;weapon?:Weapon}
 type Field<T extends Vec>={
   now:number
+  captain?:0|1
+  act?:(captain:0|1,hit:()=>void)=>void
   view:Pick<ForgottenView,'signs'|'towers'>
   targets:(from:Vec,radius:number)=>T[]
   hit:(v:T,origin:Vec,power:number)=>void
@@ -45,6 +47,7 @@ export class RelicPowers<T extends Vec>{
   constructor(private field:Field<T>){}
   private sign(kind:Omen['kind'],god:God,from:Vec,to:Vec,wind:number,live:number,radius:number){
     const q:Omen={...xy(from),kind,god,at:this.field.now,wind,live,to:xy(to),radius,ally:true}
+    if(this.field.captain!==undefined)q.captain=this.field.captain
     this.field.view.signs.push(q)
     return q
   }
@@ -79,7 +82,7 @@ export class RelicPowers<T extends Vec>{
   towers(h:Actor){
     for(const d of [-1,1]){
       const p=this.field.land(offset(h,h.dir+Math.PI/2*d,80))
-      this.field.view.towers.push({...p,until:this.field.now+720})
+      this.field.view.towers.push({...p,until:this.field.now+720,captain:this.field.captain})
       this.sign('rise','architect',p,p,0,30,51)
     }
   }
@@ -88,10 +91,15 @@ export class RelicPowers<T extends Vec>{
     view.towers=view.towers.filter(t=>t.until>now)
     if(now%42)return
     for(const p of view.towers){
-      const mark=this.nearest(p,296)
-      if(!mark)continue
-      this.sign('bolt','architect',p,mark,0,19,0)
-      this.field.hit(mark,p,84)
+      const shoot=()=>{
+        const mark=this.nearest(p,296)
+        if(!mark)return
+        const q=this.sign('bolt','architect',p,mark,0,19,0)
+        q.captain=p.captain
+        this.field.hit(mark,p,84)
+      }
+      if(this.field.act&&p.captain!==undefined)this.field.act(p.captain,shoot)
+      else shoot()
     }
   }
   meteors(h:Actor){

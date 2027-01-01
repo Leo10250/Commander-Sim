@@ -10,7 +10,7 @@ import { crossingPlan } from '../game/ferry'
 import { MID, clock, dist2, type Frame, type Side } from '../game/model'
 import {layout,segmentHP,edgeOf,intersects,solid} from '../game/rampart'
 import {rate,waveMax} from '../game/economy'
-import { baseLimit, campLevy } from '../game/muster'
+import { rosterLimit, GROWTH_SLOTS, campLevy } from '../game/muster'
 import { doctrine, census } from '../game/doctrine'
 import { careName, majorMode } from './aid'
 import { detail, say, t, zh } from '../i18n'
@@ -28,6 +28,7 @@ export function siteName(view: BasinView, i: number) {
   const town = view.frontier?.towns.find(p => p.site === i)
   if (town) return townName(town)
   const site = view.sites[i]
+  if (view.journey && site.name === 'wagon' && site.rescue) return say('Wagon camp', '马车营地')
   if (site.name !== 'outpost') return t(site.name)
   return site.x < MID.x ? say('West outpost','西岸哨所') : say('East outpost','东岸哨所')
 }
@@ -49,7 +50,7 @@ export const thresholdText = (f:Frame, s:Side, i:number) => {
   const v = f.basin!, flag = v.sites[i], n = v.teams[s].ground, h=f.heroes[s]
   const here = flag.inside?.[s] ?? 0
   return n ? join(say('Ground here ','地面兵已到 ')+here,say('Need ','至少 ')+captureNeeded(n)) :
-    join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<SITE_RADIUS**2 && !v.buildings.some(w=>{
+    join(t('commander'), (h.hp && h.slot===-1 && dist2(flag,h)<=SITE_RADIUS**2 && !v.buildings.some(w=>{
       const e=edgeOf(w)
       return e && solid(w) && !(e.gate&&w.owner===s) && intersects(e,h,flag,13)
     }) ? '1' : '0') + '/1')
@@ -82,7 +83,7 @@ function rangeShare(f:Frame,s:Side,reverse=false){
   return say('Support target','远程支援目标')+' '+change(forecast(reverse),forecast(!reverse))
 }
 export function effect(f:Frame,s:Side,k:Building, short=false) {
-  const v=f.basin!, team=v.teams[s], base=f.growth ? baseLimit(team.era) : f.size
+  const v=f.basin!, team=v.teams[s], base=f.growth ? rosterLimit(team.era, team.muster) : f.size
   const active=has(v,s,k), twice=active && !['gate','tower','wall','fort','castle','bastion','barracks'].includes(k)
   const done=say('Already active','效果已生效')
   switch(k) {
@@ -90,7 +91,7 @@ export function effect(f:Frame,s:Side,k:Building, short=false) {
       return say('Nearby soldiers hit harder and take less damage','附近士兵攻防提升')
     case 'training':
       return join(rateChange(f.size,team.supply.active,team.supply.active+1,short),
-        !twice && say('Army cap ','兵力上限 ')+change(team.cap,base+extraSlots(base)))
+        !twice && !(!s && v.journey?.realms) && say('Army cap ','兵力上限 ')+change(team.cap,Math.min(GROWTH_SLOTS,base+extraSlots(base))))
     case 'range':
       return twice ? done : join(rangeShare(f,s), !short && (team.era<2?say('Train gradually from II','时代 II 起逐步训练'):say('Shifts melee training to ranged','逐步把近战训练名额转为远程')))
     case 'smith':

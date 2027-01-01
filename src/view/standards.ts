@@ -1,6 +1,8 @@
 import type { Destination } from '../game/content'
 import { waypoint } from '../game/map'
-import { clamp, type Frame, type Vec } from '../game/model'
+import { clamp, type Frame, type Side, type Vec } from '../game/model'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
+import { playerPennant } from './townFlags'
 import { say } from './insight'
 
 type Brush = CanvasRenderingContext2D
@@ -11,6 +13,23 @@ export const company = (i: number) => [
   say('Column','主力'), say('Osprey','鱼鹰'), say('Fox','赤狐'), say('Viper','蝰蛇'),
 ][i]
 
+// A shared kingdom has one set of squad numbers. Separate kingdoms
+// each have their own set, so the same number may belong to both players.
+export function squadSeat(f:Frame,id:number):Side|undefined {
+  if(!f.partner)return
+  const j=f.basin?.journey
+  if(id>0&&!j?.realms&&j?.partnerCompany?.some(i=>f.armies[0][i]?.group===id))return partnerSeat(f)
+  return localSeat(f)
+}
+
+export function otherCommandHint(f:Frame,flags=false) {
+  const yellow=partnerSeat(f)===1
+  if(flags)return yellow?
+    say('2P flies yellow flags · Press F in an unclaimed town to raise yours','2P 挂黄旗 · 在无主城镇按 F 升旗'):
+    say('1P flies blue flags · Press F in an unclaimed town to raise yours','1P 挂蓝旗 · 在无主城镇按 F 升旗')
+  return yellow?say('2P commands the yellow troops','黄色部队由 2P 指挥'):say('1P commands the blue troops','蓝色部队由 1P 指挥')
+}
+
 // The colored tabs in the roster use the same cut and device as the
 // standard flying at the destination.
 const devices = [
@@ -19,7 +38,15 @@ const devices = [
   'M4 3h2v2h6V3h2v5h-2v2h-2v2H8v-2H6V8H4zm2 4v1h2V7zm4 0v1h2V7z',
   'M4 3h9v2H7v2h6v5H4v-2h6V9H4z',
 ]
-export function pennant(id: number) {
+export function pennant(id: number, seat?: Side) {
+  if(seat!==undefined){
+    const c=playerColor(seat)
+    return `<svg class="banner-art" viewBox="0 0 18 22" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="${c.base}" stroke="${c.edge}" stroke-width="2" d="${seat?'M1 1h16v20l-8-3-8 3z':'M1 1h16v17l-8 3-8-3z'}"/>
+      <path fill="${seat?c.edge:'#fffdf2'}" fill-rule="evenodd" d="${devices[id]}"/>
+      <path fill="${c.edge}" d="M4 13h10v5H4z"/>
+      <path fill="#fffdf2" d="${seat?'M5 14h3v3H5zM10 14h3v3h-3z':'M7 14h4v3H7z'}"/></svg>`
+  }
   return `<svg class="banner-art" viewBox="0 0 18 22" shape-rendering="crispEdges" aria-hidden="true">
     <path fill="#07152b" d="M0 0h18v19l-9 3-9-3z"/>
     <path fill="${inks[id]}" d="M1 1h16v16l-8 4-8-4z"/>
@@ -27,7 +54,7 @@ export function pennant(id: number) {
     <path fill="#fffbdd" fill-rule="evenodd" d="${devices[id]}"/></svg>`
 }
 
-export function standard(g: Brush, p: Vec, id: number, time: number, planted: boolean) {
+export function standard(g: Brush, p: Vec, id: number, time: number, planted: boolean, seat?: Side) {
   g.save()
   g.translate(Math.round(p.x), Math.round(p.y))
   if (!planted) g.globalAlpha = .82
@@ -41,6 +68,16 @@ export function standard(g: Brush, p: Vec, id: number, time: number, planted: bo
   g.fillStyle = '#fff2a1'
   g.fillRect(-1,-58,2,8)
   g.fillRect(-4,-53,8,2)
+  if(seat!==undefined){
+    playerPennant(g,2,-48,seat,38,23,time/1000)
+    // Leave the stripes clear at the hoist and keep the squad's emblem.
+    g.translate(22,-47)
+    g.scale(.72,1.3)
+    g.fillStyle=seat?playerColor(seat).edge:'#fffdf2'
+    g.fill(new Path2D(devices[id]),'evenodd')
+    g.restore()
+    return
+  }
   for (let i=0; i<17; i++) {
     const y = -48 + Math.round(sway * Math.sin(i / 4))
     const h = i < 12 ? 23 : 23 - 4 * (i - 11)
@@ -130,22 +167,50 @@ export function trail(g: Brush, f: Frame, from: Vec, to: Destination, screen: Pr
   g.restore()
 }
 
-export function label(g: Brush, p: Vec, text: string, color: string, distance?: number) {
+type TownBadge = Side | 'shared'
+function badge(g: Brush, x: number, seat: TownBadge) {
+  const shared = seat === 'shared'
+  const dye = playerColor(shared ? 0 : seat)
+  g.save()
+  g.translate(x, 0)
+  for (let i = 0; i < 2; i++) {
+    g.fillStyle = shared && i ? playerColor(1).base : dye.base
+    const left = i ? 0 : -11
+    g.fillRect(left, -9, 11, 15)
+    for (let j = 1; j <= 4; j++) g.fillRect(i ? 0 : left + j * 2, 5 + j, 11 - j * 2, 1)
+  }
+  if (!shared) {
+    g.fillStyle = seat ? dye.edge : '#ffffff'
+    g.font = '900 12px Barlow, sans-serif'
+    g.fillText(seat ? '2P' : '1P', 0, -1)
+  }
+  g.restore()
+}
+
+export function label(g: Brush, p: Vec, text: string, color: string, distance?: number, seat?: TownBadge) {
   g.save()
   g.font = '800 15px Barlow, "Microsoft YaHei", sans-serif'
   // Reserve tabular digits so the destination doesn't shuffle as the distance counts down.
   const digits = distance?.toString() ?? ''
   const advance = digits ? Math.ceil(g.measureText('0').width) : 0
   const title = digits ? text+' · ' : text
-  const w = Math.ceil((g.measureText(title).width+Math.max(3,digits.length)*advance)/2) + 10
+  const extra = seat === undefined ? 0 : 28
+  const w = Math.ceil((extra+g.measureText(title).width+Math.max(3,digits.length)*advance)/2) + 10
   g.translate(Math.round(clamp(p.x, w+6, innerWidth-w-6)), Math.round(p.y))
   g.fillStyle = '#07142bf2'
   g.fillRect(-w,-14,w*2,28)
-  g.fillStyle = color
+  g.fillStyle = seat === undefined ? color : playerColor(seat === 'shared' ? 0 : seat).base
   g.fillRect(-w,-14,w*2,2)
-  g.textAlign = digits ? 'left' : 'center'
+  if (seat === 'shared') {
+    g.fillStyle = playerColor(1).base
+    g.fillRect(0,-14,w,2)
+  }
+  g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText(title,digits ? 10-w : 0,0)
+  if (seat !== undefined) badge(g, 18-w, seat)
+  g.textAlign = digits ? 'left' : 'center'
+  g.fillStyle = color
+  g.fillText(title,digits ? 10-w+extra : extra/2,0)
   g.textAlign = 'center'
   for(let i=0;i<digits.length;i++)g.fillText(digits[i],w-10-(digits.length-i-.5)*advance,0)
   g.restore()

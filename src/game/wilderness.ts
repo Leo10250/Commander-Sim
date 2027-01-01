@@ -1,11 +1,13 @@
+import { siegeSeconds, wardensHere } from './townDefense'
 import { atlas, BANK, CROSSINGS, PIERS, stream } from './atlas'
 import { defendAerie, imprint } from './aerie'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { watchfires } from './beacons'
-import { TYPES, type Creature, type Mob, type Owner, type Zone } from './content'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, facing, foe, homeSign, type Fighter, type Side, type Vec } from './model'
+import { TYPES, type BasinView, type Creature, type Mob, type Owner, type Zone } from './content'
+import { CAMPS, FIELD, MID, SIDES, clamp, dist2, facing, homeSign, type Fighter, type Side, type Vec } from './model'
 import { healHero } from './vitals'
+import { enemyHeroes, enemyTroops } from './kingdomCombat'
 
 export const CLAIM_RADIUS = 118
 export const WILD_AGGRO = 390
@@ -112,14 +114,19 @@ export function wildPlaces(): readonly WildPlace[] {
 }
 
 // Permanent claims already travel with each snapshot, including reconnects.
-export function starfallCount(state: readonly WildState[] | undefined, s: Side, sites?: readonly WildPlace[]) {
+export function starfallCount(state: readonly WildState[] | undefined, s: Side, sites?: readonly WildPlace[], owns?: (i:number)=>boolean) {
   if (!state) return 0
   sites ??= wildPlaces()
   let count = 0
   for (let i = 0; i < state.length; i++) {
-    if (state[i].owner === s && sites[i]?.kind === 'caldera') count = count ? 5 : 3
+    if (state[i].owner === s && sites[i]?.kind === 'caldera' && (!owns || owns(i))) count = count ? 5 : 3
   }
   return count
+}
+
+export function localStarfall(v:BasinView|undefined, s:Side) {
+  const other = !s && v?.journey?.realms?.otherWild
+  return starfallCount(v?.wilderness, s, undefined, other ? i=>!other.includes(i) : undefined)
 }
 
 type Target = Fighter | Infantry
@@ -142,6 +149,8 @@ export class Wilderness {
   private readonly places = wildPlaces()
   private readonly awake = new Set<number>()
   private readonly nextRecruit: number[] = []
+  private readonly claimants: (Side | undefined)[] = []
+  claimant(i:number) { return this.claimants[i] }
   readonly state: WildState[] = this.places.map(p => ({
     guards: guards[p.kind], owner: -1, claim: -1, progress: 0, at: 0, trained: 0,
   }))
@@ -191,7 +200,7 @@ export class Wilderness {
         const d = dist2(m, unit) * (flank ? .13 : 1)
         if (d < nearest) { nearest = d; guard.target = unit }
       }
-      for (const h of b.game.heroes) if (dist2(p, h) <= reach ** 2) consider(h)
+      for (const h of b.game.fighters) if (dist2(p, h) <= reach ** 2) consider(h)
       b.game.army.nearby(p, reach, consider)
     }
     const target = guard.target
@@ -270,10 +279,11 @@ export class Wilderness {
   }
 
   starfall(b: Basin, h: Fighter) {
-    const limit = starfallCount(this.state, h.side, this.places)
+    const seat = !h.side && b.realms ? b.game.ownerOf(h) : undefined
+    const limit = starfallCount(this.state, h.side, this.places,
+      seat===undefined ? undefined : i=>b.realms!.wildOwner(i)===seat)
     if (!limit) return
-    const enemy = foe(h.side)
-    const targets = [b.game.heroes[enemy], ...b.creatures, ...b.units(enemy)]
+    const targets = [...enemyHeroes(b,h), ...b.creatures, ...enemyTroops(b,h)]
       .filter(u => u.hp > 0 && dist2(h, u) <= STARFALL_REACH ** 2)
       .sort((a, c) => dist2(h, a) - dist2(h, c))
     // Commit to the ground under separate groups. Moving out of the
@@ -323,15 +333,20 @@ export class Wilderness {
 
   // Each place has one founding company. Ownership can change repeatedly,
   // but only a real departure spends a recruit or starts the next interval.
-  depart(b: Basin, i: number) {
+  depart(b: Basin, i: number): Infantry | undefined {
     const p = this.places[i], state = this.state[i], tick = b.game.tick
     if (p.kind === 'cache' || p.kind === 'spring' || !b.game.soloGrowth || state.owner !== 0 ||
         state.trained >= wildRecruits(p.kind) || tick < state.at + 6 || tick < (this.nextRecruit[i] ?? 0)) return
+    if (b.realms && (p.kind === 'camp' || p.kind === 'stockade')) return
+    const captain = b.realms?.wildOwner(i)
+    if (captain!==undefined && captain!==b.game.seatId)
+      return b.game.asCaptain(captain, () => this.depart(b,i))
     // The first rider joins on the road. Keep the remaining company at
     // home until the crown can call for it, without a coronation backlog.
     const j = b.journey
     if (j?.opening && state.trained && (!j.founded || tick < j.foundedAt + (12 + i % 13) * 60)) return
-    const recruit = b.muster!.wildRecruit(p, wildReward[p.kind], state.trained)
+    const recruit = b.realms ? b.realms.recruit(p,wildReward[p.kind]) :
+      b.muster!.wildRecruit(p, wildReward[p.kind], state.trained)
     if (recruit) {
       if (b.journey && recruit.kind==='fireDrake') imprint(recruit,state.trained)
       b.journey?.war.enlist(recruit,i,state.trained)
@@ -341,10 +356,13 @@ export class Wilderness {
     return recruit
   }
 
-  private heal(b: Basin, p: WildPlace, s: Side) {
-    const h = b.game.heroes[s]
-    if (h.hp && !h.back && dist2(h, p) < SPRING_RADIUS ** 2) healHero(h, 28)
+  private heal(b: Basin, i: number, s: Side) {
+    const p = this.places[i], seat = !s ? b.realms?.wildOwner(i) : undefined
+    for (const h of b.game.fighters)
+      if (h.side === s && h.hp && !h.back && (seat===undefined || b.game.ownerOf(h)===seat) &&
+          dist2(h, p) < SPRING_RADIUS ** 2) healHero(h, 28)
     b.game.army.nearby(p, SPRING_RADIUS, u => {
+      if (seat!==undefined && u.captain!==seat) return
       u.hp = Math.min(TYPES[u.kind].hp, u.hp + 8)
     }, s)
   }
@@ -358,7 +376,7 @@ export class Wilderness {
       // behind can still be collected once, without a second payout.
       const leftovers = p.kind === 'cache' && state.owner === 1 && b.journey?.treasures.cache(i).length
       if (!settlement && state.owner !== -1 && !leftovers) {
-        if (p.kind === 'spring' && b.game.tick % 30 === 0) this.heal(b, p, state.owner)
+        if (p.kind === 'spring' && b.game.tick % 30 === 0) this.heal(b, i, state.owner)
         this.depart(b, i)
         continue
       }
@@ -370,15 +388,19 @@ export class Wilderness {
       const radius = state.guards ? 645 : CLAIM_RADIUS
       let mask = 0
       let finder: Infantry | Fighter | undefined
-      for (const h of b.game.heroes) {
+      let present = 0
+      const identify = p.kind === 'cache' || (!!b.realms && !state.guards)
+      for (const h of b.game.fighters) {
         if (!h.hp || dist2(h, p) > radius ** 2 || (!state.guards && h.kind && TYPES[h.kind].air)) continue
         mask |= 1 << h.side
-        if (p.kind === 'cache') finder = h
+        if (identify && (!finder || dist2(h,p)<dist2(finder,p))) finder = h
+        if (b.realms && !h.side) present |= 1 << b.game.ownerOf(h)
       }
       b.game.army.nearby(p, radius, (u,d) => {
         if (!state.guards && TYPES[u.kind].air) return
         mask |= 1 << u.side
-        if (p.kind === 'cache' && (!finder || ('formation' in finder && d < dist2(finder,p)))) finder = u
+        if (identify && (!finder || ('formation' in finder && d < dist2(finder,p)))) finder = u
+        if (b.realms && !u.side) present |= 1 << (u.captain ?? 0)
       })
       if (state.guards) {
         if (mask) this.awaken(b, i, spawn)
@@ -386,31 +408,53 @@ export class Wilderness {
       }
       // Once the original defenders are gone, the settlement can change
       // hands again. Both armies in the square interrupt a takeover.
+      let captureTime=4
       if (settlement && b.journey) {
-        if (!b.journey.founded) mask &= ~1
+        if (b.realms ? state.owner === -1 : !b.journey.founded) mask &= ~1
         const town=b.frontier?.towns.find(t=>t.wild===i)
+        if(town&&state.owner===0&&mask===2){
+          if(wardensHere(b,town,CLAIM_RADIUS))mask=0
+          else captureTime=siegeSeconds(b,town,4)
+        }
         if (town && (b.frontier?.horde?.guarded(town.id)||b.journey?.guilds.guarded(town))) mask=0
       }
       if(b.journey?.unliving?.occupied(p))mask=0
       const side = mask === 1 && state.owner !== 0 ? 0 : mask === 2 && state.owner !== 1 ? 1 : -1
-      if (state.claim !== side) {
+      // A second company walking through can't steal an active claim. If the
+      // first leaves, the new claimant must hold the site for the full time.
+      const first = this.claimants[i]
+      const captain = b.realms && side===0 && finder
+        ? first!==undefined && (present & (1 << first)) ? first : b.journey!.treasures.finderSeat(finder)
+        : undefined
+      if (state.claim !== side || first!==captain) {
+        this.claimants[i] = captain
         state.claim = side
         state.progress = state.owner !== -1 && side === -1 ? 1 : 0
       }
       if (side === -1) continue
       // Run through a chest or send a company to bring the blades home.
       if (p.kind === 'cache' && b.game.soloGrowth && side === 0) state.progress = 1
-      else state.progress += p.kind === 'cache' ? .1 : state.owner !== -1 ? .025 : .05
+      else state.progress += p.kind === 'cache' ? .1 : state.owner !== -1 ? .1/captureTime : .05
       if (state.progress < 1 - 1e-6) continue
       state.owner = side
       state.progress = 1
       state.at = b.game.tick
       state.claim = -1
-      if (settlement) {
-        b.teams[side].captures++
-        b.award(side, 'capture', b.sites.length + i)
-      } else if (leftovers && finder) b.journey!.treasures.open(p, finder)
-      else state.trained = this.reward(b, p, side, finder)
+      this.claimants[i] = undefined
+      const collect = () => {
+        if (settlement) {
+          if (captain!==undefined) b.realms!.occupiedWild(i,captain)
+          b.teams[side].captures++
+          b.award(side, 'capture', b.sites.length + i)
+        } else {
+          if (captain!==undefined) b.realms!.markWild(i,captain)
+          if (leftovers && finder) b.journey!.treasures.open(p, finder)
+          else state.trained = this.reward(b, p, side, finder)
+        }
+      }
+      if (finder && b.game.partner && side===0)
+        b.game.asCaptain(captain ?? b.journey!.treasures.finderSeat(finder), collect)
+      else collect()
     }
   }
 }

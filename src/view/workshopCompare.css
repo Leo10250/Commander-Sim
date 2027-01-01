@@ -1,0 +1,103 @@
+/* The roster scrolls independently on short screens. The selected pair and
+   confirmation stay in the normal flow and never cover the last choice. */
+#field-orders #road-modal .town-desk .workshop-page:has(.training-grid) {
+  container:workshop / inline-size;min-height:0;gap:.6em
+}
+#field-orders #road-modal .town-desk .workshop-page .training-grid {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.44em;
+  flex:0 1 auto;min-height:3.35em;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#61768d transparent
+}
+#field-orders #road-modal .town-desk .training-grid [data-plan] {
+  display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;align-items:center;
+  min-width:0;min-height:44px;gap:.55em;padding:.28em .55em;font-size:1em
+}
+#field-orders #road-modal .town-desk .training-grid [data-plan] img {
+  width:100%;height:clamp(36px,6.8dvh,54px);object-fit:contain
+}
+#field-orders #road-modal .training-grid [data-plan] span {white-space:normal;overflow-wrap:anywhere}
+#field-orders #road-modal .training-grid [data-plan="0"]:not([aria-pressed=true]) {color:#ffdc93}
+#field-orders #road-modal .workshop-page .town-preview {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.52em;
+  padding:.72em .85em;min-width:0;white-space:normal;overflow-wrap:anywhere
+}
+#field-orders #road-modal .workshop-page .training-compare {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));color:#f2f6fc
+}
+#field-orders #road-modal .training-compare .training-unit {
+  min-width:0;display:grid;grid-template-rows:auto 1fr auto;gap:.24em;padding-right:.8em
+}
+#field-orders #road-modal .training-compare .training-unit:only-child {
+  grid-column:1/-1;padding:0
+}
+#field-orders #road-modal .training-compare .training-unit+.training-unit {
+  border-left:1px solid #ffffff28;padding:0 0 0 .8em
+}
+#field-orders #road-modal .training-compare .training-unit strong {
+  display:flex;gap:.45em;align-items:center;font-size:1.04em;line-height:1.24;font-weight:650
+}
+#field-orders #road-modal .training-compare .training-unit strong span {
+  display:grid;min-width:0;gap:.12em
+}
+#field-orders #road-modal .training-compare .training-unit i {
+  font-size:.82em;font-weight:550;font-style:normal;color:#ffdc93
+}
+#field-orders #road-modal .training-compare .training-unit+.training-unit i {color:var(--accent)}
+#field-orders #road-modal .training-compare .training-unit img {
+  flex:none;object-fit:contain;width:3em;height:2.85em
+}
+#field-orders #road-modal .training-compare .training-unit :is(small,em),
+#field-orders #road-modal .workshop-page .training-note {
+  display:block;font-size:.93em;line-height:1.36;font-weight:500;font-style:normal;color:#cbd9eb
+}
+#field-orders #road-modal .training-compare .training-unit em {color:var(--accent)}
+#field-orders #road-modal .training-compare .training-unit em[data-short=true] {color:#ffc080}
+#field-orders #road-modal .workshop-page .training-note {
+  padding-top:.4em;border-top:1px solid #ffffff1c;color:#eef4ff
+}
+@container workshop (max-width:630px) {
+  #field-orders #road-modal .town-desk .training-grid [data-plan] {
+    grid-template-columns:2.7em minmax(0,1fr);gap:.35em;padding:.24em .35em
+  }
+  #field-orders #road-modal .town-desk .training-grid kbd {display:none}
+}
+@container workshop (max-width:470px) {
+  #field-orders #road-modal .town-desk .workshop-page .training-grid {gap:.3em}
+  #field-orders #road-modal .town-desk .training-grid [data-plan] {
+    grid-template-columns:minmax(0,1fr);gap:.16em;font-size:.92em;padding:.28em .16em
+  }
+  #field-orders #road-modal .town-desk .training-grid [data-plan] span {text-align:center}
+  #field-orders #road-modal .town-desk .training-grid [data-plan] img {height:clamp(25px,4.6dvh,39px)}
+  #field-orders #road-modal .workshop-page .town-preview {padding:.5em .55em;gap:.4em}
+  #field-orders #road-modal .training-compare .training-unit {padding-right:.48em}
+  #field-orders #road-modal .training-compare .training-unit+.training-unit {padding-left:.48em}
+  #field-orders #road-modal .training-compare .training-unit strong {font-size:.96em}
+  #field-orders #road-modal .training-compare .training-unit img {width:2.4em;height:2.2em}
+}
+@media(max-width:760px) {
+  #field-orders #road-modal .town-desk .workshop-page .town-heading {display:none}
+  #field-orders #road-modal .town-desk:has(.workshop-page) footer .town-links {min-width:0;flex:1 0 100%}
+  #field-orders #road-modal .town-desk:has(.workshop-page) footer [data-desk=confirm] {padding-block:.42em}
+}
+/* On a phone held sideways, put the details beside the roster. */
+@media(min-width:600px) and (max-height:520px) {
+  #field-orders #road-modal .town-desk .workshop-page:has(.training-grid) {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:.4em
+  }
+  #field-orders #road-modal .workshop-page .town-heading {display:none}
+  #field-orders #road-modal .workshop-page nav {grid-column:1/-1}
+  #field-orders #road-modal .workshop-page .town-preview {
+    padding:.45em .5em;gap:.35em;overflow:auto;min-height:0
+  }
+  #field-orders #road-modal .town-desk .training-grid [data-plan] {
+    grid-template-columns:minmax(0,1fr);font-size:.88em;padding:.15em;gap:.12em
+  }
+  #field-orders #road-modal .town-desk .training-grid [data-plan] span {text-align:center}
+  #field-orders #road-modal .town-desk .training-grid [data-plan] img {height:24px}
+  #field-orders #road-modal .town-desk .training-grid kbd {display:none}
+  #field-orders #road-modal .training-compare .training-unit {padding-right:.42em}
+  #field-orders #road-modal .training-compare .training-unit+.training-unit {padding-left:.42em}
+  #field-orders #road-modal .training-compare .training-unit img {width:2em;height:2em}
+  #field-orders #road-modal .training-compare .training-unit strong {font-size:.93em}
+  #field-orders #road-modal .town-desk:has(.workshop-page) footer .town-links {flex:1 1 auto}
+}

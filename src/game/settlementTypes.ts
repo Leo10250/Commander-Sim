@@ -1,3 +1,4 @@
+import type { Good } from './wealth'
 import type { Owner } from './content'
 import type { FrontierTown } from './frontier'
 import type { StewardView } from './stewards'
@@ -15,7 +16,7 @@ export type Resident={
   name:string; craft:Calling; from?:number
   highland?:{arrived:number;seconds:number;made:number}
 }
-export type Motive='defenses'|'refugees'|'settlers'|'trade'|'arms'|'peace'|'wounded'|'captain'|'service'
+export type Motive='defenses'|'refugees'|'settlers'|'trade'|'arms'|'peace'|'wounded'|'captain'|'service'|'supplies'
 export type Reason={why:Motive; count:number; from?:number; helped?:true}
 export type Succession={
   mentor:string; heir:Resident; reason:Reason; start:number; seconds:number; total:number
@@ -28,16 +29,32 @@ export type LocalWork=Vec & {
 }
 export type LocalMoment={
   event:'settled'|'defended'|'trade'|'hosted'|'changed'|'started'|'opened'|'served'|'grew'|'taught'
-    |'lesson'|'inherited'|'legacy'|'mountainSmith'|'passHeld'|'passBreach'|'passShelter'|'highlander'|'firstBatch'
-  at:number; count?:number; from?:number; owner?:Owner; kind?:Calling; name?:string
+    |'lesson'|'inherited'|'legacy'|'mountainSmith'|'passHeld'|'passBreach'|'passShelter'|'highlander'|'firstBatch'|'supplied'
+  at:number; count?:number; good?:Good; from?:number; owner?:Owner; kind?:Calling; name?:string
   mentor?:string; craft?:Calling; gift?:StewardView['gift']; reason?:Reason
 }
 export type SettlementLife={
   residents:Resident[]; history:LocalMoment[]; projects:LocalWork[]
-  active?:Calling; pause?:'danger'|'occupied'|'people'|'lodge'
+  backing?:Calling; active?:Calling; pause?:'danger'|'occupied'|'people'|'lodge'
   trade:number; defenses:number; refugees:number; peaceful:number; settlers:number
   visited?:number; returned?:number; trial?:true
   successionTrial?:true
+}
+// An active project keeps its crew. A resident may otherwise sponsor
+// their own proposal for the next free plot. This is also the UI quote.
+export type ProjectHelp={kind:Calling;seconds:number}
+export function projectHelp(t:FrontierTown,craft?:Calling):ProjectHelp|undefined{
+  const l=t.life
+  if(!l)return
+  const active=l.projects.find(p=>p.done===undefined)
+  if(active){
+    if(l.pause)return
+    const seconds=Math.min(45,active.total-active.seconds-1)
+    if(seconds>0)return {kind:active.kind,seconds}
+    return
+  }
+  if(craft&&!l.backing&&l.projects.length<2&&!l.projects.some(p=>p.kind===craft)&&
+    l.residents.some(r=>r.craft===craft))return {kind:craft,seconds:0}
 }
 export type SettlementReport={
   kind:'settlement'; town:number; event:'started'|'opened'|'return'|'served'|'lesson'|'inherited'|'legacy'|'home'
