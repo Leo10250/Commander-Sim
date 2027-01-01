@@ -53,6 +53,8 @@ test('Touch journal downloads a readable log offline and releases the file URL',
     expect(log).toMatchObject({format:'commander-sim-journal-v1',mode:'solo',seat:1,
       worldSeed:expect.any(Number),hero:{hp:expect.any(Number)},company:{troops:expect.any(Number)}})
     expect(log.multiplayer).toBeUndefined()
+    expect(log.diagnostics).toMatchObject({version:1,scope:'solo',startTick:0,
+      current:{world:{army:expect.any(Number)},players:[{seat:1}]}})
     expect(Array.isArray(log.journal)).toBe(true)
     const release=await page.locator('meta[name=commander-release]').evaluateAll(nodes=>nodes[0]?.getAttribute('content'))
     if(release) expect(log.version+'/'+log.build).toBe(release)
@@ -96,12 +98,42 @@ test('Guest log preserves player two and the rival caster without the invite or 
     await shot(guest,'journal-guest')
     const log=await download(guest)
     expect(log).toMatchObject({seat:2,worldSeed:351,mode:'rival',company:{troops:2},multiplayer:{pingMs:expect.any(Number)}})
+    expect(log.diagnostics).toMatchObject({scope:'guest',current:{players:[{seat:2,troops:2}]}})
+    expect(log.diagnostics.current.world).toBeUndefined()
     expect(log.journal).toContainEqual(expect.objectContaining({kind:'ally'}))
     expect(log.nearby).toContainEqual(expect.objectContaining({source:'zone',kind:'spell',faction:'rival',seat:1}))
     expect(JSON.stringify(log)).not.toContain(code)
     await guest.keyboard.press('p')
     await expect(guest.locator('#paths')).toBeHidden()
+    await host.keyboard.press('p')
+    const own=await download(host)
+    expect(own.diagnostics).toMatchObject({scope:'host',current:{players:[{seat:1}]}})
+    expect(own.diagnostics.current.players).toHaveLength(1)
+    expect(own.diagnostics.counts.ally).toBeUndefined()
   } finally {
+    await guest.close()
+    await host.close()
+  }
+})
+
+test('A shared host can export both captains while the guest keeps playing',async({browser,baseURL})=>{
+  test.skip(!baseURL?.startsWith('http://127.0.0.1:'),'Local signaling only')
+  const host=await newPlayer(browser),guest=await newPlayer(browser,true)
+  try{
+    await act(host,'expedition').click()
+    const code=await host.locator('#room-code').innerText()
+    await act(guest,'join').click()
+    await guest.locator('#code').fill(code)
+    await guest.locator('#codeform button').click()
+    await act(guest,'ready').click()
+    await act(host,'start').click()
+    await expect(guest.locator('#road-goal')).toBeVisible()
+    await host.keyboard.press('p')
+    const log=await download(host)
+    expect(log.diagnostics).toMatchObject({scope:'shared',startTick:0,current:{players:[{seat:1},{seat:2}]}})
+    expect(log.diagnostics.samples[0].tick).toBe(0)
+    await expect(guest.locator('#paths')).toBeHidden()
+  }finally{
     await guest.close()
     await host.close()
   }

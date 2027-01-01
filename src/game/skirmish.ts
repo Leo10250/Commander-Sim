@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnosticHooks'
 import { serviceDefense } from './merit'
 import { shellFalloff } from './troopCombat'
 import { callTarget, type FocusCall } from './breach'
@@ -1041,6 +1042,8 @@ export class Skirmish {
         : undefined
     const bonus = rally && opening ? rallyTarget(b, h, rally, direct, follow) : undefined
     let opened = false
+    let firstDistance:number|undefined
+    let contacted=0
     for (const victim of direct) {
       if (shot && stop && depth(point(victim)) >= depth(stop)) break
       if (!('kind' in victim) || victim.kind !== 'zombie') validHits++
@@ -1049,6 +1052,10 @@ export class Skirmish {
       const at = point(victim)
       const contactX = at.x,
         contactY = at.y
+      if(!s){
+        firstDistance??=Math.sqrt(dist2(h,at))
+        contacted++
+      }
       if (from) {
         const x = contactX,
           y = contactY
@@ -1150,6 +1157,7 @@ export class Skirmish {
         amount += before - g.camps[other]
       }
     }
+    if(!s)diagnostics.get(g)?.strike(h,move,spec.reach,firstDistance,contacted,amount,direct[0])
     if (from) {
       const variant = shove
         ? 'shove'

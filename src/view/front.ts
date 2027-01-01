@@ -50,6 +50,7 @@ export class Front {
   private colors?:number
   private reports=new InitiativeFront()
   private scene?:ReturnType<InitiativeFront['update']>
+  get liveReport(){return !!this.scene&&!this.panel.hidden}
   private panel=document.createElement('div')
   private action=document.createElement('small')
   private sighting=document.createElement('small')

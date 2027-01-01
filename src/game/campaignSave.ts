@@ -1,3 +1,5 @@
+import { CampaignDiagnostics } from './campaignDiagnostics'
+import type { History } from './journalHistory'
 import { migrateIronConvoys, soloLayout } from './campaignV1'
 import { migrateTraining, trainingLayout } from './campaignTraining'
 import { Battle } from './battle'
@@ -20,7 +22,7 @@ const originalVersion=3,borderlandsVersion=4
 export type SaveScope='solo'|'expedition'
 export type ClientMemory={intel:object;feed:object;journal?:ReturnType<import('../view/paths').Paths['bookmark']>}
 type Root={battle:Battle;globals:ReturnType<typeof campaignGlobals>;client?:ClientMemory}
-type File={version:number;scenario:Scenario;round:number;trial?:TownStart;tick:number;graph:Graph;expandedTowns?:true;expedition?:true}
+type File={version:number;scenario:Scenario;round:number;trial?:TownStart;tick:number;graph:Graph;expandedTowns?:true;expedition?:true;diagnostics?:History}
 
 // Only damaged bytes warrant rolling back a kingdom automatically. A valid
 // file from another build, or a bug during migration, must stay in its slot.
@@ -48,6 +50,7 @@ function expeditionMatches(g:Battle,s:Scenario){
 // Make the identity table before applying any checkpoint, even when
 // loading a late kingdom. No trial script or player input is replayed.
 export class CampaignSave {
+  readonly diagnostics:CampaignDiagnostics
   private graph:CampaignGraph
   private root:Root
   constructor(readonly battle:Battle,readonly scenario:Scenario,readonly trial?:TownStart,loading?:File){
@@ -78,6 +81,7 @@ export class CampaignSave {
       const pass=b.journey?.pass?.expedition
       if(pass&&!pass.ballista)migratePass(pass)
     }
+    this.diagnostics=new CampaignDiagnostics(battle,loading?.diagnostics)
   }
 
   async write(client:ClientMemory,scope:SaveScope='solo'){
@@ -98,7 +102,7 @@ export class CampaignSave {
     try{graph=this.graph.capture(this.root)}finally{delete this.root.client}
     const version=scenario.borderlands?borderlandsVersion:originalVersion
     const data:File={version,scenario,round:g.round,trial:this.trial,tick:g.tick,expandedTowns:true,
-      expedition:scenario.expedition,graph}
+      expedition:scenario.expedition,graph,diagnostics:this.diagnostics.save()}
     const bytes=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
     return new Response(bytes).arrayBuffer()
   }

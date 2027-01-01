@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnosticHooks'
 import { atlas, configureWorld, travelFactor } from './atlas'
 import { fieldMarch, marching } from './troopMovement'
 import { adventureReturn } from './revival'
@@ -444,6 +445,7 @@ export class Battle {
     }
     if(!def.side && hostile && this.basin?.journey) damage=this.basin.journey.treasures.struck(damage) ?? damage
     if(def.side && damage>=def.hp && this.basin?.journey?.relics.rebirth(def))return 'hit' as const
+    if(!def.side&&damage>0)diagnostics.get(this)?.hurt(def,from,Math.min(def.hp,damage))
     def.hp = Math.max(0, def.hp - damage)
     if(!def.hp && def.slot>=0 && this.basin)
       this.army.troops[def.side][def.slot].defeatedBy = aggressor(from,def.side)
@@ -1137,7 +1139,11 @@ export class Battle {
   advance(solo = this.solo) {
     if (this.outcome !== null) return
     const pass=this.basin?.journey?.pass
-    if(!this.partner&&(pass?.expedition||pass?.panel))return advancePass(this.basin!,pass)
+    if(!this.partner&&(pass?.expedition||pass?.panel)){
+      advancePass(this.basin!,pass)
+      diagnostics.get(this)?.step()
+      return
+    }
     if(pass?.road){
       if(this.tick%vigilInterval===0)advanceVigil(this.basin!,pass)
       advanceRoad(this.basin!,pass.road)
@@ -1229,6 +1235,7 @@ export class Battle {
       if (!wandering || (s === 0 && this.basin.realms)) this.basin.disruption.settle(s)
       if (!wandering && !this.army.reserves[s]) this.basin.record[s].empty ??= this.tick
     }
+    diagnostics.get(this)?.step()
   }
 
   friendlyLives(){

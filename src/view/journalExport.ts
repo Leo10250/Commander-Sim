@@ -2,60 +2,16 @@ import { BEASTS, KINDS, WARNINGS, WEAPONS, type Zone } from '../game/content'
 import { ORDERS, type Frame } from '../game/model'
 import type { RoadRecord } from '../game/roadRecord'
 import { affected, flight } from '../game/skirmish'
-import { armors, familiars, weapons } from '../game/treasures'
+import { allowed, journalEntry, magic, number } from '../game/journalFacts'
+import { familiars } from '../game/treasures'
+import { JournalHistory, readFact, type JournalDiagnostics, type Minute } from '../game/journalHistory'
 import { visibility } from '../game/vision'
 import { maxHealth, maxStamina } from '../game/vitals'
 import { alliedZone, localSeat, partnerSeat } from './playerColors'
 import { gameRelease } from './release'
 
-// Saves and peer frames can contain arbitrary strings. Never serialize the
-// original record, rendered copy, or an unrecognized identifier.
-const events = new Set<RoadRecord['kind']>([
-  'victory','request','family','rescueTalent','caravanTrade','supplyCrew','forage','market','farm','upgrade',
-  'defenseReward','mountainRoad','convoy','robbery','reprisal','passSighted','pass','townGrowth','memory',
-  'settlement','steward','citadel','moon','territory','front','siege','guards','duel','ally','missed',
-  'crown','firstRite','changed','specialist','horn','promotion','milestone','contract','ambush','escort',
-  'failed','pledge','volunteer','levy','muster','reinforce','build','works','shipment','defense','hire',
-  'lesson','piercing','gear','deed','councilChanged','envoy','founded','pursuit','recovery',
-  'diplomacy','roadStorm','tide','offensive','memorial','occupation','company','enemyCompany','initiative',
-  'captainSiege','marshalMarch','marshalBreak','marshalResult','captainRaid','ironConvoy','rivalDraft',
-  'rivalSupply','vigil','immortal','sighting',
-])
-const phases = new Set([
-  'accepted','ready','paid','abandoned','visit','gift','dating','proposal','declined','married','expecting',
-  'born','adult','govern','recall','retinue','relief','freed','settled','sent','loaded','failed','full','delivered',
-  'opened','arrived','market','houses','blocked','resumed','ride','guard','raid','saved','lost','released','unpaid',
-  'attack','loot','reported','escaped','secret','aborted','claim','war','peace','poor','won','retreat','forge',
-  'apprentice','successor','independent','homes','orchard','sanctuary','return','started','served','lesson',
-  'inherited','legacy','home','appointed','recalled','built','held','trained','boarded','left','patrol','crew',
-  'fallen','warning','silent','withdrawn','incoming','sighted','breached','sealed','army','march','joined','clear',
-  'supplied','paused','returned','reclaimed','safe','intercepted','waiting','marked','slain','expired',
-  'declare','pay','refuse','truce','repeat','captured','changed','discovered','bridge','reserved','budget',
-  'coins','unknown','embargo','rally','battle','retaken','broken','withdraw','post','follow','draft','scouted',
-  'regroup','launch','redirect','spotted','repelled','flag','end','victory','partial','defeat','cancelled',
-  'raised','remembered','secured','withdrew','cut','repaired','formed','contact','danger','overridden',
-  'wounded','missing','succession','breach','capture','returning','taken','closed','succeeded','missed',
-  'avoided','claimed','defend','cleared','delivery','trade','converted','mercy',
-])
 const actions = ['light','heavy','bash','rush','idle','dash','block','stagger','windup','dead']
-const magic = [...Object.keys(weapons), ...Object.keys(armors), ...familiars]
 const rites = ['curse','crush','shock','grasp','volley','bite','beam','sweep']
-const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : undefined
-const allowed = (values: readonly string[], value?: string) => value && values.includes(value) ? value : undefined
-
-function journalEntry(e: RoadRecord) {
-  const state = e.kind==='diplomacy'?e.action:e.kind==='immortal'?e.converted?'converted':'mercy':
-    'state' in e ? e.state : 'event' in e ? e.event : 'result' in e ? e.result : 'phase' in e ? e.phase : undefined
-  return {
-    tick: number(e.at), kind: events.has(e.kind) ? e.kind : 'unknown',
-    state: state && phases.has(state) ? state : undefined,
-    town: 'town' in e ? number(e.town) : undefined, from: 'from' in e ? number(e.from) : undefined,
-    count: 'count' in e ? number(e.count) : undefined, losses: 'losses' in e ? number(e.losses) : undefined,
-    gain: 'gain' in e ? number(e.gain) : undefined, rank: 'rank' in e ? number(e.rank) : undefined,
-    unit: 'role' in e ? allowed(KINDS,e.role) : undefined,
-    items: e.kind === 'gear' && Array.isArray(e.items) ? e.items.slice(0,8).filter(item=>magic.includes(item)) : undefined,
-  }
-}
 
 function zoneSource(f: Frame, z: Zone) {
   const j = f.basin!.journey!
@@ -80,16 +36,54 @@ type Signal = {
 }
 type PlaySample = { fps:number; updates:number }
 
-// Keep only short-lived, projected combat facts. This cache is never saved
-// or transmitted. One entry per cast, even across many worker snapshots.
+// One entry per cast even across many worker snapshots. A guest can only
+// summarize frames they received during this session.
 export class JournalExport {
   private recent: Signal[] = []
   private last = -Infinity
+  private view?:JournalHistory
+  private seen=0
+  private live=false
+  private panel?:{startTick:number;openings:number;firstTick?:number;lastTick?:number}
 
-  observe(f: Frame) {
+  private sample(f:Frame):Minute {
+    const j=f.basin!.journey!,h=f.heroes[0],m=j.banners,tick=f.tick
+    const player=readFact({kind:'player',tick,seat:localSeat(f)+1,rank:h.growth,hp:h.hp,
+      kills:h.kills,downs:h.downs,order:h.order,weapon:h.weapon,gear:j.hoard.worn.weapon,
+      troops:j.company?.length??f.count[0],available:m?.available,marching:m?.marching,
+      assigned:m?.assigned,joined:m?.joined,party:m?.party,towns:j.pledged.length,
+      region:j.pass?.depth?.away?'mine':j.pass?.expedition?'pass':'world'},tick)
+    return {tick,players:player?[player]:[]}
+  }
+
+  observe(f: Frame,viewOnly=true,live=false) {
     const v = f.basin, j = v?.journey, h = f.heroes[0], tick = f.tick
-    if (!v || !j || tick-this.last < 4) return
+    if(tick<this.last){
+      this.view=undefined
+      this.panel=undefined
+      this.live=false
+      this.recent=[]
+      this.seen=0
+      this.last=-Infinity
+    }
+    if(!v||!j)return
+    this.panel??={startTick:tick,openings:0}
+    if(live&&!this.live){
+      this.panel.openings++
+      this.panel.firstTick??=tick
+      this.panel.lastTick=tick
+    }
+    this.live=live
+    if(tick-this.last<4)return
     this.last = tick
+    if(viewOnly){
+      const log=this.view??=new JournalHistory(tick)
+      for(const e of j.reports??[])if(e.id>this.seen){
+        if(e.at>=log.log.startTick&&e.at<=tick)log.report(e,localSeat(f)+1)
+        this.seen=e.id
+      }
+      if(log.due(tick))log.sample(this.sample(f))
+    }
     for (const z of v.zones) {
       if (flight(z.kind) || z.kind === 'ward' || !WARNINGS.includes(z.kind) || !affected(z,h,300)) continue
       this.record({tick, impactTick:tick+Math.round(60*z.left), source:'zone', kind:z.kind, ...zoneSource(f,z),
@@ -128,7 +122,7 @@ export class JournalExport {
     this.recent.push(s)
   }
 
-  report(f: Frame, entries:readonly RoadRecord[], ping?:number, play?:PlaySample) {
+  report(f: Frame, entries:readonly RoadRecord[], ping?:number, play?:PlaySample, history?:JournalDiagnostics) {
     const j=f.basin!.journey!, h=f.heroes[0], worn=j.hoard.worn
     return {
       format:'commander-sim-journal-v1', ...gameRelease,
@@ -144,12 +138,14 @@ export class JournalExport {
         founded:j.founded===true, towns:number(j.pledged.length), town:number(j.town), peaceAt:number(j.peaceAt) },
       multiplayer: f.partner ? { pingMs:number(ping), fps:number(play?.fps), updatesPerSecond:number(play?.updates) } : undefined,
       journal: entries.slice(-100).map(journalEntry),
+      liveReports:this.panel&&{...this.panel},
+      diagnostics:history??(this.view&&{...this.view.log,scope:localSeat(f)===1?'guest':'view',current:this.sample(f)}),
       nearby: this.recent.filter(e=>f.tick-e.tick<=60*90),
     }
   }
 
-  download(f: Frame, entries:readonly RoadRecord[], ping?:number, play?:PlaySample) {
-    const report=this.report(f,entries,ping,play)
+  download(f: Frame, entries:readonly RoadRecord[], ping?:number, play?:PlaySample, history?:JournalDiagnostics) {
+    const report=this.report(f,entries,ping,play,history)
     const link=document.createElement('a')
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
     try {

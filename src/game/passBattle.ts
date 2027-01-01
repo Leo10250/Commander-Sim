@@ -1,3 +1,4 @@
+import { passObservers } from './diagnosticHooks'
 import { TYPES, type Ability, type BashStyle, type Kind, type Weapon } from './content'
 import { applyTreatment, raider, treatmentScore, type TroopCondition } from './troopCombat'
 import { resolveSoldier, soldierMark, soldierReach, soldierWard, strikeSoldier } from './passSoldiers'
@@ -385,7 +386,12 @@ export function damage(p: PassBattle, from: PassTroop | PassHero, enemy: PassAct
     // still cut the exposed joints while the commander draws its attention.
     amount *= Math.cos(facing(enemy, from) - enemy.dir) > -.15 ? .10 : .48
   }
+  const before=enemy.hp
   hurt(enemy, Math.max(1, amount),p.tick)
+  if(enemy===p.boss||enemy===p.siege?.gate||'marshal' in enemy&&enemy.marshal){
+    const view=passObservers.get(p.hero)
+    view?.log.bossHit(view.seat,p,from,enemy,before-enemy.hp)
+  }
   if (enemy === p.boss && !p.boss.enraged && enemy.hp <= enemy.max*.5) {
     // A second front opens at half health. Falling back on the crew to
     // break the ambush is safer than leaving the archers undefended.

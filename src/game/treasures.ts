@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnosticHooks'
 import type { RelicId } from './relics'
 import { acceptsChoice, choiceTicks, offerWeapon, reviewed, type WeaponDecision, type WeaponOffer } from './weaponChoice'
 import type { Infantry } from './army'
@@ -125,7 +126,7 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
       constrain()
     }
   }
-  private cast(id:Find,from:Vec,to:Vec[],radius=0){
+  protected cast(id:Find,from:Vec,to:Vec[],radius=0){
     this.view.casts.push({id,at:this.now,from:pos(from),to:to.map(pos),radius})
   }
   private nova(id:Find,at:Vec,r:number,damage:number,stun=false,push=0) {
@@ -271,6 +272,10 @@ export abstract class GearPowers<T extends Vec & {hp:number}> {
 }
 
 export class Treasures extends GearPowers<Victim> {
+  protected override cast(id:Find,from:Vec,to:Vec[],radius=0){
+    super.cast(id,from,to,radius)
+    diagnostics.get(this.b.game)?.cast(this.hero,id,from,to,radius)
+  }
   view: Hoard
   private other?:Hoard
   private otherTimers?:GearTimers
@@ -512,6 +517,7 @@ export class Treasures extends GearPowers<Victim> {
       if(!v.hp && !v.back)b.gain(0)
     }
     if(v.hp===hp)return false
+    diagnostics.get(b.game)?.enchanted(h,v,hp-v.hp)
     if(!v.hp)h.kills++
     else if(push && !('act' in v)){
       if(('id' in v && v.max<900)||('formation' in v && !TYPES[v.kind].major)){

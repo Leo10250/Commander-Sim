@@ -1,3 +1,5 @@
+import { diagnostics } from './diagnosticHooks'
+import type { Block } from './journalHistory'
 import type { Basin } from './basin'
 import { DAY_SECONDS, dayPhase, warSeason } from './campaignTime'
 import type { Infantry } from './army'
@@ -46,12 +48,15 @@ export class RivalCampaign {
     this.levy=new RivalLevy(b)
   }
 
-  private mobilize(){
+  private mobilize():Block|undefined{
     const b=this.b, team=b.teams[1], now=b.game.tick
-    if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
+    if(now<this.next)return 'cooldown'
+    if(team.squads[SLOT-1])return 'occupied'
+    if(hasAlarm(team,now))return 'alarm'
+    if(b.game.exposed[1])return 'exposed'
     const j=b.journey!,v=j.conquest?.rival,exercise=v?.marshal?.trial?v.marshal:undefined
-    if(v?.tide?.trial||b.journey?.recovery||v?.offensive?.trial&&v.offensive.phase!=='ended')return
-    if(!b.game.heroes[1].hp)return
+    if(v?.tide?.trial||b.journey?.recovery||v?.offensive?.trial&&v.offensive.phase!=='ended')return 'operation'
+    if(!b.game.heroes[1].hp)return 'kingDown'
     // A scout who saw a garrison leave can point the next invasion at
     // that gap while another town fights. Normal muster costs still apply.
     const opening=(id:number)=>{
@@ -71,23 +76,28 @@ export class RivalCampaign {
     // The rehearsal starts two drafts before the first march. Solo still
     // observes the existing quiet season and the Blood Moon truce.
     if(exercise){
-      if(exercise.bouts&&(!exercise.rematch||now<exercise.rematch))return
+      if(exercise.bouts&&(!exercise.rematch||now<exercise.rematch))return 'exercise'
     }else if(v?.trial){
-      if(v.wave<2)return
-    }else if(j.memory && (!team.era || !warSeason(now,j.foundedAt) ||
-      dayPhase(now)>=2 || j.afterlife.moon))return
+      if(v.wave<2)return 'exercise'
+    }else if(j.memory){
+      if(!team.era)return 'era'
+      if(!warSeason(now,j.foundedAt))return 'season'
+      if(dayPhase(now)>=2)return 'night'
+      if(j.afterlife.moon)return 'moon'
+    }
     const quota=exercise?Math.min(v!.mobilize,exercise.bouts?40:24):v?v.mobilize:this.levy.rehearsalQuota
-    if(!quota||rivalRanks(b).length-this.levy.reserve<Math.ceil(quota*.74))return
+    if(!quota)return !v?.capital?'capital':v.food*8<24?'food':'ranks'
+    if(rivalRanks(b).length-this.levy.reserve<Math.ceil(quota*.74))return 'reserve'
     const held=towns.filter(t=>eligible(t)&&!t.orcs&&!b.journey!.unliving.occupied(t)&&
       (!otherFront||!t.danger&&opening(t.id)))
-    if(!held.length)return
+    if(!held.length)return otherFront?'otherFront':'noTarget'
     const forts=towns.filter(t=>t.owner===1&&!t.orcs&&!j.unliving.occupied(t)&&!t.danger)
     const closest=(p:Vec)=>forts.reduce<Vec>((a,c)=>dist2(c,p)<dist2(a,p)?c:a,CAMPS[1])
     const lostForge=(id:number)=>v?.sources.some(s=>s.town===id&&!s.held&&s.iron)
     const score=(t:typeof towns[number])=>Math.sqrt(dist2(t,closest(t)))+(t.id===this.last?2300:0)
       -t.rank*90-(lostForge(t.id)?1800:0)-(opening(t.id)?1800:0)
     const target=exercise?held.find(t=>t.id===exercise.home):held.sort((a,c)=>score(a)-score(c))[0]
-    if(!target)return
+    if(!target)return 'noTarget'
     const base=exercise?.base??closest(target)
     this.source=forts.find(t=>t===base)?.id??-1
     this.quota=quota
@@ -215,7 +225,10 @@ export class RivalCampaign {
       if(r&&now-r.since>=10*SECOND)this.report=undefined
       const old=team.squads[SLOT-1]
       if(old?.mission==='return'&&now>=this.next)disband(b,1,SLOT)
-      if(now%SECOND===0)this.mobilize()
+      if(now%SECOND===0){
+        const blocked=this.mobilize()
+        diagnostics.get(b.game)?.mobilization(blocked)
+      }
       return this.report
     }
     const target=b.frontier!.towns[r.town]

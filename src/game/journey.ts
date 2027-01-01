@@ -14,6 +14,7 @@ import type { TownMemory } from './townMemory'
 import type { BannersView } from './bannerRules'
 import { Conquest, type ConquestView } from './conquest'
 import { campaignView, exchangeFront, type CaptainFront } from './captainFront'
+import { diagnostics } from './diagnosticHooks'
 import { Opening, type OpeningView } from './opening'
 import type { Founding, Tradition } from './founding'
 import { validFlag, type FlagDesign } from './flagDesign'
@@ -170,6 +171,9 @@ export class Journey implements JourneyView {
   reports:RoadRecord[]=[]
   private partnerReports?:RoadRecord[]
   private partnerPass?:MountainPass
+  // Diagnostics read both co-rulers without swapping the active ruler.
+  sharedPass(){return this.partnerPass}
+  sharedLegion(){return this.secondLegion?.view}
   private secondLegion?:Legion
   private secondEstate?:import('./estateRules').Estate
   preparePartner(){
@@ -225,6 +229,7 @@ export class Journey implements JourneyView {
     if(!this.opening)return
     if(event.kind==='shipment'||event.kind==='supplyCrew'||event.kind==='reinforce')recordRoad(this.b,event)
     const entry={...event,id:++this.sequence,at:this.b.game.tick,credit}
+    diagnostics.get(this.b.game)?.road(entry,this.b.game.seatId)
     this.reports.push(entry)
     if(this.reports.length>20)this.reports.shift()
     // The red army and the intelligence on it belong to one world.

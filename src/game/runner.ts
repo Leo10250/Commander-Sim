@@ -38,6 +38,7 @@ export type Control =
   | {type:'pass';round:number;order:PassOrder}
   | {type:'mountainInput';round:number;cmd:import('./model').Input}
   | { type:'setKingdoms'; round:number; mode:Kingdoms }
+  | { type:'journal'; round:number; requestId:number }
   | { type:'saveCampaign'; round:number; requestId:number; client:ClientMemory; scope?:SaveScope }
   | { type:'loadCampaign'; data:ArrayBuffer; preview?:true; scope?:SaveScope }
   | { type: 'adventure'; round: number; action: unknown }
@@ -78,6 +79,7 @@ export type FieldReply = {
   result: ReturnType<typeof sendFieldOrder> | 'leap' | 'blocked' | 'banners' | 'tactic'
 }
 export type WorksReply = { type: 'works'; round: number; id: number; result: Decision }
+export type JournalReply={type:'journal';round:number;requestId:number;diagnostics?:import('./journalHistory').JournalDiagnostics}
 export type SaveReply={type:'campaignData';round:number;requestId:number;tick:number;expedition?:Kingdoms|'shared';data?:ArrayBuffer}
 export type LoadReply={type:'loaded';round:number;tick:number;scenario:Scenario;trial?:Trial;client:ClientMemory;preview?:Frame}
 
@@ -202,7 +204,7 @@ self.onmessage = ({ data }: MessageEvent<Control>) => {
   if (battle?.partner && (data.type === 'input' && data.side === 1 ||
       data.type==='adventure'&&(data.action as {type?:string}|null)?.type==='mountainInput'))advanceClock()
   // A checkpoint must not capture the temporary actor used for player orders.
-  if (battle?.partner && data.type !== 'start' && data.type !== 'adventure' && data.type !== 'saveCampaign')
+  if (battle?.partner && data.type !== 'start' && data.type !== 'adventure' && data.type !== 'saveCampaign' && data.type !== 'journal')
     battle.acting(() => handle(data))
   else handle(data)
 }
@@ -251,6 +253,11 @@ function handle(msg: Control, guest = false) {
       // Host control, never admitted through the guest adventure channel.
       // Both clients learn the rule from the same authoritative world frame.
       if(!guest&&battle?.partner&&battle.round===msg.round&&battle.setKingdoms(msg.mode))send()
+      break
+    case 'journal':
+      if(!guest&&battle?.round===msg.round)self.postMessage({
+        type:'journal',round:msg.round,requestId:msg.requestId,diagnostics:campaignSave?.diagnostics.exportLog(),
+      } satisfies JournalReply)
       break
     case 'saveCampaign':
       if(!guest)void saveCampaign(msg)

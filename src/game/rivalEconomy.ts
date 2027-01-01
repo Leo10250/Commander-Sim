@@ -1,5 +1,6 @@
 import { activity } from './activity'
 import type { Basin } from './basin'
+import { diagnostics } from './diagnosticHooks'
 import { TYPES, type Kind } from './content'
 import { specialty, volunteer } from './frontierRule'
 import { hasAlarm } from './kingdom'
@@ -124,7 +125,7 @@ function budget(b:Basin,v:RivalView,omit?:RivalSource){
   iron=Math.min(v.ironCap,iron)
   const slots=Math.max(0,base-m.entered)+Math.min(m.eligible,b.game.army.reserves[1])
   const planned=Math.max(0,Math.min(capacity-v.army,slots,food,people,v.waveLimit))
-  return {planned,heavy:Math.min(iron,planned),food,iron,capacity}
+  return {planned,heavy:Math.min(iron,planned),food,iron,capacity,slots,people}
 }
 
 function draft(b:Basin,v:RivalView,away:boolean){
@@ -186,6 +187,11 @@ function draft(b:Basin,v:RivalView,away:boolean){
   if(!away&&(missing||count&&(!v.last||!!armored!==!!v.last.armored||v.army<100&&v.army+count>=100)))
     b.journey!.report({kind:'rivalDraft',count,armored,army:v.army+count,town:forge,denied:missing?denied:undefined,captain})
   v.last={at:g.tick,count,armored,denied,captain}
+  // The council only announces a change in composition. Keep every draft
+  // here, including empty waves and the ones while both captains are away.
+  diagnostics.get(g)?.add('events',{tick:g.tick,kind:'draft',wave:v.wave+1,
+    count,armorCount:armored,denied,army:v.army,planned:plan.planned,capacity:plan.capacity,
+    food:plan.food,iron:plan.iron,people:plan.people,slots:plan.slots,waveLimit:v.waveLimit})
   v.wave++
   v.next=g.tick+v.period
 }

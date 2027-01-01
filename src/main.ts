@@ -151,6 +151,33 @@ let lastFrameAt = 0
 let playSample: { since: number; draws: number; updates: number } | undefined
 let recentPlay: { fps: number; updates: number; ping: number } | undefined
 let journal = new JournalExport()
+let journalRequest=0
+let journalTimer:number|undefined
+
+function finishJournal(history?:import('./game/journalHistory').JournalDiagnostics) {
+  window.clearTimeout(journalTimer)
+  journalTimer=undefined
+  if(!frame?.basin?.journey||stage!=='game')return
+  try {
+    journal.download(frame,roadFeed.entries,room?.ping,recentPlay,history)
+    messageText(history?say('Log download started · No upload','已开始下载战役日志，未上传'):
+      say('Local view downloaded · No upload','已下载本机视角日志，未上传'))
+  } catch {
+    messageText(say('Could not download log','日志下载失败'))
+  }
+}
+
+function exportJournal() {
+  if(!frame?.basin?.journey||journalTimer!==undefined)return
+  if(!host()||!engine)return finishJournal()
+  // An explicit local request keeps the history out of every network frame
+  // and never marks the campaign as changed for autosave.
+  const requestId=++journalRequest
+  journalTimer=window.setTimeout(()=>finishJournal(),4000)
+  try {
+    engine.postMessage({type:'journal',round,requestId} satisfies Control)
+  } catch { finishJournal() }
+}
 const matchSettings = (): ArmySetting => ({ size, growth, expedition, kingdoms })
 const sameMatch = (a: ArmySetting, b = matchSettings()) =>
   a.size === b.size && a.growth === b.growth && a.expedition === b.expedition &&
@@ -742,15 +769,7 @@ function rebuildHud(restored = false) {
   hud.build(side, size, !room || !!expedition, !!expedition)
   command.mount(campaign(),trial==='ford',!!expedition)
   if(hud.overview&&command.paths)hud.overview.onDiplomacy=town=>command.paths?.diplomacy(town)
-  if (command.paths) command.paths.onExport = () => {
-    if (!frame?.basin?.journey) return
-    try {
-      journal.download(frame,roadFeed.entries,room?.ping,recentPlay)
-      messageText(say('Log download started · No upload','已开始下载日志，未上传'))
-    } catch {
-      messageText(say('Could not download log','日志下载失败'))
-    }
-  }
+  if (command.paths) command.paths.onExport = exportJournal
   road.mount(hud.office)
   if(titanDemo(trial)&&world)showDemoView(hudRoot,world.battlefieldView)
   if (size) hud.watchPanels()
@@ -915,7 +934,6 @@ function present(data: ArrayBuffer, reconnect = data) {
       ?say('At war · Friendly fire and town takeovers enabled','两国交战 · 现可互伤、夺城')
       :say('Allied · Friendly fire and town takeovers off','两国结盟 · 已停止互伤和夺城'),4200)
   }
-  if (f.basin?.journey) journal.observe(f)
   mountain.update(f,settings.auto)
   if (f.outcome === null && (!room || linked === 'connected')) {
     for (const [, , result] of outbox.reconcile(f.ack, performance.now(), transmit) ?? [])
@@ -941,6 +959,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
+  if (f.basin?.journey) journal.observe(f,!host()||!!trial,command.front?.liveReport)
   if(waitingForBriefing){
     waitingForBriefing=false
     const rival=f.basin?.journey?.conquest?.rival
@@ -978,10 +997,14 @@ document.addEventListener('visibilitychange',hostVisibility)
 function setupWorker(restored?:Worker) {
   if (engine&&!restored) return
   const worker=engine=restored??gameWorker()
-  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply | GuestFrame | import('./game/runner').ActionReply | import('./game/runner').SaveReply>) => {
+  engine.onmessage = ({ data }: MessageEvent<ArrayBuffer | [ArrayBuffer, ArrayBuffer] | FieldReply | WorksReply | GuestFrame | import('./game/runner').ActionReply | import('./game/runner').SaveReply | import('./game/runner').JournalReply>) => {
     if (engine!==worker||stage !== 'game') return
     if ('type' in data) {
       if (data.type==='campaignData' || data.round !== round || !campaign()) return
+      if (data.type === 'journal') {
+        if(journalTimer!==undefined&&data.requestId===journalRequest)finishJournal(data.diagnostics)
+        return
+      }
       if (data.type === 'actionIssue') {
         messageText(actionHint(data.issue),3200)
         return
@@ -1042,6 +1065,8 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   expedition = match.expedition
   kingdoms = match.kingdoms
   playSample = recentPlay = undefined
+  window.clearTimeout(journalTimer)
+  journalTimer=undefined
   journal = new JournalExport()
   roadFeed.reset()
   side = host() || expedition ? 0 : 1

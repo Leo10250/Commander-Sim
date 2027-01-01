@@ -64,6 +64,11 @@ export class KingdomBanners implements BannersView {
   // assembly clock, route, and destination, even at the very same gate.
   private personal?:BannersView
   private otherPersonal?:BannersView
+  // Read the last completed muster. Rebuilding a view could issue new orders.
+  musterSnapshot(seat:Side){
+    if(!this.b.game.partner)return this
+    return seat===this.b.game.seatId?this.personal:this.otherPersonal
+  }
   private otherSupport?:BannersView['support']
   private otherSupply?:import('./armySupport').SupportState
   private otherResting?:Record<number,boolean>

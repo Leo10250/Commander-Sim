@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Campaign Integration Playtest — From Wanderer to King.** Begin a new kingdom alone or with a friend. Meet the people who will train your army, visit the two independent cities and take a company through Frosthaven. A co-ruler can stay home, join you later or lead a second front.
+**IV.5.1 · Reconstruct a campaign** is available locally. Start an ordinary solo or two-player campaign, then use **P → Export log**. The host can see enemy recruitment, failed mobilizations and the two co-rulers’ separate rosters. Gameplay remains at the [previous playtest](docs/campaign-integration-playtest.zh-CN.md) settings.
 
-The two players enjoyed growing towns and exploring separately. On their latest shared map they rarely met a dangerous army. The rival capital fell at 49:42, before their mountain victory. The same town then held off four attacks from the same road.
+Both players enjoyed building towns and exploring apart. On their shared map they rarely met a dangerous army. The rival fell at 49:42, before their mountain victory.
 
-**Open question** — When you ride toward a second town, what makes you turn back to defend the first? Can a captain or a co-ruler who prepared the town give you a reason to keep riding? [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md) · [Original design review](docs/coop-design-review.zh-CN.md)
+**Next question** — On the road to a second town, what would make you turn back? What could a captain or co-ruler do to let you keep going? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 
