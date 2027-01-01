@@ -1,6 +1,6 @@
 import { GROVE_RADIUS } from '../game/chronicle'
 import { TYPES } from '../game/content'
-import { contain } from '../game/map'
+import { contain, hasCamp } from '../game/map'
 import { CAMPS, CAMP_RADIUS, DASH, SIDES, bounds, dist2, foe, inChop, type Frame, type Side, type Vec } from '../game/model'
 import { SKILLS } from '../game/skillRules'
 import { affected, breathFan, flight } from '../game/skirmish'
@@ -26,7 +26,7 @@ function reachable(f:Frame,me:Side,end:Vec){
     for(const s of SIDES){
       const major=f.armies[s][v.teams[s].major]
       if(major?.hp&&major.kind&&!TYPES[major.kind].air&&dist2(major,p)<34**2)return false
-      if(dist2(CAMPS[s],p)<(CAMP_RADIUS+7)**2)return false
+      if(hasCamp(v,s)&&dist2(CAMPS[s],p)<(CAMP_RADIUS+7)**2)return false
     }
   }
   return true

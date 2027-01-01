@@ -7,6 +7,7 @@ import { thumbnail } from './scenery'
 import { localSeat, playerColor, postSeat, siteSeat } from './playerColors'
 import { squadSeat } from './standards'
 import { fieldName, localActivity, reward, travel } from './expedition'
+import { hasCamp } from '../game/map'
 import { landingPost } from '../game/ferry'
 import { tactics, type TacticalPreview } from '../tactics'
 import { CAMPS, dist2, foe, type Frame, type Side } from '../game/model'
@@ -91,8 +92,8 @@ export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (!visibility(f, s, q)) return say('Uncharted', '未知区域')
   if (q.site >= 0) return fieldName(f.basin!, q.site)
   if (q.post >= 0) return t(f.basin!.buildings[q.post].kind)
-  if (dist2(q, CAMPS[s]) < 70 ** 2) return say('Our camp', '己方主营')
-  if (dist2(q, CAMPS[foe(s)]) < 70 ** 2) return say('Enemy camp', '敌方主营')
+  if (hasCamp(f.basin, s) && dist2(q, CAMPS[s]) < 70 ** 2) return say('Our camp', '己方主营')
+  if (hasCamp(f.basin, foe(s)) && dist2(q, CAMPS[foe(s)]) < 70 ** 2) return say('Enemy camp', '敌方主营')
   return q.mission === 'attack' ? say('Enemy force', '敌军') : say('Ground', '区域')
 }
 function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
@@ -100,7 +101,8 @@ function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
     v = f.basin!
   const site = v.sites[goal.site],
     post = v.buildings[goal.post]
-  const home = p.order.scout ? undefined : dist2(goal, CAMPS[s]) < 70 ** 2 ? s : dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
+  const home = p.order.scout ? undefined : hasCamp(v, s) && dist2(goal, CAMPS[s]) < 70 ** 2 ? s :
+    hasCamp(v, foe(s)) && dist2(goal, CAMPS[foe(s)]) < 70 ** 2 ? foe(s) : undefined
   const art =
     goal.mission === 'return'
       ? undefined
@@ -234,7 +236,7 @@ export class SquadHud {
         q && (sailing ? landingPost(v, s, q) : q.mission === 'raid' ? v.buildings[q.post] : undefined)
       const goal = job
         ? t(job.kind)
-        : q && q.mission === 'guard' && dist2(q, CAMPS[s]) < 65 ** 2
+        : q && q.mission === 'guard' && hasCamp(v, s) && dist2(q, CAMPS[s]) < 65 ** 2
           ? t('camp')
           : ''
       write(

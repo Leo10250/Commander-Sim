@@ -1,8 +1,8 @@
 import { TYPES, type Dispatch } from '../game/content'
 import { FERRY_SITE, landingPost } from '../game/ferry'
-import { PIERS } from '../game/map'
+import { hasCamp, PIERS } from '../game/map'
 import { type MissionPreview, retreatWarning } from '../game/mission'
-import { CAMP_HP, CAMPS, MID, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
+import { CAMP_HP, CAMPS, MID, SIDES, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { t } from '../i18n'
 import { visibility } from '../game/vision'
 import { objectiveText } from './objectiveText'
@@ -69,8 +69,9 @@ function nearby(f: Frame, p: Vec, s: Side) {
       label = fieldName(v, i)
     }
   }
-  for (const [i, a] of CAMPS.entries()) {
-    if (!visibility(f, s, a)) continue
+  for (const i of SIDES) {
+    const a = CAMPS[i]
+    if (!hasCamp(v, i) || !visibility(f, s, a)) continue
     const d = dist2(p, a)
     if (d < best) {
       best = d
@@ -154,7 +155,7 @@ export function positionReport(f: Frame, s: Side, p: MissionPreview) {
     }
   }
   for (const i of [s, foe(s)])
-    if (visibility(f, s, CAMPS[i]) && dist2(q, CAMPS[i]) < 1)
+    if (hasCamp(v, i) && visibility(f, s, CAMPS[i]) && dist2(q, CAMPS[i]) < 1)
       return {
         label: join(
           visibility(f, s, CAMPS[i]) === 2 ? join(t('hp') + ' ' + pct(f.camps[i] / CAMP_HP),

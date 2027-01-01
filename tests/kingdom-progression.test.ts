@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, kindIndex } from '../src/game/content'
 import { traditions } from '../src/game/founding'
-import { choices } from '../src/game/map'
+import { canBuild, choices, hasCamp } from '../src/game/map'
 import { kingdomFlag } from '../src/view/playerColors'
 import { hasRuinedFort } from '../src/view/frontierText'
 import type { Kingdoms, Side } from '../src/game/model'
@@ -67,6 +67,14 @@ test('the guest can found first, earn a private charter and advance while the ri
   assert.deepEqual(j.pledged,[])
   assert.equal(b.teams[0].horn,0)
   assert.equal(r.team(1).horn,100)
+  // Founding a private capital enables construction there, without creating
+  // an extra shared base, health bar or collision at the original campsite.
+  assert.equal(canBuild(frame(1).basin!,0),true)
+  assert.equal(hasCamp(b,0),false)
+  for (const seat of [0,1] as const) {
+    assert.equal(hasCamp(frame(seat).basin!,0),false)
+    assert.equal(hasCamp(frame(seat).basin!,1),true)
+  }
   const ai = g.heroes[1]
   tick(12)
   assert.equal(j.wealth.crown.coins,0)

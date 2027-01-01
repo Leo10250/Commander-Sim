@@ -6,6 +6,7 @@ import {
   bounds,
   CAMPS,
   CAMP_RADIUS,
+  SIDES,
   clamp,
   dist2,
   facing,
@@ -15,7 +16,7 @@ import {
   type Vec,
 } from './model'
 import { canRallyStrike, hitLimit, SKILLS } from './skillRules'
-import { buildingRadius } from './map'
+import { buildingRadius, hasCamp } from './map'
 import { attackShape, inShape, segment } from './weapons'
 
 /** Only an actual hostile contact can call this. The interval is half-open
@@ -61,7 +62,8 @@ export function pushBack(b: Basin, u: Infantry, dir: number) {
     if (b.navigation.cuts(u, next, u.side)) break
     b.constrain(next, u.side)
     if (
-      CAMPS.some((p) => dist2(next, p) < (CAMP_RADIUS + 4) ** 2 && dist2(next, p) < dist2(u, p)) ||
+      SIDES.some(s => hasCamp(b, s) && dist2(next, CAMPS[s]) < (CAMP_RADIUS + 4) ** 2 &&
+        dist2(next, CAMPS[s]) < dist2(u, CAMPS[s])) ||
       (next.x - u.x) * dx + (next.y - u.y) * dy < 0.01 ||
       Math.hypot(next.x - u.x, next.y - u.y) > distance + 0.01
     )
@@ -86,7 +88,8 @@ export function clearContact(b: Basin, h: Fighter, victim: Infantry) {
   const enemy = foe(h.side)
   const rival = enemyKingdom(b, h)
   if (
-    CAMPS.some((p) => dist2(victim, p) <= CAMP_RADIUS ** 2 || segment(p, h, victim, CAMP_RADIUS)) ||
+    SIDES.some(s => hasCamp(b, s) && (dist2(victim, CAMPS[s]) <= CAMP_RADIUS ** 2 ||
+      segment(CAMPS[s], h, victim, CAMP_RADIUS))) ||
     enemyHeroes(b, h).some(commander => commander.hp && segment(commander, h, victim, 14)) ||
     b.fight.blocked(h, victim, h.side)
   )

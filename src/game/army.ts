@@ -32,6 +32,7 @@ import {
 } from './model'
 import type { Rotation } from './rotation'
 import { Formation } from './formation'
+import { hasCamp } from './map'
 import { FOUNDERS, GROWTH_SLOTS } from './muster'
 import { HOME_RADIUS, staffHomeGuard } from './homeGuard'
 import type { Basin } from './basin'
@@ -598,7 +599,9 @@ export class Army {
       if (!u.hp || u.captive) continue
       u.x = clamp(u.x, 34, FIELD.width - 34)
       u.y = clamp(u.y, 34, FIELD.height - 34)
-      for (const camp of CAMPS) {
+      for (const side of SIDES) {
+        if (!hasCamp(world.basin, side)) continue
+        const camp = CAMPS[side]
         const d = dist2(camp, u)
         if (d < (CAMP_RADIUS + 4) ** 2) {
           const angle = facing(camp, u)

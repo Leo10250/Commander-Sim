@@ -33,6 +33,13 @@ export const AT_HOME = -1
 // Only a ruler can commission works there or at the future capital.
 export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded !== false
 
+// The old starting square has no building until coronation. Independent
+// rulers keep their capitals in towns and never occupy the shared square.
+// The live simulation stores realms on the basin, snapshots on the journey.
+type CampState = { journey?: { founded?: boolean; realms?: unknown }; realms?: unknown }
+export const hasCamp = (v: CampState | undefined, s: Side) =>
+  s !== 0 || (v?.journey?.founded !== false && !v?.realms && !v?.journey?.realms)
+
 // Independent rulers recruit against their own town roster. The AI and
 // a shared human kingdom still draw from the camp and its reserve pool.
 export function townRecruitment(v: BasinView, s: Side) {

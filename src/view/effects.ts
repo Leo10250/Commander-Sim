@@ -1,3 +1,4 @@
+import { hasCamp } from '../game/map'
 import { wildEffects } from './wildGuide'
 import { warArt, type WarMotion } from './warArt'
 import { ArtifactDelivery } from './ancient'
@@ -316,7 +317,7 @@ export class Effects {
     }
     if (f.size)
       for (const s of SIDES) {
-        if(!s && f.basin?.journey?.founded===false)continue
+        if (!hasCamp(f.basin, s)) continue
         const camp = CAMPS[s]
         const banner = s === 0 ? kingdomBanner(f.basin?.journey,0) : undefined
         g.save()
@@ -514,6 +515,7 @@ export class Effects {
     }
     if (f.size)
       for (const s of SIDES) {
+        if (!hasCamp(f.basin, s)) continue
         const x = ox + CAMPS[s].x * scale,
           y = oy + (CAMPS[s].y * TILT - [125,147,156,185][f.basin?.teams[s].era??0]) * scale
         g.fillStyle = ink

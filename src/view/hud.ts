@@ -24,7 +24,7 @@ import { breachTarget } from '../game/breach'
 import { activeRaid, campaignIntel, raidWarning } from './empire'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
-import { canBuild, online, townRecruitment } from '../game/map'
+import { canBuild, hasCamp, online, townRecruitment } from '../game/map'
 import { TYPES } from '../game/content'
 import { ADVENTURE_RANKS } from '../game/skillRules'
 import { healthCap, maxHealth, maxStamina, staminaCap } from '../game/vitals'
@@ -533,7 +533,7 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
   for (const s of SIDES) {
     armyPips(g,f,me,s,g.canvas.width,g.canvas.height,true)
     const c = CAMPS[s]
-    if(!s && f.basin?.journey?.founded===false)continue
+    if (!hasCamp(f.basin, s)) continue
     const state = f.basin && (s !== me || f.basin.journey?.realms) ? visibility(f, me, c) : 2
     if (!state) continue
     g.fillStyle = state === 1 ? '#a28988' : f.partner && !s ? playerColor(0).base : armyColor(f,s)
