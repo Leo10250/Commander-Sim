@@ -287,11 +287,23 @@ export function leadCards(f: Frame, s: Side, selected: number) {
     })
     .join('')
 }
-export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean) {
+// A besieged town can have an entire ring of walls with the same delay.
+// State that reason once and show what differs between the damaged buildings.
+export function commonRepair(rows: Row[]) {
+  const repairs = rows.filter(r => r.state === 'alert' && r.category === t('mend'))
+  if (repairs.length < 2 || !repairs.every(r => r.badge === repairs[0].badge)) return
+  const badge = repairs[0].badge
+  return join(say(repairs.length + ' repairs', repairs.length + ' 处待修'), badge !== t('mend') && badge)
+}
+
+export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean, groupRepairs = false) {
   const v = f.basin!
   const title = `<span>${row.title}</span>`,
     icon = art(row.art, v.teams[s].era, s)
   const site = all ? join(siteName(v, row.site), row.category) : row.category
+  const repair = groupRepairs && row.state === 'alert' && row.category === t('mend') && row.existing !== undefined
+    ? v.buildings[row.existing] : undefined
+  const condition = repair ? say('HP ', '耐久 ') + Math.ceil(repair.hp) + '/' + repair.max : ''
   const badge =
     row.badge === t('noCrew')
       ? say('No crew', '无人可派')
@@ -299,9 +311,9 @@ export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boo
         ? say('Repair first', '先修复')
         : row.badge
   return place(
-    icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
+    icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${condition || badge}</small>`,
     'pick/' + row.key,
-    `${pressed(selected)} aria-label="${join(siteName(v, row.site), stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
+    `${pressed(selected)} aria-label="${join(siteName(v, row.site), stateName(v, s, row.site), row.category, row.title, row.badge, condition)}"`,
     row.state,
   )
 }
