@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { bounds, TILT } from '../src/game/model'
-import { pair, fixture, shot, fight } from './players'
+import { clearSkillHover, pair, fixture, shot, fight } from './players'
 
 // Observe only the rendered CSS-space point. No camera probe ships in the game.
 async function track(page: Page) {
@@ -103,6 +103,7 @@ for (const upper of [true, false])
       const both = async (fn: (p: Page, name: string) => Promise<void>) =>
         Promise.all([h, g].map((p, i) => fn(p, (upper ? 'n' : 's') + (i ? 'e' : 'w'))))
       await both(async (p) => {
+        await clearSkillHover(p)
         await expect(p.locator('#lineage')).toBeVisible()
         await p.keyboard.press('Escape')
         await expect(p.locator('#lineage-toggle')).toBeVisible()

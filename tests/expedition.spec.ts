@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { act, fixture, newPlayer, shot, stage } from './players'
+import { act, clearSkillHover, fixture, newPlayer, shot, stage } from './players'
 
 async function embark(h:Page, g:Page, beforeFirstFrame?:()=>Promise<void>) {
   await shot(h,'world-title')
@@ -124,6 +124,7 @@ test('a large co-op army switches to smaller updates and both players can check 
   await g.keyboard.up('d')
   await expect.poll(()=>h.evaluate(()=>Number(document.body.dataset.saving))).toBeGreaterThan(.3)
   for (const [p,source] of [[g,/画面 \d+ FPS · 网络更新 \d+ 次\/秒/],[h,/Render \d+ FPS · Local updates \d+\/s/]] as const) {
+    await clearSkillHover(p)
     await p.keyboard.press('Escape')
     await expect(p.locator('.play-rates')).toContainText(source)
     await shot(p,p===h?'coop-rates-host':'coop-rates-guest')
@@ -373,7 +374,13 @@ test('guest accepts the first pledge and commissions the town defenses',async({b
   await expect(g.locator('#road-goal')).toContainText('Build in Redwake')
   await expect(prompt).not.toContainText('Choose your first building')
   await g.locator('#town-key').click()
-  await g.locator('[data-desk=confirm]').click()
+  // Live updates must leave an unchanged quote focused and clickable.
+  const build = g.locator('[data-desk=confirm]'), timer = g.locator('.world-time .timer')
+  await expect(build).toContainText('Build Watchtower')
+  await build.focus()
+  await expect(timer).not.toHaveText(await timer.innerText())
+  await expect(build).toBeFocused()
+  await build.click()
   // The scout or the new market can still be available after commissioning.
   await expect(prompt).not.toContainText('Choose your first building')
   for (const p of [h,g]) await expect(p.locator('#road-goal')).toContainText('Defend Redwake')

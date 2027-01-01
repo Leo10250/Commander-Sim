@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { encodeLook, readLook, type LookKey } from '../src/game/appearance'
-import { act, newPlayer, pair, stage } from './players'
+import { act, clearSkillHover, newPlayer, pair, stage } from './players'
 
 const portrait = (page: Page, seat: 'blue' | 'red') => page.locator(`.two-seats .${seat} img`)
 const choice = (page: Page, key: LookKey, value: number) =>
@@ -88,6 +88,7 @@ test('Both captains can preview outfits before ready, rejoin and play with the s
   }
   await g.reload()
   await expect(g.locator('#road-goal')).toBeVisible()
+  await clearSkillHover(h)
   await h.keyboard.press('Escape')
   await act(h, 'change').click()
   await act(h, 'endRound').click()

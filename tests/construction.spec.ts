@@ -100,7 +100,12 @@ test('A guest can issue a live building order without leaving the desk', async (
   await act(host,'start').click()
   await expect(guest.locator('#road-goal')).toBeVisible()
   await guest.keyboard.press('b')
-  await guest.locator('[data-desk=office]').click()
+  const kingdom = guest.locator('[data-desk=office]')
+  const timer = guest.locator('.world-time .timer')
+  await kingdom.focus()
+  await expect(timer).not.toHaveText(await timer.innerText())
+  await expect(kingdom).toBeFocused()
+  await kingdom.click()
   const office = guest.locator('.town-desk #office')
   await expect(office.locator('.office-era')).toContainText('实时')
   const tick = (await state(host)).tick

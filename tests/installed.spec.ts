@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { act, shot } from './players'
+import { act, shot, stage } from './players'
 
 // This server is disposable and never handles a real save, checkout or room.
 // It serves the actual production bundle from a subdirectory and can present
@@ -15,7 +15,8 @@ const mime:Record<string,string>={
 }
 const files = new Map<string,Buffer>()
 let server:Server, origin:string, id:string
-let next=false,down=false,denied=false,delay=0,requests=0
+let next=false,down=false,denied=false,requests=0
+let pauseRelease:Promise<void>|undefined
 const other='deafbeef0000'
 const prefix='/campaign/'
 test.skip(!!process.env.PLAY_URL,'Requires a disposable local deployment')
@@ -39,13 +40,13 @@ test.beforeAll(async()=>{
     res.setHeader('Cache-Control','no-store')
     const body=next&&['release.json','index.html','sw.js'].includes(path)?data.toString().replaceAll(id,other):data
     if(path==='release.json')requests++
-    if(path==='release.json'&&delay)setTimeout(()=>res.end(body),delay)
+    if(path==='release.json'&&pauseRelease)void pauseRelease.then(()=>res.end(body))
     else res.end(body)
   })
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve))
   origin='http://127.0.0.1:'+(server.address() as AddressInfo).port+prefix
 })
-test.beforeEach(()=>{next=down=denied=false;delay=requests=0})
+test.beforeEach(()=>{next=down=denied=false;requests=0})
 test.afterAll(()=>{server?.close();server?.closeAllConnections()})
 
 test('The installed shell launches offline without caching an invite or a login response',async({page})=>{
@@ -87,30 +88,47 @@ test('The installed shell launches offline without caching an invite or a login 
 
 test('An update may refresh an idle home but cannot interrupt play or a save dialog',async({page})=>{
   await page.goto(origin)
-  await page.evaluate(async()=>{await navigator.serviceWorker.ready})
   const stamp=page.locator('meta[name=commander-release]')
   const check=act(page,'checkUpdate')
+  // Hold the real response until the protected activity has started. Then
+  // wait for the app to process the update before asserting it stayed put.
+  async function updateDuring(newVersion:boolean,activity:()=>Promise<void>){
+    const previous=await page.evaluateHandle(async()=>(await navigator.serviceWorker.ready).active)
+    await expect(check).toHaveAttribute('aria-busy','false')
+    next=newVersion
+    const seen=requests
+    let resume!:()=>void
+    pauseRelease=new Promise<void>(resolve=>{resume=resolve})
+    try{
+      await check.click()
+      await expect.poll(()=>requests).toBeGreaterThan(seen)
+      await activity()
+    }finally{
+      pauseRelease=undefined
+      resume()
+    }
+    await expect(check).toHaveText('Update now')
+    // The worker can still be downloading the new shell when the label changes.
+    await page.waitForFunction(old=>{
+      const current=navigator.serviceWorker.controller
+      return current!==old && current?.state==='activated'
+    },previous)
+  }
   await expect(stamp).toHaveAttribute('content',new RegExp(id+'$'))
-  await expect(check).toHaveAttribute('aria-busy','false')
-  const seen=requests
-  delay=700
-  next=true
-  await check.click()
-  await expect.poll(()=>requests).toBeGreaterThan(seen)
-  await act(page,'localSave').click()
-  await expect(page.locator('#campaign-backup')).toBeVisible()
-  await expect(check).toHaveText('Update now')
+  await updateDuring(true,async()=>{
+    await act(page,'localSave').click()
+    await expect(page.locator('#campaign-backup')).toBeVisible()
+  })
   await expect(stamp).toHaveAttribute('content',new RegExp(id+'$'))
   await page.keyboard.press('Escape')
-  delay=0
+  await expect(page.locator('#campaign-backup')).toBeHidden()
   await page.evaluate(()=>window.dispatchEvent(new Event('online')))
   await expect(stamp).toHaveAttribute('content',new RegExp(other+'$'))
-  await expect(check).toHaveAttribute('aria-busy','false')
-  next=false
-  delay=700
-  await check.click()
-  await act(page,'solo').click()
-  await act(page,'start').click()
+  await updateDuring(false,async()=>{
+    await act(page,'solo').click()
+    await act(page,'start').click()
+    await stage(page,'game')
+  })
   await expect(page.locator('#field canvas')).toHaveCount(2)
   await expect(stamp).toHaveAttribute('content',new RegExp(other+'$'))
 })

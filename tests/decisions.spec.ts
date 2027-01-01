@@ -174,9 +174,12 @@ test.describe('controlled Vite starting positions',()=>{
         await expect(p.locator('.red .remaining')).toHaveText('50')
       }
     }
-    await checkSupply(6,120)
-    await expect(g.locator('#project')).toBeEmpty()
-    await expect(g.locator('#gain')).toContainText('建造完成 · +10')
+    // Watch the temporary receipt while both seats receive the updated supply.
+    await Promise.all([
+      expect(g.locator('#gain')).toContainText('建造完成 · +10'),
+      expect(g.locator('#project')).toBeEmpty(),
+      checkSupply(6,120),
+    ])
     const firstBuild=(await state(h)).basin!.teams[1]
     expect(firstBuild.gain).toBe('build')
     await shot(g,'v1-slot-full')

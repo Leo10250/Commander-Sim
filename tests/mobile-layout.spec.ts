@@ -20,7 +20,8 @@ async function clearOfOtherControls(page: Page, selector: string) {
     }
     return problems
   })
-  expect(issues).toEqual([])
+  const viewport = page.viewportSize()
+  expect(issues, `${viewport?.width}×${viewport?.height}`).toEqual([])
 }
 
 test('guide and language switch remain accessible in both phone orientations', async ({ page }) => {
@@ -92,7 +93,8 @@ for (const world of ['frontier', 'invasion']) test('town controls and battle not
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     })
     await shot(page, world + '-phone-' + width)
-    await clearOfOtherControls(page, '#command-key,#realm-key,#paths-key,#road-goal,#road-use,.world-time,.stick,.orders,.fighter,.hudtools,.mini,#reward-ticker>div,#road-receipt')
+    const discovery = width > height && width < 740 ? ',#advance[data-kind=home]' : ''
+    await clearOfOtherControls(page, '#command-key,#realm-key,#paths-key,#road-goal,#road-use,.world-time,.stick,.orders,.fighter,.hudtools,.mini,#reward-ticker>div,#road-receipt' + discovery)
     const inside = await page.locator('.fighter').evaluate(node => {
       const { left, right } = node.getBoundingClientRect()
       return [...node.querySelectorAll('button')].every(button => {

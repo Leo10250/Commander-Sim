@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { act, newPlayer, stage } from './players'
+import { act, clearSkillHover, newPlayer, stage } from './players'
 
 const colors = ['rgb(40, 116, 255)', 'rgb(255, 228, 43)']
 async function badge(root: Locator, seat: number) {
@@ -84,6 +84,7 @@ test('expedition seats keep their numbers and colors across outfits, rules, read
     await stage(p, 'game')
     await expect(p.locator('#road-goal')).toBeVisible()
     await expect(p.locator('#veil')).toBeHidden()
+    await clearSkillHover(p)
     await p.keyboard.press('Escape')
     await badge(p.locator('#room-role'), own)
     await expect(p.locator('#room-role')).toContainText(own ? '访客' : 'Host')

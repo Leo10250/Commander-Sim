@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { act, fight, fixture, observe, pair, shot, stage, state } from './players'
+import { act, fight, fixture, observe, pair, shot, stage, state, signalFixture } from './players'
+import { Button } from '../src/game/model'
 import { RANKS } from '../src/game/skillRules'
 
 // Both staged fights take place on open ground, clear of camps and wild guards.
@@ -9,6 +10,22 @@ const rankIV = `
   for (const s of [0,1]) {
     battle.army.command(battle.heroes[s], 'hold', battle.tick)
     Object.assign(b.teams[s],{mastery:3,renown:${RANKS[2]},horn:100,asset:'device',assetSlot:-1})
+  }
+`
+// Keep the last part of the round available for the real combat lock,
+// guest attack and rematch, however long preview and reload take.
+const reviewClock = `
+  const advance = battle.advance.bind(battle)
+  const ready = battle.tick + 6
+  let preview = true, horn = false, rejoined = false
+  self.addEventListener('apply-styles', () => { preview = false }, { once: true })
+  self.addEventListener('guest-horn', () => { horn = true }, { once: true })
+  self.addEventListener('finish-round', () => { rejoined = true }, { once: true })
+  battle.advance = (...args) => {
+    if (preview && battle.tick >= ready) return
+    if (!horn && battle.tick % 2 === 0 && blue.bashStyle === 'standard') return
+    if (!rejoined && battle.tick % 2 === 0 && g.horn && !red.rallyStrike) return
+    advance(...args)
   }
 `
 const skill = (p: Page, id: string) => p.locator('[data-skill=' + id + ']')
@@ -34,7 +51,7 @@ test.describe('Bash review', () => {
     const { h, g } = await pair(browser, 100)
     try {
       await observe(h)
-      await fixture(h, 'battle.tick=60*1162\n' + rankIV)
+      await fixture(h, 'battle.tick=60*1162\n' + rankIV + reviewClock, openGround)
       await fight(h, g, /^0:/)
       await expect.poll(async () => (await state(h))?.tick ?? 0).toBeGreaterThan(60 * 1162 + 3)
       const apply = choose(h, 'apply')
@@ -66,6 +83,7 @@ test.describe('Bash review', () => {
       await expect(choose(g, 'apply')).toBeEnabled()
       expect(await bothStyles(h)).toEqual(['standard', 'standard'])
       await Promise.all([shot(h, 'ce-bash-preview-en'), shot(g, 'ce-bash-preview-zh')])
+      await signalFixture(h, 'apply-styles')
       await Promise.all([apply.click(), g.keyboard.press('Enter')])
       await expect.poll(() => bothStyles(h)).toEqual(['sweep', 'thrust'])
       await expect(skill(h, 'bash')).toContainText('Sweep')
@@ -93,9 +111,13 @@ test.describe('Bash review', () => {
       await h.keyboard.press('Enter')
       await expect.poll(() => bothStyles(h)).toEqual(['standard', 'thrust'])
 
+      // Catch up to the host before sending R so a stale press isn't discarded.
+      await expect(g.locator('.timer')).toHaveText(await h.locator('.timer').innerText())
       // Auto may spend the same light opening. With no nearby targets,
       // tap J into empty space to spend it without losing the E pickup.
+      await expect(skill(g, 'horn')).toHaveAttribute('data-state', 'ready')
       await g.keyboard.press('r')
+      await signalFixture(h, 'guest-horn')
       await expect(skill(g, 'attack').locator('i')).toHaveText('+1')
       await expect(skill(g, 'rush')).toHaveAttribute('data-state', 'loaded')
       await g.keyboard.press('j')
@@ -110,6 +132,7 @@ test.describe('Bash review', () => {
       await keyboardQ(g)
       await expect(choose(g, 'thrust')).toHaveAttribute('aria-pressed', 'true')
       await expect(choose(g, 'apply')).toBeDisabled()
+      await signalFixture(h, 'finish-round')
       for (const p of [h, g])
         await expect(p.locator('#app')).toHaveAttribute('data-stage', 'end', { timeout: 45_000 })
       await act(g, 'again').click()
@@ -180,6 +203,25 @@ test.describe('Bash review', () => {
   })
 })
 
+// The parry window is shorter than a round trip on a software renderer.
+// Run the first clash on one tick once the real J tap and K hold arrive.
+// Preserve the two short-lived HUD cues on even, publishable ticks.
+const parryClock = `
+  const advance = battle.advance.bind(battle)
+  let rally = false, read = false
+  self.addEventListener('sound-horn', () => { rally = true }, { once: true })
+  self.addEventListener('read-contact', () => { read = true }, { once: true })
+  battle.advance = (...args) => {
+    const guard = battle.inputs[1].held & ${Button.block}
+    if (battle.tick === 60 && (!battle.seats[0].click || battle.inputs[0].held & ${Button.attack} || !guard)) return
+    if (battle.tick % 2 === 0) {
+      if (red.riposte && (!rally || red.rallyStrike) && (guard || !battle.inputs[1].dx)) return
+      if (!read && battle.releases.some(v => v.side === 1 && v.technique)) return
+    }
+    advance(...args)
+  }
+`
+
 for (const rally of [false, true]) {
   const task = rally ? 'a push and a Rally hit' : 'rank II and a push before R'
   test('Auto on the guest turns a real parry into ' + task + ' without opening I', async ({ browser }) => {
@@ -204,6 +246,7 @@ for (const rally of [false, true]) {
         const y=(i-1)*24
         Object.assign(b.units(0)[i],{kind:'cavalry',hp:67,x:1210,y:800+y,formation:{x:110,y}})
       }
+      ${parryClock}
     `,
         openGround,
       )
@@ -217,6 +260,7 @@ for (const rally of [false, true]) {
         await expect(charge).toHaveText('↪', { timeout: 2000 })
         if (rally) {
           await g.keyboard.press('r')
+          await signalFixture(h, 'sound-horn')
           await expect(charge).toHaveText('↪+1', { timeout: 1000 })
         }
         await shot(g, rally ? 'ce-auto-primed' : 'ce-auto-promotion')
@@ -255,6 +299,7 @@ for (const rally of [false, true]) {
       } finally {
         await g.keyboard.up('a')
       }
+      await signalFixture(h, 'read-contact')
       await expect(charge).toBeEmpty()
       if (!rally) {
         const why = g.locator('.fighter .promotion')

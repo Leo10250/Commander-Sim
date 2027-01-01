@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { act, fixture, newPlayer, shot, stage } from './players'
+import { act, clearSkillHover, fixture, newPlayer, shot, stage } from './players'
 
 test('separate kingdoms and PvP require guest consent and survive reconnect and return to room', async ({browser}) => {
   const h = await newPlayer(browser), g = await newPlayer(browser, true)
@@ -29,6 +29,8 @@ test('separate kingdoms and PvP require guest consent and survive reconnect and 
   await g.reload()
   await stage(g, 'game')
   await expect(g.locator('#road-goal')).toBeVisible()
+  // Start can leave the pointer over a skill. Escape dismisses its tooltip first.
+  await clearSkillHover(h)
   await h.keyboard.press('Escape')
   await act(h, 'change').click()
   await act(h, 'endRound').click()
@@ -132,8 +134,10 @@ test('two rulers convene separate councils and keep both crowns after a reload',
   await act(g,'ready').click()
   await act(h,'start').click()
   for (const p of [g,h]) {
-    await expect(p.locator('#road-use')).toContainText('Convene the council')
-    await p.keyboard.press('f')
+    const prompt = p.locator('#road-use')
+    await expect(prompt).toContainText('Convene the council')
+    await expect(prompt).toBeVisible()
+    await prompt.press('f')
     const confirm = p.locator('[data-council=confirm]')
     await confirm.click()
     const emblem=p.locator('[data-flag-part="emblem"]')
@@ -230,7 +234,8 @@ test('both captains can sound the horn together and keep their own nearby specia
           if (enemy) {
             target ??= enemy.id
             if (frame.tick >= 12 && enemy.hp === 500 && v.teams[0].horn === 100)
-              out.hornReady = '1'
+              out.hornReady = String(frame.tick)
+            else delete out.hornReady
             const strikes = guilds.salvos.filter(s => s.action === 'chorus')
             if (strikes.length === 2 && strikes[1].at < strikes[0].at + strikes[0].wind && enemy.hp < enemy.max)
               out.hornHit ??= [guilds.links, enemy.max - enemy.hp].join('/')
@@ -257,7 +262,7 @@ test('both captains can sound the horn together and keep their own nearby specia
         b.teams[0].horn=100
       })
       // Keep ordinary attacks out of the damage measurement.
-      for (const u of b.units(0)) if (u.hp) u.stun = 12
+      for (const u of b.units(0)) if (u.hp) u.stun = 999
     `,351)
     await act(h,'expedition').click()
     await act(h,'kingdoms').click()
@@ -273,7 +278,7 @@ test('both captains can sound the horn together and keep their own nearby specia
       await expect(p.locator('#road-goal')).toBeVisible()
     }
     await Promise.all([h,g].map(async p => {
-      await expect(p.locator('body')).toHaveAttribute('data-horn-ready','1')
+      await expect(p.locator('body')).toHaveAttribute('data-horn-ready',/^\d+$/)
       await p.keyboard.press('p')
       await p.keyboard.press('a')
       const hint = p.locator('#paths .kin-horn')
@@ -283,6 +288,14 @@ test('both captains can sound the horn together and keep their own nearby specia
       await p.keyboard.press('p')
       await expect(hint).toBeHidden()
     }))
+    // The journal can outlive the snapshot that made each horn ready.
+    // Both screens need a fresh frame with headroom for the 45-tick input limit.
+    const readyTicks = () => Promise.all([h,g].map(p => p.evaluate(() => Number(document.body.dataset.hornReady ?? 0))))
+    const before = await readyTicks()
+    await expect.poll(async () => {
+      const [host,guest] = await readyTicks()
+      return host > before[0] && guest > before[1] && Math.abs(host - guest) < 20
+    }).toBe(true)
     await Promise.all([h.keyboard.press('r'), g.keyboard.press('r')])
     await expect(h.locator('body')).toHaveAttribute('data-horn-hit','4/178')
     await expect(g.locator('body')).toHaveAttribute('data-horn-hit','5/200')

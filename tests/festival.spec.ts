@@ -176,11 +176,18 @@ test('500 troops, two eras of specialists, six squads and Blood Moon while break
   await expect(h.locator('#tactical header')).toContainText('Squad 1')
   await expect(g.locator('#tactical header')).toContainText('小队 2')
   await images('orders')
-  for (const p of [h, g]) {
+  await both(async (p) => {
     await p.keyboard.press('Escape')
     await expect(p.locator('#tactical')).toBeHidden()
-    await p.keyboard.press('r')
-  }
+    await expect(p.locator('[data-skill=horn]')).toHaveAttribute('data-state', 'ready')
+  })
+  // Combat taps expire after 45 ticks. Leave room for input delivery while
+  // both renderers are busy with the siege and send each tap only once.
+  await expect.poll(async () => {
+    const [host, guest] = await Promise.all([h, g].map((p) => p.evaluate(() => window.observedBattle.tick)))
+    return Math.abs(host - guest)
+  }).toBeLessThan(15)
+  await both((p) => p.keyboard.press('r'))
   await expect.poll(async () => (await state(h)).heroes.every((v) => v.horn > 0)).toBe(true)
   await Promise.all([h.keyboard.press('Space'), g.keyboard.press('j')])
   await both(async (p) => {

@@ -21,12 +21,15 @@ async function tradingRoad(h:Page,buy=false) {
       battle.tick=60
       p.advance()
       placeWagon(wagon,roadLength(wagon.from,wagon.to)*.35)
+      // Keep the loaded wagon in range of the captain and witness through
+      // both confirmations, even when the guest is several frames behind.
+      trips.delete(wagon)
       Object.assign(wagon,{guards:[],tier:0,purse:10})
       Object.assign(other,{x:wagon.x+20,y:wagon.y+20,from:wagon.from,wait:6000,load:1,good:'fruit'})
       Object.assign(hero,{x:wagon.x+65*Math.cos(wagon.dir),y:wagon.y+65*Math.sin(wagon.dir),invuln:600})
       b.survey[0].refresh(b,0)
     `
-    await route.fulfill({response,body:"import {placeWagon,roadLength} from '/src/game/kingsRoad.ts';\n"+
+    await route.fulfill({response,body:"import {placeWagon,roadLength,trips} from '/src/game/kingsRoad.ts';\n"+
       source.replace(marker,'{'+setup+'}\n'+marker)})
   })
 }

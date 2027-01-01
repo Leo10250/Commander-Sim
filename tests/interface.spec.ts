@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { act, observe, pair, shot, fight, fixture, state } from './players'
+import { act, observe, pair, shot, fight, fixture, state, signalFixture } from './players'
 import { type Battle } from '../src/game/battle'
 import { configureWorld } from '../src/game/atlas'
 import { ECONOMY, MILESTONES } from '../src/game/content'
@@ -502,19 +502,23 @@ test('readiness follows horn cooldown and possession, and a blocked rally names 
     h,
     `
   b.creatures=[]
-  blue.horn=red.horn=100
-  h.horn=g.horn=2
   g.hp=0
   battle.advance()
-  red.rally=1
-  b.sites[1].owner=1
-  const enemy=b.units(0)[9]
-  Object.assign(enemy,{x:b.sites[1].x+120,y:b.sites[1].y,stun:12})
-  b.units(1)[9].hp=0
-  b.lost(b.units(1)[9])
+  self.addEventListener('charge-horns', () => {
+    blue.horn=red.horn=100
+    h.horn=g.horn=2
+    red.rally=1
+    b.sites[1].owner=1
+    const enemy=b.units(0)[9]
+    Object.assign(enemy,{x:b.sites[1].x+120,y:b.sites[1].y,stun:12})
+    b.units(1)[9].hp=0
+    b.lost(b.units(1)[9])
+  }, {once:true})
  `,
   )
   await fight(h, g)
+  // Start the short cooldown and blocked rally only once both HUDs are live.
+  await signalFixture(h, 'charge-horns')
   await expect(h.locator('[data-skill=horn]')).toHaveAttribute('data-state', 'cooling')
   await expect(h.locator('#news')).not.toContainText('号角就绪')
   await expect(h.locator('#news')).toContainText('号角就绪', { timeout: 4200 })
@@ -522,6 +526,7 @@ test('readiness follows horn cooldown and possession, and a blocked rally names 
   await expect(g.locator('#news')).not.toContainText('Horn ready')
   await expect(g.locator('[data-skill=horn]')).toBeDisabled()
   await h.keyboard.press('r')
+  await expect(h.locator('[data-skill=horn]')).toHaveAttribute('data-state', 'cooling')
   await expect(h.locator('#news')).not.toContainText('号角就绪')
   await g.keyboard.press('z')
   await expect(g.locator('#supply-info')).toContainText('Fallback')

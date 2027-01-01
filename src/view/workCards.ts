@@ -29,7 +29,7 @@ export const buildingTools = () => `<nav id="build-launch" hidden>
  <div class="work-rows"></div>
  <div class="work-destinations" hidden></div>
  <div class="work-bottom">
-   <div class="work-details"></div><div class="work-links"></div>
+   <div class="work-details"><div class="work-insight"></div></div><div class="work-links"></div>
  </div>
  <div class="work-feedback" role="status" hidden></div>
  <footer>${say('← → Site　 ↑ ↓ Item　 Tab Group　 Enter Act', '← → 据点　 ↑ ↓ 项目　 Tab 切换　 Enter 确定')}</footer>

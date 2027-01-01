@@ -115,6 +115,7 @@ export class Office {
   private current?: Row
   private task: Task
   private confirm = ''
+  private actionKey = ''
   private confirmationUntil = 0
   private seenTick = -100
   private lastFeedback = ''
@@ -216,14 +217,12 @@ export class Office {
     if (el.dataset.html === html) return
     el.dataset.html = html
     el.hidden = !html
-    const scroll = () => (name === 'work-details' ? el.firstElementChild : el)
-    const top = scroll()?.scrollTop
+    const top = el.scrollTop
     el.innerHTML = html
     for (const p of el.querySelectorAll<HTMLElement>('[data-art]')) {
       p.innerHTML = thumbnail(p.dataset.art as Building, Number(p.dataset.side), Number(p.dataset.era), this.f?.basin && Number(p.dataset.side) >= 0 ? theme(this.f.basin.teams[Number(p.dataset.side)]) : null)
     }
-    const after = scroll()
-    if (after && top) after.scrollTop = top
+    if (top) el.scrollTop = top
   }
   private reset() {
     this.follow()
@@ -345,6 +344,7 @@ export class Office {
     if (
       !this.shortcut &&
       this.box.contains(document.activeElement) &&
+      !this.node('work-details').contains(document.activeElement) &&
       document.activeElement instanceof HTMLElement
     )
       document.activeElement.blur()
@@ -694,7 +694,17 @@ export class Office {
     const submit = caption
       ? place(caption, action, off(!enabled || !!this.ticket), this.confirm ? 'confirm' : '')
       : ''
-    this.patch('work-details', '<div class="work-insight">' + desc + '</div>' + submit)
+    // Live descriptions can change between pointer down and pointer up.
+    // Keep the button for an unchanged order, but never reuse it for a new target.
+    this.patch('work-insight', desc)
+    const key = JSON.stringify([this.site, this.siteRevision, this.tab, this.mode, this.subject,
+      this.swap, this.swapSerial, this.task, this.confirm, submit])
+    if (key !== this.actionKey) {
+      this.actionKey = key
+      const insight = this.node('work-insight')
+      insight.nextElementSibling?.remove()
+      if (submit) insight.insertAdjacentHTML('afterend', submit)
+    }
     this.patch('work-links', links)
     this.feedback()
     this.focus(this.shortcut)
