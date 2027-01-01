@@ -27,7 +27,7 @@ function check() {
   }
 }
 
-// Retry the checks for a pushed commit. Never upload the caller's working tree.
+// Retry publication for the pushed commit. Never upload the caller's working tree.
 function retry() {
   const branch = git('branch', '--show-current')
   pagesPath(branch)
@@ -37,8 +37,8 @@ function retry() {
   }
   if (git('status', '--porcelain') || tip(branch) !== sha) throw new Error('Push a clean source branch first')
   const runs = JSON.parse(gh('api', api + '/actions/runs?event=push&head_sha=' + sha))
-  const match = runs.workflow_runs.find(r => r.head_branch === branch && r.path === '.github/workflows/regression.yml')
-  if (!match) throw new Error('No push run for this commit. Push a branch that includes the regression workflow.')
+  const match = runs.workflow_runs.find(r => r.head_branch === branch && r.path === '.github/workflows/publish.yml')
+  if (!match) throw new Error('No push run for this commit. Push a branch that includes the publish workflow.')
   if (match.status === 'completed') gh('run', 'rerun', String(match.id), '--repo', repo)
   console.log(match.html_url)
 }
