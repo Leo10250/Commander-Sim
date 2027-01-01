@@ -1,4 +1,5 @@
-import { isRoyal, specialists, treaties, type Adult, type PeopleNews, type Request, type Role } from '../game/peopleRules'
+import { isRoyal, specialists, specialtyPeriod, treaties, type Adult, type PeopleNews, type Request, type Role, type RoyalGift } from '../game/peopleRules'
+import { royalGifts } from '../game/royalGifts'
 import type { Calling, ProjectHelp } from '../game/settlementTypes'
 import { say, t } from '../i18n'
 import { roleName, workName } from './settlementText'
@@ -20,12 +21,16 @@ export function title(r:{role:Role; craft:Calling}){
   }
 }
 export function occupation(craft:Calling){
+  const period=specialtyPeriod[craft],when=say(' every '+period+'s','每 '+period+' 秒')
   switch(craft){
-    case 'forge':return say('1 Sunsteel every 30s','每 30 秒入库 1 日钢')
-    case 'refuge':return say('Every 6s, heal nearby rulers 32 HP and troops 14 HP','每 6 秒为附近领主恢复 32 生命，士兵恢复 14')
-    case 'market':return say('2 coins every 30s','每 30 秒收入 2 金币')
-    case 'watch':return say('3 civilization every 30s','每 30 秒获得 3 文明点')
-    case 'harvest':return say('1 Moonfruit every 30s','每 30 秒入库 1 月果')
+    case 'forge':case 'harvest':{
+      const good=goodName(craft==='forge'?'steel':'fruit')
+      return say('1 '+good+when,when+'入库 1 '+good)
+    }
+    case 'refuge':return say('Every '+period+'s, heal nearby rulers for up to 32 HP and soldiers for up to 14 HP each',
+      when+'为附近领主最多恢复 32 点生命，士兵每人最多恢复 14 点')
+    case 'market':return say('2 coins'+when,when+'收入 2 金币')
+    case 'watch':return say('3 civilization points'+when,when+'获得 3 文明点')
   }
 }
 export function service(craft:Calling,n:number){
@@ -48,6 +53,12 @@ export function proposal(role?:Role){
   if(role==='guild')return say('“At every stop, I find myself looking for you. Will you marry me?”','“每到一处驿站，我都在人群里找你。你愿意和我结婚吗？”')
   return say('“I’d like us to share a home. Will you marry me?”','“我想和你有个家。你愿意和我结婚吗？”')
 }
+export function royalGiftLabel(kind:RoyalGift, count=1) {
+  const gift=royalGifts[kind]
+  if('coins' in gift)return gift.coins*count+say(' coins',' 金币')
+  if('points' in gift)return gift.points*count+say(' civilization points',' 文明点')
+  return gift.goods.map(([ware,amount])=>goodName(ware)+' ×'+amount*count).join(' · ')
+}
 function marriageBenefit(role?:Role){
   switch(role){
     case 'princess':return say('Aurel helps defend your towns and sends horse archers to join your army.','金穗国帮你守城，还会派弓骑兵加入你的军队。')
@@ -58,7 +69,7 @@ function marriageBenefit(role?:Role){
   }
 }
 export function marriage(r:Adult){
-  return marriageBenefit(r.role)??say('In the capital · ','在首城工作 · ')+occupation(r.craft)
+  return marriageBenefit(r.role)??occupation(r.craft)
 }
 export function marriageDetails(r:Adult){
   if(r.role==='guild')return [
@@ -66,7 +77,18 @@ export function marriageDetails(r:Adult){
     say('You miss a payment if your capital is under attack when it is due. If the capital falls, payments come through another town you hold.',
       '发钱时首城正遇袭，这次就没有分红。首城失守后，改在你控制的另一座城镇发钱。'),
   ]
-  if(!r.troop||!isRoyal(r.role))return []
+  if(!r.troop||!isRoyal(r.role)){
+    const out=[say('Your spouse works in your capital. If it falls, they move to another town you hold. Work pauses without a town.',
+      '伴侣在你的首城工作。首城失守后转到你控制的其他城镇。没有城镇时暂停工作。')]
+    if(r.craft==='refuge')out.push(say('Healing reaches 330 units from the town center, even under attack. Siege engines cannot be healed.',
+      '以城镇中心为圆心，治疗半径 330。遇袭时仍可治疗。攻城器械无法接受治疗。'))
+    else if(r.craft==='forge'||r.craft==='harvest'){
+      const good=goodName(r.craft==='forge'?'steel':'fruit')
+      out.push(say('The town skips a delivery if it is under attack or already has 9 '+good+' in storage.',
+        '物资送入当地仓库。城镇遇袭或'+good+'库存已达 9 时，跳过本次入库。'))
+    }else out.push(say('A payment is skipped if the town is under attack when it is due.','结算时城镇遇袭，会跳过本次收益。'))
+    return out
+  }
   const {period,targets,power}=treaties[r.role]
   const strike=targets===1?say('hits one enemy for '+power+' damage','攻击 1 个敌人，造成 '+power+' 点伤害'):
     say('hits up to '+targets+' enemies for '+power+' damage each','最多攻击 '+targets+' 个敌人，每人受到 '+power+' 点伤害')
@@ -85,11 +107,20 @@ export function marriageDetails(r:Adult){
 }
 export function introduction(r:Adult){
   switch(r.role){
+    case 'local':return {
+      harvest:say('I saved the first Moonfruit of the season for you.','今年第一颗熟透的月果，我给你留着呢。'),
+      forge:say('Come by the forge after work. I’ll show you how to temper steel.','收工后来炉边坐坐吧，我教你淬火。'),
+      watch:say('I know a quiet path up to the lookout. Want to walk it together?','我知道一条去哨所的小路，一起走走吗？'),
+      market:say('Help me close the stall and I’ll tell you what the merchants heard.','陪我收摊吧，路上讲讲商队带来的新鲜事。'),
+      refuge:say('I’m off duty at sunset. Shall we go for a walk?','日落就有人来换班。一起去散散步吗？'),
+    }[r.craft]
     case 'princess':return say('Our messengers outride storms. I came to find out why they stopped here.','金穗国的信使跑得比风暴还快。可他们都在这里耽搁了，我来查个明白。')
     case 'prince':return say('Three ships, three shattered masts. I’m here to get my sailors home.','三艘船，三根断桅。我得把水手们都带回海崖国。')
     case 'queen':return say('I brought our best healers. Now we need a safe way to move the wounded.','我带来了月湖国最好的医师。现在还缺一条转运伤员的安全道路。')
     case 'king':return say('My border forts can spare a company, if I can trust the roads.','只要道路安全，山石国的边军就能抽调人手来这里。')
-    case 'guild':return say('Every cart that goes missing leaves a family waiting at the gate.','商车晚归一天，就有一家人在城门口多等一天。')
+    case 'guild':return r.gender==='female'?
+      say('I still ride the first trade route I ever opened. Care to join me?', '我还常走自己开辟的第一条商路。下次一起去吗？'):
+      say('Every cart that goes missing leaves a family waiting at the gate.','商车晚归一天，就有一家人在城门口多等一天。')
     case 'surgeon':return say('The splint is off. I can hold a needle again.','夹板拆掉了，我又能拿起缝合针了。')
     case 'engineer':return say('You lifted that axle. I’ll forge you a stronger one.','你帮我抬走了那根车轴，我替你打一根更结实的。')
     case 'minter':return say('The bandits took my purse, but missed the dies.','劫匪拿走了钱袋，没发现我身上的铸模。')
@@ -166,7 +197,8 @@ export function peopleNews(e:PeopleNews,town:string):Notice {
     case 'dating':return {title:name,detail:say('“I’d like that. Let’s see where this takes us.”','“我愿意。我们试着交往吧。”'),extra:say('Propose at 75 affection · ','好感 75 可求婚 · ')+town,tone}
     case 'proposal':return {title:name+say(' proposed','向你求婚'),detail:proposal(e.role),extra:town+say(' · F to reply',' · 按 F 答复'),tone}
     case 'declined':return {title:name,detail:say('You parted as friends.','彼此约定，做回朋友。')}
-    case 'married':return {title:say('Married · ','结为伴侣 · ')+name,detail:marriageBenefit(e.role)??say('Your partner will help in your capital.','伴侣开始协助首城。'),extra:home,tone}
+    case 'married':return {title:say('Married · ','结为伴侣 · ')+name,detail:marriageBenefit(e.role)??(e.craft?occupation(e.craft):say('Your partner will help in your capital.','伴侣开始协助首城。')),
+      extra:e.grant?say('Wedding gift · ','新婚贺礼 · ')+royalGiftLabel(e.grant):home,tone}
     case 'retinue':return {title:town,detail:royalHouse(e.role)+say(' sent a ',' 派来 1 名')+t(e.troop!),tone}
     case 'relief':return {title:royalHouse(e.role)+say(' defends ',' 驰援')+town,
       detail:say('Damage ','造成伤害 ')+e.damage+(e.healed?say(' · Healed ',' · 治疗 ')+e.healed:''),

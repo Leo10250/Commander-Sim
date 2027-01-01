@@ -6,7 +6,9 @@ import { TYPES, machine } from './content'
 import { SIDES, dist2, foe, type Side } from './model'
 import { nearResidents, type Calling, type ProjectHelp } from './settlementTypes'
 import { royalRelief } from './royalPacts'
-import { supplyLocal } from './settlementService'
+import { deliverRoyalGift } from './royalGifts'
+import { asTownOwner, supplyLocal } from './settlementService'
+import { foreignResidence, visitBlock } from './residentVisits'
 import { SETTLEMENTS } from './kingdom'
 import { maxHealth } from './vitals'
 import {
@@ -35,13 +37,8 @@ export function peopleView(b:Basin):PeopleView|undefined {
     otherGovernors:!b.realms?rival?.children.flatMap(c=>c.town===undefined?[]:[c.town]):undefined}
 }
 const held=(b:Basin,t:FrontierTown)=>b.journey!.opening!.construction.held(t)
-function open(b:Basin,t:FrontierTown){
-  if(!t?.life||t.danger||t.orcs||b.journey!.unliving.occupied(t))return false
-  const flag=t.site>=0?b.sites[t.site]:b.wilderness[t.wild]
-  return t.owner===-1?flag.owner===-1:held(b,t)
-}
 function present(b:Basin,t:FrontierTown){
-  return open(b,t)&&nearResidents(b.game.heroes[0],t,b.journey!.stewards)
+  return !visitBlock(b,t)&&nearResidents(b.game.heroes[0],t,b.journey!.stewards)
 }
 function take(b:Basin,good:Ware,n=1){
   const a=b.journey!.opening!.estate
@@ -68,7 +65,8 @@ function requestNews(b:Basin,q:Request,who:Adult,state:'accepted'|'ready'|'paid'
   favor?:number,prosperity?:number,help?:ProjectHelp){
   const paid=state==='paid',coins=paid?q.coins:0,points=paid?q.points:0
   b.journey!.report({kind:'request',state,town:q.town,person:who.id,name:who.name,stage:q.stage,coins,points,favor,prosperity,help,
-    stock:q.stage===0?b.journey!.wealth.stores[q.town].stock[q.good]??0:undefined,
+    stock:q.stage===0&&!foreignResidence(b,b.frontier!.towns[q.town])?
+      b.journey!.wealth.stores[q.town].stock[q.good]??0:undefined,
     good:q.stage===0?q.good:undefined,count:q.count},
     paid?reward(b,'resident/'+q.person+'/'+q.stage,coins,points):undefined)
 }
@@ -120,8 +118,10 @@ function converse(b:Basin,book:PeopleBook,a:Household,cmd:Extract<PeopleOrder,{p
         // A trader or another player may have filled the last slot since
         // the conversation opened. Leave the pack and the request intact.
         if(!take(b,q.good,q.count))return false
-        supplyLocal(b,t,q.good)
-        help=b.frontier!.settlements[town].supplies(name,q.good,r.role==='local'?r.craft:undefined)
+        // A visitor may deliver to an ally but cannot choose or accelerate
+        // the ally's projects. Only the receiving town gets the stock notice.
+        asTownOwner(b,t,()=>supplyLocal(b,t,q.good))
+        if(!foreignResidence(b,t))help=b.frontier!.settlements[town].supplies(name,q.good,r.role==='local'?r.craft:undefined)
       }
       a.requests.splice(a.requests.indexOf(q),1)
       const increase=Math.min(FAVOR_REWARD,100-heart.favor)
@@ -156,12 +156,13 @@ function converse(b:Basin,book:PeopleBook,a:Household,cmd:Extract<PeopleOrder,{p
   }
   if(!together||heart.favor<MARRY_FAVOR||!!a.dating!.proposal!==(cmd.action==='yes'))return false
   a.spouse={person:r,since:now,worked:0,service:0}
+  deliverRoyalGift(b,a.spouse,true)
   delete a.dating
   if(other?.dating?.person===person){
     delete other.dating
     g.asCaptain(foe(g.seatId),()=>j.report({kind:'family',state:'declined',town,name}))
   }
-  j.report({kind:'family',state:'married',town,name,role:r.role,troop:r.troop})
+  j.report({kind:'family',state:'married',town,name,role:r.role,craft:r.craft,troop:r.troop,grant:a.spouse.grant?.kind})
   j.stand.emit('pledge',h,h,h,0,95,30,130,0)
   g.signal(t,'council')
   return true
@@ -287,6 +288,7 @@ function advanceFamily(b:Basin,book:PeopleBook,a:Household,seat:Side){
     const {name,role,troop,craft}=spouse.person
     spouse.worked++
     if(troop){
+      if(!t.danger)deliverRoyalGift(b,spouse)
       const dispatched=royalRelief(b,spouse,towns)
       if(!dispatched&&!t.danger&&spouse.worked>=45&&j.join({x:t.x+40,y:t.y+55},troop)){
         spouse.worked=0
@@ -295,7 +297,13 @@ function advanceFamily(b:Basin,book:PeopleBook,a:Household,seat:Side){
       }
     }else if(role==='guild'){
       if(!t.danger&&spouse.worked%30===0){j.nations.crown.view.coins+=5;spouse.service+=5}
-    }else spouse.service+=work(b,t,craft,spouse.worked)
+    }else{
+      const amount=work(b,t,craft,spouse.worked)
+      if(amount){
+        spouse.service+=amount
+        spouse.serviceTown=t.id
+      }
+    }
   }
   for(const c of a.children){
     if(now<c.born)continue

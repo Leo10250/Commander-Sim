@@ -11,7 +11,7 @@ async function checkWidth(pane:Locator){
 
 for(const locale of ['en-US','zh-CN'])test.describe('Family · '+locale,()=>{
   test.use({locale,viewport:{width:1024,height:722}})
-  test('All six visitors fit, and selecting a royal shows the same portrait during conversation',async({page})=>{
+  test('All six visitors fit, with two guild portraits and four distinct royal gifts',async({page})=>{
     test.skip(!!process.env.PLAY_URL,'Local campaign checkpoint')
     await page.goto('/?world=settlements')
     await act(page,'start').click()
@@ -32,18 +32,30 @@ for(const locale of ['en-US','zh-CN'])test.describe('Family · '+locale,()=>{
     const benefits=cn?{Neri:'金币',Omar:'金币',Valen:'骑士',Cedric:'装甲步兵',Ysolde:'救治守军',Lyra:'弓骑兵'}:
       {Neri:'coins',Omar:'coins',Valen:'knights',Cedric:'armored infantry',Ysolde:'heals your defenders',Lyra:'horse archers'}
     const details=pane.locator('details.marriage-details'),summary=details.locator('summary')
+    const gifts=new Set<string>(),guilds=new Set<string>()
+    const offer=pane.locator('.royal-gift')
     for(const [name,benefit] of Object.entries(benefits)){
       const seat=plans.filter({hasText:name})
       await seat.click()
       await expect(seat).toHaveAttribute('aria-pressed','true')
       await expect(pane.locator('.people-title')).toContainText(name)
       const role=await seat.locator('img').getAttribute('data-portrait')
-      if(role==='guild')await expect(portrait).toHaveCount(0)
-      else{
-        await expect(portrait).toHaveAttribute('data-portrait',role!)
-        await expect(portrait).toBeInViewport({ratio:1})
-        await expect.poll(()=>portrait.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-        expect(await portrait.evaluate(el=>el.clientWidth)).toBeGreaterThan(await seat.locator('img').evaluate(el=>el.clientWidth))
+      await expect(portrait).toHaveAttribute('data-portrait',role!)
+      await expect(portrait).toBeInViewport({ratio:1})
+      await expect.poll(()=>portrait.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      expect(await portrait.evaluate(el=>el.clientWidth)).toBeGreaterThan(await seat.locator('img').evaluate(el=>el.clientWidth))
+      if(role==='guild'){
+        const gender=name==='Neri'?'female':'male'
+        await expect(portrait).toHaveAttribute('data-gender',gender)
+        await expect(seat.locator('img')).toHaveAttribute('data-gender',gender)
+        guilds.add((await portrait.getAttribute('src'))!)
+        await expect(offer).toHaveCount(0)
+        await shot(page,'court-'+locale+'-'+name)
+      }else{
+        await expect(offer).toBeInViewport({ratio:1})
+        await expect(offer).toContainText(cn?'成婚时及之后每 60 秒':'At marriage and every 60s')
+        gifts.add((await offer.getAttribute('data-grant'))!)
+        if(await offer.getAttribute('data-grant')==='gold')await expect(offer).toContainText(cn?'8 金币':'8 coins')
       }
       await checkWidth(pane)
       expect(await pane.evaluate(el=>el.scrollHeight-el.clientHeight),name).toBeLessThanOrEqual(1)
@@ -58,6 +70,9 @@ for(const locale of ['en-US','zh-CN'])test.describe('Family · '+locale,()=>{
       await summary.press('Enter')
       await expect(details).toHaveJSProperty('open',false)
     }
+    expect(guilds.size).toBe(2)
+    expect([...gifts].sort()).toEqual(['building','gold','learning','rare'])
+    const lyraGift=await offer.innerText()
     const lyra=await portrait.getAttribute('src')
     const visit=pane.locator('[data-visit]')
     await expect(visit).toBeInViewport({ratio:1})
@@ -86,6 +101,7 @@ for(const locale of ['en-US','zh-CN'])test.describe('Family · '+locale,()=>{
     const dialogue=page.locator('.resident-page')
     await expect(dialogue.locator('[data-plan][aria-pressed=true]')).toContainText('Lyra')
     await expect(portrait).toHaveAttribute('src',lyra!)
+    await expect(dialogue.locator('.royal-gift')).toHaveText(lyraGift)
     await expect(dialogue.locator('[data-person-action=visit]')).toBeEnabled()
     const info=dialogue.locator('.marriage-details summary')
     await info.press('Space')

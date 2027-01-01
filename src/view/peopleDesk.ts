@@ -1,10 +1,12 @@
 import type { FrontierTown } from '../game/frontier'
 import { FIELD_REACH } from '../game/estateRules'
+import { GIFT_SECONDS, royalGift } from '../game/royalGifts'
 import { dist2, type Frame, type Vec } from '../game/model'
-import { nearResidents,projectHelp } from '../game/settlementTypes'
+import { projectHelp } from '../game/settlementTypes'
+import { foreignResidence,visitBlock } from '../game/residentVisits'
 import {
   ADULT_AGE,DATING_FAVOR,FAVOR_REWARD,GIFT_TICKS,GROW_TICKS,MARRY_FAVOR,MAX_CHILDREN,MAX_REQUESTS,
-  PROPOSAL_TICKS,VISIT_TICKS,adults,bond,childAge,favorite,governorCraft,governorIncome,nextRequest,
+  PROPOSAL_TICKS,VISIT_TICKS,adults,bond,childAge,favorite,governorCraft,governorIncome,isRoyal,nextRequest,
   progress,requestTarget,specialists,stockFull,surveyTarget,type Adult,type PeopleOrder,type Request,
 } from '../game/peopleRules'
 import { say,t as unit } from '../i18n'
@@ -12,10 +14,10 @@ import type { FieldAction } from './fieldActions'
 import type { Plan } from './townDesk'
 import { townName } from './frontierText'
 import { goodName } from './wealthNames'
-import { heldByDead } from './lessonTowns'
-import { introduction,marriage,marriageDetails,occupation,payout,projectOutcome,proposal,requestLine,rescueLine,royalHouse,service,task,title } from './peopleText'
-import { peoplePortrait,royalPortrait } from './peopleArt'
-import { collectTarget,gatheringDelay,meetingDelay,visitTarget } from './peopleRoad'
+import { introduction,marriage,marriageDetails,occupation,payout,projectOutcome,proposal,requestLine,rescueLine,royalGiftLabel,royalHouse,service,task,title } from './peopleText'
+import { guildPortrait,peoplePortrait,royalPortrait } from './peopleArt'
+import { workerPortrait } from './settlementArt'
+import { canMeet,collectTarget,gatheringDelay,meetingDelay,visitTarget } from './peopleRoad'
 import { requestSupply } from './supplyRoutes'
 import './peopleDesk.css'
 
@@ -28,11 +30,6 @@ function send(f:Frame,label:string,cmd:Command,context?:string):FieldAction{
     ...(context?{context,confirm:label}:{})}
 }
 
-function here(f:Frame,t:FrontierTown){
-  const h=f.heroes[0],j=f.basin!.journey!
-  return h.hp>0&&!h.back&&h.slot===-1&&!j.dragon.mounted&&!j.walking?.aboard&&j.harvest?.flight===undefined&&
-    !t.danger&&!t.orcs&&!heldByDead(f,t)&&(t.owner===-1||j.pledged.includes(t.id))&&nearResidents(h,t,j.stewards)
-}
 type Encounter=FieldAction & {spot:Vec}
 export function encounterPeople(f:Frame):Encounter[]{
   const b=f.basin!,j=b.journey!,v=j.people,h=f.heroes[0]
@@ -45,7 +42,7 @@ export function encounterPeople(f:Frame):Encounter[]{
   }
   const p=v.specialists.find(p=>p.town===undefined&&p.seat===v.seat)
   if(p){
-    const town=b.frontier!.towns.find(t=>j.pledged.includes(t.id)&&here(f,t))
+    const town=b.frontier!.towns.find(t=>j.pledged.includes(t.id)&&canMeet(f,t))
     if(town){
       const who=specialists[p.id],label=say('Welcome ','安置 ')+who.name
       actions.push({...send(f,label,{action:'welcome',specialist:p.id,town:town.id},
@@ -90,7 +87,7 @@ function card(heading:string,summary:string,body:string,actions:string,portrait=
     '</span></div><div>'+body+'</div>'+(actions?'<div class="people-actions">'+actions+'</div>':'')+'</div>'
 }
 function quest(f:Frame,t:FrontierTown,r:Adult,q:Request,active:boolean,button:Button){
-  const j=f.basin!.journey!,a=j.people!.family,person=r.id,inside=here(f,t)
+  const j=f.basin!.journey!,a=j.people!.family,person=r.id,inside=canMeet(f,t),foreign=foreignResidence(f.basin!,t)
   const n=progress(q,j.opening!.estate?.pack,f.heroes[0].kills),ready=n>=q.count
   const status=q.stage===0?goodName(q.good):q.stage===1?say('Mark with F','到场按 F 标记'):say('Personal kills','亲手击败敌人')
   const have=j.opening!.estate?.pack[q.good]??0
@@ -103,7 +100,7 @@ function quest(f:Frame,t:FrontierTown,r:Adult,q:Request,active:boolean,button:Bu
   const find=()=>source?.path?button({id:'people/findSupply',label:source.label,track:active?requestTarget(person):collectTarget(q)}):''
   let action=''
   if(active){
-    if(blocked)action+=button({id:'submit',label:say('Warehouse full','仓库已满')},true)
+    if(blocked)action+=button({id:'submit',label:foreign?say('Try again later','暂时无法交付'):say('Warehouse full','仓库已满')},true)
     else if(source)action+=find()
     else if(ready&&inside)action+=button(send(f,say('Turn in','提交委托'),{action:'submit',person}))
     else action+=button(track(requestTarget(person),ready?say('Return to ','回到')+townName(t):say('Track','追踪委托')))
@@ -112,32 +109,68 @@ function quest(f:Frame,t:FrontierTown,r:Adult,q:Request,active:boolean,button:Bu
   else action+=button(send(f,full?say('Finish another request first','已有 3 个委托'):say('Accept request','接受委托'),{action:'accept',person,...(goods?{good:goods}:{})}),full)
   if(!active)action+=find()
   const increase=Math.min(FAVOR_REWARD,100-bond(a,person).favor)
-  const help=goods?projectHelp(t,r.role==='local'?r.craft:undefined):undefined
-  const supply=!goods?'':blocked?say('Use some of the town’s stock or abandon this request. You keep the goods.',
-    '可先用掉库存，或放弃委托。物资仍在行囊中。'):goodName(goods)+say(' in town ',' 城内库存 ')+(store.stock[goods]??0)+
-    '/9 → '+((store.stock[goods]??0)+1)+'/9'+projectOutcome(help)+
-    (help&&!help.seconds?say(' · Fixed on delivery',' · 交付后不能改选'):'')
+  let supply=''
+  if(goods&&foreign)supply=blocked?say('Keep the goods and return later.','物资仍在行囊中，稍后再来。'):
+    say('Deliver from your pack to the allied town.','从你的行囊交付给盟友城镇。')
+  else if(goods){
+    const help=projectHelp(t,r.role==='local'?r.craft:undefined),count=store.stock[goods]??0
+    supply=blocked?say('Use some of the town’s stock or abandon this request. You keep the goods.',
+      '可先用掉库存，或放弃委托。物资仍在行囊中。'):goodName(goods)+say(' in town ',' 城内库存 ')+count+
+      '/9 → '+(count+1)+'/9'+projectOutcome(help)+(help&&!help.seconds?say(' · Fixed on delivery',' · 交付后不能改选'):'')
+  }
   return card(task(q.stage)+(active?say(' · Accepted',' · 已接取'):''),cost,
     '“'+requestLine(q,r)+'”'+(source&&!source.path?'<small class="people-short">'+source.label+'</small>':'')+
     (supply?'<small>'+supply+'</small>':'')+'<small>'+payout(q.coins,q.points)+(increase?say(' · Affection +',' · 好感 +')+increase:'')+'</small>',action)
 }
-function marriageInfo(r:Adult,married=false,record=''){
+const townsperson=(r:Adult)=>!isRoyal(r.role)&&r.role!=='guild'
+const ageLabel=(r:Adult)=>r.age+say(' years',' 岁')
+function figure(f:Frame,r:Adult){
+  return r.role==='local'?workerPortrait(r.craft):peoplePortrait(r.role,r.id,f.basin?.worldSeed)
+}
+function portrait(f:Frame,r:Adult){
+  if(townsperson(r))return '<div class="court-portrait resident-portrait">'+figure(f,r)+'</div>'
+  const seed=f.basin?.worldSeed
+  return r.role==='guild'?guildPortrait(r.id,seed):royalPortrait(r.role,seed)
+}
+function marriageInfo(f:Frame,r:Adult,married=false,record=''){
   const benefit=(married?'':say('After marriage · ','婚后 · '))+marriage(r)
   const lines=marriageDetails(r)
-  if(!lines.length)return married?benefit:'<small>'+benefit+'</small>'
-  const more=r.role==='guild'?say('Payment details','分红详情'):say('Alliance details','支援详情')
-  return '<div class="marriage-benefit">'+benefit+'</div><details class="marriage-details"><summary>'+more+
+  const spouse=married?f.basin?.journey?.people?.family?.spouse:undefined
+  let summary=''
+  if(townsperson(r)){
+    const b=f.basin!,j=b.journey!,towns=b.frontier!.towns
+    // Construction offers are available for every held town, even when all
+    // buildings are complete. They exclude an ally's and a fallen capital.
+    const held=(t:FrontierTown)=>j.opening!.offers.some(o=>o.town===t.id)
+    const seat=towns[j.seat],post=seat&&held(seat)?seat:towns.find(held)
+    const where=post?townName(post):say('Needs a town','需有城镇')
+    summary='<small class="spouse-town">'+say('Workplace · ','工作地点 · ')+where+'</small>'
+    if(spouse)summary+='<small class="spouse-service">'+say('Total · ','累计 · ')+service(r.craft,Math.round(spouse.service))+'</small>'
+  }else if(isRoyal(r.role)){
+    const grant=spouse?.grant
+    const kind=grant?.kind??royalGift(f.basin?.worldSeed??0,r.role)
+    const when=married?say('Every '+GIFT_SECONDS+'s','每 '+GIFT_SECONDS+' 秒'):
+      say('At marriage and every '+GIFT_SECONDS+'s','成婚时及之后每 '+GIFT_SECONDS+' 秒')
+    summary='<div class="royal-gift" data-grant="'+kind+'">'+when+' · '+royalGiftLabel(kind)+'</div>'
+    const materials=kind==='building'||kind==='rare'
+    lines.unshift(say('Later gifts wait for a safe capital. If it falls, another town you hold takes over.',
+      '后续赠礼在首城安全时送达。首城失守后，改由你的其他城镇接收。')+
+      (materials?say(' Materials go straight to your pack.','物资直接放入行囊。'):''))
+    if(grant?.deliveries)record+='<small>'+say('Gifts received · ','累计获赠 · ')+royalGiftLabel(kind,grant.deliveries)+'</small>'
+  }
+  const more=townsperson(r)?say('Work details','工作详情'):r.role==='guild'?say('Payment details','分红详情'):say('Alliance details','支援详情')
+  return '<div class="marriage-benefit">'+benefit+'</div>'+summary+'<details class="marriage-details"><summary>'+more+
     '</summary>'+lines.map(text=>'<div>'+text+'</div>').join('')+record+'</details>'
 }
 function romance(f:Frame,t:FrontierTown,r:Adult,button:Button,travel?:()=>string){
   const j=f.basin!.journey!,v=j.people!,a=v.family,person=r.id
   const {favor,gift,visit}=bond(a,person),dated=a?.dating?.person===person,proposed=dated&&a.dating!.proposal
-  const inside=here(f,t),spouse=a?.spouse?.person.id===person
+  const inside=canMeet(f,t),spouse=a?.spouse?.person.id===person
   const amount=say('Affection ','好感 ')+favor+'/100'
   const bar='<progress max="100" value="'+favor+'" aria-label="'+amount+'"></progress>'
-  const age=r.name+' · '+r.age+say(' years',' 岁')
-  const profile=(summary:string,body:string,actions:string)=>card(age,summary,body,actions,royalPortrait(r.role,f.basin?.worldSeed))
-  if(spouse)return profile(say('Spouse','伴侣'),marriageInfo(r,true),'<button data-desk="family">'+say('Family','家庭')+'</button>')
+  const age=r.name+' · '+(townsperson(r)?title(r)+' · ':'')+ageLabel(r)
+  const profile=(summary:string,body:string,actions:string)=>card(age,summary,body,actions,portrait(f,r))
+  if(spouse)return profile(say('Spouse','伴侣'),marriageInfo(f,r,true),'<button data-desk="family">'+say('Family','家庭')+'</button>')
   if(v.otherSpouse===person)return profile(say('Married','已婚'),say('“Good to see you, friend.”','“老朋友，很高兴见到你。”'),'')
   const friends=!!a?.spouse||!!a?.dating&&!dated
   let line=proposed?proposal(r.role):
@@ -145,12 +178,12 @@ function romance(f:Frame,t:FrontierTown,r:Adult,button:Button,travel?:()=>string
     say('Dating · 75 affection to propose','交往中 · 好感 75 可求婚'):
     favor>=DATING_FAVOR?say('“I kept a seat for you by the fire.”','“我给你在炉边留了个位子。”'):say('Talk or help with a request.','交谈或完成委托能增进好感。')
   if(!friends&&!dated&&favor<DATING_FAVOR)line+=say(' Start dating at 40.','好感 40 可交往。')
-  if(!friends&&(dated||favor>=DATING_FAVOR||r.troop||r.role==='guild'))line+=marriageInfo(r)
+  if(!friends)line+=marriageInfo(f,r)
   if(!inside&&!proposed)return profile(amount,bar+line,travel?.()??'')
   let controls=''
   if(dated){
     if(inside&&favor>=MARRY_FAVOR)controls+=button(send(f,proposed?say('Accept proposal','答应求婚'):say('Propose','求婚'),
-      {action:proposed?'yes':'propose',person},say('Marry ','与 ')+r.name+say(' for life?','结为终身伴侣？')+marriageInfo(r)))
+      {action:proposed?'yes':'propose',person},say('Marry ','与 ')+r.name+say(' for life?','结为终身伴侣？')+marriageInfo(f,r)))
     else if(proposed)controls+=button(track(visitTarget(person),say('Visit ','拜访 ')+r.name))
     else controls+=button({id:'propose',label:say('Propose at 75','好感 75 可求婚')},true)
     if(inside&&favor>=MARRY_FAVOR&&!proposed){
@@ -161,7 +194,8 @@ function romance(f:Frame,t:FrontierTown,r:Adult,button:Button,travel?:()=>string
     controls+=button(send(f,proposed?say('Decline','婉拒'):say('Stay friends','做回朋友'),
       {action:proposed?'decline':'separate',person},say('End the courtship and stay friends?','结束交往，做回朋友？')))
   }else if(!friends&&favor>=DATING_FAVOR){
-    controls+=button(send(f,say('Start dating','提出交往'),{action:'date',person},r.name+say(' would like to date you. You can still stay friends.','也想和你交往。你也可以继续做朋友。')))
+    controls+=button(send(f,say('Start dating','提出交往'),{action:'date',person},r.name+say(' would like to date you. You can still stay friends.','也想和你交往。你也可以继续做朋友。')+
+      (townsperson(r)?marriageInfo(f,r):'')))
   }
   if(inside&&favor<100&&!proposed){
     const talk=(visit??-VISIT_TICKS)+VISIT_TICKS-f.tick,wait=(gift??-GIFT_TICKS)+GIFT_TICKS-f.tick
@@ -178,52 +212,67 @@ export function conversation(f:Frame,t:FrontierTown,r:Adult,original?:Plan){
   const current=a?.requests.find(q=>q.person===person),q=current??nextRequest(r,heart.done,j.wealth!.riches.fields,t,f.heroes[0].kills,j.wealth!.stores[t.id])
   const ready=current&&!stockFull(current,j.wealth!.stores[t.id])&&progress(current,j.opening?.estate?.pack,f.heroes[0].kills)>=current.count
   const ask=a?.dating?.person===person&&a.dating.proposal
+  const foreign=foreignResidence(f.basin!,t),idle=foreign?say('No requests','暂无委托'):say('Well stocked','库存充足')
   const links:FieldAction[]=[],button=buttons(links)
   let body=''
   if(ask)body+=romance(f,t,r,button)
   if(q)body+=quest(f,t,r,q,!!current,button)
-  else if(heart.done===0)body+=card(say('Well stocked','库存充足'),'',say('“No supplies needed right now. Please check back later.”','“暂时不缺物资，过段时间再来看看吧。”'),'')
+  else if(heart.done===0)body+=card(idle,'',foreign?say('“Please check back later.”','“过段时间再来看看吧。”'):
+    say('“No supplies needed right now. Please check back later.”','“暂时不缺物资，过段时间再来看看吧。”'),'')
   else body+=card(say('Requests complete','委托已完成'),'3/3',say('“The crew made it home. Thank you.”','“大家都平安回来了。谢谢。”'),'')
   if(!ask)body+=romance(f,t,r,button)
   const expert=v.specialists.find(p=>p.town===t.id&&t.id*100+80+p.id===person)
-  if(expert)body+=card(title(r),service(r.craft,expert.service),occupation(r.craft),'')
-  const localStatus=original?.status===say('Local idea','居民设想')?undefined:original?.status
+  if(expert&&!foreign)body+=card(title(r),service(r.craft,expert.service),occupation(r.craft),'')
+  const localStatus=foreign||original?.status===say('Local idea','居民设想')?undefined:original?.status
   const status=ask?say('Proposal','求婚中'):ready?say('Turn in','可提交'):current?say('In progress','委托中'):
     a?.spouse?.person.id===person?say('Spouse','伴侣'):a?.dating?.person===person?say('Dating','交往中'):
-    heart.favor?say('Affection ','好感 ')+heart.favor:q?localStatus||say('Request','可接委托'):heart.done?say('Complete','已完成'):say('Well stocked','库存充足')
-  const story=original?.preview??'<div class="resident-speech">“'+introduction(r)+'”</div>'
+    heart.favor?say('Affection ','好感 ')+heart.favor:q?localStatus||say('Request','可接委托'):heart.done?say('Complete','已完成'):idle
+  const story=foreign&&original?'':original?.preview??'<div class="resident-speech">“'+introduction(r)+'”</div>'
   const preview='<div class="people-content people-dialogue">'+body+'</div>'+story
-  return {label:r.name,person:r.id,description:title(r),status,info:'',art:original?.art??peoplePortrait(r.role,r.id,f.basin?.worldSeed),
+  return {label:r.name,person:r.id,craft:r.craft,description:title(r),status,info:'',art:original?.art??figure(f,r),
     preview,links,action:links[0],priority:ask?9:ready?8:current?7:a?.dating?.person===person?6:0}
 }
 
-export function familyPlans(f:Frame,t:FrontierTown):Plan[]{
+export function familyTowns(f:Frame){
+  return f.basin!.frontier!.towns.filter(t=>{
+    const block=visitBlock(f.basin!,t)
+    return !block||block==='danger'
+  })
+}
+export function familyPlans(f:Frame,t:FrontierTown,locals=false):Plan[]{
   const b=f.basin!,j=b.journey!,v=j.people!,a=v.family,towns=b.frontier!.towns,spouse=a?.spouse,town=t.id
   const links:FieldAction[]=[],button=buttons(links)
   if(!spouse||!a){
-    const visitors=towns.flatMap(p=>adults(p,v.specialists)).filter(r=>r.troop||r.role==='guild'||r.id===a?.dating?.person)
+    const visitors=locals?adults(t,v.specialists).filter(townsperson):
+      towns.flatMap(p=>adults(p,v.specialists)).filter(r=>!townsperson(r)||r.id===a?.dating?.person)
     visitors.sort((x,y)=>Number(y.id===a?.dating?.person)-Number(x.id===a?.dating?.person)||Number(y.town===town)-Number(x.town===town))
     return visitors.map(r=>{
       const host=towns[r.town],dating=a?.dating?.person===r.id
       const pending=dating&&a.dating?.proposal,links:FieldAction[]=[],btn=buttons(links)
-      const visit=()=>here(f,host)?'<button data-visit="'+r.id+'"><kbd>F</kbd>'+say('Talk to ','交谈 · ')+r.name+'</button>':
+      const visit=()=>canMeet(f,host)?'<button data-visit="'+r.id+'"><kbd>F</kbd>'+say('Talk to ','交谈 · ')+r.name+'</button>':
         btn(track(visitTarget(r.id),say('Visit ','前往')+townName(host)))
-      let detail=dating?romance(f,host,r,btn,visit):card(r.name+' · '+title(r),townName(host),
-        '“'+introduction(r)+'”'+marriageInfo(r),visit(),royalPortrait(r.role,b.worldSeed))
+      const ally=foreignResidence(b,host)&&j.realms?.mode==='peace'
+      const place=(ally?say('Ally · ','盟友 · '):'')+townName(host)
+      const affection=say('Affection ','好感 ')+bond(a,r.id).favor+'/100'
+      const available=v.otherSpouse!==r.id
+      const note=!available?say('Married','已婚'):affection
+      const heading=r.name+' · '+title(r)+(locals?' · '+ageLabel(r):'')
+      let detail=dating?romance(f,host,r,btn,visit):card(heading,place+' · '+note,
+        '“'+introduction(r)+'”'+(available?marriageInfo(f,r):''),visit(),portrait(f,r))
       const delay=meetingDelay(f,host)
-      if(delay)detail+='<div class="people-help">'+delay+'</div>'
-      const status=pending?say('Proposal','待答复'):dating?say('Dating','交往中'):v.otherSpouse===r.id?say('Married','已婚'):townName(host)
-      return {label:r.name,art:peoplePortrait(r.role,r.id,b.worldSeed),description:title(r),info:'',status,links,
-        action:links[0]??{id:'visit/'+r.id,label:''},preview:'<div class="people-content">'+detail+
-        '<div class="people-help">'+say('Meet in town. Date at 40 affection, propose at 75. After marriage, have or adopt children.',
-          '在城里结识居民和访客。好感 40 可交往，75 可求婚。婚后可生育或收养孩子。')+'</div></div>'}
+      const tip=delay??(available&&(!a?.dating||dating)?
+        say('Likes ','喜欢')+goodName(favorite[r.craft])+say(' · Date at 40 affection · Propose at 75',' · 好感 40 可交往，75 可求婚'):'')
+      if(tip)detail+='<div class="people-help">'+tip+'</div>'
+      const status=pending?say('Proposal','待答复'):dating?say('Dating','交往中'):v.otherSpouse===r.id?say('Married','已婚'):locals?affection:townName(host)
+      return {label:r.name,person:r.id,craft:r.craft,art:figure(f,r),description:title(r),info:'',status,links,
+        action:links[0]??{id:'visit/'+r.id,label:''},preview:'<div class="people-content">'+detail+'</div>'}
     })
   }
-  const r=spouse.person,own=j.pledged.includes(town),present=own&&here(f,t)
+  const r=spouse.person,own=j.pledged.includes(town),present=own&&canMeet(f,t)
   const earned=r.troop?say('Joined your army · '+spouse.service,'累计入队 '+spouse.service+' 人'):
-    r.role==='guild'?say('Total paid · '+spouse.service+' coins','累计分红 '+spouse.service+' 金币'):service(r.craft,spouse.service)
-  let spouseStatus=r.troop||r.role==='guild'?title(r):earned
-  let record='<small>'+earned+'</small>'
+    r.role==='guild'?say('Total paid · '+spouse.service+' coins','累计分红 '+spouse.service+' 金币'):''
+  let spouseStatus=title(r)
+  let record=earned?'<small>'+earned+'</small>':''
   const relief=spouse.relief
   if(relief){
     const post=towns[relief.town]
@@ -246,8 +295,8 @@ export function familyPlans(f:Frame,t:FrontierTown):Plan[]{
           say('“I’d love to give a child a home. Shall we adopt?”','“我们给孩子一个家吧。你愿意一起收养吗？”')+growth))
     }else options=say('Return to one of your safe towns to raise a child.','在自己的安全城镇里可商量生育或收养。')
   }
-  plans.push({label:r.name,description:title(r),status:say('Spouse','伴侣'),info:'',art:peoplePortrait(r.role,r.id,b.worldSeed),links,action:links[0],
-    preview:card(r.name,spouseStatus,marriageInfo(r,true,record),options,royalPortrait(r.role,b.worldSeed))})
+  plans.push({label:r.name,person:r.id,craft:r.craft,description:title(r),status:say('Spouse','伴侣'),info:'',art:figure(f,r),links,action:links[0],
+    preview:card(r.name,spouseStatus,marriageInfo(f,r,true,record),options,portrait(f,r))})
   a.children.forEach((c,child)=>{
     const age=childAge(c,f.tick),links:FieldAction[]=[],button=buttons(links),adult=age>=ADULT_AGE
     const place=c.town===undefined?undefined:towns[c.town]

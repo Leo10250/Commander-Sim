@@ -1,5 +1,5 @@
 import { TYPES } from '../game/content'
-import { wares } from '../game/estateRules'
+import { wares, type Ware } from '../game/estateRules'
 import { replaceTarget } from '../game/recruitExchange'
 import { isRequestOrder } from '../game/peopleRules'
 import type { Protection } from '../game/convoy'
@@ -25,15 +25,17 @@ import { REFUGE_RADIUS } from '../game/roadCombat'
 import { fieldHealth, maxHealth } from '../game/vitals'
 import { say, t } from '../i18n'
 import { miniFigure } from './basinArt'
-import { fieldActions, type FieldAction as Choice } from './fieldActions'
+import { fieldActions, type FieldAction } from './fieldActions'
 import { fieldMenu, moveFieldSelection, isRite, riteTitle } from './fieldEvents'
 import './fieldEvents.css'
 import { TownDesk, type TownPage } from './townDesk'
 import type { Office } from './office'
 import { encounterPeople, focusPerson } from './peopleDesk'
+import { canMeet } from './peopleRoad'
 import { includePlot, nearbyWork } from './nearbyWork'
+import { marketTown } from './estatePlans'
 import { goodName } from './wealthNames'
-import { nearResidents, residentFocus } from '../game/settlementTypes'
+import { residentFocus } from '../game/settlementTypes'
 import { roleName, workName } from './settlementText'
 import { captainTask, hallName } from './stewardText'
 import './townDesk.css'
@@ -47,6 +49,7 @@ import { claimChoices } from './highwayChoices'
 import { caravanPrompt } from './merchantChoices'
 import './adventure.css'
 
+type Choice=FieldAction & {focusWare?:Ware}
 type GateShipment={type:'pass';round:number;order:'trade'|'runa'|'ivar'}
 function gateShipment(m?:Control):m is GateShipment {
   return m?.type==='pass'&&(m.order==='trade'||m.order==='runa'||m.order==='ivar')
@@ -93,7 +96,7 @@ export function nearby(f:Frame,path?:Tale) {
   const b=f.basin!, j=b.journey!, h=f.heroes[0], {towns,rescue:r}=b.frontier!
   const aboard=j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined
   if(!aboard&&b.teams[0].editing>=0)return {local:[],remote:[]}
-  const actions=fieldActions(f), local=actions.filter(a=>!a.remote), remote=actions.filter(a=>a.remote||a.id==='citadel:recall')
+  const actions=fieldActions(f), local:Choice[]=actions.filter(a=>!a.remote), remote=actions.filter(a=>a.remote||a.id==='citadel:recall')
   if (h.hp && !h.back && h.slot===-1 && !aboard) {
     const find=roadFind(b,h)
     if (find) {
@@ -117,7 +120,7 @@ export function nearby(f:Frame,path?:Tale) {
           detail:townName(t)+' · '+(c?captainTask(c,j.memory):successor?say('Healing Lodge','疗愈所'):say('Leave a companion in charge','让一名伙伴留守城镇'))})
       }
     }
-    const village=towns.find(t=>nearResidents(h,t,halls))
+    const village=towns.find(t=>canMeet(f,t))
     if(village?.life && !j.memory?.trial && j.memory){
       const l=village.life,{resident,work,hall}=residentFocus(village,h,halls)
       const close=hall?dist2(h,hall)<=150**2:work&&dist2(h,work)<=145**2
@@ -129,7 +132,7 @@ export function nearby(f:Frame,path?:Tale) {
       if(l.trial||close||l.successionTrial||work&&appointment>=0&&!halls?.some(v=>v.town===village.id)){
         if(appointment>=0)local.splice(appointment,1)
         local.unshift(visit)
-      }else if(!village.danger&&!village.orcs&&village.owner!==1&&!j.realms?.otherTowns.includes(village.id))local.push(visit)
+      }else local.push(visit)
     }
     if (j.ready) local.unshift(pledge(f))
     if(f.partner&&j.pass)local.unshift(...gateActions(f))
@@ -163,9 +166,19 @@ export function nearby(f:Frame,path?:Tale) {
     local.find(a=>a.id.startsWith('barter:escort:'))?.id:undefined)
   // A pinned task takes priority. At the workshop door put recruitment
   // before routine town visits, without hiding the other nearby actions.
-  const index=lead?local.findIndex(a=>a.id===lead&&(lead!=='stock'||a.town!==undefined&&path?.place===towns[a.town])):
+  const index=lead?local.findIndex(a=>a.id===lead&&(!['stock','supplies'].includes(lead)||a.town!==undefined&&path?.place===towns[a.town])):
     ['captain','residents','build'].includes(local[0]?.id)?
       local.findIndex(a=>a.id==='stock'&&a.spot&&dist2(a.spot,h)<82**2):-1
+  // A shipment can change a resident's request while Nearby is open.
+  // Keep the displayed ware on this choice, never the price or buy order.
+  if(index>=0&&path?.action==='supplies'){
+    const ware=path.request?.good??(path.target?.startsWith('supply/shop/')?wares.find(g=>g===path.target!.split('/')[3]):undefined)
+    if(ware){
+      const choice=local[index]
+      choice.focusWare=ware
+      choice.detail=goodName(ware)+(choice.detail?' · '+choice.detail:'')
+    }
+  }
   if(index>0)local.unshift(...local.splice(index,1))
   return {local,remote}
 }
@@ -252,7 +265,7 @@ export class AdventureHud {
     this.nav=root.querySelector('#road-nav')!
     // Movement and live co-op can replace the prompt under a finger. Do not
     // commit a new target between pointerdown and click.
-    const signature=()=>JSON.stringify(this.local.map(a=>[a.id,a.town,a.slot,a.pickup,a.message,a.track]))
+    const signature=()=>JSON.stringify(this.local.map(a=>[a.id,a.town,a.slot,a.pickup,a.message,a.track,a.focusWare]))
     let pressed:string|undefined
     this.prompt.onpointerdown=()=>{pressed=signature()}
     this.prompt.onpointercancel=()=>{pressed=undefined}
@@ -335,7 +348,7 @@ export class AdventureHud {
       this.goal.classList.remove('urgent')
       const war=j.realms.mode==='war'
       const head=war?say('PvP on','玩家对战开启'):say('Allied kingdoms','结盟王国')
-      const route=path?.kind==='kingdom'&&!j.founded?path:realmGoal(f)
+      const route=path?.kind==='people'||path?.kind==='kingdom'&&!j.founded?path:realmGoal(f)
       const h=f.heroes[0],target=route.place
       const direction=target ? ['→','↘','↓','↙','←','↖','↑','↗'][
         (Math.round(Math.atan2(target.y-h.y,target.x-h.x)*4/Math.PI)+8)%8] : ''
@@ -509,7 +522,12 @@ export class AdventureHud {
       this.choose(say('The guards of Redwake','赤帆营的护卫'),say('“You saved our families. Take us back to Redwake and we’ll fight for our home.”','“你救了我们的家人。带我们回赤帆营，我们会为家园而战。”'),
         [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}],cast)
     } else if(action.id==='farm'||action.id==='supplies') {
-      this.towns(false,action.town,action.id)
+      // A lost town or out-of-reach market must not fall back to another shop.
+      if(action.id==='supplies'&&!o.offers.some(a=>a.town===action.town)&&marketTown(f)?.id!==action.town){
+        this.close()
+        return this.changed()
+      }
+      this.towns(false,action.town,action.id,action.focusWare)
     } else if(action.id==='residents') {
       this.towns(false,action.town,'residents')
     } else if(action.id==='captain') {
@@ -524,7 +542,7 @@ export class AdventureHud {
     }
   }
 
-  towns(fromCommand:boolean,town?:number,workshop:TownPage=false){
+  towns(fromCommand:boolean,town?:number,workshop:TownPage=false,ware?:Ware){
     if(!this.f || (!this.open&&!this.pause(true)))return
     this.open=true
     this.returnToCommand=fromCommand
@@ -532,9 +550,8 @@ export class AdventureHud {
     this.menu.hidden=false
     this.menu.classList.remove('road-warning')
     const path=this.route
-    const focus=path?.action===workshop&&town!==undefined&&path.place===this.f.basin!.frontier!.towns[town]?
-      (workshop==='residents'?path.request?.person:path.request?.good??
-        (path.target?.startsWith('supply/shop/')?wares.find(g=>g===path.target!.split('/')[3]):undefined)):undefined
+    const focus=workshop==='residents'&&path?.action===workshop&&town!==undefined&&path.place===this.f.basin!.frontier!.towns[town]?
+      path.request?.person:ware
     this.desk=new TownDesk(this.menu,this.f,action=>{
       if(!action)return this.back()
       if(action.id==='office')return this.office?.kingdom(action.town)

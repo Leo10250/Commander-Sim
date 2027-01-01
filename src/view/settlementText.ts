@@ -22,7 +22,7 @@ export function roleName(kind:Calling){
     case 'refuge':return say('Healer','医师')
     case 'market':return say('Trader','商人')
     case 'forge':return say('Smith','铁匠')
-    case 'harvest':return say('Grower','农人')
+    case 'harvest':return say('Farmer','农民')
   }
 }
 
